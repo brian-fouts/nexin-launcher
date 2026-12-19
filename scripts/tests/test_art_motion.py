@@ -79,5 +79,82 @@ class Lead(unittest.TestCase):
         with self.assertRaises(SystemExit):
             m.parse_lead("Sleep")
 
+class Headings(unittest.TestCase):
+    """Owner 2026-12-19: the game camera is overhead and offset, and a character can face any way."""
+    def test_eight_evenly_from_behind(self):
+        self.assertEqual(m.heading_yaws(8), [0, 45, 90, 135, 180, 225, 270, 315])
+    def test_other_counts(self):
+        self.assertEqual(m.heading_yaws(4), [0, 90, 180, 270])
+        self.assertEqual(m.heading_yaws(1), [0])
+        with self.assertRaises(SystemExit):
+            m.heading_yaws(0)
+    def test_names(self):
+        self.assertEqual([m.heading_name(y) for y in (0, 90, 180, 270, 315)], ["behind", "right", "front", "left", "behind-left"])
+    def test_default_views_are_the_game_camera_all_round_plus_side(self):
+        a = m.parse_args(["fang-worker-girl", "/tmp/o"])
+        self.assertEqual(a.headings, 8)
+        self.assertEqual(a.view_list, [m.view_key(y) for y in m.heading_yaws(8)] + ["side"])
+    def test_headings_flag(self):
+        a = m.parse_args(["x", "/tmp/o", "--headings", "4", "--views", "side,game,front"])
+        self.assertEqual(a.view_list, ["side", "game-000", "game-090", "game-180", "game-270", "front"])
+    def test_url_carries_the_yaw(self):
+        a = m.parse_args(["fang-worker-girl", "/tmp/o"])
+        self.assertEqual(m.menagerie_url(a, "game-135"), m.LOCAL + "/menagerie?pick=fang-worker-girl&review=game&yaw=135&detail=high")
+
+class Settle(unittest.TestCase):
+    def test_default_about_a_second(self):
+        self.assertEqual(m.parse_args(["x", "/tmp/o"]).settle, m.SETTLE_SECONDS)
+        self.assertEqual(m.SETTLE_SECONDS, 1.0)
+    def test_flag(self):
+        self.assertEqual(m.parse_args(["x", "/tmp/o", "--settle", "2.5"]).settle, 2.5)
+    def _film(self, acting_until, until_done, settle=1.0, gait=1.0):
+        test = self
+        class Shot:
+            def screenshot(self, path): pass
+        class Clock:
+            def __init__(self): self.t = 0.0
+            def run_for(self, ms): self.t += ms / 1000
+        class Page:
+            clock = Clock()
+            def locator(self, sel): return Shot()
+            def evaluate(self, js): return self.clock.t < acting_until
+        page, pressed = Page(), []
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            paths, times = m.record(page, d, "c", 10, until_done, gait, settle, on_done=lambda: pressed.append(page.clock.t))
+        return times, pressed
+    def test_action_presses_stand_still_when_done_and_films_on(self):
+        times, pressed = self._film(acting_until=0.95, until_done=True, settle=1.0)
+        self.assertEqual(len(pressed), 1)
+        self.assertAlmostEqual(pressed[0], 1.0, places=5)
+        self.assertAlmostEqual(times[-1], 2.0, places=5)  # done at 1.0 + 1.0 s into Stand still
+    def test_gaits_film_their_length_only(self):
+        times, pressed = self._film(acting_until=0, until_done=False, gait=1.0)
+        self.assertEqual(pressed, [])
+        self.assertAlmostEqual(times[-1], 1.0, places=5)
+
+class Compass(unittest.TestCase):
+    def test_rows_per_clip_in_heading_order(self):
+        idx = [{"view": v, "clip": "Fill bucket", "slug": "fill-bucket", "paths": [v], "times": [0.0]} for v in ("game-180", "side", "game-000", "game-090")]
+        rows = m.compass_rows(idx)
+        self.assertEqual(list(rows), ["fill-bucket"])
+        clip, r = rows["fill-bucket"]
+        self.assertEqual(clip, "Fill bucket")
+        self.assertEqual([x[0] for x in r], ["000 behind", "090 right", "180 front"])
+    def test_sheet_is_one_image_headings_by_times(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow not installed")
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            frames = []
+            for i in range(20):
+                p = os.path.join(d, f"f{i}.png"); Image.new("RGB", (64, 48), (i * 10, 0, 0)).save(p); frames.append(p)
+            out = os.path.join(d, "c.png")
+            m.make_compass([("000 behind", frames, [i / 15 for i in range(20)])] * 3, out, cols=8, cell=40)
+            w, h = Image.open(out).size
+            self.assertEqual((w, h), (110 + 8 * 40, 20 + 3 * 40))
+
 if __name__ == "__main__":
     unittest.main()

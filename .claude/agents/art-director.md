@@ -54,10 +54,22 @@ frames. Rules:
 1. Record it yourself, from the real page: `~/nexin-art-work/motion-venv/bin/python scripts/art-motion.py <id> <out>`
    (local preview at localhost:4173 by default, `--base <url>` for another local build; `--live` only for the
    one post-deploy check, since live runs spend the CloudFront allowance). It films every button of the creature in
-   the Menagerie from side, front and the game camera, and writes a 12-frame strip per clip plus every frame and a GIF.
-2. Open **every** clip's strip in **every** view with Read. Where something changes fast (a strike, a hit, a death, a
-   loop seam), open the individual frames around it (`<view>/<clip>/fNNN.png`, 1/15 s apart). Check the loop seam: the
-   last frame of a gait against the first.
+   the Menagerie from **the game camera at 8 headings round it** (`--headings`, from behind, its right, in front, its
+   left and between) plus one side close-up, presses Stand still after every action and films on (`--settle`, 1 s),
+   and writes per clip one **compass sheet** `<out>/compass/<clip>.png` (rows = headings, columns = 8 labelled times
+   across the clip), plus a strip, a GIF and every frame per view.
+2. **Owner 2026-12-19: the game camera is overhead and offset, and a character can face any direction; these are not
+   cut-scene characters seen only from in front.** Reviews from the front missed a dress through the ground behind a
+   villager, an off hand passing through the body, a shoulder collapsing to nothing and invisible arrows. So review
+   **every** clip on its compass sheet: every heading, every column, including the blend into Stand still at the end.
+   Side and front close-ups are supplements only, never the review. Where something changes fast (a strike, a hit, a
+   death, a loop seam) or a cell is too small to judge, open the frames around it (`<view>/<clip>/fNNN.png`, 1/15 s
+   apart, e.g. `game-180/`). Check the loop seam: the last frame of a gait against the first.
+   **On every creature, every clip, always check:** the weapon or prop is visible (not hidden inside the body or
+   missing); the hands are on the tool (both hands on a two-handed tool); nothing passes through the body or the
+   ground (dress, cloak, off hand, prop); joints keep their volume (no shoulder, elbow or hip flattening to nothing).
+   **Cost:** tell the owner the size of the review up front (creature, clip count, sheets to open: one compass sheet
+   per clip, plus any frames you zoom into).
 3. Per clip, look for and write down: what the body is doing frame to frame (a sentence a player would recognise:
    "beats its wings and lunges forward with both feet"); whether that matches what the clip is supposed to be;
    pops/snaps between frames; limbs through the body or the ground; joints bending the wrong way; feet sliding while
