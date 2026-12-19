@@ -487,23 +487,48 @@ export const MODEL: Record<number, string> = {
   [KIND.stag]: "red-deer", [KIND.hind]: "red-deer-hind",
   // step 8: bear, boar and wolf are not .glb models: fangBeastView draws them from public/models/fang/*.animal
 };
-/** N17 loader hook (F2b): the model a soldier wears per weapon. Until F2b's four variants are in, every weapon wears
- *  the one soldier model (the plan's rule: the bow model for all); F2b points each entry at its own model name and adds
- *  a FALLBACK entry to "fang-soldier", and nothing else changes: the names load at the load gate (MODELS) and an
- *  actor is re-made only when its row's code moves it to another model (actorSwap). */
-export const WEAPON_MODEL: Record<Weapon, string> = { bow: "fang-soldier", sword: "fang-soldier", axe: "fang-soldier", pike: "fang-soldier" };
-/** Every model the game loads (MODEL, the second worker, the soldiers' weapon variants): all before the first frame. */
-export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl", ...Object.values(WEAPON_MODEL)])];
-/** The model one unit wears: workers alternate man / girl by uid (a mixed village, art 5.7); a soldier its weapon's. */
-export function modelName(kind: number, uid: number, w?: Weapon): string {
-  if (kind === KIND.soldier) return WEAPON_MODEL[w ?? "bow"];
+/** Every model the game loads (MODEL and the second worker): all before the first frame. */
+export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl"])];
+/** The model one unit wears: workers alternate man / girl by uid (a mixed village, art 5.7). Soldiers of every weapon
+ *  wear the one `fang-soldier` (F2b): the weapon is a prop bone shown by setWeapon, never another model. */
+export function modelName(kind: number, uid: number): string {
   return kind === KIND.villager && uid % 2 === 1 ? "fang-worker-girl" : MODEL[kind];
 }
-/** cto WC1: re-make an actor only when its row's code changed and that moves it to another model (a re-arm seen);
- *  the same code, or a weapon that wears the same model, keeps the actor (no new clone, no new draw call). */
-export function actorSwap(a: { code: number; model: string }, u: UnitRow, uid = u.uid): boolean {
-  const code = u.code ?? u.kind;
-  return code !== a.code && modelName(u.kind, uid, u.w) !== a.model;
+
+/** F2b (docs/art/of-fire-and-fang.md "### F2b"): fang-soldier.glb carries all four weapons in its one skinned mesh,
+ *  each weighted 100% to its own hand-parented bone that no clip keys. The bone names, in WEAPONS order. */
+export const PROP_BONES: Record<Weapon, string> = { bow: "prop_bow", sword: "prop_sword", axe: "prop_axe", pike: "prop_pike" };
+type Scalable = { scale: { setScalar(n: number): unknown } };
+/** The four prop bones of one model instance (WEAPONS order), looked up once at spawn and cached on the actor; null
+ *  when the model has none (the soldier GLB before F2b): setWeapon is then a no-op. */
+export function propBones(root: { getObjectByName(n: string): unknown }): (Scalable | null)[] | null {
+  const bones = WEAPONS.map((w) => (root.getObjectByName(PROP_BONES[w]) as Scalable | undefined) ?? null);
+  return bones.some((b) => b) ? bones : null;
+}
+/** Shows a soldier's weapon: its prop bone at scale 1, the other three at 0 (no clone, no extra draw call: cto WC1).
+ *  Called at spawn and when the row's code changes, never per frame; no allocation. */
+export function setWeapon(bones: readonly (Scalable | null)[] | null, w: Weapon | undefined) {
+  if (!bones) return;
+  for (let i = 0; i < WEAPONS.length; i++) bones[i]?.scale.setScalar(WEAPONS[i] === (w ?? "bow") ? 1 : 0);
+}
+/** F2b clip names per weapon: `<clip>_<w>`, then `<clip>_melee` (sword and axe may share walk / run), then
+ *  `<clip>_bow`, then the plain clip and its CLIP_FALLBACK chain. `shoot` is the bow's attack (`attack_bow`, 2.07 s,
+ *  loosed at 1.43 s). Built once per (clip, weapon) and cached: the frame only reads it on a clip change. */
+const WEAPON_CHAINS = new Map<string, string[]>();
+export function weaponClipChain(clip: string, w: Weapon): string[] {
+  const key = `${clip}|${w}`;
+  let c = WEAPON_CHAINS.get(key);
+  if (!c) {
+    const base = clip === "shoot" ? "attack" : clip;
+    c = [`${base}_${w}`, ...(w === "sword" || w === "axe" ? [`${base}_melee`] : []), `${base}_bow`];
+    WEAPON_CHAINS.set(key, c);
+  }
+  return c;
+}
+/** The clip a soldier plays for `clip`: the first of weaponClipChain the model has, else clipOrFallback. */
+export function soldierClip(has: (name: string) => boolean, clip: string, w: Weapon | undefined): string | null {
+  for (const n of weaponClipChain(clip, w ?? "bow")) if (has(n)) return n;
+  return clipOrFallback(has, clip);
 }
 /** Model heights (art 5.7: man 1.72 m, girl 1.64 m, soldier 1.76 m); other models stand at their kind's HEIGHT. */
 export const MODEL_HEIGHT: Record<string, number> = { "fang-worker": 1.72, "fang-worker-girl": 1.64, "fang-soldier": 1.76 };

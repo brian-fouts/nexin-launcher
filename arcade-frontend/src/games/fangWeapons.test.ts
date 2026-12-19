@@ -1,10 +1,10 @@
 // Of Fire and Fang soldier weapons (N17, plan WP3 for this session's part; cto WC1, WC2): the row's kind code carries
-// the weapon (6 bow, 10 sword, 11 axe, 12 pike), the loader's per-weapon model hook, the Arm row in the Build popover
+// the weapon (6 bow, 10 sword, 11 axe, 12 pike), F2b's prop bones on the one soldier model, the per-weapon clips, the Arm row in the Build popover
 // (click only), and its lines in the HUD's hint slot (never over the view).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import {
-  KIND, MODELS, WEAPONS, WEAPON_CODE, WEAPON_MODEL, WEAPON_TIMING, actorSwap, isSoldier, modelName, unitRows, weaponOf, type Weapon,
+  KIND, MODELS, PROP_BONES, WEAPONS, WEAPON_CODE, WEAPON_TIMING, isSoldier, modelName, propBones, setWeapon, soldierClip, unitRows, weaponClipChain, weaponOf,
 } from "./fangLogic";
 import { BUILD_SHOP, ORDER_KEYS, PICK_KEYS, armLine, armOf, buildItems, villageOf } from "./fangVillage";
 import { FangHud } from "./fangHud";
@@ -36,33 +36,58 @@ describe("N17: the weapon rides in the row's kind code (cto WN1)", () => {
   });
 });
 
-describe("cto WC1: the soldier model per weapon (the F2b loader hook)", () => {
-  it("every weapon's model loads at the load gate; until F2b every weapon wears the one soldier model", () => {
-    for (const w of WEAPONS) expect(MODELS).toContain(WEAPON_MODEL[w]);
-    expect(new Set(Object.values(WEAPON_MODEL))).toEqual(new Set(["fang-soldier"]));
-    expect(modelName(KIND.soldier, 7, "pike")).toBe("fang-soldier");
+describe("F2b / cto WC1: one soldier model, the weapon a prop bone, clips per weapon", () => {
+  const mk = () => { const b = { s: -1, scale: { setScalar: (n: number) => { b.s = n; } } }; return b; };
+  const glb = (names: string[]) => { const bones = new Map(names.map((n) => [n, mk()])); return { bones, getObjectByName: (n: string) => bones.get(n) }; };
+
+  it("every weapon wears fang-soldier, loaded once at the load gate", () => {
+    expect(MODELS.filter((m) => m.startsWith("fang-soldier"))).toEqual(["fang-soldier"]);
     expect(modelName(KIND.soldier, 7)).toBe("fang-soldier");
     expect(modelName(KIND.villager, 7)).toBe("fang-worker-girl");
   });
 
-  it("a code change 6 -> 12 -> 10 re-makes the actor only when the code changes and the model differs", () => {
-    const row = (code: number) => unitRows([5, code, 0, 0, 0, 0, 100])[0];
-    const a = { code: 6, model: "fang-soldier" };
-    // today: one model for all, so a re-arm never re-makes (no new clone, no new draw call)
-    for (const c of [6, 12, 10]) { expect(actorSwap(a, row(c))).toBe(false); a.code = c; }
-    // with F2b's variants: a swap exactly on each code change, none while the code holds
-    const keep = { ...WEAPON_MODEL };
-    try {
-      Object.assign(WEAPON_MODEL, { bow: "fang-soldier", pike: "fang-soldier-pike", sword: "fang-soldier-sword" } satisfies Partial<Record<Weapon, string>>);
-      const b = { code: 6, model: "fang-soldier" };
-      const swaps: boolean[] = [];
-      for (const c of [6, 6, 12, 12, 10, 10]) {
-        const u = row(c), s = actorSwap(b, u);
-        swaps.push(s);
-        if (s) { b.code = c; b.model = modelName(u.kind, u.uid, u.w); }
-      }
-      expect(swaps).toEqual([false, false, true, false, true, false]);
-    } finally { Object.assign(WEAPON_MODEL, keep); }
+  it("spawn and each code change (6 -> 12 -> 10 -> 11) show only that weapon's prop bone; lookup once, no clone", () => {
+    const m = glb(Object.values(PROP_BONES));
+    let lookups = 0;
+    const root = { getObjectByName: (n: string) => { lookups++; return m.getObjectByName(n); } };
+    const props = propBones(root)!;
+    expect(lookups).toBe(4);
+    const scales = () => WEAPONS.map((w) => m.bones.get(PROP_BONES[w])!.s);
+    setWeapon(props, "bow");
+    expect(scales()).toEqual([1, 0, 0, 0]);
+    for (const [code, want] of [[12, [0, 0, 0, 1]], [10, [0, 1, 0, 0]], [11, [0, 0, 1, 0]]] as const) {
+      setWeapon(props, weaponOf(code)!);
+      expect(scales()).toEqual(want);
+    }
+    expect(lookups).toBe(4); // cached on the actor: never looked up again
+    setWeapon(props, undefined); // a row without a weapon (should not happen): the bow, like the server's default
+    expect(scales()).toEqual([1, 0, 0, 0]);
+  });
+
+  it("the current GLB (no prop bones): propBones is null and setWeapon a no-op", () => {
+    expect(propBones(glb(["hand_r", "spine"]))).toBe(null);
+    expect(() => setWeapon(null, "pike")).not.toThrow();
+  });
+
+  it("clip chain: <clip>_<w>, then <clip>_melee for sword / axe, then <clip>_bow, then the plain clip and its fallback", () => {
+    expect(weaponClipChain("walk", "axe")).toEqual(["walk_axe", "walk_melee", "walk_bow"]);
+    expect(weaponClipChain("walk", "pike")).toEqual(["walk_pike", "walk_bow"]);
+    expect(weaponClipChain("shoot", "bow")).toEqual(["attack_bow", "attack_bow"]);
+    expect(weaponClipChain("walk", "axe")).toBe(weaponClipChain("walk", "axe")); // cached: no allocation on a re-pick
+    const has = (set: string[]) => (n: string) => set.includes(n);
+    const f2b = has(["idle_bow", "walk_bow", "run_bow", "attack_bow", "idle_sword", "attack_sword", "guard_sword", "walk_melee",
+      "run_melee", "idle_axe", "attack_axe", "idle_pike", "walk_pike", "run_pike", "attack_pike", "hit", "die"]);
+    expect(soldierClip(f2b, "walk", "axe")).toBe("walk_melee");
+    expect(soldierClip(f2b, "run", "sword")).toBe("run_melee");
+    expect(soldierClip(f2b, "walk", "pike")).toBe("walk_pike");
+    expect(soldierClip(f2b, "attack", "axe")).toBe("attack_axe");
+    expect(soldierClip(f2b, "shoot", "bow")).toBe("attack_bow"); // 2.07 s, loosed at 1.43 s (WEAPON_TIMING)
+    expect(soldierClip(f2b, "die", "pike")).toBe("die");
+    expect(soldierClip(f2b, "hit", "sword")).toBe("hit");
+    expect(soldierClip(has(["idle_bow", "walk_bow", "idle"]), "walk", "sword")).toBe("walk_bow"); // no melee walk: the bow's
+    const today = has(["idle", "walk", "run", "shoot", "attack"]); // the GLB before F2b: plain names, as before
+    expect(soldierClip(today, "run", "axe")).toBe("run");
+    expect(soldierClip(today, "shoot", "bow")).toBe("shoot");
   });
 });
 

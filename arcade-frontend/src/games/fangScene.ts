@@ -22,7 +22,7 @@ import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/
 import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
-  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, actorSwap, type Weapon, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
+  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, propBones, setWeapon, soldierClip, type Weapon, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
   STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
@@ -149,8 +149,8 @@ const CHOP_CLAIMS = new ChopClaims(); // F4: this frame's chop stands (one chopp
 
 interface Actor {
   root: THREE.Object3D; mixer: THREE.AnimationMixer; clips: Map<string, THREE.AnimationClip>; clip: string; kind: number; seen: number;
-  /** the row's code it was made for (N17: a soldier's weapon; actorSwap) */
-  code: number;
+  /** the row's code last seen (N17: a soldier's weapon), his weapon and his cached prop bones (F2b; null: none) */
+  code: number; w?: Weapon; props: ReturnType<typeof propBones>;
   model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: HideU | null; dye: string;
   /** F4: the chopper's draw offset from its server spot to its stand at a trunk (game metres, eased) */
   ox: number; oy: number;
@@ -629,8 +629,8 @@ export class FangScene {
   /** Step 8: bear, boar and wolf (never .glb requests: their bakes are public/models/fang/fang-<kind>.animal). */
   readonly beasts = new FangBeastView(ground);
 
-  private modelFor(kind: number, uid: number, w?: Weapon): [string, Model | null] {
-    let name = modelName(kind, uid, w);
+  private modelFor(kind: number, uid: number): [string, Model | null] {
+    let name = modelName(kind, uid);
     let m = this.models.get(name);
     for (let i = 0; m === "missing" && FALLBACK[name] && i < 4; i++) { name = FALLBACK[name]; m = this.models.get(name); }
     return [name, m && typeof m !== "string" ? m : null];
@@ -647,12 +647,14 @@ export class FangScene {
 
   private actor(u: UnitRow): Actor | null {
     const had = this.actors.all.get(u.uid);
-    if (had && (u.code ?? u.kind) !== had.code) { // N17: a re-arm seen (cto WC1: re-made only if it moves to another model)
-      if (actorSwap(had, u)) this.actors.drop(u.uid, (x) => this.forget(x));
-      else had.code = u.code ?? u.kind;
+    if (had && (u.code ?? u.kind) !== had.code) { // N17: a re-arm seen: the same actor shows the new prop (F2b, cto WC1)
+      had.code = u.code ?? u.kind;
+      had.w = u.w;
+      setWeapon(had.props, u.w);
+      had.clip = ""; // the next play() picks the new weapon's clip
     }
     return this.actors.get(u.uid, () => {
-      const [name, m] = this.modelFor(u.kind, u.uid, u.w);
+      const [name, m] = this.modelFor(u.kind, u.uid);
       if (!m) return null; // not in yet: nothing drawn (never a grey box)
       const root = SkeletonUtils.clone(m.model);
       root.scale.setScalar(heightFor(u.kind, name) / (m.unit || 1));
@@ -661,7 +663,8 @@ export class FangScene {
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
       const pools = this.groundMat?.userData.pools as GroundPools | undefined;
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
-      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
+      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
+      setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
       if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
         const bu: ScorchU = { uScorch: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>(), anchors: THREE.Object3D[] = [];
         const one = (x: THREE.Material) => {
@@ -776,7 +779,8 @@ export class FangScene {
    *  with a native speed plays at strideRate instead (feet planted, no stride on the spot). */
   private play(a: Actor, name: string, rate = 1, speed = -1) {
     if (a.clip !== name) {
-      const have = clipOrFallback((n) => a.clips.has(n), name);
+      const has = (n: string) => a.clips.has(n);
+      const have = a.kind === KIND.soldier ? soldierClip(has, name, a.w) : clipOrFallback(has, name); // F2b: <clip>_<w> first
       const clip = have ? a.clips.get(have) : undefined;
       if (!clip) return;
       const prev = a.have ? a.mixer.existingAction(a.clips.get(a.have) ?? clip) : null;

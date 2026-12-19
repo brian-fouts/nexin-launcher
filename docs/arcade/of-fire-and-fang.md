@@ -3204,10 +3204,11 @@ WP7. **Verify and ship** (verifier local -> deployer -> verifier live, one short
   bell for a bear / boar) into `closers` (8 m leash on beasts). Summary lines: bowman, storm failed, bear by pikes,
   swords held the huddle. Game-over coach naming the weapon: not built (no coach hook for it yet).
 - Client: `unitRows` reads codes 10-12 as KIND.soldier with `code` / `w`; `weaponOf`, `isSoldier`, `WEAPON_TIMING`
-  (= the server's table, vitest); **F2b loader hook: `fangLogic.WEAPON_MODEL`** (weapon -> model name; all
-  "fang-soldier" today), loaded at the load gate through `MODELS`; `fangScene.actor()` re-makes an actor only when
-  `actorSwap` says the row's code moved it to another model. Arm row = a `BUILD_SHOP.groups` entry (click only,
-  `artPending` glyphs until frames `arm-bow/-sword/-axe/-pike` are in the Build atlas `shop.json`).
+  (= the server's table, vitest). F2b (one `fang-soldier` GLB, four prop bones): `propBones` looks the
+  four `prop_*` bones up once per actor, `setWeapon` scales his weapon's to 1 and the rest to 0 at spawn and when
+  row[1] changes (no clone, no re-make; a no-op on a GLB without them); clips go `<clip>_<w>` -> `<clip>_melee`
+  (sword, axe) -> `<clip>_bow` -> the plain clip (`soldierClip`, chains cached). Arm row = a `BUILD_SHOP.groups` entry
+  (click only, `artPending` glyphs until frames `arm-bow/-sword/-axe/-pike` are in the Build atlas `shop.json`).
 - Balance (WP5 input, `test_fang_balance.py` prints them): the TTK and 4-of-one tables equal N17; the 4-soldier
   fight table equals N17 in every cell but L7 wings 4 pikes (48%, the N15 recompute note), so viability row 9
   (L7 sweep) goes to sword / axe 51% instead of pike: bow 2, sword 4, axe 2, pike 2 (each >= 1, none > 4, Done
