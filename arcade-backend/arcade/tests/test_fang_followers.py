@@ -457,7 +457,6 @@ def test_6_heroes_with_10_followers_walking_20_s_at_max_load():  # FO4
         assert max(far) <= 8.0, (h.uid, far)  # N12: within the vampire bot threat radius 3 s after the hero stops
 
 
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: following cost on the small map", strict=False)
 def test_following_costs_at_most_0_3_ms_on_the_t1_median():  # FO4 / T1
     def scenario(follow):
         def go():
@@ -498,5 +497,6 @@ def test_the_default_village_gathers_as_much_as_step_5_over_a_day():
 
 
 # food 39 + water 132 + wood 126 on the step 5 90 m map (bdad9c20 + the step 5 map WIP; was 189 on the 640 m map at
-# 90bdd846): the shorter gather paths, not 6c, raise it
-STEP5_DAY_GATHER = 297
+# 90bdd846): the shorter gather paths, not 6c, raise it. Step 5 review (game-designer): default hunters skip herds by
+# the nests and come home by dusk - 30 s, which lifts it to 309 (more income, as asked; never less)
+STEP5_DAY_GATHER = 309
