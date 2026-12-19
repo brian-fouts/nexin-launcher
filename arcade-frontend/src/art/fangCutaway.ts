@@ -1,19 +1,21 @@
-// Of Fire and Fang canopy cut (art brief 13.10): whatever stands between the camera and your own hero fades to a
-// screen-door 15 % so the hero is always readable. The test volume is a capsule: the hero's feet to 0.5 m above the
-// head, swept toward the camera, 1.5 m thick. A tree fades everything above 2.2 m (leaves and branches; the trunk
-// stays); a rock, ruin or prop over 2 m tall fades whole. The fade runs 0.25 s both ways and is dithered (a 4x4
-// Bayer screen door), so there is no pop and no draw-order flicker. Only drawn meshes fade: none of them casts (the
-// hidden proxies do, SH7 / FM5), so the shade on the ground never changes.
+// Of Fire and Fang canopy cut (art brief 13.10): whatever stands between the camera and your own hero fades out so the
+// hero is always readable. The test volume is a capsule: the hero's feet to 0.5 m above the head, swept toward the
+// camera, 1.5 m thick. A tree fades only its own pieces (a leaf cluster, a needle branch, a limb) whose bounds reach
+// into the capsule, above 2.2 m (the trunk below stays), so the hole is a window round the hero, not the whole stand;
+// a rock, ruin or prop over 2 m tall fades whole. The fade runs 0.25 s both ways and is dithered (a 4x4 Bayer screen
+// door) only while it runs: at rest a cut piece is fully gone (round 2: no dot grid left on screen). Only drawn meshes
+// fade: none of them casts (the hidden proxies do, SH7 / FM5), so the shade on the ground never changes.
 import * as THREE from 'three'
 
-export const CUT_R_M = 1.5 // capsule radius
+export const CUT_R_M = 0.75 // capsule radius (1.5 m thick)
 export const CUT_TOP_M = 2.4 // feet to 0.5 m above the head (heroes and vampires stand about 1.9 m)
 export const TREE_KEEP_M = 2.2 // a cut tree keeps what is below this (its trunk)
 export const PROP_MIN_M = 2 // props shorter than this never hide the hero and never fade
-export const CUT_LOW = 0.15 // a faded object keeps this share of its pixels
 export const CUT_FADE_S = 0.25
-/** The fade's top: the `aCut` attribute holds 0 (solid) .. CUT_MAX (faded). An unbound attribute reads 0: solid. */
-export const CUT_MAX = 1 - CUT_LOW
+/** The fade's top: the cut holds 0 (solid) .. CUT_MAX (gone: every pixel discarded). An unbound `aCut` reads 0: solid. */
+export const CUT_MAX = 1
+/** Pieces a tree kit may have (leaf clusters / needle branches + limbs): the width of a forest's cut texture. */
+export const TREE_PIECES = 128
 
 type P = { x: number; y: number; z: number }
 /** A vertical cylinder in scene coordinates: what is tested against the capsule. */
@@ -48,12 +50,15 @@ export class Fades {
   readonly cut: number[] = []
   private goal: number[] = []
   private live = new Set<number>()
+  constructor(n = 0) { for (let i = 0; i < n; i++) this.add() }
   add(): number { this.cut.push(0); this.goal.push(0); return this.cut.length - 1 }
   aim(i: number, hide: boolean) {
     const g = hide ? CUT_MAX : 0
     if (this.goal[i] !== g) { this.goal[i] = g; this.live.add(i) }
   }
   hidden(i: number) { return this.goal[i] > 0 }
+  /** Where `i` is headed is solid and it is there. */
+  solid(i: number) { return this.goal[i] === 0 && this.cut[i] === 0 }
   get moving() { return this.live.size }
   step(dt: number, write: (i: number, cut: number) => void) {
     const d = (Math.max(0, dt) * CUT_MAX) / CUT_FADE_S
@@ -66,17 +71,25 @@ export class Fades {
   }
 }
 
-/** Teaches a lit material the cut: it reads a float `aCut` (per vertex, or per instance on an InstancedMesh) and
- *  screen-door discards that share of pixels. On an instanced tree only what is above TREE_KEEP_M (from the
- *  instance's base) fades, over a 0.2 m band so there is no hard seam. Chains any onBeforeCompile already set. */
-export function cutawayMaterial<T extends THREE.Material>(m: T): T {
+/** Teaches a lit material the cut. Props: a float `aCut` per vertex (0 solid .. 1 gone). Trees (`tree` given, an
+ *  InstancedMesh): per piece and instance from `tree.tex`, a TREE_PIECES-wide R8 texture, at (`aPiece` per vertex,
+ *  `aTreeRow` per instance); only what is above TREE_KEEP_M (from the instance's base) fades. Pixels are discarded
+ *  through a 4x4 Bayer screen door: a partial value dithers (only mid-fade), 1 discards every pixel, 0 none. Chains
+ *  any onBeforeCompile already set. */
+export function cutawayMaterial<T extends THREE.Material>(m: T, tree?: { tex: THREE.Texture }): T {
   if (m.userData.fangCut) return m
   m.userData.fangCut = true
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
+  const texU = tree ? { value: tree.tex } : null
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
-    shader.vertexShader = 'attribute float aCut;\nvarying float vFangCut;\nvarying float vFangCutY;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-  vFangCut = aCut;
+    if (texU) shader.uniforms.fangCutTex = texU
+    const head = texU
+      ? 'attribute float aPiece;\nattribute float aTreeRow;\nuniform highp sampler2D fangCutTex;\n'
+      : 'attribute float aCut;\n'
+    const read = texU ? 'texelFetch(fangCutTex, ivec2(int(aPiece + 0.5), int(aTreeRow + 0.5)), 0).r' : 'aCut'
+    shader.vertexShader = head + 'varying float vFangCut;\nvarying float vFangCutY;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  vFangCut = ${read};
 #ifdef USE_INSTANCING
   vFangCutY = (instanceMatrix * vec4(transformed, 1.0)).y - instanceMatrix[3].y;
 #else
@@ -84,15 +97,16 @@ export function cutawayMaterial<T extends THREE.Material>(m: T): T {
 #endif`)
     shader.fragmentShader = 'varying float vFangCut;\nvarying float vFangCutY;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   {
-    float fangKeep = 1.0 - vFangCut * smoothstep(${(TREE_KEEP_M - 0.1).toFixed(2)}, ${(TREE_KEEP_M + 0.1).toFixed(2)}, vFangCutY);
-    if (fangKeep < 0.999) {
+    float fangKeep = 1.0 - vFangCut * step(${TREE_KEEP_M.toFixed(2)}, vFangCutY);
+    if (fangKeep < 0.004) discard;
+    if (fangKeep < 0.996) {
       const float fangBayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
       int fangI = int(mod(gl_FragCoord.x, 4.0)) + 4 * int(mod(gl_FragCoord.y, 4.0));
       if ((fangBayer[fangI] + 0.5) / 16.0 >= fangKeep) discard;
     }
   }`)
   }
-  m.customProgramCacheKey = () => key() + '|fang-cut'
+  m.customProgramCacheKey = () => key() + (texU ? '|fang-cut-tree' : '|fang-cut')
   return m
 }
 

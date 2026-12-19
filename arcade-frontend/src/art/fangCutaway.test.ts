@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { CUT_FADE_S, CUT_MAX, Fades, PropCut, capsuleHits, cutAttribute, cutawayMaterial, cylOf } from "./fangCutaway";
+import { CUT_FADE_S, CUT_MAX, CUT_R_M, Fades, TREE_KEEP_M, PropCut, capsuleHits, cutAttribute, cutawayMaterial, cylOf } from "./fangCutaway";
 import { SCENERY_KINDS, buildScenery, type SceneryRow } from "./fangScenery";
 
 const feet = new THREE.Vector3(0, 0, 0);
 const cam = new THREE.Vector3(0, 17, 15); // fangScene CAM: up and back from the hero
 
 describe("the canopy-cut capsule (art 13.10)", () => {
-  it("hits what stands between the camera and the hero, within 1.5 m of the line, from the feet to 0.5 m above the head", () => {
+  it("hits what stands between the camera and the hero, within 0.75 m of the line (1.5 m thick), from the feet to 0.5 m above the head", () => {
     const at = (x: number, z: number, y0: number, y1: number, r = 0.5) => capsuleHits({ x, z, r, y0, y1 }, feet, cam);
     expect(at(0, 7, 6, 10)).toBe(true); // on the line half way up
-    expect(at(1.9, 0, 0, 3)).toBe(true); // a slab 1.9 m to the side (0.5 + 1.5 reach)
-    expect(at(2.1, 0, 0, 3)).toBe(false);
+    expect(at(1.2, 0, 0, 3)).toBe(true); // a slab 1.2 m to the side (0.5 + 0.75 reach)
+    expect(at(1.3, 0, 0, 3)).toBe(false);
     expect(at(0, 0, 3.5, 6)).toBe(true); // a crown just over the head
     expect(at(0, -3, 3.5, 6)).toBe(false); // the same crown behind the hero: not between us
     expect(at(0, 0, 20, 24)).toBe(false); // far overhead, above the camera's line
@@ -29,9 +29,9 @@ describe("the canopy-cut capsule (art 13.10)", () => {
       for (let h = 0; h <= 2.4 && !sampled; h += 0.1)
         for (let k = 0; k <= 1 && !sampled; k += 0.0025) {
           const x = cam.x * k, y = h * (1 - k) + cam.y * k, z = cam.z * k;
-          // distance from the point to the (grown) cylinder: within 1.5 m
+          // distance from the point to the (grown) cylinder: within CUT_R_M
           const dr = Math.max(0, Math.hypot(x - c.x, z - c.z) - c.r), dyy = Math.max(0, c.y0 - y, y - c.y1);
-          if (dr <= 1.5 - 0.06 && dyy <= 1.5 - 0.06) sampled = true;
+          if (dr <= CUT_R_M - 0.06 && dyy <= CUT_R_M - 0.06) sampled = true;
         }
       if (sampled) expect(capsuleHits(c, feet, cam)).toBe(true); // never misses what the sweep touches
     }
@@ -57,7 +57,7 @@ describe("fades: 0.25 s both ways, never a jump", () => {
 });
 
 describe("the cut shader", () => {
-  it("reads aCut, keeps the tree below 2.2 m, screen-door discards, and chains the material's own patch", () => {
+  it("reads aCut, keeps the tree below 2.2 m (hard: no dithered band), screen-door discards, and chains the material's own patch", () => {
     const m = new THREE.MeshStandardMaterial();
     let own = false;
     m.onBeforeCompile = () => { own = true; };
@@ -67,13 +67,41 @@ describe("the cut shader", () => {
     expect(own).toBe(true);
     expect(shader.vertexShader.match(/attribute float aCut/g)).toHaveLength(1);
     expect(shader.vertexShader).toContain("instanceMatrix[3].y");
-    expect(shader.fragmentShader).toContain("smoothstep(2.10, 2.30, vFangCutY)");
+    expect(shader.fragmentShader).toContain("step(2.20, vFangCutY)");
+    expect(shader.fragmentShader).not.toContain("smoothstep"); // a band would stay dithered at rest
+    expect(shader.fragmentShader).toContain("if (fangKeep < 0.004) discard;"); // the rule the next test mirrors
+    expect(shader.fragmentShader).toContain("if (fangKeep < 0.996) {");
     expect(shader.fragmentShader).toContain("discard");
     expect(shader.fragmentShader).not.toContain("gl_FragColor.a"); // no blending: dithered, so no draw-order flicker
     expect(m.customProgramCacheKey()).toContain("|fang-cut");
   });
+  it("a tree material reads its forest's cut texture per piece and instance row", () => {
+    const tex = new THREE.DataTexture(new Uint8Array(4), 2, 2, THREE.RedFormat);
+    const m = cutawayMaterial(new THREE.MeshStandardMaterial(), { tex });
+    const shader = { vertexShader: "void main(){\n#include <project_vertex>\n}", fragmentShader: "void main(){\n#include <clipping_planes_fragment>\n}", uniforms: {} } as any;
+    m.onBeforeCompile(shader, null as any);
+    expect(shader.uniforms.fangCutTex.value).toBe(tex);
+    expect(shader.vertexShader).toContain("texelFetch(fangCutTex, ivec2(int(aPiece + 0.5), int(aTreeRow + 0.5)), 0).r");
+    expect(shader.vertexShader).not.toContain("attribute float aCut");
+    expect(m.customProgramCacheKey()).toContain("|fang-cut-tree");
+  });
+  it("at rest nothing is dithered: gone keeps no pixel, solid keeps all (round 2: no dot grid on screen)", () => {
+    // the fragment rule, in JS: keep = 1 - cut above TREE_KEEP_M; discard when keep < 0.004, dither when < 0.996
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const kept = (cut: number, y: number) => {
+      const keep = 1 - cut * (y >= TREE_KEEP_M ? 1 : 0);
+      if (keep < 0.004) return 0;
+      if (keep >= 0.996) return 16;
+      return BAYER.filter((b) => (b + 0.5) / 16 < keep).length;
+    };
+    expect(kept(CUT_MAX, 5)).toBe(0); // faded: every pixel gone
+    expect(kept(Math.round(CUT_MAX * 255) / 255, 2.21)).toBe(0); // as stored in the R8 texture, right above the line
+    expect(kept(CUT_MAX, 2.19)).toBe(16); // the trunk below 2.2 m: whole
+    expect(kept(0, 5)).toBe(16); // solid
+    expect(kept(0.5, 5)).toBe(8); // mid-fade only: half the screen door
+  });
   it("an unbound aCut reads 0 (solid): the far-LOD bake and anything without the attribute is untouched", () => {
-    expect(CUT_MAX).toBeCloseTo(0.85); // stored as the share cut away
+    expect(CUT_MAX).toBe(1); // a finished fade is gone, not a 15 % screen door
     const g = new THREE.BoxGeometry();
     expect(Array.from(cutAttribute(g).array).every((v) => v === 0)).toBe(true);
   });
@@ -114,5 +142,17 @@ describe("tall props fade whole, short ones never", () => {
     const { meshes } = buildScenery(rows, () => 0, mats, new THREE.MeshBasicMaterial(), cut);
     expect(cut.count).toBe(1);
     for (const m of meshes) if (m.name !== "scenery-caster") { expect(m.castShadow).toBe(false); expect(m.geometry.getAttribute("aCut")).toBeTruthy(); }
+  });
+});
+
+describe("the bench's &walk (canopy-cut motion review)", () => {
+  it("walks the leg at 1.4 m/s out and back, facing the way it goes", async () => {
+    const { walkPos } = await import("../games/fangBenchPage");
+    expect(walkPos(0, 14)).toEqual({ f: 0, dir: 1 });
+    expect(walkPos(5, 14)).toEqual({ f: 0.5, dir: 1 }); // 7 m in 5 s
+    expect(walkPos(15, 14).dir).toBe(-1);
+    expect(walkPos(15, 14).f).toBeCloseTo(0.5);
+    expect(walkPos(20, 14).f).toBeCloseTo(0); // back at the start
+    expect(walkPos(3, 0)).toEqual({ f: 0, dir: 1 }); // no walk: stands
   });
 });

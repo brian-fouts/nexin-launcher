@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { CUT_MAX } from "../art/fangCutaway";
-import { Forest, buildBirch, buildOak, buildSpruce, crownHides, crownOf as leafCrown } from "../art/fangTrees";
+import { CUT_FADE_S, CUT_MAX, TREE_KEEP_M, TREE_PIECES } from "../art/fangCutaway";
+import { Forest, buildBirch, buildOak, buildSpruce, pieceCyl, treePieces, type TreeSpot } from "../art/fangTrees";
 import MAP from "./fangMap.json";
 import SAMPLES from "./fangCrownSamples.json";
 import { BOULDER, BOULDER_DETAIL, BOULDER_SCALE, CONE, CONE_SEGMENTS, ELLIPSOID, ICO_AXIS, SHADE_MARGIN, boulderGeometry, KINDS, ROCK_FIT, ROCK_SEED, SPHERE, buildProxies, outside, proxyGeometries, proxyPlanes, rayHits, rockProxy, smoothHits, type Crown } from "./fangCrowns";
@@ -94,8 +94,9 @@ describe("visible crown vs proxy (art 1.4c: within ± 0.5 m; the wireframe check
   }
 });
 
-/** Verifier 5-local #6: the crowns between the camera and your hero are left out of the drawn forest (trunks stay);
- *  the shadow map is untouched because the drawn trees cast nothing, their proxies do (fangScene, SH7). */
+/** Verifier 5-local #6, art 13.10 round 2: the tree pieces (leaf clusters, branches, limbs) between the camera and
+ *  your hero fade out of the drawn forest, the rest of each tree stays; the shadow map is untouched because the drawn
+ *  trees cast nothing, their proxies do (fangScene, SH7). */
 describe("crowns never hide your hero", () => {
   const oak = buildOak(11, 14);
   const geo = new THREE.BufferGeometry();
@@ -104,63 +105,100 @@ describe("crowns never hide your hero", () => {
   const kits = { spruce: kit, oak: { ...kit, kind: "oak" }, birch: kit } as any;
   const hero = new THREE.Vector3(0, 0, 0);
   const cam = new THREE.Vector3(0, 20, 18); // fangScene CAM: up and back from the hero
-  const crown = leafCrown(oak.leaves);
-  it("a crown on the hero-camera line fades (above 2.2 m), one beside it does not; every tree stays drawn", () => {
+  const pieces = treePieces(oak);
+  it("every kit is cut in pieces: leaf clusters / needle branches and limbs, at most TREE_PIECES", () => {
+    for (const [parts, min] of [[buildSpruce(7, 17), 60], [oak, 60], [buildBirch(5, 12), 50]] as const) {
+      const n = treePieces(parts).length;
+      expect(n).toBeGreaterThanOrEqual(min);
+      expect(n).toBeLessThanOrEqual(TREE_PIECES);
+    }
+  });
+  it("only the pieces on the hero-camera line fade (above 2.2 m), fully, in 0.25 s, and come back; every tree stays drawn", () => {
     const over = { kind: "oak" as const, x: 0, y: 0, z: 0, scale: 1, rot: 0 }; // the hero stands under it
-    const between = { kind: "oak" as const, x: 0, y: 0, z: 6, scale: 1, rot: 0 };
+    const between = { kind: "oak" as const, x: 0, y: 0, z: 6, scale: 1, rot: 0.7 };
     const aside = { kind: "oak" as const, x: 25, y: 0, z: 0, scale: 1, rot: 0 };
-    expect(crownHides(crown, over, hero, cam)).toBe(true);
-    expect(crownHides(crown, aside, hero, cam)).toBe(false);
     const forest = new Forest(kits, [over, between, aside]);
     const [trunk, leaves] = forest.group.children as THREE.InstancedMesh[];
-    const cutOf = (m: THREE.InstancedMesh) => Array.from((m.geometry.getAttribute("aCut") as THREE.BufferAttribute).array as Float32Array).slice(0, m.count);
     expect(leaves.count).toBe(3); // no focus: every crown drawn, solid
-    expect(cutOf(leaves)).toEqual([0, 0, 0]);
+    expect([0, 1, 2].every((n) => forest.cutOf("oak", n).every((v) => v === 0))).toBe(true);
     let t = 1000;
     forest.update({ position: cam } as any, hero, true, t);
     expect(forest.cut).toBe(2); // over and between
     expect(leaves.count).toBe(3); // nothing is dropped (no pop): it fades
     expect(trunk.count).toBe(3);
     forest.update({ position: cam } as any, hero, false, (t += 100)); // 0.1 s: part way
-    const mid = cutOf(leaves);
-    expect(mid[2]).toBe(0);
-    expect(mid[0]).toBeGreaterThan(0.2);
-    expect(mid[0]).toBeLessThan(CUT_MAX);
-    expect(cutOf(trunk)).toEqual(mid); // branches (in the trunk mesh) fade with the leaves; the shader keeps < 2.2 m
+    const mid = forest.cutOf("oak", 0);
+    const moving = mid.filter((v) => v > 0);
+    expect(moving.length).toBeGreaterThan(0);
+    expect(moving.every((v) => v > 0.3 && v < 0.5)).toBe(true); // 0.1 / 0.25 of the way: dithered only now
+    expect(forest.cutOf("oak", 2).every((v) => v === 0)).toBe(true);
     for (let i = 0; i < 3; i++) forest.update({ position: cam } as any, hero, false, (t += 100));
-    expect(cutOf(leaves)[0]).toBeCloseTo(CUT_MAX); // 85 % gone: 15 % of the pixels kept
+    const done = forest.cutOf("oak", 0);
+    expect(done.every((v) => v === 0 || v === CUT_MAX)).toBe(true); // at rest: gone or solid, never in between
+    const gone = done.filter((v) => v === CUT_MAX).length;
+    expect(gone).toBeGreaterThan(0);
+    expect(gone).toBeLessThan(pieces.length * 0.6); // the tree overhead keeps most of itself: only what is in the way goes
     forest.update({ position: cam } as any, new THREE.Vector3(60, 0, 0), false, (t += 16)); // walked off: they come back
     expect(forest.cut).toBe(0);
     for (let i = 0; i < 20; i++) forest.update({ position: cam } as any, new THREE.Vector3(60, 0, 0), false, (t += 16));
-    expect(cutOf(leaves)).toEqual([0, 0, 0]);
+    expect([0, 1].every((n) => forest.cutOf("oak", n).every((v) => v === 0))).toBe(true);
   });
-  it("in a dense stand nothing the camera sees of the hero (feet to head, both sides) is left solid", () => {
-    // oaks every 3 m round the hero; rays from the camera to points on the hero's body: every crown cylinder above
-    // 2.2 m a ray passes through must be cut (an independent sampled test, the code's is exact)
-    const spots = [] as { kind: "oak"; x: number; y: number; z: number; scale: number; rot: number }[];
-    for (let x = -15; x <= 15; x += 3) for (let z = -15; z <= 21; z += 3) spots.push({ kind: "oak", x: x + 0.7, y: 0, z: z + 0.4, scale: 0.8 + ((x * 7 + z * 3) & 3) * 0.1, rot: 0 });
+  it("in a dense stand no leaf card or limb the camera sees of the hero stays, and the hole is a window round the hero", () => {
+    // oaks every 3 m round the hero; rays from the camera to points on the hero's body hit the real triangles of the
+    // kit (an independent test: the code tests boxes against a capsule); each triangle hit above 2.2 m must be gone
+    const spots: TreeSpot[] = [];
+    for (let x = -15; x <= 15; x += 3) for (let z = -15; z <= 21; z += 3) spots.push({ kind: "oak", x: x + 0.7, y: 0, z: z + 0.4, scale: 0.8 + ((x * 7 + z * 3) & 3) * 0.1, rot: ((x * 5 + z) % 7) * 0.9 });
+    const tri: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; piece: number }[] = [];
+    for (const g of [oak.leaves, oak.trunk]) {
+      const p = g.attributes.position, id = g.getAttribute("aPiece"), ix = g.index;
+      const n = ix ? ix.count : p.count, at = (k: number) => (ix ? ix.getX(k) : k);
+      for (let k = 0; k < n; k += 3) {
+        const v = [0, 1, 2].map((j) => new THREE.Vector3().fromBufferAttribute(p, at(k + j)));
+        tri.push({ a: v[0], b: v[1], c: v[2], piece: id.getX(at(k)) });
+      }
+    }
+    let worstOff = 0, worstShare = 0, checked = 0;
     for (const heading of [0, 1, 2, 3, 4, 5, 6, 7]) {
       const h = new THREE.Vector3(Math.sin(heading) * 1.3, 0, Math.cos(heading) * 1.3); // the hero walks about the stand
       const c = h.clone().add(new THREE.Vector3(0, 17, 15)); // fangScene CAM
       const forest = new Forest(kits, spots);
-      forest.update({ position: c } as any, h, true, 1);
-      const hidden = spots.filter((s) => crownHides(crown, s, h, c));
+      let t = 1;
+      forest.update({ position: c } as any, h, true, t);
+      for (let i = 0; i < 4; i++) forest.update({ position: c } as any, h, false, (t += 100));
       const body: THREE.Vector3[] = [];
-      for (const y of [0, 0.9, 1.9]) for (const side of [-0.4, 0, 0.4]) body.push(h.clone().add(new THREE.Vector3(side, y, 0)));
-      for (const s of spots) {
-        const cx = s.x + crown.x * s.scale, cz = s.z + crown.z * s.scale, r = crown.r * s.scale, y0 = s.y + 2.2, y1 = s.y + crown.y1 * s.scale;
-        const blocks = body.some((b) => {
-          for (let k = 0; k <= 200; k++) {
-            const p = b.clone().lerp(c, k / 200);
-            if (p.y >= y0 && p.y <= y1 && (p.x - cx) ** 2 + (p.z - cz) ** 2 < r * r) return true;
+      for (const y of [0.1, 0.9, 1.9]) for (const side of [-0.4, 0, 0.4]) body.push(h.clone().add(new THREE.Vector3(side, y, 0)));
+      const ray = new THREE.Ray(), hit = new THREE.Vector3(), m = new THREE.Matrix4(), inv = new THREE.Matrix4();
+      spots.forEach((s, n) => {
+        m.compose(new THREE.Vector3(s.x, s.y, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.rot), new THREE.Vector3().setScalar(s.scale));
+        inv.copy(m).invert();
+        const cut = forest.cutOf("oak", n);
+        for (const b of body) {
+          const o = b.clone().applyMatrix4(inv), e = c.clone().applyMatrix4(inv); // the ray in the kit's own space
+          const len = e.distanceTo(o);
+          ray.set(o, e.sub(o).normalize());
+          for (const q of tri) {
+            if (!ray.intersectTriangle(q.a, q.b, q.c, false, hit) || hit.distanceTo(o) > len) continue;
+            if (hit.y * s.scale < TREE_KEEP_M + 0.01) continue; // the trunk below 2.2 m stays (it is below the view line)
+            expect(cut[q.piece], `oak ${n} piece ${q.piece} hides the hero`).toBe(CUT_MAX);
+            checked++;
           }
-          return false;
+        }
+        // the window: every gone piece is near the hero-camera line (within 5 m: a hole about 10 m across)
+        const line = new THREE.Line3(h.clone().setY(1.2), c);
+        pieces.forEach((p, j) => {
+          if (cut[j] === 0) return;
+          const cyl = pieceCyl(p, s)!, centre = new THREE.Vector3(cyl.x, (cyl.y0 + cyl.y1) / 2, cyl.z);
+          worstOff = Math.max(worstOff, line.closestPointToPoint(centre, true, new THREE.Vector3()).distanceTo(centre));
         });
-        if (blocks) expect(hidden).toContain(s);
-      }
-      expect(forest.cut).toBe(hidden.length);
-      expect(hidden.length).toBeLessThan(spots.length / 2); // the forest stays a forest: only the capsule is cut
+      });
+      // the forest stays a forest: under 5 % of the stand's pieces (round 1 cut whole crowns: about a third)
+      expect(forest.piecesCut).toBeLessThan(spots.length * pieces.length * 0.05);
+      worstShare = Math.max(worstShare, forest.piecesCut / (forest.cut * pieces.length));
     }
+    expect(checked).toBeGreaterThan(500); // the stand really is in the way
+    expect(worstOff).toBeLessThan(5);
+    expect(worstShare).toBeLessThan(0.3); // a touched tree loses a few pieces, not its crown
+    expect(CUT_FADE_S).toBe(0.25);
   });
   it("only the colour pass changes: fangScene keeps the drawn forest out of the shadow map and passes the hero", async () => {
     // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)

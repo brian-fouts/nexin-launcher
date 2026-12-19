@@ -4265,6 +4265,16 @@ Map `fang-vale` (fang_maps `_build_vale`, format 2): play 90 x 90 m, world 182 m
   door (no blending, so no draw-order flicker; nothing is dropped, so nothing pops). The drawn trees, props and rocks
   cast nothing (their hidden proxies do), so the shade is unchanged. Own character only (hero or vampire), every
   heading. Bench at 4x CPU throttle in the densest stand: 60 fps, p95 17 ms.
+- **Canopy cut round 2 (art review round 1 FAIL: stipple haze at rest, hole too big):** a cut piece is fully gone
+  at rest (CUT_MAX 1: every pixel discarded); the Bayer screen door shows only during the 0.25 s fade in or out, and
+  the 2.2 m line on a tree is hard (a soft band would stay dithered). Trees fade piece by piece: every leaf cluster,
+  spruce needle branch and limb is a piece (`aPiece`, 50-110 per kit), and only the pieces whose own box reaches
+  into the capsule fade; the capsule is 1.5 m thick (0.75 m radius, was 1.5). The cut lives in one R8 texture per
+  kind and forest (a row per tree, a texel per piece, read with texelFetch), so no draw calls are added and the shade
+  stays (the proxies cast). Dense-stand test (oaks every 3 m): every leaf or limb triangle a camera-hero ray hits
+  above 2.2 m is gone, under 5 % of the stand's pieces fade (round 1: a third), a touched tree loses under 30 % of
+  its pieces, and every gone piece's centre is within 5 m of the line (a window about 10 m across). The bench has
+  `&walk=dx,dy` (out and back at 1.4 m/s) for the review GIFs.
 - **Tests that can't go red under load (CTO):** the map validator runs only the section a broken-map test targets
   (`validate(..., only=)`), the full run is shared and timed once, the vale's heightfield skips river segments out of
   reach: test_fang_maps.py 19 s -> under 2 s. Building sight and the weapons tick (WT1, WT3, WB1) assert counted work
