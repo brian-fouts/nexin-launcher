@@ -2496,13 +2496,18 @@ its volume through the chop, and the villager's off hand never passes through th
    Sleep -> Get up and Lie -> Get up keep no ground penetration; B1 timing: 30 beasts x 300 frames before vs after,
    after <= 1.1x before and <= 0.1 ms per beast per frame (B2: Fang's 4 ms animation budget holds); no new bone
    traversals or per-frame allocations. Update review flags in `menagerieLogic.ts` to the new Lie / Sleep lines.
-4. **art-director: review** step 3 motion strips (2 views x Lie, Sleep, Lie -> Sleep, Get up; real time) and
-   step 1 archer frames. Fix rounds go back to the artist / game-dev.
+4. **art-director: review** step 3 motion strips (2 views x Lie, Sleep, Lie -> Sleep, Get up; real time) plus Lie
+   and Sleep from the Of Fire and Fang game camera; and the step 1 archer from real-time recordings (art-motion.py
+   strips + GIF; Shoot and Volley; side view and Menagerie camera): hold at full draw, a visible flight arc, arrows
+   stuck in the ground in view. Fix rounds go back to the artist / game-dev.
 5. **art-director: soldier brief (pike thrust + swing, axe shoulder).**
    - Thrust: underhand grip (both palms up under the shaft, rear hand at the butt by the right hip), the shaft starts
      at hip height and drives forward and slightly up, never raised over the shoulder.
    - Swing (new clip `attack_pike_swing`, ~1.2 s): from the same hip guard a flat horizontal sweep across the front,
-     about a 120 deg arc at 2-3 m, recover to guard. Both loop cleanly from and to the guard.
+     about a 120 deg arc, recover to guard. Both loop cleanly from and to the guard.
+   - Reach: at thrust contact and through the whole swing the pike head is 2.5-3.0 m from the body (game reach
+     3.0 m); the pike's length is unchanged.
+   - No new swing effect (no trail, swoosh or ground marker); hits use the existing per-hit effect.
    - Gate numbers for `propTravel` (thrust: head height <= 1.2 m at start, rising <= 0.2 m to contact; swing: arc
      and height band).
    - Axe chop: measure the shoulder per frame (upper-arm twist, clavicle/arm angle, deltoid cross-section vs rest);
@@ -2514,10 +2519,14 @@ its volume through the chop, and the villager's off hand never passes through th
      state transitions). Same for every body that has Chop wood (man, girl; carried to the F9 recast).
    - Chop wood and Mine stone are two-handed for every villager (`fang-worker`, `fang-worker-girl`,
      `fang-worker-recast`) and any other body with these clips: both hands on the haft (axe / pickaxe) through the
-     whole swing, wind-up to contact to recover.
-   - Villager woman's dress: the back hem stays above the ground in Fill bucket (and every kneel / lie / crouch
-     clip); the F8-H fix held at the front, not the back. Target: every skirt vertex >= 1 cm above the ground in
-     every frame of those clips, fixed baked (skirt bone keys or weights), no runtime correction.
+     whole swing, wind-up to contact to recover. Path: at the top the lead hand is near the head; it slides down the
+     haft through the downswing; at contact both hands are together near the butt; same for the pickaxe.
+   - Villager woman's dress (the F8-H fix held at the front, not the back): in Fill bucket she kneels or squats with
+     her back straight; the back hem rests on the ground or folds against it and her calves; no skirt vertex goes
+     below ground in any frame of the crouch, the hold or the stand-up. Baked (raise the hips or soften the crouch;
+     weight the back hem to the thighs and pelvis, not the feet and shins); no runtime cloth (D2); walk and idle
+     unchanged. Measured on the clip she actually plays on the page, not a fixture. Same for her other low clips
+     (chop, mine, kneel, pick-up).
    - Villager woman's chop grip: both hands on the haft in front of her body (lead hand near the head end at the
      top, rear hand at the butt), the axe raised over the shoulder and brought down into the trunk; neither hand nor
      the haft ever goes behind her back (hands stay ahead of the torso's frontal plane every frame).
@@ -2527,7 +2536,8 @@ its volume through the chop, and the villager's off hand never passes through th
    `docs/arcade/of-fire-and-fang.md` with the tuning record; never cuts income.
 7. **artist, matchmaker-frontend + arcade-frontend: soldier GLB: rebuild `attack_pike`, add `attack_pike_swing`,
    fix the axe shoulder** (own Blender code, no new assets). Tests/gates: art-check, motion gate, `propTravel` thrust +
-   new swing gate, and a shoulder-volume gate on `attack_axe` (F9-style cross-section), each with pass/fail fixtures
+   new swing gate (head 2.5-3.0 m from the body at thrust contact and through the whole swing, pike length
+   unchanged; no new swing effect, hits use the existing per-hit effect), and a shoulder-volume gate on `attack_axe` (F9-style cross-section), each with pass/fail fixtures
    in test_art_image.sh; game LOD within budget (D1: <= 4k tris, one primitive/material, <= 70 bones, <= 4
    influences; `attack_pike_swing` resampled <= 30 keys/s + dedup, root motion stripped; each GLB grows <= 5% and
    stays <= 1.5x its pre-F size; the art test asserts size, key rate and that the swing's root has no translation
@@ -2545,9 +2555,11 @@ its volume through the chop, and the villager's off hand never passes through th
    Tests/gates: a hand-in-torso gate (off-hand bone vs torso capsule, every frame of chop, the loop wrap and a 0.15 s
    blend to idle) with pass/fail fixtures in test_art_image.sh; art-check and motion gate; game LOD budgets; flag on
    `fang-worker` "chop wood: off hand stays in front of the body"; a two-hands-on-haft gate on Chop wood and Mine stone
-   (both hand bones within a few cm of the haft line every frame of the swing) for every villager body; a
-   skirt-ground gate (no skirt vertex below ground + 1 cm in any frame of Fill bucket and the kneel / lie / crouch
-   clips, skinned in the art pipeline, pass/fail fixtures in test_art_image.sh); a hands-in-front gate for the
+   (both hand bones within a few cm of the haft line every frame of the swing; the lead hand may slide along the
+   haft, top near the head to contact near the butt) for every villager body; a
+   skirt-ground gate (skinned in the art pipeline: no skirt vertex below ground in any frame of Fill bucket, its
+   loop wrap and the 0.15 s blends into and out of Stand still, and every other low clip she has: chop, mine,
+   kneel, pick-up; pass/fail fixtures in test_art_image.sh; walk and idle unchanged); a hands-in-front gate for the
    woman's chop (both
    hand bones and the haft ahead of the torso plane every frame); flag on `fang-worker-girl` "chop wood: both hands
    grip the axe in front, over the shoulder into the trunk"; on every villager "chop wood and mine stone:
@@ -2559,7 +2571,8 @@ its volume through the chop, and the villager's off hand never passes through th
    - C1: targets from the strike's existing near query (reach 3.0 m), arc by dot product vs precomputed
      cos(arc/2), `reach_blocked` only for in-arc candidates on the blow tick, at most SWING_MAX = 6 hit, nearest first.
    - C2: swing-or-thrust chosen only when a blow is due, from the same candidate list (swing if >= 2 in the arc).
-   - C5: the swing is a code in the existing 7-int row; hits use the existing per-hit fx once per target.
+   - C5: the swing is a code in the existing 7-int row; hits use the existing per-hit fx once per target; no new
+     swing effect (no trail, swoosh or ground marker).
    - C6: the client imports the server's timing (one table) and picks `attack_pike_swing` vs `attack_pike` from the
      row code, no per-frame allocation.
    Tests: pytest arc hit (in/out of arc, reach, cap 6, nearest first); C1 timing: one swing into 10 foes at 200
@@ -2567,20 +2580,28 @@ its volume through the chop, and the villager's off hand never passes through th
    <= 24 choices; C4: `test_fang_tick_at_max_load` with 12 pikemen swinging into 2+ foes each, Mac median within
    +0.3 ms of before; C5: max-load view size within +-2% of before and K1 masking (vampires see the swing only for
    units they see); vitest: timing table imported and equal, clip choice from the row code.
-10. **art-director: review** pike thrust, pike swing, axe chop and villager Chop wood -> Stand still (side, front,
-   game camera; real time) and the in-game read. Fix rounds go back to the artist / game-dev.
+10. **art-director: review**, each from side, front and game camera in real time: pike thrust and pike swing
+   (reach, hip-guard loop), axe chop shoulder, villager Chop wood and Mine stone (two-handed, sliding lead hand) and
+   their blends to Stand still, the woman's grip in front and over the shoulder, and the recast's set if F9 has
+   moved it by then. The girl's Fill bucket -> Stand still from side, from behind at ground level and the game
+   camera, with single frames at the deepest crouch. Plus the in-game read. Fix rounds go back to the artist / game-dev.
 11. **game-dev: deploy** `scripts/deploy.sh matchmaker-frontend arcade-frontend arcade-backend`; move the `next`
    items in `updatesData.ts` to `new` under the deploy date. The step's Built note records C1 (swing us, Mac) and C4
    (max-load tick median, Mac before/after and Pi day median). Review flags stay until the owner OKs.
 
 ### Done means (live Menagerie and game)
 - `archer`: Shoot shows the arrow pulled, nocked, held at full draw about a second, loosed, and stuck in the ground
-  6-10 m ahead in view; Volley leaves four in view, the next shot clears them. Feathers grey-brown, barred, no red.
+  6-10 m ahead in view; Volley leaves four in view, the next shot clears them. Feathers grey-brown, barred, no red,
+  real size (vanes about 1.5 cm max), checked in a close shot by the artist or game-dev.
 - `fang-boar`: Lie and Sleep are clearly different at a glance; head lies naturally, no odd tilt; Get up from both.
 - `fang-bear`, `fang-wolf`: same Lie / Sleep split, no regression in Get up; Of Fire and Fang uses the same clips.
 - `fang-soldier-pike`: "Pike thrust" starts at hip height with an underhand grip; "Pike swing" sweeps the area in
-  front; still flagged. In Of Fire and Fang, a pikeman facing 2+ foes swings and hits them all.
+  front, and the swing's arc visibly covers the ground the game hits; thrust and swing both return to the hip guard
+  with no pop and loop cleanly; still flagged. In Of Fire and Fang, a pikeman facing 2+ foes swings and hits them
+  all.
 - `fang-soldier-axe`: "Axe chop" keeps a round shoulder in every frame (side and front); still flagged.
 - `fang-worker`, `fang-worker-girl`: "Chop wood" then "Stand still": the off hand never goes through or behind the
   body, in the chop or after it; the woman grips the axe in front with both hands and chops over the shoulder
-  into the trunk; every villager chops wood and mines stone with both hands on the haft; still flagged. Same in Of Fire and Fang.
+  into the trunk; every villager chops wood and mines stone with both hands on the haft; still flagged.
+- `fang-worker-girl` Fill bucket: the back of the dress never goes into the ground, seen from side and behind;
+  still flagged. Same in Of Fire and Fang.
