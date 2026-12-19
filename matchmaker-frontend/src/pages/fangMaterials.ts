@@ -203,8 +203,15 @@ export function addPools(mat: THREE.Material, pools: GroundPools): THREE.Materia
   return mat
 }
 
-export function groundMaterial(tex: TexCache): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 })
+/** Ground variety (brief 13.2): the path and gravel layers' sizes (m a repeat) and the wet/dry roughness. */
+export const LAYER_METRES = { path: 3.2, gravel: 2.6 }
+export const GROUND_ROUGH = { dry: 0.92, wet: 0.55 }
+let NO_LAYERS: THREE.DataTexture | null = null
+/** `layers` (fangGroundLayers.groundLayers): the path (R) and gravel (G) mask over `rect` (map x0, y0, x1, y1). */
+export function groundMaterial(tex: TexCache, layers?: { tex: THREE.Texture; rect: [number, number, number, number] }): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ roughness: GROUND_ROUGH.dry, metalness: 0 })
+  if (!layers && !NO_LAYERS) { NO_LAYERS = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); NO_LAYERS.needsUpdate = true }
+  const L = layers ?? { tex: NO_LAYERS!, rect: [0, 0, 1, 1] as [number, number, number, number] }
   const pools = makePools()
   m.userData.pools = pools
   const u = {
@@ -212,13 +219,18 @@ export function groundMaterial(tex: TexCache): THREE.MeshStandardMaterial {
     gD1: { value: tex.get('forest_diff.jpg') }, gN1: { value: tex.get('forest_nor.jpg', false) },
     gD2: { value: tex.get('mud_diff.jpg') }, gN2: { value: tex.get('mud_nor.jpg', false) },
     gScale: { value: new THREE.Vector3(GROUND_METRES.meadow, GROUND_METRES.forest, GROUND_METRES.mud) },
+    gD3: { value: tex.get('path_diff.jpg') }, gN3: { value: tex.get('path_nor.jpg', false) },
+    gD4: { value: tex.get('gravel_diff.jpg') }, gN4: { value: tex.get('gravel_nor.jpg', false) },
+    gScale2: { value: new THREE.Vector2(LAYER_METRES.path, LAYER_METRES.gravel) },
+    gLayer: { value: L.tex }, gRect: { value: new THREE.Vector4(...L.rect) },
+    gRough: { value: new THREE.Vector2(GROUND_ROUGH.dry, GROUND_ROUGH.wet) },
   }
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u)
     shader.vertexShader = 'attribute vec3 aMix;\nvarying vec3 vMix;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMix = aMix;')
     worldVaryings(shader)
     shader.fragmentShader = `varying vec3 vMix;
-uniform sampler2D gD0, gN0, gD1, gN1, gD2, gN2; uniform vec3 gScale;
+uniform sampler2D gD0, gN0, gD1, gN1, gD2, gN2, gD3, gN3, gD4, gN4, gLayer; uniform vec3 gScale; uniform vec2 gScale2, gRough; uniform vec4 gRect;
 vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 0.77); }
 ` + shader.fragmentShader
       .replace('#include <map_fragment>', `
@@ -230,14 +242,21 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
   vec3 c0 = mix(texture2D(gD0, u0).rgb, texture2D(gD0, fangTurn(u0) * 2.7).rgb, bomb * 0.6);
   vec3 c1 = mix(texture2D(gD1, u1).rgb, texture2D(gD1, fangTurn(u1) * 2.7).rgb, bomb * 0.6);
   vec3 c2 = mix(texture2D(gD2, u2).rgb, texture2D(gD2, fangTurn(u2) * 2.7).rgb, bomb * 0.6);
-  vec3 alb = c0 * w.x + c1 * w.y + c2 * w.z;
+  // path (R) and gravel (G) from the map mask: painted over the base blend (wuv.y is the map's y)
+  vec2 lw = texture2D(gLayer, (wuv - gRect.xy) / (gRect.zw - gRect.xy)).rg;
+  float wp = lw.r, wg = lw.g * (1.0 - lw.r), wb = 1.0 - wp - wg;
+  vec2 u3 = wuv / gScale2.x, u4 = wuv / gScale2.y;
+  vec3 c3 = mix(texture2D(gD3, u3).rgb, texture2D(gD3, fangTurn(u3) * 2.7).rgb, bomb * 0.6);
+  vec3 c4 = mix(texture2D(gD4, u4).rgb, texture2D(gD4, fangTurn(u4) * 2.7).rgb, bomb * 0.6);
+  vec3 alb = (c0 * w.x + c1 * w.y + c2 * w.z) * wb + c3 * wp + c4 * wg;
   alb *= 0.86 + 0.26 * big;
   diffuseColor.rgb *= alb;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = mix(roughnessFactor, 0.72, w.z * 0.6);`)
+  roughnessFactor = mix(gRough.x, gRough.y, w.z * wb); // wet mud darker and glossier, path and meadow dry (13.2)`)
       .replace('#include <normal_fragment_maps>', `
   vec3 n0 = texture2D(gN0, u0).xyz * 2.0 - 1.0, n1 = texture2D(gN1, u1).xyz * 2.0 - 1.0, n2 = texture2D(gN2, u2).xyz * 2.0 - 1.0;
-  vec3 nt = normalize(n0 * w.x + n1 * w.y + n2 * w.z);
+  vec3 n3 = texture2D(gN3, u3).xyz * 2.0 - 1.0, n4 = texture2D(gN4, u4).xyz * 2.0 - 1.0;
+  vec3 nt = normalize((n0 * w.x + n1 * w.y + n2 * w.z) * wb + n3 * wp + n4 * wg);
   vec3 Nw = normalize(vFangWn);
   vec3 Tw = normalize(vec3(1.0, 0.0, 0.0) - Nw * Nw.x);
   vec3 Bw = cross(Nw, Tw);

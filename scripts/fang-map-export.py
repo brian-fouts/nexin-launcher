@@ -14,6 +14,8 @@ samples from the server's sources, so the two never drift.
   arcade-frontend/src/games/fangShadeMask.json   the server's shade_layer at the SH7 shares (one with 20 walls /
                                                  towers built by place_building) for the harness shadow-mask render
                                                  (scripts/fang-shade-mask.mjs; the page loads it on demand)
+  arcade-frontend/src/games/fangSceneryKinds.json  fang_scenery.export_json(): the scenery kit table (cto FM5, art
+                                                 brief 13.1) the client draws the map's `scenery` rows by
 
 Usage: scripts/fang-map-export.py [--check]   (--check: exit 1 if either file is out of date; test_shared_art.sh)"""
 import json
@@ -25,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "arcade-backend"))
 sys.path.insert(0, str(ROOT / "sdk" / "python"))
-from arcade.games import fang, fang_crowns, fang_maps, fang_shade, fang_sun  # noqa: E402
+from arcade.games import fang, fang_crowns, fang_maps, fang_scenery, fang_shade, fang_sun  # noqa: E402
 
 OUT = ROOT / "arcade-frontend" / "src" / "games"
 
@@ -205,7 +207,8 @@ def files():
             OUT / "fangSunSamples.json": (json.dumps(sun, indent=1) + "\n").encode(),
             OUT / "fangCrownSamples.json": (json.dumps(fang_crowns.samples(), separators=(",", ":")) + "\n").encode(),
             OUT / "fangShadeSamples.json": (json.dumps(shade_samples(), separators=(",", ":")) + "\n").encode(),
-            OUT / "fangShadeMask.json": (json.dumps(shade_mask(), separators=(",", ":")) + "\n").encode()}
+            OUT / "fangShadeMask.json": (json.dumps(shade_mask(), separators=(",", ":")) + "\n").encode(),
+            OUT / "fangSceneryKinds.json": fang_scenery.export_json() + b"\n"}
 
 
 def main(argv):
