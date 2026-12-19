@@ -76,3 +76,7 @@ arcade-frontend/tools/ice-review/.out/
 
 # Art download tokens (Sketchfab, Mixamo): owner-kept, never commit
 /art-tokens.env
+# Art work files (sources, stages, strips, motion-venv): a link to the owner's network drive, never commit
+/art-work
+# Scratch folders of script tests
+scripts/tests/.tmp-*

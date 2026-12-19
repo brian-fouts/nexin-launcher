@@ -128,7 +128,7 @@ main() {
   [[ -d "$ROOT/$svc" ]] || { echo "no service folder $svc" >&2; exit 1; }
   [[ -d "$src" ]] || { echo "no folder $src" >&2; exit 1; }
   # frame strips (scripts/art-frames.mjs) are review images, never shipped (CTO W7: this folder goes into the image)
-  if [[ -n "$(strip_files "$src")" ]]; then echo "frame strips in $src (move them out, e.g. ~/nexin-art-work/strips/):" >&2; strip_files "$src" >&2; exit 1; fi
+  if [[ -n "$(strip_files "$src")" ]]; then echo "frame strips in $src (move them out, e.g. art-work/strips/):" >&2; strip_files "$src" >&2; exit 1; fi
   art_check "$src" >&2 || { echo "art-check failed: nothing built, $svc/art.lock unchanged" >&2; exit 1; }
   listing=$(art_files "$src")
   [[ -n "$listing" ]] || { echo "$src is empty" >&2; exit 1; }

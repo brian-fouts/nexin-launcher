@@ -398,7 +398,7 @@ every loop and the contact frames of each strafe. At most `PASS (pending owner m
 
 **Built (artist, 2026-12-14; awaiting the art-director's motion review).** Sources: Pro Rifle Pack "Run Backward",
 "Run Left", "Run Right", "Walk Backward", "Walk Left", "Walk Right" on Arissa (raw files and the build scripts in
-`~/nexin-art-work/gunner-legs/`). Each is one stride cycle starting on the left foot's contact, root travel removed
+`art-work/gunner-legs/`). Each is one stride cycle starting on the left foot's contact, root travel removed
 (Hips height untouched: art-sources.json records, 0.000 m off), Hips yaw turned to the aim clip's pelvis (-40 deg
 bladed stance; within -9..+7 deg in every frame; Spine and thighs turned back, so chest and legs keep the source pose),
 cloak chain baked (Mixamo leaves it rigid on Spine2): sway once per stride, bob twice, trails away from a strafe, the

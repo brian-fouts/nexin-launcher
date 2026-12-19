@@ -269,10 +269,10 @@ A count over the brief's budget fails that step's review [B1].
    thing, a halo, a plinth). Services: none.
 2. **Gunner and blunderbuss in the arcade art image** (artist).
    - Copy the matchmaker image's `characters/game/gunner.glb` (sha256 47272672...) and
-     `characters/guns/game/blunderbuss.glb` (922bf515...) into `~/nexin-art-work/stage-arcade`, byte-identical.
+     `characters/guns/game/blunderbuss.glb` (922bf515...) into `art-work/stage-arcade`, byte-identical.
      Copy the full `characters/guns/blunderbuss.glb` too if the gate requires it.
    - Add the team-colour mask (`characters/game/gunner-team-mask.png`, <= 256 px, UVs of the game LOD).
-   - Run `scripts/art-image.sh arcade-frontend ~/nexin-art-work/stage-arcade` and commit `arcade-frontend/art.lock`.
+   - Run `scripts/art-image.sh arcade-frontend art-work/stage-arcade` and commit `arcade-frontend/art.lock`.
    - Credits: Arissa and Luka92 are already on /credits; add "Flintlock Flags" to their "used in".
    - Art-director review before `deploy.sh`: renders of a Red and a Green Gunner at the game camera (about 25 px) and
      close up.
@@ -429,7 +429,7 @@ flag-room part of step 5** of "Art redo" above, cut into smaller steps so the ow
   (joins the C3 load gate when step 3 lands).
 - Art: CC0 only (Poly Haven, ambientCG, Kenney), each source on /credits (`matchmaker-frontend/src/pages/creditsData.ts`)
   with "Flintlock Flags" in "used in". Textures and artist pieces ship in the arcade art image
-  (`scripts/art-image.sh arcade-frontend ~/nexin-art-work/stage-arcade`, commit `arcade-frontend/art.lock`); record
+  (`scripts/art-image.sh arcade-frontend art-work/stage-arcade`, commit `arcade-frontend/art.lock`); record
   image growth (S4).
 - Each art step: art-director review on local game-camera screenshots (each flag room, mid-map, a cliff and ramp,
   the watcher view of the edge, one close-up per new piece) before deploy, then live. Deploy after every step via
@@ -530,7 +530,7 @@ the Quarry shelf has a rock face; temporary stand-ins are listed per step.
    0.42, not 0.45: Green renders 0.54 at the east edge spawn); Old Fort 0.377/0.505 -> 0.38/0.44 (Green 0.62 sat
    0.09 above the old 0.53 level 1). Fix 1 (art-director: Old Fort levels too close): Old Fort floorShade 0.448/0.648 ->
    rendered 0.42/0.51 (spawns 0.41-0.42/0.51, Green 0.62-0.68, Red 0.22-0.27); light unchanged. Review: step7/fix1/. Preview tour: new stop "arena edge (the ground beyond)". Review:
-   ~/nexin-art-work/flintlock-level-art/step7/{game-camera,full,preview}/.
+   art-work/flintlock-level-art/step7/{game-camera,full,preview}/.
 8. **Perf and docs** (verifier with cto budget). Live GPU check on a laptop-class GPU, 12 players, both arenas,
    ≥ 30 FPS p95; B2 frame-budget split on both arenas (render submit ≤ 8 ms); arena texture total
    (`renderer.info.memory.textures` and computed MB, ≤ 40); try DPR 2 and lift the 1.5 cap only if it holds ≥ 30 fps
@@ -618,7 +618,7 @@ with 12 Gunners 27 / 24 calls, 86k / 76k tris. Hint moved to the hint row: "Your
 and braziers) has Supplies (B) and the Armory (C)" (ellipsis, no new row). Preview tour: two closing stops, "Red/Green
 flag room (close)". **For the art-director:** the brief hangs banners on walls; they stand on poles instead in both
 arenas (the walls near the Old Fort bases face ±x, edge-on to the game camera, and Quarry has none). Green cloth reads
-low against Quarry gravel in grey. Review: ~/nexin-art-work/flintlock-level-art/step6/{game-camera,preview}/.
+low against Quarry gravel in grey. Review: art-work/flintlock-level-art/step6/{game-camera,preview}/.
 
 **Step 6 fix 1 (2026-12-14, artist; art-director FAIL on the cloth look).** Flag and banners are dyed wool: the team
 dye times `wool_weave_512.jpg` (Poly Haven `poly_wool_herringbone`, colormass/Rico Cilliers, CC0: greyscale weave with
@@ -637,7 +637,7 @@ only past |cos a| > 0.3), with a ±0.1 rad flutter. Test: the cloth's projected 
 every heading (the old yaw running north: a sliver under 100 px²). (2) The world-space "B: shop" sign over your base is
 gone (play area stays clear); the shop opens with B / C or the HUD tiles, the HUD hint row says where. Test: no shop
 sign, no sprite/CSS2D/text-mesh labels; only name plates, health bars, coin pops and "Protected" are drawn in the
-world. Review: ~/nexin-art-work/flintlock-level-art/step6-live/fix1/out/.
+world. Review: art-work/flintlock-level-art/step6-live/fix1/out/.
 
 **Done means** (verifier, live at https://arcade.loki-console.com/flintlock-flags, both arenas, 6+ bot match):
 - Brief Done-means 5-9 and 14 hold: Old Fort reads as a grey keep in late afternoon (cobbles, crenellated kit walls,

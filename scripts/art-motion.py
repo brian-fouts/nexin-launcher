@@ -20,7 +20,7 @@ per clip, ONE image for the art-director:
   <out>/compass/<clip>.png           rows = game camera headings, columns = 8 times across the clip, each labelled
 and <out>/index.json (clip, view, seconds, frame count, paths; one "compass" entry per clip).
 
-Needs Python 3 with playwright 1.49 + Pillow, and Google Chrome (venv: ~/nexin-art-work/motion-venv). Sound is muted.
+Needs Python 3 with playwright 1.49 + Pillow, and Google Chrome (venv: art-work/motion-venv in the repo root). Sound is muted.
 Usage: art-motion.py <creature id> <out dir> [--base URL | --live] [--fps 15] [--detail high|low]
        [--views game,side]         default; game = the game camera at every heading; side/front/back/top = close-ups
        [--headings 8]              how many yaws the game camera films from (evenly spaced, first from behind)

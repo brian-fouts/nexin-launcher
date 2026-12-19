@@ -680,7 +680,7 @@ CA8 Measurement (B1, ≤ 1 min each): after F2 and after F6, one `renderer.info`
    a 10 s `performance.now()` mixer/skinning number at the B1 scene (night village, 12 actors, 4x throttle) with one
    vampire dragging; limits: calls ≤ 120, tris ≤ 400k, mixer+skinning ≤ 4 ms. Recorded in the step's Built note.
 CA9 Sources and secrets: Mixamo FBX/GLB come from the private S3 art bucket via the existing pipeline; nothing
-   Mixamo-raw is committed or served unprocessed; tokens stay in `~/nexin-art-work/tokens.env` (never in git);
+   Mixamo-raw is committed or served unprocessed; tokens stay in `art-work/tokens.env` (never in git);
    every new body/clip has its /credits line (CC-BY/CC0/Mixamo) in the same deploy. No new npm/pip dependency.
 
 ### Review: steps 8 + 9 (cto, mode=review 2026-12-18, at 36752bcc)

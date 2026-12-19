@@ -196,8 +196,8 @@ Steps (test natively, one batched deploy at the end):
    step 8 so step 9 can compare.
 8. deployer, arcade-frontend tower-defense-frontend holdem-frontend matchmaker-frontend: move the `next` items to `new`
    under the deploy date, then `scripts/deploy.sh arcade-frontend tower-defense-frontend holdem-frontend matchmaker-frontend`.
-9. art-director: re-run the baseline tools in `~/nexin-art-work/hud-baseline-tools/` on the live site at 1280x720 and
-   compare with `~/nexin-art-work/hud-baseline/`: every game (2 views each, incl. Skimmer Skirmish, Hold'em, Checkers;
+9. art-director: re-run the baseline tools in `art-work/hud-baseline-tools/` on the live site at 1280x720 and
+   compare with `art-work/hud-baseline/`: every game (2 views each, incl. Skimmer Skirmish, Hold'em, Checkers;
    Shroom World/Sugar Rush is one game, one shot set), plus two cases forced with input: Chonk dead with the shop open,
    and Castle's "under attack" message; against the Done means of `docs/art/arcade-hud.md` "HUD message slots"; FAILs go back to step 1-5.
 

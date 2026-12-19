@@ -51,7 +51,7 @@ show, and say "not visible in the recordings" when you can't tell.
 Owner 2026-12-11: every animation so far was bad and the art director caught none of it, because reviews judged single
 frames. Rules:
 
-1. Record it yourself, from the real page: `~/nexin-art-work/motion-venv/bin/python scripts/art-motion.py <id> <out>`
+1. Record it yourself, from the real page: `art-work/motion-venv/bin/python scripts/art-motion.py <id> <out>`
    (local preview at localhost:4173 by default, `--base <url>` for another local build; `--live` only for the
    one post-deploy check, since live runs spend the CloudFront allowance). It films every button of the creature in
    the Menagerie from **the game camera at 8 headings round it** (`--headings`, from behind, its right, in front, its

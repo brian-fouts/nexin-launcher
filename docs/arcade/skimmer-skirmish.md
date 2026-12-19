@@ -1387,7 +1387,7 @@ Checked with fort_table / metrics (math only).
     0.1 s muzzle flash (no aim after it). Shot heads stop at wall faces and reflect at bounce wall faces (`clipShot`)
     instead of drawing inside the block. B2 bench (4x throttle, dpr 2): 59.9 fps median, arena 0.18 ms, 37.1 MB
     offscreen, 3 layers. Live 4-bot fight (a real server match through the client, `?bench=1&replay=`):
-    `~/nexin-art-work/skim9/out/live/`.
+    `art-work/skim9/out/live/`.
 
 ## Owner input so far
 

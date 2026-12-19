@@ -368,8 +368,8 @@ plan's test).
 - One instance pool for stuck, nocked and flying arrows (StuckArrows, 150 + 32); THICK only, no smear (the shaft
   reads in flight in the recording).
 - Review frames (L2 Jester Alley, every 1/15 s, -1.5 s to +0.55 s from the blast; `tools/arrow-review`):
-  full frames and 3x crops of the focus archer in `~/nexin-art-work/arrows-step8/gd/volley3/`, contact sheet
-  `~/nexin-art-work/arrows-step8/gd/volley3-sheet.png`.
+  full frames and 3x crops of the focus archer in `art-work/arrows-step8/gd/volley3/`, contact sheet
+  `art-work/arrows-step8/gd/volley3-sheet.png`.
 
 ### Review 2026-12-14 (580c0c7c, in-game L2 volley every 1/15 s): PASS (pending owner motion check)
 
@@ -400,4 +400,4 @@ reuse it there in a Castle step.
   0.04 deg); 46 px game-view frame diffs show 450-1400 px change between breath and sway extremes for every hero.
   Gunslinger's arm counter-rotation raised (0.45 to 0.65) after the front view showed her arms flaring on the in-breath.
 - Gate: the 8 files keep their old ALLOW rules under a new IDLE_LAYER reason with new shas (Knight's full file now
-  passes file-size). Build script and review sheets live outside the repo (~/nexin-art-work/hero-breath).
+  passes file-size). Build script and review sheets live outside the repo (art-work/hero-breath).

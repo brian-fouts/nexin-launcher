@@ -241,7 +241,7 @@ including `public/models/trees/` (Kenney Nature Kit).
 
 | Asset | Source (pick, then fallback) | Reuse in repo | First step |
 |---|---|---|---|
-| Ground sets (≤ 3 at 1024, R3) | Poly Haven `forest_ground_04` (credited already), `forest_leaves_02` (credited already), `brown_mud_dry` or a CC0 muddy-bank set for the river and trails; `rocks_ground_01` / `quarry_wall` for the quarry (Flintlock, credited) | Flintlock arena textures + grading tools (`~/nexin-art-work/ff-arena/tools`); world-scale UV rule | 4a |
+| Ground sets (≤ 3 at 1024, R3) | Poly Haven `forest_ground_04` (credited already), `forest_leaves_02` (credited already), `brown_mud_dry` or a CC0 muddy-bank set for the river and trails; `rocks_ground_01` / `quarry_wall` for the quarry (Flintlock, credited) | Flintlock arena textures + grading tools (`art-work/ff-arena/tools`); world-scale UV rule | 4a |
 | Trees: spruce, oak, birch (near ≤ 1.5k, far ≤ 100) | code-built low-poly trunks + alphaTest leaf/needle cards (the Terrain page's `PineForest` approach, without snow) with Poly Haven bark (`bark_willow_02` credited; a CC0 pine/oak bark) and CC0 leaf/needle atlas; far LOD = a baked 2-quad impostor of the same tree | Terrain snowy pine code | 4a |
 | Fallen trunk, stumps, rocks, bushes, ferns | Poly Haven `dead_tree_trunk_02`, `rock_moss_set_01/02`, `mossy_rock`, `dry_branches_medium_01` (all credited already), decimated | Castle Squabble landmarks | 4a |
 | River / pond | code mesh + dark reflective water material (normal-map ripples scrolling slowly, no foam ring, no droplets: README) with muddy banks | Terrain "sea" water shader as a base | 4a |
@@ -252,7 +252,7 @@ including `public/models/trees/` (Kenney Nature Kit).
 | Nest spots: A Hollow (cave mouth), B Crypt (ruin), C Deep Wood (root hollow) | Poly Haven rocks + `stone_brick_wall_001` / `modular_fort_01` pieces for the crypt (credited), fallen trunk + roots for C | | 4a |
 | Hero (commander) | Mixamo (owner-approved pipeline) or Sketchfab CC-BY dressed source; criteria in the 4a brief | gunner/longGuns prop pattern for held weapon | 4a |
 | Workers (2 body variants) and soldiers | Mixamo "Peasant Man" / "Peasant Girl" for workers (Peasant Man is the Scarecrow's base: workers keep him human, a different head/hat/cloth grade); soldier = a dressed Mixamo/CC-BY body with gambeson, kettle helmet, bow + spear | `arrowProp.ts` arrows (barred grey-brown fletching) | 5 |
-| **Vampire (v1, on foot)** | the owner-approved human vampire (`vampire-demon`, "Eric Rigged 001" by Renderpeople, CC-BY 4.0) **without wings**: new id `fang-vampire`; wings, wing joints and `vampireWings.ts` not used; the back slits closed | its build scripts `~/nexin-art-work/vr/scripts` | 4a |
+| **Vampire (v1, on foot)** | the owner-approved human vampire (`vampire-demon`, "Eric Rigged 001" by Renderpeople, CC-BY 4.0) **without wings**: new id `fang-vampire`; wings, wing joints and `vampireWings.ts` not used; the back slits closed | its build scripts `art-work/vr/scripts` | 4a |
 | Bear | procedural-animals grizzly (MIT), game LOD ≤ 3k | Menagerie `brute` / `bear-black` | 8 |
 | Wolf | procedural-animals grey wolf (MIT) | Menagerie `wolf-grey` | 8 |
 | **Boar** | **taken (step 8): procedural-animals' own `boar` species (MIT)**, see step 8 Built. Former fallback: procedural-animals bear rig re-proportioned (shorter legs, high shoulders, long wedge snout, tusks, ridge of bristles, dark grey-brown coarse coat as its own textures), like `polarCoat.ts` overrides. Shape reference only: "Sus scrofa (Wild boar)" scan by MammalResearchInstitutePAS (Sketchfab CC-BY, uid bc940109e8f6436c8460ab44f1d7fd93) | `polarCoat.ts` pattern | 8 |
@@ -520,7 +520,7 @@ server box and the visible model's own shadow is off. Footprints on the 2 m nav 
 
 **5.6 Fix from the 4b live check: the vampire at dawn is a black shape on black ground**
 
-Live, vampire side, Dawn 0:09 (`~/nexin-art-work/fang/review/4b-live/09-vampire-after-WD.png`): the open ground is
+Live, vampire side, Dawn 0:09 (`art-work/fang/review/4b-live/09-vampire-after-WD.png`): the open ground is
 ~0.06-0.08, the tree's shade under it reads near 0.0 (pitch black), and the own vampire (hidden: × 0.6 darkening plus a
 dark fresnel edge) is a near-black figure on near-black ground: the player can barely find his own character. Seven
 seconds later (08, Dawn 0:16) the ground is lit and he reads fine. Causes: the night-vision grade fades out over the
@@ -652,7 +652,7 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   starts in the `sleep` pose, ends blended onto idle's first frame). Sources: Mixamo "Zombie Biting", "Crouch Walking
   Backwards" + "Pull Heavy Object" arms, "Pull Plant" (feed, cover), "Kneeling Down", "Sleeping Idle", "Getting Up",
   "Agony Holding The Head". The Menagerie shows the victim body at the hands on Feed / Drag body / Cover body.
-  Review strips: ~/nexin-art-work/fang/review/6/r2/{side,game}/.
+  Review strips: art-work/fang/review/6/r2/{side,game}/.
 - **Round 3 (artist, 2026-12-18, art-director round 2 fixes):** `hide-drag` is a deeper crouch (spine hunch 34 deg,
   knees bent, clip lowered 27.7 cm, feet on the floor) so the hands (0.26-0.44 m) hold a lying body's collar; the
   Menagerie body keeps hips and heels down, torso up 20-35 deg, arms hanging, head lolling, legs trailing (grip gap
@@ -1823,12 +1823,12 @@ forearm in the coat for a few frames at its deepest flinch.
 Numbers (game LOD): 2,720 tris incl. axe, 1 prim / 1 mat, 34 joints, 4 influences, 2 images at 256 px, 326,204 bytes
 (1.0x), max 30 keys/s: unchanged by the fix. Budget test: `scripts/art-budget.mjs` (CAPS table, run by the
 art-check gate in `art-image.sh`; test `node scripts/tests/test_art_budget.mjs`).
-Files (outside the repo, `~/nexin-art-work/fang/hero/F1`): `stage-matchmaker/art` and `stage-arcade/art` (each the
+Files (outside the repo, `art-work/fang/hero/F1`): `stage-matchmaker/art` and `stage-arcade/art` (each the
 current art image with only the fang-hero files swapped; `art-image.sh` DRY_RUN passes, listings differ only in
 `characters/fang-hero.glb` 1e425814 and `characters/game/fang-hero.glb` d82f6bcc), tools (`armfix.mjs`, `solve.mjs`,
 `curves.py`, `cfg.json`), `motion-before` and `motion-after` recordings. Still to do before Deploy A (needs Docker,
-queued): `scripts/art-image.sh matchmaker-frontend ~/nexin-art-work/fang/hero/F1/stage-matchmaker/art` and
-`scripts/art-image.sh arcade-frontend ~/nexin-art-work/fang/hero/F1/stage-arcade/art`, commit both art.locks.
+queued): `scripts/art-image.sh matchmaker-frontend art-work/fang/hero/F1/stage-matchmaker/art` and
+`scripts/art-image.sh arcade-frontend art-work/fang/hero/F1/stage-arcade/art`, commit both art.locks.
 
 **F1 review (art-director, 2026-12-18, 0bb64707, local recordings side/front/game, every clip): PASS (pending owner
 motion check).** Before: arms held in front of the belly, palms up, forearms through the coat (walk, jog, idle). After:
@@ -2052,7 +2052,7 @@ oat gambeson tone.
 
 **Fix brief (artist):**
 - **One coherent walk clip, no splice.**
-  - Download a single Mixamo walk on Adam (tokens in `~/nexin-art-work/tokens.env`). Search "Walking" (Mixamo's
+  - Download a single Mixamo walk on Adam (tokens in `art-work/tokens.env`). Search "Walking" (Mixamo's
     standard male walk), then "Standard Walk"; a military "Walking" variant also qualifies. Do not use walk-pro,
     "Sneak", "Drunk" or "Injured" clips.
   - Keep it at its native speed: 1.3-1.6 m/s with no time scaling below 0.95.
@@ -2155,7 +2155,7 @@ oat gambeson tone.
 - Budget:
   - Game LOD: 3,479 tris, 1 prim/1 mat, 55 joints, 4 influences, 2 images at 256 px, 472,212 B.
   - Bind height 2.186 (unchanged). art-check, art-budget, art-prop and art-pose --motion all pass.
-- Files (outside the repo, `~/nexin-art-work/fang/soldier/F2a-R`):
+- Files (outside the repo, `art-work/fang/soldier/F2a-R`):
   - `stage-matchmaker-only/art`: the current art image (art.lock 8f488381, including the F7 hero axe fix) with only
     the two fang-soldier-recast files swapped. No villager files.
   - `src/mixamo-on-rig.glb`: the unedited clips on the rig, for the W3 record.
@@ -2201,7 +2201,7 @@ hip-weighted skirt weights are unchanged.
 - Idle spear hand: pinned by a two-bone arm solve; hand drift 0.134 → 0 m, slide on the shaft 0.089 → 0.001 m,
   spear butt planted (z 0.020-0.021).
 - Gates: art-check (0 failing; allow shas a3c0e32b4c19/e29dc62a5a8f), art-prop, art-pose `--motion` pass; game LOD
-  3,477 tris, 55 joints, 480,604 bytes. Stage: `~/nexin-art-work/fang/soldier/F2a-R2/stage-matchmaker-only/art`
+  3,477 tris, 55 joints, 480,604 bytes. Stage: `art-work/fang/soldier/F2a-R2/stage-matchmaker-only/art`
   (live art.lock 8f488381 with only the two fang-soldier-recast files swapped).
 
 **F2a-R round 2 (art-director, 2026-12-18, main 66f06511): PASS (pending owner motion check).**
@@ -2291,7 +2291,7 @@ Evidence: motion2 side/front/game strips, r2/v14-face.png, r2/v14-body.png, r2/f
 **Clips (each variant):** idle, walk, run, attack (per weapon), hit, die; the sword also gets `guard`.
 - idle and walk come from the F2a-R clips: Mixamo Idle Breathing and Standard Walk at native speed. Re-key only the
   weapon arm (wrist, fingers, elbow if the prop clips) to the carry in the table. The free arm keeps its swing.
-- Sources come from the private archive (`~/nexin-art-work/mixamo-archive/motions/`, Mixamo skeleton, retargeted by
+- Sources come from the private archive (`art-work/mixamo-archive/motions/`, Mixamo skeleton, retargeted by
   bone name onto the F2a-R rig with the rest-pose difference handled; the README rule on bulky-dressed bodies
   applies: arms clear the gambeson in every frame):
 
@@ -2305,7 +2305,7 @@ Evidence: motion2 side/front/game strips, r2/v14-face.png, r2/v14-body.png, r2/f
 | attack (pike) | archived `adam/spear-bayonet-stab`, extended to the long-reach thrust in the table |
 | attack (sword) | **download needed:** no one-handed sword clip in the archive. On Adam, search Mixamo "Sword And Shield Slash" (one-handed; the empty shield hand relaxed at the side), then "Great Sword Slash" only if keyed to one hand. |
 
-- **Mixamo token:** the sword clip needs a valid token (`~/nexin-art-work/tokens.env`). If it has expired, build the
+- **Mixamo token:** the sword clip needs a valid token (`art-work/tokens.env`). If it has expired, build the
   other three variants and the sword variant's idle/walk/run/hit/die, and report `BLOCKED: sword attack needs a
   Mixamo token`. Don't substitute an axe or pike clip for the sword.
 - **Timing must match the server (CA6). The numbers are ruled: docs/arcade/of-fire-and-fang.md N16, WP4.** Key the
@@ -2691,7 +2691,7 @@ the chest; idle was nearly frozen (hips 6 mm, head yaw 2 deg over 4 s). carry_* 
   fingers were removed when the grip was baked), so no key can open them. It needs the Peasant Man and Peasant Girl
   Mixamo characters downloaded again with finger joints (Mixamo token), or a hand mesh edit plus a game change
   for a second hand pose. At the game camera the hands are 2-3 px.
-- Files: `~/nexin-art-work/fang/villagers/F3/stage-{matchmaker,arcade}/art` (the F1 staging art plus the four worker
+- Files: `art-work/fang/villagers/F3/stage-{matchmaker,arcade}/art` (the F1 staging art plus the four worker
   files; `art-image.sh` DRY_RUN passes), tools and configs in `tools/`. For Deploy B, after Deploy A's locks: run
   `scripts/art-image.sh matchmaker-frontend` and then `arcade-frontend` on those folders.
 
@@ -2827,7 +2827,7 @@ re-applied).
   art-check and art-budget pass. Gate notes: art-pose `--motion` jitter flags are no worse than live. Left: man chop
   LeftArm reverses 3× at 0.90 s, girl chop RightArm settle at 0.47 s. Source-file checks fail for every worker clip,
   as on live (the s5 sources are not archived as GLB).
-- Stage: `~/nexin-art-work/fang/workers/F4/stage-matchmaker-only/art`. It is live art.lock 8f488381 plus the F2a-R2
+- Stage: `art-work/fang/workers/F4/stage-matchmaker-only/art`. It is live art.lock 8f488381 plus the F2a-R2
   soldier, with only the four fang-worker files swapped.
 
 **F4 review (art-director, 2026-12-18, main c31e381c): FAIL fix=artist.**
@@ -2902,7 +2902,7 @@ the power walk and guard pose. Measured over every frame (hand height above the 
 - Strips, every clip, side/front/game: `f4/all-r2/{fang-worker,fang-worker-girl}/`; jog close-up
   `f4/all-r2/jog-zoom.png`.
 - Villager-only stage for its own deploy: live art 658089d4 plus only the 4 worker glbs:
-  `~/nexin-art-work/fang/workers/F4-villagers-only/art`. art-check passes, and ALLOW now takes a list of shas, so
+  `art-work/fang/workers/F4-villagers-only/art`. art-check passes, and ALLOW now takes a list of shas, so
   the live soldier and its unreviewed polish both pass.
 
 **F4 fill fix round 2 + no-fists pass (art-director, 2026-12-18, main 75406898 + dafcf9be): PASS (pending owner
@@ -3015,7 +3015,7 @@ weights and at most 5 helper bones change.
   - Hips +2 to +4 cm: knee-limited, never straight. Stance knee 135° to 148° interior.
   - Elbows 90° with the forearm swing scaled 0.75 at the sides.
 - Stages:
-  - `~/nexin-art-work/fang/workers/F5/villagers-only/art`: live + 4 worker glbs, for arcade-frontend.
+  - `art-work/fang/workers/F5/villagers-only/art`: live + 4 worker glbs, for arcade-frontend.
   - `.../F5/stage-matchmaker-only/art`: the Deploy B stage + F5.
 
 **F5 round 1 review (art-director, 2026-12-19, recordings `scratchpad/f5/strips`, `strips-die2`, `manjog`): FAIL fix=artist.**
@@ -3134,7 +3134,7 @@ without snapping.
 - Owner GIFs: `scratchpad/f5r2/strips/{side,back,game}/{jog,walk,axe-swing,build,die,fill-bucket,carry-water}.gif`.
   The owner checks live in the Menagerie.
 
-**F5 live review (art-director, 2026-12-19, deploy a1f6756ba089, verifier strips `~/nexin-art-work/strips/verify-live-F5`): PASS (pending owner motion check).**
+**F5 live review (art-director, 2026-12-19, deploy a1f6756ba089, verifier strips `art-work/strips/verify-live-F5`): PASS (pending owner motion check).**
 - The girl's run, die, attack, build, fill and carry_water strips (side and game camera) match round 2:
   - the hem sits at the ankle and the skirt holds width with no flare;
   - die falls as one tube;
@@ -3171,7 +3171,7 @@ a steered drag in a local match, side and game camera) -> Deploy B.
 #### F6 artist part (A1-A5)
 
 **A1. `hide-drag` on Eric (the vampire, all wing stages S1-S3: same 52 `mixamorig:*` joints, section 8 contract).**
-- Source: the archived Y Bot clips in `~/nexin-art-work/mixamo-archive/motions/ybot-vampire-standin/`, retargeted by
+- Source: the archived Y Bot clips in `art-work/mixamo-archive/motions/ybot-vampire-standin/`, retargeted by
   bone name with the rest-pose difference handled (Y Bot T-pose vs Eric's bind):
   - First choice: `pull-heavy-object` as one coherent clip: a backward walk, leaning back into a two-handed pull.
   - Second choice: `crouch-walking-backwards` legs with the arms re-keyed to the grip. Only the arms may be re-keyed;
@@ -3457,7 +3457,7 @@ palm-up / thumb-down, so in every clip the head hung under the fist (grip->head 
 **Fix (artist, baked, CA4):** in the hand bone's frame the axe is turned end over end about the blade axis through the
 fist (180 deg: the haft now leaves the fist on the other side, the blade still faces forward) and slid along the haft
 so the fist sits 5-7 cm from the knob. Positions + normals of the 192 axe vertices only; same vertex count, UVs,
-weights, joints, clips and bytes. Tool: `~/nexin-art-work/fang/hero/axe/tools/fixaxe.mjs` (sources: `before/`).
+weights, joints, clips and bytes. Tool: `art-work/fang/hero/axe/tools/fixaxe.mjs` (sources: `before/`).
 
 **Numbers after (game LOD; full model within 0.01):** idle up 0.85, edge forward 0.76; walk up 0.52; run up 0.95;
 hit up 0.82; attack up 0.55, the cut leads with the edge (0.69); fist 5 cm from the knob (full 7 cm).
@@ -3749,7 +3749,7 @@ whenever he does actions".
   6. the hit hem notch explained;
   7. a motion recording of every carry_*.
 
-**F8/F9 girl round 2 (art-director, 2026-12-19, staged; motion `~/nexin-art-work/fang/workers/F8/motion-r2`
+**F8/F9 girl round 2 (art-director, 2026-12-19, staged; motion `art-work/fang/workers/F8/motion-r2`
 side/front/game + stills `f8/rev2`): PASS (pending owner motion check).**
 - **Gait, all carry_* (side 0-0.67 s, one 2-step cycle):** a real walk: heel to toe, double support at 0.13 and
   0.47 s, no hop or flight in any strip frame. Front: the hips sway and the shoulders counter. The seam at 0.67 s
@@ -3900,7 +3900,7 @@ retargeted:
 
 **Sources and credits (nothing new downloaded):** "Eric Rigged 001" by Renderpeople (CC-BY 4.0) and the wings of
 "Albine Vampire" by Pebegou (CC-BY 4.0), both already credited. Build from the F6 stage
-(`~/nexin-art-work/fang/vampire/F6-stage`) and the `vampire-demon` build (`~/nexin-art-work/vr/scripts`, or the art
+(`art-work/fang/vampire/F6-stage`) and the `vampire-demon` build (`art-work/vr/scripts`, or the art
 image's `characters/vampire-demon.glb`). Body motion for the wing clips: the Mixamo clips already on S1 plus hand
 keys on the spine and arms; no new Mixamo download unless 8.3 can't be met (then private S3 pipeline only, never
 git). `/credits` (`creditsData.ts`): the Of Fire and Fang Eric line adds "look stages: back slits opened and the Albine
@@ -4026,7 +4026,7 @@ Nothing. Turned L1-L2 vampires (after v1) use S1, as do L3-6.
 ### W3a built (artist 2026-12-19; waiting for the art-director, then the owner live)
 
 - `characters/fang-vampire-s3.glb` (full) and `characters/game/fang-vampire-s3.glb`, built on the re-keyed-rake S1
-  (`~/nexin-art-work/fang/vampire/s3/tools`: `graft.mjs` then `bake.mjs`). Build diff vs S1: 52 joints, names,
+  (`art-work/fang/vampire/s3/tools`: `graft.mjs` then `bake.mjs`). Build diff vs S1: 52 joints, names,
   parents and binds identical, the 12 `wing_*` joints appended (64); idle, walk and run body channels identical
   (full 53/43/53, game 23/23/23; 0 differ), 12 wing rotation channels each.
 - Full: 19,912 tris, 3 primitives / 3 materials (S1's 2 untouched + `vampire-demon`'s wing primitive, material and
@@ -4044,7 +4044,7 @@ Nothing. Turned L1-L2 vampires (after v1) use S1, as do L3-6.
 - Silhouette from the game camera (day, pixels against the empty meadow): S3 / S1 = 2.63, 2.37, 2.58, 2.20 at 0/90/
   180/270 deg, mean **2.45x** (>= 1.30). Night: wing luma 0.040 vs ground 0.098 (moonlight), 0.421 vs 0.479 (night
   vision).
-- Review set (`~/nexin-art-work/fang/vampire/s3/review/`): `s3-lineup/lineup-{day,moon,torch,nv}-{away,camera}.png`
+- Review set (`art-work/fang/vampire/s3/review/`): `s3-lineup/lineup-{day,moon,torch,nv}-{away,camera}.png`
   (S1 | S3, game camera; `arcade-frontend/tools/fang-body-review` `?vamp=1&stage=s3&a=<deg>&torch=0&nv=1`),
   `s3-r2/{side,back,game}/{stand-still,walk,run}-strip.png` (art-motion.py).
 
@@ -4063,7 +4063,7 @@ the game LOD), only these channels changed:
   and all Hips, Spine, leg, hand and finger tracks. Measured but left (F6 owns the vampire's drag/hide clips; these
   are not idle or gait): hide-cover and die cross by intent of the clip (face cover, fall), get-up/lie-down briefly.
 - Gate: `scripts/art-pose.mjs` POSE `fang-vampire` handsApart (idle/walk >= 0.8, run >= 0.25 shoulder widths, never
-  crossed), in `POSE_GATE` so the art build blocks a regression. Tools and stages: `~/nexin-art-work/fang/vampire/arms`.
+  crossed), in `POSE_GATE` so the art build blocks a regression. Tools and stages: `art-work/fang/vampire/arms`.
 
 **Vampire arms ruling (art-director, 2026-12-19): FAIL fix=artist, get-up and lie-down only.** Local build of
 4edb67aa with the staged art (`fang/vampire/arms/stage-matchmaker`, hashes match art.lock), muted Chrome, every
@@ -4149,7 +4149,7 @@ full / 432 game channels compared).
 - Gate (`scripts/art-pose.mjs` POSE `fang-vampire` attack, in the art build): `headSteady` <= 12 deg, `feetFixed`
   <= 0.02 m, `handsApart` >= 0.5. `POSE_ALLOW` excuses those three for today's exact files (71cd06e0 / 5b705c94) so
   main's art keeps building until the pin; the pin commit deletes both lines.
-- Staged, not pinned: `~/nexin-art-work/fang/vampire/rake/stage-matchmaker/art`, `.../rake/stage-arcade/art`
+- Staged, not pinned: `art-work/fang/vampire/rake/stage-matchmaker/art`, `.../rake/stage-arcade/art`
   (full 76b9313c, game 1096bc07); tools in `.../rake/tools` (`rake.mjs`). art-sources.json records the attack as keyed by hand.
 - At the pin: Menagerie `fang-vampire` review `['claw rake: head steady on the target', 'claw rake: feet stay planted']`.
 
@@ -4310,7 +4310,7 @@ fail). **If a gate passes today's file, the gate is wrong**; fix the gate before
 All local (`--base http://localhost:4173`, muted, harness rules), real time 15 fps. The game camera is what the player
 sees, so it is the main view:
 1. **Game camera, 8 headings** (behind, front, both sides, four diagonals), one compass sheet per clip:
-   `~/nexin-art-work/motion-venv/bin/python scripts/art-motion.py <id> <out> --base http://localhost:4173 --views game --headings 8`
+   `art-work/motion-venv/bin/python scripts/art-motion.py <id> <out> --base http://localhost:4173 --views game --headings 8`
    for `fang-soldier-pike` (Pike thrust, Pike swing, Stand still), `fang-soldier-axe` (Axe chop),
    `fang-worker` and `fang-worker-girl` (Chop wood, Mine stone, Fill bucket, Build, Butcher, Pick berries, Stand still).
 2. **Into Stand still, 8 headings**, two takes per clip: `--lead "<button>:<clip length>" --only "Stand still"` (the
@@ -4612,11 +4612,11 @@ and wolf. I measured the change between frames one by one. Recordings are in
 
 #### AS5 T3-T5 built (artist 2026-12-19; fang-vampire S1, waiting for the art-director)
 
-Keyed by hand from the clips' own poses (no new source). Tool: `~/nexin-art-work/fang/vampire/trans/trans.mjs`
+Keyed by hand from the clips' own poses (no new source). Tool: `art-work/fang/vampire/trans/trans.mjs`
 (eased per-group slerps; the planted foot held by two-bone IK, knees poled forward; every foot kept above the floor);
-input = the claw-rake S1 (both LODs). Stages (not pinned): `~/nexin-art-work/fang/vampire/trans/stage-matchmaker/art`
+input = the claw-rake S1 (both LODs). Stages (not pinned): `art-work/fang/vampire/trans/stage-matchmaker/art`
 (full c4e22fecfe77, 1,958,640 B) and `stage-arcade/art` (game a4a0af511300, 630,676 B). Reviews:
-`~/nexin-art-work/fang/vampire/trans/review/t-r1/{side,game}/*-strip.png` (each clip from idle) and
+`art-work/fang/vampire/trans/review/t-r1/{side,game}/*-strip.png` (each clip from idle) and
 `t-r1-ab/{side,game}/get-up-strip.png` (A-then-B: Sleep 2 s, then Get up; `art-motion.py --lead 'Sleep:2'`, new).
 
 - **T3 `feed-kneel` 0.70 s.** Right (back) knee goes down 0-0.5 (knee 0.12 m at 0.5), the left (front) foot stays
@@ -4643,7 +4643,7 @@ flag fang-vampire with review `['claw rake: head steady on the target', 'claw ra
 
 One S1 file carries both the claw rake (3029f1c8) and T3-T5 (9eef429e): T3-T5 were keyed on the rake build. S3
 rebuilt on that S1 comes out byte-identical to the W3a stage (it carries only idle, walk and run). Combined stages,
-ready to pin: `~/nexin-art-work/fang/vampire/pin/stage-matchmaker/art` and `stage-arcade/art`
+ready to pin: `art-work/fang/vampire/pin/stage-matchmaker/art` and `stage-arcade/art`
 (fang-vampire full c4e22fecfe77 1,958,640 B, game a4a0af511300 630,676 B; fang-vampire-s3 full 1,604,684 B, game
 463,016 B; sha1 prefixes). art-check (with the two new clips listed), art-budget and the clip pose gate pass on both.
 Pin steps, one commit: pin both art.locks to these stages; add `feed-kneel`, `feed-rise` to
@@ -4691,7 +4691,7 @@ trans-feed-then-rise, s3; every clip, every view, all frames read).
 Before the pin, `lie-down`'s last 0.4 s ease the Hips 8.9 cm down onto `sleep` frame 0 (`liefix.mjs`, smoothstep
 squared): the end now equals sleep frame 0 (0.00 deg, 0.00 cm; game 0.04 deg); the lowest joint in the last 0.6 s
 is +2.2 cm (full) / +1.4 cm (game); every other channel is byte-identical; S3 rebuilt on it is byte-identical.
-Pinned from `~/nexin-art-work/fang/vampire/pin/stage-{matchmaker,arcade}/art` (today's pinned files + fang-vampire
+Pinned from `art-work/fang/vampire/pin/stage-{matchmaker,arcade}/art` (today's pinned files + fang-vampire
 full a129ce4e0d9e, game 1d6780d2a64f, fang-vampire-s3; verify-art listed only the vampire files as changed).
 Same commit: `feed-kneel` / `feed-rise` in the clip list, fang-vampire-s3 listed again right after fang-vampire,
 POSE_ALLOW's rake entries deleted, fang-vampire and fang-vampire-s3 flagged for the owner.

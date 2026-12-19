@@ -2273,7 +2273,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    (24be8a96); a test fails if a hero, villager, vampire or deer model is missing from `arcade-frontend/art.lock`.
    Human night = Terrain night key x `HUMAN_NIGHT` (moon 0.45, fill 0.6): open meadow 0.10 (was 0.21), torch light
    unchanged. Vampire pools `POOL[VAMPIRES]` reach 1.0, gain 0.38: centre 0.68 (was 0.54), 80% -> 20% within 0.3 R,
-   vampire meadow 0.28. Review shots: `~/nexin-art-work/fang/review/4b-r2/` (01-06).
+   vampire meadow 0.28. Review shots: `art-work/fang/review/4b-r2/` (01-06).
 6a. **Sun, shade and light** (game-designer brief -> game-dev + level-designer -> game-designer review;
    arcade-backend arcade-frontend matchmaker-frontend). Lands before step 6 so sun damage is built on moving shade.
    - **game-designer brief (first, minutes, math only):** confirm sun angles E_min 10° (dawn/dusk), E_max 50° (noon),
@@ -2396,7 +2396,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    lit meadow stays under saturation 0.50), times the ground colour: no single power of f fits the targets through
    ACES, this one does. Bench (`fang-bench.mjs --pools`, median of 24 bearings): hot spot 0.669, 0.5 R 0.431,
    0.9 R 0.180, outside 0.104, saturation 0.458; two overlapping torches + actors: 0.672 / 0.433 / 0.186 / 0.107 /
-   0.471. Shots in ~/nexin-art-work/fang/review/6a-pools/.
+   0.471. Shots in art-work/fang/review/6a-pools/.
    **Smooth boulders, walk by the drawn rock (live check on a7e53ed6, round 1):** the start boulders still cast
    parallelograms with sharp corners and had straight terminators across their tops: the fitted ellipsoid was drawn
    (and tested) as the 20-face crown polyhedron, whose silhouette is a polygon. Boulders are now their own shape,

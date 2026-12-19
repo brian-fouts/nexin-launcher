@@ -904,7 +904,7 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    wood + metal). Ramrod prop if 18a picked it. Tests: effectsLogic.test.ts, creditsData.test.ts, longGuns test that
    the shipped gun has all four anchors. Deploy matchmaker-frontend.
    **Built 2026-12-10** (artist). Luka92's blunderbuss (CC-BY 4.0, passed: original low-poly, 2021) reworked by
-   `~/nexin-art-work/gun/tools/build-full.mjs` (private): barrel outer radius slimmed to 0.64 of the source and the
+   `art-work/gun/tools/build-full.mjs` (private): barrel outer radius slimmed to 0.64 of the source and the
    bell widened (mouth 0.171 m vs barrel 0.062 m = 2.75x; bore dark inside), fore-stock slimmed, rescaled to 1.0 m,
    barrel +Z from `grip` (the wrist behind the trigger guard) to `muzzle` (mouth centre); `support` 0.31 m ahead under
    the barrel, `butt` 0.322 m behind (butt-plate centre). 2,839 tris, 1 material, webp textures 1024 (base: walnut
@@ -913,9 +913,9 @@ Nothing in the Menagerie entry. Other guns, their reloads and the game mode are 
    and bell, dark bore, lock block): 224 tris, vertex colours, 8 KB. Gate: both pass. /effects "Blunderbuss shot"
    (`?fx=blunderbuss` link): the gun on a forked wooden rest fires every 3 s through the 18b muzzle-fx pool (no
    light), recoil kick 6 cm / 0.12 rad (effectsLogic `recoil`). Credit in creditsData.ts.
-   **Art image pending:** the gun files are in the shared stage `~/nexin-art-work/mbuild/m/art/characters/guns/`, but
+   **Art image pending:** the gun files are in the shared stage `art-work/mbuild/m/art/characters/guns/`, but
    art.lock is not rebuilt yet: another session's uncommitted art.lock (vampire-demon game file) holds it. The next
-   `scripts/art-image.sh matchmaker-frontend ~/nexin-art-work/mbuild/m/art` after that lands ships the gun; until
+   `scripts/art-image.sh matchmaker-frontend art-work/mbuild/m/art` after that lands ships the gun; until
    then /effects "Blunderbuss shot" shows the target only (load failure is caught).
 18c2. **Gun review** (art-director; -). Flared muzzle reads; wood/iron/brass read as material, not plastic; length
    0.9-1.1 m against a 1.8 m human (shot beside an existing Menagerie human); game-LOD gun readable at ~75 px; muzzle
@@ -1399,7 +1399,7 @@ R7. Walk, hit, die and Idle unchanged; zombie and vampire-demon unchanged; game 
 
 **Build (rework step 2b-2d, artist, 2026-12-11): both clips hand-keyed** (no Mixamo candidate: Grab And Slam lifts,
 floor-to-stand clips push off). Keys computed by forward kinematics on the Romero rig (script
-`~/nexin-art-work/mummy/tools/keymummy.mjs`), rotations on every idle-keyed joint + Hips translation, no scale, linear.
+`art-work/mummy/tools/keymummy.mjs`), rotations on every idle-keyed joint + Hips translation, no scale, linear.
 `attack` "Grasp" 1.85 s, 30 keys/s: starts and ends on `idle` frame 0 (legs and Hips untouched: feet do not move);
 both arms rise slowly straight ahead, palms down, just below shoulder height (0-0.55 s), sudden 15 deg lean with
 hands converging and fingers clamping at chest/throat height (0.55-0.75 s), short squeeze tremor, release to idle.
@@ -1523,7 +1523,7 @@ Review is pre-deploy: art-motion.py could not film it (not live; local dev lacks
 strips + art-pose (pass). Next review films it live with art-motion.py.
 
 **Review round 2 (art-director, 2026-12-12, 1e02acd4): FAIL, one clip.** Filmed with art-motion.py from a local build of
-origin/main + stage10 art (`~/nexin-art-work/golem/ad-motion2/`). Fixed: hit (gut fold and straighten, no guard,
+origin/main + stage10 art (`art-work/golem/ad-motion2/`). Fixed: hit (gut fold and straighten, no guard,
 arms hang at both ends), die (heel kick, then legs flat on the floor; boots read grounded, no hover), Bellow (head
 up, big fist to the chest, hunch kept, no squat), patch sizes varied. Fix: (1) Crush opens with the whole body,
 feet included, pivoting ~80-90 deg in one frame (f000->f001, 1/15 s; side, front and game camera), then he holds with
@@ -1533,7 +1533,7 @@ almost upright and shows no visible sway in 3 s filmed (frame change < 0.5%): ke
 the left pectoral reads as a texture blot.
 
 **Review round 3 (art-director, 2026-12-12, 6bed7dd1): PASS (pending owner motion check).** Filmed with art-motion.py
-from a local build of origin/main + art.lock's golem files (`~/nexin-art-work/golem/ad-motion3/{front,game}`,
+from a local build of origin/main + art.lock's golem files (`art-work/golem/ad-motion3/{front,game}`,
 `ad-motion3s/side`); art-pose --motion passes both files. Crush (Standing Melee Attack Downward): winds up with a
 smooth ~30 deg shoulder turn over 0.4 s, feet planted, big fist straight overhead at 0.53 s, slams dead ahead to the
 floor by 1.07 s, recovers into the idle stance; no pivot (frame change even, 4-5% per frame). Hit (gut fold and
@@ -1663,7 +1663,7 @@ card tips at most 4 cm under the body (squashed, hidden). DM2: burlap #7a6648 wi
 round eyes and mouth, torn eye holes slanted inward, uneven grin with light twine cross stitches, darker skirt. DM8:
 collar, cuffs, boot and brim straw clumps larger (0.27 m at collar and brim, 22 each), denser strands, capped at
 #b89a5a. Cheap notes: Wake starts head slumped (neck 22, head 26 deg); paddle hands slimmed 0.7x into the twigs.
-Motion check per clip (8-frame strips, side and game camera): ~/nexin-art-work/sc/review/strips/.
+Motion check per clip (8-frame strips, side and game camera): art-work/sc/review/strips/.
 ### Wraith (`wraith`, "Wraith")
 
 **Source (route c, two sources; no single CC0/CC-BY original hooded wraith found that is not a rip or AI).**
@@ -1893,7 +1893,7 @@ straight tear edges.
 
 ### Review (art-director, 2026-12-11): PASS
 
-Built in 1848299; shots in ~/nexin-art-work/frosttint/rv/. Lit belly b/r 0.87 -> 0.93 (limit 1.12).
+Built in 1848299; shots in art-work/frosttint/rv/. Lit belly b/r 0.87 -> 0.93 (limit 1.12).
 1. PASS: warm grey-green skin now reads cooler grey-white side by side; subtle, as the owner asked.
 2. PASS: no ice-blue or painted look; b/r 0.93 is well inside the ceiling.
 3. PASS: belly and pec highlights stay white, shadows neutral grey, not purple.
@@ -2055,7 +2055,7 @@ side/front/game; I check the head is visible at 0.1-0.3 s and the body sinks aga
 
 ### Why the downloaded file is dropped
 
-`~/nexin-art-work/sketchfab/dl-ice-golem/ice-golem.glb` is not caboose3d's golem: it is **"Ice Elemental" by
+`art-work/sketchfab/dl-ice-golem/ice-golem.glb` is not caboose3d's golem: it is **"Ice Elemental" by
 InaLaAtzu** (aad46bfde099, CC-BY, 7,877 tris, Rigify rig of 63 joints, one clip). It fails twice: the look is
 saturated blue with glowing cyan veins (glow, not ice), and the body is a knuckle-walker with short legs and arms to
 the floor, so Mixamo human clips would mean straightening a beast (README "Body fits its animation"); its own rig has
@@ -2096,7 +2096,7 @@ read must be gone: a viewer who knows the source sees ice, not stone painted blu
   to the forearm, chest plates to Spine2, and so on); blending is allowed only in the seams between plates, so the
   joints bend in the gaps and no plate ever bends, stretches or shears. Added shards (below) are 100% on their bone.
 - Clips baked in place, root motion stripped, walk carried at its ground speed by the Menagerie (feet planted).
-  Every clip gets its record in `matchmaker-frontend/art-sources.json` (source .glb under ~/nexin-art-work, clip,
+  Every clip gets its record in `matchmaker-frontend/art-sources.json` (source .glb under art-work, clip,
   scale); no hip lifts (Hips Y = source clip).
 
 ### Look
@@ -2203,7 +2203,7 @@ wishes for when a game adopts it, not this step.
 
 #### Art-director review, 14b look + motion checkpoint (2026-12-11, 2927e88, not deployed): FAIL fix=artist
 
-Films: ~/nexin-art-work/ig/film/{side,front,game}/<clip>-strip.png + frames (15 fps); every strip opened in all three
+Films: art-work/ig/film/{side,front,game}/<clip>-strip.png + frames (15 fps); every strip opened in all three
 views, frames opened around the attack exit, hit entry/exit, die drop and leg swing, walk loop seam.
 
 1. PASS (surface): glossy pale blue-white plates with a sun highlight, dark cold-blue seams, frost-filled runes; shot 3
@@ -2243,7 +2243,7 @@ frost at the base), not flat white; (f) add brief shot 4 (LOD beside the frost g
 
 #### Art-director review, 14b round 2 (2026-12-11, 5c4ee51 + 4f237ef, not deployed): FAIL fix=artist
 
-Films: ~/nexin-art-work/ig/film-r1/{side,front,game} (all clips) and film-r1b/front/die. film-r1b/side is empty, so
+Films: art-work/ig/film-r1/{side,front,game} (all clips) and film-r1b/front/die. film-r1b/side is empty, so
 I used the side die from film-r1 (older leg) plus r1b-die-side-f36.png. Round 1 fail items re-checked in motion:
 
 1. Hit: PASS. A heavy jolt: it twists ~45 deg and drops into a crouch in 2 frames (front f000-f002), settles slowly
@@ -2270,7 +2270,7 @@ band. Then re-film die side + front and hammer blow in all three views.
 
 #### Art-director review, 14b round 3 (2026-12-11, 5de8a08): PASS (pending owner motion check)
 
-Films: ~/nexin-art-work/ig/review/film-r3hb/{side,front,game}/hammer-blow and film-r3die/{side,front}/die. All
+Films: art-work/ig/review/film-r3hb/{side,front,game}/hammer-blow and film-r3die/{side,front}/die. All
 strips opened, frames checked at the attack start, the die head throw, the squat and the floor.
 
 1. Hammer blow: PASS. No spin. It faces the target the whole time. Both fists go up overhead (front f001-f004,
@@ -2284,8 +2284,8 @@ strips opened, frames checked at the attack start, the die head throw, the squat
    f036-f037, 2.40-2.47 s), visible for ~0.1 s.
 
 Notes for the owner: walk trailing-shin flick (side f016-f019); straight idle arms with a small sway; hit crouch
-deeper than "barely staggers". GIFs: ~/nexin-art-work/ig/film-r1/{side,front,game}/{walk,stand-still,hit}.gif,
-~/nexin-art-work/ig/review/film-r3hb/{side,front,game}/hammer-blow.gif, ~/nexin-art-work/ig/review/film-r3die/
+deeper than "barely staggers". GIFs: art-work/ig/film-r1/{side,front,game}/{walk,stand-still,hit}.gif,
+art-work/ig/review/film-r3hb/{side,front,game}/hammer-blow.gif, art-work/ig/review/film-r3die/
 {side,front}/die.gif.
 
 #### Art-director live review, 14b (2026-12-11, matchmaker-frontend b8cf45d6bd64, verifier 5c332b7): PASS
@@ -2305,7 +2305,7 @@ Live shots /tmp/vg-live/ and my own live Hit film /tmp/ad-golem-live/{front,game
 
 #### Art-director review, 14e game LOD 22 joints (2026-12-11, d79fc35): PASS
 
-Strips: ~/nexin-art-work/strips-14e/ice-golem/{walk,attack,hit,die}-low-strip.png (side + game camera), attack vs
+Strips: art-work/strips-14e/ice-golem/{walk,attack,hit,die}-low-strip.png (side + game camera), attack vs
 strips-14e-old. The fists stay on the arms in every frame: no detached, flipped or stretched hands. Attack poses are
 identical to the 52-joint LOD frame for frame (raise 0.00-0.21 s, slam 0.43-0.86 s, rise 1.07-1.50 s). The only
 change is closed fists on the floor instead of splayed fingers, which reads better as a hammer blow at game size.
@@ -2410,7 +2410,7 @@ frame): game-designer + game-dev + the owner's yes, not an art call. Not planned
 
 #### Art-director review (2026-12-12, a0eac397 + d35c14ea, local build): PASS
 
-Films: /Users/bfouts/nexin-art-work/strips/centaur-nobow/{side,front,game}/{stand-still,rear-and-kick} (strips + GIFs),
+Films: art-work/strips/centaur-nobow/{side,front,game}/{stand-still,rear-and-kick} (strips + GIFs),
 closeup-game-front.png, game-camera-still.png; before: .../centaur-live/{game,front}/stand-still-strip.png.
 Deviation accepted: "Hombrera" is the quiver's lid (the before strip shows it as a dark cap on the quiver at the right
 shoulder), so hiding it is right; the painted chest strap stays and reads as a baldric.

@@ -126,7 +126,7 @@ Rear to 0.35 (-12 deg pitch, chest/neck/head back, wings to +58.5 = 1.3x), hard 
 Head shake: Head about y, +-0.08 rad, 0.5-0.85 s. Legs: thighs -0.1 to -0.2 back, no knee fold (try 1's fold kicked the
 feet up over the back). Castle VAT: row SHRIEK = 3 (castleVat.ts), baked only if the model has the clip: +19 rows,
 ~1.9 MB on the Harpy (8446 game-LOD vertices; ~10.6 MB before). Menagerie: Shriek button, harpy flagged for review.
-Recording: ~/nexin-art-work/harpy-shriek/review-2026-12-11 (side, front, game; Shriek and Talon rake for comparison).
+Recording: art-work/harpy-shriek/review-2026-12-11 (side, front, game; Shriek and Talon rake for comparison).
 
 ## Sources and credits
 

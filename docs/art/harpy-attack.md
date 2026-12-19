@@ -71,11 +71,11 @@ from the rump) so it no longer swings with the legs. Castle Squabble: attack cli
 0.3 s in so contact lands as the 0.15 s fade-in ends (castle.py hits as a fight starts, then every cd). The Menagerie plays
 the hover on Stand still. Exceeding 15 deg per 1/15 s frame by design: wings (the beat, 32-39 deg), knee in the strike
 (72 deg at 0.40), hip in the recovery (38 deg), toe curl (23 deg); body, neck and head stay under 15.
-Recording: `~/nexin-art-work/harpy-attack/build-2026-12-11` (art-motion.py, side + game). `art-motion.py` now pauses the page
+Recording: `art-work/harpy-attack/build-2026-12-11` (art-motion.py, side + game). `art-motion.py` now pauses the page
 clock: before, real time leaked in and clips ran ~3x fast in recordings.
 
 ## Build 2 (artist, 2026-12-11, after the art-director's FAIL of the Talon rake)
-Fly, hover and hit unchanged except the tail pin below. Recording: ~/nexin-art-work/harpy-attack/build2-2026-12-11.
+Fly, hover and hit unchanged except the tail pin below. Recording: art-work/harpy-attack/build2-2026-12-11.
 - Strike path: knees forward and up first (0.33, talons ahead at chest height), shins whip out at 0.37, talons at the
   head's height by 0.40. On the real model no foot goes more than 0.32 m below the hips in any frame (the hover's own
   feet: 0.29; half a body ~0.4); the old 0.33 s stomp is gone.
@@ -103,7 +103,7 @@ Done means (on an art-motion.py recording, side + game, plus a front view for th
 7. Nothing else from rounds 1-2 regresses (wings always beat, no snaps, talons ahead of the head at contact).
 
 ## Build 3 (artist, 2026-12-11): the wings move the whole body
-Recording: ~/nexin-art-work/harpy-attack/build3-2026-12-11 (side, game, front; 30 fps). airborne.ts `BODY`, one layer
+Recording: art-work/harpy-attack/build3-2026-12-11 (side, game, front; 30 fps). airborne.ts `BODY`, one layer
 in `build` for fly, hover, attack and hit, driven by each clip's own wing angle (so the strike's downstroke lifts too).
 Measured on the real GLB (fk): hover root bob 0.063 m peak to peak (7.8% of 0.81 m), fly 0.053 m; the root sways
 fore-aft (0.08 m hover) under a steady head: head moves 0.015 m up/down and 0.019 m fore-aft in the hover
@@ -122,7 +122,7 @@ Build 4: gain 0.85 (the head keeps ~0.5 of the lift, level via neck/head counter
 sway 3 cm and side drift 3.5 cm amplitude, roll 3.2 deg (fly 2.6) over the loop; fly pushes 3 cm forward per downstroke.
 Attack: lift 0.12 m + the bob through the 0.30-0.45 downstroke, rear cut to -8 deg and strike pitch to 0 so the head
 rises through the strike; knees fold before the thighs swing (no hang under the crossfade), knees high and forward with
-toes up at 0.13-0.33 and 0.60-0.80. Recording: ~/nexin-art-work/harpy-attack/build4-2026-12-11 (side, game, front, 30 fps).
+toes up at 0.13-0.33 and 0.60-0.80. Recording: art-work/harpy-attack/build4-2026-12-11 (side, game, front, 30 fps).
 Page pixels (bones projected through the page camera, 1-3 s after the click): hover side head y 7.9 px vs hips 16.1 px,
 fly 8.5 vs 13.9; front hover head x 34.7 vs hips 19.3. World (fk): hover hips y 0.063 m, head 0.031 m; fly 0.053 / 0.031.
 Still weak: in the wind-up the shins hang below the raised knees (feet ~0.3 m under the hips, ahead of them).

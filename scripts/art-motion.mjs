@@ -20,12 +20,12 @@
 //   units: the bind pose's joints span 0.5-4 m (a centimetre file fails here rather than passing everything else).
 // W2 loop seam: idle/walk/run last frame vs frame 0: every joint <= 10 deg, Hips Y <= 0.03 m.
 // W3 no hip lift: matchmaker-frontend/art-sources.json records per model and clip the source { file (under the
-//   sources folder, default ~/nexin-art-work), clip, scale, start? }; built Hips Y per frame = source Hips Y x scale
+//   sources folder, default art-work/ in the main checkout), clip, scale, start? }; built Hips Y per frame = source Hips Y x scale
 //   within 0.01 m. A missing record, file or clip is a FAIL, never a skip.
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { artWork } from './art-work.mjs'
 import { loadModel, sampleChannel, bone, frameTimes, trs, mul, PLANT_HEIGHT, FPS } from './art-pose.mjs'
 import { isBowPart } from './art-anim.mjs'
 
@@ -53,7 +53,7 @@ export const REQUIRED = ['Hips', 'Spine', 'Head', 'LeftUpLeg', 'LeftLeg', 'LeftF
 export const HINGES = [['LeftUpLeg', 'LeftLeg', 'LeftFoot', [0, 0, -1]], ['RightUpLeg', 'RightLeg', 'RightFoot', [0, 0, -1]],
   ['LeftArm', 'LeftForeArm', 'LeftHand', [0, 0, 1]], ['RightArm', 'RightForeArm', 'RightHand', [0, 0, 1]]]
 export const RECORD = fileURLToPath(new URL('../matchmaker-frontend/art-sources.json', import.meta.url))
-export const SOURCES = process.env.NEXIN_ART_WORK || path.join(os.homedir(), 'nexin-art-work')
+export const SOURCES = artWork()
 
 // ---------- small vector / quaternion maths ----------
 const DEG = 180 / Math.PI

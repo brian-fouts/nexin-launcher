@@ -407,7 +407,7 @@ Of Fire and Fang brief, section F10.
   Forward Death; Albine wings (4.1 m bind, ~3.0 m tip to tip / ~3.3 m edge to edge flared) on 12 wing joints through
   back slits, folded on the back in idle too (vampireWings.ts fold retuned to the new rig: wrist peaks 0.33-0.39 m
   over the shoulders, tips above the ankles; the cloak wrap hid the clothes). Full 19.9k tris (body simplified to
-  15.7k), 1.7 MB; game LOD 3,399 tris, 417 KB, 1 material. Build scripts: ~/nexin-art-work/vr/scripts/build.sh.
+  15.7k), 1.7 MB; game LOD 3,399 tris, 417 KB, 1 material. Build scripts: art-work/vr/scripts/build.sh.
 - **Round 2 (17Rc, 2026-12-11, art-director round 1 fixes):**
   - Owner OK on 17Rb ("vampire looks solid"): the Sneaking Forward walk, shirt colours and wing framing stay as
     they were (a Male Standard Walk swap at 85% tempo and a shirt lift were tried and dropped; a lower walk fold
@@ -431,14 +431,14 @@ Of Fire and Fang brief, section F10.
   Biting (`bite`, "Feed"), Zombie Scream (`hiss`), Mutant Jump Attack (`pounce`), Zombie Stand Up (`rise`), Standing
   Dodge Left (`dash`); 11 clips in the full model and the game LOD. Wings per clip from vampireWings.ts; hiss uses the
   attack's wide `spread` (the plain flare stood up as a sail on the human). Source clips converted unchanged to
-  ~/nexin-art-work/vr/src/*.glb and recorded in matchmaker-frontend/art-sources.json (scale 100, W3). `die` and
+  art-work/vr/src/*.glb and recorded in matchmaker-frontend/art-sources.json (scale 100, W3). `die` and
   `rise` are no longer lifted by the build's grounding (it lifted the hips 3-13 cm off the source, W3); the rise's
   push-up puts the left ring finger 3-5 cm into the floor (source clip). Mouth inside lifted to #a02a2e (read black
   under the Menagerie light). The wing joints carry no tracks in the file (vampireWings.ts poses them at load), so
   the motion check leaves them out of its floor rule.
 - **17Re round 1 fixes (2026-12-11):** Feed is now Zombie Neck Bite (`bite2`: lunge, grab, bite from standing, a
   real get-up) and Dash is Dodging Right in place (`dash2`: feet planted, no hop, no slide back); sources in
-  ~/nexin-art-work/vr/src/{bite2,dash2}.glb. Pounce departs from its source by design: the build's LEAP step cuts the
+  art-work/vr/src/{bite2,dash2}.glb. Pounce departs from its source by design: the build's LEAP step cuts the
   hips' lift to 0.2x (1.69 -> 0.34 m), turns the hips back toward upright while airborne, and turns the thighs and
   shins 60% toward take-off (no horizontal dive, no trailing legs). Wings: spread on take-off, one full beat in the
   air (`beatDown`), fold over 0.6 s after landing through a half step. Feed wings mantle every 0.6 s; Rise holds
@@ -514,7 +514,7 @@ digest in ECR, pins any unpinned one and lists missing ones (exit 1).
 pinned until the new art.lock is committed and the next pin moves it. Rule 2 of the policy now expires every unpinned
 image (tagged or not) 2 days after its push: the grace covers an art.lock written but not yet committed. So the repo
 holds one pinned image per service plus the last 2 days of builds. Cleanup the same day: 19 builds older than 24 h
-deleted (1.8 GB), 30 kept. TD's art was rebuilt from `~/nexin-art-work/stage-td` (same four
+deleted (1.8 GB), 30 kept. TD's art was rebuilt from `art-work/stage-td` (same four
 game LODs, new digest).
 
 ## Asset gate (scripts/art-check.mjs, plan step 15b)
@@ -546,13 +546,13 @@ joint turning > 60 deg between frames; a knee/elbow bending the wrong way > 10 d
 acceleration > 20 deg per frame pair or > 2 reversals (> 3 deg) in 0.3 s; a joint below -0.02 m, or the lowest joint
 above 0.05 m while a foot is planted; idle/walk/run not looping (10 deg, 3 cm Hips); a file not in metres; and Hips Y
 off its source clip by > 0.01 m (no hip lifts): every clip needs a record in `matchmaker-frontend/art-sources.json`
-(source .glb under ~/nexin-art-work, clip name, scale); a missing record fails. On 2026-12-11 the shipped Mixamo
+(source .glb under art-work, clip name, scale); a missing record fails. On 2026-12-11 the shipped Mixamo
 mummy fails the reversal and slide limits on some clips and the zombie file is in centimetres: numbers for the CTO.
 
 **Frame strips** (`node scripts/art-frames.mjs <id> [clip] [--live] [--detail low]`, W6/W7): headless Chrome (muted)
 opens `/menagerie?pick=<id>&frames=1` (local vite at :4173 by default, `--url` for another, `--live` for the site),
 seeks each clip by clip time and writes one PNG per clip, side view over game camera, >= 8 frames, to
-`~/nexin-art-work/strips/<id>/<clip>-strip.png`. Never into the art folder: art-image.sh refuses any `*strip*.png`.
+`art-work/strips/<id>/<clip>-strip.png`. Never into the art folder: art-image.sh refuses any `*strip*.png`.
 
 ## Gunner source pick (2026-12-10, plan step 18a)
 
@@ -719,7 +719,7 @@ Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private 
 - Step 3 review (de773f5): `stone_brick_wall_001` regraded neutral (albedo saturation 0.03, mean 0.42); gravel and
   quarry_wall contrast-stretched to luma p1 0.25 / p99 0.78 (means and hue kept); Quarry `normalScale` 1.8 (ARENA_LOOK).
 - Normals re-encoded q88 4:4:4, diffuse q82. Download Old Fort 1.56 MB, Quarry 2.06 MB (L4 ≤ 4); GPU 22.7 MB each (L3 ≤ 40).
-- Tools (outside the repo): `~/nexin-art-work/ff-arena/tools/{grade,sheet,stats}.py`; raw downloads in `ff-arena/raw/`.
+- Tools (gitignored, on the network drive): `art-work/ff-arena/tools/{grade,sheet,stats}.py`; raw downloads in `ff-arena/raw/`.
 - Step 5 (2026-12-12): Quarry floors now `rocks_ground_01` (Rob Tuytel, CC0, https://polyhaven.com/a/rocks_ground_01;
   stones ~5-15 cm, per the step-3 ruling) instead of `rocky_gravel` (removed from the image and credits). Graded to mean
   0.52, hue 35, saturation 0.13, then large-scale patches flattened (`tools/flatten.py`, periodic blur r40) so the repeat
@@ -864,7 +864,7 @@ pixels > 24/255) and move the same; it is never a chance to restyle. Showcase pa
   1 primitive, 256 px, 0.32 MB (was 52 joints / 0.41 MB). Finger vertices are baked in the attack raise's closed-fist
   pose, then weighted to the Hand (bind-pose fingers read as open splayed hands at the game camera). Clips: rotation
   tracks only plus Hips translation, no scale, no constant tracks, <= 30 keys/s. Full model unchanged (52 joints).
-  Tool: `~/nexin-art-work/ig/tools/lodjoints.mjs` (in the golem's build.sh). art-check and `art-pose --motion` pass.
+  Tool: `art-work/ig/tools/lodjoints.mjs` (in the golem's build.sh). art-check and `art-pose --motion` pass.
 - Method: /crowd needs a golem-only roster, and routing model URLs to the golem keeps other creatures' procedural props
   (extra draw calls). So: a vite build of origin/main in a temp worktree with a local, uncommitted one-line edit
   (crowdScene roster = `?only=<id>`), served by vite preview; headless Chrome 158 --mute-audio, Apple M2, 4x CPU

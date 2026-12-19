@@ -8,7 +8,7 @@
 // Usage: node scripts/art-frames.mjs <id> [clip] [--live] [--url <base>] [--detail high|low] [--frames 8] [--out <dir>]
 //   default --url http://localhost:4173 (vite preview of matchmaker-frontend with the art served at /art);
 //   --live = https://matchmaker.loki-console.com (verifier). --detail low = the game LOD (file name ends -low).
-//   Output: <out>/<id>/<clip>[-low]-strip.png, default out ~/nexin-art-work/strips. Never inside the art folder that
+//   Output: <out>/<id>/<clip>[-low]-strip.png, default out art-work/strips (main checkout). Never inside the art folder that
 //   scripts/art-image.sh ships (W7: it copies the whole folder into the public image); art-image.sh refuses strips too.
 //   Budget: the whole creature (7 clips) <= 60 s; over it, the script says so and exits 1.
 import { spawn, spawnSync } from 'child_process'
@@ -16,6 +16,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { artWork } from './art-work.mjs'
 
 export const MIN_FRAMES = 8
 export const MAX_WIDTH = 2048
@@ -25,7 +26,7 @@ export const BUDGET_MS = 60000
 export const LOOPS = ['idle', 'walk', 'run', 'fly']
 export const LOCAL = 'http://localhost:4173'
 export const LIVE = 'https://matchmaker.loki-console.com'
-const WORK = process.env.NEXIN_ART_WORK || path.join(os.homedir(), 'nexin-art-work')
+const WORK = artWork()
 export const STRIPS = path.join(WORK, 'strips')
 export const ART = path.join(WORK, 'mbuild/m/art')
 
