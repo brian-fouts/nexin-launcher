@@ -3,7 +3,8 @@
 // the camera stays on her (the arrow on the string reads up close). When an arrow sticks, the look-at glides (ease in
 // and out, never a jump) to the arrows in the ground at the same distance, so they fill a good part of the frame,
 // holds there, then glides back to her. Only a landing arms it (never Stand still or old arrows); any wheel or drag
-// by the user cancels it at once and leaves the camera where it is. It never changes the camera's distance or angle.
+// by the user cancels it at once: the look-at glides back to her (same ease), keeping the user's new zoom and angle.
+// It never changes the camera's distance or angle.
 import * as THREE from 'three'
 
 /** Seconds of each glide (to the arrows, back to her). */
@@ -60,11 +61,20 @@ export class ShotFrame {
     camera.position.add(this.v)
   }
 
-  /** The user wheeled or dragged: stop here; the camera as it is now is theirs (it keeps following her). */
-  cancel() { this.shift.set(0, 0, 0); this.u = 1; this.hold = 0; this.onArrows = false }
+  /** The user wheeled or dragged: no more holding on the arrows; the look-at glides back to her from where it is (the
+   *  glide moves camera and target together, so the user's zoom and angle stay theirs). Verifier 2026-12-19: zeroing
+   *  the shift here froze the look-at ~8 m from her and she walked off screen. */
+  cancel() {
+    this.hold = 0
+    this.onArrows = false
+    if (this.shift.lengthSq() < 1e-12) { this.shift.set(0, 0, 0); this.u = 1; return }
+    this.from.copy(this.shift)
+    this.to.set(0, 0, 0)
+    this.u = 0
+  }
 
   /** A new creature (fresh camera): nothing shifted, its landings read afresh. */
-  reset() { this.cancel(); this.seen = -1 }
+  reset() { this.shift.set(0, 0, 0); this.u = 1; this.hold = 0; this.onArrows = false; this.seen = -1 }
 
   /** Gliding to or from the arrows, or holding on them. */
   get busy(): boolean { return this.onArrows || this.u < 1 }

@@ -120,7 +120,7 @@ export class MenagerieScene {
     this.scene.add(ground)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
-    this.controls.addEventListener('start', () => this.shotFrame.cancel()) // any wheel or drag: the user's camera
+    this.controls.addEventListener('start', () => this.shotFrame.cancel()) // any wheel or drag: back to her, the user's zoom and angle kept
     this.controls.enablePan = false
     this.controls.maxPolarAngle = Math.PI * 0.48
     this.controls.minDistance = 0.6

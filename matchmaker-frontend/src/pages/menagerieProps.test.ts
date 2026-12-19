@@ -182,19 +182,44 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
     expect(v1.cam.position.distanceTo(start)).toBeLessThan(1e-9)
   })
 
-  it('any wheel or orbit input cancels it at once: the camera stays where the user has it', () => {
+  it('any wheel or orbit input stops the hold at once and eases back to her, keeping the user zoom', () => {
     const { yaw, at } = walkTo(225), r = archerRig(yaw, at), v = view(at)
     let cancelled = false
     playShot(r, ++runs, 1, 1.5, (_t, dt) => {
       if (!cancelled && v.frame.busy && v.steps.length && v.steps[v.steps.length - 1] > 0.05) { v.frame.cancel(); cancelled = true }
       tick(v, r, dt)
-      if (cancelled) expect(v.steps[v.steps.length - 1]).toBe(0)
     })
     expect(cancelled).toBe(true)
+    for (let i = 0; i < 60 * (SHOT_EASE + 0.2); i++) tick(v, r, 1 / 60)
     expect(v.frame.busy).toBe(false)
-    const here = v.cam.position.clone()
-    for (let i = 0; i < 60 * 5; i++) tick(v, r, 1 / 60)
-    expect(v.cam.position.distanceTo(here)).toBe(0) // no glide back either: the view is the user's now
+    expect(v.target.distanceTo(at.clone().setY(HEIGHT / 2))).toBeLessThan(1e-6)
+    expect(Math.max(...v.steps)).toBeLessThan(0.3)
+  })
+
+  it('verifier repro: Stand still, Shoot, wait 2.6 s, wheel once, Walk: she comes back into frame at the new zoom', () => {
+    const { yaw, at } = walkTo(0), r = archerRig(yaw, at), v = view(at)
+    playShot(r, ++runs, 1, 0, (_t, dt) => tick(v, r, dt))
+    for (let i = 0; i < 60 * 2.6; i++) { r.rig.update(1 / 60, null); tick(v, r, 1 / 60) }
+    expect(v.target.distanceTo(at.clone().setY(HEIGHT / 2))).toBeGreaterThan(5) // looking at the arrows
+    // one wheel step (OrbitControls: dolly in along the view, then its 'start' event cancels)
+    const zoomed = v.cam.position.distanceTo(v.target) * 0.85
+    v.cam.position.sub(v.target).setLength(zoomed).add(v.target)
+    v.frame.cancel()
+    // Walk: she moves; the scene's follow carries target and camera with her
+    const walk = new THREE.Vector3(), dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw))
+    for (let i = 0; i < 60 * 3; i++) {
+      walk.copy(dir).multiplyScalar(1.4 / 60)
+      at.add(walk); r.body.position.copy(at); v.target.add(walk); v.cam.position.add(walk)
+      r.rig.update(1 / 60, null)
+      tick(v, r, 1 / 60)
+    }
+    expect(v.target.distanceTo(at.clone().setY(HEIGHT / 2))).toBeLessThan(1e-6) // looking at her again
+    expect(v.cam.position.distanceTo(v.target)).toBeCloseTo(zoomed, 6) // the user's zoom kept
+    for (const p of [at.clone(), at.clone().setY(HEIGHT)]) {
+      const ndc = p.project(v.cam)
+      expect(Math.abs(ndc.x)).toBeLessThan(0.95); expect(Math.abs(ndc.y)).toBeLessThan(0.95)
+    }
+    expect(Math.max(...v.steps)).toBeLessThan(0.3) // the way back eases too
   })
 
   it('shares one geometry and material set between arrows (tech A1)', () => {
