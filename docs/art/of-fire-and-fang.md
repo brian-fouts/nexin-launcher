@@ -1704,6 +1704,27 @@ camera and the game camera from four sides. Recordings are in `/private/tmp/clau
   the wolf more on its flank, so the grey back shows from above.
 - For the owner: Menagerie `fang-wolf`: Lie, Sleep, then Walk to get up, and Die.
 
+**Built (step 11, task 8 quiet renderer bench, artist, 2026-12-20, origin/main cdcde3fb with the 6fda14b2 vampire and the
+latest map).** `fang-bench.mjs` via `scripts/harness.sh`, muted headless Chrome, 1280x800, 4x throttle, warm 25 s, 10 s
+sample, art.lock's pinned art, queue empty. Mac load at the start of each run in brackets.
+
+| Case (URL) | calls | tris | p95 ms | shadow calls / tris / ms |
+|---|---|---|---|---|
+| night side 0 (load 5.2) | 62 | 288k | 17 | 20 / 91k / 0.70 |
+| night side 1 (load 5.0) | 64 | 291k | 17 | 20 / 92k / 1.41 |
+| day side 0 (load 9.3) | 63 | 290k | 17 | 20 / 91k / 0.71 |
+| 4 burning vampires, day (`&vamps=4&burn=4`, load 9.1) | 50 | 234k | 17 | 18 / 84k / **4.16** |
+| CTO WC3 (`&vamps=3&s3=3&villagers=12`, night, load 8.9) | 82 | 348k | 33 | 29 / 119k / **3.97** |
+
+- Frame calls and tris hold everywhere (budgets 120 / 400k); shadow calls and tris hold (60 / 150k).
+- WC3 against last time: 82 calls (same), 348k tris (+12k, was 336k: the step 5 vampire and the map work), shadow
+  29 / 119k (was 29 / 113k).
+- Shadow ms holds in the three plain cases (0.7-1.4, budget 2.5) but not in the two crowded ones (4.16, 3.97; WC3 was
+  2.0 last time). Those two ran at load ~9 after the plain ones (load 5), and WC3's p95 of 33 ms (fps 45) says the
+  page was starved. So this may be load, not the scene. A re-run of both, twice, at load < 4 was queued, but load rose
+  to 140 (other sessions' VMs) and it was stopped. **Open:** re-run burn4 and WC3 on a quiet Mac before calling SH9 held.
+- Shots: scratchpad `s11/t8/` (`night0.png`, `night1.png`, `day.png`, `burn4.png`, `wc3.png`, JSON next to each).
+
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
