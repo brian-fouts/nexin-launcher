@@ -144,23 +144,31 @@ describe("VillageView: instanced, incremental (cto R1, B1)", () => {
     for (let i = 0; i < 200; i++) rows.push(row((["wall", "gate", "tower", "torch", "storehouse"] as Kind[])[i % 5], 200 + (i % 20) * 8, 200 + Math.floor(i / 20) * 8));
     const hurt = rows.map((r) => ({ ...r, hp: 40 })), healed = rows.map((r) => ({ ...r }));
     v.setBuildings(rows); v.setBuildings(hurt); v.setBuildings(healed); // every look's geometry cached
-    const ms: number[] = [];
-    for (let k = 0; k < 9; k++) {
-      const t0 = performance.now();
-      v.setBuildings(k % 2 ? healed : hurt);
-      ms.push(performance.now() - t0);
+    // cto I2b: load only ever slows a round, so the cost is the best of 5 rounds' medians (9 updates a round)
+    let best = Infinity;
+    for (let round = 0; round < 5; round++) {
+      const ms: number[] = [];
+      for (let k = 0; k < 9; k++) {
+        const t0 = performance.now();
+        v.setBuildings(k % 2 ? healed : hurt);
+        ms.push(performance.now() - t0);
+      }
+      ms.sort((a, b) => a - b);
+      best = Math.min(best, ms[4]);
     }
-    ms.sort((a, b) => a - b);
-    console.log(`200 buildings changed: median ${ms[4].toFixed(2)} ms`);
-    if (ms[4] > 4) console.warn(`WARNING 200 buildings changed: ${ms[4].toFixed(2)} ms > 4 ms budget`);
-    expect(ms[4]).toBeLessThanOrEqual(8); // cto I2b: budget 4 ms, CI ceiling ~2x (loaded Mac / Docker)
+    console.log(`200 buildings changed: median ${best.toFixed(2)} ms (best of 5 rounds)`);
+    if (best > 4) console.warn(`WARNING 200 buildings changed: ${best.toFixed(2)} ms > 4 ms budget`);
+    expect(best).toBeLessThanOrEqual(8); // cto I2b: budget 4 ms, CI ceiling ~2x (loaded Mac / Docker)
     // one row changes: one building's instances move, the others keep their slots
     const before = v.calls();
     const one = healed.map((r, i) => (i === 0 ? { ...r, hp: 40 } : r));
-    v.setBuildings(healed);
-    const t0 = performance.now();
-    v.setBuildings(one);
-    const oneMs = performance.now() - t0;
+    let oneMs = Infinity; // best of 5 (cto I2b)
+    for (let r = 0; r < 5; r++) {
+      v.setBuildings(healed);
+      const t0 = performance.now();
+      v.setBuildings(one);
+      oneMs = Math.min(oneMs, performance.now() - t0);
+    }
     if (oneMs > 2) console.warn(`WARNING one building changed: ${oneMs.toFixed(2)} ms > 2 ms budget`);
     expect(oneMs).toBeLessThan(4); // cto I2b: budget 2 ms, CI ceiling ~2x
     expect(v.calls()).toBeGreaterThanOrEqual(before - 1);
