@@ -173,13 +173,19 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 ### Decided so far
 - **Wings come after v1 (owner, 2026-12-18):** *"after is fine"*. The wings step (step 13, W1-W7) is not part of
   v1; it is the first step after v1 ships.
+- **One wing stage, at level 7 (owner, 2026-12-19):** *"lets choose the cheaper option with the wings for now. i need
+  to be able to play it to formm an an opinion"*. The choice was two steps (tucked S2 at L5, full S3 at L7) or once,
+  full size, at L7; cheaper = once. So L3-6 are wingless (`fang-vampire`), and at **L7** the vampire gets the full
+  wings (`fang-vampire-s3`) with wing strike, wing sweep and wing guard together. No S2 model, clips or numbers. The
+  W steps are trimmed to the cheapest playable build (plan "Vampire grows wings", W list). Numbers: N15 "Single wing
+  stage".
 - **Wings with busy hands, rear defence (owner, 2026-12-18):** *"the wings can be used as weapons so the vampire can
   grab while the wings attack, if the wings are long enough. they can also perform defensive actions when attacked
   from behind. as long as the vampire isnt channeling, they can use the wings"*. Numbers: N15 "Busy hands, wing
   guard, channelling".
 - **Wing guard is a chance (owner, 2026-12-19, open question 3):** *"lets say they are automatic but not perfect.
   they have a chance to defend, but not guarantee"*. The guard stays automatic; each rear blow is turned with
-  probability p (S2 0.5, S3 0.75), N15 "Wing guard".
+  probability p (S3 0.75; S2's 0.5 is gone with S2, 2026-12-19), N15 "Wing guard".
 - **Wing guard blocks only (owner, 2026-12-19, open question 4):** *"block only"*. A turned blow does 0; the wing
   never strikes back.
 - **Feeding and covering are channelling (owner, 2026-12-19, open question 5):** *"yes both ar channeling"*. The
@@ -1014,13 +1020,17 @@ takes a herd's last animal and that herd never regrows: 3 animal feeds end the h
 **N15. Wings** (game-designer, plan step W1, 2026-12-18; after v1 unless the owner pulls it in). Math only; D = the
 claw strike (10 + 3L) x k_V (x0.5 starving), one a second, the first 1 s after engaging (N5). Times x f, reach and
 arcs not. Every number re-derives by hand from these formulas.
-- **Stages by level (N6 pacing, XP cumulative 1 / 3 / 5 / 8 / 11):** **S1 L3-4** (`fang-vampire`, no wing acts),
+- **Single wing stage (owner 2026-12-19, supersedes the two stages below):** **S1 L3-6** (`fang-vampire`, no wing
+  acts), **S3 L7-8** (`fang-vampire-s3`, full wings: Wing strike, Wing sweep and Wing guard all from L7). No S2; the
+  name S3 is kept so art ids, tests and Menagerie entries don't move. Wherever this section says "S2+" read "S3 (L7+)";
+  S2-only rows are void. The retune math is in "Single wing stage: retune" below.
+- *Was (2026-12-18):* **Stages by level (N6 pacing, XP cumulative 1 / 3 / 5 / 8 / 11):** **S1 L3-4** (`fang-vampire`, no wing acts),
   **S2 L5-6** (S1's body + tucked wings, art W2 598fb31d; Wing strike), **S3 L7-8** (Wing sweep too). Good play (1.5 human feeds a night) reaches L5 after night 2
   and L7 after night 6; top play (2) L5 after night 2, L7 after night 4, L8 after night 6. With matches of 3-6 cycles
   (N9), S2 is the normal mid-match unlock (one new verb, with ≥ 1 night to learn it before S3) and S3 is a late
   reward seen only by good or top play. Turned L1-2 vampires (after v1) are S1. Not L4 for S2: that is night 1, so
   wings would be there nearly all match and grow nothing.
-- **Wing strike (S2+, key Q):** one foe in reach, 0.5 x D, lands 0.5 s after the press (the flare), cooldown 4 s from
+- **Wing strike (S3, L7+, key Q):** one foe in reach, 0.5 x D, lands 0.5 s after the press (the flare), cooldown 4 s from
   the press. +12.5% of claw dps. **Reach 2.2 m** centre to centre (claws 2 m).
 - **Reach revision (2026-12-18, art W2 section 8):** was 3 m, but the visible tip reaches ~1.9 m (S2) / ~2.3 m (S3),
   so a human at 3 m was hit by air. Art limit = tip + 0.3 m (half a body): S2 ≤ 2.2, S3 ≤ 2.6. **One reach, 2.2 m,
@@ -1033,7 +1043,7 @@ arcs not. Every number re-derives by hand from these formulas.
   hugging a tower (4 m footprint) is ~2.0 m from the post, and two units on either side of a wall cell ~2.0 m
   apart; 2.2 m still reaches both. (Claws at 2.0 m sit on the same edge: game-dev applies the post / wall block to
   claws too, no number changes.)
-- **Wing sweep (S3+, key G):** every foe in the 180° arc in front of the vampire within 2.2 m, 0.5 x D each, lands 0.5 s
+- **Wing sweep (S3, L7+, key G):** every foe in the 180° arc in front of the vampire within 2.2 m, 0.5 x D each, lands 0.5 s
   after the press, cooldown 10 s. Strike and sweep have separate cooldowns and may land in the same second.
 - **What a wing may hit:** what a claw strike may hit (`_foes`: seen or revealed humans, herd animals, hostile
   creatures), never buildings (N10 turtle counter), never the vampire's own creatures, **never a posted archer**
@@ -1058,11 +1068,55 @@ arcs not. Every number re-derives by hand from these formulas.
 - **A press with nothing in reach does nothing and starts no cooldown**; the HUD hint slot says "Nothing in wing
   reach (2.2 m)". Being hit plays the wing flinch and resets no cooldown.
 
-**TTK with wings** (k_V = 1; whole strikes; wing opener at 0.5 s; worker / soldier / hero 30 / 50 / 80 HP):
+**Single wing stage: retune (game-designer, 2026-12-19; math only, N17 model in `test_fang_balance.py`, k_V 1).**
+- **Pacing (N6):** wings now arrive once, at L7: good play (1.5 feeds a night) after night 6, top play (2) after night
+  4. In a 3-6 cycle match (N9) most players finish without wings; wings are the late reward, L3-6 is the claws game.
+  So the owner's "play it to form an opinion" needs a way to start at L7 (W4 dev scenario `wings`, below).
+- **TTK (worker / soldier / hero 30 / 50 / 80):** L5 and L6 are claws only again: L5 (D 25) 2 / 2 / 4 s, L6 (D 28)
+  2 / 2 / 3 s. L7 (D 31, wing hit 15.5): 0.5 / 1 / 2 s with strike + sweep (both land at 0.5 s on the claw target =
+  1.0 D: 31 ≥ 30; 62 ≥ 50 at 1 s; 93 ≥ 80 at 2 s); **strike alone: 1 / 2 / 3 s = claws** (15.5 + 31 = 46.5 < 50 at
+  1 s; 77.5 < 80 at 2 s). L8 (D 34, 17): 0.5 / 1 / 2 s; strike alone 1 / 1 / 2 s (17 + 34 = 51 ≥ 50).
+- **So the sweep stays in the first playable build:** without it L7 wings change nothing in any fight (4 soldiers at
+  L7, strike only: 4 swords L 73%, 4 axes L 85%, identical to claws), so the owner would play wings that do nothing
+  at the level they arrive. With strike + sweep: swords 73 -> 51%, axes 85 -> 51%, 2s+2a 81 -> 57%.
+- **4-soldier fight, L5-L8 (W = soldiers win, minus lost; L = they die, share of blood dealt):**
+
+| Level | 4 bows | 4 swords | 4 axes | 4 pikes | 2 swords + 2 axes | 1 of each |
+|---|---|---|---|---|---|---|
+| L5 claws (no wings now) | L 56% | **W 7 s -2** | W 8 s -4 | L 74% | W 9 s -3 | L 89% |
+| L6 claws (no wings now) | L 51% | **W 8 s -2** | L 93% | L 67% | L 96% | L 80% |
+| L7 wings (strike + sweep) | L 28% | **L 51%** | **L 51%** | L 48% | L 57% | L 46% |
+| L8 wings (strike + sweep) | L 17% | **L 47%** | L 31% | L 39% | L 32% | L 35% |
+
+  L7-8 rows are unchanged (S3 always had both). **L5-6 change:** swords now hold to L6 against a vampire (was: the
+  S2 strike took L5 back, 98% dealt). Curve: a 4-sword wall beats every L3-6 vampire (it costs 4 workers' labour,
+  and the bot threat cap keeps bot vampires away from it), and the L7 wings are the answer to it: a readable
+  progression ("at 7 you can take a squad"), not a spike. The vampire's L5-6 tools are the v1 ones (hunt the lone,
+  burn H1 with creatures, avoid squads), unchanged and tested in v1.
+- **Choice viability (N17, 10 rows):** row 4 is now "open fight vs L5-L6" (sword, W 7 / 8 s -2), row 5 becomes
+  "open fight vs L7-L8 with the sweep cooling (a second squad within 10 s) or hands busy: claws only" (axe, 85 / 78%
+  dealt vs swords 73 / 67%); rows 9-10 unchanged (L7 sword = axe 51%, L8 sword 47%). Count: bow 2, sword 4, axe 3
+  (5, 6, 9), pike 2: each ≥ 1, none above 4 of 10 (40%). PASS. The axe lost its only *win* (L5 wings W 8 s -4); it
+  stays best in 3 rows and wins L5 claws (W 8 s -4, second to swords). Not a trap.
+- **Wing guard:** one p, **0.75 at L7-8** (S3's value; S2's 0.5 is gone). Shares unchanged for S3: opener turned 75%,
+  sword blows 1 in 6.33 (16%), axe 1 in 3.33 (30%). L3-6: no guard, every rear blow lands (v1).
+- **1v1 margins:** N8 unchanged (wings never hit walls or posted bows): 1v1 L3 wood 4.02, L8 wood 1.39, L8 stone
+  4.09; k_V 2 2.68 / 2.66; lowest mix 3v1 1.43 / 1.48 (all ≥ 1.2). N10: all 9 cells as step 10 / N17 (V1/H1 4.02,
+  V1/H2 1.04, V1/H3 3.03, V2 1.86 / ≥ 1.86 / H 5.63, V3 1.20 / 2.00 / 1.37). V1/H3's upper bound moves from 3.17 to
+  **3.13**: the L5-6 kill-cycle gain is gone (T_c back to 16 s), and at L7-8 a worker kill drops 1 -> 0.5 s
+  (T_c 15 -> 14.5, x 1.034), only if exposure stopped binding. Wins V1 1, V2 2, V3 1, H1 1, H2 1, H3 2; none 3. PASS.
+- **Lit 1v1 huddle (44 dps):** the vampire dies at every level: L5 4 s (claws, as before), L7 5 s, L8 6 s, ≤ 6 humans.
+- **Teaching risk (flag, accepted for the playtest):** L7 adds three things at once (two keys and a passive). Kept
+  because strike alone teaches nothing at L7 (zero TTK gain, above), the guard needs no input and names itself on its
+  first parry, and both keys come in one level-up line. If the owner's playtest finds it too much, move the sweep to
+  L8 (one constant, top play sees it after night 6), not cut it.
+
+**TTK with wings** (k_V = 1; whole strikes; wing opener at 0.5 s; worker / soldier / hero 30 / 50 / 80 HP;
+**2026-12-19: the L5 row is void, L5-6 are claws only**):
 
 | Level | Stage | HP | D | Wing hit | Claws only | With wings | 2 tower archers kill it | 4 melee soldiers vs it: blood lost / s, claws -> wings |
 |---|---|---|---|---|---|---|---|---|
-| L5 | S2 | 135 | 25 | 12.5 | 2 / 2 / 4 s | 1 / 2 / 3 s | 17.9 s (same) | 120 / 8 s -> 120 / 8 s |
+| ~~L5~~ | ~~S2~~ (void 2026-12-19) | 135 | 25 | - | 2 / 2 / 4 s | 2 / 2 / 4 s (no wings) | 17.9 s (same) | 120 / 8 s (no wings) |
 | L7 | S3 | 165 | 31 | 15.5 | 1 / 2 / 3 s | 0.5 / 1 / 2 s | 23.9 s (same) | 120 / 8 s -> 84-96 / 6-7 s |
 | L8 | S3 | 180 | 34 | 17 | 1 / 2 / 3 s | 0.5 / 1 / 2 s | 25.9 s (same) | 120 / 8 s -> 60-72 / 4-5 s |
 
@@ -1075,7 +1129,8 @@ arcs not. Every number re-derives by hand from these formulas.
 - **A lit 1v1 huddle (hero, 2 soldiers, 8 workers, all in reach, 44 dps) still kills the vampire at every level**:
   L5 in 4 s, L7 in 5 s, L8 in 6 s (was 5). Wings take 1-3 more of them first (L8: 4 -> 6 weakest-first). The
   huddle stays the defence; the bot threat cap (threat x 6 s ≤ 0.5 blood) stays as it is.
-- **Night kill cycle (N8):** a worker kill at L5-6 drops 2 s -> 1 s, T_c 16 -> 15 s: kills per night from the near
+- **Night kill cycle (N8):** *(2026-12-19: L5-6 have no wings; at L7-8 a worker kill drops 1 -> 0.5 s, T_c
+  15 -> 14.5 s, +3.4%.)* Was: a worker kill at L5-6 drops 2 s -> 1 s, T_c 16 -> 15 s: kills per night from the near
   area (hidden) 8.9 -> 9.3 (+4.5%). Exposure, not T_c, binds in every N8/N10 case, so no wipe time moves.
 
 **N8 prepared margin with wings:** unchanged, because wings hit no wall/gate and no posted archer: 1v1 L8 wood 1.39,
@@ -1085,7 +1140,7 @@ L8 stone 4.09; k_V 2 L8 stone 2.66; every mix's worst L8 stone ≥ 1.48 (3v1). P
 
 | Vampire \ Human | H1 | H2 | H3 |
 |---|---|---|---|
-| V1 | H 4.02 (unchanged: no building damage) | even 1.00 (unchanged: the storm is used only on an L3, S1) | V 3.03, ≤ 3.17 if exposure stopped binding (T_c x 1/1.045) |
+| V1 | H 4.02 (unchanged: no building damage) | even 1.00 (unchanged: the storm is used only on an L3, S1) | V 3.03, ≤ 3.13 if exposure stopped binding (T_c x 1/1.034, L7-8 only; 2026-12-19) |
 | V2 | V 1.86 (unchanged) | V ≥ 1.86 (unchanged) | H 4.50 (unchanged: the vampire is not in the day field fight) |
 | V3 | V 1.20 (unchanged) | H 2.00 (unchanged) | H 1.37 (unchanged: wings don't feed) |
 
@@ -1125,23 +1180,26 @@ Wing reach = visible tip + 0.3 m (art rule):
 
 | Stage (levels) | Hands free: tip -> reach | Hands busy (grab, drag): tip -> reach | Busy wing strike / sweep | Wing guard |
 |---|---|---|---|---|
-| S1 (L3-4) | none | none | no | no |
-| S2 (L5-6), tucked 0.85x | 1.9 -> 2.2 m: strike | 1.7 -> 2.0 m < 2.2: **too short** | no | **yes** |
+| S1 (L3-6, 2026-12-19) | none | none | no | no |
+| ~~S2 (L5-6)~~ void 2026-12-19 | - | - | - | - |
 | S3 (L7-8), full 1.0x | 2.3 -> 2.6, capped at the one reach **2.2 m**: strike + sweep | 2.1 -> 2.4 ≥ 2.2: **long enough** | **yes, 2.2 m** | yes |
 
 So the wings strike while the hands grab or drag **from L7 (S3)**: good play reaches it after night 6, top play
-after night 4 (N6). One reach (2.2 m) everywhere it applies; no new reach number. At S2 a Q / G press while
+after night 4 (N6). One reach (2.2 m) everywhere it applies; no new reach number. *(2026-12-19: no S2. Below L7
+every Q / G press does nothing, hint "Your wings grow at level 7". **Deferred to W8:** busy-hands strikes need the
+masked clips; until W8 a Q / G press while grabbing or dragging at L7+ does nothing, no cooldown, hint "Drop the body
+to use your wings (coming)". The owner's rule stays the target.)* Was: at S2 a Q / G press while
 grabbing or dragging does nothing, starts no cooldown, hint "Your wings are too short to reach past the body (level
 7)". At S3 the press does not drop the body. While **feeding** (any stage) Q / G do nothing (channelling hint). The
-wing guard needs no length (the wings fold over the back, behind the body), so it works at S2 while dragging.
+wing guard needs no length (the wings fold over the back, behind the body), so it works while dragging (L7+).
 - Cost per drag at S3 (k_V 1): the shortest hide drags 3 s (N16), room for ≤ 1 strike + ≤ 1 sweep, 0.5 D each =
   15.5 / 17 per foe at L7 / L8. No N5/N8/N10 table, huddle or kill cycle counts wing use during a drag (the
   vampire claws first), and T_c only counts the drag time, which wings don't shorten, so no number moves.
 - Feeding mid-fight is the same trade as in v1 (the feed already stopped the claws; it now gains no wings or guard
   either): vs 3 swords at L8, +60 blood - 72 (18 x 4) = -12, so it stays a bad choice, not a trap.
 
-*3. Wing guard (S2+, passive, no key; a chance, owner 2026-12-19).* **A melee blow on the vampire from its rear arc,
-while the guard is ready, is turned by a wing with probability p: S2 (L5-6) p = 0.5, S3 (L7-8) p = 0.75. Turned: the
+*3. Wing guard (L7+ since 2026-12-19, passive, no key; a chance, owner 2026-12-19).* **A melee blow on the vampire from its rear arc,
+while the guard is ready, is turned by a wing with probability p = 0.75 (S3, L7-8; S2's 0.5 is void). Turned: the
 blow does 0 and the guard rests 6 s (x f). Not turned: the blow lands in full and the guard stays ready (no rest),
 so the next rear blow rolls again.**
 - **Why these p:** "not perfect" means p < 1. S2's tucked wings are a coin flip (the clearest "chance" to read);
@@ -1152,7 +1210,7 @@ so the next rear blow rolls again.**
   **1 in 4 (25%) / 1 in 3.33 (30%)**; the opening blow from behind is turned 50% / 75% of the time. Every p ≤ 1, so
   each bound below that held for a sure block holds a fortiori.
 - **Seeded RNG:** the roll is `self.rng.random() < p` on the match RNG (the one herds and waits use), drawn **only**
-  when every other guard condition holds (S2+, awake, not channelling, no claw target, melee, rear arc, ready). No
+  when every other guard condition holds (L7+, awake, not channelling, no claw target, melee, rear arc, ready). No
   other draw moves, so seeded tests stay deterministic and a match with no rear blows draws the same stream as
   before.
 - **Rear arc 120°:** the bearing from the vampire to the attacker is > 120° from its facing (the back third, ±60°
@@ -1179,7 +1237,7 @@ so the next rear blow rolls again.**
   and drops a drag at 8 m (N16), so it can only gain on a walk or a flight: ≤ 1 s longer per 6 s:
   no N10 cell moves (V1 is exposure-bound; H2 storms only an L3, S1; H1 never sorties).
 - **`hurt()` (the single damage path), order:** `hurt(t, dmg, by, ranged=False)`; `_arrows` passes `ranged=True`.
-  (1) If t is a vampire at S2+, awake, not channelling, with no living claw target, `by` is a unit in its rear arc,
+  (1) If t is a vampire at L7+ (S3), awake, not channelling, with no living claw target, `by` is a unit in its rear arc,
   not ranged, its guard is ready, **and the roll `self.rng.random() < p(stage)` succeeds**: **parried**: dmg = 0, guard rests 6 s x f, emit `parry` (to the vampire's
   player, and to the attacker's side only if it sees the vampire, K1), `dmg_log` row with 0; **no** `count_hit`, no
   `on_hurt` (no nest x0.5 roll, no beast answer), no burn break; return. (2) Else today's path unchanged: reveal,
@@ -1206,14 +1264,15 @@ so the next rear blow rolls again.**
   (N16: a seen human within 8 m: drop, break off; no wing use). Math: the drop fires at 8 m, and a human closing at
   3 m/s needs (8 - 2.2) / 3 = 1.9 s to reach wing reach, longer than every N12 reaction (1.2 / 0.7 / 0.4 s), so a bot
   has always dropped (and has free claws) before a wing strike past the body could land. Players may.
-- Never: during ritual, cover or feed (channelling); at S2 while dragging; on an unseen or concealed human.
+- Never: during ritual, cover or feed (channelling); while dragging; on an unseen or concealed human. *(2026-12-19: bot
+  wing strike / sweep deferred to W8; until then bots get only the automatic guard.)*
 
 *5. Keys:* no new key. The guard is passive. Vampire keys stay **X F H N E C Q G V** (all different; no WASD /
 arrows, B, R, Esc, 1-9); human keys F G E T H Q I B R X are a different set (`kd` returns on the human side first).
 
 *Feedback (HUD slots only, nothing over the view):* a third wing tile **"Wing guard"** (no key; a click does
-nothing), greyed while resting (counts down), while clawing, channelling or below L5; tooltip "Turns one blow from
-behind, sometimes (half the time at level 5-6, three in four at 7-8), then rests 6 s. Only while your claws are
+nothing), greyed while resting (counts down), while clawing, channelling or below L7; tooltip "Turns one blow from
+behind, three times in four, then rests 6 s. Only while your claws are
 free. Never arrows. Not while feeding, covering or enchanting". Vampire info slot on a parry:
 "Your wing turned <name>'s blow from behind". Attacker's hint slot (human player, own hero or follower): "Its wing
 guards its back: strike from the side or front, or shoot it". Summary: "<n> blows turned by your wings" (vampire);
@@ -1236,8 +1295,8 @@ side.** On the human side Q = Ring bell and G = Gather, but `kd` handles human O
 No WASD. Test (vitest): the vampire key set {x, f, h, n, e, c, q, g} has no duplicates and none of w a s d, arrows,
 b, r, escape, 1-9; a human Q still rings and G still gathers.
 
-**Feedback:** S2 line "Level 5: your wings stir. Q: wing strike" and S3 line "Level 7: full wings. G: wing sweep" in
-the HUD info slot; greyed tile with "Level 5" / "Level 7" tooltip until then, greyed while cooling down; the hit
+**Feedback (2026-12-19, one stage):** one line at L7 "Level 7: your wings open. Q: wing strike, G: wing sweep. They
+guard your back" in the HUD info slot; greyed tiles with a "Level 7" tooltip until then, greyed while cooling down; the hit
 reads from the animation and the target's flinch (no ring, arc or trail). Summary line for the vampire:
 "<n> taken with your wings".
 
@@ -1247,30 +1306,31 @@ reads from the animation and the target's flinch (no ring, arc or trail). Summar
 None open.
 
 **Done means (W5 build, W6 review; the level-designer and game-designer check with numbers):**
-1. Stage = S1 at L3-4, S2 at L5-6, S3 at L7-8 (pytest over L1-8).
+1. Stage = S1 at L3-6, S3 at L7-8, no S2 (pytest over L1-8). A `wings` dev scenario starts the vampire at L7 at dusk.
 2. Wing strike 0.5 D, reach 2.2 m, 4 s cooldown (x f), lands at 0.5 s (x f); sweep 0.5 D to each foe in 180° / 2.2 m,
    10 s cooldown; both x0.5 starving (pytest per number).
 3. No wing damage to any building, posted archer (vampire touching the tower), own creature or a human behind a
    wall/gate (units on the two sides of one wall cell) (pytest each); a foe at 2.3 m takes no wing hit.
 4. A press with no foe in reach, below the stage level, on cooldown, dead, asleep or with a spoofed target: no hit,
    no cooldown (S2 tests).
-5. `test_fang_balance.py` prints the TTK table above (L5 1/2/3 s, L7 and L8 0.5/1/2 s) and asserts the N8 L8 stone
+5. `test_fang_balance.py` prints the TTK table above (L5 2/2/4 s and L6 2/2/3 s claws only, L7 and L8 0.5/1/2 s; L7
+   strike alone 1/2/3 s), the retune's 4-soldier rows (no wing row at L5-6) and viability rows 4-5 as retuned, and asserts the N8 L8 stone
    margin ≥ 1.2 in all 36 mixes, unchanged from step 10.
 6. N10 1v1 margins: all 9 cells equal the step 10 values (V1/H3 ≤ 3.17); each strategy ≥ 1 win at ≥ 1.2, none 3.
-7. Lit 1v1 huddle formula: the vampire dies at L5, L7, L8 (asserted), taking ≤ 6 humans at L8.
-8. Bot: no wing use on an unseen/concealed human, during its ritual, or a sweep with < 2 seen in the arc; Easy never
+7. Lit 1v1 huddle formula: the vampire dies at L5 (claws), L7, L8 (asserted), taking ≤ 6 humans at L8.
+8. *(Deferred to W8.)* Bot: no wing use on an unseen/concealed human, during its ritual, or a sweep with < 2 seen in the arc; Easy never
    sweeps (`test_bot_perception.py`, `test_fang_bots`).
 9. Keys test above passes; the level lines land in the HUD info slot.
 10. Channelling = ritual, cover, feed: Q / G during any of them do nothing, no cooldown, and the ritual share is not
     cut by a press; the guard is off during all three (a rear blow during a feed lands, no RNG draw); grab and drag
     are not channelling (pytest per act).
-11. Busy hands: S2 Q / G while grabbing or dragging do nothing (no cooldown, hint); S3 hits a foe at 2.2 m (not
+11. W4: Q / G below L7, and while grabbing or dragging at L7+, do nothing (no cooldown, hint). *(W8:)* S3 hits a foe at 2.2 m (not
     2.3 m) while dragging, without dropping the body (pytest). A turned blow damages nobody (block only).
-12. Guard: a melee blow from > 120° off facing on an S2+ vampire with no claw target, on a passing roll, does 0 and
+12. Guard: a melee blow from > 120° off facing on an L7+ vampire with no claw target, on a passing roll, does 0 and
     rests the guard 6 s (x f); a second blow within 6 s lands; on a failing roll it lands and the guard stays ready
-    (pytest with a stubbed `rng.random` 0.49 / 0.51 at S2, 0.74 / 0.76 at S3); with a fixed seed, 1000 rolls block
-    0.5 ± 0.05 / 0.75 ± 0.05; no RNG draw when any other condition fails (rng state equal before and after); a blow at ≤ 120°, an arrow from behind, a blow while it has a claw
-    target, channels, sleeps, or is L3-4 lands in full; a parry calls no `count_hit` and logs 0 (pytest via
+    (pytest with a stubbed `rng.random` 0.74 / 0.76 at L7); with a fixed seed, 1000 rolls block
+    0.75 ± 0.05; no RNG draw when any other condition fails (rng state equal before and after); a blow at ≤ 120°, an arrow from behind, a blow while it has a claw
+    target, channels, sleeps, or is L3-6 lands in full; a parry calls no `count_hit` and logs 0 (pytest via
     `hurt()`). Facing rule per state asserted.
 13. `test_fang_balance.py`: the 4-soldier table, huddle, N8 margins (36 mixes) and N10 cells are identical with the
     guard on and off (engaged fights); bots: no wing use while feeding or dragging at any skill, none on an unseen
@@ -1296,7 +1356,7 @@ into specialists.
   the beast bonus; worst weapon against the vampire. Bow = today's numbers exactly.
 - **Guard x0.85:** the smallest round factor that adds one blow to the vampire's kill of a sword at L3-L6
   (50 / (D x 0.85): L3 19 -> 4 blows, was 3; L5 25 -> 3, was 2; L6 28 -> 3) and none at L7-L8 (2 blows). So
-  swords hold the line until the S2-S3 wing stages (N15), which stay the vampire's answer to a sword wall.
+  swords hold the line until the L7 wings (N15, one stage since 2026-12-19), which stay the vampire's answer to a sword wall.
 - **Pike reach 3.0 m (2 m nav cells, N15 and 8d92b88f rules):** ≥ the diagonal neighbour (2 x 1.41 = 2.83 m), < two
   cells (4 m): a pike strikes any of the 8 cells around it, never two cells off. It stops at 2.8 m from its foe, so
   while the vampire's target is someone else the pike stands outside claws (2.0) and wing reach (2.2): **an S3 sweep
@@ -1330,7 +1390,7 @@ into specialists.
 | Vampire kills a ... in | bow, axe, pike (50 HP) | sword (guard) | with wings (N15) bow/axe/pike / sword |
 |---|---|---|---|
 | L3 (D 19) | 3 s | 4 s | - |
-| L5 (D 25) | 2 s | 3 s | 2 / 2 s |
+| L5 (D 25) | 2 s | 3 s | - (no wings before L7, 2026-12-19) |
 | L8 (D 34) | 2 s | 2 s | 1 / 2 s |
 
 | 4 of one weapon kill a vampire that does not fight back | L3 (105) | L5 (135) | L8 (180) |
@@ -1349,16 +1409,16 @@ L7 hitting everyone in 2.2 m except pikes at 2.8 m):
 | L3 (105 / 19) | W 11.9 s -3 | **W 5 s -1** | W 6 s -2 | W 6 s -2 | W 6 s -2 | W 6 s -2 |
 | L4 (120 / 22) | L 89% | **W 6 s -2** | W 6 s -2 | W 8 s -2 | W 6 s -2 | W 7 s -2 |
 | L5 (135 / 25) claws | L 56% | **W 7 s -2** | W 8 s -4 | L 74% | W 9 s -3 | L 89% |
-| L5 wings | L 56% | L 98% | **W 8 s -4** | L 74% | L 93% | L 84% |
+| ~~L5 wings~~ (void 2026-12-19: no wings at L5) | L 56% | L 98% | **W 8 s -4** | L 74% | L 93% | L 84% |
 | L6 (150 / 28) claws | L 51% | **W 8 s -2** | L 93% | L 67% | L 96% | L 80% |
-| L6 wings | L 51% | L 88% | **L 93%** | L 67% | L 84% | L 76% |
+| ~~L6 wings~~ (void 2026-12-19: no wings at L6) | L 51% | L 88% | **L 93%** | L 67% | L 84% | L 76% |
 | L7 (165 / 31) claws | L 46% | L 73% | **L 85%** | L 61% | L 81% | L 69% |
 | L7 wings | L 28% | **L 51%** | **L 51%** | L 48% | L 57% | L 46% |
 | L8 (180 / 34) claws | L 42% | L 67% | **L 78%** | L 56% | L 74% | L 63% |
 | L8 wings | L 17% | **L 47%** | L 31% | L 39% | L 32% | L 35% |
 
 Old soldier (6 dps, no guard) for comparison = N15's row: wins L3, loses L5+ (120 / 135). Swords now hold to L6 on
-claws; the S2 wing strike takes that back at L5 (98%), so the wing stages keep their meaning. Bows lose every
+claws; *(2026-12-19)* and with one wing stage at L7 they keep L5-6, and the L7 wings take a squad back (51%). Bows lose every
 melee from L4 (their place is the tower). 4 soldiers are 4 workers' labour: the bot threat cap (below) keeps vampire
 bots away from such a squad, as before.
 
@@ -1369,8 +1429,8 @@ bots away from such a squad, as before.
 | 1 | Night wall (N8) | bow | only weapon that posts |
 | 2 | Burn raid: shooting the evicted vampire on its sun crossing (N12) | bow | only weapon past 3 m |
 | 3 | Open fight vs L3-L4 | sword | L3 W 5 s -1 (axe, pike 6 s -2) |
-| 4 | Open fight vs L5-L6 on claws | sword | only squad that wins L6; L5 -2 vs axe -4 |
-| 5 | Open fight vs L5-L6 with wings, or L7-L8 on claws | axe | L5w the only win; 93 / 85 / 78% dealt |
+| 4 | Open fight vs L5-L6 (claws; no wings there since 2026-12-19) | sword | only squad that wins L6; L5 -2 vs axe -4 |
+| 5 | Open fight vs L7-L8 on claws (sweep cooling, hands busy) | axe | 85 / 78% dealt (swords 73 / 67%); was also L5 wings, void 2026-12-19 |
 | 6 | Nest storm (hero + 1 at the door, x0.5, 15 s, N12) vs L3 105 | axe | 0.5 x (120 + 7 x 14) = 109 (sword 105, pike 97.5, bow 86.6) |
 | 7 | Bear at a breach, 2 bows + 2 of X (V2/H3) | pike | 8 s -1 (built: axes 10 s, swords 11 s) |
 | 8 | Wolf on an escorted worker (1 v 1), boar (2 v 1) | pike | wolf 6 s -0 (sword loses 90%, axe 93%); boar 6 s -0 (sword, axe 12 s -1) |
@@ -2808,7 +2868,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
     `new` under the deploy date; verifier pass below. The live pass records `kubectl top` for the arcade-backend
     pod during the match and the game WebSocket traffic in bytes/s (cto P1, B3; target ≤ 0.6 MB/s for 12 players).
 
-13. **After v1: the vampire grows wings** (W1-W7, [plan](#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)):
+13. **After v1: the vampire grows wings** (W1-W7, one stage at L7 since 2026-12-19; W8-W9 deferred, [plan](#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)):
     starts once step 12 has shipped and F6 is live (W1-W2 briefs may run now).
 
 ### Done means (verifier, live site, one short pass)
@@ -3020,6 +3080,126 @@ question 1).*
 
 **Owner's answers so far:** the rule above. What's next already has "Vampires grow wings as they level" (e53615aa).
 
+**One stage at L7 (owner 2026-12-19, "the cheaper option"):** L3-6 wingless, full wings at L7 with strike, sweep and
+guard together; no S2. N15 "Single wing stage" has the numbers; the W list below is trimmed to the cheapest build the
+owner can play. The defaults below are history where they say S2.
+
+**Defaults (proposals until W1/W2 set them; change on request):**
+- **Look stages** (v1 levels are 3-8; turned L1-2 vampires come after v1 and use stage 1): **S1 L3-4** = today's
+  `fang-vampire` (no wings, slits closed); **S2 L5-6** = demon traits grow (ash skin, longer claws, pointed ears,
+  the wings **folded** through the back slits) and the first wing attack; **S3 L7-8** = the full `vampire-demon`
+  look, larger wings, the second wing attack. Pacing check (N6): a good vampire reaches S2 after night 2 and S3
+  after night 6, top play S3 around night 4-5, so S2 is common and S3 is a reward. The game-designer sets the
+  levels by that math.
+- **Wing attacks** (each wing is an arm; claws keep their N5 strike cycle):
+  - **Wing strike** (S2+): one wing hits one target, reach 3 m (claws 2 m), 0.5 x the claw strike
+    ((10 + 3L) x k_V), cooldown 4 s (+12.5% dps).
+  - **Wing sweep** (S3+): both wings hit every human in a 180° front arc within 3 m, 0.5 x the claw strike each,
+    cooldown 10 s.
+  - **Interactions:** a wing hit is an attack, so it reveals the vampire only to each character it hits (CL rule).
+    Starving halves it like the claws. Wings do **not** hit buildings (walls stay the creatures' job, which keeps
+    the turtle counter in N10). A wing use during the ritual counts as moving (it cuts the channel share, N7).
+    Wings may strike while the hands feed or drag (that is what "extra arms" means; open question 2). Being hit
+    plays the wing flinch and does not reset a cooldown. A vampire woken in its nest can use its wings inside
+    the nest's shade. Sun and the sun hop are unchanged (no flight, no glide, no speed change).
+- **Wings in motion:** folded on the back at rest and while walking/running. They flare, beat and strike during a
+  wing attack, flinch on hit and crumple on death (the `vampireWings.ts` poses, built once per clip at load), then
+  fold again. *"Fliers always flap" does not apply:* there is no airborne clip and no flight. `dash` and `pounce`
+  of `vampire-demon` are not used, because they would be new movement verbs.
+- **Controls / HUD:** two vampire action tiles in the bottom bar next to Strike/Feed/Hide/Nest/Enchant/Creatures:
+  **Wing strike `Q`**, **Wing sweep `G`** (never WASD; the game-dev checks they don't clash with `ACT_KEYS` /
+  `ORDER_KEYS`). A tile that hasn't unlocked yet is greyed and its tooltip says "Level 5". Cooldown greys the tile,
+  the same way existing act tiles show it. The level-up line ("Level 5: your wings stir") goes in the HUD info
+  slot (`vampireInfo`), and the status hint adds "Q wing strike". No shop: the wings are not bought. No ring, arc
+  marker, trail or particle for the reach or the sweep (no unrequested indicators); the animation shows the hit.
+  Nothing over the 3D view.
+- **Humans see the stage:** a vampire's look is visible to whoever can see it (fog and concealment rules unchanged).
+  Seeing wings tells a hero "this one is strong", which is fair information.
+
+**Dependency on F6 (another session):** F6 rebuilds `hide-drag` on `fang-vampire` and anchors the dragged body to
+the vampire's hand bone in `fangScene.ts` / Menagerie. W3 retargets the **final F6 drag clip** onto every stage
+body, with the same skeleton and hand-bone names, so F6's anchor code works unchanged. W4/W5 don't edit F6's drag
+code. W3 starts only after F6 is live (Deploy B).
+
+### Steps (W)
+
+**Cheapest path to a playable build (game-designer, 2026-12-19, owner "i need to be able to play it"):** one stage
+model instead of two, one game-dev step instead of two, the review without a level-designer pass unless a number
+moves, and the parts the owner doesn't need for a first opinion deferred. Step ids are kept so the art doc's
+W3a / W3b and other references stay valid.
+
+W1. **Numbers brief** (game-designer; -; **done 2026-12-18, retuned 2026-12-19 for one stage: N15 "Single wing
+    stage"**).
+W2. **Art brief** (art-director; -; **done**, `docs/art/of-fire-and-fang.md` section 8; S2 dropped 2026-12-19, S3 at
+    L7, budgets unchanged).
+W3. **S3 model + wing clips** (artist, then art-director review; matchmaker-frontend arcade-frontend). Per section 8
+    via `scripts/art-image.sh`, budgets of 8.4 asserted by the CA1 budget vitest, tests as before
+    (`menagerieModelClips.json`, `menagerieLogic.test.ts`, `vampireWings.test.ts`, `artVersion.test.ts`,
+    `creditsData.test.ts`). **W3a** look checkpoint: `fang-vampire-s3` idle/walk/run beside S1, owner OK live (owner
+    rule: look first). **W3b**: every S1 clip on S3, `wing-strike`, `wing-sweep`, `wing-guard-L/R`. Deploy after each.
+    *Cut:* `fang-vampire-s2` (model, fold, clips, Menagerie entry). *Deferred to W8:* the masked hands-busy forms and
+    the Menagerie layer demos (strike / guard / sweep while dragging).
+W4. **Wings in the game** (game-dev; arcade-backend arcade-frontend; **merges old W4 + W5**). Stage S1 at L3-6, S3 at
+    L7-8 as a view kind in the unit row (row length unchanged), both GLBs preloaded, swap with no hitch and zero
+    per-frame allocations (A1). Acts `wing` (Q) and `sweep` (G) from L7: level gate, cooldowns, 2.2 m reach / 180° arc,
+    reveal per hit, `reach_blocked`, no building or posted-archer damage, channelling rule; Q / G while grabbing or
+    dragging do nothing (hint) until W8. Wing guard (p 0.75, rear 120°, rest 6 s, facing rule, `hurt()` order) with
+    the parry clip. Dev scenario **`wings`** (vampire L7 at dusk, `fang_dev.py`) so the owner and the verifier reach
+    the wings without 4-6 nights of play; whether it is selectable live is the cto's call (FANG_DEV_SCENARIOS).
+    HUD: Q / G / guard tiles, the L7 line in the info slot. Tests: N15 Done means 1-7, 9, 10, 11 (W4 part), 12, 13
+    (engaged fights) and the S2 security cases; `test_fang_balance.py` rows per the retune (no L5-6 wing rows,
+    viability rows 4-5); `test_fang_knowledge` (stage seen only when the vampire is seen); vitest keys/tiles; the T1
+    max-load tick unchanged in bound. Measures in Built: `renderer.info` with 3 vampires at S3 (calls ≤ 120,
+    tris ≤ 400k, shadow ≤ 60 calls / 150k tris / 2.5 ms at 4x) and one Pi tick median.
+W5. *Merged into W4 (2026-12-19).*
+W6. **Balance review** (game-designer review of W4's built constants and `test_fang_balance.py` output against N15;
+    math, minutes). The level-designer runs only if a number has to move (then tuning record + N5/N8/N10).
+W7. **Ship** (deployer). Move "Vampires grow wings as they level" from `next` to `new` (`updatesData.ts`); unflag
+    Menagerie entries the owner OK'd; verifier pass below. **This is the owner's playable build.**
+
+**Deferred until the owner has played W7 (each only if the owner still wants it):**
+W8. **Busy hands + bot wings:** masked Spine-Head + wings layers and Menagerie layer demos (artist), wing strike and
+    sweep while grabbing / dragging at L7+ (owner rule 2026-12-18, N15 "Busy hands" S3 row), and vampire bots using
+    strike / sweep (N15 "Bots", Done means 8, `test_bot_perception.py`). Until then bot vampires only get the
+    automatic guard, which can only make them weaker than N15, never stronger.
+W9. **Sweep at L8** only if the playtest finds three new things at L7 too many (one constant; N15 retune "Teaching
+    risk").
+
+**Done means (verifier, live site, one short pass; art also owner-checked in the Menagerie):**
+- Menagerie Hero (Of Fire and Fang): no arm through the coat or body in idle/walk/run/attack/hit/die.
+- Menagerie Soldier: a young, fit man, not Peasant Man; the iron kettle helmet covers the head from every orbit angle
+  in every clip; in a 1 v bots match the soldier's arrow is visible in flight (shaft, head, arc) and lands.
+- Menagerie Villager and Villager girl: walk/run/idle read as ordinary people; chop and fill have planted, natural
+  legs (no crossing at the chop follow-through); the girl's dress stays clear of her legs from the side and the back
+  in every clip button.
+- Vampire "Drag body" watched in motion in the Menagerie and in game: he pulls the body behind him by the arms, hips
+  and heels down, head hanging back, the body pitching and bobbing with his steps (no rigid slide).
+- Every touched Menagerie entry carries its `review:` flag with the feedback id until the owner OKs it.
+- In a 1 v bots match the same looks show from the game camera; nothing new over the 3D view.
+- Of Fire and Fang's What's new lists each headline under its deploy date with the player credit; none left in What's next.
+
+## Vampire grows wings: look stages and wing attacks (planned 2026-12-18)
+
+**Owner rule (2026-12-18, "Decided so far"):** the player vampire's look moves toward the winged demon (Menagerie
+`vampire-demon`, "Vampire") as it levels; wings come at later levels. *Owner:* "the wings basically function as two
+extra arms that can perform additional attacks. i don't know how flying vampires will get balanced." So **wings =
+two extra arms with extra attacks, no flight** (the v1 rule stands).
+
+**Goal:** a vampire's level shows on its body (today's `fang-vampire` at the start, the winged `vampire-demon` look
+at the top), and from a mid level its wings strike as two extra arms, on top of the claws, never lifting it off the
+ground.
+
+**Where it fits:** after v1. Steps 11 (polish) and 12 (ship v1) run first and keep their Done means; this adds a
+new verb and moves the N5 table, so it gets its own balance check instead of reopening step 10. W1-W2 (briefs,
+no code) may start now. W3 onwards waits for **F6** (below). *Default; the owner can pull it into v1 (open
+question 1).*
+
+**Owner's answers so far:** the rule above. What's next already has "Vampires grow wings as they level" (e53615aa).
+
+**One stage at L7 (owner 2026-12-19, "the cheaper option"):** L3-6 wingless, full wings at L7 with strike, sweep and
+guard together; no S2. N15 "Single wing stage" has the numbers; the W list below is trimmed to the cheapest build the
+owner can play. The defaults below are history where they say S2.
+
 **Defaults (proposals until W1/W2 set them; change on request):**
 - **Look stages** (v1 levels are 3-8; turned L1-2 vampires come after v1 and use stage 1): **S1 L3-4** = today's
   `fang-vampire` (no wings, slits closed); **S2 L5-6** = demon traits grow (ash skin, longer claws, pointed ears,
@@ -3111,16 +3291,17 @@ W7. **Ship** (deployer; matchmaker-frontend arcade-backend arcade-frontend). Mov
     OK'd; verifier pass below.
 
 **Done means (verifier, live site, one short pass; art also owner-checked in the Menagerie):**
-- Menagerie shows `fang-vampire-s2` and `-s3`: S1 -> S3 reads as a clear progression toward the Vampire; wing
+- Menagerie shows `fang-vampire-s3` beside S1: S1 -> S3 reads as a clear progression toward the Vampire; wing
   strike and sweep watched in motion: wings flare, beat, strike and fold, torso reacts; folded wings stay on the
   back in walk/run/feed/drag/sleep; no wing through the body or floor.
-- In a 1 v bots match (`FANG_DEV_SCENARIO` locally; live one short pass): the vampire looks like S1 at L3. On
-  reaching the W1 level it changes to S2 and the Q tile unlocks; Q hits a human up to 3 m away; the vampire never
+- In a 1 v bots match (`FANG_DEV_SCENARIO` locally; live one short pass): the vampire looks like S1 at L3-6. At L7
+  (or in the `wings` scenario) it changes to S3, the Q / G tiles unlock and the guard tile shows; Q hits a human up to
+  2.2 m away (not 2.3 m); a blow from behind is sometimes turned; the vampire never
   leaves the ground. The level line shows in the HUD info slot; nothing appears over the 3D view, no ring or
   marker.
 - A human browser sees the vampire's stage when it sees the vampire, and nothing when it is concealed; a wing hit
   reveals it only to the character hit.
-- Wing hits leave walls and gates undamaged; the bot vampire uses wings only on humans it can see.
+- Wing hits leave walls and gates undamaged; bot vampires use no wing strike or sweep until W8.
 - Built notes record `renderer.info` (W4) and the Pi tick (W5) within budget; What's new lists the item under
   its deploy date; none of it left in What's next.
 
