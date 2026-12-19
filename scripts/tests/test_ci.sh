@@ -78,6 +78,13 @@ echo b > "$T/sfx/_staging/y.mp3"; check "sfx hash: _staging is not packed" "$h1"
 echo c > "$T/sfx/arcade/x.mp3"; h2=$(sfx_hash "$T/sfx"); check "sfx hash: a changed file changes it" 1 "$([[ "$h1" != "$h2" && ${#h2} == 16 ]] && echo 1)"
 mv "$T/sfx/arcade/x.mp3" "$T/sfx/arcade/z.mp3"; check "sfx hash: a renamed file changes it" 1 "$([[ "$(sfx_hash "$T/sfx")" != "$h2" ]] && echo 1)"
 
+# --- private sfx push (fake docker): the build context survives sfx_hash, the lock names the pushed image
+F="$T/fake"; mkdir -p "$F/root/scripts" "$F/bin" "$F/src/arcade"; cp "$DIR/private-sfx.sh" "$F/root/scripts/"; echo z > "$F/src/arcade/a.mp3"
+printf '#!/bin/sh\necho "$*" >> "%s/docker.log"; if [ "$1" = build ]; then for a; do d=$a; done; [ -f "$d/Dockerfile" ] && [ -f "$d/arcade/a.mp3" ] || exit 1; fi\n' "$F" > "$F/bin/docker"; chmod +x "$F/bin/docker"
+PATH="$F/bin:$PATH" NEXIN_QUEUE=off SFX_NO_LOGIN=1 PRIVATE_SFX_SRC="$F/src" "$F/root/scripts/private-sfx.sh" push > /dev/null 2>&1
+check "sfx push: builds from a full context and pushes" "0 1" "$? $(grep -c '^push' "$F/docker.log")"
+check "sfx push: the lock names the content-hash tag" "1" "$(grep -c "nexin/private-sfx:$(sfx_hash "$F/src")\$" "$F/root/private-sfx.lock")"
+
 # --- infra/k8s/circleci: the runner
 kubectl kustomize "$TOP/infra/k8s/circleci" | ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(STDIN.read).compact)' > "$T/k.json"
 vals=$(jq -r '.[] | select(.kind == "HelmChart") | .spec.valuesContent' "$T/k.json" | yaml2json)

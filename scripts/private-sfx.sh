@@ -22,15 +22,14 @@ sfx_hash() { # dir: hash of every packed file's path + bytes
 
 push() {
   local src="${PRIVATE_SFX_SRC:-$ROOT/private-sfx}" ctx tag ref h  # PRIVATE_SFX_SRC: from a worktree, the main checkout's copy
-  ctx=$(mktemp -d); trap 'rm -rf "$ctx"' RETURN
+  ctx=$(mktemp -d); SFX_CTX=$ctx; trap 'rm -rf "$SFX_CTX"' EXIT  # not RETURN: that fires when sfx_hash returns
   for h in $HOSTS; do
     [[ -d "$src/$h" ]] || continue
     mkdir -p "$ctx/$h"; find "$src/$h" -maxdepth 1 -type f -name '*.mp3' -exec cp {} "$ctx/$h/" \;
   done
   tag=$(sfx_hash "$ctx"); ref="$REGISTRY/$REPO:$tag"
   printf 'FROM scratch\nCOPY . /sfx/\n' > "$ctx/Dockerfile"
-  . "$ROOT/scripts/ecr-login.sh"
-  ecr_login "$REGISTRY" "${AWS_REGION:-us-east-1}" "${NEXIN_AWS_PROFILE:-nexin-terraform}"
+  [[ -n "${SFX_NO_LOGIN:-}" ]] || { . "$ROOT/scripts/ecr-login.sh"; ecr_login "$REGISTRY" "${AWS_REGION:-us-east-1}" "${NEXIN_AWS_PROFILE:-nexin-terraform}"; }
   docker build -q --platform linux/arm64 -t "$ref" "$ctx" > /dev/null
   docker push -q "$ref" > /dev/null
   { echo "# Epidemic sfx image (scripts/private-sfx.sh push); files: $(cd "$ctx" && find . -name '*.mp3' | wc -l | tr -d ' ')"
