@@ -1562,6 +1562,102 @@ ships, do sword, axe (and pike heads) cost iron instead of stone? Default yes, s
    ≤ 80 scans. **WT2:** strike timing from `WEAPONS[w]`, no new timer objects; pike vs a still bear 10 s: no stop/go.
    **WT3:** max-load tick with 12 pikes + 12 axes in melee within +0.3 ms Mac of pre-WP2.
 
+**N17b. Pike swing** (game-designer, 2026-12-19; owner: "there should also be a pike swing action that attacks an
+area in front instead of just a thrust"; plan `docs/art/menagerie.md` "Boar lying head ... soldier pike and axe",
+step 5, the brief for steps 6 and 9). Math only, the N17 model (whole blows, simultaneous blows all land, a foe claws
+the soldier it kills in the fewest blows first, thrusters focus one foe); no simulation. Costs unchanged (pike 20 W):
+no income or price moves. Times x f.
+
+| Pike constant | Value | Why |
+|---|---|---|
+| `swing_blow` | **4** per foe hit (x2 vs beasts = 8) | 0.8 of the thrust's 5: one foe always prefers the thrust |
+| `swing_every` | **1.0 s** (= the thrust's `every`) | one cadence, one `next_strike`; clip length 1.0 s (playback 0.85-1.15) |
+| contact | **0.45 s** into the swing (the arc's centre, as the thrust's contact) | the one timing server and clip share (C3/C6) |
+| `arc` | **120 deg** (cos 60 = 0.5), reach **3.0 m**, stop 2.8 m (as the thrust) | the 8 cells in front-left, front, front-right |
+| threshold | swing when **>= 2 foes** are in the arc on the blow tick, else thrust | b/e = 4 >= 10/(n+1) = 3.33 at n = 2 |
+| `swing_first` | none: the first blow after engaging comes at `first` 1.0 s, swing or thrust | no new timer |
+| SWING_MAX | 6 foes hit, nearest first | tick bound (cto C1) |
+
+**Threshold (why 2, and why not 1.1 s / 1.2 s).** Against n equal foes of H HP, a focused thrust (p = 5 every 1 s)
+leaves them alive H/p x n(n+1)/2 foe-seconds in all; a swing (b every e) n x H x e / b. The swing is no worse iff
+b/e >= 2p/(n+1) = 10/(n+1). Ratio swing / thrust (foe-seconds, i.e. damage the pikeman's side takes):
+
+| Option | n = 2 | n = 3 | n = 4 | whole blows: 3 wolves vs 2 pikes | boar + wolf vs 2 pikes |
+|---|---|---|---|---|---|
+| **chosen: blow 4, every 1.0 s** | **0.83** | **0.62** | **0.50** | **W 5 s -1** | **W 10 s -1** |
+| blow 4, every 1.1 s | 0.92 | 0.69 | 0.55 | L 93% | L 91% |
+| blow 4.5, every 1.2 s | 0.89 | 0.67 | 0.53 | W 5.8 s -1 | W 10.8 s -1 |
+| blow 4, every 1.2 s (rejected) | 1.00 | 0.75 | 0.60 | - | - |
+| thrust only (today) | 1 | 1 | 1 | L 56% | L 67% |
+
+1.0 s is the clearest "sweep is right here" read at 2 foes, keeps one cadence (no per-kind interval for the timer or
+the clip table) and is not an uber move: one foe always gets the thrust, and against the vampire the swing hits it
+for 4, less than the thrust.
+
+**n = 1..4 table (whole blows; one pike vs n wolves, wolf 60 HP, bite 7/s from 1 s; the pike is not killed, bites
+counted).** Thrust: 6 blows a wolf, kill k at 6k s. Swing: 8 blows, all at once at 1 + 7 x 1.0 = 8 s.
+
+| n | thrust: first kill / all dead / damage taken | swing: first kill / all dead / damage taken | AI picks |
+|---|---|---|---|
+| 1 | 6 s / 6 s / 42 | 8 s / 8 s / 56 | thrust |
+| 2 | 6 s / 12 s / 126 | 8 s / 8 s / 112 (-11%) | swing |
+| 3 | 6 s / 18 s / 252 | 8 s / 8 s / 168 (-33%) | swing |
+| 4 | 6 s / 24 s / 420 | 8 s / 8 s / 224 (-47%) | swing |
+
+The trade the player can read: the swing's first kill is 2 s later, but everyone in front drops together.
+
+**Rules.**
+1. x2 vs beasts applies to the swing (per foe hit, as the thrust). Without it the swing loses to the thrust against
+   beasts at every n (2 x 10 / (4 x 3) = 1.67 at n = 2), and beasts are the pike's role.
+2. All in-arc foes are hit on the same tick (one blow event, one damage per foe, one per-hit fx each). The arc is
+   centred on the direction to the foe the thrust would take (the chosen or nearest foe); candidates are the foes a
+   thrust may hit (same hostility filter: the vampire, its creatures, a wild beast; never humans, buildings or
+   posted archers), from the strike's existing near query, each through `reach_blocked` (no blow through a wall or
+   shut gate), at most 6, nearest first.
+3. A player-chosen target: the pikeman swings only if that target is in the arc and >= 2 foes are in it; else he
+   thrusts at the target.
+4. No `swing_first`: the first blow after engaging is at `first` (1.0 s), swing or thrust; after a blow the next
+   is `every` 1.0 s later either way.
+5. No new effect: no trail, swoosh or ground marker; the existing per-hit effect once per foe hit.
+
+**Balance rows (N17 model, all four of one weapon unless said; breach = 2 posted bows already shooting + 2 of X,
+all foes in reach, best focus order per weapon).** Single-foe rows are unchanged by construction (one foe in the
+arc = the thrust): N17 rows 1-10, the 4-soldier table, TTK, the storm (75 for the pike), N8, and N10 (V2/H3 models
+one bear at the breach: 5.63 for pikes; two bears in the arc could only raise it, foe-seconds 50 vs 60).
+
+| # | Situation (new, multi-foe) | sword | axe | pike, thrust only | **pike with swing** | Best |
+|---|---|---|---|---|---|---|
+| 11 | Wolf pair on 2 soldiers | L 95% | L 73% | W 7 s -1 | **W 4 s -1** | pike |
+| 12 | Coven at a breach: L3 vampire (105 / 19) + 2 wolves, vs 2 bows + 2 of X (4 bows: L 47%) | L 60% | L 59% | L 69% | **W 8 s -3** | pike |
+| - | (check) L3 vampire + boar + wolf at a breach | L 45% | L 47% | L 56% | L 93% | pike |
+| - | (check) L5 vampire (135 / 25) + 2 wolves at a breach | L 48% | L 53% | L 55% | L 86% | pike |
+
+Choice viability (rows 1-12): bow 2, sword 4, axe 3, **pike 4 of 12 (33%)** (rows 7, 8, 11, 12; row 9 a tie
+sword/axe), each weapon best in >= 1, none above 40%. Still not uber: the pike stays the worst weapon against the
+vampire alone from L5 (rows 4-5, 9-10 unchanged) and the L5 coven breach is still lost by every weapon; only bows
+post.
+
+**Bots.** Vampire threat weight for a pike stays **5**: the threat sum is dps against the vampire, and the swing hits
+the vampire for 4, never more than the thrust. Hard's **ARM_PIKES stays 2**: 2 pikes now beat the paired creatures
+a Hard raid brings (wolf pair W 4 s -1, boar + wolf W 10 s -1; both were lost or slower on thrusts), so no third is
+needed and the stock spent is unchanged. Bot pikemen use the same swing-or-thrust rule (no bot-only logic).
+
+**Arm-row text** (Build popover tooltip, never over the play area; no new marker): "Pike: reach 3 m, x2 vs beasts;
+sweeps when 2+ foes are in front". No new summary or coach line (not asked); "bear killed by pikes" stays.
+
+**Done means (steps 6, 9; game-designer checks with numbers):**
+1. `WEAPONS.pike` has `swing_blow` 4, `swing_every` 1.0, `arc` 120 (no `swing_first`); pytest per number; the
+   client timing table equals the server's (vitest), clip `attack_pike_swing` 1.0 s, contact 0.45 s.
+2. pytest: 2 wolves in the arc -> swing, both take 8; 1 in the arc + 1 behind -> thrust, 10 to the one in front;
+   a foe at 3.1 m or outside 120 deg is not hit; a foe behind a wall is not hit; cap 6, nearest first; a chosen
+   target outside the arc -> thrust at it; the vampire takes 4 from a swing.
+3. `test_fang_balance.py` prints the n = 1..4 table above (thrust vs swing: damage taken, first kill, all dead) and
+   rows 11-12, and asserts: swing damage taken < thrust at n = 2, 3, 4 and > at n = 1; row 11 pike W 4 s -1, row 12
+   pike W 8 s -3; N17 rows 1-10, the 4-soldier table and N10 cells equal to before; each weapon best in >= 1 of the
+   12 rows, pike in <= 4 (<= 40%).
+4. Bot test: pike threat weight 5 and ARM_PIKES 2 unchanged.
+5. vitest: the pike tooltip carries the swing line and renders in the Build popover only.
+
 **N16. Steerable drag** (owner 2026-12-18: "Make it steerable"; game-designer rules, math only). Replaces the fixed
 hide script (3 s straight drag toward the nest + 3 s cover). Times x f.
 - **Start:** `H` (the Hide tile, unchanged) on a body within 2 m (FEED_R), night only, not hidden, hands free. The
