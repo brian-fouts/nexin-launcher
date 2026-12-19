@@ -399,7 +399,7 @@ export class MenagerieScene {
       play: (clip) => {
         halt()
         a.stop()
-        if (isCharacter(a)) return a.play(clip)
+        if (isCharacter(a)) return a.play(clip, false, true) // AS6: held to the next clip's fade, never idle between
         posed = !PENDING_VIA.includes(clip) // a drop / getup ends on the stand frame: no stand reset after it
         // the rear (standup) is held until another button (feedback 2026-12-19): breathing and swaying, menagerieRear.ts
         return a.play(clip, clip === 'eat' || clip === 'drink' ? { duration: 4 } : clip === 'standup' ? { duration: HELD_S } : {})

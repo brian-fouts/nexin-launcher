@@ -3,7 +3,7 @@
 // graph edges now). Clip clocks are simulated: a once-clip ends after its length / the rate the FSM asks for.
 import { describe, expect, it } from "vitest";
 import { AnimFsm, COMPRESS, CUT_S } from "../art/animGraph";
-import { GRAPHS, STEP, animStep, beastWant, deerGait, graphOf, isMoving, playsOnce, viaGaps, wantOf } from "./fangAnim";
+import { GRAPHS, STEP, animStep, beastWant, deerGait, graphOf, isMoving, isUrgent, playsOnce, viaGaps, wantOf } from "./fangAnim";
 import { KIND } from "./fangLogic";
 
 /** fang-vampire's clip lengths (s, menagerie art audit) and the others the runs touch. */
@@ -11,7 +11,8 @@ const DUR: Record<string, number> = { "lie-down": 2.73, "get-up": 2.73, sleep: 6
 
 type Frame = { s: string; rate: number; snapped: boolean };
 /** Runs one unit: `wants` one clipFor name a frame (dt apart), `gone` frames it is out of the view (not drawn). */
-function sim(kind: number, wants: string[], o: { dt?: number; tf?: number; has?: (c: string) => boolean; gone?: Set<number> } = {}): Frame[] {
+/** `speeds` (AS6): the drawn speed each frame (m/s); given, urgency is isUrgent (the scene), else the row alone. */
+function sim(kind: number, wants: string[], o: { dt?: number; tf?: number; has?: (c: string) => boolean; gone?: Set<number>; speeds?: number[]; len?: Record<string, number> } = {}): Frame[] {
   const g = graphOf(kind), f = new AnimFsm(g), gaps = viaGaps(g, o.has ?? ((c) => c in DUR));
   const dt = o.dt ?? 0.1, tf = o.tf ?? 1;
   let t = 0, ct = 0, done = false;
@@ -19,11 +20,12 @@ function sim(kind: number, wants: string[], o: { dt?: number; tf?: number; has?:
   wants.forEach((want, i) => {
     t += dt;
     if (o.gone?.has(i)) return;
-    const s = animStep(f, gaps, i, wantOf(g, want), t, tf, isMoving(want), ct, done);
+    const urgent = o.speeds ? isUrgent(want, o.speeds[i] ?? 0) : isMoving(want);
+    const s = animStep(f, gaps, i, wantOf(g, want), t, tf, urgent, ct, done);
     if (f.changed) { ct = 0; done = false; }
     out.push({ s: g.names[s], rate: f.rate, snapped: STEP.snapped });
     ct += (dt * f.rate) / tf;
-    const len = DUR[g.clips[g.clip[s]]] ?? 1;
+    const len = o.len?.[g.clips[g.clip[s]]] ?? DUR[g.clips[g.clip[s]]] ?? 1;
     if (playsOnce(g, s)) done = ct >= len; else ct %= len;
   });
   return out;
@@ -63,6 +65,28 @@ describe("vampire: sleep turns are graph edges (was sleepTurn)", () => {
     expect(names(fr)).toEqual(["idle", "feed", "idle"]);
     const withClips = sim(KIND.vampire, [...rep("idle", 2), ...rep("feed", 20), ...rep("idle", 20)], { has: () => true });
     expect(names(withClips)).toEqual(["idle", "idle~feed", "feed", "feed~idle", "idle"]);
+  });
+
+  it("AS6: standing still after a drain, feed-rise plays its full 0.8 s at rate 1, even through a one-tick move flicker", () => {
+    const dt = 0.05, len = { "feed-kneel": 0.93, "feed-rise": 0.8 };
+    const wants = [...rep("idle", 2), ...rep("feed", 40), "run", ...rep("idle", 30)]; // the row flickers to move once
+    const fr = sim(KIND.vampire, wants, { dt, has: () => true, len, speeds: wants.map(() => 0) });
+    const rise = fr.filter((x) => x.s === "feed~idle");
+    expect(rise.length * dt).toBeGreaterThanOrEqual(0.8 - 1e-9);
+    expect(rise.every((x) => x.rate === 1)).toBe(true);
+    expect(names(fr)).toEqual(["idle", "idle~feed", "feed", "feed~idle", "idle"]);
+  });
+
+  it("AS6 (AG7): already moving away after a drain, the rise is compressed and cut after 0.4 s x the time factor", () => {
+    const dt = 0.05, wants = [...rep("idle", 2), ...rep("feed", 40), ...rep("run", 30)];
+    const fr = sim(KIND.vampire, wants, { dt, has: () => true, len: { "feed-rise": 0.8 }, speeds: wants.map((w) => (w === "run" ? 3 : 0)) });
+    const rise = fr.filter((x) => x.s === "feed~idle");
+    expect(rise.length).toBeGreaterThan(0);
+    expect(rise.every((x) => x.rate === COMPRESS)).toBe(true);
+    expect(rise.length * dt).toBeLessThanOrEqual(CUT_S + dt + 1e-9);
+    expect(isUrgent("run", 0.1)).toBe(false);
+    expect(isUrgent("run", 0.2)).toBe(true);
+    expect(isUrgent("idle", 5)).toBe(false);
   });
 
   it("drag: hold -> run lets go first (hide-release), never drag -> run", () => {

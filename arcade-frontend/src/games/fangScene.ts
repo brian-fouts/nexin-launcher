@@ -33,7 +33,7 @@ import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../
 import { BODY, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { AnimFsm } from "../art/animGraph";
-import { animStep, deerGait, graphOf, isMoving, playsOnce, viaGaps, wantOf, STEP } from "./fangAnim";
+import { animStep, deerGait, graphOf, isUrgent, playsOnce, viaGaps, wantOf, STEP } from "./fangAnim";
 import { DragView, handAnchor, handBones, lieOffset, yawOfDir, type DragRec, type Hands } from "./fangDrag";
 
 export const MAP = mapData as any;
@@ -965,7 +965,7 @@ export class FangScene {
       // AS4: the row is the goal; the graph picks the legal way there (get up before running, a death at once, K1 snap)
       const cur = a.have ? a.mixer.existingAction(a.clips.get(a.have)!) : null;
       const g = a.fsm.g, dur = cur ? cur.getClip().duration : 0;
-      const s = animStep(a.fsm, a.gaps, this.frameNo, wantOf(g, want), now / 1000, tf, isMoving(want), cur ? cur.time : 0, !cur || cur.time >= dur - 1e-3);
+      const s = animStep(a.fsm, a.gaps, this.frameNo, wantOf(g, want), now / 1000, tf, isUrgent(want, spd), cur ? cur.time : 0, !cur || cur.time >= dur - 1e-3);
       const clip = g.clips[g.clip[s]], fsmRate = a.fsm.rate, changed = a.fsm.changed;
       const fade = changed ? a.fsm.fade : dr ? DRAG_FADE : 0.25;
       const lie = u.kind === KIND.vampire && (u.state === STATE.sleeping || clip === "get-up" || clip === "lie-down") ? sleepFacing(u.x, u.y, this.nests) : null;

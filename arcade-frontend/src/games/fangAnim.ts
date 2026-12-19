@@ -6,7 +6,7 @@
 // Graphs are compiled once here (AG3); the frame calls only animStep / deerGait (no allocation, AG2).
 
 import { AnimFsm, MODE_ONCE, beastGraphDef, bodyGraphDef, compile, type AnimGraph } from "../art/animGraph";
-import { KIND } from "./fangLogic";
+import { KIND, STRIDE } from "./fangLogic";
 
 export const GRAPHS = {
   human: compile(bodyGraphDef("human", () => true)),
@@ -41,6 +41,13 @@ export function wantOf(g: AnimGraph, clip: string): number {
 /** A row whose unit the server is moving (the drawn position travels): a transition owed now is urgent (AG7). */
 export function isMoving(clip: string): boolean {
   return clip === "walk" || clip === "run" || clip === "gallop" || clip === "hide-drag" || clip.startsWith("carry_");
+}
+
+/** AS6 (AG7): a transition owed is urgent (compressed, then cut) only while the unit is drawn travelling: a moving
+ *  row AND a drawn speed of at least STRIDE.still (m/s). A unit standing still plays its route at full length (the
+ *  0.8 s feed-rise after a drain), whatever one-tick idle / move flicker its row shows. */
+export function isUrgent(clip: string, drawnSpeed: number): boolean {
+  return isMoving(clip) && drawnSpeed >= STRIDE.still;
 }
 
 /** Whether the state plays once (LoopOnce, held on its last frame) rather than looping. */

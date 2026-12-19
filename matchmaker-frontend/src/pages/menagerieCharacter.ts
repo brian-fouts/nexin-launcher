@@ -163,7 +163,7 @@ export class CharacterActor {
   private mixer: THREE.AnimationMixer
   private clips = new Map<string, THREE.AnimationAction>()
   private loop: THREE.AnimationAction | null = null
-  private oneShot: { name: string; button: string; left: number; elapsed: number; move: Move; action: THREE.AnimationAction; resolve: (r: string) => void; loops?: boolean } | null = null
+  private oneShot: { name: string; button: string; left: number; elapsed: number; move: Move; action: THREE.AnimationAction; resolve: (r: string) => void; loops?: boolean; hold?: boolean } | null = null
   private moves: Record<string, Move> = {}
   private heading = 0
   private speed = 0
@@ -547,8 +547,10 @@ export class CharacterActor {
 
   /** Plays a clip once; resolves 'done' when it ends ('interrupted' if another replaces it). `loop` (a held state:
    *  feed, sleep, the drag; feedback 2026-12-19): the clip plays round and round, seamlessly, until the next button;
-   *  it resolves 'done' when the first round ends and stays the one-shot (the body stands for it) until replaced. */
-  play(button: string, loop = false): Promise<string> {
+   *  it resolves 'done' when the first round ends and stays the one-shot (the body stands for it) until replaced.
+   *  `hold` (the animation graph's clips, AS6): it ends on its last frame, held until the next clip fades in from it
+   *  (or rest() / a gait), so no frame of idle ever shows between two clips of a route (the kneel -> feed -> rise joins). */
+  play(button: string, loop = false, hold = false): Promise<string> {
     const move: Move = this.moves[button] ?? { clip: button }
     const name = move.clip
     let action = this.clips.get(name)
@@ -586,13 +588,15 @@ export class CharacterActor {
       action = this.clips.get(key)!
     }
     if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted') }
+    const fromSelf = !!this.held && this.held === action // the same clip again (a feed loop's next pass): no fade from nothing
     if (this.held) { if (this.held !== action) this.held.fadeOut(move.blendIn ?? 0.15); this.held = null } // Get up from lying
     // after die (held by clampWhenFinished) the next clip (a rise, an attack) takes over at full weight
     if (this.dead && name !== 'die') { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(0.15) }
     const blend = move.blendIn ?? 0.15 // the loop fades out over the same time, so the weights always sum to 1
     if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death'); if (this.flies) { this.dying = 0; this.fallSpeed = 0 } } // falls to the ground
     const repeat = sameAsLoop || loop
-    action.reset().setLoop(repeat ? THREE.LoopRepeat : THREE.LoopOnce, repeat ? Infinity : 1).fadeIn(blend).play()
+    action.reset().setLoop(repeat ? THREE.LoopRepeat : THREE.LoopOnce, repeat ? Infinity : 1)
+    if (fromSelf) action.setEffectiveWeight(1).play(); else action.fadeIn(blend).play()
     action.time = sameAsLoop ? loopTime : move.start ?? 0
     action.timeScale = warpRate(move.warp, action.time)
     // every one-shot holds its last frame when it ends (owner 2026-12-11, the Harpy popping upright after its rake): an
@@ -603,7 +607,7 @@ export class CharacterActor {
     this.loop = null
     this.emit('actionStart', { name: button })
     this.runs++
-    return new Promise((resolve) => { this.oneShot = { name, button, elapsed: 0, left: (move.times ?? 1) - 1, move, action, resolve, loops: loop && !sameAsLoop } })
+    return new Promise((resolve) => { this.oneShot = { name, button, elapsed: 0, left: (move.times ?? 1) - 1, move, action, resolve, loops: loop && !sameAsLoop, hold } })
   }
 
   /** A held loop wrapped round: its first round ends the request ('done'); it plays on. */
@@ -626,7 +630,7 @@ export class CharacterActor {
     this.props?.finish(s.button, this.runs, action.getClip().duration)
     this.emit('actionEnd', { name: s.button })
     s.resolve('done')
-    if (holdsPose(s.name)) { this.held = action; return } // clamped on its last frame: no idle, no pop upright
+    if (holdsPose(s.name) || (s.hold && s.name !== 'die')) { this.held = action; return } // clamped on its last frame: no idle, no pop upright
     if (s.name !== 'die') {
       const t = action.time
       action.fadeOut(FADE)

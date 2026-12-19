@@ -3679,6 +3679,14 @@ AS5. **Transition art** (artist; matchmaker-frontend + arcade-frontend, deploy a
 AS6. **Art review** (art-director; -). Live in the Menagerie, motion not stills, 2 views x clip strips per route:
     bear / boar / wolf standup -> gallop, lie -> gallop, sleep -> walk; vampire sleep -> run, drag -> run; villager
     fill -> run; deer graze -> gallop. FAIL goes back to AS5.
+    **AS6 live review fixes (game-dev, 2026-12-19, review d87eb095):** (1) Menagerie: the graph's clips hold their
+    last frame until the next clip fades in from it (`CharacterActor.play(clip, loop, hold)`; the same clip again
+    restarts at full weight), so no idle frame shows between kneel / feed / rise; rest() or a gait releases it. Before,
+    the ended clip faded out under the idle loop and the next play() faded that idle out from full weight (the
+    upright flash). (2) Game: a route is urgent (AG7 compress, then cut) only while the unit is drawn travelling
+    (`isUrgent`: a moving row and drawn speed >= STRIDE.still); standing still, feed-rise plays its full 0.8 s even
+    through a one-tick move flicker. (3) Menagerie victim: already fixed by 36963507 (one body through
+    kneel -> feed -> rise, a fed body stays lying until a control).
 AS7. **cto review** (cto; -): budgets above on the build candidate (alloc and timing tests, CA8 numbers recorded).
 AS8. **Verify and ship** (verifier local -> deployer -> verifier live, one short pass; matchmaker-frontend,
     arcade-frontend). Move "Characters only move in natural ways" from `next` to `new` under the deploy date.
