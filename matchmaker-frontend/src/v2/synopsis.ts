@@ -23,6 +23,7 @@ export const SYNOPSIS: Record<string, string> = {
   "Texas Hold'em": 'No-limit poker tournament for 2 to 9 players. Blinds go up over time; the last player with chips wins.',
   'Tower Defense': 'Solo. Walk your builder around the map, placing and upgrading towers. Survive as many waves as you can before your castle falls.',
   'Of Fire and Fang': 'Humans build and gather by day; vampires hide, then hunt them by night. Last side with units alive wins.',
+  Een: 'Card game for two to four: match the colour or number, stack draw-twos and shout Een! at one card. First to empty their hand wins.',
   'Skimmer Skirmish': 'Space laser shooter for two to four teams: fly enemy flags home or hold all the switches; or deathmatch to the kill limit.',
 }
 
