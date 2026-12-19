@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# In-cluster stand-in for ssh (scripts/ci/deploy.sh puts this folder first on PATH). deploy.sh and infra/k8s/apply.sh
+# reach the cluster as `ssh [opts] <server> sudo k3s kubectl ...`; the CircleCI deploy job runs inside the cluster with
+# a ServiceAccount, so the same command runs here as plain `kubectl ...`. Anything that isn't kubectl is refused: the
+# job never needs a shell on a node.
+set -euo pipefail
+nostdin=0
+while (( $# )) && [[ "$1" == -* ]]; do
+  case "$1" in
+    -n) nostdin=1; shift ;;
+    -o | -i | -p | -l | -F | -J) shift 2 ;;
+    *) shift ;;
+  esac
+done
+(( $# >= 2 )) || { echo "ci ssh: no command given" >&2; exit 255; }
+shift  # the host
+cmd="$*"
+cmd=${cmd//sudo k3s kubectl/kubectl}
+# Allowed: `kubectl ...` or `kubectl ... && kubectl ...`, with no other shell syntax (rollback_service uses the &&).
+ok=1; part=""; rest=$cmd
+[[ "$cmd" != *[\;\|\<\>\`\$\(\)]* ]] || ok=0
+while [[ -n "$rest" && $ok == 1 ]]; do
+  part=${rest%% && *}; [[ "$part" == "$rest" ]] && rest="" || rest=${rest#* && }
+  [[ "$part" == "kubectl "* && "$part" != *"&"* ]] || ok=0
+done
+(( ok )) || { echo "ci ssh: only kubectl runs in-cluster; refused: $cmd" >&2; exit 255; }
+if (( nostdin )); then exec bash -c "$cmd" < /dev/null; else exec bash -c "$cmd"; fi

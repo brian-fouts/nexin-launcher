@@ -23,9 +23,18 @@ rand() { LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c "${1:-40}"; }
 # Create an env file with generated values for any of the given keys it lacks. Existing values are kept.
 ensure_env() { # file key...
   local f=$1 k; shift
+  if [[ "${NEXIN_SECRETS_FIXED:-0}" == 1 ]]; then  # CI: a copy of the cluster's Secret; a value made here would be lost
+    for k in "$@"; do grep -q "^$k=" "$f" 2> /dev/null || { echo "$f has no $k: run infra/k8s/apply.sh from the Mac once" >&2; return 1; }; done
+    return 0
+  fi
   [[ -e "$f" ]] || { (umask 077; : > "$f"); }
   for k in "$@"; do grep -q "^$k=" "$f" || echo "$k=$(rand 40)" >> "$f"; done
   chmod 600 "$f"
+}
+ensure_id() { # file key: a generated app id (uuid) if the file lacks one; in CI a missing one is an error
+  grep -q "^$2=" "$1" 2> /dev/null && return 0
+  [[ "${NEXIN_SECRETS_FIXED:-0}" != 1 ]] || { echo "$1 has no $2: run infra/k8s/apply.sh from the Mac once" >&2; return 1; }
+  echo "$2=$(uuidgen | tr 'A-Z' 'a-z')" >> "$1"
 }
 env_get() { # file key  (empty if unset)
   awk -F= -v k="$2" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$1" 2>/dev/null || true
@@ -47,7 +56,7 @@ ensure_arcade_env() { # file: DJANGO_SECRET_KEY + an app id and secret per game
   for g in "${ARCADE_GAMES[@]}"; do
     p=${g%%:*}
     ensure_env "$f" "${p}_SECRET"
-    grep -q "^${p}_APP_ID=" "$f" || echo "${p}_APP_ID=$(uuidgen | tr 'A-Z' 'a-z')" >> "$f"
+    ensure_id "$f" "${p}_APP_ID"
   done
 }
 
@@ -78,6 +87,24 @@ render_secrets() { # needs MM_ENV CK_ENV TD_ENV HE_ENV ARC_ENV ECR_ID ECR_KEY
   while IFS= read -r line; do arc+=("$line"); done < <(arcade_secret_args)
   secret_yaml arcade arcade-backend-secret "${arc[@]}"
   secret_yaml ecr-refresh aws-ecr-credentials "AWS_ACCESS_KEY_ID=$ECR_ID" "AWS_SECRET_ACCESS_KEY=$ECR_KEY"
+  [[ -f "$SECRETS_DIR/$CI_ENV" ]] && ci_secrets
+  return 0
+}
+
+# The CircleCI deploy job runs in the cluster (infra/k8s/circleci, docs/deploys.md). infra/secrets/circleci.env holds
+# RUNNER_TOKEN (the resource class token), CI_AWS_ACCESS_KEY_ID + CI_AWS_SECRET_ACCESS_KEY (IAM user nexin-ecr-ci:
+# move the ECR `stable` tag) and infra/secrets/github-deploy-key (write deploy key: the job pushes the Deploy commit).
+# The job copies Secret nexin-deploy back into a SECRETS_DIR of its own, so it re-renders all of this unchanged.
+CI_ENV=circleci.env CI_RESOURCE_CLASS=brian-fouts/nexin-deploy
+ci_secrets() {
+  local f args=()
+  secret_yaml circleci circleci-runner-token "${CI_RESOURCE_CLASS//\//.}=$(env_get "$SECRETS_DIR/$CI_ENV" RUNNER_TOKEN)"
+  for f in matchmaker.env checkers.env towerdefense.env holdem.env arcade.env "$CI_ENV" github-deploy-key; do
+    [[ -f "$SECRETS_DIR/$f" ]] && args+=("--from-file=$f=$SECRETS_DIR/$f")
+  done
+  kubectl create secret generic nexin-deploy -n circleci --dry-run=client -o yaml "${args[@]}" \
+    --from-literal=ecr-pull.env="$(printf 'ECR_PULL_ACCESS_KEY_ID=%s\nECR_PULL_SECRET_ACCESS_KEY=%s\n' "$ECR_ID" "$ECR_KEY")"
+  echo ---
 }
 
 # Tower Defense play analytics (tower-defense-backend/tower/models.py): its own user + database on the cluster's
@@ -118,14 +145,18 @@ main() {
   ensure_env "$CK_ENV" DJANGO_SECRET_KEY
   TD_ENV="$SECRETS_DIR/towerdefense.env"
   ensure_env "$TD_ENV" DJANGO_SECRET_KEY MATCHMAKING_SECRET
-  grep -q '^MATCHMAKING_APP_ID=' "$TD_ENV" || echo "MATCHMAKING_APP_ID=$(uuidgen | tr 'A-Z' 'a-z')" >> "$TD_ENV"
+  ensure_id "$TD_ENV" MATCHMAKING_APP_ID
   HE_ENV="$SECRETS_DIR/holdem.env"
   ensure_env "$HE_ENV" DJANGO_SECRET_KEY MATCHMAKING_SECRET
-  grep -q '^MATCHMAKING_APP_ID=' "$HE_ENV" || echo "MATCHMAKING_APP_ID=$(uuidgen | tr 'A-Z' 'a-z')" >> "$HE_ENV"
+  ensure_id "$HE_ENV" MATCHMAKING_APP_ID
   ARC_ENV="$SECRETS_DIR/arcade.env"
   ensure_arcade_env "$ARC_ENV"
-  ECR_ID=$(terraform -chdir="$TF_DIR" output -raw ecr_pull_access_key_id)
-  ECR_KEY=$(terraform -chdir="$TF_DIR" output -raw ecr_pull_secret_access_key)
+  if [[ -f "$SECRETS_DIR/ecr-pull.env" ]]; then  # CI: no terraform state there (scripts/ci/deploy.sh writes this file)
+    ECR_ID=$(env_get "$SECRETS_DIR/ecr-pull.env" ECR_PULL_ACCESS_KEY_ID); ECR_KEY=$(env_get "$SECRETS_DIR/ecr-pull.env" ECR_PULL_SECRET_ACCESS_KEY)
+  else
+    ECR_ID=$(terraform -chdir="$TF_DIR" output -raw ecr_pull_access_key_id)
+    ECR_KEY=$(terraform -chdir="$TF_DIR" output -raw ecr_pull_secret_access_key)
+  fi
   [[ -n "$(env_get "$CK_ENV" MATCHMAKING_APP_ID)" ]] || echo "note: no MATCHMAKING_APP_ID in $CK_ENV yet; game-backend waits in its register step"
 
   read -r _ ip _ _ user < <(nodes server)

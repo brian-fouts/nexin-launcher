@@ -158,12 +158,13 @@ KMS key `alias/eks/zivver-eks` (~$3/mo) is locked even to root by its key policy
   Proper fix: re-register on 404 from `/app/status/`.
 - `_get_client_ip` trusts the first X-Forwarded-For entry and the server list exposes `ip_address` to all users.
 
-## Builds
+## Builds and deploys
 
-All nodes are arm64 (Pi 5, Orange Pi 5B; proxy would be t4g). Build `linux/arm64` only, tagged with the git SHA,
-from the owner's Apple Silicon Mac (native, fast). Planned: `scripts/build-push.sh <service>` running
-`docker buildx build --platform linux/arm64 --push`. Manifests reference SHA tags, not `:latest`.
-CircleCI (`.circleci/`) has been idle since March; CI/CD is not required for now.
+All nodes are arm64 (Pi 5, Orange Pi 5B; proxy would be t4g). Images are `linux/arm64`, tagged with the git SHA;
+manifests reference SHA tags, not `:latest`. **CircleCI deploys (owner 2026-12-19):** `main` holds finished,
+deployable work only and every push to `main` deploys the services it changed (cloud arm64 builds, then a deploy
+job on a CircleCI runner inside k3s that applies and pushes the Deploy commit). Work in progress stays on branches.
+Details: `docs/deploys.md` "CircleCI pipeline". Local `scripts/deploy.sh` is break-glass only (`DEPLOY_LOCAL=1`).
 
 ## Repo layout (target)
 
@@ -196,7 +197,7 @@ or `infra/nodes/run.sh <check>` to run `infra/nodes/checks/<check>.sh` on every 
 
 Parallel builds, test containers, deploys and prunes from different sessions broke Docker and deploys, so all
 Docker work on the Mac runs through one FIFO queue, `scripts/queue.sh` (shared by every session and worktree).
-`build-push.sh`, `test-backend.sh`, `test-frontend.sh` and `art-image.sh` queue themselves; `deploy.sh` queues only
+`build-push.sh`, `test-backend.sh`, `test-frontend.sh` and `art-image.sh` queue themselves; the break-glass local `deploy.sh` queues only
 its tests and builds, all before it takes the deploy lock, so the lock is held ~5 min (git + kubectl only; stale after
 15 min without a heartbeat; a holder that lost it stops). Deploy build/push jobs use the queue's priority lane
 (`--priority`: ahead of waiting jobs, never preempting the running one); don't use it for anything else. Anything

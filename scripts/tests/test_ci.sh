@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Tests for the CircleCI deploy pipeline (docs/deploys.md): scripts/ci/plan.sh, scripts/ci/bin/ssh,
+# scripts/private-sfx.sh hashing, .circleci/config.yml and infra/k8s/circleci. Run: scripts/tests/test_ci.sh
+set -u
+DIR="$(cd "$(dirname "$0")/.." && pwd)"; TOP="$(cd "$DIR/.." && pwd)"
+fails=0
+check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected: [$2]"; echo "  got:      [$3]"; fails=$((fails+1)); fi; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+yaml2json() { ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load(STDIN.read))'; }
+
+# --- plan.sh: which services a push changed
+W="$T/w"; mkdir -p "$W/scripts/ci"; cp "$DIR/ci/plan.sh" "$W/scripts/ci/"
+g() { git -C "$W" -c user.email=t@t -c user.name=t "$@"; }
+g init -q -b main; g commit -q --allow-empty -m init
+commit() { local f; for f; do mkdir -p "$W/$(dirname "$f")"; echo "$RANDOM" >> "$W/$f"; done; g add -A; g commit -q -m c; g rev-parse HEAD; }
+plan_of() { (cd "$W" && PLAN_LIB_ONLY=1 . scripts/ci/plan.sh && plan "$1" "$2") | xargs; }
+b=$(g rev-parse HEAD); h=$(commit docs/x.md README.md)
+check "plan: docs only deploys nothing" "" "$(plan_of "$b" "$h")"
+b=$h; h=$(commit matchmaker-frontend/src/a.ts arcade-backend/arcade/x.py)
+check "plan: changed service folders, in a fixed order" "matchmaker-frontend arcade-backend" "$(plan_of "$b" "$h")"
+b=$h; h=$(commit sdk/python/nexin_game/x.py)
+check "plan: the SDK rebuilds every backend that copies it" "game-backend tower-defense-backend holdem-backend arcade-backend" "$(plan_of "$b" "$h")"
+b=$h; h=$(commit private-sfx.lock)
+check "plan: a new sfx image rebuilds the frontends that ship it" "tower-defense-frontend holdem-frontend arcade-frontend" "$(plan_of "$b" "$h")"
+b=$h; h=$(commit infra/k8s/matchmaker/kustomization.yaml)
+check "plan: infra/k8s alone is an apply" "apply" "$(plan_of "$b" "$h")"
+b=$h; h=$(commit discord-bot/x.py scripts/deploy.sh matchmaker-backend)
+check "plan: undeployed folders, scripts and a file named like a service deploy nothing" "" "$(plan_of "$b" "$h")"
+h1=$(commit game-frontend/a); h2=$(commit holdem-backend/b)
+check "plan: a push of several commits takes them all" "game-frontend holdem-backend" "$(plan_of "$b" "$h2")"
+check "plan: no base (first push): the parent commit" "holdem-backend" "$(plan_of "" "$h2")"
+check "plan: an all-zero or unknown base: the parent commit" "holdem-backend holdem-backend" \
+  "$(plan_of 0000000000000000000000000000000000000000 "$h2") $(plan_of deadbeefdeadbeef "$h2")"
+
+cfg() { (cd "$W" && scripts/ci/plan.sh "$1" "$2"); }
+cfg "$h1" "$h2" | yaml2json > "$T/c.json" 2> "$T/err"; check "config: valid YAML" "" "$(cat "$T/err")"
+q() { jq -c "$@" "$T/c.json"; }
+check "config: a build per service, then the deploy needing them" \
+  '[{"build":{"name":"build-holdem-backend","service":"holdem-backend"}},{"deploy":{"services":"holdem-backend","requires":["build-holdem-backend"]}}]' \
+  "$(q .workflows.deploy.jobs)"
+check "config: builds on cloud arm64 machines" '"arm.medium"' "$(q .jobs.build.resource_class)"
+check "config: deploy runs on the cluster's runner" '"brian-fouts/nexin-deploy"' "$(q .jobs.deploy.resource_class)"
+check "config: the deploy job runs scripts/ci/deploy.sh" 1 "$(q '.jobs.deploy.steps' | grep -c 'scripts/ci/deploy.sh << parameters.services >>')"
+b=$(g rev-parse HEAD); cfg "$b" "$(commit infra/k8s/a.yaml)" | yaml2json > "$T/c.json"
+check "config: apply only: a deploy with no services and no builds" '[{"deploy":{"services":""}}]' "$(q .workflows.deploy.jobs)"
+cfg "$(g rev-parse HEAD)" "$(commit docs/y.md)" | yaml2json > "$T/c.json"
+check "config: nothing to deploy: a no-op workflow (a continuation needs one job)" '["noop"]' "$(q .workflows.deploy.jobs)"
+
+# --- the setup config
+yaml2json < "$TOP/.circleci/config.yml" > "$T/setup.json" 2> "$T/err"; check "setup config: valid YAML" "" "$(cat "$T/err")"
+check "setup config: a setup pipeline" true "$(jq .setup "$T/setup.json")"
+check "setup config: runs on main only" '"main"' "$(jq -c .workflows.plan.jobs[0].plan.filters.branches.only "$T/setup.json")"
+check "setup config: plans from the pushed range" 1 "$(grep -c 'scripts/ci/plan.sh "<< pipeline.git.base_revision >>" HEAD' "$TOP/.circleci/config.yml")"
+check "no old continue_config (amd64 builds, :latest)" 1 "$([[ ! -e "$TOP/.circleci/continue_config.yml" ]] && echo 1)"
+
+# --- scripts/ci/bin/ssh: the in-cluster stand-in for `ssh <server> sudo k3s kubectl ...`
+mkdir -p "$T/bin"; printf '#!/bin/sh\necho "kubectl $*" >> "%s/k.log"; cat > "%s/k.stdin"\n' "$T" "$T" > "$T/bin/kubectl"; chmod +x "$T/bin/kubectl"
+S="$DIR/ci/bin/ssh"; : > "$T/k.log"
+echo hi | PATH="$T/bin:$PATH" "$S" orangepi@192.168.2.40 "sudo k3s kubectl -n arcade apply -f -"
+check "ssh: sudo k3s kubectl becomes kubectl, stdin passed" "kubectl -n arcade apply -f - hi" "$(cat "$T/k.log") $(cat "$T/k.stdin")"
+: > "$T/k.log"; echo hi | PATH="$T/bin:$PATH" "$S" -n -o BatchMode=yes -o ConnectTimeout=5 pi@x "sudo k3s kubectl -n a get deploy -o jsonpath={.status.readyReplicas}"
+check "ssh: options skipped, -n gives no stdin" "kubectl -n a get deploy -o jsonpath={.status.readyReplicas} " "$(cat "$T/k.log") $(cat "$T/k.stdin")"
+: > "$T/k.log"; PATH="$T/bin:$PATH" "$S" -o LogLevel=ERROR u@x sudo k3s kubectl -n m exec -i deploy/db -- psql -q < /dev/null
+check "ssh: argv form (apply.sh's ssh_node)" "kubectl -n m exec -i deploy/db -- psql -q" "$(cat "$T/k.log")"
+: > "$T/k.log"; PATH="$T/bin:$PATH" "$S" -n s "sudo k3s kubectl -n a rollout undo deploy/x && sudo k3s kubectl -n a rollout status deploy/x"
+check "ssh: kubectl && kubectl (rollback_service)" "kubectl -n a rollout undo deploy/x|kubectl -n a rollout status deploy/x" "$(paste -sd'|' "$T/k.log")"
+M="$T/marker"
+for bad in "touch $M" "sudo k3s kubectl get pods; touch $M" "sudo k3s kubectl get pods | touch $M" "sudo k3s kubectl get \$(touch $M)" \
+    "sudo k3s kubectl get pods && touch $M" "sudo touch $M" "sudo k3s kubectl get pods & touch $M"; do
+  : > "$T/k.log"; PATH="$T/bin:$PATH" "$S" -n s "$bad" 2> /dev/null; r=$?
+  check "ssh: refused: ${bad//$T/T}" "255 0 no" "$r $(wc -l < "$T/k.log" | tr -d ' ') $([[ -e "$M" ]] && echo yes || echo no)"
+done
+
+# --- private sfx image: content hash
+PRIVATE_SFX_LIB_ONLY=1 . "$DIR/private-sfx.sh"; set +e +o pipefail
+mkdir -p "$T/sfx/arcade" "$T/sfx/_staging"; echo a > "$T/sfx/arcade/x.mp3"; h1=$(sfx_hash "$T/sfx")
+echo b > "$T/sfx/_staging/y.mp3"; check "sfx hash: _staging is not packed" "$h1" "$(sfx_hash "$T/sfx")"
+echo c > "$T/sfx/arcade/x.mp3"; h2=$(sfx_hash "$T/sfx"); check "sfx hash: a changed file changes it" 1 "$([[ "$h1" != "$h2" && ${#h2} == 16 ]] && echo 1)"
+mv "$T/sfx/arcade/x.mp3" "$T/sfx/arcade/z.mp3"; check "sfx hash: a renamed file changes it" 1 "$([[ "$(sfx_hash "$T/sfx")" != "$h2" ]] && echo 1)"
+
+# --- infra/k8s/circleci: the runner
+kubectl kustomize "$TOP/infra/k8s/circleci" | ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(STDIN.read).compact)' > "$T/k.json"
+vals=$(jq -r '.[] | select(.kind == "HelmChart") | .spec.valuesContent' "$T/k.json" | yaml2json)
+check "runner: one task at a time (replaces the deploy lock)" 1 "$(jq .agent.maxConcurrentTasks <<< "$vals")"
+check "runner: token from the Secret apply.sh renders" '"circleci-runner-token"' "$(jq .agent.customSecret <<< "$vals")"
+check "runner: the resource class the deploy job asks for" '["brian-fouts/nexin-deploy"]' "$(jq -c '.agent.resourceClasses | keys' <<< "$vals")"
+check "runner: on the Pis, not the control plane" '{"workload-type":"pi"}' "$(jq -c .agent.nodeSelector <<< "$vals")"
+check "runner: admin only for the circleci namespace's default account" '[{"kind":"ServiceAccount","name":"default","namespace":"circleci"}]' \
+  "$(jq -c '.[] | select(.kind == "ClusterRoleBinding") | .subjects' "$T/k.json")"
+check "runner: in the cluster's kustomization" 1 "$(grep -cx '  - circleci' "$TOP/infra/k8s/kustomization.yaml")"
+
+[[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

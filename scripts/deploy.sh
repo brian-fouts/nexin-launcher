@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Deploy services to the home cluster, the same way every time (owner: production never runs code that isn't on
-# GitHub, and deploys are a script, not hand-run steps). For each run:
+# GitHub, and deploys are a script, not hand-run steps).
+# Since 2026-12-19 deploys run in CircleCI on every push to main (docs/deploys.md): the build jobs test and push the
+# images, then the in-cluster deploy job runs `DEPLOY_CI=1 scripts/deploy.sh <service>...` (ci_main: steps 4-8 below,
+# via ship). Run from the Mac it refuses, unless DEPLOY_LOCAL=1 (break-glass: the whole flow below). For each run:
 #   0. refuse if the checkout you run it from has commits that aren't on origin/main (push them first)
 #   Outside the deploy lock (owner 2026-12-12: "locks shouldn't last forever. they should take like 5 minutes"):
 #   1. check out origin/main in a fresh temporary worktree: deploys ship exactly what is on GitHub, and other sessions'
@@ -62,7 +65,8 @@ SELF="${BASH_SOURCE[0]}"
 ROOT="${DEPLOY_SRC_ROOT:-$(cd "$(dirname "$SELF")/.." && pwd)}"  # DEPLOY_SRC_ROOT: set by run_origin_copy
 SERVER="${SERVER:-orangepi@192.168.2.40}"
 REGION="${REGION:-us-east-1}"
-export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"  # ignores your shell's AWS_PROFILE on purpose
+# A profile on the Mac (ignores your shell's AWS_PROFILE on purpose); key env vars in CI (scripts/ci/deploy.sh)
+if [[ -z "${AWS_ACCESS_KEY_ID:-}" ]]; then export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"; fi
 LOCK_TTL="${DEPLOY_LOCK_TTL:-900}"    # no heartbeat for 15 min: the holder hung (it targets ~5 min, steps < 5 min)
 OLD_LOCK_TTL=3600                       # a lock from an older deploy.sh (no token/heartbeat; tests ran inside it)
 LOCK_WAIT="${DEPLOY_LOCK_WAIT:-1800}"   # a few deploys ahead of us, ~5 min each
@@ -319,7 +323,7 @@ switch_releases() { # service: point the shared Service + drain ConfigMap at the
   ns=$(namespace_for "$svc"); out=$(release_file "$svc")
   newest=$(switch_render "$svc") || return 1
   [[ -n "$newest" ]] || return 0
-  git add -- "$out" && git commit -q -m "Switch $svc to $newest (rollout passed)" -- "$out" || return 1
+  git add -- "$out" && git commit -q -m "Switch $svc to $newest (rollout passed) [skip ci]" -- "$out" || return 1
   push_main || return 1
   git fetch -q origin main && git merge -q --ff-only origin/main || return 1
   # Apply just the shared objects now (the next apply.sh applies the same from git).
@@ -559,6 +563,78 @@ move_stable() { # repo tag
   echo "stable -> $1:$2"
 }
 
+# Steps 4-8, shared by main (on the Mac, inside the deploy lock) and ci_main (the in-cluster CircleCI job). Needs
+# ROOT = the deploy tree (cwd), built = the tested SHA, DEPLOY_TAGS = "service registry/repo:tag" lines.
+ship() { # service...
+  local s ns line repo tag cur files=() rel entry entries=() skipped=() missing=()
+  phase pin_push
+  lock_check "pin $*"
+  # The build took minutes: other deploys may have pushed tags meanwhile. Pin on top of the newest origin/main.
+  sync_to_origin
+  if [[ "$(git rev-parse --short=12 HEAD)" != "$built" ]]; then
+    echo "== origin/main moved since the tested commit $built: deploying the tested build $built (not re-testing)"
+  fi
+  echo "== pinning on origin/main $(git rev-parse --short=12 HEAD)"
+  local pinned; pinned=$(mktemp); ART_PREV=$(mktemp)  # service -> the tag it replaces (verify-art --since)
+  # Read the whole list before the loop: nothing run inside it (ssh, update_releases) can eat the remaining services.
+  while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
+  for entry in ${entries[@]+"${entries[@]}"}; do
+    s=${entry%% *}; line=${entry#* }
+    tag=${line##*:}
+    [[ "$tag" != *dirty* ]] || { echo "$s built from a dirty tree ($tag): refusing" >&2; rm -f "$pinned"; exit 1; }
+    ns=$(namespace_for "$s")
+    cur=$(current_tag "infra/k8s/$ns/kustomization.yaml" "$s")
+    if tag_is_older "$tag" "$cur"; then
+      echo "skip $s: origin/main already pins a newer build ($cur, ours $tag)" >&2; skipped+=("$s"); continue
+    fi
+    run pin_tag "infra/k8s/$ns/kustomization.yaml" "$s" "$tag"
+    echo "$s $cur" >> "$ART_PREV"
+    files+=("infra/k8s/$ns/kustomization.yaml"); echo "$s $line" >> "$pinned"
+    if releases_enabled "$s"; then
+      if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ update_releases $s $tag"
+      else rel=$(update_releases "$s" "$tag") || { echo "release update for $s failed" >&2; exit 1; }; files+=("$rel"); fi
+    fi
+  done
+  # Every service asked for is pinned or was skipped on purpose; anything else is a bug here: stop before pushing.
+  for s in "$@"; do
+    grep -q "^$s " "$pinned" || [[ " ${skipped[*]-} " == *" $s "* ]] || missing+=("$s")
+  done
+  if (( ${#missing[@]} )); then
+    echo "neither pinned nor skipped: ${missing[*]} (deploy.sh bug): stopping, nothing pushed or applied" >&2
+    rm -f "$pinned"; exit 1
+  fi
+  mv "$pinned" "$DEPLOY_TAGS"
+  if (( ${#files[@]} )) && ! git diff --quiet -- "${files[@]}"; then
+    run git add -- "${files[@]}"
+    run git commit -q -m "Deploy $* $built [skip ci]"
+  fi
+  lock_check "push the Deploy commit"
+  run push_main
+  # Apply the tree that is on GitHub (fast-forward if a commit landed since the push), never an older snapshot.
+  if [[ "${DRY_RUN:-0}" != 1 ]]; then git fetch -q origin main && git merge -q --ff-only origin/main; fi
+  phase apply
+  lock_check "apply"
+  run infra/k8s/apply.sh
+  phase rollout
+  for s in "$@"; do
+    lock_check "rollout $s"
+    run ssh "$SERVER" "sudo k3s kubectl -n $(namespace_for "$s") rollout status deploy/$(deploy_name "$s") --timeout=300s"
+  done
+  phase finish
+  for s in "$@"; do  # only after the new release is up: switch /api + plain /ws to it, then remove what's unlisted
+    if releases_enabled "$s"; then
+      lock_check "switch $s"; run switch_releases "$s"; lock_check "gc $s"; run gc_releases "$s"
+    fi
+  done
+  entries=()
+  while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
+  verify_art_step ${entries[@]+"${entries[@]}"} || exit 1  # step 7; a failure rolled its service back
+  for entry in ${entries[@]+"${entries[@]}"}; do
+    line=${entry#* }; repo=${line#*/}; repo=${repo%:*}; tag=${line##*:}
+    lock_check "stable $repo"; run move_stable "$repo" "$tag"
+  done
+}
+
 main() {
   (( $# )) || { echo "usage: $0 <service>..." >&2; exit 2; }
   local s ns line repo tag cur built files=() main_co rel entry entries=() skipped=() missing=()
@@ -604,76 +680,43 @@ main() {
     acquire_lock "deploy $*"
   fi
   echo "== took the deploy lock after $(( $(date +%s) - PHASE_T0 ))s"
-  phase pin_push
-  lock_check "pin $*"
-  # The build took minutes: other deploys may have pushed tags meanwhile. Pin on top of the newest origin/main.
-  sync_to_origin
-  if [[ "$(git rev-parse --short=12 HEAD)" != "$built" ]]; then
-    echo "== origin/main moved since the tested commit $built: deploying the tested build $built (not re-testing)"
-  fi
-  echo "== pinning on origin/main $(git rev-parse --short=12 HEAD)"
-  local pinned; pinned=$(mktemp); ART_PREV=$(mktemp)  # service -> the tag it replaces (verify-art --since)
-  # Read the whole list before the loop: nothing run inside it (ssh, update_releases) can eat the remaining services.
-  while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
-  for entry in ${entries[@]+"${entries[@]}"}; do
-    s=${entry%% *}; line=${entry#* }
-    tag=${line##*:}
-    [[ "$tag" != *dirty* ]] || { echo "$s built from a dirty tree ($tag): refusing" >&2; rm -f "$pinned"; exit 1; }
-    ns=$(namespace_for "$s")
-    cur=$(current_tag "infra/k8s/$ns/kustomization.yaml" "$s")
-    if tag_is_older "$tag" "$cur"; then
-      echo "skip $s: origin/main already pins a newer build ($cur, ours $tag)" >&2; skipped+=("$s"); continue
-    fi
-    run pin_tag "infra/k8s/$ns/kustomization.yaml" "$s" "$tag"
-    echo "$s $cur" >> "$ART_PREV"
-    files+=("infra/k8s/$ns/kustomization.yaml"); echo "$s $line" >> "$pinned"
-    if releases_enabled "$s"; then
-      if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ update_releases $s $tag"
-      else rel=$(update_releases "$s" "$tag") || { echo "release update for $s failed" >&2; exit 1; }; files+=("$rel"); fi
-    fi
-  done
-  # Every service asked for is pinned or was skipped on purpose; anything else is a bug here: stop before pushing.
-  for s in "$@"; do
-    grep -q "^$s " "$pinned" || [[ " ${skipped[*]-} " == *" $s "* ]] || missing+=("$s")
-  done
-  if (( ${#missing[@]} )); then
-    echo "neither pinned nor skipped: ${missing[*]} (deploy.sh bug): stopping, nothing pushed or applied" >&2
-    rm -f "$pinned"; exit 1
-  fi
-  mv "$pinned" "$DEPLOY_TAGS"
-  if (( ${#files[@]} )) && ! git diff --quiet -- "${files[@]}"; then
-    run git add -- "${files[@]}"
-    run git commit -q -m "Deploy $* $built"
-  fi
-  lock_check "push the Deploy commit"
-  run push_main
-  # Apply the tree that is on GitHub (fast-forward if a commit landed since the push), never an older snapshot.
-  if [[ "${DRY_RUN:-0}" != 1 ]]; then git fetch -q origin main && git merge -q --ff-only origin/main; fi
-  phase apply
-  lock_check "apply"
-  run infra/k8s/apply.sh
-  phase rollout
-  for s in "$@"; do
-    lock_check "rollout $s"
-    run ssh "$SERVER" "sudo k3s kubectl -n $(namespace_for "$s") rollout status deploy/$(deploy_name "$s") --timeout=300s"
-  done
-  phase finish
-  for s in "$@"; do  # only after the new release is up: switch /api + plain /ws to it, then remove what's unlisted
-    if releases_enabled "$s"; then
-      lock_check "switch $s"; run switch_releases "$s"; lock_check "gc $s"; run gc_releases "$s"
-    fi
-  done
-  entries=()
-  while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
-  verify_art_step ${entries[@]+"${entries[@]}"} || exit 1  # step 7; a failure rolled its service back
-  for entry in ${entries[@]+"${entries[@]}"}; do
-    line=${entry#* }; repo=${line#*/}; repo=${repo%:*}; tag=${line##*:}
-    lock_check "stable $repo"; run move_stable "$repo" "$tag"
-  done
+  ship "$@"
   LOCK_HELD_S=$(( $(date +%s) - LOCK_T0 )); release_lock  # the lock is done; the EXIT trap only logs the timing
   DEPLOY_RESULT=ok
   echo "deployed: $* ($built), pushed to GitHub"
 }
 
-# Not queued as a whole (see "Queue" above): its Docker steps queue themselves.
-[[ "${DEPLOY_LIB_ONLY:-0}" == 1 ]] || main "$@"
+# The CircleCI deploy job (scripts/ci/deploy.sh, a pod in the cluster): the images were built and tested by the build
+# jobs of the same pipeline, tagged with this commit's SHA. Steps 4-8 only; no lock (the runner takes one deploy at a
+# time). No services: apply origin/main as it is (an infra/k8s-only change).
+ci_main() { # service...
+  local s built reg
+  for s in "$@"; do namespace_for "$s" > /dev/null; done
+  cd "$ROOT"; DEPLOY_SERVICES="$*"; TIMES_LOG=/dev/null; trap cleanup EXIT
+  TESTED_SHA=$(git rev-parse --short=12 HEAD); built=$TESTED_SHA
+  if (( $# == 0 )); then
+    sync_to_origin; phase apply; run infra/k8s/apply.sh; DEPLOY_RESULT=ok
+    echo "applied origin/main $(git rev-parse --short=12 HEAD)"; return 0
+  fi
+  echo "== deploying $* built from $built"
+  DEPLOY_TAGS=$(mktemp)
+  for s in "$@"; do
+    reg=$(BUILD_PUSH_LIB_ONLY=1 . scripts/build-push.sh && echo "$REGISTRY/$(repo_for "$s")") || exit 1
+    echo "$s $reg:$built" >> "$DEPLOY_TAGS"
+  done
+  phase pin_push
+  ship "$@"
+  DEPLOY_RESULT=ok
+  echo "deployed: $* ($built), pushed to GitHub"
+}
+
+# Deploys run in CircleCI on every push to main (docs/deploys.md, owner 2026-12-19). From the Mac only as break-glass.
+if [[ "${DEPLOY_LIB_ONLY:-0}" != 1 ]]; then
+  if [[ "${DEPLOY_CI:-0}" == 1 ]]; then ci_main "$@"
+  elif [[ "${DEPLOY_LOCAL:-0}" == 1 ]]; then main "$@"  # break-glass: CircleCI or the runner is down
+  else
+    echo "deploys run in CircleCI: merge finished work to main and push; the pipeline builds, tests and deploys the" \
+      "services that changed (docs/deploys.md). Break-glass only: DEPLOY_LOCAL=1 $0 <service>..." >&2
+    exit 2
+  fi
+fi

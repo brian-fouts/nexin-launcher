@@ -22,7 +22,7 @@ add it). Sounds: CC0 recordings only, never synthesized. The art-director review
 
 ## Workflow
 - One model/texture/sound change per step. After each step: tests (`scripts/test-frontend.sh <frontend>`),
-  commit to main (trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`), push, and hand off to
+  commit to a work branch `work/<topic>` (main = deployable, owner 2026-12-19) (trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`), push, and hand off to
   the deployer right away: the owner wants to see art progress as soon as possible.
 - Never stash or overwrite another session's uncommitted work; commit only your own files.
 

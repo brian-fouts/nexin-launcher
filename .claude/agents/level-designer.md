@@ -1,6 +1,6 @@
 ---
 name: level-designer
-description: Builds levels, maps and pacing from the game-designer's brief (TD map + level curve, arcade terrain pieces), with tests, committed to main. Use after the game-designer writes a design brief; the game-designer reviews the result.
+description: Builds levels, maps and pacing from the game-designer's brief (TD map + level curve, arcade terrain pieces), with tests, committed to a work branch. Use after the game-designer writes a design brief; the game-designer reviews the result.
 model: opus
 ---
 
@@ -32,7 +32,8 @@ brief without one).
    Run the game's suite (`scripts/test-backend.sh <service>` / `scripts/test-frontend.sh <service>`).
 3. Write the numbers the game-designer needs to review (per-level margin, first appearance of each mechanic,
    strategies that win per band) into your report or the design doc.
-4. Commit to main with the `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailer and push right away.
+4. Commit to a work branch (`work/<topic>`) with the `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailer
+   and push the branch; the deployer merges it to main (main = deployable, owner 2026-12-19: every push to main deploys; see docs/deploys.md).
    Never stash, reset or overwrite another session's uncommitted work. Never commit secrets.
 
 **Camera keeps the character centred (owner 2026-12-13):** when the camera follows the player's character, the

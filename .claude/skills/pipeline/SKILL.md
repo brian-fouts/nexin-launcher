@@ -70,8 +70,8 @@ check result, anything skipped or still open. Before that report, check `updates
 - 2 fix rounds failed on one step: report the failing check + reproduction, ask how to proceed.
 - Anything irreversible or outside the hard limits (deleting/replacing AWS resources, brian-fouts.com, cost
   above budget, wiping data): the agent reports `BLOCKED: needs owner OK: ...`; ask the owner that exact thing.
-- deploy.sh gives up waiting for the deploy lock (another deploy ran 45+ min): report who held it. Other
-  sessions' uncommitted work no longer blocks deploys (deploy.sh ships origin/main from its own worktree).
+- A CircleCI job fails (build, tests or the in-cluster deploy): report the job, step and output; fix with a new
+  commit. Work in progress lives on `work/<topic>` branches; only the deployer merges finished work to main.
 - Permission gap: propose one durable fix (e.g. an allow rule), don't ask the owner to run steps by hand.
 
 ## Handoff lines (each agent's report ends with exactly one of these blocks)

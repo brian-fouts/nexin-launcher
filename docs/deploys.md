@@ -1,3 +1,35 @@
+# Deploys
+
+## CircleCI pipeline (owner 2026-12-19)
+
+Owner: "deploys are a big bottleneck ... deploy only finished work, configure kubernetes to run as a node that has
+access to the kube cluster and push from there". Local deploys from the Mac (Docker queue + deploy lock) are gone.
+
+- **`main` is deployable.** Only finished, tested work is merged to `main`; every push to `main` deploys the services
+  it changed. Work in progress lives on branches; pushing a branch runs nothing.
+- **plan** (`.circleci/config.yml`, setup workflow, main only): `scripts/ci/plan.sh <base> HEAD` maps the pushed
+  files to services (service folders; `sdk/python` → the SDK backends; `private-sfx.lock` → the sfx frontends;
+  `infra/k8s` alone → an apply) and continues with the generated pipeline. Nothing deployable: a no-op.
+- **build** (one per service, CircleCI cloud `arm.medium`, native linux/arm64): `scripts/ci/build.sh <service>`:
+  shared-art and sound-catalogue gates, the service's tests (backends in the image just built), push
+  `<repo>:<12-char SHA>` to ECR as IAM user `nexin-ecr-ci` (CircleCI project env AWS_ACCESS_KEY_ID/SECRET).
+- **deploy** (one job, CircleCI container runner inside k3s, resource class `brian-fouts/nexin-deploy`,
+  `infra/k8s/circleci`): `scripts/ci/deploy.sh <services>` runs `DEPLOY_CI=1 scripts/deploy.sh`: pin tags, commit
+  "Deploy ... [skip ci]", apply, rollout, releases/drain/gc, verify-art, move `stable`, push main with a GitHub deploy
+  key. The runner only dials out (no inbound to the home network). `maxConcurrentTasks: 1` serializes deploys,
+  replacing the deploy lock. The job pod's ServiceAccount (`circleci/default`) is cluster-admin: apply.sh manages
+  namespaces, CRDs and cluster roles. `scripts/ci/bin/ssh` turns deploy.sh's `ssh <server> sudo k3s kubectl ...`
+  into plain kubectl and refuses anything else.
+- **Secrets**: apply.sh (run from the Mac) copies `infra/secrets/circleci.env` (RUNNER_TOKEN, CI_AWS_*),
+  `github-deploy-key` and the app env files into Secret `circleci/nexin-deploy`, and the runner token into
+  `circleci/circleci-runner-token`. In CI, `NEXIN_SECRETS_FIXED=1` makes apply.sh fail rather than generate a value.
+  The project is open source, so build logs are public: never print a secret.
+- **Epidemic sfx**: licensed files can't be in this public repo. `scripts/private-sfx.sh push` (Mac) packs
+  `private-sfx/<host>/` into ECR image `nexin/private-sfx:<content hash>` and writes `private-sfx.lock`; commit it.
+  Frontend builds pull it.
+- **Break-glass**: `DEPLOY_LOCAL=1 scripts/deploy.sh <service>` on the Mac runs the old local flow (queue + lock).
+  Only when CircleCI or the runner is down.
+
 # Release-based deploys (deploys don't wait for players)
 
 Feedback 2026-12-08 step 16, option A of the deploy plan (https://claude.ai/artifact/DJrg4XX35o4RqVoszASwME).

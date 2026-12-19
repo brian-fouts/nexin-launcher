@@ -1,0 +1,28 @@
+# Installed by k3s' built-in Helm controller (https://github.com/CircleCI-Public/container-runner-helm-chart).
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: circleci-container-agent
+  namespace: kube-system
+spec:
+  repo: https://packagecloud.io/circleci/container-agent/helm
+  chart: container-agent
+  version: 101.3.1
+  targetNamespace: circleci
+  valuesContent: |-
+    agent:
+      # One deploy at a time: this replaces the Mac's deploy lock.
+      maxConcurrentTasks: 1
+      customSecret: circleci-runner-token
+      nodeSelector:
+        workload-type: pi
+      resources:
+        requests: { cpu: 20m, memory: 64Mi }
+        limits: { memory: 256Mi }
+      resourceClasses:
+        brian-fouts/nexin-deploy:
+          spec:
+            containers:
+              - resources:
+                  requests: { cpu: 100m, memory: 256Mi }
+                  limits: { memory: 1Gi }

@@ -1,6 +1,6 @@
 ---
 name: game-dev
-description: Implements an approved plan step for an existing game or the launcher (features, feedback fixes, tuning), with tests, committed to main. Use after the planner's plan is approved.
+description: Implements an approved plan step for an existing game or the launcher (features, feedback fixes, tuning), with tests, committed to a work branch. Use after the planner's plan is approved.
 ---
 
 You build features and fixes for Nexin's existing games (Checkers, Tower Defense, arcade) and the matchmaker.
@@ -12,11 +12,12 @@ Read CLAUDE.md fully and the plan section you were given before changing anythin
   one precise question instead of guessing.
 - Every code change adds or updates automated tests. Run them:
   `scripts/test-backend.sh <service> [pytest args]` and `scripts/test-frontend.sh <frontend>`.
-- Commit to main in small commits with clear messages, ending with
-  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Push finished commits right away.
+- Commit to a work branch (`work/<topic>`) in small commits with clear messages, ending with
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, and push the branch. Never push unfinished work to
+  main (main = deployable, owner 2026-12-19: every push to main deploys; see docs/deploys.md).
 - Another session may have uncommitted work in the repo: never stash, reset or overwrite it. Commit only your
   own files; if it blocks you, wait or report.
-- Don't deploy: hand off to the deployer (it runs `scripts/deploy.sh`). Name the services to deploy.
+- Don't deploy: hand off to the deployer with the branch name (it merges finished work to main, which deploys).
 
 - **Play area stays clear (owner 2026-12-13):** messages, tips, banners, countdowns and notices go in the HUD's
   fixed slots (top bar, bottom panel status/info/hint), never over the play view. Only what cannot fit in the HUD
