@@ -3,3 +3,47 @@ Sound effects: recordings released under CC0 1.0 (public domain, no attribution 
 - "The Free Firearm Sound Library", https://opengameart.org/content/the-free-firearm-sound-library
 - "150 Combat Sound Effects", https://opengameart.org/node/195932 (Kenney, CoMiGo, Kronbits, lentikula)
 Cut, trimmed and normalized by tools/sfx/cut.py; layered, pitched and filtered in the game (src/audio/recipes.ts).
+
+Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
+only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
+  anvil.mp3: BigSoundBank #3589, CC0 (anvil)
+  beam.mp3: OpenGameArt "150 Combat Sound Effects" 02_combat_ranged/Laser Beam 4, CC0
+  boom1.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_002, CC0
+  boom2.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_000, CC0
+  boom3.mp3: BigSoundBank #1023, CC0 (distant explosion)
+  bubbles.mp3: BigSoundBank #1074, CC0 (bubbles, mouth)
+  cannon1.mp3: "The Free Firearm Sound Library" (OpenGameArt) CD/H_21P, CC0
+  cannon2.mp3: "The Free Firearm Sound Library" (OpenGameArt) CD/H_21P, CC0
+  fire.mp3: BigSoundBank #1340, CC0 (gasoline fire, loop)
+  glass.mp3: BigSoundBank #0148, CC0 (glass burst)
+  gong.mp3: BigSoundBank #1482, CC0 (gong, soft mallet)
+  groan1.mp3: BigSoundBank #2111, CC0 (zombie growl)
+  groan2.mp3: BigSoundBank #2112, CC0 (zombie growl)
+  gun1.mp3: "The Free Firearm Sound Library" (OpenGameArt) AK-47/C_28P, CC0
+  gun2.mp3: "The Free Firearm Sound Library" (OpenGameArt) AK-47/C_28P, CC0
+  gun3.mp3: "The Free Firearm Sound Library" (OpenGameArt) AK-47/C_28P, CC0
+  ice1.mp3: BigSoundBank #2206, CC0 (cracking ice)
+  ice2.mp3: BigSoundBank #2205, CC0 (cracking ice)
+  lowboom1.mp3: OpenGameArt "150 Combat Sound Effects" low_frequency_explosion_001, CC0
+  lowboom2.mp3: OpenGameArt "150 Combat Sound Effects" low_frequency_explosion_000, CC0
+  ratchet.mp3: BigSoundBank #0795, CC0 (large ratchet)
+  roar.mp3: BigSoundBank #0930, CC0 (blowtorch, loop)
+  saucer.mp3: BigSoundBank #2121, CC0 (flying saucer)
+  scream.mp3: BigSoundBank #0477, CC0 (Wilhelm scream)
+  sigh.mp3: BigSoundBank #1405, CC0 (sigh)
+  slime1.mp3: OpenGameArt "150 Combat Sound Effects" slime_000, CC0
+  slime2.mp3: OpenGameArt "150 Combat Sound Effects" slime_001, CC0
+  splash1.mp3: BigSoundBank #1529, CC0 (stone into pond)
+  splash2.mp3: BigSoundBank #1531, CC0 (stone into pond)
+  thud1.mp3: BigSoundBank #2452, CC0 (body fall)
+  thud2.mp3: OpenGameArt "150 Combat Sound Effects" impact_punch_heavy_000, CC0
+  tick.mp3: BigSoundBank #0007, CC0 (clock tick)
+  torch.mp3: BigSoundBank #0930, CC0 (blowtorch)
+  weld.mp3: BigSoundBank #0952, CC0 (MIG welder)
+  whoomp.mp3: BigSoundBank #1340, CC0 (gasoline fire catching)
+  whoosh1.mp3: BigSoundBank #1796, CC0 (rope whoosh)
+  whoosh2.mp3: BigSoundBank #1801, CC0 (metal tube whoosh)
+  whoosh3.mp3: BigSoundBank #0573, CC0 (sword/arrow whoosh)
+  wrench.mp3: BigSoundBank #0964, CC0 (impact wrench)
+  zap1.mp3: BigSoundBank #0134, CC0 (electric shock from a speaker)
+  zap2.mp3: BigSoundBank #0134, CC0 (electric shock from a speaker)

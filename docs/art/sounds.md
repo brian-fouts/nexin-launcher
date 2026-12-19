@@ -31,6 +31,10 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 `holdem.t_drumroll` (virtual instrument), `e_trombone` on arcade and Hold'em and `holdem.t_kazoo`
 (CC BY 3.0: sounds may only be CC0 or Epidemic Sound).
 
+> **Since this inventory (step 3, 2026-12-19):** Of Fire and Fang's own 30 `ff_*` files (arcade-frontend, credited per
+> file in its CREDITS.txt, not played in game yet) are in `sounds.json` with a `review:` flag for the owner to hear on
+> /sounds. Every sfx folder's CREDITS.txt now has a "Per-file credits" block, which closes finding 2.
+
 ## Findings
 
 1. **More than the planned replace set.** Besides `sk2_*`, `ice_*`, `thud1`, `thud2`: `saucer` (BigSoundBank

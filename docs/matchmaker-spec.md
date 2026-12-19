@@ -1247,6 +1247,12 @@ columns, Tower Defense recipes, final live review. What's next bullet (Nexin) "S
    file named in its folder's `CREDITS.txt`; `harpy_shriek` byte-identical; ids unique; game names from a known
    list; hash matches the file; reports every mismatch, not just the first (C2). Run in `deploy.sh` before the lock
    for the four frontends, like `test_shared_art.sh`, + case in `test_deploy.sh` (C3). Nothing to deploy yet.
+   *Done 2026-12-19 (game-dev): C4 = data in `sounds.json` (`{ games, sounds }`, read by node directly). 173 entries:
+   the 143 of the inventory + Of Fire and Fang's 30 `ff_*` files (on disk since art step 11 task 3, not yet played),
+   which carry `review:` (new sounds, per the OK flow); 40 "To be replaced". Games list checked against
+   `arcade/catalog.py` + Checkers, Hold'em, Tower Defense; sounds no game plays get a "Not played by any game" group.
+   Every sfx folder's CREDITS.txt has a "Per-file credits" block (one line per file); the check allows CC0 or exactly
+   "Epidemic Sound (subscription)", and CC BY only on a "To be replaced" entry. `sounds_catalog_gate` in deploy.sh.*
 4. **game-dev, matchmaker-frontend: Sounds page live.** `Sounds.tsx`, route + nav in `App.tsx`, `artRef.ts`
    `ART_PAGES` += `sounds`. Tests: `Sounds.test.tsx` (every game group renders; play sets the `<audio>` src to the
    right URL and a second play stops the first; flagged rows show `Review` + bullets in the side list; a

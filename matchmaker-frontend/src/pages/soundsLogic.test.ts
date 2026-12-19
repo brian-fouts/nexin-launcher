@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest'
+import { artItem } from '../feedback/artRef'
+import { artRef, flaggedSounds, GAMES, groupByGame, SOUND_HOSTS, soundFromQuery, SOUNDS, soundUrl, UNUSED_GROUP, type Sound } from './soundsLogic'
+
+const live = { protocol: 'https:', hostname: 'matchmaker.loki-console.com' }
+const local = { protocol: 'http:', hostname: 'localhost' }
+const mk = (id: string, games: string[], extra: Partial<Sound> = {}): Sound => {
+  const [host, file] = id.split('.') as [Sound['host'], string]
+  return { id, file, host, games, name: file, usedFor: 'x', source: 'CC0', hash: 'abcd1234', ...extra }
+}
+
+describe('sound catalogue', () => {
+  it('lists every host file from the inventory (arcade 98 incl. Fang ff_*, Tower Defense 41, Hold\'em 34)', () => {
+    const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([98, 41, 34])
+    expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
+    for (const s of SOUNDS) {
+      expect(s.id).toBe(`${s.host}.${s.file}`)
+      expect(s.hash).toMatch(/^[0-9a-f]{8}$/)
+    }
+  })
+
+  it('knows every game, including Polar Pickup, Shroom World, Checkers and Of Fire and Fang', () => {
+    for (const g of ['Bling My Grunt', 'Bounty Hunters', 'Capture the Flag', 'Castle Squabble', 'Checkers', 'Chonk Sticks',
+      "Hold'em", 'Ice Shenanigans', 'Of Fire and Fang', 'Polar Pickup', 'Shroom World', 'Skimmer Skirmish', 'Tower Defense']) {
+      expect(GAMES).toContain(g)
+    }
+    for (const s of SOUNDS) for (const g of s.games) expect(GAMES).toContain(g)
+  })
+
+  it('Of Fire and Fang plays the arcade start gong', () => {
+    expect(SOUNDS.find((s) => s.id === 'arcade.gong')!.games).toContain('Of Fire and Fang')
+  })
+
+  it('every "To be replaced" has a reason; the planned set is marked', () => {
+    const replaced = SOUNDS.filter((s) => 'replace' in s)
+    for (const s of replaced) expect(s.replace!.trim()).not.toBe('')
+    expect(replaced).toHaveLength(40)
+    const ids = new Set(replaced.map((s) => s.id))
+    for (const id of ['arcade.thud1', 'arcade.thud2', 'towerdefense.thud1', 'towerdefense.thud2', 'arcade.sk2_belt',
+      'arcade.ice_die', 'arcade.e_trombone', 'holdem.e_trombone', 'holdem.t_kazoo']) expect(ids).toContain(id)
+    for (const s of SOUNDS.filter((x) => /^(sk2|ice)_/.test(x.file))) expect(ids).toContain(s.id)
+  })
+
+  it('CC BY sounds are only ever ones marked "To be replaced"', () => {
+    for (const s of SOUNDS.filter((x) => /\bCC BY\b/.test(x.source))) expect(s.replace).toBeTruthy()
+  })
+
+  it('pinned: the sounds waiting for review (the new Of Fire and Fang set); an OK removes the id here', () => {
+    expect(flaggedSounds().map((s) => s.id).sort()).toEqual(
+      ('ff_amb_day ff_amb_night ff_arrow_body ff_arrow_ground ff_arrow_wood ff_batter ff_bear ff_bell ff_boar ff_bow_loose '
+        + 'ff_build ff_burn ff_chop ff_claw ff_dawn ff_deer ff_dusk ff_fall ff_feed ff_fire_catch ff_fire_loop ff_hiss '
+        + 'ff_hit_body ff_hurt ff_stone ff_swing ff_torch ff_wall_break ff_water ff_wolf').split(' ').map((f) => `arcade.${f}`).sort())
+    for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
+  })
+
+  it('a flag shows in flaggedSounds and is gone once review is removed', () => {
+    const s = mk('arcade.a', ['Chonk Sticks'], { review: ['new sound'] })
+    expect(flaggedSounds([s])).toEqual([s])
+    const { review: _r, ...ok } = s
+    expect(flaggedSounds([ok])).toEqual([])
+  })
+})
+
+describe('groupByGame', () => {
+  const a = mk('arcade.zap', ['Chonk Sticks', 'Bounty Hunters'])
+  const b = mk('arcade.anvil', ['Chonk Sticks'])
+  const c = mk('arcade.thud', ['Chonk Sticks'], { replace: 'owner wants it gone' })
+  const d = mk('arcade.yell', ['Chonk Sticks'], { review: ['new'] })
+  const e = mk('arcade.kiss', [])
+  const groups = groupByGame([a, b, c, d, e], ['Bounty Hunters', 'Checkers', 'Chonk Sticks'])
+
+  it('one group per game in order, a sound in every game it is used in, empty games kept', () => {
+    expect(groups.map((g) => g.game)).toEqual(['Bounty Hunters', 'Checkers', 'Chonk Sticks', UNUSED_GROUP])
+    expect(groups[0].sounds).toEqual([a])
+    expect(groups[1].sounds).toEqual([])
+  })
+
+  it('flagged first, then to be replaced, then by name', () => {
+    expect(groups[2].sounds.map((s) => s.file)).toEqual(['yell', 'thud', 'anvil', 'zap'])
+  })
+
+  it('sounds no game plays get their own group, and no group without them', () => {
+    expect(groups[3].sounds).toEqual([e])
+    expect(groupByGame([a], ['Bounty Hunters']).map((g) => g.game)).toEqual(['Bounty Hunters'])
+  })
+
+  it('the real catalogue: every file appears in at least one group', () => {
+    const seen = new Set(groupByGame().flatMap((g) => g.sounds.map((s) => s.id)))
+    expect(seen.size).toBe(SOUNDS.length)
+    expect(groupByGame().find((g) => g.game === 'Checkers')!.sounds).toEqual([])
+  })
+})
+
+describe('soundUrl', () => {
+  const s = (host: Sound['host']) => ({ host, file: 'boom1', hash: '0a1b2c3d' })
+  it.each([['arcade', 5300], ['towerdefense', 5180], ['holdem', 5200]] as const)('%s: live game host and local dev port', (host, port) => {
+    expect(soundUrl(s(host), live)).toBe(`https://${host}.loki-console.com/sfx/boom1.mp3?v=0a1b2c3d`)
+    expect(soundUrl(s(host), local)).toBe(`http://localhost:${port}/sfx/boom1.mp3?v=0a1b2c3d`)
+  })
+
+  it('every catalogue URL points at one of the three game hosts with its hash', () => {
+    const hosts = new Set(Object.values(SOUND_HOSTS).map((h) => `${h.sub}.loki-console.com`))
+    for (const x of SOUNDS) {
+      const u = new URL(soundUrl(x, live))
+      expect(hosts.has(u.host)).toBe(true)
+      expect(u.searchParams.get('v')).toBe(x.hash)
+    }
+  })
+
+  it('an unknown host in the data still only maps to a fixed host (X2)', () => {
+    expect(new URL(soundUrl({ host: 'evil.com' as Sound['host'], file: 'a', hash: '1' }, live)).host).toBe('arcade.loki-console.com')
+  })
+})
+
+describe('soundFromQuery and artRef', () => {
+  it('opens a known id and ignores an unknown one (X1)', () => {
+    expect(soundFromQuery('?sound=holdem.turn')!.id).toBe('holdem.turn')
+    expect(soundFromQuery('?sound=nope.x')).toBeNull()
+    expect(soundFromQuery('?sound=<script>')).toBeNull()
+    expect(soundFromQuery('')).toBeNull()
+  })
+
+  it('art feedback on a sound: page sounds, item = the id in the server charset', () => {
+    expect(artRef({ id: 'towerdefense.boom1' })).toEqual({ page: 'sounds', item: 'towerdefense.boom1', view: '' })
+    for (const x of SOUNDS) expect(artItem(x.id)).toBe(x.id)
+  })
+})

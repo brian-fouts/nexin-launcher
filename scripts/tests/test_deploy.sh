@@ -275,4 +275,17 @@ rm -f "$T/sa.ran"; SHARED_ART_TEST="$T/sa-ok.sh" shared_art_gate matchmaker-fron
 check "shared copies: run once per deploy" 1 "$(wc -l < "$T/sa.ran" | tr -d ' ')"
 check "main: the shared-copy gate runs before the tests and the lock, and exits" 1 "$(sed -n '/^main()/,/^}/p' "$DIR/deploy.sh" | awk '/shared_art_gate "\$@" \|\| exit 1/ { g = NR } /phase tests/ { t = NR } /acquire_lock/ && !l { l = NR } END { print (g && t && l && g < t && g < l) }')"
 
+# Sounds page C3: the sound catalogue check gates the four frontends' deploys, before the lock
+printf '#!/usr/bin/env bash\necho "FAIL holdem-frontend/public/sfx/e9.mp3 is not in sounds.json"; exit 1\n' > "$T/sc-fail.sh"
+printf '#!/usr/bin/env bash\necho ok; echo ran >> "%s"\n' "$T/sc.ran" > "$T/sc-ok.sh"; chmod +x "$T/sc-fail.sh" "$T/sc-ok.sh"
+for svc in matchmaker-frontend arcade-frontend tower-defense-frontend holdem-frontend; do
+  SOUNDS_CATALOG_TEST="$T/sc-fail.sh" sounds_catalog_gate arcade-backend "$svc" > /dev/null 2>&1; check "sound catalogue: a FAIL stops a $svc deploy" 1 $?
+done
+out=$(SOUNDS_CATALOG_TEST="$T/sc-fail.sh" sounds_catalog_gate holdem-frontend 2>&1); check "sound catalogue: the mismatch is named" 1 "$(grep -c 'e9.mp3 is not in sounds.json' <<< "$out")"
+SOUNDS_CATALOG_TEST="$T/sc-fail.sh" sounds_catalog_gate arcade-backend game-frontend matchmaker-backend > /dev/null 2>&1; check "sound catalogue: not run for other services" 0 $?
+rm -f "$T/sc.ran"; SOUNDS_CATALOG_TEST="$T/sc-ok.sh" sounds_catalog_gate matchmaker-frontend arcade-frontend holdem-frontend > /dev/null 2>&1; check "sound catalogue: a pass goes on" 0 $?
+check "sound catalogue: run once per deploy" 1 "$(wc -l < "$T/sc.ran" | tr -d ' ')"
+check "main: the sound catalogue gate runs before the tests and the lock, and exits" 1 "$(sed -n '/^main()/,/^}/p' "$DIR/deploy.sh" | awk '/sounds_catalog_gate "\$@" \|\| exit 1/ { g = NR } /phase tests/ { t = NR } /acquire_lock/ && !l { l = NR } END { print (g && t && l && g < t && g < l) }')"
+(cd "$DIR/.." && node scripts/tests/test_sounds_catalog.mjs --root . > /dev/null 2>&1); check "sound catalogue: the real check passes on this tree" 0 $?
+
 (( fails == 0 )) && echo "all ok" || { echo "$fails failed"; exit 1; }

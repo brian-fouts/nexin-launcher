@@ -17,3 +17,40 @@ CC BY 3.0 (attribution required):
 
 Cards and chips: Kenney "Boardgame Pack", CC0 1.0 - https://kenney.nl/assets/boardgame-pack
 Card backs, table, dealer button and the logo: Nexin's own.
+
+Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
+only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
+  chat.mp3: Kenney "Casino Audio" chip-lay-1, CC0
+  check.mp3: Kenney "Casino Audio" card-place-3, CC0
+  chips1.mp3: Kenney "Casino Audio" chips-stack-1, CC0
+  chips2.mp3: Kenney "Casino Audio" chips-stack-3, CC0
+  chipsbig.mp3: Kenney "Casino Audio" chips-handle-3, CC0
+  deal1.mp3: Kenney "Casino Audio" card-slide-1, CC0
+  deal2.mp3: Kenney "Casino Audio" card-slide-3, CC0
+  e_boing.mp3: BigSoundBank #2277, CC0 (harp cartoon boing)
+  e_burp.mp3: BigSoundBank #1707, CC0 (burp)
+  e_cheer.mp3: BigSoundBank #0020, CC0 (applause, 300 people)
+  e_clap.mp3: BigSoundBank #0812, CC0 (applause, 25-50 people)
+  e_fart.mp3: BigSoundBank #0111, CC0 (flatulence)
+  e_gasp.mp3: BigSoundBank #3534, CC0 (surprise exclamation)
+  e_gg.mp3: BigSoundBank #1926, CC0 (boxing bell)
+  e_kiss.mp3: BigSoundBank #2196, CC0 (kiss)
+  e_laugh.mp3: BigSoundBank #2100, CC0 (delirious laughter)
+  e_moneyrain.mp3: BigSoundBank #0193, CC0 (coins falling)
+  e_rimshot.mp3: BigSoundBank #0433, CC0 (drum fill for a joke)
+  e_trombone.mp3: "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0
+  flip.mp3: Kenney "Casino Audio" card-place-1, CC0
+  fold.mp3: Kenney "Casino Audio" card-shove-2, CC0
+  level.mp3: BigSoundBank #2115, CC0 (one bell ring)
+  shuffle.mp3: Kenney "Casino Audio" card-shuffle, CC0
+  t_clock.mp3: BigSoundBank #1567, CC0 (grandfather clock)
+  t_crickets.mp3: BigSoundBank #1020, CC0 (field cricket)
+  t_drumroll.mp3: BigSoundBank #2401, CC0 (snare drum roll)
+  t_foghorn.mp3: BigSoundBank #1048, CC0 (gas fog horn)
+  t_kazoo.mp3: "KazooA" by NoiseCollector, Wikimedia Commons, CC BY 3.0
+  t_musicbox.mp3: BigSoundBank #1867, CC0 (music box)
+  t_oogah.mp3: BigSoundBank #2541, CC0 (oogah horn)
+  t_rooster.mp3: BigSoundBank #0104, CC0 (rooster)
+  t_snore.mp3: BigSoundBank #0170, CC0 (snoring)
+  t_yawn.mp3: BigSoundBank #1406, CC0 (yawn)
+  turn.mp3: BigSoundBank #1867, CC0 (one music-box note, C)

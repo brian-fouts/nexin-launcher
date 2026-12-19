@@ -1,0 +1,241 @@
+#!/usr/bin/env node
+// The launcher's sound catalogue (matchmaker-frontend/src/pages/sounds.json, the /sounds page, docs/matchmaker-spec.md
+// §16 step 3, docs/tech/sounds-page.md C1-C4, S6) must match the sound files the games ship. Each frontend's Docker
+// build and vitest see only their own folder, so this host-side check ties them together. Node only: no Docker, no
+// network, no npm packages, no build (C4: the data is a .json file read directly). Reports every mismatch (C2):
+//   - every mp3 in arcade / tower-defense / holdem `public/sfx` is an entry, and every entry's file exists
+//   - the launcher's own `public/sfx` holds only harpy_shriek.mp3, byte-identical to the arcade file
+//   - every name in arcade-frontend/src/audio.ts `FILES` is an arcade entry
+//   - ids are `<host>.<file>` and unique; hosts are the three game hosts; `hash` = first 8 hex of the file's sha256
+//   - the game list = the arcade catalogue's game names (arcade-backend/arcade/catalog.py) + Checkers, Hold'em, Tower
+//     Defense; every entry's games are in it
+//   - every `replace` has a reason; every `review` is a list of plain bullets
+//   - every file has one line in its folder's CREDITS.txt "Per-file credits" block. Allowed sound credits: CC0, or
+//     exactly `Epidemic Sound (subscription)` (owner 2026-12-19). A CC BY credit passes only on an entry marked
+//     "To be replaced" (replace); anything else fails.
+// Usage: node scripts/tests/test_sounds_catalog.mjs [--root <repo>]   (no --root: self-tests on fixtures, then the repo)
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const HOST_DIRS = { arcade: 'arcade-frontend', towerdefense: 'tower-defense-frontend', holdem: 'holdem-frontend' }
+export const OTHER_GAMES = ['Checkers', "Hold'em", 'Tower Defense'] // not in the arcade catalogue
+const LAUNCHER_SFX = 'matchmaker-frontend/public/sfx'
+const LAUNCHER_COPIES = ['harpy_shriek'] // byte copies of arcade files (the Menagerie plays it)
+export const EPIDEMIC = 'Epidemic Sound (subscription)'
+const CREDIT_HEAD = /^Per-file credits\b/
+const CREDIT_LINE = /^ {2}([A-Za-z0-9_-]+)\.mp3: (.+)$/
+
+const replaced = (s) => typeof s?.replace === 'string' && s.replace.trim() !== ''
+const sha8 = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 8)
+const mp3s = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4)).sort() : [])
+
+/** 'cc0' | 'epidemic' | 'ccby' | null for one credit line's text. */
+export function licenceOf(credit) {
+  if (credit.trim() === EPIDEMIC) return 'epidemic'
+  if (/\bCC BY-(NC|ND|SA)\b/.test(credit)) return null
+  if (/\bCC0\b/.test(credit)) return 'cc0'
+  if (/\bCC BY \d/.test(credit)) return 'ccby'
+  return null
+}
+
+/** The "Per-file credits" block of a CREDITS.txt: file -> list of credit texts (a file named twice has two). */
+export function perFileCredits(text) {
+  const out = new Map()
+  let inBlock = false
+  for (const line of text.split('\n')) {
+    if (CREDIT_HEAD.test(line)) { inBlock = true; continue }
+    if (!inBlock) continue
+    if (!line.trim()) { inBlock = false; continue }
+    const m = CREDIT_LINE.exec(line)
+    if (!m) continue // the block heading's wrapped second line
+    out.set(m[1], [...(out.get(m[1]) ?? []), m[2]])
+  }
+  return out
+}
+
+/** Every mismatch between the catalogue and the files under `root`, as plain lines (empty = all good). */
+export function checkCatalog(root) {
+  const bad = []
+  const p = (rel) => join(root, rel)
+  let data
+  try {
+    data = JSON.parse(readFileSync(p('matchmaker-frontend/src/pages/sounds.json'), 'utf8'))
+  } catch (e) {
+    return [`sounds.json unreadable: ${e.message}`]
+  }
+  const sounds = Array.isArray(data.sounds) ? data.sounds : []
+  if (!Array.isArray(data.sounds)) bad.push('sounds.json has no "sounds" list')
+
+  // the game list comes from the code
+  const catalog = readFileSync(p('arcade-backend/arcade/catalog.py'), 'utf8')
+  const arcadeGames = [...catalog.matchAll(/GameSpec\(\s*"[^"]+",\s*"([^"]+)"/g)].map((m) => m[1])
+  if (!arcadeGames.length) bad.push('arcade-backend/arcade/catalog.py: no GameSpec names found')
+  const known = new Set([...arcadeGames, ...OTHER_GAMES])
+  const listed = new Set(Array.isArray(data.games) ? data.games : [])
+  for (const g of known) if (!listed.has(g)) bad.push(`games list misses "${g}" (a game in the code)`)
+  for (const g of listed) if (!known.has(g)) bad.push(`games list has "${g}", not a game in the code`)
+  if (Array.isArray(data.games) && new Set(data.games).size !== data.games.length) bad.push('games list has a duplicate')
+
+  const ids = new Set()
+  const byHost = { arcade: new Map(), towerdefense: new Map(), holdem: new Map() }
+  for (const [i, s] of sounds.entries()) {
+    const at = `sounds[${i}] ${s?.id ?? '?'}`
+    if (!s || typeof s !== 'object') { bad.push(`${at}: not an object`); continue }
+    if (ids.has(s.id)) bad.push(`${at}: duplicate id`)
+    ids.add(s.id)
+    if (!(s.host in HOST_DIRS)) { bad.push(`${at}: unknown host "${s.host}"`); continue }
+    if (s.id !== `${s.host}.${s.file}`) bad.push(`${at}: id is not "${s.host}.${s.file}"`)
+    for (const k of ['file', 'name', 'usedFor', 'source']) {
+      if (typeof s[k] !== 'string' || !s[k].trim()) bad.push(`${at}: empty "${k}"`)
+    }
+    if (!Array.isArray(s.games)) bad.push(`${at}: games is not a list`)
+    else for (const g of s.games) if (!known.has(g)) bad.push(`${at}: unknown game "${g}"`)
+    if ('replace' in s && (typeof s.replace !== 'string' || !s.replace.trim())) bad.push(`${at}: replace has no reason`)
+    if ('review' in s && (!Array.isArray(s.review) || !s.review.length || s.review.some((b) => typeof b !== 'string' || !b.trim()))) {
+      bad.push(`${at}: review must be a list of non-empty bullets`)
+    }
+    if (/\bCC BY\b/.test(s.source ?? '') && !replaced(s)) bad.push(`${at}: CC BY source without "To be replaced"`)
+    byHost[s.host].set(s.file, s)
+    const f = p(`${HOST_DIRS[s.host]}/public/sfx/${s.file}.mp3`)
+    if (!existsSync(f)) { bad.push(`${at}: file ${HOST_DIRS[s.host]}/public/sfx/${s.file}.mp3 is missing`); continue }
+    const h = sha8(readFileSync(f))
+    if (s.hash !== h) bad.push(`${at}: hash ${s.hash} does not match the file (${h})`)
+  }
+
+  // every shipped file is listed and credited
+  for (const [host, dir] of Object.entries(HOST_DIRS)) {
+    const sfx = `${dir}/public/sfx`
+    const files = mp3s(p(sfx))
+    for (const f of files) if (!byHost[host].has(f)) bad.push(`${sfx}/${f}.mp3 is not in sounds.json`)
+    bad.push(...checkCredits(p, sfx, files, (f) => byHost[host].get(f)))
+  }
+  const launcher = mp3s(p(LAUNCHER_SFX))
+  for (const f of launcher) {
+    if (!LAUNCHER_COPIES.includes(f)) { bad.push(`${LAUNCHER_SFX}/${f}.mp3: the launcher holds only copies of game files`); continue }
+    const orig = p(`arcade-frontend/public/sfx/${f}.mp3`)
+    if (!existsSync(orig) || !readFileSync(orig).equals(readFileSync(p(`${LAUNCHER_SFX}/${f}.mp3`)))) {
+      bad.push(`${LAUNCHER_SFX}/${f}.mp3 is not byte-identical to arcade-frontend/public/sfx/${f}.mp3`)
+    }
+  }
+  bad.push(...checkCredits(p, LAUNCHER_SFX, launcher, (f) => byHost.arcade.get(f)))
+
+  // the arcade's preloaded list
+  const audio = readFileSync(p('arcade-frontend/src/audio.ts'), 'utf8')
+  const start = audio.indexOf('export const FILES')
+  if (start < 0) bad.push('arcade-frontend/src/audio.ts: no FILES list')
+  else {
+    const list = audio.slice(start, audio.indexOf('];', start))
+    for (const m of list.matchAll(/"([A-Za-z0-9_-]+)"/g)) {
+      if (!byHost.arcade.has(m[1])) bad.push(`arcade FILES "${m[1]}" is not in sounds.json`)
+    }
+  }
+  return bad
+}
+
+function checkCredits(p, sfx, files, entryOf) {
+  const bad = []
+  const path = p(`${sfx}/CREDITS.txt`)
+  if (!existsSync(path)) return files.length ? [`${sfx}/CREDITS.txt is missing`] : []
+  const credits = perFileCredits(readFileSync(path, 'utf8'))
+  for (const f of files) {
+    const lines = credits.get(f) ?? []
+    if (!lines.length) { bad.push(`${sfx}/CREDITS.txt names no ${f}.mp3 (add "  ${f}.mp3: <source>, CC0" under Per-file credits)`); continue }
+    if (lines.length > 1) bad.push(`${sfx}/CREDITS.txt names ${f}.mp3 ${lines.length} times`)
+    const lic = licenceOf(lines[0])
+    if (!lic) bad.push(`${sfx}/CREDITS.txt ${f}.mp3: not an allowed sound credit (CC0 or exactly "${EPIDEMIC}"): ${lines[0]}`)
+    else if (lic === 'ccby' && !replaced(entryOf(f))) bad.push(`${sfx}/CREDITS.txt ${f}.mp3: CC BY is not an allowed sound licence (only on a sound marked "To be replaced")`)
+  }
+  for (const f of credits.keys()) if (!files.includes(f)) bad.push(`${sfx}/CREDITS.txt credits ${f}.mp3, which is not in the folder`)
+  return bad
+}
+
+// ------------------------------------------------------------------------------------------------- self-tests
+const ARCADE_CREDITS = 'Arcade sounds.\n\nPer-file credits (checked):\n  a1.mp3: BigSoundBank #1, CC0 (thing)\n  sad.mp3: "Sad" by X, CC BY 3.0\n'
+function fixture(over = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'sounds-catalog-'))
+  const w = (rel, body) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), body) }
+  const files = { 'arcade-frontend/public/sfx/a1.mp3': 'A1', 'arcade-frontend/public/sfx/sad.mp3': 'SAD',
+    'arcade-frontend/public/sfx/harpy_shriek.mp3': 'HARPY', 'tower-defense-frontend/public/sfx/t1.mp3': 'T1',
+    'holdem-frontend/public/sfx/e1.mp3': 'E1', 'matchmaker-frontend/public/sfx/harpy_shriek.mp3': 'HARPY', ...over.files }
+  for (const [rel, body] of Object.entries(files)) if (body !== null) w(rel, body)
+  const h = (rel) => sha8(Buffer.from(files[rel] ?? ''))
+  const sounds = [
+    { id: 'arcade.a1', file: 'a1', host: 'arcade', games: ['Game One'], name: 'a1', usedFor: 'x', source: 'CC0', hash: h('arcade-frontend/public/sfx/a1.mp3') },
+    { id: 'arcade.sad', file: 'sad', host: 'arcade', games: [], name: 'sad', usedFor: 'x', source: 'CC BY 3.0', hash: h('arcade-frontend/public/sfx/sad.mp3'), replace: 'CC BY' },
+    { id: 'arcade.harpy_shriek', file: 'harpy_shriek', host: 'arcade', games: ['Game One'], name: 'h', usedFor: 'x', source: 'CC0', hash: sha8(Buffer.from('HARPY')) },
+    { id: 'towerdefense.t1', file: 't1', host: 'towerdefense', games: ['Tower Defense'], name: 't1', usedFor: 'x', source: 'CC0', hash: h('tower-defense-frontend/public/sfx/t1.mp3') },
+    { id: 'holdem.e1', file: 'e1', host: 'holdem', games: ["Hold'em"], name: 'e1', usedFor: 'x', source: 'Epidemic', hash: h('holdem-frontend/public/sfx/e1.mp3') },
+  ]
+  const data = { games: ['Game One', 'Checkers', "Hold'em", 'Tower Defense'], sounds: over.sounds ? over.sounds(sounds) : sounds }
+  w('matchmaker-frontend/src/pages/sounds.json', JSON.stringify(over.data ? over.data(data) : data))
+  w('arcade-backend/arcade/catalog.py', over.catalog ?? 'GAMES = [\n    GameSpec("game-one", "Game One", "one", (1, 2), []),\n]\n')
+  w('arcade-frontend/src/audio.ts', over.audio ?? 'export const FILES = ["a1", "sad",\n  "harpy_shriek"];\n')
+  w('arcade-frontend/public/sfx/CREDITS.txt', over.arcadeCredits ?? ARCADE_CREDITS + '  harpy_shriek.mp3: Owl, CC0\n')
+  w('tower-defense-frontend/public/sfx/CREDITS.txt', 'TD.\n\nPer-file credits:\n  t1.mp3: BigSoundBank #2, CC0\n')
+  w('holdem-frontend/public/sfx/CREDITS.txt', over.holdemCredits ?? `Holdem.\n\nPer-file credits:\n  e1.mp3: ${EPIDEMIC}\n`)
+  w('matchmaker-frontend/public/sfx/CREDITS.txt', 'Launcher.\n\nPer-file credits:\n  harpy_shriek.mp3: Owl, CC0\n')
+  return root
+}
+
+function selfTest() {
+  let fails = 0
+  const expect = (what, over, wanted) => {
+    const root = fixture(over)
+    const got = checkCatalog(root)
+    rmSync(root, { recursive: true, force: true })
+    const ok = wanted.length ? wanted.every((w) => got.some((g) => g.includes(w))) && got.length === wanted.length : !got.length
+    console.log(`${ok ? 'ok  ' : 'FAIL'} self-test: ${what}`)
+    if (!ok) { fails++; console.log(`  wanted: ${JSON.stringify(wanted)}\n  got:    ${JSON.stringify(got)}`) }
+  }
+  const edit = (id, f) => (ss) => ss.map((s) => (s.id === id ? f({ ...s }) : s))
+  expect('a consistent catalogue passes (CC BY on a "To be replaced" entry, Epidemic credit)', {}, [])
+  expect('an mp3 on disk that is not listed', { files: { 'holdem-frontend/public/sfx/e2.mp3': 'E2' } },
+    ['e2.mp3 is not in sounds.json', 'names no e2.mp3'])
+  expect('an entry whose file is missing', { files: { 'tower-defense-frontend/public/sfx/t1.mp3': null } },
+    ['t1.mp3 is missing', 'credits t1.mp3, which is not in the folder'])
+  expect('a hash that does not match its file', { sounds: edit('arcade.a1', (s) => ({ ...s, hash: '00000000' })) }, ['hash 00000000 does not match'])
+  expect('a duplicate id', { sounds: (ss) => [...ss, ss[0]] }, ['duplicate id'])
+  expect('an unknown game', { sounds: edit('arcade.a1', (s) => ({ ...s, games: ['Menagerie'] })) }, ['unknown game "Menagerie"'])
+  expect('the games list must match the code', { catalog: 'GameSpec("x", "Game One", "o", (1, 2), [])\nGameSpec("y", "Game Two", "t", (1, 2), [])\n' },
+    ['misses "Game Two"'])
+  expect('an empty replace reason', { sounds: edit('arcade.sad', (s) => ({ ...s, replace: ' ' })) },
+    ['replace has no reason', 'CC BY source without', 'CC BY is not an allowed sound licence'])
+  expect('CC BY credit on a kept sound fails', { sounds: edit('arcade.sad', (s) => { delete s.replace; return s }) },
+    ['CC BY source without', 'CC BY is not an allowed sound licence'])
+  expect('a file not named in CREDITS', { arcadeCredits: ARCADE_CREDITS }, ['names no harpy_shriek.mp3'])
+  expect('a credit that is neither CC0 nor the exact Epidemic text', { holdemCredits: 'H.\n\nPer-file credits:\n  e1.mp3: Epidemic Sound\n' },
+    ['e1.mp3: not an allowed sound credit'])
+  expect('a CC BY-NC credit fails even when replaced', { arcadeCredits: ARCADE_CREDITS.replace('CC BY 3.0', 'CC BY-NC 3.0') + '  harpy_shriek.mp3: Owl, CC0\n' },
+    ['sad.mp3: not an allowed sound credit'])
+  expect('the launcher copy must be byte-identical', { files: { 'matchmaker-frontend/public/sfx/harpy_shriek.mp3': 'OTHER' } },
+    ['not byte-identical'])
+  expect('an arcade FILES name must be listed', { audio: 'export const FILES = ["a1", "gone"];\n' }, ['FILES "gone"'])
+  expect('review must be non-empty bullets; a flag and its removal both pass',
+    { sounds: edit('arcade.a1', (s) => ({ ...s, review: [] })) }, ['review must be a list'])
+  expect('a review flag with bullets passes', { sounds: edit('arcade.a1', (s) => ({ ...s, review: ['new sound'] })) }, [])
+  expect('every mismatch is reported, not just the first',
+    { sounds: (ss) => ss.map((s) => ({ ...s, hash: 'ffffffff' })) }, ss5('does not match'))
+  return fails
+}
+const ss5 = (w) => Array(5).fill(w)
+
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]
+if (isMain) {
+  const t0 = Date.now()
+  const ri = process.argv.indexOf('--root')
+  let fails = 0
+  if (ri < 0) fails += selfTest()
+  const root = ri >= 0 ? process.argv[ri + 1] : join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+  const bad = checkCatalog(root)
+  for (const b of bad) console.log(`FAIL ${b}`)
+  if (!bad.length) {
+    const n = JSON.parse(readFileSync(join(root, 'matchmaker-frontend/src/pages/sounds.json'), 'utf8')).sounds.length
+    console.log(`ok   sounds.json: ${n} sounds match the files, CREDITS and the game list`)
+  }
+  fails += bad.length
+  console.log(`${fails ? `${fails} failed` : 'all ok'} (${Date.now() - t0} ms)`)
+  process.exit(fails ? 1 : 0)
+}

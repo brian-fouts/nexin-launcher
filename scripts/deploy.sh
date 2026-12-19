@@ -118,6 +118,24 @@ shared_art_gate() {
   done
 }
 
+# Sounds page (docs/tech/sounds-page.md C1-C3): the launcher's sound catalogue (sounds.json) must match every game's
+# sfx files, hashes and per-file credits before a frontend that ships sounds deploys: test_sounds_catalog.mjs (node, no
+# Docker, < 2 s) runs before the lock for the four frontends; a FAIL stops the deploy and lists every mismatch.
+sounds_catalog_gate() {
+  local s log
+  for s in "$@"; do
+    case "$s" in
+      matchmaker-frontend|arcade-frontend|tower-defense-frontend|holdem-frontend)
+        echo "== sound catalogue (scripts/tests/test_sounds_catalog.mjs)"
+        log=$(mktemp)
+        ${SOUNDS_CATALOG_TEST:-node scripts/tests/test_sounds_catalog.mjs} > "$log" 2>&1 && { rm -f "$log"; return 0; }
+        grep '^FAIL' "$log" >&2; rm -f "$log"
+        echo "sound catalogue out of date: deploy stopped (fix matchmaker-frontend/src/pages/sounds.json or CREDITS.txt, re-run node scripts/tests/test_sounds_catalog.mjs)" >&2
+        return 1 ;;
+    esac
+  done
+}
+
 # ------------------------------------------------------------------------------------- release-based services
 release_template() { echo "infra/k8s/$(namespace_for "$1")/$1.release.yaml"; }  # relative to the deploy tree
 release_file() { echo "infra/k8s/$(namespace_for "$1")/$1-releases.yaml"; }
@@ -533,6 +551,7 @@ main() {
   TESTED_SHA=$(git rev-parse --short=12 HEAD)
   echo "== deploying origin/main $TESTED_SHA from a clean worktree ($ROOT)"
   shared_art_gate "$@" || exit 1
+  sounds_catalog_gate "$@" || exit 1
   if [[ "${SKIP_TESTS:-0}" != 1 ]]; then
     phase tests
     for s in "$@"; do echo "== test $s"; run $(tests_for "$s"); done

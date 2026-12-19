@@ -5,3 +5,7 @@ harpy_shriek (Castle Squabble Harpy shriek, art step 11, 2026-12-14):
   CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
   One screech cut, high-passed at 350 Hz, low-passed at 9 kHz, pitched down 4 semitones (slowed to 0.79x),
   3 ms fade-in, 0.25 s fade-out, mono 44.1 kHz, loudness-normalized to -16 LUFS.
+
+Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
+only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
+  harpy_shriek.mp3: "Owl Screeches" by Yacob_l (Freesound 397690), CC0 (byte copy of the arcade file)

@@ -90,3 +90,104 @@ file: cut, 60 Hz high-pass, low-passed (1.8-3.6 kHz), mono 44.1 kHz, mastered to
   ff_amb_night.mp3 (loop, 14.00 s): "Forest At Night Ambience" by fribergmusic2024, https://freesound.org/people/fribergmusic2024/sounds/719558/ (from 2.00 s, -10 dB); "Forest Wind Birds Tree Mastered" by szegvari, https://freesound.org/people/szegvari/sounds/520537/ (from 0.30 s, +6 dB, low-passed at 650 Hz: wind only, the birds cut)
   ff_dawn.mp3 (3.00 s): "Rooster crow" by jsbarrett, https://freesound.org/people/jsbarrett/sounds/200339/ (from 1.25 s)
   ff_dusk.mp3 (6.00 s): "Cooper Creek 20160313_014852 solitary wolf howl very clear.wav" by betchkal, https://freesound.org/people/betchkal/sounds/500646/ (from 0.80 s)
+
+Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
+only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
+  anvil.mp3: BigSoundBank #3589, CC0 (anvil)
+  beam.mp3: OpenGameArt "150 Combat Sound Effects" 02_combat_ranged/Laser Beam 4, CC0
+  boom1.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_002, CC0
+  boom2.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_000, CC0
+  boom3.mp3: BigSoundBank #1023, CC0 (distant explosion)
+  bubbles.mp3: BigSoundBank #1074, CC0 (bubbles, mouth)
+  chips1.mp3: Kenney "Casino Audio" chips-stack-1, CC0
+  chips2.mp3: Kenney "Casino Audio" chips-stack-3, CC0
+  e_boing.mp3: BigSoundBank #2277, CC0 (harp cartoon boing)
+  e_cheer.mp3: BigSoundBank #0020, CC0 (applause, 300 people)
+  e_gasp.mp3: BigSoundBank #3534, CC0 (surprise exclamation)
+  e_kiss.mp3: BigSoundBank #2196, CC0 (kiss)
+  e_moneyrain.mp3: BigSoundBank #0193, CC0 (coins falling)
+  e_rimshot.mp3: BigSoundBank #0433, CC0 (drum fill for a joke)
+  e_trombone.mp3: "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0
+  ff_amb_day.mp3: "Forest Wind Birds Tree Mastered" by szegvari (Freesound), CC0
+  ff_amb_night.mp3: "Forest At Night Ambience" by fribergmusic2024; "Forest Wind Birds Tree Mastered" by szegvari (Freesound), CC0
+  ff_arrow_body.mp3: "body_hit.wav" by insanity54 (Freesound), CC0
+  ff_arrow_ground.mp3: "Stick into soft dirt.wav" by worthahep88 (Freesound), CC0
+  ff_arrow_wood.mp3: "ARROW_WOOD_IMPACT_SINGLE_ARCHERY_01" by JoeDinesSound (Freesound), CC0
+  ff_batter.mp3: "door wood old heavy kick open good impact 1 with rattle 1 without.wav" by kyles; "Wood Creak Single V10" by Rudmer_Rotteveel (Freesound), CC0
+  ff_bear.mp3: "Bear Angry Growl" by celldroid (Freesound), CC0
+  ff_bell.mp3: "bec low bell solo.wav" by HMTSCCSound (Freesound), CC0
+  ff_boar.mp3: "Pig_Grunts_Snorts_Breathing_Hackney_City_Farm.wav" by tompallant (Freesound), CC0
+  ff_bow_loose.mp3: "Arrow Loose and Flyby" by saturdaysoundguy (Freesound), CC0
+  ff_build.mp3: "wood hammer, gavel, knock, pound, jury, court.mp3" by JohnsonBrandEditing (Freesound), CC0
+  ff_burn.mp3: "In woodfire stove - Sizzling wood 5" by Sadiquecat (Freesound), CC0
+  ff_chop.mp3: "Axe chopping wood" by xkeril (Freesound), CC0
+  ff_claw.mp3: "Cloth Rips Multiple Fast" by Rudmer_Rotteveel; "Swinging staff whoosh (strong) 04.wav" by Nightflame (Freesound), CC0
+  ff_dawn.mp3: "Rooster crow" by jsbarrett (Freesound), CC0
+  ff_deer.mp3: "Deer barking.m4a" by Spamanator (Freesound), CC0
+  ff_dusk.mp3: "Cooper Creek 20160313_014852 solitary wolf howl very clear.wav" by betchkal (Freesound), CC0
+  ff_fall.mp3: "A body falling to the ground, with leaf crush" by Wigglesworth (Freesound), CC0
+  ff_feed.mp3: "Clothes Rustling 1" by WasabiWielder; "Male Gasp 2.wav" by jawbutch (Freesound), CC0
+  ff_fire_catch.mp3: "Waving Torch.wav" by spookymodem (Freesound), CC0
+  ff_fire_loop.mp3: "Fire Crackle and Flames 002" by TheWoodlandNomad (Freesound), CC0
+  ff_hiss.mp3: "cat hiss.wav" by patchytherat (Freesound), CC0
+  ff_hit_body.mp3: "Punch" by danlucaz (Freesound), CC0
+  ff_hurt.mp3: "Voice_AdultMale_PainGrunts_09.wav" by MrFossy (Freesound), CC0
+  ff_stone.mp3: "Pickaxe #2.wav" by abstraktgeneriert (Freesound), CC0
+  ff_swing.mp3: "Swinging staff whoosh (strong) 04.wav" by Nightflame (Freesound), CC0
+  ff_torch.mp3: "fire crackling loop.wav" by soundofsong (Freesound), CC0
+  ff_wall_break.mp3: "SFX_wood_cracking.wav" by EricsSoundschmiede (Freesound), CC0
+  ff_water.mp3: "bucket_splash.mp3" by minian89 (Freesound), CC0
+  ff_wolf.mp3: "Dog Growling Snarling Grumbling" by qubodup (Freesound), CC0
+  glass.mp3: BigSoundBank #0148, CC0 (glass burst)
+  gong.mp3: BigSoundBank #1482, CC0 (gong, soft mallet)
+  groan1.mp3: BigSoundBank #2111, CC0 (zombie growl)
+  groan2.mp3: BigSoundBank #2112, CC0 (zombie growl)
+  harpy_shriek.mp3: Freesound 397690 "Owl Screeches" by Yacob_l, CC0 (barn owl, cut, pitched down)
+  headshot.mp3: "The Free Firearm Sound Library" (OpenGameArt) CD/H_21P, CC0 (copy of TD cannon1)
+  ice1.mp3: BigSoundBank #2206, CC0 (cracking ice)
+  ice_boost.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_checkpoint.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_die.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_finish.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_gameover.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_level.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_milestone.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_out.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_pickup.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_revive.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  ice_teleport.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  level.mp3: BigSoundBank #2115, CC0 (one bell ring)
+  lowboom1.mp3: OpenGameArt "150 Combat Sound Effects" low_frequency_explosion_001, CC0
+  lowboom2.mp3: OpenGameArt "150 Combat Sound Effects" low_frequency_explosion_000, CC0
+  ratchet.mp3: BigSoundBank #0795, CC0 (large ratchet)
+  roar.mp3: BigSoundBank #0930, CC0 (blowtorch, loop)
+  sk2_belt.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_burst.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_capture.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_hit1.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_hit2.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_kill.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_laser1.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_laser2.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_laser3.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_obelisk.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_pen.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_portal.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_return.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_ric.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_seeker.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_seeker_hit.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_taken.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_toss.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  slime1.mp3: OpenGameArt "150 Combat Sound Effects" slime_000, CC0
+  splash1.mp3: BigSoundBank #1529, CC0 (stone into pond)
+  splash2.mp3: BigSoundBank #1531, CC0 (stone into pond)
+  thud1.mp3: BigSoundBank #2452, CC0 (body fall)
+  thud2.mp3: OpenGameArt "150 Combat Sound Effects" impact_punch_heavy_000, CC0
+  turn.mp3: BigSoundBank #1867, CC0 (one music-box note, C)
+  whoosh1.mp3: BigSoundBank #1796, CC0 (rope whoosh)
+  whoosh2.mp3: BigSoundBank #1801, CC0 (metal tube whoosh)
+  whoosh3.mp3: BigSoundBank #0573, CC0 (sword/arrow whoosh)
+  wrench.mp3: BigSoundBank #0964, CC0 (impact wrench)
+  zap1.mp3: BigSoundBank #0134, CC0 (electric shock from a speaker)
+  zap2.mp3: BigSoundBank #0134, CC0 (electric shock from a speaker)
