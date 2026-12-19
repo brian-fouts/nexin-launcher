@@ -444,6 +444,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-recast')).toMatchObject({ model: 'fang-soldier-recast', height: 2.19 })
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-recast')!.review).toBeUndefined() // owner OK'd the new look (2026-12-18)
     for (const id of ['fang-worker', 'fang-worker-girl']) expect(CHARACTERS.find((c) => c.id === id)!.review, id).toMatch(/17a6efea.*7d922f12.*cd20dd7d/)
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toMatch(/cb7fcb8e.*dress/) // F5, her dress
     expect(clipsFang('fang-soldier-recast')).toEqual(['idle', 'walk'])
     expect(LOOK_CHECKPOINTS['fang-soldier-recast']).toMatch(/TEMPORARY/)
     // stag shoulder 1.3 m with antlers on top: the taller; the hind is the smaller animal
