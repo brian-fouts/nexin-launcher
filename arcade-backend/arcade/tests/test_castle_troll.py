@@ -5,6 +5,7 @@ import random
 
 import pytest
 
+from arcade.tests.castle_seats import seat_bots
 from arcade.games import castle as C
 
 from .test_castle_roster import game, siege, tick, tower_at, unit
@@ -181,8 +182,7 @@ def test_swap_out_rules():
 
 
 def test_seeded_bot_only_2v2_keeps_its_gold_bounded():
-    g = C.Game({"starting_gold": 600, "seats": 4, "time_limit": 15}, random.Random(3))
-    g.begin()
+    g = seat_bots(C.Game({"starting_gold": 600, "time_limit": 15}, random.Random(3)), 2, 2)
     assert len(g.bots) == 4
     seen = []
     choose = g._bot_choice

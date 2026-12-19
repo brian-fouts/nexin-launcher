@@ -363,17 +363,17 @@ class Game(BaseGame):
     TICK = TICK
     SEND_EVERY = 2  # 10 Hz
     view_since = True  # view(pid, since): the room passes the building-list version this socket holds (U5)
-    MAX_BOTS = 0  # the seats decide the bots (team_size): no separate bot count in the lobby
+    MAX_BOTS = 0  # the lobby lineup decides the bots (seat grid, host-seated): no bot count anywhere
+    TEAM_NAMES = ("West", "East")  # the launcher lobby seat grid (catalog _grid, TEAM_SIZE a side)
     TEAM_SIZE = 5
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
         self.start_gold = int(self.settings.get("starting_gold", 300) or 300)
         self.time_limit = 60 * num(self.settings.get("time_limit"), TIME_LIMIT // 60, 5, 60)
-        seats = int(num(self.settings.get("seats"), 4, 2, 2 * self.TEAM_SIZE))
-        self.side_seats = [(seats + 1) // 2, seats // 2]  # West takes an odd seat
-        self.per_side = self.side_seats[0]
-        self._seat_team = None  # set while begin() seats a bot on a given side
+        # seats come only from the lobby's lineup (feedback 2026-12-19 step 3, CQ5): a `seats` key an older room still
+        # carries is ignored; at most TEAM_SIZE a side
+        self._seat_team = None  # set while a lineup bot or player is seated on a given side
         self.players: dict = {}  # pid -> {team, gold, strike, color, kills, built}
         self.castle = [CASTLE_HP, CASTLE_HP]
         self.castle_cd = [0.0, 0.0]
@@ -412,7 +412,7 @@ class Game(BaseGame):
         if pid in self.players:
             return True
         sizes = [sum(1 for p in self.players.values() if p["team"] == t) for t in (0, 1)]
-        if self._seat_team is not None:  # begin() filling an empty seat, or the side the player picked in the lobby
+        if self._seat_team is not None:  # the side the lobby's lineup put this player or bot on
             team = self._seat_team
             if sizes[team] >= self.TEAM_SIZE:
                 return False
@@ -478,8 +478,7 @@ class Game(BaseGame):
                 "win": "draw" if self.result == DRAW else "castle" if self.result else None,
                 "castle": [round(c) for c in self.castle], "castle10": self.castle10, "limit": self.time_limit,
                 # the launch settings (brief round 1: a valid sample is starting gold 300, 20 min)
-                "settings": {"starting_gold": self.start_gold, "seats": sum(self.side_seats),
-                             "time_limit": self.time_limit // 60},
+                "settings": {"starting_gold": self.start_gold, "time_limit": self.time_limit // 60},
                 "teams": [{"humans": sum(1 for q, p in self.players.items() if p["team"] == t and q not in self.bots),
                            "bots": sum(1 for q, p in self.players.items() if p["team"] == t and q in self.bots)} for t in (0, 1)],
                 "players": [{"bot": q in self.bots, "team": p["team"], "spent": p["spent"], "built": p["built"],
@@ -488,10 +487,6 @@ class Game(BaseGame):
                              **({} if q in self.bots else {"acts": p["acts"]})}
                             for q, p in self.players.items()]}
 
-    def lobby_sides(self) -> list:
-        """Seats on each side, for the lobby."""
-        return list(self.side_seats)
-
     def seat(self, pid, name, side) -> bool:
         """Add a player on the side they picked in the lobby."""
         self._seat_team = side if side in (0, 1) else None
@@ -499,21 +494,6 @@ class Game(BaseGame):
             return self.add_player(pid, name)
         finally:
             self._seat_team = None
-
-    def begin(self):
-        """Seat everyone (owner: "all players sit down, and then the remainder of the seats are filled with bots"): each
-        team has `team_size` seats (more if more players came than fit); players sit (all West in players vs bots,
-        balanced otherwise); every empty seat on both sides becomes a bot."""
-        super().begin()
-        for q in [q for q in self.bots if q not in self.standins]:  # bots added before: the seats decide instead
-            self.bots.discard(q)
-            self.players.pop(q, None)
-            self.names.pop(q, None)
-        for t in (0, 1):  # every empty seat on each side is a bot (a side that took more players keeps them)
-            self._seat_team = t
-            while sum(1 for p in self.players.values() if p["team"] == t) < self.side_seats[t] and self.add_bot():
-                pass
-        self._seat_team = None
 
     def _id(self):
         self.nid += 1

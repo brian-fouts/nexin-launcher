@@ -2216,3 +2216,13 @@ splash=0)`. That is 60 dps single target, 2.4x the baseline (~1.3 doublings), so
    - in every match a castle is below 4000 by minute 8.
 3. If the median is > 10 min or draws > 20%: `CASTLE_GUN` dmg 30 (the baseline). If < 6 min: dmg 90. One change,
    re-check once, then report the numbers to the owner. No speed, W or gold change is ever the fix.
+**Built (game-dev, 2026-12-19): step 3, bot seats like other games, no 2-player cap.** Owner 0a5e6e7b ("i need to
+assign bots to seats / we are limited to 2 people per game"). The lobby is the Capture the Flag seat grid, West/East,
+5 a side (`_grid`, `every_team`, `watch_bots`); the `seats` setting is gone, and `begin()` adds and removes nobody:
+players and bots are exactly the lineup (room `_seat_lineup`). Uneven sides (3 v 1) start as seated, with no
+compensation. Start needs a player or a bot on each side; otherwise the lobby says "Put a player or a bot on East."
+(new matchmaker layout key `every_team`). Watch bots now also works with `bots: seat`: the creator stands, seats bots on
+both sides and watches only those. CQ5: rooms created before the deploy whose settings still carry `seats` start, key
+ignored (test_room). Deviation from planner call 5: no `fill_button`, because the matchmaker's Start auto-fills uneven
+teams when it is on, which would undo the host's uneven split. Deploy matchmaker-backend before arcade-backend (the
+old matchmaker refuses the new layout at registration).

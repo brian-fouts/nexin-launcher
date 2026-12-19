@@ -136,8 +136,8 @@ def test_the_matchmaker_accepts_every_layout(slug):
     ("skimmer-skirmish", {"mode": "capture the flag", "teams": "2"}, [6, 6], "seat"),
     ("skimmer-skirmish", {"mode": "deathmatch", "teams": "4"}, [24], "count"),
     ("skimmer-skirmish", {"mode": "switches", "teams": "4"}, [6, 6], "seat"),
-    ("castle-squabble", {"seats": 4}, [2, 2], "fill_on_start"),
-    ("castle-squabble", {"seats": 7}, [4, 3], "fill_on_start"),
+    ("castle-squabble", {}, [5, 5], "seat"),  # feedback 2026-12-19 step 3: the seat grid
+    ("castle-squabble", {"seats": 4}, [5, 5], "seat"),  # an older room's `seats` changes nothing
     ("bling-my-grunt", {}, [8], "count"),
 ])
 def test_layouts_resolve_per_settings(slug, settings, per_team, bots):

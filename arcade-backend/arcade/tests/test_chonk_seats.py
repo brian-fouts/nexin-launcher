@@ -43,7 +43,7 @@ def test_chonk_has_a_five_seat_grid_on_two_banks():
     assert not any(f["key"] == "bots" for f in catalog.GAMES["chonk-sticks"].schema)
 
 
-@pytest.mark.parametrize("slug", ["chonk-sticks", "capture-the-flag", "skimmer-skirmish"])
+@pytest.mark.parametrize("slug", ["chonk-sticks", "capture-the-flag", "skimmer-skirmish", "castle-squabble"])
 def test_the_launcher_lobby_grid_matches_the_game(slug):
     """The layout the matchmaker's lobby fills is the game's own seat grid with its balance rule: Chonk even teams
     ("Teams must be even: add a bot to <team>"), CTF "Fill with bots", Skimmer neither."""

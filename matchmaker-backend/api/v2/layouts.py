@@ -12,7 +12,7 @@ MAX_TEAMS = 4
 MAX_SEATS = 24  # Skimmer Skirmish 3 x 8 / 4 x 6 (open-work 2026-12-14 step 9)
 TEAM_NAME_MAX = 16
 LAYOUT_KEYS = {"teams", "seats", "seats_setting", "bots", "bots_max", "even_teams", "fill_button", "min_humans",
-               "auto_start_when_full", "rematch", "watch_bots"}
+               "auto_start_when_full", "rematch", "watch_bots", "every_team"}
 REMATCH_MODES = ("keep", "swap_teams")  # rematch seats: as they were (seat grids), or sides swapped (Checkers)
 
 
@@ -79,14 +79,17 @@ def validate_layout(raw, *, schema: list, players_max: int) -> dict:
     out["bots"] = bots
     out["bots_max"] = 0 if bots == "none" else _int(raw, "bots_max", 0, MAX_SEATS, MAX_SEATS)
     out["min_humans"] = _int(raw, "min_humans", 1, MAX_SEATS, 1)
-    for key in ("even_teams", "fill_button", "auto_start_when_full", "watch_bots"):
+    # every_team (Castle, feedback 2026-12-19 step 3): Start needs a player or a bot on every team
+    for key in ("even_teams", "fill_button", "auto_start_when_full", "watch_bots", "every_team"):
         out[key] = _bool(raw, key)
     if out["fill_button"] and bots != "seat":
         raise LayoutError("lobby.fill_button needs bots: seat.")
     if (out["even_teams"] or out["fill_button"]) and len(teams) < 2:
         raise LayoutError("lobby.even_teams and fill_button need at least 2 teams.")
-    if out["watch_bots"] and bots != "fill_on_start":
-        raise LayoutError("lobby.watch_bots needs bots: fill_on_start (every open seat becomes a bot).")
+    if out["watch_bots"] and bots not in ("fill_on_start", "seat"):
+        raise LayoutError("lobby.watch_bots needs bots: fill_on_start or seat (the bots play and the host watches).")
+    if out["every_team"] and len(teams) < 2:
+        raise LayoutError("lobby.every_team needs at least 2 teams.")
     if bots == "count" and len(teams) != 1:
         raise LayoutError("lobby.bots: count needs a single team (one list).")
     out["rematch"] = raw.get("rematch", "keep")

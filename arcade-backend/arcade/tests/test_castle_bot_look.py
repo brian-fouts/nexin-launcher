@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from arcade.tests.castle_seats import seat_bots
 from arcade.games import castle as C
 from arcade.games.base import Sightings
 
@@ -54,8 +55,7 @@ def test_the_cycle_is_enemy_home_front_and_the_screen_is_a_players():
 
 
 def test_first_look_is_the_enemy_castle_and_bots_switch_out_of_step():
-    g = C.Game({"seats": 6, "starting_gold": 300}, random.Random(2))
-    g.begin()
+    g = seat_bots(C.Game({"starting_gold": 300}, random.Random(2)), 3, 3)
     bots = [q for q in g.players if q in g.bots]
     looks = {q: [] for q in bots}
     for _ in range(int(14.5 * C.TICK)):  # before the first castle hit
@@ -193,8 +193,7 @@ def test_a_castle_hit_sends_the_bot_home_at_once():
 
 # ---------------------------------------------------------------- M5a/b: cheap and bounded, over a whole match
 def test_scans_are_2hz_staggered_and_memory_stays_bounded_over_a_match():
-    g = C.Game({"seats": 10, "starting_gold": 600, "time_limit": 5}, random.Random(5))
-    g.begin()
+    g = seat_bots(C.Game({"starting_gold": 600, "time_limit": 5}, random.Random(5)), 5, 5)
     bots = [q for q in g.players if q in g.bots]
     assert len(bots) == 10
     per_tick = []
@@ -216,8 +215,7 @@ def test_the_bot_look_adds_almost_nothing_to_a_tick():
     """M5: with 10 bots the look + scan work stays within 0.3 ms per tick (median, scan ticks included); the full
     tick numbers are test_castle_bigmap's / test_castle_pace's."""
     rng = random.Random(7)
-    g = C.Game({"seats": 10, "starting_gold": 100000}, random.Random(1))
-    g.begin()
+    g = seat_bots(C.Game({"starting_gold": 100000}, random.Random(1)), 5, 5)
     kinds = list(C.UNITS)
     g.units = {}
     for i in range(2 * C.UNIT_CAP):

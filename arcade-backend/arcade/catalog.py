@@ -86,19 +86,19 @@ GAMES = {g.slug: g for g in [
     # to be a team of players vs a team of bots the same size"
     # ... and (owner): "a 4 player game will have either 1 player and 3 bots, 2 players and 2 bots, 3 players and 1 bot, or 4
     # players and 0 bots. players may choose what side they are on ... just ask the number of players at the beginning,
-    # and if the host starts before the seats are full, just fill in the unfilled seats with bots": `seats` caps the
-    # session (matchmaker + SDK), players pick a side in the lobby, the game fills empty seats with bots
+    # and if the host starts before the seats are full, just fill in the unfilled seats with bots"
+    # owner 2026-12-19 (0a5e6e7b): "filling with bots doesn't match other games. i need to assign bots to seats / we are
+    # limited to 2 people per game for some reason": the Capture the Flag seat grid, 5 a side, the host seats bots by
+    # hand; no `seats` setting and no auto-fill (uneven sides are the host's choice, no compensation); Start needs a
+    # player or a bot on each side (every_team); the creator may still stand up and watch the bots they seated
     GameSpec("castle-squabble", "Castle Squabble", "castle", (1, 10), [
-        {"key": "seats", "type": "number", "label": "Seats (players pick a side; seats nobody takes are bots)", "min": 2, "max": 10, "default": 4},
         {"key": "starting_gold", "type": "number", "label": "Starting gold", "min": 100, "max": 2000,
          "default": 300},
         # owner 2026-12-10: "a max play time (configurable in the launch screen). probably like 20 minutes, and after
         # that the game ends in a draw"
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then the game is a draw)", "min": 5,
          "max": 60, "default": 20},
-    ], lobby={"teams": ["West", "East"], "seats_setting": "seats", "bots": "fill_on_start", "bots_max": 9,
-             # balance round 2: the creator may stand up and Start, every seat a bot, to watch bot vs bot
-             "watch_bots": True}),
+    ], lobby=_grid(("West", "East"), 5, every_team=True, watch_bots=True)),
     GameSpec("bling-my-grunt", "Bling My Grunt", "bling", (1, 8), [
         _bots(3),
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then most kills wins)", "min": 5,

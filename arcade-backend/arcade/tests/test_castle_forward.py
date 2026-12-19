@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from arcade.tests.castle_seats import seat_bots
 from arcade.games import castle as C
 
 from .test_castle_roster import game, tick, unit
@@ -46,7 +47,7 @@ def play(seeds, exact=None, shots=None):
     for seed in seeds:
         g = Recorded({"starting_gold": 600}, random.Random(seed))
         g.shots = []
-        g.begin()
+        seat_bots(g, 2, 2)
         samples, ex = [], []
         for i in range(4 * 60 * C.TICK):
             g.step(1 / C.TICK)

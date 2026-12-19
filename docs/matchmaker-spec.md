@@ -746,8 +746,10 @@ No singleton games are live; singletons stay as they are (always open, never a l
   at Start, with the lineup. So no game ever has a pre-start "waiting" session. A matchmaker restart drops open lobbies
   (page shows "This lobby closed, create a new game"); running games are unaffected (D3).
 - **Layout** is declared by the game at registration (`lobby`): `teams` (names; 1 = plain list), `seats` or
-  `seats_setting` (split across teams like Castle's `side_seats`), `bots` (`none|count|seat|fill_on_start`),
-  `bots_max`, `even_teams`, `fill_button`, `min_humans`, `auto_start_when_full`, `watch_bots` (needs `fill_on_start`:
+  `seats_setting` (split across teams), `bots` (`none|count|seat|fill_on_start`),
+  `bots_max`, `even_teams`, `fill_button`, `min_humans`, `auto_start_when_full`, `every_team` (2+ teams: Start needs a
+  player or a bot on each team, else "Put a player or a bot on <team>."; Castle since 2026-12-19), `watch_bots` (needs
+  `fill_on_start`, every seat a bot, or `seat`, only the bots the host placed:
   with nobody seated, the creator, still host and standing, may Start a bot-only match and watch it; needs watchers
   allowed; the SDK then accepts a lineup of bots only and counts the watcher as "came", F3); plus `roster_locked` (default true;
   false = non-roster-locked: Join works mid-game after Start; Create opens the lobby only if the SDK registers
@@ -877,7 +879,7 @@ rematch, Done means).
    drop-in at 8 removes a bot + joiner score 0, Ice 2-teams joiner to the empty team + no scoring until a rival,
    rematch keeps seats; frontend tests (Ice "Waiting for a rival" HUD).
    *Built 2026-12-13:* `GameSpec.lobby/layout_by_setting/roster_locked` (Chonk/CTF/Skimmer CTF grids `bots: seat`,
-   Chonk `even_teams`, CTF `fill_button`; Castle `seats_setting` + `fill_on_start`; Bling/Skimmer deathmatch/Bounty
+   Chonk `even_teams`, CTF `fill_button`; Castle `seats_setting` + `fill_on_start`, since 2026-12-19 a CTF-style grid 5 a side with `every_team` + `watch_bots`; Bling/Skimmer deathmatch/Bounty
    lists with `count`; mazes `bots: none`); registration validated against the matchmaker's own `layouts.py` in tests.
    `room.py`: game built at creation from the lineup (bots `add_bot(team)`, humans `seat(pid, name, team)`, marked
    disconnected); "Starting..." (no `g`) until every lineup human connects or 10 s after the first one; only

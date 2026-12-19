@@ -151,7 +151,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: [],
+    next: ['Seat bots yourself, up to 10 players'],
     new: [
       { date: '2026-12-19', items: ['Chime magic shot, no zap'] },
       { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Smoother play with big armies'] },

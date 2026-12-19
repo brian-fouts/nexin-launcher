@@ -132,7 +132,10 @@ export function lobbyStartButton(l: LobbyInfo, confirming: boolean): LobbyStartB
   }
   if (l.refusal) return { enabled: false, label: 'Start', confirm: false, note: l.refusal }
   if (l.watch_bots) {
-    return { enabled: true, label: 'Watch bots', confirm: false, note: 'Nobody is seated: every seat is a bot and you watch.' }
+    // a seat grid (Castle, feedback 2026-12-19 step 3) plays only the bots the host placed; fill_on_start fills every seat
+    const note = l.layout.bots === 'seat' ? 'Nobody is seated: the bots you placed play and you watch.'
+      : 'Nobody is seated: every seat is a bot and you watch.'
+    return { enabled: true, label: 'Watch bots', confirm: false, note }
   }
   if (l.fill) {
     return { enabled: true, label: 'Fill with bots', confirm: false,

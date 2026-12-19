@@ -1485,30 +1485,36 @@ def test_castle_dragons_breathe_on_ground_units():
         assert any(e["k"] == "shot" and e.get("a") == breath for e in g.fx), kind
 
 
-def test_castle_players_pick_sides_and_bots_fill_the_empty_seats():
-    # owner: "a 2 player game will have either 2 players, or 1 player and 1 bot. a 4 player game will have either 1 player
-    # and 3 bots, 2 players and 2 bots, 3 players and 1 bot, or 4 players and 0 bots. players may choose what side they
-    # are on. it might be humans vs bots or humans vs humans with bots filling in empty seats"
+def test_castle_seats_are_the_lineups_and_nothing_fills_them():
+    # owner 2026-12-19 (0a5e6e7b): "filling with bots doesn't match other games. i need to assign bots to seats / we
+    # are limited to 2 people per game": the lobby's seat grid seats players and bots (room._seat_lineup); begin()
+    # adds no one, uneven sides stay as seated, up to 5 a side; an old `seats` setting is ignored
     def seats(g):
         return [(sum(1 for q, p in g.players.items() if p["team"] == t and q not in g.bots),
                  sum(1 for q, p in g.players.items() if p["team"] == t and q in g.bots)) for t in (0, 1)]
 
-    for n_seats, humans, sides, want in [
-        ("2", 1, [0], [(1, 0), (0, 1)]),
-        ("2", 2, [0, 1], [(1, 0), (1, 0)]),
-        ("4", 2, [0, 0], [(2, 0), (0, 2)]),  # humans vs bots
-        ("4", 3, [0, 1, 1], [(1, 1), (2, 0)]),  # humans vs humans, a bot in the empty seat
-        ("10", 1, [1], [(0, 5), (1, 4)]),
-        ("3", 1, [1], [(0, 2), (1, 0)]),  # odd: West takes the extra seat
+    for settings, humans, bots, want in [
+        ({}, [0], [1], [(1, 0), (0, 1)]),
+        ({}, [0, 0, 0], [1], [(3, 0), (0, 1)]),  # 3 v 1: the host's choice, no compensation
+        ({}, [0, 0, 1, 1, 1], [0, 0, 0, 1, 1], [(2, 3), (3, 2)]),  # 10 in all (no 2-player cap)
+        ({"seats": 2}, [0, 1, 1], [], [(1, 0), (2, 0)]),  # an older room's `seats`: ignored
+        ({}, [], [0, 1, 1], [(0, 1), (0, 2)]),  # Watch bots: the bots the host seated
     ]:
-        g = castle.Game({"seats": n_seats}, random.Random(1))
-        for i in range(humans):
-            assert g.seat(f"p{i}", f"P{i}", sides[i])
-        g.add_bot()  # whatever the lobby added doesn't matter
+        g = castle.Game(settings, random.Random(1))
+        for i, side in enumerate(humans):
+            assert g.seat(f"p{i}", f"P{i}", side)
+        for side in bots:
+            assert g.add_bot(side)
         g.begin()
-        assert seats(g) == want, (n_seats, humans, sides)
+        assert seats(g) == want, (settings, humans, bots)
+        for p in g.players.values():
+            assert p["gold"] == g.start_gold  # no compensation for the smaller side
+        assert g.castle == [castle.CASTLE_HP, castle.CASTLE_HP]
+    g = castle.Game({}, random.Random(1))
+    for i in range(5):
+        assert g.add_bot(0)
+    assert g.add_bot(0) is None and g.seat("late", "Late", 0) is False  # 5 a side
     run(g, 5)
-
 
 
 def test_bling_grunts_defend_their_whole_base_and_new_grunts_rally():
@@ -1599,6 +1605,8 @@ def test_castle_game_over_summary_has_both_teams_and_damage():
     g = castle.Game({"starting_gold": 5000}, random.Random(3))
     g.add_player("a", "Ann")
     g.add_player("b", "Bob")
+    for t in (0, 1):  # the lobby seats the bots now (feedback 2026-12-19 step 3)
+        g.add_bot(t)
     g.begin()
     assert g.summary() is None  # not over yet
     run(g, 240)  # bots build and fight for four minutes

@@ -139,7 +139,9 @@ def cells(data):
     {"teams": ["A", "B"], "seats": 2, "bots": "count"},
     {"teams": ["A", "B"], "seats": 2, "bots": "none", "fill_button": True},
     {"teams": ["A"], "seats_setting": "nope"},
-    {"teams": ["A", "B"], "seats": 2, "bots": "seat", "watch_bots": True},  # watch_bots needs fill_on_start
+    {"teams": ["A"], "seats": 2, "bots": "count", "watch_bots": True},  # watch_bots needs fill_on_start or seat
+    {"teams": ["A"], "seats": 2, "bots": "seat", "every_team": True},  # every_team needs 2+ teams
+    {"teams": ["A", "B"], "seats": 2, "bots": "seat", "every_team": "yes"},
     {"teams": ["A", "B"], "seats": 2, "bots": "fill_on_start", "watch_bots": "yes"},
     "grid",
 ])
@@ -840,3 +842,55 @@ def test_lobby_writes_throttled_60_per_minute(game_api):
     for _ in range(60):
         assert post(a, lid, "sit", {"team": 0, "seat": 0}).status_code == 200
     assert post(a, lid, "sit", {"team": 0, "seat": 0}).status_code == 429
+
+
+# ------------------------------------------------------------------- Castle seat grid (feedback 2026-12-19 step 3)
+# owner 0a5e6e7b: "i need to assign bots to seats / we are limited to 2 people per game": the host seats bots by hand,
+# any split (uneven is the host's choice, nothing fills it), Start needs someone on each side, Watch bots stays
+CASTLE_GRID = {"teams": ["West", "East"], "seats": 10, "bots": "seat", "bots_max": 9, "every_team": True,
+               "watch_bots": True}
+
+
+@pytest.mark.django_db
+def test_castle_grid_start_needs_someone_on_each_side(game_api):
+    a = person("Ann")
+    lid = open_lobby(a, game(players_max=10, lobby=CASTLE_GRID))
+    data = ok(poll(a, lid))
+    assert data["layout"]["per_team"] == [5, 5] and data["refusal"] == "Put a player or a bot on East."
+    r = post(a, lid, "start")
+    assert r.status_code == 409 and r.json()["detail"] == "Put a player or a bot on East."
+    ok(post(a, lid, "bot", {"team": 1, "seat": 3, "on": True}))
+    assert ok(poll(a, lid))["refusal"] is None
+    assert ok(post(a, lid, "start"))["state"] == "launched"
+    assert game_api["calls"][0]["lineup"] == [{"team": 0, "seat": 0, "identity_id": a.me["identity_id"], "name": "Ann"},
+                                              {"team": 1, "seat": 3, "bot": True}]  # no bot anywhere else
+
+
+@pytest.mark.django_db
+def test_castle_grid_uneven_sides_start_as_seated(game_api):
+    a, b, c = person("Ann"), person("Bob"), person("Cy")
+    lid = open_lobby(a, game(players_max=10, lobby=CASTLE_GRID))
+    ok(post(b, lid, "sit", {"team": 0, "seat": 1}))
+    ok(post(c, lid, "sit", {"team": 0, "seat": 2}))
+    ok(post(a, lid, "bot", {"team": 1, "seat": 0, "on": True}))
+    ok(post(a, lid, "bot", {"team": 1, "seat": 4, "on": True}))
+    assert ok(post(a, lid, "start"))["state"] == "launched"
+    line = game_api["calls"][0]["lineup"]
+    assert [(e["team"], e["seat"], e.get("bot", False)) for e in line] == [
+        (0, 0, False), (0, 1, False), (0, 2, False), (1, 0, True), (1, 4, True)]  # 3 v 2, no fill
+
+
+@pytest.mark.django_db
+def test_castle_grid_watch_bots_plays_the_seated_bots(game_api):
+    a = person("Ann")
+    lid = open_lobby(a, game(players_max=10, lobby=CASTLE_GRID))
+    data = ok(post(a, lid, "stand"))
+    assert data["watch_bots"] is True and data["refusal"] == "Put a player or a bot on West."
+    ok(post(a, lid, "bot", {"team": 0, "seat": 0, "on": True}))
+    ok(post(a, lid, "bot", {"team": 0, "seat": 1, "on": True}))
+    ok(post(a, lid, "bot", {"team": 1, "seat": 0, "on": True}))
+    assert ok(poll(a, lid))["refusal"] is None
+    data = ok(post(a, lid, "start"))
+    assert data["state"] == "launched" and data["watch_bots"] is True
+    assert game_api["calls"][0]["lineup"] == [{"team": 0, "seat": 0, "bot": True}, {"team": 0, "seat": 1, "bot": True},
+                                              {"team": 1, "seat": 0, "bot": True}]

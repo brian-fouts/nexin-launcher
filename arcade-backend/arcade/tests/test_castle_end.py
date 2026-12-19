@@ -8,6 +8,7 @@ import statistics
 import pytest
 
 from arcade import catalog
+from arcade.tests.castle_seats import seat_bots
 from arcade.games import castle as C
 
 from .test_castle_roster import game, tick, unit
@@ -19,9 +20,8 @@ def bot_game(seed, minutes=None):
     if minutes is not None:
         settings["time_limit"] = minutes
     g = C.Game(settings, random.Random(seed))
-    g.add_player("h", "H")
-    g.begin()
-    return g
+    g.add_player("h", "H")  # West
+    return seat_bots(g, 1, 2)
 
 
 def play(g, seconds):

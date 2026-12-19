@@ -243,8 +243,14 @@ class Lobby:
         """Why Start can't go now (None = OK); the lobby page shows the same text (ported from arcade room.py)."""
         lay = self.layout
         humans = len(self.seated())
+        if humans == 0 and not self.watch_bots():
+            return "Every seat is empty: sit down first."
+        if lay.get("every_team"):  # Castle: a side with nobody on it can't play (a player or a bot each)
+            n = self.team_counts()
+            if min(n) < 1:
+                return f"Put a player or a bot on {lay['teams'][n.index(0)]}."
         if humans == 0:
-            return None if self.watch_bots() else "Every seat is empty: sit down first."
+            return None
         if humans < lay["min_humans"]:
             return f"Needs at least {lay['min_humans']} players."
         if lay["even_teams"] and not lay["fill_button"] and self.uneven():

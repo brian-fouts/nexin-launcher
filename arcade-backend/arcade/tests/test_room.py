@@ -109,6 +109,42 @@ def test_castle_layout_offers_watch_bots_and_only_castle():
     assert [g for g, s in catalog.GAMES.items() if (s.lobby or {}).get("watch_bots")] == ["castle-squabble"]
 
 
+# CQ5 (feedback 2026-12-19 step 3): Castle seats come only from the lineup: a new grid lineup, an older room whose
+# settings still carry `seats`, and an all-bot watch all start; bots sit only where the lineup put them
+def castle_sides(r):
+    return [(sum(1 for q, p in r.game.players.items() if p["team"] == t and q not in r.game.bots),
+             sum(1 for q, p in r.game.players.items() if p["team"] == t and q in r.game.bots)) for t in (0, 1)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("settings", [{}, {"seats": 2}, {"seats": 10}, {"seats": "junk"}])
+async def test_castle_starts_from_the_lineup_whatever_seats_says(settings):
+    r = make_room("castle-squabble", settings, lineup(["a", "b", "c"], [BOT]))
+    for who in ("a", "b", "c"):
+        await r.connect(Sock(), seat(who))
+    assert r.phase == "playing"
+    assert castle_sides(r) == [(3, 0), (0, 1)]  # 3 v 1 as seated: no bot added anywhere, none taken away
+    for _ in range(20):
+        r.tick(1 / 20)
+
+
+@pytest.mark.asyncio
+async def test_castle_all_bot_watch_plays_only_the_seated_bots():
+    r = make_room("castle-squabble", {}, lineup([BOT, BOT, BOT], [BOT]))
+    assert r.watch_bots() and castle_sides(r) == [(0, 3), (0, 1)]
+    await r.connect(Sock(), seat("creator", "watcher"))
+    assert r.phase == "playing" and castle_sides(r) == [(0, 3), (0, 1)]
+    for _ in range(20):
+        r.tick(1 / 20)
+
+
+def test_castle_lobby_is_the_seat_grid():
+    lay = catalog.GAMES["castle-squabble"].lobby
+    assert lay == {"teams": ["West", "East"], "seats": 10, "bots": "seat", "bots_max": 9, "every_team": True,
+                   "watch_bots": True}
+    assert not any(f["key"] == "seats" for f in catalog.GAMES["castle-squabble"].schema)
+
+
 @pytest.mark.asyncio
 async def test_no_show_abandons_and_stops_the_loop():
     """CTO F3: nobody of the lineup connected within 60 s -> "game abandoned" and the room's loop stops."""

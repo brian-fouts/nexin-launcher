@@ -10,6 +10,7 @@ import re
 
 import pytest
 
+from arcade.tests.castle_seats import seat_bots
 from arcade.games import castle as C
 from arcade.tests.test_castle_bigmap import full_map
 from arcade.tests.test_castle_roster import game as roster_game, tick, tower_at, unit
@@ -142,8 +143,7 @@ def check_pace(g, ticks, seen):
 def test_cq1_a_seeded_5v5_bot_match_never_moves_a_unit_faster_than_its_speed():
     """CQ1: a seeded 5v5 bot match, 3 min: pushes, Harpy escorts, recalls, held archers, fights. Every unit, every
     tick: displacement <= speed x dt + 1e-6."""
-    g = C.Game({"starting_gold": 2000, "seats": 10, "time_limit": 20}, random.Random(11))
-    g.begin()
+    g = seat_bots(C.Game({"starting_gold": 2000, "time_limit": 20}, random.Random(11)), 5, 5)
     assert len(g.bots) == 10
     seen = {"moved": 0, "fight": 0, "escort": 0, "recall": 0}
     check_pace(g, 3 * 60 * C.TICK, seen)

@@ -83,7 +83,7 @@ def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
     assert C.SLOTS_PER_TEAM == C.COLS * C.ROWS - 2 == 180
     # the area reaches into the castle's body: its own cells are not slots
     assert C.CASTLE_X[0] - C.CASTLE_R < C.zone_x0(0) + C.COLS * C.CELL < C.CASTLE_X[0]
-    g = C.Game({"starting_gold": 1000, "seats": 4}, random.Random(1))
+    g = C.Game({"starting_gold": 1000}, random.Random(1))
     g.add_player("a", "A")
     g.add_player("x", "X")
     g.add_player("b", "B")  # a's teammate (West)
@@ -161,7 +161,7 @@ def test_unit_cap_skips_the_spawn():
 
 def full_map(seats=10, gold=10 ** 6):
     """Every slot of both areas built (360 buildings, every kind round, the team's players in turn)."""
-    g = C.Game({"starting_gold": gold, "seats": seats}, random.Random(3))
+    g = C.Game({"starting_gold": gold}, random.Random(3))
     pids = [f"p{i}" for i in range(seats)]
     for p in pids:
         g.add_player(p, p)

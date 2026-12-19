@@ -4,6 +4,7 @@ import random
 
 import pytest
 
+from arcade.tests.castle_seats import seat_bots
 from arcade.games import castle as C
 
 from .test_castle_roster import game, tick, unit
@@ -200,8 +201,7 @@ def test_the_wire_carries_levels_1_to_10_and_the_building_row_its_level():
 
 
 def test_bots_level_their_buildings_up():
-    g = C.Game({"seats": 2, "starting_gold": 300}, random.Random(5))
-    g.begin()
+    g = seat_bots(C.Game({"starting_gold": 300}, random.Random(5)), 1, 1)
     for _ in range(C.TICK * 60 * 8):
         g.step(1 / C.TICK)
         if g.result:

@@ -3,6 +3,7 @@ the castle gun's kill capacity at the gate (120 dmg / 1.0 s, 60 splash), its kil
 castle's team, and the MATCHLOG fields that make a live sample valid. Single interactions only (no matches)."""
 import random
 
+from arcade.tests.castle_seats import seat_bots
 from arcade.games import castle as C
 
 from .test_castle_roster import game, unit
@@ -109,9 +110,9 @@ def test_gun_bounty_scales_with_the_units_level():
 
 
 def test_matchlog_records_the_launch_settings_and_each_humans_actions():
-    g = C.Game({"starting_gold": 300, "time_limit": 20, "seats": 2}, random.Random(3))
+    g = C.Game({"starting_gold": 300, "time_limit": 20}, random.Random(3))
     g.add_player("h", "H")
-    g.begin()
+    seat_bots(g, 0, 1)
     team = g.players["h"]["team"]
     assert g.build("h", "barracks", *C.cell_center(team, 0, 0))
     bid = next(iter(g.buildings))
@@ -120,7 +121,7 @@ def test_matchlog_records_the_launch_settings_and_each_humans_actions():
     assert g.sell("h", bid)
     assert g.strike("h", C.CASTLE_X[team], C.CASTLE_Y)
     log = g.match_log()
-    assert log["settings"] == {"starting_gold": 300, "seats": 2, "time_limit": 20}
+    assert log["settings"] == {"starting_gold": 300, "time_limit": 20}  # no `seats` (step 3: the lineup seats)
     rows = log["players"]
     human = [r for r in rows if not r["bot"]]
     assert len(human) == 1 and human[0]["acts"] == 4
