@@ -75,11 +75,12 @@ worktree, tested natively, and merged to main when its tests pass and its review
 4. **Grenade:** the server never trusts a client-reported size (CTO G6): the clamp is the server's own view box
    plus VIEW_MARGIN (96 px), and the client never draws map past that box, so any click on the map you see is
    reached; only an enemy touch or a wall face stops it.
-5. **Chonk damage:** nothing lands at the end of a drag. The chomp's 30 moves to the catch (65 up front, same total
-   per catch), and the Bloodletter's bleed for the whole drag length is dealt at the catch (cap 30).
-6. **Backhook deny:** a Backhook catch on a teammate low enough to die to it (HP <= hook damage) kills them: a
-   deny (team-kill path: death only, no gold or kill for anyone, feed "<by> denied <v>"). Healthier teammates are
-   rescued as today.
+5. **Chonk damage:** nothing lands at the end of a drag. The chomp moves to the catch as its own second hit
+   (hook 35, then chomp 30, so armor works as today), and the Bloodletter's bleed for the whole drag is dealt at
+   the catch (cap 30). Game-designer decision: one-catch kills are accepted, not nerfed (see step 12's table).
+6. **Backhook deny:** a Backhook catch on a teammate who was hit by an enemy in the last 3 s and whose HP is at
+   most the Backhook catch damage kills them: a deny (team-kill path: death only, no gold or kill for anyone, feed
+   "<by> denied <v>"). Everyone else is rescued as today.
 7. **e_gasp** is removed, not replaced, outside Chonk; the holdem "gasp" emote goes.
 
 ## Steps
@@ -137,7 +138,8 @@ CTO requirements: [docs/tech/feedback-2026-12-19-b.md](tech/feedback-2026-12-19-
    (canvas aspect outside ASPECT_MIN/MAX: zoom on the clamped box, still filling the screen); aimed into a wall it
    lands on the face nearer the click. Tests: a grid of clicks across the visible box at 1280x720, 1920x1080 and
    2560x1080 with the ship moving at full speed and 200 ms lag: burst == click (no enemy); a click past box+margin is
-   clamped; an enemy touch stops it; bots keep BOT_SCREEN; rule-33 wall face test. Ship 2dfc95d4.
+   clamped; an enemy touch stops it; bots keep BOT_SCREEN; rule-33 wall face test. Game-designer: bots keep
+   BOT_SCREEN and today's aim; the rise in player grenade kills from full reach is accepted. Ship 2dfc95d4.
 7. **Skimmer: measure bot load** (cto; -). **Done 2026-12-20** (tech doc D1-D5): bots alone cost ~2 ms p99 on a
    Pi; the likely cause is CircleCI build pods (cpu limit 3) maxing the same workers as arcade-backend. Separate
    bot pod rejected (D1); process per room only if D2's numbers say so.
@@ -167,16 +169,47 @@ CTO requirements: [docs/tech/feedback-2026-12-19-b.md](tech/feedback-2026-12-19-
     Tests: every Chonk event's sound is in `CHONK_SFX` or the keep list; credit per file; banned guard. Deploy,
     owner reviews on /sounds. Ship 2cc61e20.
 11. **Chonk power-ups once a minute** (game-designer brief -> game-dev -> game-designer review; arcade-backend).
-    `SNACK_EVERY` 60 s, first at 30 s, `SNACK_MAX` 1. Formula check of buff uptime and KD rows (no simulation);
-    update `test_chonk_feedback_1217` timings. Ship fe4fb26a.
+    `SNACK_FIRST` 30 s, then `SNACK_EVERY` 60 s, `SNACK_MAX` 1. No HUD countdown or spawn cue (owner rule: no
+    unrequested indicators). Bots take <= 60 % of snacks against equal players: check by formula the bot snack aim
+    (`chonk.py` ~2675, the lead on `SNACK_SPEED`) and its reaction/aim error against a player's; tune the bot only.
+    Formula check of buff uptime and KD rows (no simulation). Tests: spawn times 30, 90, 150 s; never 2 on the
+    river; no countdown key in the view; `test_chonk_feedback_1217` header and timings updated; bot share formula
+    test <= 0.6. Done: buff-uptime table (speed/big 8 s, double until used, heal) per minute, before and after, in
+    `docs/arcade/chonk-sticks.md`. Ship fe4fb26a.
 12. **Chonk: all damage at the catch** (game-designer brief -> game-dev -> game-designer review; arcade-backend
-    arcade-frontend). Planner call 5: no damage in `_land`; hook + former chomp at the catch; bleed for the whole
-    drag at the catch; CHOMP text/sound move to the catch; shop/info text. Formula check of TTK, saves, KD bands.
-    Tests: HP after the catch == HP at landing; bleed == min(cap, per_100 x path / 100) at the catch; a save no
-    longer spares damage (documented). Ship f086372b.
-13. **Backhook can deny** (game-dev; arcade-backend arcade-frontend). Planner call 6; feed line "denied", no gold.
-    Tests: low teammate killed via team-kill path, no gold/kill/level; healthy teammate rescued; shielded never.
-    After step 12 (same damage code). Ship dd3e3793.
+    arcade-frontend). Planner call 5. No damage in `_land`. At the catch, two separate hits: hook (35 x damage
+    multiplier, x2 with the double snack) then chomp (30 x multiplier), each through `hit_damage` (armor per hit, as
+    today). Bloodletter: "the whole drag" = the chain left at the catch (`left` in `_start_drag`), bleed =
+    min(30, 1.5 x left / 100) dealt at the catch; chain paid out after the catch adds nothing; no per-tick bleed.
+    One floating number at the catch with the total; CHOMP text/sound at the catch. Text: Backhook and Bloodletter
+    shop lines, the headshot death tip ("a save stops the pull, not the damage"). Formula check of TTK, saves, KD
+    bands. Tests: at armor 20 the catch damage == today's hook + chomp; HP after the catch == HP at landing; bleed
+    from `left` with a Wall cut mid-drag and with the thrower walking away mid-drag (no extra bleed); one number
+    event per catch. Ship f086372b.
+    **Decision (game-designer, accepted, written down for the owner):** one-catch kills stay possible; they are not
+    nerfed (owner rules: Chonk hooks feel broken-big; never starve the economy). The same totals land today, only
+    spread over the drag; what changes is that a save no longer spares the chomp. Damage per catch on an unarmored
+    target (multiplier 1 + 0.025 x damage level; full bleed needs a catch at >= 2000 u, i.e. hook length >= 5):
+
+    | Damage lv | Hook + chomp | + Bloodletter | Double snack | Double + Bloodletter |
+    |---|---|---|---|---|
+    | 0 | 65 (no / no) | 95 (no / no) | 100 (yes / yes) | 130 (yes / no) |
+    | 5 | 73.1 (no / no) | 103.1 (yes / no) | 112.5 (yes / no) | 142.5 (yes / no) |
+    | 10 | 81.3 (no / no) | 111.3 (yes / no) | 125 (yes / no) | 155 (yes / no) |
+    | 20 | 97.5 (no / no) | 127.5 (yes / no) | 150 (yes / no) | 180 (yes / yes) |
+
+    In brackets: one-catch kill of a base chonk (100 HP) / of a chonk that spent the same gold on Health (+4 HP a
+    level, cap 20). Gold: damage 100 a level; Bloodletter column adds 400 + hook length 5 (500). Example: Bloodletter
+    + 4 damage levels + hook length 5 = 1300 gold deals 101.5, a kill on a base chonk, not on its equal-gold Health
+    rival (152 HP). Double snack at level 0 is exactly 100 (70 + 30): a base chonk dies.
+13. **Backhook can deny** (game-designer brief -> game-dev -> game-designer review; arcade-backend arcade-frontend).
+    After step 12 (same damage code). Planner call 6. Deny when both hold, read from server state at the catch: the
+    teammate was hit by an enemy in the last 3 s (`hit_t`/`hit_by`) and their HP <= the Backhook catch damage (30 x
+    the thrower's damage multiplier, after the teammate's armor); else the rescue drag as today. Shielded never.
+    Bots use the same rule. Team-kill path through `_credit` (no gold, kill or level for anyone), feed "<by> denied
+    <v>", the denied player gets a death tip. Tests: a low, recently hit teammate is denied (no gold/kill/level for
+    anyone); a full-HP teammate and a low teammate not hit for 3 s are always rescued; a shielded one is rescued;
+    the bot rule matches; the death tip lands in the HUD. Ship dd3e3793.
 14. **Chonk chain smoother** (game-dev; arcade-frontend arcade-backend; art-director review). Smooth the server
     path itself (corner rounding, minimum bend radius of 2 link pitches) so the hook flies and drags along the
     curve and Wall cuts match; client draws the same points. Tests: 600 random bent paths: no turn > 30 deg between
@@ -212,8 +245,11 @@ CTO requirements: [docs/tech/feedback-2026-12-19-b.md](tech/feedback-2026-12-19-
 - Skimmer bots (D4, Pi, live, CI idle and during a build): tick p95 and broadcast p95 <= 5 ms, loop lag p95 <= 10 ms
   and p99 <= 33 ms; two bot rooms at once loop lag p95 <= 15 ms.
 - No e_gasp anywhere (/sounds, Hold'em emotes, arcade games). Chonk plays only the kept and new sounds.
-- Chonk: one river snack a minute; no damage when a drag lands; a Backhook kills a low teammate as a deny;
-  chains show no right angles.
+- Chonk: first river snack at 30 s, then one a minute, no countdown shown; buff-uptime table in the design doc.
+- Chonk: the catch shows one damage number (hook, chomp and bleed together); nothing lands when a drag ends; the
+  damage table above is in the design doc.
+- Chonk: a Backhook catch on a low teammate an enemy hit within 3 s denies them (feed "denied", death tip); a
+  healthy teammate is rescued. Chains show no right angles.
 - Games page at 1920: >= 3 columns, listing pictures sharp at their spec size; open sessions in one row on top.
 - Chonk chain (recorded throw-and-drag, game camera): smooth around a wall, no kink or pop, head turns with it.
 - Menagerie fang-worker and fang-worker-girl: butcher, mine-stone and build grips look right from the game camera,
