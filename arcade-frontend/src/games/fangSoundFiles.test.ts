@@ -13,12 +13,12 @@ const CLIPS = ("ff_bell ff_bow_loose ff_arrow_wood ff_arrow_body ff_arrow_ground
   + "ff_bear ff_boar ff_wolf ff_deer ff_amb_day ff_amb_night ff_dawn ff_dusk ff_torch").split(" ");
 
 describe("Fang sound files", () => {
-  const files = readdirSync(DIR).filter((f) => f.startsWith("ff_"));
+  const files: string[] = readdirSync(DIR).filter((f: string) => f.startsWith("ff_"));
   it("has exactly the brief's clips as mono mp3 files", () => {
     expect(files.sort()).toEqual(CLIPS.map((c) => c + ".mp3").sort());
   });
   it("stays within 700 KB together", () => {
-    const total = files.reduce((s, f) => s + statSync(new URL(f, DIR)).size, 0);
+    const total = files.reduce((s: number, f: string) => s + statSync(new URL(f, DIR)).size, 0);
     expect(total).toBeLessThanOrEqual(700 * 1024);
   });
   it("credits every clip with its Freesound CC0 source", () => {
