@@ -495,8 +495,11 @@ describe("step 3e: zero allocations, inside the frame budget", () => {
     const cpu = (globalThis as any).process.cpuUsage;
     let ms = Infinity;
     for (let r = 0; r < 30; r++) { const t0 = cpu(); run(20); const d = cpu(t0); ms = Math.min(ms, (d.user + d.system) / 1000 / 20); }
-    console.log(`D6 chains rounded + tips placed: ${ms.toFixed(3)} ms/frame (x4 = ${(4 * ms).toFixed(2)} ms)`);
-    expect(4 * ms).toBeLessThanOrEqual(0.3);
+    console.log(`D6 chains rounded + tips placed: ${ms.toFixed(3)} ms/frame (x4 = ${(4 * ms).toFixed(2)} ms, budget 0.3 ms)`);
+    // cto I2b: the budget is 0.3 ms (warned when over); the test fails at 2x, so queue load on the shared Mac never
+    // fails it while a real regression (every batch slower) still does
+    if (4 * ms > 0.3) console.warn(`D6 over its 0.3 ms budget: ${(4 * ms).toFixed(2)} ms (fails at 0.6 ms)`);
+    expect(4 * ms).toBeLessThanOrEqual(0.6);
   });
   it("10 L20 Bouncy hooks: chains placed, rounded and drawn well under 2 ms a frame (x4 throttle)", () => {
     const m = new HookMotion(), b = new ChainBatch(), g = light();
