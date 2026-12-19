@@ -363,7 +363,8 @@ describe("every drawn unit kind has its model in the art image (art review 4b: n
     expect(MODEL[KIND.villager]).toBe("fang-worker");
     expect(MODEL[KIND.soldier]).toBe("fang-soldier");
     expect(MODEL[KIND.vampire]).toBe("fang-vampire");
-    expect(FALLBACK).toEqual({ "fang-worker-girl": "fang-worker", "fang-worker": "fang-hero", "fang-soldier": "fang-hero" });
+    expect(FALLBACK).toEqual({ "fang-worker-girl": "fang-worker", "fang-worker": "fang-hero", "fang-soldier": "fang-hero",
+      "fang-vampire-s3": "fang-vampire" }); // N15 W4: the S3 look wears S1 until its file is in
   });
   it("no player colour on villagers: the stand-in worker and the soldier wear the village cloth, the peasants their own", () => {
     expect(dyeFor(KIND.hero, "fang-hero", "#ff0000")).toBe("#ff0000");

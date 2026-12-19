@@ -11,7 +11,7 @@ import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
-import { FangHud, actIcon, dragHint, dragKey, vampireInfo, type FangMe } from "./fangHud";
+import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, dragKey, parryLine, vampireInfo, wingInfo, wingTiles, type FangMe } from "./fangHud";
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
@@ -50,7 +50,7 @@ export default function fang(c: GameCtx): GameClient {
   const ui = new FangHud(shell);
   void loadGroupAtlas("of-fire-and-fang-build", STOCK_ATLAS).then((a) => { // the top bar's stock icons, the vampire's tiles
     ui.atlas = a;
-    if (tiles && me && me.side !== HUMANS) { tiles = false; dimmed = ""; setTiles(); } // swap the SVG fallbacks for the frames
+    if (tiles && me && me.side !== HUMANS) { tiles = ""; dimmed = ""; setTiles(); } // swap the SVG fallbacks for the frames
   });
   const isPlayer = c.role === "player";
   const keys = new Set<string>();
@@ -68,7 +68,8 @@ export default function fang(c: GameCtx): GameClient {
   const bm = new BuildMode(); // step 6b: the pick and its facing f 0-3 (sticky until Esc / a right-click off your sites)
   let mouse: { x: number; y: number } | null = null;
   let hero: { x: number; y: number } | null = null;
-  let tiles = false;
+  let tiles = "";
+  let wingSaid = false; // N15: the L7 wings line is said once
   let seen: UnitRow[] = [];
   let sun: number[] | undefined; // the latest view's burning vampires [uid, s x 10, ...] (art 6.2)
   let dimmed = "";
@@ -151,7 +152,7 @@ export default function fang(c: GameCtx): GameClient {
   };
   /** A step 6 act: the server checks reach, night and side (S2); the tile only dims. */
   const act = (k: string) => {
-    if (!isPlayer || !me?.alive) return;
+    if (!isPlayer || !me?.alive || k === "guard") return; // the wing guard is passive: its tile does nothing
     if (k === "strike") c.send(ctl === null ? { t: "attack" } : { t: "attack", u: ctl });
     else if (k === "beasts") steer();
     else if (me.side !== HUMANS) {
@@ -173,11 +174,15 @@ export default function fang(c: GameCtx): GameClient {
   const st0Night = () => phaseNow === "night";
   let phaseNow = "day";
   function setTiles() {
-    if (tiles || !isPlayer || !me) return;
-    tiles = true;
+    if (!isPlayer || !me) return;
+    const key = `${me.side}:${st?.wings ? 1 : 0}`; // N15: a match with the wings on adds their tiles
+    if (tiles === key) return;
+    tiles = key;
     const strike = { key: "strike", hot: "X", label: "Strike", icon: VAMPIRE_ICON.strike, desc: ACTS[0].desc, onClick: () => act("strike") };
     if (me.side !== HUMANS) {
-      shell.setTiles(ACTS.map((a) => ({ key: a.key, hot: a.hot, label: a.label, icon: actIcon(a.key, ui.atlas), desc: a.desc, onClick: () => act(a.key) })));
+      const acts = [...ACTS, ...(st?.wings ? WING_TILES : [])];
+      shell.setTiles(acts.map((a) => ({ key: a.key, hot: a.hot, label: a.label, icon: actIcon(a.key, ui.atlas), desc: a.desc, onClick: () => act(a.key) })));
+      dimmed = "";
       return;
     }
     shell.setTiles([
@@ -196,6 +201,14 @@ export default function fang(c: GameCtx): GameClient {
     if (key === dimmed) return;
     dimmed = key;
     for (const a of ACTS) shell.bar.update(a.key, { dim: !on[a.key] });
+  }
+  /** N15 W4: the wing tiles' looks (Level 7 tooltip, cooling, guard up), per server view (not per frame). */
+  function dimWings() {
+    if (!tiles || !me || me.side === HUMANS || !st?.wings) return;
+    const self = seen.find((u) => u.uid === me?.u);
+    const foe = !!self && seen.some((u) => u.kind !== KIND.vampire && !isBody(u.state) && !en.has(u.uid) && Math.hypot(u.x - self.x, u.y - self.y) <= WING_REACH);
+    const w = wingTiles(me, foe, factor(speed));
+    for (const t of WING_TILES) shell.bar.update(t.key, w[t.key]);
   }
 
   /** Where the picked building would stand (the server's own snap), or null. */
@@ -302,6 +315,7 @@ export default function fang(c: GameCtx): GameClient {
       snaps.push({ u: unitRows(g.u), me: g.me, dr: Array.isArray(g.dr) ? g.dr : [] }, now); // F6 dr: with the rows it names
       sun = g.sun;
       setTiles();
+      dimWings();
       paintBuild();
       const side = me?.side ?? HUMANS;
       const prevLevel = levelSeen;
@@ -324,6 +338,9 @@ export default function fang(c: GameCtx): GameClient {
         else if (e.k === "missing" || e.k === "back") { const l = noticeLine(e); if (l) sayLine(l); }
         else if (e.k === "refused" || e.k === "noorder") { const t = ui.answer(e); if (t) say(t); }
         else if (e.k === "armno" && e.why) say(e.why); // N17: why an Arm click did nothing (hint slot, to you only)
+        else if (e.k === "wingno" && e.why) say(e.why); // N15: why a Q / G press did nothing (hint slot, to you only)
+        else if (e.k === "parry") say(parryLine(e.n)); // N15: your wing turned a blow (info slot)
+        else if (e.k === "parried") say(PARRIED_HINT); // N15: your blow was turned by its wing (hint slot)
         else if (e.k === "arm") { // N17: the info lines (to you only); s 0 a pending order, s 1 done
           const t = armLine(e, st?.arms);
           if (t) say(t);
@@ -337,6 +354,8 @@ export default function fang(c: GameCtx): GameClient {
           ui.note(bad ? `Dawn: ${e.fed} fed, ${bad}` : `Dawn: all ${e.fed} fed${e.came ? `, ${e.came} settler${e.came === 1 ? "" : "s"} arrived` : ""}`, bad ? "warn" : "good", "dawn");
         }
       }
+      const wl = side !== HUMANS ? wingInfo(me?.level, !!st?.wings, wingSaid) : null;
+      if (wl) { wingSaid = true; say(wl, null, 8000); } // N15: the wings open (info slot), after the news above
     },
 
     frame(now) {

@@ -345,13 +345,14 @@ describe("the vampire's action tiles wear the Build atlas frames (art 6.4)", () 
   it("fang.ts builds the vampire tiles with them and rebuilds once the atlas lands", async () => {
     const src = await read("./fang.ts");
     expect(src).toContain("icon: actIcon(a.key, ui.atlas)");
-    expect(src).toMatch(/ui\.atlas = a;\s*\n\s*if \(tiles && me && me\.side !== HUMANS\) \{ tiles = false; dimmed = ""; setTiles\(\); \}/);
+    expect(src).toMatch(/ui\.atlas = a;\s*\n\s*if \(tiles && me && me\.side !== HUMANS\) \{ tiles = ""; dimmed = ""; setTiles\(\); \}/);
   });
 });
 
 describe("N16 steerable drag keys", () => {
   it("vampire keys X F H N E C Q G V: no duplicates, none of WASD, arrows, B, R, Esc or 1-9", () => {
-    const vamp = [...Object.keys(ACT_KEYS), "q", "g"]; // Q / G: the N15 wings
+    const vamp = Object.keys(ACT_KEYS); // Q / G: the N15 wings (W4)
+    expect([ACT_KEYS.q, ACT_KEYS.g]).toEqual(["wing", "sweep"]);
     expect(vamp.sort()).toEqual(["c", "e", "f", "g", "h", "n", "q", "v", "x"]);
     expect(new Set(vamp).size).toBe(vamp.length);
     const banned = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "b", "r", "escape", ..."123456789"];

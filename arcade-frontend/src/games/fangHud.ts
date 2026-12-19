@@ -23,6 +23,8 @@ export interface FangMe {
   fol?: number;
   // own vampire only (N16, server values): the body you drag / cover, [body uid, metres from where it fell x 10]
   drag?: [number, number];
+  // own vampire only (N15 W4, wings on): seconds until the wing strike and sweep are ready, the guard up (1) or not
+  wings?: [number, number, number];
 }
 
 /** N16: H covers only once the body lies this far (m) from where it fell. */
@@ -72,6 +74,45 @@ export function vampireInfo(e: { k: string; g?: number; h?: number; lv?: number;
     return `Nest: the ${e.n ?? n?.[2] ?? "spot"}${where}`;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------------------------- N15 W4: the wings
+/** The level the wings open at (fang_vampire WING_LEVEL) and their one reach (WING_R, m). */
+export const WING_LEVEL = 7, WING_REACH = 2.2;
+/** The info slot's line when the wings open (once; the `wings` dev scenario starts there). */
+export const WING_LINE = "Level 7: your wings open. Q: wing strike, G: wing sweep. They guard your back";
+export const GUARD_TIP = "Turns one blow from behind, three times in four, then rests 6 s. Only while your claws are free. "
+  + "Never arrows. Not while feeding, covering or enchanting";
+/** The wing tiles (bottom bar, after the vampire's acts); shown only in a match with the wings on (static `wings`). */
+export const WING_TILES = [
+  { key: "wing", hot: "Q", label: "Wing strike", desc: "one wing strikes the foe nearest you within 2.2 m: half a claw strike, lands in 0.5 s; every 4 s" },
+  { key: "sweep", hot: "G", label: "Wing sweep", desc: "both wings hit every foe in front of you within 2.2 m: half a claw strike each; every 10 s" },
+  { key: "guard", hot: "", label: "Wing guard", desc: GUARD_TIP },
+] as const;
+export type WingKey = (typeof WING_TILES)[number]["key"];
+/** The vampire's info line on a parry (fx "parry", to you only). */
+export const parryLine = (name?: string) => `Your wing turned ${name || "a foe"}'s blow from behind`;
+/** The attacker's hint line (fx "parried": your hero's or follower's blow, your side seeing the vampire). */
+export const PARRIED_HINT = "Its wing guards its back: strike from the side or front, or shoot it";
+const WING_CD = { wing: 4, sweep: 10 } as const;
+
+/** The wing tiles' looks: greyed with a "Level 7" tooltip below L7; strike / sweep greyed while cooling (the sweep
+ *  shows the cooldown) or with no foe in reach; the guard greyed while it rests or is off (server `wings[2]`). The
+ *  server decides every press; this only dims. `foe`: a foe this view holds within WING_REACH. */
+export function wingTiles(me: FangMe | null | undefined, foe: boolean, tf = 1): Record<WingKey, { dim: boolean; desc: string; cool: number }> {
+  const low = (me?.level ?? 0) < WING_LEVEL, w = me?.wings ?? [0, 0, 0];
+  const one = (k: WingKey, i: number) => {
+    const desc = low ? "Level 7" : WING_TILES[i].desc;
+    if (k === "guard") return { dim: low || !w[2], desc, cool: 0 };
+    const left = w[i] ?? 0;
+    return { dim: low || left > 0 || !foe, desc, cool: low ? 0 : Math.min(1, left / (WING_CD[k] * tf)) };
+  };
+  return { wing: one("wing", 0), sweep: one("sweep", 1), guard: one("guard", 2) };
+}
+
+/** The wings' level line, once: when the own vampire first holds level 7+ in a match with the wings on. */
+export function wingInfo(level: number | undefined, wings: boolean, said: boolean): string | null {
+  return wings && !said && (level ?? 0) >= WING_LEVEL ? WING_LINE : null;
 }
 
 /** The own vampire's rows in the status box (step 6a, N13): shade / sun and hidden / visible, from the server. */

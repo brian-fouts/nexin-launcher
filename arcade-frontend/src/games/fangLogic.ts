@@ -13,7 +13,9 @@ export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hi
 export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8, attacking: 9,
   // step 6 (fang_vampire): a vampire feeding / dragging a body / covering it / asleep in its nest; a body drained, sinking
   feeding: 30, dragging: 31, covering: 32, sleeping: 33, drained: 35, sinking: 36, sinkingDrained: 37,
-  ritual: 34 /* step 8: a vampire channelling the ritual */ } as const;
+  ritual: 34 /* step 8: a vampire channelling the ritual */,
+  // N15 W4 (fang_vampire WING_STATES): a vampire's wing strike / sweep, its wing guard turning a blow (left / right wing)
+  wingStrike: 40, wingSweep: 41, wingGuardL: 42, wingGuardR: 43 } as const;
 /** A body's row (dead, drained or sinking under a hide): it lies in its die end pose. */
 export const isBody = (state: number) => state === STATE.dead || state === STATE.drained || state === STATE.sinking || state === STATE.sinkingDrained;
 /** A body that wears the drained (pale) look: fed on, lying or sinking (verifier round 3: never a never-fed body). */
@@ -42,6 +44,8 @@ export type Weapon = "bow" | "sword" | "axe" | "pike";
 export const WEAPONS: readonly Weapon[] = ["bow", "sword", "axe", "pike"];
 export const WEAPON_CODE: Record<Weapon, number> = { bow: 6, sword: 10, axe: 11, pike: 12 };
 const CODE_WEAPON = new Map<number, Weapon>(WEAPONS.map((w) => [WEAPON_CODE[w], w]));
+/** N15 (fang_vampire VAMPIRE_S3_CODE): a vampire at level 7-8 wears the winged S3 look; its row's kind code is 13. */
+export const VAMPIRE_S3_CODE = 13;
 /** The weapon a row's kind code carries (null: not a soldier). */
 export const weaponOf = (code: number): Weapon | null => CODE_WEAPON.get(code) ?? null;
 /** Is this kind code a soldier (6 or 10-12)? */
@@ -56,23 +60,27 @@ export const WEAPON_TIMING: Record<Weapon, { every: number; first: number; reach
   pike: { every: 1.0, first: 1.0, reach: 3.0, window: 0.6 },
 };
 
+/** A row's unit kind from its kind code: soldiers of every weapon, the vampire at either look stage. */
+export const kindOf = (code: number): number => (CODE_WEAPON.has(code) ? KIND.soldier : code === VAMPIRE_S3_CODE ? KIND.vampire : code);
+
 /** The view's flat rows as units (metres). */
 export function unitRows(flat: readonly number[] | undefined): UnitRow[] {
   const out: UnitRow[] = [];
   if (!flat) return out;
   for (let i = 0; i + ROW <= flat.length; i += ROW) {
     const code = flat[i + 1], w = weaponOf(code);
-    const u: UnitRow = { uid: flat[i], kind: w ? KIND.soldier : code, x: flat[i + 2] / 10, y: flat[i + 3] / 10, a: flat[i + 4], state: flat[i + 5], hp: flat[i + 6] };
-    if (w) { u.code = code; u.w = w; }
+    const u: UnitRow = { uid: flat[i], kind: kindOf(code), x: flat[i + 2] / 10, y: flat[i + 3] / 10, a: flat[i + 4], state: flat[i + 5], hp: flat[i + 6] };
+    if (w) { u.code = code; u.w = w; } else if (code === VAMPIRE_S3_CODE) u.code = code; // N15: the S3 look
     out.push(u);
   }
   return out;
 }
 
 /** The vampire's act keys (art 6.4, never on WASD): X strikes (both sides), F feeds, H takes a body then covers it
- *  (N16), V drops it, N picks the nest here; step 8: E the ritual (night), C steers your creatures (day). */
-export const ACT_KEYS: Record<string, "strike" | "feed" | "hide" | "nest" | "ritual" | "beasts" | "drop"> = {
-  x: "strike", f: "feed", h: "hide", n: "nest", e: "ritual", c: "beasts", v: "drop",
+ *  (N16), V drops it, N picks the nest here; step 8: E the ritual (night), C steers your creatures (day); N15 W4: Q the
+ *  wing strike, G the wing sweep (L7+; a human's Q / G are Ring / Gather, handled first for a living human). */
+export const ACT_KEYS: Record<string, "strike" | "feed" | "hide" | "nest" | "ritual" | "beasts" | "drop" | "wing" | "sweep"> = {
+  x: "strike", f: "feed", h: "hide", n: "nest", e: "ritual", c: "beasts", v: "drop", q: "wing", g: "sweep",
 };
 
 /** Units between two views: the same uid glides (the angle the short way round); a new one stands where it appeared. */
@@ -447,9 +455,12 @@ export function treeKind(x: number, y: number): "spruce" | "oak" | "birch" {
   return h < 0.5 ? "spruce" : h < 0.8 ? "oak" : "birch";
 }
 
+/** N15 W4: the wing states' clips (STATE.wingStrike.. in order; the shared animGraph WING_CLIPS). */
+const WING_CLIP = ["wing-strike", "wing-sweep", "wing-guard-L", "wing-guard-R"] as const;
 /** What a unit's model plays: idle, walking/running, grazing, dying (state from the row); step 5 (art 5.7): carry_<load>
  *  (a loaded walk per load), chop / mine / fill / pick at a node, butcher a kill, build at a site, shoot (soldiers),
- *  attack (state 9: a soldier's spear thrust, a worker's axe swing). A model without a clip falls back (play()). */
+ *  attack (state 9: a soldier's spear thrust, a worker's axe swing); N15 the vampire's wing clips (states 40-43). A
+ *  model without a clip falls back (play()). */
 export function clipFor(kind: number, state: number): string {
   if (isBody(state)) return "die";
   if (state === STATE.feeding) return "feed";
@@ -457,6 +468,7 @@ export function clipFor(kind: number, state: number): string {
   if (state === STATE.covering) return "hide-cover";
   if (state === STATE.sleeping) return "sleep";
   if (state === STATE.ritual) return "ritual";
+  if (state >= STATE.wingStrike && state <= STATE.wingGuardR) return WING_CLIP[state - STATE.wingStrike];
   if (state === STATE.grazing) return "graze";
   if (state === STATE.building) return "build";
   if (state === STATE.shooting) return "shoot";
@@ -475,6 +487,9 @@ export const CLIP_FALLBACK: Record<string, string[]> = {
   feed: ["idle"], "hide-drag": ["walk", "idle"], "hide-cover": ["idle"], sleep: ["idle"], burn: [],
   "hide-drag-hold": ["hide-drag", "idle"], "hide-release": ["idle"], // F6: until the art lands
   ritual: ["feed", "idle"], // step 8: until the artist's clip lands the vampire stands still (no stand-in glow, ever)
+  // N15 W4: until W3b lands the wing clips the claw strike stands in for the wing attacks; the guard shows no flinch
+  // (a turned blow does nothing: never the hit clip)
+  "wing-strike": ["attack", "strike", "idle"], "wing-sweep": ["attack", "strike", "idle"], "wing-guard-L": ["idle"], "wing-guard-R": ["idle"],
   ...Object.fromEntries(LOADS.map((l) => [`carry_${l}`, ["carry", "walk", "run", "idle"]])),
 };
 export function clipOrFallback(has: (name: string) => boolean, name: string): string | null {
@@ -493,11 +508,16 @@ export const MODEL: Record<number, string> = {
   [KIND.stag]: "red-deer", [KIND.hind]: "red-deer-hind",
   // step 8: bear, boar and wolf are not .glb models: fangBeastView draws them from public/models/fang/*.animal
 };
-/** Every model the game loads (MODEL and the second worker): all before the first frame. */
-export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl"])];
+/** N15: the vampire's winged look at level 7-8 (row code VAMPIRE_S3_CODE); fang-vampire until its file is in. */
+export const VAMPIRE_S3_MODEL = "fang-vampire-s3";
+/** Every model the game loads (MODEL, the second worker, the S3 vampire): all before the first frame, so the S3 swap
+ *  at level 7 never waits on a download. */
+export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl", VAMPIRE_S3_MODEL])];
 /** The model one unit wears: workers alternate man / girl by uid (a mixed village, art 5.7). Soldiers of every weapon
- *  wear the one `fang-soldier` (F2b): the weapon is a prop bone shown by setWeapon, never another model. */
-export function modelName(kind: number, uid: number): string {
+ *  wear the one `fang-soldier` (F2b): the weapon is a prop bone shown by setWeapon, never another model. A vampire
+ *  whose row code is VAMPIRE_S3_CODE wears the S3 look (N15). */
+export function modelName(kind: number, uid: number, code?: number): string {
+  if (kind === KIND.vampire && code === VAMPIRE_S3_CODE) return VAMPIRE_S3_MODEL;
   return kind === KIND.villager && uid % 2 === 1 ? "fang-worker-girl" : MODEL[kind];
 }
 
@@ -656,7 +676,7 @@ export function chopEase(o: { ox: number; oy: number }, tx: number, ty: number, 
 }
 /** The village cloth (workers and soldiers on the stand-in). */
 export const VILLAGER_DYE = "#7d6a4a";
-export const FALLBACK: Record<string, string> = { "fang-worker-girl": "fang-worker", "fang-worker": "fang-hero", "fang-soldier": "fang-hero" };
+export const FALLBACK: Record<string, string> = { "fang-worker-girl": "fang-worker", "fang-worker": "fang-hero", "fang-soldier": "fang-hero", [VAMPIRE_S3_MODEL]: "fang-vampire" };
 /** Who wears which cloth: heroes their player colour; workers and soldiers on the stand-in the village cloth
  *  (art 5.1: no player colour on villagers); the peasant and soldier models keep their own colours. */
 export function dyeFor(kind: number, model: string, playerColour: string | undefined): string {

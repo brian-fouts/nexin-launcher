@@ -63,6 +63,15 @@ const SHAPES = {
   // step 8: your creatures, a paw print (pad and four toes)
   beasts: oval(9, 12.4, 4.2, 3.4) + oval(3.4, 7.4, 1.6, 2.1, -20) + oval(7, 4.4, 1.6, 2.2, -6) + oval(11, 4.4, 1.6, 2.2, 6)
     + oval(14.6, 7.4, 1.6, 2.1, 20),
+  // N15 W4: the wing strike, one bat wing reaching forward (scalloped trailing edge)
+  wing: path("M1.6 15.6L3.6 7.2C5.6 3.6 9.8 2 16.6 1.2C15.2 3.6 15.4 5.8 16.6 7.8C14.2 7.4 12.8 8.2 12 10.2C10.8 8.8 9 8.8 7.8 10.6C7 12.4 5.6 14 1.6 15.6Z"),
+  // N15 W4: the wing sweep, both wings spread wide from the body
+  sweep: path("M8.4 6.6L1 2.6C1.6 5.8 1.2 8.8 0.4 11.2C2.2 10.4 3.8 10.8 4.8 12.4C5.6 10.8 7.2 10.6 8.4 11.4Z")
+    + path("M9.6 6.6L17 2.6C16.4 5.8 16.8 8.8 17.6 11.2C15.8 10.4 14.2 10.8 13.2 12.4C12.4 10.8 10.8 10.6 9.6 11.4Z")
+    + oval(9, 9, 1.3, 3.4),
+  // N15 W4: the wing guard, a folded wing closed over a curved back
+  guard: path("M9.4 1C14.4 2.8 16.6 7 16.4 11.6C14.6 10.6 12.8 11.2 11.8 13C10.8 11.6 9.2 11.6 8.2 13.2C7.2 11.8 5.4 11.4 3.8 12.4C4 7 5.8 3.2 9.4 1Z")
+    + bar(2.4, 16.6, 15.6, 16.6, 1.4),
   // step 9: burn a nest, a flame
   burn: path("M9 0.8C10.6 4 14.6 6.4 14.6 11.2A5.6 5.6 0 0 1 3.4 11.2C3.4 8.6 4.8 7 6.2 5.6C6.2 8 7.2 9.4 8.4 9.8C8 6.6 8.4 3.4 9 0.8Z"),
 } as const;
@@ -86,12 +95,12 @@ export const ORDER_ICON: Readonly<Record<string, string>> = {
  *  once they land (VAMPIRE_FRAME); never emoji. */
 export const VAMPIRE_ICON: Readonly<Record<string, string>> = {
   strike: FANG_ICON.strike, feed: FANG_ICON.feed, hide: FANG_ICON.hide, nest: FANG_ICON.nest,
-  ritual: FANG_ICON.ritual, beasts: FANG_ICON.beasts,
+  ritual: FANG_ICON.ritual, beasts: FANG_ICON.beasts, wing: FANG_ICON.wing, sweep: FANG_ICON.sweep, guard: FANG_ICON.guard,
 };
 export const VAMPIRE_FRAME = { strike: "act-strike", feed: "act-feed", hide: "act-hide", nest: "act-nest" } as const;
-/** Step 8 tiles (Enchant, Creatures): their atlas frames once the artist bakes them (then they move into VAMPIRE_FRAME,
+/** Step 8 tiles (Enchant, Creatures) and the N15 wing tiles: their atlas frames once the artist bakes them (then they move into VAMPIRE_FRAME,
  *  whose test holds every frame to the atlas); until then the bone SVG. */
-export const PENDING_FRAME = { ritual: "act-ritual", beasts: "act-beasts" } as const;
+export const PENDING_FRAME = { ritual: "act-ritual", beasts: "act-beasts", wing: "act-wing", sweep: "act-sweep", guard: "act-guard" } as const;
 export const ACT_FRAME = { ...VAMPIRE_FRAME, ...PENDING_FRAME } as const;
 
 /** The blood meter (art 6.4): a forged-iron tube, dried-blood fill to `frac` (quantised to 1/16 so the top bar

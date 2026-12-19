@@ -311,20 +311,29 @@ function humanBase(): AnimGraphDef {
   return { name: 'human', entry: 'idle', states, edges, terminal: ['die'] }
 }
 
+/** The N15 wing clips (S3, L7+; Of Fire and Fang W4): strike and sweep from idle or a gait and back to idle; the guard
+ *  turns the left or right wing over the back and hands back (like hit). Until W3b lands them the game plays its
+ *  CLIP_FALLBACK stand-ins. */
+export const WING_CLIPS: readonly string[] = ['wing-strike', 'wing-sweep', 'wing-guard-L', 'wing-guard-R']
+
 /** Vampire = human base plus: idle -> lie-down -> sleep -> get-up -> idle (lie-down cut short -> get-up); feed (and the
  *  ritual: the game plays feed until its own clip lands) kneel / rise through T3 / T4; drag -> hold -> release -> idle (never
- *  drag -> run: let go first); cover from / to idle. */
+ *  drag -> run: let go first); cover from / to idle; the wing clips (WING_CLIPS). */
 function vampireDef(): AnimGraphDef {
   const b = humanBase()
   return { name: 'vampire', entry: 'idle', terminal: ['die'],
     states: [...b.states, { name: 'lie-down', mode: 'once' }, { name: 'sleep' }, { name: 'get-up', mode: 'once' },
       { name: 'feed' }, { name: 'ritual' }, { name: 'hide-drag' }, { name: 'hide-drag-hold' },
-      { name: 'hide-release', mode: 'once' }, { name: 'hide-cover' }],
+      { name: 'hide-release', mode: 'once' }, { name: 'hide-cover' },
+      { name: 'wing-strike', mode: 'once' }, { name: 'wing-sweep', mode: 'once' },
+      { name: 'wing-guard-L', mode: 'once', ret: true }, { name: 'wing-guard-R', mode: 'once', ret: true }],
     edges: [...b.edges, { from: 'idle', to: 'lie-down' }, { from: 'lie-down', to: 'sleep' }, { from: 'lie-down', to: 'get-up' },
       { from: 'sleep', to: 'get-up' }, { from: 'get-up', to: 'idle' },
       ...['feed', 'ritual'].flatMap((f) => [{ from: 'idle', to: f, via: 'feed-kneel', t: 0.7, fade: 0.3 }, { from: f, to: 'idle', via: 'feed-rise', t: 0.8, fade: 0.3 }]),
       { from: 'idle', to: 'hide-drag' }, ...two('hide-drag', 'hide-drag-hold'), { from: 'hide-drag', to: 'hide-release' },
-      { from: 'hide-drag-hold', to: 'hide-release' }, { from: 'hide-release', to: 'idle' }, ...two('idle', 'hide-cover')] }
+      { from: 'hide-drag-hold', to: 'hide-release' }, { from: 'hide-release', to: 'idle' }, ...two('idle', 'hide-cover'),
+      ...['wing-strike', 'wing-sweep'].flatMap((w) => [...['idle', 'walk', 'run'].map((from) => ({ from, to: w, fade: 0.15 })), { from: w, to: 'idle' }]),
+      ...['wing-guard-L', 'wing-guard-R'].flatMap((w) => [{ from: '*', to: w, fade: 0.1 }, { from: w, to: 'idle' }])] }
 }
 
 /** Red deer (stag, hind): idle <-> walk <-> run <-> gallop, idle -> gallop (a bolt); graze <-> idle, the head comes up

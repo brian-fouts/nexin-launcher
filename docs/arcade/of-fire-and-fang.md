@@ -3379,6 +3379,29 @@ W5. **Wing attacks** (game-dev; arcade-backend arcade-frontend). `fang_vampire.p
     **Perf (cto T/B2):** a wing act is one near-foes query over the existing grid on use only. No new per-tick
     search; the bot choice runs in the existing think slot. One Pi number for the T1 median (P1 trigger 8 ms day /
     night) in Built.
+    **W4 Built (game-dev, 2026-12-19, not deployed; wing gameplay ahead of the W3b clips):**
+    - Flag: `fang_vampire.WINGS_LIVE = False`. Wings (S3 look, Q / G, guard) run only in the `wings` dev scenario
+      (`FANG_DEV_SCENARIO=wings`: every vampire player L7 at full blood, at dusk) until W3b lands, so no match ships
+      the stand-in clips. Off, every vampire stays S1 (row code 1) and Q / G do nothing; static `wings: 1` turns the
+      tiles on.
+    - Look: an S3 vampire's row code is 13 (`VAMPIRE_S3_CODE`, row length unchanged; humans learn it only from rows
+      they see). Client `modelName` -> `fang-vampire-s3` (preloaded in MODELS, FALLBACK `fang-vampire` until the file
+      is in); the actor is re-made once when the code changes (never per frame). `renderer.info` with 3 S3 vampires
+      waits for the S3 file (today it is the S1 model).
+    - Server (N15): strike = foe nearest within 2.2 m, sweep = every foe within 2.2 m and ±90° of facing; each 0.5 D
+      (x0.5 starving, x0.85 on a sword via `hurt`), lands 0.5 s x f after the press; cooldowns 4 / 10 s x f from the
+      press; no building damage; a reach-blocked foe is out of reach. Refusals (level, channelling, busy claws, no
+      foe) send `wingno` with a hint, no cooldown; cooling / spoofed / asleep do nothing silently. Guard: L7+, claws
+      free, not channelling / asleep, melee only (arrows pass `ranged=True`), attacker > 120° off facing, roll 0.75,
+      then rests 6 s x f; a turned blow logs 0 and sends `parry` (vampire) / `parried` (the hitter, only if seen).
+    - View states 40-43 (strike, sweep, guard L / R) shown 0.6 s; clips `wing-strike`, `wing-sweep`, `wing-guard-L/R`
+      in the shared vampire graph (guards `ret`); until W3b CLIP_FALLBACK plays the claw `attack` (strike / sweep)
+      and idle (guard: never a flinch).
+    - Client: Q Wing strike, G Wing sweep, Wing guard (no key; passive) tiles after the vampire's acts, greyed with a
+      "Level 7" tooltip below L7, while cooling, with no foe in reach, guard by the server; all lines in the hint slot.
+    - Balance tests: fight table wings only at L ≥ 7; rows (5,1) and (6,1) gone; viability row 5 uses the L7 fours;
+      new TTK table, lit-huddle formula (seconds to die / humans taken: L5 4 / 1, L7 5 / 5, L8 6 / 6, L8 claws only 5 / 4) and engaged fights identical with guard on/off.
+      Bots: no wing use (W8).
 W6. **Balance review** (game-designer brief -> level-designer -> game-designer review; arcade-backend if a number
     moves). Built constants against N15. A retune is math only (minutes), and afterwards the tuning record + N5/N8/N10
     updated. `game.json`/map untouched unless needed (then `spot_ratings` + tuning record).

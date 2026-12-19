@@ -673,8 +673,8 @@ export class FangScene {
   /** Step 8: bear, boar and wolf (never .glb requests: their bakes are public/models/fang/fang-<kind>.animal). */
   readonly beasts = new FangBeastView(ground);
 
-  private modelFor(kind: number, uid: number): [string, Model | null] {
-    let name = modelName(kind, uid);
+  private modelFor(kind: number, uid: number, code?: number): [string, Model | null] {
+    let name = modelName(kind, uid, code);
     let m = this.models.get(name);
     for (let i = 0; m === "missing" && FALLBACK[name] && i < 4; i++) { name = FALLBACK[name]; m = this.models.get(name); }
     return [name, m && typeof m !== "string" ? m : null];
@@ -691,14 +691,17 @@ export class FangScene {
 
   private actor(u: UnitRow): Actor | null {
     const had = this.actors.all.get(u.uid);
-    if (had && (u.code ?? u.kind) !== had.code) { // N17: a re-arm seen: the same actor shows the new prop (F2b, cto WC1)
+    if (had && u.kind === KIND.vampire && (u.code ?? u.kind) !== had.code) {
+      // N15: level 7 seen: the vampire is re-made in its S3 look (preloaded with MODELS, cloned once; never per frame)
+      this.actors.drop(u.uid, (x) => this.forget(x));
+    } else if (had && (u.code ?? u.kind) !== had.code) { // N17: a re-arm seen: the same actor shows the new prop (F2b, cto WC1)
       had.code = u.code ?? u.kind;
       had.w = u.w;
       setWeapon(had.props, u.w);
       had.clip = ""; // the next play() picks the new weapon's clip
     }
     return this.actors.get(u.uid, () => {
-      const [name, m] = this.modelFor(u.kind, u.uid);
+      const [name, m] = this.modelFor(u.kind, u.uid, u.code);
       if (!m) return null; // not in yet: nothing drawn (never a grey box)
       const root = SkeletonUtils.clone(m.model);
       root.scale.setScalar(heightFor(u.kind, name) / (m.unit || 1));

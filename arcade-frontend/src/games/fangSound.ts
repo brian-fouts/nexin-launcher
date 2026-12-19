@@ -9,7 +9,7 @@
 // - Rate limits per event (and per unit where the brief says so), on top of audio.ts A2 (60 ms per clip, 8 voices).
 // - A1: no allocation on the frame path (module scratch, fixed arrays); events allocate only Web Audio's own nodes.
 import { audioCtx, loadClips, loopVoice, play, type LoopVoice } from "../audio";
-import { HUMANS, KIND, ROW, STATE, WORKING, isBody, weaponOf } from "./fangLogic";
+import { HUMANS, KIND, ROW, STATE, WORKING, isBody, kindOf } from "./fangLogic";
 
 /** Every clip of the brief (public/sfx/ff_*.mp3, credited in CREDITS.txt). */
 export const FF_CLIPS = ["ff_bell", "ff_bow_loose", "ff_arrow_wood", "ff_arrow_body", "ff_arrow_ground", "ff_swing", "ff_hit_body",
@@ -225,7 +225,7 @@ export class FangSound {
   rows(flat: readonly number[] | undefined, now: number) {
     const g = ++this.gen;
     for (let i = 0; flat && i + ROW <= flat.length; i += ROW) {
-      const uid = flat[i], code = flat[i + 1], kind = weaponOf(code) ? KIND.soldier : code;
+      const uid = flat[i], kind = kindOf(flat[i + 1]); // N17 soldiers, N15 the S3 vampire
       const x = flat[i + 2] / 10, y = flat[i + 3] / 10, s = flat[i + 5], hp = flat[i + 6];
       let p = this.seen.get(uid);
       const key = rowSound(kind, p && p.gen === g - 1 ? p : null, s, hp);
