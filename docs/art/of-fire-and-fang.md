@@ -1607,6 +1607,31 @@ Credits: a row per file in `public/sfx/CREDITS.txt`, one entry per recording on 
 table: scratchpad `snd/ff_waveforms.png`, `snd/check_table.txt`. Still open (game-dev, per the brief): the Fang-only
 lazy loader, distance/pan, loops, levels and the muted harness log (Done means 2).
 
+**Built (step 11, task 3 sounds: the wiring, game-dev, 2026-12-19; not deployed).** `arcade-frontend/src/games/fangSound.ts`
+(`FangSound`, used by fang.ts; tests in `fangSound.test.ts`):
+- Lazy loader: `audio.ts loadClips` fetches the 30 `ff_*` once, the first Fang frame after a click unlocked audio;
+  they are not in the global `FILES`. `audio.ts` also gained `pan` on `play` and `loopVoice` (seamless whole-buffer
+  loops, gain/pan set a frame; all audible loops take one of the 8 voices). Everything goes through the master gain:
+  the arcade mute silences it.
+- Events (table `SFX`, the brief's levels, vol = 10^((heard + 20) / 20)): fx `arrow` -> `ff_bow_loose` at the loose
+  (`lo`) and one land sound at loose + flight (`ff_arrow_body` on a hit, `ff_arrow_wood` into a wall or gate, else
+  `ff_arrow_ground`; the HP drop of an arrow hit adds no second hit sound); `bell` -> `ff_bell` (to whom the game
+  tells, never below -30); `bhit` -> `ff_batter`; `phase` night / dawn -> `ff_dusk` / `ff_dawn` (not positional);
+  `nestburn` / vampire `raid` with burn -> `ff_fire_catch`, then `ff_fire_loop` at the nest spot until night. Unit
+  rows (only what the player sees): into attacking -> `ff_swing` (hero, villager, soldier), `ff_claw` + `ff_hiss`
+  (vampire, hiss at most once per 4 s per vampire), `ff_bear` / `ff_boar` / `ff_wolf`; HP drop -> `ff_hit_body`
+  (+ `ff_hurt` for humans); alive -> body -> `ff_fall`; into feeding -> `ff_feed`; working wood / stone / water and
+  building -> `ff_chop` / `ff_stone` / `ff_water` / `ff_build`, repeating at their gap; a seen building to rubble ->
+  `ff_wall_break`. The server has no herd flee, so `ff_deer` (once per 6 s) plays when a seen deer is hit or killed.
+- K1: a sound only for a row or fx this client was sent, and only when its spot is on the canvas
+  (`FangScene.onScreen`, no allocation); an arrow from an archer not in the rows plays no loose. Level by distance from
+  your own hero / vampire (0 dB to 8 m, -6 dB per doubling, silent past 45 m), pan by screen x to +-0.6. Nothing but
+  the ambience in the first 2 s.
+- Loops: `ff_amb_day` / `ff_amb_night` cross-faded by the night look (-40); `ff_torch` on the 4 lit lights nearest you
+  (-42); `ff_burn` on the nearest burning vampire you see (-30).
+- Done means 2: `arcade-frontend/scripts/fang-sound-log.mjs` (bench `&sfx=1`, muted headless Chrome under
+  scripts/harness.sh) logs each event with vol, pan, delay or why it was skipped, and checks it; all 9 checks pass.
+
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
 Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); `fang-vampire-s2`, `fang-vampire-s3` (W3, section 8); bear/boar/wolf

@@ -3,6 +3,7 @@
 // storehouse. &side=1 shows the vampires' night vision. The frame's renderer.info is window.__fangInfo; frame times
 // go to window.__fangFrames. Driven by scripts/fang-bench.mjs (headless Chrome, muted, under scripts/harness.sh).
 import fang from "./fang";
+import { unlock } from "../audio";
 import { DAY_S } from "./fangSun";
 import { MAP } from "./fangScene";
 
@@ -23,6 +24,10 @@ export function benchPage(app: HTMLElement) {
   stage.append(canvas, hud);
   app.append(stage);
   const g2 = canvas.getContext("2d")!;
+  // &sfx=1 (step 11 task 3, scripts/fang-sound-log.mjs): audio on (the harness Chrome is muted), the sound log in
+  // window.__fangSfx, and a scripted round of events near you and far off screen (sfxRound below)
+  const sfx = q.get("sfx") === "1";
+  if (sfx) { (window as any).__fangSfx = []; unlock(); }
   const client = fang({ canvas, g2, hud, send: () => {}, meId: "p0", role: "player", toast: () => {} } as any);
   const vx = MAP.village.x as number, vy = MAP.village.y as number;
   const nl = Number(q.get("torches") ?? 32); // &torches=n: n torches round the village (1: a single pool to measure)
@@ -94,7 +99,8 @@ export function benchPage(app: HTMLElement) {
     for (let i = 0; i < beasts; i++) { const a = i / beasts * 6.283 + k / 150, r = 8 + (i * 7) % 33; u.push(200 + i, 7 + (i % 3), Math.round((mx + Math.cos(a) * r) * 10), Math.round((my + Math.sin(a) * r) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
     const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
     if (dragged) u.push(...dragged.u);
-    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, [], k === 0 ? stat : undefined, performance.now());
+    const fx = sfx ? sfxRound(k, mx, my, u) : [];
+    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, fx, k === 0 ? stat : undefined, performance.now());
     k++; t += 0.1;
   };
   push();
@@ -103,4 +109,22 @@ export function benchPage(app: HTMLElement) {
   let last = performance.now();
   const frame = (now: number) => { frames.push(now - last); if (frames.length > 1200) frames.shift(); last = now; client.frame(now); requestAnimationFrame(frame); };
   requestAnimationFrame(frame);
+}
+
+/** &sfx=1: an 8 s round (k = views at 10 Hz) of sound events, adding its units to the rows `u`. Near you, on screen: a
+ *  villager swinging (300), a worker chopping (303), an archer (302) shooting at a vampire (10) and at the ground, the
+ *  bell. Far off screen (120 m east): a villager swinging (301) and an arrow from an archer this view does not hold
+ *  (999). From k 0, so the first 2 s show nothing plays then but the ambience. */
+export function sfxRound(k: number, mx: number, my: number, u: number[]): any[] {
+  const c = k % 80, fx: any[] = [];
+  const swing = c >= 10 && c < 16 ? 9 : 0;
+  u.push(300, 2, Math.round((mx + 4) * 10), Math.round((my + 2) * 10), 180, swing, 100);
+  u.push(301, 2, Math.round((mx + 120) * 10), Math.round(my * 10), 180, swing, 100);
+  u.push(302, 6, Math.round((mx - 5) * 10), Math.round((my + 3) * 10), 0, c >= 30 && c < 51 ? 8 : 0, 100);
+  u.push(303, 2, Math.round((mx - 3) * 10), Math.round((my + 6) * 10), 90, 20, 100);
+  if (c === 30) fx.push({ k: "arrow", a: 302, x0: mx - 5, y0: my + 3, x1: mx + 6, y1: my + 9, tg: 10, h: 0, fl: 0.4, lo: 1430, tw: 0 });
+  if (c === 55) fx.push({ k: "arrow", a: 999, x0: mx + 120, y0: my, x1: mx + 125, y1: my + 4, tg: 301, h: 1, fl: 0.2, lo: 1430, tw: 0 });
+  if (c === 60) fx.push({ k: "bell", b: 63 });
+  if (k === 5) fx.push({ k: "bell", b: 63 }); // in the first 2 s: must not play
+  return fx;
 }
