@@ -2438,6 +2438,7 @@ Owner (same day, folded in): "the villager wood chop's offhand seems to disappea
 behind its body after the chopping completes"
 Owner (same day, folded in): "the woman villager grips the axe for chopping wood behind the back. that is not how
 chopping works"
+Owner (same day, folded in): "mining stone and chopping wood should be 2-handed actions"
 
 **Goal.** The boar lies with a natural head, Lie and Sleep read as two different rests, the Menagerie archer's
 arrow (flagged for review since the Shroom World step 8 arrow) can be seen and judged, the Fang pike soldier
@@ -2509,6 +2510,9 @@ its volume through the chop, and the villager's off hand never passes through th
      the off hand stays in front of / beside the torso, never inside it (hand-to-torso clearance >= 3 cm every
      frame); the clip ends in (or recovers to) a pose that blends to idle without crossing the body (valid
      state transitions). Same for every body that has Chop wood (man, girl; carried to the F9 recast).
+   - Chop wood and Mine stone are two-handed for every villager (`fang-worker`, `fang-worker-girl`,
+     `fang-worker-recast`) and any other body with these clips: both hands on the haft (axe / pickaxe) through the
+     whole swing, wind-up to contact to recover.
    - Villager woman's chop grip: both hands on the haft in front of her body (lead hand near the head end at the
      top, rear hand at the butt), the axe raised over the shoulder and brought down into the trunk; neither hand nor
      the haft ever goes behind her back (hands stay ahead of the torso's frontal plane every frame).
@@ -2519,24 +2523,47 @@ its volume through the chop, and the villager's off hand never passes through th
 7. **artist, matchmaker-frontend + arcade-frontend: soldier GLB: rebuild `attack_pike`, add `attack_pike_swing`,
    fix the axe shoulder** (own Blender code, no new assets). Tests/gates: art-check, motion gate, `propTravel` thrust +
    new swing gate, and a shoulder-volume gate on `attack_axe` (F9-style cross-section), each with pass/fail fixtures
-   in test_art_image.sh; game LOD within budget; Menagerie button "Pike swing" on `fang-soldier-pike`; review flags
+   in test_art_image.sh; game LOD within budget (D1: <= 4k tris, one primitive/material, <= 70 bones, <= 4
+   influences; `attack_pike_swing` resampled <= 30 keys/s + dedup, root motion stripped; each GLB grows <= 5% and
+   stays <= 1.5x its pre-F size; the art test asserts size, key rate and that the swing's root has no translation
+   track); D2: shoulder fix baked (clip keys, skin weights, <= 2 helper bones), no runtime IK or corrective code,
+   gates in the art pipeline only; D3: `attack_pike_swing` added to `menagerieModelClips.json` and the game's clip
+   map with their tests in the same commit (shared GLB cache, no second soldier load); D4: if a contact frame moves,
+   client timing constants re-measured with their vitest; Menagerie button "Pike swing" on `fang-soldier-pike`; review flags
    rewritten (pike: underhand from the hip, swing sweeps the front; axe: shoulder keeps its shape in the chop).
    Flags stay until the owner OKs.
 8. **artist, matchmaker-frontend + arcade-frontend: villager Chop wood off hand** (`fang-worker`, `fang-worker-girl`,
    and the recast's set when F9 moves it): re-key the chop's end/recover so the off arm returns in front of the body;
-   re-key the woman's chop so both hands grip the axe in front of her, over the shoulder into the trunk.
+   re-key the woman's chop so both hands grip the axe in front of her, over the shoulder into the trunk; re-key
+   Chop wood and Mine stone two-handed on every villager body (man, woman, recast) and any other body with them.
    Tests/gates: a hand-in-torso gate (off-hand bone vs torso capsule, every frame of chop, the loop wrap and a 0.15 s
    blend to idle) with pass/fail fixtures in test_art_image.sh; art-check and motion gate; game LOD budgets; flag on
-   `fang-worker` "chop wood: off hand stays in front of the body"; a hands-in-front gate for the woman's chop (both
+   `fang-worker` "chop wood: off hand stays in front of the body"; a two-hands-on-haft gate on Chop wood and Mine stone
+   (both hand bones within a few cm of the haft line every frame of the swing) for every villager body; a
+   hands-in-front gate for the woman's chop (both
    hand bones and the haft ahead of the torso plane every frame); flag on `fang-worker-girl` "chop wood: both hands
-   grip the axe in front, over the shoulder into the trunk". Flags stay until the owner OKs.
-9. **game-dev, arcade-backend + arcade-frontend: pike swing in the game** per step 6: `fang_village.WEAPONS.pike`
-   gains the swing (arc, damage), AI choice, view state so the client plays `attack_pike_swing`. Tests: pytest arc
-   hit (in/out of arc, reach), AI picks swing for 2+ foes; vitest timing table matches server; clip choice.
+   grip the axe in front, over the shoulder into the trunk"; on every villager "chop wood and mine stone:
+   both hands on the haft". Flags stay until the owner OKs.
+9. **game-dev, arcade-backend + arcade-frontend: pike swing in the game** per step 6. Server only, no new client
+   act (S2).
+   - C3: `fang_village.WEAPONS.pike` gains `swing_blow`, `swing_every`, `swing_first`, `arc` (step 6's numbers);
+     the unit keeps one `next_strike` / `strike_end`, no new timer.
+   - C1: targets from the strike's existing near query (reach 3.0 m), arc by dot product vs precomputed
+     cos(arc/2), `reach_blocked` only for in-arc candidates on the blow tick, at most SWING_MAX = 6 hit, nearest first.
+   - C2: swing-or-thrust chosen only when a blow is due, from the same candidate list (swing if >= 2 in the arc).
+   - C5: the swing is a code in the existing 7-int row; hits use the existing per-hit fx once per target.
+   - C6: the client imports the server's timing (one table) and picks `attack_pike_swing` vs `attack_pike` from the
+     row code, no per-frame allocation.
+   Tests: pytest arc hit (in/out of arc, reach, cap 6, nearest first); C1 timing: one swing into 10 foes at 200
+   buildings <= 40 us Mac (assert 80, print 40); C2 counting monkeypatch: 12 pikemen over 20 ticks at 1 s blows make
+   <= 24 choices; C4: `test_fang_tick_at_max_load` with 12 pikemen swinging into 2+ foes each, Mac median within
+   +0.3 ms of before; C5: max-load view size within +-2% of before and K1 masking (vampires see the swing only for
+   units they see); vitest: timing table imported and equal, clip choice from the row code.
 10. **art-director: review** pike thrust, pike swing, axe chop and villager Chop wood -> Stand still (side, front,
    game camera; real time) and the in-game read. Fix rounds go back to the artist / game-dev.
 11. **game-dev: deploy** `scripts/deploy.sh matchmaker-frontend arcade-frontend arcade-backend`; move the `next`
-   items in `updatesData.ts` to `new` under the deploy date. Review flags stay until the owner OKs.
+   items in `updatesData.ts` to `new` under the deploy date. The step's Built note records C1 (swing us, Mac) and C4
+   (max-load tick median, Mac before/after and Pi day median). Review flags stay until the owner OKs.
 
 ### Done means (live Menagerie and game)
 - `archer`: Shoot shows the arrow pulled, nocked, held at full draw about a second, loosed, and stuck in the ground
@@ -2548,4 +2575,4 @@ its volume through the chop, and the villager's off hand never passes through th
 - `fang-soldier-axe`: "Axe chop" keeps a round shoulder in every frame (side and front); still flagged.
 - `fang-worker`, `fang-worker-girl`: "Chop wood" then "Stand still": the off hand never goes through or behind the
   body, in the chop or after it; the woman grips the axe in front with both hands and chops over the shoulder
-  into the trunk; still flagged. Same in Of Fire and Fang.
+  into the trunk; every villager chops wood and mines stone with both hands on the haft; still flagged. Same in Of Fire and Fang.
