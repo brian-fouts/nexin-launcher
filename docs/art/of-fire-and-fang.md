@@ -5183,3 +5183,98 @@ fault that shows from any one heading is a FAIL.
     recovery. Contact timing is unchanged.
 13. Budgets: axe <= 320 tris, soldier <= 4,000 tris. Vampire game LOD <= 5,000 tris and the S3 caps; clips <= 30
     keys/s. Both `art.lock` files are updated together. Credits are present for any CC0 piece.
+
+## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
+
+Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing
+through it"; no sparse map design. This step gives step 5's level-designer the scenery to fill it and gives the ground
+variety so no stretch reads bare. Runs alongside step 5 (the level-designer places, the artist builds); deploys with
+step 6 and ships 93e4276e. Rules from sections 1.3 (palette), 1.4 (light), 1.5 (scale), 1.6 (readability) hold.
+
+**Scope.** Scenery props, ground layers and their scenery-table rows only. Never touches `fang-soldier*`,
+`fang-vampire*` or `fang-worker` (FS5). No new indicators, no rings, no particles (README). Trees stay the code-built
+spruce/oak/birch (`fangTrees.ts`), rocks stay `rockGeometry`/`rockPile`, ferns stay `fernClump`: they are CC0-textured
+and already right. Kenney: none is loaded by Fang code today (checked: no `models/trees/` or castle `rocks-*.glb` in
+`fang*`); keep it that way, and if step 5's map data names a Kenney piece, it is replaced here.
+
+### 13.1 Prop kit (one row each in the FM5 scenery table; sizes against a 1.75 m villager)
+
+| Kind | Size | blocks_walk / blocks_sight / casts_shade | Game-LOD tris (FS2) | Source (pick, then fallback) |
+|---|---|---|---|---|
+| `stump` (2 variants: sawn, broken) | 0.35-0.55 m high (knee), 0.5-0.8 m across | yes / no / no | <= 400 | Poly Haven tree-stump scan, decimated; fallback code lathe + `oak_bark` with a `planks`-graded cut top |
+| `log` (fallen trunk, 2 lengths 3 m / 5 m) | 0.4-0.6 m thick, lies on the slope | yes / no (lower than eye) / no | <= 400 | Poly Haven `dead_tree_trunk_02` (credited already), decimated; fallback code cylinder + bark |
+| `rocks_small` cluster (3-5 stones) | 0.2-0.6 m | no / no / no | <= 300 | `rockGeometry` + `rock_diff` (kit) |
+| `boulder` | 1.2-2.0 m | yes / yes over 1.6 m / yes | <= 400 | `rockGeometry` lumps + `rock`/`quarry` textures |
+| `outcrop` (ground-level rock slab) | 0.1-0.4 m proud of the ground, 3-6 m wide | no / no / no | <= 400 | `roughBox` + `quarry` texture, triplanar blend into the ground (no hard seam) |
+| `fence` (split-rail, 4 m segment) | 1.1 m high | yes / no / no | <= 300 | code-built rails + `planks`/`oak_bark` (kit) |
+| `cart` (two-wheel handcart, some with a broken wheel) | bed at hip ~0.9 m, 2.4 m long | yes / no / no | <= 400 | Sketchfab CC0/CC-BY original or code-built from `planks` + `iron` (kit) |
+| `woodpile` / `stakes` (cut logs, sharpened stakes) | 0.8-1.2 m | yes / no / no | <= 400 | code-built, kit textures |
+| `ruin_low` (tumbled stone course, a lone wall stub) | 0.4-1.8 m | yes / over 1.6 m / over 1.6 m | <= 400 | `stone_brick_wall_001` (crypt texture, credited) on `roughBox` |
+| `bush` (no berries; 2 variants) | 0.8-1.4 m | no / yes over 1.2 m / no | <= 400 | `berryBush` leaves without berries, `bush_leaves.png` |
+| `grass` tuft (3 variants: green-dry, dry, rush at the river) | 0.25-0.4 m | no / no / no | <= 120 | alpha cards from a CC0 grass atlas (Poly Haven grass model or ambientCG), graded to dry grass `#7a6f4a` / moss `#4a5233` |
+| `fern` | 0.5-0.9 m | no / no / no | <= 120 | existing `fernClump` |
+| `litter` (twigs, leaf drift decal) | flat | no / no / no | <= 60 | Poly Haven `dry_branches_medium_01` (credited) decimated, or a decal card |
+
+Every kind is one InstancedMesh per LOD (FS1: trees + rocks + props <= 18 draw calls); props under 0.8 m never cast
+shadows (FS3); props share one <= 1024 atlas or reuse kit textures (FS2). `blocks_sight` / `casts_shade` in the
+table drive both the server and the drawn shade (FM5): the artist hands the level-designer each prop's footprint
+(radius or box) and height with the model.
+
+### 13.2 Ground variety (terrain layers, <= 8 terrain draw calls, FS1)
+
+- Layers: meadow grass (kit `meadow`), leaf litter under trees (kit `forest`), mud at the river and on worn paths (kit
+  `mud`), plus **two new**: a trodden-dirt path layer (lighter, dry, compacted, wheel ruts optional) and a rocky
+  outcrop / gravel layer for the quarry side and slopes. Sources: Poly Haven or ambientCG CC0 (e.g. a forest trail /
+  rocky trail set, a gravel or rocks-ground set), graded to section 1.3, <= 1024, world-scale UVs.
+- Blends are soft and noisy (no straight edges, no visible tiling at the game camera's default zoom: break repetition
+  with a large-scale noise tint and a second sample at another scale). Paths come from the map's path data (FM4) and
+  read as paths: lighter and smoother than the grass on either side, 1.5-2.5 m wide, edges ragged with grass tufts.
+- Wetness: mud and river banks darker and glossier (roughness ~0.55), meadow and path dry (roughness ~0.9),
+  leaf litter matte. Nothing saturated: mean saturation <= 0.30 (1.3).
+
+### 13.3 Placement (from map data only, FM4)
+
+- The level-designer places scenery in the map data; the client never scatters on its own. Each instance gets a seeded
+  yaw (0-360°), scale jitter +-15 %, a small tilt (<= 6°) to the slope normal, and sits on the terrain: base sunk 3-8
+  cm so no gap shows, never floating, never buried past a third of its height.
+- Clusters, not grids: props come in groups of 2-6 mixed kinds (a stump with ferns and a log; rocks with grass at
+  their feet), with open walkable lanes between groups.
+- Keep the play readable: nothing taller than 1.2 m within 1.5 m of a verb object's use point (water edge, bush,
+  felling stand, quarry face, nest mouth), and paths stay clear.
+
+### 13.4 Light
+
+Day: the existing autumn sun key (1.4). Night: **moonlit, never pitch black** (owner): prop silhouettes and the path
+read against the ground under the moon `#9fb3d9`; the dark 40 % of step 10 is shadow you can hide in, not black.
+Torchlight lands warm on the nearest props. No emissive props.
+
+### 13.5 Recordings for review (no motion: stills from the real game)
+
+`scripts/art-image.sh` or the verifier's harness, local build, Normal, default zoom, the game camera at **8 headings**
+(memory "review from game camera, all headings"), at three spots: the village edge, the densest forest spot, the river
+crossing; each by day and at night. Plus one top-down map shot (whole 90 x 90 m) and the FS4 `renderer.info` numbers.
+
+### 13.6 Done means
+
+1. No bare 6 x 6 m patch outside the village ground and paths in any recording: every such patch has a prop group,
+   ground-layer change or a verb object.
+2. Scale against a villager: stump knee-high, cart bed waist-high, fence hip-high, grass <= 0.4 m, boulder over head
+   height only where it is meant to block sight.
+3. Every prop sits on the slope: no gap under it, none sunk past a third, none tilted against the hill.
+4. No repetition reads: rotation/scale jitter visible, no two identical props side by side in the same pose, no tiling
+   grid in the ground at default zoom.
+5. Ground variety: grass, leaf litter, mud, dirt path and rocky outcrop all visible in the top-down shot, blended
+   softly; paths read as paths from the game camera.
+6. Palette: damp, worn, autumn; nothing bright green, saturated or cartoony; wet ground darker and glossier than dry.
+7. Readability at 8 headings: villagers, vampire and beasts stay readable among props; props never hide your own hero
+   for more than a step (canopy fade unchanged); verb objects stand clear of tall props.
+8. Night is moonlit at all three spots: path, prop silhouettes and characters readable; never black.
+9. No Kenney piece anywhere in the Fang map; every new asset in `public/art-textures/fang/CREDITS.txt` (or the model
+   folder's CREDITS) and on /credits.
+10. Budgets met and written in the Built note: terrain <= 8 draw calls, trees + rocks + props <= 18, prop tris within
+    13.1, scenery on screen <= 140k, shadow-pass <= 40 calls, FPS >= 30 at 4x throttle, day and night (FS1-FS4).
+11. `fang-soldier*`, `fang-vampire*`, `fang-worker` unchanged (git diff shows none of their files).
+
+**Temporary:** the cart may stay code-built if no CC0/CC-BY original fits; the litter decal may be cards. Nothing
+else stays temporary. No `review:` Menagerie entries are needed (static scenery); the art-director reviews the
+recordings above before deploy.
