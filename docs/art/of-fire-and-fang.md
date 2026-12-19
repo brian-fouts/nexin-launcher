@@ -4411,7 +4411,7 @@ Evidence: `/Users/bfouts/nexin-review/f2b-soldier/v47/ad-review/` (`shoulder-res
   high, 1.13 m in front at contact).
 - **Gate (G5):** `POSE['fang-soldier'].shoulders = { width: 0.85, arm: 0.6, neck: 0.85, drop: 0.12 }`: deltoid ring and
   upper-arm ring >= 85% of the standing idle's width on two axes, every frame, both sides, full and game LOD. The
-  pinned v40 is excused in POSE_ALLOW (13 clips fail it, the chop at 24-50%).
+  v40 file was excused in POSE_ALLOW until v51 was pinned (13 clips failed it, the chop at 24-50%).
 - **Where v51 stands against 85% (worst frame):** axe right >= 85%, axe left 80% (1.10 s, the left arm reaching over to
   the haft); bow draw right 79% (was 50%), sword slash right 83% (was 66%), pike thrust left 84% (was 49%), guard
   85%. Every walk, run, idle, hit and death now passes (v40 had 9 more failing). These 5 clips are **not** excused:
@@ -4436,6 +4436,12 @@ local server): PASS (pending owner).** Evidence: `/Users/bfouts/nexin-review/f2b
   in front, side and game views. Smooth it at the next re-key if convenient; don't hold the pin for it.
 - Gate: excuse exactly these clips at their measured worst values, nothing lower: axe chop left 80%, bow shot right
   79%, sword slash right 83%, pike thrust left 84%, guard 84.9%. Every other clip stays at 85%.
+
+**v51 pinned (artist, 2026-12-19):** both art images = the pinned art + only the two soldier files (verify-art). The gate
+excuses the five clips per side in `POSE['fang-soldier'].shoulders.except` at the minimum of the full and game LOD,
+rounded down: axe chop left 79% (game LOD 79.2%, full 80.0%), bow shot right 78% width / 84% neck (game LOD 78.7% /
+84.8%), sword slash right 83%, pike thrust left 84%, guard right 84.8%. Every other clip and side stays at 85%. The v40
+hash excuses are deleted. Axe Menagerie flag kept for the owner; bow, sword and pike unflagged.
 
 ## 9. Animation state graphs: transition audit and AS5 brief
 

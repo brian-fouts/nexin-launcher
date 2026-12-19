@@ -63,7 +63,7 @@ function torsoGlb(clips) {
 }
 
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'art-shoulders-'))
-const run = (name, clips, rest = 'idle') => { const f = path.join(T, `${name}.glb`); fs.writeFileSync(f, torsoGlb(clips)); return checkShoulders(loadModel(f), POSE['fang-soldier'].shoulders, rest) }
+const run = (name, clips, rest = 'idle', rule = POSE['fang-soldier'].shoulders) => { const f = path.join(T, `${name}.glb`); fs.writeFileSync(f, torsoGlb(clips)); return checkShoulders(loadModel(f), rule, rest) }
 try {
   const r = POSE['fang-soldier']?.shoulders
   check('the soldier is gated on its shoulders', r && r.width >= 0.85 && r.arm > 0 && r.neck > 0 && r.drop > 0, JSON.stringify(r))
@@ -82,6 +82,14 @@ try {
   // the reference is the standing idle, not the bind: a character that idles with its arm down is not failed for that
   f = run('rest', { idle: { RightArm: [-60, -60] }, attack_axe: { RightArm: [-60, -60] } })
   check('a pose held from the idle passes (measured against the idle)', f.length === 0, JSON.stringify(f))
+  // a clip's excused floors apply to that clip and side only
+  const r0 = POSE['fang-soldier'].shoulders, loose = { ...r0, except: { attack_axe: { right: { width: 0, arm: 0, neck: 0 } } } }
+  f = run('fold-excused', { idle: {}, attack_axe: { RightArm: [0, -170] }, attack_bow: { RightArm: [0, -170] } }, 'idle', loose)
+  check('an excused clip passes at its floor', !f.some((x) => x.clip === 'attack_axe' && /flattens|neck|sinks/.test(x.msg)), JSON.stringify(f))
+  check('...and the same fold in another clip still fails', f.some((x) => x.clip === 'attack_bow' && /^right deltoid flattens/.test(x.msg)), JSON.stringify(f))
+  const ex = r0.except ?? {}
+  check('the soldier excuses only its 5 measured clips, none below 78%', Object.keys(ex).length === 5 &&
+    Object.values(ex).every((sides) => Object.values(sides).every((x) => (x.width ?? 1) >= 0.78 && (x.neck ?? 1) >= 0.78)), JSON.stringify(ex))
 } finally { fs.rmSync(T, { recursive: true, force: true }) }
 console.log(fails ? `${fails} failing` : 'all pass')
 process.exit(fails ? 1 : 0)

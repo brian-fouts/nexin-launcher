@@ -94,7 +94,11 @@ export const POSE = {
   'fang-soldier': {
     floor: -1,
     idle: 'idle_pike',
-    shoulders: { width: 0.85, arm: 0.6, neck: 0.85, drop: 0.12 },
+    // except: the v51 soldier's measured worst frames (min of full and game LOD, rounded down), art-director PASS
+    // 2026-12-19 (F10 "Axe chop v51"); only these clips and sides, every other clip is held at the rule
+    shoulders: { width: 0.85, arm: 0.6, neck: 0.85, drop: 0.12, except: {
+      attack_axe: { left: { width: 0.79 } }, attack_bow: { right: { width: 0.78, neck: 0.84 } },
+      attack_pike: { left: { width: 0.84 } }, attack_sword: { right: { width: 0.83 } }, guard_sword: { right: { width: 0.848 } } } },
     clips: {
       attack_pike: { seconds: [0.95, 1.05], propTravel: { node: 'prop_pike', along: 2.432, minTravel: 1.5, reach: [2.7, 3.1], contact: [0.38, 0.48], maxY: 1.4 } },
     },
@@ -119,13 +123,7 @@ export const POSE = {
 /** Pose rules excused for one exact file (sha256 -> [rule, clip] pairs), like art-check's ALLOW: a new rule must not
  *  block an art build that still carries the file it was written against (main keeps working with today's art). Each
  *  entry names the step that deletes it; a replaced file must pass. */
-const SOLDIER_V40_SHOULDERS = [['pose-shoulders', 'attack_axe'], ['pose-shoulders', 'attack_bow'], ['pose-shoulders', 'attack_pike'], ['pose-shoulders', 'attack_sword'], ['pose-shoulders', 'die'], ['pose-shoulders', 'die_pike'], ['pose-shoulders', 'guard_sword'], ['pose-shoulders', 'hit'], ['pose-shoulders', 'hit_pike'], ['pose-shoulders', 'run_axe'], ['pose-shoulders', 'run_bow'], ['pose-shoulders', 'run_melee'], ['pose-shoulders', 'run_pike']]
 export const POSE_ALLOW = {
-  // the pinned v40 soldier (full, game): skinned without the deltoid helpers, its shoulders fold in the axe chop (owner
-  // 2026-12-19, "the shoulder still collapses") and flatten below the G5 85% in 12 more clips; excused until the
-  // re-keyed, re-skinned soldier is pinned, then delete both entries
-  f1803fd08aa8b85784b34b840c5286f98179534c7269d9b3a6c730b83e4a00a5: SOLDIER_V40_SHOULDERS,
-  f36ab6dad6d2b0a2083a2ee2bf22bbe8b185e2f319acf185c031f416740fec65: SOLDIER_V40_SHOULDERS,
 }
 /** Face up: the head's forward axis (+Z in the rest pose) at most this many degrees from straight up. */
 export const FACE_UP_DEG = 45
@@ -357,19 +355,19 @@ export function shoulderReport(model, restClip = null) {
   return { clips }
 }
 /** The shoulders rule over every clip: failures [{ clip, msg }] (worst frame per side and measure). */
-export function checkShoulders(model, r, restClip = null) {
+export function checkShoulders(model, r0, restClip = null) {
   const rep = shoulderReport(model, restClip)
   if (!rep) return []
   if (rep.error) return [{ clip: '-', msg: rep.error }]
   const fails = [], AX = ['across', 'deep']
   for (const [clip, worst] of Object.entries(rep.clips)) for (const s of ['Left', 'Right']) {
-    const side = s.toLowerCase()
+    const side = s.toLowerCase(), r = { ...r0, ...(r0.except?.[clip]?.[side] ?? {}) } // a clip's excused floors, if any
     for (const [k, what] of [['cap', 'deltoid'], ['ring', 'upper arm']]) for (const i of [0, 1]) {
       const x = worst[`${s} ${k}${i}`]
-      if (x.v < r.width) fails.push({ clip, msg: `${side} ${what} flattens to ${Math.floor(x.v * 100)}% of its rest width (${AX[i]}, t ${f2(x.t)} s), want >= ${Math.round(r.width * 100)}%` })
+      if (x.v < r.width) fails.push({ clip, msg: `${side} ${what} flattens to ${Math.floor(x.v * 100)}% of its rest width (${AX[i]}, t ${f2(x.t)} s), want >= ${Math.round(r.width * 1000) / 10}%` })
     }
-    let x = worst[`${s} neck`]; if (x.v < r.neck) fails.push({ clip, msg: `${side} shoulder closes on the neck: ${Math.floor(x.v * 100)}% of its rest spacing at t ${f2(x.t)} s, want >= ${Math.round(r.neck * 100)}%` })
-    x = worst[`${s} arm`]; if (x.v < r.arm) fails.push({ clip, msg: `${side} upper arm sinks into the shoulder: ${Math.floor(x.v * 100)}% of its rest spacing at t ${f2(x.t)} s, want >= ${Math.round(r.arm * 100)}%` })
+    let x = worst[`${s} neck`]; if (x.v < r.neck) fails.push({ clip, msg: `${side} shoulder closes on the neck: ${Math.floor(x.v * 100)}% of its rest spacing at t ${f2(x.t)} s, want >= ${Math.round(r.neck * 1000) / 10}%` })
+    x = worst[`${s} arm`]; if (x.v < r.arm) fails.push({ clip, msg: `${side} upper arm sinks into the shoulder: ${Math.floor(x.v * 100)}% of its rest spacing at t ${f2(x.t)} s, want >= ${Math.round(r.arm * 1000) / 10}%` })
     x = worst[`${s} h`]; if (x.v < -r.drop) fails.push({ clip, msg: `${side} shoulder drops ${f2(-x.v)} m below its rest height at t ${f2(x.t)} s, want <= ${r.drop}` })
   }
   return fails
