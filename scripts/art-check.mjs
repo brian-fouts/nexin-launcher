@@ -37,7 +37,7 @@ export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
 /** TEMPORARY look checkpoints (art-director briefs): a new body shipped with idle + walk only so the owner judges its look
  * in the Menagerie before the full clip set is built. ALLOW may excuse them attack, hit and die (never move); each names
  * the step that deletes it (matchmaker-frontend menagerieLogic.ts LOOK_CHECKPOINTS holds the same ids). */
-export const LOOK_CHECKPOINTS = { 'fang-soldier-recast': 'Of Fire and Fang F2a soldier look check; TEMPORARY: F2b moves the new body onto fang-soldier and deletes this entry' }
+export const LOOK_CHECKPOINTS = {}
 const LOOK_KINDS = ['attack', 'hit', 'die']
 
 const MB = 1024 * 1024
@@ -45,6 +45,9 @@ const MB = 1024 * 1024
 export const FULL = { tris: 20000, joints: 65, imagePx: 2048, warnPx: 1024, textureBytes: 24 * MB, primitives: 4, materials: 4, fileBytes: 3 * MB }
 /** F4: game LODs, characters/game/*.glb (joints: a subset of the full model's, by name, and <= 65) */
 export const GAME = { tris: 3500, joints: 65, imagePx: 256, primitives: 1, materials: 1, fileBytes: 600 * 1024 }
+/** Game LODs allowed more by a CTO budget, id -> caps over GAME. Of Fire and Fang F2b (cto WC1): fang-soldier carries
+ *  all four weapons in its one mesh: <= 4,000 tris with the props, and grows <= 0.5 MB over the 432,112-byte soldier. */
+export const GAME_OVER = { 'fang-soldier': { tris: 4000, fileBytes: 432112 + 512 * 1024 } }
 /** G1: full guns, characters/guns/*.glb (no skin, joints or clips: G3) */
 export const GUN_FULL = { tris: 3000, imagePx: 1024, textureBytes: 6 * MB, primitives: 2, materials: 2, fileBytes: 512 * 1024 }
 /** G2: game guns, characters/guns/game/*.glb */
@@ -66,7 +69,6 @@ const MIXAMO = 'in the Menagerie before the gate (2026-12-10): Mixamo rig with f
 const DRAGON = 'in the Menagerie before the gate: breath is a move on its fly clip, death is posed in code (dragonPose), no hit clip; 169-joint wing rig'
 const CENTAUR = 'in the Menagerie before the gate: the source has only an idle; its gaits and actions are made in code (centaurClips.ts)'
 const IDLE_LAYER = 'the 2026-12-10 Mixamo file with only its idle rebuilt (2026-12-14, shroom-world.md "Hero idle breathing": breath + weight shift layered at build time): mesh, rig and textures unchanged, so the same rules as before; re-export to the D5 budget before changing anything else'
-const LOOK = LOOK_CHECKPOINTS['fang-soldier-recast']
 const HARPY = 'landed in 826a4d4 just before the gate: source materials kept (feathers take the owner colour); reduce with art-lod.mjs before changing it'
 /**
  * Existing files that fail a rule, each with the reason (F5: never a silent skip). Path under the art folder ->
@@ -96,8 +98,6 @@ export const ALLOW = {
   'characters/warrok.glb': { sha: '94f2ca2a58d7', rules: ['joints', 'file-size'], reason: MIXAMO },
   'characters/wendigo.glb': { sha: '0f3e0bcb4335', rules: ['triangles', 'joints', 'file-size', 'texture-memory'], reason: MIXAMO },
   'characters/zombie.glb': { sha: 'f29c2be8844c', rules: ['primitives', 'file-size'], reason: MIXAMO },
-  'characters/fang-soldier-recast.glb': { sha: ['a3c0e32b4c19', '560fd935b1e4'], rules: ['attack', 'hit', 'die'], reason: LOOK },
-  'characters/game/fang-soldier-recast.glb': { sha: ['e29dc62a5a8f', '81986301de0d'], rules: ['attack', 'hit', 'die'], reason: LOOK },
   'characters/game/archer.glb': { sha: 'a9b09e9df7d9', rules: ['joints', 'primitives', 'materials', 'file-size'], reason: MIXAMO },
   'characters/game/centaur.glb': { sha: 'af34e4c1bec3', rules: ['move', 'attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials'], reason: CENTAUR },
   'characters/game/fire-dragon.glb': { sha: 'e005d4d97cd0', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials', 'file-size', 'image-size'], reason: DRAGON },
@@ -257,10 +257,12 @@ export function measure(file) {
 // ---------- rules ----------
 
 /** The clip that stands for each kind (move/attack/hit/die), or why there is none. */
+/** A clip's kind name: a per-weapon clip (Of Fire and Fang F2b soldier: walk_pike, attack_bow) counts as its plain name. */
+export const clipBase = (name) => name.toLowerCase().replace(/_(bow|sword|axe|pike|melee)$/, '')
 export function clipKinds(clips) {
   const out = {}
   for (const k of KINDS) {
-    const named = clips.filter((c) => CLIPS[k].includes(c.name.toLowerCase()))
+    const named = clips.filter((c) => CLIPS[k].includes(clipBase(c.name)))
     const long = named.find((c) => c.seconds > CLIPS.minSeconds)
     out[k] = long ? { clip: long.name } : { error: named.length ? `${k} clip "${named[0].name}" is ${named[0].seconds.toFixed(2)} s (want > ${CLIPS.minSeconds})` : `no ${k} clip (${CLIPS[k].join('|')})` }
   }
@@ -341,7 +343,7 @@ const sha12 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)
 
 /** Failures and warnings for one model: [{ rule, msg }]. `full` is the matching full model's measure (game LODs). */
 export function check(m, kind, full, id = null, allClips = ALL_CLIPS) {
-  const L = kind === 'full' ? FULL : GAME, fails = [], warns = []
+  const L = kind === 'full' ? FULL : id && GAME_OVER[id] ? { ...GAME, ...GAME_OVER[id] } : GAME, fails = [], warns = []
   const fail = (rule, msg) => fails.push({ rule, msg })
   const kinds = clipKinds(m.clips)
   for (const k of KINDS) if (kinds[k].error) fail(k, kinds[k].error)

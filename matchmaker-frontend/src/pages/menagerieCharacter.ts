@@ -17,6 +17,7 @@ import { floatsUpright, wraithFloat } from './wraithFloat'
 import { marchClip, stowSpareArrow, type MarchLook } from '../castle/marchClips'
 import { hasWings, vampireWings } from './vampireWings'
 import type { Reach } from './menagerieLogic'
+import { showWeapon, weaponClips, type SoldierWeapon } from './soldierWeapon'
 
 export const HEIGHT = 1.8 // metres: every character is scaled to this
 const SPEED: Record<string, number> = { walk: 1.3, run: 3.6, fly: 7 }
@@ -56,6 +57,8 @@ const releaseCache = new WeakMap<THREE.AnimationClip, number>()
 export type CharacterOptions = {
   /** Crowd mode (many on screen): no lights on props, no per-actor shadow casting. */
   crowd?: boolean
+  /** Of Fire and Fang's soldier (F2b): the weapon he holds; the others' prop bones hide and his clips play under plain names. */
+  weapon?: SoldierWeapon
   /** Standing height in metres (people 1.8; a dragon is bigger). */
   height?: number
   /** A dragon: its 'breath' move breathes fire or frost from the jaws. */
@@ -204,6 +207,10 @@ export class CharacterActor {
     opts: CharacterOptions = {}, gun?: GunTemplate) {
     const body = SkeletonUtils.clone(model) as THREE.Group
     adoptPinnedTail(body) // a flier's tail bone, if an earlier clone already pinned the shared geometry to it
+    if (opts.weapon) {
+      animations = weaponClips(animations, opts.weapon, (c, name) => { const k = c.clone(); k.name = name; return k })
+      showWeapon(body, opts.weapon)
+    }
     if (isCentaurRig(body) && !animations.some((c) => c.name === 'walk')) { // only an idle: its gaits are made in code
       const idle = animations.find((c) => c.name.toLowerCase() === 'idle')
       const named = idle ? Object.assign(idle.clone(), { name: 'idle' }) : null

@@ -598,54 +598,103 @@
     }
   },
   "fang-soldier": {
-    "attack": {
-      "file": "fang/s5/src/pman/spear.glb",
-      "clip": "spear",
-      "scale": 0.86856
+    "attack_axe": {
+      "chain": "Mixamo Peasant Man Axe Downward retimed: wind-up to 1.0 s, blow 1.35 s, 2.0 s; arm blended from and back to the carry"
+    },
+    "attack_bow": {
+      "chain": "Mixamo Castle Guard 01 Bow Draw Arrow (0-1.1 s) + held + Bow Aim Recoil (loose 1.43 s, 2.07 s); bow held upright, string and arrow keyed"
+    },
+    "attack_pike": {
+      "chain": "Mixamo Adam Spear Bayonet Stab 0.67-2.0 s retimed: thrust 0.45 s, 1.0 s; hands set on the pike shaft"
+    },
+    "attack_sword": {
+      "chain": "Mixamo Adam Sword And Shield Slash (downward), shield arm replaced by the relaxed idle arm, retimed: contact 0.40 s, 1.0 s"
     },
     "die": {
-      "file": "fang/s5/src/pman/die.glb",
+      "file": "fang/soldier/F2b/src/die-standing.glb",
       "clip": "die",
-      "scale": 0.86856
+      "scale": 1.02506,
+      "start": 0.03333
+    },
+    "die_pike": {
+      "file": "fang/soldier/F2b/src/die-standing.glb",
+      "clip": "die",
+      "scale": 1.02506,
+      "start": 0.03333
+    },
+    "guard_sword": {
+      "chain": "Mixamo Adam Sword And Shield Slash (downward) first frame held 1.0 s with a 6 mm hip bob"
     },
     "hit": {
-      "file": "fang/s5/src/pman/hitgut.glb",
-      "clip": "hitgut",
-      "scale": 0.86856
+      "file": "fang/soldier/F2b/src/hit-stomach.glb",
+      "clip": "hit",
+      "scale": 1.02506,
+      "start": 0.03333
     },
-    "idle": {
-      "file": "fang/s5/src/pman/idle--skin.glb",
-      "clip": "idle--skin",
-      "scale": 0.86856
+    "hit_pike": {
+      "file": "fang/soldier/F2b/src/hit-stomach.glb",
+      "clip": "hit",
+      "scale": 1.02506,
+      "start": 0.03333
     },
-    "run": {
-      "file": "fang/s5/src/pman/runstd.glb",
-      "clip": "runstd",
-      "scale": 0.86856,
-      "rate": 0.88,
-      "loop": true
-    },
-    "shoot": {
-      "file": "fang/s5/src/pman/shoot.glb",
-      "clip": "shoot",
-      "scale": 0.86856
-    },
-    "walk": {
-      "file": "fang/s5/src/pman/walkpro.glb",
-      "clip": "walkpro",
-      "scale": 0.86856,
-      "rate": 1.1333,
-      "loop": true
-    }
-  },
-  "fang-soldier-recast": {
-    "idle": {
+    "idle_axe": {
       "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
       "clip": "idle",
       "scale": 1,
       "loop": true
     },
-    "walk": {
+    "idle_bow": {
+      "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
+      "clip": "idle",
+      "scale": 1,
+      "loop": true
+    },
+    "idle_pike": {
+      "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
+      "clip": "idle",
+      "scale": 1,
+      "loop": true
+    },
+    "idle_sword": {
+      "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
+      "clip": "idle",
+      "scale": 1,
+      "loop": true
+    },
+    "run_bow": {
+      "file": "fang/soldier/F2b/src/run-standard.glb",
+      "clip": "run",
+      "scale": 1.02506,
+      "start": 0.03333,
+      "loop": true
+    },
+    "run_melee": {
+      "file": "fang/soldier/F2b/src/run-standard.glb",
+      "clip": "run",
+      "scale": 1.02506,
+      "start": 0.03333,
+      "loop": true
+    },
+    "run_pike": {
+      "file": "fang/soldier/F2b/src/run-standard.glb",
+      "clip": "run",
+      "scale": 1.02506,
+      "start": 0.03333,
+      "loop": true
+    },
+    "walk_bow": {
+      "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
+      "clip": "walk",
+      "scale": 1,
+      "loop": true
+    },
+    "walk_melee": {
+      "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
+      "clip": "walk",
+      "scale": 1,
+      "loop": true
+    },
+    "walk_pike": {
       "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
       "clip": "walk",
       "scale": 1,

@@ -20,10 +20,10 @@ export const CAPS = {
   // art-check's GAME file cap (600 KiB), which is stricter than 1.5x here, so the cap is GAME's.
   'fang-worker': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
   'fang-worker-girl': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
-  // F2a (f589127a, 10c7f47a): the new soldier's look checkpoint (Adam in the guard's gambeson, coif, kettle helmet, spear,
-  // bow, quiver). CA1 allows 4,000 tris; art-check's GAME 3,500 applies (no exception). Albedo + packed metal-rough
-  // (the helmet's iron needs it; no normal map in the game LOD, CA3). Bytes: art-check's GAME cap; F2b takes this line over.
-  'fang-soldier-recast': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
+  // F2b (f589127a, 10c7f47a; cto WC1): the F2a-R body with bow, sword, axe and pike on prop bones in its one mesh and
+  // clips per weapon. <= 4,000 tris with all props (art-check GAME_OVER), <= 0.5 MB over the old 432,112-byte soldier,
+  // albedo + packed metal-rough (no normal map in the game LOD, CA3).
+  'fang-soldier': { tris: 4000, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 432112 + 512 * 1024, keysPerSec: 30 },
 }
 
 /** Everything the caps judge, for one GLB. */

@@ -88,6 +88,8 @@ describe('credits', () => {
     const c = all.find((x) => x.what.startsWith('Adam and Castle Guard 01'))!
     expect(c.by).toBe('Adobe Mixamo'); expect(c.url).toBe('https://www.mixamo.com'); expect(c.usedIn).toContain('Menagerie')
     expect(c.what).toMatch(/gambeson/); expect(c.what).toMatch(/kettle helmet/); expect(c.what).toMatch(/LOD/)
+    // F2b: four weapons on one soldier, no old spear
+    expect(c.what).toMatch(/sword, scabbard, axe and pike/); expect(c.what).not.toMatch(/spear/)
   })
   it('credits the Scarecrow\'s CC0 textures, authors and what we changed (plan 2026-12-10 step 9)', () => {
     const h = all.find((c) => c.url === 'https://polyhaven.com/a/hessian_230')!

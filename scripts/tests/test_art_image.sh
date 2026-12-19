@@ -120,14 +120,28 @@ out=$(node --input-type=module -e "
   console.log(configErrors(allow('beast', ['die', 'joints']), {})[0])")
 check "clip rule: only centaur and the dragons may be excused a clip kind, and ALLOW keeps to that" "centaur,fire-dragon,ice-dragon 1 0 0 0 true" "$(sed -n 1p <<< "$out")"
 check "clip rule: the error names the model and the kinds" "ALLOW characters/beast.glb: may not excuse die (owner rule: move, attack, hit and die are required)" "$(sed -n 2p <<< "$out")"
-# F2a look checkpoint (TEMPORARY until F2b): fang-soldier-recast may be excused attack, hit and die, never move
+# look checkpoints are temporary: F2b moved the F2a body onto fang-soldier and deleted fang-soldier-recast's entry
 out=$(node --input-type=module -e "
   import { configErrors, LOOK_CHECKPOINTS } from '$CHECK'
   const allow = (id, rules) => ({ ['characters/game/' + id + '.glb']: { sha: 'x', rules, reason: 't' } })
-  console.log(Object.keys(LOOK_CHECKPOINTS).join(','), /TEMPORARY: F2b/.test(LOOK_CHECKPOINTS['fang-soldier-recast']),
-    configErrors(allow('fang-soldier-recast', ['attack', 'hit', 'die']), {}).length, configErrors(allow('fang-soldier-recast', ['move']), {}).length,
+  console.log(Object.keys(LOOK_CHECKPOINTS).length, configErrors(allow('fang-soldier-recast', ['attack', 'hit', 'die']), {}).length,
     configErrors(allow('fang-soldier', ['hit']), {}).length)")
-check "look checkpoint: only fang-soldier-recast, temporary, excused attack/hit/die but never move" "fang-soldier-recast true 0 1 1" "$out"
+check "look checkpoint: none left after F2b; fang-soldier(-recast) may not be excused a clip kind" "0 1 1" "$out"
+out=$(node --input-type=module -e "
+  import { clipKinds } from '$CHECK'
+  const k = clipKinds(['idle_pike', 'walk_pike', 'attack_sword', 'hit', 'die_pike'].map((name) => ({ name, seconds: 1 })))
+  const none = clipKinds([{ name: 'walking_pikes', seconds: 1 }, { name: 'attack_spear', seconds: 1 }])
+  console.log(k.move.clip, k.attack.clip, k.hit.clip, k.die.clip, !!none.move.error, !!none.attack.error)")
+check "clip kinds: F2b per-weapon clips (walk_pike, attack_sword, die_pike) count as their plain kind; other suffixes do not" "walk_pike attack_sword hit die_pike true true" "$out"
+# F2b (cto WC1): fang-soldier's game LOD carries all four weapons: 4,000 tris, the 432,112-byte soldier + 0.5 MB; nobody else
+out=$(node --input-type=module -e "
+  import { check, GAME, GAME_OVER } from '$CHECK'
+  const m = (tris, bytes) => ({ tris, bytes, joints: 60, primitives: 1, materials: 1, images: [], required: [], used: [], clips: [] })
+  const rules = (r) => r.fails.map((f) => f.rule).filter((x) => x === 'triangles' || x === 'file-size').join('+') || 'ok'
+  console.log(Object.keys(GAME_OVER).join(','), GAME_OVER['fang-soldier'].tris, GAME_OVER['fang-soldier'].fileBytes,
+    rules(check(m(3999, 904348), 'game', null, 'fang-soldier')), rules(check(m(4001, 960000), 'game', null, 'fang-soldier')),
+    rules(check(m(3999, 904348), 'game', null, 'fang-worker')), GAME.tris)")
+check "game caps: only fang-soldier gets WC1's 4,000 tris and +0.5 MB; others keep GAME" "fang-soldier 4000 956400 ok triangles+file-size triangles+file-size 3500" "$out"
 node "$FX" "$T/fx/cl" pass
 out=$(node --input-type=module -e "
   import { checkFolder } from '$CHECK'
@@ -176,6 +190,13 @@ out=$(node --input-type=module -e "
   const arrow = r('prop_arrow', (i) => (i < 40 ? 1 : 0)), hidden = r('prop_axe', () => 0), shown = r('prop_axe', () => 1), spine = r('mixamorig:Spine', (i) => (i < 40 ? 1 : 0))
   console.log(Array.from(arrow.times, (t) => Math.round(t * 30)).join(','), Array.from(arrow.values).filter((_, j) => j % 3 === 0).join(','), hidden.times.length, hidden.values[0], shown.times.length, shown.values[0], spine)")
 check "cut-down: a prop bone's show/hide scale keeps its switch (arrow hidden at the loose), hidden props stay hidden, shown ones keep 2 keys" "0,39,40,60 1,1,0,0 2 0 2 1 null" "$out"
+out=$(node --input-type=module -e "
+  import { cutTrack, isBowPart } from '$DIR/art-anim.mjs'
+  const times = Float32Array.from({ length: 31 }, (_, i) => i / 30), v3 = (f) => Float32Array.from({ length: 93 }, (_, j) => f(Math.floor(j / 3), j % 3))
+  const t = (node) => cutTrack({ node, path: 'translation', times, values: v3((i, c) => (c === 2 ? i / 30 : 0)), rest: [0, 0, 0] })
+  const s = (node) => cutTrack({ node, path: 'scale', times, values: v3((i) => (i < 20 ? 1 : 1e-4)), rest: [1, 1, 1] })
+  console.log(!!t('bow_string'), !!t('soldier_rig|bow_arrow'), t('mixamorig:RightHand'), s('bow_arrow').times.length, s('bow_string_x'), ['bow_string', 'bow_arrow', 'prop_bow', 'rainbow_arrow', 'bow_arrows'].map(isBowPart).join(' '))")
+check "cut-down: a bow's string and arrow keep their moves (translation) and the arrow its show/hide; other bones lose translation" "true true null 4 null true true false false false" "$out"
 out=$(node --input-type=module -e "
   import { cutTrack } from '$DIR/art-anim.mjs'
   const q = [0, 0.3, 0, Math.sqrt(1 - 0.09)], one = cutTrack({ node: 'mixamorig:Head', path: 'rotation', times: [0], values: q, rest: [0, 0, 0, 1] })

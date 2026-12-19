@@ -1,5 +1,6 @@
 // The Menagerie: which creatures it shows and which buttons each one gets. Pure data, no three.js (tested).
 import type { BeastKind } from './fangBeasts'
+import type { SoldierWeapon } from './soldierWeapon'
 import { SKIMMER_LABELS } from './menagerieSkimmerLogic'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
@@ -26,12 +27,7 @@ export const FROST_GIANT_TINT = '#E4EEFF'
  * set is built. They are excused attack, hit and die (never move) by the Menagerie clip rule (menagerieClipRule.test.ts)
  * and the asset gate (scripts/art-check.mjs LOOK_CHECKPOINTS). Each names the step that deletes it.
  */
-export const LOOK_CHECKPOINTS: Record<string, string> = {
-  'fang-soldier-recast': 'Of Fire and Fang F2a soldier look check; TEMPORARY: F2b moves the new body onto fang-soldier and deletes this entry',
-}
-/** fang-soldier-recast's bind-pose height (the Menagerie scales the whole bind-pose box, the 2.2 m spear's tip on top):
- *  2.19 m keeps the man at his built 1.81 m (crown of the head; the kettle helmet tops out at 1.84 m). */
-const RECAST_HEIGHT = 2.19
+export const LOOK_CHECKPOINTS: Record<string, string> = {}
 
 /** What the owner looks at on each Of Fire and Fang creature (look checkpoint). */
 /** What each 1.0 s attack loop shows (art-director die + attack ruling, 2026-12-18). */
@@ -64,6 +60,8 @@ export type Creature = {
   seed: number
   /** A Mixamo character: /art/characters/<model>.glb (private art, docs/art/README.md). */
   model?: string
+  /** Of Fire and Fang's soldier (F2b): the weapon this entry shows (soldierWeapon.ts). */
+  weapon?: SoldierWeapon
   /** What the character holds: a staff (in `hand`, the hand that casts) or arrows it draws and looses. */
   /** Button names for this character's own moves (e.g. the vampire's 'attack' is a bite). */
   labels?: Record<string, string>
@@ -113,6 +111,17 @@ export const CREATURES: Creature[] = [
 /** Of Fire and Fang villagers' work clips (brief 5.7 names) */
 const FANG_WORK: Record<string, string> = { run: 'Jog', carry_wood: 'Carry wood', carry_stone: 'Carry stone', carry_water: 'Carry water', carry_berries: 'Carry berries', carry_meat: 'Carry meat',
   chop: 'Chop wood', mine: 'Mine stone', fill: 'Fill bucket', pick: 'Pick berries', build: 'Build', butcher: 'Butcher', attack: 'Axe swing' }
+
+/** F2b soldier: what the owner checks per weapon (feedback f589127a, 10c7f47a). */
+const SOLDIER_REVIEW: Record<SoldierWeapon, string> = {
+  bow: 'Of Fire and Fang soldier, bow (F2b, feedback f589127a + 10c7f47a): bow in the left hand, quiver of arrows on the back; Bow shot draws an arrow from the quiver, nocks, draws to the face and looses at 1.43 s',
+  sword: 'Of Fire and Fang soldier, sword (F2b, feedback f589127a + 10c7f47a): sword drawn point down, empty scabbard on the left hip; quick one-handed slash (contact 0.4 s); Guard holds it up at the foe, knees bent',
+  axe: 'Of Fire and Fang soldier, axe (F2b, feedback f589127a + 10c7f47a): axe in the right hand, head down; slower, heavier overhead chop, the blow lands about 1.3 s into a 2 s swing',
+  pike: 'Of Fire and Fang soldier, pike (F2b, feedback f589127a + 10c7f47a): long pike upright, butt on the ground at rest, sloped forward on the move; two-handed thrust, front foot steps in; the pike falls with him',
+}
+const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {
+  bow: { attack: 'Bow shot' }, sword: { attack: 'Sword slash', guard: 'Guard' }, axe: { attack: 'Axe chop' }, pike: { attack: 'Pike thrust' },
+}
 
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
@@ -176,12 +185,13 @@ export const CHARACTERS: Creature[] = [
     review: 'Of Fire and Fang villager (man), feedback 17a6efea + 7d922f12 (F4) and cd20dd7d (F3): Chop wood is a planted felling cut, the axe from over the shoulder into the trunk at waist height and held in the wood; Fill bucket kneels on one knee, dips, lifts with weight and rises; open relaxed hands, a real grip on tools; walk, jog and idle as F3', labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
     review: 'Of Fire and Fang villager (woman), feedback 17a6efea + 7d922f12 (F4) and cd20dd7d (F3), cb7fcb8e (F5): Chop wood is a planted felling cut, the axe from over the shoulder into the trunk at waist height and held in the wood; Fill bucket is a deep balanced squat, dip, lift with weight and rise; open relaxed hands, a real grip on tools; walk, jog and idle as F3; the dress holds its shape in every action, never through the legs', labels: FANG_WORK },
-  { id: 'fang-soldier', species: 'human', name: 'Soldier (Of Fire and Fang)', model: 'fang-soldier', seed: 1, height: 1.76,
-    review: 'Of Fire and Fang soldier: gambeson, kettle helmet, quiver; spear thrust, bow shot (the arrow leaves the string at 1.43 s), hit, die', labels: { run: 'Jog', attack: 'Spear thrust', shoot: 'Bow shot' } },
-  // F2a look checkpoint (brief docs/art/of-fire-and-fang.md F2a + F2a-R, feedback f589127a + 10c7f47a): the new soldier, Mixamo
-  // "Adam" sculpted broader (shoulders, chest, arms, neck) in Castle Guard 01's quilted sleeves, tunic (re-dyed an oat
-  // linen gambeson), belt and boots, with a linen coif and a forged iron kettle helmet; idle + walk only (LOOK_CHECKPOINTS)
-  { id: 'fang-soldier-recast', species: 'human', name: 'Soldier, new look (Of Fire and Fang)', model: 'fang-soldier-recast', seed: 1, height: RECAST_HEIGHT }, // owner OK 2026-12-18: unflagged
+  // F2b (brief docs/art/of-fire-and-fang.md "### F2b", feedback f589127a + 10c7f47a): the owner-approved F2a-R body (Mixamo
+  // "Adam" broadened, in Castle Guard 01's gambeson, coif and kettle helmet) with bow, sword, axe and pike on prop bones
+  // in one fang-soldier.glb; one entry per weapon (soldierWeapon.ts shows its prop and plays its clips by plain name).
+  // Heights: the bind-pose box with that weapon shown keeps the man at the same size (the pike's tip stands above him).
+  ...(['bow', 'sword', 'axe', 'pike'] as const).map((weapon): Creature => ({
+    id: `fang-soldier-${weapon}`, species: 'human', name: `Soldier with ${weapon === 'axe' ? 'an axe' : 'a ' + weapon} (Of Fire and Fang)`, model: 'fang-soldier', seed: 1,
+    weapon, height: weapon === 'pike' ? 2.36 : 1.86, review: SOLDIER_REVIEW[weapon], labels: { run: 'Jog', ...SOLDIER_LABELS[weapon] } })),
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
     review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },

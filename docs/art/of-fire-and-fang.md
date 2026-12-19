@@ -2064,6 +2064,26 @@ match; then the owner live):**
 7. Temp entry and exception gone; the game's soldier is the new body, variant per weapon; old soldier assets out.
 8. Budgets and art-check pass per variant; CA8 numbers in the Built note; credits complete; polish items done.
 
+**Built (F2b, artist, 2026-12-19), awaiting art-director review; art.locks not pinned.** One `characters/fang-soldier.glb`
+(full + game, matchmaker and arcade stages) on the F2a-R body; `fang-soldier-recast` and its LOOK_CHECKPOINTS exception are gone.
+Bones `prop_bow` (left hand; children `bow_string`, `bow_arrow`), `prop_sword`, `prop_axe`, `prop_pike` (right hand), kit
+`prop_quiver` (Spine2, shown with the bow) and `prop_scabbard` (Hips, shown with the sword); no clip keys a `prop_*` bone; no spear.
+- Clips (19): `idle_{bow,sword,axe,pike}`, `walk_{bow,melee,pike}`, `run_{bow,melee,pike}`, `attack_{bow,sword,axe,pike}`,
+  `guard_sword`, `hit`, `hit_pike`, `die`, `die_pike`. Sword and axe share walk/run (`_melee`, same thigh carry) to stay inside
+  the WC1 file budget; the client chain already falls back `<clip>_<w>` to `<clip>_melee`.
+- Game LOD: 3,999 tris, 60 joints, 1 primitive, 1 material, 4 influences, 2 images at 256 px, 30 keys/s.
+  Props: sword 64, axe 84, pike 80, bow 130 + string 6 + arrow 30 + quiver 140 = 306, scabbard 56.
+  Size: old soldier game file 432,112 bytes, new 915,732 bytes (+483,620, inside the +0.5 MB cap). Full file 2,018,992 bytes
+  (recast full was 1,566,828).
+- Timing and reach (measured): sword 1.0 s, contact 0.40 s, reach 1.98 m; axe 2.0 s, contact 1.27 s, reach **1.39 m (misses
+  the 1.7 m target)**; pike 1.0 s, contact 0.43 s, reach 2.89 m; bow 2.07 s, quiver 0.33 s, nock 0.63 s, loose 1.43 s.
+- Sources (Mixamo, credited in creditsData): idle/walk from F2a-R; Adam Run, Hit Reaction, Dying; sword slash (Adam), bow shot
+  (Castle Guard 01 draw + recoil), axe chop (Peasant Man), pike thrust (bayonet stab); props made in Blender.
+- Motion gate (`art-pose --motion`): flips fixed except attack_sword RightHand 71 deg at contact (fast cut, intended).
+  Residual lines come from the sources (run toe acceleration, die head/foot, axe left-foot slide 0.085 m and sink -0.03 m)
+  plus the arrow riding hand to string (bow_arrow acceleration) and the quiver dipping to -0.10 m while lying in die.
+- CA8 (renderer.info + 10 s mixer timing) not measured in this step; review images: /Users/bfouts/nexin-review/f2b-soldier/.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`

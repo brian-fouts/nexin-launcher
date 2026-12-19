@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import {
-  GUARD_HOLD_S, KIND, MODELS, PROP_BONES, guardClip, WEAPONS, WEAPON_CODE, WEAPON_TIMING, isSoldier, modelName, propBones, setWeapon, soldierClip, unitRows, weaponClipChain, weaponOf,
+  GUARD_HOLD_S, KIND, MODELS, PROP_BONES, PROP_KIT, guardClip, WEAPONS, WEAPON_CODE, WEAPON_TIMING, isSoldier, modelName, propBones, setWeapon, soldierClip, unitRows, weaponClipChain, weaponOf,
 } from "./fangLogic";
 import { BUILD_SHOP, ORDER_KEYS, PICK_KEYS, armLine, armOf, armShortfall, article, buildItems, villageOf } from "./fangVillage";
 import { FangHud } from "./fangHud";
@@ -47,11 +47,11 @@ describe("F2b / cto WC1: one soldier model, the weapon a prop bone, clips per we
   });
 
   it("spawn and each code change (6 -> 12 -> 10 -> 11) show only that weapon's prop bone; lookup once, no clone", () => {
-    const m = glb(Object.values(PROP_BONES));
+    const m = glb([...Object.values(PROP_BONES), "prop_quiver", "prop_scabbard"]);
     let lookups = 0;
     const root = { getObjectByName: (n: string) => { lookups++; return m.getObjectByName(n); } };
     const props = propBones(root)!;
-    expect(lookups).toBe(4);
+    expect(lookups).toBe(6);
     const scales = () => WEAPONS.map((w) => m.bones.get(PROP_BONES[w])!.s);
     setWeapon(props, "bow");
     expect(scales()).toEqual([1, 0, 0, 0]);
@@ -59,9 +59,23 @@ describe("F2b / cto WC1: one soldier model, the weapon a prop bone, clips per we
       setWeapon(props, weaponOf(code)!);
       expect(scales()).toEqual(want);
     }
-    expect(lookups).toBe(4); // cached on the actor: never looked up again
+    expect(lookups).toBe(6); // cached on the actor: never looked up again
     setWeapon(props, undefined); // a row without a weapon (should not happen): the bow, like the server's default
     expect(scales()).toEqual([1, 0, 0, 0]);
+  });
+
+  it("the kit rides with its weapon: quiver with the bow, empty scabbard with the sword, neither with axe or pike", () => {
+    expect(PROP_KIT).toEqual({ bow: "prop_quiver", sword: "prop_scabbard" });
+    const m = glb([...Object.values(PROP_BONES), "prop_quiver", "prop_scabbard"]), props = propBones(m)!;
+    const kit = () => [m.bones.get("prop_quiver")!.s, m.bones.get("prop_scabbard")!.s];
+    for (const [w, want] of [["bow", [1, 0]], ["sword", [0, 1]], ["axe", [0, 0]], ["pike", [0, 0]]] as const) {
+      setWeapon(props, w);
+      expect(kit()).toEqual(want);
+    }
+    // a model without the kit bones still toggles its weapons
+    const bare = glb(Object.values(PROP_BONES)), bp = propBones(bare)!;
+    setWeapon(bp, "sword");
+    expect(WEAPONS.map((w) => bare.bones.get(PROP_BONES[w])!.s)).toEqual([0, 1, 0, 0]);
   });
 
   it("the current GLB (no prop bones): propBones is null and setWeapon a no-op", () => {

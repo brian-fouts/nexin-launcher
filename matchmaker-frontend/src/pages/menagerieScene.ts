@@ -132,7 +132,7 @@ export class MenagerieScene {
       const x: Actor = c.vehicle === 'wagon'
         ? await WagonActor.load(start, this.color, lvl)
         : c.model
-        ? await CharacterActor.load(characterUrl(c.model, characterDetail(side || quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint, dye: c.colors ? this.color : undefined, march: MARCH_LOOKS[c.model] })
+        ? await CharacterActor.load(characterUrl(c.model, characterDetail(side || quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint, weapon: c.weapon, dye: c.colors ? this.color : undefined, march: MARCH_LOOKS[c.model] })
         : c.beast
         ? (beast = await Beast.create(c.beast, { position: start, heading: 0 })).animal
         : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })

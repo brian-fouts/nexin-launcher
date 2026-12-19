@@ -92,7 +92,7 @@ export class CrowdScene {
     const made: typeof this.actors = []
     for (let i = 0; i < count; i++) {
       const c = who[i]
-      const a = await CharacterActor.load(characterUrl(c.model!, detail), new THREE.Vector3(spots[i][0], 0, spots[i][1]), c.prop, c.moves, { crowd: true, height: c.height, breath: c.breath, tint: c.tint })
+      const a = await CharacterActor.load(characterUrl(c.model!, detail), new THREE.Vector3(spots[i][0], 0, spots[i][1]), c.prop, c.moves, { crowd: true, height: c.height, breath: c.breath, tint: c.tint, weapon: c.weapon })
       if (token !== this.token) { a.dispose(); made.forEach((m) => m.a.dispose()); return false }
       a.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = shadows })
       this.scene.add(a.object)

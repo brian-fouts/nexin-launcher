@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HEMI_UNITS, LIGHT_KEYS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights, sunDirection, timeLight, type FangKey, type FangTime } from './fangLogic'
 import { TexCache, photoMaterial } from './fangMaterials'
 import { BERRY_STEPS, FANG_BOXES, FLAME_AT, FangBuildingKit, GATE_SECONDS, STONE_TIER, berryBush, berryMaterials, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from './fangBuildings'
+import { showWeapon } from './soldierWeapon'
 
 /** What a Stronghold entry shows: one building kind, the mixed wall run, or the berry bushes. */
 export type YardScene = FangBuild | 'run' | 'bush'
@@ -136,7 +137,9 @@ export class FangYard {
         root.position.set(x, y, z)
         root.rotation.y = y > 1 ? Math.PI : -0.5
         const mixer = new THREE.AnimationMixer(root)
-        const idle = g.animations.find((a) => a.name === 'idle') ?? g.animations[0]
+        // F2b: one soldier file with four weapons on prop bones; the yard's figure is an archer (idle_bow, the bow shown)
+        showWeapon(root, 'bow')
+        const idle = g.animations.find((a) => a.name === 'idle' || a.name === 'idle_bow') ?? g.animations[0]
         if (idle) mixer.clipAction(idle).play()
         mixer.setTime(x * 0.37 % 2)
         this.figures.push({ mixer })

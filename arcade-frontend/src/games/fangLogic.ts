@@ -498,11 +498,20 @@ export function modelName(kind: number, uid: number): string {
 /** F2b (docs/art/of-fire-and-fang.md "### F2b"): fang-soldier.glb carries all four weapons in its one skinned mesh,
  *  each weighted 100% to its own hand-parented bone that no clip keys. The bone names, in WEAPONS order. */
 export const PROP_BONES: Record<Weapon, string> = { bow: "prop_bow", sword: "prop_sword", axe: "prop_axe", pike: "prop_pike" };
+/** The kit that goes with a weapon and rides the body, not the hand (the bow's quiver on the back, the sword's empty
+ *  scabbard on the left hip): its own bone, shown and hidden with the weapon. */
+export const PROP_KIT: Partial<Record<Weapon, string>> = { bow: "prop_quiver", sword: "prop_scabbard" };
 type Scalable = { scale: { setScalar(n: number): unknown } };
 /** The four prop bones of one model instance (WEAPONS order), looked up once at spawn and cached on the actor; null
- *  when the model has none (the soldier GLB before F2b): setWeapon is then a no-op. */
+ *  when the model has none (the soldier GLB before F2b): setWeapon is then a no-op. A weapon with kit gets one handle
+ *  that scales both bones. */
 export function propBones(root: { getObjectByName(n: string): unknown }): (Scalable | null)[] | null {
-  const bones = WEAPONS.map((w) => (root.getObjectByName(PROP_BONES[w]) as Scalable | undefined) ?? null);
+  const get = (n: string | undefined) => (n ? (root.getObjectByName(n) as Scalable | undefined) ?? null : null);
+  const bones = WEAPONS.map((w): Scalable | null => {
+    const bone = get(PROP_BONES[w]), kit = get(PROP_KIT[w]);
+    if (!bone || !kit) return bone ?? kit;
+    return { scale: { setScalar: (n: number) => { bone.scale.setScalar(n); kit.scale.setScalar(n); } } };
+  });
   return bones.some((b) => b) ? bones : null;
 }
 /** Shows a soldier's weapon: its prop bone at scale 1, the other three at 0 (no clone, no extra draw call: cto WC1).

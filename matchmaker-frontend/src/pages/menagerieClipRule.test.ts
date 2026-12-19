@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { ALL, CLIP_KINDS, LOOK_CHECKPOINTS, type Creature } from './menagerieLogic'
 import { WagonActor } from './menagerieWagon'
 import modelClips from './menagerieModelClips.json'
+import { weaponClips } from './soldierWeapon'
 
 type Kind = 'move' | 'attack' | 'hit' | 'die'
 const KINDS: Kind[] = ['move', 'attack', 'hit', 'die']
@@ -28,7 +29,8 @@ const MANIFEST = modelClips as unknown as Record<string, string[]>
 
 /** A model's gaits and actions as menagerieCharacter derives them (gaits = walk/run/fly; the rest are actions). */
 function characterClips(c: Creature, fileClips: string[]): { gaits: string[]; actions: string[] } {
-  let names = fileClips
+  // F2b's soldier: one file, clips per weapon, played under plain names as menagerieCharacter does (soldierWeapon.ts)
+  let names = c.weapon ? weaponClips(fileClips.map((name) => ({ name })), c.weapon, (_, name) => ({ name })).map((x) => x.name) : fileClips
   if (CODE_CLIPS[c.model!] && !names.includes('walk')) names = [...names.filter((n) => n.toLowerCase() !== 'idle'), 'idle', ...CODE_CLIPS[c.model!]]
   const gaits = c.flies ? (names.includes('fly') ? ['fly'] : []) : ['walk', 'run', 'fly'].filter((g) => names.includes(g))
   const actions = [...names.filter((n) => !['walk', 'run', 'idle', 'fly'].includes(n)), ...Object.keys(c.moves ?? {}),
@@ -53,14 +55,9 @@ describe('Menagerie animation rule: move, attack, hit and die for every creature
     expect(CLIP_RULE_EXCEPTIONS).toEqual({})
   })
 
-  it('look checkpoints are temporary: only fang-soldier-recast (F2a), it names the step that deletes it, and it moves', () => {
-    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-soldier-recast'])
-    for (const [id, why] of Object.entries(LOOK_CHECKPOINTS)) {
-      expect(why, id).toMatch(/TEMPORARY: F2b .* deletes this entry/)
-      const c = creatures.find((x) => x.id === id)!
-      expect(c, id).toBeTruthy()
-      expect(rule(c, MANIFEST[c.model!] ?? [])).not.toContain('move')
-    }
+  it('look checkpoints are temporary: none left (F2b moved the F2a body onto fang-soldier and deleted fang-soldier-recast)', () => {
+    expect(LOOK_CHECKPOINTS).toEqual({})
+    expect(creatures.some((c) => c.model === 'fang-soldier-recast')).toBe(false)
   })
 
   it('checks every entry (buildings live in the Stronghold), and the exceptions name real creatures', () => {
