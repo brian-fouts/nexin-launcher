@@ -13,6 +13,20 @@ class StripIndices(unittest.TestCase):
         gaps = [b - a for a, b in zip(idx, idx[1:])]
         self.assertLessEqual(max(gaps) - min(gaps), 1)
 
+class ClipButtons(unittest.TestCase):
+    """The Menagerie's Pause toggle sits in the clip row (2026-12-19): filmed as a clip it froze every later take."""
+    def test_clips_are_filmed(self):
+        for kind in ("gait", "action"):
+            self.assertTrue(m.is_clip({"label": "Walk", "kind": kind}))
+    def test_page_controls_are_skipped(self):
+        self.assertFalse(m.is_clip({"label": "\u23f8 Pause", "kind": "mng-pause"}))
+        self.assertFalse(m.is_clip({"label": "Report frame", "kind": "mng-report"}))
+        self.assertFalse(m.is_clip({"label": "x", "kind": None}))
+    def test_die_revives_with_a_clip_and_the_loop_skips_controls(self):
+        src = open(os.path.join(os.path.dirname(__file__), "..", "art-motion.py")).read()
+        self.assertNotIn('.mng-buttons button").first.click()', src)
+        self.assertIn("if not is_clip(btn):", src)
+
 class FilmSeconds(unittest.TestCase):
     def test_gaits_default_to_three_seconds(self):
         self.assertEqual(m.film_seconds(False), m.GAIT_SECONDS)

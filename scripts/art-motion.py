@@ -140,6 +140,13 @@ def make_gif(paths, fps, out):
     ims[0].save(out, save_all=True, append_images=ims[1:], duration=int(1000 / fps), loop=0, optimize=True)
 
 
+def is_clip(btn):
+    """A clip button is `mng-btn <kind>` (gait, action, ...). Page controls in the same row are not clips: the Pause
+    toggle (mng-pause, 2026-12-19: it was filmed as a clip and froze every later take) and Report frame (mng-report)."""
+    kind = btn.get("kind") or ""
+    return bool(kind) and not kind.startswith("mng-")
+
+
 def film_seconds(until_done, gait_seconds=GAIT_SECONDS):
     """How long one button is filmed at most: an action until it ends (capped), a gait for gait_seconds."""
     return MAX_ACTION_SECONDS if until_done else gait_seconds
@@ -267,11 +274,14 @@ def main(argv=None):
             buttons = page.eval_on_selector_all(".mng-buttons button", "bs => bs.map(b => ({label: b.textContent, kind: b.className.split(' ')[1]}))")
             view_dir = os.path.join(a.out, v)
             only = {x.strip().lower() for x in a.only.split(",") if x.strip()}
+            clips = [i for i, x in enumerate(buttons) if is_clip(x)]
             for i, btn in enumerate(buttons):
+                if not is_clip(btn):
+                    continue
                 if only and btn["label"].lower() not in only:
                     continue
                 if a.lead_label:
-                    lead = [j for j, x in enumerate(buttons) if x["label"].lower() == a.lead_label]
+                    lead = [j for j in clips if buttons[j]["label"].lower() == a.lead_label]
                     if not lead:
                         raise SystemExit(f"--lead: no button {a.lead_label!r}")
                     page.locator(".mng-buttons button").nth(lead[0]).click()
@@ -279,7 +289,7 @@ def main(argv=None):
                 page.locator(".mng-buttons button").nth(i).click()
                 page.clock.run_for(50)
                 slug = btn["label"].lower().replace(" ", "-").replace("(", "").replace(")", "")
-                stand = [j for j, x in enumerate(buttons) if x["label"].lower() == STAND_STILL]
+                stand = [j for j in clips if buttons[j]["label"].lower() == STAND_STILL]
                 # into Stand still after the move (not after Die: that stays down and is revived below)
                 on_done = (lambda j=stand[0]: page.locator(".mng-buttons button").nth(j).click()) if stand and btn["label"] != "Die" else None
                 paths, times = record(page, view_dir, slug, a.fps, btn["kind"] == "action", a.gait_seconds, a.settle, on_done)
@@ -293,7 +303,7 @@ def main(argv=None):
                               "slug": slug, "paths": paths, "times": times})
                 print(f"{v} {btn['label']}: {len(paths)} frames, {times[-1]:.2f}s -> {strip}")
                 if btn["kind"] == "action" and btn["label"] == "Die":
-                    page.locator(".mng-buttons button").first.click()  # bring it back for the next view
+                    page.locator(".mng-buttons button").nth(clips[0]).click()  # bring it back for the next view (the first clip, not Pause)
                     page.clock.run_for(800)
             page.close()
         ctx.close()
