@@ -73,3 +73,19 @@ limit); live use 5-6m CPU, 69-90 Mi. Room forwards `input` only from seated play
 
 - **V1** In two browsers, one WS frame captured from player B's socket shows no card code of A's hand (H1-H3).
 - **V2** No console errors; HUD size fixed; frame numbers in F6 within F1-F3.
+
+## Protocol (step 4, `arcade-backend/arcade/games/een.py`)
+
+- Card codes = atlas keys (docs/art/een.md): `<c><n>`, `<c>S`, `<c>R`, `<c>D2` with c in g a j m, `w`; the discard
+  shows a played Wild as `w_<c>` once its colour is picked (plain `w` while its player picks).
+- Input (`{"type":"input", ...}`): `{"play": code}`, `{"draw": true}` (a second press after drawing a fitting card
+  keeps it and passes), `{"color": "j"}` (or the name, e.g. `"jade"`), `{"een": true}`, `{"catch": true | pid}`.
+- View: `turn, left` (s, 0.1), `dir, color, stack, pick, top, hist` (last 6 discards), `pile` (count), `seats`
+  [{id, n, c, een, bot}], `win` [{who, left}] (open catch windows), `over, winner`; own seat only: `me` {id, hand,
+  called, drawn, pick, can (playable codes), een_ok, catch_ok, msg (HUD status line, 5 s)}. Static: colour names,
+  catch/pick seconds. `summary()` (room, at the end): winner + the rest with cols left / stack / catch draws.
+- fx: `deal, turn, play{who,card}, drew{who,n,why}` (public), `got{to,cards}` (private), `een, caught{who,by,n},
+  color, skip, reverse, shuffle, win`, `msg{to,text}` ("Time's up: played for you", "Pick a colour", the caught
+  teaching line).
+- Measured (Mac, step 4): mean `step()` ~0.002 ms with 4 bots; view ~0.65 KB (25-card hand < 2 KB, tested).
+- A start with one seat (0 bots chosen) gets one bot: Een needs 2 seats.

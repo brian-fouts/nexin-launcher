@@ -152,6 +152,9 @@ GAMES = {g.slug: g for g in [
         {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
          "default": "normal"},
     ], lobby=_grid(("Humans", "Vampires"), 6)),
+    # 2026-12-19 (docs/een-design.md, Plan v1 step 4): a colour-and-number shedding card game for 2-4 seats; bots take
+    # the empty seats (the lobby's bots count, default 3); roster locked, late arrivals watch
+    GameSpec("een", "Een", "een", (1, 4), [_bots(3, 3)], lobby=_list(4)),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),

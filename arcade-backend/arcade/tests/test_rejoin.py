@@ -24,9 +24,11 @@ ROSTER_GAMES = {  # slug -> (settings, lineup): A on one side, B on the other (B
     "skimmer-skirmish": ({}, lineup(["a"], ["b"])),
     "of-fire-and-fang": ({}, lineup(["a"], ["b"])),
     "bling-my-grunt": ({"bots": 0}, lineup(["a", "b"])),
+    "een": ({"bots": 0}, lineup(["a", "b"])),
 }
 CONTAINER = {"castle-squabble": "players", "chonk-sticks": "chonks", "capture-the-flag": "gunners",
-             "skimmer-skirmish": "skiffs", "bling-my-grunt": "p", "of-fire-and-fang": "seats"}
+             "skimmer-skirmish": "skiffs", "bling-my-grunt": "p", "of-fire-and-fang": "seats",
+             "een": "seats"}
 # per-player state that must survive a reconnect (present keys only)
 STATE_KEYS = ("team", "side", "color", "gold", "coins", "kills", "deaths", "caps", "streak", "level", "up", "inv",
               "lv", "gun", "charges", "special", "built", "spent", "upgrades", "dmg", "home", "garage", "x", "y", "hp",
