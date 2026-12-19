@@ -4616,6 +4616,26 @@ and wolf. I measured the change between frames one by one. Recordings are in
 - For the owner, in the Menagerie, bear, boar and wolf: press "Sleep", then "Get up (roll)". Then "Lie", then
   "Get up (roll)".
 
+#### Lying wolf review (art-director, 2026-12-19): FAIL, two fixes
+
+Filmed on a local build (muted): Stand still then Sleep, Lie, Die, and Sleep then Get up, from the side and the game
+camera at 0, 90, 180 and 270 degrees.
+
+- Not dead any more: PASS. Sleep shows the grey back, folded legs and breathing; no pale belly, no legs in the air.
+- Distinct from Die: PASS. Die is pale side up with four stiff legs, from every side. Sleep and Lie are grey and compact.
+- Sleep from behind, front and left: PASS. It reads as a wolf curled up asleep, with its chin on its paws.
+- Sleep from the right (90): FAIL. It reads as a long grey S. The head and neck bend one way and the hips bend the
+  other, so from this side it looks like a worm. The curled tail at the far end looks like a second head, and the face
+  can't be seen. Fix: make the neck and hips bend the same way, nose round to the hind feet and the tail tip over the
+  nose. That gives one C or ring shape that reads as a sleeping dog from every side. The near foreleg by the cheek is
+  fine once the head is tucked in.
+- Lie: PASS for the pose (sphinx on one hip, head up, alive). FAIL for the look-around: it can't be seen. Frames
+  20-75 from the side, front and left show the head pointing the same way the whole time, and the artist's own 9 s
+  film shows no turn either. Fix: make the head turn about 30 degrees each way, hold, then look the other way, big
+  enough to see from the game camera. If the swing is already in the code, check that it reaches the head bone.
+- Get up from the curl: PASS. It rolls from flank to hip in about 0.8 s, then pushes up (side, frames 76-97). No
+  pop, and the feet stay on the ground.
+
 #### AS5 T3-T5 built (artist 2026-12-19; fang-vampire S1, waiting for the art-director)
 
 Keyed by hand from the clips' own poses (no new source). Tool: `art-work/fang/vampire/trans/trans.mjs`
