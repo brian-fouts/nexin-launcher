@@ -41,9 +41,9 @@ CLIPS = {
 # hand (credits in public/sfx/CREDITS.txt), never in git (private-sfx/holdem, docs/art/README.md), so not cut here;
 # their lengths stay in clips.json.
 EPIDEMIC = {
-    "blinds_up": 0.725, "chat": 1.227, "check": 0.612, "chips1": 0.612, "chips2": 0.406, "chipsbig": 0.698,
-    "e_boing": 1.069, "e_cheer": 2.388, "e_clap": 2.584, "e_gg": 0.484, "e_kiss": 0.855, "e_moneyrain": 1.19,
-    "e_rimshot": 1.15, "flip": 0.554, "fold": 0.548, "shuffle": 0.651, "t_foghorn": 2.631, "turn": 0.433,
+    "blinds_up": 0.725, "chat": 0.589, "check": 0.612, "chips1": 0.491, "chips2": 0.491, "chipsbig": 0.698,
+    "e_boing": 0.929, "e_cheer": 2.17, "e_clap": 0.676, "e_gg": 0.484, "e_kiss": 0.855, "e_moneyrain": 1.172,
+    "e_rimshot": 1.15, "flip": 0.554, "fold": 0.548, "shuffle": 0.651, "t_foghorn": 2.631, "turn": 0.736,
 }
 
 

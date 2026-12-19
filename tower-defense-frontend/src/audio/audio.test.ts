@@ -77,6 +77,17 @@ describe("recorded sounds", () => {
     expect(soundLength(v)).toBeGreaterThan(1); // the boom has its tail
   });
 
+  it("loops skip mp3 end padding, so the laser loop has no gap at its seam (art review, pass B)", async () => {
+    const { loopEndFor, CLIP_LENGTHS } = await import("./recipes");
+    const n = CLIP_LENGTHS.saucer;
+    expect(loopEndFor("saucer", n + 0.023)).toBe(n); // decoder kept 23 ms of padding: loop at the real length
+    expect(loopEndFor("saucer", n)).toBe(n);
+    expect(loopEndFor("saucer", n + 1)).toBe(n + 1); // much longer: not padding, play it all
+    expect(loopEndFor("nope", 2)).toBe(2);
+    const src = (await import("./sound.ts?raw")).default as string;
+    expect(src).toMatch(/src\.loopEnd = loopEndFor\(/);
+  });
+
   it("monsters die with a gasp, not water; the laser sounds sci-fi, not like a buzzing transformer (owner)", async () => {
     const { RECIPES, LOOPS } = await import("./recipes");
     const die = RECIPES.die.flatMap((l) => l.clips);

@@ -13,6 +13,16 @@ export type Layer = {
 
 export const CLIP_LENGTHS: Record<string, number> = CLIPS;
 
+/**
+ * Where a looping clip ends. An mp3 carries a few ms of encoder padding at its end; some decoders keep it, and a loop
+ * that plays it gets a gap every turn. When the buffer is longer than the clip's real length by no more than padding,
+ * loop at the real length (clips.json); otherwise loop the whole buffer.
+ */
+export function loopEndFor(clip: string, bufferSeconds: number): number {
+  const len = CLIP_LENGTHS[clip];
+  return len && len < bufferSeconds && bufferSeconds - len < 0.06 ? len : bufferSeconds;
+}
+
 export const RECIPES: Record<string, Layer[]> = {
   gun: [{ clips: ["gun1", "gun2", "gun3"], gain: 0.55, rate: [0.92, 1.08] }],
   cannon: [
@@ -70,9 +80,10 @@ export const RECIPES: Record<string, Layer[]> = {
 /** Continuous sounds while towers fire: layers that loop, faded by how many towers are at it. */
 export const LOOPS: Record<"laser" | "flame", Layer[]> = {
   laser: [
-    // pass B (owner: replace anything high-pitched): a sci-fi laser beam over a pulsing force field, the second take a
-    // little lower, instead of the saucer warble and the thin beam shimmer. Not an electric hum (owner: no transformer
-    // buzz); the 60 Hz high-pass keeps out low rumble, the files already drop the drone note under 90 Hz.
+    // pass B (owner: replace anything high-pitched): a rushing, gritty plasma beam texture (no steady note, no hum),
+    // two different stretches of it, the second a little lower, instead of the saucer warble and the thin beam
+    // shimmer. Not an electric hum (owner: no transformer buzz); the 60 Hz high-pass keeps out low rumble, and
+    // loopEndFor skips the mp3 end padding so the loop has no gap at its seam.
     { clips: ["saucer"], gain: 0.5, rate: [1, 1], highpass: 60 },
     { clips: ["beam"], gain: 0.25, rate: [1, 1], highpass: 60 },
   ],
