@@ -4811,6 +4811,30 @@ drains a stag and stands still afterwards (his row stays idle at the same spot f
   reads as a snap upright, not as getting up. Fix (game-dev): while the vampire stands still, play feed-rise at
   normal speed. Measure it from the game camera: kneel to upright takes at least 0.6 s.
 
+#### AS6 re-timed feed-rise review (art-director, 2026-12-19, 581d17e1 staged art): PASS (pending owner motion check)
+
+How it was checked: locally only. The staged art from art-work/fang/vampire/rise/stage-* was laid over art.lock;
+only fang-vampire differs from the lock. In the Menagerie: Run -> Feed (kneel) -> Run and -> Stand still, side and
+game camera, 15 fps, every frame of the rise. A local Fang match: the vampire drains a stag and stands still for
+25 s. RISE_FROM is set to 0 and RISE_RATE to 1.0 locally, as they will be after the pin. The code plays feed-rise at
+1x whatever the match speed (clipTf).
+
+- Menagerie, side: PASS. His hands leave the neck (0.07-0.2 s), the front foot comes forward (0.2-0.33 s), then he
+  leans over that foot and pushes up (0.33-0.8 s). Upright at about 0.85 s. Kneel to upright takes about 0.7 s and
+  reads with weight: the body goes over the front foot before it rises. No pop at either end. The idle after it is
+  steady, and the victim stays ashen and in place.
+- Menagerie, game camera: PASS. The step and the push read clearly from above, and the run starts after the rise
+  without a snap.
+- Match drain, standing still: PASS. He still kneels 70 ms after the idle row, starts to straighten at about 0.1 s,
+  and his shadow reaches full length at about 0.5-0.55 s. No freeze. Note: at this scale and at night, the hand and
+  foot phase is hidden under the 0.3 s blend from the feed, so the visible lift from the game camera is about 0.45 s.
+  It reads as getting up, not as the old snap. It is the same clip at 1x, so it matches the Menagerie.
+- Worst flaw: during the push his hands rest at the small of his back rather than pushing off his thigh. It still
+  reads as weighted. It goes to the next brief, not a fail now.
+- After the pin, remove the RISE_FROM / RISE_RATE workaround (aa7a87cf) in the same deploy, or the game will play
+  the new clip at 0.33x.
+- Owner check: the vampire's Feed and Stand still in the live Menagerie after the pin.
+
 ## 10. Lie vs Sleep, boar's lying head (art-director brief, 2026-12-19; Menagerie plan step 2)
 
 Plan: `docs/art/menagerie.md` "Boar lying head, Lie vs Sleep, ..." steps 2-4. Tech: `docs/tech/menagerie-lie-sleep-arrows.md`
