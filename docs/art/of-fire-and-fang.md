@@ -4148,3 +4148,22 @@ Temporary until AS5 lands (AS3 interim): the library's posture fade stands in fo
    worst flaw named per route.
 7. Clip-list test, budgets (R2 / R3 / CA5: GLB clip data <= +25%, file <= 1.5x) and credits pass in the same commit;
    procedural curves add no file.
+
+**F8-H review (art-director, 2026-12-19, branch art/f8h-skirt 5da2d214; recordings `scratchpad/f8h/rec`, side,
+front and game): PASS (pending owner motion check).**
+- **Done means:**
+  1. `fill` PASS. Side and front, 0.87-2.93 s: the hem spreads and rests on the ground as she kneels and dips,
+     then lifts cleanly as she stands. Nothing is cut by the ground. Measured ≥ +3 mm (was -0.41 m).
+  2. Other clips PASS by the gate (13 clips, ≥ +3 mm). In the `die` strip she lies on her side with the skirt on
+     the ground, and nothing sinks visibly.
+  3. PASS: leg-through-skirt counts are not worse in any clip, and the flare is unchanged.
+  4. PASS: the body, props, mesh and materials are byte-identical. The game GLB is 610,552 B, under the 614,400 B
+     cap.
+- **Open item (a), the die hips sink 5.8 cm in frames 30-32 and the waistband goes 3.5 cm under:** not allowed this
+  round. It is not visible from any camera in the strips, and a Hips key change is outside the skirt-only scope.
+  Fix it in F9-G.
+- **Open item (b), pre-existing:** the right toe dips under the ground in `build`, `mine`, `butcher` and `attack`
+  (build side 0.87 s and 1.93 s), and the ankle volume is 36% there. Both go into **F9-G** (the girl's legs, after
+  the man's rebuild) as gates: toe ≥ -1 cm and ankle ≥ 85%. They do not block this fix.
+- The art.lock may be pinned once this review lands. Ship it.
+
