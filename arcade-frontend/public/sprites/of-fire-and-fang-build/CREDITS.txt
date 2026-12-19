@@ -6,3 +6,7 @@ Adobe Mixamo "Peasant Man" (Mixamo terms: rendered output in games).
 Phase discs (phase-sun, phase-moon): forged iron discs made in code (bake.ts) with the rusty_metal_02 texture, gold and bone materials (Nexin).
 Arm row (arm-bow, arm-sword, arm-axe, arm-pike): the soldier's weapons made in code (bake.ts) with the planks and iron
 Poly Haven CC0 textures above and plain materials (Nexin).
+Portraits (portrait-worker, portrait-worker-girl, portrait-soldier-<weapon>): head-and-shoulders renders of the game's
+own fang-worker, fang-worker-girl and fang-soldier (each weapon's prop shown), baked by
+arcade-frontend/tools/fang-portrait-bake (Nexin). Adobe Mixamo "Peasant Man" and "Peasant Girl" (Mixamo terms: rendered
+output in games); props and helmet made in Blender with Poly Haven CC0 textures (see the models' credits on /credits).

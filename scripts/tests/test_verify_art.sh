@@ -26,6 +26,15 @@ out=$(run arcade-frontend); code=$?
 check "served files match art.lock: pass" 0 $code
 has "says how many it checked" "arcade-frontend: 2 art file(s) served as art.lock lists" "$out"
 
+# the CI deploy image (alpine) has sha256sum but no shasum: a shasum that isn't there must not read as "not served"
+mkdir -p "$T/noshasum"; printf '#!/bin/sh\necho "shasum: command not found" >&2; exit 127\n' > "$T/noshasum/shasum"
+chmod +x "$T/noshasum/shasum"
+if command -v sha256sum > /dev/null; then
+  out=$(PATH="$T/noshasum:$PATH" run arcade-frontend); code=$?
+  check "no shasum (CI image): sha256sum is used, matching files pass" 0 $code
+fi
+check "the script never calls shasum when sha256sum exists" 1 "$(grep -c 'if command -v sha256sum > /dev/null; then sha256sum; else shasum -a 256; fi' "$V")"
+
 lock v2-gunner.glb v1-mask.png  # the lock bump; the served gunner is still the old one (the live bug)
 out=$(run arcade-frontend); code=$?
 check "a stale file fails" 1 $code

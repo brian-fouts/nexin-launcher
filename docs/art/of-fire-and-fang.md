@@ -5635,3 +5635,74 @@ home house has the same rim. The palette swaps bone for rust `#8a5a3a`. The sele
 - Axe: the blade reads pale and see-through, like cloth or paper. It must read as dark iron with a bright edge,
   like the atlas axe icon. Check the blade material and its back faces in the render.
 - Girl: crop at the collarbone with the face centred. The bodice should not fill the lower half of the frame.
+
+**Portraits review round 2 (eb169752): PASS.**
+- Pike: head and shoulders, the shaft runs diagonally and the leaf head sits in the top corner.
+- Bow and sword: three-quarter front, faces showing.
+- Girl: cropped at the collarbone with her face centred.
+- At 52 px all six tell apart: man by his beard, girl by her headband, and the soldiers by their weapons (quiver and
+  bow, cross-guard, axe blade, leaf head).
+- New art step (small): the in-game axe soldier's blade is still grey and cloth-like. Give the axe head the
+  portrait's look: dark iron, roughness about 0.45, metalness about 0.8, and a thin bright edge on the bit. Change
+  nothing else on the soldier. Then do a motion check on attack and idle from the game camera.
+
+### 14.1 Portrait frames (artist, 2026-12-19)
+- Baked by `arcade-frontend/tools/fang-portrait-bake` from the pinned art image's fang-worker, fang-worker-girl and
+  fang-soldier, untouched (no dye; the soldier's weapon shown by its prop bone, as setWeapon does). Six 128 px frames
+  in a column beside the Build atlas's cells (atlas 768 x 960): the five asked for plus `portrait-soldier-sword`,
+  since the game also has sword soldiers and portraitFrame looks it up.
+- Light: warm key upper left, two cool moon rims behind, low fill; dark iron `#1d1b19` with a faint vignette.
+- Workers stand in idle, three-quarter front: the man reads by his bald head and beard, the girl by her big hair and
+  red headband.
+- Fix round 1 (AD notes, 2026-12-19): every soldier is now head and shoulders, three-quarter front, face shown.
+  - Bow: `idle_bow` 6.75 s, bow turned in front of him, upper limb at the top of the frame.
+  - Sword: `guard_sword` 1.0 s, seen from a little below so the face clears the brim; blade level across the frame.
+  - Axe: `attack_axe` 0.47 s. The model's blade shares the grey, rough, cloth-normal material and read as pale
+    cloth, so the bake splits the blade off as dark iron (metal 0.55, rough 0.34) and runs a thin bone-white edge
+    along its cutting side. Portrait only: the model in game is unchanged.
+  - Pike: `idle_pike` 3.0 s; the pike is turned about his grip so the shaft crosses the frame diagonally and the leaf
+    head sits in the top right corner (a 3.4 m pike never fits a bust in any clip).
+- Girl: cropped at the collarbone, face centred.
+- Re-run the portrait bake after any Build atlas re-bake: the Build bake writes only its own cells.
+
+### 13.10 Ruling: the hero is lost under the canopy (step 5 local check, 2026-12-19): FAIL, fix by the game-dev
+
+What the shots show:
+- In the oak stand by the outcrop (s3) the hero cannot be seen at all: crowns and the tall slab fill the centre of the
+  screen.
+- In path2 the leaves are cut, but the bare branches stay as huge spikes across the hero.
+- The open ground (shot-1, after-night) is fine.
+- The step 5 Done means is "canopy never hides your own hero for more than a step", so this blocks landing.
+
+Fix: widen the existing canopy cut, not the forest.
+- Don't thin the trees. Crowns are the shade you hide in, and the drawn shade must equal the server's.
+- Add no ring, outline or silhouette: those would be unrequested indicators. A cutaway is fine.
+1. The cut tests a capsule, not one line: from the hero's feet to 0.5 m above the head, radius 1.5 m, toward the
+   camera. Practical form: test rays from the feet, the head and ±0.8 m to the sides, or grow each crown's radius by
+   1.5 m in the test.
+2. Everything of that tree above 2.2 m fades with it: leaves and branches. The trunk below the crown stays.
+3. Any rock, ruin or other prop over 2 m tall that is inside the capsule fades too.
+4. A fade goes to about 15 % over 0.25 s, both ways, with no pop. Use dithered or alpha-hashed fading so draw order
+   never flickers. Shadows stay: faded objects keep casting, so the shade is unchanged.
+5. It applies to your own character only (hero or vampire), on every heading.
+
+Done means:
+- The densest forest spot and the outcrop in s3, from the game camera at 8 headings, walking through: the own hero is
+  fully readable in every frame.
+- No branch spikes are left across the hero.
+- No pop or flicker in the GIF.
+- The shade under the trees looks the same with the cut on and off.
+- FPS ≥ 30 at 4x throttle.
+
+**Canopy cutaway review round 1 (fang/step5-map ec5df8da): FAIL, fix by the game-dev.**
+- Works: nothing covers the hero now, in the forest or at the outcrop, at every facing. The vampire is clear too.
+  The shade stays.
+- At rest, the faded crowns leave a brown haze with a visible dot-grid stipple over most of the view (forest h0,
+  h135, h270, vampire). The ground and the hero read murky. The dither shows as a regular dot pattern at the cut's
+  edges (right and left of the frame). Fix: at rest a cut object is fully hidden (0 %). Dither only during the
+  0.25 s fade in or out, so no dots are left on screen while standing or walking.
+- The hole is very large: most of the screen opens up, because whole big crowns fade. Keep it as small as reads:
+  fade only the crowns and branches whose own bounds touch the capsule, and leave their neighbours. Aim for a
+  window of about 8-10 m around the hero, not the whole stand.
+- Round 2 needs motion: a GIF of walking through the densest forest and past the outcrop, by day and at night.
+  It must show no pop, no flicker and no stipple at rest.

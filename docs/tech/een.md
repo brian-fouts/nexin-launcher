@@ -12,6 +12,8 @@ limit); live use 5-6m CPU, 69-90 Mi. Room forwards `input` only from seated play
 
 - **R1** No change to `infra/k8s/arcade/*.yaml`. Een adds < 1 Mi per room and < 1% CPU; verify once after deploy
   with `kubectl top pods -n arcade` during a 4-seat game (each pod stays < 150 Mi, well under the 384Mi limit).
+  **Verified 2026-12-19 (PASS):** live 4-seat game (1 player + 3 bots) on release c64460c38e30; three samples over
+  30 s: Een's pod 68-69 Mi / 7-12m CPU; the other live releases 63-80 Mi; arcade-frontend 7-8 Mi. All < 150 Mi.
 - **R2** `een.py` `step()` ≤ 0.3 ms on the Mac (≤ 1 ms on a Pi 5) with 4 seats incl. bot turns; `TICK` ≤ 10,
   `SEND_EVERY` so views go out at ≤ 10 Hz. Serialized view ≤ 2 KB at a 25-card hand. Test: time 1 000 steps of a
   seeded 4-bot game, assert mean < 0.3 ms; assert `len(json.dumps(view))` < 2048.
@@ -123,3 +125,14 @@ limit); live use 5-6m CPU, 69-90 Mi. Room forwards `input` only from seated play
   every card on screen, hand / piles / opponents never overlap, placards clear of every card (`eenLogic.test.ts`).
 - The table's WebGLRenderer has no `preserveDrawingBuffer` (CTO, F5): each rendered frame is copied onto the page
   canvas in the same task, and the page canvas keeps the last frame while nothing renders (test in `eenTable.test.ts`).
+- Art review round 1 fixes (2026-12-19): a card in flight takes the last instance slots (`drawOrder`), so it draws
+  over every resting card (instances draw in slot order; the z lift alone did nothing). Dimmed hand cards multiply
+  by `linearDim(0.6)` = 0.6^2.2 in linear light, 60% on screen after the sRGB encode (79% before). The top-bar
+  direction, colour and stack readouts have fixed widths (hud.css `.hud-res-een-*`), so the stack never shifts.
+  The bench also records the opening deal (`deal-*.jpg`) and a 390 x 844 phone run (`phone-*.jpg`, `phone.png`).
+- Phone HUD (round 1, 360-390 px): the readouts vanished because the top bar's fixed boxes (clock plaque 190, message
+  line ≥ 200, FPS 136) left the readout box 0 px (the fixed widths only made it certain). Below 560 px Een's top bar
+  shows the clock without its label, the three readouts as fixed icon slots (30 / 38 / 46 px), no FPS box, and the
+  message line takes the rest. The bottom grid (`TileGrid.narrow`, opt-in, shared CommandBar) shrinks its tiles below
+  560 px so all 8 fit beside a status column of ≥ 130 px (45 px tiles at 360, 53 at 390); the bar's height is
+  unchanged. Tests in `eenHud.test.ts`; the bench measures both widths in the browser (`--phone-hud`, V2 check).

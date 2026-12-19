@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Simulation tests (owner 2026-12-19: "lets do the simulations before we merge"): whole matches, bot nights, balance
+# and load runs, tagged "sim" (arcade-backend/arcade/tests/sim_tests.txt). CI never runs them: it can't tell which
+# change could affect balance. The session that changed game logic or balance runs this before merging to main;
+# art, sound, matchmaker and other changes skip it.
+# Usage: scripts/test-sims.sh [arcade-backend] [pytest args...]   e.g. scripts/test-sims.sh arcade-backend -k fang
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+svc=${1:-arcade-backend}; shift || true
+exec "$ROOT/scripts/test-backend.sh" "$svc" -q -m sim "$@"

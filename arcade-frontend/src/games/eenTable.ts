@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { spriteJsonUrl } from "../spriteVersion";
 import { ATLAS_JSON, CARD_H, CARD_W, cardUv, type Atlas } from "./eenAtlas";
-import type { Card, Placard, Pose, Tweens } from "./eenLogic";
+import { drawOrder, linearDim, type Card, type Placard, type Pose, type Tweens } from "./eenLogic";
 
 export const CARD_VERT = `
 attribute vec4 iUv; attribute vec2 iFx; varying vec2 vUv; varying vec2 vFx;
@@ -122,30 +122,35 @@ export class EenTable {
     ((this.vig.material as THREE.ShaderMaterial).uniforms.aspect.value as THREE.Vector2).set(w / d, h / d);
   }
 
-  /** The cards on the table changed (a new view): faces written once here, poses every moving frame in place(). */
+  /** The cards on the table changed (a new view): written into the instance slots by place(). */
   setCards(cards: readonly Card[]) {
     this.cards = cards.length > MAX_CARDS ? cards.slice(0, MAX_CARDS) : cards;
-    this.cards.forEach((c, i) => { this.uvs.set(cardUv(this.atlas, c.key, this.tmp), i * 4); this.fx[i * 2 + 1] = c.grey ?? 0; });
     this.mesh.count = this.shadow.count = this.cards.length;
-    this.uvAttr.needsUpdate = true;
   }
 
-  /** Writes every card's pose (tweened) into the instance buffers. A moving card is lifted above the rest so it never
-   *  slides under a card it passes. */
+  /** Writes every card into its instance slot: resting cards first, moving cards last (drawOrder), so a card in flight
+   *  draws over every card it passes; a moving card's shadow is also pushed out. Faces are rewritten with the order. */
   place(tw: Tweens, now: number) {
-    const { m, p, q, s, z, h } = this;
-    this.cards.forEach((c, i) => {
+    const { m, p, q, s, z, h, order } = this;
+    this.now = now; this.tw = tw;
+    const n = drawOrder(this.cards, this.isMoving, order);
+    for (let j = 0; j < n; j++) {
+      const c = this.cards[order[j]];
       const at: Pose = tw.pose(c.id, now) ?? c;
-      const cw = (at.h * CARD_W) / CARD_H, lift = tw.moving(c.id, now) ? 1 : 0, zz = c.layer * 0.5 + i * 0.002 + lift;
+      const cw = (at.h * CARD_W) / CARD_H, lift = tw.moving(c.id, now) ? 1 : 0, zz = c.layer * 0.5 + j * 0.002 + lift;
       q.setFromAxisAngle(z, -at.rot);
-      m.compose(p.set(at.x, h - at.y, zz), q, s.set(cw, at.h, 1)); this.mesh.setMatrixAt(i, m);
+      m.compose(p.set(at.x, h - at.y, zz), q, s.set(cw, at.h, 1)); this.mesh.setMatrixAt(j, m);
       const sp = Math.max(2, at.h * 0.0125) + lift * 6;
-      m.compose(p.set(at.x + sp, h - at.y - sp, zz - 0.001), q, s.set(cw * 1.08, at.h * 1.06, 1)); this.shadow.setMatrixAt(i, m);
-      this.fx[i * 2] = at.dim;
-    });
+      m.compose(p.set(at.x + sp, h - at.y - sp, zz - 0.001), q, s.set(cw * 1.08, at.h * 1.06, 1)); this.shadow.setMatrixAt(j, m);
+      this.uvs.set(cardUv(this.atlas, c.key, this.tmp), j * 4);
+      this.fx[j * 2] = linearDim(at.dim); this.fx[j * 2 + 1] = c.grey ?? 0;
+    }
     this.mesh.instanceMatrix.needsUpdate = this.shadow.instanceMatrix.needsUpdate = true;
-    this.fxAttr.needsUpdate = true;
+    this.uvAttr.needsUpdate = this.fxAttr.needsUpdate = true;
   }
+  private order = new Int32Array(MAX_CARDS);
+  private now = 0; private tw: Tweens | null = null;
+  private isMoving = (c: Card) => !!this.tw && this.tw.moving(c.id, this.now);
 
   /** The opponents' placards: a texture is repainted only when its name or count changes. */
   setPlacards(list: readonly Placard[]) {

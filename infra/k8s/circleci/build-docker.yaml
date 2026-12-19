@@ -1,0 +1,60 @@
+# The Docker engine CircleCI build jobs use (docs/deploys.md "CircleCI pipeline"): one per Pi worker, so every Pi
+# added to the cluster is one more build slot. Build job pods (container runner, scripts/ci/plan.sh) talk to the
+# engine on their own node through the socket under /var/lib/nexin-build/run, and check out into
+# /var/lib/nexin-build/work, the same host path here and in the job pod, so `docker run -v <checkout>/...` works.
+# Layer cache, pulled base images and per-frontend node_modules (/var/lib/nexin-build/nm) stay on the Pi between
+# builds, so no build starts cold. Capped at 3 CPUs and 5 GiB: live games on the same Pi keep a core and their memory.
+# Privileged: anything that can reach this socket is root on the Pi. Only CircleCI jobs from main (this repo's own
+# commits) mount it.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: build-docker
+  namespace: circleci
+spec:
+  selector:
+    matchLabels: { app: build-docker }
+  template:
+    metadata:
+      labels: { app: build-docker }
+    spec:
+      nodeSelector:
+        workload-type: pi
+      containers:
+        - name: dockerd
+          image: docker:27-dind
+          command: [sh, -c]
+          args:
+            - >-
+              mkdir -p /var/lib/nexin-build/run /var/lib/nexin-build/work /var/lib/nexin-build/nm &&
+              exec dockerd-entrypoint.sh dockerd --host=unix:///var/lib/nexin-build/run/docker.sock
+              --data-root=/var/lib/nexin-build/docker --config-file=/etc/nexin-build/daemon.json
+          env:
+            - { name: DOCKER_TLS_CERTDIR, value: "" }
+          securityContext:
+            privileged: true
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "3", memory: 5Gi }
+          readinessProbe:
+            exec:
+              command: [docker, -H, unix:///var/lib/nexin-build/run/docker.sock, version]
+            periodSeconds: 20
+          volumeMounts:
+            - { name: build, mountPath: /var/lib/nexin-build }
+            - { name: config, mountPath: /etc/nexin-build }
+      volumes:
+        - name: build
+          hostPath: { path: /var/lib/nexin-build, type: DirectoryOrCreate }
+        - name: config
+          configMap: { name: build-docker }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: build-docker
+  namespace: circleci
+data:
+  # The build cache stays under 20 GB per Pi (SD cards: 67-91 GB free in 2026-12); old images are pruned by each job.
+  daemon.json: |
+    { "builder": { "gc": { "enabled": true, "defaultKeepStorage": "20GB" } } }

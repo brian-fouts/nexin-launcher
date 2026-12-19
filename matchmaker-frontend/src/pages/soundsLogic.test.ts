@@ -10,9 +10,9 @@ const mk = (id: string, games: string[], extra: Partial<Sound> = {}): Sound => {
 }
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 115 incl. Fang ff_*, Een een_* and Chonk chonk_*, Tower Defense 42, Hold\'em 34)', () => {
+  it('lists every host file from the inventory (arcade 116 incl. Fang ff_*, Een een_* and Chonk chonk_*, Tower Defense 42, Hold\'em 34)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([115, 42, 34])
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([116, 42, 34])
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -66,7 +66,7 @@ describe('sound catalogue', () => {
         + 'ff_build ff_burn ff_chop ff_claw ff_dawn ff_deer ff_dusk ff_fall ff_feed ff_fire_catch ff_fire_loop ff_hiss '
         + 'ff_hit_body ff_hurt ff_stone ff_swing ff_torch ff_wall_break ff_water ff_wolf anvil flag_return heal '
         + 'een_shuffle een_deal1 een_deal2 een_play een_turn een_call een_catch '
-        + 'chonk_throw chonk_death chonk_bounce1 chonk_bounce2 chonk_bounce3 chonk_revive').split(' ').map((f) => `arcade.${f}`))
+        + 'chonk_throw chonk_hooked chonk_death chonk_bounce1 chonk_bounce2 chonk_bounce3 chonk_revive').split(' ').map((f) => `arcade.${f}`))
         .concat(['holdem.blinds_up', 'towerdefense.anvil']).sort()) // + the bell's replacements and the deeper anvil (2026-12-19), pass A and the owner's Epidemic picks
     for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
   })

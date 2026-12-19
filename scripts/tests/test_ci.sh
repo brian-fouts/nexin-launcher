@@ -61,24 +61,33 @@ check "plan: head already deployed (a re-run): nothing" "none" "$(svcs_of "$f3" 
 g tag -d ci-deployed > /dev/null
 cfg "$h1" "$h2" > "$T/c.yaml"; yaml2json < "$T/c.yaml" > "$T/c.json" 2> "$T/err"; check "config: valid YAML" "" "$(cat "$T/err")"
 q() { jq -c "$@" "$T/c.json"; }
-check "config: one build job in the build group; the deploy in its own group, after the build passed or failed" \
-  '[{"build":{"serial-group":"<< pipeline.project.slug >>/build","services":"holdem-backend"}},{"deploy":{"serial-group":"<< pipeline.project.slug >>/deploy","services":"holdem-backend","requires":[{"build":["success","failed"]}]}}]' \
+check "config: one pipeline builds at a time, its services side by side; the deploy in its own group, after the builds" \
+  '[{"builds":{"serial-group":"<< pipeline.project.slug >>/build"}},{"deploy":{"serial-group":"<< pipeline.project.slug >>/deploy","services":"holdem-backend","requires":["builds"]}}]' \
   "$(q .workflows.deploy.jobs)"
-check "config: builds on cloud arm64 machines" '"arm.medium"' "$(q .jobs.build.resource_class)"
+check "config: the build group: one job per service, then builds-done after each passed or failed" \
+  '["build-holdem-backend",{"builds-done":{"requires":[{"build-holdem-backend":["success","failed"]}]}}]' "$(q '."job-groups".builds.jobs')"
+check "config: builds run on the Pis (the cluster's runner), no cloud machines" '"brian-fouts/nexin-deploy" null' \
+  "$(q '.jobs."build-holdem-backend".resource_class') $(q '[.jobs[] | select(.machine)] | first')"
+check "config: every job but the plan runs on the runner (free CircleCI tier)" '["brian-fouts/nexin-deploy"]' "$(q '[.jobs[].resource_class] | unique')"
 check "config: deploy runs on the cluster's runner" '"brian-fouts/nexin-deploy"' "$(q .jobs.deploy.resource_class)"
+check "config: the checkout is under the build engine's shared host path, one folder per pipeline and service" \
+  '"/var/lib/nexin-build/work/<< pipeline.number >>-holdem-backend"' "$(q '.jobs."build-holdem-backend".working_directory')"
 check "config: the build skips when a newer push superseded it; the deploy never does" "1 0" \
-  "$(q -r '.jobs.build.steps[1].run.command' | grep -c 'if scripts/ci/superseded.sh; then exit 0; fi') $(q -r '.jobs.deploy.steps[3].run.command' | grep -c superseded.sh)"
-check "config: the build loop's \$s reaches CircleCI unexpanded" 1 "$(grep -c 'if scripts/ci/build.sh "\$s"; then' "$T/c.yaml")"
-check "config: the build saves what built even when it fails" '"always"' "$(q '.jobs.build.steps[2].persist_to_workspace.when')"
+  "$(q -r '.jobs."build-holdem-backend".steps[2].run.command' | grep -c 'if scripts/ci/superseded.sh; then exit 0; fi') $(q -r '.jobs.deploy.steps[3].run.command' | grep -c superseded.sh)"
+check "config: the checkout is removed and the result saved even when the build fails" '"always" "always"' \
+  "$(q '.jobs."build-holdem-backend".steps[3].run.when') $(q '.jobs."build-holdem-backend".steps[4].persist_to_workspace.when')"
 # run the generated build and deploy commands with stand-ins: one failing service doesn't hold back the others
 R="$T/run"; mkdir -p "$R/scripts/ci"; WS="$T/ws"
 printf '#!/bin/sh\n[ "$1" != holdem-backend ]\n' > "$R/scripts/ci/build.sh"; printf '#!/bin/sh\nexit 1\n' > "$R/scripts/ci/superseded.sh"
 printf '#!/bin/sh\necho "deploy:$*"\n' > "$R/scripts/ci/deploy.sh"; chmod +x "$R"/scripts/ci/*.sh
-gen() { q -r ".jobs.$1.steps[$2].run.command" | sed -e "s|<< parameters.services >>|game-backend holdem-backend arcade-frontend|" -e "s|/tmp/ws|$WS|g"; }
-check "build: tries every service, fails if one failed" 1 "$(cd "$R" && bash -c "$(gen build 1)" > /dev/null; echo $?)"
-check "build: records the services that built" "game-backend arcade-frontend" "$(xargs < "$WS/built")"
-check "deploy: ships what built" "deploy:game-backend arcade-frontend" "$(cd "$R" && bash -c "$(gen deploy 3)")"
-: > "$WS/built"
+b3=$(g rev-parse HEAD); cfg "$b3" "$(commit game-backend/q holdem-backend/q arcade-frontend/q)" | yaml2json > "$T/c3.json"
+gen() { jq -r ".jobs.\"$1\".steps[$2].run.command" "$T/c3.json" | sed -e "s|/tmp/ws|$WS|g"; }
+for s in game-backend holdem-backend arcade-frontend; do (cd "$R" && bash -eo pipefail -c "$(gen "build-$s" 2)" > /dev/null 2>&1); echo $?; done > "$T/rc"
+check "build: each service builds in its own job; a failing one fails only its job" "0 1 0" "$(xargs < "$T/rc")"
+check "build: records the services that built" "arcade-frontend game-backend" "$(cat "$WS"/built-* | xargs)"
+check "build: node_modules kept per frontend on the Pi" 1 "$(gen build-arcade-frontend 2 | grep -c 'NEXIN_NM_DIR=/var/lib/nexin-build/nm/arcade-frontend scripts/ci/build.sh arcade-frontend')"
+check "deploy: ships what built" "deploy:arcade-frontend game-backend" "$(cd "$R" && bash -c "$(gen deploy 3)")"
+rm -f "$WS"/built-*
 check "deploy: nothing built (failed or superseded): deploys nothing, passes" "0 nothing" \
   "$(cd "$R" && out=$(bash -c "$(gen deploy 3)"); echo "$? $(echo "$out" | cut -d' ' -f1)")"
 check "config: plan.sh runs under set -u with no s in the environment" 0 "$(cd "$W" && env -u s PLAN_NO_FETCH=1 bash scripts/ci/plan.sh "$h1" "$h2" > /dev/null 2>&1; echo $?)"
@@ -106,6 +115,10 @@ check "superseded: an older commit is" 0 "$(sup "$f3")"
 g checkout -q "$f4"; g -c user.email=ci@x -c user.name=ci commit -q --allow-empty -m "Deploy x 1234 [skip ci]"; g push -q -f origin HEAD:refs/heads/main
 check "superseded: the deploy job's [skip ci] commits don't count" 1 "$(sup "$f4")"
 check "superseded: a commit not on main (unknown) is not" 1 "$(sup deadbeef)"
+
+check "build: CI runs backend tests without the simulations (scripts/test-sims.sh runs them before merge)" 1 \
+  "$(grep -c 'test-backend.sh "\$svc" -q -m "not slow and not sim"' "$DIR/ci/build.sh")"
+check "test-sims.sh runs only the sim set" 1 "$(grep -c -- '-q -m sim' "$DIR/test-sims.sh")"
 
 # --- the setup config
 yaml2json < "$TOP/.circleci/config.yml" > "$T/setup.json" 2> "$T/err"; check "setup config: valid YAML" "" "$(cat "$T/err")"
@@ -149,7 +162,16 @@ check "sfx push: the lock names the content-hash tag" "1" "$(grep -c "nexin/priv
 # --- infra/k8s/circleci: the runner
 kubectl kustomize "$TOP/infra/k8s/circleci" | ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(STDIN.read).compact)' > "$T/k.json"
 vals=$(jq -r '.[] | select(.kind == "HelmChart") | .spec.valuesContent' "$T/k.json" | yaml2json)
-check "runner: one task at a time (replaces the deploy lock)" 1 "$(jq .agent.maxConcurrentTasks <<< "$vals")"
+check "runner: room for a pipeline's builds and its deploy (one deploy at a time comes from the serial group)" 12 "$(jq .agent.maxConcurrentTasks <<< "$vals")"
+check "runner: job pods ask for little CPU, so the deploy never waits behind build pods" '"250m"' "$(jq '.agent.resourceClasses[].spec.containers[0].resources.requests.cpu' <<< "$vals")"
+check "runner: job pods reach their Pi's build engine" '"unix:///var/lib/nexin-build/run/docker.sock" "/var/lib/nexin-build"' \
+  "$(jq '.agent.resourceClasses[].spec.containers[0].env[] | select(.name == "DOCKER_HOST") | .value' <<< "$vals") $(jq '.agent.resourceClasses[].spec.volumes[0].hostPath.path' <<< "$vals")"
+BD=$(jq -c '.[] | select(.kind == "DaemonSet" and .metadata.name == "build-docker")' "$T/k.json")
+check "build engine: one per Pi, capped so live games keep a core and their memory" '{"workload-type":"pi"} {"cpu":"3","memory":"5Gi"}' \
+  "$(jq -c .spec.template.spec.nodeSelector <<< "$BD") $(jq -c .spec.template.spec.containers[0].resources.limits <<< "$BD")"
+check "build engine: socket and data on the shared host path" 1 \
+  "$(jq -r '.spec.template.spec.containers[0].args[0]' <<< "$BD" | tr '\n' ' ' | grep -c 'host=unix:///var/lib/nexin-build/run/docker.sock --data-root=/var/lib/nexin-build/docker')"
+check "build engine: in the circleci kustomization" 1 "$(grep -c '^  - build-docker.yaml$' "$TOP/infra/k8s/circleci/kustomization.yaml")"
 check "runner: token from the Secret apply.sh renders" '"circleci-runner-token"' "$(jq .agent.customSecret <<< "$vals")"
 check "runner: the resource class the deploy job asks for" '["brian-fouts/nexin-deploy"]' "$(jq -c '.agent.resourceClasses | keys' <<< "$vals")"
 check "runner: on the Pis, not the control plane" '{"workload-type":"pi"}' "$(jq -c .agent.nodeSelector <<< "$vals")"

@@ -17,12 +17,11 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'New game: Een',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-19', items: ['Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds: no gong, deep start drum', 'Menagerie: archer volley, boar and bear rest'] },
+      { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
         date: '2026-12-15',
@@ -61,8 +60,8 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   Een: {
-    next: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'],
-    new: [],
+    next: [],
+    new: [{ date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] }],
   },
   'Of Fire and Fang': {
     next: ['Vampire wings by level', 'Night lighting, sounds and wolf polish', 'Natural motion; lying wolf looks alive', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang'],
@@ -179,7 +178,7 @@ export const UPDATES: Record<string, Updates> = {
   'Chonk Sticks': {
     next: [],
     new: [
-      { date: '2026-12-19', items: ['New throw, death, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
+      { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
         'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },

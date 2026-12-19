@@ -68,10 +68,19 @@ export function freeWidth(n: number, width: number, leftW = LEFT_W): number {
 
 /** A fixed tile grid (Chonk, CTF: `cols` x `rows` of `tile` px at every width, docs/art/arcade-hud.md): the bar's
  *  layout, as barLayout returns it. */
-export function gridLayout(g: TileGrid): { cols: number; rows: number; height: number; tileW: number; tileH: number } {
-  return { cols: g.cols, rows: g.rows, height: BAR_H, tileW: g.tile, tileH: g.tile };
+export function gridLayout(g: TileGrid, width = Infinity): { cols: number; rows: number; height: number; tileW: number; tileH: number } {
+  const t = narrowGrid(g, width)?.tile ?? g.tile;
+  return { cols: g.cols, rows: g.rows, height: BAR_H, tileW: t, tileH: t };
 }
-export interface TileGrid { cols: number; rows: number; tile: number }
+/** `narrow` (opt-in, Een): below `below` px of width the tiles shrink so the whole grid fits beside a status column of
+ *  at least `minLeft` px (phones, art review 2026-12-19); the bar's height never changes (BAR_H). */
+export interface TileGrid { cols: number; rows: number; tile: number; narrow?: { below: number; minLeft: number } }
+/** The narrow grid's tile size and status-column width at this width, or null when the grid is not narrow here. */
+export function narrowGrid(g: TileGrid, width: number): { tile: number; left: number } | null {
+  if (!g.narrow || width >= g.narrow.below) return null;
+  const tile = Math.min(g.tile, Math.floor((width - 3 * PAD - g.narrow.minLeft - (g.cols - 1) * GAP) / g.cols));
+  return { tile, left: width - 3 * PAD - g.cols * tile - (g.cols - 1) * GAP };
+}
 
 /** A split panel (CTF): `lead` is the grid of the first tiles at the left edge (actions); the rest go in the bar's
  *  `grid` at the right edge (inventory); the log column and the board sit between. */

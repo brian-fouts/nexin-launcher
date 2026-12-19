@@ -85,3 +85,15 @@ def make_room(slug, settings=None, line=None, clock=None, sid="s1", seed=1):
     r = Room(catalog.GAMES[slug], session, server, rng=random.Random(seed), **kw)
     server.room = r
     return r
+
+
+# --- simulation tests (sim_tests.txt): CI skips them (-m "not sim"); scripts/test-sims.sh runs them before a merge
+_SIM_FILE = __import__("pathlib").Path(__file__).with_name("sim_tests.txt")
+SIM_TESTS = {l.strip() for l in _SIM_FILE.read_text().splitlines() if l.strip() and not l.startswith("#")}
+
+
+def pytest_collection_modifyitems(config, items):
+    import pytest
+    for item in items:
+        if item.nodeid in SIM_TESTS or item.nodeid.replace("arcade-backend/", "", 1) in SIM_TESTS:
+            item.add_marker(pytest.mark.sim)

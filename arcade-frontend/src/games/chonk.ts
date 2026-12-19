@@ -298,7 +298,7 @@ export default function chonk(c: GameCtx): GameClient {
           const by = idOf(e.by), v = idOf(e.v);
           if (by && v) { orcs.heaved(by, v); arms.grabbed(v, by); } // its hand holds it first (the hoist)
         }
-        else if (e.k === "hit") { play("thud1|thud2", { vol: 0.7 }); gore(g, e, now, 30); }
+        else if (e.k === "hit") { play(CHONK_SFX.hooked, { vol: 0.7 }); gore(g, e, now, 30); }
         else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); gore(g, e, now, 18); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
         // C47: a kill feed line (headshot, kill, save) whose spot is in my fog comes without x, y: the HUD
         // message only, nothing drawn on the map

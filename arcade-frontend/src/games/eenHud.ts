@@ -10,7 +10,7 @@ import { COLOURS, type Atlas, type Colour, type Rect } from "./eenAtlas";
 import { COLOUR_NAMES, hudModel, keyInput, secondsLeft, type EenView, type HudModel, type Input } from "./eenLogic";
 import type { GameCtx } from "./types";
 
-export const EEN_GRID = { cols: 4, rows: 2, tile: 70 };
+export const EEN_GRID = { cols: 4, rows: 2, tile: 70, narrow: { below: 560, minLeft: 130 } };
 const BLANK = (key: string): Tile => ({ key, hot: "", label: "", icon: "", desc: "", onClick: () => {}, blank: true });
 
 /** CSS for one atlas rect drawn at `px` (an emblem in a tile or counter): background size and position. */
@@ -18,6 +18,10 @@ export function spriteCss(a: Pick<Atlas, "width" | "height">, r: Rect, px: numbe
   const k = px / Math.max(r.w, r.h);
   return { size: `${Math.round(a.width * k)}px ${Math.round(a.height * k)}px`, pos: `-${Math.round(r.x * k)}px -${Math.round(r.y * k)}px` };
 }
+
+/** Top-bar readouts with a fixed width (hud.css .hud-res-een-*), so a longer word (Amethyst, Counter-clockwise) never
+ *  moves the slots after it (art-director 2026-12-19). */
+export const EEN_FIXED_SLOTS = ["een-dir", "een-colour", "een-stack"] as const;
 
 export class EenHud {
   readonly hud: Hud;
@@ -32,6 +36,7 @@ export class EenHud {
 
   constructor(private readonly c: GameCtx, private readonly send: (i: Input) => void) {
     this.hud = new Hud(c, { game: "een", grid: EEN_GRID });
+    c.hud.classList.toggle("een-hud", true); // hud.css: Een's phone top bar
     this.tiles(false);
     window.addEventListener("keydown", this.kd);
   }
@@ -89,10 +94,10 @@ export class EenHud {
 
   private top(m: HudModel) {
     const res: Resource[] = [
-      { key: "dir", icon: m.dir === "Clockwise" ? "↻" : "↺", value: m.dir, title: "Direction of play" },
-      { key: "colour", icon: "◆", value: m.colour ? cap(COLOUR_NAMES[m.colour]) : "-", title: "The colour to match",
+      { key: "een-dir", icon: m.dir === "Clockwise" ? "↻" : "↺", value: m.dir, title: "Direction of play" },
+      { key: "een-colour", icon: "◆", value: m.colour ? cap(COLOUR_NAMES[m.colour]) : "-", title: "The colour to match",
         ...(m.colour && this.atlas?.emblems?.[m.colour] ? { sprite: { image: this.image, ...spriteCss(this.atlas, this.atlas.emblems[m.colour], 18) } } : {}) },
-      { key: "stack", icon: "+", value: m.stack ? String(m.stack) : "0", title: "Draw Two stack: the next player answers with a Draw Two or draws it all" },
+      { key: "een-stack", icon: "+", value: m.stack ? String(m.stack) : "0", title: "Draw Two stack: the next player answers with a Draw Two or draws it all" },
     ];
     this.hud.resources(res);
   }

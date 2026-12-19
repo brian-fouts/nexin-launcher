@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { CARD_H, CARD_W, INDEX_STRIP } from "./eenAtlas";
 import {
-  RenderGate, TWEEN_MS, Tweens, cardName, clickInput, corners, fxSound, fxText, hudModel, keyInput, sceneLayout,
+  RenderGate, TWEEN_MS, Tweens, cardName, drawOrder, linearDim, clickInput, corners, fxSound, fxText, hudModel, keyInput, sceneLayout,
   secondsLeft, sortHand, viewKey, type EenView,
 } from "./eenLogic";
 import { benchSteps } from "./eenBench";
@@ -221,6 +221,25 @@ describe("change only (F4, F5)", () => {
     tw.set([card], 1000, () => null);
     expect(tw.active(1001)).toBe(false); // same target: no tween
     expect(tw.pose("hg7#0", 1000)).toBe(tw.pose("hg7#0", 1010)); // the same object (no per-frame allocation)
+  });
+
+  it("a moving card draws above every resting card: movers take the last instance slots, the rest keep their order", () => {
+    const s = sceneLayout(view({}, {}, 3, 7), "p1", 1280, 620, 2);
+    const flying = new Set([s.cards.find((c) => c.layer === 2)!.id, s.hand[3].id]); // an opponent's card + one of yours
+    const out = new Int32Array(160), n = drawOrder(s.cards, (c) => flying.has(c.id), out);
+    expect(n).toBe(s.cards.length);
+    const ids = Array.from(out.slice(0, n), (i) => s.cards[i].id);
+    expect(new Set(ids.slice(-2))).toEqual(flying);
+    const rest = s.cards.filter((c) => !flying.has(c.id)).map((c) => c.id);
+    expect(ids.slice(0, -2)).toEqual(rest);
+    expect(new Set(ids).size).toBe(n);
+  });
+
+  it("dimmed cards read 60% on screen: the linear-light factor is 0.6^2.2 (the shader encodes to sRGB after)", () => {
+    const enc = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
+    for (const grey of [0.2, 0.5, 0.8]) expect(enc(grey * linearDim(0.6)) / enc(grey)).toBeCloseTo(0.6, 1);
+    expect(linearDim(0.6)).toBeCloseTo(0.325, 2);
+    expect(linearDim(1)).toBe(1);
   });
 
   it("render on demand: idle frames skip the render", () => {

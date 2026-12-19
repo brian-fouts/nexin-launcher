@@ -2,7 +2,7 @@
 // hud around all of these games, and make it so the bottom of the hud has a place for upgrade and status"; "it should
 // be a pallette with every single option visible at all times"): a strip along the bottom of the screen with the
 // player's status on the left and every build/upgrade as a tile in a grid; the play area shrinks to sit above it.
-import { ROW_H, TILE_H, barLayout, coolStep, freeWidth, freeWidthGrid, gridLayout, leftWidth, splitBoardW, type SplitBar, type TileGrid } from "./commandBarLogic";
+import { ROW_H, TILE_H, barLayout, coolStep, freeWidth, freeWidthGrid, gridLayout, leftWidth, narrowGrid, splitBoardW, type SplitBar, type TileGrid } from "./commandBarLogic";
 import { BOARD_GAP, BOARD_W, boardLayout } from "./hudLogic";
 
 /** `blank`: an empty recessed cell that keeps a fixed grid's shape (no hotkey, no click, no details). */
@@ -122,10 +122,12 @@ export class CommandBar {
     if (!this.dirty) return this.height;
     this.dirty = false;
     const width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
-    const leftW = leftWidth(!!this.log, width);
+    const narrow = this.tileGrid ? narrowGrid(this.tileGrid, width) : null;
+    const leftW = narrow ? narrow.left : leftWidth(!!this.log, width);
+    this.el.classList.toggle("narrow", !!narrow);
     if (leftW !== this.leftW) { this.leftW = leftW; this.el.style.setProperty("--hud-left-w", `${leftW}px`); }
     const n = this.grid.children.length; // every cell, blanks included
-    const { cols, height, tileW, tileH } = this.tileGrid ? gridLayout(this.tileGrid) : barLayout(n, width, leftW);
+    const { cols, height, tileW, tileH } = this.tileGrid ? gridLayout(this.tileGrid, width) : barLayout(n, width, leftW);
     this.grid.style.gridTemplateColumns = `repeat(${cols}, var(--tile-w))`;
     this.el.style.setProperty("--tile-w", `${tileW}px`);
     this.el.style.setProperty("--tile-h", `${tileH}px`);
