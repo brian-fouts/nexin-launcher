@@ -1062,7 +1062,7 @@ shipped unarmed: is an armed skeleton warrior still wanted?
 - **No props:** `prop` unset on every entry. Claws, sickles and twig fingers are part of the hand mesh. No post,
   sarcophagus, scythe, lantern or weapon.
 - **Sources:** route a (ready Mixamo character + Mixamo clips), b (CC0/CC-BY Sketchfab, regraded, Mixamo auto-rig +
-  Mixamo clips), c (two sources, each credited). Download per 15a/F11 (token from tokens.env, archive in its own new
+  Mixamo clips), c (two sources, each credited). Download per 15a/F11 (token from art-tokens.env in the repo root, archive in its own new
   empty folder, nothing in it executed). Raw Mixamo files only in the private art folder, never in git.
 - **AI check on every Sketchfab download** (README backlog 17, fae brief): reject a source with "Meshy/Tripo/Rodin/AI"
   anywhere in the archive or page, a single baked-light texture with no roughness/normal map, or triangle soup with no
@@ -2081,7 +2081,7 @@ Golem" (hunched, purple glow), Minecraft snow golems.
    already list one as a vampire fallback), no AI tags, a real 4-map PBR set.
    **Originality/AI check on download (artist, 14b):** reject it if the archive or page says Meshy/Tripo/Rodin/AI, if
    the maps turn out to be one baked-light texture, or if the mesh is triangle soup with no edge loops at the elbows,
-   knees and shoulders. Archive into its own new empty folder (token from tokens.env, used inline), nothing in it run.
+   knees and shoulders. Archive into its own new empty folder (token from art-tokens.env in the repo root, used inline), nothing in it run.
 2. **No second pick qualifies** (list above). If pick 1 fails the check or the auto-rigger, stop and report
    `BLOCKED` to the coordinator with what failed; do not fall back to a hunched golem on Mixamo clips.
 

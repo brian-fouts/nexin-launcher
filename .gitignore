@@ -73,3 +73,6 @@ arcade-frontend/tools/shroom-perf/.out/
 arcade-frontend/tools/bling-ground-review/.out/
 # Ice Shenanigans board review (recordings and images; tools/ice-review)
 arcade-frontend/tools/ice-review/.out/
+
+# Art download tokens (Sketchfab, Mixamo): owner-kept, never commit
+/art-tokens.env

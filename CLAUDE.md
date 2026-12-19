@@ -32,6 +32,9 @@ The path a game takes:
 - **Home network accepts no inbound connections from the internet.** Knowing the DNS must not reveal the home IP
   or give access to the home network. Home nodes only dial *out* to the AWS proxy.
 - Every code change includes or updates automated tests (`.cursor/rules/automated-testing-required.mdc`).
+- **Stay inside the repo folder.** Never read, search or write outside it (no `find`/`du`/`grep` over `~`), never ask
+  for an outside file, never block on one: macOS shows the owner an "access data from other apps" prompt for it.
+  Art tokens are in `art-tokens.env` at the repo root (gitignored).
 - Never commit secrets. Keys, tokens, `.env`, `config.sh`, `*secret*.yaml` stay out of git (see Repo layout).
 - **What's next / What's new is mandatory for every change (owner 2026-12-13, hard rule, not optional).** The FIRST
   thing you do when you take on or queue work players would notice, before any plan, code or art, is add a <=7-word
