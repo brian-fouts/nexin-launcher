@@ -439,3 +439,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-19: **Arcade game-loop timing** (docs/monitoring.md): arcade-backend serves Prometheus metrics on :9102
   (tick, bot-thinking and view-sending time per game, loop lag, live rooms/bots/humans); dashboard row "Arcade game
   loop". Only new arcade releases have it (draining ones are frozen).
+
+- 2026-12-20: Of Fire and Fang vampire wings SHELVED by the owner, to revisit later (note in docs/arcade/of-fire-and-fang.md, wings section). WINGS_LIVE stays False.

@@ -19,6 +19,7 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
+      'Games start once everyone has loaded',
     ],
     new: [
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
@@ -60,14 +61,19 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   Een: {
-    next: [],
+    // Known issues the owner chose to ship with (2026-12-20); move to `new` as "Fixed: ..." when fixed.
+    next: [
+      'Known issue: played card slides under others',
+      'Known issue: phone hint text cut off',
+      'Known issue: deal starts face-up on deck',
+    ],
     new: [
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
       { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
     ],
   },
   'Of Fire and Fang': {
-    next: ['Vampire wings by level', 'Night lighting, sounds and wolf polish', 'Natural motion; lying wolf looks alive', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang'],
+    next: ['Night lighting, sounds and wolf polish', 'Natural motion; lying wolf looks alive', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang'],
     new: [
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
       { date: '2026-12-18', items: ['Beast allies, nest raids, smarter bots', 'End-of-match recap; balanced fights', 'Vampires hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
