@@ -54,15 +54,20 @@ arcade service (no new pod, host, DNS or CloudFront change: `arcade.loki-console
 
 - Rendering: three.js orthographic top-down table (as Capture the Flag and Fang), all cards as instanced quads on
   one atlas material, rendered on demand (tech F2, F5).
-- Play view: a top-down card table filling the screen (no letterbox); draw pile and discard in the centre, opponents
-  around it as fanned card backs with a count, your hand fanned along the bottom of the table (fitting cards raised,
-  others dimmed). Click a card to play it.
+- Play view: a top-down card table filling the screen (no letterbox; the table texture tiles, never stretches, with
+  a vignette, on 16:9, ultrawide and phone); draw pile and discard in the centre; opponents around it as fanned card
+  backs, each with a name + card-count placard drawn on the table beside the fan (never floating DOM boxes over the
+  table); your hand fanned along the bottom. Fitting cards are raised, others dimmed: no glow, outline or ring.
+  A played Wild shows on the discard in its chosen colour. Click a card to play it.
 - HUD top bar: whose turn + timer, direction, current colour, pending stack (+N).
 - HUD bottom panel: status line (last action, "Rusty caught you: +2", "Pick a colour") and tiles Draw (Space),
   Een! (E), Catch (C), and the four colour tiles (1-4) that appear only while picking a Wild's colour. No key on WASD
   other than E/C. Only the final results panel may cover the table.
-- Sounds: real CC0 recordings only, reused from the Hold'em set (shuffle, deal, flip, turn, cheer; already credited:
-  Kenney Casino Audio, BigSoundBank); the art-director picks a recorded clip for Een!/Catch. No synthesized sounds.
+- Sounds: real recordings only, no musical cues (no music-box `turn` note; art README 2026-12-19). From the Hold'em
+  set: `shuffle`, `deal1`/`deal2` (deal and draw), `flip` (play), your turn = a recorded card/chip tap (`check`, Kenney
+  card-place, or `chat`); Een! and Catch = a real recorded human voice call (CC0 or Epidemic Sound), picked in the
+  brief. Every file copied into `arcade-frontend/public/sfx/` gets its own named CREDITS.txt line and an entry in
+  `matchmaker-frontend/src/pages/sounds.json`. No synthesized sounds.
 
 ### Steps
 
@@ -70,16 +75,22 @@ Technical requirements: [docs/tech/een.md](tech/een.md) (CTO, 748fae14); IDs bel
 
 1. **Brief** (art-director). Write `docs/art/een.md`: card front/back in the Nexin style (dark stone/iron/aged brass,
    bone text, system serif numerals), Nexin logo (`holdem-frontend/public/nexin-logo.png`) on every back and on the
-   Wild face, the four colours, Skip/Reverse/Draw Two/Wild symbols (CC0 or CC-BY with credit), table surface
-   (CC0 texture), the Een!/Catch recorded sound, a launcher picture if the Games page has a slot, and explicit
-   "not UNO" checks. **Atlas (tech F3, decided):** one `arcade-frontend/public/sprites/een/cards.json` + one
-   2048 x 1024 image, 54 frames of 136 x 204 px (15 x 5 grid: 52 coloured faces + Wild + back); table texture
-   <= 1024 x 1024; all Een art <= 2 MB download, <= 32 MB GPU memory incl. mipmaps. Deploy: none.
+   Wild face, the four colours each with its own emblem shape (colour-blind readable, not flat primaries),
+   Skip/Reverse/Draw Two/Wild symbols (CC0 or CC-BY with credit), baked text in Cinzel (OFL, approved in the art
+   README), a tiling table surface (CC0, repeat <= 1024 x 1024, vignette), the sounds above (your-turn tap, Een!/Catch
+   voice), the 256 x 256 launcher picture (game-listing.md), and explicit "not UNO" checks (no tilted white oval, no
+   italic red logo, no UNO red/yellow/green/blue). **Atlas (tech F3, decided):** one
+   `arcade-frontend/public/sprites/een/cards.json` + one 2048 x 1024 image, 58 frames of 136 x 204 px (15 x 5 grid:
+   52 coloured faces + Wild + 4 "Wild as <colour>" + back); all Een art <= 2 MB download, <= 32 MB GPU memory incl.
+   mipmaps. Deploy: none.
 2. **Card atlas, table and sounds** (artist). Source + bake tool in `arcade-frontend/tools/een-cards/` (reproducible),
    atlas and texture under `arcade-frontend/public/`, sounds copied into `public/sfx/` with CREDITS.txt, credits in
-   `matchmaker-frontend/src/pages/creditsData.ts`. Card gallery at `arcade.loki-console.com/een?cards` for review.
-   Tests: atlas has all 54 keys, every frame inside the 2048 x 1024 image, file sizes sum <= 2 MB (F3), credits list
-   every new file. Deploy: `arcade-frontend matchmaker-frontend` (art rule: deploy after every art step).
+   `matchmaker-frontend/src/pages/creditsData.ts`, sounds in `matchmaker-frontend/src/pages/sounds.json`, the 256 x 256
+   launcher picture. Card gallery at `arcade.loki-console.com/een?cards` shows the cards on the table texture at
+   in-game size and zoom (a hand, the discard with a coloured Wild, an opponent fan), not only a flat sheet.
+   Tests: atlas has all 58 keys, every frame inside the 2048 x 1024 image, file sizes sum <= 2 MB (F3), every new
+   sfx file has its own CREDITS.txt line and a sounds.json entry, credits list every new file, launcher picture is
+   256 x 256. Deploy: `arcade-frontend matchmaker-frontend` (art rule: deploy after every art step).
 3. **Art review** (art-director) on the live card gallery; fixes loop back to the artist. Deploy after each fix.
 4. **Rules engine and bots** (game-dev). `arcade-backend/arcade/games/een.py`, catalog entry
    `GameSpec("een", "Een", "een", (1, 4), [_bots(3, 3)], lobby=_list(4))`, `"EEN:Een"` in `ARCADE_GAMES` in
@@ -112,11 +123,15 @@ Technical requirements: [docs/tech/een.md](tech/een.md) (CTO, 748fae14); IDs bel
      unchanged, layout not recomputed for an unchanged view, idle frames skip render.
    - **F6:** record `renderer.info` (calls, triangles, textures) and a 10 s Performance capture at 4x CPU throttle of
      the heaviest scene in `docs/tech/een.md` (<= 1 min of measurement).
-   - Then run `infra/k8s/apply.sh` (Een app credentials via ensure_game_app) and deploy `arcade-backend arcade-frontend
-     matchmaker-frontend`, moving the Een and Nexin bullets from `next` to `new` (deploy date) in `updatesData.ts`.
-   - **After deploy (R1):** `kubectl top pods -n arcade` during a 4-seat game; every arcade pod < 150 Mi; note the
-     number in `docs/tech/een.md`. No manifest change.
-6. **Bot and pacing review** (game-designer brief -> level-designer tweaks the numbers at the top of een.py ->
+   Deploy: none yet (art review first).
+6. **Play-screen art review** (art-director) on step 5's local build, before deploy: in motion (deal, draw, play and
+   stack tweens; no pops, no cards passing through each other), card readability at real size on a retina screen,
+   placards on the table, every message in its HUD slot. Fixes loop back to game-dev. Deploy: none.
+7. **Ship** (game-dev). Run `infra/k8s/apply.sh` (Een app credentials via ensure_game_app) and deploy
+   `arcade-backend arcade-frontend matchmaker-frontend`, moving the Een and Nexin bullets from `next` to `new`
+   (deploy date) in `updatesData.ts`. **After deploy (R1):** `kubectl top pods -n arcade` during a 4-seat game;
+   every arcade pod < 150 Mi; note the number in `docs/tech/een.md`. No manifest change.
+8. **Bot and pacing review** (game-designer brief -> level-designer tweaks the numbers at the top of een.py ->
    game-designer review): think time, timer, Een!/catch odds, from formulas and the step-4 test games only (no long
    simulation). Deploy: `arcade-backend` if numbers change.
 
@@ -126,7 +141,10 @@ Technical requirements: [docs/tech/een.md](tech/een.md) (CTO, 748fae14); IDs bel
 - Two browsers (two accounts) + bots in one room: each sees only their own hand; turns, Skip, Reverse, Draw Two
   stacking and the Een!/Catch penalty all work; Rematch works.
 - **V1:** a WebSocket frame captured on player B's socket contains none of player A's hand card codes.
-- Cards show the Nexin logo and the briefed art (no UNO look); Credits page lists the new assets.
+- Art: the Nexin logo on every back and on the Wild, readable at hand size; the 4 colours distinct by hue and emblem;
+  a played Wild shows its picked colour; nothing UNO-like (no tilted white oval, italic red logo, UNO
+  red/yellow/green/blue); the table fills the screen; the launcher picture is live; Sounds and Credits pages list
+  every new file.
 - No message, tip or countdown is drawn over the table; HUD size never changes; no console errors (V2); F6 numbers
   recorded and within F1-F3; R1 pod memory recorded.
 - What's new shows Een under the deploy date.
