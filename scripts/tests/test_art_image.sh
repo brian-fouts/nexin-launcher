@@ -124,15 +124,16 @@ out=$(node --input-type=module -e "
   console.log(configErrors(allow('beast', ['die', 'joints']), {})[0])")
 check "clip rule: only centaur and the dragons may be excused a clip kind, and ALLOW keeps to that" "centaur,fire-dragon,ice-dragon 1 0 0 0 true" "$(sed -n 1p <<< "$out")"
 check "clip rule: the error names the model and the kinds" "ALLOW characters/beast.glb: may not excuse die (owner rule: move, attack, hit and die are required)" "$(sed -n 2p <<< "$out")"
-# look checkpoints are temporary: F2b deleted fang-soldier-recast's entry; fang-worker-recast (F9) is the one left
+# look checkpoints are temporary: F2b deleted fang-soldier-recast's entry; fang-worker-recast (F9) and fang-vampire-s3
+# (W3a, until W3b) are left
 out=$(node --input-type=module -e "
   import { configErrors, LOOK_CHECKPOINTS } from '$CHECK'
   const allow = (id, rules) => ({ ['characters/game/' + id + '.glb']: { sha: 'x', rules, reason: 't' } })
-  console.log(Object.keys(LOOK_CHECKPOINTS).join(','), /TEMPORARY: the F9 full set/.test(LOOK_CHECKPOINTS['fang-worker-recast']),
+  console.log(Object.keys(LOOK_CHECKPOINTS).join(','), /TEMPORARY: the F9 full set/.test(LOOK_CHECKPOINTS['fang-worker-recast']), /TEMPORARY: W3b/.test(LOOK_CHECKPOINTS['fang-vampire-s3']),
     configErrors(allow('fang-worker-recast', ['attack', 'hit', 'die']), {}).length, configErrors(allow('fang-worker-recast', ['move']), {}).length,
     configErrors(allow('fang-worker', ['hit']), {}).length, configErrors(allow('fang-soldier-recast', ['attack']), {}).length,
     configErrors(allow('fang-soldier', ['hit']), {}).length)")
-check "look checkpoint: fang-worker-recast (F9) only, excused attack/hit/die never move; fang-soldier(-recast) may not be excused a clip kind" "fang-worker-recast true 0 1 1 1 1" "$out"
+check "look checkpoint: fang-worker-recast (F9) and fang-vampire-s3 (W3a) only, excused attack/hit/die never move; fang-soldier(-recast) may not be excused a clip kind" "fang-worker-recast,fang-vampire-s3 true true 0 1 1 1 1" "$out"
 # F2b pinned (2026-12-19): TEMP_F2B is gone; no fang-soldier file has an allowance, and a folder with the F2b soldier
 # has no config error (the forced-removal check went with it)
 out=$(node --input-type=module -e "
@@ -150,15 +151,16 @@ out=$(node --input-type=module -e "
   const none = clipKinds([{ name: 'walking_pikes', seconds: 1 }, { name: 'attack_spear', seconds: 1 }])
   console.log(k.move.clip, k.attack.clip, k.hit.clip, k.die.clip, !!none.move.error, !!none.attack.error)")
 check "clip kinds: F2b per-weapon clips (walk_pike, attack_sword, die_pike) count as their plain kind; other suffixes do not" "walk_pike attack_sword hit die_pike true true" "$out"
-# F2b (cto WC1): fang-soldier's game LOD carries all four weapons: 4,000 tris, the 432,112-byte soldier + 0.5 MB; nobody else
+# F2b (cto WC1): fang-soldier's game LOD carries all four weapons: 4,000 tris, the 432,112-byte soldier + 0.5 MB;
+# W3 (cto R2/CA): fang-vampire-s3, S1 + wings, 4,400 tris and <= 1.5x S1's 608,832 bytes; nobody else
 out=$(node --input-type=module -e "
   import { check, GAME, GAME_OVER } from '$CHECK'
   const m = (tris, bytes) => ({ tris, bytes, joints: 60, primitives: 1, materials: 1, images: [], required: [], used: [], clips: [] })
   const rules = (r) => r.fails.map((f) => f.rule).filter((x) => x === 'triangles' || x === 'file-size').join('+') || 'ok'
-  console.log(Object.keys(GAME_OVER).join(','), GAME_OVER['fang-soldier'].tris, GAME_OVER['fang-soldier'].fileBytes,
+  console.log(Object.keys(GAME_OVER).join(','), GAME_OVER['fang-soldier'].tris, GAME_OVER['fang-soldier'].fileBytes, GAME_OVER['fang-vampire-s3'].tris, GAME_OVER['fang-vampire-s3'].fileBytes,
     rules(check(m(3999, 904348), 'game', null, 'fang-soldier')), rules(check(m(4001, 960000), 'game', null, 'fang-soldier')),
     rules(check(m(3999, 904348), 'game', null, 'fang-worker')), GAME.tris)")
-check "game caps: only fang-soldier gets WC1's 4,000 tris and +0.5 MB; others keep GAME" "fang-soldier 4000 956400 ok triangles+file-size triangles+file-size 3500" "$out"
+check "game caps: only fang-soldier (WC1) and fang-vampire-s3 (W3) get more; others keep GAME" "fang-soldier,fang-vampire-s3 4000 956400 4400 913248 ok triangles+file-size triangles+file-size 3500" "$out"
 node "$FX" "$T/fx/cl" pass
 out=$(node --input-type=module -e "
   import { checkFolder } from '$CHECK'
