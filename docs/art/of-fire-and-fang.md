@@ -4835,6 +4835,29 @@ game camera, 15 fps, every frame of the rise. A local Fang match: the vampire dr
   the new clip at 0.33x.
 - Owner check: the vampire's Feed and Stand still in the live Menagerie after the pin.
 
+#### AS6 feed-rise 1.05 s on the step 5 vampire (art-director, 2026-12-19, rise3 stage + w3a): PASS (pending owner motion check)
+
+How it was checked: locally only. The art.lock art plus the rise3 stage (only fang-vampire differs from the lock).
+The code is main 7b54f5a2 plus the w3a changes (workaround removed, feed-rise from 0 at 1x). In the Menagerie: Run ->
+Feed -> Run and -> Stand still, side and game camera, 15 fps, every frame. A local Fang match: the vampire drains a
+stag and stands still for 25 s.
+
+- Join from their new feed: PASS. There is no jump on the first frame of the rise (side diff 0.3, game 0.0, the same
+  as a still frame). The idle at the end joins without a pop (0.0-0.1).
+- Menagerie side: PASS, and it reads with weight. His hands leave the neck (0.07-0.13 s) and the front foot comes
+  forward (0.2-0.27 s). He then stays low over that foot for a beat and pushes up through it (0.27-0.87 s). Upright
+  at about 0.9 s, so kneel to upright is about 0.65-0.7 s. Not floaty: the head leads forward before the body lifts,
+  and nothing drifts upward without a push.
+- Menagerie game camera: PASS. The step and the lift read clearly from above, and the run starts after the rise
+  without a snap.
+- Match drain, standing still: PASS. He kneels until 36 ms after the idle row, the lift shows from about 80 ms, and
+  his shadow reaches full length at about 0.55-0.6 s. The first hand-and-foot phase sits under the 0.3 s blend from the
+  feed, so from the game camera the visible lift is about 0.5 s. It reads as getting up, the same as the 0.95 s take I passed.
+- Seen, not the rise: a 0.5 s gap in the screen capture just before the drain row. The same gaps show at 5 other
+  points in this recording with nothing happening, so they come from the recording machine, not the drain.
+- Worst flaw (wish for the next brief, not a fail): his hands rest at the small of his back during the push.
+- Their feed loop was not judged here: its own artist is fixing it.
+
 ## 10. Lie vs Sleep, boar's lying head (art-director brief, 2026-12-19; Menagerie plan step 2)
 
 Plan: `docs/art/menagerie.md` "Boar lying head, Lie vs Sleep, ..." steps 2-4. Tech: `docs/tech/menagerie-lie-sleep-arrows.md`
