@@ -658,6 +658,7 @@ class NavGrid:
         # ellipse itself (`in_rock`) and slides round it (fang.Fang._round_rocks), so `rock_cells` stay passable
         # wherever the point is outside every rock.
         self.rocks = []
+        self._rock_at = None  # (i, j) -> rocks whose ellipse box touches that cell (in_rock)
         self.rock_cells = set()
         for i, o in enumerate(m["occluders"]):
             if o["kind"] == "root" and o["z0"] >= HEADROOM:
@@ -705,8 +706,19 @@ class NavGrid:
                 self.walk[k] = 0
 
     def in_rock(self, x, y):
-        """The boulder (ex, ey, rx, ry) whose walk ellipse holds the point, or None."""
-        for r in self.rocks:
+        """The boulder (ex, ey, rx, ry) whose walk ellipse holds the point, or None. Step 5: the rocks are listed per
+        nav cell their ellipse's box touches (the 90 m map's 130 root hollows made the plain loop a tick cost)."""
+        if self._rock_at is None:
+            at: dict = {}
+            for r in self.rocks:
+                ex, ey, rx, ry = r
+                i0, i1 = int((ex - rx - self.x0) // self.cell), int((ex + rx - self.x0) // self.cell)
+                j0, j1 = int((ey - ry - self.y0) // self.cell), int((ey + ry - self.y0) // self.cell)
+                for j in range(j0, j1 + 1):
+                    for i in range(i0, i1 + 1):
+                        at.setdefault((i, j), []).append(r)
+            self._rock_at = at
+        for r in self._rock_at.get((int((x - self.x0) // self.cell), int((y - self.y0) // self.cell)), ()):
             ex, ey, rx, ry = r
             if ((x - ex) / rx) ** 2 + ((y - ey) / ry) ** 2 < 1.0:
                 return r

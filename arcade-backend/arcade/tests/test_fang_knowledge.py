@@ -284,6 +284,59 @@ def test_los_a_hill_blocks_and_canopy_past_its_depth_blocks():
     assert g2.los(xa, y2, zc, xa + perception.FOREST_SEE - 2 * nav.cell, y2, zc)  # within its depth: seen through
 
 
+def test_fm5_props_trunks_and_kit_rocks_block_sight_as_the_scenery_table_says():
+    """FM5 (step 5): a ray through a sight-blocking prop (fang_scenery.blocks_sight), a tree trunk or a kit rock is cut
+    below its top; a prop the table lets sight pass (a fence, a low bush) never cuts it; a ray over the top passes."""
+    from arcade.games import fang_scenery as fs
+    g = game()
+    g._los_model()
+    blockers = g._blockers
+    kinds = {}
+    for v in blockers.values():
+        for b in v:
+            kinds.setdefault(b[0], b)
+    # a trunk
+    tr = next(b for v in blockers.values() for b in v if b[0] == "c" and b[3] < 0.6 and b[4] > 4)
+    _, x, y, r, top = tr
+    z = g._hgrid_at(x, y)
+    assert not g.los(x - 6, y, z + 1.7, x + 6, y, z + 0.9), "a trunk lets sight through"
+    # every scenery row the table marks blocks sight is a blocker; no other row is
+    rows = [p for p in g.m["scenery"] if fs.blocks_sight(p)]
+    assert rows, "the map has no sight-blocking prop"
+    want = {(round(p[1], 2), round(p[2], 2)) for p in rows}
+    got = {(round(b[1], 2), round(b[2], 2)) for v in blockers.values() for b in v if b[0] == "c" and
+           any(abs(b[1] - p[1]) < 1e-6 and abs(b[2] - p[2]) < 1e-6 for p in rows)}
+    got |= {(round(b[1][1], 2), round(b[1][2], 2)) for v in blockers.values() for b in v if b[0] == "p"}
+    assert want <= got
+    p = rows[0]
+    h = fs.height(p)
+    gz = g._hgrid_at(p[1], p[2])
+    g.los_cache.clear()
+    blocked = g.los(p[1] - 6, p[2], gz + min(0.9, h - 0.2), p[1] + 6, p[2], gz + min(0.9, h - 0.2), skip_a=0.0, skip_b=0.0)
+    assert not blocked, f"{p[0]} lets sight through"
+    # a prop the table lets sight pass is no blocker
+    for q in g.m["scenery"]:
+        if not fs.blocks_sight(q):
+            assert all(not (b[0] == "p" and b[1] is q) for v in blockers.values() for b in v)
+    # a kit rock
+    assert "e" in kinds, "no kit rock blocker"
+
+
+def test_fm5_a_blocker_on_open_ground_cuts_a_ray_only_below_its_top():
+    g = game()
+    x, y = _flat(g)
+    z = g._hgrid_at(x, y)
+    g._los_model()
+    assert g.los(x, y, z + 1.7, x + 20, y, z + 0.9)
+    k = g.nav.cell_of(x + 10, y)
+    g._blockers = dict(g._blockers)
+    g._blockers[k] = (("c", x + 10, y, 0.75, 1.3),)  # a round bush, 1.3 m (over the table's 1.2 m)
+    g.los_cache.clear()
+    assert not g.los(x, y, z + 1.0, x + 20, y, z + 1.0)
+    assert g.los(x, y, z + 1.7, x + 20, y, z + 1.7)  # over its top
+    assert g.los(x, y + 1.0, z + 1.0, x + 20, y + 1.0, z + 1.0)  # beside it
+
+
 def test_a_wall_hides_a_lit_vampire_from_the_hero_and_a_manned_tower_sees_it():
     g = game()
     quiet(g)

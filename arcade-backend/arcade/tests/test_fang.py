@@ -445,7 +445,6 @@ def max_load(seed=7):
     return g
 
 
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: FM8 tick ~8.5 ms > 6 ms Mac gate (every unit in sight range on the small map; CI line 20 ms holds)", strict=False)
 def test_fang_tick_at_max_load():
     def run():
         g = max_load()
@@ -507,7 +506,6 @@ def test_dark_way_equals_the_2_m_sampled_torch_light_and_costs_under_0_2_ms_a_th
 
 
 @pytest.mark.parametrize("side", [fang.HUMANS, fang.VAMPIRES])
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: sight grid cost over budget on the small map", strict=False)
 def test_building_sight_on_the_unit_grid_equals_the_plain_loop_and_costs_under_0_3_ms(side):  # cto T1, 6b round 3
     g = max_load()
     for _ in range(5):
