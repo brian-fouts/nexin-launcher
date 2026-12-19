@@ -60,7 +60,12 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   Een: {
-    next: [],
+    // Known issues the owner chose to ship with (2026-12-20); move to `new` as "Fixed: ..." when fixed.
+    next: [
+      'Known issue: played card slides under others',
+      'Known issue: phone hint text cut off',
+      'Known issue: deal starts face-up on deck',
+    ],
     new: [
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
       { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
