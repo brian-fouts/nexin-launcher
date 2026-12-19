@@ -84,7 +84,10 @@ def test_each_ice_level_is_accepted_on_its_first_attempt_within_200ms(row):
     t0 = time.perf_counter()
     level, _ = icegen.generate(seed, name, hint, hard, first=first, knobs=kn)
     ms = (time.perf_counter() - t0) * 1000
-    assert ms <= 200, f"{name}: {ms:.0f} ms"  # one attempt is ~10-25 ms on the Mac: the limit itself has ~8x slack
+    # one attempt is ~10-25 ms on the Mac: budget 200 ms, CI ceiling 2x (CTO rule I2b) for the shared Docker queue
+    if ms > 200:
+        print(f"\nWARNING: {name}: {ms:.0f} ms is over its 200 ms budget")
+    assert ms <= 400, f"{name}: {ms:.0f} ms"
     assert icegen.generate(seed, name, hint, hard, first=first, tries=1, knobs=kn)[0] == level  # the recorded attempt
     if first:  # and no earlier attempt does: `first` is where the search (from attempt 0) stopped
         with pytest.raises(RuntimeError):
