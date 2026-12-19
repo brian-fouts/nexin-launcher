@@ -4357,3 +4357,103 @@ trans-feed-then-rise, s3; every clip, every view, all frames read).
   hunch tips the wing arches forward so his head peers out of a hood of wing (0-3 s), and from the front the fold is
   a half-open fan ~2.5x his width rather than a tight fold; that is `vampire-demon`'s approved rest fold, so it is
   the owner's W3a call (fold height, width), not a fail.
+
+## 10. Lie vs Sleep, boar's lying head (art-director brief, 2026-12-19; Menagerie plan step 2)
+
+Plan: `docs/art/menagerie.md` "Boar lying head, Lie vs Sleep, ..." steps 2-4. Tech: `docs/tech/menagerie-lie-sleep-arrows.md`
+B1-B3. Applies to `fang-bear`, `fang-boar`, `fang-wolf` (shared `fangBeastClips.ts`), so Of Fire and Fang changes too.
+
+**Owner:** "boar laying down tilts its head in a weird direction. lie and sleep look identical." And on how to judge it:
+"the camera perspective is overhead and offset ... the direction the character is facing can be any direction".
+
+**Why lying round 7 passed it (my miss):** it was judged from the Menagerie side view and one game-camera heading.
+From the side the boar's twisted head is hidden behind its own neck; from the front it shows at once. Sleep pressed
+while lying was checked only for "same head as Lie", which is exactly what the owner now calls the bug.
+
+### Today, measured (local build of origin/main 39ff0a5b, art-motion.py side/front/game, Lie and Sleep, 15 fps)
+
+- Lie and Sleep settle into the same pose: body rolled onto its side (`LIE_ROLL` 1.42 rad, about 81 deg), legs out,
+  then held still from ~1.5 s; the Sleep take starts already in it and nothing changes but the eyelids.
+- Boar head (front view, t=1.5-8 s): rolled about 120-130 deg from upright, some 40-50 deg past the body, so the
+  face turns into the ground and the forehead faces the viewer; snout tipped about 15-20 deg down into the grass;
+  from the side the head sits below the shoulder line with one ear up, a crumpled neck. The generic head roll (1.3 rad
+  on top of the body's) is the cause; `LIE_HEAD.boar` is empty. Bear and wolf have their own head fixes and do not
+  twist like this, but they share the "Lie = Sleep" fault.
+- Game camera (one heading): a grey lump; the pose reads as "dead", not "resting".
+
+### Target: two rests a player tells apart at a glance
+
+**Lie (awake rest, belly down):** sternal lying, like a pig or dog resting in the yard.
+- Torso on the ground (owner's bear rule 2026-12-18 stands): chest, belly and hips touch the ground, no gap over
+  2 cm, none below. Body roll 0-15 deg (the wolf may cock its hips to one side, hind legs out to that side, up to 25
+  deg at the hips only; shoulders stay upright).
+- Forelegs folded under the chest or stretched forward along the ground (bear and wolf forward, boar folded under);
+  hind legs folded under the haunch. No leg through the body.
+- Head up and upright: neck raised, head roll vs world <= 10 deg, snout level to 15 deg down, yaw from the spine
+  <= 20 deg. Chin above the ground: boar 10-20 cm, wolf 15-25 cm, bear 15-30 cm (the bear may also rest its chin on
+  its forepaws: chin on the paws, head still upright).
+- Alive: eyes open with blinks, ears turning, a slow look left/right (about +-20 deg yaw every 3-6 s, eased, never
+  in a fixed rhythm), normal breathing the flanks show. Not machine-still.
+
+**Sleep (asleep, on its side):** today's side-lying body, with the head lying down with it.
+- Body on its side as now (roll about 81 deg), legs out and relaxed, torso on the ground.
+- Head down along the spine: head roll = body roll within 15 deg (cheek flat on the ground, the face neither turned
+  into the ground nor up to the sky), snout along the spine line within 10 deg pitch, yaw from the spine <= 20 deg
+  (the wolf may curl its nose toward its forepaws, yaw <= 30 deg, but no back curl: round 5). Cheek touches the
+  ground (lowest head vertex 0-1 cm above it, none below). This is the boar's `LIE_HEAD.boar` fix.
+- Eyes shut, ears still (a rare single twitch allowed), mouth shut, tail still. Breathing slower and deeper than Lie:
+  rate <= 0.6x Lie's, amplitude >= 1.5x, so the up-side flank rise is visible in the side view and the game camera.
+
+**Transitions (state machine, `docs/art/README.md` "Animation state graphs"):**
+- Stand -> Lie: sink belly down, legs fold under, head stays up the whole way (bear about 1.6 s, boar/wolf 1.3 s as now).
+- Lie -> Sleep: from belly down, roll onto the side over 1.0-1.5 s; the head lowers and rolls with the body, never
+  ahead of it and never past it (head-vs-body roll <= 25 deg every frame); eyes close as the cheek reaches the ground.
+- Stand -> Sleep: passes through Lie (sink, then roll), not straight onto the side.
+- Sleep -> Lie: eyes open first (0.3 s), head lifts, body rolls up belly down.
+- Get up from Lie: push up from belly down directly (front first, then hinds; no roll). Get up from Sleep: eyes open,
+  roll upright to belly down (head lifts first), then push up (AS5 timings stand: bear about 2.0 s, boar/wolf 1.4 s).
+- No pop, no snap, no ground penetration in any of these; Lie and Sleep both loop seamlessly (no visible seam in the
+  breathing or look-around).
+
+### Silhouette from the game camera
+
+Lie = a compact upright wedge: back and crest on top, head raised in front, legs hidden. Sleep = a wider, flatter
+shape with the belly side and four legs showing to one side, head flat in line with the body. This difference must
+read at the game camera's default zoom from every heading (the beast can face any way; the camera is overhead and
+offset, not a cut-scene front view).
+
+### Constraints (cto B1-B3)
+
+- Constant tables only (`LIE_HEAD`, per-kind numbers), read not cloned; no new bone traversals, no per-frame
+  allocations; 30 beasts x 300 frames after <= 1.1x before and <= 0.1 ms per beast per frame (B1, so B2 holds).
+- Both copies of `fangBeastClips.ts` stay byte-identical (B3, test_shared_art.sh).
+- Sources: procedural-animals (MIT) only, no new assets, credits unchanged.
+
+### What stays temporary
+
+Wolf jaw slots from the belly side (Step 11 polish). Lie and Sleep sounds (none today; not part of this step).
+
+### Review (step 4): judged in motion, from every heading
+
+- `scripts/art-motion.py <id> <out> --headings 8` (local build): one compass sheet per clip at the game camera's tilt
+  (48.6 deg, default zoom), the beast facing N, NE, E, SE, S, SW, W, NW, the head included. Clips: Lie, Sleep (from
+  standing), Lie -> Sleep (`--lead 'Lie:3'`), Get up from Lie and from Sleep (`--lead`), for bear, boar and wolf.
+- Plus side and front strips of the same clips, and single frames at the settled Lie and Sleep head, for the head
+  numbers above. Any heading where the head looks twisted, buried, or face-up is a FAIL.
+- In Of Fire and Fang: a sleeping and a resting beast seen from the game camera.
+
+### Done means
+
+1. At the game camera, from all 8 headings, Lie and Sleep are different at a glance (wedge with head up vs flat on
+   its side with legs out), for bear, boar and wolf.
+2. Lie: torso on the ground, head up and upright (roll <= 10 deg), snout level to 15 deg down, chin height in its
+   band; eyes open, ears and a slow look-around moving; not frozen.
+3. Sleep: on its side, head down along the spine, cheek on the ground, head roll within 15 deg of the body's, snout
+   within 10 deg of the spine; eyes shut; slower, deeper breathing visible on the flank.
+4. Boar head: no odd tilt in Lie or Sleep from any heading (no face into the ground, no forehead to the camera, no
+   crumpled neck).
+5. Lie -> Sleep, Sleep -> Lie, Stand -> Sleep (through Lie), Get up from Lie and from Sleep: smooth, head never more
+   than 25 deg of roll past the body, no ground penetration, no pop at loop seams.
+6. Bear and wolf: no regression (bear mouth shut, wolf gathered legs, AS5 get-up timings).
+7. Tests of plan step 3 and B1 pass; flags rewritten to "Lie: belly down, head up / Sleep: on its side, head down"
+   and stay until the owner OKs.

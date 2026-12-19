@@ -280,6 +280,14 @@ rearing are checked at that join. Motion reviews film **A then B in one take**, 
 `get-up` started on his back while `sleep` lies on his side, and each clip passed alone. Beast transitions are code
 curves on the procedural rig, human ones Mixamo; each must still read at 2.5x (the game compresses owed transitions).
 
+## Judge from the game camera at every heading (owner 2026-12-19)
+
+"these aren't characters in a cut scene you only see from in front. the camera perspective is overhead and offset.
+the direction the character is facing can be any direction". Every pose and clip review includes the game camera
+tilt at 8 headings around the character (`scripts/art-motion.py --headings 8`, one compass sheet per clip), head
+included, besides side and front. A fault that shows from any one heading is a FAIL (lying round 7 passed a boar
+head that was twisted into the ground because it was judged from the side only).
+
 ## Fae source pick (2026-12-10, plan step 15a)
 
 - **Primary:** "Leshy Foggy Faun" by viky.zhohova, Sketchfab, **CC-BY 4.0**, 72,544 faces, no rig,
