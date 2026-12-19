@@ -48,7 +48,7 @@ describe("stride follows the drawn speed", () => {
       trackSpeed(o, u.x, u.y, 1 / 60);
     }
     expect(o.spd).toBeCloseTo(2.1, 1);
-    expect(strideRate("fang-worker-girl", "carry_berries", o.spd)).toBeCloseTo(2.1 / 2.2, 1); // her F8 walk: unclamped
+    expect(strideRate("fang-worker-girl", "carry_berries", o.spd)).toBeCloseTo(STRIDE.max, 1);
     for (let f = 0; f < 60; f++) trackSpeed(o, o.px, o.py, 1 / 60); // stops: 1 s standing
     expect(o.spd).toBeLessThan(STRIDE.still);
     expect(strideRate("fang-worker-girl", "carry_berries", o.spd)).toBe(0);

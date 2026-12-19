@@ -25,7 +25,7 @@
 #   560fd935b1e4b0fc5c45fdc010bcced5ea62b403717b6723e81a9f4c25fdccea  characters/fang-soldier-recast.glb
 #   f74109a7030206f50eaa29ae768250c80eb805a74f1a8bafa5b8a658456ad406  characters/fang-soldier.glb
 #   6dfe6b84d2b87459d2416d1d9eb385f24d82330ceda63fb4faa61b213c259b6b  characters/fang-vampire.glb
-#   e3e2fa0b086b7428f61abe0e429dc3c57deb5af78dff26fa5c46221cd9f60ada  characters/fang-worker-girl.glb
+#   52ad7948bba5028d250a35dad5c7ac1249db1ae8aeb08958c357cec3ac00d3da  characters/fang-worker-girl.glb
 #   2a798a0957c07f73fff01039a5efdb682c86512cb387e6f9cbc22e9f74ab44ea  characters/fang-worker.glb
 #   66822bc38b2c55b7c8b06b08d593e3d78ec19e2711579c010d38255161dcf1fd  characters/fire-dragon.glb
 #   1dec2f7cdb07ce7afcbb013f4e9cfd034aad9bcae0f8cb668a8b53f9b07197a5  characters/flesh-golem.glb
@@ -38,7 +38,7 @@
 #   81986301de0d81a35e2a63a1585dd03bd1b09700857cae5a8f6fa825c14c6038  characters/game/fang-soldier-recast.glb
 #   1fade25d650196f3a038e16cf07e1406c54908ae7cd1193b5024b7bf736387b3  characters/game/fang-soldier.glb
 #   c10b5658b21df0bcbdb1ce79bc17dfa1ece9ed8f2755be1185c4ab57be56a4a9  characters/game/fang-vampire.glb
-#   955a7301f31d7641b0f9a6f808910c5842e31c706c22656438c48e63e7f2b718  characters/game/fang-worker-girl.glb
+#   3071fceab865536a39c5e662ea4efe8e8486b3be7e4297778127738b891a959a  characters/game/fang-worker-girl.glb
 #   c3cd4e46e1f7dde396282ce4b0d1afb1496f455f16bd27eb6da6cd0c9b49e184  characters/game/fang-worker.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   49665089c4dc402516638c269ca2181cee024ed950551b46f042fc475f024907  characters/game/flesh-golem.glb
@@ -101,4 +101,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:ad4f45967b57c8828356fe1de232e0c3c1db3f0aa2a34578f26557e06c59a601
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:50bc5f9304e8f98e954f65222ede11def8cda4ad1b58fab30984c948da04570c
