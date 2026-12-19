@@ -2064,25 +2064,37 @@ match; then the owner live):**
 7. Temp entry and exception gone; the game's soldier is the new body, variant per weapon; old soldier assets out.
 8. Budgets and art-check pass per variant; CA8 numbers in the Built note; credits complete; polish items done.
 
-**Built (F2b, artist, 2026-12-19), awaiting art-director review; art.locks not pinned.** One `characters/fang-soldier.glb`
-(full + game, matchmaker and arcade stages) on the F2a-R body; `fang-soldier-recast` and its LOOK_CHECKPOINTS exception are gone.
-Bones `prop_bow` (left hand; children `bow_string`, `bow_arrow`), `prop_sword`, `prop_axe`, `prop_pike` (right hand), kit
-`prop_quiver` (Spine2, shown with the bow) and `prop_scabbard` (Hips, shown with the sword); no clip keys a `prop_*` bone; no spear.
+**Built (F2b, artist, 2026-12-19, round 2: own misses fixed), awaiting art-director review; art.locks not pinned.**
+One `characters/fang-soldier.glb` (full + game, matchmaker and arcade stages) on the F2a-R body; `fang-soldier-recast` and
+its LOOK_CHECKPOINTS exception are gone. Bones `prop_bow` (left hand; children `bow_string`, `bow_arrow`), `prop_sword`,
+`prop_axe`, `prop_pike` (right hand), kit `prop_quiver` (Spine2, shown with the bow) and `prop_scabbard` (Hips, shown with
+the sword); no clip keys a `prop_*` bone; no spear.
 - Clips (19): `idle_{bow,sword,axe,pike}`, `walk_{bow,melee,pike}`, `run_{bow,melee,pike}`, `attack_{bow,sword,axe,pike}`,
   `guard_sword`, `hit`, `hit_pike`, `die`, `die_pike`. Sword and axe share walk/run (`_melee`, same thigh carry) to stay inside
   the WC1 file budget; the client chain already falls back `<clip>_<w>` to `<clip>_melee`.
 - Game LOD: 3,999 tris, 60 joints, 1 primitive, 1 material, 4 influences, 2 images at 256 px, 30 keys/s.
   Props: sword 64, axe 84, pike 80, bow 130 + string 6 + arrow 30 + quiver 140 = 306, scabbard 56.
-  Size: old soldier game file 432,112 bytes, new 915,732 bytes (+483,620, inside the +0.5 MB cap). Full file 2,018,992 bytes
-  (recast full was 1,566,828).
-- Timing and reach (measured): sword 1.0 s, contact 0.40 s, reach 1.98 m; axe 2.0 s, contact 1.27 s, reach **1.39 m (misses
-  the 1.7 m target)**; pike 1.0 s, contact 0.43 s, reach 2.89 m; bow 2.07 s, quiver 0.33 s, nock 0.63 s, loose 1.43 s.
+  Size: old soldier game file 432,112 bytes, new 916,432 bytes (+484,320, inside the +0.5 MB cap). Full 2,017,248 bytes.
+- Timing and reach (measured): sword 1.0 s, contact 0.43 s, reach 1.83 m; axe 2.0 s, contact 1.30 s, reach 1.77 m;
+  pike 1.0 s, contact 0.43 s, reach 2.88 m; bow 2.07 s, quiver 0.33 s, nock 0.63 s, loose 1.43 s.
+- Round 2 (own misses): axe chop now lunges, the hips going 0.10 m forward at contact, the upper body leaning 15 deg in and
+  the arm reaching out level, with both feet IK-locked where they stand. That took reach from 1.39 to 1.77 m and removed the
+  source's left-foot slide (0.085 m) and sink (-0.03 m). The sword hand's turn at contact is eased over +-9 frames:
+  71 deg per frame, now under 60. The arrow eases from the fingers onto the string over 5 frames, with its world path
+  smoothed, so it no longer jumps at the nock. The quiver now sits snug on the back (8 cm closer to the body), so it stays
+  above the ground lying down (was -0.10 m). Run toe snap, die head/foot snaps and hit hand reversals are smoothed (+-2 frames).
+- Motion gate residue (`art-pose --motion`, all <= 3 reversals or <= 23 deg/frame^2, from the Mixamo sources): axe RightHand
+  21 and LeftUpLeg 3 reversals; bow RightHand 22 and LeftForeArm 3 reversals; pike RightUpLeg 3 reversals; sword LeftLeg 23
+  and 3 reversals; die/die_pike LeftFoot 3 reversals; run LeftUpLeg 3 reversals. No flips, slides, sinks or hip lifts left.
+- CA8 (tools/fang-soldier-perf, real FangScene, night, 12 soldiers 3 per weapon, half walking half fighting, game camera,
+  1920x1080, headless Chrome on the Mac, 4x CPU throttle): 38 draw calls, 208,334 tris, 37 textures (~14 MB est.),
+  mixer + skinning 0.22 ms per frame over 10 s (0.63 ms unthrottled run). Budget: calls <= 120, tris <= 400k, <= 96 MB,
+  <= 4 ms. The scene has no village buildings (they come from game state), so calls and tris for the full B1 village are higher.
+- Before the art.lock is pinned, the served soldier is the old file; game and Menagerie leave it as it is (no prop bones
+  touched, plain clips), so nothing breaks in between.
 - Sources (Mixamo, credited in creditsData): idle/walk from F2a-R; Adam Run, Hit Reaction, Dying; sword slash (Adam), bow shot
   (Castle Guard 01 draw + recoil), axe chop (Peasant Man), pike thrust (bayonet stab); props made in Blender.
-- Motion gate (`art-pose --motion`): flips fixed except attack_sword RightHand 71 deg at contact (fast cut, intended).
-  Residual lines come from the sources (run toe acceleration, die head/foot, axe left-foot slide 0.085 m and sink -0.03 m)
-  plus the arrow riding hand to string (bow_arrow acceleration) and the quiver dipping to -0.10 m while lying in die.
-- CA8 (renderer.info + 10 s mixer timing) not measured in this step; review images: /Users/bfouts/nexin-review/f2b-soldier/.
+- Review images: /Users/bfouts/nexin-review/f2b-soldier/.
 
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
