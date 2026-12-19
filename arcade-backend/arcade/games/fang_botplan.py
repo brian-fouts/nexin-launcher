@@ -453,8 +453,7 @@ class BotPlans:
         party = free[:RAID_SOLDIERS]
         r = {"spot": spot, "soldiers": [v.uid for v in party], "jobs": {v.uid: v.job for v in party}, "mode": "go",
              "t": self.t}
-        for v in party:
-            self._take(u, v)
+        self.follow_act(u, {"v": [v.uid for v in party]})  # FC8: the players' act and checks
         self.bot_raids[u.pid] = r
         self.log_event("raid", f"{self.names.get(u.pid, 'A hero')} set out to raid a nest {self.place_name(*spot)}")
         return r

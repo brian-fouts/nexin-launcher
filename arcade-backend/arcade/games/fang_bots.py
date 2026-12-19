@@ -265,7 +265,7 @@ class BotBrains:
             free = [v for v in self._crew(u) if v.leader is None and v.kind == self.VILLAGER]  # a worker, not a soldier
             if not free:
                 return False
-            self.follow(u, {"v": min(free, key=self._builder_rank).uid})
+            self.follow_act(u, {"v": [min(free, key=self._builder_rank).uid]})  # FC8: the players' act and checks
             if self._no_worker(u) is not None:
                 return False
         self.plan_do(u, it)

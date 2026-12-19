@@ -465,7 +465,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
     ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest",
-            "ritual", "burn", "drop", "arm", "wing", "sweep")
+            "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow", "cmd")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -1081,6 +1081,8 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                 fol = self.followers(me)
                 out["me"]["fol"] = len(fol) + self.lost_count(me)
                 out["me"]["fw"] = sum(1 for v in fol if v.kind == VILLAGER)  # step 7 (5da1c411): the workers among them
+                # step 9 (18f97712): the Ready tiles: own followers in the order they joined, 1 = on a building errand
+                out["me"]["fl"] = [[v.uid, 1 if v.errand else 0] for v in sorted(fol, key=lambda v: v.fol_n)]
                 out["ev"] = self.evidence_rows(self.knowledge(pid))  # step 8 (K2): only the evidence this player found
             if me.kind == VAMPIRE:  # own vampire only (CL4, SH7): the HUD's status slot reads these server values
                 revealed = any(me.uid in r for r in self.private.values())

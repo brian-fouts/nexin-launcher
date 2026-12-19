@@ -78,6 +78,12 @@ DOOR_DIR = ((0, -1), (1, 0), (0, 1), (-1, 0))  # f 0 south, 1 east, 2 north, 3 w
 # --- step 6c followers (owner 2026-12-18; cto FO1-FO4, RO4; game-designer N4) ------------------------------------------
 MAX_FOLLOWERS = 20  # per hero
 FOLLOW_RATE = 4  # follow / hold acts per player per second (refused ones counted too)
+# --- feedback 2026-12-19 step 8 (owner 722856d7 / 52e4abcd / 8acc6e9c / 18f97712; cto FC1-FC4, FC8): select villagers
+# and command them, Bling-style. Three acts, one per click for the whole selection: {t:"follow", v:[ids]},
+# {t:"unfollow", v:[ids]}, {t:"cmd", v:[ids], c, tgt}. A commanded villager leaves the followers and repeats the
+# command on that target until told otherwise. F / H / G / T / E stay as shortcuts.
+CMDS = ("gather", "hunt", "build", "guard")  # FC1 allowlist (teardown arrives with step 12)
+MAX_PICK = 20  # FC1: ids per act
 FOLLOW_REPATH_M = 3.0  # FO4: the group's shared path is asked again only once the hero moved this far since the last ask
 FOLLOW_DDA_CELLS = 30  # FO4: the straight-line check walks at most this many nav cells (longer = blocked: use the path)
 FOLLOW_RELAYOUT_M = 2.0  # FO4: the formation ring around a walking hero is laid out again each time it moved this far
@@ -120,6 +126,9 @@ REFUSALS = {
     "no_nest": "No nest near you to burn: stand at its entrance",
     "burnt": "That nest is burning already",
     "busy_hero": "Finish what you are doing first",
+    "none_ok": "None of those can take that order: pick your own villagers near you",  # FC2: one reply for every bad id
+    "workers_only": "Only workers gather, hunt and build: soldiers guard",
+    "no_site": "That building site is finished or gone",
 }
 
 
@@ -310,6 +319,8 @@ class Village:
         self._wood_geo, self._wood_stand_cache = {}, {}  # wood node i -> its trees' sides (static) / (nav_version, stands)
         self._groves = {}  # step 7: grove cell -> its wood node's index (made on a G)
         self._fast_said = {}  # step 7: pid -> when "too fast" was last said
+        self._site_list = None  # step 8 (FC4): (tick, unfinished sites)
+        self._by_kind = None  # step 8 (FC4): (nodes list, its length, kind -> nodes)
         self.posts = {}  # bid -> (x, y): torches, a post to walk round, not a nav block (NAV_FREE)
         self.res = {"food": 0, "water": 0, "wood": 0, "stone": 0}
         self.paths = PathQueue(self.nav)
@@ -404,6 +415,15 @@ class Village:
             if n["kind"] == "wood":
                 self._wood_sides(n)
 
+    def _node_index(self):
+        """FC4: nodes by kind, rebuilt only when the node list grew (a grove on a G) or was replaced."""
+        if self._by_kind is None or self._by_kind[0] is not self.nodes or self._by_kind[1] != len(self.nodes):
+            idx = {}
+            for n in self.nodes:
+                idx.setdefault(n["kind"], []).append(n)
+            self._by_kind = (self.nodes, len(self.nodes), idx)
+        return self._by_kind[2]
+
     def _add_node(self, kind, x, y, patch=None):
         sx, sy = self._near_walk(x, y)
         self.nodes.append({"i": len(self.nodes), "kind": kind, "x": float(x), "y": float(y), "sx": sx, "sy": sy,
@@ -424,8 +444,8 @@ class Village:
 
     def _nearest_node(self, kind, x, y, near=None, within=math.inf):
         best = None
-        for n in self.nodes:
-            if n["kind"] != kind or (kind == "berries" and n["amt"] <= 0):
+        for n in self._node_index().get(kind, ()):  # FC4: a per-kind index, not a scan of every node
+            if kind == "berries" and n["amt"] <= 0:
                 continue
             if near is not None and n["patch"] != near:
                 continue
@@ -692,7 +712,15 @@ class Village:
         real client sends that does nothing says why (step 7, FC5: `refuse`, the hint slot, to that player only)."""
         if u.side != HUMANS:
             return
-        if t == "order":
+        if t in ("follow", "unfollow", "cmd"):  # step 8 (FC1); FC3: one limiter with F / H / G / T / E
+            if not self._follow_rate_ok(pid):
+                self.refuse(pid, why_("too_fast"))
+                return
+            why = self.follow_act(u, msg) if t == "follow" else self.unfollow_act(u, msg) if t == "unfollow" else \
+                self.cmd_act(u, msg)
+            if why:
+                self.refuse(pid, why)
+        elif t == "order":
             o = msg.get("o")
             if o not in ("follow", "gather", "build", "hold", "hunt"):
                 return
@@ -720,12 +748,10 @@ class Village:
             if why is not None:  # verifier 5-local #3: the reason goes to the HUD hint slot of whoever tried
                 self.refuse(pid, why, "refused")
                 return
-            why = self._no_worker(u)
-            if why:  # FO2: no worker follows you: no cost, no site, nothing moves
-                self.refuse(pid, why)
-                return
+            # step 8 (planner call 3): a site no longer needs a follower; with no worker following it waits for a
+            # builder (a worker told to Build it, or E later)
             b = self.place_building(kind, x, y, f=f, pay=True, hero=u, owner=pid)
-            if b is not None:  # FO2: the follower is chosen in the same call that paid
+            if b is not None and self._no_worker(u) is None:  # FO2: the follower is chosen in the call that paid
                 self._assign(u, ("build", b.bid), b.cx, b.cy)
         elif t == "cancel":
             if isinstance(msg.get("b"), int) and not isinstance(msg.get("b"), bool):
@@ -954,8 +980,14 @@ class Village:
         fol = self.followers(hero)
         if not fol:
             return why_("no_follower")
+        self._let_go(hero, fol)
+        return None
+
+    def _let_go(self, hero, vs):
+        """H / Unfollow (step 8): these followers leave the hero, each back to the job F took it off (RO4) or holding
+        where it stands; one on a building errand finishes its queue first."""
         tower = False
-        for v in fol:
+        for v in vs:
             v.leader = None
             if v.uid in self._arming:  # N17 (FO3): let go before arming: the order ends, its price comes back
                 v.errands = [e for e in v.errands if e[0] != "arm"]
@@ -971,7 +1003,115 @@ class Village:
                     tower = True
         if tower and hero.pid is not None and hero.pid not in self.bots:
             self.refuse(hero.pid, why_("tower_bow"), "armno")  # it stands at the tower's foot
+
+    # ------------------------------------------------------------------ step 8: select and command (FC1-FC4, FC8)
+    @staticmethod
+    def _ids(msg):
+        """FC1: `v` is a list of 1-20 ints (bools rejected), deduplicated in order; anything else None."""
+        v = msg.get("v")
+        if type(v) is not list or not 1 <= len(v) <= MAX_PICK or any(type(i) is not int for i in v):
+            return None
+        return list(dict.fromkeys(v))
+
+    def _pickable(self, hero, ids):
+        """FC2: the ids this player may command: a living human worker or soldier in their view that is their own
+        follower or a free villager within COMMAND_R of their hero, not being armed. Every other id (unknown, dead,
+        another hero's follower, too far, a vampire) is skipped alike: one reply for all of them."""
+        out = []
+        for i in ids:
+            v = self.units.get(i)
+            if v is None or not v.alive or v.side != HUMANS or hero.side != HUMANS or \
+                    v.kind not in (self.VILLAGER, self.SOLDIER) or v.uid in self._arming or not self._in_view(hero, v):
+                continue
+            if v.leader == hero.uid or (v.leader is None and math.hypot(v.x - hero.x, v.y - hero.y) <= COMMAND_R):
+                out.append(v)
+        return out
+
+    def follow_act(self, hero, msg):
+        """{t:"follow", v:[ids]}: the free ones among them follow you (up to MAX_FOLLOWERS); a refusal's text or None."""
+        ids = self._ids(msg)
+        if ids is None:
+            return None  # S2: malformed, silent
+        vs = self._pickable(hero, ids)
+        free = [v for v in vs if v.leader is None]
+        if not vs:
+            return why_("none_ok")
+        room = MAX_FOLLOWERS - len(self.followers(hero))
+        for v in free[:max(0, room)]:
+            self._take(hero, v)
+        return why_("max_followers", n=MAX_FOLLOWERS) if len(free) > room else None
+
+    def unfollow_act(self, hero, msg):
+        """{t:"unfollow", v:[ids]}: those of your followers leave you, back to their last job or holding (8acc6e9c)."""
+        ids = self._ids(msg)
+        if ids is None:
+            return None
+        mine = [v for v in self._pickable(hero, ids) if v.leader == hero.uid]
+        if not mine:
+            return why_("none_ok")
+        self._let_go(hero, mine)
         return None
+
+    def _cmd_target(self, c, tgt):
+        """FC1/FC2: the job a command's target names, or a refusal (Why). gather: {id} a node or {x, y} the node or
+        grove there (step 7: a drawn tree names its grove); hunt: {id} a herd or {x, y}; build: {id} an unfinished
+        site; guard: {x, y} clamped to the play area."""
+        if not isinstance(tgt, dict):
+            return None
+        tid = tgt.get("id")
+        tid = tid if type(tid) is int else None
+        x, y = num(tgt.get("x"), math.nan, -1e4, 1e4), num(tgt.get("y"), math.nan, -1e4, 1e4)
+        at = not (math.isnan(x) or math.isnan(y))
+        if c == "gather":
+            node = self.nodes[tid] if tid is not None and 0 <= tid < len(self.nodes) else \
+                self.node_at(x, y) if at and tid is None else None
+            return ("gather", node["i"]) if node else why_("nothing_here")
+        if c == "hunt":
+            herd = tid if tid is not None and 0 <= tid < len(self.m["herds"]) and self.herd_alive(tid) else \
+                self.herd_at(x, y) if at and tid is None else None
+            return ("hunt", herd, False) if herd is not None else why_("no_herd")
+        if c == "build":
+            b = self.buildings.get(tid) if tid is not None else None
+            return ("build", b.bid) if b is not None and not b.done else why_("no_site")
+        if c == "guard" and at:
+            x0, y0, x1, y1 = self.play
+            return ("hold", min(max(x, x0), x1), min(max(y, y0), y1))
+        return None
+
+    def cmd_act(self, hero, msg):
+        """{t:"cmd", v:[ids], c, tgt} (18f97712): each picked villager leaves the followers and repeats the command
+        on that target until told otherwise: gather trips (an emptied bush: the nearest in fruit), hunt the herd, build
+        the site then the next one near it, guard a spot (a bowman mans a tower there). Workers only for gather /
+        hunt / build; anyone guards."""
+        ids, c = self._ids(msg), msg.get("c")
+        if ids is None or c not in CMDS:
+            return None
+        job = self._cmd_target(c, msg.get("tgt"))
+        if job is None:
+            return None  # S2: a malformed target, silent
+        vs = self._pickable(hero, ids)
+        if not vs:
+            return why_("none_ok")
+        if c != "guard":  # who first: soldiers told to gather hear why, not what the spot lacks
+            vs = [v for v in vs if v.kind == self.VILLAGER]
+            if not vs:
+                return why_("workers_only")
+        if isinstance(job, Why):
+            return job
+        for v in vs:
+            self._command(v, job)
+        return None
+
+    def _command(self, v, job):
+        """v leaves its hero (and any errand queue) and takes the job until told otherwise."""
+        self._leave_post(v)
+        v.leader, v.prev, v.errands, v.errand, v.fsteer = None, None, [], False, None
+        v.job = job
+        load = {"gather": self.nodes[job[1]]["kind"] if job[0] == "gather" else None, "hunt": "meat"}.get(job[0])
+        if v.carry and v.carry[0] != load:
+            v.carry = None
+        v.path, v.preq, v.dest = [], None, None
+        v.ordered_t = self.t  # step 10 reads it: an order given after dusk is obeyed
 
     def _tower_near(self, v):
         x, y = (v.job[1], v.job[2]) if v.job and v.job[0] == "hold" else (v.x, v.y)
@@ -1321,7 +1461,10 @@ class Village:
                 self._next_errand(u)
                 return
             if b is None or b.done:
-                nxt = [s for s in self.buildings.values() if not s.done and math.hypot(s.cx - u.x, s.cy - u.y) <= COMMAND_R]
+                if not think:  # FC4: the next site is picked on the job timer, so a crew re-picks over 5 ticks
+                    self._halt(u)
+                    return
+                nxt = [s for s in self._sites() if math.hypot(s.cx - u.x, s.cy - u.y) <= COMMAND_R]
                 if nxt:
                     u.job = ("build", min(nxt, key=lambda s: math.hypot(s.cx - u.x, s.cy - u.y)).bid)
                 else:
@@ -1343,6 +1486,12 @@ class Village:
                     self.static_version += 1  # the next of the 3 visible stages (art 5.3)
         else:
             self._halt(u)
+
+    def _sites(self):
+        """FC4: the unfinished sites, listed once per tick (<= 200 buildings) for every builder that needs a next one."""
+        if self._site_list is None or self._site_list[0] != self.tick_no:
+            self._site_list = (self.tick_no, [b for b in self.buildings.values() if not b.done])
+        return self._site_list[1]
 
     def _gather(self, u, dt, f, think):
         node = self.nodes[u.job[1]] if 0 <= u.job[1] < len(self.nodes) else None
