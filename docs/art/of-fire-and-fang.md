@@ -2214,6 +2214,11 @@ side/front/game. Evidence: `/Users/bfouts/nexin-review/f2b-soldier/ad-review-r4/
   comes from the source legs, and `run_axe` has the shared run LeftUpLeg line. Art-check passes except the
   TEMP F2b line. Budget: 897,540 bytes.
 
+**Pinned (F2b, 2026-12-19, after the art-director PASS 8b2c2c38).** The images are built from the art pinned on
+origin/main with the v32 soldier files (full and game) added, and `fang-soldier-recast` (the F2a look check) dropped:
+matchmaker-frontend-b95db0d49b5d and arcade-frontend-7b33b1bd85d5. TEMP_F2B and its tests are deleted from
+scripts/art-check.mjs. Art-check shows 0 failing on both folders, and verify-art matches both locks byte for byte.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
