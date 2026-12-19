@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
+import { CUT_MAX } from "../art/fangCutaway";
 import { Forest, buildBirch, buildOak, buildSpruce, crownHides, crownOf as leafCrown } from "../art/fangTrees";
 import MAP from "./fangMap.json";
 import SAMPLES from "./fangCrownSamples.json";
@@ -104,7 +105,7 @@ describe("crowns never hide your hero", () => {
   const hero = new THREE.Vector3(0, 0, 0);
   const cam = new THREE.Vector3(0, 20, 18); // fangScene CAM: up and back from the hero
   const crown = leafCrown(oak.leaves);
-  it("a crown on the hero-camera line is cut, one beside it is not, and the trunks all stay", () => {
+  it("a crown on the hero-camera line fades (above 2.2 m), one beside it does not; every tree stays drawn", () => {
     const over = { kind: "oak" as const, x: 0, y: 0, z: 0, scale: 1, rot: 0 }; // the hero stands under it
     const between = { kind: "oak" as const, x: 0, y: 0, z: 6, scale: 1, rot: 0 };
     const aside = { kind: "oak" as const, x: 25, y: 0, z: 0, scale: 1, rot: 0 };
@@ -112,13 +113,54 @@ describe("crowns never hide your hero", () => {
     expect(crownHides(crown, aside, hero, cam)).toBe(false);
     const forest = new Forest(kits, [over, between, aside]);
     const [trunk, leaves] = forest.group.children as THREE.InstancedMesh[];
-    expect(leaves.count).toBe(3); // no focus: every crown drawn
-    forest.update({ position: cam } as any, hero, true);
-    expect(forest.cut).toBeGreaterThanOrEqual(1);
-    expect(leaves.count).toBe(3 - forest.cut);
+    const cutOf = (m: THREE.InstancedMesh) => Array.from((m.geometry.getAttribute("aCut") as THREE.BufferAttribute).array as Float32Array).slice(0, m.count);
+    expect(leaves.count).toBe(3); // no focus: every crown drawn, solid
+    expect(cutOf(leaves)).toEqual([0, 0, 0]);
+    let t = 1000;
+    forest.update({ position: cam } as any, hero, true, t);
+    expect(forest.cut).toBe(2); // over and between
+    expect(leaves.count).toBe(3); // nothing is dropped (no pop): it fades
     expect(trunk.count).toBe(3);
-    forest.update({ position: cam } as any, new THREE.Vector3(60, 0, 0), true); // walked off: the crowns come back
-    expect(leaves.count).toBe(3);
+    forest.update({ position: cam } as any, hero, false, (t += 100)); // 0.1 s: part way
+    const mid = cutOf(leaves);
+    expect(mid[2]).toBe(0);
+    expect(mid[0]).toBeGreaterThan(0.2);
+    expect(mid[0]).toBeLessThan(CUT_MAX);
+    expect(cutOf(trunk)).toEqual(mid); // branches (in the trunk mesh) fade with the leaves; the shader keeps < 2.2 m
+    for (let i = 0; i < 3; i++) forest.update({ position: cam } as any, hero, false, (t += 100));
+    expect(cutOf(leaves)[0]).toBeCloseTo(CUT_MAX); // 85 % gone: 15 % of the pixels kept
+    forest.update({ position: cam } as any, new THREE.Vector3(60, 0, 0), false, (t += 16)); // walked off: they come back
+    expect(forest.cut).toBe(0);
+    for (let i = 0; i < 20; i++) forest.update({ position: cam } as any, new THREE.Vector3(60, 0, 0), false, (t += 16));
+    expect(cutOf(leaves)).toEqual([0, 0, 0]);
+  });
+  it("in a dense stand nothing the camera sees of the hero (feet to head, both sides) is left solid", () => {
+    // oaks every 3 m round the hero; rays from the camera to points on the hero's body: every crown cylinder above
+    // 2.2 m a ray passes through must be cut (an independent sampled test, the code's is exact)
+    const spots = [] as { kind: "oak"; x: number; y: number; z: number; scale: number; rot: number }[];
+    for (let x = -15; x <= 15; x += 3) for (let z = -15; z <= 21; z += 3) spots.push({ kind: "oak", x: x + 0.7, y: 0, z: z + 0.4, scale: 0.8 + ((x * 7 + z * 3) & 3) * 0.1, rot: 0 });
+    for (const heading of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      const h = new THREE.Vector3(Math.sin(heading) * 1.3, 0, Math.cos(heading) * 1.3); // the hero walks about the stand
+      const c = h.clone().add(new THREE.Vector3(0, 17, 15)); // fangScene CAM
+      const forest = new Forest(kits, spots);
+      forest.update({ position: c } as any, h, true, 1);
+      const hidden = spots.filter((s) => crownHides(crown, s, h, c));
+      const body: THREE.Vector3[] = [];
+      for (const y of [0, 0.9, 1.9]) for (const side of [-0.4, 0, 0.4]) body.push(h.clone().add(new THREE.Vector3(side, y, 0)));
+      for (const s of spots) {
+        const cx = s.x + crown.x * s.scale, cz = s.z + crown.z * s.scale, r = crown.r * s.scale, y0 = s.y + 2.2, y1 = s.y + crown.y1 * s.scale;
+        const blocks = body.some((b) => {
+          for (let k = 0; k <= 200; k++) {
+            const p = b.clone().lerp(c, k / 200);
+            if (p.y >= y0 && p.y <= y1 && (p.x - cx) ** 2 + (p.z - cz) ** 2 < r * r) return true;
+          }
+          return false;
+        });
+        if (blocks) expect(hidden).toContain(s);
+      }
+      expect(forest.cut).toBe(hidden.length);
+      expect(hidden.length).toBeLessThan(spots.length / 2); // the forest stays a forest: only the capsule is cut
+    }
   });
   it("only the colour pass changes: fangScene keeps the drawn forest out of the shadow map and passes the hero", async () => {
     // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)

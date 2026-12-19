@@ -17,6 +17,7 @@
  */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { PROP_MIN_M, PropCut, cutAttribute, cutawayMaterial, cylOfBox } from './fangCutaway'
 import kindsData from '../games/fangSceneryKinds.json'
 import { foliageMaterial, triplanarMaterial, type TexCache } from './fangMaterials'
 import { fernClump, rand, rockGeometry, roughBox } from './fangLand'
@@ -401,6 +402,11 @@ export function sceneryCaster(row: SceneryRow, ground: (x: number, y: number) =>
 }
 
 export function sceneryMaterials(tex: TexCache): Record<SceneryMat, THREE.Material> {
+  const m = sceneryMaterialsRaw(tex)
+  for (const k of SCENERY_MATS) cutawayMaterial(m[k])
+  return m
+}
+function sceneryMaterialsRaw(tex: TexCache): Record<SceneryMat, THREE.Material> {
   const tri = (diff: string, nor: string, m: number, key: string, o: { topMoss?: number; roughness?: number } = {}) => {
     const mat = triplanarMaterial(tex, diff, nor, m, { key, ...o })
     mat.vertexColors = true
@@ -408,6 +414,7 @@ export function sceneryMaterials(tex: TexCache): Record<SceneryMat, THREE.Materi
   }
   const cards = foliageMaterial(tex, 'scenery_cards.png')
   cards.vertexColors = true
+  // every drawn kit material can fade where a tall prop stands between the camera and your hero (art 13.10)
   return {
     bark: tri('oak_bark_diff.jpg', 'oak_bark_nor.jpg', 1.1, 'scn-bark', { roughness: 0.92 }),
     planks: tri('planks_diff.jpg', 'planks_nor.jpg', 1.4, 'scn-planks', { roughness: 0.9 }),
@@ -418,11 +425,14 @@ export function sceneryMaterials(tex: TexCache): Record<SceneryMat, THREE.Materi
 }
 
 /** The map's scenery as at most 6 meshes (FS1): one merged mesh per material, plus the hidden casters. */
-export function buildScenery(rows: SceneryRow[], ground: (x: number, y: number) => number, mats: Record<SceneryMat, THREE.Material>, casterMat: THREE.Material): { group: THREE.Group; tris: number; meshes: THREE.Mesh[] } {
+export function buildScenery(rows: SceneryRow[], ground: (x: number, y: number) => number, mats: Record<SceneryMat, THREE.Material>, casterMat: THREE.Material, cut?: PropCut): { group: THREE.Group; tris: number; meshes: THREE.Mesh[] } {
   const group = new THREE.Group()
   group.name = 'scenery'
   const cache = new Map<string, Partial<Record<SceneryMat, THREE.BufferGeometry>>>()
   const per: Record<SceneryMat, THREE.BufferGeometry[]> = { bark: [], planks: [], rock: [], crypt: [], cards: [] }
+  // the tall rows' vertex spans per material, so `cut` fades each one whole (art 13.10)
+  const tall: { box: THREE.Box3; spans: [SceneryMat, number, number][] }[] = []
+  const at: Record<SceneryMat, number> = { bark: 0, planks: 0, rock: 0, crypt: 0, cards: 0 }
   const casters: THREE.BufferGeometry[] = []
   const m = new THREE.Matrix4()
   rows.forEach((row, i) => {
@@ -433,7 +443,16 @@ export function buildScenery(rows: SceneryRow[], ground: (x: number, y: number) 
     let parts = cache.get(key)
     if (!parts) { parts = sceneryParts(kind, v, slot + 1); cache.set(key, parts) }
     sceneryMatrix(row, ground, m)
-    for (const mat of SCENERY_MATS) { const g = parts[mat]; if (g) per[mat].push(g.clone().applyMatrix4(m)) }
+    const t = cut && height(row) > PROP_MIN_M ? { box: new THREE.Box3(), spans: [] as [SceneryMat, number, number][] } : null
+    for (const mat of SCENERY_MATS) {
+      const g = parts[mat]
+      if (!g) continue
+      const c = g.clone().applyMatrix4(m), n = c.attributes.position.count
+      per[mat].push(c)
+      if (t) { c.computeBoundingBox(); t.box.union(c.boundingBox!); t.spans.push([mat, at[mat], n]) }
+      at[mat] += n
+    }
+    if (t) tall.push(t)
     const c = sceneryCaster(row, ground)
     if (c) {
       const [shape, cx, cy, base, rx, ry, h, a] = c
@@ -452,12 +471,19 @@ export function buildScenery(rows: SceneryRow[], ground: (x: number, y: number) 
     const g = mergeGeometries(per[mat])!
     per[mat].forEach((x) => x.dispose())
     g.computeBoundingSphere()
+    if (cut) cutAttribute(g)
     const mesh = new THREE.Mesh(g, mats[mat])
     mesh.name = 'scenery-' + mat
     mesh.castShadow = false // FS3 / FM5: drawn props cast nothing; tall ones cast from the hidden casters below
     mesh.receiveShadow = true
     tris += trisOf(g)
     meshes.push(mesh); group.add(mesh)
+  }
+  if (cut) {
+    const byMat = new Map(meshes.map((x) => [x.name.slice('scenery-'.length) as SceneryMat, x.geometry.getAttribute('aCut') as THREE.BufferAttribute]))
+    for (const t of tall) {
+      cut.add(cylOfBox(t.box), t.spans.map(([mat, start, count]) => ({ a: byMat.get(mat)!, start, count })))
+    }
   }
   if (casters.length) {
     for (const g of casters) { g.deleteAttribute('uv'); g.deleteAttribute('normal') }

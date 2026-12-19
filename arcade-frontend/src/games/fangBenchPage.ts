@@ -28,6 +28,7 @@ export function benchPage(app: HTMLElement) {
   const beasts = Number(q.get("beasts") ?? 0); // &beasts=n: n creatures (bear, boar, wolf) roaming 8-40 m round you (RV4 B1)
   const phase = q.get("phase") ?? "night";
   const [ox, oy] = (q.get("at") ?? "0,-6").split(",").map(Number); // &at=dx,dy: you, from the village centre (m)
+  const heading = Number(q.get("heading") ?? 90), turn = Number(q.get("turn") ?? 0); // &heading=deg, &turn=s: +45 deg every s (canopy-cut review, art 13.10)
   let t = Number(q.get("t") ?? DAY_S + 60);
   const canvas = document.createElement("canvas");
   const hud = document.createElement("div"); hud.className = "hud";
@@ -98,7 +99,7 @@ export function benchPage(app: HTMLElement) {
   let k = 0;
   const push = () => {
     const mx = vx + ox, my = vy + oy;
-    const u: number[] = [1, side === 0 ? 0 : 1, Math.round(mx * 10), Math.round(my * 10), 90, 1, 100];
+    const u: number[] = [1, side === 0 ? 0 : 1, Math.round(mx * 10), Math.round(my * 10), Math.round(heading + (turn > 0 ? 45 * Math.floor(k / (turn * 10)) : 0)) % 360, 1, 100];
     for (let i = 0; i < vamps; i++) {
       const a = k / 30 + i, near = i < burnN, b = (i / Math.max(1, burnN)) * 6.283 + 0.6;
       const x = near ? mx + Math.cos(b) * 6 : vx + Math.cos(a) * 18, y = near ? my + Math.sin(b) * 6 : vy + Math.sin(a) * 18;

@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { FAR_LOD_M, type TreeKind } from './fangLogic'
 import { TexCache, cardNormals, foliageMaterial, photoMaterial } from './fangMaterials'
+import { Fades, TREE_KEEP_M, capsuleHits, cutawayMaterial } from './fangCutaway'
 
 function rand(seed: number) {
   let s = seed >>> 0 || 1
@@ -296,38 +297,37 @@ export function treeKits(renderer: THREE.WebGLRenderer, tex: TexCache): { kits: 
 /** A crown as a vertical cylinder in the tree's own units (x scale): centre offset, radius, bottom and top. */
 export type Crown = { x: number; z: number; r: number; y0: number; y1: number }
 const CUT_MOVE_M = 0.75 // the hero moved this far: recheck the cut at once (not at the 200 ms LOD tick)
-const CUT_SAMPLES = 24
 export function crownOf(leaves: THREE.BufferGeometry): Crown {
   leaves.computeBoundingBox()
   const b = leaves.boundingBox!
   return { x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, r: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2, y0: b.min.y, y1: b.max.y }
 }
-/** The crown of the tree at `t` stands in the line of sight from `cam` to `focus` (your hero, a little above its
- *  feet): any of CUT_SAMPLES points on the segment inside the crown's cylinder (rotation ignored: it is round). */
+/** The tree at `t` reaches into the capsule from your hero's feet (`focus`) toward `cam` (art 13.10): the part that
+ *  would fade (TREE_KEEP_M up to the crown's top, as wide as the crown; rotation ignored: it is round) is tested. */
 export function crownHides(c: Crown, t: TreeSpot, focus: THREE.Vector3, cam: THREE.Vector3): boolean {
-  const cx = t.x + c.x * t.scale, cz = t.z + c.z * t.scale, r = c.r * t.scale, y0 = t.y + c.y0 * t.scale, y1 = t.y + c.y1 * t.scale
-  const fx = focus.x, fy = focus.y + 1, fz = focus.z
-  // quick reject: the crown's circle is clear of the segment's box
-  if (cx + r < Math.min(fx, cam.x) || cx - r > Math.max(fx, cam.x) || cz + r < Math.min(fz, cam.z) || cz - r > Math.max(fz, cam.z)) return false
-  for (let i = 0; i <= CUT_SAMPLES; i++) {
-    const k = i / CUT_SAMPLES, x = fx + (cam.x - fx) * k, y = fy + (cam.y - fy) * k, z = fz + (cam.z - fz) * k
-    if (y >= y0 && y <= y1 && (x - cx) ** 2 + (z - cz) ** 2 < r * r) return true
-  }
-  return false
+  const cyl = { x: t.x + c.x * t.scale, z: t.z + c.z * t.scale, r: c.r * t.scale, y0: t.y + TREE_KEEP_M, y1: t.y + c.y1 * t.scale }
+  return cyl.y1 > cyl.y0 && capsuleHits(cyl, focus, cam)
 }
 
 export type TreeSpot = { kind: TreeKind; x: number; y: number; z: number; scale: number; rot: number; far?: boolean }
 
+type TreeSet = {
+  kind: TreeKind; trunk: THREE.InstancedMesh; leaves: THREE.InstancedMesh; far: THREE.InstancedMesh; spots: TreeSpot[]; crown: Crown
+  fades: Fades; slot: Int32Array; cutT: THREE.InstancedBufferAttribute; cutL: THREE.InstancedBufferAttribute
+}
+
 /**
  * A stand of trees, instanced per kind: near trunk + near leaves + far quads. `update(camera)` moves each tree to the
  * near or far set by its distance (FAR_LOD_M); spots marked `far` always show the far version (side-by-side views).
+ * With `focus` (your hero) the near trees in the canopy-cut capsule fade above TREE_KEEP_M (fangCutaway).
  */
 export class Forest {
   readonly group = new THREE.Group()
-  private sets: { kind: TreeKind; trunk: THREE.InstancedMesh; leaves: THREE.InstancedMesh; far: THREE.InstancedMesh; spots: TreeSpot[]; crown: Crown }[] = []
+  private sets: TreeSet[] = []
   private next = 0
+  private last = 0
   private lastFocus = new THREE.Vector3(Infinity, 0, 0)
-  /** Trees whose crown is cut away this frame (verifier 5-local #6), for tests. */
+  /** Trees being cut away (faded or fading out) this frame (verifier 5-local #6, art 13.10), for tests. */
   cut = 0
 
   constructor(kits: Record<TreeKind, TreeKit>, spots: TreeSpot[]) {
@@ -335,45 +335,67 @@ export class Forest {
       const mine = spots.filter((s) => s.kind === kind)
       if (!mine.length) continue
       const k = kits[kind]
-      const trunk = new THREE.InstancedMesh(k.parts.trunk, k.bark, mine.length)
-      const leaves = new THREE.InstancedMesh(k.parts.leaves, k.foliage, mine.length)
+      // own geometry copies: each carries this forest's per-instance cut
+      const cutT = new THREE.InstancedBufferAttribute(new Float32Array(mine.length), 1).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute
+      const cutL = new THREE.InstancedBufferAttribute(new Float32Array(mine.length), 1).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute
+      const tg = k.parts.trunk.clone(), lg = k.parts.leaves.clone()
+      tg.setAttribute('aCut', cutT); lg.setAttribute('aCut', cutL)
+      const trunk = new THREE.InstancedMesh(tg, cutawayMaterial(k.bark), mine.length)
+      const leaves = new THREE.InstancedMesh(lg, cutawayMaterial(k.foliage), mine.length)
       const far = new THREE.InstancedMesh(k.far, k.farMat, mine.length)
       for (const m of [trunk, leaves, far]) { m.castShadow = true; m.receiveShadow = m !== far; m.frustumCulled = false; this.group.add(m) }
       // (the far version's crossed quads would shadow themselves black: its baked crown already carries the shade)
-      this.sets.push({ kind, trunk, leaves, far, spots: mine, crown: crownOf(k.parts.leaves) })
+      const fades = new Fades()
+      mine.forEach(() => fades.add())
+      this.sets.push({ kind, trunk, leaves, far, spots: mine, crown: crownOf(k.parts.leaves), fades, slot: new Int32Array(mine.length).fill(-1), cutT, cutL })
     }
     this.update(null, null, true)
   }
 
-  /** Near / far by the camera's distance; with `focus` (your hero, scene coords) the crowns between the camera and
-   *  the hero are left out (trunks stay), so trees never hide you. Only the drawn trees change: the shadows come from
-   *  the crown proxies (fangCrowns, SH7), so the shade on the ground stays true. */
-  update(camera: THREE.Camera | null, focus: THREE.Vector3 | null = null, force = false) {
-    const now = performance.now()
+  /** Near / far by the camera's distance; with `focus` (your hero, scene coords) the trees whose upper part stands in
+   *  the capsule toward the camera fade there (the trunk stays), so trees never hide you. Call every frame: the
+   *  capsule and LOD are retested every 200 ms (or at once when the hero moved 0.75 m), the fades step every frame.
+   *  Only the drawn trees change: the shadows come from the crown proxies (fangCrowns, SH7), so the shade stays true. */
+  update(camera: THREE.Camera | null, focus: THREE.Vector3 | null = null, force = false, now = performance.now()) {
+    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0
+    this.last = now
     const moved = !!focus && focus.distanceToSquared(this.lastFocus) > CUT_MOVE_M * CUT_MOVE_M
-    if (!force && !moved && now < this.next) return
+    if (force || moved || now >= this.next) this.relayout(camera, focus, now)
+    for (const set of this.sets) {
+      let any = false
+      set.fades.step(dt, (i, v) => { const n = set.slot[i]; if (n >= 0) { set.cutT.setX(n, v); set.cutL.setX(n, v); any = true } })
+      if (any) { set.cutT.needsUpdate = true; set.cutL.needsUpdate = true }
+    }
+  }
+
+  private relayout(camera: THREE.Camera | null, focus: THREE.Vector3 | null, now: number) {
     this.next = now + 200
     if (focus) this.lastFocus.copy(focus)
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3()
     const cam = camera?.position
     this.cut = 0
     for (const set of this.sets) {
-      let n = 0, l = 0, f = 0
-      for (const t of set.spots) {
+      let n = 0, f = 0
+      set.spots.forEach((t, i) => {
         q.setFromAxisAngle(UP, t.rot)
         m.compose(p.set(t.x, t.y, t.z), q, s.setScalar(t.scale))
-        const hides = !!(cam && focus) && crownHides(set.crown, t, focus!, cam!)
-        if (hides) this.cut++
         const isFar = t.far || (cam ? Math.hypot(cam.x - t.x, cam.z - t.z) > FAR_LOD_M : false)
-        if (isFar) { if (!hides) set.far.setMatrixAt(f++, m) }
-        else { set.trunk.setMatrixAt(n++, m); if (!hides) set.leaves.setMatrixAt(l++, m) }
-      }
+        // far trees stand beyond the camera's reach (FAR_LOD_M from it): never between it and the hero
+        set.fades.aim(i, !isFar && !!(cam && focus) && crownHides(set.crown, t, focus!, cam!))
+        if (set.fades.hidden(i)) this.cut++
+        if (isFar) { set.far.setMatrixAt(f++, m); set.slot[i] = -1 }
+        else { set.slot[i] = n; set.cutT.setX(n, set.fades.cut[i]); set.cutL.setX(n, set.fades.cut[i]); set.trunk.setMatrixAt(n, m); set.leaves.setMatrixAt(n++, m) }
+      })
       set.trunk.count = n
-      set.leaves.count = l
+      set.leaves.count = n
       set.far.count = f
       for (const im of [set.trunk, set.leaves, set.far]) im.instanceMatrix.needsUpdate = true
+      set.cutT.needsUpdate = true; set.cutL.needsUpdate = true
     }
   }
 
-  dispose() { this.group.removeFromParent(); this.sets.forEach((s) => [s.trunk, s.leaves, s.far].forEach((m) => m.dispose())) }
+  dispose() {
+    this.group.removeFromParent()
+    this.sets.forEach((s) => { [s.trunk, s.leaves, s.far].forEach((m) => m.dispose()); s.trunk.geometry.dispose(); s.leaves.geometry.dispose() })
+  }
 }

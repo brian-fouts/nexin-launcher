@@ -13,6 +13,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import mapData from "./fangMap.json";
 import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
+import { PropCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
 import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
@@ -264,6 +265,8 @@ export class FangScene {
   private tex = new TexCache();
   private owned: { dispose(): void }[] = [];
   private forest: Forest | null = null;
+  /** Tall props that fade between the camera and your hero (art 13.10). */
+  readonly propCut = new PropCut();
   private trees: ReturnType<typeof treeKits>;
   private fog = new THREE.Fog("#9aa3a3", 90, 300);
   private bg = new THREE.Color();
@@ -473,8 +476,13 @@ export class FangScene {
     });
     // SH7: the lumpy rock and broken ruin don't fill the server's box, so they cast nothing; a hidden box per occluder
     // (the server's: footprint, ground at its centre, h up; colorWrite/depthWrite off like the crown proxies) does
-    if (rocks.length) this.keep(new THREE.Mesh(mergeGeometries(rocks)!, rock), false);
-    if (ruins.length) this.keep(new THREE.Mesh(mergeGeometries(ruins)!, crypt), false);
+    // tall rocks and ruins between the camera and your hero fade (art 13.10); none of these casts, so the shade stays
+    for (const [list, mat] of [[rocks, cutawayMaterial(rock)], [ruins, cutawayMaterial(crypt)]] as const) {
+      if (!list.length) continue;
+      const merged = mergeGeometries(list)!;
+      this.propCut.addMerged(list, merged, list.map((g) => cylOf(g)));
+      this.keep(new THREE.Mesh(merged, mat), false);
+    }
     rocks.concat(ruins).forEach((g) => g.dispose());
     // boulders cast from their fitted smooth ellipsoid (fang_crowns.rock_proxy, BOULDER), ruins from their box: the
     // same casters as the server's shade (art 1.4c, art-director 6a; live 6a: no faceted corners)
@@ -511,7 +519,7 @@ export class FangScene {
   private buildScenery() {
     const rows = (MAP.scenery ?? []) as SceneryRow[];
     if (!rows.length) return;
-    const s = buildScenery(rows, ground, sceneryMaterials(this.tex), proxyMaterial());
+    const s = buildScenery(rows, ground, sceneryMaterials(this.tex), proxyMaterial(), this.propCut);
     this.sceneryTris = s.tris;
     for (const m of s.meshes) { const cast = m.castShadow; this.keep(m, cast); m.receiveShadow = !cast; }
   }
@@ -1044,6 +1052,7 @@ export class FangScene {
       (uid) => { const u = units.find((w) => w.uid === uid); return u ? { x: u.x, y: u.y, z: ground(u.x, u.y) - (this.actors.all.get(uid)?.body?.sunk ?? 0), a: u.a } : null; }); // DM7: arrows stay in the bodies they hit (and sink with them)
     this.applyLook(look);
     this.forest?.update(this.camera, this.look); // crowns between the camera and your hero are cut (5-local #6)
+    this.propCut.update(this.camera.position, this.look); // and tall rocks, ruins and props (art 13.10)
     this.nvLift.uNvLift.value = look.grade;
     if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }
     // night vision (art 1.4b): the frame into a linear target, then graded after tone mapping, onto the canvas
