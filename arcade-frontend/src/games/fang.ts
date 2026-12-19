@@ -253,6 +253,14 @@ export default function fang(c: GameCtx): GameClient {
     c.canvas.addEventListener("contextmenu", cm);
   }
   const timer = setInterval(() => send(performance.now()), 100);
+  // Harness hooks, set once (CA7: never a new closure a frame); __fangScreen maps with the last frame's canvas size.
+  let viewW = 1, viewH = 1;
+  (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
+  (window as any).__fangDrag = () => scene.drag.probe(); // F6: the drags in hand (review harness)
+  (window as any).__fangScreen = (x: number, y: number, up = 0) => { // pool bench: map -> page px (the screenshot's)
+    const [sx, sy] = scene.screenOf(x, y, viewW, viewH, up), b = c.g2.canvas.getBoundingClientRect();
+    return [b.left + (sx * b.width) / viewW, b.top + (sy * b.height) / viewH];
+  };
 
   return {
     state(g, fx, stat, now) {
@@ -381,12 +389,7 @@ export default function fang(c: GameCtx): GameClient {
         for (const it of fades.items(now / 1000)) drawPlaque(g2, it);
       }
       (window as any).__fangInfo = scene.info(); // B1: renderer.info of the real frame (harness reads it)
-      (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
-      (window as any).__fangDrag = () => scene.drag.probe(); // F6: the drags in hand (review harness)
-      (window as any).__fangScreen = (x: number, y: number, up = 0) => { // pool bench: map -> page px (the screenshot's)
-        const [sx, sy] = scene.screenOf(x, y, w, h, up), b = g2.canvas.getBoundingClientRect();
-        return [b.left + (sx * b.width) / w, b.top + (sy * b.height) / h];
-      };
+      viewW = w; viewH = h; // the harness hooks below (set once at mount) read the last frame's size
     },
 
     busy: () => scene.status === "loading",

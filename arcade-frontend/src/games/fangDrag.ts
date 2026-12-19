@@ -184,7 +184,7 @@ export class DragView {
     const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
     const make = (m: THREE.Material) => {
       const im = new THREE.InstancedMesh(geo, m, DRAG_CAP);
-      im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+      im.count = 0; im.visible = false; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.group.add(im);
       return im;
@@ -258,7 +258,7 @@ export class DragView {
   /** Frame end (every mixer updated): each held body at its vampire's hand anchor (`anchor` fills it; false: the
    *  vampire isn't drawn, the body row's grip point is used), pitched onto the ground. True if anything is drawn. */
   draw(units: readonly Row[], dt: number, anchor: (v: number, out: THREE.Vector3) => boolean): boolean {
-    for (const k of this.kits.values()) if (typeof k !== "string") { k.mesh.count = 0; k.drained.count = 0; }
+    for (const k of this.kits.values()) if (typeof k !== "string") { k.mesh.count = 0; k.drained.count = 0; k.mesh.visible = false; k.drained.visible = false; }
     let any = false;
     for (const r of this.recs.values()) {
       if (r.done) continue;
@@ -281,6 +281,7 @@ export class DragView {
       const im = row && isDrained(row.state) ? k.drained : k.mesh;
       if (im.count >= DRAG_CAP) continue;
       im.setMatrixAt(im.count++, dragMatrix(_m, _c, r.yaw, pitch));
+      im.visible = true; // count > 0: drawn (and cast); an empty kind is skipped by the renderer and the shadow pass
       im.instanceMatrix.needsUpdate = true;
       r.cx = r.at.x + fx * k.pose.midX; r.cz = r.at.z + fz * k.pose.midX;
       r.drawn = true;

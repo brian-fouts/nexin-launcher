@@ -188,6 +188,10 @@ describe("F6 drag: the body at the hands", () => {
     const [own, drained] = v.group.children as THREE.InstancedMesh[];
     expect(own.count).toBe(0);
     expect(drained.count).toBe(1);
+    expect(own.visible).toBe(false); // an empty kind is skipped (render and shadow pass)
+    expect(drained.visible).toBe(true);
+    v.begin(units, [], 1 / 60); v.begin(units, [], 1); v.draw(units, 1 / 60, () => false); // let go: nothing in hand
+    expect(drained.visible).toBe(false);
     expect(DRAG_CAP).toBeGreaterThanOrEqual(4);
   });
 });
@@ -252,6 +256,10 @@ describe("F6 drag: no per-frame allocation (CA7, the A1 source check extended)",
     expect(anchor.length).toBeGreaterThan(100);
     expect(anchor).not.toMatch(/new /);
     expect(scene).toMatch(/this\.drag\.begin\(units, this\.drags, dt\)/);
+    const client = readFileSync(new URL("./fang.ts", import.meta.url), "utf8") as string;
+    const frame = client.slice(client.indexOf("    frame(now) {"), client.indexOf("    busy: () =>"));
+    expect(frame.length).toBeGreaterThan(200);
+    expect(frame).not.toMatch(/\(window as any\)\.__fang\w+ = \(/); // harness hooks: set once at mount, not a closure a frame
     expect(scene).toMatch(/if \(this\.drag\.holds\(u\.uid\)\) continue;/);
   });
 });

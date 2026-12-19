@@ -2899,6 +2899,10 @@ the art):**
     - without a drag: 87 calls, 349k tris, p95 17 ms, shadow 32 calls
     - with one: 92 calls, 359k tris, p95 17 ms, shadow 34 calls / 1.78 ms
   - Six poses add about 450 KB to the download.
+  - Download, measured (headless Chrome, cache off, bench match side 1, villagers=12, merged art): the first-visit
+    match loads 8.5 MB of art (66 files, served uncompressed) plus the 0.73 MB game bundle: about 9.3 MB, under the
+    15 MB limit. The six drag poses are 466 KB of that (about 5%), fetched only when the first vampire comes into
+    view; a match with no vampire in sight never loads them.
 
 **Done means (art-director review: Menagerie motion side/front/game + a steered drag in a local match):**
 1. From side and game camera he is clearly *dragging*: leaning back, arms out to the wrists, pushing steps. He moves
