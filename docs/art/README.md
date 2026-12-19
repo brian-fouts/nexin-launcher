@@ -381,8 +381,10 @@ swap to a spin blur once spokes would strobe (> ~20 deg a frame). Fliers beat fa
 - **Look stages by level (new, general, owner 2026-12-18, Of Fire and Fang W):** when a unit's look grows with its
   level, every stage is one model on the **same skeleton** (same joint names, extra joints only added), so every clip
   and every bone anchor plays on every stage. The stages differ by silhouette from the game camera (measured: pixel
-  area vs stage 1), never by glow, aura, colour tint or particles; the last stage is the owner-approved look, and no
-  stage removes a trait an earlier one had.
+  area vs stage 1), never by glow, aura, colour tint or particles, and no stage removes a trait an earlier one had.
+  **One character, not a swap (owner 2026-12-19):** every stage keeps the stage-1 body, face, arms and clips the
+  owner approved; later stages add parts grafted from other approved models (Of Fire and Fang: `vampire-demon`'s
+  wings on `fang-vampire`), never that model's body. Build check: base joints and body tracks identical to stage 1.
 - **Wings as arms (new, general):** wings that attack on a walking creature are an upper-body layer: they flare,
   beat, strike and fold, the torso answers each beat, and they **never lift the body** (hips ≤ +2 cm, feet planted).
   At rest they fold on the back and follow the steps with lag. "Fliers always flap" covers airborne clips only.
