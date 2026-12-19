@@ -66,18 +66,55 @@ listeners.push((m) => {
 });
 const r2 = (v) => Math.round(v * 100) / 100;
 
-async function open(url, sessionCb) {
+async function open(url, sessionCb, metrics = { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false }) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const s = (m, p) => send(m, p, sessionId);
   await s("Page.enable");
   await s("Runtime.enable");
-  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
+  await s("Emulation.setDeviceMetricsOverride", metrics);
   if (sessionCb) sessionCb(sessionId);
   await s("Page.navigate", { url });
   const evalJs = async (expr) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.value;
   for (let i = 0; i < 100 && !(await evalJs("!!(window.__eenPerf && window.__eenPerf.calls)")); i++) await sleep(100);
   return { s, evalJs, sessionId, targetId };
+}
+
+/** Phone HUD (art review round 1): at 360 and 390 px wide every bottom tile and every top-bar readout is on screen. */
+async function phoneHud(width, height) {
+  const pg = await open(base.replace("bench", "bench&step=4"), undefined, { width, height, deviceScaleFactor: 3, mobile: true });
+  await sleep(1500);
+  if (process.env.PROBE_JS) { await pg.evalJs(process.env.PROBE_JS); await sleep(300); } // layout experiments (dev only)
+  if (process.env.PROBE_SHOT) writeFileSync(`${process.env.PROBE_SHOT}-${width}.png`, Buffer.from((await pg.s("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  const res = await pg.evalJs(`(() => { const W = innerWidth, r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.width)]; };
+    const tiles = [...document.querySelectorAll(".cmdtile")].map(r), slots = [...document.querySelectorAll(".hud-res-slot")].map((e) => [e.className.split(" ")[1], ...r(e), getComputedStyle(e).display]);
+    const top = [...document.querySelector(".hud-top").children].map((e) => [e.className.split(" ")[0], ...r(e), getComputedStyle(e).display]);
+    const bad = [...tiles.filter((t) => t[0] < 0 || t[1] > W), ...slots.filter((t) => t[4] === "none" || t[3] < 20 || t[1] < 0 || t[2] > W)];
+    return { W, tiles, slots, top, bad: bad.length }; })()`);
+  await send("Target.closeTarget", { targetId: pg.targetId });
+  return res;
+}
+
+/** Screencasts a page from its first paint (frames `<prefix>-NNNN.jpg`) for `ms`; `shot` also saves `<prefix>.png`. */
+async function clip(url, ms, prefix, metrics, shot = false) {
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  const s = (m, p) => send(m, p, sessionId);
+  let n = 0;
+  listeners.push((ev) => {
+    if (ev.sessionId !== sessionId || ev.method !== "Page.screencastFrame") return;
+    writeFileSync(join(out, `${prefix}-${String(n++).padStart(4, "0")}.jpg`), Buffer.from(ev.params.data, "base64"));
+    void send("Page.screencastFrameAck", { sessionId: ev.params.sessionId }, sessionId);
+  });
+  await s("Page.enable"); await s("Runtime.enable");
+  await s("Emulation.setDeviceMetricsOverride", metrics);
+  await s("Page.startScreencast", { format: "jpeg", quality: 80, maxWidth: metrics.width * 2, maxHeight: metrics.height * 2, everyNthFrame: 1 });
+  await s("Page.navigate", { url });
+  await sleep(ms);
+  await s("Page.stopScreencast");
+  if (shot) writeFileSync(join(out, `${prefix}.png`), Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  await send("Target.closeTarget", { targetId });
+  return n;
 }
 
 async function trace(s, sessionId) {
@@ -158,6 +195,12 @@ async function main() {
     r.motionFrames = n;
   }
 
+  // 4: review clips (art-director round 1): the opening deal from a blank page, and a phone (390 x 844, four seats)
+  if (out) {
+    r.dealFrames = await clip(base.replace("bench", "bench&every=600000"), 3500, "deal", { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
+    r.phoneFrames = await clip(base.replace("bench", "bench&every=1200"), 15_000, "phone", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }, true);
+  }
+
   const checks = LIMITS.map(([p, label, f, lim]) => ({ p, label, value: f(r), lim, ok: f(r) <= lim }));
   // the /een?cards gallery shares the card shader: it must still draw (verifier 2026-12-19: a mid-line #include drew none)
   const gal = await open(base.replace(/\?bench.*/, "?cards&view=table"));
@@ -167,6 +210,10 @@ async function main() {
   if (out) writeFileSync(join(out, "een-gallery-table.png"), Buffer.from((await gal.s("Page.captureScreenshot", { format: "png" })).data, "base64"));
   await send("Target.closeTarget", { targetId: gal.targetId });
   checks.push({ p: "V2", label: "gallery draws cards", value: r.gallery?.cards ?? 0, lim: 1, min: true, ok: (r.gallery?.cards ?? 0) > 0 && (r.gallery?.calls ?? 0) > 0 });
+  for (const [pw, ph] of [[360, 780], [390, 844]]) {
+    const hud = await phoneHud(pw, ph); (r.phoneHud ??= {})[pw] = hud;
+    checks.push({ p: "V2", label: `phone ${pw} px: HUD tiles/readouts off screen or hidden`, value: hud.bad, lim: 0, ok: hud.bad === 0 });
+  }
   r.consoleErrors = consoleErrors.slice(0, 10);
   checks.push({ p: "V2", label: "console errors and warnings", value: consoleErrors.length, lim: 0, ok: consoleErrors.length === 0 });
   checks.push({ p: "F5", label: "renders while idle (2 s)", value: r.idleRenders2s, lim: 0, ok: r.idleRenders2s === 0 });
@@ -176,7 +223,7 @@ async function main() {
 }
 
 let code = 2;
-try { code = await main(); } catch (e) { console.error(e); }
+try { code = process.argv.includes("--phone-hud") ? await (async () => { for (const w of [360, 390]) console.log(JSON.stringify(await phoneHud(w, w === 360 ? 780 : 844))); return 0; })() : await main(); } catch (e) { console.error(e); }
 chrome.kill();
 await sleep(300);
 try { rmSync(prof, { recursive: true, force: true }); } catch { /* chrome may still hold it */ }
