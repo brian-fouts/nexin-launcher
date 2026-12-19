@@ -42,7 +42,7 @@ node "$FX" "$T/fx/pass" pass; out=$(node "$CHECK" "$T/fx/pass"); check "gate: a 
 has "gate: the pass fixture reads PNG, JPEG and WebP sizes" "1024,512" "$out"
 for c in no-move:move no-attack:attack no-hit:hit no-die:die short-clip:hit triangles:triangles joints:joints \
          image-size:image-size file-size:file-size game-lod-missing:game-lod-missing extension:extensions anim-inputs:anim-inputs \
-         game-triangles:triangles game-joints:game-joints game-joints-renamed:game-joints; do
+         game-triangles:triangles game-joints:game-joints game-joints-renamed:game-joints prop-scale:prop-scale prop-scale-arrow:prop-scale; do
   name=${c%%:*} rule=${c#*:}
   node "$FX" "$T/fx/$name" "$name"
   out=$(node "$CHECK" "$T/fx/$name"); code=$?
@@ -53,6 +53,10 @@ done
 node "$FX" "$T/fx/game-joints-subset" game-joints-subset; node "$CHECK" "$T/fx/game-joints-subset" > /dev/null; check "gate: a game LOD with fewer joints than its full model passes" 0 $?
 # M8: fewer joints but one name the full model lacks fails on the name, not the count
 has "gate: game-joints-renamed names the joint not in the full model" "not in the full model: mixamorig:Extra" "$(node "$CHECK" "$T/fx/game-joints-renamed")"
+for c in prop-scale-clip-props weapons-no-scale; do
+  node "$FX" "$T/fx/$c" "$c"; node "$CHECK" "$T/fx/$c" > /dev/null; check "gate: prop-scale asks only files whose code shows the props, and only scale ($c passes)" 0 $?
+done
+has "gate: prop-scale names the clip and the prop node" "walk: prop_bow" "$(node "$CHECK" "$T/fx/prop-scale")"
 [[ $(wc -c < "$T/fx/pass/characters/beast.glb") -lt 10240 ]]; check "gate: fixtures stay under 10 KB" 0 $?
 out=$(node "$CHECK" "$T/fx/pass/missing-folder" 2>&1); check "gate: no folder, usage error" 2 $?
 has "gate: reads the clip names from the Menagerie's list" "matchmaker-frontend/src/pages/menagerieClips.json" "$(cat "$CHECK")"
@@ -213,6 +217,13 @@ out=$(node --input-type=module -e "
   console.log(!!t('bow_string'), !!t('soldier_rig|bow_arrow'), t('mixamorig:RightHand'), s('bow_arrow').times.length, s('bow_string_x'), ['bow_string', 'bow_arrow', 'prop_bow', 'rainbow_arrow', 'bow_arrows'].map(isBowPart).join(' '))")
 check "cut-down: a bow's string and arrow keep their moves (translation) and the arrow its show/hide; other bones lose translation" "true true null 4 null true true false false false" "$out"
 out=$(node --input-type=module -e "
+  import { cutTrack, propsByCode } from '$DIR/art-anim.mjs'
+  const times = Float32Array.from({ length: 31 }, (_, i) => i / 30), v3 = (f) => Float32Array.from({ length: 93 }, (_, j) => f(Math.floor(j / 3), j % 3))
+  const s = (node) => cutTrack({ node, path: 'scale', times, values: v3((i) => (i < 20 ? 1 : 1e-4)), rest: [1, 1, 1], byCode: true })
+  const t = cutTrack({ node: 'bow_arrow', path: 'translation', times, values: v3((i, c) => (c === 2 ? i / 30 : 0)), rest: [0, 0, 0], byCode: true })
+  console.log(s('prop_bow'), s('bow_arrow'), s('bow_string'), !!t, propsByCode(['rig|prop_bow', 'prop_sword', 'mixamorig:prop_axe', 'prop_pike']), propsByCode(['prop_bow', 'prop_quiver', 'prop_spear']))")
+check "cut-down: a file whose code shows its props (all four weapon bones) keeps no prop or bow-part scale, the arrow keeps its moves" "null null null true true false" "$out"
+out=$(node --input-type=module -e "
   import { cutTrack } from '$DIR/art-anim.mjs'
   const q = [0, 0.3, 0, Math.sqrt(1 - 0.09)], one = cutTrack({ node: 'mixamorig:Head', path: 'rotation', times: [0], values: q, rest: [0, 0, 0, 1] })
   const flat = cutTrack({ node: 'mixamorig:Head', path: 'rotation', times: [0.5, 0.5], values: [...q, ...q], rest: [0, 0, 0, 1] })
@@ -353,6 +364,10 @@ for c in motion-pass motion-sign; do
   check "motion: $c passes (full and game LOD)" 0 "$code"
   has "motion: $c checks the game LOD" "pass     characters/game/werewolf.glb" "$out"
 done
+node "$FX" "$T/mo/motion-release" motion-release; out=$(motion motion-release); code=$?
+check "motion: a bow arrow back in the quiver in one frame at the loose (a 60 cm jump) is not a flip" 0 "$code"
+node "$FX" "$T/mo/motion-arrow-flip" motion-arrow-flip; out=$(motion motion-arrow-flip)
+has "motion: a bow arrow that turns 120 deg in a frame without leaving still flips" "x motion-flip: hit: bow_arrow turns 120 deg" "$out"
 node "$FX" "$T/mo/motion-wing" motion-wing; out=$(motion motion-wing); code=$?
 check "motion: a static code-animated wing joint below the floor is not a sink (vampireWings.ts poses it)" 0 "$code"
 has "motion: the in-place walk is carried at its ground speed" "carried 0.80 m/s" "$(motion motion-pass)"
@@ -440,7 +455,7 @@ has "frames: seeks by clip time through the hook, never by wall clock" "window._
 
 # ---- art-image.sh runs the gate first: a failure stops it before hashing/building and leaves art.lock alone
 R="$T/repo"; mkdir -p "$R/scripts" "$R/svc" "$R/matchmaker-frontend/src/pages" "$T/bin"
-cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$DIR/art-pose.mjs" "$DIR/art-budget.mjs" "$DIR/art-prop.mjs" "$R/scripts/"
+cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$DIR/art-anim.mjs" "$DIR/art-pose.mjs" "$DIR/art-budget.mjs" "$DIR/art-prop.mjs" "$R/scripts/"
 cp "$DIR/../matchmaker-frontend/src/pages/menagerieClips.json" "$R/matchmaker-frontend/src/pages/"
 printf '# old lock\nREF@sha256:old\n' > "$R/svc/art.lock"; before=$(shasum "$R/svc/art.lock")
 for t in docker aws; do printf '#!/bin/sh\necho %s >> "%s/called"\n' "$t" "$T" > "$T/bin/$t"; chmod +x "$T/bin/$t"; done

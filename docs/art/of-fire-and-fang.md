@@ -2120,6 +2120,25 @@ art-motion on `fang-soldier-bow/-sword/-axe/-pike`, every button, side/front/gam
      low stab or stumble more than a quick slash.
    - **Axe chop** (1.2-1.4 s): the lunge drops the head to waist height. Check that it reads as a chop and not a dive.
 
+**Built (F2b, artist, 2026-12-19, round 3: fixes the ruling), awaiting art-director review; art.locks not pinned.**
+- **One weapon per figure.** No clip keys any scale on `prop_*`, `bow_string` or `bow_arrow` (full and game, both
+  stages): `scripts/art-anim.mjs` drops every prop/bow-part scale track in a file whose code shows the props (all four
+  weapon bones, `propsByCode`); the workers' clip-switched props are unchanged. The loose arrow now rests in the quiver
+  (bone `bow_arrow` under `prop_quiver`, hidden with the bow's kit), so it needs no hide key: `attack_bow` pulls it out
+  at the grab (0.33 s), nocks and draws it, and it is back in the quiver from the loose (the game flies its own arrow).
+- **Gate:** art-check rule `prop-scale` fails any clip that keys a prop or bow part's scale in such a file (fixtures
+  `prop-scale`, `prop-scale-arrow`; workers-style and rotation-only files pass). The motion gate lets a bow part make
+  one jump of > 0.25 m in a frame (the arrow going back at the loose), nothing else (fixtures `motion-release`,
+  `motion-arrow-flip`).
+- **Guard:** a 2.0 s loop, breath (chest, head, sword arm) and a weight shift (hips sway 2 cm, settle 8 mm), feet planted.
+- **Slash:** torso lean capped at ~18 deg (was a fold over the front knee): head 0.55 m over the hips at the lowest;
+  reach 1.70 m. **Chop:** no extra spine lean, 6 cm lunge, lean capped at ~26 deg: head 0.53 m over the hips.
+- Game LOD 896,008 bytes (budget 932,112), 3,999 tris. Motion gate: the 12 inherited lines only (no sink, slide, flip).
+- CA8 (tools/fang-soldier-perf, 12 soldiers, 4x CPU throttle): one weapon per figure, 60 fps, mixer + skinning 0.35 ms/frame,
+  38 draw calls, 208,334 tris.
+- Review images (the real Menagerie page, local build, `scripts/art-motion.py`, one weapon per figure):
+  `/Users/bfouts/nexin-review/f2b-soldier/v24/<bow|sword|axe|pike>/<side|front|game>/`.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`

@@ -27,6 +27,7 @@ import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { loadModel, sampleChannel, bone, frameTimes, trs, mul, PLANT_HEIGHT, FPS } from './art-pose.mjs'
+import { isBowPart } from './art-anim.mjs'
 
 export const MOTION = {
   plantSpeed: 0.25, slide: 0.05, flipDeg: 60, hyperDeg: 10, flexDeg: 160, accDeg: 20,
@@ -161,6 +162,7 @@ export function checkMotion(model, { source = () => ({ error: 'no source lookup'
   })
   // wing_* joints (the Vampire) carry no tracks in the file: vampireWings.ts poses them at load and keeps them off the
   // floor (vampireWings.test.ts "never below the floor"), so their static rest pose is left out of the floor checks
+  const RELEASE = 0.25
   const codeMade = joints.map((j) => /^wing_/.test(bone(model.nodes[j].name)))
   for (const clip of model.clips) {
     const fail = (rule, msg) => fails.push({ rule, clip: clip.name, msg })
@@ -200,14 +202,17 @@ export function checkMotion(model, { source = () => ({ error: 'no source lookup'
     const k30 = ((1 / FPS) / dt) ** 2 // acceleration per 30 fps frame pair
     joints.forEach((j, ji) => {
       const q = fr.map((f) => f.local[j]), name = bone(model.nodes[j].name)
+      // a bow's arrow is handed to the game at the loose (fang.ts flies its own): it goes back into the quiver in one
+      // frame. That one jump (> RELEASE m in a frame, bow_arrow/bow_string only) is not a joint flipping (F2b, 2026-12-19)
+      const jump = (i) => isBowPart(name) && len(sub(pos[i + 1][ji], pos[i][ji])) > RELEASE
       const w = []
       for (let i = 0; i + 1 < n; i++) {
-        const a = qangle(q[i], q[i + 1])
+        const a = jump(i) ? 0 : qangle(q[i], q[i + 1])
         if (a > flip.a) flip = { a, joint: name, t: times[i], t1: times[i + 1] }
         w.push(rotvec(qmul(qconj(q[i]), q[i + 1])))
       }
       for (let i = 0; i + 1 < w.length; i++) {
-        const a = len(sub(w[i + 1], w[i])) * k30
+        const a = jump(i) || jump(i + 1) ? 0 : len(sub(w[i + 1], w[i])) * k30
         if (a > acc.a) acc = { a, joint: name, t: times[i + 1] }
       }
       const r = q.map((x) => rotvec(qmul(qconj(bindQ[ji]), x)))

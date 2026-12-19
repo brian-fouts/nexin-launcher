@@ -27,7 +27,7 @@ const webp = (w, h) => { const b = Buffer.alloc(30); b.write('RIFF', 0, 'latin1'
 /** One GLB: `clips` = [[name, seconds]], `images` = header buffers, `pad` = extra bytes in BIN.
  *  Skin joints are distinct named nodes, `mixamorig:J<i>` (so a smaller LOD's joints are a by-name subset of the full
  *  model's); `rename` maps a joint index to another name (the game-joints-renamed case, M8). */
-export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, rename = {}, clips = [], images = [], required = [], pad = 0, flatTimes = false }) {
+export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, rename = {}, clips = [], images = [], required = [], pad = 0, flatTimes = false, props = [], propScale = null }) {
   const accessors = [], bufferViews = [], parts = []
   let at = 0
   const view = (buf) => { bufferViews.push({ buffer: 0, byteOffset: at, byteLength: buf.length }); parts.push(buf); at += buf.length; const p = (4 - (at % 4)) % 4; if (p) { parts.push(Buffer.alloc(p)); at += p } return bufferViews.length - 1 }
@@ -41,12 +41,17 @@ export function glb({ tris = 1000, primitives = 1, materials = 1, joints = 30, r
     const t = Buffer.alloc(8); t.writeFloatLE(flatTimes ? seconds : 0, 0); t.writeFloatLE(seconds, 4) // [0, s]; anim-inputs case: [s, s]
     accessors.push({ bufferView: view(t), componentType: 5126, type: 'SCALAR', count: 2, min: [flatTimes ? seconds : 0], max: [seconds] })
     accessors.push({ componentType: 5126, type: 'VEC4', count: 2 })
-    return { name, channels: [{ sampler: 0, target: { node: 0, path: 'rotation' } }], samplers: [{ input: accessors.length - 2, output: accessors.length - 1 }] }
+    const a = { name, channels: [{ sampler: 0, target: { node: 0, path: 'rotation' } }], samplers: [{ input: accessors.length - 2, output: accessors.length - 1 }] }
+    if (propScale) { // a clip that keys a prop node's scale (prop-scale case)
+      accessors.push({ componentType: 5126, type: 'VEC3', count: 2 })
+      a.samplers.push({ input: accessors.length - 3, output: accessors.length - 1 }); a.channels.push({ sampler: 1, target: { node: 1 + joints + props.indexOf(propScale), path: 'scale' } })
+    }
+    return a
   })
   const json = {
     asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0, skin: 0, ...(joints ? { children: Array.from({ length: joints }, (_, i) => i + 1) } : {}) },
-      ...Array.from({ length: joints }, (_, i) => ({ name: rename[i] ?? `mixamorig:J${i}` }))],
+      ...Array.from({ length: joints }, (_, i) => ({ name: rename[i] ?? `mixamorig:J${i}` })), ...props.map((name) => ({ name }))],
     meshes, accessors, animations, skins: [{ joints: Array.from({ length: joints }, (_, i) => i + 1) }],
     materials: Array.from({ length: materials }, (_, i) => ({ name: `m${i}` })),
     images: images.map((b) => ({ bufferView: view(b), mimeType: 'image/png' })),
@@ -109,6 +114,7 @@ export function writeGun(dir, name, id = 'rod') {
   fs.writeFileSync(path.join(dir, `characters/guns/game/${id}.glb`), gunGlb(game))
 }
 
+const WEAPONS = ['prop_bow', 'prop_sword', 'prop_axe', 'prop_pike', 'prop_quiver']
 const CLIPS = [['walk', 1.0], ['attack', 1.2], ['hit', 0.6], ['die', 2.0], ['idle', 3.0]]
 const without = (name) => CLIPS.filter(([n]) => n !== name)
 /** The vampire's extras (plan step 17): the game LOD must carry them all (rule game-clips-all). */
@@ -137,6 +143,12 @@ export function fixture(name) {
     case 'game-joints': return { full, game: { ...game, joints: 60 } }
     case 'game-joints-subset': return { full, game: { ...game, joints: 22 } }
     case 'game-joints-renamed': return { full, game: { ...game, joints: 22, rename: { 21: 'mixamorig:Extra' } } } // fewer joints, one not in the full model (M8)
+    // F2b (AD fail 2026-12-19): a file whose props the code shows (all four weapon bones) may not key a prop's scale;
+    // a file whose clips switch their own props (the workers) may
+    case 'prop-scale': return both({ props: WEAPONS, propScale: 'prop_bow' })
+    case 'prop-scale-arrow': return both({ props: [...WEAPONS, 'bow_arrow'], propScale: 'bow_arrow' })
+    case 'prop-scale-clip-props': return both({ props: ['prop_basket', 'prop_axe'], propScale: 'prop_basket' })
+    case 'weapons-no-scale': return both({ props: WEAPONS })
     case 'all-clips': return both({ clips: EXTRAS })
     case 'all-clips-missing': return { full: { ...full, clips: EXTRAS }, game: { ...game, clips: EXTRAS.filter(([n]) => n !== 'bite' && n !== 'takeoff') } }
     default: throw new Error(`unknown case ${name}`)
@@ -294,6 +306,10 @@ export function motionClips(name) {
   const t19 = keys(19, 0.6)
   switch (name) {
     case 'motion-pass': case 'motion-float': case 'motion-no-record': case 'motion-joints': case 'motion-units': case 'motion-wing': break
+    // F2b: a bow's arrow handed to the game at the loose goes back into the quiver in one frame (60 cm jump + turn): not a flip;
+    // the same turn with no jump is one
+    case 'motion-release': c.hit.push([19, 'translation', [0, 0.3, 0.3001, 0.6], [0, 10, 0, 0, 10, 0, 0, 70, 0, 0, 70, 0]], [19, 'rotation', [0, 0.3, 0.3001, 0.6], [...qx(0), ...qx(0), ...qx(120), ...qx(120)]]); break
+    case 'motion-arrow-flip': c.hit.push([19, 'rotation', [0, 0.3, 0.3001, 0.6], [...qx(0), ...qx(0), ...qx(120), ...qx(120)]]); break
     case 'motion-sign': c.idle[1] = [M.SPINE, 'rotation', sway, sway.flatMap((x, i) => (i % 2 ? neg : (q) => q)(qx(2 * Math.sin(Math.PI * x))))]; break
     case 'motion-slide': c.hit.push([M.LFOOT, 'translation', [0, 0.6], [0, -45, 0, 8, -45, 0]]); break
     case 'motion-flip': c.hit[1] = [M.SPINE, 'rotation', [0, 0.3, 0.3001, 0.6], [...qx(0), ...qx(0), ...qx(120), ...qx(120)]]; break // a pop between two frames
@@ -307,7 +323,7 @@ export function motionClips(name) {
   return c
 }
 /** A rig-only GLB (no mesh) with these clips; `lift` cm moves the whole rig up (float), `rename` renames joints, `scale` 1 = a centimetre file. */
-export function motionGlb(clips, { lift = 0, rename = {}, scale = 0.01, wing = false } = {}) {
+export function motionGlb(clips, { lift = 0, rename = {}, scale = 0.01, wing = false, arrow = false } = {}) {
   const parts = [], bufferViews = [], accessors = []
   let at = 0
   const acc = (arr, type) => {
@@ -325,13 +341,13 @@ export function motionGlb(clips, { lift = 0, rename = {}, scale = 0.01, wing = f
   const arm = (s, x) => [n(`${s}Arm`, [15 * x, 15, 0], [M[`${s[0]}FORE`]]), n(`${s}ForeArm`, [25 * x, 0, 0], [M[`${s[0]}HAND`]]), n(`${s}Hand`, [25 * x, 0, 0])]
   const leg = (s, x) => [n(`${s}UpLeg`, [10 * x, -5, 0], [M[`${s[0]}LEG`]]), n(`${s}Leg`, [0, -45, 0], [M[`${s[0]}FOOT`]]), n(`${s}Foot`, [0, -45, 0], [M[`${s[0]}TOE`]]), n(`${s}ToeBase`, [0, -5, 10])]
   const nodes = [{ name: 'rig', scale: [scale, scale, scale], translation: [0, lift / 100, 0], children: [M.HIPS] },
-    n('Hips', [0, 100, 0], [M.SPINE, M.LUP, M.RUP]), n('Spine', [0, 20, 0], [M.HEAD, M.LARM, M.RARM, ...(wing ? [19] : [])]), n('Head', [0, 40, 0]),
+    n('Hips', [0, 100, 0], [M.SPINE, M.LUP, M.RUP]), n('Spine', [0, 20, 0], [M.HEAD, M.LARM, M.RARM, ...(wing || arrow ? [19] : [])]), n('Head', [0, 40, 0]),
     ...arm('Left', 1), ...arm('Right', -1), ...leg('Left', 1), ...leg('Right', -1), { name: 'body', skin: 0 },
     // motion-wing: a code-animated wing joint (vampireWings.ts poses it at load), static here 1.5 m down through the floor
-    ...(wing ? [{ name: 'wing_L_digit1', translation: [0, -150, 0] }] : [])]
+    ...(wing ? [{ name: 'wing_L_digit1', translation: [0, -150, 0] }] : []), ...(arrow ? [{ name: 'bow_arrow', translation: [0, 10, 0] }] : [])]
   const json = {
     asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 18] }], nodes,
-    skins: [{ joints: [...Array.from({ length: 17 }, (_, i) => i + 1), ...(wing ? [19] : [])] }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
+    skins: [{ joints: [...Array.from({ length: 17 }, (_, i) => i + 1), ...(wing || arrow ? [19] : [])] }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
   }
   let j = Buffer.from(JSON.stringify(json)); j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)])
   const bin = Buffer.concat(parts), chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]) }
@@ -345,7 +361,7 @@ export function motionGlb(clips, { lift = 0, rename = {}, scale = 0.01, wing = f
  */
 export function writeMotion(dir, name, id = 'werewolf') {
   const c = motionClips(name), { idle, ...game } = c // eslint-disable-line no-unused-vars
-  const opts = { lift: name === 'motion-float' ? 6 : 0, rename: name === 'motion-joints' ? { LeftForeArm: 'LeftElbow' } : {}, scale: name === 'motion-units' ? 1 : 0.01, wing: name === 'motion-wing' }
+  const opts = { lift: name === 'motion-float' ? 6 : 0, rename: name === 'motion-joints' ? { LeftForeArm: 'LeftElbow' } : {}, scale: name === 'motion-units' ? 1 : 0.01, wing: name === 'motion-wing', arrow: name === 'motion-release' || name === 'motion-arrow-flip' }
   const art = path.join(dir, 'art')
   fs.mkdirSync(path.join(art, 'characters/game'), { recursive: true })
   fs.mkdirSync(path.join(dir, 'sources'), { recursive: true })

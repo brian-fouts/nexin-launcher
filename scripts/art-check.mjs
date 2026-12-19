@@ -23,6 +23,7 @@ import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { isProp, isBowPart, propsByCode } from './art-anim.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const CLIPS = JSON.parse(fs.readFileSync(path.join(HERE, '../matchmaker-frontend/src/pages/menagerieClips.json'), 'utf8'))
@@ -269,8 +270,19 @@ export function measure(file) {
     joints: Math.max(0, ...(json.skins ?? []).map((s) => s.joints.length)),
     jointNames: [...new Set((json.skins ?? []).flatMap((s) => s.joints.map((j) => json.nodes?.[j]?.name ?? `node ${j}`)))],
     images, clips, required: json.extensionsRequired ?? [], used: json.extensionsUsed ?? [],
-    badInputs: badInputs(json, bin),
+    badInputs: badInputs(json, bin), propScale: propScaleKeys(json),
   }
+}
+
+/** Clips that key a prop's scale in a file whose props the code shows and hides by scale (all four weapon bones: Of
+ *  Fire and Fang's soldier, soldierWeapon.ts / fangLogic.ts): the mixer writes such a key every frame over the code's
+ *  0, so every weapon shows (F2b AD fail 2026-12-19). Files whose clips switch their own props (the workers) are not
+ *  asked. Returns "clip: node" per channel. */
+export function propScaleKeys(json) {
+  const name = (i) => json.nodes?.[i]?.name ?? ''
+  if (!propsByCode((json.nodes ?? []).map((n) => n.name))) return []
+  return (json.animations ?? []).flatMap((a, k) => a.channels.filter((c) => c.target?.path === 'scale' && (isProp(name(c.target.node)) || isBowPart(name(c.target.node))))
+    .map((c) => `${a.name ?? `animation ${k}`}: ${name(c.target.node)}`))
 }
 
 // ---------- rules ----------
@@ -381,6 +393,7 @@ export function check(m, kind, full, id = null, allClips = ALL_CLIPS) {
   if (L.textureBytes && texture > L.textureBytes) fail('texture-memory', `decoded textures ${fmtMB(texture)} > ${fmtMB(L.textureBytes)}`)
   const bad = [...new Set([...m.required.filter((e) => !DECODED(e)), ...m.used.filter((e) => NO_DECODER.includes(e))])]
   if (bad.length) fail('extensions', `no decoder for ${bad.join(', ')}`)
+  if (m.propScale?.length) fail('prop-scale', `${m.propScale.length} clip channel(s) key the scale of a prop the code shows and hides (a key overrides it every frame: all weapons show), e.g. ${m.propScale[0]}`)
   if (m.badInputs?.length) fail('anim-inputs', `${m.badInputs.length} animation channel(s) with input times not strictly increasing (glTF requires it), e.g. ${m.badInputs[0]}`)
   if (kind === 'game' && full) {
     // a game LOD may drop joints (fingers, end joints: the crowd's per-frame cost) but never add or rename one

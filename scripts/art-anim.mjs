@@ -1,5 +1,6 @@
 // Animation cut-down shared by the full model and its game LOD (plan 2026-12-08 step 17b, CTO V2).
-// Per channel: translation only on the Hips (and a bow's string/arrow), no scale tracks (but prop_* bones' and the arrow's show/hide scale, cut to its switches), constant tracks at the rest pose dropped (other
+// Per channel: translation only on the Hips (and a bow's string/arrow), no scale tracks (but prop_* bones' show/hide scale, cut to its switches,
+// except in a file whose props the code shows (WEAPON_BONES: Of Fire and Fang's soldier, F2b AD fail 2026-12-19): there no prop_* or bow_* scale at all), constant tracks at the rest pose dropped (other
 // constant tracks keep 2 keys, or 1 when the source spans no time), at most MAX_FPS keys per second, then resample at TOLERANCE (a key goes when
 // interpolating its kept neighbours lands within TOLERANCE on every component, as gltf-transform's resample()).
 //
@@ -26,6 +27,10 @@ export function propScale(times, values, tol = TOLERANCE) {
 }
 /** A bow's moving parts (Of Fire and Fang's F2b soldier): the string's nock and the arrow move on their own (translation
  * kept) and the arrow shows only in the shot (its scale cut to switches, as a prop's). */
+/** All four present = the code shows and hides the props (soldierWeapon.ts / fangLogic.ts propBones): a clip that keys
+ *  their scale would overwrite that every frame and show all four weapons. */
+export const WEAPON_BONES = ['prop_bow', 'prop_sword', 'prop_axe', 'prop_pike']
+export const propsByCode = (names) => { const have = new Set(Array.from(names, (n) => String(n ?? '').replace(/^.*[:|]/, ''))); return WEAPON_BONES.every((n) => have.has(n)) }
 export const isBowPart = (name) => /(^|[:_|])bow_(string|arrow)$/.test(name ?? '')
 export const isHips = (name) => /(^|[:_|]|^mixamorig\d*)Hips$/.test(name ?? '')
 
@@ -101,8 +106,8 @@ function constant(values, k, rest, quat, tol) {
  * One channel through the cut-down. `node` = target node name, `path` = translation|rotation|scale|weights,
  * `rest` = the node's rest value for that path. Returns null (drop the channel) or { times, values, why }.
  */
-export function cutTrack({ node, path, times, values, rest, interpolation = 'LINEAR' }, tol = TOLERANCE, fps = MAX_FPS) {
-  if (path === 'scale') return isProp(node) || isBowPart(node) ? propScale(times, values, tol) : null
+export function cutTrack({ node, path, times, values, rest, interpolation = 'LINEAR', byCode = false }, tol = TOLERANCE, fps = MAX_FPS) {
+  if (path === 'scale') return !byCode && (isProp(node) || isBowPart(node)) ? propScale(times, values, tol) : null
   if (path === 'translation' && !isHips(node) && !isBowPart(node)) return null
   if (interpolation !== 'LINEAR') return { times: Float32Array.from(times), values: Float32Array.from(values), why: `${interpolation} kept as is` }
   const k = values.length / times.length, quat = path === 'rotation'
@@ -127,15 +132,16 @@ export function cutAnim(doc, { tol = TOLERANCE, fps = MAX_FPS, log = console.log
   const buffer = doc.getRoot().listBuffers()[0]
   const floats = (acc) => { const n = acc.getCount(), k = acc.getElementSize(), out = new Float32Array(n * k), el = []; for (let i = 0; i < n; i++) { acc.getElement(i, el); out.set(el, i * k) } return out }
   const stats = { before: 0, after: 0, dropped: 0 }
+  const byCode = propsByCode(doc.getRoot().listNodes().map((n) => n.getName()))
   for (const anim of doc.getRoot().listAnimations()) {
     for (const ch of anim.listChannels()) {
       const sampler = ch.getSampler(), node = ch.getTargetNode(), path = ch.getTargetPath()
       const times = floats(sampler.getInput()), values = floats(sampler.getOutput())
       stats.before += times.length
       const rest = !node ? null : path === 'translation' ? node.getTranslation() : path === 'rotation' ? node.getRotation() : path === 'scale' ? node.getScale() : null
-      const out = cutTrack({ node: node?.getName(), path, times, values, rest, interpolation: sampler.getInterpolation() }, tol, fps)
+      const out = cutTrack({ node: node?.getName(), path, times, values, rest, interpolation: sampler.getInterpolation(), byCode }, tol, fps)
       if (!out) {
-        if (path === 'scale' && values.length && !constant(values, 3, rest, false, tol)?.atRest) log(`art-anim: ${anim.getName()}: dropped a moving scale track on ${node?.getName()}`)
+        if (path === 'scale' && !byCode && values.length && !constant(values, 3, rest, false, tol)?.atRest) log(`art-anim: ${anim.getName()}: dropped a moving scale track on ${node?.getName()}`)
         ch.dispose(); if (!anim.listChannels().some((c) => c.getSampler() === sampler)) sampler.dispose()
         stats.dropped++; continue
       }

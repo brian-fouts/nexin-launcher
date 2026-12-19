@@ -599,16 +599,16 @@
   },
   "fang-soldier": {
     "attack_axe": {
-      "chain": "Mixamo Peasant Man Axe Downward retimed: wind-up to 1.0 s, blow 1.35 s, 2.0 s; arm blended from and back to the carry"
+      "chain": "Mixamo Peasant Man Axe Downward retimed: wind-up to 1.0 s, blow 1.35 s, 2.0 s; arm blended from and back to the carry; torso lean capped at ~26 deg (Spine, Spine1), 6 cm hip lunge"
     },
     "attack_bow": {
-      "chain": "Mixamo Castle Guard 01 Bow Draw Arrow (0-1.1 s) + held + Bow Aim Recoil (loose 1.43 s, 2.07 s); bow held upright, string and arrow keyed"
+      "chain": "Mixamo Castle Guard 01 Bow Draw Arrow (0-1.1 s) + held + Bow Aim Recoil (loose 1.43 s, 2.07 s); bow held upright, string and arrow keyed (no scale): the arrow comes out of the quiver and is back in it from the loose"
     },
     "attack_pike": {
       "chain": "Mixamo Adam Spear Bayonet Stab 0.67-2.0 s retimed: thrust 0.45 s, 1.0 s; hands set on the pike shaft"
     },
     "attack_sword": {
-      "chain": "Mixamo Adam Sword And Shield Slash (downward), shield arm replaced by the relaxed idle arm, retimed: contact 0.40 s, 1.0 s"
+      "chain": "Mixamo Adam Sword And Shield Slash (downward), shield arm replaced by the relaxed idle arm, retimed: contact 0.40 s, 1.0 s; torso lean capped at ~18 deg (Spine, Spine1)"
     },
     "die": {
       "file": "fang/soldier/F2b/src/die-standing.glb",
@@ -623,7 +623,7 @@
       "start": 0.03333
     },
     "guard_sword": {
-      "chain": "Mixamo Adam Sword And Shield Slash (downward) first frame held 1.0 s with a 6 mm hip bob"
+      "chain": "Mixamo Adam Sword And Shield Slash (downward) first frame held as a 2.0 s loop: breath (chest, head, sword arm) and a weight shift (hips sway 2 cm, settle 8 mm), feet planted"
     },
     "hit": {
       "file": "fang/soldier/F2b/src/hit-stomach.glb",
