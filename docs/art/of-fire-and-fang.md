@@ -1425,7 +1425,7 @@ coordinator** (do not edit those files). The villagers need nothing in this step
    1. For the same bench frame (side 0 and side 1, same camera), every torch/brazier pool on screen is lit in both
       views, at the same place and radius (+-1 m); checked on a side-by-side of the two screenshots with the pool
       centres marked from the map (review overlay only, never in the game).
-   2. Human view: pool centre 0.40-0.65, hue 25-40 deg, mean saturation inside R <= 0.50 (the 6a `--pools` check
+   2. Human view: pool hot spot 0.62-0.70 (6a; ruling a), 0.5 R 0.40-0.46, hue 25-40 deg, mean saturation inside R <= 0.50 (the 6a `--pools` check
       passes); grass inside the pool still reads as grass (texture visible), not a flat ochre fill.
    3. Two torches more than 2R apart leave a moonlit gap between their pools (luma <= 0.16 at the midpoint).
    4. Night vision: pools warm and bright (0.60-0.80) with the firmer 1.4b edge, the only saturated warm colour.
@@ -1561,6 +1561,34 @@ table and harness log. FAIL on any Done means; PASS is "pending owner look and l
     `fang-vampire.glb` can meet it. Flagged to the coordinator; the GLB is not touched. Hands and forearms read pale.
 - **Bench:** 78 calls and ~327k tris in every look (unchanged). The p95 and shadow ms on this run are load-bound
   (Mac load average 16 from other sessions), so they need a quiet re-run for task 8.
+
+**Tasks 1-2 ruling (art-director, 2026-12-19, at 3e510cfd): PASS.** Local vite build of 3e510cfd, with the private art
+checked against art.lock. Muted headless Chrome, `fang-bench.mjs` at 4x throttle, `villagers=6&beasts=3`: night
+side 0, night side 1, day, and `torches=1 --pools` on both sides. Shots are in
+`/private/tmp/claude-501/s/339000945652/scratchpad/rv11/`.
+- 1.1 PASS: `--marks` gives the same 32 pool centres and rims in both views, and the two night shots light the same
+  oval band. Before, night vision drew no pool at the village edge.
+- 1.2 PASS under ruling (a): hot spot 0.621, 0.5 R 0.402, 0.9 R 0.174, outside 0.100, saturation 0.41. Band saturation
+  is 0.48 (artist). The grass texture shows through the band.
+- 1.3 PASS: the moonlit gap is 0.10 (artist's twin-torch case).
+- 1.4 PASS: night vision is 0.70 flat to 0.7 R, 0.29 at 0.9 R and 0.20 outside, saturation 0.36. The edge is firm and
+  has no dark or bright ring: the luma profile across the edge falls monotonically (0.74 to 0.22). A vampire standing
+  in the pool reads as a brown figure, not washed out.
+- 1.5 PASS: L1 vitest unchanged; no ring.
+- 2.1 PASS: the storehouse roof is 0.062 at human night and 0.144 in night vision, and its bark texture is visible. By
+  day it reads as weathered bark, not pale plastic.
+- 2.2 PASS under ruling (b): the vampire figure is 0.12 in night vision, slate cloth against the ground, with hands and
+  face pale. The head ≥ 0.22 target is waived by the coordinator, because the owner-approved hair stays.
+- 2.3 PASS: at human night the separation is 0.08.
+- 2.4 PASS: the change is albedo only, with no glow, rim or fresnel. The hidden look still darkens by 40%.
+- 2.5 PASS: villagers, the bear, wolf and boar, and the day look show no regression.
+- **Ruling (a): the 6a hot-spot band (0.62-0.70 at d ≤ 1.5 m) wins over the brief's "centre 0.40-0.65".** 1.4's
+  "centre" predates the measured 6a profile: 0.40-0.46 is now the 0.5 R ring. Task 1 Done means 2 reads that way.
+- **Ruling (b) (coordinator): the head ≥ 0.22 target is waived.** It can only be met by a hair change on the
+  owner-approved `fang-vampire.glb`, so the approved look stays.
+- Frame and shadow times are not judged here. This run had a load average of about 30: shadow 2.9-3.7 ms against the
+  2.5 limit, while calls (78-79) and triangles (329k frame, 112k shadow) match the live numbers. Task 8 re-runs on a
+  quiet machine, and a shadow pass over 2.5 ms there is a FAIL.
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
