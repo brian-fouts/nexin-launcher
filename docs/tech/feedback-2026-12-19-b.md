@@ -29,9 +29,10 @@ docs still apply: `sharing-links.md` (S1-S10, S7 amended for step 5), `launcher-
      `requests.cpu` 250m -> **1000m** for the newest release only if the release controller can tell; otherwise
      **500m** for all (4 releases x 500m = 2 cores, fits: workers have 12 cores allocatable). Still **no CPU limit**
      (a single GIL thread must never be CFS-throttled). Memory unchanged (128Mi / 384Mi; peak 70 Mi live).
-  b. CircleCI `build-docker` pods: `limits.cpu` 3 -> **2** and a `podAntiAffinity` (preferred, weight 100) against
-     `app=arcade-backend`, so a build never takes the core the games tick on. File:
-     `infra/k8s/circleci/build-docker.yaml`, with a `test_k8s.sh` assertion.
+  b. CircleCI `build-docker` (a DaemonSet, one docker daemon per worker, so no anti-affinity possible):
+     `limits.cpu` "3" -> **"2"**, request stays 100m, so a build always leaves 2 cores and loses CPU-weight
+     contention to arcade-backend's >= 500m request. File: `infra/k8s/circleci/build-docker.yaml`, with a
+     `test_k8s.sh` assertion.
   c. One live 60 s Skimmer 6v6 bot match (verifier, one pass) reading from Prometheus: tick p95, bot p95, broadcast
      p95, loop lag p95/p99 for `game="skimmer-skirmish"`, once with CI idle and once during a build. Numbers into
      `skimmer-skirmish.md` "Feedback 2026-12-19" section.
@@ -41,7 +42,7 @@ docs still apply: `sharing-links.md` (S1-S10, S7 amended for step 5), `launcher-
   (`cProfile` of the T3b test, <= 1 min), not more CPU.
 - **D5 Tests (step 8):** T3b gate stays (Mac p99 <= 5 ms, CI asserts <= 10); add the broadcast/view cost of 12
   sockets to it (view build p99 <= 3 ms Mac); `test_k8s.sh` asserts arcade-backend cpu request >= 500m and no cpu
-  limit, build-docker cpu limit <= 2 and the anti-affinity. "One heavy room doesn't raise another room's p95" is
+  limit, build-docker cpu limit <= 2. "One heavy room doesn't raise another room's p95" is
   not a unit test (one thread by design); replace it with the two-room live number in D4.
 
 ## L: launcher and game frontends (steps 1-5)
@@ -109,5 +110,5 @@ docs still apply: `sharing-links.md` (S1-S10, S7 amended for step 5), `launcher-
 ## Resources and security summary
 
 No new pod, DB table, dependency or AWS cost. Resource changes: D3 only (arcade-backend cpu request, CI build cpu
-limit + anti-affinity). Sum of worker requests stays well under allocatable (12 cores; arcade +1 core worst case).
+limit). Sum of worker requests stays well under allocatable (12 cores; arcade +1 core worst case).
 New public endpoint: L4 only (throttled, capped, no-store). New public static files: L5 only (catalog text, escaped).
