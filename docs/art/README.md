@@ -113,6 +113,10 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
 - **Localized and on screen** (2026-12-19, Of Fire and Fang step 11): each game gets its own clip set; sounds play
   only for events on screen, attenuated by distance from the player's character. `thud1`/`thud2` (the death sound)
   is never used again (owner 9826b80d). Brief: [of-fire-and-fang.md](of-fire-and-fang.md#step-11-art-polish-art-director-brief-2026-12-19-live-arcade-frontend-16dfb1f7b646).
+- **Event sounds come from the game's world (2026-12-19):** a game event sounds like the thing the player sees or
+  would hear there (a potion, a flag, a rack of chips), never a generic cue: no bells, chimes, dings, gongs or musical
+  stings for game events (owner on the bell "level" sound: "it doesn't fit the style of anything"). Brief:
+  [sounds-level-anvil.md](sounds-level-anvil.md).
 - **Sources are checked, not assumed:** "recorded" in [sounds.md](sounds.md) means the source page names a
   microphone or real recording; where it does not, the inventory says "unverified" and the artist confirms before
   the next sound step.
