@@ -5577,7 +5577,13 @@ home house has the same rim. The palette swaps bone for rust `#8a5a3a`. The sele
 - Light: warm key upper left, two cool moon rims behind, low fill; dark iron `#1d1b19` with a faint vignette.
 - Workers stand in idle, three-quarter front: the man reads by his bald head and beard, the girl by her big hair and
   red headband.
-- Soldiers stand in a picked moment of their own clips so the tip shows beside the face: bow `idle_bow` 5.6 s, sword
-  `guard_sword` 1.0 s, axe `attack_axe` 0.47 s (mirrored view), pike `attack_pike` 1.0 s (mirrored, 20 degrees).
-  The pike is 3.4 m: upright, no bust takes its head, so his frame is wider (knees up).
+- Fix round 1 (AD notes, 2026-12-19): every soldier is now head and shoulders, three-quarter front, face shown.
+  - Bow: `idle_bow` 6.75 s, bow turned in front of him, upper limb at the top of the frame.
+  - Sword: `guard_sword` 1.0 s, seen from a little below so the face clears the brim; blade level across the frame.
+  - Axe: `attack_axe` 0.47 s. The model's blade shares the grey, rough, cloth-normal material and read as pale
+    cloth, so the bake splits the blade off as dark iron (metal 0.55, rough 0.34) and runs a thin bone-white edge
+    along its cutting side. Portrait only: the model in game is unchanged.
+  - Pike: `idle_pike` 3.0 s; the pike is turned about his grip so the shaft crosses the frame diagonally and the leaf
+    head sits in the top right corner (a 3.4 m pike never fits a bust in any clip).
+- Girl: cropped at the collarbone, face centred.
 - Re-run the portrait bake after any Build atlas re-bake: the Build bake writes only its own cells.
