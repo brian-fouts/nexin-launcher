@@ -169,7 +169,7 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   const by = bonesOf(animal)
   const chains = LEG_CHAINS.map((c) => ({ fore: c.fore, bones: c.bones.map((n) => by[n]) }))
   if (chains.some((c) => c.bones.some((b) => !b)) || !by.pelvis || !by.chest || !by.spine2) throw new Error('fangBeastClips: the rig no longer has its leg bones')
-  const st = { t: 0, w: 0, legW: 0, fresh: false, dead: false, shut: false }
+  const st = { t: 0, w: 0, hw: 0, legW: 0, fresh: false, dead: false, shut: false }
   // the jaw's rest place on the head (bind pose), for holding the mouth shut on the dead
   const sk = (animal as unknown as { motion: { sk: { bones: THREE.Bone[]; inverses: THREE.Matrix4[] } } }).motion.sk
   const restOn = (n: string) => { const hi = sk.bones.indexOf(by.head), i = sk.bones.indexOf(by[n]); return hi >= 0 && i >= 0 ? sk.inverses[hi].clone().multiply(sk.inverses[i].clone().invert()) : null }
@@ -178,31 +178,41 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   const torso = torsoPoints(animal), head = torsoPoints(animal, HEAD_BONES)
   const update = a.update.bind(a)
   const L = fullLayer(animal)
-  const G = getupState()
-  lieOnSide(animal, kind, G)
-  installGetup(animal, kind)
+  const G = getupState(), S: SleepState = { s: 0 }
+  lieOnSide(animal, kind, G, S)
+  installGetup(animal, kind, S)
   if (lie) { lie.head.value.copy(headSphere(animal)); const c = MOUTH_ALIVE[kind]; if (c) lie.colour.value.set(...c) }
   a.update = (dt: number) => {
     driveGetup(L, G, dt)
     const dead = animal.state.action === 'death' || animal.state.posture === 'dead'
     st.dead = dead
+    // Lie rests belly down, Sleep rolls onto its side from there (brief 10): the sleep share eases in once lying
+    const cw = lyingWeight(animal)
+    stepSleep(L, G, S, cw, dt, SLEEP_ROLL_S[kind])
     // dead: the slack timer; alive: the roll's weight (settled on the ground and legs laid as it rolls onto its side; belly
     // down it rests on its folded legs, round 5 ruling: settling the belly-down body pushed the forelegs through the chest)
-    const lw = dead ? 0 : lyingWeight(animal)
+    const lw = dead ? 0 : G.on ? cw : lyingPath(cw, S.s)
     if (dead) { st.t += dt; st.w = smooth(SLACK_FROM, SLACK_TO, st.t); st.legW = st.w }
     else { st.t = lw > 0 ? st.t + dt : 0; st.w = rollWeight(lw); st.legW = st.w }
-    st.shut = dead ? st.t > JAW_SHUT_S : lw > 0.5
+    // the sleeping head lies down with the roll (getting up, it lifts first: T2)
+    st.hw = dead ? 0 : G.on ? rollWeight(G.headW) : st.w
+    st.shut = dead ? st.t > JAW_SHUT_S : cw > 0.5
     // the shut mouth's gums, mucosa and teeth shaded as coat (round 2 ruling: the wolf's lip line showed them; round 4:
     // the lying wolf too)
     if (mouth) mouth.value = !st.shut ? 0 : dead ? (MOUTH_SHUT[kind] ? 1 : 0) : (MOUTH_ALIVE[kind] && lie ? 2 : 0)
     // the wolf's lifted muzzle marks (patchMouth liftMarks) fade in with the roll onto its side and out as it gets up (no pop)
-    if (lie?.marks) lie.marks.value = dead ? Math.max(0, lie.marks.value - dt / MARK_FADE_DEAD_S) : smooth(MARK_FADE[0], MARK_FADE[1], lw)
+    if (lie?.marks) lie.marks.value = dead ? Math.max(0, lie.marks.value - dt / MARK_FADE_DEAD_S) : smooth(MARK_FADE[0], MARK_FADE[1], cw)
     st.fresh = true
     return update(dt)
   }
   const render = a.render.update.bind(a.render)
   a.render.update = () => {
-    if (st.fresh && st.w > 0) { settle(animal, torso, st.w, ground); liftHead(animal, head, ground); if (st.legW > 0) layLegs(animal, kind, chains, st.dead ? st.t : 0, st.legW, ground) }
+    if (st.fresh && st.w > 0) {
+      settle(animal, torso, st.w, ground)
+      if (!st.dead) restHead(animal, kind, head, st.hw, ground)
+      liftHead(animal, head, ground)
+      if (st.legW > 0) layLegs(animal, kind, chains, st.dead ? st.t : 0, st.legW, ground)
+    }
     // getting up, no leg goes through the ground (the ground-side legs swing under the rolling body)
     if (st.fresh && G.on) groundLegs(animal, kind, chains, ground)
     // mouth shut, lips over the teeth (ruling: the dead wolf showed teeth and red gums): the jaw sits at rest on the head
@@ -237,13 +247,43 @@ export const LIE_ROLL = 1.42
 /** Lying down and getting up (s; the posture's fade in and out, round 4 ruling: the bear popped up in ~0.4 s). The body
  *  first sinks belly down, then rolls onto its side; getting up it rolls upright first, then pushes up. */
 export const LIE_FADE: Readonly<Record<ClipKind, { down: number; up: number }>> = { bear: { down: 1.6, up: 2.0 }, boar: { down: 1.3, up: 1.4 }, wolf: { down: 1.3, up: 1.4 } }
-/** Share of the posture weight spent rolling (the rest sinks / pushes up belly down). */
+/** Share of the lying path spent rolling (the rest sinks / pushes up belly down). */
 const ROLL_SHARE = 0.5
+/** Lie and Sleep are two rests (owner 2026-12-19: "lie and sleep look identical"; brief 10): Lie stays belly down, head
+ *  up; Sleep rolls on from there onto its side, head down. Seconds the roll takes (Lie -> Sleep, and back). */
+export const SLEEP_ROLL_S: Readonly<Record<ClipKind, number>> = { bear: 1.5, boar: 1.2, wolf: 1.2 }
+/** The sleep share (0 belly down .. 1 on its side), eased per creature. */
+export type SleepState = { s: number }
+/** Where the body is on the lying path (0 standing, 1 - ROLL_SHARE belly down, 1 on its side) from the lying postures'
+ *  weight `w` and the sleep share `s`. Pure (tests). */
+export const lyingPath = (w: number, s: number) => w * (1 - ROLL_SHARE + ROLL_SHARE * s)
+/** Each frame: the sleep share moves toward 1 while a Sleep is asked and the body is down (it sinks belly down first:
+ *  Stand -> Sleep passes through Lie), toward 0 otherwise; nothing lying, 0. Getting up drives the path itself. */
+function stepSleep(L: FullLayer, G: GetupState, S: SleepState, w: number, dt: number, rollS: number) {
+  if (w <= 0) { S.s = 0; return }
+  if (G.on) return
+  let asleep = false
+  for (const p of L.postures) if (p.name === 'sleep' && p.target > 0) asleep = true
+  if (asleep) { if (w >= 0.98) S.s = Math.min(1, S.s + dt / rollS) }
+  else S.s = Math.max(0, S.s - dt / rollS)
+}
 /** How far the legs stay folded while belly down (lying down and getting up), per kind. */
 const GATHER: Record<ClipKind, number> = { bear: 0, boar: 0, wolf: 0.5 }
 /** Per-kind head pose while lying (round 4 ruling: the head lies along the spine, snout level, cheek on the ground;
  *  measured: the bear's head arched back 68 deg from the spine, the wolf's snout 11 deg up). */
 export const LIE_HEAD: Readonly<Record<ClipKind, Readonly<Record<string, number>>>> = { bear: { headPitch: -0.3 }, boar: {}, wolf: { headW: 0 } }
+/** Lie (belly down, awake) head per kind, added at the belly-down weight: raise (the library's headRaise) and pitch
+ *  (+ snout down), for the chin's height band (brief 10: boar 10-20 cm, wolf 15-25, bear 15-30). */
+export const LIE_UP: Readonly<Record<ClipKind, { headRaise: number; headPitch: number }>> = {
+  bear: { headRaise: 0, headPitch: -0.2 }, boar: { headRaise: 0.15, headPitch: -0.45 }, wolf: { headRaise: -0.1, headPitch: 0 },
+}
+/** Lie's look-around (rad of headYaw): two slow incommensurate swings, about +-20 deg, eased, no fixed rhythm. */
+export const LOOK = { amp: 0.36, periods: [7.3, 4.1] as const }
+export const lookAround = (t: number) => LOOK.amp * (0.62 * Math.sin((2 * Math.PI * t) / LOOK.periods[0]) + 0.38 * Math.sin((2 * Math.PI * t) / LOOK.periods[1] + 1.3))
+/** Breathing (the library's rate / amplitude): Sleep slower and deeper than Lie (brief 10: rate <= 0.6x, amp >= 1.5x). */
+export const BREATH = { lie: { rate: 0.8, amp: 1.0 }, sleep: { rate: 0.45, amp: 1.6 } } as const
+/** The sleeping head's roll on top of the body's (rad; per kind in LIE_HEAD.headRoll). */
+const HEAD_ROLL = 1.3
 /** How limp the lying head is (share of the death's limp): it rests on its cheek. */
 const LIE_LIMP = 0.2
 type PostureDef = { fadeIn: number; fadeOut: number; apply(P: Record<string, unknown>, w: number, ...r: unknown[]): void }
@@ -264,7 +304,7 @@ type LiePose = Record<string, unknown>
 /** The lying posture's own fold springs (front / hind fold progress, their speeds, its clock). */
 const FOLD_STATE = ['kF', 'kH', 'vF', 'vH', 'tk', 'reached'] as const
 const clonePose = (P: LiePose): LiePose => ({ ...P, legs: (P.legs as object[]).map((l) => ({ ...l })) })
-function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState) {
+function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState, S: SleepState) {
   const L = layerOf(animal)
   const death = L?.postureDefs?.death
   if (!death || LYING.some((n) => !L.postureDefs[n])) throw new Error('fangBeastClips: the library has no lie / sleep / death posture')
@@ -278,7 +318,7 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState) {
     const r = rollWeight(w), sgn = Math.sign(base.roll) || 1, rh = G.on ? rollWeight(G.headW) : r
     P.roll = base.roll * (1 - r) + sgn * LIE_ROLL * r
     // (getting up, the head rolls upright ahead of the body: T2 "the head lifts first")
-    P.headRoll = base.headRoll * (1 - rh) + sgn * 1.3 * rh
+    P.headRoll = base.headRoll * (1 - rh) + sgn * HEAD_ROLL * rh
     ;(P.legs as Record<string, number>[]).forEach((l, i) => { l.side = base.side[i] + (1 - base.side[i]) * r; l.spread = base.spread[i] + (1 - base.spread[i]) * r })
     // belly down the legs stay gathered under the body (round 5 ruling: getting up, the wolf's near hind leg straightened
     // under its hips and flipped the pale inner thigh out)
@@ -340,9 +380,18 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState) {
     P.headLimp = (P.headLimp as number) * LIE_LIMP
     P.jaw = 0
     for (const [k, v] of Object.entries(LIE_HEAD[kind])) P[k] = (P[k] as number) * (1 - wr) + v * wr
+    // belly down and awake (Lie): head up at the kind's height, a slow look left and right that never repeats exactly
+    const up = wb * (1 - wr), B = LIE_UP[kind]
+    if (up > 0) {
+      P.headRaise = (P.headRaise as number) + B.headRaise * up
+      P.headPitch = (P.headPitch as number) + B.headPitch * up
+      if (!G.on) P.headYaw = (P.headYaw as number) + lookAround(sh.t as number) * up
+    }
     onSide(P, w)
   }
-  const combined = () => Math.min(1, L.postures.filter((p) => LYING.includes(p.name)).reduce((s, p) => s + p.w, 0))
+  const combined = () => { let s = 0; for (const p of L.postures) if (LYING.includes(p.name)) s += p.w; return Math.min(1, s) }
+  /** The lying path now (see lyingPath; getting up, the posture weight is the path: driveGetup sets it). */
+  const path = () => G.on ? combined() : lyingPath(combined(), S.s)
   for (const n of LYING) {
     const def = defs[n], own = def.apply.bind(def)
     const apply: PostureDef['apply'] = (P, w, ...r) => {
@@ -352,8 +401,14 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState) {
       own(Q, w, ...r)
       const keep = ALIVE_KEEP.map((k) => Q[k])
       // the body: from the first lying posture of the frame only, at the combined weight
-      if (r[0] === L.postures.find((p) => LYING.includes(p.name))) body(P, combined(), r)
+      if (r[0] === L.postures.find((p) => LYING.includes(p.name))) body(P, path(), r)
       ALIVE_KEEP.forEach((k, i) => { P[k] = keep[i] })
+      // Sleep's eyes shut and its slow deep breathing come with the roll, not before it (Lie -> Sleep: the library
+      // swaps the posture at once); getting up, T2 opens the eyes
+      const c = combined(), sl = S.s
+      if (!G.on) P.eyelid = (P.eyelid as number) * smooth(0.6, 1, sl)
+      P.breathRate = (P.breathRate as number) * (1 - c) + (BREATH.lie.rate + (BREATH.sleep.rate - BREATH.lie.rate) * sl) * c
+      P.breathAmp = (P.breathAmp as number) * (1 - c) + (BREATH.lie.amp + (BREATH.sleep.amp - BREATH.lie.amp) * sl) * c
     }
     L.postureDefs[n] = Object.assign(Object.create(Object.getPrototypeOf(def)), def, { apply, fadeIn: LIE_FADE[kind].down, fadeOut: LIE_FADE[kind].up })
   }
@@ -366,7 +421,7 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState) {
       const out = hook(P, ...r)
       sleep.forEach((p) => { p.name = 'sleep' })
       if (sleep.length) P.eyelid = eyelid
-      const w = combined()
+      const w = path()
       if (w > 0) onSide(P, w)
       return out
     }
@@ -378,7 +433,7 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState) {
   const solve = mo.solveHead
   if (typeof solve === 'function') mo.solveHead = (...a: unknown[]) => {
     const s = mo.headRollS
-    const w = combined()
+    const w = path()
     // (getting up, more as the body comes upright: lying down and settled the solver keeps its own rest on the cheek)
     if (s && L.postures.some((p) => LYING.includes(p.name)) && !L.postures.some((p) => LYING.includes(p.name) && ((p as { target?: number }).target ?? 0) > 0)) { const k = 1 - w * w; s.x += ((mo.P.headRoll as number) - s.x) * k; s.v *= 1 - k }
     return solve.apply(mo, a)
@@ -435,6 +490,70 @@ function liftHead(animal: Animal, head: ReturnType<typeof torsoPoints>, ground: 
   _T.makeTranslation(0, dy / 2, 0)
   by.neck1.matrixWorld.premultiply(_T)
 }
+/** The sleeping head (brief 10, owner 2026-12-19: "boar laying down tilts its head in a weird direction"): on its side
+ *  the head lies down along the spine with the body, cheek on the ground. Per kind, in the body's frame (deg): `nod`
+ *  the snout toward the belly (-) or the back (+) from the spine line, `turn` toward the ground (+). The head's roll is
+ *  the body's. */
+export const SLEEP_HEAD: Readonly<Record<ClipKind, { nod: number; turn: number }>> = {
+  bear: { nod: -10, turn: 4 }, boar: { nod: -14, turn: 4 }, wolf: { nod: -10, turn: 4 },
+}
+/** Share of the sleeping head's turn taken at the base of the neck. */
+const NECK_SHARE = 0.5
+/** _T = the rotation `q` about the point `o`. */
+const turnAbout = (o: THREE.Vector3, q: THREE.Quaternion) => _T.makeTranslation(o.x, o.y, o.z).multiply(_R.makeRotationFromQuaternion(q)).multiply(_lockM.makeTranslation(-o.x, -o.y, -o.z))
+/** How far the sleeping head may be lowered onto the ground (m). */
+const HEAD_DROP = 0.12
+const _hq = new THREE.Quaternion(), _hs = new THREE.Vector3(), _hpos = new THREE.Vector3(), _hm = new THREE.Matrix4()
+const _bx = new THREE.Vector3(), _bz = new THREE.Vector3(), _hd = new THREE.Vector3(), _hl = new THREE.Vector3()
+/**
+ * Lays the head down along the body (weight `w`: the roll onto the side): turns the head bone so its snout (+y) points
+ * along the spine at SLEEP_HEAD's nod and turn and its side axis (+x) is the body's side axis, about the skull's base,
+ * carrying the jaw and ears with it; then lowers it until the cheek touches the ground. The upper neck follows the head
+ * afterwards (the shut-mouth neck lock). Writes world matrices; scratch only.
+ */
+function restHead(animal: Animal, kind: ClipKind, head: ReturnType<typeof torsoPoints>, w: number, ground: (x: number, z: number) => number) {
+  if (!(w > 0)) return
+  const by = bonesOf(animal)
+  const pel = by.pelvis.getWorldPosition(_a), ch = by.chest.getWorldPosition(_b)
+  _f.subVectors(ch, pel).normalize()
+  by.spine2.matrixWorld.extractBasis(_lat, _v, _d)
+  _lat.addScaledVector(_f, -_lat.dot(_f)).normalize()
+  _v.crossVectors(_f, _lat)
+  // the head's current frame
+  by.head.matrixWorld.decompose(_hpos, _hq, _hs)
+  _bx.set(1, 0, 0).applyQuaternion(_hq)
+  // the target: snout along the spine (nod about the side axis, turn toward the ground side), side axis the body's
+  const k = SLEEP_HEAD[kind], down = _lat.y > 0 ? -1 : 1
+  _hd.copy(_f).multiplyScalar(Math.cos(k.nod * RAD)).addScaledVector(_v, Math.sin(k.nod * RAD)).addScaledVector(_lat, down * Math.tan(k.turn * RAD)).normalize()
+  _hl.copy(_lat).multiplyScalar(_bx.dot(_lat) < 0 ? -1 : 1)
+  _hl.addScaledVector(_hd, -_hl.dot(_hd)).normalize()
+  _bz.crossVectors(_hl, _hd)
+  _hm.makeBasis(_hl, _hd, _bz)
+  _rq.setFromRotationMatrix(_hm)
+  // the turn from where the library put it, weighted: a share of it bends the neck at its base (the whole head and
+  // upper neck turn with it), the rest turns the head at the skull (one hinge alone folded the neck skin into a fin)
+  _dq.copy(_hq).invert().premultiply(_rq) // target * current^-1
+  _dq.slerp(_q.identity(), 1 - w * NECK_SHARE)
+  by.neck1.matrixWorld.decompose(_p, _q, _hs)
+  turnAbout(_p, _dq)
+  by.neck1.matrixWorld.premultiply(_T)
+  for (const t of head) t.bone.matrixWorld.premultiply(_T)
+  by.head.matrixWorld.decompose(_hpos, _hq, _hs)
+  _dq.copy(_hq).invert().premultiply(_rq)
+  _dq.slerp(_q.identity(), 1 - w)
+  turnAbout(_hpos, _dq)
+  for (const t of head) if (t.bone !== by.neck2) t.bone.matrixWorld.premultiply(_T)
+  // the cheek down onto the ground (never below: liftHead runs after)
+  let low = Infinity
+  for (const t of head) if (t.bone !== by.neck2) for (const p of t.pts) low = Math.min(low, _w.copy(p).applyMatrix4(t.bone.matrixWorld).y)
+  const dy = Math.max(-HEAD_DROP, ground(_hpos.x, _hpos.z) + SETTLE_GAP - low) * w
+  if (!(dy < 0)) return
+  _T.makeTranslation(0, dy, 0)
+  for (const t of head) if (t.bone !== by.neck2) t.bone.matrixWorld.premultiply(_T)
+  _T.makeTranslation(0, dy / 2, 0)
+  by.neck1.matrixWorld.premultiply(_T)
+}
+
 /** Gap left under the torso (m): touching, never sinking. */
 export const SETTLE_GAP = 0.005
 const _T = new THREE.Matrix4(), _R = new THREE.Matrix4(), _w = new THREE.Vector3(), _hp = new THREE.Vector3(), _fp = new THREE.Vector3(), _axis = new THREE.Vector3()
@@ -648,6 +767,8 @@ export const DROP_HEAD: Track = [[0, 0], [0.4, 0.3], [0.65, 0.2], [DROP_S, 0]]
 export const GETUP_S: Readonly<Record<ClipKind, number>> = { bear: 1.6, boar: 1.2, wolf: 1.0 }
 /** T2 phases (share of the clip): roll to belly down until the first, forelegs push until the second, then the hinds. */
 export const GETUP_PHASE = [0.35, 0.65] as const
+/** T2 from Lie (belly down, no roll): its length, a share of GETUP_S. */
+export const GETUP_BELLY = 0.8
 /** T2: sleeping eyes open over this many seconds first. */
 export const GETUP_EYES_S = 0.3
 
@@ -710,7 +831,8 @@ function driveGetup(L: FullLayer, G: GetupState, dt: number) {
   let g: Oneshot | null = null
   for (const a of L.oneshots) if (a.name === VIA.getup && !a.stopping && a.dur > 0) g = a
   if (!g) { G.on = false; return }
-  const u = Math.min(1, (g.t + dt * g.speed) / g.dur)
+  const u0 = (g.u0 as number) || 0
+  const u = u0 + (1 - u0) * Math.min(1, (g.t + dt * g.speed) / g.dur)
   getupAt(u, g.w0 as number, G)
   let first = true
   for (const p of L.postures) {
@@ -723,16 +845,20 @@ function driveGetup(L: FullLayer, G: GetupState, dt: number) {
 
 /** Registers `getup` (T2) on the creature: a one-shot that stands a lying (or sleeping) creature up along getupAt. Not
  *  lying: it ends at once. */
-function installGetup(animal: Animal, kind: ClipKind) {
+function installGetup(animal: Animal, kind: ClipKind, S: SleepState) {
   const L = fullLayer(animal)
   L.oneshotDefs[VIA.getup] = {
     kind: 'oneshot', fade: 0.05,
     start(inst: Oneshot, layer: FullLayer) {
       let w0 = 0
       for (const p of layer.postures) if (LYING.includes(p.name)) w0 += p.w
-      inst.w0 = Math.min(1, w0)
+      // where it lies on the path: belly down (Lie) it pushes straight up, skipping the roll (brief 10)
+      w0 = lyingPath(Math.min(1, w0), S.s)
+      inst.w0 = w0
       inst.sleeping = layer.postures.some((p) => p.name === 'sleep' && p.w > 0)
-      inst.dur = w0 > 0.02 ? GETUP_S[kind] : 0
+      const belly = w0 <= 1 - ROLL_SHARE + 0.01
+      inst.u0 = belly ? GETUP_PHASE[0] : 0
+      inst.dur = w0 > 0.02 ? GETUP_S[kind] * (belly ? GETUP_BELLY : 1) : 0
       // the library's stand: the lying postures let go (their weight now follows the clip), its promise resolves when
       // they are gone
       if (inst.dur > 0) void layer.play('stand')

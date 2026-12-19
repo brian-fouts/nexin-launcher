@@ -6,7 +6,7 @@ import * as THREE from 'three'
 // @ts-ignore: Node builtins (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, type BeastKind } from './fangBeasts'
-import { CUT_CLIPS, DROP_S, DROP_TOUCH, GETUP_PHASE, GETUP_S, LEG_CLEAR, VIA, getupAt, withCutClips } from './fangBeastClips'
+import { CUT_CLIPS, DROP_S, DROP_TOUCH, GETUP_BELLY, GETUP_PHASE, GETUP_S, LEG_CLEAR, VIA, getupAt, withCutClips } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -140,16 +140,17 @@ describe('T2 getup: roll to belly down, forelegs push, then the hind legs (repla
     expect(sink).not.toBeNaN()
   })
 
-  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how} -> getup: its length, the roll over >= 35%%, no flip between 1/15 s frames, fronts before hinds, no leg in the ground, ends standing`, async (k) => {
+  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how} -> getup: its length, (from Sleep) the roll over >= 35%%, no flip between 1/15 s frames, fronts before hinds, no leg in the ground, ends standing`, async (k) => {
     const b = await make(k)
     render(b)
     const stand = { chest: at(b, 'chest').y, pelvis: at(b, 'pelvis').y }
     void b.animal.play(how)
     for (let i = 0; i < 150; i++) b.animal.update(1 / 30)
     render(b)
-    expect(sideY(b)).toBeGreaterThan(0.9) // on its side
+    // Sleep on its side; Lie belly down (brief 10): it pushes straight up, no roll, in GETUP_BELLY of the time
+    if (how === 'sleep') expect(sideY(b)).toBeGreaterThan(0.9); else expect(sideY(b)).toBeLessThan(0.3)
     void b.animal.play(VIA.getup)
-    const S = GETUP_S[k]
+    const S = GETUP_S[k] * (how === 'lie' ? GETUP_BELLY : 1)
     let t = 0, prevSide = sideY(b), maxFlip = 0, rolledAt = NaN, frontAt = NaN, hindAt = NaN, lowest = Infinity, f = 0
     while (t < S + 0.6) {
       b.animal.update(DT); t += DT; render(b)
@@ -159,8 +160,10 @@ describe('T2 getup: roll to belly down, forelegs push, then the hind legs (repla
       if (Number.isNaN(hindAt) && at(b, 'pelvis').y > 0.8 * stand.pelvis) hindAt = t
       for (const n of LEG_JOINTS) lowest = Math.min(lowest, at(b, n).y)
     }
-    expect(rolledAt).toBeGreaterThan(S * GETUP_PHASE[0] * 0.5) // the roll takes its time ...
-    expect(rolledAt).toBeLessThan(S * GETUP_PHASE[0] + 0.1) // ... and is done by 35%
+    if (how === 'sleep') {
+      expect(rolledAt).toBeGreaterThan(S * GETUP_PHASE[0] * 0.5) // the roll takes its time ...
+      expect(rolledAt).toBeLessThan(S * GETUP_PHASE[0] + 0.1) // ... and is done by 35%
+    }
     expect(maxFlip).toBeLessThan(0.45) // never side -> belly between two 1/15 s frames
     expect(frontAt).toBeLessThan(hindAt) // forelegs push before the hinds
     expect(hindAt).toBeLessThan(S + 0.15)

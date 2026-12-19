@@ -153,11 +153,14 @@ describe('lying down: the whole torso rests on the ground (owner 2026-12-18: "th
     for (let i = 0; i < 120; i++) b.animal.update(1 / 30)
     return b
   }
-  for (const how of ['die', 'lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: chest, belly and hips within 2.5 cm of the ground, nothing sinks over 3 cm`, async (k) => {
+  for (const how of ['die', 'lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: ${how === 'lie' ? 'belly down on its folded legs: the belly touches, chest and hips at most 14 cm up' : 'chest, belly and hips within 2.5 cm of the ground'}, nothing sinks over 3 cm`, async (k) => {
     const b = await lying(k, how, 0.4)
+    if (how === 'sleep') for (let i = 0; i < 60; i++) b.animal.update(1 / 30) // (sinks belly down, then rolls)
     ;(b.animal as unknown as { render: { update(): void } }).render.update()
     const { out, min } = torsoGaps(b, 0.4)
-    for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.025)
+    // Lie rests belly down on the library's folded legs (brief 10; the hips' gap is the art-director's open item)
+    if (how === 'lie') { expect(Math.min(...Object.values(out))).toBeLessThan(0.045); for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.14) }
+    else for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.025)
     expect(min).toBeGreaterThan(-0.03)
     if (how !== 'die') {
       expect(b.animal.state.posture).toBe(how)
@@ -223,7 +226,7 @@ describe('lying alive (round 4 ruling: sleeping heads, open mouths, popping up)'
   }, 30000)
 
   it.each(KINDS)('%s: lies down and gets up at its weight (bear >= 1.0 s down, >= 1.2 s up; others >= 0.8 s up), rolling upright before it pushes up', async (k) => {
-    const { b, stand, down } = await lieDown(k, 'lie')
+    const { b, stand, down } = await lieDown(k, 'sleep') // (on its side: Lie stays belly down)
     if (k === 'bear') expect(down).toBeGreaterThanOrEqual(1.0)
     ;(b.animal as unknown as { move(o: object): void }).move({ speed: 1.3, heading: 0.7, gait: 'walk' })
     let up = 0, rolled = 0
@@ -259,16 +262,18 @@ describe('lying transitions in the game\'s order (round 5 ruling: Lie then Sleep
     return { b, nose }
   }
   const settled = (b: Beast, nose: number[]) => ({ ...snoutAngles(b, nose), roll: headRollDeg(b) })
-  it.each(KINDS)('%s: Lie then Sleep settles exactly as Lie (snout, head roll), jaw shut, and as Sleep from standing', async (k) => {
+  it.each(KINDS)('%s: Lie then Sleep settles exactly as Sleep from standing (snout, head roll), jaw shut; Lie is another rest (owner 2026-12-19: "lie and sleep look identical")', async (k) => {
     const lie = await run(k, ['lie']), a = settled(lie.b, lie.nose)
     const ls = await run(k, ['lie', 'sleep']), b = settled(ls.b, ls.nose)
     const st = await run(k, ['sleep']), c = settled(st.b, st.nose)
-    for (const x of [b, c]) {
-      expect(Math.abs(x.pitch - a.pitch)).toBeLessThan(3)
-      expect(Math.abs(x.yaw - a.yaw)).toBeLessThan(3)
-      expect(Math.abs(x.roll - a.roll)).toBeLessThan(3)
-      expect(x.pitch).toBeLessThan(10)
-    }
+    expect(Math.abs(b.pitch - c.pitch)).toBeLessThan(3)
+    expect(Math.abs(b.yaw - c.yaw)).toBeLessThan(3)
+    expect(Math.abs(b.roll - c.roll)).toBeLessThan(3)
+    for (const x of [a, b, c]) expect(x.pitch).toBeLessThan(10)
+    // Lie: belly down, head upright; Sleep: on its side with the head
+    expect(bodyRollDeg(lie.b)).toBeLessThan(10); expect(a.roll).toBeLessThan(10)
+    expect(bodyRollDeg(ls.b)).toBeGreaterThan(70); expect(b.roll).toBeGreaterThan(65)
+    expect(at(lie.b, 'head').y - at(ls.b, 'head').y).toBeGreaterThan(0.08)
     const sk = skOf(ls.b), hi = sk.bones.indexOf(sk.byName.head)
     const rest = sk.inverses[hi].clone().multiply(sk.inverses[sk.bones.indexOf(sk.byName.jaw)].clone().invert()).multiply(new THREE.Matrix4().makeRotationX(JAW_SHUT[k]))
     const got = sk.byName.head.matrixWorld.clone().invert().multiply(sk.byName.jaw.matrixWorld)

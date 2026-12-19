@@ -2644,3 +2644,18 @@ its volume through the chop, and the villager's off hand never passes through th
   the middle of the stuck arrows) and backs off just enough to fit both, keeping the camera's direction and the
   user's zoom; it eases back when she walks on. Tests: Shoot and Volley after Walk at the 8 compass yaws, the
   page's camera and an orbited one, aspect 0.55-2.2: every stuck arrow, her feet and head inside the view.
+
+### Built: step 3, Lie vs Sleep and the boar's lying head (artist, 2026-12-19)
+- Lie now stops belly down (body roll 0): head up and upright, snout level to ~12 deg down, chin boar ~16 cm,
+  wolf ~19, bear ~23 cm; eyes open, a slow two-sine look-round (about +-20 deg, never rhythmic), breathing 0.8/1.0.
+- Sleep rolls on from belly down onto the side over `SLEEP_ROLL_S` (bear 1.5 s, boar and wolf 1.2 s); the head is
+  laid along the spine by a direct bone turn (half at the neck, half at the skull, no fin), cheek 0.5-1 cm off the
+  ground, head roll within 4 deg of the body; eyes close over the last 40% of the roll; breathing 0.45 x 1.6.
+  Cause of the boar's odd head: the library head solver saturated (head 29 deg off the body, snout 45 deg down).
+- Get up: from Lie it pushes straight up (no roll, 0.8 of the time); from Sleep it rolls upright first (AS5).
+- Open item: belly-down Lie rests on the library's folded legs, so hips sit 8-13 cm up (brief wants <= 2 cm);
+  lowering the torso pushed the legs through the ground or tilted the chest up. Tests hold it at <= 14 cm.
+- B1: 30 beasts x 300 frames, before 0.36-0.40 ms, after 0.31 ms per beast per frame (library + layer, Mac);
+  no new traversals or per-frame allocations (scratch vectors). B3: both fangBeastClips.ts copies identical.
+- Tests: `fangLieSleep.test.ts` (Lie and Sleep bands, Lie->Sleep timing, B1), updated lie tests in
+  `fangBeastClips.test.ts`, `fangTransitions.test.ts`. Review flags on bear, boar and wolf.
