@@ -4912,3 +4912,196 @@ motion check). Ship it.**
   - The stone load looks like a plain grey box.
   - The first frame of each carry take shows the previous clip's load. That is the recorder, not the game.
 
+
+## 12. Feedback 2026-12-19: held states, travelling drag, open rake, bear wrists, battle axe (art-director brief)
+
+Plan: [docs/feedback-2026-12-19.md](../feedback-2026-12-19.md) step 2 (covers steps 3, 5, 7, 9; reviews 4, 6, 8, 10).
+Owner's ask, short: feeding, kneeling, dragging and the bear's rear are **states that last until another button**,
+smooth and never cycling on and off; the drag walks around instead of stepping in place, feet planted; the rake is
+open-handed; the reared bear's wrists are not flat; the axe soldier carries a real two-sided battle axe, held sensibly.
+
+**Unchanged:** palette, light, low-poly rules (section 1), the vampire's look (S1, W3a), the bear mesh, the soldier body.
+No new effects, rings, trails or path markers (owner: no unrequested indicators). Nothing is drawn over the Menagerie
+view: the pause icon sits in the Detail row (step 1). Sources: the existing GLBs, hand keys, code curves; the axe is
+made in code or from CC0 with a /credits line. Nothing temporary is added.
+
+### 12.1 Step 3 (game-dev, Menagerie code): held states, the reared bear's sway, the travelling drag
+
+**Held states.** Every state button holds until another button: feed, kneel-to-feed (kneels, then holds feed),
+ritual, sleep, lie, sit, bear/beast `standup`, Drag body, Drag hold. Only one-shots end on their own. Leaving a
+state always plays its way out (`feed-rise`, `drop`, `hide-release`); nothing pops, nothing moves the root in one frame.
+
+**Bear reared (held `standup`): alive, not frozen, not cycling.**
+- Breath: chest bone rises and falls 1-2 cm, period 3-4 s (default 3.4 s), ease in/out (sine), slightly longer out
+  than in.
+- Balance sway: the body rocks over the hind feet +-2-3 deg (default 2.5 deg), period 4-6 s (default 5.2 s), mostly
+  side to side with a smaller fore-aft part. Applied at the pelvis/spine base, **not the root**: the hind feet stay
+  planted (<= 1 cm).
+- Head: counter-turns about half the sway, so the head stays steadier than the chest (a bear watching something).
+- The two periods are not multiples of each other (3.4 and 5.2), so the motion never reads as a machine loop.
+- Three bones at most (cto FB8): spine base, chest, head. Export `BEAR_SWAY_S` and `BEAR_SWAY_DEG`; step 7's wrist
+  lag uses them.
+- The `drop` from the held pose still starts within 2 deg of the clip's own join, wherever the sway is.
+
+**The drag travels (Drag body).** He walks backward along a closed rounded-rectangle path at `DRAG_SPEED` (1.0 m/s
+x rate), the victim at his hands, until another button. The Menagerie camera already follows a character's object, so
+the path does not have to fit the view.
+- **Corner radius comes from the foot-slide limit, not from the view.** In a turn the planted foot drifts sideways by
+  about `v x d x T / r`:
+  - v = 1.0 m/s;
+  - d = the planted foot's sideways offset from the root, about 0.10 m;
+  - T = how long a foot stays planted in `hide-drag`, about 0.75 s;
+  - r = the corner radius.
+  - For <= 2 cm that is **r ~ 3.5-4 m**. The plan's 1.5 m default gives ~5 cm, which is visible from the side camera:
+    not accepted.
+  - Measure d and T from the clip; then pick the smallest r whose measured corner slide is <= 2 cm.
+  - Path: straights of 2 m and 1 m between the corners (a lap of ~30 m, ~30 s). At r ~ 3.75 m he turns ~15 deg/s,
+    far under the 270 deg/s cap.
+- Allowed instead of a big radius: turn him **about the planted foot** (yaw pivots on the foot that is down, the way a
+  person turns). Then a smaller radius (>= 1.5 m) is fine **if the measured corner slide is <= 2 cm**. The measured
+  number decides, whichever way is used.
+- **Planted foot**, as measured: the foot bone within 2 cm of its lowest height in the loop. **Slide** = its
+  world-space travel from touch-down to lift-off, worst stance of the lap, straights and corners.
+- **Victim follows the game's anchor logic** (`fangDrag.ts`: grip at the palms, far end on the ground with pitch and
+  bob from the pulls, feet direction easing after the hands with `yawTau` 0.25 s).
+  - On these wide corners the swing is small (a few degrees) and that is right. What fails: a body bolted rigidly to
+    the hands, hovering, a far end through the ground, or snapping back in line after the corner.
+- **Leaving the drag** (any button): `hide-release` lowers the hands. The body lies where it was dragged (<= 10 cm),
+  its feet the same way. It never vanishes or floats.
+  - Drag hold: the grip change into `hide-drag-hold`, in place.
+  - Drag body again: starts from where he stands, with the path re-anchored on him. Root jump 0.
+- **Feed loop length:** if step 5 makes `feed` longer than 1.07 s (12.2), the call-count test reads the length from
+  `menagerieModelClips.json`, not a hard-coded 1.07.
+
+### 12.2 Step 5 (artist, fang-vampire): open rake, steady feed, seamless matched drag
+
+**Claw rake (`attack`): open hand, claws hooked.** Keep the re-keyed clip (head steady, feet fixed, hands apart; its
+gates stay).
+- Fingers open and spread **from the wind-up through contact to the end of the stroke**. Each finger's three joints
+  flex 15-40 deg (a raking hook, the tips curled toward the target). Never a fist, never flat.
+- Fingers fan out about 8-15 deg from each other; the thumb is out and opposed, not tucked.
+- From the game camera the striking hand reads as a spread claw, larger than a fist.
+- Recovery may relax the fingers (5-15 deg per joint) but never closes them.
+- Gate `handOpen` (art-pose.mjs): every frame 0.0-0.80 s of the striking hand, every finger joint in 15-40 deg, and
+  each fingertip >= 60% of the finger's length from the palm centre. Pass fixture: the new clip. Fail fixture: today's
+  fist.
+
+**Feed (`feed`, kneeling): an ongoing drink, not a stutter.**
+- Seamless: last frame = first (per joint <= 2 deg, root <= 1 cm). The mouth stays at the victim's neck the whole loop.
+- Rhythm, slow:
+  - each pull: shoulders rise 0.5-1 cm, head presses in 3-5 deg, a hand tightens;
+  - then a slower ease back.
+- Preferred: 2-3 pulls of different depth in one longer loop (2.2-3.3 s), so the repeat does not show. A single
+  1.07 s pull is accepted only if the step 6 recording of 30 s does not look mechanical.
+- `feed-kneel`'s last frame = `feed`'s first, and `feed`'s last frame = `feed-rise`'s first (5 deg / 3 cm, AS2).
+
+**Drag (`hide-drag`, `hide-drag-hold`).**
+- `hide-drag` clip length = its loop length, exactly. No trailing 0.033 s (today 1.30 s clip vs 1.267 s loop: the hitch).
+- Seam: per joint <= 2 deg, root <= 1 cm, grip midpoint <= 1 cm.
+- Stride matched to 1.0 m/s, so a planted foot slides <= 2 cm on the straights. Corners per 12.1, measured at step 3's
+  imported `DRAG_SPEED`.
+- Same seam rule for `hide-drag-hold` (2.40 s).
+- The F6 look stays: bent over the body, arms out to the wrists, a push and a shoulder tug each step, wings folded
+  and swaying, never through the arms or the victim.
+
+### 12.3 Step 7 (artist, `fangBeastClips.ts` both copies): bear wrists when reared
+
+- Reared (`standup` and its held pose): the forepaws **hang from bent wrists**.
+  - Wrist (metacarpus vs forearm) flexed 40-70 deg, paw and claws pointing down and slightly inward, toes a little
+    curled.
+  - Elbows soft (20-40 deg), forearms in front of the chest, paws about chest height and shoulder width apart.
+  - Never level, never flat like a shelf.
+- Same wrist flex in `drop`'s first frame, so the join stays within 2 deg.
+- Secondary motion with the sway: the paws swing +-3-5 deg at `BEAR_SWAY_S`, lagging the body by 0.3-0.5 s (they
+  dangle; they are not bolted to the forearms). The lag may live in the clip curves or the step 3 layer. If it adds
+  bones to the layer, it stays at 0 allocations, and the cto checks the bone count in the step 8 build.
+- Bear mesh unchanged. The curves are built once per page.
+
+### 12.4 Step 9 (artist, fang-soldier-axe): a real double-bitted battle axe
+
+**Shape (made in code, <= 320 tris, cto FB14).**
+- Two symmetric crescent bits, mirrored about the haft. Each bit flares from a narrow neck at the socket to a curved
+  edge:
+  - edge length 0.45-0.55 m along the haft direction;
+  - overall edge to edge 0.50-0.60 m.
+  - For the 1.86 m man the head is about the size of his torso (owner: "about as big as his torso and 2 sided").
+- Bit thickness: ~3 cm at the socket tapering to the edge. Bevel facets on both faces so the edge catches light.
+  A short top spike or cap is allowed; no beard, no single bit.
+- Haft 1.10-1.20 m. Ash/oak, dark brown, slightly oval. A leather wrap where each hand goes. Iron langets 15-20 cm
+  below the head; a small knob at the butt.
+- Material:
+  - Steel: worn grey-blue, metalness 1, roughness 0.5-0.65, darker pitting near the socket.
+  - Edge band: a bright ground edge 1.5-2.5 cm wide on each bit, roughness 0.25-0.35, lighter.
+  - Wood: roughness 0.7-0.8, grain darker where the hands go.
+  - Not plastic: no uniform shine, no flat grey. One material, one primitive per the soldier's existing rule.
+- Tris: report before/after per prop and the soldier total (<= 4,000, <= 932,112 B). Pay for the axe from the other
+  props or the body in the same build.
+
+**Grip (every frame of idle, walk, run, `attack_axe`).**
+- Two hands: the right hand at the butt (above the knob), the left hand a third of the way up.
+- The haft runs through both closed palms along the fist axis, fingers wrapped round it. Never through a wrist,
+  forearm or the palm's back.
+- Gate: haft centreline <= 2 cm from both palm centres in every frame, with pass/fail fixtures (fail = today's grip).
+
+**Carry (idle, walk, run): port arms.**
+- The haft slants across the front of the body, butt by the right hip, head up beside the left shoulder.
+- The bits' plane runs front-to-back, so the edges point forward and back, away from his head and body.
+- Clearance: the axe head >= 15 cm from his head and neck. Gate: >= 2 cm from ground, legs and torso, every frame.
+- Walk and run: the axe rides with the torso. A small bounce with each step (1-3 cm) and a slight lag on the swing,
+  not glued rigid.
+
+**Chop (`attack_axe`, the shoulder-fix stage, 2.0 s, contact 1.2-1.6 s unchanged).**
+- The swing shows a heavy head:
+  - wind-up: lifts high over the right shoulder, the top bit behind his head; the head never passes through his own
+    head, neck or back (>= 5 cm);
+  - the hips turn first, then the shoulders, then the arms;
+  - the head accelerates into contact and carries through past it, low and across;
+  - then a slower recovery to the carry.
+- The leading edge is in the swing plane: edge first, never the flat.
+- The longer haft must not move the contact frame (FB15). If it does, CA6 applies.
+
+### 12.5 Review plan (steps 4, 6, 8, 10; each reviewed in motion before its own deploy)
+
+Cost up front: each review is 3 views (side, front, game camera at 8 headings) x the clips listed. The held and drag
+takes are 30 s each. Drag and joins are A-then-B takes. Recorded locally (`art-motion.py --base http://localhost:5173`,
+muted), never against the live site. The owner sees each result live in the Menagerie after its deploy; he is never a
+gate before the next step.
+
+| Step | What I film | Joins (A then B, one take, `--lead`) |
+|---|---|---|
+| 4 (step 3) | Feed, Kneel to feed, Sleep, Lie, Sit, bear Stand up: each held 30 s (`--gait-seconds 30`). Drag body one full lap (~30 s) side + game camera at 8 headings. Drag hold 30 s. | drag -> Stand still, drag -> Feed, drag -> Drag hold, Drag body again after Stand still, feed -> attack, kneel -> feed, feed -> Stand still, held standup -> walk, held standup -> drop |
+| 6 (step 5) | Claw rake (+ frames around 0.35-0.80 s), Feed 30 s, Drag body lap, Drag hold 30 s, the drag loop seam frames | as step 4, plus attack -> Stand still |
+| 8 (step 7) | bear Stand up held 30 s (front + side + game), wrist frames at 0, 10, 20 s | held standup -> walk, held standup -> drop |
+| 10 (step 9) | soldier axe idle, walk, run, Axe chop (frames 1.0-1.8 s), 8 headings | idle -> chop, chop -> idle, walk -> run |
+
+Per clip I write the worst flaw, or "none visible" with the frames checked. A measured gate number beats my eye. A
+fault that shows from any one heading is a FAIL.
+
+### 12.6 Done means (checked on the gate table and my recordings)
+
+1. Feed and Kneel to feed stay kneeling 30 s: the drink pulses at a slow, uneven rhythm, the mouth stays on the neck,
+   with no rise, no pop and no visible loop seam.
+2. Sleep, lie, sit and the other states hold 30 s with no via played. Each leaves only through its own transition
+   clip.
+3. The reared bear stands 30 s: it breathes (chest 1-2 cm) and sways (+-2-3 deg) over planted hind feet, the head
+   steadier than the chest. It never drops by itself or freezes. The drop from any moment of the hold is clean.
+4. The bear's forepaws hang from wrists bent 40-70 deg, claws down, and dangle a beat behind the sway. Nothing reads
+   as flat or level from any heading.
+5. Drag body walks a full lap without stopping: no hitch at the loop. Planted feet slide <= 2 cm on straights and
+   corners (measured). Pulls and shoulder tugs are visible from the game camera.
+6. The dragged body trails at his hands: its far end on the ground, pitching with each pull, swinging a little wide
+   on corners and settling behind. It is never rigid, hovering or through the ground.
+7. Any button during the drag lets go through `hide-release`. The body stays where it lay (<= 10 cm). Drag body again
+   starts from where he stands. No root jump anywhere.
+8. Claw rake: the striking hand is a spread, hooked claw from wind-up to the end of the stroke (`handOpen` passes),
+   never a fist. Head steady, feet planted, as before.
+9. The axe is a double-bitted battle axe whose head is about the size of his torso, on a 1.1-1.2 m haft. It is worn
+   steel with a bright edge, not plastic or flat grey.
+10. Both hands close round the haft (right at the butt, left a third up) in every frame of idle, walk, run and chop.
+    Nothing goes through a wrist or forearm.
+11. At rest and on the move the edges point away from him, and the axe head clears his head, legs, torso and the
+    ground.
+12. The chop has weight: a high wind-up, hips first, the edge leading, a follow-through past contact, a slower
+    recovery. Contact timing is unchanged.
+13. Budgets: axe <= 320 tris, soldier <= 4,000 tris. Vampire game LOD <= 5,000 tris and the S3 caps; clips <= 30
+    keys/s. Both `art.lock` files are updated together. Credits are present for any CC0 piece.

@@ -294,6 +294,17 @@ rearing are checked at that join. Motion reviews film **A then B in one take**, 
 `get-up` started on his back while `sleep` lies on his side, and each clip passed alone. Beast transitions are code
 curves on the procedural rig, human ones Mixamo; each must still read at 2.5x (the game compresses owed transitions).
 
+## Held states and travelling loops (owner 2026-12-19)
+
+"feeding should be a state that goes on indefinitely like standing still or walking". In the Menagerie and the
+games, a state (feed, kneel, rear, sleep, lie, drag) holds until something else is asked. It keeps natural secondary
+motion while held (breath, sway, an uneven rhythm whose periods are not multiples of each other), never a frozen frame
+and never a loop that drops out and back. Loops are seamless (per joint <= 2 deg, root <= 1 cm, clip length = loop
+length). A travelling demo (a drag, a walk) moves the root at the clip's matched speed. Its corner radius follows the
+foot-slide limit: a planted foot drifts about `speed x foot offset x stance time / radius` in a turn, so a <= 2 cm
+slide needs ~3.5-4 m at 1 m/s, unless the turn pivots on the planted foot. The measured slide decides. First use:
+Of Fire and Fang brief, section 12.
+
 ## Judge from the game camera at every heading (owner 2026-12-19)
 
 "these aren't characters in a cut scene you only see from in front. the camera perspective is overhead and offset.
