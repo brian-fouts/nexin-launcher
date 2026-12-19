@@ -2422,6 +2422,20 @@ thrust FAIL fix=artist.** Local build of origin/main with `stage33-mm`, muted Ch
     - Recover to the guard by 1.0 s. Keep the tip below shoulder height throughout.
   - The pike flag lines ("level from the hip", "rear hand by the hip", "front foot steps in") are true and stay.
 
+**Pike thrust re-review (art-director, 2026-12-19, 95724a11, stage v40): PASS (pending owner motion check).** Local
+build with `stage33-mm`, muted Chrome, side/front/game, frames 0-1.13 s one by one. Evidence:
+`/Users/bfouts/nexin-review/f2b-soldier/ad-review-r6/`.
+- He chambers at about 0.15 s (rear hand back past the hip, head close in), then drives forward on the step. The
+  head runs out of the side frame by 0.27 s.
+  - Shaft-butt travel measured against his height: about 1.5 m. That fits the 1.56 m claim and the brief's 1.5 m
+    minimum.
+  - The shaft stays level at hip-to-waist height, the torso turns into the thrust (front view 0.33-0.53 s), and
+    he is back in a lowered guard by 1.0 s.
+- At the game camera the shaft visibly shoots forward along its line and comes back: it reads as a thrust, not
+  overhead.
+- Repeats: the end guard and the start guard differ by only a few degrees of shaft angle. No pop when it loops.
+- Worst flaw: the very wide, deep squat stance. It is acceptable for a braced pikeman.
+
 **Built (F2b round 4, artist, 2026-12-19, stage v32; not pinned).** Renders from the local page (art-motion.py):
 `/Users/bfouts/nexin-review/f2b-soldier/v32/{bow,sword,axe}/{side,front,game}/`.
 - Axe chop: re-keyed on one overhead arc.
