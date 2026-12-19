@@ -87,7 +87,12 @@ export function blendUnits(a: UnitRow[], b: UnitRow[], t: number): UnitRow[] {
 }
 
 /** Map metres (x east, y north) to scene axes (x east, y up, z south). */
-export const toScene = (x: number, y: number): [number, number] => [x, -y];
+/** Map (x, y) to scene (x, z). With `out` (a frame path's scratch pair) it is filled and returned: no allocation. */
+export function toScene(x: number, y: number, out?: [number, number]): [number, number] {
+  if (!out) return [x, -y];
+  out[0] = x; out[1] = -y;
+  return out;
+}
 /** A unit's facing (map degrees, ccw from east) as a three.js rotation.y for a model facing +z. */
 export const yawOf = (a: number) => { const r = (a * Math.PI) / 180; return Math.atan2(Math.cos(r), -Math.sin(r)); };
 

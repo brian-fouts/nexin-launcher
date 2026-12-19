@@ -42,6 +42,8 @@ const HF = MAP.height as HeightField;
 export const ground = (x: number, y: number) => groundAt(HF, WORLD, x, y);
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** A map point (x east, y north) at ground height + `up`, in scene axes. */
+/** draw()'s scratch for toScene (A1: one pair, reused every actor every frame). */
+const SCENE_XZ: [number, number] = [0, 0];
 const at = (x: number, y: number, up = 0) => { const [sx, sz] = toScene(x, y); return v3(sx, ground(x, y) + up, sz); };
 
 /** The ground chunks are also on this layer: the SH7 shadow-mask camera sees only them in its colour pass. */
@@ -944,7 +946,7 @@ export class FangScene {
       chopEase(a, chop ? CHOP_OUT.x - u.x : 0, chop ? CHOP_OUT.y - u.y : 0, dt);
       if (a.lie && (Math.abs(u.x - a.lie.x) > 0.05 || Math.abs(u.y - a.lie.y) > 0.05)) a.lie = undefined; // moved again
       const ux = u.x + a.ox + (a.lie?.ox ?? 0), uy = u.y + a.oy + (a.lie?.oy ?? 0);
-      const [sx, sz] = toScene(ux, uy);
+      const sp = toScene(ux, uy, SCENE_XZ), sx = sp[0], sz = sp[1]; // A1: the scratch pair, no [x, y] per actor
       if (!(Math.abs(sx - a.x) < 0.05 && Math.abs(sz - a.z) < 0.05)) { a.x = sx; a.z = sz; this.casters++; } // actors cast (SH8)
       a.root.position.set(sx, ground(ux, uy), sz);
       const tf = viewer.timeFactor ?? 1;

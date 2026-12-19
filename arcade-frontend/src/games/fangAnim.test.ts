@@ -137,6 +137,19 @@ describe("budgets (cto AG1, AG2; I2b)", () => {
     const block = scene.slice(scene.indexOf("      const tf = viewer.timeFactor ?? 1;"), scene.indexOf("      if (u.uid === viewer.uid && viewer.side === VAMPIRES)"));
     expect(block).toContain("animStep(a.fsm, a.gaps, this.frameNo");
     expect(block).not.toMatch(/new |`|=> |\.map\(|\.filter\(|\[\]/);
+    // cto advisory (AS4 PASS e596ccf4): the actor loop's map -> scene step fills a scratch pair, no [x, y] per actor
+    const loop = scene.slice(scene.indexOf("    for (const u of units) {\n      if (beastOf(u.kind)) continue;"), scene.indexOf("    if (this.drag.draw(units, dt, this.anchorOf))"));
+    expect(loop.length).toBeGreaterThan(1000);
+    expect(loop).toContain("toScene(ux, uy, SCENE_XZ)");
+    expect(loop).not.toMatch(/toScene\([^,()]+,[^,()]+\)/); // every toScene in the loop passes the scratch
+    expect(loop).not.toMatch(/const \[\w+, \w+\] = toScene/); // (destructuring would allocate an iterator)
+    const beasts: string = readFileSync(new URL("./fangBeastView.ts", import.meta.url), "utf8");
+    expect(beasts).toContain("toScene(u.x, u.y, SCENE_XZ)");
+    const { toScene } = await import("./fangLogic");
+    const pair: [number, number] = [0, 0];
+    expect(toScene(3, 4, pair)).toBe(pair);
+    expect(pair).toEqual([3, -4]);
+    expect(toScene(3, 4)).toEqual([3, -4]);
   });
 
   it("AG1: 60 units x 1000 frames of mixed rows <= 20 ms (prints; asserts 40 ms, I2b), best of 5", () => {

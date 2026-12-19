@@ -41,6 +41,7 @@ export function animateNow(ndc: THREE.Vector3, far2: number, acc: number): "off"
 type One = { kind: BeastKind; beast: Beast | null; last: THREE.Vector3; at: THREE.Vector3; v: THREE.Vector3; acc: number; seen: boolean; dead: boolean; fsm: AnimFsm; n: number };
 const NDC = new THREE.Vector3();
 const ZERO = new THREE.Vector3();
+const SCENE_XZ: [number, number] = [0, 0];
 
 export class FangBeastView {
   readonly group = new THREE.Group();
@@ -61,8 +62,8 @@ export class FangBeastView {
       o.seen = true;
       const b = o.beast;
       if (!b) continue;
-      const [sx, sz] = toScene(u.x, u.y);
-      const at = o.at.set(sx, this.ground(u.x, u.y), sz);
+      const sp = toScene(u.x, u.y, SCENE_XZ); // A1: scratch pair
+      const at = o.at.set(sp[0], this.ground(u.x, u.y), sp[1]);
       const look = beastLook(u, en);
       if (b.look !== look) b.set(look);
       o.acc += dt;
