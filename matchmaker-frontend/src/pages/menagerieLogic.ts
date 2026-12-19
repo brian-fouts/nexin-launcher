@@ -231,7 +231,7 @@ export const CHARACTERS: Creature[] = [
   // F11 (brief docs/art/of-fire-and-fang.md "## 11. F11"): the F9 body (Mixamo "Adam", bald, white beard, homespun
   // tunic) with the man's full clip set, working boots and a tufted beard hem.
   { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
-    review: ['new body: older bald man, soft uneven beard, working boots', 'legs stay full and straight in axe swing, build, butcher, mine', 'chop and mine: both hands on the haft, in front', 'carries walk forward, feet planted'], labels: FANG_WORK },
+    review: ['legs keep their shape when building, butchering, mining and swinging the axe', 'walks forward while carrying, no stepping in place', 'axe stays in hand, arm clear of head'], labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
     review: ['dress no longer clips through ground when filling bucket', 'dress stays above ground when kneeling or lying'], labels: FANG_WORK },
   // F2b (brief docs/art/of-fire-and-fang.md "### F2b", feedback f589127a + 10c7f47a): the owner-approved F2a-R body (Mixamo
