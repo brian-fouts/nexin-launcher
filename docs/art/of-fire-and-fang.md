@@ -4280,3 +4280,38 @@ Pin steps, one commit: pin both art.locks to these stages; add `feed-kneel`, `fe
 `menagerieModelClips.json` fang-vampire; move `PENDING_PIN`'s fang-vampire-s3 entry into `CHARACTERS` right after
 fang-vampire (and its tests back to CHARACTERS / the flagged list); flag fang-vampire with the review in "AS5 T3-T5
 built" above; delete POSE_ALLOW's rake entry; deploy matchmaker-frontend and arcade-frontend.
+
+#### Art-director review 2026-12-19: rake r3, T3-T5, W3a (own local build, muted Chrome, side/front/game)
+
+Evidence: `/Users/bfouts/nexin-review/fang-vampire/ad-review-r3/` (rake, trans, trans-sleep-then-getup,
+trans-feed-then-rise, s3; every clip, every view, all frames read).
+
+- **Claw rake (3029f1c8): PASS (pending owner).** Wide planted stance; the right arm winds up overhead (0.2-0.45 s),
+  rakes down across the body while the left arm flares out for balance (0.45-0.55), holds, recovers to idle by
+  1.3 s. Head stays on the line he faces through the whole strike in front and side (no nod, no tilt); feet do not
+  move 0-1.8 s in any view; hands stay well apart. No longer a joke: it reads as one vicious swipe. Worst flaw: the
+  follow-through is nearly frozen 0.53-0.80 s (frame change drops to ~1/8 of the strike's), a slight "pose" hold;
+  acceptable, the owner may ask for a shorter hold.
+- **T3 feed-kneel 0.70 s: PASS.** Front foot stays put, back knee lowers to the ground by ~0.5, hands reach the neck
+  0.47-0.67; then `feed` joins with no pop (Kneel -> Feed take). Worst flaw: none visible, 0-0.70 s checked.
+- **T4 feed-rise 0.80 s: PASS.** Hands leave the neck first, pushes off the front knee, upright at ~0.53, small settle;
+  joins idle clean (Feed -> Rise take). Worst flaw: none visible, 0-0.80 s checked.
+- **T5 get-up re-cut: PASS.** Sleep -> Get up take: starts on the curled sleep pose (frame 0 identical), rolls onto
+  his back and elbows 0.07-0.4 (fast but continuous: frame change 140 vs 126/113 around it, no spike), sits, plants
+  feet, crouch at 1.13, standing at 1.47, settles onto idle. The old side -> sit -> fall-back pop is gone. Worst flaw:
+  the uncurl is brisk (~0.3 s from ball to sitting); in character for a vampire, not a defect.
+- **Lie-down end 8.9 cm high: a real defect in `lie-down`, fix it there (artist, at the pin).** Side frames show
+  lie-down's last pose hovering: the shadow under the boots and hip is detached, while `sleep` frame 0 lies on the
+  ground. Fix: ease the Hips translation down 8.9 cm over lie-down's last ~0.4 s so its last frame equals `sleep`
+  frame 0 exactly (0.0 cm / 0.0 deg, as the T-joins), check no foot, knee or elbow goes below the floor. Then
+  lie-down -> get-up and lie-down -> sleep are both seamless and the graph need not depend on routing through sleep.
+  Do not hide it with a longer crossfade.
+- **W3a wings look (fang-vampire-s3, f20e65d8): PASS (pending owner look checkpoint).** Same man: face, clothes,
+  pale hands, hunched gait unchanged; wings sit on the rest fold, wrist peaks about head-top height, tips at the
+  ankles, both lit with the bone edge visible in moonlight; game camera reads "the winged one" (silhouette far over
+  1.3x S1). Idle: slow stir, one wrist lifts ~4 frames and settles at ~2.2 s (smooth, no pop). Walk: wrist peaks bob
+  every step (measured front view ±4-5 px, ~±2.5 cm) trailing the shoulders; run: wider bob (±12 px) with the two
+  wings swinging out of phase. No clipping through arms, head or ground seen. Worst flaw: side view walk/run, the
+  hunch tips the wing arches forward so his head peers out of a hood of wing (0-3 s), and from the front the fold is
+  a half-open fan ~2.5x his width rather than a tight fold; that is `vampire-demon`'s approved rest fold, so it is
+  the owner's W3a call (fold height, width), not a fail.
