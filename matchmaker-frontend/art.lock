@@ -26,6 +26,7 @@
 #   f74109a7030206f50eaa29ae768250c80eb805a74f1a8bafa5b8a658456ad406  characters/fang-soldier.glb
 #   25d4d89074c8139c4d02488aea74353233c2028197e35c1ec203c3bf8dfbece2  characters/fang-vampire.glb
 #   b835ea3f2a78773cf85a189e33cf8ea1c0419fa8526c3559016e41906120bd3c  characters/fang-worker-girl.glb
+#   df5a6481eb359e83b3805487e92868e5d3fe8cde139ca362f82dc6239af670f6  characters/fang-worker-recast.glb
 #   2a798a0957c07f73fff01039a5efdb682c86512cb387e6f9cbc22e9f74ab44ea  characters/fang-worker.glb
 #   66822bc38b2c55b7c8b06b08d593e3d78ec19e2711579c010d38255161dcf1fd  characters/fire-dragon.glb
 #   1dec2f7cdb07ce7afcbb013f4e9cfd034aad9bcae0f8cb668a8b53f9b07197a5  characters/flesh-golem.glb
@@ -39,6 +40,7 @@
 #   1fade25d650196f3a038e16cf07e1406c54908ae7cd1193b5024b7bf736387b3  characters/game/fang-soldier.glb
 #   4b0393c6c6c5f56073b78ddd6e83715e7acd67fff4236bf08d92c9527d7186e9  characters/game/fang-vampire.glb
 #   a0c085ad7660d5bc8acd89dce682a4f67289d646f4110ae69c834d73b05e79d4  characters/game/fang-worker-girl.glb
+#   03629eba772a6b7e331581f5ff638221d3f54075348febcaba447e5d6655101e  characters/game/fang-worker-recast.glb
 #   c3cd4e46e1f7dde396282ce4b0d1afb1496f455f16bd27eb6da6cd0c9b49e184  characters/game/fang-worker.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   49665089c4dc402516638c269ca2181cee024ed950551b46f042fc475f024907  characters/game/flesh-golem.glb
@@ -101,4 +103,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:86cc55e22edbc1e3c27ae64227d857102ce246c2db22dfbf6bc7d93328053e73
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:ad4842eb85997fb9b4e7158925ed1a3b885f147872f6a435fcbe885245eac539
