@@ -176,7 +176,6 @@ def test_the_next_bucket_is_built_time_sliced_and_a_switch_is_a_lookup():
 
 # --- T1 counter (SH4: <= 1 ms median, <= 3 ms p99 on a Pi; Mac ~3x faster) -------------------------------------------
 @pytest.mark.parametrize("share", [0.01, 0.25, 0.5, 0.97])
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: shade work p99 over 2 ms with in-world buildings", strict=False)
 def test_shade_work_a_tick_at_max_load_with_young_vampires(share):
     g = max_load()
     at_share(g, share)
@@ -274,7 +273,6 @@ def test_a_young_vampire_cannot_walk_into_the_sun():
 
 
 @pytest.mark.parametrize("share", [0.1, 0.5, 0.85])
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: shade retreat crosses 2 sunlit cells at 0.85 on the denser map", strict=False)
 def test_a_young_vampire_caught_by_moving_shade_retreats_through_shade_only(share):
     g = at_share(game(), share)
     x, y = edge_cell(g, 1)
