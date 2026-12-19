@@ -30,6 +30,9 @@ export const PLANT_HEIGHT = 0.03
  * (last joint plus one bone) is within nearTol m of its thigh bone (UpLeg -> Leg; thigh radius ~0.11 + 5 cm), lying on
  * the body, never raked out onto the floor; fwdDeg: seen from the side, root -> tip never points more than fwdDeg
  * forward of the thigh on any frame (hangs and trails, no bristles). Files without String joints are not judged.
+ * handsApart (owner 2026-12-19, the Vampire's Stand still: "the hands are crossed for some reason"): on every frame the
+ * left hand stays on the left of the right hand across the body (measured along the shoulder line LeftArm -> RightArm
+ * from its midpoint, i.e. relative to the spine) and the hands are at least minSep shoulder widths apart along it.
  */
 export const POSE = {
   mummy: {
@@ -46,6 +49,17 @@ export const POSE = {
   // CTF live check 112e2600 (89006b01): the strafes' cloak trails behind-opposite the move, never into it (run_left's
   // hem pointed 114-144 deg off behind the move, i.e. into it; the brief and the run_right re-bake: within 45 deg).
   // Floor: not judged here (the die clip's gun and cloak lie on the floor).
+  // owner 2026-12-19: the Vampire's Stand still crossed its forearms and clawed hands in front of the waist. Relaxed
+  // arms at the sides in idle and the gaits (run: the swing comes inward, never across). Floor not judged (die, sleep).
+  'fang-vampire': {
+    floor: -1,
+    idle: 'idle',
+    clips: {
+      idle: { handsApart: { minSep: 0.8 } },
+      walk: { handsApart: { minSep: 0.8 } },
+      run: { handsApart: { minSep: 0.25 } },
+    },
+  },
   gunner: {
     floor: -1,
     idle: 'idle',
@@ -312,6 +326,25 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
         if (R.fwdDeg !== undefined && fwd > R.fwdDeg) fail('pose-strings', clip.name, `${sd} points ${fwd.toFixed(0)} deg forward of the thigh, want <= ${R.fwdDeg} (juts forward like bristles)`)
       }
     }
+    // the hands never cross and stay apart (handsApart), along the shoulder line from its midpoint
+    if (r.handsApart) {
+      const L = model.byBone.LeftArm, R = model.byBone.RightArm
+      if (L === undefined || R === undefined) fail('pose-hands-apart', clip.name, 'no LeftArm/RightArm joints in the skin')
+      else {
+        let crossed = 0, worst = { s: Infinity }
+        for (const t of frameTimes(clip.seconds)) {
+          const w = pose(model, clip, t), la = pos(w[L]), ra = pos(w[R]), lat = la.map((x, i) => x - ra[i]), sw = Math.hypot(...lat) || 1
+          const mid = la.map((x, i) => (x + ra[i]) / 2), along = (p) => p.reduce((a, x, i) => a + (x - mid[i]) * lat[i], 0) / sw
+          const s = (along(pos(w[model.byBone.LeftHand])) - along(pos(w[model.byBone.RightHand]))) / sw
+          if (s <= 0) crossed++
+          if (s < worst.s) worst = { s, t }
+        }
+        const n = frameTimes(clip.seconds).length
+        if (worst.s < r.handsApart.minSep) fail('pose-hands-apart', clip.name, crossed
+          ? `the hands cross on ${crossed}/${n} frames (worst t ${f2(worst.t)} s: left hand ${f2(-worst.s)} shoulder widths right of the right hand)`
+          : `the hands come ${f2(worst.s)} shoulder widths apart (t ${f2(worst.t)} s), want >= ${r.handsApart.minSep}`)
+      }
+    }
     // M2: the last frame blends into idle frame 0
     if (r.endLikeIdle) {
       if (!idle0) fail('pose-end-idle', clip.name, `no ${rules.idle} clip to compare the last frame with`)
@@ -351,9 +384,10 @@ export function checkModelPose(dir, id, rules = POSE[id], { present = false } = 
   return { lines, failed }
 }
 
-/** Models whose POSE rules gate the art build (scripts/art-image.sh): the Gunner (89006b01 round 3: the strafe hem).
+/** Models whose POSE rules gate the art build (scripts/art-image.sh): the Gunner (89006b01 round 3: the strafe hem),
+ *  the Vampire (hands apart in idle and the gaits, owner 2026-12-19).
  *  The mummy stays a by-hand check (see the 2a note in scripts/tests/test_art_image.sh). */
-export const POSE_GATE = ['gunner']
+export const POSE_GATE = ['gunner', 'fang-vampire']
 /** The art build's pose gate: each POSE_GATE model that has a file in the folder (full or game LOD) is checked on the
  *  files present, so a regression blocks the image. */
 export function checkFolderPoses(dir, ids = POSE_GATE) {

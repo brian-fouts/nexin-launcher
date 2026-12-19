@@ -3109,3 +3109,20 @@ Nothing. (S1-S3 use one shared look per stage; turned L1-L2 vampires use S1 afte
 11. Budgets of 8.4 met (art-check and art-budget output in the report); /credits lines updated per 8.2.
 12. Menagerie `fang-vampire-s2` and `-s3` live with every button and their `review:` flags. Verdict at best
     `RESULT: PASS (pending owner motion check)`.
+
+### Vampire arms: relaxed at the sides (owner 2026-12-19, built)
+
+Owner, on the Menagerie Vampire's Stand still: "the hands are crossed for some reason". The idle crossed the forearms
+in front of the waist on every frame (left hand 0.6 shoulder widths right of the right); the run crossed on 9 of 20
+frames. Built (artist): `characters/fang-vampire.glb` + `characters/game/fang-vampire.glb` (matchmaker; the arcade gets
+the game LOD), only these channels changed:
+- `idle`: `mixamorig:LeftArm`, `RightArm`, `LeftForeArm`, `RightForeArm` rotation, one constant local delta per bone
+  (keys keep their own sway): upper arms hang down and a little out, forearms down and a little forward. Hands
+  +-0.7 shoulder widths out at hip height, 1.23 apart at the closest frame; elbow flex 55 -> 33 deg.
+- `run`: `LeftArm`, `RightArm` rotation, 28 deg outward about the chest's forward axis (forearms untouched): the swing
+  comes in toward the body, never across (closest 0.36 shoulder widths).
+- Unchanged: walk (never crossed, 1.56 apart), every attack, feed, hide-*, burn, hit, die, lie-down, sleep, get-up,
+  and all Hips, Spine, leg, hand and finger tracks. Measured but left (F6 owns the vampire's drag/hide clips; these
+  are not idle or gait): hide-cover and die cross by intent of the clip (face cover, fall), get-up/lie-down briefly.
+- Gate: `scripts/art-pose.mjs` POSE `fang-vampire` handsApart (idle/walk >= 0.8, run >= 0.25 shoulder widths, never
+  crossed), in `POSE_GATE` so the art build blocks a regression. Tools and stages: `~/nexin-art-work/fang/vampire/arms`.

@@ -268,6 +268,19 @@ mkdir -p "$T/fx/pose-hem-game/characters/game" && cp "$T/fx/pose-hem-into/charac
 out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-hem-game"); check "pose gate: a game-LOD-only folder (arcade) is checked too" 1 $?
 has "pose gate: the missing full model is skipped, not failed" "skip     characters/gunner.glb" "$out"
 mkdir -p "$T/fx/pose-none"; node "$CHECK" --clip-pose --all "$T/fx/pose-none" > /dev/null; check "pose gate: a folder with no gated model passes" 0 $?
+# owner 2026-12-19, the Vampire's Stand still: "the hands are crossed for some reason" (handsApart, gated)
+node "$FX" "$T/fx/pose-apart-pass" pose-apart-pass fang-vampire; node "$CHECK" --clip-pose --all "$T/fx/pose-apart-pass" > /dev/null
+check "pose gate: a vampire with its hands apart in idle, walk and run passes" 0 $?
+node "$FX" "$T/fx/pose-apart-crossed" pose-apart-crossed fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-apart-crossed"); code=$?
+check "pose gate: the art build fails crossed hands in idle" 1 "$code"
+has "pose: crossed hands are named, with the frame count" "x pose-hands-apart: idle: the hands cross on " "$out"
+[[ $(grep -c "x pose-hands-apart" <<< "$out") == 1 ]]; check "pose: only the full model's idle fails (the game LOD fixture has no idle)" 0 $?
+node "$FX" "$T/fx/pose-apart-close" pose-apart-close fang-vampire; out=$(node "$CHECK" --clip-pose fang-vampire "$T/fx/pose-apart-close"); code=$?
+check "pose: hands too close (not crossed) fail" 1 "$code"
+has "pose: ...with the separation in shoulder widths" "x pose-hands-apart: idle: the hands come 0.44 shoulder widths apart" "$out"
+node "$FX" "$T/fx/pose-apart-no-arms" pose-apart-no-arms fang-vampire; out=$(node "$CHECK" --clip-pose fang-vampire "$T/fx/pose-apart-no-arms"); code=$?
+check "pose: no shoulder joints fails" 1 "$code"
+has "pose: ...and says why" "no LeftArm/RightArm joints in the skin" "$out"
 node "$CHECK" --clip-pose --all "$T/fx/pose-pass" > /dev/null; check "pose gate: the mummy is not gated (by-hand check)" 0 $?
 has "pose gate: art-image.sh runs it" 'art-check.mjs" --clip-pose --all' "$(cat "$DIR/art-image.sh")"
 node "$CHECK" --clip-pose nobody "$T/fx/pose-pass" > /dev/null; check "pose: a model with no rules is a usage error" 2 $?
