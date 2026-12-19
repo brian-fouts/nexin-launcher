@@ -19,7 +19,7 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Real recorded sounds in every game',
       'New game: Of Fire and Fang',
-      'Menagerie: vampire, wraith, boar, archer arrows',
+      'Menagerie: pause button, vampire, wraith, boar, arrows',
       'Sounds page to hear and review',
       'Terrain: Fang woods, day to night',
     ],
