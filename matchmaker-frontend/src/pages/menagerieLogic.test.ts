@@ -497,7 +497,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-sword')!.labels).toMatchObject({ guard: 'Guard' })
     expect(CHARACTERS.some((c) => c.id === 'fang-soldier-recast' || c.model === 'fang-soldier-recast')).toBe(false) // F2a checkpoint deleted
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review!.join(' ')).toMatch(/beard.*boots.*legs/)
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review!.join(' ')).toMatch(/legs.*carrying.*axe/)
     // F8-H (owner 2026-12-19): the girl's review note names what changed, in plain bullets
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual(['dress no longer clips through ground when filling bucket', 'dress stays above ground when kneeling or lying'])
     expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-vampire-s3'])
