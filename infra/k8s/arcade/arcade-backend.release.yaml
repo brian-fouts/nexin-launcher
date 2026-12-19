@@ -22,6 +22,8 @@ spec:
   template:
     metadata:
       labels: { app: arcade-backend, release: "__TAG__" }
+      # game-loop timing (arcade/metrics.py, docs/monitoring.md): Prometheus scrapes the pod; no Service/Ingress for it
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9102" }
     spec:
       # Games live in memory. A release is only stopped once it is empty, or as the oldest of 4 (deploy.sh logs
       # the sessions that ends), so no long grace period: there is never a wall-clock drain limit.
@@ -37,6 +39,7 @@ spec:
           image: __IMAGE__:__TAG__
           ports:
             - { containerPort: 8030, name: http }
+            - { containerPort: 9102, name: metrics }
           env:
             - { name: DEBUG, value: "false" }
             - { name: ALLOWED_HOSTS, value: "arcade.loki-console.com,arcade-backend-__TAG__,arcade-backend-__TAG__.arcade,arcade-backend-__TAG__.arcade.svc,localhost" }
@@ -47,6 +50,7 @@ spec:
             - { name: NEXIN_RELEASE, value: "__TAG__" }
             - { name: NEXIN_RELEASE_FILE, value: /etc/nexin-release/current }
             - { name: NEXIN_STATUS_FILE, value: /tmp/nexin-status.json }
+            - { name: METRICS_PORT, value: "9102" }
           envFrom:
             - secretRef: { name: arcade-backend-secret }
           volumeMounts:

@@ -6,5 +6,6 @@ class ArcadeConfig(AppConfig):
     name = "arcade"
 
     def ready(self):
-        from . import nexin
+        from . import metrics, nexin
         nexin.start_if_configured()
+        metrics.start_if_configured()

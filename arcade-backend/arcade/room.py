@@ -26,7 +26,7 @@ import time
 
 from nexin_game.server import layout_for
 
-from . import catalog
+from . import catalog, metrics
 
 log = logging.getLogger(__name__)
 match_log = logging.getLogger("arcade.matchlog")
@@ -83,6 +83,7 @@ class Room:
         # the launcher lobby's lineup: [{team, seat, identity_id, name} | {team, seat, bot: true}] (SDK Session.lineup)
         self.lineup = list(getattr(session, "lineup", None) or [])
         self.game = spec.game_class()(session.settings or {}, self.rng)
+        self.bot_timer = metrics.BotTimer(self.game)  # before seating: bots added from here on are timed too
         if self.lineup:
             self._seat_lineup()
 
@@ -365,14 +366,20 @@ class Room:
 
     async def broadcast(self):
         fx, self.game.fx = self.game.fx, []
+        t0 = time.perf_counter()
         for consumer in list(self.sockets):
             await self._send(consumer, fx)
+        if self.sockets:
+            metrics.SEND.labels(self.spec.slug).observe(time.perf_counter() - t0)
         self.dirty = False
 
     def tick(self, dt: float) -> None:
         """One simulation step (also used directly by tests)."""
         if self.phase == "playing":
+            t0 = time.perf_counter()
             self.game.step(dt)
+            metrics.TICK.labels(self.spec.slug).observe(time.perf_counter() - t0)
+            metrics.BOT.labels(self.spec.slug).observe(self.bot_timer.take())
             if self.game.result and self.phase != "ended":
                 self.phase, self.result = "ended", self.game.result
                 self.ended_at = self.clock()
@@ -428,6 +435,8 @@ class Room:
         nxt = loop.time()
         try:
             while True:
+                # how late this turn woke up: the event loop was busy (this or another room's tick, a send)
+                metrics.LAG.labels(self.spec.slug).observe(max(0.0, loop.time() - nxt))
                 dt = 1.0 / getattr(self.game, "TICK", 30)
                 if self.phase == "playing":
                     self.tick(dt)

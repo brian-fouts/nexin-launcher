@@ -59,6 +59,30 @@ ts("HTTP latency p95 by service (Traefik)",
 ts("Requests per second by service (Traefik)", "Incoming HTTP requests and WebSocket opens per backend.",
    [('sum by (service) (rate(traefik_service_requests_total[1m]))', "{{service}}")], "reqps", 12)
 y += 8
+row("Arcade game loop (app metrics, arcade-backend)")
+ts("Loop lag p95 by game (s)",
+   "How late each room's loop wakes up. All rooms in one arcade pod share one Python thread, so a slow tick anywhere "
+   "delays every room in that pod. Above the red line (33 ms = one tick) players feel it.",
+   [('histogram_quantile(0.95, sum by (le, game) (rate(arcade_loop_lag_seconds_bucket[1m])))', "{{game}}")],
+   "s", 0, threshold=0.033)
+ts("Where arcade CPU goes (cores, all pods)",
+   "Time spent per second in bot brains, the rest of the simulation and sending views. Bots near the top of the "
+   "stack while lag rises = the bots are the cost. 1.0 = one pod's whole core.",
+   [('sum(rate(arcade_bot_seconds_sum[1m]))', "bots thinking"),
+    ('sum(rate(arcade_tick_seconds_sum[1m])) - sum(rate(arcade_bot_seconds_sum[1m]))', "rest of simulation"),
+    ('sum(rate(arcade_broadcast_seconds_sum[1m]))', "sending views")],
+   "none", 12, stack=True, threshold=1)
+y += 8
+ts("Bot thinking per game (cores)", "Seconds per second spent in bot brains, per game and pod.",
+   [('sum by (game, pod) (rate(arcade_bot_seconds_sum[1m]))', "{{game}} {{pod}}")], "none", 0)
+ts("Tick time p95 by game (s)", "One simulation step, bots included. Over 33 ms the game can't keep 30 ticks a second.",
+   [('histogram_quantile(0.95, sum by (le, game) (rate(arcade_tick_seconds_bucket[1m])))', "{{game}}")],
+   "s", 12, threshold=0.033)
+y += 8
+ts("Live bots and humans by game", "Bots and connected humans in playing rooms.",
+   [('sum by (game) (arcade_bots)', "{{game}} bots"), ('sum by (game) (arcade_humans_connected)', "{{game}} humans")],
+   "none", 0, w=24)
+y += 8
 row("Nodes")
 ts("Node CPU busy (%)", "All cores of the node together. Pi 5 = 4 cores.",
    [('100 * (1 - avg by (node) (rate(node_cpu_seconds_total{mode="idle"}[1m])))', "{{node}}")],

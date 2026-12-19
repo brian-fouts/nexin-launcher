@@ -1,0 +1,108 @@
+"""Game-loop timing for Prometheus (docs/monitoring.md, owner 2026-12-19: prove whether the bots' AI causes lag).
+
+Per game (label `game` = catalog slug):
+  arcade_tick_seconds        one simulation step (game.step), bots included
+  arcade_bot_seconds         the part of that step spent in bot brains (_bot, _brain, creature_ai)
+  arcade_broadcast_seconds   building and sending every socket's view once
+  arcade_loop_lag_seconds    how late a room's loop turn woke up. All rooms of a release share one Python thread, so
+                             a slow tick anywhere makes every room in that pod late: this is the lag players feel.
+  arcade_rooms / arcade_bots / arcade_humans_connected   live counts, read from room.ROOMS at scrape time
+
+Served on METRICS_PORT (set only in the cluster; no Ingress routes it, Prometheus scrapes the pod directly)."""
+import functools
+import logging
+import os
+import time
+
+from prometheus_client import REGISTRY, Histogram, start_http_server
+from prometheus_client.core import GaugeMetricFamily
+
+log = logging.getLogger(__name__)
+
+# 30 ticks a second = 33 ms a tick: buckets resolve both "fine" (< 5 ms) and "the loop can't keep up" (> 33 ms)
+BUCKETS = (0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.033, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5)
+TICK = Histogram("arcade_tick_seconds", "Wall time of one simulation step (game.step), bots included", ["game"],
+                 buckets=BUCKETS)
+BOT = Histogram("arcade_bot_seconds", "Wall time bots spent thinking in one simulation step", ["game"],
+                buckets=BUCKETS)
+SEND = Histogram("arcade_broadcast_seconds", "Wall time to build and send every socket's view once", ["game"],
+                 buckets=BUCKETS)
+LAG = Histogram("arcade_loop_lag_seconds", "How late a room's loop turn started after its scheduled time", ["game"],
+                buckets=BUCKETS)
+
+# the methods games run their bots through (bounty, castle, bling, chonk, flintlock, skimmer, fang: _bot; een: _brain;
+# fang's wild creatures: creature_ai)
+BOT_METHODS = ("_bot", "_brain", "creature_ai")
+
+
+class BotTimer:
+    """Wraps a game instance's bot methods and adds up the time spent in them. Nested calls (a bot brain calling
+    another) count once. `take()` returns the time since the last take and resets it."""
+
+    def __init__(self, game):
+        self.spent = 0.0
+        self._inside = False
+        for name in BOT_METHODS:
+            fn = getattr(game, name, None)
+            if callable(fn):
+                setattr(game, name, self._wrap(fn))
+
+    def _wrap(self, fn):
+        @functools.wraps(fn)
+        def timed(*args, **kwargs):
+            if self._inside:
+                return fn(*args, **kwargs)
+            self._inside = True
+            t0 = time.perf_counter()
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                self.spent += time.perf_counter() - t0
+                self._inside = False
+        return timed
+
+    def take(self) -> float:
+        s, self.spent = self.spent, 0.0
+        return s
+
+
+class LiveCollector:
+    """Room, bot and human counts per game, read from the live rooms at scrape time (nothing to keep in sync)."""
+
+    def collect(self):
+        from .room import ROOMS
+        rooms = GaugeMetricFamily("arcade_rooms", "Live rooms by game and phase", labels=["game", "phase"])
+        bots = GaugeMetricFamily("arcade_bots", "Bots in playing rooms", labels=["game"])
+        humans = GaugeMetricFamily("arcade_humans_connected", "Humans connected to playing rooms", labels=["game"])
+        by_phase, nbots, nhumans = {}, {}, {}
+        for r in list(ROOMS.values()):
+            g = r.spec.slug
+            by_phase[(g, r.phase)] = by_phase.get((g, r.phase), 0) + 1
+            if r.phase == "playing":
+                nbots[g] = nbots.get(g, 0) + len(getattr(r.game, "bots", ()))
+                nhumans[g] = nhumans.get(g, 0) + len(r.humans_connected())
+        for (g, p), n in sorted(by_phase.items()):
+            rooms.add_metric([g, p], n)
+        for g, n in sorted(nbots.items()):
+            bots.add_metric([g], n)
+        for g, n in sorted(nhumans.items()):
+            humans.add_metric([g], n)
+        yield rooms
+        yield bots
+        yield humans
+
+
+_started = False
+
+
+def start_if_configured() -> bool:
+    """Serve /metrics on METRICS_PORT once per process. False (and nothing served) when it isn't set (tests, local)."""
+    global _started
+    port = os.environ.get("METRICS_PORT")
+    if _started or not port:
+        return False
+    REGISTRY.register(LiveCollector())
+    start_http_server(int(port))
+    _started = True
+    log.info("metrics on :%s/metrics", port)
+    return True

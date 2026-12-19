@@ -110,6 +110,10 @@ check "monitoring: dashboard JSON matches make_dashboard.py" "" "$(cat "$T/dash"
 check "monitoring: every dashboard query uses the provisioned datasource" "prometheus" \
   "$(jq -r '[.panels[] | select(.type != "row") | .datasource.uid] | unique | join(" ")' "$K/monitoring/grafana/nexin-load.json")"
 
+check "monitoring: arcade-backend releases serve game-loop metrics on 9102 for Prometheus (not routed)" "true 9102 9102 9102" \
+  "$(ruby -ryaml -rjson -e 'd = YAML.load_stream(File.read(ARGV[0])).find { |x| x && x["kind"] == "Deployment" }["spec"]["template"]; c = d["spec"]["containers"][0]; puts [d["metadata"]["annotations"]["prometheus.io/scrape"], d["metadata"]["annotations"]["prometheus.io/port"], c["ports"].find { |p| p["name"] == "metrics" }["containerPort"], c["env"].find { |e| e["name"] == "METRICS_PORT" }["value"]].join(" ")' "$K/arcade/arcade-backend.release.yaml")"
+check "monitoring: no Ingress routes a metrics port" "" "$(q '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.backend.service.port.number == 9102 or .backend.service.port.name == "metrics") | .path')"
+
 # --- refresh.sh with fake aws/curl: creates the Secret when missing, updates it otherwise
 mkdir -p "$T/bin" "$T/sa"; echo tok > "$T/sa/token"; : > "$T/sa/ca.crt"
 printf '#!/bin/sh\necho PW123\n' > "$T/bin/aws"

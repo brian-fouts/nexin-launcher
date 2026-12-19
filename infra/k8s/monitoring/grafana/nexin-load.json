@@ -310,7 +310,7 @@
   },
   {
    "type": "row",
-   "title": "Nodes",
+   "title": "Arcade game loop (app metrics, arcade-backend)",
    "collapsed": false,
    "gridPos": {
     "x": 0,
@@ -323,8 +323,8 @@
   },
   {
    "type": "timeseries",
-   "title": "Node CPU busy (%)",
-   "description": "All cores of the node together. Pi 5 = 4 cores.",
+   "title": "Loop lag p95 by game (s)",
+   "description": "How late each room's loop wakes up. All rooms in one arcade pod share one Python thread, so a slow tick anywhere delays every room in that pod. Above the red line (33 ms = one tick) players feel it.",
    "id": 7,
    "datasource": {
     "type": "prometheus",
@@ -333,6 +333,347 @@
    "gridPos": {
     "x": 0,
     "y": 18,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      },
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 0.033
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "max",
+      "mean"
+     ],
+     "sortBy": "Max",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "histogram_quantile(0.95, sum by (le, game) (rate(arcade_loop_lag_seconds_bucket[1m])))",
+     "legendFormat": "{{game}}"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Where arcade CPU goes (cores, all pods)",
+   "description": "Time spent per second in bot brains, the rest of the simulation and sending views. Bots near the top of the stack while lag rises = the bots are the cost. 1.0 = one pod's whole core.",
+   "id": 8,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 18,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "normal"
+      },
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "max",
+      "mean"
+     ],
+     "sortBy": "Max",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(rate(arcade_bot_seconds_sum[1m]))",
+     "legendFormat": "bots thinking"
+    },
+    {
+     "refId": "B",
+     "expr": "sum(rate(arcade_tick_seconds_sum[1m])) - sum(rate(arcade_bot_seconds_sum[1m]))",
+     "legendFormat": "rest of simulation"
+    },
+    {
+     "refId": "C",
+     "expr": "sum(rate(arcade_broadcast_seconds_sum[1m]))",
+     "legendFormat": "sending views"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Bot thinking per game (cores)",
+   "description": "Seconds per second spent in bot brains, per game and pod.",
+   "id": 9,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 26,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "max",
+      "mean"
+     ],
+     "sortBy": "Max",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (game, pod) (rate(arcade_bot_seconds_sum[1m]))",
+     "legendFormat": "{{game}} {{pod}}"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Tick time p95 by game (s)",
+   "description": "One simulation step, bots included. Over 33 ms the game can't keep 30 ticks a second.",
+   "id": 10,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 26,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      },
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 0.033
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "max",
+      "mean"
+     ],
+     "sortBy": "Max",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "histogram_quantile(0.95, sum by (le, game) (rate(arcade_tick_seconds_bucket[1m])))",
+     "legendFormat": "{{game}}"
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Live bots and humans by game",
+   "description": "Bots and connected humans in playing rooms.",
+   "id": 11,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 34,
+    "w": 24,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10,
+      "showPoints": "never",
+      "stacking": {
+       "mode": "none"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "max",
+      "mean"
+     ],
+     "sortBy": "Max",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (game) (arcade_bots)",
+     "legendFormat": "{{game}} bots"
+    },
+    {
+     "refId": "B",
+     "expr": "sum by (game) (arcade_humans_connected)",
+     "legendFormat": "{{game}} humans"
+    }
+   ]
+  },
+  {
+   "type": "row",
+   "title": "Nodes",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 42,
+    "w": 24,
+    "h": 1
+   },
+   "id": 12,
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Node CPU busy (%)",
+   "description": "All cores of the node together. Pi 5 = 4 cores.",
+   "id": 13,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 43,
     "w": 12,
     "h": 8
    },
@@ -395,14 +736,14 @@
    "type": "timeseries",
    "title": "Busiest single core per node (%)",
    "description": "The hottest core: one saturated core is what a pegged Python process looks like from the node's side.",
-   "id": 8,
+   "id": 14,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 12,
-    "y": 18,
+    "y": 43,
     "w": 12,
     "h": 8
    },
@@ -465,14 +806,14 @@
    "type": "timeseries",
    "title": "SoC temperature (°C)",
    "description": "A Pi 5 starts slowing its CPU clock at 80 °C (and on low supply voltage), which also adds latency.",
-   "id": 9,
+   "id": 15,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 0,
-    "y": 26,
+    "y": 51,
     "w": 12,
     "h": 8
    },
@@ -534,14 +875,14 @@
    "type": "timeseries",
    "title": "CPU clock (GHz)",
    "description": "Falls when the node throttles itself for heat or power. Pi 5 full speed = 2.4 GHz.",
-   "id": 10,
+   "id": 16,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 12,
-    "y": 26,
+    "y": 51,
     "w": 12,
     "h": 8
    },
@@ -589,25 +930,25 @@
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 34,
+    "y": 59,
     "w": 24,
     "h": 1
    },
-   "id": 11,
+   "id": 17,
    "panels": []
   },
   {
    "type": "timeseries",
    "title": "Memory per pod",
    "description": "Working set (what the memory limit is checked against).",
-   "id": 12,
+   "id": 18,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 0,
-    "y": 35,
+    "y": 60,
     "w": 12,
     "h": 8
    },
@@ -653,14 +994,14 @@
    "type": "timeseries",
    "title": "Container restarts (last 15 min)",
    "description": "OOM kills and crashes show up here.",
-   "id": 13,
+   "id": 19,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
     "x": 12,
-    "y": 35,
+    "y": 60,
     "w": 12,
     "h": 8
    },

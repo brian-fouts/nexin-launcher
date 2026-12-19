@@ -17,6 +17,8 @@ servers down.
 | Traefik metrics | HTTP request rate and latency per backend service |
 | Grafana | Dashboards, provisioned from git |
 
+| arcade-backend `/metrics` on port 9102 (arcade/metrics.py, not routed publicly) | Per game: tick time, bot thinking time, view-sending time, loop lag; live rooms, bots, humans |
+
 Apps can add their own metrics: annotate the pod `prometheus.io/scrape: "true"` and `prometheus.io/port: "<port>"`.
 
 ## Reading the "Nexin load" dashboard
@@ -30,8 +32,13 @@ Apps can add their own metrics: annotate the pod `prometheus.io/scrape: "true"` 
 - **Busiest single core, SoC temperature, CPU clock:** a Pi slows its clock at 80 °C or on low voltage, which
   also causes lag that is not the bots' fault.
 
-Proof that bots cause lag = backend CPU at 1.0 (or throttling > 0) at the same time as latency rises, while
-temperature and clock are normal.
+- **Arcade game loop row:** *Loop lag p95* is the lag players feel (all rooms in a pod share one Python thread, so
+  one slow game delays all of them; > 33 ms = a tick late). *Where arcade CPU goes* splits the pods' busy time into
+  bots thinking / rest of the simulation / sending views. Bot time is measured around each game's bot brain
+  (`_bot`, Een `_brain`, Fang `creature_ai`).
+
+Proof that bots cause lag = loop lag rising while "bots thinking" dominates the arcade CPU stack (and the backend
+CPU panel nears 1.0), with temperature and clock normal.
 
 ## Changing it
 

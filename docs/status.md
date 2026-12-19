@@ -436,3 +436,6 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   namespace `monitoring`; dashboard "Nexin load" at https://grafana.loki-console.com (admin password in
   infra/secrets/monitoring.env). Shows per-pod CPU (1.0 = a Python backend saturated), CFS throttling, Traefik
   latency, node CPU/temperature/clock. Only checkers game-backend has a CPU limit.
+- 2026-12-19: **Arcade game-loop timing** (docs/monitoring.md): arcade-backend serves Prometheus metrics on :9102
+  (tick, bot-thinking and view-sending time per game, loop lag, live rooms/bots/humans); dashboard row "Arcade game
+  loop". Only new arcade releases have it (draining ones are frozen).
