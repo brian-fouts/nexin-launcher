@@ -140,7 +140,7 @@ def prep_share(h, v, towers=None):
     30 m, berries 60 m)."""
     s0 = 4 * h + 4 * v
     workers = s0 - round(s0 / 4)
-    P = 2 * math.pi * (12 + 0.25 * s0)
+    P = 2 * math.pi * fang_maps.enclosure_r(s0)
     walls = math.ceil(P / 4) - 1
     n = towers if towers is not None else math.ceil(P / bp.TOWER_P) + v // 2
     torches = math.ceil(P / 18)

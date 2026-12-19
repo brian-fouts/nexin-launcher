@@ -127,11 +127,12 @@ describe("building rows and the server's snap (fang_village.footprint)", () => {
   });
   it("the same rect as the server's (Python round, half to even), turned with R", () => {
     const m = mapData as any;
-    expect(footprint("wall", 300, 215, true, m)).toEqual({ x0: 298, y0: 214, x1: 302, y1: 216 });
-    expect(footprint("wall", 301, 215, false, m)).toEqual({ x0: 300, y0: 212, x1: 302, y1: 216 });
-    expect(footprint("tower", 300.9, 214.2, true, m)).toEqual({ x0: 298, y0: 212, x1: 302, y1: 216 });
-    expect(footprint("storehouse", 333, 250, true, m)).toEqual({ x0: 330, y0: 248, x1: 336, y1: 252 });
-    expect(footprint("gate", 299, 215, true, m)).toEqual({ x0: 296, y0: 214, x1: 300, y1: 216 });
+    // step 5: the 90 m map (old spots moved by -210, -142: whole 2 m cells, the same snaps)
+    expect(footprint("wall", 90, 73, true, m)).toEqual({ x0: 88, y0: 72, x1: 92, y1: 74 });
+    expect(footprint("wall", 91, 73, false, m)).toEqual({ x0: 90, y0: 70, x1: 92, y1: 74 });
+    expect(footprint("tower", 90.9, 72.2, true, m)).toEqual({ x0: 88, y0: 70, x1: 92, y1: 74 });
+    expect(footprint("storehouse", 123, 108, true, m)).toEqual({ x0: 120, y0: 106, x1: 126, y1: 110 });
+    expect(footprint("gate", 89, 73, true, m)).toEqual({ x0: 86, y0: 72, x1: 90, y1: 74 });
   });
   it("shade boxes are the art spec's, centred and turned with the footprint; torch, brazier, bell cast none", () => {
     expect(boxOn("wall", { x0: 298, y0: 214, x1: 302, y1: 216 })!.map((v) => +v.toFixed(2))).toEqual([298, 214.7, 302, 215.3, 2.8]);

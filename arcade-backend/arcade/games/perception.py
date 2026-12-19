@@ -38,7 +38,7 @@ MAX_RAYS = 1500  # K5: LOS walks a tick at max load (asserted in T1)
 TOWN_RAYS = 60  # LOS walks a tick for townspeople's memories (the rest wait for the next slice)
 TOWN_EVERY = 1.0  # a townsperson re-checks a foe it already remembers at most once a second
 NOTICE_S = 60.0  # CL6: unseen this long while expected home (dusk / night) = missing (x the speed factor)
-NOTICE_DAY_S = 120.0  # by day: past a gather trip's time (x the speed factor)
+NOTICE_DAY_S = fang_maps.RADII["notice_day_s"]  # step 5; by day: past a gather trip's time (x the speed factor)
 STORE_R = 10.0  # standing this close to the storehouse counts as checking in with the village
 MARKERS = 12  # last-known entries in a view (the nearest; the client draws 6)
 SECTORS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")

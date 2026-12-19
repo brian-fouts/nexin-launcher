@@ -66,7 +66,7 @@ LIGHT_R = {"torch": 10.0, "brazier": 18.0}
 NAV_FREE = ("torch",)
 TORCH_POST_R = 0.5  # a torch's post (0.15 m) + a body (0.35 m)
 BURN = {"torch": 2, "brazier": 4}  # wood each night, paid at dusk; unpaid = unlit tonight
-COMMAND_R = 30.0  # orders reach villagers this close to your hero; you build this close to your hero (S2)
+COMMAND_R = fang_maps.RADII["command_r"]  # step 5: 25 m on the 90 m map; orders reach villagers this close to your hero; you build this close to your hero (S2)
 NEST_CLEAR = 4.0  # nobody builds on a nest spot
 # --- step 6b build mode (owner 2026-12-18; cto RO1-RO4, game-designer N4) -----------------------------------------------
 MAX_SITES = 24  # unbuilt (paid) sites per player: a 22-wall ring + a gate
@@ -236,7 +236,7 @@ POST_R = 6.0  # a holding soldier this close to a free watchtower mans it
 
 # --- N11 alarm bell ---------------------------------------------------------------------------------------------------
 BELL_SEE = 20.0  # a villager this close to the bell who sees a vampire or creature rings it
-BELL_HEAR = 120.0
+BELL_HEAR = fang_maps.RADII["bell_hear"]  # step 5: half the 90 m map
 BELL_EAR = 20.0  # a hero this close rings it by hand
 BELL_CD = 10.0
 
@@ -366,7 +366,7 @@ class Village:
         sx, sy = self.m["village"]["storehouse"]
         self.place_building("storehouse", sx, sy, along_x=True, done=True)
         # the starter ring of torches on the enclosure radius (4b look), as torch buildings (they burn wood at dusk)
-        r = 12 + 0.25 * s0
+        r = fang_maps.enclosure_r(s0)
         n = self.starter_torches(s0)  # ceil(P / 18): no dark metres on the wall face (N13)
         for k in range(n):
             a = 2 * math.pi * (k + 0.5) / n

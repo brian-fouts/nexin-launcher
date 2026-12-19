@@ -123,7 +123,7 @@ describe("F4 chop contact (CA6)", () => {
     const trees = chopTrees(MAP.trees, (MAP.crowns as number[][]).map((c) => KINDS[c[0]]), MAP.resources);
     const woods = MAP.resources.filter((r: any) => r.kind === "wood");
     expect(woods.length).toBeGreaterThan(0);
-    expect(trees.length).toBeLessThan(MAP.trees.length / 4); // only the felling stands' trees, not the forest
+    expect(trees.length).toBeLessThan(MAP.trees.length / 2); // only the felling stands' trees (step 5: a wood node at every tree group, ~30% of the small map's trees)
     let contact = 0, all = 0;
     for (const w of woods) {
       const claims = new ChopClaims(), stands: number[][] = [];

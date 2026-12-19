@@ -22,6 +22,7 @@ BURN_S (x the speed factor, standing still; moving or being hit breaks it, no re
 is gone until dusk: a vampire sleeping there is in the sun (the one sun test, `sunlit`), wakes and must flee."""
 import math
 
+from . import fang_maps
 from .fang_village import WEAPONS
 
 
@@ -34,7 +35,7 @@ SLOTS = 5  # cto I3: a bot thinks on tick % 5 == its slot
 SPARE = {"wood": 25, "stone": 5}  # the stock a bot keeps back after paying (torch wood at dusk, repairs)
 BUILD_STOP_S = 60.0  # no new site this close to dusk (x f): the Hard recall is 30 s before it
 SEARCH_R = 6.0  # a search ends this close to the place the notice names
-SEARCH_S = 40.0  # or after this long (x f)
+SEARCH_S = fang_maps.RADII["search_s"]  # step 5; or after this long (x f)
 ENCHANT_LOOK = 30.0  # a vampire bot walks to a wild creature it sees this close
 ENCHANT_BLOOD = 0.7  # ... with at least this share of its blood
 BATTER_LOOK = 80.0  # a bot's bear / boar goes for a known wall or gate this close

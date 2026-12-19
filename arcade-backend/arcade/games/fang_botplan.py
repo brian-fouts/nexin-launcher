@@ -4,7 +4,7 @@ per difficulty and their nest raids.
 Village plan (one shared plan for every human bot; each hero bot works one own site at a time, paid from spare stock
 only, fang_bots.SPARE):
 - Easy: bell, 1 tower, then rest (N12: the starter torches, 1 tower).
-- Normal: bell; a closed wall ring with 1 gate on the enclosure radius (r = 12 + 0.25 S0, nudged past the starter
+- Normal: bell; a closed wall ring with 1 gate on the enclosure radius (r = 10 + 0.15 S0 since step 5, nudged past the starter
   torches: walls are 2-cell segments on whole nav cells, so the ring is a 4-connected loop of cells near that circle);
   ceil(P/60) + floor(V/2) towers just inside it (ceil(P/24) when k_V = 2, step 10 A1: 3 archers in reach); the brazier; torches back up to ceil(P/18) (N13). The walls go up in
   order round the ring from the side the known evidence or the last bell points to (else the nearest nest area).
@@ -19,6 +19,7 @@ else storm when (2 best dps) x 0.5 x 15 s >= the known vampire's max blood (leve
 else go home."""
 import math
 
+from . import fang_maps
 from .fang_shade import DOOR_LIP
 
 TOWER_P = 60.0  # towers: ceil(P / 60) + floor(V / 2)
@@ -55,7 +56,7 @@ class BotPlans:
 
     # ------------------------------------------------------------------------------------------- the ring
     def enclosure_r(self):
-        return 12 + 0.25 * self.s0
+        return fang_maps.enclosure_r(self.s0)
 
     def bot_ring(self):
         """{"R", "items": [{"k", "x", "y", "ax", "a", "fp"}]}: the wall ring (with its gate) nearest the enclosure

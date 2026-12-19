@@ -50,11 +50,15 @@ START_LEVEL = 3
 # Sight per side and phase (N11 + owner 2026-12-17: "vampires have night vision ... basically as good as day light.
 # humans must create light sources to see at night"): `see` = range on open ground, `lit` = range to a unit standing in a
 # lit pool. One table, read by `sight_range`; the knowledge store (step 7) takes it over unchanged.
+# Step 5 (small map): the radii come from the map brief's item 5 table (fang_maps.RADII), scaled to a 90 m map.
+_R = fang_maps.RADII
 SIGHT = {
-    0: {"day": {"see": 40.0, "lit": 40.0}, "night": {"see": 8.0, "lit": 30.0}},  # humans: torches or nothing
-    1: {"day": {"see": 30.0, "lit": 30.0}, "night": {"see": 40.0, "lit": 50.0}},  # vampires: night vision
+    0: {"day": {"see": _R["human_day_see"], "lit": _R["human_day_see"]},  # humans: torches or nothing
+        "night": {"see": _R["human_night_see"], "lit": _R["human_night_lit"]}},
+    1: {"day": {"see": _R["vampire_day_see"], "lit": _R["vampire_day_see"]},  # vampires: night vision
+        "night": {"see": _R["vampire_night_see"], "lit": _R["vampire_night_lit"]}},
 }
-SIGHT_WILD = 20.0
+SIGHT_WILD = _R["sight_wild"]
 TORCH_R = 10.0  # a torch's lit pool (fangLogic TORCH.range)
 # Light and concealment (owner 2026-12-17: "if the vampire makes it into your town, it should be able to hide in a
 # shadow and go undetected ... the ai characters should not see it"). `light_level(x, y)` in 0..1 (cto CL1, N13; the
@@ -72,8 +76,8 @@ TORCH_SPACING = 18.0  # N4/N13: plan ceil(P / 18) torches for a ring of perimete
 
 
 def starter_torches(s0: int) -> int:
-    """The starter ring's torch count: ceil(P / 18) on the enclosure ring r = 12 + 0.25 S0 (1v1 5, 6v6 9)."""
-    return math.ceil(2 * math.pi * (12 + 0.25 * s0) / TORCH_SPACING)
+    """The starter ring's torch count: ceil(P / 18) on the enclosure ring r = 10 + 0.15 S0 (step 5; 1v1 4, 6v6 7)."""
+    return math.ceil(2 * math.pi * fang_maps.enclosure_r(s0) / TORCH_SPACING)
 
 
 TORCH_POST_R = fang_village.TORCH_POST_R

@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { POOLED_LIGHTS } from "../art/fangLogic";
-import { FangScene, GRADE_FRAG, POOL_VIEW, aimPool, axeParts, chiselBlock, lightCounts, makeRig } from "./fangScene";
+import { CAM, FangScene, GRADE_FRAG, MAP, POOL_VIEW, aimPool, axeParts, chiselBlock, lightCounts, makeRig } from "./fangScene";
 import { GROUND_POOLS, makePools } from "../art/fangMaterials";
 import { HUMANS, NV, POOL, VAMPIRES } from "./fangLogic";
 import { TORCH } from "../art/fangLogic";
@@ -99,5 +99,28 @@ describe("torch pools: the same pools in both views", () => {
     expect(v.gPoolScale.value).toBeGreaterThan(h.gPoolScale.value);
     expect(h.gPoolWhite.value).toBe(POOL_VIEW[HUMANS].white);
     expect(v.gPoolWhite.value).toBeLessThan(h.gPoolWhite.value);
+  });
+});
+
+describe("the small map's camera (step 5, cto FM1)", () => {
+  it("CAM is the camera the server map's border was sized for, and the border hides the world edge at 21:9", () => {
+    expect({ up: CAM.up, back: CAM.back, fov: CAM.fov }).toEqual({ up: MAP.cam.up, back: MAP.cam.back, fov: MAP.cam.fov });
+    // ground reach of the frustum's corner rays (the same formula as fang_maps.cam_reach)
+    const n = Math.hypot(CAM.up, CAM.back);
+    const fy = -CAM.up / n, fz = -CAM.back / n;
+    const uy = -fz, uz = fy;
+    const ty = Math.tan((CAM.fov * Math.PI) / 360), tx = ty * MAP.cam.aspect_max;
+    let reach = 0;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const dx = sx * tx, dy = fy + sy * ty * uy, dz = fz + sy * ty * uz;
+      expect(dy).toBeLessThan(0);
+      const t = -CAM.up / dy;
+      reach = Math.max(reach, Math.hypot(dx * t, CAM.back + dz * t));
+    }
+    expect(reach).toBeCloseTo(35.37, 1);
+    const [x0, y0, x1, y1] = MAP.play;
+    const border = Math.min(x0, y0, MAP.world[0] - x1, MAP.world[1] - y1);
+    expect(border).toBeGreaterThanOrEqual(reach + 10 - 1e-6);
+    expect(x1 - x0).toBeLessThanOrEqual(90);
   });
 });

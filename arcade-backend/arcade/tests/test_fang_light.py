@@ -432,7 +432,7 @@ def test_a_villager_touching_a_vampire_tells_nobody_by_sight():
 # --- N13 torch cover: the starter ring ---------------------------------------------------------------------------------
 def dark_metres(g, n_torches=None, o=2.2):
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
-    r = 12 + 0.25 * g.s0
+    r = fang_maps.enclosure_r(g.s0)
     n = n_torches or fang.starter_torches(g.s0)
     torches = [(vx + r * math.cos(2 * math.pi * (k + 0.5) / n), vy + r * math.sin(2 * math.pi * (k + 0.5) / n))
                for k in range(n)]

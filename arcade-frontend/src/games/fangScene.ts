@@ -265,7 +265,7 @@ export class FangScene {
   private trees: ReturnType<typeof treeKits>;
   private fog = new THREE.Fog("#9aa3a3", 90, 300);
   private bg = new THREE.Color();
-  private look = v3(320, 0, -205);
+  private look = v3(MAP.village.x, 0, -MAP.village.y); // the village until the first snapshot (step 5 map)
   private flame = flameMaterial();
   /** vampires' sun burn smoke + embers (art 6.2): one pooled points draw, no light */
   private burnFx = new SunBurnFx();
