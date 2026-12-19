@@ -3059,6 +3059,44 @@ side/front/game + stills `f8/rev2`): PASS (pending owner motion check).**
 - Not filmed: chop. It was not changed in this round apart from the axe; it is covered by the axe stills.
 - **Owner check in the Menagerie:** carry_berries, carry_water, carry_wood, hit.
 
+**F9 man look checkpoint (art-director, 2026-12-19, branch art/f9-man-look 01395c23; strips
+`scratchpad/f9m/motion` idle + walk, side/front/game; front idle f020 opened): FAIL fix=artist.**
+- **Right:**
+  - Walk (side 0-3.0 s): an upright, ordinary stride, heel to toe. The legs are continuous with no beads; the seam at
+    3.00 s matches 0.00 s.
+  - Boots read as real ankle boots.
+  - Proportions measured to brief (7.45 heads, hands 8.5%, boots 29.4 cm, knee ≤ 18°).
+  - The F9 problem the owner named is solved.
+- **Wrong (front idle f020, front walk):**
+  1. **Arms and shoulders: he reads as a bouncer.**
+     - In idle the arms hang 15-20 cm out from the hips, elbows out, like a bodybuilder.
+     - The tunic shoulders end in a hard square shelf: a step at the sleeve cap, like epaulettes.
+     - The shoulders are about 3 head-widths across with almost no neck, so the head looks small.
+     - Fix:
+       - Idle arms relaxed, hands at the outer thigh, ≤ 5 cm of air (re-key shoulder/upper-arm roll on idle and
+         walk only).
+       - Round the sleeve caps into the shoulder (no step).
+       - Shoulder width about 2.3 head-widths, the trapezius sloped so the neck shows.
+       - A 50s working man: a little rounded in the upper back, not a gym frame.
+  2. **Beard and face: he does not read as an old man.**
+     - The beard is a flat white patch on the chin and jaw. From the front it reads as shaving foam.
+     - The face reads about 35; the scalp is darker than the face.
+     - Fix:
+       - A full white beard with volume (5-8 cm off the chin, covering the cheeks to the sideburns) and hair-strand
+         texture in the atlas, edge alpha-tested, not jagged.
+       - Grey brows, crow's feet and forehead lines in the face texture.
+       - Scalp tone matched to the face, slightly weathered.
+       - The old Peasant Man's identity cue (bald + big white beard) must read from the game camera as a white beard
+         under a bald head.
+  3. **Cloth reads as plastic.**
+     - The tunic is a flat, untextured navy, and the trousers are flat brown.
+     - Fix: a CC0 homespun or wool weave (Poly Haven / ambientCG fabric) in the atlas, roughness 0.8-0.9, a darker
+       hem, wear at the elbows and belt line. The faded blue must read as faded (lighter, desaturated, about #5a6a7a),
+       not navy.
+- Budget numbers are fine (3,069 tris, 515 KB, 52 joints). The fixes above fit in the atlas and the existing mesh
+  (sleeve caps and beard mesh within 3,500 tris).
+- **Re-record:** idle and walk, side/front/game, plus a front close frame of the face and shoulders.
+
 ## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
 
 > art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)
