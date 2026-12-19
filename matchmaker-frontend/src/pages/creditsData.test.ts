@@ -91,6 +91,15 @@ describe('credits', () => {
     // F2b: four weapons on one soldier, no old spear
     expect(c.what).toMatch(/sword, scabbard, axe and pike/); expect(c.what).not.toMatch(/spear/)
   })
+  it('credits the Of Fire and Fang villager man\'s new look on the same Adam body (F9)', () => {
+    const c = all.find((x) => x.what.includes('villager man, new look'))!
+    expect(c.by).toBe('Adobe Mixamo'); expect(c.usedIn).toContain('Menagerie')
+    expect(c.what).toMatch(/bald/); expect(c.what).toMatch(/white beard/); expect(c.what).toMatch(/ankle boots/); expect(c.what).toMatch(/LOD/)
+  })
+  it('credits the villager man\'s CC0 Rough Linen cloth (F9 look fix round 1)', () => {
+    const t = all.find((c) => c.url === 'https://polyhaven.com/a/rough_linen' && c.what.includes('villager man'))!
+    expect(t.by).toContain('Poly Haven'); expect(t.license).toContain('CC0'); expect(t.what).toMatch(/villager man/); expect(t.what).toMatch(/tunic/)
+  })
   it('credits the Scarecrow\'s CC0 textures, authors and what we changed (plan 2026-12-10 step 9)', () => {
     const h = all.find((c) => c.url === 'https://polyhaven.com/a/hessian_230')!
     expect(h.by).toContain('Poly Haven'); expect(h.license).toContain('CC0')

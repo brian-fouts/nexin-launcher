@@ -37,7 +37,9 @@ export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
 /** TEMPORARY look checkpoints (art-director briefs): a new body shipped with idle + walk only so the owner judges its look
  * in the Menagerie before the full clip set is built. ALLOW may excuse them attack, hit and die (never move); each names
  * the step that deletes it (matchmaker-frontend menagerieLogic.ts LOOK_CHECKPOINTS holds the same ids). */
-export const LOOK_CHECKPOINTS = {}
+export const LOOK_CHECKPOINTS = {
+  'fang-worker-recast': 'Of Fire and Fang F9 villager man look check; TEMPORARY: the F9 full set moves the new body onto fang-worker and deletes this entry',
+}
 const LOOK_KINDS = ['attack', 'hit', 'die']
 
 const MB = 1024 * 1024
@@ -69,6 +71,7 @@ const MIXAMO = 'in the Menagerie before the gate (2026-12-10): Mixamo rig with f
 const DRAGON = 'in the Menagerie before the gate: breath is a move on its fly clip, death is posed in code (dragonPose), no hit clip; 169-joint wing rig'
 const CENTAUR = 'in the Menagerie before the gate: the source has only an idle; its gaits and actions are made in code (centaurClips.ts)'
 const IDLE_LAYER = 'the 2026-12-10 Mixamo file with only its idle rebuilt (2026-12-14, shroom-world.md "Hero idle breathing": breath + weight shift layered at build time): mesh, rig and textures unchanged, so the same rules as before; re-export to the D5 budget before changing anything else'
+const LOOK_F9 = LOOK_CHECKPOINTS['fang-worker-recast']
 const HARPY = 'landed in 826a4d4 just before the gate: source materials kept (feathers take the owner colour); reduce with art-lod.mjs before changing it'
 /** TEMP F2b (Of Fire and Fang soldier weapons): the soldier files served before the F2b art.lock pin, hash-pinned so
  * other sessions can rebuild the art image meanwhile: the F2a-R look-check body (idle + walk only) and the old soldier
@@ -112,6 +115,8 @@ export const ALLOW = {
   'characters/warrok.glb': { sha: '94f2ca2a58d7', rules: ['joints', 'file-size'], reason: MIXAMO },
   'characters/wendigo.glb': { sha: '0f3e0bcb4335', rules: ['triangles', 'joints', 'file-size', 'texture-memory'], reason: MIXAMO },
   'characters/zombie.glb': { sha: 'f29c2be8844c', rules: ['primitives', 'file-size'], reason: MIXAMO },
+  'characters/fang-worker-recast.glb': { sha: 'df5a6481eb35', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
+  'characters/game/fang-worker-recast.glb': { sha: '03629eba772a', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
   'characters/game/archer.glb': { sha: 'a9b09e9df7d9', rules: ['joints', 'primitives', 'materials', 'file-size'], reason: MIXAMO },
   'characters/game/centaur.glb': { sha: 'af34e4c1bec3', rules: ['move', 'attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials'], reason: CENTAUR },
   'characters/game/fire-dragon.glb': { sha: 'e005d4d97cd0', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials', 'file-size', 'image-size'], reason: DRAGON },

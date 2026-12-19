@@ -24,6 +24,8 @@ export const CAPS = {
   // clips per weapon. <= 4,000 tris with all props (art-check GAME_OVER), <= 0.5 MB over the old 432,112-byte soldier,
   // albedo + packed metal-rough (no normal map in the game LOD, CA3).
   'fang-soldier': { tris: 4000, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 432112 + 512 * 1024, keysPerSec: 30 },
+  // F9 (owner 2026-12-19): the villager man's new body, look checkpoint (Adam, bald, white beard, tunic, trousers, ankle
+  'fang-worker-recast': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
 }
 
 /** Everything the caps judge, for one GLB. */

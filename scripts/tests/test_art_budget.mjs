@@ -32,6 +32,8 @@ try {
   const soldier = CAPS['fang-soldier']
   check('CAPS has fang-soldier at WC1: 4,000 tris, +0.5 MB over 432,112 bytes, albedo + one packed texture (CA3)', !!soldier && soldier.tris === 4000 && soldier.imagePx <= 256 && soldier.maxBytes === 432112 + 512 * 1024 && soldier.primitives === 1 && soldier.materials === 1 && soldier.images <= 2 && soldier.joints <= 65 && soldier.influences <= 4 && soldier.keysPerSec <= 30, JSON.stringify(soldier))
   check('CAPS has no fang-soldier-recast (F2b deleted the look checkpoint)', !('fang-soldier-recast' in CAPS))
+  const wrecast = CAPS['fang-worker-recast']
+  check('CAPS has fang-worker-recast (F9 look checkpoint) within art-check GAME caps', !!wrecast && wrecast.tris <= 3500 && wrecast.imagePx <= 256 && wrecast.maxBytes <= 600 * 1024 && wrecast.primitives === 1 && wrecast.materials === 1 && wrecast.images <= 2 && wrecast.joints <= 65 && wrecast.influences <= 4 && wrecast.keysPerSec <= 30, JSON.stringify(wrecast))
 
   // under the caps: passes and prints the numbers
   put('ok', 'fang-hero', glb({ tris: 2700, joints: 34, clips: [['walk', 1]], images: [png(256, 256)] }))

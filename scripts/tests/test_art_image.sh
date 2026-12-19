@@ -120,13 +120,15 @@ out=$(node --input-type=module -e "
   console.log(configErrors(allow('beast', ['die', 'joints']), {})[0])")
 check "clip rule: only centaur and the dragons may be excused a clip kind, and ALLOW keeps to that" "centaur,fire-dragon,ice-dragon 1 0 0 0 true" "$(sed -n 1p <<< "$out")"
 check "clip rule: the error names the model and the kinds" "ALLOW characters/beast.glb: may not excuse die (owner rule: move, attack, hit and die are required)" "$(sed -n 2p <<< "$out")"
-# look checkpoints are temporary: F2b moved the F2a body onto fang-soldier and deleted fang-soldier-recast's entry
+# look checkpoints are temporary: F2b deleted fang-soldier-recast's entry; fang-worker-recast (F9) is the one left
 out=$(node --input-type=module -e "
   import { configErrors, LOOK_CHECKPOINTS } from '$CHECK'
   const allow = (id, rules) => ({ ['characters/game/' + id + '.glb']: { sha: 'x', rules, reason: 't' } })
-  console.log(Object.keys(LOOK_CHECKPOINTS).length, configErrors(allow('fang-soldier-recast', ['attack', 'hit', 'die']), {}).length,
+  console.log(Object.keys(LOOK_CHECKPOINTS).join(','), /TEMPORARY: the F9 full set/.test(LOOK_CHECKPOINTS['fang-worker-recast']),
+    configErrors(allow('fang-worker-recast', ['attack', 'hit', 'die']), {}).length, configErrors(allow('fang-worker-recast', ['move']), {}).length,
+    configErrors(allow('fang-worker', ['hit']), {}).length, configErrors(allow('fang-soldier-recast', ['attack']), {}).length,
     configErrors(allow('fang-soldier', ['hit']), {}).length)")
-check "look checkpoint: none left after F2b; fang-soldier(-recast) may not be excused a clip kind" "0 1 1" "$out"
+check "look checkpoint: fang-worker-recast (F9) only, excused attack/hit/die never move; fang-soldier(-recast) may not be excused a clip kind" "fang-worker-recast true 0 1 1 1 1" "$out"
 # TEMP F2b: exactly the three files served before the F2b pin, at their pinned hashes, are excused; nothing else is.
 # Once a folder carries the F2b fang-soldier.glb (the pin), art-check fails until TEMP_F2B is deleted, with this test.
 out=$(node --input-type=module -e "

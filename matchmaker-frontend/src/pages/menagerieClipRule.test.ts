@@ -55,9 +55,14 @@ describe('Menagerie animation rule: move, attack, hit and die for every creature
     expect(CLIP_RULE_EXCEPTIONS).toEqual({})
   })
 
-  it('look checkpoints are temporary: none left (F2b moved the F2a body onto fang-soldier and deleted fang-soldier-recast)', () => {
-    expect(LOOK_CHECKPOINTS).toEqual({})
-    expect(creatures.some((c) => c.model === 'fang-soldier-recast')).toBe(false)
+  it('look checkpoints are temporary: fang-worker-recast (F9) names the step that deletes it, and it moves', () => {
+    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-worker-recast'])
+    for (const [id, why] of Object.entries(LOOK_CHECKPOINTS)) {
+      expect(why, id).toMatch(/TEMPORARY: the F9 full set .* deletes this entry/)
+      const c = creatures.find((x) => x.id === id)!
+      expect(c, id).toBeTruthy()
+      expect(rule(c, MANIFEST[c.model!] ?? [])).not.toContain('move')
+    }
   })
 
   it('checks every entry (buildings live in the Stronghold), and the exceptions name real creatures', () => {
