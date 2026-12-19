@@ -4539,6 +4539,16 @@ trans-feed-then-rise, s3; every clip, every view, all frames read).
   a half-open fan ~2.5x his width rather than a tight fold; that is `vampire-demon`'s approved rest fold, so it is
   the owner's W3a call (fold height, width), not a fail.
 
+#### Vampire pinned (artist 2026-12-19; art-director PASS c86a2f93 + the lie-down fix PASS, owner motion check next)
+
+Before the pin, `lie-down`'s last 0.4 s ease the Hips 8.9 cm down onto `sleep` frame 0 (`liefix.mjs`, smoothstep
+squared): the end now equals sleep frame 0 (0.00 deg, 0.00 cm; game 0.04 deg); the lowest joint in the last 0.6 s
+is +2.2 cm (full) / +1.4 cm (game); every other channel is byte-identical; S3 rebuilt on it is byte-identical.
+Pinned from `~/nexin-art-work/fang/vampire/pin/stage-{matchmaker,arcade}/art` (today's pinned files + fang-vampire
+full a129ce4e0d9e, game 1d6780d2a64f, fang-vampire-s3; verify-art listed only the vampire files as changed).
+Same commit: `feed-kneel` / `feed-rise` in the clip list, fang-vampire-s3 listed again right after fang-vampire,
+POSE_ALLOW's rake entries deleted, fang-vampire and fang-vampire-s3 flagged for the owner.
+
 ## 10. Lie vs Sleep, boar's lying head (art-director brief, 2026-12-19; Menagerie plan step 2)
 
 Plan: `docs/art/menagerie.md` "Boar lying head, Lie vs Sleep, ..." steps 2-4. Tech: `docs/tech/menagerie-lie-sleep-arrows.md`

@@ -113,9 +113,7 @@ export const POSE = {
  *  block an art build that still carries the file it was written against (main keeps working with today's art). Each
  *  entry names the step that deletes it; a replaced file must pass. */
 export const POSE_ALLOW = {
-  // TEMPORARY: today's fang-vampire (F6, art.lock 16dfb1f7) and its old claw rake; deleted when the re-keyed rake is pinned
-  '71cd06e0468e6510809e54911613a040bff744e61feebfa188121814bea436f3': [['pose-head-steady', 'attack'], ['pose-feet-fixed', 'attack'], ['pose-hands-apart', 'attack']],
-  '5b705c94619c73d3807760b816ed44bfeac6181f0007aa7d6a4205fd86b93143': [['pose-head-steady', 'attack'], ['pose-feet-fixed', 'attack'], ['pose-hands-apart', 'attack']],
+  // empty since 2026-12-19: the re-keyed claw rake is pinned (its old-file entries deleted)
 }
 /** Face up: the head's forward axis (+Z in the rest pose) at most this many degrees from straight up. */
 export const FACE_UP_DEG = 45

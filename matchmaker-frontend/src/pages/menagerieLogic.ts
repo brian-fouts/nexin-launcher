@@ -180,15 +180,6 @@ const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {
   bow: { attack: 'Bow shot' }, sword: { attack: 'Sword slash', guard: 'Guard' }, axe: { attack: 'Axe chop' }, pike: { attack: 'Pike thrust' },
 }
 
-/** W3a (docs/art/of-fire-and-fang.md 8): the vampire at levels 7-8, S1 with vampire-demon's wings grafted on and folded;
- *  the wing tracks are baked into the file; static, idle, walk and run only (LOOK_CHECKPOINTS) until W3b. NOT LISTED until
- *  its art.lock pin (coordinator 2026-12-19: main must deploy with today's pinned art, which has no fang-vampire-s3.glb):
- *  the pin puts it into CHARACTERS right after fang-vampire. */
-export const PENDING_PIN: Creature[] = [
-  { id: 'fang-vampire-s3', species: 'human', name: 'Vampire, level 7-8 (Of Fire and Fang)', model: 'fang-vampire-s3', seed: 1, height: 1.9,
-    review: ['wings fold neatly on his back when idle', 'wings stir with his breathing', 'wings bob and sway behind him as he walks and runs', 'only stand, walk and run for now (look check)'] },
-]
-
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
   { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, review: ['new arrow: small barred grey-brown feathers', 'no red on the arrow'], heading: ARCHER_HEADING, moves: { shoot: { clip: 'shoot', start: 0.9, warp: ARCHER_WARP }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: ARCHER_WARP } }, labels: { volley: 'Volley' } },
@@ -236,10 +227,15 @@ export const CHARACTERS: Creature[] = [
   // Of Fire and Fang (plan v1 step 4a, docs/art/of-fire-and-fang.md): the approved Vampire without its wings, the
   // back slits closed (the game's vampire is a land hunter); the red deer (WildMesh_3D's elk, CC-BY), stag and hind
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
+    review: ['claw rake: head steady on the target, feet planted', 'kneels into the feed and rises out of it', 'lies down straight into his sleeping pose', 'gets up from where he sleeps, on his side'],
     victim: { model: 'fang-worker', height: 1.72, drag: FANG_DRAG_VICTIMS,
       buttons: { feed: 'feed', 'feed-kneel': 'feed', 'feed-rise': 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'drag-demo': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop' } },
     moves: { burn: { clip: 'burn', layer: true }, 'drag-demo': { clip: 'hide-drag', times: 4, length: DEMO.length / DEMO.speed + 0.3 } },
     labels: { attack: 'Claw rake', feed: 'Feed', 'feed-kneel': 'Kneel to feed', 'feed-rise': 'Rise from feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', 'drag-demo': 'Drag 4 m demo', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
+  // W3a (docs/art/of-fire-and-fang.md 8): the vampire at levels 7-8, S1 with vampire-demon's wings grafted on and folded;
+  // the wing tracks are baked into the file; static, idle, walk and run only (LOOK_CHECKPOINTS) until W3b
+  { id: 'fang-vampire-s3', species: 'human', name: 'Vampire, level 7-8 (Of Fire and Fang)', model: 'fang-vampire-s3', seed: 1, height: 1.9,
+    review: ['wings fold neatly on his back when idle', 'wings stir with his breathing', 'wings bob and sway behind him as he walks and runs', 'only stand, walk and run for now (look check)'] },
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,

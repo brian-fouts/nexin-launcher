@@ -1,6 +1,6 @@
 import MODEL_CLIPS from './menagerieModelClips.json'
 import { describe, expect, it } from 'vitest'
-import { ALL, CHARACTERS, FIRST, LOOK_CHECKPOINTS, MONSTERS, PENDING_PIN, buildFailText, buttons, defaultGait, label, ordered, search, startDetail, type Creature } from './menagerieLogic'
+import { ALL, CHARACTERS, FIRST, LOOK_CHECKPOINTS, MONSTERS, buildFailText, buttons, defaultGait, label, ordered, search, startDetail, type Creature } from './menagerieLogic'
 
 describe('menagerie', () => {
   it('the old Tower Defense beasts are real animals, all in the one list, with no game role now', () => {
@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18); the bear's drop and get-up (AS5, 2026-12-19)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-vampire', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast'])
     // gunner: owner OK 2026-12-19 (hip strings), flag removed
     expect(ALL.find((c) => c.id === 'gunner')!.review).toBeUndefined()
     expect(search(ALL, 'no red on the arrow').map((c) => c.id)).toEqual(['archer']) // the bullets are searched too
@@ -454,7 +454,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     for (const id of ['fang-hero', 'fang-vampire', 'red-deer', 'red-deer-hind', 'fang-worker', 'fang-worker-girl']) {
       const c = CHARACTERS.find((x) => x.id === id)!
       expect(c, id).toMatchObject({ model: id })
-      if (['fang-vampire', 'fang-hero', 'red-deer', 'red-deer-hind'].includes(id)) expect(c.review, id).toBeUndefined() // owner OK 2026-12-19
+      if (['fang-hero', 'red-deer', 'red-deer-hind'].includes(id)) expect(c.review, id).toBeUndefined() // owner OK 2026-12-19 (fang-vampire re-flagged at its pin)
       else expect(c.review, id).toBeTruthy()
       const have = clips[id]
       expect(have.some((n) => ['walk', 'run', 'gallop'].includes(n)), id).toBe(true) // move
@@ -504,11 +504,10 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')!.review![0]).toMatch(/bald with a white beard/)
     expect(clipsFang('fang-worker-recast')).toEqual(['idle', 'walk'])
     expect(LOOK_CHECKPOINTS['fang-worker-recast']).toMatch(/TEMPORARY: the F9 full set .* deletes this entry/)
-    // W3a: the vampire with wings, flagged; static, idle, walk and run until W3b; kept out of the list until its pin
-    // (today's pinned art has no fang-vampire-s3.glb; main must deploy)
-    expect(ALL.find((c) => c.id === 'fang-vampire-s3')).toBeUndefined()
-    const s3 = PENDING_PIN.find((c) => c.id === 'fang-vampire-s3')!
+    // W3a: the vampire with wings, beside the wingless one, flagged; static, idle, walk and run until W3b
+    const s3 = CHARACTERS.find((c) => c.id === 'fang-vampire-s3')!
     expect(s3).toMatchObject({ model: 'fang-vampire-s3', height: 1.9, name: 'Vampire, level 7-8 (Of Fire and Fang)' })
+    expect(CHARACTERS.indexOf(s3)).toBe(CHARACTERS.findIndex((c) => c.id === 'fang-vampire') + 1)
     expect(s3.review!.join(' ')).toMatch(/wings/)
     expect(clipsFang('fang-vampire-s3')).toEqual(['idle', 'run', 'walk'])
     expect(LOOK_CHECKPOINTS['fang-vampire-s3']).toMatch(/TEMPORARY: W3b .* deletes this entry/)

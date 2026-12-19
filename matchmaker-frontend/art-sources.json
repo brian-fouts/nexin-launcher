@@ -298,7 +298,7 @@
       "file": "fang/s6v/src/pullplant.glb"
     },
     "lie-down": {
-      "chain": "Mixamo Kneeling Down 0-2.7 s at 1.5x, 0.9 s blend into Sleeping Idle",
+      "chain": "Mixamo Kneeling Down 0-2.7 s at 1.5x, 0.9 s blend into Sleeping Idle; the last 0.4 s eases the hips 8.9 cm down onto sleep frame 0 (fang/vampire/trans/liefix.mjs, 2026-12-19)",
       "file": "fang/s6v/src/kneeldown.glb"
     },
     "get-up": {

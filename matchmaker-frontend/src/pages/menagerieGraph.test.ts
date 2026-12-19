@@ -246,7 +246,8 @@ describe('Menagerie buttons through the graph (AS3)', () => {
     r.body.play = (c) => (c === 'feed' ? new Promise<string>(() => {}) : play(c)) // kneeling over the body until Run
     await r.press('feed')
     expect(r.trace.map((x) => x.name)).toEqual(['idle', 'idle~feed', 'feed'])
-    expect(r.body.log).toContain('fallback:feed-kneel')
+    expect(r.body.log).toContain('play:feed-kneel') // AS5 T3 pinned 2026-12-19: the real kneel, no fade
+    expect(r.body.log).not.toContain('fallback:feed-kneel')
     r.trace.length = 0
     await r.press('run')
     r.body.play = play
