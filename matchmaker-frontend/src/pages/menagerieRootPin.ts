@@ -1,8 +1,7 @@
 // Of Fire and Fang step 6 review: the vampire's root follows one point of his body through a join the clips don't
 // share a root for. Drag -> Kneel to feed: from the let-go crouch (hips ~0.5 m ahead of his root) straight into the
 // drink (hips just behind it), the hips held where they are and carried on to where the drink puts his mouth on the
-// body's neck. The grab: his hands held on the body's wrists while the release plays backward. Pure (x / z pairs),
-// no allocation per frame.
+// body's neck. Pure (x / z pairs), no allocation per frame.
 
 export type XZ = { x: number; z: number }
 

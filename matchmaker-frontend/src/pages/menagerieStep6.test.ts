@@ -9,7 +9,8 @@ import { BodyMoves, SHUFFLE_MAX, type Mover } from './menagerieBodyMoves'
 import { BODY_SHARE, easeShare, towardBody, RELEASE_S } from './menagerieLogic'
 import { GRAB } from './menagerieVictimLogic'
 import { SWAP_S, type VictimRig } from './menagerieVictim'
-import { figure, handsAt, makeRig, realDrag } from './menagerieVictim.testkit'
+import { figure, handsAt, makeRig, makeSkinnedRig, realDrag } from './menagerieVictim.testkit'
+import { NearGrid } from './menagerieDragFit'
 import LETGO from './menagerieLetGo.json'
 
 describe('RootPin', () => {
@@ -104,9 +105,42 @@ describe('camera frames the vampire and the body (step 6 review)', () => {
 const bodyOf = (v: VictimRig) => v.object.children.find((c) => c !== v.dragged)!
 const bonesOf = (v: VictimRig) => { v.object.updateMatrixWorld(true); const out: number[] = []; bodyOf(v).traverse((o) => { if ((o as THREE.Bone).isBone) out.push(...o.getWorldPosition(new THREE.Vector3()).toArray()) }); return out }
 
+
+/** Round 2: at most one of the two bodies shows, and nothing is see-through. */
+function opaqueOne(v: VictimRig) {
+  expect(v.dragged.visible && bodyOf(v).visible).toBe(false)
+  v.object.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && (o as THREE.Mesh).isMesh && o.visible) { expect(m.transparent).toBe(false); expect(m.opacity).toBe(1) } })
+}
+/** the skinned body's surface (world, every vertex) */
+function skin(v: VictimRig): Float32Array {
+  v.object.updateMatrixWorld(true)
+  let mesh!: THREE.SkinnedMesh
+  bodyOf(v).traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh })
+  const n = mesh.geometry.getAttribute('position').count, out = new Float32Array(n * 3), p = new THREE.Vector3()
+  for (let i = 0; i < n; i++) { mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld); out.set([p.x, p.y, p.z], i * 3) }
+  return out
+}
+/** the dragged mesh's surface (world) */
+function dragSkin(v: VictimRig): Float32Array {
+  v.object.updateMatrixWorld(true)
+  const mesh = v.dragged.children[0] as THREE.Mesh, a = mesh.geometry.getAttribute('position'), out = new Float32Array(a.count * 3), p = new THREE.Vector3()
+  for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(mesh.matrixWorld); out.set([p.x, p.y, p.z], i * 3) }
+  return out
+}
+/** the largest move of any vertex between two frames */
+const moved = (a: Float32Array, b: Float32Array) => { let m = 0; for (let i = 0; i < a.length; i += 3) m = Math.max(m, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2])); return m }
+/** RMS distance of the surface `a` to the nearest points of `b` */
+const nearGap = (a: Float32Array, b: Float32Array) => { const g = new NearGrid(b), q = new THREE.Vector3(); let s = 0; for (let i = 0; i < a.length; i += 3) s += g.nearest(a[i], a[i + 1], a[i + 2], q); return Math.sqrt(s / (a.length / 3)) }
+const gap = (v: VictimRig, skinNow: Float32Array) => nearGap(skinNow, dragSkin(v))
+/** a 1.7 m body turning 35 deg over SWAP_S (smoothstep, peak 1.5x) moves its far end ~7 cm a frame; a pop is far more */
+const STEP = 0.12
+/** the fitted skeleton's surface to the dragged mesh's (RMS m, with one frame of his hands' motion): the swap of meshes is not seen */
+const FIT_GAP = 0.04
+
 /** Drag body, then Drop body on the real let-go: the body lying where he let go. */
-function letGo() {
-  const actor = figure(false), v = makeRig(realDrag(LETGO.drag.underside), { [GRAB]: 'drag', 'feed-kneel': 'feed' })
+function letGo(skinned = false) {
+  const extra = { [GRAB]: 'drag', 'feed-kneel': 'feed' }
+  const actor = figure(false), v = skinned ? makeSkinnedRig(extra) : makeRig(realDrag(LETGO.drag.underside), extra)
   v.start('hide-drag', 1.3, actor)
   for (const at of LETGO.grip['hide-drag']) { handsAt(actor, at); v.update(1 / 60, actor) }
   v.start('hide-release', LETGO.grip['hide-release'].length / 60, actor)
@@ -117,8 +151,8 @@ function letGo() {
 }
 
 describe('Drag body again on a let-go body: the grab (it jumped 1.5 m into his hands)', () => {
-  it('the grab spot is where it was let go; the body lies still until his hands close, then cross-fades into the drag', () => {
-    const { actor, v } = letGo()
+  it('the grab spot is where it was let go; the body lies still until his hands close, then its pose blends into the drag (one opaque body)', () => {
+    const { actor, v } = letGo(true)
     expect(v.lying).toBe(true)
     const spot = { x: 0, z: 0, fx: 0, fz: 0 }
     expect(v.grabSpot(spot)).toBe(true)
@@ -127,7 +161,7 @@ describe('Drag body again on a let-go body: the grab (it jumped 1.5 m into his h
     const len = 1.367, grabAt = len - RELEASE_S.drop
     v.start(GRAB, len, actor)
     expect(v.shown).toBe(true)
-    let t = 0, lastShare = v.swapShare, armsLast = 0
+    let t = 0, lastShare = v.swapShare, armsLast = 0, last: Float32Array | null = null, firstDrag = Infinity
     const reversed = [...LETGO.grip['hide-release']].reverse()
     for (const at of reversed) {
       handsAt(actor, at); v.update(1 / 60, actor); t += 1 / 60
@@ -137,11 +171,15 @@ describe('Drag body again on a let-go body: the grab (it jumped 1.5 m into his h
         expect(neck.distanceTo(neck0)).toBeLessThan(1e-6) // it never moves on the ground
         expect(v.armsUp).toBeGreaterThanOrEqual(armsLast - 1e-9); armsLast = v.armsUp // its arms rise to his hands
       }
-      expect(v.swapShare - lastShare).toBeLessThanOrEqual(1 / 60 / SWAP_S * 1.6) // a cross-fade, never one frame
+      expect(v.swapShare - lastShare).toBeLessThanOrEqual(1 / 60 / SWAP_S * 1.6) // a blend, never one frame
       lastShare = v.swapShare
+      opaqueOne(v)
+      if (bodyOf(v).visible) { const now = skin(v); if (last) expect(moved(last, now), `t ${t.toFixed(2)}`).toBeLessThan(STEP); last = now }
+      else if (firstDrag === Infinity) firstDrag = gap(v, last!) // the dragged mesh takes over where the skinned body is
       if (t > grabAt + SWAP_S + 0.05) break
     }
     expect(armsLast).toBeCloseTo(1, 1)
+    expect(firstDrag).toBeLessThan(FIT_GAP)
     expect(v.swapShare).toBe(1)
     v.end(GRAB) // the grab ends into the drag: the body stays in his hands
     expect(v.shown).toBe(true)
@@ -155,23 +193,43 @@ describe('Drag body again on a let-go body: the grab (it jumped 1.5 m into his h
     v.hide()
     expect(v.focus(new THREE.Vector3())).toBe(null)
   })
-  it('the let-go blends: the lying body fades in over SWAP_S and its arms come down (no one-frame pop)', () => {
-    const actor = figure(false), v = makeRig(realDrag(LETGO.drag.underside))
+  it('the let-go: one opaque body, its pose blending from the dragged one to lying (no ghost, no pop, nothing floating)', () => {
+    const actor = figure(false), v = makeSkinnedRig()
+    expect(v.fitRms).toBeLessThan(0.03)
     v.start('hide-drag', 1.3, actor)
     for (const at of LETGO.grip['hide-drag']) { handsAt(actor, at); v.update(1 / 60, actor) }
     v.start('hide-release', LETGO.grip['hide-release'].length / 60, actor)
-    let last = v.swapShare, sawMid = false, arms: number[] = []
+    let lastShare = v.swapShare, sawMid = false, held: Float32Array | null = null, last: Float32Array | null = null, firstGap = -1
+    const arms: number[] = []
     for (const at of LETGO.grip['hide-release']) {
+      if (v.dragged.visible) held = dragSkin(v)
       handsAt(actor, at); v.update(1 / 60, actor)
-      expect(last - v.swapShare).toBeLessThanOrEqual(1 / 60 / SWAP_S * 1.6)
+      opaqueOne(v)
+      expect(lastShare - v.swapShare).toBeLessThanOrEqual(1 / 60 / SWAP_S * 1.6)
       if (v.swapShare > 0.1 && v.swapShare < 0.9) sawMid = true
-      last = v.swapShare
+      lastShare = v.swapShare
+      if (bodyOf(v).visible) {
+        const now = skin(v)
+        if (firstGap < 0) firstGap = nearGap(now, held!) // its first frame: where and as the dragged mesh was
+        else expect(moved(last!, now)).toBeLessThan(STEP)
+        last = now
+      }
       if (v.swapShare < 1) arms.push(v.armsUp)
     }
     expect(sawMid).toBe(true)
+    expect(firstGap).toBeGreaterThanOrEqual(0)
+    expect(firstGap).toBeLessThan(FIT_GAP)
     expect(arms[0]).toBeGreaterThan(0.9) // over its head as he held it
     expect(arms[arms.length - 1]).toBe(0)
     for (let i = 1; i < arms.length; i++) expect(arms[i]).toBeLessThanOrEqual(arms[i - 1] + 1e-9)
+  })
+  it('a stick figure (no skeleton to fit): swapped in one frame, still never see-through', () => {
+    const actor = figure(false), v = makeRig(realDrag(LETGO.drag.underside))
+    expect(v.fitRms).toBe(Infinity)
+    v.start('hide-drag', 1.3, actor)
+    for (const at of LETGO.grip['hide-drag']) { handsAt(actor, at); v.update(1 / 60, actor) }
+    v.start('hide-release', LETGO.grip['hide-release'].length / 60, actor)
+    for (const at of LETGO.grip['hide-release']) { handsAt(actor, at); v.update(1 / 60, actor); opaqueOne(v); expect([0, 1]).toContain(v.swapShare) }
   })
 })
 
