@@ -471,7 +471,8 @@ def test_art_is_stored_with_page_item_and_view():
 @pytest.mark.django_db
 @pytest.mark.parametrize("page,item,view", [
     ("crowd", "everyone", ""), ("terrain", "frame:castle.v2", "time=dusk"), ("stronghold", "keep_1", ""),
-    ("effects", "fire-burst", "a=1 b=x,y+z:w"), ("menagerie", "a" * 64, "k=" + "v" * 48)])
+    ("effects", "fire-burst", "a=1 b=x,y+z:w"), ("menagerie", "a" * 64, "k=" + "v" * 48),
+    ("sounds", "arcade.boom1", ""), ("sounds", "holdem.chips_stack", "game=holdem")])
 def test_art_shapes_that_pass(page, item, view):
     assert send(browser(), art(art_page=page, art_item=item, art_view=view)).status_code == 201
 
@@ -604,6 +605,43 @@ def test_database_refuses_bad_art_rows(fields):
 
 
 @pytest.mark.django_db
+def test_sounds_art_is_stored():
+    r = send(browser("Ann"), art(art_page="sounds", art_item="arcade.boom1", art_view=""))
+    assert r.status_code == 201
+    item = Feedback.objects.get(id=r.json()["id"])
+    assert (item.kind, item.art_page, item.art_item, item.target) == ("art", "sounds", "arcade.boom1", "Nexin")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad", [art(art_page="sound"), art(art_page="Sounds"), art(art_page="sounds", art_item="arcade/boom1"),
+                                 art(art_page="sounds", art_item="../sfx/boom1"), art(art_page="sounds", art_view="x" * 161)],
+                         ids=["page-singular", "page-upper", "item-slash", "item-dotdot", "view-161"])
+def test_bad_sounds_art_is_400_without_echo(bad):
+    r = send(browser(), bad)
+    assert r.status_code == 400
+    assert r.json()["detail"] in fb.ERRORS.values()
+    assert "boom1" not in r.json()["detail"] and "Sounds" not in r.json()["detail"]
+    assert not Feedback.objects.exists()
+
+
+@pytest.mark.django_db
+def test_sounds_art_unauthenticated_is_401():
+    assert send(APIClient(), art(art_page="sounds", art_item="arcade.boom1")).status_code in (401, 403)
+    assert not Feedback.objects.exists()
+
+
+def test_migration_art_pages_match_the_model():
+    """M2: the newest art_page constraint in the migrations allows exactly FEEDBACK_ART_PAGES + "" (no drift)."""
+    from importlib import import_module
+    from api.models import FEEDBACK_ART_PAGES
+    m = import_module("api.migrations.0017_feedback_art_sounds").Migration
+    add = next(op for op in m.operations if getattr(op, "constraint", None) is not None
+               and op.constraint.name == "api_feedback_art_page_valid")
+    (lookup, allowed), = add.constraint.condition.children
+    assert lookup == "art_page__in" and tuple(allowed) == (*FEEDBACK_ART_PAGES, "")
+
+
+@pytest.mark.django_db
 def test_model_and_migrations_agree():
     from django.core.management import call_command
     call_command("makemigrations", "api", "--check", "--dry-run", verbosity=0)  # SystemExit(1) on drift
@@ -632,6 +670,40 @@ def test_migration_0016_applies_on_0015_data_and_reverses():
     ex.migrate([("api", "0015_feedback")])
     cols = {c.name for c in connection.introspection.get_table_description(connection.cursor(), "api_feedback")}
     assert "art_page" not in cols
+    ex = MigrationExecutor(connection)
+    ex.loader.build_graph()
+    ex.migrate(ex.loader.graph.leaf_nodes())
+    Feedback.objects.all().delete()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_migration_0017_widens_for_sounds_and_reverses():
+    ex = MigrationExecutor(connection)
+    ex.migrate([("api", "0016_feedback_art")])
+    F = ex.loader.project_state([("api", "0016_feedback_art")]).apps.get_model("api", "Feedback")
+    row = dict(kind="art", body="s", identity_id="a", name="A", identity_kind="alias", art_page="sounds",
+               art_item="arcade.boom1")
+    with pytest.raises(IntegrityError), transaction.atomic():
+        F.objects.create(**row)  # refused before 0017
+    F.objects.create(kind="art", body="old", identity_id="a", name="A", identity_kind="alias", art_page="crowd",
+                     art_item="everyone")
+    ex = MigrationExecutor(connection)
+    ex.loader.build_graph()
+    ex.migrate([("api", "0017_feedback_art_sounds")])
+    F = ex.loader.project_state([("api", "0017_feedback_art_sounds")]).apps.get_model("api", "Feedback")
+    assert F.objects.get(body="old").art_page == "crowd"  # no data change
+    F.objects.create(**row)
+    # Reverse fails cleanly while sounds rows exist, and leaves the schema at 0017.
+    ex = MigrationExecutor(connection)
+    ex.loader.build_graph()
+    with pytest.raises(IntegrityError):
+        ex.migrate([("api", "0016_feedback_art")])
+    F.objects.filter(art_page="sounds").delete()
+    ex = MigrationExecutor(connection)
+    ex.loader.build_graph()
+    ex.migrate([("api", "0016_feedback_art")])
+    F = ex.loader.project_state([("api", "0016_feedback_art")]).apps.get_model("api", "Feedback")
+    assert F.objects.get(body="old").art_page == "crowd"
     ex = MigrationExecutor(connection)
     ex.loader.build_graph()
     ex.migrate(ex.loader.graph.leaf_nodes())

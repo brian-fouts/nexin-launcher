@@ -248,7 +248,7 @@ class OneTimeToken(models.Model):
 
 
 FEEDBACK_KINDS = ("platform", "game", "pitch", "art")
-FEEDBACK_ART_PAGES = ("menagerie", "crowd", "terrain", "stronghold", "effects")  # §12b: the art pages
+FEEDBACK_ART_PAGES = ("menagerie", "crowd", "terrain", "stronghold", "effects", "sounds")  # §12b/§16: the art pages
 FEEDBACK_ART_ITEM_MAX = 64
 FEEDBACK_ART_VIEW_MAX = 160
 FEEDBACK_STATUSES = ("pending", "accepted", "declined", "shipped", "hidden")

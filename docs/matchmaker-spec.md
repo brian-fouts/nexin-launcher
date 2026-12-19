@@ -1237,6 +1237,8 @@ columns, Tower Defense recipes, final live review. What's next bullet (Nexin) "S
    `sounds`), reversible; `makemigrations --check --dry-run` clean; a test that the migration's choices equal
    `FEEDBACK_ART_PAGES`. Before deploying, confirm a Postgres backup from the last 24 h (M3). Deploy
    matchmaker-backend; it must be live before step 4 (M3).
+   *Done 2026-12-19 (game-dev): migration `0017_feedback_art_sounds`; link `/sounds?sound=<id>`; 453 backend tests
+   pass. Deploy pending (deployer).*
 3. **game-dev, -: sound catalogue + consistency check (C1-C4, S6).** `sounds.json` filled from step 1 (with `hash`),
    `soundsLogic.ts` + `soundsLogic.test.ts` (grouping, order, URLs per host live and local, `?v=<hash>`, deep link
    ignores unknown ids, artRef, pinned list of flagged ids, every `replace` has a reason). New

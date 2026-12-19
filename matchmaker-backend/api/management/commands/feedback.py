@@ -36,9 +36,9 @@ PREVIEW = 120
 _CONTROL = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f؜‎‏‪-‮⁦-⁩]")
 _PREFIX = re.compile(r"^[0-9a-f-]{4,36}$")
 REVIEW_BASE = "https://matchmaker.loki-console.com"
-# Crowd and Effects have no item route: their link is the page root (AF5).
+# Crowd and Effects have no item route: their link is the page root (AF5). Sounds picks its item by query (§16).
 REVIEW_PATHS = {"menagerie": "/menagerie/{item}", "terrain": "/terrain/{item}", "stronghold": "/stronghold/{item}",
-                "crowd": "/crowd", "effects": "/effects"}
+                "crowd": "/crowd", "effects": "/effects", "sounds": "/sounds?sound={item}"}
 
 
 def review_link(f) -> str | None:

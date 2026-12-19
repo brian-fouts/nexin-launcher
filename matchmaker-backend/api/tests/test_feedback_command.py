@@ -231,6 +231,8 @@ def test_list_shows_art_page_item_and_view():
     ("stronghold", "keep_1", "https://matchmaker.loki-console.com/stronghold/keep_1"),
     ("crowd", "everyone", "https://matchmaker.loki-console.com/crowd"),
     ("effects", "fire-burst", "https://matchmaker.loki-console.com/effects"),
+    ("sounds", "arcade.boom1", "https://matchmaker.loki-console.com/sounds?sound=arcade.boom1"),
+    ("sounds", "towerdefense.arrow_hit", "https://matchmaker.loki-console.com/sounds?sound=towerdefense.arrow_hit"),
 ])
 def test_show_prints_art_lines_and_a_review_link_per_page(page, item_id, link):
     f = art_item(page, item_id)
@@ -238,6 +240,13 @@ def test_show_prints_art_lines_and_a_review_link_per_page(page, item_id, link):
     assert f"art       {page}/{item_id}" in out
     assert "showing   clip=thrust detail=game" in out
     assert f"review    {link}\n" in out
+
+
+@pytest.mark.django_db
+def test_list_filters_by_the_sounds_page():
+    s, m = art_item("sounds", "arcade.boom1"), art_item()
+    out = run("list", "--page", "sounds")
+    assert short(s) in out and short(m) not in out
 
 
 @pytest.mark.django_db
