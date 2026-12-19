@@ -136,8 +136,8 @@ main() {
   if [[ "${DRY_RUN:-0}" == 1 ]]; then
     lock_text "$svc" "$REGISTRY/$REPO@sha256:DRYRUN" "$listing"; return
   fi
-  aws ecr get-login-password --region "$REGION" --profile "${NEXIN_AWS_PROFILE:-nexin-terraform}" |
-    docker login --username AWS --password-stdin "$REGISTRY" > /dev/null
+  . "$(dirname "${BASH_SOURCE[0]}")/ecr-login.sh"
+  ecr_login "$REGISTRY" "$REGION" "${NEXIN_AWS_PROFILE:-nexin-terraform}"  # private DOCKER_CONFIG (scripts/ecr-login.sh)
   local ctx; ctx=$(mktemp -d); trap 'rm -rf "$ctx"' RETURN
   art_context "$src" "$ctx" || { echo "could not build the art context: nothing built, $svc/art.lock unchanged" >&2; exit 1; }
   printf 'FROM scratch\nCOPY art /art\n' > "$ctx/Dockerfile"

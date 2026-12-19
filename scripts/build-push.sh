@@ -19,6 +19,8 @@ PLATFORM=linux/arm64
 DEFAULT_SERVICES=(matchmaker-backend matchmaker-frontend game-backend game-frontend)
 SDK_SERVICES=" game-backend tower-defense-backend holdem-backend arcade-backend "  # images that COPY --from=sdk (sdk/python)
 
+. "$(dirname "${BASH_SOURCE[0]}")/ecr-login.sh"
+
 uses_sdk() { [[ "$SDK_SERVICES" == *" $1 "* ]]; }
 
 # Private art (docs/art/README.md): <service>/art.lock pins a private ECR image (FROM scratch, files under /art)
@@ -57,8 +59,7 @@ main() {
   for s in "${services[@]}"; do repo_for "$s" > /dev/null; [[ -f "$ROOT/$s/Dockerfile" ]] || { echo "no $s/Dockerfile" >&2; exit 1; }; done
 
   if (( push )) && [[ "${DRY_RUN:-0}" != 1 ]]; then
-    aws ecr get-login-password --region "$REGION" --profile "${NEXIN_AWS_PROFILE:-nexin-terraform}" |
-      docker login --username AWS --password-stdin "$REGISTRY" > /dev/null
+    ecr_login "$REGISTRY" "$REGION" "${NEXIN_AWS_PROFILE:-nexin-terraform}"  # private DOCKER_CONFIG (scripts/ecr-login.sh)
   fi
   for s in "${services[@]}"; do
     repo=$(repo_for "$s")
