@@ -17,6 +17,7 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
+      'Real recorded sounds in every game',
       'More Menagerie creatures (vampire, wraith, boar)',
       'New game: Of Fire and Fang',
       'Menagerie: deer, Fang hero, vampire run',
@@ -117,7 +118,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: ['Sci-fi war sound effects'],
     new: [
       { date: '2026-12-17', items: ['Softer sounds; every special weapon heard'] },
       {
@@ -201,7 +202,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: [],
+    next: ['Real checkpoint sound', 'Old death sound gone'],
     new: [
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
