@@ -22,6 +22,9 @@
   color: #fff; font-size: 1rem; z-index: 2; pointer-events: none; }
 .mng-caption { position: absolute; left: 12px; top: 10px; padding: 0.3rem 0.6rem; background: rgba(0, 0, 0, 0.55); border-radius: 3px; font-size: 0.85rem; z-index: 1; }
 .mng-caption span { color: var(--text-muted); }
+/* the Menagerie's name line: one fixed line above the view (never over it), the review note is in the side list */
+.mng-title { flex: none; height: 1.4rem; line-height: 1.4rem; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mng-title span { color: var(--text-muted); }
 .mng-hint { position: absolute; right: 12px; bottom: 10px; color: rgba(255, 255, 255, 0.85); font-size: 0.75rem; text-shadow: 0 1px 2px #000; z-index: 1; }
 .mng-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .mng-btn { padding: 0.45rem 0.85rem; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 3px; cursor: pointer; font: inherit; font-size: 0.85rem; }

@@ -46,6 +46,10 @@ type Listener = (e: { name?: string }) => void
 /** Measurements of a clip, shared by every actor using it (a crowd of 100 measures each clip once). */
 /** Gaits played by name rather than picked by speed (Castle Squabble's march clips). */
 const FAST = ['march', 'gallop', ...Object.keys(DIRECTIONAL_GAITS)]
+/** Loaded walks (Of Fire and Fang's carry_wood, carry_water ...): gaits played by name at their own planted-foot speed,
+ *  not one-shots (owner 2026-12-19: a one-cycle carry over the walk looked like nothing started). */
+export const isCarry = (clip: string) => clip.startsWith('carry_')
+const named = (g: string) => FAST.includes(g) || isCarry(g)
 const gaitCache = new WeakMap<THREE.AnimationClip, { speed: number; left: FootSample[]; right: FootSample[] }>()
 const releaseCache = new WeakMap<THREE.AnimationClip, number>()
 
@@ -248,9 +252,9 @@ export class CharacterActor {
     this.flies = !!opts.flies && names.includes('fly')
     this.hovers = this.flies && isHover(this.clips.get('idle')?.getClip())
     this.flying = this.flies
-    this.gaits = this.flies ? ['fly'] : ['walk', 'run', 'march', 'gallop', 'fly', ...Object.keys(DIRECTIONAL_GAITS)].filter((g) => names.includes(g))
+    this.gaits = this.flies ? ['fly'] : [...['walk', 'run', 'march', 'gallop', 'fly', ...Object.keys(DIRECTIONAL_GAITS)].filter((g) => names.includes(g)), ...names.filter(isCarry)]
     this.moves = moves
-    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'march', 'gallop', 'idle', 'fly', ...Object.keys(DIRECTIONAL_GAITS), ...(this.flies ? ['sit'] : [])].includes(n)), ...Object.keys(moves),
+    this.actions = [...new Set([...names.filter((n) => !isCarry(n) && !['walk', 'run', 'march', 'gallop', 'idle', 'fly', ...Object.keys(DIRECTIONAL_GAITS), ...(this.flies ? ['sit'] : [])].includes(n)), ...Object.keys(moves),
       ...(opts.breath && !names.includes('die') ? ['die'] : [])])] // a dragon has no death clip: dragonPose falls it
     // walk/run at the speed the clip's planted feet travel, so they never slide
     for (const g of this.gaits.filter((x) => x !== 'fly')) { // flying has no planted feet
@@ -476,7 +480,7 @@ export class CharacterActor {
     if (this.flies) this.flying = true // hovers when still
     else {
       if (gait !== undefined) this.flying = gait === 'fly' && this.gaits.includes('fly')
-      if (gait !== undefined) this.fast = FAST.includes(gait) && this.gaits.includes(gait) ? gait : null
+      if (gait !== undefined) this.fast = named(gait) && this.gaits.includes(gait) ? gait : null
       if (speed <= 0) this.flying = false
     }
     if (this.dead) { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(FADE) }

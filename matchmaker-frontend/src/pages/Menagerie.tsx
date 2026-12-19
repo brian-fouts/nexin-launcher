@@ -122,13 +122,14 @@ export default function Menagerie() {
           </div>
         </aside>
         <section className="mng-stage">
+          {/* the name line sits above the view and the review note in the side list (owner rule: nothing over the view) */}
+          <div className="mng-title" data-testid="mng-title" title={creature.review ? `For review: ${creature.review}` : undefined}>
+            <b>{creature.name}</b>{creature.role ? ` · ${creature.role}` : ''}
+            {stats && <span> · {stats}</span>}
+            {creature.review && <em className="mng-flag">Review</em>}
+          </div>
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
-            <div className="mng-caption">
-              <b>{creature.name}</b>{creature.role ? ` · ${creature.role}` : ''}
-              {stats && <span> · {stats}</span>}
-              {creature.review && <div className="mng-review">For review: {creature.review}</div>}
-            </div>
             {creature.vehicle !== 'skimmer' && <div className="mng-hint">drag to orbit · scroll to zoom</div>}
           </div>
           {creature.vehicle !== 'skimmer' && <div className="mng-detail">
