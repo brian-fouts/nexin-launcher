@@ -855,3 +855,19 @@ AG6 (R2/R3/CA5) Transition clips: GLB clip data ≤ +25% per body, each file ≤
    download ≤ 15 MB; the clip-list test asserts the sizes. Procedural beast transitions are code-made curves (no file).
 AG7 (server) No server change: no new field, state or rule. The cut rule (compressed ≤ 2.5x, cut by a 0.15 s fade past
    0.4 s x time factor; a death never waits) keeps the drawn position on the server's; vitest pins both numbers.
+
+### Step 11 task 3 sound wiring review (CTO, 2026-12-19, commits 80b4d42d + 5546d4a1): FAIL (tests only)
+- SW1 K1 PASS: sounds come only from live `u` rows (last-known markers are `k`, separate), fx the server sent, and
+  on-canvas spots (`FangScene.onScreen`); a loose needs the archer in the rows; row sounds need the unit in two views
+  in a row. Nest-fire heuristic leaks nothing (public map spots + own unit / own-side units in view), but may light the
+  wrong nest. Advisory, not a gate: the server adds the burned spot index to `nestburn`/`raid` for those it already tells.
+- SW2 per-frame PASS: `frame` = ≤ ~10 projections + Map gets, scratch only, static no-alloc vitest. `rows()` (10 Hz)
+  allocates an entry array per `seen` iteration; acceptable, not the frame path.
+- SW3 lazy load PASS: FILES has no ff_*; the loader test covers it. SW4 mute PASS: `play` returns when muted, loops
+  connect to `master` (gain 0 when muted). SW5 voice cap PASS by reading (loops take 1 of 8; `stop` gives it back).
+- SW6 other games PASS by reading: `play` unchanged without `pan` and with no loop on; `unlock` loads FILES as before.
+- SW7 harness PASS: muted log, 9/9 checks, nothing in the first 2 s, off-screen and hidden-archer events skipped.
+- SW8 FAIL (CLAUDE.md tests rule): `audio.ts` `loopVoice`, the loop voice slot and `pan` have no test (fangSound tests
+  stub the loop). Fix (game-dev), `arcade-frontend/src/audio.test.ts`: (a) with one audible loop, 7 one-shots play and
+  the 8th is dropped; after `loop.set(0)` or `stop()`, 8 play again; (b) a loop and a panned play connect to `master`
+  (gain 0 after `setMuted(true)`), pan clamped to +-1; (c) `stop()` twice leaves the slot count at 0.
