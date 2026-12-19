@@ -153,7 +153,7 @@ const FANG_WORK: Record<string, string> = { run: 'Jog', carry_wood: 'Carry wood'
 /** F2b soldier: what the owner checks per weapon (feedback f589127a, 10c7f47a). */
 const SOLDIER_REVIEW: Partial<Record<SoldierWeapon, string>> = {
   // bow: owner OK 2026-12-19
-  sword: 'Of Fire and Fang soldier, sword (F2b, feedback f589127a + 10c7f47a): sword drawn point down, empty scabbard on the left hip; quick one-handed slash (contact 0.4 s); Guard holds it up at the foe, knees bent',
+  // sword: owner OK 2026-12-19
   axe: 'Of Fire and Fang soldier, axe (F2b, feedback f589127a + 10c7f47a): axe in the right hand, head down; slower, heavier overhead chop, the blow lands about 1.3 s into a 2 s swing',
   pike: 'Of Fire and Fang soldier, pike (F2b, feedback f589127a + 10c7f47a): long pike upright, butt on the ground at rest, sloped forward on the move; two-handed thrust, front foot steps in; the pike falls with him',
 }
