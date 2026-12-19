@@ -163,8 +163,8 @@ export class MenagerieScene {
     this.acting = null
     this.dead = false
     this.scene.add(a.object)
-    a.on('actionStart', (e) => { this.acting = (e as { name: string }).name; if (victim && isCharacter(a)) victim.start(this.acting, a.clipSeconds(this.acting)); this.emit() })
-    a.on('actionEnd', () => { this.acting = null; this.emit() })
+    a.on('actionStart', (e) => { this.acting = (e as { name: string }).name; if (victim && isCharacter(a)) victim.start(this.acting, a.clipSeconds(this.acting), a.object, a.clipOf(this.acting)); this.emit() })
+    a.on('actionEnd', (e) => { this.acting = null; victim?.end((e as { name: string }).name); this.emit() })
     a.on('death', () => { this.dead = true; this.emit() })
     // frame it: the camera distance from the animal's size (body length ~ size)
     // (the meshes carry a huge bounding sphere on purpose, so measure the built vertices instead)
@@ -255,6 +255,7 @@ export class MenagerieScene {
   async setLook(look: BeastLook): Promise<void> {
     const b = this.beast
     if (!b) return
+    this.victim?.hide()
     if (look !== 'drained') {
       this.beastLook = look
       if (this.dead) this.setGait('walk')
@@ -271,6 +272,7 @@ export class MenagerieScene {
     if (this.skimmer) { this.skimmer.setGait(gait); return }
     const a = this.animal
     if (!a) return
+    this.victim?.hide() // the body shows only during its own button's clip
     this.gaitName = gait
     if (this.dead) { if (!isCharacter(a)) a.play('stand'); this.dead = false; this.beast?.set(this.beastLook, true) }
     this.speed = a.gears[gait] ?? a.gears.walk ?? 1
@@ -290,6 +292,7 @@ export class MenagerieScene {
     if (this.skimmer) { this.skimmer.setGait('idle'); this.gaitName = 'still'; this.emit(); return }
     this.speed = 0
     this.gaitName = 'still'
+    this.victim?.hide()
     this.animal?.stop()
     this.emit()
   }
@@ -299,6 +302,7 @@ export class MenagerieScene {
     if (this.skimmer) return this.skimmer.act(verb)
     const a = this.animal
     if (!a) return 'refused'
+    if (!this.victim?.owns(verb)) this.victim?.hide() // another button: the body goes at once (its clip shows it again)
     if (verb === 'death' || ['sit', 'lie', 'sleep'].includes(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'stand') this.dead = false
     if (verb === 'die') { this.speed = 0; this.gaitName = 'still'; a.stop() }

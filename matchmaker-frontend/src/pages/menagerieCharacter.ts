@@ -480,6 +480,8 @@ export class CharacterActor {
 
   /** A clip's seconds (0 if it has none): the Menagerie victim times its sink by it. */
   clipSeconds(name: string): number { return this.clips.get((this.moves[name] ?? { clip: name }).clip)?.getClip().duration ?? 0 }
+  /** A button's clip (null if it has none): the Menagerie victim samples its contact frame. */
+  clipOf(name: string): THREE.AnimationClip | null { return this.clips.get((this.moves[name] ?? { clip: name }).clip)?.getClip() ?? null }
 
   /** The layer button playing now (moves[...].layer), or null; layerDone ends it. */
   layerOn: string | null = null
