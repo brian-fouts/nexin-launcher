@@ -14,7 +14,9 @@ export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1
   "ice_die", "ice_revive", "ice_checkpoint", "ice_milestone", "ice_teleport", "ice_boost", "ice_pickup", "ice_finish",
   "ice_level", "ice_out", "ice_gameover",
   // Castle Squabble's Harpy shriek (CC0 barn owl screech, art step 11)
-  "harpy_shriek"];
+  "harpy_shriek",
+  // Chonk Sticks: the owner's Epidemic picks (2026-12-19; tools/sfx/chonk_set.py, files in private-sfx/arcade)
+  "chonk_throw", "chonk_death", "chonk_bounce1", "chonk_bounce2", "chonk_bounce3", "chonk_revive"];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

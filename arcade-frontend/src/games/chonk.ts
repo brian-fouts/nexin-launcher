@@ -1,6 +1,7 @@
 import { setChainReflector } from "./chonkChainPath";
 import { hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
+import { CHONK_SFX } from "./chonkSounds";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
 import { ChainBatch, aimEnd, chainFade, type Rect } from "./chonkChain";
 import { HookMotion } from "./chonkHookMotion";
@@ -287,7 +288,7 @@ export default function chonk(c: GameCtx): GameClient {
       wards.update(g.chonks, now); // a shield gone with time left pops (an early break)
       for (const e of events) {
         if (e.k === "throw") {
-          play("whoosh1|whoosh2", { vol: 0.4 });
+          play(CHONK_SFX.throw, { vol: 0.5 });
           const by = (g.chonks as any[]).reduce((best: any, ch: any) =>
             !best || Math.hypot(ch.x - e.x, ch.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? ch : best, null);
           if (by) orcs.thrown(by.id);
@@ -308,7 +309,7 @@ export default function chonk(c: GameCtx): GameClient {
           shell.log(headshotToast(e));
         } else if (e.k === "kill") {
           orcs.died(e.vid);
-          play("groan1|groan2", { vol: 0.6 });
+          play(CHONK_SFX.death, { vol: 0.6, exact: true });
           if (hasSpot(e)) fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
           const tk = teamKillLine(e); // D3: a team-kill: one feed line for everyone, never the killer's level-up
           const kt = tk ? null : killToast(e, myId);
@@ -324,7 +325,8 @@ export default function chonk(c: GameCtx): GameClient {
         } else if (e.k === "bite") { // a grapple bit the fountain's rim (step 4 server: {x, y, r, s, o}): dust, chips, lodged for s
           fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay); play("thud2", { vol: 0.3, gap: 0.1 });
         } else if (e.k === "clang") { play("anvil", { vol: 0.7 }); fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
-        else if (e.k === "boing") { play("e_boing", { vol: 0.35, gap: 0.2 }); wallFx.struck(e.x, e.y, now + snaps.delay); }
+        else if (e.k === "boing") { play(CHONK_SFX.bounce, { vol: 0.45, gap: 0.2 }); wallFx.struck(e.x, e.y, now + snaps.delay); }
+        else if (e.k === "spawn") play(CHONK_SFX.revive, { vol: 0.5 }); // a chonk respawned (fogged ones never reach me)
         else if (e.k === "grapple") wallFx.struck(e.x, e.y, now + snaps.delay); // bit a Wall: it shudders (lodged: from g.grapples)
         else if (e.k === "wall_down") wallFx.down(e.x, e.y, now + snaps.delay);
         else if (e.k === "nouse") { if (typeof e.why === "string") shell.message(e.why.slice(0, 120), "#ffd43b", "slot"); } // step 16: why no mine (sent to me only), HUD line

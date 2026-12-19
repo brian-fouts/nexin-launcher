@@ -107,6 +107,15 @@ Sound effects (owner's subscription), cut by tools/sfx/een_set.py (mono, silence
   een_catch.mp3: Epidemic Sound (subscription), "Voices, Female, Asian Game Character, A, Aha, Surprised"
     (32b077e0-b3c3-4f51-8017-28a7c6ed49d5), 0.72 s.
 
+Chonk Sticks (owner's picks, 2026-12-19): Epidemic Sound effects (owner's subscription), cut by tools/sfx/chonk_set.py
+(mono, silence trimmed, 6 ms fade in, 60 ms fade out, -20 LUFS momentary max, soft limit at -3 dBFS, 64 kbps; no pitch
+or speed change):
+  chonk_throw.mp3: Epidemic Sound (subscription), "Chains, Handle, Heavy Chain, Lay Down On Ground" (fa72c200-eb8a-49f8-a700-da28879ad2a5).
+  chonk_death.mp3: Epidemic Sound (subscription), "Creatures, Monster, Monster Vocal, Screams 07" (2e31624d-a16a-477b-8896-7f27b0488123).
+  chonk_bounce1.mp3 / chonk_bounce2.mp3 / chonk_bounce3.mp3: Epidemic Sound (subscription), "Metal, Impact, Impact, Metal, Ladder,
+    New" (833dd209-f9e3-4f06-9ab6-f4f0fcc5b92b): its three impacts, split at the silences between them.
+  chonk_revive.mp3: Epidemic Sound (subscription), "Magic, Angelic, Healing Spell, Buff, Positive, Cast 03" (9cbefa67-43a8-4f01-bbd5-d05d0c6932c6).
+
 Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
 only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
   anvil.mp3: "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem (Freesound), CC0
@@ -117,6 +126,12 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   bubbles.mp3: BigSoundBank #1074, CC0 (bubbles, mouth)
   chips1.mp3: Kenney "Casino Audio" chips-stack-1, CC0
   chips2.mp3: Kenney "Casino Audio" chips-stack-3, CC0
+  chonk_bounce1.mp3: Epidemic Sound (subscription)
+  chonk_bounce2.mp3: Epidemic Sound (subscription)
+  chonk_bounce3.mp3: Epidemic Sound (subscription)
+  chonk_death.mp3: Epidemic Sound (subscription)
+  chonk_revive.mp3: Epidemic Sound (subscription)
+  chonk_throw.mp3: Epidemic Sound (subscription)
   e_boing.mp3: BigSoundBank #2277, CC0 (harp cartoon boing)
   e_cheer.mp3: BigSoundBank #0020, CC0 (applause, 300 people)
   e_gasp.mp3: BigSoundBank #3534, CC0 (surprise exclamation)

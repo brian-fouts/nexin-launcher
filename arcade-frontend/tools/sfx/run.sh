@@ -8,6 +8,7 @@
 #   RAW_DIR=... tools/sfx/run.sh ff-build OUT_DIR [clip...] # ff_set.py /raw OUT_DIR (RAW_DIR = Freesound HQ previews,
 #                                          # <id>.mp3, list: python3 tools/sfx/ff_set.py --sources), mounted read-only
 #   RAW_DIR=... tools/sfx/run.sh een-build OUT_DIR       # een_set.py /raw OUT_DIR (RAW_DIR = the Epidemic WAVs)
+#   RAW_DIR=... tools/sfx/run.sh chonk-build OUT_DIR     # chonk_set.py /raw OUT_DIR (RAW_DIR = the Epidemic WAVs)
 set -euo pipefail
 FE="$(cd "$(dirname "$0")/../.." && pwd)"
 ROOT="$(cd "$FE/.." && pwd)"
@@ -22,6 +23,7 @@ case "$cmd" in
   build) docker run --rm -v "$FE:/work" ${vol[@]+"${vol[@]}"} nexin-sfx-tools python3 tools/sfx/soft_set.py /vcsl "$@" ;;
   ff-check) docker run --rm -v "$FE:/work" nexin-sfx-tools python3 tools/sfx/check_ff.py "${1:-public/sfx}" ;;
   een-build) docker run --rm -v "$FE:/work" ${vol[@]+"${vol[@]}"} nexin-sfx-tools python3 tools/sfx/een_set.py /raw "$@" ;;
+  chonk-build) docker run --rm -v "$FE:/work" ${vol[@]+"${vol[@]}"} nexin-sfx-tools python3 tools/sfx/chonk_set.py /raw "$@" ;;
   ff-build) docker run --rm -v "$FE:/work" ${vol[@]+"${vol[@]}"} nexin-sfx-tools python3 tools/sfx/ff_set.py /raw "$@" ;;
   *) echo "unknown command $cmd" >&2; exit 2 ;;
 esac
