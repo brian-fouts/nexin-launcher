@@ -256,24 +256,37 @@ describe('Lie vs Sleep: two rests told apart at a glance (owner 2026-12-19; brie
     expect(BREATH_SWELL.sleep.period).toBeGreaterThan(BREATH_SWELL.lie.period)
   }, 60000)
 
-  // cto B1: the split costs nothing that matters per frame. Before (origin/main 66ac7db7's lieOnSide, the same 30 x 300
-  // run on the Mac): see the commit note; here the after-number against the 0.1 ms/beast/frame ceiling of the layer, with
-  // the library's own update in the total (so the ceiling below is the total's, generous for a shared CI box).
-  it('B1: 30 lying beasts x 300 frames (half Lie, half Sleep) stay cheap per beast per frame', async () => {
-    const bs: Beast[] = []
-    for (let i = 0; i < 30; i++) {
-      const k = KINDS[i % 3]
-      const b = await Beast.create(k, { baked: bake(k), position: new THREE.Vector3(i, 0, 0), heading: 0.3 * i, ground: () => 0 })
-      step(b, 5)
-      void b.animal.play(i % 2 ? 'sleep' : 'lie')
-      bs.push(b)
+  // cto B1: the split costs nothing that matters per frame. The ceiling is relative, not milliseconds: the deploy's
+  // test box (the home Pi runner, several service builds at once) ran 20x the Mac's figure and failed a fixed 1.5 ms
+  // ceiling (deploy of 0a6671d1: 1.92 ms). So the same 30 beasts' cost lying (half Lie, half Sleep) is held against
+  // 30 standing ones (8x: today ~3-4x) on the same box, rounds interleaved, each side's best of 5 (cto I2b: load only ever slows a round).
+  it('B1: 30 lying beasts x 300 frames (half Lie, half Sleep) cost at most 8x as many standing ones (best of 5 rounds)', async () => {
+    const make = async (clip: (i: number) => string) => {
+      const bs: Beast[] = []
+      for (let i = 0; i < 30; i++) {
+        const k = KINDS[i % 3]
+        const b = await Beast.create(k, { baked: bake(k), position: new THREE.Vector3(i, 0, 0), heading: 0.3 * i, ground: () => 0 })
+        step(b, 5)
+        void b.animal.play(clip(i))
+        bs.push(b)
+      }
+      for (const b of bs) step(b, 60)
+      return bs
     }
-    for (const b of bs) step(b, 60)
-    const t0 = performance.now()
-    for (let f = 0; f < 300; f++) for (const b of bs) step(b, 1)
-    const per = (performance.now() - t0) / (300 * 30)
-    console.log(`B1 after: ${per.toFixed(4)} ms per beast per frame (library + layer)`)
-    expect(per).toBeLessThan(1.5)
-    for (const b of bs) b.dispose()
+    const lying = await make((i) => (i % 2 ? 'sleep' : 'lie')), standing = await make(() => 'stand')
+    const round = (bs: Beast[]) => {
+      const t0 = performance.now()
+      for (let f = 0; f < 60; f++) for (const b of bs) step(b, 1)
+      return (performance.now() - t0) / (60 * bs.length)
+    }
+    let lie = Infinity, stand = Infinity
+    round(lying); round(standing) // warm both paths before timing
+    for (let r = 0; r < 5; r++) { // alternate which side goes first, so neither always pays for the other's garbage
+      if (r % 2) { stand = Math.min(stand, round(standing)); lie = Math.min(lie, round(lying)) }
+      else { lie = Math.min(lie, round(lying)); stand = Math.min(stand, round(standing)) }
+    }
+    console.log(`B1 after: ${lie.toFixed(4)} ms per lying beast per frame, ${stand.toFixed(4)} standing (library + layer, best of 5)`)
+    expect(lie).toBeLessThan(8 * stand) // Lie/Sleep's layer on top of the library: ~3-4x a standing beast today
+    for (const b of [...lying, ...standing]) b.dispose()
   }, 120000)
 })
