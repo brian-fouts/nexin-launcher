@@ -7,6 +7,7 @@ import { framesRequest, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
 import { ShriekSound, hasShriekSound } from './menagerieShriek'
 import { showInAddress } from './shareLink'
+import { pauseLabel } from './menageriePause'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
@@ -39,6 +40,8 @@ export default function Menagerie() {
   // Of Fire and Fang F6 A3: the victim the vampire's feed / drag / cover act on (?victim=<id> for the review recordings)
   const [victimPick, setVictimPick] = useState<string | null>(() => new URLSearchParams(window.location.search).get('victim'))
   // Castle Squabble's units at L1/L4/L7/L10 side by side (menagerieLevels.ts); ?levels=1 opens with it on
+  // the pause/play toggle (owner 2026-12-19): freeze a problem frame to screenshot it; the camera still orbits
+  const [paused, setPaused] = useState(false)
   const [levels, setLevels] = useState(() => new URLSearchParams(window.location.search).get('levels') === '1')
 
   useEffect(() => {
@@ -211,6 +214,9 @@ export default function Menagerie() {
             </div>
           )}
           <div className="mng-buttons">
+            <button className={'mng-btn mng-pause' + (paused ? ' on' : '')} data-testid="mng-pause" aria-pressed={paused}
+              title="Freeze every animation (drag still orbits)" onClick={() => { const s = sceneRef.current; if (s) setPaused(s.togglePause()) }}>
+              {pauseLabel(paused)}</button>
             {btns.map((b) => (
               <button key={b.kind + b.verb} disabled={!!loading}
                 className={'mng-btn ' + b.kind + (active(b) ? ' on' : '') + (b.verb === 'death' ? ' die' : '')}

@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { installDrop } from './fangBeastClips'
+import { PauseClock } from './menageriePause'
 import { CAMERA_DIR, DEMO, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, demoAt, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor, holdsPose } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
@@ -65,7 +66,9 @@ export class MenagerieScene {
   private angle = 0
   private speed = 0
   private gaitName = 'walk'
-  private last = performance.now()
+  /** The pause/play toggle's clock (menageriePause.ts): every animation clock here reads it, not the wall. */
+  readonly clock = new PauseClock()
+  private last = this.clock.ms()
   private raf = 0
   private token = 0
   private follow = new THREE.Vector3()
@@ -236,7 +239,7 @@ export class MenagerieScene {
   private skimmer: SkimmerStage | null = null
   private async showSkimmer(token: number, view: 'eye' | 'geo' | 'platform') {
     const { SkimmerStage } = await import('./menagerieSkimmer')
-    const st = new SkimmerStage(this.host, view, this.skimmerTeam)
+    const st = new SkimmerStage(this.host, view, this.skimmerTeam, () => this.clock.ms())
     await st.load()
     if (token !== this.token) { st.dispose(); return null }
     this.closeSkimmer()
@@ -255,7 +258,7 @@ export class MenagerieScene {
     this.skimmer.dispose()
     this.skimmer = null
     this.host.prepend(this.renderer.domElement)
-    this.last = performance.now()
+    this.last = this.clock.ms()
     this.loop()
   }
   private skimmerTeam = 0
@@ -331,7 +334,7 @@ export class MenagerieScene {
     this.demo = null
     if (this.graph?.routes(gait)) {
       if (this.graph.dead) return 'refused'
-      void this.graph.request(gait, performance.now() / 1000)
+      void this.graph.request(gait, this.clock.sec())
       return 'done'
     }
     this.gaitName = gait
@@ -344,7 +347,7 @@ export class MenagerieScene {
   /** The graph's body from dead to a new life at rest (Stand): no transition, the plain look back. */
   private reviveGraph() {
     if (!this.graph?.dead) return
-    this.graph.revive(performance.now() / 1000)
+    this.graph.revive(this.clock.sec())
     this.dead = false
     this.beast?.set(this.beastLook, true)
     this.emit()
@@ -395,7 +398,7 @@ export class MenagerieScene {
       this.victim?.hide()
       this.demo = null
       if (this.graph.dead) this.reviveGraph()
-      else void this.graph.request('still', performance.now() / 1000)
+      else void this.graph.request('still', this.clock.sec())
       return
     }
     this.speed = 0
@@ -420,7 +423,7 @@ export class MenagerieScene {
         this.reviveGraph()
         return 'done'
       }
-      const r = await g.request(verb, performance.now() / 1000)
+      const r = await g.request(verb, this.clock.sec())
       this.emit()
       return r
     }
@@ -431,7 +434,7 @@ export class MenagerieScene {
     if (verb === 'stand') this.dead = false
     if (verb === 'die') { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'death' || verb === 'die') { this.dead = true; this.emit() }
-    if (g && this.speed === 0) g.quiet(g.g.names[g.rest], performance.now() / 1000) // a direct verb from a standstill
+    if (g && this.speed === 0) g.quiet(g.g.names[g.rest], this.clock.sec()) // a direct verb from a standstill
     const looping = verb === 'eat' || verb === 'drink'
     const r = isCharacter(a) ? await a.play(verb) : await a.play(verb, looping ? { duration: 4 } : {})
     this.emit()
@@ -475,16 +478,19 @@ export class MenagerieScene {
     return { gait: this.gaitName, acting: this.acting, dead: this.dead }
   }
 
+  /** Pause or play every animation (the Menagerie's toggle); returns whether it is now paused. */
+  togglePause(): boolean { return this.clock.toggle() }
+
   private emit() { this.onState(this.state) }
 
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop)
-    const now = performance.now()
+    const now = this.clock.ms()
     const dt = frameDt(now, this.last)
     this.last = now
     const a = this.animal
     if (this.frozen) { this.renderer.render(this.scene, this.camera); return }
-    if (a) {
+    if (a && !this.clock.paused) { // paused: nothing moves but the orbiting camera
       this.graph?.step(now / 1000)
       if (this.speed > 0 && !this.dead) {
         // round the circle: heading is the tangent (heading 0 faces +z; forward = (sin h, 0, cos h))

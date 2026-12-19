@@ -38,7 +38,7 @@ export class SkimmerStage {
   gait: SkimmerGait = 'move'
   acting: SkimmerAction | null = null
   dead = false
-  private gaitT0 = performance.now()
+  private gaitT0 = 0 // set in the constructor, from `clock`
   private actT0 = 0
   private actDone: ((r: string) => void) | null = null
   private pose = newPose()
@@ -52,7 +52,11 @@ export class SkimmerStage {
   private reach = shrapnelReach(GRENADE_AT.x, GRENADE_AT.y, 64, solidAt)
   private bounce = new Float32Array(8)
 
-  constructor(private host: HTMLElement, readonly view: SkimmerView, team = 0) {
+  /** Animation time in ms: the Menagerie's pause/play clock (menageriePause.ts), so Pause freezes the 2D view too. */
+  private clock: () => number
+  constructor(private host: HTMLElement, readonly view: SkimmerView, team = 0, clock: () => number = () => performance.now()) {
+    this.clock = clock
+    this.gaitT0 = clock()
     this.team = view === 'eye' ? 1 : teamFromAddress(window.location.search, team)
     host.prepend(this.canvas)
   }
@@ -105,7 +109,7 @@ export class SkimmerStage {
   setGait(g: string) {
     if (!(SKIMMER_GAITS as readonly string[]).includes(g)) g = 'idle'
     this.gait = g as SkimmerGait
-    this.gaitT0 = performance.now()
+    this.gaitT0 = this.clock()
     this.dead = false
     this.weaponZoom = false
     this.onState()
@@ -116,7 +120,7 @@ export class SkimmerStage {
     this.dead = false
     this.actDone?.('interrupted')
     this.acting = verb as SkimmerAction
-    this.actT0 = performance.now()
+    this.actT0 = this.clock()
     this.weaponZoom = (WEAPONS as readonly string[]).includes(verb)
     if (this.weaponZoom) { this.pos.x = HOME.x; this.pos.y = HOME.y } // weapons fire from home: the same shot every time
     if (verb === 'die') { this.deadAt.x = this.pos.x; this.deadAt.y = this.pos.y }
@@ -128,7 +132,7 @@ export class SkimmerStage {
 
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop)
-    this.frame(performance.now())
+    this.frame(this.clock())
   }
 
   frame(now: number) {
