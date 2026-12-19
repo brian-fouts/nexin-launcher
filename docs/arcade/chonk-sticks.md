@@ -2829,11 +2829,13 @@ Pipeline: test natively; one Chonk deploy after step 18 (`scripts/deploy.sh arca
     server's cut path matches the client's on a shared JSON fixture (identical points). CTO (CK4): cut + spline
     only when the path changes, path <= 64 points, no per-frame allocation, <= 0.3 ms a frame for 10 chains; the
     drawn curve stays within one hook radius of the server path; self-intersection test on >= 500 random bent
-    paths, falling back to the cut polyline for a segment that would cross.
+    paths, falling back to the cut polyline for a segment that would cross. Art-director: links evenly spaced, every
+    other link turned 90 degrees, no stretched links, no links passing through each other; the art-director looks at
+    a bent throw before deploy.
 
 ### Done means (verifier, live, 1280x720, one short pass)
 
-- A bent throw draws a smooth arc with no crossings; the hook comes back no faster than it went out.
+- A bent throw draws a smooth arc with no crossings, evenly spaced alternating links, none stretched; the hook comes back no faster than it went out.
 - No bullseye anywhere (hits, shop, feed).
 - A mine appears where clicked; a refused one says why in the HUD (never betraying a hidden enemy mine); dragging
   an enemy over your mine blows it up. The chain hugs the hook's real path.

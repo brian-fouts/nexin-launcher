@@ -3772,7 +3772,7 @@ the map to another is NOT WHAT YOU BUILT".
    formula with the map: clearing radius and enclosure formula, tower ring, sight radii (40 m sees half the map),
    torch radius, `herd_to_nest_m`, N8 kills per night, gather rates (more income is fine: never starve the economy),
    bot village plan radii. The landscape buffer stays (camera rule). Day/night lengths unchanged.
-2. **Scenery** comes first from the existing CC0 kit (trees, bushes, rocks, ruins); step 6 adds CC0 props (logs,
+2. **Scenery** comes first from the existing CC0 kit (trees, bushes, rocks, ruins; Kenney pieces are replaced in step 6); step 6 adds CC0 props (logs,
    stumps, fences, carts, rock clusters, ferns, grass tufts) for variety. It never touches `fang-soldier*`,
    `fang-vampire*` (another session) or `fang-worker` (F11 rebuild being pinned).
 3. **Commands (owner's flow, 18f97712):** click a villager (worker or soldier) of your side to select it (Bling:
@@ -3803,9 +3803,13 @@ the map to another is NOT WHAT YOU BUILT".
 ### Steps
 
 Each step: tests natively. Game-designer plan review (CHANGES, 2026-12-19) folded in below (its one-time HUD hint idea is skipped: the owner
-didn't ask for it). CTO requirements: [docs/tech/feedback-2026-12-19-games.md](../tech/feedback-2026-12-19-games.md) (FM, FS, FC, FN, FV, FT, FR, FE), folded in below. Deploys
+didn't ask for it). Art-director plan review (CHANGES, 2026-12-19) folded in below. CTO requirements: [docs/tech/feedback-2026-12-19-games.md](../tech/feedback-2026-12-19-games.md) (FM, FS, FC, FN, FV, FT, FR, FE), folded in below. Deploys
 (`scripts/deploy.sh arcade-backend arcade-frontend`) after step 5, after step 6 (art: deploy right away), after step 9
-and after step 14, each followed by `scripts/feedback.sh ship` for the ids it delivers.
+and after step 14, each followed by `scripts/feedback.sh ship` for the ids it delivers; 93e4276e ships only after
+step 6.
+
+**Order (art-director):** the art-director writes the step 6 brief **before** step 5 places scenery, so the prop kinds,
+footprints and FM5 scenery-table rows are set once; the artist then works on step 6 in parallel with step 5.
 
 5. **Small dense map** (game-designer brief -> level-designer -> game-designer review; arcade-backend
    arcade-frontend). Planner call 1. Rewrite `RULES` (`settlement_share` out, new bands, `edge_walk_s` 30,
@@ -3832,11 +3836,20 @@ and after step 14, each followed by `scripts/feedback.sh ship` for the ids it de
      day/night cycles, the counter matrix, sight and evidence, finding a nest with no clues takes 1/2-1 day (the
      challenge comes from dense scenery, canopy and caves, not distance), and a cap on human day sight (40 m sees
      half the map).
+   Art-director review of step 5 before deploy, from the game camera at 8 headings: units stay readable among trees
+   and rocks; paths read as paths; canopy never hides your own hero for more than a step.
 6. **Scenery kit for density** (art-director brief -> artist -> art-director review; arcade-frontend). Planner call 2.
    CC0 with credits (+ /credits), placed through the map data so the validator's density rule counts them (FM4).
    CTO budgets (FS1-FS5): terrain <= 8 draw calls, trees + rocks + props <= 18; each prop <= 400 triangles at game
    LOD (grass/fern <= 120); scenery on screen <= 140k triangles; props under 0.8 m cast no shadow; one renderer.info
    read at the densest spot by day and night (<= 1 min); never touches fang-soldier*, fang-vampire*, fang-worker.
+   Art-director:
+   - No Kenney in Fang: step 6 replaces any Kenney tree or rock left in the map data. Sources: Poly Haven,
+     ambientCG, or Sketchfab CC0/CC-BY originals (credits).
+   - Ground variety too: grass, leaf litter, dirt/path blends, outcrops.
+   - Look checks: no bare 6 x 6 m patch from the game camera; props sit on the slope (not floating or sunk); scale
+     against a villager (stump at knee height, cart at waist height, grass <= 0.4 m); per-instance rotation and
+     scale variation; the damp Fang palette; moonlit at night, never black.
 7. **Build refusal says why; gathering works; follower count right** (game-dev; arcade-backend arcade-frontend).
    Reproduce the owner's three reports first (place with 4 worker followers, G beside trees). Every refusal, client
    side or server side, shows its reason in the HUD hint slot (FC5: a reason code to that player only; one test
@@ -3856,9 +3869,11 @@ and after step 14, each followed by `scripts/feedback.sh ship` for the ids it de
    in the bottom panel, command row, target pick. CTO (FC6-FC7): pick by raycast on click only, box select projects
    once on release; Ready tiles' DOM built once and reused, updated on change only; no per-frame allocation or
    rebuild. Tests: selection model (DOM-free), tiles fixed grid with overflow, command -> target -> one batched act
-   sent, HUD never resizes, messages land in the HUD.
+   sent, HUD never resizes, messages land in the HUD. Art-director (reviews before deploy): Ready tiles are portraits
+   rendered from the real models (man, girl, soldier per weapon), no dev graphics; command icons bone-on-iron like
+   `fangIcons.ts`; the Bling selection marker in the Fang palette, no neon.
 10. **Villagers stay in lit town at night** (game-designer night brief -> game-dev; arcade-backend). One night
-    brief covers steps 10 and 11. Huddling must not starve the economy: raise gather rates or storehouse output so
+    brief covers steps 10 and 11. Outside the light the night stays moonlit, never pitch black (art-director). Huddling must not starve the economy: raise gather rates or storehouse output so
     income per day/night cycle >= today's at the same village size (test, by formula). Planner call 4; FN1-FN2 (lit spots from one list recomputed
     only when a light changes; "ordered after dusk" = per-villager timestamp). Tests: at dusk an unordered
     worker outside the light gets a path into a lit pool; an order given at night is kept; dawn resumes the job.
@@ -3877,18 +3892,26 @@ and after step 14, each followed by `scripts/feedback.sh ship` for the ids it de
 13. **Cave roofs turn see-through** (game-dev -> art-director review; arcade-frontend). Planner call 7. Tests: inside a
     nest footprint the roof meshes' opacity drops for the local player only; shadows still cast. CTO (FR1-FR2): one
     box test per nest per frame; the faded roof material is compiled at the load gate and swapped in, never
-    compiled at runtime (test: no new program after the swap).
+    compiled at runtime (test: no new program after the swap). Art-director Done means: the roof fades over about
+    0.25 s, no pop; no draw-order flicker; the sleeper and your own character fully visible from all 8 headings; the
+    inside reads moonlit.
 14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
     target is off screen, clamped to the rim, one per ally, none for vampire players. CTO (FE1-FE2): <= 1 + 5
     pooled elements, no per-frame allocation; ally positions travel in a new view field sent only to human viewers
-    on the same side (ids + x, y); leak test: vampire views never carry it.
+    on the same side (ids + x, y); leak test: vampire views never carry it. Art-director (reviews before deploy):
+    bone-on-iron chevrons, 24-32 px, no text; the home arrow has its own shape; ally arrows in that ally's colour;
+    arrows clamp to the play-view rectangle, never over the top bar or bottom panel.
 
 ### Done means (verifier, live arcade, one short pass)
 
-- Crossing the map edge to edge takes about 30 s; a verb within 5 s anywhere; no bare ground stretches; much of
-  the map is dark at night; the world edge never shows. Frame rate holds at the densest spot, day and night.
+- Crossing the map edge to edge takes about 30 s; a verb within 5 s anywhere; no bare ground stretches; at least
+  40% of the map is dark at night (moonlit, never black); ground and props varied, sitting on the slope, at the
+  right scale; no Kenney trees or rocks; the world edge never shows. Frame rate holds at the densest spot, day and night.
 - Select a villager (marker as in Bling), Follow -> a Ready tile; tile -> Gather -> tree: it leaves the followers
   and keeps gathering. Unfollow works on workers and soldiers. Building works or says why in the HUD.
 - At dusk villagers walk into the light and stay; a bot vampire reaches the village before mid-night, every night.
   Gathering still pays (income per cycle not below today's).
-- You can tear down your own wall. A cave roof fades when you walk in. Edge arrows point home and to allies.
+- Ready tiles show real villager portraits; the selection marker is in the Fang palette.
+- You can tear down your own wall. A cave roof fades in about 0.25 s when you walk in (no pop or flicker; you and
+  the sleeper fully visible, inside moonlit). Edge arrows (bone-on-iron chevrons, home its own shape, allies in their
+  colours) point home and to allies and stay inside the play view.

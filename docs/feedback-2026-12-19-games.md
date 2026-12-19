@@ -26,24 +26,25 @@ villager man (`fang-worker`) F11 rebuild is being pinned. No step here edits tho
 
 CTO plan review (CHANGES, 3d9a1627): [tech/feedback-2026-12-19-games.md](tech/feedback-2026-12-19-games.md)
 CQ1-CQ8, FM1-FM8, FS1-FS5, FC1-FC8, FN/FV/FT, FR/FE, CK1-CK5, all folded into the per-game step texts and Done means. Game-designer plan review (CHANGES) folded in the same way;
-its one-time HUD hint idea is skipped (the owner didn't ask for it).
+its one-time HUD hint idea is skipped (the owner didn't ask for it). Art-director plan review (CHANGES) folded in:
+the step 6 brief comes before step 5 places scenery (artist works in parallel), reviews on steps 5, 9, 13, 14, 18.
 
 
 1. Castle: numbers brief: walking pace only, W 5050, full build area (game-designer -> level-designer -> game-designer)
 2. Castle: one pace, normal map, build anywhere behind the castle (game-dev)
 3. Castle: bot seats like other games, no cap (game-dev)
 4. Castle: sell for half (no Banks), no red circles, upgrade-all guard test (game-dev). Deploy + ship.
-5. Fang: small dense map (game-designer -> level-designer -> game-designer). Deploy + ship 93e4276e after step 6.
-6. Fang: scenery kit for density (art-director -> artist -> art-director). Deploy.
+5. Fang: small dense map (art-director step 6 brief first; game-designer -> level-designer -> game-designer; art-director review). Deploy.
+6. Fang: scenery kit and ground variety, no Kenney (art-director -> artist -> art-director, parallel with 5). Deploy + ship 93e4276e.
 7. Fang: build refusal says why, gathering works, follower count right (game-dev)
 8. Fang: villager commands, server (game-dev)
-9. Fang: villager commands, client (game-dev). Deploy + ship.
+9. Fang: villager commands, client (game-dev, art-director review). Deploy + ship.
 10. Fang: villagers stay in lit town at night, economy kept (game-designer night brief for 10+11 -> game-dev)
 11. Fang: vampire bots attack at night (game-dev -> game-designer review)
 12. Fang: tear down your own walls and buildings (game-dev)
 13. Fang: cave roofs turn see-through (game-dev -> art-director review)
-14. Fang: edge arrows to the fort and allies (game-dev). Deploy + ship.
+14. Fang: edge arrows to the fort and allies (game-dev, art-director review). Deploy + ship.
 15. Chonk: bullseye gone (game-dev, game-designer math check)
 16. Chonk: mines land where aimed; a dragged enemy sets them off (game-dev)
 17. Chonk: return hook never too fast (game-dev)
-18. Chonk: smooth chain, never crosses itself (game-dev). Deploy + ship 9f9e2e5c.
+18. Chonk: smooth chain, never crosses itself (game-dev, art-director look). Deploy + ship 9f9e2e5c.
