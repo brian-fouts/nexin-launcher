@@ -170,7 +170,7 @@ const SOLDIER_REVIEW: Partial<Record<SoldierWeapon, string[]>> = {
   // bow: owner OK 2026-12-19
   // sword: owner OK 2026-12-19
   axe: ['carries a battle axe, not a wood axe', 'slim bearded head with a curved edge', 'slower, heavier overhead chop'],
-  pike: ['pike thrust is level from the hip', 'rear hand by the hip, front hand along the shaft', 'front foot steps in with the thrust'],
+  // pike: owner OK 2026-12-19 ("pike thrust is really good now")
 }
 const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {
   bow: { attack: 'Bow shot' }, sword: { attack: 'Sword slash', guard: 'Guard' }, axe: { attack: 'Axe chop' }, pike: { attack: 'Pike thrust' },

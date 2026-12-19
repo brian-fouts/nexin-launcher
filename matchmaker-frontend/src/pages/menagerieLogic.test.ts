@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18); the bear's drop and get-up (AS5, 2026-12-19)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-vampire', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-soldier-axe', 'fang-vampire', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast'])
     // gunner: owner OK 2026-12-19 (hip strings), flag removed
     expect(ALL.find((c) => c.id === 'gunner')!.review).toBeUndefined()
     expect(search(ALL, 'no red on the arrow').map((c) => c.id)).toEqual(['archer']) // the bullets are searched too
@@ -493,7 +493,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(clipsFang('fang-soldier')).toEqual(expect.arrayContaining(['hit', 'die', 'guard_sword']))
     // owner 2026-12-19: a battle axe, not a wood axe; the pike thrust level from the hip (what the owner checks)
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-axe')!.review![0]).toBe('carries a battle axe, not a wood axe')
-    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-pike')!.review![0]).toBe('pike thrust is level from the hip')
+    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-pike')!.review).toBeUndefined() // owner OK 2026-12-19
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-sword')!.labels).toMatchObject({ guard: 'Guard' })
     expect(CHARACTERS.some((c) => c.id === 'fang-soldier-recast' || c.model === 'fang-soldier-recast')).toBe(false) // F2a checkpoint deleted
