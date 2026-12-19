@@ -5304,3 +5304,46 @@ crossing; each by day and at night. Plus one top-down map shot (whole 90 x 90 m)
 **Temporary:** the cart may stay code-built if no CC0/CC-BY original fits; the litter decal may be cards. Nothing
 else stays temporary. No `review:` Menagerie entries are needed (static scenery); the art-director reviews the
 recordings above before deploy.
+### F11 artist's measurements (2026-12-19, branch art/f11-man, not pinned)
+
+Gates measured on the exported full model (`fang-worker.glb`, three.js-style skinning, blends into and out of idle at
+0.15 s included). Clip frames pass L1-L9 and G6-G8/G10 in every clip.
+
+```
+idle           PASS  L1 0.97 | L2 0.03 | L3 3cm | L4 0.91 | L5 1/-0cm | L6 p0.99 5° | L7 b0 h1 t0 j0cm | L8 hd34 to4cm
+walk           FAIL L5  L1 0.96 | L2 0.05 | L3 4cm flex59 | L4 0.90 | L5 1/-5cm | L6 p1.00 2° | L7 b4 h1 t0 j3cm | L8 hd36 to3cm
+chop           PASS  L1 0.96 | L2 0.04 | L3 4cm | L4 0.87 | L5 0/-1cm | L6 curve 13° | L7 b0 h1 t0 j4cm | L8 hd8 to3cm | L9 0.1cm | G8 d0cm top0.54 c0.16/0.07/10cm mono | G6 9cm | G7 17cm
+mine           PASS  L1 0.95 | L2 0.05 | L3 4cm | L4 0.88 | L5 0/-1cm | L6 curve 16° | L7 b0 h1 t0 j7cm | L8 hd6 to3cm | L9 0.2cm | G8 d1cm top0.55 c0.15/0.08/6cm mono | G6 5cm | G7 7cm
+attack         PASS  L1 0.96 | L2 0.04 | L3 3cm | L4 0.88 | L5 0/-1cm | L6 curve 12° | L7 b0 h1 t0 j5cm | L8 hd21 to4cm ax23 bh28 | L9 0.2cm
+build          FAIL L5  L1 0.94 | L2 0.06 | L3 2cm | L4 0.88 | L5 0/-2cm | L6 curve 12° | L7 b0 h1 t0 j6cm | L8 hd13 to5cm | L9 0.1cm
+butcher        FAIL L5  L1 0.94 | L2 0.06 | L3 2cm | L4 0.89 | L5 0/-3cm | L6 curve 13° | L7 b0 h1 t0 j4cm | L8 hd6 to5cm | L9 0.2cm
+hit            PASS  L1 0.98 | L2 0.03 | L3 2cm | L4 0.86 | L5 0/-0cm | L6 n/a | L7 b0 h1 t0 j4cm | L8 hd25 to5cm
+run            FAIL L5  L1 0.90 | L2 0.12 | L3 4cm flex122 | L4 1.05 | L5 0/-5cm | L6 p0.94 11° | L7 b3 h1 t0 j5cm | L8 hd13 to5cm
+die            PASS  L1 0.86 | L2 0.14 | L3 4cm | L4 1.19 | L5 1/-0cm | L6 n/a | L7 b1 h2 t0 j5cm | L8 hd9 to6cm
+carry_wood     FAIL L5  L1 0.96 | L2 0.05 | L3 4cm flex58 | L4 0.90 | L5 1/-4cm | L6 p1.00 2° | L7 b4 h1 t0 j4cm | L8 hd35 to5cm
+carry_stone    FAIL L5  L1 0.96 | L2 0.05 | L3 4cm flex58 | L4 0.90 | L5 1/-4cm | L6 p1.00 2° | L7 b4 h1 t0 j4cm | L8 hd36 to5cm
+carry_meat     FAIL L5  L1 0.96 | L2 0.05 | L3 4cm flex58 | L4 0.90 | L5 1/-4cm | L6 p1.00 2° | L7 b4 h1 t0 j4cm | L8 hd19 to6cm
+carry_water    FAIL L5  L1 0.96 | L2 0.05 | L3 4cm flex58 | L4 0.90 | L5 1/-4cm | L6 p1.00 2° | L7 b4 h1 t0 j4cm | L8 hd36 to5cm
+carry_berries  FAIL L5  L1 0.96 | L2 0.05 | L3 4cm flex58 | L4 0.90 | L5 1/-4cm | L6 p1.00 2° | L7 b4 h1 t0 j4cm | L8 hd36 to5cm
+fill           FAIL L5  L1 0.94 | L2 0.06 | L3 2cm | L4 0.89 | L5 0/-2cm | L6 curve 13° | L7 b0 h1 t0 j1cm | L8 hd18 to4cm
+pick           PASS  L1 0.98 | L2 0.02 | L3 2cm | L4 0.87 | L5 0/-0cm | L6 curve 12° | L7 b0 h1 t0 j2cm | L8 hd14 to4cm
+```
+
+- **L5 in the blends only:** the L5 fails are the toe dipping 2-5 cm under the ground in the 0.15 s crossfade from a gait
+  or crouch into idle (the swing foot's toe pitch outlives the leg lowering). Clip frames are all clean. A foot clamp
+  in the game would remove it; the gaits were not changed for it.
+- **Old man (fail fixtures, same gate):** build L1 0.37 / L2 0.62 / L3 16 cm / L5 -12 cm; mine L2 0.62, G8 137 cm, not
+  monotonic; axe swing L8 (axe 28, body -32) and L9 3.4 cm; chop L2 0.30, L8 -17, G6 -8, G7 -18.
+- **Snaps fixed after the first build:** the axe rolled 180 degrees between wind-up and strike (chop, axe swing), the
+  mallet and cleaver hafts flipped through zero (build, butcher), and a folded arm turned its elbow over (axe swing,
+  mine). No hand or arm now turns more than about 60 degrees between two frames, and nothing bends backwards.
+- **Proportions:** 1.72 m; 7.3 heads (head 0.234 m); crotch 0.81 m = 0.47 of height; hand 8.5%.
+- **Boots:** 28.3 cm long = 16.4% of height; heel, toe spring 2.1 cm, sole and welt about 2.6 cm, shaft to mid-calf.
+- **Speeds (game LOD, planted foot):** walk 1.40, jog 2.67, every carry 1.97 m/s (the game's CLIP_SPEED updated).
+  Chop contact 0.50 s, bit 1.35 m ahead and 0.75 m up (client and server CHOP_REACH updated).
+- **Clips:** the same 17 as the old man (idle walk run carry_wood carry_stone carry_water carry_berries carry_meat chop
+  mine fill pick butcher build attack hit die). None lost or added.
+- **Drag victim:** slope 30.7 degrees, shoulders 0.47 m off the ground, head centre 0.55 m below the grip, grip 0.88 m;
+  legs flat, head hanging back between the arms; 2,839 triangles.
+- **Budgets:** game LOD 3,459 triangles, 1 primitive, 1 material, 63 joints, 4 influences, 30 keys/s, 603,572 bytes;
+  full model 1,215,116 bytes = 1.26x the old one. art-check and art-budget pass.

@@ -1,6 +1,6 @@
 import MODEL_CLIPS from './menagerieModelClips.json'
 import { describe, expect, it } from 'vitest'
-import { ALL, CHARACTERS, FIRST, LOOK_CHECKPOINTS, MONSTERS, buildFailText, buttons, defaultGait, label, ordered, search, startDetail, type Creature } from './menagerieLogic'
+import { ALL, CHARACTERS, FANG_DRAG_VICTIMS, FIRST, LOOK_CHECKPOINTS, MONSTERS, buildFailText, buttons, defaultGait, label, ordered, search, startDetail, type Creature } from './menagerieLogic'
 
 describe('menagerie', () => {
   it('the old Tower Defense beasts are real animals, all in the one list, with no game role now', () => {
@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18); the bear's drop and get-up (AS5, 2026-12-19)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-soldier-axe', 'fang-vampire', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-soldier-axe', 'fang-vampire', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl'])
     // gunner: owner OK 2026-12-19 (hip strings), flag removed
     expect(ALL.find((c) => c.id === 'gunner')!.review).toBeUndefined()
     expect(search(ALL, 'no red on the arrow').map((c) => c.id)).toEqual(['archer']) // the bullets are searched too
@@ -504,15 +504,14 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-sword')!.labels).toMatchObject({ guard: 'Guard' })
     expect(CHARACTERS.some((c) => c.id === 'fang-soldier-recast' || c.model === 'fang-soldier-recast')).toBe(false) // F2a checkpoint deleted
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review!.join(' ')).toMatch(/chop wood.*fill bucket/)
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review!.join(' ')).toMatch(/beard.*boots.*legs/)
     // F8-H (owner 2026-12-19): the girl's review note names what changed, in plain bullets
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual(['dress no longer clips through ground when filling bucket', 'dress stays above ground when kneeling or lying'])
-    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-worker-recast', 'fang-vampire-s3'])
-    // F9 look checkpoint: the villager man's new body is its own temporary entry (idle + walk), the game keeps fang-worker
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')).toMatchObject({ model: 'fang-worker-recast', height: 1.72 })
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')!.review![0]).toMatch(/bald with a white beard/)
-    expect(clipsFang('fang-worker-recast')).toEqual(['idle', 'walk'])
-    expect(LOOK_CHECKPOINTS['fang-worker-recast']).toMatch(/TEMPORARY: the F9 full set .* deletes this entry/)
+    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-vampire-s3'])
+    // F11: the F9 body moved onto fang-worker with the full set; the temporary recast entry is gone and the drag victim is no longer marked temporary
+    expect(CHARACTERS.some((c) => c.id === 'fang-worker-recast' || c.model === 'fang-worker-recast')).toBe(false)
+    expect(clipsFang('fang-worker')).toContain('chop')
+    expect(FANG_DRAG_VICTIMS.find((v) => v.id === 'worker')).toMatchObject({ name: 'Villager man', body: 'fang-drag-worker', lying: 'fang-worker' })
     // W3a: the vampire with wings, beside the wingless one, flagged; static, idle, walk and run until W3b
     const s3 = CHARACTERS.find((c) => c.id === 'fang-vampire-s3')!
     expect(s3).toMatchObject({ model: 'fang-vampire-s3', height: 1.9, name: 'Vampire, level 7-8 (Of Fire and Fang)' })

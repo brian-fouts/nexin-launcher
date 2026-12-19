@@ -40,7 +40,6 @@ export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
  * in the Menagerie before the full clip set is built. ALLOW may excuse them attack, hit and die (never move); each names
  * the step that deletes it (matchmaker-frontend menagerieLogic.ts LOOK_CHECKPOINTS holds the same ids). */
 export const LOOK_CHECKPOINTS = {
-  'fang-worker-recast': 'Of Fire and Fang F9 villager man look check; TEMPORARY: the F9 full set moves the new body onto fang-worker and deletes this entry',
   'fang-vampire-s3': 'Of Fire and Fang W3a vampire wings look check (static, idle, walk, run); TEMPORARY: W3b adds every S1 clip and the wing attacks and deletes this entry',
 }
 const LOOK_KINDS = ['attack', 'hit', 'die']
@@ -87,7 +86,6 @@ const MIXAMO = 'in the Menagerie before the gate (2026-12-10): Mixamo rig with f
 const DRAGON = 'in the Menagerie before the gate: breath is a move on its fly clip, death is posed in code (dragonPose), no hit clip; 169-joint wing rig'
 const CENTAUR = 'in the Menagerie before the gate: the source has only an idle; its gaits and actions are made in code (centaurClips.ts)'
 const IDLE_LAYER = 'the 2026-12-10 Mixamo file with only its idle rebuilt (2026-12-14, shroom-world.md "Hero idle breathing": breath + weight shift layered at build time): mesh, rig and textures unchanged, so the same rules as before; re-export to the D5 budget before changing anything else'
-const LOOK_F9 = LOOK_CHECKPOINTS['fang-worker-recast']
 const LOOK_W3A = LOOK_CHECKPOINTS['fang-vampire-s3']
 const HARPY = 'landed in 826a4d4 just before the gate: source materials kept (feathers take the owner colour); reduce with art-lod.mjs before changing it'
 /**
@@ -118,8 +116,6 @@ export const ALLOW = {
   'characters/warrok.glb': { sha: '94f2ca2a58d7', rules: ['joints', 'file-size'], reason: MIXAMO },
   'characters/wendigo.glb': { sha: '0f3e0bcb4335', rules: ['triangles', 'joints', 'file-size', 'texture-memory'], reason: MIXAMO },
   'characters/zombie.glb': { sha: 'f29c2be8844c', rules: ['primitives', 'file-size'], reason: MIXAMO },
-  'characters/fang-worker-recast.glb': { sha: 'df5a6481eb35', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
-  'characters/game/fang-worker-recast.glb': { sha: '03629eba772a', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
   'characters/fang-vampire-s3.glb': { sha: 'f93a85da06bd', rules: ['attack', 'hit', 'die'], reason: LOOK_W3A },
   'characters/game/fang-vampire-s3.glb': { sha: '5cce8a2b0296', rules: ['attack', 'hit', 'die'], reason: LOOK_W3A },
   'characters/game/archer.glb': { sha: 'a9b09e9df7d9', rules: ['joints', 'primitives', 'materials', 'file-size'], reason: MIXAMO },

@@ -9,7 +9,7 @@ const serverPy = Object.values(import.meta.glob<string>(["../../../arcade-backen
 
 describe("chop stands: the client's numbers the server mirrors", () => {
   it("are the pinned values", () => {
-    expect(CHOP_REACH).toEqual({ "fang-worker": { ahead: 1.08, up: 0.87 }, "fang-worker-girl": { ahead: 0.9, up: 0.84 } });
+    expect(CHOP_REACH).toEqual({ "fang-worker": { ahead: 1.35, up: 0.75 }, "fang-worker-girl": { ahead: 0.9, up: 0.84 } });
     expect(TRUNK).toEqual({
       spruce: { r0: 17 * 0.019, r1: 17 * 0.002, len: 17 * 0.97 + 0.3 }, oak: { r0: 0.5, r1: 0.36, len: 4.3 }, birch: { r0: 0.17, r1: 0.12, len: 5.8 },
     });
@@ -20,7 +20,7 @@ describe("chop stands: the client's numbers the server mirrors", () => {
   });
   it("match the server source on a full checkout", () => {
     if (!serverPy) return; // frontend-only checkout (the Docker test mounts arcade-frontend alone)
-    expect(serverPy).toContain('CHOP_REACH = {"fang-worker": (1.08, 0.87), "fang-worker-girl": (0.9, 0.84)}');
+    expect(serverPy).toContain('CHOP_REACH = {"fang-worker": (1.35, 0.75), "fang-worker-girl": (0.9, 0.84)}');
     expect(serverPy).toContain('TRUNK = {"spruce": (17 * 0.019, 17 * 0.002, 17 * 0.97 + 0.3), "oak": (0.5, 0.36, 4.3), "birch": (0.17, 0.12, 5.8)}');
     expect(serverPy).toMatch(/TREE_SINK = 0\.2\b/);
   });

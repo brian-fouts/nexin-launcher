@@ -112,6 +112,8 @@ describe('credits', () => {
     const c = all.find((x) => x.what.includes('villager man, new look'))!
     expect(c.by).toBe('Adobe Mixamo'); expect(c.usedIn).toContain('Menagerie')
     expect(c.what).toMatch(/bald/); expect(c.what).toMatch(/white beard/); expect(c.what).toMatch(/ankle boots/); expect(c.what).toMatch(/LOD/)
+    // F11: the body moved onto fang-worker in the game with his full keyed work set; shipped privately inside the games
+    expect(c.usedIn).toContain('Of Fire and Fang'); expect(c.what).toMatch(/working boots/); expect(c.what).toMatch(/full work set .*F11/); expect(c.note).toMatch(/never published/)
   })
   it('credits the villager man\'s CC0 Rough Linen cloth (F9 look fix round 1)', () => {
     const t = all.find((c) => c.url === 'https://polyhaven.com/a/rough_linen' && c.what.includes('villager man'))!

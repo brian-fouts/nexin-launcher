@@ -124,16 +124,16 @@ out=$(node --input-type=module -e "
   console.log(configErrors(allow('beast', ['die', 'joints']), {})[0])")
 check "clip rule: only centaur and the dragons may be excused a clip kind, and ALLOW keeps to that" "centaur,fire-dragon,ice-dragon 1 0 0 0 true" "$(sed -n 1p <<< "$out")"
 check "clip rule: the error names the model and the kinds" "ALLOW characters/beast.glb: may not excuse die (owner rule: move, attack, hit and die are required)" "$(sed -n 2p <<< "$out")"
-# look checkpoints are temporary: F2b deleted fang-soldier-recast's entry; fang-worker-recast (F9) and fang-vampire-s3
-# (W3a, until W3b) are left
+# look checkpoints are temporary: F2b deleted fang-soldier-recast's entry, F11 fang-worker-recast's (the F9 body is
+# fang-worker now); fang-vampire-s3 (W3a, until W3b) is left
 out=$(node --input-type=module -e "
   import { configErrors, LOOK_CHECKPOINTS } from '$CHECK'
   const allow = (id, rules) => ({ ['characters/game/' + id + '.glb']: { sha: 'x', rules, reason: 't' } })
-  console.log(Object.keys(LOOK_CHECKPOINTS).join(','), /TEMPORARY: the F9 full set/.test(LOOK_CHECKPOINTS['fang-worker-recast']), /TEMPORARY: W3b/.test(LOOK_CHECKPOINTS['fang-vampire-s3']),
-    configErrors(allow('fang-worker-recast', ['attack', 'hit', 'die']), {}).length, configErrors(allow('fang-worker-recast', ['move']), {}).length,
-    configErrors(allow('fang-worker', ['hit']), {}).length, configErrors(allow('fang-soldier-recast', ['attack']), {}).length,
-    configErrors(allow('fang-soldier', ['hit']), {}).length)")
-check "look checkpoint: fang-worker-recast (F9) and fang-vampire-s3 (W3a) only, excused attack/hit/die never move; fang-soldier(-recast) may not be excused a clip kind" "fang-worker-recast,fang-vampire-s3 true true 0 1 1 1 1" "$out"
+  console.log(Object.keys(LOOK_CHECKPOINTS).join(','), /TEMPORARY: W3b/.test(LOOK_CHECKPOINTS['fang-vampire-s3']),
+    configErrors(allow('fang-vampire-s3', ['attack', 'hit', 'die']), {}).length, configErrors(allow('fang-vampire-s3', ['move']), {}).length,
+    configErrors(allow('fang-worker-recast', ['attack']), {}).length, configErrors(allow('fang-worker', ['hit']), {}).length,
+    configErrors(allow('fang-soldier-recast', ['attack']), {}).length, configErrors(allow('fang-soldier', ['hit']), {}).length)")
+check "look checkpoint: fang-vampire-s3 (W3a) only, excused attack/hit/die never move; fang-worker(-recast) and fang-soldier(-recast) may not be excused a clip kind" "fang-vampire-s3 true 0 1 1 1 1 1" "$out"
 # F2b pinned (2026-12-19): TEMP_F2B is gone; no fang-soldier file has an allowance, and a folder with the F2b soldier
 # has no config error (the forced-removal check went with it)
 out=$(node --input-type=module -e "

@@ -141,7 +141,7 @@ SLOT_M, SLOT_RINGS, SLOT_NEAR = 2.0, 4, 0.5
 # worker model per uid); test_fang_village pins both sides. Stands are CHOP_SEP apart (whichever model stands on
 # each), on _free_nav spots, out of every other trunk; a tree's sides turn round it in CHOP_TURN steps from the one
 # facing the node. Trees count out to CHOP_TREE_NEAR past the node's outermost formation ring (as chopTrees lists).
-CHOP_REACH = {"fang-worker": (1.08, 0.87), "fang-worker-girl": (0.9, 0.84)}  # model -> (ahead m, up m)
+CHOP_REACH = {"fang-worker": (1.35, 0.75), "fang-worker-girl": (0.9, 0.84)}  # model -> (ahead m, up m)
 # (r0 at the foot, r1 at the top, len): the trunk limb from y -0.3 at instance scale 1; trees sit TREE_SINK m deep
 TRUNK = {"spruce": (17 * 0.019, 17 * 0.002, 17 * 0.97 + 0.3), "oak": (0.5, 0.36, 4.3), "birch": (0.17, 0.12, 5.8)}
 TREE_SINK = 0.2
