@@ -22,9 +22,14 @@ export function feedbackFormError(kind: FeedbackKind, body: string, title = ''):
   return null
 }
 
-/** A friendly line for each way sending can fail (the server's 400 texts are fixed and safe to show). */
+/** The backend's own "feedback is full" answer (api/v2/feedback.py): a JSON 503 with exactly this detail. */
+export const SERVER_FULL_DETAIL = 'Feedback is full, try later.'
+export const RESTARTING_MESSAGE = 'The server is restarting. Your text is kept; try again in a minute.'
+
+/** A friendly line for each way sending can fail (the server's 400 texts are fixed and safe to show).
+ *  A 502/503/504 from the proxy (HTML or empty body, e.g. during a backend deploy) is a restart, not "full". */
 export function feedbackErrorMessage(e: unknown): string {
-  if (!(e instanceof ApiError)) return "Couldn't send that. Check your connection and try again."
+  if (!(e instanceof ApiError)) return RESTARTING_MESSAGE
   switch (e.status) {
     case 400: return e.message
     case 401: return 'Pick a name first.'
@@ -32,7 +37,10 @@ export function feedbackErrorMessage(e: unknown): string {
     case 413: return `That's too long. Keep it under ${BODY_MAX} characters.`
     case 415: return "Couldn't send that. Reload the page and try again."
     case 429: return "You've sent a lot of feedback lately. Try again in a few minutes."
-    case 503: return 'Feedback is full right now. Please try again later.'
+    case 503:
+      return e.body?.detail === SERVER_FULL_DETAIL ? 'Feedback is full right now. Please try again later.' : RESTARTING_MESSAGE
+    case 502:
+    case 504: return RESTARTING_MESSAGE
     default: return "Couldn't send that. Try again in a moment."
   }
 }

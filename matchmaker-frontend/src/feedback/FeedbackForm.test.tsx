@@ -12,6 +12,7 @@ const HOSTILE = '<img src=x onerror=alert(1)>'
 let identity: unknown
 let feedbackStatus: number
 let feedbackDetail: string
+let feedbackRaw: string | null
 const posts: { path: string; body: unknown; headers: Record<string, string> }[] = []
 
 beforeEach(() => {
@@ -19,6 +20,7 @@ beforeEach(() => {
   identity = { identity_id: 'alias-1', name: 'Ann', kind: 'alias' }
   feedbackStatus = 201
   feedbackDetail = ''
+  feedbackRaw = null
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace(/^.*\/api\/v2/, '')
     if (init?.method === 'POST') posts.push({ path, body: JSON.parse(String(init.body)), headers: init.headers as Record<string, string> })
@@ -28,6 +30,7 @@ beforeEach(() => {
       return new Response(JSON.stringify(identity), { status: 201 })
     }
     if (path === '/feedback') {
+      if (feedbackRaw !== null) return new Response(feedbackRaw, { status: feedbackStatus, headers: { 'Content-Type': 'text/html' } })
       return new Response(JSON.stringify(feedbackStatus === 201 ? { id: 'f1' } : { detail: feedbackDetail }), { status: feedbackStatus })
     }
     return new Response('{}', { status: 404 })
@@ -110,6 +113,30 @@ describe('FeedbackForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
     expect((await screen.findByRole('alert')).textContent).toBe(message)
     expect((screen.getByLabelText('Feedback') as HTMLTextAreaElement).value).toBe('Hello')
+  })
+
+  it.each([
+    [503, '<html><body>503 Service Unavailable</body></html>'],
+    [503, ''],
+    [502, '<html>Bad Gateway</html>'],
+    [504, ''],
+  ])('%i from the proxy (non-JSON) says the server is restarting, not full, and keeps the text', async (status, raw) => {
+    feedbackStatus = status
+    feedbackRaw = raw
+    renderIt(<FeedbackForm kind="platform" />)
+    fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Hello' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('The server is restarting. Your text is kept; try again in a minute.')
+    expect((screen.getByLabelText('Feedback') as HTMLTextAreaElement).value).toBe('Hello')
+  })
+
+  it('a JSON 503 with another detail is not "full"', async () => {
+    feedbackStatus = 503
+    feedbackDetail = 'Something else.'
+    renderIt(<FeedbackForm kind="platform" />)
+    fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Hello' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('The server is restarting. Your text is kept; try again in a minute.')
   })
 
   it('hostile names and game names render as text', async () => {
@@ -216,7 +243,7 @@ describe('FeedbackForm', () => {
       renderIt(<FeedbackForm kind="platform" />)
       fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Offline' } })
       fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
-      expect((await screen.findByRole('alert')).textContent).toMatch(/connection/)
+      expect((await screen.findByRole('alert')).textContent).toBe('The server is restarting. Your text is kept; try again in a minute.')
       expect((screen.getByLabelText('Feedback') as HTMLTextAreaElement).value).toBe('Offline')
     })
   })
@@ -234,7 +261,7 @@ describe('feedbackLogic', () => {
     expect(feedbackFormError('pitch', 'x', 'T'.repeat(81))).toMatch(/80/)
   })
   it('network errors get a message too', () => {
-    expect(feedbackErrorMessage(new TypeError('Failed to fetch'))).toMatch(/connection/)
+    expect(feedbackErrorMessage(new TypeError('Failed to fetch'))).toMatch(/restarting/)
     expect(feedbackErrorMessage(new ApiError(401, 'x'))).toBe('Pick a name first.')
     expect(feedbackErrorMessage(new ApiError(500, 'Traceback...'))).not.toContain('Traceback')
   })
