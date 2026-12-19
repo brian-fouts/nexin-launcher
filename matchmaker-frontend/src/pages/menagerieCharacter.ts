@@ -15,7 +15,7 @@ import { DIRECTIONAL_GAITS, clipSpeed, gaitAxis, slip, type FootSample } from '.
 import { centaurClips, hideCentaurGear, isCentaurRig } from './centaurClips'
 import { floatsUpright, wraithFloat } from './wraithFloat'
 import { marchClip, stowSpareArrow, type MarchLook } from '../castle/marchClips'
-import { hasWings, vampireWings } from './vampireWings'
+import { bakedWings, hasWings, vampireWings } from './vampireWings'
 import type { Reach } from './menagerieLogic'
 import { showWeapon, weaponClips, type SoldierWeapon } from './soldierWeapon'
 
@@ -241,8 +241,9 @@ export class CharacterActor {
     body.position.y = -box.min.y * (H / h)
     // the wraith hovers upright: its clips are rebuilt once per clip (cached) for the Menagerie and the Crowd alike
     if (opts.floats) animations = wraithFloat(body, animations)
-    // the vampire's wings: rotation tracks per clip, built once at load (cached) and shared by every clone
-    if (hasWings(body)) animations = vampireWings(body, animations)
+    // the vampire's wings: rotation tracks per clip, built once at load (cached) and shared by every clone; a file
+    // with the wing tracks baked in (Of Fire and Fang S3) plays its own
+    if (hasWings(body) && !bakedWings(animations)) animations = vampireWings(body, animations)
     this.object.add(body)
     this.size = H
     this.stats = { vertices, bones: bones.size }

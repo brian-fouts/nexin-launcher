@@ -45,6 +45,12 @@ describe('credits', () => {
     expect(v.what).toMatch(/Vampire/); expect(v.what).toMatch(/tie removed/); expect(v.what).toMatch(/Mixamo/); expect(v.what).toMatch(/LOD/)
     expect(v.usedIn).toContain('Menagerie')
   })
+  it('credits the Albine wings on Of Fire and Fang\'s vampire at levels 7-8 (W3)', () => {
+    const v = all.find((c) => c.url.includes('albine-vampire-96dc3c5227f746ab988e8fcbdb3f611b'))!
+    expect(v.usedIn).toContain('Of Fire and Fang'); expect(v.what).toMatch(/Of Fire and Fang's vampire at levels 7-8/)
+    const e = all.find((x) => x.what.startsWith('Eric Rigged 001 (Of Fire and Fang'))!
+    expect(e.what).toMatch(/Albine wings grafted on at level 7/)
+  })
   it('credits the Albine Vampire for the wings only (17R redo)', () => {
     const v = all.find((c) => c.url.includes('albine-vampire-96dc3c5227f746ab988e8fcbdb3f611b'))!
     expect(v.by).toContain('Pebegou'); expect(v.license).toContain('BY')

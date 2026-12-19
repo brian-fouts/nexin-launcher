@@ -41,6 +41,7 @@ export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
  * the step that deletes it (matchmaker-frontend menagerieLogic.ts LOOK_CHECKPOINTS holds the same ids). */
 export const LOOK_CHECKPOINTS = {
   'fang-worker-recast': 'Of Fire and Fang F9 villager man look check; TEMPORARY: the F9 full set moves the new body onto fang-worker and deletes this entry',
+  'fang-vampire-s3': 'Of Fire and Fang W3a vampire wings look check (static, idle, walk, run); TEMPORARY: W3b adds every S1 clip and the wing attacks and deletes this entry',
 }
 const LOOK_KINDS = ['attack', 'hit', 'die']
 
@@ -51,7 +52,12 @@ export const FULL = { tris: 20000, joints: 65, imagePx: 2048, warnPx: 1024, text
 export const GAME = { tris: 3500, joints: 65, imagePx: 256, primitives: 1, materials: 1, fileBytes: 600 * 1024 }
 /** Game LODs allowed more by a CTO budget, id -> caps over GAME. Of Fire and Fang F2b (cto WC1): fang-soldier carries
  *  all four weapons in its one mesh: <= 4,000 tris with the props, and grows <= 0.5 MB over the 432,112-byte soldier. */
-export const GAME_OVER = { 'fang-soldier': { tris: 4000, fileBytes: 432112 + 512 * 1024 } }
+export const GAME_OVER = {
+  'fang-soldier': { tris: 4000, fileBytes: 432112 + 512 * 1024 },
+  // Of Fire and Fang W3 (docs/art/of-fire-and-fang.md 8.4; cto R2/CA plan caps): the vampire at levels 7-8 = S1's game
+  // body as is (3,398 tris) + the grafted wings <= 1,000 tris; <= 1.5x S1's 608,832-byte file
+  'fang-vampire-s3': { tris: 4400, fileBytes: 913248 },
+}
 /** G1: full guns, characters/guns/*.glb (no skin, joints or clips: G3) */
 export const GUN_FULL = { tris: 3000, imagePx: 1024, textureBytes: 6 * MB, primitives: 2, materials: 2, fileBytes: 512 * 1024 }
 /** G2: game guns, characters/guns/game/*.glb */
@@ -79,6 +85,7 @@ const DRAGON = 'in the Menagerie before the gate: breath is a move on its fly cl
 const CENTAUR = 'in the Menagerie before the gate: the source has only an idle; its gaits and actions are made in code (centaurClips.ts)'
 const IDLE_LAYER = 'the 2026-12-10 Mixamo file with only its idle rebuilt (2026-12-14, shroom-world.md "Hero idle breathing": breath + weight shift layered at build time): mesh, rig and textures unchanged, so the same rules as before; re-export to the D5 budget before changing anything else'
 const LOOK_F9 = LOOK_CHECKPOINTS['fang-worker-recast']
+const LOOK_W3A = LOOK_CHECKPOINTS['fang-vampire-s3']
 const HARPY = 'landed in 826a4d4 just before the gate: source materials kept (feathers take the owner colour); reduce with art-lod.mjs before changing it'
 /**
  * Existing files that fail a rule, each with the reason (F5: never a silent skip). Path under the art folder ->
@@ -110,6 +117,8 @@ export const ALLOW = {
   'characters/zombie.glb': { sha: 'f29c2be8844c', rules: ['primitives', 'file-size'], reason: MIXAMO },
   'characters/fang-worker-recast.glb': { sha: 'df5a6481eb35', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
   'characters/game/fang-worker-recast.glb': { sha: '03629eba772a', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
+  'characters/fang-vampire-s3.glb': { sha: 'f93a85da06bd', rules: ['attack', 'hit', 'die'], reason: LOOK_W3A },
+  'characters/game/fang-vampire-s3.glb': { sha: '5cce8a2b0296', rules: ['attack', 'hit', 'die'], reason: LOOK_W3A },
   'characters/game/archer.glb': { sha: 'a9b09e9df7d9', rules: ['joints', 'primitives', 'materials', 'file-size'], reason: MIXAMO },
   'characters/game/centaur.glb': { sha: 'af34e4c1bec3', rules: ['move', 'attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials'], reason: CENTAUR },
   'characters/game/fire-dragon.glb': { sha: 'e005d4d97cd0', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials', 'file-size', 'image-size'], reason: DRAGON },

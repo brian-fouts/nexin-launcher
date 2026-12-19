@@ -25,6 +25,9 @@ export const CAPS = {
   // albedo + packed metal-rough (no normal map in the game LOD, CA3).
   'fang-soldier': { tris: 4000, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 432112 + 512 * 1024, keysPerSec: 30 },
   // F9 (owner 2026-12-19): the villager man's new body, look checkpoint (Adam, bald, white beard, tunic, trousers, ankle
+  // W3 (docs/art/of-fire-and-fang.md 8.4; cto R2/CA): the vampire at levels 7-8, S1's game body + wings <= 1,000 tris,
+  // one 256 px atlas (wings in its bottom quarter), 64 joints, <= 1.5x S1's 608,832 B (art-check GAME_OVER)
+  'fang-vampire-s3': { tris: 4400, primitives: 1, materials: 1, joints: 65, influences: 4, images: 1, imagePx: 256, maxBytes: 913248, keysPerSec: 30 },
   'fang-worker-recast': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
 }
 

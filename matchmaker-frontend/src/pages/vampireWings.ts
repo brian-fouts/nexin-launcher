@@ -117,6 +117,12 @@ export function hasWings(root: THREE.Object3D): boolean {
   return !!root.getObjectByName(boneName('L', 'root')) && !!root.getObjectByName(boneName('R', 'root'))
 }
 
+/** Do these clips already carry wing tracks (baked into the file by the art build, Of Fire and Fang S3)? Then the
+ * wings play as the file has them and vampireWings() is not applied a second time. */
+export function bakedWings(clips: THREE.AnimationClip[]): boolean {
+  return clips.some((c) => c.tracks.some((t) => /^wing_[LR]_[a-z0-9]+\.quaternion$/.test(t.name)))
+}
+
 function rig(root: THREE.Object3D): Rig | null {
   const wings: Wing[] = []
   for (const side of ['L', 'R'] as Side[]) {

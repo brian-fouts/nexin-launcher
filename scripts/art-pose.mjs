@@ -58,6 +58,12 @@ export const POSE = {
   // Floor: not judged here (the die clip's gun and cloak lie on the floor).
   // owner 2026-12-19: the Vampire's Stand still crossed its forearms and clawed hands in front of the waist. Relaxed
   // arms at the sides in idle and the gaits (run: the swing comes inward, never across). Floor not judged (die, sleep).
+  // W3a: the vampire with the grafted wings (S3), body tracks = S1's; the same hands rule on its look-check clips
+  'fang-vampire-s3': {
+    floor: -1,
+    idle: 'idle',
+    clips: { idle: { handsApart: { minSep: 0.8 } }, walk: { handsApart: { minSep: 0.8 } }, run: { handsApart: { minSep: 0.25 } } },
+  },
   'fang-vampire': {
     floor: -1,
     idle: 'idle',
@@ -423,7 +429,7 @@ export function checkModelPose(dir, id, rules = POSE[id], { present = false } = 
 /** Models whose POSE rules gate the art build (scripts/art-image.sh): the Gunner (89006b01 round 3: the strafe hem),
  *  the Vampire (hands apart in idle and the gaits, owner 2026-12-19).
  *  The mummy stays a by-hand check (see the 2a note in scripts/tests/test_art_image.sh). */
-export const POSE_GATE = ['gunner', 'fang-vampire']
+export const POSE_GATE = ['gunner', 'fang-vampire', 'fang-vampire-s3']
 /** The art build's pose gate: each POSE_GATE model that has a file in the folder (full or game LOD) is checked on the
  *  files present, so a regression blocks the image. */
 export function checkFolderPoses(dir, ids = POSE_GATE) {

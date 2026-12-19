@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review!.join(' ')).toMatch(/hip strings/)
     expect(search(ALL, 'hip strings').map((c) => c.id)).toEqual(['gunner']) // the bullets are searched too
     expect(search(ALL, 'qwertyzz')).toEqual([])
@@ -464,12 +464,19 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(CHARACTERS.some((c) => c.id === 'fang-soldier-recast' || c.model === 'fang-soldier-recast')).toBe(false) // F2a checkpoint deleted
     for (const id of ['fang-worker', 'fang-worker-girl']) expect(CHARACTERS.find((c) => c.id === id)!.review!.join(' '), id).toMatch(/chop wood.*fill bucket/)
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toContain('dress keeps its shape, never goes through the legs')
-    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-worker-recast'])
+    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-worker-recast', 'fang-vampire-s3'])
     // F9 look checkpoint: the villager man's new body is its own temporary entry (idle + walk), the game keeps fang-worker
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')).toMatchObject({ model: 'fang-worker-recast', height: 1.72 })
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')!.review![0]).toMatch(/bald with a white beard/)
     expect(clipsFang('fang-worker-recast')).toEqual(['idle', 'walk'])
     expect(LOOK_CHECKPOINTS['fang-worker-recast']).toMatch(/TEMPORARY: the F9 full set .* deletes this entry/)
+    // W3a: the vampire with wings, beside the wingless one, flagged; static, idle, walk and run until W3b
+    const s3 = CHARACTERS.find((c) => c.id === 'fang-vampire-s3')!
+    expect(s3).toMatchObject({ model: 'fang-vampire-s3', height: 1.9, name: 'Vampire, level 7-8 (Of Fire and Fang)' })
+    expect(CHARACTERS.indexOf(s3)).toBe(CHARACTERS.findIndex((c) => c.id === 'fang-vampire') + 1)
+    expect(s3.review!.join(' ')).toMatch(/wings/)
+    expect(clipsFang('fang-vampire-s3')).toEqual(['idle', 'run', 'walk'])
+    expect(LOOK_CHECKPOINTS['fang-vampire-s3']).toMatch(/TEMPORARY: W3b .* deletes this entry/)
     // stag shoulder 1.3 m with antlers on top: the taller; the hind is the smaller animal
     expect(CHARACTERS.find((c) => c.id === 'red-deer')!.height!).toBeGreaterThan(CHARACTERS.find((c) => c.id === 'red-deer-hind')!.height!)
   })

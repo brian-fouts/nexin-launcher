@@ -66,6 +66,7 @@ export const FROST_GIANT_TINT = '#E4EEFF'
  */
 export const LOOK_CHECKPOINTS: Record<string, string> = {
   'fang-worker-recast': 'Of Fire and Fang F9 villager man look check; TEMPORARY: the F9 full set moves the new body onto fang-worker and deletes this entry',
+  'fang-vampire-s3': 'Of Fire and Fang W3a vampire wings look check (static, idle, walk, run); TEMPORARY: W3b adds every S1 clip and the wing attacks and deletes this entry',
 }
 
 /** What the owner looks at on each Of Fire and Fang creature (look checkpoint). */
@@ -215,6 +216,10 @@ export const CHARACTERS: Creature[] = [
       buttons: { feed: 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'drag-demo': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop' } },
     moves: { burn: { clip: 'burn', layer: true }, 'drag-demo': { clip: 'hide-drag', times: 4, length: DEMO.length / DEMO.speed + 0.3 } },
     labels: { attack: 'Claw rake', feed: 'Feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', 'drag-demo': 'Drag 4 m demo', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
+  // W3a (docs/art/of-fire-and-fang.md 8): the vampire at levels 7-8, S1 with vampire-demon's wings grafted on and folded;
+  // the wing tracks are baked into the file; static, idle, walk and run only (LOOK_CHECKPOINTS) until W3b
+  { id: 'fang-vampire-s3', species: 'human', name: 'Vampire, level 7-8 (Of Fire and Fang)', model: 'fang-vampire-s3', seed: 1, height: 1.9,
+    review: ['wings fold neatly on his back when idle', 'wings stir with his breathing', 'wings bob and sway behind him as he walks and runs', 'only stand, walk and run for now (look check)'] },
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,

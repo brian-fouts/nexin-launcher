@@ -35,6 +35,7 @@
   "fang-worker-recast": ["idle","walk"],
   "fang-worker": ["attack","build","butcher","carry_berries","carry_meat","carry_stone","carry_water","carry_wood","chop","die","fill","hit","idle","mine","pick","run","walk"],
   "fang-worker-girl": ["attack","build","butcher","carry_berries","carry_meat","carry_stone","carry_water","carry_wood","chop","die","fill","hit","idle","mine","pick","run","walk"],
+  "fang-vampire-s3": ["idle","run","walk"],
   "fang-vampire": ["attack","burn","die","feed","get-up","hide-cover","hide-drag","hide-drag-hold","hide-release","hit","idle","lie-down","run","sleep","walk"],
   "red-deer": ["attack","die","gallop","graze","hit","idle","run","walk"],
   "red-deer-hind": ["attack","die","gallop","graze","hit","idle","run","walk"]

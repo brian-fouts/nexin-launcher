@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { PARTS, WINGS, hasWings, timeline, vampireWings } from './vampireWings'
+import { PARTS, WINGS, bakedWings, hasWings, timeline, vampireWings } from './vampireWings'
 import characterSrc from './menagerieCharacter.ts?raw'
 
 // The vampire-demon rig as the art build writes it (17R: the human vampire, model frame, metres, 1.9 m tall so the
@@ -100,7 +100,20 @@ describe('vampireWings (17d, CTO V6)', () => {
   })
 
   it('runs in the shared character load path (Menagerie and Crowd)', () => {
-    expect(characterSrc).toMatch(/if \(hasWings\(body\)\) animations = vampireWings\(body, animations\)/)
+    expect(characterSrc).toMatch(/if \(hasWings\(body\) && !bakedWings\(animations\)\) animations = vampireWings\(body, animations\)/)
+  })
+
+  it('leaves clips alone that already carry baked wing tracks (Of Fire and Fang S3), adds them to clips that do not', () => {
+    const src = clips()
+    expect(bakedWings(src)).toBe(false)
+    const once = vampireWings(rig(), src)
+    expect(bakedWings(once)).toBe(true)
+    // the load path skips a second pass: the baked tracks play exactly as the file has them
+    const baked = once.map((c) => c.clone())
+    const loaded = hasWings(rig()) && !bakedWings(baked) ? vampireWings(rig(), baked) : baked
+    expect(loaded).toBe(baked)
+    // body-only names never count as wing tracks
+    expect(bakedWings([new THREE.AnimationClip('walk', 1, [new THREE.QuaternionKeyframeTrack('mixamorigSpine2.quaternion', [0], [0, 0, 0, 1])])])).toBe(false)
   })
 
   it('gives every clip rotation-only tracks on the 12 wing bones at <= 30 keys/s and keeps the body tracks', () => {

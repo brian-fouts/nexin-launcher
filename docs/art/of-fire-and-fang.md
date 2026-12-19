@@ -3876,6 +3876,31 @@ Nothing. Turned L1-L2 vampires (after v1) use S1, as do L3-6.
 14. /credits lines updated per 8.2. Menagerie entries live with their `review:` flags. Verdict at best
     `RESULT: PASS (pending owner motion check)`.
 
+### W3a built (artist 2026-12-19; waiting for the art-director, then the owner live)
+
+- `characters/fang-vampire-s3.glb` (full) and `characters/game/fang-vampire-s3.glb`, built on the re-keyed-rake S1
+  (`~/nexin-art-work/fang/vampire/s3/tools`: `graft.mjs` then `bake.mjs`). Build diff vs S1: 52 joints, names,
+  parents and binds identical, the 12 `wing_*` joints appended (64); idle, walk and run body channels identical
+  (full 53/43/53, game 23/23/23; 0 differ), 12 wing rotation channels each.
+- Full: 19,912 tris, 3 primitives / 3 materials (S1's 2 untouched + `vampire-demon`'s wing primitive, material and
+  its 3 textures), 1,604,684 B. Game: one primitive, one material, 4,397 tris (S1's 3,398 + the demon game LOD's
+  1,111 wing tris collapsed to 999 on interior short edges), one 256 px atlas (S1's atlas in the top 75%, the
+  demon's wing strip in the bottom 25%), 64 joints, 4 influences, 463,020 B, 30 keys/s. art-check, art-budget
+  and the pose gate (handsApart on idle/walk/run) pass on both stages; the look checkpoint's attack/hit/die are
+  ALLOWed by sha (f93a85da06bd / 5cce8a2b0296).
+- Rest pose = the fold (idle frame 0), so the Menagerie's bounding box is the man (head 1.90 m; folded wing peak
+  1.83 m at rest) and height 1.9 keeps S1's size. Lowest tip: idle 0.26 m, walk 0.12 m, run 0.24 m. Loop seams 0.
+- Wing tracks: `vampireWings.ts` fold / foldUp / twitch timelines (idle stir + twitch, sway 3-4 deg) plus the
+  gait follow-through from each clip's own Spine2 path: added wrist bob idle +-0.7 cm, walk +-2.0 cm, run
+  +-4.0 cm; the wrist's height follows the shoulders 0.08 s (walk) / 0.11 s (run) late; tips trail and swing up to
+  8.6 cm (walk) / 21.8 cm (run). The Menagerie plays the baked tracks (`bakedWings()`: no second `vampireWings()`).
+- Silhouette from the game camera (day, pixels against the empty meadow): S3 / S1 = 2.63, 2.37, 2.58, 2.20 at 0/90/
+  180/270 deg, mean **2.45x** (>= 1.30). Night: wing luma 0.040 vs ground 0.098 (moonlight), 0.421 vs 0.479 (night
+  vision).
+- Review set (`~/nexin-art-work/fang/vampire/s3/review/`): `s3-lineup/lineup-{day,moon,torch,nv}-{away,camera}.png`
+  (S1 | S3, game camera; `arcade-frontend/tools/fang-body-review` `?vamp=1&stage=s3&a=<deg>&torch=0&nv=1`),
+  `s3-r2/{side,back,game}/{stand-still,walk,run}-strip.png` (art-motion.py).
+
 ### Vampire arms: relaxed at the sides (owner 2026-12-19, built)
 
 Owner, on the Menagerie Vampire's Stand still: "the hands are crossed for some reason". The idle crossed the forearms
