@@ -167,7 +167,8 @@ def test_the_5th_place_act_in_a_second_is_dropped_refused_ones_counted_too():
         place(g, x=x, y=y)
     assert len(refused(g)) == 4
     g.res["wood"] = 500
-    assert place(g, x=x, y=y) is None and len(refused(g)) == 4  # ... but counted: the 5th is dropped unread
+    assert place(g, x=x, y=y) is None and refused(g)[-1]["c"] == "too_fast"  # ... but counted: the 5th is dropped
+    assert place(g, x=x, y=y) is None and len(refused(g)) == 5  # step 7: "too fast" said once a second, not per act
     run(g, 1.05)
     assert place(g, x=x, y=y) is not None
 

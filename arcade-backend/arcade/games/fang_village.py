@@ -84,6 +84,54 @@ FOLLOW_RELAYOUT_M = 2.0  # FO4: the formation ring around a walking hero is laid
 LOST_REPATH_S = 1.0  # a follower that sees no point of the shared path may ask again (still 1 a hero a think) this often
 NO_FOLLOWER = "No one is following you: F near a villager"
 NO_WORKER = "No worker follows you"
+# --- feedback 2026-12-19 step 7 (owner b110cd7a: "it cant just be no with no feedback"; cto FC5) ----------------------
+# Every refusal of a human act: a code and its HUD hint-slot text, sent to that player only (fx refused / noorder /
+# armno carry `c` and `why`). One list: the client test feeds each code through the HUD (fangRefusals.fixture.json).
+REFUSALS = {
+    "bounds": "Out of bounds",
+    "far": "Too far from your hero",
+    "torch": "Blocked: a torch stands there",
+    "blocked": "Blocked: pick open ground",
+    "occupied": "Someone is standing there",
+    "sites": "Too many building sites",
+    "buildings": "Building limit reached (200)",
+    "lights": "Light limit reached (32)",
+    "short": "Not enough {what}",
+    "too_fast": "Too fast: one click at a time",
+    "no_follower": NO_FOLLOWER,
+    "no_worker": NO_WORKER,
+    "soldiers_only": "No worker follows you, only {n} {noun}: F near a worker to build or gather",
+    "max_followers": "At most {n} villagers follow one hero",
+    "no_free": "No free villager near you",
+    "nothing_here": "Nothing to gather here: stand by trees, rocks, water or berries",
+    "no_herd": "No herd near here to hunt",
+    "no_sites": "No building sites to work on",
+    "busy": "Your workers are busy building",
+    "carries": "{name} already carries {a} {w}",
+    "no_storehouse": "No storehouse to arm at",
+    "tower_bow": "Only a bowman can man a tower",
+    "full": "The village is full (villager cap)",
+    "no_wall": "No wooden wall or gate near your hero to turn to stone",
+    "stone_done": "That wall is stone already",
+    "unbuilt": "Finish building it first",
+    "upgrading": "It is being turned to stone already",
+    "no_bell": "No finished bell near you",
+    "burn_night": "Burn nests by day",
+    "no_nest": "No nest near you to burn: stand at its entrance",
+    "burnt": "That nest is burning already",
+    "busy_hero": "Finish what you are doing first",
+}
+
+
+class Why(str):
+    """A refusal's hint text that knows its REFUSALS code (FC5); compares and prints as the plain text."""
+    code = ""
+
+
+def why_(code, **a):
+    w = Why(REFUSALS[code].format(**a))
+    w.code = code
+    return w
 
 # --- N5 soldiers ------------------------------------------------------------------------------------------------------
 WORKER_HP, SOLDIER_HP = 30, 50
@@ -111,8 +159,8 @@ WEAPONS = {
 }
 WEAPON_OF_CODE = {w["code"]: k for k, w in WEAPONS.items()}
 ARM_S = LOAD_S  # N17: taking up a weapon at the storehouse door (x f)
-NO_STOREHOUSE = "No storehouse to arm at"
-TOWER_BOW = "Only a bowman can man a tower"
+NO_STOREHOUSE = REFUSALS["no_storehouse"]
+TOWER_BOW = REFUSALS["tower_bow"]
 
 
 def article(word):
@@ -155,6 +203,12 @@ def trunk_radius(kind, scale, h):
     return (r0 + (r1 - r0) * f) * scale
 
 
+# step 7 (owner 5015f617 / 18f97712: "gathering resources doesn't work even when standing next to trees"): every drawn
+# tree is wood. The map's wood points are a few; a G whose nearest thing is a tree (not a node) opens that tree's grove:
+# a wood node at the GROVE_M cell's anchor tree, made on that G (never in a tick), chopped from its GROVE_TREES nearest
+# trees. Default jobs, bots and the static view keep the map's own nodes (made at begin; groves come later).
+GROVE_M = 12.0
+GROVE_TREES = 3
 _WOOD_SIDES = {}  # (map hash, wood node x, y, walk spot) -> its trees' sides: map only, so built once per process
 
 
@@ -254,6 +308,8 @@ class Village:
     def _village_init(self):
         self._groups, self._slot_cache = {}, {}
         self._wood_geo, self._wood_stand_cache = {}, {}  # wood node i -> its trees' sides (static) / (nav_version, stands)
+        self._groves = {}  # step 7: grove cell -> its wood node's index (made on a G)
+        self._fast_said = {}  # step 7: pid -> when "too fast" was last said
         self.posts = {}  # bid -> (x, y): torches, a post to walk round, not a nav block (NAV_FREE)
         self.res = {"food": 0, "water": 0, "wood": 0, "stone": 0}
         self.paths = PathQueue(self.nav)
@@ -407,34 +463,34 @@ class Village:
         x0, y0, x1, y1 = self.footprint(kind, x, y, along_x)
         px0, py0, px1, py1 = self.play
         if not (px0 + 2 <= x0 and x1 <= px1 - 2 and py0 + 2 <= y0 and y1 <= py1 - 2):
-            return "Out of bounds"
+            return why_("bounds")
         if hero is not None and math.hypot((x0 + x1) / 2 - hero.x, (y0 + y1) / 2 - hero.y) > COMMAND_R:
-            return "Too far from your hero"
+            return why_("far")
         cells = self.nav._cells_in_rect(x0, y0, x1, y1)
         if any(b.x0 < x1 and x0 < b.x1 and b.y0 < y1 and y0 < b.y1 for b in self.buildings.values() if b.kind in NAV_FREE):
-            return "Blocked: a torch stands there"
+            return why_("torch")
         if any(b.x0 < x1 and x0 < b.x1 and b.y0 < y1 and y0 < b.y1 for b in self.buildings.values()):
-            return "Blocked: pick open ground"  # a ghost site blocks no nav, but nothing is built on top of it
+            return why_("blocked")  # a ghost site blocks no nav, but nothing is built on top of it
         if not cells or any(not self.nav.walk[k] or self.nav.gate[k] or self.nav.water[k] for k in cells):
-            return "Blocked: pick open ground"
+            return why_("blocked")
         for a in self.m["nest_areas"]:
             for s in a["spots"]:
                 if x0 - NEST_CLEAR <= s["x"] <= x1 + NEST_CLEAR and y0 - NEST_CLEAR <= s["y"] <= y1 + NEST_CLEAR:
-                    return "Blocked: pick open ground"
+                    return why_("blocked")
         seen = self.seen[HUMANS]
         for u in self.units.values():  # CL3/S3: only your own side and what your side sees block a spot; a hidden
             # vampire or animal never does (the answer is the same as on empty ground), it is pushed out on placing
             if u.alive and (u.side == HUMANS or u.uid in seen) and \
                     x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5:
-                return "Someone is standing there"
+                return why_("occupied")
         if owner is not None and sum(1 for b in self.buildings.values() if b.owner == owner and not b.done) >= MAX_SITES:
-            return "Too many building sites"
+            return why_("sites")
         if len(self.buildings) >= self.MAX_BUILDINGS:
-            return "Building limit reached (200)"
+            return why_("buildings")
         if kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS:
-            return "Light limit reached (32)"
+            return why_("lights")
         if not self._afford(COST[kind]):
-            return "Not enough " + " and ".join(k for k, n in COST[kind].items() if self.res[k] < n)
+            return why_("short", what=" and ".join(k for k, n in COST[kind].items() if self.res[k] < n))
         return None
 
     def _afford(self, cost):
@@ -608,25 +664,51 @@ class Village:
         return [b for b in self.buildings.values() if b.kind == "storehouse" and b.done]
 
     # ------------------------------------------------------------------------------------------- acts (cto S1/S2)
+    def refuse(self, pid, why, k="noorder"):
+        """FC5: a refused act's reason (a Why: REFUSALS code + text) to that player's HUD hint slot, to them only."""
+        if pid is None or pid in self.bots:
+            return
+        if getattr(why, "code", "") == "too_fast":  # a flood of dropped acts says so once a second, not per act
+            if self._fast_said.get(pid, -9.0) > self.t - 1.0:
+                return
+            self._fast_said[pid] = self.t
+        self.emit(k, side=HUMANS, to=pid, why=str(why), c=getattr(why, "code", "") or "")
+
+    def burn_refusal(self, u, wood_needed):
+        """Why I (burn a nest) did nothing for hero u, in start_burn's order (step 7, FC5)."""
+        if u.act is not None:
+            return why_("busy_hero")
+        if self.night():
+            return why_("burn_night")
+        spot = self.nest_spot_near(u.x, u.y)
+        if spot is None:
+            return why_("no_nest")
+        if self.burnt.get(spot, -1) > self.t:
+            return why_("burnt")
+        return why_("short", what="wood") if self.res["wood"] < wood_needed else None
+
     def village_act(self, pid, u, t, msg):
-        """A human player's economy act; `u` is their living hero. Every bad case is a no-op."""
+        """A human player's economy act; `u` is their living hero. A malformed act is a silent no-op (S2); every act a
+        real client sends that does nothing says why (step 7, FC5: `refuse`, the hint slot, to that player only)."""
         if u.side != HUMANS:
             return
         if t == "order":
             o = msg.get("o")
             if o not in ("follow", "gather", "build", "hold", "hunt"):
                 return
+            if not self._follow_rate_ok(pid):  # FC3: every order shares the limiter (refused ones count)
+                self.refuse(pid, why_("too_fast"))
+                return
             if o in ("follow", "hold"):
-                if not self._follow_rate_ok(pid):
-                    return
                 why = self.follow(u, msg) if o == "follow" else self.hold(u)
             else:
                 x, y = num(msg.get("x"), u.x, -1e4, 1e4), num(msg.get("y"), u.y, -1e4, 1e4)
                 why = self.order(u, o, x, y)
-            if why:  # verifier 5-local #4 / FO2: nothing done says why in that player's message line
-                self.emit("noorder", side=HUMANS, to=pid, why=why)
+            if why:  # verifier 5-local #4 / FO2: nothing done says why (step 7: in the hint slot)
+                self.refuse(pid, why)
         elif t == "place":  # RO4 S2 order: rate, f / kind / position, caps, stock; any refusal pays nothing
             if not self._place_rate_ok(pid):
+                self.refuse(pid, why_("too_fast"), "refused")
                 return
             kind, f = msg.get("k"), msg.get("f")
             if kind not in COST or type(f) is not int or not 0 <= f < FACINGS:  # RO1: `r` is gone, not aliased
@@ -636,11 +718,11 @@ class Village:
                 return
             why = self.can_place(kind, x, y, along_x=f % 2 == 0, hero=u, owner=pid)
             if why is not None:  # verifier 5-local #3: the reason goes to the HUD hint slot of whoever tried
-                self.emit("refused", side=HUMANS, to=pid, why=why)
+                self.refuse(pid, why, "refused")
                 return
             why = self._no_worker(u)
             if why:  # FO2: no worker follows you: no cost, no site, nothing moves
-                self.emit("noorder", side=HUMANS, to=pid, why=why)
+                self.refuse(pid, why)
                 return
             b = self.place_building(kind, x, y, f=f, pay=True, hero=u, owner=pid)
             if b is not None:  # FO2: the follower is chosen in the same call that paid
@@ -651,19 +733,24 @@ class Village:
         elif t == "upgrade":
             b = self.buildings.get(msg.get("b")) if isinstance(msg.get("b"), int) else None
             if b is None or b.kind not in UPGRADE or math.hypot(b.cx - u.x, b.cy - u.y) > COMMAND_R:
+                self.refuse(pid, why_("no_wall"))
                 return
-            if b.stone or not b.done or b.bid in self._upgrading or self.res["stone"] < UPGRADE[b.kind][0]:
-                return
-            why = self._no_worker(u)
+            why = why_("stone_done") if b.stone else why_("unbuilt") if not b.done else \
+                why_("upgrading") if b.bid in self._upgrading else \
+                why_("short", what="stone") if self.res["stone"] < UPGRADE[b.kind][0] else self._no_worker(u)
             if why:
-                self.emit("noorder", side=HUMANS, to=pid, why=why)
+                self.refuse(pid, why)
                 return
             self.res["stone"] -= UPGRADE[b.kind][0]  # FO2: paid in the call that picks the follower
             v = self._assign(u, ("upgrade", b.bid), b.cx, b.cy)
             self._upgrading[b.bid] = v.uid  # it walks there, then the upgrade happens
         elif t == "settler":
             alive = sum(1 for v in self.units.values() if v.alive and v.kind in (self.VILLAGER, self.SOLDIER))
-            if alive + self.settlers >= self.vcap or not self._afford(SETTLER):
+            if alive + self.settlers >= self.vcap:
+                self.refuse(pid, why_("full"))
+                return
+            if not self._afford(SETTLER):
+                self.refuse(pid, why_("short", what=" and ".join(k for k, n in SETTLER.items() if self.res[k] < n)))
                 return
             self._pay(SETTLER)
             self.settlers += 1
@@ -673,6 +760,7 @@ class Village:
             bell = min((b for b in self.buildings.values() if b.kind == "bell" and b.done),
                        key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y), default=None)
             if bell is None or math.hypot(bell.cx - u.x, bell.cy - u.y) > BELL_EAR:
+                self.refuse(pid, why_("no_bell"))
                 return
             self.ring(bell, force=True)
 
@@ -684,13 +772,14 @@ class Village:
         the first price back exactly once, the new one paid in the same call; too little stock even with that refund
         leaves the first order standing. Every refusal pays nothing and says why in the hint slot (to=pid)."""
         if not self._follow_rate_ok(pid):
+            self.refuse(pid, why_("too_fast"), "armno")
             return
         w = msg.get("w")
         if type(w) is not str or w not in WEAPONS:
             return
         why = self._arm_check(hero, w)
         if isinstance(why, str):
-            self.emit("armno", side=HUMANS, to=pid, why=why)
+            self.refuse(pid, why, "armno")
             return
         v = why
         old = self._arming.get(v.uid)
@@ -700,7 +789,7 @@ class Village:
         cost = WEAPONS[w]["cost"]
         short = {k: n - self.res[k] - back.get(k, 0) for k, n in cost.items() if self.res[k] + back.get(k, 0) < n}
         if short:
-            self.emit("armno", side=HUMANS, to=pid, why="Not enough " + " and ".join(f"{k} ({n} more)" for k, n in short.items()))
+            self.refuse(pid, why_("short", what=" and ".join(f"{k} ({n} more)" for k, n in short.items())), "armno")
             return
         for k, n in back.items():
             self.res[k] += n  # the replaced order's price, once
@@ -712,14 +801,14 @@ class Village:
         """The follower an Arm click arms, or the hint's reason."""
         fol = self.followers(hero)
         if not fol:
-            return NO_FOLLOWER
+            return why_("no_follower")
         v = max(fol, key=lambda x: (x.fol_n, x.uid))
         if v.kind not in (self.VILLAGER, self.SOLDIER):
-            return NO_FOLLOWER
+            return why_("no_follower")
         if v.kind == self.SOLDIER and (v.w or "bow") == w:
-            return f"{self.name_of(v.uid)} already carries {article(w)} {w}"
+            return why_("carries", name=self.name_of(v.uid), a=article(w), w=w)
         if not self.storehouses():
-            return NO_STOREHOUSE
+            return why_("no_storehouse")
         return v
 
     def _start_arm(self, v, w, pid, then=None):
@@ -836,11 +925,11 @@ class Village:
         unknown one (S3). Returns the message line's text, or None."""
         mine = len(self.followers(hero))
         if mine >= MAX_FOLLOWERS:
-            return f"At most {MAX_FOLLOWERS} villagers follow one hero"
+            return why_("max_followers", n=MAX_FOLLOWERS)
         if msg.get("all") is True:
             free = [v for v in self._crew(hero) if v.leader is None]
             if not free:
-                return "No free villager near you"
+                return why_("no_free")
             for v in free[:MAX_FOLLOWERS - mine]:
                 self._take(hero, v)
             return None
@@ -855,7 +944,7 @@ class Village:
             return None
         free = [v for v in self._crew(hero) if v.leader is None]
         if not free:
-            return "No free villager near you"
+            return why_("no_free")
         self._take(hero, free[0])
         return None
 
@@ -864,7 +953,7 @@ class Village:
         (RO4), else holds where it stands; one on a building errand finishes its queue first."""
         fol = self.followers(hero)
         if not fol:
-            return NO_FOLLOWER
+            return why_("no_follower")
         tower = False
         for v in fol:
             v.leader = None
@@ -881,7 +970,7 @@ class Village:
                 if v.kind == self.SOLDIER and (v.w or "bow") != "bow" and self._tower_near(v):
                     tower = True
         if tower and hero.pid is not None and hero.pid not in self.bots:
-            self.emit("armno", side=HUMANS, to=hero.pid, why=TOWER_BOW)  # it stands at the tower's foot
+            self.refuse(hero.pid, why_("tower_bow"), "armno")  # it stands at the tower's foot
         return None
 
     def _tower_near(self, v):
@@ -910,9 +999,9 @@ class Village:
         """FO2: why an economy act can't happen (no follower at all / soldiers only), else None. Own units only."""
         fol = self.followers(hero)
         if not fol:
-            return NO_FOLLOWER
-        if not any(v.kind == self.VILLAGER for v in fol):
-            return NO_WORKER
+            return why_("no_follower")
+        if not any(v.kind == self.VILLAGER for v in fol):  # owner 5da1c411: say they are soldiers, not "no one"
+            return why_("soldiers_only", n=len(fol), noun="soldier" if len(fol) == 1 else "soldiers") if all(v.kind == self.SOLDIER for v in fol) else why_("no_worker")
         return None
 
     def _assign(self, hero, errand, x, y):
@@ -956,7 +1045,7 @@ class Village:
         if o == "gather":
             node = self.node_at(x, y)
             if node is None:
-                return "Nothing to gather here: stand by trees, rocks, water or berries"
+                return why_("nothing_here")
             v = self._free_worker(hero, node["x"], node["y"])
             if isinstance(v, str):
                 return v
@@ -968,7 +1057,7 @@ class Village:
         if o == "hunt":
             herd = self.herd_at(x, y)
             if herd is None:
-                return "No herd near here to hunt"
+                return why_("no_herd")
             hd = self.m["herds"][herd]
             v = self._free_worker(hero, hd["x"], hd["y"])
             if isinstance(v, str):
@@ -981,7 +1070,7 @@ class Village:
         if o == "build":
             sites = [b for b in self.buildings.values() if not b.done and math.hypot(b.cx - hero.x, b.cy - hero.y) <= COMMAND_R]
             if not sites:
-                return "No building sites to work on"
+                return why_("no_sites")
             why = self._no_worker(hero)
             if why:
                 return why
@@ -996,7 +1085,7 @@ class Village:
             return why
         idle = [v for v in self.followers(hero) if v.kind == self.VILLAGER and not v.errand]
         if not idle:
-            return "Your workers are busy building"
+            return why_("busy")
         return min(idle, key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
 
     def herd_at(self, x, y, r=HUNT_R):
@@ -1023,7 +1112,8 @@ class Village:
         return sum(1 for a in self.herds()[i] if a.alive)
 
     def node_at(self, x, y, r=14.0):
-        """The resource node a point names: the nearest node within r (water: the river bank point near it)."""
+        """The resource node a point names: the nearest node within r, or (step 7) the grove of a drawn tree nearer
+        than any node (water: the river bank point near it)."""
         best = None
         for n in self.nodes:
             d = math.hypot(n["x"] - x, n["y"] - y)
@@ -1031,12 +1121,45 @@ class Village:
                 d += 0.5  # an empty bush still names its patch, but a full one wins
             if best is None or d < best[0]:
                 best = (d, n)
+        wood = best is not None and best[0] <= r and best[1]["kind"] == "wood"  # the map's own wood point covers its patch
+        tree = None if wood else self._tree_near(x, y, min(r, best[0]) if best else r)
+        if tree is not None:
+            return self._grove(tree)
         if best and best[0] <= r:
             return best[1]
         k = self.nav.cell_of(x, y)
         if k >= 0 and self.nav.water[k]:
             return next((n for n in self.nodes if n["kind"] == "water"), None)
         return None
+
+    def _tree_near(self, x, y, r):
+        """The drawn tree (x, y) nearest x, y if it is under r away, else None. 890 trees: ~0.3 ms, on a G only."""
+        best, x0, y0, x1, y1 = None, *self.play
+        for tx, ty, _ in self.m["trees"]:
+            if abs(tx - x) < r and abs(ty - y) < r and x0 <= tx <= x1 and y0 <= ty <= y1:
+                d = math.hypot(tx - x, ty - y)
+                if d < r and (best is None or d < best[0]):
+                    best = (d, tx, ty)
+        return best[1:] if best else None
+
+    def _grove(self, tree):
+        """The wood node of the tree's GROVE_M cell (made on first use: at the cell's tree nearest its trees' middle,
+        its sides from its GROVE_TREES nearest trees, cached per process like the map's own)."""
+        cell = (int(tree[0] // GROVE_M), int(tree[1] // GROVE_M))
+        i = self._groves.get(cell)
+        if i is not None:
+            return self.nodes[i]
+        x0, y0, x1, y1 = self.play
+        ts = [(tx, ty) for tx, ty, _ in self.m["trees"] if (int(tx // GROVE_M), int(ty // GROVE_M)) == cell
+              and x0 <= tx <= x1 and y0 <= ty <= y1] or [tree]
+        mx, my = sum(t[0] for t in ts) / len(ts), sum(t[1] for t in ts) / len(ts)
+        ax, ay = min(ts, key=lambda t: (t[0] - mx) ** 2 + (t[1] - my) ** 2)
+        self._add_node("wood", ax, ay)
+        n = self.nodes[-1]
+        n["grove"] = True
+        self._groves[cell] = n["i"]
+        self._wood_sides(n)
+        return n
 
     def _leave_post(self, v):
         if v.post is not None:
@@ -1371,7 +1494,7 @@ class Village:
         sides = self._wood_geo.get(node["i"])
         if sides is not None:
             return sides  # built at begin for every wood node (_make_nodes, cto RV6): never in a play tick
-        key = (getattr(self, "map_hash", None), node["x"], node["y"], node["sx"], node["sy"])
+        key = (getattr(self, "map_hash", None), node["x"], node["y"], node["sx"], node["sy"], bool(node.get("grove")))
         sides = _WOOD_SIDES.get(key) if key[0] else None
         if sides is not None:
             self._wood_geo[node["i"]] = sides
@@ -1380,6 +1503,8 @@ class Village:
         near = SLOT_M * SLOT_RINGS + CHOP_TREE_NEAR + 4.0
         trees = [(x, y, s, fang_crowns.tree_kind(x, y)) for x, y, s in self.m["trees"]
                  if math.hypot(x - node["x"], y - node["y"]) <= near + 3.0]
+        if node.get("grove"):  # step 7: a grove is chopped from its few nearest trees (~3 ms, once per process)
+            near = min(near, sorted(math.hypot(x - node["x"], y - node["y"]) for x, y, _, _ in trees)[:GROVE_TREES][-1] + 0.01)
         cands = []
         for tx, ty, s, kind in trees:
             if math.hypot(tx - node["x"], ty - node["y"]) > near:

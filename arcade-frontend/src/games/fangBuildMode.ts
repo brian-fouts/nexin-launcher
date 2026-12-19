@@ -68,6 +68,20 @@ export function tileAction(k: string, items: readonly ShopItem[], kinds: readonl
   return kinds.includes(k) ? "pick" : "buy";
 }
 
+/** Step 7 (owner b110cd7a): why a Build tile click did nothing, for the hint slot: the shortfall (the tile's red
+ *  parts) or the full village. */
+export function tileRefusal(k: string, items: readonly ShopItem[]): string | null {
+  const it = items.find((i) => i.key === k);
+  if (!it) return null;
+  if (it.full) return (it as any).fullText ?? "The village is full (villager cap)";
+  if (!it.poor) return null;
+  const short = (it.parts ?? []).filter((p) => p.n < 0).map((p) => `${String(p.key).replace("fang-", "")} (${-p.n} more)`);
+  return `Not enough ${short.length ? short.join(" and ") : "in the stock"}`; // as the server's Arm line
+}
+
+/** Step 7: a build click that hit no ground (the sky, off the map). */
+export const NO_GROUND = "Point at open ground near your hero to build";
+
 /** The hint slot's line: a placement note (4 s) first, then the turn keys while a piece is picked, then the
  *  first-match hint. */
 export const buildHint = (note: string | null, picked: Kind | null, first: string | null): string | null =>

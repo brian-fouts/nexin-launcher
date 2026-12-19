@@ -135,17 +135,15 @@ describe("Of Fire and Fang's HUD slots", () => {
     ui.top(100, "normal", { side: 1, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"], v); // vampires: no village stock
   });
 
-  it("step 6c: the follower count lands in the status slot, no-follower in the message line, the dusk warning in the hint slot", () => {
+  it("step 6c: the follower count lands in the status slot, no-follower in the hint slot (step 7), the dusk warning in the hint slot", () => {
     const ui = new FangHud(hud);
     const v = villageOf([12, 34, 56, 7, 8, 20, 0, 0, 9]);
     ui.status("ready", "ready", { side: 0, hp: 80, max: 80, alive: true, fol: 3 }, ["Humans", "Vampires"], v, null);
     expect((hud.bar as any).statusHtml).toContain("Following you");
     expect((hud.bar as any).statusHtml).toContain(">3<");
-    expect(ui.answer({ k: "noorder", why: "No one is following you: F near a villager" })).toBe(null);
-    hud.fit();
-    const text = dom.hud.all("hud-msg-text")[0];
-    expect(text.textContent).toContain("No one is following you");
-    expect(within(text, "hud-top")).toBe(true);
+    ui.hint(ui.answer({ k: "noorder", why: "No one is following you: F near a villager" }));
+    expect(dom.hud.all("hud-hint")[0].textContent).toContain("No one is following you");
+    expect(within(dom.hud.all("hud-hint")[0], "hud-bottom")).toBe(true);
     const t = ui.dark({ k: "dark", n: 2 });
     expect(t).toBe("2 of your followers are outside the light");
     ui.hint(buildHint(t, null, null));
@@ -163,7 +161,7 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect(within(hint, "hud-bottom")).toBe(true);
     expect(dom.stage.children.filter((c: MiniEl) => c !== dom.canvas && /hint|turn/i.test(c.textContent ?? "")).length).toBe(0);
   });
-  it("verifier 5-local #3/#4: a refused placement's reason lands in the hint slot, an idle T / G in the message line", () => {
+  it("verifier 5-local #3/#4 + step 7: a refused placement's reason and an idle T / G both land in the hint slot", () => {
     const ui = new FangHud(hud);
     const t = ui.answer({ k: "refused", why: "Blocked: pick open ground" });
     expect(t).toBe("Can't build there: Blocked: pick open ground");
@@ -171,11 +169,9 @@ describe("Of Fire and Fang's HUD slots", () => {
     const hint = dom.hud.all("hud-hint")[0];
     expect(hint.textContent).toContain("pick open ground");
     expect(within(hint, "hud-bottom")).toBe(true);
-    expect(ui.answer({ k: "noorder", why: "No herd near here to hunt" })).toBe(null);
-    hud.fit();
-    const text = dom.hud.all("hud-msg-text")[0];
-    expect(text.textContent).toContain("No herd near here");
-    expect(within(text, "hud-top")).toBe(true);
+    ui.hint(ui.answer({ k: "noorder", why: "No herd near here to hunt" }));
+    expect(dom.hud.all("hud-hint")[0].textContent).toBe("No herd near here to hunt");
+    expect(within(dom.hud.all("hud-hint")[0], "hud-bottom")).toBe(true);
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
   });
 

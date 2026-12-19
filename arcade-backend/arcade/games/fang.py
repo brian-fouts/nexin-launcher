@@ -12,7 +12,7 @@ The static map never goes in a snapshot (cto N2): views carry only `map_id` + `m
 import math
 import time
 
-from . import fang_creatures, fang_dev, fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
+from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
 from .fang_botday import BotDay
 from .fang_botplan import BotPlans
@@ -488,8 +488,11 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         if t == "stop":
             u.mx = u.my = 0.0
             return
-        if t == "burn":
-            self.start_burn(u)  # step 9 (N9): a hero at a nest's entrance by day; every bad case a no-op
+        if t == "burn":  # step 9 (N9): a hero at a nest's entrance by day; a refusal says why (step 7, FC5)
+            if not self.start_burn(u) and u.kind == HERO:
+                why = self.burn_refusal(u, fang_bots.BURN_W)
+                if why:
+                    self.refuse(pid, why)
             return
         if t in ("attack",) + fang_vampire.VAMPIRE_ACTS:
             self.vampire_act(pid, u, t, msg)  # step 6; every bad case a no-op (S2/S3)
@@ -1075,7 +1078,9 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                 out.update(self.village_view())  # stock, villagers, berry bushes (humans only)
                 # 6c: the status slot's follower count (own units); step 7 FO3: one who fell out of every human's
                 # sight still counts until its missing notice reaches this player
-                out["me"]["fol"] = len(self.followers(me)) + self.lost_count(me)
+                fol = self.followers(me)
+                out["me"]["fol"] = len(fol) + self.lost_count(me)
+                out["me"]["fw"] = sum(1 for v in fol if v.kind == VILLAGER)  # step 7 (5da1c411): the workers among them
                 out["ev"] = self.evidence_rows(self.knowledge(pid))  # step 8 (K2): only the evidence this player found
             if me.kind == VAMPIRE:  # own vampire only (CL4, SH7): the HUD's status slot reads these server values
                 revealed = any(me.uid in r for r in self.private.values())

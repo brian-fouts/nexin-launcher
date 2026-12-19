@@ -24,7 +24,7 @@ import {
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
-import { BuildMode, buildHint, ownSiteAt, tileAction } from "./fangBuildMode";
+import { BuildMode, NO_GROUND, buildHint, ownSiteAt, tileAction, tileRefusal } from "./fangBuildMode";
 
 /** The first match's hints show until the player has lived through a whole first day and night (localStorage). */
 const HINTS_DONE = "fang-hints-done";
@@ -107,8 +107,9 @@ export default function fang(c: GameCtx): GameClient {
     // N17: the server arms your newest follower (no unit id is sent). A greyed Arm tile still asks: the server is the
     // judge, and its "Not enough ..." (or the order) lands in the hint slot, so a click is never silently dropped.
     if (w) { c.send({ t: "arm", w }); return; }
-    const what = tileAction(k, buildItems(st, village), KINDS);
-    if (what === "none") return;
+    const items = buildItems(st, village);
+    const what = tileAction(k, items, KINDS);
+    if (what === "none") { const t = tileRefusal(k, items); if (t) say(t); return; } // step 7: a greyed tile says why
     if (k === "settler") { c.send({ t: "settler" }); return; }
     if (k === "upgrade") {
       const b = hero && nearest(rows.filter((r) => r.stage >= 3 && !r.stone), hero.x, hero.y, ["wall", "gate"], st?.command_r ?? 30);
@@ -256,7 +257,7 @@ export default function fang(c: GameCtx): GameClient {
     }
     if (!bm.picked) return;
     const s = site();
-    if (!s) return;
+    if (!s) { say(NO_GROUND); return; } // step 7: a click off the ground says why
     const cx = (s.f.x0 + s.f.x1) / 2, cy = (s.f.y0 + s.f.y1) / 2;
     if (hero && Math.hypot(cx - hero.x, cy - hero.y) > (st?.command_r ?? 30)) { say("Too far from your hero: build within 30 m"); return; }
     const m = bm.place(cx, cy);
@@ -338,8 +339,8 @@ export default function fang(c: GameCtx): GameClient {
         else if (e.k === "bhit") scene.village.shake(e.b, now); // step 8: a beast's blow shakes the wall (no debris, no text)
         else if (e.k === "report") sayLine(reportLine(e));
         else if (e.k === "missing" || e.k === "back") { const l = noticeLine(e); if (l) sayLine(l); }
-        else if (e.k === "refused" || e.k === "noorder") { const t = ui.answer(e); if (t) say(t); }
-        else if (e.k === "armno" && e.why) say(e.why); // N17: why an Arm click did nothing (hint slot, to you only)
+        // step 7 (FC5): why a build, an order or an Arm click did nothing (the hint slot, to you only)
+        else if (e.k === "refused" || e.k === "noorder" || e.k === "armno") { const t = ui.answer(e); if (t) say(t); }
         else if (e.k === "wingno" && e.why) say(e.why); // N15: why a Q / G press did nothing (hint slot, to you only)
         else if (e.k === "parry") say(parryLine(e.n)); // N15: your wing turned a blow (info slot)
         else if (e.k === "parried") say(PARRIED_HINT); // N15: your blow was turned by its wing (hint slot)

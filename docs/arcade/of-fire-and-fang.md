@@ -3945,6 +3945,28 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
    checks every refusal code has HUD text); the worker count reads own worker followers. Tests: a
    refused placement and a refused order each land in the HUD element; 4 worker followers -> no "No worker" line; G
    next to a tree starts gather trips.
+   - **Built (game-dev 2026-12-19).** Reproduced with the real client on a local stack:
+     - (a) A refused order or placement reason ("noorder") went to the top bar's short message line, cut off at
+       about 25 characters. The hint slot kept showing the build keys, which is the owner's "no feedback". Several
+       acts were also silent: the rate limits, upgrade, settler, ring and burn.
+     - (b) The map has 890 drawn trees but only 3 wood points. G beside most trees answered "Nothing to gather
+       here": only 54 trees are within the 14 m reach of a wood point.
+     - (c) No server miscount was found. "No worker follows you" was right when every follower was a soldier (an
+       armed worker is a soldier), but the status row said "Following you 4" with no split.
+   - Fixes:
+     - `fang_village.REFUSALS` is the single code-to-text list. Every refusal goes through `refuse()`, which sends
+       fx refused / noorder / armno with `c` + `why` to that player only, and never to bots. "Too fast" is said at
+       most once a second.
+     - The client puts every refusal kind in the hint slot. A greyed Build tile says what it is short of; a click
+       off the ground says to pick ground.
+     - A G whose nearest thing is a drawn tree (not a wood point) opens that tree's grove: a wood node at the
+       12 m cell's middle tree, chopped from its 3 nearest trees. It is made on the G (about 1 ms, never in a
+       tick). Default jobs, bots and the static view keep the map's own points.
+     - The view's `me.fw` is the number of worker followers. The status row reads "2 workers, 2 soldiers". A
+       soldiers-only group is refused with "No worker follows you, only 2 soldiers: F near a worker ...".
+   - Tests:
+     - `test_fang_1219.py` writes and checks `fangRefusals.fixture.json` (`FANG_WRITE_FIXTURES=1`).
+     - `fangRefusals.test.ts` feeds every code through the HUD and checks it lands in the hint slot (FC5).
 8. **Villager commands, server** (game-dev; arcade-backend). Planner call 3: `select`-free acts `follow {v}`,
    `unfollow {v}`, `cmd {v, c, target}`; repeat-until-told jobs; sites without followers. CTO:
    - FC1: one batched act per click, `v` up to 20 ids; typed `c` and `tgt` fields (allowlist).

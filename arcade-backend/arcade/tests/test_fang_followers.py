@@ -174,7 +174,8 @@ def test_a_soldier_only_group_refuses_economy_acts():
     g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})
     wood = next(nd for nd in g.nodes if nd["kind"] == "wood")
     g.command("h0", {"t": "order", "o": "gather", "x": wood["x"], "y": wood["y"]})
-    assert len(g.buildings) == n and noorders(g) == [fv.NO_WORKER, fv.NO_WORKER]
+    only = "No worker follows you, only 1 soldier: F near a worker to build or gather"  # step 7 (5da1c411): says why
+    assert len(g.buildings) == n and noorders(g) == [only, only]
     assert s.job == ("follow", hero.uid)
 
 

@@ -21,6 +21,7 @@ export interface FangMe {
   cr?: number[]; cap?: number;
   // own hero only (step 6c, server value, own units only: FO3): how many villagers follow you
   fol?: number;
+  fw?: number; // step 7: the worker followers among them (server value)
   // own vampire only (N16, server values): the body you drag / cover, [body uid, metres from where it fell x 10]
   drag?: [number, number];
   // own vampire only (N15 W4, wings on): seconds until the wing strike and sweep are ready, the guard up (1) or not
@@ -131,6 +132,9 @@ export function shadeLine(me: FangMe): string | null {
   return me.retreat ? `The sun is coming: moving you to shade (${s} s)` : `Shade ends in ${s} s`;
 }
 
+/** The fx kinds that carry a refused act's reason (step 7, FC5). */
+export const REFUSAL_KINDS = ["refused", "noorder", "armno", "wingno"];
+
 export class FangHud {
   private statusKey = "";
   constructor(private readonly hud: Pick<Hud, "resources" | "message" | "select" | "hint">) {}
@@ -163,13 +167,13 @@ export class FangHud {
     this.hud.hint(text ?? "", look);
   }
 
-  /** The server's answer to you alone (verifier 5-local #3/#4): a refused placement's reason is returned for the hint
-   *  slot (fang.ts holds a placement note there 4 s); an order with nothing to do (T, G) goes to the message line. */
-  answer(e: { k: string; why?: string }): string | null {
-    if (!e.why) return null;
-    if (e.k === "noorder") { this.note(e.why, "warn", "order"); return null; }
-    if (e.k === "refused") return `Can't build there: ${e.why}`;
-    return null;
+  /** The server's answer to you alone: why an act did nothing (step 7, owner b110cd7a "it cant just be no with no
+   *  feedback"; cto FC5: fx refused / noorder / armno / wingno, a REFUSALS code `c` and its text). Returned for the
+   *  bottom panel's hint slot (fang.ts holds it there 4 s, ahead of the build keys), never the top bar's short message
+   *  line, where a long reason was cut off. */
+  answer(e: { k: string; why?: string; c?: string }): string | null {
+    if (!e.why || !REFUSAL_KINDS.includes(e.k)) return null;
+    return e.k === "refused" ? `Can't build there: ${e.why}` : e.why;
   }
 
   /** fx "dark" (step 6c, dusk start): followers outside the light, for the hint slot (held like a placement note). */
@@ -198,7 +202,7 @@ export class FangHud {
     else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
       text: (me.alive && (burnLine(me) ?? dragStatus(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
-      ...(village ? { rows: villageRows(village, me.fol) } : {}) };
+      ...(village ? { rows: villageRows(village, me.fol, me.fw) } : {}) };
     else s = { title: "Watching" };
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;

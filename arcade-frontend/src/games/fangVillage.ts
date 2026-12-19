@@ -160,10 +160,19 @@ export function stockCounters(v: Village, atlas?: Atlas | null): Resource[] {
   ] as const).map(([key, value, title]) => ({ key, icon: "", value, title, sprite: sprite(key) }));
 }
 
+/** Step 7 (owner 5da1c411: "it says no workers follow me. 4 workers are actually following me"): the follower count
+ *  names its workers and soldiers (the server's `fw`: own worker followers), so a soldiers-only group reads as such. */
+export function followLine(n: number, workers?: number): string {
+  if (workers === undefined || n === 0) return `${n}`;
+  const w = Math.min(workers, n), s = n - w;
+  const part = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
+  return w && s ? `${part(w, "worker")}, ${part(s, "soldier")}` : w ? part(w, "worker") : part(s, "soldier");
+}
+
 /** One line for the bottom panel's status rows: villagers, the cap, settlers coming, your followers (6c), hungry. */
-export function villageRows(v: Village, followers?: number): [string, string][] {
+export function villageRows(v: Village, followers?: number, workers?: number): [string, string][] {
   const rows: [string, string][] = [["Villagers", `${v.alive}/${v.cap}${v.settlers ? ` (+${v.settlers} at dawn)` : ""}`]];
-  if (followers !== undefined) rows.push(["Following you", `${followers}`]);
+  if (followers !== undefined) rows.push(["Following you", followLine(followers, workers)]);
   if (v.hungry) rows.push(["Hungry", `${v.hungry}: feed them by dawn or they starve`]);
   return rows;
 }
