@@ -74,7 +74,8 @@ in an aged-brass bezel: drawing and colours kept (it is the brand), at most 15% 
   like real animals pushed darker (a Harpy screeches like a raptor/owl, not a human or a cartoon); cut, mono,
   normalized, credited in that game's `public/sfx/CREDITS.txt` with author, URL and edits. Brief:
   [castle-squabble.md](castle-squabble.md#step-11-brief-2026-12-14-harpy-shriek-sound-game--menagerie-shriek-button).
-- **Sounds:** real recordings only, see "Sounds: real recordings only" below (owner hard rule 2026-12-19).
+- **Sounds:** real recordings only, low and full by default, see "Sounds: real recordings only" below (owner hard
+  rules 2026-12-19).
 - **Body fits its animation (2026-12-11, werewolf redo):** a creature's body must suit the clips that drive it:
   either its own authored clips on its own rig, or an upright human-proportioned body for Mixamo clips. Never
   straighten a crouched or quadruped sculpt onto Mixamo, never lift hips per frame to fix floor contact, and judge
@@ -98,6 +99,8 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
   voices, real instruments played as instruments), from a CC0 source (BigSoundBank, Freesound "Creative Commons 0",
   Kenney audio packs, OpenGameArt CC0) or Epidemic Sound (below). Nothing else: no CC BY or other licences for
   sounds (CC BY stays allowed for models only). Nothing whose licence page we have not read.
+- **Epidemic files on hold (2026-12-19):** the repo is public, so no Epidemic file is committed until the owner
+  decides; the artist may prepare them locally only ([sounds-game-start.md](sounds-game-start.md) A8).
 - **Epidemic Sound (owner 2026-12-19):** sound effects from Epidemic Sound are allowed alongside CC0 (owner's
   Creator plan; non-monetized game use). Credit every Epidemic file in CREDITS.txt as exactly
   `Epidemic Sound (subscription)` (file name, then that text, then the Epidemic track title/id and our edits), so
@@ -118,6 +121,13 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
 - **Localized and on screen** (2026-12-19, Of Fire and Fang step 11): each game gets its own clip set; sounds play
   only for events on screen, attenuated by distance from the player's character. `thud1`/`thud2` (the death sound)
   is never used again (owner 9826b80d). Brief: [of-fire-and-fang.md](of-fire-and-fang.md#step-11-art-polish-art-director-brief-2026-12-19-live-arcade-frontend-16dfb1f7b646).
+- **Body and payoff: low and full by default; nothing shrill or high-pitched (owner 2026-12-19).** Owner: "its just a
+  simple ticking noise. you need to stop selecting noises that are similar to the midi sounds" (the clapper), "the
+  turret sounds good", "im going to tell you to replace pretty much anything that is high pitched". Every sound is
+  judged against the owner-approved arcade `turret` (rifle shot) and `flag` (shaken flag): an impact, weight and a
+  tail. No ticks, clicks, pops, single notes, music-box, beep-like or shrill sounds, even when they are real
+  recordings. The measured bar (body at least 0.25 s, centroid at most 1 kHz, at most 10% of the energy above 3 kHz,
+  at least 20% below 250 Hz, no single tonal peak) and the replace list: [sounds-game-start.md](sounds-game-start.md).
 - **Event sounds come from the game's world (2026-12-19):** a game event sounds like the thing the player sees or
   would hear there (a potion, a flag, a rack of chips), never a generic cue: no bells, chimes, dings, gongs or musical
   stings for game events (owner on the bell "level" sound: "it doesn't fit the style of anything"). Brief:
