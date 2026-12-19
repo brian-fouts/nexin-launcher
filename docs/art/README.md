@@ -241,6 +241,17 @@ quadrupeds up to ~6 body lengths a gallop cycle for fantasy steeds). Time-warpin
 flight) is allowed. Switch travel ↔ normal gait with a ~0.2 s phase-matched crossfade. Wheels turn by distance and
 swap to a spin blur once spokes would strobe (> ~20 deg a frame). Fliers beat faster and pitch forward, never glide.
 
+## Animation state graphs (owner 2026-12-19: "every character needs a finite state machine")
+
+Every animated character plays only natural transitions. One shared module, `animGraph.ts` (original
+`matchmaker-frontend/src/pages/`, copy `arcade-frontend/src/art/`, checked by `scripts/tests/test_shared_art.sh`),
+holds a declared state graph per character kind (states, allowed edges, transition clips, exit windows, terminal
+die); an illegal jump routes through valid states (rear -> drop to all fours -> run; lying -> get up -> run). It is
+the client's presentation layer: the server still changes state at once, the drawn position never lags it, and units
+first seen or seen again `snap` (fair perception). New characters ship with their graph and a graph test (every state
+reachable, nothing out of die, every needed clip in the GLB / library list); art briefs list transition clips with the
+rest. Plan and graphs: [Of Fire and Fang, Animation state graphs](../arcade/of-fire-and-fang.md#animation-state-graphs-only-natural-transitions-planned-2026-12-19).
+
 ## Fae source pick (2026-12-10, plan step 15a)
 
 - **Primary:** "Leshy Foggy Faun" by viky.zhohova, Sketchfab, **CC-BY 4.0**, 72,544 faces, no rig,

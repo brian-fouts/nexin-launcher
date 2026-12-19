@@ -3221,3 +3221,141 @@ WP7. **Verify and ship** (verifier local -> deployer -> verifier live, one short
 **Open questions only the owner can answer** (N17; defaults hold until answered): hero weapon (default: unchanged);
 pike x2 vs beasts and sword x0.85 guard as the role edges (default yes); arm at the storehouse vs a new armoury
 (default storehouse); iron instead of stone for sword/axe once the iron mine ships (default yes).
+
+## Animation state graphs: only natural transitions (planned 2026-12-19)
+
+**Owner, 2026-12-19 (verbatim):** "in general i think the bear looks good now, but there are states that seem like
+they shouldn't be accessible from one to another. like stand up on hind legs to gallop.. this isn't how bears walk and
+the animation looks funky. i think every character needs a finite state machine that ensures that we only allow state
+transitions that are valid"
+
+**Goal:** every animated character plays only natural transitions: a jump the graph does not allow is routed through
+valid in-between states (rear -> drop to all fours -> run; lying -> get up -> run; dead stays dead). Of Fire and Fang
+and the Menagerie first, then every other game's characters. What's next: "Characters only move in natural ways"
+(Of Fire and Fang `next`, already in `updatesData.ts`).
+
+**Owner answers so far:** none needed; defaults below (owner can override): presentation only, no server rule.
+
+### What exists today (read 2026-12-19, origin/main 1d239b39)
+
+- Game humans/vampire/deer (`fangScene.ts` `play()`): `clipFor(kind, state)` maps the server row straight to a clip and
+  crossfades 0.25 s from whatever plays. Ad-hoc guards only: the vampire's `sleepTurn` (lie-down / get-up, cut short
+  by `SLEEP_CUTS`), the soldier's `guardClip`, the drag's `fangDrag` (drag / hold / release). Deer move on `walk`
+  only (their `run`/`gallop` clips are unused).
+- Game beasts (`fangBeastView.ts`): procedural-animals rigs; `beastClip` gives die / die-now / stand / attack, the
+  gait comes from the velocity (`animal.follow`). A body that stops being one "stands up" (a dead -> alive edge).
+- Menagerie (`menagerieScene.ts` `setGait` / `act`): any button plays at once over any state. The bear's "Stand up
+  (hind legs)" (`standup`) then "Gallop" blends the rear posture straight into the gallop: the owner's case. Lie /
+  sleep -> walk rely on the library's posture fade (`LIE_FADE`), death -> gait plays `stand` (a revive).
+- Clip lists: `menagerieModelClips.json` (GLBs: fang-hero, fang-worker(-girl), fang-soldier, fang-vampire, red-deer,
+  red-deer-hind); beasts' actions come from the library (`animal.actions` / `animal.gaits`).
+
+### Design
+
+1. **One shared module** `animGraph.ts`: original `matchmaker-frontend/src/pages/animGraph.ts`, copy
+   `arcade-frontend/src/art/animGraph.ts`, added to `scripts/tests/test_shared_art.sh`. Pure data + a tiny runner,
+   no three.js import.
+   - A graph = states (name, clip or library action, loop / once / hold, optional exit window `[t0, t1]` in clip
+     seconds where leaving looks natural) + edges (`from -> to`, kind `fade` with seconds, or `via` a transition clip),
+     `terminal` states (die), an `entry` state.
+   - `compile(graph)` once at module load: state ids as small ints, an all-pairs **next-hop table** (Int8Array n x n,
+     shortest path by summed edge time); throws on an unreachable state or an edge out of a terminal state.
+   - `AnimFsm` per actor: a few numbers (state, target, phase start, hold deadline). `request(target)` sets the goal;
+     `step(now, clipDone)` returns the clip id to play: the current state until its exit window / once-clip end, then
+     the next hop. O(1) per frame, zero allocation, no strings (clip names resolved to ids per model once at load,
+     through the existing `clipOrFallback` / `soldierClip` chains).
+   - `snap(state)`: no transition (first sight, re-seen after fog, respawn, Menagerie Stand reset).
+2. **Graphs per character kind** (data in the module; names = clip / library action names):
+   - **Human base** (hero, villager man / woman, soldier per weapon via `soldierClip`): idle <-> walk <-> run, idle <->
+     run; work clips (chop, mine, fill, pick, butcher, build) only from and back to idle, left at the clip's exit
+     window (fill / butcher: the rise at loop end); carry_<load> <-> idle, carry <-> walk; attack / shoot from idle (a
+     moving unit stops: 0.1 s fade) back to idle; soldier sword guard <-> idle, guard -> attack; hit is a once-clip
+     from any alive state back to the state it came from; any alive -> die; **die terminal**.
+   - **Vampire** = human base plus: idle -> lie-down -> sleep -> get-up -> idle (lie-down interrupted -> get-up);
+     feed and ritual from / to idle at their exit windows; idle -> hide-drag <-> hide-drag-hold -> hide-release ->
+     idle (no drag -> run: let go first); hide-cover from / to idle. `burn` and the W wing layers stay layers, not
+     states.
+   - **Beast quadruped** (bear, boar, wolf in the game; every procedural species in the Menagerie, one graph keyed on
+     the library's action names): stand <-> walk <-> trot <-> gallop and stand -> gallop (a bolt), gallop -> stand
+     via trot / walk; `standup` (rear on hind legs) <-> stand only, leaving through **drop-to-fours**; sit <-> stand,
+     sit <-> lie, lie <-> sleep, lie -> **get-up** -> stand (no lie -> gait); eat / drink / graze and one-shots (roar,
+     howl, playbow, attack) from / to stand; any alive -> death; **death terminal** (the game's dead -> "stand" edge
+     goes: a body row that turns alive is a new actor, `snap`).
+   - **Deer** (red-deer, red-deer-hind GLBs): idle <-> walk <-> run <-> gallop (idle -> gallop allowed); graze <-> idle
+     (head comes up before any gait); attack (antler butt / rear and strike) from / to idle; hit; die terminal. The
+     game picks walk / run / gallop by drawn speed (hysteresis 10%) instead of walk only.
+3. **Gameplay stays on the server.** The server may change state instantly; the graph is the client's presentation
+   layer. Rules: the drawn position is always the server's (never lags it); a transition owed while the server already
+   moves plays compressed (up to 2.5x rate) and is cut by a 0.15 s fade once it would hold the body more than
+   0.4 s x time factor; one-shots never delay a death. **No server rule is needed** (a getting-up speed cap would change
+   balance: only with game-designer numbers and an owner OK, not in this plan).
+4. **K1 fair perception:** the FSM reads only the rows this viewer receives. A unit first seen or seen again after fog
+   `snap`s to its current state (no invented get-up or rear it never saw); a last-seen ghost keeps its last pose;
+   nothing in the FSM reads server state the view does not hold.
+5. **Menagerie:** every gait / action button is a `request`; the page shows the route as it plays (the active button
+   is the target). The only refusal left is "dead" (Stand = `snap` to a new life, as today's note says).
+
+### Budgets (cto rules, docs/tech/of-fire-and-fang.md F, A, R, CA)
+
+- F: FSM step for 60 actors <= 0.05 ms a frame (vitest: 100k steps < 20 ms on the Mac); animation + skinning stays
+  <= 4 ms at the B1 scene, 4x throttle (CA8 measurement after AS4). F1 holds: off-screen actors run no mixer; their
+  FSM is not stepped and they `snap` on re-entry.
+- A1: zero allocation in `request` / `step` (the alloc vitest covers a vampire sleep -> run and a bear rear -> gallop
+  route); graphs and next-hop tables built once at module load; A2 `destroy()` unchanged.
+- R2 / R3 / CA5 for new transition clips: GLB clip data <= +25% per body, file <= 1.5x, first-visit match download
+  <= 15 MB; procedural beast transitions are code-made curves (no file growth). CA9 sources, credits in the same deploy.
+
+### Steps (AS)
+
+AS1. **Shared module** (game-dev; matchmaker-frontend + arcade-frontend; deploy -: no visible change). `animGraph.ts` +
+    copy + `test_shared_art.sh`. Tests `animGraph.test.ts`: compile rejects an edge out of a terminal and an
+    unreachable state; next-hop gives the shortest legal path; exit windows and once-clips hold then hop; `snap`;
+    zero-alloc and timing tests (budgets).
+AS2. **Transition audit + brief** (art-director; -). For each graph above, per body: which states' clips end where the
+    next one starts (exit windows measured, frame / 30), which transitions need a clip. Known now: beast
+    drop-to-fours (out of `standup`) and get-up out of lie / sleep for the game (today a posture fade). To check:
+    vampire feed / ritual rise, villager butcher rise, deer graze head-up. Brief in docs/art/of-fire-and-fang.md
+    "### AS transitions" with lengths and contact frames; the graphs' `via` names come from it.
+AS3. **Graphs + Menagerie** (game-dev; matchmaker-frontend). Graph data for human base, vampire, quadruped, deer;
+    Menagerie `setGait` / `act` go through `AnimFsm` (interim: the library's posture fade stands in for
+    drop-to-fours until AS5). Tests: a graph test per character kind (every state reachable from entry, no edge out
+    of die, every state's clip and every `via` clip is in `menagerieModelClips.json` for its model or in the
+    library's actions / gaits for that species, loaded from the bake as `fangBeastClips.test.ts` does); a Menagerie
+    test with a recording fake animal: for every button pair (a, b), pressing a then b plays only legal edges and
+    ends in b (bear standup -> gallop = standup, drop, stand, gallop; lie -> run passes get-up); dead refuses all
+    but Stand.
+AS4. **Game client** (game-dev; arcade-frontend). `fangScene.play()` asks the actor's `AnimFsm` (replaces
+    `sleepTurn` / `SLEEP_CUTS` and the vampire's ad-hoc turns; `guardClip` and `fangDrag` feed requests);
+    `FangBeastView` requests stand / gait / attack / death and drops the dead -> stand edge (new uid life = `snap`);
+    deer gait by speed; compression / cut rule (Design 3); `snap` on first sight and fog re-entry. Tests: vitest per
+    kind for a row sequence (sleeping -> moving plays get-up compressed, never sleep -> run; attacking bear -> moving
+    plays no rear; dead row never leaves die), K1 test (a unit first seen moving starts in run, no get-up), alloc
+    test extended, the existing fangSleepTurn / fangStride / fangDrag tests updated.
+AS5. **Transition art** (artist; matchmaker-frontend + arcade-frontend, deploy after each piece). The AS2 list:
+    beast drop-to-fours (and a get-up if AS2 rules the fade too soft) as code-made curves on the procedural rig in
+    `fangBeastClips.ts` (shared copy); any GLB transition clip (e.g. `feed-rise`) via the Mixamo / art pipeline,
+    `menagerieModelClips.json` + its test in the same commit; credits.
+AS6. **Art review** (art-director; -). Live in the Menagerie, motion not stills, 2 views x clip strips per route:
+    bear / boar / wolf standup -> gallop, lie -> gallop, sleep -> walk; vampire sleep -> run, drag -> run; villager
+    fill -> run; deer graze -> gallop. FAIL goes back to AS5.
+AS7. **cto review** (cto; -): budgets above on the build candidate (alloc and timing tests, CA8 numbers recorded).
+AS8. **Verify and ship** (verifier local -> deployer -> verifier live, one short pass; matchmaker-frontend,
+    arcade-frontend). Move "Characters only move in natural ways" from `next` to `new` under the deploy date.
+
+**Later steps (each planned in its game's doc when reached; its `next` line is added then):** AS9 Menagerie GLB
+characters (every model in `menagerieModelClips.json`: human base / flier graphs, e.g. the vampire-demon, dragons'
+sit -> fly via takeoff); AS10 Castle Squabble units (`marchClips.ts`, `castleVat.ts`: march <-> walk already
+phase-matched); AS11 Flintlock Flags gunner (`flintlockAnim.pickClips` priority order becomes a graph: jump phases,
+kneel); AS12 Chonk Sticks orcs (`chonkOrcs.ts`); AS13 Tower Defense units (tower-defense-frontend); AS14 any other
+arcade game with skinned characters. Each: art-director audit, game-dev wiring + graph tests, artist for missing
+clips, art-director review, deploy that game's frontend.
+
+**Done means (verifier, live site, one short pass):**
+1. Menagerie, Bear (and Boar, Wolf): Stand up (hind legs) then Gallop drops to all fours, stands, then gallops;
+   Lie then Gallop gets up first; Sleep then Walk goes through lie and get-up; after Die only Stand does anything.
+2. Menagerie, Vampire: Sleep then Run plays get-up; Drag then Run lets go first. Deer: Graze then Flee lifts the head
+   first.
+3. In a 1 v bots match: a vampire woken at dusk gets up (compressed) and is drawn where the server has it; a fleeing
+   deer gallops; a dead body never stands up; a unit coming out of fog shows its current action, no replayed turn.
+4. All AS tests pass (graph, Menagerie route, alloc, timing, clip-list); What's new lists the item under its deploy
+   date.
