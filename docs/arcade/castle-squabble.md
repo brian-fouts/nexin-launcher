@@ -2062,3 +2062,80 @@ arcade-frontend`), then `scripts/feedback.sh ship` for every id above.
 - A building's popover shows Sell with the half amount; a Bank's does not; a double click sells once. Upgrade "all"
   still there. Old lobbies and all-bot watch games start.
 - No circles under units. Messages stay in the HUD.
+
+### Step 1 brief: numbers (game-designer, 2026-12-19; math only)
+
+Read from origin/main castle.py. Next: game-dev (step 2-4). Every number below is a formula or a constant; no
+simulation.
+
+**1. One pace (aafd4caa).** A moving unit's step is exactly `speed x dt` (its own walking speed, `UNITS[k]["speed"]`),
+shortened only when it arrives (goal, `CONTACT_SLACK` contact, `HOLD_BACK` line, escort spot) and zero when it stands
+(fighting, held with nothing to slide, never-backwards clamp). Nothing else changes it: delete `MARCH`, `MAX_MARCH`,
+the `brake()` march branch of `_step_len` (rules a-c) and the march gait/pitch tables. The friends' push bends the
+direction only: renormalise the bent vector to length 1 (today a push that leans backwards shortens the step: a slow
+down is a pace change too). The 60 degree cone cut keeps length. Sideways slide stays `Y_HELD` 37.5 u/s (below the
+slowest speed, Catapult 45). `_contact` pad = `2 x 115 x dt` (fastest unit). Shriek slows attacks only (unchanged).
+Every gait shows walking; nothing in the client moves a unit faster than 1.05 x speed (CQ2).
+
+**2. Map W 5050 (86cdb030, 2723296f).** H 1050, gap 3040, `CASTLE_X = (1005, W - 1005)` written as a constant (the
+old formula would move the castle with the new COLS). W / `SCREEN_W` 2457 = 2.06 screens. Crossing castle edge to
+castle edge (2920 u) at walking pace: Raider 25.4 s, Harpy 30.7, Minotaur 31.7, Centaur 34.4, Dragon 41.7, Grunt and
+Troll 47.1, Archer 48.7, Shaman 50.3, Catapult 64.9. First contact (mirrored streams meet mid-map, spawn ~517 u behind
+the castle, first spawn at half an interval): Raiders ~24 s, Grunts ~40 s.
+
+**3. Build area: everything behind the castle (06eabe1b).** West `zone_x0` 0, East `W - COLS x CELL` = 4075;
+`COLS, ROWS = 13, 14` (975 x 1050, the back edge to the castle and the full height), `ZONE_Y = 0`. Castle cells: a slot
+is refused when its square comes closer than `CASTLE_R` 60 to the castle centre: West (12, 6) and (12, 7), East (0, 6)
+and (0, 7). If the drawn castle is wider than `CASTLE_R`, use its drawn half-width in the same formula (game-dev
+checks the model). 13 x 14 - 2 = **180 slots a team** (was 156); the U2 slot index is 182 cells. Units from top or
+bottom rows reach the lane through the cone rule (400 u of y needs >= 231 u of x: well inside the castle gap).
+
+**4. What stays, and why.** Inside `brake()` (200-450 u of a goal) units already moved at walking pace, so every gate,
+tower and front fight already ran at today's speeds: `CASTLE_GUN` 120 / 1.0 s / splash 60, `TOWER`, `TOWER_NOTICE`,
+`STRIKE_*` (it now also hits crossers: 115 x 0.8 = 92 u < `STRIKE_R` 170), `DEFEND_R` 520, `RECALL_R` 1000 (a third
+of the gap; recall picks only targets ahead, never-backwards holds), `ESCORT_*`/`KEEP_OUT`, `HOLD_*`, `UNIT_CAP` 200,
+income, bounties (`BOUNTY_SCALE` 1.0, `GUN_BOUNTY` 0.5), `TIME_LIMIT` 20 min. Bots: `SCREEN_W` view, `BOT_LOOKS`,
+`BOT_LOOK_AHEAD` 900 (home view x 676-3133, enemy view clamped to x 2594-5050, the whole enemy base), forget times 30 /
+120 s (a seen unit crosses in 25-65 s and the front look re-sees it).
+
+**5. CASTLE_HP 6000 -> 4000** (back to its pre-march value). The march raised it to keep the home edge; walking pace
+restores that edge by itself, so 6000 counts it twice. Home edge at walking pace, Grunt: defender 790/62 = 12.7 s to a
+threat, attacker 3437/62 = 55.4 s to the gate. With 4000, the siege of a 10-unit push lasts S ~22 s:
+min(S, 55.4) - min(S, 12.7) = 9.3 rate-s of extra defenders (march at 6000: 7.8) plus 22 s of gun (march: 34 s). At
+6000 it would be 21.3 rate-s plus 34 s of gun: twice today's edge, the trench and draws the march fixed.
+Match length: all-bot median today 7.4 min (6.1-10.1). Walking adds ~3.5 min of travel (round-1 estimate, 4.6 vs 1.1
+min); 4000 takes ~2-3 min of extra pushes off (march brief item 5). **Expected median ~8.4 min, range ~7-11, draws ~0**
+(20 min cap): inside the owner's 6-10 min.
+
+**6. Selling under fire (73499033).** For a building that has cost P in total (`paid`, upgrades included): let it fall
+-> you get 0 and the razer gets P // 4; sell -> you get P // 2. Selling is ahead by P/2 for you and P/4 denied: a 0.75 P
+swing, e.g. 75 gold for a Grunt camp (37 s of base income). It is the right play only when the building is sure to
+fall: it is no "always": a building under fire still soaks the push (a 500-hp camp ~10 s at the gate) while the castle
+gun (300 range) and defenders hit back, and every slot within ~300 of the castle is under the gun, so a front building
+can often be saved, and a sold one leaves the slot empty and the push free. Readable and earned. **No lock proposed**
+(any lock would need the owner's OK). Farming is impossible: no building pays on placement, the refund is at most
+`paid // 2`, the Arrow Tower's rising price is recorded in `paid`, and Banks can't be sold.
+
+**7. Uneven sides (0a5e6e7b).** The host's choice, no compensation: gold is per player, so a 3 v 1 side has 3x base
+income (60 vs 20 per 10 s) and shares one 180-slot area. Start needs at least one seat (human or bot) on each side;
+otherwise the lobby says why.
+
+**Tests for game-dev (step 2-4):**
+- One pace: over a seeded 2 min 2 v 2 with pushes, Harpy escorts, recalls and held archers, every tick's 2D
+  displacement <= `speed x dt` + 1e-6 for every unit, and a free-moving unit's step = `speed x dt` (+-1%); no
+  `MARCH`/`MAX_MARCH`/march gait anywhere (grep test).
+- Map: `W == 5050`, `CASTLE_X == (1005, 4045)`; crossing time table above from the constants (formula test).
+- Build area: `in_zone`/`slot_at` accept the four corners (0, 0), (12, 0), (0, 13), (12, 13) of West (mirrored East)
+  and every slot of columns 11-12 but the castle cells; they refuse the four castle cells; 180 slots a team.
+- `CASTLE_HP == 4000`; the castle panel text reads it from `static`.
+- Sell: for every kind but Bank and levels 1-10, build + upgrades + sell never raises gold; tower 1-3 price sequence
+  sold in any order never raises gold; Bank refused; P // 2 refund; two sells in a tick refund once.
+- Lobby: a start with one side empty is refused with a reason; 3 v 1 starts with no extra gold or HP.
+
+**Done means (numbers the verifier and I check):**
+1. No `MARCH` code; the one-pace test passes; client speed <= 1.05 x speed.
+2. W 5050, castles at 1005 / 4045, 180 slots a team including the back edge and full height, castle cells refused.
+3. CASTLE_HP 4000; every other constant in item 4 unchanged.
+4. Sell tests pass; no sell lock.
+5. Live, 10+ Watch-bots 1 v 1 at defaults (MATCHLOG): median 6-10 min, draws <= 20%. If median > 10 min ->
+   CASTLE_HP 3200; < 6 min -> 5000. One change, re-check once, then report the numbers.
