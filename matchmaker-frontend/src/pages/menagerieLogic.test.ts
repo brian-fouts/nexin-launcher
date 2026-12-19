@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-bow', 'fang-soldier-pike', 'fang-soldier-sword', 'fang-vampire', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-bow', 'fang-soldier-pike', 'fang-soldier-sword', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
@@ -423,7 +423,8 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     for (const id of ['fang-hero', 'fang-vampire', 'red-deer', 'red-deer-hind', 'fang-worker', 'fang-worker-girl']) {
       const c = CHARACTERS.find((x) => x.id === id)!
       expect(c, id).toMatchObject({ model: id })
-      expect(c.review, id).toBeTruthy()
+      if (id === 'fang-vampire') expect(c.review, id).toBeUndefined() // owner OK 2026-12-19
+      else expect(c.review, id).toBeTruthy()
       const have = clips[id]
       expect(have.some((n) => ['walk', 'run', 'gallop'].includes(n)), id).toBe(true) // move
       for (const k of ['attack', 'hit', 'die', 'idle']) expect(have, id).toContain(k)
