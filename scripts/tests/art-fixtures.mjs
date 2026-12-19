@@ -214,6 +214,12 @@ export function poseClips(name) {
       break
     // handsApart (fang-vampire): shoulders 36 cm apart; hands at 25 cm pass, 8 cm come too close, -5 cm cross
     // get-up judged on its last 1.0 s, lie-down on 0-2.0 s: crossing outside the window passes (lying, on the ground)
+    // the claw rake (owner 2026-12-19): the head whips 40 deg / the left foot hops 20 cm forward
+    case 'pose-rake-head': case 'pose-rake-feet':
+      Object.assign(c, { run: still(0.5), 'get-up': handsAt(2.5, 25), 'lie-down': handsAt(2.5, 25) })
+      if (name === 'pose-rake-head') c.attack = [...grasp(1.6), [HEAD, 'rotation', [0, 0.8, 1.6], [0, 40, 0].flatMap(qy)]]
+      if (name === 'pose-rake-feet') c.attack = [...grasp(1.6), [LFOOT, 'translation', [0, 0.8, 1.6], [10, -90, 0, 10, -80, 20, 10, -90, 0]]]
+      break
     case 'pose-apart-pass': case 'pose-apart-no-arms': case 'pose-apart-close': case 'pose-apart-crossed': case 'pose-apart-getup-end': case 'pose-apart-liedown-start': case 'pose-apart-liedown-crouch':
       Object.assign(c, { run: still(0.5), 'get-up': handsKeys(2.5, [[0, -5], [1.2, -5], [1.5, 25], [2.5, 25]]), 'lie-down': handsKeys(2.5, [[0, 25], [2.0, 25], [2.3, -5], [2.5, -5]]) })
       if (name === 'pose-apart-close') c.idle = handsAt(2, 8)
@@ -267,7 +273,7 @@ export function writePose(dir, name, id = 'mummy') {
   const cloak = (name.startsWith('pose-hem') && name !== 'pose-hem-no-cloak') || name.startsWith('pose-strings')
   const strings = name.startsWith('pose-strings') && name !== 'pose-strings-none'
   const thigh = ['pose-strings-near', 'pose-strings-far', 'pose-strings-fwd'].includes(name)
-  const arms = name.startsWith('pose-apart') && name !== 'pose-apart-no-arms'
+  const arms = (name.startsWith('pose-apart') && name !== 'pose-apart-no-arms') || name.startsWith('pose-rake')
   fs.writeFileSync(path.join(dir, `characters/${id}.glb`), poseGlb(c, { cloak, strings, thigh, arms }))
   fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), poseGlb(game, { cloak, strings, thigh, arms }))
 }

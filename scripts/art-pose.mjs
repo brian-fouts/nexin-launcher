@@ -6,6 +6,7 @@
 //   node scripts/art-check.mjs --clip-pose <id> <art folder>      (or: node scripts/art-pose.mjs <id> <art folder>)
 // Motion checks for any model id (no POSE entry needed; W1-W5, scripts/art-motion.mjs):
 //   node scripts/art-pose.mjs --motion <id> <art folder> [--sources <dir>] [--record <art-sources.json>]
+import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -35,6 +36,10 @@ export const PLANT_HEIGHT = 0.03
  * from its midpoint, i.e. relative to the spine) and the hands are at least minSep shoulder widths apart along it;
  * window [t0, t1] (seconds; negative = before the clip's end, null = the end) judges only those frames (the standing part of a
  * transition: AD ruling c88aa0c8).
+ * headSteady (owner 2026-12-19, the Vampire's claw rake: "does weird things with his head and feet. it looks like a
+ * joke"): on every frame the face (the head's rest forward) stays within maxDeg of its frame-0 direction (no whip, no
+ * comic bob). feetFixed: each foot stays within this many metres (3D) of its frame-0 position on every frame: no hop,
+ * no step, no slide (stricter than feetPlanted, which forgives a lifted foot).
  */
 export const POSE = {
   mummy: {
@@ -64,6 +69,8 @@ export const POSE = {
       // ground (2.0 s; AD ccbcea66: hands on their own knees through the crouch, never clasped)
       'get-up': { handsApart: { minSep: 0.8, window: [-1.0, null] } },
       'lie-down': { handsApart: { minSep: 0.5, window: [0, 2.0] } },
+      // owner 2026-12-19 (claw rake re-keyed): the old rake turned the head 94 deg and moved a foot 0.85 m
+      attack: { handsApart: { minSep: 0.5 }, headSteady: { maxDeg: 12 }, feetFixed: 0.02 },
     },
   },
   gunner: {
@@ -82,6 +89,14 @@ export const POSE = {
       run: { stringsHang: { fwdDeg: 35 } },
     },
   },
+}
+/** Pose rules excused for one exact file (sha256 -> [rule, clip] pairs), like art-check's ALLOW: a new rule must not
+ *  block an art build that still carries the file it was written against (main keeps working with today's art). Each
+ *  entry names the step that deletes it; a replaced file must pass. */
+export const POSE_ALLOW = {
+  // TEMPORARY: today's fang-vampire (F6, art.lock 16dfb1f7) and its old claw rake; deleted when the re-keyed rake is pinned
+  '71cd06e0468e6510809e54911613a040bff744e61feebfa188121814bea436f3': [['pose-head-steady', 'attack'], ['pose-feet-fixed', 'attack'], ['pose-hands-apart', 'attack']],
+  '5b705c94619c73d3807760b816ed44bfeac6181f0007aa7d6a4205fd86b93143': [['pose-head-steady', 'attack'], ['pose-feet-fixed', 'attack'], ['pose-hands-apart', 'attack']],
 }
 /** Face up: the head's forward axis (+Z in the rest pose) at most this many degrees from straight up. */
 export const FACE_UP_DEG = 45
@@ -279,6 +294,17 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
         if (worst.d > r.feetPlanted) fail('pose-foot-slide', clip.name, `${side} foot slides ${f2(worst.d)} m on the floor (by t ${f2(worst.t)} s), want <= ${r.feetPlanted}`)
       }
     }
+    // the head holds its aim and the feet stay where they stand (headSteady, feetFixed)
+    if (r.headSteady && fr[0].face) {
+      const worst = fr.reduce((b, f) => { const a = angleBetween(f.face, fr[0].face); return a > b.a ? { a, t: f.t } : b }, { a: 0 })
+      if (worst.a > r.headSteady.maxDeg) fail('pose-head-steady', clip.name, `the head turns ${worst.a.toFixed(0)} deg off its start aim (t ${f2(worst.t)} s), want <= ${r.headSteady.maxDeg}`)
+    }
+    if (r.feetFixed !== undefined) {
+      for (const [i, side] of ['left', 'right'].entries()) {
+        const worst = fr.reduce((b, f) => { const d = Math.hypot(...f.feet[i].map((x, k) => x - fr[0].feet[i][k])); return d > b.d ? { d, t: f.t } : b }, { d: 0 })
+        if (worst.d > r.feetFixed) fail('pose-feet-fixed', clip.name, `${side} foot moves ${f2(worst.d)} m from where it stands (t ${f2(worst.t)} s), want <= ${r.feetFixed} (no hop, step or slide)`)
+      }
+    }
     // the cloak's hem trails the move (hemTrails)
     if (r.hemTrails) {
       const top = model.byBone.Cloak1, hems = Object.keys(model.byBone).filter((b) => /^Cloak\d+$/.test(b)).sort((a, b) => +a.slice(5) - +b.slice(5))
@@ -383,6 +409,8 @@ export function checkModelPose(dir, id, rules = POSE[id], { present = false } = 
       const model = loadModel(file)
       if (kind === 'full') { const idle = model.clips.find((c) => c.name === rules.idle); if (idle && model.byBone.Hips !== undefined && model.byBone.Head !== undefined) idleFrames = frames(model, idle) }
       fails = checkPose(model, rules, { idleFrames, kind })
+      const allow = POSE_ALLOW[crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')]
+      if (allow) { const n = fails.length; fails = fails.filter((f) => !allow.some(([rule, clip]) => f.rule === rule && f.clip === clip)); if (fails.length < n) lines.push(`allow    ${rel}  ${n - fails.length} pose failure(s) excused for this exact file (POSE_ALLOW)`) }
       lines.push(`${fails.length ? 'FAIL' : 'pass'}     ${rel}  clips ${model.clips.map((c) => `${c.name} ${f2(c.seconds)}s`).join(', ')}`)
     } catch (e) { fails = [{ rule: 'glb', clip: '-', msg: e.message }]; lines.push(`FAIL     ${rel}`) }
     for (const f of fails) lines.push(`           x ${f.rule}: ${f.clip}: ${f.msg}`)

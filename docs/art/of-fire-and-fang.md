@@ -3884,6 +3884,29 @@ one by one. Evidence: `/Users/bfouts/nexin-review/fang-vampire-arms/ad-review-r3
   - Closest over 0-2.0 s: 1.01 shoulder widths (game LOD 0.86), never crossed; the nearest claw joints 25 cm apart
     (round 2: 1 cm). Gate: lie-down [0, 2.0] >= 0.5. Renders: `/Users/bfouts/nexin-review/fang-vampire-arms/r3/`.
 
+### Vampire claw rake re-keyed (owner 2026-12-19, built, waiting for the art-director)
+
+Owner: *"the claw rake on the vampire does weird things with his head and feet. it looks like a joke"*. Measured on the
+live clip (2.43 s): the head turned 94 deg off its aim, the right foot travelled 0.85 m and the left 0.47 m (a spin step),
+the hands came 0.11 shoulder widths apart. Built (artist): only `attack` in `characters/fang-vampire.glb` and
+`characters/game/fang-vampire.glb`; the other 14 clips, mesh, skin, textures and node data are byte-identical (1,131
+full / 432 game channels compared).
+- New clip, 1.20 s, keyed by hand on the old clip's frame-0 stance (the crouched fighting stance): wind-up 0-0.35 s
+  (chest turns 38 deg right, right claw high-outside behind the shoulder, left hand reaching forward), one stroke
+  0.35-0.78 s with **contact at 0.5 s** (right claw forward at chest height, then low-across; chest turns 28 deg into it,
+  leans 16 deg, hips drop 7 cm and move 5 cm onto the front foot; left elbow back and out, claws up), back on the stance
+  by 1.15 s. Elbows are hinges (no roll flips, never bent backward).
+- Head: held on the target (+Z; the old frame 0 looked 25 deg to his left) with a 6 deg nod into the strike: max 6 deg
+  off its start aim. Feet: two-bone leg IK onto the stance: max 1 mm of movement. Hands: >= 0.59 shoulder widths apart.
+- Motion check (`art-pose.mjs --motion`): flip 27 deg, acceleration 13 deg/frame pair, bend 100 deg, 2 reversals/0.3 s
+  (the old clip: 21, 23, 107, 4). Game LOD keys thinned (straight-line error <= 5e-4): 601,188 B (was 608,832).
+- Gate (`scripts/art-pose.mjs` POSE `fang-vampire` attack, in the art build): `headSteady` <= 12 deg, `feetFixed`
+  <= 0.02 m, `handsApart` >= 0.5. `POSE_ALLOW` excuses those three for today's exact files (71cd06e0 / 5b705c94) so
+  main's art keeps building until the pin; the pin commit deletes both lines.
+- Staged, not pinned: `~/nexin-art-work/fang/vampire/rake/stage-matchmaker/art`, `.../rake/stage-arcade/art`
+  (full 76b9313c, game 1096bc07); tools in `.../rake/tools` (`rake.mjs`). art-sources.json records the attack as keyed by hand.
+- At the pin: Menagerie `fang-vampire` review `['claw rake: head steady on the target', 'claw rake: feet stay planted']`.
+
 ### F9 owner note (2026-12-19): man's legs in four actions
 Owner: "the male villager still has messed up legs for the axe swing, build, butcher, mine stone". Cause: the live man is
 still the old body; these clips were never rebuilt on the F9 body. When the F9 man's full clip set is built (after the

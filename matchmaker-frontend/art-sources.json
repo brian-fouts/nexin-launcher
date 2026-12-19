@@ -257,9 +257,8 @@
       "rate": 0.8889
     },
     "attack": {
-      "file": "vr/src/attack.glb",
-      "clip": "attack",
-      "scale": 100
+      "chain": "claw rake keyed by hand 2026-12-19 (owner: head and feet), on the stance of vr/src/attack.glb frame 0",
+      "file": "fang/vampire/rake/rake.mjs"
     },
     "hit": {
       "file": "vr/src/hit.glb",

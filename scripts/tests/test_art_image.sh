@@ -337,6 +337,13 @@ has "pose: ...named on lie-down" "x pose-hands-apart: lie-down: the hands cross 
 node "$FX" "$T/fx/pose-apart-liedown-crouch" pose-apart-liedown-crouch fang-vampire; out=$(node "$CHECK" --clip-pose fang-vampire "$T/fx/pose-apart-liedown-crouch"); code=$?
 check "pose: hands clasped through the lie-down crouch (1.3-1.7 s) fail" 1 "$code"
 has "pose: ...named on lie-down" "x pose-hands-apart: lie-down: the hands cross on " "$out"
+# owner 2026-12-19, the claw rake: "does weird things with his head and feet" (headSteady, feetFixed, gated)
+node "$FX" "$T/fx/pose-rake-head" pose-rake-head fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-rake-head"); code=$?
+check "pose gate: a rake whose head whips 40 deg fails" 1 "$code"
+has "pose: ...named with the angle" "x pose-head-steady: attack: the head turns 39 deg off its start aim" "$out"
+node "$FX" "$T/fx/pose-rake-feet" pose-rake-feet fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-rake-feet"); code=$?
+check "pose gate: a rake that hops a foot 20 cm fails" 1 "$code"
+has "pose: ...named with the distance" "x pose-feet-fixed: attack: left foot moves 0.22 m from where it stands" "$out"
 node "$CHECK" --clip-pose --all "$T/fx/pose-pass" > /dev/null; check "pose gate: the mummy is not gated (by-hand check)" 0 $?
 has "pose gate: art-image.sh runs it" 'art-check.mjs" --clip-pose --all' "$(cat "$DIR/art-image.sh")"
 node "$CHECK" --clip-pose nobody "$T/fx/pose-pass" > /dev/null; check "pose: a model with no rules is a usage error" 2 $?
