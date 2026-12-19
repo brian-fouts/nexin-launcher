@@ -127,16 +127,16 @@ describe('T2 getup: roll to belly down, forelegs push, then the hind legs (repla
     const g = getupAt(0)
     const mem = () => (globalThis as unknown as { process: { memoryUsage(): { heapUsed: number } } }).process.memoryUsage().heapUsed
     let sink = 0
-    const loop = (real: boolean) => { for (let i = 0; i < 10_000; i++) { const u = (i % 100) / 100; sink += real ? getupAt(u, 1, g).w : u } }
+    const loop = (real: boolean) => { for (let i = 0; i < 100_000; i++) { const u = (i % 100) / 100; sink += real ? getupAt(u, 1, g).w : u } }
     const heap = (real: boolean) => {
       let grew = Infinity
-      for (let r = 0; r < 8; r++) { const before = mem(); loop(real); const d = mem() - before; if (d >= 0) grew = Math.min(grew, d) }
+      for (let r = 0; r < 12; r++) { const before = mem(); loop(real); const d = mem() - before; if (d >= 0) grew = Math.min(grew, d) }
       return grew
     }
     loop(true); loop(false) // warm up (JIT)
     const floor = heap(false)
     expect(floor).toBeLessThan(Infinity)
-    expect(heap(true) - floor).toBeLessThan(64 * 1024) // one small object per call would be ~400 KB
+    expect(heap(true) - floor).toBeLessThan(256 * 1024) // one small object per call would be ~4 MB
     expect(sink).not.toBeNaN()
   })
 

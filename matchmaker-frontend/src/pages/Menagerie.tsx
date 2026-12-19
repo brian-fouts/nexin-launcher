@@ -1,6 +1,6 @@
 // Menagerie: see every monster and creature our games use, and make it walk, run, attack, die...
 import { useEffect, useRef, useState } from 'react'
-import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, artRef, buildFailText, buttons, gunChoices, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
+import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, artRef, buildFailText, buttons, gunChoices, pressAction, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import type { BeastLook } from './fangBeasts'
 import { framesRequest, type FramesHook } from './menagerieFrames'
@@ -20,6 +20,7 @@ export default function Menagerie() {
   const sceneRef = useRef<MenagerieScene | null>(null)
   const shriek = useRef<ShriekSound | null>(null) // the Harpy's Shriek button voice (art step 11)
   const lastPress = useRef<string | null>(null) // the last pressed button's label, for art feedback (no re-render)
+  const pressSeq = useRef(0) // counts presses: a lead-in (LEAD_IN) whose button was overtaken drops its action
   const [creature, setCreature] = useState<Creature>(() => startCreature(window.location.search, window.location.pathname))
   const [loading, setLoading] = useState<string | null>('Loading…')
   const [btns, setBtns] = useState<Button[]>([])
@@ -92,11 +93,13 @@ export default function Menagerie() {
     if (!s) return
     setNote(null)
     lastPress.current = b.label
+    if (b.kind !== 'action') pressSeq.current++ // (a gait or Stand still cancels a pending lead-in)
     if (b.kind === 'gait') { if (s.setGait(b.verb) === 'refused') setNote(DEAD_NOTE) }
     else if (b.kind === 'still') s.standStill()
     else {
       if (hasShriekSound(creature.id, b.verb)) void (shriek.current ??= new ShriekSound()).press() // with the clip's start
-      const r = await s.act(b.verb)
+      const n = ++pressSeq.current
+      const r = await pressAction((v) => s.act(v), b.verb, (sec) => new Promise((ok) => setTimeout(ok, sec * 1000)), () => pressSeq.current === n)
       if (r === 'refused') setNote(state.dead || s.state.dead ? DEAD_NOTE : `${b.label} isn't possible right now.`)
     }
   }

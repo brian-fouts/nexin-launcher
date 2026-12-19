@@ -64,7 +64,7 @@ describe('Menagerie Harpy Shriek button sound (art step 11, OW15)', () => {
 
   it('Menagerie.tsx plays it on the press, before the clip is awaited, and preloads it with the Harpy', () => {
     const src = tsx
-    expect(src).toMatch(/if \(hasShriekSound\(creature\.id, b\.verb\)\) void \(shriek\.current \?\?= new ShriekSound\(\)\)\.press\(\)[^\n]*\n\s*const r = await s\.act\(b\.verb\)/)
+    expect(src).toMatch(/if \(hasShriekSound\(creature\.id, b\.verb\)\) void \(shriek\.current \?\?= new ShriekSound\(\)\)\.press\(\)[^\n]*\n(\s*const n = \+\+pressSeq\.current\n)?\s*const r = await (s\.act\(b\.verb\)|pressAction\(\(v\) => s\.act\(v\), b\.verb)/) // (pressAction: the button's lead-in, LEAD_IN)
     expect(src).toMatch(/\.preload\(\)/)
   })
 })

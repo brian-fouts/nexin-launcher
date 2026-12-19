@@ -393,6 +393,23 @@ export function label(verb: string, own?: Record<string, string>): string {
   return own?.[verb] ?? LABELS[verb] ?? verb.charAt(0).toUpperCase() + verb.slice(1)
 }
 
+/** Buttons that show a transition clip from the state it leaves (art-director 9314d451: "Graze, head up" pressed on
+ *  its own dipped the head for ~0.15 s, a nod): the button plays the lead-in that long first. */
+export const LEAD_IN: Readonly<Record<string, { verb: string; seconds: number }>> = { 'graze-up': { verb: 'graze', seconds: 1.0 } }
+
+/** One action button: its lead-in (LEAD_IN) for its seconds, then the action. `current` is false once another button
+ *  came in the meantime: the action is then dropped ('interrupted'). */
+export async function pressAction(act: (verb: string) => Promise<string>, verb: string, wait: (seconds: number) => Promise<void>,
+  current: () => boolean): Promise<string> {
+  const lead = LEAD_IN[verb]
+  if (lead) {
+    void act(lead.verb) // a loop: it plays on until the action takes over
+    await wait(lead.seconds)
+    if (!current()) return 'interrupted'
+  }
+  return act(verb)
+}
+
 /** Perching needs something to perch on, which the demo ground doesn't have. */
 const SKIP = new Set(['perch'])
 
