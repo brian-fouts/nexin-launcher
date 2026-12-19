@@ -4540,3 +4540,50 @@ about 10 s, and the first creature report at about 1:40. The walk edge to edge i
 portraits, the build refusal reason and the wall build all landed. The bots played fairly:
 - The vampire bot killed only villagers outside the light (no attack on the lit village: step 11).
 - The human bot had walls and 2 towers by night 1 and shot the vampire only in its light.
+
+### Audit item 10 brief: stone early (game-designer, 2026-12-20; math only)
+
+For the level-designer (default jobs, tests) with two small text changes. Problem: stone sat at 20 all match because no
+default job quarries; the tower (10), brazier (4) and bell (5) need it. Owner rules: never starve the economy, never cut
+other income; small dense map; bots perceive fairly. Carry is 12 (step 10, `298ba3e1`). Units: s and m at Normal.
+
+**Where and how much: no map change.** The quarry already sits 11.3 s out (34 m path to its use point, dark), the
+small face 16.6 s. Both are under the 15 s verb rule and both never run out (no amount). `stone_min_s` 10 and
+`stone_faces_max` 3 stay: a stone node nearer than 10 s would let a turtle stone its ring on day 1 (N10 V2). The
+missing piece is a worker on it and a line telling the player where it is.
+
+**Gather rate (unchanged formula, carry 12).** Quarry trip = 34/3 + 5 + 34/2.1 = 32.5 s, so 12 / 32.5 = 0.37 stone/s
+per worker. Day 1 (282 s, leave 27 s early) = 7-8 loads = **84-96 stone**; a huddled day (275 s) = ~100. The face:
+45 s a trip, ~73 a day.
+
+**Default stone workers (the fix).** Each village starts **ceil(workers / 12)** workers on the quarry: 1v1 (6 workers)
+1, 2v2 (12) 1, 6v6 (36) 3. They take only berry slots beyond the first. Berries are capped by the dawn refill
+(1.5 S0 = 12 food at 1v1), and one picker 5-7 s out gathers ~190 a day, so the extra pickers stand idle after the
+refill is picked (the audit's food went flat from t 102). Food, water, wood and hunting income per cycle stay exactly
+as they are today; stone goes from 0 to ~100 a day per quarry worker. The round robin gives at least 1 + ceil(workers/12)
+berry slots at every size from 6 workers up, so the rule always fits. Start stone stays 20: the first load lands at
+~33 s, so tower + brazier + bell (29) are affordable by ~0:35.
+
+**Turtle check (N10 V2/H1).** 1v1 stone ring = 18 x 15 + gate 30 = 300. With default stone only: 20 + 90 + 96 - 29 =
+~177 by dusk day 2, which upgrades 11 of 18 segments at most, so a bear still finds wood on night 2. The full ring comes
+day 3-4. A player who moves more workers to the quarry gets there sooner, but pays in wood or water: a choice, not a
+default.
+
+**Bots.** Same default jobs; no bot-only code. The quarry is map data (public, like the village centre), so fair
+perception holds. A bot hero picking a builder takes the stone worker after the water carrier (rank stone 3.5, not
+2), so a lone quarry worker isn't pulled off on day 1. Hard's stone upgrades from day 3 now have stock (~200 by then).
+Night: step 10 recalls the quarry worker at dusk like any default job (it leaves 27 s early, laden 18.6 s).
+
+**Feedback.** The "short of stone" refusal names the source: "Not enough stone: the quarry is <place>, about 11 s
+away" (N11 place names). The day-1 tip chain (audit item 11) gets one stone line after the first wall: "Stone comes
+from the quarry <place>: one worker is on it. Towers, braziers and the bell need it."
+
+**Done means (level-designer prints; I review the numbers).**
+1. Default jobs: stone workers = ceil(workers/12) (1v1 1, 2v2 1, 6v6 3), taken from berry slots beyond the first;
+   water, wood and hunt counts identical to today at every size (test per size).
+2. Formula test, 1v1 and 6v6 at carry 12: food, water and wood per cycle >= today's; stone per day >= 84 at 1v1.
+3. 1v1 default day (the 309 test): food, water and wood each >= today's; stone > 20 by t 40 s and >= 84 by dusk day 1.
+4. Map unchanged: quarry and face places, no amount, `stone_min_s` 10 and `stone_faces_max` 3; validator passes.
+5. `test_fang_balance` prints the default-only full stone ring day at 1v1: not before day 3; V2/H1 holds through night 2.
+6. Bot builder rank puts stone after water (test); bots run the same default jobs.
+7. The refusal and tip lines exist with a place name (fangRefusals fixture + vitest), own side only.
