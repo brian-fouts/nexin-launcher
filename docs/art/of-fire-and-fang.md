@@ -4224,3 +4224,15 @@ input = the claw-rake S1 (both LODs). Stages (not pinned): `~/nexin-art-work/fan
 `feed-rise` to `menagerieModelClips.json` fang-vampire (today's art fails clip-list with them, so not before), and
 flag fang-vampire with review `['claw rake: head steady on the target', 'claw rake: feet stay planted',
 'kneels into the feed and rises out of it', 'gets up from where he sleeps, on his side']`. W3b rebuilds S3 on this S1.
+
+#### Vampire pin plan (artist 2026-12-19; pin after the art-director passes the rake, T3-T5 and W3a)
+
+One S1 file carries both the claw rake (3029f1c8) and T3-T5 (9eef429e): T3-T5 were keyed on the rake build. S3
+rebuilt on that S1 comes out byte-identical to the W3a stage (it carries only idle, walk and run). Combined stages,
+ready to pin: `~/nexin-art-work/fang/vampire/pin/stage-matchmaker/art` and `stage-arcade/art`
+(fang-vampire full c4e22fecfe77 1,958,640 B, game a4a0af511300 630,676 B; fang-vampire-s3 full 1,604,684 B, game
+463,016 B; sha1 prefixes). art-check (with the two new clips listed), art-budget and the clip pose gate pass on both.
+Pin steps, one commit: pin both art.locks to these stages; add `feed-kneel`, `feed-rise` to
+`menagerieModelClips.json` fang-vampire; move `PENDING_PIN`'s fang-vampire-s3 entry into `CHARACTERS` right after
+fang-vampire (and its tests back to CHARACTERS / the flagged list); flag fang-vampire with the review in "AS5 T3-T5
+built" above; delete POSE_ALLOW's rake entry; deploy matchmaker-frontend and arcade-frontend.
