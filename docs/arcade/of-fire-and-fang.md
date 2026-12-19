@@ -4227,3 +4227,41 @@ Map `fang-vale` (fang_maps `_build_vale`, format 2): play 90 x 90 m, world 182 m
   fang_botday, perception. Bot prowl = lit radius + 16 m; report place names: village <= 25.2 m, nest <= 15 m.
 - Not in step 5: the 60 % light cap (game-dev, refusal work); FM5 sight from props / trunks is not read by perception
   yet; regressions marked xfail with reasons (tick budgets, bot ring on the small enclosure, bot outcomes).
+
+#### Step 5 finished (game-dev, 2026-12-19; branch `fang/step5-map`)
+
+- **Light cap (owner: "cap at 60%"):** a torch or brazier whose pool would push the lit share of the play area (union
+  of every light's pool, built or a site, 1 m raster) over 60 % is refused with code `lit_cap`, "Too much light: at
+  least 40% of the land stays dark at night", in the HUD hint slot (fangRefusals fixture + its vitest).
+- **FM5 sight:** props marked `blocks_sight` in the scenery table, tree trunks and kit rocks / ruins now cut a line of
+  sight below their top (perception `_sight_blockers`, per nav cell; exact circle chord, 0.25 m sampling for boxes and
+  ellipses). Hiding behind a rock or trunk works for both sides.
+- **Bot ring:** the ring goes on the nearest radius at or past the enclosure (inward only as a fallback) and steps
+  round each starter torch post instead of moving out past them (they stand on the enclosure: 1v1 was 14.7 m and 29
+  segments, never closed on day 2; now 12 m and 24, closed mid day 2). K v 1 rings get at least 4 towers
+  (ceil(P / 24) + v/2 otherwise), so >= 3 towers reach every segment in 4v1-6v1.
+- **Food (game-designer):** default hunters never chase a herd within 8 m of a nest spot and head home so they are in
+  by dusk - 30 s. That alone lifted 6v6 day-2 food past 1.3 x the need, so berry refill stays 1.5 x villagers (the
+  1.6 fallback was not needed). The 1v1 default day gathers 309 (was 297): more income, nothing cut.
+- **Vampire bots:** prowl the whole dark ring from the village's lit radius to lit radius + 16 m (was: one point toward
+  the nest), each goal on round the ring with a dark way there; any day hide is given up so the bot is home by dusk -
+  30 s (was: exposed bots only), and a hide is only picked when out and back fits before then; a survival retreat
+  first looks within 13 m for shade that outlasts the window by a bucket; a retreat that gains nothing for 1.5 s ends.
+  Prowl goals are walkable cells (a goal in a trunk had a bot push into it all night). Hungry (< 60 % blood), it walks
+  to a herd's grazing ground it hasn't looked over in 60 s. At dawn, when the straight way home crosses the lit
+  village, it goes round the lit radius + 6 m, 40 deg a leg, the way round whose legs are all dark (where the light reaches the play edge it takes the other side). Shot at while prowling, it moves straight out past the
+  prowl ring. A bot tries a bear or boar ritual (a failed one is a fight it can't strike back in) only with >= 75 %
+  blood left after the cost. Seeds 1-3 6v6 night 1: XP 6 / 5 / 4, 0 / 0 / 1 dead; 1v1 Easy lives three nights and
+  feeds; 1v1 Normal seeds 1-2 alive every dawn, no herd emptied.
+- **Hero bot:** keeps its target until that vampire dies or it can't see it (no 8 m leash); a wall between them is
+  walked round, not a reason to let go.
+- **Tick cost:** sight pass on 5 m light cells and per-side prefilters, LOS walked cell by cell with cached heights,
+  rock lookups bucketed, wood stand picks kept across nav bumps that touch none of their cells, shade slicing 10 -> 4
+  buildings a tick and at most 2 look-aheads re-taken a tick. Max-load tick ~12.4 -> ~6.5 ms on a loaded Mac.
+  Map validator: steepest_slope row-wise and memoised per heightfield, clearance skips far ellipses.
+- **Test expectations changed by the new numbers:** 1v1 default day gathers 309 (was 297); the placement burst mixes
+  walls with torches (the 60 % cap stops a torch-only burst); the hunt tests clear sight blockers round their stage
+  spot (no 9 m patch on the dense map is free of trunks); the grove tests take a tree 16 m from any node (none is 25 m
+  out); the body-watch test parks the vampire in the border instead of deleting its unit; the ring test ends when the
+  match does; the threat-cap check reads the bot's own eyes (step 9 K1), not its side's sight, since trunks now make
+  them differ.

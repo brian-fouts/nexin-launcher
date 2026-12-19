@@ -298,7 +298,6 @@ def test_30_sites_turning_solid_in_one_tick_bump_nav_version_and_rebuild_regions
 
 # ------------------------------------------------------------------------------------------- network (RO4)
 @pytest.mark.asyncio
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: placement burst 0.81 MB/s on the denser map", strict=False)
 async def test_a_placement_burst_with_12_viewers_stays_under_0_6_mb_a_second():
     clock = Clock()
     r = make_room("of-fire-and-fang", {}, lineup(["a", "b", "c", "d", "e", "f"], ["g", "h", "i", "j", "k", BOT]),
@@ -324,6 +323,7 @@ async def test_a_placement_burst_with_12_viewers_stays_under_0_6_mb_a_second():
         lead(g, pid)  # 6c: each placer has a worker follower (FO2)
     px0, py0, px1, py1 = g.m["play"]
     spots = [(gx, gy) for gx in range(int(px0) + 4, int(px1) - 3, 4) for gy in range(int(py0) + 10, int(py1) - 3, 4)]
+    spots = [p for p in spots if g.can_place("wall", *p) is None]  # step 5: the dense map's trees and props block some
     k = 0
     for tick in range(200):  # 10 s at 20 Hz, 24 places a second (6 a tick-second per player at the cap: 4)
         if tick % 5 == 0:
@@ -332,7 +332,8 @@ async def test_a_placement_burst_with_12_viewers_stays_under_0_6_mb_a_second():
                 x, y = spots[k % len(spots)]
                 hero = g.units[g.by_pid[pid]]
                 hero.x, hero.y = x, y - 8
-                g.command(pid, {"t": "place", "k": "torch", "f": 0, "x": x, "y": y})
+                kind = "torch" if k % 4 == 0 else "wall"  # step 5: the 60% light cap stops a torch-only burst ~85
+                g.command(pid, {"t": "place", "k": kind, "f": 0, "x": x, "y": y})
                 k += 1
         r.tick(0.05)
         clock.t += 0.05
