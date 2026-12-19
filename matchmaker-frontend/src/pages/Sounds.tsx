@@ -13,8 +13,16 @@ const NOT_LOADED = 'Could not load'
 /** The page's sounds, as props so tests can pass their own (flag on/off). */
 export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: Sound[]; games?: string[] }) {
   const groups = groupByGame(sounds, games)
-  const [sound, setSound] = useState<Sound>(() => soundFromQuery(window.location.search, sounds) ?? groups.find((g) => g.sounds.length)!.sounds[0])
-  const [game, setGame] = useState<string>(() => sound.games[0] ?? UNUSED_GROUP)
+  // the stage follows the open game: a ?sound= link opens that sound's (first listed) game, else the first game with
+  // sounds and its first sound
+  const [start] = useState(() => {
+    const linked = soundFromQuery(window.location.search, sounds)
+    if (linked) return { sound: linked, game: linked.games[0] ?? UNUSED_GROUP }
+    const g = groups.find((x) => x.sounds.length)!
+    return { sound: g.sounds[0], game: g.game }
+  })
+  const [sound, setSound] = useState<Sound>(start.sound)
+  const [game, setGame] = useState<string>(start.game)
   // the open game in the side menu: the picked sound's game to start with
   const [open, setOpen] = useState<string | null>(game)
   const [playing, setPlaying] = useState<string | null>(null)
@@ -70,6 +78,7 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
   function pick(s: Sound, g: string) {
     setSound(s)
     setGame(g)
+    setOpen(g)
     window.history.replaceState(null, '', `${window.location.pathname}?sound=${encodeURIComponent(s.id)}`)
   }
 
@@ -102,7 +111,7 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
               return (
               <div key={g.game} className={'snd-game' + (isOpen ? ' open' : '')} data-testid={`snd-group-${g.game}`}>
                 {/* name first at full width; the markers + count follow on the same line where they fit, else wrap below */}
-                <button type="button" className="snd-game-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : g.game)}>
+                <button type="button" className="snd-game-row" aria-expanded={isOpen} onClick={() => (isOpen ? setOpen(null) : pick(g.sounds[0], g.game))}>
                   <span className="snd-game-title"><span className="snd-caret" aria-hidden>{isOpen ? '▾' : '▸'}</span><span className="snd-game-name">{g.game}</span></span>
                   <span className="snd-game-meta">
                     {flags && <em className="mng-flag">Review</em>}

@@ -84,6 +84,43 @@ describe('lists every game as a nested menu (owner 2026-12-19)', () => {
     expect(container.querySelectorAll('.mng-side .mng-pick').length).toBe(0)
   })
 
+  it('the stage follows the open game: fresh load, and opening a game picks its first sound and sets ?sound=', () => {
+    const { container } = show()
+    const groups = groupByGame().filter((g) => g.sounds.length)
+    const openName = () => container.querySelector('.snd-game.open .snd-game-name')?.textContent
+    expect(openName()).toBe(groups[0].game)
+    expect(within(screen.getByTestId('snd-panel')).getByText(`More from ${groups[0].game}`)).toBeTruthy()
+    expect(screen.getByTestId('mng-title').textContent).toContain(groups[0].sounds[0].name)
+    for (const g of groups.slice(1, 4)) {
+      fireEvent.click(gameRow(g.game))
+      expect(openName()).toBe(g.game)
+      expect(screen.getByTestId('mng-title').textContent).toContain(g.sounds[0].name)
+      expect(row(container, g.sounds[0].id).classList.contains('on')).toBe(true)
+      expect(window.location.search).toBe(`?sound=${encodeURIComponent(g.sounds[0].id)}`)
+      expect(within(screen.getByTestId('snd-panel')).getByText(`More from ${g.game}`)).toBeTruthy()
+      expect([...container.querySelectorAll('.snd-others button')].map((b) => b.getAttribute('data-sound')))
+        .toEqual(g.sounds.slice(1).map((s) => s.id))
+    }
+    // closing the open game keeps the stage as it was
+    const title = screen.getByTestId('mng-title').textContent
+    fireEvent.click(container.querySelector('.snd-game.open button.snd-game-row')!)
+    expect(screen.getByTestId('mng-title').textContent).toBe(title)
+  })
+
+  it('a sound in several games: "More from" names the game it was picked in and lists that game\'s sounds', () => {
+    const shared = SOUNDS.find((s) => s.games.length >= 2)!
+    const { container } = show(`/sounds?sound=${shared.id}`)
+    const [g0, g1] = shared.games
+    expect(container.querySelector('.snd-game.open .snd-game-name')!.textContent).toBe(g0)
+    expect(within(screen.getByTestId('snd-panel')).getByText(`More from ${g0}`)).toBeTruthy()
+    fireEvent.click(gameRow(g1))
+    fireEvent.click(screen.getByTestId(`snd-group-${g1}`).querySelector(`.mng-pick[data-sound="${shared.id}"]`)!)
+    expect(screen.getByTestId('mng-title').textContent).toContain(shared.name)
+    expect(within(screen.getByTestId('snd-panel')).getByText(`More from ${g1}`)).toBeTruthy()
+    const g1Others = groupByGame().find((g) => g.game === g1)!.sounds.filter((s) => s.id !== shared.id).map((s) => s.id)
+    expect([...container.querySelectorAll('.snd-others button')].map((b) => b.getAttribute('data-sound'))).toEqual(g1Others)
+  })
+
   it('a game with no sounds (Checkers) is a plain row with "no sounds yet" inline: nothing to open', () => {
     const { container } = show()
     const el = screen.getByTestId('snd-group-Checkers')
