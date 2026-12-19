@@ -19,6 +19,7 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Real recorded sounds; no gong or zap1',
       'New game: Of Fire and Fang',
+      'New card game: Een',
       'Menagerie: vampire, wraith, boar, archer arrows',
       'Terrain: Fang woods, day to night',
     ],
@@ -60,6 +61,10 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-06', items: ['Menagerie of creatures'] },
       { date: '2026-11-28', items: ['New launcher: pick a name, play'] },
     ],
+  },
+  Een: {
+    next: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'],
+    new: [],
   },
   'Of Fire and Fang': {
     next: ['Vampire wings by level', 'Villager man rebuilt, two-handed work', 'Night lighting, sounds and wolf polish', 'Natural motion; lying wolf looks alive', 'Soldiers: low pike thrust, swing, axe fix'],

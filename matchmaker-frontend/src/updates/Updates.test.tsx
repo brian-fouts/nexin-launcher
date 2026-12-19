@@ -9,7 +9,7 @@ import {
 
 /** Every game the launcher lists (2026-12-12). A new game must get an entry here and in UPDATES. */
 const GAMES = [
-  'Bling My Grunt', 'Bounty Hunters', 'Capture the Flag', 'Castle Squabble', 'Checkers', 'Chonk Sticks',
+  'Bling My Grunt', 'Bounty Hunters', 'Capture the Flag', 'Castle Squabble', 'Checkers', 'Chonk Sticks', 'Een',
   'Ice Shenanigans', 'Of Fire and Fang', 'Polar Pickup', 'Shroom World', 'Skimmer Skirmish', "Texas Hold'em", 'Tower Defense',
 ]
 
