@@ -1649,6 +1649,21 @@ lazy loader, distance/pan, loops, levels and the muted harness log (Done means 2
   - `burn/day2.png` (ground);
   - `cave0_3x.png` -> `cave2_3x.png` (mouth before -> after).
 
+**Tasks 4-6 review (art-director, 2026-12-19): PASS.** I looked at a local build in muted Chrome from the game camera,
+by day and at night (both views for the Hollow). My shots are in `/private/tmp/claude-501/s/339000945652/scratchpad/rv456/`.
+- Burn smoke: PASS. Two vampires burn by day, filmed in 13 frames 0.25 s apart (`strip-left.png`). The smoke is a warm
+  pale grey (measured about 0.73 / 0.72 / 0.68), not blue-white steam. It billows, changes shape every frame, leans and
+  drifts, and widens as it rises: no rigid pillar. Small orange embers flicker at the body in every frame. The Effects
+  page shows the same.
+  - Worst flaw: the embers stay at the body and are only 2-3 px from the game camera. Not blocking. If cheap, let a few
+    rise 0.5-1 m with the smoke.
+- Meadow: PASS. The noon shot shows no bands or repeat on the open ground at the default zoom. The fix is in the
+  texture, so night looks the same.
+- Hollow mouth: PASS. By day and at night both mouths read as rock mouths. The rock lumps break the top line, and the
+  floor edge is smooth, with no zigzag.
+  - Worst flaw: a thin black sliver still shows beside the outer lump of each mouth, about 3 px. Not blocking. If cheap,
+    move the outer lump 0.1-0.2 m outwards to cover it.
+
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
 Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); `fang-vampire-s2`, `fang-vampire-s3` (W3, section 8); bear/boar/wolf
