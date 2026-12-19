@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18); the bear's drop and get-up (AS5, 2026-12-19)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-soldier-axe', 'fang-vampire', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-soldier-axe', 'fang-vampire', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl'])
     // gunner: owner OK 2026-12-19 (hip strings), flag removed
     expect(ALL.find((c) => c.id === 'gunner')!.review).toBeUndefined()
     expect(search(ALL, 'no red on the arrow').map((c) => c.id)).toEqual(['archer']) // the bullets are searched too
@@ -64,14 +64,13 @@ describe('menagerie', () => {
   it('only beasts the owner allows (each has an attack animation); the boar only as Of Fire and Fang\'s creature', () => {
     for (const c of ALL) if (!c.model && !c.vehicle) expect(['rat', 'spider', 'wolf', 'bear', 'snake', ...(c.beast ? ['boar'] : [])]).toContain(c.species)
   })
-  it('Of Fire and Fang creatures: bear, boar and wolf each its own beast; bear and boar owner-OK but for their new transitions, wolf flagged', () => {
+  it('Of Fire and Fang creatures: bear, boar and wolf each its own beast; bear and boar owner-OK, wolf flagged', () => {
     for (const k of ['bear', 'boar', 'wolf'] as const) {
       const c = ALL.find((x) => x.id === `fang-${k}`)!
       expect(c.beast).toBe(k)
       expect(c.species).toBe(k)
-      // Lie vs Sleep (owner 2026-12-19): flagged on all three until the owner OKs
-      if (k === 'boar') expect(c.review).toEqual(['Lie: belly down, head up / Sleep: on its side, head down', expect.stringMatching(/head lies straight along the body/), expect.stringMatching(/Get up \(roll\)/)])
-      else if (k === 'bear') expect(c.review).toEqual(['stands steadily, wrists bent', expect.stringMatching(/Drop to all fours/), 'Lie: belly down, head up / Sleep: on its side, head down', expect.stringMatching(/Get up \(roll\)/)]) // owner OK 2026-12-19 but for AS5
+      // Lie vs Sleep (owner 2026-12-19): bear and boar OK'd, wolf still flagged
+      if (k === 'boar' || k === 'bear') expect(c.review, k).toBeUndefined() // owner OK 2026-12-19
       else expect(c.review).toContain('Lie: sphinx, looks round / Sleep: curled in a ring, nose to tail') // (owner: "the wolf looks dead when lying")
       if (k !== 'boar' && k !== 'bear') expect(c.review!.join(' ')).toMatch(/Enchanted/)
     }

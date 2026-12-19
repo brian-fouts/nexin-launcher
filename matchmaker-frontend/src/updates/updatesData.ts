@@ -18,11 +18,11 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'New game: Een',
-      'Menagerie: vampire, wraith, boar, archer arrows',
+      'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-19', items: ['Top menu bar with dropdowns', 'Art pages: feedback button, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds: no gong, deep start drum'] },
+      { date: '2026-12-19', items: ['Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds: no gong, deep start drum', 'Menagerie: archer volley, boar and bear rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
         date: '2026-12-15',
