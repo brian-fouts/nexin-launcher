@@ -2919,6 +2919,30 @@ all victims, side/front/game): FAIL fix=artist. One round left.**
 - **Next review:** the same recordings (all victims, side/front/game, worker hold/cover/drop/4 m demo), plus the
   measured gap numbers from item 1.
 
+**F6 fix round 2 review (art-director, 2026-12-19, branch art/f6-drag 02a3a205; recordings `scratchpad/f6/rec8`):
+PASS (pending owner motion check).**
+- **Forward-lean ruling: accepted.** With a 0.53 m arm and a 0.57-0.62 m reach, bending at the hips over the load,
+  arms straight to the wrists, is how a body is dragged by the arms. From the game camera it reads clearly as a body
+  hauled at his hands. The 10-20° lean-back in A1 is withdrawn. Knees ≥ 96° accepted.
+- **What I saw:**
+  - **Drag body (all six victims):** steps backward at his hands, with the victims sloping away at arm's length.
+    The girl, soldier and hero hang by the raised wrists, head between the arms. Deer are held by the hocks with
+    their antlers clear. Nothing passes through his legs.
+  - **4 m demo, man and stag:** the body trails and swings out wide on the 90° turn (1.80-2.73 s), then falls back
+    in behind. That reads as steerable, with no yank.
+  - **Cover:** in place, as round 1.
+- **Worst flaw per clip** (none block):
+  - **Drag:** his weight sits over the front foot (side 0.53-1.07 s), so from the side it reads half push, half
+    pull. A wish for later: hips further back.
+  - **Worker man victim:** a hunched heap, with the knees drawn up and the head on his chest (side f011). It is
+    less dragged-looking than the girl or soldier. Redo it on the F9 new body.
+  - **Hold:** no tug visible in the strip (girl side 0.27-2.20 s); breathing is too small to see. The owner
+    checks this.
+  - **Drop:** at 0.27-0.33 s the body changes from folded to flat in one frame. It stays in place (≤ 10 cm, by
+    test), but the change of pose is a visible snap.
+- **For the owner** (Menagerie, Vampire): Drag body with each victim, the Drag 4 m demo (man and stag), Drag hold,
+  Cover body, Drop body. The victim's pitch and bob (G4) is checked in the local match.
+
 ### F7. Hero holds his axe the right way up (owner 2026-12-18, 46801e0c)
 
 **The ask (owner, live 4b231d28b9c0):** "the hero is holding his axe upside down". Applies to `fang-hero` only (full
