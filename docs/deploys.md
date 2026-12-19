@@ -64,6 +64,12 @@ the full suite took 17 minutes on a Pi). Before merging a change to game logic, 
 `scripts/test-sims.sh arcade-backend`; art, sound, UI and launcher changes skip it. A slow test that plays no match
 (a validator, a parser) should be made fast, not listed: `test_fang_maps` is the main one today (222 s).
 
+Frontends (owner 2026-12-20, "make the frontend builds faster too") split the same way: every vitest test that took
+1 s or more is listed in `arcade-frontend/src/sim-tests.txt` and `matchmaker-frontend/src/sim-tests.txt` (99 and 95
+tests, 90% and 76% of the test time). CI sets `NEXIN_TESTS=fast` to skip them (`src/simTests.ts`); run
+`scripts/test-sims.sh <frontend>` before merging that frontend's game or art code. The arcade-frontend image no longer
+typechecks a second time (the tests ran `tsc -b`).
+
 ## Build capacity
 
 Every Pi worker is one build engine. Adding a Pi to the cluster (workload-type=pi) adds a slot; nothing else changes.

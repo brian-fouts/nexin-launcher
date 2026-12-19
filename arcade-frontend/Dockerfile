@@ -16,8 +16,9 @@ RUN npm install
 
 COPY . .
 COPY --from=art /art/ ./public/art/
-# the build's versions go to nginx (nginx.conf includes them), not into the site
-RUN npm run build && mv dist/nginx-versions.conf /app/nginx-versions.conf
+# the build's versions go to nginx (nginx.conf includes them), not into the site. vite only: the typecheck (tsc -b)
+# already ran in the tests before every build (scripts/test-frontend.sh), as in matchmaker-frontend's Dockerfile.
+RUN node ./node_modules/vite/bin/vite.js build && mv dist/nginx-versions.conf /app/nginx-versions.conf
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html

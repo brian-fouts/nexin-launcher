@@ -16,5 +16,6 @@ nm="nexin-nm-$svc"; [[ -z "${NEXIN_NM_DIR:-}" ]] || { mkdir -p "$NEXIN_NM_DIR"; 
 build='npx vite build --outDir /tmp/dist > /dev/null && echo BUILD OK'
 [[ "${NEXIN_TEST_NO_BUILD:-0}" != 1 ]] || build='echo TESTS OK'
 # NEXIN_PERF_SCALE: CI on the Pis stretches the clock frame-budget tests read (src/perfScale.ts)
-docker run --rm -e NEXIN_PERF_SCALE="${NEXIN_PERF_SCALE:-1}" -v "$ROOT/$svc:/app" -v "$nm:/app/node_modules" -w /app node:22-alpine \
+# NEXIN_TESTS: fast (CI) skips the heavy tests in src/sim-tests.txt, sims runs only them (src/simTests.ts)
+docker run --rm -e NEXIN_PERF_SCALE="${NEXIN_PERF_SCALE:-1}" -e NEXIN_TESTS="${NEXIN_TESTS:-}" -v "$ROOT/$svc:/app" -v "$nm:/app/node_modules" -w /app node:22-alpine \
   sh -c "npm install --no-audit --no-fund --loglevel=error && npx tsc -b && npx vitest run && $build"

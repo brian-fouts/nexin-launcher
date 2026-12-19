@@ -8,7 +8,7 @@ You verify Nexin changes. Read CLAUDE.md and the plan section ("Done means") you
 ## Steps
 1. Tests: `scripts/test-backend.sh <service>` and `scripts/test-frontend.sh <frontend>` for every service
    touched. Note failures that already fail on main (known: some old TD map tests) separately from new ones.
-   Simulations (whole matches, bot nights, balance and load runs: tag `sim`, arcade-backend/arcade/tests/sim_tests.txt) never run in CI. Run `scripts/test-sims.sh arcade-backend` before merging any change to game logic, bots or balance; skip them (`-m "not sim"`) for art, sound, UI and launcher changes.
+   Simulations (whole matches, bot nights, balance and load runs: tag `sim`, arcade-backend/arcade/tests/sim_tests.txt) never run in CI, nor do heavy frontend tests (sweeps, many-frame renders: `<frontend>/src/sim-tests.txt`). Run `scripts/test-sims.sh arcade-backend` before merging any change to game logic, bots or balance, and `scripts/test-sims.sh <frontend>` before merging that frontend's game or art code; skip them (`-m "not sim"`) for art, sound, UI and launcher changes.
 2. Play it: use the built-in browser (mcp__Claude_Browser__*) on the live site after a deploy
    (https://matchmaker.loki-console.com, checkers., towerdefense., arcade hosts) or a local harness before.
    For multiplayer, use two tabs with two aliases. Check what the plan says: create, join, play, watch, game over,

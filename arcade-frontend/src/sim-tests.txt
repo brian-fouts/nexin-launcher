@@ -1,0 +1,104 @@
+# Heavy tests (owner 2026-12-20: "make the frontend builds faster too"; same rule as arcade-backend's sims): sweeps,
+# fuzz runs, many-frame renders. CI skips them (NEXIN_TESTS=fast, src/simTests.ts); the session that changes this
+# frontend's game or art code they cover runs them before merging to main:  scripts/test-sims.sh arcade-frontend
+# Listed: every test that took 1 s or more (busy Mac, 2026-12-20). One line per test: file > describe > ... > test.
+# A stale line is harmless (that test just runs in CI). A slow test that sweeps nothing should be made fast instead.
+src/art/fangCutaway.test.ts > the bench's &walk (canopy-cut motion review) > walks the leg at 1.4 m/s out and back, facing the way it goes
+src/art/fangCutaway.test.ts > the canopy-cut capsule (art 13.10) > agrees with a dense sampled sweep on random cylinders
+src/favicon.test.ts > favicon: the Nexin logo in the tab (31da33db) > the built page links the SVG icon, a PNG fallback and the touch icon, all files Vite copies to dist/
+src/games/blingDressing.test.ts > dressing placement > diamond: nothing on a road, gate apron, wall or the Garage, or off the map
+src/games/blingDressing.test.ts > dressing placement > hexagon: <= 250 stamps a tile at every LOD
+src/games/blingDressing.test.ts > dressing placement > hexagon: nothing on a road, gate apron, wall or the Garage, or off the map
+src/games/blingDressing.test.ts > dressing placement > ring8: <= 250 stamps a tile at every LOD
+src/games/blingDressing.test.ts > dressing placement > ring8: nothing on a road, gate apron, wall or the Garage, or off the map
+src/games/blingMap.test.ts > Bling worn paths (art-director step 5 fix 2) > every polygon has the same winding, so one nonzero fill of all of them is their union (one mask, no stacking)
+src/games/blingMap.test.ts > Bling worn paths (art-director step 5 fix 2) > round every bend: no kink between samples, and the samples stay ~ROAD_STEP apart
+src/games/castleUnitsLogic.test.ts > headingFrom: forward only (L1) > every step of a dx, dy grid in [-5, 5] keeps both teams within 60 degrees of forward, dx < 0 too
+src/games/castleVatLogic.test.ts > UnitRoster: every instance has one owner > 20000 seeded spawn/kill/leave/fade steps never share an instance
+src/games/chonkChain.test.ts > chonk chain batch (HL5) > allocates nothing per frame (heap stays flat over 2000 frames of 10 L20 chains)
+src/games/chonkChain1219.test.ts > step 18 (CK4): 600 random bent paths > it stays within one hook radius of the cut path (what the server cuts Walls along)
+src/games/chonkChain1219.test.ts > step 18 (CK4): 600 random bent paths > links: evenly spaced (one pitch along the chain, 99% >= 0.85 pitch apart), none stretched, none through another
+src/games/chonkChain1219.test.ts > step 18 (CK4): 600 random bent paths > the drawn chain never crosses itself, starts at the hand and ends at the tip
+src/games/chonkChainPath.test.ts > D6 (feedback d3ff0928): chain corners round out into curves > the tip stays on the drawn chain at every running length, and the chain ends exactly at the eye, eased onto it
+src/games/chonkChainPath.test.ts > step 3e: zero allocations, inside the frame budget > 10 L20 Bouncy hooks: chains placed, rounded and drawn well under 2 ms a frame (x4 throttle)
+src/games/chonkChainPath.test.ts > step 3e: zero allocations, inside the frame budget > K7 (D6): 10 L20 Bouncy hooks' chains rounded and tips placed on them in <= 0.3 ms a frame (x4 throttle)
+src/games/chonkChainPath.test.ts > step 3e: zero allocations, inside the frame budget > heap stays flat over 2000 frames of 10 L20 chains (paths rebuilt once per snapshot)
+src/games/chonkInventoryBar.test.ts > Chonk inventory bar (plan step 8) > asks for the item catalog once for this version
+src/games/chonkNoFootCircles.test.ts > Chonk: no circles at the feet (owner 2026-12-13) > the live game (3D orcs drawn): nothing round any chonk's feet
+src/games/eenLogic.test.ts > hand layout (plan step 5) > fits 1-25 cards inside a 3440 x 1200 play area, every corner index showing
+src/games/eenLogic.test.ts > the table > 360 x 480 play area, 25-card hands for all four: on screen, groups never overlap, placards clear of every card
+src/games/escapeBuffer.test.ts > landscape buffer: the hero at a map corner, the view is all landscape (step 11) > Ice Shenanigans (3D board): the board renders the whole view, past the map's edge, and has drifts that far
+src/games/escapeBuffer.test.ts > landscape buffer: the hero at a map corner, the view is all landscape (step 11) > Ice Shenanigans (flat tiles, no WebGL): the theme's bank tiles fill the whole view before the map is drawn
+src/games/escapeBuffer.test.ts > landscape buffer: the hero at a map corner, the view is all landscape (step 11) > Polar Pickup (3D board): the board renders the whole view, past the map's edge, and has drifts that far
+src/games/escapeBuffer.test.ts > landscape buffer: the hero at a map corner, the view is all landscape (step 11) > Polar Pickup (flat tiles, no WebGL): the theme's bank tiles fill the whole view before the map is drawn
+src/games/escapeBuffer.test.ts > landscape buffer: the hero at a map corner, the view is all landscape (step 11) > Polar Pickup flat tiles, a map that fits the screen whole: the hero stays centred and the banks fill the view
+src/games/escapeBuffer.test.ts > landscape buffer: the hero at a map corner, the view is all landscape (step 11) > Polar Pickup, a map that fits the screen whole: the hero stays centred and the board's drifts fill the view
+src/games/escapeBuffer.test.ts > landscape buffer: the hero at a map corner, the view is all landscape (step 11) > Shroom World: the camera centres the hero; the patchwork covers the view and giant mushrooms grow in the buffer
+src/games/fangBuildings.test.ts > VillageView: instanced, incremental (cto R1, B1) > 200 changed buildings update in <= 4 ms (median), and only the changed ones move
+src/games/fangBuildings.test.ts > the artist's kit in the game (cto I1b): box fit and triangle caps > triangle caps in every state and tier (cto I1b): wall <= 300, gate <= 600 (frame + both leaves), watchtower, storehouse, brazier, bell <= 2.5k, torch <= 200
+src/games/fangChop.test.ts > F4 chop contact (CA6) > Fang Vale, every gather slot (rings 0-4, 61 spots) at every wood node, all chopping at once: never drawn more than CHOP_DRAW_MAX from its server spot; a contact stand's bit on the bark, stands CHOP_SEP apart
+src/games/fangCrowns.test.ts > crowns never hide your hero > in a dense stand no leaf card or limb the camera sees of the hero stays, and the hole is a window round the hero
+src/games/fangHollowFloor.test.ts > Hollow cave floor vs the server's shade (live rounds 1-2) > the dark floor covers only ground in server shade at all 72 buckets, at both caves
+src/games/fangLogic.test.ts > art 5.6: the vampire at dawn and dusk is never a black shape on black ground > vampire view, every half second of a whole day: open ground >= 0.12, shade >= 0.06 (at the real sun or moon)
+src/games/fangLogic.test.ts > the look by side (owner 2026-12-17: night vision; humans make light) > through dawn and dusk the light is the server's sun whenever it is up, the moon only at night (SH7)
+src/games/fangShade.test.ts > fangShade mirrors fang_shade.py (SH7) > raycasting the client's casters toward fangSun gives the server's shade at >= 99% of 3 000 points
+src/games/fangShade.test.ts > light (CL1): the same model as fang_sun.py > client light within 0.02 of the server's at 2 000 points x 6 day / night shares
+src/games/fangShopClick.test.ts > Fang: a Build cell click never starts or ends a box select, nor commands villagers (F2) > the canvas click selects the villager under it (F then follows exactly that one)
+src/games/flintlockArena.test.ts > L1/L2 budget counted from arenaLayout() > Old Fort: the built view matches the counter (calls = meshes, same triangles), static meshes
+src/games/flintlockArena.test.ts > L1/L2 budget counted from arenaLayout() > Quarry: the built view matches the counter (calls = meshes, same triangles), static meshes
+src/games/flintlockArena.test.ts > L1/L2 budget counted from arenaLayout() > Quarry: ≤ 24 draw calls, ≤ 150k triangles, floor + cliffs ≤ 20k, piece caps
+src/games/flintlockArena.test.ts > UV scale: world units per repeat match the brief's table (no stretch, no tile grid) > Old Fort: cliff faces 103 units per repeat in both directions
+src/games/flintlockArena.test.ts > UV scale: world units per repeat match the brief's table (no stretch, no tile grid) > Quarry: cliff faces 74 units per repeat in both directions
+src/games/flintlockArena.test.ts > UV scale: world units per repeat match the brief's table (no stretch, no tile grid) > Quarry: the face's level direction runs along quarry_wall's grain (grainDeg)
+src/games/flintlockArena.test.ts > arena layout: tops, faces, jitter (C1, C2) > Old Fort: every floor top equals Heights.ground ±0.5
+src/games/flintlockArena.test.ts > arena layout: tops, faces, jitter (C1, C2) > Old Fort: face jitter pushes out 0..4 into the lower tile, never over a walkable top
+src/games/flintlockArena.test.ts > arena layout: tops, faces, jitter (C1, C2) > Quarry: every floor top equals Heights.ground ±0.5
+src/games/flintlockArena.test.ts > arena layout: tops, faces, jitter (C1, C2) > Quarry: face jitter pushes out 0..4 into the lower tile, never over a walkable top
+src/games/flintlockArena.test.ts > light, sky, pixel ratio (L5, L7) > applyLook sets the two lights, fog and clear colour
+src/games/flintlockArena.test.ts > step 7: the ground beyond the edge (no void, the camera stays centred) > Old Fort: the built view has the 4 skirt meshes (one material, diffuse only) with bounding spheres around them
+src/games/flintlockArena.test.ts > step 7: the ground beyond the edge (no void, the camera stays centred) > Quarry: the rim shelf one level above the wall tops with a rock face down to them, no gap
+src/games/flintlockCloak.test.ts > a Gunner's idle -> run start (the live FAIL, 50 fps) > the hem never stands out like the rigid run (<= 25 deg) and never jumps more than 4 deg a frame
+src/games/flintlockKit.test.ts > coping parapets on cliff edges (C2) > one per cliff edge of a level 1+ top: ≤ 20 tall, inside its tile, ≤ 0.08 T in from the edge, no merlons
+src/games/flintlockKit.test.ts > walls: merlons keep the kit's proportions (±25%), WALL_DRAW tall, inside their tile > every wall tile gets a piece whose world footprint is exactly its tile (no overhang, C2)
+src/games/flintlockRock.test.ts > Quarry rock blocks on wall tiles (step 5) > each block ≤ 200 tris, inside its own tile, broken top at most WALL_DRAW
+src/games/flintlockRock.test.ts > Quarry rock lips on cliff edges of level 1+ tops (C2) > one per edge: ≤ 100 tris, ≤ 12 tall, flush with the edge, ≤ 0.08 T in, inside its tile
+src/games/flintlockRock.test.ts > Quarry rock steps on ramp tiles > each flight ≤ 200 tris, inside its tile, foot to top, climbing toward the upper level
+src/games/flintlockRooms.test.ts > flag sway: slow, never spins > within ±8° of the camera-facing yaw for a whole minute; at most 0.2°/frame at 60 fps; both teams
+src/games/flintlockRooms.test.ts > the brazier: stone_fire_pit geometry in the arena's stone set > Old Fort: braziers and poles add no texture set: the room mesh uses the arena's stone set maps, vertex greys
+src/games/flintlockRooms.test.ts > the brazier: stone_fire_pit geometry in the arena's stone set > Quarry: braziers and poles add no texture set: the room mesh uses the arena's stone set maps, vertex greys
+src/games/hudSlots.test.ts > the Hud's slots (V1, H1, V2, S1, S2) > V1: message, goal and FPS (with the ping) in .hud-top; status, hint, tiles and board in .hud-bottom; nothing else on the stage
+src/games/iceBoardPerf.test.ts > ice board scenery batches > boulders: a few shapes, low-poly, one mesh per chunk and piece type (rock, snow cap)
+src/games/shopLogic.test.ts > shop availability: closes on its own, never opens (owner 2026-12-11, tech C5) > 1000 random enter/leave/dead/alive sequences (200+ steps): only close/null, close only when unavailable and open
+src/games/shroomBands.test.ts > escape.ts bakes the bands for Shroom World (the real client, L1) > the baked tiles picture has the band and none of the old brick-and-flag checkpoint
+src/games/shroomFrame.test.ts > Shroom World frame path (SW1, SW2) > a whole Shroom World frame (escape.ts): none of the slow calls over 3 frames once the caches are warm
+src/games/shroomFrame.test.ts > Shroom World inventory texts stay in the HUD (step 5, owner: play area stays clear) > the first shroom in the bag on L1: 'press 1 to eat' as a hint-row tip, not on the canvas
+src/games/shroomFrame.test.ts > Shroom World layers (step 1b, SW21, SW22) > no drawImage of the WebGL canvas: it is its own layer, between the ground and the overlay
+src/games/shroomInventory.test.ts > the tiles and timers in the real HUD (SW10) > six fixed tiles inside .hud-bottom; looks are class swaps written only when a count changes
+src/games/skimmerArt/skimmerArt.test.ts > ships > hull is the game's ship radius; every layer packs into one <= 2048² atlas
+src/games/skimmerArt/skimmerArt.test.ts > ships > red, blue and yellow are one template: same shape, different colour
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > FB2: down at the death spot: the camera holds there, your hull reads 0, the countdown is only on the pen line, then the pen snaps
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > FB3: the first snapshot after the pen replays no tick from before your death (D held at death, released in the pen)
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > V6: the galaxy (<= 3 layers) and the chunks are built once; a frame makes no canvas, pattern, gradient or blur
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > draws a frame: arena chunks, skiffs, bolts
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > fix round 1: nothing of Skimmer's sits over the map: the scoreboard is in the bottom panel, never the shared top-right one
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > layout v3: the feed keeps its rows while you are down, in the pen and after you respawn
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > nothing is drawn over the map but world objects: no own bars, no bars over ships
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > one message line (owner 2026-12-13): news goes to the HUD's line while your pen line stays in the panel
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > owner rule 22: no camera toggle or key; every input carries the map aspect for the server's view box
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > owner rule 23: the minimap sits in the bottom panel and draws dots without throwing
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > the scoreboard shows a bot's name once tagged (the server's name already ends in "(bot)")
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > v2 step 5: the camera centre is your ship at every platform corner (no clamp: space shows past the edge)
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > v2 step 6: your killer, cause and counter go on the pen line (bottom panel) as text (never HTML), with the countdown
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > v2 step 7: every ship goes through the drawShip seam, which never learns where anyone aims
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > verifier 2026-12-13, 1280x720: the empty generic board takes no room; minimap and scoreboard fit inside 1280 px
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > walking dead (owner 2026-12-16): your death shows when the shot lands on screen, not when the view arrives
+src/games/skimmerClient.test.ts > Skimmer Skirmish client > walking dead never holds your death longer than WALKING_DEAD_MAX_MS
+src/games/skimmerClient.test.ts > Skimmer Skirmish client: other skiffs move smoothly (step 6 fix round 1) > 15 Hz snapshots + 60 Hz frames: the blend rises steadily and a remote skiff moves every frame
+src/games/skimmerClient.test.ts > Skimmer Skirmish client: remote skiffs stay smooth over a long match (step 6 fix round 2) > 15 Hz views with jitter and an early hiccup + burst, through state() (reconcile + HUD): a bot moves every frame
+src/games/skimmerClient.test.ts > Skimmer Skirmish client: the camera on your predicted skiff stays smooth (step 6 fix round 1) > while you thrust (local, ~0 ms ping), a remote skiff's screen position changes evenly every frame
+src/games/skimmerPieces.test.ts > step 9 pieces draw > a frame with currents, stones, wards, the neutral banner (carried and on its stand) and obelisks
+src/games/skimmerSwitches.test.ts > Switches in the HUD, not over the map (real Hud) > claim, countdown and stop land in .hud-msg inside .hud-top; nothing over the map; one DOM write a second
+src/games/skimmerSwitches.test.ts > Switches in the HUD, not over the map (real Hud) > retake: the stop line shows at once; no stale claim lines come back before or after it
+src/games/skimmerSwitches.test.ts > Switches in the HUD, not over the map (real Hud) > step 8: your death through a firing slit says so on .hud-msg, never over the map
+src/games/skimmerTeams.test.ts > 3-4 teams in the HUD, not over the map (real Hud) > steal and capture lines land in .hud-msg inside .hud-top; nothing over the map
+src/games/skimmerTeams.test.ts > 3-4 teams in the HUD, not over the map (real Hud) > the board slot: four dyed scores and one column per team; the goal plaque names the rule; the chip reads 2-1-3-0

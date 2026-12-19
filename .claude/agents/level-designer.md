@@ -30,7 +30,7 @@ brief without one).
 1. Map each "Done means" item to the data you will change. Build it.
 2. Every change gets tests (new levels load, mechanic introduced on the planned level, curve numbers in range).
    Run the game's suite (`scripts/test-backend.sh <service>` / `scripts/test-frontend.sh <service>`).
-   Simulations (whole matches, bot nights, balance and load runs: tag `sim`, arcade-backend/arcade/tests/sim_tests.txt) never run in CI. Run `scripts/test-sims.sh arcade-backend` before merging any change to game logic, bots or balance; skip them (`-m "not sim"`) for art, sound, UI and launcher changes.
+   Simulations (whole matches, bot nights, balance and load runs: tag `sim`, arcade-backend/arcade/tests/sim_tests.txt) never run in CI, nor do heavy frontend tests (sweeps, many-frame renders: `<frontend>/src/sim-tests.txt`). Run `scripts/test-sims.sh arcade-backend` before merging any change to game logic, bots or balance, and `scripts/test-sims.sh <frontend>` before merging that frontend's game or art code; skip them (`-m "not sim"`) for art, sound, UI and launcher changes.
 3. Write the numbers the game-designer needs to review (per-level margin, first appearance of each mechanic,
    strategies that win per band) into your report or the design doc.
 4. Commit to a work branch (`work/<topic>`) with the `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailer
