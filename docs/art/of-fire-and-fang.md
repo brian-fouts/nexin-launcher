@@ -5236,6 +5236,15 @@ artist re-key of both LODs; idle/walk/run untouched, so `fang-vampire-s3` is unc
 - `hide-release`: toes kept at least 1.2 cm up (were -6.3 cm at the let-go). First frame = hide-drag's first frame,
   last frame = idle's (the re-grab plays it backward).
 
+**Built (step 5 fix round 2, artist, 2026-12-19).**
+- `feed`: two slow, deep pulls a loop (0.7 s and 0.55 s up). The back humps up, shoulders lift 12.7 cm (was 4.8)
+  and the hips rock 6 cm forward, while the head stays latched (low back and hips re-solved: head moves 2.5 cm, the
+  mouth stays on the neck). Knees and hands stay planted; the seam and the kneel / rise joins are exact.
+- Let-go toes under the ground in the Menagerie: the dip comes from the scene's drag -> release cross-fade, not the
+  clip (every clip frame has toes >= 1.2 cm). A linear 0.15 s fade from some drag phases dips to -5.3 cm. Lifting
+  the release foot enough to cover it would need 15-26 cm, which the backward re-grab would show, so this goes to
+  the code (root lift during that fade).
+
 ### 12.3 Step 7 (artist, `fangBeastClips.ts` both copies): bear wrists when reared
 
 - Reared (`standup` and its held pose): the forepaws **hang from bent wrists**.
