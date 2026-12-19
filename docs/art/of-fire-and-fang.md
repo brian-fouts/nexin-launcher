@@ -5646,3 +5646,16 @@ Done means:
 - No pop or flicker in the GIF.
 - The shade under the trees looks the same with the cut on and off.
 - FPS ≥ 30 at 4x throttle.
+
+**Canopy cutaway review round 1 (fang/step5-map ec5df8da): FAIL, fix by the game-dev.**
+- Works: nothing covers the hero now, in the forest or at the outcrop, at every facing. The vampire is clear too.
+  The shade stays.
+- At rest, the faded crowns leave a brown haze with a visible dot-grid stipple over most of the view (forest h0,
+  h135, h270, vampire). The ground and the hero read murky. The dither shows as a regular dot pattern at the cut's
+  edges (right and left of the frame). Fix: at rest a cut object is fully hidden (0 %). Dither only during the
+  0.25 s fade in or out, so no dots are left on screen while standing or walking.
+- The hole is very large: most of the screen opens up, because whole big crowns fade. Keep it as small as reads:
+  fade only the crowns and branches whose own bounds touch the capsule, and leave their neighbours. Aim for a
+  window of about 8-10 m around the hero, not the whole stand.
+- Round 2 needs motion: a GIF of walking through the densest forest and past the outcrop, by day and at night.
+  It must show no pop, no flicker and no stipple at rest.
