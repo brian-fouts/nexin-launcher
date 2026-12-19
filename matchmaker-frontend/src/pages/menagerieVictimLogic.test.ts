@@ -86,6 +86,28 @@ const ahead = (root: THREE.Object3D, re: RegExp) => {
   return d
 }
 
+describe('VictimRig.load (CTO F6 round 1): a missing dragged pose degrades, never no victim', () => {
+  const spec = { model: 'fang-worker', height: 1.72, buttons: { ...BUTTONS, 'hide-release': 'drop' } } as never
+  const loader = (fail: RegExp) => ({
+    loadAsync: (url: string) => fail.test(url) ? Promise.reject(new Error(`404 ${url}`)) : Promise.resolve({ scene: figure(true), animations: [] }),
+  })
+  it('drag GLB 404: still a rig with the feed body, no dragged pose', async () => {
+    const v = await VictimRig.load('/body.glb', spec, '/drag.glb', loader(/drag/))
+    expect(dragged(v).children.length).toBe(0)
+    v.start('feed', 3); v.update(1 / 60, figure(false))
+    expect(v.shown).toBe(true)
+    v.start('hide-drag', 3); v.update(1 / 60, figure(false))
+    expect(dragged(v).visible).toBe(false) // no pose to hold: the lying body stands in
+  })
+  it('the lying body itself failing still rejects (nothing to show)', async () => {
+    await expect(VictimRig.load('/body.glb', spec, '/drag.glb', loader(/body/))).rejects.toThrow('404')
+  })
+  it('with both loaded: the dragged pose is there', async () => {
+    const v = await VictimRig.load('/body.glb', spec, '/drag.glb', loader(/^$/))
+    expect(dragged(v).children.length).toBe(1)
+  })
+})
+
 describe('VictimRig (Stand still after a drag, owner screenshot 2026-12-19)', () => {
   it('feed / cover show it, never inside the legs; Stand still hides it at once', () => {
     const actor = figure(false), v = makeRig()

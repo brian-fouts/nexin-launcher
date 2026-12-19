@@ -15,6 +15,8 @@ import { drainAt, drainBody, neckStain, sinkAt, type DrainU } from './fangBodies
 import type { VictimSpec } from './menagerieLogic'
 import { clearShift, heldAt, pushTrail, trailDir, VictimShow } from './menagerieVictimLogic'
 
+/** What VictimRig.load reads models with (GLTFLoader; a stub in tests). */
+export type VictimLoader = { loadAsync(url: string): Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] }> }
 const V = () => new THREE.Vector3()
 /** How far ahead of the creature the body lies (m): its shins / knees clear the body (feed) and its legs (cover, drop). */
 const AHEAD = { feed: 0.12, cover: 0.32, drop: 0.32 }
@@ -154,10 +156,10 @@ export class VictimRig {
     this.stain.visible = false
   }
 
-  /** `url` the lying body (a character), `dragUrl` the dragged pose (characters/bodies/, optional). */
-  static async load(url: string, spec: VictimSpec, dragUrl?: string): Promise<VictimRig> {
-    const loader = new GLTFLoader()
-    const [g, d] = await Promise.all([loader.loadAsync(url), dragUrl ? loader.loadAsync(dragUrl) : Promise.resolve(null)])
+  /** `url` the lying body (a character), `dragUrl` the dragged pose (characters/bodies/, optional). A dragged pose
+   *  that fails to load leaves the rig without one (the drag / cover show the lying body), never no victim at all. */
+  static async load(url: string, spec: VictimSpec, dragUrl?: string, loader: VictimLoader = new GLTFLoader()): Promise<VictimRig> {
+    const [g, d] = await Promise.all([loader.loadAsync(url), dragUrl ? loader.loadAsync(dragUrl).catch(() => null) : Promise.resolve(null)])
     return new VictimRig(g.scene, g.animations, spec, d?.scene)
   }
 
