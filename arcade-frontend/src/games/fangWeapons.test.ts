@@ -80,6 +80,8 @@ describe("F2b / cto WC1: one soldier model, the weapon a prop bone, clips per we
 
   it("the current GLB (no prop bones): propBones is null and setWeapon a no-op", () => {
     expect(propBones(glb(["hand_r", "spine"]))).toBe(null);
+    // the soldier GLB served before F2b (prop_bow, quiver, spear; no sword/axe/pike): untouched, keeps its own look
+    expect(propBones(glb(["prop_bow", "prop_quiver", "prop_spear", "prop_arrow"]))).toBe(null);
     expect(() => setWeapon(null, "pike")).not.toThrow();
   });
 

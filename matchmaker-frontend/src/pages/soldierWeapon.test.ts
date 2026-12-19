@@ -36,4 +36,14 @@ describe('F2b: the soldier plays one weapon under plain clip names', () => {
     showWeapon(root, 'axe')
     expect(bones.map((b) => b.s)).toEqual([0, 0, 0, 0, 1, 0, -1])
   })
+  it('the soldier served before F2b (bow, quiver, spear; plain clips) is left as it is: nothing hidden, every clip plays', () => {
+    const old = ['prop_bow', 'prop_quiver', 'prop_spear', 'Hips'].map((name) => {
+      const b = { name, s: -1, scale: { setScalar: (n: number) => { b.s = n } } }
+      return b
+    })
+    showWeapon({ traverse: (f: (o: (typeof old)[number]) => void) => old.forEach(f) }, 'sword')
+    expect(old.map((b) => b.s)).toEqual([-1, -1, -1, -1])
+    const OLD = ['attack', 'die', 'hit', 'idle', 'run', 'shoot', 'walk']
+    for (const w of SOLDIER_WEAPONS) expect(play(OLD, w)).toEqual(OLD.map((n) => `${n}<${n}`))
+  })
 })

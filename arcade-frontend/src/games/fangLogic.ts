@@ -503,16 +503,17 @@ export const PROP_BONES: Record<Weapon, string> = { bow: "prop_bow", sword: "pro
 export const PROP_KIT: Partial<Record<Weapon, string>> = { bow: "prop_quiver", sword: "prop_scabbard" };
 type Scalable = { scale: { setScalar(n: number): unknown } };
 /** The four prop bones of one model instance (WEAPONS order), looked up once at spawn and cached on the actor; null
- *  when the model has none (the soldier GLB before F2b): setWeapon is then a no-op. A weapon with kit gets one handle
- *  that scales both bones. */
+ *  unless the model has all four (the soldier GLB before F2b has a prop_bow and a quiver but no sword, axe or pike: it
+ *  keeps its own look and setWeapon is a no-op). A weapon with kit gets one handle that scales both bones. */
 export function propBones(root: { getObjectByName(n: string): unknown }): (Scalable | null)[] | null {
   const get = (n: string | undefined) => (n ? (root.getObjectByName(n) as Scalable | undefined) ?? null : null);
-  const bones = WEAPONS.map((w): Scalable | null => {
-    const bone = get(PROP_BONES[w]), kit = get(PROP_KIT[w]);
-    if (!bone || !kit) return bone ?? kit;
+  const hand = WEAPONS.map((w) => get(PROP_BONES[w]));
+  if (!hand.every((b) => b)) return null;
+  return WEAPONS.map((w, i): Scalable => {
+    const bone = hand[i]!, kit = get(PROP_KIT[w]);
+    if (!kit) return bone;
     return { scale: { setScalar: (n: number) => { bone.scale.setScalar(n); kit.scale.setScalar(n); } } };
   });
-  return bones.some((b) => b) ? bones : null;
 }
 /** Shows a soldier's weapon: its prop bone at scale 1, the other three at 0 (no clone, no extra draw call: cto WC1).
  *  Called at spawn and when the row's code changes, never per frame; no allocation. */

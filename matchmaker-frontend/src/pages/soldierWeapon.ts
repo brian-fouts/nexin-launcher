@@ -37,7 +37,17 @@ export function weaponClips<T extends { name: string }>(clips: readonly T[], w: 
 }
 
 /** A figure shows only `w`: the other weapons' bones (and kit) at scale 0. Clips never key them, so it holds. */
+/** True for the F2b file (all four weapon bones); the soldier served before F2b has a prop_bow but no sword, axe or pike. */
+export function isWeaponFile(root: { traverse(f: (o: { name: string }) => void): void }): boolean {
+  const need = new Set(SOLDIER_WEAPONS.map((x) => `prop_${x}`))
+  root.traverse((o) => { need.delete(o.name) })
+  return need.size === 0
+}
+
+/** A figure shows only `w`: the other weapons' bones (and kit) at scale 0. Clips never key them, so it holds.
+ *  A file from before F2b is left as it is (its own props, its plain clips). */
 export function showWeapon(root: { traverse(f: (o: { name: string; scale: { setScalar(n: number): unknown } }) => void): void }, w: SoldierWeapon) {
+  if (!isWeaponFile(root)) return
   const hide = new Set(hiddenBones(w)), show = new Set(weaponBones(w))
   root.traverse((o) => { if (hide.has(o.name)) o.scale.setScalar(0); else if (show.has(o.name)) o.scale.setScalar(1) })
 }
