@@ -5347,3 +5347,13 @@ pick           PASS  L1 0.98 | L2 0.02 | L3 2cm | L4 0.87 | L5 0/-0cm | L6 curve
   legs flat, head hanging back between the arms; 2,839 triangles.
 - **Budgets:** game LOD 3,459 triangles, 1 primitive, 1 material, 63 joints, 4 influences, 30 keys/s, 603,572 bytes;
   full model 1,215,116 bytes = 1.26x the old one. art-check and art-budget pass.
+
+### F11 fix round 1 (artist, 2026-12-19)
+
+- The recorder filmed the Menagerie's Pause button as a clip and froze every take after it. `scripts/art-motion.py` now
+  films only clip buttons (fixed on main, b7f51c50). Side, front and back of every clip and the game camera at
+  4 headings for walk, jog and the carries were recorded again.
+- Pops a player could see were smoothed: the jog's toe flick at push-off (44 degrees in one frame, now 10 at most),
+  the jog's wrist flick at the loop seam (27, now 9 at most) and the head's whip when he hits the ground in the fall
+  (32-37 per frame, now 10 at most). Carries had no pop (21 degrees per frame at most). Gates unchanged: every clip
+  frame passes. The toe dip during the crossfade was accepted.
