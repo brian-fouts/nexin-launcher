@@ -5659,3 +5659,14 @@ Done means:
   window of about 8-10 m around the hero, not the whole stand.
 - Round 2 needs motion: a GIF of walking through the densest forest and past the outcrop, by day and at night.
   It must show no pop, no flicker and no stipple at rest.
+
+**Canopy cutaway review round 2 (fang/step5-map 3fb715f3): PASS.**
+- Four GIFs (forest and outcrop, day and night, 90 frames each).
+- No pop. The change between frames is even through every take: the biggest jump is at most 1.4x the median.
+- No stipple at rest (both stills). A faint dither shows only on a crown that is fading in or out while walking.
+- The window is a narrow lane around the hero, and the rest of the stand stays dense. The hero stays clear in every
+  frame checked.
+- Ruling: keep the 0.75 m radius (1.5 m diameter). The recordings show the hero clear, and the smaller hole keeps
+  the forest.
+- For step 10: at night under the canopy the hero is near black on near-black ground (forest-night). The cut works.
+  Moonlight on the floor is step 10's job.
