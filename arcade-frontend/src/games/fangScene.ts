@@ -22,7 +22,7 @@ import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/
 import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
-  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
+  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, SLEEP_ONCE, guardClip, sleepTurn, propBones, setWeapon, soldierClip, type Weapon, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
   STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
@@ -153,6 +153,8 @@ interface Actor {
   code: number; w?: Weapon; props: ReturnType<typeof propBones>;
   /** frame time (ms) of his last ATTACKING row (the sword guard between slashes: guardClip) */
   atk: number;
+  /** the vampire's sleep turn (lie-down / get-up: sleepTurn) */
+  sp: number; spEnd: number;
   model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: HideU | null; dye: string;
   /** F4: the chopper's draw offset from its server spot to its stand at a trunk (game metres, eased) */
   ox: number; oy: number;
@@ -665,7 +667,7 @@ export class FangScene {
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
       const pools = this.groundMat?.userData.pools as GroundPools | undefined;
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
-      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
+      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, sp: 0, spEnd: 0, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
       setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
       if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
         const bu: ScorchU = { uScorch: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>(), anchors: THREE.Object3D[] = [];
@@ -788,7 +790,7 @@ export class FangScene {
       const prev = a.have ? a.mixer.existingAction(a.clips.get(a.have) ?? clip) : null;
       const act = a.mixer.clipAction(clip);
       act.reset();
-      if (ONE_SHOT.has(name)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } // attack, shoot, hit, die: once
+      if (ONE_SHOT.has(name) || SLEEP_ONCE.has(name)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } // attack, shoot, hit, die: once
       act.play();
       if (prev && prev !== act) prev.crossFadeTo(act, 0.25, false);
       a.clip = name;
@@ -861,9 +863,10 @@ export class FangScene {
       const [sx, sz] = toScene(ux, uy);
       if (!(Math.abs(sx - a.x) < 0.05 && Math.abs(sz - a.z) < 0.05)) { a.x = sx; a.z = sz; this.casters++; } // actors cast (SH8)
       a.root.position.set(sx, ground(ux, uy), sz);
-      const lie = u.kind === KIND.vampire && u.state === STATE.sleeping ? sleepFacing(u.x, u.y, this.nests) : null;
-      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)); // asleep at its nest: head to the back of the mouth (art 6.5)
       let clip = clipFor(u.kind, u.state);
+      if (u.kind === KIND.vampire) clip = sleepTurn(a, clip, a.clips, now, 1000 * (viewer.timeFactor ?? 1)); // lie-down / get-up, once
+      const lie = u.kind === KIND.vampire && (u.state === STATE.sleeping || clip === "get-up") ? sleepFacing(u.x, u.y, this.nests) : null;
+      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)); // asleep at its nest: head to the back of the mouth (art 6.5)
       if (u.kind === KIND.soldier) { // F2b: a sword soldier in a fight holds guard_sword between slashes
         if (u.state === STATE.attacking) a.atk = now;
         clip = guardClip(clip, u.w, (now - a.atk) / 1000, viewer.timeFactor ?? 1);
