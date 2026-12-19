@@ -45,5 +45,19 @@ until docker exec "$db" pg_isready -U nexin -q 2> /dev/null; do
   (( waited++ >= ${TEST_DB_WAIT:-60} )) && { echo "test Postgres not ready after ${TEST_DB_WAIT:-60}s" >&2; exit 1; }
   sleep 1
 done
-docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -v "$ROOT/sdk/python:/sdk:ro" -e PYTHONPATH=/sdk -e POSTGRES_HOST="$db" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin -e PYTHONDONTWRITEBYTECODE=1 \
-  -e DJANGO_SECRET_KEY=test-only-secret-key-0123456789abcdef0123 --entrypoint python "$image" -m pytest -p no:cacheprovider -q "$@"
+suite() {
+  docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -v "$ROOT/sdk/python:/sdk:ro" -e PYTHONPATH=/sdk -e POSTGRES_HOST="$db" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin -e PYTHONDONTWRITEBYTECODE=1 \
+    -e DJANGO_SECRET_KEY=test-only-secret-key-0123456789abcdef0123 --entrypoint python "$image" -m pytest -p no:cacheprovider -q "$@"
+}
+# A few failures get one rerun on their own: the tick/time budget tests fail when other sessions' Docker jobs load the
+# Mac (deploys blocked twice on 2026-12-19, load 18-28), and pass alone. A real bug fails the rerun too; more than
+# TEST_RERUN_MAX failures (default 5) is never retried.
+out=$(mktemp); trap 'cleanup; rm -f "$out"' EXIT
+set +e; suite "$@" | tee "$out"; rc=${PIPESTATUS[0]}; set -e
+(( rc == 0 )) && exit 0
+failed=$(sed -n 's/^FAILED \([^ ]*\).*/\1/p' "$out" | sort -u)
+n=$(grep -c . <<< "$failed" || true)
+if (( rc != 1 || n == 0 || n > ${TEST_RERUN_MAX:-5} )); then exit "$rc"; fi
+echo "== $n failed: rerunning them alone once (load-sensitive budget tests pass on a quieter run)" >&2
+# shellcheck disable=SC2086
+suite $failed
