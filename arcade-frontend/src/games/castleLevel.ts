@@ -28,8 +28,20 @@ export const clampLevel = (lvl: number | undefined, max = MAX_LEVEL) => Math.min
 /** hp and damage at `lvl` in level-1 units (castle.py level_mult). */
 export const levelMult = (lvl: number, step = 0.5) => 1 + step * (clampLevel(lvl) - 1);
 
-/** The building row's level (castle.py view `b`: index 8, sent only past 1). */
+/** The building row's level (castle.py view `b`: index 8, sent only past 1, or with a sell value). */
 export const rowLevel = (r: readonly unknown[]) => clampLevel(r[8] as number | undefined);
+
+/** What selling your building pays (castle.py view `b` index 9, half of everything paid; feedback 2026-12-19 step 4,
+ *  owner 73499033). Absent for Banks (they can't be sold) and for others' buildings: undefined. */
+export const rowSell = (r: readonly unknown[]): number | undefined => (r[7] && typeof r[9] === "number" ? r[9] : undefined);
+
+/** How long a refused sell's reason stays in the HUD hint row (CQ6: the hint slot, never over the play area). */
+export const NOTICE_MS = 3000;
+
+/** The hint row's text: a fresh notice (a refused sell) wins over the game's usual hint until NOTICE_MS passed. */
+export function hintWithNotice(base: string, notice: { text: string; t: number } | null, now: number): string {
+  return notice && now - notice.t < NOTICE_MS ? notice.text : base;
+}
 
 /** A building's income at `lvl` (castle.py level_income: its base income x the gold in it over its base cost). */
 export const levelIncome = (income: number, lvl: number, frac = 0.4) => Math.floor(income * (1 + frac * (clampLevel(lvl) - 1)) + 0.5);
@@ -44,10 +56,11 @@ export function upgradeInfo(b: { label: string; income: number; unit: string | n
   const rows: [string, string][] = [["Strength", `${m(L)} ${what}`]];
   if (kind === "shrine") rows.push(["Per level", shrineLine(step)]);
   if (b.income) rows.push(["Income", `+${levelIncome(b.income, L, frac)} / 10s`]);
-  if (L >= max) return { title, rows, hint: "fully upgraded · shift-click: sell" };
+  const sell = kind === "bank" ? " · Banks can't be sold" : " · Sell in the popover or shift-click";
+  if (L >= max) return { title, rows, hint: `fully upgraded${sell}` };
   const cost = up?.cost?.[kind] ?? 0;
   rows.push(["Next level", `${cost}g: ${m(L + 1)}${b.income ? `, +${levelIncome(b.income, L + 1, frac)} income` : ""}`]);
-  return { title, rows, hint: gold >= cost ? "upgrade it in the popover (U) · shift-click: sell" : `need ${cost - gold}g more · shift-click: sell` };
+  return { title, rows, hint: (gold >= cost ? "upgrade it in the popover (U)" : `need ${cost - gold}g more`) + sell };
 }
 
 /** Someone else's building, picked on the map (owner 2026-12-12: "when you select a tower, it should tell you what
@@ -69,14 +82,16 @@ const strength = (b: Spec, kind: string, l: number, step: number) =>
  *  of your buildings or U over it. Two items: this building, and every one of yours of its kind. */
 export const UPGRADE_SHOP: ShopDef = { title: "Upgrade", key: "u", items: [{ key: "one", placeholder: "⬆" }, { key: "all", placeholder: "⏫" }] };
 
-/** The popover's items for your building of `kind` at `lvl`; `levels` = the levels of all your buildings of that kind. */
-export function upgradeItems(b: Spec, kind: string, lvl: number, levels: number[], up: UpgradeSpec | undefined): ShopItem[] {
+/** The popover's items for your building of `kind` at `lvl`; `levels` = the levels of all your buildings of that kind.
+ *  `sell` = what selling this building pays (rowSell): its tile then offers "Sell <n>g" (not for Banks: undefined). */
+export function upgradeItems(b: Spec, kind: string, lvl: number, levels: number[], up: UpgradeSpec | undefined,
+  sell?: number): ShopItem[] {
   const max = up?.max ?? MAX_LEVEL, step = stepFor(up, kind), frac = up?.frac ?? 0.4, cost = up?.cost?.[kind] ?? 0;
   const L = clampLevel(lvl, max);
   const inc = (l: number) => (b.income ? `, +${levelIncome(b.income, l, frac)} income` : "");
   const one: ShopItem = { key: "one", label: b.label, level: L, max, cost,
     now: strength(b, kind, L, step) + inc(L), next: L < max ? strength(b, kind, L + 1, step) + inc(L + 1) : undefined,
-    ...(kind === "shrine" ? { about: shrineLine(step) } : {}) };
+    ...(kind === "shrine" ? { about: shrineLine(step) } : {}), ...(sell !== undefined ? { sell } : {}) };
   const below = levels.filter((l) => clampLevel(l, max) < max).length;
   const all: ShopItem = below
     ? { key: "all", label: `+1 level to each ${b.label} (${levels.length})`, level: 0, max, cost: cost * below, badge: `x${below}`,

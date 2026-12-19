@@ -91,7 +91,7 @@ export function buildingText(k: string, b: BuildingSpec, u: UnitSpec | null, ctx
 /** castle.py CASTLE_GUN (the server sends it as `gun`, its bounty share as `gun_bounty`, a unit kill's share as
  *  `bounty_scale`; these mirror it). */
 export interface GunSpec { dmg: number; splash?: number }
-export const CASTLE_GUN: GunSpec = { dmg: 120, splash: 60 };
+export const CASTLE_GUN: GunSpec = { dmg: 60, splash: 0 }; // feedback 2026-12-19 trench fix (920d762a): no splash
 export const GUN_BOUNTY = 0.5;
 export const BOUNTY_SCALE = 1.0;
 
@@ -103,13 +103,13 @@ export function castleGunText(gun: GunSpec = CASTLE_GUN, share = GUN_BOUNTY, sca
   return `Castle gun: ${gun.dmg} dmg${gun.splash ? ", splash" : ""}${share > 0 ? `, pays ${pays}bounty to your team` : ""}`;
 }
 
-/** A castle-gun shot (a `shot` with a splash `r`): a heavier shell line and an impact ring that peaks at exactly `r`
- *  (types.ts drawFx grows a ring to 1.3x its r), so the shot reads as why a push failed (brief round 1 item 4). */
-export function gunShotFx(e: { x: number; y: number; x2: number; y2: number; r: number }, now: number): Fx[] {
-  return [
-    { kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 220, color: "#ffe8a3", w: 4 },
-    { kind: "ring", x: e.x2, y: e.y2, r: e.r / 1.3, t0: now, life: 450, color: "#ffd166" },
-  ];
+/** A castle-gun shot (a `shot` with `gun`): a heavier shell line, and only if the gun splashes (static `gun.splash`)
+ *  an impact ring that peaks at exactly the splash radius (types.ts drawFx grows a ring to 1.3x its r). Since the
+ *  trench fix (920d762a) the gun has no splash: no ring. */
+export function gunShotFx(e: { x: number; y: number; x2: number; y2: number }, now: number, gun: GunSpec = CASTLE_GUN): Fx[] {
+  const fx: Fx[] = [{ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 220, color: "#ffe8a3", w: 4 }];
+  if (gun.splash) fx.push({ kind: "ring", x: e.x2, y: e.y2, r: gun.splash / 1.3, t0: now, life: 450, color: "#ffd166" });
+  return fx;
 }
 
 /** What `k` costs you now: the Arrow Tower's price rises with every tower you own (the server sends it as

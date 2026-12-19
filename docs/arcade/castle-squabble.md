@@ -2226,3 +2226,15 @@ both sides and watches only those. CQ5: rooms created before the deploy whose se
 ignored (test_room). Deviation from planner call 5: no `fill_button`, because the matchmaker's Start auto-fills uneven
 teams when it is on, which would undo the host's uneven split. Deploy matchmaker-backend before arcade-backend (the
 old matchmaker refuses the new layout at registration).
+
+**Built (game-dev, 2026-12-19): step 4, sell for half (no Banks), no red circles, upgrade-all guard, trench fix.**
+Server: `sell()` pays `paid // 2` (build price + upgrades) for every kind but the Bank; a Bank sell is refused and
+the reason goes to the seller only (fx `nosell`, `to`), shown in the HUD hint row for 3 s. Only the owner sells. A
+second sell of the same building finds it gone, so it pays once. Your own sellable building rows carry
+`[level, sell value]` (others' rows stay short), so the upgrade popover's tile offers "Sell <n>g" with the exact amount
+(not for Banks; shift+click stays). The team-coloured ring under every monster is deleted, and nothing replaces it.
+Guard test: the upgrade popover keeps "all" for every kind at every level (1c56ae03). Trench fix (920d762a):
+`CASTLE_GUN` 60 dmg / 1.0 s, splash 0. Without splash the gun hits only its target; the shot event carries `gun`, and
+the client draws the shell and a ring only if static `gun.splash` > 0. Tests: 60 dps over 20 s, a unit 30 from the
+target untouched, a rich full bot upgrading on every decision, and no bot holding > 1500 gold for 30 s while it can
+upgrade (seeded 2 min 1 v 1).

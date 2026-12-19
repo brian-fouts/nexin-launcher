@@ -39,7 +39,7 @@ import { CUE_COLOR, HARPY_HEAD, SHRIEK_SCREAM_MS, ShriekClips, ShriekRipples, dr
 import { SHRIEK_VOICE, SHRIEK_VOICE_VOL, ShriekVoice } from "./castleShriekVoice";
 import { ARROW_WEAPONS, drawArrows, newArrow, type Arrow } from "./arrowFx";
 import { goldPops } from "./castleGold";
-import { UPGRADE_SHOP, otherInfo, rowLevel, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
+import { UPGRADE_SHOP, hintWithNotice, otherInfo, rowLevel, rowSell, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
 import { Shop } from "./shop";
 
 /** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame); `hooks`
@@ -187,7 +187,13 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     if (!pk || !g?.me) return;
     const ids = key === "all" ? upgradeAllIds(g.b, pk[1], g.me.gold, stat?.upgrade) : [pk[0]];
     for (const id of ids) c.send({ act: "upgrade", id });
+  }, (key) => { // the building's "Sell <n>g" chip (feedback 2026-12-19 step 4; never on Banks): sold once, popover shut
+    const g = snaps.latest(), pk = picked != null ? g?.b?.find((r: any) => r[0] === picked && r[7]) : null;
+    if (key !== "one" || !pk || rowSell(pk) === undefined) return;
+    c.send({ act: "sell", id: pk[0] });
+    picked = null; shop?.close(); refresh();
   }) : null;
+  let notice: { text: string; t: number } | null = null; // a refused sell's reason, shown in the HUD hint row
   // the Build popover: a click on a building picks it to place (the popover shuts so the grid is clear)
   const build = c.role === "player" ? new Shop(c.hud, BUILD_SHOP, "castle-squabble-build", (k) => {
     sel = k; striking = false; build?.close(); refresh();
@@ -256,7 +262,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     const pk = picked != null ? g.b?.find((r: any) => r[0] === picked && r[7]) : null;
     if (picked != null && !pk && g.b) { picked = null; shop?.close(); } // sold or razed
     if (pk) shop?.update(upgradeItems(stat.buildings[pk[1]], pk[1], rowLevel(pk),
-      g.b.filter((r: any) => r[7] && r[1] === pk[1]).map(rowLevel), stat.upgrade), gold);
+      g.b.filter((r: any) => r[7] && r[1] === pk[1]).map(rowLevel), stat.upgrade, rowSell(pk)), gold);
     if (pk && !sel && !striking) { hud.select(upgradeInfo(stat.buildings[pk[1]], pk[1], rowLevel(pk), gold, stat.upgrade)); return; }
     const vw = viewing != null ? g.b?.find((r: any) => r[0] === viewing && !r[7]) : null;
     if (viewing != null && !vw && g.b) viewing = null; // razed or sold
@@ -387,6 +393,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     }
     if (e.shiftKey) {
       const b = g.b.find((b: any) => b[7] && Math.abs(b[4] - p.x) < g.cell / 2 && Math.abs(b[5] - p.y) < g.cell / 2);
+      // a Bank too: the server refuses it and says why (the `nosell` event, into the hint row)
       if (b) c.send({ act: "sell", id: b[0] });
       return;
     }
@@ -435,8 +442,10 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           play("thud1|thud2", { vol: 0.25, gap: 0.2 }); // a Catapult Wagon's boulder (drawn in 3D: no line)
         } else if (e.k === "shot" && ARROW_WEAPONS.has(e.a)) {
           arrows.push(newArrow(e.x, e.y, e.x2, e.y2, now));
-        } else if (e.k === "shot" && e.r) { // the castle gun's shell and its splash ring (balance fix round 1)
-          fx.push(...gunShotFx(e, now));
+        } else if (e.k === "nosell") { // a refused sell (a Bank): the reason goes to the HUD hint row, not the field
+          if (typeof e.why === "string") notice = { text: e.why, t: now };
+        } else if (e.k === "shot" && e.gun) { // the castle gun's shell (its splash ring only if static `gun` splashes)
+          fx.push(...gunShotFx(e, now, stat?.gun));
           play("thud1|thud2", { vol: 0.2, gap: 0.2 });
         } else if (e.k === "shot") {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
@@ -645,10 +654,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       t0 = pnow();
       for (const [, kind, tm, x, y, hp, , lvl] of units) {
         const k = kindScale(kind, lvl); // an upgraded building's monsters may be bigger (castleUnitTier.ts, capped per kind)
-        if (!monsters?.has(kind)) { drawUnit(g2, kind, TEAM[tm], x, y, hp, k); continue; }
-        // a team-coloured ring on the ground under each monster (which side it's on), as big as the monster
-        g2.strokeStyle = TEAM[tm]; g2.lineWidth = 2.5; g2.globalAlpha = 0.85;
-        g2.beginPath(); g2.ellipse(x, y, 24 * k, 15 * k, 0, 0, Math.PI * 2); g2.stroke(); g2.globalAlpha = 1;
+        // nothing under a monster (owner 11b9d402: "i did not ask for circles"; CQ8: the ring is deleted, not hidden)
+        if (!monsters?.has(kind)) drawUnit(g2, kind, TEAM[tm], x, y, hp, k);
       }
       perfAdd("canvas2d", t0);
       t0 = pnow();
@@ -677,7 +684,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         const q = g.cell - 8;
         for (const bd of sorted) {
           if (bd[6] < 1) bar(g2, bd[4], bd[5] + q / 2 + 4, q - 8, 4, bd[6], "#51cf66");
-          if (bd[7] && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(bd[4] - q / 2, bd[5] - q / 2, q, q); }
+          if (rowSell(bd) !== undefined && mouse.shift) { g2.strokeStyle = "#ff6b6b"; g2.lineWidth = 2; g2.strokeRect(bd[4] - q / 2, bd[5] - q / 2, q, q); }
           else if (bd[0] === picked || bd[0] === viewing) { g2.strokeStyle = "#ffd166"; g2.lineWidth = 2; g2.strokeRect(bd[4] - q / 2, bd[5] - q / 2, q, q); }
         }
       }
@@ -755,7 +762,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       // HUD (owner 2026-12-13: nothing over the play area): castle HP + clock in the goal plaque, the build hint in the
       // bottom panel's hint row (both written only on change)
       hud.goal(`${g.castle[0]} : ${g.castle[1]} · ${fmtTime(g.tl - g.t)}`, "Castles");
-      hud.hint(g.me && !sel && !striking ? `B: Build menu (or ${PICK_KEYS}), then click your build grid · H / M / E: home / middle / enemy · ${hud.cameraMode === "follow" ? "C: manual camera" : "arrows, edge or drag pan"}` : "");
+      hud.hint(hintWithNotice(g.me && !sel && !striking ? `B: Build menu (or ${PICK_KEYS}), then click your build grid · H / M / E: home / middle / enemy · ${hud.cameraMode === "follow" ? "C: manual camera" : "arrows, edge or drag pan"}` : "", notice, now));
       if (boardFor !== g) { // once a snapshot (heap: no per-frame copies)
         boardFor = g;
         board = [...g.board].sort((a: any, b: any) => a.tm - b.tm).map((r: any) => ({ name: r.n, color: color(r.c), me: r.id === g.me?.id }));

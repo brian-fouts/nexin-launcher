@@ -1,8 +1,8 @@
 // Building levels (owner 2026-12-11): monsters of an upgraded building are drawn bigger; buildings look upgraded and
 // stay in their square; the panel says what a level gives and costs.
 import { describe, expect, it } from "vitest";
-import { MAX_LEVEL, UPGRADE_SHOP, stepFor, clampLevel, otherInfo, levelIncome, levelMult, rowLevel, upgradeAllIds, upgradeInfo, upgradeItems,
-  type UpgradeSpec } from "./castleLevel";
+import { MAX_LEVEL, NOTICE_MS, UPGRADE_SHOP, stepFor, clampLevel, hintWithNotice, otherInfo, levelIncome, levelMult, rowLevel, rowSell,
+  upgradeAllIds, upgradeInfo, upgradeItems, type UpgradeSpec } from "./castleLevel";
 import { shopLayout, tooltip } from "./shopLogic";
 import { BAND_H, CELL_UNITS, CODE_PIECES, GILT_PAINT, IRON_PAINT, IRON_SRGB, LEVEL_PIECES, LEVEL_SPOTS, PIECE_BOX, PIER_H, RECIPES, SLIT, TILE_UNITS, VIEW,
   bounds, codeMesh, finialSeat, levelRecipe, slitSpots, tierParts } from "./castleBuildingsLogic";
@@ -247,6 +247,45 @@ describe("the upgrade popover (memory: buy in a popover)", () => {
     expect(upgradeAllIds(rows, "barracks", 1000, UP)).toEqual([2, 6, 1]);
     expect(upgradeAllIds(rows, "barracks", 85, UP)).toEqual([2, 6]);
     expect(upgradeAllIds(rows, "barracks", 39, UP)).toEqual([]);
+  });
+
+  // feedback 2026-12-19 step 4 (owner 73499033 "sell buildings for half ... banks excluded"; CQ6/CQ7)
+  it("Sell: your building's tile offers what selling pays; a Bank's and others' never", () => {
+    const mine = [7, "barracks", 0, 0, 0, 0, 1, 1, 2, 44], bank = [8, "bank", 0, 0, 0, 0, 1, 1], theirs = [9, "barracks", 1, 0, 0, 0, 1, 0, 2];
+    expect([rowSell(mine), rowSell(bank), rowSell(theirs)]).toEqual([44, undefined, undefined]);
+    expect(rowLevel(mine)).toBe(2);
+    const [one, all] = upgradeItems(camp, "barracks", 2, [2], UP, rowSell(mine));
+    expect(one.sell).toBe(44);
+    expect(all.sell).toBeUndefined(); // "all" upgrades, never sells
+    const bankSpec = { label: "Bank", income: 10, unit: null };
+    expect(upgradeItems(bankSpec, "bank", 1, [1], UP, rowSell(bank))[0].sell).toBeUndefined();
+    expect(upgradeInfo(bankSpec, "bank", 1, 1000, UP).hint).toMatch(/Banks can't be sold$/);
+    expect(upgradeInfo(camp, "barracks", 1, 1000, UP).hint).toMatch(/Sell in the popover or shift-click$/);
+  });
+
+  // owner 1c56ae03: upgrade-all-similar is locked into the design. Guard: every upgradable kind keeps its "all" entry
+  it("guard: the popover keeps 'Upgrade all' for every kind, at every level", () => {
+    expect(UPGRADE_SHOP.items.map((i) => i.key)).toContain("all");
+    for (const kind of ["barracks", "range", "kennel", "stable", "mage", "archery", "workshop", "roost", "tower", "shrine", "bank"]) {
+      for (const lvl of [1, 5, MAX_LEVEL]) {
+        const items = upgradeItems({ label: kind, income: 0, unit: null }, kind, lvl, [lvl, 1], UP, 10);
+        expect(items.map((i) => i.key)).toEqual(["one", "all"]);
+      }
+    }
+  });
+
+  it("a refused sell's reason goes to the HUD hint row for a moment (play area stays clear)", () => {
+    const n = { text: "Banks can't be sold.", t: 1000 };
+    expect(hintWithNotice("B: Build menu", n, 1000)).toBe("Banks can't be sold.");
+    expect(hintWithNotice("B: Build menu", n, 1000 + NOTICE_MS)).toBe("B: Build menu");
+    expect(hintWithNotice("B: Build menu", null, 5)).toBe("B: Build menu");
+    expect(castleSrc).toMatch(/e\.k === "nosell"[^]*?notice = \{ text: e\.why/); // the event fills the notice
+    expect(castleSrc).toMatch(/hud\.hint\(hintWithNotice\(/); // ...which only the hint row shows
+  });
+
+  it("no circles under the monsters (owner 11b9d402; CQ8: deleted, not hidden)", () => {
+    expect(castleSrc).not.toMatch(/ellipse\(x, y, 24 \* k/);
+    expect(castleSrc).not.toMatch(/ring on the ground under each monster/);
   });
 
   it("fits the play area at 1280 x 720 without scrolling", () => {

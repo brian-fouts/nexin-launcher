@@ -1,5 +1,5 @@
 """Castle Squabble balance fix, round 1 (docs/arcade/castle-squabble.md "Balance fix brief, round 1: match length"):
-the castle gun's kill capacity at the gate (120 dmg / 1.0 s, 60 splash), its kills paying half the bounty to the
+the castle gun's kill capacity at the gate (60 dmg / 1.0 s, no splash since feedback 2026-12-19), its kills paying half the bounty to the
 castle's team, and the MATCHLOG fields that make a live sample valid. Single interactions only (no matches)."""
 import random
 
@@ -21,60 +21,61 @@ def shots_to_clear(g, team=0):
 
 
 def test_the_gun_table():
-    assert C.CASTLE_GUN == dict(dmg=120, range=300, cd=1.0, atk="normal", splash=60)
+    # feedback 2026-12-19 "Step 2 finding: the walking-pace trench" (920d762a): 60 dmg / 1.0 s, no splash
+    assert C.CASTLE_GUN == dict(dmg=60, range=300, cd=1.0, atk="normal", splash=0)
     assert C.GUN_BOUNTY == 0.5
     assert C.CASTLE_HP == 4000  # brief "Step 1 brief: numbers" (2026-12-19) item 5
+    assert C.Game({}).static()["gun"] == C.CASTLE_GUN  # the castle panel text and the shot fx read it from static
 
 
-def test_three_clumped_grunts_fall_in_at_most_four_shots_three_on_average():
-    x0 = C.CASTLE_X[0] + 200
-    counts = []
-    for seed in range(30):
-        g = game()
-        g.rng = random.Random(seed)
-        g.units = {i: unit(i, "footman", 1, x0 + dx, C.CASTLE_Y + dy)
-                   for i, (dx, dy) in enumerate(((0, 0), (25, 10), (20, -25)), 1)}
-        counts.append(shots_to_clear(g))
-    assert all(n is not None and n <= 4 for n in counts)  # +-20% roll: 4 low rolls at worst
-    assert sum(counts) / len(counts) <= 3.5 and 3 in counts
+def test_the_gun_deals_60_dps_to_one_target():
+    """A footman (heavy armour: normal x1.0) held at the gate for 20 s of gun: 60 a second on average, one shot a
+    second, +-20% a roll."""
+    g = game()
+    g.rng = random.Random(4)
+    v = unit(1, "footman", 1, C.CASTLE_X[0] + 200, C.CASTLE_Y)
+    v["hp"] = v["max"] = 10 ** 6
+    g.units = {1: v}
+    shots = 0
+    for _ in range(20 * C.TICK):
+        g.fx = []
+        g._index()
+        g._castles(1 / C.TICK)
+        shots += sum(1 for e in g.fx if e["k"] == "shot")
+    taken = 10 ** 6 - g.units[1]["hp"]
+    assert shots == 20
+    assert 0.9 * 60 * 20 <= taken <= 1.1 * 60 * 20
 
 
-def test_a_lone_raider_falls_in_two_shots():
-    for seed in range(20):
+def test_a_lone_raider_falls_in_three_or_four_shots():
+    for seed in range(20):  # 160 hp: 60 +-20% a shot
         g = game()
         g.rng = random.Random(seed)
         g.units = {1: unit(1, "raider", 1, C.CASTLE_X[0] + 150, C.CASTLE_Y)}
-        assert shots_to_clear(g) == 2
+        assert shots_to_clear(g) in (3, 4)
 
 
-def test_the_splash_hits_only_enemies_of_the_targets_domain_within_60():
+def test_no_splash_a_unit_30_from_the_target_takes_nothing():
     g = game()
     x0 = C.CASTLE_X[0] + 200
     g.units = {1: unit(1, "footman", 1, x0, C.CASTLE_Y),            # the target (nearest)
-               2: unit(2, "footman", 1, x0 + 50, C.CASTLE_Y),       # enemy ground within 60: hit
-               3: unit(3, "footman", 1, x0 + 70, C.CASTLE_Y),       # enemy ground beyond 60: not hit
-               4: unit(4, "footman", 0, x0 + 10, C.CASTLE_Y),       # own unit: never hit
-               5: unit(5, "drake", 1, x0 + 15, C.CASTLE_Y)}         # enemy flier: the other domain, not hit
+               2: unit(2, "footman", 1, x0 + 30, C.CASTLE_Y),       # enemy ground 30 from it: untouched
+               3: unit(3, "drake", 1, x0 + 10, C.CASTLE_Y + 25)}    # enemy flier next to it: untouched
     g._index()
     g._castles(1 / C.TICK)
-    hp = {i: g.units[i]["hp"] for i in g.units}
-    assert hp[1] < C.UNITS["footman"]["hp"] and hp[2] < C.UNITS["footman"]["hp"]
-    assert hp[1] == hp[2]  # one roll a shot: the splash hits all for it
-    assert hp[3] == hp[4] == C.UNITS["footman"]["hp"]
-    assert hp[5] == C.UNITS["drake"]["hp"]
+    assert g.units[1]["hp"] < C.UNITS["footman"]["hp"]
+    assert g.units[2]["hp"] == C.UNITS["footman"]["hp"] and g.units[3]["hp"] == C.UNITS["drake"]["hp"]
     shot = [e for e in g.fx if e["k"] == "shot"]
-    assert len(shot) == 1 and shot[0]["r"] == 60  # the client draws the 60-radius impact ring
+    assert len(shot) == 1 and shot[0]["gun"] == 1 and "r" not in shot[0]  # no splash ring to draw
 
 
-def test_a_flier_target_splashes_fliers_only():
+def test_a_flier_target_is_hit_alone():
     g = game()
     x0 = C.CASTLE_X[0] + 120
-    g.units = {1: unit(1, "drake", 1, x0, C.CASTLE_Y), 2: unit(2, "wyrm", 1, x0 + 30, C.CASTLE_Y),
-               3: unit(3, "footman", 1, x0 + 40, C.CASTLE_Y)}
+    g.units = {1: unit(1, "drake", 1, x0, C.CASTLE_Y), 2: unit(2, "wyrm", 1, x0 + 30, C.CASTLE_Y)}
     g._index()
     g._castles(1 / C.TICK)
-    assert g.units[1]["hp"] < C.UNITS["drake"]["hp"] and g.units[2]["hp"] < C.UNITS["wyrm"]["hp"]
-    assert g.units[3]["hp"] == C.UNITS["footman"]["hp"]
+    assert g.units[1]["hp"] < C.UNITS["drake"]["hp"] and g.units[2]["hp"] == C.UNITS["wyrm"]["hp"]
 
 
 def test_gun_kills_pay_half_the_bounty_to_the_castles_team_split_evenly():

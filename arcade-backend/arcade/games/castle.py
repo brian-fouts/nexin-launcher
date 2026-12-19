@@ -228,6 +228,16 @@ def building_mult(kind, lvl):
     return 1 + level_step(kind) * (lvl - 1)
 
 
+def sellable(kind) -> bool:
+    """Every kind sells but the Bank (owner 73499033: "banks excluded")."""
+    return kind != "bank"
+
+
+def sell_value(b) -> int:
+    """What selling `b` pays: half of everything paid for it (build price + upgrades), rounded down."""
+    return b.get("paid", BUILDINGS[b["kind"]]["cost"]) // 2
+
+
 def upgrade_cost(kind):
     """What one level costs: UPGRADE_FRAC of the base cost (an Arrow Tower's first price, never its risen one)."""
     return int(BUILDINGS[kind]["cost"] * UPGRADE_FRAC)
@@ -265,7 +275,10 @@ SHRINE = dict(range=150, heal=10)
 # balance fix round 1 (docs/arcade/castle-squabble.md "Balance fix brief, round 1": match length): the castle's kill
 # capacity at its gate is what stops a small surplus from snowballing into a 45 s siege. 30 dmg / 1.2 s single target
 # (25 dps, 0.08 Grunts/s) -> 120 dmg / 1.0 s with a 60 splash on the target's domain (~360 hp/s at a 3-unit clump)
-CASTLE_GUN = dict(dmg=120, range=300, cd=1.0, atk="normal", splash=60)
+# feedback 2026-12-19 "Step 2 finding: the walking-pace trench" (game-designer, 920d762a): at walking pace the attacker
+# never clumps, so the splash goes and the single-target damage rises: 60 dmg / 1.0 s, no splash (2.4x the 25 dps
+# baseline; expected median ~7.5 min)
+CASTLE_GUN = dict(dmg=60, range=300, cd=1.0, atk="normal", splash=0)
 # its kills pay this share of the bounty (x level_mult) to the castle's team, split evenly (remainder to the first
 # seat): the side being pushed earns from failed pushes (the comeback lever)
 GUN_BOUNTY = 0.5
@@ -551,11 +564,17 @@ class Game(BaseGame):
         return True
 
     def sell(self, pid, bid):
-        """Sell one of your buildings: half of what it cost back (towers rise). Returns the building, or None."""
+        """Sell one of your buildings (owner 73499033: "sell buildings for half of the overall amount"): half of `paid`
+        (build price + every upgrade) back. Banks can't be sold (the reason goes to the seller's HUD hint, fx `to`).
+        Only the owner sells; a building already gone (two sells in one tick) is refused, so it refunds once (CQ6).
+        Returns the building, or None."""
         b = self.buildings.get(bid)
-        if not b or b["owner"] != pid:
+        if not b or b["owner"] != pid or pid not in self.players:
             return None
-        self.players[pid]["gold"] += b.get("paid", BUILDINGS[b["kind"]]["cost"]) // 2
+        if not sellable(b["kind"]):
+            self.emit("nosell", to=pid, why=f"{BUILDINGS[b['kind']]['label']}s can't be sold.")
+            return None
+        self.players[pid]["gold"] += sell_value(b)
         self.players[pid]["acts"] += 1
         self._drop(b)
         self.emit("sell", x=b["x"], y=b["y"])
@@ -1165,11 +1184,12 @@ class Game(BaseGame):
         """Team t's castle gun fires at `tgt`: one roll, and every enemy unit of the target's domain (ground or air)
         within CASTLE_GUN splash of the impact takes it (one _near of the tick's grid: no full scan)."""
         tx, ty, r = tgt["x"], tgt["y"], CASTLE_GUN["splash"]
-        self.emit("shot", x=CASTLE_X[t], y=CASTLE_Y, x2=tx, y2=ty, a=CASTLE_GUN["atk"], r=r)
+        # `gun`: the client draws the castle's shell (its splash ring, if any, from static `gun`)
+        self.emit("shot", x=CASTLE_X[t], y=CASTLE_Y, x2=tx, y2=ty, a=CASTLE_GUN["atk"], gun=1)
         dmg = self.roll(CASTLE_GUN["dmg"])
         row = MATRIX[CASTLE_GUN["atk"]]
         air = domain(UNITS[tgt["kind"]])
-        for v in self._near(tx, ty, r):
+        for v in (self._near(tx, ty, r) if r > 0 else (tgt,)):  # no splash: the target alone
             spec = UNITS[v["kind"]]
             if v["team"] != t and domain(spec) == air and dist(v["x"], v["y"], tx, ty) <= r:
                 self._hurt_unit(v, dmg * row[spec["armor"]], None, gun=t)
@@ -1393,8 +1413,8 @@ class Game(BaseGame):
         }
         if since != self.bver:
             out["b"] = [[b["id"], b["kind"], b["team"], self.players.get(b["owner"], {}).get("color", 0), b["x"], b["y"],
-                         round(b["hp"] / b["max"], 2), int(b["owner"] == pid)] + ([b["lvl"]] if b.get("lvl", 1) > 1 else [])
-                        for b in self.buildings.values()]  # a level only past 1 (castleLayer.ts reads r[8] ?? 1)
+                         round(b["hp"] / b["max"], 2), int(b["owner"] == pid)] + self._row_tail(b, pid)
+                        for b in self.buildings.values()]  # castleLayer.ts reads r[8] ?? 1
             # r[7] "mine" as 1/0, not true/false: 180 slots a side (plan "Feedback 2026-12-19" step 2) keep the busy
             # second under U5's 1 MB/s (the client reads r[7] as truthy)
         bh = [[b["id"], round(b["hp"] / b["max"], 2)] for b in self.buildings.values() if b["hp"] < b["max"]]
@@ -1404,6 +1424,15 @@ class Game(BaseGame):
             out["me"] = {"id": pid, "tm": me["team"], "gold": me["gold"], "inc": self.income(pid),
                          "strike": me["strike"], "reach": STRIKE_REACH, "prices": {"tower": self.price(pid, "tower")}}
         return out
+
+    @staticmethod
+    def _row_tail(b, pid) -> list:
+        """A building row's tail: [level] past level 1; your own sellable ones also [level, sell value] (step 4: the
+        upgrade popover's Sell shows exactly what it pays; others' rows stay short, U5)."""
+        lvl = b.get("lvl", 1)
+        if b["owner"] == pid and sellable(b["kind"]):
+            return [lvl, sell_value(b)]
+        return [lvl] if lvl > 1 else []
 
     def wire_units(self) -> list:
         """The units as one flat int list, 5 numbers a unit (U5: 400 units in ~9 KB, not 15): id minus the previous

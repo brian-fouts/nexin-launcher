@@ -68,7 +68,7 @@ def test_upgrade_grows_hp_and_keeps_the_damage_taken():
     assert b["max"] == 500 * 1.5 and b["hp"] == 750 - 100
 
 
-def test_income_grows_with_the_gold_in_it_and_selling_takes_it_all_back():
+def test_income_grows_with_the_gold_in_it_and_losing_the_building_takes_it_all_back():
     g = game()
     base = g.income("a")
     bid = built(g, kind="bank")
@@ -77,9 +77,17 @@ def test_income_grows_with_the_gold_in_it_and_selling_takes_it_all_back():
         g.upgrade("a", bid)
     assert g.income("a") == base + C.level_income("bank", 10) == base + 46  # 10 x (1 + 0.4 x 9)
     gold = g.players["a"]["gold"]
+    assert g.sell("a", bid) is None  # Banks can't be sold (feedback 2026-12-19 step 4, owner 73499033)
+    assert g.income("a") == base + 46 and g.players["a"]["gold"] == gold
+    g._drop(g.buildings[bid])  # razed: its income leaves with it
+    assert g.income("a") == base
+    bid = built(g, kind="barracks")  # any other kind sells for half of everything paid
+    for _ in range(9):
+        g.upgrade("a", bid)
+    gold = g.players["a"]["gold"]
     g.sell("a", bid)
     assert g.income("a") == base
-    assert g.players["a"]["gold"] - gold == (150 + 9 * 60) // 2
+    assert g.players["a"]["gold"] - gold == (C.BUILDINGS["barracks"]["cost"] + 9 * C.upgrade_cost("barracks")) // 2
 
 
 def test_razing_an_upgraded_building_pays_a_quarter_of_all_that_was_paid(fixed_damage):
