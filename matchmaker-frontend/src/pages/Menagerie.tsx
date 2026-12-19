@@ -7,7 +7,8 @@ import { framesRequest, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
 import { ShriekSound, hasShriekSound } from './menagerieShriek'
 import { showInAddress } from './shareLink'
-import { parseFrameLink, pauseLabel, type PausedFrame } from './menageriePause'
+import { parseFrameLink, pauseRow, type PausedFrame } from './menageriePause'
+import PauseToggle from './PauseToggle'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
@@ -120,6 +121,13 @@ export default function Menagerie() {
   const active = (b: Button) =>
     b.kind === 'action' ? state.acting === b.verb || (b.verb === 'death' && state.dead) : !state.dead && state.gait === b.verb
 
+  // the pause toggle opens the top row, left of its label (feedback a18a52d6); the skimmer has no Detail row
+  const pauseAt = pauseRow({
+    detail: creature.vehicle !== 'skimmer', levels: hasLevels(creature), colors: !!creature.colors, look: !!creature.beast,
+    victims: !!creature.victim?.drag, guns: gunChoices(creature).length > 0, team: creature.skimmer === 'geo',
+  })
+  const pauseBtn = <PauseToggle paused={paused} onToggle={() => { const s = sceneRef.current; if (s) setPaused(s.togglePause()) }} />
+
   const list = (items: Creature[]) => (
     <div className="mng-group">
       {items.map((c) => (
@@ -163,7 +171,8 @@ export default function Menagerie() {
             {loading && <div className="mng-loading">{loading}</div>}
             {creature.vehicle !== 'skimmer' && <div className="mng-hint">drag to orbit · scroll to zoom</div>}
           </div>
-          {creature.vehicle !== 'skimmer' && <div className="mng-detail">
+          {creature.vehicle !== 'skimmer' && <div className="mng-detail" data-testid="mng-detail">
+            {pauseAt === 'detail' && pauseBtn}
             Detail:
             {DETAIL.map(([k, name]) => (
               <button key={k} className={'mng-btn' + (detail === k ? ' on' : '')} disabled={!!loading}
@@ -172,6 +181,7 @@ export default function Menagerie() {
           </div>}
           {hasLevels(creature) && (
             <div className="mng-detail">
+              {pauseAt === 'levels' && pauseBtn}
               Castle Squabble levels:
               {([[false, 'One'], [true, SIDE_LEVELS.map((l) => `L${l}`).join(' · ')]] as const).map(([on, name]) => (
                 <button key={name} className={'mng-btn' + (levels === on ? ' on' : '')} disabled={!!loading}
@@ -181,6 +191,7 @@ export default function Menagerie() {
           )}
           {creature.colors && (
             <div className="mng-detail mng-colors">
+              {pauseAt === 'colors' && pauseBtn}
               Player colour:
               {PLAYER_COLORS.map((css) => (
                 <button key={css} title={css} aria-label={`colour ${css}`} className={'mng-swatch' + (color === css ? ' on' : '')}
@@ -190,6 +201,7 @@ export default function Menagerie() {
           )}
           {creature.beast && (
             <div className="mng-detail" data-testid="mng-look">
+              {pauseAt === 'look' && pauseBtn}
               Look:
               {BEAST_LOOKS.map(([k, name]) => (
                 <button key={k} className={'mng-btn' + (look === k ? ' on' : '')} disabled={!!loading}
@@ -199,6 +211,7 @@ export default function Menagerie() {
           )}
           {creature.victim?.drag && (
             <div className="mng-detail" data-testid="mng-victims">
+              {pauseAt === 'victims' && pauseBtn}
               Victim:
               {creature.victim.drag.map((v, _i, all) => (
                 <button key={v.id} className={'mng-btn' + ((all.some((d) => d.id === victimPick) ? victimPick : all[0].id) === v.id ? ' on' : '')}
@@ -208,6 +221,7 @@ export default function Menagerie() {
           )}
           {gunChoices(creature).length > 0 && (
             <div className="mng-detail" data-testid="mng-guns">
+              {pauseAt === 'guns' && pauseBtn}
               Gun:
               {gunChoices(creature).map(([id, name], i) => (
                 <button key={id} className={'mng-btn' + ((gun ?? (i === 0 ? id : null)) === id ? ' on' : '')} disabled={!!loading}
@@ -217,6 +231,7 @@ export default function Menagerie() {
           )}
           {creature.skimmer === 'geo' && (
             <div className="mng-detail mng-colors">
+              {pauseAt === 'team' && pauseBtn}
               Team colour:
               {GEO_TEAMS.map(([css, name, t]) => (
                 <button key={css} title={name} aria-label={`team ${name}`} className={'mng-swatch' + (geoTeam === t ? ' on' : '')}
@@ -225,9 +240,7 @@ export default function Menagerie() {
             </div>
           )}
           <div className="mng-buttons">
-            <button className={'mng-btn mng-pause' + (paused ? ' on' : '')} data-testid="mng-pause" aria-pressed={paused}
-              title="Freeze every animation (drag still orbits)" onClick={() => { const s = sceneRef.current; if (s) setPaused(s.togglePause()) }}>
-              {pauseLabel(paused)}</button>
+            {pauseAt === 'buttons' && pauseBtn}
             {paused && <button className="mng-btn mng-report" data-testid="mng-report" disabled={!!loading}
               title="Send this exact frame and camera angle with a note (the form opens on the left)"
               onClick={() => { const f = sceneRef.current?.pausedFrame(); if (f) { reported.current = f; setReportKey((k) => k + 1) } }}>

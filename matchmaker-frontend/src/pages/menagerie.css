@@ -46,6 +46,9 @@
 .mng-credit a { color: var(--text-dim); }
 .mng-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.8rem; }
 .mng-detail .mng-btn { padding: 0.2rem 0.6rem; font-size: 0.75rem; }
+/* the pause/play toggle: an icon only (feedback a18a52d6), same height as the row's text buttons */
+.mng-detail .mng-pause { display: inline-flex; align-self: stretch; align-items: center; justify-content: center; min-width: 1.9rem; }
+.mng-pause svg { display: block; }
 .mng-swatch { width: 22px; height: 22px; border: 2px solid var(--border); border-radius: 50%; cursor: pointer; padding: 0; }
 .mng-swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
 .mng-btn.on, .mng-btn.on:hover:not(:disabled) { background: rgba(232, 0, 14, 0.22); border-color: var(--accent); }

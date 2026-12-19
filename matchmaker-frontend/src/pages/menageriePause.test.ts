@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PauseClock, framePairs, parseFrameLink, pauseLabel } from './menageriePause'
+import { PauseClock, framePairs, parseFrameLink, pauseIcon, pauseRow } from './menageriePause'
 import { ART_VIEW_MAX, artView } from '../feedback/artRef'
 import { frameDt } from './menagerieLogic'
 
@@ -38,9 +38,16 @@ describe('menagerie pause/play (owner 2026-12-19)', () => {
     c.toggle(); t = 60_000; c.toggle(); t = 60_016
     expect(frameDt(c.ms(), last)).toBeCloseTo(0.016)
   })
-  it('the button says what it will do', () => {
-    expect(pauseLabel(false)).toContain('Pause')
-    expect(pauseLabel(true)).toContain('Play')
+  it('the button is an icon (a18a52d6): two bars while playing, a triangle while paused; its label says what it will do', () => {
+    expect(pauseIcon(false)).toEqual({ icon: 'bars', label: 'Pause' })
+    expect(pauseIcon(true)).toEqual({ icon: 'triangle', label: 'Play' })
+  })
+  it('sits in the top row: the Detail row, else the first row the creature has, else the clip buttons', () => {
+    const none = { detail: false, levels: false, colors: false, look: false, victims: false, guns: false, team: false }
+    expect(pauseRow({ ...none, detail: true, colors: true, guns: true })).toBe('detail')
+    expect(pauseRow({ ...none, colors: true, team: true })).toBe('colors') // a skimmer with rows
+    expect(pauseRow({ ...none, team: true })).toBe('team')
+    expect(pauseRow(none)).toBe('buttons')
   })
 })
 

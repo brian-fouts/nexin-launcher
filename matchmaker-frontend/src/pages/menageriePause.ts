@@ -27,9 +27,24 @@ export class PauseClock {
   sec(): number { return this.ms() / 1000 }
 }
 
-/** The toggle's label: what pressing it will do. */
-export function pauseLabel(paused: boolean): string {
-  return paused ? '▶ Play' : '⏸ Pause'
+/**
+ * The toggle's icon (feedback a18a52d6: no text, just two icons that toggle): two bars while playing, a triangle while
+ * paused. `label` (its aria-label and title) says what pressing it will do.
+ */
+export function pauseIcon(paused: boolean): { icon: 'bars' | 'triangle'; label: 'Pause' | 'Play' } {
+  return paused ? { icon: 'triangle', label: 'Play' } : { icon: 'bars', label: 'Pause' }
+}
+
+/** The Menagerie's rows above the clip buttons, top to bottom (Menagerie.tsx renders them in this order). */
+export type MngRow = 'detail' | 'levels' | 'colors' | 'look' | 'victims' | 'guns' | 'team'
+
+/**
+ * Where the pause toggle goes (feedback a18a52d6): first in the top row, left of its label. That is the Detail row;
+ * the skimmer has none, so it opens the first row the creature has, or the clip buttons when it has no row at all.
+ */
+export function pauseRow(rows: Record<MngRow, boolean>): MngRow | 'buttons' {
+  const order: MngRow[] = ['detail', 'levels', 'colors', 'look', 'victims', 'guns', 'team']
+  return order.find((r) => rows[r]) ?? 'buttons'
 }
 
 /**
