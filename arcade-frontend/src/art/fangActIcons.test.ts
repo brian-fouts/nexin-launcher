@@ -16,6 +16,21 @@ describe("the Build atlas carries the vampire's action icons (art 6.4)", () => {
       expect(f.y + f.h).toBeLessThanOrEqual(atlas.height);
     }
   });
+  // N17: the Build popover's Arm row looks up arm-<weapon> (fangVillage BUILD_SHOP groups); until a frame exists the
+  // row shows its placeholder glyph
+  it("has the Arm row's arm-bow, arm-sword, arm-axe, arm-pike: full frames inside a <= 1024 atlas, overlapping no other frame", () => {
+    expect(atlas.width).toBeLessThanOrEqual(1024);
+    expect(atlas.height).toBeLessThanOrEqual(1024);
+    const all = Object.entries(atlas.frames) as [string, { x: number; y: number; w: number; h: number }][];
+    for (const k of ["arm-bow", "arm-sword", "arm-axe", "arm-pike"]) {
+      const f = atlas.frames[k];
+      expect(f, k).toBeTruthy();
+      expect([f.w, f.h]).toEqual([160, 160]);
+      expect(f.x + f.w).toBeLessThanOrEqual(atlas.width);
+      expect(f.y + f.h).toBeLessThanOrEqual(atlas.height);
+      for (const [o, g] of all) if (o !== k) expect(f.x < g.x + g.w && g.x < f.x + f.w && f.y < g.y + g.h && g.y < f.y + f.h, `${k} overlaps ${o}`).toBe(false);
+    }
+  });
   it("points at an image that exists (content-hashed name)", () => {
     expect(atlas.image).toMatch(/^shop-[0-9a-f]{8}\.png$/);
     expect(readFileSync(new URL(`../../public/sprites/of-fire-and-fang-build/${atlas.image}`, import.meta.url)).length).toBeGreaterThan(1000);

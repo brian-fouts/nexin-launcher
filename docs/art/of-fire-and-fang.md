@@ -500,6 +500,13 @@ server box and the visible model's own shadow is off. Footprints on the 2 m nav 
   art, no flat-colour symbols.
 - Every message of this step (first-match hints, "wall breached", "not enough wood") sits in the HUD status/info/hint
   slots; nothing over the 3D view (play-area rule). The popover is the only overlay.
+- **Arm row icons (N17, built 2026-12-19, artist):** frames `arm-bow`, `arm-sword`, `arm-axe`, `arm-pike` in the same
+  atlas, baked by the same tool (`tools/fang-icon-bake/bake.ts` ARMS) from props made in code to the F2b weapon table:
+  self longbow with a nocked fletched arrow, arming sword (fuller, iron cross, leather grip, wheel pommel), bearded war
+  axe (forged face, bright ground edge), pike (leaf head with langets, iron shoe; shaft cut to 1.0 m and the head ~1.5x
+  so it reads at 160 px). Laid on the diagonal, face-on rig like the phase discs; low-metal steel (the rig has no
+  environment map: high metalness renders black on the dark stone). The 19 earlier frames are kept byte for byte (a
+  full re-bake changes the settler, whose worker GLB was re-baked since). Atlas 640 x 960.
 
 **5.6 Fix from the 4b live check: the vampire at dawn is a black shape on black ground**
 

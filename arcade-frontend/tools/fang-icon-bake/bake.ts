@@ -25,7 +25,12 @@ const PHASES = ["phase-sun", "phase-moon"];
 /** The vampire's action tiles (brief 6.4): the HUD's hand-drawn glyphs (fangIcons.ts) raised in bone on a forged iron
  *  disc, seen face on like the phase discs: Strike, Feed, Hide, Nest (frames act-*). */
 const ACTS = Object.keys(VAMPIRE_FRAME) as (keyof typeof VAMPIRE_FRAME)[];
-const KEYS = [...BUILD_ICONS.map((b) => b[0]), "settler", ...RESOURCES, ...PHASES, ...ACTS.map((k) => VAMPIRE_FRAME[k])];
+/** The Build popover's Arm row (N17, frames arm-<weapon>): the soldier's four weapons as props (the F2b table: longbow
+ *  with a nocked arrow, arming sword, bearded war axe, pike head with langets on a shortened shaft so the head reads),
+ *  each laid on the diagonal and turned a little toward the key, from the face-on rig. Appended: earlier frames keep
+ *  their cells. */
+const ARMS = ["arm-bow", "arm-sword", "arm-axe", "arm-pike"];
+const KEYS = [...BUILD_ICONS.map((b) => b[0]), "settler", ...RESOURCES, ...PHASES, ...ACTS.map((k) => VAMPIRE_FRAME[k]), ...ARMS];
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(FRAME * 2, FRAME * 2); // 2x, downsampled into the atlas
@@ -164,6 +169,63 @@ async function main() {
     if (k === "nest") d.add(mesh(new THREE.CircleGeometry(0.135, 24).scale(1, 1.45, 1), mouth, [0, -0.12, 0.032]));
     out[VAMPIRE_FRAME[k]] = shoot(d, true);
   }
+  // the Arm row's weapons (metres, built along +Y, then laid on the diagonal: point / tip to the upper right)
+  // bright steel reads on the popover's dark stone only with low metalness (the rig has no environment map to reflect)
+  const steel = new THREE.MeshStandardMaterial({ color: "#a9acad", roughness: 0.38, metalness: 0.3 });
+  const fuller = new THREE.MeshStandardMaterial({ color: "#7c7f80", roughness: 0.45, metalness: 0.3 });
+  const edgeM = new THREE.MeshStandardMaterial({ color: "#d6d7d3", roughness: 0.3, metalness: 0.3 });
+  const leather = new THREE.MeshStandardMaterial({ color: "#4a3526", roughness: 0.8 });
+  const ash = M.plank, lay = (g: THREE.Group, tilt = 0.35, z = -Math.PI / 4) => { const o = new THREE.Group(); g.rotation.set(0, tilt, z); o.add(g); return o; };
+  const blade = (pts: [number, number][], depth: number, bevel: number, m: THREE.Material) => {
+    const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 2, curveSegments: 12 });
+    g.translate(0, 0, -depth / 2); return mesh(g, m);
+  };
+  const rod = (len: number, r0: number, r1: number, m: THREE.Material, y: number, seg = 10) => mesh(new THREE.CylinderGeometry(r1, r0, len, seg), m, [0, y + len / 2, 0]);
+  // bow: a 1.7 m self longbow (ash, tapering to the nocks), leather grip, pale string, one arrow nocked at the grip
+  const bowG = new THREE.Group(), half = 0.85, curve = new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => {
+    const y = -half + (2 * half * i) / 12; return new THREE.Vector3(0.17 * (1 - (y / half) ** 2), y, 0); }));
+  const TS = 48, RS = 8, tube = new THREE.TubeGeometry(curve, TS, 1, RS, false), tp = tube.attributes.position;
+  for (let i = 0; i <= TS; i++) { const c = curve.getPointAt(i / TS), r = 0.019 - 0.012 * Math.abs(i / TS - 0.5) * 2;
+    for (let j = 0; j <= RS; j++) { const k = i * (RS + 1) + j; tp.setXYZ(k, c.x + (tp.getX(k) - c.x) * r, c.y + (tp.getY(k) - c.y) * r, c.z + (tp.getZ(k) - c.z) * r); } }
+  tube.computeVertexNormals(); bowG.add(mesh(tube, ash));
+  bowG.add(mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.13, 10), leather, [0.17, 0, 0]));
+  bowG.add(mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 2 * half, 4), bone, [0, 0, 0]));
+  const arrow = new THREE.Group();
+  const feather = new THREE.MeshStandardMaterial({ color: "#cdbfa6", roughness: 0.85, side: THREE.DoubleSide });
+  arrow.add(rod(0.74, 0.009, 0.009, ash, 0, 6));
+  arrow.add(mesh(new THREE.ConeGeometry(0.022, 0.09, 4), steel, [0, 0.785, 0]));
+  for (let k = 0; k < 3; k++) { const f = blade([[0, 0], [0.04, 0.035], [0.038, 0.15], [0, 0.17]], 0.001, 0.0008, feather); f.rotation.y = (k / 3) * Math.PI * 2; f.position.y = 0.03; arrow.add(f); }
+  arrow.rotation.z = -Math.PI / 2; arrow.position.set(-0.02, 0.0, 0.01); bowG.add(arrow);
+  out["arm-bow"] = shoot(lay(bowG, 0.3, Math.PI / 4), true); // the bow upper left to lower right, the arrow to the upper right
+  // sword: 0.95 m arming sword, tapering double-edged blade with a dark fuller, iron cross, leather grip, wheel pommel
+  const sw = new THREE.Group();
+  sw.add(blade([[-0.026, 0], [0.026, 0], [0.02, 0.62], [0, 0.74], [-0.02, 0.62]], 0.004, 0.003, steel).translateY(0.18));
+  sw.add(blade([[-0.006, 0.02], [0.006, 0.02], [0.004, 0.5], [-0.004, 0.5]], 0.0085, 0.001, fuller).translateY(0.18));
+  sw.add(mesh(new THREE.BoxGeometry(0.2, 0.024, 0.028), M.iron, [0, 0.168, 0]));
+  sw.add(rod(0.11, 0.016, 0.014, leather, 0.046));
+  sw.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.022, 16), M.iron, [0, 0.03, 0], [0, 0, Math.PI / 2]).rotateY(Math.PI / 2));
+  out["arm-sword"] = shoot(lay(sw), true);
+  // axe: an ash haft, a heavy bearded head of forged iron (the beard sweeping down toward the haft), a bright ground
+  // edge; the head drawn ~1.4x on a 0.75 m haft so it reads at 160 px
+  const ax = new THREE.Group(), forged = new THREE.MeshStandardMaterial({ color: "#6d6f70", roughness: 0.55, metalness: 0.3 });
+  ax.add(rod(0.8, 0.022, 0.019, ash, 0));
+  ax.add(blade([[0.02, 0.74], [0.1, 0.74], [0.2, 0.8], [0.252, 0.83], [0.262, 0.74], [0.254, 0.625], [0.228, 0.54], [0.2, 0.52],
+    [0.15, 0.6], [0.09, 0.66], [0.02, 0.67]], 0.022, 0.006, forged)); // the face stops short: the ground edge is the rim
+  ax.add(blade([[0.262, 0.835], [0.272, 0.842], [0.29, 0.74], [0.28, 0.615], [0.245, 0.51], [0.236, 0.515], [0.268, 0.615], [0.276, 0.74]], 0.012, 0.004, edgeM));
+  ax.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.11, 10), forged, [0, 0.705, 0]));
+  ax.add(rod(0.13, 0.024, 0.024, leather, 0.04));
+  out["arm-axe"] = shoot(lay(ax), true);
+  // pike: leaf-shaped steel head with two langets riveted down the ash shaft, an iron butt shoe (the 3.4 m shaft cut to
+  // 1.0 m and the head drawn ~1.5x in the icon so it reads at 160 px)
+  const pk = new THREE.Group();
+  pk.add(rod(1.0, 0.026, 0.024, ash, 0));
+  pk.add(rod(0.06, 0.029, 0.028, M.iron, -0.02));
+  pk.add(rod(0.1, 0.03, 0.027, M.iron, 0.96));
+  pk.add(blade([[0, 1.04], [0.055, 1.16], [0.048, 1.3], [0, 1.46], [-0.048, 1.3], [-0.055, 1.16]], 0.008, 0.007, steel));
+  pk.add(blade([[0, 1.07], [0.006, 1.16], [0.004, 1.36], [0, 1.42], [-0.004, 1.36], [-0.006, 1.16]], 0.02, 0.003, fuller));
+  for (const z of [-1, 1]) pk.add(mesh(new THREE.BoxGeometry(0.014, 0.28, 0.005), M.iron, [0, 0.84, z * 0.027]));
+  out["arm-pike"] = shoot(lay(pk), true);
   // the atlas
   const rows = Math.ceil(KEYS.length / COLS), atlas = document.createElement("canvas");
   atlas.width = COLS * FRAME; atlas.height = rows * FRAME;
