@@ -92,6 +92,7 @@ class Match:
         sock = Sock()
         self.socks[sock] = seat
         assert await self.room.connect(sock, seat) == role
+        await self.room.command(sock, {"type": "loaded"})  # as a browser does once the game has loaded
         return sock
 
     async def leave(self, sock):

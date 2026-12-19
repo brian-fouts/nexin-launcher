@@ -56,7 +56,7 @@ def state(game) -> dict:
 
 async def interesting(mm, sid, a):
     """Standard item 1: wave >= 2 with two towers, one upgraded, monsters on the road."""
-    await until(a, "snap")
+    await snap_where(a, lambda s: s["pausedBy"] != "loading")  # the page has said `loaded`
     game = mm.gs.get(sid).data["game"]
     game.debug_start(3, 5000)  # straight to wave 3 with gold (the debug start: only before the first wave)
     for _ in range(2):

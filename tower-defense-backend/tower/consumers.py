@@ -13,12 +13,14 @@ draw the same state (docs/tower-defense-design.md, "Watchers"). Only the player 
   {"type": "speed", "speed": 1|2|4}        fast forward (more of the same game steps per tick)
   {"type": "concede"}                      give up: the game ends at once
   {"type": "play_again"}                   after game over
+  {"type": "loaded"}                       the page has loaded the game: a new game's clock starts (sim.paused_by_loading)
 Server messages: hello (map + rules, once), snap (every ~100 ms), error (to the sender), redirect (Play again).
 If the player disconnects the game pauses until they come back.
 """
 import asyncio
 import json
 import logging
+import time
 from urllib.parse import parse_qs
 
 from asgiref.sync import sync_to_async
@@ -85,6 +87,8 @@ async def run_session(sid: str) -> None:
             session = gs.get(sid)
             if not session or session.data.get("game") is not game:
                 return
+            if game.loading_timed_out(time.monotonic()):
+                game.loaded()
             advance(game, dt)
             tick += 1
             if game.level != saved_level:  # a wave was cleared: save progress (people often just close the tab)
@@ -183,6 +187,7 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
             if session.state == "waiting":
                 gs.lock_roster(sid)
                 gs.mark_started(sid)
+                game.hold_for_loading(time.monotonic())  # nothing moves until the page has loaded the game
             game.player_name = self.seat.name
             game.paused_by_disconnect = False
         else:
@@ -255,6 +260,9 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
                 game.set_speed(int(msg["speed"]))
             elif kind == "concede":
                 game.concede()
+            elif kind == "loaded":
+                if game.paused_by_loading:
+                    game.loaded()
             elif kind == "play_again":
                 await self._play_again(session)
             elif kind == "ping":

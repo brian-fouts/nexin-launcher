@@ -98,7 +98,7 @@ describe("low and full: the clapper and the cork are gone (docs/art/sounds-game-
   it("every game starts on the war drum; CtF power-ups play the powder flare", () => {
     const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8");
     const flintlock = readFileSync(new URL("./flintlock.ts", import.meta.url), "utf8");
-    expect(main).toMatch(/prevPhase === "starting"\) play\("start_drum"/);
+    expect(main).toMatch(/prevPhase === "loading" \|\| prevPhase === "starting"\)\) play\("start_drum"/); // when the clock starts (loading gate)
     expect(flintlock).toMatch(/e\.k === "power"\) \{ play\("powder_flare"/);
     for (const n of ["start_drum", "powder_flare", "magic", "flag_return", "heal", "anvil"]) {
       expect(loaded(n), n).toBe(true);

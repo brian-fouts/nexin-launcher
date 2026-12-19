@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STARTING_TEXT, keptRoom, launcherUrl, overlayFor } from "./roomState";
+import { LOADING_TEXT, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor } from "./roomState";
 
 describe("game page phases (no in-game lobby, matchmaker-spec §13)", () => {
   it("starting shows the Starting... loading state, playing shows nothing, ended the game-over card", () => {
@@ -20,5 +20,14 @@ describe("game page phases (no in-game lobby, matchmaker-spec §13)", () => {
   it("the launcher sits next to the arcade", () => {
     expect(launcherUrl("arcade.loki-console.com")).toBe("https://matchmaker.loki-console.com/");
     expect(launcherUrl("localhost:5300")).toBe("https://matchmaker.loki-console.com/");
+  });
+  it("loading covers the game with Loading... and names who it still waits for (owner 2026-12-20)", () => {
+    expect(overlayFor("loading")).toBe("loading");
+    expect(LOADING_TEXT).toBe("Loading...");
+    const room = { players: [{ name: "A" }, { name: "B", loading: true }, { name: "C", loading: true }] };
+    expect(loadingNote(room, false)).toBe("Waiting for B, C to finish loading.");
+    expect(loadingNote(room, true)).toBe("You're ready. Waiting for B, C to finish loading.");
+    expect(loadingNote({ players: [{ name: "A" }] }, true)).toBe("Everyone has loaded. Starting...");
+    expect(loadingNote(null, false)).toBe("");
   });
 });

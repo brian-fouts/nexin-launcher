@@ -1126,3 +1126,24 @@ def test_the_player_sets_a_towers_target_priority():
     assert {w["target"] for w in t.weapons} == {behind.id}
     assert any(e.get("do") == "priority" for e in g.playlog)
 
+
+
+def test_a_new_game_holds_until_loaded_or_a_minute_passes():
+    """Owner 2026-12-20: "no one starts until everyone has finished loading" (consumers.py sends `loaded`)."""
+    g = game()
+    g.hold_for_loading(100.0)
+    run(g, 5)
+    assert g.t == 0 and g.paused and g.snapshot([])["pausedBy"] == "loading"
+    assert not g.loading_timed_out(100.0 + g.LOADING_SECONDS - 0.1)
+    assert g.loading_timed_out(100.0 + g.LOADING_SECONDS)
+    g.loaded()
+    run(g, 1)
+    assert g.t > 0 and not g.paused
+
+
+def test_a_started_game_is_never_held_for_loading():
+    g = game()
+    g.start_now()
+    run(g, 1)
+    g.hold_for_loading(0.0)
+    assert not g.paused

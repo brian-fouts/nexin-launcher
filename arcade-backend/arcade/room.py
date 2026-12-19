@@ -4,15 +4,17 @@ methods never await, so no locks are needed. Matchmaker calls go to threads.
 No lobby here (owner 2026-12-13: "every game that has a multiplayer aspect will be resolved in the lobby"): seats, bots
 and inviting all happen in the launcher lobby (docs/matchmaker-spec.md §13), which launches the session with its
 lineup. The Room builds the game from that lineup at once and shows "Starting..." until every rostered human has
-connected (at most STARTING_SECONDS), then plays. Non-roster-locked games (the co-op mazes, Bounty Hunters) open the
+connected (at most STARTING_SECONDS), then "Loading...": the game is built and sent, its clock frozen, until every
+connected player's browser says it has loaded the game (`loaded`; at most LOADING_SECONDS), then plays (owner
+2026-12-20: "no one starts until everyone has finished loading", every game). Non-roster-locked games (the co-op mazes, Bounty Hunters) open the
 same lobby (feedback 2026-12-17 step 3) and still take players mid-game, up to their seats; launched by an older
 matchmaker without a lineup they play as soon as the first player arrives.
 
 Protocol (JSON over /ws/arcade/<slug>/?ticket=…&session_id=…)
-  client -> server: input {...game specific...} | rematch | ping
+  client -> server: input {...game specific...} | loaded | rematch | ping
   server -> client: hello {you, game, name} | state {phase, room, g, fx} | error {message, fatal}
                     | redirect {url}
-  phase: starting | playing | ended
+  phase: starting | loading | playing | ended
 
 Player ids: browsers never see identity ids. Each human gets a per-room ordinal ("p1", "p2", ...: Room.ords) and the
 game only ever knows that ordinal, so `you.id`, room players, game views and effects all carry ordinals. Identity ids
@@ -33,6 +35,7 @@ match_log = logging.getLogger("arcade.matchlog")
 ROOMS: dict = {}
 ABANDON_SECONDS = 90  # a started game with no human connected for this long ends as "game abandoned"
 STARTING_SECONDS = 10.0  # "Starting..." waits at most this long for the lineup's humans, then plays (CTO F3)
+LOADING_SECONDS = 60.0  # "Loading..." waits at most this long for slow browsers, then plays (a stuck one can't hold all)
 NO_SHOW_SECONDS = 60.0  # nobody of the lineup came: "game abandoned" and the room stops (CTO F3; SDK NO_SHOW_TIMEOUT)
 STOP_AFTER_END_SECONDS = 900
 ABANDONED = "game abandoned"
@@ -47,7 +50,7 @@ def get_room(spec: catalog.GameSpec, session, server) -> "Room":
 
 
 class Room:
-    def __init__(self, spec, session, server, clock=time.monotonic, rng=None):
+    def __init__(self, spec, session, server, clock=time.monotonic, rng=None, load_gate=True):
         self.spec = spec
         self.session = session
         self.server = server  # nexin GameServer
@@ -59,7 +62,10 @@ class Room:
         self.names: dict = {}
         self.ever: set = set()  # humans who have connected at least once (lineup no-shows are the rest)
         self.watched = False  # a bot-only lineup ("Watch bots"): its creator has come to watch
-        self.phase = "starting"  # starting | playing | ended
+        self.phase = "starting"  # starting | loading | playing | ended
+        self.load_gate = load_gate  # False: play as soon as the game is built (unit tests of game rules only)
+        self.loaded: set = set()  # sockets whose browser has loaded the game (Loading...)
+        self.loading_since = None
         self.result = None
         self.rematch = None
         self.completed = False
@@ -150,7 +156,7 @@ class Room:
         return max(0, min(n, getattr(self.game, "MAX_BOTS", 7)))
 
     def _play(self):
-        """Starting -> playing. Lineup seats whose player never came are played by a bot until they connect (team
+        """Starting -> loading (-> playing once everyone has loaded: _go). Lineup seats whose player never came are played by a bot until they connect (team
         games, game-designer 3: Game.stand_in); elsewhere they are disconnected seats."""
         if not self.lineup:
             for _ in range(self._open_bots()):
@@ -161,11 +167,30 @@ class Room:
                 if pid in self.game.names and pid not in self.humans_connected():
                     self.game.stand_in(pid, True)
         self.game.begin()
-        self.phase = "playing"
+        self.phase = "loading"
+        self.loading_since = self.clock()
         self.dirty = True
         self.view_sent.clear()
         if not self.lineup:  # a lineup session is born in progress (SDK handle_control)
             self._later(self.server.mark_started, self.session.session_id)
+        if not self.load_gate or self._all_loaded():
+            self._go()
+
+    def _go(self):
+        """Loading -> playing: the game clock runs."""
+        self.phase = "playing"
+        self.dirty = True
+
+    def _still_loading(self) -> list:
+        """Ordinals of the connected players whose browser hasn't loaded the game yet (any of their sockets will do)."""
+        done = {self.ords.get(s.identity_id) for c, s in self.sockets.items() if c in self.loaded and s.role == "player"}
+        return [p for p in dict.fromkeys(self.humans_connected()) if p not in done]
+
+    def _all_loaded(self) -> bool:
+        """Everyone connected has loaded. A bot-only lineup waits for a watcher to load; with nobody here it waits."""
+        if self.watch_bots():
+            return any(c in self.loaded for c, s in self.sockets.items() if s.role == "watcher")
+        return bool(self.humans_connected()) and not self._still_loading()
 
     def drop_ins(self) -> bool:
         """Players not in the lineup may join mid-game: every non-roster-locked game (with or without a lineup), and
@@ -224,6 +249,7 @@ class Room:
         self.static_at.pop(consumer, None)
         self.view_sent.pop(consumer, None)
         self.room_sent.pop(consumer, None)
+        self.loaded.discard(consumer)
         if not seat:
             return
         pid = self.ords.get(seat.identity_id)
@@ -248,7 +274,13 @@ class Room:
             return
         kind = msg.get("type")
         me = self.ords.get(seat.identity_id)
-        if kind == "input":
+        if kind == "loaded":
+            if consumer not in self.loaded:
+                self.loaded.add(consumer)
+                self.dirty = True
+                if self.phase == "loading" and self._all_loaded():
+                    self._go()
+        elif kind == "input":
             if self.phase == "playing" and seat.role == "player" and me in self.game.names:
                 self.game.command(me, msg)
         elif kind == "rematch":
@@ -316,8 +348,9 @@ class Room:
         """Who is here and how it ended: the players (lineup or drop-ins), watchers, the rematch offer, the result and
         the game's own end-of-game stats. No seats, host or bots to manage: that was the launcher lobby."""
         connected = set(self.humans_connected())
-        return {"players": [{"id": p, "name": self.names.get(p, "Player"), "connected": p in connected}
-                            for p in self.order],
+        loading = set(self._still_loading()) if self.phase == "loading" else set()
+        return {"players": [{"id": p, "name": self.names.get(p, "Player"), "connected": p in connected,
+                             **({"loading": True} if p in loading else {})} for p in self.order],
                 "watchers": sorted(s.name for s in self.sockets.values() if s.role == "watcher"),
                 "rematch": self.rematch and {"from": self.rematch["from"], "names": self.rematch["names"]},
                 "result": self.result,
@@ -411,6 +444,8 @@ class Room:
     def housekeep(self) -> bool:
         """Once per loop turn: start when ready, abandon empty or no-show rooms. True = stop the loop now."""
         now = self.clock()
+        if self.phase == "loading" and (self._all_loaded() or now - self.loading_since >= LOADING_SECONDS):
+            self._go()  # someone left mid-load, or a browser is stuck: the others don't wait forever
         if self.phase == "starting":
             if self._ready():
                 self._play()

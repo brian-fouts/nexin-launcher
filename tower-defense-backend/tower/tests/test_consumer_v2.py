@@ -57,11 +57,14 @@ def new_session(mm):
     return body["session_id"]
 
 
-async def connect(ticket, sid):
+async def connect(ticket, sid, load=True):
+    """A page that has loaded the game (it says `loaded`, as the browser does: owner 2026-12-20 loading gate)."""
     from config.asgi import application
     c = WebsocketCommunicator(application, f"/ws/tower-defense/?ticket={ticket}&session_id={sid}",
                               headers=[(b"origin", b"https://towerdefense.loki-console.com")])
     assert (await c.connect())[0]
+    if load:
+        await c.send_json_to({"type": "loaded"})
     return c
 
 
@@ -187,7 +190,7 @@ def test_bad_ticket_refused(mm):
     sid = new_session(mm)
 
     async def go():
-        c = await connect("forged", sid)
+        c = await connect("forged", sid, load=False)
         assert (await until(c, "error"))["message"]
     asyncio.run(go())
 
@@ -265,6 +268,23 @@ def test_ping_is_answered_with_its_t_for_players_and_watchers(mm):
         for c, t in ((a, 5), (w, 6)):
             await c.send_json_to({"type": "ping", "t": t})
             assert await until(c, "pong") == {"type": "pong", "t": t}
+        for c in (a, w):
+            await c.disconnect()
+    asyncio.run(go())
+
+
+def test_a_new_game_waits_for_the_page_to_load(mm):
+    """Owner 2026-12-20: "no one starts until everyone has finished loading", every game."""
+    sid = new_session(mm)
+
+    async def go():
+        a = await connect(mm.ticket("A", sid), sid, load=False)
+        w = await connect(mm.ticket("W", sid, role="watcher"), sid)
+        s = await snap_where(w, lambda s: s["paused"])
+        assert s["pausedBy"] == "loading" and s["t"] == 0
+        assert (await snap_where(w, lambda s: True))["t"] == 0  # the countdown doesn't move
+        await a.send_json_to({"type": "loaded"})
+        await snap_where(w, lambda s: not s["paused"] and s["t"] > 0)
         for c in (a, w):
             await c.disconnect()
     asyncio.run(go())
