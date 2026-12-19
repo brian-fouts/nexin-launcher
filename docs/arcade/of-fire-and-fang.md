@@ -3461,8 +3461,13 @@ W5. **Wing attacks** (game-dev; arcade-backend arcade-frontend). `fang_vampire.p
       tiles on.
     - Look: an S3 vampire's row code is 13 (`VAMPIRE_S3_CODE`, row length unchanged; humans learn it only from rows
       they see). Client `modelName` -> `fang-vampire-s3` (preloaded in MODELS, FALLBACK `fang-vampire` until the file
-      is in); the actor is re-made once when the code changes (never per frame). `renderer.info` with 3 S3 vampires
-      waits for the S3 file (today it is the S1 model).
+      is in); the actor is re-made once when the code changes (never per frame).
+    - cto WC1: the S3 file (`fang-vampire-s3`) loads only in a match with the wings on (`modelsFor(wings)`: static
+      `wings` -> `scene.loadModels(true)`, AG6 15 MB first visit); without wings MODELS never names it.
+    - cto WC2 (Pi 5, lab-node-1, Python 3.13, the same code): T1 max load with the wings on and 3 L7 vampires kept on
+      villagers pressing strike and sweep every tick: tick median 6.35 ms (the same harness with the wings off 6.18 ms;
+      plain T1 4.77 ms), budget 10 ms. Test: `test_fang_wings.py` max-load tick (2x the Pi budget; wings vs off).
+    - cto WC3: renderer.info with 3 S3 vampires: see the next note (bench `&vamps=3&s3=3&villagers=12`).
     - Server (N15): strike = foe nearest within 2.2 m, sweep = every foe within 2.2 m and ±90° of facing; each 0.5 D
       (x0.5 starving, x0.85 on a sword via `hurt`), lands 0.5 s x f after the press; cooldowns 4 / 10 s x f from the
       press; no building damage; a reach-blocked foe is out of reach. Refusals (level, channelling, busy claws, no
@@ -3749,6 +3754,15 @@ AS6. **Art review** (art-director; -). Live in the Menagerie, motion not stills,
     (`isUrgent`: a moving row and drawn speed >= STRIDE.still); standing still, feed-rise plays its full 0.8 s even
     through a one-tick move flicker. (3) Menagerie victim: already fixed by 36963507 (one body through
     kneel -> feed -> rise, a fed body stays lying until a control).
+    **AS6 re-review fixes (game-dev, 2026-12-19, review dc669726):** (1) Game freeze at the drain: the drained copies
+    were compiled off the frame on plain-Mesh stand-ins, so the skinned body's own program (skinning on) still compiled
+    on the frame of the swap. Now `drainProbe` (fangBodies) compiles a skinned copy wearing the drained copies, once
+    per body kind (model, dyed or not, pool-lit or not) when its first actor is made (`warmDrain`, match load), the
+    neck stain's program with it; the swap at the drain then finds every program built. Bench: `fang-bench.mjs` with
+    `&villagers=12&drainAt=300` prints programs per second and the longest frame across the drain (numbers below).
+    (2) Menagerie victim snap at the rise: when the drink's end came before the rise and he stood > 0.3 m off, the
+    rise placed a fresh body (full colour, a few cm over). `feed-rise` now always continues the fed body, its drain
+    held (no more, no less) through the rise and after it.
 AS7. **cto review** (cto; -): budgets above on the build candidate (alloc and timing tests, CA8 numbers recorded).
 AS8. **Verify and ship** (verifier local -> deployer -> verifier live, one short pass; matchmaker-frontend,
     arcade-frontend). Move "Characters only move in natural ways" from `next` to `new` under the deploy date.

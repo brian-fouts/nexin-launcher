@@ -150,7 +150,9 @@ async function main() {
   const mean = (f) => Math.round(samples.reduce((a, x) => a + (f(x) ?? 0), 0) / samples.length);
   const o = [...fr].sort((a, b) => a - b);
   const r = { url, throttle, frames: fr.length, fps: Math.round(fr.length / secs * 10) / 10, p95: Math.round(o[Math.min(o.length - 1, Math.ceil(0.95 * o.length) - 1)] ?? 0),
-    calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0, shadow };
+    calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0, shadow,
+    models: await evalJs("window.__fangModels ? window.__fangModels() : null"), // WC3: which models loaded
+    programsBySec: samples.map((x) => x.programs), maxFrame: Math.round(o.at(-1) ?? 0) }; // AS6: no compile at a drain
   const checks = LIMITS.map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
   checks.push({ p: "B1", label: "page errors (console.error, exceptions)", value: errors.length, max: 0, ok: errors.length === 0 });
   if (pools) checks.push(...(probe ? poolChecks(decodePng(png), probe, Number(arg("side", 0))) : [{ p: "6a", label: "pool probe (bench page)", value: "missing", max: "-", ok: false }]));

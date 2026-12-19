@@ -22,7 +22,7 @@ import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/
 import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
-  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
+  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, modelsFor, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
   STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
@@ -30,7 +30,7 @@ import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
-import { BODY, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
+import { BODY, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { AnimFsm } from "../art/animGraph";
 import { animStep, deerGait, graphOf, isUrgent, playsOnce, viaGaps, wantOf, STEP } from "./fangAnim";
@@ -340,8 +340,16 @@ export class FangScene {
       this.casters++;
       this.status = "ready";
     });
-    for (const name of MODELS) this.loadModel(name);
+    this.loadModels(false);
     this.scene.add(this.beasts.group, this.drag.group);
+  }
+
+  /** The match's models (modelsFor): the base set at start; the S3 vampire once the static says the wings are on (cto
+   *  WC1). Loads each name once. */
+  loadModels(wings: boolean) { for (const name of modelsFor(wings)) this.loadModel(name); }
+  /** Each requested model's state (the bench harness, WC3: did the S3 vampire load?). */
+  modelStates(): Record<string, "loading" | "missing" | "ready"> {
+    return Object.fromEntries([...this.models].map(([k, m]) => [k, typeof m === "string" ? m : "ready"]));
   }
 
   private keep<T extends THREE.Object3D>(o: T, cast = true, parent: THREE.Object3D = this.scene): T {
@@ -692,7 +700,7 @@ export class FangScene {
   private actor(u: UnitRow): Actor | null {
     const had = this.actors.all.get(u.uid);
     if (had && u.kind === KIND.vampire && (u.code ?? u.kind) !== had.code) {
-      // N15: level 7 seen: the vampire is re-made in its S3 look (preloaded with MODELS, cloned once; never per frame)
+      // N15: level 7 seen: the vampire is re-made in its S3 look (preloaded by loadModels when the wings are on; never per frame)
       this.actors.drop(u.uid, (x) => this.forget(x));
     } else if (had && (u.code ?? u.kind) !== had.code) { // N17: a re-arm seen: the same actor shows the new prop (F2b, cto WC1)
       had.code = u.code ?? u.kind;
@@ -712,6 +720,7 @@ export class FangScene {
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
       const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, fsm: new AnimFsm(graphOf(u.kind)), gaps: viaGaps(graphOf(u.kind), (c) => m.clips.has(c)), gait: "walk", seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
       setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
+      if (u.kind !== KIND.vampire) this.warmDrain(`${name}|${dye ? 1 : 0}|${pools ? 1 : 0}`, root); // AS6: before any drain
       if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
         const bu: ScorchU = { uScorch: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>(), anchors: THREE.Object3D[] = [];
         const one = (x: THREE.Material) => {
@@ -779,9 +788,29 @@ export class FangScene {
     this.burnFx.emit(uid, b.pts, t, dt);
   }
 
+  /** AS6 re-review: the drained look's programs for each body kind (model, dyed or not, pool-lit or not), compiled off
+   *  the frame when its first actor is made (match load), so the first drain compiles no shader on the frame. The
+   *  warm copies are kept (their programs stay cached) and freed with the scene. */
+  private warmed = new Set<string>();
+  readonly warmProbes: THREE.Object3D[] = [];
+  private warmDrain(key: string, root: THREE.Object3D) {
+    if (this.warmed.has(key)) return;
+    this.warmed.add(key);
+    const u: DrainU = { uDrain: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>();
+    const probe = drainProbe(root, (x) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); this.owned.push(c); } return c; });
+    if (!this.warmProbes.length) { // the neck stain's program too (once: one material kind for every body)
+      const st = neckStain();
+      probe.add(st);
+      this.owned.push(st.geometry, st.material as THREE.Material);
+    }
+    this.warmProbes.push(probe);
+    this.renderer.compileAsync(probe, this.camera, this.scene).catch(() => {});
+  }
+
   /** Bodies (art 6.3): fed on = the drained look (desaturated, ashen) eased in plus the small neck stain; under a hide
    *  it sinks BODY.sink into the litter at BODY.sink / BODY.sinkS m/s. The drained copies are compiled off the frame
-   *  (compileAsync) before they are swapped in, so a body never hitches the frame (R4). */
+   *  (compileAsync) on a skinned copy before they are swapped in; their programs were built when the actor was made
+   *  (warmDrain), so a drain never compiles on the frame (R4, AS6 re-review). */
   private bodyLook(a: Actor, state: number, dt: number) {
     if (!a.body) {
       let neck: THREE.Object3D | undefined;
@@ -791,8 +820,7 @@ export class FangScene {
       const done = new Map<THREE.Material, THREE.Material>(), swaps: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
       const one = (x: THREE.Material) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); a.mats.push(c); } return c; };
       a.root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) swaps.push([me, Array.isArray(me.material) ? me.material.map(one) : one(me.material)]); });
-      const probe = new THREE.Group(); // the drained copies on stand-ins, compiled without touching the drawn body
-      swaps.forEach(([me, m]) => { const s = new THREE.Mesh(me.geometry, m); s.frustumCulled = false; probe.add(s); });
+      const probe = drainProbe(a.root, one); // a skinned copy: the drawn body's exact programs (warmDrain built them)
       stain.visible = false;
       stain.scale.divideScalar(a.root.scale.x || 1); // a child of the body (hidden with it), at world size
       a.root.add(stain);

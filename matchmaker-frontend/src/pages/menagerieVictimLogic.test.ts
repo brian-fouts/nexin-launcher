@@ -251,6 +251,35 @@ describe('step 4 review round 2: the reviewer\'s paths', () => {
   })
 })
 
+describe('AS6 re-review: the rise keeps the drained body', () => {
+  const neckOf = (v: VictimRig) => { v.object.updateMatrixWorld(true); return v.object.children.find((c) => c !== v.dragged)!.getObjectByName('mixamorigNeck')!.getWorldPosition(new THREE.Vector3()) }
+  const bonesOf = (v: VictimRig) => { const out: number[] = []; v.object.children.find((c) => c !== v.dragged)!.traverse((o) => { if ((o as THREE.Bone).isBone) out.push(...o.getWorldPosition(new THREE.Vector3()).toArray()) }); return out }
+  it('feed ends, he stands 0.5 m off, then rises: same colour, same place, every frame of the rise and after', () => {
+    const actor = figure(false), v = makeRig(false, { 'feed-kneel': 'feed', 'feed-rise': 'feed' })
+    const feed = new THREE.AnimationClip('feed', 1, [new THREE.VectorKeyframeTrack('mixamorigNeck.position', [0, 1], [0, 0, 0.3, 0, 0, 0.3])])
+    v.hide()
+    v.start('feed-kneel', 1, actor, feed)
+    for (let i = 0; i < 42; i++) v.update(1 / 60, actor)
+    v.end('feed-kneel'); v.update(1 / 60, actor)
+    v.start('feed', 2, actor, feed)
+    for (let i = 0; i < 120; i++) v.update(1 / 60, actor)
+    v.end('feed'); v.update(1 / 60, actor) // the drink's end first (the Menagerie's Run -> Feed -> Stand order)
+    const drained = v.drained, at = [...neckOf(v).toArray(), ...bonesOf(v)]
+    expect(drained).toBeGreaterThan(0.9)
+    actor.position.x += 0.5; actor.updateMatrixWorld(true) // his root drifted over the clip (past stillAt's 0.3 m)
+    v.start('feed-rise', 0.8, actor, feed)
+    for (let i = 0; i < 48; i++) {
+      v.update(1 / 60, actor)
+      expect(v.shown).toBe(true)
+      expect(v.drained).toBe(drained) // never back to full colour, and no more drain while he rises
+      ;[...neckOf(v).toArray(), ...bonesOf(v)].forEach((x, k) => expect(Math.abs(x - at[k])).toBeLessThan(1e-6))
+    }
+    v.end('feed-rise'); v.update(1 / 60, actor)
+    expect(v.drained).toBe(drained)
+    ;[...neckOf(v).toArray(), ...bonesOf(v)].forEach((x, k) => expect(Math.abs(x - at[k])).toBeLessThan(1e-6))
+  })
+})
+
 describe('step 4 review: no sink, no pop, no jump', () => {
   const lyingShape = (v: VictimRig) => { v.object.updateMatrixWorld(true); return v.object.children.find((c) => c !== v.dragged)!.getObjectByName('mixamorigNeck')!.getWorldPosition(new THREE.Vector3()) }
   it('let-go: the hands come down to the ground, the dragged body\'s lowest point stays >= -2 cm', () => {

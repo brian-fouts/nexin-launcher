@@ -120,6 +120,9 @@ export function contactOf(actor: THREE.Object3D, clip: THREE.AnimationClip, kind
   return best
 }
 
+/** The rise out of a feed (the vampire's graph): it ends a drink, never starts one. */
+const RISE = 'feed-rise'
+
 export class VictimRig {
   readonly object = new THREE.Group()
   private body = new THREE.Group()
@@ -230,7 +233,11 @@ export class VictimRig {
     }
     // kneel -> feed -> rise (and Feed again where he knelt): one body, placed once, its drain carried on (step 4 review:
     // it jumped 19 cm at the drink and back at the rise, and popped out after the rise)
-    if (k === 'feed' && was === 'feed' && this.placed && (wasActive || this.stillAt(actor))) { this.kneeling = button === 'feed-kneel'; return }
+    if (k === 'feed' && was === 'feed' && this.placed && (wasActive || this.stillAt(actor))) { this.kneeling = button === 'feed-kneel'; this.rising = button === RISE; return }
+    // the rise out of a feed is always the same body, whatever came between (AS6 re-review: the feed's end came first
+    // and he stood > 0.3 m off, so the rise placed a fresh body: full colour again and a few cm over, on its first frame)
+    if (k === 'feed' && was === 'feed' && this.placed && button === RISE) { this.kneeling = false; this.rising = true; return }
+    this.rising = false
     // Feed on a body he just let go of (Drag -> Feed: the graph drops it, then kneels): it stays where it fell, its
     // pose too, never placed again once seen (step 4 review round 2: it moved 42 cm two frames after it showed)
     if (k === 'feed' && was === 'drop' && this.placed && !this.held) {
@@ -251,6 +258,8 @@ export class VictimRig {
   private placedAt = { x: NaN, z: NaN }
   /** Kneeling to feed: the body is there, the drink (and the drain) not begun. */
   private kneeling = false
+  /** Rising from the feed: the drink is over, the body keeps the drain it had (no more, no less). */
+  private rising = false
   private stillAt(actor?: THREE.Object3D) {
     return !!actor && Math.hypot(actor.position.x - this.placedAt.x, actor.position.z - this.placedAt.z) <= 0.3
   }
@@ -350,7 +359,7 @@ export class VictimRig {
       this.clearLegs(actor, fwd, ct?.legs)
       this.base.copy(this.body.position)
     }
-    if (kind === 'feed' && this.show.active && !this.kneeling) this.fed += dt
+    if (kind === 'feed' && this.show.active && !this.kneeling && !this.rising) this.fed += dt
     if (kind === 'cover') this.body.position.y = this.base.y - sinkAt(this.t, this.len, this.depth)
     // the drained look over the first half of the feed (fresh at its start, fully drained, hands too, for the second
     // half the owner watches: round 3); a body never fed keeps its colours

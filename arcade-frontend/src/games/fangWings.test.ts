@@ -2,7 +2,7 @@
 // AnimFsm with the CLIP_FALLBACK stand-ins until W3b, the Q / G keys and tiles, and the lines in the HUD's slots.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { ACT_KEYS, FALLBACK, KIND, MODELS, STATE, VAMPIRE_S3_CODE, clipFor, clipOrFallback, kindOf, modelName, unitRows } from "./fangLogic";
+import { ACT_KEYS, FALLBACK, KIND, MODELS, STATE, modelsFor, VAMPIRE_S3_CODE, clipFor, clipOrFallback, kindOf, modelName, unitRows } from "./fangLogic";
 import { ORDER_KEYS } from "./fangVillage";
 import { FangHud, GUARD_TIP, PARRIED_HINT, WING_LINE, WING_TILES, parryLine, wingInfo, wingTiles } from "./fangHud";
 import { ACT_FRAME, VAMPIRE_ICON } from "./fangIcons";
@@ -22,11 +22,13 @@ describe("N15 W4: the S3 look", () => {
     expect([v1.kind, v1.code]).toEqual([KIND.vampire, undefined]);
   });
 
-  it("modelName: fang-vampire-s3 for code 13 (preloaded with MODELS), fang-vampire before; S3 falls back to the S1 file", () => {
+  it("modelName: fang-vampire-s3 for code 13 (loaded only with the wings on), fang-vampire before; S3 falls back to the S1 file", () => {
     expect(modelName(KIND.vampire, 5, 13)).toBe("fang-vampire-s3");
     expect(modelName(KIND.vampire, 5)).toBe("fang-vampire");
     expect(modelName(KIND.villager, 5, 13)).toBe("fang-worker-girl");
-    expect(MODELS).toContain("fang-vampire-s3");
+    expect(MODELS).not.toContain("fang-vampire-s3"); // cto WC1: not in a match without wings (AG6 15 MB)
+    expect(modelsFor(false)).toEqual(MODELS);
+    expect(modelsFor(true)).toEqual([...MODELS, "fang-vampire-s3"]);
     expect(FALLBACK["fang-vampire-s3"]).toBe("fang-vampire");
   });
 
@@ -34,6 +36,13 @@ describe("N15 W4: the S3 look", () => {
     const src = await read("./fangScene.ts");
     expect(src).toMatch(/u\.kind === KIND\.vampire && \(u\.code \?\? u\.kind\) !== had\.code\) \{[^}]*this\.actors\.drop\(u\.uid/);
     expect(src).toContain("this.modelFor(u.kind, u.uid, u.code)");
+    expect(src).toContain("this.loadModels(false);");
+    const game = await read("./fang.ts");
+    expect(game).toContain("if (stat.wings) scene.loadModels(true);");
+    const bench = await read("./fangBenchPage.ts"); // WC3's renderer.info scene: &s3=n S3 vampires, the wings on
+    expect(bench).toContain("i < s3 ? VAMPIRE_S3_CODE : 1");
+    expect(bench).toContain("...(s3 > 0 ? { wings: 1 } : {})");
+    expect(bench).toContain("k >= drainAt ? 35 : 1"); // AS6: &drainAt=k, the villagers drained from view k on
   });
 });
 

@@ -489,3 +489,49 @@ def test_the_view_carries_the_wing_tiles_only_with_the_wings_on():
     assert g.view("v0")["me"]["wings"][2] == 0  # claws busy: the guard tile greys
     g.wings = False
     assert "wings" not in g.view("v0")["me"] and "wings" not in g.static("v0")
+
+
+def test_max_load_tick_with_3_l7_vampires_pressing_the_wings_on_every_cooldown():
+    """cto W4 WC2: the T1 max load (12 bots thinking, night) with the wings on and 3 L7 vampires each kept 1.2 m west of
+    a villager, facing it, pressing strike and sweep every tick (a press lands whenever its cooldown is up). The timed
+    work is the presses + step(). Budget (T1): median <= 10 ms on a Pi 5, asserted at 2x. On the Mac (often loaded by
+    other sessions) the wings' own cost is checked against the same match with the wings off, runs interleaved."""
+    from arcade.tests.test_fang import max_load
+    from arcade.tests.timing import cpu_ms
+    import statistics
+
+    def run(wings):
+        g = max_load()
+        g.wings = wings
+        vs = [u for u in g._players() if u.kind == fang.VAMPIRE][:3]
+        for v in vs:
+            v.level, v.max = fvp.WING_LEVEL, g.vampire_max(fvp.WING_LEVEL)
+            v.hp = v.max
+        hits = [0]
+
+        def tick():
+            for v in vs:
+                hits[0] += g.wing_press(v, "wing") + g.wing_press(v, "sweep")
+            g.step(1 / g.TICK)
+        ms = []
+        for _ in range(40):
+            for v in vs:  # outside the timing: keep each vampire on a live villager (the presses always have a foe)
+                hs = [u for u in g.units.values() if u.alive and u.kind in (fang.VILLAGER, fang.SOLDIER)]
+                h = min(hs, key=lambda u: (u.x - v.x) ** 2 + (u.y - v.y) ** 2)
+                place(v, h.x - 1.2, h.y)
+                v.a = 0.0
+            ms.append(cpu_ms(tick))
+        return ms, hits[0], g
+    on, off = [], []
+    for _ in range(3):
+        on.append(run(True))
+        off.append(run(False))
+    med = statistics.median(min(c) for c in zip(*(r[0] for r in on)))
+    base = statistics.median(min(c) for c in zip(*(r[0] for r in off)))
+    hits, g = on[-1][1], on[-1][2]
+    print(f"\nfang wings max-load tick (3 L7 vampires pressing): median {med:.2f} ms (wings off {base:.2f} ms), "
+          f"good presses {hits}, units {len(g.units)}; budget Pi 10 ms")
+    assert g.phase == "night" and g.wings and off[-1][1] == 0
+    assert hits >= 3 * 2  # every vampire's strike and sweep landed at least once (the wing path ran)
+    assert med <= 20.0  # 2x the Pi budget
+    assert med <= base * 1.5 + 1.0  # the wings add little to the T1 tick (loose: a loaded Mac is noisy)

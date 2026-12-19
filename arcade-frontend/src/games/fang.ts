@@ -276,6 +276,7 @@ export default function fang(c: GameCtx): GameClient {
   let viewW = 1, viewH = 1;
   (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
   (window as any).__fangDrag = () => scene.drag.probe(); // F6: the drags in hand (review harness)
+  (window as any).__fangModels = () => scene.modelStates(); // WC3: the models' load states (bench harness)
   (window as any).__fangScreen = (x: number, y: number, up = 0) => { // pool bench: map -> page px (the screenshot's)
     const [sx, sy] = scene.screenOf(x, y, viewW, viewH, up), b = c.g2.canvas.getBoundingClientRect();
     return [b.left + (sx * b.width) / viewW, b.top + (sy * b.height) / viewH];
@@ -285,6 +286,7 @@ export default function fang(c: GameCtx): GameClient {
     state(g, fx, stat, now) {
       if (stat) {
         st = stat;
+        if (stat.wings) scene.loadModels(true); // cto WC1: the S3 vampire only in a match with the wings on (once)
         speed = stat.speed ?? speed;
         lights = stat.lights ?? [];
         rows = buildingRows(stat.buildings);

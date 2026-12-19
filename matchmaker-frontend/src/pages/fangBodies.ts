@@ -2,6 +2,7 @@
 // Menagerie's victim (menagerieVictim.ts) and the game's bodies (arcade-frontend/src/art/fangBodies.ts is a copy: edit
 // here, then copy; scripts/tests/test_shared_art.sh checks). No gore: no pool, spray or wound geometry.
 import * as THREE from 'three'
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 
 export const BODY = {
   /** drained (art-director round 2): skin and cloth ~60% toward ash (desaturated first, the texture's light and dark
@@ -52,6 +53,20 @@ export function drainedMaterial(m: THREE.Material, u: DrainU): THREE.Material {
   }
   t.customProgramCacheKey = () => key() + '|fang-drain'
   return t
+}
+
+/** A skinned copy of `root` (bones and all) wearing `one(material)` on every mesh, never culled. compileAsync on it
+ *  builds the very programs the drawn body will use (skinning, dye, pools, the drain), without touching that body:
+ *  the AS6 freeze was a plain-Mesh stand-in, whose program lacked skinning, so the real one compiled on the frame. */
+export function drainProbe(root: THREE.Object3D, one: (m: THREE.Material) => THREE.Material): THREE.Object3D {
+  const p = SkeletonUtils.clone(root)
+  p.traverse((o) => {
+    const me = o as THREE.Mesh
+    if (!me.isMesh) return
+    me.material = Array.isArray(me.material) ? me.material.map(one) : one(me.material)
+    me.frustumCulled = false
+  })
+  return p
 }
 
 /** Every mesh under `root` on drained copies driven by one uniform (made once per body set). */

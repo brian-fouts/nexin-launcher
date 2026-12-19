@@ -510,9 +510,11 @@ export const MODEL: Record<number, string> = {
 };
 /** N15: the vampire's winged look at level 7-8 (row code VAMPIRE_S3_CODE); fang-vampire until its file is in. */
 export const VAMPIRE_S3_MODEL = "fang-vampire-s3";
-/** Every model the game loads (MODEL, the second worker, the S3 vampire): all before the first frame, so the S3 swap
- *  at level 7 never waits on a download. */
-export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl", VAMPIRE_S3_MODEL])];
+/** Every model the game loads in any match (MODEL and the second worker): all before the first frame. */
+export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl"])];
+/** The models a match loads (cto W4 WC1, AG6 15 MB first visit): the S3 vampire only in a match with the wings on
+ *  (static `wings`), preloaded then at match start so the level 7 swap never waits on a download. */
+export const modelsFor = (wings: boolean): string[] => (wings ? [...MODELS, VAMPIRE_S3_MODEL] : MODELS);
 /** The model one unit wears: workers alternate man / girl by uid (a mixed village, art 5.7). Soldiers of every weapon
  *  wear the one `fang-soldier` (F2b): the weapon is a prop bone shown by setWeapon, never another model. A vampire
  *  whose row code is VAMPIRE_S3_CODE wears the S3 look (N15). */

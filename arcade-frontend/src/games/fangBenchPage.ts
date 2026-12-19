@@ -6,6 +6,7 @@ import fang from "./fang";
 import { unlock } from "../audio";
 import { DAY_S } from "./fangSun";
 import { MAP } from "./fangScene";
+import { VAMPIRE_S3_CODE } from "./fangLogic";
 
 export function benchPage(app: HTMLElement) {
   document.title = "Of Fire and Fang bench";
@@ -17,6 +18,10 @@ export function benchPage(app: HTMLElement) {
   // &burn=n (step 11 tasks 4 and 8): the first n vampires stand in the sun on a 6 m ring round you, burning (s grows
   // from 0, so the column builds to full in BURN.fullS), the rest keep the 18 m ring
   const burnN = Number(q.get("burn") ?? 0); // &vamps=0: no enemy vampires sent (a hidden one is never in a human's view)
+  // &s3=n (cto W4 WC3): the first n vampires at level 7 (row code VAMPIRE_S3_CODE, the winged S3 look), the wings on
+  const s3 = Number(q.get("s3") ?? 0);
+  // &drainAt=k (AS6 re-review): the villagers lie drained from view k on (10 a second): programs must not grow there
+  const drainAt = Number(q.get("drainAt") ?? Infinity);
   const beasts = Number(q.get("beasts") ?? 0); // &beasts=n: n creatures (bear, boar, wolf) roaming 8-40 m round you (RV4 B1)
   const phase = q.get("phase") ?? "night";
   const [ox, oy] = (q.get("at") ?? "0,-6").split(",").map(Number); // &at=dx,dy: you, from the village centre (m)
@@ -67,7 +72,7 @@ export function benchPage(app: HTMLElement) {
   const cost = { wall: { wood: 10 }, gate: { wood: 25 }, tower: { wood: 30, stone: 10 }, torch: { wood: 3 }, brazier: { wood: 8, stone: 4 },
     bell: { wood: 15, stone: 5 }, storehouse: { wood: 20 } };
   const stat = { map_id: MAP.id, teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10,
-    cost, upgrade: { wall: [15, 900], gate: [30, 1200] }, settler: { food: 20, water: 10 }, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]] };
+    cost, upgrade: { wall: [15, 900], gate: [30, 1200] }, settler: { food: 20, water: 10 }, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]], ...(s3 > 0 ? { wings: 1 } : {}) };
   // &drag=<kind>: F6, a vampire ~10 m from you dragging a body of that kind (&dragUid=<uid>: the worker man / girl by
   // uid parity) round a 14 s script: 5 s backward at 1.0 m/s turning 90 degrees, 2 s hold, 1.5 s turning on the spot,
   // then the let-go (cover, or a drop on odd cycles) and 3.5 s lying before it starts again (G8 CA8 + the review).
@@ -94,7 +99,7 @@ export function benchPage(app: HTMLElement) {
     for (let i = 0; i < vamps; i++) {
       const a = k / 30 + i, near = i < burnN, b = (i / Math.max(1, burnN)) * 6.283 + 0.6;
       const x = near ? mx + Math.cos(b) * 6 : vx + Math.cos(a) * 18, y = near ? my + Math.sin(b) * 6 : vy + Math.sin(a) * 18;
-      u.push(10 + i, 1, Math.round(x * 10), Math.round(y * 10), near ? 270 : (a * 57) % 360 | 0, 1, 100);
+      u.push(10 + i, i < s3 ? VAMPIRE_S3_CODE : 1, Math.round(x * 10), Math.round(y * 10), near ? 270 : (a * 57) % 360 | 0, 1, 100);
     }
     const sun: number[] = [];
     for (let i = 0; i < Math.min(burnN, vamps); i++) sun.push(10 + i, k);
@@ -103,7 +108,7 @@ export function benchPage(app: HTMLElement) {
       u.push(30, 2, Math.round((lights[0][0] - 0.9) * 10), Math.round((lights[0][1] - 0.4) * 10), 0, 1, 100); // a villager at the post
       u.push(31, 1, Math.round((lights[0][0] - 9.6) * 10), Math.round(lights[0][1] * 10), 90, 1, 100); // a vampire at 9.6 m
     }
-    for (let i = 0; i < villagers; i++) { const a = i / villagers * 6.283 + k / 200; u.push(40 + i, 2, Math.round((mx + Math.cos(a) * 5) * 10), Math.round((my + Math.sin(a) * 5) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
+    for (let i = 0; i < villagers; i++) { const a = i / villagers * 6.283 + k / 200; u.push(40 + i, 2, Math.round((mx + Math.cos(a) * 5) * 10), Math.round((my + Math.sin(a) * 5) * 10), (a * 57 + 90) % 360 | 0, k >= drainAt ? 35 : 1, 100); }
     for (let i = 0; i < 30; i++) { const hx = MAP.herds[i % 3].x, hy = MAP.herds[i % 3].y; u.push(100 + i, 4 + (i % 2), Math.round((hx + (i % 5) * 2.5) * 10), Math.round((hy + Math.floor(i / 5) * 2) * 10), (i * 40) % 360, i % 3 === 0 ? 1 : 3, 100); }
     for (let i = 0; i < beasts; i++) { const a = i / beasts * 6.283 + k / 150, r = 8 + (i * 7) % 33; u.push(200 + i, 7 + (i % 3), Math.round((mx + Math.cos(a) * r) * 10), Math.round((my + Math.sin(a) * r) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
     const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
