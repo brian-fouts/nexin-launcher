@@ -1921,8 +1921,37 @@ Evidence: motion2 side/front/game strips, r2/v14-face.png, r2/v14-body.png, r2/f
 | `fang-soldier-pike` | pike ~3.4 m: ash shaft, leaf-shaped iron head with langets (longer than today's spear, still fits the game camera) | upright in the right fist, butt on the ground at idle, sloped forward ~15° on the move | **two-handed thrust with long reach**: the tip reaches ≥ 2.7 m from his centre along the shaft line, rear hand at the butt third, front foot steps in |
 
 - No variant carries a second weapon: no slung bow on the melee men, no knife or sword on the bowman.
-- One GLB per variant: the body plus its prop merged into one primitive and one material, with the shared atlas.
-  The prop UVs go into the free atlas space (the spear and the second bow are gone).
+- ~~One GLB per variant~~ **Replaced 2026-12-19 to fit the CTO's WC1 (docs/tech/of-fire-and-fang.md "WP: soldier
+  weapons"; four ~480 KB files broke the ≤ 0.5 MB first-visit limit). One file, four props:**
+  - **One GLB, `fang-soldier`:** the F2a-R body plus all four props (bow + quiver, sword + scabbard, war axe, pike),
+    merged into the one skinned primitive. One material, the shared atlas; prop UVs go in the free atlas space, with
+    no new texture.
+  - **Props:** each prop is weighted 100% to its own bone, `prop_bow`, `prop_sword`, `prop_axe` and `prop_pike`,
+    each parented to its hand bone (the quiver and scabbard ride `prop_bow`/`prop_sword`). **No clip keys a `prop_*`
+    bone.**
+  - **Showing the weapon:** the client sets the four prop bones' scale once per soldier, at spawn and when row[1]
+    changes: 1 for the soldier's weapon, 0 for the rest. The mixer never overwrites them, because no clip keys them.
+    That is the WC1 "prop visibility toggle": no clone and no extra draw call.
+  - **Clips, shared in the one file:**
+    - per weapon: `idle_<w>`, `walk_<w>`, `run_<w>`, `attack_<w>` (w = bow, sword, axe, pike), plus `guard_sword`;
+    - weapon-neutral: `hit` and `die`;
+    - `attack_bow` is today's shoot clip (`SHOOT_CLIP_S` 2.07 s, loose 1.43 s).
+    - If the file is over budget, sword and axe may share `walk`/`run` as `walk_melee`/`run_melee` (both one-handed,
+      head down at the thigh). Report it.
+  - **Budget (WC1):**
+    - the merged primitive ≤ 4,000 tris at game LOD with all four props in it;
+    - each prop ≤ 400 tris (bow + quiver together ≤ 400; pike shaft 6-sided);
+    - ≤ 65 joints including the 4 prop bones;
+    - **`fang-soldier` game GLB grows ≤ 0.5 MB over the current `fang-soldier` file.** Print both sizes.
+    - Fallback only if the 4,000-tri cap cannot be met: the body without props in `fang-soldier`, plus one
+      `fang-soldier-props` GLB drawn as one InstancedMesh per weapon kind (≤ 4 calls in total). Report it and ask the
+      game-dev before using it.
+  - **Client hook:**
+    - `WEAPON_MODEL` maps all four codes to the same model: `{6: "fang-soldier", 10: "fang-soldier",
+      11: "fang-soldier", 12: "fang-soldier"}`. Simpler still: drop the map and keep `MODEL[KIND.soldier]`.
+    - The weapon picks the prop-bone scales (`prop_<w>`) and the clip names (`<clip>_<w>`, then `hit`/`die`).
+    - Clip fallback: `<clip>_<w>` → `<clip>_bow` → `<clip>`.
+    - Weapon codes: 6 bow, 10 sword, 11 axe, 12 pike.
 
 **Clips (each variant):** idle, walk, run, attack (per weapon), hit, die; the sword also gets `guard`.
 - idle and walk come from the F2a-R clips: Mixamo Idle Breathing and Standard Walk at native speed. Re-key only the
@@ -1990,7 +2019,8 @@ Evidence: motion2 side/front/game strips, r2/v14-face.png, r2/v14-body.png, r2/f
   Man clips) and any CC0 texture on the props.
 
 **Budgets:**
-- per variant game LOD ≤ 3,500 tris incl. the prop (art-check GAME), 1 primitive, 1 material, ≤ 65 joints, 256 px
+- (superseded by the WC1 block above: one file, ≤ 4,000 tris with all four props, ≤ 0.5 MB growth) 1 primitive,
+  1 material, ≤ 65 joints, 256 px
 - ≤ 4 influences; CA5 keys ≤ 30/s; GLB ≤ 1.5x
 - **CA8 measure (≤ 1 min, in the Built note):** `renderer.info` plus a 10 s mixer/skinning timing at the B1 scene
   (night village, 12 actors, 4x CPU throttle, a mix of all four variants): calls ≤ 120, tris ≤ 400k, textures
