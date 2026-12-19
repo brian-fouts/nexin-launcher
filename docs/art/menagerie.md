@@ -2424,3 +2424,50 @@ shoulder), so hiding it is right; the painted chest strap stays and reads as a b
    test_shared_art.sh failures are Castle Squabble files from other sessions.
 6. PASS: credits read "walk, gallop, rear and kick, hit and fall made in code; bow and quiver removed".
 Motion is unchanged from earlier reviews (no clip math changed), so no owner motion check is needed for this step.
+
+## Boar lying head, Lie vs Sleep, archer's arrows visible (owner 2026-12-19)
+
+Owner: "boar laying down tilts its head in a weird direction. lie and sleep look identical. the archer is in review
+because of arrows.. but arrows are not drawn on the menagerie"
+
+**Goal.** The boar lies with a natural head, Lie and Sleep read as two different rests, and the Menagerie archer's
+arrow (flagged for review since the Shroom World step 8 arrow) can actually be seen and judged.
+
+**Owner answers so far:** none needed (defaults below; the owner judges live).
+
+### What the code does today (origin/main b3107f82)
+- Lie and Sleep share one body (`fangBeastClips.ts` `lieOnSide`: both re-posed on the side, roll 1.42, head roll
+  1.3); Sleep only keeps the library's eyelids, breathing, ears and tail, which hardly show at Menagerie distance.
+  `LIE_HEAD.boar` is empty (bear and wolf got their own head fixes), so the boar's head takes the generic roll.
+- The archer's arrow (`menagerieProps.ts` `updateArrow`, shared `arrowProp.ts`, identical to arcade's copy) exists
+  only during the Shoot clip from 0.95 s, never at idle. The `shoot`/`volley` warp runs 2.5-4.3 s at 9x, so the
+  arrow is in her hands about 0.6 s real time, then leaves at 42 m/s and lands ~20 m away, out of view. Feathers are
+  9 mm tall. No test covers the Menagerie arrow (menagerieProps.test.ts has none).
+
+### Steps
+1. **game-dev, matchmaker-frontend: the archer's arrow can be seen.** One short local harness run (muted, side
+   camera, Shoot and Volley) to confirm the cause above or find a real one (arrow never created, hand bones missing
+   in the LOD the Menagerie loads); fix it. Then: hold at full draw at least 0.8 s real time (retune the 9x warp
+   segment); a loosed arrow lands and sticks in the ground in camera view (about 8 m ahead), stays until the next
+   Shoot or Volley (Volley: its four arrows). No new markers or effects. `arrowProp.ts` unchanged.
+   Tests: PropRig with a fake two-hand rig: arrow exists from `appear` to release at the nock, is loosed once, and
+   sticks within the view radius; full-draw hold >= 0.8 s from the warp; stuck arrows cleared on the next shot.
+2. **art-director: brief for the boar's head and Lie vs Sleep.** Measure today's settled boar head (roll, pitch vs
+   spine) from side and game camera. Default target: Lie = resting belly down, torso on the ground (owner's bear
+   rule), head up, eyes open, ears moving; Sleep = flat on its side, head down along the spine, cheek on the
+   ground, snout level, eyes shut, slower deeper breathing. Applies to bear, boar and wolf (shared code); boar head
+   numbers in `LIE_HEAD.boar`. Getup from both stays valid (state machine).
+3. **artist, matchmaker-frontend + arcade-frontend: build step 2** in `fangBeastClips.ts` (both copies identical,
+   test_shared_art.sh). Tests: settled Lie and Sleep differ (torso roll, head height), boar head roll/pitch within
+   the brief's band, Sleep -> Get up and Lie -> Get up keep no ground penetration; update review flags in
+   `menagerieLogic.ts` to the new Lie / Sleep lines.
+4. **art-director: review** step 3 motion strips (2 views x Lie, Sleep, Lie -> Sleep, Get up; real time) and
+   step 1 archer frames. Fix rounds go back to the artist / game-dev.
+5. **game-dev: deploy** `scripts/deploy.sh matchmaker-frontend arcade-frontend`; move the two `next` items in
+   `updatesData.ts` to `new` under the deploy date. Review flags stay until the owner OKs.
+
+### Done means (live Menagerie)
+- `archer`: Shoot shows the arrow pulled, nocked, held at full draw about a second, loosed, and stuck in the ground
+  in view; Volley leaves four in view. Close up, feathers are grey-brown and barred, no red.
+- `fang-boar`: Lie and Sleep are clearly different at a glance; head lies naturally, no odd tilt; Get up from both.
+- `fang-bear`, `fang-wolf`: same Lie / Sleep split, no regression in Get up; Of Fire and Fang uses the same clips.
