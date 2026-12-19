@@ -26,39 +26,60 @@ Blinds going up (docs/art/sounds-level-anvil.md, owner 2026-12-19; replaced the 
     low end doubled under 300 Hz) under "clatter10" by SilverDubloons, https://freesound.org/people/SilverDubloons/sounds/817567/ (CC0, clay poker chips,
     from 0.30 s, at +20 ms, -6 dB): a rack set down on the felt and its chips settling. 60 Hz high-pass, 7 kHz low-pass, -22 LUFS.
 
+Pass B (docs/art/sounds-game-start.md, 2026-12-19; owner: "replace pretty much anything that is high pitched"): the
+high, thin, ticking and single-note sounds were rebuilt from Epidemic Sound effects (owner's subscription), cut, layered,
+pitched down and filtered by hand (no synthesis), mono 96 kbps; each file's sources and edits are in its per-file line.
+The old CC0 sources named above for those files are no longer used.
+
 Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
 only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
-  blinds_up.mp3: "hollow plastic box, dropped (2)" by Lemato and "clatter10" by SilverDubloons (Freesound), both CC0
-  chat.mp3: Kenney "Casino Audio" chip-lay-1, CC0
-  check.mp3: Kenney "Casino Audio" card-place-3, CC0
-  chips1.mp3: Kenney "Casino Audio" chips-stack-1, CC0
-  chips2.mp3: Kenney "Casino Audio" chips-stack-3, CC0
-  chipsbig.mp3: Kenney "Casino Audio" chips-handle-3, CC0
-  deal1.mp3: Kenney "Casino Audio" card-slide-1, CC0
-  deal2.mp3: Kenney "Casino Audio" card-slide-3, CC0
-  e_boing.mp3: BigSoundBank #2277, CC0 (harp cartoon boing)
+  blinds_up.mp3: Epidemic Sound (subscription)
+    "Objects, Book, Slam On Table, Pages Flap, Leather, Heavy, Hard 02" (8bdb2c89-34b9-49ad-87f4-f354772f591c): 3.60-4.40 s, low shelf +4 dB at 150 Hz; mixed, -23 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  chat.mp3: Epidemic Sound (subscription)
+    "Cloth, Flap, Flap, Blanket, Whoosh" (abbebdeb-4c88-494f-93cc-f8af838a84b6): 0.15-1.40 s; mixed, trimmed so the hit lands at the start, the earlier low body kept under it, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  check.mp3: Epidemic Sound (subscription)
+    "Doors, Knock, Hand, Hit, Wood" (889992e7-5c67-4d98-a71b-25da2bee6029): 0.00-0.60 s; mixed, -28 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  chips1.mp3: Epidemic Sound (subscription)
+    "Objects, Book, Books, Small Pile, Heavy, Down On Surface" (22466567-8dc5-4ca8-b822-c6063032f098): 0.00-0.70 s, pitched down 5 semitones; "Games, MIsc, Poker Chips, Stack, Big Chip In" (5d9a5b72-5b66-456b-83c1-3aa484477a8c): 5.60-5.75 s, pitched down 4 semitones, low-passed at 2500 Hz; "Games, MIsc, Poker Chips, Stack, Big Chip In" (5d9a5b72-5b66-456b-83c1-3aa484477a8c): 5.74-6.00 s, pitched down 6 semitones, low-passed at 2500 Hz, -7 dB, from 0.11 s; mixed, levelled to -28 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  chips2.mp3: Epidemic Sound (subscription)
+    "Objects, Book, Books, Small Pile, Heavy, Down On Surface" (22466567-8dc5-4ca8-b822-c6063032f098): 0.00-0.70 s, pitched down 4 semitones; "Games, MIsc, Poker Chips, Stack, Big Chip In" (5d9a5b72-5b66-456b-83c1-3aa484477a8c): 5.60-5.75 s, pitched down 2 semitones, low-passed at 2500 Hz; "Games, MIsc, Poker Chips, Stack, Big Chip In" (5d9a5b72-5b66-456b-83c1-3aa484477a8c): 5.74-6.00 s, pitched down 6 semitones, low-passed at 2500 Hz, -7 dB, from 0.11 s; mixed, levelled to -28 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  chipsbig.mp3: Epidemic Sound (subscription)
+    "Drawers, Wood, Chest Of Drawers, Empty, Open, Inside" (c307e5d4-55ac-45c3-8c73-c22e2c1c87d7): 0.00-0.75 s; "Games, Casino, Poker, Chips, Handling, Stacking, Flip" (0e042461-d67a-4d72-ad9a-4c5c8f105c79): 0.05-0.60 s, pitched down 4 semitones, low-passed at 2500 Hz, -3 dB, in at 0.02 s; mixed, -28 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  e_boing.mp3: Epidemic Sound (subscription)
+    "Wood, Impact, Thump, Hit, Hollow 01" (9ece20d3-5634-4302-834c-ff7c05f7196c): 0.00-1.03 s; mixed, trimmed so the hit lands at the start, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   e_burp.mp3: BigSoundBank #1707, CC0 (burp)
-  e_cheer.mp3: BigSoundBank #0020, CC0 (applause, 300 people)
-  e_clap.mp3: BigSoundBank #0812, CC0 (applause, 25-50 people)
+  e_cheer.mp3: Epidemic Sound (subscription)
+    "Crowds, Sport, Football, Stadium, Good Reaction, Perspective 2" (8617d7f3-d581-4909-baa8-0b5b2dde8327): 0.00-2.40 s, low-passed at 4800 Hz, low shelf +16 dB at 200 Hz; mixed, trimmed so the hit lands at the start, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  e_clap.mp3: Epidemic Sound (subscription)
+    "Crowds, Applause, Applause, Conference" (f7d743d3-28f4-491d-b223-cb264bf6e965): 0.00-2.00 s, pitched down 5 semitones, low-passed at 4200 Hz, low shelf +22 dB at 200 Hz; mixed, trimmed so the hit lands at the start, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   e_fart.mp3: BigSoundBank #0111, CC0 (flatulence)
   e_gasp.mp3: BigSoundBank #3534, CC0 (surprise exclamation)
-  e_gg.mp3: BigSoundBank #1926, CC0 (boxing bell)
-  e_kiss.mp3: BigSoundBank #2196, CC0 (kiss)
+  e_gg.mp3: Epidemic Sound (subscription)
+    "Sports, Gym, Boxing, Bag Punches, Medium Strong Punches, No Chain, Random Hits, Combo" (26bf1d4e-9777-4353-bbd3-a9ccbbb9146e): 5.45-5.95 s; mixed, -27 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  e_kiss.mp3: Epidemic Sound (subscription)
+    "Human, Kiss, Kissing" (579aa1ea-89d9-4d55-a079-abde8d03fab5): 0.10-0.65 s, pitched down 8 semitones, low-passed at 1400 Hz, low shelf +16 dB at 200 Hz; "Objects, Book, Books, Small Pile, Heavy, Down On Surface" (22466567-8dc5-4ca8-b822-c6063032f098): 0.00-0.39 s, pitched down 3 semitones, +5 dB; mixed, levelled to -27 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   e_laugh.mp3: BigSoundBank #2100, CC0 (delirious laughter)
-  e_moneyrain.mp3: BigSoundBank #0193, CC0 (coins falling)
-  e_rimshot.mp3: BigSoundBank #0433, CC0 (drum fill for a joke)
+  e_moneyrain.mp3: Epidemic Sound (subscription)
+    "Drawers, Wood, Chest Of Drawers, Empty, Open, Inside" (c307e5d4-55ac-45c3-8c73-c22e2c1c87d7): 0.00-0.75 s; "Objects, Coin, Money, Coins, Handful, Tip Into Metal Tin" (ad336761-3085-42e0-b506-2fd838b713ba): 0.05-0.95 s, pitched down 4 semitones, low-passed at 2500 Hz, -5 dB, from 0.08 s; mixed, trimmed so the hit lands at the start, levelled to -27 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  e_rimshot.mp3: Epidemic Sound (subscription)
+    "Cartoon, Impact, Cartoon Comic Expressions, Multiple Percussion" (36c5dabd-2a62-4cb1-b47a-b4fb64db5043): 0.00-1.15 s, low shelf +6 dB at 150 Hz; mixed, -18 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   e_trombone.mp3: "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0
-  flip.mp3: Kenney "Casino Audio" card-place-1, CC0
-  fold.mp3: Kenney "Casino Audio" card-shove-2, CC0
-  shuffle.mp3: Kenney "Casino Audio" card-shuffle, CC0
+  flip.mp3: Epidemic Sound (subscription)
+    "Games, Misc, Playing Cards, Pack, Unopened, Set Down On Wooden Table" (c5692875-ea47-4aca-8897-eb2226f1f6bc): 0.00-0.40 s, pitched down 3 semitones, low-passed at 2500 Hz; "Games, Misc, Playing Cards, Deck, Shuffle, Short, Few Cards 02" (23807ea6-2dd9-4187-98de-ad18d975cb4f): 1.40-1.65 s, pitched down 3 semitones, low-passed at 2500 Hz, -2 dB, in at 0.10 s; "Objects, Book, Books, Small Pile, Heavy, Down On Surface" (22466567-8dc5-4ca8-b822-c6063032f098): 0.00-0.39 s, pitched down 4 semitones, -8 dB, in at 0.10 s; mixed, -26 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  fold.mp3: Epidemic Sound (subscription)
+    "Games, Misc, Playing Cards, Deck, Shuffle, Short, Few Cards 02" (23807ea6-2dd9-4187-98de-ad18d975cb4f): 1.15-1.60 s, pitched down 3 semitones, low-passed at 2500 Hz, low shelf +8 dB at 180 Hz; "Objects, Book, Books, Small Pile, Heavy, Down On Surface" (22466567-8dc5-4ca8-b822-c6063032f098): 0.00-0.39 s, pitched down 3 semitones, -6 dB, in at 0.08 s; mixed, -28 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  shuffle.mp3: Epidemic Sound (subscription)
+    "Games, Misc, Playing Cards, Deck, Shuffle, Short, Few Cards 02" (23807ea6-2dd9-4187-98de-ad18d975cb4f): 0.10-0.85 s, pitched down 4 semitones, low-passed at 2500 Hz, low shelf +8 dB at 180 Hz; mixed, -27 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   t_clock.mp3: BigSoundBank #1567, CC0 (grandfather clock)
   t_crickets.mp3: BigSoundBank #1020, CC0 (field cricket)
   t_drumroll.mp3: BigSoundBank #2401, CC0 (snare drum roll)
-  t_foghorn.mp3: BigSoundBank #1048, CC0 (gas fog horn)
+  t_foghorn.mp3: Epidemic Sound (subscription)
+    "Boats, Horn, Ship, Ferry, Double, Close" (d70c3990-a7d3-4e61-a69a-724c4f0056ce): 0.10-2.10 s, pitched down 5 semitones, low-passed at 2500 Hz; mixed, -15 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   t_kazoo.mp3: "KazooA" by NoiseCollector, Wikimedia Commons, CC BY 3.0
   t_musicbox.mp3: BigSoundBank #1867, CC0 (music box)
   t_oogah.mp3: BigSoundBank #2541, CC0 (oogah horn)
   t_rooster.mp3: BigSoundBank #0104, CC0 (rooster)
   t_snore.mp3: BigSoundBank #0170, CC0 (snoring)
   t_yawn.mp3: BigSoundBank #1406, CC0 (yawn)
-  turn.mp3: BigSoundBank #1867, CC0 (one music-box note, C)
+  turn.mp3: Epidemic Sound (subscription)
+    "Objects, Furniture, Impact, Wood Table, Desk, Hit, Items On Top Rattle 03" (6443125f-c99b-4a1a-b7bb-ed9845e530ac): 0.00-0.80 s; "Fight, Impact, Head Slam Against Table, Heavy" (bcbe8d6c-22b2-4903-a77d-c13a8171a38d): 0.00-0.76 s, -6 dB; mixed, trimmed so the hit lands at the start, low-passed at 5316 Hz, levelled to -24 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)

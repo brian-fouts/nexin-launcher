@@ -12,10 +12,15 @@ const CLIPS = ("ff_bell ff_bow_loose ff_arrow_wood ff_arrow_body ff_arrow_ground
   + "ff_hurt ff_fall ff_burn ff_fire_catch ff_fire_loop ff_chop ff_stone ff_water ff_build ff_batter ff_wall_break "
   + "ff_bear ff_boar ff_wolf ff_deer ff_amb_day ff_amb_night ff_dawn ff_dusk ff_torch").split(" ");
 
+// + the Epidemic Sound files (pass B: ff_stone, ff_wall_break): never in git, deploy.sh copies them in (the catalogue
+// check makes sure they are there); CREDITS.txt marks them "Epidemic Sound (subscription)".
+const EPIDEMIC = [...readFileSync(new URL("CREDITS.txt", DIR), "utf8").matchAll(/^ {2}(ff_\w+)\.mp3: Epidemic Sound \(subscription\)$/gm)].map((m) => m[1]);
+
 describe("Fang sound files", () => {
   const files: string[] = readdirSync(DIR).filter((f: string) => f.startsWith("ff_"));
   it("has exactly the brief's clips as mono mp3 files", () => {
-    expect(files.sort()).toEqual(CLIPS.map((c) => c + ".mp3").sort());
+    expect(EPIDEMIC.sort()).toEqual(["ff_stone", "ff_wall_break"]);
+    expect([...files, ...EPIDEMIC.map((c) => c + ".mp3")].sort()).toEqual(CLIPS.map((c) => c + ".mp3").sort());
   });
   it("stays within 700 KB together", () => {
     const total = files.reduce((s: number, f: string) => s + statSync(new URL(f, DIR)).size, 0);
@@ -23,7 +28,7 @@ describe("Fang sound files", () => {
   });
   it("credits every clip with its Freesound CC0 source", () => {
     const credits = readFileSync(new URL("CREDITS.txt", DIR), "utf8");
-    for (const c of CLIPS) expect(credits).toMatch(new RegExp(`\\b${c}\\.mp3 \\([^)]*\\): "[^"]+" by \\S+, https://freesound\\.org/people/`));
+    for (const c of CLIPS.filter((c) => !EPIDEMIC.includes(c))) expect(credits).toMatch(new RegExp(`\\b${c}\\.mp3 \\([^)]*\\): "[^"]+" by \\S+, https://freesound\\.org/people/`));
     expect(credits).toMatch(/Of Fire and Fang \(ff_\*[\s\S]*CC0 1\.0/);
   });
   it("is not fetched by every game (not in the global FILES)", () => {
