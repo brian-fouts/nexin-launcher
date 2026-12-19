@@ -490,13 +490,12 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     for (const c of soldiers) {
       if (c.weapon === 'bow' || c.weapon === 'sword' || c.weapon === 'pike') expect(c.review, c.id).toBeUndefined() // owner OK 2026-12-19
       else expect(c.review!.length, c.id).toBeGreaterThan(0)
-      // sword and axe share walk (walk_melee: WC1 size); the sword runs on run_melee, the axe on its own carried run_axe (AD round 3)
-      const melee = c.weapon === 'sword' || c.weapon === 'axe'
-      for (const k of ['idle', 'walk', 'run', 'attack']) expect(clipsFang('fang-soldier'), c.id).toContain(`${k}_${(melee && k === 'walk') || (c.weapon === 'sword' && k === 'run') ? 'melee' : c.weapon}`)
+      // the sword walks and runs on the shared melee clips; the axe has its own carried walk and run (brief 12.4, AD round 3)
+      for (const k of ['idle', 'walk', 'run', 'attack']) expect(clipsFang('fang-soldier'), c.id).toContain(`${k}_${c.weapon === 'sword' && (k === 'walk' || k === 'run') ? 'melee' : c.weapon}`)
     }
     expect(clipsFang('fang-soldier')).toEqual(expect.arrayContaining(['hit', 'die', 'guard_sword']))
-    // owner 2026-12-19: a battle axe, not a wood axe; the pike thrust level from the hip (what the owner checks)
-    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-axe')!.review![0]).toBe('two-handed chop: wind-up over the shoulder, step in')
+    // feedback 13bef1b6: the double-bladed battle axe in both fists; the pike thrust level from the hip (what the owner checks)
+    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-axe')!.review).toEqual(['double-bladed battle axe', 'holds it the right way']) // 13bef1b6
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-pike')!.review).toBeUndefined() // owner OK 2026-12-19
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-sword')!.labels).toMatchObject({ guard: 'Guard' })
