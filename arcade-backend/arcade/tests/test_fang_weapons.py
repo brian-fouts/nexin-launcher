@@ -250,6 +250,7 @@ def test_axe_first_blow_after_2_s_and_a_re_pick_of_the_same_target_never_resets_
 def test_pike_vs_a_still_bear_10_s_never_stops_and_goes_and_lands_double():  # WT2
     g = game()
     s, _v = duel(g, "pike", 6.0)
+    _v.x, _v.y = s.x + 150, s.y + 150  # N17b: the vampire would stand beside the bear, and two foes draw the swing
     bear = g.spawn(fang.CREATURE, fang.WILD, s.x + 6.0, s.y, sub="bear") if "sub" in g.spawn.__code__.co_varnames \
         else None
     if bear is None:
