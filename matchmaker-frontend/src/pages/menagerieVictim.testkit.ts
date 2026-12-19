@@ -32,8 +32,8 @@ export function figure(lying: boolean) {
   return root
 }
 /** A rig; `drag`: with a dragged pose (a 1.2 m box from the grip toward +X, the ground 0.94 m below). */
-export const makeRig = (drag = false) => {
+export const makeRig = (drag = false, extra: Record<string, string> = {}) => {
   const Rig = VictimRig as unknown as new (s: THREE.Object3D, c: THREE.AnimationClip[], spec: unknown, d?: THREE.Object3D) => VictimRig
   const d = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.4).translate(0.6, -0.6, 0), new THREE.MeshStandardMaterial())
-  return new Rig(figure(true), [], { model: 'fang-worker', height: 1.72, buttons: { ...BUTTONS, 'hide-release': 'drop' } }, drag ? d : undefined)
+  return new Rig(figure(true), [], { model: 'fang-worker', height: 1.72, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra } }, drag ? d : undefined)
 }

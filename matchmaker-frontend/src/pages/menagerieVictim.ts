@@ -62,6 +62,26 @@ function aim(bone: THREE.Object3D, tip: THREE.Object3D, dir: THREE.Vector3, k = 
 export type Contact = { ahead: number; side: number; legs: number }
 const SAMPLES = 24
 
+/** Slices along +X for the dragged pose's underside. */
+export const HULL_BINS = 24
+/** The lowest point (local x, y) of each slice of `geo` along X. */
+export function underside(geo: THREE.BufferGeometry): Float32Array {
+  const p = geo.getAttribute('position'), bb = geo.boundingBox!, w = (bb.max.x - bb.min.x) / HULL_BINS || 1
+  const out = new Float32Array(HULL_BINS * 2).fill(NaN)
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), k = Math.min(HULL_BINS - 1, Math.floor((x - bb.min.x) / w))
+    if (!(out[k * 2 + 1] <= y)) { out[k * 2] = x; out[k * 2 + 1] = y }
+  }
+  return out
+}
+/** How far below the grip (m, negative) the underside reaches pitched by `pitch` about local Z (Euler 'YZX'). */
+export function lowest(hull: Float32Array, pitch: number): number {
+  const s = Math.sin(pitch), c = Math.cos(pitch)
+  let m = Infinity
+  for (let i = 0; i < hull.length; i += 2) { const y = hull[i] * s + hull[i + 1] * c; if (y < m) m = y }
+  return m === Infinity ? -Infinity : m
+}
+
 /** Samples `clip` on the creature off its own mixer (a throwaway mixer, its bones restored after). */
 export function contactOf(actor: THREE.Object3D, clip: THREE.AnimationClip, kind: 'feed' | 'cover'): Contact | null {
   let head: THREE.Object3D | undefined, lh: THREE.Object3D | undefined, rh: THREE.Object3D | undefined
@@ -118,6 +138,10 @@ export class VictimRig {
   private dragMeasure: DragPose | null = null
   /** The dragged pose's middle (local): where its footprint's centre is, turned with it, for the let-go. */
   private dragMid = new THREE.Vector3()
+  /** The dragged pose's underside (local x, y pairs: the lowest point in each of HULL_BINS slices along +X): however
+   *  it is pitched, none of it goes under the ground (step 4 review: lowered with his hands at the let-go, it sank
+   *  31 cm). */
+  private hull = new Float32Array(0)
   /** The drag as the game draws it: the feet yaw (eased after his facing), the pitch, the pulls' phase, and whether he
    *  walks (hide-drag: full pulls) or holds (a third). Kept from Drag body through Drag hold and the let-go. */
   private follow = { yaw: NaN, pitch: 0, phase: 0, moving: false }
@@ -156,6 +180,7 @@ export class VictimRig {
         const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld)
         this.dragMeasure = dragPose(geo)
         geo.computeBoundingBox(); geo.boundingBox!.getCenter(this.dragMid)
+        this.hull = underside(geo)
         geo.dispose()
       }
     }
@@ -188,19 +213,31 @@ export class VictimRig {
   /** A button started: shows the body for its kind (`len` = the clip's seconds); a feed starts on a fresh body, the
    *  drag and the cover show one never fed on (its own colours). */
   start(button: string, len: number, actor?: THREE.Object3D, clip?: THREE.AnimationClip | null) {
-    const was = this.show.kind, wasHeld = this.held && was !== null
+    const was = this.show.kind, wasHeld = this.held && was !== null, wasActive = this.show.active
     const k = this.show.start(button)
     this.object.visible = !!k
-    if (k === 'drop' && !this.owns(button)) { // another clip: a drag lets go at once, a lying body stays as it is
+    if (k && !this.owns(button)) { // another clip: a drag lets go at once, a lying body stays as it is
       if (was === 'drag') { this.t = RELEASE_S.drop; this.placed = false; this.held = false }
       return
     }
+    // kneel -> feed -> rise (and Feed again where he knelt): one body, placed once, its drain carried on (step 4 review:
+    // it jumped 19 cm at the drink and back at the rise, and popped out after the rise)
+    if (k === 'feed' && was === 'feed' && this.placed && (wasActive || this.stillAt(actor))) { this.kneeling = button === 'feed-kneel'; return }
+    this.kneeling = button === 'feed-kneel'
     this.t = 0; this.len = len; this.fed = 0
     // Drag body -> Drag hold -> Drop body: one drag, its trailing state carried on (no snap of the feet at a change)
     if (!(wasHeld && (k === 'drag' || k === 'drop' || k === 'cover'))) { this.follow.yaw = NaN; this.follow.phase = 0; this.hasLetGo = false }
     this.follow.moving = button === 'hide-drag'
     this.placed = false
     this.contact = k === 'feed' || k === 'cover' ? (actor && clip ? contactOf(actor, clip, k) : null) : null
+  }
+
+  /** Where the creature stood when the feed's body was placed: a Feed from the same spot feeds on the same body. */
+  private placedAt = { x: NaN, z: NaN }
+  /** Kneeling to feed: the body is there, the drink (and the drain) not begun. */
+  private kneeling = false
+  private stillAt(actor?: THREE.Object3D) {
+    return !!actor && Math.hypot(actor.position.x - this.placedAt.x, actor.position.z - this.placedAt.z) <= 0.3
   }
 
   /** Feed / cover (owner 2026-12-19, "it like yanks the body"): the body lies still for the whole clip, placed once
@@ -213,6 +250,12 @@ export class VictimRig {
 
   /** Any other control (a gait, Stand still, a look): the body is gone at once. */
   hide() { this.show.hide(); this.object.visible = false }
+  /** Out through other controls (step 4 review: no pop out): in the hands, or lying after a drop or a feed. */
+  get stays() { return this.show.stays }
+  /** How drained the body looks (0 fresh .. 1): tests. */
+  get drained(): number { return this.drain.uDrain.value }
+  /** See VictimShow.keepsOn. */
+  keepsOn(control: boolean) { return this.show.keepsOn(control) }
   /** In the hands of a drag (Drag body / Drag hold): leaving it goes through Drop body, so no control hides it. */
   get dragging() { return this.show.kind === 'drag' }
 
@@ -277,6 +320,7 @@ export class VictimRig {
     }
     if (!this.placed) {
       this.placed = true
+      this.placedAt.x = actor.position.x; this.placedAt.z = actor.position.z
       this.body.rotation.y = Math.atan2(fwd.x, fwd.z) - this.yaw0
       this.body.position.set(0, ground, 0)
       this.pose()
@@ -291,7 +335,7 @@ export class VictimRig {
       this.clearLegs(actor, fwd, ct?.legs)
       this.base.copy(this.body.position)
     }
-    if (kind === 'feed') this.fed += dt
+    if (kind === 'feed' && this.show.active && !this.kneeling) this.fed += dt
     if (kind === 'cover') this.body.position.y = this.base.y - sinkAt(this.t, this.len, this.depth)
     // the drained look over the first half of the feed (fresh at its start, fully drained, hands too, for the second
     // half the owner watches: round 3); a body never fed keeps its colours
@@ -311,8 +355,11 @@ export class VictimRig {
     const f = this.follow, pose = this.dragMeasure!
     f.yaw = easeAngle(f.yaw, yawOfDir(fwd.x, fwd.z), dt, DRAG.yawTau)
     f.phase = (f.phase + (f.moving ? dt / DRAG.loop : dt / 2.4)) % 1
-    const y = at.y + stepLift(f.phase, f.moving)
+    let y = at.y + stepLift(f.phase, f.moving)
     f.pitch = solvePitch(y, pose, ground)
+    // the far end rests on the ground (the pitch); when the hands come lower than the body can lie (the let-go), the
+    // grip stays above them rather than the body going under (it is being let go)
+    y = Math.max(y, ground - DRAG.sink - lowest(this.hull, f.pitch))
     this.dragBody.position.set(at.x, y, at.z)
     dragQuat(this.dragBody.quaternion, f.yaw, f.pitch)
     // its footprint's centre on the ground and its feet direction: where the lying body goes at the let-go

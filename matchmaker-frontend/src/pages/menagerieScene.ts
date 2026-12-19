@@ -204,7 +204,11 @@ export class MenagerieScene {
     }
     a.on('actionStart', (e) => {
       this.acting = (e as { name: string }).name
-      if (this.victim && isCharacter(a)) this.victim.start(this.acting, a.clipSeconds(this.acting), a.object, a.clipOf(this.acting))
+      if (this.victim && isCharacter(a)) {
+        // kneel, feed and rise share one body placed against the drink (feed) itself: no jump at the joins
+        const c = this.victim.kindOf(this.acting) === 'feed' && a.clipOf('feed') ? 'feed' : this.acting
+        this.victim.start(this.acting, a.clipSeconds(c), a.object, a.clipOf(c))
+      }
       this.emit()
     })
     a.on('actionEnd', (e) => { const n = (e as { name: string }).name; this.acting = null; this.victim?.end(n); this.emit() })
@@ -294,9 +298,10 @@ export class MenagerieScene {
   private travelAt: PathAt = { x: 0, z: 0, facing: 0 }
 
   /** Another control: the victim body goes, unless it is in a drag's hands (the graph lets go through Drop body, and
-   *  the body stays lying where it fell: FB12). */
-  private hideVictim() {
-    if (this.graph && this.victim?.dragging) return
+   *  the body stays lying where it fell: FB12). Another action (`control` false, step 4 review: a Claw rake after a
+   *  feed popped it out) leaves a lying body too: a fed or dropped one stays where it lies until a control. */
+  private hideVictim(control = true) {
+    if (this.graph && this.victim?.keepsOn(control)) return
     this.victim?.hide()
   }
 
@@ -437,7 +442,7 @@ export class MenagerieScene {
     if (this.skimmer) return this.skimmer.act(verb)
     const a = this.animal
     if (!a) return 'refused'
-    if (!this.victim?.owns(verb)) this.hideVictim() // another button: the body goes at once (its clip shows it again)
+    if (!this.victim?.owns(verb)) this.hideVictim(false) // another button: a lying body stays, any other goes at once
     const g = this.graph
     if (g?.routes(verb) && !DIRECT_VERBS.includes(verb)) {
       if (g.dead) {

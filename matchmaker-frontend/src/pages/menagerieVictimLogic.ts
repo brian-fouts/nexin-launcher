@@ -12,22 +12,33 @@ export class VictimShow {
   kind: VictimKind | null = null
   private button: string | null = null
   constructor(private buttons: Record<string, VictimKind>) {}
-  /** A button's clip started (another button replacing a victim clip hides the body). Feedback 2026-12-19 (FB12): a
-   *  body in the hands or lying after a drop never vanishes on another clip: a drag cut short (a hit, a death) lets
-   *  go there, and a dropped body stays lying, until a control hides it. */
+  /** A button's clip started. Feedback 2026-12-19 (FB12, step 4 review): a body never pops out on another clip: a drag
+   *  cut short (a hit, a death) lets go there, and a body lying after a drop or a feed stays lying where it is. A
+   *  cover's body goes with another clip (it was being buried). */
   start(button: string): VictimKind | null {
     const k = this.buttons[button] ?? null
-    if (!k && (this.kind === 'drag' || this.kind === 'drop')) { this.kind = 'drop'; this.button = null; return this.kind }
+    if (!k && (this.kind === 'drag' || this.kind === 'drop' || this.kind === 'feed')) {
+      this.kind = this.kind === 'drag' ? 'drop' : this.kind; this.button = null; return this.kind
+    }
     this.kind = k
     this.button = this.kind ? button : null
     return this.kind
   }
-  /** A button's clip ended: the body goes with it (a late end from a replaced clip changes nothing). A drop's body
-   *  stays lying where it fell (its clip is shorter than the let-go) until the next control. */
+  /** A button's clip ended (a late end from a replaced clip changes nothing): a fed or dropped body stays lying where
+   *  it is (step 4 review: no pop out after the rise); a drag's or a cover's goes with its clip. */
   end(button: string): VictimKind | null {
-    if (button === this.button && this.kind !== 'drop') this.hide()
+    if (button === this.button && this.kind !== 'drop' && this.kind !== 'feed') this.hide()
+    else if (button === this.button) this.button = null
     return this.kind
   }
+  /** Its own clip is playing (a feed drains the body only while it lasts). */
+  get active(): boolean { return this.button !== null }
+  /** A body that stays out through other clips: in the hands, or lying after a drop or a feed. */
+  get stays(): boolean { return this.kind === 'drag' || this.kind === 'drop' || this.kind === 'feed' }
+  /** Whether the body stays out when the player presses something that isn't its button: a control (a gait, Stand
+   *  still, a look) keeps only a body in the hands (the graph lets it go: FB12); another action keeps a lying one too
+   *  (step 4 review: a Claw rake after a feed popped it out). */
+  keepsOn(control: boolean): boolean { return control ? this.kind === 'drag' : this.stays }
   /** Any other control (a gait, Stand still, a look, a new creature). */
   hide() { this.kind = null; this.button = null }
 }

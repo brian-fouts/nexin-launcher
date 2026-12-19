@@ -19,12 +19,26 @@ describe('victim body shows only during its own clip (owner 2026-12-19)', () => 
     expect(v.kind).toBe(null)
     expect(v.end('hide-drag')).toBe(null)
   })
-  it('feed, then walk: hidden; feed then claw rake: hidden', () => {
+  it('feed, then a control: hidden; feed then claw rake or its end: still lying (step 4 review: no pop out)', () => {
     const v = new VictimShow({ ...BUTTONS })
     v.start('feed'); v.hide()
     expect(v.kind).toBe(null)
     v.start('feed')
-    expect(v.start('attack')).toBe(null)
+    expect(v.start('attack')).toBe('feed')
+    expect(v.active).toBe(false) // lying, no longer being fed
+    expect(v.stays).toBe(true)
+    v.start('feed')
+    expect(v.end('feed')).toBe('feed')
+    expect(v.active).toBe(false)
+    expect(v.start('hide-cover')).toBe('cover')
+    expect(v.start('attack')).toBe(null) // a cover's body goes with another clip
+  })
+  it('another action keeps a lying body; a control keeps only one in the hands', () => {
+    const v = new VictimShow({ ...BUTTONS, 'hide-release': 'drop' })
+    for (const [b, action, control] of [['feed', true, false], ['hide-release', true, false], ['hide-drag', true, true], ['hide-cover', false, false]] as const) {
+      v.start(b)
+      expect([v.keepsOn(false), v.keepsOn(true)], b).toEqual([action, control])
+    }
   })
   it('feed, then drag: the drag body; the replaced feed ending keeps it', () => {
     const v = new VictimShow({ ...BUTTONS })
@@ -99,6 +113,9 @@ describe('VictimRig (Stand still after a drag, owner screenshot 2026-12-19)', ()
     v.end('hide-drag')
     expect(v.shown).toBe(false)
     v.start('feed', 3); v.start('attack', 1)
+    expect(v.shown).toBe(true) // step 4 review: a fed body stays lying, no pop out
+    expect(v.stays).toBe(true)
+    v.hide()
     expect(v.shown).toBe(false)
   })
   it('a drag cut short by another clip (a hit, a death) lets go: the body lies there, never vanishes (FB12)', () => {
@@ -149,6 +166,67 @@ describe('feed and cover: the body lies still (owner 2026-12-19, "it like yanks 
       }
     })
   }
+})
+
+describe('step 4 review: no sink, no pop, no jump', () => {
+  const lyingShape = (v: VictimRig) => { v.object.updateMatrixWorld(true); return v.object.children.find((c) => c !== v.dragged)!.getObjectByName('mixamorigNeck')!.getWorldPosition(new THREE.Vector3()) }
+  it('let-go: the hands come down to the ground, the dragged body\'s lowest point stays >= -2 cm', () => {
+    for (const [b, k] of [['hide-cover', 'cover'], ['hide-release', 'drop']] as const) {
+      const actor = figure(false), v = makeRig(true)
+      const hands = ['mixamorigLeftHand', 'mixamorigRightHand'].map((n) => actor.getObjectByName(n)!)
+      v.start('hide-drag', 1.3, actor)
+      for (let i = 0; i < 20; i++) v.update(1 / 60, actor)
+      v.start(b, 2.9, actor)
+      let lowest = Infinity, frames = 0
+      for (let t = 0; t < RELEASE_S[k]; t += 1 / 60) {
+        for (const h of hands) h.position.y -= 1.3 / (RELEASE_S[k] * 60) // the hands to ~10 cm off the ground
+        actor.updateMatrixWorld(true)
+        v.update(1 / 60, actor)
+        if (!dragged(v).visible) continue
+        frames++
+        dragged(v).updateMatrixWorld(true)
+        lowest = Math.min(lowest, new THREE.Box3().setFromObject(dragged(v)).min.y)
+      }
+      expect(frames, k).toBeGreaterThan(10)
+      expect(lowest, k).toBeGreaterThanOrEqual(-0.02)
+      expect(lowest, k).toBeLessThanOrEqual(0.02) // the far end on the ground, not floating
+    }
+  })
+  it('feed: lies where it was after the rise and a claw rake; Feed again from there takes the same body', () => {
+    const actor = figure(false), v = makeRig(false, { 'feed-kneel': 'feed', 'feed-rise': 'feed' })
+    v.start('feed', 1, actor)
+    for (let i = 0; i < 60; i++) v.update(1 / 60, actor)
+    const at = lyingShape(v)
+    v.start('feed-rise', 0.8, actor); v.end('feed')
+    for (let i = 0; i < 50; i++) v.update(1 / 60, actor)
+    v.end('feed-rise'); v.update(1 / 60, actor)
+    expect(v.shown).toBe(true)
+    expect(lyingShape(v).distanceTo(at)).toBeLessThan(1e-6)
+    v.start('attack', 1.2, actor); v.update(1 / 60, actor)
+    expect(v.shown).toBe(true)
+    v.start('feed', 1, actor); v.update(1 / 60, actor)
+    expect(v.shown).toBe(true)
+    expect(lyingShape(v).distanceTo(at)).toBeLessThan(1e-6) // no pop in: the same body, where it lay
+  })
+  it('kneel -> feed -> rise: the body never moves more than 3 cm a frame (it jumped 19 cm at both joins)', () => {
+    const actor = figure(false), v = makeRig(false, { 'feed-kneel': 'feed', 'feed-rise': 'feed' })
+    const neck = actor.getObjectByName('mixamorigNeck')!
+    const kneel = new THREE.AnimationClip('feed-kneel', 0.7, [new THREE.VectorKeyframeTrack('mixamorigNeck.position', [0, 0.7], [0, 0.2, 0, 0, 0, 3.4])])
+    const feed = new THREE.AnimationClip('feed', 1, [new THREE.VectorKeyframeTrack('mixamorigNeck.position', [0, 1], [0, 0, 3.2, 0, 0, 3.2])])
+    let last: THREE.Vector3 | null = null
+    const run = (n: number) => { for (let i = 0; i < n; i++) {
+      v.update(1 / 60, actor)
+      const p = lyingShape(v)
+      if (last) expect(p.distanceTo(last)).toBeLessThanOrEqual(0.03)
+      last = p
+    } }
+    v.start('feed-kneel', 0.7, actor, kneel); run(40)
+    expect(v.drained).toBe(0) // kneeling: the drink (and the drain) not begun
+    v.start('feed', 1, actor, feed); v.end('feed-kneel'); run(60)
+    expect(v.drained).toBeGreaterThan(0.9)
+    v.start('feed-rise', 0.8, actor, kneel); v.end('feed'); run(48)
+    expect(neck.position.z).toBe(0) // contact sampling put the bones back
+  })
 })
 
 describe('F6 A3: the dragged body at the hand anchor', () => {
