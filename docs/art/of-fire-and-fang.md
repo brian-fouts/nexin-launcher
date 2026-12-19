@@ -3995,6 +3995,26 @@ overall", so this fix is narrow.
 
 ## 9. Animation state graphs: transition audit and AS5 brief
 
+#### F8-H artist report (2026-12-19, branch `art/f8h-skirt`, not pinned)
+
+- **Fix:** scale keys on the skirt bones only (`skirt_F/F2/L/R/B`), added to 14 clips. Each panel is squashed along
+  world vertical about the waist, solved per frame so every vertex that carries skirt weight stays >= 3 mm above the
+  ground. A joint solve shares the squash among panels that share a vertex. The squash is smoothed (max over +-2
+  frames). In `fill` and `carry_water` the panel next to the bucket is narrowed when the bucket comes within 2.5 cm.
+  No rotation, body, prop, mesh, weight or material byte changed (per-clip channel diff: every existing channel
+  identical; `chop`, `idle`, `pick` untouched).
+- **Gate, skirt min z** (game LOD / full; before -> after, m): fill -0.410 -> +0.003; die -0.219 -> -0.0004 (full
+  -0.035 at f30-32, see below); carry_* -0.113 -> +0.004; attack/build/butcher/mine -0.057 -> +0.005; hit -0.045 ->
+  +0.003; run -0.075 -> +0.004; walk -0.043 -> +0.005.
+- **Open (body keys, not fixed here):** full-LOD `die` f30-32: the buttock/waist (Hips-weighted 0.97) sinks 5.8 cm at
+  the impact, and the skirt waistband sinks 3.5 cm with it. A skirt bone cannot lift it, and fixing it means changing
+  the die Hips key. The game LOD passes.
+- **Legs through the skirt** (leg vertex with skirt below it and none outside it, count): never worse than before.
+  Full fill 12 -> 5, carry_water 36 -> 19, walk 39 -> 26; game fill 2 -> 1.
+- **Bucket clearance:** carry_water 2.6 / 3.3 cm, fill 2.5 / 2.5 cm (full / game). Integrity: in bounds, identical
+  to before. Leg volume: identical to before (the ankle rows under 85% are pre-existing).
+- **Bytes:** game GLB 610,552 B (cap 614,400), full 1,083,128 B.
+
 ### AS transitions
 
 > art-director, AS2 (audit + brief), 2026-12-19. Plan: [Animation state graphs](../arcade/of-fire-and-fang.md#animation-state-graphs-only-natural-transitions-planned-2026-12-19).
