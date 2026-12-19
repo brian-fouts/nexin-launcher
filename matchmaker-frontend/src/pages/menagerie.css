@@ -119,3 +119,13 @@
 .snd-facts dd.snd-reason { color: #f2a3a3; }
 .snd-others h2 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; margin: 0 0 0.4rem; }
 .snd-mini.failed { border-color: rgba(239, 68, 68, 0.5); color: #f87171; }
+/* Sounds side list = a nested menu (owner 2026-12-19): a row per game, its sounds indented under it when open */
+.snd-game { margin-bottom: 2px; }
+.snd-game-row { display: flex; align-items: center; gap: 0.35rem; width: 100%; padding: 0.5rem 0.6rem; border: none; border-left: 3px solid transparent; border-radius: 2px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; text-align: left; cursor: pointer; }
+.snd-game-row:hover { background: var(--surface-hover); }
+.snd-game.open > .snd-game-row { border-left-color: var(--accent); }
+.snd-game-row .mng-flag, .snd-game-row .mng-replace { margin-left: 0; }
+.snd-caret { width: 0.8rem; color: var(--text-dim); }
+.snd-game-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.snd-count { color: var(--text-dim); font-weight: 400; font-size: 0.75rem; }
+.snd-game-sounds { padding: 2px 0 6px 0.8rem; }

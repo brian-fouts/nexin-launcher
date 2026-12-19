@@ -15,6 +15,8 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
   const groups = groupByGame(sounds, games)
   const [sound, setSound] = useState<Sound>(() => soundFromQuery(window.location.search, sounds) ?? groups.find((g) => g.sounds.length)!.sounds[0])
   const [game, setGame] = useState<string>(() => sound.games[0] ?? UNUSED_GROUP)
+  // the open game in the side menu: the picked sound's game to start with
+  const [open, setOpen] = useState<string | null>(game)
   const [playing, setPlaying] = useState<string | null>(null)
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
   const audio = useRef<HTMLAudioElement>(null)
@@ -83,9 +85,21 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
       <div className="mng-body">
         <aside className="mng-side">
           <div className="mng-list" ref={side}>
-            {groups.map((g) => (
-              <div key={g.game} className="mng-group" data-testid={`snd-group-${g.game}`}>
-                <h2>{g.game}</h2>
+            {/* a nested menu (owner 2026-12-19): one row per game, click to open its sounds, one game open at a time */}
+            {groups.map((g) => {
+              const isOpen = open === g.game
+              const flags = g.sounds.some((s) => s.review?.length)
+              const repl = g.sounds.some((s) => s.replace)
+              return (
+              <div key={g.game} className={'snd-game' + (isOpen ? ' open' : '')} data-testid={`snd-group-${g.game}`}>
+                <button type="button" className="snd-game-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : g.game)}>
+                  <span className="snd-caret" aria-hidden>{isOpen ? '▾' : '▸'}</span>
+                  <span className="snd-game-name">{g.game}</span>
+                  {flags && <em className="mng-flag">Review</em>}
+                  {repl && <em className="mng-replace">To be replaced</em>}
+                  <small className="snd-count">{g.sounds.length}</small>
+                </button>
+                {isOpen && <div className="snd-game-sounds">
                 {g.sounds.length === 0 && <p className="snd-none">No sounds yet</p>}
                 {g.sounds.map((s) => (
                   <button key={s.id} className={'mng-pick' + (s.id === sound.id ? ' on' : '')} data-sound={s.id} onClick={() => pick(s, g.game)}>
@@ -95,8 +109,10 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
                     <ReviewNote review={s.review} />
                   </button>
                 ))}
+                </div>}
               </div>
-            ))}
+              )
+            })}
           </div>
           <ArtFeedback item={sound.id} name={sound.name} artRef={() => artRef(sound)} />
         </aside>

@@ -47,20 +47,65 @@ const replaced = SOUNDS.find((s) => s.replace && !s.review)!
 // a sound whose game has other sounds, so the stage shows them
 const pickable = SOUNDS.find((s) => s.games.length && groupByGame().find((g) => g.game === s.games[0])!.sounds.length > 2)!
 
-describe('lists every game', () => {
-  it('one group per game in order; Checkers says "No sounds yet"; every sound is listed', () => {
+const gameRow = (game: string) => screen.getByTestId(`snd-group-${game}`).querySelector('button.snd-game-row') as HTMLButtonElement
+
+describe('lists every game as a nested menu (owner 2026-12-19)', () => {
+  it('one row per game in order, with its count; only the picked sound\'s game is open', () => {
     const { container } = show()
     const groups = groupByGame()
-    for (const g of groups) {
-      const el = screen.getByTestId(`snd-group-${g.game}`)
-      expect(el.querySelector('h2')!.textContent).toBe(g.game)
-      expect(el.querySelectorAll('.mng-pick').length, g.game).toBe(g.sounds.length)
-      expect(!!within(el).queryByText('No sounds yet'), g.game).toBe(g.sounds.length === 0)
+    const rows = [...container.querySelectorAll('.mng-side .snd-game')]
+    expect(rows.map((r) => r.querySelector('.snd-game-name')!.textContent)).toEqual(groups.map((g) => g.game))
+    for (const g of groups) expect(gameRow(g.game).querySelector('.snd-count')!.textContent, g.game).toBe(String(g.sounds.length))
+    const first = groups.find((g) => g.sounds.length)!
+    const open = rows.filter((r) => r.querySelector('button')!.getAttribute('aria-expanded') === 'true')
+    expect(open.length).toBe(1)
+    expect(open[0].getAttribute('data-testid')).toBe(`snd-group-${first.game}`)
+    expect(container.querySelectorAll('.mng-side .mng-pick').length).toBe(first.sounds.length)
+    expect(container.querySelector('.mng-side h2')).toBeNull()
+  })
+
+  it('a click opens a game (closing the other), a second click closes it; every sound is reachable', () => {
+    const { container } = show()
+    const seen = new Set<string>()
+    for (const g of groupByGame()) {
+      fireEvent.click(gameRow(g.game))
+      if (gameRow(g.game).getAttribute('aria-expanded') !== 'true') fireEvent.click(gameRow(g.game)) // it was already open
+      expect(gameRow(g.game).getAttribute('aria-expanded')).toBe('true')
+      expect(container.querySelectorAll('.snd-game.open').length).toBe(1)
+      const picks = [...screen.getByTestId(`snd-group-${g.game}`).querySelectorAll('.mng-pick')]
+      expect(picks.length, g.game).toBe(g.sounds.length)
+      expect(!!within(screen.getByTestId(`snd-group-${g.game}`)).queryByText('No sounds yet'), g.game).toBe(g.sounds.length === 0)
+      for (const b of picks) seen.add(b.getAttribute('data-sound')!)
     }
-    expect(GAMES.every((g) => screen.getByTestId(`snd-group-${g}`))).toBe(true)
-    expect(within(screen.getByTestId('snd-group-Checkers')).getByText('No sounds yet')).toBeTruthy()
-    const ids = new Set([...container.querySelectorAll('.mng-pick')].map((b) => b.getAttribute('data-sound')))
-    expect(ids.size).toBe(SOUNDS.length)
+    expect(seen.size).toBe(SOUNDS.length)
+    fireEvent.click(gameRow('Checkers'))
+    fireEvent.click(gameRow('Checkers'))
+    expect(gameRow('Checkers').getAttribute('aria-expanded')).toBe('false')
+    expect(container.querySelectorAll('.snd-game.open').length).toBe(0)
+    expect(container.querySelectorAll('.mng-side .mng-pick').length).toBe(0)
+  })
+
+  it('?sound= opens that sound\'s game, with its row on', () => {
+    const s = SOUNDS.find((x) => x.games.length && x.games[0] !== groupByGame().find((g) => g.sounds.length)!.game)!
+    const { container } = show(`/sounds?sound=${s.id}`)
+    expect(gameRow(s.games[0]).getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelectorAll('.snd-game.open').length).toBe(1)
+    expect(row(container, s.id).classList.contains('on')).toBe(true)
+  })
+
+  it('game rows carry a Review flag / To be replaced tag when any of their sounds do', () => {
+    show()
+    for (const g of groupByGame()) {
+      const r = gameRow(g.game)
+      expect(!!r.querySelector('.mng-flag'), g.game).toBe(g.sounds.some((s) => s.review?.length))
+      expect(!!r.querySelector('.mng-replace'), g.game).toBe(g.sounds.some((s) => s.replace))
+    }
+    const flagGame = flagged.games[0]
+    expect(gameRow(flagGame).querySelector('.mng-flag')!.textContent).toBe('Review')
+    expect(gameRow('Checkers').querySelector('.mng-flag, .mng-replace')).toBeNull()
+    cleanup()
+    show('/sounds', { sounds: SOUNDS.map((x) => ({ ...x, review: undefined, replace: undefined })) })
+    expect(document.querySelectorAll('.snd-game-row .mng-flag, .snd-game-row .mng-replace').length).toBe(0)
   })
 })
 
@@ -265,6 +310,7 @@ describe('layout', () => {
     const { container } = show()
     const g = groupByGame().find((x) => x.sounds.length > 1 && x.game !== groupByGame()[0].game)!
     const s = g.sounds[1]
+    fireEvent.click(gameRow(g.game))
     fireEvent.click(screen.getByTestId(`snd-group-${g.game}`).querySelector(`.mng-pick[data-sound="${s.id}"]`)!)
     expect(screen.getByTestId('mng-title').textContent).toContain(s.name)
     expect(within(screen.getByTestId('snd-panel')).getByText(`More from ${g.game}`)).toBeTruthy()

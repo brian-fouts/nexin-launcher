@@ -56,6 +56,8 @@ describe('update data (for humans: a few words per bullet)', () => {
   it('ships the Sounds page for the launcher (matchmaker-spec §16, 2026-12-19)', () => {
     expect(UPDATES[LAUNCHER].next).not.toContain('Sounds page to hear and review')
     expect(UPDATES[LAUNCHER].new.find((e) => e.date === '2026-12-19')?.items).toContain('Sounds page to hear and review')
+    expect(UPDATES[LAUNCHER].next).not.toContain('Sounds page: a menu per game')
+    expect(UPDATES[LAUNCHER].new.find((e) => e.date === '2026-12-19')?.items).toContain('Sounds page: a menu per game')
   })
 
   it('keeps the Of Fire and Fang step 7 lines in the 2026-12-18 entry (lost in the 7-word merge)', () => {
