@@ -837,11 +837,16 @@ class Arena:
         steps = ((1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
                  (1, 1, 1.41421), (1, -1, 1.41421), (-1, 1, 1.41421), (-1, -1, 1.41421))
         block, gate = self.block, self.gate
+        # Q7 (fields <= 50 ms): the gate / current lookups only where a tile has one; same costs as before
+        gdir = {i: g[0] for i, g in gate.items()}
+        pop, push = heapq.heappop, heapq.heappush
         while heap:
-            d, cx, cy = heapq.heappop(heap)
-            if d > f[cy * cols + cx]:
+            d, cx, cy = pop(heap)
+            c = cy * cols + cx
+            if d > f[c]:
                 continue
             yield
+            gc, cc = gdir.get(c), cur[c]
             for ddx, ddy, w in steps:
                 nx, ny = cx + ddx, cy + ddy
                 if not (0 <= nx < cols and 0 <= ny < rows):
@@ -852,20 +857,24 @@ class Arena:
                 if ddx and ddy and (block[cy * cols + nx] or block[ny * cols + cx]):
                     continue  # no corner cutting past a wall or a low wall
                 cost = w
-                # the bot moves from (nx, ny) to (cx, cy): direction (-ddx, -ddy)
-                if gate and (self.gate_against(i, -ddx, -ddy) or self.gate_against(cy * cols + cx, -ddx, -ddy)):
-                    continue  # never through a one-way wall the wrong way
-                if (cur[i] is not None or cur[cy * cols + cx] is not None) and \
-                        (self.against(i, -ddx, -ddy) or self.against(cy * cols + cx, -ddx, -ddy)):
+                # the bot moves from (nx, ny) to (cx, cy): direction (-ddx, -ddy); a dot product < 0 is "against"
+                if gdir:
+                    gi = gdir.get(i)
+                    if (gi is not None and gi[0] * ddx + gi[1] * ddy > 0) or \
+                            (gc is not None and gc[0] * ddx + gc[1] * ddy > 0):
+                        continue  # never through a one-way wall the wrong way
+                ci = cur[i]
+                if (ci is not None and ci[0] * ddx + ci[1] * ddy > 0) or \
+                        (cc is not None and cc[0] * ddx + cc[1] * ddy > 0):
                     if carrier:
                         continue
                     cost *= 3.0
                 nd = d + cost
                 if nd < f[i]:
                     f[i] = nd
-                    heapq.heappush(heap, (nd, nx, ny))
+                    push(heap, (nd, nx, ny))
             if into:  # driving onto the stone that lands here costs about half a tile
-                p = into.get(cy * cols + cx)
+                p = into.get(c)
                 if p is not None and d + 0.5 < f[p]:
                     f[p] = d + 0.5
                     heapq.heappush(heap, (d + 0.5, p % cols, p // cols))
