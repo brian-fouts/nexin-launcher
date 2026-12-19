@@ -694,8 +694,7 @@ export const clipRate = (model: string, clip: string) => CLIP_RATE[`${model}:${c
 const CARRIES = (v: number) => Object.fromEntries(["wood", "stone", "water", "berries"].map((l) => [`carry_${l}`, v]));
 export const CLIP_SPEED: Record<string, Record<string, number>> = {
   "fang-worker": { walk: 1.49, run: 3.06, ...CARRIES(2.06), carry_meat: 2.27 },
-  // girl F8 loaded walks (2026-12-19): 0.70 m steps at 3 steps/s, planted foot measured 2.20 m/s (heel lifts at push-off)
-  "fang-worker-girl": { walk: 1.69, run: 1.87, ...CARRIES(2.2), carry_meat: 2.2 },
+  "fang-worker-girl": { walk: 1.69, run: 1.87, ...CARRIES(1.16), carry_meat: 2.43 },
   "fang-hero": { run: 2.86 },
   "fang-vampire": { run: 4.94, "hide-drag": 1.0 },
 };
