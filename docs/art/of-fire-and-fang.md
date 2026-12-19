@@ -5576,3 +5576,15 @@ home house has the same rim. The palette swaps bone for rust `#8a5a3a`. The sele
 - Check before deploy: in this round's marker shots the rings were empty (no villagers drawn). The HUD commits don't
   touch actors, so it is likely the local stack. The verifier must see villagers inside their rings live.
 - The +N tile was not shown (only 4 followers).
+
+**Portraits review round 1 (art/fang-portraits cc78b0a2): FAIL, fix by the artist.**
+- Approved: the sword frame as a sixth portrait; the man (bald head, beard) and the girl (hair, red headband) tell
+  apart at 52 px; the dark iron background and the warm key.
+- Pike: no knees-up full figure. At 52 px his head is a dot and the pike is a thin line. Frame him like the others,
+  head and shoulders. Run the shaft diagonally across the frame, with the leaf head inside the frame in the top
+  corner.
+- Bow and sword are turned away: we see the side or back of the head. Turn them three-quarter front like the man,
+  the girl and the axe, so the face shows and the weapon still crosses the frame.
+- Axe: the blade reads pale and see-through, like cloth or paper. It must read as dark iron with a bright edge,
+  like the atlas axe icon. Check the blade material and its back faces in the render.
+- Girl: crop at the collarbone with the face centred. The bodice should not fill the lower half of the frame.
