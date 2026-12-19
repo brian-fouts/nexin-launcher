@@ -362,18 +362,38 @@ has "pose: ...named with the angle" "x pose-head-steady: attack: the head turns 
 node "$FX" "$T/fx/pose-rake-feet" pose-rake-feet fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-rake-feet"); code=$?
 check "pose gate: a rake that hops a foot 20 cm fails" 1 "$code"
 has "pose: ...named with the distance" "x pose-feet-fixed: attack: left foot moves 0.22 m from where it stands" "$out"
-# owner 2026-12-19 + AD aa02d8b6, the soldier's pike thrust: a level drive from a deep chamber (propTravel, gated)
-node "$FX" "$T/fx/pose-pike-pass" pose-pike-pass fang-soldier; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-pike-pass"); code=$?
-check "pose gate: a pike drawn 1.1 m back and driven to 2.93 m at 0.43 s passes" 0 "$code"
+# owner 2026-12-19 + AD aa02d8b6, the soldier's pike thrust: the head's travel, height and timing (propTravel, gated).
+# The stick fixtures have no hands or mesh, so the F10 rules fail them by name; these checks read the propTravel lines.
+node "$FX" "$T/fx/pose-pike-pass" pose-pike-pass fang-soldier; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-pike-pass")
+check "pose: a pike drawn 1.1 m back and driven to 2.93 m at 0.43 s has no travel failure" "0" "$(grep -c 'pose-prop-travel' <<< "$out")"
+has "pose: a rig with no hand knuckles fails G1 by name" "x pose-pike-grip: attack_pike: no Right hand knuckle joints" "$out"
+has "pose: a rig with no skinned mesh fails G5 by name" "x pose-shoulder: walk: no skinned mesh to measure" "$out"
+has "pose: a soldier with no pike swing fails" "x pose-clip-missing: attack_pike_swing: no attack_pike_swing clip" "$out"
 node "$FX" "$T/fx/pose-pike-short" pose-pike-short fang-soldier; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-pike-short"); code=$?
 check "pose gate: a pike nudged forward fails" 1 "$code"
-has "pose: ...named with the travel" "x pose-prop-travel: attack_pike: the head travels 0.79 m (rearmost t 0.17 s, foremost t 0.43 s), want >= 1.5" "$out"
+has "pose: ...named with the travel (F10: ~1 m from the hip, not the overhand 1.5)" "x pose-prop-travel: attack_pike: the head travels 0.79 m (rearmost t 0.17 s, foremost t 0.43 s), want >= 0.9" "$out"
 node "$FX" "$T/fx/pose-pike-high" pose-pike-high fang-soldier; out=$(node "$CHECK" --clip-pose fang-soldier "$T/fx/pose-pike-high"); code=$?
 check "pose: a pike head above the shoulder fails" 1 "$code"
 has "pose: ...named with the height" "x pose-prop-travel: attack_pike: the head rises to 1.60 m" "$out"
 node "$FX" "$T/fx/pose-pike-late" pose-pike-late fang-soldier; out=$(node "$CHECK" --clip-pose fang-soldier "$T/fx/pose-pike-late"); code=$?
 check "pose: a late pike contact fails" 1 "$code"
 has "pose: ...named with the time" "x pose-prop-travel: attack_pike: contact at t 0.80 s, want 0.38-0.48 s" "$out"
+# F10 (owner 2026-12-19: overhand pike, no swing, the axe shoulder "flattens into basically nothing"): the real soldier
+# files, kept outside git (Mixamo-derived). v40 is today's faulty file, the fail fixture for each gate; v41 the fix.
+F10="${ART_F10_DIR:-$HOME/nexin-art-work/fang/soldier/F10}"
+if [[ -f "$F10/v40/characters/fang-soldier.glb" && -f "$F10/v41/characters/fang-soldier.glb" ]]; then
+  out=$(node "$CHECK" --clip-pose fang-soldier "$F10/v40"); code=$?
+  check "F10 v40: today's soldier fails the gate" 1 "$code"
+  has "F10 G1 v40: overhand palm fails" "x pose-pike-grip: attack_pike: Right palm faces sideways" "$out"
+  has "F10 G1 v40: the shaft above the shoulder fails" "x pose-pike-grip: idle_pike: the shaft rises to" "$out"
+  has "F10 G2/G10 v40: the thrust path fails" "x pose-thrust-path: attack_pike:" "$out"
+  has "F10 G4 v40: the shaft through the body fails" "x pose-shaft-clear: attack_pike:" "$out"
+  has "F10 G5 v40: the axe chop's flattened shoulder fails" "x pose-shoulder: attack_axe: Right upper arm ring at 0.17 of its length keeps 71%" "$out"
+  has "F10 G5 v40: the axe chop's upper arm twist fails" "x pose-shoulder: attack_axe: Right upper arm twists" "$out"
+  has "F10 G3 v40: no pike swing" "x pose-clip-missing: attack_pike_swing" "$out"
+  out=$(node "$CHECK" --clip-pose fang-soldier "$F10/v41"); code=$?
+  check "F10 v41: the fixed soldier passes every gate (full + game)" 0 "$code"
+else echo "skip F10 real-file checks (no $F10/v40 + v41)"; fi
 node "$CHECK" --clip-pose --all "$T/fx/pose-pass" > /dev/null; check "pose gate: the mummy is not gated (by-hand check)" 0 $?
 # owner 2026-12-19 "the shoulder still collapses": the soldier's skinned shoulders keep their shape in every clip
 out=$(node "$DIR/tests/test_art_shoulders.mjs"); code=$?
@@ -493,7 +513,7 @@ has "frames: seeks by clip time through the hook, never by wall clock" "window._
 
 # ---- art-image.sh runs the gate first: a failure stops it before hashing/building and leaves art.lock alone
 R="$T/repo"; mkdir -p "$R/scripts" "$R/svc" "$R/matchmaker-frontend/src/pages" "$T/bin"
-cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$DIR/art-anim.mjs" "$DIR/art-pose.mjs" "$DIR/art-budget.mjs" "$DIR/art-prop.mjs" "$R/scripts/"
+cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$DIR/art-anim.mjs" "$DIR/art-pose.mjs" "$DIR/art-pose-grip.mjs" "$DIR/art-skin.mjs" "$DIR/art-budget.mjs" "$DIR/art-prop.mjs" "$R/scripts/"
 cp "$DIR/../matchmaker-frontend/src/pages/menagerieClips.json" "$R/matchmaker-frontend/src/pages/"
 printf '# old lock\nREF@sha256:old\n' > "$R/svc/art.lock"; before=$(shasum "$R/svc/art.lock")
 for t in docker aws; do printf '#!/bin/sh\necho %s >> "%s/called"\n' "$t" "$T" > "$T/bin/$t"; chmod +x "$T/bin/$t"; done

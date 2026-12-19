@@ -4443,6 +4443,35 @@ rounded down: axe chop left 79% (game LOD 79.2%, full 80.0%), bow shot right 78%
 84.8%), sword slash right 83%, pike thrust left 84%, guard right 84.8%. Every other clip and side stays at 85%. The v40
 hash excuses are deleted. Axe Menagerie flag kept for the owner; bow, sword and pike unflagged.
 
+#### Built: soldier step 7 (artist, 2026-12-19; GLB v41, not yet packed)
+
+Own Blender code (`~/nexin-art-work/fang/soldier/F10/bl-src`, clips.py `guard_frame` / `pike_move`), no new assets.
+- Guard (`idle_pike`, 2 s loop): bladed stance (right hip back), knees bent, torso leaning in; rear hand at the right hip,
+  front hand along the shaft, both palms up under it; the shaft low, a few degrees up. Each frame places the shaft line
+  so both hands reach it and it passes clear of the body, then solves both arms with palms up.
+- Thrust (`attack_pike`, 1.0 s): draw back (0.17 s), step in with the front foot and punch from the hip, rear shoulder
+  following; contact 0.43-0.47 s at 2.70 m; back to the same guard.
+- Swing (`attack_pike_swing`, 1.0 s): hips and shoulders wind right, head out ~60 deg right and low; a flat sweep right to
+  left (straight ahead at 0.45 s), the torso driving it; back to the guard (last frame = frame 0).
+- Shoulder fix (G5, D2 baked keys): on attack_axe, attack_bow, attack_sword, guard_sword, die, die_pike and the pike
+  clips, the elbows are re-chosen per frame so the upper arm twists -35..60 deg (hand where it was); no helper bones.
+- Gate changes found while building (all in art-pose.mjs, each with its reason in a comment): G1 rear hand on the pike's
+  own grip (0.97 m from the butt; "within 8 cm of the butt" cannot hold with the head 2.5-3.0 m out and the pike
+  unchanged); arms below shoulder - 0.12 (a straight rear arm to a hip-high hand puts the elbow ~0.14 m under the
+  shoulder); G5 judged on the 0.17 and 1/3 rings (the 0.08 ring cuts the armpit), game LOD >= 80% (4k-tri arm reads ~3%
+  thinner); the old overhand `propTravel` travel 1.5 m -> 0.9 m (a hip thrust drives ~1 m; reach and timing held by
+  thrustPath).
+
+| Gate | v40 (today, fail fixture) | v41 |
+|---|---|---|
+| G1 grip | FAIL: palm sideways (n.y -0.04 / -0.32), shaft to 1.28 m / above the shoulder | PASS: palms up 0.90-0.95, arms low |
+| G2/G10 thrust | FAIL: head 2.49 m at contact | PASS: from 0.99 m hip height, rise 0.07, pitch 3-6, 2.70 m, contact 0.47 s |
+| G3 swing | FAIL: no clip | PASS: +67 / -58 deg, centre 5.6 deg at 0.45 s, 0.76-0.85 m high, 2.52-2.55 m, seam 0 |
+| G4 shaft clear | FAIL: through the body (-0.11 m) | PASS: >= 0.037 m |
+| G5 shoulder | FAIL: axe 71%, twist -178..177 | PASS: all clips >= 85% (game >= 80%), twist in -60..90 |
+| G11 budgets | full 1,998,064 B, game 904,576 B | full 1,871,712 B, game 901,352 B; 3,999 tris; unchanged clips bit-identical |
+| three.js 2 mm | - | PASS (0.000 mm at axe 0.83, thrust 0.43, swing 0.23 / 0.70) |
+
 ## 9. Animation state graphs: transition audit and AS5 brief
 
 ### AS transitions

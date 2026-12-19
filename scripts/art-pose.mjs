@@ -11,6 +11,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { parseGlb } from './art-check.mjs'
+import { checkGrip } from './art-pose-grip.mjs'
 
 export const MIN_FRAMES = 12
 export const FPS = 30
@@ -65,6 +66,12 @@ export const PLANT_HEIGHT = 0.03
  * bone, the shoulder top stays >= neck of its rest spacing from the neck and >= arm from the upper-arm ring, and drops
  * at most drop m along the chest.
  */
+/** G1 (F10): underhand pike grip. rear: the rear (right) hand on the pike's own rear grip (the brief's "within 8 cm of the
+ *  butt" cannot hold with the 3.4 m pike unchanged and the head 2.5-3.0 m from the pelvis: the butt stays 0.97 m behind
+ *  the rear hand, as the pinned pike has it). belowShoulder 0.12: at full thrust the rear arm is straight from the
+ *  shoulder to a hand at hip height, so its elbow sits half way (~0.14 m below the shoulder); the overhand v40 grip
+ *  holds the wrists at or above the shoulder. */
+export const PIKE_GRIP = { palmUpY: 0.5, above: [0.01, 0.05], side: 0.04, rear: 0.08, belowShoulder: 0.12 }
 export const POSE = {
   mummy: {
     floor: -0.02,
@@ -108,7 +115,9 @@ export const POSE = {
     },
   },
   // owner 2026-12-19 (the pike thrust looked overhead) + AD aa02d8b6 (too little travel): a level thrust from a deep
-  // chamber. along = the pike head from the grip (3.4 m pike, grip 0.968 m above the butt).
+  // chamber. F10 (owner 2026-12-19: "still overhand. it should be an underhand grip starting from hip height", "a pike
+  // swing action that attacks an area in front", "the joint flattens into basically nothing at the shoulder"): G1-G5,
+  // G10, G11 of docs/art/of-fire-and-fang.md F10. The pike: head 2.432 m and butt 0.968 m from the rear grip (3.4 m, unchanged).
   'fang-soldier': {
     floor: -1,
     idle: 'idle_pike',
@@ -117,8 +126,23 @@ export const POSE = {
     shoulders: { width: 0.85, arm: 0.6, neck: 0.85, drop: 0.12, except: {
       attack_axe: { left: { width: 0.79 } }, attack_bow: { right: { width: 0.78, neck: 0.84 } },
       attack_pike: { left: { width: 0.84 } }, attack_sword: { right: { width: 0.83 } }, guard_sword: { right: { width: 0.848 } } } },
+    pike: { node: 'prop_pike', head: 2.432, butt: -0.968 },
+    // G5 on every clip (the axe chop is the named one): rings at the deltoid (0.08), 0.17, 1/3 and 1/2 of the upper arm;
+    // widths judged on the deltoid and the 1/3 ring, the pinch on the inner two
+    all: { shoulderVolume: { rings: [0.08, 0.17, 0.33, 0.5], check: [1, 2], min: 0.85, gameMin: 0.8, neighbour: 0.8, twist: [-60, 90], ref: 'idle_axe' } },
     clips: {
-      attack_pike: { seconds: [0.95, 1.05], propTravel: { node: 'prop_pike', along: 2.432, minTravel: 1.5, reach: [2.7, 3.1], contact: [0.38, 0.48], maxY: 1.4 } },
+      idle_pike: { pikeGrip: PIKE_GRIP, shaftClear: { clear: 0.03 } },
+      attack_pike: {
+        seconds: [0.95, 1.05], pikeGrip: PIKE_GRIP, shaftClear: { clear: 0.03 }, feetPlanted: 0.02,
+        // F10: the underhand thrust drives from the hip (draw back, then step and punch), so the head travels ~1 m, not the
+        // overhand 1.5 m; its reach and timing are held by thrustPath (G2/D4)
+        propTravel: { node: 'prop_pike', along: 2.432, minTravel: 0.9, reach: [2.5, 3.3], contact: [0.38, 0.48], maxY: 1.4 },
+        thrustPath: { hip: [0.85, 1.05], head0: 1.2, rise: 0.2, pitch: [0, 12], reach: [2.5, 3.0], contact: [0.38, 0.48] },
+      },
+      attack_pike_swing: {
+        seconds: [0.95, 1.05], pikeGrip: PIKE_GRIP, shaftClear: { clear: 0.03 }, feetPlanted: 0.02, loopSeam: { maxDeg: 1 }, keyRate: 30, noRootMotion: true,
+        swingArc: { window: [0.2, 0.7], span: 115, centre: 0.45, centreTol: 10, band: 60, height: [0.4, 1.1], reach: [2.5, 3.0], torso: 35 },
+      },
     },
   },
   gunner: {
@@ -234,7 +258,7 @@ export function loadModel(file) {
     return { name: a.name ?? `animation ${ai}`, channels, seconds }
   })
   const roots = json.scenes?.[json.scene ?? 0]?.nodes ?? nodes.map((_, i) => i).filter((i) => parent[i] < 0)
-  return { nodes, parent, roots, joints, byBone, clips, json, bin }
+  return { file, nodes, parent, roots, joints, byBone, clips, json, bin }
 }
 
 /** World matrices of every node for a clip at time t (clip null: the rest pose). */
@@ -429,7 +453,7 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
     let low = { y: Infinity }
     for (const f of fr) for (const j of f.joints) if (j.p[1] < low.y) low = { y: j.p[1], name: bone(j.name), t: f.t }
     if (low.y < rules.floor) fail('pose-floor', clip.name, `${low.name} at Y ${low.y.toFixed(3)} m (t ${f2(low.t)} s), want >= ${rules.floor}`)
-    const r = rules.clips[clip.name]
+    const r = rules.all || rules.clips[clip.name] ? { ...(rules.all ?? {}), ...(rules.clips[clip.name] ?? {}) } : null
     if (!r) continue
     // M2: length
     if (r.seconds && (clip.seconds < r.seconds[0] - 1e-3 || clip.seconds > r.seconds[1] + 1e-3)) fail('pose-length', clip.name, `${f2(clip.seconds)} s, want ${r.seconds[0]}-${r.seconds[1]} s`)
@@ -549,6 +573,12 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
         }
         if (worst.d > r.footSlide.max) fail('pose-foot-slide', clip.name, `${side} foot slides ${f2(worst.d * 100)} cm while planted at ${v} m/s (by t ${f2(worst.t)} s), want <= ${r.footSlide.max * 100} cm (stride not matched to DRAG_SPEED)`)
       }
+    }
+    // F10 (owner 2026-12-19): the pike's underhand grip, thrust path, swing arc, shaft clear of the body, loop seam, key
+    // rate, no root motion, and the shoulder's volume (scripts/art-pose-grip.mjs)
+    if (r.pikeGrip || r.thrustPath || r.swingArc || r.shaftClear || r.loopSeam || r.keyRate !== undefined || r.noRootMotion || r.shoulderVolume) {
+      const m = checkGrip(model, clip, r, (rule, msg) => fail(rule, clip.name, msg), { rules, kind })
+      if (process.env.ART_POSE_DEBUG) console.log(clip.name, JSON.stringify(m))
     }
     // the cloak's hem trails the move (hemTrails)
     if (r.hemTrails) {
