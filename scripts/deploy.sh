@@ -684,19 +684,31 @@ main() {
   LOCK_HELD_S=$(( $(date +%s) - LOCK_T0 )); release_lock  # the lock is done; the EXIT trap only logs the timing
   DEPLOY_RESULT=ok
   echo "deployed: $* ($built), pushed to GitHub"
+  mark_deployed "$full"
 }
 
 # The CircleCI deploy job (scripts/ci/deploy.sh, a pod in the cluster): the images were built and tested by the build
 # jobs of the same pipeline, tagged with this commit's SHA. Steps 4-8 only; no lock (the runner takes one deploy at a
 # time). No services: apply origin/main as it is (an infra/k8s-only change).
+# The last commit CircleCI deployed in full: scripts/ci/plan.sh diffs from it, so services a failed pipeline didn't
+# ship go out with the next push. Only moves forward (an older pipeline's deploy finishing late leaves it alone).
+DEPLOYED_TAG=ci-deployed
+mark_deployed() { # full sha
+  local cur
+  git fetch -q origin "+refs/tags/$DEPLOYED_TAG:refs/tags/$DEPLOYED_TAG" 2> /dev/null || true
+  cur=$(git rev-parse -q --verify "refs/tags/$DEPLOYED_TAG^{commit}" || true)
+  if [[ -n "$cur" ]] && ! git merge-base --is-ancestor "$cur" "$1"; then echo "$DEPLOYED_TAG stays at ${cur:0:12} (newer)"; return 0; fi
+  git push -q -f origin "$1:refs/tags/$DEPLOYED_TAG" && echo "$DEPLOYED_TAG -> ${1:0:12}"
+}
+
 ci_main() { # service...
-  local s built reg
+  local s built reg full
   for s in "$@"; do namespace_for "$s" > /dev/null; done
   cd "$ROOT"; DEPLOY_SERVICES="$*"; TIMES_LOG=/dev/null; trap cleanup EXIT
-  TESTED_SHA=$(git rev-parse --short=12 HEAD); built=$TESTED_SHA
+  TESTED_SHA=$(git rev-parse --short=12 HEAD); built=$TESTED_SHA; full=$(git rev-parse HEAD)
   if (( $# == 0 )); then
     sync_to_origin; phase apply; run infra/k8s/apply.sh; DEPLOY_RESULT=ok
-    echo "applied origin/main $(git rev-parse --short=12 HEAD)"; return 0
+    echo "applied origin/main $(git rev-parse --short=12 HEAD)"; mark_deployed "$full"; return 0
   fi
   echo "== deploying $* built from $built"
   DEPLOY_TAGS=$(mktemp)
@@ -708,6 +720,7 @@ ci_main() { # service...
   ship "$@"
   DEPLOY_RESULT=ok
   echo "deployed: $* ($built), pushed to GitHub"
+  mark_deployed "$full"
 }
 
 # Deploys run in CircleCI on every push to main (docs/deploys.md, owner 2026-12-19). From the Mac only as break-glass.

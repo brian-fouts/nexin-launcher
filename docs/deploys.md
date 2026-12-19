@@ -7,8 +7,9 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
 
 - **`main` is deployable.** Only finished, tested work is merged to `main`; every push to `main` deploys the services
   it changed. Work in progress lives on branches; pushing a branch runs nothing.
-- **plan** (`.circleci/config.yml`, setup workflow, main only): `scripts/ci/plan.sh <base> HEAD` maps the pushed
-  files to services (service folders; `sdk/python` → the SDK backends; `private-sfx.lock` → the sfx frontends;
+- **plan** (`.circleci/config.yml`, setup workflow, main only): `scripts/ci/plan.sh <base> HEAD` maps the files
+  changed since the last full deploy (tag `ci-deployed`, moved forward by each successful deploy job; so a failed
+  pipeline's services go out with the next push) to services (service folders; `sdk/python` → the SDK backends; `private-sfx.lock` → the sfx frontends;
   `infra/k8s` alone → an apply) and continues with the generated pipeline. Nothing deployable: a no-op.
 - **build** (one per service, CircleCI cloud `arm.medium`, native linux/arm64): `scripts/ci/build.sh <service>`:
   shared-art and sound-catalogue gates, the service's tests (backends in the image just built), push

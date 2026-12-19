@@ -32,7 +32,16 @@ check "plan: no base (first push): the parent commit" "holdem-backend" "$(plan_o
 check "plan: an all-zero or unknown base: the parent commit" "holdem-backend holdem-backend" \
   "$(plan_of 0000000000000000000000000000000000000000 "$h2") $(plan_of deadbeefdeadbeef "$h2")"
 
-cfg() { (cd "$W" && scripts/ci/plan.sh "$1" "$2"); }
+cfg() { (cd "$W" && PLAN_NO_FETCH=1 scripts/ci/plan.sh "$1" "$2"); }
+svcs_of() { cfg "$1" "$2" | sed -n 's/^# Generated .*: services \(.*\), apply .*/\1/p'; }
+# ci-deployed: a failed pipeline's services go out with the next push
+d0=$(g rev-parse HEAD); g tag -f ci-deployed "$d0" > /dev/null
+f1=$(commit holdem-frontend/x); f2=$(commit game-backend/y)
+check "plan: from ci-deployed, the failed push's service comes along" "game-backend holdem-frontend" "$(svcs_of "$f1" "$f2")"
+f3=$(commit game-frontend/z); f4=$(commit holdem-backend/w); g tag -f ci-deployed "$f4" > /dev/null
+check "plan: ci-deployed ahead of head (an older pipeline): the pipeline's own base" "game-frontend" "$(svcs_of "$f2" "$f3")"
+check "plan: head already deployed (a re-run): nothing" "none" "$(svcs_of "$f3" "$f4")"
+g tag -d ci-deployed > /dev/null
 cfg "$h1" "$h2" | yaml2json > "$T/c.json" 2> "$T/err"; check "config: valid YAML" "" "$(cat "$T/err")"
 q() { jq -c "$@" "$T/c.json"; }
 check "config: a build per service, then the deploy needing them" \
@@ -45,6 +54,13 @@ b=$(g rev-parse HEAD); cfg "$b" "$(commit infra/k8s/a.yaml)" | yaml2json > "$T/c
 check "config: apply only: a deploy with no services and no builds" '[{"deploy":{"services":""}}]' "$(q .workflows.deploy.jobs)"
 cfg "$(g rev-parse HEAD)" "$(commit docs/y.md)" | yaml2json > "$T/c.json"
 check "config: nothing to deploy: a no-op workflow (a continuation needs one job)" '["noop"]' "$(q .workflows.deploy.jobs)"
+
+# --- deploy.sh mark_deployed: moves the ci-deployed tag on origin, forward only
+O="$T/origin.git"; git init -q --bare "$O"; g remote add origin "$O" 2> /dev/null; g push -q origin HEAD:refs/heads/main
+md() { (cd "$W" && DEPLOY_LIB_ONLY=1 . "$DIR/deploy.sh" > /dev/null 2>&1; set +e; mark_deployed "$1") > /dev/null 2>&1; git -C "$O" rev-parse -q --verify refs/tags/ci-deployed; }
+check "mark_deployed: first deploy sets the tag" "$f3" "$(md "$f3")"
+check "mark_deployed: a newer deploy moves it" "$f4" "$(md "$f4")"
+check "mark_deployed: an older deploy finishing late leaves it" "$f4" "$(md "$f2")"
 
 # --- the setup config
 yaml2json < "$TOP/.circleci/config.yml" > "$T/setup.json" 2> "$T/err"; check "setup config: valid YAML" "" "$(cat "$T/err")"
