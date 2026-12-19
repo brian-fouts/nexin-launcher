@@ -182,14 +182,24 @@ class Unit:
         self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
         self.w = "bow" if kind == SOLDIER else None  # N17: a soldier's one weapon (fang_village.WEAPONS)
         self.fol_n = 0  # N17: when it last began to follow (the Arm row arms the newest follower)
+        # N15 wings (vampires, W4): look stage (1 = S1, 3 = S3 at L7+), the strike / sweep cooldown ends, the hits due
+        # [(land t, "wing" | "sweep", target uid)], the wing clip shown until wing_end, the guard's rest end, counts
+        self.stage = 1
+        self.wing_next = self.sweep_next = 0.0
+        self.wing_due = []
+        self.wing_state, self.wing_end = 0, 0.0
+        self.guard_t = 0.0
+        self.wing_kills = self.parried = 0
 
     def code(self):
         """The view's kind code (row[1]): creatures by species (7-9), soldiers by weapon (N17: 6 bow, 10 sword, 11 axe,
-        12 pike; cto WN1: the weapon rides in the code, the row stays 7 ints)."""
+        12 pike; cto WN1: the weapon rides in the code, the row stays 7 ints); N15: a vampire at S3 13."""
         if self.kind == CREATURE:
             return fang_creatures.VIEW_KIND.get(self.sub, self.kind)
         if self.kind == SOLDIER:
             return fang_village.WEAPONS[self.w or "bow"]["code"]
+        if self.kind == VAMPIRE and self.stage == 3:
+            return fang_vampire.VAMPIRE_S3_CODE  # N15: the winged look (S3, L7+), only in the rows of who sees it
         return self.kind
 
     def row(self):
@@ -225,6 +235,8 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         self.scenario = fang_dev.pick(self.settings)  # local-only verification setups (off in production)
         # step 10 B1: verify8 logs every damage event (t, attacker uid, kind, posted, target uid, amount); None elsewhere
         self.dmg_log = [] if self.scenario == "verify8" else None
+        # N15 wings (W4): off in real matches until the W3b clips land; the `wings` dev scenario turns them on
+        self.wings = fang_vampire.WINGS_LIVE or self.scenario == "wings"
         self.map_id = fang_maps.DEFAULT_MAP
         self.m = fang_maps.MAPS[self.map_id]
         self.map_hash = MAP_HASH
@@ -453,7 +465,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
     ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest",
-            "ritual", "burn", "drop", "arm")
+            "ritual", "burn", "drop", "arm", "wing", "sweep")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -976,8 +988,9 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                     n = sum(1 for c in self.vdeaths.values() if c == cause)
                     if n:
                         note += f" · {cause}: {n}"
+                note += self.wing_note()  # N15: taken with the wings, blows the wings turned
             teams.append({"name": TEAM_NAMES[side], "won": won == side, "draw": won is None, "note": note, "players": rows})
-        return {"teams": teams, "cols": [["st", "At the end"]], "story": self.story()}  # step 9: from the match log
+        return {"teams": teams, "cols": [["st", "At the end"]], "story": self.story() + self.wing_coach()}  # step 9
 
     # ------------------------------------------------------------ views (cto N1/N2/N3, K2)
     def fx_visible(self, pid, e):
@@ -1137,7 +1150,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                 "kinds": list(fang_village.KINDS), "cost": fang_village.COST, "upgrade": fang_village.UPGRADE,
                 "arms": {k: w["cost"] for k, w in fang_village.WEAPONS.items()},  # N17: the Arm row's prices
                 "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
-                "command_r": fang_village.COMMAND_R}
+                "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {})}  # N15: wing tiles shown
 
 
 MAP_HASH = fang_maps.map_hash(fang_maps.MAPS[fang_maps.DEFAULT_MAP])

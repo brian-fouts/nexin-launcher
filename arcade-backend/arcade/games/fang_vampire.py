@@ -59,7 +59,7 @@ HERO_BOT_AGGRO = 12.0  # N12: a hero bot engages a detected vampire within 12 m
 VILLAGE_BRAZIER = {"easy": False, "normal": True, "hard": True}  # N12 village night spot: a starter brazier
 RECALL_EARLY_S = {"easy": None, "normal": 0.0, "hard": 30.0}  # N12 village recall: s before dusk (None = nightfall)
 RECALL_LATE_S = 30.0  # step 6b ruling: Easy recalls at nightfall + 30 s (x the speed factor): late villagers walk home
-VAMPIRE_ACTS = ("feed", "hide", "nest", "ritual", "drop")
+VAMPIRE_ACTS = ("feed", "hide", "nest", "ritual", "drop", "wing", "sweep")
 # N12 vampire bot engage and break-off rules (step 6 review round 2)
 THREAT_R = 8.0  # humans within this of the prey count toward the threat (prey excluded)
 THREAT_S = 6.0  # threat (dps) x this many seconds (kill + feed) ...
@@ -81,6 +81,35 @@ FEEDING, DRAGGING, COVERING, SLEEPING = 30, 31, 32, 33
 DRAINED, SINKING = 35, 36  # a body: drained (the pale look), sinking under the cover
 SINKING_DRAINED = 37  # a drained body sinking (verifier round 3: only a drained body wears the pale look)
 ATTACKING = 9
+
+# --- N15 wings (one stage, owner 2026-12-19: S1 L3-6 `fang-vampire`, S3 L7-8 `fang-vampire-s3` with strike, sweep, guard)
+WINGS_LIVE = False  # W4: real matches keep the wings off until the W3b clips land; the `wings` dev scenario turns them on
+WING_LEVEL = 7
+VAMPIRE_S3_CODE = 13  # the view's kind code for a vampire at S3 (row[1]; 6-12 are soldiers / creatures)
+WING_R = 2.2  # one reach for strike and sweep, centre to centre (inside both wing tips)
+WING_HIT = 0.5  # x the claw strike D (starving halves it like the claws: strike_dmg)
+WING_LAND_S = 0.5  # the flare: a hit lands this long after the press (x f)
+WING_CD = {"wing": 4.0, "sweep": 10.0}  # from the press (x f), separate
+WING_ARC = 90.0  # the sweep: every foe within 90 degrees of the facing (the 180 degree front arc)
+GUARD_P = 0.75  # the wing guard turns a rear melee blow three times in four (S3) ...
+GUARD_REST_S = 6.0  # ... then rests (x f; only after a block)
+GUARD_REAR = 120.0  # rear arc: bearing to the attacker more than this off the facing
+WING_SHOW_S = 0.6  # the row shows the wing clip state this long (x f)
+WING_STRIKE, WING_SWEEP, WING_GUARD_L, WING_GUARD_R = 40, 41, 42, 43  # view states (wing clips; the guard turns L / R)
+WING_STATES = (WING_STRIKE, WING_SWEEP, WING_GUARD_L, WING_GUARD_R)
+CHANNELS = ("ritual", "cover", "feed")  # owner 2026-12-19: channelling, no wings and no guard
+WING_NO = {"level": "Your wings grow at level 7", "channel": "Channelling: no wings (a move stops it)",
+           "busy": "Drop the body to use your wings (coming)", "reach": "Nothing in wing reach (2.2 m)"}
+
+
+def wing_stage(level: int, on: bool = True) -> int:
+    """N15 look stage: S1 at L1-6, S3 at L7-8 (no S2 since 2026-12-19); S1 everywhere while the wings are off."""
+    return 3 if on and level >= WING_LEVEL else 1
+
+
+def _ang(a: float) -> float:
+    """An angle difference in degrees folded into (-180, 180]."""
+    return (a + 180.0) % 360.0 - 180.0
 
 
 def level_for_xp(xp: int) -> int:
@@ -330,6 +359,9 @@ class VampireCore:
             self.engage(u, msg.get("tg"), msg.get("b"))
             return
         if u.kind != self.VAMPIRE:
+            return
+        if t in ("wing", "sweep"):
+            self.wing_press(u, t, msg.get("tg"))  # N15: never drops a body (W8: wings past the body)
             return
         if dragging:
             if t == "drop":
@@ -660,6 +692,188 @@ class VampireCore:
         if u.act is not None:
             u.act = None
 
+    # ------------------------------------------------------------------------------------------- N15 wings
+    def facing(self, u) -> float:
+        """N15 facing (degrees): toward the held body while feeding, dragging or covering; else toward the claw target;
+        else the last move direction (u.a, set by the move); else unchanged."""
+        act, tg = u.act, u.target
+        if act is not None and act[0] in ("feed", "drag", "cover"):
+            b = self.units.get(act[1])
+            if b is not None and (b.x != u.x or b.y != u.y):
+                return math.degrees(math.atan2(b.y - u.y, b.x - u.x))
+        elif isinstance(tg, int) and not isinstance(tg, bool):
+            t = self.units.get(tg)
+            if t is not None and t.alive and (t.x != u.x or t.y != u.y):
+                return math.degrees(math.atan2(t.y - u.y, t.x - u.x))
+        elif isinstance(tg, tuple):
+            b = self.buildings.get(tg[1])
+            if b is not None:
+                return math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
+        return u.a
+
+    def channelling(self, u) -> bool:
+        return u.act is not None and u.act[0] in CHANNELS
+
+    def claws_busy(self, u) -> bool:
+        """A living claw target (a unit) or a building it batters: the guard is off (N15, not a fight buff)."""
+        tg = u.target
+        if isinstance(tg, tuple):
+            return tg[1] in self.buildings
+        t = self.units.get(tg) if tg is not None else None
+        return t is not None and t.alive
+
+    def guard_on(self, v) -> bool:
+        """The wing guard is up (every condition but the blow's own: rear arc, melee, the roll)."""
+        return self.wings and v.kind == self.VAMPIRE and v.alive and v.level >= WING_LEVEL and \
+            v.state != SLEEPING and not self.channelling(v) and not self.claws_busy(v) and self.t >= v.guard_t
+
+    def _wing_no(self, u, why):
+        if u.pid is not None:
+            self.emit("wingno", side=self.VAMPIRES_SIDE, to=u.pid, why=WING_NO[why])  # the hint slot (to you only)
+        return False
+
+    def wing_foes(self, u, arc=False):
+        """Foes a wing may hit now: `_foes` (seen / revealed humans, herd animals; never a posted archer, an own
+        creature or a building) within WING_R, not through a wall or shut gate; `arc`: in the 180 degree front arc."""
+        out = []
+        face = self.facing(u) if arc else 0.0
+        for x in self._foes(u):
+            dx, dy = x.x - u.x, x.y - u.y
+            if dx * dx + dy * dy > WING_R * WING_R:
+                continue
+            if arc and (dx or dy) and abs(_ang(math.degrees(math.atan2(dy, dx)) - face)) > WING_ARC:
+                continue
+            if not self.reach_blocked(u, x):
+                out.append(x)
+        return out
+
+    def wing_press(self, u, t, tg=None) -> bool:
+        """Q (wing strike) / G (wing sweep), N15. Every press that does nothing starts no cooldown: dead, asleep, wings
+        off, below L7 (hint), channelling (hint), hands on a body (hint, until W8), cooling, nothing in reach (hint), a
+        spoofed target (silent). A good press: cooldown from now, the hit lands WING_LAND_S later (x f)."""
+        if not self.wings or u.kind != self.VAMPIRE or not u.alive or u.state == SLEEPING:
+            return False
+        if u.level < WING_LEVEL:
+            return self._wing_no(u, "level")
+        if self.channelling(u):
+            return self._wing_no(u, "channel")
+        if u.act is not None and u.act[0] == "drag":
+            return self._wing_no(u, "busy")
+        if self.t < (u.wing_next if t == "wing" else u.sweep_next):
+            return False
+        uid = None
+        if t == "wing":
+            near = self.wing_foes(u)
+            if tg is not None:
+                if not isinstance(tg, int) or isinstance(tg, bool):
+                    return False
+                hit = next((x for x in near if x.uid == tg), None)
+                if hit is None:
+                    return False  # spoofed, unseen or out of reach: silent (S2)
+            else:
+                if not near:
+                    return self._wing_no(u, "reach")
+                ctg = u.target if isinstance(u.target, int) else None
+                hit = next((x for x in near if x.uid == ctg), None) or \
+                    min(near, key=lambda x: (x.x - u.x) ** 2 + (x.y - u.y) ** 2)
+            uid = hit.uid
+        elif not self.wing_foes(u, arc=True):
+            return self._wing_no(u, "reach")
+        f = self._f()
+        if t == "wing":
+            u.wing_next = self.t + WING_CD["wing"] * f
+        else:
+            u.sweep_next = self.t + WING_CD["sweep"] * f
+        u.wing_due.append((self.t + WING_LAND_S * f, t, uid))
+        u.wing_state, u.wing_end = (WING_STRIKE if t == "wing" else WING_SWEEP), self.t + WING_SHOW_S * f
+        return True
+
+    def _wing_land(self, u):
+        """The hits due now: a strike on its foe if still a foe in reach, a sweep on every foe in the arc now. Each
+        through hurt() (reveal to the one hit, count, kill credit, dmg_log, burn break; a sword's x0.85)."""
+        due = [d for d in u.wing_due if d[0] <= self.t]
+        if not due:
+            return
+        u.wing_due = [d for d in u.wing_due if d[0] > self.t]
+        if self.channelling(u) or u.state == SLEEPING:
+            return
+        for _t, kind, uid in due:
+            if kind == "wing":
+                x = self.units.get(uid)
+                hits = [x] if x is not None and x in self.wing_foes(u) else []
+            else:
+                hits = self.wing_foes(u, arc=True)
+            for x in hits:
+                if not x.alive:
+                    continue
+                self.hurt(x, WING_HIT * self.strike_dmg(u), u)
+                if not x.alive:
+                    u.wing_kills += 1
+            if not u.alive:
+                return
+
+    def _wing_tick(self, u):
+        """Hits due, and the wing clip state in the row (only over idle / moving / attacking)."""
+        if u.wing_due:
+            self._wing_land(u)
+        if self.t < u.wing_end:
+            if u.state < 10 or u.state in WING_STATES:
+                u.state = u.wing_state
+        elif u.state in WING_STATES:
+            u.state = 0
+
+    def _guard_turns(self, v, by) -> bool:
+        """N15 hurt() step (1): a melee blow on v from its rear arc while the guard is up; the roll last (seeded match
+        RNG, drawn only when every other condition holds)."""
+        if not self.guard_on(v) or by.post is not None:
+            return False
+        dx, dy = by.x - v.x, by.y - v.y
+        if not (dx or dy) or abs(_ang(math.degrees(math.atan2(dy, dx)) - self.facing(v))) <= GUARD_REAR:
+            return False
+        return self.rng.random() < GUARD_P
+
+    def _parry(self, v, by):
+        """A turned blow: 0 damage and nothing else (block only: no count_hit, on_hurt, burn break or reveal)."""
+        f = self._f()
+        v.guard_t = self.t + GUARD_REST_S * f
+        v.parried += 1
+        rel = _ang(math.degrees(math.atan2(by.y - v.y, by.x - v.x)) - self.facing(v))
+        v.wing_state, v.wing_end = (WING_GUARD_L if rel > 0 else WING_GUARD_R), self.t + WING_SHOW_S * f
+        if self.dmg_log is not None:
+            self.dmg_log.append((self.t, by.uid, by.kind, getattr(by, "post", None) is not None, v.uid, 0.0))
+        if v.pid is not None:
+            self.emit("parry", side=self.VAMPIRES_SIDE, to=v.pid, n=self._blow_name(by))
+        if v.uid in self.seen.get(self.HUMANS_SIDE, ()):  # K1: the attacker's player learns it only seeing the vampire
+            lead = by if by.kind == self.HERO else self.units.get(by.leader) if by.leader is not None else None
+            if lead is not None and lead.pid is not None and lead.side == self.HUMANS_SIDE:
+                self.emit("parried", side=self.HUMANS_SIDE, to=lead.pid)
+
+    def _blow_name(self, by):
+        if by.kind == self.HERO:
+            return self.names.get(by.pid, "a hero")
+        if by.kind == self.CREATURE:
+            return f"the {by.sub}"
+        if by.side == self.HUMANS_SIDE:
+            return self.name_of(by.uid)
+        return "a foe"
+
+    def wing_me(self, me):
+        """The own vampire's wing tiles (HUD): seconds until strike and sweep are ready, and the guard up (1) or not."""
+        return [round(max(0.0, me.wing_next - self.t), 1), round(max(0.0, me.sweep_next - self.t), 1),
+                int(self.guard_on(me))]
+
+    def wing_note(self) -> str:
+        """The vampires' summary note: wing kills, blows turned (N15)."""
+        vs = [u for u in self.units.values() if u.kind == self.VAMPIRE and u.pid is not None]
+        k, p = sum(u.wing_kills for u in vs), sum(u.parried for u in vs)
+        return (f" · {k} taken with your wings" if k else "") + \
+            (f" · {p} blow{'s' if p != 1 else ''} turned by your wings" if p else "")
+
+    def wing_coach(self) -> list:
+        """The humans' coach line when the wings turned >= 2 blows (N15)."""
+        p = sum(u.parried for u in self.units.values() if u.kind == self.VAMPIRE)
+        return [f"{p} blows from behind were turned by its wings"] if p >= 2 else []
+
     # ------------------------------------------------------------------------------------------- the tick
     def vampire_step(self, dt):
         """After the sight pass and the sun rules: blood, sun damage, channels, strikes, sleep, villager melee."""
@@ -673,6 +887,11 @@ class VampireCore:
                 if not u.alive:
                     continue
                 self._channel(u, dt, f)
+                u.stage = wing_stage(u.level, self.wings)  # N15: the look (S1 everywhere while the wings are off)
+                if self.wings:
+                    self._wing_tick(u)  # N15: stage, wing hits due, the wing clip state
+                    if not u.alive:
+                        continue
             elif u.act is not None and u.act[0] == "burn":
                 self.burn_tick(u)  # step 9 (N9): a hero burning a nest
             elif u.side == self.HUMANS_SIDE and u.kind in (self.VILLAGER, self.SOLDIER) and u.target is None and \
@@ -830,8 +1049,12 @@ class VampireCore:
         """Seconds u shows ATTACKING after a blow: a soldier's weapon window (N17 clip), else 0.6."""
         return fang_village.WEAPONS[u.w or "bow"]["window"] if u.kind == self.SOLDIER else 0.6
 
-    def hurt(self, t, dmg, by):
-        """Damage `t` by `dmg` from unit `by`: a vampire's hit reveals it to the one it hits (CL2)."""
+    def hurt(self, t, dmg, by, ranged=False):
+        """Damage `t` by `dmg` from unit `by`: a vampire's hit reveals it to the one it hits (CL2). N15: a melee blow
+        (not `ranged`: arrows) from an L7+ vampire's rear arc may be turned by its wing guard first (block only)."""
+        if t.kind == self.VAMPIRE and by is not None and not ranged and self.wings and self._guard_turns(t, by):
+            self._parry(t, by)
+            return
         if by is not None and by.kind == self.VAMPIRE:
             self.on_vampire_hit(by, t)
         if t.kind == self.SOLDIER and by is not None and by.kind in (self.VAMPIRE, self.CREATURE):
@@ -949,6 +1172,8 @@ class VampireCore:
                 b = self.units.get(me.act[1])
                 if b is not None:  # N16 HUD: [body uid, metres from where it fell x 10]; H covers from 30
                     out["drag"] = [b.uid, round(self.drag_dist(b) * 10)]
+        if self.wings:
+            out["wings"] = self.wing_me(me)  # N15: the Q / G / guard tiles (cooling, guard up)
         return out
 
     def sun_rows(self, seen):

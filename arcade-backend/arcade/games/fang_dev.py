@@ -7,11 +7,14 @@ local stack set FANG_DEV_SCENARIO=verify8 (with DEBUG on) to start every Of Fire
 
 - "verify8": 1v1 essentials in one short run: a wild wolf and a wild boar beside the vampire's nest (the ritual, the
   cap, the wolf's day hunt, battering), a manned watchtower facing the nest (tower sight), and the humans already
-  knowing the nest (one piece of evidence pointing at it, found by every human player: raids and burning)."""
+  knowing the nest (one piece of evidence pointing at it, found by every human player: raids and burning).
+- "wings" (N15 W4): every vampire starts at level 7 (full blood, the S3 look) with the wings on (strike Q, sweep G, the
+  guard), and the match starts at dusk, so the owner and the verifier reach the wings without 4-6 nights of play. The
+  wings are off in every other match until the W3b clips land (fang_vampire.WINGS_LIVE)."""
 import math
 import os
 
-SCENARIOS = ("verify8",)
+SCENARIOS = ("verify8", "wings")
 
 
 def allowed() -> bool:
@@ -32,6 +35,21 @@ def pick(settings) -> str | None:
 def apply(g, name):
     if name == "verify8":
         verify8(g)
+    elif name == "wings":
+        wings(g)
+
+
+def wings(g):
+    """Vampires at L7 (XP and blood to match), the clock at the start of dusk (the last EDGE_S of the first day)."""
+    from .fang import EDGE_S
+    from .fang_maps import DAY_S, time_factor
+    from .fang_vampire import WING_LEVEL, XP_FOR
+    for v in g._players():
+        if v.kind == g.VAMPIRE:
+            v.level, v.xp = WING_LEVEL, XP_FOR[WING_LEVEL]
+            v.max = g.vampire_max(WING_LEVEL)
+            v.hp = v.max
+    g.t = (DAY_S - EDGE_S) * time_factor(g.speed) + 0.5
 
 
 OPEN_R = 2.5  # verify8: a creature spawns with every cell this close walkable (verifier: a wolf wedged on the Hollow

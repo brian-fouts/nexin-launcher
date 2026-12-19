@@ -595,3 +595,31 @@ def test_a_report_names_the_townsperson_and_a_place_never_coordinates():  # game
     reps = [e for e in g.fx if e.get("k") == "report"]
     assert reps and all(e["n"] == g.name_of(w.uid) and e["at"] == "east of the village" for e in reps)
     assert all(set(e) == {"k", "to", "n", "kind", "ago", "at"} for e in reps)
+
+
+def test_the_wing_stage_is_seen_only_when_the_vampire_is_seen():  # N15 W4: the S3 look rides in the row's kind code
+    from arcade.games import fang_vampire as fvp
+    g = game()
+    g.wings = True
+    quiet(g)
+    night(g)
+    hero, vamp = unit(g, "h0"), unit(g, "v0")
+    vamp.level = 7
+    x, y = _flat(g)
+    put(hero, x, y)
+    g.add_light(x + 15, y, 10.0)
+    put(vamp, x + 15, y)
+    ticks(g, 8)
+    rows = g.view("h0")["u"]
+    codes = {rows[i]: rows[i + 1] for i in range(0, len(rows), ROW)}
+    assert codes[vamp.uid] == fvp.VAMPIRE_S3_CODE  # seen: the winged look
+    put(vamp, x + 28, y)  # out of the pool: dark, concealed
+    ticks(g, 8)
+    view = g.view("h0")
+    assert vamp.uid not in ids(view) and fvp.VAMPIRE_S3_CODE not in view["u"][1::ROW]
+    assert [r[1] for r in view["k"]] == [fang.VAMPIRE]  # the marker keeps the kind, never the stage
+    g.wings = False  # a real match: never the S3 code
+    put(vamp, x + 15, y)
+    ticks(g, 8)
+    rows = g.view("h0")["u"]
+    assert {rows[i]: rows[i + 1] for i in range(0, len(rows), ROW)}[vamp.uid] == fang.VAMPIRE

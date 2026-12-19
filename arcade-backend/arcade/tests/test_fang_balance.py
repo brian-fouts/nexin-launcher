@@ -13,7 +13,7 @@ import pytest
 
 from arcade.games import fang, fang_botplan as bp, fang_maps
 from arcade.games import fang_village as fv
-from arcade.games.fang_vampire import BUILDING_MULT, k_v, vampire_damage
+from arcade.games.fang_vampire import BUILDING_MULT, WING_LEVEL, k_v, vampire_damage
 
 FLIGHT_S = 0.5  # ~15 m at ARROW_SPEED 30 m/s
 FIRST_ARROW = fv.LOOSE_S + FLIGHT_S  # 1.93 s
@@ -401,8 +401,8 @@ SQUADS = {"4 bows": ["bow"] * 4, "4 swords": ["sword"] * 4, "4 axes": ["axe"] * 
 def n17_fight_table():
     rows = {}
     for L in range(3, 9):
-        for wings in ((0, 1) if L >= 5 else (0,)):
-            rows[(L, wings)] = {k: n17_fight(vamp_hp(L, 1), vampire_damage(L), sq, wings=(2 if L >= 7 else 1) * wings)
+        for wings in ((0, 1) if L >= WING_LEVEL else (0,)):  # N15 one stage (2026-12-19): wings at L7, strike + sweep
+            rows[(L, wings)] = {k: n17_fight(vamp_hp(L, 1), vampire_damage(L), sq, wings=2 * wings)
                                 for k, sq in SQUADS.items()}
     return rows
 
@@ -455,7 +455,7 @@ def n17_viability():
         1: "bow", 2: "bow",  # the only weapon that posts / the only one past 3 m
         3: name(best(one)),
         4: name(best(fours(6, 0))),
-        5: name(best(fours(5, 1))),
+        5: name(best(fours(7, 0))),  # N15 retune: open fight vs L7-8 with the sweep cooling / hands busy, claws only
         6: max(storm, key=storm.get),
         7: max(bear, key=lambda w: bear[w][1]),
         8: max(wolf, key=lambda w: (score(wolf[w]), score(boar[w]))),
@@ -480,9 +480,7 @@ def test_n17_tables_ttk_four_kill_fights_and_choice_viability():  # Done means 4
         (3, 0): "W 11.93 s -3|W 5 s -1|W 6 s -2|W 6 s -2|W 6 s -2|W 6 s -2",
         (4, 0): "L 89%|W 6 s -2|W 6 s -2|W 8 s -2|W 6 s -2|W 7 s -2",
         (5, 0): "L 56%|W 7 s -2|W 8 s -4|L 74%|W 9 s -3|L 89%",
-        (5, 1): "L 56%|L 98%|W 8 s -4|L 74%|L 93%|L 84%",
         (6, 0): "L 51%|W 8 s -2|L 93%|L 67%|L 96%|L 80%",
-        (6, 1): "L 51%|L 88%|L 93%|L 67%|L 84%|L 76%",
         (7, 0): "L 46%|L 73%|L 85%|L 61%|L 81%|L 69%",
         (7, 1): "L 28%|L 51%|L 51%|L 48%|L 57%|L 46%",
         (8, 0): "L 42%|L 67%|L 78%|L 56%|L 74%|L 63%",
@@ -491,7 +489,8 @@ def test_n17_tables_ttk_four_kill_fights_and_choice_viability():  # Done means 4
     assert {k: "|".join(fmt(rs[q]) for q in SQUADS) for k, rs in ft.items()} == want
     v = n17_viability()
     print("N17 choice viability: " + ", ".join(f"{k} {w}" for k, w in v.items()))
-    # rows 1-8 and 10 as N17; row 9 (L7 sweep) follows the 48% above: sword / axe 51% edge the pikes
+    # rows 1-8 and 10 as N17 (row 4 vs L5-6 claws: sword; row 5 retuned, L7-8 claws only: axe 85 / 78% dealt); row 9
+    # (L7 sweep) follows the 48% above: sword / axe 51% edge the pikes
     assert {k: w for k, w in v.items() if k != 9} == {1: "bow", 2: "bow", 3: "sword", 4: "sword", 5: "axe", 6: "axe",
                                                       7: "pike", 8: "pike", 10: "sword"}
     counts = collections.Counter(v.values())
@@ -524,3 +523,146 @@ def test_n17_start_kit_puts_a_bow_on_every_planned_tower_in_every_mix(h, v):  # 
     assert all(u.w == "sword" for u in soldiers if u not in bows)
     if (h, v) == (1, 1):
         assert len(bows) == 2 and len(soldiers) == 2
+
+
+# ------------------------------------------------------------------------------- N15 W4: the wings (one stage at L7)
+def wing_ttk(hp, d, sweep=True, strike=True):
+    """N15: seconds to kill one foe of `hp` with claws (D every 1 s from 1 s) plus the wing strike (0.5 D at 0.5 s,
+    every 4 s) and the sweep (0.5 D at 0.5 s, every 10 s) on the claw target; whole hits."""
+    ev = [(float(k), d) for k in range(1, 61)]
+    if strike:
+        ev += [(k + 0.5, 0.5 * d) for k in range(0, 60, 4)]
+    if sweep:
+        ev += [(k + 0.5, 0.5 * d) for k in range(0, 60, 10)]
+    dealt = 0.0
+    for t, x in sorted(ev):
+        dealt += x
+        if dealt >= hp - 1e-9:
+            return t
+    return math.inf
+
+
+def test_n15_ttk_table_l5_l6_claws_l7_l8_wings():  # Done means 5
+    from arcade.games.fang import HERO_HP
+    foes = (fv.WORKER_HP, fv.SOLDIER_HP, HERO_HP)
+
+    def row(L, wings, sweep=True):
+        d = vampire_damage(L)
+        return tuple(wing_ttk(hp, d, sweep=sweep, strike=wings) if wings else strike_ttk(hp, d) for hp in foes)
+
+    table = {"L5 claws": row(5, False), "L6 claws": row(6, False), "L7 wings": row(7, True), "L8 wings": row(8, True),
+             "L7 strike alone": row(7, True, sweep=False), "L8 strike alone": row(8, True, sweep=False)}
+    print("\nN15 TTK worker / soldier / hero (s): " + ", ".join(f"{k} {v}" for k, v in table.items()))
+    assert table == {"L5 claws": (2, 2, 4), "L6 claws": (2, 2, 3), "L7 wings": (0.5, 1, 2), "L8 wings": (0.5, 1, 2),
+                     "L7 strike alone": (1, 2, 3), "L8 strike alone": (1, 1, 2)}
+    assert row(7, False) == (1, 2, 3)  # strike alone at L7 = the claws: why the sweep ships at L7 (N15 retune)
+
+
+SWEEP_CATCH = 4  # N15: a sweep in a huddle catches the claw target and up to 3 more (the front arc; "2 or 4")
+
+
+def huddle_fight(level, wings):
+    """N15 lit 1v1 huddle (hero 8, 2 swords 6 x0.85 guard, 8 workers 3: 44 dps, all in reach, blows every 1 s from 1 s,
+    simultaneous blows all land), the vampire taking the weakest first. Returns (seconds to its death, humans dead
+    before that second)."""
+    from arcade.games.fang import HERO_HP
+    d, hp = vampire_damage(level), vamp_hp(level, 1)
+    foes = [(HERO_HP, 8.0, 1.0)] + [(fv.SOLDIER_HP, 6.0, 0.85)] * 2 + [(fv.WORKER_HP, 3.0, 1.0)] * 8
+    assert sum(f[1] for f in foes) == 44
+    hps = [float(f[0]) for f in foes]
+    ev = collections.defaultdict(list)
+    for k in range(1, 61):
+        ev[float(k)] += ["c", "s"]
+    if wings:
+        for k in range(0, 60, 4):
+            ev[k + 0.5].append("w")
+        for k in range(0, 60, 10):
+            ev[k + 0.5].append("x")
+    dealt, tg = 0.0, None
+
+    def order():
+        alive = [i for i in range(len(foes)) if hps[i] > 0]
+        return sorted(alive, key=lambda i: (math.ceil(hps[i] / (d * foes[i][2]) - 1e-9), i))
+
+    for t in sorted(ev):
+        if tg is None or hps[tg] <= 0:
+            o = order()
+            tg = o[0] if o else None
+        if tg is None:
+            break
+        hit = [0.0] * len(foes)
+        for e in ev[t]:
+            if e == "s":
+                dealt += sum(f[1] for i, f in enumerate(foes) if hps[i] > 0)
+            elif e == "c":
+                hit[tg] += d * foes[tg][2]
+            elif e == "w":
+                hit[tg] += 0.5 * d * foes[tg][2]
+            else:
+                for i in [tg] + [i for i in order() if i != tg][:SWEEP_CATCH - 1]:
+                    hit[i] += 0.5 * d * foes[i][2]
+        before = sum(1 for x in hps if x <= 0)
+        for i in range(len(foes)):
+            hps[i] -= hit[i]
+        if dealt >= hp - 1e-9:
+            return t, before
+    return math.inf, sum(1 for x in hps if x <= 0)
+
+
+def test_n15_lit_huddle_still_kills_the_vampire_at_l5_l7_l8():  # Done means 7
+    rows = {5: huddle_fight(5, False), 7: huddle_fight(7, True), 8: huddle_fight(8, True), "8 claws": huddle_fight(8, False)}
+    print(f"\nN15 lit huddle (s to die, humans taken): {rows}")
+    assert rows[5][0] == 4 and rows[7][0] == 5 and rows[8][0] == 6
+    assert rows[8][1] <= 6 and rows["8 claws"][1] == 4  # wings take 2 more first (4 -> 6)
+
+
+def _engaged_fight(guard):
+    """An L7 vampire clawing a (sturdy) sword in front while a second sword strikes it from behind, 6 game seconds, wings on;
+    `guard` False takes the guard out (GUARD_P 0). Returns (blood each tick, both swords' HP, the RNG state)."""
+    from arcade.games import fang_vampire as fvp
+    g = fang.Game({}, random.Random(5))
+    g.seat("h0", "Hero", fang.HUMANS)
+    g.seat("v0", "Vamp", fang.VAMPIRES)
+    g.begin()
+    g.wings = True
+    g.t = g.static()["day_s"] + 10
+    g.step(0.0)
+    v = g.units[g.by_pid["v0"]]
+    v.level, v.max = 7, g.vampire_max(7)
+    v.hp = v.max
+    sw = [u for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER)][:2]
+    for u in [u for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER) and u not in sw]:
+        g.units.pop(u.uid)
+    x0, y0 = 150.0, 500.0
+    h = g.units[g.by_pid["h0"]]
+    h.x, h.y = x0 + 60, y0
+    for u, dx in zip(sw, (1.8, -1.8)):
+        u.kind, u.w, u.hp, u.max = fang.SOLDIER, "sword", 50, 50
+        u.x, u.y, u.job, u.path = x0 + dx, y0, ("hold", x0 + dx, y0), []
+    v.x, v.y = x0, y0
+    assert g.place_building("torch", x0, y0 + 2.5, done=True) is not None  # lit: the swords see it
+    g.step(0.0)
+    sw[0].hp = sw[0].max = 10000  # the claws stay busy all run (an engaged fight)
+    v.a = 0.0  # facing the front sword: the rear sword 180 degrees behind
+    v.target, v.next_strike = sw[0].uid, g.t + 1.0
+    sw[1].target, sw[1].next_strike = v.uid, g.t + 1.0
+    real = fvp.GUARD_P
+    fvp.GUARD_P = real if guard else 0.0
+    try:
+        out = []
+        for _ in range(120):
+            v.x, v.y = x0, y0
+            g.step(0.05)
+            out.append(round(v.hp, 6))
+    finally:
+        fvp.GUARD_P = real
+    return out, [round(u.hp, 6) for u in sw], g.rng.getstate()
+
+
+def test_n15_engaged_fights_are_identical_with_the_guard_on_and_off():  # Done means 13
+    """Every fight table starts engaged (the claws busy), where the guard is off by rule: the built game gives the
+    same blood curve, the same losses and the same RNG stream with the guard on and off. The 4-soldier table, the
+    huddle, N8 (arrows only) and N10 are formulas that hold no guard term, so they are the same tables either way."""
+    on, off = _engaged_fight(True), _engaged_fight(False)
+    assert on == off
+    assert on[0][0] - on[0][-1] >= 5 * 6  # the rear sword's blows landed (never turned while the claws fight)

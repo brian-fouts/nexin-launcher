@@ -1701,7 +1701,7 @@ class Village:
                 # ritual, beasts answer, one dmg_log row, kill credit). R2: a shooter gone since it loosed (removed)
                 # still lands it, from a stand-in with its uid / kind / post; a dead one in units is used as is.
                 by = self.units.get(a[5]) or _Shooter(a[5], a[4], a[6], a[7], a[8])
-                self.hurt(t, a[3], by)
+                self.hurt(t, a[3], by, ranged=True)  # N15: an arrow is never turned by the wing guard
         self.arrows = keep
 
     def _bells(self):
