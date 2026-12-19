@@ -62,6 +62,8 @@ describe("Fang sound mapping (brief step 11 task 3)", () => {
     expect(rowSound(KIND.villager, null, STATE.attacking, 100)).toBeNull();
     expect(rowSound(KIND.hero, p(STATE.idle), STATE.attacking, 100)).toBe("swing");
     expect(rowSound(KIND.soldier, p(STATE.moving), STATE.attacking, 100)).toBe("swing");
+    expect(rowSound(KIND.soldier, p(STATE.idle), STATE.swinging, 100)).toBe("swing"); // N17b: the pike's sweep, same sound
+    expect(rowSound(KIND.soldier, p(STATE.swinging), STATE.swinging, 100)).toBe(null);
     expect(rowSound(KIND.vampire, p(STATE.moving), STATE.attacking, 100)).toBe("claw");
     expect(rowSound(KIND.bear, p(STATE.moving), STATE.attacking, 100)).toBe("bear");
     expect(rowSound(KIND.boar, p(STATE.moving), STATE.attacking, 100)).toBe("boar");

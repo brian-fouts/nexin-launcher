@@ -296,16 +296,18 @@ export const BEAST_POSTURES: readonly string[] = ['sit', 'lie', 'sleep', 'standu
 const two = (a: string, b: string, fade?: number): AnimEdgeDef[] => [{ from: a, to: b, fade }, { from: b, to: a, fade }]
 
 /** Human base (hero, villagers, soldier per weapon under plain clip names): idle <-> walk <-> run, idle <-> run; work
- *  and carry from / back to idle (carry also <-> walk); attack and shoot (the soldier's bow) from idle; sword guard <-> idle, guard -> attack; hit
- *  hands back; any alive -> die (terminal). */
+ *  and carry from / back to idle (carry also <-> walk); attack and shoot (the soldier's bow) from idle; attack_swing (the
+ *  pike's sweep, N17b; the Menagerie's "Pike swing") from idle like attack; sword guard <-> idle, guard -> attack; hit hands back; any alive -> die (terminal). */
 function humanBase(): AnimGraphDef {
   const states: AnimStateDef[] = [{ name: 'idle' }, { name: 'walk' }, { name: 'run' },
     ...WORK_CLIPS.map((w) => ({ name: w, exit: WORK_EXIT[w] })), ...CARRY_CLIPS.map((c) => ({ name: c })),
-    { name: 'attack', mode: 'once' as const }, { name: 'shoot', mode: 'once' as const }, { name: 'guard' }, { name: 'hit', ret: true }, { name: 'die', mode: 'once' as const }]
+    { name: 'attack', mode: 'once' as const }, { name: 'attack_swing', mode: 'once' as const }, { name: 'shoot', mode: 'once' as const }, { name: 'guard' },
+    { name: 'hit', ret: true }, { name: 'die', mode: 'once' as const }]
   const edges: AnimEdgeDef[] = [...two('idle', 'walk'), ...two('walk', 'run'), ...two('idle', 'run'),
     ...WORK_CLIPS.flatMap((w) => two('idle', w, w === 'butcher' ? 0.35 : undefined)),
     ...CARRY_CLIPS.flatMap((c) => [...two('idle', c), ...two('walk', c)]),
-    { from: 'idle', to: 'attack', fade: 0.3 }, { from: 'attack', to: 'idle' }, { from: 'idle', to: 'shoot', fade: 0.3 }, { from: 'shoot', to: 'idle' },
+    { from: 'idle', to: 'attack', fade: 0.3 }, { from: 'attack', to: 'idle' }, { from: 'idle', to: 'attack_swing', fade: 0.3 }, { from: 'attack_swing', to: 'idle' },
+    { from: 'idle', to: 'shoot', fade: 0.3 }, { from: 'shoot', to: 'idle' },
     ...two('idle', 'guard'), { from: 'guard', to: 'attack', fade: 0.15 },
     { from: '*', to: 'hit', fade: 0.1 }, { from: 'hit', to: 'idle' }, { from: '*', to: 'die', fade: 0.15 }]
   return { name: 'human', entry: 'idle', states, edges, terminal: ['die'] }

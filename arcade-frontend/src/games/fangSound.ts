@@ -85,6 +85,7 @@ export function rowSound(kind: number, prev: { s: number; hp: number } | null, s
     if (kind === KIND.hero || kind === KIND.villager || kind === KIND.soldier) return "swing";
     return null;
   }
+  if (s === STATE.swinging && was !== STATE.swinging && kind === KIND.soldier) return "swing"; // N17b: the thrust's own blow sound, nothing new
   if (hp < prev.hp) return kind === KIND.stag || kind === KIND.hind ? "deer" : "hit";
   if (s === STATE.feeding && was !== STATE.feeding) return "feed";
   return null;

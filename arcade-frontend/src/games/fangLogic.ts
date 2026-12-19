@@ -11,6 +11,7 @@ export const FANG_MAP_HASH = "fc0be7b2e570add5";
 export const HUMANS = 0, VAMPIRES = 1;
 export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6, bear: 7, boar: 8, wolf: 9 } as const;
 export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8, attacking: 9,
+  swinging: 5 /* N17b (fang_vampire SWINGING): a pike's swing over the area in front (attack_pike_swing) */,
   // step 6 (fang_vampire): a vampire feeding / dragging a body / covering it / asleep in its nest; a body drained, sinking
   feeding: 30, dragging: 31, covering: 32, sleeping: 33, drained: 35, sinking: 36, sinkingDrained: 37,
   ritual: 34 /* step 8: a vampire channelling the ritual */,
@@ -28,7 +29,7 @@ export const LOADS = ["wood", "stone", "water", "berries", "meat"] as const;
  *  for the clip and spawns the arrow at the loose; fx "arrow" carries the wait as `lo`). */
 export const SOLDIER_LOOSE = 1.43, SHOOT_CLIP_S = 2.07;
 /** Clips played once (then held / handed back to the state's clip); the rest loop. */
-export const ONE_SHOT = new Set(["attack", "shoot", "hit", "die", "hide-release"]); // F6: the drop's let-go, once
+export const ONE_SHOT = new Set(["attack", "attack_swing", "shoot", "hit", "die", "hide-release"]); // F6: the drop's let-go, once
 /** Step 5 states (fang_village): 10 + k carrying load k, 20 + k working node k (k: 0 wood, 1 stone, 2 water, 3 berries). */
 export const CARRYING = 10, WORKING = 20;
 /** One unit row in the view: [uid, kind, x*10, y*10, angle (deg, ccw from east), state, hp%]. */
@@ -52,12 +53,13 @@ export const weaponOf = (code: number): Weapon | null => CODE_WEAPON.get(code) ?
 export const isSoldier = (code: number) => CODE_WEAPON.has(code);
 /** The server's blow timing per weapon (fang_village.WEAPONS; seconds x f): `every` between blows, `first` from
  *  engaging to the first blow (the bow: its loose), `reach` in metres. The attack clip plays over `every` (F2b CA6);
- *  vitest reads the server's table and checks these are equal. */
-export const WEAPON_TIMING: Record<Weapon, { every: number; first: number; reach: number; window: number }> = {
+ *  N17b the pike's swing: `swing_every` to the next blow, `arc` deg, the clip's contact `swing_contact` s in. vitest
+ *  reads the server's table (fang_village.py) and checks these are equal (cto C6: one table). */
+export const WEAPON_TIMING: Record<Weapon, { every: number; first: number; reach: number; window: number; swing_every?: number; arc?: number; swing_contact?: number }> = {
   bow: { every: 2.0, first: 1.43, reach: 25.0, window: 2.07 },
   sword: { every: 1.0, first: 1.0, reach: 2.0, window: 0.6 },
   axe: { every: 2.0, first: 2.0, reach: 2.0, window: 1.2 },
-  pike: { every: 1.0, first: 1.0, reach: 3.0, window: 0.6 },
+  pike: { every: 1.0, first: 1.0, reach: 3.0, window: 0.6, swing_every: 1.0, arc: 120.0, swing_contact: 0.45 },
 };
 
 /** A row's unit kind from its kind code: soldiers of every weapon, the vampire at either look stage. */
@@ -459,7 +461,8 @@ export function treeKind(x: number, y: number): "spruce" | "oak" | "birch" {
 const WING_CLIP = ["wing-strike", "wing-sweep", "wing-guard-L", "wing-guard-R"] as const;
 /** What a unit's model plays: idle, walking/running, grazing, dying (state from the row); step 5 (art 5.7): carry_<load>
  *  (a loaded walk per load), chop / mine / fill / pick at a node, butcher a kill, build at a site, shoot (soldiers),
- *  attack (state 9: a soldier's spear thrust, a worker's axe swing); N15 the vampire's wing clips (states 40-43). A
+ *  attack (state 9: a soldier's spear thrust, a worker's axe swing), attack_swing (state 5: the pike's sweep, N17b); N15 the
+ *  vampire's wing clips (states 40-43). A
  *  model without a clip falls back (play()). */
 export function clipFor(kind: number, state: number): string {
   if (isBody(state)) return "die";
@@ -473,6 +476,7 @@ export function clipFor(kind: number, state: number): string {
   if (state === STATE.building) return "build";
   if (state === STATE.shooting) return "shoot";
   if (state === STATE.attacking) return "attack";
+  if (state === STATE.swinging) return "attack_swing";
   if (state >= WORKING && state < WORKING + 5) return (["chop", "mine", "fill", "pick", "butcher"] as const)[state - WORKING];
   if (state >= CARRYING && state < CARRYING + 5) return `carry_${LOADS[state - CARRYING]}`;
   if (state === STATE.moving) return kind === KIND.hero || kind === KIND.villager || kind === KIND.vampire || kind === KIND.soldier ? "run" : "walk";
@@ -482,7 +486,7 @@ export function clipFor(kind: number, state: number): string {
 export const CLIP_FALLBACK: Record<string, string[]> = {
   graze: ["idle"], run: ["walk", "idle"], chop: ["strike", "attack", "idle"], mine: ["strike", "attack", "idle"],
   build: ["strike", "attack", "idle"], butcher: ["chop", "strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["strike", "attack", "idle"],
-  attack: ["strike", "idle"], hit: ["idle"], guard: ["idle"],
+  attack: ["strike", "idle"], attack_swing: ["attack", "strike", "idle"], hit: ["idle"], guard: ["idle"],
   // step 6 vampire clips (art 6.1), wired by name: until the files land the existing fang-vampire clips stand in
   feed: ["idle"], "hide-drag": ["walk", "idle"], "hide-cover": ["idle"], sleep: ["idle"], burn: [],
   "hide-drag-hold": ["hide-drag", "idle"], "hide-release": ["idle"], // F6: until the art lands
@@ -560,7 +564,7 @@ export function weaponClipChain(clip: string, w: Weapon): string[] {
     const base = clip === "shoot" ? "attack" : clip;
     c = clip === "guard" ? [`guard_${w}`, `idle_${w}`] // guard_sword -> idle_sword -> idle (CLIP_FALLBACK)
       // F10/N17b: the pike's swing (attack_pike_swing); a weapon or file without one plays its attack
-      : clip === "swing" ? [`attack_${w}_swing`, `attack_${w}`, ...(w === "sword" || w === "axe" ? ["attack_melee"] : []), "attack_bow"]
+      : clip === "attack_swing" ? [`attack_${w}_swing`, `attack_${w}`, ...(w === "sword" || w === "axe" ? ["attack_melee"] : []), "attack_bow"]
       : [`${base}_${w}`, ...(w === "sword" || w === "axe" ? [`${base}_melee`] : []), `${base}_bow`];
     WEAPON_CHAINS.set(key, c);
   }

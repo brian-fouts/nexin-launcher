@@ -4,8 +4,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import {
-  GUARD_HOLD_S, KIND, MODELS, PROP_BONES, PROP_KIT, guardClip, WEAPONS, WEAPON_CODE, WEAPON_TIMING, isSoldier, modelName, propBones, setWeapon, soldierClip, unitRows, weaponClipChain, weaponOf,
+  GUARD_HOLD_S, KIND, MODELS, ONE_SHOT, PROP_BONES, PROP_KIT, STATE, clipFor, guardClip, WEAPONS, WEAPON_CODE, WEAPON_TIMING, isSoldier, modelName, propBones, setWeapon, soldierClip, unitRows, weaponClipChain, weaponOf,
 } from "./fangLogic";
+import { tooltip } from "./shopLogic";
+
+const serverPy = Object.values(import.meta.glob<string>(["../../../arcade-backend/arcade/games/fang_village.py"],
+  { query: "?raw", import: "default", eager: true }))[0];
+const serverViewPy = Object.values(import.meta.glob<string>(["../../../arcade-backend/arcade/games/fang_vampire.py"],
+  { query: "?raw", import: "default", eager: true }))[0];
+/** fang_village.WEAPONS[w]'s literal numbers (sword, axe, pike), read from the server's source (cto C6: the one table). */
+function serverWeapon(w: string): Record<string, number> {
+  const start = serverPy.indexOf(`    "${w}": {`);
+  const ends = [serverPy.indexOf('\n    "', start + 5), serverPy.indexOf("\n}\n", start)].filter((i) => i > 0);
+  const body = serverPy.slice(start, Math.min(...ends));
+  const out: Record<string, number> = {};
+  for (const m of body.matchAll(/"([a-z_]+)": ([0-9.]+)[,}]/g)) out[m[1]] = Number(m[2]);
+  return out;
+}
 import { BUILD_SHOP, ORDER_KEYS, PICK_KEYS, armLine, armOf, armShortfall, article, buildItems, villageOf } from "./fangVillage";
 import { FangHud } from "./fangHud";
 
@@ -31,8 +46,31 @@ describe("N17: the weapon rides in the row's kind code (cto WN1)", () => {
       bow: { every: 2.0, first: 1.43, reach: 25.0, window: 2.07 },
       sword: { every: 1.0, first: 1.0, reach: 2.0, window: 0.6 },
       axe: { every: 2.0, first: 2.0, reach: 2.0, window: 1.2 },
-      pike: { every: 1.0, first: 1.0, reach: 3.0, window: 0.6 },
+      pike: { every: 1.0, first: 1.0, reach: 3.0, window: 0.6, swing_every: 1.0, arc: 120.0, swing_contact: 0.45 },
     });
+  });
+
+  it("C6: the melee timing (and the pike's swing) equals fang_village.py's WEAPONS, read from the server's source", () => {
+    const keys = ["every", "first", "reach", "window", "swing_every", "arc", "swing_contact"] as const;
+    for (const w of ["sword", "axe", "pike"] as const) {
+      const sv = serverWeapon(w), mine = WEAPON_TIMING[w] as Record<string, number | undefined>;
+      for (const k of keys) expect([w, k, mine[k]]).toEqual([w, k, sv[k]]);
+    }
+    expect(serverWeapon("pike").swing_blow).toBe(4);
+    expect(/^SWINGING = (\d+)/m.exec(serverViewPy)?.[1]).toBe(String(STATE.swinging));
+  });
+
+  it("N17b: the row's state picks the clip: 5 the pike's swing, 9 its thrust; no allocation (cached chains)", () => {
+    expect(STATE.swinging).toBe(5);
+    expect(clipFor(KIND.soldier, STATE.swinging)).toBe("attack_swing");
+    expect(clipFor(KIND.soldier, STATE.attacking)).toBe("attack");
+    expect(ONE_SHOT.has("attack_swing")).toBe(true);
+    const has = (n: string) => ["idle_pike", "attack_pike", "attack_pike_swing", "attack_sword", "attack_bow"].includes(n);
+    expect(soldierClip(has, clipFor(KIND.soldier, STATE.swinging), "pike")).toBe("attack_pike_swing");
+    expect(soldierClip(has, clipFor(KIND.soldier, STATE.attacking), "pike")).toBe("attack_pike");
+    const old = (n: string) => ["idle_pike", "attack_pike"].includes(n); // a soldier file without the swing yet
+    expect(soldierClip(old, "attack_swing", "pike")).toBe("attack_pike");
+    expect(weaponClipChain("attack_swing", "pike")).toBe(weaponClipChain("attack_swing", "pike"));
   });
 });
 
@@ -93,8 +131,8 @@ describe("F2b / cto WC1: one soldier model, the weapon a prop bone, clips per we
     const has = (set: string[]) => (n: string) => set.includes(n);
     const f2b = has(["idle_bow", "walk_bow", "run_bow", "attack_bow", "idle_sword", "attack_sword", "guard_sword", "walk_melee",
       "run_melee", "run_axe", "idle_axe", "attack_axe", "idle_pike", "walk_pike", "run_pike", "attack_pike", "attack_pike_swing", "hit", "die"]);
-    expect(soldierClip(f2b, "swing", "pike")).toBe("attack_pike_swing"); // F10/N17b: the pike's swing over the front
-    expect(soldierClip(f2b, "swing", "axe")).toBe("attack_axe"); // no swing of its own: its attack
+    expect(soldierClip(f2b, "attack_swing", "pike")).toBe("attack_pike_swing"); // F10/N17b: the pike's swing over the front
+    expect(soldierClip(f2b, "attack_swing", "axe")).toBe("attack_axe"); // no swing of its own: its attack
     expect(soldierClip(f2b, "attack", "pike")).toBe("attack_pike");
     expect(soldierClip(f2b, "walk", "axe")).toBe("walk_melee");
     expect(soldierClip(f2b, "run", "sword")).toBe("run_melee");
@@ -148,7 +186,10 @@ describe("N17 / cto WC2: the Arm row in the Build popover, click only", () => {
       ["arm-axe", "10 wood + 5 stone", true], ["arm-pike", "20 wood", true]]);
     expect(items[1].parts).toEqual([{ n: -3, key: "fang-stone" }]);
     expect(items.map((i) => i.about)).toEqual(["Bow: shoots 25 m, mans towers, weak up close", "Sword: all-round, takes less from claws",
-      "Axe: big slow blows, best in long fights", "Pike: reach 3 m, double damage to beasts"]);
+      "Axe: big slow blows, best in long fights", "Pike: reach 3 m, double damage to beasts; sweeps when 2+ foes are in front"]);
+    // N17b: the swing line rides in the pike tile's tooltip, the Build popover's tip strip (never over the play view)
+    const pike = items.find((i) => i.key === "arm-pike")!;
+    expect(tooltip(pike, 0).lines).toContain("Pike: reach 3 m, double damage to beasts; sweeps when 2+ foes are in front");
     const rich = buildItems(st, villageOf([20, 20, 100, 50, 10, 20, 0, 0, 11])!).filter((i) => i.key.startsWith("arm-"));
     expect(rich.every((i) => !i.poor)).toBe(true);
     expect(rich[0].parts).toEqual([{ n: 20, key: "fang-wood" }]);

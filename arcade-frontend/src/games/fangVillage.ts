@@ -28,7 +28,7 @@ const ABOUT: Record<string, string> = {
   "arm-bow": "Bow: shoots 25 m, mans towers, weak up close",
   "arm-sword": "Sword: all-round, takes less from claws",
   "arm-axe": "Axe: big slow blows, best in long fights",
-  "arm-pike": "Pike: reach 3 m, double damage to beasts",
+  "arm-pike": "Pike: reach 3 m, double damage to beasts; sweeps when 2+ foes are in front", // N17b
 };
 /** Nav cells (2 m) a kind covers along x before turning (fang_village.FOOT). */
 export const FOOT: Record<Kind, [number, number]> = {

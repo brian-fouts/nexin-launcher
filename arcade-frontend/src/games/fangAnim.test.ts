@@ -120,6 +120,8 @@ describe("humans, deer and beasts", () => {
   it("soldier: shoot and attack from idle; a moving soldier stops first", () => {
     expect(names(sim(KIND.soldier, [...rep("run", 3), ...rep("shoot", 30)]))).toEqual(["run", "idle", "shoot"]);
     expect(names(sim(KIND.soldier, [...rep("idle", 3), ...rep("guard", 3), ...rep("attack", 3)]))).toEqual(["idle", "guard", "attack"]);
+    // N17b: the pike's swing is a once state from idle, like the thrust; a thrust after a swing goes back through idle
+    expect(names(sim(KIND.soldier, [...rep("idle", 3), ...rep("attack_swing", 30), ...rep("attack", 30)]))).toEqual(["idle", "attack_swing", "idle", "attack"]);
   });
 
   it("deer: gait by speed with 10% hysteresis; Flee from Graze lifts the head first", () => {
