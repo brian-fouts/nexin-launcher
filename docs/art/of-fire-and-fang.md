@@ -4638,3 +4638,117 @@ Wolf jaw slots from the belly side (Step 11 polish). Lie and Sleep sounds (none 
 6. Bear and wolf: no regression (bear mouth shut, wolf gathered legs, AS5 get-up timings).
 7. Tests of plan step 3 and B1 pass; flags rewritten to "Lie: belly down, head up / Sleep: on its side, head down"
    and stay until the owner OKs.
+
+## 11. F11. Villager man rebuilt on the F9 body, full clip set (owner 2026-12-19, URGENT)
+
+**Owner, word for word:**
+- "you didn't fix the villager man at all. its still awful"
+- "the male villager still has messed up legs for the axe swing, build, butcher, mine stone"
+- "they lose volume and turn into beads on a string whenever he does actions"
+
+**The failures to beat** (the owner's two screenshots of the live `fang-worker`, old body):
+1. Rear 3/4, mid-action crouch:
+   - legs splayed wide in a sumo squat;
+   - trousers ballooning into lumpy segments at the knees, over thin pinched shins and ankles;
+   - feet like flat slabs;
+   - torso hunched and squat.
+2. Front 3/4, Axe swing wind-up:
+   - the right arm folded up behind his head, with the hand and forearm sunk into the skull;
+   - **no axe in the hand**;
+   - dwarf proportions (short legs, long torso, big head);
+   - huge slab boots;
+   - legs as stiff columns.
+
+Every gate below is built so that neither picture can happen again.
+
+**Decision:** we no longer wait for a look OK. The F9 body I passed (2a17d8ac, `fang-worker-recast`) gets the man's
+whole clip set now. It **replaces** `fang-worker`, under the same model id, file name and clip names, so the game's
+`MODEL`/`modelName` map and `CLIP_RATE` stay unchanged. The temporary `fang-worker-recast` Menagerie entry is
+removed in the same commit.
+
+### Scope
+
+- **Clips** (names exactly as today, section 7 villager list): `idle walk run carry_wood carry_stone carry_water
+  carry_berries carry_meat chop mine fill pick butcher build attack hit die`, plus any other clip the current
+  `fang-worker` has (lie, rest, feed-victim). Diff the clip lists and report: no clip may be lost.
+- **Drag-victim pose (F6 A2, worker man):** re-bake it on the new body.
+  - The F6 round-2 numbers still hold: shoulders 0.46-0.51 m, head 0.55-0.58 m below the grip, spine 27-40°.
+  - It also fixes F6's note: no hunched heap, knees not drawn up, the head hanging back between the arms.
+- **Sources:** the man's current clip sources, retargeted onto the new rig by bone name, with the rest-pose difference
+  handled. Where a source puts the legs in a wide squat (build, butcher, mine), replace the legs, not the weights:
+  - **build:** kneeling on one knee, the other foot flat, or bent at the hips with a narrow stance;
+  - **butcher:** bent at the hips, or kneeling on one knee over the carcass;
+  - **mine:** a standing two-handed overhead swing (F10 G8), feet about shoulder width.
+  - Mixamo clips stay out of git.
+- **chop and mine:** both hands on the haft (F10 G6-G8 apply to the man as written).
+- **attack (Axe swing):**
+  - The axe is in his hand from the first frame to the last.
+  - The wind-up raises the axe over the shoulder: the hand stays at least 8 cm clear of the head and never goes
+    behind it.
+  - Planted stance with a weight shift, no squat.
+- **Axe:** the F9 addendum hand axe (real wedge head, haft with thickness).
+  - In **every** tool clip it is skinned to or parented on the hand bone, never keyed loose and never hidden:
+    `attack`, `chop` (and `build` and `butcher` with their tools).
+  - Menagerie and game show it.
+- **Proportions:** as the F9 body passed: realistic human, about 7-7.5 heads, legs (crotch height) 0.46-0.50 of
+  height, hands ≤ 11%. Report the measured numbers. No dwarf ratio.
+- **Beard:** soften the hard bottom edge. Break the hem into uneven tapered tufts, thinning toward the tips, with a
+  little hair-strand texture. It must not read as foam or as a flat cut.
+- **Boots:** realistic working boots: a heel, a toe spring, a sole 2-3 cm thick, a shaft to mid-calf, and a length of
+  16-17% of height (README). Never a flat slab.
+- **Unchanged:** the head, face, hands and clothing look passed in 2a17d8ac, apart from the beard and boots.
+
+### Measured gates (numbers gate the PASS; recordings confirm: F10 rule)
+
+Measured on the exported GLB the page loads, as in F10: three.js skinning, the page's ground snap, every 30 fps frame,
+the loop wrap, and the blends into and out of Stand still (from the clip end and from every 1/15 s interruption
+point). One table: each clip, each gate, worst value and its frame.
+
+| Gate | Pass |
+|---|---|
+| L1 leg volume | rings at upper thigh, mid-thigh, knee, upper calf, mid-shin and ankle: width on two axes ≥ 85% of rest, every frame |
+| L2 no beads | no ring < 80% of the mean of its two neighbours, and none > 120% (no balloon). Taper continuous hip → knee → ankle: each ring within ±10% of a smooth fit through its neighbours |
+| L3 knee over foot | knee centre within 8 cm laterally of the hip-ankle line; knee bend in the leg's own plane, never inward or outward collapse. Walk and run knees flex ≥ 25° in swing (no stiff columns) |
+| L4 stance width | ankle spacing ≤ 1.4x hip width in every clip (no sumo squat). Kneeling clips report the kneeling knee instead |
+| L5 feet | planted foot (height < 3 cm, speed < 0.1 m/s) slides ≤ 2 cm. Toe and heel ≥ -1 cm under the ground in every frame |
+| L6 posture | idle, walk, run, carry_*: pelvis ≥ 0.93 of standing height at mid-stance, neck-to-pelvis pitch ≤ 12° forward. Work clips bend at the hips, with the spine curve ≤ 25° between pelvis and chest (no turtle hunch) |
+| L7 integrity | boots ≤ 6 cm from the foot bones, hands ≤ 4 cm, axe ≤ 2 cm from the grip; no vertex jump > 10 cm between frames |
+| L8 limbs clear | hand, wrist, forearm mid-point and elbow of both arms ≥ 2 cm outside the head mesh and ≥ 3 cm outside the torso mesh (signed distance), every frame of every clip, wind-ups and blends included |
+| L9 tool present | in every tool clip, the tool's grip within 2 cm of the palm in every frame; tool visible (not scaled to 0, not hidden) |
+| F10 G6-G8, G10 | as written for `chop` and `mine`; G6 report-only for all other clips |
+| Budget | game LOD ≤ 3,500 tris, 1 primitive, 1 material, ≤ 70 joints, ≤ 4 influences, ≤ 30 keys/s after dedup, no root translation track; GLB ≤ 1.5x the current `fang-worker`; art-check and art-budget pass |
+
+**Fail fixtures:** today's `fang-worker` must fail:
+- L2 or L4 on `build` and `mine`;
+- L8 and L9 on `attack`.
+
+If it passes, the gate is wrong; fix the gate first.
+
+### Recordings (the artist sends them with the table; I record my own for the review)
+
+All local (`--base http://localhost:4173`, muted, harness rules):
+1. Game camera, **8 headings**, for Axe swing, Build, Butcher, Mine stone, Chop wood, Fill bucket, Pick berries,
+   Stand still. Also into Stand still, for each of these: once from the natural end and once interrupted at contact.
+2. side, front and back for every clip, including walk, jog, carry_* (rate matched, F8), hit, die and the drag victim.
+3. Single frames at the deepest point of build, butcher, mine and the axe swing, and at the top of the axe wind-up:
+   - rear 3/4 and front 3/4 at the game height (the owner's two angles).
+
+### Done means
+
+1. From the owner's rear 3/4 angle, at the deepest point of build, butcher, mine and the axe swing, the legs taper
+   naturally hip → knee → ankle: no balloon knees, no pinched shins, no splayed squat. L1-L4 pass.
+2. From the owner's front 3/4 angle, at the top of the axe wind-up, the axe is in his hand above the shoulder and no
+   arm enters the head or body. L8 and L9 pass in every clip.
+3. He reads as a realistic old man of about 7-7.5 heads with legs about half his height: no dwarf. Real boots, not
+   slabs. The beard's bottom edge is soft and uneven.
+4. Every clip passes L1-L9. The table is pasted under this section.
+5. Feet are planted in every gait and work clip. No toe under the ground. Knees bend in gaits (no columns). Carry
+   clips walk at the matched rate with no in-place stepping (F8).
+6. Chop and mine are two-handed, with the hands in front and never through the body (F10 G6-G8).
+7. He stands and works upright: an ordinary old villager, never hunched or squat.
+8. The drag-victim pose is re-baked on the new body and passes the F6 numbers.
+9. `fang-worker` is the new body in the Menagerie and the game, and the recast entry is gone. Every clip is
+   reachable from its button. No clip lost. Budgets pass. Credits are updated (Mixamo marked private).
+
+**Lock rule:** branch only. The artist does **not** pin `art.lock` on main before my review passes. After the PASS:
+pin, deploy, and the owner checks the man live in the Menagerie.
