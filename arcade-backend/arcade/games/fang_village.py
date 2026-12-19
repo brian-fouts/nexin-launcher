@@ -20,7 +20,9 @@ from .base import num
 HUMANS, VAMPIRES, WILD = 0, 1, 2
 
 # --- N3 economy -------------------------------------------------------------------------------------------------------
-CARRY = 6  # a load (step 5 review 2026-12-17: was 5; the load went up, the x0.7 carry speed stays)
+# a load (step 5 review 2026-12-17: was 5; feedback 2026-12-19 step 10: 12, was 6: a village huddled in the light by
+# night works ~275 of 540 s a cycle, so every gather rate doubles and income per cycle never falls; night brief item 2)
+CARRY = 12
 LOAD_S = 5.0  # seconds at the node per load (x the speed factor)
 CARRY_MULT = 0.7  # N1: carrying a load slows a walker to 2.1 m/s
 HUNGRY_MULT = 0.75  # N3: unfed at dawn -> moves and gathers at x0.75
@@ -999,6 +1001,9 @@ class Village:
     def _take(self, hero, v):
         """v follows hero; the job it leaves (gather, hunt, build) is remembered for H (game-designer N4)."""
         self._leave_post(v)
+        saved = self.night_ordered(v)  # step 10: taken from the light: the day job is what H goes back to
+        if saved is not None:
+            v.job = saved
         if v.job and v.job[0] in ("gather", "build"):
             v.prev = v.job[:2]
         elif v.job and v.job[0] == "hunt":
@@ -1205,6 +1210,7 @@ class Village:
             v.carry = None
         v.path, v.preq, v.dest = [], None, None
         v.ordered_t = self.t  # step 10 reads it: an order given after dusk is obeyed
+        self.night_ordered(v)
 
     def _tower_near(self, v):
         x, y = (v.job[1], v.job[2]) if v.job and v.job[0] == "hold" else (v.x, v.y)
@@ -1286,6 +1292,8 @@ class Village:
                 return v
             v.leader, v.prev = None, None
             v.job = ("gather", node["i"])
+            v.ordered_t = self.t  # FN2
+            self.night_ordered(v)
             v.carry = None if v.carry and v.carry[0] != node["kind"] else v.carry
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
             return None
@@ -1299,6 +1307,8 @@ class Village:
                 return v
             v.leader, v.prev = None, None
             v.job = ("hunt", herd, False)
+            v.ordered_t = self.t  # FN2
+            self.night_ordered(v)
             v.carry = None if v.carry and v.carry[0] != "meat" else v.carry
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
             return None
@@ -1411,6 +1421,7 @@ class Village:
             self._dusk_followers()
         if now == "dawn" and was == "night":
             self._dawn()
+            self.dusk_dawn()  # step 10: back to the saved jobs
 
     def _dusk_followers(self):
         """Dusk start (game-designer 6c): each human player whose followers (building errands included) stand outside
@@ -1473,6 +1484,7 @@ class Village:
     def villagers_step(self, dt):
         self.tick_no += 1
         self.paths.run()
+        self._dusk_tick()  # step 10: the recall window and the one lit-spot recompute (fang_night)
         f = fang_maps.time_factor(self.speed)
         self._groups, self._slot_cache = {}, {}  # verifier 5-local #2: formation slots, built once per tick
         for u in self.units.values():
@@ -1482,6 +1494,8 @@ class Village:
         for u in self.units.values():
             if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER):
                 think = (self.tick_no + u.uid) % 5 == 0  # cto I3: job choice at 4 Hz, spread over 5 ticks
+                if think and self._dusk is not None:
+                    self.dusk_check(u)  # step 10: leave for the light at its own time
                 self._villager(u, dt, f, think)
         self._solidify_batch()
         if self._upgrading:  # a paid upgrade whose follower fell or was let go of it: the stone comes back
@@ -1544,8 +1558,12 @@ class Village:
         elif kind == "teardown":
             self._tear_step(u, dt, f, think)
         elif kind == "hold":
-            if self._arrive(u, job[1], job[2], think):
+            if u.carry and u.uid in self.dusk_jobs:
+                self._deliver(u, think)  # step 10: the load goes home first, never dropped
+            elif self._arrive(u, job[1], job[2], think):
                 self._halt(u)
+                if u.uid in self._face:
+                    self.night_hold_face(u)
                 if u.kind == self.SOLDIER and think and (u.w or "bow") == "bow":
                     self._man_tower(u)  # N17: only a bowman mans a tower; the rest stand at its foot
         elif kind == "gather":
