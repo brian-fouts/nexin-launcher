@@ -156,8 +156,8 @@ const FANG_WORK: Record<string, string> = { run: 'Jog', carry_wood: 'Carry wood'
 const SOLDIER_REVIEW: Partial<Record<SoldierWeapon, string[]>> = {
   // bow: owner OK 2026-12-19
   // sword: owner OK 2026-12-19
-  axe: ['axe in the right hand, head down', 'slower, heavier overhead chop'],
-  pike: ['pike stands upright at rest, sloped forward on the move', 'two-handed thrust with a step in', 'the pike falls with him when he dies'],
+  axe: ['carries a battle axe, not a wood axe', 'slim bearded head with a curved edge', 'slower, heavier overhead chop'],
+  pike: ['pike thrust is level from the hip', 'rear hand by the hip, front hand along the shaft', 'front foot steps in with the thrust'],
 }
 const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {
   bow: { attack: 'Bow shot' }, sword: { attack: 'Sword slash', guard: 'Guard' }, axe: { attack: 'Axe chop' }, pike: { attack: 'Pike thrust' },

@@ -2422,6 +2422,30 @@ origin/main with the v32 soldier files (full and game) added, and `fang-soldier-
 matchmaker-frontend-b95db0d49b5d and arcade-frontend-7b33b1bd85d5. TEMP_F2B and its tests are deleted from
 scripts/art-check.mjs. Art-check shows 0 failing on both folders, and verify-art matches both locks byte for byte.
 
+**F2b owner fixes (owner 2026-12-19): battle axe, level pike thrust. Built (artist, stage v35; not pinned, awaiting
+art-director review).**
+- Owner: "soldier with an axe should have a battle axe - not a tree chopping axe"; and the pike thrust looked overhead.
+- **Axe (`prop_axe` mesh only; clips and grip unchanged):** a war axe made in Blender code (no downloaded asset):
+  - slim dark war haft (0.93 m) with an iron butt knob and two langets below the head;
+  - a thin bearded head: socket, narrow neck, then a crescent edge from a small upper horn to a long beard hooking
+    down toward the hand; blade 1 cm thick at the eye tapering to the edge (the old head was a thick wedge);
+  - 184 tris (was 84; prop cap 400). Chop metrics as before: contact 1.23-1.30 s, head 0.65 m high, reach 1.68 m.
+- **Pike thrust (`attack_pike` re-keyed):** legs and hips from the bayonet stab (front foot steps in, rear foot locked),
+  torso lean capped at 13 deg; both arms solved per frame along one level shaft line:
+  - rear (right) hand by the right hip at the butt third, front (left) hand on the shaft ahead (the shaft slides
+    through it); the shaft pitched 6 deg up, tip 1.00-1.19 m high (hip/chest of a foe) through the whole clip;
+  - drawn back by the hip, then driven forward along the shaft with the weight going in: tip travels 0.8 m;
+  - starts and ends in the same lowered guard, so repeated thrusts loop (no rise to upright between them);
+  - 1.0 s, contact 0.43 s, reach 2.94 m (was 2.88 at 0.43 s).
+- Gates: art-check passes the soldier (full and game); motion gate shows no `attack_pike` line (the old pike RightUpLeg
+  line is gone too); the 11 other lines are the inherited ones from the v32 pass. Game LOD 3,999 tris, 60 joints,
+  904,184 bytes (budget 932,112); full 1,998,120 bytes.
+- Menagerie flags (owner's rule, plain bullets): axe "carries a battle axe, not a wood axe", pike "pike thrust is
+  level from the hip".
+- Review images (the real local Menagerie page, `scripts/art-motion.py`, muted Chrome, staged art):
+  `/Users/bfouts/nexin-review/f2b-soldier/v35/axe/{side,front,game}/` (stand still, walk, axe chop) and
+  `/Users/bfouts/nexin-review/f2b-soldier/v35/pike/{side,front,game}/pike-thrust*`.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
