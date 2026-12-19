@@ -26,8 +26,6 @@ CLIPS = {
     "gun1": (f"{G}/AK-47/C_28P.wav", 0.55, 0.42, 0.3, {}),
     "gun2": (f"{G}/AK-47/C_28P.wav", 3.2, 0.42, 0.3, {}),
     "gun3": (f"{G}/AK-47/C_28P.wav", 5.95, 0.42, 0.3, {}),
-    "cannon1": (f"{G}/CD/H_21P.wav", 0.4, 1.1, 0.6, {}),
-    "cannon2": (f"{G}/CD/H_21P.wav", 3.0, 1.1, 0.6, {}),
     "lowboom1": (f"{P}/03_explosions_destruction/low_frequency_explosion_001_48kHz_16bit_1s_a63b8c61_s04.wav", 0, 1.0, 0.5, {}),
     "lowboom2": (f"{P}/03_explosions_destruction/low_frequency_explosion_000_48kHz_16bit_2s_84586419_s04.wav", 0, 1.6, 0.8, {}),
     "boom1": (f"{P}/03_explosions_destruction/explosion_crunch_002_48kHz_16bit_1.26s_e0852ce0_s04.wav", 0, 1.26, 0.6, {}),
@@ -36,17 +34,6 @@ CLIPS = {
     "whoosh1": ("bsb/1796.flac", 0.15, 0.7, 0.3, {}),
     "whoosh2": ("bsb/1801.flac", 0.2, 0.6, 0.25, {}),
     "whoosh3": ("bsb/0573.flac", 0.05, 1.1, 0.4, {}),
-    "torch": ("bsb/0930.wav", 3.0, 0.9, 0.5, {}),
-    "ice1": ("bsb/2206.flac", 0.05, 1.1, 0.5, {}),
-    "ice2": ("bsb/2205.flac", 0.2, 1.4, 0.6, {}),
-    "glass": ("bsb/0148.wav", 0.0, 1.7, 0.7, {}),
-    "slime1": (f"{P}/01_combat_melee/slime_000_48kHz_16bit_0.5s_691d3d6e_s04.wav", 0, 0.5, 0.2, {}),
-    "slime2": (f"{P}/01_combat_melee/slime_001_48kHz_16bit_4.71s_56e4987f_s04.wav", 1.0, 0.6, 0.3, {}),
-    "bubbles": ("bsb/1074.flac", 0.15, 1.0, 0.5, {}),
-    "splash1": ("bsb/1529.flac", 0.05, 0.75, 0.4, {}),
-    "splash2": ("bsb/1531.flac", 0.03, 0.9, 0.5, {}),
-    "beam": (f"{P}/02_combat_ranged/Laser Beam 4_s09.wav", 1.0, 2.0, 0, {"loop": 0.5}),
-    "saucer": ("bsb/2121.flac", 1.0, 3.0, 0, {"loop": 0.6}),
     "roar": ("bsb/0930.wav", 8.0, 2.5, 0, {"loop": 0.5}),
     "fire": ("bsb/1340.flac", 5.0, 2.5, 0, {"loop": 0.5}),
     "whoomp": ("bsb/1340.flac", 0.0, 1.6, 0.9, {}),
@@ -56,16 +43,17 @@ CLIPS = {
     "sigh": ("bsb/1405.flac", 1.85, 1.3, 0.7, {}),
     "thud1": ("bsb/2452.flac", 0.05, 0.6, 0.3, {}),
     "thud2": (f"{P}/01_combat_melee/impact_punch_heavy_000_48kHz_16bit_0.65s_8fb58ba7_s02.wav", 0, 0.5, 0.25, {}),
-    "wrench": ("bsb/0964.wav", 0.25, 0.9, 0.3, {}),
-    "ratchet": ("bsb/0795.wav", 0.05, 0.8, 0.3, {}),
     "anvil": ("bsb/3589.flac", 0.1, 1.0, 0.6, {}),
-    "tick": ("bsb/0007.wav", 0.18, 0.22, 0.12, {}),
     "wardrum": ("bsb/2338.flac", 0.0, 1.6, 1.0, {}),  # one bass tom hit (wave starts)
 }
 
 # The owner's Epidemic Sound picks (docs/art/sounds-game-start.md A8): cut by hand, never in git (private-sfx/
 # towerdefense/, docs/art/README.md), not cut here; their lengths stay in clips.json so recipes.ts knows them.
-EPIDEMIC = {"arc1": 0.56, "arc2": 0.68, "arc3": 0.62, "arc4": 0.7}
+EPIDEMIC = {"arc1": 0.56, "arc2": 0.68, "arc3": 0.62, "arc4": 0.7,
+            # pass B (docs/art/sounds-game-start.md): the high, thin clips replaced by Epidemic recordings
+            "cannon1": 1.29, "cannon2": 1.29, "torch": 1.25, "ice1": 1.2, "ice2": 1.3, "glass": 0.92, "slime1": 0.75,
+            "slime2": 1.42, "bubbles": 1.01, "splash1": 1.05, "splash2": 1.32, "beam": 3.52, "saucer": 2.9,
+            "wrench": 0.77, "ratchet": 1.16, "tick": 0.39}
 
 # Arcade-only clips (python3 cut.py SRC OUT --arcade): written to arcade-frontend/public/sfx, no clips.json.
 ARCADE = {
