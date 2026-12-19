@@ -580,7 +580,6 @@ def test_a_bot_village_huddles_by_skill_and_goes_back_to_work_at_dawn(skill):
     assert {u.uid: u.job for u in workers} == jobs
 
 
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: hero bot drops its target (vampire lives at 114 HP)", strict=False)
 def test_an_l3_that_kills_inside_a_normal_huddle_dies_before_its_feed_ends():
     """N12 math: 2 soldiers + hero (20 dps) kill an L3 (105) in 5.3 s < kill 2 s + feed 4 s: no safe feed inside."""
     g = bot_village("normal", speed="normal")

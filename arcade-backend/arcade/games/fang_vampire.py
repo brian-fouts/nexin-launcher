@@ -41,7 +41,8 @@ DPS = {"worker": 3.0, "soldier": 6.0, "hero": 8.0}
 BUILDING_MULT = 0.25
 STRIKE_S = 1.0  # not in N5 (it gives dps): one strike a second, the first a second after engaging (flagged)
 MELEE_R = 2.0  # strike reach, centre to centre (flagged)
-LEASH_R = 8.0  # an engaged target further than this is let go (flagged)
+LEASH_R = 8.0  # an engaged target further than this is let go (flagged); a hero bot only lets go when it can't see it
+DETOUR_S = 0.25  # step 5: a hero bot with a wall between it and its target walks round it, looking again this often (x f)
 REACH_BUCKET = 4.0  # cto WT1: buildings bucketed on a 4 m grid; a <= 3 m blow line touches <= 2 x 2 buckets
 # N17 vampire bot threat per human within THREAT_R (bow 4, sword 6, axe 7, pike 5 by the view code it last saw; hero 8,
 # worker 3); an armed soldier it never saw with a weapon counts as the old soldier (6)
@@ -1008,14 +1009,19 @@ class VampireCore:
                 u.state = ATTACKING
             return
         t = self.units.get(tg)
-        if t is None or not t.alive or math.hypot(t.x - u.x, t.y - u.y) > LEASH_R or \
+        ai = u.pid is None or u.pid in self.bots or u.kind == self.CREATURE  # creatures close in by themselves
+        hero_bot = ai and u.kind == self.HERO  # step 5 (game-designer): keeps its target till it dies or is unseen
+        if t is None or not t.alive or (not hero_bot and math.hypot(t.x - u.x, t.y - u.y) > LEASH_R) or \
                 not (self.sees(u, t) or self.revealed(u, t)):
             u.target = None
+            u.detour = None
             if u.state == ATTACKING:
                 u.state = 0
             return
         d = math.hypot(t.x - u.x, t.y - u.y)
-        ai = u.pid is None or u.pid in self.bots or u.kind == self.CREATURE  # creatures close in by themselves
+        if hero_bot and getattr(u, "detour", None) == tg and self.t < u.next_strike:
+            self._goto(u, t.x, t.y, repath=1.0)  # a wall between: walk round it (rechecked every DETOUR_S)
+            return
         reach = self.strike_reach(u)
         stop = self.strike_stop(u)
         if d > stop:
@@ -1033,12 +1039,19 @@ class VampireCore:
             every = self.strike_every(u)
             u.next_strike = self.t + every * f
             if self.reach_blocked(u, t):
+                if hero_bot:  # step 5: never gives the target up for a wall; walks round it and looks again
+                    u.next_strike = self.t + DETOUR_S * f
+                    u.detour = tg
+                    self._goto(u, t.x, t.y, repath=1.0)
+                    return
                 if ai:
                     u.target = None  # bots and beasts give it up and pick again (never claw at the wall)
                     u.mx = u.my = 0.0
                     if u.state == ATTACKING:
                         u.state = 0
                 return
+            if getattr(u, "detour", None) is not None:
+                u.detour, u.path, u.dest = None, [], None
             u.strike_end = self.t + self.strike_window(u) * f
             u.a = math.degrees(math.atan2(t.y - u.y, t.x - u.x))
             self.hurt(t, self.blow_dmg(u, t), u)
