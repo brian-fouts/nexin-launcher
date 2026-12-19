@@ -819,3 +819,12 @@ WC2 (F2) Arm row in the Build popover: DOM built once when the popover opens; pr
    maps to arm).
 WR1 WP6 review checks WT1-WT3, WN1, WK1, WS1, WB1 against the build candidate; WC1 is checked against F2b when its
    GLBs land (other session's art review carries the numbers; this session's review only the loader/A1/R4 side).
+- WR1 (cto review 2026-12-19, WP2 + WP3 client at 9ce2eb94, local candidate): PASS. Mac: WT1 40 soldiers x 20
+  ticks = 40 reach scans, `reach_blocked` 1.32 µs at 200 buildings (4 m bucket grid, kept on place/destroy); WT3
+  max-load tick 15eff42b 3.08-3.34 vs 9ce2eb94 3.07-3.11 ms median (no change), 12 pikes + 12 axes 2.89 vs 24 swords
+  2.87; WB1 bot_arm think 0.021 ms. WS1: allowlist + exact str, no unit id, checks before paying, replace refunds
+  once, 20-cycle and conservation tests pass. WK1: codes only in live rows, markers carry the plain kind (6), bot
+  threat from its own memory's `c`. WC1: the actor is re-made only on a code change that changes the model
+  (`blendUnits` keeps code/w). Ruling: the static's `arms` prices follow the existing `cost`/`upgrade` pattern
+  (one source of truth, ~100 B per static): accepted, WN1's "never sent" means per-view. The L7 and bear-at-breach
+  balance numbers are the game-designer's call, not a cto item.
