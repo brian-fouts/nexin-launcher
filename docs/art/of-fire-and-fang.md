@@ -2890,6 +2890,54 @@ whenever he does actions".
 4. The girl's F5 skirt limits and the girl's OK'd `pick` look unchanged.
 5. The owner checks live in the Menagerie: the man's chop and fill first.
 
+**F9 addendum (owner screenshot, live Menagerie `fang-worker` walking with the axe; 4,638 verts, 47 bones):**
+- **What the screenshot shows:**
+  - The legs are three separate blobs (thigh, knee, calf), pinched at the joints: the "beads on a string".
+  - The shoes are oversized flat slabs, about a third of his height long.
+  - The hands are near head size.
+  - He walks in a deep crouch, knees bent about 45° at mid-stance.
+  - The axe head is a flat dark rectangle with a notch. It reads as a flag.
+- **Root cause: yes, the base mesh.**
+  - Mixamo "Peasant Man" is a caricature body: short baggy trouser legs with few loops at the knee, huge hands and
+    feet, a big head. That breaks "realistic rendering, not cartoony" (README).
+  - Weight blending alone will not fix the shoe slabs, the hands or the proportions. F4 and F9 would keep patching a
+    body that cannot pass.
+  - The soldier hit the same wall and was fixed only by a new body (F2a-R on the Adam rig).
+- **Decision: rebuild `fang-worker` on a realistic body (path A, required).**
+  - Base: the F2a-R soldier body / Adam rig, so Mixamo clips retarget by bone name as today.
+  - Dressed as a villager (homespun tunic, fitted trousers into ankle boots, belt), keeping his look cues: bald, white
+    beard, older working man (50s), a little thicker in the waist than the soldier.
+  - Proportions: 1.72 m, about 7.5 heads tall.
+  - Hand length about 19 cm (≤ 11% of height).
+  - Boot length 28-30 cm, toe height ≤ 10 cm, a real heel and instep. No slab.
+  - Trouser legs follow the leg with 3 loops at each knee and hip, so the F9 volume gate can pass.
+  - Clips re-baked from the same sources (F3/F4 walk, run, chop, fill, the F8 carry walks). Clip names unchanged.
+  - **Look checkpoint first** (README): the static model + idle + walk in the Menagerie for the owner before the full
+    clip set.
+  - The Scarecrow's own Peasant Man base is out of scope.
+- **Girl (`fang-worker-girl`, Peasant Girl):**
+  - Not rebuilt now. She gets the F9 measurement plus the same proportion checks: hands ≤ 11% of height, boots
+    ≤ 27 cm.
+  - If she fails them, her rebuild becomes its own step. Report the numbers.
+- **Walk stance (both workers):**
+  - Upright: knee flex at mid-stance ≤ 20°, pelvis at mid-stance ≥ 0.93 x the standing pelvis height, head over the
+    hips.
+  - The crouch is allowed only where the clip calls for it (fill, pick, butcher, die).
+  - Measured and printed per gait.
+- **Axe head (worker felling axe, and check the girl's, the hero's and any shared axe prop):**
+  - A solid wedge: about 3-4 cm thick at the eye, tapering to the bit; a curved cutting edge 12-15 cm long; a head
+    18-22 cm long; the haft through the eye.
+  - Steel with a lighter honed bevel along the edge (roughness 0.35-0.5 on the bevel, 0.6-0.7 on the cheeks).
+  - It must read as an axe from the game camera. A single flat plane, or a "flag" silhouette from the side, is a FAIL.
+  - Tris come out of the 3,500 game LOD.
+- **Done means 6-9 (added):**
+  6. The man's look checkpoint on the new body: realistic proportions (hands ≤ 11% of height, boots 28-30 cm,
+     about 7.5 heads), no trouser beads. The owner OKs it in the Menagerie before the full set.
+  7. The F9 volume table passes on the new body, every clip (≥ 85%, no pinched ring).
+  8. Walk stance: mid-stance knee ≤ 20° and pelvis ≥ 0.93 standing, both workers, numbers printed; the side strip
+     shows an upright walk.
+  9. The axe reads as a thick wedge with a curved edge from side, front and game camera, in walk, chop and attack.
+
 ## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
 
 > art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)
