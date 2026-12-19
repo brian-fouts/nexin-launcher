@@ -354,10 +354,13 @@ outside is a choice with a price (matches "consequence of choice").
 - *default (controls):* WASD moves your main character (movement only, arcade rule); mouse aims and selects; orders go
   to nearby followers through the command bar ("follow me", "gather here", "build this", "hold", "guard"). Camera
   follows your character (third-person top-down tilt).
-- *default (map size):* at Normal speed (day 300 s) a walk to a vampire settlement is 30-90 s. Human walk speed is the
-  unit of the map: nearest vampire settlement ~30 s away, farthest ~90 s; the iron mine ~90 s too (a day mission);
-  water ~10 s. The speed setting scales the clock, never distances, so the 10-30% holds at every speed. Test: the
-  map validator checks walk times (path length / walk speed) against these shares.
+- *map size (owner 2026-12-19, replaces the old 30-90 s default):* the reachable area is about **90 x 90 m**:
+  walking from one edge to the opposite edge takes **30 s or less** at Normal (3 m/s). The village, all three nest
+  areas, the quarry, the herds, the river, the berries and the dens fit inside it. From every walkable spot a verb is
+  **at most 15 s** away, and no open ground is left bare (scenery everywhere). The landscape buffer beyond the play
+  area stays (the camera never shows the world edge). Speed setting scales the clock, never distances. Test: the map
+  validator asserts the edge-to-edge walk, the 15 s verb reach and the density rule (plan "Feedback 2026-12-19",
+  step 5).
 - *default (layout):* village clearing near the centre-south; river and pond within
   a short walk (water); forest ring around the village (wood, herds, wolves, nest spots); quarry on one side; iron
   mine a full day's round trip away (the risky mission); caves, a ruined crypt and cellars as vampire nest spots;
@@ -1824,6 +1827,9 @@ box rows above.
   (99.82-99.92%). Timing test `test_fang_tick_at_max_load` passes run alone (fails only at Mac load ~11).
 
 ### Map brief (step 3, level-designer)
+
+**Superseded 2026-12-19** by the owner's small, dense map rule (Rules) and the step 5 brief of plan "Feedback
+2026-12-19: small dense map, villager commands, night". The numbers below are the old 400 x 400 m map's.
 
 All distances are path lengths on the nav grid at 3 m/s. The validator checks them at Slow, Normal and Fast.
 - **Size and layout:**
@@ -3694,3 +3700,149 @@ clips, art-director review, deploy that game's frontend.
    deer gallops; a dead body never stands up; a unit coming out of fog shows its current action, no replayed turn.
 4. All AS tests pass (graph, Menagerie route, alloc, timing, clip-list); What's new lists the item under its deploy
    date.
+
+## Feedback 2026-12-19: small dense map, villager commands, night (planned 2026-12-19)
+
+All items sent by tps (the owner), accepted 2026-12-19; already in What's next through the accept (no static `next`
+bullets). The deploy that delivers an item runs `scripts/feedback.sh ship <id>`. Batch index:
+[docs/feedback-2026-12-19-games.md](../feedback-2026-12-19-games.md). Step numbers continue the batch index (Castle is
+1-4).
+
+| Id | Headline (the ask) | Steps |
+|---|---|---|
+| 93e4276e | Map 80% smaller, filled with scenery | 5, 6 |
+| b110cd7a | Build refusal says why | 7 |
+| 5015f617, 5da1c411 | Gathering works; follower count fixed | 7 |
+| 722856d7, 52e4abcd, 8acc6e9c, 18f97712 | Select villagers and command them, Bling-style | 8, 9 |
+| 642bf563 | Villagers stay in lit town at night | 10 |
+| 7b3fbc87 | Vampire bots attack at night | 11 |
+| 44f1939a | Tear down your own walls and buildings | 12 |
+| 6517f251 | Cave roofs turn see-through | 13 |
+| eb14d990 | Edge arrows to the fort and allies | 14 |
+
+Player text (untrusted, quoted as context):
+```
+93e4276e: the map is too sparse for how big it is. there are huge open areas with no art at all other than the ground
+b110cd7a: im not able to build anything. it doesn't say why. it just refuses to build. i have people following me. i
+          think i have resources. it needs to tell my why its a no. it cant just be no with no feedback
+5015f617: gathering doesnt do anything either
+5da1c411: it says no workers follow me. 4 workers are actually following me. theres some kind of bug there
+722856d7: select a unit, then tell it to follow or unfollow or gather resources.
+52e4abcd: i need to be able to select units and see what i selected. it should work the same as bling my grunt
+8acc6e9c: i need to make workers and soldiers unfollow
+18f97712: gathering resources doesn't work even when standing next to trees. the flow is: select a villager / hit
+          follow / the villager pops into an icon at the bottom of the ui and says "ready" / i click on a villager /
+          click on a command / select a target for the command on the screen / the villager performs that action
+          against that target until told to do otherwise / a villager performing an action is removed from the followers
+642bf563: when night falls, villagers should return to town within the lit area and not go outside unless instructed to
+7b3fbc87: the vampire bots aren't attacking. night is already over. there should have been a vampire attack
+6517f251: if i walk into a cave, the roof needs to be transparent so i can see what my character is doing
+44f1939a: need to be able to destroy my own walls and buildings
+eb14d990: as a human, there should be some kind of arrow on the side of the screen that points to the center of the
+          fort when you cant see it. also, an arrow pointing to each of your allies
+```
+Owner, on the map (2026-12-19): "under no circumstances should a player walk for 15 second and have no verbs available
+... this is a very small map and we spend our time interacting with it - not traversing through it ... no sparse map
+design, and no large map for fire and fang"; and "10% of 5 minutes is 30 seconds. 30 seconds to walk from one edge of
+the map to another is NOT WHAT YOU BUILT".
+
+### What the code does today (origin/main 4a456a5b)
+
+- `fang_maps.py`: `play = [120, 120, 520, 520]` (400 x 400 m, ~133 s edge to edge at 3 m/s), world 640, `RULES`
+  `settlement_share` (0.10, 0.30) read per settlement, nest tiers near 30-40 s / mid 50-60 s / far 75-90 s, clearing
+  r 34 m, quarry/herds 30-40 s, dens 40-70 s. Hand-placed nest occluders, baked shade (`fang_shade_fang-vale.bin`),
+  client copies (`fangMap.json`, `fangShadeMask.json`, crown samples). Sight: humans 40 m by day (`fang.SIGHT`).
+- Village (`fang_village.py`): F follows the nearest free villager (or one by id), H lets all go, G/T/E act at the
+  cursor through a free worker follower. Placing a site needs a worker follower (`_no_worker`, FO2). The server sends
+  every refusal (`refused`, `noorder`, `armno`) and `fangHud.answer` routes it, yet the owner saw no reason and a "No
+  worker follows you" with 4 followers: a client or count bug to reproduce first.
+- Night: `_dusk_followers` only tells the player how many followers stand in the dark; free villagers keep their day
+  jobs. Vampire bots break off when caught in a lit pool (`vampire_bot`), so a village that stays lit gets no attack.
+- Nest models (`fangNests.ts`) cast shade with rock, walls and roof shelf (art 6.5 ruling: shade beats seeing the
+  sleeper); nothing fades when a character is inside.
+
+### Planner calls (owner can overrule)
+
+1. **Map:** reachable ~90 x 90 m; edge-to-edge walk (W-E and S-N, shortest open path between opposite edges) <= 30 s
+   at Normal; every walkable cell within 15 s (45 m path) of a verb (resource node, herd, den, nest spot, building
+   site ground, landmark with a verb); density: no walkable 6 x 6 m block outside the village ground and paths without
+   scenery or a verb object (the brief may tune the 6 m). `settlement_share` and the old tier bands are retired.
+   Starting numbers for the brief (game-designer sets the final ones): nest bands near 8-12 s, mid 12-18 s, far 18-25
+   s; water 3-6 s; forest edge / wood 3-8 s; berries 5-10 s; quarry 10-15 s; herds 8-15 s; dens 12-25 s. Rescaled by
+   formula with the map: clearing radius and enclosure formula, tower ring, sight radii (40 m sees half the map),
+   torch radius, `herd_to_nest_m`, N8 kills per night, gather rates (more income is fine: never starve the economy),
+   bot village plan radii. The landscape buffer stays (camera rule). Day/night lengths unchanged.
+2. **Scenery** comes first from the existing CC0 kit (trees, bushes, rocks, ruins); step 6 adds CC0 props (logs,
+   stumps, fences, carts, rock clusters, ferns, grass tufts) for variety. It never touches `fang-soldier*`,
+   `fang-vampire*` (another session) or `fang-worker` (F11 rebuild being pinned).
+3. **Commands (owner's flow, 18f97712):** click a villager (worker or soldier) of your side to select it (Bling:
+   click, box drag, shift adds; Esc clears); the selection marker is Bling's (pulsing ring + head marker: the owner
+   asked for it, 52e4abcd). Follow / Unfollow on the selected ones. A follower shows as a portrait tile marked "Ready"
+   in a fixed grid in the bottom panel (fixed size, overflow "+N"; memory "HUD never resizes"). Click a tile, pick a
+   command (Gather, Hunt, Build, Guard, Tear down, Unfollow), then click the target in the world: the villager leaves
+   the followers and repeats that command on that target until given another order (gather: trips until the node is
+   empty, then the nearest node of the same kind; build: finishes the site, then the next unfinished site near it,
+   else holds). Unfollow on a tile or a selected villager: it goes back to its last job, else holds. F/H keys stay as
+   shortcuts (F = follow the selected, else nearest; H = unfollow all). Placing a building site no longer needs a
+   follower: the site waits for a builder (HUD hint says so).
+4. **Night:** at dusk every villager without an order given after dusk walks to the nearest lit spot inside the
+   village and stays there; at dawn it resumes its job. An order given at night is obeyed (the owner's "unless
+   instructed to"). Followers stay with their hero.
+5. **Vampire bots at night** must find and press an attack on a lit, huddled village with fair perception (light is
+   visible from afar, so a lit village is seen): game-designer briefs the plan (e.g. stalk the light's rim, strike a
+   human at the edge, send enchanted beasts at a wall or torch, pick off anyone outside), game-dev builds it.
+6. **Tear down:** your own walls and buildings (any human player's, shared village; never the storehouse if it is the
+   last one): a worker takes it down in half its build time and half its materials return to the stock.
+7. **Cave roofs:** when your own character stands under a nest model's roof or overhang, those meshes fade to about
+   25% for you only; they keep casting shadows, and server shade is unchanged.
+8. **Edge arrows (human players only):** one arrow on the edge of the play view toward the village centre while it is
+   off screen, and one per ally human hero (their colour) while off screen. The ally arrow shows only where the hero
+   is (an owner-asked exception to per-player knowledge: position only, nothing they see). Small, at the rim, no text;
+   no other markers added.
+
+### Steps
+
+Each step: tests natively, cto requirements in docs/tech/of-fire-and-fang.md before build. Deploys
+(`scripts/deploy.sh arcade-backend arcade-frontend`) after step 5, after step 6 (art: deploy right away), after step 9
+and after step 14, each followed by `scripts/feedback.sh ship` for the ids it delivers.
+
+5. **Small dense map** (game-designer brief -> level-designer -> game-designer review; arcade-backend
+   arcade-frontend). Planner call 1. Rewrite `RULES` (`settlement_share` out, new bands, `edge_walk_s` 30,
+   `verb_reach_s` 15, density rule), rebuild Fang Vale inside ~90 x 90 m with the existing kit densely placed,
+   re-bake shade and client copies, refit nest occluders. Validator (`test_fang_maps.py`, <= 2 s) asserts edge walk
+   <= 30 s, verb reach <= 15 s, density, all old checks on the new bands; spot ratings/tuning record in the Built
+   note. Math only.
+6. **Scenery kit for density** (art-director brief -> artist -> art-director review; arcade-frontend). Planner call 2.
+   CC0 with credits, instanced within R1/R2, placed by the map's scatter so the validator's density rule counts them.
+7. **Build refusal says why; gathering works; follower count right** (game-dev; arcade-backend arcade-frontend).
+   Reproduce the owner's three reports first (place with 4 worker followers, G beside trees). Every refusal, client
+   side or server side, shows its reason in the HUD hint slot; the worker count reads own worker followers. Tests: a
+   refused placement and a refused order each land in the HUD element; 4 worker followers -> no "No worker" line; G
+   next to a tree starts gather trips.
+8. **Villager commands, server** (game-dev; arcade-backend). Planner call 3: `select`-free acts `follow {v}`,
+   `unfollow {v}`, `cmd {v, c, target}` with ownership/range/rate checks (S, FO1 rules); repeat-until-told jobs;
+   sites without followers. Tests per command and target kind; bad ids no-op; human hero bots use the same acts.
+9. **Villager commands, client** (game-dev; arcade-frontend). Bling selection + marker, Follow/Unfollow, Ready tiles
+   in the bottom panel, command row, target pick. Tests: selection model (DOM-free), tiles fixed grid with overflow,
+   command -> target -> act sent, HUD never resizes, messages land in the HUD.
+10. **Villagers stay in lit town at night** (game-dev; arcade-backend). Planner call 4. Tests: at dusk an unordered
+    worker outside the light gets a path into a lit pool; an order given at night is kept; dawn resumes the job.
+11. **Vampire bots attack at night** (game-designer brief -> game-dev; arcade-backend). Planner call 5, fair
+    perception and last-seen memory. Tests: seeded short night (well under 1 min of sim time) where a vampire bot
+    that sees the lit village closes in and attacks; it never uses positions it hasn't seen.
+12. **Tear down your own walls and buildings** (game-dev; arcade-backend arcade-frontend). Planner call 6, via the
+    step 9 command row and the building's popover. Tests: own building only, half refund, last storehouse refused
+    with a HUD reason, nav updates.
+13. **Cave roofs turn see-through** (game-dev -> art-director review; arcade-frontend). Planner call 7. Tests: inside a
+    nest footprint the roof meshes' opacity drops for the local player only; shadows still cast.
+14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
+    target is off screen, clamped to the rim, one per ally, none for vampire players.
+
+### Done means (verifier, live arcade, one short pass)
+
+- Crossing the map edge to edge takes about 30 s; everywhere you walk there is something within a few seconds;
+  no bare ground stretches.
+- Select a villager (marker as in Bling), Follow -> a Ready tile; tile -> Gather -> tree: it leaves the followers
+  and keeps gathering. Unfollow works on workers and soldiers. Building works or says why in the HUD.
+- At dusk villagers walk into the light and stay; a bot vampire attacks the village that night.
+- You can tear down your own wall. A cave roof fades when you walk in. Edge arrows point home and to allies.

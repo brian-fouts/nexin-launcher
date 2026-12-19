@@ -39,8 +39,9 @@ budgets for 12 players + a full village (villagers count still to set) + 6 vampi
 
 One fixed map in v1, as data (`fang_maps.py`: heightfield, terrain zones, resource nodes, nest spots, spawn
 points, shade/occluder boxes), with a validator test (reachability, water within reach of the village, every nest spot
-in shade, village-to-vampire-settlement walk = 10-30% of a day at walk speed, owner Q11). The speed setting scales
-day/night and timers together with unit speeds so those shares hold. A future generator emits the same format and must pass the same validator.
+in shade; owner 2026-12-19 small dense map rule, replacing Q11's 10-30% share: reachable area ~90 x 90 m, edge-to-edge
+walk <= 30 s at Normal (3 m/s), every walkable cell <= 15 s (45 m path) from a verb, no bare open ground, landscape
+buffer kept). The speed setting scales day/night and timers together with unit speeds so walk times in seconds hold. A future generator emits the same format and must pass the same validator.
 
 ## 3D in the simulation (owner Q10)
 
@@ -314,9 +315,13 @@ M1 Format: `fang_maps.py` exposes one map dict in the generator format.
    - nothing spawns inside a building or water
 M2 Reachability on the I1 nav grid: every spawn, resource node, herd area, nest spot and settlement is reachable from
    the village, and the vampire settlement from every nest.
-M3 Walk times (path length / walk speed, owner Q11):
-   - village → each vampire settlement takes 30-90 s at Normal (10-30% of the day)
-   - water ≤ 10 s ± 3
+M3 Walk times (path length / walk speed; owner 2026-12-19 small dense map, replacing Q11's 10-30% share):
+   - edge to edge (W-E and S-N, shortest open path between opposite edges of the play area) ≤ 30 s at Normal,
+     so the play area is ~90 x 90 m (was 400 x 400, ~133 s); nav cells stay ≤ 2 m (≤ 2 025 cells at 2 m)
+   - every walkable cell is ≤ 15 s (45 m path) from a verb; no walkable block (6 x 6 m default) outside the village
+     ground and paths without scenery or a verb object (density)
+   - nest areas, water, wood, berries, quarry, herds and dens in the bands of the step 5 brief (plan "Feedback
+     2026-12-19"), all inside the play area; `settlement_share` is retired
    - the share is the same at Slow and Fast: the speed factor scales clock, timers and unit speed together
    - test all three speeds
 M4 Every nest spot is in shade on the H4 bitmap all day. A level 1-2 vampire has a shade-only path from each nest to

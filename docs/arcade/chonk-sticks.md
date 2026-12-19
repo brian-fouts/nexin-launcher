@@ -2764,3 +2764,64 @@ other permanent. So the bleed changes to a lower rate with a higher cap. Distanc
   - keep the KD-band test;
   - `test_1217_bloodletter_lowest_price_in_band` no longer applies: the price is set by parity, not the band floor.
     Assert price == 400 instead.
+
+## Feedback 2026-12-19: smooth hook chains, mine fixes, no bullseye (planned 2026-12-19)
+
+Id **9f9e2e5c**, sent by tps (the owner), accepted 2026-12-19 with the headline "Smooth hook chains, mine fixes, no
+bullseye"; already in What's next through the accept. Batch index: [docs/feedback-2026-12-19-games.md](../feedback-2026-12-19-games.md).
+The deploy that delivers it runs `scripts/feedback.sh ship 9f9e2e5c`. Player text (untrusted, context only):
+```
+hook chains look tangled. they should never cross over itself. it needs to arc with a spline instead of being strict about traceing
+bombs didn't get put in the right place
+bullseye isn't a thing. delete that immediately
+sometimes the return hook was too fast
+when a hooked enemy crosses a mine, it explodes and they take damage
+mines are hookable
+```
+
+### What the code does today (origin/main 4a456a5b)
+
+- Bullseye: `BULLSEYE`, `BULLSEYE_ARMOR`, `bullseye_window`, the "bullseye" hit branch, the armor shop text
+  ("bullseyes N% narrower"), Bouncy's falloff on the bullseye window, the 2026-12-17 bullseye table and kill feed.
+- Chain: the tip retraces its path (2026-12-14 steps 3d/3e, `chonkChainPath.ts`), so a bent throw draws loops.
+- Mines: `_target` clamps the cursor to the item range, so a click past the range lands the mine short of it, and a
+  refused spot (stall band, spawn, too close to another mine) does nothing visible. A dragged chonk never sets off a
+  mine (`c.dragged_by is None` in the trigger). Hooks already catch mines (`hfx`).
+- Return: a drag flies at `max(DRAG_SPEED x hook speed, path left / DRAG_MAX_S)`: a long catch becomes a 2 s whip
+  faster than the throw ("sometimes too fast").
+
+### Planner calls (owner can overrule)
+
+1. The last two lines are read as rules wanted: an enemy dragged by a hook over an armed mine of the dragger's team
+   sets it off and takes its damage; mines stay hookable (kept, now with a test).
+2. A mine lands exactly where you click. Out of range or on a refused spot: nothing is placed and the reason goes to
+   the HUD hint slot (memory "play area stays clear").
+3. Return speed: a returning hook is never faster than that hook's outgoing speed; `DRAG_MAX_S` (the whip) goes.
+   Drags get longer; the game-designer checks the save/headshot window and KD rows by formula (no simulation).
+4. The chain is drawn as a smooth spline that never crosses itself (loops in the path are cut before smoothing);
+   the server's chain path gets the same loop cut so Wall cuts match what is drawn.
+
+### Steps
+
+Pipeline: test natively; one Chonk deploy after step 18 (`scripts/deploy.sh arcade-backend arcade-frontend`), then
+`scripts/feedback.sh ship 9f9e2e5c`. Step numbers continue the batch index.
+
+15. **Bullseye gone** (game-dev; arcade-backend arcade-frontend). Delete every bullseye rule, number, text, table,
+    feed line and bot aim term; armor's shop text loses its bullseye half. game-designer checks the KD-band math
+    row without bullseye kills (formula only). Tests: no `bullseye` key in view/events/shop text; a dead-centre hit
+    deals normal hook damage; KD-band test passes.
+16. **Mines land where aimed; a dragged enemy sets them off** (game-dev; arcade-backend arcade-frontend). Place at the
+    cursor or refuse with a reason (HUD hint slot); trigger includes enemies being dragged (planner call 1); hooks
+    keep catching mines. Tests: placed position == click; out-of-range click refused with a hint; dragged enemy over
+    an armed mine takes `dmg`; the refusal message lands in the HUD element.
+17. **Return hook never too fast** (game-dev; arcade-backend). Planner call 3. Tests: for every hook speed level and
+    catch distance, return speed <= outgoing speed; bot drag reference recalculated by formula.
+18. **Smooth chain, never crosses itself** (game-dev; arcade-frontend arcade-backend). Loop cut + spline (planner
+    call 4). Tests: random bent paths give a curve with zero self-intersections, endpoints at hand and tip; the
+    server's cut path matches the client's on a fixture.
+
+### Done means (verifier, live, 1280x720, one short pass)
+
+- A bent throw draws a smooth arc with no crossings; the hook comes back no faster than it went out.
+- No bullseye anywhere (hits, shop, feed).
+- A mine appears where clicked; a refused one says why in the HUD; dragging an enemy over your mine blows it up.

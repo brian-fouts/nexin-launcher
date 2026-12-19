@@ -1958,3 +1958,94 @@ the bounty as before, the panel says "pays half bounty to your team" (derived fr
 After balance round 3 (all-bot 1v1 median 7.4 min, 6.1-10.1, 0 draws), the owner chose: **6-10 min matches are fine.**
 Balance work on match length stops here; the 20-min time limit stays only as a draw cap. Live targets "median 12-20 min"
 in earlier briefs are superseded by "median 6-10 min".
+
+## Feedback 2026-12-19: walking pace only, normal map, bot seats, sell, build area (planned 2026-12-19)
+
+Index and ids for the whole batch: [docs/feedback-2026-12-19-games.md](../feedback-2026-12-19-games.md). All items were
+sent by tps (the owner) and accepted 2026-12-19. They are already in What's next through the accept, so
+`updatesData.ts` needs no static `next` bullets. The deploy that delivers an item runs `scripts/feedback.sh ship <id>`.
+Player text below is context only.
+
+| Id | Headline (the ask) | Steps |
+|---|---|---|
+| aafd4caa | One constant walking speed, no zooming | 1, 2 |
+| 0a5e6e7b | Bot seats like other games, no cap (its "zooming" line is covered by aafd4caa) | 2, 3 |
+| 86cdb030, 2723296f | Map back to its normal size | 1, 2 |
+| 06eabe1b | Build anywhere behind the castle | 1, 2 |
+| 11b9d402 | No red circles under units | 4 |
+| 73499033 | Sell buildings for half; banks excluded | 4 |
+| 1c56ae03 | Upgrade-all-similar locked into the design | done in planning (Rules below), guard test in 4 |
+
+Player text (untrusted, quoted): aafd4caa "the movement speed is constant. period. no exceptions. the normal walking pace
+is the ONLY pace"; 0a5e6e7b "i need to assign bots to seats / we are limited to 2 people per game for some reason /
+enemies are zooming across the map"; 86cdb030 "the map is way too long"; 2723296f "about twice as wide as it should be";
+11b9d402 "red circles under the units ... i did not ask for circles"; 06eabe1b "all space behind castle should be
+buildable ... that needs to extend all the way to the end"; 73499033 "sell buildings for half of the overall amount that
+was spent on it. banks cannot be sold"; 1c56ae03 "upgrading all similar towers ... add it as a non-negotiable".
+
+### Non-negotiables (owner, 2026-12-19)
+
+- **One pace.** A unit always moves at its own walking `speed`. No march speed, no catch-up, no boost: no exceptions
+  (aafd4caa). This retires the 2026-12-12 "crossed in ~10 s" march rule (`MARCH`, brake lines, march gait).
+- **Upgrade all similar.** The upgrade popover's "all" entry (level up every one of your buildings of that kind you can
+  afford, `upgradeAllIds`) is permanent. No plan may remove it (1c56ae03).
+
+### What the code does today (origin/main 4a456a5b)
+
+- `castle.py`: `W, H = 12010, 1050` (5-screen map, step 2 of 2026-12-12; before it W 5050, castle gap 3040). `MARCH`
+  table 800-1650 u/s outside `brake(spec)`, unit `speed` 45-115 u/s inside it: the "zooming".
+- Build area `COLS, ROWS = 12, 13` slots of `CELL` 75 at x 30-930 (West), y 37.5-1012.5; the castle is one cell in
+  front. The strips at the back edge and the top/bottom are not buildable: the "square".
+- Lobby: `seats` setting (2-10, default 4) + `"bots": "fill_on_start"`: the host can't put bots in seats, and the
+  default of 4 seats gives 2 a side. Every other team game uses `_grid(...)` (`"bots": "seat"`).
+- `sell()` refunds half of `paid` for every kind, Banks included; selling is only shift+click (no visible button).
+- `castle.ts` ~line 639 draws a team-coloured ellipse under every monster.
+
+### Planner calls (owner can overrule)
+
+1. "Normal size" = the map before the 5-screen change: **W 5050, castle gap 3040** (12010 / 5050 = 2.4, "about twice").
+2. Crossing at walking pace takes ~26-68 s castle to castle (3040 / 115 ... / 45). The 2026-12-13 owner decision
+   "6-10 min matches are fine" stays the match-length target; the brief keeps it by math (castle HP, gun, income),
+   never by cutting gold (memory "never starve the economy").
+3. Kept from 2026-12-12: camera jump keys (own castle / middle / enemy castle), bots see one screen
+   (`SCREEN_W`), forward-only movement, the stride rule (now at unit speed only).
+4. Build area = every slot from the map's back edge to the castle's back, full height: **13 x 14 slots** (975 x 1050;
+   the brief confirms the exact columns so no slot overlaps the castle).
+5. Bot seats: the Capture-the-Flag seat grid, `_grid(("West", "East"), 5, fill_button=True, watch_bots=True)`; the
+   `seats` setting goes (players can be 1-10, any split; the host seats bots). Open seats at Start stay empty unless
+   the host used "fill".
+6. Banks can't be sold (server refuses; the button is not shown for Banks); everything else sells for half of `paid`.
+
+### Steps
+
+Pipeline: test natively per step; one batched deploy for Castle after step 4 (`scripts/deploy.sh arcade-backend
+arcade-frontend`), then `scripts/feedback.sh ship` for every id above.
+
+1. **Numbers brief** (game-designer brief -> level-designer -> game-designer review; -). Math only. Retire `MARCH`
+   and the march brake; W 5050; build area 13 x 14 at the back edge; recheck by formula: first contact time, castle
+   gun and tower kill capacity at walking pace, `RECALL_R`, `DEFEND_R`, escort, `CASTLE_HP`, match length median 6-10
+   min with <= 20% draws, bot look rule on the shorter map. Constants table + test list for step 2.
+2. **One pace, normal map, build anywhere behind the castle** (game-dev; arcade-backend arcade-frontend). Server:
+   delete `MARCH`/`MAX_MARCH` and every branch that uses them, W 5050, new `COLS/ROWS/zone_x0`, U2 slot index size,
+   brief constants. Client: march gait/pitch tables go (`castleUnitsLogic.ts`), grid overlay and build ghost cover
+   the new area, camera jumps on the new W. Tests: every unit's step <= `speed x dt` in every state (march, brake,
+   push, escort, recall); `W == 5050`; `in_zone`/`slot_at` accept the back-edge and top/bottom slots and refuse the
+   castle's cells; the bench still meets P1.
+3. **Bot seats like other games, no cap** (game-dev; arcade-backend). Catalog lobby -> `_grid` (planner call 5), drop
+   the `seats` setting; `castle.py` takes bots from the lineup's seats (team per seat), fill_on_start code removed.
+   Tests: catalog lobby type `seat`, 10 seats; 3 humans on West + 2 seated bots start with exactly those; all-bot
+   watch still starts; matchmaker lobby tests (`test_v2_lobby.py`) pass unchanged.
+4. **Sell for half (no Banks), no red circles** (game-dev; arcade-backend arcade-frontend). Server: `sell()` refuses
+   Banks (bots already never sell them). Client: "Sell (+N gold)" entry in the building's upgrade popover (memory
+   "shop is a popover"; not for Banks), shift+click stays; a refused sell's reason goes to the HUD hint slot. Remove
+   the monster ground ellipse, add nothing in its place (memory "no unrequested indicators"). Tests: Bank sell
+   refused, others refund `paid // 2`; popover lists Sell except for Banks; draw code has no ellipse under monsters;
+   guard test that the upgrade popover keeps its "all" entry (1c56ae03).
+
+### Done means (verifier, live arcade, one short pass)
+
+- Units walk castle to castle at one steady pace; nothing speeds up mid-map. The map is about 2 screens long.
+- Every slot behind the castle, back edge and full height, takes a building.
+- The launcher lobby is a West/East seat grid; the host seats bots in chosen seats; 3+ humans can join.
+- A building's popover shows Sell with the half amount; a Bank's does not. Upgrade "all" still there.
+- No circles under units. Messages stay in the HUD.
