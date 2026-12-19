@@ -570,7 +570,7 @@ def test_backhook_empty_return_catches_an_enemy_drag_and_chomp_no_hook_damage():
     b.x, b.y = 500, 150  # stepped in behind the hook
     while h in g.hooks:
         if h["cargo"] == "b":
-            assert b.hp == ch.HP  # caught: no hook damage
+            assert b.hp == ch.HP - ch.CHOMP_DMG  # caught: the chomp at the catch (step 12), no hook damage
         g.step(DT)
     assert b.hp == ch.HP - ch.CHOMP_DMG and b.dragged_by is None and g.chonks["b"].x < ch.RIVER_L
 

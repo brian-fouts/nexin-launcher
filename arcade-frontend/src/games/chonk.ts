@@ -1,3 +1,4 @@
+import { catchTexts } from "./chonkCatchLogic";
 import { setChainReflector } from "./chonkChainPath";
 import { hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
@@ -299,7 +300,10 @@ export default function chonk(c: GameCtx): GameClient {
           if (by && v) { orcs.heaved(by, v); arms.grabbed(v, by); } // its hand holds it first (the hoist)
         }
         else if (e.k === "hit") { play(CHONK_SFX.hooked, { vol: 0.7 }); gore(g, e, now, 30); }
-        else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); gore(g, e, now, 18); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
+        else if (e.k === "chomp") { // step 12: at the catch, with the catch's total (one number); the drop is silent
+          play("slime1", { vol: 0.8 }); gore(g, e, now, 18);
+          for (const c of catchTexts(e)) fx.push({ kind: "text", text: c.text, x: e.x, y: e.y + c.dy, t0: now, life: c.life, color: c.color });
+        }
         // C47: a kill feed line (headshot, kill, save) whose spot is in my fog comes without x, y: the HUD
         // message only, nothing drawn on the map
         else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill

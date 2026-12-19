@@ -1,6 +1,7 @@
 """Chonk Sticks feedback 2026-12-19 (b), steps 11-13 (docs/arcade/chonk-sticks-brief-fb1219b.md).
 Step 11 (fe4fb26a): snacks first at 30 s, then one a minute, one at a time; bots aim snack throws with an error like
-a player's (BOT_SNACK_ERR). Math only (formulas and quadrature), no simulation."""
+a player's (BOT_SNACK_ERR). Step 12 (f086372b): all of a catch's damage (hook, chomp, bleed) lands at the catch.
+Math only (formulas and quadrature) plus single scripted throws, no simulation."""
 import math
 import random
 
@@ -136,3 +137,163 @@ def test_bot_snack_aim_error_is_drawn_once_per_throw_decision():
             errs.add(round(b.ai["snk_e"], 6))
     assert len(errs) > 3  # every throw draws a new error, like a player's next throw
     assert all(abs(e) <= ch.BOT_SNACK_ERR for e in errs)
+
+
+# ================================================================== step 12: all damage at the catch
+def duel(seed=3, bloodletter=False, backhook=False):
+    g = game(seed, n=2)
+    g.limit = 99
+    a, b = g.chonks["a"], g.chonks["b"]
+    for item in ("bloodletter",) * bloodletter + ("backhook",) * backhook:
+        sx, sy, sw, sh = ch.SHOPS[a.team]
+        x, y = a.x, a.y
+        a.x, a.y = sx + sw + a.r + 2, sy + sh / 2
+        a.gold += ch.ITEMS[item]["price"]
+        assert g.buy_item(a.pid, item)
+        a.x, a.y = x, y
+    a.x, a.y = ch.RIVER_L - 250, ch.H / 4
+    b.x, b.y = ch.RIVER_R + 100, ch.H / 4
+    return g, a, b
+
+
+def throw_at(g, a, b):
+    a.cd = 0
+    g.command(a.pid, {"ax": b.x, "ay": b.y + 15, "act": "hook"})
+    g.step(DT)
+    h = next(h for h in g.hooks if h["o"] == a.pid)
+    for _ in range(300):
+        if h["cargo"] == b.pid or h not in g.hooks or not b.alive:
+            break
+        g.step(DT)
+    return h
+
+
+@pytest.mark.parametrize("dmg", (0, 20))
+def test_armor_20_catch_is_todays_hook_plus_chomp_and_the_drop_deals_nothing(dmg):
+    g, a, b = duel()
+    a.up["damage"], b.up["armor"] = dmg, 20
+    g.fx.clear()
+    h = throw_at(g, a, b)
+    assert h["cargo"] == b.pid
+    hook, chomp = g.hit_damage(ch.HOOK_DMG, a, b), g.hit_damage(ch.CHOMP_DMG, a, b)
+    if dmg == 0:
+        assert (hook, chomp) == pytest.approx((24.0, 19.0))
+    after_catch = b.hp
+    assert after_catch == pytest.approx(ch.HP - hook - chomp)
+    nums = [e for e in g.fx if e["k"] == "chomp"]
+    while h in g.hooks:
+        g.step(DT)
+        assert b.hp == after_catch  # nothing per tick
+        nums += [e for e in g.fx if e["k"] == "chomp"]
+    assert b.dragged_by is None and b.hp == after_catch  # nothing at the drop
+    assert len(nums) == 1 and nums[0]["n"] == round(hook + chomp)  # one number per catch, the total
+
+
+def test_land_alone_deals_nothing():
+    g, a, b = duel()
+    hp = b.hp
+    g._land({"cargo": b.pid, "o": a.pid}, a)
+    assert b.hp == hp and not [e for e in g.fx if e["k"] == "chomp"]
+
+
+def test_double_snack_doubles_the_hook_not_the_chomp():
+    g, a, b = duel()
+    a.buffs["double"] = 1
+    throw_at(g, a, b)
+    assert ch.HP - b.hp == pytest.approx(2 * ch.HOOK_DMG + ch.CHOMP_DMG)
+
+
+@pytest.mark.parametrize("how", ("cut", "walk"))
+def test_bleed_comes_from_the_chain_left_at_the_catch_whatever_happens_after(how):
+    g, a, b = duel(bloodletter=True)
+    h = throw_at(g, a, b)
+    bleed = min(30.0, 1.5 * h["left"] / 100)
+    assert h["bled"] == pytest.approx(bleed)
+    after_catch = b.hp
+    assert after_catch == pytest.approx(ch.HP - ch.HOOK_DMG - ch.CHOMP_DMG - bleed)
+    for _ in range(4):
+        g.step(DT)
+    if how == "cut":  # an enemy Wall cuts the chain mid-drag: a save, no more damage
+        g._cut(h, a, {"o": b.pid}, h["x"], h["y"])
+    else:  # the thrower walks away mid-drag: the chain pays out, no extra bleed
+        a.kx, a.mx, a.my = -1, -1.0, 0.0
+    while h in g.hooks:
+        g.step(DT)
+        assert b.hp == after_catch
+    assert h["bled"] == pytest.approx(bleed) and b.hp == after_catch
+
+
+def test_backhook_catch_chomps_and_bleeds_at_the_catch_without_hook_damage():
+    g, a, b = duel(bloodletter=True, backhook=True)
+    b.x, b.y = 30, 40  # out of the way: the throw flies empty
+    a.cd = 0
+    g.command(a.pid, {"ax": 1500, "ay": a.y, "act": "hook"})
+    g.step(DT)
+    h = next(h for h in g.hooks if h["o"] == a.pid)
+    while h["out"] < 400:
+        g.step(DT)
+    b.x, b.y = a.x + 200, a.y  # steps in behind the hook
+    g.fx.clear()
+    for _ in range(300):
+        g.step(DT)
+        if h["cargo"] == b.pid:
+            break
+    assert h["cargo"] == b.pid
+    bleed = min(30.0, 1.5 * h["left"] / 100)
+    assert b.hp == pytest.approx(ch.HP - ch.CHOMP_DMG - bleed)
+    assert [e["k"] for e in g.fx if e["k"] in ("hit", "chomp")] == ["chomp"]
+
+
+def test_the_hit_that_crosses_zero_gets_the_kill():
+    for hp, want in ((ch.HOOK_DMG, ("hook", "far")), (ch.HOOK_DMG + ch.CHOMP_DMG, ("chomp",)),
+                     (ch.HOOK_DMG + ch.CHOMP_DMG + 5, ("bleed",))):
+        g, a, b = duel(bloodletter=True)
+        b.hp = hp
+        throw_at(g, a, b)
+        kill = [e for e in g.fx if e["k"] == "kill"]
+        assert not b.alive and kill[-1]["how"] in want
+        assert len([e for e in g.fx if e["k"] == "chomp"]) == 1
+
+
+def one_catch_table():
+    """The brief's one-catch table: unarmored target, full bleed (chain >= 2000 u: hook length 5). Kills a base chonk /
+    the rival who put the same gold in Health (+4 HP a level, cap 20)."""
+    bl = ch.ITEMS["bloodletter"]["params"]
+    rows = {}
+    for lv in (0, 5, 10, 20):
+        m = 1 + ch.DAMAGE_GAIN * lv
+        for col, dbl, bleed in (("plain", 1, False), ("bl", 1, True), ("dbl", 2, False), ("dbl+bl", 2, True)):
+            total = ch.HOOK_DMG * m * dbl + ch.CHOMP_DMG * m + (bl["cap"] if bleed else 0)
+            gold = ch.SHOP_PRICE * lv + ((ch.ITEMS["bloodletter"]["price"] + 5 * ch.SHOP_PRICE) if bleed else 0)
+            rival = ch.HP + ch.HEALTH_GAIN * min(ch.SHOP_MAX_LEVEL, gold / ch.SHOP_PRICE)
+            rows[lv, col] = (total, total >= ch.HP, total >= rival)
+    return rows
+
+
+def test_one_catch_kill_table_matches_the_brief():
+    bl = ch.ITEMS["bloodletter"]["params"]
+    assert ch.HOOK_LENGTH[5] >= 2000 and bl["per_100"] * 2000 / 100 == bl["cap"]  # full bleed from hook length 5
+    want = {0: ((65, 0, 0), (95, 0, 0), (100, 1, 1), (130, 1, 0)),
+            5: ((73.1, 0, 0), (103.1, 1, 0), (112.5, 1, 0), (142.5, 1, 0)),
+            10: ((81.3, 0, 0), (111.3, 1, 0), (125, 1, 0), (155, 1, 0)),
+            20: ((97.5, 0, 0), (127.5, 1, 0), (150, 1, 0), (180, 1, 1))}
+    got = one_catch_table()
+    print("\ndamage lv  hook+chomp     +Bloodletter   double         double+BL   (kills base / equal-gold rival)")
+    for lv, cells in want.items():
+        line = []
+        for col, (total, base, rival) in zip(("plain", "bl", "dbl", "dbl+bl"), cells):
+            t, kb, kr = got[lv, col]
+            assert t == pytest.approx(total, abs=0.1) and (kb, kr) == (bool(base), bool(rival)), (lv, col)
+            line.append(f"{t:6.1f} ({'yes' if kb else 'no'}/{'yes' if kr else 'no'})")
+        print(f"{lv:9d}  " + "  ".join(line))
+
+
+def test_a_double_snack_catch_kill_names_the_snack_and_a_headshot_tip_names_the_save():
+    g, a, b = duel()
+    a.buffs["double"] = 1
+    b.hp = 2 * ch.HOOK_DMG
+    throw_at(g, a, b)
+    kill = [e for e in g.fx if e["k"] == "kill"][-1]
+    assert not b.alive and kill["tip"].startswith("Double-snack catch by A")
+    assert "a save stops the pull, not the damage" in g.death_tip(a, b, "headshot")
+    assert "right away" in ch.ITEMS["bloodletter"]["text"] and "at the catch" in ch.ITEMS["backhook"]["text"]

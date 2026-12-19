@@ -2920,3 +2920,24 @@ so a snack taken gives 4.0 timed-buff s, 0.25 doubles, 0.25 heals; p = share of 
 | Before, p = 0.8 | 6.00 | 24.0 | 1.50 | 1.50 | 10.0 % |
 | After (every 60 s, max 1), p = 0.8 | 0.80 | 3.2 | 0.20 | 0.20 | 1.3 % |
 | After, p = 0.95 | 0.95 | 3.8 | 0.24 | 0.24 | 1.6 % |
+
+### Step 12: all damage at the catch (f086372b, built 2026-12-20)
+
+At the catch (`Game._catch`), in order: hook (35 x m, x2 with the double snack, x Bouncy falloff; not on a Backhook
+catch), chomp (30 x m, never doubled), Bloodletter bleed = min(30, 1.5 x the chain left at the catch / 100), flat.
+Hook and chomp each go through `hit_damage` (armor per hit, so at armor 20 the catch is 24 + 19 as before). Nothing
+at the drop, nothing per tick: a save or a Wall cut stops the pull, not the damage. The hit that crosses 0 gets the
+kill (`how` hook/far/chomp/bleed). One `chomp` event per catch carries the total (`n`): the client draws CHOMP and one
+"-N" there. Shop lines: Bloodletter "An enemy you catch bleeds 1.5 HP per 100 of chain, up to 30, right away. Armor
+doesn't stop it."; Backhook says the chomp is at the catch. Death tips: headshot adds "a save stops the pull, not the
+damage"; a kill by a double-snack catch names the snack. Totals per catch are unchanged (the item KD model in
+`test_chonk_items.py` already counted a full bleed per drag), so the KD bands and Bloodletter parity don't move; TTK of
+a two-catch kill falls by one drag time. One-catch kill table (unarmored target, full bleed at hook length 5+;
+kills a base chonk / the rival who put the same gold in Health), printed by `test_chonk_fb1219b.py`:
+
+| Damage lv | Hook + chomp | + Bloodletter | Double snack | Double + Bloodletter |
+|---|---|---|---|---|
+| 0 | 65 (no / no) | 95 (no / no) | 100 (yes / yes) | 130 (yes / no) |
+| 5 | 73.1 (no / no) | 103.1 (yes / no) | 112.5 (yes / no) | 142.5 (yes / no) |
+| 10 | 81.3 (no / no) | 111.3 (yes / no) | 125 (yes / no) | 155 (yes / no) |
+| 20 | 97.5 (no / no) | 127.5 (yes / no) | 150 (yes / no) | 180 (yes / yes) |
