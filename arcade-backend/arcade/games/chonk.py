@@ -70,11 +70,16 @@ BOT_REACT = 0.29  # s: bots dodge / drop the spawn idle when an enemy hook is th
 SNACK_LANE = 0.16  # (old up/down drift lane; kept for the layout test's reach check)
 # D8 river snacks (feedback 213ba0d3, game-designer step-10 brief): spawn at the river's upstream map edge and float
 # with the drawn current (+y) at SNACK_SPEED, passing through everything (only hooks take them); past the far edge gone.
-# Spawn-to-spawn every SNACK_EVERY s (the first at 10 s), at most SNACK_MAX on the river (another waits for a slot).
+# Spawn-to-spawn every SNACK_EVERY s (the first at SNACK_FIRST), at most SNACK_MAX on the river (another waits for a
+# slot). Feedback fe4fb26a ("dial it back to 1 per minute", brief fb1219b step 11): 30 s, then one a minute, one at a
+# time (a snack is on the river 14.4 s, so two never meet). No countdown and no spawn cue (no unrequested indicators).
 SNACK_SPEED = 45.0
-SNACK_EVERY = 8.0
-SNACK_MAX = 2
-SNACK_FIRST = 10.0
+SNACK_EVERY = 60.0
+SNACK_MAX = 1
+SNACK_FIRST = 30.0
+# Bots aim snack throws like a player (brief fb1219b step 11): the lead point's y gets a uniform +-BOT_SNACK_ERR offset,
+# drawn once per throw decision (never per tick), so with the 36 u catch radius a bot hits ~80 % of snack throws.
+BOT_SNACK_ERR = 45.0
 HOOK_TIP_TEXT = "Hooked? Your hook still works: throw it!"  # D2 [GD6]: the one-time HUD log line
 SNACK_R = 18  # the snack's hook radius (hooked within SNACK_R + the hook's radius)
 
@@ -2672,9 +2677,13 @@ class Game(BaseGame):
             return
         sn = min(self.snacks, key=lambda q: dist(c.x, c.y, q["x"], q["y"])) if self.snacks else None
         if sn and self.rng.random() < 0.3 and dist(c.x, c.y, sn["x"], sn["y"]) < c.hook_range:
-            c.ax, c.ay = sn["x"], sn["y"] + SNACK_SPEED * dist(c.x, c.y, sn["x"], sn["y"]) / c.hook_speed  # lead it
+            if ai.get("snk") is not sn:  # aim error: once per throw decision at this snack, never re-drawn per tick
+                ai["snk"], ai["snk_e"] = sn, self.rng.uniform(-BOT_SNACK_ERR, BOT_SNACK_ERR)
+            c.ax = sn["x"]
+            c.ay = sn["y"] + SNACK_SPEED * dist(c.x, c.y, sn["x"], sn["y"]) / c.hook_speed + ai["snk_e"]  # lead it
             if c.cd <= 0 and self.rng.random() < 0.05:
                 c.want_hook = True
+                ai["snk"] = None  # the next try at it draws a new error, like a player's next throw
             return
         if not enemies:
             if self._bot_rescue(c):

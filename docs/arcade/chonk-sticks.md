@@ -2897,3 +2897,26 @@ crosses. Known limit: two strands that the server path runs side by side can lie
   new code takes 0.55-0.65x the step 18 time.
 - Known limit: a walk bend's reach still keeps under half the distance to the next link but one, so a sharp turn right
   after a short walked step (the throw point after a few 30 u steps) is a tight arc (about one link).
+
+## Feedback 2026-12-19 (b): snacks, damage at the catch, Backhook deny, chain smoother
+
+Plan: [docs/feedback-2026-12-19-b.md](../feedback-2026-12-19-b.md) steps 11-14; design brief
+[chonk-sticks-brief-fb1219b.md](chonk-sticks-brief-fb1219b.md).
+
+### Step 11: snacks once a minute (fe4fb26a, built 2026-12-20)
+
+`SNACK_FIRST` 30, `SNACK_EVERY` 60, `SNACK_MAX` 1: spawns at 30, 90, 150 s, one on the river at a time (a snack is on
+the river 14.4 s). No countdown, no spawn cue. Bots aim snack throws with a uniform +-`BOT_SNACK_ERR` (45 u) on the
+lead point's y, drawn once per throw decision: about 80 % hits (catch radius 36 / 45), like a player. Bot share against
+an equal player, R_h = the player's notice time: 0.39 / 0.48 / 0.55 / 0.65 at 1.0 / 1.5 / 2.0 / 3.0 s (was 0.47 /
+0.58 / 0.66 / 0.79). Test: `arcade/tests/test_chonk_fb1219b.py` prints both tables.
+
+Buff uptime per minute, whole match (speed and big 8 s each, double = the next throw, heal = to full; kinds uniform,
+so a snack taken gives 4.0 timed-buff s, 0.25 doubles, 0.25 heals; p = share of spawned snacks someone hooks):
+
+| Per minute | Snacks taken | Timed-buff s | Doubles | Heals | 2v2, per player: time with a timed buff |
+|---|---|---|---|---|---|
+| Before (every 8 s, max 2), p = 0.6 | 4.50 | 18.0 | 1.12 | 1.12 | 7.5 % |
+| Before, p = 0.8 | 6.00 | 24.0 | 1.50 | 1.50 | 10.0 % |
+| After (every 60 s, max 1), p = 0.8 | 0.80 | 3.2 | 0.20 | 0.20 | 1.3 % |
+| After, p = 0.95 | 0.95 | 3.8 | 0.24 | 0.24 | 1.6 % |

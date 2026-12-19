@@ -3,8 +3,8 @@ D2: a dragged chonk throws when its hook is ready, from where it is dragged; a o
 K1: its hook hitting its own dragger is a normal hit, no second drag; drags never form a cycle.
 D3/K2: one kill-credit function; a team-kill is the victim's death only; an enemy dragged by your teammate and
 headshot by you is a full kill; sum of kills = enemy deaths.
-D8: river snacks float one way with the current at 45 u/s, through everything, gone past the edge; one every 8 s,
-at most 2 on the river."""
+D8: river snacks float one way with the current at 45 u/s, through everything, gone past the edge; since feedback
+fe4fb26a (2026-12-19 b step 11) the first at 30 s, then one a minute, at most 1 on the river."""
 import math
 import random
 
@@ -273,30 +273,30 @@ def test_snacks_float_one_way_through_everything_and_leave():
     assert len(ys) * DT == pytest.approx((ch.H + 2 * ch.SNACK_R) / ch.SNACK_SPEED, abs=2 * DT)  # 14.4 s on the map
 
 
-def test_snack_cadence_first_at_10_then_every_8_max_2():
+def test_snack_cadence_first_at_30_then_every_60_max_1():
     g = ch.Game({}, random.Random(5))
-    assert g.snack_timer == ch.SNACK_FIRST == 10.0
+    assert g.snack_timer == ch.SNACK_FIRST == 30.0
+    assert ch.SNACK_EVERY == 60.0
     spawns, most = [], 0
-    for i in range(round(60 / DT)):
+    for i in range(round(200 / DT)):
         n = len(g.snacks)
         g._snack(DT)
         if len(g.snacks) > n:
             spawns.append((i + 1) * DT)
         most = max(most, len(g.snacks))
-    assert spawns[0] == pytest.approx(10.0, abs=DT)
-    assert all(b - a == pytest.approx(ch.SNACK_EVERY, abs=DT) for a, b in zip(spawns, spawns[1:]))
-    assert most == ch.SNACK_MAX == 2
+    assert spawns == pytest.approx([30.0, 90.0, 150.0], abs=2 * DT)  # spawn-to-spawn, no drift
+    assert most == ch.SNACK_MAX == 1
 
 
 def test_a_due_snack_waits_for_a_free_slot():
     g = ch.Game({}, random.Random(5))
-    g.snacks = [{"x": ch.MID, "y": 100.0, "kind": "heal"}, {"x": ch.MID, "y": 200.0, "kind": "heal"}]
+    g.snacks = [{"x": ch.MID, "y": 100.0, "kind": "heal"}]
     g.snack_timer = 0.0
     g._snack(DT)
-    assert len(g.snacks) == 2
+    assert len(g.snacks) == 1 and g.snacks[0]["y"] > 100.0
     g.snacks.pop()
     g._snack(DT)
-    assert len(g.snacks) == 2 and g.snacks[-1]["y"] == -ch.SNACK_R
+    assert len(g.snacks) == 1 and g.snacks[-1]["y"] == -ch.SNACK_R
 
 
 def test_a_hook_takes_the_first_snack_on_its_way_and_view_lists_both():
