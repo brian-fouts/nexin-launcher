@@ -151,3 +151,9 @@ CK4 Chain: loop cut + spline run only when the path changes (not every frame), p
     on >= 500 random bent paths; if the spline crosses, fall back to the cut polyline for that segment.
 CK5 Return speed <= outgoing speed for every hook-speed level and catch distance (pytest table); bot drag
     reference recomputed by formula.
+
+## Plan re-review round 2 (cto mode=plan, 2026-12-19, plan e4b0ed75): OK
+
+All 12 changes landed in the step texts and Done means (CQ1-CQ8, FM1-FM8, FS1-FS5, FC1-FC8, FN1-FN2, FV1, FT1,
+FR1-FR2, FE1-FE2, CK1-CK5). Where a step text is shorter than a line here (FC2 COMMAND_R, FN1 staggered dusk
+re-route), this doc is the bar the review checks.
