@@ -1346,6 +1346,68 @@ None open.
     guard on and off (engaged fights); bots: no wing use while feeding or dragging at any skill, none on an unseen
     human (`test_bot_perception.py`, `test_fang_bots`).
 
+**W6 balance review (game-designer, 2026-12-19; math only, W4 at 5c89d66e / d44c2c47, flag WINGS_LIVE off).**
+Verdict: **PASS, no constant changes.** Built constants = N15: `WING_LEVEL` 7, `WING_R` 2.2, `WING_HIT` 0.5 D,
+`WING_LAND_S` 0.5, `WING_CD` 4 / 10, `WING_ARC` 90 (180° front), `GUARD_P` 0.75, `GUARD_REST_S` 6 (after a block only),
+`GUARD_REAR` 120, `CHANNELS` ritual / cover / feed; soldier blows from `fang_village.WEAPONS` (sword 6 / 1 s / first
+1 s, axe 14 / 2 s / 2 s, pike 5 / 1 s / 1 s at 2.8 m, bow 8 / 2 s / 1.93 s). Every number below is the N17 model
+(`n17_fight`, whole blows, simultaneous blows land, weakest first, sweep catches all in 2.2 m but pikes it isn't
+facing) or a hand sum.
+
+*1. L7 vampire vs one soldier squad (4 of a kind, all engaged; claws -> wings).* Swords L 73% -> 51%, axes 85% -> 51%,
+pikes 61% -> 48%, bows 46% -> 28%, 2s+2a 81% -> 57%, 1 each 69% -> 46% (= the `test_fang_balance` table). The weapons
+still play differently: **axes lose most to the sweep** (it lands at 0.5 s, the axe's first blow at 2 s: the target
+axe dies at 1 s (31 + 15.5 + 15.5 = 62 ≥ 50) before it swings), **pikes lose least per head** (only the faced pike is
+in reach), **swords' x0.85 no longer buys a blow** at L7 with the opener (62 x 0.85 = 52.7 ≥ 50) but still does on
+claws alone (2 s), bows belong on the tower. **Squad size that wins the open fight** (smallest n of one weapon):
+
+| Vampire | swords | axes | pikes |
+|---|---|---|---|
+| L6 claws | 4 (W 8 s -2) | 5 (W 6 s -3) | 5 (W 10 s -5) |
+| L7 claws (sweep cooling) | 5 (W 8 s -4) | 5 (W 6 s -3) | 6 (W 7 s -3) |
+| **L7 wings** | **6 (W 7 s -4)** | **6 (W 6 s -4)** | **6 (W 9 s -5)** |
+| L8 wings | 6 (W 8 s -5) | 8 (W 6 s -6) | 7 (W 8 s -5) |
+
+So the wings cost the village **one more soldier** for an open fight (5 -> 6), the same step the claws take from L6
+to L7: a smooth +1 per level band, not a cliff. At L8 the axe falls behind (8) and the sword is the late answer,
+matching viability rows 5 / 10.
+
+*2. Time-to-kill shift from the guard.* Engaged (claws busy): **0**, by construction and by
+`test_n15_engaged_fights_are_identical_with_the_guard_on_and_off`. Arrows: 0 (ranged). Worst case, a vampire that
+does not fight back (walking, dragging, fleeing) with **every** attacker in its rear 120° and every roll a block
+(≤ 1 blow per 6 s; 4 simultaneous rear blows block with 1 - 0.25^4 = 99.6%): 4 swords L7 7 -> 8 s (168 - 12 < 165),
+L8 8 -> 8 s; 4 axes L7 6 -> 8 s (168 - 14 < 165), L8 8 -> 8 s; 4 pikes L7 9 -> 9 s, L8 9 -> 10 s. **Shift 0-2 s
+(≤ 33%, axes worst), only in an ambush from behind**; from the side or front (240° of approach) it is 0. Expected
+share of a lone ambusher's blows turned: sword 16%, axe 30% (N15). A tax on opening from behind, not a fight buff.
+
+*3. Sweep vs crowds of villagers (workers 30 HP, 3 dps, all in reach, sweep catches 4).* A sweep alone never kills a
+fresh worker (15.5 / 17 < 30); it wounds 4 so the claws and the strike finish them: kill rate ~1.0 -> ~1.35 a
+second. Crowd size that kills the vampire: **L7 12 workers either way** (claws: 7 die; wings: 11 die), **L8 12 -> 14**.
+Against 10 workers an L7 vampire ends at 35% blood instead of 18%. The workers' crowd is not a designed defence; the
+lit huddle (hero, 2 swords, 8 workers) still kills L7 in 5 s and L8 in 6 s (≤ 6 taken). PASS.
+
+*4. Counterplay windows (vampire timings vs soldier blows).*
+- **Flare 0.5 s**, not cancelled by a hit, shorter than every soldier blow interval (1 / 2 s), so no blow interrupts
+  it; the counter is **position**: reach and arc are checked when the hit lands, so a foe at 2.0 m who steps 0.2 m
+  out (0.07 s at 3 m/s) dodges, a human player reacting to the flare within ~0.4 s can; pikes stop at 2.8 m and are
+  never swept unless faced; **flankers behind the vampire are outside the sweep arc, and the guard is off while it
+  claws**, so "flank it, don't face it" is the readable answer and the 4-soldier table (all swept) is the worst case.
+- **Sweep cooldown 10 s** = 9.5 s of claws + strike only after each sweep: 9 sword / 4-5 axe / 9 pike blows each.
+  A second squad arriving inside that window fights an L7-8 on claws (viability row 5, axe best).
+- **Guard rest 6 s** after a parry: 6 sword / 3 axe blows land free. One parry reads (wing snap, hint slot).
+- **Channels (no claws, wings or guard):** feed 4 s = 96 from 4 swords (58% of L7 165) for +60 blood (net -36):
+  a punishable, visible trade; ritual and cover 3 s are broken by any hit (N7 / N16). PASS.
+
+*5. Human side at the L7 spike.* Unchanged by construction: N8 night wall (wings hit no wall, gate or posted bow): 1v1
+L8 wood 1.39, stone 4.09, lowest mix 1.48 ≥ 1.2; lit huddle kills L7 / L8; N10 all 9 cells unchanged, wins V1 1, V2 2,
+V3 1, H1 1, H2 1, H3 2, none 3; viability bow 2, sword 4, axe 3, pike 2 of 10, none > 40%. The open-field melee
+needs 6 soldiers instead of 5 (row 1). Pacing: good play sees L7 after night 6, top play after night 4, so the spike
+is a late reward and the human answer (walls, huddle, a 6-squad, flanking) exists before it. PASS.
+
+*Notes, no change now:* (a) teaching risk stands (three things at L7); W9 (sweep to L8) stays the one-constant fallback
+if the owner's playtest finds it too much. (b) Bots get only the guard until W8, which can only weaken bot vampires.
+(c) The plan section "Vampire grows wings" appears twice in this doc (planner to dedupe).
+
 **N17. Soldier weapons** (game-designer, 2026-12-18; owner rule "one weapon per soldier" + owner answer "the weapons
 play differently"). Math only; every number re-derives by hand from the formulas here (whole blows, simultaneous
 blows all land, the foe takes the soldier it kills in the fewest blows first; `calc` cases below go into
@@ -3261,7 +3323,7 @@ W4. **Wings in the game** (game-dev; arcade-backend arcade-frontend; **merges ol
     max-load tick unchanged in bound. Measures in Built: `renderer.info` with 3 vampires at S3 (calls ≤ 120,
     tris ≤ 400k, shadow ≤ 60 calls / 150k tris / 2.5 ms at 4x) and one Pi tick median.
 W5. *Merged into W4 (2026-12-19).*
-W6. **Balance review** (game-designer review of W4's built constants and `test_fang_balance.py` output against N15;
+W6. **Balance review** (**done 2026-12-19: PASS, no constant changes**, N15 "W6 balance review"; game-designer review of W4's built constants and `test_fang_balance.py` output against N15;
     math, minutes). The level-designer runs only if a number has to move (then tuning record + N5/N8/N10).
 W7. **Ship** (deployer). Move "Vampires grow wings as they level" from `next` to `new` (`updatesData.ts`); unflag
     Menagerie entries the owner OK'd; verifier pass below. **This is the owner's playable build.**
