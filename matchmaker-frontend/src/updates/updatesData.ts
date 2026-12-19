@@ -19,10 +19,9 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Real recorded sounds in every game',
       'New game: Of Fire and Fang',
-      'Menagerie: vampire, wraith, boar, deer, Fang hero',
+      'Menagerie: vampire, wraith, boar, archer arrows',
       'Sounds page to hear and review',
       'Terrain: Fang woods, day to night',
-      'Menagerie archer shows her arrows',
     ],
     new: [
       { date: '2026-12-19', items: ['Feedback button on every art page'] },
@@ -64,7 +63,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Of Fire and Fang': {
-    next: ['Vampires grow wings as they level', 'Villager man rebuilt', 'Night lighting, sounds and wolf polish', 'Characters only move in natural ways', 'Steady vampire claw rake', 'Beasts lie and sleep differently', 'Pikemen thrust low and swing', 'Axe soldier shoulder fixed', 'Cleaner villager wood chop'],
+    next: ['Vampire wings by level, steady claw rake', 'Villager man rebuilt, two-handed work', 'Night lighting, sounds and wolf polish', 'Natural motion; beasts lie and sleep differently', 'Soldiers: low pike thrust, swing, axe fix'],
     new: [
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags bodies; you steer', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Woman carries loads; dress stays above ground'] },
       { date: '2026-12-18', items: ['Beast allies, nest raids, smarter bots', 'End-of-match recap; balanced fights', 'Vampires hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
