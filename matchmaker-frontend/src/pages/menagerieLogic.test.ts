@@ -71,7 +71,7 @@ describe('menagerie', () => {
       expect(c.species).toBe(k)
       // Lie vs Sleep (owner 2026-12-19): flagged on all three until the owner OKs
       if (k === 'boar') expect(c.review).toEqual(['Lie: belly down, head up / Sleep: on its side, head down', expect.stringMatching(/head lies straight along the body/), expect.stringMatching(/Get up \(roll\)/)])
-      else if (k === 'bear') expect(c.review).toEqual([expect.stringMatching(/Drop to all fours/), 'Lie: belly down, head up / Sleep: on its side, head down', expect.stringMatching(/Get up \(roll\)/)]) // owner OK 2026-12-19 but for AS5
+      else if (k === 'bear') expect(c.review).toEqual(['stands steadily, wrists bent', expect.stringMatching(/Drop to all fours/), 'Lie: belly down, head up / Sleep: on its side, head down', expect.stringMatching(/Get up \(roll\)/)]) // owner OK 2026-12-19 but for AS5
       else expect(c.review).toContain('Lie: sphinx, looks round / Sleep: curled in a ring, nose to tail') // (owner: "the wolf looks dead when lying")
       if (k !== 'boar' && k !== 'bear') expect(c.review!.join(' ')).toMatch(/Enchanted/)
     }

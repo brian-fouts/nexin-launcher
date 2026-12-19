@@ -67,6 +67,8 @@ const FANG_BEAST_REVIEW: Record<BeastKind, string[]> = {
   boar: ['wedge snout, shoulder hump and tusks curving up', 'never looks like a small bear'],
   wolf: ['grey with a darker back, paler belly and legs', 'long low body and a bushy tail'],
 }
+/** Feedback 2026-12-19 022ffef2 (step 7): the reared bear's forepaws hang from bent wrists. */
+export const FANG_BEAR_REAR_REVIEW = 'stands steadily, wrists bent'
 /** What every Of Fire and Fang creature shows besides its look and attack. */
 // AS5 transitions (owner: "stand up on hind legs to gallop.. this isn't how bears walk")
 const FANG_DROP_REVIEW = 'Stand up (hind legs), then Drop to all fours: forepaws land one by one'
@@ -255,7 +257,7 @@ export const CHARACTERS: Creature[] = [
     // boar: owner OK 2026-12-18 (look, die, attack); flagged again only for its new side-lying Lie / Sleep / get-up
     // (art-director round 4: a pose the owner has not seen)
     // bear: owner OK 2026-12-19, flagged again only for the AS5 transitions (drop, getup)
-    ...(k === 'boar' ? { review: [FANG_LIE_SLEEP_REVIEW, 'asleep, the head lies straight along the body, cheek on the ground', FANG_GETUP_REVIEW] } : k === 'bear' ? { review: [FANG_DROP_REVIEW, FANG_LIE_SLEEP_REVIEW, FANG_GETUP_REVIEW] } : { review: [...FANG_BEAST_REVIEW[k], ...FANG_BEAST_COMMON, FANG_ATTACK_REVIEW[k], WOLF_LIE_SLEEP_REVIEW, FANG_GETUP_REVIEW] }) })),
+    ...(k === 'boar' ? { review: [FANG_LIE_SLEEP_REVIEW, 'asleep, the head lies straight along the body, cheek on the ground', FANG_GETUP_REVIEW] } : k === 'bear' ? { review: [FANG_BEAR_REAR_REVIEW, FANG_DROP_REVIEW, FANG_LIE_SLEEP_REVIEW, FANG_GETUP_REVIEW] } : { review: [...FANG_BEAST_REVIEW[k], ...FANG_BEAST_COMMON, FANG_ATTACK_REVIEW[k], WOLF_LIE_SLEEP_REVIEW, FANG_GETUP_REVIEW] }) })),
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.

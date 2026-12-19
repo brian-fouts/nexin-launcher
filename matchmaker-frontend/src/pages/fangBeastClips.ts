@@ -20,6 +20,10 @@
 //   (T1: from the rear on its hind legs down onto all fours, any species with the library's `standup`) and `getup`
 //   (T2: from lying on its side: roll to belly down, forelegs push, then the hind legs; replaces the posture fade). The
 //   deer's `graze-up` (T6) is cut from its own GLB graze clip (`CUT_CLIPS`, `withCutClips`): no new file.
+// - reared wrists (owner 2026-12-19 022ffef2 "Bear wrists no longer flat standing"; art brief 12.3): on its hind legs
+//   (`standup`, held or not) the forepaws hang from bent wrists, claws down and a little inward, toes curled; `drop`
+//   starts from the same flex and lets go as the paws reach for the ground (`installWrists`). The Menagerie's held-rear
+//   sway (menagerieRear.ts) makes them dangle a beat behind the body (PAW_SWING).
 import * as THREE from 'three'
 import type { Animal } from 'procedural-animals'
 
@@ -1149,6 +1153,12 @@ function installGetup(animal: Animal, kind: ClipKind, S: SleepState) {
   listAction(L, VIA.getup)
 }
 
+/** How far up a running `standup` is (0 on all fours .. 1 upright): its own envelope and rise. */
+export function riseOf(a: Oneshot): number {
+  const s = a.w * a.w * (3 - 2 * a.w), dur = a.dur
+  return s * smooth(0, 1.1, a.t) * (Number.isFinite(dur) ? 1 - smooth(dur - 0.9, dur, a.t) : 1)
+}
+
 // drop scratch
 const _df = new THREE.Vector3(), _dl = new THREE.Vector3(), _dt = new THREE.Vector3()
 
@@ -1161,8 +1171,7 @@ export function dropDef(standup: { apply(P: Pose, w: number, inst: unknown, L: u
       let u0 = 0, look: unknown = null
       for (const a of L.oneshots) {
         if (a.name !== 'standup') continue
-        const s = a.w * a.w * (3 - 2 * a.w), dur = a.dur
-        const up = s * smooth(0, 1.1, a.t) * (Number.isFinite(dur) ? 1 - smooth(dur - 0.9, dur, a.t) : 1)
+        const up = riseOf(a)
         if (up > u0) { u0 = up; look = a.look }
         a.w = 0; a.stopping = true
       }
@@ -1213,7 +1222,128 @@ export function installDrop(animal: Animal): boolean {
   if (!standup) return false
   L.oneshotDefs[VIA.drop] = dropDef(standup)
   listAction(L, VIA.drop)
+  installWrists(animal)
   return true
+}
+
+/** Reared forepaws (art brief 12.3): the forearms in front of the chest with the wrists as far apart as the shoulder
+ *  joints; the wrist (metacarpus against the forearm) flexed `flex` deg with the paw toward the ground and `inward` deg
+ *  toward the midline, the toes curled `toes` deg more. */
+export const WRIST = { flex: 55, inward: 10, toes: 18 } as const
+/** The paws' dangle with the Menagerie's held-rear sway (menagerieRear.ts): their swing (deg, side to side; the body's
+ *  is BEAR_SWAY_DEG) and how far it lags the body's (s). */
+export const PAW_SWING = { deg: 4, lagS: 0.4 } as const
+/** The wrists' curves: `rise`, the flex's share over the standup's rise (0 on all fours .. 1 up: the paws leave the
+ *  ground straight, then hang); `drop`, the share kept over T1 `drop` (s: all of it at the join, none once the paws
+ *  reach for their plants). Built once per page (FB13): every bear shares them. */
+export type WristCurves = { readonly rise: Track; readonly drop: Track }
+let wristMemo: WristCurves | null = null
+export function wristCurves(): WristCurves {
+  if (wristMemo) return wristMemo
+  const keys = (n: number, end: number, f: (x: number) => number): Track => Array.from({ length: n + 1 }, (_, i) => [end * i / n, f(end * i / n)] as const)
+  wristMemo = Object.freeze({
+    rise: keys(10, 1, (u) => smooth(0.3, 0.85, u)),
+    drop: keys(12, DROP_S, (t) => 1 - smooth(0.04, DROP_TOUCH[0] - 0.1, t)),
+  })
+  return wristMemo
+}
+
+/** The wrist layer's state (tests read it): `w` the flex's weight this frame (0 .. 1). */
+export type WristState = { w: number; curves: WristCurves }
+
+// wrist scratch
+const _wE = new THREE.Vector3(), _wW = new THREE.Vector3(), _wK = new THREE.Vector3(), _wF = new THREE.Vector3(), _wP = new THREE.Vector3()
+const _wD = new THREE.Vector3(), _wT = new THREE.Vector3(), _wAx = new THREE.Vector3(), _wIn = new THREE.Vector3(), _wC = new THREE.Vector3()
+const _wFw = new THREE.Vector3(), _wQ = new THREE.Quaternion(), _wQ2 = new THREE.Quaternion(), _wI = new THREE.Quaternion(), _wM = new THREE.Matrix4()
+const DOWN = new THREE.Vector3(0, -1, 0)
+
+/** M := T(p) R T(-p): the rotation `q` about the point `p`. */
+function aboutPoint(out: THREE.Matrix4, p: THREE.Vector3, q: THREE.Quaternion) {
+  out.makeRotationFromQuaternion(q)
+  _wC.copy(p).applyQuaternion(q)
+  return out.setPosition(p.x - _wC.x, p.y - _wC.y, p.z - _wC.z)
+}
+
+/** The flex's weight this frame: the standup's rise through `rise`, or over a drop the rise it left through `drop`. */
+function wristWeight(L: FullLayer, C: WristCurves): number {
+  let w = 0
+  for (const a of L.oneshots) {
+    if (a.name === 'standup' && !a.stopping) w = Math.max(w, trackAt(C.rise, riseOf(a)))
+    else if (a.name === VIA.drop && a.dur > 0) w = Math.max(w, trackAt(C.rise, (a.u0 as number) || 0) * trackAt(C.drop, a.t) * Math.min(1, a.w ?? 1))
+  }
+  return w
+}
+
+/**
+ * Bends the forepaws' wrists while the creature is up on its hind legs (`standup`) and into `drop` (12.3); the library
+ * rears with the forearms crossing in, so they are first brought round to shoulder width. Laid on the
+ * world matrices the library posed (its bones are flat), before they are uploaded; nothing allocated per frame.
+ */
+export function installWrists(animal: Animal): WristState | null {
+  const a = animal as unknown as { update(dt: number): unknown; render: { update(): unknown } }
+  const by = bonesOf(animal), L = fullLayer(animal)
+  const legs: ForeLeg[] = (['L', 'R'] as const).map((s) => ({ humerus: by['humerus' + s], radius: by['radius' + s], meta: by['metacarpus' + s], paw: by['fpaw' + s] }))
+  if (!L?.oneshotDefs?.standup || !by.chest || legs.some((l) => !l.humerus || !l.radius || !l.meta || !l.paw)) return null
+  const st: WristState = { w: 0, curves: wristCurves() }
+  let fresh = false
+  const update = a.update.bind(a)
+  a.update = (dt: number) => { fresh = true; return update(dt) }
+  const render = a.render.update.bind(a.render)
+  a.render.update = () => {
+    // (read in the render step: by then the library has started and stopped this frame's one-shots, so the drop's first
+    // frame reads the rise it took over)
+    if (fresh) { st.w = wristWeight(L, st.curves); if (st.w > 0) bendWrists(L, by.chest, legs, st.w) }
+    fresh = false
+    return render()
+  }
+  return st
+}
+
+type ForeLeg = { humerus: THREE.Bone; radius: THREE.Bone; meta: THREE.Bone; paw: THREE.Bone }
+
+/** Lays the reared forelegs at weight `k`: forearms brought round to shoulder width, wrists bent, toes curled. */
+function bendWrists(L: FullLayer, chest: THREE.Bone, legs: readonly ForeLeg[], k: number) {
+  const lat = L.engine.left(L.engine.heading, _wIn), fwd = L.engine.forward(L.engine.heading, _wFw)
+  _wC.setFromMatrixPosition(chest.matrixWorld)
+  for (const leg of legs) {
+    _wE.setFromMatrixPosition(leg.radius.matrixWorld)
+    _wW.setFromMatrixPosition(leg.meta.matrixWorld)
+    // 1. the forearm turns about the elbow (about the vertical) until the wrist is as far out as the shoulder joint
+    const side = Math.sign(_wT.subVectors(_wE, _wC).dot(lat)) || 1
+    _wP.subVectors(_wW, _wE).setY(0)
+    const r = _wP.length()
+    if (r > 1e-4) {
+      const want = Math.min(0.98, Math.max(-0.98, (_wT.setFromMatrixPosition(leg.humerus.matrixWorld).sub(_wE).dot(lat)) / r))
+      const ahead = Math.sign(_wP.dot(fwd)) || 1
+      _wD.copy(fwd).multiplyScalar(ahead * Math.sqrt(1 - want * want)).addScaledVector(lat, want)
+      _wQ.setFromUnitVectors(_wP.divideScalar(r), _wD)
+      _wQ2.copy(_wI).slerp(_wQ, k)
+      aboutPoint(_wM, _wE, _wQ2)
+      leg.radius.matrixWorld.premultiply(_wM); leg.meta.matrixWorld.premultiply(_wM); leg.paw.matrixWorld.premultiply(_wM)
+      _wW.setFromMatrixPosition(leg.meta.matrixWorld)
+    }
+    // 2. the wrist: the metacarpus and paw turn about it onto the bend, toward the ground and a little to the midline
+    _wK.setFromMatrixPosition(leg.paw.matrixWorld)
+    _wF.subVectors(_wW, _wE).normalize() // the forearm
+    _wP.subVectors(_wK, _wW).normalize() // the metacarpus now
+    _wD.copy(DOWN).addScaledVector(lat, -side * Math.tan(WRIST.inward * RAD))
+    _wD.addScaledVector(_wF, -_wD.dot(_wF))
+    if (_wD.lengthSq() < 1e-6) _wD.copy(fwd).addScaledVector(_wF, -fwd.dot(_wF))
+    _wD.normalize()
+    _wT.copy(_wF).multiplyScalar(Math.cos(WRIST.flex * RAD)).addScaledVector(_wD, Math.sin(WRIST.flex * RAD))
+    _wQ.setFromUnitVectors(_wP, _wT)
+    _wQ2.copy(_wI).slerp(_wQ, k)
+    aboutPoint(_wM, _wW, _wQ2)
+    leg.meta.matrixWorld.premultiply(_wM); leg.paw.matrixWorld.premultiply(_wM)
+    // 3. the toes (the paw bone, along its own y axis) carry the bend on, `toes` deg past the metacarpus: the library
+    // rears with them turned up, claws to the sky
+    _wAx.setFromMatrixColumn(leg.paw.matrixWorld, 1).normalize()
+    _wT.copy(_wF).multiplyScalar(Math.cos((WRIST.flex + WRIST.toes) * RAD)).addScaledVector(_wD, Math.sin((WRIST.flex + WRIST.toes) * RAD))
+    _wQ.setFromUnitVectors(_wAx, _wT)
+    _wQ2.copy(_wI).slerp(_wQ, k)
+    aboutPoint(_wM, _wK.setFromMatrixPosition(leg.paw.matrixWorld), _wQ2)
+    leg.paw.matrixWorld.premultiply(_wM)
+  }
 }
 
 /** The paw bone's height over the ground standing (m): no joint of a leg below it while getting up. */

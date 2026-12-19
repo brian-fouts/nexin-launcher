@@ -5235,6 +5235,14 @@ artist re-key of both LODs; idle/walk/run untouched, so `fang-vampire-s3` is unc
   bones to the layer, it stays at 0 allocations, and the cto checks the bone count in the step 8 build.
 - Bear mesh unchanged. The curves are built once per page.
 
+**Built (step 7, artist, 2026-12-19).** `installWrists` in fangBeastClips.ts (both copies), code only: on the library's
+rear the forearms crossed in (wrists ~13 cm apart), the paws stuck out level and the toes turned up, claws to the sky. Now, weighted by the rise: forearms
+turned about the elbows to shoulder width (wrists 0.36 m apart = the shoulder joints), wrists 55 deg toward the ground
+and 10 deg in, toes set 18 deg past that, claws down; paws at 1.24 m (chest 1.40 m). Same flex in `drop`'s first frame (moves < 1 deg), let
+go by 0.45 s, before the paws land. Dangle in the Menagerie's held rear: 4 deg, 0.4 s behind the sway. Elbows are the
+library's (131 deg of bend: forearms forward from a hanging upper arm); 20-40 deg would drop the paws to the belly or
+push them straight out, so I left them for your call.
+
 ### 12.4 Step 9 (artist, fang-soldier-axe): a real double-bitted battle axe
 
 **Shape (made in code, <= 320 tris, cto FB14).**

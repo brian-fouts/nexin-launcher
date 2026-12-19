@@ -3,7 +3,8 @@ import * as THREE from 'three'
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, DIE_S, type BeastKind } from './fangBeasts'
-import { ATTACKS, ATTACK_S, CURL, JAW_SHUT, LIE_HIP, LIP_MAT, MARK_DECL, MARK_NOSE_Z, MOUTH_MATS, patchMouth, trackAt } from './fangBeastClips'
+import { ATTACKS, ATTACK_S, CURL, JAW_SHUT, LIE_HIP, LIP_MAT, MARK_DECL, MARK_NOSE_Z, MOUTH_MATS, PAW_SWING, VIA, WRIST, installWrists, patchMouth, trackAt, wristCurves } from './fangBeastClips'
+import { BEAR_SWAY_DEG, BEAR_SWAY_S, HELD_S, installRear } from './menagerieRear'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -527,4 +528,140 @@ describe('lying wolf jaw slots (step 11 task 7: the dark muzzle marks along the 
     expect(jump).toBeLessThan(0.35) // spread over frames, never a switch
     b.dispose()
   }, 30000)
+})
+
+describe('reared bear wrists (owner 2026-12-19 022ffef2 "Bear wrists no longer flat standing"; art brief 12.3; FB13)', () => {
+  const DT = 1 / 60
+  const render = (b: Beast) => (b.animal as unknown as { render: { update(): void } }).render.update()
+  const dir = (b: Beast, from: string, to: string) => at(b, to).sub(at(b, from)).normalize()
+  /** The wrist's bend (deg): the metacarpus against the forearm. */
+  const wrist = (b: Beast, s: string) => dir(b, 'radius' + s, 'metacarpus' + s).angleTo(dir(b, 'metacarpus' + s, 'fpaw' + s)) * 180 / Math.PI
+  async function reared(life: boolean) {
+    const b = await Beast.create('bear', { baked: bake('bear'), position: new THREE.Vector3(1, 0, -2), heading: 0.4, ground: () => 0 })
+    if (life) installRear(b.animal)
+    for (let i = 0; i < 30; i++) b.animal.update(1 / 30)
+    void b.animal.play('standup', { duration: HELD_S }) // as the Menagerie holds it
+    const step = () => { b.animal.update(DT); render(b) }
+    for (let t = 0; t < 4; t += DT) step()
+    return { b, step }
+  }
+
+  it('the numbers are the brief\'s: wrists 40-70 deg, paws swing 3-5 deg 0.3-0.5 s behind the sway', () => {
+    expect(WRIST.flex).toBeGreaterThanOrEqual(40); expect(WRIST.flex).toBeLessThanOrEqual(70)
+    expect(PAW_SWING.deg).toBeGreaterThanOrEqual(3); expect(PAW_SWING.deg).toBeLessThanOrEqual(5)
+    expect(PAW_SWING.lagS).toBeGreaterThanOrEqual(0.3); expect(PAW_SWING.lagS).toBeLessThanOrEqual(0.5)
+  })
+
+  it.each([false, true])('held up (Menagerie life %s): both wrists bent 40-70 deg, paws and claws down, at 0, 10 and 20 s', async (life) => {
+    const { b, step } = await reared(life)
+    for (const t of [0, 10, 20]) {
+      if (t) for (let i = 0; i < 600; i++) step()
+      for (const s of ['L', 'R']) {
+        const w = wrist(b, s)
+        expect(w, `${s} at ${t} s`).toBeGreaterThanOrEqual(40)
+        expect(w, `${s} at ${t} s`).toBeLessThanOrEqual(70)
+        expect(dir(b, 'metacarpus' + s, 'fpaw' + s).y, `${s} paw points down`).toBeLessThan(-0.5)
+        // the toes and claws (the paw bone's own axis) point down too, curled past the metacarpus (the library's rear
+        // turned them up)
+        const toes = new THREE.Vector3().setFromMatrixColumn(skOf(b).byName['fpaw' + s].matrixWorld, 1).normalize()
+        expect(toes.y, `${s} claws point down`).toBeLessThan(-0.6)
+        const curl = toes.angleTo(dir(b, 'metacarpus' + s, 'fpaw' + s)) * 180 / Math.PI
+        expect(curl, `${s} toes curl`).toBeGreaterThan(10); expect(curl).toBeLessThan(30)
+        // paws hang in front of the chest, above the hips (never on the ground, never level)
+        expect(at(b, 'fpaw' + s).y).toBeGreaterThan(at(b, 'pelvis').y)
+      }
+      // about shoulder width apart (the wrists as far apart as the shoulder joints, +-25%), about chest height
+      const apart = at(b, 'metacarpusL').distanceTo(at(b, 'metacarpusR')), shoulders = at(b, 'humerusL').distanceTo(at(b, 'humerusR'))
+      expect(apart / shoulders, `wrists ${apart.toFixed(2)} m apart, shoulders ${shoulders.toFixed(2)} m`).toBeGreaterThan(0.75)
+      expect(apart / shoulders).toBeLessThan(1.25)
+      expect(Math.abs(at(b, 'metacarpusL').y - at(b, 'chest').y)).toBeLessThan(0.2)
+    }
+    b.dispose()
+  }, 60000)
+
+  it('on all fours the wrists are the library\'s own: no flex before the rise, none after the drop', async () => {
+    const b = await Beast.create('bear', { baked: bake('bear'), heading: 0, ground: () => 0 })
+    const st = installWrists(b.animal) // a second layer reads the same weight; installDrop already installed one
+    for (let i = 0; i < 30; i++) b.animal.update(1 / 30)
+    expect(st!.w).toBe(0)
+    void b.animal.play('standup', { duration: HELD_S })
+    for (let t = 0; t < 3; t += DT) b.animal.update(DT)
+    expect(st!.w).toBeCloseTo(1, 3)
+    void b.animal.play(VIA.drop)
+    for (let t = 0; t < 1.5; t += DT) b.animal.update(DT)
+    expect(st!.w).toBe(0)
+    b.dispose()
+  }, 60000)
+
+  it.each([false, true])('drop (Menagerie life %s) starts from the same wrists (first frames move < 2 deg), lets go before the paws land', async (life) => {
+    const { b, step } = await reared(life)
+    for (let t = 0; t < 1.3; t += DT) step() // mid-sway
+    const before = ['L', 'R'].map((s) => wrist(b, s))
+    void b.animal.play(VIA.drop)
+    step()
+    ;['L', 'R'].forEach((s, i) => {
+      const w = wrist(b, s)
+      expect(Math.abs(w - before[i]), s).toBeLessThan(2)
+      expect(w).toBeGreaterThanOrEqual(40)
+    })
+    // by the touch-down the flex is gone (the paw lands flat on its plant)
+    expect(trackAt(wristCurves().drop, 0)).toBe(1)
+    expect(trackAt(wristCurves().drop, 0.5)).toBe(0)
+    b.dispose()
+  }, 60000)
+
+  it('the paws dangle with the sway: 3-5 deg side to side, 0.3-0.5 s behind the body', async () => {
+    const { b, step } = await reared(true)
+    const lat = at(b, 'femurL').sub(at(b, 'femurR')).setY(0).normalize(), up = new THREE.Vector3(0, 1, 0)
+    const fwd = new THREE.Vector3().crossVectors(lat, up).normalize()
+    // each bone's turn about the facing (deg) from where it was at the start: the side-to-side part of its rotation
+    const q = (n: string) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(skOf(b).byName[n].matrixWorld))
+    const ref: Record<string, THREE.Quaternion> = {}
+    const side = (n: string) => {
+      const r = q(n).multiply((ref[n] ??= q(n)).clone().invert())
+      const ang = 2 * Math.acos(Math.min(1, Math.abs(r.w))), ax = new THREE.Vector3(r.x, r.y, r.z)
+      return ax.lengthSq() < 1e-12 ? 0 : Math.sign(r.w) * ax.normalize().dot(fwd) * ang * 180 / Math.PI
+    }
+    const body: number[] = [], paws: number[][] = [[], []]
+    for (let t = 0; t < 2 * BEAR_SWAY_S; t += DT) {
+      step()
+      body.push(side('chest'))
+      ;['L', 'R'].forEach((s, i) => paws[i].push(side('metacarpus' + s)))
+    }
+    const centred = (x: number[]) => { const m = x.reduce((a, c) => a + c, 0) / x.length; return x.map((v) => v - m) }
+    const amp = (x: number[]) => (Math.max(...x) - Math.min(...x)) / 2
+    const bc = centred(body)
+    expect(amp(bc)).toBeGreaterThan(BEAR_SWAY_DEG * 0.85)
+    expect(amp(bc)).toBeLessThan(BEAR_SWAY_DEG * 1.15)
+    for (const p of paws.map(centred)) {
+      expect(amp(p)).toBeGreaterThanOrEqual(3)
+      expect(amp(p)).toBeLessThanOrEqual(5)
+      // the lag: the shift of the body's sway that best matches the paw's
+      let best = -Infinity, lag = 0
+      for (let k = 0; k <= 60; k++) {
+        let c = 0
+        for (let i = k; i < p.length; i++) c += p[i] * bc[i - k]
+        if (c > best) { best = c; lag = k * DT }
+      }
+      expect(lag).toBeGreaterThanOrEqual(0.3)
+      expect(lag).toBeLessThanOrEqual(0.5)
+    }
+    b.dispose()
+  }, 60000)
+
+  it('the curves are built once per page: every bear shares them (no per-actor rebuild)', async () => {
+    const c = wristCurves()
+    expect(wristCurves()).toBe(c)
+    expect(Object.isFrozen(c)).toBe(true)
+    const a = await Beast.create('bear', { baked: bake('bear'), heading: 0 }), b = await Beast.create('bear', { baked: bake('bear'), heading: 1 })
+    expect(installWrists(a.animal)!.curves).toBe(c)
+    expect(installWrists(b.animal)!.curves).toBe(c)
+    a.dispose(); b.dispose()
+  }, 60000)
+
+  it('a creature that does not rear gets no wrist layer', async () => {
+    const w = await Beast.create('wolf', { baked: bake('wolf'), heading: 0 })
+    expect(installWrists(w.animal)).toBe(null)
+    w.dispose()
+  }, 60000)
 })

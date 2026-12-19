@@ -10,10 +10,13 @@
 //   2. the breath: the chest (and what rides on it) rises BREATH_CM along the spine over BREATH_S, a sine with the out-breath longer
 //      than the in-breath;
 //   3. the head counter-turns about half the sway (it keeps its eyes level, as a balancing animal does).
+//   4. the forepaws dangle (step 7, 022ffef2; art brief 12.3): they hang from bent wrists (fangBeastClips.ts
+//      installWrists) and swing PAW_SWING.deg with the sway, PAW_SWING.lagS behind the body, about the wrists.
 // It eases in once the rise is up and out over FADE_OUT_S when the drop starts, so the drop begins from the held pose
 // (no step at the join). Module-scope scratch only: nothing allocated per frame.
 import * as THREE from 'three'
 import type { Animal } from 'procedural-animals'
+import { PAW_SWING } from './fangBeastClips'
 
 /** The sway's period (s) and its side-to-side amplitude (degrees, at the hips); fore-aft is FORE_AFT of it. */
 export const BEAR_SWAY_S = 5.2
@@ -43,6 +46,8 @@ const HIND = /^(femur|tibia|metatarsus|hpaw)[LR]$/
 /** What rides on the chest for the breath (the chest, the neck and head, the forelegs). */
 const ON_CHEST = /^(chest|neck\d|head|jaw|ear[LR]|scapula[LR]|humerus[LR]|radius[LR]|metacarpus[LR]|fpaw[LR])$/
 const HEAD = /^(head|jaw|ear[LR])$/
+/** The forepaws below the wrists, per side (the wrist is the metacarpus' joint). */
+const PAWS = [['metacarpusL', 'fpawL'], ['metacarpusR', 'fpawR']] as const
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
@@ -59,6 +64,14 @@ export function swayAt(t: number, out: { side: number; fore: number }) {
   return out
 }
 
+/** The paws' swing at `t` s (radians, side and fore-aft): the body's sway PAW_SWING.lagS ago, at PAW_SWING.deg. */
+export function pawSwingAt(t: number, out: { side: number; fore: number }) {
+  swayAt(t - PAW_SWING.lagS, out)
+  const k = PAW_SWING.deg / BEAR_SWAY_DEG
+  out.side *= k; out.fore *= k
+  return out
+}
+
 /** The held rear's state (tests read it). */
 export type RearState = { t: number; w: number; held: boolean; side: number; fore: number }
 
@@ -66,6 +79,7 @@ export type RearState = { t: number; w: number; held: boolean; side: number; for
 const _hip = new THREE.Vector3(), _a = new THREE.Vector3(), _fwd = new THREE.Vector3(), _lat = new THREE.Vector3()
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _t = new THREE.Matrix4()
 const UP = new THREE.Vector3(0, 1, 0)
+const _sw = { side: 0, fore: 0 }, _qb = new THREE.Quaternion()
 
 /** M := T(p) R T(-p) for rotation `q` about point `p`. */
 function about(out: THREE.Matrix4, p: THREE.Vector3, q: THREE.Quaternion) {
@@ -83,6 +97,7 @@ export function installRear(animal: Animal): RearState | null {
   const by = a.motion?.sk?.byName, bones = a.motion?.sk?.bones, L = a.motion?.actionsLayer
   if (!by?.femurL || !by.femurR || !by.chest || !by.head || !L || !(L as unknown as { oneshotDefs?: Record<string, unknown> }).oneshotDefs?.standup) return null
   const body = bones.filter((b) => !HIND.test(b.name)), chest = bones.filter((b) => ON_CHEST.test(b.name)), head = bones.filter((b) => HEAD.test(b.name))
+  const paws = PAWS.filter((p) => by[p[0]] && by[p[1]]).map((p) => [by[p[0]], by[p[1]]] as const)
   const st: RearState = { t: 0, w: 0, held: false, side: 0, fore: 0 }
   const update = a.update.bind(a), render = a.render.update.bind(a.render)
   a.update = (dt: number) => {
@@ -109,6 +124,7 @@ export function installRear(animal: Animal): RearState | null {
     _q.setFromAxisAngle(_fwd, st.side * w).multiply(_q2.setFromAxisAngle(_lat, st.fore * w))
     about(_m, _hip, _q)
     for (const b of body) b.matrixWorld.premultiply(_m)
+    _qb.copy(_q)
     // 2. the breath: the chest and what rides on it rise along the spine (up the upright body; no tilt)
     _a.setFromMatrixPosition(by.chest.matrixWorld).sub(_hip.setFromMatrixPosition(by.pelvis.matrixWorld)).normalize().multiplyScalar(BREATH_CM * breathAt(st.t) * w)
     _t.makeTranslation(_a.x, _a.y, _a.z)
@@ -117,6 +133,13 @@ export function installRear(animal: Animal): RearState | null {
     _q.invert(); _q2.identity().slerp(_q, HEAD_COUNTER)
     about(_m, _hip.setFromMatrixPosition(by.head.matrixWorld), _q2)
     for (const b of head) b.matrixWorld.premultiply(_m)
+    // 4. the forepaws dangle: from the body's sway to their own, lagging one, about each wrist
+    pawSwingAt(st.t, _sw)
+    _q.setFromAxisAngle(_fwd, _sw.side * w).multiply(_q2.setFromAxisAngle(_lat, _sw.fore * w)).multiply(_qb.invert())
+    for (const [meta, paw] of paws) {
+      about(_m, _hip.setFromMatrixPosition(meta.matrixWorld), _q)
+      meta.matrixWorld.premultiply(_m); paw.matrixWorld.premultiply(_m)
+    }
   }
   return st
 }
