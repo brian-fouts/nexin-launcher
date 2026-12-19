@@ -338,9 +338,9 @@ def test_timeout_disconnect_and_bots_share_one_strategy(monkeypatch):
     run(g, 25.1)  # h1 times out
     assert h1 in calls
     g.set_connected(h2, False)  # h2 away: played by the same brain
-    run(g, 2)
+    run(g, een.THINK[1] + 0.5)  # an away player and a bot both act within the slowest bot think time
     assert h2 in calls
-    run(g, 2)
+    run(g, een.THINK[1] + 0.5)
     assert bot in calls
 
 
@@ -535,9 +535,13 @@ def test_a_seeded_bot_only_game_ends_with_one_winner():
 
 
 # ------------------------------------------------------------------------------------------------ numbers (formulas)
-def test_round_length_estimate_is_2_to_6_minutes():
-    assert 2.0 <= een.round_minutes(4) <= 6.0
-    assert 2.0 <= een.round_minutes(3) <= 6.0
+def test_round_length_estimate_is_1_5_to_5_minutes():
+    # target (game-designer step 8): 1.5-5 min with 4 seats, at least 1 min with 2-3 seats
+    assert een.THINK == (1.2, 2.0)
+    assert 1.5 <= een.round_minutes(4, 1) <= 5.0  # ~1.66
+    assert 1.0 <= een.round_minutes(3, 1)  # ~1.34
+    assert 1.0 <= een.round_minutes(2, 1)  # ~1.02
+    assert een.round_minutes(4, 4) <= 5.0  # ~2.8
 
 
 def test_call_rate_and_catch_odds():

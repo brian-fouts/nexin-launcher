@@ -28,7 +28,7 @@ MAX_SEATS, MIN_SEATS = 4, 2
 TURN_SOLO, TURN_MULTI, PICK_SECONDS = 60.0, 25.0, 10.0
 CATCH_WINDOW = 3.0  # s after someone drops to 1 card without calling: their own Een! saves them, a Catch costs them 2
 CATCH_DRAW = 2
-THINK = (0.8, 1.6)  # bot think time per action
+THINK = (1.2, 2.0)  # bot think time per action (>= 1.2 s so a kid can follow three quick bot plays)
 EEN_THINK = 0.4  # after a bot calls Een!, it plays this much later
 REACT = (1.5, 2.5)  # a bot's Catch reaction time (inside the 3 s window)
 CALL_RATE = 0.9  # bots call Een! this often
@@ -38,9 +38,11 @@ HIST = 6  # discards in the view (the public discard history)
 TIMEUP = "Time's up: played for you"
 TEACH = "Press Een! (E) before you play your second-to-last card."
 
-# round-length formula (plan "Numbers"): cards shed per turn from a 7-card hand and seconds per turn at 4 seats
+# round-length formula (plan "Numbers"): cards shed per turn from a 7-card hand; seconds per human turn and per bot
+# turn (mean think time plus about 15% for the odd second action: draw then play, Een!)
 SHED_PER_TURN = 0.67
-SECONDS_PER_TURN = 4.0
+HUMAN_TURN = 4.0
+BOT_TURN = (THINK[0] + THINK[1]) / 2 * 1.15
 
 
 def deck() -> list:
@@ -75,9 +77,9 @@ def p_caught(n_bots: int) -> float:
     return 1.0 - (1.0 - catch_chance(n_bots)) ** n_bots
 
 
-def round_minutes(seats: int) -> float:
-    """Estimated round length: turns each to shed a 7-card hand, times seats, times seconds per turn."""
-    return HAND / SHED_PER_TURN * seats * SECONDS_PER_TURN / 60.0
+def round_minutes(seats: int, humans: int = 1) -> float:
+    """Estimated round length: turns each to shed a 7-card hand, times one lap of the table (humans + bots)."""
+    return HAND / SHED_PER_TURN * (humans * HUMAN_TURN + (seats - humans) * BOT_TURN) / 60.0
 
 
 # ------------------------------------------------------------------------------------------------- the bot brain

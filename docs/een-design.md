@@ -60,8 +60,10 @@ arcade service (no new pod, host, DNS or CloudFront change: `arcade.loki-console
 
 ### Numbers (formulas, fixed in step 4; step 8 only confirms them)
 
-- Round length 2-6 min: about 0.67 cards shed per turn from a 7-card hand, so about 12 turns each; at 4 seats with
-  ~4 s per turn (bot think time + human play) that is about 3 min.
+- Round length 1.5-5 min with 4 seats, at least 1 min with 2-3 (was 2-6 min; game-designer step 8, 2026-12-20): bots
+  now think 1.2-2.0 s so a kid can follow three quick bot plays, and short rounds are fine for a kid's game. About 0.67
+  cards shed per turn from a 7-card hand, so about 10.4 turns each; a human turn ~4 s, a bot turn ~1.84 s (mean think
+  x 1.15): 1 human + 3 bots is about 1.7 min, 4 humans about 2.8 min.
 - Bot Een! call rate 90%.
 - Catch rate for a missed call 40-60%, whoever sits next: with n other bots each trying with chance p and reacting
   inside the 3 s window, P(caught) = 1 - (1 - p)^n; p is set per bot count (about 0.5 with 1 bot, 0.29 with 2,
@@ -120,7 +122,7 @@ Technical requirements: [docs/tech/een.md](tech/een.md) (CTO, 748fae14); IDs bel
      nothing; Een! then draw keeps the call; reshuffle keeps the top card; timer 60 s solo / 25 s with 2+ humans and
      the "Time's up" status; caught message text; results carry stack and catch draws; a seeded bot-only game ends
      with one winner.
-   - **Numbers (formula tests, no simulation):** round-length estimate in 2-6 min from the constants; call rate 0.9;
+   - **Numbers (formula tests, no simulation):** round-length estimate in 1.5-5 min at 4 seats (at least 1 min with 2-3) from the constants; call rate 0.9;
      P(caught) in 0.40-0.60 for 1-3 other bots; bots and the timeout autoplay share one strategy function.
    - **Hidden info (H1-H5):** card ids are face codes (`r7`, `bD2`, `w`), never deck positions; drawn faces only in
      fx with `"to": pid`, others get `{who, n}` (also stack and Catch penalties); a seeded 4-seat game played to the
