@@ -18,8 +18,8 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'Real sounds; better game-start sound',
-      'New game: Of Fire and Fang',
-      'New card game: Een',
+      'Top menu bar with dropdowns',
+      'New games: Of Fire and Fang, Een',
       'Menagerie: vampire, wraith, boar, archer arrows',
       'Terrain: Fang woods, day to night',
     ],
