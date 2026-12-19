@@ -126,6 +126,11 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > day/night cycle. i think walking from the human settlement to a vampire settlement should take between 10-30% of
   > the day, leaving some time to do some sort of quest or action at the vampire settlement and make it home before
   > night"
+- 2026-12-19, map size (overrides Q11):
+  > "under no circumstances should a player walk for 15 second and have no verbs available to do on the environment.
+  > this isn't intended to feel like a MMO with a massive map. this is a very small map and we spend our time
+  > interacting with it - not traversing through it. make this a rule. no sparse map design, and no large map for fire
+  > and fang" (with feedback 93e4276e: shrink the map by about 80%)
 - 2026-12-16, Q12/12 name: "Of Fire and Fang" ("yeah that sounds good"). Rejected: Bloodrite (taken: Steam "Blood
   Rite" 2023, "Hedon Bloodrite", two itch.io games); Fang & Fire (near a Play'n GO slot "Fangs & Fire").
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
@@ -290,9 +295,11 @@ outside is a choice with a price (matches "consequence of choice").
   uses it to influence the other characters (workers, soldiers, creatures), who act on their orders.
 - **Map:** start with **one fixed map**; learn what makes a map fun; later build a rules engine that generates dynamic
   maps. The fixed map is stored as data in the same format a generator will produce later.
-- **Map size comes from travel time:** walking from the human settlement to a vampire settlement takes **10-30% of
-  the day**, leaving time for a quest/action there and the walk home before night. (So vampires have a settlement:
-  their nest area.)
+- **RULE: small, dense map (owner 2026-12-19, overrides the old 10-30%-of-a-day travel rule).** Play is interacting
+  with the map, not traversing it. A player is never more than **15 s of walking** from something to do (gather,
+  build, fight, talk, loot, a landmark with a verb). No sparse areas, no large map, nothing MMO-like. The map shrinks
+  by about 80% from its 2026-12-19 size. Every plan and map change is tested against this.
+  (Vampires still have a settlement: their nest area.)
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
