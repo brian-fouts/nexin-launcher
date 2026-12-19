@@ -881,6 +881,31 @@ AG7 (server) No server change: no new field, state or rule. The cut rule (compre
   deploy.sh runs it before the lock for both frontends.
 - AG7 PASS: client-only; no server file changed.
 
+### W4 review: wings gameplay, flagged off (CTO, 2026-12-19, 5c89d66e + d44c2c47; AS6 851acb10): PASS, 3 conditions for the flag
+Read only (the Docker test queue was 7 jobs deep); the verifier's suite run is the test evidence.
+- Flag PASS: `self.wings = WINGS_LIVE or scenario == "wings"`; the scenario passes `fang_dev.allowed()` only with
+  DEBUG or FANG_DEV_SCENARIOS=1. Both release manifests set DEBUG=false and neither sets FANG_DEV_SCENARIOS, so a lobby
+  `scenario` field is ignored live. Off: stage 1 (row code 1), no `wings` in static / me, hurt() short-circuits before the
+  guard, Q / G return before any work. test_fang_wings covers it with a production monkeypatch.
+- Input / rate PASS: `wing` / `sweep` are in ACTS (allowlist); `tg` must be a non-bool int that is in the wing foes, else
+  silent (unknown == missing, S3); cooldown is checked before any scan; `wing_due` grows only on a good press (<= 2 a
+  vampire); refusal hints go to the presser only and are bounded by the InputLimiter.
+- Tick PASS (by reading): per tick only `stage` + `_wing_tick` (O(1) without hits due); `wing_foes` goes through `_foes` ->
+  `near()` (the grid) and runs only on a press or a landing hit; the guard check is O(1) plus one RNG draw.
+- K1 PASS: code 13 is only in rows of a seen vampire, and last-seen markers keep kind 1 (test_fang_knowledge). States
+  40-43 ride the same rows. `parried` goes to the hitter's player only while the human side sees the vampire.
+  Wing targets are `_foes` (seen / revealed only).
+- hurt() single path PASS: wing hits, claw blows and arrows (`ranged=True`, never turned) all go through hurt(). The
+  only other `hp -=` are sun / starve / ritual cost / buildings. A parry logs 0 and does nothing else (block only).
+- Client per-frame PASS: the S3 swap re-makes the actor once on a code change; wing tiles update per view (10 Hz),
+  not per frame; wing clips are graph states with CLIP_FALLBACK. AS6 `isUrgent` is two compares (no allocation),
+  and death still never waits (the terminal path ignores urgency).
+Conditions before `WINGS_LIVE = True` (game-dev, W3b / W6):
+- WC1: preload `fang-vampire-s3` only when `static.wings` (fangScene loads MODELS at line ~343). Today every match
+  requests a file that does not exist; once it exists, flagged-off matches would download it for nothing (AG6 15 MB).
+- WC2: one Pi tick median at max load with the `wings` scenario (3 L7 vampires, presses every cooldown), in Built; T1 bound.
+- WC3: `renderer.info` with 3 S3 vampires once the S3 file lands (calls <= 120, tris <= 400k, shadow <= 60 / 150k / 2.5 ms).
+
 ### Step 11 task 3 sound wiring review (CTO, 2026-12-19, commits 80b4d42d + 5546d4a1): FAIL (tests only)
 - SW1 K1 PASS: sounds come only from live `u` rows (last-known markers are `k`, separate), fx the server sent, and
   on-canvas spots (`FangScene.onScreen`); a loose needs the archer in the rows; row sounds need the unit in two views
