@@ -2439,6 +2439,8 @@ behind its body after the chopping completes"
 Owner (same day, folded in): "the woman villager grips the axe for chopping wood behind the back. that is not how
 chopping works"
 Owner (same day, folded in): "mining stone and chopping wood should be 2-handed actions"
+Owner (same day, folded in, with a screenshot of `fang-worker-girl` crouched in Fill bucket): "the back of the dress
+still clips through the ground when filling water"
 
 **Goal.** The boar lies with a natural head, Lie and Sleep read as two different rests, the Menagerie archer's
 arrow (flagged for review since the Shroom World step 8 arrow) can be seen and judged, the Fang pike soldier
@@ -2513,6 +2515,9 @@ its volume through the chop, and the villager's off hand never passes through th
    - Chop wood and Mine stone are two-handed for every villager (`fang-worker`, `fang-worker-girl`,
      `fang-worker-recast`) and any other body with these clips: both hands on the haft (axe / pickaxe) through the
      whole swing, wind-up to contact to recover.
+   - Villager woman's dress: the back hem stays above the ground in Fill bucket (and every kneel / lie / crouch
+     clip); the F8-H fix held at the front, not the back. Target: every skirt vertex >= 1 cm above the ground in
+     every frame of those clips, fixed baked (skirt bone keys or weights), no runtime correction.
    - Villager woman's chop grip: both hands on the haft in front of her body (lead hand near the head end at the
      top, rear hand at the butt), the axe raised over the shoulder and brought down into the trunk; neither hand nor
      the haft ever goes behind her back (hands stay ahead of the torso's frontal plane every frame).
@@ -2535,12 +2540,15 @@ its volume through the chop, and the villager's off hand never passes through th
 8. **artist, matchmaker-frontend + arcade-frontend: villager Chop wood off hand** (`fang-worker`, `fang-worker-girl`,
    and the recast's set when F9 moves it): re-key the chop's end/recover so the off arm returns in front of the body;
    re-key the woman's chop so both hands grip the axe in front of her, over the shoulder into the trunk; re-key
-   Chop wood and Mine stone two-handed on every villager body (man, woman, recast) and any other body with them.
+   Chop wood and Mine stone two-handed on every villager body (man, woman, recast) and any other body with them;
+   fix the woman's back hem in Fill bucket and every kneel / lie / crouch clip.
    Tests/gates: a hand-in-torso gate (off-hand bone vs torso capsule, every frame of chop, the loop wrap and a 0.15 s
    blend to idle) with pass/fail fixtures in test_art_image.sh; art-check and motion gate; game LOD budgets; flag on
    `fang-worker` "chop wood: off hand stays in front of the body"; a two-hands-on-haft gate on Chop wood and Mine stone
    (both hand bones within a few cm of the haft line every frame of the swing) for every villager body; a
-   hands-in-front gate for the woman's chop (both
+   skirt-ground gate (no skirt vertex below ground + 1 cm in any frame of Fill bucket and the kneel / lie / crouch
+   clips, skinned in the art pipeline, pass/fail fixtures in test_art_image.sh); a hands-in-front gate for the
+   woman's chop (both
    hand bones and the haft ahead of the torso plane every frame); flag on `fang-worker-girl` "chop wood: both hands
    grip the axe in front, over the shoulder into the trunk"; on every villager "chop wood and mine stone:
    both hands on the haft". Flags stay until the owner OKs.
