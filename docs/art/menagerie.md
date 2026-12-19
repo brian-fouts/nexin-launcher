@@ -2434,11 +2434,13 @@ starting from hip height. there should also be a pike swing action that attacks 
 thrust"
 Owner (same day, folded in): "the soldier's axe chop does weird stuff on the arm. the joint flattens into basically
 nothing at the shoulder"
+Owner (same day, folded in): "the villager wood chop's offhand seems to disappear through its body and re-emerge
+behind its body after the chopping completes"
 
 **Goal.** The boar lies with a natural head, Lie and Sleep read as two different rests, the Menagerie archer's
 arrow (flagged for review since the Shroom World step 8 arrow) can be seen and judged, the Fang pike soldier
 thrusts underhand from the hip and gains a swing that hits an area in front, and the axe soldier's shoulder keeps
-its volume through the chop.
+its volume through the chop, and the villager's off hand never passes through the body in or after Chop wood.
 
 **Owner answers so far:** none needed (defaults below; the owner judges live). Tech requirements:
 `docs/tech/menagerie-lie-sleep-arrows.md` (cto, A1-A5, B1-B3, T1, S1).
@@ -2458,6 +2460,9 @@ its volume through the chop.
 - Axe (`fang-soldier-axe`, `attack_axe` clip unchanged since F2b; head 0.65 m high at contact): the shoulder
   collapses during the chop, likely the upper arm over-rotating (twist on the arm bone) and/or shoulder skin
   weights split between clavicle and arm, the same skinning family as F9's villager legs.
+- Villager chop (`fang-worker`, `fang-worker-girl` share the work set, "Chop wood"): the clip's end pose and idle
+  likely hold the off arm on opposite sides of the torso, so the 0.15 s cross-fade out (or the loop wrap) rotates the
+  arm straight through the body; the F9 recast man (`fang-worker-recast`) takes this set over later.
 
 ### Steps
 1. **game-dev, matchmaker-frontend + arcade-frontend: the archer's arrow can be seen.** One short local harness run
@@ -2498,6 +2503,10 @@ its volume through the chop.
    - Axe chop: measure the shoulder per frame (upper-arm twist, clavicle/arm angle, deltoid cross-section vs rest);
      target: shoulder width/volume stays >= 85% of rest in every frame, no twist past the joint's natural range.
      Fix in the clip (arm twist) and/or skin weights (clavicle/upper-arm blend), as F9 did for the legs.
+   - Villager chop: frame-by-frame off-hand path through the chop, its loop wrap and Chop -> Stand still; target:
+     the off hand stays in front of / beside the torso, never inside it (hand-to-torso clearance >= 3 cm every
+     frame); the clip ends in (or recovers to) a pose that blends to idle without crossing the body (valid
+     state transitions). Same for every body that has Chop wood (man, girl; carried to the F9 recast).
 6. **game-designer: pike swing in the game (brief).** The game needs an area blow: hits every foe in a frontal arc
    (default 120 deg, reach 3.0 m) for less than a thrust each; the soldier AI picks the swing when 2+ foes are in the
    arc, else the thrust. Numbers from the N17 table math only (no simulation), written in
@@ -2508,12 +2517,17 @@ its volume through the chop.
    in test_art_image.sh; game LOD within budget; Menagerie button "Pike swing" on `fang-soldier-pike`; review flags
    rewritten (pike: underhand from the hip, swing sweeps the front; axe: shoulder keeps its shape in the chop).
    Flags stay until the owner OKs.
-8. **game-dev, arcade-backend + arcade-frontend: pike swing in the game** per step 6: `fang_village.WEAPONS.pike`
+8. **artist, matchmaker-frontend + arcade-frontend: villager Chop wood off hand** (`fang-worker`, `fang-worker-girl`,
+   and the recast's set when F9 moves it): re-key the chop's end/recover so the off arm returns in front of the body.
+   Tests/gates: a hand-in-torso gate (off-hand bone vs torso capsule, every frame of chop, the loop wrap and a 0.15 s
+   blend to idle) with pass/fail fixtures in test_art_image.sh; art-check and motion gate; game LOD budgets; flag on
+   `fang-worker` "chop wood: off hand stays in front of the body". Flag stays until the owner OKs.
+9. **game-dev, arcade-backend + arcade-frontend: pike swing in the game** per step 6: `fang_village.WEAPONS.pike`
    gains the swing (arc, damage), AI choice, view state so the client plays `attack_pike_swing`. Tests: pytest arc
    hit (in/out of arc, reach), AI picks swing for 2+ foes; vitest timing table matches server; clip choice.
-9. **art-director: review** pike thrust, pike swing and axe chop (side, front, game camera; real time) and the
-   in-game read. Fix rounds go back to the artist / game-dev.
-10. **game-dev: deploy** `scripts/deploy.sh matchmaker-frontend arcade-frontend arcade-backend`; move the `next`
+10. **art-director: review** pike thrust, pike swing, axe chop and villager Chop wood -> Stand still (side, front,
+   game camera; real time) and the in-game read. Fix rounds go back to the artist / game-dev.
+11. **game-dev: deploy** `scripts/deploy.sh matchmaker-frontend arcade-frontend arcade-backend`; move the `next`
    items in `updatesData.ts` to `new` under the deploy date. Review flags stay until the owner OKs.
 
 ### Done means (live Menagerie and game)
@@ -2524,3 +2538,5 @@ its volume through the chop.
 - `fang-soldier-pike`: "Pike thrust" starts at hip height with an underhand grip; "Pike swing" sweeps the area in
   front; still flagged. In Of Fire and Fang, a pikeman facing 2+ foes swings and hits them all.
 - `fang-soldier-axe`: "Axe chop" keeps a round shoulder in every frame (side and front); still flagged.
+- `fang-worker`, `fang-worker-girl`: "Chop wood" then "Stand still": the off hand never goes through or behind the
+  body, in the chop or after it; still flagged. Same in Of Fire and Fang.
