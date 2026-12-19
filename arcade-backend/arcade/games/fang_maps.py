@@ -17,9 +17,11 @@ Coordinates: metres, x east, y north, z up. The sun moves (fang_sun, cto SH1): e
 Math only: one Dijkstra from the village (16 neighbours, so a path is within ~3% of the straight walk), a few
 bounded ones, and a Voronoi sweep for the sunlit gaps. No simulation."""
 
+import collections
 import gzip
 import hashlib
 import heapq
+import itertools
 import json
 import math
 import random
@@ -32,22 +34,97 @@ DAY_S = 300.0  # Normal day (N1)
 NIGHT_S = 240.0
 SPEEDS = {"slow": 1.5, "normal": 1.0, "fast": 0.6}  # time factor f: clock and timers x f, unit speeds x 1/f (N1)
 
+# --- size and border (step 5 brief item 1, cto FM1) ------------------------------------------------------------------
+PLAY_M = 90.0  # the play rectangle's side: straight crossing 88 m between edge cell centres = 29.3 s at Normal (FM2)
+CAM = {"up": 17.0, "back": 15.0, "fov": 42.0}  # fangScene CAM (vitest fangMap.test.ts checks the map's copy)
+ASPECT_MAX = 21 / 9  # the widest supported screen
+BORDER_PAD_M = 10.0  # FM1: the border = the camera's farthest ground point from a hero on the play edge + 10 m
+
+
+def cam_reach(cam=CAM, aspect=ASPECT_MAX) -> float:
+    """FM1: the farthest flat-ground point (m, plan distance) the game camera shows from the point it looks at: the
+    four frustum corner rays from (0, up, back) looking at the origin, fov vertical, met with the ground. The camera
+    may turn (brief item 1), so the corner distance applies on every side."""
+    cy, cz = cam["up"], cam["back"]
+    n = math.hypot(cy, cz)
+    fy, fz = -cy / n, -cz / n  # forward (y up, z toward the camera)
+    ux, uy, uz = 0.0, -fz, fy  # camera up = right x forward, right = (1, 0, 0)
+    ty = math.tan(math.radians(cam["fov"] / 2))
+    tx = ty * aspect
+    far = 0.0
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            dx, dy, dz = sx * tx, fy + sy * ty * uy, fz + sy * ty * uz
+            if dy >= 0:
+                return math.inf
+            t = -cy / dy
+            far = max(far, math.hypot(t * dx, cz + t * dz))
+    return far
+
+
+def border_m() -> int:
+    """The unreachable border round the play rectangle (FM1): cam_reach + 10 m, up to whole 2 m cells."""
+    return 2 * math.ceil((cam_reach() + BORDER_PAD_M) / 2)
+
+
+def enclosure_r(s0: int) -> float:
+    """Brief item 4: the enclosure ring's radius r = 10 + 0.15 S0 (1v1 11.2 m, 6v6 17.2 m)."""
+    return ENCLOSURE[0] + ENCLOSURE[1] * s0
+
+
+ENCLOSURE = (10.0, 0.15)
+LIT_PAD_M = 8.0  # the ring torches light about r + 8 m (brief item 4)
+S0_MAX = 48  # 6v6: 4 x 12 seats
+LIT_R_MAX = ENCLOSURE[0] + ENCLOSURE[1] * S0_MAX + LIT_PAD_M  # 25.2 m: the 6v6 lit village
+
+# --- the radii table (brief item 5, cto FM7): one table, read by the game modules and their tests -----------------
+# You see and command about what your screen shows (16:9: 25 m to each side, 17.6 m ahead); combat ranges stay.
+RADII = {
+    "human_day_see": 25.0,  # screen half-width (was 40: half the map)
+    "human_night_see": 8.0, "human_night_lit": 30.0,  # combat (N8, N13): unchanged
+    "vampire_day_see": 20.0,  # x 0.625 like human day (was 30)
+    "vampire_night_see": 25.0,  # x 0.625 (was 40)
+    "vampire_night_lit": 50.0,  # light is seen from afar (FV1): unchanged
+    "eye_bear": 16.0, "eye_boar": 12.0, "eye_wolf": 22.0,  # x 0.625 (25 / 20 / 35)
+    "sight_wild": 12.0,  # x 0.625 (20)
+    "command_r": 25.0,  # = human day sight: you command what you see (was 30)
+    "bell_hear": 45.0,  # half the map: the village and its nearest work sites (was 120)
+    "search_s": 20.0,  # a search gives up after this (x f); its end radius stays 6 m (was 40 s)
+    "notice_day_s": 60.0,  # day missing notice: > the longest trip (stone 34 s) x 1.5 (was 120)
+    "notice_night_s": 60.0,
+}
+
+
 RULES = {
-    "world_min_m": 640,  # brief: at least 640 x 640 m (the play rectangle + the unreachable landscape buffer)
-    "settlement_share": (0.10, 0.30),  # owner Q11: village -> vampire settlement = 10-30% of the day
-    "water_s": (7.0, 13.0),  # 10 +/- 3 s from the storehouse spot
-    "berry_s": (15.0, 25.0),
+    "play_m": (84.0, 90.0),  # FM1: the play rectangle's side
+    "border_pad_m": BORDER_PAD_M,
+    "height_spacing_max": 1.0,  # FM1: heightfield spacing over the world
+    "cross_median_s": 30.0,  # FM2: edge-to-edge crossings, W-E and S-N, at Normal (x f at Slow / Fast)
+    "cross_max_s": 36.0,
+    "verb_max_s": 5.0,  # FM3 / brief item 2: every walkable cell to its nearest verb cell
+    "verb_median_s": 3.0,
+    "path_verb_m": 6.0,  # on every crossing path a verb within 6 m (2 s) of the walker ...
+    "path_gap_s": 5.0,  # ... and the longest stretch without one <= 5 s (15 m)
+    "density_m": 6.0,  # FM4: no walkable 6 x 6 m window outside the village ground and paths without an object
+    "water_s": (3.0, 6.0),  # from the storehouse spot
+    "berry_s": (5.0, 10.0),
     "berry_patches": (2, 3),
     "berry_on_way_deg": 30.0,  # one patch lies within this bearing of the nearest nest area (the "on the way" risk)
     "bushes_min": 15,  # N3: 1.5 x S0 food a day in 5-food bushes at 6v6 (S0 = 48): ceil(72 / 5)
-    "forest_edge_s": (10.0, 20.0),  # the clearing's edge (first canopy or water) on every one of 16 bearings
-    "quarry_s": (30.0, 40.0),
-    "wood_s": (10.0, 20.0),
-    "herd_s": (30.0, 40.0),
+    "forest_edge_s": (8.0, 11.0),  # the clearing's edge (first canopy or water) on every one of 16 bearings
+    "quarry_s": (10.0, 15.0),  # the one quarry
+    "stone_min_s": 10.0,  # no stone face under 10 s (cheap stone would give the turtle stone walls on day 1, N10 V2)
+    "stone_faces_max": 3,  # the quarry + at most 2 small faces
+    "wood_s": (3.0, 8.0),  # the nearest wood node
+    "herd_s": (8.0, 15.0),
     "herd_zones": 3,
-    "herd_to_nest_m": 90.0,  # each herd zone within this path length of one nest area's nearest spot
-    "den_s": {"wolf": (40.0, 60.0), "bear": (50.0, 70.0), "boar": (0.0, 999.0)},
-    "clear_r": 34.0,  # 6v6 enclosure r = 12 + 0.25 x 48 = 24 m, plus a 10 m build margin
+    "herd_to_nest_m": 30.0,  # each herd zone within this path length of one nest area's nearest spot
+    "den_s": {"wolf": (12.0, 20.0), "bear": (15.0, 25.0), "boar": (0.0, 999.0)},
+    "clear_r": 23.0,  # the 6v6 enclosure r 17.2 m + a 6 m build margin
+    "lit_r_max": LIT_R_MAX,  # the 6v6 lit village (r + 8 m)
+    "lit_share_max": 0.25,  # village + lit pools of the 6v6 bot plan, share of the play area
+    "nest_lit_clear_m": 8.0,  # every nest spot >= the lit radius + 8 m from the village centre (the vampire wakes dark)
+    "dark_m": LIT_R_MAX + 8.0,  # the quarry and >= 1 wood node this far out: night work has a price (N10 V1/H3)
     "tower_sites": 2,
     "tower_rise_m": 2.0,  # a tower hill stands at least this much above the village ground
     "tower_ring": (0.6, 1.25),  # tower hill distance from the village centre, x clear_r ("at the clearing edge")
@@ -56,13 +133,14 @@ RULES = {
     "spots_per_area": 3,
     "bearing_sep_deg": 60.0,
     "tiers": {  # nest area tiers: walk band at Normal (s) and the longest sunlit gap between its spots (m)
-        # max_kills: hidden kills a night from the area's nearest spot (N8, Done means 5); None = not gated
         # day_link: its day-cover spots must share one shade-only patch at every bucket; False (A, 6b live round 1
         # ruling): they may split, the sunlit gap between them then <= max_gap_m (one L3 hop), each split recorded
-        "near": {"band_s": (30.0, 40.0), "max_gap_m": 13.0, "max_kills": 9.0, "day_link": False},  # A "Hollow": L3 hop 13 m
-        "mid": {"band_s": (50.0, 60.0), "max_gap_m": 10.0, "max_kills": None},  # B "Crypt"
-        "far": {"band_s": (75.0, 90.0), "max_gap_m": 5.0, "max_kills": 6.0},  # C "Deep Wood": fully shaded links
+        "near": {"band_s": (11.0, 14.0), "max_gap_m": 13.0, "day_link": False},  # A "Hollow": L3 hop 13 m
+        "mid": {"band_s": (14.0, 19.0), "max_gap_m": 10.0},  # B "Crypt"
+        "far": {"band_s": (19.0, 25.0), "max_gap_m": 5.0},  # C "Deep Wood": fully shaded links
     },
+    "shade_link_spots": 6,  # N9: >= 6 of the 9 spots have a 0-sun path (every bucket) to a spot in another area
+    "find_day": (0.5, 1.0),  # N9: a no-clue find takes 1/2 - 1 day (one hero)
     "hero_spawns": 6,
     "vampire_speed": 4.5,  # N1
     "kill_cycle_s": 22.0,  # N8: 10 s approach + 2-5 s kill + 4 s feed + 6 s hide at L3 (the hidden, slowest cycle)
@@ -72,9 +150,61 @@ RULES = {
     "height_n_max": 256,
     "trees_max": 3000,  # instanced per kind x LOD (R1); far LOD <= 100 triangles each
     "occluders_max": 300,
+    "scenery_max": 2000,
     "json_gz_max": 150 * 1024,
     "max_slope": 0.6,  # rise per metre above which a cell is a cliff (not walkable)
 }
+
+# --- the scenery table (cto FM5, art 13.1): one row per kind, read by nav (blocks_walk), sight, the shade bake and
+# the client. r = footprint radius (m) round the prop's spine, len = spine length along its yaw (logs, fences, carts),
+# h = height at scale 1. Footprints are placeholders until the artist hands each model's numbers over (art 13.1); the
+# boulder and ruin_low kinds are map occluders ("rock" / "ruin": they block walking, cast shade and stand over 1.6 m),
+# the trees are the crown table's (casts_shade; canopy limits sight to perception.FOREST_SEE). Props under 0.8 m cast
+# no drawn shadow and no server shade (FS3); none of the "scenery" kinds casts (casts_shade False).
+SCENERY = {
+    "stump": {"r": 0.35, "len": 0.0, "h": 0.45, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
+    "log": {"r": 0.3, "len": 4.0, "h": 0.5, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
+    "rocks_small": {"r": 0.6, "len": 0.0, "h": 0.4, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 300},
+    "outcrop": {"r": 2.0, "len": 0.0, "h": 0.25, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
+    "fence": {"r": 0.15, "len": 4.0, "h": 1.1, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 300},
+    "cart": {"r": 0.75, "len": 1.2, "h": 0.9, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
+    "woodpile": {"r": 0.6, "len": 0.8, "h": 1.0, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
+    "stakes": {"r": 0.5, "len": 0.0, "h": 1.1, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
+    "bush": {"r": 0.7, "len": 0.0, "h": 1.1, "blocks_walk": False, "blocks_sight": True, "casts_shade": False, "tris_game_lod": 400},
+    "grass": {"r": 0.3, "len": 0.0, "h": 0.35, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 120},
+    "fern": {"r": 0.5, "len": 0.0, "h": 0.7, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 120},
+    "litter": {"r": 0.6, "len": 0.0, "h": 0.02, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 60},
+}
+SCENERY_OCCLUDERS = {  # kinds the map carries as occluders (art 13.1 rows): blocks_walk / blocks_sight / casts_shade
+    "boulder": {"as": "rock", "blocks_walk": True, "blocks_sight": True, "casts_shade": True, "sight_over_m": 1.6},
+    "ruin_low": {"as": "ruin", "blocks_walk": True, "blocks_sight": True, "casts_shade": True, "sight_over_m": 1.6},
+}
+TREE_ROW = {"blocks_walk": False, "blocks_sight": True, "casts_shade": True}  # trunks are under one 2 m nav cell
+SIGHT_OVER_M = {"bush": 1.2}  # blocks_sight only above this height (bush variants 0.8-1.4 m)
+TALL_M = 1.2  # nothing taller within 1.5 m of a verb's use point (art 13.3)
+TALL_CLEAR_M = 1.5
+
+
+def scenery_table_json() -> dict:
+    return {"props": {k: dict(v) for k, v in SCENERY.items()}, "occluders": {k: dict(v) for k, v in SCENERY_OCCLUDERS.items()},
+            "trees": dict(TREE_ROW), "sight_over_m": dict(SIGHT_OVER_M)}
+
+
+def prop_cells(nav, p):
+    """The nav cells a blocking prop covers: cell centres within its footprint r + ROCK_BODY_R of its spine."""
+    kind, x, y, yaw, s = p
+    row = SCENERY[kind]
+    half = row["len"] * s / 2
+    a = math.radians(yaw)
+    ax, ay, bx, by = x - half * math.cos(a), y - half * math.sin(a), x + half * math.cos(a), y + half * math.sin(a)
+    rr = row["r"] * s + ROCK_BODY_R
+    out = []
+    for k in nav._cells_in_rect(min(ax, bx) - rr, min(ay, by) - rr, max(ax, bx) + rr, max(ay, by) + rr):
+        cx, cy = nav.center(k)
+        if (_seg_dist(cx, cy, ax, ay, bx, by) if half > 0 else math.hypot(cx - x, cy - y)) <= rr:
+            out.append(k)
+    return out
+
 
 SPOT_KINDS = ("cave", "crypt", "cellar", "hollow-tree", "deep-wood")
 RESOURCE_KINDS = ("wood", "stone", "berries")
@@ -255,126 +385,151 @@ def tree_kept(areas, x, y):
 
 
 def _build_vale():
-    """Fang Vale: village clearing centre-south, river along the south, forest ring, meadows with the herds, quarry
-    east, nest areas Hollow (WNW, near), Crypt (ENE, mid), Deep Wood (N, far). Anchors are hand placed (step 3 brief);
-    `validate()` prints every walk time."""
-    world = 640
-    play = [120, 120, 520, 520]  # 400 x 400 m reachable = 200 x 200 nav cells (cto I1); 120 m landscape buffer around
-    vx, vy = 320.0, 205.0  # village centre
-    store = [320.0, 197.0]
-    river = {"kind": "river", "width": 20.0,
-             "pts": [[120, 162], [180, 156], [240, 160], [300, 158], [340, 158], [400, 156], [460, 160], [520, 156]]}
-    towers = [[305.0, 233.0], [348.0, 224.0]]
+    """Fang Vale, step 5 (small dense map, docs/arcade/of-fire-and-fang.md "Step 5 brief"): a 90 x 90 m play
+    rectangle inside a border computed from the game camera (border_m, FM1). Village clearing centre-south, river along
+    the south edge, a forest ring just past the clearing, nest areas Hollow (W, near), Crypt (NE, mid), Deep Wood
+    (NNW, far) on the edges, a quarry east in the dark, a wood node at every tree group and prop groups filling every
+    bare 6 x 6 m window (FM4). Anchors are hand placed in play-local metres (L); `validate()` prints every number."""
+    B = float(border_m())
+    P = PLAY_M
+    world = int(round(P + 2 * B))
+    play = [B, B, B + P, B + P]
 
-    # occluders: rocks, ruins, cave outcrops (axis-aligned boxes, block walking and sight, shade h m to the north)
-    occ = [
-        # A Hollow: the nest models' own boxes (nest_occluders, step 6b) replaced the old outcrop (210-224 x 216-222)
-        # its west shoulder (step 6a SH10, moved west in 6b): at dusk its shadow joins the A1/A2 covers (one patch)
-        {"kind": "rock", "x0": 195, "y0": 213, "x1": 201.5, "y1": 226, "h": 7.0},
-        # B Crypt: the nest models' boxes replaced the two old crypt walls (460-470 and 478-484 x 254-258, step 6b)
-        {"kind": "ruin", "x0": 456, "y0": 244, "x1": 460, "y1": 248, "h": 1.5},  # fallen stones in front
-        # quarry (east): stone faces around the stone node
-        {"kind": "rock", "x0": 428, "y0": 196, "x1": 436, "y1": 202, "h": 3.0},
-        {"kind": "rock", "x0": 430, "y0": 210, "x1": 438, "y1": 216, "h": 2.5},
-        # bear den (NW) and scattered boulders for sight lines
-        {"kind": "rock", "x0": 176, "y0": 312, "x1": 186, "y1": 318, "h": 4.0},
-        {"kind": "rock", "x0": 384, "y0": 330, "x1": 388, "y1": 334, "h": 2.0},
-        {"kind": "rock", "x0": 250, "y0": 360, "x1": 254, "y1": 364, "h": 2.0},
-        {"kind": "rock", "x0": 404, "y0": 400, "x1": 408, "y1": 404, "h": 2.5},
-        {"kind": "rock", "x0": 200, "y0": 410, "x1": 206, "y1": 414, "h": 2.0},
-        # A Hollow: the linking outcrop (step 6b ruling 1), south of the two caves' ways in (two overlapping boulders: one
-        # drawn boulder stays under 8.8 m radius, fangCrowns' faceting margin). 6b live round 1 camera rule (hard limit):
-        # its ridge (y ~214) stays <= 1.13 d - 0.5 m under the line from the game camera to the lips (y 219.6): tops
-        # 5.75 / 5.74 m against 5.93 / 5.79. Of the 3 ruled candidates (sideways out of the corridor, lowered in place,
-        # 3.5 m south) this one keeps the most linked buckets with the smallest midday split (one 2 m cell)
-        {"kind": "rock", "x0": 203, "y0": 211.5, "x1": 218.5, "y1": 216.2, "h": 5.3},
-        {"kind": "rock", "x0": 214, "y0": 211.5, "x1": 231.3, "y1": 216.2, "h": 5.3},  # the outcrop's east half
-    ]
+    def L(u, v):
+        return [round(B + u, 2), round(B + v, 2)]
 
-    canopy = []
-    # forest ring around the clearing (wood, cover), skipping the river and the berry glades
-    berries = [
-        {"kind": "berries", "x": 266.0, "y": 215.0, "r": 6.0},  # on the way to the Hollow (the risk)
-        {"kind": "berries", "x": 358.0, "y": 249.0, "r": 6.0},
-        {"kind": "berries", "x": 372.0, "y": 194.0, "r": 6.0},
-    ]
-    for ring_r in (50.0, 59.0, 68.0):
-        n = round(2 * math.pi * ring_r / 8.0)
-        for k in range(n):
-            x, y = _bearing_pt(vx, vy, 360.0 * k / n + ring_r, ring_r)
-            if _river_dist(river, x, y) < 14 or any(math.hypot(x - b["x"], y - b["y"]) < 8 for b in berries):
-                continue
-            canopy.append([round(x, 1), round(y, 1), 6.0])
-    # far bank of the river (scenery, out of reach)
-    for x in range(126, 520, 9):
-        canopy.append([float(x), 136.0 + 3 * math.sin(x / 23.0), 6.0])
-    # A Hollow: one small copse 10 m of sun north of the outcrop's shadow (A3, the exposed spot)
-    canopy.append([217.0, 244.0, 5.0])
-    # B Crypt: two old yews east of the second ruin (no link to the ruin shade: the B gap stays the 8 m one)
-    canopy.append([496.0, 270.0, 4.0])
-    # C Deep Wood: a closed canopy block
-    for gx in range(272, 346, 7):
-        for gy in range(428, 484, 7):
-            canopy.append([float(gx), float(gy), 5.5])
-    # copses in the meadows (cover for walkers, scenery), each well away from the nest areas
-    for x, y, r in ((300, 330, 7), (420, 300, 6), (230, 300, 6), (380, 420, 8), (190, 380, 7), (460, 360, 7),
-                    (250, 470, 7), (430, 470, 8), (160, 250, 6), (500, 200, 6), (150, 460, 8), (480, 440, 6)):
-        canopy.append([float(x), float(y), float(r)])
+    vx, vy = L(45, 26.5)  # village centre: water 24.5 m south (the forest-edge ray), north corners ~70 m
+    store = L(45, 18.5)
+    # the river along the south edge: its north bank is the play's bottom 2 m row (water verb all along); far bank in
+    # the border. The centre line stays 1.5-2.5 m south of the play edge (row 0 water, row 1 dry).
+    river = {"kind": "river", "width": 8.0,
+             "pts": [L(u, -2.0 + 0.5 * math.sin(u / 9.0)) for u in range(-int(B), int(P + B) + 1, 10)]}
+    towers = [L(27, 45), L(63, 45)]  # 25.8 m from the centre: at the clearing edge (tower_ring x clear_r 23)
 
     areas = [
-        {"id": "A", "name": "Hollow", "tier": "near", "spots": [
-            {"x": 213.0, "y": 225.0, "kind": "cave", "night_exit_only": False},
-            {"x": 223.0, "y": 225.0, "kind": "cave", "mirror": True, "night_exit_only": False},  # strays clear of A1
-            {"x": 217.0, "y": 244.0, "kind": "hollow-tree", "night_exit_only": True},  # across the 10 m sunlit gap
+        {"id": "A", "name": "Hollow", "tier": "near", "spots": [  # W, 33-38 m: two caves + a hollow tree, 34-40 m walk
+            {"x": L(16, 50)[0], "y": L(16, 50)[1], "kind": "cave", "night_exit_only": False},
+            {"x": L(12, 33)[0], "y": L(12, 33)[1], "kind": "cave", "mirror": True, "night_exit_only": False},
+            {"x": L(9, 15.5)[0], "y": L(9, 15.5)[1], "kind": "hollow-tree", "night_exit_only": True},
         ]},
-        {"id": "B", "name": "Crypt", "tier": "mid", "spots": [
-            {"x": 463.0, "y": 259.0, "kind": "crypt", "mirror": True, "night_exit_only": False},  # slab west (6b)
-            {"x": 469.0, "y": 259.0, "kind": "crypt", "night_exit_only": False},
-            {"x": 481.0, "y": 259.0, "kind": "cellar", "night_exit_only": True},  # across the 6 m sunlit gap (6b)
+        {"id": "B", "name": "Crypt", "tier": "mid", "spots": [  # NE, 44-55 m: two crypts side by side, the cellar behind
+            {"x": L(78, 56)[0], "y": L(78, 56)[1], "kind": "crypt", "mirror": True, "night_exit_only": False},
+            {"x": L(84, 56)[0], "y": L(84, 56)[1], "kind": "crypt", "night_exit_only": False},
+            {"x": L(81, 67.5)[0], "y": L(81, 67.5)[1], "kind": "cellar", "night_exit_only": True},
         ]},
-        {"id": "C", "name": "Deep Wood", "tier": "far", "spots": [
-            {"x": 291.0, "y": 449.0, "kind": "deep-wood", "night_exit_only": False},
-            {"x": 307.0, "y": 455.0, "kind": "hollow-tree", "night_exit_only": False},
-            {"x": 323.0, "y": 449.0, "kind": "deep-wood", "night_exit_only": False},
+        {"id": "C", "name": "Deep Wood", "tier": "far", "spots": [  # NNW on the north edge, 58-63 m: closed canopy
+            {"x": L(16.5, 82)[0], "y": L(16.5, 82)[1], "kind": "deep-wood", "night_exit_only": False},
+            {"x": L(31.5, 85)[0], "y": L(31.5, 85)[1], "kind": "hollow-tree", "night_exit_only": False},
+            {"x": L(46, 86)[0], "y": L(46, 86)[1], "kind": "deep-wood", "night_exit_only": False},
         ]},
     ]
 
-    resources = [
-        {"kind": "wood", "x": 320.0, "y": 251.0, "r": 4.0},
-        {"kind": "wood", "x": 272.0, "y": 203.0, "r": 4.0},  # ~45 m from the storehouse: the N3/N4 wood distance
-        {"kind": "wood", "x": 371.0, "y": 203.0, "r": 4.0},
-        {"kind": "stone", "x": 426.0, "y": 206.0, "r": 5.0},
+    berries = [
+        # 22 m out: the bushes stay inside the forest ring (canopy from 24.5 m)
+        {"kind": "berries", "x": L(23, 35)[0], "y": L(23, 35)[1], "r": 6.0},  # W: on the way to the Hollow (the risk)
+        {"kind": "berries", "x": L(64, 13)[0], "y": L(64, 13)[1], "r": 6.0},
+        {"kind": "berries", "x": L(53, 48)[0], "y": L(53, 48)[1], "r": 6.0},
     ]
     for b in berries:  # 5-food bushes in a ring inside the patch
         n = 6 if b is berries[0] else 5
         b["bushes"] = [[round(b["x"] + 3.5 * math.cos(2 * math.pi * k / n), 1),
                         round(b["y"] + 3.5 * math.sin(2 * math.pi * k / n), 1)] for k in range(n)]
+    quarry = L(84, 30)
+    face = L(63, 77)
+    herds = [{"x": L(8, 6)[0], "y": L(8, 6)[1], "r": 10.0}, {"x": L(60, 63)[0], "y": L(60, 63)[1], "r": 10.0},
+             {"x": L(26, 62)[0], "y": L(26, 62)[1], "r": 10.0}]
+    dens = [{"kind": "wolf", "x": L(70, 80)[0], "y": L(70, 80)[1]}, {"kind": "wolf", "x": L(4, 66)[0], "y": L(4, 66)[1]},
+            {"kind": "bear", "x": L(86, 85)[0], "y": L(86, 85)[1]}, {"kind": "boar", "x": L(72, 6)[0], "y": L(72, 6)[1]}]
+
+    # boulders first (fang_crowns.ROCK_FIT holds 12 fits, by occluder index): the quarry's two faces, the small face,
+    # a few prop-group boulders off every lane and path
+    occ = [
+        {"kind": "rock", "x0": quarry[0] + 1.5, "y0": quarry[1] - 6.0, "x1": quarry[0] + 5.5, "y1": quarry[1] - 2.0, "h": 2.6},
+        {"kind": "rock", "x0": quarry[0] + 1.0, "y0": quarry[1] + 2.5, "x1": quarry[0] + 5.0, "y1": quarry[1] + 6.0, "h": 2.2},
+        {"kind": "rock", "x0": face[0] + 1.2, "y0": face[1] - 1.0, "x1": face[0] + 3.6, "y1": face[1] + 1.6, "h": 1.8},
+        {"kind": "rock", "x0": L(36, 70)[0], "y0": L(36, 70)[1], "x1": L(38.2, 72)[0], "y1": L(38.2, 72)[1], "h": 1.7},
+        {"kind": "rock", "x0": L(70, 40)[0], "y0": L(70, 40)[1], "x1": L(72, 41.8)[0], "y1": L(72, 41.8)[1], "h": 1.6},
+        {"kind": "rock", "x0": L(3, 44)[0], "y0": L(3, 44)[1], "x1": L(5, 46)[0], "y1": L(5, 46)[1], "h": 1.8},
+        {"kind": "ruin", "x0": L(85, 12)[0], "y0": L(85, 12)[1], "x1": L(87.5, 13)[0], "y1": L(87.5, 13)[1], "h": 1.2},
+    ]
+    resources = [{"kind": "stone", "x": quarry[0], "y": quarry[1], "r": 5.0},
+                 {"kind": "stone", "x": face[0], "y": face[1], "r": 3.0, "face": True}]
+
+    # wood: a node at every tree group (r 3.5), on a ~15 m lattice over the forest, never on a lane, a spot, a herd's
+    # middle, a den, a berry patch, the quarry or the clearing; one at the clearing edge is the nearest (wood_s)
+    keep_off = ([(s["x"], s["y"], 9.0) for a in areas for s in a["spots"]] + [(b["x"], b["y"], 9.0) for b in berries]
+                + [(h["x"], h["y"], 6.0) for h in herds] + [(d["x"], d["y"], 6.0) for d in dens]
+                + [(quarry[0], quarry[1], 9.0), (face[0], face[1], 6.0)] + [(t[0], t[1], 6.0) for t in towers])
+    wood = [L(33, 52), L(72, 21.5), L(3, 27), L(86, 43), L(5, 44)]  # the nearest (E), the west and east edges
+    for gu in range(0, 91, 15):
+        for gv in range(0, 91, 15):
+            u, v = gu + (7.5 if (gv // 15) % 2 else 0) + 3.0, gv + 4.0
+            if not (3 <= u <= 87 and 7 <= v <= 87):
+                continue
+            x, y = L(u, v)
+            if math.hypot(x - vx, y - vy) < 29 or any(math.hypot(x - a, y - b) < r for a, b, r in keep_off):
+                continue
+            if any(math.hypot(x - w[0], y - w[1]) < 11 for w in wood):
+                continue
+            wood.append([x, y])
+    for w in wood:
+        resources.append({"kind": "wood", "x": w[0], "y": w[1], "r": 3.5})
+    for b in berries:
         resources.append(b)
 
-    herds = [{"x": 215.0, "y": 198.0, "r": 10.0}, {"x": 404.0, "y": 274.0, "r": 10.0},
-             {"x": 263.0, "y": 295.0, "r": 10.0}]
-    dens = [{"kind": "wolf", "x": 372.0, "y": 345.0}, {"kind": "wolf", "x": 230.0, "y": 340.0},
-            {"kind": "bear", "x": 181.0, "y": 321.0}, {"kind": "boar", "x": 390.0, "y": 280.0}]
-    zones = [{"kind": "clearing", "x": vx, "y": vy, "r": 40.0},
-             {"kind": "riverbank", "x": 320.0, "y": 170.0, "r": 30.0},
-             {"kind": "quarry", "x": 430.0, "y": 206.0, "r": 18.0},
-             {"kind": "hollow", "x": 217.0, "y": 230.0, "r": 20.0},
-             {"kind": "crypt", "x": 472.0, "y": 258.0, "r": 22.0},
-             {"kind": "deepwood", "x": 308.0, "y": 455.0, "r": 40.0}]
+    # canopy: a ring just past the clearing (forest edge 24-33 m on every bearing), then forest everywhere else in play
+    # and in the border to 38 m out (the camera's ground reach), skipping the berry glades, the quarry, the tower hills
+    # and the river; a tight disk over every wood node (its tree group)
+    open_ = ([(b["x"], b["y"], 7.5) for b in berries] + [(quarry[0], quarry[1], 8.5), (face[0], face[1], 4.0)]
+             + [(t[0], t[1], 6.5) for t in towers])
+    canopy = []
 
-    heights = _vale_heights(world, 256, (vx, vy), towers, river)
-    # step 6b: the nest models' walls and root hollows, true to the models (art 6.5). Ruling 2: a tree goes only where
-    # its trunk stands in a lane, within 2 m of a spot or in a wall (the forest is the Deep Wood's shade): the root
-    # hollows' casters clear no trees
+    def add(x, y, r, bank=3.0, glade=0.0):
+        if _river_dist(river, x, y) < river["width"] / 2 + bank or any(
+                math.hypot(x - a, y - b) < q - glade for a, b, q in open_):
+            return
+        canopy.append([round(x, 1), round(y, 1), r])
+
+    for k in range(24):  # the ring closes up to the river bank and the berry bushes (they sit at the forest edge)
+        x, y = _bearing_pt(vx, vy, 15.0 * k + 7.5, 29.0)
+        add(x, y, 4.5, bank=1.0, glade=2.5)
+    step = 7.0
+    for gi in range(-6, 20):
+        for gj in range(-6, 20):
+            x, y = B + gi * step + (step / 2 if gj % 2 else 0), B + gj * step
+            if not (B - 38 <= x <= B + P + 38 and B - 38 <= y <= B + P + 38):
+                continue
+            if math.hypot(x - vx, y - vy) < 33.5:
+                continue
+            add(x, y, 4.8)
+    for w in wood:
+        canopy.append([round(w[0], 1), round(w[1], 1), 4.0])
+
+    heights = _vale_heights(world, 256, (vx, vy), towers, river, play)
     nests = nest_occluders(areas)
     occ += [o for o in nests if o.get("model") != "deepwood"]  # the Crypt's walls, the Hollow's rocks: no tree inside
     trees = _scatter_trees(canopy, river, occ, play, world, seed=1716, keep=lambda x, y: tree_kept(areas, x, y))
     occ += [o for o in nests if o.get("model") == "deepwood"]
     hero = [[round(vx + 6 * math.cos(2 * math.pi * k / 6), 1), round(vy + 6 * math.sin(2 * math.pi * k / 6), 1)]
             for k in range(6)]
-    return {
-        "id": "fang-vale", "format": 1, "name": "Fang Vale",
-        "world": [world, world], "play": play, "cell": 2.0,
+    cx = lambda aid: [round(sum(s[c] for s in next(a for a in areas if a["id"] == aid)["spots"]) / 3, 1) for c in "xy"]
+    zones = [{"kind": "clearing", "x": vx, "y": vy, "r": RULES["clear_r"]},
+             {"kind": "riverbank", "x": vx, "y": B + 4.0, "r": 14.0},
+             {"kind": "quarry", "x": quarry[0], "y": quarry[1], "r": 9.0},
+             {"kind": "hollow", "x": cx("A")[0], "y": cx("A")[1], "r": 14.0},
+             {"kind": "crypt", "x": cx("B")[0], "y": cx("B")[1], "r": 12.0},
+             {"kind": "deepwood", "x": cx("C")[0], "y": cx("C")[1], "r": 20.0}]
+    # paths (FM4, art 13.2): trodden ways from the village edge to the water, the quarry and the three nest areas
+    paths = [
+        {"w": 2.0, "pts": [L(45, 8), L(45, 3)]},
+        {"w": 2.0, "pts": [L(66, 28), L(76, 30), L(80, 30)]},
+        {"w": 2.0, "pts": [L(24, 28), L(16, 27), L(12, 25)]},
+        {"w": 2.0, "pts": [L(60, 44), L(68, 48), L(76, 51)]},
+        {"w": 2.0, "pts": [L(42, 50), L(38, 62), L(36, 74), L(38, 79)]},
+    ]
+    m = {
+        "id": "fang-vale", "format": 2, "name": "Fang Vale",
+        "world": [world, world], "play": play, "cell": 2.0, "cam": dict(CAM, aspect_max=round(ASPECT_MAX, 4)),
         "height": {"n": 256, "step": 0.1, "data": heights},
         "village": {"x": vx, "y": vy, "storehouse": store},
         "spawns": {"heroes": hero, "villagers": [store]},
@@ -390,11 +545,17 @@ def _build_vale():
         "dens": dens,
         "nest_areas": areas,
         "zones": zones,
+        "paths": paths,
+        "scenery_table": scenery_table_json(),
+        "scenery": [],
     }
+    m["scenery"] = _scatter_props(m, seed=2026)
+    return m
 
 
-def _vale_heights(world, n, village, towers, river):
-    """1 byte per 0.1 m: gentle rolling ground (~4 m), flat village, two tower hills (+4.5 m), a river bed."""
+def _vale_heights(world, n, village, towers, river, play):
+    """1 byte per 0.1 m: gentle rolling ground (~2 m), flat village, two tower hills (+4.5 m), a river bed, and low hills
+    rising at the world's edge (past the camera's reach)."""
     sp = world / (n - 1)
     out = []
     vx, vy = village
@@ -402,19 +563,19 @@ def _vale_heights(world, n, village, towers, river):
         y = j * sp
         for i in range(n):
             x = i * sp
-            h = 4.0 + 0.8 * math.sin(x / 41.0) * math.cos(y / 53.0) + 0.6 * math.sin((x + y) / 67.0)
+            h = 4.0 + 0.6 * math.sin(x / 19.0) * math.cos(y / 23.0) + 0.4 * math.sin((x + y) / 31.0)
             dv = math.hypot(x - vx, y - vy)
-            if dv < 60:  # flatten the clearing
-                w = max(0.0, (dv - 40) / 20)
+            if dv < 34:  # flatten the clearing
+                w = max(0.0, (dv - 24) / 10)
                 h = 4.0 * (1 - w) + h * w
             for tx, ty in towers:
-                h += 4.5 * math.exp(-((x - tx) ** 2 + (y - ty) ** 2) / (2 * 7.0 ** 2))
+                h += 4.5 * math.exp(-((x - tx) ** 2 + (y - ty) ** 2) / (2 * 6.0 ** 2))
             dr = _river_dist(river, x, y)
-            if dr < river["width"] / 2 + 6:
-                h -= 1.6 * (1 - max(0.0, dr - river["width"] / 2) / 6)
-            if x < 60 or x > world - 60 or y < 60 or y > world - 60:  # far hills frame the landscape buffer
-                edge = min(x, world - x, y, world - y)
-                h += (60 - edge) * 0.12
+            if dr < river["width"] / 2 + 4:
+                h -= 1.6 * (1 - max(0.0, dr - river["width"] / 2) / 4)
+            edge = min(x, world - x, y, world - y)
+            if edge < 12:  # far hills frame the border
+                h += (12 - edge) * 0.15
             out.append(max(0, min(255, round(h / 0.1))))
     return out
 
@@ -448,8 +609,6 @@ def _scatter_trees(canopy, river, occ, play, world, seed, keep=None):
     return trees
 
 
-MAPS = {"fang-vale": _build_vale()}
-DEFAULT_MAP = "fang-vale"
 
 
 # --- heights (cto H1) ------------------------------------------------------------------------------------------------
@@ -548,6 +707,15 @@ class NavGrid:
                 continue
             for k in self._cells_in_rect(o["x0"], o["y0"], o["x1"], o["y1"]):
                 self.walk[k] = 0
+        # scenery props (FM5): the blocking kinds (stump, log, fence, cart, woodpile, stakes) close the cells their
+        # footprint + a body covers; the rest (grass, fern, litter, small rocks, outcrops, bushes) are walked through
+        self.prop_cells = set()
+        for p in m.get("scenery", ()):
+            if SCENERY[p[0]]["blocks_walk"]:
+                for k in prop_cells(self, p):
+                    if not self.water[k]:
+                        self.walk[k] = 0
+                        self.prop_cells.add(k)
         self._mark_slopes(m)
         self.static_walk = bytes(self.walk)
 
@@ -655,6 +823,44 @@ class NavGrid:
                 push(heap, (nd, nk))
         return dist
 
+    def astar(self, a, b):
+        """(path length m, [cells]) of the shortest 16-neighbour walk from cell a to cell b (Euclidean heuristic: the
+        same lengths as `dijkstra`, a few hundred cells expanded for an edge-to-edge crossing); (inf, []) if none."""
+        w, h, c = self.w, self.h, self.cell
+        walk = self.walk
+        if a < 0 or b < 0 or not walk[a] or not walk[b]:
+            return math.inf, []
+        bj, bi = divmod(b, w)
+        moves = [(dx, dy, c * L, via) for dx, dy, L, via in _MOVES]
+        g = {a: 0.0}
+        came = {a: -1}
+        aj, ai = divmod(a, w)
+        heap = [(c * math.hypot(ai - bi, aj - bj), 0.0, a)]
+        while heap:
+            _f, d, k = heapq.heappop(heap)
+            if k == b:
+                out = [k]
+                while came[out[-1]] >= 0:
+                    out.append(came[out[-1]])
+                return d, out[::-1]
+            if d > g[k]:
+                continue
+            j, i = divmod(k, w)
+            for dx, dy, L, via in moves:
+                ni, nj = i + dx, j + dy
+                if ni < 0 or nj < 0 or ni >= w or nj >= h:
+                    continue
+                nk = nj * w + ni
+                nd = d + L
+                if not walk[nk] or nd >= g.get(nk, math.inf):
+                    continue
+                if via and not all(walk[(j + vy) * w + i + vx] for vx, vy in via):
+                    continue
+                g[nk] = nd
+                came[nk] = k
+                heapq.heappush(heap, (nd + c * math.hypot(ni - bi, nj - bj), nd, nk))
+        return math.inf, []
+
     def cells_near(self, x, y, r):
         """Walkable cells within r of x, y (at least the nearest walkable cell within r + 2 cells)."""
         out = []
@@ -665,26 +871,37 @@ class NavGrid:
                 out.append(k)
         return out
 
-    def sun_gaps(self, rect, shade):
-        """The sunlit gaps between shade patches inside `rect` (x0, y0, x1, y1) for one shade layer (`shade[k]` 1 =
-        shaded, fang_shade.Shade.layer): a multi-source sweep from every walkable shade cell over walkable sunlit cells
-        (8 neighbours). Returns (comp, edges): comp[k] = the shade patch id of a walkable shade cell; edges =
-        {(a, b): metres of sun on the shortest crossing from patch a to b}."""
+    def sun_adjacency(self, rect):
+        """The walkable cells inside `rect` and their 8-neighbours (no corner cutting), built once per area and reused
+        for every bucket (cto FM6: the validator's cost). ([cells], {k: [(nk, metres)]})"""
         cells = [k for k in self._cells_in_rect(*rect) if self.walk[k]]
         inside = set(cells)
-        comp = {}
         w = self.w
-        n_comp = 0
         nb8 = [(dx, dy, math.hypot(dx, dy) * self.cell) for dx, dy, _, _ in _MOVES[:8]]
-
-        def neighbours(k):
+        adj = {}
+        for k in cells:
             j, i = divmod(k, w)
+            row = []
             for dx, dy, L in nb8:
                 nk = (j + dy) * w + i + dx
                 if 0 <= i + dx < w and nk in inside:
                     if dx and dy and not (self.walk[j * w + i + dx] and self.walk[(j + dy) * w + i]):
                         continue
-                    yield nk, L
+                    row.append((nk, L))
+            adj[k] = row
+        return cells, adj
+
+    def sun_gaps(self, rect, shade, adjacency=None):
+        """The sunlit gaps between shade patches inside `rect` (x0, y0, x1, y1) for one shade layer (`shade[k]` 1 =
+        shaded, fang_shade.Shade.layer): a multi-source sweep from every walkable shade cell over walkable sunlit cells
+        (8 neighbours). Returns (comp, edges): comp[k] = the shade patch id of a walkable shade cell; edges =
+        {(a, b): metres of sun on the shortest crossing from patch a to b}. `adjacency`: sun_adjacency(rect), reused."""
+        cells, adj = adjacency or self.sun_adjacency(rect)
+        comp = {}
+        n_comp = 0
+
+        def neighbours(k):
+            return adj[k]
 
         for k in cells:  # shade patches: 8-connected walkable shade cells
             if shade[k] and k not in comp:
@@ -725,6 +942,190 @@ class NavGrid:
 
 def build_nav(m):
     return NavGrid(m)
+
+
+# --- verbs, paths and density (step 5 brief item 2, cto FM3 / FM4) --------------------------------------------------
+def shore_cells(nav):
+    """Walkable cells next to water (the water edge verb)."""
+    n = nav.w * nav.h
+    return [k for k in range(n) if nav.walk[k] and any(
+        0 <= k + o < n and nav.water[k + o] and (o in (nav.w, -nav.w) or (k + o) // nav.w == k // nav.w)
+        for o in (1, -1, nav.w, -nav.w))]
+
+
+def village_cells(nav, m):
+    """The village build ground: cells within clear_r of the village centre."""
+    vx, vy = m["village"]["x"], m["village"]["y"]
+    r = RULES["clear_r"]
+    return {k for k in nav._cells_in_rect(vx - r, vy - r, vx + r, vy + r)
+            if math.hypot(nav.center(k)[0] - vx, nav.center(k)[1] - vy) <= r}
+
+
+def path_cells(nav, m):
+    """Cells whose centre lies on a map path (w wide)."""
+    out = set()
+    for pth in m.get("paths", ()):
+        half = pth["w"] / 2
+        for a, b in zip(pth["pts"], pth["pts"][1:]):
+            for k in nav._cells_in_rect(min(a[0], b[0]) - half, min(a[1], b[1]) - half, max(a[0], b[0]) + half,
+                                        max(a[1], b[1]) + half):
+                if _seg_dist(*nav.center(k), *a, *b) <= half:
+                    out.add(k)
+    return out
+
+
+def verb_cells(nav, m, permanent=False):
+    """Brief item 2: the cells where you can act. Wood nodes (never run out), stone faces, the water edge, dens, nest
+    spots, the storehouse and the village build ground always; berry bushes (refill at dawn) and herd zones (can be
+    hunted out) unless `permanent` (FM3's run with every depleting node removed)."""
+    out = set(shore_cells(nav)) | {k for k in village_cells(nav, m) if nav.walk[k]}
+    out.update(nav.cells_near(*m["village"]["storehouse"], 2.0))
+    for r in m["resources"]:
+        if r["kind"] == "berries":
+            if not permanent:
+                for b in r["bushes"]:
+                    out.update(nav.cells_near(b[0], b[1], 1.0))
+        else:
+            out.update(nav.cells_near(r["x"], r["y"], r.get("r", 0)))
+    if not permanent:
+        for hd in m["herds"]:
+            out.update(nav.cells_near(hd["x"], hd["y"], hd.get("r", 0)))
+    for d in m["dens"]:
+        out.update(nav.cells_near(d["x"], d["y"], 4.0))
+    for a in m["nest_areas"]:
+        for s in a["spots"]:
+            out.update(nav.cells_near(s["x"], s["y"], 2.0))
+    return {k for k in out if nav.walk[k]}
+
+
+def use_points(m):
+    """The verb objects' use points (art 13.3: nothing taller than 1.2 m within 1.5 m): nodes, bushes, spots, store."""
+    pts = [tuple(m["village"]["storehouse"])]
+    for r in m["resources"]:
+        pts += [tuple(b) for b in r.get("bushes", ())] or [(r["x"], r["y"])]
+    pts += [(s["x"], s["y"]) for a in m["nest_areas"] for s in a["spots"]]
+    pts += [(d["x"], d["y"]) for d in m["dens"]]
+    return pts
+
+
+def object_cells(nav, m):
+    """Cells holding a scenery object (FM4): a tree trunk, a prop, a boulder / ruin / nest wall."""
+    out = set()
+    for t in m["trees"]:
+        out.add(nav.cell_of(t[0], t[1]))
+    for p in m.get("scenery", ()):
+        out.add(nav.cell_of(p[1], p[2]))
+    for i, o in enumerate(m["occluders"]):
+        if o["kind"] == "root" and o["z0"] >= HEADROOM:
+            continue
+        out.update(nav._cells_in_rect(o["x0"], o["y0"], o["x1"], o["y1"]))
+        out.add(nav.cell_of((o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2))
+    out |= nav.prop_cells | nav.rock_cells
+    out.discard(-1)
+    return out
+
+
+def density_gaps(nav, m, objects=None, verbs=None, skip=None):
+    """FM4: every all-walkable 6 x 6 m window (3 x 3 nav cells) outside the village ground and the paths with no
+    scenery object and no verb cell in it, as its lower-left cell."""
+    n = int(round(RULES["density_m"] / nav.cell))
+    objects = object_cells(nav, m) if objects is None else objects
+    verbs = verb_cells(nav, m) if verbs is None else verbs
+    skip = (village_cells(nav, m) | path_cells(nav, m)) if skip is None else skip
+    full = objects | verbs
+    gaps = []
+    for j in range(nav.h - n + 1):
+        for i in range(nav.w - n + 1):
+            cells = [(j + dj) * nav.w + i + di for dj in range(n) for di in range(n)]
+            if any(not nav.walk[k] or k in skip for k in cells):
+                continue
+            if not any(k in full for k in cells):
+                gaps.append(j * nav.w + i)
+    return gaps
+
+
+PROP_MIX = {  # prop groups (art 13.3): weights by ground
+    "forest": {"fern": 3, "litter": 2, "stump": 1.2, "log": 0.6, "rocks_small": 1.2, "bush": 1, "grass": 0.8},
+    "open": {"grass": 3, "rocks_small": 1.5, "bush": 1.2, "fern": 0.8, "stump": 0.6, "outcrop": 0.4, "litter": 0.5},
+}
+
+
+def _scatter_props(m, seed):
+    """Prop groups (art 13.3, FM4): clusters of 2-6 mixed kinds, seeded yaw / scale; a floor lattice (~9 m) for the
+    look, then one group in every 6 x 6 m window still bare. Nothing in a nest lane, on a path or on the village
+    ground; blocking kinds keep 3 m from every verb use point; bushes stay under 1.2 m within 1.5 m of one."""
+    rng = random.Random(seed)
+    nav = NavGrid(m)
+    verbs = verb_cells(nav, m)
+    vil, pth = village_cells(nav, m), path_cells(nav, m)
+    skip = vil | pth
+    lanes = list(nest_lanes(m["nest_areas"]).values())
+    uses = use_points(m)
+    objects = object_cells(nav, m)
+    props = []
+
+    def near_use(x, y, r):
+        return any((x - ux) ** 2 + (y - uy) ** 2 < r * r for ux, uy in uses)
+
+    def in_lane(x, y, pad):
+        return any(x0 - pad <= x <= x1 + pad and y0 - pad <= y <= y1 + pad for x0, y0, x1, y1 in lanes)
+
+    def group(x, y):
+        k0 = nav.cell_of(x, y)
+        mix = PROP_MIX["forest" if k0 >= 0 and nav.canopy[k0] else "open"]
+        kinds, weights = list(mix), list(mix.values())
+        blockers = 0
+        for _ in range(rng.randint(2, 6)):
+            kind = rng.choices(kinds, weights)[0]
+            px, py = x + rng.uniform(-1.8, 1.8), y + rng.uniform(-1.8, 1.8)
+            yaw, s = rng.uniform(0, 360), rng.uniform(0.85, 1.15)
+            k = nav.cell_of(px, py)
+            if k < 0 or not nav.walk[k] or k in skip or in_lane(px, py, 1.0):
+                continue
+            row = SCENERY[kind]
+            if row["blocks_walk"]:
+                p = [kind, px, py, yaw, s]
+                cells = prop_cells(nav, p)
+                if blockers or near_use(px, py, 3.0) or in_lane(px, py, 3.0) or any(
+                        c in skip or c in verbs or not nav.walk[c] for c in cells):
+                    kind = "fern"
+                else:
+                    blockers += 1
+            if kind == "bush" and near_use(px, py, TALL_CLEAR_M + SCENERY["bush"]["r"]):
+                s = min(s, 1.0)  # 1.1 m: under the 1.2 m rule
+            p = [kind, round(px, 2), round(py, 2), int(round(yaw)) % 360, round(s, 2)]
+            props.append(p)
+            objects.add(k)
+
+    x0, y0, x1, y1 = m["play"]
+    for gx in range(int(x0) + 4, int(x1), 9):
+        for gy in range(int(y0) + 4, int(y1), 9):
+            x, y = gx + rng.uniform(-2.5, 2.5), gy + rng.uniform(-2.5, 2.5)
+            k = nav.cell_of(x, y)
+            if k >= 0 and nav.walk[k] and k not in skip and k not in verbs and not in_lane(x, y, 1.0):
+                group(x, y)
+    n = int(round(RULES["density_m"] / nav.cell))
+    for _pass in range(3):
+        gaps = density_gaps(nav, {**m, "scenery": props}, objects=objects, verbs=verbs, skip=skip)
+        if not gaps:
+            break
+        for g in gaps:
+            j, i = divmod(g, nav.w)
+            cells = [(j + dj) * nav.w + i + di for dj in range(n) for di in range(n)]
+            if any(c in objects for c in cells):
+                continue  # filled by a group placed for an earlier window this pass
+            cx, cy = nav.center((j + 1) * nav.w + i + 1)
+            before = len(props)
+            group(cx, cy)
+            if len(props) == before or not any(c in objects for c in cells):  # all skipped: one grass tuft, centred
+                props.append(["grass", cx, cy, rng.randrange(360), round(rng.uniform(0.85, 1.15), 2)])
+                objects.add(nav.cell_of(cx, cy))
+    return props
+
+
+MAPS = {"fang-vale": _build_vale()}
+DEFAULT_MAP = "fang-vale"
+
 
 
 # --- shade at every bucket (cto SH10) ---------------------------------------------------------------------------------
@@ -768,11 +1169,12 @@ def area_shade(nav, layers, a, tier, row, err):
             max(s["x"] for s in a["spots"]) + pad, max(s["y"] for s in a["spots"]) + pad)
     cells = [nav.cell_of(s["x"], s["y"]) for s in a["spots"]]
     worst, worst_b, sunlit, split = 0.0, None, [], []
+    adjacency = nav.sun_adjacency(rect)
     for b, shade in layers.items():
         for s, k in zip(a["spots"], cells):
             if k >= 0 and not shade[k]:
                 sunlit.append((b, s["x"], s["y"]))
-        comp, gaps = nav.sun_gaps(rect, shade)
+        comp, gaps = nav.sun_gaps(rect, shade, adjacency)
         sc = [comp.get(k) for k in cells]
         if None in sc:
             continue  # a sunlit spot: reported above
@@ -829,8 +1231,15 @@ def _schema(m, err):
         return False
     world = m["world"]
     px0, py0, px1, py1 = m["play"]
-    if min(world) < RULES["world_min_m"]:
-        err.append(f"M1 world {world} smaller than {RULES['world_min_m']} m")
+    # FM1: the play side, the border from the camera (the world edge never shows), the heightfield spacing
+    side = min(px1 - px0, py1 - py0)
+    lo_p, hi_p = RULES["play_m"]
+    if not lo_p <= side <= hi_p or abs((px1 - px0) - (py1 - py0)) > 1e-6:
+        err.append(f"FM1 play {px1 - px0} x {py1 - py0} m outside {lo_p}-{hi_p} m square")
+    need = cam_reach(m.get("cam", CAM)) + RULES["border_pad_m"]
+    border = min(px0, py0, world[0] - px1, world[1] - py1)
+    if border < need - 1e-6:
+        err.append(f"FM1 border {border} m < camera reach + {RULES['border_pad_m']} m = {need:.1f} m")
     if not (0 <= px0 < px1 <= world[0] and 0 <= py0 < py1 <= world[1]):
         err.append("M1 play rectangle outside the world")
     hf = m["height"]
@@ -839,6 +1248,8 @@ def _schema(m, err):
         err.append(f"M1 heightfield must be n x n with n <= {RULES['height_n_max']}")
     elif any(not isinstance(v, int) or not 0 <= v <= 255 for v in hf["data"]):
         err.append("M1 heightfield values must be ints 0-255")
+    elif world[0] / (n - 1) > RULES["height_spacing_max"]:
+        err.append(f"FM1 heightfield spacing {world[0] / (n - 1):.2f} m > {RULES['height_spacing_max']} m")
 
     def in_play(x, y, what):
         if not (px0 <= x < px1 and py0 <= y < py1):
@@ -848,6 +1259,11 @@ def _schema(m, err):
         if not (0 <= x < world[0] and 0 <= y < world[1]):
             err.append(f"M1 {what} at ({x}, {y}) outside the world")
 
+    for p in m.get("scenery", ()):
+        if not (isinstance(p, list) and len(p) == 5 and p[0] in SCENERY):
+            err.append(f"FM5 scenery entry {p} is not [kind, x, y, yaw, scale] of a table kind")
+            break
+        in_play(p[1], p[2], f"{p[0]} prop")
     v = m["village"]
     in_play(v["x"], v["y"], "village")
     in_play(*v["storehouse"], "storehouse")
@@ -940,6 +1356,187 @@ def _clearance(i, o, rect):
     if any(((px - ex) / rx) ** 2 + ((py - ey) / ry) ** 2 <= 1.0 for px, py in ((x0, y0), (x0, y1), (x1, y0), (x1, y1))):
         return 0.0
     return min(to_rect(ex + rx * math.cos(a), ey + ry * math.sin(a)) for a in (k * math.pi / 90 for k in range(180)))
+
+
+def _pct(vals, q):
+    vals = sorted(vals)
+    return vals[min(len(vals) - 1, int(q * (len(vals) - 1) + 0.5))] if vals else math.inf
+
+
+def crossings(nav, dist):
+    """FM2: for every play column (S-N) and row (W-E), the shortest walk between its outermost walkable cells on
+    opposite edges (reachable from the village; the water row is not ground). {dir: [(length m, [cells])]}"""
+    out = {"S-N": [], "W-E": []}
+    for i in range(nav.w):
+        col = [j * nav.w + i for j in range(nav.h) if nav.walk[j * nav.w + i] and dist[j * nav.w + i] < math.inf]
+        if len(col) > 1:
+            out["S-N"].append(nav.astar(col[0], col[-1]))
+    for j in range(nav.h):
+        row = [j * nav.w + i for i in range(nav.w) if nav.walk[j * nav.w + i] and dist[j * nav.w + i] < math.inf]
+        if len(row) > 1:
+            out["W-E"].append(nav.astar(row[0], row[-1]))
+    return out
+
+
+def multi_dijkstra(nav, sources):
+    return nav.dijkstra(sorted(sources))
+
+
+def shade_link_spots(nav, m, layers):
+    """N9 (brief item 6): the spots with a 0-sun path at every bucket to a spot in another area: per bucket, 8-connected
+    patches of walkable shade (no corner cutting); a spot counts at a bucket when its patch holds another area's spot.
+    {spot id: buckets where it is cut off}"""
+    w, h = nav.w, nav.h
+    spots = [(a["id"], s, nav.cell_of(s["x"], s["y"])) for a in m["nest_areas"] for s in a["spots"]]
+    cut = {spot_id(aid, s): [] for aid, s, _k in spots}
+    nb = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
+    walk = nav.walk
+    for b, shade in layers.items():
+        comp = [-1] * (w * h)
+        n = 0
+        for aid, s, k0 in spots:
+            if k0 < 0 or comp[k0] >= 0 or not (walk[k0] and shade[k0]):
+                continue
+            comp[k0] = n
+            stack = [k0]
+            while stack:
+                k = stack.pop()
+                j, i = divmod(k, w)
+                for dx, dy in nb:
+                    ni, nj = i + dx, j + dy
+                    if not (0 <= ni < w and 0 <= nj < h):
+                        continue
+                    nk = nj * w + ni
+                    if comp[nk] >= 0 or not (walk[nk] and shade[nk]):
+                        continue
+                    if dx and dy and not (walk[j * w + ni] and shade[j * w + ni] and walk[nj * w + i] and shade[nj * w + i]):
+                        continue
+                    comp[nk] = n
+                    stack.append(nk)
+            n += 1
+        areas_in = collections.defaultdict(set)
+        for aid, s, k0 in spots:
+            if k0 >= 0 and comp[k0] >= 0:
+                areas_in[comp[k0]].add(aid)
+        for aid, s, k0 in spots:
+            if k0 < 0 or comp[k0] < 0 or len(areas_in[comp[k0]] - {aid}) == 0:
+                cut[spot_id(aid, s)].append(b)
+    return cut
+
+
+def find_estimate(nav, m, dist):
+    """N9: a no-clue find by one hero: the shortest walk village -> the 3 areas (each area's spots in a row) + a search
+    (RADII search_s) at each of the 9 spots; the expected find is 2/3 of the tour. (walk m, tour s, find s, find day)"""
+    areas = m["nest_areas"]
+    cells = {a["id"]: [nav.cell_of(s["x"], s["y"]) for s in a["spots"]] for a in areas}
+    inner = {a["id"]: sum(math.hypot(p["x"] - q["x"], p["y"] - q["y"]) for p, q in zip(a["spots"], a["spots"][1:]))
+             for a in areas}
+    between = {}
+    for a in areas:
+        d = nav.dijkstra(cells[a["id"]])
+        for b in areas:
+            between[(a["id"], b["id"])] = min(d[k] for k in cells[b["id"]])
+    best = math.inf
+    for order in itertools.permutations([a["id"] for a in areas]):
+        walk = min(dist[k] for k in cells[order[0]]) + sum(between[(p, q)] for p, q in zip(order, order[1:]))
+        best = min(best, walk + sum(inner.values()))
+    n = sum(len(a["spots"]) for a in areas)
+    tour = best / WALK_SPEED + n * RADII["search_s"]
+    find = tour * 2 / 3
+    return round(best, 1), round(tour, 1), round(find, 1), round(find / DAY_S, 3)
+
+
+def lit_share(m, s0=S0_MAX):
+    """Brief item 4: the 6v6 lit village (the enclosure r + 8 m, the ring torches' reach, the brazier inside it) as a
+    share of the play area (0.5 m samples)."""
+    vx, vy = m["village"]["x"], m["village"]["y"]
+    r = enclosure_r(s0) + LIT_PAD_M
+    x0, y0, x1, y1 = m["play"]
+    lit = tot = 0
+    y = y0 + 0.25
+    while y < y1:
+        x = x0 + 0.25
+        while x < x1:
+            tot += 1
+            lit += (x - vx) ** 2 + (y - vy) ** 2 <= r * r
+            x += 0.5
+        y += 0.5
+    return lit / tot
+
+
+def small_map_checks(m, nav, dist, layers, err, rep):
+    # FM2 crossings (Normal; the seconds scale with f at Slow / Fast, M3)
+    cr = crossings(nav, dist)
+    rep["crossings"] = {}
+    for d, rows in cr.items():
+        ts = [walk_s(L) for L, _p in rows]
+        row = {"n": len(ts), "median_s": round(_pct(ts, 0.5), 2), "max_s": round(max(ts, default=math.inf), 2),
+               "min_s": round(min(ts, default=math.inf), 2)}
+        row["speeds"] = {sp: {"median_s": round(row["median_s"] * f, 2), "max_s": round(row["max_s"] * f, 2)}
+                         for sp, f in SPEEDS.items()}
+        rep["crossings"][d] = row
+        if row["median_s"] > RULES["cross_median_s"] + 1e-6 or row["max_s"] > RULES["cross_max_s"] + 1e-6:
+            err.append(f"FM2 {d} crossings median {row['median_s']} s / max {row['max_s']} s over "
+                       f"{RULES['cross_median_s']} / {RULES['cross_max_s']} s")
+    # FM3 verb reach, with and without the depleting verbs (berries, herds)
+    reach_rows = {}
+    walkable = [k for k in range(nav.w * nav.h) if nav.walk[k] and dist[k] < math.inf]
+    vd_all = None
+    for name, permanent in (("all", False), ("permanent", True)):
+        vd = multi_dijkstra(nav, verb_cells(nav, m, permanent))
+        if not permanent:
+            vd_all = vd
+        ts = [walk_s(vd[k]) for k in walkable]
+        reach_rows[name] = {"max_s": round(max(ts), 2), "median_s": round(_pct(ts, 0.5), 2), "p90_s": round(_pct(ts, 0.9), 2)}
+        if reach_rows[name]["max_s"] > RULES["verb_max_s"] + 1e-6 or reach_rows[name]["median_s"] > RULES["verb_median_s"] + 1e-6:
+            worst = max(walkable, key=lambda k: vd[k])
+            err.append(f"FM3 verb reach ({name}) max {reach_rows[name]['max_s']} s / median {reach_rows[name]['median_s']} s "
+                       f"over {RULES['verb_max_s']} / {RULES['verb_median_s']} s (worst at {nav.center(worst)})")
+    rep["verb_reach"] = reach_rows
+    # path rule: on every crossing a verb within 6 m of the walker, the longest stretch without one <= 15 m
+    longest, at = 0.0, None
+    near = RULES["path_verb_m"]
+    for rows in cr.values():
+        for _L, path in rows:
+            run = 0.0
+            for a, b in zip(path, path[1:]):
+                (ax, ay), (bx, by) = nav.center(a), nav.center(b)
+                run = 0.0 if vd_all[b] <= near else run + math.hypot(bx - ax, by - ay)
+                if run > longest:
+                    longest, at = run, (bx, by)
+    rep["path_gap_s"] = round(walk_s(longest), 2)
+    if longest > RULES["path_gap_s"] * WALK_SPEED + 1e-6:
+        err.append(f"brief: a crossing walks {longest:.1f} m without a verb within {near} m (at {at})")
+    # FM4 density
+    gaps = density_gaps(nav, m)
+    rep["density_gaps"] = len(gaps)
+    if gaps:
+        err.append(f"FM4 {len(gaps)} bare 6 x 6 m windows, first at {nav.center(gaps[0])}")
+    # art 13.3: nothing taller than 1.2 m within 1.5 m of a verb's use point (props; bushes by scale)
+    uses = use_points(m)
+    for p in m.get("scenery", ()):
+        row = SCENERY[p[0]]
+        if row["h"] * p[4] > TALL_M and any(math.hypot(p[1] - ux, p[2] - uy) < TALL_CLEAR_M + row["r"] * p[4] for ux, uy in uses):
+            err.append(f"art 13.3: {p[0]} {row['h'] * p[4]:.2f} m tall within {TALL_CLEAR_M} m of a verb at ({p[1]}, {p[2]})")
+            break
+    # brief item 4: the lit village share
+    rep["lit_share_6v6"] = round(lit_share(m), 4)
+    rep["lit_share_1v1"] = round(lit_share(m, 8), 4)
+    if rep["lit_share_6v6"] > RULES["lit_share_max"] + 1e-9:
+        err.append(f"brief: the 6v6 lit village is {rep['lit_share_6v6']:.1%} of the play area > {RULES['lit_share_max']:.0%}")
+    # N9: shade links between areas and the no-clue find estimate
+    cut = shade_link_spots(nav, m, layers)
+    linked = [sid for sid, bs in cut.items() if not bs]
+    rep["shade_links"] = {"linked": sorted(linked), "cut_buckets": {sid: len(bs) for sid, bs in cut.items() if bs}}
+    if len(layers) == 72 and len(linked) < RULES["shade_link_spots"]:
+        err.append(f"N9: {len(linked)} of {len(cut)} spots have a 0-sun path to another area at every bucket "
+                   f"(need {RULES['shade_link_spots']})")
+    walk_m, tour_s, find_s, find_day = find_estimate(nav, m, dist)
+    rep["find"] = {"walk_m": walk_m, "tour_s": tour_s, "find_s": find_s, "find_day": find_day}
+    lo, hi = RULES["find_day"]
+    if not lo <= find_day <= hi:
+        err.append(f"N9: a no-clue find takes {find_day} day (outside {lo}-{hi})")
+    rep["scenery"] = {"props": len(m.get("scenery", ())), "blocking_cells": len(nav.prop_cells)}
 
 
 def validate(m, buckets=None):
@@ -1038,6 +1635,7 @@ def validate(m, buckets=None):
     # resources
     res = m["resources"]
     rep["resources"] = []
+    dark = RULES["dark_m"]
     for kind, key in (("wood", "wood_s"), ("stone", "quarry_s"), ("berries", "berry_s")):
         nodes = [r for r in res if r["kind"] == kind]
         rows = []
@@ -1046,11 +1644,34 @@ def validate(m, buckets=None):
             if pm == math.inf:
                 err.append(f"M2 {kind} node at ({r['x']}, {r['y']}) unreachable")
                 continue
-            rows.append({"kind": kind, "path_m": round(pm, 1), "s": band(f"{kind} node", pm, RULES[key]),
+            # wood: the band holds for the nearest node only (a node at every tree group); stone: the quarry in its
+            # band, the small faces (face: true) only "none under 10 s"
+            banded = kind == "berries" or (kind == "stone" and not r.get("face"))
+            rows.append({"kind": kind, "path_m": round(pm, 1), "face": bool(r.get("face")),
+                         "s": band(f"{kind} node", pm, RULES[key]) if banded else
+                         {sp: round(walk_s(pm, sp), 1) for sp in SPEEDS},
+                         "centre_m": round(math.hypot(r["x"] - vx, r["y"] - vy), 1),
                          "from_store_m": round(min((sall[k] for k in nav.cells_near(r["x"], r["y"], r.get("r", 0))),
                                                    default=math.inf), 1)})
         if not rows:
             err.append(f"brief: no reachable {kind} node")
+        elif kind == "wood":
+            near_w = min(rows, key=lambda q: q["path_m"])
+            near_w["nearest"] = True
+            band("nearest wood node", near_w["path_m"], RULES[key])
+            if not any(q["centre_m"] >= dark for q in rows):
+                err.append(f"N10 V1: no wood node in the dark (>= {dark:.1f} m from the village centre)")
+        elif kind == "stone":
+            quarries = [q for q in rows if not q["face"]]
+            if len(quarries) != 1:
+                err.append(f"brief: {len(quarries)} quarries (need exactly 1)")
+            if len(rows) > RULES["stone_faces_max"]:
+                err.append(f"brief: {len(rows)} stone faces > {RULES['stone_faces_max']}")
+            for q in rows:
+                if q["path_m"] < RULES["stone_min_s"] * WALK_SPEED - 1e-6:
+                    err.append(f"N10 V2: a stone face {q['path_m']} m from the village (< {RULES['stone_min_s']} s)")
+            if any(q["centre_m"] < dark for q in quarries):
+                err.append(f"N10 V1: the quarry is not in the dark (>= {dark:.1f} m from the village centre)")
         rep["resources"] += rows
     patches = [r for r in res if r["kind"] == "berries"]
     lo_p, hi_p = RULES["berry_patches"]
@@ -1089,23 +1710,18 @@ def validate(m, buckets=None):
             if k < 0:
                 continue
             pm = dist[k]
-            row["spots"].append({"path_m": round(pm, 1),
+            straight = math.hypot(s["x"] - vx, s["y"] - vy)
+            row["spots"].append({"path_m": round(pm, 1), "centre_m": round(straight, 1),
                                  "s": band(f"village -> nest {a['id']}", pm, tier["band_s"]) if pm < math.inf else None})
-            if pm < math.inf:  # owner Q11: 10-30% of the day at every speed
-                for sp in SPEEDS:
-                    share = walk_s(pm, sp) / day_s(sp)
-                    lo_s, hi_s = RULES["settlement_share"]
-                    if not lo_s <= share <= hi_s:
-                        err.append(f"M3 nest {a['id']} share {share:.2f} of the day at {sp}")
-                row["share_of_day"] = round(walk_s(pm) / DAY_S, 3)
+            if straight < RULES["lit_r_max"] + RULES["nest_lit_clear_m"]:  # the vampire wakes in the dark (item 3)
+                err.append(f"brief: nest spot {a['id']} ({s['x']}, {s['y']}) {straight:.1f} m from the village centre "
+                           f"< lit radius {RULES['lit_r_max']} + {RULES['nest_lit_clear_m']} m")
         cx = sum(s["x"] for s in a["spots"]) / len(a["spots"])
         cy = sum(s["y"] for s in a["spots"]) / len(a["spots"])
         bearings[a["id"]] = row["bearing"] = round(_bearing(vx, vy, cx, cy), 1)
         area_shade(nav, layers, a, tier, row, err)  # SH10: nest shade, gaps and L1-2 cover at all 72 buckets
         near_m = min((p["path_m"] for p in row["spots"]), default=math.inf)
-        row["kills_per_night"] = round(kills_per_night(near_m), 2)
-        if tier["max_kills"] is not None and row["kills_per_night"] > tier["max_kills"]:
-            err.append(f"N8: area {a['id']} allows {row['kills_per_night']} kills a night > {tier['max_kills']}")
+        row["kills_per_night"] = round(kills_per_night(near_m), 2)  # N8: exposure limits kills now, not distance
         rep["areas"][a["id"]] = row
     ids = list(bearings)
     for i in range(len(ids)):
@@ -1126,7 +1742,8 @@ def validate(m, buckets=None):
         x0, y0, x1, y1 = rect
         sx = (x0 + x1) / 2
         runs = []
-        for k_row in nav._cells_in_rect(sx, y0, sx + 1e-6, y1 - NEST_BACK["crypt"]):
+        for k_row in nav._cells_in_rect(*nav.center(nav.cell_of(sx, y0 + nav.cell / 2))[:1], y0,
+                                        nav.center(nav.cell_of(sx, y0 + nav.cell / 2))[0] + 1e-6, y1 - NEST_BACK["crypt"]):
             _cx, cy = nav.center(k_row)
             run = best = 0
             for k in nav._cells_in_rect(x0, cy - 0.1, x1, cy + 0.1):
@@ -1177,6 +1794,9 @@ def validate(m, buckets=None):
             rep["dens"].append({"kind": kind, "path_m": round(pm, 1),
                                 "s": band(f"{kind} den", pm, RULES["den_s"][kind])})
 
+    # --- step 5: crossings, verbs, density, light, shade links (brief items 1-6, cto FM2-FM4) -------------------------
+    small_map_checks(m, nav, dist, layers, err, rep)
+
     # M5 static budgets
     raw = export_json(m)
     gz = len(gzip.compress(raw, 9))
@@ -1184,6 +1804,8 @@ def validate(m, buckets=None):
                       "json_gz_kb": round(gz / 1024, 1), "height_n": m["height"]["n"]}
     if len(m["trees"]) > RULES["trees_max"]:
         err.append(f"M5 {len(m['trees'])} trees > {RULES['trees_max']}")
+    if len(m.get("scenery", ())) > RULES["scenery_max"]:
+        err.append(f"M5 {len(m['scenery'])} props > {RULES['scenery_max']}")
     if len(m["occluders"]) > RULES["occluders_max"]:
         err.append(f"M5 {len(m['occluders'])} occluders > {RULES['occluders_max']}")
     if gz > RULES["json_gz_max"]:
