@@ -4845,3 +4845,30 @@ All local (`--base http://localhost:4173`, muted, harness rules):
 
 **Lock rule:** branch only. The artist does **not** pin `art.lock` on main before my review passes. After the PASS:
 pin, deploy, and the owner checks the man live in the Menagerie.
+
+**F11 review round 1 (art-director, 2026-12-19, branch art/f11-man 70c8295b): FAIL, re-record only. The art is
+right; the gait recordings are broken.**
+- **What's fixed** (game camera, 8 headings, and the owner's two angles):
+  - Build, butcher, mine and the axe swing have real legs now: they taper from hip to knee to ankle, with no balloon
+    knees, no pinched shins and no wide squat.
+  - He bends at the hips to work.
+  - The axe is in his hand throughout, and at the top of the wind-up his arm is clear of his head.
+  - He has human proportions, real boots and a soft beard edge.
+  - Chop and mine are two-handed.
+  - The drag victim on the new body reads well: the body slopes away and the arms are raised to the vampire's hands.
+- **Why it fails:** the side, front and back recordings are unusable.
+  - The recorder pressed the new "⏸ Pause" button first, which froze the page.
+  - Every strip after that shows the same frozen walk frame: walk, jog, all five carries, hit, die, and build from
+    the back.
+  - Walk, jog, the carries, hit and die were never seen moving. I can't pass motion I haven't watched.
+- **Fix:**
+  1. Make `art-motion.py` skip the Pause button (and any control that isn't a clip).
+  2. Re-record side, front and back for every clip, plus the game camera at 4 headings for walk, jog and the carries.
+  - No art change is needed for this.
+- **Rulings:**
+  - **Toe dip of 2-5 cm inside the 0.15 s blend into idle: accepted.** It can't be seen from the game camera. A foot
+    clamp in the game would be nice later, but it does not block shipping.
+  - **Jitter:** decided on the new recordings. If it shows from the game camera (a shake or pop a player would see)
+    in run, the carries or die, it gets fixed before shipping. If it only shows in the numbers, it ships, because the
+    old man had the same jitter.
+
