@@ -208,6 +208,35 @@ describe('review flags and "To be replaced"', () => {
   })
 })
 
+describe('shown text is plain words for a human (art review 2026-12-19)', () => {
+  const shown = (x: Sound) => [x.usedFor, x.source, x.replace ?? '', ...(x.review ?? [])]
+  it('no file names, script paths or commit hashes in use, source, reasons or review bullets', () => {
+    for (const x of SOUNDS) for (const t of shown(x)) {
+      expect(t, x.id).not.toMatch(/\.(ts|tsx|js|mjs|py|json|sh|wav|mp3|m4a)\b/)
+      expect(t, x.id).not.toContain('/')
+      expect(t, x.id).not.toMatch(/\b[0-9a-f]{7,8}\b/)
+      expect(t, x.id).not.toMatch(/copy of the|soft_set|\bFILES\b/)
+    }
+  })
+  it('review bullets do not repeat the caption; replace reasons are one short sentence, not owner quotes', () => {
+    for (const x of SOUNDS) {
+      for (const b of x.review ?? []) {
+        expect(b, x.id).not.toMatch(/^new:/)
+        expect(b, x.id).not.toBe(x.usedFor)
+      }
+      if (x.replace) {
+        expect(x.replace.length, x.id).toBeLessThanOrEqual(80)
+        expect(x.replace, x.id).not.toMatch(/owner:|"/)
+      }
+    }
+  })
+  it('the guard catches the old style', () => {
+    for (const t of ['game starts (main.ts)', 'cut and tuned by tools/sfx/soft_set.py', 'gone (9826b80d)']) {
+      expect(/\.(ts|py)\b|\/|\b[0-9a-f]{7,8}\b/.test(t), t).toBe(true)
+    }
+  })
+})
+
 describe('layout', () => {
   it('mng header with h1 "Sounds" and a next-page link; stage = title line, then the panel', () => {
     const { container } = show(`/sounds?sound=${pickable.id}`)
