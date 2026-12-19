@@ -2536,6 +2536,15 @@ without snapping.
 - Owner GIFs: `scratchpad/f5r2/strips/{side,back,game}/{jog,walk,axe-swing,build,die,fill-bucket,carry-water}.gif`.
   The owner checks live in the Menagerie.
 
+**F5 live review (art-director, 2026-12-19, deploy a1f6756ba089, verifier strips `~/nexin-art-work/strips/verify-live-F5`): PASS (pending owner motion check).**
+- The girl's run, die, attack, build, fill and carry_water strips (side and game camera) match round 2:
+  - the hem sits at the ankle and the skirt holds width with no flare;
+  - die falls as one tube;
+  - the fill drapes over the knees.
+- The man's run matches the fixed jog: small lean, head level, elbows at the sides.
+- In game, the tip shows in the bottom HUD bar, not over the play view.
+- Not art: the verifier's in-game screenshot reads 4 FPS / 246 ms in its headless browser.
+
 ### F6. Vampire drags bodies by the arms, steerable (7602aa80; N16 steerable drag; ships in Deploy B)
 
 **Owner on the live drag:** "the body dragging of the new vampire still looks like nonsense. it is standind still
