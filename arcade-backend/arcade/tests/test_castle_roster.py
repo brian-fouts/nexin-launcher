@@ -205,14 +205,14 @@ def test_archer_holds_back_behind_the_front_melee_unit():
         for _ in range(2 * C.TICK):
             tick(g, buildings=False)
         assert limit_ok(), (team, g.units[1]["x"], g.units[2]["x"])
-        for _ in range(3 * C.TICK):  # it keeps the line while both march
+        for _ in range(3 * C.TICK):  # it keeps the line while both walk
             tick(g, buildings=False)
             assert limit_ok(), (team, g.units[1]["x"], g.units[2]["x"])
-        g = game()  # no melee friend: it marches freely (plan "Feedback 2026-12-12" step 2: at its march speed)
+        g = game()  # no melee friend: it walks freely at its speed (one pace, owner 2026-12-19)
         g.units = {2: unit(2, "bowman", team, gx, C.CASTLE_Y)}
         for _ in range(2 * C.TICK):
             tick(g, buildings=False)
-        assert abs((g.units[2]["x"] - gx) * ahead - 2 * C.MARCH["bowman"]) < 2, team
+        assert abs((g.units[2]["x"] - gx) * ahead - 2 * C.UNITS["bowman"]["speed"]) < 2, team
 
 
 # ---------------------------------------------------------------- test 5: the Catapult Wagon
@@ -247,17 +247,16 @@ def test_wagon_alone_at_the_castle_dies_to_the_gun():
     assert g.castle[1] < C.CASTLE_HP  # it got shots off before it died (stands at 280 < 300)
 
 
-# ---------------------------------------------------------------- test 7: march bands
-def test_march_times_of_the_new_units():
-    """Castle to castle at the march (plan "Feedback 2026-12-12: a map five screens long" step 2; brief "Step 1 brief:
-    march numbers" table 2): march to the brake line, then walk to range."""
+# ---------------------------------------------------------------- test 7: crossing bands
+def test_crossing_times_of_the_new_units():
+    """Castle to castle at one pace (plan "Feedback 2026-12-19" step 2): its speed to its range of the castle's edge."""
     def crossing(k):
-        s, b = C.UNITS[k], C.brake(C.UNITS[k])
-        return (GAP - C.CASTLE_R - b) / C.MARCH[k] + (b - s["range"]) / s["speed"]
-    assert GAP == 10000
-    assert round(crossing("bowman"), 1) == 9.1
-    assert round(crossing("catapult"), 1) == 13.4
-    assert round(crossing("archer"), 1) == 9.2
+        s = C.UNITS[k]
+        return (GAP - C.CASTLE_R - s["range"]) / s["speed"]
+    assert GAP == 3040
+    assert round(crossing("bowman"), 1) == 46.8
+    assert round(crossing("catapult"), 1) == 61.3
+    assert round(crossing("archer"), 1) == 34.7
 
 
 # ---------------------------------------------------------------- test 8: bots

@@ -14,10 +14,10 @@ SCREENS = {"1280x720": 3231, "1366x768": 2589, "1512x860": 2457, "1920x1080": 23
 
 
 def crossing(kind):
-    """Castle centre to its first hit on the enemy castle with nothing in the way (brief "Step 1 brief: march numbers"
-    table 2): march to the brake line, walk the rest to its range of the castle's edge."""
-    s, b = C.UNITS[kind], C.brake(C.UNITS[kind])
-    return (C.CASTLE_X[1] - C.CASTLE_X[0] - C.CASTLE_R - b) / C.MARCH[kind] + (b - s["range"]) / s["speed"]
+    """Castle centre to its first hit on the enemy castle with nothing in the way: one pace (owner 2026-12-19,
+    aafd4caa), its speed all the way to its range of the castle's edge."""
+    s = C.UNITS[kind]
+    return (C.CASTLE_X[1] - C.CASTLE_X[0] - C.CASTLE_R - s["range"]) / s["speed"]
 
 
 def unit(uid, kind, team, x, y, owner="a"):
@@ -34,59 +34,55 @@ def two_players():
 
 
 def test_constants_match_the_brief():
-    # plan "Feedback 2026-12-12: a map five screens long" step 2: W 12010, the gap 10000; areas and castles unchanged
-    assert (C.W, C.H) == (12010, 1050)
-    assert C.CASTLE_X == (1005, 11005) and C.CASTLE_X[1] - C.CASTLE_X[0] == 10000
-    assert C.CASTLE_X[0] == 30 + C.COLS * C.CELL + 75
-    assert C.CASTLE_Y == 525 and C.ZONE_Y == C.CASTLE_Y - C.ROWS * C.CELL / 2 == 37.5
+    # plan "Feedback 2026-12-19" step 2: W 5050, the gap 3040; the build area is all of the map behind the castle
+    assert (C.W, C.H) == (5050, 1050)
+    assert C.CASTLE_X == (1005, 4045) and C.CASTLE_X[1] - C.CASTLE_X[0] == 3040
+    assert C.CASTLE_Y == 525 and C.ZONE_Y == 0 and C.ROWS * C.CELL == C.H
     assert (C.RECALL_R, C.LANE, C.UNIT_CAP, C.SCREEN_W) == (1000, 90, 200, 2457)
     assert not hasattr(C, "CAM_VIEW_MAX")  # retired: the client fills any window
-    assert (C.CELL, C.COLS, C.ROWS, C.LATTICE) == (75, 12, 13, 75)
+    assert (C.CELL, C.COLS, C.ROWS, C.LATTICE) == (75, 13, 14, 75)
     assert C.H / 840 == 1.25  # the view shows 1.25x the height: everything 20% smaller on screen
     # every "stays" constant unchanged
     assert (C.CASTLE_R, C.DEFEND_R) == (60, 520)
-    assert C.CASTLE_HP == 6000 and C.CASTLE10_T == 600  # brief "Step 1 brief: march numbers" items 4-5
+    assert C.CASTLE_HP == 4000 and C.CASTLE10_T == 600  # brief "Step 1 brief: numbers" (2026-12-19) item 5
     assert C.FOOT == 37.5  # building contact/hit radius (CELL / 2)
     assert (C.STRIKE_REACH, C.STRIKE_R, C.STRIKE_DMG, C.STRIKE_DELAY) == (420, 170, 450, 0.8)
     # the castle gun reaches 300 (brief "Roster": it outranges the Catapult Wagon at the gate, 220 + 60 = 280)
     assert (C.TOWER["range"], C.SHRINE["range"], C.CASTLE_GUN["range"]) == (230, 150, 300)
     assert (C.INCOME_EVERY, C.BASE_INCOME, C.TIME_LIMIT) == (10.0, 20, 20 * 60)  # owner 2026-12-10: default 20 min
-    assert (C.zone_x0(0), C.zone_x0(1)) == (30, 11080)
+    assert (C.zone_x0(0), C.zone_x0(1)) == (0, 4075)
     v = two_players().view("a")
     assert v["vw"] == C.SCREEN_W == 2457 and v["w"] == C.W and v["h"] == C.H == 1050
-    assert (v["cols"], v["rows"], v["zy"], v["zx"]) == (12, 13, 37.5, [30, 11080])
-    assert v["cmax"] == 6000 and v["castle"] == [6000, 6000]
+    assert (v["cols"], v["rows"], v["zy"], v["zx"]) == (13, 14, 0, [0, 4075])
+    assert v["cmax"] == 4000 and v["castle"] == [4000, 4000]
 
 
-def test_geometry_one_screen_shows_one_castle_or_the_middle():
-    """Plan "Feedback 2026-12-12: a map five screens long" (planner calls 1-2): any screen up to 9:1 never holds both
-    castles' pads; the middle of the map shows no castle at every listed window; the map is ~5 reference screens."""
+def test_geometry_the_reference_screen_shows_one_castle_or_the_middle():
+    """Plan "Feedback 2026-12-19" step 2 (owner 86cdb030: "the map is way too long"): ~2 reference screens; on the
+    reference MacBook screen the middle of the map shows no castle; scrolled to an edge the whole castle shows."""
     gap = C.CASTLE_X[1] - C.CASTLE_X[0]
-    assert gap == 10000 and C.W / 2 == 6005 == (C.CASTLE_X[0] + C.CASTLE_X[1]) / 2
-    assert C.H * 9 + 2 * PAD_HALF < gap  # a 9:1 view shows 9 H across: still not both castles
-    for name, v in SCREENS.items():
-        assert v + 2 * PAD_HALF < gap, name
-        assert C.W / 2 - v / 2 > C.CASTLE_X[0] + PAD_HALF and C.W / 2 + v / 2 < C.CASTLE_X[1] - PAD_HALF, name
-        # scrolled to an edge the whole castle (to 1125 incl. its sprite) shows
+    assert gap == 3040 and C.W / 2 == 2525 == (C.CASTLE_X[0] + C.CASTLE_X[1]) / 2
+    v = SCREENS["1512x860"]
+    assert v + 2 * PAD_HALF < gap
+    assert C.W / 2 - v / 2 > C.CASTLE_X[0] + PAD_HALF and C.W / 2 + v / 2 < C.CASTLE_X[1] - PAD_HALF
+    for name, v in SCREENS.items():  # scrolled to an edge the whole castle (to 1125 incl. its sprite) shows
         assert C.CASTLE_X[0] + 120 <= v and C.W - (C.CASTLE_X[1] - 120) <= v, name
-    assert round(C.W / C.SCREEN_W, 1) == 4.9  # ~5 screens long on the reference MacBook
-    assert 4.5 <= C.W / SCREENS["1920x1080"] / 1.03 <= 5.3
+    assert round(C.W / C.SCREEN_W, 1) == 2.1  # ~2 screens long on the reference MacBook
 
 
 def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
+    # plan "Feedback 2026-12-19" step 2 (owner 06eabe1b): the whole area behind the castle, edge to edge, full
+    # height, up to the castle; the castle's own cells refused (test_castle_pace.py)
     for t in (0, 1):
         x0 = C.zone_x0(t)
         assert 0 <= x0 and x0 + C.COLS * C.CELL <= C.W
-        assert 0 <= C.ZONE_Y and C.ZONE_Y + C.ROWS * C.CELL <= C.H
+        assert C.ZONE_Y == 0 and C.ZONE_Y + C.ROWS * C.CELL == C.H
         assert C.ZONE_Y + C.ROWS * C.CELL / 2 == C.CASTLE_Y
-        assert C.ZONE_Y >= 37.5 and C.H - (C.ZONE_Y + C.ROWS * C.CELL) >= 37.5  # >= 37.5 margin top and bottom
-        assert x0 >= 30 and C.W - (x0 + C.COLS * C.CELL) >= 30
-    assert C.ROWS * C.CELL == 975 and C.COLS * C.CELL == 900
-    assert (C.zone_x0(0), C.zone_x0(0) + C.COLS * C.CELL, C.ZONE_Y, C.ZONE_Y + C.ROWS * C.CELL) == (30, 930, 37.5, 1012.5)
-    assert C.COLS * C.ROWS == 156  # slots per team (was 60)
-    # behind each castle: the area ends before the castle's body (its model half-width ~ CASTLE_R) starts
-    assert C.zone_x0(0) + C.COLS * C.CELL < C.CASTLE_X[0] - C.CASTLE_R
-    assert C.zone_x0(1) > C.CASTLE_X[1] + C.CASTLE_R
+    assert C.ROWS * C.CELL == 1050 and C.COLS * C.CELL == 975
+    assert (C.zone_x0(0), C.zone_x0(1) + C.COLS * C.CELL) == (0, C.W)
+    assert C.SLOTS_PER_TEAM == C.COLS * C.ROWS - 2 == 180
+    # the area reaches into the castle's body: its own cells are not slots
+    assert C.CASTLE_X[0] - C.CASTLE_R < C.zone_x0(0) + C.COLS * C.CELL < C.CASTLE_X[0]
     g = C.Game({"starting_gold": 1000, "seats": 4}, random.Random(1))
     g.add_player("a", "A")
     g.add_player("x", "X")
@@ -98,30 +94,28 @@ def test_build_area_inside_the_map_centred_on_the_castle_and_shared():
     assert g.build("b", "barracks", x + C.CELL, y)
 
 
-def test_march_time_bands():
-    """Owner 2026-12-12: "it should take about 10 seconds for most monsters to walk all the way across": every unit
-    6-15 s castle to castle, at least 7 of 10 in 8-12 s (the brief's table 2)."""
+def test_crossing_time_bands():
+    """One pace on W 5050 (brief "Step 1 brief: numbers" item 2): every unit 25-65 s castle to its first hit."""
     t = {k: crossing(k) for k in C.UNITS}
-    assert all(6 <= v <= 15 for v in t.values()), t
-    assert sum(8 <= v <= 12 for v in t.values()) >= 7, t
+    assert all(24 <= v <= 65 for v in t.values()), t
 
 
 @pytest.mark.parametrize("kind", [k for k in C.UNITS if "ground" in C.UNITS[k]["hits"]])
 def test_a_lone_unit_crosses_in_its_table_time(kind):
-    """Done means 3: a fresh unit walks from its castle to its first hit on the enemy castle in its march-table time
-    (+-0.2 s; the Grunt in 8-12 s), nothing in the way. One unit, ~10 s of ticks."""
+    """A fresh unit walks from its castle to its first hit on the enemy castle in its crossing time (+-0.2 s; the
+    Grunt ~47 s), nothing in the way. One unit, <= 65 s of ticks."""
     for team in (0, 1):
         g = two_players()
         g.units = {1: unit(1, kind, team, C.CASTLE_X[team], C.CASTLE_Y, "a" if team == 0 else "b")}
         # the guns held: a lone unit now dies to a 120-dmg castle gun (balance fix round 1); this measures the march
         g.castle_cd = [1e9, 1e9]
         foe, t = 1 - team, 0.0
-        while g.castle[foe] == C.CASTLE_HP and t < 20:
+        while g.castle[foe] == C.CASTLE_HP and t < 70:
             g.step(1 / C.TICK)
             t += 1 / C.TICK
         assert abs(t - crossing(kind)) <= 0.2, (kind, team, t, crossing(kind))
         if kind == "footman":
-            assert 8 <= t <= 12
+            assert 45 <= t <= 49
 
 
 def test_opposing_lanes_always_see_each_other():
@@ -166,7 +160,7 @@ def test_unit_cap_skips_the_spawn():
 
 
 def full_map(seats=10, gold=10 ** 6):
-    """Every slot of both areas built (312 buildings, every kind round, the team's players in turn)."""
+    """Every slot of both areas built (360 buildings, every kind round, the team's players in turn)."""
     g = C.Game({"starting_gold": gold, "seats": seats}, random.Random(3))
     pids = [f"p{i}" for i in range(seats)]
     for p in pids:
@@ -174,16 +168,17 @@ def full_map(seats=10, gold=10 ** 6):
     kinds = list(C.BUILDINGS)
     for t in (0, 1):
         team = [p for p in pids if g.players[p]["team"] == t]
-        for i, (c, r) in enumerate((c, r) for r in range(C.ROWS) for c in range(C.COLS)):
+        slots = [(c, r) for r in range(C.ROWS) for c in range(C.COLS) if not C.castle_cell(t, c, r)]
+        for i, (c, r) in enumerate(slots):
             p = team[i % len(team)]
             g.players[p]["gold"] = gold
             assert g.build(p, kinds[i % len(kinds)], *C.cell_center(t, c, r))
-    assert len(g.buildings) == 2 * C.COLS * C.ROWS == 312
+    assert len(g.buildings) == 2 * C.SLOTS_PER_TEAM == 360
     return g, pids
 
 
 def test_tick_at_max_units_is_fast(monkeypatch):
-    """U1: 400 units (40 of them Harpies at aggro 450) + 312 buildings: median of 20 ticks <= 20 ms in CI; the target
+    """U1: 400 units (40 of them Harpies at aggro 450) + 360 buildings: median of 20 ticks <= 20 ms in CI; the target
     is <= 3 ms on the dev Mac and <= 10 ms on a Pi 5 (the printed number goes into the plan's "Built")."""
     assert C.aggro(C.UNITS["wyrm"]) == 450  # step 3a's Harpy aggro (vs its team's enemy flier list)
 
@@ -220,7 +215,7 @@ def test_tick_at_max_units_is_fast(monkeypatch):
     med = (times[9] + times[10]) / 2
     print(f"castle tick at {len(g.units)} units + {len(g.buildings)} buildings: median {med * 1000:.2f} ms, "
           f"max {times[-1] * 1000:.2f} ms")
-    assert len(g.units) >= 2 * C.UNIT_CAP and len(g.buildings) == 312
+    assert len(g.units) >= 2 * C.UNIT_CAP and len(g.buildings) == 360
     assert med <= 0.020
 
 
@@ -288,25 +283,26 @@ def test_slots_stay_in_sync_through_build_sell_and_raze():
     in_sync()
 
 
-def test_bot_lattice_is_the_156_slot_centres():
+def test_bot_lattice_is_the_180_slot_centres():
     g = two_players()
     for t in (0, 1):
         spots = list(g.lattice(t, True))
-        assert len(spots) == len(set(spots)) == 156
-        assert {C.slot_at(t, x, y) for x, y in spots} == {(c, r) for c in range(C.COLS) for r in range(C.ROWS)}
+        assert len(spots) == len(set(spots)) == C.SLOTS_PER_TEAM == 180
+        assert {C.slot_at(t, x, y) for x, y in spots} == {(c, r) for c in range(C.COLS) for r in range(C.ROWS)
+                                                          if not C.castle_cell(t, c, r)}
         assert all((x, y) == C.cell_center(t, *C.slot_at(t, x, y)) for x, y in spots)
 
 
-def test_a_bot_fills_all_156_slots():
+def test_a_bot_fills_all_180_slots():
     g = two_players()
     g.bots.add("a")
     for _ in range(2000):
-        if len(g.slots) >= 156:
+        if len(g.slots) >= C.SLOTS_PER_TEAM:
             break
         g.players["a"]["gold"] = 10 ** 6
         g.ai_t["a"] = 0
         g._bot("a", 0)
-    assert len(g.slots) == len(g.buildings) == 156
+    assert len(g.slots) == len(g.buildings) == 180
     assert g.bot_spot(0, "barracks") is None and g.bot_spot(0, "tower") is None
 
 
@@ -333,7 +329,7 @@ def brute_target(g, u):
     return best
 
 
-def test_find_target_checks_at_most_30_buildings_with_312_on_the_map():
+def test_find_target_checks_at_most_35_buildings_with_360_on_the_map():
     g, pids = full_map()
     rng = random.Random(5)
     worst = 0
@@ -356,7 +352,7 @@ def test_find_target_checks_at_most_30_buildings_with_312_on_the_map():
                 pos = lambda r: g._target_pos(r)  # noqa: E731
                 assert abs(C.dist(x, y, *pos(got)[:2]) - C.dist(x, y, *pos(exp)[:2])) < 1e-9
     print(f"_find_target: at most {worst} buildings checked with {len(g.buildings)} on the map")
-    assert worst <= 30
+    assert worst <= 35  # U3a's 30 at 312 buildings, scaled to 360 (plan "Feedback 2026-12-19" step 2)
 
 
 def test_find_target_still_finds_buildings_placed_anywhere():
@@ -404,8 +400,8 @@ def test_gargoyle_and_spire_stats():
     assert not any("Frost" in b["label"] for b in C.BUILDINGS.values())
 
 
-def test_gargoyle_march_band():
-    assert round(crossing("wyrm"), 1) == 8.5  # the brief's table 2 (the Harpy never hits the castle: formula only)
+def test_gargoyle_crossing_band():
+    assert round(crossing("wyrm"), 1) == 31.1  # (3040 - 60 - 30) / 95 (the Harpy never hits the castle: formula only)
 
 
 def run_units(g, seconds, each=None):
@@ -423,7 +419,7 @@ def test_gargoyle_never_targets_ground_units_buildings_or_the_castle():
     for i, kind in enumerate(("footman", "archer", "knight", "wizard", "catapult", "raider"), start=2):
         g.units[i] = unit(i, kind, 1, gx + 5 * i, C.CASTLE_Y + 3 * i, "b")
         g.units[i]["cd"] = g.units[i]["retarget"] = 1e9  # they stand still and never strike back
-    assert g.build("b", "barracks", C.zone_x0(1) + C.FOOT, C.CASTLE_Y)
+    assert g.build("b", "barracks", C.zone_x0(1) + C.FOOT + C.CELL, C.CASTLE_Y)  # (column 0 holds the castle)
     for kind in C.UNITS:
         if not C.UNITS[kind].get("fly"):
             assert not C.can_hit(C.UNITS["wyrm"], kind), kind
@@ -449,7 +445,6 @@ def test_gargoyle_beats_a_fire_dragon_1v1(monkeypatch):
     # The dragon is held where it is (as at a front): it ignores the Harpy and would fly on past it, and a Harpy never
     # turns back to chase (owner 2026-12-11: units never go backwards)
     monkeypatch.setitem(C.UNITS["drake"], "speed", 0)
-    monkeypatch.setitem(C.MARCH, "drake", 0)
     g = two_players()
     mid = C.W / 2
     g.units = {1: unit(1, "wyrm", 0, mid - 75, C.CASTLE_Y), 2: unit(2, "drake", 1, mid + 75, C.CASTLE_Y, "b")}
@@ -477,14 +472,16 @@ def test_gargoyle_escorts_behind_the_front_and_keeps_out_of_the_enemy_castle(mon
         g.units = {1: unit(1, "wyrm", team, front - ahead * 400, C.CASTLE_Y, owner),
                    2: unit(2, "footman", team, front, C.CASTLE_Y, owner),
                    3: unit(3, "footman", team, front - ahead * 300, C.CASTLE_Y, owner)}
-        # plan "Feedback 2026-12-12" step 2 (brief item 7): it marches until within brake (200) of its spot, then
-        # walks; behind a marching front it trails at ESCORT_BEHIND + 200 + one of the front's march steps
+        # one pace (owner 2026-12-19): the Harpy (95) closes on its walking front (62) at its own speed and then
+        # trails ESCORT_BEHIND behind it (within one of the front's steps), never passing it
         run_units(g, 2)
         gap = (g.units[2]["x"] - g.units[1]["x"]) * ahead
-        assert C.ESCORT_BEHIND + 200 <= gap <= C.ESCORT_BEHIND + 200 + C.MARCH["footman"] / C.TICK + 1, (team, gap)
+        assert 400 - 2 * (95 - 62) - 2 <= gap <= 400 - 2 * (95 - 62) + 2, (team, gap)
+        run_units(g, 12)
+        gap = (g.units[2]["x"] - g.units[1]["x"]) * ahead
+        assert C.ESCORT_BEHIND - 1 <= gap <= C.ESCORT_BEHIND + C.UNITS["footman"]["speed"] / C.TICK + 1, (team, gap)
         with monkeypatch.context() as m:  # the front stops (a fight): it closes to ESCORT_BEHIND behind it
             m.setitem(C.UNITS["footman"], "speed", 0)
-            m.setitem(C.MARCH, "footman", 0)
             run_units(g, 5)
         gap = (g.units[2]["x"] - g.units[1]["x"]) * ahead
         assert 60 <= gap <= 120, (team, gap)

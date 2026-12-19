@@ -2139,3 +2139,26 @@ otherwise the lobby says why.
 4. Sell tests pass; no sell lock.
 5. Live, 10+ Watch-bots 1 v 1 at defaults (MATCHLOG): median 6-10 min, draws <= 20%. If median > 10 min ->
    CASTLE_HP 3200; < 6 min -> 5000. One change, re-check once, then report the numbers.
+
+### Built (game-dev, 2026-12-19): step 2, one pace, W 5050, build anywhere behind the castle
+
+- Server (castle.py): `MARCH`, `MAX_MARCH`, `brake()` and the engaged-front index are gone; `_step_len` is
+  `speed x dt`, shortened only at its own range of a target. The friends' push is renormalised to length 1 (bends
+  the direction only). `MAX_SPEED` (115) pads the contact gate. W 5050, `CASTLE_X` (1005, 4045), `CASTLE_HP` 4000.
+  Build area 13 x 14 from the map's edge, full height (`zone_x0` 0 / 4075, `ZONE_Y` 0); `castle_cell` refuses the
+  castle's cells (West (12,6),(12,7), East (0,6),(0,7)): `SLOTS_PER_TEAM` 180; the bot lattice yields those 180.
+  Building rows send "mine" as 1/0 (keeps U5's 1 MB/s busy second with 360 buildings).
+- Client: march gait/pitch/bob tables and the march VAT row go (castleUnitsLogic.ts, castleVat.ts); `PaceLimiter`
+  caps the drawn step at 1.05 x speed (a late snapshot snaps past 0.6 s, never sprints); placement zone, bench and
+  landmarks on W 5050; `castlePlace.castleCell` mirrors the server. tools/march-review removed.
+- Tests: test_castle_pace.py (grep 0 hits, every kind's free step, crowd push, shriek, seeded 5v5 bot match 3 min:
+  902 667 moving unit-ticks all <= speed x dt, escorts 21 400, recalls 4 549; map and crossing table; corners,
+  castle-side columns, castle cells, 180 slots, mirror; bench). test_castle_longmap.py / test_castle_march.py retired.
+  vitest: one pace grep, PaceLimiter with late / early / dropped snapshots, castlePlace corners and castle cells.
+- Numbers (Mac, native): CQ3 200 units a side spread on W 5050 + 360 buildings: median 2.20 ms, max 2.71 ms (CI
+  assert <= 20 ms); U1 clustered 400 units + 360 buildings 6.63 ms; `_find_target` worst 31 buildings checked (bound
+  scaled 30 -> 35 for 360). Defender to a gate threat 12.2 s, attacker to the gate 52.1 s. No Pi number: not deployed
+  yet (steps 2-4 deploy together); the deployer's live pass takes it.
+- Balance finding for the game-designer: the seeded bot-only 2 v 2 (600 gold, seed 3) now runs to the 15 min draw
+  with both castles at 4000 (fronts reach ~200 from a castle at 3-4 min, then grind; areas full and gold piling up
+  after ~5 min). test_castle_troll's gold bound now covers 60-300 s. Not tuned here (one seed, one run).

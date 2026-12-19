@@ -22,7 +22,7 @@ def shots_to_clear(g, team=0):
 def test_the_gun_table():
     assert C.CASTLE_GUN == dict(dmg=120, range=300, cd=1.0, atk="normal", splash=60)
     assert C.GUN_BOUNTY == 0.5
-    assert C.CASTLE_HP == 6000
+    assert C.CASTLE_HP == 4000  # brief "Step 1 brief: numbers" (2026-12-19) item 5
 
 
 def test_three_clumped_grunts_fall_in_at_most_four_shots_three_on_average():

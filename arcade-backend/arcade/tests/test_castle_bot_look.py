@@ -70,10 +70,12 @@ def test_first_look_is_the_enemy_castle_and_bots_switch_out_of_step():
     assert len(set(first_home)) == len(bots)  # staggered by 0.9 s each
 
 
-def test_an_enemy_three_screens_away_is_not_seen():
+def test_an_enemy_off_the_screen_is_not_seen():
+    # W 5050 (plan "Feedback 2026-12-19" step 2): the enemy look (made with the eye) covers x >= W - SCREEN_W, so the
+    # unseen spots are behind the home screen's back edge
     g = game()
     hx = g.bot_look_x(0, "home")
-    g.units = {100: unit(100, "raider", 1, hx + 3 * C.SCREEN_W), 101: unit(101, "drake", 1, hx + C.SCREEN_W / 2 + 5)}
+    g.units = {100: unit(100, "raider", 1, 300), 101: unit(101, "drake", 1, hx - C.SCREEN_W / 2 - 5)}
     look(g, "home")
     assert g.bot_seen("a") == ([], [])
     g.units[102] = unit(102, "footman", 1, hx + 100)
@@ -207,12 +209,12 @@ def test_scans_are_2hz_staggered_and_memory_stays_bounded_over_a_match():
     for q in bots:
         assert g.eyes[q].scans <= 2 * secs + 1, (q, g.eyes[q].scans, secs)
     assert max(per_tick) == 1  # 10 bots, 10 ticks per 0.5 s: never two scans on one tick
-    assert biggest <= C.UNIT_CAP + C.COLS * C.ROWS == 356
+    assert biggest <= C.UNIT_CAP + C.SLOTS_PER_TEAM == 380
 
 
 def test_the_bot_look_adds_almost_nothing_to_a_tick():
     """M5: with 10 bots the look + scan work stays within 0.3 ms per tick (median, scan ticks included); the full
-    tick numbers are test_castle_bigmap's / test_castle_longmap's."""
+    tick numbers are test_castle_bigmap's / test_castle_pace's."""
     rng = random.Random(7)
     g = C.Game({"seats": 10, "starting_gold": 100000}, random.Random(1))
     g.begin()

@@ -19,10 +19,9 @@ def fixed_damage(monkeypatch):
 
 @pytest.fixture
 def still(monkeypatch):
-    """Nobody moves (the interaction is the shriek, not the march)."""
+    """Nobody moves (the interaction is the shriek, not the walk)."""
     for k in C.UNITS:
         monkeypatch.setitem(C.UNITS[k], "speed", 0)
-        monkeypatch.setitem(C.MARCH, k, 0)  # nor marches (plan "Feedback 2026-12-12" step 2)
 
 
 def game():

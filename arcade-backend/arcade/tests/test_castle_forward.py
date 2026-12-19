@@ -118,7 +118,7 @@ def passing(samples):
                 continue
             for j in range(bisect.bisect_right(xs, a[2]) - 1, -1, -1):  # east units now at or behind a's x
                 xb, ub = east[j]
-                if a[2] - xb > 4 * C.MAX_MARCH / C.TICK:  # (a sample is 2 ticks: two units close at most 4 march steps)
+                if a[2] - xb > 4 * C.MAX_SPEED / C.TICK:  # (a sample is 2 ticks: two units close at most 4 steps)
                     break
                 if prev[ua][2] < prev[ub][2] and abs(a[3] - snap[ub][3]) <= PASS_DY:
                     passes += 1
@@ -310,14 +310,13 @@ def test_no_unit_ever_crabs(matches):
 
 
 def test_the_friends_push_never_makes_a_unit_faster_than_its_speed():
-    """... its march speed while marching (nothing near), its unit speed next to an enemy (plan "Feedback 2026-12-12: a
-    map five screens long" step 2)."""
+    """... one pace (owner 2026-12-19, aafd4caa): its speed with nothing near and next to an enemy alike."""
     for team in (0, 1):
-        for foe, cap in ((False, C.MARCH["archer"]), (True, C.UNITS["archer"]["speed"])):
+        for foe, cap in ((False, C.UNITS["archer"]["speed"]), (True, C.UNITS["archer"]["speed"])):
             g = game()
             x, y = C.W / 2, C.CASTLE_Y
             g.units = {i: unit(i, "archer", team, x + (i % 3) * 3, y + (i // 3) * 3) for i in range(1, 10)}  # a clump
-            if foe:  # an enemy Grunt 150 ahead: they brake (within 200 of it) and walk
+            if foe:  # an enemy Grunt 150 ahead
                 g.units[99] = unit(99, "footman", 1 - team, x + C.fwd(team) * 150, y, "b")
                 g.units[99]["cd"] = g.units[99]["retarget"] = 1e9
             before = {i: (u["x"], u["y"]) for i, u in g.units.items()}

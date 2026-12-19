@@ -201,7 +201,7 @@ def full_house(pids):
 def test_tick_is_cheap_at_eight_players_of_26_grunts():
     """tech S1, BG2: median of 20 ticks <= 20 ms on the test machine (a busy Mac measured a 11.6 ms mean); the target
     is <= 10 ms a tick on the Pi at 208 grunts with AGGRO 475 / LEASH 712 (G3: 3.8 ms measured). Same as the Castle
-    tick tests (test_castle_longmap.py)."""
+    tick tests (test_castle_pace.py)."""
     fights = []
 
     def brawl():  # the same seeded brawl each replay; each tick's cheapest replay counts (load spikes don't)

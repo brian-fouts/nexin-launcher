@@ -32,7 +32,7 @@ def decode_units(flat, kinds):
 
 
 def battle(seed=7):
-    """The U1 state as play has it: 312 buildings (every 5th damaged), 400 units with ids from a long match, mixed hp,
+    """The U1 state as play has it: 360 buildings (every 5th damaged), 400 units with ids from a long match, mixed hp,
     most of them fighting, 40 Harpies."""
     rng = random.Random(seed)
     g, pids = full_map()
@@ -77,7 +77,7 @@ def test_a_building_change_sends_the_list_once_and_stays_under_24_kb():
     bv = v["bv"]
     change_a_building(g, pids)
     v = g.view(pids[0], bv)
-    assert v["bv"] != bv and "b" in v and len(v["b"]) == 312
+    assert v["bv"] != bv and "b" in v and len(v["b"]) == 2 * C.SLOTS_PER_TEAM
     assert size(v) <= CHANGED
     assert "b" not in g.view(pids[0], v["bv"])
 
@@ -174,7 +174,7 @@ async def test_room_sends_the_list_to_each_socket_once_and_in_full_on_reconnect(
     await r.disconnect(a)  # reconnect: a new socket gets the whole list at once
     a2 = Sock()
     await r.connect(a2, seat("a"))
-    assert len(states(a2)[0]["b"]) == 2 and states(a2)[0]["b"][0][7] is True  # still "mine"
+    assert len(states(a2)[0]["b"]) == 2 and states(a2)[0]["b"][0][7] == 1  # still "mine"
     late = Sock()  # a late watcher
     await r.connect(late, seat("v", "watcher"))
     assert len(states(late)[0]["b"]) == 2
