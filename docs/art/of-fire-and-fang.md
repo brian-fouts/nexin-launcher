@@ -4546,6 +4546,28 @@ Local build of origin/main, muted Chrome, side + front, paused clock (the art-mo
 - Owner check (live Menagerie after deploy): Bear "Stand up (hind legs)" then "Drop to all fours"; bear, boar, wolf
   "Lie" then "Get up (roll)"; stag and hind "Graze" then "Graze, head up".
 
+#### Getup roll re-review (art-director, 2026-12-19, 30c327cd): PASS (pending owner motion check)
+
+I filmed this on a local build of origin/main in muted Chrome, at 15 fps, from the side and the game camera, with
+the creature starting from Stand still. I filmed Lie, then Get up; Sleep, then Get up; and Die, for the bear, boar
+and wolf. I measured the change between frames one by one. Recordings are in
+`/private/tmp/claude-501/s/339000945652/scratchpad/as5roll/{side,game}/`.
+- **Sleep, then Get up: PASS.** The roll from the side onto the belly is spread over about 0.7 s: bear f61-f71,
+  boar f61-f72, wolf f61-f72. That is well over 0.4 s. The forelegs push next (bear f77-f85), then the hind legs
+  (f87-f92). The largest change between two frames while getting up is less than a third of the old one-frame flip,
+  and nothing jumps. The "8.3-8.4 s" bear frames are the body lifting onto its folded legs at the end of the roll.
+  It reads as weight coming up, not a pop. Worst flaw: none visible (side f59-f95, game camera the whole take).
+- **Lie, then Get up: PASS.** Lie lies on the belly with the head up, as the owner asked in b7b14b2b. Get up pushes
+  straight up, front first and then the hind legs (bear f47-f58). There is no roll, and no roll is needed.
+- **Resting on the ground: PASS.** Die ends on the side, with the torso flat on the ground, for all three. Lying on
+  the belly, the boar and wolf bellies touch the ground. The bear rests on folded legs with its belly fur reaching
+  the ground. Its shadow touches the body, and no gap shows from the side or the game camera.
+- **Still open, from the earlier wolf jaw review, waiting for the owner:** the sleeping wolf seen from the game
+  camera shows its pale belly upward with its legs splayed (game camera 2.2-4.4 s). It can read as dead. If the owner
+  agrees, lay the wolf more onto its flank so the grey back shows from above. This does not block this round.
+- For the owner, in the Menagerie, bear, boar and wolf: press "Sleep", then "Get up (roll)". Then "Lie", then
+  "Get up (roll)".
+
 #### AS5 T3-T5 built (artist 2026-12-19; fang-vampire S1, waiting for the art-director)
 
 Keyed by hand from the clips' own poses (no new source). Tool: `~/nexin-art-work/fang/vampire/trans/trans.mjs`
