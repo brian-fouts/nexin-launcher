@@ -28,6 +28,7 @@ export const FROST_GIANT_TINT = '#E4EEFF'
  */
 export const LOOK_CHECKPOINTS: Record<string, string> = {
   'fang-soldier-recast': 'Of Fire and Fang F2a soldier look check; TEMPORARY: F2b moves the new body onto fang-soldier and deletes this entry',
+  'fang-worker-recast': 'Of Fire and Fang F9 villager man look check; TEMPORARY: the F9 full set moves the new body onto fang-worker and deletes this entry',
 }
 /** fang-soldier-recast's bind-pose height (the Menagerie scales the whole bind-pose box, the 2.2 m spear's tip on top):
  *  2.19 m keeps the man at his built 1.81 m (crown of the head; the kettle helmet tops out at 1.84 m). */
@@ -182,6 +183,11 @@ export const CHARACTERS: Creature[] = [
   // "Adam" sculpted broader (shoulders, chest, arms, neck) in Castle Guard 01's quilted sleeves, tunic (re-dyed an oat
   // linen gambeson), belt and boots, with a linen coif and a forged iron kettle helmet; idle + walk only (LOOK_CHECKPOINTS)
   { id: 'fang-soldier-recast', species: 'human', name: 'Soldier, new look (Of Fire and Fang)', model: 'fang-soldier-recast', seed: 1, height: RECAST_HEIGHT }, // owner OK 2026-12-18: unflagged
+  // F9 look checkpoint (brief docs/art/of-fire-and-fang.md F9 addendum, owner 2026-12-19): the villager man rebuilt on the
+  // soldier's Adam body (Mixamo "Adam", bald, white beard) in a plain homespun tunic, wool trousers into ankle boots and a
+  // belt, 1.72 m; idle + walk only (LOOK_CHECKPOINTS). The game keeps fang-worker until the full set moves onto it.
+  { id: 'fang-worker-recast', species: 'human', name: 'Villager man, new look (Of Fire and Fang)', model: 'fang-worker-recast', seed: 1, height: 1.72,
+    review: 'Of Fire and Fang villager man, new look (F9): a realistic older working man, 1.72 m, about 7.5 heads tall, bald with a full white beard, faded blue homespun tunic, brown wool trousers into ankle boots, belt; legs keep their volume, real hands and boots (no slabs); upright walk; idle and walk only (look check before the full clip set and the axe)' },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
     review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },

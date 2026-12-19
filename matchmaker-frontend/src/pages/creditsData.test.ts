@@ -89,6 +89,11 @@ describe('credits', () => {
     expect(c.by).toBe('Adobe Mixamo'); expect(c.url).toBe('https://www.mixamo.com'); expect(c.usedIn).toContain('Menagerie')
     expect(c.what).toMatch(/gambeson/); expect(c.what).toMatch(/kettle helmet/); expect(c.what).toMatch(/LOD/)
   })
+  it('credits the Of Fire and Fang villager man\'s new look on the same Adam body (F9)', () => {
+    const c = all.find((x) => x.what.includes('villager man, new look'))!
+    expect(c.by).toBe('Adobe Mixamo'); expect(c.usedIn).toContain('Menagerie')
+    expect(c.what).toMatch(/bald/); expect(c.what).toMatch(/white beard/); expect(c.what).toMatch(/ankle boots/); expect(c.what).toMatch(/LOD/)
+  })
   it('credits the Scarecrow\'s CC0 textures, authors and what we changed (plan 2026-12-10 step 9)', () => {
     const h = all.find((c) => c.url === 'https://polyhaven.com/a/hessian_230')!
     expect(h.by).toContain('Poly Haven'); expect(h.license).toContain('CC0')

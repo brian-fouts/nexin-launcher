@@ -24,6 +24,9 @@ export const CAPS = {
   // bow, quiver). CA1 allows 4,000 tris; art-check's GAME 3,500 applies (no exception). Albedo + packed metal-rough
   // (the helmet's iron needs it; no normal map in the game LOD, CA3). Bytes: art-check's GAME cap; F2b takes this line over.
   'fang-soldier-recast': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
+  // F9 (owner 2026-12-19): the villager man's new body, look checkpoint (Adam, bald, white beard, tunic, trousers, ankle
+  // boots). The worker caps (game LOD <= 3,500 tris, art-check's GAME bytes); the full set takes fang-worker's line over.
+  'fang-worker-recast': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
 }
 
 /** Everything the caps judge, for one GLB. */

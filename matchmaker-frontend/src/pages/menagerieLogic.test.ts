@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier', 'fang-vampire', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'gunner', 'red-deer', 'red-deer-hind'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier', 'fang-vampire', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
@@ -447,6 +447,11 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toMatch(/cb7fcb8e.*dress/) // F5, her dress
     expect(clipsFang('fang-soldier-recast')).toEqual(['idle', 'walk'])
     expect(LOOK_CHECKPOINTS['fang-soldier-recast']).toMatch(/TEMPORARY/)
+    // F9 look checkpoint: the villager man's new body is its own temporary entry (idle + walk), the game keeps fang-worker
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')).toMatchObject({ model: 'fang-worker-recast', height: 1.72 })
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')!.review).toMatch(/bald with a full white beard/)
+    expect(clipsFang('fang-worker-recast')).toEqual(['idle', 'walk'])
+    expect(LOOK_CHECKPOINTS['fang-worker-recast']).toMatch(/TEMPORARY: the F9 full set .* deletes this entry/)
     // stag shoulder 1.3 m with antlers on top: the taller; the hind is the smaller animal
     expect(CHARACTERS.find((c) => c.id === 'red-deer')!.height!).toBeGreaterThan(CHARACTERS.find((c) => c.id === 'red-deer-hind')!.height!)
   })

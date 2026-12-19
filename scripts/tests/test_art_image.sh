@@ -120,14 +120,17 @@ out=$(node --input-type=module -e "
   console.log(configErrors(allow('beast', ['die', 'joints']), {})[0])")
 check "clip rule: only centaur and the dragons may be excused a clip kind, and ALLOW keeps to that" "centaur,fire-dragon,ice-dragon 1 0 0 0 true" "$(sed -n 1p <<< "$out")"
 check "clip rule: the error names the model and the kinds" "ALLOW characters/beast.glb: may not excuse die (owner rule: move, attack, hit and die are required)" "$(sed -n 2p <<< "$out")"
-# F2a look checkpoint (TEMPORARY until F2b): fang-soldier-recast may be excused attack, hit and die, never move
+# Look checkpoints (TEMPORARY until F2b / the F9 full set): fang-soldier-recast and fang-worker-recast may be excused attack, hit and die, never move
 out=$(node --input-type=module -e "
   import { configErrors, LOOK_CHECKPOINTS } from '$CHECK'
   const allow = (id, rules) => ({ ['characters/game/' + id + '.glb']: { sha: 'x', rules, reason: 't' } })
   console.log(Object.keys(LOOK_CHECKPOINTS).join(','), /TEMPORARY: F2b/.test(LOOK_CHECKPOINTS['fang-soldier-recast']),
     configErrors(allow('fang-soldier-recast', ['attack', 'hit', 'die']), {}).length, configErrors(allow('fang-soldier-recast', ['move']), {}).length,
-    configErrors(allow('fang-soldier', ['hit']), {}).length)")
-check "look checkpoint: only fang-soldier-recast, temporary, excused attack/hit/die but never move" "fang-soldier-recast true 0 1 1" "$out"
+    configErrors(allow('fang-soldier', ['hit']), {}).length,
+    /TEMPORARY: the F9 full set/.test(LOOK_CHECKPOINTS['fang-worker-recast']),
+    configErrors(allow('fang-worker-recast', ['attack', 'hit', 'die']), {}).length, configErrors(allow('fang-worker-recast', ['move']), {}).length,
+    configErrors(allow('fang-worker', ['hit']), {}).length)")
+check "look checkpoints: fang-soldier-recast (F2a) and fang-worker-recast (F9), temporary, excused attack/hit/die but never move" "fang-soldier-recast,fang-worker-recast true 0 1 1 true 0 1 1" "$out"
 node "$FX" "$T/fx/cl" pass
 out=$(node --input-type=module -e "
   import { checkFolder } from '$CHECK'

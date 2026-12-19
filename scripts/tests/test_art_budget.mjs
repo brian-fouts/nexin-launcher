@@ -29,6 +29,8 @@ try {
   }
 
   // F2a: the soldier look checkpoint has its line, within art-check's GAME caps, albedo + one packed texture (CA3)
+  const wrecast = CAPS['fang-worker-recast']
+  check('CAPS has fang-worker-recast (F9 look checkpoint) within art-check GAME caps', !!wrecast && wrecast.tris <= 3500 && wrecast.imagePx <= 256 && wrecast.maxBytes <= 600 * 1024 && wrecast.primitives === 1 && wrecast.materials === 1 && wrecast.images <= 2 && wrecast.joints <= 65 && wrecast.influences <= 4 && wrecast.keysPerSec <= 30, JSON.stringify(wrecast))
   const recast = CAPS['fang-soldier-recast']
   check('CAPS has fang-soldier-recast within art-check GAME caps', !!recast && recast.tris <= 3500 && recast.imagePx <= 256 && recast.maxBytes <= 600 * 1024 && recast.primitives === 1 && recast.materials === 1 && recast.images <= 2 && recast.joints <= 65 && recast.influences <= 4 && recast.keysPerSec <= 30, JSON.stringify(recast))
 

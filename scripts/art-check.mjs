@@ -37,7 +37,10 @@ export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
 /** TEMPORARY look checkpoints (art-director briefs): a new body shipped with idle + walk only so the owner judges its look
  * in the Menagerie before the full clip set is built. ALLOW may excuse them attack, hit and die (never move); each names
  * the step that deletes it (matchmaker-frontend menagerieLogic.ts LOOK_CHECKPOINTS holds the same ids). */
-export const LOOK_CHECKPOINTS = { 'fang-soldier-recast': 'Of Fire and Fang F2a soldier look check; TEMPORARY: F2b moves the new body onto fang-soldier and deletes this entry' }
+export const LOOK_CHECKPOINTS = {
+  'fang-soldier-recast': 'Of Fire and Fang F2a soldier look check; TEMPORARY: F2b moves the new body onto fang-soldier and deletes this entry',
+  'fang-worker-recast': 'Of Fire and Fang F9 villager man look check; TEMPORARY: the F9 full set moves the new body onto fang-worker and deletes this entry',
+}
 const LOOK_KINDS = ['attack', 'hit', 'die']
 
 const MB = 1024 * 1024
@@ -67,6 +70,7 @@ const DRAGON = 'in the Menagerie before the gate: breath is a move on its fly cl
 const CENTAUR = 'in the Menagerie before the gate: the source has only an idle; its gaits and actions are made in code (centaurClips.ts)'
 const IDLE_LAYER = 'the 2026-12-10 Mixamo file with only its idle rebuilt (2026-12-14, shroom-world.md "Hero idle breathing": breath + weight shift layered at build time): mesh, rig and textures unchanged, so the same rules as before; re-export to the D5 budget before changing anything else'
 const LOOK = LOOK_CHECKPOINTS['fang-soldier-recast']
+const LOOK_F9 = LOOK_CHECKPOINTS['fang-worker-recast']
 const HARPY = 'landed in 826a4d4 just before the gate: source materials kept (feathers take the owner colour); reduce with art-lod.mjs before changing it'
 /**
  * Existing files that fail a rule, each with the reason (F5: never a silent skip). Path under the art folder ->
@@ -98,6 +102,8 @@ export const ALLOW = {
   'characters/zombie.glb': { sha: 'f29c2be8844c', rules: ['primitives', 'file-size'], reason: MIXAMO },
   'characters/fang-soldier-recast.glb': { sha: ['a3c0e32b4c19', '560fd935b1e4'], rules: ['attack', 'hit', 'die'], reason: LOOK },
   'characters/game/fang-soldier-recast.glb': { sha: ['e29dc62a5a8f', '81986301de0d'], rules: ['attack', 'hit', 'die'], reason: LOOK },
+  'characters/fang-worker-recast.glb': { sha: '4d7fc6347a17', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
+  'characters/game/fang-worker-recast.glb': { sha: 'f7419d1a3f2e', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
   'characters/game/archer.glb': { sha: 'a9b09e9df7d9', rules: ['joints', 'primitives', 'materials', 'file-size'], reason: MIXAMO },
   'characters/game/centaur.glb': { sha: 'af34e4c1bec3', rules: ['move', 'attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials'], reason: CENTAUR },
   'characters/game/fire-dragon.glb': { sha: 'e005d4d97cd0', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials', 'file-size', 'image-size'], reason: DRAGON },
