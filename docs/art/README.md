@@ -251,6 +251,11 @@ the client's presentation layer: the server still changes state at once, the dra
 first seen or seen again `snap` (fair perception). New characters ship with their graph and a graph test (every state
 reachable, nothing out of die, every needed clip in the GLB / library list); art briefs list transition clips with the
 rest. Plan and graphs: [Of Fire and Fang, Animation state graphs](../arcade/of-fire-and-fang.md#animation-state-graphs-only-natural-transitions-planned-2026-12-19).
+Transition rules (art-director AS2, 2026-12-19): a transition clip's first frame is the state it leaves and its last
+frame the state it enters (per joint within 5 deg, root within 3 cm); clips that begin or end lying, kneeling or
+rearing are checked at that join. Motion reviews film **A then B in one take**, not clips one at a time: the vampire's
+`get-up` started on his back while `sleep` lies on his side, and each clip passed alone. Beast transitions are code
+curves on the procedural rig, human ones Mixamo; each must still read at 2.5x (the game compresses owed transitions).
 
 ## Fae source pick (2026-12-10, plan step 15a)
 

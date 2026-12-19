@@ -3917,3 +3917,112 @@ overall", so this fix is narrow.
   3. The skirt never goes through her legs, and there is no flare (F5).
   4. Nothing else changed: the per-clip diff of unchanged clips is zero.
 - **Lock rule:** the artist does **not** pin `art.lock` on main before the art-director review passes. Work on a branch.
+
+## 9. Animation state graphs: transition audit and AS5 brief
+
+### AS transitions
+
+> art-director, AS2 (audit + brief), 2026-12-19. Plan: [Animation state graphs](../arcade/of-fire-and-fang.md#animation-state-graphs-only-natural-transitions-planned-2026-12-19).
+> Owner (verbatim): "in general i think the bear looks good now, but there are states that seem like they shouldn't be
+> accessible from one to another. like stand up on hind legs to gallop.. this isn't how bears walk and the animation
+> looks funky. i think every character needs a finite state machine that ensures that we only allow state
+> transitions that are valid".
+
+**How it was audited.** Clip lists: `menagerieModelClips.json` and the GLBs' own animation lengths (live art, extracted
+2026-12-19); beast actions from the Menagerie's buttons (the library's `actions` / `gaits`). Motion: local build of
+origin/main, muted Chrome, every pair filmed **A then B in one continuous take** (not one clip at a time), side and
+front/heading cameras, frames checked one by one at the joins. Times below are clip seconds unless marked "take".
+
+**Tooling warning (for AS6):** `scripts/art-motion.py`'s paused Playwright clock does **not** play procedural
+postures: the bear's "Stand up (hind legs)" filmed as a frozen splayed pose for 5 s. Film the beasts' rear, lie,
+sleep and get-up in real time (or fix the clock hook first); the GLB characters film fine paused.
+
+#### Clip inventory per graph (what exists, where it may be left)
+
+| Body | Clip (length s) | Start / end pose | Exit window | Verdict |
+|---|---|---|---|---|
+| bear | `standup` (posture) | all fours -> upright on hind legs, forepaws at chest | none on fours | **missing `drop`** (T1) |
+| bear, boar, wolf | `lie`, `sleep` (postures, LIE_FADE down 1.6 / 1.3 / 1.3, up 2.0 / 1.4 / 1.4) | on its side (roll 1.42) | none upright | **missing `getup`** (T2): the fade-out pops side -> belly in 0.25-0.35 s take (bear f19-f20, wolf f23-f25, boar f25-f27), boar legs splay (f26) |
+| bear, boar, wolf | `sit` (posture) | haunches down, forelegs straight | fade 0.6 s reads fine (bear take 3.02-3.45) | no clip |
+| bear, boar, wolf | eat, drink, sniff, dig, roar etc., attack (1.0 s loop), jump | start and end on fours | loop end | no clip; fade 0.25 s |
+| fang-vampire | `feed` (1.07 loop) | kneeling on one knee over the neck the whole loop | **none standing** | **missing `feed-kneel` + `feed-rise`** (T3, T4): today he drops to the knee in 0.1-0.2 s (Run -> Feed take 0-0.2) and stands in 0.3 s (take 1.1-1.4) |
+| fang-vampire | `ritual` | no clip; `CLIP_FALLBACK` plays `feed` (kneeling) | as feed | uses T3 / T4 until the Step 8 standing channel clip lands; that one needs no rise (fade 0.3 s) |
+| fang-vampire | `lie-down` (2.73) | standing -> **curled on his side** | end | exists |
+| fang-vampire | `sleep` (6.90 loop) | curled on his side | none upright | exists |
+| fang-vampire | `get-up` (2.73) | starts **supine, on his back, legs straight**, sits up, standing by ~1.4 | [1.6, 2.73] | **start pose wrong** (T5): from lie-down's end or sleep he pops to sitting in 0.2 s, then falls back onto his back (Lie down -> Get up f031-f035, Sleep -> Get up f041-f044) |
+| fang-vampire | hide-drag (1.30), hide-drag-hold (2.43), hide-release (0.37), hide-cover (2.97), attack (2.43), hit (0.47) | standing / stooped | release is the drag's exit; others loop end | no clip |
+| fang-worker, -girl | `fill` (3.90) | contains its own crouch (0-1.1) and rise (3.1-3.8) | [3.6, 3.9] and [0, 0.4] | no clip; graph waits for the window |
+| fang-worker, -girl | `butcher` (1.83) | wide half-squat with the axe the whole loop, no kneel | [1.6, 1.83], fade 0.35 s | no clip; AS6 checks the feet: they spread in 0.2 s on entry / exit |
+| fang-worker, -girl | chop (1.40), mine (1.83), pick (2.43), build (1.83), carry_* (0.70-1.13) | standing | loop end, fade 0.25 s | no clip |
+| fang-soldier | attack_bow (2.07) | starts already side-on in the archer stance | loop end | no clip now: Jog -> Bow shot pops into the stance in 0.2 s take; with the graph's stop (0.1 s) + 0.3 s fade AS6 judges it; a `bow-ready` turn only if it still pops from the game camera |
+| fang-soldier, fang-hero | guard_sword (2.00), attack_* , idle_*/walk_*/run_* | standing | loop end | no clip |
+| red-deer, -hind | `graze` (10.67) | head drops in ~0.4; head down, chewing, to 6.4; **lifts 6.4-7.0**; head up to the end | head up [7.0, 10.67] | **missing `graze-up`** (T6) for leaving in the head-down part [0.4, 6.4] |
+| red-deer, -hind | idle (5.33), walk (1.33), run (0.60), gallop (0.33), attack, hit | standing | any | no clip; idle -> gallop bolts in 0.2 s take, right for a deer |
+
+Every `die` is terminal: no clip leaves it.
+
+#### Seen in the Menagerie that the graph (AS3 / AS4, game-dev, not art) must stop
+
+1. **Bear Stand up -> Gallop** (the owner's case): it gallops **upright on its hind legs for 2.5 s**, both hind feet
+   off the ground at take 4.27, then tips forward onto all fours at ~5.5-5.9 (front take 3.0-5.9). Gallop -> Stand up
+   rears mid-gallop and hops forward on the hind legs (take 2.5-4.9). The rear posture is layered over the running
+   gait: `standup` may only play over `stand` (feet planted), never over a gait.
+2. **Die -> Walk revives**: the dead bear rolls up and walks off (take 3.0-4.2).
+3. **Vampire Sleep from standing** snaps into the sleep pose in 0.4 s (no lie-down); **Sleep -> Run** keeps lying
+   1.9 s, then pops to a sprint in 0.2 s (no get-up).
+4. **Feed, Graze hold their button**: the stag ignores Flee for the whole graze (2.5 s+ filmed).
+5. **Beast get-up -> gait**: the bear gallops off still crouched low (Lie -> Gallop f21-f23): the gait starts only
+   when `getup` has ended.
+6. Drag hold -> Run: no let-go (graph routes through `hide-release`).
+
+#### AS5 artist list (worst first)
+
+Beasts' clips are **code-made curves on the procedural-animals rig** in `fangBeastClips.ts` (both copies;
+`test_shared_art.sh`), never a Mixamo human clip on a beast. Human / vampire clips via the Mixamo pipeline (never in
+git; private S3), retargeted to `fang-vampire`, `menagerieModelClips.json` + its test in the same commit, credits.
+Lengths are at 1.0x; the game may play them up to 2.5x (plan Design 3), so each must still read at 2.5x from the game
+camera. Each transition's first frame equals the state it leaves and its last frame equals the state it enters
+(per joint within 5 deg, root within 3 cm): that join is what the review checks.
+
+- **T1 `drop` (bear; any species with `standup`), 0.9 s.** Start: the `standup` held pose (upright, forepaws at the
+  chest). End: the library `stand` frame. The head and chest lead forward and down; forepaws reach out at 0.3 s,
+  touch at 0.55 (lead) and 0.65 (other); the chest dips 5-8 cm on landing and recovers by 0.9 (weight, not a puppet);
+  hind paws stay planted the whole time (< 2 cm slide); the spine bends, not a rigid plank tipping over.
+- **T2 `getup` (bear 1.6 s, boar 1.2 s, wolf 1.0 s), replacing the posture fade-out of `lie` / `sleep`.** Start: the
+  side-lying pose the lie / sleep posture holds (roll `LIE_ROLL`); sleep first opens its eyes (sleep -> lie, 0.3 s).
+  0-35%: roll upright to belly down, the upper legs swing under, the head lifts first. 35-65%: forelegs plant and push
+  the front up (sphinx to sitting-front). 65-100%: hind legs push, rump rises, end on the `stand` frame. No leg through
+  the body or the ground in any frame; a paw that is planted stays put. (The lie-down fade is kept; AS6 re-checks
+  the wolf's, which reaches its side in ~0.5 s take.)
+- **T3 `feed-kneel` (fang-vampire), 0.7 s.** Start: idle frame 0. End: `feed` frame 0 (kneeling, hands at the
+  victim's neck). The front foot steps / stays planted, the back knee touches at ~0.5 s, the hands reach at 0.4-0.7.
+- **T4 `feed-rise` (fang-vampire), 0.8 s.** Start: `feed` frame 0 (the loop's join). End: idle frame 0. The hands
+  leave the neck first (0-0.2), push off the front knee, standing by 0.65, settle. Also the ritual's exit while the
+  ritual still falls back to `feed`.
+- **T5 `get-up` re-cut (fang-vampire), <= 2.8 s, standing by 1.6 s.** Frame 0 must be the `sleep` loop pose (=
+  `lie-down`'s last frame): curled on his side, not on his back. Either re-source a get-up from side-lying, or
+  prepend a short roll onto the back (<= 0.6 s) that starts on the sleep pose; keep the arms fix (hands apart, gate
+  [-1.0, null] >= 0.8) and the last frame = idle frame 0.
+- **T6 `graze-up` (red-deer, red-deer-hind), 0.6 s.** Cut from each GLB's own `graze` raise (6.4-7.0 s); no new
+  source. Start: graze head-down (the graph fades 0.15 s into it from wherever the chew is). End: idle frame 0, head up,
+  ears forward. The legs do not step during the lift.
+
+Temporary until AS5 lands (AS3 interim): the library's posture fade stands in for T1 and T2; T3-T6 fall back to a
+0.3 s fade. No new sound, ring, dust or indicator for any transition.
+
+#### Done means (AS5 artist and AS6 art-director; A-then-B takes, side + game camera, real time for beasts)
+
+1. Bear **Stand up -> Gallop**: rears, drops its forepaws (both down by 0.65 s of `drop`), stands, then gallops;
+   no frame shows it moving on its hind legs; hind paws do not slide during the drop.
+2. Bear, boar, wolf **Lie -> Gallop** and **Sleep -> Walk**: the roll to belly down spans >= 35% of `getup` (never
+   side -> belly between two 1/15 s frames), forelegs plant before the hind push, no leg through body or ground, the
+   gait starts only once standing.
+3. Vampire **Run -> Feed** kneels and **Feed -> Run** rises with no pop at either join; the planted foot does not slide;
+   from the game camera both read as "kneels down" / "stands up", also at 2.5x.
+4. Vampire **Lie down -> Get up** and **Sleep -> Get up**: no pop at the join, he never lies on his back after
+   lying on his side, hands apart throughout; Sleep -> Run in the game plays it (compressed) before he runs.
+5. Deer **Graze -> Flee**: the head lifts over ~0.6 s, then the deer bolts; no head snap.
+6. Lengths within 10% of the numbers above; every join checked frame by frame (1/15 s) in side and game views, the
+   worst flaw named per route.
+7. Clip-list test, budgets (R2 / R3 / CA5: GLB clip data <= +25%, file <= 1.5x) and credits pass in the same commit;
+   procedural curves add no file.
