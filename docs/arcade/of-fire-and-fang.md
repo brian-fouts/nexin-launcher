@@ -3183,6 +3183,38 @@ WP7. **Verify and ship** (verifier local -> deployer -> verifier live, one short
 6. All N17 Done means tests pass, including the cto WT1-WT3, WN1, WK1, WS1, WB1, WC1-WC2 tests; Built notes record the Pi T1 day median if a bound moved; What's new lists the item
    under its deploy date.
 
+**Built (WP2 + this session's WP3 part, 2026-12-19, game-dev):**
+- Server: `fang_village.WEAPONS` (blow / every / first / reach / stop / guard / beast / window / code / cost), `Unit.w`
+  (soldiers only), `Unit.code()` = row[1] (6/10/11/12), start kit in `_village_begin`, only bows `_shoot` /
+  `_man_tower` (others by a tower: hint "Only a bowman can man a tower"), `strike_every/first/reach/stop` and
+  `blow_dmg` (pike x2 on creatures) in `fang_vampire`, the sword guard in `hurt()`. cto WT1: `_strike` calls
+  `reach_blocked` only on the due tick (a blocked AI blow drops the target, a player's is spent), buildings in 4 m
+  buckets (`_bidx`, kept by `place_building` / `destroy_building` / `add_building`); 1.2 us a call at 200 buildings
+  (Mac, budget 3), 40 soldiers x 20 ticks = 40 scans. WT3: max-load tick with 24 melee 3.4-3.6 ms (swords) vs
+  3.5-3.85 ms (12 pikes + 12 axes) on the Mac, the step 10 T1 test unchanged (median 1.98 ms). No count the tick
+  scales with went up.
+- Arm act `{t: "arm", w}`: checks in the WS1 order, newest follower (`fol_n`), errand `("arm", w, storehouse, until)`
+  to the nearest storehouse door, ARM_S x f; fx `arm` (s 0 / 1) and `armno` (hint) to the player only. Refunds:
+  `_arm_refunds` (release, death once known: FO3), old weapon on a swap, replace-on-second-click. Static carries
+  `arms` (prices) for the Arm row.
+- Bots: `bot_threat(..., bot=u)` weighs a soldier by the code in the bot's own `Sightings` (`c`), never `unit.w`;
+  `storm_ok` uses `storm_total` per weapon; `bot_arm` (hero bot think, at most once a second): Normal sends a free bow
+  up a done unmanned tower, else re-arms a sword, else arms a worker (SPARE, not within 60 s of dusk); Hard also
+  `raid_axes` (2 axes from workers before a raid, once a day) and 2 pikes after `beast_alarm` (a creature `bhit` or a
+  bell for a bear / boar) into `closers` (8 m leash on beasts). Summary lines: bowman, storm failed, bear by pikes,
+  swords held the huddle. Game-over coach naming the weapon: not built (no coach hook for it yet).
+- Client: `unitRows` reads codes 10-12 as KIND.soldier with `code` / `w`; `weaponOf`, `isSoldier`, `WEAPON_TIMING`
+  (= the server's table, vitest); **F2b loader hook: `fangLogic.WEAPON_MODEL`** (weapon -> model name; all
+  "fang-soldier" today), loaded at the load gate through `MODELS`; `fangScene.actor()` re-makes an actor only when
+  `actorSwap` says the row's code moved it to another model. Arm row = a `BUILD_SHOP.groups` entry (click only,
+  `artPending` glyphs until frames `arm-bow/-sword/-axe/-pike` are in the Build atlas `shop.json`).
+- Balance (WP5 input, `test_fang_balance.py` prints them): the TTK and 4-of-one tables equal N17; the 4-soldier
+  fight table equals N17 in every cell but L7 wings 4 pikes (48%, the N15 recompute note), so viability row 9
+  (L7 sweep) goes to sword / axe 51% instead of pike: bow 2, sword 4, axe 2, pike 2 (each >= 1, none > 4, Done
+  means 4 holds). V2/H3 bear at a breach (2 posted bows already shooting + 2 of X): pikes W 8 s -1 (5.63, as N17),
+  axes W 10 s -2 (4.50; N17 3.75), swords W 11 s -2 (4.09; N17 3.46): every melee pick >= 3.4, no winner changes.
+  V1/H2 storm margins: axe 1.04, sword 1.00, pike 0.93, bow 0.82.
+
 **Open questions only the owner can answer** (N17; defaults hold until answered): hero weapon (default: unchanged);
 pike x2 vs beasts and sword x0.85 guard as the role edges (default yes); arm at the storehouse vs a new armoury
 (default storehouse); iron instead of stone for sword/axe once the iron mine ships (default yes).
