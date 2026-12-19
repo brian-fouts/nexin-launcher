@@ -1,0 +1,75 @@
+# Een: technical requirements (CTO)
+
+Plan: `docs/een-design.md` "Plan v1" (81d30ac5). Scope: `arcade-backend/arcade/games/een.py`, catalog entry,
+`arcade-frontend/src/games/een.ts` + `eenLogic.ts`, card atlas, `infra/k8s/apply.sh` (EEN:Een).
+
+Facts checked (2026-12-19): arcade-backend runs as per-release pods (requests 250m/128Mi, limit 384Mi memory, no CPU
+limit); live use 5-6m CPU, 69-90 Mi. Room forwards `input` only from seated players in phase playing
+(`room.py command`), sends `game.view(pid)` to each socket (watchers get `view(None)`), filters `fx` by `"to"` and
+`fx_visible`/`fx_strip`. Een is a turn-based card game: no new pod, no manifest change.
+
+## Pod resources
+
+- **R1** No change to `infra/k8s/arcade/*.yaml`. Een adds < 1 Mi per room and < 1% CPU; verify once after deploy
+  with `kubectl top pods -n arcade` during a 4-seat game (each pod stays < 150 Mi, well under the 384Mi limit).
+- **R2** `een.py` `step()` ≤ 0.3 ms on the Mac (≤ 1 ms on a Pi 5) with 4 seats incl. bot turns; `TICK` ≤ 10,
+  `SEND_EVERY` so views go out at ≤ 10 Hz. Serialized view ≤ 2 KB at a 25-card hand. Test: time 1 000 steps of a
+  seeded 4-bot game, assert mean < 0.3 ms; assert `len(json.dumps(view))` < 2048.
+
+## Hidden information (must never leak)
+
+- **H1** `view(pid)` holds only that player's hand. Opponents: seat, name, card count, Een!-called flag. Watchers
+  (`view(None)`) and the results panel: counts only (revealing hands after `result` is set is allowed).
+- **H2** The draw pile (contents and order), the RNG state and the seed are never in any view, `static`, fx or log.
+- **H3** Draw events: the drawn card's face goes only in an fx with `"to": pid`; everyone else gets `{who, n}`.
+  Same for the penalty draws (stack, Catch). Played cards are public (they hit the discard).
+- **H4** Card ids are opaque face codes (e.g. `"r7"`, `"bD2"`, `"w"`), never deck positions or counters that
+  reveal draw order.
+- **H5** Test (`test_een.py`): play a seeded 4-seat game to the end; for every send to seat B and to a watcher,
+  assert none of A's hand codes (that aren't public on the discard) appear in `view`/`fx`/`static`, and no key
+  named `deck`/`draw_pile`/`hands` exists.
+
+## Server authority and input validation
+
+- **S1** Every rule runs on the server: legal play (card is in the sender's hand, matches colour/symbol or is Wild,
+  or is a Draw Two while a stack is pending), whose turn it is, colour pick (one of the 4 names, only while that
+  player is picking), Een! (only in the window the plan defines), Catch (only while a target's uncalled window is
+  open; first valid Catch wins, later ones are no-ops). Anything else is ignored silently.
+- **S2** `command()` never raises: test `{}`, `{"type":"input"}`, `{"play": 5}`, `{"play":"zz"}`, `{"color":[]}`,
+  a play out of turn, a play of a card not held, a second Catch, a huge string (ignored, no echo).
+- **S3** Timers use the server clock (`self.t`); the view sends remaining seconds (rounded to 0.1 s), never a
+  client-set deadline. Timeout and disconnect hand the turn to the same bot function (B1).
+- **S4** Rematch builds a fresh game: new shuffle from `random.Random()` (OS entropy), new card state; tests inject
+  a seeded rng.
+- **S5** App credentials only through `apply.sh` / `ensure_game_app` (secret stays out of git). No share/invite UI.
+
+## Bots
+
+- **B1** One pure function `bot_decide(view, rng) -> action | None` taking only `self.view(bot_id)`; it never reads
+  the game object. Test: patch the game so any attribute read from inside `bot_decide` fails, or pass a deep copy and
+  assert the decision is unchanged when other hands/draw pile are shuffled.
+- **B2** Incremental: a bot computes its view and decides only when an action is due (its turn after think time,
+  a colour pick, an Een!/Catch reaction timer), not every tick. Decision O(hand), ≤ 0.1 ms; no search, no simulation.
+- **B3** Think and reaction times are timestamps on `self.t` checked in `step()` (no sleeps, no tasks). A stale
+  decision (turn already passed, card no longer held) is dropped, not applied.
+
+## Browser frame budget (30 FPS, 33 ms; mid-range laptop, CPU 4x throttle)
+
+- **F1** Split: game logic ≤ 1 ms, card tweens ≤ 2 ms, effects ≤ 1 ms, render submit ≤ 4 ms, UI/DOM ≤ 2 ms.
+  Steady frame (no tween) ≤ 8 ms total at 4x throttle.
+- **F2** Draw calls ≤ 30 and triangles ≤ 5 000 on the heaviest scene (25-card hand, 3 opponents x 25 backs, discard,
+  pile): all cards share one atlas material (InstancedMesh or merged quads); opponent fans may be one instanced mesh.
+- **F3** Texture memory ≤ 32 MB GPU total (RGBA + mipmaps): card atlases ≤ 2048 px a side, table texture
+  ≤ 1024 x 1024. Download for all Een art ≤ 2 MB. Note: 54 frames do not fit a 1024² atlas at a readable size
+  (8 x 5 frames of 128 x 204 = 40); the brief must pick 2048 x 1024 or two atlases.
+- **F4** No per-frame allocations: hand layout, highlight and DOM text are recomputed only when the view changes;
+  tweens reuse vectors. No GC spike > 5 ms in a 10 s recording.
+- **F5** Render on demand: when nothing tweens and no timer text changes, skip `renderer.render` (or cap at
+  the timer's 10 Hz); a card game must not spin the GPU at 60 FPS idle.
+- **F6** Step 5 writes the measured numbers here: `renderer.info` (calls, triangles, textures) and a 10 s
+  Performance capture at 4x throttle, heaviest scene. ≤ 1 minute of measurement.
+
+## Done checks (verifier)
+
+- **V1** In two browsers, one WS frame captured from player B's socket shows no card code of A's hand (H1-H3).
+- **V2** No console errors; HUD size fixed; frame numbers in F6 within F1-F3.
