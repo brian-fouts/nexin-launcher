@@ -4440,3 +4440,103 @@ moonlight cool. Gameplay light stays moon 0.15 (< 0.4, hidden): the look is moon
 9. Slow test, seeds 1-30, 6v6 Normal night 1: vampire deaths <= 30 of 180, seeds with >= 2 dead <= 7 of 30.
 10. Every item 7 line exists (fixture test), sent to its own side only.
 11. Art-director: night frame from the game camera at the densest spot meets item 8 (or its ruled numbers).
+
+## First 10 minutes audit (2026-12-20)
+
+Game-designer, at origin/main f62d7652, owner: "the first 10 minutes of the game need to be awesome before you start
+doing any late game stuff". Played locally (fake matchmaker lineup, Normal speed, bot skill normal, 1280 x 720,
+headless Chrome muted): one match as the human hero vs a vampire bot (minutes 0-10: dawn, day 1, dusk, night 1, day 2
+dawn) and one as the vampire vs a human bot (it ended at 5:50). t = seconds since load. Day 1 ran t 0-282, dusk
+282-302, night 302-542. Screenshots and a 5 s state log were kept in the audit scratchpad (not committed).
+
+Ranked worst first. "Covered" = an open step (10, 11, 13) or work in flight already owns it; do not duplicate.
+
+1. **Night 1 losses are invisible (human).** 4 of 8 villagers died at the east wood point (118, 67), 27 m out, at
+   t 370, 480 and 515-521, while the hero stood in the lit village. There was no hint line, no sound and no marker. The
+   hint slot kept the bell tip all night. Only "Villagers 8/20 -> 4/20" in the status box changed. At day-2 dawn the
+   tip says "kills left in the open point toward the vampire's nest" but gives no count and no place. The failure
+   can't be read: the player can't see why or what to do next.
+   *Covered in part:* step 10 (workers on default jobs keep chopping in the dark) and step 11 (the bot never touched
+   the lit village; it only picked off strays). *Not covered:* a heard or seen death (scream in earshot, a body
+   seen) goes to the hint slot as a knowledge line, and the dawn line counts the night's losses and where they were.
+   Owner game-dev, size M.
+2. **The vampire's first match is 5 idle minutes, then death in 25 s.** On day 1 every verb but Nest is grey (no
+   creatures; Enchant works only at night). The only events were a "hit" thud every 21 s and blood falling from 105 to
+   88. At night the vampire walked toward the village. From the first lit step (light 0.69, t 327) arrows struck every
+   2 s from the bot's two towers: hp 87 -> 0 by t 349, game over at 5:50. While it was being shot, `me.seen_by` stayed
+   null. The game-over card says "Humans won" with no reason. Not fun, and the failure can't be read.
+   Fix (game-designer brief, then game-dev):
+   - something to do on day 1 in the shade (feed on a deer in shade, scout, enchant a beast in deep shade);
+   - a warning line the moment the vampire enters light near a tower ("In torchlight: the tower archers see you"),
+     and the Seen row fed;
+   - a game-over coach line naming the cause;
+   - a night-1 escape window by formula: tower damage against an L3 vampire leaves >= 8 s to back out of the light.
+   Owner game-designer -> game-dev, size L. Not covered (the vampire art fixes in flight are clips only).
+3. **You often can't see your own character.**
+   - The vampire was not visible in any of 6 vampire screenshots. It sits under the Hollow's boulder and canopy, and
+     the rock is not cut away.
+   - In the forest the hero is a dark speck under canopy and bare white branches. The tour north and to the
+     north-west herd, 16 m from the village, was mostly canopy.
+   - In the village the hero barely stands out from the villagers.
+   *Covered:* the nest roof part by step 13, the tree part by the canopy cut in flight. *Not covered:* boulders and
+   rocks in the cutaway, and a hero silhouette or colour that stands out (no added rings or indicators, owner rule).
+   Owner art-director -> game-dev, size M.
+4. **The hint slot drowns command feedback.** From t 102 to 144, "Edda saw a creature south-east of the village, 0 s
+   ago" was rewritten every tick. It hid the prompt after G and E, and nothing confirmed an order once given. A
+   knowledge line should show once and then age; a command waiting for its target outranks it; a given order gets one
+   line ("Gathering wood"). Owner game-dev, size S.
+5. **The storehouse roof is a black slab (lead b).**
+   - It is a black box until its textures load.
+   - At dawn and all night it reads near-black, the biggest shape in the village (loading shot, night shots at t 379
+     and 521, and the other session's dusk shot).
+   - ROOF_LIFT 2.4 on a 0.07 cap still leaves it about 0.17.
+   Fix: the load gate waits for the kit's textures (game-dev, size S), and the roof gets moonlit and torchlit values
+   like the palisade (artist, art-director review, size S).
+6. **The "claw" rim marker (lead a) is planned, but misplaced.**
+   - It is the plan v1 step 7 edge plaque (`fangKnow.plaqueWants`/`placePlaques`, emblem `fangs`): a live or
+     last-known vampire. It helps: it is the only threat cue a human gets at night.
+   - A last-known spot that is on screen pins the plaque to the top edge at that x. It sat on top of a torch and read
+     as a sign (night shots at t 379 and 521).
+   - It stayed into day 2 with no age.
+   - The fangs read as a claw.
+   Fix: the on-screen last-known plaque fades after about 20 s or once the spot is seen empty (game-dev, size S), and
+   the art-director rereads the emblem at 30 x 36 px. Also give it a one-line meaning in the hint the first time it
+   appears.
+7. **The day reads gloomy, the night village reads as 4 discs.** At midday most of the clearing lies under hard
+   shadow slabs (shots at t 47 and 87). At night the 4 starter torches make 4 hard-edged discs with a dark diamond at
+   the village centre, where the hero and followers stand (t 379, 521). The centre of town should be the brightest
+   spot. Owner art-director (light brief) -> level-designer (starter torch layout), size S-M.
+8. **Soldier and worker look alike at the game camera.** My first build order went to a soldier and was refused
+   ("Only workers gather, hunt and build: soldiers guard"). The refusal is clear (step 7 works). The fix is the read:
+   a soldier's weapon or kit has to show at about 25 px. Owner art-director -> artist, size S.
+9. **No slide along obstacles.** Walking into a boulder held the hero at (66.7, 98.3) for 144 s. W from the Hollow
+   was blocked with no hint. WASD should slide along rocks and trunks. Owner game-dev, size S (check the nav first).
+10. **The economy is generous, but stone never moves.**
+    - Over 10 minutes: wood 200 -> 458, water 18 -> 192, food 18 -> 69 (flat from t 102 on).
+    - Stone stayed at 20 the whole match: no default job quarries.
+    - Tower (10 stone), brazier (4) and bell (5) all need stone. On day 1 the player can afford 2 of them, and the
+      night tips push the bell and torches.
+    Fix: one default worker on stone, or start stone 40. Never cut income. Owner level-designer (by formula), size S.
+11. **Teaching stops after the first wall.**
+    - How to play has 3 lines, none on select, follow, gather or build.
+    - The in-game chain works: "build a wall (B...)" -> "The site waits for a builder: select a worker, E" -> wall
+      done at t 85.
+    - Then no tip until dusk (t 285: "2 of your followers are outside the light"), and the dusk tip gives 20 s to act.
+    Fix: one tip per new verb on day 1 (gather -> torch -> bell before dusk, each when the last is done). The dusk
+    warning comes 30 s before dusk, not at it. Owner game-designer -> game-dev, size S.
+12. **Sound jobs.**
+    - The vampire's blood drain plays the "hit" thud every 21 s while it rests in shade (t 25-172). That says "you're
+      under attack" when nothing is happening; the drain should be silent or a soft heartbeat at low blood.
+    - The deer sound logged "not loaded".
+    - The tower archers' "loose" is correctly silent off view.
+    Owner game-dev, size S.
+13. **The play view is small.** At 1280 x 720 the play view is 435 of 720 px (top chrome 90, bottom panel 190), and
+    the bottom panel's right half is empty. Characters are about 25 px tall. HUD never resizes, so the camera fix is a
+    closer default distance (characters about 40 px), checked against the 15 s verb rule and the edge buffer. Owner
+    art-director -> game-dev, size M.
+
+Holds up: a verb is never far. There are wood groves at every forest edge (step 7 grove nodes), a herd and den within
+about 10 s, and the first creature report at about 1:40. The walk edge to edge is short. Selection, Follow, the Ready
+portraits, the build refusal reason and the wall build all landed. The bots played fairly:
+- The vampire bot killed only villagers outside the light (no attack on the lit village: step 11).
+- The human bot had walls and 2 towers by night 1 and shot the vampire only in its light.
