@@ -8,8 +8,44 @@ import clips from './menagerieClips.json'
 import gameRoles from './gameRoles.json'
 
 /** A body for a creature's feed / drag / cover buttons (Of Fire and Fang 6.1, 6.3): `model` in its die end pose, `height`
- *  as its own Menagerie entry; per button how it lies (menagerieVictim.ts). */
-export type VictimSpec = { model: string; height: number; buttons: Record<string, 'feed' | 'drag' | 'cover'> }
+ *  as its own Menagerie entry; per button how it lies (menagerieVictim.ts). `drag`: the victims the page offers (the
+ *  first is the default); a drag / hold shows the victim's dragged pose at the hands, a cover / drop swaps it for the
+ *  lying body at RELEASE_S (F6 A2/A3). */
+export type VictimSpec = { model: string; height: number; buttons: Record<string, 'feed' | 'drag' | 'cover' | 'drop'>; drag?: DragVictim[] }
+
+/** Of Fire and Fang F6 A2: a victim dragged by the wrists (humans) or the hocks (deer). `body` is one static mesh,
+ *  characters/bodies/<body>.glb: origin at the grip (between the hands), +X toward the feet, the ground at -grip m.
+ *  `lying` is the character the cover / drop leaves on the ground (its die end pose, scaled to `height`). */
+export type DragVictim = { id: string; name: string; body: string; lying: string; height: number }
+export const FANG_DRAG_VICTIMS: DragVictim[] = [
+  // TEMPORARY body: the current villager man, rebuilt from the F9 man once the owner OKs his look
+  { id: 'worker', name: 'Villager man (temporary)', body: 'fang-drag-worker', lying: 'fang-worker', height: 1.72 },
+  { id: 'girl', name: 'Villager girl', body: 'fang-drag-girl', lying: 'fang-worker-girl', height: 1.64 },
+  { id: 'soldier', name: 'Soldier', body: 'fang-drag-soldier', lying: 'fang-soldier', height: 1.86 },
+  { id: 'hero', name: 'Hero', body: 'fang-drag-hero', lying: 'fang-hero', height: 1.8 },
+  { id: 'hind', name: 'Hind', body: 'fang-drag-hind', lying: 'red-deer-hind', height: 1.33 },
+  { id: 'stag', name: 'Stag', body: 'fang-drag-stag', lying: 'red-deer', height: 2.12 },
+]
+/** A dragged body's file (one detail: it is already game-light). */
+export const bodyUrl = (body: string) => `/art/characters/bodies/${body}.glb`
+/** Seconds into the cover / drop clip when the hands let go and the dragged body becomes the lying one (A4). */
+export const RELEASE_S = { cover: 0.35, drop: 0.35 }
+
+/** The drag demo (F6 A3): the vampire drags the body backwards along a 4 m path with one 90-degree turn,
+ *  at the drag's native 1.0 m/s. Straight, a quarter circle of DEMO.r m, straight. */
+export const DEMO = { length: 4, speed: 1.0, r: 0.6 }
+/** Where the demo is `s` m along (clamped to the path): x/z in the vampire's start frame (+z = where he faces at the
+ *  start, he walks toward -z), and `facing`, his heading (radians, 0 = +z: he faces back along the path, toward the body). */
+export function demoAt(s: number): { x: number; z: number; facing: number } {
+  const arc = Math.PI / 2 * DEMO.r, a = (DEMO.length - arc) / 2
+  const u = Math.min(DEMO.length, Math.max(0, s))
+  if (u <= a) return { x: 0, z: -u, facing: 0 }
+  if (u <= a + arc) {
+    const th = (u - a) / DEMO.r // turning about (-r, -a): from heading -z toward -x
+    return { x: -DEMO.r + DEMO.r * Math.cos(th), z: -a - DEMO.r * Math.sin(th), facing: th }
+  }
+  return { x: -DEMO.r - (u - a - arc), z: -a - DEMO.r, facing: Math.PI / 2 }
+}
 import { fromAddress } from './shareLink'
 
 /**
@@ -173,9 +209,10 @@ export const CHARACTERS: Creature[] = [
   // back slits closed (the game's vampire is a land hunter); the red deer (WildMesh_3D's elk, CC-BY), stag and hind
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
     review: 'Of Fire and Fang step 6 leftovers: drag hips steady (no bob), the neck stain matte dried blood, the body pales in the first half of the feed (hands too), smoother attack, die, feed and cover limbs',
-    victim: { model: 'fang-worker', height: 1.72, buttons: { feed: 'feed', 'hide-drag': 'drag', 'hide-cover': 'cover' } },
-    moves: { burn: { clip: 'burn', layer: true } },
-    labels: { attack: 'Claw rake', feed: 'Feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
+    victim: { model: 'fang-worker', height: 1.72, drag: FANG_DRAG_VICTIMS,
+      buttons: { feed: 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'drag-demo': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop' } },
+    moves: { burn: { clip: 'burn', layer: true }, 'drag-demo': { clip: 'hide-drag', times: 4, length: DEMO.length / DEMO.speed + 0.3 } },
+    labels: { attack: 'Claw rake', feed: 'Feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', 'drag-demo': 'Drag 4 m demo', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,

@@ -33,5 +33,13 @@ class Base(unittest.TestCase):
         with self.assertRaises(SystemExit):
             m.parse_args(["wolf", "/tmp/o", "--live", "--base", "http://x:1"])
 
+class Url(unittest.TestCase):
+    def test_plain(self):
+        a = m.parse_args(["fang-vampire", "/tmp/o"])
+        self.assertEqual(m.menagerie_url(a, "side"), m.LOCAL + "/menagerie?pick=fang-vampire&review=side&detail=high")
+    def test_victim(self):
+        a = m.parse_args(["fang-vampire", "/tmp/o", "--victim", "stag"])
+        self.assertTrue(m.menagerie_url(a, "game").endswith("&review=game&detail=high&victim=stag"))
+
 if __name__ == "__main__":
     unittest.main()

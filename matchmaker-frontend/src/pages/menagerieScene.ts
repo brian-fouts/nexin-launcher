@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
-import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
+import { CAMERA_DIR, DEMO, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, demoAt, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor, holdsPose } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { VictimRig } from './menagerieVictim'
@@ -145,8 +145,9 @@ export class MenagerieScene {
       if (side && x instanceof WagonActor) x.levelScale(levelLook('wagon', lvl).scale)
       return x
     }
+    this.victimOf = c; this.victimQuality = quality
     const [[a, ...row], victim] = await Promise.all([Promise.all((side ? SIDE_LEVELS : [1]).map(make)),
-      c.victim && !side ? VictimRig.load(characterUrl(c.victim.model, characterDetail(quality === 'low' ? 'low' : 'high')), c.victim) : Promise.resolve(null)])
+      c.victim && !side ? this.loadVictim(c, quality) : Promise.resolve(null)])
     if (token !== this.token) { (beast ?? a).dispose(); row.forEach((r) => r.dispose()); victim?.dispose(); return null }
 
     this.victim?.dispose()
@@ -163,8 +164,13 @@ export class MenagerieScene {
     this.acting = null
     this.dead = false
     this.scene.add(a.object)
-    a.on('actionStart', (e) => { this.acting = (e as { name: string }).name; if (victim && isCharacter(a)) victim.start(this.acting, a.clipSeconds(this.acting), a.object, a.clipOf(this.acting)); this.emit() })
-    a.on('actionEnd', (e) => { this.acting = null; victim?.end((e as { name: string }).name); this.emit() })
+    a.on('actionStart', (e) => {
+      this.acting = (e as { name: string }).name
+      if (this.victim && isCharacter(a)) this.victim.start(this.acting, a.clipSeconds(this.acting), a.object, a.clipOf(this.acting))
+      this.demo = this.acting === 'drag-demo' && isCharacter(a) ? { t: 0, at: a.position.clone(), heading: a.headingNow } : null
+      this.emit()
+    })
+    a.on('actionEnd', (e) => { const n = (e as { name: string }).name; this.acting = null; if (n === 'drag-demo') this.demo = null; this.victim?.end(n); this.emit() })
     a.on('death', () => { this.dead = true; this.emit() })
     // frame it: the camera distance from the animal's size (body length ~ size)
     // (the meshes carry a huge bounding sphere on purpose, so measure the built vertices instead)
@@ -239,6 +245,32 @@ export class MenagerieScene {
     return done.some(Boolean)
   }
 
+  /** The creature whose victim is loaded, and at what quality (the victim picker reloads it). */
+  private victimOf: Creature | null = null
+  private victimQuality: Quality = 'high'
+  private victimId: string | null = null
+  /** The drag demo under way (F6 A3): seconds in, where and which way the vampire started. */
+  private demo: { t: number; at: THREE.Vector3; heading: number } | null = null
+
+  /** The victim for `c` (the picked one of its drag victims, else its own model). */
+  private loadVictim(c: Creature, quality: Quality): Promise<VictimRig> {
+    const v = c.victim!, k = v.drag?.find((d) => d.id === this.victimId) ?? v.drag?.[0]
+    const spec = k ? { ...v, model: k.lying, height: k.height } : v
+    return VictimRig.load(characterUrl(spec.model, characterDetail(quality === 'low' ? 'low' : 'high')), spec, k ? bodyUrl(k.body) : undefined)
+  }
+
+  /** The victim picker (F6 A3): swaps the body the feed / drag / cover buttons act on. */
+  async setVictim(id: string): Promise<void> {
+    this.victimId = id
+    const c = this.victimOf, token = this.token
+    if (!c?.victim || this.levels && hasLevels(c)) return
+    const v = await this.loadVictim(c, this.victimQuality)
+    if (token !== this.token || this.victimOf !== c) { v.dispose(); return }
+    this.victim?.dispose()
+    this.victim = v
+    this.scene.add(v.object)
+  }
+
   setSkimmerTeam(i: number) { this.skimmerTeam = i; this.skimmer?.setTeam(i) }
 
   /** Of Fire and Fang's creature on show and the look picked on the page (the carcass returns to it on Stand). */
@@ -273,6 +305,7 @@ export class MenagerieScene {
     const a = this.animal
     if (!a) return
     this.victim?.hide() // the body shows only during its own button's clip
+    this.demo = null
     this.gaitName = gait
     if (this.dead) { if (!isCharacter(a)) a.play('stand'); this.dead = false; this.beast?.set(this.beastLook, true) }
     this.speed = a.gears[gait] ?? a.gears.walk ?? 1
@@ -293,6 +326,7 @@ export class MenagerieScene {
     this.speed = 0
     this.gaitName = 'still'
     this.victim?.hide()
+    this.demo = null
     this.animal?.stop()
     this.emit()
   }
@@ -303,6 +337,9 @@ export class MenagerieScene {
     const a = this.animal
     if (!a) return 'refused'
     if (!this.victim?.owns(verb)) this.victim?.hide() // another button: the body goes at once (its clip shows it again)
+    this.demo = null
+    // the demo walks its own path; after a drop he stands by the body it leaves lying (never walks through it)
+    if (verb === 'drag-demo' || this.victim?.kindOf(verb) === 'drop') { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'death' || holdsPose(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'stand') this.dead = false
     if (verb === 'die') { this.speed = 0; this.gaitName = 'still'; a.stop() }
@@ -363,7 +400,9 @@ export class MenagerieScene {
         const tx = Math.cos(ahead) * CIRCLE, tz = Math.sin(ahead) * CIRCLE
         a.move({ speed: this.speed, heading: Math.atan2(tx - p.x, tz - p.z), gait: this.gaitName })
       }
+      const demo = this.demo && isCharacter(a) ? this.demoStep(a, dt) : null
       a.update(dt)
+      if (demo !== null) a.object.quaternion.setFromAxisAngle(UP, demo) // exactly on the path's heading, no turn lag
       this.beast?.update(dt)
       this.victim?.update(dt, a.object)
       this.driveRow(a, dt)
@@ -380,6 +419,16 @@ export class MenagerieScene {
     if (!this.review) this.controls.update()
     else this.camera.lookAt(this.controls.target)
     this.renderer.render(this.scene, this.camera)
+  }
+
+  /** The drag demo: puts the vampire `t` s along the path (backwards at DEMO.speed); returns his heading. */
+  private demoStep(a: CharacterActor, dt: number): number {
+    const d = this.demo!
+    d.t += dt
+    const p = demoAt(d.t * DEMO.speed), h = d.heading, cs = Math.cos(h), sn = Math.sin(h)
+    a.position.set(d.at.x + p.x * cs + p.z * sn, d.at.y, d.at.z + p.z * cs - p.x * sn)
+    a.move({ speed: 0, heading: h + p.facing })
+    return h + p.facing
   }
 
   /** The levels row walks beside the first actor: same gait, speed and heading, one gap apart behind it. */

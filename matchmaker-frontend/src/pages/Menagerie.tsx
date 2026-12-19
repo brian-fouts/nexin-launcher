@@ -30,6 +30,8 @@ export default function Menagerie() {
   const [gun, setGun] = useState<string | null>(null)
   // Of Fire and Fang's creatures: plain, Enchanted or Carcass (fangBeasts.ts)
   const [look, setLook] = useState<BeastLook>('plain')
+  // Of Fire and Fang F6 A3: the victim the vampire's feed / drag / cover act on (?victim=<id> for the review recordings)
+  const [victimPick, setVictimPick] = useState<string | null>(() => new URLSearchParams(window.location.search).get('victim'))
   // Castle Squabble's units at L1/L4/L7/L10 side by side (menagerieLevels.ts); ?levels=1 opens with it on
   const [levels, setLevels] = useState(() => new URLSearchParams(window.location.search).get('levels') === '1')
 
@@ -42,6 +44,7 @@ export default function Menagerie() {
       sceneRef.current = s
       s.review = reviewView(window.location.search)
       s.levels = levels
+      if (victimPick) void s.setVictim(victimPick) // before the first load: picks which body it loads
       if (s.review) (window as unknown as { menagerie: MenagerieScene }).menagerie = s // scripts/art-motion.py
       void load(startCreature(window.location.search, window.location.pathname), detail).then(() => {
         // frame strips for motion reviews (scripts/art-frames.mjs): only for ?frames=1&pick=<a character's id>
@@ -163,6 +166,15 @@ export default function Menagerie() {
               {BEAST_LOOKS.map(([k, name]) => (
                 <button key={k} className={'mng-btn' + (look === k ? ' on' : '')} disabled={!!loading}
                   onClick={() => { setLook(k); void sceneRef.current?.setLook(k) }}>{name}</button>
+              ))}
+            </div>
+          )}
+          {creature.victim?.drag && (
+            <div className="mng-detail" data-testid="mng-victims">
+              Victim:
+              {creature.victim.drag.map((v, _i, all) => (
+                <button key={v.id} className={'mng-btn' + ((all.some((d) => d.id === victimPick) ? victimPick : all[0].id) === v.id ? ' on' : '')}
+                  disabled={!!loading} onClick={() => { setVictimPick(v.id); void sceneRef.current?.setVictim(v.id) }}>{v.name}</button>
               ))}
             </div>
           )}
