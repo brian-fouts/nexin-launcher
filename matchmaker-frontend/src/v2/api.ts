@@ -58,6 +58,10 @@ export interface LobbyRow {
   players: { count: number; max: number }
   host: string | null
 }
+/** "Join a game" strip (`GET sessions/open`, feedback 2fc052ee, tech L4): a game page row plus which game it is. */
+export type OpenSession = { game_id: string; game_name: string; slug: string } & (
+  | ({ kind: 'lobby' } & LobbyRow)
+  | ({ kind: 'live' } & SessionInfo))
 export interface GameDetail extends GameSummary {
   settings_schema: SettingField[]
   sessions: SessionInfo[]
@@ -195,6 +199,7 @@ export const v2 = {
       method: 'POST',
       body: JSON.stringify(intent ? { role, intent } : { role }),
     }),
+  openSessions: async (): Promise<OpenSession[]> => (await call<{ sessions: OpenSession[] }>('/sessions/open')).sessions,
   mySessions: async (): Promise<MySession[]> => (await call<{ sessions: MySession[] }>('/me/sessions')).sessions,
   rejoin: async (sessionId: string): Promise<RejoinResult> => {
     try {

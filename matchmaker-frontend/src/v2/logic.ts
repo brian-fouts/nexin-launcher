@@ -1,5 +1,5 @@
 // Pure launcher rules (docs/matchmaker-spec.md §1). Unit-tested in logic.test.ts.
-import type { GameDetail, LobbyInfo, SessionInfo, SettingField } from './api'
+import type { GameDetail, LobbyInfo, OpenSession, SessionInfo, SettingField } from './api'
 
 export type ButtonKind = 'rejoin' | 'join' | 'watch'
 export interface SessionButton { kind: ButtonKind; label: string; disabled: boolean; hint?: string }
@@ -212,4 +212,20 @@ export function gamesGridColumns(viewport: number): number {
   const content = Math.min(viewport, g.pageMax) - 2 * g.pagePad
   const col = Math.max(g.minCol, (content - (g.maxCols - 1) * g.gap) / g.maxCols - 1)
   return Math.max(1, Math.floor((content + g.gap) / (col + g.gap)))
+}
+
+/** "Join a game" strip polling (tech L4e): every 5 s while visible, paused while hidden (the caller stops), 30 s after
+ * a 429 (or its Retry-After, if longer). Never faster than 5 s. */
+export const OPEN_POLL_MS = 5000
+export const OPEN_BACKOFF_MS = 30000
+export function openNextPollMs(throttled: boolean, retryAfterMs: number | null = null): number {
+  if (!throttled) return OPEN_POLL_MS
+  return Math.max(OPEN_BACKOFF_MS, retryAfterMs ?? 0)
+}
+
+/** One strip card's text: the id Join opens (`/join/<id>`), the host's name and the free seats. */
+export function openCard(r: OpenSession): { id: string; host: string | null; seatsLeft: number } {
+  const id = r.kind === 'lobby' ? r.lobby_id : r.session_id
+  const host = r.kind === 'lobby' ? r.host : (r.roster?.find((p) => p.host)?.name ?? null)
+  return { id, host, seatsLeft: Math.max(0, r.players.max - r.players.count) }
 }

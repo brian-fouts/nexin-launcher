@@ -65,6 +65,10 @@ class SessionInfoThrottle(_PerIP):
     scope = "v2_session_info"  # GET sessions/<id> (invite page polls it)
 
 
+class SessionsOpenThrottle(_PerIP):
+    scope = "v2_sessions_open"  # GET sessions/open (the games page's "Join a game" strip polls it, tech L4)
+
+
 class AliasThrottle(_PerIP):
     scope = "v2_identity_alias"  # POST identity/alias
 

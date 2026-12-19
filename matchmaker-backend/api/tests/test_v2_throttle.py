@@ -15,8 +15,9 @@ LIMITS = [  # (method, path, data, limit/min)
     ("post", lambda: "/api/v2/identity/alias", {"name": "Ann"}, 10),
     ("post", lambda: "/api/v2/games/checkers/sessions", {}, 10),
     ("post", lambda: f"/api/v2/sessions/{uuid.uuid4()}/tickets", {"role": "nope"}, 60),
+    ("get", lambda: "/api/v2/sessions/open", None, 30),  # feedback 2fc052ee, tech L4
 ]
-IDS = ["session_info", "identity_alias", "create_session", "session_ticket"]
+IDS = ["session_info", "identity_alias", "create_session", "session_ticket", "sessions_open"]
 
 
 def call(method, path, data, xff):
