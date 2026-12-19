@@ -360,6 +360,9 @@ node "$FX" "$T/fx/pose-pike-late" pose-pike-late fang-soldier; out=$(node "$CHEC
 check "pose: a late pike contact fails" 1 "$code"
 has "pose: ...named with the time" "x pose-prop-travel: attack_pike: contact at t 0.80 s, want 0.38-0.48 s" "$out"
 node "$CHECK" --clip-pose --all "$T/fx/pose-pass" > /dev/null; check "pose gate: the mummy is not gated (by-hand check)" 0 $?
+# owner 2026-12-19 "the shoulder still collapses": the soldier's skinned shoulders keep their shape in every clip
+out=$(node "$DIR/tests/test_art_shoulders.mjs"); code=$?
+check "shoulders gate: a folded shoulder fails, a raised arm with the clavicle passes" 0 "$code"
 has "pose gate: art-image.sh runs it" 'art-check.mjs" --clip-pose --all' "$(cat "$DIR/art-image.sh")"
 node "$CHECK" --clip-pose nobody "$T/fx/pose-pass" > /dev/null; check "pose: a model with no rules is a usage error" 2 $?
 node "$CHECK" --clip-pose mummy "$T/fx/missing" > /dev/null 2>&1; check "pose: no folder, usage error" 2 $?

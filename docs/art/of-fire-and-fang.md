@@ -4353,6 +4353,27 @@ sees, so it is the main view:
    thrust; villagers chop and mine two-handed.
 10. Verdict wording: `RESULT: PASS (pending owner motion check)` at best; the owner then checks live in the Menagerie.
 
+#### Axe chop re-key and the shoulders gate (artist, 2026-12-19; owner: "the shoulder still collapses")
+
+- **Cause (clip keys, made worse by the skin):** the pinned chop swung the right hand on a circle around the shoulder,
+  one-handed, until the upper arm stood almost straight up (~170°) with the collarbone frozen at the carry pose. The
+  shoulder cap is skinned about 60/35 collarbone/upper arm, so that much turn on the upper-arm joint alone folds the cap
+  onto the joint: measured on the pinned file, the right cap shrinks to 47% of its rest radius (t 0.87 s) and the upper
+  arm closes to 48% of its rest spacing from the cap. Not the retarget (the source clip is fine; the re-key broke it).
+  The earlier fix tuned the swing path but never measured the skinned shoulder, so it came back.
+- **Fix:** `attack_axe` re-keyed as a two-handed chop: wind-up beside the right shoulder (hands together, haft over the
+  shoulder, elbow down), torso coils 30° and uncoils, the front foot steps in 22 cm, the blade comes down to contact at
+  1.23-1.30 s (head 0.65 m high, ~1.0 m in front), follow-through and recovery into the carry. The collarbone lifts
+  10° with the raise, so the upper arm never turns past where the skin holds. Worst frames now: cap radius 63-65%,
+  cap-to-arm 69-72%, neck spacing ≥ 100%, no shoulder drop. Pike and all other clips unchanged (pike metrics identical).
+  Axe walk/run swing measured normal (≥ 85%), not changed.
+- **Gate:** `POSE['fang-soldier'].shoulders` in `scripts/art-pose.mjs` skins the mesh (linear blend, as three.js) on every
+  frame of every clip, both sides, full and game LOD: cap radius ≥ 55% of bind, cap-to-upper-arm ≥ 40%, neck-to-cap
+  ≥ 85%, upper-arm width ≥ 80%, cap height drop ≤ 12 cm. The pinned v40 chop fails it (excused by its sha256 in
+  POSE_ALLOW until the re-key is pinned). Tests: `scripts/tests/test_art_shoulders.mjs` (via test_art_image.sh).
+- Staged (not pinned): `scratchpad/stage47-mm`, `scratchpad/stage47-arc` = current pin + the two soldier files.
+  Recordings: `/Users/bfouts/nexin-review/f2b-soldier/v47/axe/` (side, front, game camera).
+
 ## 9. Animation state graphs: transition audit and AS5 brief
 
 ### AS transitions

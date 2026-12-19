@@ -492,7 +492,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     }
     expect(clipsFang('fang-soldier')).toEqual(expect.arrayContaining(['hit', 'die', 'guard_sword']))
     // owner 2026-12-19: a battle axe, not a wood axe; the pike thrust level from the hip (what the owner checks)
-    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-axe')!.review![0]).toBe('carries a battle axe, not a wood axe')
+    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-axe')!.review![0]).toBe('two-handed chop: wind-up over the shoulder, step in')
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-pike')!.review).toBeUndefined() // owner OK 2026-12-19
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-sword')!.labels).toMatchObject({ guard: 'Guard' })
