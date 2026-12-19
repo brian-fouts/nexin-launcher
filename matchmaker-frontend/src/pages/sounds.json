@@ -1,6 +1,6 @@
 {
   "_doc": "Every game sound for the launcher /sounds page (docs/matchmaker-spec.md \u00a716, inventory docs/art/sounds.md). hash = first 8 hex of the file sha256; checked by scripts/tests/test_sounds_catalog.mjs.",
-  "games": ["Bling My Grunt", "Bounty Hunters", "Capture the Flag", "Castle Squabble", "Checkers", "Chonk Sticks", "Hold'em", "Ice Shenanigans", "Of Fire and Fang", "Polar Pickup", "Shroom World", "Skimmer Skirmish", "Tower Defense"],
+  "games": ["Bling My Grunt", "Bounty Hunters", "Capture the Flag", "Castle Squabble", "Checkers", "Chonk Sticks", "Een", "Hold'em", "Ice Shenanigans", "Of Fire and Fang", "Polar Pickup", "Shroom World", "Skimmer Skirmish", "Tower Defense"],
   "sounds": [
     {"id": "arcade.anvil", "file": "anvil", "host": "arcade", "games": ["Chonk Sticks", "Capture the Flag"], "name": "anvil", "usedFor": "hook spark, clang, blocked by a shield (Chonk); block, blocked shot (Capture the Flag)", "source": "\"Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time\" by ldezem (Freesound), CC0", "hash": "070c70ef", "review": ["deeper, heavier anvil", "owner said the old one was too high", "real recording, CC0"]},
     {"id": "arcade.beam", "file": "beam", "host": "arcade", "games": ["Bounty Hunters"], "name": "beam", "usedFor": "cloak", "source": "OpenGameArt \"150 Combat Sound Effects\" Laser Beam 4, CC0", "hash": "5f78221d", "replace": "a designed sci-fi laser, not a recording of a real thing"},
