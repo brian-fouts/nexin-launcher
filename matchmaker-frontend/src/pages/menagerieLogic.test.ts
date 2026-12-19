@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-bow', 'fang-soldier-pike', 'fang-soldier-sword', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-soldier-sword', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
@@ -448,7 +448,8 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(soldiers.map((c) => [c.id, c.weapon, c.height])).toEqual([['fang-soldier-bow', 'bow', 1.86], ['fang-soldier-sword', 'sword', 1.86],
       ['fang-soldier-axe', 'axe', 1.86], ['fang-soldier-pike', 'pike', 2.36]])
     for (const c of soldiers) {
-      expect(c.review, c.id).toMatch(/f589127a.*10c7f47a/)
+      if (c.weapon === 'bow') expect(c.review, c.id).toBeUndefined() // owner OK 2026-12-19
+      else expect(c.review, c.id).toMatch(/f589127a.*10c7f47a/)
       // sword and axe share walk (walk_melee: WC1 size); the sword runs on run_melee, the axe on its own carried run_axe (AD round 3)
       const melee = c.weapon === 'sword' || c.weapon === 'axe'
       for (const k of ['idle', 'walk', 'run', 'attack']) expect(clipsFang('fang-soldier'), c.id).toContain(`${k}_${(melee && k === 'walk') || (c.weapon === 'sword' && k === 'run') ? 'melee' : c.weapon}`)
