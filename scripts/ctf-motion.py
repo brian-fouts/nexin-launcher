@@ -10,7 +10,7 @@ exact time however slow the render, like scripts/art-motion.py. Per move it writ
   <out>/<move>-strip.png      12 frames over the move, labelled with their times
 and <out>/index.json. Sound is muted (--mute-audio).
 
-Needs Python 3 with playwright + Pillow and Google Chrome (venv: ~/nexin-art-work/motion-venv).
+Needs Python 3 with playwright + Pillow and Google Chrome (venv: art-work/motion-venv in the repo root).
 Usage: ctf-motion.py <out dir> [--base http://localhost:5173] [--moves forward,strafe-right,...] [--fps 15]
        [--fire 1] [--close 0] [--zoom 6] [--fixed 2] [--gun musket]
 Filming starts 1.5 s into each move (die 1 s) (strip labels are seconds into the move). Lengths follow flintlockMotionLogic.ts filmSeconds: 4 s per move, the turn 8 s (a full aim sweep), die 10 s (fall,

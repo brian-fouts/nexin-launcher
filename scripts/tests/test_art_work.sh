@@ -13,6 +13,6 @@ git -C "$T/main" worktree add -q "$T/wt" 2>/dev/null
 M="$(cd "$T/main" && pwd -P)"
 got="$(cd "$T/wt" && node --input-type=module -e "import { artWork } from '$ROOT/scripts/art-work.mjs'; console.log(artWork({}, process.cwd()))")"
 check "worktree -> main checkout's art-work/" "$M/art-work" "$got"
-hits="$(grep -lE "homedir\(\)|~/nexin-art-work|HOME/nexin-art-work" "$ROOT"/scripts/art-*.mjs "$ROOT"/scripts/art-*.py "$ROOT"/scripts/art-*.sh 2>/dev/null)"
+hits="$(grep -lE "homedir\(\)|~/nexin-art-work|HOME/nexin-art-work" "$ROOT"/scripts/art-*.mjs "$ROOT"/scripts/art-*.py "$ROOT"/scripts/art-*.sh "$ROOT"/scripts/ctf-motion.py 2>/dev/null)"
 check "no art script uses a home-directory folder" "" "$hits"
 [[ $fails -eq 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
