@@ -1419,13 +1419,16 @@ class VampireCore:
                 self._goto(u, e["x"], e["y"], layer="o", repath=2.0)
             return
         u.prey = None
-        # nothing to hunt: prowl the forest edge (step 4b), ~60 m out toward its nest
+        # nothing to hunt: prowl the dark just past the lit village (step 4b; step 5: the 90 m map's dark ring, lit
+        # radius + 8 m + 8 m, was 60 m) toward its nest, the goal kept inside the play area
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         a = math.atan2(ny - vy, nx - vx)
-        cx, cy = vx + 60 * math.cos(a), vy + 60 * math.sin(a)
+        out = fang_maps.LIT_R_MAX + 2 * fang_maps.LIT_PAD_M
+        cx, cy = vx + out * math.cos(a), vy + out * math.sin(a)
         if u.goal is None or math.hypot(u.goal[0] - cx, u.goal[1] - cy) > 16:
             r, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0, 15)
-            u.goal = (cx + d * math.cos(r), cy + d * math.sin(r))
+            x0, y0, x1, y1 = self.m["play"]
+            u.goal = (min(max(cx + d * math.cos(r), x0 + 3), x1 - 3), min(max(cy + d * math.sin(r), y0 + 3), y1 - 3))
         if math.hypot(u.goal[0] - u.x, u.goal[1] - u.y) < 1.5:
             u.goal = None
             self._halt(u)

@@ -496,4 +496,6 @@ def test_the_default_village_gathers_as_much_as_step_5_over_a_day():
     assert abs(total - STEP5_DAY_GATHER) <= 0.03 * STEP5_DAY_GATHER, (total, STEP5_DAY_GATHER)
 
 
-STEP5_DAY_GATHER = 189  # food 51 + water 66 + wood 72, measured on main at 90bdd846 (step 6b live, before 6c)
+# food 39 + water 132 + wood 126 on the step 5 90 m map (bdad9c20 + the step 5 map WIP; was 189 on the 640 m map at
+# 90bdd846): the shorter gather paths, not 6c, raise it
+STEP5_DAY_GATHER = 297

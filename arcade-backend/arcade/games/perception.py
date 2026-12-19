@@ -402,16 +402,17 @@ class Perception:
     def place_name(self, x, y):
         """A report's place words (game-designer wording): near a nest area, in the village, or a bearing from it."""
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        # step 5 (90 m map): the lit village (fang_maps.LIT_R_MAX) first, then 15 m round a nest spot (were 45 / 40 m)
+        if math.hypot(x - vx, y - vy) <= fang_maps.LIT_R_MAX:
+            return "in the village"
         best = None
         for a in self.m.get("nest_areas", ()):
             for s in a["spots"]:
                 d = math.hypot(s["x"] - x, s["y"] - y)
-                if d <= 40 and (best is None or d < best[0]):
+                if d <= 15 and (best is None or d < best[0]):
                     best = (d, a["name"])
         if best is not None:
             return f"near the {best[1]}"
-        if math.hypot(x - vx, y - vy) <= 45:
-            return "in the village"
         return f"{SECTORS[sector(x - vx, y - vy)]} of the village"
 
     def _tell(self, pid, news):

@@ -13,6 +13,7 @@ from arcade.games import fang, fang_path
 from arcade.games import fang_village as fv
 from arcade.games.fang_vampire import THREAT_W
 from arcade.tests.test_fang import max_load
+from arcade.tests.test_fang_vampire import FAR, SPOT  # step 5 map: open dark ground / the hero's out-of-the-way park
 from arcade.tests.test_fang_village import at, game, run, unit, villagers
 from arcade.tests.timing import cpu_ms
 
@@ -121,12 +122,12 @@ def test_only_a_bowman_mans_a_tower_the_rest_stand_at_its_foot_and_the_hint_says
 
 # ------------------------------------------------------------------------------------------------ reach (Done means 2, WT1)
 def duel(g, w, d, wall=False):
-    """A soldier of weapon w `d` m west of a still player vampire in the open meadow (no AI closing in for the test)."""
+    """A soldier of weapon w `d` m west of a still player vampire in the open (no AI closing in for the test)."""
     for u in [u for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER)]:
         g.units.pop(u.uid)
     v = unit(g, "v0")
-    v.x, v.y, v.hp, v.max = 200.0, 470.0, 500.0, 500.0
-    at(g, "h0", 120, 520)
+    (v.x, v.y), v.hp, v.max = SPOT, 500.0, 500.0
+    at(g, "h0", *FAR)
     s = g._unit(fang.SOLDIER, fang.HUMANS, v.x - d, v.y, fv.SOLDIER_HP, 1.0)
     s.w, s.job, s.cd = w, ("hold", s.x, s.y), 1e9
     if wall:
@@ -179,8 +180,8 @@ def test_villager_melee_picks_a_foe_within_the_weapons_reach_and_bows_never_mele
 def test_reach_blocked_runs_only_on_a_due_blow_40_soldiers_20_ticks_at_most_80_scans(monkeypatch):  # WT1
     g = game()
     v = unit(g, "v0")
-    v.x, v.y, v.hp, v.max = 200.0, 470.0, 1e6, 1e6
-    at(g, "h0", 120, 520)
+    (v.x, v.y), v.hp, v.max = SPOT, 1e6, 1e6
+    at(g, "h0", *FAR)
     for u in [u for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER)]:
         g.units.pop(u.uid)
     for i in range(40):
@@ -527,7 +528,7 @@ def test_the_vampire_view_carries_a_seen_soldiers_code_and_drops_it_unseen():  #
     assert s.uid in g.live_ids("v0")
     i = rows[0::7].index(s.uid)
     assert rows[7 * i + 1] == 12
-    v.x, v.y = s.x + 200, s.y + 200
+    v.x, v.y = FAR  # far out of sight
     run(g, 0.5)
     rows = g.view("v0")["u"]
     assert s.uid not in rows[0::7]

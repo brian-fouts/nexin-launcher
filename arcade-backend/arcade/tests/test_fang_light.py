@@ -9,8 +9,8 @@ import statistics
 import pytest
 
 from arcade.games import fang, fang_maps, fang_shade, fang_sun, fang_sunrules
-from arcade.tests.test_fang import game, max_load, noon, place, uids, unit
-from arcade.tests.test_fang_shade import bare
+from arcade.tests.test_fang import deep_wood, game, max_load, noon, place, sunny, uids, unit
+from arcade.tests.test_fang_shade import VX, VY, bare
 
 DAY = fang_maps.DAY_S
 CELL = 2.0
@@ -34,7 +34,7 @@ def test_constants_equal_n13():
         assert fang_sun.pool(r + 0.01, r) == 0.0 and fang_sun.pool(0, r) == 1.0
     assert (fang_sunrules.W_BUCKETS, fang_sunrules.RETREAT_S, fang_sunrules.GRACE_S) == (3, 2.0, 2.0)
     assert (fang_sunrules.TOUCH_R, fang_sunrules.TOUCH_REVEAL_S, fang_sunrules.HIT_REVEAL_S) == (1.5, 3.0, 5.0)
-    assert fang.SIGHT[fang.VAMPIRES]["night"]["see"] == 40.0  # N11 night vision
+    assert fang.SIGHT[fang.VAMPIRES]["night"]["see"] == 25.0 == fang_maps.RADII["vampire_night_see"]  # N11, step 5
     assert fang_sun.BUCKETS == 72 and fang_sun.bucket_sun(0)[0] == pytest.approx(91.25)  # 2.5 degrees a bucket
 
 
@@ -50,9 +50,9 @@ def test_light_is_the_brightest_of_sky_and_pools():
                                        (180.0, 10.0, "north")])
 def test_a_wall_casts_h_cot_e_away_from_the_sun_within_one_cell(az, el, way):
     s = fang_shade.Shade(bare())
-    x0, y0, x1, y1, h = 300.0, 300.0, 304.0, 300.6, 2.8  # a 2.8 m wall (N13 table: 15.9 m at 10 degrees, 2.3 at 50)
+    x0, y0, x1, y1, h = VX, VY, VX + 4, VY + 0.6, 2.8  # a 2.8 m wall (N13 table: 15.9 m at 10 degrees, 2.3 at 50)
     if way != "north":
-        x0, y0, x1, y1 = 300.0, 300.0, 300.6, 304.0  # turned across the sun
+        x0, y0, x1, y1 = VX, VY, VX + 0.6, VY + 4  # turned across the sun
     s.add_box(("b", 1), x0, y0, x1, y1, h)
     cells = s.caster_cells(("b", 1), (az, el))
     pts = [s.cell_center(k) for k in cells]
@@ -75,8 +75,8 @@ def test_the_layer_equals_the_exact_query_at_2000_points():
     g = game()
     rng = random.Random(6)
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
-    for _ in range(20):  # 20 built walls / towers round the village (the dynamic part)
-        x, y = vx + rng.uniform(-30, 30), vy + rng.uniform(-30, 30)
+    for _ in range(20):  # 20 built walls / towers round the village (the dynamic part; step 5: its 23 m clearing)
+        x, y = vx + rng.uniform(-20, 20), vy + rng.uniform(-20, 20)
         w, d, h = (4.0, 0.6, 2.8) if rng.random() < 0.7 else (3.0, 3.0, 8.2)
         g.add_building(x, y, x + w, y + d, h)
     s = g.shade
@@ -84,7 +84,7 @@ def test_the_layer_equals_the_exact_query_at_2000_points():
         b = rng.randrange(fang_sun.BUCKETS)
         k = rng.randrange(s.w * s.h)
         if rng.random() < 0.5:  # half of them near the village, where the buildings are
-            k = s.cell_of(vx + rng.uniform(-45, 45), vy + rng.uniform(-45, 45))
+            k = s.cell_of(vx + rng.uniform(-25, 25), vy + rng.uniform(-25, 25))  # step 5: south edge is the river
         x, y = s.cell_center(k)
         assert s.cell_shaded(b, k) == s.in_shade(x, y, fang_sun.bucket_sun(b)), (b, k)
 
@@ -241,9 +241,10 @@ def _edge_cell(g, lost_in, straight):
 
 def test_a_young_path_never_crosses_a_cell_sunlit_within_the_window():
     g = at_share(game(), 0.3)
-    v = young(g, "v0", *g.nav.center(g.nav.cell_of(300.0, 455.0)))
-    # goal: another shaded cell of the Deep Wood
-    req = g.young_path(v, 323.0, 449.0)
+    spots = next(a for a in g.m["nest_areas"] if a["id"] == "C")["spots"]
+    v = young(g, "v0", *g.nav.center(g.nav.cell_of(spots[0]["x"], spots[0]["y"])))
+    # goal: another shaded cell of the Deep Wood (its far spot)
+    req = g.young_path(v, spots[2]["x"], spots[2]["y"])
     while not req.done:
         g.paths.run()
     assert req.path, "the Deep Wood spots are linked by shade"
@@ -310,7 +311,7 @@ def test_shade_ends_in_counts_down_in_the_own_view_only():
 
 def test_grace_after_sudden_shade_loss():
     g = noon(game())
-    x, y = 354.0, 215.0  # open ground at noon
+    x, y = sunny(g)  # open ground at noon
     sx, sy, _ = fang_sun.sun_vector(*g.sun)
     f = math.hypot(sx, sy)
     bx, by = x + sx / f * 2.5, y + sy / f * 2.5
@@ -332,12 +333,13 @@ def test_grace_after_sudden_shade_loss():
 
 def test_l3_plus_move_freely_and_count_sun_seconds():
     g = noon(game())
-    v = place(g, "v0", 354.0, 215.0)
+    x0, _y0 = sunny(g)
+    v = place(g, "v0", *sunny(g))
     assert v.level == fang.START_LEVEL >= 3
     for _ in range(20):
         g.command("v0", {"t": "move", "dx": 1, "dy": 0})
         g.step(0.05)
-    assert v.x > 355 and v.burn == pytest.approx(1.0, abs=0.06)  # step 6 turns these into damage
+    assert v.x > x0 + 1 and v.burn == pytest.approx(1.0, abs=0.06)  # step 6 turns these into damage
 
 
 def test_no_sun_damage_to_young_vampires_from_moving_shade_over_a_full_day():
@@ -347,8 +349,12 @@ def test_no_sun_damage_to_young_vampires_from_moving_shade_over_a_full_day():
     spots = []
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
     s, nav, b = g.shade, g.nav, g.bucket_at(g.t)
-    for a in range(0, 360, 60):  # one per direction from the village, on a cell whose shade leaves soon
-        for r in range(30, 140, 2):
+    # one per direction from the village, on a cell whose shade leaves soon. Step 5: the east forest keeps the east
+    # half of the small clearing shaded well past dawn, so the six come from 12 directions (every 30 degrees)
+    for a in range(0, 360, 30):
+        if len(spots) == 6:
+            break
+        for r in range(4, 90, 2):
             k = nav.cell_of(vx + r * math.cos(math.radians(a)), vy + r * math.sin(math.radians(a)))
             if k >= 0 and nav.walk[k] and s.cell_shaded(b, k) and not s.cell_shaded(b + 4, k):
                 spots.append(nav.center(k))
@@ -368,12 +374,13 @@ def test_no_sun_damage_to_young_vampires_from_moving_shade_over_a_full_day():
 # --- CL2: reveals to the character involved only ---------------------------------------------------------------------
 def test_touch_reveals_to_that_hero_only_and_lasts_3_s_after():
     g = noon(game(humans=2))
-    v = place(g, "v0", 300.0, 455.0)  # deep shade under the Deep Wood crowns
-    h0 = place(g, "h0", 301.4, 455.0)  # 1.4 m: touching
-    place(g, "h1", 299.0, 457.4)  # 2.6 m: beside, not touching
+    dx, dy = deep_wood(g)
+    v = place(g, "v0", dx, dy)  # deep shade under the Deep Wood crowns
+    h0 = place(g, "h0", dx + 1.4, dy)  # 1.4 m: touching
+    place(g, "h1", dx - 1.0, dy + 2.4)  # 2.6 m: beside, not touching
     for u in g.units.values():
         if u.kind in (fang.VILLAGER, fang.SOLDIER):
-            u.x, u.y = 125.0, 125.0  # out of the way
+            u.x, u.y = g.play[2] - 5, g.play[1] + 5  # out of the way (the play's south-east corner)
     before = g.view("h1")
     g.step(0.05)
     assert v.light < fang.T_DETECT
@@ -382,7 +389,7 @@ def test_touch_reveals_to_that_hero_only_and_lasts_3_s_after():
     assert g.detects(h0, v) and not g.detects(unit(g, "h1"), v)
     assert g.view("v0")["me"]["hidden"] is False and g.view("v0")["me"]["seen_by"] == "touch"
     assert [x for x in g.view("h1")["u"]][:0] == [] and v.uid not in uids(before)
-    place(g, "h0", 305.0, 455.0)  # steps away: still seen 3 s
+    place(g, "h0", dx + 5, dy)  # steps away: still seen 3 s
     for _ in range(int(2.9 / 0.05)):
         g.step(0.05)
         assert v.uid in uids(g.view("h0"))
@@ -393,12 +400,13 @@ def test_touch_reveals_to_that_hero_only_and_lasts_3_s_after():
 
 def test_an_attack_reveals_to_the_one_attacked_for_5_s_each_hit():
     g = noon(game(humans=2))
-    v = place(g, "v0", 300.0, 455.0)
-    h0 = place(g, "h0", 302.0, 455.0)  # 2 m: not touching
-    place(g, "h1", 302.0, 457.0)
+    dx, dy = deep_wood(g)
+    v = place(g, "v0", dx, dy)
+    h0 = place(g, "h0", dx + 2, dy)  # 2 m: not touching
+    place(g, "h1", dx + 2, dy + 2)
     for u in g.units.values():
         if u.kind in (fang.VILLAGER, fang.SOLDIER):
-            u.x, u.y = 125.0, 125.0
+            u.x, u.y = g.play[2] - 5, g.play[1] + 5
     g.step(0.05)
     assert v.uid not in uids(g.view("h0"))
     g.on_vampire_hit(v, h0)
@@ -417,13 +425,15 @@ def test_an_attack_reveals_to_the_one_attacked_for_5_s_each_hit():
 
 def test_a_villager_touching_a_vampire_tells_nobody_by_sight():
     g = noon(game())
-    v = place(g, "v0", 300.0, 455.0)
-    place(g, "h0", 320.0, 455.0)  # 20 m: within day sight, but the vampire is in deep shade
+    dx, dy = deep_wood(g)
+    v = place(g, "v0", dx, dy)
+    d = fang.SIGHT[fang.HUMANS]["day"]["see"] - 5
+    place(g, "h0", dx + d, dy)  # 5 m inside day sight, but the vampire is in deep shade
     w = next(u for u in g.units.values() if u.kind == fang.VILLAGER)
     for u in g.units.values():
         if u.kind in (fang.VILLAGER, fang.SOLDIER) and u is not w:
-            u.x, u.y = 125.0, 125.0
-    w.x, w.y, w.job, w.path = 301.0, 455.0, ("hold", 301.0, 455.0), []
+            u.x, u.y = g.play[2] - 5, g.play[1] + 5
+    w.x, w.y, w.job, w.path = dx + 1, dy, ("hold", dx + 1, dy), []
     g.step(0.05)
     assert g.detects(w, v)  # the villager itself knows (its bot input: the same detects)
     assert v.uid not in uids(g.view("h0"))  # the player sees nothing through its villager
@@ -445,27 +455,29 @@ def dark_metres(g, n_torches=None, o=2.2):
     return dark, n, 2 * math.pi * r
 
 
-@pytest.mark.parametrize("humans,vampires,want", [(1, 1, 5), (6, 6, 9)])
+@pytest.mark.parametrize("humans,vampires,want", [(1, 1, 4), (6, 6, 7)])  # step 5: r = 10 + 0.15 S0 (was 12 + 0.25 S0)
 def test_the_starter_ring_lights_every_metre_of_the_wall_face(humans, vampires, want):
     g = game(humans, vampires)
     torches = [b for b in g.buildings.values() if b.kind == "torch"]
     dark, n, p = dark_metres(g)
-    old, n20, _ = dark_metres(g, n_torches=math.ceil(p / 20))
+    fewer, _, _ = dark_metres(g, n_torches=n - 1)
     print(f"\n{humans}v{vampires}: P {p:.1f} m, ceil(P/18) = {n} torches, dark {dark:.1f} m; "
-          f"P/20 = {n20} torches, dark {old:.1f} m")
+          f"{n - 1} torches, dark {fewer:.1f} m")
     assert len(torches) == n == want and dark == 0.0
-    if humans == 6:
-        assert old > 0  # 8 torches leave dark slivers on the 6v6 ring
+    if humans == 1:
+        # one torch fewer leaves dark slivers on the 1v1 ring (step 5: the 6v6 ring, r 17.2 m, has one torch spare,
+        # so the old "P/20 leaves slivers on 6v6" check moved to the ring where the count is tight)
+        assert fewer > 0
 
 
 # --- the vampire's HUD values (CL4) ----------------------------------------------------------------------------------
 def test_the_vampire_view_carries_shade_and_hidden_and_humans_never_do():
     g = noon(game())
-    place(g, "v0", 354.0, 215.0)
+    place(g, "v0", *sunny(g))
     g.step(0.05)
     me = g.view("v0")["me"]
     assert me["shade"] is False and me["hidden"] is False and me["light"] == 1.0 and me["level"] == 3
-    place(g, "v0", 296.0, 447.0)
+    place(g, "v0", *deep_wood(g))
     g.step(0.05)
     me = g.view("v0")["me"]
     assert me["shade"] is True and me["hidden"] is True and me["light"] == fang.DEEP_LIGHT
@@ -488,8 +500,8 @@ def test_every_night_light_outside_a_pool_is_under_t_detect():
     lit = [(x, y, r) for x, y, r, on in g.lights if on]
     w = g.m["world"]
     checked = 0
-    for x in range(5, int(w[0]), 10):
-        for y in range(5, int(w[1]), 10):
+    for x in range(2, int(w[0]), 4):  # step 5: a 182 m world, sampled every 4 m (was 10 m over 640 m)
+        for y in range(2, int(w[1]), 4):
             if any(math.hypot(x - lx, y - ly) <= r for lx, ly, r in lit):
                 continue
             assert g.light_level(x, y) < fang_sun.T_DETECT, (x, y)

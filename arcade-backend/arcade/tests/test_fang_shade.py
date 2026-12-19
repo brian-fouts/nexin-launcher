@@ -8,9 +8,12 @@ import time
 import pytest
 
 from arcade.games import fang, fang_crowns, fang_maps, fang_shade, fang_sun
-from arcade.tests.test_fang import game, max_load, noon, place, uids, unit
+from arcade.tests.test_fang import deep_wood, game, max_load, noon, place, sunny, uids, unit
 
 DAY = fang_maps.DAY_S
+_M = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
+VX, VY = _M["village"]["x"], _M["village"]["y"]  # step 5: test casters stand at the village centre, inside the world
+PLAY = _M["play"]
 TIMES = {"dawn": 0.02, "morning": 0.25, "noon": 0.5, "afternoon": 0.75, "dusk": 0.98}
 
 
@@ -19,7 +22,7 @@ def bare(m=None):
     m = dict(m or fang_maps.MAPS[fang_maps.DEFAULT_MAP])
     h = dict(m["height"])
     h["data"] = [0] * len(h["data"])
-    m.update(trees=[], crowns=[], occluders=[], height=h)
+    m.update(trees=[], crowns=[], occluders=[], height=h, nest_areas=[])  # step 5: the nest roofs are near the village
     return m
 
 
@@ -33,7 +36,7 @@ def shadow_points(s, cx, cy, sun, r, n=200):
 def test_a_single_box_casts_its_shadow_away_from_the_sun(when):
     """5 times of day x 200 points: the shade of one 6 m box falls west at dawn, north at noon, east at dusk."""
     s = fang_shade.Shade(bare())
-    cx, cy = 300.0, 300.0
+    cx, cy = VX, VY
     s.add_box("box", cx - 2, cy - 2, cx + 2, cy + 2, 6.0)
     sun = fang_sun.sun_at(TIMES[when] * DAY)
     length = 6.0 / math.tan(math.radians(sun[1]))
@@ -59,17 +62,17 @@ def test_a_single_box_casts_its_shadow_away_from_the_sun(when):
 def test_shade_matches_the_crown_proxy_the_client_draws():
     """A tree's shade is exactly its crown proxy's (fang_crowns.ray_hits, mirrored by the client's casters)."""
     m = bare()
-    m["trees"], m["crowns"] = [[300.0, 300.0, 1.0]], [fang_crowns.crown(300.0, 300.0, 1.0)]
+    m["trees"], m["crowns"] = [[VX, VY, 1.0]], [fang_crowns.crown(VX, VY, 1.0)]
     s = fang_shade.Shade(m)
     shape, z, rh, rv = m["crowns"][0][1], m["crowns"][0][4], m["crowns"][0][5], m["crowns"][0][6]
-    cx, cy = 300.0 + m["crowns"][0][2], 300.0 + m["crowns"][0][3]
+    cx, cy = VX + m["crowns"][0][2], VY + m["crowns"][0][3]
     rng = random.Random(5)
     hits = 0
     for when in TIMES.values():
         sun = fang_sun.sun_at(when * DAY)
         d = fang_sun.sun_vector(*sun)
         for _ in range(200):
-            x, y = 300.0 + rng.uniform(-40, 40), 300.0 + rng.uniform(-40, 40)
+            x, y = VX + rng.uniform(-40, 40), VY + rng.uniform(-40, 40)
             want = fang_crowns.ray_hits(shape, cx, cy, z, rh, rv, x, y, fang_shade.LIFT, *d)
             assert s.in_shade(x, y, sun) == want
             hits += want
@@ -78,16 +81,16 @@ def test_shade_matches_the_crown_proxy_the_client_draws():
 
 def test_night_is_all_shade_and_shade_ignores_casters_beyond_reach():
     s = fang_shade.Shade(bare())
-    s.add_box("b", 300, 300, 304, 304, 4.0)
+    s.add_box("b", VX, VY, VX + 4, VY + 4, 4.0)
     assert s.in_shade(10, 10, (270.0, fang_sun.NIGHT_EL))
     assert not s.in_shade(10, 10, (90.0, 30.0))
     s.remove("b")
-    assert not s.in_shade(298, 302, fang_sun.sun_at(0.02 * DAY))
+    assert not s.in_shade(VX - 2, VY + 2, fang_sun.sun_at(0.02 * DAY))
 
 
 def test_buildings_cast_once_placed():
     g = noon(game())
-    x, y = 354.0, 215.0
+    x, y = sunny(g)
     assert not g.shaded(x, y)
     az, el = g.sun
     sx, sy, _ = fang_sun.sun_vector(az, el)
@@ -98,9 +101,10 @@ def test_buildings_cast_once_placed():
 
 def test_only_vampires_cost_shade_rays_and_the_gate_keeps_a_still_one_cheap():
     g = noon(game(humans=2))
-    v = place(g, "v0", 296, 447)
-    place(g, "h0", 298, 447)
-    place(g, "h1", 125, 125)
+    dx, dy = deep_wood(g)
+    v = place(g, "v0", dx, dy)
+    place(g, "h0", dx + 2, dy)
+    place(g, "h1", g.play[0] + 5, g.play[1] + 5)
     g.shade.asked = 0
     g._sight()
     assert g.shade.asked == 1  # the one vampire; heroes and villagers use the sun value
@@ -108,7 +112,7 @@ def test_only_vampires_cost_shade_rays_and_the_gate_keeps_a_still_one_cheap():
     for _ in range(3):
         g._sight()  # standing still, the sun turned < 0.1 degree
     assert g.shade.asked == 1
-    place(g, "v0", 354, 215)
+    place(g, "v0", *sunny(g))
     g._sight()
     assert g.shade.asked == 2 and v.light == fang.SUN_LIGHT
 
@@ -130,7 +134,8 @@ def test_shade_rays_cost_at_most_a_third_of_a_millisecond_a_tick_at_max_load():
     per = []
     for el in (fang_sun.EL_MIN, 30.0, fang_sun.EL_MAX):
         sun = (120.0, el)
-        pts = [g._walkable(rng.uniform(100, 500), rng.uniform(150, 500)) for _ in range(len(vamps) * 20)]
+        p0, p1, p2, p3 = g.play
+        pts = [g._walkable(rng.uniform(p0, p2), rng.uniform(p1, p3)) for _ in range(len(vamps) * 20)]
         best = math.inf
         for _ in range(3):
             t0 = time.process_time()
@@ -148,8 +153,9 @@ def test_shade_rays_cost_at_most_a_third_of_a_millisecond_a_tick_at_max_load():
 # ------------------------------------------------------------------ K2 / CL3: watchers
 def test_a_watcher_of_a_match_with_people_never_receives_a_unit():
     g = game(humans=2, vampires=1)
-    v = place(g, "v0", 307, 455)
-    place(g, "h0", 309, 455)
+    dx, dy = deep_wood(g)
+    v = place(g, "v0", dx, dy)
+    place(g, "h0", dx + 2, dy)
     for _ in range(40):
         g.step(1 / g.TICK)
         w = g.view(None)
@@ -275,8 +281,8 @@ def test_a_centimetre_graze_is_not_shade():
 
 def test_a_non_live_dynamic_bucket_is_built_once_and_follows_building_changes():  # cto RV2, RV2b
     s = fang_shade.Shade(bare())
-    s.add_box(("b", 1), 300.0, 300.0, 304.0, 304.0, 6.0)
-    s.add_box(("b", 2), 320.0, 300.0, 324.0, 304.0, 6.0)
+    s.add_box(("b", 1), VX - 20, VY, VX - 16, VY + 4, 6.0)
+    s.add_box(("b", 2), VX, VY, VX + 4, VY + 4, 6.0)
     b = 30
     assert b not in s.dyn.cnt and b not in s.dyn.todo
     first = s.dyn.get(b)
@@ -286,7 +292,7 @@ def test_a_non_live_dynamic_bucket_is_built_once_and_follows_building_changes():
     assert s.dyn.get(b) is first
     assert list(first) == list(s.dyn.full(b))
     before = list(first)
-    s.add_box(("b", 3), 340.0, 300.0, 344.0, 304.0, 6.0)  # a building changes: the memo follows it (RV2b)
+    s.add_box(("b", 3), VX + 20, VY, VX + 24, VY + 4, 6.0)  # a building changes: the memo follows it (RV2b)
     assert s.dyn.get(b) is first and list(first) == list(s.dyn.full(b))
     s.remove(("b", 3))
     assert s.dyn.get(b) is first and list(first) == before
@@ -297,7 +303,7 @@ def test_the_memo_follows_100_random_builds_and_destroys():  # cto RV2b: never c
     rng = random.Random(5)
     keys = []
     for i in range(20):
-        x, y = rng.uniform(250, 400), rng.uniform(250, 400)
+        x, y = rng.uniform(PLAY[0], PLAY[2] - 3), rng.uniform(PLAY[1], PLAY[3] - 3)
         s.add_box(("b", i), x, y, x + 3, y + 3, rng.uniform(2, 8))
         keys.append(("b", i))
     held = {b: s.dyn.get(b) for b in (10, 30, 50)}  # memoized (not live)
@@ -306,7 +312,7 @@ def test_the_memo_follows_100_random_builds_and_destroys():  # cto RV2b: never c
         if keys and rng.random() < 0.45:
             s.remove(keys.pop(rng.randrange(len(keys))))
         else:
-            x, y = rng.uniform(250, 400), rng.uniform(250, 400)
+            x, y = rng.uniform(PLAY[0], PLAY[2] - 6), rng.uniform(PLAY[1], PLAY[3] - 6)
             s.add_box(("b", nxt), x, y, x + rng.uniform(2, 6), y + rng.uniform(2, 6), rng.uniform(2, 8))
             keys.append(("b", nxt))
             nxt += 1
@@ -320,7 +326,7 @@ def test_the_memo_follows_100_random_builds_and_destroys():  # cto RV2b: never c
 def test_a_missing_window_bucket_fills_a_slice_a_tick_never_whole():  # cto RV2b
     s = fang_shade.Shade(bare())
     for i in range(30):
-        s.add_box(("b", i), 250.0 + 4 * i, 300.0, 252.0 + 4 * i, 302.0, 5.0)
+        s.add_box(("b", i), PLAY[0] - 14 + 4 * i, VY, PLAY[0] - 12 + 4 * i, VY + 2, 5.0)  # 118 m: past the play edges
     b = 40
     assert not s.dyn.ready(b)
     w0 = s.dyn.work

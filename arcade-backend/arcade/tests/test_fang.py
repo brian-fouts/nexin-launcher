@@ -132,16 +132,33 @@ def noon(g):
     return g
 
 
+def sunny(g):
+    """Open flat ground in the village clearing, 12 m east of the village centre (step 5 map: sun from noon on)."""
+    return g.m["village"]["x"] + 12.0, g.m["village"]["y"]
+
+
+def deep_wood(g):
+    """The Deep Wood's first spot (nest area C): deep shade under its crowns all day."""
+    s = next(a for a in g.m["nest_areas"] if a["id"] == "C")["spots"][0]
+    return s["x"], s["y"]
+
+
+def one_crown(g):
+    """Beside C2 (the Deep Wood's hollow tree, its clearing 6b): one crown between it and the noon sun."""
+    s = next(a for a in g.m["nest_areas"] if a["id"] == "C")["spots"][1]
+    return s["x"] + 2.5, s["y"] - 1.0
+
+
 def test_the_game_keeps_the_sun_and_asks_shade_with_it():
     g = game()
     g.step(0.05)
     assert g.sun == pytest.approx(fang_sun.sun_at(g.t))
-    assert g.shaded(354.0, 215.0)  # dawn (10 degrees, sun due east): the east forest's shadow reaches the village
+    assert g.shaded(*sunny(g))  # dawn (10 degrees, sun due east): the east forest's shadow reaches the village
     noon(g)
     assert g.sun == pytest.approx(fang_sun.sun_at(g.t))
     # under the Deep Wood crowns: shade by day; open ground east of the village at noon: sun; night: shade everywhere
-    assert g.shaded(300.0, 455.0) and not g.shaded(354.0, 215.0)
-    assert fang_sun.in_shade(g.shade, 354.0, 215.0, (270.0, -20.0))
+    assert g.shaded(*one_crown(g)) and g.shaded(*deep_wood(g)) and not g.shaded(*sunny(g))
+    assert fang_sun.in_shade(g.shade, *sunny(g), (270.0, -20.0))
 
 
 def test_sun_samples_cover_every_speed_for_the_frontend_mirror():
@@ -179,13 +196,13 @@ def test_vampire_runs_four_and_a_half_metres_a_second():
 def test_the_river_and_the_map_edge_stop_you():
     g = game()
     h = unit(g, "h0")
-    h.x, h.y = 320.0, 175.0  # the river's north bank is at ~168
+    h.x, h.y = g.m["village"]["x"], g.play[1] + 9.0  # the river runs along the play's south edge (its bank row)
     g.command("h0", {"t": "move", "dx": 0, "dy": -1})
     for _ in range(100):
         g.step(0.05)
     k = g.nav.cell_of(h.x, h.y)
-    assert g.nav.walk[k] and not g.nav.water[k] and h.y > 160
-    h.x, h.y = 300.0, 515.0
+    assert g.nav.walk[k] and not g.nav.water[k] and h.y > g.play[1]
+    h.x, h.y = g._walkable(g.m["village"]["x"], g.play[3] - 5.0)
     g.command("h0", {"t": "move", "dx": 0, "dy": 1})
     for _ in range(100):
         g.step(0.05)
@@ -262,32 +279,40 @@ def uids(view):
     return {view["u"][i] for i in range(0, len(view["u"]), 7)}
 
 
-def test_humans_see_forty_metres_by_day_but_at_night_only_a_vampire_in_torchlight():
-    g = game()
+def test_humans_see_their_day_sight_but_at_night_only_a_vampire_in_torchlight():
+    g = noon(game())  # step 5: at dawn the forest shades the whole village; noon puts the clearing in the sun
     for u in list(g.units.values()):  # the hero's own eyes only (the villagers would share theirs)
         if u.kind in (fang.VILLAGER, fang.SOLDIER):
             g.kill(u.uid)
-    h, v = place(g, "h0", 300, 300), place(g, "v0", 335, 300)
+    day = fang.SIGHT[fang.HUMANS]["day"]["see"]
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    hx, d = vx - 0.4 * (day - 5), day - 5  # both in the clearing, 5 m inside day sight
+    h, v = place(g, "h0", hx, vy), place(g, "v0", hx + d, vy)
     g._sight()
     g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
-    assert v.uid in uids(g.view("h0"))  # day, in the sun, 35 m
+    assert g.phase == "day" and v.uid in uids(g.view("h0"))  # day, in the sun, inside day sight
     g.t = 320.0
     g.step(0.0)
-    place(g, "h0", 300, 300), place(g, "v0", 335, 300)
+    # the torch ring lights the whole step 5 village: the dark is the open quarry glade east of it, between its rocks
+    qx, qy = next((r["x"], r["y"]) for r in g.m["resources"] if r["kind"] == "stone" and not r.get("face"))
+    place(g, "h0", qx + 2 - d, qy), place(g, "v0", qx + 2, qy)
     g._sight()
     g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
-    assert g.phase == "night" and v.uid not in uids(g.view("h0"))  # 35 m in the dark: unseen
-    place(g, "v0", 302, 300)
+    assert g.torch_light(v.x, v.y) < fang.T_DETECT
+    assert g.phase == "night" and v.uid not in uids(g.view("h0"))  # the same distance in the dark: unseen
+    place(g, "v0", qx + 4 - d, qy)
     g._sight()
     g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert v.uid not in uids(g.view("h0"))  # owner 2026-12-17: in the dark, even 2 m away, a vampire goes unseen
+    lit = fang.SIGHT[fang.HUMANS]["night"]["lit"]
     lx, ly = g.lights[0][:2]
-    place(g, "v0", lx + 2, ly)
-    place(g, "h0", lx + 27, ly)
+    ux, uy = (vx - lx) / math.hypot(vx - lx, vy - ly), (vy - ly) / math.hypot(vx - lx, vy - ly)  # across the village
+    place(g, "v0", lx + 2 * ux, ly + 2 * uy)
+    place(g, "h0", lx + (lit - 3) * ux, ly + (lit - 3) * uy)
     g._sight()
     g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
-    assert v.lit and v.uid in uids(g.view("h0"))  # in a torch pool, 25 m off
-    place(g, "h0", lx + 36, ly)
+    assert v.lit and v.uid in uids(g.view("h0"))  # in a torch pool, 5 m inside the lit sight range
+    place(g, "h0", lx + (lit + 6) * ux, ly + (lit + 6) * uy)
     g._sight()
     g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert v.uid not in uids(g.view("h0"))
@@ -295,9 +320,10 @@ def test_humans_see_forty_metres_by_day_but_at_night_only_a_vampire_in_torchligh
 
 def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():  # owner 2026-12-17 leak test
     g = noon(game(humans=2))
-    v = place(g, "v0", 296, 447)  # under the Deep Wood crowns: deep shade all day
-    place(g, "h0", 298, 447)
-    place(g, "h1", 120 + 5, 120 + 5)
+    dx, dy = deep_wood(g)
+    v = place(g, "v0", dx, dy)  # under the Deep Wood crowns: deep shade all day
+    place(g, "h0", dx + 2, dy)
+    place(g, "h1", g.play[0] + 5, g.play[1] + 5)
     g._sight()
     g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert g.phase == "day" and g.shaded(v.x, v.y)
@@ -306,8 +332,9 @@ def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():
         view = g.view(pid)
         assert v.uid not in uids(view) and f"{v.uid}, 1," not in json.dumps(view)
     assert not any(g.sees(unit(g, p), v) for p in ("h0", "h1"))  # the bots' check is the same
-    place(g, "v0", 354, 215)  # out on sunlit open ground, 5 m from the hero
-    place(g, "h0", 359, 215)
+    sx, sy = sunny(g)
+    place(g, "v0", sx, sy)  # out on sunlit open ground, 5 m from the hero
+    place(g, "h0", sx + 5, sy)
     g._sight()
     g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert v.light == fang.SUN_LIGHT and v.uid in uids(g.view("h0"))
@@ -318,12 +345,12 @@ def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():
 def test_light_level_follows_sun_shade_moon_and_torches():
     g = noon(game())
     g._sight()
-    assert g.light_level(354, 215) == fang.SUN_LIGHT and g.light_level(296, 447) == fang.DEEP_LIGHT
-    assert g.light_level(300, 455) == fang.SHADE_LIGHT  # one crown between it and the noon sun (C2's clearing, 6b)
+    assert g.light_level(*sunny(g)) == fang.SUN_LIGHT and g.light_level(*deep_wood(g)) == fang.DEEP_LIGHT
+    assert g.light_level(*one_crown(g)) == fang.SHADE_LIGHT  # one crown between it and the noon sun (C2's clearing, 6b)
     g.t = 320.0
     g.step(0.0)
     lx, ly = g.lights[0][:2]
-    assert g.light_level(300, 455) == fang.MOON_LIGHT
+    assert g.light_level(*one_crown(g)) == fang.MOON_LIGHT
     # N13: pool 1 - 0.6 (d / R)^2: 0.85 half way, T_DETECT 0.4 at the edge (inside the drawn pool = seen), then moon
     assert g.light_level(lx, ly) == 1.0 and g.light_level(lx + 5, ly) == pytest.approx(0.85)
     assert g.light_level(lx + fang.TORCH_R, ly) == pytest.approx(fang.T_DETECT)
@@ -334,8 +361,10 @@ def test_vampires_see_at_night_almost_as_humans_do_by_day():  # owner 2026-12-17
     g = game()
     g.t = 320.0
     g.step(0.0)
-    place(g, "v0", 300, 300)
-    h = place(g, "h0", 338, 300)
+    see = fang.SIGHT[fang.VAMPIRES]["night"]["see"]
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    place(g, "v0", vx - see / 2, vy)  # across the village clearing, 2 m inside the vampire's night sight
+    h = place(g, "h0", vx + see / 2 - 2, vy)
     g._sight()
     g.look_now()
     assert h.uid in uids(g.view("v0"))
@@ -399,15 +428,18 @@ def max_load(seed=7):
         u = g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(v.x + 3, v.y + 3), owner=v.pid)
         u.home = (vx, vy, 70.0)
     while sum(1 for u in g.units.values() if u.side == fang.WILD) < fang.MAX_WILD:
-        u = g.spawn(fang.CREATURE, fang.WILD, *g._walkable(rng.uniform(160, 480), rng.uniform(280, 480)))
+        p0, p1, p2, p3 = g.play  # step 5: the forest north of the village (was 160-480, 280-480 on the 640 m map)
+        u = g.spawn(fang.CREATURE, fang.WILD, *g._walkable(rng.uniform(p0 + 5, p2 - 5), rng.uniform(vy + 25, p3 - 5)))
         u.home = (u.x, u.y, 30.0)
     while len(g.lights) < fang.MAX_LIGHTS:
         a = rng.uniform(0, 2 * math.pi)
         g.add_light(vx + 25 * math.cos(a), vy + 25 * math.sin(a))
-    for i in range(fang.MAX_BUILDINGS - len(g.buildings)):
-        g.add_building(130 + (i % 40) * 3, 490 + (i // 40) * 3, 131 + (i % 40) * 3, 491 + (i // 40) * 3, 2)
+    p0, p1, p2, p3 = g.play
+    for i in range(fang.MAX_BUILDINGS - len(g.buildings)):  # a 3 m grid across the north of the play area
+        bx, by = p0 + 3 + (i % 28) * 3, p3 - 24 + (i // 28) * 3
+        g.add_building(bx, by, bx + 1, by + 1, 2)
     for i in range(fang.MAX_EVIDENCE):
-        g.add_evidence(rng.uniform(150, 500), rng.uniform(250, 500))
+        g.add_evidence(rng.uniform(p0, p2), rng.uniform(vy, p3))
     for _ in range(20):  # the first path requests are in flight (I2 budget), as in a running match
         g.step(0.05)
     return g
@@ -480,7 +512,7 @@ def test_building_sight_on_the_unit_grid_equals_the_plain_loop_and_costs_under_0
         g.step(1 / g.TICK)
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
     for k, u in enumerate([u for u in g.units.values() if u.side == fang.VAMPIRES][:6]):  # a few at the village edge
-        u.x, u.y = g._walkable(vx - 60 + 8 * k, vy - 50)
+        u.x, u.y = g._walkable(vx - 20 + 8 * k, vy - fang_maps.RULES["clear_r"])  # step 5: the clearing's south edge
     g._sight()
     mem = g.vrows if side == fang.VAMPIRES else g.hrows
     mem.clear()
@@ -552,9 +584,11 @@ def test_a_boulder_blocks_walking_by_its_drawn_ellipse_not_its_box():
             inside = ((cx - ex) / rx) ** 2 + ((cy - ey) / ry) ** 2 <= 1
             if inside and not nav.water[k]:
                 assert k in nav.rock_cells and not nav.walk[k]
-        # the box's corners (no rock drawn there) are outside this rock (6b: the outcrop's two halves overlap)
+        # the box's corners are outside the drawn rock (6b: the outcrop's two halves overlap). Step 5's small rocks
+        # (2.4 m boxes) are nearly filled by the body-padded walk ellipse, so the corners are checked against the rock
+        assert rx - frx == pytest.approx(fang_maps.ROCK_BODY_R)  # (the walk ellipse = drawn + body radius, above)
         for px, py in ((o["x0"] + 0.1, o["y0"] + 0.1), (o["x1"] - 0.1, o["y1"] - 0.1)):
-            assert ((px - ex) / rx) ** 2 + ((py - ey) / ry) ** 2 >= 1
+            assert ((px - ex) / frx) ** 2 + ((py - ey) / fry) ** 2 >= 1
 
 
 def test_wasd_slides_round_a_boulder_never_wedges():
@@ -563,7 +597,10 @@ def test_wasd_slides_round_a_boulder_never_wedges():
     or presses straight into it; nobody ends inside a rock."""
     g = noon(game())
     hero = unit(g, "h0")
-    sx, sy = g.nav.rocks[0][0] + 0.97 * g.nav.rocks[0][2], g.nav.rocks[0][1] + 1.5
+    p0, p1, p2, p3 = g.play  # step 5: the quarry rocks touch the play's east edge; take the first one off the edges
+    ex, ey, rx, ry = next(r for r in g.nav.rocks if p0 + 5 < r[0] - r[2] and r[0] + r[2] < p2 - 5
+                          and p1 + 5 < r[1] - r[3] and r[1] + r[3] < p3 - 5)
+    sx, sy = ex + 0.97 * rx, ey + 0.2 * ry
     rock = g.nav.in_rock(sx, sy)
     assert rock is not None  # the spot is inside the walk ellipse (body radius): it gets pushed out
     ex, ey, rx, ry = rock

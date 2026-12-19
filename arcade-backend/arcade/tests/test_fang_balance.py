@@ -85,7 +85,7 @@ def test_k_v_2_mixes_build_ceil_p_over_24_towers():
     for h in (4, 5, 6):
         g = seat_game(h, 1)
         assert k_v(h, 1) == 2.0
-        assert g.tower_count() == math.ceil(2 * math.pi * g.enclosure_r() / 24) == 5
+        assert g.tower_count() == math.ceil(2 * math.pi * g.enclosure_r() / 24) == 4  # step 5: r = 10 + 0.15 S0
     assert seat_game(3, 1).tower_count() == 2  # k_V 1.73: ceil(P/60) + floor(V/2) as before
 
 
@@ -120,7 +120,7 @@ def test_the_built_k_v_2_plan_puts_3_towers_in_reach_of_every_ring_segment(h):
             break
         g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
     towers = [b for b in g.buildings.values() if b.kind == "tower"]
-    assert len(towers) == 5
+    assert len(towers) == g.tower_count()
     worst = min(sum(1 for t in towers if math.hypot(t.cx - it["x"], t.cy - it["y"]) <= fv.TOWER_R)
                 for it in g.bot_ring()["items"])
     print(f"\n{h}v1 built plan: {len(towers)} towers, worst ring segment {worst} in reach")
@@ -134,10 +134,29 @@ def gather_rate(d):
     return fv.CARRY / (d / w + fv.LOAD_S + d / (w * fv.CARRY_MULT))
 
 
-def prep_share(h, v, towers=None):
-    """N4: labour for wall + gate + towers + torches (ceil(P/18)) + bell (gathering past the starting stock at the N3
-    distances, wood 45 m, stone 105 m, plus build worker-s), over day-1 worker labour after next dawn's upkeep (water
-    30 m, berries 60 m)."""
+_DIST = {}
+
+
+def map_distances():
+    """Step 5: the gather distances of the built map (path m from the storehouse): nearest wood, the quarry, the
+    nearest berries, water (fang_maps.validate's review numbers). The N3/N4 brief assumed 45 / 105 / 60 / 30 m."""
+    if not _DIST:
+        _e, rep = fang_maps.validate(fang_maps.MAPS[fang_maps.DEFAULT_MAP], (0,))
+        res = rep["resources"]
+        _DIST.update(wood=min(r["from_store_m"] for r in res if r["kind"] == "wood"),
+                     stone=min(r["from_store_m"] for r in res if r["kind"] == "stone" and not r["face"]),
+                     berries=min(r["from_store_m"] for r in res if r["kind"] == "berries"),
+                     water=rep["water"]["path_m"])
+    return _DIST
+
+
+N3 = {"wood": 45.0, "stone": 105.0, "berries": 60.0, "water": 30.0}
+
+
+def prep_share(h, v, towers=None, dist=N3):
+    """N4: labour for wall + gate + towers + torches (ceil(P/18)) + bell (gathering past the starting stock at the
+    `dist` distances, N3 by default: wood 45 m, stone 105 m, plus build worker-s), over day-1 worker labour after next
+    dawn's upkeep (water 30 m, berries 60 m). The ring is the step 5 enclosure (10 + 0.15 S0)."""
     s0 = 4 * h + 4 * v
     workers = s0 - round(s0 / 4)
     P = 2 * math.pi * fang_maps.enclosure_r(s0)
@@ -148,22 +167,27 @@ def prep_share(h, v, towers=None):
     wood = sum(fv.COST[k].get("wood", 0) * c for k, c in parts.items())
     stone = sum(fv.COST[k].get("stone", 0) * c for k, c in parts.items())
     build = sum(fv.BUILD_S[k] * c for k, c in parts.items())
-    gather = max(0, wood - 200) / gather_rate(45) + max(0, stone - 20) / gather_rate(105)
+    gather = max(0, wood - 200) / gather_rate(dist["wood"]) + max(0, stone - 20) / gather_rate(dist["stone"])
     up = 2 * (s0 + h)
-    upkeep = up / gather_rate(30) + up / gather_rate(60)
+    upkeep = up / gather_rate(dist["water"]) + up / gather_rate(dist["berries"])
     return (gather + build) / (workers * fang_maps.DAY_S - upkeep)
 
 
-def test_prep_share_matches_n4_and_stays_in_band_with_the_extra_towers():
-    assert prep_share(1, 1) == pytest.approx(0.70, abs=0.02)  # N4: 70 / 50 / 40 / 30%
-    assert prep_share(1, 6) == pytest.approx(0.50, abs=0.02)
-    assert prep_share(6, 6) == pytest.approx(0.40, abs=0.02)
-    assert prep_share(6, 1) == pytest.approx(0.30, abs=0.02)
+def test_prep_share_on_the_small_map_stays_under_n4_and_in_band_with_the_extra_towers():
+    """Step 5: the smaller ring and the shorter trips only free labour (never starve the economy): each mix's day-1
+    prep share on the built map is at most its N4 value (70 / 50 / 40 / 30%) and at least 10%."""
+    d = map_distances()
+    rows = []
+    for (h, v), n4 in (((1, 1), 0.70), ((1, 6), 0.50), ((6, 6), 0.40), ((6, 1), 0.30)):
+        s = prep_share(h, v, dist=d)
+        rows.append((h, v, round(prep_share(h, v), 3), round(s, 3)))
+        assert 0.10 <= s <= n4 + 0.02, rows[-1]
+    print(f"\nmap distances {d}\n(H, V, N3-distance share, map share) {rows}")
     for h in (4, 5, 6):
         g = seat_game(h, 1)
-        s = prep_share(h, 1, towers=g.tower_count())
-        print(f"\n{h}v1 prep share with {g.tower_count()} towers: {s:.1%} (was {prep_share(h, 1):.1%})")
-        assert 0.30 <= s <= 0.80
+        s = prep_share(h, 1, towers=g.tower_count(), dist=d)
+        print(f"{h}v1 prep share with {g.tower_count()} towers: {s:.1%}")
+        assert 0.10 <= s <= 0.80
 
 
 # ------------------------------------------------------------------------------- C: TTK (N5) and the counter matrix
@@ -244,7 +268,7 @@ def verify8_run(monkeypatch, seconds=60.0):
     tw = next(b for b in g.buildings.values() if b.kind == "tower")
     boar = next(c for c in g.units.values() if c.kind == fang.CREATURE and c.sub == "boar")
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
-    a = math.atan2(tw.cy - vy, tw.cx - vx)
+    a = math.atan2(vy - tw.cy, vx - tw.cx)  # step 5: toward the open clearing (the 90 m map's forest is 24 m out)
     v.x, v.y = g._walkable(tw.cx + 14 * math.cos(a), tw.cy + 14 * math.sin(a))
     boar.x, boar.y = g._walkable(v.x + 2.5 * math.cos(a + 1.2), v.y + 2.5 * math.sin(a + 1.2))
     v.mx = v.my = boar.mx = boar.my = 0.0

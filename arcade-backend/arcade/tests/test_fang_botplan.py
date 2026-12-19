@@ -3,7 +3,8 @@ difficulty, their nest raids, and the vampire bots' day (shade moves, the day hi
 import math
 import random
 
-from arcade.games import fang, fang_botday as bd, fang_botplan as bp, fang_bots as fb, fang_path, fang_village as fv
+from arcade.games import fang, fang_botday as bd, fang_botplan as bp, fang_bots as fb, fang_maps, fang_path
+from arcade.games import fang_village as fv
 from arcade.games.fang_shade import DOOR_LIP
 
 
@@ -75,7 +76,8 @@ def test_the_normal_ring_is_closed_with_one_gate_on_the_enclosure_radius():
         for it in items:
             g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
         sx, sy = g.m["village"]["storehouse"]
-        inside, out = g._near_walk(sx, sy + 4), (sx + 45.0, sy)
+        inside = g._near_walk(sx, sy + 4)
+        out = g._near_walk(sx + ring["R"] + fang_maps.LIT_PAD_M, sy)  # past the ring and its torches' light
         assert not path_exists(g, out, inside, "o")  # closed to vampires (the gate shuts them out)
         assert path_exists(g, out, inside, "h")  # the humans pass through the gate
 

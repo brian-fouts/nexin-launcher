@@ -29,6 +29,24 @@ def at_night(g):
     g.step(0.0)
 
 
+def far_corner(g, x, y):
+    """The play corner farthest from (x, y): out of every eye on the 90 m map."""
+    x0, y0, x1, y1 = g.play
+    return max(((x0, y0), (x1, y0), (x0, y1), (x1, y1)), key=lambda c: math.hypot(c[0] - x, c[1] - y))
+
+
+def seen_spot(g, u, d, kind=fang.CREATURE):
+    """The walkable cell centre nearest d m from u that u sees (LOS on the real map: trunks and thick wood block)."""
+    nav = g.nav
+    cells = sorted((k for k in range(nav.w * nav.h) if nav.walk[k]), key=lambda k: abs(math.hypot(
+        nav.x0 + (k % nav.w + 0.5) * nav.cell - u.x, nav.y0 + (k // nav.w + 0.5) * nav.cell - u.y) - d))
+    for k in cells:
+        x, y = nav.x0 + (k % nav.w + 0.5) * nav.cell, nav.y0 + (k // nav.w + 0.5) * nav.cell
+        if g.unit_los(u, type("U", (), {"x": x, "y": y, "kind": kind})()):
+            return x, y
+    raise AssertionError("no spot in sight")
+
+
 def bots(g, side):
     return [u for u in g._players() if u.pid in g.bots and u.side == side]
 
@@ -94,10 +112,10 @@ def test_a_vampire_bot_enchants_a_creature_it_sees_at_night():
     v = bots(g, fang.VAMPIRES)[0]
     v.level, v.hp = 3, v.max
     for u in [u for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER, fang.HERO, fang.STAG, fang.HIND)]:
-        u.x, u.y = 600.0, 100.0  # nobody to hunt or fear
+        u.x, u.y = far_corner(g, v.x, v.y)  # nobody to hunt or fear
     for c in [u for u in g.units.values() if u.kind == fang.CREATURE]:
         g.units.pop(c.uid)
-    bear = g.spawn(fang.CREATURE, fang.WILD, *g._walkable(v.x + 12, v.y), sub="bear")
+    bear = g.spawn(fang.CREATURE, fang.WILD, *seen_spot(g, v, 12.0), sub="bear")  # well inside its night sight
     bear.home = (bear.x, bear.y, 0.5)
     seen = False
     for _ in range(int(30 * g.TICK)):
@@ -112,12 +130,21 @@ def test_a_bots_bear_batters_the_nearest_wall_the_coven_knows_by_day():
     g = bot_game(1, 1)
     at_noon(g)
     v = bots(g, fang.VAMPIRES)[0]
-    bear = g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(150.0, 500.0), owner=v.pid, sub="bear")
-    far = g.add_building(150.0, 440.0, 152.0, 441.0, 2.5)  # 60 m off: out of every vampire eye
+    from arcade.games import fang_maps
+    bx, by = g._walkable(*far_corner(g, v.x, v.y))
+    bear = g.spawn(fang.CREATURE, fang.VAMPIRES, bx, by, owner=v.pid, sub="bear")
+    # out of every vampire eye (the vampire's day sight, the bear's own) by 10 m, and within the bear's look for walls
+    d = max(fang.SIGHT[fang.VAMPIRES]["day"]["see"], fang_maps.RADII["eye_bear"]) + 10
+    assert d < fb.BATTER_LOOK
+    cx, cy = (g.play[0] + g.play[2]) / 2, (g.play[1] + g.play[3]) / 2  # toward the map centre: inside the play rect
+    n = math.hypot(cx - bx, cy - by)
+    wx, wy = bx + d * (cx - bx) / n, by + d * (cy - by) / n
+    far = g.add_building(wx - 1, wy - 0.5, wx + 1, wy + 0.5, 2.5)
+    assert math.hypot(wx - v.x, wy - v.y) > d
     g.vknown.discard(far)
     for _ in range(int(3 * g.TICK)):
         g.step(1 / g.TICK)
-    assert far not in g.vknown and bear.target is None and math.hypot(bear.x - 150, bear.y - 500) < 1.0  # unknown
+    assert far not in g.vknown and bear.target is None and math.hypot(bear.x - bx, bear.y - by) < 1.0  # unknown
     g.vknown.add(far)  # the coven learns of it (as after a sighting)
     for _ in range(int(25 * g.TICK)):
         g.step(1 / g.TICK)
