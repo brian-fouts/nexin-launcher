@@ -59,7 +59,8 @@ export function handsAt(actor: THREE.Object3D, at: readonly number[]) {
 
 /** A skinned stick figure (Mixamo bone names, a box per bone, each rigidly on its bone), standing 1.72 m facing +z at
  *  rest, with a 'die' clip that lays it on its back (the lying body's pose): the step 6 round 2 pose blend's tests. */
-export function skinnedFigure(): { root: THREE.Group; clips: THREE.AnimationClip[] } {
+/** `sack`: a bulge on its front the dragged bake (bakedDrag) leaves out, as the real worker's bake lacks his. */
+export function skinnedFigure(sack = false): { root: THREE.Group; clips: THREE.AnimationClip[] } {
   const root = new THREE.Group(), bones: THREE.Bone[] = []
   const bone = (name: string, parent: THREE.Object3D | null, p: [number, number, number]) => {
     const b = new THREE.Bone(); b.name = `mixamorig${name}`; b.position.set(...p); (parent ?? root).add(b); bones.push(b); return b
@@ -88,6 +89,7 @@ export function skinnedFigure(): { root: THREE.Group; clips: THREE.AnimationClip
     if (c) box(b, c.getWorldPosition(new THREE.Vector3()), /Spine|Hips/.test(b.name) ? 0.12 : 0.05)
   }
   box(head, head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0, 0.12)), 0.03) // the nose: face up or down
+  if (sack) { const s1 = bones[2], at = s1.getWorldPosition(new THREE.Vector3()); box(s1, at.clone().add(new THREE.Vector3(0, 0.02, 0.5)), 0.16) }
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4))

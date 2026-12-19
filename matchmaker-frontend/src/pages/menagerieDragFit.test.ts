@@ -2,7 +2,7 @@
 // blend between the two (menagerieDragFit).
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { FIT_MAX_RMS, NearGrid, fitDragPose, hornQuat, surfacePoints } from './menagerieDragFit'
+import { FIT_MAX_CORE, NearGrid, fitDragPose, hornQuat, surfacePoints } from './menagerieDragFit'
 import { bakedDrag, figure, skinnedFigure } from './menagerieVictim.testkit'
 
 describe('menagerieDragFit', () => {
@@ -35,12 +35,32 @@ describe('menagerieDragFit', () => {
     const init = new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeTranslation(-g.x, -g.y, -g.z)) // its feet lie toward +z
     const fit = fitDragPose(root, drag.geometry, init)!
     expect(fit.rms).toBeLessThan(0.025) // boxes on bones: the knees and hips fit to ~2-4 cm, the rest to ~0.5
-    expect(fit.rms).toBeLessThan(FIT_MAX_RMS)
+    expect(fit.core).toBeLessThan(FIT_MAX_CORE)
     expect(fit.within).toBeGreaterThan(0.95)
     expect(fit.bones[0].name).toBe('mixamorigHips')
     // the hips as fitted: where the baked pose has them (in its frame: the grip at the origin)
     const want = bakedDrag().userData.hips as THREE.Vector3 | undefined
     if (want) expect(new THREE.Vector3().setFromMatrixPosition(fit.hips).distanceTo(want)).toBeLessThan(0.1) // not mirrored, not flipped
+  })
+  /** the lying figure (with or without its sack) fitted onto `drag` */
+  function fitOnto(drag: THREE.BufferGeometry, sack: boolean) {
+    const { root, clips } = skinnedFigure(sack)
+    const mx = new THREE.AnimationMixer(root); mx.clipAction(clips[0]).play(); mx.setTime(clips[0].duration - 1e-3)
+    for (const [n, s] of [['Left', 1], ['Right', -1]] as const) root.getObjectByName(`mixamorig${n}Arm`)!.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), s * 1.2)
+    root.updateMatrixWorld(true)
+    const hand = (n: string) => root.getObjectByName(`mixamorig${n}Hand`)!.getWorldPosition(new THREE.Vector3())
+    const g = hand('Left').add(hand('Right')).multiplyScalar(0.5)
+    return fitDragPose(root, drag, new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeTranslation(-g.x, -g.y, -g.z)))!
+  }
+  it('a part the dragged bake lacks (the real worker\'s front bulge): the RMS is off, the core and the bones still fit, so it is used', () => {
+    const drag = bakedDrag(), fit = fitOnto(drag.geometry, true)
+    expect(fit.rms).toBeGreaterThan(0.04) // the whole surface's RMS: off by the sack (the real worker: 7.7 cm)
+    expect(fit.core).toBeLessThan(FIT_MAX_CORE)
+    expect(new THREE.Vector3().setFromMatrixPosition(fit.hips).distanceTo(drag.userData.hips)).toBeLessThan(0.1)
+  })
+  it('a dragged mesh of another shape (a crate): the core is off, not used', () => {
+    const crate = new THREE.BoxGeometry(1.2, 0.6, 0.8, 8, 4, 6).translate(0.6, -0.3, 0)
+    expect(fitOnto(crate, false).core).toBeGreaterThan(FIT_MAX_CORE)
   })
   it('no skinned mesh: no fit', () => {
     expect(fitDragPose(figure(true), bakedDrag().geometry, new THREE.Matrix4())).toBe(null)

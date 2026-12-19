@@ -18,7 +18,7 @@ import { drainAt, drainBody, neckStain, sinkAt, type DrainU } from './fangBodies
 import { RELEASE_S, type VictimSpec } from './menagerieLogic'
 import { clearShift, GRAB, heldAt, VictimShow } from './menagerieVictimLogic'
 import { smooth, type XZ } from './menagerieRootPin'
-import { FIT_MAX_RMS, fitDragPose, type DragFit } from './menagerieDragFit'
+import { FIT_MAX_CORE, fitDragPose, type DragFit } from './menagerieDragFit'
 import { DRAG, dragPose, dragQuat, easeAngle, handAnchor as gripAt, handBones, solvePitch, stepLift, yawOfDir, type DragPose, type Hands } from './fangDragMath'
 
 /** What VictimRig.load reads models with (GLTFLoader; a stub in tests). */
@@ -202,6 +202,8 @@ export class VictimRig {
   private hands: Hands | null = null
   /** The grab under way (GRAB): the lying body until `grabAt` s in, then the dragged pose in the hands. */
   private grabbing = false
+  /** Whether the grab (the release backward, its hands closing on the body) is playing. */
+  get isGrabbing() { return this.grabbing }
   private grabAt = 0
   /** The dragged pose <-> lying body pose blend (SWAP_S): `t` s in, toward the hands or toward the ground. */
   private swap = { t: Infinity, toHeld: false }
@@ -278,8 +280,8 @@ export class VictimRig {
     const init = new THREE.Matrix4().makeRotationY(Math.atan2(feet.z, feet.x)).multiply(new THREE.Matrix4().makeTranslation(-grip.x, -grip.y, -grip.z))
     const t0 = performance.now()
     const fit = fitDragPose(scene, geo, init)
-    this.fitInfo = { rms: fit?.rms ?? Infinity, within: fit?.within ?? 0, ms: performance.now() - t0 }
-    this.fit = fit && fit.rms <= FIT_MAX_RMS ? fit : null
+    this.fitInfo = { rms: fit?.rms ?? Infinity, core: fit?.core ?? Infinity, within: fit?.within ?? 0, ms: performance.now() - t0, perBone: fit?.perBone ?? {} }
+    this.fit = fit && fit.core <= FIT_MAX_CORE ? fit : null
     this.pose()
     this.arms.ok = false; this.arms.t = Infinity
     scene.updateMatrixWorld(true)
@@ -288,7 +290,7 @@ export class VictimRig {
   /** How close the fitted skeleton came to the dragged pose (RMS m; Infinity: none used): tests, the review harness. */
   get fitRms(): number { return this.fit?.rms ?? Infinity }
   /** The fit as tried (used or not): its RMS, share within 5 cm and time (ms): the review harness. */
-  fitInfo = { rms: Infinity, within: 0, ms: 0 }
+  fitInfo: { rms: number; core: number; within: number; ms: number; perBone: Record<string, number> } = { rms: Infinity, core: Infinity, within: 0, ms: 0, perBone: {} }
 
   /** `url` the lying body (a character), `dragUrl` the dragged pose (characters/bodies/, optional). A dragged pose
    *  that fails to load leaves the rig without one (the drag / cover show the lying body), never no victim at all. */

@@ -652,7 +652,7 @@ export class MenagerieScene {
       a.update(dt)
       if (drag !== null) a.object.quaternion.setFromAxisAngle(UP, drag) // exactly on the path's heading, no turn lag
       if (isCharacter(a) && this.bodyMoves.busy) this.bodyMoves.step(a, dt)
-      if (isCharacter(a) && this.toeLift) this.toeLift.step(a, dt)
+      if (isCharacter(a) && this.toeLift) this.toeLift.step(a, dt, this.victim?.isGrabbing ?? false)
       this.beast?.update(dt)
       this.victim?.update(dt, a.object)
       this.driveRow(a, dt)

@@ -89,6 +89,14 @@ describe('toes through the cross-fades (round 2: -3.5 cm at the let-go, the fade
     const fake: Liftable = { object: a.object, lift: 0, setLift: () => { throw new Error('raised') }, blending: false }
     expect(toes.step(fake, 1 / 60)).toBe(0)
   })
+  it('`hold` (the grab): a dip of the clip itself is lifted out too, no fade needed', () => {
+    const a = vampire(), toes = new ToeLift()
+    const dip: Liftable = { object: a.object, get lift() { return a.lift }, setLift: (y) => a.setLift(y), blending: false }
+    a.object.getObjectByName('mixamorigLeftUpLeg')!.quaternion.identity() // straight down: the toe 20 cm under the ground
+    expect(toes.step(dip, 1 / 60)).toBe(0)
+    expect(toes.step(dip, 1 / 60, true)).toBeGreaterThan(0.2)
+    expect(toes.lowest(dip) + a.lift).toBeCloseTo(TOE_CLEAR, 6) // the toe raised to the clearance, no higher
+  })
   it('the root (the ground others read) never moves: only the model rises', () => {
     const { a } = letGo(0.3, true)
     expect(a.object.position.y).toBe(0)

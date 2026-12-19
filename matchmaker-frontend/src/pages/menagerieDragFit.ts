@@ -15,12 +15,20 @@ export interface DragFit {
   /** RMS distance of the skinned surface to the dragged surface (m), and the share of it within 5 cm */
   rms: number
   within: number
+  /** RMS of the closest CORE_SHARE of it (m): how well the skeleton sits, whatever the two meshes don't share (the
+   *  real dragged bake lacks the lying body's front bulge: 20 cm off on a quarter of the trunk, the bones still right) */
+  core: number
+  /** per fitted bone: its own vertices' RMS (m): the review harness */
+  perBone: Record<string, number>
 }
 
 /** The bones worth fitting: the trunk, head and limbs (fingers and toes ride their hand / foot). */
 const FIT = /(Hips|Spine\d?|Neck|Head|Shoulder|Arm|ForeArm|Hand|UpLeg|Leg|Foot)$/
-/** A fit worse than this (RMS, m) is not used: the swap is then one frame, opaque (never a ghost). */
-export const FIT_MAX_RMS = 0.05
+/** A fit whose core is worse than this (m) is not used: the swap is then one frame, opaque (never a ghost). */
+export const FIT_MAX_CORE = 0.03
+export const CORE_SHARE = 0.7
+/** the first passes look this many 4 cm cells out (a body part far from where the first guess put it still pulls) */
+const WIDE = 12
 
 /** Horn's closed form: the unit quaternion turning points p onto q (both about their centres, or one fixed pivot),
  *  from the cross-covariance `s` (row-major, s[3 * a + b] = sum p_a q_b): the top eigenvector of Horn's 4x4. */
@@ -181,11 +189,11 @@ export function fitDragPose(root: THREE.Object3D, drag: THREE.BufferGeometry, in
       world[i * 3] = _p.x; world[i * 3 + 1] = _p.y; world[i * 3 + 2] = _p.z
     }
   }
-  const match = (ids: number[] | null) => {
+  const match = (ids: number[] | null, cells = 6) => {
     const n = ids ? ids.length : nv
     for (let k = 0; k < n; k++) {
       const i = ids ? ids[k] : k
-      d2[i] = grid.nearest(world[i * 3], world[i * 3 + 1], world[i * 3 + 2], _q, 6) // farther than ~24 cm: no match
+      d2[i] = grid.nearest(world[i * 3], world[i * 3 + 1], world[i * 3 + 2], _q, cells) // farther than cells x 4 cm: no match
       near[i * 3] = _q.x; near[i * 3 + 1] = _q.y; near[i * 3 + 2] = _q.z
     }
   }
@@ -220,10 +228,10 @@ export function fitDragPose(root: THREE.Object3D, drag: THREE.BufferGeometry, in
     b.updateMatrixWorld(true)
   }
   const run = (): number => {
-    for (let it = 0; it < 8; it++) { place(); match(null); if (solve(sub[0], null)) turn(hips) } // the whole body, rigid
+    for (let it = 0; it < 8; it++) { place(); match(null, WIDE); if (solve(sub[0], null)) turn(hips) } // the whole body, rigid
     for (let it = 0; it < iters; it++) {
       for (let j = 0; j < bones.length; j++) {
-        place(sub[j]); match(sub[j])
+        place(sub[j]); match(sub[j], it < 2 ? WIDE : 6)
         if (j === 0) { if (solve(sub[0], null)) turn(hips); continue }
         const pv = _q.setFromMatrixPosition(bones[j].matrixWorld).applyMatrix4(toFrame)
         if (solve(sub[j], pv.clone())) turn(bones[j]) // about its joint: mv keeps the joint where it is
@@ -248,5 +256,10 @@ export function fitDragPose(root: THREE.Object3D, drag: THREE.BufferGeometry, in
   place(); match(null)
   let within = 0
   for (let i = 0; i < nv; i++) if (d2[i] <= 0.05 ** 2) within++
-  return { bones, q: best!.q, hips: new THREE.Matrix4().multiplyMatrices(toFrame, hips.matrixWorld), rms: best!.rms, within: within / nv }
+  const sorted = Float32Array.from(d2).sort(), nc = Math.max(1, Math.floor(nv * CORE_SHARE))
+  let cs = 0
+  for (let i = 0; i < nc; i++) cs += Math.min(sorted[i], 1)
+  const perBone: Record<string, number> = {}
+  bones.forEach((b, j) => { let t = 0, n = 0; for (let i = 0; i < nv; i++) if (vb[i] === j) { t += Math.min(d2[i], 1); n++ } if (n) perBone[b.name] = Math.round(1000 * Math.sqrt(t / n)) / 1000 })
+  return { bones, q: best!.q, hips: new THREE.Matrix4().multiplyMatrices(toFrame, hips.matrixWorld), rms: best!.rms, within: within / nv, core: Math.sqrt(cs / nc), perBone }
 }
