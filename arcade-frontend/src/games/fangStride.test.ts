@@ -13,10 +13,12 @@ describe("stride follows the drawn speed", () => {
     }
   });
 
-  it("the girl's carry at the server's loaded 2.1 m/s plays at 2.1 / native (her 1.16 m/s clip: clamped to 1.6), the man's at ~1.02", () => {
+  it("the girl's F8 loaded walk (native 2.2 m/s) plays at ~0.95 at the server's loaded 2.1 m/s, unclamped; the man's at ~1.02", () => {
+    expect(CLIP_SPEED["fang-worker-girl"].carry_meat).toBeCloseTo(2.2, 9);
     for (const l of LOADS.slice(0, 4)) {
       const n = CLIP_SPEED["fang-worker-girl"][`carry_${l}`];
-      expect(strideRate("fang-worker-girl", `carry_${l}`, 2.1)).toBeCloseTo(Math.min(STRIDE.max, 2.1 / n), 9);
+      expect(n).toBeCloseTo(2.2, 9);
+      expect(strideRate("fang-worker-girl", `carry_${l}`, 2.1)).toBeCloseTo(2.1 / 2.2, 9);
       expect(strideRate("fang-worker", `carry_${l}`, 2.1)).toBeCloseTo(2.1 / 2.06, 9);
     }
   });
