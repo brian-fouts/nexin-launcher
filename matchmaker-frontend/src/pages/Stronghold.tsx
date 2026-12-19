@@ -110,7 +110,7 @@ export default function Stronghold() {
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
           <div className="mng-title" data-testid="mng-title" title={b.review ? `For review: ${b.review}` : undefined}>
-            <b>{b.name}</b> · <span>{b.blurb}</span>{b.review && <em className="mng-flag">Review</em>}
+            {b.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{b.name}</b> · <span>{b.blurb}</span>
           </div>
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}

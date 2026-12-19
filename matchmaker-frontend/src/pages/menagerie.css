@@ -1,7 +1,7 @@
 /* Menagerie page (only loaded with it). Uses the launcher's colours from index.css. */
 .mng { display: flex; flex-direction: column; gap: 1rem; min-height: 0; flex: 1; }
 .mng-head h1 { margin: 0; font-size: 1.75rem; font-weight: 600; }
-.mng-head p { margin: 0.25rem 0 0; color: var(--text-muted); }
+.mng-head p { margin: 0.25rem 0 0; color: var(--text-muted); overflow-wrap: anywhere; }
 .mng-body { display: flex; gap: 1.25rem; flex: 1; min-height: 560px; }
 .mng-side { width: 230px; flex: none; display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; }
 .mng-search { width: 100%; box-sizing: border-box; padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 3px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.85rem; }
@@ -23,6 +23,13 @@
 /* the Menagerie's name line: one fixed line above the view (never over it), the review note is in the side list */
 .mng-title { flex: none; height: 1.4rem; line-height: 1.4rem; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mng-title span { color: var(--text-muted); }
+.mng-title .mng-flag-first { margin: 0 0.5rem 0 0; } /* first, so the ellipsis never hides it */
+/* the art pages fit the window's width: no flex item may grow past it for long nowrap or unbroken text (verifier
+   2026-12-19 at 1024 px: Terrain 3080 px wide, Crowd 1345 px) */
+.nexin-main:has(> .mng), .nexin-main:has(.mng) { min-width: 0; }
+.mng, .mng-head, .mng-body, .mng-title { min-width: 0; max-width: 100%; }
+.mng-body > .mng-list { flex: 0 0 230px; min-width: 0; }
+.mng-pick, .mng-pick small { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .mng-hint { position: absolute; right: 12px; bottom: 10px; color: rgba(255, 255, 255, 0.85); font-size: 0.75rem; text-shadow: 0 1px 2px #000; z-index: 1; }
 .mng-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .mng-btn { padding: 0.45rem 0.85rem; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 3px; cursor: pointer; font: inherit; font-size: 0.85rem; }
@@ -33,7 +40,7 @@
 .mng-note { color: var(--warning); font-size: 0.85rem; }
 .mng-credit { color: var(--text-faint); font-size: 0.75rem; margin: 0; }
 .mng-credit a { color: var(--text-dim); }
-.mng-detail { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.8rem; }
+.mng-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.8rem; }
 .mng-detail .mng-btn { padding: 0.2rem 0.6rem; font-size: 0.75rem; }
 .mng-swatch { width: 22px; height: 22px; border: 2px solid var(--border); border-radius: 50%; cursor: pointer; padding: 0; }
 .mng-swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
@@ -83,4 +90,5 @@
 .mng-frame { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: #10151c; }
 .mng-frame iframe { flex: 1; min-height: 0; width: 100%; border: 0; display: block; }
 .mng-frame-toggles { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0.4rem 0.7rem; font-size: 0.8rem; background: rgba(0, 0, 0, 0.55); }
-.mng-frame-toggles label { display: flex; align-items: center; gap: 0.35rem; }
+.mng-frame-toggles label { display: flex; flex: none; align-items: center; gap: 0.35rem; }
+.mng-frame-toggles input { width: auto; }

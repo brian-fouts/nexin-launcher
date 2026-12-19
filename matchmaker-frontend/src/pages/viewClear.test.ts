@@ -27,6 +27,28 @@ describe('nothing over the view on the art pages', () => {
   it('the review notes are in the side lists', () => {
     for (const tsx of [menagerie, terrain, stronghold, effects]) expect(tsx).toMatch(/<small className="mng-review">/)
   })
+  it('the Review flag comes first in the title line (the ellipsis cuts the stats, never the flag)', () => {
+    for (const tsx of [menagerie, terrain, stronghold, effects]) {
+      const i = tsx.indexOf('className="mng-title"'), line = tsx.slice(i, tsx.indexOf('</div>', i))
+      expect(line.indexOf('mng-flag')).toBeGreaterThan(0)
+      expect(line.indexOf('mng-flag')).toBeLessThan(line.indexOf('<b>'))
+    }
+  })
+  it('no loading text over the view: the Crowd puts it in its stats line', () => {
+    const v = crowd.indexOf('<div className="mng-view')
+    expect(crowd.slice(v, crowd.indexOf('\n', v))).toMatch(/\/>$/) // the view holds only the canvas
+    const t = crowd.indexOf('className="mng-title"')
+    expect(crowd.slice(t, v)).toContain('{loading}')
+  })
+  it('the pages never overflow the window sideways (verifier 2026-12-19 at 1024 px)', () => {
+    const rule = (sel: string) => { const i = css.indexOf(sel + ' {'); expect(i, sel).toBeGreaterThanOrEqual(0); return css.slice(i, css.indexOf('}', i)) }
+    expect(rule('.nexin-main:has(> .mng), .nexin-main:has(.mng)')).toMatch(/min-width: 0/)
+    expect(rule('.mng, .mng-head, .mng-body, .mng-title')).toMatch(/min-width: 0/)
+    expect(rule('.mng-body > .mng-list')).toMatch(/flex: 0 0 230px/)
+    expect(rule('.mng-pick, .mng-pick small')).toMatch(/overflow-wrap: anywhere/)
+    expect(rule('.mng-head p')).toMatch(/overflow-wrap: anywhere/)
+    expect(rule('.mng-detail')).toMatch(/flex-wrap: wrap/)
+  })
   it('the title line is one fixed line (the view never resizes with the text) and no caption style is left', () => {
     const i = css.indexOf('.mng-title {')
     const rule = css.slice(i, css.indexOf('}', i))

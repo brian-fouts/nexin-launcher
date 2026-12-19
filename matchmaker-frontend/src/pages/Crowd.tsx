@@ -69,15 +69,13 @@ export default function Crowd() {
       <section className="mng-stage">
         {/* the stats line sits above the view, always one line high (owner rule: nothing over the view) */}
         <div className="mng-title" data-testid="crowd-stats">
-          {stats && (<>
+          {loading ? <span className="mng-status">{loading}</span> : stats && (<>
             <b className={ok ? 'crowd-ok' : 'crowd-bad'}>{stats.fps.toFixed(0)} fps</b>
             <span> · {stats.count} {only ? only.name : 'characters'} · {stats.calls} draw calls · {Math.round(stats.triangles / 1000)}k triangles
               · animate {stats.updateMs.toFixed(1)} ms · draw {stats.renderMs.toFixed(1)} ms</span>
           </>)}
         </div>
-        <div className="mng-view crowd-view" ref={host}>
-          {loading && <div className="mng-loading">{loading}</div>}
-        </div>
+        <div className="mng-view crowd-view" ref={host} />
         <div className="mng-detail">
           Characters:
           {COUNTS.map((n) => (

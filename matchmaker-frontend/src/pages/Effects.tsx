@@ -46,7 +46,7 @@ export default function Effects() {
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
           <div className="mng-title" data-testid="mng-title" title={effect.review ? `Review: ${effect.review}` : undefined}>
-            <b>{effect.name}</b> · <span>{effect.blurb}</span>{effect.review && <em className="mng-flag">Review</em>}
+            {effect.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{effect.name}</b> · <span>{effect.blurb}</span>
           </div>
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}

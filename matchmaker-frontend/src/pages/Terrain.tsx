@@ -102,7 +102,7 @@ export default function Terrain() {
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
           {(() => { const t = frame ?? piece; return (
             <div className="mng-title" data-testid="mng-title" title={t.review ? `Review: ${t.review}` : undefined}>
-              <b>{t.name}</b> · <span>{t.blurb}</span>{t.review && <em className="mng-flag">Review</em>}
+              {t.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{t.name}</b> · <span>{t.blurb}</span>
             </div>) })()}
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
