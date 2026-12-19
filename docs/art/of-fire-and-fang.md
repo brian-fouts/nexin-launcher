@@ -5244,6 +5244,9 @@ artist re-key of both LODs; idle/walk/run untouched, so `fang-vampire-s3` is unc
   clip (every clip frame has toes >= 1.2 cm). A linear 0.15 s fade from some drag phases dips to -5.3 cm. Lifting
   the release foot enough to cover it would need 15-26 cm, which the backward re-grab would show, so this goes to
   the code (root lift during that fade).
+- `hide-release` feet (for the re-grab, which plays it backward with the root still): on the ground a toe no longer
+  moves (pinned where each contact ends); the travel happens in the air before it, with a small lift arc. Ground
+  travel went from 27 cm (left) and 10 cm (right) to <= 1.7 cm, measured live. Start = hide-drag frame 0, end = idle.
 
 ### 12.3 Step 7 (artist, `fangBeastClips.ts` both copies): bear wrists when reared
 
