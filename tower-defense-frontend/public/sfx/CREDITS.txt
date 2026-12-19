@@ -1,3 +1,6 @@
+Epidemic Sound files credited below are never in git (public repo): they live in the gitignored private-sfx/towerdefense/ at
+the repo root and scripts/deploy.sh copies them in (docs/art/README.md "Epidemic files: private-sfx").
+
 Sound effects: recordings released under CC0 1.0 (public domain, no attribution required). Thanks to:
 - BigSoundBank (Joseph Sardin), https://bigsoundbank.com/
 - "The Free Firearm Sound Library", https://opengameart.org/content/the-free-firearm-sound-library

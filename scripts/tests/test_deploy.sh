@@ -288,4 +288,21 @@ check "sound catalogue: run once per deploy" 1 "$(wc -l < "$T/sc.ran" | tr -d ' 
 check "main: the sound catalogue gate runs before the tests and the lock, and exits" 1 "$(sed -n '/^main()/,/^}/p' "$DIR/deploy.sh" | awk '/sounds_catalog_gate "\$@" \|\| exit 1/ { g = NR } /phase tests/ { t = NR } /acquire_lock/ && !l { l = NR } END { print (g && t && l && g < t && g < l) }')"
 (cd "$DIR/.." && node scripts/tests/test_sounds_catalog.mjs --root . > /dev/null 2>&1); check "sound catalogue: the real check passes on this tree" 0 $?
 
+# Epidemic files (docs/art/README.md "Epidemic files: private-sfx"): never in git; the deploy copies them from the main
+# checkout's private-sfx/<host>/ into the deploy tree before the catalogue gate, hidden from git status (clean tag)
+P="$T/psfx"; git init -q "$P/tree" && for d in arcade-frontend tower-defense-frontend holdem-frontend; do
+  mkdir -p "$P/tree/$d/public/sfx"; echo cc0 > "$P/tree/$d/public/sfx/c.mp3"; done
+git -C "$P/tree" add . && git -C "$P/tree" -c user.email=t@t -c user.name=t commit -q -m init
+mkdir -p "$P/src/arcade" "$P/src/holdem" && echo A > "$P/src/arcade/laser.mp3" && echo H > "$P/src/holdem/boom.mp3"
+pcopy() { (cd "$P/tree" && unset GIT_CONFIG_COUNT; private_sfx_copy "$@" > /dev/null && echo "${GIT_CONFIG_COUNT:-none} $(git status --porcelain --untracked-files=all | wc -l | tr -d ' ')"); }
+check "private sfx: a backend-only deploy copies nothing and sets no git config" "none 0" "$(pcopy "$P/src" arcade-backend game-frontend)"
+check "private sfx: nothing copied for a backend deploy" "" "$(ls "$P/tree/arcade-frontend/public/sfx" | grep -v c.mp3)"
+check "private sfx: no private folder -> nothing changes" "none 0" "$(pcopy "$P/nope" arcade-frontend)"
+check "private sfx: copied, and git status stays clean (the tag stays the plain SHA)" "1 0" "$(pcopy "$P/src" holdem-frontend)"
+check "private sfx: every host's files land in its frontend's public/sfx" "A H" "$(cat "$P/tree/arcade-frontend/public/sfx/laser.mp3" "$P/tree/holdem-frontend/public/sfx/boom.mp3" | tr '\n' ' ' | sed 's/ $//')"
+check "private sfx: CC0 files untouched" "cc0" "$(cat "$P/tree/tower-defense-frontend/public/sfx/c.mp3")"
+check "private sfx: the copies are never staged by git add -A" "" "$(cd "$P/tree" && x="$(git rev-parse --absolute-git-dir)/private-sfx.exclude" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.excludesFile GIT_CONFIG_VALUE_0="$x" git add -A && git diff --cached --name-only)"
+check "private sfx: without the exclude they would show (the check is real)" 2 "$(git -C "$P/tree" status --porcelain --untracked-files=all | wc -l | tr -d ' ')"
+check "main: private sfx come from the main checkout, are copied before the catalogue gate, and a copy failure exits" 1 "$(sed -n '/^main()/,/^}/p' "$DIR/deploy.sh" | awk '/NEXIN_PRIVATE_SFX:-\$main_co\/private-sfx/ { e = NR } /private_sfx_copy "\$NEXIN_PRIVATE_SFX" "\$@" \|\| \{/ { c = NR } /sounds_catalog_gate "\$@" \|\| exit 1/ { g = NR } END { print (e && c && g && e < c && c < g) }')"
+
 (( fails == 0 )) && echo "all ok" || { echo "$fails failed"; exit 1; }

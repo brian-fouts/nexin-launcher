@@ -1,3 +1,6 @@
+Epidemic Sound files credited below are never in git (public repo): they live in the gitignored private-sfx/holdem/ at
+the repo root and scripts/deploy.sh copies them in (docs/art/README.md "Epidemic files: private-sfx").
+
 Hold'em sounds (cut by tools/sfx/cut.py; raw downloads are not in git).
 
 CC0 1.0 (public domain, no attribution required; credited anyway):

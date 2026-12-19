@@ -99,8 +99,16 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
   voices, real instruments played as instruments), from a CC0 source (BigSoundBank, Freesound "Creative Commons 0",
   Kenney audio packs, OpenGameArt CC0) or Epidemic Sound (below). Nothing else: no CC BY or other licences for
   sounds (CC BY stays allowed for models only). Nothing whose licence page we have not read.
-- **Epidemic files on hold (2026-12-19):** the repo is public, so no Epidemic file is committed until the owner
-  decides; the artist may prepare them locally only ([sounds-game-start.md](sounds-game-start.md) A8).
+- **Epidemic files: private-sfx (owner 2026-12-19, "deploy them however you want"):** the repo is public, so an
+  Epidemic file is never committed or pushed. It lives in the gitignored `private-sfx/<host>/<file>.mp3` at the root
+  of the main checkout (host = `arcade`, `towerdefense` or `holdem`, as in sounds.json), with its sounds.json entry,
+  hash and CREDITS.txt line committed as usual. `scripts/deploy.sh` copies `private-sfx/<host>/*.mp3` into the
+  deploy tree's `<frontend>/public/sfx/` (arcade-frontend, tower-defense-frontend, holdem-frontend) before the
+  catalogue check; `NEXIN_PRIVATE_SFX` overrides the folder. The check stops a deploy if a catalogued Epidemic file
+  is missing there or its hash is stale, if git tracks an Epidemic file or anything under private-sfx/, or if
+  private-sfx holds a non-Epidemic file (CC0 files stay committed in `public/sfx/`). Never copy an Epidemic file
+  into `public/sfx/` of a checkout (a `git add -A` would commit it). The files are not backed up by git: keep the
+  Epidemic originals in the owner's Epidemic account (track id in CREDITS.txt) and the cut files in `art-work/`.
 - **Epidemic Sound (owner 2026-12-19):** sound effects from Epidemic Sound are allowed alongside CC0 (owner's
   Creator plan; non-monetized game use). Credit every Epidemic file in CREDITS.txt as exactly
   `Epidemic Sound (subscription)` (file name, then that text, then the Epidemic track title/id and our edits), so
@@ -144,7 +152,7 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
      and deploys (same as Menagerie art, "unflag on OK").
   4. The catalogue check `scripts/tests/test_sounds_catalog.mjs` (run by `deploy.sh`, stops the deploy on failure)
      requires every game sfx file listed in sounds.json, its hash current, and a credit line that is CC0 or
-     `Epidemic Sound (subscription)`. Add or change a sound = update sounds.json and CREDITS.txt in the same commit.
+     `Epidemic Sound (subscription)` (Epidemic files: in `private-sfx/<host>/`, never in git, see above). Add or change a sound = update sounds.json and CREDITS.txt in the same commit.
 
 ## Buildings and ground (2026-12-09)
 

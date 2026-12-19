@@ -78,5 +78,8 @@ arcade-frontend/tools/ice-review/.out/
 /art-tokens.env
 # Art work files (sources, stages, strips, motion-venv): a link to the owner's network drive, never commit
 /art-work
+# Epidemic Sound files (paid licence; the repo is public): never commit. deploy.sh copies them into the build
+# (docs/art/README.md "Epidemic files: private-sfx")
+/private-sfx/
 # Scratch folders of script tests
 scripts/tests/.tmp-*

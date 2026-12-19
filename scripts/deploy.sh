@@ -54,6 +54,8 @@
 # (pin, push, apply, each rollout/switch/gc, stable) the holder checks the token is still its own: if another deploy
 # took it over, it stops with "lost the deploy lock to <holder> ...; nothing further applied" (exit 3).
 # Secrets and terraform state are gitignored, so they are read from the main checkout (SECRETS_DIR, TF_DIR).
+# Epidemic Sound files are never in git (public repo): they live in the main checkout's gitignored private-sfx/<host>/
+# (NEXIN_PRIVATE_SFX overrides) and are copied into the deploy tree's <frontend>/public/sfx (private_sfx_copy).
 # Env: NEXIN_AWS_PROFILE (default `nexin-terraform`, managed policy nexin-pipeline: ECR repos, push + stable tag), SERVER (k3s server ssh).
 set -euo pipefail
 SELF="${BASH_SOURCE[0]}"
@@ -130,10 +132,35 @@ sounds_catalog_gate() {
         log=$(mktemp)
         ${SOUNDS_CATALOG_TEST:-node scripts/tests/test_sounds_catalog.mjs} > "$log" 2>&1 && { rm -f "$log"; return 0; }
         grep '^FAIL' "$log" >&2; rm -f "$log"
-        echo "sound catalogue out of date: deploy stopped (fix matchmaker-frontend/src/pages/sounds.json or CREDITS.txt, re-run node scripts/tests/test_sounds_catalog.mjs)" >&2
+        echo "sound catalogue out of date: deploy stopped (fix matchmaker-frontend/src/pages/sounds.json or CREDITS.txt, put missing Epidemic files in private-sfx/<host>/, re-run node scripts/tests/test_sounds_catalog.mjs)" >&2
         return 1 ;;
     esac
   done
+}
+
+# Epidemic Sound files (docs/art/README.md "Epidemic files: private-sfx"): never in git, so a deploy of a frontend
+# that ships sounds copies <src>/<host>/*.mp3 into this tree's <host frontend>/public/sfx before the catalogue gate
+# (which then checks them: a catalogued Epidemic sound that is missing stops the deploy). The copies are hidden from
+# git status (an exclude file for this process's git) so the image tag stays the plain SHA, not "-dirty".
+# No private files (or another service): nothing changes.
+private_sfx_dir() { case "$1" in arcade) echo arcade-frontend ;; towerdefense) echo tower-defense-frontend ;; holdem) echo holdem-frontend ;; *) return 1 ;; esac; }
+private_sfx_copy() { # src service...: run in the deploy tree
+  local src=$1 s want=0 host dir f n=0 excl; shift
+  for s in "$@"; do case "$s" in matchmaker-frontend|arcade-frontend|tower-defense-frontend|holdem-frontend) want=1 ;; esac; done
+  (( want )) && [[ -d "$src" ]] || return 0
+  excl="$(git rev-parse --absolute-git-dir)/private-sfx.exclude"
+  for host in arcade towerdefense holdem; do
+    dir=$(private_sfx_dir "$host")
+    for f in "$src/$host"/*.mp3; do
+      [[ -f "$f" ]] || continue
+      cp "$f" "$dir/public/sfx/" || return 1
+      echo "/$dir/public/sfx/${f##*/}" >> "$excl"; n=$((n + 1))
+    done
+  done
+  (( n )) || return 0
+  local i=${GIT_CONFIG_COUNT:-0}
+  export "GIT_CONFIG_KEY_$i=core.excludesFile" "GIT_CONFIG_VALUE_$i=$excl" GIT_CONFIG_COUNT=$((i + 1))
+  echo "== private sfx: copied $n Epidemic file(s) from $src (never committed)"
 }
 
 # ------------------------------------------------------------------------------------- release-based services
@@ -551,6 +578,8 @@ main() {
   TESTED_SHA=$(git rev-parse --short=12 HEAD)
   echo "== deploying origin/main $TESTED_SHA from a clean worktree ($ROOT)"
   shared_art_gate "$@" || exit 1
+  export NEXIN_PRIVATE_SFX="${NEXIN_PRIVATE_SFX:-$main_co/private-sfx}"  # the main checkout's (like SECRETS_DIR)
+  private_sfx_copy "$NEXIN_PRIVATE_SFX" "$@" || { echo "copying the private sfx failed: deploy stopped" >&2; exit 1; }
   sounds_catalog_gate "$@" || exit 1
   if [[ "${SKIP_TESTS:-0}" != 1 ]]; then
     phase tests
