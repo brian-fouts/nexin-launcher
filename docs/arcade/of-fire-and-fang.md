@@ -1353,7 +1353,7 @@ L7 hitting everyone in 2.2 m except pikes at 2.8 m):
 | L6 (150 / 28) claws | L 51% | **W 8 s -2** | L 93% | L 67% | L 96% | L 80% |
 | L6 wings | L 51% | L 88% | **L 93%** | L 67% | L 84% | L 76% |
 | L7 (165 / 31) claws | L 46% | L 73% | **L 85%** | L 61% | L 81% | L 69% |
-| L7 wings | L 28% | L 51% | L 51% | **L 61%** | L 57% | L 46% |
+| L7 wings | L 28% | **L 51%** | **L 51%** | L 48% | L 57% | L 46% |
 | L8 (180 / 34) claws | L 42% | L 67% | **L 78%** | L 56% | L 74% | L 63% |
 | L8 wings | L 17% | **L 47%** | L 31% | L 39% | L 32% | L 35% |
 
@@ -1372,12 +1372,16 @@ bots away from such a squad, as before.
 | 4 | Open fight vs L5-L6 on claws | sword | only squad that wins L6; L5 -2 vs axe -4 |
 | 5 | Open fight vs L5-L6 with wings, or L7-L8 on claws | axe | L5w the only win; 93 / 85 / 78% dealt |
 | 6 | Nest storm (hero + 1 at the door, x0.5, 15 s, N12) vs L3 105 | axe | 0.5 x (120 + 7 x 14) = 109 (sword 105, pike 97.5, bow 86.6) |
-| 7 | Bear at a breach, 2 bows + 2 of X (V2/H3) | pike | 8 s -1 (axes 12 s -2, swords 13 s -2) |
+| 7 | Bear at a breach, 2 bows + 2 of X (V2/H3) | pike | 8 s -1 (built: axes 10 s, swords 11 s) |
 | 8 | Wolf on an escorted worker (1 v 1), boar (2 v 1) | pike | wolf 6 s -0 (sword loses 90%, axe 93%); boar 6 s -0 (sword, axe 12 s -1) |
-| 9 | L7 sweep (wings) | pike | 61% (stands outside 2.2 m) |
+| 9 | L7 sweep (wings) | sword = axe | 51% each (pikes 48%: the pike the vampire faces is in the sweep too) |
 | 10 | L8 wings | sword | 47% (guard) |
 
-Bow 2, sword 3, axe 2, pike 3 of 10: each ≥ 1, none above 30%. Each also has a fight it loses outright (bow every
+Bow 2, sword 4, axe 3, pike 2 of 10 (row 9 a tie, counted for both): each ≥ 1, none above 4 (40%). **Correction
+(game-designer, 2026-12-19, from the WP build):** row 9 was 61% for pikes because the first table left the targeted
+pike out of the sweep; the built rule (and the right one) sweeps it too: 48%. Not a problem: the sweep edge was a
+bonus, the pike's role is beasts (rows 7-8, unchanged and clear: 8 s and 6 s, 0-1 lost), and it was already the
+weakest weapon against the vampire from L5 by design. No stat change. Each also has a fight it loses outright (bow every
 melee from L4, sword the lone wolf, axe the lone wolf, pike the vampire from L5): no weapon wins everything, none is a
 trap, and none is required except the bow for rows 1-2, which is today's archer job (start kit covers it).
 
@@ -1391,7 +1395,7 @@ re-arm a bow onto an unmanned tower (below), which can only raise a margin after
 | Vampire \ Human | H1 | H2 | H3 |
 |---|---|---|---|
 | V1 | H 4.02 (unchanged: posted bows) | even **1.04** (was 1.00: storm = hero + axe 109 vs 105; hero + sword 1.00; **hero + bow 0.82**, so H2 must arm one melee soldier: 10 W + 5 St + a worker; at 1v1 both start soldiers are bows) | V 3.03 (unchanged: exposure binds) |
-| V2 | V 1.86 (unchanged: the turtle never sorties) | V ≥ 1.86 (unchanged; = 1.86 when the party is made of new melee soldiers and the bows stay posted) | H **5.63 pikes** / 3.75 axes / 3.46 swords (was 4.50 from continuous 20 dps; now whole blows with losses: stone 45 s vs bear dead in 8 / 12 / 13 s) |
+| V2 | V 1.86 (unchanged: the turtle never sorties) | V ≥ 1.86 (unchanged; = 1.86 when the party is made of new melee soldiers and the bows stay posted) | H **5.63 pikes** / 4.50 axes / 4.09 swords (built, 2026-12-19; the doc's first 3.75 / 3.46 came from a cruder fight model; stone 45 s vs bear dead in 8 / 10 / 11 s; every melee pick ≥ 3.4, pikes still best) |
 | V3 | V 1.20 (unchanged) | H 2.00 (unchanged) | H 1.37 (unchanged: weapons don't feed) |
 
 No cell flips: wins stay V1 1, V2 2, V3 1, H1 1, H2 1, H3 2; none wins 3. V1/H2 stays even (< 1.2) with its best
