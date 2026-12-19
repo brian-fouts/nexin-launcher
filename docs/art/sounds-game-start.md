@@ -146,10 +146,13 @@ The owner picked the replacement: **Epidemic Sound "Lasers, Gun, Laser, Small"**
 `535cbc9b-66b8-4ce7-82d6-a7e12f59bf6c`, 5.1 s
 (https://www.epidemicsound.com/sound-effects/tracks/535cbc9b-66b8-4ce7-82d6-a7e12f59bf6c/). Don't look for a CC0 pew
 for this one.
-- Cut one or two short, clean shots from the track as `crackle1.mp3` / `crackle2.mp3` (or rename them, e.g.
-  `arc1`/`arc2`, with the recipe updated). If it has two distinct shots, use both so repeats differ; otherwise use one
-  shot in both files and let the recipe's rate spread vary it. Trim, fade and normalise to the folder's level; lower it
-  a little only if it is shrill next to the gun tower (keep the punch).
+- **Crop it: the track holds 4 separate laser shots** (owner: "you have to crop it. its 4 sounds in 1"). Cut it into
+  4 single-shot files, `arc1.mp3`-`arc4.mp3`, one shot each, each with a soft start (fade-in of a few ms, no click),
+  a clean end (fade-out on the shot's own tail, no cut-off, no next shot bleeding in) and the folder's mastering
+  level. Lower one a little only if it is shrill next to the gun tower (keep the punch).
+- TD code: `recipes.ts` `zap` plays `["arc1", "arc2", "arc3", "arc4"]` at random as variants (keep a small rate
+  spread); add them to the TD clip list; `crackle1.mp3`/`crackle2.mp3` are deleted with their sounds.json rows and
+  credits; update the recipe/audio tests (4 variants, no `crackle*`).
 - Drop the `weld` layer from `zap` (it is a high fizz, 4.8 kHz). `weld.mp3` then goes, with its row and credits.
 - Credit: exactly `Epidemic Sound (subscription)`, the track title and id, and our edits.
 - **On hold:** the artist may download it and prepare the files locally only. **Keep them out of the pass A commit and
@@ -185,7 +188,8 @@ for this one.
 6. Magic shot and teleport: low and full, centroid at most 1.0 kHz, at most 10% of the energy above 3 kHz; no chime or sparkle.
 7. Every file is a real recording whose source page was read, CC0, with a soft start (no click), a clean end and the
    folder's mastering level. Credits, sounds.json review flags and tests as above.
-8. A8: the arc laser cuts are ready locally and measured, and they are not in the commit.
+8. A8: four single-shot arc laser files, each clean (no click at start or end, one shot only), ready locally and
+   measured, with the TD code change prepared; none of it in the commit until the owner decides.
 9. The owner listens on the live `/sounds` page and OKs; the flags come off on the OK.
 
 ## Pass B: the owner's replace list (high-pitched, thin, ticks, clicks, single notes)
