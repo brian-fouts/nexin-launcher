@@ -1,4 +1,4 @@
-# The CircleCI container runner: deploy jobs run as pods in this namespace (docs/deploys.md). The agent only dials out
+# The CircleCI container runner: build and deploy jobs run as pods in this namespace (docs/deploys.md). The agent only dials out
 # to CircleCI over HTTPS; nothing in the home network takes an inbound connection.
 # Secrets (never in git; rendered by infra/k8s/apply.sh from infra/secrets/circleci.env + github-deploy-key):
 #   circleci-runner-token  the resource class token, key brian-fouts.nexin-deploy
@@ -7,3 +7,4 @@ resources:
   - namespace.yaml
   - rbac.yaml
   - container-agent.yaml
+  - build-docker.yaml

@@ -11,8 +11,9 @@ spec:
   targetNamespace: circleci
   valuesContent: |-
     agent:
-      # One deploy at a time: this replaces the Mac's deploy lock.
-      maxConcurrentTasks: 1
+      # Build jobs (one per changed service) and the deploy share this runner. One deploy at a time comes from the
+      # deploy serial group (scripts/ci/plan.sh); one pipeline's builds at a time from the build job group.
+      maxConcurrentTasks: 12
       customSecret: circleci-runner-token
       nodeSelector:
         workload-type: pi
@@ -24,5 +25,13 @@ spec:
           spec:
             containers:
               - resources:
-                  requests: { cpu: 100m, memory: 256Mi }
+                  # the work runs in build-docker on the same Pi; this request spreads build pods over the Pis
+                  requests: { cpu: 1000m, memory: 256Mi }
                   limits: { memory: 1Gi }
+                env:
+                  - { name: DOCKER_HOST, value: "unix:///var/lib/nexin-build/run/docker.sock" }
+                volumeMounts:
+                  - { name: nexin-build, mountPath: /var/lib/nexin-build }
+            volumes:
+              - name: nexin-build
+                hostPath: { path: /var/lib/nexin-build, type: DirectoryOrCreate }

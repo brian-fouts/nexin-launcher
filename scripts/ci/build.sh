@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CircleCI build job for one service (docs/deploys.md), on a cloud arm64 machine: the content gates deploy.sh had,
+# CircleCI build job for one service (docs/deploys.md), in a pod on a Pi using that Pi's Docker engine: the content gates deploy.sh had,
 # the service's tests, then the linux/arm64 image pushed to ECR as <12-char SHA>. The deploy job pins that tag.
 # Backends are tested in the image just built (scripts/test-backend.sh), so it is built before the tests, pushed after.
 # Env (CircleCI project settings): AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY of IAM user nexin-ecr-ci.
@@ -8,7 +8,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 svc=${1:?service}
-export NEXIN_QUEUE=off AWS_REGION="${AWS_REGION:-us-east-1}" AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}"
+started=$(date +%s)
+# NEXIN_TEST_NO_BUILD: the image build right after the frontend tests is the vite build check
+export NEXIN_QUEUE=off NEXIN_TEST_NO_BUILD=1 AWS_REGION="${AWS_REGION:-us-east-1}" AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}"
 [[ -n "${AWS_ACCESS_KEY_ID:-}" ]] || { echo "no AWS_ACCESS_KEY_ID: set nexin-ecr-ci's key in the CircleCI project" >&2; exit 1; }
 DEPLOY_LIB_ONLY=1 . scripts/deploy.sh
 namespace_for "$svc" > /dev/null
@@ -38,3 +40,6 @@ image=$(awk '{ print $2 }' "$tags")
 [[ "${image##*:}" == "$(git rev-parse --short=12 HEAD)" ]] || { echo "built $image, not this commit's clean tag: refusing" >&2; exit 1; }
 docker push "$image"
 echo "pushed $image"
+docker rmi "$image" > /dev/null || true  # the Pi keeps the build cache, not every pushed image
+# capacity record (docs/deploys.md "Build capacity"): which engine, how long, how busy the Pi was
+echo "== build stats: $svc on $(docker info --format '{{.Name}}' 2> /dev/null || echo ?), $(( $(date +%s) - started ))s, load $(cut -d' ' -f1-3 /proc/loadavg)"

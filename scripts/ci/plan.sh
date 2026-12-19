@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CircleCI setup job (docs/deploys.md): which services did this push to main change? Prints the pipeline to continue
-# with: one build job per changed service (cloud arm64 machine: test, build, push), then one deploy job in the
-# cluster that ships them all. A change under infra/k8s alone is deployed as an apply. Nothing deployable: a no-op.
+# with: one build job per changed service (pods on the Pis, side by side in one job group: test, build, push), then
+# one deploy job in the cluster that ships what built. Every job but the plan runs on the home cluster's runner. A change under infra/k8s alone is deployed as an apply. Nothing deployable: a no-op.
 # Usage: scripts/ci/plan.sh <base-sha> [head]     base empty, all zeros or unknown: the parent commit
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -9,6 +9,10 @@ SERVICES="matchmaker-backend matchmaker-frontend game-backend game-frontend towe
 SDK_USERS="game-backend tower-defense-backend holdem-backend arcade-backend"   # COPY --from=sdk (sdk/python)
 SFX_USERS="arcade-frontend tower-defense-frontend holdem-frontend"             # private-sfx.lock (Epidemic files)
 DEPLOY_CLASS="${DEPLOY_CLASS:-brian-fouts/nexin-deploy}"
+# Build jobs run on the Pis too (owner 2026-12-19: free CircleCI tier, no cloud build minutes), same runner
+RUNNER_CLASS="${RUNNER_CLASS:-$DEPLOY_CLASS}"
+BUILD_IMAGE="${BUILD_IMAGE:-docker:27-cli}"
+BUILD_TOOLS="bash git openssh-client python3 aws-cli jq nodejs coreutils findutils grep sed diffutils file perl-utils curl"
 DEPLOY_IMAGE="${DEPLOY_IMAGE:-alpine/k8s:1.31.4}"
 # Two serial groups (one key per workflow; CircleCI skips an older pipeline's waiting job once a newer one joins, so
 # only the newest waiting pipeline builds next, and a pipeline's deploy starts as soon as its build is done)
@@ -72,10 +76,44 @@ deploy_steps() { # number of services -> the deploy job's last steps
   fi
   cat <<'STEPS'
           command: |
-            built=$(xargs < /tmp/ws/built)
+            built=$(cat /tmp/ws/built-* 2> /dev/null | xargs)
             if [ -z "$built" ]; then echo "nothing was built (failed, or superseded by a newer push); nothing to deploy"; exit 0; fi
             scripts/ci/deploy.sh $built
 STEPS
+}
+
+build_job() { # service -> its build job: a pod on a Pi (container runner) using that Pi's Docker engine
+  # (infra/k8s/circleci/build-docker.yaml). The checkout lives under /var/lib/nexin-build/work, a host path the
+  # engine sees at the same place, so the tests' `docker run -v <checkout>/...` mounts work.
+  local s=$1 dir="/var/lib/nexin-build/work/<< pipeline.number >>-$1"
+  cat <<YAML
+  build-$s:
+    docker:
+      - image: $BUILD_IMAGE
+    resource_class: $RUNNER_CLASS
+    working_directory: $dir
+    steps:
+      - run:
+          name: tools
+          command: apk add --no-cache $BUILD_TOOLS
+      - checkout
+      - run:
+          name: test, build and push $s
+          command: |
+            mkdir -p /tmp/ws && : > /tmp/ws/built-$s
+            if scripts/ci/superseded.sh; then exit 0; fi
+            NEXIN_NM_DIR=/var/lib/nexin-build/nm/$s scripts/ci/build.sh $s
+            echo $s > /tmp/ws/built-$s
+      - run:
+          name: clean up
+          when: always
+          command: cd / && rm -rf "$dir"
+      - persist_to_workspace:
+          when: always
+          root: /tmp/ws
+          paths:
+            - built-$s
+YAML
 }
 
 emit() { # plan lines on stdin -> config on stdout
@@ -87,35 +125,20 @@ version: 2.1
 jobs:
   noop:
     docker:
-      - image: cimg/base:current
-    resource_class: small
+      - image: alpine:3.21
+    resource_class: $RUNNER_CLASS
     steps:
       - run: echo "nothing to deploy in this push"
-  build:
-    parameters:
-      services:
-        type: string
-    machine:
-      image: ubuntu-2204:current
-    resource_class: arm.medium
+  builds-done:
+    # the build group's last job: runs when every service build passed or failed, so the deploy ships what built
+    docker:
+      - image: alpine:3.21
+    resource_class: $RUNNER_CLASS
     steps:
-      - checkout
-      - run:
-          name: test, build and push << parameters.services >> (one after another)
-          # every service is tried; the ones that pass go out (one failing test doesn't hold back the rest)
-          command: |
-            mkdir -p /tmp/ws && : > /tmp/ws/built
-            if scripts/ci/superseded.sh; then exit 0; fi
-            fail=0
-            for s in << parameters.services >>; do
-              if scripts/ci/build.sh "\$s"; then echo "\$s" >> /tmp/ws/built; else fail=1; echo "FAILED: \$s (not deployed)"; fi
-            done
-            exit \$fail
-      - persist_to_workspace:
-          when: always
-          root: /tmp/ws
-          paths:
-            - built
+      - run: echo "service builds finished"
+YAML
+  for s in ${svcs[@]+"${svcs[@]}"}; do build_job "$s"; done
+  cat <<YAML
   deploy:
     parameters:
       services:
@@ -133,18 +156,24 @@ $( (( ${#svcs[@]} )) && printf '      - attach_workspace:\n          at: /tmp/ws
       - run:
           name: deploy << parameters.services >> (what built)
 $(deploy_steps "${#svcs[@]}")
-workflows:
-  deploy:
-    jobs:
 YAML
+  if (( ${#svcs[@]} )); then
+    # One pipeline builds at a time (owner 2026-12-19), its services side by side: a job group holds the build
+    # serial group until all of its jobs are done.
+    printf 'job-groups:\n  builds:\n    jobs:\n'
+    for s in "${svcs[@]}"; do printf '      - build-%s\n' "$s"; done
+    printf '      - builds-done:\n          requires:\n'
+    for s in "${svcs[@]}"; do printf '            - build-%s:\n                - success\n                - failed\n' "$s"; done
+  fi
+  printf 'workflows:\n  deploy:\n    jobs:\n'
   if (( ${#svcs[@]} == 0 && apply == 0 )); then echo "      - noop"; return 0; fi
   # One build and one deploy at a time across pipelines (owner 2026-12-19); a superseded pipeline's jobs skip.
   if (( ${#svcs[@]} )); then
-    printf '      - build:\n          serial-group: %s\n          services: "%s"\n' "$BUILD_GROUP" "${svcs[*]}"
+    printf '      - builds:\n          serial-group: %s\n' "$BUILD_GROUP"
   fi
   printf '      - deploy:\n          serial-group: %s\n          services: "%s"\n' "$DEPLOY_GROUP" "${svcs[*]-}"
-  # runs after a failed build too, with the services that did build
-  (( ${#svcs[@]} == 0 )) || printf '          requires:\n            - build:\n                - success\n                - failed\n'
+  # the group ends with builds-done, which runs after failed builds too: the deploy ships the services that built
+  (( ${#svcs[@]} == 0 )) || printf '          requires:\n            - builds\n'
 }
 
 # Diff from the last full deploy (tag ci-deployed, moved by scripts/deploy.sh) when it is behind head, so a failed
