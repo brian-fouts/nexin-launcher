@@ -145,6 +145,10 @@ export class MenagerieScene {
         : c.beast
         ? (beast = await Beast.create(c.beast, { position: start, heading: 0 })).animal
         : installDropOn(await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 }))
+      if (c.heading !== undefined && isCharacter(x)) { // stands this way round from the start (no turn on show)
+        x.move({ speed: 0, heading: c.heading })
+        x.object.quaternion.setFromAxisAngle(UP, c.heading)
+      }
       if (side && c.model && isCharacter(x)) {
         dressLevel(x.object, c.model, lvl)
         const look = levelLook(c.model, lvl, c.flies)

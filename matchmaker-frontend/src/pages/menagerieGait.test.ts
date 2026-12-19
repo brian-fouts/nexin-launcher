@@ -4,7 +4,8 @@ import { DIRECTIONAL_GAITS, gaitAxis } from './menagerieGait'
 import * as THREE from 'three'
 import { aimDirection, castAim, gripFrame, keepAboveGround, makeArrow, STAFF_REACH } from './menagerieProps'
 import { warpRate } from './menagerieCharacter'
-import { released } from './menagerieProps'
+import { ARROW_TIMING } from './menagerieProps'
+import { ARCHER_WARP } from './menagerieLogic'
 
 /** A foot walking at `v` m/s with a cycle of `T` s: planted (y=0) for 60% of it, sliding back from +L/2 to -L/2. */
 function foot(v: number, T: number, phase = 0): FootSample[] {
@@ -27,12 +28,11 @@ describe('gait speed from the planted foot', () => {
 })
 
 describe('arrow release', () => {
-  // hand gap (cm) in Mixamo "Shooting Arrow" on Erika, measured from the clip
-  const gap: [number, number][] = [[3.0, 74], [3.25, 80], [3.5, 84], [3.75, 82], [4.0, 85], [4.25, 85], [4.5, 74], [4.75, 63]]
-  it('looses when the hands snap together after the full draw, not during the draw', () => {
-    let peak = 0, at = -1
-    for (const [t, g] of gap) { peak = Math.max(peak, g); if (at < 0 && released(peak, g, t)) at = t }
-    expect(at).toBe(4.5)
+  // Erika's hands in Mixamo "Shooting Arrow" (live archer.glb, 2026-12-19): the hand gap holds at full draw from 2.8 s,
+  // the drawing hand flies off the string at ~3.95 s (the gap grows again, both hands start down by 4.1 s)
+  it('looses at the end of the full draw, before the hands drop', () => {
+    expect(ARROW_TIMING.fullDraw).toBe(2.8)
+    expect(ARROW_TIMING.release).toBeGreaterThan(3.9); expect(ARROW_TIMING.release).toBeLessThan(4.05)
   })
 })
 
@@ -99,13 +99,12 @@ describe('staff stays above the ground (owner: raise the dead smashed the staff 
   })
 })
 
-describe('archer shot timing (owner: about one arrow a second)', () => {
-  const warp: [number, number][] = [[2.5, 3.2], [4.3, 9], [5.1, 2.6]]
-  it('plays the 5 s clip from the reach for the quiver in about a second', () => {
+describe('archer shot timing (owner: about one arrow a second; 2026-12-19: the full draw held long enough to see)', () => {
+  it('plays the 5 s clip from the reach for the quiver in under two seconds', () => {
     let t = 0.9, wall = 0
-    while (t < 5) { const dt = 1 / 120; t += dt * warpRate(warp, t); wall += dt }
-    expect(wall).toBeGreaterThan(0.85)
-    expect(wall).toBeLessThan(1.25)
+    while (t < 5) { const dt = 1 / 120; t += dt * warpRate(ARCHER_WARP, t); wall += dt }
+    expect(wall).toBeGreaterThan(1.5)
+    expect(wall).toBeLessThan(2)
   })
   it('no warp means normal speed', () => expect(warpRate(undefined, 3)).toBe(1))
 })

@@ -37,19 +37,32 @@ function vaneGeometry(): THREE.BufferGeometry {
   return g
 }
 
-/** A 77 cm arrow along +z: its nock at the origin, the head at +z. */
+/** One geometry and material set for every arrow (tech A1: a shot used to build 3 geometries and 3 materials it never
+ *  freed): made on first use, shared by every `makeArrow()`. Never dispose them from an arrow (three re-uploads a
+ *  disposed buffer on its next draw, so a page that disposes its whole stage on a switch stays correct). */
+let parts: { shaft: THREE.BufferGeometry; head: THREE.BufferGeometry; vane: THREE.BufferGeometry
+  wood: THREE.Material; steel: THREE.Material; fletch: THREE.Material } | null = null
+export function arrowParts() {
+  return parts ??= {
+    shaft: new THREE.CylinderGeometry(0.004, 0.004, 0.72, 6).rotateX(Math.PI / 2).translate(0, 0, 0.36),
+    head: new THREE.ConeGeometry(0.011, 0.05, 4).rotateX(Math.PI / 2).translate(0, 0, 0.745),
+    vane: vaneGeometry(),
+    wood: new THREE.MeshStandardMaterial({ color: '#a07a4e', roughness: 0.7 }),
+    steel: new THREE.MeshStandardMaterial({ color: '#5d6166', roughness: 0.35, metalness: 0.8 }),
+    fletch: new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }),
+  }
+}
+
+/** A 77 cm arrow along +z: its nock at the origin, the head at +z. One Group and 5 Meshes over the shared parts. */
 export function makeArrow(): THREE.Group {
+  const p = arrowParts()
   const g = new THREE.Group()
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.72, 6).rotateX(Math.PI / 2).translate(0, 0, 0.36),
-    new THREE.MeshStandardMaterial({ color: '#a07a4e', roughness: 0.7 }))
+  const shaft = new THREE.Mesh(p.shaft, p.wood)
   shaft.name = 'shaft'
-  const head = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.05, 4).rotateX(Math.PI / 2).translate(0, 0, 0.745),
-    new THREE.MeshStandardMaterial({ color: '#5d6166', roughness: 0.35, metalness: 0.8 }))
+  const head = new THREE.Mesh(p.head, p.steel)
   head.name = 'head'
-  const fletch = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })
-  const geo = vaneGeometry()
   for (let k = 0; k < 3; k++) {
-    const vane = new THREE.Mesh(geo, fletch)
+    const vane = new THREE.Mesh(p.vane, p.fletch)
     vane.name = 'vane'
     vane.rotation.z = (k / 3) * Math.PI * 2
     g.add(vane)

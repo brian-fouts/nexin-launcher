@@ -97,12 +97,25 @@ export function makeStaff(variant: 'wizard' | 'necro' = 'wizard'): THREE.Group {
   return g
 }
 
-/** When the arrow shows and how it's held, from the hand-gap curve of Mixamo's "Shooting Arrow" (5 s). */
-export const ARROW_TIMING = { appear: 0.95, nocked: 1.45, earliestRelease: 3.6, flight: 42 }
+/**
+ * When the arrow shows and how it's held, in clip seconds of Mixamo's "Shooting Arrow" (5 s), measured on Erika's
+ * hand bones (owner 2026-12-19: the arrow was never seen). `fullDraw`: the string is back (the hand gap holds at
+ * ~90-100% of its full-draw width until the release); `release`: the drawing hand flies back off the string (the gap
+ * grows again and the hands start down). The old gap rule loosed at ~4.45 s, after the hands had dropped: a level shot
+ * that landed ~20 m away, out of view. `flight` (m/s) and gravity 9.8 are unchanged (tech A4).
+ */
+export const ARROW_TIMING = { appear: 0.95, nocked: 1.45, fullDraw: 2.8, release: 3.95, flight: 42 }
+/** Gravity on a loosed arrow (m/s^2). */
+export const ARROW_GRAVITY = 9.8
+/** Arrows one archer leaves in the ground (tech A2): a volley's four; the next Shoot or Volley clears them. */
+export const MAX_ARROWS = 4
 
-/** Release = the hands snap back together after the full draw: the gap falls below 92% of its peak. */
-export function released(peakGap: number, gap: number, t: number): boolean {
-  return t >= ARROW_TIMING.earliestRelease && peakGap > 0 && gap < peakGap * 0.92
+/** Where an arrow loosed at `from` along unit `dir` sticks in the ground (y = `floor` + 0.02), with the flight's
+ * speed and gravity; writes into `out`. */
+export function arrowLanding(from: THREE.Vector3, dir: THREE.Vector3, out = new THREE.Vector3(), floor = 0): THREE.Vector3 {
+  const v = ARROW_TIMING.flight, vy = dir.y * v, h = from.y - (floor + 0.02), g = ARROW_GRAVITY
+  const t = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * h))) / g
+  return out.set(from.x + dir.x * v * t, floor + 0.02, from.z + dir.z * v * t)
 }
 
 type Flying = { obj: THREE.Object3D; vel: THREE.Vector3; age: number; stuck: boolean }
@@ -192,10 +205,12 @@ export class PropRig {
   private staffOffset = new THREE.Quaternion()
   private upright = new THREE.Quaternion()
   private arrow: THREE.Group | null = null
-  private peakGap = 0
   private loosed = false
   private flying: Flying[] = []
-  private tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }
+  /** The button press (`run`) the arrows in the ground belong to: a new Shoot or Volley clears them (A2). */
+  private shotRun = -1
+  private tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }
+  private static readonly KICK_AXIS = new THREE.Vector3(1, 0, 0)
   private fx: Fx[] = []
   private released = new Map<string, number>() // per staff spell: when the casting hand reaches furthest forward
   private cast: { name: string; fired: boolean } | null = null
@@ -296,29 +311,28 @@ export class PropRig {
       } else this.shotClock = null
       // recoil: the barrel kicks up and settles (no rifle-style body recoil: the hands stay on target)
       this.kick = Math.max(0, this.kick - dt * 7)
-      if (this.kick > 0) this.weapon.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.45 * this.kick))
+      if (this.kick > 0) this.weapon.quaternion.multiply(q.setFromAxisAngle(PropRig.KICK_AXIS, -0.45 * this.kick))
     }
     if (this.kind === 'arrows' && w) this.updateArrow(clip, w)
     for (const f of this.flying) {
       f.age += dt
       if (!f.stuck) {
-        f.vel.y -= 9.8 * dt
+        f.vel.y -= ARROW_GRAVITY * dt
         f.obj.position.addScaledVector(f.vel, dt)
         f.obj.lookAt(a.copy(f.obj.position).add(f.vel))
         if (f.obj.position.y <= 0.02) { f.obj.position.y = 0.02; f.stuck = true } // sticks in the ground
       }
     }
-    for (const f of this.fx) { f.age += dt; f.tick(f, dt) }
-    this.fx = this.fx.filter((f) => {
-      if (f.age < f.life) return true
-      f.obj.removeFromParent()
-      return false
-    })
-    this.flying = this.flying.filter((f) => {
-      if (f.age < 6) return true
-      f.obj.removeFromParent()
-      return false
-    })
+    // ticks may push new fx (a bolt's trail): those wait for the next frame; then compact in place (A3: no new arrays)
+    const fx = this.fx, n = fx.length
+    for (let i = 0; i < n; i++) { const f = fx[i]; f.age += dt; f.tick(f, dt) }
+    let k = 0
+    for (let i = 0; i < fx.length; i++) {
+      const f = fx[i]
+      if (i < n && f.age >= f.life) { f.obj.removeFromParent(); continue }
+      fx[k++] = f
+    }
+    fx.length = k
   }
 
   private drainGlow: { light: THREE.PointLight; aura: THREE.Sprite; hands: THREE.Sprite[] } | null = null
@@ -441,14 +455,15 @@ export class PropRig {
     this.weapon.quaternion.copy(f.q)
   }
 
-  private updateArrow(clip: { name: string; time: number } | null, w: THREE.Object3D) {
-    const { a, b } = this.tmp
+  private updateArrow(clip: { name: string; time: number; run?: number } | null, w: THREE.Object3D) {
+    const { a, b, c, q } = this.tmp
     const shooting = clip?.name === 'shoot'
     const t = clip?.time ?? 0
+    // a new Shoot or Volley (a new button press) clears the arrows the last one left in the ground (A2)
+    if (shooting && clip.run !== undefined && clip.run !== this.shotRun) { this.shotRun = clip.run; this.clearArrows() }
     if (!shooting || t < ARROW_TIMING.appear) {
       this.arrow?.removeFromParent()
       this.arrow = null
-      this.peakGap = 0
       this.loosed = false
       return
     }
@@ -457,27 +472,36 @@ export class PropRig {
     const rh = this.bone('RightHand'), lh = this.bone('LeftHand'), rf = this.bone('RightHandIndex1'), lf = this.bone('LeftHandMiddle1')
     if (!rh || !lh) return
     const nock = rh.getWorldPosition(a)
-    if (rf) nock.lerp(rf.getWorldPosition(new THREE.Vector3()), 0.7)
-    const grip = lh.getWorldPosition(b)
-    if (lf) grip.lerp(lf.getWorldPosition(new THREE.Vector3()), 0.4)
-    const gap = nock.distanceTo(grip)
+    if (rf) nock.lerp(rf.getWorldPosition(c), 0.7)
     if (t < ARROW_TIMING.nocked) {
       // pulled from the quiver: held by the nock, pointing up and back over the shoulder
       this.arrow.position.copy(nock)
-      this.arrow.quaternion.copy(rh.getWorldQuaternion(new THREE.Quaternion()))
+      this.arrow.quaternion.copy(rh.getWorldQuaternion(q))
       return
     }
-    this.peakGap = Math.max(this.peakGap, gap)
+    const grip = lh.getWorldPosition(b)
+    if (lf) grip.lerp(lf.getWorldPosition(c), 0.4)
     // on the string: nock at the drawing hand, the shaft resting on the bow hand
     this.arrow.position.copy(nock)
     this.arrow.lookAt(grip)
-    if (released(this.peakGap, gap, t)) {
+    if (t >= ARROW_TIMING.release) {
       this.loosed = true
-      const dir = grip.clone().sub(nock).normalize()
+      const dir = new THREE.Vector3().subVectors(grip, nock).normalize() // one per shot: the arrow's own velocity
       this.flying.push({ obj: this.arrow, vel: dir.multiplyScalar(ARROW_TIMING.flight), age: 0, stuck: false })
       this.arrow = null
+      // a volley leaves its four; never more (the oldest goes)
+      while (this.flying.length > MAX_ARROWS) this.flying.shift()!.obj.removeFromParent()
     }
   }
+
+  /** Arrows in flight or in the ground: removed from the scene (their geometry and materials are shared, A1). */
+  private clearArrows() {
+    for (const f of this.flying) f.obj.removeFromParent()
+    this.flying.length = 0
+  }
+
+  /** Live arrows of this archer: the one on the string plus those flying or stuck (tests, A2). */
+  get arrowCount(): number { return this.flying.length + (this.arrow ? 1 : 0) }
 
   /** A one-shot ran to its end (shots after the last frame still go off). */
   finish(button: string, run: number, duration: number) { this.longGun?.finish(button, run, duration) }
@@ -488,6 +512,6 @@ export class PropRig {
     this.weapon?.removeFromParent()
     this.fx.forEach((f) => f.obj.removeFromParent())
     this.arrow?.removeFromParent()
-    this.flying.forEach((f) => f.obj.removeFromParent())
+    this.clearArrows()
   }
 }
