@@ -4051,6 +4051,26 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
     compiled at runtime (test: no new program after the swap). Art-director Done means: the roof fades over about
     0.25 s, no pop; no draw-order flicker; the sleeper and your own character fully visible from all 8 headings; the
     inside reads moonlit.
+    - **Built (game-dev 2026-12-20, branch work/fang-cave-roofs).** The canopy cut (fangCutaway, art 13.10) extended,
+      no new system and no material swap: the roof meshes wear the cut shader from the load gate, so nothing compiles
+      later, and they go fully (not to 25 %: the canopy rule, no dot grid at rest). Roof pieces, tagged in
+      `nestParts`: the Hollow's shelf, its lip lumps and its dark inner shell's sides and lid (with the shelf gone they
+      stood as black blades); the Crypt's two roof halves and the wall over the breach; the root hollow's plate, roots
+      and trunk. Walls, back rock, floors and the other inner shells never fade. `RoofCut`: a nest's roof fades as one
+      while the followed unit (your hero, or the selected unit the camera tracks) is in or under it (gate: the plan
+      squares of its overhang cells, 1.5 m pad; one test per nest) and the canopy capsule reaches a 2 m cell of its
+      surface (triangles sampled, so a long flat face counts). Each placed nest has its own roof geometry copy (own
+      `aCut`), so one nest fades alone; no draw call is added. Shade unchanged: the Hollow casts from its proxies, the
+      Crypt and root hollow from their meshes through three's own depth material, which never runs the cut. The
+      camera always looks from the south, so every heading of the character gets the same cut.
+    - **Live report folded in (2026-12-20, "dot pattern stays on the rock at rest"):** a cut piece at the capsule's
+      edge flipped every 200 ms retest when the unit jittered a few cm, restarting the 0.25 s dithered fade forever.
+      Hysteresis `CUT_HOLD_M` 0.4 m (props, trees, roofs): a piece fades when the 0.75 m capsule reaches it and
+      comes back only when a 1.15 m one misses it. Tests: fangNestRoofs.test.ts (6: nothing drawn between the camera
+      and the hero from mouth to sleeper in all 9 nests, the roof hides the sleeper without the cut, only your nest
+      fades, roofs return when you leave, outside cuts nothing, 0.25 s fade and the same program), fangCutaway.test.ts
+      (edge jitter settles 0 or 1, cells cover a face). Open for the art review: the inside is dark (dark floor tint
+      under the kept shade): the hero reads, but only just.
 14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
     target is off screen, clamped to the rim, one per ally, none for vampire players. CTO (FE1-FE2): <= 1 + 5
     pooled elements, no per-frame allocation; ally positions travel in a new view field sent only to human viewers

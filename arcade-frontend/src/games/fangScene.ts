@@ -13,12 +13,13 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import mapData from "./fangMap.json";
 import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
-import { PropCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
+import { PropCut, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
+import { nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
 import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
-import { nestParts, rand, rockGeometry, rockPile, roughBox, torchParts, type NestSink } from "../art/fangLand";
-import { modelYaw, nestPlaces, sleepFacing, type NestModel, type NestPlace } from "./fangNests";
+import { nestParts, rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
+import { nestPlaces, sleepFacing, type NestModel, type NestPlace } from "./fangNests";
 import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
@@ -267,6 +268,8 @@ export class FangScene {
   private forest: Forest | null = null;
   /** Tall props that fade between the camera and your hero (art 13.10). */
   readonly propCut = new PropCut();
+  /** Nest roofs and overhangs that fade over your hero in or under a nest (feedback 6517f251). */
+  readonly roofCut = new RoofCut();
   private trees: ReturnType<typeof treeKits>;
   private fog = new THREE.Fog("#9aa3a3", 90, 300);
   private bg = new THREE.Color();
@@ -535,10 +538,7 @@ export class FangScene {
       let b = built.get(kind);
       if (!b) {
         const group = new THREE.Group();
-        const sink: NestSink = {
-          mesh: (g, m) => group.add(new THREE.Mesh(g, m)),
-          rocks: (list, m, detail) => group.add(new THREE.Mesh(rockPile(list, detail), m ?? triplanarMaterial(this.tex, "rock_diff.jpg", "rock_nor.jpg", 3.0, { topMoss: 0.6, key: "rock" }))),
-        };
+        const sink = nestSink(group, () => triplanarMaterial(this.tex, "rock_diff.jpg", "rock_nor.jpg", 3.0, { topMoss: 0.6, key: "rock" })); // roofs cut (6517f251)
         const shape = nestParts(kind, this.tex, sink, rand(kind.length * 31 + 7), true);
         b = { group, shape };
         built.set(kind, b);
@@ -550,14 +550,12 @@ export class FangScene {
     for (const p of this.nests) {
       const { group, shape } = model(p.model);
       const g = built.get(p.model)!.group.parent ? group.clone() : group; // the first spot takes the built one
-      const yaw = modelYaw(shape.mouth, p.face);
-      g.rotation.y = yaw;
-      g.scale.x = p.mirror ? -1 : 1; // step 6b: mirrored east-west at this spot (fangNests.NestPlace.mirror)
-      const off = shape.sleep.clone().applyAxisAngle(v3(0, 1, 0), yaw);
-      const [sx, sz] = toScene(p.x, p.y);
-      g.position.set(sx - off.x, ground(p.x, p.y), sz - off.z);
-      g.userData.nest = p;
+      placeNest(g, p, shape, ground(p.x, p.y));
       root.add(g);
+      // its roof and overhangs fade over your hero inside (6517f251); a clone gets its own roof geometry copies
+      const made: THREE.BufferGeometry[] = [];
+      this.roofCut.addNest(roofPieces(g, g !== group, made), g.position.y);
+      this.owned.push(...made);
     }
     // art 6.5 ruling (2026-12-18, shade beats seeing the sleeper): the rock, walls and roof cast, so the sleeper deep
     // inside lies in drawn shade (the server's cover rule there); the dark inner shells (BackSide) never cast
@@ -1053,6 +1051,7 @@ export class FangScene {
     this.applyLook(look);
     this.forest?.update(this.camera, this.look); // crowns between the camera and your hero are cut (5-local #6)
     this.propCut.update(this.camera.position, this.look); // and tall rocks, ruins and props (art 13.10)
+    this.roofCut.update(this.camera.position, this.look); // and nest roofs over your hero in a nest (6517f251)
     this.nvLift.uNvLift.value = look.grade;
     if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }
     // night vision (art 1.4b): the frame into a linear target, then graded after tone mapping, onto the canvas

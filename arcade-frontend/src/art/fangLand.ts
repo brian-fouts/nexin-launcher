@@ -87,8 +87,9 @@ function place(g: THREE.BufferGeometry, x: number, y: number, z: number, sx = 1,
 /** A rock [x, y, z, sx, sy, sz, seed, lumps?] (lumps: rockGeometry's, default 0.28; lower is smoother). */
 export type RockSpec = [number, number, number, number, number, number, number, number?]
 /** Rocks merged into one geometry (each a lumpy rock, scaled, turned by its seed). */
-export function rockPile(list: RockSpec[], detail = 3): THREE.BufferGeometry {
+export function rockPile(list: RockSpec[], detail = 3, spans?: [number, number][]): THREE.BufferGeometry {
   const geos = list.map(([x, y, z, sx, sy, sz, seed, lumps]) => place(rockGeometry(seed, detail, lumps ?? 0.28), x, y, z, sx, sy, sz, seed))
+  if (spans) { let at = 0; for (const g of geos) { const n = g.attributes.position.count; spans.push([at, n]); at += n } } // each rock's vertex span
   const g = mergeGeometries(geos)!
   geos.forEach((x) => x.dispose())
   return g
@@ -96,10 +97,15 @@ export function rockPile(list: RockSpec[], detail = 3): THREE.BufferGeometry {
 
 export type NestKind = 'hollow' | 'crypt' | 'deepwood'
 /** Where the nest pieces' meshes go: the Terrain page's piece, or the game's nest group. */
+/** `roof` (cave roofs see-through, feedback 6517f251): which of a mesh's vertices are roof or overhang (`true`: all of
+ *  them; else [start, count] vertex spans; for rocks, the indices into `list`). The game fades those over your hero
+ *  (fangCutaway RoofCut); walls and floors never carry it. */
 export type NestSink = {
-  mesh(geo: THREE.BufferGeometry, mat: THREE.Material, cast?: boolean): unknown
-  rocks(list: RockSpec[], mat?: THREE.Material, detail?: number): unknown
+  mesh(geo: THREE.BufferGeometry, mat: THREE.Material, cast?: boolean, roof?: true | [number, number][]): unknown
+  rocks(list: RockSpec[], mat?: THREE.Material, detail?: number, roof?: true | number[]): unknown
 }
+/** The Hollow's roof: the shelf (HOLLOW_ROCKS[3]); the lip lumps hang from it and are roof too. */
+export const HOLLOW_ROOF_ROCKS = [3]
 /** A nest's shape in its own frame: where a sleeper lies (on the ground, deepest in the mouth) and the mouth's
  *  outward direction (x, z): the game turns and places the model by these (art 6.5). */
 export type NestShape = { sleep: THREE.Vector3; mouth: THREE.Vector2; plateC: THREE.Vector3; flat: THREE.Vector3 }
@@ -169,14 +175,16 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // art 6.5 / N12 (2026-12-18): side rocks 4.5 m apart (>= 4.2, two nav cells) and a 4.6 m wide cave behind them, so
   // two attackers fit abreast all the way to the sleeper; the roof shelf rests on both and covers the cave
   const rock = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.7, key: 'rock' })
-  sink.rocks(HOLLOW_ROCKS, rock)
-  sink.rocks(HOLLOW_LIP_LUMPS, rock)
+  sink.rocks(HOLLOW_ROCKS, rock, undefined, HOLLOW_ROOF_ROCKS)
+  sink.rocks(HOLLOW_LIP_LUMPS, rock, undefined, true)
   // the inside of the cave: its rock floor, walls and roof seen through the mouth, darker (no sky reaches in). 6.5 item
   // 3: its floor runs out to the capstone's lip (z 0.6, 2.7 m up), so from the game camera the front reads as a dark
   // doorway the lip's height, not capstone down to the meadow
   const cave = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#3c3836', key: 'rock-inner' })
   cave.side = THREE.BackSide
-  sink.mesh(new THREE.BoxGeometry(4.6, 3.0, 7.6).translate(0, 1.4, -4.4), cave, false)
+  // its side faces and lid (BoxGeometry faces +x, -x, +y: vertices 0-11) go with the roof: with the shelf faded they
+  // would stand as dark blades above the side rocks (the rocks are the walls you see; the back face and floor stay)
+  sink.mesh(new THREE.BoxGeometry(4.6, 3.0, 7.6).translate(0, 1.4, -4.4), cave, false, [[0, 12]])
   // the cave's floor (live round 1, art rule SH7: what looks shaded must be shaded): bare rock in the ordinary rock
   // colour out to just under the lip, where low sun reaches it, so it reads sunlit in sun and shaded only by the drawn
   // shadow; the dark floor only on ground in server shade at all 72 buckets (HOLLOW_DARK_FLOOR, fangNests test). Both
@@ -211,7 +219,12 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // steps down to the door, between two retaining walls
   if (!game) for (let i = 0; i < 6; i++) { const y = -0.27 * i, h = y - floor; g.push(new THREE.BoxGeometry(1.5, h, 0.58).translate(0, y - h / 2, z0 + 3.2 - i * 0.58)) }
   if (!game) { wall(-1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 59, 0.15); wall(1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 61, 0.15) }
-  sink.mesh(mergeGeometries(g.map((x) => (x.index ? x.toNonIndexed() : x)).map((x) => { x.deleteAttribute('uv'); return x }))!.translate(0, up, 0), stone)
+  const flatG = g.map((x) => (x.index ? x.toNonIndexed() : x)).map((x) => { x.deleteAttribute('uv'); return x })
+  // the roof: the wall over the breach (an overhang over the way in) and both roof halves, pieces 5-7 of `g`
+  const roof: [number, number][] = []
+  let at = 0
+  flatG.forEach((x, i) => { const n = x.attributes.position.count; if (i >= 5 && i <= 7) roof.push([at, n]); at += n })
+  sink.mesh(mergeGeometries(flatG)!.translate(0, up, 0), stone, true, roof)
   g.forEach((x) => x.dispose())
   const dark = triplanarMaterial(tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { tint: '#2e2a28', key: 'crypt-inner' })
   dark.side = THREE.BackSide
@@ -229,12 +242,12 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   const base = v3(-1.0, 2.2 + lift, -1.4), tip = v3(11, 0.6, -14) // falls to the north-east: the plate faces the south-west sun
   const dir = tip.clone().sub(base).normalize()
   const flat = v3(dir.x, 0, dir.z).normalize(), side = v3(-flat.z, 0, flat.x)
-  sink.mesh(limb(base.clone().addScaledVector(dir, 0.2), tip, 0.8, 0.35, 12, 2.0, 4), bark)
+  sink.mesh(limb(base.clone().addScaledVector(dir, 0.2), tip, 0.8, 0.35, 12, 2.0, 4), bark, true, true) // the den's roof
   // the root plate: a ragged disc of earth 5 m across stood on edge where the tree tore out, its foot lifted off
   // the ground so a dark way in opens under it
   const R = 2.5, plateC = v3(base.x - flat.x * 0.5, 2.8 + lift, base.z - flat.z * 0.5)
   const plate = rootPlate(R, 0.75, 7).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), flat.clone().negate())).translate(plateC.x, plateC.y, plateC.z)
-  sink.mesh(plate, soil)
+  sink.mesh(plate, soil, true, true) // overhangs the way in
   // roots: out of the plate's face and rim, arching out and drooping to the earth; thick near the middle
   const roots: THREE.BufferGeometry[] = []
   for (let i = 0; i < 22; i++) {
@@ -254,7 +267,7 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
     const hang = game ? 0.12 + r() * 0.18 : 0.3 + r() * 0.4 // in the game short, so the camera sees the sleeper under them (art 6.5)
     roots.push(limb(from, from.clone().add(v3((r() - 0.5) * 0.15, -hang, 0)).addScaledVector(flat, -0.08), 0.03, 0.008, 4, 1.0))
   }
-  sink.mesh(mergeGeometries(roots)!, bark)
+  sink.mesh(mergeGeometries(roots)!, bark, true, true) // hang from the plate: they go with it
   roots.forEach((g) => g.dispose())
   // the den: a dark hollow under the plate and the trunk, its mouth about 1.8 m wide and 1.3 m high: a human stoops in
   const den = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 1.5, 1.8)

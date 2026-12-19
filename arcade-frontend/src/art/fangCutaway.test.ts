@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { CUT_FADE_S, CUT_MAX, CUT_R_M, Fades, TREE_KEEP_M, PropCut, capsuleHits, cutAttribute, cutawayMaterial, cylOf } from "./fangCutaway";
+import { CUT_FADE_S, CUT_HOLD_M, CUT_MAX, CUT_R_M, Fades, RoofCut, roofCells, TREE_KEEP_M, PropCut, capsuleHits, cutAttribute, cutawayMaterial, cylOf } from "./fangCutaway";
 import { SCENERY_KINDS, buildScenery, type SceneryRow } from "./fangScenery";
 
 const feet = new THREE.Vector3(0, 0, 0);
@@ -154,5 +154,49 @@ describe("the bench's &walk (canopy-cut motion review)", () => {
     expect(walkPos(15, 14).f).toBeCloseTo(0.5);
     expect(walkPos(20, 14).f).toBeCloseTo(0); // back at the start
     expect(walkPos(3, 0)).toEqual({ f: 0, dir: 1 }); // no walk: stands
+  });
+});
+
+describe("no dither left at rest (live 2026-12-20: a dot pattern stayed with the hero standing still)", () => {
+  // a 3 m rock whose edge the capsule just reaches: the hero jitters 1 cm across that edge every frame
+  const edge = (cut: PropCut | RoofCut, a: THREE.BufferAttribute, from: number) => {
+    let t = 1000;
+    const seen: number[] = [];
+    for (let k = 0; k < 240; k++) { // 4 s at 60 fps
+      const f = new THREE.Vector3(from + (k % 2 ? 0.01 : -0.01), 0, 0);
+      cut.update(new THREE.Vector3(f.x, 17, 15), f, (t += 1000 / 60));
+      if (k >= 180) seen.push(a.getX(0));
+    }
+    return seen;
+  };
+  it("a prop on the capsule's edge settles gone or solid and stays (hysteresis CUT_HOLD_M), never left mid-fade", () => {
+    const g = new THREE.BoxGeometry(1, 3, 1).translate(0, 1.5, 3).toNonIndexed(), cut = new PropCut();
+    const a = cutAttribute(g), c = cylOf(g);
+    cut.add(c, [{ a, start: 0, count: g.attributes.position.count }]);
+    const seen = edge(cut, a, c.x - c.r - CUT_R_M); // the hero's line runs past the rock's side at the capsule radius
+    expect(seen.every((v) => v === 0 || v === CUT_MAX)).toBe(true);
+    expect(new Set(seen).size).toBe(1);
+  });
+  it("the same for a nest roof", () => {
+    const g = new THREE.BoxGeometry(4, 0.5, 4).translate(0, 2.5, 0).toNonIndexed(), cut = new RoofCut();
+    const a = cutAttribute(g), cells = roofCells(g, 0, g.attributes.position.count, new THREE.Matrix4());
+    cut.addNest([{ cells, spans: [{ a, start: 0, count: g.attributes.position.count }] }], 0);
+    const xs = cells.map((c) => c.x + c.r);
+    const seen = edge(cut, a, Math.max(...xs) + 1.5); // on the gate's edge (ROOF_PAD_M)
+    expect(seen.every((v) => v === 0 || v === CUT_MAX)).toBe(true);
+    expect(new Set(seen).size).toBe(1);
+    expect(CUT_HOLD_M).toBeGreaterThanOrEqual(0.25);
+  });
+});
+
+describe("roof cells cover the whole surface", () => {
+  it("a long box face with only corner vertices still gives a cell every 2 m along it", () => {
+    const g = new THREE.BoxGeometry(4.6, 3, 7.6); // indexed: faces +x, -x, +y are vertices 0-11
+    const cells = roofCells(g, 0, 4, new THREE.Matrix4()); // the +x side alone
+    const zs = cells.map((c) => c.z).sort((p, q) => p - q);
+    expect(zs[0]).toBeLessThan(-2.8);
+    expect(zs[zs.length - 1]).toBeGreaterThan(2.8);
+    for (let i = 1; i < zs.length; i++) expect(zs[i] - zs[i - 1]).toBeLessThanOrEqual(2.5);
+    for (const c of cells) expect(c.x).toBeCloseTo(2.3);
   });
 });

@@ -1,0 +1,58 @@
+// Of Fire and Fang's nest models as the game builds them (art 6.5), with see-through roofs (feedback 6517f251): the
+// sink that turns nestParts into meshes (a roof piece's vertex spans ride on its mesh, its material learns the cut),
+// the placing at a nest spot, and the roof pieces each placed model gives the RoofCut. No WebGL here (tested).
+import * as THREE from "three";
+import { rockPile, type NestShape, type NestSink } from "../art/fangLand";
+import { cutAttribute, cutawayMaterial, roofCells, type RoofPiece } from "../art/fangCutaway";
+import { modelYaw, type NestPlace } from "./fangNests";
+import { toScene } from "./fangLogic";
+
+/** A sink that adds the pieces to `group`; rocks without a material get `rock()`. */
+export function nestSink(group: THREE.Group, rock: () => THREE.Material): NestSink {
+  const add = (g: THREE.BufferGeometry, m: THREE.Material, roof?: true | [number, number][]) => {
+    const mesh = new THREE.Mesh(g, m);
+    if (roof) { mesh.userData.roof = roof === true ? [[0, g.attributes.position.count]] : roof; cutawayMaterial(m); }
+    group.add(mesh);
+    return mesh;
+  };
+  return {
+    mesh: (g, m, _cast, roof) => add(g, m, roof),
+    rocks: (list, m, detail, roof) => {
+      const spans: [number, number][] = [];
+      const g = rockPile(list, detail, spans);
+      return add(g, m ?? rock(), roof === true ? true : roof?.map((i) => spans[i]));
+    },
+  };
+}
+
+/** Turns and places a model at its spot so the spot is the sleeper's place deep in the mouth (mirrored where the spot
+ *  says so); `groundY` the ground there (scene y). */
+export function placeNest(g: THREE.Object3D, p: NestPlace, shape: NestShape, groundY: number) {
+  const yaw = modelYaw(shape.mouth, p.face);
+  g.rotation.y = yaw;
+  g.scale.x = p.mirror ? -1 : 1; // step 6b: mirrored east-west at this spot (fangNests.NestPlace.mirror)
+  const off = shape.sleep.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+  const [sx, sz] = toScene(p.x, p.y);
+  g.position.set(sx - off.x, groundY, sz - off.z);
+  g.userData.nest = p;
+}
+
+/** A placed model's roof pieces (one per span), its world matrices current. `own`: the model is a clone that shares
+ *  geometry with another, so each roof geometry is copied first (its own aCut: one nest fades alone; no draw call is
+ *  added); the copies go to `made` for disposal. Every mesh drawn with a cut material gets aCut (0: solid), so none
+ *  reads an unbound attribute. */
+export function roofPieces(g: THREE.Object3D, own: boolean, made: THREE.BufferGeometry[] = []): RoofPiece[] {
+  g.updateMatrixWorld(true);
+  const pieces: RoofPiece[] = [];
+  g.traverse((c) => {
+    const m = c as THREE.Mesh;
+    if (!m.isMesh) return;
+    const roof = m.userData.roof as [number, number][] | undefined;
+    if (roof && own) { m.geometry = m.geometry.clone(); made.push(m.geometry); }
+    if (!(m.material as THREE.Material).userData.fangCut) return;
+    const a = cutAttribute(m.geometry);
+    if (!roof) return;
+    for (const [start, count] of roof) pieces.push({ cells: roofCells(m.geometry, start, count, m.matrixWorld), spans: [{ a, start, count }] });
+  });
+  return pieces;
+}
