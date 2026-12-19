@@ -91,11 +91,13 @@ export class GraphDriver {
   isGait(name: string): boolean { return this.gaits.has(name) }
 
   /** A button: the graph routes there. Resolves 'done' once the state is reached (an action: its clip ended),
-   *  'interrupted' when another button comes first, 'refused' when dead (only Stand / Stand still brings it back). */
+   *  'interrupted' when another button comes first, 'refused' when dead (only Stand / Stand still brings it back; Die
+   *  is never refused: a death never waits, from any state, and on a body already dead it is a no-op). */
   request(verb: string, now: number): Promise<string> {
     const id = this.stateOf(verb)
     if (id < 0) return Promise.resolve('refused')
     if (this.dead) {
+      if (this.g.terminal[id]) return Promise.resolve('done') // Die on a body already dead: it stays dead (never refused)
       if (id !== this.rest) return Promise.resolve('refused')
       this.revive(now)
       return Promise.resolve('done')

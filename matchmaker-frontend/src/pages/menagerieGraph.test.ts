@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { createAnimal } from 'procedural-animals'
+import * as THREE from 'three'
 import modelClips from './menagerieModelClips.json'
 import { CHARACTERS, CREATURES, MONSTERS, buttons } from './menagerieLogic'
 import { Beast, type BeastKind } from './fangBeasts'
@@ -144,7 +145,7 @@ function legal(g: AnimGraph, from: string, trace: string[]): string | null {
 const PAIR_BODIES = ['fang-bear', 'fang-boar', 'fang-wolf', 'grunt', 'snake-corn', 'rat-hooded', 'fang-vampire', 'red-deer', 'red-deer-hind', 'fang-worker', 'fang-soldier-sword', 'fang-hero']
 
 describe('Menagerie buttons through the graph (AS3)', () => {
-  it('every button pair (a, b): only legal edges, ends in b; dead refuses all but Stand', async () => {
+  it('every button pair (a, b): only legal edges, ends in b; dead refuses all but Stand and Die', async () => {
     for (const id of PAIR_BODIES) {
       const b = byId(id)
       const probe = rig(b)
@@ -161,6 +162,7 @@ describe('Menagerie buttons through the graph (AS3)', () => {
         const tag = `${id}: ${va} then ${vb} (${[from, ...names].join(' > ')})`
         if (wasDead) {
           if (state(vb) === state('still')) { expect(res, tag).toBe('done'); expect(r.d.state, tag).toBe(state('still')); expect(r.d.dead).toBe(false) }
+          else if (r.g.terminal[r.d.stateOf(vb)]) { expect(res, tag).toBe('done'); expect(names, tag).toEqual([]); expect(r.d.dead, tag).toBe(true) }
           else { expect(res, tag).toBe('refused'); expect(names, tag).toEqual([]) }
           continue
         }
@@ -218,20 +220,29 @@ describe('Menagerie buttons through the graph (AS3)', () => {
     expect(v.trace.map((x) => x.name)).toEqual(['idle~feed', 'feed', 'feed~idle', 'idle'])
   })
 
-  it('beasts: Lie -> a gait passes get-up first; Sleep -> Walk wakes to lie, gets up, then walks', async () => {
-    for (const id of ['fang-bear', 'fang-boar', 'fang-wolf']) {
-      const r = rig(byId(id))
-      await r.press('lie')
-      r.trace.length = 0
-      await r.press('gallop')
-      const names = r.trace.map((x) => x.name)
-      expect(names.indexOf('lie~stand'), id).toBe(0)
-      expect(names[names.length - 1]).toBe('gallop')
-      await r.press('sleep')
-      r.trace.length = 0
-      await r.press('walk')
-      expect(r.trace.map((x) => x.name), id).toEqual(['lie', 'lie~stand', 'stand', 'walk'])
+  it('every beast: Lie / Sleep -> Walk / Run / Gallop (every gait) plays the getup (T2) first, the gait only once it ended (AD d3f64cb0)', async () => {
+    let checked = 0
+    for (const b of beastBodies) {
+      const g = graphOf(b)
+      for (const from of ['lie', 'sleep'].filter((p) => p in g.ids)) for (const gait of b.gaits) {
+        const r = rig(b)
+        await r.press(from)
+        expect(r.d.state, `${b.id} ${from}`).toBe(from)
+        r.trace.length = 0; r.body.log.length = 0
+        await r.press(gait)
+        const tag = `${b.id}: ${from} -> ${gait} (${r.trace.map((x) => x.name).join(' > ')}; ${r.body.log.join(' ')})`
+        const names = r.trace.map((x) => x.name)
+        expect(names.slice(0, from === 'sleep' ? 3 : 2), tag).toEqual([...(from === 'sleep' ? ['lie'] : []), 'lie~stand', 'stand']) // waking lies first, then T2
+        expect(names[names.length - 1], tag).toBe(gait)
+        const plays = r.body.log.filter((x) => !x.startsWith('play:lie')) // (the sleeper's lie hop is the posture it is in)
+        expect(plays[0], tag).toBe(b.actions.includes('getup') ? 'play:getup' : 'fallback:getup')
+        expect(plays.indexOf('rest'), tag).toBe(1) // the gait only once the getup ended
+        expect(plays.findIndex((x) => x.startsWith('gait:')), tag).toBe(2)
+        checked++
+      }
     }
+    for (const id of ['fang-bear', 'fang-boar', 'fang-wolf']) expect(byId(id).actions, id).toContain('getup')
+    expect(checked).toBeGreaterThan(20)
   })
 
   it('vampire: Sleep from standing lies down first; Sleep -> Run gets up first; Feed kneels and rises; Drag hold -> Run lets go', async () => {
@@ -288,4 +299,91 @@ describe('Menagerie buttons through the graph (AS3)', () => {
     expect(await w.press('stand')).toBe('done')
     expect(w.d.dead).toBe(false)
   })
+})
+
+describe('Die from every state (AG: a death never waits; step 11 artist: the wolf\'s Die was refused while lying)', () => {
+  it('every body: Die from every graph state goes straight to death (one hop) and resolves done; Die on the dead is done too', async () => {
+    const tested: string[] = []
+    for (const b of [...glbBodies, ...beastBodies]) {
+      const g = graphOf(b)
+      const die = g.names.find((x) => g.terminal[g.ids[x]])
+      if (!die) { expect(b.actions, `${b.id} has a die clip but no Die state`).not.toContain('die'); continue } // a stage model with no die clip: no Die button
+      tested.push(b.id)
+      for (const from of g.names) {
+        if (g.terminal[g.ids[from]]) continue
+        const r = rig(b)
+        r.d.quiet(from, r.clock.t) // the body is in `from` (a posture, a via mid-way, a hit, a loop ...)
+        r.trace.length = 0
+        const res = await r.press(b.kind === 'beast' ? 'death' : die)
+        const tag = `${b.id}: ${from} -> Die (${r.trace.map((x) => x.name).join(' > ')})`
+        expect(res, tag).toBe('done')
+        expect(r.trace.map((x) => x.name), tag).toEqual([die])
+        expect(r.d.dead, tag).toBe(true)
+        expect(await r.press(b.kind === 'beast' ? 'death' : die), `${tag}, pressed again`).toBe('done')
+        expect(r.d.dead, tag).toBe(true)
+      }
+    }
+    for (const id of PAIR_BODIES) expect(tested, id).toContain(id)
+  }, 120000)
+
+  it('the real creatures die from every posture they hold (lie, sleep, sit, rear) as the Menagerie plays it (stop, then death)', async () => {
+    const bodies: { id: string; make: () => Promise<{ animal: import('procedural-animals').Animal; dispose(): void }> }[] = [
+      ...(['bear', 'boar', 'wolf'] as BeastKind[]).map((k) => ({ id: `fang-${k}`, make: async () => { const x = await Beast.create(k, { baked: bake(k), heading: 0, ground: () => 0 }); return { animal: x.animal, dispose: () => x.dispose() } } })),
+      ...[...MONSTERS, ...CREATURES].filter((c) => ['wolf', 'bear'].some((s) => c.species.includes(s))).map((c) => ({ id: c.id, make: async () => {
+        const a = await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality: 'crowd' }); installDrop(a); return { animal: a, dispose: () => a.dispose() } } })),
+    ]
+    expect(bodies.some((x) => x.id === 'fang-wolf')).toBe(true)
+    for (const body of bodies) {
+      const probe = await body.make()
+      const postures = ['lie', 'sleep', 'sit', 'standup'].filter((p) => probe.animal.actions.includes(p))
+      probe.dispose()
+      for (const p of postures) {
+        const x = await body.make()
+        for (let i = 0; i < 30; i++) x.animal.update(1 / 30)
+        void x.animal.play(p)
+        for (let i = 0; i < 60; i++) x.animal.update(1 / 30)
+        x.animal.stop()
+        let res = 'pending'
+        void x.animal.play('death').then((r) => { res = r })
+        for (let i = 0; i < 120; i++) x.animal.update(1 / 30)
+        await Promise.resolve(); await Promise.resolve()
+        expect(res, `${body.id} ${p} -> death`).toBe('done')
+        expect(x.animal.state.action, `${body.id} ${p}`).toBe('death')
+        x.dispose()
+      }
+    }
+  }, 120000)
+})
+
+describe('Sleep -> Walk on the real bodies (AD d3f64cb0)', () => {
+  it('the calls the route makes (sleep, its lie hop, getup) roll the Fang beasts up through the getup clip', async () => {
+    const sideY = (b: Beast) => {
+      ;(b.animal as unknown as { render: { update(): void } }).render.update()
+      const lat = new THREE.Vector3()
+      ;(b.animal as unknown as { motion: { sk: { byName: Record<string, THREE.Bone> } } }).motion.sk.byName.spine2.matrixWorld.extractBasis(lat, new THREE.Vector3(), new THREE.Vector3())
+      return Math.abs(lat.normalize().y)
+    }
+    for (const k of ['bear', 'boar', 'wolf'] as BeastKind[]) {
+      const b = await Beast.create(k, { baked: bake(k), heading: 0, ground: () => 0 })
+      for (let i = 0; i < 30; i++) b.animal.update(1 / 30)
+      void b.animal.play('sleep')
+      for (let i = 0; i < 150; i++) b.animal.update(1 / 30)
+      expect(sideY(b), `${k} asleep on its side`).toBeGreaterThan(0.9)
+      b.animal.stop(); void b.animal.play('lie'); b.animal.update(1 / 60) // the graph's lie hop, one frame
+      b.animal.stop(); void b.animal.play('getup')
+      const shots = () => (b.animal as unknown as { motion: { actionsLayer: { oneshots: { name: string }[] } } }).motion.actionsLayer.oneshots
+      let from = -1, to = -1, mid = ''
+      for (let t = 0; t < 2; t += 1 / 60) {
+        b.animal.update(1 / 60)
+        const y = sideY(b)
+        if (from < 0 && y < 0.9) from = t
+        if (!mid && y < 0.5) mid = shots().map((x) => x.name).join(',')
+        if (to < 0 && y < 0.1) to = t
+      }
+      expect(mid, `${k}: what rolls it onto its belly`).toContain('getup')
+      expect(to, `${k} ends belly down`).toBeGreaterThan(0)
+      console.log(`AD d3f64cb0: ${k} getup roll side -> belly (90% -> 10%) ${(to - from).toFixed(2)} s`)
+      b.dispose()
+    }
+  }, 60000)
 })

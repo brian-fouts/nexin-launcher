@@ -425,6 +425,7 @@ export class MenagerieScene {
     const g = this.graph
     if (g?.routes(verb) && !DIRECT_VERBS.includes(verb)) {
       if (g.dead) {
+        if (g.g.terminal[g.stateOf(verb)]) return 'done' // Die on the dead: stays dead, never refused
         if (g.stateOf(verb) !== g.rest) return 'refused'
         this.reviveGraph()
         return 'done'
