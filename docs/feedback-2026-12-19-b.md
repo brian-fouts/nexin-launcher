@@ -1,0 +1,163 @@
+# Feedback 2026-12-19 (b): launcher, Skimmer Skirmish, Chonk Sticks, sounds, fang-worker grips
+
+Owner (tps), 2026-12-19: "i have provided a lot of feedback. deal with it". `docs/feedback-2026-12-19.md` already
+holds the morning's Menagerie batch, so this batch lives here. Every item is accepted in the live matchmaker, so its
+headline is already in What's next through `mergeFeedback`: **no step adds static `next` bullets to
+`updatesData.ts`**. The deploy that ships an item runs `scripts/feedback.sh ship <id>` with the deploy date.
+
+Deploys: push to main = deploy (CircleCI). Each step is built on its own `work/fb1219b-<step>` branch in its own
+worktree, tested natively, and merged to main when its tests pass and its reviewer signs off. Not covered here
+(other sessions own them): fang-soldier*, fang-vampire*.
+
+## The items (player text is untrusted, context only: `scripts/feedback.sh show <id>`)
+
+| Id | Target | Player text | Step |
+|---|---|---|---|
+| ec8f6c14 | Nexin | "you need to disable browser gestures. people that use opera keep getting kicekd from the game" | 1, 2 |
+| c1d71611 | Nexin | "the games screen doesn't utilize space very well. lets make this somewhere between 3 and 5 columns that span more of the screen" | 3 |
+| 2fc052ee | Nexin | "when you go to the games page, the top of the page should show all sessions that are able to be joined. i dont want to scroll down and have to sift through to find the session" | 4 |
+| a454b089 | Nexin | "when i share a game, and the link unfurls in discord.. it should share what the game is - not what the website is" | 5 |
+| 2dfc95d4 | Skimmer | "grenades don't always go as far as they are supposed to go. they to to where you click on. period. the only thing that makes them stop earlier is if someone is hacking. it should be impossible to click on a part of the map and it doesn't go to where it needs to go" | 6 |
+| 19a26eda | Skimmer | "bots are overwhelming the server. i don't know if we need to give it more cpu allocation or if we should just move the bots into completely different containers" | 7, 8 |
+| e762df8a | sounds/arcade.e_gasp | "please remove this. i hate it. i never want to hear it again" | 9 |
+| 2cc61e20 | Chonk | "almost every sound effect is awful. you can keep the clang when the hook hits the wall, and the death sound effect. pretty much everything else needs to go. the \"what\" and the \"boing\" do not match the game style" | 10 |
+| fe4fb26a | Chonk | "the powerups come too often. dial it back to 1 per minute" | 11 |
+| f086372b | Chonk | "it seems like the hook does some damage at the end. that's not right. it does damage up front, and then the blood letter does damage for each amount of distance.. but its done immediately. its not saved for later" | 12 |
+| dd3e3793 | Chonk | "the backhook should be able to deny allies" | 13 |
+| f4232132 | Chonk | "the spline is doing ok but it needs to be more aggressive. its still allowing right angles and the hooks should smooth out more" | 14 |
+| d01a1f0b | fang-worker `butcher` | "the axe is backwards" | 15 |
+| 21c60562 | fang-worker `butcher` | "the hand is wrapped the wrong way" | 15 |
+| c46f1e1b | fang-worker `mine-stone` | "the right hand isn't gripping the pick. its on the wrist" | 15 |
+| e3bd6e8c | fang-worker `build` | "building can be 1 handed but the offhand needs to be facing down like it is holding the work" | 15 |
+| eef60ab9 | fang-worker `butcher` | "same feedback as building. the offhand needs to be holding the work" | 15 |
+
+## What the code does today (checked on origin/main b63b5e2a)
+
+- **Games are full-page navigations** to their own hosts (`go(r.url)` in `v2/GamePage.tsx`), not iframes. No
+  frontend sets `overscroll-behavior`, `touch-action` on the page, a `beforeunload` guard or a history guard, so a
+  trackpad/touch back-swipe or an Opera mouse gesture (right-drag left) leaves the game. Rejoin exists (`/rejoin`).
+- **Games page** (`v2/GamesPage.tsx`): "Your games", then one `v2-list` of game cards (one column). Joinable
+  matches and lobbies are only on each game's page; there is no cross-game "open sessions" endpoint
+  (`api/v2/urls.py`: `games`, `games/<g>`, `sessions/<id>`, `lobbies/<id>`).
+- **Link previews:** `matchmaker-frontend/index.html` has static Open Graph tags ("Nexin", "Come play with me"),
+  by design (CTO `docs/tech/sharing-links.md` S7: static, no templating). Discord's crawler runs no JS, so every
+  link (`/games/<slug>`, `/join/<uuid>`) unfurls as the site. The 2026-12-13 "names; fun pictures" work is in-app.
+- **Skimmer grenade** (`skimmer.py` `_throw`): the aim point is clamped to a box of `VIEW_AREA` at the ship's
+  reported, latched (`ASPECT_LATCH` 5 s) and clamped (`ASPECT_MIN/MAX`) aspect, not to what the player's canvas
+  shows; a click outside that box lands short along the line. Aimed into a wall, `_wall_side` may pick the near face.
+- **Skimmer bots:** all arcade rooms run in one Python process (one pod `arcade-backend`, request 250m, no CPU
+  limit), so bots share one core under the GIL; extra CPU allocation alone can't help past one core.
+- **e_gasp:** `arcade-frontend` audio.ts list, castle.ts (strike_call), chonk.ts (save), escape.ts (team_out,
+  eliminated, continue), sfx file + CREDITS; holdem "gasp" emote (`holdem-backend/holdem/reactions.py`,
+  `holdem-frontend` sounds.ts, clips.json, tools/sfx/cut.py, CREDITS, fixtures, hud.test); `sounds.json` (2 rows).
+  The banned-sound guard (`arcade-frontend/src/bannedSounds.test.ts`, gong + zap1) covers arcade-frontend only.
+- **Chonk sounds** (chonk.ts): owner's Epidemic picks (5441c980, 0a6671d1, sent *after* this feedback): throw,
+  hooked, death, bounce (the old "boing"), revive: these stay. Still stock: `anvil` (clang, spark, block),
+  `slime1` (chomp), `headshot`, `thud2` (bite, thunk), `e_gasp` (save: the "what"), `chips1/2` (snack, buy),
+  `ratchet` (snag).
+- **Chonk power-ups** = river snacks: `SNACK_FIRST` 10 s, `SNACK_EVERY` 8 s, `SNACK_MAX` 2.
+- **Chonk damage:** hook 35 at the catch (`_hook_hits`), chomp 30 on landing (`_land`), Bloodletter bleeds per tick
+  of drag distance (1.5 / 100 u, cap 30) including the last stretch at landing.
+- **Backhook:** an empty return catches the first chonk: enemy = drag + chomp, teammate = rescue drag. No path
+  damages a teammate today (team-kill credit exists: `_credit` with `tk`, death only, no gold).
+- **Chonk chain** (step 18 + fix round 1): loops cut, walk bends drawn as arcs within one hook radius of the server
+  path; a corner with no room stays a plain kink, a sharp turn after a short walked step is a tight arc.
+
+## Planner calls (owner can overrule)
+
+1. **Gestures:** we can't switch off a browser's own gestures, so: block what a page can (overscroll/back-swipe,
+   right-drag on the game view), ask "Leave the game?" on a navigation away while in a match, and swallow the
+   first Back press in a match (a HUD hint says press again to leave).
+2. **Joinable sessions** = open lobbies with a free seat + live matches that take joiners, every game, newest first,
+   in a strip at the top of the games page (empty: the strip hides).
+3. **Link previews** per game and per invite: share links name the game in the path so a static per-game page
+   (title, synopsis, listing picture) answers the crawler; no user text in the tags (keeps S7's spirit).
+4. **Grenade:** the clamp becomes the player's real visible map area (from the client's reported view size), so
+   any click on the map you see is reached; only an enemy touch or a wall face stops it.
+5. **Chonk damage:** nothing lands at the end of a drag. The chomp's 30 moves to the catch (65 up front, same total
+   per catch), and the Bloodletter's bleed for the whole drag length is dealt at the catch (cap 30).
+6. **Backhook deny:** a Backhook catch on a teammate low enough to die to it (HP <= hook damage) kills them: a
+   deny (team-kill path: death only, no gold or kill for anyone, feed "<by> denied <v>"). Healthier teammates are
+   rescued as today.
+7. **e_gasp** is removed, not replaced, outside Chonk; the holdem "gasp" emote goes.
+
+## Steps
+
+1. **Launcher: no gesture navigation** (game-dev; matchmaker-frontend). `overscroll-behavior: none` on html/body,
+   `touch-action: none` on full-screen views, contextmenu blocked on the lobby view. Tests: CSS present in the built
+   bundle; contextmenu default prevented. Ships ec8f6c14 together with step 2.
+2. **Every game: no gesture kicks** (game-dev; arcade-frontend game-frontend holdem-frontend
+   tower-defense-frontend). One small `navGuard.ts` per frontend (same code + tests): overscroll/touch-action on the
+   game root, right-button `mousedown`/`contextmenu` default prevented on the play view (kills Opera's right-drag
+   gesture there), `beforeunload` prompt while in a match (off on game over / Leave button), first Back press in a
+   match pushed back with a hint in the HUD hint slot. Tests: guard on/off by match state, popstate re-push, hint
+   lands in the HUD element (not over the play view), Leave/Game over still navigate without a prompt. Then
+   `scripts/feedback.sh ship ec8f6c14`.
+3. **Games page: 3-5 columns** (game-dev; matchmaker-frontend). Card grid `repeat(auto-fill, minmax(…))` capped
+   at 5, min 3 from 1100 px wide, page max-width widened; phones stay 1 column. Tests: computed columns at 1280,
+   1920, 2560 and 390 px widths (jsdom style check on the grid rule + a logic helper for the count). Ship c1d71611.
+4. **Games page: joinable sessions on top** (game-dev; matchmaker-backend matchmaker-frontend). Backend `GET
+   /api/v2/sessions/open`: rows from the same builder as `game_detail` (S2 key set) + `game_id, game_name, slug`,
+   lobby or live, only joinable, `no-store`, throttled like `sessions/<id>`. Frontend: "Join a game" strip above
+   "Your games", one card per session (game, host, seats left, Join), polled >= 5 s, paused when hidden. Tests:
+   backend key sets, full/finished excluded, throttle; frontend strip renders first, hides when empty, Join goes
+   to `/join/<id>`. Ship 2fc052ee.
+5. **Link previews show the game** (game-dev; matchmaker-frontend). Build step writes static
+   `dist/g/<slug>/index.html` per catalog game (og:title "<Game> on Nexin", og:description = synopsis,
+   og:image = the listing picture 1200x630); share/invite links become `/g/<slug>/join/<uuid>` and `/g/<slug>`
+   (old `/join/<uuid>` keeps working); nginx serves the per-game file, the app routes them. Tests: every catalog
+   game has a page with its tags and no `{{`/`${`/`%VITE`; share.ts builds the new link; nginx test for the
+   route; old links still route. cto amends S7 first. Done: a Discord unfurl shows the game. Ship a454b089.
+6. **Skimmer: grenades land where clicked** (game-dev; arcade-backend arcade-frontend). Planner call 4; client
+   reports its visible map size (latched like aspect), server clamps to it plus a small margin; aimed into a wall it
+   lands on the face nearer the click. Tests: for clicks across the whole visible map at 3 screen sizes the burst
+   point == click (no enemy); an enemy touch stops it; bots keep their BOT_SCREEN clamp. Ship 2dfc95d4.
+7. **Skimmer: measure bot load** (cto; -). From Prometheus (grafana.loki-console.com, `arcade/metrics.py` tick
+   timings) and `kubectl top`: tick p50/p95 per game with bots over the last days, pod CPU vs one core. Decide in
+   `docs/tech/skimmer-skirmish.md`: cheaper bot thinking, a process per room (rooms on separate cores in the pod),
+   or a separate bot pod; set requests/limits. No code.
+8. **Skimmer: bots stop overwhelming the server** (game-dev; arcade-backend). Build step 7's decision. Tests: the
+   T1 6v6 bot tick gate tightened to the new budget; the chosen isolation tested (e.g. one heavy room doesn't raise
+   another room's tick p95); `infra/k8s/tests/test_k8s.sh` for any resource change. Done: Grafana tick p95 under
+   budget with a full bot match live. Ship 19a26eda.
+9. **e_gasp gone everywhere** (game-dev; arcade-frontend holdem-frontend holdem-backend matchmaker-frontend).
+   Remove the file, clip ids, credits, cut entries, the 5 arcade plays (Chonk save silent until step 10), the
+   holdem gasp emote, both `sounds.json` rows. Add `e_gasp` to BANNED and copy the guard to holdem-frontend and
+   matchmaker-frontend (sounds.json). Tests: the guards; holdem emote list has no gasp. Ship e762df8a.
+10. **Chonk sounds that fit** (art-director brief -> artist -> art-director review; arcade-frontend
+    matchmaker-frontend). Keep the owner's picks and `anvil` on hook-hits (clang/spark/block). Replace chomp,
+    headshot, bite, thunk, save, snack, buy, snag with real recorded Epidemic/CC0 sounds in the heavy-chain/gore
+    style (no synth, nothing high-pitched, no gong/zap1/e_gasp); credits, `sounds.json` rows, `CHONK_SFX` entries.
+    Tests: every Chonk event's sound is in `CHONK_SFX` or the keep list; credit per file; banned guard. Deploy,
+    owner reviews on /sounds. After step 9 (both touch the save line). Ship 2cc61e20.
+11. **Chonk power-ups once a minute** (game-designer brief -> game-dev -> game-designer review; arcade-backend).
+    `SNACK_EVERY` 60 s, first at 30 s, `SNACK_MAX` 1. Formula check of buff uptime and KD rows (no simulation);
+    update `test_chonk_feedback_1217` timings. Ship fe4fb26a.
+12. **Chonk: all damage at the catch** (game-designer brief -> game-dev -> game-designer review; arcade-backend
+    arcade-frontend). Planner call 5: no damage in `_land`; hook + former chomp at the catch; bleed for the whole
+    drag at the catch; CHOMP text/sound move to the catch; shop/info text. Formula check of TTK, saves, KD bands.
+    Tests: HP after the catch == HP at landing; bleed == min(cap, per_100 x path / 100) at the catch; a save no
+    longer spares damage (documented). Ship f086372b.
+13. **Backhook can deny** (game-dev; arcade-backend arcade-frontend). Planner call 6; feed line "denied", no gold.
+    Tests: low teammate killed via team-kill path, no gold/kill/level; healthy teammate rescued; shielded never.
+    After step 12 (same damage code). Ship dd3e3793.
+14. **Chonk chain smoother** (game-dev; arcade-frontend arcade-backend; art-director review). Smooth the server
+    path itself (corner rounding, minimum bend radius of 2 link pitches) so the hook flies and drags along the
+    curve and Wall cuts match; client draws the same points. Tests: 600 random bent paths: no turn > 30 deg between
+    neighbouring links, no crossings, shared fixture identical server/client, CK4 perf budget. Ship f4232132.
+15. **Fang villager grips his tools** (art-director brief -> artist -> art-director review; arcade-frontend
+    matchmaker-frontend). Butcher: axe blade faces the work, fingers wrap the haft the right way, offhand palm-down
+    on the carcass; mine-stone: right hand closed on the pick haft; build: one-handed, offhand palm-down on the
+    work. fang-worker only. Tests: grip tests in `fangWeapons/fangChop` (hand-to-haft distance, blade facing,
+    offhand palm normal down). Deploy; the Menagerie review flag stays until the owner OKs. Ship the 5 ids.
+
+## Done means (verifier, live, 1280x720 unless said, one short pass)
+
+- Two-finger back swipe / Opera right-drag in a match does nothing; Back asks first, hint in the HUD.
+- Games page: 3-5 columns on a 1920 screen; open sessions listed on top with Join.
+- A game or invite link pasted in Discord shows the game's name, synopsis and picture.
+- Skimmer: grenades burst exactly at the click anywhere on the visible map; Grafana tick p95 within budget with bots.
+- No e_gasp anywhere (/sounds, Hold'em emotes, arcade games). Chonk plays only the kept and new sounds.
+- Chonk: one river snack a minute; no damage when a drag lands; a Backhook kills a low teammate as a deny;
+  chains show no right angles.
+- Menagerie fang-worker: butcher, mine-stone, build grips look right from the game camera, every heading.
