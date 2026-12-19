@@ -3033,6 +3033,32 @@ whenever he does actions".
   6. the hit hem notch explained;
   7. a motion recording of every carry_*.
 
+**F8/F9 girl round 2 (art-director, 2026-12-19, staged; motion `~/nexin-art-work/fang/workers/F8/motion-r2`
+side/front/game + stills `f8/rev2`): PASS (pending owner motion check).**
+- **Gait, all carry_* (side 0-0.67 s, one 2-step cycle):** a real walk: heel to toe, double support at 0.13 and
+  0.47 s, no hop or flight in any strip frame. Front: the hips sway and the shoulders counter. The seam at 0.67 s
+  matches 0.00 s (trailing leg back in both). It reads as "walking with a basket", not skipping.
+- **carry_berries:** basket on the left hip with the hand on the rim, 0.13-0.67 s side; from the game camera it reads
+  as a dark basket at her left side. Worst flaw: none visible in 0-0.67 s.
+- **carry_water:** the bucket hangs on a straight right arm, swings a little and clears the skirt (front 0.13-0.67 s;
+  measured 2.3-3.3 cm). Worst flaw: the bucket is hidden behind her body in the side view (expected).
+- **carry_wood:** one dark bark log across the right shoulder, the hand up on it. Worst flaw: none visible.
+- **carry_stone:** the block is held in front at the waist with both hands, closer to the body than in round 1.
+  Worst flaw: it sits at the waist rather than the chest. Accepted.
+- **carry_meat:** across both shoulders as briefed. **Worst flaw:**
+  - the existing live carcass mesh does not read as an animal: wood-textured blocky slabs with stick legs. From the
+    game camera it is an orange block on her shoulders.
+  - Not a regression (it is the live asset).
+  - Follow-up **F8-C:** a real carcass prop for both workers (a deer hind / boar shape with fur shading, legs tied,
+    head down), ≤ 400 tris, in the atlas.
+- **hit:** both boots stay on the feet 0-1.6 s; the notch is gone. Worst flaw: none visible.
+- **Axe:** a flared steel head with a lighter honed edge and the haft through the eye. It reads as an axe now (F9 axe
+  rule met).
+- **Integrity** check clean; leg numbers no worse than round 1 (ruled acceptable for now, F9-G follow-up stands); game
+  GLB 585 KB.
+- Not filmed: chop. It was not changed in this round apart from the axe; it is covered by the axe stills.
+- **Owner check in the Menagerie:** carry_berries, carry_water, carry_wood, hit.
+
 ## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
 
 > art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)
