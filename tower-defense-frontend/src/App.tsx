@@ -20,6 +20,7 @@ import { Sound } from "./audio/sound";
 const sound = new Sound();
 import { Coin, TowerIcon } from "./ui/icons";
 import { BottomBar, Controls, MessageLine, StatSlots, WaveBox, countdownSecond, messageNow, useToasts } from "./ui/bars";
+import { installNavGuard, type NavGuard } from "./navGuard";
 
 type Conn = "connecting" | "open" | "closed" | "no-ticket";
 type BuildMenu = { sx: number; sy: number } | null;
@@ -69,6 +70,20 @@ export default function App({ notice = "" }: { notice?: string }) {
   const [showHelp, setShowHelp] = useState(true);
 
   const isPlayer = hello?.role === "player";
+  // no gesture kicks (feedback ec8f6c14, navGuard.ts): the map viewport is the play view, the Back hint goes to the
+  // top bar's message line (a toast), never over the map
+  const guardRef = useRef<NavGuard | null>(null);
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  useEffect(() => {
+    const g = installNavGuard({ hint: (t) => toastRef.current(t) });
+    guardRef.current = g;
+    return () => { g.dispose(); guardRef.current = null; };
+  }, []);
+  // in a match: the player, connected, before game over (the first countdown counts)
+  const inMatch = isPlayer && conn !== "closed" && snap?.phase !== "over";
+  useEffect(() => { guardRef.current?.setInMatch(inMatch); }, [inMatch]);
+  useEffect(() => { guardRef.current?.setPlayView(hello ? hostRef.current : null); }, [hello]);
   const setSelection = (s: Selection) => {
     selectionRef.current = s;
     setSelectionState(s);
@@ -101,7 +116,7 @@ export default function App({ notice = "" }: { notice?: string }) {
   };
 
   const [starting, setStarting] = useState(false);
-  const relaunchSoon = () => window.setTimeout(() => (window.location.href = LAUNCHER_URL), 1800);
+  const relaunchSoon = () => window.setTimeout(() => { guardRef.current?.leave(); window.location.href = LAUNCHER_URL; }, 1800);
   const playAgain = () => {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -189,7 +204,7 @@ export default function App({ notice = "" }: { notice?: string }) {
         if (msg.relaunch) relaunchSoon();
         setStarting(false);
       } else if (msg.type === "redirect") {
-        if (isSafeRedirect(msg.url)) window.location.href = msg.url;
+        if (isSafeRedirect(msg.url)) { guardRef.current?.leave(); window.location.href = msg.url; }
       }
     };
     return () => ws.close();
