@@ -2500,10 +2500,26 @@ its volume through the chop, and the villager's off hand never passes through th
    and Sleep from the Of Fire and Fang game camera; and the step 1 archer from real-time recordings (art-motion.py
    strips + GIF; Shoot and Volley; side view and Menagerie camera): hold at full draw, a visible flight arc, arrows
    stuck in the ground in view. Fix rounds go back to the artist / game-dev.
-5. **art-director: soldier brief (pike thrust + swing, axe shoulder).**
+5. **game-designer: pike swing in the game (brief; runs before step 6).** Math only (N17 table formulas, no
+   simulation), written in `docs/arcade/of-fire-and-fang.md` with the tuning record; never cuts income.
+   - Area blow: hits every foe in a frontal arc (default 120 deg, reach 3.0 m), all on the same tick; the soldier AI
+     picks the swing when enough foes are in the arc, else the thrust.
+   - It must beat a focused thrust at its threshold: against n equal foes the swing is no worse only if
+     b/p >= 10/(n+1) (3.33 at n=2, 2.5 at n=3); a ~1.2 s clip with blow 4 is only break-even at n=2. Pick one:
+     `swing_every` <= 1.1 s with blow 4, or a 3+ foe threshold, or blow 4.5; print the n=2/3/4 table.
+   - Rules: x2 vs beasts applies to the swing (recommended yes); all in-arc foes hit on the same tick; with a
+     player-chosen target the swing fires only if that target is in the arc; no `swing_first` (the pike's `first`).
+   - All N17 single-foe rows and the N10 V2/H3 cell unchanged; new multi-foe rows (wolf pair on 2 pikes; coven
+     creatures plus a vampire at a breach); pike best in <= 40% of rows, sword, axe and bow each best in >= 1 row.
+   - The pike's bot threat weight 5 stays; say whether Hard bots' 2 anti-beast pikes (`ARM_PIKES`) change.
+   - Arm-row text for the pike (shop popover / HUD only, never over the play area; no new marker), e.g.
+     "x2 vs beasts; sweeps when 2+ foes are in front".
+6. **art-director: soldier and villager brief (pike thrust + swing, axe shoulder, villager work clips).** Runs after
+   step 5: the swing clip's length and contact frame are step 5's `swing_every` and contact time, the one timing the
+   server and the clip share (C3/C6).
    - Thrust: underhand grip (both palms up under the shaft, rear hand at the butt by the right hip), the shaft starts
      at hip height and drives forward and slightly up, never raised over the shoulder.
-   - Swing (new clip `attack_pike_swing`, ~1.2 s): from the same hip guard a flat horizontal sweep across the front,
+   - Swing (new clip `attack_pike_swing`, length = step 5's `swing_every`): from the same hip guard a flat horizontal sweep across the front,
      about a 120 deg arc, recover to guard. Both loop cleanly from and to the guard.
    - Reach: at thrust contact and through the whole swing the pike head is 2.5-3.0 m from the body (game reach
      3.0 m); the pike's length is unchanged.
@@ -2530,10 +2546,6 @@ its volume through the chop, and the villager's off hand never passes through th
    - Villager woman's chop grip: both hands on the haft in front of her body (lead hand near the head end at the
      top, rear hand at the butt), the axe raised over the shoulder and brought down into the trunk; neither hand nor
      the haft ever goes behind her back (hands stay ahead of the torso's frontal plane every frame).
-6. **game-designer: pike swing in the game (brief).** The game needs an area blow: hits every foe in a frontal arc
-   (default 120 deg, reach 3.0 m) for less than a thrust each; the soldier AI picks the swing when 2+ foes are in the
-   arc, else the thrust. Numbers from the N17 table math only (no simulation), written in
-   `docs/arcade/of-fire-and-fang.md` with the tuning record; never cuts income.
 7. **artist, matchmaker-frontend + arcade-frontend: soldier GLB: rebuild `attack_pike`, add `attack_pike_swing`,
    fix the axe shoulder** (own Blender code, no new assets). Tests/gates: art-check, motion gate, `propTravel` thrust +
    new swing gate (head 2.5-3.0 m from the body at thrust contact and through the whole swing, pike length
@@ -2564,22 +2576,27 @@ its volume through the chop, and the villager's off hand never passes through th
    hand bones and the haft ahead of the torso plane every frame); flag on `fang-worker-girl` "chop wood: both hands
    grip the axe in front, over the shoulder into the trunk"; on every villager "chop wood and mine stone:
    both hands on the haft". Flags stay until the owner OKs.
-9. **game-dev, arcade-backend + arcade-frontend: pike swing in the game** per step 6. Server only, no new client
+9. **game-dev, arcade-backend + arcade-frontend: pike swing in the game** per step 5. Server only, no new client
    act (S2).
-   - C3: `fang_village.WEAPONS.pike` gains `swing_blow`, `swing_every`, `swing_first`, `arc` (step 6's numbers);
+   - C3: `fang_village.WEAPONS.pike` gains `swing_blow`, `swing_every`, `arc` (step 5's numbers; no `swing_first`);
      the unit keeps one `next_strike` / `strike_end`, no new timer.
    - C1: targets from the strike's existing near query (reach 3.0 m), arc by dot product vs precomputed
      cos(arc/2), `reach_blocked` only for in-arc candidates on the blow tick, at most SWING_MAX = 6 hit, nearest first.
    - C2: swing-or-thrust chosen only when a blow is due, from the same candidate list (swing if >= 2 in the arc).
    - C5: the swing is a code in the existing 7-int row; hits use the existing per-hit fx once per target; no new
      swing effect (no trail, swoosh or ground marker).
+   - Rules from step 5: x2 vs beasts as decided; a player-chosen target swings only if it is in the arc; the
+     pike's arm-row text (shop popover / HUD) gets the swing line, with a test that it lands in that element.
    - C6: the client imports the server's timing (one table) and picks `attack_pike_swing` vs `attack_pike` from the
      row code, no per-frame allocation.
    Tests: pytest arc hit (in/out of arc, reach, cap 6, nearest first); C1 timing: one swing into 10 foes at 200
    buildings <= 40 us Mac (assert 80, print 40); C2 counting monkeypatch: 12 pikemen over 20 ticks at 1 s blows make
    <= 24 choices; C4: `test_fang_tick_at_max_load` with 12 pikemen swinging into 2+ foes each, Mac median within
    +0.3 ms of before; C5: max-load view size within +-2% of before and K1 masking (vampires see the swing only for
-   units they see); vitest: timing table imported and equal, clip choice from the row code.
+   units they see); vitest: timing table imported and equal, clip choice from the row code; pytest: one pikeman with
+   2 wolves in the arc picks the swing, with 1 wolf in the arc and 1 behind picks the thrust; `test_fang_balance.py`
+   swing vs thrust table (n=1..4: damage taken, time to first kill), N17 rows 7-8 and N10 cells equal to before,
+   pike best in <= 40% of rows.
 10. **art-director: review**, each from side, front and game camera in real time: pike thrust and pike swing
    (reach, hip-guard loop), axe chop shoulder, villager Chop wood and Mine stone (two-handed, sliding lead hand) and
    their blends to Stand still, the woman's grip in front and over the shoulder, and the recast's set if F9 has
@@ -2598,7 +2615,9 @@ its volume through the chop, and the villager's off hand never passes through th
 - `fang-soldier-pike`: "Pike thrust" starts at hip height with an underhand grip; "Pike swing" sweeps the area in
   front, and the swing's arc visibly covers the ground the game hits; thrust and swing both return to the hip guard
   with no pop and loop cleanly; still flagged. In Of Fire and Fang, a pikeman facing 2+ foes swings and hits them
-  all.
+  all; with 2 wolves in front it swings, with 1 in front and 1 behind it thrusts. The arm row explains the
+  swing. Balance: `test_fang_balance.py` swing vs thrust table (n=1..4) passes, N17 rows 7-8 and N10 cells as
+  before, pike best in <= 40% of rows.
 - `fang-soldier-axe`: "Axe chop" keeps a round shoulder in every frame (side and front); still flagged.
 - `fang-worker`, `fang-worker-girl`: "Chop wood" then "Stand still": the off hand never goes through or behind the
   body, in the chop or after it; the woman grips the axe in front with both hands and chops over the shoulder
