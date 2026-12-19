@@ -2839,6 +2839,20 @@ a steered drag in a local match, side and game camera) -> Deploy B.
   total (CA8)
 - Credits: Mixamo clips listed.
 
+#### F6 artist numbers (A4, artist 2026-12-19; branch art/f6-drag, not pinned)
+
+- `hide-drag`: in-place loop 1.267 s spliced (1.30 s clip), native speed 1.0 m/s backward (rate = speed / 1.0).
+- `hide-drag-hold`: 2.43 s seamless loop (breathing + one re-grip tug). `hide-cover`: 2.93 s. `hide-release`: 0.37 s.
+- **COVER_RELEASE_S = 0.35**, **DROP_RELEASE_S = 0.35** (hands meet the ground; `hide-release` is the cover's first 0.37 s).
+- Anchor: the midpoint of the two palms (Hand head to HandMiddle1 head, mean). Offset from each hand bone, in its
+  local frame (metres, bone axes, mean over the loop): `mixamorig:LeftHand` (-0.061, 0.055, 0.058),
+  `mixamorig:RightHand` (0.040, 0.089, 0.067). Palms 0.14-0.18 m apart.
+- Grip in the root frame: 0.913-0.946 m in front, height **0.79-0.80 m** (hold 0.80), steady within ±2 cm.
+- **Grip height conflict:** the brief asks 0.45-0.65 m. With Eric's 0.53 m arm, a 15-25 deg lean back and a crouch
+  (shoulders at 1.015 m), a 0.63 m grip puts the hands on his thighs (tested: armang 40 -> 0.634-0.657 m, hands in
+  the lap, arms through the legs). A lower grip needs a forward bend at the hips instead of a lean back. Art-director
+  ruling needed; the shipped candidate keeps 0.80 m with the hands clear of the body.
+
 #### F6 game-dev part (G1-G8; `arcade-frontend/src/games/fangScene.ts`, the Menagerie page)
 
 - **G1. Anchor:** the dragged body is drawn at the vampire's hand anchor: the midpoint of both hand bones'

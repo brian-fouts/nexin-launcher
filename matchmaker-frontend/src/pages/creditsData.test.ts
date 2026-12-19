@@ -4,6 +4,10 @@ import { CREDITS } from './creditsData'
 const all = CREDITS.flatMap((s) => s.items)
 
 describe('credits', () => {
+  it('credits the Of Fire and Fang vampire\'s drag clips (F6)', () => {
+    const c = all.find((x) => x.what.startsWith('Eric Rigged 001 (Of Fire and Fang'))!
+    expect(c.what).toMatch(/Crouch Walking Backwards/); expect(c.what).toMatch(/drag hold/)
+  })
   it('every entry says what, who, where from, license and where it is used', () => {
     for (const c of all) {
       expect(c.what && c.by && c.license && c.usedIn).toBeTruthy()

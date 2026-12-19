@@ -175,7 +175,7 @@ export const CHARACTERS: Creature[] = [
     review: 'Of Fire and Fang step 6 leftovers: drag hips steady (no bob), the neck stain matte dried blood, the body pales in the first half of the feed (hands too), smoother attack, die, feed and cover limbs',
     victim: { model: 'fang-worker', height: 1.72, buttons: { feed: 'feed', 'hide-drag': 'drag', 'hide-cover': 'cover' } },
     moves: { burn: { clip: 'burn', layer: true } },
-    labels: { attack: 'Claw rake', feed: 'Feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
+    labels: { attack: 'Claw rake', feed: 'Feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,

@@ -52,7 +52,7 @@ export const CREDITS: Section[] = [
         url: 'https://sketchfab.com/3d-models/eric-rigged-001-rigged-3d-business-man-a46bc9f67aaa415bb4f3241eef900e7f', ...CCBY4, usedIn: 'Menagerie' },
       { what: 'Albine Vampire (wings only: our Vampire\'s bat wings, split off and rigged on added wing bones through slits in his back)', by: 'Pebegou (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/albine-vampire-96dc3c5227f746ab988e8fcbdb3f611b', ...CCBY4, usedIn: 'Menagerie' },
-      { what: 'Eric Rigged 001 (Of Fire and Fang\'s vampire: our Vampire with no wings and the slits in his back closed, a running clip (Mixamo), game LOD)', by: 'Renderpeople (Sketchfab)',
+      { what: 'Eric Rigged 001 (Of Fire and Fang\'s vampire: our Vampire with no wings and the slits in his back closed, a running clip (Mixamo), body drag, drag hold, cover and drop clips from Mixamo\'s Crouch Walking Backwards with the arms re-keyed to a two-handed grip, game LOD)', by: 'Renderpeople (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/eric-rigged-001-rigged-3d-business-man-a46bc9f67aaa415bb4f3241eef900e7f', ...CCBY4, usedIn: 'Menagerie, Of Fire and Fang' },
       { what: 'Beast Hunter Character Model (Of Fire and Fang\'s hero: a wool sash and hat band added (dyed in the player colour), a hand axe added in his right hand (held at the end of the haft, head up), rigged on Mixamo with Mixamo clips (axe idle, walk, jog, axe swing, hit reaction, death), arm poses adjusted so the arms clear the coat, game LOD)', by: 'RedDevon (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/beast-hunter-character-model-621312731e3142939994c9d0e1ed0489', ...CCBY4, usedIn: 'Menagerie, Of Fire and Fang' },

@@ -436,6 +436,9 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(CHARACTERS.find((c) => c.id === 'fang-hero')).toMatchObject({ colors: true, height: 1.8, labels: { run: 'Jog', attack: 'Axe swing' } })
     // the vampire has no wing clips (wings removed: no wingstrike)
     expect(clipsFang('fang-vampire')).not.toContain('wingstrike')
+    // F6: the drag hold and the drop (release) clips are listed and labelled
+    expect(clipsFang('fang-vampire')).toEqual(expect.arrayContaining(['hide-drag', 'hide-drag-hold', 'hide-cover', 'hide-release']))
+    expect(CHARACTERS.find((c) => c.id === 'fang-vampire')!.labels).toMatchObject({ 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body' })
     // the villagers (step 5): every work clip of brief 5.7; the soldier thrusts a spear and shoots a bow
     for (const id of ['fang-worker', 'fang-worker-girl']) expect(clipsFang(id), id).toEqual(expect.arrayContaining(['carry_wood', 'carry_stone', 'carry_water', 'carry_berries', 'carry_meat', 'chop', 'mine', 'fill', 'pick', 'build', 'butcher']))
     // F2b: one fang-soldier model, one flagged entry per weapon (feedback f589127a + 10c7f47a), its own clips and the shared hit/die
