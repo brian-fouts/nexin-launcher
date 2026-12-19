@@ -12,7 +12,7 @@ Checkers (game-backend, game-frontend) and Tower Defense as reference implementa
    WebSocket consumer, roster/watchers, complete, rematch). Dockerfile like the others: arm64, non-root
    `USER 10001`, DEBUG=false, SDK via `--build-context sdk=sdk/python`.
 2. **Frontend**: Vite SPA with a package-lock.json, same-origin `/api` and `/ws`.
-3. **Build/deploy wiring**: add the services to `scripts/build-push.sh` and `scripts/deploy.sh` (+ their tests).
+3. **Build/deploy wiring**: add the services to `scripts/build-push.sh`, `scripts/deploy.sh` and `scripts/ci/plan.sh` (+ their tests).
    ECR repo + lifecycle policy (infra/ecr/lifecycle-policy.json).
 4. **k8s** (infra/k8s, Kustomize): namespace, Deployments (single replica if state is in-process), Services,
    Ingress `<game>.loki-console.com` (/api, /ws → backend, / → frontend), Secret from gitignored
@@ -20,7 +20,7 @@ Checkers (game-backend, game-frontend) and Tower Defense as reference implementa
    Extend infra/k8s/tests/test_k8s.sh.
 5. **DNS/CDN** (infra/terraform/proxy): Route 53 CNAME + CloudFront alias, `terraform test` passing, plan shown.
    Applying Terraform that adds resources is fine; anything that destroys or replaces needs the owner's OK.
-6. Tests for every piece. Commit to main (trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`),
+6. Tests for every piece. Commit to a work branch `work/<topic>` (main = deployable, owner 2026-12-19) (trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`),
    push, hand off to the deployer.
 
 ## What's new

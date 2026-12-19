@@ -231,8 +231,11 @@ check "gc: logs the sessions a stop ends" "stopping arcade-backend: its sessions
 unset -f ssh
 cd "$DIR/.."
 
-out=$("$DIR/deploy.sh" 2>&1); check "usage without services" 2 $?
-"$DIR/deploy.sh" discord-bot > /dev/null 2>&1; check "unknown service refused before anything runs" 1 $?
+out=$("$DIR/deploy.sh" matchmaker-frontend 2>&1); check "from the Mac: refused, deploys run in CircleCI" 2 $?
+check "... and says how to deploy" 1 "$(grep -c 'deploys run in CircleCI' <<< "$out")"
+out=$(DEPLOY_LOCAL=1 "$DIR/deploy.sh" 2>&1); check "usage without services" 2 $?
+DEPLOY_LOCAL=1 "$DIR/deploy.sh" discord-bot > /dev/null 2>&1; check "unknown service refused before anything runs" 1 $?
+DEPLOY_CI=1 "$DIR/deploy.sh" discord-bot > /dev/null 2>&1; check "CI: unknown service refused before anything runs" 1 $?
 
 # The EXIT trap runs after main returns: it must work with only globals set (set -u), and release the lock
 out=$(LOCK_DIR="$T/lock2" bash -c 'set -u; DEPLOY_LIB_ONLY=1; . "$0"; LOCK_DIR="'"$T"'/lock2"; LOCK_WAIT=0 acquire_lock x; trap cleanup EXIT; echo done' "$DIR/deploy.sh" 2> /dev/null)
@@ -240,7 +243,7 @@ check "cleanup trap survives set -u" "done" "$out"
 [[ -e "$T/lock2" ]]; check "cleanup trap releases the lock" 1 $?
 
 # The pipeline pushes as nexin-terraform (managed policy nexin-pipeline), never as the old loadstone user.
-grep -q 'export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/deploy.sh" && grep -q -- '--profile "${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/build-push.sh"
+grep -q 'export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/deploy.sh" && grep -q -- 'ecr_login "$REGISTRY" "$REGION" "${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/build-push.sh"
 check "pipeline AWS identity is nexin-terraform" 0 $?
 
 # Step 7 (2026-12-17): a failing art check rolls that service back, exactly once, and fails the deploy before stable
@@ -261,7 +264,7 @@ ssh() { return 1; }
 out=$(cd "$V" && verify_art_step "matchmaker-frontend x/r:a" 2>&1); check "verify-art fail + failed undo: step still fails" 1 $?
 check "verify-art fail + failed undo: says to undo by hand" 1 "$(grep -c 'ROLLBACK OF matchmaker-frontend FAILED' <<< "$out")"
 unset -f ssh verify_art
-check "main: a failed art step exits before stable moves" 1 "$(sed -n '/^main()/,/^}/p' "$DIR/deploy.sh" | awk '/verify_art_step/ { v = NR } /move_stable/ { m = NR } END { print (v && m && v < m) }')"
+check "ship: a failed art step exits before stable moves" 1 "$(sed -n '/^ship()/,/^}/p' "$DIR/deploy.sh" | awk '/verify_art_step/ { v = NR } /move_stable/ { m = NR } END { print (v && m && v < m) }')"
 grep -q 'verify_art_step .* || exit 1' "$DIR/deploy.sh"; check "main: a failed art step exits non-zero" 0 $?
 
 # cto AG5: the shared-copy check gates a frontend deploy that holds shared copies, before the lock

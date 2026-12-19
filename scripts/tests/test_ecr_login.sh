@@ -11,7 +11,7 @@ cat > "$SRC/config.json" <<'J'
 {"credsStore": "desktop", "credHelpers": {"x": "y"}, "auths": {"r": {}}, "currentContext": "desktop-linux", "cliPluginsExtraDirs": ["/p"]}
 J
 # fake aws and docker: docker records which config dir it was given and what it read on stdin
-printf '#!/bin/sh\necho TOKEN\n' > "$T/bin/aws"
+printf '#!/bin/sh\necho "$@" > "%s/aws-args"; echo TOKEN\n' "$T" > "$T/bin/aws"
 printf '#!/bin/sh\necho "$DOCKER_CONFIG" > "%s/docker-config"; cat > "%s/docker-stdin"; echo "$@" > "%s/docker-args"\n' "$T" "$T" "$T" > "$T/bin/docker"
 chmod +x "$T/bin/aws" "$T/bin/docker"
 
@@ -31,6 +31,10 @@ rm -rf "$D"
 check "removing the private dir leaves the user's dirs" 1 "$([[ -d "$SRC/cli-plugins" && -d "$SRC/buildx" ]] && echo 1)"
 E=$(bash -c '. "$1"; ecr_docker_config "$2"' _ "$DIR/ecr-login.sh" "$T/none")
 check "no user config: empty config" '{}' "$(cat "$E/config.json")"; rm -rf "$E"
+
+check "on the Mac: the named profile" "ecr get-login-password --region us-east-1 --profile prof" "$(cat "$T/aws-args")"
+PATH="$T/bin:$PATH" DOCKER_CONFIG=$SRC AWS_ACCESS_KEY_ID=AKIA bash -c '. "$1"; ecr_login reg us-east-1 prof' _ "$DIR/ecr-login.sh"
+check "in CI (key in the environment): no profile" "ecr get-login-password --region us-east-1" "$(cat "$T/aws-args")"
 
 # opt-out keeps the user's own config
 PATH="$T/bin:$PATH" DOCKER_CONFIG=$SRC NEXIN_DOCKER_CREDS=desktop bash -c '. "$1"; ecr_login reg us-east-1 p' _ "$DIR/ecr-login.sh"

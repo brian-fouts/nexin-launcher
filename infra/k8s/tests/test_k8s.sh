@@ -116,7 +116,7 @@ check "refresh: fails on API errors" "1" "$rc"
 if grep -q PW123 "$T/out"; then check "refresh: never prints the token" no yes; else check "refresh: never prints the token" no no; fi
 
 # --- apply.sh secret helpers
-APPLY_LIB_ONLY=1 . "$K/apply.sh"; set +e +o pipefail
+SECRETS_DIR="$T/secrets"; mkdir -p "$SECRETS_DIR"; APPLY_LIB_ONLY=1 . "$K/apply.sh"; set +e +o pipefail
 f="$T/s.env"; ensure_env "$f" A B; first=$(env_get "$f" A)
 check "ensure_env: generates 40-char values" 40 "${#first}"
 ensure_env "$f" A B C
@@ -173,6 +173,26 @@ check "arcade: secret carries the of fire and fang credentials" \
   "$(dec arcade-backend-secret OF_FIRE_AND_FANG_APP_ID) $(dec arcade-backend-secret OF_FIRE_AND_FANG_SECRET)"
 grep -q '"OF_FIRE_AND_FANG:Of Fire and Fang"' "$K/apply.sh"
 check "arcade: of fire and fang is in ARCADE_GAMES (ensure_game_app names it in the launcher)" 0 $?
+# --- CI (docs/deploys.md): the in-cluster deploy job applies with a copy of the cluster's secrets; it never makes new ones
+f="$T/fixed.env"; printf 'A=1\n' > "$f"
+NEXIN_SECRETS_FIXED=1 ensure_env "$f" A 2> /dev/null; check "CI: ensure_env passes when the value exists" 0 $?
+NEXIN_SECRETS_FIXED=1 ensure_env "$f" A B 2> /dev/null; check "CI: ensure_env refuses a missing value" 1 $?
+check "CI: ... and writes nothing" "A=1" "$(cat "$f")"
+NEXIN_SECRETS_FIXED=1 ensure_id "$f" APP_ID 2> /dev/null; check "CI: ensure_id refuses a missing id" 1 $?
+ensure_id "$f" APP_ID; check "Mac: ensure_id makes a uuid" 36 "$(env_get "$f" APP_ID | tr -d '\n' | wc -c | tr -d ' ')"
+id1=$(env_get "$f" APP_ID); ensure_id "$f" APP_ID; check "Mac: ensure_id keeps an existing id" "$id1" "$(env_get "$f" APP_ID)"
+check "no circleci.env: no CI secrets rendered" 0 "$(jq '[.[] | select(.metadata.namespace == "circleci")] | length' "$T/sec.json")"
+printf 'RUNNER_TOKEN=rt\nCI_AWS_ACCESS_KEY_ID=AKCI\nCI_AWS_SECRET_ACCESS_KEY=sk\n' > "$SECRETS_DIR/circleci.env"
+printf 'KEY\n' > "$SECRETS_DIR/github-deploy-key"; cp "$MM_ENV" "$SECRETS_DIR/matchmaker.env"
+render_secrets > "$T/sec2.yaml"
+ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(File.read(ARGV[0])).compact)' "$T/sec2.yaml" > "$T/sec2.json"
+dec2() { jq -r ".[] | select(.metadata.name == \"$1\") | .data[\"$2\"]" "$T/sec2.json" | base64 -d; }
+check "CI: runner token keyed by resource class ('/' -> '.')" rt "$(dec2 circleci-runner-token brian-fouts.nexin-deploy)"
+check "CI: deploy secret carries the env files, key and ECR pull key" \
+  "circleci.env ecr-pull.env github-deploy-key matchmaker.env" "$(jq -r '.[] | select(.metadata.name == "nexin-deploy") | .data | keys | join(" ")' "$T/sec2.json")"
+check "CI: ECR pull key as an env file apply.sh reads back" "ECR_PULL_ACCESS_KEY_ID=AKIA ECR_PULL_SECRET_ACCESS_KEY=k" "$(dec2 nexin-deploy ecr-pull.env | xargs)"
+check "CI: files copied byte for byte" "$(cat "$MM_ENV")" "$(dec2 nexin-deploy matchmaker.env)"
+
 check "arcade: secret carries the een credentials" \
   "$(env_get "$ARC_ENV" EEN_APP_ID) $(env_get "$ARC_ENV" EEN_SECRET)" \
   "$(dec arcade-backend-secret EEN_APP_ID) $(dec arcade-backend-secret EEN_SECRET)"

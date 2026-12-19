@@ -1,0 +1,16 @@
+# Deploy job pods run as the namespace's default ServiceAccount. They apply the whole of infra/k8s (namespaces,
+# Traefik, every app), exec into pods (Postgres setup, release status) and delete old releases: the same reach the
+# Mac had over `ssh orangepi sudo k3s kubectl`. Only jobs on resource class brian-fouts/nexin-deploy run here, and
+# .circleci/config.yml sends only main's deploy job to it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: circleci-deploy-job
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: circleci

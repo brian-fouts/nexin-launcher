@@ -422,3 +422,8 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   never touch CloudFront; game sockets stream 0.03-0.27 GB/h each. Changes: scripts/art-motion.py defaults to the local
   preview (`--live` opt-in) and reuses one browser context across views; CLAUDE.md "Live site traffic is budgeted";
   verifier mode=live = one short pass. Couldn't read CloudFront metrics: nexin-terraform lacks cloudwatch:GetMetricStatistics.
+- 2026-12-19 **Deploys move to CircleCI** (owner: "deploy only finished work, configure kubernetes to run as a node
+  that has access to the kube cluster and push from there"). Branch `ci-deploy`: plan/build/deploy pipeline
+  (docs/deploys.md "CircleCI pipeline"), container runner in k3s (`infra/k8s/circleci`), IAM user `nexin-ecr-ci` and
+  ECR `nexin/private-sfx` (terraform), agents commit to `work/<topic>` branches; main = deployable. Not live yet:
+  needs the owner's OK for the runner token, the CI access key and a GitHub deploy key.

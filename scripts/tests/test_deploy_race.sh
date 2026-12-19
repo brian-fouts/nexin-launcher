@@ -5,6 +5,8 @@
 # Run: scripts/tests/test_deploy_race.sh
 set -u
 export NEXIN_QUEUE=off  # unit tests with fake tools never wait behind real Docker jobs
+export DEPLOY_LOCAL=1  # the Mac flow (break-glass since deploys moved to CircleCI)
+export SHARED_ART_TEST=true SOUNDS_CATALOG_TEST=true  # content gates have their own tests (test_deploy.sh)
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 fails=0
 check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected: [$2]"; echo "  got:      [$3]"; fails=$((fails+1)); fi; }
@@ -80,7 +82,7 @@ arc=$(cat "$T/other.tag"); mm=$(git -C "$T/origin.git" rev-list --max-parents=0 
 check "race: applied tree keeps the other deploy's arcade tag" "apply arcade-frontend=$arc matchmaker-frontend=$mm" "$(tail -1 "$LOG")"
 check "race: origin/main keeps the other deploy's arcade tag" "$arc" "$(origin_tag arcade arcade-frontend)"
 check "race: origin/main has our matchmaker tag" "$mm" "$(origin_tag matchmaker matchmaker-frontend)"
-check "race: our deploy commit is on top" "Deploy matchmaker-frontend $mm" "$(git -C "$T/origin.git" log -1 --format=%s main)"
+check "race: our deploy commit is on top" "Deploy matchmaker-frontend $mm [skip ci]" "$(git -C "$T/origin.git" log -1 --format=%s main)"
 
 # 2. Never downgrade: origin/main already pins a newer arcade-frontend build than ours.
 setup
@@ -231,7 +233,7 @@ busy "$t1" aaaaaaaa
 # CTO A1: /api and plain /ws (the shared Service) move to the new release only after its rollout passed
 shared() { git -C "$T/origin.git" show "$1:infra/k8s/arcade/arcade-backend-releases.yaml" | sed -n '/^#@shared/,$p' | grep current: | tr -d ' '; }
 check "releases: the deploy commit keeps the shared Service on the previous release" "current:$t1" "$(shared main~1)"
-check "releases: a Switch commit follows once the rollout passed" "Switch arcade-backend to $t2 (rollout passed)|current:$t2" \
+check "releases: a Switch commit follows once the rollout passed" "Switch arcade-backend to $t2 (rollout passed) [skip ci]|current:$t2" \
   "$(git -C "$T/origin.git" log -1 --format=%s main)|$(shared main)"
 check "releases: the switch is applied after the rollout" "rollout apply" \
   "$(grep -oE "rollout status deploy/arcade-backend-$t2|apply -f -" "$C/ssh.log" | sed 's/ .*//' | paste -sd' ' -)"
@@ -276,7 +278,7 @@ git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "
 t7=$(git -C "$T/src" rev-parse --short=12 HEAD)
 deploy arcade-backend arcade-frontend matchmaker-frontend > "$T/rout" 2>&1
 check "mixed: a release-based service plus two plain ones all get pinned" "0 $t7 $t7 $t7" "$? $(pins)"
-check "mixed: one deploy commit pins all three" "Deploy arcade-backend arcade-frontend matchmaker-frontend $t7" \
+check "mixed: one deploy commit pins all three" "Deploy arcade-backend arcade-frontend matchmaker-frontend $t7 [skip ci]" \
   "$(git -C "$T/origin.git" log --format=%s main | grep -m1 '^Deploy')"
 check "mixed: stable moved for all three" 3 "$(grep -c '^stable -> ' "$T/rout")"
 # A service that is neither pinned nor skipped stops the deploy loudly, before anything is pushed or applied

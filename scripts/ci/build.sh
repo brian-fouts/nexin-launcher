@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# CircleCI build job for one service (docs/deploys.md), on a cloud arm64 machine: the content gates deploy.sh had,
+# the service's tests, then the linux/arm64 image pushed to ECR as <12-char SHA>. The deploy job pins that tag.
+# Backends are tested in the image just built (scripts/test-backend.sh), so it is built before the tests, pushed after.
+# Env (CircleCI project settings): AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY of IAM user nexin-ecr-ci.
+# Usage: scripts/ci/build.sh <service>
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
+svc=${1:?service}
+export NEXIN_QUEUE=off AWS_REGION="${AWS_REGION:-us-east-1}" AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}"
+[[ -n "${AWS_ACCESS_KEY_ID:-}" ]] || { echo "no AWS_ACCESS_KEY_ID: set nexin-ecr-ci's key in the CircleCI project" >&2; exit 1; }
+DEPLOY_LIB_ONLY=1 . scripts/deploy.sh
+namespace_for "$svc" > /dev/null
+REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
+. scripts/ecr-login.sh
+ecr_login "$REGISTRY" "$AWS_REGION" unused  # private art (art.lock) and the private sfx image are pulled from ECR
+
+# Node 22 for the catalogue check (the machine image's node may be older)
+export SOUNDS_CATALOG_TEST="${SOUNDS_CATALOG_TEST:-docker run --rm -v $ROOT:/w -w /w node:22-alpine node scripts/tests/test_sounds_catalog.mjs}"
+shared_art_gate "$svc"
+if [[ -f private-sfx.lock ]]; then
+  case "$svc" in *-frontend) scripts/private-sfx.sh pull "$ROOT/private-sfx" ;; esac
+fi
+private_sfx_copy "$ROOT/private-sfx" "$svc"  # into <frontend>/public/sfx, kept out of git status (image tag stays clean)
+sounds_catalog_gate "$svc"
+
+tags=$(mktemp)
+case "$svc" in
+  *-frontend)
+    scripts/test-frontend.sh "$svc"
+    TAGS_FILE="$tags" scripts/build-push.sh --no-push "$svc" ;;
+  *)
+    TAGS_FILE="$tags" scripts/build-push.sh --no-push "$svc"
+    TEST_IMAGE=$(awk '{ print $2 }' "$tags") scripts/test-backend.sh "$svc" -q ;;
+esac
+image=$(awk '{ print $2 }' "$tags")
+[[ "${image##*:}" == "$(git rev-parse --short=12 HEAD)" ]] || { echo "built $image, not this commit's clean tag: refusing" >&2; exit 1; }
+docker push "$image"
+echo "pushed $image"

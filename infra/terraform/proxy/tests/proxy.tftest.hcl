@@ -269,3 +269,35 @@ run "private_art_lives_in_its_own_private_ecr_repo" {
     error_message = "only the latest art stays: every unpinned image expires 1-3 days after its push (grace for an uncommitted art.lock)"
   }
 }
+
+run "ecr_ci_user_pushes_and_tags_images_only" {
+  command = plan
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_user_policy.ecr_ci.policy).Statement :
+      alltrue([for a in s.Action : contains(["ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer",
+        "ecr:BatchCheckLayerAvailability", "ecr:DescribeImages", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart",
+      "ecr:CompleteLayerUpload", "ecr:PutImage"], a)])
+    ])
+    error_message = "nexin-ecr-ci may only push, read and tag images (no deletes, no repository changes)"
+  }
+  assert {
+    condition = alltrue([
+      for s in jsondecode(aws_iam_user_policy.ecr_ci.policy).Statement :
+      s.Resource == "*" ? s.Action == ["ecr:GetAuthorizationToken"] : alltrue([for r in s.Resource : can(regex("repository/(loadstone-gaming|nexin)/\\*$", r))])
+    ])
+    error_message = "only GetAuthorizationToken may use Resource *"
+  }
+}
+
+run "private_sfx_repo_is_immutable_and_trimmed" {
+  command = plan
+  assert {
+    condition     = aws_ecr_repository.private_sfx.name == "nexin/private-sfx" && aws_ecr_repository.private_sfx.image_tag_mutability == "IMMUTABLE"
+    error_message = "nexin/private-sfx: tags are content hashes, so immutable"
+  }
+  assert {
+    condition     = jsondecode(aws_ecr_lifecycle_policy.private_sfx.policy).rules[0].selection.countNumber == 10
+    error_message = "keep the 10 newest sfx images"
+  }
+}
