@@ -58,6 +58,25 @@ export function benchPage(app: HTMLElement) {
     bell: { wood: 15, stone: 5 }, storehouse: { wood: 20 } };
   const stat = { map_id: MAP.id, teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10,
     cost, upgrade: { wall: [15, 900], gate: [30, 1200] }, settler: { food: 20, water: 10 }, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]] };
+  // &drag=<kind>: F6, a vampire ~10 m from you dragging a body of that kind (&dragUid=<uid>: the worker man / girl by
+  // uid parity) round a 14 s script: 5 s backward at 1.0 m/s turning 90 degrees, 2 s hold, 1.5 s turning on the spot,
+  // then the let-go (cover, or a drop on odd cycles) and 3.5 s lying before it starts again (G8 CA8 + the review).
+  const dragKind = q.get("drag") === null ? -1 : Number(q.get("drag")), dragUid = Number(q.get("dragUid") ?? 92);
+  const dragRows = (sec: number, mx: number, my: number): { u: number[]; dr: number[][] } => {
+    const cyc = Math.floor(sec / 14), c = sec % 14, drop = cyc % 2 === 1;
+    let x = mx + 4, y = my + 9, a = 90, st = 31, sp = 0;
+    const leg = Math.min(c, 5);
+    a = 90 + 18 * leg; // turning 90 degrees over the 5 s
+    for (let i = 0; i < Math.round(leg * 10); i++) { const r = ((90 + 1.8 * i) * Math.PI) / 180; x -= Math.cos(r) * 0.1; y -= Math.sin(r) * 0.1; }
+    if (c < 5) sp = 10;
+    else if (c >= 7 && c < 8.5) a = 180 + 60 * (c - 7);
+    else if (c >= 8.5) { a = 270; st = c < 11 && !drop ? 32 : 0; }
+    const r = (a * Math.PI) / 180, bx = x + 0.9 * Math.cos(r), by = y + 0.9 * Math.sin(r);
+    const held = c < 8.5;
+    const u = [90, 1, Math.round(x * 10), Math.round(y * 10), Math.round(a) % 360, st, 100,
+      dragUid, dragKind, Math.round(bx * 10), Math.round(by * 10), Math.round(a + 180) % 360, !held && st === 32 ? 36 : 4, 0];
+    return { u, dr: held ? [[90, dragUid, sp]] : [] };
+  };
   let k = 0;
   const push = () => {
     const mx = vx + ox, my = vy + oy;
@@ -71,7 +90,9 @@ export function benchPage(app: HTMLElement) {
     for (let i = 0; i < villagers; i++) { const a = i / villagers * 6.283 + k / 200; u.push(40 + i, 2, Math.round((mx + Math.cos(a) * 5) * 10), Math.round((my + Math.sin(a) * 5) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
     for (let i = 0; i < 30; i++) { const hx = MAP.herds[i % 3].x, hy = MAP.herds[i % 3].y; u.push(100 + i, 4 + (i % 2), Math.round((hx + (i % 5) * 2.5) * 10), Math.round((hy + Math.floor(i / 5) * 2) * 10), (i * 40) % 360, i % 3 === 0 ? 1 : 3, 100); }
     for (let i = 0; i < beasts; i++) { const a = i / beasts * 6.283 + k / 150, r = 8 + (i * 7) % 33; u.push(200 + i, 7 + (i % 3), Math.round((mx + Math.cos(a) * r) * 10), Math.round((my + Math.sin(a) * r) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
-    client.state({ map_hash: undefined, phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, [], k === 0 ? stat : undefined, performance.now());
+    const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
+    if (dragged) u.push(...dragged.u);
+    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, [], k === 0 ? stat : undefined, performance.now());
     k++; t += 0.1;
   };
   push();

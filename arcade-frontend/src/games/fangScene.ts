@@ -31,6 +31,8 @@ import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
 import { SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
 import { BODY, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { DragView, handAnchor, handBones, lieOffset, yawOfDir, type DragRec, type Hands } from "./fangDrag";
 
 export const MAP = mapData as any;
 const WORLD = MAP.world[0] as number;
@@ -56,6 +58,9 @@ const RAY = new THREE.Raycaster();
  *  (its clip has upper-body channels only: the legs keep the walk or run). */
 const BURN_LAYER = 10;
 const STAIN_UP = new THREE.Vector3(0, 0.1, 0);
+const DRAG_FADE = 0.2; // F6 G3: drag <-> hold crossfade (s)
+const LIE_BOX = new THREE.Box3(), LIE_C = new THREE.Vector3(), LIE_P = new THREE.Vector3(), LIE_Q = new THREE.Vector3();
+const LIE_OUT = { dyaw: 0, ox: 0, oz: 0 };
 
 /** The light rig, cto L1: one directional (the sun / moon), one hemisphere, exactly POOLED_LIGHTS point lights. */
 export function makeRig() {
@@ -165,6 +170,11 @@ interface Actor {
   /** bodies (art 6.3): drained copies swapped in once compiled, the neck stain, how far it has sunk under a hide */
   body?: { u: DrainU; stain: THREE.Mesh; neck: THREE.Object3D; sunk: number; depth: number; swapped: boolean };
   burn?: { u: ScorchU; anchors: THREE.Object3D[]; pts: THREE.Vector3[]; layer: THREE.AnimationAction | null; on: boolean };
+  /** F6: a vampire's hand-anchor bones (null: none; undefined: not looked up yet) */
+  hands?: Hands | null;
+  /** F6 G6: a body let go from a drag lies where its dragged pose lay: turned dyaw and moved (ox, oy game metres)
+   *  while its row stays at (x, y) */
+  lie?: { dyaw: number; ox: number; oy: number; x: number; y: number };
 }
 /** What the frame knows about the viewer: side, own unit, hidden from humans (server), the speed's time factor. */
 export interface Viewer { side: number; uid?: number; hidden?: boolean; timeFactor?: number;
@@ -271,6 +281,11 @@ export class FangScene {
   private gradeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private frameNo = 0;
   private disposed = false;
+  /** F6: the view's drags ([vampire uid, body uid, speed m/s x 10]; fang.ts sets it from each view's "dr") */
+  drags: readonly number[][] = [];
+  /** F6: the dragged bodies (the victims' drag poses at the vampires' hands; G1-G6) */
+  readonly drag = new DragView(ground, (url) => new GLTFLoader().loadAsync(url).then((g) => g.scene),
+    (o) => this.renderer.compileAsync(o, this.camera, this.scene));
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -309,7 +324,7 @@ export class FangScene {
       this.status = "ready";
     });
     for (const name of MODELS) this.loadModel(name);
-    this.scene.add(this.beasts.group);
+    this.scene.add(this.beasts.group, this.drag.group);
   }
 
   private keep<T extends THREE.Object3D>(o: T, cast = true, parent: THREE.Object3D = this.scene): T {
@@ -781,7 +796,7 @@ export class FangScene {
 
   /** Plays `name` (or its fallback) on a; `rate` is the fixed rate, `speed` the unit's drawn speed (m/s): a moving clip
    *  with a native speed plays at strideRate instead (feet planted, no stride on the spot). */
-  private play(a: Actor, name: string, rate = 1, speed = -1) {
+  private play(a: Actor, name: string, rate = 1, speed = -1, fade = 0.25) {
     if (a.clip !== name) {
       const has = (n: string) => a.clips.has(n);
       const have = a.kind === KIND.soldier ? soldierClip(has, name, a.w) : clipOrFallback(has, name); // F2b: <clip>_<w> first
@@ -792,12 +807,52 @@ export class FangScene {
       act.reset();
       if (ONE_SHOT.has(name) || SLEEP_ONCE.has(name)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } // attack, shoot, hit, die: once
       act.play();
-      if (prev && prev !== act) prev.crossFadeTo(act, 0.25, false);
+      if (prev && prev !== act) prev.crossFadeTo(act, fade, false);
       a.clip = name;
       a.have = have!;
     }
     const cur = a.have ? a.mixer.existingAction(a.clips.get(a.have)!) : null;
     if (cur) cur.timeScale = speed >= 0 ? strideRate(a.model, a.have, speed) ?? rate : rate;
+  }
+
+  /** F6 G1: a dragging vampire's hand anchor (world) into `out`; false when it isn't drawn this frame (or has no
+   *  hands): the body is then drawn at its row, the grip point. */
+  private anchorOf = (v: number, out: THREE.Vector3): boolean => {
+    const a = this.actors.all.get(v);
+    if (!a || a.seen !== this.frameNo || !a.root.visible) return false;
+    if (a.hands === undefined) a.hands = handBones(a.root);
+    if (!a.hands) return false;
+    a.root.updateMatrixWorld(true);
+    handAnchor(a.hands, out);
+    return true;
+  };
+
+  /** F6 G6: the let-go. The lying body (its die end pose) takes the dragged pose's place: its footprint centre on the
+   *  pose's, its length (grip end to far end) along the pose's feet, so the swap moves it no more than the release
+   *  frame. Once per let-go (not a frame cost). */
+  private layWhereDragged(a: Actor, u: UnitRow, r: DragRec, clip: string) {
+    const act = clip === "die" && a.have ? a.mixer.existingAction(a.clips.get(a.have)!) : null;
+    if (act) { act.time = act.getClip().duration; a.mixer.update(0); } // its end pose now (a fresh actor, or one hidden mid-fall)
+    a.root.updateMatrixWorld(true);
+    const box = LIE_BOX.setFromObject(a.root, true), c = box.getCenter(LIE_C);
+    const deer = u.kind === KIND.stag || u.kind === KIND.hind;
+    let near: THREE.Object3D | undefined, far: THREE.Object3D | undefined; // grip end -> far end (humans head -> hips, deer hips -> head)
+    a.root.traverse((o) => {
+      if (!near && (deer ? /^RigPelvis_|Hips$/ : /Head$/).test(o.name)) near = o;
+      if (!far && (deer ? /^RigHead_|Head$/ : /Hips$/).test(o.name)) far = o;
+    });
+    let yaw = NaN;
+    if (near && far) {
+      const p = near.getWorldPosition(LIE_P), q = far.getWorldPosition(LIE_Q);
+      if (Math.hypot(q.x - p.x, q.z - p.z) > 0.05) yaw = yawOfDir(q.x - p.x, q.z - p.z);
+    }
+    const o = lieOffset(a.root.position.x, a.root.position.z, c.x, c.z, yaw, r.cx, r.cz, r.yaw, LIE_OUT);
+    const was = a.lie; // already laid here once (a re-drag that never moved the row): the new turn and shift add on
+    a.lie = { dyaw: (was?.dyaw ?? 0) + o.dyaw, ox: (was?.ox ?? 0) + o.ox, oy: (was?.oy ?? 0) - o.oz, x: u.x, y: u.y };
+    a.root.rotation.y += o.dyaw;
+    a.root.position.x += o.ox; a.root.position.z += o.oz;
+    a.root.updateMatrixWorld(true);
+    this.casters++;
   }
 
   // ---------------------------------------------------------------------------------------------------- frame
@@ -851,32 +906,42 @@ export class FangScene {
     this.camera.updateMatrixWorld(); // the beasts' frustum test reads this frame's camera (RV4)
     this.beasts.update(units, dt, this.enchanted, this.camera, this.look); // step 8: the creatures (procedural-animals bakes)
     CHOP_CLAIMS.reset();
+    this.drag.begin(units, this.drags, dt); // F6: drags from the view, let-goes timed
     for (const u of units) {
       if (beastOf(u.kind)) continue;
+      if (u.kind === KIND.vampire) this.drag.start(); // F6: the drag poses load once a vampire is in view
+      if (this.drag.holds(u.uid)) continue; // F6: in a vampire's hands (drawn by DragView below), not lying
       const a = this.actor(u);
       if (!a) continue;
       if (this.actors.show(a, this.frameNo)) this.casters++;
       // F4: a chopper is drawn at its stand by the nearest trunk, facing it, so the axe bit meets the bark (CA6)
       const chop = u.state === WORKING ? chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT, CHOP_CLAIMS) : CHOP_NONE;
       chopEase(a, chop ? CHOP_OUT.x - u.x : 0, chop ? CHOP_OUT.y - u.y : 0, dt);
-      const ux = u.x + a.ox, uy = u.y + a.oy;
+      if (a.lie && (Math.abs(u.x - a.lie.x) > 0.05 || Math.abs(u.y - a.lie.y) > 0.05)) a.lie = undefined; // moved again
+      const ux = u.x + a.ox + (a.lie?.ox ?? 0), uy = u.y + a.oy + (a.lie?.oy ?? 0);
       const [sx, sz] = toScene(ux, uy);
       if (!(Math.abs(sx - a.x) < 0.05 && Math.abs(sz - a.z) < 0.05)) { a.x = sx; a.z = sz; this.casters++; } // actors cast (SH8)
       a.root.position.set(sx, ground(ux, uy), sz);
       let clip = clipFor(u.kind, u.state);
       if (u.kind === KIND.vampire) clip = sleepTurn(a, clip, a.clips, now, 1000 * (viewer.timeFactor ?? 1)); // lie-down / get-up, once
       const lie = u.kind === KIND.vampire && (u.state === STATE.sleeping || clip === "get-up") ? sleepFacing(u.x, u.y, this.nests) : null;
-      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)); // asleep at its nest: head to the back of the mouth (art 6.5)
+      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)) + (a.lie?.dyaw ?? 0); // asleep at its nest: head to the back of the mouth (art 6.5)
       if (u.kind === KIND.soldier) { // F2b: a sword soldier in a fight holds guard_sword between slashes
         if (u.state === STATE.attacking) a.atk = now;
         clip = guardClip(clip, u.w, (now - a.atk) / 1000, viewer.timeFactor ?? 1);
       }
-      this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1), trackSpeed(a, ux, uy, dt)); // stride follows the drawn speed
+      const dr = u.kind === KIND.vampire ? this.drag.vampire(u, dt) : null; // F6 G3: drag / hold / turn, or the let-go
+      const spd = trackSpeed(a, ux, uy, dt);
+      if (dr) this.play(a, dr.clip, dr.rate, -1, DRAG_FADE);
+      else this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1), spd); // stride follows the drawn speed
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
       if (a.burn) this.sunBurn(a, u.uid, viewer.burn?.get(u.uid) ?? null, dt);
       if (isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt);
       a.mixer.update(dt);
+      const gone = this.drag.takeDone(u.uid);
+      if (gone) this.layWhereDragged(a, u, gone, clip);
     }
+    if (this.drag.draw(units, dt, this.anchorOf)) this.casters++; // F6 G1: the held bodies, after every mixer ran
     if (this.actors.sweep(this.frameNo)) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
     this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
     this.burnFx.update(dt);
@@ -1014,6 +1079,7 @@ export class FangScene {
     this.disposeGroup(this.torchGroup); this.disposeGroup(this.buildGroup); this.village.dispose(); this.kit.dispose();
     this.forest?.dispose();
     this.beasts.dispose();
+    this.drag.dispose();
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();
     for (const a of this.actors.all.values()) a.mats.forEach((m) => m.dispose());

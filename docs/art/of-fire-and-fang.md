@@ -2869,6 +2869,37 @@ a steered drag in a local match, side and game camera) -> Deploy B.
     following the anchor; ground follow; the A1 allocation test extended to a vampire dragging a body
   - CA8 at the B1 scene with one vampire dragging, plus first-visit download ≤ 15 MB, in the Built note
 
+**F6 game-dev Built (2026-12-19, `arcade-frontend/src/games/fangDrag.ts`, fangScene, fang.ts; on main, safe without
+the art):**
+- Feature-detected: each kind's `characters/bodies/fang-drag-<id>.glb` loads when the first vampire is in view. A
+  missing file keeps that kind on the old way (the lying body at the server's grip point). `hide-drag-hold` /
+  `hide-release` fall back to `hide-drag` / `idle`. Nothing changes in game until art.lock pins the F6 art.
+- G1: the anchor is the midpoint of the four palm bones (Left/RightHand, Left/RightHandMiddle1), read after every mixer
+  ran. The pose's origin sits on it. Yaw = the body row's `a` + 180, eased (0.25 s), so the body swings out on a turn.
+  The row is used when the vampire isn't drawn (K1).
+- G2: one InstancedMesh per kind plus one on the drained material (cap 8 each). No clone, no victim mixer.
+- G3: the view's `dr` rides in the snapshot with the rows it names. rate = speed / 1.0; < 0.15 m/s gives hold
+  (0.2 s fade); turning > 30 deg/s on the spot gives hide-drag at 0.85. The own vampire uses the same `dr` speed
+  (the client predicts no drag).
+- G4/G5: the grip is held at the anchor plus a 0-2 cm lift on each pull. The pitch is solved exactly so the far end
+  (the mean of the pose's lowest 5 cm) rests 1 cm into the ground, with one height sample a frame (clamp 57 deg: the
+  hands lowered at a let-go lay it flat).
+- G6:
+  - When `dr` drops a drag, the pose stays in the hands for 0.35 s: under hide-cover if the vampire covers, under
+    hide-release otherwise.
+  - Then the lying body (die end pose) is turned and moved about its root so its footprint centre and its head-to-hips
+    axis (deer: pelvis to head) land on the pose's.
+  - The lying body stays there while its row doesn't move.
+- G7: n/a. The game draws no S2/S3 wing models yet.
+- G8:
+  - vitests: `fangDrag.test.ts`, 14 tests. Grip gap ≤ 5 cm over a sampled drag and hold loop; the rate rules;
+    pitch/bob; slope follow; let-go timing; swap match; source allocation check.
+  - Bench `?bench=1&drag=<kind>&dragUid=<uid>` (a 14 s drag/hold/turn/cover-or-drop script).
+  - CA8 (scripts/fang-bench.mjs, side 1, 12 villagers, 4x throttle):
+    - without a drag: 87 calls, 349k tris, p95 17 ms, shadow 32 calls
+    - with one: 92 calls, 359k tris, p95 17 ms, shadow 34 calls / 1.78 ms
+  - Six poses add about 450 KB to the download.
+
 **Done means (art-director review: Menagerie motion side/front/game + a steered drag in a local match):**
 1. From side and game camera he is clearly *dragging*: leaning back, arms out to the wrists, pushing steps. He moves
    backward with the body trailing in front of him, matching the server's direction. No standing-still drag.

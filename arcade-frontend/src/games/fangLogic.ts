@@ -26,7 +26,7 @@ export const LOADS = ["wood", "stone", "water", "berries", "meat"] as const;
  *  for the clip and spawns the arrow at the loose; fx "arrow" carries the wait as `lo`). */
 export const SOLDIER_LOOSE = 1.43, SHOOT_CLIP_S = 2.07;
 /** Clips played once (then held / handed back to the state's clip); the rest loop. */
-export const ONE_SHOT = new Set(["attack", "shoot", "hit", "die"]);
+export const ONE_SHOT = new Set(["attack", "shoot", "hit", "die", "hide-release"]); // F6: the drop's let-go, once
 /** Step 5 states (fang_village): 10 + k carrying load k, 20 + k working node k (k: 0 wood, 1 stone, 2 water, 3 berries). */
 export const CARRYING = 10, WORKING = 20;
 /** One unit row in the view: [uid, kind, x*10, y*10, angle (deg, ccw from east), state, hp%]. */
@@ -468,6 +468,7 @@ export const CLIP_FALLBACK: Record<string, string[]> = {
   attack: ["strike", "idle"], hit: ["idle"], guard: ["idle"],
   // step 6 vampire clips (art 6.1), wired by name: until the files land the existing fang-vampire clips stand in
   feed: ["idle"], "hide-drag": ["walk", "idle"], "hide-cover": ["idle"], sleep: ["idle"], burn: [],
+  "hide-drag-hold": ["hide-drag", "idle"], "hide-release": ["idle"], // F6: until the art lands
   ritual: ["feed", "idle"], // step 8: until the artist's clip lands the vampire stands still (no stand-in glow, ever)
   ...Object.fromEntries(LOADS.map((l) => [`carry_${l}`, ["carry", "walk", "run", "idle"]])),
 };
