@@ -581,6 +581,39 @@ export function dyeFor(kind: number, model: string, playerColour: string | undef
  *  fang-hero run 2.86 m/s at 3.0 (x1.05); fang-vampire run 4.94 m/s at 4.5 (x0.91). */
 export const CLIP_RATE: Record<string, number> = { "fang-hero:run": 3.0 / 2.86, "fang-vampire:run": 4.5 / 4.94 };
 export const clipRate = (model: string, clip: string) => CLIP_RATE[`${model}:${clip}`] ?? 1;
+
+/** Native ground speed (m/s at playback 1) of each moving clip, per body: the planted foot's median speed, measured
+ *  from the live game GLBs (2026-12-19; man walk 1.49 / run 3.06 against the artist's 1.45 / 3.0). The art updates
+ *  this table with a clip (F8's loaded walks, ~2.1 m/s: only these values change). A moving clip plays at the unit's
+ *  measured drawn speed / its native speed (strideRate), so the feet stay planted at any speed (owner 2026-12-19:
+ *  "all of the carrying animations seem to walk in place"). Clips not listed keep clipRate / the time factor. */
+const CARRIES = (v: number) => Object.fromEntries(["wood", "stone", "water", "berries"].map((l) => [`carry_${l}`, v]));
+export const CLIP_SPEED: Record<string, Record<string, number>> = {
+  "fang-worker": { walk: 1.49, run: 3.06, ...CARRIES(2.06), carry_meat: 2.27 },
+  "fang-worker-girl": { walk: 1.69, run: 1.87, ...CARRIES(1.16), carry_meat: 2.43 },
+  "fang-hero": { run: 2.86 },
+  "fang-vampire": { run: 4.94, "hide-drag": 1.0 },
+};
+/** Playback rate clamp; under `still` m/s a moving clip holds its pose (no stride on the spot); the speed is the drawn
+ *  position's, smoothed over `tau` s; a step over `jump` m/s (a teleport, a fresh row) is not a speed. */
+export const STRIDE = { min: 0.6, max: 1.6, still: 0.15, tau: 0.15, jump: 12 };
+/** The rate a moving clip plays at for a unit drawn moving `speed` m/s (wall clock): speed / native, clamped; 0 when
+ *  standing; null for a clip without a native speed (the caller keeps its fixed rate). */
+export function strideRate(model: string, clip: string, speed: number): number | null {
+  const n = CLIP_SPEED[model]?.[clip];
+  if (!n) return null;
+  if (speed < STRIDE.still) return 0;
+  return Math.min(STRIDE.max, Math.max(STRIDE.min, speed / n));
+}
+/** Updates a unit's smoothed drawn speed from its drawn position this frame (game metres); no allocation. */
+export function trackSpeed(o: { px: number; py: number; spd: number }, x: number, y: number, dt: number): number {
+  if (dt > 0 && Number.isFinite(o.px)) {
+    const v = Math.hypot(x - o.px, y - o.py) / dt;
+    if (v <= STRIDE.jump) o.spd += (v - o.spd) * Math.min(1, dt / STRIDE.tau);
+  }
+  o.px = x; o.py = y;
+  return o.spd;
+}
 /** The player colour a hero wears (sash, hat band: characterDye) by seat order; villagers wear the village's. */
 
 export const modelUrl = (name: string) => `/art/characters/game/${name}.glb`;

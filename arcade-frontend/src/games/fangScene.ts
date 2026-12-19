@@ -23,7 +23,7 @@ import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
-  STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
+  STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
@@ -152,6 +152,9 @@ interface Actor {
   model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: HideU | null; dye: string;
   /** F4: the chopper's draw offset from its server spot to its stand at a trunk (game metres, eased) */
   ox: number; oy: number;
+  /** the clip actually playing (a fallback when the model lacks the asked one); the drawn position last frame and the
+   *  smoothed drawn speed (m/s), which sets a moving clip's rate (strideRate) */
+  have: string; px: number; py: number; spd: number;
   /** vampires (art 6.2): the skin's scorch uniform on its own material copies, the smoke anchors, the burn layer */
   /** bodies (art 6.3): drained copies swapped in once compiled, the neck stain, how far it has sunk under a hide */
   body?: { u: DrainU; stain: THREE.Mesh; neck: THREE.Object3D; sunk: number; depth: number; swapped: boolean };
@@ -651,7 +654,7 @@ export class FangScene {
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
       const pools = this.groundMat?.userData.pools as GroundPools | undefined;
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
-      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0 };
+      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
       if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
         const bu: ScorchU = { uScorch: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>(), anchors: THREE.Object3D[] = [];
         const one = (x: THREE.Material) => {
@@ -762,21 +765,24 @@ export class FangScene {
     return this.actors.all.get(uid) ?? null;
   }
 
-  private play(a: Actor, name: string, rate = 1) {
-    const cur = a.clip ? a.mixer.existingAction(a.clips.get(a.clip)!) : null;
-    if (cur) cur.timeScale = rate;
-    if (a.clip === name) return;
-    const have = clipOrFallback((n) => a.clips.has(n), name);
-    const clip = have ? a.clips.get(have) : undefined;
-    if (!clip) return;
-    const prev = a.clip ? a.mixer.existingAction(a.clips.get(a.clip) ?? clip) : null;
-    const act = a.mixer.clipAction(clip);
-    act.reset();
-    act.timeScale = rate;
-    if (ONE_SHOT.has(name)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } // attack, shoot, hit, die: once
-    act.play();
-    if (prev && prev !== act) prev.crossFadeTo(act, 0.25, false);
-    a.clip = name;
+  /** Plays `name` (or its fallback) on a; `rate` is the fixed rate, `speed` the unit's drawn speed (m/s): a moving clip
+   *  with a native speed plays at strideRate instead (feet planted, no stride on the spot). */
+  private play(a: Actor, name: string, rate = 1, speed = -1) {
+    if (a.clip !== name) {
+      const have = clipOrFallback((n) => a.clips.has(n), name);
+      const clip = have ? a.clips.get(have) : undefined;
+      if (!clip) return;
+      const prev = a.have ? a.mixer.existingAction(a.clips.get(a.have) ?? clip) : null;
+      const act = a.mixer.clipAction(clip);
+      act.reset();
+      if (ONE_SHOT.has(name)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } // attack, shoot, hit, die: once
+      act.play();
+      if (prev && prev !== act) prev.crossFadeTo(act, 0.25, false);
+      a.clip = name;
+      a.have = have!;
+    }
+    const cur = a.have ? a.mixer.existingAction(a.clips.get(a.have)!) : null;
+    if (cur) cur.timeScale = speed >= 0 ? strideRate(a.model, a.have, speed) ?? rate : rate;
   }
 
   // ---------------------------------------------------------------------------------------------------- frame
@@ -845,7 +851,7 @@ export class FangScene {
       const lie = u.kind === KIND.vampire && u.state === STATE.sleeping ? sleepFacing(u.x, u.y, this.nests) : null;
       a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)); // asleep at its nest: head to the back of the mouth (art 6.5)
       const clip = clipFor(u.kind, u.state);
-      this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1));
+      this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1), trackSpeed(a, ux, uy, dt)); // stride follows the drawn speed
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
       if (a.burn) this.sunBurn(a, u.uid, viewer.burn?.get(u.uid) ?? null, dt);
       if (isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt);
