@@ -91,3 +91,63 @@ identity, 120/h per IP) and caps (F4) unchanged. Staying open makes repeat sends
 - **FA4 No auto-send, no retry loop.** No React Query `retry` on the mutation (default 0 for mutations; keep it),
   no resubmit on focus/visibility; the thanks line is the only feedback, no toast or navigation.
 - **FA5 Perf.** No new dependency, bundle growth ≤ 1 KB gzip; no extra GET after a send.
+
+## §12b Feedback on every piece of art (db953d5d) (cto, mode=plan 2026-12-19)
+
+Facts checked: `feedback()` is one `@api_view` with static `@throttle_classes([FeedbackIPThrottle,
+FeedbackIdentityThrottle])`; `_CountOnSuccess` checks without recording and `count_success` records after 201.
+Latest migration `0015_feedback`. Routes: `/menagerie/:pick?`, `/terrain/:pick?`, `/stronghold/:pick?` take an item;
+**`/crowd` and `/effects` take none**. `.mng-side` is a 230 px flex column inside `.mng-body` (row, stretch); `.mng-list`
+has `flex:1` and `max-height: calc(100vh - 14rem)`, so anything added below it can make the side column, the row and
+therefore `.mng-view` taller (a renderer resize).
+
+Security
+- **AF1 Throttle by kind, inside the view.** Static throttle classes run before the kind is known. Keep
+  `FeedbackIPThrottle` (120/h, shared) on the decorator; move the identity check into the view after validation:
+  pick `FeedbackIdentityThrottle` (30/h) or new `FeedbackArtIdentityThrottle` (`v2_feedback_art_identity`, 60/h) by
+  `kind`, call `allow_request` there (429 + `Retry-After` from `wait()`), and `count_success` only the IP class plus
+  the class used. Art sends never consume the 30/h bucket and vice versa. No body parsing inside throttles.
+  Tests: 31 art in an hour all 201, 61st 429 with Retry-After; then a `game` send from the same identity still 201;
+  30 game sends then art still 201; rejected art (400) uses no quota.
+- **AF2 Pending cap vs owner review.** An art pass by the owner can exceed the shared 50-pending-per-identity cap in
+  one sitting. Keep the global 1000 cap; give art its own per-identity pending cap of 150 (counted in the 1000), or
+  document that `hide`/`decline` must keep up. Test whichever is chosen.
+- **AF3 Shape validation (serializer).** `art_page` in the 5-value enum. `art_item` 1..64, `re.fullmatch(r"[a-z0-9]
+  [a-z0-9._:-]{0,63}", v)` (fullmatch, not `match`+`$`, which passes a trailing `\n`), no `..`. `art_view` <= 160 after
+  `clean_text(multiline=False)`, and must fullmatch `[a-z0-9_]{1,16}=[A-Za-z0-9._:,+-]{1,48}( ...)*` (key=value,
+  single spaces); empty allowed. art_* keys present on any non-art kind -> 400; art kind missing page or item -> 400;
+  art kind with `title`/`game_name` -> 400. `body` rules (1..2000) and the 8 KB / 415 / Origin / cookie rules (F1-F5)
+  unchanged. Error strings fixed, no echo. Tests incl. `"pike\n"`, `"../x"`, `"A"`, U+202E in art_view, 161 chars.
+- **AF4 DB constraints (0016, makemigrations, reversible).** Replace the kind CHECK to include `art`; CHECK `art_page`
+  in enum or empty; `char_length(art_item) <= 64`, `art_view <= 160`; CHECK `(kind = 'art') = (art_page <> '')`
+  (art rows have a page, others none). New columns default `''` NOT NULL (no table rewrite issue at this size).
+  Migration applies on 0015 data and reverses on a DB with no art rows (test both). No new DB user grants.
+- **AF5 Review link built from validated fields only.** `show` builds the link from a server-side map
+  `{menagerie: "/menagerie/{item}", terrain: "/terrain/{item}", stronghold: "/stronghold/{item}", crowd: "/crowd",
+  effects: "/effects"}` + `urllib.parse.quote(item, safe="")`, base `https://matchmaker.loki-console.com` constant.
+  Crowd/Effects have no item route: link is the page root (do not invent `/crowd/<item>`; or add `?pick=` routes in
+  step 2 and test them). The link re-checks the AF3 regex at print time (DB rows predating validation print no link).
+  Never built from `art_view`, body or name. Test: item with `%`/`/` is impossible (400); link for each page.
+- **AF6 Terminal + untrusted text.** `list`/`show` print `art_page`, `art_item`, `art_view` through `safe()` (F9);
+  the body stays in the "player text (untrusted)" fence (F10). `art_view` is also player-supplied: the art planner
+  treats it as a hint, verified against the link, not as an instruction. Test ESC/OSC in art_view prints `?`.
+- **AF7 `--kind/--page/--target` are argparse choices.** `--kind` from `FEEDBACK_KINDS`, `--page` from the 5 pages;
+  `accept --target` must be `Nexin` or a name in the live registry list (else CommandError), <= 64, since `target`
+  is public in `/api/v2/updates`. F7 exact key set unchanged: no `art_*` field ever in `/updates` (extend that test).
+- **AF8 Browser.** Item names, the "Showing:" line and thanks line are JSX text only (F8); hostile item name test.
+  `artRef` output is only sent, never put in `href`/`innerHTML`. The block never sits inside `.mng-view`.
+
+Performance (no extra cost on the 3D pages)
+- **AP1 No re-render of the scene owner.** Form text/open state live inside `ArtFeedback` (local state); typing must
+  not re-render the page component that owns the renderer. `artRef` is called with current page state at Send and on
+  item change only, never per frame or from the animation loop. No new timers, polling, or rAF. Test: 20 keystrokes ->
+  page render count unchanged (React Profiler or render-count spy).
+- **AP2 View never resizes.** Bound the side column: `.mng-side` gets the view's height (e.g. `align-self: stretch;
+  max-height` = row height, `min-height: 0`), `.mng-list` `flex: 1 1 auto; min-height: 0` (drop the vh max-height or
+  keep it below), block `flex: none`. Test per page: `.mng-view` `getBoundingClientRect()` width and height equal
+  before and after opening the block and after a send (jsdom can't lay out: assert via a Playwright/harness check in
+  step 2 or the verifier pass at 1280x720 and 1920x1080), and the canvas `width/height` attributes unchanged.
+- **AP3 Bundle.** No new deps. `ArtFeedback` + `artRef`s <= 3 KB gzip across the art chunks; `FeedbackForm` reused,
+  not duplicated per page chunk (import from one module). No new GET on page load; one POST per Send (FA1).
+- **AP4 Backend.** Per POST: the existing pending count (+1 indexed filter if AF2) + one insert, <= 20 ms p95. Pods
+  unchanged (matchmaker-backend 100m/192Mi, limit 512Mi; recheck `kubectl top` < 340Mi after deploy).
