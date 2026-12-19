@@ -113,7 +113,9 @@ export function skinnedFigure(sack = false): { root: THREE.Group; clips: THREE.A
 
 /** The skinned figure baked into a static dragged pose (A2 frame: the grip at the origin, +X toward the feet, the
  *  trunk 35 deg up toward the grip, arms straight over the head): `rig.dragged`'s mesh for the pose-blend tests. */
-export function bakedDrag(): THREE.Mesh {
+/** `thick` > 1: the trunk baked that much thicker than the skin can be (about its spine), as the real worker's bake
+ *  sags onto the ground under his back (round 3: fitted to it, the skin floated over the ground). */
+export function bakedDrag(thick = 1): THREE.Mesh {
   const { root } = skinnedFigure()
   const get = (n: string) => root.getObjectByName(`mixamorig${n}`)!
   const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1)
@@ -125,7 +127,17 @@ export function bakedDrag(): THREE.Mesh {
   const grip = get('LeftHand').getWorldPosition(new THREE.Vector3()).add(get('RightHand').getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5)
   const mesh = root.children.find((c) => (c as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh
   const p = mesh.geometry.getAttribute('position'), out: number[] = [], v = new THREE.Vector3()
-  for (let i = 0; i < p.count; i++) { mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).sub(grip); out.push(v.x, v.y, v.z) }
+  const si = mesh.geometry.getAttribute('skinIndex'), bones = mesh.skeleton.bones, ax = new THREE.Vector3(), o = new THREE.Vector3()
+  for (let i = 0; i < p.count; i++) {
+    mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld)
+    const b = bones[si.getX(i)]
+    if (thick !== 1 && /(Hips|Spine\d?)$/.test(b.name)) { // out from the bone's axis
+      b.getWorldPosition(o); ax.set(0, 1, 0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()))
+      const d = v.clone().sub(o), along = ax.clone().multiplyScalar(d.dot(ax))
+      v.copy(o).add(along).addScaledVector(d.sub(along), thick)
+    }
+    v.sub(grip); out.push(v.x, v.y, v.z)
+  }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3))
   g.setIndex([...mesh.geometry.getIndex()!.array])
@@ -135,9 +147,9 @@ export function bakedDrag(): THREE.Mesh {
 }
 
 /** A rig whose lying body is the skinned figure and whose dragged pose is bakedDrag (its skeleton fits it). */
-export function makeSkinnedRig(extra: Record<string, string> = {}): VictimRig {
+export function makeSkinnedRig(extra: Record<string, string> = {}, thick = 1): VictimRig {
   const Rig = VictimRig as unknown as new (s: THREE.Object3D, c: THREE.AnimationClip[], spec: unknown, d?: THREE.Object3D) => VictimRig
   const { root, clips } = skinnedFigure()
   const box = new THREE.Box3().setFromObject(root, true) // its own height: scaled by 1, as the dragged pose was baked
-  return new Rig(root, clips, { model: 'fang-worker', height: box.max.y - box.min.y, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra } }, bakedDrag())
+  return new Rig(root, clips, { model: 'fang-worker', height: box.max.y - box.min.y, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra } }, bakedDrag(thick))
 }

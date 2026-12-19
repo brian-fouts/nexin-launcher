@@ -136,6 +136,11 @@ const gap = (v: VictimRig, skinNow: Float32Array) => nearGap(skinNow, dragSkin(v
 const STEP = 0.12
 /** the fitted skeleton's surface to the dragged mesh's (RMS m, with one frame of his hands' motion): the swap of meshes is not seen */
 const FIT_GAP = 0.04
+/** round 3: the blend keeps the body's lowest point on the ground, so at the hand-over it sits on the dragged mesh's
+ *  lowest point rather than where the fit put it (the bent knee fits ~5 cm off here): a little more surface gap */
+const FIT_GAP_GROUND = 0.05
+/** round 3: on top of the turn, the hold on the ground lowers the body up to ~10 cm over the blend */
+const STEP_GROUND = 0.14
 
 /** Drag body, then Drop body on the real let-go: the body lying where he let go. */
 function letGo(skinned = false) {
@@ -174,7 +179,7 @@ describe('Drag body again on a let-go body: the grab (it jumped 1.5 m into his h
       expect(v.swapShare - lastShare).toBeLessThanOrEqual(1 / 60 / SWAP_S * 1.6) // a blend, never one frame
       lastShare = v.swapShare
       opaqueOne(v)
-      if (bodyOf(v).visible) { const now = skin(v); if (last) expect(moved(last, now), `t ${t.toFixed(2)}`).toBeLessThan(STEP); last = now }
+      if (bodyOf(v).visible) { const now = skin(v); if (last) expect(moved(last, now), `t ${t.toFixed(2)}`).toBeLessThan(STEP_GROUND); last = now }
       else if (firstDrag === Infinity) firstDrag = gap(v, last!) // the dragged mesh takes over where the skinned body is
       if (t > grabAt + SWAP_S + 0.05) break
     }
@@ -218,7 +223,7 @@ describe('Drag body again on a let-go body: the grab (it jumped 1.5 m into his h
     }
     expect(sawMid).toBe(true)
     expect(firstGap).toBeGreaterThanOrEqual(0)
-    expect(firstGap).toBeLessThan(FIT_GAP)
+    expect(firstGap).toBeLessThan(FIT_GAP_GROUND)
     expect(arms[0]).toBeGreaterThan(0.9) // over its head as he held it
     expect(arms[arms.length - 1]).toBe(0)
     for (let i = 1; i < arms.length; i++) expect(arms[i]).toBeLessThanOrEqual(arms[i - 1] + 1e-9)

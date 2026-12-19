@@ -73,6 +73,26 @@ const SAMPLES = 24
 
 /** The dragged pose's underside: the lower convex hull of its outline seen from the side (local x, y pairs, by x).
  *  Pitched by any angle under 90 degrees its lowest point is one of these, exactly (round 2: binned, it was 5 mm out). */
+/** Bones whose vertices are not floor points: the arms (they ease on their own) and anything on them. */
+const ARMISH = /(Shoulder|Arm|ForeArm|Hand|Thumb|Index|Middle|Ring|Pinky)\d*$/
+/** A sample (about `n`) of a skinned body's vertices that no arm moves: the points it lies on. */
+export function floorPoints(root: THREE.Object3D, n = 700): { mesh: THREE.SkinnedMesh; idx: Int32Array } | null {
+  let mesh: THREE.SkinnedMesh | undefined
+  root.traverse((o) => { if (!mesh && (o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh })
+  if (!mesh) return null
+  const g = mesh.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), count = g.getAttribute('position').count
+  const ok: number[] = [], bones = mesh.skeleton.bones
+  // a bone on an arm: an arm bone or below one (a soldier's weapon bones in its hands, shrunk, still follow them)
+  const armed = bones.map((b) => { for (let o: THREE.Object3D | null = b; o; o = o.parent) if (ARMISH.test(o.name)) return true; return false })
+  for (let i = 0; i < count; i++) { // none an arm moves at all (the shoulders too: they dip as the arms ease down)
+    let arm = false
+    for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0 && armed[si.getComponent(i, k)]) arm = true
+    if (!arm) ok.push(i)
+  }
+  const step = Math.max(1, Math.floor(ok.length / n))
+  return { mesh, idx: Int32Array.from(ok.filter((_, k) => k % step === 0)) }
+}
+
 export function underside(geo: THREE.BufferGeometry): Float32Array {
   const p = geo.getAttribute('position'), pts: [number, number][] = []
   for (let i = 0; i < p.count; i++) pts.push([p.getX(i), p.getY(i)])
@@ -173,7 +193,7 @@ export class VictimRig {
   private t = 0
   private len = 1
   private fed = 0
-  private s = { a: V(), b: V(), c: V(), n: V(), g: V(), c2: V(), r: V() }
+  private s = { a: V(), b: V(), c: V(), n: V(), g: V(), c2: V(), r: V(), lo: V() }
   private base = V() // where a feed / cover body lies
 
   /** The dragged pose (F6 A2): its origin is the grip, +X toward the feet. */
@@ -213,6 +233,10 @@ export class VictimRig {
   private fit: DragFit | null = null
   /** the bones are blended this frame (put back to lying before the next) */
   private blended = false
+  /** The skinned body's points that rest on the ground (a sample of its trunk, head and legs; the arms, easing up
+   *  or down on their own, left out): kept on it through the blend. */
+  private dragMesh: THREE.Mesh | null = null
+  private floor: { mesh: THREE.SkinnedMesh; idx: Int32Array } | null = null
   /** The lying body's upper arms: along its sides (`a`) and over its head as the drag holds them (`o`), and the ease
    *  between (u 0 = along, 1 = over the head). */
   private arms = { a: [new THREE.Quaternion(), new THREE.Quaternion()], o: [new THREE.Quaternion(), new THREE.Quaternion()], t: Infinity, dur: 1, delay: 0, from: 0, to: 0, ok: false }
@@ -240,6 +264,7 @@ export class VictimRig {
       let mesh: THREE.Mesh | undefined
       drag.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh })
       if (mesh) {
+        this.dragMesh = mesh
         const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld)
         this.dragMeasure = dragPose(geo)
         geo.computeBoundingBox(); geo.boundingBox!.getCenter(this.dragMid)
@@ -282,6 +307,7 @@ export class VictimRig {
     const fit = fitDragPose(scene, geo, init)
     this.fitInfo = { rms: fit?.rms ?? Infinity, core: fit?.core ?? Infinity, within: fit?.within ?? 0, ms: performance.now() - t0, perBone: fit?.perBone ?? {} }
     this.fit = fit && fit.core <= FIT_MAX_CORE ? fit : null
+    if (this.fit) this.floor = floorPoints(scene)
     this.pose()
     this.arms.ok = false; this.arms.t = Infinity
     scene.updateMatrixWorld(true)
@@ -639,6 +665,7 @@ export class VictimRig {
     const s = this.swapShare
     this.lyingPose()
     this.object.updateMatrixWorld(true)
+    const low0 = this.lowest() // the lying pose's lowest point: where it rests on the ground
     const hips = f.bones[0], B = this.bl
     hips.matrixWorld.decompose(B.pL, B.qL, B.sL)
     B.m.multiplyMatrices(this.dragBody.matrixWorld, f.hips).decompose(B.pD, B.qD, B.sD)
@@ -647,7 +674,35 @@ export class VictimRig {
     B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv.copy(hips.parent!.matrixWorld).invert())
     B.m.decompose(hips.position, hips.quaternion, B.sD)
     this.body.updateMatrixWorld(true)
+    // the dragged bake is thicker than the skin can bend to (its back sags onto the ground): fitted to its top, the
+    // skin floated 15-25 cm over the ground (round 3). Its lowest point stays on the ground the whole way instead.
+    // from where the dragged mesh's lowest point is (at the hand-over) to where the lying pose's is: no jump at either end
+    const dy = s * this.dragLowest() + (1 - s) * low0 - this.lowest()
+    if (Math.abs(dy) > 1e-5) {
+      B.pL.y += dy
+      B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv)
+      B.m.decompose(hips.position, hips.quaternion, B.sD)
+      this.body.updateMatrixWorld(true)
+    }
     this.blended = true
+  }
+  /** The dragged mesh's lowest point now (world y). No allocation. */
+  private dragLowest(): number {
+    const m = this.dragMesh
+    if (!m) return this.base.y
+    m.updateWorldMatrix(true, false)
+    const a = m.geometry.getAttribute('position'), p = this.s.lo
+    let lo = Infinity
+    for (let i = 0; i < a.count; i++) lo = Math.min(lo, p.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).y)
+    return lo
+  }
+  /** The lowest of the floor points now (world y; matrices up to date). No allocation. */
+  private lowest(): number {
+    const f = this.floor
+    if (!f) return 0
+    let lo = Infinity
+    for (let k = 0; k < f.idx.length; k++) lo = Math.min(lo, f.mesh.getVertexPosition(f.idx[k], this.s.lo).applyMatrix4(f.mesh.matrixWorld).y)
+    return lo
   }
   private bl = { m: new THREE.Matrix4(), inv: new THREE.Matrix4(), pL: V(), qL: new THREE.Quaternion(), sL: V(), pD: V(), qD: new THREE.Quaternion(), sD: V() }
 
