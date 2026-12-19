@@ -5598,3 +5598,16 @@ home house has the same rim. The palette swaps bone for rust `#8a5a3a`. The sele
 - New art step (small): the in-game axe soldier's blade is still grey and cloth-like. Give the axe head the
   portrait's look: dark iron, roughness about 0.45, metalness about 0.8, and a thin bright edge on the bit. Change
   nothing else on the soldier. Then do a motion check on attack and idle from the game camera.
+
+### 14.1 Portrait frames (artist, 2026-12-19)
+- Baked by `arcade-frontend/tools/fang-portrait-bake` from the pinned art image's fang-worker, fang-worker-girl and
+  fang-soldier, untouched (no dye; the soldier's weapon shown by its prop bone, as setWeapon does). Six 128 px frames
+  in a column beside the Build atlas's cells (atlas 768 x 960): the five asked for plus `portrait-soldier-sword`,
+  since the game also has sword soldiers and portraitFrame looks it up.
+- Light: warm key upper left, two cool moon rims behind, low fill; dark iron `#1d1b19` with a faint vignette.
+- Workers stand in idle, three-quarter front: the man reads by his bald head and beard, the girl by her big hair and
+  red headband.
+- Soldiers stand in a picked moment of their own clips so the tip shows beside the face: bow `idle_bow` 5.6 s, sword
+  `guard_sword` 1.0 s, axe `attack_axe` 0.47 s (mirrored view), pike `attack_pike` 1.0 s (mirrored, 20 degrees).
+  The pike is 3.4 m: upright, no bust takes its head, so his frame is wider (knees up).
+- Re-run the portrait bake after any Build atlas re-bake: the Build bake writes only its own cells.
