@@ -62,6 +62,9 @@ FIGHT_RANGE = RIVER_W + BANK // 2
 # HOOK_R 13 -> 18 (3b): a slow hook is easier to dodge; the bigger hook pays some of that back
 HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = HOOK_SPEED_BASE, HOOK_LENGTH[0], 18, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
+# Feedback dd3e3793 (fb 2026-12-19 b step 13): a Backhook catch of a teammate an enemy damaged in the last DENY_WINDOW s
+# who has no more HP than the Backhook's chomp would take is a deny (a team-kill: no gold, kill or level for anyone)
+DENY_WINDOW = 3.0
 MAX_CHONK = 6
 # owner 2026-12-11: "invincible for 5 seconds after spawning or until taking a non-shop action"
 RESPAWN, SHIELD = 3.0, 5.0
@@ -178,7 +181,7 @@ ITEMS = {
     },
     "backhook": {
         "name": "Backhook", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
-        "text": "Your empty returning hook catches the first chonk it touches: an enemy is chomped at the catch and dragged (no hook damage), a teammate is rescued.",
+        "text": "Your empty returning hook grabs the first chonk on its way back: an enemy is chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead.",
         "params": {"hook_dmg": 0.0, "headshot": False, "rescues": True, "per_throw": 1},
     },
     "bouncy": {
@@ -814,6 +817,7 @@ class Chonk:
         self.item_spent = 0
         self.hit_t, self.hit_by = -99.0, None  # last enemy hook hit (bots' Wall rule)
         self.hit_dir = (0.0, 0.0)  # where that hook came from (unit vector, -its velocity): all a player sees of it (C37)
+        self.harm_t = -99.0  # last damage of any kind from an enemy (hook, chomp, bleed, mine, Giant's Arm): the deny
         self.shown_until = -99.0  # Q4: the enemy sees round this chonk until then (its hook just left the fog)
 
     @property
@@ -1368,6 +1372,7 @@ class Game(BaseGame):
         c.hp, c.alive, c.shield, c.dragged_by = c.max_hp, True, SHIELD, None
         c.life_hits = 0
         c.last_dbl = False
+        c.harm_t = -99.0
         c.ai["path"] = []
         c.ai["idle"] = None  # bots pick their after-spawn idle on their first shielded tick (G4)
 
@@ -1866,8 +1871,20 @@ class Game(BaseGame):
         d = math.hypot(vx, vy)
         return (-vx / d, -vy / d) if d > 1e-9 else (0.0, 0.0)
 
+    def may_deny(self, o, v):
+        """Step 13 (dd3e3793): o's Backhook catch of teammate v denies them when an enemy damaged v in the last
+        DENY_WINDOW s and v has no more HP than the chomp o's Backhook would deal (hit_damage: o's damage, v's armor).
+        Never a shielded chonk. Server state only, the same rule for bots."""
+        return (v.team == o.team and v.alive and v.shield <= 0 and self.t - v.harm_t <= DENY_WINDOW + 1e-9
+                and v.hp <= self.hit_damage(CHOMP_DMG, o, v))
+
     def _backhook_take(self, h, o, hit):
-        """Enemy = drag + chomp (and bleed) at the catch, no hook damage, no headshot; teammate = rescue drag."""
+        """Enemy = drag + chomp (and bleed) at the catch, no hook damage, no headshot; teammate = rescue drag, or a
+        deny (may_deny): their death through _credit's team-kill path, the hook flies on home empty."""
+        if self.may_deny(o, hit):
+            h["caught"] = True
+            self._credit(o, hit, "deny")
+            return
         h["cargo"], h["caught"] = hit.pid, True
         hit.dragged_by, hit.grapple = o.pid, None
         self._start_drag(h, o)
@@ -2223,6 +2240,7 @@ class Game(BaseGame):
             dmg = min(bl["cap"], bl["per_100"] * h.get("left", 0.0) / 100.0)
             h["bled"] = dmg
             v.hp -= dmg
+            v.harm_t = self.t
             if v.hp <= 1e-9:
                 self._credit(o, v, "bleed")
         self.emit("chomp", x=x, y=y, n=round(hp0 - max(0.0, v.hp)))
@@ -2308,6 +2326,8 @@ class Game(BaseGame):
         """`raw` before upgrades and armor; a headshot kills outright (ignores health and armor)."""
         if not v.alive or v.shield > 0:  # C12: one guard, so every damage source respects the spawn shield
             return
+        if att.team != v.team:
+            v.harm_t = self.t  # step 13: any enemy damage opens the deny window (hit_t stays the hook-only stamp)
         v.hp = 0 if how == "headshot" else v.hp - self.hit_damage(raw, att, v)
         if v.hp <= 1e-9:
             self._credit(att, v, how, assist)
@@ -2330,8 +2350,9 @@ class Game(BaseGame):
         v.kx = v.ky = v.mx = v.my = 0.0
         if att.team == v.team:
             v.team_killed += 1
-            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how, tk=1,
-                      tip=f"Killed by your teammate {att.name}")
+            tip = (f"Denied by {att.name}: an enemy had just hit you and you were nearly dead, so they get no gold for you."
+                   if how == "deny" else f"Killed by your teammate {att.name}")
+            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how, tk=1, tip=tip)
             return
         att.kills += 1
         att.level = min(MAX_CHONK, att.level + 1)

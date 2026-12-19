@@ -1,6 +1,6 @@
 import { catchTexts } from "./chonkCatchLogic";
 import { setChainReflector } from "./chonkChainPath";
-import { hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
+import { denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
 import { CHONK_SFX } from "./chonkSounds";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
@@ -318,6 +318,8 @@ export default function chonk(c: GameCtx): GameClient {
           const tk = teamKillLine(e); // D3: a team-kill: one feed line for everyone, never the killer's level-up
           const kt = tk ? null : killToast(e, myId);
           if (tk) shell.log(tk, e.vid === myId ? "warn" : "normal");
+          const deny = denyTipLine(e, myId); // step 13: the denied player's death tip, in the HUD log
+          if (deny) shell.log(deny, "warn");
           if (kt) shell.log(kt.text, e.vid === myId ? "warn" : "good"); // yours: brass; your death: rust (the log rate-caps bursts)
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {

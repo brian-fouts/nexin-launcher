@@ -1,6 +1,7 @@
 """Chonk Sticks feedback 2026-12-19 (b), steps 11-13 (docs/arcade/chonk-sticks-brief-fb1219b.md).
 Step 11 (fe4fb26a): snacks first at 30 s, then one a minute, one at a time; bots aim snack throws with an error like
-a player's (BOT_SNACK_ERR). Step 12 (f086372b): all of a catch's damage (hook, chomp, bleed) lands at the catch.
+a player's (BOT_SNACK_ERR). Step 12 (f086372b): all of a catch's damage (hook, chomp, bleed) lands at the catch. Step 13 (dd3e3793): a Backhook
+catch of a nearly dead, just-hit teammate is a deny.
 Math only (formulas and quadrature) plus single scripted throws, no simulation."""
 import math
 import random
@@ -297,3 +298,133 @@ def test_a_double_snack_catch_kill_names_the_snack_and_a_headshot_tip_names_the_
     assert not b.alive and kill["tip"].startswith("Double-snack catch by A")
     assert "a save stops the pull, not the damage" in g.death_tip(a, b, "headshot")
     assert "right away" in ch.ITEMS["bloodletter"]["text"] and "at the catch" in ch.ITEMS["backhook"]["text"]
+
+
+# ================================================================== step 13: Backhook denies
+def trio():
+    """a (Backhook) and its teammate c on the left bank, enemy b on the right; a's hook on its way home, empty."""
+    g = game(3, n=3)
+    g.limit = 99
+    a, b, c = g.chonks["a"], g.chonks["b"], g.chonks["c"]
+    assert a.team == c.team != b.team
+    sx, sy, sw, sh = ch.SHOPS[a.team]
+    a.x, a.y = sx + sw + a.r + 2, sy + sh / 2
+    a.gold += ch.ITEMS["backhook"]["price"]
+    assert g.buy_item(a.pid, "backhook")
+    a.x, a.y = 300.0, 150.0
+    b.x, b.y = ch.W - 30, 40
+    c.x, c.y = 30, 500
+    a.cd = 0
+    g.command(a.pid, {"ax": 1500, "ay": 150, "act": "hook"})
+    g.step(DT)
+    h = next(h for h in g.hooks if h["o"] == a.pid)
+    while h["out"] < 400:
+        g.step(DT)
+    return g, a, b, c, h
+
+
+def state(g):
+    return {p: (x.gold - x.earned["passive"], x.kills, x.level) for p, x in g.chonks.items()}, dict(g.score)
+
+
+def run_home(g, a, c, h):
+    c.x, c.y = a.x + 200, a.y  # steps into the hook's way home
+    events = []
+    while h in g.hooks:
+        g.step(DT)
+        events += g.fx
+        g.fx.clear()
+    return events
+
+
+@pytest.mark.parametrize("source", ("hook", "chomp", "bleed", "mine", "arm"))
+def test_every_kind_of_enemy_damage_stamps_harm_t_and_only_hooks_stamp_hit_t(source, monkeypatch):
+    g, a, b, c, h = trio()
+    g.t += 10.0
+    c.hit_t = -99.0
+    if source == "hook":
+        hb = {"o": b.pid, "x": c.x, "y": c.y, "vx": -1.0, "vy": 0.0, "out": 100.0, "dbl": False, "nb": 0}
+        g._plain_hit(hb, b, c)
+    elif source == "bleed":
+        b.mods["bloodletter"] = ch.ITEMS["bloodletter"]["params"]
+        monkeypatch.setattr(g, "_damage", lambda *a, **k: None)  # the bleed alone
+        g._catch({"left": 1000.0}, b, c, hook=False)
+    else:
+        g._damage(b, c, 5, how=source)
+    assert c.harm_t == g.t and c.hp < ch.HP
+    assert (c.hit_t == g.t) == (source == "hook")  # the bots' Wall rule reads hook hits only
+    hp = c.hp
+    g.t += 1.0
+    g._damage(a, c, 5, how="hook")  # a teammate's damage never opens the window
+    assert c.harm_t == g.t - 1.0 and c.hp < hp
+
+
+def test_a_low_recently_hit_teammate_is_denied_and_nobody_gains():
+    g, a, b, c, h = trio()
+    g._damage(b, c, 1, how="mine")
+    c.hp = g.hit_damage(ch.CHOMP_DMG, a, c)
+    before, score = state(g)
+    deaths, team_killed = c.deaths, c.team_killed
+    events = run_home(g, a, c, h)
+    assert not c.alive and c.deaths == deaths + 1 and c.team_killed == team_killed + 1
+    after, score2 = state(g)
+    assert score2 == score
+    for p in ("a", "b"):
+        assert after[p] == pytest.approx(before[p])  # no gold, kill or level for anyone
+    assert after["c"][2] == max(0, before["c"][2] - 1)
+    kill = [e for e in events if e["k"] == "kill"]
+    assert len(kill) == 1 and kill[0]["how"] == "deny" and kill[0]["tk"] == 1 and kill[0]["by"] == "A"
+    assert kill[0]["tip"] == ("Denied by A: an enemy had just hit you and you were nearly dead, so they get no gold "
+                              "for you.")
+    assert h.get("cargo") is None and not [e for e in events if e["k"] == "backhook"]
+
+
+@pytest.mark.parametrize("case", ("one_above", "too_long_ago", "shielded", "full_hp"))
+def test_otherwise_a_teammate_is_rescued(case):
+    g, a, b, c, h = trio()
+    g._damage(b, c, 1, how="hook")
+    c.hp = g.hit_damage(ch.CHOMP_DMG, a, c)
+    if case == "one_above":
+        c.hp += 1
+    elif case == "too_long_ago":
+        pass  # set every tick below: the last enemy damage 3.01 s before the catch
+    elif case == "shielded":
+        c.shield = 2.0
+    else:
+        c.hp = c.max_hp
+    hp = c.hp
+    c.x, c.y = a.x + 200, a.y
+    for _ in range(300):
+        if case == "too_long_ago":
+            c.harm_t = g.t + DT - 3.01  # step() moves the clock by DT before the hooks fly
+        g.step(DT)
+        if h.get("cargo") == c.pid or h not in g.hooks:
+            break
+    assert c.alive and h["cargo"] == c.pid and c.hp == hp  # the rescue drag, no damage
+
+
+def test_the_deny_threshold_follows_damage_and_armor_and_bots_use_the_same_rule():
+    g, a, b, c, h = trio()
+    g._damage(b, c, 1, how="hook")
+    for dmg, armor, want in ((0, 0, 30.0), (0, 20, 19.0), (20, 0, 45.0)):
+        a.up["damage"], c.up["armor"] = dmg, armor
+        assert g.hit_damage(ch.CHOMP_DMG, a, c) == pytest.approx(want)
+        c.hp = want
+        assert g.may_deny(a, c)
+        c.hp = want + 1
+        assert not g.may_deny(a, c)
+    c.hp = 10.0
+    c.harm_t = g.t - ch.DENY_WINDOW
+    assert g.may_deny(a, c)
+    c.harm_t = g.t - 3.01
+    assert not g.may_deny(a, c)
+    assert not g.may_deny(a, b)  # never an enemy
+    c.harm_t = g.t
+    g.bots.add(a.pid)  # a bot's Backhook: the same server rule at the catch
+    g._backhook_take(h, a, c)
+    assert not c.alive and a.kills == 0
+
+
+def test_backhook_shop_line_names_the_deny():
+    t = ch.ITEMS["backhook"]["text"]
+    assert "denied if an enemy just hit them" in t and len(t.encode()) <= 200

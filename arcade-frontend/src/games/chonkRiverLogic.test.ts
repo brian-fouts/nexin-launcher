@@ -1,7 +1,7 @@
 // Step 4 client follow-up: hooktip teach line, team-kill feed line, every river snack drifting (chonkRiverLogic.ts).
 import { describe, expect, it } from "vitest";
 import src from "./chonk.ts?raw";
-import { hookTipLine, riverSnacks, snacksOf, teamKillLine } from "./chonkRiverLogic";
+import { denyTipLine, hookTipLine, riverSnacks, snacksOf, teamKillLine } from "./chonkRiverLogic";
 
 describe("D2: the hooktip event goes into the HUD log as a teach line", () => {
   it("mine: its text; someone else's or empty: nothing", () => {
@@ -23,6 +23,23 @@ describe("D3: a team-kill is a feed line, not the killer's level-up toast", () =
   it("chonk.ts skips killToast (the level-up) when the kill is a team-kill and logs the line", () => {
     expect(src).toMatch(/const kt = tk \? null : killToast\(e, myId\)/);
     expect(src).toMatch(/if \(tk\) shell\.log\(tk,/);
+  });
+});
+
+describe("fb 2026-12-19 b step 13: a Backhook deny", () => {
+  const e = { tk: 1, how: "deny", by: "Grub", v: "Mog", vid: "m",
+    tip: "Denied by Grub: an enemy had just hit you and you were nearly dead, so they get no gold for you." };
+  it("the feed reads '<by> denied <v>' for everyone", () => {
+    expect(teamKillLine(e)).toBe("Grub denied Mog");
+  });
+  it("only the denied player gets the death tip; a plain team-kill gives none", () => {
+    expect(denyTipLine(e, "m")).toBe(e.tip);
+    expect(denyTipLine(e, "g")).toBeNull();
+    expect(denyTipLine(e, undefined)).toBeNull();
+    expect(denyTipLine({ ...e, how: "hook" }, "m")).toBeNull();
+  });
+  it("chonk.ts puts the tip in the HUD log (never over the play view)", () => {
+    expect(src).toMatch(/const deny = denyTipLine\(e, myId\);[^\n]*\n\s*if \(deny\) shell\.log\(deny, "warn"\)/);
   });
 });
 
