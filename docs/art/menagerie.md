@@ -2624,3 +2624,17 @@ its volume through the chop, and the villager's off hand never passes through th
   into the trunk; every villager chops wood and mines stone with both hands on the haft; still flagged.
 - `fang-worker-girl` Fill bucket: the back of the dress never goes into the ground, seen from side and behind;
   still flagged. Same in Of Fire and Fang.
+
+### Built: step 1, archer's arrow (game-dev, 2026-12-19)
+- Cause (T1: measured the live `archer.glb` hand bones in Node with `scripts/art-pose.mjs`, < 1 min, no browser):
+  hand bones are in both LODs and the arrow was made; but the gap rule loosed at ~4.45 s, after the hands had
+  dropped (a level shot from ~1 m, ~20 m away), the full draw passed at 9x (~0.13 s), and at heading 0 the landing
+  spot is behind the Menagerie camera.
+- Now: release at 3.95 s (end of the full draw, held from 2.8 s); warp `ARCHER_WARP` holds the draw ~0.89 s real
+  time; a shot is ~1.89 s (was ~0.97 s, +0.92 s, A5); flight speed 42 m/s and gravity 9.8 unchanged; the arrow
+  leaves ~1.6 m high, ~9 deg down, and sticks ~8.5 m ahead. The archer stands at heading -2.4 rad (her back three
+  quarters to the camera) so it lands in view at aspect 0.55-2.2 (test).
+- A1 shared arrow parts (both `arrowProp.ts` copies identical); A2 max 4 arrows, the next Shoot/Volley clears them
+  (no timed removal); A3 in-place fx compaction and scratch vectors, zero constructor calls per steady frame
+  (counted test `menagerieArrowAlloc.test.ts`). Feathers checked in a close shot: grey-brown, barred, no red,
+  ~9 mm tall, unchanged size.
