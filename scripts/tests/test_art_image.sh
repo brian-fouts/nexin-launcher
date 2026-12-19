@@ -341,6 +341,21 @@ node "$FX" "$T/fx/pose-apart-liedown-crouch" pose-apart-liedown-crouch fang-vamp
 check "pose: hands clasped through the lie-down crouch (1.3-1.7 s) fail" 1 "$code"
 has "pose: ...named on lie-down" "x pose-hands-apart: lie-down: the hands cross on " "$out"
 # owner 2026-12-19, the claw rake: "does weird things with his head and feet" (headSteady, feetFixed, gated)
+# feedback 2026-12-19 step 5 (brief 12.2): open claw (handOpen), seamless held loops (loopSeam), no foot slide at DRAG_SPEED (footSlide)
+node "$FX" "$T/fx/pose-rake-open" pose-rake-open fang-vampire; out=$(node "$CHECK" --clip-pose fang-vampire "$T/fx/pose-rake-open"); code=$?
+check "pose gate: an open claw rake, seamless loops and a drag matched to DRAG_SPEED pass" 0 "$code"
+node "$FX" "$T/fx/pose-rake-fist" pose-rake-fist fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-rake-fist"); code=$?
+check "pose gate: a rake with a closed fist fails" 1 "$code"
+has "pose: ...named with the finger and angle" "x pose-hand-open: attack: Right Index joint 1 bends 80 deg" "$out"
+node "$FX" "$T/fx/pose-loop-seam" pose-loop-seam fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-loop-seam"); code=$?
+check "pose gate: a feed loop that ends 10 deg off its start fails" 1 "$code"
+has "pose: ...named with the joint" "x pose-loop-seam: feed: last frame 10.0 deg off the first at Head" "$out"
+node "$FX" "$T/fx/pose-loop-dup" pose-loop-dup fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-loop-dup"); code=$?
+check "pose gate: a drag loop with a duplicated first frame fails" 1 "$code"
+has "pose: ...as a stall at the join" "x pose-loop-seam: hide-drag: the loop stalls at the join: LeftFoot moves" "$out"
+node "$FX" "$T/fx/pose-loop-slide" pose-loop-slide fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-loop-slide"); code=$?
+check "pose gate: a drag stride slower than DRAG_SPEED fails" 1 "$code"
+has "pose: ...with the slide and the speed it read" "x pose-foot-slide: hide-drag: left foot slides 20.00 cm while planted at 1 m/s" "$out"
 node "$FX" "$T/fx/pose-rake-head" pose-rake-head fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-rake-head"); code=$?
 check "pose gate: a rake whose head whips 40 deg fails" 1 "$code"
 has "pose: ...named with the angle" "x pose-head-steady: attack: the head turns 39 deg off its start aim" "$out"

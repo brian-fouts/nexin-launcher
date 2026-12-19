@@ -421,9 +421,10 @@ function timed(b: Body, loops: boolean) {
 }
 
 describe('held states (feedback 2026-12-19 c11f1f2e / ce5f1713, cto FB6 / FB7)', () => {
-  it('the fixture\'s clip lengths are the vampire\'s clips (feed ~1.07 s)', () => {
+  it('the fixture\'s clip lengths are the vampire\'s clips (feed a 2.2-3.3 s drinking loop, art brief 12.2)', () => {
     expect(Object.keys(SECONDS)).toEqual(expect.arrayContaining(CLIPS['fang-vampire']))
-    expect(SECONDS.feed).toBeGreaterThan(0.5)
+    expect(SECONDS.feed).toBeGreaterThanOrEqual(2.2)
+    expect(SECONDS.feed).toBeLessThanOrEqual(3.3)
   })
   for (const loops of [true, false]) {
     const how = loops ? 'a body that loops' : 'a body that replays'

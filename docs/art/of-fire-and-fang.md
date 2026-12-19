@@ -5185,6 +5185,20 @@ gates stay).
 - The F6 look stays: bent over the body, arms out to the wrists, a push and a shoulder tug each step, wings folded
   and swaying, never through the arms or the victim.
 
+**Built (step 5, artist, 2026-12-19).** Re-keyed from the clips' own poses (no new source; a one-off
+artist re-key of both LODs; idle/walk/run untouched, so `fang-vampire-s3` is unchanged).
+- `attack`: right hand an open, fanned claw (12-15 deg apart, thumb out), 22-30 deg per joint, hooking to 26-36 at
+  contact (0.38-0.62 s), relaxing to 14-20 from 0.85 s; tips 1.3-1.6x their rest reach from the palm (was a fist, 0.4).
+- `feed`: 3.0 s loop, three pulls (deep, light, middle; right, left, right hand) over one slow breath; shoulders
+  rise up to 1.0 cm, head presses in up to 4.5 deg, mouth moves <= 0.8 cm; joins feed-kneel / feed-rise exactly.
+- `hide-drag` 1.267 s (the duplicated first frame dropped: the hitch), planted feet IK'd onto 1.0 m/s: slide on the
+  straights 9.1 -> 0.1 cm. `hide-drag-hold` 2.40 s (same fix). With the foot now truly planted, the corner share
+  is 2.45 cm at 4.5 m, so the Menagerie lap's radius goes 4.5 -> 5.25 m (the smallest at <= 2 cm; lap ~39 s).
+- `hide-release` 0.37 -> 1.37 s: the let-go unchanged, then a 1.0 s push up from the crouch to idle's first frame
+  (was a 70 cm hip jump into idle), so Drag -> Feed kneels from standing.
+- `get-up` 2.73 -> 3.64 s: slowed only where it was fast (head <= 6 cm a frame, was 11-12.5).
+- Gates (art-pose.mjs): `handOpen`, `loopSeam` (incl. a stall at the join), `footSlide` (reads `DRAG_SPEED`).
+
 ### 12.3 Step 7 (artist, `fangBeastClips.ts` both copies): bear wrists when reared
 
 - Reared (`standup` and its held pose): the forepaws **hang from bent wrists**.

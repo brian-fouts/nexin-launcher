@@ -4,18 +4,18 @@
 // written into a caller-owned scratch with an O(1) segment lookup (a cursor that only moves on), no allocation.
 //
 // Corner radius (brief 12.1): chosen by the measured foot slide, not the view. On a corner the planted foot is carried
-// round the root by the turn; with today's hide-drag (stances ~0.75 s, the planted foot up to 0.4 m ahead of or behind
-// the root) the turn's share of the slide is 5.5-6.1 cm at r = 1.5 m, 2.2-2.3 cm at 3.75 m, 2.1 cm at 4.25 m and 1.9 cm at
-// 4.5 m (worse way round; menagerieDragFeet.json from scripts/drag-feet.mjs, measured in menagerieDragPath.test.ts).
-// 4.5 m is the smallest radius (0.25 m steps) at <= 2 cm: a lap of ~34 m, ~34 s, turning 12.7 deg/s (the F6 cap,
-// DRAG_TURN_DPS, is never reached). The Menagerie camera follows him round. (The rest of today's slide, ~7 cm on the
-// straights, is the clip's stride against 1.0 m/s: step 5 re-bakes it.)
+// round the root by the turn. Step 5 (2026-12-19) re-baked hide-drag: the stride now matches 1.0 m/s (the straights
+// slide ~0.1 cm, was ~7-9 cm) and the planted foot travels its full stance ahead of / behind the root, so the turn's
+// share is 2.45 cm at 4.5 m, 2.06 cm at 5 m and under 2 cm at 5.25 m (worse way round; menagerieDragFeet.json from
+// scripts/drag-feet.mjs, measured in menagerieDragPath.test.ts). 5.25 m is the smallest radius (0.25 m steps) at
+// <= 2 cm: a lap of ~39 m, ~39 s, turning 10.9 deg/s (the F6 cap, DRAG_TURN_DPS, is never reached). The Menagerie
+// camera follows him round.
 import { DRAG_SPEED, DRAG_TURN_DPS } from './fangDragMath'
 
 export { DRAG_SPEED, DRAG_TURN_DPS }
 
 /** The loop: straights of `long` and `short` m between four quarter turns of radius `r` m (brief 12.1: 2 m and 1 m). */
-export const DRAG_PATH = { long: 2, short: 1, r: 4.5 } as const
+export const DRAG_PATH = { long: 2, short: 1, r: 5.25 } as const
 
 /** Where he is on the path: x / z in the start frame (he faces +z at the start and walks toward -z), `facing` his
  *  heading (radians, 0 = +z: he faces back along the path, toward the body he pulls). */

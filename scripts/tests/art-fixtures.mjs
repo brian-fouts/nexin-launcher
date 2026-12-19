@@ -159,6 +159,8 @@ export function fixture(name) {
 // A 7-joint stick rig under a root scaled 0.01 (Mixamo-style centimetres): Hips (1 m up) -> Spine -> Head (1.65 m),
 // hands on the Spine, feet on the Hips (0.1 m up). The model faces +Z. Clips are keyed tracks: [node, path, times, values].
 const HIPS = 1, SPINE = 2, HEAD = 3, LHAND = 4, RHAND = 5, LFOOT = 6, RFOOT = 7, CLOAK1 = 9, CLOAK2 = 10, STRING1 = 11, STRING2 = 12, RUPLEG = 13, RLEG = 14, LARM = 15, RARM = 16, PIKE = 17
+/** the right hand's fingers (fang-vampire fixtures): Index, Middle, Ring, Pinky x joints 1-3 at FING + 3 f + k, along +Y */
+const FING = 18
 const qz = (deg) => [0, 0, Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360)]
 /** The cloak swung `deg` about Z (the hem hangs 60 cm down: + swings it to +X, the Gunner's left), swaying 10 deg. */
 const swing = (s, deg) => [[CLOAK1, 'rotation', keys(3, s), [deg - 5, deg + 5, deg - 5].flatMap(qz)]]
@@ -171,6 +173,17 @@ const still = (s, hips = [0, 100, 0]) => [[HIPS, 'translation', [0, s], [...hips
 /** Hands moving through [t, x] keys (x as in handsAt). */
 const handsKeys = (s, k) => [...still(s), [LHAND, 'translation', k.map((p) => p[0]), k.flatMap(([, x]) => [x, 10, 0])], [RHAND, 'translation', k.map((p) => p[0]), k.flatMap(([, x]) => [-x, 10, 0])]]
 const handsAt = (s, x) => [...still(s), [LHAND, 'translation', [0, s], [x, 10, 0, x, 10, 0]], [RHAND, 'translation', [0, s], [-x, 10, 0, -x, 10, 0]]]
+/** The right hand's four fingers bent `deg` at every joint for the whole clip (0 = straight, 25 = a hooked claw, 80 = a fist). */
+const fingersAt = (s, deg) => Array.from({ length: 12 }, (_, i) => [FING + i, 'rotation', [0, s], [...qx(deg), ...qx(deg)]])
+/** The drag (hide-drag) in place: each foot planted for half the `s` s loop moving forward `stride` cm (+Z; he walks
+ *  backward at 1.0 m/s, so 60 cm in 0.6 s matches), then lifted 20 cm and carried back. `dup`: the first key held one
+ *  frame longer (a duplicated first frame: the hitch). */
+function dragKeys(s = 1.2, { stride = 60, dup = false } = {}) {
+  const n = 13, t = keys(n, s), foot = (u) => { u %= 1; return u <= 0.5 ? [-stride / 2 + 2 * stride * u, -90] : [stride / 2 - 2 * stride * (u - 0.5), u >= 1 - 1e-9 ? -90 : -70] }
+  const tr = (side, ph) => { const v = t.map((x) => { const [z, y] = foot(x / s + ph); return [side * 10, y, z] })
+    return dup ? [[0, ...t.map((x) => x + 1 / 30)], [v[0], ...v]] : [t, v] }
+  return [...still(dup ? s + 1 / 30 : s), ...[[LFOOT, 1, 0], [RFOOT, -1, 0.5]].map(([node, side, ph]) => { const [tt, v] = tr(side, ph); return [node, 'translation', tt, v.flat()] })]
+}
 /** The soldier's pike (prop_pike on the Hips, its +Y turned forward): the grip at [t, z cm, y cm] keys; its head sits
  *  2.432 m ahead of the grip, so a grip at z 0 puts the head 2.43 m in front of the Hips. */
 const pikeKeys = (k) => [...still(1), [PIKE, 'translation', k.map((p) => p[0]), k.flatMap(([, z, y = 0]) => [-20, y, z])], [PIKE, 'rotation', [0, 1], [...qx(90), ...qx(90)]]]
@@ -239,13 +252,29 @@ export function poseClips(name) {
       Object.assign(c, { idle_pike: still(2), attack_pike: pikeKeys(k) })
       break
     }
+    // feedback 2026-12-19 (brief 12.2): the claw rake an open claw (handOpen), the held loops seamless (loopSeam) and the
+    // drag's planted feet matched to 1.0 m/s (footSlide); fist: every finger joint 80 deg; seam: feed ends with the head
+    // turned 10 deg; dup: the drag's first frame held (the hitch); slide: a 40 cm stance in 0.6 s (0.67 m/s)
+    case 'pose-rake-open': case 'pose-rake-fist': case 'pose-loop-seam': case 'pose-loop-dup': case 'pose-loop-slide':
+      Object.assign(c, { run: still(0.5), 'get-up': handsAt(2.5, 25), 'lie-down': handsAt(2.5, 25) })
+      if (name === 'pose-rake-fist') c.attack = [...grasp(1.6), ...fingersAt(1.6, 80)]
+      if (name === 'pose-loop-seam') c.feed = [...still(2), [HEAD, 'rotation', [0, 2], [...qx(0), ...qx(10)]]]
+      if (name === 'pose-loop-dup') c['hide-drag'] = dragKeys(1.2, { dup: true })
+      if (name === 'pose-loop-slide') c['hide-drag'] = dragKeys(1.2, { stride: 40 })
+      break
     case 'pose-hem-into': Object.assign(c, { run: still(0.5), run_right: swing(0.5, 30), walk_right: swing(1, 30), run_left: swing(0.5, 30), walk_left: swing(1, -30) }); break
     default: throw new Error(`unknown pose case ${name}`)
   }
+  // every fang-vampire fixture: an open claw in the rake and the held loops (feed, hide-drag, hide-drag-hold) unless set
+  if (vampireCase(name)) {
+    if (!c.attack.some(([node]) => node >= FING)) c.attack = [...c.attack, ...fingersAt(1.6, 25)]
+    c.feed ??= still(2); c['hide-drag'] ??= dragKeys(); c['hide-drag-hold'] ??= still(2.4)
+  }
   return c
 }
+const vampireCase = (name) => /^pose-(apart|rake|loop)/.test(name)
 /** A rig-only GLB with these clips (no mesh: the pose check reads only nodes, the skin's joints and the animations). */
-export function poseGlb(clips, { cloak = false, strings = false, thigh = false, arms = false, pike = false } = {}) {
+export function poseGlb(clips, { cloak = false, strings = false, thigh = false, arms = false, pike = false, fingers = false } = {}) {
   const parts = [], bufferViews = [], accessors = []
   let at = 0
   const acc = (arr, type) => {
@@ -273,6 +302,13 @@ export function poseGlb(clips, { cloak = false, strings = false, thigh = false, 
   }
   // the pike sits at fixed index PIKE, after pads
   if (pike) json.nodes.push(...Array(PIKE - json.nodes.length).fill({ name: 'pad' }), { name: 'prop_pike', translation: [-20, 0, 0] })
+  // the fingers sit at fixed indices FING..FING+11 under RightHand, each 3 cm bones along +Y, after pads
+  if (fingers) {
+    json.nodes.push(...Array(FING - json.nodes.length).fill({ name: 'pad' }))
+    ;['Index', 'Middle', 'Ring', 'Pinky'].forEach((f, i) => [1, 2, 3].forEach((k) => json.nodes.push(n(`RightHand${f}${k}`, k === 1 ? [0, 8, 0] : [0, 3, 0], k < 3 ? [FING + 3 * i + k] : undefined))))
+    json.nodes[RHAND] = { ...json.nodes[RHAND], children: [0, 1, 2, 3].map((i) => FING + 3 * i) }
+    json.skins[0].joints.push(...Array.from({ length: 12 }, (_, i) => FING + i))
+  }
   let j = Buffer.from(JSON.stringify(json)); j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)])
   const bin = Buffer.concat(parts), chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]) }
   const out = Buffer.concat([Buffer.alloc(12), chunk(0x4e4f534a, j), chunk(0x004e4942, bin)])
@@ -287,9 +323,9 @@ export function writePose(dir, name, id = 'mummy') {
   const strings = name.startsWith('pose-strings') && name !== 'pose-strings-none'
   const thigh = ['pose-strings-near', 'pose-strings-far', 'pose-strings-fwd'].includes(name)
   const arms = (name.startsWith('pose-apart') && name !== 'pose-apart-no-arms') || name.startsWith('pose-rake')
-  const pike = name.startsWith('pose-pike')
-  fs.writeFileSync(path.join(dir, `characters/${id}.glb`), poseGlb(c, { cloak, strings, thigh, arms, pike }))
-  fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), poseGlb(game, { cloak, strings, thigh, arms, pike }))
+  const pike = name.startsWith('pose-pike'), fingers = vampireCase(name)
+  fs.writeFileSync(path.join(dir, `characters/${id}.glb`), poseGlb(c, { cloak, strings, thigh, arms: arms || name.startsWith('pose-loop'), pike, fingers }))
+  fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), poseGlb(game, { cloak, strings, thigh, arms: arms || name.startsWith('pose-loop'), pike, fingers }))
 }
 
 // ---------- motion fixtures (scripts/art-motion.mjs; plan feedback-2026-12-11 "Werewolf redo" step 2, CTO W1-W5) ----------

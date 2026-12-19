@@ -211,7 +211,7 @@ export const CHARACTERS: Creature[] = [
   // Of Fire and Fang (plan v1 step 4a, docs/art/of-fire-and-fang.md): the approved Vampire without its wings, the
   // back slits closed (the game's vampire is a land hunter); the red deer (WildMesh_3D's elk, CC-BY), stag and hind
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
-    review: ['claw rake: head steady on the target, feet planted', 'kneels into the feed and rises out of it', 'lies down straight into his sleeping pose', 'gets up from where he sleeps, on his side'],
+    review: ['claw rake: open claws', 'feeds steadily', 'drags smoothly, feet don\'t slide'],
     victim: { model: 'fang-worker', height: 1.72, drag: FANG_DRAG_VICTIMS,
       buttons: { feed: 'feed', 'feed-kneel': 'feed', 'feed-rise': 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop' } },
     moves: { burn: { clip: 'burn', layer: true } },

@@ -111,8 +111,12 @@ function slide(path: DragPath, turn = 1) {
 }
 
 describe('the planted foot on the corners (art brief 12.1, cto FB12: today\'s hide-drag, DRAG_SPEED)', () => {
+  it('on the straights the planted foot holds: the stride matches DRAG_SPEED to <= 2 cm a stance (art brief 12.2, step 5)', () => {
+    for (const turn of [1, -1]) expect(slide(new DragPath(), turn).whole, `turn ${turn}`).toBeLessThanOrEqual(0.02) // corners included
+  })
+
   it('the fixture is the drag clip at the Menagerie height, both feet, a full loop', () => {
-    expect(F.seconds).toBeGreaterThan(1.2)
+    expect(F.seconds).toBeCloseTo(1.267, 2) // the loop, no duplicated first frame (art brief 12.2)
     expect(F.left.length).toBe(Math.round(F.seconds * F.fps))
     expect(F.right.length).toBe(F.left.length)
   })

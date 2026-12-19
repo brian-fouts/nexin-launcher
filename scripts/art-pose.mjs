@@ -44,6 +44,20 @@ export const PLANT_HEIGHT = 0.03
  * out along its prop node's +Y (the grip axis), measured in model space (+Z forward): it travels at least minTravel m
  * from its rearmost point before the contact to the contact (its foremost point), the foremost (the contact) lies in reach [min, max] m at a time in
  * contact [t0, t1] s, and it stays at or below maxY m (shoulder height) on every frame.
+ * handOpen (feedback 2026-12-19 e81c8f1a, brief 12.2: the claw rake is an open, hooked claw, never a fist): on every
+ * frame in window [t0, t1] s, the `side` hand's four fingers (Index, Middle, Ring, Pinky) bend between min and max deg at
+ * each of their three joints (the angle between consecutive bones: metacarpal -> proximal, proximal -> middle, middle ->
+ * distal along the last joint's +Y), and each fingertip (the last joint plus one bone) stays at least tipFrac of its
+ * rest-pose distance from the palm centre (the midpoint of Hand and HandMiddle1): a fist curls the tips into the palm.
+ * loopSeam (brief 12.2, cto FB11: feed, hide-drag, hide-drag-hold are held loops): the last frame equals the first (every
+ * joint's local rotation within deg, the Hips within root m) and the loop does not stall at the join: no hips or foot
+ * joint moving more than stall m a frame on one side of the join moves under a quarter of that on the other side
+ * (a duplicated first frame, 2026-12-19's 1.30 s drag clip on a 1.267 s loop, stops the feet for a frame: the hitch).
+ * footSlide (brief 12.1/12.2, cto FB12: the drag travels at the Menagerie's DRAG_SPEED, read from
+ * matchmaker-frontend/src/pages/fangDragMath.ts, never a second copy): the clip played in place while its root moves
+ * backward (-Z) at DRAG_SPEED, sampled at 60/s over two loops; a foot is planted while within 2 cm of its lowest height
+ * in the loop, and from touch-down to lift-off it moves at most max m along the ground (straight path; the corners are
+ * the Menagerie's vitest, menagerieDragPath.test.ts, on the same clip's feet).
  * shoulders (owner 2026-12-19, live: "soldier axe swing is terrible. the shoulder still collapses"; AD brief F10 G5;
  * model-wide, every clip, both sides, full and game LOD): the skinned mesh (linear blend skinning, as three.js) keeps its
  * shoulders against the character standing at rest (first frame of its idle clip): the deltoid ring (the loop around
@@ -86,7 +100,11 @@ export const POSE = {
       'get-up': { handsApart: { minSep: 0.8, window: [-1.0, null] } },
       'lie-down': { handsApart: { minSep: 0.5, window: [0, 2.0] } },
       // owner 2026-12-19 (claw rake re-keyed): the old rake turned the head 94 deg and moved a foot 0.85 m
-      attack: { handsApart: { minSep: 0.5 }, headSteady: { maxDeg: 12 }, feetFixed: 0.02 },
+      // feedback 2026-12-19 (brief 12.2): an open, hooked claw through the wind-up and the stroke; the held loops seamless
+      attack: { handsApart: { minSep: 0.5 }, headSteady: { maxDeg: 12 }, feetFixed: 0.02, handOpen: { side: 'Right', window: [0, 0.8], min: 15, max: 40, tipFrac: 0.6 } },
+      feed: { loopSeam: { deg: 2, root: 0.01, stall: 0.02 } },
+      'hide-drag': { loopSeam: { deg: 2, root: 0.01, stall: 0.02 }, footSlide: { max: 0.02 } },
+      'hide-drag-hold': { loopSeam: { deg: 2, root: 0.01, stall: 0.02 } },
     },
   },
   // owner 2026-12-19 (the pike thrust looked overhead) + AD aa02d8b6 (too little travel): a level thrust from a deep
@@ -264,6 +282,28 @@ export const fromVertical = (f) => { const v = unit(f.head.map((x, i) => x - f.h
 const angleBetween = (a, b) => deg(Math.acos(Math.max(-1, Math.min(1, unit(a).reduce((s, x, i) => s + x * unit(b)[i], 0)))))
 const spine = (f) => f.head.map((x, i) => x - f.hips[i])
 const f2 = (x) => x.toFixed(2)
+/** The Menagerie's drag speed (m/s), read from its source so the gate and the travel can't drift apart (cto FB12). */
+export function dragSpeed(file = path.join(path.dirname(fileURLToPath(import.meta.url)), '../matchmaker-frontend/src/pages/fangDragMath.ts')) {
+  const m = /export const DRAG_SPEED = ([0-9.]+)/.exec(fs.readFileSync(file, 'utf8'))
+  if (!m) throw new Error(`no DRAG_SPEED in ${file}`)
+  return Number(m[1])
+}
+const FINGER_NAMES = ['Index', 'Middle', 'Ring', 'Pinky']
+/** Per finger: [flex at joint 1, 2, 3] (deg) and the tip's distance from the palm centre, in the world matrices w. */
+export function fingerShape(model, w, side) {
+  const B = model.byBone, P = (j) => pos(w[j]), sub = (a, b) => a.map((x, i) => x - b[i])
+  const h = B[side + 'Hand'], mid = B[side + 'HandMiddle1']
+  if (h === undefined || mid === undefined) return null
+  const palm = P(h).map((x, i) => (x + P(mid)[i]) / 2)
+  return FINGER_NAMES.map((f) => {
+    const j = [1, 2, 3].map((k) => B[`${side}Hand${f}${k}`])
+    if (j.some((x) => x === undefined)) return null
+    const p = j.map(P), l3 = Math.hypot(...(model.nodes[j[2]].translation ?? [0, 0, 0])) || Math.hypot(...sub(p[2], p[1]))
+    const tip = p[2].map((x, i) => x + unit(dir(w[j[2]], [0, 1, 0]))[i] * l3)
+    const d = [sub(p[0], P(h)), sub(p[1], p[0]), sub(p[2], p[1]), sub(tip, p[2])]
+    return { name: f, flex: [0, 1, 2].map((k) => angleBetween(d[k], d[k + 1])), reach: Math.hypot(...sub(tip, palm)) }
+  })
+}
 
 // ---------- skinned shoulders ----------
 
@@ -459,6 +499,55 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
         if (front.t < P.contact[0] - 1e-6 || front.t > P.contact[1] + 1e-6) why.push(`contact at t ${f2(front.t)} s, want ${P.contact[0]}-${P.contact[1]} s`)
         if (P.maxY !== undefined && high.y > P.maxY) why.push(`the head rises to ${f2(high.y)} m (t ${f2(high.t)} s), want <= ${P.maxY} (below the shoulder)`)
         for (const w of why) fail('pose-prop-travel', clip.name, w)
+      }
+    }
+    // the claw stays open (handOpen): every finger joint in [min, max] deg, the tips out of the palm
+    if (r.handOpen) {
+      const H = r.handOpen, rest = fingerShape(model, pose(model, null, 0), H.side)
+      if (!rest || rest.some((x) => !x)) fail('pose-hand-open', clip.name, `no ${H.side}Hand finger joints in the skin`)
+      else {
+        const [t0, t1] = H.window ?? [0, clip.seconds], why = []
+        let bend = { a: null }, tip = { f: Infinity }
+        for (const t of frameTimes(clip.seconds).filter((x) => x >= t0 - 1e-6 && x <= t1 + 1e-6)) {
+          const fs2 = fingerShape(model, pose(model, clip, t), H.side)
+          fs2.forEach((f, i) => {
+            f.flex.forEach((a, k) => { const off = a < H.min ? H.min - a : a > H.max ? a - H.max : 0; if (off > 0 && (bend.a === null || off > bend.off)) bend = { a, off, f: f.name, k: k + 1, t } })
+            const q = f.reach / rest[i].reach; if (q < tip.f) tip = { f: q, name: f.name, t }
+          })
+        }
+        if (bend.a !== null) why.push(`${H.side} ${bend.f} joint ${bend.k} bends ${bend.a.toFixed(0)} deg (t ${f2(bend.t)} s), want ${H.min}-${H.max}`)
+        if (tip.f < H.tipFrac) why.push(`${H.side} ${tip.name} tip ${f2(tip.f)} of its rest reach from the palm (t ${f2(tip.t)} s), want >= ${H.tipFrac}: a fist`)
+        for (const w of why) fail('pose-hand-open', clip.name, w)
+      }
+    }
+    // a held loop joins itself (loopSeam): last frame = first, no stall at the join
+    if (r.loopSeam) {
+      const S = r.loopSeam, T = clip.seconds, why = []
+      let worst = { a: 0 }
+      for (const ch of clip.channels) if (ch.path === 'rotation') { const a = sampleChannel(ch, 0), b = sampleChannel(ch, T), d = Math.abs(a.reduce((s2, x, i) => s2 + x * b[i], 0)); const ang = deg(2 * Math.acos(Math.min(1, d))); if (ang > worst.a) worst = { a: ang, name: bone(model.nodes[ch.node].name) } }
+      if (worst.a > S.deg) why.push(`last frame ${worst.a.toFixed(1)} deg off the first at ${worst.name}, want <= ${S.deg}`)
+      const J = ['Hips', 'LeftFoot', 'RightFoot'].map((b) => model.byBone[b]), at = (t) => pose(model, clip, t), d = (a, b, j) => Math.hypot(...pos(a[j]).map((x, i) => x - pos(b[j])[i]))
+      const w0 = at(0), wT = at(T), dt = 1 / FPS, w1 = at(dt), wp = at(T - dt)
+      const root = d(w0, wT, J[0]); if (root > S.root) why.push(`the Hips end ${f2(root * 100)} cm from where they start, want <= ${S.root * 100}`)
+      let stall = { v: 0 }
+      for (const j of J) { const a = d(w0, w1, j), b = d(wp, wT, j), v = Math.max(a, b); if (v > S.stall && Math.min(a, b) < 0.25 * v && v > stall.v) stall = { v, name: bone(model.nodes[j].name), a, b } }
+      if (stall.v > 0) why.push(`the loop stalls at the join: ${stall.name} moves ${f2(stall.b * 100)} cm in the last frame but ${f2(stall.a * 100)} cm in the first (a held or duplicated frame): want the two frames either side of the join to move alike`)
+      for (const w of why) fail('pose-loop-seam', clip.name, w)
+    }
+    // the planted foot holds the ground at the drag speed (footSlide)
+    if (r.footSlide) {
+      const v = dragSpeed(), T = clip.seconds, n = Math.max(2, Math.round(T * 60))
+      for (const [i, side] of ['left', 'right'].entries()) {
+        const j = model.byBone[i ? 'RightFoot' : 'LeftFoot'], pts = []
+        for (let k = 0; k < 2 * n; k++) { const t = (k * T) / n, p = pos(pose(model, clip, t % T)[j]); pts.push([p[0], p[1], p[2] - v * t, t]) }
+        const low = Math.min(...pts.map((p) => p[1]))
+        let start = null, worst = { d: 0 }
+        for (const p of pts) {
+          if (p[1] > low + 0.02) { start = null; continue }
+          if (!start) start = p
+          const dd = Math.hypot(p[0] - start[0], p[2] - start[2]); if (dd > worst.d) worst = { d: dd, t: p[3] % T }
+        }
+        if (worst.d > r.footSlide.max) fail('pose-foot-slide', clip.name, `${side} foot slides ${f2(worst.d * 100)} cm while planted at ${v} m/s (by t ${f2(worst.t)} s), want <= ${r.footSlide.max * 100} cm (stride not matched to DRAG_SPEED)`)
       }
     }
     // the cloak's hem trails the move (hemTrails)
