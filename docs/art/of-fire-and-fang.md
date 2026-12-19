@@ -2178,6 +2178,25 @@ all four entries, every button, side/front/game. Evidence: `/Users/bfouts/nexin-
 - Pike carry: on the run the pike slopes back about 10 deg instead of forward 15 deg. It reads as shouldered and
   is acceptable; it is not a fix item.
 
+**F2b round 4 ruling (art-director, 2026-12-19, 9393dcba, stage v32): PASS (pending owner motion check).** Local
+build of origin/main with the staged art, muted Chrome, art-motion on all four entries, every button,
+side/front/game. Evidence: `/Users/bfouts/nexin-review/f2b-soldier/ad-review-r4/`.
+- **Axe chop: PASS.**
+  - The axe rises in front to overhead, head up and behind the fist (0.47-1.07 s).
+  - It comes down through level (1.2 s) to low in front by the lead foot (1.47-1.67 s), with no spin in the hand,
+    then a short recovery to the thigh.
+  - It reads as a heavy overhead chop from all three cameras.
+  - The new RightLeg line at 1.17 s doesn't show: the feet stay planted through 1.0-1.5 s.
+  - Worst flaw: the free arm hangs out to the side rather than bracing. Acceptable.
+- **Bow run and axe run: PASS.** The bow stays near upright with the string forward, and the axe head stays by the
+  thigh through the whole stride. Both are steady at the game camera, and the free arm keeps its pump.
+- **Sword guard: PASS.** The hand is at chest height, the point forward and up toward the foe, and he breathes
+  through the 2.0 s loop. The blade reads at the game camera.
+- **Regression glance: none.** Bow shot, sword slash and run, pike thrust, walks, idle, hit and die are as in round
+  3, with one weapon per figure.
+- Note for the owner check, not a fix: in the walk, the axe swings out about 45 deg ahead of the thigh at 0.80 and
+  1.93 s. If the owner calls it loose, cap it like the run.
+
 **Built (F2b round 4, artist, 2026-12-19, stage v32; not pinned).** Renders from the local page (art-motion.py):
 `/Users/bfouts/nexin-review/f2b-soldier/v32/{bow,sword,axe}/{side,front,game}/`.
 - Axe chop: re-keyed on one overhead arc.
