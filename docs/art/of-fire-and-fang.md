@@ -507,6 +507,13 @@ server box and the visible model's own shadow is off. Footprints on the 2 m nav 
   so it reads at 160 px). Laid on the diagonal, face-on rig like the phase discs; low-metal steel (the rig has no
   environment map: high metalness renders black on the dark stone). The 19 earlier frames are kept byte for byte (a
   full re-bake changes the settler, whose worker GLB was re-baked since). Atlas 640 x 960.
+- **Arm row icons ruling (art-director, 2026-12-19): FAIL fix=artist, bow only.** Checked at 160 px and at the HUD
+  size (command tile 84 px, picture 0.62, so about 52 px; `fang-arm-icons/ad-review/hud-52px-2x.png`). The style matches
+  the Build row: rendered props, same light and stone backdrop, no cartoon outlines. Sword, axe and pike read at 52 px.
+  The pike reads as a pike, not a spear: long shaft, leaf head. **Bow: FAIL.** At 52 px its limbs and string are
+  1 px dark-brown lines on the dark stone, so only the arrow and the grip wrap show. Fix: limbs about 2x thicker
+  (at least 3 px at 52 px), wood one or two tones lighter (as light as the axe haft), the string pale and 2 px.
+  Fill the cell as the sword does (tip to tip about 90% of the diagonal). Re-bake arm-bow only.
 
 **5.6 Fix from the 4b live check: the vampire at dawn is a black shape on black ground**
 
@@ -3133,3 +3140,25 @@ the game LOD), only these channels changed:
   are not idle or gait): hide-cover and die cross by intent of the clip (face cover, fall), get-up/lie-down briefly.
 - Gate: `scripts/art-pose.mjs` POSE `fang-vampire` handsApart (idle/walk >= 0.8, run >= 0.25 shoulder widths, never
   crossed), in `POSE_GATE` so the art build blocks a regression. Tools and stages: `~/nexin-art-work/fang/vampire/arms`.
+
+**Vampire arms ruling (art-director, 2026-12-19): FAIL fix=artist, get-up and lie-down only.** Local build of
+4edb67aa with the staged art (`fang/vampire/arms/stage-matchmaker`, hashes match art.lock), muted Chrome, every
+Menagerie button from the side, front and game cameras. Evidence: `/Users/bfouts/nexin-review/fang-vampire-arms/ad-review/`.
+- **Stand still: PASS.** The arms hang relaxed at the sides, elbows a little soft, hands about at the hips and never
+  crossed (0-3 s). A slow sway keeps it alive. It is not a T-pose and it is not stiff. Worst: none visible (0-3 s, 3 views).
+- **Walk: PASS** (unchanged; clawed hands held out, not crossed). **Run: PASS.** Arms pump close to the body. In front
+  view the hands meet the midline in front of the belly at the end of each swing but never cross (front f034-f045).
+  From the side, a normal sprinter's pump. Worst: none visible.
+- **Into Feed and Cover body: PASS.** It goes from the relaxed idle straight into the crouch, with no pop.
+- **Get up: FAIL.** The clip's tail, 2.5-2.8 s, standing upright: both clawed hands come together and cross in front
+  of the waist, then it blends to idle (`getup-tail-hands-cross-f026-f048.png`). It is the exact "hands crossed" pose
+  the owner named, at full height in Menagerie view, right after every get-up. Fix: apply the idle arm delta to
+  get-up's arms, blended in from ~2.0 s to the end. Or cut the clip at ~2.3 s and crossfade to idle. Add get-up's
+  last 1.0 s to the handsApart gate.
+- **Lie down: FAIL**, same reason. At 0.3-0.6 s, still standing, the hands clasp and cross in front of the waist
+  before it crouches (`lie-down-front-strip.png`). Fix: the idle arm delta over 0-0.8 s, fading out as it crouches.
+  Add it to the gate.
+- **Leave as is:** Cover body (hands working on the body while kneeling), Die (arms flung while falling), Hit, Claw
+  rake. None reads as crossed hands.
+- Note, not this step: in the Menagerie, Lie down ends lying and then pops to standing at ~3.0 s, the harness
+  returning to idle. Check that the game holds the lying pose.
