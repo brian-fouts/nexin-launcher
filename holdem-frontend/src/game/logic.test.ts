@@ -101,13 +101,16 @@ describe("sounds", () => {
   it("every game event has a sound and every menu id has an icon and a clip", async () => {
     expect(soundsFor([{ e: "hand_start" }, { e: "action", action: "fold" }, { e: "action", action: "raise", all_in: true }, { e: "street" }]))
       .toEqual(["shuffle", "fold", "chipsbig", "flip"]);
+    expect(soundsFor([{ e: "level" }])).toEqual(["blinds_up"]); // a chip rack on the felt, not the old bell
     // @ts-expect-error: no @types/node here; vitest runs in node
     const { readFileSync } = await import("node:fs");
     const clips = JSON.parse(readFileSync(new URL("../../public/sfx/clips.json", import.meta.url), "utf8"));
     for (const id of Object.keys(EMOTE_ICONS)) expect(clips[`e_${id}`], id).toBeGreaterThan(0);
     for (const id of Object.keys(TEASE_ICONS)) expect(clips[`t_${id}`], id).toBeGreaterThan(0);
-    for (const s of ["deal1", "flip", "fold", "check", "chips1", "chips2", "chipsbig", "shuffle", "turn", "level", "chat"]) expect(clips[s], s).toBeGreaterThan(0);
+    for (const s of ["deal1", "flip", "fold", "check", "chips1", "chips2", "chipsbig", "shuffle", "turn", "blinds_up", "chat"]) expect(clips[s], s).toBeGreaterThan(0);
     const credits = readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8");
+    expect(clips.level).toBeUndefined();
+    expect(credits).not.toMatch(/level\.mp3/);
     expect(credits).toMatch(/CC BY 3\.0/);
     expect(credits).toMatch(/Joe Lamb/);
   });

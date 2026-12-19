@@ -83,6 +83,10 @@ describe("recorded sounds", () => {
     for (const l of LOOPS.laser) expect(l.highpass).toBeGreaterThan(0); // no low rumble
     expect(RECIPES.trumpet.flatMap((l) => l.clips)).toEqual(["wardrum"]); // one drum hit, not a bugle call, never a gong
     expect(new Set(RECIPES.zap.flatMap((l) => l.clips))).toEqual(new Set(["crackle1", "crackle2", "weld"])); // never zap1
+    const anvil = RECIPES.build.find((l) => l.clips.includes("anvil"))!;
+    // the anvil file is ~4 semitones deeper now; played a little slowed it still rings lower than the old 0.7-0.8
+    expect(anvil.rate[0]).toBeGreaterThanOrEqual(0.85);
+    expect(anvil.rate[1]).toBeLessThanOrEqual(0.95);
   });
 
   it("nothing is synthesized any more (owner: real sounds, not 8-bit)", async () => {

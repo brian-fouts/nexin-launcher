@@ -37,7 +37,7 @@
  "thud2": 0.5,
  "wrench": 0.9,
  "ratchet": 0.8,
- "anvil": 1.0,
+ "anvil": 0.64,
  "tick": 0.22,
  "wardrum": 1.6
 }

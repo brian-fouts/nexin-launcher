@@ -9,7 +9,7 @@
  "chipsbig": 0.2,
  "shuffle": 1.4,
  "turn": 1.0,
- "level": 2.0,
+ "blinds_up": 0.47,
  "chat": 0.128,
  "t_clock": 2.0,
  "t_crickets": 2.0,

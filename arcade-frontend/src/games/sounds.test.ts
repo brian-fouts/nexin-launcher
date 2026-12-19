@@ -71,3 +71,16 @@ describe("Ice Shenanigans: the brief's table (Ice only)", () => {
     expect(src).toMatch(/const play = ice \? noSfx : playSfx;/);
   });
 });
+
+describe("the bell is gone: each game's own sound (docs/art/sounds-level-anvil.md, owner 2026-12-19)", () => {
+  it("Bounty heal plays the potion, CtF flag-returned the flag and drum; nothing plays or loads level.mp3", () => {
+    const bounty = readFileSync(new URL("./bounty.ts", import.meta.url), "utf8");
+    const flintlock = readFileSync(new URL("./flintlock.ts", import.meta.url), "utf8");
+    expect(bounty).toMatch(/e\.k === "heal"\) \{ play\("heal"/);
+    expect(flintlock).toMatch(/e\.e === "returned"\) play\("flag_return"/);
+    for (const n of ["heal", "flag_return", "anvil"]) { expect(loaded(n), n).toBe(true); expect(exists(n), n).toBe(true); }
+    expect(loaded("level")).toBe(false);
+    expect(exists("level")).toBe(false);
+    for (const src of [bounty, flintlock]) expect(src).not.toMatch(/play\("level"/);
+  });
+});

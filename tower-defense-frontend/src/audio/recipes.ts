@@ -55,7 +55,7 @@ export const RECIPES: Record<string, Layer[]> = {
   build: [
     { clips: ["wrench"], gain: 0.5, rate: [0.95, 1.05] },
     { clips: ["ratchet"], gain: 0.35, rate: [0.9, 1.1], delay: 0.15 },
-    { clips: ["anvil"], gain: 0.4, rate: [0.7, 0.8], delay: 0.6 },
+    { clips: ["anvil"], gain: 0.4, rate: [0.85, 0.95], delay: 0.6 }, // deeper anvil file: heard ring ~1.7-1.9 kHz (was ~1.8-2.05)
   ],
   blaze: [{ clips: ["whoomp"], gain: 0.8, rate: [0.85, 1.0] }],
   scream: [{ clips: ["scream"], gain: 1.0, rate: [0.9, 1.3] }],

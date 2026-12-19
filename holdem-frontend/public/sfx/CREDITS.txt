@@ -4,7 +4,7 @@ CC0 1.0 (public domain, no attribution required; credited anyway):
   Kenney, "Casino Audio" - https://kenney.nl/assets/casino-audio
     deal1 deal2 flip fold check chips1 chips2 chipsbig shuffle chat
   BigSoundBank (Joseph Sardin) - https://bigsoundbank.com/
-    turn level t_clock t_crickets t_snore t_drumroll t_foghorn t_rooster t_yawn t_musicbox t_oogah
+    turn t_clock t_crickets t_snore t_drumroll t_foghorn t_rooster t_yawn t_musicbox t_oogah
     e_cheer e_clap e_laugh e_gasp e_boing e_rimshot e_kiss e_burp e_fart e_moneyrain e_gg
 
 CC BY 3.0 (attribution required):
@@ -18,8 +18,14 @@ CC BY 3.0 (attribution required):
 Cards and chips: Kenney "Boardgame Pack", CC0 1.0 - https://kenney.nl/assets/boardgame-pack
 Card backs, table, dealer button and the logo: Nexin's own.
 
+Blinds going up (docs/art/sounds-level-anvil.md, owner 2026-12-19; replaced the bell):
+  blinds_up.mp3 (0.47 s): "hollow plastic box, dropped (2)" by Lemato, https://freesound.org/people/Lemato/sounds/697091/ (CC0, the first knock only,
+    low end doubled under 300 Hz) under "clatter10" by SilverDubloons, https://freesound.org/people/SilverDubloons/sounds/817567/ (CC0, clay poker chips,
+    from 0.30 s, at +20 ms, -6 dB): a rack set down on the felt and its chips settling. 60 Hz high-pass, 7 kHz low-pass, -22 LUFS.
+
 Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
 only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
+  blinds_up.mp3: "hollow plastic box, dropped (2)" by Lemato and "clatter10" by SilverDubloons (Freesound), both CC0
   chat.mp3: Kenney "Casino Audio" chip-lay-1, CC0
   check.mp3: Kenney "Casino Audio" card-place-3, CC0
   chips1.mp3: Kenney "Casino Audio" chips-stack-1, CC0
@@ -41,7 +47,6 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   e_trombone.mp3: "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0
   flip.mp3: Kenney "Casino Audio" card-place-1, CC0
   fold.mp3: Kenney "Casino Audio" card-shove-2, CC0
-  level.mp3: BigSoundBank #2115, CC0 (one bell ring)
   shuffle.mp3: Kenney "Casino Audio" card-shuffle, CC0
   t_clock.mp3: BigSoundBank #1567, CC0 (grandfather clock)
   t_crickets.mp3: BigSoundBank #1020, CC0 (field cricket)

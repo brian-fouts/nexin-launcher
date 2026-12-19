@@ -18,7 +18,7 @@ export function soundsFor(events: GameEvent[]): string[] {
     if (e.e === "hand_start") out.push("shuffle");
     else if (e.e === "street") out.push("flip");
     else if (e.e === "win") out.push("chipsbig");
-    else if (e.e === "level") out.push("level");
+    else if (e.e === "level") out.push("blinds_up"); // a chip rack set down on the felt
     else if (e.e === "action") {
       if (e.all_in) out.push("chipsbig");
       else if (e.action === "fold") out.push("fold");

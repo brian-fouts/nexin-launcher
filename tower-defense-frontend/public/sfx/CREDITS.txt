@@ -4,9 +4,12 @@ Sound effects: recordings released under CC0 1.0 (public domain, no attribution 
 - "150 Combat Sound Effects", https://opengameart.org/node/195932 (Kenney, CoMiGo, Kronbits, lentikula)
 Cut, trimmed and normalized by tools/sfx/cut.py; layered, pitched and filtered in the game (src/audio/recipes.ts).
 
+Deeper anvil (docs/art/sounds-level-anvil.md, owner 2026-12-19); the same file as the arcade's anvil.mp3:
+  anvil.mp3 (0.64 s): "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem, https://freesound.org/people/ldezem/sounds/386129/ (CC0): the strike cut to 0.58 s, ring faded over the last 0.28 s, 60 Hz high-pass, 6 kHz low-pass, narrow cuts on the bright 3.4/3.5/4.9/6.7 kHz partials, then 1.5 semitones lower (slower playback), peak-limited, -14 LUFS, mono 96 kbps. Main ring 2.0 kHz (the old file rang at 2.56 kHz).
+
 Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
 only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
-  anvil.mp3: BigSoundBank #3589, CC0 (anvil)
+  anvil.mp3: "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem (Freesound), CC0
   beam.mp3: OpenGameArt "150 Combat Sound Effects" 02_combat_ranged/Laser Beam 4, CC0
   boom1.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_002, CC0
   boom2.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_000, CC0

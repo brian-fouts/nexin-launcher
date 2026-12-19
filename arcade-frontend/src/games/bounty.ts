@@ -79,7 +79,7 @@ export default function bounty(c: GameCtx): GameClient {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 250, color: "rgba(255,255,255,.6)" });
         } else if (e.k === "cloak") { play("beam", { vol: 0.25 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#9b8cff" }); }
         else if (e.k === "decoy" || e.k === "poof") { play("bubbles", { vol: 0.35 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 30, t0: now, life: 400, color: "#ccc" }); }
-        else if (e.k === "heal") { play("level", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 35, t0: now, life: 500, color: "#3ddc84" }); }
+        else if (e.k === "heal") { play("heal", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 35, t0: now, life: 500, color: "#3ddc84" }); }
         else if (e.k === "block" && (e.by === myId || e.v === myId)) shell.message(e.v === myId ? "Your shield blocked a stab" : "Stab blocked by a shield", e.v === myId ? "good" : "warn");
       }
     },
