@@ -23,4 +23,4 @@ images:
     newTag: "7e4295be24e7"
   - name: holdem-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/holdem-frontend
-    newTag: "df5f616fd530"
+    newTag: "98b7ec50684c"
