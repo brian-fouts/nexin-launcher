@@ -88,6 +88,15 @@ export const GAMES: GameInfo[] = [
       "Humans: stay in the light at night. Vampires: you see in the dark, but keep to your nest and the shade by day"],
     fun: "Light is everything. A vampire in shadow is invisible, so every torch you keep lit is ground you hold, and every dark corner of the village is a door.",
   },
+  {
+    slug: "een", name: "Een", accent: "#d8b46a",
+    tagline: "Match the colour or the number, shed your hand first. Stack Draw Twos, and call Een! on your last card.",
+    controls: ["Click a raised card to play it (a card must match the colour or the number/symbol; a Wild fits anything)",
+      "Space draws a card (a drawn card that fits can be played right away) · 1-4 pick a Wild's colour",
+      "A Draw Two can be answered with another Draw Two: the next player takes the whole stack",
+      "E calls Een! when you play your second-to-last card · C catches someone who forgot (they draw 2)"],
+    fun: "Every Draw Two is a hot potato: answer it and the stack grows for the next player. And when someone is down to one card, the whole table watches to see if they remember to call Een!",
+  },
 ];
 
 export function infoFor(slug: string): GameInfo | undefined {

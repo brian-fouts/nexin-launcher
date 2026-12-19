@@ -89,3 +89,31 @@ limit); live use 5-6m CPU, 69-90 Mi. Room forwards `input` only from seated play
   teaching line).
 - Measured (Mac, step 4): mean `step()` ~0.002 ms with 4 bots; view ~0.65 KB (25-card hand < 2 KB, tested).
 - A start with one seat (0 bots chosen) gets one bot: Een needs 2 seats.
+
+## Step 5 built (game-dev, 2026-12-19): table client
+
+- Files: `arcade-frontend/src/games/een.ts` (client), `eenLogic.ts` (pure: layout, hit test, keys, HUD text, tweens,
+  render gate), `eenTable.ts` (three.js: one InstancedMesh of cards on the atlas material, one instanced shadow mesh,
+  tiled oak table, vignette, a placard mesh per opponent, painted as the gallery's),
+  `eenHud.ts` (shared HUD: goal plaque = whose turn + clock, counters = direction / colour emblem / stack; bottom panel
+  status line + a fixed 4 x 2 tile grid: Draw (Space), Een! (E), Catch (C), colour tiles 1-4 only while picking).
+- F4/F5: layout, faces and DOM text recompute only when `viewKey` changes (the clocks and the status line are not in
+  it); tweens reuse one pose object per card; a frame renders only while a card moves or after a change (RenderGate);
+  the 10 Hz clock is HUD text only (one goal write a second), never a render. The WebGL frame is copied onto the page
+  canvas (as Capture the Flag) only when it rendered.
+- Bench: `/een?bench` (eenBenchPage.ts + eenBench.ts: the F2 scene, 25-card hands for all four seats, a looping script
+  of deal, draw, plays, a stack of 4, a Wild + colour, a Catch; `&step=N` holds a step). Measure:
+  `node arcade-frontend/scripts/een-bench.mjs --url http://localhost:<port>/een?bench --out <dir>` (muted headless
+  Chrome under scripts/harness.sh, ~40 s: trace, screenshots, screencast frames, a WebM of the table canvas).
+- **F6 measured (2026-12-19, local production build, headless Chrome 1280 x 800 at dpr 2, heaviest scene: four
+  25-card hands, pile, discard; 10 s trace at 4x CPU throttle after a 6 s warm-up):** `renderer.info` calls 7,
+  triangles 422, textures 6 (F2 ok). FireAnimationFrame p50 0.05 ms, p95 0.7-1.4 ms, max ~18 ms (a step that
+  re-lays 100 cards); WebGL render p95 1.4-1.9 ms; 115 renders, ~530 skipped frames in 10 s of non-stop scripted play
+  (F1 ok). Held step: 0 renders in 2 s (F5 ok), heap +32 KB in 2 s (the HUD clock text; frames allocate nothing
+  else). No console errors or warnings; the `/een?cards` table view draws its 38 cards (V2 ok).
+  **F4 open:** scavenges are 1.5-1.9 ms, but each 10 s of non-stop play (a move every 1.5 s) ends one incremental
+  major GC whose finalize pause is 4-8 ms at 4x (1-2 ms unthrottled): it marks the whole ~5.5 MB heap (three.js,
+  DOM), not new garbage (it frees ~0.2 MB). Fewer allocations only space these out; for the CTO to accept or
+  tighten (real games move every few seconds, not every 1.5 s).
+- Shader: every `#include` in `CARD_FRAG` starts its own line (a mid-line directive fails to compile and no card
+  draws; test in `eenTable.test.ts`, console check in the bench).
