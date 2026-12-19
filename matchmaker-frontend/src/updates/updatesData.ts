@@ -62,7 +62,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Of Fire and Fang': {
-    next: ['Vampires grow wings as they level', 'Soldiers pick bow, sword, axe or pike', 'Vampire stands with relaxed arms', 'Villagers walk with loads, no skipping', 'Woman keeps her shoes on when hit', 'Villager man: new body, sturdy legs'],
+    next: ['Vampires grow wings as they level', 'Soldiers pick bow, sword, axe or pike', 'Vampire stands with relaxed arms', 'Villagers carry loads walking, shoes stay on', 'Villager man: new body, sturdy legs'],
     new: [
       { date: '2026-12-19', items: ['Axe upright; beasts lie flat, boar gores', 'Woodcutters swing into the trees', 'Steer dragged bodies with WASD', 'Vampire bots stay in the shade'] },
       { date: '2026-12-18', items: ['Beast allies, nest raids, smarter bots', 'End-of-match recap; balanced fights', 'Vampires hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
