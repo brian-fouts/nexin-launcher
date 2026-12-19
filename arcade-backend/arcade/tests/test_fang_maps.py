@@ -60,7 +60,11 @@ def test_vale_passes_and_prints_the_review_table(report):
 
 
 def test_validator_runs_within_2s():
-    assert best_of(lambda: F.validate(VALE), n=2) <= 2000
+    # Budget 2 s; CI ceiling 2x (CTO rule I2b): the Docker queue shares the Mac with other jobs.
+    ms = best_of(lambda: F.validate(VALE), n=2)
+    if ms > 2000:
+        print(f"\nWARNING: map validator {ms:.0f} ms is over its 2000 ms budget")
+    assert ms <= 4000
 
 
 @pytest.mark.parametrize("speed", list(F.SPEEDS))
