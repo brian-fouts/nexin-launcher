@@ -156,6 +156,8 @@ const keys = (n, s) => Array.from({ length: n }, (_, i) => (s * i) / (n - 1))
 const stringDie = (s, degs) => [...still(s), [STRING1, 'rotation', keys(degs.length, s), degs.flatMap(qx)]]
 const still = (s, hips = [0, 100, 0]) => [[HIPS, 'translation', [0, s], [...hips, ...hips]]]
 /** Hands held `x` cm either side of the spine (left +X; negative: crossed), for the whole clip (handsApart). */
+/** Hands moving through [t, x] keys (x as in handsAt). */
+const handsKeys = (s, k) => [...still(s), [LHAND, 'translation', k.map((p) => p[0]), k.flatMap(([, x]) => [x, 10, 0])], [RHAND, 'translation', k.map((p) => p[0]), k.flatMap(([, x]) => [-x, 10, 0])]]
 const handsAt = (s, x) => [...still(s), [LHAND, 'translation', [0, s], [x, 10, 0, x, 10, 0]], [RHAND, 'translation', [0, s], [-x, 10, 0, -x, 10, 0]]]
 /** Board-stiff rise: the body pivots up from the heels, `from` -> `to` degrees about X (-90 = lying face up). */
 function rise(s, { from = -90, to = 0, slide = 0, n = 13 } = {}) {
@@ -199,9 +201,14 @@ export function poseClips(name) {
       c.walk = stringDie(1, name === 'pose-strings-fwd' ? [0, -30, -60, -30] : [0, 20, -20, 0])
       break
     // handsApart (fang-vampire): shoulders 36 cm apart; hands at 25 cm pass, 8 cm come too close, -5 cm cross
-    case 'pose-apart-pass': case 'pose-apart-no-arms': Object.assign(c, { run: still(0.5) }); break
-    case 'pose-apart-close': Object.assign(c, { run: still(0.5), idle: handsAt(2, 8) }); break
-    case 'pose-apart-crossed': Object.assign(c, { run: still(0.5), idle: handsAt(2, -5) }); break
+    // get-up judged on its last 1.0 s, lie-down on 0-0.8 s: crossing outside the window passes (lying, crouched)
+    case 'pose-apart-pass': case 'pose-apart-no-arms': case 'pose-apart-close': case 'pose-apart-crossed': case 'pose-apart-getup-end': case 'pose-apart-liedown-start':
+      Object.assign(c, { run: still(0.5), 'get-up': handsKeys(2.5, [[0, -5], [1.2, -5], [1.5, 25], [2.5, 25]]), 'lie-down': handsKeys(2.5, [[0, 25], [0.8, 25], [1.2, -5], [2.5, -5]]) })
+      if (name === 'pose-apart-close') c.idle = handsAt(2, 8)
+      if (name === 'pose-apart-crossed') c.idle = handsAt(2, -5)
+      if (name === 'pose-apart-getup-end') c['get-up'] = handsKeys(2.5, [[0, 25], [2.0, 25], [2.5, -5]])
+      if (name === 'pose-apart-liedown-start') c['lie-down'] = handsKeys(2.5, [[0, -5], [0.5, 25], [2.5, 25]])
+      break
     case 'pose-hem-into': Object.assign(c, { run: still(0.5), run_right: swing(0.5, 30), walk_right: swing(1, 30), run_left: swing(0.5, 30), walk_left: swing(1, -30) }); break
     default: throw new Error(`unknown pose case ${name}`)
   }

@@ -281,6 +281,14 @@ has "pose: ...with the separation in shoulder widths" "x pose-hands-apart: idle:
 node "$FX" "$T/fx/pose-apart-no-arms" pose-apart-no-arms fang-vampire; out=$(node "$CHECK" --clip-pose fang-vampire "$T/fx/pose-apart-no-arms"); code=$?
 check "pose: no shoulder joints fails" 1 "$code"
 has "pose: ...and says why" "no LeftArm/RightArm joints in the skin" "$out"
+# AD c88aa0c8: get-up's last 1.0 s and lie-down's first 0.8 s are judged; crossing while lying or crouched is not
+out=$(node "$CHECK" --clip-pose fang-vampire "$T/fx/pose-apart-pass"); check "pose: crossing outside the get-up / lie-down windows passes" "clip pose fang-vampire: pass" "$(grep "clip pose" <<< "$out")"
+node "$FX" "$T/fx/pose-apart-getup-end" pose-apart-getup-end fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-apart-getup-end"); code=$?
+check "pose gate: hands crossing at the end of get-up fail" 1 "$code"
+has "pose: ...named on get-up" "x pose-hands-apart: get-up: the hands cross on " "$out"
+node "$FX" "$T/fx/pose-apart-liedown-start" pose-apart-liedown-start fang-vampire; out=$(node "$CHECK" --clip-pose fang-vampire "$T/fx/pose-apart-liedown-start"); code=$?
+check "pose: hands crossed at the start of lie-down fail" 1 "$code"
+has "pose: ...named on lie-down" "x pose-hands-apart: lie-down: the hands cross on " "$out"
 node "$CHECK" --clip-pose --all "$T/fx/pose-pass" > /dev/null; check "pose gate: the mummy is not gated (by-hand check)" 0 $?
 has "pose gate: art-image.sh runs it" 'art-check.mjs" --clip-pose --all' "$(cat "$DIR/art-image.sh")"
 node "$CHECK" --clip-pose nobody "$T/fx/pose-pass" > /dev/null; check "pose: a model with no rules is a usage error" 2 $?

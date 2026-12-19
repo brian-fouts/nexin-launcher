@@ -182,20 +182,23 @@ async function main() {
     g.translate(0, 0, -depth / 2); return mesh(g, m);
   };
   const rod = (len: number, r0: number, r1: number, m: THREE.Material, y: number, seg = 10) => mesh(new THREE.CylinderGeometry(r1, r0, len, seg), m, [0, y + len / 2, 0]);
-  // bow: a 1.7 m self longbow (ash, tapering to the nocks), leather grip, pale string, one arrow nocked at the grip
+  // bow: a self longbow (tapering to the nocks), leather grip, pale string, one arrow nocked at the grip. AD c88aa0c8:
+  // at the HUD's 52 px the limbs must be >= 3 px and the string 2 px, so limbs, string and arrow are drawn ~2.5x thick
+  // and the wood is a light ash (the axe handle's tone; the photo planks went dark along the thin curved tube)
   const bowG = new THREE.Group(), half = 0.85, curve = new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => {
     const y = -half + (2 * half * i) / 12; return new THREE.Vector3(0.17 * (1 - (y / half) ** 2), y, 0); }));
   const TS = 48, RS = 8, tube = new THREE.TubeGeometry(curve, TS, 1, RS, false), tp = tube.attributes.position;
-  for (let i = 0; i <= TS; i++) { const c = curve.getPointAt(i / TS), r = 0.019 - 0.012 * Math.abs(i / TS - 0.5) * 2;
+  for (let i = 0; i <= TS; i++) { const c = curve.getPointAt(i / TS), r = 0.062 - 0.022 * Math.abs(i / TS - 0.5) * 2;
     for (let j = 0; j <= RS; j++) { const k = i * (RS + 1) + j; tp.setXYZ(k, c.x + (tp.getX(k) - c.x) * r, c.y + (tp.getY(k) - c.y) * r, c.z + (tp.getZ(k) - c.z) * r); } }
-  tube.computeVertexNormals(); bowG.add(mesh(tube, ash));
-  bowG.add(mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.13, 10), leather, [0.17, 0, 0]));
-  bowG.add(mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 2 * half, 4), bone, [0, 0, 0]));
+  const bowWood = new THREE.MeshStandardMaterial({ color: "#a68c6a", roughness: 0.7 }), stringM = new THREE.MeshStandardMaterial({ color: "#e9e1cc", roughness: 0.8 });
+  tube.computeVertexNormals(); bowG.add(mesh(tube, bowWood));
+  bowG.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.16, 12), leather, [0.17, 0, 0]));
+  bowG.add(mesh(new THREE.CylinderGeometry(0.025, 0.025, 2 * half, 6), stringM, [0, 0, 0]));
   const arrow = new THREE.Group();
   const feather = new THREE.MeshStandardMaterial({ color: "#cdbfa6", roughness: 0.85, side: THREE.DoubleSide });
-  arrow.add(rod(0.74, 0.009, 0.009, ash, 0, 6));
-  arrow.add(mesh(new THREE.ConeGeometry(0.022, 0.09, 4), steel, [0, 0.785, 0]));
-  for (let k = 0; k < 3; k++) { const f = blade([[0, 0], [0.04, 0.035], [0.038, 0.15], [0, 0.17]], 0.001, 0.0008, feather); f.rotation.y = (k / 3) * Math.PI * 2; f.position.y = 0.03; arrow.add(f); }
+  arrow.add(rod(0.74, 0.026, 0.026, bowWood, 0, 8));
+  arrow.add(mesh(new THREE.ConeGeometry(0.045, 0.12, 4), steel, [0, 0.8, 0]));
+  for (let k = 0; k < 3; k++) { const f = blade([[0, 0], [0.06, 0.04], [0.056, 0.17], [0, 0.19]], 0.002, 0.001, feather); f.rotation.y = (k / 3) * Math.PI * 2; f.position.y = 0.03; arrow.add(f); }
   arrow.rotation.z = -Math.PI / 2; arrow.position.set(-0.02, 0.0, 0.01); bowG.add(arrow);
   out["arm-bow"] = shoot(lay(bowG, 0.3, Math.PI / 4), true); // the bow upper left to lower right, the arrow to the upper right
   // sword: 0.95 m arming sword, tapering double-edged blade with a dark fuller, iron cross, leather grip, wheel pommel

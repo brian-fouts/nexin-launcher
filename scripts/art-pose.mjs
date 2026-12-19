@@ -32,7 +32,9 @@ export const PLANT_HEIGHT = 0.03
  * forward of the thigh on any frame (hangs and trails, no bristles). Files without String joints are not judged.
  * handsApart (owner 2026-12-19, the Vampire's Stand still: "the hands are crossed for some reason"): on every frame the
  * left hand stays on the left of the right hand across the body (measured along the shoulder line LeftArm -> RightArm
- * from its midpoint, i.e. relative to the spine) and the hands are at least minSep shoulder widths apart along it.
+ * from its midpoint, i.e. relative to the spine) and the hands are at least minSep shoulder widths apart along it;
+ * window [t0, t1] (seconds; negative = before the clip's end, null = the end) judges only those frames (the standing part of a
+ * transition: AD ruling c88aa0c8).
  */
 export const POSE = {
   mummy: {
@@ -58,6 +60,9 @@ export const POSE = {
       idle: { handsApart: { minSep: 0.8 } },
       walk: { handsApart: { minSep: 0.8 } },
       run: { handsApart: { minSep: 0.25 } },
+      // AD c88aa0c8: get-up's last second (upright, blending to idle) and lie-down while still standing
+      'get-up': { handsApart: { minSep: 0.8, window: [-1.0, null] } },
+      'lie-down': { handsApart: { minSep: 0.75, window: [0, 0.8] } },
     },
   },
   gunner: {
@@ -332,14 +337,16 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
       if (L === undefined || R === undefined) fail('pose-hands-apart', clip.name, 'no LeftArm/RightArm joints in the skin')
       else {
         let crossed = 0, worst = { s: Infinity }
-        for (const t of frameTimes(clip.seconds)) {
+        const [t0, t1] = (r.handsApart.window ?? [0, null]).map((x) => (x === null ? clip.seconds : x < 0 ? clip.seconds + x : x))
+        const times = frameTimes(clip.seconds).filter((t) => t >= t0 - 1e-6 && t <= t1 + 1e-6)
+        for (const t of times) {
           const w = pose(model, clip, t), la = pos(w[L]), ra = pos(w[R]), lat = la.map((x, i) => x - ra[i]), sw = Math.hypot(...lat) || 1
           const mid = la.map((x, i) => (x + ra[i]) / 2), along = (p) => p.reduce((a, x, i) => a + (x - mid[i]) * lat[i], 0) / sw
           const s = (along(pos(w[model.byBone.LeftHand])) - along(pos(w[model.byBone.RightHand]))) / sw
           if (s <= 0) crossed++
           if (s < worst.s) worst = { s, t }
         }
-        const n = frameTimes(clip.seconds).length
+        const n = times.length
         if (worst.s < r.handsApart.minSep) fail('pose-hands-apart', clip.name, crossed
           ? `the hands cross on ${crossed}/${n} frames (worst t ${f2(worst.t)} s: left hand ${f2(-worst.s)} shoulder widths right of the right hand)`
           : `the hands come ${f2(worst.s)} shoulder widths apart (t ${f2(worst.t)} s), want >= ${r.handsApart.minSep}`)

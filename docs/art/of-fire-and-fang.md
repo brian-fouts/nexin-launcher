@@ -507,6 +507,9 @@ server box and the visible model's own shadow is off. Footprints on the 2 m nav 
   so it reads at 160 px). Laid on the diagonal, face-on rig like the phase discs; low-metal steel (the rig has no
   environment map: high metalness renders black on the dark stone). The 19 earlier frames are kept byte for byte (a
   full re-bake changes the settler, whose worker GLB was re-baked since). Atlas 640 x 960.
+  Round 2 (AD c88aa0c8: at 52 px the bow's limbs and string were 1 px dark lines): arm-bow only re-baked, limbs ~3x
+  thicker (>= 3.5 px at 52 px), light ash wood (the axe handle's tone), a pale 2 px string, heavier arrow; every other
+  frame byte for byte.
 - **Arm row icons ruling (art-director, 2026-12-19): FAIL fix=artist, bow only.** Checked at 160 px and at the HUD
   size (command tile 84 px, picture 0.62, so about 52 px; `fang-arm-icons/ad-review/hud-52px-2x.png`). The style matches
   the Build row: rendered props, same light and stone backdrop, no cartoon outlines. Sword, axe and pike read at 52 px.
@@ -3162,3 +3165,13 @@ Menagerie button from the side, front and game cameras. Evidence: `/Users/bfouts
   rake. None reads as crossed hands.
 - Note, not this step: in the Menagerie, Lie down ends lying and then pops to standing at ~3.0 s, the harness
   returning to idle. Check that the game holds the lying pose.
+- **Round 2 (AD c88aa0c8, built):** the same idle aim (`arm` [0.2, 1, 0.02], `fore` [0.06, 1, 0.25]) on two more clips,
+  weighted per key, in both files (`characters/fang-vampire.glb`, `characters/game/fang-vampire.glb`):
+  - `get-up`: `LeftArm`, `RightArm`, `LeftForeArm`, `RightForeArm` rotation, weight 0 until 2.0 s, ramping to 1 at
+    2.45 s, 1 to the end (2.73 s; mean taken over 2.45-2.73 s). Hands never cross in the last second (closest 0.93)
+    and the last frame is the new idle frame 0.
+  - `lie-down`: the same four tracks, weight 1 to 0.6 s, fading to 0 at 1.1 s as he crouches (mean over 0-0.4 s).
+    Closest 0.81 shoulder widths over 0-0.8 s, never crossed in the whole clip (closest 0.35).
+  - Unchanged: Cover body (hide-cover), Die, Hit, Claw rake (attack), and every other clip and track.
+  - Gate: handsApart `window` (seconds; negative = before the end, null = the end): get-up [-1.0, null] >= 0.8,
+    lie-down [0, 0.8] >= 0.75.
