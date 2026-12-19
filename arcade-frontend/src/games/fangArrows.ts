@@ -6,9 +6,14 @@ import { HUMANS, KIND } from "./fangLogic";
 
 export const ALLY_MAX = 5;
 /** Arrow size (px, art: 24-32) and its centre's distance from the play view's edge. */
-export const ARROW_PX = 26, RIM_PX = 24;
-/** One muted colour per human seat (Fang palette: earth, iron, bone; no neon). Art-director may retune. */
-export const ALLY_COLOURS = ["#b4573e", "#5a7f9c", "#c4a052", "#6b8f55", "#8d6492", "#c9c0a8"] as const;
+export const ARROW_PX = 28, RIM_PX = 24;
+/** Art 14: the dark iron rim, 2 px outside every arrow (a 4 px stroke under the fill). */
+export const RIM_IRON = "#2a2622", RIM_W = 2;
+/** Fang's player colours, one per human seat (art 14): madder, woad, ochre, moss, heather, rust. Bone is the home
+ *  marker's own colour, never a player's. When the hero model lands, a hero's sash (art 1.6) must be this same
+ *  colour as its arrow. */
+export const ALLY_COLOURS = ["#b4573e", "#5a7f9c", "#c4a052", "#6b8f55", "#8d6492", "#8a5a3a"] as const;
+export const HOME_BONE = "#c9c0a8";
 
 export interface Arrow { on: boolean; x: number; y: number; a: number; colour: string }
 const blank = (): Arrow => ({ on: false, x: 0, y: 0, a: 0, colour: ALLY_COLOURS[0] });
@@ -52,7 +57,7 @@ export class EdgeArrows {
     const a = this.arrows;
     if (!human) { for (const r of a) r.on = false; return; }
     this.one(a[0], home.x, home.y, project, w, h);
-    a[0].colour = "#d8cba8";
+    a[0].colour = HOME_BONE;
     for (let i = 0; i < ALLY_MAX; i++) {
       const r = allies[i], out = a[i + 1];
       if (!r) { out.on = false; continue; }
@@ -70,11 +75,16 @@ export class EdgeArrows {
   }
 }
 
-type Ctx = Pick<CanvasRenderingContext2D, "save" | "restore" | "translate" | "rotate" | "beginPath" | "moveTo" | "lineTo" | "closePath" | "fill" | "stroke"> & {
-  fillStyle: unknown; strokeStyle: unknown; lineWidth: number; globalAlpha: number };
+/** Shapes in units of half the arrow's size, pointing +x. A chevron: the thick V of a "›" with its notch. */
+export const CHEVRON = [1, 0, -0.1, -1, -0.75, -1, 0.25, 0, -0.75, 1, -0.1, 1] as const;
+/** The home house: its gable is the tip. */
+export const HOUSE = [1, 0, 0.2, -0.8, -1, -0.8, -1, 0.8, 0.2, 0.8] as const;
 
-/** Bone-on-iron, no text: the home arrow is a little house with a pointed gable (its own shape); an ally's is a
- *  chevron in that ally's colour, an iron rim round both. */
+type Ctx = Pick<CanvasRenderingContext2D, "save" | "restore" | "translate" | "rotate" | "beginPath" | "moveTo" | "lineTo" | "closePath" | "fill" | "stroke"> & {
+  fillStyle: unknown; strokeStyle: unknown; lineWidth: number; globalAlpha: number; lineJoin: CanvasLineJoin };
+
+/** No text: the home arrow is a bone house with a pointed gable (its own shape); an ally's is a real chevron (a V
+ *  with a notch) in that ally's colour; both inside a 2 px dark iron rim (art 14). */
 export function drawArrow(g: Ctx, r: Arrow, home: boolean) {
   if (!r.on) return;
   const s = ARROW_PX / 2;
@@ -83,16 +93,15 @@ export function drawArrow(g: Ctx, r: Arrow, home: boolean) {
   g.rotate(r.a);
   g.globalAlpha = 0.92;
   g.beginPath();
-  if (home) { // a house pointing out: the gable is the tip
-    g.moveTo(s, 0); g.lineTo(s * 0.2, -s * 0.8); g.lineTo(-s, -s * 0.8); g.lineTo(-s, s * 0.8); g.lineTo(s * 0.2, s * 0.8);
-  } else { // a chevron
-    g.moveTo(s, 0); g.lineTo(-s, -s * 0.85); g.lineTo(-s * 0.45, 0); g.lineTo(-s, s * 0.85);
-  }
+  const pts = home ? HOUSE : CHEVRON;
+  g.moveTo(pts[0] * s, pts[1] * s);
+  for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i] * s, pts[i + 1] * s);
   g.closePath();
+  g.lineJoin = "miter";
+  g.lineWidth = 2 * RIM_W; // half of it lies outside the fill: the 2 px rim
+  g.strokeStyle = RIM_IRON;
+  g.stroke();
   g.fillStyle = r.colour;
   g.fill();
-  g.lineWidth = 2;
-  g.strokeStyle = "#2a2622"; // iron
-  g.stroke();
   g.restore();
 }

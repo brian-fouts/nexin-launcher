@@ -8,7 +8,8 @@ import { toScene } from "./fangLogic";
 import { MAX_PICK } from "./fangSelect";
 
 /** Fang palette (art: bone on forged iron, damp tones; never neon): a warm bone ring, a brass head marker. */
-export const MARK_BONE = 0xd8cba8, MARK_BRASS = 0xb08d57;
+export const MARK_BONE = 0xc9c0a8, // art 14: bone, not white
+  MARK_BRASS = 0xb08d57;
 export const RING_R = 0.62, HEAD_UP = 2.25;
 
 export interface MarkUnit { uid: number; x: number; y: number }

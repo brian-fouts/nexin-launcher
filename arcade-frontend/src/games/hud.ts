@@ -403,12 +403,13 @@ export class Hud {
     this.unitsKeyShown = key;
     this.writes.board++;
     if (!cells) { // back to the scoreboard rows
-      this.bar.board.classList.remove("units");
+      this.bar.board.classList.remove("units", "tiles52");
       this.boardKey = ""; this.boardRows = null;
       this.fillBoard();
       return;
     }
     this.bar.board.classList.add("units");
+    this.bar.board.classList.toggle("tiles52", big); // art 14: Fang's fixed 52 px Ready grid
     this.boardKey = ""; this.boardRows = null; // a later board() call redraws its rows
     const more = cells.length > cap ? cells.length - (cap - 1) : 0;
     const shown = more ? cells.slice(0, Math.max(0, cap - 1)) : cells;
@@ -416,7 +417,7 @@ export class Hud {
     const els: HTMLElement[] = shown.map((u, i) => {
       const d = this.unitPool[i] ?? (this.unitPool[i] = this.unitEl());
       const [ic, hp, lab] = d.children as unknown as HTMLElement[];
-      d.className = `hud-unit${u.gold ? " gold" : ""}${u.label ? " labelled" : ""}${u.sprite ? " portrait" : ""}`;
+      d.className = `hud-unit${u.gold ? " gold" : ""}${u.label ? " labelled" : ""}${u.label === "Ready" ? " ready" : ""}${u.sprite ? " portrait" : ""}`;
       d.setAttribute("data-id", String(u.id));
       ic.textContent = u.sprite ? "" : u.icon;
       ic.style.backgroundImage = u.sprite ? `url('${u.sprite.image}')` : "";
@@ -427,7 +428,7 @@ export class Hud {
       lab.textContent = u.label ?? "";
       return d;
     });
-    if (more) { this.morePool.textContent = `+${more}`; els.push(this.morePool); }
+    if (more) { this.morePool.textContent = `+${more}`; this.morePool.className = `hud-unit more${big ? " labelled" : ""}`; els.push(this.morePool); }
     this.fillBoard(...els);
   }
 

@@ -202,7 +202,7 @@ export interface UnitCell {
 }
 export const UNIT_CELL = 28, UNIT_GAP = 2;
 /** Fang step 9: a labelled cell (portrait + "Ready"), as hud.css .hud-unit.labelled draws it. */
-export const LABEL_CELL = { w: 36, h: 40 } as const;
+export const LABEL_CELL = { w: 52, h: 52 } as const; // Fang Ready tiles: 52 px portraits (art 14)
 
 /** How many unit cells the board slot holds (cols x rows of UNIT_CELL), from the board's own fit; one is kept for "+N"
  *  when they don't all fit. */

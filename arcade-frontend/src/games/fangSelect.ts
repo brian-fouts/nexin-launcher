@@ -144,7 +144,7 @@ export function portraitFrame(u: { uid: number; kind: number; w?: string } | und
   return atlas.frames[fall] ? fall : null;
 }
 
-export const TILE_ICON = 24;
+export const TILE_ICON = 52; // art 14: the portrait fills the 52 px Ready tile
 
 /** The Ready tiles (owner 18f97712: "the villager pops into an icon at the bottom of the ui and says 'ready'"): one
  *  cell per own follower in joining order (me.fl: [uid, on a building errand]), its portrait, health and Ready /

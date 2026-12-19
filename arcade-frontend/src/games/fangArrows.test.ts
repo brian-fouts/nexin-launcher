@@ -1,6 +1,6 @@
 // Of Fire and Fang feedback 2026-12-19 step 14: edge arrows to the village and allies (planner call 8; cto FE1).
 import { describe, expect, it } from "vitest";
-import { ALLY_COLOURS, ALLY_MAX, ARROW_PX, EdgeArrows, RIM_PX, allyColour, drawArrow, rimArrow, type Arrow } from "./fangArrows";
+import { ALLY_COLOURS, ALLY_MAX, ARROW_PX, CHEVRON, EdgeArrows, HOME_BONE, HOUSE, RIM_IRON, RIM_PX, RIM_W, allyColour, drawArrow, rimArrow, type Arrow } from "./fangArrows";
 import { HUMANS, KIND } from "./fangLogic";
 
 const W = 1280, H = 440;
@@ -91,5 +91,39 @@ describe("step 14: drawing", () => {
     const off = ctx();
     drawArrow(off.g, { ...a, on: false }, false);
     expect(off.calls).toEqual([]);
+  });
+});
+
+describe("art 14: chevrons, rim and player colours", () => {
+  it("Fang's six player colours: madder, woad, ochre, moss, heather, rust; never the home bone", () => {
+    expect([...ALLY_COLOURS]).toEqual(["#b4573e", "#5a7f9c", "#c4a052", "#6b8f55", "#8d6492", "#8a5a3a"]);
+    expect(ALLY_COLOURS).not.toContain(HOME_BONE as any);
+    expect(HOME_BONE).toBe("#c9c0a8");
+  });
+  it("an ally arrow is a real chevron: a V with a notch (the notch point sits inside the outer V)", () => {
+    expect(CHEVRON.length / 2).toBe(6);
+    const tip = CHEVRON[0], notch = CHEVRON[6], back = CHEVRON[4];
+    expect(notch).toBeGreaterThan(back); // the notch cuts in from the back
+    expect(notch).toBeLessThan(tip);
+    expect(ARROW_PX).toBeGreaterThanOrEqual(24);
+    expect(ARROW_PX).toBeLessThanOrEqual(32);
+  });
+  it("both shapes get a 2 px dark iron rim: a 4 px iron stroke under the fill; the house too", () => {
+    for (const home of [false, true]) {
+      const ops: string[] = [];
+      const g: any = { set lineWidth(v: number) { ops.push(`lw${v}`); }, set strokeStyle(v: string) { ops.push(`ss${v}`); },
+        set fillStyle(v: string) { ops.push(`fs${v}`); }, lineJoin: "", globalAlpha: 1 };
+      for (const k of ["save", "restore", "translate", "rotate", "beginPath", "moveTo", "lineTo", "closePath"]) g[k] = () => {};
+      g.stroke = () => ops.push("stroke"); g.fill = () => ops.push("fill");
+      drawArrow(g, { on: true, x: 50, y: 50, a: 0, colour: home ? HOME_BONE : ALLY_COLOURS[0] }, home);
+      expect(ops).toContain(`lw${2 * RIM_W}`);
+      expect(ops).toContain(`ss${RIM_IRON}`);
+      expect(ops.indexOf("stroke")).toBeLessThan(ops.indexOf("fill"));
+    }
+    expect(RIM_W).toBe(2);
+    expect(HOUSE.length / 2).toBe(5);
+    // the shape and its rim stay inside the play view: farthest point + rim within RIM_PX of the arrow's centre
+    const far = Math.max(...[...CHEVRON, ...HOUSE].map(Math.abs)) * Math.SQRT2 * ARROW_PX / 2 + RIM_W;
+    expect(far).toBeLessThanOrEqual(RIM_PX + 6);
   });
 });

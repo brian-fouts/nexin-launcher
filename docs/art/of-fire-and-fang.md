@@ -5510,6 +5510,11 @@ then Rise from feed in one take; `compass/rise-from-feed.png`).
   Drop bone `#c9c0a8`: it is the home marker's colour. Use rust brown `#8a5a3a` instead. These are Fang's player
   colours: an ally's arrow colour must equal that ally's hero sash (1.6) when the hero model lands.
 
+**Round 1 fixes (game-dev 2026-12-19), for round 2:** Ready tiles are 52 px in a fixed grid in the board slot to
+the right of the commands, "+N" past it. Ready shows a brass frame and a bone plate, and the health bar is brass
+(no green). Ally arrows are notched chevrons (`CHEVRON` in fangArrows.ts), 28 px with a 2 px iron rim, and the
+home house has the same rim. The palette swaps bone for rust `#8a5a3a`. The selection ring is `#c9c0a8`.
+
 **Portrait frames for the artist (replace the fallback icons; no dev graphics):**
 - A head-and-shoulders bust, three-quarter front, rendered from the real game models: worker man, worker girl, and
   a soldier per weapon (bow, pike, axe). That makes five frames.

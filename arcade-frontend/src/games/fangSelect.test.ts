@@ -135,13 +135,18 @@ describe("step 9: HUD slots (DOM)", () => {
     expect(one.length).toBe(1);
     expect(within(one[0], "hud-board") && within(one[0], "hud-bottom")).toBe(true);
     expect(one[0].children[2].textContent).toBe("Ready");
+    expect(one[0].classList.contains("ready")).toBe(true); // art 14: the brass frame + bone plate
     expect(hud.bottomH).toBe(h0);
     hud.units(readyCells(fl(20), many, new Set([11]), atlas as any), () => {});
     hud.fit();
     const all = dom.hud.all("hud-unit");
     expect(all[0]).toBe(one[0]); // FC7: the same element, rewritten
     expect(all.length).toBeLessThanOrEqual(20);
-    if (all.length < 20) expect(all.at(-1)!.textContent).toMatch(/^\+\d+$/);
+    if (all.length < 20) { // art 14: the "+N" tile is a 52 px tile of the same grid
+      expect(all.at(-1)!.textContent).toMatch(/^\+\d+$/);
+      expect(all.at(-1)!.classList.contains("labelled")).toBe(true);
+    }
+    expect(dom.hud.all("hud-board")[0].classList.contains("tiles52")).toBe(true);
     expect(all[1].classList.contains("gold")).toBe(true);
     expect(hud.bottomH).toBe(h0);
     const w = hud.writes.board;
@@ -196,7 +201,27 @@ describe("step 9: the tile grid leaves the board room", () => {
     for (const o of ORDERS) expect(nameFits(o.label, 6.8, nameW(FANG_GRID.tile))).toBe(true);
     for (const w of [1024, 1280, 1920]) {
       const fit = boardLayout(freeWidthGrid(w, LEFT_W, FANG_GRID), ROW_H);
-      expect(unitCapacity(fit, ROW_H, LABEL_CELL.w, LABEL_CELL.h)).toBeGreaterThanOrEqual(w >= 1280 ? 20 : 8);
+      // art 14: 52 px tiles, two rows; past capacity the last tile is "+N" (20 followers fit whole from 1920 px)
+      expect(unitCapacity(fit, ROW_H, LABEL_CELL.w, LABEL_CELL.h)).toBeGreaterThanOrEqual(w >= 1920 ? 20 : w >= 1280 ? 16 : 6);
     }
+  });
+});
+
+describe("art 14: the HUD look fixes", () => {
+  it("Ready tiles are 52 px; Ready is a brass frame and a bone plate; no green on a Ready tile", async () => {
+    const { LABEL_CELL } = await import("./hudLogic");
+    expect(LABEL_CELL).toEqual({ w: 52, h: 52 });
+    // @ts-ignore: a Node builtin (vitest runs in Node)
+    const { readFileSync } = await import("node:fs");
+    const css: string = readFileSync(new URL("./hud.css", import.meta.url), "utf8");
+    const rules = css.split("\n").filter((l: string) => l.includes(".hud-unit.labelled"));
+    expect(rules.some((l: string) => /\.labelled\.ready \{[^}]*border-color: var\(--hud-brass\)/.test(l))).toBe(true);
+    expect(rules.some((l: string) => /\.labelled\.ready b \{[^}]*background: #c9c0a8/.test(l))).toBe(true);
+    expect(rules.some((l: string) => /\.labelled i \{[^}]*background: var\(--hud-brass\)/.test(l))).toBe(true); // health bar: brass, not green
+    expect(rules.join(" ")).not.toMatch(/#51cf66|green/i);
+  });
+  it("the selection ring is bone #c9c0a8, not white", async () => {
+    const { MARK_BONE } = await import("./fangSelectMarks");
+    expect(MARK_BONE).toBe(0xc9c0a8);
   });
 });
