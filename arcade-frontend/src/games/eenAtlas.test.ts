@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ALL_KEYS, ATLAS_H, ATLAS_W, CARD_H, CARD_W, FRAME_H, FRAME_W, INDEX_STRIP, PAD, cardUv, fanLayout, frameCells, type Atlas } from "./eenAtlas";
-import { galleryScene, handHeight } from "./eenCardsPage";
+import { SHADERS, galleryScene, handHeight } from "./eenCardsPage";
 
 const PUB = new URL("../../public/", import.meta.url).pathname;
 const atlas: Atlas = JSON.parse(readFileSync(`${PUB}sprites/een/cards.json`, "utf8"));
@@ -129,4 +129,38 @@ describe("Een hand fan and gallery", () => {
     const col = galleryScene("colours", 2100, 740).cards;
     expect(col.filter((c) => c.grey).map((c) => c.key).sort()).toEqual(["a7", "aS", "g7", "gS", "j7", "jS", "m7", "mS"]);
   });
+
+  it("every GLSL directive (#include, #define...) starts its own line, or the shader fails to compile (no WebGL here)", () => {
+    for (const [name, src] of Object.entries(SHADERS)) {
+      for (const line of src.split("\n")) if (line.includes("#")) expect(line.trimStart().startsWith("#"), `${name}: ${line}`).toBe(true);
+    }
+    expect(SHADERS.FRAG).toMatch(/^#include <colorspace_fragment>$/m);
+  });
+
+  /** A placed card's screen box (rotation included). */
+  const box = (c: { x: number; y: number; h: number; rot: number }) => {
+    const cw = (c.h * CARD_W) / CARD_H, co = Math.abs(Math.cos(c.rot)), si = Math.abs(Math.sin(c.rot));
+    const hx = (co * cw + si * c.h) / 2, hy = (si * cw + co * c.h) / 2;
+    return [c.x - hx, c.y - hy, c.x + hx, c.y + hy];
+  };
+  const hit = (a: number[], b: number[]) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const pbox = (p: { x: number; y: number; w: number; h: number }) => [p.x - p.w / 2, p.y - p.h / 2, p.x + p.w / 2, p.y + p.h / 2];
+
+  it.each([[375, 812], [390, 844], [768, 1024], [1280, 720], [1366, 768], [1920, 1080], [2560, 1440]])(
+    "table view at %ix%i: placards fully on screen; opponents never touch the piles, the hand or a placard", (w, h) => {
+      const { cards, placards } = galleryScene("table", w, h);
+      const hand = cards.slice(0, 7), piles = cards.slice(7, 15), opp = cards.slice(15);
+      expect(opp).toHaveLength(7 + 12 + 4);
+      for (const p of placards) {
+        const b = pbox(p);
+        expect(b[0] >= 0 && b[1] >= 0 && b[2] <= w && b[3] <= h, `${p.name} ${b.map(Math.round)}`).toBe(true);
+        for (const c of [...hand, ...piles, ...opp]) expect(hit(b, box(c)), `${p.name} on a card`).toBe(false);
+      }
+      for (const o of opp) {
+        const b = box(o);
+        expect(b[0] >= -1 && b[2] <= w + 1 && b[1] >= -1, `opponent card off screen ${b.map(Math.round)}`).toBe(true);
+        for (const c of [...hand, ...piles]) expect(hit(b, box(c)), `opponent card on ${c.key}`).toBe(false);
+      }
+      for (const p of piles) for (const c of hand) expect(hit(box(p), box(c)), `pile ${p.key} on the hand`).toBe(false);
+    });
 });
