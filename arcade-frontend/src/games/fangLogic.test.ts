@@ -533,3 +533,11 @@ describe("bodies: pale only when drained (verifier round 3)", () => {
     expect(isSinking(STATE_6.sinking) && isSinking(STATE_6.sinkingDrained) && !isSinking(STATE_6.drained)).toBe(true);
   });
 });
+
+describe("a sleeping vampire stays lying (owner 2026-12-19, the Menagerie Lie down popped upright at ~3 s)", () => {
+  it("the sleeping state plays the sleep clip (lying throughout, art 6.1) on a loop, never a one-shot that hands back to idle", async () => {
+    const { clipFor, ONE_SHOT } = await import("./fangLogic");
+    expect(clipFor(KIND_6.vampire, STATE_6.sleeping)).toBe("sleep");
+    expect(ONE_SHOT.has("sleep")).toBe(false);
+  });
+});

@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
-import { CharacterActor } from './menagerieCharacter'
+import { CharacterActor, holdsPose } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { VictimRig } from './menagerieVictim'
 import { WAGON_RIG } from '../castle/catapultWagonLogic'
@@ -303,7 +303,7 @@ export class MenagerieScene {
     const a = this.animal
     if (!a) return 'refused'
     if (!this.victim?.owns(verb)) this.victim?.hide() // another button: the body goes at once (its clip shows it again)
-    if (verb === 'death' || ['sit', 'lie', 'sleep'].includes(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
+    if (verb === 'death' || holdsPose(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'stand') this.dead = false
     if (verb === 'die') { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'death' || verb === 'die') { this.dead = true; this.emit() }

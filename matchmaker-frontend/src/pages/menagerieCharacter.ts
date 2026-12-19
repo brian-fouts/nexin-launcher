@@ -124,6 +124,11 @@ export type Move = { clip: string; times?: number; start?: number; warp?: [numbe
    *  keeps its legs), weighted so its channels win over the loop's; it never stops the walk or run. */
   layer?: boolean }
 
+/** One-shots that end in a resting pose (owner 2026-12-19, the Vampire's Lie down popping upright at 3 s): they hold
+ *  their last frame until the next button (Get up plays from lying) or a gait. */
+export const HOLD_CLIPS = new Set(['lie-down', 'lie', 'sleep', 'sit', 'sit-down', 'knocked-out'])
+export const holdsPose = (clip: string) => HOLD_CLIPS.has(clip)
+
 /** Weight of a layer clip over the loop: three blends same-bone channels by weight, so 10 : 1 is the layer's ~91%. */
 export const LAYER_WEIGHT = 10
 
@@ -152,6 +157,10 @@ export class CharacterActor {
   private heading = 0
   private speed = 0
   private dead = false
+  /** A resting one-shot held on its last frame (HOLD_CLIPS) until the next button or a gait. */
+  private held: THREE.AnimationAction | null = null
+  /** Whether a resting pose (Lie down, Sleep ...) is held. */
+  get holding() { return !!this.held }
   private listeners = new Map<string, Set<Listener>>()
   private props: PropRig | null = null
   private breath: BreathRig | null = null
@@ -471,6 +480,7 @@ export class CharacterActor {
       if (speed <= 0) this.flying = false
     }
     if (this.dead) { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(FADE) }
+    if (this.held) { if (speed <= 0) return; this.held.fadeOut(FADE); this.held = null } // lying stays lying until it moves
     if (!this.oneShot) this.setLoop(this.flying ? (this.hovers && speed <= 0 ? 'idle' : 'fly') : speed <= 0 ? 'idle' : this.fast ? this.fast : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
   }
   stop() { this.move({ speed: 0 }) }
@@ -529,6 +539,7 @@ export class CharacterActor {
       action = this.clips.get(key)!
     }
     if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted') }
+    if (this.held) { if (this.held !== action) this.held.fadeOut(move.blendIn ?? 0.15); this.held = null } // Get up from lying
     // after die (held by clampWhenFinished) the next clip (a rise, an attack) takes over at full weight
     if (this.dead && name !== 'die') { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(0.15) }
     const blend = move.blendIn ?? 0.15 // the loop fades out over the same time, so the weights always sum to 1
@@ -561,6 +572,7 @@ export class CharacterActor {
     this.props?.finish(s.button, this.runs, action.getClip().duration)
     this.emit('actionEnd', { name: s.button })
     s.resolve('done')
+    if (holdsPose(s.name)) { this.held = action; return } // clamped on its last frame: no idle, no pop upright
     if (s.name !== 'die') {
       const t = action.time
       action.fadeOut(FADE)
