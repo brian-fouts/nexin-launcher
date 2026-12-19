@@ -288,6 +288,17 @@ tilt at 8 headings around the character (`scripts/art-motion.py --headings 8`, o
 included, besides side and front. A fault that shows from any one heading is a FAIL (lying round 7 passed a boar
 head that was twisted into the ground because it was judged from the side only).
 
+## Blends filmed, limbs measured (art-director 2026-12-19, owner: "why isnt the art director catching these?")
+
+Besides the 8 headings above, every clip is filmed **into Stand still** (`--lead "<clip>:<s>" --only "Stand still"`)
+at its natural end and interrupted mid-stroke: arms through the body hid in that 0.15 s blend. Low clothing (skirts,
+cloaks, tails) adds a camera behind the character at ground level. Limb and prop faults get a **measured gate** in the
+art pipeline (grip and palm direction, hand/arm vs torso clearance, hands in front, hands on the haft, joint
+cross-section >= 85% of rest, vertices above ground, foot slide), run on the exported GLB as three.js skins it,
+through the clip, its loop wrap and the blends into and out of Stand still, with a fail fixture made from the faulty
+file (a gate that passes the faulty file is wrong). The numbers gate the PASS; the recordings confirm. First use:
+Of Fire and Fang brief, section F10.
+
 ## Fae source pick (2026-12-10, plan step 15a)
 
 - **Primary:** "Leshy Foggy Faun" by viky.zhohova, Sketchfab, **CC-BY 4.0**, 72,544 faces, no rig,

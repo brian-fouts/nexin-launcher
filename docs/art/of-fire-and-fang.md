@@ -4131,6 +4131,172 @@ overall", so this fix is narrow.
   4. Nothing else changed: the per-clip diff of unchanged clips is zero.
 - **Lock rule:** the artist does **not** pin `art.lock` on main before the art-director review passes. Work on a branch.
 
+### F10. Soldier pike and axe, villager work clips (owner 2026-12-19; plan `docs/art/menagerie.md` "Boar lying head ... soldier pike and axe", step 6 brief for steps 7-8, review step 10)
+
+**Owner, word for word:**
+- "the pike thrust from the soldier is still overhand. it should be an underhand grip starting from hip height. there
+  should also be a pike swing action that attacks an area in front iinstead of just a thrust"
+- "the soldier's axe chop does weird stuff on the arm. the joint flattens into basically nothing at the shoulder"
+- "the villager wood chop's offhand seems to disappear through its body and re-emerge behind its body after the
+  chopping completes"
+- "the woman villager grips the axe for chopping wood behind the back. that is not how chopping works"
+- "mining stone and chopping wood should be 2-handed actions"
+- "the back of the dress still clips through the ground when filling water"
+- "i think its important to consider what the camera perspective is. these aren't characters in a cut scene you only
+  see from in front. the camera perspective is overhead and offset. the direction the character is facing can be any
+  direction"
+
+**Why my reviews missed these (so the checks below are built to catch them):**
+- I judged side and front strips. The player sees the game camera, steep and offset, with the character facing any
+  way. From behind or above, an arm through the chest, a grip behind the back and a hem under the ground are obvious;
+  from the side they hide behind the body.
+- 12 frames a clip skip the 0.15 s blend into Stand still, where the off hand went through the body. Blends were
+  never filmed.
+- Grip (palms up or down) and shoulder volume are a few pixels at strip scale. They are measured now, not eyeballed.
+- F8-H's skirt gate passed, yet the back of the dress still goes under. The gate must measure what the page plays.
+- Rule from now on: **the numbers gate the PASS; the recordings confirm.** A clean strip never overrides a failed
+  number, and a passed number never excuses a frame that looks wrong.
+
+**Bodies and clips in scope.** `fang-soldier` (one GLB, shown as `fang-soldier-pike` and `fang-soldier-axe`):
+`attack_pike` (rebuilt), `attack_pike_swing` (new), `attack_axe` (shoulder fix), plus `idle_pike` and `idle_axe` as the
+guard they loop from. `fang-worker` and `fang-worker-girl`: `chop`, `mine` (two-handed), `fill` and every low clip
+(`build`, `butcher`, `pick`, `hit`, `die`), all into `idle` (Stand still). `fang-worker-recast` gets the same chop/mine
+rules when F9 moves the set onto it; the same gates run then. Nothing else changes; unchanged clips stay bit-identical.
+
+#### Look and motion
+
+**Pike thrust (`attack_pike`, 1.0 s, contact 0.43 s as today, reach 2.5-3.0 m).** Low guard, underhand:
+- Guard (`idle_pike` and frame 0 of both pike clips): rear (right) hand at the butt by the right hip, palm up under
+  the shaft; front (left) hand 0.5-0.7 m up the shaft, palm up, the shaft resting in it; elbows down by the ribs; the
+  shaft level or rising slightly to the head; head at about waist height. Never over the shoulder.
+- Thrust: front foot steps in, hips and shoulders turn into it, the rear hand drives the butt forward past the hip,
+  the front hand guides; the head goes forward and slightly up. Recover back to the same guard.
+- The look a player gets from the game camera: the pike stays low in front of the man, punches forward and comes
+  back; the arms never lift.
+
+**Pike swing (`attack_pike_swing`, new, 1.0 s, contact 0.45 s, 120° arc, reach 3.0 m; numbers from N17b).**
+- 0.00-0.25 s: from the same low guard, hips and shoulders wind to his right; the pike head swings out to about 60°
+  right of facing, low.
+- 0.25-0.65 s: a flat sweep across the front, right to left, head 0.4-1.1 m above the ground (wolf and boar height);
+  pointing straight ahead at 0.45 s (contact = centre of the arc); about 60° left at 0.65 s. The torso drives it (torso
+  yaw >= 35° across the sweep), weight moves from right to left foot, both feet planted.
+- 0.65-1.0 s: decelerate, bring the pike back to centre and settle in the guard. The last frame equals frame 0 of
+  the guard (loop and thrust<->swing seams clean).
+- Underhand grip throughout (same palm rule as the thrust). The shaft never passes through the legs or torso.
+- No new effect (no trail, swoosh, ground marker); hits use the existing per-hit effect (memory: no unrequested
+  indicators).
+- From the game camera at any heading the sweep must visibly cover the area in front: the head traces a wide arc in
+  front of him, not a wiggle.
+
+**Axe chop (`attack_axe`, timing unchanged: 2.0 s, contact 1.2-1.6 s).** Same heavy overhead chop; the shoulder keeps
+its shape. Likely cause: upper-arm twist past range at the top of the wind-up, and/or shoulder skin split hard between
+clavicle and upper arm. Fix in the clip keys (spread the twist; raise the arm with the clavicle helping, as a real
+shoulder shrugs above ~90°) and/or the weights (smooth clavicle/upper-arm/spine blend over 2-3 rings, a deltoid or
+upper-arm twist helper keyed at bake), as F9 did for the legs. Baked only (D2).
+
+**Villager Chop wood (`chop`, man and girl; contact as today: 0.50 s, bit at ~0.84 m on the trunk).** A felling stroke,
+two-handed:
+- Wind-up: the axe goes back over the right shoulder; left hand at the butt, right (lead) hand up near the head; both
+  hands in front of the chest or above the shoulder, never behind the back.
+- Downswing: hips turn in, the lead hand slides down the haft; at contact both hands are together at the butt and the
+  bit meets the bark at waist height (no pass-through).
+- Recover: the axe comes out of the cut and returns to the start pose, then the next loop. The end of the clip must
+  blend to Stand still with the off arm coming forward and down at the side, never through or behind the torso.
+- The girl uses the same stroke (scaled to her), grip in front. Not behind the back, ever.
+
+**Villager Mine stone (`mine`, both bodies).** The same two-handed rule with the pick: raised over the right shoulder,
+lead hand near the head at the top, sliding to the butt by the strike, pick point into the stone; both hands on the
+haft every frame.
+
+**Girl's dress in Fill bucket and every low clip.** She kneels or squats with a straight back; the back hem rests on
+the ground or folds against her calves and heels; it never goes under. Fix as F8-H: raise the hips or soften the
+crouch, and weight the back hem panels to the pelvis/thighs and skirt helpers, not the feet and shins. No runtime cloth
+(D2); walk and idle unchanged. F5 rules hold (no leg through the skirt, no flare, no wedges).
+
+**Palette, materials, lighting:** unchanged (no new assets; F2b soldier and F3-F5 villager materials).
+**Sources:** the existing GLBs and their Mixamo/own-Blender keys only; re-key in Blender. Credits unchanged.
+**Temporary:** nothing new. `fang-worker` stays the temporary man until F9's recast takes his set.
+
+#### Measured gates (art pipeline, test_art_image.sh, each with a pass and a fail fixture)
+
+How every gate measures, so it sees what the page plays (the F8-H miss):
+- **Source:** the exported GLB the page loads (its `art.lock` hash in the report), skinned with linear blend skinning as
+  three.js does, plus the page's own placement (the ground snap and any root offset the Menagerie and the game apply).
+- **Cross-check:** at the worst frame of each gate, compare 50 vertices with a three.js `SkinnedMesh` skinning of the
+  same frame (node, no browser): every one within 2 mm, else the gate is broken and the run fails.
+- **Frames:** every frame at 30 fps of the clip, plus its loop wrap (last frame -> first), plus **the blend into Stand
+  still**: the three.js cross-fade (0.15 s, per-bone quaternion nlerp as AnimationMixer does) sampled every 1/60 s,
+  started from the clip's last frame **and** from every 1/15 s frame of the clip (a villager can be interrupted
+  mid-stroke). Also the blend in (Stand still -> clip).
+- **Report:** per clip and gate: worst value, its frame or blend start, PASS/FAIL. One table for all, in the artist's
+  report and pasted under this section.
+
+| Gate | Clips | Pass |
+|---|---|---|
+| G1 pike grip | `idle_pike`, `attack_pike`, `attack_pike_swing` | both palm normals point up (world y >= +0.5) every frame; the shaft axis passes 1-5 cm above each palm centre; rear hand within 8 cm of the butt; both hands, both elbows and the whole shaft below shoulder height (each wrist and elbow y <= shoulder y - 0.15 m) every frame |
+| G2 thrust path | `attack_pike` | at frame 0 the rear hand is at hip height (0.85-1.05 m for the 1.86 m man) and the head <= 1.2 m; head rises <= 0.2 m by contact; shaft pitch 0-12° up toward the head; head 2.5-3.0 m (horizontal) from the pelvis at contact (today 2.88 m); pike length unchanged |
+| G3 swing arc | `attack_pike_swing` | head yaw relative to facing spans >= 115° (about -60° to +60°) between 0.20 and 0.70 s; at 0.45 s yaw within ±10° of facing; head 0.4-1.1 m high and 2.5-3.0 m from the pelvis through the sweep (yaw within ±60°); torso yaw change >= 35°; length 1.0 s; last frame = frame 0 within 1° per bone |
+| G4 shaft clear of body | all pike clips | shaft (sampled every 5 cm) never closer than 3 cm to the torso or leg capsules |
+| G5 shoulder volume | every `fang-soldier` clip, `attack_axe` named | deltoid ring and upper-arm ring at 1/3 length: width on two axes >= 85% of rest every frame; no ring < 80% of its neighbours' mean (F9 rule); upper-arm twist about its own axis within -60° to +90° of rest; report worst frame. Then the same table for the man, girl and hero (report only) |
+| G6 hands out of the body | `chop`, `mine` (+ every clip of both workers, report only) | hand, wrist, forearm mid-point and elbow of both arms >= 3 cm outside the torso mesh (signed distance to the skinned torso, not a capsule only) every frame, loop wrap and every blend above |
+| G7 hands in front | `chop`, `mine`, both workers | both hands ahead of the torso's frontal plane (pelvis-to-neck plane) by >= 5 cm whenever the hand is below shoulder height; above shoulder height up to 10 cm behind it (top of the wind-up). The haft below shoulder height never behind that plane. In the blends to Stand still: no hand goes more than 2 cm further behind the plane than where it starts or ends |
+| G8 two hands on the haft | `chop`, `mine`, both workers (recast when it gets them) | both grip points within 4 cm of the haft axis and on the haft (between butt and head) every frame from wind-up to recover; lead hand at the top of the wind-up >= 50% of the haft length from the butt; at contact both hands within the bottom 25% and <= 12 cm apart; the lead hand moves monotonically down the haft through the downswing |
+| G9 hem above ground | girl: `fill`, `build`, `butcher`, `pick`, `hit`, `die` (+ held last frame), `chop`, `mine` | min y of skirt and hem vertices >= -5 mm, reported separately for the **back half** (behind the pelvis' frontal plane) and the front half, every frame, loop wrap and blends in and out of Stand still; F5 skirt-through-legs and F9 leg volume still pass |
+| G10 feet planted | all changed clips | a foot in contact (height < 3 cm and speed < 0.1 m/s) slides <= 2 cm until it lifts |
+| G11 budgets | changed GLBs | D1: game LOD <= 4k tris, one primitive and material, <= 70 bones, <= 4 influences; `attack_pike_swing` <= 30 keys/s after dedup, root translation track absent; each GLB grows <= 5% and stays <= 1.5x its pre-F size; girl <= 614,400 B; art-check and art-budget pass; unchanged clips bit-identical |
+
+Fail fixtures to include: today's `attack_pike` (G1 must fail), today's `attack_axe` (G5 must fail), today's
+`chop` blend into idle (G6 or G7 must fail), today's girl `chop` (G7 must fail), today's girl `fill` (G9 back half must
+fail). **If a gate passes today's file, the gate is wrong**; fix the gate before the clip.
+
+#### Recordings (artist sends them with the gate table; I record my own for the review)
+
+All local (`--base http://localhost:4173`, muted, harness rules), real time 15 fps. The game camera is what the player
+sees, so it is the main view:
+1. **Game camera, 8 headings** (behind, front, both sides, four diagonals), one compass sheet per clip:
+   `~/nexin-art-work/motion-venv/bin/python scripts/art-motion.py <id> <out> --base http://localhost:4173 --views game --headings 8`
+   for `fang-soldier-pike` (Pike thrust, Pike swing, Stand still), `fang-soldier-axe` (Axe chop),
+   `fang-worker` and `fang-worker-girl` (Chop wood, Mine stone, Fill bucket, Build, Butcher, Pick berries, Stand still).
+2. **Into Stand still, 8 headings**, two takes per clip: `--lead "<button>:<clip length>" --only "Stand still"` (the
+   natural end) and `--lead "<button>:<contact time>"` (interrupted mid-stroke). For every clip above.
+3. **Supplements** (close-ups, not the verdict): `--views side,front,back`; and for the girl a camera **behind her at
+   ground level** (`?review=ground`: behind the character, 0.1 m up, looking level, so the ground plane is an edge and
+   any hem under it is cut off). If `ground` is not in `REVIEW_VIEWS` yet, the artist adds it to `reviewOffset` with
+   its vitest (no other change); with `--headings 8` it circles her at ground level.
+4. Single frames at: the top of each wind-up, contact, the deepest crouch of Fill bucket, and the 0.15 s blend frames.
+
+#### Menagerie
+
+- `fang-soldier-pike`: new button "Pike swing" (D3: clip in `menagerieModelClips.json` and the game's clip map, same
+  commit). Flags: "pike thrust: underhand from the hip, arms stay low", "pike swing: sweeps the area in front".
+- `fang-soldier-axe`: flag "axe chop: shoulder keeps its shape".
+- `fang-worker`, `fang-worker-girl`: flags "chop wood and mine stone: both hands on the haft", "chop wood: off hand
+  stays in front of the body, also into Stand still"; girl: "chop wood: grips the axe in front", "back of the dress
+  stays above ground (fill bucket, kneeling)".
+- Flags stay until the owner OKs. Anything about the swing in the game (arm-row text) goes in the shop popover / HUD
+  arm row only, never over the play view.
+
+#### Done means (art-director checks each on the gate table and the 8-heading recordings; then the owner live)
+
+1. G1-G11 all PASS on the shipped GLBs, each fail fixture fails, the 2 mm three.js cross-check holds.
+2. Pike thrust, every heading: the pike starts low at the hip and punches forward and slightly up; no arm or pike
+   above the shoulder in any frame; front foot steps in; returns to the same guard with no pop.
+3. Pike swing, every heading: a wide, low, flat sweep right to left across the front; the arc visibly covers the
+   ground in front (from behind and the diagonals too); the torso turns with it, feet planted; seamless back to guard
+   and into the thrust.
+4. Axe chop, every heading and the front close-up: the shoulder stays round through wind-up, top and strike; no
+   flat or pinched shoulder at any frame (the frames around the top of the wind-up opened one by one).
+5. Chop wood and Mine stone, both villagers, every heading: both hands on the haft the whole stroke; the lead hand
+   slides from near the head to the butt; the girl grips in front, the axe over her shoulder into the trunk.
+6. Into Stand still (natural end and interrupted), every heading: the off hand comes to the side in front of or
+   beside the body; no arm vanishes into the torso or reappears behind it.
+7. Fill bucket and every low clip of the girl, every heading and the ground-level view behind her: the back of the
+   dress rests on or above the ground through crouch, hold, rise and the blend to Stand still.
+8. Nothing else changed: walk, idle, other clips bit-identical; budgets hold.
+9. In Of Fire and Fang (game camera, any heading): a pikeman with 2+ foes in front visibly swings; one foe gets the
+   thrust; villagers chop and mine two-handed.
+10. Verdict wording: `RESULT: PASS (pending owner motion check)` at best; the owner then checks live in the Menagerie.
+
 ## 9. Animation state graphs: transition audit and AS5 brief
 
 ### AS transitions
