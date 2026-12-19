@@ -24,6 +24,22 @@ import { showWeapon, weaponClips, type SoldierWeapon } from './soldierWeapon'
 export const HEIGHT = 1.8 // metres: every character is scaled to this
 const SPEED: Record<string, number> = { walk: 1.3, run: 3.6, fly: 7 }
 const FADE = 0.25
+/** Fades `a` out from the weight it has now (step 4 review round 2: three's fadeOut starts at full weight, so a clip
+ *  still fading in (the idle after Drop body) popped to full weight as the next one began: his hips jumped 25 cm). */
+function fadeOutFrom(a: THREE.AnimationAction | null | undefined, d: number) {
+  if (!a) return
+  a.setEffectiveWeight(weightNow(a)).fadeOut(d)
+}
+/** An action's weight at the mixer's time now: getEffectiveWeight is last frame's, stale for a fade begun since (a clip
+ *  started this frame reads full weight; the idle the kneel ends on popped in as the drink began). */
+export function weightNow(a: THREE.AnimationAction): number {
+  if (!a.enabled) return 0
+  const f = (a as unknown as { _weightInterpolant: { parameterPositions: ArrayLike<number>; sampleValues: ArrayLike<number> } | null })._weightInterpolant
+  if (!f) return a.weight
+  const t0 = f.parameterPositions[0], t1 = f.parameterPositions[1], w0 = f.sampleValues[0], w1 = f.sampleValues[1]
+  const k = t1 > t0 ? Math.min(1, Math.max(0, (a.getMixer().time - t0) / (t1 - t0))) : 1
+  return a.weight * (w0 + (w1 - w0) * k)
+}
 
 const cache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>()
 /** The model id of a character url (`…/characters/high/red-deer.glb?v=…` -> `red-deer`). */
@@ -494,8 +510,8 @@ export class CharacterActor {
     const key = loopClip(name, [...this.clips.keys()])
     const next = key ? this.clips.get(key) : undefined
     if (!next || next === this.loop) return
-    next.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(FADE).play()
-    this.loop?.fadeOut(FADE)
+    next.reset().setEffectiveWeight(1).setLoop(THREE.LoopRepeat, Infinity).fadeIn(FADE).play()
+    fadeOutFrom(this.loop, FADE)
     this.loop = next
   }
 
@@ -509,8 +525,8 @@ export class CharacterActor {
       if (gait !== undefined) this.fast = named(gait) && this.gaits.includes(gait) ? gait : null
       if (speed <= 0) this.flying = false
     }
-    if (this.dead) { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(FADE) }
-    if (this.held) { if (speed <= 0) return; this.held.fadeOut(FADE); this.held = null } // lying stays lying until it moves
+    if (this.dead) { this.dead = false; this.dying = null; fadeOutFrom(this.clips.get('die'), FADE) }
+    if (this.held) { if (speed <= 0) return; fadeOutFrom(this.held, FADE); this.held = null } // lying stays lying until it moves
     if (!this.oneShot) this.setLoop(this.flying ? (this.hovers && speed <= 0 ? 'idle' : 'fly') : speed <= 0 ? 'idle' : this.fast ? this.fast : speed > (this.gears.walk + (this.gears.run ?? Infinity)) / 2 ? 'run' : 'walk')
   }
   stop() { this.move({ speed: 0 }) }
@@ -521,12 +537,12 @@ export class CharacterActor {
     const s = this.oneShot
     if (s) {
       this.oneShot = null
-      s.action.fadeOut(fade)
+      fadeOutFrom(s.action, fade)
       this.emit('actionEnd', { name: s.button })
       s.resolve('interrupted')
     }
     const held = this.held
-    if (held) { held.fadeOut(fade); this.held = null }
+    if (held) { fadeOutFrom(held, fade); this.held = null }
     if ((s || held) && !this.dead) this.move({ speed: this.speed })
   }
 
@@ -562,7 +578,7 @@ export class CharacterActor {
       return new Promise((resolve) => { this.layerDone = () => { this.layerOn = null; this.layerDone = null; this.emit('actionEnd', { name: button }); resolve('done') } })
     }
     if (!action && name === 'die' && this.pose) { // no clip: the wings stall and it falls (dragonPose)
-      if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted'); this.oneShot = null }
+      if (this.oneShot) { fadeOutFrom(this.oneShot.action, FADE); this.oneShot.resolve('interrupted'); this.oneShot = null }
       this.speed = 0; this.dead = true; this.dying = 0; this.fallSpeed = 0; this.recoil = null
       this.emit('death')
       return Promise.resolve('done')
@@ -587,23 +603,23 @@ export class CharacterActor {
       if (!this.clips.has(key)) this.clips.set(key, this.mixer.clipAction(action.getClip().clone()))
       action = this.clips.get(key)!
     }
-    if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted') }
+    if (this.oneShot) { fadeOutFrom(this.oneShot.action, FADE); this.oneShot.resolve('interrupted') }
     const fromSelf = !!this.held && this.held === action // the same clip again (a feed loop's next pass): no fade from nothing
-    if (this.held) { if (this.held !== action) this.held.fadeOut(move.blendIn ?? 0.15); this.held = null } // Get up from lying
+    if (this.held) { if (this.held !== action) fadeOutFrom(this.held, move.blendIn ?? 0.15); this.held = null } // Get up from lying
     // after die (held by clampWhenFinished) the next clip (a rise, an attack) takes over at full weight
-    if (this.dead && name !== 'die') { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(0.15) }
+    if (this.dead && name !== 'die') { this.dead = false; this.dying = null; fadeOutFrom(this.clips.get('die'), 0.15) }
     const blend = move.blendIn ?? 0.15 // the loop fades out over the same time, so the weights always sum to 1
     if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death'); if (this.flies) { this.dying = 0; this.fallSpeed = 0 } } // falls to the ground
     const repeat = sameAsLoop || loop
     action.reset().setLoop(repeat ? THREE.LoopRepeat : THREE.LoopOnce, repeat ? Infinity : 1)
-    if (fromSelf) action.setEffectiveWeight(1).play(); else action.fadeIn(blend).play()
+    if (fromSelf) action.setEffectiveWeight(1).play(); else action.setEffectiveWeight(1).fadeIn(blend).play()
     action.time = sameAsLoop ? loopTime : move.start ?? 0
     action.timeScale = warpRate(move.warp, action.time)
     // every one-shot holds its last frame when it ends (owner 2026-12-11, the Harpy popping upright after its rake): an
     // unclamped LoopOnce action switches itself off on its last frame, so its fade-out did nothing and the loop fading back
     // in shared its weight with the rest pose (a frame of the T-pose, blending away over FADE)
     action.clampWhenFinished = true
-    this.loop?.fadeOut(blend)
+    fadeOutFrom(this.loop, blend)
     this.loop = null
     this.emit('actionStart', { name: button })
     this.runs++
@@ -633,7 +649,7 @@ export class CharacterActor {
     if (holdsPose(s.name) || (s.hold && s.name !== 'die')) { this.held = action; return } // clamped on its last frame: no idle, no pop upright
     if (s.name !== 'die') {
       const t = action.time
-      action.fadeOut(FADE)
+      fadeOutFrom(action, FADE)
       this.move({ speed: this.speed })
       if (this.loop?.getClip().name === s.name) this.loop.time = t % this.loop.getClip().duration // same wingbeat
     }

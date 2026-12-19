@@ -31,9 +31,28 @@ export function figure(lying: boolean) {
   root.updateMatrixWorld(true)
   return root
 }
-/** A rig; `drag`: with a dragged pose (a 1.2 m box from the grip toward +X, the ground 0.94 m below). */
-export const makeRig = (drag = false, extra: Record<string, string> = {}) => {
+/** A rig; `drag`: with a dragged pose (true: a 1.2 m box from the grip toward +X, the ground 0.94 m below; or the
+ *  given one). */
+export const makeRig = (drag: boolean | THREE.Object3D = false, extra: Record<string, string> = {}) => {
   const Rig = VictimRig as unknown as new (s: THREE.Object3D, c: THREE.AnimationClip[], spec: unknown, d?: THREE.Object3D) => VictimRig
-  const d = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.4).translate(0.6, -0.6, 0), new THREE.MeshStandardMaterial())
-  return new Rig(figure(true), [], { model: 'fang-worker', height: 1.72, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra } }, drag ? d : undefined)
+  const d = drag === true ? new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.4).translate(0.6, -0.6, 0), new THREE.MeshStandardMaterial()) : drag || undefined
+  return new Rig(figure(true), [], { model: 'fang-worker', height: 1.72, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra } }, d)
+}
+/** The real dragged pose's underside as a mesh (menagerieLetGo.json: its side outline's lower hull, 40 cm wide). */
+export function realDrag(underside: number[][]): THREE.Mesh {
+  const pos: number[] = []
+  for (const [x, y] of underside) pos.push(x, y, -0.2, x, y, 0.2)
+  pos.push(underside[0][0], 0.15, 0, underside[underside.length - 1][0], 0.15, 0) // its top (the bounds' max y)
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  return new THREE.Mesh(g, new THREE.MeshStandardMaterial())
+}
+/** Puts the figure's hands (both) on `at` (model space; the figure stands at the origin facing +z). */
+export function handsAt(actor: THREE.Object3D, at: readonly number[]) {
+  actor.updateMatrixWorld(true)
+  for (const n of ['mixamorigLeftHand', 'mixamorigRightHand']) {
+    const h = actor.getObjectByName(n)!
+    h.position.copy(h.parent!.worldToLocal(new THREE.Vector3(at[0], at[1], at[2])))
+  }
+  actor.updateMatrixWorld(true)
 }

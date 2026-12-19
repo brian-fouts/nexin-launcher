@@ -36,9 +36,10 @@ export class VictimShow {
   /** A body that stays out through other clips: in the hands, or lying after a drop or a feed. */
   get stays(): boolean { return this.kind === 'drag' || this.kind === 'drop' || this.kind === 'feed' }
   /** Whether the body stays out when the player presses something that isn't its button: a control (a gait, Stand
-   *  still, a look) keeps only a body in the hands (the graph lets it go: FB12); another action keeps a lying one too
-   *  (step 4 review: a Claw rake after a feed popped it out). */
-  keepsOn(control: boolean): boolean { return control ? this.kind === 'drag' : this.stays }
+   *  still, a look) keeps a body in the hands (the graph lets it go: FB12) or being fed on (he rises from it first:
+   *  step 4 review round 2, it jumped 18 cm as he rose); another action keeps a lying one too (round 1: a Claw rake
+   *  after a feed popped it out). */
+  keepsOn(control: boolean): boolean { return control ? this.kind === 'drag' || (this.kind === 'feed' && this.active) : this.stays }
   /** Any other control (a gait, Stand still, a look, a new creature). */
   hide() { this.kind = null; this.button = null }
 }

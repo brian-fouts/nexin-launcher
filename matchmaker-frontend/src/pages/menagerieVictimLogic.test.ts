@@ -3,7 +3,8 @@ import * as THREE from 'three'
 import { clearShift, heldAt, holdsStill, LEG_CLEAR, VictimShow } from './menagerieVictimLogic'
 import { contactOf, handAnchor, VictimRig } from './menagerieVictim'
 import { DRAG, dragQuat, solvePitch } from './fangDragMath'
-import { BUTTONS, figure, makeRig } from './menagerieVictim.testkit'
+import { BUTTONS, figure, handsAt, makeRig, realDrag } from './menagerieVictim.testkit'
+import LETGO from './menagerieLetGo.json'
 import { FANG_DRAG_VICTIMS, RELEASE_S } from './menagerieLogic'
 
 
@@ -33,12 +34,14 @@ describe('victim body shows only during its own clip (owner 2026-12-19)', () => 
     expect(v.start('hide-cover')).toBe('cover')
     expect(v.start('attack')).toBe(null) // a cover's body goes with another clip
   })
-  it('another action keeps a lying body; a control keeps only one in the hands', () => {
+  it('another action keeps a lying body; a control keeps one in the hands or being fed on (he rises first)', () => {
     const v = new VictimShow({ ...BUTTONS, 'hide-release': 'drop' })
-    for (const [b, action, control] of [['feed', true, false], ['hide-release', true, false], ['hide-drag', true, true], ['hide-cover', false, false]] as const) {
+    for (const [b, action, control] of [['feed', true, true], ['hide-release', true, false], ['hide-drag', true, true], ['hide-cover', false, false]] as const) {
       v.start(b)
       expect([v.keepsOn(false), v.keepsOn(true)], b).toEqual([action, control])
     }
+    v.start('feed'); v.end('feed') // fed and left lying: a control clears it
+    expect([v.keepsOn(false), v.keepsOn(true)]).toEqual([true, false])
   })
   it('feed, then drag: the drag body; the replaced feed ending keeps it', () => {
     const v = new VictimShow({ ...BUTTONS })
@@ -166,6 +169,86 @@ describe('feed and cover: the body lies still (owner 2026-12-19, "it like yanks 
       }
     })
   }
+})
+
+describe('step 4 review round 2: the reviewer\'s paths', () => {
+  const neckOf = (v: VictimRig) => { v.object.updateMatrixWorld(true); return v.object.children.find((c) => c !== v.dragged)!.getObjectByName('mixamorigNeck')!.getWorldPosition(new THREE.Vector3()) }
+  const bonesOf = (v: VictimRig) => { const out: number[] = []; v.object.children.find((c) => c !== v.dragged)!.traverse((o) => { if ((o as THREE.Bone).isBone) out.push(...o.getWorldPosition(new THREE.Vector3()).toArray()) }); return out }
+  // the real let-go: his grip over the clips (menagerieLetGo.json, scripts/drag-letgo.mjs) and the real dragged pose's
+  // underside; the lowest point over every vertex (not a sample of them) within 2 cm of the ground every held frame
+  for (const [path, clips] of [['Drag body -> Drop body', ['hide-drag', 'hide-release']], ['Drag hold -> Stand still (let-go)', ['hide-drag-hold', 'hide-release']],
+    ['Drag body -> Cover body', ['hide-drag', 'hide-cover']]] as const) {
+    it(`let-go on the real clips, ${path}: the dragged body's lowest point within +-2 cm`, () => {
+      const actor = figure(false), v = makeRig(realDrag(LETGO.drag.underside), { 'hide-drag-hold': 'drag' })
+      let lowest = Infinity, highest = -Infinity, held = 0
+      for (const clip of clips) {
+        const grip = LETGO.grip[clip]
+        v.start(clip, grip.length / 60, actor)
+        for (const at of grip) {
+          handsAt(actor, at)
+          v.update(1 / 60, actor)
+          if (!dragged(v).visible) continue
+          held++
+          dragged(v).updateMatrixWorld(true)
+          const y = new THREE.Box3().setFromObject(dragged(v), true).min.y
+          lowest = Math.min(lowest, y); highest = Math.max(highest, y)
+        }
+      }
+      expect(held).toBeGreaterThan(clips[0] === 'hide-drag' ? 90 : 160)
+      expect(lowest).toBeGreaterThanOrEqual(-0.02)
+      expect(highest).toBeLessThanOrEqual(0.02)
+    })
+  }
+  it('Drag -> Feed: the body lets go, then he kneels and drinks; once it shows it never moves, its pose neither', () => {
+    const actor = figure(false), v = makeRig(realDrag(LETGO.drag.underside), { 'feed-kneel': 'feed', 'feed-rise': 'feed' })
+    const neck = actor.getObjectByName('mixamorigNeck')!
+    const feed = new THREE.AnimationClip('feed', 1, [new THREE.VectorKeyframeTrack('mixamorigNeck.position', [0, 1], [0, 0, 1.5, 0, 0, 1.5])])
+    v.start('hide-drag', 1.3, actor)
+    for (const at of LETGO.grip['hide-drag']) { handsAt(actor, at); v.update(1 / 60, actor) }
+    v.start('hide-release', 0.367, actor) // the graph's route to Feed: let go, stand, kneel, drink
+    let first: number[] | null = null
+    const watch = () => {
+      if (dragged(v).visible || !v.shown) return
+      const now = [...neckOf(v).toArray(), ...bonesOf(v)]
+      if (!first) first = now
+      else now.forEach((x, i) => expect(Math.abs(x - first![i])).toBeLessThan(1e-6))
+    }
+    for (const at of LETGO.grip['hide-release']) { handsAt(actor, at); v.update(1 / 60, actor); watch() }
+    v.end('hide-release'); v.update(1 / 60, actor); watch()
+    handsAt(actor, [0.2, 0.9, 0.3])
+    v.start('feed-kneel', 1, actor, feed); for (let i = 0; i < 42; i++) { v.update(1 / 60, actor); watch() }
+    v.end('feed-kneel'); v.update(1 / 60, actor); watch() // the kneel runs out a frame before the drink starts (live order)
+    v.start('feed', 1, actor, feed); for (let i = 0; i < 60; i++) { v.update(1 / 60, actor); watch() }
+    expect(first).not.toBe(null)
+    expect(v.drained).toBeGreaterThan(0.9) // fed on where it fell
+    expect(neck.position.z).toBe(0)
+  })
+  it('Walk, Kneel to feed, Stand still: he rises from the body; it stays where it lay (it jumped 18 cm)', () => {
+    const actor = figure(false), v = makeRig(false, { 'feed-kneel': 'feed', 'feed-rise': 'feed' })
+    const feed = new THREE.AnimationClip('feed', 1, [new THREE.VectorKeyframeTrack('mixamorigNeck.position', [0, 1], [0, 0, 0.3, 0, 0, 0.3])])
+    v.hide() // Walk cleared the old body: a fresh one
+    v.start('feed-kneel', 1, actor, feed)
+    v.update(1 / 60, actor)
+    const at = [...neckOf(v).toArray(), ...bonesOf(v)]
+    // he kneels: his legs come forward (a body placed again now would be pushed clear of them)
+    for (const n of ['mixamorigLeftUpLeg', 'mixamorigRightUpLeg']) actor.getObjectByName(n)!.rotation.x = -1.2
+    actor.updateMatrixWorld(true)
+    for (let i = 0; i < 41; i++) v.update(1 / 60, actor)
+    v.end('feed-kneel'); v.update(1 / 60, actor) // the live order: the kneel ends, then the drink starts
+    v.start('feed', 1, actor, feed)
+    for (let i = 0; i < 60; i++) v.update(1 / 60, actor)
+    // Stand still (the scene: a control hides the body unless it keeps on it), then the graph rises
+    if (!v.keepsOn(true)) v.hide()
+    v.start('feed-rise', 1, actor, feed); v.end('feed')
+    for (let i = 0; i < 48; i++) {
+      v.update(1 / 60, actor)
+      expect(v.shown).toBe(true)
+      ;[...neckOf(v).toArray(), ...bonesOf(v)].forEach((x, k) => expect(Math.abs(x - at[k])).toBeLessThan(1e-6))
+    }
+    v.end('feed-rise'); v.update(1 / 60, actor)
+    expect(v.shown).toBe(true) // lying where it was until the next control
+    expect(v.keepsOn(true)).toBe(false)
+  })
 })
 
 describe('step 4 review: no sink, no pop, no jump', () => {

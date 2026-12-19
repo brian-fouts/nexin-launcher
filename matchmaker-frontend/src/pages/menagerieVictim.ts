@@ -62,17 +62,25 @@ function aim(bone: THREE.Object3D, tip: THREE.Object3D, dir: THREE.Vector3, k = 
 export type Contact = { ahead: number; side: number; legs: number }
 const SAMPLES = 24
 
-/** Slices along +X for the dragged pose's underside. */
-export const HULL_BINS = 24
-/** The lowest point (local x, y) of each slice of `geo` along X. */
+/** The dragged pose's underside: the lower convex hull of its outline seen from the side (local x, y pairs, by x).
+ *  Pitched by any angle under 90 degrees its lowest point is one of these, exactly (round 2: binned, it was 5 mm out). */
 export function underside(geo: THREE.BufferGeometry): Float32Array {
-  const p = geo.getAttribute('position'), bb = geo.boundingBox!, w = (bb.max.x - bb.min.x) / HULL_BINS || 1
-  const out = new Float32Array(HULL_BINS * 2).fill(NaN)
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), k = Math.min(HULL_BINS - 1, Math.floor((x - bb.min.x) / w))
-    if (!(out[k * 2 + 1] <= y)) { out[k * 2] = x; out[k * 2 + 1] = y }
+  const p = geo.getAttribute('position'), pts: [number, number][] = []
+  for (let i = 0; i < p.count; i++) pts.push([p.getX(i), p.getY(i)])
+  return lowerHull(pts)
+}
+/** Andrew's monotone chain, the lower half: the points no line from below can pass over. */
+export function lowerHull(pts: [number, number][]): Float32Array {
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const h: [number, number][] = []
+  for (const q of pts) {
+    while (h.length >= 2) {
+      const [ax, ay] = h[h.length - 2], [bx, by] = h[h.length - 1]
+      if ((bx - ax) * (q[1] - ay) - (by - ay) * (q[0] - ax) <= 0) h.pop(); else break
+    }
+    h.push(q)
   }
-  return out
+  return Float32Array.from(h.flat())
 }
 /** How far below the grip (m, negative) the underside reaches pitched by `pitch` about local Z (Euler 'YZX'). */
 export function lowest(hull: Float32Array, pitch: number): number {
@@ -138,7 +146,7 @@ export class VictimRig {
   private dragMeasure: DragPose | null = null
   /** The dragged pose's middle (local): where its footprint's centre is, turned with it, for the let-go. */
   private dragMid = new THREE.Vector3()
-  /** The dragged pose's underside (local x, y pairs: the lowest point in each of HULL_BINS slices along +X): however
+  /** The dragged pose's underside (local x, y pairs: its lower convex hull seen from the side, underside()): however
    *  it is pitched, none of it goes under the ground (step 4 review: lowered with his hands at the let-go, it sank
    *  31 cm). */
   private hull = new Float32Array(0)
@@ -223,6 +231,13 @@ export class VictimRig {
     // kneel -> feed -> rise (and Feed again where he knelt): one body, placed once, its drain carried on (step 4 review:
     // it jumped 19 cm at the drink and back at the rise, and popped out after the rise)
     if (k === 'feed' && was === 'feed' && this.placed && (wasActive || this.stillAt(actor))) { this.kneeling = button === 'feed-kneel'; return }
+    // Feed on a body he just let go of (Drag -> Feed: the graph drops it, then kneels): it stays where it fell, its
+    // pose too, never placed again once seen (step 4 review round 2: it moved 42 cm two frames after it showed)
+    if (k === 'feed' && was === 'drop' && this.placed && !this.held) {
+      this.t = 0; this.len = len; this.fed = 0; this.kneeling = button === 'feed-kneel'; this.contact = null
+      if (actor) { this.placedAt.x = actor.position.x; this.placedAt.z = actor.position.z } // the drink after the kneel: same body
+      return
+    }
     this.kneeling = button === 'feed-kneel'
     this.t = 0; this.len = len; this.fed = 0
     // Drag body -> Drag hold -> Drop body: one drag, its trailing state carried on (no snap of the feet at a change)

@@ -119,3 +119,55 @@ describe('idle -> Rise (a clip that starts lying down)', () => {
     expect(lowestFoot({})).toBeLessThan(-0.05)
   })
 })
+
+// Step 4 review round 2 (feedback 2026-12-19, the Vampire: Drag body -> Feed): Drop body ends crouched, the idle starts
+// fading in, the graph stands him (rest: cancel + stop) and kneels him a frame later. three's fadeOut starts at full
+// weight, so the idle (at 6 % of its fade-in) popped to full weight: his hips jumped 25 cm in one frame.
+describe('a clip still fading in fades out from where it is (no pop to full weight)', () => {
+  const hipsY = (name: string, d: number, from: number, to: number) =>
+    new THREE.AnimationClip(name, d, [new THREE.VectorKeyframeTrack('mixamorigHips.position', [0, d], [0, from, 0, 0, to, 0])])
+  it('Drop body -> stand -> Kneel to feed: the hips move at most 6 cm a frame', () => {
+    const actor = CharacterActor.fromModel(model(), [
+      new THREE.AnimationClip('idle', 2, [new THREE.VectorKeyframeTrack('mixamorigHips.position', [0, 2], [0, 1.04, 0, 0, 1.04, 0])]),
+      hipsY('hide-release', 0.367, 0.89, 0.51), hipsY('feed-kneel', 0.7, 0.85, 0.51),
+    ], new THREE.Vector3())
+    const scene = new THREE.Scene(); scene.add(actor.object)
+    let hips!: THREE.Object3D
+    actor.object.traverse((o) => { if (o.name === 'mixamorigHips') hips = o })
+    for (let i = 0; i < 30; i++) actor.update(1 / 60)
+    void actor.play('hide-release')
+    const ys: number[] = []
+    const frame = () => { actor.update(1 / 60); ys.push(hips.position.y) }
+    for (let i = 0; i < 23; i++) frame() // the release runs out: the idle starts fading in
+    actor.cancel(); actor.stop(); frame() // the graph's rest
+    void actor.play('feed-kneel') // the kneel, a frame later
+    for (let i = 0; i < 40; i++) frame()
+    const steps = ys.slice(1).map((y, i) => Math.abs(y - ys[i]))
+    expect(Math.max(...steps)).toBeLessThanOrEqual(0.06)
+    expect(ys[ys.length - 1]).toBeLessThan(0.6) // and he kneels
+  })
+})
+describe('weightNow: the weight at the mixer time now, fresh after a fade begun this frame', () => {
+  const hipsY = (name: string, d: number, from: number, to: number) =>
+    new THREE.AnimationClip(name, d, [new THREE.VectorKeyframeTrack('mixamorigHips.position', [0, d], [0, from, 0, 0, to, 0])])
+  it('Kneel to feed runs out and the drink starts in the same frame (the live order): the hips move at most 6 cm a frame', () => {
+    const actor = CharacterActor.fromModel(model(), [
+      new THREE.AnimationClip('idle', 2, [new THREE.VectorKeyframeTrack('mixamorigHips.position', [0, 2], [0, 1.04, 0, 0, 1.04, 0])]),
+      hipsY('feed-kneel', 0.7, 0.85, 0.51), hipsY('feed', 1, 0.5, 0.5),
+    ], new THREE.Vector3())
+    const scene = new THREE.Scene(); scene.add(actor.object)
+    let hips!: THREE.Object3D
+    actor.object.traverse((o) => { if (o.name === 'mixamorigHips') hips = o })
+    for (let i = 0; i < 30; i++) actor.update(1 / 60)
+    let ended = false
+    actor.on('actionEnd', () => { ended = true })
+    void actor.play('feed-kneel')
+    const ys: number[] = []
+    for (let i = 0; i < 80 && !ended; i++) { actor.update(1 / 60); ys.push(hips.position.y) }
+    expect(ended).toBe(true) // it ran out in that update: the idle was just told to fade in
+    void actor.play('feed', true) // the graph's next state, before the mixer runs again
+    for (let i = 0; i < 30; i++) { actor.update(1 / 60); ys.push(hips.position.y) }
+    const steps = ys.slice(1).map((y, i) => Math.abs(y - ys[i]))
+    expect(Math.max(...steps.slice(10))).toBeLessThanOrEqual(0.06)
+  })
+})
