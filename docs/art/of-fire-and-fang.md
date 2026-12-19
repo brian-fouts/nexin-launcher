@@ -2813,6 +2813,33 @@ for the bucket):**
 7. Budgets as in step 6 pass; the GLB bytes are printed.
 8. The owner checks live in the Menagerie (carry_berries, carry_water first).
 
+**F8 additions (owner 2026-12-19, same step):**
+- **Kept as is:** the owner, word for word: "picking berries looks good". The girl's `pick` is OK'd; do not change
+  it.
+- **Shoe left behind:** the owner, word for word: "when she is hit, she leaves her shoe behind".
+  - In the F5 round-2 hit strip (side, 0.10-0.70 s), a dark boot sits on the grass ahead of the hem while she
+    staggers. I read it as her stepping foot; it is a detached boot. This is my miss in two reviews.
+  - The axe-swing (0.40-1.10 s) and walk strips also show a dark boot shape apart from the hem. Treat those as the
+    same fault until the check below says otherwise.
+  - Likely cause: the boot-shaft fold of F5 round 2 left boot or shoe vertices weighted to a wrong bone (root,
+    pelvis, a skirt helper) or to a stale foot.
+  - Fix: weight every boot and shoe vertex to foot, toe or shin only.
+- **Mesh-integrity check (new, measured, required in every artist report from now on):**
+  - For each vertex group, every frame of every clip, all fang characters (hero, soldier, both workers, vampire,
+    beasts):
+    - each skinned vertex stays within a set distance of its own bone chain;
+    - boot and shoe vertices stay within 6 cm of the foot/toe bones;
+    - hand vertices stay within 4 cm of the hand bones;
+    - prop vertices stay within 2 cm of their `prop_*` bone or palm.
+  - Also report any vertex whose rest-to-frame distance from its weighted bones jumps more than 10 cm between
+    frames.
+  - Print, per character and per clip: the worst vertex group, its distance and its frame.
+  - Run it on all current fang characters now, before the F8 clips. Fix whatever it finds in this step.
+- **Done means 9:** the integrity report covers every clip of every fang character, with zero out-of-bounds groups.
+  The girl's hit (side and front, every frame) shows both boots on her feet. The axe-swing and walk boot shapes are
+  explained or fixed.
+
+
 ## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
 
 > art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)
