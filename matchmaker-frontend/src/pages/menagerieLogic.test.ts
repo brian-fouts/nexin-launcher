@@ -484,7 +484,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(soldiers.map((c) => [c.id, c.weapon, c.height])).toEqual([['fang-soldier-bow', 'bow', 1.86], ['fang-soldier-sword', 'sword', 1.86],
       ['fang-soldier-axe', 'axe', 1.86], ['fang-soldier-pike', 'pike', 2.36]])
     for (const c of soldiers) {
-      if (c.weapon === 'bow' || c.weapon === 'sword') expect(c.review, c.id).toBeUndefined() // owner OK 2026-12-19
+      if (c.weapon === 'bow' || c.weapon === 'sword' || c.weapon === 'pike') expect(c.review, c.id).toBeUndefined() // owner OK 2026-12-19
       else expect(c.review!.length, c.id).toBeGreaterThan(0)
       // sword and axe share walk (walk_melee: WC1 size); the sword runs on run_melee, the axe on its own carried run_axe (AD round 3)
       const melee = c.weapon === 'sword' || c.weapon === 'axe'
