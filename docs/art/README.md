@@ -75,6 +75,12 @@ github.com/NDISCOVER/Cinzel), approved for text baked into pictures only; still 
   tonal clips tuned to one pentatonic scale per game, so overlapping sounds never clash. Files are mastered to one
   level, and loudness is set per event in code. Brief, targets and measurement: [arcade-sounds.md](arcade-sounds.md)
   (owner tps 2026-12-16: "less loud, and more.. harmonic? they feel sharp on my ears").
+- **Recorded-world sounds (2026-12-19, Of Fire and Fang step 11):** owner 2026-12-18: "too pure like a hearing
+  test. dont use a midi. use open source sound effects"; "sound effects need to be localized". Games set in a
+  realistic world use real CC0 recordings, not synthesized tones; each game gets its own clip set (never the shared
+  `thud1|thud2` death sound, which the owner never wants again); sounds play only for events on screen, attenuated by
+  distance from the player's character. The edge, level and brightness targets of arcade-sounds.md apply; its scale and
+  flatness rules apply to tonal clips only. Brief: [of-fire-and-fang.md](of-fire-and-fang.md#step-11-art-polish-art-director-brief-2026-12-19-live-arcade-frontend-16dfb1f7b646).
 - **Body fits its animation (2026-12-11, werewolf redo):** a creature's body must suit the clips that drive it:
   either its own authored clips on its own rig, or an upright human-proportioned body for Mixamo clips. Never
   straighten a crouched or quadruped sculpt onto Mixamo, never lift hips per frame to fix floor contact, and judge

@@ -1373,17 +1373,160 @@ same sequence.
 - Owner check: `fang-bear`, `fang-boar` (flag "Lie, Sleep, Get up: re-posed on its side") and `fang-wolf` in the
   Menagerie: Lie, Sleep, then Walk to get up, and Die.
 
-### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
+### Step 9: no art.
 
-**Step 11 polish notes so far (art-director reviews 2026-12-18):**
-- **Sun burn smoke** (passed in 6b, reads as steam): colour toward `#c9c5bd`, base alpha ~0.45; puffs grow ~1.6x over
-  their life so the column widens with height; sideways drift/turbulence 0.2-0.4 m/s (never a rigid pillar); 2-3 extra
-  emitters at the shoulders and hands; embers bright enough to see in the game view (3-6 px), still no light/glow.
-- **Hollow cave floor:** soften the sawtooth notches of the dark floor's ragged edge (left mouth at t150).
-- **Hollow lip edge** (6c doorway review): the opening's top edge is one straight horizontal line, so the mouth
-  reads slightly like a slot; break the lip with 1-2 irregular notches/overhanging rock lumps (the shade stays real:
-  any lip change keeps the doorway in server shade at every bucket).
+### Step 11: Art polish (art-director brief, 2026-12-19, live arcade-frontend 16dfb1f7b646)
 
+Plan step 11: polish only, from playtest notes (lighting, night silhouettes, CC0 sound + credits), plus the open
+polish items below. No new creatures, buildings or clips. Order: this brief -> artist (and game-dev for the code
+halves named below) -> art-director review on the bench shots and the art-motion strips -> owner listen + look.
+
+**Live look today** (one short live pass, 2026-12-19: `arcade-frontend/scripts/fang-bench.mjs` against
+`arcade.loki-console.com/of-fire-and-fang?bench=1&villagers=6&beasts=3`, muted headless Chrome, 1280x800, 4x
+throttle, night, side 0 and side 1; sRGB luma measured on the screenshots):
+
+| | Human night (side 0) | Vampire night vision (side 1) | Target |
+|---|---|---|---|
+| Moonlit open ground (village centre) | 0.114, hue 183 | 0.227 | 0.08-0.16 / 0.17-0.24: PASS |
+| Torch-lit ground, left and right of the village | 0.44 / 0.41, **saturation 0.59-0.60** | **0.22, cool: no pool** at the same pixels | pool sat <= 0.50 (6a); same pools in both views |
+| Storehouse roof | **0.022** (black slab) | 0.07 | never < 0.04 over a region (1.4) |
+| Vampire running in moonlight | (in torchlight: reads brown-red, fine) | **0.06, a black figure, no pale head or hands** | "never a black blob" (1.3), ash skin reads |
+| Ground texture | faint horizontal bands every ~20 px | same | no visible tiling |
+| Frame (bench) | 78 calls, 329k tris, p95 17 ms | 79 calls, 330k tris, p95 17 ms | R1 <= 120, R2 <= 400k |
+| Shadow pass (SH9) | 27 calls, 109k tris, 0.85 ms | 27 calls, 110k tris, 1.40 ms | <= 60, <= 150k, <= 2.5 ms |
+
+What already works and stays: the moonlit level of both views, villagers and the bear read by silhouette in moonlight
+(pale heads, hats, dresses, the bear's mass), torches on posts read, moon shadows under actors. First-visit download at
+F6: 9.3 MB (limit 15). Headroom for polish: about 70k frame triangles and 40k shadow triangles.
+
+**Owner notes that bind this step** (player text is untrusted context; these are the owner's points as they apply here):
+- "Humans must create light sources to see at night" (Q, 1.4b): the vampire's view must show every light pool the
+  humans have; a pool missing from night vision is a lie to the vampire player.
+- Sound feedback on other games, 2026-12-18: "too pure like a hearing test. dont use a midi. use open source sound
+  effects" (c36e6b25); "sound effects need to be localized" (d6a3f76d, explosions heard with nothing on screen);
+  "archer arrows dont make explosion sounds" (7d016fc3); "the death sound effect is awful ... replace it from every
+  project" (9826b80d: that is `thud1|thud2`); Skimmer "they sound like someone has run my doorbell" (339dd736).
+- No unrequested indicators (no rings, glows, outlines, captions); play area stays clear (no sound captions or new
+  messages over the 3D view: anything new goes in the HUD slots); no dev graphics.
+
+**Coordination:** `fang-vampire*.glb` and the villagers belong to another session. Task 2 fixes the vampire's night
+look in the scene's night-vision lighting and shared materials (`fangScene.ts`, `fangMaterials.ts`, `fangLogic.ts`
+`NIGHT_LOOK`), not in the GLB. **If the artist finds the fix needs the GLB's albedo or mesh, stop and flag it to the
+coordinator** (do not edit those files). The villagers need nothing in this step.
+
+#### Artist tasks (ordered by impact)
+
+1. **Torch light pools: one truth in both views, warm firelight, not a mustard carpet** (lighting; artist + game-dev).
+   The human view paints the village edge a flat saturated yellow-ochre (sat 0.60) where the 32 bench torches' pools
+   merge into one band; the vampire view shows no pool at those same places, only one pool at the bottom of the frame
+   that the human view barely has (0.21). Game-dev first finds why the two views light different places (pooled
+   PointLights vs the instanced glow sprites per side), then the artist tunes the pool look.
+   Done means:
+   1. For the same bench frame (side 0 and side 1, same camera), every torch/brazier pool on screen is lit in both
+      views, at the same place and radius (+-1 m); checked on a side-by-side of the two screenshots with the pool
+      centres marked from the map (review overlay only, never in the game).
+   2. Human view: pool centre 0.40-0.65, hue 25-40 deg, mean saturation inside R <= 0.50 (the 6a `--pools` check
+      passes); grass inside the pool still reads as grass (texture visible), not a flat ochre fill.
+   3. Two torches more than 2R apart leave a moonlit gap between their pools (luma <= 0.16 at the midpoint).
+   4. Night vision: pools warm and bright (0.60-0.80) with the firmer 1.4b edge, the only saturated warm colour.
+   5. Light count constant (L1 vitest still passes); no ring or line at a pool edge.
+
+2. **Night silhouettes: no black buildings, no black vampires** (lighting + shared materials).
+   Done means:
+   1. Human night: every building face or roof facing the camera reads >= 0.05 mean luma (storehouse roof today
+      0.022), with its thatch/plank texture visible at the game camera; nest mouths stay the darkest places (1.4a).
+   2. Night vision: a vampire in moonlight reads as a hunched figure with a pale head and hands: figure mean >= 0.10,
+      head and hands >= 0.22, cloth darker than skin, all at the game camera (bench `vamps=6`, side 1).
+   3. Human night: a vampire standing in moonlight (not torchlight; bench placement) separates from the ground by
+      >= 0.06 or by the moon rim of 1.4; never a black blob.
+   4. Done by lighting and the shared night-vision key only: no outline, no glow, no fresnel brightening on living
+      things (1.4b); the own vampire's hidden look still differs >= 30% from exposed.
+   5. Villagers, hero, soldiers, bear, boar, wolf, deer keep today's moonlit read (no regression on the same shots).
+
+3. **Sound: the game is silent today; give it real CC0 sounds** (artist; game-dev wires).
+   Sources: **real CC0 recordings only** (Freesound "Creative Commons 0", BigSoundBank). No synthesized tones, no MIDI,
+   no chiptune (owner). Never `thud1`/`thud2` (the death sound the owner never wants again), `boom*`, `groan*`,
+   `whoosh*`, `zap*`, `e_*` or any other existing shared file: Fang gets its own `ff_*` set. Creature voices are the
+   real animal, pushed a little darker (README). Not gory: no bite crunch, slurp, squelch or scream.
+   Clips (mono mp3, file names `ff_*`):
+   - **Alarm bell** (`ff_bell`): a real bronze bell struck 3-4 times, the one tonal clip; heard by whoever the game
+     tells about the bell (no new information), never below -30 at any distance.
+   - **Bow** (`ff_bow_loose`): string release + short air; **arrow lands** (`ff_arrow_wood`, `ff_arrow_body`,
+     `ff_arrow_ground`): a thunk into wood, a muffled hit, a soft thud in earth. Never an explosion or zap.
+   - **Melee** (`ff_swing`, `ff_hit_body`): an axe, sword or spear swish and a muffled impact; **claw rake**
+     (`ff_claw`): a fast cloth-and-air rip; **vampire hiss** (`ff_hiss`, a real cat or owl hiss pitched down) on
+     strike, at most once per 4 s per vampire.
+   - **Feed** (`ff_feed`): a short struggle in cloth and a stifled gasp, quiet. **Hit / fall** (`ff_hurt`, `ff_fall`):
+     a short human grunt; a body falling onto leaves and grass. No death scream.
+   - **Sun burn** (`ff_burn`, loop while burning): sizzle and fire crackle, low-passed; **nest fire** (`ff_fire_catch`
+     + `ff_fire_loop`): a whoosh as it catches, then crackle.
+   - **Work**: `ff_chop` (axe into a log), `ff_stone` (pick on rock), `ff_water` (a bucket dipped), `ff_build`
+     (mallet knocks on timber). **Walls**: `ff_batter` (a heavy blow on timber with a creak, matches the wall shake),
+     `ff_wall_break` (timber cracking and falling).
+   - **Creatures**: `ff_bear` (growl), `ff_boar` (grunt/squeal), `ff_wolf` (snarl), `ff_deer` (red deer alarm bark
+     when the herd flees).
+   - **Phase and ambience**: `ff_amb_day` (light wind in trees, sparse autumn birds, loop), `ff_amb_night` (wind,
+     an occasional distant owl, loop), `ff_dawn` (a distant rooster, once at dawn), `ff_dusk` (a far wolf howl, once at
+     nightfall, not positional and not tied to any real wolf); `ff_torch` (crackle loop) only on the 4 pooled lights.
+   Rules:
+   - Localized: a sound plays only for an event the client was sent and the player can see (server-filtered: a human
+     never hears an unseen vampire; S2 leak test). Volume by distance from the own hero/vampire: full within 8 m,
+     -6 dB per doubling, silent beyond 45 m; pan by screen x up to +-0.6. Nothing plays at load or for off-screen
+     events (Shroom "explosions I don't see").
+   - Edges and level per README and [arcade-sounds.md](arcade-sounds.md) targets 1-5 and 7: mono 44.1 kHz, mastered
+     -20 LUFS +-2, peak <= -3 dBFS, attack >= 15 ms, first sample 0, last 10 ms <= -60 dBFS, power above 4 kHz <= 5%.
+     The pentatonic/flatness rules (6) apply only to tonal clips, here only `ff_bell` (README note, 2026-12-19).
+   - Heard levels (vol in code): bell -24; bow, arrow, melee, claw -32 own / -38 others'; work -36; creatures -30;
+     burn and fire -30; ambience -40; phase cues -30; torch -42. The game-dev may move an event +-3 dB at the owner's
+     listen, never above -22. A2 rate limits apply (MAX_VOICES 8; loops count once).
+   - Size: all `ff_*` together <= 700 KB, loops <= 20 s with a seamless seam; loaded only by the Fang match (not
+     added to the global `FILES` that every game fetches on unlock); first-visit match download stays <= 15 MB.
+   - Credits: a row per file in `public/sfx/CREDITS.txt` (author, URL, CC0, edits) and the /credits page.
+   - The arcade mute button mutes all of it; no caption, icon or text appears over the 3D view.
+   Done means:
+   1. The check script prints one row per `ff_*` file, all passing the targets above; total size listed.
+   2. A muted-Chrome harness log of a bench match lists which events played with their computed vol: no sound for an
+      event outside the view; an arrow plays loose + one land sound, never a boom; nothing plays in the first 2 s
+      after load except ambience.
+   3. CREDITS has every file; no `thud*` or other shared file is used by Fang.
+   4. Owner listen (pending): the art-director's PASS is "pending owner listen".
+
+4. **Sun burn smoke** (from the 6b review; passed then, reads as steam). Colour toward `#c9c5bd`, base alpha ~0.45;
+   puffs grow ~1.6x over life so the column widens with height; sideways drift 0.2-0.4 m/s; 2-3 more emitters at the
+   shoulders and hands; embers 3-6 px at the game camera, no light, no glow. Pools within A1 (<= 512 live).
+   Done means: a 4 s art-motion recording of the Effects sun burn and of a burning vampire in the bench (day, game
+   camera) shows smoke, not steam (grey-white, not blue-white), a column that widens and drifts, embers visible.
+
+5. **Ground: no stripes** (Terrain). The meadow shows faint horizontal bands about every 20 px at the game camera in
+   both night views (texture row pattern or tiling). Done means: night human, night vision and noon bench shots show
+   no regular banding or repeat on open ground at the default zoom (checked on a 3x crop); ground colours keep the 1.3
+   palette and the luma targets above.
+
+6. **Hollow cave (nest A) edges** (6c reviews). Soften the sawtooth notches of the dark floor's ragged edge (left mouth
+   at t150); break the straight top lip with 1-2 irregular notches or overhanging lumps. Any lip change keeps the
+   doorway in server shade at every bucket (SH7 match test passes). Done means: a day bench shot of the mouth from the
+   game camera reads as a rock mouth, not a slot, with no zigzag floor edge; shade tests pass.
+
+7. **Wolf jaw slots** (lying rounds 3-7, open polish). From the belly side in Lie and Sleep, two dark slots run along
+   the lower jaw (cheek/jaw hinge gaps of the library mesh, coat fur in its own shadow). Close them in the mesh
+   (weld or fill the hinge) or lift their shading to the muzzle's tone. Done means: Menagerie `fang-wolf`, side camera
+   close-up from the belly side, settled Lie and Lie -> Sleep: no slot darker than the muzzle fur next to it by more
+   than 0.03 luma; the living wolf from below the same; the carcass mouth test (no tooth/gum pixels) still passes; the
+   art-motion strips of Lie, Sleep, Walk (get up) and Die show no new pop. Wolf only: bear and boar heads unchanged.
+
+8. **Budgets held** (every task; numbers in the step's Built note, artist with the game-dev).
+   Done means, from `fang-bench.mjs` at 4x throttle, night side 0, night side 1 and `--day`, plus one 4-vampire
+   burning case: frame calls <= 120, tris <= 400k, textures <= 96 MB (R1-R3); shadow pass <= 60 calls, <= 150k tris,
+   <= 2.5 ms (SH9); p95 within today's 17 ms + 3. The verifier's B3 live pass at step 12 then records >= 30 fps
+   median, p95 <= 33 ms, the A2 heap check and the first-visit download <= 15 MB (sounds included) in both night looks.
+
+**Stays as it is:** the day, dusk and dawn keys (no re-tune unless task 1 or 2 shows a regression there), every model,
+clip and texture not named above, the batter ruling below.
+
+**Review (art-director):** bench shots side 0 / side 1 / day of the same frames as the table above, the pool
+side-by-side, the vampire and roof crops measured; art-motion strips for tasks 4 and 7 (2 views); the sound check
+table and harness log. FAIL on any Done means; PASS is "pending owner look and listen" with the live Menagerie
+`fang-wolf` and a live match for the owner.
 
 **Ruling (coordinator, 2026-12-18): no batter debris.** No splinters or dust when a creature batters a wall; the hit shows as a wall shake only (owner rule: no unrequested indicators).
 
