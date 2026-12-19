@@ -157,6 +157,23 @@ describe('player suggestions (docs/matchmaker-spec.md §12)', () => {
     expect(b.replace(/ \(suggested by .*\)$/, '').split(/\s+/).length).toBeLessThanOrEqual(MAX_WORDS)
   })
 
+  it('live check 98b7ec50: a headline shipped several times is listed once; shipped never stays in What\'s next', () => {
+    const items = [shipped('Checkers', 'Map back to its normal size', '2099-01-01'), shipped('Checkers', 'Map back to its normal size', '2099-01-01', 'Bo'),
+      accepted('Checkers', 'Map back to its normal size'), accepted('Checkers', 'Dark mode'), accepted('Checkers', 'dark mode ', 'Bo')]
+    const u = mergeFeedback({ next: ['Map back to its normal size'], new: [] }, 'Checkers', items)
+    expect(u.next).toEqual(['Dark mode (suggested by Ann)'])
+    expect(u.new).toEqual([{ date: '2099-01-01', items: ['Map back to its normal size (suggested by Ann)'] }])
+  })
+
+  it('no static What\'s next line is also under What\'s new, for any game', () => {
+    for (const [game, u] of Object.entries(UPDATES)) {
+      const shipped = new Set(u.new.flatMap((e) => e.items.map((s) => s.toLowerCase())))
+      for (const n of u.next) expect(shipped.has(n.toLowerCase()), `${game}: "${n}"`).toBe(false)
+    }
+    expect(UPDATES[LAUNCHER].next.join(' ')).not.toContain('Of Fire and Fang') // it shipped (12-17)
+    expect(UPDATES['Chonk Sticks'].next).toEqual([])
+  })
+
   it('drops malformed items', () => {
     expect(feedbackUpdates({ not: 'a list' })).toEqual([])
     expect(feedbackUpdates([null, 3, { target: 'Nexin' }, { ...accepted('Nexin', ' '), headline: ' ' },

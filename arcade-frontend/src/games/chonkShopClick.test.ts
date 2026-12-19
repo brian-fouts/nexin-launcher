@@ -78,4 +78,15 @@ describe("Chonk: a click on a shop cell buys and never throws or moves (F2)", ()
     expect(sent.some((m) => m.act === "hook")).toBe(true);
     expect(sent.some((m) => "gx" in m)).toBe(true);
   });
+
+  it("live check 98b7ec50: Q (mines) never throws the hook or moves", () => {
+    client.state({ ...view(false), me: { ...view(false).me, inv: [["mines", 3, 0]] } }, [], undefined, (now += 50));
+    sent = [];
+    dom.dispatch(dom.canvas, "pointermove", { clientX: 470, clientY: 20 });
+    dom.dispatch(dom.window as any, "keydown", { key: "q", code: "KeyQ" });
+    dom.dispatch(dom.window as any, "keyup", { key: "q", code: "KeyQ" });
+    // (no frame drawn here, so no cursor: the use itself is covered server side in test_chonk_1219.py; Q alone must
+    // never reach the hook: only Space and a left click on the play view throw it)
+    expect(sent.filter((m) => m.act === "hook" || "gx" in m)).toEqual([]);
+  });
 });

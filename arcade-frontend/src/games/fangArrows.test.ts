@@ -127,3 +127,47 @@ describe("art 14: chevrons, rim and player colours", () => {
     expect(far).toBeLessThanOrEqual(RIM_PX + 6);
   });
 });
+
+describe("live check 98b7ec50: arrows point the right way with the real game camera (all four directions)", () => {
+  it("home and an ally 37 m N / S / E / W of the hero: the arrow sits on that side, pointing that way", async () => {
+    const THREE = await import("three");
+    // @ts-ignore: a Node builtin (vitest runs in Node)
+    const { readFileSync } = await import("node:fs");
+    const src: string = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8");
+    const m = /export const CAM = \{ up: ([\d.]+), back: ([\d.]+), fov: ([\d.]+) \}/.exec(src)!;
+    const CAM = { up: +m[1], back: +m[2], fov: +m[3] };
+    expect(src).toMatch(/this\.camera\.position\.set\(this\.look\.x, this\.look\.y \+ CAM\.up, this\.look\.z \+ CAM\.back\)/);
+    const W = 1280, H = 436;
+    const hero = { x: 303.5, y: 241.6 };
+    const cam = new THREE.PerspectiveCamera(CAM.fov, W / H, 0.5, 700);
+    const look = new THREE.Vector3(hero.x, 0, -hero.y); // fangScene: at(x, y) = (x, ground, -y); flat ground here
+    cam.position.set(look.x, look.y + CAM.up, look.z + CAM.back);
+    cam.lookAt(look);
+    cam.updateMatrixWorld();
+    const v = new THREE.Vector3();
+    const project = (x: number, y: number, w: number, h: number, out: Float64Array) => { // fangScene.onScreen
+      v.set(x, 1.2, -y).project(cam);
+      out[0] = ((v.x + 1) / 2) * w; out[1] = ((1 - v.y) / 2) * h;
+      return v.z < 1 && v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1;
+    };
+    const players = [[1, "Me", HUMANS, KIND.hero], [2, "Ally", HUMANS, KIND.hero]];
+    const dirs: [string, number, number][] = [["north", 0, 37], ["south", 0, -37], ["east", 37, 0], ["west", -37, 0]];
+    for (const [name, dx, dy] of dirs) {
+      const e = new EdgeArrows();
+      const t = { x: hero.x + dx, y: hero.y + dy };
+      e.update(true, t, [[2, t.x * 10, t.y * 10]], players, project, W, H, hero);
+      for (const r of e.arrows.slice(0, 2)) {
+        expect(r.on, name).toBe(true);
+        const ux = Math.cos(r.a), uy = Math.sin(r.a);
+        if (name === "north") { expect(r.y, name).toBeLessThan(H / 2); expect(uy, name).toBeLessThan(-0.9); }
+        if (name === "south") { expect(r.y, name).toBeGreaterThan(H / 2); expect(uy, name).toBeGreaterThan(0.9); expect(r.y).toBeCloseTo(H - RIM_PX, 0); }
+        if (name === "east") { expect(r.x, name).toBeGreaterThan(W / 2); expect(ux, name).toBeGreaterThan(0.9); }
+        if (name === "west") { expect(r.x, name).toBeLessThan(W / 2); expect(ux, name).toBeLessThan(-0.9); }
+      }
+    }
+    // the live repro: without the focus the home 37 m south projected mirrored, to the top of the view
+    const old = new EdgeArrows();
+    old.update(true, { x: hero.x, y: hero.y - 37 }, [], players, project, W, H);
+    expect(old.arrows[0].y).toBeLessThan(H / 2);
+  });
+});

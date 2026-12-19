@@ -496,7 +496,8 @@ export default function fang(c: GameCtx): GameClient {
         fades.update(placePlaques(wants, (x, y) => scene.screenOf(x, y, w, h), w, h), now / 1000, dt);
         for (const it of fades.items(now / 1000)) drawPlaque(g2, it);
       }
-      arrows.update(isPlayer && me?.side === HUMANS, MAP.village, allies, st?.players, onScreen, w, h); // step 14
+      const focus = steered ?? mine ?? null; // what the camera follows: the arrows' direction is taken from it
+      arrows.update(isPlayer && me?.side === HUMANS, MAP.village, allies, st?.players, onScreen, w, h, focus); // step 14
       for (let i = 0; i < arrows.arrows.length; i++) drawArrow(g2, arrows.arrows[i], i === 0);
       sound.ensureLoaded(); // the first frame after a click unlocked audio
       const ear = mine ?? steered ?? null; // your own hero / vampire (else the creature you steer, else the camera's point)

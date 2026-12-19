@@ -287,3 +287,20 @@ def test_the_uncross_check_costs_little_per_tick():
     per_tick = (time.perf_counter() - t0) / 30 * 1000
     print(f"uncross: {per_tick:.3f} ms a tick for 10 hooks of 64 points")
     assert per_tick < 1.0 and all(len(h["path"]) == 64 for h, _ in hooks)
+
+
+def test_a_refused_mine_never_throws_the_hook_or_starts_any_cooldown():
+    """Live check 98b7ec50: Q out of range. The `use` message alone (through command(), as the client sends it) throws
+    nothing: hook ready (cd 0), no hook out, the mine slot's cooldown and charges untouched. (A later left click on the
+    play view is the hook throw by design: arenaInput's click act.)"""
+    g, a, b, c = mine_game()
+    s = slot(a, "mines")
+    a.cd = 0.0
+    hooks = len(g.hooks)
+    g.ticks += 1
+    g.command("a", {"act": "use", "slot": s, "tx": 300 + 300, "ty": 306, "mx": 0, "my": 0, "ax": 600, "ay": 306})
+    steps(g, 0.2)
+    assert not fx(g, "mine")
+    assert a.cd == 0.0 and len(g.hooks) == hooks and not a.want_hook
+    assert a.inv[s]["cd"] == 0 and a.inv[s]["n"] == 3
+    assert g.view("a")["me"]["cd"] == 0

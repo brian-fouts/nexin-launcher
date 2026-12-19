@@ -273,9 +273,16 @@ function Field({ field, value, onChange }: { field: SettingField; value: unknown
   )
 }
 
-/** A session's settings in a few words (the schema's label up to any parenthesis, then the value). */
+/** A session's settings in a few words (the schema's label up to any parenthesis, then the value). A value the label
+ *  explains as "(0 = 10 + 10 per seat a side)" shows that meaning, never a bare 0 (live check 98b7ec50: Chonk's
+ *  "Team kills to win: 0" read as a bug). */
 export function settingsSummary(schema: { key: string; label?: string }[] | undefined, settings: Record<string, unknown> | undefined): string[] {
   if (!schema || !settings) return []
   return schema.filter((f) => settings[f.key] !== undefined && settings[f.key] !== '')
-    .map((f) => `${(f.label ?? f.key).split('(')[0].trim()}: ${settings[f.key] === true ? 'yes' : settings[f.key] === false ? 'no' : String(settings[f.key])}`)
+    .map((f) => {
+      const label = f.label ?? f.key, v = settings[f.key]
+      const means = /\(\s*([^=()]+?)\s*=\s*([^()]+?)\s*\)/.exec(label)
+      const shown = v === true ? 'yes' : v === false ? 'no' : means && means[1] === String(v) ? `auto (${means[2]})` : String(v)
+      return `${label.split('(')[0].trim()}: ${shown}`
+    })
 }

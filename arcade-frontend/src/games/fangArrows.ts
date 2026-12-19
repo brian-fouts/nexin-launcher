@@ -44,18 +44,23 @@ export function allyColour(uid: number, players: readonly (readonly unknown[])[]
   return ALLY_COLOURS[uid % ALLY_COLOURS.length];
 }
 
+/** The step (m) from the camera focus toward an off-screen target whose screen direction the arrow takes. */
+export const FOCUS_STEP = 3;
+
 type Project = (x: number, y: number, w: number, h: number, out: Float64Array) => boolean;
 
 /** The pool: arrows[0] home, arrows[1..5] allies. `update` writes them in place (no allocation a frame). */
 export class EdgeArrows {
   readonly arrows: Arrow[] = Array.from({ length: 1 + ALLY_MAX }, blank);
   private readonly p = new Float64Array(2);
+  private readonly q = new Float64Array(2);
 
   /** `human`: a human player (vampires and watchers get none). `allies`: the view's `al` rows [uid, x*10, y*10]. */
   update(human: boolean, home: { x: number; y: number }, allies: readonly (readonly number[])[], players: readonly (readonly unknown[])[] | undefined,
-    project: Project, w: number, h: number) {
+    project: Project, w: number, h: number, focus: { x: number; y: number } | null = null) {
     const a = this.arrows;
     if (!human) { for (const r of a) r.on = false; return; }
+    this.focus = focus;
     this.one(a[0], home.x, home.y, project, w, h);
     a[0].colour = HOME_BONE;
     for (let i = 0; i < ALLY_MAX; i++) {
@@ -66,9 +71,29 @@ export class EdgeArrows {
     }
   }
 
+  private focus: { x: number; y: number } | null = null;
+
   private one(out: Arrow, x: number, y: number, project: Project, w: number, h: number) {
     const on = project(x, y, w, h, this.p);
     if (on) { out.on = false; return; }
+    const f = this.focus;
+    if (f) { // live check 98b7ec50: a target behind the camera (home ~25 m+ south of you) projects mirrored, often off
+      // the canvas too. So the direction comes from a short step from the camera's focus toward the target, which is
+      // always in front of the camera: the screen direction of that step, from the view's centre.
+      const d = Math.hypot(x - f.x, y - f.y);
+      if (d > 1e-6) {
+        const s = Math.min(d, FOCUS_STEP) / d;
+        project(f.x, f.y, w, h, this.q);
+        const x0 = this.q[0], y0 = this.q[1];
+        project(f.x + (x - f.x) * s, f.y + (y - f.y) * s, w, h, this.q);
+        const dx = this.q[0] - x0, dy = this.q[1] - y0, n = Math.hypot(dx, dy);
+        if (n > 1e-6 && Number.isFinite(n)) {
+          const big = 4 * (w + h) / n;
+          rimArrow(w / 2 + dx * big, h / 2 + dy * big, false, w, h, out);
+          return;
+        }
+      }
+    }
     const sx = this.p[0], sy = this.p[1];
     // the projection says "not on screen" yet lands inside the canvas: the point is behind the camera (mirrored)
     rimArrow(sx, sy, sx >= 0 && sx <= w && sy >= 0 && sy <= h, w, h, out);

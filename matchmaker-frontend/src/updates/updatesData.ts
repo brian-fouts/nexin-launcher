@@ -17,13 +17,13 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'New games: Of Fire and Fang, Een',
+      'New game: Een',
       'Menagerie: vampire, wraith, boar, archer arrows',
       'Terrain: Fang woods, day to night',
     ],
     new: [
       { date: '2026-12-19', items: ['Top menu bar with dropdowns', 'Art pages: feedback button, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds: no gong, deep start drum'] },
-      { date: '2026-12-17', items: ['Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
+      { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
         date: '2026-12-15',
         items: [
@@ -150,9 +150,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Seat bots yourself, up to 10 players', 'Sell buildings for half (not Banks)', 'No circles under units', 'Stronger single-shot castle gun'],
+    next: ['Stronger single-shot castle gun'],
     new: [
-      { date: '2026-12-19', items: ['Deeper magic sound, no zap'] },
+      { date: '2026-12-19', items: ['Seat bots yourself, up to 10 players', 'Sell buildings for half (not Banks)', 'No circles under units', 'Deeper magic sound, no zap'] },
       { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Smoother play with big armies'] },
       { date: '2026-12-13', items: ['Fairer, shorter matches', 'Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump keys, front-line marker, watch bots', 'Messages moved off the play area'] },
       {
@@ -177,9 +177,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['No more bullseye', 'Mines land where you aim', 'Dragged foes set off your mines', 'Return hook never too fast', 'Smooth, untangled hook chains'],
+    next: [],
     new: [
-      { date: '2026-12-19', items: ['Even deeper anvil clang'] },
+      { date: '2026-12-19', items: ['No more bullseye', 'Mines land where aimed; drags trigger them', 'Return hook never too fast', 'Smooth, untangled hook chains', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
         'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },
@@ -293,10 +293,19 @@ export function feedbackUpdates(raw: unknown): FeedbackUpdate[] {
 export function mergeFeedback(u: Updates, name: string, items: FeedbackUpdate[]): Updates {
   const mine = items.filter((i) => i.target === name)
   if (mine.length === 0) return u
-  const next = [...u.next, ...mine.filter((i) => i.status === 'accepted').map(credited)]
+  // Live check 98b7ec50: one headline is listed once (several players' copies of the same ask, shipped together), and
+  // what has shipped is never also in What's next (a shipped headline drops the accepted copy and a matching static line).
+  const key = (s: string) => s.trim().toLowerCase()
+  const shippedKeys = new Set(mine.filter((i) => i.status === 'shipped' && i.shipped_on).map((i) => key(i.headline)))
+  const seen = new Set<string>()
+  const once = (s: string) => (seen.has(key(s)) ? false : (seen.add(key(s)), true))
+  const staticNew = new Set(u.new.flatMap((e) => e.items.map(key)))
+  const next = [...u.next.filter((s) => !shippedKeys.has(key(s))),
+    ...mine.filter((i) => i.status === 'accepted' && !shippedKeys.has(key(i.headline)) && !staticNew.has(key(i.headline)) && once(i.headline)).map(credited)]
   const byDate = new Map(u.new.map((e) => [e.date, [...e.items]]))
+  seen.clear()
   for (const i of mine) {
-    if (i.status !== 'shipped' || !i.shipped_on) continue
+    if (i.status !== 'shipped' || !i.shipped_on || !once(i.headline)) continue
     byDate.set(i.shipped_on, [...(byDate.get(i.shipped_on) ?? []), credited(i)])
   }
   const news = [...byDate].map(([date, its]) => ({ date, items: its }))

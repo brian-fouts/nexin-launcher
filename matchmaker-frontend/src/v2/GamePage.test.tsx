@@ -301,6 +301,13 @@ describe('the roster', () => {
     const { settingsSummary } = await import('./GamePage')
     expect(settingsSummary([{ key: 'seats', label: 'Seats (players pick a side)' }], { seats: 4 })).toEqual(['Seats: 4'])
   })
+
+  it("a value the label explains ('0 = ...') shows its meaning, not a bare 0 (Chonk kill limit)", async () => {
+    const { settingsSummary } = await import('./GamePage')
+    const schema = [{ key: 'kill_limit', label: 'Team kills to win (0 = 10 + 10 per seat a side)' }]
+    expect(settingsSummary(schema, { kill_limit: 0 })).toEqual(['Team kills to win: auto (10 + 10 per seat a side)'])
+    expect(settingsSummary(schema, { kill_limit: 30 })).toEqual(['Team kills to win: 30'])
+  })
 })
 
 describe('Share and Invite', () => {
