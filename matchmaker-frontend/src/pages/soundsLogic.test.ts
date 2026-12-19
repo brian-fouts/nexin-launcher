@@ -10,9 +10,9 @@ const mk = (id: string, games: string[], extra: Partial<Sound> = {}): Sound => {
 }
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 109 incl. Fang ff_* and Een een_*, Tower Defense 41, Hold\'em 34)', () => {
+  it('lists every host file from the inventory (arcade 109 incl. Fang ff_* and Een een_*, Tower Defense 42, Hold\'em 34)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([109, 41, 34])
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([109, 42, 34])
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -28,12 +28,12 @@ describe('sound catalogue', () => {
     for (const s of SOUNDS) for (const g of s.games) expect(GAMES).toContain(g)
   })
 
-  it('Of Fire and Fang plays the arcade start clapper', () => {
-    expect(SOUNDS.find((s) => s.id === 'arcade.clapper')!.games).toContain('Of Fire and Fang')
+  it('Of Fire and Fang plays the arcade start drum', () => {
+    expect(SOUNDS.find((s) => s.id === 'arcade.start_drum')!.games).toContain('Of Fire and Fang')
   })
 
-  it('the gong and zap1 never come back (owner 2026-12-19)', () => {
-    for (const s of SOUNDS) for (const banned of ['gong', 'zap1']) {
+  it('the gong, zap1, the clapper and the cork never come back (owner 2026-12-19)', () => {
+    for (const s of SOUNDS) for (const banned of ['gong', 'zap1', 'clapper', 'cork']) {
       expect(s.file).not.toBe(banned)
       expect(s.id.split('.')[1]).not.toBe(banned)
     }
@@ -47,11 +47,12 @@ describe('sound catalogue', () => {
   it('every "To be replaced" has a reason; the planned set is marked', () => {
     const replaced = SOUNDS.filter((s) => 'replace' in s)
     for (const s of replaced) expect(s.replace!.trim()).not.toBe('')
-    expect(replaced).toHaveLength(40)
+    expect(replaced).toHaveLength(32)
     const ids = new Set(replaced.map((s) => s.id))
     for (const id of ['arcade.thud1', 'arcade.thud2', 'towerdefense.thud1', 'towerdefense.thud2', 'arcade.sk2_belt',
       'arcade.ice_die', 'arcade.e_trombone', 'holdem.e_trombone', 'holdem.t_kazoo']) expect(ids).toContain(id)
-    for (const s of SOUNDS.filter((x) => /^(sk2|ice)_/.test(x.file))) expect(ids).toContain(s.id)
+    // every tuned-note sk2_/ice_ clip is marked; the owner's Epidemic picks that replaced some of them are not
+    for (const s of SOUNDS.filter((x) => /^(sk2|ice)_/.test(x.file) && !/Epidemic/.test(x.source))) expect(ids).toContain(s.id)
   })
 
   it('CC BY sounds are only ever ones marked "To be replaced"', () => {
@@ -60,11 +61,12 @@ describe('sound catalogue', () => {
 
   it('pinned: the sounds waiting for review (Of Fire and Fang, the gong and zap1 replacements, the bell replacements, the deeper anvil); an OK removes the id here', () => {
     expect(flaggedSounds().map((s) => s.id).sort()).toEqual(
-      ['towerdefense.crackle1', 'towerdefense.crackle2', 'towerdefense.wardrum'].concat(('clapper cork flag magic teleport turret ff_amb_day ff_amb_night ff_arrow_body ff_arrow_ground ff_arrow_wood ff_batter ff_bear ff_bell ff_boar ff_bow_loose '
+      ['towerdefense.arc1', 'towerdefense.arc2', 'towerdefense.arc3', 'towerdefense.arc4', 'towerdefense.wardrum'].concat(('start_drum powder_flare flag magic teleport turret '
+        + 'sk2_burst sk2_capture sk2_hit sk2_pen sk2_ric1 sk2_ric2 sk2_seeker sk2_seeker_hit ff_amb_day ff_amb_night ff_arrow_body ff_arrow_ground ff_arrow_wood ff_batter ff_bear ff_bell ff_boar ff_bow_loose '
         + 'ff_build ff_burn ff_chop ff_claw ff_dawn ff_deer ff_dusk ff_fall ff_feed ff_fire_catch ff_fire_loop ff_hiss '
         + 'ff_hit_body ff_hurt ff_stone ff_swing ff_torch ff_wall_break ff_water ff_wolf anvil flag_return heal '
         + 'een_shuffle een_deal1 een_deal2 een_play een_turn een_call een_catch').split(' ').map((f) => `arcade.${f}`))
-        .concat(['holdem.blinds_up', 'towerdefense.anvil']).sort()) // + the bell's replacements and the deeper anvil (2026-12-19)
+        .concat(['holdem.blinds_up', 'towerdefense.anvil']).sort()) // + the bell's replacements and the deeper anvil (2026-12-19), pass A and the owner's Epidemic picks
     for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
   })
 

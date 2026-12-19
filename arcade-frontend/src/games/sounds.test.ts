@@ -10,13 +10,17 @@ import { ICE_SFX, iceSound } from "./escapeRace";
 const audioSrc = readFileSync(new URL("../audio.ts", import.meta.url), "utf8");
 const filesList = audioSrc.slice(audioSrc.indexOf("export const FILES"), audioSrc.indexOf("];") + 2);
 const loaded = (n: string) => filesList.includes(`"${n}"`);
-const exists = (n: string) => existsSync(new URL(`../../public/sfx/${n}.mp3`, import.meta.url));
+// An Epidemic Sound files are never in git (docs/art/README.md "Epidemic files: private-sfx"): deploy.sh copies them
+// into public/sfx and the catalogue check (scripts/tests/test_sounds_catalog.mjs) stops a deploy if one is missing.
+const credits = readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8") as string;
+const epidemic = (n: string) => credits.includes(`\n  ${n}.mp3: Epidemic Sound (subscription)\n`);
+const exists = (n: string) => existsSync(new URL(`../../public/sfx/${n}.mp3`, import.meta.url)) || epidemic(n);
 
 describe("Skimmer Skirmish: the brief's table", () => {
   const TABLE: Record<SfxKey, [string, number, number, boolean]> = { // clip(s), vol own, vol others, tonal
-    shot: ["sk2_laser1|sk2_laser2|sk2_laser3", 0.13, 0.06, true], ric: ["sk2_ric", 0.25, 0.13, true],
-    wisp: ["sk2_seeker", 0.32, 0.16, true], blast: ["sk2_seeker_hit", 0.32, 0.16, false], toss: ["sk2_toss", 0.25, 0.13, true],
-    burst: ["sk2_burst", 0.4, 0.2, false], hit: ["sk2_hit1|sk2_hit2", 0.2, 0.1, true], kill: ["sk2_kill", 0.4, 0.2, true],
+    shot: ["sk2_laser1|sk2_laser2|sk2_laser3", 0.13, 0.06, true], ric: ["sk2_ric1|sk2_ric2", 0.25, 0.13, false],
+    wisp: ["sk2_seeker", 0.32, 0.16, false], blast: ["sk2_seeker_hit", 0.32, 0.16, false], toss: ["sk2_toss", 0.25, 0.13, true],
+    burst: ["sk2_burst", 0.4, 0.2, false], hit: ["sk2_hit", 0.2, 0.1, false], kill: ["sk2_kill", 0.4, 0.2, true],
     captured: ["sk2_capture", 0.63, 0.63, true], taken: ["sk2_taken", 0.4, 0.4, true], returned: ["sk2_return", 0.32, 0.32, true],
     portal: ["sk2_portal", 0.25, 0.13, true], pen: ["sk2_pen", 0.25, 0.25, true], belt: ["sk2_belt", 0.13, 0.13, true],
     obelisk: ["sk2_obelisk", 0.4, 0.4, true],
@@ -82,5 +86,32 @@ describe("the bell is gone: each game's own sound (docs/art/sounds-level-anvil.m
     expect(loaded("level")).toBe(false);
     expect(exists("level")).toBe(false);
     for (const src of [bounty, flintlock]) expect(src).not.toMatch(/play\("level"/);
+  });
+});
+
+describe("low and full: the clapper and the cork are gone (docs/art/sounds-game-start.md, owner 2026-12-19)", () => {
+  const gameSrc = (readdirSync(new URL("./", import.meta.url)) as string[])
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    .map((f) => [f, readFileSync(new URL(`./${f}`, import.meta.url), "utf8") as string] as const)
+    .concat([["main.ts", readFileSync(new URL("../main.ts", import.meta.url), "utf8")]]);
+
+  it("every game starts on the war drum; CtF power-ups play the powder flare", () => {
+    const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8");
+    const flintlock = readFileSync(new URL("./flintlock.ts", import.meta.url), "utf8");
+    expect(main).toMatch(/prevPhase === "starting"\) play\("start_drum"/);
+    expect(flintlock).toMatch(/e\.k === "power"\) \{ play\("powder_flare"/);
+    for (const n of ["start_drum", "powder_flare", "magic", "flag_return", "heal", "anvil"]) {
+      expect(loaded(n), n).toBe(true);
+      expect(exists(n), n).toBe(true);
+    }
+  });
+
+  it("nothing loads, ships or plays clapper or cork", () => {
+    for (const n of ["clapper", "cork"]) {
+      expect(loaded(n), n).toBe(false);
+      expect(exists(n), n).toBe(false);
+      for (const [f, src] of gameSrc) expect(src, `${f} plays ${n}`).not.toMatch(new RegExp(`play(Sfx)?\\(["'\`]${n}["'\`]`));
+    }
+    expect(gameSrc.length).toBeGreaterThan(10);
   });
 });

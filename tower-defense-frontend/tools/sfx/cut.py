@@ -45,9 +45,6 @@ CLIPS = {
     "bubbles": ("bsb/1074.flac", 0.15, 1.0, 0.5, {}),
     "splash1": ("bsb/1529.flac", 0.05, 0.75, 0.4, {}),
     "splash2": ("bsb/1531.flac", 0.03, 0.9, 0.5, {}),
-    "crackle1": ("bsb/1252.flac", 0.0, 0.45, 0.25, {}),  # electric fence shock (tesla chain)
-    "crackle2": ("bsb/1252.flac", 3.1, 0.45, 0.25, {}),
-    "weld": ("bsb/0952.wav", 0.18, 0.5, 0.25, {}),
     "beam": (f"{P}/02_combat_ranged/Laser Beam 4_s09.wav", 1.0, 2.0, 0, {"loop": 0.5}),
     "saucer": ("bsb/2121.flac", 1.0, 3.0, 0, {"loop": 0.6}),
     "roar": ("bsb/0930.wav", 8.0, 2.5, 0, {"loop": 0.5}),
@@ -66,15 +63,14 @@ CLIPS = {
     "wardrum": ("bsb/2338.flac", 0.0, 1.6, 1.0, {}),  # one bass tom hit (wave starts)
 }
 
+# The owner's Epidemic Sound picks (docs/art/sounds-game-start.md A8): cut by hand, never in git (private-sfx/
+# towerdefense/, docs/art/README.md), not cut here; their lengths stay in clips.json so recipes.ts knows them.
+EPIDEMIC = {"arc1": 0.56, "arc2": 0.68, "arc3": 0.62, "arc4": 0.7}
+
 # Arcade-only clips (python3 cut.py SRC OUT --arcade): written to arcade-frontend/public/sfx, no clips.json.
 ARCADE = {
-    "clapper": ("bsb/1011.flac", 0.2, 0.5, 0.25, {}),  # film clapperboard (game starts)
     "flag": ("bsb/1789.flac", 0.3, 0.65, 0.3, {}),  # shaken nylon flag (CtF flag taken)
-    "cork": ("bsb/0211.mp3", 0.0, 0.45, 0.25, {}),  # champagne cork pop (CtF power-up)
     "turret": ("bsb/2853.flac", 0.0, 0.55, 0.35, {}),  # one shotgun shot (Bling tower)
-    "magic": ("bsb/2087.flac", 0.6, 1.4, 0.7, {}),  # small chime cluster (Castle magic shot)
-    # wooden-stick whoosh with a dream-catcher chime cluster laid in after 0.15 s (Polar/Shroom teleport)
-    "teleport": ("bsb/1797.flac", 0.1, 1.2, 0.6, {"layer": ("bsb/2079.flac", 0.3, 0.15, 0.6)}),
 }
 
 
@@ -147,7 +143,7 @@ def main(src, out, names=None, arcade=False):
         info[name] = round(len(y) / SR, 3)
     if arcade:
         return
-    info = {k: info[k] for k in CLIPS if k in info}
+    info = {**{k: info[k] for k in CLIPS if k in info}, **EPIDEMIC}
     with open(js, "w") as f:
         json.dump(info, f, indent=1)
         f.write("\n")

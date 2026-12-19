@@ -52,6 +52,9 @@ describe("recorded sounds", () => {
     const { RECIPES, LOOPS, CLIP_LENGTHS, voicesFor, soundLength } = await import("./recipes");
     const { SOUND_LIMITS } = await import("./limits");
     const files = Object.keys(import.meta.glob("../../public/sfx/*.mp3")).map((f) => f.split("/").pop()!.replace(".mp3", ""));
+    // + the Epidemic Sound files: never in git, deploy.sh copies them in (the catalogue check makes sure they are there)
+    const credits = (await import("../../public/sfx/CREDITS.txt?raw")).default as string;
+    for (const m of credits.matchAll(/^ {2}([\w-]+)\.mp3: Epidemic Sound \(subscription\)$/gm)) files.push(m[1]);
     for (const kind of Object.keys(SOUND_LIMITS)) expect(RECIPES[kind], kind).toBeTruthy();
     const used = new Set<string>();
     for (const layers of [...Object.values(RECIPES), ...Object.values(LOOPS)]) {
@@ -82,14 +85,18 @@ describe("recorded sounds", () => {
     for (const c of ["hum", "drone"]) expect(laser).not.toContain(c); // buzzing, vacuum-cleaner rumble
     for (const l of LOOPS.laser) expect(l.highpass).toBeGreaterThan(0); // no low rumble
     expect(RECIPES.trumpet.flatMap((l) => l.clips)).toEqual(["wardrum"]); // one drum hit, not a bugle call, never a gong
-    expect(new Set(RECIPES.zap.flatMap((l) => l.clips))).toEqual(new Set(["crackle1", "crackle2", "weld"])); // never zap1
+    // the owner's arc laser: 4 single shots, one at random with a small rate spread; no crackle, no weld, never zap1
+    expect(RECIPES.zap).toHaveLength(1);
+    expect(RECIPES.zap[0].clips).toEqual(["arc1", "arc2", "arc3", "arc4"]);
+    expect(RECIPES.zap[0].rate[0]).toBeLessThan(RECIPES.zap[0].rate[1]);
+    expect(RECIPES.zap[0].rate[1] / RECIPES.zap[0].rate[0]).toBeLessThan(1.15);
     const anvil = RECIPES.build.find((l) => l.clips.includes("anvil"))!;
-    // owner: the anvil was too high. The new file rings at 2.0 kHz (old 2.56); played at 0.7-0.8 it is heard at
-    // ~1.4-1.6 kHz, ~4 semitones below the old build clang (2.56 kHz x 0.7-0.8)
-    const RING = 2004, OLD_HEARD = [2560 * 0.7, 2560 * 0.8];
+    // owner: the anvil was still a bit too high. The file now rings at 1.68 kHz (last 2.0, before that 2.56); played
+    // at 0.7-0.8 it is heard at ~1.18-1.35 kHz, ~3 semitones below the last build clang (2.0 kHz x 0.7-0.8)
+    const RING = 1684, OLD_HEARD = [2004 * 0.7, 2004 * 0.8];
     expect(anvil.rate[1]).toBeLessThanOrEqual(0.8);
     expect(anvil.rate[0]).toBeGreaterThanOrEqual(0.7);
-    for (const i of [0, 1]) expect(12 * Math.log2(OLD_HEARD[i] / (RING * anvil.rate[i]))).toBeGreaterThanOrEqual(4);
+    for (const i of [0, 1]) expect(12 * Math.log2(OLD_HEARD[i] / (RING * anvil.rate[i]))).toBeGreaterThanOrEqual(2.9);
   });
 
   it("nothing is synthesized any more (owner: real sounds, not 8-bit)", async () => {

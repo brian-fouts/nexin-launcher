@@ -44,8 +44,8 @@ export const RECIPES: Record<string, Layer[]> = {
     { clips: ["slime1"], gain: 0.4, rate: [0.5, 0.6] },
   ],
   zap: [
-    { clips: ["crackle1", "crackle2"], gain: 0.55, rate: [0.9, 1.15] }, // electric fence shocks
-    { clips: ["weld"], gain: 0.3, rate: [1.0, 1.2] },
+    // the owner's arc laser (Epidemic Sound, 4 shots cut from one track, docs/art/sounds-game-start.md A8): pew, one at random
+    { clips: ["arc1", "arc2", "arc3", "arc4"], gain: 0.4, rate: [0.95, 1.05] },
   ],
   die: [
     // a last gasp: a dying groan or an exhale, over a soft body thud
@@ -55,7 +55,7 @@ export const RECIPES: Record<string, Layer[]> = {
   build: [
     { clips: ["wrench"], gain: 0.5, rate: [0.95, 1.05] },
     { clips: ["ratchet"], gain: 0.35, rate: [0.9, 1.1], delay: 0.15 },
-    { clips: ["anvil"], gain: 0.4, rate: [0.7, 0.8], delay: 0.6 }, // deeper anvil file: heard ring ~1.4-1.6 kHz, ~4 semitones below the old ~1.8-2.05 (owner: too high)
+    { clips: ["anvil"], gain: 0.4, rate: [0.7, 0.8], delay: 0.6 }, // deeper anvil file (ring 1.68 kHz): heard ~1.18-1.35 kHz, ~3 semitones below the last ~1.4-1.6 (owner: still too high)
   ],
   blaze: [{ clips: ["whoomp"], gain: 0.8, rate: [0.85, 1.0] }],
   scream: [{ clips: ["scream"], gain: 1.0, rate: [0.9, 1.3] }],

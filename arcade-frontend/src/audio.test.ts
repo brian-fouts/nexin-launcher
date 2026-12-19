@@ -67,27 +67,27 @@ describe("the throttle and the voice cap (CTO A2)", () => {
   it("the same clip never plays twice within 60 ms, even asked with gap 0; 60 ms later it plays again", async () => {
     const a = await ready();
     expect(a.MIN_GAP).toBe(0.06);
-    a.play("sk2_ric", { gap: 0, exact: true });
-    a.play("sk2_ric", { gap: 0, exact: true });
+    a.play("sk2_ric1", { gap: 0, exact: true });
+    a.play("sk2_ric1", { gap: 0, exact: true });
     fake.currentTime += 0.05;
-    a.play("sk2_ric", { gap: 0, exact: true });
+    a.play("sk2_ric1", { gap: 0, exact: true });
     expect(started).toHaveLength(1);
     fake.currentTime += 0.011;
-    a.play("sk2_ric", { gap: 0, exact: true });
+    a.play("sk2_ric1", { gap: 0, exact: true });
     expect(started).toHaveLength(2);
   });
 
   it("a clip picked from a group is held 60 ms on its own too (another group naming it can't double it)", async () => {
     const a = await ready();
-    a.play("sk2_hit1", { exact: true });
-    a.play("sk2_hit1|sk2_hit1", { exact: true });
+    a.play("sk2_hit", { exact: true });
+    a.play("sk2_hit|sk2_hit", { exact: true });
     expect(started).toHaveLength(1);
   });
 
   it("at most 8 sounds at once: the 9th is dropped; when one ends a new one plays", async () => {
     const a = await ready();
     expect(a.MAX_VOICES).toBe(8);
-    const names = ["sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric", "sk2_seeker", "sk2_toss", "sk2_burst", "sk2_kill", "sk2_portal", "sk2_pen"];
+    const names = ["sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric1", "sk2_seeker", "sk2_toss", "sk2_burst", "sk2_kill", "sk2_portal", "sk2_pen"];
     for (const n of names) a.play(n, { exact: true });
     expect(started).toHaveLength(8);
     expect(a.playing()).toBe(8);
@@ -110,7 +110,7 @@ describe("the throttle and the voice cap (CTO A2)", () => {
 
 describe("loops and pan (CTO SW8, Of Fire and Fang step 11 task 3)", () => {
   const reaches = (n: any, to: any) => { for (let i = 0; n && i < 6; i++, n = n.to) if (n === to) return true; return false; };
-  const shots = ["sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric", "sk2_seeker", "sk2_toss", "sk2_burst", "sk2_kill"];
+  const shots = ["sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric1", "sk2_seeker", "sk2_toss", "sk2_burst", "sk2_kill"];
   const oneShots = () => started.filter((s) => s.buf !== "sk2_obelisk").length;
   const endAll = () => { for (const s of sources.splice(0)) if (!s.loop) s.onended?.(); };
 
@@ -140,7 +140,7 @@ describe("loops and pan (CTO SW8, Of Fire and Fang step 11 task 3)", () => {
     const loopSrc = sources.find((s) => s.loop);
     expect(reaches(loopSrc, master)).toBe(true);
     a.play("sk2_toss", { exact: true, pan: 3 });
-    a.play("sk2_ric", { exact: true, pan: -3 });
+    a.play("sk2_ric1", { exact: true, pan: -3 });
     const [p1, p2] = sources.filter((s) => !s.loop).map((s) => s.to.to); // source -> gain -> panner
     expect([p1.pan.value, p2.pan.value]).toEqual([1, -1]);
     expect(reaches(p1, master) && reaches(p2, master)).toBe(true);

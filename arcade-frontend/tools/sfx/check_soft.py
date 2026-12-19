@@ -28,11 +28,11 @@ SCALES = {"skimmer": {2, 5, 7, 9, 0}, "ice": {0, 2, 4, 7, 9}}  # D minor pentato
 # name: (game, kind T=tonal / N=noise-based, max length s)  -- the brief's two tables
 CLIPS = {
     "sk2_laser1": ("skimmer", "T", 0.25), "sk2_laser2": ("skimmer", "T", 0.25), "sk2_laser3": ("skimmer", "T", 0.25),
-    "sk2_ric": ("skimmer", "T", 0.35), "sk2_seeker": ("skimmer", "T", 0.6), "sk2_seeker_hit": ("skimmer", "N", 0.9),
-    "sk2_toss": ("skimmer", "T", 0.35), "sk2_burst": ("skimmer", "N", 1.3), "sk2_hit1": ("skimmer", "T", 0.25),
-    "sk2_hit2": ("skimmer", "T", 0.25), "sk2_kill": ("skimmer", "T", 1.3), "sk2_capture": ("skimmer", "T", 1.6),
+    
+    "sk2_toss": ("skimmer", "T", 0.35), 
+    "sk2_kill": ("skimmer", "T", 1.3), 
     "sk2_taken": ("skimmer", "T", 0.7), "sk2_return": ("skimmer", "T", 0.7), "sk2_portal": ("skimmer", "T", 0.7),
-    "sk2_pen": ("skimmer", "T", 0.7), "sk2_belt": ("skimmer", "T", 0.5), "sk2_obelisk": ("skimmer", "T", 1.2),
+    "sk2_belt": ("skimmer", "T", 0.5), "sk2_obelisk": ("skimmer", "T", 1.2),
     "ice_die": ("ice", "N", 0.6), "ice_revive": ("ice", "T", 0.7), "ice_checkpoint": ("ice", "T", 0.7),
     "ice_milestone": ("ice", "T", 1.0), "ice_teleport": ("ice", "T", 0.6), "ice_boost": ("ice", "N", 0.5),
     "ice_pickup": ("ice", "T", 0.5), "ice_finish": ("ice", "T", 1.6), "ice_level": ("ice", "T", 2.2),

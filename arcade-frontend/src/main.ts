@@ -190,7 +190,7 @@ function playPage(gi: GameInfo) {
     if (!client && m.g) {
       client = FACTORIES[gi.slug]({ canvas, g2, hud, send: (x) => sendRaw({ type: "input", ...x }), meId: me.id,
         role: me.role, toast });
-      if (prevPhase === "starting") play("clapper", { vol: 0.5 });
+      if (prevPhase === "starting") play("start_drum", { vol: 0.35 });
       notices.flush(client);
     }
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);

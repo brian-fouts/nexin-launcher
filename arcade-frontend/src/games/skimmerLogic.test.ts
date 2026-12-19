@@ -802,7 +802,9 @@ describe("space sounds (owner What's next, 2026-12-13)", () => {
     for (const v of Object.values(SFX)) for (const n of v.split("|")) {
       expect(n.startsWith("sk2_")).toBe(true);
       expect(readFileSync(new URL("../audio.ts", import.meta.url), "utf8")).toContain(`"${n}"`); // loaded by audio.ts
-      expect(existsSync(new URL(`../../public/sfx/${n}.mp3`, import.meta.url))).toBe(true);
+      // or an Epidemic Sound file (never in git; deploy.sh copies it in, the catalogue check makes sure it is there)
+      const epi = readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8").includes(`\n  ${n}.mp3: Epidemic Sound (subscription)\n`);
+      expect(existsSync(new URL(`../../public/sfx/${n}.mp3`, import.meta.url)) || epi, n).toBe(true);
     }
   });
   it("the belt hum plays once, as you get on", () => {

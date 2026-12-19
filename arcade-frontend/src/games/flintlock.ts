@@ -259,7 +259,7 @@ export default function flintlock(c: GameCtx): GameClient {
           if (e.e === "taken") play("flag", { vol: 0.5 });
           else if (e.e === "captured") play("e_cheer", { vol: 0.6 });
           else if (e.e === "returned") play("flag_return", { vol: 0.4 });
-        } else if (e.k === "power") { play("cork", { vol: 0.4 }); if (e.pid === myId) c.toast(POWER_LOOK[e.kind]?.label ?? e.kind, POWER_LOOK[e.kind]?.color); }
+        } else if (e.k === "power") { play("powder_flare", { vol: 0.25 }); if (e.pid === myId) c.toast(POWER_LOOK[e.kind]?.label ?? e.kind, POWER_LOOK[e.kind]?.color); }
         else if (e.k === "buy" && e.pid === myId) play("chips1|chips2", { vol: 0.5 });
         else if (e.k === "full") c.toast(`All ${SLOT_COUNT} gadget slots are full: use one up first`, "#ffd43b"); // only ever sent to you (FS1)
         else if (e.k === "swap" && e.pid === myId) play("ratchet", { vol: 0.5 });

@@ -5,10 +5,11 @@ export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1
   "ice1", "slime1", "ratchet", "e_boing", "e_cheer", "e_gasp", "e_moneyrain", "e_trombone", "e_kiss",
   "chips1", "chips2", "heal", "flag_return", "turn", "e_rimshot", "headshot",
   // owner 2026-12-19: the gong and zap1 are gone for good (start, flag taken, shots, teleport, power-up)
-  "clapper", "flag", "cork", "turret", "magic", "teleport",
+  // 2026-12-19 pass A (docs/art/sounds-game-start.md): a war drum starts the round, a powder flare for CtF power-ups
+  "start_drum", "flag", "powder_flare", "turret", "magic", "teleport",
   // Skimmer Skirmish: soft harmonic clips in D minor pentatonic (docs/art/arcade-sounds.md, CC0 VCSL)
-  "sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric", "sk2_seeker", "sk2_seeker_hit", "sk2_toss", "sk2_burst", "sk2_hit1",
-  "sk2_hit2", "sk2_kill", "sk2_capture", "sk2_taken", "sk2_return", "sk2_portal", "sk2_pen", "sk2_belt", "sk2_obelisk",
+  "sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric1", "sk2_ric2", "sk2_seeker", "sk2_seeker_hit", "sk2_toss", "sk2_burst", "sk2_hit",
+  "sk2_kill", "sk2_capture", "sk2_taken", "sk2_return", "sk2_portal", "sk2_pen", "sk2_belt", "sk2_obelisk",
   // Ice Shenanigans only: wood and glass in C major pentatonic (same brief)
   "ice_die", "ice_revive", "ice_checkpoint", "ice_milestone", "ice_teleport", "ice_boost", "ice_pickup", "ice_finish",
   "ice_level", "ice_out", "ice_gameover",

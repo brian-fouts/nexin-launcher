@@ -17,13 +17,12 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'Real sounds; better game-start sound',
       'New games: Of Fire and Fang, Een',
       'Menagerie: vampire, wraith, boar, archer arrows',
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-19', items: ['Top menu bar with dropdowns', 'Art pages: feedback button, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Gong and zap1 gone: new sounds'] },
+      { date: '2026-12-19', items: ['Top menu bar with dropdowns', 'Art pages: feedback button, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds: no gong, deep start drum'] },
       { date: '2026-12-17', items: ['Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
         date: '2026-12-15',
@@ -91,7 +90,7 @@ export const UPDATES: Record<string, Updates> = {
   'Bounty Hunters': {
     next: [],
     new: [
-      { date: '2026-12-19', items: ['New heal sound'] },
+      { date: '2026-12-19', items: ['New heal sound', 'Heal sound: no more pop'] },
       { date: '2026-12-17', items: ['Starts from the lobby; join anytime'] },
       { date: '2026-12-14', items: ['Backstab and shield notes off the arena'] },
       { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD', 'Messages moved off the play area'] },
@@ -103,7 +102,7 @@ export const UPDATES: Record<string, Updates> = {
   'Capture the Flag': {
     next: [],
     new: [
-      { date: '2026-12-19', items: ['New flag-taken and power-up sounds', 'New flag-returned sound', 'Deeper block clang'] },
+      { date: '2026-12-19', items: ['New flag-taken sound', 'New flag-returned sound', 'Cork sound gone: fiery power-up', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Kill log, team board, 6 gadget slots'] },
       { date: '2026-12-14', items: ['B opens Supplies at every spawn', 'Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
       { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange', 'Picking a gun closes the Armory', 'Messages moved off the play area'] },
@@ -126,6 +125,7 @@ export const UPDATES: Record<string, Updates> = {
   'Skimmer Skirmish': {
     next: [],
     new: [
+      { date: '2026-12-19', items: ['New missile, grenade and bouncy laser sounds', 'New hit, score and respawn sounds'] },
       { date: '2026-12-17', items: ['Softer sounds; every special weapon heard'] },
       {
         date: '2026-12-16',
@@ -152,7 +152,7 @@ export const UPDATES: Record<string, Updates> = {
   'Castle Squabble': {
     next: ['Seat bots yourself, up to 10 players', 'Sell buildings for half (not Banks)', 'No circles under units', 'Stronger single-shot castle gun'],
     new: [
-      { date: '2026-12-19', items: ['Chime magic shot, no zap'] },
+      { date: '2026-12-19', items: ['Deeper magic sound, no zap'] },
       { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Smoother play with big armies'] },
       { date: '2026-12-13', items: ['Fairer, shorter matches', 'Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump keys, front-line marker, watch bots', 'Messages moved off the play area'] },
       {
@@ -179,7 +179,7 @@ export const UPDATES: Record<string, Updates> = {
   'Chonk Sticks': {
     next: ['No more bullseye', 'Mines land where you aim', 'Dragged foes set off your mines', 'Return hook never too fast', 'Smooth, untangled hook chains'],
     new: [
-      { date: '2026-12-19', items: ['Deeper anvil clang'] },
+      { date: '2026-12-19', items: ['Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
         'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },
@@ -203,7 +203,7 @@ export const UPDATES: Record<string, Updates> = {
   'Polar Pickup': {
     next: [],
     new: [
-      { date: '2026-12-19', items: ['New teleport whoosh'] },
+      { date: '2026-12-19', items: ['Deeper teleport sound'] },
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Smoother framerate', 'More land, less ice'] },
@@ -213,7 +213,7 @@ export const UPDATES: Record<string, Updates> = {
   'Shroom World': {
     next: [],
     new: [
-      { date: '2026-12-19', items: ['New teleport whoosh'] },
+      { date: '2026-12-19', items: ['Deeper teleport sound'] },
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-10', items: ['Roads with race checkpoints', 'A new hazard every level'] },
@@ -233,7 +233,7 @@ export const UPDATES: Record<string, Updates> = {
   'Tower Defense': {
     next: [],
     new: [
-      { date: '2026-12-19', items: ['War drum waves, real tesla crackle', 'Deeper build clang'] },
+      { date: '2026-12-19', items: ['War drum waves', 'Tesla tower fires laser pews', 'Even deeper anvil clang'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-08', items: ['Laser tracks its target'] },
       { date: '2026-12-07', items: ['Monsters are real characters', 'Watchers can leave', 'Click towers anywhere on them'] },
