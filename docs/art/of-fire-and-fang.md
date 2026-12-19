@@ -4374,6 +4374,27 @@ sees, so it is the main view:
 - Staged (not pinned): `scratchpad/stage47-mm`, `scratchpad/stage47-arc` = current pin + the two soldier files.
   Recordings: `/Users/bfouts/nexin-review/f2b-soldier/v47/axe/` (side, front, game camera).
 
+**Art-director review of v47 axe chop (2026-12-19, own local build, muted Chrome, side, front, 8 game headings): FAIL.**
+Evidence: `/Users/bfouts/nexin-review/f2b-soldier/v47/ad-review/` (`shoulder-rest-vs-top-front.png` shows it best).
+- Reads as a heavy, committed chop now: PASS. Wide lunge, the torso coils, front foot steps in, the axe is laid back over
+  the right shoulder 0.80-1.00 s, then whips through vertical and down to shin height in front by 1.33 s, follow-through
+  low, recover to the carry by 2.2 s. No pop into Stand still.
+- Shoulder solid in every frame: **FAIL.** Front view and game camera 045/135, 0.87-1.13 s (top of the swing into the
+  downswing): his right shoulder turns into a flat, square shelf with a hard corner, the upper arm tucked under it,
+  where at rest it is round; at 1.07-1.13 the left shoulder shows a notch where the arm meets it too. Better than the
+  v40 fold, but this is still the "flattened shoulder" the owner named, and it is visible at strip scale. The numbers
+  agree: a cap at 63-65% of rest is a third of the shoulder gone. The new gate (cap >= 55%) is looser than this brief's
+  G5 (deltoid and upper-arm rings >= 85% of rest on two axes, every frame), so it passed a shoulder the owner rejects.
+- Fix (artist): (1) gate back to G5: cap and upper-arm rings >= 85% of rest, every frame, both sides, full and game LOD;
+  keep the neck and drop checks. (2) At the top of the swing keep the right elbow out to the side and lower (upper arm
+  no higher than ~100 deg, never pulled across in front of the face), let the collarbone carry more of the raise
+  (20-25 deg, not 10) and turn the chest into the wind-up so the arm joint itself turns less. (3) If keys alone can't
+  reach 85%, fix the shoulder weights as F10 already allows: blend collarbone / upper arm / spine over 2-3 rings,
+  or a deltoid helper keyed at bake. Timing, step-in and contact stay as they are.
+- Forearm direction change at the top: acceptable. The axe goes straight up (0.53-0.60 s), then lays back to ~45 deg
+  over the shoulder (0.67-1.00), then whips forward. That reads as cocking the axe, not a glitch. Tidier if the rise
+  and the lay-back become one arc (no straight-up stop at 0.53-0.60), but not required.
+
 ## 9. Animation state graphs: transition audit and AS5 brief
 
 ### AS transitions
