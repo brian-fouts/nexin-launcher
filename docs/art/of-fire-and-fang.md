@@ -5410,3 +5410,21 @@ pick           PASS  L1 0.98 | L2 0.02 | L3 2cm | L4 0.87 | L5 0/-0cm | L6 curve
   the jog's wrist flick at the loop seam (27, now 9 at most) and the head's whip when he hits the ground in the fall
   (32-37 per frame, now 10 at most). Carries had no pop (21 degrees per frame at most). Gates unchanged: every clip
   frame passes. The toe dip during the crossfade was accepted.
+
+### 13.7 Review round 1 (art/fang-scenery 37fc6382): FAIL
+
+- The path turns pink-salmon in torchlight (village night, all headings; river night h045). Under the torch it must
+  stay a warm brown dirt. Fix the path layer's albedo/grade, not the torch.
+- Boulders read as smooth round potatoes (village h000, river h000/h045): one even texture, no flat faces, no
+  moss/top-bottom variation. They need broken facets, a flatter base sunk into the ground, and moss on top. A Poly Haven
+  rock scan is fine if code can't get there.
+- Gravel/outcrop patches show as bright pale halos around rocks (river h000, h225). That reads as a ring. Blend it
+  darker and ragged into the grass.
+- Forest: every heading shows only crowns, so the floor props can't be judged. Re-shoot with the canopy cut forced on
+  (or a stand-in hero).
+- The black jagged areas at river h090-h180: show the same spot from the real follow camera to prove the world edge
+  never shows in play.
+- Triangles: the bench's 193-243k is the whole frame, under the 400k total. FS2's 140k is scenery on screen: report
+  scenery alone. If that is over 140k, cut the prop LOD; FPS 60 at 4x is not a waiver.
+- Passed: fences (hip-high), bushes, ferns, grass tufts, logs, path read as paths, damp autumn palette by day,
+  moonlit night with readable silhouettes, no Kenney, cart code-built (allowed as temporary).
