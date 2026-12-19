@@ -85,12 +85,15 @@ function Where() {
   return <span data-testid="where">{useLocation().pathname}</span>
 }
 
-function renderPage(id = LID) {
+function renderPage(id = LID, path = `/join/${id}`) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/join/${id}`]}>
-        <Routes><Route path="/join/:sessionId" element={<><LobbyPage /><Where /></>} /></Routes>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/join/:sessionId" element={<><LobbyPage /><Where /></>} />
+          <Route path="/g/:slug/join/:sessionId" element={<><LobbyPage /><Where /></>} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -586,5 +589,30 @@ describe('LobbyPage: no gesture navigation (feedback ec8f6c14, CTO L1)', () => {
     view.appendChild(input)
     expect(fireEvent.contextMenu(input)).toBe(true)
     expect(fireEvent.mouseDown(input, { button: 2 })).toBe(true)
+  })
+})
+
+describe('LobbyPage: share links /g/<slug>/join/<id> (feedback a454b089, L5c)', () => {
+  it('the path slug is cosmetic: a wrong slug opens the lobby\'s real game', async () => {
+    renderPage(LID, `/g/tower-defense/join/${LID}`)
+    await tick()
+    expect(screen.getByTestId('lobby-title').textContent).toBe("A's Checkers")
+    expect(calls.some((c) => c.path === `/lobbies/${LID}`)).toBe(true)
+  })
+
+  it('the old /join/<id> link still opens the lobby', async () => {
+    renderPage(LID)
+    await tick()
+    expect(screen.getByTestId('lobby-title').textContent).toBe("A's Checkers")
+  })
+
+  it('Invite hands over /g/<game slug>/join/<lobby id>', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderPage()
+    await tick()
+    fireEvent.click(screen.getByRole('button', { name: 'Invite' }))
+    await tick()
+    expect(writeText).toHaveBeenCalledWith(`https://matchmaker.loki-console.com/g/checkers/join/${LID}`)
   })
 })

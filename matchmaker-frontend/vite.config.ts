@@ -2,9 +2,11 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { polarCoat } from './src/build/polarCoat'
+import { ogPages } from './src/build/ogPages'
 
 export default defineConfig({
-  plugins: [react(), polarCoat()],
+  // ogPages: per-game link preview pages dist/g/<slug>/index.html (feedback a454b089, sharing-links.md S7 as amended)
+  plugins: [react(), polarCoat(), ogPages()],
   resolve: {
     dedupe: ['react', 'react-dom', 'react/jsx-runtime'],
   },
