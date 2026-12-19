@@ -4795,6 +4795,22 @@ kills a stag and feeds until it is drained, standing still, then runs off; and h
   load. Then show the rise visibly at least 0.6 s from the game camera.
 - Not seen: leaving a feed early (he kept feeding through the move order and was killed while feeding).
 
+#### AS6 second feed re-review (art-director, 2026-12-19, f00efd41 + 2dbb8493): FAIL, the in-game rise is still too fast
+
+How it was checked: locally only, art matching art.lock, same method as before. The Menagerie Run -> Feed -> Run and
+Run -> Feed -> Stand still, side and game camera, 15 fps, frame by frame. Then a local Fang match: the vampire
+drains a stag and stands still afterwards (his row stays idle at the same spot for 25 s).
+
+- Menagerie victim: PASS. The drained body stays ashen and in place through the rise and while he stands over it.
+  The one-frame colour snap at t=3.27 s is gone on both cameras.
+- Menagerie joins: PASS. Kneel into feed and the rise both stay smooth. He is upright after about 0.55 s, then stands or runs.
+- In-game freeze at the drain: PASS. The recording has no stall at the drain (no gap over 150 ms within 1 s of it).
+  The drained colour eases in over about 1 s.
+- **In-game rise, standing still: FAIL.** He is still fully kneeling 85 ms after the idle row arrives, and fully
+  upright by 285 ms. That is about 0.2 s for a rise that takes 0.55 s in the Menagerie. From the game camera it
+  reads as a snap upright, not as getting up. Fix (game-dev): while the vampire stands still, play feed-rise at
+  normal speed. Measure it from the game camera: kneel to upright takes at least 0.6 s.
+
 ## 10. Lie vs Sleep, boar's lying head (art-director brief, 2026-12-19; Menagerie plan step 2)
 
 Plan: `docs/art/menagerie.md` "Boar lying head, Lie vs Sleep, ..." steps 2-4. Tech: `docs/tech/menagerie-lie-sleep-arrows.md`
