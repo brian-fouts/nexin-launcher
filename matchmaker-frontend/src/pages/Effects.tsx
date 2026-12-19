@@ -1,9 +1,10 @@
 // Effects: the special effects our games use, each looping live in your browser.
 import { useEffect, useRef, useState } from 'react'
-import { EFFECTS, effectFromQuery, type Effect } from './effectsLogic'
+import { EFFECTS, artRef, effectFromQuery, type Effect } from './effectsLogic'
 import type { EffectsScene } from './effectsScene'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
+import ArtFeedback from '../feedback/ArtFeedback'
 
 export default function Effects() {
   const host = useRef<HTMLDivElement>(null)
@@ -33,16 +34,19 @@ export default function Effects() {
         <p>The special effects our games use, each playing on a loop. Pick one; drag to look around.</p>
       </div>
       <div className="mng-body">
-        <aside className="mng-list">
-          <div className="mng-group">
-            {[...EFFECTS].sort((a, b) => a.name.localeCompare(b.name)).map((e) => (
-              <button key={e.id} className={'mng-pick' + (e.id === effect.id ? ' on' : '')} onClick={() => pick(e)}>
-                <span>{e.name}{e.review && <em className="mng-flag">Review</em>}</span>
-                {e.usedIn && <small>{e.usedIn}</small>}
-                <ReviewNote review={e.review} />
-              </button>
-            ))}
+        <aside className="mng-side">
+          <div className="mng-list">
+            <div className="mng-group">
+              {[...EFFECTS].sort((a, b) => a.name.localeCompare(b.name)).map((e) => (
+                <button key={e.id} className={'mng-pick' + (e.id === effect.id ? ' on' : '')} onClick={() => pick(e)}>
+                  <span>{e.name}{e.review && <em className="mng-flag">Review</em>}</span>
+                  {e.usedIn && <small>{e.usedIn}</small>}
+                  <ReviewNote review={e.review} />
+                </button>
+              ))}
+            </div>
           </div>
+          <ArtFeedback item={effect.id} name={effect.name} artRef={() => artRef(effect)} />
         </aside>
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}

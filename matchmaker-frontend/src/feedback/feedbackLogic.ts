@@ -1,13 +1,15 @@
 import { ApiError, type FeedbackInput, type FeedbackKind } from '../v2/api'
+import type { ArtRef } from './artRef'
 
 export const BODY_MAX = 2000
 export const TITLE_MAX = 80
 
 /** The request body for one form (only the keys the server reads for that kind). */
-export function feedbackInput(kind: FeedbackKind, body: string, title = '', gameName = ''): FeedbackInput {
+export function feedbackInput(kind: FeedbackKind, body: string, title = '', gameName = '', art?: ArtRef): FeedbackInput {
   const input: FeedbackInput = { kind, body: body.trim() }
   if (kind === 'pitch') input.title = title.trim()
   if (kind === 'game') input.game_name = gameName
+  if (kind === 'art' && art) { input.art_page = art.page; input.art_item = art.item; input.art_view = art.view }
   return input
 }
 

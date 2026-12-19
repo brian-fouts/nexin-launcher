@@ -1,6 +1,6 @@
 // Menagerie: see every monster and creature our games use, and make it walk, run, attack, die...
 import { useEffect, useRef, useState } from 'react'
-import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, buildFailText, buttons, gunChoices, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
+import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, artRef, buildFailText, buttons, gunChoices, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import type { BeastLook } from './fangBeasts'
 import { framesRequest, type FramesHook } from './menagerieFrames'
@@ -9,6 +9,7 @@ import { ShriekSound, hasShriekSound } from './menagerieShriek'
 import { showInAddress } from './shareLink'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
+import ArtFeedback from '../feedback/ArtFeedback'
 
 const BEAST_LOOKS: [BeastLook, string][] = [['plain', 'Plain'], ['enchanted', 'Enchanted'], ['drained', 'Carcass']]
 
@@ -16,6 +17,7 @@ export default function Menagerie() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<MenagerieScene | null>(null)
   const shriek = useRef<ShriekSound | null>(null) // the Harpy's Shriek button voice (art step 11)
+  const lastPress = useRef<string | null>(null) // the last pressed button's label, for art feedback (no re-render)
   const [creature, setCreature] = useState<Creature>(() => startCreature(window.location.search, window.location.pathname))
   const [loading, setLoading] = useState<string | null>('Loading…')
   const [btns, setBtns] = useState<Button[]>([])
@@ -62,6 +64,7 @@ export default function Menagerie() {
     const s = sceneRef.current
     setCreature(c)
     setNote(null)
+    lastPress.current = null
     setGun(null)
     setLook('plain')
     if (!s) return
@@ -86,6 +89,7 @@ export default function Menagerie() {
     const s = sceneRef.current
     if (!s) return
     setNote(null)
+    lastPress.current = b.label
     if (b.kind === 'gait') s.setGait(b.verb)
     else if (b.kind === 'still') s.standStill()
     else {
@@ -124,6 +128,10 @@ export default function Menagerie() {
           <div className="mng-list">
             {shown.length ? list(shown) : <p className="mng-none">Nothing matches “{query}”.</p>}
           </div>
+          <ArtFeedback item={creature.id} name={creature.name} artRef={() => artRef({
+            creature, clip: lastPress.current, gait: state.gait, detail, color: creature.colors ? color : null,
+            look: creature.beast ? look : null, gun, victim: creature.victim?.drag ? victimPick : null, levels: hasLevels(creature) && levels,
+          })} />
         </aside>
         <section className="mng-stage">
           {/* the name line sits above the view and the review note in the side list (owner rule: nothing over the view) */}

@@ -3,6 +3,7 @@
 // Pure (tested).
 import { PIECES, type Piece } from './terrainLogic'
 import { fromAddress } from './shareLink'
+import { artItem, artView, type ArtRef } from '../feedback/artRef'
 
 export type Toggle = { key: string; label: string; on: boolean }
 export type FrameEntry = {
@@ -195,4 +196,14 @@ export function initialTerrain(search: string, pathname = ''): { frame: FrameEnt
   if (hit && (FRAMES as (FrameEntry | Piece)[]).includes(hit)) return { frame: hit as FrameEntry, piece: PIECES[0] }
   if (hit) return { frame: null, piece: hit as Piece }
   return { frame: initialFrame(search), piece: PIECES[0] }
+}
+
+/** What Terrain shows, for art feedback (§12b): the piece or game-drawn entry, its light and changed frame toggles. */
+export function artRef(s: { frame: FrameEntry | null; piece: Pick<Piece, 'id' | 'fang'>; time: string; toggles: Record<string, boolean> }): ArtRef {
+  const f = s.frame
+  return {
+    page: 'terrain', item: artItem(f ? f.id : s.piece.id),
+    view: artView(f ? f.toggles.map((t): [string, boolean, boolean] => [t.key, s.toggles[t.key] ?? t.on, t.on])
+      : [['time', s.piece.fang ? s.time : null, 'noon']]),
+  }
 }

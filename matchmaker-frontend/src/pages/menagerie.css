@@ -4,9 +4,12 @@
 .mng-head p { margin: 0.25rem 0 0; color: var(--text-muted); overflow-wrap: anywhere; }
 .mng-body { display: flex; gap: 1.25rem; flex: 1; min-height: 560px; }
 .mng-side { width: 230px; flex: none; display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; }
+/* the side column is as tall as the view row and never makes it taller (contain: size: its content doesn't size the
+   row), so opening "Feedback on this" at its bottom shrinks the list, never the view (§12b AP2) */
+.mng-body > .mng-side { align-self: stretch; contain: size; min-height: calc(100vh - 14rem); }
 .mng-search { width: 100%; box-sizing: border-box; padding: 0.4rem 0.6rem; border: 1px solid var(--border); border-radius: 3px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.85rem; }
 .mng-search:focus { outline: none; border-color: var(--accent); }
-.mng-list { flex: 1; overflow-y: auto; max-height: calc(100vh - 14rem); padding-right: 4px; }
+.mng-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; }
 .mng-flag { margin-left: 0.4rem; padding: 0 0.3rem; border-radius: 2px; background: var(--warning); color: #000; font-style: normal; font-size: 0.65rem; font-weight: 600; vertical-align: 1px; }
 /* the review note: a short bulleted list under the item's name (owner 2026-12-19: plain bullets, for humans) */
 .mng-pick ul.mng-review { color: var(--warning); font-size: 0.72rem; margin: 0.2rem 0 0; padding-left: 1rem; list-style: disc; }
@@ -30,7 +33,6 @@
    2026-12-19 at 1024 px: Terrain 3080 px wide, Crowd 1345 px) */
 .nexin-main:has(> .mng), .nexin-main:has(.mng) { min-width: 0; }
 .mng, .mng-head, .mng-body, .mng-title { min-width: 0; max-width: 100%; }
-.mng-body > .mng-list { flex: 0 0 230px; min-width: 0; }
 .mng-pick, .mng-pick small { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .mng-hint { position: absolute; right: 12px; bottom: 10px; color: rgba(255, 255, 255, 0.85); font-size: 0.75rem; text-shadow: 0 1px 2px #000; z-index: 1; }
 .mng-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -72,7 +74,7 @@
 .mng-fit { gap: 0.6rem; }
 .mng-fit .mng-head h1 { font-size: 1.4rem; }
 .mng-fit .mng-body { min-height: 0; }
-.mng-fit .mng-list { max-height: none; }
+.mng-fit .mng-body > .mng-side { min-height: 0; }
 .mng-fit .mng-stage { min-height: 0; gap: 0.5rem; }
 .mng-fit .mng-view { min-height: 200px; }
 .mng-fit .mng-view canvas { position: absolute; inset: 0; }
@@ -94,3 +96,11 @@
 .mng-frame-toggle { display: flex; flex: none; align-items: center; gap: 0.35rem; color: var(--text-muted); }
 .mng-frame-toggle input { width: auto; }
 .mng-fps { margin-left: auto; font: 600 11px/1 ui-monospace, Menlo, Consolas, monospace; color: var(--text-muted); }
+/* "Feedback on this" (§12b): pinned under the side list, fixed size (the list shrinks), never over the view */
+.mng-feedback { flex: none; max-height: 70%; overflow-y: auto; }
+.mng-feedback-open { width: 100%; }
+.mng-feedback form.v2-card { gap: 0.4rem; padding: 0.6rem 0.7rem; font-size: 0.85rem; }
+.mng-feedback form.v2-card > div { flex-wrap: wrap; }
+.mng-feedback p { font-size: 0.75rem; overflow-wrap: anywhere; }
+.mng-feedback-showing { margin: 0; }
+.mng-stage > .mng-feedback { max-width: 480px; }

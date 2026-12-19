@@ -44,7 +44,7 @@ describe('nothing over the view on the art pages', () => {
     const rule = (sel: string) => { const i = css.indexOf(sel + ' {'); expect(i, sel).toBeGreaterThanOrEqual(0); return css.slice(i, css.indexOf('}', i)) }
     expect(rule('.nexin-main:has(> .mng), .nexin-main:has(.mng)')).toMatch(/min-width: 0/)
     expect(rule('.mng, .mng-head, .mng-body, .mng-title')).toMatch(/min-width: 0/)
-    expect(rule('.mng-body > .mng-list')).toMatch(/flex: 0 0 230px/)
+    expect(rule('.mng-side')).toMatch(/width: 230px; flex: none/)
     expect(rule('.mng-pick, .mng-pick small')).toMatch(/overflow-wrap: anywhere/)
     expect(rule('.mng-head p')).toMatch(/overflow-wrap: anywhere/)
     expect(rule('.mng-detail')).toMatch(/flex-wrap: wrap/)

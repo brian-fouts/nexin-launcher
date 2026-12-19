@@ -1,6 +1,6 @@
 // Stronghold: the towers and buildings our games use, one at a time (owner: a quick look, for feedback).
 import { useEffect, useRef, useState } from 'react'
-import { BUILDINGS, GROUPS, LEVELS, SQUABBLE_LEVELS, STAGES, startBuilding, type Building } from './strongholdLogic'
+import { BUILDINGS, GROUPS, LEVELS, SQUABBLE_LEVELS, STAGES, artRef, startBuilding, type Building } from './strongholdLogic'
 import { PLAYER_COLORS } from './menagerieLogic'
 import type { FangView, StrongholdScene } from './strongholdScene'
 import { FANG_TIMES, startTime, type FangTime } from './fangLogic'
@@ -8,6 +8,7 @@ import { BERRY_STEPS, FANG_STATES, STONE_TIER, type FangState, type FangTier } f
 import { showInAddress } from './shareLink'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
+import ArtFeedback from '../feedback/ArtFeedback'
 
 const TIME_NAMES: Record<FangTime, string> = { dawn: 'Dawn', morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', dusk: 'Dusk', night: 'Night' }
 const STATE_NAMES: Record<FangState, string> = { site1: 'Site', site2: 'Half built', built: 'Built', damaged: 'Damaged', rubble: 'Rubble' }
@@ -94,19 +95,22 @@ export default function Stronghold() {
         <p>The towers and buildings our games use. Pick one; drag to look around.</p>
       </div>
       <div className="mng-body">
-        <aside className="mng-list">
-          {GROUPS.map(([k, heading]) => (
-            <div className="mng-group" key={k}>
-              <h2>{heading}</h2>
-              {BUILDINGS.filter((x) => x.kind === k).map((x) => (
-                <button key={x.id} className={'mng-pick' + (x.id === b.id ? ' on' : '')} onClick={() => pick(x)}>
-                  <span>{x.name}{x.review && <em className="mng-flag">Review</em>}</span>
-                  <small>{x.usedIn}</small>
-                  <ReviewNote review={x.review} />
-                </button>
-              ))}
-            </div>
-          ))}
+        <aside className="mng-side">
+          <div className="mng-list">
+            {GROUPS.map(([k, heading]) => (
+              <div className="mng-group" key={k}>
+                <h2>{heading}</h2>
+                {BUILDINGS.filter((x) => x.kind === k).map((x) => (
+                  <button key={x.id} className={'mng-pick' + (x.id === b.id ? ' on' : '')} onClick={() => pick(x)}>
+                    <span>{x.name}{x.review && <em className="mng-flag">Review</em>}</span>
+                    <small>{x.usedIn}</small>
+                    <ReviewNote review={x.review} />
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          <ArtFeedback item={b.id} name={b.name} artRef={() => artRef({ b, level, stage, burning, firing, gameCam, fang, fill })} />
         </aside>
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}

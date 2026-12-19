@@ -122,8 +122,12 @@ export type InviteInfo =
   | { ended: true; game_slug?: string }
 
 /** Player feedback (docs/matchmaker-spec.md §12): who sent it comes from the identity cookie, never this body. */
-export type FeedbackKind = 'platform' | 'game' | 'pitch'
-export interface FeedbackInput { kind: FeedbackKind; body: string; title?: string; game_name?: string }
+export type FeedbackKind = 'platform' | 'game' | 'pitch' | 'art'
+export interface FeedbackInput {
+  kind: FeedbackKind; body: string; title?: string; game_name?: string
+  /** kind `art` only (§12b): which art page, item and what was showing (feedback/artRef.ts) */
+  art_page?: string; art_item?: string; art_view?: string
+}
 
 export class ApiError extends Error {
   /** `retryAfterMs`: a 429's Retry-After (ms), when the server sent one. */

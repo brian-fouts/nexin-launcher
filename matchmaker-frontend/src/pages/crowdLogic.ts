@@ -1,4 +1,5 @@
 // The crowd test: how many characters a browser can show at game scale. Pure maths (tested), no three.js.
+import { artItem, artView, type ArtRef } from '../feedback/artRef'
 
 /** Camera height that shows a 1.8 m character `px` pixels tall, looking straight down (perspective, vertical fov). */
 export function cameraHeightFor(px: number, viewportPx: number, fovDeg: number, height = 1.8): number {
@@ -77,4 +78,12 @@ export function castOf<T>(n: number, cast: readonly T[]): T[] {
 export function animModeFor(i: number, frame: number, onScreen: boolean): 'full' | 'defer' | 'time' {
   if ((i & 1) !== (frame & 1)) return 'defer'
   return onScreen ? 'full' : 'time'
+}
+
+/** What the Crowd test shows, for art feedback (§12b): the "Who" id (or everyone) and the non-default controls. */
+export function artRef(s: { only: { id: string } | null; count: number; detail: string; fire: boolean; shadows: boolean }): ArtRef {
+  return {
+    page: 'crowd', item: s.only ? artItem(s.only.id) : 'everyone',
+    view: artView([['count', s.count, TARGET.count], ['detail', s.detail, 'game'], ['moves', s.fire ? 'attack' : null], ['shadows', s.shadows, false]]),
+  }
 }

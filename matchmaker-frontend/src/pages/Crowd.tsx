@@ -1,9 +1,10 @@
 // Crowd test: can this browser show a game's worth of characters? 100 at ~75 px, top down, must stay >= 30 fps.
 import { useEffect, useRef, useState } from 'react'
-import { COUNTS, TARGET, crowdRoster, onlyFrom, onlySearch } from './crowdLogic'
+import { COUNTS, TARGET, artRef, crowdRoster, onlyFrom, onlySearch } from './crowdLogic'
 import type { CrowdScene, CrowdStats } from './crowdScene'
 import { CHARACTERS, type CharacterDetail, type Creature } from './menagerieLogic'
 import './menagerie.css'
+import ArtFeedback from '../feedback/ArtFeedback'
 
 const ROSTER = crowdRoster(CHARACTERS)
 
@@ -103,6 +104,7 @@ export default function Crowd() {
               onClick={() => void build(count, detail, v)}>{v ? 'On' : 'Off'}</button>
           ))}
         </div>
+        <ArtFeedback item={only?.id ?? 'everyone'} name={only ? only.name : 'the crowd'} artRef={() => artRef({ only, count, detail, fire, shadows })} />
       </section>
     </div>
   )

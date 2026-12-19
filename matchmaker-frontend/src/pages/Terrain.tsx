@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { PIECES, type Piece } from './terrainLogic'
 import { RIPPLE_SLIDERS, withSliders } from './iceRipples'
 import type { TerrainScene } from './terrainScene'
-import { EMPTY_VIEW, FRAMES, TERRAIN_ENTRIES, TO_PREVIEW, frameUrl, gameOrigin, initialTerrain, readPreview, toggleState, type FrameEntry, type FrameView } from './terrainFrames'
+import { EMPTY_VIEW, FRAMES, TERRAIN_ENTRIES, TO_PREVIEW, artRef, frameUrl, gameOrigin, initialTerrain, readPreview, toggleState, type FrameEntry, type FrameView } from './terrainFrames'
 import { showInAddress } from './shareLink'
 import { FANG_TIMES, startTime, type FangTime } from './fangLogic'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
+import ArtFeedback from '../feedback/ArtFeedback'
 
 /** Groups with pieces waiting for the owner's review come first (like the flagged frames). */
 const GROUPS = [...new Set([...PIECES.filter((p) => p.review), ...PIECES].map((p) => p.group))]
@@ -91,29 +92,32 @@ export default function Terrain() {
         <p>The trees, rocks, snow, ice and water our games are built from. Pick one; drag to look around.</p>
       </div>
       <div className="mng-body">
-        <aside className="mng-list">
-          {FRAME_GROUPS.map((g) => (
-            <div className="mng-group" key={g}>
-              <h2>{g}</h2>
-              {FRAMES.filter((f) => f.group === g).map((f) => (
-                <button key={f.id} className={'mng-pick' + (f.id === frame?.id ? ' on' : '')} onClick={() => pickFrame(f)}>
-                  <span>{f.name}{f.review && <em className="mng-flag">Review</em>}</span>
-                  <ReviewNote review={f.review} />
-                </button>
-              ))}
-            </div>
-          ))}
-          {GROUPS.map((g) => (
-            <div className="mng-group" key={g}>
-              <h2>{g}</h2>
-              {PIECES.filter((p) => p.group === g).map((p) => (
-                <button key={p.id} className={'mng-pick' + (!frame && p.id === piece.id ? ' on' : '')} onClick={() => pick(p)}>
-                  <span>{p.name}{p.review && <em className="mng-flag">Review</em>}</span>
-                  <ReviewNote review={p.review} />
-                </button>
-              ))}
-            </div>
-          ))}
+        <aside className="mng-side">
+          <div className="mng-list">
+            {FRAME_GROUPS.map((g) => (
+              <div className="mng-group" key={g}>
+                <h2>{g}</h2>
+                {FRAMES.filter((f) => f.group === g).map((f) => (
+                  <button key={f.id} className={'mng-pick' + (f.id === frame?.id ? ' on' : '')} onClick={() => pickFrame(f)}>
+                    <span>{f.name}{f.review && <em className="mng-flag">Review</em>}</span>
+                    <ReviewNote review={f.review} />
+                  </button>
+                ))}
+              </div>
+            ))}
+            {GROUPS.map((g) => (
+              <div className="mng-group" key={g}>
+                <h2>{g}</h2>
+                {PIECES.filter((p) => p.group === g).map((p) => (
+                  <button key={p.id} className={'mng-pick' + (!frame && p.id === piece.id ? ' on' : '')} onClick={() => pick(p)}>
+                    <span>{p.name}{p.review && <em className="mng-flag">Review</em>}</span>
+                    <ReviewNote review={p.review} />
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          <ArtFeedback item={(frame ?? piece).id} name={(frame ?? piece).name} artRef={() => artRef({ frame, piece, time, toggles })} />
         </aside>
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}

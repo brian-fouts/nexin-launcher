@@ -6,6 +6,7 @@ import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import clips from './menagerieClips.json'
 import gameRoles from './gameRoles.json'
+import { artItem, artView, type ArtRef } from '../feedback/artRef'
 
 /** A body for a creature's feed / drag / cover buttons (Of Fire and Fang 6.1, 6.3): `model` in its die end pose, `height`
  *  as its own Menagerie entry; per button how it lies (menagerieVictim.ts). `drag`: the victims the page offers (the
@@ -573,5 +574,19 @@ export function reviewOffset(view: ReviewView, span: number): [number, number, n
     case 'back': return [0, span * 0.1, -d]
     case 'top': return [0, d * 1.2, 0.001]
     case 'game': return [0, d * 1.1, -d * 0.6]
+  }
+}
+
+/** What the Menagerie shows, for art feedback (§12b): only what differs from how the page opens. */
+export type MenagerieShowing = {
+  creature: Pick<Creature, 'id'>; clip: string | null; gait: string | null; detail: Detail
+  color: string | null; look: string | null; gun: string | null; victim: string | null; levels: boolean
+}
+/** The item and what is showing (`clip` is the last pressed button's label: "Pike thrust" -> clip=pike-thrust). */
+export function artRef(s: MenagerieShowing): ArtRef {
+  return {
+    page: 'menagerie', item: artItem(s.creature.id),
+    view: artView([['clip', s.clip?.toLowerCase().replace(/\s+/g, '-')], ['gait', s.gait, 'walk'], ['detail', s.detail, 'high'],
+      ['colour', s.color, PLAYER_COLORS[0]], ['look', s.look, 'plain'], ['gun', s.gun], ['victim', s.victim], ['levels', s.levels, false]]),
   }
 }

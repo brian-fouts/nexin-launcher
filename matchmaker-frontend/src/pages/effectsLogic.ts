@@ -1,4 +1,5 @@
 // Effects: the special effects our games use, each shown looping on its own. Pure data and maths, no three.js (tested).
+import { artItem, type ArtRef } from '../feedback/artRef'
 
 export type Rgb = [number, number, number]
 /** A colour over a particle's life (0..1), as stops [life, rgb]. */
@@ -86,3 +87,6 @@ export function recoil(age: number): number {
   if (age < 0 || age > 1.5) return 0
   return age < KICK.rise ? age / KICK.rise : Math.exp(-(age - KICK.rise) * KICK.decay)
 }
+
+/** The effect shown, for art feedback (§12b): nothing else to set. */
+export const artRef = (e: Pick<Effect, 'id'>): ArtRef => ({ page: 'effects', item: artItem(e.id), view: '' })

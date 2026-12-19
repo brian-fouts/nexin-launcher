@@ -2,6 +2,7 @@
 // tested. The models are Tower Defense's own (src/stronghold/td is a copy of tower-defense-frontend's render code,
 // checked by scripts/tests/test_shared_art.sh).
 import { fromAddress } from './shareLink'
+import { artItem, artView, type ArtRef } from '../feedback/artRef'
 import type { YardScene } from './fangYard'
 
 export type Building = {
@@ -139,3 +140,17 @@ export const LEVELS = [1, 3, 5, 7, 10] as const
 
 /** The castle's damage stages (castle.ts setStage), mildest first. */
 export const STAGES: [number, string][] = [[0, 'Intact'], [1, 'Scratched'], [2, 'Damaged'], [3, 'Crumbling'], [4, 'Ruined']]
+
+/** What the Stronghold shows, for art feedback (§12b): only the controls this building has, and only changed ones. */
+export function artRef(s: {
+  b: Pick<Building, 'id' | 'kind'>; level: number; stage: number; burning: boolean; firing: boolean; gameCam: boolean
+  fang: { tier: string; state: string; time: string; gameCam: boolean }; fill: number
+}): ArtRef {
+  const k = s.b.kind
+  const pairs: Parameters<typeof artView>[0] = k === 'fang'
+    ? [['tier', s.fang.tier, 'wood'], ['state', s.fang.state, 'built'], ['light', s.fang.time, 'noon'], ['cam', s.fang.gameCam ? 'game' : null], ['fill', s.fill, -1]]
+    : k === 'squabble' || k === 'shop' ? [['cam', s.gameCam ? 'game' : null], ['level', k === 'squabble' ? s.level : null, 1]]
+      : k === 'tower' ? [['level', s.level, 1], ['fire', s.firing, false]]
+        : k === 'model' ? [] : [['stage', s.stage, 0], ['fire', s.burning, false]]
+  return { page: 'stronghold', item: artItem(s.b.id), view: artView(pairs) }
+}
