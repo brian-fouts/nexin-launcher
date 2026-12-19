@@ -18,7 +18,7 @@ describe('life drain wisps (owner: Bloodreaver glows green while life draining)'
 describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn on the menagerie)", async () => {
   const { ARROW_TIMING, MAX_ARROWS, arrowLanding, makeArrow } = await import('./menagerieProps')
   const { ARCHER_WARP, CAMERA_DIR } = await import('./menagerieLogic')
-  const { ShotFrame, SHOT_HOLD } = await import('./menagerieShotFrame')
+  const { ShotFrame, SHOT_EASE, SHOT_HOLD } = await import('./menagerieShotFrame')
   const { HEIGHT, warpRate } = await import('./menagerieCharacter')
   const { archerRig, arrowsIn, playShot, nockAt, FULL, GRIP } = await import('./archerRig.testkit')
   const OLD_WARP: [number, number][] = [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] // before 2026-12-19
@@ -86,60 +86,115 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
   })
 
   // owner: "the camera perspective is overhead and offset. the direction the character is facing can be any
-  // direction". After Walk she stops anywhere on the circle facing along it (the 8 compass yaws), the camera may be
-  // orbited round; Shoot and Volley: the camera frames her and her arrows, every arrow stuck in view.
-  const CIRCLE = 6
+  // direction". After Walk she stops anywhere on the circle facing along it (the 8 compass yaws); the camera is the
+  // page's, or orbited round her. The Menagerie camera as MenagerieScene.show frames a 1.8 m character, then each frame
+  // the follow (she stands, so none) and the ShotFrame, as the scene's loop does.
+  const CIRCLE = 6, W = 1280, H = 900
+  type View = { cam: THREE.PerspectiveCamera; target: THREE.Vector3; frame: InstanceType<typeof ShotFrame>; steps: number[]; dist: number[] }
+  const view = (at: THREE.Vector3, orbit = 0, aspect = W / H): View => {
+    const target = at.clone().setY(HEIGHT / 2), cam = new THREE.PerspectiveCamera(35, aspect, 0.05, 400)
+    cam.position.copy(target).add(new THREE.Vector3(...CAMERA_DIR).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(orbit)).multiplyScalar(HEIGHT * 1.2))
+    return { cam, target, frame: new ShotFrame(), steps: [], dist: [] }
+  }
+  const spot = new THREE.Vector3(), was = new THREE.Vector3()
+  /** One frame of the scene's camera: the ShotFrame step, then lookAt (OrbitControls.update). */
+  const tick = (v: View, r: ReturnType<typeof archerRig>, dt: number) => {
+    was.copy(v.cam.position)
+    v.frame.step(dt, r.rig.landings, r.rig.shotSpot(spot), v.cam, v.target)
+    v.steps.push(v.cam.position.distanceTo(was))
+    v.dist.push(v.cam.position.distanceTo(v.target))
+    v.cam.lookAt(v.target); v.cam.updateMatrixWorld(); v.cam.updateProjectionMatrix()
+  }
+  /** Each stuck arrow on a W x H screen: its length in pixels and whether all of it is in the frame. */
+  const onScreen = (v: View, r: ReturnType<typeof archerRig>) => arrowsIn(r.world).map((a) => {
+    a.updateMatrixWorld(true)
+    const n = a.localToWorld(new THREE.Vector3()).project(v.cam), h = a.localToWorld(new THREE.Vector3(0, 0, 0.77)).project(v.cam)
+    const inside = [n, h].every((p) => Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1)
+    return { px: Math.hypot((h.x - n.x) * W / 2, (h.y - n.y) * H / 2), inside }
+  })
+  const walkTo = (deg: number) => {
+    const yaw = THREE.MathUtils.degToRad(deg), th = yaw + Math.PI // on the circle, heading along it
+    return { yaw, at: new THREE.Vector3(Math.cos(th) * CIRCLE, 0, Math.sin(th) * CIRCLE) }
+  }
+  let runs = 100
+
   for (const deg of [0, 45, 90, 135, 180, 225, 270, 315]) {
     for (const [move, cycles] of [['Shoot', 1], ['Volley', 4]] as const) {
-      it(`${move} after Walk, facing ${deg} deg: her arrows stick inside the Menagerie camera view`, () => {
-        const yaw = THREE.MathUtils.degToRad(deg)
-        // walking round the circle: at angle th her heading is the tangent; pick th so the heading is `yaw`
-        const th = yaw + Math.PI, at = new THREE.Vector3(Math.cos(th) * CIRCLE, 0, Math.sin(th) * CIRCLE)
-        const r = archerRig(yaw, at)
-        for (const orbit of [0, deg * 0.7 + 30]) { // the page's camera, and orbited round her
-          for (const aspect of [0.55, 1, 1.6, 2.2]) {
-            const frame = new ShotFrame()
-            const span = HEIGHT * 1.2, target = at.clone().setY(HEIGHT / 2)
-            const cam = new THREE.PerspectiveCamera(35, aspect, 0.05, 400)
-            cam.position.copy(target).add(new THREE.Vector3(...CAMERA_DIR).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(orbit)).multiplyScalar(span))
-            const spot = new THREE.Vector3()
-            playShot(r, ++runs, cycles, 1.5, (_t, dt) => {
-              frame.step(dt, at, r.rig.shotSpot(spot), true, cam, target)
-            })
-            cam.lookAt(target); cam.updateMatrixWorld(); cam.updateProjectionMatrix()
-            const arrows = arrowsIn(r.world)
-            expect(arrows).toHaveLength(cycles)
-            const label = `${move} ${deg} deg, orbit ${orbit}, aspect ${aspect}`
-            const pts = [at.clone(), at.clone().setY(HEIGHT)] // her feet and head stay in view too
-            for (const a of arrows) {
-              a.updateMatrixWorld(true)
-              expect(Math.hypot(a.position.x - at.x, a.position.z - at.z), label).toBeGreaterThanOrEqual(6)
-              pts.push(a.localToWorld(new THREE.Vector3()), a.localToWorld(new THREE.Vector3(0, 0, 0.77)))
+      it(`${move} after Walk, facing ${deg} deg: the view glides to the stuck arrows, big on screen, and back to her`, () => {
+        const { yaw, at } = walkTo(deg)
+        for (const orbit of [0, deg * 0.7 + 30]) {
+          const r = archerRig(yaw, at), v = view(at, orbit)
+          const base = v.cam.position.distanceTo(v.target)
+          let drawn = 0
+          // while she draws the camera stays on her
+          playShot(r, ++runs, cycles, 1.6, (t, dt) => {
+            tick(v, r, dt)
+            if (t > ARROW_TIMING.fullDraw && t < ARROW_TIMING.release && r.rig.landings === 0) {
+              drawn++
+              expect(v.target.distanceTo(at.clone().setY(HEIGHT / 2))).toBeLessThan(1e-6)
             }
-            for (const p of pts) {
-              const ndc = p.clone().project(cam)
-              expect(Math.abs(ndc.x), label).toBeLessThan(0.95)
-              expect(Math.abs(ndc.y), label).toBeLessThan(0.95)
-              expect(ndc.z, label).toBeLessThan(1) // in front of the camera
-            }
+          })
+          if (cycles === 1) expect(drawn).toBeGreaterThan(30)
+          const label = `${move} ${deg} deg, orbit ${orbit}`
+          const seen = onScreen(v, r)
+          expect(seen, label).toHaveLength(cycles)
+          for (const a of seen) {
+            expect(a.inside, label).toBe(true)
+            expect(a.px, label).toBeGreaterThanOrEqual(40) // an arrow, not a dot (1280 x 900)
           }
+          for (const a of arrowsIn(r.world)) expect(Math.hypot(a.position.x - at.x, a.position.z - at.z)).toBeGreaterThanOrEqual(6)
+          // the distance is the user's throughout (no zoom out), and no frame jumps
+          for (const d of v.dist) expect(Math.abs(d - base)).toBeLessThan(1e-6)
+          expect(Math.max(...v.steps), label).toBeLessThan(0.3) // m per 60 fps frame
+          expect(v.steps[0]).toBeLessThan(0.02) // eases in: starts slow
+          // then back to her
+          for (let i = 0; i < 60 * (SHOT_HOLD + SHOT_EASE + 0.5); i++) tick(v, r, 1 / 60)
+          expect(v.target.distanceTo(at.clone().setY(HEIGHT / 2)), label).toBeLessThan(1e-6)
+          expect(Math.max(...v.steps), label).toBeLessThan(0.3)
         }
       })
     }
   }
-  let runs = 100
 
-  it('eases back to her own framing once she walks on', () => {
-    const at = new THREE.Vector3(6, 0, 0), r = archerRig(0, at)
-    const frame = new ShotFrame(), target = at.clone().setY(HEIGHT / 2)
-    const cam = new THREE.PerspectiveCamera(35, 1.6, 0.05, 400)
-    cam.position.copy(target).add(new THREE.Vector3(...CAMERA_DIR).multiplyScalar(HEIGHT * 1.2))
-    const start = cam.position.clone(), spot = new THREE.Vector3()
-    playShot(r, 1, 1, 1, (_t, dt) => frame.step(dt, at, r.rig.shotSpot(spot), true, cam, target))
-    expect(cam.position.distanceTo(start)).toBeGreaterThan(2) // it framed the shot
-    for (let i = 0; i < 60 * (SHOT_HOLD + 4); i++) frame.step(1 / 60, at, r.rig.shotSpot(spot), false, cam, target) // walking
-    expect(cam.position.distanceTo(start)).toBeLessThan(0.05)
-    expect(target.distanceTo(at.clone().setY(HEIGHT / 2))).toBeLessThan(0.05)
+  it('starts each glide slowly (ease in), never a jump, even on a long frame', () => {
+    const { yaw, at } = walkTo(90), r = archerRig(yaw, at), v = view(at)
+    let first = -1
+    playShot(r, ++runs, 1, 0.3, (_t, dt) => { tick(v, r, dt); if (first < 0 && v.steps[v.steps.length - 1] > 0) first = v.steps[v.steps.length - 1] })
+    expect(first).toBeGreaterThan(0); expect(first).toBeLessThan(0.02)
+    const before = v.cam.position.clone()
+    tick(v, r, 0.5) // a half-second hitch moves it no more than one 30 fps frame
+    expect(v.cam.position.distanceTo(before)).toBeLessThan(0.6)
+  })
+
+  it('Stand still by old arrows never moves the camera (only a landing arms it)', () => {
+    const { yaw, at } = walkTo(0), r = archerRig(yaw, at)
+    const v0 = view(at)
+    playShot(r, ++runs, 4, 1.5, (_t, dt) => tick(v0, r, dt))
+    for (let i = 0; i < 60 * 5; i++) tick(v0, r, 1 / 60) // back on her
+    // standing still with the volley's four arrows in the ground: 10 s, nothing moves
+    const home = v0.cam.position.clone()
+    for (let i = 0; i < 600; i++) { r.rig.update(1 / 60, null); tick(v0, r, 1 / 60) }
+    expect(v0.cam.position.distanceTo(home)).toBeLessThan(1e-9)
+    expect(v0.frame.busy).toBe(false)
+    // a fresh camera (page reopened) beside old arrows: never arms either
+    const v1 = view(at), start = v1.cam.position.clone()
+    for (let i = 0; i < 300; i++) { r.rig.update(1 / 60, null); tick(v1, r, 1 / 60) }
+    expect(v1.cam.position.distanceTo(start)).toBeLessThan(1e-9)
+  })
+
+  it('any wheel or orbit input cancels it at once: the camera stays where the user has it', () => {
+    const { yaw, at } = walkTo(225), r = archerRig(yaw, at), v = view(at)
+    let cancelled = false
+    playShot(r, ++runs, 1, 1.5, (_t, dt) => {
+      if (!cancelled && v.frame.busy && v.steps.length && v.steps[v.steps.length - 1] > 0.05) { v.frame.cancel(); cancelled = true }
+      tick(v, r, dt)
+      if (cancelled) expect(v.steps[v.steps.length - 1]).toBe(0)
+    })
+    expect(cancelled).toBe(true)
+    expect(v.frame.busy).toBe(false)
+    const here = v.cam.position.clone()
+    for (let i = 0; i < 60 * 5; i++) tick(v, r, 1 / 60)
+    expect(v.cam.position.distanceTo(here)).toBe(0) // no glide back either: the view is the user's now
   })
 
   it('shares one geometry and material set between arrows (tech A1)', () => {

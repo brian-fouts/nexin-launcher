@@ -2644,6 +2644,12 @@ its volume through the chop, and the villager's off hand never passes through th
   the middle of the stuck arrows) and backs off just enough to fit both, keeping the camera's direction and the
   user's zoom; it eases back when she walks on. Tests: Shoot and Volley after Walk at the 8 compass yaws, the
   page's camera and an orbited one, aspect 0.55-2.2: every stuck arrow, her feet and head inside the view.
+- Fix round 2 (verifier: fitting her and the arrows backed the camera off to 18-22 m, arrows 1-2 px; the pull-back
+  jumped; Stand still re-armed it; zoom was blocked): the camera never zooms. While she draws it stays on her; each
+  arrow landing glides the look-at (smoothstep, 1 s, at most ~0.25 m per 60 fps frame) to the arrows in the ground
+  at the user's distance, holds 2.2 s, glides back. Only a landing arms it; any wheel or drag cancels it at once.
+  Tests: Shoot and Volley after Walk at 8 yaws x 2 orbits: stuck arrows 68-263 px long at 1280x900, in frame;
+  distance unchanged; no re-arm on Stand still; cancel; no per-frame allocation.
 
 ### Built: step 3, Lie vs Sleep and the boar's lying head (artist, 2026-12-19)
 - Lie now stops belly down (body roll 0): head up and upright, snout level to ~12 deg down, chin boar ~16 cm,

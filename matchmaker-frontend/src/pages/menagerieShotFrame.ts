@@ -1,53 +1,71 @@
-// The Menagerie camera frames an archer's shot (owner 2026-12-19: arrows not drawn; "the camera perspective is
-// overhead and offset. the direction the character is facing can be any direction"). Whatever way she faces and
-// wherever the camera has been orbited to, while she shoots (and a little after) the camera eases to look between
-// her and where her arrows land, and backs off just enough that both fit; then eases back. Keeps the camera's
-// direction and the user's zoom (it only adds a shift and an extra distance, and takes them back out).
+// The Menagerie camera shows an archer's arrows where they land (owner 2026-12-19: arrows not drawn; "the camera
+// perspective is overhead and offset. the direction the character is facing can be any direction"). While she draws
+// the camera stays on her (the arrow on the string reads up close). When an arrow sticks, the look-at glides (ease in
+// and out, never a jump) to the arrows in the ground at the same distance, so they fill a good part of the frame,
+// holds there, then glides back to her. Only a landing arms it (never Stand still or old arrows); any wheel or drag
+// by the user cancels it at once and leaves the camera where it is. It never changes the camera's distance or angle.
 import * as THREE from 'three'
 
-/** Metres of ground kept around her and the arrows' spot. */
-export const SHOT_MARGIN = 1.6
-/** Seconds the frame stays on the arrows after the shot (they can be seen stuck in the ground). */
-export const SHOT_HOLD = 2.5
-/** Ease rate (1/s). */
-const RATE = 3
+/** Seconds of each glide (to the arrows, back to her). */
+export const SHOT_EASE = 1
+/** Seconds the view stays on the arrows after the last landing. */
+export const SHOT_HOLD = 2.2
+/** Look this high above the arrows (m): they sit just below the middle of the frame. */
+export const SHOT_LOOK_Y = 0.25
+/** Longest frame step it takes (s): a hitch never turns into a jump. */
+const MAX_DT = 1 / 30
+
+const smooth = (u: number) => u * u * (3 - 2 * u)
 
 export class ShotFrame {
+  /** What it has added to the camera and target so far (the user's own view is the rest). */
   private shift = new THREE.Vector3()
-  private extra = 0
-  private hold = 0
-  private last = new THREE.Vector3()
-  private want = new THREE.Vector3()
+  private from = new THREE.Vector3()
+  private to = new THREE.Vector3()
   private v = new THREE.Vector3()
+  private u = 1 // glide progress, 1 = arrived
+  private hold = 0
+  private onArrows = false
+  private seen = -1 // the archer's landing count already handled (-1: not yet read, old arrows never arm it)
 
   /**
-   * Per frame, after the camera follow. `archer`: her ground position; `spot`: where her arrows land or lie (null:
-   * none); `active`: she is shooting or standing still. Moves `target` and `camera` (no allocation).
+   * Per frame, after the camera follow. `landings`: arrows stuck so far (PropRig.landings); `spot`: the middle of the
+   * arrows in the ground (null: none). Moves `target` and `camera` by the same amount (no allocation).
    */
-  step(dt: number, archer: THREE.Vector3, spot: THREE.Vector3 | null, active: boolean, camera: THREE.PerspectiveCamera, target: THREE.Vector3) {
-    if (spot && active) { this.hold = SHOT_HOLD; this.last.copy(spot) } else if (!spot) this.hold = 0
-    else this.hold = Math.max(0, this.hold - dt)
-    let wantExtra = 0
-    const base = camera.position.distanceTo(target) - this.extra
-    if (this.hold > 0) {
-      // look at the middle of her and the spot (on the ground plane the follow already holds)
-      this.want.set((this.last.x - archer.x) / 2, 0, (this.last.z - archer.z) / 2)
-      const half = Math.hypot(this.want.x, this.want.z) + SHOT_MARGIN
-      const tv = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), t = Math.min(tv, tv * camera.aspect)
-      wantExtra = Math.max(0, (half * 1.25) / t - base)
-    } else this.want.set(0, 0, 0)
-    const k = 1 - Math.exp(-dt * RATE)
+  step(dt: number, landings: number, spot: THREE.Vector3 | null, camera: THREE.Camera, target: THREE.Vector3) {
+    dt = Math.min(Math.max(dt, 0), MAX_DT)
+    if (this.seen < 0) this.seen = landings
+    if (landings !== this.seen) {
+      this.seen = landings
+      if (spot) { // glide from wherever it is now to look at the arrows
+        this.from.copy(this.shift)
+        this.to.set(spot.x, spot.y + SHOT_LOOK_Y, spot.z).sub(target).add(this.shift) // target minus shift: her own look-at
+        this.u = 0
+        this.hold = SHOT_HOLD
+        this.onArrows = true
+      }
+    }
+    if (this.u >= 1 && this.onArrows && (this.hold -= dt) <= 0) { // back to her
+      this.onArrows = false
+      this.from.copy(this.shift)
+      this.to.set(0, 0, 0)
+      this.u = 0
+    }
+    if (this.u >= 1) return
+    this.u = Math.min(1, this.u + dt / SHOT_EASE)
     this.v.copy(this.shift)
-    this.shift.lerp(this.want, k)
+    this.shift.lerpVectors(this.from, this.to, smooth(this.u))
     this.v.subVectors(this.shift, this.v)
     target.add(this.v)
     camera.position.add(this.v)
-    const extra = this.extra + (wantExtra - this.extra) * k, d = extra - this.extra
-    this.extra = extra
-    this.v.subVectors(camera.position, target)
-    if (this.v.lengthSq() > 1e-12) camera.position.addScaledVector(this.v.normalize(), d)
   }
 
-  /** A new creature: no shift, no extra distance. */
-  reset() { this.shift.set(0, 0, 0); this.extra = 0; this.hold = 0 }
+  /** The user wheeled or dragged: stop here; the camera as it is now is theirs (it keeps following her). */
+  cancel() { this.shift.set(0, 0, 0); this.u = 1; this.hold = 0; this.onArrows = false }
+
+  /** A new creature (fresh camera): nothing shifted, its landings read afresh. */
+  reset() { this.cancel(); this.seen = -1 }
+
+  /** Gliding to or from the arrows, or holding on them. */
+  get busy(): boolean { return this.onArrows || this.u < 1 }
 }

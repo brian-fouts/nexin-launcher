@@ -33,5 +33,16 @@ describe('archer arrows: no allocation per frame (tech A3)', () => {
     expect(frames).toBeGreaterThan(60)
     expect(steadyMade).toBe(0)
     expect(allMade).toBeGreaterThan(0) // the counter works: the release makes the arrow's own velocity
+    // the camera's glide to the arrows and back: nothing either
+    const THREE = await import('three')
+    const { ShotFrame } = await import('./menagerieShotFrame')
+    const frame = new ShotFrame(), cam = new THREE.PerspectiveCamera(), target = new THREE.Vector3(), spot = new THREE.Vector3(5, 0, 5)
+    frame.step(1 / 60, 0, null, cam, target)
+    made.counting = true; made.n = 0
+    let far = 0
+    for (let i = 0; i < 600; i++) { frame.step(1 / 60, i < 1 ? 0 : 1, spot, cam, target); far = Math.max(far, target.x) }
+    made.counting = false
+    expect(made.n).toBe(0)
+    expect(far).toBeGreaterThan(4) // it did glide to the arrows (and back)
   })
 })

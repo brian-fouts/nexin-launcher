@@ -674,6 +674,8 @@ export class CharacterActor {
 
   /** Where an archer's arrows land or lie (ground), or null (no arrows, or not an archer). */
   shotSpot(out: THREE.Vector3): THREE.Vector3 | null { return this.props?.shotSpot(out) ?? null }
+  /** Arrows stuck so far (a new one = a shot just landed). */
+  get shotLandings(): number { return this.props?.landings ?? 0 }
 
   /** Off screen: clip time moves on with no track evaluated (the cost of `mixer.update`); a one-shot that runs out ends
    *  as it would have (volleys repeat, the promise resolves), and cross-fades stay on schedule (mixer.time). */

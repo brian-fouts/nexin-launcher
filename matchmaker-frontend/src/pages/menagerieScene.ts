@@ -120,6 +120,7 @@ export class MenagerieScene {
     this.scene.add(ground)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
+    this.controls.addEventListener('start', () => this.shotFrame.cancel()) // any wheel or drag: the user's camera
     this.controls.enablePan = false
     this.controls.maxPolarAngle = Math.PI * 0.48
     this.controls.minDistance = 0.6
@@ -544,8 +545,8 @@ export class MenagerieScene {
       PREV.subVectors(this.follow, PREV)
       this.controls.target.add(PREV)
       this.camera.position.add(PREV)
-      // an archer's shot: frame her and where her arrows land, whatever way she faces (owner 2026-12-19)
-      if (isCharacter(a)) this.shotFrame.step(dt, a.position, a.shotSpot(SPOT), this.acting !== null || this.speed === 0, this.camera, this.controls.target)
+      // an archer's arrow landed: the view glides to it and back, whatever way she faces (owner 2026-12-19)
+      if (isCharacter(a)) this.shotFrame.step(dt, a.shotLandings, a.shotSpot(SPOT), this.camera, this.controls.target)
       if (this.review) this.reviewCamera(a)
       this.sun.position.set(this.follow.x + 6, 12, this.follow.z + 5)
       this.sun.target.position.copy(this.follow)
