@@ -11,7 +11,7 @@ for f in iceLand.ts terrainLogic.ts terrainPines.ts iceProps.ts iceRipples.ts sc
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
 # Of Fire and Fang's terrain pieces (step 4a, the Terrain page) are the game's scene pieces (step 4b), copied the same way
-for f in fangLogic.ts fangBurn.ts fangBodies.ts fangMaterials.ts fangTrees.ts fangLand.ts fangBuildings.ts fangBeasts.ts fangBeastClips.ts characterDye.ts; do
+for f in fangLogic.ts fangBurn.ts fangBodies.ts fangMaterials.ts fangTrees.ts fangLand.ts fangBuildings.ts fangBeasts.ts fangBeastClips.ts characterDye.ts fangDragMath.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
 diff -rq "$ROOT/matchmaker-frontend/public/art-textures/fang" "$ROOT/arcade-frontend/public/art-textures/fang" > /dev/null
@@ -28,6 +28,24 @@ for f in characters/game/fang-hero.glb characters/game/fang-vampire.glb characte
   a=$(lock_sha arcade-frontend "$f"); m=$(lock_sha matchmaker-frontend "$f")
   [[ -n "$a" && "$a" == "$m" ]]; check "arcade-frontend art.lock $f is the matchmaker's file" 0 $?
 done
+# the drag's travel speed and turn cap (feedback 2026-12-19 step 3, cto FB9): the client's constants are the server's
+drag_py() { python3 - "$ROOT" <<'PY'
+import re, sys
+root = sys.argv[1]
+py = open(f"{root}/arcade-backend/arcade/games/fang_vampire.py").read()
+ts = open(f"{root}/matchmaker-frontend/src/pages/fangDragMath.ts").read()
+def pyval(name):
+    for line in py.splitlines():
+        m = re.match(r"^([A-Z_][A-Z_0-9, ]*)=\s*([^#]+)", line)
+        if m and name in [n.strip() for n in m.group(1).split(",")]:
+            names = [n.strip() for n in m.group(1).split(",")]; vals = [v.strip() for v in m.group(2).split(",")]
+            return float(vals[names.index(name)])
+    return None
+ok = all((v := pyval(n)) is not None and (t := re.search(rf"export const {n} = ([0-9.]+)", ts)) and float(t.group(1)) == v for n in ("DRAG_SPEED", "DRAG_TURN_DPS"))
+sys.exit(0 if ok else 1)
+PY
+}
+drag_py; check "fangDragMath.ts DRAG_SPEED / DRAG_TURN_DPS equal fang_vampire.py's" 0 $?
 # the animation state graphs (plan "Animation state graphs", cto AG5): the Menagerie's original, the games' copy
 cmp -s "$ROOT/matchmaker-frontend/src/pages/animGraph.ts" "$ROOT/arcade-frontend/src/art/animGraph.ts"; check "arcade-frontend/src/art/animGraph.ts is the shared copy" 0 $?
 # the Effects-page arrow, stuck in Shroom World's ground (docs/art/shroom-world.md step 10)
