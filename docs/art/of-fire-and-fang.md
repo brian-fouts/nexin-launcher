@@ -6112,3 +6112,4 @@ Judged from the dev's day and night walk-ins and stills (final-pair, diag3).
 - Done means: on a day walk-in, before the roof cuts, the sunlit ridge end shows that the ground rises beside a dark
   mouth. Re-check at 18 m when that camera lands. If the fleck looks like a spotlight (hard edge, brighter than the
   floor patches), soften it before merging.
+- Outcome (2026-12-20): sun patch dropped: would break SH7 (looks shaded == is shaded); ridge merged at +25%.
