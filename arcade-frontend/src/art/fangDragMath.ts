@@ -1,6 +1,6 @@
 // Of Fire and Fang F6: the dragged body's anchor maths (G3-G5), shared by the game's drag (arcade-frontend/src/games/
-// fangDrag.ts) and the Menagerie's travelling drag (menagerieVictim.ts, feedback 2026-12-19 step 3), so the body trails,
-// pitches and bobs the same in both. The original is this file; arcade-frontend/src/art/fangDragMath.ts is a
+// fangDrag.ts) and the Menagerie's travelling drag (menagerieVictim.ts, feedback 2026-12-19 step 3), so the body trails
+// and pitches the same in both. The original is this file; arcade-frontend/src/art/fangDragMath.ts is a
 // byte-identical copy (scripts/tests/test_shared_art.sh checks it, and that DRAG_SPEED / DRAG_TURN_DPS equal
 // arcade-backend/arcade/games/fang_vampire.py). Pure maths, no allocation per call.
 import * as THREE from 'three'
@@ -18,8 +18,9 @@ export const DRAG = {
   still: 0.15, turnDps: 30, turnRate: 0.85,
   /** crossfade (s) between drag and hold */
   fade: 0.2,
-  /** the extra shoulder lift on each pull (m, at the step's peak) over the hands' own tug; at rest a third of it */
-  lift: 0.02,
+  /** feedback 2026-12-20 (the body bounced every second or so): the grip's two cascaded eases toward the palms (s
+   *  each; easeGrip) while held, and at the let-go (the hands lower it: followed closely) */
+  gripTau: 0.35, gripTauLetGo: 0.04,
   /** how far the far end (hips / heels) sinks into the ground (m): never floats */
   sink: 0.01,
   /** the steepest pitch the ground solve may give (radians, ~57 degrees: the hands lowered to the ground at a let-go
@@ -51,8 +52,16 @@ export function handAnchor(h: Hands, out: THREE.Vector3): THREE.Vector3 {
   return out.multiplyScalar(0.25)
 }
 
-/** G4: the extra shoulder lift (m) `phase` loops into the drag (two pulls a loop): 0 at the plant, DRAG.lift at each pull. */
-export const stepLift = (phase: number, moving: boolean) => DRAG.lift * Math.abs(Math.sin(2 * Math.PI * phase)) * (moving ? 1 : 1 / 3)
+/** Feedback 2026-12-20 (the dragged body bounced every second or so): hide-drag's palms surge ~5 cm along the drag
+ *  and snap back once a loop (1.27 s), and the body was pinned to them (with a 2 cm lift on each pull on top: gone).
+ *  The grip now follows the palms through two cascaded eases of `tau` s each, `mid` the first stage, `cur` the drawn
+ *  grip; given in the dragger's own frame they never lag his walk or turn. The loop's surge shrinks to a few mm and its
+ *  snap is gone, while a held pose change (the grab, the hold, the let-go) still carries the body. No allocation. */
+export function easeGrip(cur: THREE.Vector3, mid: THREE.Vector3, target: THREE.Vector3, dt: number, tau: number): THREE.Vector3 {
+  const k = 1 - Math.exp(-Math.max(0, dt) / tau)
+  mid.lerp(target, k)
+  return cur.lerp(mid, k)
+}
 
 /** A drag pose's measures (local, metres): the grip's height over the lowest point, where along +X the body rests on
  *  the ground (the mean x of its lowest 5 cm: hips and heels), and its footprint's middle along +X. */

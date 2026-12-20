@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { clearShift, heldAt, holdsStill, LEG_CLEAR, VictimShow } from './menagerieVictimLogic'
 import { contactOf, handAnchor, SWAP_S, VictimRig } from './menagerieVictim'
-import { DRAG, dragQuat, solvePitch } from './fangDragMath'
+import { dragQuat, solvePitch } from './fangDragMath'
 import { BUTTONS, figure, handsAt, makeRig, realDrag } from './menagerieVictim.testkit'
 import LETGO from './menagerieLetGo.json'
 import { FANG_DRAG_VICTIMS, RELEASE_S } from './menagerieLogic'
@@ -354,8 +354,7 @@ describe('F6 A3: the dragged body at the hand anchor', () => {
     expect(feet.z).toBeGreaterThan(0.999) // the figure faces +z: the body lies ahead of it
     const at = handAnchor(actor, new THREE.Vector3())!
     expect(Math.hypot(at.x - d.position.x, at.z - d.position.z)).toBeLessThan(1e-6) // the grip under the hands
-    expect(d.position.y - at.y).toBeGreaterThanOrEqual(0) // lifted at most DRAG.lift on a pull (the game's G4)
-    expect(d.position.y - at.y).toBeLessThanOrEqual(DRAG.lift)
+    expect(Math.abs(d.position.y - at.y)).toBeLessThan(1e-6) // no lift on a pull (feedback 2026-12-20: the body bounced)
     expect(v.gripGap(actor)).toBeLessThanOrEqual(0.05) // FB12: the grip on the palms
     // G5: pitched about the grip as the game's solve gives (the far end toward the ground; this stick figure's hands
     // are too high for it to reach, so the pitch is at its limit)
