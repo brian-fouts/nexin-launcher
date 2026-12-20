@@ -5,7 +5,8 @@
 //   the rows, so it never makes a sound. Nothing plays in the first 2 s after load but the ambience.
 // - Level: the brief's heard dB per event (own / others'), -6 dB per doubling of the distance from your own hero or
 //   vampire past 8 m, silent past 45 m; pan by screen x up to +-0.6. vol = 10^((heard + 20) / 20) (arcade-sounds.md).
-// - Loops (burn, nest fire, torches, day / night ambience): made once, only their gain and pan move a frame.
+// - Loops (burn, nest fire, torches, night ambience): made once, only their gain and pan move a frame. By day a loon
+//   calls now and then (one-shot, LOON_GAP), the day's only ambience.
 // - Rate limits per event (and per unit where the brief says so), on top of audio.ts A2 (60 ms per clip, 8 voices).
 // - A1: no allocation on the frame path (module scratch, fixed arrays); events allocate only Web Audio's own nodes.
 import { audioCtx, loadClips, loopVoice, play, type LoopVoice } from "../audio";
@@ -15,7 +16,7 @@ import { HUMANS, KIND, ROW, STATE, WORKING, isBody, kindOf } from "./fangLogic";
 export const FF_CLIPS = ["ff_bell", "ff_bow_loose", "ff_arrow_wood", "ff_arrow_body", "ff_arrow_ground", "ff_swing", "ff_hit_body",
   "ff_claw", "ff_hiss", "ff_feed", "ff_hurt", "ff_fall", "ff_burn", "ff_fire_catch", "ff_fire_loop", "ff_chop", "ff_stone",
   "ff_water", "ff_build", "ff_batter", "ff_wall_break", "ff_bear", "ff_boar", "ff_wolf", "ff_deer", "ff_amb_day",
-  "ff_amb_night", "ff_dawn", "ff_dusk", "ff_torch"] as const;
+  "ff_amb_night", "ff_dawn", "ff_dusk", "ff_torch", "ff_loon"] as const;
 export type FfClip = typeof FF_CLIPS[number];
 
 /** One sound event: its clip, heard dB for your own / others' (brief "Heard levels", never above -22), the least time
@@ -63,6 +64,13 @@ export const QUIET_S = 2;
 /** s after an arrow lands on a vampire before its body-hit sound plays: the server's dodge verdict (fx arrowmiss) comes
  *  about 0.07 s after the drawn landing (ruling R3: the sound is chosen at landing, not at the loose). */
 export const VERDICT_S = 0.2;
+/** The loon (owner 2026-12-20: "random, now and then"): one call by day every LOON_GAP s (uniform), at LOON_DB minus
+ *  0..3 dB and a random pan up to +-LOON_PAN; not while this view shows a fight; none once `night` reaches LOON_NIGHT
+ *  (it starts a fresh wait at dawn). Not positional: the woods around you, like dawn's rooster. */
+export const LOON_GAP = [30, 90] as const, LOON_DB = -36, LOON_PAN = 0.4, LOON_NIGHT = 0.5;
+/** The wait before the next loon call for a random r in [0, 1). */
+export const loonGap = (r: number) => LOON_GAP[0] + (LOON_GAP[1] - LOON_GAP[0]) * r;
+
 /** The 4 pooled torch lights (POOLED_LIGHTS) carry the torch loop. */
 export const TORCH_LOOPS = 4;
 
@@ -138,6 +146,8 @@ interface Deps {
   loop?: (clip: FfClip) => LoopVoice | null;
   load?: (names: readonly string[]) => Promise<void>;
   ready?: () => boolean;
+  /** random in [0, 1) (the loon's wait, level and pan; tests pin it) */
+  rand?: () => number;
 }
 
 export class FangSound {
@@ -166,12 +176,16 @@ export class FangSound {
   private readonly mkLoop: (clip: FfClip) => LoopVoice | null;
   private readonly load: (names: readonly string[]) => Promise<void>;
   private readonly ready: () => boolean;
+  private readonly rand: () => number;
+  /** when the next loon calls (s; -1: no wait running, e.g. at night) */
+  private loonAt = -1;
 
   constructor(private readonly deps: Deps) {
     this.play = deps.play ?? play;
     this.mkLoop = deps.loop ?? loopVoice;
     this.load = deps.load ?? loadClips;
     this.ready = deps.ready ?? (() => audioCtx() !== null);
+    this.rand = deps.rand ?? Math.random;
   }
 
   /** The lazy loader: the ff_* set is fetched once, the first frame after audio unlocked (a click), by this match only. */
@@ -359,6 +373,7 @@ export class FangSound {
     const amb = volOf(LOOP_DB.amb);
     L.night?.set(amb * Math.sqrt(night)); // fades in with the night
     const quiet = now - this.t0 < QUIET_S;
+    this.loonTick(now, night);
     // burn: the loudest burning vampire this view holds and shows
     let burnDb = -Infinity, burnPan = 0;
     for (let i = 0; !quiet && sun && i + 1 < sun.length; i += 2) {
@@ -384,6 +399,20 @@ export class FangSound {
       const t = torches[this.torchPick[k]], db = this.place(t[0], t[1]);
       v.set(db === null ? 0 : volOf(LOOP_DB.torch + db), db === null ? 0 : panOf(this.at[0], this.w));
     }
+  }
+
+  /** The loon by day, now and then (LOON_GAP); a call that falls in a fight is skipped and the next wait starts. */
+  private loonTick(now: number, night: number) {
+    if (night >= LOON_NIGHT) { this.loonAt = -1; return; }
+    if (this.loonAt < 0) { this.loonAt = now + loonGap(this.rand()); return; }
+    if (now < this.loonAt) return;
+    this.loonAt = now + loonGap(this.rand());
+    let fight = false;
+    for (const u of this.seen.values()) if (u.s === STATE.attacking) fight = true;
+    const vol = fight ? 0 : volOf(LOON_DB - 3 * this.rand()), pan = fight ? 0 : (this.rand() * 2 - 1) * LOON_PAN;
+    if (!fight) this.play("ff_loon", { vol, pan, exact: true, gap: 0 });
+    this.log?.push({ t: Math.round((now - this.t0) * 100) / 100, key: "loon", vol: Math.round(vol * 1000) / 1000, pan: Math.round(pan * 100) / 100,
+      x: NaN, y: NaN, played: !fight, why: fight ? "fight in view" : "" });
   }
 
   private nearestTorches(torches: readonly (readonly number[])[], on: boolean): number {

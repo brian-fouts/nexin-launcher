@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { KIND, STATE, WORKING } from "./fangLogic";
-import { BELL_FLOOR, FF_CLIPS, FangSound, LOOP_DB, QUIET_S, RateGate, SFX, VERDICT_S, distDb, panOf, rowSound, volOf, workSound, type SfxKey } from "./fangSound";
+import { BELL_FLOOR, FF_CLIPS, FangSound, LOON_DB, LOON_GAP, LOON_NIGHT, LOON_PAN, LOOP_DB, QUIET_S, RateGate, SFX, VERDICT_S, distDb, panOf, rowSound, volOf, workSound, type SfxKey } from "./fangSound";
 
 const W = 1000, H = 600;
 /** A flat camera: map x 0..100 -> canvas x 0..W, map y 0..60 -> canvas y H..0; off that box = off screen. */
@@ -14,7 +14,7 @@ const flatScreen = (x: number, y: number, w: number, h: number, out: Float64Arra
   return x >= 0 && x <= 100 && y >= 0 && y <= 60;
 };
 type Call = { clip: string; vol: number; pan: number; delay: number; exact?: boolean };
-function rig() {
+function rig(rand?: () => number) {
   const calls: Call[] = [];
   const loops: { clip: string; vol: number; pan: number }[] = [];
   const s = new FangSound({
@@ -23,6 +23,7 @@ function rig() {
     loop: (clip) => { const l = { clip, vol: 0, pan: 0 }; loops.push(l); return { get vol() { return l.vol; }, set(v: number, p = 0) { l.vol = v; l.pan = p; }, stop() { l.vol = -1; } }; },
     load: () => Promise.resolve(),
     ready: () => true,
+    rand,
   });
   s.log = [];
   return { s, calls, loops };
@@ -42,10 +43,10 @@ describe("Fang sound mapping (brief step 11 task 3)", () => {
     const credits = readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8");
     const epidemic = (c: string) => credits.includes(`\n  ${c}.mp3: Epidemic Sound (subscription)\n`);
     for (const c of FF_CLIPS) expect(existsSync(new URL(`../../public/sfx/${c}.mp3`, import.meta.url)) || epidemic(c), c).toBe(true);
-    expect(new Set(FF_CLIPS).size).toBe(30);
+    expect(new Set(FF_CLIPS).size).toBe(31);
     // every one-shot clip of the brief has an event; the rest are the loops
     const used = new Set<string>(Object.values(SFX).map((d) => d.clip));
-    expect(FF_CLIPS.filter((c) => !used.has(c)).sort()).toEqual(["ff_amb_day", "ff_amb_night", "ff_burn", "ff_fire_loop", "ff_torch"]);
+    expect(FF_CLIPS.filter((c) => !used.has(c)).sort()).toEqual(["ff_amb_day", "ff_amb_night", "ff_burn", "ff_fire_loop", "ff_loon", "ff_torch"]); // + the loon, played by frame
   });
   it("arrows sound like bows and arrows: loose + a land sound, never an explosion", () => {
     expect([SFX.loose.clip, SFX.arrowBody.clip, SFX.arrowWood.clip, SFX.arrowGround.clip]).toEqual(["ff_bow_loose", "ff_arrow_body", "ff_arrow_wood", "ff_arrow_ground"]);
@@ -257,6 +258,46 @@ describe("Fang sound loader (lazy, Fang only)", () => {
   });
 });
 
+describe("Fang sound: the loon by day, now and then (owner 2026-12-20)", () => {
+  const run = (s: FangSound, from: number, to: number, night: (t: number) => number) => { for (let t = from; t <= to; t += 0.5) s.frame(t, night(t), undefined, [], false); };
+  it("calls every 30-90 s by day at a gentle random level and pan, never by night, and waits afresh at dawn", async () => {
+    let i = 0;
+    const seq = [0, 0.999, 0.5, 0.25, 0.75, 0.1, 0.9, 0.3]; // the waits and the level/pan draws, in turn
+    const { s, calls } = rig(() => seq[i++ % seq.length]);
+    await loaded(s);
+    s.listen(1, 0, 50, 30, W, H);
+    run(s, T0, T0 + 600, () => 0); // ten minutes of day
+    const at = s.log!.filter((l) => l.key === "loon").map((l) => l.t);
+    expect(at.length).toBeGreaterThanOrEqual(600 / 90 - 1);
+    const gaps = [at[0], ...at.slice(1).map((t, k) => t - at[k])];
+    for (const g of gaps) { expect(g).toBeGreaterThanOrEqual(LOON_GAP[0]); expect(g).toBeLessThanOrEqual(LOON_GAP[1] + 0.5); }
+    expect(Math.min(...gaps)).toBeLessThan(31); expect(Math.max(...gaps)).toBeGreaterThan(89); // the whole range is used
+    const loon = calls.filter((c) => c.clip === "ff_loon");
+    expect(loon.length).toBe(at.length);
+    for (const c of loon) {
+      expect(c.vol).toBeLessThanOrEqual(volOf(LOON_DB) + 1e-9); expect(c.vol).toBeGreaterThanOrEqual(volOf(LOON_DB - 3) - 1e-9);
+      expect(Math.abs(c.pan)).toBeLessThanOrEqual(LOON_PAN);
+      expect(c.exact).toBe(true);
+    }
+    // night: no call, however long; dawn starts a fresh wait (no call at once)
+    const n0 = loon.length;
+    run(s, T0 + 600.5, T0 + 1200, () => LOON_NIGHT);
+    expect(calls.filter((c) => c.clip === "ff_loon").length).toBe(n0);
+    run(s, T0 + 1200.5, T0 + 1200.5 + LOON_GAP[0] - 1, () => 0);
+    expect(calls.filter((c) => c.clip === "ff_loon").length).toBe(n0);
+  });
+  it("skips a call while this view shows a fight", async () => {
+    const { s, calls } = rig(() => 0);
+    await loaded(s);
+    s.listen(1, 0, 50, 30, W, H);
+    s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(2, KIND.wolf, 52, 30, 0)], T0);
+    s.rows([...row(1, KIND.hero, 50, 30, STATE.attacking), ...row(2, KIND.wolf, 52, 30, STATE.attacking)], T0 + 1);
+    run(s, T0, T0 + 40, () => 0);
+    expect(calls.some((c) => c.clip === "ff_loon")).toBe(false);
+    expect(s.log!.some((l) => l.key === "loon" && l.why === "fight in view")).toBe(true);
+  });
+});
+
 describe("Fang sound: no allocation a frame (A1)", () => {
   it("1000 frames make each loop once; the frame path holds no new, spread, map/filter/slice or closure", async () => {
     const { s, loops } = rig();
@@ -268,7 +309,7 @@ describe("Fang sound: no allocation a frame (A1)", () => {
     expect(loops.map((l) => l.clip).sort()).toEqual(["ff_amb_night", "ff_burn", "ff_torch", "ff_torch", "ff_torch", "ff_torch"]);
     const src = readFileSync(new URL("./fangSound.ts", import.meta.url), "utf8") as string;
     const body = (name: string) => { const i = src.indexOf(`\n  ${name}(`); const j = src.indexOf("\n  }\n", i); return src.slice(i, j); };
-    for (const f of ["frame", "private nearestTorches", "private place"]) {
+    for (const f of ["frame", "private nearestTorches", "private place", "private loonTick"]) {
       const b = body(f);
       expect(b.length).toBeGreaterThan(50);
       expect(b).not.toMatch(/\bnew |\.\.\.|\.map\(|\.filter\(|\.slice\(|=>|\[[^\]]*,[^\]]*\] ?[;)]/);

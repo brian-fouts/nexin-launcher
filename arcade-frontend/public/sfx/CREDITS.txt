@@ -194,6 +194,8 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   ff_hiss.mp3: "cat hiss.wav" by patchytherat (Freesound), CC0
   ff_hit_body.mp3: "Punch" by danlucaz (Freesound), CC0
   ff_hurt.mp3: "Voice_AdultMale_PainGrunts_09.wav" by MrFossy (Freesound), CC0
+  ff_loon.mp3: Epidemic Sound (subscription)
+    "Birds, Sea, Loon, Call Close, Mournful, Water" (9dd967ff-7dec-4808-b2bd-da4b72f7fbe8): 0.27-4.60 s, one call with its natural decay, the hiss tail faded out; -23 dB RMS, mono 96 kbps (owner's pick for exploring the woods: a call now and then by day)
   ff_stone.mp3: Epidemic Sound (subscription)
     "Rocks, Impact, Stone Impacts On Rock Surface" (cbd867d4-5710-4421-86e8-9f547d07b76e): 5.40-5.85 s; mixed, -21 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   ff_swing.mp3: "Swinging staff whoosh (strong) 04.wav" by Nightflame (Freesound), CC0
