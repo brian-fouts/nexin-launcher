@@ -4657,34 +4657,29 @@ means 2-6 pass; night-2 siege 4 of 6; batterer alive at night-2 start 2 of 6 (ne
   S1: one seed of margin), none on night 1. "Batterer alive at night-2 start" is dropped: the siege is the player-facing
   goal, and a batterer enchanted early on night 2 serves it. Done means 2-6 unchanged and must still pass with S1.
 
-**As built (game-dev, branch work/fang-siege-pacing; not merged: Done means 1 short).** The three rules, Normal /
-Hard bots only (Easy and players as before), in `fang_botnight` (siege pacing): `rest_lone_batterer` (fix 1: by day,
-fewer than 2 batterers -> it rests in shade within 12 m of the nest; `bot_creature` calls it first), `bot_hunger`
-(fix 2: the hunger line is the gate, FIGHT_BACK_BLOOD + the cheapest batterer's cost / max, for the first 120 s x f,
-used for the herd walk, animal prey and animal bodies) and `bot_den_goal` (fix 3: once a night after first contact,
-the nearest bear / boar den from map data within 45 m of the prowl ring, dark way; the herd walk comes first while
-hungry). Tests: `test_fang_siege_pacing.py`.
+**As built (game-dev, with the review's S1).** The three rules plus S1, Normal / Hard bots only (Easy and players
+as before): `rest_lone_batterer` in `fang_botnight` (fix 1: by day, fewer than 2 batterers -> it rests in shade
+within 12 m of the nest; `bot_creature` calls it first), `bot_hunger` (fix 2: the hunger line is the gate,
+FIGHT_BACK_BLOOD + the cheapest batterer's cost / max, for the first 120 s x f, used for the herd walk, animal prey and
+animal bodies; a herd's last animal stays safe), `bot_den_goal` (fix 3: once a night after first contact, the nearest
+bear / boar den from map data within 45 m of the prowl ring, dark way; the herd walk comes first while hungry) and S1
+in `bot_enchant` (before nightfall + 120 s x f, holding no creature, a wolf is not tried; after the cutoff or with a
+creature held, any slot). Tests: `test_fang_siege_pacing.py`, `test_fang_bots.py`.
 
-Seeds 1-6, 1v1 Normal (human bot + vampire bot), through night 2 (before -> after):
+Seeds 1-6, 1v1 Normal (human bot + vampire bot), through night 2 (before the brief -> as built):
 
-| seed | night-1 rituals (night s, species, result) | batterer at night 2 | siege night 2 (s) | lone day battering |
-|---|---|---|---|---|
-| 1 | 35 boar ok | none -> boar | - -> 0 | 58 s -> 0 |
-| 2 | 62 boar ok | none -> boar | - -> 0 | 52 s -> 0 |
-| 3 | 18 wolf fail | none -> none | - -> - | 0 |
-| 4 | 34 boar fail, wolf | none -> none (wolf) | - -> 48 (boar won at night s 45) | 0 |
-| 5 | 24 wolf fail, 146 wolf | none -> none (wolf) | - -> 101 (bear won at night s 98) | 0 |
-| 6 | 18 wolf ok | none -> none (wolf) | - -> - | 0 |
+| seed | night-1 rituals (night s, species, result) | siege night 2 (night s) | lone day battering |
+|---|---|---|---|
+| 1 | 35 boar ok | - -> 0 | 58 s -> 0 |
+| 2 | 62 boar ok | - -> 0 | 52 s -> 0 |
+| 3 | 34 boar ok (was 18 wolf fail) | - -> 0 | 0 |
+| 4 | 34 boar fail (15%) | - -> 49 (boar at night s 46) | 0 |
+| 5 | 139 wolf ok (no batterer it could afford: 88% at nightfall) | - -> 73 (boar at night s 65) | 0 |
+| 6 | 35 boar ok (was 18 wolf) | - -> 0 | 0 |
 
-Done 1: batterer alive at night 2 in **2 of 6** (needs >= 5); siege on night 2 in 4 of 6; none on night 1. Done 2,
-5, 6 hold (no deaths, dawn blood >= 57% after a bear / boar try, no leak, every herd >= 1). Why 1 is short, by the numbers: (a) at nightfall
-every 1v1 herd is at 1 of 2 (the village hunter takes one per herd by day: seed 6 at t 14, 57, 109), and a bot never
-takes a herd's last animal above 25% blood (HERD_MIN), so fix 2 never feeds on night 1; (b) the bot starts night 1
-at 88-93% (the gate is 89%) and, seeing only wolves first (night s 18-24, seeds 3, 5, 6), takes a wolf as R2b allows,
-which drops it to ~73%: the den visit after contact (night s 65-75) then finds a bear it can't afford. Experiment
-(not committed): a wolf only in the second slot while a batterer is still possible tonight -> batterer at night 2 in
-4 of 6 (seed 4: the 15% failed boar; seed 5: 88% at nightfall, 1 point under the gate, no feed), siege on night 2 in 6
-of 6. Open for the game-designer.
+Done 1: siege on night 2 in 6 of 6, none on night 1. Done 2: no vampire deaths; dawn blood after a bear / boar try
+>= 47%. Done 5: no ritual target outside its side's live sight; den goals are map dens. Done 6: every herd >= 1
+through night 2. Done 3-4: unit tests.
 
 ## First 10 minutes audit (2026-12-20)
 

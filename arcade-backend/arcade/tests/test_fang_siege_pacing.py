@@ -1,5 +1,5 @@
 """Of Fire and Fang, "Siege pacing brief: a batterer by night 2" (docs/arcade/of-fire-and-fang.md, game-designer
-2026-12-20): no lone day battering, feed first, a den as a prowl goal. Done means 3-6 (1 and 2 print)."""
+2026-12-20; review 77ebada8): no lone day battering, feed first, a den as a prowl goal, a wolf in the second slot."""
 import functools
 import math
 import random
@@ -237,12 +237,10 @@ def test_siege_pacing_seeds_keep_bots_alive_fed_fair_and_the_herds_standing(seed
 
 
 @pytest.mark.sim
-@pytest.mark.xfail(strict=True, reason="Done means 1: a batterer alive at night 2 in 2 of 6 (needs >= 5); at nightfall "
-                                        "every 1v1 herd is down to 1 (the hunter), so feed-first never feeds")
-def test_siege_pacing_a_batterer_by_night_2_and_a_siege_on_night_2():
+def test_siege_pacing_a_siege_starts_on_night_2_in_5_of_6_seeds_and_never_on_night_1():
+    # Done means 1 as replaced by the game-designer review (77ebada8)
     rs = [siege_run(s) for s in range(1, 7)]
-    alive = sum(1 for r in rs if r["bat2"])
     sieges = sum(1 for r in rs if 2 in r["siege"])
-    print(f"\nbatterer alive at night 2 in {alive} of 6, siege on night 2 in {sieges} of 6")
-    assert sieges >= 4
-    assert alive >= 5
+    print(f"\nsiege on night 2 in {sieges} of 6, on night 1 in {sum(1 for r in rs if 1 in r['siege'])}")
+    assert sieges >= 5
+    assert not any(1 in r["siege"] for r in rs)
