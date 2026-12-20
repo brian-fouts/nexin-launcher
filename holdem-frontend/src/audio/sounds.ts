@@ -7,7 +7,7 @@ export const TEASE_ICONS: Record<string, string> = {
   musicbox: "🎶", oogah: "🚗",
 };
 export const EMOTE_ICONS: Record<string, string> = {
-  cheer: "🙌", clap: "👏", trombone: "📉", laugh: "😂", gasp: "😱", boing: "🤪", kiss: "😘",
+  cheer: "🙌", clap: "👏", trombone: "📉", laugh: "😂", boing: "🤪", kiss: "😘",
   burp: "🤢", fart: "💨", gg: "🔔",
   // owner 2026-12-20: rimshot and moneyrain rejected; with no icon here their tiles are gone and they play nothing
 };

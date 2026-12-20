@@ -8,7 +8,7 @@ CC0 1.0 (public domain, no attribution required; credited anyway):
     deal1 deal2 flip fold check chips1 chips2 chipsbig shuffle chat
   BigSoundBank (Joseph Sardin) - https://bigsoundbank.com/
     turn t_clock t_crickets t_snore t_drumroll t_foghorn t_rooster t_yawn t_musicbox t_oogah
-    e_cheer e_clap e_laugh e_gasp e_boing e_rimshot e_kiss e_burp e_fart e_moneyrain e_gg
+    e_cheer e_clap e_laugh e_boing e_rimshot e_kiss e_burp e_fart e_moneyrain e_gg
 
 CC BY 3.0 (attribution required):
   e_trombone: "Sad Trombone" by Joe Lamb, Wikimedia Commons,
@@ -53,7 +53,6 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   e_clap.mp3: Epidemic Sound (subscription)
     "Crowds, Applause, Applause, Conference" (f7d743d3-28f4-491d-b223-cb264bf6e965): 0.00-2.00 s, pitched down 5 semitones, low-passed at 4200 Hz, low shelf +22 dB at 200 Hz; mixed, trimmed so the hit lands at the start, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   e_fart.mp3: BigSoundBank #0111, CC0 (flatulence)
-  e_gasp.mp3: BigSoundBank #3534, CC0 (surprise exclamation)
   e_gg.mp3: Epidemic Sound (subscription)
     "Sports, Gym, Boxing, Bag Punches, Medium Strong Punches, No Chain, Random Hits, Combo" (26bf1d4e-9777-4353-bbd3-a9ccbbb9146e): 5.45-5.95 s; mixed, -27 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   e_kiss.mp3: Epidemic Sound (subscription)

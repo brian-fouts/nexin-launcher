@@ -470,7 +470,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           if (settles.length < 16) settles.push({ x: e.x, y: e.y, t0: now });
         }
         else if (e.k === "build") { fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
-        else if (e.k === "strike_call") { play("e_gasp", { vol: 0.4 }); c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }
+        else if (e.k === "strike_call") { c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }
         else if (e.k === "strike") { play("boom1|boom2", { vol: 0.9 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r * 1.2, t0: now, life: 700, color: "#ff922b" }); }
         else if (e.k === "rubble") { play("boom3", { vol: 0.5 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#adb5bd" }); }
         else if (e.k === "castle_hit") {

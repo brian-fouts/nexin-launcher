@@ -142,7 +142,6 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
     "Wood, Impact, Thump, Hit, Hollow 01" (9ece20d3-5634-4302-834c-ff7c05f7196c): 0.00-1.03 s; mixed, trimmed so the hit lands at the start, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   e_cheer.mp3: Epidemic Sound (subscription)
     "Crowds, Sport, Football, Stadium, Good Reaction, Perspective 2" (8617d7f3-d581-4909-baa8-0b5b2dde8327): 0.00-2.40 s, low-passed at 4800 Hz, low shelf +16 dB at 200 Hz; mixed, trimmed so the hit lands at the start, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
-  e_gasp.mp3: BigSoundBank #3534, CC0 (surprise exclamation)
   e_moneyrain.mp3: Epidemic Sound (subscription)
     "Drawers, Wood, Chest Of Drawers, Empty, Open, Inside" (c307e5d4-55ac-45c3-8c73-c22e2c1c87d7): 0.00-0.75 s; "Objects, Coin, Money, Coins, Handful, Tip Into Metal Tin" (ad336761-3085-42e0-b506-2fd838b713ba): 0.05-0.95 s, pitched down 4 semitones, low-passed at 2500 Hz, -5 dB, from 0.08 s; mixed, trimmed so the hit lands at the start, levelled to -27 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   e_trombone.mp3: "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0

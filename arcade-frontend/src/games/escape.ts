@@ -355,16 +355,16 @@ export default function escape(c: GameCtx): GameClient {
           fx.push({ kind: "ring", x: e.fx, y: e.fy, r: 26, t0: now, life: 400, color: "#b197fc" });
           fx.push({ kind: "ring", x: e.x, y: e.y, r: 26, t0: now, life: 500, color: "#b197fc" });
         }
-        else if (e.k === "team_out") { play("e_gasp", { vol: 0.6 }); c.toast(`${e.name} is out of this level!`, TEAM_COLORS[e.team % 4]); }
+        else if (e.k === "team_out") { c.toast(`${e.name} is out of this level!`, TEAM_COLORS[e.team % 4]); }
         else if (e.k === "finish") { play("e_cheer", { vol: 0.5 }); c.toast(`${e.name} finished ${["1st", "2nd", "3rd", "4th"][e.place - 1] ?? e.place + "th"}!${e.place === 1 ? ` The rest have ${e.close}s` : ""}`, TEAM_COLORS[e.team % 4]); }
-        else if (e.k === "eliminated") { play("e_gasp", { vol: 0.6 }); c.toast(`${e.name} is out of the race${e.why === "too_slow" ? " (too slow)" : ""}!`, "#ff8787"); }
+        else if (e.k === "eliminated") { c.toast(`${e.name} is out of the race${e.why === "too_slow" ? " (too slow)" : ""}!`, "#ff8787"); }
         else if (e.k === "too_slow") c.toast(`${e.name} ran out of time on this level`, "#ff8787");
         else if (e.k === "all_out") c.toast("Every team is down: on to the next level", "#ff8787");
         else if (e.k === "practice") c.toast("No rival yet: back to the start", "#9aa0b8");
         else if (e.k === "restart") fx.push({ kind: "ring", x: e.x, y: e.y, r: 30, t0: now, life: 500, color: "#fff" });
         else if (e.k === "checkpoint") { play("turn", { vol: 0.5 }); c.toast(checkpointText(e), "#69db7c"); }
         else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(levelClearText(e), "#ffd43b"); }
-        else if (e.k === "continue") { play("e_gasp", { vol: 0.6 }); c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
+        else if (e.k === "continue") { c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
         else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });
         else if (e.k === "boom") { // Shroom World: no ring, the ground shows the hit (groundMarks*.ts)
           play("boom1|boom2|boom3", { vol: 0.45, gap: 0.08 });

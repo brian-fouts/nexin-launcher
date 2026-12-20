@@ -40,10 +40,10 @@ describe("incoming emotes and teases land in the top bar's message line", () => 
   it("a tease shows too; a burst from one sender replaces in place; unknown ids are dropped (HQ6)", () => {
     m.emit({ type: "tease", from: "Bram", color: "#7ef0a8", target_seat: 1, sound: "crickets" });
     expect(line().textContent).toBe("Bram: 🦗 crickets");
-    m.emit({ type: "emote", from: "Bram", seat: 2, id: "gasp", color: "#7ef0a8" });
-    expect(line().textContent).toBe("Bram: 😱 gasp");
+    m.emit({ type: "emote", from: "Bram", seat: 2, id: "boing", color: "#7ef0a8" });
+    expect(line().textContent).toBe("Bram: 🤪 boing");
     m.emit({ type: "emote", from: "Cleo", seat: 3, id: "not-an-emote", color: "#fff" });
-    expect(line().textContent).toBe("Bram: 😱 gasp");
+    expect(line().textContent).toBe("Bram: 🤪 boing");
     m.emit({ type: "emote", from: "Cleo", seat: 3, id: "laugh", color: "#fff" }, { type: "emote", from: "Bram", seat: 2, id: "gg", color: "#7ef0a8" });
     expect([...line().querySelectorAll(".msg-react")].map((e) => e.textContent)).toEqual(["Cleo: 😂 laugh", "Bram: 🔔 GG (ding ding)"]);
     let list: ReturnType<typeof addReaction> = [];

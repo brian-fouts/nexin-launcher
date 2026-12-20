@@ -2,7 +2,7 @@
 // fight doesn't turn into noise. Browsers block audio until the first click; mute is remembered.
 export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1", "groan2", "splash1", "splash2", "anvil",
   "bubbles", "beam", "boom1", "boom2", "boom3", "lowboom1", "lowboom2", "roar",
-  "slime1", "ratchet", "e_boing", "e_cheer", "e_gasp", "e_trombone",
+  "slime1", "ratchet", "e_boing", "e_cheer", "e_trombone",
   "chips1", "chips2", "heal", "flag_return", "turn", "headshot",
   // pass B (docs/art/sounds-game-start.md): ratchet, chips, wrench, slime1, splash, bubbles, turn, e_boing, headshot,
   // e_moneyrain, e_cheer, beam, the sk2_* set and ff_stone/ff_wall_break are Epidemic files (private-sfx/arcade)
