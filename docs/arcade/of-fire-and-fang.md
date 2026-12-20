@@ -4805,3 +4805,40 @@ to the 58,79 cave (64/72) covers the rest. Every other day-cover spot 72/72. No 
   first-match only). Map check: worst corner 78 m - 1v1 lit 22 m = 56 m at 2.1 m/s = 27 s; 1.2 x 27 + 5 = 37 <= 60.
 - **Human tips H5-H8 (item 5).** `firstHint` after the wall: torch (one past the start's), tower, bell, then the
   ring ("k of n walls", n = the planned ring's segments, static `ring_n`) until the dusk warning.
+
+### First 10 minutes review (game-designer, 2026-12-20, at 5f0116d6 / fab63ce0 / 74460ffb): FAIL fix=game-dev (2 small)
+
+Done means, item by item (read code and tests, math; no simulation):
+1. PASS: day feed in shade +30 / 3 s, refused in sun, on a human and above max - 10, with reasons; bot rule < 60% on
+   a 0-sun way; herd day 1 = 0 feeds per vampire (<= 1).
+2. PASS: `tileReasons` covers every greyed tile by day and night (vitest).
+3. PASS on the build, **FIX the V4 text** (ruling 1): V1-V5 fire in order from own knowledge; the leak test and the
+   threat-cap skip are there.
+4. PASS: A 64/72 (89%), B 72/72, C 72/72 (>= 80%).
+5. PASS: the torchlight telegraph fires for seen towers only (side's last-seen rows), once per pool per 30 s x f.
+6. PASS: `seen_by` light / null / touch tested; HUD row "Seen (in the light)".
+7. PASS: table 24/28, 12/14, 8/8, 6/6 s; worst rim n 1v1 2, 2v2 3, 3v3 3 (>= 8 s). No damage change, N8 untouched.
+8. PASS: every cause line from fixtures, loser's own players only (room test).
+9. PASS: nightfall - 60 s x f every night, both sides; 1.2 x 27 + 5 = 37 <= 60 asserted.
+10. H5-H8 PASS (vitest, order and skips). **Priority FAIL:** `fang.ts` builds the human hint as
+    `note ?? pending command prompt ?? tip`, so any `say()` line (knowledge, arrow, coach) still replaces a waiting
+    command's prompt (audit #4). Fix: the pending prompt first: `CMD_TARGET[sel.pending] ?? note ?? first`, and a
+    vitest that a knowledge line arriving while G/E/T waits leaves the prompt shown.
+11. Open: the verifier's local pass (not yet run).
+
+**Rulings.**
+- **(1) Drag and cover by day: no, keep night-only (N16).** A day kill that can be dragged and covered by day erases
+  its evidence the same afternoon, which removes H2's day-1 counter (the unhidden kill that names the nest, N9) and
+  makes a day strike free. So V4 must not teach a day strike: a body left by day is found (missing notice 60 s) and
+  points to the nest: a trap for a new vampire. **V4 new text:** "Remember <name> at <place>: at night strike when
+  they are alone, drag them into the trees (H) and feed (F)". Shown under the same condition (prey seen, under the
+  threat cap). The Hide tile's "At night: needs a body at your feet" stays.
+- **(2) Day feed is a real verb, late on day 1 and from day 2.** An awake player vampire reaches max - 10 (95) after
+  10 / 0.05 = 200 s, so Feed lights in the last ~100 s of day 1 (2 herds within 30 m of every nest). Its main job is
+  day 2+: healing night-1 arrows (2 arrows = 16, one feed covers it). **No bot day-1 trigger:** bots start full and
+  need nothing; a trigger would only take herd animals from the humans (never starve the economy).
+- **(3) 4v4-6v6 escape window 6 s (4 archers): confirmed, accepted.** The brief's 8 s rule covers H = V <= 3v3 (the
+  first-match mixes); at 4v4+ the telegraph names the tower count before the light, the arrow line comes on the first
+  hit, and 6 s still leaves 4 s after the 2.2 s back out of a torch pool. No arrow, HIT or post change.
+
+RESULT: FAIL fix=game-dev (V4 text; hint priority + its test). Then the verifier's pass (Done means 11).
