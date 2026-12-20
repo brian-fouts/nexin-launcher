@@ -9,6 +9,7 @@ import { showInAddress } from './shareLink'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
+import ApproveButton from '../feedback/ApproveButton'
 
 const TIME_NAMES: Record<FangTime, string> = { dawn: 'Dawn', morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', dusk: 'Dusk', night: 'Night' }
 const STATE_NAMES: Record<FangState, string> = { site1: 'Site', site2: 'Half built', built: 'Built', damaged: 'Damaged', rubble: 'Rubble' }
@@ -115,7 +116,7 @@ export default function Stronghold() {
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
           <div className="mng-title" data-testid="mng-title" title={reviewTip(b.review)}>
-            {b.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{b.name}</b> · <span>{b.blurb}</span>
+            {b.review && <em className="mng-flag mng-flag-first">Review</em>}<ApproveButton page="stronghold" item={b.id} flagged={!!b.review?.length} /><b>{b.name}</b> · <span>{b.blurb}</span>
           </div>
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}

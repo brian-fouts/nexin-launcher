@@ -1168,6 +1168,12 @@ B1-B4, C1-C4, M1-M5, X1-X3 (cto 2026-12-19, round 1 folded in below; round 2 OK)
 columns, Tower Defense recipes, final live review. What's next bullet (Nexin) "Sounds page to hear and review" is already in
 `updatesData.ts`; the deploy that ships the page moves it to `new`.
 
+**Review on the page (owner 2026-12-20: "sound is not reviewable on the website. that is where reviews happen"):**
+"Feedback on this" sat at the bottom of the side column, under a ~170-row list: at laptop size (1024x768) it was below
+the fold, far from Play, and there was no way to say OK except typing it. Now Play, **Approve** (staff only, owner:
+"if the asset is in review mode there should be an approve button"; also on the other art pages), what to listen for
+and the feedback box sit together at the top of the stage panel. Approvals: [feedback-workflow.md](feedback-workflow.md).
+
 ### How sounds are made today (checked on origin/main 2026-12-19)
 
 - **No game synthesizes sound in code.** No `createOscillator`/tone code anywhere (Tower Defense has a test against

@@ -7,6 +7,7 @@ import { artRef, GAMES, groupByGame, homeGroup, REVIEW_GROUP, soundFromQuery, SO
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
+import ApproveButton from '../feedback/ApproveButton'
 
 const NOT_LOADED = 'Could not load'
 
@@ -134,17 +135,25 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
               )
             })}
           </div>
-          <ArtFeedback item={sound.id} name={sound.name} artRef={() => artRef(sound)} />
         </aside>
         <section className="mng-stage">
           <div className="mng-title" data-testid="mng-title" title={reviewTip(sound.review, 'Review: ')}>
             {sound.review?.length ? <em className="mng-flag mng-flag-first">Review</em> : null}<b>{sound.name}</b> · <span>{sound.usedFor}</span>
           </div>
           <div className="snd-panel" data-testid="snd-panel">
-            <button type="button" className={'snd-play' + (on ? ' on' : '')} aria-pressed={on} onClick={() => play(sound)}>
-              {on ? '■ Stop' : '▶ Play'}
-            </button>
+            {/* review sits with the sound (owner 2026-12-20: "sound is not reviewable on the website"): Play, Approve,
+                what to listen for and the feedback box together, above the facts, so no scrolling at laptop size */}
+            <div className="snd-actions">
+              <button type="button" className={'snd-play' + (on ? ' on' : '')} aria-pressed={on} onClick={() => play(sound)}>
+                {on ? '■ Stop' : '▶ Play'}
+              </button>
+              <ApproveButton page="sounds" item={sound.id} flagged={!!sound.review?.length} />
+            </div>
             {failed.has(sound.id) && <p className="snd-err" role="status">{NOT_LOADED}</p>}
+            <div className="snd-review" data-testid="snd-review">
+              {sound.review?.length ? <div className="snd-listen"><b>Listen for</b><ReviewNote review={sound.review} /></div> : null}
+              <ArtFeedback item={sound.id} name={sound.name} artRef={() => artRef(sound)} />
+            </div>
             <dl className="snd-facts">
               <dt>Games</dt><dd>{sound.games.length ? sound.games.join(', ') : UNUSED_GROUP}</dd>
               <dt>Used for</dt><dd>{sound.usedFor}</dd>
