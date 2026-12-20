@@ -5571,6 +5571,9 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   15-70 deg so it rests on the ground rather than in it); the deer now have a `fed-on` clip too (neck + head only,
   like the humans) and their bite is the throat near the head (up to 50 cm from the neck bone on the stag). The
   soldier is unchanged.
+- Stain hugs the skin (art-director: a dark disc proud of the girl's shoulder after the let-go): the strip is rigid on
+  the neck bone, so it now stops where the skin stops being carried by the neck (8-11 cm on the humans, the bite
+  always); rows past that collapse to nothing. The collar and the ground below are the ground stain's job.
 
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
