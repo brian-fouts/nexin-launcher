@@ -297,11 +297,19 @@ class CreatureRules:
             return
         if self.night():
             u.prey = None
-            tg = owner.target
-            if tg is not None and not isinstance(tg, tuple) and tg in self.units and self.engage(u, tg):
+            if u.pid in self.bots and self.siege_creature(u, owner):
+                return  # step 11: a bot's bear / boar sent at a wall or gate at night (siege)
+            if u.pid in self.bots and self.feinting(owner):
+                self._halt(u)  # step 11: it waits in the dark while its vampire shows itself at the rim
                 return
+            tg = owner.target
+            if tg is not None and not isinstance(tg, tuple) and tg in self.units and \
+                    self.night_creature_may_join(u, tg) and self.engage(u, tg):
+                return  # step 11: only on a lone human (never a group); buildings and beasts as built
             if math.hypot(owner.x - u.x, owner.y - u.y) > FOLLOW_R:
                 self._creature_steer(u, (owner.x, owner.y), FOLLOW_R)
+                if u.pid in self.bots:
+                    self.night_follow_dark(u)  # step 11: a bot's creature never follows into the light it knows
             else:
                 u.mx = u.my = 0.0
             return

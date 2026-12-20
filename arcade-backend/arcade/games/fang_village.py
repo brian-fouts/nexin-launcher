@@ -166,6 +166,9 @@ ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
 # and the arrow flies from the loose (fx "arrow" says how long to wait: lo, in ms), so the hit lands when the drawn arrow does.
 SHOOT_S, LOOSE_S = 2.07, 1.43  # = fangLogic.ts SHOOT_CLIP_S, SOLDIER_LOOSE
 HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
+# N12 reaction (first 10 minutes brief item 2: "first hit at reaction 0.7 (Normal) + loose 1.43 + flight"; step 11 feint
+# math): an archer starts its draw on a vampire only this long (x f) after the humans began to see it
+ARCHER_REACT = {"easy": 1.2, "normal": 0.7, "hard": 0.4}
 # --- N17 soldier weapons: one weapon per soldier, one table (game-designer 2026-12-18; cto WT1/WT2). Times x f; reach,
 # damage and costs not. `blow` per strike, `every` s between strikes, `first` s from engaging to the first blow,
 # `reach` centre to centre, `stop` where the AI halts short of its foe, `guard` the share of a claw / bite / wing blow
@@ -1256,6 +1259,8 @@ class Village:
 
     def _command(self, v, job):
         """v leaves its hero (and any errand queue) and takes the job until told otherwise."""
+        lead = self.units.get(v.leader) if v.leader is not None else None
+        v.ordered_by = lead.pid if lead is not None else None  # step 11: whose order (the night's lines)
         self._leave_post(v)
         v.leader, v.prev, v.errands, v.errand, v.fsteer = None, None, [], False, None
         v.job = job
@@ -1347,6 +1352,7 @@ class Village:
             v.leader, v.prev = None, None
             v.job = ("gather", node["i"])
             v.ordered_t = self.t  # FN2
+            v.ordered_by = hero.pid  # step 11: whose order (the night's lines)
             self.night_ordered(v)
             v.carry = None if v.carry and v.carry[0] != node["kind"] else v.carry
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
@@ -1362,6 +1368,7 @@ class Village:
             v.leader, v.prev = None, None
             v.job = ("hunt", herd, False)
             v.ordered_t = self.t  # FN2
+            v.ordered_by = hero.pid  # step 11: whose order (the night's lines)
             self.night_ordered(v)
             v.carry = None if v.carry and v.carry[0] != "meat" else v.carry
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
@@ -1479,14 +1486,16 @@ class Village:
 
     def _dusk_followers(self):
         """Dusk start (game-designer 6c): each human player whose followers (building errands included) stand outside
-        every lit pool hears how many, alone (fx `to`, the HUD hint slot). Own units only."""
+        every lit pool hears how many, alone (fx `to`, the HUD hint slot), and (step 11 item 7, `o`) how many of the
+        villagers it sent out with a night order do. Own units only."""
         for pid, uid in self.by_pid.items():
             hero = self.units.get(uid)
             if hero is None or not hero.alive or hero.side != HUMANS or pid in self.bots:
                 continue
             n = sum(1 for v in self.followers(hero) if self.torch_light(v.x, v.y) < self.T_DETECT)
-            if n:
-                self.emit("dark", side=HUMANS, to=pid, n=n)
+            o = self.sent_out_dark(pid)  # step 11 item 7: villagers this player sent out at night, in the dark
+            if n or o:
+                self.emit("dark", side=HUMANS, to=pid, n=n, o=o)
 
     def _burn(self):
         """N4: each torch burns 2 wood a night, each brazier 4, paid at dusk; one that can't be paid stays dark."""
@@ -2174,6 +2183,7 @@ class Village:
             return
         seen = self.seen[HUMANS]
         best = None
+        react = ARCHER_REACT[self.bot_skill] * fang_maps.time_factor(self.speed)
         for uid in seen:
             t = self.units.get(uid)
             if t is None or not t.alive or t.side == HUMANS:
@@ -2181,6 +2191,8 @@ class Village:
             if t.side == WILD and (t.kind != self.CREATURE or t.target is None):
                 continue  # herds are food, not foes; a wild beast only once it attacks (step 8: dens near the herds)
             d = math.hypot(t.x - u.x, t.y - u.y)
+            if t.kind == self.VAMPIRE and self.t - self.hseen_since.get(t.uid, self.t) < react:
+                continue  # step 11: N12 reaction, the draw starts this long after the humans began to see it
             if d <= reach and self.sees(u, t) and (best is None or d < best[0]):
                 best = (d, t)
         if best is None:

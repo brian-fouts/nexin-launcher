@@ -1,0 +1,480 @@
+"""Of Fire and Fang step 11: the vampire bot's night plan, night creatures, contact and the night's lines (the "Steps
+10-11 brief: night" items 3, 4, 6 and 7 in docs/arcade/of-fire-and-fang.md; step 11 as revised 2026-12-20).
+
+Owner 2026-12-20: no Snuff, no Relight. Step 11 adds no verb, no ability tile and no building target: bears and boars
+batter walls and gates only (`batters`, as built). Only bot behaviour changes, plus readable lines for the players.
+
+Vampire bot, each night think, first that applies (fang_vampire `vampire_bot` calls `bot_night_plan` once it has no
+prey to pick off; picking off stays first, as built):
+1. Pick off (as built).
+2. Siege (Normal night >= 2, Hard any night, Easy never), once its prowl is done: its bears / boars go at the wall or
+   gate segment with the fewest archers it remembers within SIEGE_ARCHER_R (a dark-faced one first); it waits in the
+   dark (light < T_DETECT) within SIEGE_WAIT_R of that segment, for any lone human who comes out to fight.
+3. Feint: no contact for FEINT_AFTER_S x f (from nightfall or the last contact): it steps into a rim pool (light
+   0.4-0.5, <= FEINT_IN_M in) where it sees no human within FEINT_CLEAR_M, turns back after FEINT_TURN_S x f lit and
+   is out of the light within FEINT_HOLD_S x f. At least FEINT_GAP_S x f between two, another rim point, at most
+   FEINT_MAX a night.
+4. Prowl (as built) until it has seen half the rim lights or PROWL_DONE_S x f, then on to 2-3.
+
+Fair perception (K1, FV1): the lights are the ones its side remembers (the vampire static: buildings it saw, their
+lit pools), lit-pool sight from SIGHT lit range (50 m); walls from `vknown`; archers and humans from its own K1 store
+(archers remembered <= SIEGE_ARCHER_S x f). `bn_targets` lists them for the leak test.
+
+Contact (the brief's metric): a vampire or its creature strikes a human or a building, or the vampire is seen by a
+human, within the village lit radius + CONTACT_PAD_M. Every vampire's night keeps its first contact time (tests)."""
+import math
+
+from . import fang_maps, fang_sun, fang_village
+from .fang_village import ARCHER_REACT
+from .perception import SECTORS, sector
+
+FEINT_AFTER_S = 60.0  # x f: no contact this long into the night (or since the last one) -> a feint
+FEINT_HOLD_S = 1.5  # x f: lit at most this long (the first arrow lands at 1.93 s)
+FEINT_TURN_S = 0.5  # x the archers' N12 reaction (x f): turns back this long after the light reached it, so it is
+# out of the light (a <= 1 m walk) before an archer starts its draw: a feint costs no blood
+FEINT_GAP_S = 20.0  # x f between two feints
+FEINT_MAX = 4  # a night
+FEINT_CLEAR_M = 8.0  # no human it sees this close to the rim point
+FEINT_IN_M = 2.0  # at most this far into the pool
+FEINT_LIGHT = 0.45  # the rim point's light (inside 0.4-0.5)
+FEINT_OUT_M = 1.5  # the dark stand it steps in from / back to: this far past the pool's edge
+FEINT_SPREAD_M = 8.0  # another rim point: this far from tonight's earlier ones
+FEINT_GO_S = 25.0  # x f: gives a rim point up if it isn't at the stand by then
+FEINT_IN_S = 3.0  # x f: ... or the light hasn't reached it this long after stepping in
+FEINT_ANGLES = 16
+PROWL_DONE_S = 40.0  # x f
+PROWL_RIM_SHARE = 0.5
+SIEGE_NIGHT = {"easy": None, "normal": 2, "hard": 1}  # the first night a bot sieges
+SIEGE_ARCHER_R = 30.0
+SIEGE_ARCHER_S = 60.0  # x f: archers it saw this recently count
+SIEGE_WAIT_R = 15.0
+SIEGE_SPECIES = ("bear", "boar")
+FOLLOW_STEP_M = 1.5  # a bot's creature following at night looks this far ahead for the light it knows
+CONTACT_PAD_M = 8.0
+BOW_CODE = 6  # a soldier's view code with a bow (N17)
+
+
+class BotNight:
+    """Mixin on fang.Game (needs VampireCore, CreatureRules, BotBrains, Village, DuskReturn)."""
+
+    def _botnight_init(self):
+        self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}}  # tonight's lines for the dawn summary
+        self.night_contacts: dict = {}  # (day, vampire uid) -> first contact, seconds into the night (tests)
+
+    # ------------------------------------------------------------------------------------------- clock and state
+    def night_t(self):
+        """Seconds into tonight (0 at nightfall), or None by day / dusk / dawn."""
+        if not self.night():
+            return None
+        return fang_maps.NIGHT_S * self._f() - self.left
+
+    def bn(self, u):
+        """u's state for tonight (a fresh one each night)."""
+        st = getattr(u, "bnight", None)
+        if st is None or st["day"] != self.day:
+            st = u.bnight = {"day": self.day, "last": None, "feints": [], "next": -math.inf, "feint": None,
+                             "pts": [], "rims": set(), "siege": None, "wait": None, "lights": set(), "walls": set(),
+                             "archers": set()}
+        return st
+
+    # ------------------------------------------------------------------------------------------- contact
+    def _contact_r(self):
+        return self.village_lit_r() + CONTACT_PAD_M
+
+    def _near_village(self, x, y):
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        return math.hypot(x - vx, y - vy) <= self._contact_r()
+
+    def note_contact(self, by, x, y):
+        """A strike by `by` (a vampire or its creature) on a human or building at x, y: contact for its vampire."""
+        if not self.night() or by is None:
+            return
+        v = by if by.kind == self.VAMPIRE else self.creature_owner(by) if by.kind == self.CREATURE else None
+        if v is None or not self._near_village(x, y):
+            return
+        self._contact(v)
+
+    def _contact(self, v):
+        nt = self.night_t()
+        if nt is None:
+            return
+        self.bn(v)["last"] = self.t
+        self.night_contacts.setdefault((self.day, v.uid), nt)
+
+    def seen_contact(self, v):
+        """The vampire is seen by a human near the village (the humans' sight pass): contact."""
+        if v.uid in self.seen.get(self.HUMANS_SIDE, ()) and self._near_village(v.x, v.y):
+            self._contact(v)
+
+    # ------------------------------------------------------------------------------------------- what it knows
+    def bn_lights(self):
+        """The lit pools the vampire side remembers (the vampire static: the lights of buildings it saw, live)."""
+        return [lt for lt in self._side_static(self.VAMPIRES_SIDE)[1]["lights"] if lt[3]]
+
+    def _known_light(self, lights, x, y):
+        return max((fang_sun.pool(math.hypot(lx - x, ly - y), r) for lx, ly, r, _ in lights), default=0.0)
+
+    def bn_targets(self, u):
+        """FV1 leak test: what the bot's night plan used (lights, walls, archer uids)."""
+        st = self.bn(u)
+        return {"lights": set(st["lights"]), "walls": set(st["walls"]), "archers": set(st["archers"])}
+
+    # ------------------------------------------------------------------------------------------- the plan
+    def bot_night_plan(self, u, humans, blood):
+        """Step 11 items 2-4 on a vampire bot's night think, once it has no prey. True if it acted."""
+        nt = self.night_t()
+        if nt is None:
+            return False
+        f = self._f()
+        st = self.bn(u)
+        lights = self.bn_lights()
+        see = self.sight_range(self.VAMPIRES_SIDE, lit=True)
+        for lx, ly, r, _ in lights:
+            if math.hypot(lx - u.x, ly - u.y) <= see + r:
+                st["rims"].add((lx, ly))
+        prowled = nt >= PROWL_DONE_S * f or (lights and len(st["rims"]) >= PROWL_RIM_SHARE * len(lights))
+        if st["feint"] is not None:
+            return self._feint_go(u, st)
+        first = SIEGE_NIGHT.get(self.bot_skill)
+        if prowled and first is not None and self.day >= first and self.bot_siege(u, st, lights):
+            return True
+        quiet = self.t - st["last"] if st["last"] is not None else nt
+        if quiet >= FEINT_AFTER_S * f and len(st["feints"]) < FEINT_MAX and self.t >= st["next"]:
+            return self._feint_start(u, st, lights, humans)
+        return False
+
+    # ------------------------------------------------------------------------------------------- 2. siege
+    def _siege_creatures(self, u):
+        return [c for c in self.my_creatures(u.pid) if c.sub in SIEGE_SPECIES]
+
+    def bot_siege(self, u, st, lights):
+        cs = self._siege_creatures(u)
+        if not cs:
+            st["siege"] = None
+            return False
+        bid = st["siege"]
+        if bid is None or bid not in self.vknown or self._known_segment(bid) is None or \
+                not any(c.siege == bid for c in cs) and st["wait"] is not None:
+            bid = self._siege_pick(u, st, lights)  # none yet, or its creatures gave the last one up (broken / gone)
+            st["siege"], st["wait"] = bid, None
+        if bid is None:
+            return False
+        for c in cs:
+            c.siege = bid
+        if st["wait"] is None:
+            st["wait"] = self._siege_wait(u, bid, lights)
+        if st["wait"] is None:
+            return False
+        wx, wy = st["wait"]
+        if math.hypot(wx - u.x, wy - u.y) > 1.5:
+            self._goto(u, wx, wy, layer="o", repath=2.0)
+        else:
+            self._halt(u)
+        return True
+
+    def _siege_pick(self, u, st, lights):
+        """The wall or gate it knows with the fewest archers it remembers within SIEGE_ARCHER_R, a dark-faced one
+        first (its outer face's light from the pools it knows < T_DETECT), then the nearest."""
+        k = self.knowledge(u.pid)
+        since = self.t - SIEGE_ARCHER_S * self._f()
+        archers = [(uid, e) for uid, e in k.seen.items() if e.get("c") == BOW_CODE and e["t"] >= since]
+        mem = self._mem(u)
+        archers += [(uid, e) for uid, e in mem.seen.items() if e.get("c") == BOW_CODE and e["t"] >= since
+                    and uid not in k.seen]
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        st["lights"].update((lx, ly) for lx, ly, _r, _ in lights)
+        best = None
+        for bid in sorted(self.vknown):
+            seg = self._known_segment(bid)
+            if seg is None:
+                continue
+            cx, cy = seg
+            st["walls"].add(bid)
+            near = [uid for uid, e in archers if math.hypot(e["x"] - cx, e["y"] - cy) <= SIEGE_ARCHER_R]
+            st["archers"].update(near)
+            d = math.hypot(cx - vx, cy - vy) or 1.0
+            fx, fy = cx + (cx - vx) / d, cy + (cy - vy) / d  # 1 m out from the wall's middle
+            dark = self._known_light(lights, fx, fy) < self.T_DETECT
+            score = (not dark, len(near), math.hypot(cx - u.x, cy - u.y), bid)
+            if best is None or score < best[0]:
+                best = (score, bid)
+        return best[1] if best else None
+
+    def _known_segment(self, bid):
+        """A wall or gate as the vampire side last saw it (its remembered row): its middle, or None when it was not
+        a standing wall / gate then (or is not remembered)."""
+        snap = self.vrows.get(bid)
+        if snap is None:
+            return None
+        row = snap[0]
+        kind = fang_village.KINDS[row[1]] if 0 <= row[1] < len(fang_village.KINDS) else None
+        if kind not in ("wall", "gate") or not row[11]:
+            return None
+        return (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
+
+    def _siege_wait(self, u, bid, lights):
+        """A dark (known light < T_DETECT), walkable spot within SIEGE_WAIT_R of the segment, outside the village,
+        with a dark way from where it stands; the nearest to it."""
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        bx, by = self._known_segment(bid)
+        out = math.atan2(by - vy, bx - vx)
+        best = None
+        for r in (6.0, 9.0, 12.0, SIEGE_WAIT_R - 1.0):
+            for i in range(-4, 5):
+                a = out + i * math.pi / 12
+                x, y = self._walkable(bx + r * math.cos(a), by + r * math.sin(a))
+                if math.hypot(x - bx, y - by) > SIEGE_WAIT_R or math.hypot(x - vx, y - vy) <= math.hypot(bx - vx, by - vy):
+                    continue
+                if self._known_light(lights, x, y) >= self.T_DETECT:
+                    continue  # the lights it knows (K1), never the real ones
+                if not self._dark_way(u.x, u.y, x, y):
+                    continue
+                d = math.hypot(x - u.x, y - u.y)
+                if best is None or d < best[0]:
+                    best = (d, x, y)
+        return best[1:] if best else None
+
+    def siege_creature(self, c, owner):
+        """Night, a bot's bear / boar sent at a wall or gate (`c.siege`): batter it (walk up first). True if busy."""
+        bid = getattr(c, "siege", None)
+        st = getattr(owner, "bnight", None)
+        if bid is None or st is None or st["day"] != self.day or st["siege"] != bid:
+            c.siege = None
+            return False
+        b = self.buildings.get(bid)
+        if b is None or not b.solid or not self.batters(c, b):
+            c.siege = None
+            return False
+        if c.target is not None:
+            return True
+        if not self.engage(c, None, bid):
+            x = min(max(c.x, b.x0), b.x1)
+            y = min(max(c.y, b.y0), b.y1)
+            self._goto(c, x, y, layer="o", repath=2.0)
+        return True
+
+    # ------------------------------------------------------------------------------------------- 3. feint
+    def _feint_start(self, u, st, lights, humans):
+        """Pick a rim point (light FEINT_LIGHT on the pools it knows, <= FEINT_IN_M in, on the pool's outer side, no
+        human it sees within FEINT_CLEAR_M, FEINT_SPREAD_M from tonight's earlier points) and its dark stand; the one
+        nearest to it with a dark way to the stand."""
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        k = math.sqrt((1.0 - FEINT_LIGHT) / fang_sun.POOL_EDGE)  # pool(d, r) = FEINT_LIGHT at d = k r
+        eyes = self.sight_range(self.HUMANS_SIDE, lit=True)  # a human sees a lit vampire this far (public rule)
+        best = None
+        for lx, ly, r, _ in lights:
+            st["lights"].add((lx, ly))
+            din = max(k * r, r - FEINT_IN_M)
+            out_a = math.atan2(ly - vy, lx - vx)
+            for i in range(FEINT_ANGLES):
+                a = out_a + (i - FEINT_ANGLES // 2) * 2 * math.pi / FEINT_ANGLES
+                if abs(math.remainder(a - out_a, 2 * math.pi)) > math.pi / 2:
+                    continue  # the pool's outer half only: it comes from the dark outside
+                px, py = lx + din * math.cos(a), ly + din * math.sin(a)
+                sx, sy = lx + (r + FEINT_OUT_M) * math.cos(a), ly + (r + FEINT_OUT_M) * math.sin(a)
+                lp = self._known_light(lights, px, py)
+                if not self.T_DETECT <= lp <= 0.5 or self._known_light(lights, sx, sy) >= self.T_DETECT:
+                    continue
+                if not (self._free_nav(px, py, u.side) and self._free_nav(sx, sy, u.side)):
+                    continue
+                near = min((math.hypot(h.x - px, h.y - py) for h in humans), default=math.inf)
+                if near < FEINT_CLEAR_M:
+                    continue
+                if any(math.hypot(qx - px, qy - py) < FEINT_SPREAD_M for qx, qy in st["pts"]):
+                    continue
+                score = (near > eyes, math.hypot(sx - u.x, sy - u.y))  # where a human it sees will see it first
+                if best is not None and score >= best[0]:
+                    continue
+                if not self._dark_way(u.x, u.y, sx, sy):
+                    continue
+                best = (score, (px, py), (sx, sy))
+        if best is None:
+            st["next"] = self.t + FEINT_GAP_S * self._f() / 4  # nowhere now: look again a little later
+            return False
+        _, pt, stand = best
+        st["feint"] = {"stage": "go", "pt": pt, "stand": stand, "t0": self.t, "lit": None, "dmg": 0.0}
+        st["pts"].append(pt)
+        return self._feint_go(u, st)
+
+    def _feint_go(self, u, st):
+        fe = st["feint"]
+        if fe["stage"] != "go":
+            return True  # `feint_step` moves it every tick
+        if self.t - fe["t0"] > FEINT_GO_S * self._f():
+            self._feint_end(u, st, done=False)
+            return False
+        sx, sy = fe["stand"]
+        if math.hypot(sx - u.x, sy - u.y) > 0.8:
+            self._goto(u, sx, sy, layer="o", repath=1.0)
+            return True
+        self._halt(u)
+        fe["stage"], fe["tin"] = "in", self.t
+        return True
+
+    def feint_step(self, u):
+        """Every tick while it steps in or out (not only on its think): straight to the rim point and back, so the time
+        in the light never waits on a think slot. True while it handles u's move."""
+        st = getattr(u, "bnight", None)
+        fe = st["feint"] if st is not None and st["day"] == self.day else None
+        if fe is None or fe["stage"] == "go":
+            return False
+        f = self._f()
+        if not self.night() or u.act is not None or u.target is not None:
+            self._feint_end(u, st, done=False)
+            return False
+        lit = self.torch_light(u.x, u.y) >= self.T_DETECT  # its own light: own-unit truth (the Seen row)
+        if lit and fe["lit"] is None:
+            fe["lit"] = self.t
+        if fe["stage"] == "in":
+            px, py = fe["pt"]
+            turn = FEINT_TURN_S * ARCHER_REACT[self.bot_skill] * f
+            if (fe["lit"] is not None and self.t - fe["lit"] >= turn) or u.hits_taken or \
+                    self.t - fe["tin"] > FEINT_IN_S * f:
+                fe["stage"] = "back"
+            else:
+                self._steer(u, px, py, stop=0.2)  # stands on the rim point until it turns back
+                return True
+        sx, sy = fe["stand"]
+        if not lit and math.hypot(sx - u.x, sy - u.y) <= 0.5:
+            self._feint_end(u, st, done=fe["lit"] is not None)
+            return False
+        self._steer(u, sx, sy)
+        if not lit and fe["lit"] is not None and "out" not in fe:
+            fe["out"] = self.t  # out of the light: the feint's lit time ends here
+        return True
+
+    def _steer(self, u, x, y, stop=0.0):
+        u.path, u.preq, u.dest = [], None, None
+        dx, dy = x - u.x, y - u.y
+        d = math.hypot(dx, dy)
+        go = d > max(stop, 1e-6)
+        u.mx, u.my = (dx / d, dy / d) if go else (0.0, 0.0)
+        if u.state not in (3, 4):
+            u.state = 1 if go else 0
+
+    def night_follow_dark(self, c):
+        """Step 11: a bot's bear / boar following its vampire at night keeps to the dark the coven knows (the
+        vampire side's remembered lights, never the real ones): lit, it steps straight out of the brightest pool;
+        dark, it waits rather than take a step into a pool (archers shoot what stands in the light)."""
+        lights = self.bn_lights()
+        if not lights:
+            return
+        here = self._known_light(lights, c.x, c.y)
+        if here >= fang_sun.T_DETECT:
+            lx, ly, _, _ = max(lights, key=lambda L: fang_sun.pool(math.hypot(L[0] - c.x, L[1] - c.y), L[2]))
+            dx, dy = c.x - lx, c.y - ly
+            d = math.hypot(dx, dy)
+            c.mx, c.my = (dx / d, dy / d) if d > 1e-6 else (1.0, 0.0)
+        elif (c.mx or c.my) and self._known_light(lights, c.x + c.mx * FOLLOW_STEP_M, c.y + c.my * FOLLOW_STEP_M) \
+                >= fang_sun.T_DETECT:
+            c.mx = c.my = 0.0
+
+    def feint_hurt(self, u, dmg):
+        st = getattr(u, "bnight", None)
+        fe = st["feint"] if st is not None and st["day"] == self.day else None
+        if fe is not None and fe["stage"] != "go":
+            fe["dmg"] += dmg
+
+    def feinting(self, u):
+        st = getattr(u, "bnight", None)
+        return st is not None and st["day"] == self.day and st["feint"] is not None
+
+    def feint_cancel(self, u):
+        """Prey to pick off (item 4.1 first): a feint still on its way to the rim is given up."""
+        st = getattr(u, "bnight", None)
+        if st is not None and st["day"] == self.day and st["feint"] is not None and st["feint"]["stage"] == "go":
+            st["feint"] = None
+
+    def _feint_end(self, u, st, done):
+        fe = st["feint"]
+        st["feint"] = None
+        st["next"] = self.t + FEINT_GAP_S * self._f()
+        if done:
+            end = fe.get("out", self.t)
+            st["feints"].append({"lit": fe["lit"], "out": end, "s": end - fe["lit"], "blood": fe["dmg"]})
+        self._halt(u)
+
+    # ------------------------------------------------------------------------------------------- 3. creatures
+    def night_creature_may_join(self, c, tg):
+        """Night: a creature joins its vampire's strike on a human only if that human is lone (no other human within
+        LONE_R, the wolf day rule); never a group. Buildings and beasts as built."""
+        t = self.units.get(tg) if isinstance(tg, int) else None
+        if t is None or t.side != self.HUMANS_SIDE:
+            return True
+        return self.lone(t)
+
+    # ------------------------------------------------------------------------------------------- 7. the night's lines
+    def night_summary_phase(self, was, now):
+        if now == "night" and was != "night":
+            self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}}
+        elif now == "dawn" and was == "night":
+            self._send_night_summary()
+
+    def _sent_to(self, u):
+        """Where a night order sent u, as the line words it: "to the quarry", "to hunt", "out east of the village"."""
+        job = u.job or ("hold",)
+        if job[0] == "gather" and 0 <= job[1] < len(self.nodes):
+            return "to " + {"stone": "the quarry", "wood": "the woods", "water": "the water",
+                            "berries": "the berry bushes"}.get(self.nodes[job[1]]["kind"], "work")
+        if job[0] == "hunt":
+            return "to hunt"
+        return "out " + self.place_name(u.x, u.y)
+
+    def night_note_death(self, u, killer):
+        """A death at night worth a summary line (own side only, at dawn)."""
+        if not self.night():
+            return
+        if u.side == self.HUMANS_SIDE:
+            opens = self._night_times()[0]
+            by = getattr(u, "ordered_by", None)
+            if u.kind in (self.VILLAGER, self.SOLDIER) and by is not None and getattr(u, "ordered_t", -math.inf) >= opens:
+                to = self._sent_to(u)
+                d = self.nsum["sent"].setdefault(by, {})
+                d[to] = d.get(to, 0) + 1
+            elif u.kind == self.HERO and u.pid is not None and killer is not None and \
+                    (killer.kind == self.VAMPIRE or (killer.kind == self.CREATURE and killer.side == self.VAMPIRES_SIDE)) \
+                    and self.torch_light(u.x, u.y) < self.T_DETECT and self.lone(u):
+                self.nsum["chase"].append(f"{self.names.get(u.pid, 'A hero')} was killed chasing the vampire alone")
+        elif u.kind == self.CREATURE and u.side == self.VAMPIRES_SIDE and u.pid is not None:
+            wall = min((b for b in self.buildings.values() if b.kind in ("wall", "gate") and b.bid in self.vknown),
+                       key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y), default=None)
+            vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+            if wall is not None and math.hypot(wall.cx - u.x, wall.cy - u.y) <= SIEGE_WAIT_R:
+                line = f"{u.sub} lost at the {SECTORS[sector(wall.cx - vx, wall.cy - vy)]} wall"
+            else:
+                line = f"{u.sub} lost {self.place_name(u.x, u.y)}"
+            self.nsum["lost"].setdefault(u.pid, []).append(line)
+
+    def night_note_broken(self, b, by):
+        if not self.night() or by is None or by.kind != self.CREATURE or b.kind not in ("wall", "gate"):
+            return
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        self.nsum["broke"].append(f"{by.sub} broke the {SECTORS[sector(b.cx - vx, b.cy - vy)]} {b.kind} at night "
+                                  f"({'stone' if b.stone else 'wood'})")
+
+    def night_summary_lines(self, pid):
+        """The dawn lines for one player: their own side's only."""
+        u = self.units.get(self.by_pid.get(pid))
+        if u is None:
+            return []
+        if u.side == self.VAMPIRES_SIDE:
+            return list(self.nsum["lost"].get(pid, []))
+        out = [f"{n} sent {to} at night {'was' if n == 1 else 'were'} killed"
+               for to, n in sorted(self.nsum["sent"].get(pid, {}).items(), key=lambda kv: (-kv[1], kv[0]))]
+        return out + list(self.nsum["chase"]) + list(self.nsum["broke"])
+
+    def _send_night_summary(self):
+        for pid, uid in self.by_pid.items():
+            u = self.units.get(uid)
+            if pid in self.bots or u is None:
+                continue
+            lines = self.night_summary_lines(pid)
+            if lines:
+                self.emit("nightsum", side=u.side, to=pid, lines=lines[:4])
+
+    def sent_out_dark(self, pid):
+        """Dusk start: this player's night-ordered villagers (not followers) standing outside every lit pool."""
+        opens = self._night_times()[0]
+        return sum(1 for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and v.leader is None
+                   and getattr(v, "ordered_by", None) == pid and getattr(v, "ordered_t", -math.inf) >= opens
+                   and self.torch_light(v.x, v.y) < self.T_DETECT)

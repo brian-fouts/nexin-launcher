@@ -289,6 +289,7 @@ class VampireCore:
         u.act = None
         self.log_death(u, self.units.get(by) if by is not None else None, cause)  # step 9: the results story
         self.note_death(u, self.units.get(by) if by is not None else None, cause, self._kill_ranged)  # the coach
+        self.night_note_death(u, self.units.get(by) if by is not None else None)  # step 11: the night's lines
         if u.kind == self.VAMPIRE:
             self.vdeaths[u.uid] = cause
             return
@@ -1032,10 +1033,12 @@ class VampireCore:
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
                 b.hp -= self.strike_dmg(u) * self.building_mult(u)  # vampires x0.25, bear x1.0, boar x1.5 (N5)
                 self.emit("bhit", b=b.bid, a=u.uid)  # step 8 re-check: the wall shakes (art: a shake only), K1 in fx_visible
+                self.note_contact(u, b.cx, b.cy)  # step 11: the contact metric
                 if u.kind == self.CREATURE:
                     self.on_beast_blow(u)  # N17 Hard bots: the first creature blow on a wall calls for pikes (event)
                 if b.hp <= 0:
                     self.log_broken(b, u)  # step 9: the results story
+                    self.night_note_broken(b, u)  # step 11: the night's lines
                     self.note_broken(b)  # first 10 minutes item 3: the humans' coach
                     self.destroy_building(b.bid)
                     u.target = None
@@ -1104,6 +1107,8 @@ class VampireCore:
             return
         if by is not None and by.kind == self.VAMPIRE:
             self.on_vampire_hit(by, t)
+        if by is not None and t.side == self.HUMANS_SIDE and by.kind in (self.VAMPIRE, self.CREATURE):
+            self.note_contact(by, t.x, t.y)  # step 11: the contact metric
         if t.kind == self.SOLDIER and by is not None and by.kind in (self.VAMPIRE, self.CREATURE):
             dmg *= fang_village.WEAPONS[t.w or "bow"]["guard"]  # N17: a sword takes x0.85 from claws and bites
         if t.kind == self.VAMPIRE and by is not None and by.uid in self.guards and by.w == "sword":
@@ -1114,6 +1119,8 @@ class VampireCore:
             t.act = None  # step 9: a blow breaks a nest burn
         dmg = self.on_hurt(t, by, dmg)  # step 8: nest raids (x0.5, wake), a broken ritual, beasts answer a blow
         t.hp -= dmg
+        if t.kind == self.VAMPIRE:
+            self.feint_hurt(t, dmg)  # step 11: blood lost to a feint (the test reads it; the brief says 0)
         if self.dmg_log is not None and by is not None:  # step 10 B1 (verify8 only)
             self.dmg_log.append((self.t, by.uid, by.kind, getattr(by, "post", None) is not None, t.uid, dmg))
         if ranged and by is not None:
@@ -1380,6 +1387,10 @@ class VampireCore:
         N12 round 2: picks prey it can afford (threat), never two bots on one prey, breaks off when hurt."""
         f = self._f()
         mem = self._mem(u)
+        if self.night():
+            self.seen_contact(u)  # step 11: the contact metric (seen by a human near the village), every tick
+            if self.feint_step(u):
+                return  # step 11: stepping into the rim light and back, every tick (never waits on a think slot)
         if not self.thinks(u):  # cto I3: its own slot
             if u.path and u.dest is not None and (u.act is None or u.act[0] == "drag") and u.target is None:
                 self._goto(u, *u.dest, repath=math.inf, layer="o")  # steers every tick, never re-plans (no overshoot ping-pong)
@@ -1463,6 +1474,8 @@ class VampireCore:
             return  # step 9: walking to / enchanting a creature it sees (step 8 ritual)
         prey = self._bot_prey(u, mem, humans, blood)
         u.prey = prey[1].uid if prey else None
+        if prey is not None:
+            self.feint_cancel(u)  # step 11: picking off comes first
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
                         self.is_body(self.units[b]) and not self.units[b].drained and
                         (blood < ANIMAL_BLOOD or self.body_kind(self.units[b]) != "animal")]
@@ -1481,6 +1494,8 @@ class VampireCore:
                 self._goto(u, e["x"], e["y"], layer="o", repath=2.0)
             return
         u.prey = None
+        if self.bot_night_plan(u, humans, blood):
+            return  # step 11 (fang_botnight): siege with its bears / boars, or a feint at the rim
         # nothing to hunt: prowl the dark ring round the lit village (step 4b; step 5 review, game-designer: from the
         # lit radius out to lit radius + 16 m, all the way round, so it reaches the humans left out in the dark, not
         # only the side toward its nest); each goal walks on round the ring (one way per bot), never into a lit pool

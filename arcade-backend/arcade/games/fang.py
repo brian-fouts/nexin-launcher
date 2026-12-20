@@ -15,6 +15,7 @@ import time
 from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
 from .fang_botday import BotDay
+from .fang_botnight import BotNight
 from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
@@ -216,7 +217,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Village, BaseGame):
+class Game(Teach, BotPlans, BotDay, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -264,6 +265,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
         self.hv_ratio = 1.0  # H / V seats (N2 creature cap), set at begin
         self.static_version = 0
         self.seen = {HUMANS: set(), VAMPIRES: set()}  # uids each side sees (the last sight pass)
+        self.hseen_since: dict = {}  # vampire uid -> t the humans' sight pass began to see it (this sighting)
         # K2 + the owner's fog rule (2026-12-18): "if you can't see something anymore due to fog of war, whatever your
         # local state looks like should represent how it was the last time you saw it. this is true for humans and
         # vamps." Per side: bid -> (its row as that side last saw it, its light then), refreshed on every re-sight;
@@ -286,6 +288,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
         self._night_init()  # step 10: dusk return (fang_night)
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
+        self._botnight_init()  # step 11 (fang_botnight)
         self._plans_init()  # step 9 round 1 (fang_botplan)
         self._teach_init()  # first 10 minutes brief (fang_teach): night-1 cues, the coach
 
@@ -649,6 +652,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
         if now == "dawn" and was == "night":
             self.creatures_dawn()  # step 8 review: after the herds' regrowth (fang_village._dawn), dens refill
         self.village_night(now)
+        self.night_summary_phase(was, now)  # step 11: the night's lines at dawn (own side only)
 
     def _round_posts(self, x, y, nx, ny):
         """A step from x, y to nx, ny that would end inside a torch post's circle slides along it instead (head-on:
@@ -945,6 +949,12 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
         self.seen = seen
         self.private = private
         self.ugrid = grid
+        since = self.hseen_since  # step 11: when the humans began to see each vampire (the archers' N12 reaction)
+        now = [uid for uid in seen[HUMANS] if (x := self.units.get(uid)) is not None and x.kind == VAMPIRE]
+        for uid in [k for k in since if k not in seen[HUMANS]]:
+            del since[uid]
+        for uid in now:
+            since.setdefault(uid, self.t)
         self.sight_no += 1
         if self.sight_no % 5 == 0:  # cto T1: the two sides on different passes
             self._side_sees_buildings(VAMPIRES)
