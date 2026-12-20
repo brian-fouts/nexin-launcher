@@ -248,3 +248,33 @@ def test_food_per_cycle_is_not_lower(s0):
     cap_after = pickers * huddled_work_s((lo + hi) / 2 * fang_maps.WALK_SPEED) / trip * min(fv.CARRY, fv.BERRY_BUSH)
     assert min(supply, cap_after) >= min(supply, cap_before)
     assert fv.ANIMAL_FOOD == 12  # a carcass is one load either way
+
+
+# ------------------------------------------------------------------- first 10 minutes audit item 7 (2026-12-20)
+@pytest.mark.parametrize("h,v", [(1, 1), (6, 6)])
+def test_the_village_centre_and_the_heroes_start_spots_are_lit_the_centre_brightest(h, v):
+    """Audit 7: at night the centre, where the heroes start and stand, read as a dark gap between the ring torches'
+    discs. The hearth torch makes it the brightest spot, every hero start spot a lit spot, and it joins the huddle."""
+    g = big(h, v)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    hearth = [b for b in g.buildings.values() if g.is_hearth(b)]
+    assert len(hearth) == 1 and hearth[0].light is not None
+    centre = g.spot_light(vx, vy)
+    r = fang_maps.enclosure_r(g.s0)
+    ring = [g.spot_light(vx + d * math.cos(a / 8), vy + d * math.sin(a / 8)) for a in range(50) for d in (3, r / 2, r)]
+    assert centre >= 0.99 and centre >= max(ring)
+    for x, y in g.m["spawns"]["heroes"]:
+        assert g.spot_light(x, y) >= fn.LIT_SPOT, (x, y)
+    lit = g.lit_spots()
+    i = g.lights.index(hearth[0].light)
+    assert any(s[4] == i for s in lit.spots)  # the huddle uses it
+
+
+def test_the_bot_ring_plan_ignores_the_hearth():
+    """Audit 7: the hearth is not a ring torch, so a bot village still rebuilds a lost ring torch."""
+    g = big(1, 1)
+    ring = [b for b in g.buildings.values() if b.kind == "torch" and not g.is_hearth(b)]
+    assert len(ring) == fang.starter_torches(g.s0)
+    g.destroy_building(ring[0].bid)
+    it = g._plan_torches(None)
+    assert it is not None and it[1] == "torch"

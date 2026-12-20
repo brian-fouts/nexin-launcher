@@ -383,6 +383,11 @@ class Village:
         for k in range(n):
             a = 2 * math.pi * (k + 0.5) / n
             self.place_building("torch", vx + r * math.cos(a), vy + r * math.sin(a), done=True)
+        # first-10-minutes audit item 7 (2026-12-20): the ring torches stand r = 10 + 0.15 S0 out, past their own 10 m
+        # reach of the centre, so the village centre, where the heroes start and the night huddle gathers, was a dark
+        # gap between the discs. The hearth torch at the centre makes it the brightest spot (a plain torch: it burns
+        # its 2 wood a night and can go out like the others).
+        self.place_building("torch", vx, vy, done=True)
         # villagers: round(S0/4) soldiers, the rest workers, around the storehouse; workers start on water, berries,
         # wood and hunting (round robin) so a village nobody orders still eats (berries alone give 15 food a day at 1v1
         # against 18 needed: N3 hunting gap). The default hunter spares each herd down to its floor (spare_floor) so the herds regrow;
@@ -585,6 +590,10 @@ class Village:
     def _pay(self, cost):
         for k, n in cost.items():
             self.res[k] -= n
+
+    def is_hearth(self, b) -> bool:
+        """The starter hearth torch at the village centre (audit item 7), not one of the ring's."""
+        return b.kind == "torch" and math.hypot(b.cx - self.m["village"]["x"], b.cy - self.m["village"]["y"]) < 1.5
 
     def place_building(self, kind, x, y, along_x=True, done=False, pay=False, hero=None, f=None, owner=None):
         """Put a building (a site, or `done`) on the grid; None past a cap or where it can't stand. `f` (0-3) the

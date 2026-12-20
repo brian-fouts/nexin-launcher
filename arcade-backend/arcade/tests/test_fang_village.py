@@ -97,7 +97,7 @@ def test_villagers_soldiers_stock_and_cap_scale_with_the_seats(h, v):
     assert all(u.job and u.job[0] in ("gather", "hunt") for u in villagers(g, fang.VILLAGER))
     assert any(u.job[0] == "hunt" for u in villagers(g, fang.VILLAGER))
     assert all(u.job and u.job[0] == "hold" for u in villagers(g, fang.SOLDIER))
-    assert g.storehouses() and sum(1 for b in g.buildings.values() if b.kind == "torch") == fang.starter_torches(g.s0)
+    assert g.storehouses() and sum(1 for b in g.buildings.values() if b.kind == "torch") == fang.starter_torches(g.s0) + 1  # + the hearth
 
 
 def test_a_carry_state_always_has_a_load_and_never_walks_in_place():

@@ -318,7 +318,7 @@ class BotPlans:
     def _plan_torches(self, u):
         from .fang import starter_torches
         want = starter_torches(self.s0)
-        torches = [b for b in self.buildings.values() if b.kind == "torch"]
+        torches = [b for b in self.buildings.values() if b.kind == "torch" and not self.is_hearth(b)]  # the ring's
         if len(torches) >= want:
             return None
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
