@@ -40,7 +40,7 @@ output "ecr_ci_secret_access_key" {
 }
 
 # Epidemic Sound files (licensed, not for a public repo) for the CircleCI frontend builds: a FROM-scratch image per
-# content hash (scripts/private-sfx.sh push); private-sfx.lock in git names the one builds use. Tiny (<1 MB each).
+# content hash (scripts/private-sfx.sh push); private-sfx.ref in git names the one builds use. Tiny (<1 MB each).
 resource "aws_ecr_repository" "private_sfx" {
   name                 = "nexin/private-sfx"
   image_tag_mutability = "IMMUTABLE"
