@@ -39,8 +39,9 @@ describe('fang bite stain', () => {
       expect(e.normals.length).toBe(e.positions.length)
       expect((e.rows - 1) * (e.cols - 1) * 2).toBeLessThanOrEqual(40)
       expect(e.bite.length).toBe(3)
-      // the bite within 25 cm of the neck bone (a deer's sits at the base of its long neck); the strip within 50 cm (it runs down to the collar and ground)
-      expect(Math.hypot(...e.bite) * e.metresPerUnit).toBeLessThan(0.25)
+      // the bite within 25 cm of the neck bone (a deer's within 50 cm: its throat near the head, on the low end of a long
+      // neck bowed to the ground, where his snout reaches); the strip within 50 cm (it runs down to the collar and ground)
+      expect(Math.hypot(...e.bite) * e.metresPerUnit, v).toBeLessThan(/deer/.test(v) ? 0.5 : 0.25)
       for (let i = 0; i < e.positions.length; i += 3) expect(Math.hypot(...e.positions.slice(i, i + 3)) * e.metresPerUnit).toBeLessThan(0.5)
       for (let i = 0; i < e.normals.length; i += 3) expect(Math.hypot(...e.normals.slice(i, i + 3))).toBeCloseTo(1, 2)
     }
