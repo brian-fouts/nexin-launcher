@@ -4931,3 +4931,8 @@ they are alone, drag them into the trees (H) and feed (F)" under the same condit
 The name and place come from the server (`fang_teach._name_prey`: fx "named" to the player vampire, once per
 villager its side sees by day on day 1; the report's own place words, which carry their preposition: "east of the
 village", "near the Hollow", so no extra "at"). Drag and cover stay night-only; day feed as built.
+
+### Hint slot fix: sightings refresh in place, refusals stay readable (game-dev, 2026-12-20, verifier)
+A creature seen again (fx `report`, now with the creature's id `u`) updates its line in place: same timer, no re-post,
+"just now" instead of "0 s ago". A reply or refusal ("Can't build there: Blocked") holds its full 4 s against danger
+and knowledge lines and over the waiting prompt it answers; only a newer command prompt takes the slot from it.

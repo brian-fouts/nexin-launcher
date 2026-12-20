@@ -149,6 +149,7 @@ def test_a_townspersons_sighting_reaches_a_player_only_as_a_report_after_its_wal
     assert got is not None and first_in is not None and 0 <= got - first_in <= perception.SLICES
     rep = next(e for e in g.fx if e.get("k") == "report")
     assert "x" not in rep and "y" not in rep and rep["kind"] == fang.VAMPIRE and rep["ago"] >= 1
+    assert rep["u"] == vamp.uid  # the creature (already in the player's "k" rows): the client refreshes its line in place
     k = g.view("h0")["k"]
     assert [r[0] for r in k] == [vamp.uid] and math.hypot(k[0][2] - spot[0], k[0][3] - spot[1]) < 3
 
