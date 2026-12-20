@@ -372,6 +372,32 @@ def test_a_siege_with_no_dark_wait_spot_looks_again_only_after_the_retry_delay(m
     assert all(b - a >= gap - 1e-9 for a, b in zip(calls, calls[1:]))
 
 
+@pytest.mark.sim
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_a_bot_vampire_never_stands_2_s_in_the_light_on_nights_1_and_2(seed):
+    # fix round 1 (verifier): a late feint left it on the rim and the dawn walk home went straight through the lit
+    # village (seed 2 night 1: blood 86 -> 38), and a dusk prowl goal kept its way after the lights came on. 76bddda5
+    # had lit runs >= 2 s on seeds 1, 2, 3, 4 and 6; the feints themselves stay under 1.5 s.
+    g = fang.Game({"speed": "normal", "bot_skill": "normal"}, random.Random(seed))
+    g.seat("h0", "Ada", fang.HUMANS)
+    g.add_bot(fang.VAMPIRES)
+    g.begin()
+    f = F(g.speed)
+    end = (CYCLE + fang_maps.DAY_S + fang_maps.NIGHT_S + 5) * f
+    v = next(u for u in g.units.values() if u.kind == fang.VAMPIRE)
+    runs, r = [], 0.0
+    while g.t < end:
+        g.step(0.05)
+        if g.night() and v.alive and g.light_level(v.x, v.y) >= fang.T_DETECT:
+            r += 0.05
+        else:
+            if r >= 2.0:
+                runs.append((g.day, round(g.t), round(r, 1)))
+            r = 0.0
+    assert v.alive
+    assert runs == []
+
+
 def test_a_bot_creature_following_at_night_stops_short_of_a_pool_its_side_knows():
     g = bots(1, 1)
     nightfall(g, 1)

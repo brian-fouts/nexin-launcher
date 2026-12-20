@@ -4519,6 +4519,15 @@ No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is
   audience; every client takes that arrow out of the body and sticks it in the ground at the aim spot (before, the
   vampire's own view showed it trailing up to 5 m beside its body). A siege with no dark wait spot looks again after
   5 s x f, not on every think.
+- **Fix round 1, the walk home** (verifier: a late feint at 190-215 s left the bot on the rim and its dawn walk went
+  straight through the lit village, seed 2 night 1 blood 86 -> 38; 7 lit runs >= 2 s in 12 nights vs 2 before step
+  11): no feint starts unless the night left covers the walk-home reserve (1.3 x the longest way home + 10 s) + 20 s x
+  f; from inside the ring the way home first goes straight out on its own bearing, then round in the dark (before,
+  its first leg was never dark, so it fell back to the straight line); a prowl goal picked at dusk before the lights
+  came on is dropped once its way crosses a pool. Seeds 1-6, nights 1-2: 0 lit runs >= 2 s (test).
+- **No siege in play by night 2** (verifier, 6 seeds): not the unlock (bear and boar are tier 1); every bot saw a boar
+  on night 1 (12-16 m, blood 0.91) but the step 5 gate (`FIGHT_BACK_BLOOD` 0.75 after the 25 cost) needs 104 of 105
+  blood at L3, so a bot almost never enchants a bear or boar. A pacing question for the game designer, unchanged here.
 
 Numbers (`test_fang_night11.py`):
 - Done means 6: 1v1 Normal seeds 1-3 nights 1-2: first contact 61.7-63.6 s (target <= 120 s), 3 feints a night,
