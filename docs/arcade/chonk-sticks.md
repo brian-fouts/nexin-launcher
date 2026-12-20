@@ -3149,6 +3149,13 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
    - The one-time tip `HOOK_TIP_TEXT` ("Hooked? Your hook still works: throw it!") becomes "Hooked? Hook them back:
      you'll both be pulled to the middle." (chonk.py, `chonkRiverLogic.test.ts` fixture, its server test).
    - Done means: in a 1v1 test match, hooking the enemy who hooks you pulls you together to the middle.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `chonk.py`: `_pair` / `_pair_step` / `_pair_end` / `_unpair` /
+     `_pair_cut` / `_break_loop`, `pair_of`, `pair_chain` (M6 slice, also `chain_pts` for a paired hook); a pair moves
+     once per `_hooks` pass (`_hpass`), `pair_guard` counts M3 guard ends. A hit on a dragged chonk is still a
+     headshot/save first (so a hit on my dragger while my teammate drags it is a headshot, not a pair). Shared
+     `tests/chonk_checks.py::carriers_ok`; tests in `test_chonk_fbe35e.py` (soak listed in `sim_tests.txt`).
+     Recording: `record.py pair` (throw-back after the catch) and `pair2x` (A's hook 2x: a throw-back can't catch up,
+     so B's hook is already out, off the top edge).
 2. **Brief: cycle, economy, Bloodletter** (game-designer, -). Math only (minutes, no simulation).
    - Cycle: re-run the economy/parity model (`test_chonk_economy.py` `throw_cycle`) with cycle = HOOK_CD + round trip.
      Pick HOOK_CD (2.6 or lower) and gold changes (more gold, never less) so gold/min at L0, L10, L20 is >= today's

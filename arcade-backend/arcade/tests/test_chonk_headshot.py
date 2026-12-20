@@ -6,6 +6,7 @@ import random
 import pytest
 
 from arcade.games import chonk as ch
+from arcade.tests.chonk_checks import carriers_ok
 
 DT = 1 / 30
 
@@ -53,14 +54,6 @@ def drag(g, o1, o2, v, others=()):
 
 def kinds(g):
     return [e["k"] for e in g.fx]
-
-
-def carriers_ok(g):
-    """C28: no chonk is the cargo of two hooks and dragged_by matches its carrier's owner."""
-    for c in g.chonks.values():
-        carry = [h for h in g.hooks if h["cargo"] == c.pid]
-        assert len(carry) <= 1, c.pid
-        assert c.dragged_by == (carry[0]["o"] if carry else None), c.pid
 
 
 def test_classic_enemy_drags_teammate_hooks_is_headshot():

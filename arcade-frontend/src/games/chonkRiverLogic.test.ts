@@ -5,7 +5,7 @@ import { denyTipLine, hookTipLine, riverSnacks, snacksOf, teamKillLine } from ".
 
 describe("D2: the hooktip event goes into the HUD log as a teach line", () => {
   it("mine: its text; someone else's or empty: nothing", () => {
-    const e = { k: "hooktip", to: "p1", text: "Hooked? Your hook still works: throw it!" };
+    const e = { k: "hooktip", to: "p1", text: "Hooked? Hook them back: you'll both be pulled to the middle." }; // e35ee13e
     expect(hookTipLine(e, "p1")).toBe(e.text);
     expect(hookTipLine(e, "p2")).toBeNull();
     expect(hookTipLine({ to: "p1" }, "p1")).toBeNull();

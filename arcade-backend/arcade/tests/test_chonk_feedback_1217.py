@@ -1,6 +1,6 @@
 """Chonk Sticks feedback 2026-12-17 step 4 (docs/feedback-2026-12-17.md D2, D3, D8; tech K1, K2, K3).
 D2: a dragged chonk throws when its hook is ready, from where it is dragged; a one-time HUD log line says so.
-K1: its hook hitting its own dragger is a normal hit, no second drag; drags never form a cycle.
+K1: drags never form a cycle (e35ee13e: its hook hitting its own dragger hooks it: a flagged mutual pair).
 D3/K2: one kill-credit function; a team-kill is the victim's death only; an enemy dragged by your teammate and
 headshot by you is a full kill; sum of kills = enemy deaths.
 D8: river snacks float one way with the current at 45 u/s, through everything, gone past the edge; since feedback
@@ -11,6 +11,7 @@ import random
 import pytest
 
 from arcade.games import chonk as ch
+from arcade.tests.chonk_checks import carriers_ok
 
 DT = 1 / 30
 LANE = ch.MID + 150  # a vertical lane in the river clear of the fountain
@@ -34,15 +35,6 @@ def teams(g):
 def hook(o, x, y, vx=0.0, vy=1.0, back=False, cargo=None, hid=1):
     return {"id": hid, "o": o.pid, "x": x, "y": y, "vx": vx, "vy": vy, "out": 0.0, "range": o.hook_range,
             "sp": o.hook_speed, "r": o.hook_r, "back": back, "cargo": cargo, "bounced": False, "dbl": False}
-
-
-def carriers_ok(g):
-    """C28: no chonk is the cargo of two hooks and dragged_by matches its carrier's owner; K1: no drag cycle."""
-    for c in g.chonks.values():
-        carry = [h for h in g.hooks if h["cargo"] == c.pid]
-        assert len(carry) <= 1, c.pid
-        assert c.dragged_by == (carry[0]["o"] if carry else None), c.pid
-        assert c.pid not in g.draggers(c), c.pid
 
 
 def kinds(g):
@@ -90,16 +82,18 @@ def test_a_dragged_chonk_on_cooldown_does_not_throw():
 
 
 # ================================================================== K1: own dragger, chains
-def test_hook_on_own_dragger_is_a_normal_hit_no_second_drag():
+def test_hook_on_own_dragger_hooks_it_back_as_a_mutual_pair():
+    """e35ee13e (replaces K1's plain hit): my hook on the enemy dragging me hooks them: both on the hook (a flagged
+    pair), the catch's damage as for any catch; the full pair rules are in test_chonk_fbe35e.py."""
     g = game()
     (a, _), (c, _) = teams(g)
     h1, h2 = dragged_with_hook_at_dragger(g, a, c)
     hp = a.hp
     g._hooks(DT)
-    assert a.alive and a.hp == pytest.approx(hp - g.hit_damage(ch.HOOK_DMG, c, a))
-    assert "hit" in kinds(g)
-    assert a.dragged_by is None and h2["cargo"] is None and h2["back"]
-    assert h1["cargo"] == c.pid and c.dragged_by == a.pid  # the first drag goes on
+    assert a.alive and a.hp < hp and "chomp" in kinds(g)
+    assert h2["cargo"] == a.pid and a.dragged_by == c.pid
+    assert h1["cargo"] == c.pid and c.dragged_by == a.pid
+    assert h1["mate"] == h2["id"] and h2["mate"] == h1["id"]
     carriers_ok(g)
 
 
@@ -127,9 +121,10 @@ def test_three_chonk_chain_a_drags_b_b_hooks_c():
     assert c.dragged_by == b.pid and b.dragged_by == a.pid
     assert g.draggers(c) == {b.pid, a.pid}
     carriers_ok(g)
-    # C (dragged by B, dragged by A) throws back up the chain: at B, its own dragger = a normal hit, no drag (its hook
-    # starts beside B: from C's spot the fountain is in the way)
-    hp, hits = b.hp, 0
+    # C (dragged by B, dragged by A) throws back up the chain: at B, its own dragger, which A (C's teammate) drags:
+    # e35ee13e: every hit hooks, and a hit on a dragged enemy is a headshot (its hook starts beside B: from C's spot
+    # the fountain is in the way)
+    heads = 0
     g.hooks.append(hook(c, b.x - (b.r + c.hook_r + 6), b.y, vx=(b.x - c.x), vy=(b.y - c.y), hid=3))
     h3 = g.hooks[-1]
     m = math.hypot(h3["vx"], h3["vy"])
@@ -140,12 +135,12 @@ def test_three_chonk_chain_a_drags_b_b_hooks_c():
         carriers_ok(g)
         for x in g.chonks.values():
             assert math.isfinite(x.x) and math.isfinite(x.y)
-        hits += kinds(g).count("hit")
+        heads += kinds(g).count("headshot")
         assert "chomp" not in kinds(g)  # fb 2026-12-19 (b) step 12: nothing at the drop (A's drag of B had no catch here)
         g.fx.clear()
         if not g.hooks:
             break
-    assert hits == 1 and b.hp == pytest.approx(hp - g.hit_damage(ch.HOOK_DMG, c, b))  # the plain hit, no drag
+    assert heads == 1 and not b.alive and c.dragged_by is None  # B's hook let C go when B died
     assert not g.hooks  # every drag lands: the chain ends
 
 
@@ -156,12 +151,14 @@ def test_draggers_walks_the_chain():
     assert g.draggers(d) == {a.pid, b.pid, c.pid} and g.draggers(a) == set()
 
 
-def test_backhook_never_catches_my_own_dragger():
+def test_backhook_catches_my_own_enemy_dragger():
+    """e35ee13e (replaces "never catches my own dragger"): an empty Backhook return that touches the enemy dragging
+    its thrower catches it: a mutual pair (test_chonk_fbe35e.py)."""
     g = game()
     (a, _), (c, _) = teams(g)
     a.x, a.y, c.x, c.y = LANE, 590.0, LANE, 300.0
     c.dragged_by = a.pid
-    assert g._backhook_hit(hook(c, LANE, 500.0), c, LANE, 500.0, LANE, 600.0) is None
+    assert g._backhook_hit(hook(c, LANE, 500.0), c, LANE, 500.0, LANE, 600.0)[1] is a
 
 
 # ================================================================== K2 / D3: kill credit
@@ -221,7 +218,6 @@ def test_every_path_credits_once(how):
     assert c.deaths == 1 and a.kills == 1
 
 
-
 # ================================================================== D2 [GD6]: the one-time HUD log line
 def test_hook_tip_once_when_dragged_by_an_enemy_with_hook_ready():
     g = game()
@@ -232,7 +228,7 @@ def test_hook_tip_once_when_dragged_by_an_enemy_with_hook_ready():
     g.fx.clear()
     g._hook_tips()
     tips = [e for e in g.fx if e["k"] == "hooktip"]
-    assert tips == [{"k": "hooktip", "to": c.pid, "text": "Hooked? Your hook still works: throw it!"}]
+    assert tips == [{"k": "hooktip", "to": c.pid, "text": ch.HOOK_TIP_TEXT}]
     g.fx.clear()
     g._hook_tips()
     assert not [e for e in g.fx if e["k"] == "hooktip"]  # once a match
