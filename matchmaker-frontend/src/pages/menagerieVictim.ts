@@ -21,7 +21,7 @@ import { clearShift, GRAB, heldAt, VictimShow } from './menagerieVictimLogic'
 import { smooth, type XZ } from './menagerieRootPin'
 import { FIT_MAX_CORE, fitDragPose, fitFromBake, type DragFit, type FitBake } from './menagerieDragFit'
 import FITS from './menagerieDragFit.json'
-import { DRAG, dragPose, dragQuat, easeAngle, handAnchor as gripAt, handBones, solvePitch, stepLift, yawOfDir, type DragPose, type Hands } from './fangDragMath'
+import { DRAG, dragPose, dragQuat, easeAngle, easeGrip, handAnchor as gripAt, handBones, solvePitch, yawOfDir, type DragPose, type Hands } from './fangDragMath'
 
 /** What VictimRig.load reads models with (GLTFLoader; a stub in tests). */
 export type VictimLoader = { loadAsync(url: string): Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] }> }
@@ -339,7 +339,7 @@ export class VictimRig {
   private prof = new Float32Array([0, 0, 0.04, 0])
   /** The drag as the game draws it: the feet yaw (eased after his facing), the pitch, the pulls' phase, and whether he
    *  walks (hide-drag: full pulls) or holds (a third). Kept from Drag body through Drag hold and the let-go. */
-  private follow = { yaw: NaN, pitch: 0, phase: 0, moving: false }
+  private follow = { yaw: NaN, pitch: 0, grip: V(), gripMid: V(), grip0: true, frame: new THREE.Matrix4() }
   private held = false
   /** Where the dragged pose lay when last held (its footprint's centre on the ground, and its feet direction): the
    *  lying body takes its place there when the hands let go (G6: the swap moves the body at most 10 cm). */
@@ -778,7 +778,7 @@ export class VictimRig {
     if (button === GRAB && k === 'drag' && (was === 'drop' || was === 'feed') && this.placed && !this.held && this.lyingGrip()) {
       this.grabbing = true
       this.t = 0; this.len = len; this.grabAt = Math.max(0, len - RELEASE_S.drop)
-      this.follow.yaw = NaN; this.follow.phase = 0; this.follow.moving = false
+      this.follow.yaw = NaN; this.follow.grip0 = true
       this.armsEase(0, 1, ARMS_UP_S, Math.max(0, this.grabAt - ARMS_UP_S))
       this.stain.visible = false
       return
@@ -811,8 +811,7 @@ export class VictimRig {
     if (!(wasHeld && (k === 'drag' || k === 'drop' || k === 'cover')) && !(k === 'cover' && (was === 'feed' || was === 'drop'))) this.freshBody()
     if (k === 'feed' && button !== RISE) this.rollIn(this.kneeling)
     // Drag body -> Drag hold -> Drop body: one drag, its trailing state carried on (no snap of the feet at a change)
-    if (!(wasHeld && (k === 'drag' || k === 'drop' || k === 'cover'))) { this.follow.yaw = NaN; this.follow.phase = 0; this.hasLetGo = false }
-    this.follow.moving = button === 'hide-drag'
+    if (!(wasHeld && (k === 'drag' || k === 'drop' || k === 'cover'))) { this.follow.yaw = NaN; this.follow.grip0 = true; this.hasLetGo = false }
     this.placed = false
     this.contact = k === 'feed' || k === 'cover' ? (actor && clip ? contactOf(actor, clip, k) : null) : null
   }
@@ -962,7 +961,7 @@ export class VictimRig {
     this.body.visible = !this.held && (kind !== 'drag' || this.grabbing) // no dragged pose: nothing in the hands
     this.swapStep(dt)
     if (this.held) {
-      this.dragAt(this.hands ? gripAt(this.hands, g) : g.copy(hands), fwd, ground, dt)
+      this.dragAt(this.easedGrip(this.hands ? gripAt(this.hands, g) : g.copy(hands), actor, kind !== 'drag', dt), fwd, ground, dt)
       this.stain.visible = false
       this.rollStep(dt)
       this.blendStep()
@@ -1044,15 +1043,24 @@ export class VictimRig {
   }
 
   /**
-   * The dragged pose as the game draws it (fangDrag.ts DragView.draw, same maths): the grip at the hand anchor `at`,
-   * lifted a little on each pull; the feet direction easing after his facing (it lags on a corner, then falls in
+   * The dragged pose as the game draws it (fangDrag.ts DragView.draw, same maths): the grip at the (eased) hand
+   * anchor `at`; the feet direction easing after his facing (it lags on a corner, then falls in
    * behind); pitched about the grip so its far end rests on the ground. Scratch only.
    */
+  /** The grip as the game eases it (fangDrag.ts DragView.draw, easeGrip; feedback 2026-12-20: pinned to hide-drag's
+   *  palm surge the body bounced once a loop): `at` (world, the palms) eased in his frame, back into `at`. */
+  private easedGrip(at: THREE.Vector3, actor: THREE.Object3D, letGo: boolean, dt: number): THREE.Vector3 {
+    const f = this.follow, inv = f.frame.copy(actor.matrixWorld).invert()
+    at.applyMatrix4(inv)
+    if (f.grip0) { f.grip.copy(at); f.gripMid.copy(at); f.grip0 = false }
+    else easeGrip(f.grip, f.gripMid, at, dt, letGo ? DRAG.gripTauLetGo : DRAG.gripTau)
+    return at.copy(f.grip).applyMatrix4(actor.matrixWorld)
+  }
+
   private dragAt(at: THREE.Vector3, fwd: THREE.Vector3, ground: number, dt: number) {
     const f = this.follow, pose = this.dragMeasure!
     f.yaw = easeAngle(f.yaw, yawOfDir(fwd.x, fwd.z), dt, DRAG.yawTau)
-    f.phase = (f.phase + (f.moving ? dt / DRAG.loop : dt / 2.4)) % 1
-    let y = at.y + stepLift(f.phase, f.moving)
+    let y = at.y
     f.pitch = solvePitch(y, pose, ground)
     // the far end rests on the ground (the pitch); when the hands come lower than the body can lie (the grab, the
     // let-go), the grip stays above them rather than the body going under, and the pitch is solved again for the

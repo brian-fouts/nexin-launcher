@@ -4,17 +4,18 @@
 // InstancedMesh per kind (and one on the drained look), drawn at the vampire's hand anchor (the palms' midpoint). Its
 // far end rests on the ground (one height sample a frame), so it pitches with the hands' tug and the terrain; on a
 // cover or a drop it stays in the hands until the let-go (RELEASE_S), then the lying body takes its place.
-// Feature-detected: until a kind's drag pose is served, that kind's body is drawn as before (the lying body at the
+// The grip follows the palms through easeGrip in the vampire's frame (feedback 2026-12-20: pinned to hide-drag's palm
+// surge the body bounced once a loop). Feature-detected: until a kind's drag pose is served, that kind's body is drawn as before (the lying body at the
 // server's grip point). No per-frame allocation (CA7): scratch vectors, records made once per drag.
 import * as THREE from "three";
 import { KIND, STATE, isDrained } from "./fangLogic";
 import { biteGeometry, biteStain, drainedMaterial, setBite, type BiteEntry } from "../art/fangBodies";
 import BITES from "../art/fangBiteStain.json";
 import DRAG_BITE from "../art/fangDragBite.json";
-import { DRAG, dragMatrix, dragPose, easeAngle, feetYaw, solvePitch, stepLift, type DragPose } from "../art/fangDragMath";
+import { DRAG, dragMatrix, dragPose, easeAngle, easeGrip, feetYaw, solvePitch, type DragPose } from "../art/fangDragMath";
 
 // the anchor maths are shared with the Menagerie (../art/fangDragMath.ts, a copy of matchmaker-frontend's)
-export { DRAG, DRAG_SPEED, DRAG_TURN_DPS, dragMatrix, dragPose, easeAngle, feetYaw, solvePitch, stepLift, yawOfDir, handBones, handAnchor, type DragPose, type Hands } from "../art/fangDragMath";
+export { DRAG, DRAG_SPEED, DRAG_TURN_DPS, dragMatrix, dragPose, easeAngle, easeGrip, feetYaw, solvePitch, yawOfDir, handBones, handAnchor, type DragPose, type Hands } from "../art/fangDragMath";
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export type DragId = "worker" | "girl" | "soldier" | "hero" | "hind" | "stag";
@@ -56,14 +57,16 @@ export interface DragRec {
   body: number; v: number; id: DragId;
   /** the view's drag speed (m/s), the vampire's last facing and its smoothed turn rate (deg/s) */
   speed: number; va: number; turn: number;
-  /** the drawn feet yaw (eased), the step phase (loops), the clip and rate the vampire plays */
-  yaw: number; phase: number; clip: string; rate: number;
+  /** the drawn feet yaw (eased), the clip and rate the vampire plays */
+  yaw: number; clip: string; rate: number;
   /** -1 while held; else seconds to the let-go (cover: hide-cover plays; drop: hide-release) */
   release: number; cover: boolean; seen: boolean; done: boolean;
   /** where the pose was last drawn: the grip (scene) and its footprint centre / feet yaw (the lying body's target) */
   at: THREE.Vector3; cx: number; cz: number; drawn: boolean;
   /** last frame's pitch: where the far end reaches this frame (its ground sample) */
   pitch: number;
+  /** the eased grip in the vampire's frame (easeGrip: drawn, and its first stage); grip0: no anchor eased yet */
+  grip: THREE.Vector3; gripMid: THREE.Vector3; grip0: boolean;
 }
 
 /** 12.7: each drag pose's victim model (its bite strip in fangBiteStain.json). */
@@ -87,7 +90,7 @@ interface Kit { pose: DragPose; mesh: THREE.InstancedMesh; drained: THREE.Instan
 export const DRAG_CAP = 8;
 
 type Row = { uid: number; kind: number; state: number; x: number; y: number; a: number };
-const _m = new THREE.Matrix4(), _c = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _c = new THREE.Vector3(), _f = new THREE.Matrix4(), _fi = new THREE.Matrix4();
 
 /** The dragged bodies: loads the poses, tracks each drag from the view's dr list to the let-go, draws the instances. */
 export class DragView {
@@ -157,7 +160,7 @@ export class DragView {
       if (!r) {
         const row = find(units, b), id = row ? dragId(row.kind, row.uid) : null;
         if (!id || !this.ready(id)) continue; // not drawable yet: the old way
-        r = { body: b, v, id, speed: 0, va: NaN, turn: 0, yaw: NaN, phase: 0, clip: "hide-drag-hold", rate: 1, release: -1, cover: false, seen: false, done: false, at: new THREE.Vector3(), cx: 0, cz: 0, drawn: false, pitch: 0 };
+        r = { body: b, v, id, speed: 0, va: NaN, turn: 0, yaw: NaN, clip: "hide-drag-hold", rate: 1, release: -1, cover: false, seen: false, done: false, at: new THREE.Vector3(), cx: 0, cz: 0, drawn: false, pitch: 0, grip: new THREE.Vector3(), gripMid: new THREE.Vector3(), grip0: true };
         this.recs.set(b, r);
       }
       r.v = v; r.speed = (e[2] ?? 0) / 10; r.seen = true; r.release = -1; r.done = false;
@@ -204,9 +207,10 @@ export class DragView {
     return this.out;
   }
 
-  /** Frame end (every mixer updated): each held body at its vampire's hand anchor (`anchor` fills it; false: the
-   *  vampire isn't drawn, the body row's grip point is used), pitched onto the ground. True if anything is drawn. */
-  draw(units: readonly Row[], dt: number, anchor: (v: number, out: THREE.Vector3) => boolean): boolean {
+  /** Frame end (every mixer updated): each held body at its vampire's hand anchor (`anchor` fills it, world, and
+   *  `frame` with the vampire's world matrix, identity if left; false: the vampire isn't drawn, the body row's grip
+   *  point is used), eased in the vampire's frame (easeGrip), pitched onto the ground. True if anything is drawn. */
+  draw(units: readonly Row[], dt: number, anchor: (v: number, out: THREE.Vector3, frame: THREE.Matrix4) => boolean): boolean {
     for (const k of this.kits.values()) if (typeof k !== "string") {
       k.mesh.count = 0; k.drained.count = 0; k.mesh.visible = false; k.drained.visible = false;
       if (k.stain) { k.stain.count = 0; k.stain.visible = false; }
@@ -217,18 +221,22 @@ export class DragView {
       const k = this.kits.get(r.id);
       if (!k || typeof k === "string") continue;
       const row = find(units, r.body);
-      if (!anchor(r.v, r.at)) {
+      if (anchor(r.v, r.at, _f.identity())) {
+        r.at.applyMatrix4(_fi.copy(_f).invert()); // the palms in the vampire's frame: his walk and turn never lag
+        if (r.grip0) { r.grip.copy(r.at); r.gripMid.copy(r.at); r.grip0 = false; }
+        else easeGrip(r.grip, r.gripMid, r.at, dt, r.release < 0 ? DRAG.gripTau : DRAG.gripTauLetGo);
+        r.at.copy(r.grip).applyMatrix4(_f);
+      } else {
+        r.grip0 = true;
         if (!row) continue;
         r.at.set(row.x, this.ground(row.x, row.y) + k.pose.grip, -row.y);
       }
       if (row) r.yaw = easeAngle(r.yaw, feetYaw(row.a), dt, DRAG.yawTau);
       if (!Number.isFinite(r.yaw)) continue;
-      const moving = r.release < 0 && r.rate > 0 && (r.clip === "hide-drag");
-      r.phase = (r.phase + (moving ? dt * r.rate / DRAG.loop : dt / 2.4)) % 1;
       const fx = Math.cos(r.yaw), fz = -Math.sin(r.yaw);
       const reach = k.pose.contactX * Math.cos(r.pitch) + k.pose.grip * Math.sin(r.pitch); // the far end, as last pitched
       const gx = r.at.x + fx * reach, gz = r.at.z + fz * reach;
-      _c.copy(r.at).setY(r.at.y + stepLift(r.phase, moving));
+      _c.copy(r.at);
       const pitch = r.pitch = solvePitch(_c.y, k.pose, this.ground(gx, -gz)); // G5: one height sample per body
       const im = row && isDrained(row.state) ? k.drained : k.mesh;
       if (im.count >= DRAG_CAP) continue;

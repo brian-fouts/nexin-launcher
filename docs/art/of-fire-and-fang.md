@@ -6788,3 +6788,38 @@ film in `art-work/fang/night-r2/load-film/`.
   third of night-forest). 1.4 says no screen region under 0.04. Give the crown tops a moonlit value (cool, 0.05-0.08)
   from the moon, not a glow. The bench's heading parameter gives the same frame at every heading, so the
   heading check waits for the hero model.
+
+### 20 round 3: moonlit crown tops (work/fang-moon-crowns 6423e1c2, renders moon-crowns-r1): PASS, k = 1.7
+
+- The crowns beside the path now read as moonlit foliage: 0.06 on the right, with leaf shapes and depth. They are no
+  longer a black wall. The path (0.069) still reads as the way through. There's no glow, and the village and noon
+  are unchanged.
+- Top-left crowns at 0.09: accepted. The 0.05-0.08 band was a guide. Crowns may reach 0.10, as long as they stay under
+  the open moonlit ground's top (0.16) and well under the torch pools. Keep k = 1.7. At 2.0 the crowns would match the
+  open ground and the forest would stop reading as darker.
+- Darkest cell 0.026 (my 64 px scan: 0.009, a gap between crowns): accepted. 1.4's "no region under 0.04" means a
+  large part of the screen (about a sixth or more). Small pockets of deep shade between trunks are the shadows players
+  hide in (1.4a). The right third, the old failure, now reads 0.050.
+- Autumn leaves silver-blue at night: accepted, and it's the look we want. At moonlight levels the eye loses colour,
+  so the leaves go cool grey-blue, and the reds come back under the torches and at dawn. Hue 216-230 deg. The
+  saturation reads 0.32-0.42, but at these values it shows as cool grey, not as blue paint. The cap for the
+  next change is 0.45.
+**Built, 20 round 2 next step: moonlit crowns (game-dev, 2026-12-20, branch `work/fang-moon-crowns`).** Renders in
+`art-work/fang/moon-crowns-r1/` (night-forest and night-village from the game camera at hero headings 0/90/180/270,
+textured: the bench waits for `TexCache.ready()`; the bench still has no hero model, so the four frames per scene match).
+- `CROWN_FLOOR` (fangMaterials, the SHADE_FLOOR / VAMP_FLOOR family) on every leaf and needle card: at night a card
+  gets at least k / exposure of light (k 1.7) in the moon's colour #9fb3d9, weighted by N.L toward the moon (the scene's
+  only directional light), wrapped (smoothstep -1.1..0.2: cards are lit through, undersides stay dark), whatever the
+  crown proxies' shadow says. The added light takes the leaf's brightness, not its hue, so autumn oaks and birches read
+  silver-blue, not orange. Scaled by the look's `night`: 0 by day, so the day look is untouched (noon bench luma equal
+  to the pre-change shot within 0.001). Light only: no glow, rim, outline, light or draw call (forest bench 32 calls /
+  148,850 tris / 35 programs before and after; village 34 / 107,362 / 31). Not on bark, the far LOD or its bake.
+- night-forest (sRGB luma, play view): crowns right of the path 0.005 -> 0.052, crowns top left 0.027 -> 0.090
+  (the leaves facing the moon, paler species), right third 0.007 -> 0.050, whole view 0.032 -> 0.071, darkest
+  160x141 px cell 0.002 -> 0.026, path 0.070 (unchanged). night-village: unchanged (0.38 whole view; its crowns are
+  in the pools). Vampire night vision forest: crowns 0.052 / 0.103, path 0.108.
+- The 4b ratio is the keys' (`brightness(h) / brightness(n)`), untouched: limit stays 0.55. Canopy cut unchanged (the
+  floor sits in the lighting, the cut's discard runs first; the forest's cloned materials share the one uniform).
+- Open for the art director: the darkest cell is still 0.026 (trunk shadow between crowns at the bottom right), under
+  1.4's 0.04; the moon-facing crowns top left read 0.09, a touch over the 0.05-0.08 band. k 1.6 puts the right-side
+  crowns at 0.048, k 2.0 at 0.062 with the top left at 0.105.

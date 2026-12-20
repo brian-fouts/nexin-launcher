@@ -12,7 +12,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
 import { pairOrder, pairStats } from "./fangShadowProbe";
-import { GROUND_POOLS, TexCache, addNvFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
+import { GROUND_POOLS, TexCache, addNvFloor, setCrownFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
@@ -959,13 +959,14 @@ export class FangScene {
 
   /** F6 G1: a dragging vampire's hand anchor (world) into `out`; false when it isn't drawn this frame (or has no
    *  hands): the body is then drawn at its row, the grip point. */
-  private anchorOf = (v: number, out: THREE.Vector3): boolean => {
+  private anchorOf = (v: number, out: THREE.Vector3, frame: THREE.Matrix4): boolean => {
     const a = this.actors.all.get(v);
     if (!a || a.seen !== this.frameNo || !a.root.visible) return false;
     if (a.hands === undefined) a.hands = handBones(a.root);
     if (!a.hands) return false;
     a.root.updateMatrixWorld(true);
     handAnchor(a.hands, out);
+    frame.copy(a.root.matrixWorld); // DragView eases the grip in his frame (feedback 2026-12-20: no bounce)
     return true;
   };
 
@@ -1057,6 +1058,7 @@ export class FangScene {
     this.renderer.toneMappingExposure = k.exposure;
     const sf = this.groundMat?.userData.shadeFloor as { value: number } | undefined;
     if (sf) sf.value = shadeFloorAt(k.exposure); // art 20 call 1: the ground's shade floor, in screen terms
+    setCrownFloor(k.exposure, look.night); // art 20 round 2 next step: moonlit crown tops at night (0 by day)
     this.flame.uniforms.fOn.value = look.torches ? 1 : 0;
     this.water.userData.glint.value = 1 - look.night * 0.7;
   }

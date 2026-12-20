@@ -21,6 +21,7 @@ import TopNav from './TopNav'
 // 3D (three.js) only downloads when the page is opened
 const Menagerie = lazy(() => import('./pages/Menagerie'))
 const Credits = lazy(() => import('./pages/Credits'))
+const About = lazy(() => import('./pages/About'))
 const Crowd = lazy(() => import('./pages/Crowd'))
 const Terrain = lazy(() => import('./pages/Terrain'))
 const Stronghold = lazy(() => import('./pages/Stronghold'))
@@ -211,6 +212,7 @@ function App() {
             <Route path="/health" element={<Health />} />
             <Route path="/updates" element={<LauncherUpdatesPage />} />
             <Route path="/feedback" element={<FeedbackPage />} />
+            <Route path="/about" element={<Suspense fallback={<p>Loading…</p>}><About /></Suspense>} />
             <Route path="/credits" element={<Suspense fallback={<p>Loading…</p>}><Credits /></Suspense>} />
             <Route path="/crowd" element={<Suspense fallback={<p>Loading…</p>}><Crowd /></Suspense>} />
             <Route path="/effects" element={<Suspense fallback={<p>Loading…</p>}><Effects /></Suspense>} />
