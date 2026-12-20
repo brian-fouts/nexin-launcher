@@ -95,6 +95,7 @@ export default function fang(c: GameCtx): GameClient {
     slot.post(tier, t, performance.now(), look, hold, key);
   const sayLine = (l: InfoLine, tier: HintTier, key?: string) => say(l.text, tier, l.look, undefined, key);
   const losses = new NightLosses(); // audit #1: the night's losses you learned of, for the dawn line
+  let dawnText: string | null = null; // step 11: the dawn losses line, joined by the night summary that follows it
   let plaqueSaid = false; // audit #6: the plaque's meaning, once a match
   let known: KnowRow[] = []; // step 7: this player's last-known entries (the view's "k")
   let ctl: number | null = null; // step 8: the creature you steer by day (null: your vampire / hero)
@@ -434,9 +435,14 @@ export default function fang(c: GameCtx): GameClient {
         if (e.k === "phase") {
           ui.phase(e.p, side);
           if (e.p === "night") losses.clear(); // audit #1: the night's tally starts
-          else if (side === HUMANS) { const l = losses.dawnLine(); if (l) say(l.text, "danger", l.look, 10000); losses.clear(); }
+          else if (side === HUMANS) { const l = losses.dawnLine(); dawnText = l?.text ?? null; if (l) say(l.text, "danger", l.look, 10000); losses.clear(); }
+        }
+        else if (e.k === "nightsum") { // step 11 item 7: the night's lines, own side, joined to the dawn line (hint slot)
+          const t = ui.nightSummary(e, dawnText); dawnText = null;
+          if (t) say(t, "danger", { tone: "danger" }, 12000);
         }
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
+        else if (e.k === "arrowmiss") scene.village.miss(e); // fix 1b: a dodged arrow sticks in the ground, not the body
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) sayLine(bellLine(e), "danger"); } // K4: a direction only
         else if (e.k === "bhit") scene.village.shake(e.b, now); // step 8: a beast's blow shakes the wall (no debris, no text)
         else if (e.k === "report") sayLine(reportLine(e), "knowledge", reportKey(e)); // audit #4: once per creature, refreshed in place, then it ages

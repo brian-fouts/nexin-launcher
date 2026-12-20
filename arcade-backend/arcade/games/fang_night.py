@@ -19,7 +19,7 @@ Bot-run villages keep their own N12 huddle (fang_vampire `village_night`): Norma
 
 The recall window opens LEAVE_MAX before nightfall (25 s before dusk start at Normal). An order given after it opens
 counts as a night order: an order the player just gave is never undone by the recall a second later."""
-import heapq
+import functools
 import math
 
 from . import fang_maps, fang_sun
@@ -27,7 +27,6 @@ from . import fang_maps, fang_sun
 LIT_SPOT = 0.55  # brief item 1 (FN1): a spot counts as lit at this light or more
 SPOT_SLACK_M = 1.0  # a walker halts within 1 m of its spot (`_arrive`): the spot must be lit that far out too
 LEAVE_K, LEAVE_PAD, LEAVE_MIN, LEAVE_MAX = 1.2, 5.0, 20.0, 45.0  # leave = nightfall - clamp(K walk_s + PAD, MIN, MAX)
-SQ2 = math.sqrt(2.0)
 
 
 def leave_lead_s(walk_s, f=1.0):
@@ -93,56 +92,89 @@ class DuskReturn:
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         R = fang_maps.enclosure_r(self.s0) + fang_maps.LIT_PAD_M
         posts = {nav.cell_of(x, y) for x, y in self.posts.values()}
-        for k in nav._cells_in_rect(vx - R, vy - R, vx + R, vy + R):
-            if not nav.walk[k] or nav.gate[k] or k in posts:
+        # cto FN-T: pool-major, each pool over the cells it can reach only (a pool is 0 past its radius, so a spot
+        # SPOT_SLACK_M in needs d <= r - slack); the same first-strictly-brightest pick as a cell-major scan
+        best = {}  # cell -> [light, pool index, brazier]
+        edge, c, w = fang_sun.POOL_EDGE, nav.cell, nav.w
+        ox, oy = nav.x0 + c / 2, nav.y0 + c / 2  # cell (i, j) centre = (ox + i c, oy + j c)
+        for i, lx, ly, b in out.pools:
+            r = self.lights[i][2]
+            reach = r - SPOT_SLACK_M
+            if reach <= 0:
+                continue
+            x0, x1 = max(lx - reach, vx - R), min(lx + reach + 1e-9, vx + R)
+            y0, y1 = max(ly - reach, vy - R), min(ly + reach + 1e-9, vy + R)
+            i0, i1 = max(0, math.ceil((x0 - nav.x0) / c - 0.5)), min(w, math.ceil((x1 - nav.x0) / c - 0.5))
+            j0, j1 = max(0, math.ceil((y0 - nav.y0) / c - 0.5)), min(nav.h, math.ceil((y1 - nav.y0) / c - 0.5))
+            r2, k2 = reach * reach, edge / (r * r)
+            for jj in range(j0, j1):
+                dy = oy + jj * c - ly
+                dy2 = dy * dy
+                if dy2 > r2:
+                    continue
+                row = jj * w
+                for ii in range(i0, i1):
+                    dx = ox + ii * c - lx
+                    q = dx * dx + dy2
+                    if q > r2:
+                        continue
+                    t = math.sqrt(q) + SPOT_SLACK_M
+                    v = 1.0 - k2 * t * t
+                    k = row + ii
+                    e = best.get(k)
+                    if e is None:
+                        best[k] = [v, i, b and v >= LIT_SPOT]
+                    else:
+                        if v > e[0]:
+                            e[0], e[1] = v, i
+                        e[2] = e[2] or (b and v >= LIT_SPOT)
+        for k in sorted(best):
+            v, bi, braz = best[k]
+            if v < LIT_SPOT or not nav.walk[k] or nav.gate[k] or k in posts:
                 continue
             x, y = nav.center(k)
             if math.hypot(x - vx, y - vy) > R:
                 continue
-            best, bi, braz = 0.0, -1, False
-            for i, lx, ly, b in out.pools:
-                v = fang_sun.pool(math.hypot(lx - x, ly - y) + SPOT_SLACK_M, self.lights[i][2])
-                if v > best:
-                    best, bi = v, i
-                braz = braz or (b and v >= LIT_SPOT)
-            if best >= LIT_SPOT:
-                out.spots.append((k, x, y, best, bi, braz))
+            out.spots.append((k, x, y, v, bi, braz))
         out.spots.sort(key=lambda s: (not s[5], -round(s[3], 1), s[0]))
         out.at = {s[0]: s for s in out.spots}
         out.field = self._lit_field([s[0] for s in out.spots])
         return out
 
     def _lit_field(self, sources):
-        """Path metres from every walkable nav cell to the nearest lit spot (8 moves, a diagonal needs both sides)."""
+        """Path metres from every walkable nav cell to the nearest lit spot (8 moves, a diagonal needs both sides).
+        cto FN-T: integer costs 10 / 14 per cell side / diagonal (Dial's buckets), metres = cost x cell / 10.
+        The neighbour table is the grid's alone (built once per map size); walkability is read as it is now, so a
+        placed or broken building costs nothing extra (cold = warm, CTO fix round 1)."""
         nav = self.nav
-        w, h, c = nav.w, nav.h, nav.cell
-        inf = math.inf
-        dist = [inf] * (w * h)
-        heap = []
+        w, h, walk = nav.w, nav.h, nav.walk
+        n = w * h
+        big = 1 << 30
+        dist = [big] * n
+        cand = _grid_nbrs(w, h)
+        buckets = [[] for _ in range(14 * (w + h) + 15)]  # no walk is longer than every cell side and diagonal
+        nb = len(buckets)
         for k in sources:
-            dist[k] = 0.0
-            heap.append((0.0, k))
-        heapq.heapify(heap)
-        walk = nav.walk
-        while heap:
-            d, k = heapq.heappop(heap)
-            if d > dist[k]:
-                continue
-            j, i = divmod(k, w)
-            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-                ni, nj = i + di, j + dj
-                if not (0 <= ni < w and 0 <= nj < h):
+            if dist[k]:
+                dist[k] = 0
+                buckets[0].append(k)
+        d = 0
+        while d < nb:
+            for k in buckets[d]:
+                if dist[k] != d:
                     continue
-                nk = nj * w + ni
-                if not walk[nk]:
-                    continue
-                if di and dj and not (walk[j * w + ni] and walk[nj * w + i]):
-                    continue
-                nd = d + (c * SQ2 if di and dj else c)
-                if nd < dist[nk]:
-                    dist[nk] = nd
-                    heapq.heappush(heap, (nd, nk))
-        return dist
+                for nk, cost, s1, s2 in cand[k]:
+                    nd = d + cost
+                    if nd < dist[nk] and walk[nk] and (s1 < 0 or walk[s1] and walk[s2]):
+                        dist[nk] = nd
+                        if nd >= nb:
+                            buckets.extend([] for _ in range(nd - nb + 1))
+                            nb = len(buckets)
+                        buckets[nd].append(nk)
+            d += 1
+        m = nav.cell / 10.0
+        inf = math.inf
+        return [inf if v == big else v * m for v in dist]
 
     def spot_light(self, x, y):
         """The light the burning pools give at x, y whatever the hour (the lit-spot test, FN1)."""
@@ -260,3 +292,23 @@ class DuskReturn:
                 job if job and job[0] == "hold" else ("hold", v.x, v.y)
             v.path, v.preq, v.dest = [], None, None
         self.dusk_jobs, self._spot_of, self._face = {}, {}, {}
+
+
+@functools.lru_cache(maxsize=4)
+def _grid_nbrs(w, h):
+    """Per cell of a w x h grid: its 8 neighbours as (cell, cost 10 / 14, side a, side b); the sides are the two
+    cells a diagonal passes between (-1 for a straight step). Walkability is checked by the caller."""
+    out = []
+    for k in range(w * h):
+        j, i = divmod(k, w)
+        row = []
+        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            ni, nj = i + di, j + dj
+            if not (0 <= ni < w and 0 <= nj < h):
+                continue
+            if di and dj:
+                row.append((nj * w + ni, 14, j * w + ni, nj * w + i))
+            else:
+                row.append((nj * w + ni, 10, -1, -1))
+        out.append(tuple(row))
+    return tuple(out)

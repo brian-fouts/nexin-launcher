@@ -334,6 +334,35 @@ describe("arrows (art 5.2, 5.7): a ballistic arc from the loose, pointing along 
     expect(pool.count).toBe(MAX_ARROWS); // pooled (cto R4): never more instances than the pool
     v.dispose();
   });
+  it("fix 1b: a dodged arrow (fx arrowmiss) leaves the body and sticks in the ground at its aim spot; real hits stay in", () => {
+    const v = new VillageView(testKit(), () => 0);
+    const pool = v.group.children.find((o) => (o as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh;
+    const body = { x: 25, y: 0, z: 0, a: 0 }; // the vampire stepped 5 m off the spot it was aimed at
+    const other = { x: 40, y: 0, z: 0, a: 0 };
+    const bodyAt = (uid: number) => (uid === 7 ? body : uid === 9 ? other : null);
+    const where = (k: number) => { const m = new THREE.Matrix4(), p = new THREE.Vector3(); pool.getMatrixAt(k, m); return p.setFromMatrixPosition(m); };
+    v.shoot({ x0: 0, y0: 0, x1: 20, y1: 0, fl: 0.5, h: 1, tw: 0, tg: 7 }, 0); // drawn as a hit on uid 7 at (20, 0)
+    v.shoot({ x0: 0, y0: 10, x1: 40, y1: 0, fl: 0.5, h: 1, tw: 0, tg: 9 }, 0); // a real hit on uid 9
+    v.update(600, 0.016, () => false, bodyAt);
+    body.x = 30;
+    v.update(650, 0.016, () => false, bodyAt);
+    expect(where(0).x).toBeCloseTo(25, 5); // before the miss event: trailing the body 5 m off it (the bug's look)
+    v.miss({ tg: 7, x: 20, y: 0 });
+    v.update(700, 0.016, () => false, bodyAt);
+    expect(where(0).x).toBeCloseTo(20, 5); // at the aim spot
+    expect(where(0).z).toBeCloseTo(0, 5);
+    expect(where(0).y).toBeCloseTo(0.05, 5); // in the ground, not at body height
+    body.x = 35;
+    v.update(800, 0.016, () => false, bodyAt);
+    expect(where(0).x).toBeCloseTo(20, 5); // stays put while the vampire walks on
+    expect(where(1).x).toBeCloseTo(40, 5); // the real hit is still in its body
+    other.x = 45;
+    v.update(900, 0.016, () => false, bodyAt);
+    expect(where(1).x).toBeCloseTo(45, 5); // and moves with it
+    v.miss({ tg: 7, x: 90, y: 90 }); // no flight near that spot: nothing changes
+    expect(pool.count).toBe(2);
+    v.dispose();
+  });
   it("one geometry with colours (one draw call for the whole pool), ~1.1 m long (1.5x life size, live review DM7)", () => {
     const g = arrowGeometry();
     g.computeBoundingBox();

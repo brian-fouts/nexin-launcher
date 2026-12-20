@@ -281,7 +281,10 @@ class Room:
                 if self.phase == "loading" and self._all_loaded():
                     self._go()
         elif kind == "input":
-            if self.phase == "playing" and seat.role == "player" and me in self.game.names:
+            # while loading only a game's data requests pass (LOADING_ACTS, e.g. Chonk's item catalog: verifier
+            # 2026-12-20, a catalog asked for during loading was dropped and the shop stayed "Loading"); moves wait
+            ok = self.phase == "playing" or (self.phase == "loading" and msg.get("act") in self.game.LOADING_ACTS)
+            if ok and seat.role == "player" and me in self.game.names:
                 self.game.command(me, msg)
         elif kind == "rematch":
             await self._rematch(consumer, seat)

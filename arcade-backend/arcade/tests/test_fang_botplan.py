@@ -163,6 +163,49 @@ def test_a_normal_1v1_ring_closes_around_mid_day_2():
     assert done is not None and done[0] == 2, done
 
 
+def test_a_worker_waiting_on_the_last_ring_site_steps_off_and_the_ring_still_closes():
+    # 92588124: a berry picker whose bushes were picked bare waited on the last ring piece (the storehouse door) all
+    # day 2; can_place said "Someone is standing there" until dusk and the ring stayed 23 of 24
+    g = bot_game(1, 1)
+    at_noon(g)
+    h = side(g, fang.HUMANS)[0]
+    ring = g.bot_ring()["items"]
+    sh = next(b for b in g.buildings.values() if b.kind == "storehouse")
+    last = min(ring, key=lambda it: math.hypot(it["x"] - sh.door[0], it["y"] - sh.door[1]))
+    for it in ring:
+        if it is not last:
+            g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
+    target = ("place", last["k"], last["x"], last["y"], last["ax"])
+    for _ in range(40):  # the plan's earlier stages, built at once, up to the last ring piece
+        it = g.plan_next(h)
+        if it is None or it == target or it[0] != "place":
+            break
+        g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
+    assert g.plan_next(h) == target
+    g.res.update(wood=500, stone=200)
+    for n in g.nodes:
+        if n["kind"] == "berries":
+            n["amt"] = 0  # every bush picked bare: a picker waits where it stands
+    w = next(v for v in g.units.values() if v.kind == fang.VILLAGER and v.leader is None)
+    w.job = ("gather", next(n["i"] for n in g.nodes if n["kind"] == "berries"))
+    w.carry, w.path, w.dest = None, [], None
+    w.x, w.y = g._walkable(last["x"], last["y"])
+    w.mx = w.my = 0.0
+    b = next(v for v in g.units.values() if v.kind == fang.VILLAGER and v.leader is None and v is not w)
+    b.x, b.y = g._walkable(h.x + 1.5, h.y)
+    g.follow_act(h, {"v": [b.uid]})  # the hero already has its builder (as on day 2): nobody recruits the waiter
+    assert b.leader == h.uid
+    assert g.can_place(last["k"], last["x"], last["y"], along_x=last["ax"]) == "Someone is standing there"
+    f = g._f()
+    end = g.t + 60 * f
+    while g.t < end and not g.ring_built(last):
+        g.step(0.05)
+    assert g.ring_built(last)  # the gap closed
+    x0, y0, x1, y1 = last["fp"]
+    assert not (x0 <= w.x <= x1 and y0 <= w.y <= y1)  # never built on top of him
+    assert w.job[0] == "gather"  # still on its job for the dawn refill (never starve the economy)
+
+
 # ------------------------------------------------------------------------------------------------ raids
 def raid_game(skill, soldiers_near=True, w=None):
     """`w`: the two near soldiers' weapon (N17: start kits are bows; a Hard raid party carries axes, made first)."""

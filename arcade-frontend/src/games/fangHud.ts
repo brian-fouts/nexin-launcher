@@ -5,7 +5,7 @@ import type { HintLook, Hud } from "./hud";
 import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
 import { ACT_FRAME, FANG_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
-import { STOCK_ICON, darkFollowersLine, stockCounters, villageRows, type Village } from "./fangVillage";
+import { STOCK_ICON, duskDarkLine, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
 import type { Resource, SelRow } from "./hudLogic";
 
@@ -182,9 +182,18 @@ export class FangHud {
     return e.k === "refused" ? `Can't build there: ${e.why}` : e.why;
   }
 
-  /** fx "dark" (step 6c, dusk start): followers outside the light, for the hint slot (held like a placement note). */
-  dark(e: { k: string; n?: number }): string | null {
-    return e.k === "dark" && e.n ? darkFollowersLine(e.n) : null;
+  /** fx "dark" (step 6c, dusk start): followers outside the light, and (step 11 item 7, `o`) the villagers you sent
+   *  out at night who are, for the hint slot (held like a placement note). */
+  dark(e: { k: string; n?: number; o?: number }): string | null {
+    return e.k === "dark" ? duskDarkLine(e.n ?? 0, e.o ?? 0) : null;
+  }
+
+  /** fx "nightsum" (step 11 item 7, at dawn, to you only): the night's lines for your side, joined after the dawn
+   *  losses line if any, for the hint slot's danger tier (never over the play view). */
+  nightSummary(e: { k: string; lines?: unknown }, dawn: string | null = null): string | null {
+    if (e.k !== "nightsum" || !Array.isArray(e.lines)) return null;
+    const lines = e.lines.filter((l): l is string => typeof l === "string" && l.length > 0).slice(0, 4);
+    return [dawn, ...lines].filter(Boolean).join(". ") || null;
   }
 
   /** The info slot (the bottom panel's hint line, nothing over the view): fed, kill hidden, level, nest bearing. */

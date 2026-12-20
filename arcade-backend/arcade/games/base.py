@@ -71,6 +71,9 @@ class BaseGame:
     def stand_in_changed(self, pid: str, on: bool) -> None:
         """Game hook: give `pid`'s seat a bot brain (on), or clear it so the player inherits no orders (off)."""
 
+    # input acts the room passes on while the game is still loading: data requests only, never moves (room.command)
+    LOADING_ACTS: tuple = ()
+
     def command(self, pid: str, msg: dict) -> None:
         """An input from a player (never trusted: validate everything)."""
 

@@ -400,23 +400,65 @@ def long_chain_cases(k, seed):
     return out
 
 
+# The perf budgets below are the owner's Mac's (where they were set). A slower machine (CircleCI's arm64 runner is about
+# 2.5x slower) gets them scaled by how long it takes for a fixed pure-Python workload of the same kind (point to
+# segment distances, as bend_reach does): YARDSTICK_MAC is that workload's CPU time on the Mac (3.53-3.55 ms measured
+# 2026-12-20, best of 5). A regression shows on any machine: it moves the ratio, not just the milliseconds.
+YARDSTICK_MAC = 0.0035  # s
+
+
+def yardstick():
+    """CPU time (best of 5) of a fixed workload: 120 points' distance to 119 segments, pure Python."""
+    rng = random.Random(7)
+    pts = [(rng.uniform(0, 1600), rng.uniform(0, 900)) for _ in range(120)]
+    segs = list(zip(pts, pts[1:]))
+    best = math.inf
+    for _ in range(5):
+        t0 = time.process_time()
+        for px, py in pts:
+            m = math.inf
+            for (ax, ay), (bx, by) in segs:
+                dx, dy = bx - ax, by - ay
+                l2 = dx * dx + dy * dy
+                u = ((px - ax) * dx + (py - ay) * dy) / l2 if l2 else 0.0
+                u = 0.0 if u < 0 else 1.0 if u > 1 else u
+                m = min(m, math.hypot(ax + dx * u - px, ay + dy * u - py))
+        best = min(best, time.process_time() - t0)
+    return best
+
+
+def machine_scale():
+    """How much slower this machine is than the Mac the budgets were set on (never below 1: a faster machine keeps
+    the Mac's budget)."""
+    return max(1.0, yardstick() / YARDSTICK_MAC)
+
+
+def test_yardstick_is_the_kind_of_work_the_budgets_measure():
+    """The yardstick takes a few ms (long enough to time, short enough to run per test)."""
+    assert 0.0002 < yardstick() < 0.1
+
+
 def test_smooth_chain_on_160_points_under_1_ms():
     """CTO (G14 perf): bend_reach's clearance scan uses link_boxes (a grid) and only the bends that get points are
-    reached: smooth_chain on a 160-point chain <= 1 ms (CPU time per chain over 20 chains, best of 10 batches: load
-    on the shared Mac only slows a batch)."""
+    reached: smooth_chain on a 160-point chain <= 1 ms on the Mac, scaled by machine_scale elsewhere (CPU time per chain
+    over 20 chains, best of 10 batches: load on a shared machine only slows a batch). Mac: about 0.5 ms (the full
+    scan it replaced: several ms)."""
     paths, best = long_chain_cases(20, 160), math.inf
     for _ in range(10):
         t0 = time.process_time()
         for P in paths:
             ch.smooth_chain(P)
         best = min(best, (time.process_time() - t0) / len(paths))
-    print(f"smooth_chain 160 points: {best * 1000:.3f} ms a chain")
-    assert best * 1000 <= 1.0
+    scale = machine_scale()
+    print(f"smooth_chain 160 points: {best * 1000:.3f} ms a chain (machine x{scale:.2f} the Mac: "
+          f"{best * 1000 / scale:.3f} Mac ms, budget 1 ms)")
+    assert best * 1000 <= 1.0 * scale
 
 
 def test_twelve_hooks_of_40_bends_cut_by_a_wall_under_3_ms():
     """CTO (G14 perf): an enemy Wall placed across 12 laid chains of 40 bends each: _cut_chains <= 3 ms (CPU time, median
-    of 30 placements; only the corners the Wall meets are smoothed: smooth_cut), and every chain is cut."""
+    of 30 placements; only the corners the Wall meets are smoothed: smooth_cut), on the Mac, scaled by machine_scale
+    elsewhere; and every chain is cut. Mac: about 1.5 ms (smoothing every chain whole: about 4.2 ms)."""
     g = ch.Game({"kill_limit": 999}, random.Random(12))
     for i in range(12):
         g.add_player(f"p{i}", f"P{i}")
@@ -443,8 +485,10 @@ def test_twelve_hooks_of_40_bends_cut_by_a_wall_under_3_ms():
         ts.append(time.process_time() - t0)
         assert all(h.get("st") for h in g.hooks)
     ts.sort()
-    print(f"12 hooks x 40 bends cut (CPU): best {ts[0] * 1000:.3f} ms, median {statistics.median(ts) * 1000:.3f} ms")
-    assert statistics.median(ts) * 1000 <= 3.0
+    scale, med = machine_scale(), statistics.median(ts)
+    print(f"12 hooks x 40 bends cut (CPU): best {ts[0] * 1000:.3f} ms, median {med * 1000:.3f} ms (machine "
+          f"x{scale:.2f} the Mac: {med * 1000 / scale:.3f} Mac ms, budget 3 ms)")
+    assert med * 1000 <= 3.0 * scale
 
 
 def test_smooth_cut_is_where_the_whole_smoothed_chain_meets_the_wall():

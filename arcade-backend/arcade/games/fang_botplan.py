@@ -47,6 +47,9 @@ def _ang(a, b):
     return abs((a - b + 180.0) % 360.0 - 180.0)
 
 
+ASIDE_RINGS = (2.0, 3.0, 4.5, 6.0)  # metres a worker waiting on a planned site looks for a spot off it
+
+
 class BotPlans:
     """Mixin on fang.Game (step 9 round 1)."""
 
@@ -405,6 +408,32 @@ class BotPlans:
                 v.job = ("hold", *self._walkable(v.job[1] + 3.0 * (vx - v.job[1]) / d, v.job[2] + 3.0 * (vy - v.job[2]) / d))
                 if v.post is not None:
                     self._leave_post(v)
+            elif v.alive and v.side == self.HUMANS_SIDE and v.kind == self.VILLAGER and v.pid is None and \
+                    v.leader is None and not v.carry and not v.path and v.mx == 0.0 and v.my == 0.0 and \
+                    x0 - 0.5 <= v.x <= x1 + 0.5 and y0 - 0.5 <= v.y <= y1 + 0.5:
+                # a worker waiting on the site (bushes picked bare: it waits where it stood) steps off it and waits
+                # there; never onto another site the plan still needs (siege pacing fix: the ring closed on 23 of 24)
+                v.aside = self._aside_spot(v, (x0, y0, x1, y1))
+
+    def _aside_spot(self, v, fp):
+        """The nearest walkable spot >= 1 m off the footprint fp and off every unbuilt ring piece's, near v."""
+        pads = [fp] + [it["fp"] for it in self.bot_ring()["items"] if not self.ring_built(it)]
+
+        def clear(x, y):
+            return all(not (a - 1.0 <= x <= c + 1.0 and b - 1.0 <= y <= d + 1.0) for a, b, c, d in pads)
+
+        best = None
+        for r in ASIDE_RINGS:
+            for i in range(16):
+                a = i * math.pi / 8
+                x, y = self._walkable(v.x + r * math.cos(a), v.y + r * math.sin(a))
+                if clear(x, y):
+                    d = math.hypot(x - v.x, y - v.y)
+                    if best is None or d < best[0]:
+                        best = (d, x, y)
+            if best is not None:
+                break
+        return best[1:] if best else None
 
     # ------------------------------------------------------------------------------------------- raids
     def nest_known(self, u):

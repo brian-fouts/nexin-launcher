@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { KIND, STATE, WORKING } from "./fangLogic";
-import { BELL_FLOOR, FF_CLIPS, FangSound, LOOP_DB, QUIET_S, RateGate, SFX, distDb, panOf, rowSound, volOf, workSound, type SfxKey } from "./fangSound";
+import { BELL_FLOOR, FF_CLIPS, FangSound, LOOP_DB, QUIET_S, RateGate, SFX, VERDICT_S, distDb, panOf, rowSound, volOf, workSound, type SfxKey } from "./fangSound";
 
 const W = 1000, H = 600;
 /** A flat camera: map x 0..100 -> canvas x 0..W, map y 0..60 -> canvas y H..0; off that box = off screen. */
@@ -100,13 +100,36 @@ describe("Fang sound K1: only what this view holds, on the canvas", () => {
     const t = T0 + QUIET_S + 1;
     s.rows(row(1, KIND.vampire, 50, 30, 0), t);
     s.fx({ k: "arrow", a: 77, x0: 60, y0: 30, x1: 50, y1: 30, tg: 1, h: 1, fl: 0.4, lo: 1430, tw: 0 }, t, () => null, () => false);
+    expect(calls).toEqual([]); // ruling R3: a hit on a vampire waits for the landing verdict
+    s.frame(t + 1.83 + VERDICT_S, 1, undefined, [], false); // no arrowmiss came: the body hit, at landing + VERDICT_S
     expect(calls.map((c) => c.clip)).toEqual(["ff_arrow_body"]);
-    expect(calls[0].delay).toBeCloseTo(1.83, 5); // lands with the drawn arrow
+    expect(calls[0].delay).toBe(0);
     // the same shot from an archer you see: loose at the loose, then the land
-    s.rows([...row(1, KIND.vampire, 50, 30, 0), ...row(78, KIND.soldier, 60, 30, STATE.shooting)], t + 0.1);
-    s.rows([...row(1, KIND.vampire, 50, 30, 0), ...row(78, KIND.soldier, 60, 30, STATE.shooting)], t + 0.2);
-    s.fx({ k: "arrow", a: 78, x0: 60, y0: 30, x1: 52, y1: 31, tg: 1, h: 0, fl: 0.3, lo: 1430, tw: 0 }, t + 0.3, () => null, () => false);
+    s.rows([...row(1, KIND.vampire, 50, 30, 0), ...row(78, KIND.soldier, 60, 30, STATE.shooting)], t + 2.1);
+    s.rows([...row(1, KIND.vampire, 50, 30, 0), ...row(78, KIND.soldier, 60, 30, STATE.shooting)], t + 2.2);
+    s.fx({ k: "arrow", a: 78, x0: 60, y0: 30, x1: 52, y1: 31, tg: 1, h: 0, fl: 0.3, lo: 1430, tw: 0 }, t + 2.3, () => null, () => false);
     expect(calls.slice(1).map((c) => [c.clip, Math.round(c.delay * 100) / 100])).toEqual([["ff_bow_loose", 1.43], ["ff_arrow_ground", 1.73]]);
+  });
+  it("ruling R3: a dodged arrow (fx arrowmiss) plays the miss sound at its aim spot and never the body hit", async () => {
+    const { s, calls } = rig();
+    await loaded(s);
+    s.listen(1, 1, 50, 30, W, H); // the vampire it was shot at
+    s.frame(T0, 1, undefined, [], false);
+    const t = T0 + QUIET_S + 1;
+    s.rows(row(1, KIND.vampire, 52, 30, 0), t);
+    s.fx({ k: "arrow", a: 77, x0: 60, y0: 30, x1: 50, y1: 30, tg: 1, h: 1, fl: 0.4, lo: 0, tw: 0 }, t, () => null, () => false);
+    s.fx({ k: "arrowmiss", a: 77, tg: 1, x: 50, y: 30 }, t + 0.47, () => null, () => false); // the verdict, just after landing
+    for (let k = 0; k < 20; k++) s.frame(t + 0.5 + k * 0.05, 1, undefined, [], false);
+    expect(calls.map((c) => c.clip)).toEqual(["ff_arrow_ground"]);
+    expect(calls.some((c) => c.clip === "ff_arrow_body")).toBe(false);
+    s.fx({ k: "arrow", a: 77, x0: 60, y0: 30, x1: 50, y1: 30, tg: 1, h: 1, fl: 0.4, lo: 0, tw: 0 }, t + 2, () => null, () => false);
+    s.fx({ k: "arrowmiss", a: 77, tg: 1, x: 50, y: 30 }, t + 2.1, () => null, () => true); // early verdict, into a wall
+    expect(calls.slice(1).map((c) => [c.clip, Math.round(c.delay * 100) / 100])).toEqual([["ff_arrow_wood", 0.3]]);
+    s.fx({ k: "arrow", a: 77, x0: 60, y0: 30, x1: 50, y1: 30, tg: 1, h: 1, fl: 0.4, lo: 0, tw: 0 }, t + 4, () => null, () => false);
+    s.frame(t + 4.4 + VERDICT_S - 0.01, 1, undefined, [], false);
+    expect(calls.length).toBe(2); // a real hit waits for the verdict ...
+    s.frame(t + 4.4 + VERDICT_S, 1, undefined, [], false);
+    expect(calls.slice(2).map((c) => c.clip)).toEqual(["ff_arrow_body"]); // ... then sounds in the body
   });
   it("an arrow hit is one land sound (no extra body hit when the HP drops); a miss into a wall thunks into wood", async () => {
     const { s, calls } = rig();
@@ -117,6 +140,7 @@ describe("Fang sound K1: only what this view holds, on the canvas", () => {
     s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(9, KIND.vampire, 54, 30, 1)], t);
     s.fx({ k: "arrow", a: 1, x0: 50, y0: 30, x1: 54, y1: 30, tg: 9, h: 1, fl: 0.2, lo: 0, tw: 0 }, t, () => null, () => false);
     s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(9, KIND.vampire, 54, 30, 1, 70)], t + 0.2);
+    s.frame(t + 0.2 + VERDICT_S, 0, undefined, [], false); // ruling R3: no arrowmiss, so the body hit
     s.fx({ k: "arrow", a: 1, x0: 50, y0: 30, x1: 56, y1: 32, tg: 9, h: 0, fl: 0.2, lo: 0, tw: 0 }, t + 1, () => null, () => true);
     expect(calls.map((c) => c.clip)).toEqual(["ff_bow_loose", "ff_arrow_body", "ff_bow_loose", "ff_arrow_wood"]);
     expect(calls[0].vol).toBeCloseTo(volOf(-32), 5); // your own shot
