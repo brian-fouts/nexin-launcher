@@ -7,33 +7,36 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { GRAB } from './menagerieVictimLogic'
-import { RELEASE_S } from './menagerieLogic'
-import { VictimRig } from './menagerieVictim'
+import { FANG_DRAG_VICTIMS, RELEASE_S } from './menagerieLogic'
+import { profileAt, regionPoints, underProfile, VictimRig } from './menagerieVictim'
 import { BUTTONS, figure, handsAt, makeSkinnedRig } from './menagerieVictim.testkit'
 import LETGO from './menagerieLetGo.json'
 
+const BODY = { pelvis: /Hips$/, chest: /Spine[12]$/, hem: /skirt_/ }
 const LEG = /(UpLeg|Leg|Foot|Toe)[^/]*$/, TORSO = /(Spine|Neck|Head)[^/]*$/, ENDS = /(LeftFoot|RightFoot|Head)$/
-type Part = { mesh: THREE.SkinnedMesh; leg: number[]; torso: number[]; ends: THREE.Object3D[] }
+type Part = { mesh: THREE.SkinnedMesh; leg: number[]; torso: number[]; ends: THREE.Object3D[]; body: Record<keyof typeof BODY, number[]> }
 /** the skinned body's leg and torso points (by the bone that moves each most) and its far ends' bones */
 function partsOf(v: VictimRig): Part {
   let mesh: THREE.SkinnedMesh | undefined
   v.object.traverse((o) => { if (!mesh && (o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh })
   const g = mesh!.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), bones = mesh!.skeleton.bones
-  const leg: number[] = [], torso: number[] = []
+  const leg: number[] = [], torso: number[] = [], body = { pelvis: [] as number[], chest: [] as number[], hem: [] as number[] }
   const n = g.getAttribute('position').count, step = Math.max(1, Math.floor(n / 1500))
   for (let i = 0; i < n; i += step) {
     let k = 0
     for (let j = 1; j < 4; j++) if (sw.getComponent(i, j) > sw.getComponent(i, k)) k = j
     const name = bones[si.getComponent(i, k)].name
     if (LEG.test(name)) leg.push(i); else if (TORSO.test(name)) torso.push(i)
+    for (const k of Object.keys(BODY) as (keyof typeof BODY)[]) if (BODY[k].test(name)) body[k].push(i)
   }
-  return { mesh: mesh!, leg, torso, ends: bones.filter((b) => ENDS.test(b.name)) }
+  return { mesh: mesh!, leg, torso, ends: bones.filter((b) => ENDS.test(b.name)), body }
 }
-type Frame = { s: number; leg: number; torso: number; ends: number[] }
+type Frame = { s: number; leg: number; torso: number; ends: number[]; low: Record<keyof typeof BODY, number> }
 function frame(p: Part, s: number): Frame {
   p.mesh.updateMatrixWorld(true)
   const v = new THREE.Vector3(), top = (idx: number[]) => Math.max(...idx.map((i) => p.mesh.getVertexPosition(i, v).applyMatrix4(p.mesh.matrixWorld).y))
-  return { s, leg: top(p.leg), torso: top(p.torso), ends: p.ends.map((b) => b.getWorldPosition(v).y) }
+  const low = (idx: number[]) => (idx.length ? Math.min(...idx.map((i) => p.mesh.getVertexPosition(i, v).applyMatrix4(p.mesh.matrixWorld).y)) : 0) // world y: the ground is 0
+  return { s, leg: top(p.leg), torso: top(p.torso), ends: p.ends.map((b) => b.getWorldPosition(v).y), low: { pelvis: low(p.body.pelvis), chest: low(p.body.chest), hem: low(p.body.hem) } }
 }
 /** how far a blend's frames rose over its end poses (`lying`, and its frame nearest the dragged pose) */
 function rise(lying: Frame, blend: Frame[]) {
@@ -41,7 +44,12 @@ function rise(lying: Frame, blend: Frame[]) {
   const held = blend.reduce((a, b) => (b.s > a.s ? b : a))
   const over = (k: 'leg' | 'torso') => Math.max(...blend.map((f) => f[k] - Math.max(lying[k], held[k])))
   const ends = Math.max(...blend.map((f) => Math.max(...f.ends.map((y, i) => y - ((1 - f.s) * lying.ends[i] + f.s * held.ends[i])))))
-  return { leg: over('leg'), torso: over('torso'), ends }
+  // the pelvis, the chest and a skirt's hem: their lowest points no higher over the ground than at either end
+  const body = Math.max(...blend.map((f) => Math.max(...(Object.keys(BODY) as (keyof typeof BODY)[]).map((k) => f.low[k] - Math.max(lying.low[k], held.low[k])))))
+  // the pelvis and a hem on the ground, easing onto the dragged mesh's underside under them at the hand-over (a few
+  // cm up there): a32287d7 had her pelvis 16 cm up halfway, 31 cm at the hand-over
+  const down = Math.max(...blend.map((f) => Math.max(...(['pelvis', 'hem'] as const).map((k) => f.low[k] - ((1 - f.s) * lying.low[k] + f.s * held.low[k])))))
+  return { leg: over('leg'), torso: over('torso'), ends, body, down, handover: Math.max(held.low.pelvis - lying.low.pelvis, held.low.hem - lying.low.hem) }
 }
 const place = (actor: THREE.Object3D, x: number, z: number, yaw: number) => { actor.position.set(x, 0, z); actor.rotation.y = yaw; actor.updateMatrixWorld(true) }
 const world = (actor: THREE.Object3D, at: readonly number[]) => new THREE.Vector3(at[0], at[1], at[2]).applyMatrix4(actor.matrixWorld).toArray()
@@ -55,7 +63,7 @@ function grabTwice(v: VictimRig) {
   v.start('feed', 6, actor); run(6)
   v.start('feed-rise', 1, actor); run(1); v.end('feed-rise')
   run(0.5)
-  const out: { what: string; leg: number; torso: number; ends: number }[] = []
+  const out: { what: string; leg: number; torso: number; ends: number; body: number; down: number; handover: number }[] = []
   for (const round of ['grab', 're-grab']) {
     // Drag body: the scene shuffles him onto the spot where the let-go crouch's hands are on its wrists
     const spot = { x: 0, z: 0, fx: 0, fz: 0 }
@@ -70,7 +78,9 @@ function grabTwice(v: VictimRig) {
     const blend: Frame[] = []
     for (const at of [...LETGO.grip['hide-release']].reverse()) {
       handsAt(actor, world(actor, at)); v.update(1 / 60, actor)
-      if (v.dragged.visible) continue
+      if (v.dragged.visible) {
+        continue
+      }
       if (v.swapShare === 0) lying = frame(p, 0); else blend.push(frame(p, v.swapShare))
     }
     expect(lying, 'lying before the hands close').not.toBeNull()
@@ -97,6 +107,9 @@ function expectFlat(r: ReturnType<typeof grabTwice>, what = ['grab', "grab's let
     expect(x.leg, `${x.what}: legs`).toBeLessThan(0.08)
     expect(x.torso, `${x.what}: torso`).toBeLessThan(0.08)
     expect(x.ends, `${x.what}: feet / head`).toBeLessThan(0.08)
+    expect(x.body, `${x.what}: pelvis / chest / hem off the ground`).toBeLessThan(0.03)
+    expect(x.down, `${x.what}: pelvis / hem lifted on the way`).toBeLessThan(0.03)
+    expect(x.handover, `${x.what}: pelvis / hem up at the hand-over`).toBeLessThan(0.1)
   }
 }
 
@@ -116,6 +129,26 @@ describe('the grab blend (live: the body jackknifed, legs and torso up, only the
     rest.get(leg)!.setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(155))
     // the grabs only: lying like that the leg props the body up, so the let-go's lying end is no pose to blend to
     expectFlat(grabTwice(v).filter((x) => !/let-go/.test(x.what)), ['grab', 're-grab'])
+  })
+  it('a dragged bake thicker than the skin (the fit floats on its top, as on her dress): the pelvis stays down', () => {
+    // the art review of a32287d7: her hips, chest and skirt floated ~20 cm as one plank through the blend
+    expectFlat(grabTwice(makeSkinnedRig(EXTRA, 1.8)))
+  })
+})
+
+describe('the blend hold helpers', () => {
+  it('underProfile: the lowest point in each square under the body, sags and all (the hull bridges them)', () => {
+    const at = [0, 0, 0, 0.05, -0.1, 0, 0.1, 0.3, 0, 0.19, 0, 0, 0.19, 0.5, 0, 0.3, -0.2, 0.3]
+    const prof = underProfile(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)), 0.1)
+    expect([[0.02, 0], [0.15, 0], [0.25, 0], [0.25, 0.3], [0.05, 0.3]].map(([x, z]) => +profileAt(prof, x, z).toFixed(3))).toEqual([-0.1, -0.1, 0, -0.2, Infinity])
+    expect(profileAt(new Float32Array([0, 0, 0.1, 0]), 1, 0)).toBe(Infinity)
+  })
+  it('regionPoints: the points the named bones move most, about n of them', () => {
+    let mesh: THREE.SkinnedMesh | undefined
+    makeSkinnedRig().object.traverse((o) => { if (!mesh && (o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh })
+    const idx = regionPoints(mesh!, /Hips$/, 20), si = mesh!.geometry.getAttribute('skinIndex')
+    expect(idx.length).toBeGreaterThan(5); expect(idx.length).toBeLessThanOrEqual(20)
+    for (const i of idx) expect(mesh!.skeleton.bones[si.getX(i)].name).toMatch(/Hips$/)
   })
 })
 
@@ -139,15 +172,17 @@ async function parse(bytes: Uint8Array): Promise<GLTF> {
   return new Promise((res, rej) => new GLTFLoader().parse(out.buffer, '', res, rej))
 }
 
-describe.skipIf(!ART)('the grab blend on the real worker (ART_DIR; live: legs up 37 cm over both poses)', () => {
-  it('flat through the grab, the re-grab and their let-gos', async () => {
-    const fs = await nodeFs()
-    const load = { loadAsync: async (p: string) => parse(fs.readFileSync(p)) }
-    const v = await VictimRig.load(`${ART}/characters/fang-worker.glb`, { model: 'fang-worker', height: 1.72, buttons: { ...BUTTONS, 'hide-release': 'drop', ...EXTRA } },
-      `${ART}/characters/bodies/fang-drag-worker.glb`, load)
-    expect(v.fitRms).toBeLessThan(Infinity) // the baked fit (menagerieDragFit.json) on this art
-    const r = grabTwice(v)
-    if (env.DBG) console.log(JSON.stringify(r))
-    expectFlat(r)
-  }, 120_000)
+describe.skipIf(!ART)('the grab blend on the real art (ART_DIR; live: legs up 37 cm over both poses, her body a plank)', () => {
+  for (const id of ['worker', 'girl']) {
+    it(`the ${id}: flat and down through the grab, the re-grab and their let-gos`, async () => {
+      const fs = await nodeFs()
+      const load = { loadAsync: async (p: string) => parse(fs.readFileSync(p)) }
+      const who = FANG_DRAG_VICTIMS.find((x) => x.id === id)!
+      const v = await VictimRig.load(`${ART}/characters/${who.lying}.glb`, { model: who.lying, height: who.height, buttons: { ...BUTTONS, 'hide-release': 'drop', ...EXTRA } },
+        `${ART}/characters/bodies/${who.body}.glb`, load)
+      expect(v.fitRms).toBeLessThan(Infinity) // the baked fit (menagerieDragFit.json) on this art
+      const r = grabTwice(v)
+      expectFlat(r)
+    }, 120_000)
+  }
 })
