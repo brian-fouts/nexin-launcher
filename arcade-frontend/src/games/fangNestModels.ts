@@ -9,14 +9,15 @@ import { toScene } from "./fangLogic";
 
 /** A sink that adds the pieces to `group`; rocks without a material get `rock()`. */
 export function nestSink(group: THREE.Group, rock: () => THREE.Material): NestSink {
-  const add = (g: THREE.BufferGeometry, m: THREE.Material, roof?: true | [number, number][]) => {
+  const add = (g: THREE.BufferGeometry, m: THREE.Material, roof?: true | [number, number][], cast?: boolean) => {
     const mesh = new THREE.Mesh(g, m);
+    if (cast === false) mesh.userData.noCast = true; // the scene casts every nest part but these (section 18: the den mound)
     if (roof) { mesh.userData.roof = roof === true ? [[0, g.attributes.position.count]] : roof; cutawayMaterial(m); }
     group.add(mesh);
     return mesh;
   };
   return {
-    mesh: (g, m, _cast, roof) => add(g, m, roof),
+    mesh: (g, m, cast, roof) => add(g, m, roof, cast),
     rocks: (list, m, detail, roof) => {
       const spans: [number, number][] = [];
       const g = rockPile(list, detail, spans);
@@ -27,6 +28,27 @@ export function nestSink(group: THREE.Group, rock: () => THREE.Material): NestSi
 
 /** Turns and places a model at its spot so the spot is the sleeper's place deep in the mouth (mirrored where the spot
  *  says so); `groundY` the ground there (scene y). */
+/** Lays each draped floor (fangLand.drape) of a placed nest on the ground: every vertex `lift` m over
+ *  `ground(map x, map y)`. `own`: the model is a clone sharing geometry, so the floor's geometry is copied first (to
+ *  `made`). Runs before roofPieces (the roof cells read the draped positions). */
+export function drapeFloors(g: THREE.Object3D, ground: (x: number, y: number) => number, own: boolean, made: THREE.BufferGeometry[] = []) {
+  g.updateMatrixWorld(true);
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || m.geometry.userData.drape === undefined) return;
+    if (own) { m.geometry = m.geometry.clone(); made.push(m.geometry); }
+    const pos = m.geometry.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3(), inv = m.matrixWorld.clone().invert(), lift = m.geometry.userData.drape as number;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      v.y = ground(v.x, -v.z) + lift; // scene (x, z) -> map (x, y): toScene's inverse
+      v.applyMatrix4(inv);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    pos.needsUpdate = true;
+    m.geometry.computeBoundingSphere(); m.geometry.computeBoundingBox();
+  });
+}
+
 export function placeNest(g: THREE.Object3D, p: NestPlace, shape: NestShape, groundY: number) {
   const yaw = modelYaw(shape.mouth, p.face);
   g.rotation.y = yaw;

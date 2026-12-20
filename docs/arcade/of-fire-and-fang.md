@@ -4089,6 +4089,15 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
       stubs all round but the mouth, your vampire lying under the Hollow boulder in full view), fangCutaway.test.ts
       (a low rock on the line fades), fangOwnFloor.test.ts (sep met in every key, shader only inside the mesh's
       lighting, other copies untouched). Bench: draw calls 49-67, shadow pass 0.16-0.35 ms, 0 page errors.
+    - **Shipped 2026-12-20 (art 18 PASS). Polish (art 18 wishes, game-dev, branch work/fang-cave-polish):**
+      a. Hollow floor: the "straight, stepped edges" were the map's terrain triangles poking through a flat slab on
+         sloped ground. The lit and dark floors are now draped on the ground (fangNestModels.drapeFloors, inner
+         vertices every 0.5 m), with a ragged outline (+-0.22 m) and a 0.5 m skirt fading into the ground (vertex
+         alpha; the dark floor's stays inside its shade outline, SH7) and stone variation (STONES_GLSL: the rock photo
+         turned under a patch mask, lighter/darker stones, slight warm/cool).
+      b. Root hollow: a root mound of heaved-up, lighter earth (DEN_MOUND, 1.1 m, higher at the back, open over the
+         way in) rings the den, so from outside it reads as a den; it casts nothing and stays with the roof cut.
+      Tests: fangCavePolish.test.ts (7).
 14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
     target is off screen, clamped to the rim, one per ally, none for vampire players. CTO (FE1-FE2): <= 1 + 5
     pooled elements, no per-frame allocation; ally positions travel in a new view field sent only to human viewers
