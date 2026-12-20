@@ -4868,3 +4868,10 @@ RESULT: FAIL fix=game-dev (V4 text; hint priority + its test). Then the verifier
   stays put there.
 - **#12 sound.** A vampire's HP step plays "hit" only when a foe in view is swinging within 4 m (arrows have their own
   land sound); blood drain and sun burn are silent.
+
+### Bottom panel: the message column (game-dev, 2026-12-20)
+Art noted the right half of the bottom panel was empty. The hint row (the priority slot: prompts, danger, dusk, tips,
+knowledge) moved out of the thin bottom groove into a recessed message column that fills the panel right of the tiles
+and the Ready board (`HudOptions.news`, hud.css `.cmdbar.news`). The panel's height is unchanged (194 px); the groove's
+28 px go back to the status box and tiles. The board keeps 1 to 3 columns and the column at least 240 px
+(`newsBoardFree`). Lines wrap in 15 px text instead of being cut off at 12 px.

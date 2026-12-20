@@ -54,7 +54,7 @@ export default function fang(c: GameCtx): GameClient {
   if (Array.isArray((window as any).__fangSfx)) sound.log = (window as any).__fangSfx; // the bench's harness log
   const bldAt = (bid: number): [number, number] | null => { const r = rows.find((b) => b.bid === bid); return r ? [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] : null; };
   const inWall = (x: number, y: number) => rows.some((r) => (r.kind === "wall" || r.kind === "gate") && x >= r.x0 - 0.3 && x <= r.x1 + 0.3 && y >= r.y0 - 0.3 && y <= r.y1 + 0.3);
-  const shell = new Hud(c, { game: "of-fire-and-fang", grid: FANG_GRID }); // step 9: a fixed 6 x 2 grid leaves the board room for the Ready tiles
+  const shell = new Hud(c, { game: "of-fire-and-fang", grid: FANG_GRID, news: true }); // art 2026-12-20: hints in the message column // step 9: a fixed 6 x 2 grid leaves the board room for the Ready tiles
   const ui = new FangHud(shell);
   void loadGroupAtlas("of-fire-and-fang-build", STOCK_ATLAS).then((a) => { // the top bar's stock icons, the vampire's tiles
     ui.atlas = a;

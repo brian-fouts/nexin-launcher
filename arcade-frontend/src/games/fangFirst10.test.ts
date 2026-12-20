@@ -147,3 +147,48 @@ describe("audit #12: blood loss makes no hit sound", () => {
     expect(calls).toEqual(["ff_swing", "ff_hit_body"]);
   });
 });
+
+describe("art 2026-12-20: the panel's right half holds the hint (no unused screen space, HUD never resizes)", () => {
+  it("the news column takes the hint row; the board keeps at least one column, the column at least 240 px when it can", async () => {
+    const { newsBoardFree, NEWS_MIN_W, PAD, gridLayout } = await import("./commandBarLogic");
+    expect(newsBoardFree(524)).toBe(524 - NEWS_MIN_W - PAD); // 1280 px: one board column, the rest to the hints
+    expect(newsBoardFree(268)).toBe(168); // 1024 px: the Ready tiles keep one column
+    expect(newsBoardFree(1164)).toBe(3 * 172 - 4); // 1920 px: the board stops at 3 columns, the hints get the rest
+    expect(newsBoardFree(100)).toBe(100);
+    const { FANG_GRID } = await import("./fangSelect");
+    expect(gridLayout(FANG_GRID, 1280).height).toBe(gridLayout(FANG_GRID, 1920).height); // the panel's height is fixed
+  });
+  it("the CSS puts the hint inside the column and gives the groove's height back (the panel's height is unchanged)", async () => {
+    const css = (await import("./hud.css?raw")).default as string;
+    expect(css).toMatch(/\.cmdbar\.news \{ padding-bottom: 10px; \}/);
+    expect(css).toMatch(/\.hud-news \{[^}]*flex: 1 1 0/);
+    expect(css).toMatch(/\.cmdbar\.news \.hud-news \.hud-hint \{[^}]*inset: 0/);
+    const src = readFileSync(new URL("./fang.ts", import.meta.url), "utf8");
+    expect(src).toMatch(/new Hud\(c, \{ game: "of-fire-and-fang", grid: FANG_GRID, news: true \}\)/);
+  });
+});
+
+describe("the news column in the DOM", () => {
+  it("CommandBar({news}) puts the hint row in the column right of the board; without it the hint stays at the bottom", async () => {
+    const { vi } = await import("vitest");
+    const { miniDom } = await import("./miniDom.fixture");
+    const dom = miniDom();
+    vi.stubGlobal("document", dom.document);
+    vi.stubGlobal("window", dom.window);
+    dom.canvas.parentElement = dom.stage;
+    try {
+      const { CommandBar } = await import("./commandBar");
+      const { FANG_GRID } = await import("./fangSelect");
+      const bar = new CommandBar(dom.canvas as any, dom.hud as any, { grid: FANG_GRID, news: true });
+      const kids = (bar.el as any).children as any[];
+      expect(kids[kids.length - 1]).toBe(bar.news);
+      expect((bar.news as any).children).toContain(bar.hint);
+      expect((bar.el as any).className).toContain("news");
+      const h1 = bar.fit();
+      const plain = new CommandBar(dom.canvas as any, dom.hud as any, { grid: FANG_GRID });
+      expect(plain.news).toBeNull();
+      expect(plain.fit()).toBe(h1); // the same panel height
+      expect(bar.boardFit.cols).toBe(1); // 1280 px: one board column, the rest is the message column
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
