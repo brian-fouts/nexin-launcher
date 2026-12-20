@@ -1674,8 +1674,9 @@ def test_grenade_flies_at_120_to_the_aimed_point_and_bursts_there():
     assert not g.flasks and f["x"] == pytest.approx(8 * TILE)
     ev = [e for _i, _t, e, _to in g.events if e["k"] == "burst"][-1]
     assert (ev["x"], ev["y"]) == (8 * TILE, 3 * TILE) and len(ev["r"]) == 16
-    # owner rule 34: anywhere on your screen; an aim point past its edge is pulled in along the throw line
-    hw = math.sqrt(sk.VIEW_AREA * a.aspect) / 2
+    # owner rule 34 + feedback 2dfc95d4: anywhere on your screen (the view box plus VIEW_MARGIN); an aim point past
+    # that is pulled in along the throw line
+    hw = math.sqrt(sk.VIEW_AREA * a.aspect) / 2 + sk.VIEW_MARGIN
     f = throw(g, a, 3 * TILE + 3 * hw, 3 * TILE)
     assert f["left"] == pytest.approx(hw) and (f["tx"], f["ty"]) == (pytest.approx(3 * TILE + hw), 3 * TILE)
     f = throw(g, a, 3 * TILE + 0.9 * hw, 3 * TILE)
@@ -1734,6 +1735,109 @@ def test_grenade_aimed_into_a_wall_lands_on_the_side_nearer_the_aim():
             assert lo - 3 <= ev["x"] < lo
         else:
             assert hi < ev["x"] <= hi + 3
+
+
+# ---------------------------------------------------------------- feedback 2026-12-19-b step 6 (2dfc95d4, CTO G6)
+OPEN = ["#" * 40] + ["#" + "." * 38 + "#" for _ in range(18)] + ["#" * 40]  # room for a 3.0 screen + margin
+OPEN[10] = "#1s" + "." * 34 + "t2#"
+HUD_H = 284.75  # the site header + the HUD above/below the map canvas (arcade-frontend mapCanvas)
+
+
+def client_view(win_w, win_h):
+    """What the client does at a win_w x win_h window (arcade-frontend skimmerLogic clampAspect + gameZoom): the
+    aspect it sends and the half extents of the map it draws (the clamped box, zoomed to fill the canvas)."""
+    w, h = win_w, win_h - HUD_H
+    a = min(sk.ASPECT_MAX, max(sk.ASPECT_MIN, w / h))
+    asp = round(a * 100) / 100  # sent rounded; the zoom uses the unrounded clamp (within a pixel of it)
+    zoom = max(w / math.sqrt(sk.VIEW_AREA * a), h / math.sqrt(sk.VIEW_AREA / a))
+    return asp, w / zoom / 2, h / zoom / 2
+
+
+def burst_at(g):
+    for _ in range(600):
+        g._fly_flasks(DT)
+        if not g.flasks:
+            break
+    assert not g.flasks
+    ev = [e for _i, _t, e, _to in g.events if e["k"] == "burst"][-1]
+    return ev["x"], ev["y"]
+
+
+@pytest.mark.parametrize("win", [(1280, 720), (1920, 1080), (2560, 1080)])
+def test_fb2dfc95d4_a_grenade_bursts_exactly_where_clicked_anywhere_on_the_visible_map(win):
+    """Feedback 2dfc95d4 ("they go to where you click on. period"): a grid of clicks across everything the client
+    draws, with the client's camera off the server ship by full speed x 200 ms lag in any direction (the predicted
+    ship runs ahead), bursts at the click. The client never draws past the server's box + VIEW_MARGIN."""
+    asp, vw, vh = client_view(*win)
+    hw, hh = math.sqrt(sk.VIEW_AREA * asp) / 2, math.sqrt(sk.VIEW_AREA / asp) / 2
+    assert vw <= hw + 1 and vh <= hh + 1  # the drawn map is inside the server's own box (rounding: under a pixel)
+    lag = sk.CAP * 0.2  # the fastest a ship ever goes (conveyor cap), 200 ms
+    assert lag <= sk.VIEW_MARGIN
+    for ox, oy in ((0, 0), (lag, 0), (-lag, 0), (0, lag), (0, -lag), (lag * 0.7, -lag * 0.7)):
+        for i in range(5):
+            for j in range(5):
+                g, a, b = boxed(OPEN)
+                g.command("a", {"aspect": asp})
+                assert a.aspect == asp  # the server latches what the client sent (clamped)
+                sx, sy = 20 * TILE, 10 * TILE
+                at(a, sx, sy, sk.SPEED, 0.0)
+                at(b, 999 * TILE, 999 * TILE)
+                cx, cy = sx + ox, sy + oy  # the client's camera centre (its predicted ship)
+                tx, ty = cx - vw + 2 * vw * i / 4, cy - vh + 2 * vh * j / 4
+                if math.hypot(tx - sx, ty - sy) < 1:
+                    continue
+                throw(g, a, tx, ty)
+                bx, by = burst_at(g)  # the burst event is in whole px
+                assert abs(bx - tx) <= 1 and abs(by - ty) <= 1, (win, ox, oy, tx, ty, bx, by)
+
+
+def test_fb2dfc95d4_a_click_past_the_box_and_margin_is_clamped():
+    """Never a throw past the screen: an aim point beyond the view box + VIEW_MARGIN is pulled in along the line."""
+    g, a, b = boxed(OPEN)
+    g.command("a", {"aspect": 3.0})
+    sx, sy = 20 * TILE, 10 * TILE
+    at(a, sx, sy)
+    at(b, 999 * TILE, 999 * TILE)
+    hw, hh = math.sqrt(sk.VIEW_AREA * 3.0) / 2 + sk.VIEW_MARGIN, math.sqrt(sk.VIEW_AREA / 3.0) / 2 + sk.VIEW_MARGIN
+    f = throw(g, a, sx + 4 * hw, sy)
+    assert (f["tx"], f["ty"]) == (pytest.approx(sx + hw), pytest.approx(sy))
+    f = throw(g, a, sx, sy - 4 * hh)
+    assert (f["tx"], f["ty"]) == (pytest.approx(sx), pytest.approx(sy - hh))
+    f = throw(g, a, sx + 2 * hw, sy + 2 * hh)  # a corner: along the line, onto the box's edge
+    assert f["tx"] - sx == pytest.approx(hw) and f["ty"] - sy == pytest.approx(hh)
+    # a client-reported size never widens it: an aspect past the clamp is held at ASPECT_MAX
+    g, a, b = boxed(OPEN)
+    g.command("a", {"aspect": 9.0})
+    assert a.aspect == sk.ASPECT_MAX
+
+
+def test_fb2dfc95d4_an_enemy_touch_still_stops_a_grenade_short_of_the_click():
+    g, a, b = boxed(OPEN)
+    at(a, 14 * TILE, 10 * TILE)
+    at(b, 20 * TILE, 10 * TILE)
+    throw(g, a, 26 * TILE, 10 * TILE)
+    x, y = burst_at(g)
+    assert x < 20 * TILE and y == 10 * TILE
+
+
+def test_fb2dfc95d4_bot_grenade_targeting_is_unchanged():
+    """Game designer (step 6): bots keep their BOT_SCREEN box (no margin) and today's aim error; only humans gain
+    VIEW_MARGIN. Same seed, same target as the pre-change formula."""
+    g = full_room()
+    b = g.skiffs[sorted(g.bots)[0]]
+    hw, hh = sk.BOT_SCREEN
+    for ax, ay in ((b.x, b.y + 10 * TILE), (b.x + 30 * TILE, b.y), (b.x + 3 * TILE, b.y - 2 * TILE)):
+        state = g.rng.getstate()
+        f = throw(g, b, ax, ay)
+        g.rng.setstate(state)  # the formula as it stood: aim error, then the BOT_SCREEN clamp
+        d0 = math.hypot(ax - b.x, ay - b.y)
+        er = g.rng.gauss(0.0, math.radians(sk.BOT_SKILL[g.skill]["err"])) * d0
+        a0 = math.atan2(ay - b.y, ax - b.x) + math.pi / 2
+        tx, ty = ax + math.cos(a0) * er, ay + math.sin(a0) * er
+        dx, dy = tx - b.x, ty - b.y
+        k = min(1.0, hw / abs(dx) if dx else 1.0, hh / abs(dy) if dy else 1.0)
+        assert (f["tx"], f["ty"]) == (pytest.approx(b.x + dx * k), pytest.approx(b.y + dy * k))
+        assert abs(f["tx"] - b.x) <= hw + 1e-6 and abs(f["ty"] - b.y) <= hh + 1e-6
 
 
 def test_grenade_flies_over_low_walls():
