@@ -4,7 +4,8 @@
 //   bounces it made since; home, it retraces the older one (the chain behind it is gone: AD-A3, no tail).
 // - AD-A2: the head lies along the drawn chain's tangent, away from the thrower (eye toward the chain, never flipped on
 //   the way home), turning at most TURN_MAX a frame.
-// - A dragged chonk rides the drawn tip (HC9) and turns at most TURN_MAX a frame (AD-A4).
+// - A dragged chonk rides the drawn head (HC9; feedback 330f12c7: the very end of the drawn hook, the head's curve
+//   centre, which is the server's tip and hitbox) and turns at most TURN_MAX a frame (AD-A4).
 // - A server correction (the path changed under the tip, a Wall cut, a release) is eased: the drawn spot slides to
 //   the new one within EASE_S, never more than EASE_STEP a frame on top of the thing's own motion.
 // - The chain itself never swaps shape in one frame (art-director 3f, the Wall cut's V turning straight): the last
@@ -431,30 +432,38 @@ export class HookMotion {
     }
   }
 
-  /** HC9/AD-A4: a dragged chonk (row flag dr) rides its hook's drawn tip, turning at most TURN_MAX a frame; after its
-   *  drag ends it slides (eased) to where the server put it down. Changes the drawn rows in place. */
+  /** HC9/AD-A4: a dragged chonk (row flag dr: the id of the hook's thrower it rides; `true` from an older server: the
+   *  nearest hook) rides its hook's drawn head (hx, hy: the head's curve centre, where the drawn chain ends), turning
+   *  at most TURN_MAX a frame; after its drag ends it slides (eased) to where the server put it down. Feedback
+   *  330f12c7: while dragged nothing eases it apart from the head (it was eased on its own and rode the tip, not the
+   *  head, so it could hang off the chain's end). Changes the drawn rows in place. */
   drags(a: any, b: any, t: number, dt: number, chonks: any[], now: number) {
     const ca = rowsOf(a, "chonks"), ha = rowsOf(a, "hooks");
     for (const ch of chonks) {
       let d = this.drag.get(ch.id);
       const rb = rowsOf(b, "chonks").get(ch.id);
+      let riding = false;
       if (rb?.dr) {
-        const tr = this.nearest(b, rb);
+        const tr = (typeof rb.dr === "string" || typeof rb.dr === "number" ? this.tracks.get(rb.dr) : undefined) ?? this.nearest(b, rb);
         if (tr) {
           const rowB = tr.pb.row ?? tr.pa.row;
+          // the server's catch sits on the tip (0) except on its catch tick (where the hook touched its body): that
+          // offset closes over the snapshot pair
           let ox = rb.x - rowB.x, oy = rb.y - rowB.y;
           const ra = ca.get(ch.id), hA = ha.get(tr.row.o);
           if (ra?.dr && hA) {
             const oxa = ra.x - hA.x, oya = ra.y - hA.y;
-            if (Math.hypot(oxa - ox, oya - oy) < EASE_STEP) { ox = oxa + (ox - oxa) * t; oy = oya + (oy - oya) * t; }
+            if (ra.dr === rb.dr && ra.dr !== true || Math.hypot(oxa - ox, oya - oy) < EASE_STEP) { ox = oxa + (ox - oxa) * t; oy = oya + (oy - oya) * t; }
           }
-          ch.x = tr.row.x + ox; ch.y = tr.row.y + oy;
+          ch.x = tr.row.hx + ox; ch.y = tr.row.hy + oy;
+          riding = true;
         }
         if (!d) { d = { ease: new Ease(), a: ch.a, until: 0 }; this.drag.set(ch.id, d); }
         d.until = now + RELEASE_EASE * 1000;
       }
       if (!d) continue;
       if (now > d.until) { this.drag.delete(ch.id); continue; }
+      if (riding) d.ease.reset(); // (on the head exactly; the release slide eases from the last spot on it)
       d.ease.step(ch.x, ch.y, dt);
       ch.x = d.ease.x; ch.y = d.ease.y;
       if (ch.a != null) { d.a = turnToward(d.a, ch.a); ch.a = d.a; }

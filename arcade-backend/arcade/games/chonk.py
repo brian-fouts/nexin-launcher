@@ -3851,7 +3851,7 @@ class Game(BaseGame):
         if (sh := round(c.shield, 1)) > 0:
             row["sh"] = sh
         if c.dragged_by is not None:
-            row["dr"] = True
+            row["dr"] = c.dragged_by  # feedback 330f12c7: the hook (by thrower id) whose tip it rides on the client
         if c.buffs:
             row["bf"] = sorted(c.buffs)
         if c.pid == pid and c.route:
@@ -4000,7 +4000,10 @@ class Game(BaseGame):
         pr = h.get("pair")
         if pr is not None:
             return h["o"] == pr["b"]
-        if o.dragged_by is None:
+        if o.dragged_by is None or isinstance(h.get("cargo"), str):
+            # feedback 330f12c7 (owner: "when you hook a player, they must be attached to the very end of the hook"):
+            # a hook carrying a chonk always draws its own chain to its catch; hidden, the catch showed riding the
+            # dragger's chain partway along it
             return False
         g = next((q for q in self.hooks if q.get("cargo") == o.pid), None)
         d = self.chonks.get(g["o"]) if g is not None else None
