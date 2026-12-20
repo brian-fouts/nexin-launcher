@@ -4510,6 +4510,25 @@ moonlight cool. Gameplay light stays moon 0.15 (< 0.4, hidden): the look is moon
   1v1 seeds and none on night 1; (b) no bot vampire dies from a failed ritual in those runs, and every bot that tried
   one is >= 25% blood at dawn; (c) 30-seed 6v6 night 1 still <= 30 of 180 dead, <= 7 seeds with >= 2; (d) a test
   that `arrowmiss` plays the miss sound and no body-hit sound.
+- **R2b (replaces R2; game-dev found at a3c68091 that the outrun premise fails).** A boar (4.2 m/s) stays within 2-3 m
+  of a fleeing vampire through every turn, and fighting back costs ~50 (boar 120 hp / L3 19 dps = 6.3 s x 8), so a
+  failed boar ritual killed seed 4 (70 -> 0). Bears only (option i) does not reach (a): 1v1 has 2V + 2 = 4 wild
+  creatures, one bear, and the bots see the boar. A longer leash (ii) leaves the fight unbounded. Chosen (iii):
+  1. **A failed ritual angers for a fixed time: `ANGER_S` 4 s x f**, then the bear / boar lets go of that vampire and
+     goes back to roaming its den. First blow at +1 s, so <= 3 s of blows: boar <= 24, bear <= 30, flight or not.
+     Same for players' rituals (a clear, bounded price: 25 + <= 30). Only the failed-ritual target gets the timer; wild
+     creatures hunting lone villagers (wolves, HUNT_GIVE_UP) are unchanged.
+  2. **`FIGHT_BACK_BLOOD` 0.65** (not 0.55): worst night = cost 25 + anger 30 + drain to dawn 12 = 67, and the bot must
+     end >= 25% (26). Needs hp - 25 >= 0.65 x max: L3 93 of 105 (89%); the bots seen at 0.91 (96) qualify. Worst
+     dawn 96 - 67 = 29 (28%). The 120 s cutoff and `ENCHANT_BLOOD` 0.7 stay.
+  3. **Batterer first (Normal / Hard bots):** a bot with no bear / boar takes a bear or boar it sees over a wolf; a
+     wolf only once it holds a batterer or sees none. Fair perception unchanged (only creatures its side sees).
+  Odds for (a): success 0.85 (boar) / 0.90 (bear) on the first try on night 1, a failed try retries on night 2 after
+  feeding: P(batterer by night 2) ~0.9 a seed, P(>= 4 of 6) ~0.95.
+- **Done means, fix round 3:** (a) seeds 1-6 1v1 Normal: a bot siege starts on night 2 in >= 4 of 6, none on night 1;
+  (b) no bot vampire dies from a failed ritual in seeds 1-6 nights 1-2, and every bot that tried a bear / boar ritual
+  is >= 25% blood at dawn; plus a unit test: a failed boar and a failed bear ritual on a vampire standing still cost
+  <= 25 + 30 blood and the creature lets go at 4 s x f; (c) and (d) of round 2 still hold.
 
 ## First 10 minutes audit (2026-12-20)
 
