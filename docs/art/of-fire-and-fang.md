@@ -5775,6 +5775,31 @@ it in the game's own lighting as well as the Menagerie.
 14. Gates pass: keyStep <= 30 deg/key, propGrip, propClear, propTravel, G5; tris and file size unchanged or within
     §12.4's budget.
 
+**Built (artist, 2026-12-20, branch work/fb-axe-swing).** `attack_axe` is a new whole-body clip; grip, axe model, idle,
+walk and run are unchanged. All 54 joints and the pelvis translation are keyed per frame (2.0 s, 61 keys).
+- **Body.** The front foot steps 40 cm forward and 5 cm left by 0.30 (heel, then toe) and steps back by 1.85. The legs
+  are IK'd onto planted feet, with no slide. Load: hips -18 deg, shoulders -37 deg, with the chest back. The clavicles
+  take a share of each arm's swing, so the shoulders lift with the arms.
+- **Drive.** The hips fire first. The hips reach half their turn at 1.054 s and the shoulders at 1.138 s: a lead of
+  0.084 s. The pelvis drops 11 cm by contact and 14 cm by 1.40, with the spine flexed forward about 30 deg. The axe
+  turns on one fixed arc and accelerates to contact, with 9 drive keys. Peak per-key rotation in the drive is 28.4 deg
+  (left forearm, 1.033-1.067 s); the axe itself is 23 deg/key at contact.
+- **Contact** at 1.233 s, at the head's furthest reach of 1.33 m. The haft is 17 deg below horizontal and the head
+  0.73 m high. A deeper haft angle at contact is not possible with this gate: the furthest-forward frame is where the
+  haft passes horizontal, so contact can sit only about half a key past it. The head reaches its low point of about
+  0.3 m at 1.40, after a braking follow-through of 0.2 s.
+- **Recovery.** The chest rises first. The axe is hauled up in front, not the swing reversed, and returns to port arms
+  at 2.0.
+- **Hands.** The left hand slides from 0.40 up the haft to 0.36 and 0.28. The brief's 60% slide puts the left hand
+  behind his head at the top, out of reach for this arm length. It then slides down to the right hand by 1.12 and back
+  to 0.40 by 1.92.
+- **Gates.** All pass. The old attack_axe shoulder excuse (left width 0.79) is removed from `scripts/art-pose.mjs`: the
+  chop now holds the plain 0.85 rule, and keyStep has no exception either.
+- **Steel.** The head is metalness 0.05 and roughness 0.5, albedo about 203-213 (pits 168, roughness 0.59). The edge
+  band is about 244-250 with roughness 0.3. Langets and knob are 178, metal 0.05.
+- **File.** The game file is 908,792 B (budget 932,112). Fix in the build: replaced animation samplers were left in
+  the file, and are now dropped.
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing

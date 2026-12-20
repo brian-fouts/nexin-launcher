@@ -126,7 +126,7 @@ export const POSE = {
     // except: the v51 soldier's measured worst frames (min of full and game LOD, rounded down), art-director PASS
     // 2026-12-19 (F10 "Axe chop v51"); only these clips and sides, every other clip is held at the rule
     shoulders: { width: 0.85, arm: 0.6, neck: 0.85, drop: 0.12, except: {
-      attack_axe: { left: { width: 0.79 } }, attack_bow: { right: { width: 0.78, neck: 0.84 } },
+      attack_bow: { right: { width: 0.78, neck: 0.84 } },
       attack_pike: { left: { width: 0.84 } }, attack_sword: { right: { width: 0.83 } }, guard_sword: { right: { width: 0.848 } } } },
     // AD 2026-12-20 (axe fix round 1): no joint snaps between keys. except: the v51 clips' measured worst steps (bow
     // 33 deg, sword 35 deg: a fast release / cut, reviewed in motion); the bow's arrow is hidden and re-nocked at 1.4 s

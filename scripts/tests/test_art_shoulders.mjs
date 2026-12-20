@@ -88,7 +88,8 @@ try {
   check('an excused clip passes at its floor', !f.some((x) => x.clip === 'attack_axe' && /flattens|neck|sinks/.test(x.msg)), JSON.stringify(f))
   check('...and the same fold in another clip still fails', f.some((x) => x.clip === 'attack_bow' && /^right deltoid flattens/.test(x.msg)), JSON.stringify(f))
   const ex = r0.except ?? {}
-  check('the soldier excuses only its 5 measured clips, none below 78%', Object.keys(ex).length === 5 &&
+  // 4 since the 2026-12-20 chop redo (brief 12.8): attack_axe holds the plain rule now, its excuse is gone
+  check('the soldier excuses only its 4 measured clips (not attack_axe), none below 78%', Object.keys(ex).length === 4 && !ex.attack_axe &&
     Object.values(ex).every((sides) => Object.values(sides).every((x) => (x.width ?? 1) >= 0.78 && (x.neck ?? 1) >= 0.78)), JSON.stringify(ex))
 } finally { fs.rmSync(T, { recursive: true, force: true }) }
 console.log(fails ? `${fails} failing` : 'all pass')
