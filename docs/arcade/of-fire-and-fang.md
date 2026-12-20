@@ -4516,13 +4516,13 @@ No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is
 
 Numbers (`test_fang_night11.py`):
 - Done means 6: 1v1 Normal seeds 1-3 nights 1-2: first contact 61.7-63.6 s (target <= 120 s), 3 feints a night,
-  each lit 0.70-0.80 s (<= 1.5), 0 blood; 6v6 night 1 (fast speed, f 0.6: window 72 s): contacts 1.8-39.2 s; no Normal night-1
-  siege; leak test: lights, walls and archers used are all remembered ones. 1.0-1.8 s CPU each.
+  each lit 0.70-0.80 s (<= 1.5), 0 blood; 6v6 night 1 (fast speed, f 0.6: window 72 s): contacts 1.8-39.2 s; no
+  Normal night-1 siege; leak test: lights, walls and archers used are all remembered ones. 1.0-1.8 s CPU each.
 - Done means 7 (formula grid, losses a night): A 0 / 0 / 0; B 0 / 0 / 1; C 1.78 / 3.56 / 3.56; D 10.9 each;
   E 0 / 0 / 1.78 -> humans 9 of 15; only D is V in all columns. N10 reprinted unchanged: V1/H1 H 4.02, V1/H2 even
   1.14, V1/H3 V 3.03, V2/H1 V 1.86, V2/H2 V 1.86, V2/H3 H 4.50, V3/H1 V 1.20, V3/H2 H 3.00, V3/H3 even 1.10.
 - Done means 8: seeds 1-30, 6v6 Normal skill, night 1 at fast speed (f 0.6, 4 min CPU; Normal speed would take ~8
-  min): 7 vampire deaths of 180 (<= 30), 0 seeds with >= 2 dead (<= 7).
+  min): 11 vampire deaths of 180 (<= 30), 1 seed with >= 2 dead (<= 7).
 
 **Step 11 rulings (game-designer, 2026-12-20, review of fix round 1 at 807e6004; math only).**
 - **R1 Dodge (kept).** An arrow misses a vampire that moved > 1 m off its aim spot and no human sees at landing. It
