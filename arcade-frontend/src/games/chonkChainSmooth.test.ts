@@ -76,16 +76,20 @@ function crossings(P: ArrayLike<number>, n: number): number {
   return k;
 }
 /** The path as ChainPath.set takes it: thrower, b (the bends), tip. */
-function build(P: ArrayLike<number>, hand = false): ChainPath {
+function build(P: ArrayLike<number>, hand = false, bg?: number[]): ChainPath {
   const c = new ChainPath(), n = P.length >> 1;
-  c.set({}, P[0], P[1], Array.from(P).slice(2, 2 * n - 2), P[2 * n - 2], P[2 * n - 1], undefined, hand);
+  c.set({}, P[0], P[1], Array.from(P).slice(2, 2 * n - 2), P[2 * n - 2], P[2 * n - 1], bg, hand);
   return c;
 }
 const OUT = new Float64Array(2 * 400);
+type Row = { in: number[][]; out: number[][]; go?: number; hand?: number; bg?: number[] };
 
 describe("step 14: the server's arcs, drawn", () => {
-  it("smoothChain gives chonk.py smooth_chain's points (chonkChainSmooth.fixture.json, 400 paths, hand arcs, walked back and outgoing tips, to 1e-6 u)", () => {
-    for (const { in: pin, out: want, go, hand } of fixture as { in: number[][]; out: number[][]; go?: number; hand?: number }[]) {
+  it("smoothChain gives chonk.py smooth_chain's points (chonkChainSmooth.fixture.json, 440 paths, hand arcs, walked back, outgoing tips and 20 long chains over the 64-point cap, to 1e-6 u)", () => {
+    let long = 0;
+    for (const { in: pin, out: want, go, hand, bg } of fixture as Row[]) {
+      if (bg) continue; // (fog cut rows: ChainPath, below)
+      if (pin.length >= 42) long++;
       const P = new Float64Array(pin.flat()), m = smoothChain(P, pin.length, OUT, !!go, !!hand);
       expect(m, `${pin}`).toBe(want.length);
       for (let k = 0; k < m; k++) {
@@ -93,10 +97,13 @@ describe("step 14: the server's arcs, drawn", () => {
         expect(Math.abs(OUT[2 * k + 1] - want[k][1])).toBeLessThan(1e-6);
       }
     }
+    expect(long).toBeGreaterThanOrEqual(40); // (CTO: 20 chains of 40-80 bends, home and going out)
   });
-  it("ChainPath draws those same points (no fog cut)", () => {
-    for (const { in: pin, out: want, go, hand } of fixture as { in: number[][]; out: number[][]; go?: number; hand?: number }[]) {
-      const c = build(pin.flat(), !!hand);
+  it("ChainPath draws those same points, fog cut enemy rows too (bg: the thrower's link hidden (cut0), one in the middle; row hw)", () => {
+    let fog = 0, cut0 = 0;
+    for (const { in: pin, out: want, go, hand, bg } of fixture as Row[]) {
+      const c = build(pin.flat(), !!hand, bg);
+      if (bg) { fog++; cut0 += c.cut0; }
       if (go) c.leadTo(c.len); // (an outgoing tip at the end: the server's lead)
       expect(c.n).toBe(pin.length); // (nothing more cut: the server's input had no loops)
       const near = (x: number, y: number, pts: number[][]) => pts.some(([a, b]) => Math.abs(a - x) < 1e-3 && Math.abs(b - y) < 1e-3);
@@ -104,6 +111,8 @@ describe("step 14: the server's arcs, drawn", () => {
       for (const [x, y] of drawn) expect(near(x, y, want), `${pin}`).toBe(true);
       for (const [x, y] of want) expect(near(x, y, drawn), `${pin}`).toBe(true);
     }
+    expect(fog).toBe(40);
+    expect(cut0).toBeGreaterThanOrEqual(20);
   });
   it("600 random bent paths: no turn over 30 deg between neighbouring links, no crossing, ends kept, <= 64 points added", () => {
     const r = rng(14);
@@ -181,12 +190,30 @@ describe("step 14: the server's arcs, drawn", () => {
 describe("step 14 (G14): drawing allocates nothing and stays inside the frame budget", () => {
   const light = (): ChainCtx => ({ beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, strokeStyle: "", lineWidth: 1, lineCap: "butt", globalAlpha: 1 });
   const pos12 = new Map<any, any>(Array.from({ length: 12 }, (_, k) => [k, { id: k, x: 100 + 40 * k, y: 300 }]));
-  /** 12 hooks home round bounces and walk bends: 8 bends each, their tips moving along. */
+  /** 12 hooks round bounces and walk bends, 8 bends each, their tips moving along: 4 coming home, 4 going out (CTO:
+   *  their bends led, leadTo every frame) and 4 whose chain changes shape every snapshot (a Wall cut: the reshape). */
+  const bends = (k: number, dy: number) => Array.from({ length: 8 }, (_, i) => [180 + 160 * i + 3 * k, (i % 2 ? 560 - 10 * k : 40 + 10 * k) + dy]).flat();
   const snaps = Array.from({ length: 6 }, (_, s) => ({
     chonks: [...pos12.values()],
-    hooks: Array.from({ length: 12 }, (_, k) => ({ o: k, r: 38, x: 1500 - 20 * s, y: 300,
-      b: Array.from({ length: 8 }, (_, i) => [180 + 160 * i + 3 * k, i % 2 ? 560 - 10 * k : 40 + 10 * k]).flat() })),
+    hooks: Array.from({ length: 12 }, (_, k) => k % 3 === 1
+      ? { o: k, r: 38, x: 1320 + 3 * k + 15 * s, y: 520 - 10 * k, b: bends(k, 0) } // (just past its last bounce)
+      : { o: k, r: 38, x: 1500 - 20 * s, y: 300, b: bends(k, k % 3 === 2 ? (s % 2 ? 40 : -40) : 0) }),
   }));
+  it("those 12 chains: 4 going out (led), 4 reshaping", () => {
+    const m = new HookMotion(), b = new ChainBatch(), g = light(), view: Rect = [0, 0, 1280, 612];
+    let led = 0, reshaping = 0;
+    for (let i = 0; i < 40; i++) {
+      const k = (i >> 1) % (snaps.length - 1);
+      m.update(snaps[k] as any, snaps[k + 1] as any, (i % 2) / 2, 1 / 60);
+      b.reset(); m.emit(b, pos12); b.draw(g, view);
+      for (const [o, tr] of m.tracks) {
+        if ((o as number) % 3 === 1 && tr.mode === 1 && tr.path!.lead !== Infinity) led++;
+        if ((o as number) % 3 === 2 && tr.k < 1) reshaping++;
+      }
+    }
+    expect(led).toBeGreaterThan(40);
+    expect(reshaping).toBeGreaterThan(40);
+  });
   function frames(m: HookMotion, b: ChainBatch, g: ChainCtx, n: number, view: Rect) {
     for (let i = 0; i < n; i++) { // a new snapshot pair every other frame (30 Hz state, 60 fps), as in the game
       const k = (i >> 1) % (snaps.length - 1);

@@ -33,6 +33,9 @@ export const RESHAPE_S = 0.3; // (art review round 2: 0.15 snapped a Wall cut's 
 export const RESHAPE_MIN = 4;
 /** Art review round 2: the drawn head moves at most this (u) a frame more than its tip (20 u a 1/15 s capture). */
 export const HEAD_SLIDE = 5;
+/** CTO (G14): u/s a tip's led arcs open at when only the lead changed (a plain bounce turnaround: the same server
+ *  points, no reshape): 300 u (the longest reach) in 0.25 s. */
+export const LEAD_OPEN = 1200;
 
 /** Art-director 3f round 2: an enemy hook whose row leaves the view (its head went into the fog: the server sends no
  *  row there, HC7) flies on along its last motion for this long (s) while its chain fades out, never popping. */
@@ -115,7 +118,9 @@ export class HookTrack {
   private pair: [any, any] = [null, null];
   private tmp = new Float64Array(2);
   private t2 = new Float64Array(2); // (the reshape's: tmp is what place() hands back)
-
+  /** The lead is easing open (leadOnly): ChainPath.leadTo steps it LEAD_OPEN x dt a frame. */
+  leadEase = false;
+  dt = 1 / 60; // this frame's (update sets it before place)
   /** The chain as drawn last frame (up to its tip) into fp/fu/fh. */
   private capture() {
     const src = this.k < 1 ? this.pm : this.path;
@@ -142,6 +147,22 @@ export class HookTrack {
       if (this.t2[0] < b.len - 1) m = Math.max(m, d);
     }
     return m;
+  }
+
+  /** Did the newer tip (rb) come home past the older chain's (pa) bends that the newer row no longer has: it is on
+   *  the older chain as drawn (ON_CHAIN), not past the first of them, its arc included (a Wall cut's tip is: it is
+   *  still out beyond them)? */
+  private cameHome(rb: any): boolean {
+    const a = this.pa, j = ((rb.b ? rb.b.length : 0) >> 1) + 1;
+    if (j >= a.n - 1) return false;
+    let best = Infinity, bs = 0;
+    for (let i = 0; i + 1 < a.dn; i++) {
+      const x0 = a.dp[2 * i], y0 = a.dp[2 * i + 1], dx = a.dp[2 * i + 2] - x0, dy = a.dp[2 * i + 3] - y0, l2 = dx * dx + dy * dy;
+      const u = l2 > 0 ? Math.min(1, Math.max(0, ((rb.x - x0) * dx + (rb.y - y0) * dy) / l2)) : 0;
+      const d = Math.hypot(x0 + dx * u - rb.x, y0 + dy * u - rb.y);
+      if (d < best) { best = d; bs = a.ds[i] + (a.ds[i + 1] - a.ds[i]) * u; }
+    }
+    return best <= ON_CHAIN && bs <= a.cum[j] + a.reachOf[j] + 1;
   }
 
   /** Where the drawn tip is on `path` (running length). */
@@ -200,6 +221,7 @@ export class HookTrack {
   place(ra: any, rb: any, ca: Map<any, any>, cb: Map<any, any>, t: number) {
     if (this.pair[0] !== ra || this.pair[1] !== rb) {
       const had = this.path !== null, sig = had ? this.path!.fogSig : -1;
+      const oLead = had ? this.path!.lead : Infinity;
       if (had) this.capture(); // before pa/pb are rebuilt
       if (ra && ra === this.pb.row) { const p = this.pa; this.pa = this.pb; this.pb = p; } // the newer is now the older
       if (ra && this.pa.row !== ra) build(this.pa, ra, ca.get(ra.o));
@@ -217,10 +239,17 @@ export class HookTrack {
         else if (dB <= ON_CHAIN && this.pa.linkAt(sB) <= this.pb.n - 2) { this.path = this.pa; this.mode = 2; this.s0 = this.pa.len; this.s1 = sB; }
         else { this.path = this.pb; this.s0 = this.s1 = this.pb.len; }
       }
-      this.path!.leadTo(this.mode === 1 ? this.s0 : Infinity); // (art review round 1: an outgoing tip leads its bends)
+      // CTO (G14): the server's chain kept its points (the same bends, a bounce added at the tip going out or one the
+      // tip came home past; the same hand and fog cut): only the lead changed (a bounce turnaround: the led arcs open as
+      // the tip turns home). No reshape: the lead goes on from where it was drawn and eases open (LEAD_OPEN)
+      const leadOnly = had && !!ra && this.pa.hand === this.pb.hand && this.path!.fogSig === sig && sameBends(ra.b, rb.b, this.cameHome(rb));
+      this.leadEase = leadOnly && oLead !== Infinity && this.mode !== 1; // (going out: the lead is the tip's anyway)
+      if (this.leadEase) this.path!.leadTo(this.mode === 1 ? this.s0 : Infinity, LEAD_OPEN * this.dt, oLead);
+      else this.path!.leadTo(this.mode === 1 ? this.s0 : Infinity); // (art review round 1: an outgoing tip leads its bends)
       // (3f round 2: not when the fog cuts the chain differently, as when its thrower goes out of sight: the old
       // chain's points pulled across would show in the fog; the server's cut is drawn at once, faded at the cut)
-      if (had && this.fn > 2 && this.path!.fogSig === sig) { // the new chain far from the drawn one (a Wall cut): pull the drawn one onto it
+      if (leadOnly && this.k >= 1) this.k = 1;
+      else if (had && this.fn > 2 && this.path!.fogSig === sig) { // the new chain far from the drawn one (a Wall cut): pull the drawn one onto it
         this.s = this.mode ? this.s0 : this.path!.len;
         const g = this.gap();
         // a reshape already running goes on from where it is drawn and still ends RESHAPE_S after it began, unless the
@@ -235,6 +264,10 @@ export class HookTrack {
       } else this.k = 1;
     }
     const p = this.path!;
+    if (this.leadEase) { // (easing open: a step a frame until nothing is led)
+      p.leadTo(Infinity, LEAD_OPEN * this.dt);
+      if (p.lead === Infinity) this.leadEase = false;
+    }
     if (this.mode) {
       this.s = this.s0 + (this.s1 - this.s0) * t;
       if (this.mode === 1) p.leadTo(this.s);
@@ -287,6 +320,15 @@ export class HookTrack {
   }
 }
 
+/** The newer row's bends (b) are the older's, or the older's and more at the tip's end; `home`: or the older's with
+ *  the last ones left out that the tip came home past (`home`) (CTO: then the drawn chain changes only its lead). */
+function sameBends(a: ArrayLike<number> | undefined, b: ArrayLike<number> | undefined, home: boolean): boolean {
+  const na = a ? a.length : 0, nb = b ? b.length : 0;
+  if (nb < na && !home) return false;
+  for (let i = 0, m = Math.min(na, nb); i < m; i++) if (a![i] !== b![i]) return false;
+  return true;
+}
+
 function build(p: ChainPath, row: any, o: any) {
   const b = row.b, bg = row.bg;
   if (o) p.set(row, o.x, o.y, b, row.x, row.y, bg, !!row.hw); // (hw: b's first point is the hand's, art review round 2)
@@ -314,6 +356,7 @@ export class HookMotion {
       let tr = this.tracks.get(rb.o);
       if (!tr) { tr = new HookTrack(); this.tracks.set(rb.o, tr); }
       const ra = a === b ? null : ha.get(rb.o) ?? null;
+      tr.dt = dt;
       const p = tr.place(ra, rb, ca, cb, t);
       const fresh = tr.seen !== f - 1; // a new throw (or back in view): no easing from an old spot
       if (fresh) { tr.ease.reset(); tr.k = 1; tr.born = enemy && enemy(rb.o) && !cb.has(rb.o) ? 0 : LINGER_S; }

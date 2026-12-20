@@ -392,6 +392,32 @@ def seg_rect_entry(x1, y1, x2, y2, rect):
     return t0, axis
 
 
+def corners_meet_rect(P, rect):
+    """CTO (G14 perf): may the smoothed chain of polyline P (thrower .. tip) meet the rectangle? smooth_chain draws
+    every bend inside its corner's triangle (P[i - 1], P[i], P[i + 1]): its arc between points on its two links, the
+    thrower's free arc between the hand and its way out; the rest is on the links. So when no triangle (no link, for
+    two points) meets the rectangle, neither does the chain, and it needs no smoothing to be let through."""
+    rx, ry, rw, rh = rect
+    if (min(p[0] for p in P) > rx + rw or max(p[0] for p in P) < rx
+            or min(p[1] for p in P) > ry + rh or max(p[1] for p in P) < ry):
+        return False
+    if len(P) < 3:
+        return any(seg_rect_entry(*a, *b, rect) is not None for a, b in zip(P, P[1:]))
+    mx, my = rx + rw / 2, ry + rh / 2
+    for a, b, c in zip(P, P[1:], P[2:]):
+        xs, ys = (a[0], b[0], c[0]), (a[1], b[1], c[1])
+        if min(xs) > rx + rw or max(xs) < rx or min(ys) > ry + rh or max(ys) < ry:
+            continue
+        if any(seg_rect_entry(*u, *v, rect) is not None for u, v in ((a, b), (b, c), (c, a))):
+            return True
+        d1 = (b[0] - a[0]) * (my - a[1]) - (b[1] - a[1]) * (mx - a[0])  # the rectangle wholly inside the triangle
+        d2 = (c[0] - b[0]) * (my - b[1]) - (c[1] - b[1]) * (mx - b[0])
+        d3 = (a[0] - c[0]) * (my - c[1]) - (a[1] - c[1]) * (mx - c[0])
+        if (d1 >= 0 and d2 >= 0 and d3 >= 0) or (d1 <= 0 and d2 <= 0 and d3 <= 0):
+            return True
+    return False
+
+
 # ---- inventory engine (inventory step 2, tech C31-C40) ----
 # Inventory step 8 shipped the bar, the shop's Items group and the item art: people's item commands (buy an item, use,
 # sell) are accepted and bots buy and use items (brief G7). Off = refused / no bot items (tests use it; verifier
@@ -476,13 +502,40 @@ def bend_tan(P, i):
     return math.sqrt((1 - c) / (1 + c))
 
 
-def bend_reach(P, i, tq=None, free=False, hand=False):
+LINK_CELL = 64.0  # u: the grid link_boxes files the links in
+
+
+def link_boxes(P):
+    """The broad phase of bend_reach's clearance scan (CTO: it checked every link for every bend, n^2): per link of P
+    (start x, y, run x, y, length^2, box x0, x1, y0, y1), and a grid of LINK_CELL cells: per cell the links whose box
+    touches it. Exact (the reach is the same as scanning every link): a link whose box is farther than
+    t / SMOOTH_CLEAR from the bend cannot lower its reach. (chonkChainPath.ts linkBoxes prunes by blocks of links.)"""
+    segs, grid, C = [], {}, LINK_CELL
+    for k in range(len(P) - 1):
+        (ax, ay), (bx, by) = P[k], P[k + 1]
+        x0, x1 = (ax, bx) if ax < bx else (bx, ax)
+        y0, y1 = (ay, by) if ay < by else (by, ay)
+        segs.append((ax, ay, bx - ax, by - ay, (bx - ax) * (bx - ax) + (by - ay) * (by - ay), x0, x1, y0, y1))
+        g0, g1, h0, h1 = int(x0 // C), int(x1 // C), int(y0 // C), int(y1 // C)
+        for gx in range(g0, g1 + 1):
+            for gy in range(h0, h1 + 1):
+                key = (gx, gy)
+                cell = grid.get(key)
+                if cell is None:
+                    grid[key] = [k]
+                else:
+                    cell.append(k)
+    return segs, grid
+
+
+def bend_reach(P, i, tq=None, free=False, hand=False, boxes=None):
     """Step 14: how far bend i's arc runs along each of its links (its tangent length; 0: no arc). At most SMOOTH_R x
     tan(turn / 2) (radius SMOOTH_R); a link between two bends is split between them in the ratio of their tan(turn / 2)
     (both arcs the same radius), an end link (the thrower's, the tip's) is all its bend's; under SMOOTH_CLEAR of the
     distance to every other link. The arc's radius is reach / tan(turn / 2). `free`: the way in (link i - 1) sets no
     limit (the thrower's bend: free_arc). `hand`: bend i is a point the thrower walked or threw from, not a bounce:
-    no SMOOTH_GAP (art review round 2: that cap keeps a bounce's U near its Wall; at the hand it made a tight J)."""
+    no SMOOTH_GAP (art review round 2: that cap keeps a bounce's U near its Wall; at the hand it made a tight J).
+    `boxes`: P's link_boxes (smooth_chain: every bend; None: one bend, a plain scan)."""
     w = bend_tan(P, i) if tq is None else tq[i]
     if w <= 0:
         return 0.0
@@ -496,17 +549,43 @@ def bend_reach(P, i, tq=None, free=False, hand=False):
         t = min(t, SMOOTH_GAP * (1 + ch) / (w * ch))
     if not free:
         t = min(t, lin * w / (w + wa))
-    for k in range(len(P) - 1):
-        if k == i - 1 or k == i:
-            continue
-        (cx, cy), (dx, dy) = P[k], P[k + 1]
-        ex, ey = dx - cx, dy - cy
-        l2 = ex * ex + ey * ey
-        f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
-        gx, gy = cx + ex * f - vx, cy + ey * f - vy
-        g = math.sqrt(gx * gx + gy * gy)
-        if SMOOTH_CLEAR * g < t:
-            t = SMOOTH_CLEAR * g
+    if boxes is None:  # one bend (_bend_ahead): a plain scan is cheaper than building the grid
+        for k in range(len(P) - 1):
+            if k == i - 1 or k == i:
+                continue
+            (cx, cy), (dx, dy) = P[k], P[k + 1]
+            ex, ey = dx - cx, dy - cy
+            l2 = ex * ex + ey * ey
+            f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
+            gx, gy = cx + ex * f - vx, cy + ey * f - vy
+            g = SMOOTH_CLEAR * math.sqrt(gx * gx + gy * gy)
+            if g < t:
+                t = g
+        return t
+    segs, grid = boxes
+    for k in (i - 2, i + 1):  # the neighbours' links first: they usually set the reach, so the grid query is smaller
+        if 0 <= k < len(segs):
+            cx, cy, ex, ey, l2 = segs[k][:5]
+            f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
+            gx, gy = cx + ex * f - vx, cy + ey * f - vy
+            g = SMOOTH_CLEAR * math.sqrt(gx * gx + gy * gy)
+            if g < t:
+                t = g
+    lim = t / SMOOTH_CLEAR + 1e-6
+    for cx_ in range(int((vx - lim) // LINK_CELL), int((vx + lim) // LINK_CELL) + 1):
+        for cy_ in range(int((vy - lim) // LINK_CELL), int((vy + lim) // LINK_CELL) + 1):
+            for k in grid.get((cx_, cy_), ()):
+                if i - 2 <= k <= i + 1:
+                    continue
+                cx, cy, ex, ey, l2, x0, x1, y0, y1 = segs[k]
+                lim = t / SMOOTH_CLEAR + 1e-6
+                if x0 > vx + lim or x1 < vx - lim or y0 > vy + lim or y1 < vy - lim:
+                    continue
+                f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
+                gx, gy = cx + ex * f - vx, cy + ey * f - vy
+                g = SMOOTH_CLEAR * math.sqrt(gx * gx + gy * gy)
+                if g < t:
+                    t = g
     return t
 
 
@@ -564,27 +643,58 @@ def free_arc(P, T):
     return cx, cy, r, th, sg, (hx, hy), (ex, ey), (-wy * sg / r, wx * sg / r)
 
 
-def reaches(P, tq, out=False, hand=False):
-    """Every bend's reach for smooth_chain: [t per point], and the thrower's bend's free arc T (0: none). `out`: an
-    outgoing tip (OUT_LEAD x its lead past each bend). `hand`: P[1] is a hand point (bend_reach)."""
-    n = len(P)
-    t = [bend_reach(P, i, tq, hand=hand and i == 1) if tq[i] > 0 else 0.0 for i in range(n)]
+def reacher(P, tq, out=False, hand=False):
+    """Bend i's reach for smooth_chain, as a function of i (CTO: computed only for the bends that get points, so a long
+    chain costs what its SMOOTH_PTS bends cost): reach(i) -> (t, T), T the thrower's bend's free arc (i == 1 only;
+    0: none). `out`: an outgoing tip (OUT_LEAD x its lead past each bend). `hand`: P[1] is a hand point (bend_reach)."""
+    n, bx = len(P), link_boxes(P)
+    lead = None
     if out:
         lead, s = [0.0] * n, 0.0
         for i in range(n - 2, -1, -1):
             s += math.dist(P[i], P[i + 1])
             lead[i] = s
-        t = [min(x, OUT_LEAD * lead[i]) for i, x in enumerate(t)]
-    T = 0.0
-    if n >= 3 and tq[1] > 0:
-        T = bend_reach(P, 1, tq, free=True, hand=hand)
+
+    def reach(i):
+        t = bend_reach(P, i, tq, hand=hand and i == 1, boxes=bx) if tq[i] > 0 else 0.0
         if out:
-            T = min(T, OUT_LEAD * (lead[1]))
-        if T <= math.dist(P[0], P[1]) + 1e-9:
-            T = 0.0
+            t = min(t, OUT_LEAD * lead[i])
+        T = 0.0
+        if i == 1 and n >= 3 and tq[1] > 0:
+            T = bend_reach(P, 1, tq, free=True, hand=hand, boxes=bx)
+            if out:
+                T = min(T, OUT_LEAD * lead[1])
+            if T <= math.dist(P[0], P[1]) + 1e-9:
+                T = 0.0
+            else:
+                t = T
+        return t, T
+
+    return reach, bx
+
+
+def chain_runs(pts, hand=False):
+    """_retrace's chain, built once a call (CTO G14 perf): [the points deduped, their repeats, hand]."""
+    P, k = [], []
+    for p in pts:
+        if P and p == P[-1]:
+            k[-1] += 1
         else:
-            t[1] = T
-    return t, T
+            P.append(p)
+            k.append(1)
+    return [P, k, hand]
+
+
+def chain_runs_pop(runs):
+    """The returning tip passed the chain's last point: drop it from chain_runs (a deduped point when its last repeat
+    goes)."""
+    if runs is None or not runs[0]:
+        return
+    P, k = runs[0], runs[1]
+    k[-1] -= 1
+    if k[-1] <= 0:
+        P.pop()
+        k.pop()
 
 
 def dedupe(pts):
@@ -596,19 +706,35 @@ def dedupe(pts):
     return out
 
 
-def smooth_chain(pts, out=False, hand=False):
-    """Step 14: the chain polyline `pts` (thrower .. tip, no loops: cut_loops) with every bend an arc (bend_reach),
-    in pieces of at most SMOOTH_STEP; at most SMOOTH_PTS points added (each bend a chord first, then its pieces; the
-    bends nearest the tip and the thrower first). The ends stay. The thrower's bend runs from the hand when its link is
-    short (free_arc); `out`: the tip is going out (OUT_LEAD); `hand`: the first point after the thrower is one it
-    walked or threw from (Game._hand: row hw), not a bounce. Shared with chonkChainPath.ts smoothChain."""
-    P = dedupe(pts)
+def bend_rounds(P, i, w, boxes):
+    """Does bend i (tan of half its turn w) get an arc at all (its reach > 0, as bend_reach would find)? A bend that
+    turns, unless another link runs through its corner (reach 0). Cheap: only the links filed in the corner's grid
+    cell (link_boxes; a link through the corner has a box holding it)."""
+    if w <= 0:
+        return False
+    vx, vy = P[i]
+    segs, grid = boxes
+    for k in grid.get((int(vx // LINK_CELL), int(vy // LINK_CELL)), ()):
+        if k == i - 1 or k == i:
+            continue
+        cx, cy, ex, ey, l2, x0, x1, y0, y1 = segs[k]
+        if x0 > vx or x1 < vx or y0 > vy or y1 < vy:
+            continue
+        f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
+        px, py = cx + ex * f - vx, cy + ey * f - vy
+        if not SMOOTH_CLEAR * math.sqrt(px * px + py * py) > 0:
+            return False
+    return True
+
+
+def smooth_plan(P, out=False, hand=False, lazy=False, hid=()):
+    """smooth_chain's budget: per bend of P (deduped, >= 3 points) the points its arc is drawn with (got, 0: a corner),
+    its reach t and the thrower's bend's free arc T. `lazy` (_cut_chains, CTO): reaches left None, for bend_points to
+    compute only for the bends it needs (bend_rounds says which get an arc). `hid`: links hidden by the fog (an
+    enemy's row, bg): a bend at a fog cut stays a corner (chonkChainPath.ts round). Returns [got, t, T, reach]."""
     n = len(P)
-    if n < 3:
-        return list(P)
     tq = [bend_tan(P, i) for i in range(n)]
-    t, T = reaches(P, tq, out, hand)
-    want = [bend_pieces(P, i) if t[i] > 0 else 0 for i in range(n)]
+    reach, boxes = reacher(P, tq, out, hand)
     order, lo, hi = [], 1, n - 2
     while lo <= hi:
         order.append(hi)
@@ -616,50 +742,124 @@ def smooth_chain(pts, out=False, hand=False):
         if lo <= hi:
             order.append(lo)
             lo += 1
-    got, budget = [0] * n, SMOOTH_PTS
+    got, budget, t, T = [0] * n, SMOOTH_PTS, [None if lazy else 0.0] * n, None if lazy else 0.0
     for i in order:
-        if want[i] and budget >= 1:
+        if budget < 1:
+            break
+        if hid and (i - 1 in hid or i in hid):
+            continue
+        if lazy:
+            rounds = bend_rounds(P, i, tq[i], boxes)
+        else:
+            t[i], Ti = reach(i)
+            if i == 1:
+                T = Ti
+            rounds = t[i] > 0
+        if rounds:
             got[i], budget = 1, budget - 1
     for i in order:
-        if got[i] and want[i] > 1 and budget > 0:
-            more = min(want[i] - 1, budget)
-            got[i], budget = got[i] + more, budget - more
-    out = [P[0]]
+        if budget <= 0:
+            break
+        if got[i]:
+            want = bend_pieces(P, i)
+            if want > 1:
+                more = min(want - 1, budget)
+                got[i], budget = got[i] + more, budget - more
+    return [got, t, T, reach]
 
-    def add(x, y):
-        px, py = out[-1]
-        if abs(x - px) > 1e-6 or abs(y - py) > 1e-6:
-            out.append((x, y))
 
-    for i in range(1, n - 1):
-        m = got[i]
-        if not m:
-            add(*P[i])
-            continue
-        if i == 1 and T > 0:  # the thrower's bend from the hand (free_arc)
-            fa = free_arc(P, T)
-            if fa is not None:
-                cx, cy, r, th, side, _, (ex, ey), _ = fa
-                d = th / m
-                cd, sd = math.cos(d), math.sin(d) * side
-                wx, wy = P[0][0] - cx, P[0][1] - cy
-                for _ in range(1, m):
-                    wx, wy = wx * cd - wy * sd, wx * sd + wy * cd
-                    add(cx + wx, cy + wy)
-                add(ex, ey)
-                continue
-        cx, cy, r, th, side, (sx, sy), _, (qx, qy) = bend_arc(P, i, t[i])
-        add(sx, sy)
-        d = th / m
-        cd, sd = math.cos(d), math.sin(d) * side
-        wx, wy = sx - cx, sy - cy
-        for _ in range(1, m):
-            wx, wy = wx * cd - wy * sd, wx * sd + wy * cd
-            add(cx + wx, cy + wy)
-        add(P[i][0] + qx * t[i], P[i][1] + qy * t[i])
-    add(*P[-1])
-    out[-1] = P[-1]  # (the ends stay exactly)
+def bend_points(P, i, plan):
+    """The points bend i is drawn with (thrower to tip), from smooth_plan: its corner when it got none."""
+    got, t, T, reach = plan
+    m = got[i]
+    if not m:
+        return [P[i]]
+    if t[i] is None:  # (lazy plan: its reach now)
+        t[i], Ti = reach(i)
+        if i == 1:
+            plan[2] = T = Ti
+    out = []
+    if i == 1 and T > 0:  # the thrower's bend from the hand (free_arc)
+        fa = free_arc(P, T)
+        if fa is not None:
+            cx, cy, r, th, side, _, (ex, ey), _ = fa
+            d = th / m
+            cd, sd = math.cos(d), math.sin(d) * side
+            wx, wy = P[0][0] - cx, P[0][1] - cy
+            for _ in range(1, m):
+                wx, wy = wx * cd - wy * sd, wx * sd + wy * cd
+                out.append((cx + wx, cy + wy))
+            out.append((ex, ey))
+            return out
+    cx, cy, r, th, side, (sx, sy), _, (qx, qy) = bend_arc(P, i, t[i])
+    out.append((sx, sy))
+    d = th / m
+    cd, sd = math.cos(d), math.sin(d) * side
+    wx, wy = sx - cx, sy - cy
+    for _ in range(1, m):
+        wx, wy = wx * cd - wy * sd, wx * sd + wy * cd
+        out.append((cx + wx, cy + wy))
+    out.append((P[i][0] + qx * t[i], P[i][1] + qy * t[i]))
     return out
+
+
+def smooth_chain(pts, out=False, hand=False, hid=()):
+    """Step 14: the chain polyline `pts` (thrower .. tip, no loops: cut_loops) with every bend an arc (bend_reach),
+    in pieces of at most SMOOTH_STEP; at most SMOOTH_PTS points added (each bend a chord first, then its pieces; the
+    bends nearest the tip and the thrower first). The ends stay. The thrower's bend runs from the hand when its link is
+    short (free_arc); `out`: the tip is going out (OUT_LEAD); `hand`: the first point after the thrower is one it
+    walked or threw from (Game._hand: row hw), not a bounce; `hid`: the fog's hidden links of the deduped points (an
+    enemy's row: smooth_plan). Shared with chonkChainPath.ts smoothChain (and ChainPath, for hid)."""
+    P = dedupe(pts)
+    n = len(P)
+    if n < 3:
+        return list(P)
+    plan = smooth_plan(P, out, hand, hid=set(hid))
+    res = [P[0]]
+    for i in range(1, n - 1):
+        for x, y in bend_points(P, i, plan):
+            px, py = res[-1]
+            if abs(x - px) > 1e-6 or abs(y - py) > 1e-6:
+                res.append((x, y))
+    x, y = P[-1]
+    px, py = res[-1]
+    if abs(x - px) > 1e-6 or abs(y - py) > 1e-6:
+        res.append((x, y))
+    res[-1] = P[-1]  # (the ends stay exactly)
+    return res
+
+
+def smooth_cut(pts, rect, out=False, hand=False):
+    """Where smooth_chain(pts, out, hand), followed from the tip, first enters the rectangle: (x, y), or None. CTO (G14
+    perf): only the bends whose corner triangle (corners_meet_rect) meets it are drawn; the rest of the chain lies in
+    the other triangles, which miss it. Same point as walking the whole smooth_chain (to 1e-6 u)."""
+    P = dedupe(pts)
+    n = len(P)
+    if n < 3:
+        segs = list(zip(P[::-1], P[-2::-1]))
+    else:
+        plan = smooth_plan(P, out, hand, lazy=True)
+        segs, prev = [], P[-1]
+        for i in range(n - 2, 0, -1):
+            if not corners_meet_rect(P[i - 1:i + 2], rect):
+                prev = None  # (the links on both sides of this corner miss the rectangle too)
+                continue
+            q = bend_points(P, i, plan)[::-1]
+            k0 = len(segs)
+            if prev is not None:
+                segs.append((prev, q[0]))
+            segs += list(zip(q, q[1:]))
+            prev = q[-1]
+            if any(seg_rect_entry(*a, *b, rect) is not None for a, b in segs[k0:]):
+                break
+        else:
+            if prev is not None:
+                segs.append((prev, P[0]))
+    for (ax, ay), (bx, by) in segs:
+        e = seg_rect_entry(ax, ay, bx, by, rect)
+        if e is not None:
+            return ax + (bx - ax) * e[0], ay + (by - ay) * e[0]
+    return None
 
 
 BOT_ITEM_EVERY = 0.5  # s between a bot's item decisions, staggered by join order (C35)
@@ -2210,14 +2410,13 @@ class Game(BaseGame):
             if o is None or h.get("st") or o.team == w["tm"]:
                 continue
             self.ensure_chain(h, o)
-            # tip -> thrower, every bend on its arc (step 14: where the chain is drawn, and where the tip comes home)
-            pts = smooth_chain([(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])], out=not h["back"],
-                               hand=self._hand(h, o))[::-1]
-            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-                e = seg_rect_entry(ax, ay, bx, by, rect)
-                if e is not None:
-                    self._cut(h, o, w, ax + (bx - ax) * e[0], ay + (by - ay) * e[0])
-                    break
+            raw = dedupe([(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])])
+            if not corners_meet_rect(raw, rect):  # (CTO: the chain cannot reach the Wall: nothing to smooth)
+                continue
+            # from the tip, every bend on its arc (step 14: where the chain is drawn, and where the tip comes home)
+            cut = smooth_cut(raw, rect, out=not h["back"], hand=self._hand(h, o))
+            if cut is not None:
+                self._cut(h, o, w, *cut)
 
     def _cut(self, h, o, w, cx, cy):
         """Art-director fix round 1 (no teleports, 3f): nothing jumps to the cut. The head flies straight home from where
@@ -2253,6 +2452,7 @@ class Game(BaseGame):
         first; True if it caught one (the tip stops there)."""
         x, y = h["x"], h["y"]
         n, crossed = self.chain_len(h), 0
+        runs = None  # [thrower] + chain_pts, deduped, with repeats: built once a call (CTO), shortened as points pass
         while stepd > 1e-9 and crossed < RETRACE_VERTS:
             arc = h.get("arc")
             if arc is not None:  # round the bend: the angle left falls to 0, in pieces of at most SMOOTH_STEP
@@ -2275,6 +2475,7 @@ class Game(BaseGame):
                     del h["arc"]
                     h["ri"] += 1
                     crossed += 1
+                    chain_runs_pop(runs)
                 else:
                     arc["c"] = (cx, cy, r, phi, side, wx, wy)
                 continue
@@ -2284,7 +2485,9 @@ class Game(BaseGame):
             ahead = 0.0  # the straight run to where the bend's arc starts
             arc = None
             if i < n and d > 1e-9:
-                arc = self._bend_ahead(h, o, x, y, d, stepd)
+                if runs is None:
+                    runs = chain_runs([(o.x, o.y)] + self.chain_pts(h), self._hand(h, o))
+                arc = self._bend_ahead(h, o, x, y, d, stepd, runs)
                 if arc is not None:
                     ahead = max(0.0, d - arc["t"])
             mv = min(d if arc is None else ahead, stepd)
@@ -2304,25 +2507,40 @@ class Game(BaseGame):
             if mv >= d:
                 h["ri"] = i + 1
                 crossed += 1
+                chain_runs_pop(runs)
         h["x"], h["y"] = x, y
         return False
 
-    def _bend_ahead(self, h, o, x, y, d, stepd):
+    def _bend_ahead(self, h, o, x, y, d, stepd, runs=None):
         """Step 14: the arc of the bend a returning tip at (x, y), d from it, heads for, if the tip reaches the arc's
         start this step: {"t": its reach, "c": (centre x, y, radius, turn left, side, start - centre x, y)}; else None
         (a kink or a fold, or still too far: nothing computed). The bend is the polyline [thrower] + chain + [tip]'s
-        last but one point, so the arc is the one the client draws from the same points."""
-        P = dedupe([(o.x, o.y)] + self.chain_pts(h) + [(x, y)])
+        last but one point, so the arc is the one the client draws from the same points. `runs`: _retrace's
+        chain_runs of [thrower] + chain_pts (built here when not given)."""
+        if runs is None:
+            runs = chain_runs([(o.x, o.y)] + self.chain_pts(h), self._hand(h, o))
+        P, hand = runs[0], runs[2]
+        tip = P[-1] != (x, y)
+        if tip:
+            P.append((x, y))  # (borrowed: taken off again below)
+        try:
+            return self._bend_arc_ahead(P, hand, d, stepd)
+        finally:
+            if tip:
+                P.pop()
+
+    @staticmethod
+    def _bend_arc_ahead(P, hand, d, stepd):
         i = len(P) - 2
         w = bend_tan(P, i) if i >= 1 else 0.0
         if w <= 0 or d - (SMOOTH_R * w if i == 1 else min(SMOOTH_R * w, dist(*P[i - 1], *P[i]))) > stepd:
             return None  # (cheap: no arc reached this step)
         if i == 1:  # the thrower's bend: from the hand when its link is short (free_arc, as drawn)
-            T = min(bend_reach(P, 1, free=True, hand=self._hand(h, o)), d)
+            T = min(bend_reach(P, 1, free=True, hand=hand), d)
             if d - T <= stepd and T > dist(*P[0], *P[1]) + 1e-9 and (fa := free_arc(P, T)) is not None:
                 cx, cy, r, th, side, (hx, hy), _, u = fa
                 return {"t": T, "c": (cx, cy, r, th, side, hx - cx, hy - cy), "u": u}
-        t = bend_reach(P, i, hand=i == 1 and self._hand(h, o))
+        t = bend_reach(P, i, hand=i == 1 and hand)
         if t <= 1e-9 or d - t > stepd:
             return None
         t = min(t, d)
@@ -3372,8 +3590,11 @@ class Game(BaseGame):
                 row["bg"] = bg
         elif c[2]:
             row["b"] = c[2]
-        if c[4] and row.get("b") is c[2]:
-            row["hw"] = 1  # art review round 2: the chain's first point is the hand's (no SMOOTH_GAP there), not a bounce
+        rb = row.get("b")
+        # art review round 2: the chain's first point is the hand's (no SMOOTH_GAP there), not a bounce; a fog-cut row
+        # (an enemy's view) too while it keeps link 0 and that point (CTO: the enemy placing the Wall sees what is cut)
+        if c[4] and rb and (rb is c[2] or (not row.get("bg") or row["bg"][0] != 0) and tuple(rb[:2]) == c[1][1]):
+            row["hw"] = 1
         return row
 
     def _fog_cut(self, me, pts):

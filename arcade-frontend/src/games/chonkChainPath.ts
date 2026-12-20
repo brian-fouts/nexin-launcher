@@ -463,8 +463,11 @@ export class ChainPath {
 
   /** Art review round 1: the tip is going out and drawn at running length s: every bend it passed d ago is rounded at
    *  most OUT_LEAD x d (chonk.py smooth_chain out: at s = len the server's arcs). Redraws only while some bend is led
-   *  (a few bends near the tip, a few frames after each bounce), so mostly free. */
-  leadTo(s: number) {
+   *  (a few bends near the tip, a few frames after each bounce), so mostly free. CTO (G14): `step` eases the lead
+   *  open, at most that much further than `from` (default: the lead now) this call: a tip turning for home lets its
+   *  led arcs open over a few frames on the same server points instead of a reshape. */
+  leadTo(s: number, step = Infinity, from = this.lead) {
+    if (s > from + step) s = from + step;
     let led = false;
     for (let i = this.n - 2; i >= 1; i--) {
       const room = OUT_LEAD * (s - this.cum[i]);

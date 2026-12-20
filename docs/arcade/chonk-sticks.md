@@ -3027,3 +3027,17 @@ Everything passed except two points in the cut clip:
 - **Recorded cut** (`chonkCutDrag.fixture.json`, the server's own snapshots, tested in `chonkCutReshape.test.ts`):
   after the cut the head turns at most 16 deg per capture and moves at most 20 u past its tip's own motion. The
   empty hook comes home at about 600 u/s, 40 u a capture, which is the server's speed, not a jump.
+#### Step 14 CTO review fixes (2026-12-20)
+
+- An enemy's row now carries `hw` too while it sees the thrower's link and the hand point (not cut at link 0), so the
+  player placing a Wall draws the chain `_cut_chains` cuts.
+- Server smoothing no longer grows with the square of the chain: `link_boxes` files the links in a 64 u grid for the
+  clearance scan (exact: the same reach as scanning every link), and only the bends that get points (the 64-point
+  budget) are reached. `_cut_chains` skips a chain whose corner triangles miss the Wall (every arc lies in its corner's
+  triangle) and `smooth_cut` draws only the corners the Wall meets. `_retrace` builds the chain once a call.
+  Measured on the Mac (CPU): smooth_chain on 160 points ~0.5 ms; 12 hooks x 40 bends cut by one Wall ~1.5 ms.
+- Client: a plain bounce turnaround (the same server points, only the outgoing lead changes) starts no reshape any more;
+  the led arcs ease open in `ChainPath.leadTo` (LEAD_OPEN 1200 u/s). The head stays within 10 deg of the chain's chord
+  in all but 5 frames again at every speed.
+- Fixture: 20 long chains (40-80 bends, over the cap) and 40 fog cut enemy rows (bg, cut0, hw); the server's
+  `smooth_chain(hid=bg)` matches what ChainPath draws for them.

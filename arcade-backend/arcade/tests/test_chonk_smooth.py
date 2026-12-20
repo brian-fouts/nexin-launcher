@@ -162,24 +162,42 @@ def walked_back(rng):
     return ch.cut_loops([(x1 + qx * a - qy * b, y1 + qy * a + qx * b)] + P[1:])
 
 
+def long_path(rng):
+    """CTO: a long chain (Bouncy L20 and a walk): 40-80 bends, over the SMOOTH_PTS cap. x only grows: no loops."""
+    x, y, pts = rng.uniform(0, 300), rng.uniform(150, ch.H - 150), []
+    for _ in range(rng.randint(42, 82)):
+        pts.append((x, y))
+        x, y = x + rng.uniform(8, 45), min(ch.H, max(0, y + rng.uniform(-70, 70)))
+    return pts
+
+
 def fixture_cases():
-    """(path, outgoing, hand): 120 paths, 40 with a short hand link, 40 of them again with the tip going out (OUT_LEAD),
-    and (art review round 2) the 40 hand ones and 40 walked back beside the laid line with their first point a hand
-    point (no SMOOTH_GAP there), home and going out."""
+    """(path, outgoing, hand, hidden links): 120 paths, 40 with a short hand link, 40 of them again with the tip going
+    out (OUT_LEAD), and (art review round 2) the 40 hand ones and 40 walked back beside the laid line with their first
+    point a hand point (no SMOOTH_GAP there), home and going out; (CTO) 20 long chains, home and going out, and 40 fog
+    cut rows as an enemy gets them (bg: the thrower's link hidden (cut0), one in the middle, both; with hw)."""
     rng = random.Random(19)
     out = [bent(rng) for _ in range(60)] + [bent(rng, 15, 400, 179) for _ in range(60)]
     out += [hand_walked(rng) for _ in range(40)]
     out += [walked_back(rng) for _ in range(40)]
+    out += [long_path(rng) for _ in range(20)]
     out = [[(round(x, 3), round(y, 3)) for x, y in P] for P in out]
-    cases = [(P, False, False) for P in out[:160]] + [(P, True, False) for P in out[80:160]]
-    return cases + [(P, go, True) for P in out[120:200] for go in (False, True)]
+    cases = [(P, False, False, ()) for P in out[:160]] + [(P, True, False, ()) for P in out[80:160]]
+    cases += [(P, go, True, ()) for P in out[120:200] for go in (False, True)]
+    cases += [(P, go, False, ()) for P in out[200:220] for go in (False, True)]
+    fog = [P for P in out[120:220] if len(P) >= 4][:40]
+    for k, P in enumerate(fog):
+        mid = 1 + k % (len(P) - 2)
+        cases.append((P, False, k % 2 == 0, [(0,), (mid,), (0, mid)][k % 3]))
+    return cases
 
 
 def test_server_and_client_smooth_the_same_points():
-    """chonkChainSmooth.fixture.json = smooth_chain on 400 paths (CHONK_WRITE_FIXTURES=1 writes it); vitest runs
-    chonkChainPath.ts smoothChain on the same input and wants the same points (to 1e-6 u)."""
-    want = [{"in": [list(p) for p in P], "out": [[round(x, 9), round(y, 9)] for x, y in ch.smooth_chain(P, go, hand)],
-             **({"go": 1} if go else {}), **({"hand": 1} if hand else {})} for P, go, hand in fixture_cases()]
+    """chonkChainSmooth.fixture.json = smooth_chain on 480 paths (CHONK_WRITE_FIXTURES=1 writes it); vitest runs
+    chonkChainPath.ts smoothChain (and ChainPath, fog cut rows) on the same input and wants the same points (1e-6 u)."""
+    want = [{"in": [list(p) for p in P], "out": [[round(x, 9), round(y, 9)] for x, y in ch.smooth_chain(P, go, hand, bg)],
+             **({"go": 1} if go else {}), **({"hand": 1} if hand else {}), **({"bg": list(bg)} if bg else {})}
+            for P, go, hand, bg in fixture_cases()]
     if os.environ.get("CHONK_WRITE_FIXTURES"):
         SMOOTH_FIXTURE.write_text(json.dumps(want, separators=(",", ":")) + "\n")
     if not SMOOTH_FIXTURE.parent.is_dir():
@@ -277,7 +295,7 @@ def test_smoothing_runs_only_when_a_tip_reaches_a_bend():
     g, a, h = bounced_hook()
     calls = []
     real = ch.bend_reach
-    ch.bend_reach = lambda P, i, tq=None, free=False, hand=False: calls.append(len(P)) or real(P, i, tq, free, hand)
+    ch.bend_reach = lambda P, i, tq=None, free=False, hand=False, boxes=None: calls.append(len(P)) or real(P, i, tq, free, hand, boxes)
     try:
         out_calls = None
         per_tick = []
@@ -299,7 +317,9 @@ def test_smoothing_runs_only_when_a_tip_reaches_a_bend():
 
 
 def test_twelve_returning_hooks_tick_p99_under_3_ms():
-    """G14 / CK4: 12 hooks coming home round bounces, every tick's step p99 <= 3 ms."""
+    """G14 / CK4: 12 hooks coming home round bounces, every tick's step p99 <= 3 ms; (CTO) also 12 long chains (Bouncy
+    L20, their throwers walking a zigzag: >= 40 points) and the ticks an enemy Wall is placed across them."""
+    from arcade.tests.test_chonk_hook_length import give_bouncy
     g = ch.Game({"kill_limit": 999}, random.Random(12))
     for i in range(12):
         g.add_player(f"p{i}", f"P{i}")
@@ -322,6 +342,177 @@ def test_twelve_returning_hooks_tick_p99_under_3_ms():
     p99 = ts[int(0.99 * len(ts))] * 1000
     print(f"12 hooks: step median {statistics.median(ts) * 1000:.3f} ms, p99 {p99:.3f} ms")
     assert p99 <= 3.0
+
+    g.hooks.clear()
+    cs = list(g.chonks.values())
+    for i, c in enumerate(cs):
+        c.up["hook_length"] = 20
+        give_bouncy(g, c)
+        c.x, c.y = (150 if c.team == 0 else ch.W - 150), 60 + 70 * i
+        c.cd, c.shield = 0, 99.0  # nobody is caught: every chain stays laid
+        ang = math.radians(75 + i)
+        g.command(c.pid, {"ax": c.x + math.cos(ang) * 50 * (1 if c.team == 0 else -1), "ay": c.y - math.sin(ang) * 50,
+                          "act": "hook"})
+    ts, walls, most = [], [], 0
+    for k in range(240):
+        for i, c in enumerate(cs):  # a zigzag walk: a paid-out point every other tick; a new throw once home
+            c.mx, c.my, c.kx, c.ky = (1.0 if c.team == 0 else -1.0) * 0.3, (1.0 if (k // 2 + i) % 2 else -1.0), 1, 1
+            if not any(h["o"] == c.pid for h in g.hooks):
+                c.cd = 0
+                ang = math.radians(75 + i)
+                g.command(c.pid, {"ax": c.x + math.cos(ang) * 50 * (1 if c.team == 0 else -1),
+                                  "ay": c.y - math.sin(ang) * 50, "act": "hook"})
+        wall_now = k % 20 == 10 and g.hooks
+        if wall_now:  # an enemy Wall across the middle of someone's chain
+            h = g.hooks[k // 20 % len(g.hooks)]
+            o = g.chonks[h["o"]]
+            P = [(o.x, o.y)] + g.chain_pts(h) + [(h["x"], h["y"])]
+            mx, my = P[len(P) // 2]
+            e = {"k": "wall", "tm": 1 - o.team, "o": None, "x": mx, "y": my, "rect": (mx - 12, my - 60, 24, 120),
+                 "hits": 99, "t": 60.0}
+        t0 = time.perf_counter()
+        if wall_now:
+            g._cut_chains(e)
+        g.step(DT)
+        dt = time.perf_counter() - t0
+        (walls if wall_now else ts).append(dt)
+        most = max([most] + [len(g.chain_pts(h)) for h in g.hooks])
+    ts.sort()
+    p99 = ts[int(0.99 * len(ts))] * 1000
+    print(f"12 long chains (most {most} points): step median {statistics.median(ts) * 1000:.3f} ms, p99 {p99:.3f} ms; "
+          f"with a Wall placed: worst {max(walls) * 1000:.3f} ms of {len(walls)}")
+    assert most >= 40
+    assert p99 <= 3.0 and max(walls) <= 3.0
+
+
+def long_chain_cases(k, seed):
+    """Polylines of about 160 points the game makes: a zigzag walk paid out behind the thrower, bounces off the edges
+    (x only grows, so no loops), and a dense spiral-free meander."""
+    rng = random.Random(seed)
+    out = []
+    for j in range(k):
+        x, y, pts = rng.uniform(0, 100), rng.uniform(200, ch.H - 200), []
+        for i in range(160):
+            pts.append((x, y))
+            x += rng.uniform(5, 14)
+            y = min(ch.H, max(0, y + (rng.uniform(15, 60) if (i // (1 + j % 3)) % 2 else -rng.uniform(15, 60))))
+        out.append(pts)
+    return out
+
+
+def test_smooth_chain_on_160_points_under_1_ms():
+    """CTO (G14 perf): bend_reach's clearance scan uses link_boxes (a grid) and only the bends that get points are
+    reached: smooth_chain on a 160-point chain <= 1 ms (CPU time per chain over 20 chains, best of 10 batches: load
+    on the shared Mac only slows a batch)."""
+    paths, best = long_chain_cases(20, 160), math.inf
+    for _ in range(10):
+        t0 = time.process_time()
+        for P in paths:
+            ch.smooth_chain(P)
+        best = min(best, (time.process_time() - t0) / len(paths))
+    print(f"smooth_chain 160 points: {best * 1000:.3f} ms a chain")
+    assert best * 1000 <= 1.0
+
+
+def test_twelve_hooks_of_40_bends_cut_by_a_wall_under_3_ms():
+    """CTO (G14 perf): an enemy Wall placed across 12 laid chains of 40 bends each: _cut_chains <= 3 ms (CPU time, median
+    of 30 placements; only the corners the Wall meets are smoothed: smooth_cut), and every chain is cut."""
+    g = ch.Game({"kill_limit": 999}, random.Random(12))
+    for i in range(12):
+        g.add_player(f"p{i}", f"P{i}")
+    g.begin()
+    g.snack = None
+    team0 = [c for c in g.chonks.values() if c.team == 0]
+    rng, ts = random.Random(3), []
+    for rep in range(30):
+        g.hooks = []
+        for k in range(12):
+            o = team0[k % len(team0)]
+            y0 = 60 + 70 * k
+            path = [(150 + 40 * j, y0 + (0 if j == 0 else 25 if j % 2 else -25) + rng.uniform(-5, 5)) for j in range(41)]
+            lp = [0.0]
+            for p, q in zip(path, path[1:]):
+                lp.append(lp[-1] + math.dist(p, q))
+            g.hooks.append({"id": 100 + k, "o": o.pid, "x": path[-1][0] + 40, "y": path[-1][1], "r": 9, "sp": 600,
+                            "back": True, "cargo": None, "path": path, "lp": lp, "walk": [path[0]], "lw": [0.0], "ri": 0})
+            o.x, o.y = path[0]
+        x = rng.uniform(300, 1500)
+        e = {"k": "wall", "tm": 1, "o": None, "x": x + 6, "y": 460, "rect": (x, 20, 12, 880), "hits": 99, "t": 60.0}
+        t0 = time.process_time()
+        g._cut_chains(e)
+        ts.append(time.process_time() - t0)
+        assert all(h.get("st") for h in g.hooks)
+    ts.sort()
+    print(f"12 hooks x 40 bends cut (CPU): best {ts[0] * 1000:.3f} ms, median {statistics.median(ts) * 1000:.3f} ms")
+    assert statistics.median(ts) * 1000 <= 3.0
+
+
+def test_smooth_cut_is_where_the_whole_smoothed_chain_meets_the_wall():
+    """smooth_cut (only the corners the Wall meets) = walking smooth_chain from the tip, on 1500 long and short chains
+    and Walls anywhere; and the lazy budget is the full one."""
+    rng, hits = random.Random(23), 0
+    paths = long_chain_cases(30, 5) + [bent(rng, 15, 400, 179) for _ in range(150)] + [walked_back(rng) for _ in range(120)]
+    for P in paths:
+        P = ch.dedupe(P)
+        for go, hand in ((False, False), (True, True)):
+            if len(P) >= 3:
+                full, lazy = ch.smooth_plan(P, go, hand), ch.smooth_plan(P, go, hand, lazy=True)
+                assert full[0] == lazy[0]
+            Q = ch.smooth_chain(P, go, hand)[::-1]
+            for _ in range(2):
+                cx, cy = rng.choice(Q)
+                rect = (cx + rng.uniform(-60, 20), cy + rng.uniform(-60, 20), rng.choice((24, 120)), rng.choice((24, 120)))
+                want = None
+                for (ax, ay), (bx, by) in zip(Q, Q[1:]):
+                    e = ch.seg_rect_entry(ax, ay, bx, by, rect)
+                    if e is not None:
+                        want = (ax + (bx - ax) * e[0], ay + (by - ay) * e[0])
+                        break
+                got = ch.smooth_cut(P, rect, go, hand)
+                assert (got is None) == (want is None), (P, rect)
+                if got is not None:
+                    hits += 1
+                    assert math.dist(got, want) < 1e-6
+    assert hits > 500
+
+
+def walked_hook(g, a):
+    a.x, a.y = ch.REF_X, 400
+    h = throw(g, a, ch.REF_X + 300, 0)
+    for _ in range(12):
+        g.step(DT)
+    for _ in range(6):  # the thrower walks off its throw spot: its first chain point is the hand's
+        a.mx, a.my, a.kx, a.ky = 0.0, -1.0, 1, 1
+        g.step(DT)
+    return h
+
+
+def test_an_enemy_sees_the_hand_point_and_draws_the_chain_the_wall_cuts():
+    """CTO: the enemy (the one placing the cutting Wall) gets hw on the thrower's chain while it sees the thrower's
+    link and that point, so it draws the chain _cut_chains cuts (the same smooth_chain, hand at bend 1); with the
+    thrower's link in its fog (bg 0, cut0) it gets no hw."""
+    g = game(4)
+    a = g.chonks["a"]
+    foes = [c for c in g.chonks.values() if c.team != a.team]
+    for c in g.chonks.values():
+        if c is not a:
+            c.x, c.y = (30, ch.H - 40) if c.team == a.team else (ch.W - 30, ch.H - 40)
+    foes[0].x, foes[0].y = ch.REF_X - 70, 330  # beside the thrower
+    foes[1].x, foes[1].y = ch.BANK - 5, 200  # beside the tip: the whole chain in their reveals
+    for c in foes:
+        c.shield = 99.0  # (not caught)
+    h = walked_hook(g, a)
+    own = next(r for r in g.view(a.pid)["hooks"] if r["o"] == a.pid)
+    foe = next(r for r in g.view(foes[0].pid)["hooks"] if r["o"] == a.pid)
+    assert own.get("hw") == 1 and foe.get("hw") == 1 and foe["b"][:2] == own["b"][:2], (own, foe)
+    assert foe.get("bg", [None])[0] != 0  # (a link out in the middle is in the fog: bend 1 is drawn all the same)
+    P = [(round(a.x), round(a.y))] + list(zip(own["b"][::2], own["b"][1::2])) + [(own["x"], own["y"])]
+    Q = ch.smooth_chain(P, not h["back"], True)  # what the enemy draws round the hand = what _cut_chains cuts
+    assert Q == ch.smooth_chain(P, not h["back"], g._hand(h, a)) != ch.smooth_chain(P, not h["back"])
+    foes[0].x, foes[0].y = ch.W - 30, 40  # now only the tip is seen: the thrower's link is in the fog
+    g.step(DT)
+    far = next(r for r in g.view(foes[0].pid)["hooks"] if r["o"] == a.pid)
+    assert far.get("bg", [None])[0] == 0 and "hw" not in far
 
 
 # ---------------------------------------------------------------- art review round 1: the hand and the outgoing tip
