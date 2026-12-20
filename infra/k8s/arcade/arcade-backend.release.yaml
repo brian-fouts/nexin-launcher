@@ -68,8 +68,10 @@ spec:
             timeoutSeconds: 5
           resources:
             # Castle Squabble at 400 units + 312 buildings: ~6.4-8.7 ms a 50 ms tick on a Pi 5 (> 5 ms: tech U13).
-            # 3 live releases = 750m / 384Mi requested (tech R2: fits the workers with one down).
-            requests: { cpu: 250m, memory: 128Mi }
+            # Feedback 19a26eda (tech feedback-2026-12-19-b D3): 500m so CI builds lose CPU-weight contention to the
+            # game loop; never a CPU limit (one GIL thread must never be CFS-throttled). 3 live releases = 1500m
+            # requested (tech R2: fits the workers with one down).
+            requests: { cpu: 500m, memory: 128Mi }
             limits: { memory: 384Mi }
       volumes:
         # Names the newest release; a ConfigMap volume updates in place (no restart), so this pod learns it drains.

@@ -227,8 +227,18 @@ before=$(cat "$ARC_ENV"); ensure_arcade_env "$ARC_ENV"
 check "arcade: credentials are kept on re-run" "$before" "$(cat "$ARC_ENV")"
 check "arcade: one replica, replaced not rolled" "1 Recreate" \
   "$(q '[.[] | select(.kind == "Deployment" and .metadata.labels.app == "arcade-backend") | "\(.spec.replicas) \(.spec.strategy.type)"] | unique | join("|")')"
-check "arcade: backend CPU request 250m (Castle Squabble tick on a Pi > 5 ms, tech U13)" 250m \
-  "$(q '[.[] | select(.kind == "Deployment" and .metadata.labels.app == "arcade-backend") | .spec.template.spec.containers[0].resources.requests.cpu] | unique | join("|")')"
+# Feedback 19a26eda (tech feedback-2026-12-19-b D3/D5): arcade-backend asks >= 500m and never has a CPU limit; a CI
+# build is capped at 2 cores. Releases deployed before D3 keep their frozen 250m block until they drain, so the
+# request is checked on the template, on the legacy file and on every release rendered from it (below).
+cpu_m() { local v=$1; [[ $v == *m ]] && echo "${v%m}" || awk -v c="$v" 'BEGIN { print c * 1000 }'; }
+check "arcade: no arcade-backend container has a CPU limit (a GIL thread must never be throttled)" "" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.labels.app == "arcade-backend") | .spec.template.spec.containers[] | .resources.limits.cpu // empty')"
+for f in arcade-backend.release.yaml backend.yaml; do
+  v=$(ruby -ryaml -e 'd = YAML.load_stream(File.read(ARGV[0])).compact.find { |x| x["kind"] == "Deployment" }; r = d["spec"]["template"]["spec"]["containers"][0]["resources"]; puts [r["requests"]["cpu"], (r["limits"] || {})["cpu"].to_s].join(" ")' "$K/arcade/$f")
+  check "arcade: $f asks >= 500m CPU with no CPU limit (D3)" "yes " "$([[ $(cpu_m "${v%% *}") -ge 500 ]] && echo yes) ${v#* }"
+done
+bd=$(q '.[] | select(.kind == "DaemonSet" and .metadata.name == "build-docker") | .spec.template.spec.containers[0].resources.limits.cpu')
+check "CI: build-docker CPU limit <= 2 (leaves the game loop 2 cores, D3b)" yes "$([[ -n $bd && $(cpu_m "$bd") -le 2000 ]] && echo yes)"
 check "arcade: the ECR refresher reaches its namespace" 1 "$(grep -c 'holdem arcade" }' "$K/ecr-refresh/refresher.yaml")"
 bash -n "$K/apply.sh"; check "apply.sh syntax" 0 $?
 
@@ -273,6 +283,10 @@ for t in $(cd "$K" && ls */*.release.yaml 2> /dev/null); do
        mem: ((($q.memory // "0") | if endswith("Mi") then (rtrimstr("Mi") | tonumber * 1024) elif endswith("Gi") then (rtrimstr("Gi") | tonumber * 1048576) else (rtrimstr("Ki") | tonumber) end) * $d.spec.replicas)}]
     | {cpu: (map(.cpu) | add), mem: (map(.mem) | add)} | if (.cpu | type) == "number" and .cpu > 0 and .cpu < 2 * 4000 and .mem > 0 and .mem < 2 * 8255824 then "fits" else "too much or unreadable: \(.)" end')
   check "$svc: requests of all releases + everything else fit the workers with one down (R2)" fits "$fit"
+  if [[ $svc == arcade-backend ]]; then
+    check "$svc: every release asks >= 500m CPU, none has a CPU limit (D3)" "500m:" \
+      "$(r '[.[] | select(.kind == "Deployment" and .metadata.labels.app == "arcade-backend") | .spec.template.spec.containers[0].resources | "\(.requests.cpu):\(.limits.cpu // "")"] | unique | join("|")')"
+  fi
 done
 
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

@@ -33,9 +33,14 @@ export const STREAK = 38;
 /** The hull sprite's length at zoom 1 (art brief "Scale": 30 x 16 px). */
 export const HULL_LEN = 30;
 
-/** CSS px per world px for a map canvas of w x h CSS px (the canvas above the bottom HUD): sqrt(w h / VIEW_AREA). */
+/** CSS px per world px for a map canvas of w x h CSS px (the canvas above the bottom HUD): sqrt(w h / VIEW_AREA).
+ *  Feedback 2dfc95d4 (CTO G6): never more map than the server's view box (VIEW_AREA at the aspect clamped to
+ *  ASPECT_MIN..ASPECT_MAX), so every click on the drawn map is a grenade the server lets land there. A canvas shaped
+ *  past the clamp zooms in on that box until it fills the canvas (no letterbox; the box's far sides are cropped). */
 export function gameZoom(canvasW: number, canvasH: number): number {
-  return Math.max(0.05, Math.sqrt(Math.max(1, canvasW) * Math.max(1, canvasH) / VIEW_AREA));
+  const w = Math.max(1, canvasW), h = Math.max(1, canvasH);
+  const a = Math.min(ASPECT_MAX, Math.max(ASPECT_MIN, w / h));
+  return Math.max(0.05, w / Math.sqrt(VIEW_AREA * a), h / Math.sqrt(VIEW_AREA / a));
 }
 
 /** What the camera covers in world px (the whole canvas: no letterbox, owner rule). */

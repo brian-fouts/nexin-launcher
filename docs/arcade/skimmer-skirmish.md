@@ -1389,6 +1389,18 @@ Checked with fort_table / metrics (math only).
     offscreen, 3 layers. Live 4-bot fight (a real server match through the client, `?bench=1&replay=`):
     `art-work/skim9/out/live/`.
 
+- Feedback 2026-12-19-b step 6 (2dfc95d4, 2026-12-20, game-dev): a grenade bursts exactly where you click
+  anywhere on the map you see. Server: a human's aim clamp is its own view box (VIEW_AREA at the latched, clamped
+  aspect; never a client size) plus VIEW_MARGIN 96 px, which covers the predicted-vs-server ship offset; bots keep
+  BOT_SCREEN and their aim error unchanged (game-designer: the rise in player grenade kills is accepted). Client:
+  `gameZoom` never draws past that box: a canvas shaped past ASPECT_MIN/MAX zooms in on the clamped box until it
+  fills the canvas (2560x1080 shows 900 world px across, cropped top and bottom). Tests: click grid at 3 window
+  sizes with the ship off by 480 px/s x 200 ms, clamp past box + margin, enemy touch, bot targeting unchanged.
+- Feedback 2026-12-19-b step 8 (19a26eda, 2026-12-20, game-dev): arcade-backend asks 500m CPU (was 250m), still no
+  CPU limit; CircleCI build-docker capped at 2 CPU (was 3). Reaches a release when it is next deployed (rendered
+  release blocks are frozen). T3b gate adds the broadcast: 12 views + JSON every SEND_EVERY ticks, p99 <= 3 ms Mac
+  (asserts 6 x NEXIN_PERF_SCALE). Live D4 numbers and D2's query result: pending the verifier's live pass.
+
 ## Owner input so far
 
 - 2026-12-12: "a new version of a 1990s game called ARC (Attack Retrieve Capture)"; `/pipeline` on the research doc:
