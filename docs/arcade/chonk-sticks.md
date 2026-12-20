@@ -3154,9 +3154,9 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
    gold numbers. C1e: one rule in `step()`: `c.cd` counts
    down only while no hook in `self.hooks` has `o == c.pid` (no reset in `_land`). Tests, one per hook end: land,
    mutual meet (both cooldowns start that tick), headshot hold, Wall-cut straight return, snack, thrower death. C2e: the HUD reads "out" from
-   `hooks[].o` (or one 1-byte flag if it can't); `chonkHudLogic.test.ts`: out -> 2.6 s countdown -> ready.
+   `hooks[].o` (or one 1-byte flag if it can't); `chonkHudLogic.test.ts`: out -> HOOK_CD countdown -> ready.
    `test_chonk_economy.py`: `throw_cycle` includes the round trip; gold/min at L0/L10/L20 >= today's; the brief's
-   build-viability band holds. Done means: the HUD hook slot shows "out" during the flight and counts 2.6 s after the hook lands.
+   build-viability band holds. Done means: the HUD hook slot shows "out" during the flight and counts HOOK_CD (step 2 brief, <= 2.6 s) after the hook lands.
 4. **Hooks pass hooks** (game-dev, arcade-backend + arcade-frontend). Delete the hook-vs-hook loop in `_hook_hits`
    and the docstring's "clang"; remove the client's `clang` text and the `anvil` mapping (`chonk.ts`,
    `chonkSounds.ts`) and their tests; update doc intro line 18. Tests: two crossing enemy hooks both catch, no
@@ -3199,7 +3199,7 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
 
 - Hook an enemy who hooks you back while you drag them: both are pulled together and stop near the middle. The
   enemy's hook never just deals damage and flies home.
-- After a long throw, the hook slot shows "out" until the hook is home, then a 2.6 s countdown.
+- After a long throw, the hook slot shows "out" until the hook is home, then the HOOK_CD countdown (step 2 brief, <= 2.6 s).
 - Two hooks thrown across each other pass through: no CLANG, and both catch.
 - With the Bloodletter, the dragged enemy's HP bar drains every tick of the drag, no cap, at least the step 2 brief's
   ">= X HP on a D_TYP drag at L<n>" (X filled in by the brief).
