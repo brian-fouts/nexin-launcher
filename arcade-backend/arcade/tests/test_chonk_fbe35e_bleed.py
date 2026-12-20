@@ -101,7 +101,9 @@ def test_drain_stops_at_the_drop():
     assert b.hp < ch.HP and constant_after(g, b)
 
 
-def test_drain_stops_at_a_save():
+def test_an_allys_second_hook_denies_instead_of_saving():
+    """Feedback c895240d (was test_drain_stops_at_a_save): an ally's hook on a bleeding drag is a deny, not a save:
+    the drain's victim dies at once, nobody scores, nothing bleeds after."""
     g = game()
     (a, _), (b, e) = teams(g)
     give(g, a, "bloodletter")
@@ -110,8 +112,10 @@ def test_drain_stops_at_a_save():
     e.x, e.y = b.x + 300, b.y
     g.hooks.append(hook(e, b.x + b.r + e.hook_r + 6, b.y, vx=-1.0, vy=0.0, hid=7))
     g.fx.clear()
+    kills = a.kills
     g.step(DT)
-    assert "save" in [x["k"] for x in g.fx] and b.dragged_by == e.pid
+    assert [(x["how"], x.get("tk")) for x in g.fx if x["k"] == "kill"] == [("deny", 1)] and "save" not in [x["k"] for x in g.fx]
+    assert not b.alive and b.dragged_by is None and a.kills == kills and h["cargo"] is None
     assert constant_after(g, b)
 
 

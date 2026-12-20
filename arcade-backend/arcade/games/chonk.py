@@ -22,7 +22,8 @@ BOT_MEMORY = 3.0  # s a bot remembers an enemy it lost sight of (owner 2026-12-1
 BOT_BLIND_HOOK = 0.015  # chance a tick a bot hooks at a remembered (unseen) enemy
 BOT_SCOUT_HOOK = 0.01  # chance a tick a bot with no enemy seen or remembered throws a hook into the fog to scout (step 4)
 # step 7 headshot brief (D4): chance a tick an off-cooldown bot throws at a dragged enemy in sight and range (headshot)
-# or at a dragged ally whose dragger is an enemy (save). Formula in test_chonk_headshot.py: bot headshot share ~12%.
+# (feedback c895240d: never at a dragged ally: a second hook on an ally an enemy drags denies them). BOT_SAVE: the
+# rescue hook at a teammate stuck in the water (_bot_rescue). Formula in test_chonk_headshot.py: bot headshot share ~12%.
 # Headshot tuning (revised for hook speed 1230): brief 0.02 / 0.03 (~13 usable ticks per drag). The one 60 bot-minute
 # calibration pass measured 17.3% headshots (band 8-15%) and 4.2% saves (in band), so BOT_HEADSHOT was scaled once by
 # 11 / 17.3 and rounded; then stop (docs/arcade/chonk-sticks.md "Headshot tuning build").
@@ -2858,8 +2859,10 @@ class Game(BaseGame):
 
     def _second_hook(self, h2, o2, v):
         """Step 7 (C28/C29): outgoing hook h2 (owner o2) reaches v, the cargo of another returning hook h1. In order:
-        shield (enemy hook blocked) > HEADSHOT (o2 is v's enemy: instant kill, both hooks empty) > SAVE (o2 is v's ally,
-        h1's owner v's enemy: h2 takes the cargo, h1 returns empty) > nothing (both allies: h2 returns empty)."""
+        shield (enemy hook blocked) > HEADSHOT (o2 is v's enemy: instant kill, both hooks empty) > DENY (o2 is v's ally,
+        h1's owner v's enemy; feedback c895240d, owner: "it is treated like a headshot where they die immediately. it
+        says Denied! and it doesn't count as a kill for either team": always, no may_deny gate; both hooks empty, the
+        death plays where v was, _credit's team-kill path) > nothing (both allies: h2 returns empty)."""
         h1 = next((g for g in self.hooks if g is not h2 and g["cargo"] == v.pid), None)
         o1 = self.chonks.get(h1["o"]) if h1 else None
         h2["cargo"] = None
@@ -2882,11 +2885,8 @@ class Game(BaseGame):
             self._damage(o2, v, 0, how="headshot", assist=o1.pid if o1 is not None and o1.team == o2.team else None)
         elif o1 is not None and o1.team != v.team:
             if h1 is not None:
-                h1["cargo"] = None
-            h2["cargo"] = v.pid
-            v.dragged_by = o2.pid
-            self._start_drag(h2, o2)
-            self.emit("save", x=v.x, y=v.y)
+                h1["hold"] = True  # (like a headshot: the enemy's chain still reaches the victim this tick)
+            self._credit(o2, v, "deny")  # clears h1's cargo; no kill, gold or level for anyone
 
     # ---- mutual pairs (feedback e35ee13e, CTO M1-M7): A hooks B, B's hook catches A back
     def pair_of(self, c):
@@ -3132,6 +3132,7 @@ class Game(BaseGame):
         victim's death and a feed line (`tk`: 1) but no kill, level, score or gold for anyone."""
         if (pr := self.pair_of(v)) is not None:  # e35ee13e M4: a paired chonk's death ends the pair first
             self._unpair(pr)
+        on_enemy_hook = v.dragged_by is not None and (dr := self.chonks.get(v.dragged_by)) is not None and dr.team != v.team
         v.alive, v.respawn, v.hp = False, RESPAWN, 0
         v.deaths += 1
         v.level = max(0, v.level - 1)
@@ -3145,8 +3146,12 @@ class Game(BaseGame):
         v.kx = v.ky = v.mx = v.my = 0.0
         if att.team == v.team:
             v.team_killed += 1
-            tip = (f"Denied by {att.name}: an enemy had just hit you and you were nearly dead, so they get no gold for you."
-                   if how == "deny" else f"Killed by your teammate {att.name}")
+            if how == "deny" and on_enemy_hook:  # c895240d: a teammate's second hook on an enemy's catch
+                tip = f"Denied by {att.name}: their hook hit you on an enemy's hook, so nobody scores."
+            elif how == "deny":
+                tip = f"Denied by {att.name}: an enemy had just hit you and you were nearly dead, so they get no gold for you."
+            else:
+                tip = f"Killed by your teammate {att.name}"
             self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how, tk=1, tip=tip)
             return
         att.kills += 1
@@ -3174,9 +3179,9 @@ class Game(BaseGame):
     def death_tip(att, v, how):
         """One line for the victim: the killer's top two bought stats, plus a counter when one applies."""
         if how == "headshot":  # step 7 brief: the tip names the counter
-            return f"Headshot by {att.name}: Stay near a teammate who can save you (a save stops the pull, not the damage)."
+            return f"Headshot by {att.name}: a second hook on a dragged chonk kills outright: a Wall across the chain ends the drag."
         if how == "bleed":  # e35ee13e brief 6: the drain runs all the drag, so the counter is ending the drag
-            return f"Bled out by {att.name}'s Bloodletter: a save or a Wall cut stops the bleeding."
+            return f"Bled out by {att.name}'s Bloodletter: a Wall cut stops the bleeding."
         if how == "mine":  # inventory brief: the death tip names the counter
             return f"Mine by {att.name}: Mines hide in the fog: a Flare shows them, a hook disarms them."
         if how == "chomp":
@@ -3646,8 +3651,8 @@ class Game(BaseGame):
 
     def bot_second_targets(self, c, sees):
         """Step 7 (D4): dragged chonks c may throw a second hook at, as (victim, dragging hook, chance): an enemy in sight
-        and not shielded (BOT_HEADSHOT), or an ally whose dragger is an enemy (BOT_SAVE). An ally dragged by an ally
-        (case 4, nothing) is never a target. Only when c is off cooldown with no hook out."""
+        and not shielded (BOT_HEADSHOT). An ally is never a target: on an enemy's hook a second hook denies them
+        (feedback c895240d), on an ally's it flies through (case 4). Only when c is off cooldown with no hook out."""
         if c.cd > 0 or any(h["o"] == c.pid for h in self.hooks):
             return []
         out = []
@@ -3656,11 +3661,8 @@ class Game(BaseGame):
             o1 = self.chonks.get(h["o"])
             if v is None or o1 is None or v is c or not v.alive or dist(c.x, c.y, v.x, v.y) >= c.hook_range:
                 continue
-            if v.team != c.team:
-                if v.shield <= 0 and sees(v.x, v.y, v.r):
-                    out.append((v, h, bot_drag_chance(BOT_HEADSHOT, h.get("tdrag", BOT_DRAG_REF))))
-            elif o1.team != c.team and h.get("claim") is None:  # a teammate's save hook is already on its way
-                out.append((v, h, bot_drag_chance(BOT_SAVE, h.get("tdrag", BOT_DRAG_REF))))
+            if v.team != c.team and v.shield <= 0 and sees(v.x, v.y, v.r):
+                out.append((v, h, bot_drag_chance(BOT_HEADSHOT, h.get("tdrag", BOT_DRAG_REF))))
         return out
 
     def drag_intercept(self, c, h):
@@ -3719,8 +3721,6 @@ class Game(BaseGame):
             wob = self.rng.uniform(-45, 45)
             c.ax, c.ay = hit[0] + wob, hit[1] + wob
             c.want_hook = True
-            if v.team == c.team:  # claims the save: two allied save hooks would race and one comes back with nothing
-                h["claim"] = c.pid
             return True
         return False
 

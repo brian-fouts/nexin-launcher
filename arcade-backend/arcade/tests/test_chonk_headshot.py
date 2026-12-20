@@ -1,6 +1,7 @@
 """Chonk Sticks round 2 step 7: headshot (docs/arcade/chonk-sticks.md "Headshot brief"; tech C28-C30).
 A chonk being dragged (cargo of a returning hook H1, owner O1) is hit by an outgoing hook H2 (owner O2). Order:
-shield (enemy H2 blocked) > HEADSHOT (O2 is V's enemy) > SAVE (O2 ally, O1 enemy) > nothing (both allies)."""
+shield (enemy H2 blocked) > HEADSHOT (O2 is V's enemy) > DENY (O2 ally, O1 enemy; feedback c895240d, was a SAVE) >
+nothing (both allies)."""
 import random
 
 import pytest
@@ -98,15 +99,39 @@ def test_interrupted_save_ally_drags_enemy_hooks_is_headshot():
     carriers_ok(g)
 
 
-def test_enemy_drags_ally_hooks_is_save_enemy_hook_empty():
+def test_enemy_drags_ally_hooks_is_deny_both_hooks_empty():
+    """Feedback c895240d (owner: "if you hook an ally that is on an enemy hook, it is treated like a headshot where they
+    die immediately. it says Denied! and it doesn't count as a kill for either team"): always, whatever V's HP and
+    however long ago an enemy hit them (no may_deny gate)."""
     g = game()
     (a, b), (c, d) = teams(g)
     h1, h2 = drag(g, a, d, c, others=(b,))
-    hp = c.hp
+    c.up["health"], c.hp, c.harm_t = 20, 500.0, -99.0  # full HP, no recent enemy damage: may_deny would say no
+    gold, kills, score = {x.pid: x.gold for x in g.chonks.values()}, {x.pid: x.kills for x in g.chonks.values()}, list(g.score)
+    levels = {x.pid: x.level for x in g.chonks.values() if x is not c}
     g._hooks(DT)
-    assert c.alive and c.hp == hp and "save" in kinds(g) and "headshot" not in kinds(g)
-    assert h1["cargo"] is None and h2["cargo"] == c.pid and c.dragged_by == d.pid
+    assert not c.alive and "save" not in kinds(g) and "headshot" not in kinds(g)
+    kill = [e for e in g.fx if e["k"] == "kill"]
+    assert len(kill) == 1 and kill[0]["how"] == "deny" and kill[0]["tk"] == 1 and kill[0]["by"] == d.name
+    assert (kill[0]["x"], kill[0]["y"]) == (round(c.x, 1), round(c.y, 1))  # the effect plays where the victim was
+    assert kill[0]["tip"] == f"Denied by {d.name}: their hook hit you on an enemy's hook, so nobody scores."
+    assert not {"share", "bounty"} & set(kill[0])
+    assert h1["cargo"] is None and h2["cargo"] is None and h2["back"] and c.dragged_by is None
+    assert {x.pid: x.gold for x in g.chonks.values()} == gold and {x.pid: x.kills for x in g.chonks.values()} == kills
+    assert g.score == score and {x.pid: x.level for x in g.chonks.values() if x is not c} == levels
     carriers_ok(g)
+
+
+def test_deny_holds_the_enemy_chain_at_the_victim_for_a_tick():
+    g = game()
+    (a, b), (c, d) = teams(g)
+    h1, h2 = drag(g, a, d, c, others=(b,))
+    g.hooks = [h2, h1]  # H1 moves after the deny this tick: it holds at the victim, then flies home empty
+    vx, vy = c.x, c.y
+    g._hooks(DT)
+    assert not c.alive and ch.dist(h1["x"], h1["y"], vx, vy) < 1
+    g._hooks(DT)
+    assert ch.dist(h1["x"], h1["y"], vx, vy) > 1 and h1["cargo"] is None
 
 
 def game3(seed=1):
@@ -164,7 +189,7 @@ def test_ally_hook_through_an_ally_dragged_ally_reaches_full_range():
 
 
 def test_an_ally_dragged_by_an_enemy_still_catches_my_hook():
-    test_enemy_drags_ally_hooks_is_save_enemy_hook_empty()
+    test_enemy_drags_ally_hooks_is_deny_both_hooks_empty()
 
 
 def test_shielded_victim_blocks_and_first_hook_keeps_dragging():
@@ -222,7 +247,7 @@ def test_death_tip_names_the_counter():
     drag(g, a, b, c, others=(d,))
     g._hooks(DT)
     kill = next(e for e in g.fx if e["k"] == "kill")
-    assert kill["tip"] == f"Headshot by {b.name}: Stay near a teammate who can save you (a save stops the pull, not the damage)."
+    assert kill["tip"] == f"Headshot by {b.name}: a second hook on a dragged chonk kills outright: a Wall across the chain ends the drag."
 
 
 def test_summary_and_matchlog_count_headshots():
@@ -289,14 +314,14 @@ def test_bot_headshot_chance(roll, throws):
         assert b.ay < c.y - 100 + 45
 
 
-@pytest.mark.parametrize("roll,throws", [(ch.BOT_SAVE - 1e-6, True), (ch.BOT_SAVE + 1e-6, False)])
-def test_bot_save_chance(roll, throws):
+def test_bot_never_aims_a_second_hook_at_an_ally_on_an_enemy_hook():
+    """Feedback c895240d: a second hook on an ally an enemy drags denies them, so bots never throw one on purpose."""
     g = game()
     (a, b), (c, d) = teams(g)
-    bot_case(g, c, a, b)  # enemy C drags B's ally A; B may save
-    assert [(t[0], t[2]) for t in g.bot_second_targets(b, seen)] == [(a, ch.BOT_SAVE)]
-    g.rng = Fixed(roll)
-    assert g._bot_second_hook(b, seen) is throws
+    bot_case(g, c, a, b)  # enemy C drags B's ally A
+    assert g.bot_second_targets(b, seen) == []
+    g.rng = Fixed(0.0)
+    assert g._bot_second_hook(b, seen) is False and not b.want_hook
 
 
 def test_bot_never_targets_shielded_ally_dragged_out_of_range_or_on_cooldown():
@@ -306,8 +331,8 @@ def test_bot_never_targets_shielded_ally_dragged_out_of_range_or_on_cooldown():
     c.shield = 2.0
     assert g.bot_second_targets(b, seen) == []
     c.shield = 0.0
-    bot_case(g, d, a, b)  # B's ally A dragged by enemy D: save target
-    assert [t[0] for t in g.bot_second_targets(b, seen)] == [a]
+    bot_case(g, d, a, b)  # B's ally A dragged by enemy D: no target (c895240d: it would be a deny)
+    assert g.bot_second_targets(b, seen) == []
     g.hooks[0]["o"] = b.pid  # A dragged by ally B: never a target for anyone on A's team
     assert g.bot_second_targets(a, seen) == []
     bot_case(g, a, c, b)
@@ -358,23 +383,6 @@ def test_drags_return_at_drag_speed_empty_hooks_at_full_speed():
     assert x0 - full["x"] == pytest.approx(a.hook_speed * DT)
     moved = ch.dist(c.x, c.y, LANE, 300.0)
     assert moved == pytest.approx(b.hook_speed * ch.DRAG_SPEED * DT) and ch.DRAG_SPEED == 0.7
-
-
-def test_a_claimed_save_is_no_target_for_teammates():
-    g = ch.Game({}, random.Random(1))
-    for i in range(6):
-        g.add_player("abcdef"[i], "ABCDEF"[i])
-    g.begin()
-    t0, t1 = teams(g)
-    v, s1, s2 = t1
-    o1 = t0[0]
-    for x in g.chonks.values():
-        x.shield = 0.0
-    bot_case(g, o1, v, s1)
-    s2.x, s2.y, s2.cd = s1.x - 20, s1.y, 0.0
-    g.rng = Fixed(0.0)
-    assert g._bot_second_hook(s1, seen) and g.hooks[0]["claim"] == s1.pid
-    assert g.bot_second_targets(s2, seen) == []
 
 
 # ---------------------------------------------------------------- headshot tuning brief (items 2 and 5)

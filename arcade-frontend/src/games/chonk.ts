@@ -1,5 +1,5 @@
 import { catchTexts } from "./chonkCatchLogic";
-import { denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
+import { DENY_COLOR, denyMessage, denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
 import { chonkSounds } from "./chonkSounds";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
@@ -323,6 +323,8 @@ export default function chonk(c: GameCtx): GameClient {
           if (tk) shell.log(tk, e.vid === myId ? "warn" : "normal");
           const deny = denyTipLine(e, myId); // step 13: the denied player's death tip, in the HUD log
           if (deny) shell.log(deny, "warn");
+          const denied = denyMessage(e); // c895240d: "Denied!" in the HUD's message line (the play area stays clear)
+          if (denied) shell.message(denied, DENY_COLOR, "deny");
           if (kt) shell.log(kt.text, e.vid === myId ? "warn" : "good"); // yours: brass; your death: rust (the log rate-caps bursts)
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {

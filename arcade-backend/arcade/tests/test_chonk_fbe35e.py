@@ -355,7 +355,9 @@ def test_a_mine_kill_ends_the_pair():
 
 
 @pytest.mark.parametrize("side", ["a", "b"])
-def test_an_ally_save_turns_the_other_half_into_a_normal_drag(side):
+def test_an_ally_second_hook_on_a_paired_chonk_denies_them_and_ends_the_pair(side):
+    """Feedback c895240d (was: an ally's hook saved one half): an ally's hook on a chonk an enemy drags denies them,
+    paired or not: the pair ends, the victim dies (a team-kill: no kill for anyone), the rest flies home."""
     g = game()
     (a, d), (b, e) = teams(g)
     setup_pair(g, a, b)
@@ -368,13 +370,13 @@ def test_an_ally_save_turns_the_other_half_into_a_normal_drag(side):
     hs = hook(saver, v.x + v.r + saver.hook_r + 6, v.y, vx=-1.0, vy=0.0, hid=3)
     g.hooks.append(hs)
     g.fx.clear()
+    kills = (saver.kills, other.kills)
     g._hooks(DT)
-    assert "save" in kinds(g) and v.dragged_by == saver.pid and hs["cargo"] == v.pid
+    deny = [x for x in g.fx if x["k"] == "kill"]
+    assert [(x["how"], x["tk"], x["vid"]) for x in deny] == [("deny", 1, v.pid)] and not v.alive
+    assert (saver.kills, other.kills) == kills and "save" not in kinds(g) and hs["cargo"] is None
     carriers_ok(g)
     assert not any(h.get("pair") or h.get("mate") for h in g.hooks)
-    # the other half carries on as an ordinary drag of `other` toward v, on the chain re-laid from P
-    hv = next(h for h in g.hooks if h["o"] == v.pid)
-    assert hv["cargo"] == other.pid and other.dragged_by == v.pid
     for _ in range(900):
         g._hooks(DT)
         carriers_ok(g)

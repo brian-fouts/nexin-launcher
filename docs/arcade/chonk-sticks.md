@@ -15,8 +15,9 @@ Team hook-shot arena (genre: "Pudge Wars"). Code: `arcade-backend/arcade/games/c
   moving *out* and ignore people as they are going *in*".
 - **Getting chonkier is a double-edged sword.** Every kill makes you bigger: longer hook, easier bullseyes, but
   slower and a bigger target. Dying shrinks you. The leader is always the juiciest target.
-- **Team saves.** Hook a teammate who's being dragged to pull them back. Hooks pass through each other (only walls
-  stop a hook). River snacks (speed, double damage, big hook, heal) are worth risking a throw.
+- **Team saves.** Hook a free teammate to pull them back to you (a Wall across an enemy's chain also saves). A teammate
+  already on an enemy's hook can't be pulled off it: your hook denies them (feedback c895240d, below). Hooks pass
+  through each other (only walls stop a hook). River snacks (speed, double damage, big hook, heal) are worth risking a throw.
 
 ## Rules (v1 defaults)
 
@@ -841,8 +842,10 @@ will hook the same person as they are being pulled over. that's an instant kill 
      bullseye check, no hook damage). Both hooks return empty, and the death plays where V was. This covers two cases:
      - **Classic:** O1 is O2's teammate (the owner's case).
      - **Interrupted save:** O1 is V's ally, dragging V home, and an enemy hooks V. A save is a risk.
-  3. **SAVE.** O2 is V's ally and O1 is V's enemy. H2 takes the cargo and drags V toward O2, and H1 returns empty.
-     V keeps the hook damage already taken; the enemy's chomp never happens. "SAVED", as today.
+  3. **DENY** (feedback c895240d, 2026-12-20; was SAVE). O2 is V's ally and O1 is V's enemy. Like a headshot: V dies at
+     once, both hooks return empty, the death plays where V was, "Denied!" in the HUD message line. A team-kill (`_credit`
+     "deny"): no kill, gold, level or score for either team. Always, not gated by may_deny (that rule stays for the
+     Backhook catch). Bots never aim a second hook at an ally.
   4. **Passes through** (revised after the 1f332565 review). O2 is V's ally and O1 is also V's ally. H2 flies through V
      as if V weren't there and goes on to whatever is behind (or its full range). Don't double-tug a rescue.
 - A hook that meets a dragged body on its way out never counts as the first hook. Clashes don't change: only two

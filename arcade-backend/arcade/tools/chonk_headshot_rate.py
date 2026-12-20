@@ -1,5 +1,5 @@
 """Chonk Sticks headshot calibration (docs/arcade/chonk-sticks.md "Headshot tuning"): one headless 5v5 bot pass,
-`minutes` of game time (default 60), seeded. Prints bot headshots / kills, second-hook saves / enemy drags, and the
+`minutes` of game time (default 60), seeded. Prints bot headshots / kills, second-hook denies (an ally's hook on a chonk an enemy drags; feedback c895240d) / enemy drags, and the
 share of allied second hooks on an ally-dragged victim that do nothing. One pass, no loop: the brief scales a constant
 once by target / measured if a rate is out of band.
 Usage: python -m arcade.tools.chonk_headshot_rate [minutes] [seed]"""
@@ -11,7 +11,7 @@ from arcade.games import chonk as ch
 
 
 def measure(minutes=60.0, seed=1):
-    st = {"kills": 0, "headshots": 0, "drags": 0, "saves": 0, "nothing": 0, "ally_second": 0, "blocks": 0, "games": 0,
+    st = {"kills": 0, "headshots": 0, "drags": 0, "denies": 0, "nothing": 0, "ally_second": 0, "blocks": 0, "games": 0,
           "aimed_ally": 0, "aimed_nothing": 0}
     aimed = {}  # bot pid -> the dragged chonk its last drag throw aimed at (a deliberate second hook)
     orig, orig_bot = ch.Game._second_hook, ch.Game._bot_second_hook
@@ -19,7 +19,7 @@ def measure(minutes=60.0, seed=1):
     def bot_second(self, c, sees):
         ok = orig_bot(self, c, sees)
         if ok:  # the target is the drag it claimed / aimed at: the first eligible one whose roll passed
-            aimed[c.pid] = next((h["cargo"] for h in self.hooks if h.get("claim") == c.pid), None) or "enemy"
+            aimed[c.pid] = "enemy"  # (bots aim second hooks at enemies only since c895240d)
         return ok
 
     def second(self, h2, o2, v):
@@ -27,8 +27,8 @@ def measure(minutes=60.0, seed=1):
         o1 = self.chonks.get(h1["o"]) if h1 else None
         if o2.team == v.team:
             st["ally_second"] += 1
-            st["saves" if o1 is not None and o1.team != v.team else "nothing"] += 1
-            if aimed.pop(o2.pid, None) == v.pid:  # a deliberate save throw (vs a hook thrown at an enemy in the way)
+            st["denies" if o1 is not None and o1.team != v.team else "nothing"] += 1
+            if aimed.pop(o2.pid, None) == v.pid:  # a deliberate throw at an ally (vs a hook thrown at an enemy in the way)
                 st["aimed_ally"] += 1
                 st["aimed_nothing"] += not (o1 is not None and o1.team != v.team)
         elif v.shield > 0:
@@ -61,7 +61,7 @@ def measure(minutes=60.0, seed=1):
     finally:
         ch.Game._second_hook, ch.Game._bot_second_hook = orig, orig_bot
     st["headshot_share"] = st["headshots"] / max(1, st["kills"])
-    st["save_share"] = st["saves"] / max(1, st["drags"])
+    st["deny_share"] = st["denies"] / max(1, st["drags"])
     st["nothing_share"] = st["nothing"] / max(1, st["ally_second"])  # every allied hook stopping on an ally-dragged chonk
     st["aimed_nothing_share"] = st["aimed_nothing"] / max(1, st["aimed_ally"])  # Done means: deliberate throws < 2%
     return st

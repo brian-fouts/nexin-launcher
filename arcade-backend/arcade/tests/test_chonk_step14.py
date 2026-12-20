@@ -152,7 +152,7 @@ def test_bleed_has_no_cap_and_kills_for_the_dragger():
     assert len(events) == 1  # exactly one credit
     k = events[-1]
     assert k["how"] == "bleed" and k["kid"] == a.pid and k["tip"].startswith("Bled out by A")
-    assert "a save or a Wall cut stops the bleeding" in k["tip"]
+    assert "a Wall cut stops the bleeding" in k["tip"] and "save" not in k["tip"]  # c895240d: no second-hook save
     hp = b.hp
     g.step(DT)
     assert b.hp == hp and len([e for e in g.fx if e.get("k") == "kill"]) == 0

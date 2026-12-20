@@ -338,7 +338,7 @@ def test_a_double_snack_catch_kill_names_the_snack_and_a_headshot_tip_names_the_
     throw_at(g, a, b)
     kill = [e for e in g.fx if e["k"] == "kill"][-1]
     assert not b.alive and kill["tip"].startswith("Double-snack catch by A")
-    assert "a save stops the pull, not the damage" in g.death_tip(a, b, "headshot")
+    assert "a Wall across the chain ends the drag" in g.death_tip(a, b, "headshot")  # c895240d: no second-hook save any more
     assert "all the way in" in ch.ITEMS["bloodletter"]["text"] and "chomped" in ch.ITEMS["backhook"]["text"]
 
 

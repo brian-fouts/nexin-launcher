@@ -1,7 +1,7 @@
 // Step 4 client follow-up: hooktip teach line, team-kill feed line, every river snack drifting (chonkRiverLogic.ts).
 import { describe, expect, it } from "vitest";
 import src from "./chonk.ts?raw";
-import { denyTipLine, hookTipLine, riverSnacks, snacksOf, teamKillLine } from "./chonkRiverLogic";
+import { denyMessage, denyTipLine, hookTipLine, riverSnacks, snacksOf, teamKillLine } from "./chonkRiverLogic";
 
 describe("D2: the hooktip event goes into the HUD log as a teach line", () => {
   it("mine: its text; someone else's or empty: nothing", () => {
@@ -62,5 +62,14 @@ describe("D8: every river snack is drawn, drifting downstream", () => {
   it("chonk.ts draws riverSnacks, not only g.snack", () => {
     expect(src).toMatch(/for \(const sn of riverSnacks\(a, b, t\)\)/);
     expect(src).not.toMatch(/if \(g\.snack\) \{/);
+  });
+});
+
+describe("feedback c895240d: Denied!", () => {
+  it("a deny kill says 'Denied!' (Backhook or a teammate's hook on an enemy's catch); other kills say nothing", () => {
+    expect(denyMessage({ k: "kill", tk: 1, how: "deny", by: "Grub", v: "Mog" })).toBe("Denied! Grub denied Mog");
+    expect(denyMessage({ k: "kill", tk: 1, how: "hook", by: "Grub", v: "Mog" })).toBeNull();
+    expect(denyMessage({ k: "kill", how: "headshot", by: "Grub", v: "Mog" })).toBeNull();
+    expect(denyMessage({ k: "save", tk: 1, how: "deny", by: "Grub", v: "Mog" })).toBeNull();
   });
 });
