@@ -26,9 +26,9 @@ const PASS_B = [
 ]
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 112 incl. Fang ff_*, Een een_* and Chonk chonk_*, Tower Defense 42, Hold\'em 32; pass B removed 6 unplayed)', () => {
+  it('lists every host file from the inventory (arcade 111 incl. Fang ff_*, Een een_* and Chonk chonk_*, Tower Defense 42, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([112, 42, 32])
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([111, 42, 31])
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -68,7 +68,7 @@ describe('sound catalogue', () => {
   it('every "To be replaced" has a reason; the planned set is marked', () => {
     const replaced = SOUNDS.filter((s) => 'replace' in s)
     for (const s of replaced) expect(s.replace!.trim()).not.toBe('')
-    expect(replaced).toHaveLength(54) // pass B replaced the rest; + wrench x2, start_drum, headshot, e_moneyrain, ff_amb_day and every Hold'em sound (owner rejected 2026-12-20)
+    expect(replaced).toHaveLength(53) // pass B replaced the rest; + wrench x2, start_drum, headshot, e_moneyrain, ff_amb_day and every Hold'em sound (owner rejected 2026-12-20); minus Hold'em e_gasp (removed, owner e762df8a)
     const ids = new Set(replaced.map((s) => s.id))
     for (const id of ['arcade.thud1', 'arcade.thud2', 'towerdefense.thud1', 'towerdefense.thud2',
       'arcade.ice_die', 'arcade.e_trombone', 'holdem.e_trombone', 'holdem.t_kazoo']) expect(ids).toContain(id)
