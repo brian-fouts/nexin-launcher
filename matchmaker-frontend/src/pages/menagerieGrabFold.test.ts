@@ -14,7 +14,7 @@ import LETGO from './menagerieLetGo.json'
 
 const BODY = { pelvis: /Hips$/, chest: /Spine[12]$/, hem: /skirt_/ }
 const LEG = /(UpLeg|Leg|Foot|Toe)[^/]*$/, TORSO = /(Spine|Neck|Head)[^/]*$/, ENDS = /(LeftFoot|RightFoot|Head)$/
-type Part = { root: THREE.Object3D; mesh: THREE.SkinnedMesh; leg: number[]; torso: number[]; ends: THREE.Object3D[]; body: Record<keyof typeof BODY, number[]> }
+type Part = { mesh: THREE.SkinnedMesh; leg: number[]; torso: number[]; ends: THREE.Object3D[]; body: Record<keyof typeof BODY, number[]> }
 /** the skinned body's leg and torso points (by the bone that moves each most) and its far ends' bones */
 function partsOf(v: VictimRig): Part {
   let mesh: THREE.SkinnedMesh | undefined
@@ -29,16 +29,14 @@ function partsOf(v: VictimRig): Part {
     if (LEG.test(name)) leg.push(i); else if (TORSO.test(name)) torso.push(i)
     for (const k of Object.keys(BODY) as (keyof typeof BODY)[]) if (BODY[k].test(name)) body[k].push(i)
   }
-  return { root: (v as unknown as { body: THREE.Group }).body, mesh: mesh!, leg, torso, ends: bones.filter((b) => ENDS.test(b.name)), body }
+  return { mesh: mesh!, leg, torso, ends: bones.filter((b) => ENDS.test(b.name)), body }
 }
-type Frame = { s: number; leg: number; torso: number; ends: number[]; low: Record<keyof typeof BODY, number>; sunk: number }
+type Frame = { s: number; leg: number; torso: number; ends: number[]; low: Record<keyof typeof BODY, number> }
 function frame(p: Part, s: number): Frame {
   p.mesh.updateMatrixWorld(true)
   const v = new THREE.Vector3(), top = (idx: number[]) => Math.max(...idx.map((i) => p.mesh.getVertexPosition(i, v).applyMatrix4(p.mesh.matrixWorld).y))
   const low = (idx: number[]) => (idx.length ? Math.min(...idx.map((i) => p.mesh.getVertexPosition(i, v).applyMatrix4(p.mesh.matrixWorld).y)) : 0) // world y: the ground is 0
-  // how far the bite layout lowered the lying body (12.7: up to BITE_SINK, so his snout reaches a high bite point)
-  const sunk = Math.max(0, -p.root.position.y)
-  return { s, leg: top(p.leg), torso: top(p.torso), ends: p.ends.map((b) => b.getWorldPosition(v).y), low: { pelvis: low(p.body.pelvis), chest: low(p.body.chest), hem: low(p.body.hem) }, sunk }
+  return { s, leg: top(p.leg), torso: top(p.torso), ends: p.ends.map((b) => b.getWorldPosition(v).y), low: { pelvis: low(p.body.pelvis), chest: low(p.body.chest), hem: low(p.body.hem) } }
 }
 /** how far a blend's frames rose over its end poses (`lying`, and its frame nearest the dragged pose) */
 function rise(lying: Frame, blend: Frame[]) {
@@ -49,10 +47,9 @@ function rise(lying: Frame, blend: Frame[]) {
   // the pelvis, the chest and a skirt's hem: their lowest points no higher over the ground than at either end
   const body = Math.max(...blend.map((f) => Math.max(...(Object.keys(BODY) as (keyof typeof BODY)[]).map((k) => f.low[k] - Math.max(lying.low[k], held.low[k])))))
   // the pelvis and a hem on the ground, easing onto the dragged mesh's underside under them at the hand-over (a few
-  // cm up there): a32287d7 had her pelvis 16 cm up halfway, 31 cm at the hand-over. Measured from where they would lie
-  // on the ground: a body fed on lies up to BITE_SINK lower (the bite layout), and the dragged pose is on the ground
+  // cm up there): a32287d7 had her pelvis 16 cm up halfway, 31 cm at the hand-over
   const down = Math.max(...blend.map((f) => Math.max(...(['pelvis', 'hem'] as const).map((k) => f.low[k] - ((1 - f.s) * lying.low[k] + f.s * held.low[k])))))
-  return { leg: over('leg'), torso: over('torso'), ends, body, down, handover: Math.max(held.low.pelvis - lying.low.pelvis, held.low.hem - lying.low.hem) - lying.sunk }
+  return { leg: over('leg'), torso: over('torso'), ends, body, down, handover: Math.max(held.low.pelvis - lying.low.pelvis, held.low.hem - lying.low.hem) }
 }
 const place = (actor: THREE.Object3D, x: number, z: number, yaw: number) => { actor.position.set(x, 0, z); actor.rotation.y = yaw; actor.updateMatrixWorld(true) }
 const world = (actor: THREE.Object3D, at: readonly number[]) => new THREE.Vector3(at[0], at[1], at[2]).applyMatrix4(actor.matrixWorld).toArray()

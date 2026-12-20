@@ -36,6 +36,9 @@ export const FEED_BITE = { side: 0.061, up: 0.189, ahead: 0.705 } as const
  *  so its stain runs away from him (biteYaw), and how far a bite point above his snout may be lowered (m). */
 export const BITE_YAWS = [-30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30].map((d) => (d * Math.PI) / 180)
 export const BITE_SINK = 0.03
+/** After the drink (the rise, the clip's end, or a grab with no rise first) a body the layout lowered eases back up to
+ *  the ground over UNSINK_S s: never left lying under it. */
+export const UNSINK_S = 0.6
 /** The victim's head rolls away from him into its fed-on pose (12.7) over ROLL.s, the last ROLL.s of the kneel (it
  *  starts ROLL.kneel s in) or at once on a drink with no kneel; the body keeps it (its drained pose). */
 export const ROLL = { s: 0.6, kneel: 0.5 } as const
@@ -291,6 +294,10 @@ export class VictimRig {
   /** Feeding on a body lying after a drag (12.7): its turn across his front about its bite point (yaw from -> to over
    *  dur s; `c0` its middle at the start), as a fresh one is laid for the bite. */
   private turn = { from: 0, to: 0, t: Infinity, dur: 1, pivot: V(), c0: V() }
+  /** how far under the ground the body is (m) and how far the bite layout wants it while he drinks (0..BITE_SINK):
+   *  eased back to 0 after the drink, and down again for another drink on the same body (unsink) */
+  private sunk = 0
+  private sinkTo = 0
   private drain: DrainU
   private yaw0: number // the posed body's feet direction (radians, model space)
   private depth: number // how deep the cover sinks it: its whole height and a little more
@@ -507,6 +514,14 @@ export class VictimRig {
     }
     this.body.rotation.y = yaw + this.biteYaw
     return this.body.rotation.y
+  }
+
+  /** One frame of the way back up to the ground after the drink (`drinking` false) or down to the layout's depth for
+   *  another drink on the same body (BITE_SINK over UNSINK_S s). No allocation. */
+  private unsink(dt: number, drinking: boolean) {
+    const to = drinking ? this.sinkTo : 0, d = Math.max(-(BITE_SINK * dt) / UNSINK_S, Math.min((BITE_SINK * dt) / UNSINK_S, this.sunk - to))
+    if (d === 0) return
+    this.sunk -= d; this.body.position.y += d; this.base.y += d
   }
 
   /** One frame of the turn: the yaw eased, the bite point held where it was (and its middle turned with it). No
@@ -820,7 +835,7 @@ export class VictimRig {
       this.blendStep()
       return
     }
-    if (this.grabbing) { this.armsStep(dt); this.rollStep(dt); this.blendStep(); return } // lying where it is, its arms going up for his hands
+    if (this.grabbing) { this.armsStep(dt); this.rollStep(dt); this.unsink(dt, false); this.blendStep(); return } // lying where it is, its arms going up for his hands
     if (kind === 'drag') return
     // once: lies still from here on (only the cover's sink moves it)
     const lg = !this.placed && kind !== 'feed' && this.hasLetGo ? this.letGo : null
@@ -832,7 +847,7 @@ export class VictimRig {
       this.body.updateMatrixWorld(true)
       const mid = new THREE.Box3().setFromObject(this.body).getCenter(g)
       this.body.position.set(lg.x - mid.x, ground, lg.z - mid.z)
-      this.base.copy(this.body.position)
+      this.base.copy(this.body.position); this.sunk = this.sinkTo = 0
       this.centre.set(lg.x, ground, lg.z)
       this.armsEase(1, 0, ARMS_S) // from over its head, as the hands held it, down to its sides
     }
@@ -855,12 +870,13 @@ export class VictimRig {
       const ahead = AHEAD[kind]
       this.body.position.set(at.x - neck0.x + fwd.x * ahead, ground, at.z - neck0.z + fwd.z * ahead)
       this.clearLegs(actor, fwd, ct?.legs)
-      this.base.copy(this.body.position)
+      this.base.copy(this.body.position); this.sunk = this.sinkTo = 0
       new THREE.Box3().setFromObject(this.body).getCenter(this.centre).setY(ground)
     }
     this.armsStep(dt)
     this.rollStep(dt)
     this.turnStep(dt)
+    if (kind === 'feed') this.unsink(dt, feeding || this.kneeling) // the drink is over: back up onto the ground
     this.blendStep()
     if (feeding) this.fed += dt
     if (kind === 'cover') this.body.position.y = this.base.y - sinkAt(this.t, this.len, this.depth)
@@ -886,6 +902,7 @@ export class VictimRig {
     const at = this.bitePoint(this.s.n)!, to = biteTarget(actor, this.s.g)
     const dy = Math.max(-BITE_SINK, Math.min(0, to.y - at.y))
     this.body.position.set(to.x - at.x, ground + dy, to.z - at.z)
+    this.sunk = this.sinkTo = -dy
     this.rollAt(this.roll.u)
     this.base.copy(this.body.position)
     this.body.updateMatrixWorld(true)

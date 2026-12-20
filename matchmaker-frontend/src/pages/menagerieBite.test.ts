@@ -10,7 +10,7 @@ import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import BITES from './fangBiteStain.json'
 import { BITE, biteDry, biteGrowth, biteGeometry, biteStain, setBite, type BiteEntry } from './fangBodies'
-import { BITE_SINK, BITE_YAWS, ROLL, VictimRig, biteTarget } from './menagerieVictim'
+import { BITE_SINK, BITE_YAWS, ROLL, UNSINK_S, VictimRig, biteTarget } from './menagerieVictim'
 import { BUTTONS, bakedDrag, figure, handsAt, makeRig, realDrag, skinnedFigure } from './menagerieVictim.testkit'
 import { FANG_DRAG_VICTIMS } from './menagerieLogic'
 import { GRAB } from './menagerieVictimLogic'
@@ -185,6 +185,44 @@ describe('feeding on a body lying after a drag: turned across his front over the
     expect(BITE_YAWS).toContain(v.biteYaw)
     v.start('feed', 3, actor); run(v, actor, 1)
     expect(bodyOf(v).rotation.y).toBe(last) // the drink: no second turn
+  })
+})
+
+describe('the layout\'s sink (BITE_SINK) is for the drink only: the body eases back up onto the ground after it', () => {
+  const y = (v: VictimRig) => bodyOf(v).position.y
+  it('held through the kneel and the drink; eased out over the rise (no pop); down again for another drink', () => {
+    const v = biteRig(), actor = standing(0)
+    v.start('feed-kneel', 1, actor); run(v, actor, 1)
+    expect(y(v)).toBeCloseTo(-BITE_SINK, 6) // the test figure's bite point is above his snout: the full sink
+    v.start('feed', 3, actor); run(v, actor, 3)
+    expect(y(v)).toBeCloseTo(-BITE_SINK, 6)
+    v.start('feed-rise', 1, actor)
+    const ys: number[] = []
+    run(v, actor, 1, () => ys.push(y(v)))
+    expect(ys[ys.length - 1]).toBeCloseTo(0, 9) // on the ground again, the hand-over to a grab measured from there
+    const steps = ys.slice(1).map((x, i) => x - ys[i])
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(-1e-9) // only up
+    expect(Math.max(...steps)).toBeLessThanOrEqual(BITE_SINK / UNSINK_S / 60 + 1e-9)
+    expect(ys.findIndex((x) => x > -1e-9)).toBeLessThanOrEqual(Math.ceil(UNSINK_S * 60) + 1)
+    v.end('feed-rise')
+    v.start('feed', 3, actor); run(v, actor, 1) // Feed again where he stood: the same body, his snout on it again
+    expect(y(v)).toBeCloseTo(-BITE_SINK, 6)
+  })
+  it('a grab with no rise first: up onto the ground while his hands reach for it', () => {
+    const v = biteRig(), actor = standing(0)
+    v.start('feed-kneel', 1, actor); run(v, actor, 1)
+    v.start('feed', 2, actor); run(v, actor, 2); v.end('feed')
+    expect(y(v)).toBeCloseTo(-BITE_SINK, 6)
+    v.start(GRAB, 1.367, actor); run(v, actor, UNSINK_S + 0.05)
+    expect(bodyOf(v).visible && !v.dragged.visible).toBe(true) // still lying (the hands close later)
+    expect(y(v)).toBeGreaterThan(-1e-6)
+  })
+  it('no allocation while it eases', () => {
+    const v = biteRig(), actor = standing(0)
+    v.start('feed-kneel', 1, actor); run(v, actor, 1)
+    v.start('feed', 2, actor); run(v, actor, 2)
+    v.start('feed-rise', 1, actor); v.update(1 / 60, actor)
+    expect(counting(() => run(v, actor, 0.5))).toBe(0)
   })
 })
 
