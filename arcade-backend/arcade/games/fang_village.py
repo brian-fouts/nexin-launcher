@@ -1706,8 +1706,13 @@ class Village:
             nxt = (self._nearest_node("berries", u.x, u.y, near=node["patch"])
                    or self._nearest_node("berries", u.x, u.y))  # this patch bare: the next bush in fruit anywhere
             if nxt is None:
+                aside = getattr(u, "aside", None)  # asked off a planned building site (fang_botplan `_clear_spot`)
+                if aside is not None and math.hypot(aside[0] - u.x, aside[1] - u.y) > 0.5:
+                    self._goto(u, *aside, repath=2.0)
+                    return
                 self._halt(u)  # every bush is picked bare: wait here for the dawn refill, still on the job
                 return
+            u.aside = None
             u.job = ("gather", nxt["i"])
             node = nxt
         stand = self._wood_stand(u, node) if node["kind"] == "wood" else None

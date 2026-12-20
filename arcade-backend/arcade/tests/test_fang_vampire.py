@@ -970,9 +970,17 @@ def test_a_bot_feeds_on_animals_only_under_60_percent_and_takes_a_herds_last_one
     b.x, b.y = g._walkable(v.x + 6, v.y + 9)
     for u in (a, b):
         u.home = (u.x, u.y, 0.0)
+    # siege pacing fix 2: a Normal bot that wants a batterer feeds up to the ritual gate; one holding a bear keeps 60%
+    bear = g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(v.x - 3, v.y), owner=v.pid, sub="bear")
     v.hp = 0.65 * v.max
     think(g)
     assert v.prey is None and v.target is None
+    g.units.pop(bear.uid)
+    if g.night() and g.bot_hunger(v) > 0.65:
+        think(g)
+        assert v.prey in (a.uid, b.uid) or v.target in (a.uid, b.uid)  # wants a batterer: fed first
+        v.prey = v.target = None
+    g.units[bear.uid] = bear
     v.hp = 0.55 * v.max
     think(g)
     assert v.prey in (a.uid, b.uid) or v.target in (a.uid, b.uid)

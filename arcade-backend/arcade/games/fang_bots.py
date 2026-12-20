@@ -90,6 +90,9 @@ class BotBrains:
         # R2b batterer first (Normal / Hard): with no bear / boar of its own, one it sees (and may try) beats any wolf;
         # a wolf only once it holds a batterer or sees none it may try. Fair: only what its side sees (`live`)
         first = self.bot_skill in ("normal", "hard") and not any(c.sub in FIGHTS_BACK for c in self.my_creatures(u.pid))
+        # siege pacing S1 (game-designer review): while a batterer is still possible tonight (before the cutoff, none
+        # held, a free slot) a wolf takes only the second slot; after the cutoff or with a batterer, any slot
+        wolf_wait = first and not late and not self.my_creatures(u.pid)
         best = None
         for uid in live:
             c = self.units.get(uid)
@@ -97,6 +100,8 @@ class BotBrains:
                 continue
             sp = SPECIES.get(c.sub)
             if sp is None or sp["tier"] > u.level or u.hp - sp["cost"] < ENCHANT_BLOOD * u.max * 0.5:
+                continue
+            if c.sub not in FIGHTS_BACK and wolf_wait:
                 continue
             if c.sub in FIGHTS_BACK and (u.hp - sp["cost"] < FIGHT_BACK_BLOOD * u.max or late):
                 continue  # step 5: a failed bear / boar ritual is a fight it can't strike back in: only with blood to spare
@@ -114,12 +119,15 @@ class BotBrains:
         return True
 
     def bot_creature(self, c, owner):
-        """Day, a bot's bear or boar on its owner's think tick: batter the nearest wall or gate the coven knows."""
+        """Day, a bot's bear or boar on its owner's think tick: batter the nearest wall or gate the coven knows (Normal /
+        Hard: only with 2 batterers, else it rests in shade by its vampire's nest; siege pacing fix 1)."""
         if c.target is not None:
             return
         if not self.thinks(owner):
             if c.path and c.dest is not None:
                 self._goto(c, *c.dest, layer="o", repath=math.inf)  # steer along the path it has
+            return
+        if self.rest_lone_batterer(c, owner):
             return
         best = None
         for bid in self.vknown:

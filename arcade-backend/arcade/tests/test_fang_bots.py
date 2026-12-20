@@ -152,24 +152,40 @@ def test_a_normal_bot_takes_a_bear_or_boar_it_sees_before_a_nearer_wolf():
     # step 11 R2b batterer first: a wolf only once it holds a batterer, or when it sees no bear / boar
     g, v, wolf, boar = enchant_setup()
     assert goes_for(g, v, [wolf.uid, boar.uid]) == boar.uid
+    v.dest = v.act = None
+    assert not g.bot_enchant(v, {wolf.uid}, 1.0)  # siege pacing S1: before the cutoff a wolf waits for slot 2
+    g.left = (fang_maps.NIGHT_S - fb.BEAST_RITUAL_BY_S) * g._f() - 1  # past nightfall + 120 s x f: any slot
     assert goes_for(g, v, [wolf.uid]) == wolf.uid  # fair: the boar it doesn't see doesn't hold it back
+    g, v, wolf, boar = enchant_setup()
     g.spawn(fang.CREATURE, fang.VAMPIRES, v.x, v.y, owner=v.pid, sub="bear")
     assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid  # it holds a batterer: the nearest again
     g, v, wolf, boar = enchant_setup("easy")
     assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid  # Easy keeps the nearest
 
 
+@pytest.mark.parametrize("skill", ["normal", "hard"])
+def test_a_wolf_takes_only_the_second_slot_while_a_batterer_is_still_possible(skill):
+    # siege pacing S1 (game-designer review 77ebada8)
+    g, v, wolf, boar = enchant_setup(skill)
+    v.dest = v.act = None
+    assert not g.bot_enchant(v, {wolf.uid}, 1.0)  # no creature yet, before the cutoff: not the first slot
+    g.spawn(fang.CREATURE, fang.VAMPIRES, v.x, v.y, owner=v.pid, sub="wolf")
+    assert goes_for(g, v, [wolf.uid]) == wolf.uid  # one held, a slot free: the wolf may take the second
+
+
 def test_a_bot_tries_a_bear_or_boar_only_with_blood_to_spare_and_never_late_in_the_night():
     g, v, wolf, boar = enchant_setup()
     v.hp = fb.FIGHT_BACK_BLOOD * v.max + 25 - 1  # one short of cost + FIGHT_BACK_BLOOD
-    assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid
+    v.dest = v.act = None
+    assert not g.bot_enchant(v, {wolf.uid, boar.uid}, v.hp / v.max)  # S1: no boar it can afford, the wolf waits
     v.hp = v.max
     g.left = (fang_maps.NIGHT_S - fb.BEAST_RITUAL_BY_S) * g._f() - 1  # past nightfall + 120 s x f
     assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid
 
 
 def test_a_bots_bear_batters_the_nearest_wall_the_coven_knows_by_day():
-    g = bot_game(1, 1)
+    # Easy: a lone bear batters by day as built (Normal / Hard wait for 2 batterers: test_fang_siege_pacing)
+    g = bot_game(1, 1, settings={"bot_skill": "easy"})
     at_noon(g)
     v = bots(g, fang.VAMPIRES)[0]
     from arcade.games import fang_maps

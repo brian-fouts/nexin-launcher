@@ -1451,8 +1451,9 @@ class VampireCore:
             u.flee = None
             self._halt(u)
         # a body it sees in reach: feed, then (skill) hide
+        hunger = self.bot_hunger(u)  # siege pacing fix 2: 60%, or the ritual gate while it wants a batterer
         b = self._body_in_reach(u)
-        if b is not None and self.body_kind(b) == "animal" and blood >= ANIMAL_BLOOD:
+        if b is not None and self.body_kind(b) == "animal" and blood >= hunger:
             b = None  # N12 round 3: animals only below 60% blood
         if b is not None:
             if not b.drained and self.start_feed(u, b):
@@ -1473,13 +1474,13 @@ class VampireCore:
                 return
         if u.target is None and u.prey is None and self.bot_enchant(u, seen, blood):
             return  # step 9: walking to / enchanting a creature it sees (step 8 ritual)
-        prey = self._bot_prey(u, mem, humans, blood)
+        prey = self._bot_prey(u, mem, humans, blood, hunger)
         u.prey = prey[1].uid if prey else None
         if prey is not None:
             self.feint_cancel(u)  # step 11: picking off comes first
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
                         self.is_body(self.units[b]) and not self.units[b].drained and
-                        (blood < ANIMAL_BLOOD or self.body_kind(self.units[b]) != "animal")]
+                        (blood < hunger or self.body_kind(self.units[b]) != "animal")]
         if fresh_bodies:
             fb = min(fresh_bodies, key=lambda b: math.hypot(b.x - u.x, b.y - u.y))
             if prey is None or math.hypot(fb.x - u.x, fb.y - u.y) < prey[0][-1]:
@@ -1524,7 +1525,8 @@ class VampireCore:
                 d = hi
                 g = self._walkable(min(max(vx + d * math.cos(a0), x0 + 3), x1 - 3),
                                    min(max(vy + d * math.sin(a0), y0 + 3), y1 - 3))
-            if blood < ANIMAL_BLOOD:  # step 5: hungry, it walks to a herd's grazing ground (the map's, public) it
+            herd = None
+            if blood < hunger:  # step 5: hungry, it walks to a herd's grazing ground (the map's, public) it
                 # hasn't looked over for a while, the nearest with a dark way there, instead of the next ring point
                 been = getattr(u, "herds_seen", None)
                 if been is None:
@@ -1533,9 +1535,11 @@ class VampireCore:
                          if self.t - been.get(i, -1e9) > HERD_REVISIT_S * f]
                 for _d, i, h in sorted(herds, key=lambda e: e[0]):
                     if self._dark_way(u.x, u.y, h["x"], h["y"]):
-                        g = self._walkable(h["x"], h["y"])
+                        g = herd = self._walkable(h["x"], h["y"])
                         been[i] = self.t
                         break
+            if herd is None:  # siege pacing fix 3: fed, after first contact: a bear / boar den, once a night
+                g = self.bot_den_goal(u) or g
             u.goal = u.prowl_goal = g
         if math.hypot(u.goal[0] - u.x, u.goal[1] - u.y) < 1.5:
             u.goal = None
@@ -1596,9 +1600,10 @@ class VampireCore:
         (fx, fy), arc = best  # no dark way round either side: the shorter way, as far as it is dark
         return fx, fy, max(d, arc)
 
-    def _bot_may_take_animal(self, x, blood, seen=None):
-        """N12 round 3: below 60% blood, from a herd the bot's side sees >= 2 of (its last one only below 25%)."""
-        if blood >= ANIMAL_BLOOD:
+    def _bot_may_take_animal(self, x, blood, seen=None, hunger=ANIMAL_BLOOD):
+        """N12 round 3: below 60% blood (`hunger`: the ritual gate while a bot wants a batterer, siege pacing fix 2),
+        from a herd the bot's side sees >= 2 of (its last one only below 25%)."""
+        if blood >= hunger:
             return False
         if blood < LAST_ANIMAL_BLOOD or x.herd is None:
             return True
@@ -1658,7 +1663,7 @@ class VampireCore:
             self._vlit_key, self._vlit = key, (max(far) if far else fang_maps.LIT_R_MAX)
         return self._vlit
 
-    def _bot_prey(self, u, mem, humans, blood):
+    def _bot_prey(self, u, mem, humans, blood, hunger=ANIMAL_BLOOD):
         """N12 prey choice from what it sees or remembers: never lit prey (a kill in a pool is seen at once), never a
         soldier / hero unless alone and blood >= 75%, only prey it can afford, none another bot hunts or near it, none
         near its calm spot; below 50% blood animals first; then prey with nobody within 4 m first, then the nearest.
@@ -1680,7 +1685,7 @@ class VampireCore:
             if self._claimed(u, x.uid, px, py) or not self._dark_way(u.x, u.y, px, py):
                 continue
             human = x.side == self.HUMANS_SIDE
-            if not human and not self._bot_may_take_animal(x, blood, live):
+            if not human and not self._bot_may_take_animal(x, blood, live, hunger):
                 continue
             crowded = any(math.hypot(h.x - px, h.y - py) <= CROWD_R for h in others)
             score = (1 if human and blood < BREAK_BLOOD else 0, 1 if crowded else 0, math.hypot(px - u.x, py - u.y))
