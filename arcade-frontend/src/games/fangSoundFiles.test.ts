@@ -17,7 +17,8 @@ const CLIPS = ("ff_bell ff_bow_loose ff_arrow_wood ff_arrow_body ff_arrow_ground
 const EPIDEMIC = [...readFileSync(new URL("CREDITS.txt", DIR), "utf8").matchAll(/^ {2}(ff_\w+)\.mp3: Epidemic Sound \(subscription\)$/gm)].map((m) => m[1]);
 
 describe("Fang sound files", () => {
-  const files: string[] = readdirSync(DIR).filter((f: string) => f.startsWith("ff_"));
+  // Epidemic files are never in git, but a CI build copies them in from the private sfx image: count them once.
+  const files: string[] = readdirSync(DIR).filter((f: string) => f.startsWith("ff_") && !EPIDEMIC.includes(f.replace(/\.mp3$/, "")));
   it("has exactly the brief's clips as mono mp3 files", () => {
     expect(EPIDEMIC.sort()).toEqual(["ff_stone", "ff_wall_break"]);
     expect([...files, ...EPIDEMIC.map((c) => c + ".mp3")].sort()).toEqual(CLIPS.map((c) => c + ".mp3").sort());
