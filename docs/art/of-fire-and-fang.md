@@ -6328,3 +6328,32 @@ Own unit in forest shade (open, for step C): in the daytime corner shots under h
 his red sash. His body is a dark smudge on dark ground. Step C's crimson shoulder cape is the planned fix. When the
 cloak lands, re-check these corner shots. If he is still a speck, raise the own-unit floor step from 0.05 to 0.08
 (still lighting only, nothing past the mesh).
+
+## 20. Ruling: roof fix, hearth torch, night floor, noon gloom (section 15 + audit item 7; work/fang-night-step10 259f59b5, 2026-12-20): FAIL, fix by the game-dev
+
+Judged from the bench renders in `art-work/fang/night-r1/` (game camera, one heading).
+- **No texture loaded in any render.** Roof, planks, ground and trees are all flat stand-in colour in all seven shots,
+  noon included (1:48 into the day). Either the bench shoots before the files arrive or the swap to the real file
+  doesn't reach the GPU. Section 15's Done means 1, 2 and 4 can't be judged until a render shows bark on the roof and
+  grass on the ground. Check the swap in a real browser (live-like build), not only in the unit test.
+- **Hard seam on the roof at night.** In night-storehouse and night-village the right part of the roof is a
+  straight-edged brighter block (0.35 vs 0.23 luma) with a vertical edge. The pool on the ground is soft; on the roof
+  it must be soft too. Likely the porch roof piece or a per-mesh height in the fade. No hard edges in a light pool.
+- Hearth torch (audit 7, night half): PASS. The village centre is the brightest spot (0.58, warm, saturation 0.48);
+  the dark diamond is gone. Pools still show their outer rims, which is fine.
+- Roof in the night pool: 0.16-0.17, warm. Passes 15's ">= 0.15", but beside ground at 0.45-0.58 it is a dark mauve
+  slab. Next step: inside a pool the roof should reach >= 0.35x the ground beside it.
+- **Call 1, moonlit forest floor: the floor wins.** 1.4 says never < 0.04 over a whole screen region; night-forest
+  averages 0.029 and shows no floor, path or prop, only branches. Keep 4b's limit of 0.55 for open ground. Don't raise
+  the sky fill everywhere. Give the ground under canopy its own shade floor (the same idea as `VAMP_FLOOR`), so the
+  forest floor reads 0.06. If the 4b ratio still goes over 0.55 after that, the limit becomes 0.60. Re-shoot
+  night-forest from the game camera on open forest ground at 4 headings. The current shot is a wall of leafless
+  branches, with no floor in view.
+- **Call 2, noon gloom: the shade stays, the light lifts.** Noon: lit meadow 0.35, tree shade 0.11-0.12 (ratio 3.0,
+  inside 1.4a). The shade slabs are gameplay and stay. The gloom comes from a dim, olive lit side: the meadow's
+  saturation is 0.40, over the 0.30 cap in 1.3. Target at noon: lit meadow 0.42-0.50, saturation <= 0.30, shade
+  >= 0.13, ratio 2.2-3.2. Raise the sun and the sky fill together, so the shade lifts with the lit side. Judge
+  again with textures loaded: the flat stand-in makes the meadow look duller than it is.
+- Noon roof vs planks: the roof (0.28-0.34) reads paler than the walls (0.20-0.24). Judge again once textured. If the
+  roof still reads paler, drop `ROOF_LIFT` to about 2.9 (albedo about 0.078). Dusk keeps its 0.40x by a wide margin.
+  The night pool floor for roofs then becomes 0.13, still warm.
