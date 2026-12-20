@@ -8,7 +8,7 @@ import { DAY_S } from "./fangSun";
 import { MAP } from "./fangScene";
 import { VAMPIRE_S3_CODE } from "./fangLogic";
 import { LIGHT_KEYS } from "../art/fangLogic";
-import { SHADE_FLOOR } from "../art/fangMaterials";
+import { CROWN_FLOOR, SHADE_FLOOR } from "../art/fangMaterials";
 
 export function benchPage(app: HTMLElement) {
   document.title = "Of Fire and Fang bench";
@@ -49,6 +49,9 @@ export function benchPage(app: HTMLElement) {
   // art 20 tuning (bench only): &floorK=k the ground's shade floor (SHADE_FLOOR.k); &sunK=f &skyK=f scale the day key's
   // sun and sky fill, &sunC=hex &skyC=hex set their colours (the noon light, solved here, then written into the key)
   if (q.get("floorK")) SHADE_FLOOR.k = Number(q.get("floorK"));
+  // moon crowns (art 20 round 2): &crownK=k the crowns' moon floor, &crownW=a,b its N.L wrap
+  if (q.get("crownK")) CROWN_FLOOR.k = Number(q.get("crownK"));
+  if (q.get("crownW")) CROWN_FLOOR.wrap = q.get("crownW")!.split(",").map(Number) as [number, number];
   const dk = LIGHT_KEYS.day;
   if (q.get("sunK")) dk.sun.intensity *= Number(q.get("sunK"));
   if (q.get("skyK")) dk.hemi.intensity *= Number(q.get("skyK"));
