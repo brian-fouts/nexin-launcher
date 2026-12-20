@@ -121,6 +121,8 @@ describe("12.7 in the match: the bite strip on the body", () => {
     expect(bodyGeometries(undefined)).toEqual([]);
     const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string;
     expect(src).toMatch(/private forget\(a: Actor\) \{[^\n]*bodyGeometries\(a\.body\)\.forEach\(\(g\) => g\.dispose\(\)\)/);
+    // and the bodies still lying when the match ends (destroy): every live actor's, beside its materials
+    expect(src).toMatch(/destroy\(\)[^]*?for \(const a of this\.actors\.all\.values\(\)\) \{ a\.mats\.forEach\(\(m\) => m\.dispose\(\)\); bodyGeometries\(a\.body\)\.forEach\(\(g\) => g\.dispose\(\)\); \}/);
     const look = src.slice(src.indexOf("private bodyLook("), src.indexOf("const b = a.body;", src.indexOf("private bodyLook(")));
     expect(look).not.toMatch(/this\.owned\.push\((bite|stain|b\.)/); // not in the scene's list (freed twice, or held)
   });

@@ -1290,7 +1290,7 @@ export class FangScene {
     this.drag.dispose();
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();
-    for (const a of this.actors.all.values()) a.mats.forEach((m) => m.dispose());
+    for (const a of this.actors.all.values()) { a.mats.forEach((m) => m.dispose()); bodyGeometries(a.body).forEach((g) => g.dispose()); } // bodies still lying at the end: their own geometries (not in owned)
     this.dyeCache.dispose();
     this.trees.dispose();
     this.owned.forEach((o) => o.dispose());
