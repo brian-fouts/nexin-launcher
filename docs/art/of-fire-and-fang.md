@@ -5923,21 +5923,28 @@ Keep the palette rule below for every human-side model from now on.
   4. Nothing looks cartoony: dyed wool and dull steel, not saturated plastic.
   5. Walk and idle show no cloth tearing or stretching at the shoulders.
 
-#### Step C hero: artist's notes (2026-12-20, branch work/fang-hero-cloak, not pinned)
+#### Step C hero: artist's notes (2026-12-20, branch work/fang-hero-cloak, not pinned; round 2 after the early look, section 21)
 
-- Cloak: one new piece of the hero's mesh and material (no extra draw call). A mantle covers both shoulders and drops into a
-  back cape to mid-thigh; the front stays open so the coat, sash and axe still show. Colour painted into a free 112 px
-  square of the hero's atlas from ambientCG Fabric031 (CC0): `#7a1e1e` average, low-frequency fading, the hem about 38%
-  darker, Fabric031's normal map at half strength. Hat kept, no helmet.
-- Rig: two new bones under Spine2 (`Cape0`, `Cape1`). The mantle rides the shoulders and chest (body weights from the
-  nearest coat surface, no arm weight below the armpit); the cape hangs off the two bones.
-- Motion: baked per clip, no cloth sim. Each cape bone is a damped pendulum driven by the body's own motion plus the
-  speed the game moves the hero in walk (1.4 m/s) and run (3 m/s), so the hem trails and swings with the steps; idle,
-  walk and run loop seamlessly (3 settling passes). Collision: each frame the cape is swung out until it clears the
-  torso and legs by 12 mm and lies on the ground in the death, never below it.
-- Measured (Blender, every frame): cloak inside the body at most 2 cm walk, 0 idle, 3 cm run (shoulder seam at the coat
-  collar), 4 cm attack, 0 hit, 7 cm at the end of the death (collar while lying).
-- Build tools and review images: `art-work/fang/hero/C/` (tools/cloak.py, tools/check.py, rv/).
+- Cloak: part of the hero's own mesh and material (no extra draw call), 3440 triangles in all (budget 3500). A shoulder
+  cape wraps both shoulders and the tops of the upper arms and comes down the chest on both sides of the open front;
+  the back cape is narrow at the neck, widens to the hem at mid-thigh, has 4 long folds and an uneven, worn hem. Colour
+  painted into a free square of the hero's atlas from ambientCG Fabric031 (CC0): `#7a1e1e` average, faded, the hem
+  about 38% darker. Hat kept, no helmet.
+- Rig: two new bones under Spine2 (`Cape0`, `Cape1`). The shoulder cape rides the shoulders and arms; the back cape hangs
+  off the two bones.
+- Motion, baked per clip (no cloth sim): the cape bones follow the body 0.12 s late (0.18 s for the lower bone) and
+  carry its twist late too, so the attack hem lags the swing and settles; damped swing on top; the hem trails at the
+  speed the game moves him (walk 1.4, run 3 m/s); a side-to-side hem swing on each step; a slow sway and breathing in
+  idle. Idle, walk and run loop seamlessly. Back-hem movement relative to the hips: idle 7 cm, walk 20 cm, run 18 cm,
+  attack 58 cm.
+- Collision: each frame the cape swings out until it clears the torso and legs by 12 mm, and lies on the ground in the
+  death, never below it.
+- Measured on every frame (Blender, tools/check.py): cloth inside the body at most walk 0, idle 0, run 1.4 cm, hit
+  1.7 cm, death 2.5 cm (front of the shoulder, not the collar), attack 2.6 cm. Cloth cutting into an arm (arm edges
+  the cloth passes through, depth into the arm): walk 2.6, run 2.7, idle 2.3, hit 3.2, death 3.9, attack 4.1 cm (the
+  axe hand at the end of the swing, and the elbows brushing the cape's sides). Cloth through the legs: 0 in every clip.
+- Build tools and review images: `art-work/fang/hero/C/` (tools/cloak2.py, tools/check.py, tools/rebuild.sh, rv/final-*.png,
+  rv/d9walk.png, rv/d9att.png). `tools/rebuild.sh <new fang-hero.glb>` re-applies the cloak onto a new hero.
 
 ### Step C2 (artist): workers to earth tones (ruling 2026-12-20: FAIL against the Step C colour rule)
 
