@@ -6788,3 +6788,23 @@ film in `art-work/fang/night-r2/load-film/`.
   third of night-forest). 1.4 says no screen region under 0.04. Give the crown tops a moonlit value (cool, 0.05-0.08)
   from the moon, not a glow. The bench's heading parameter gives the same frame at every heading, so the
   heading check waits for the hero model.
+
+**Built, 20 round 2 next step: moonlit crowns (game-dev, 2026-12-20, branch `work/fang-moon-crowns`).** Renders in
+`art-work/fang/moon-crowns-r1/` (night-forest and night-village from the game camera at hero headings 0/90/180/270,
+textured: the bench waits for `TexCache.ready()`; the bench still has no hero model, so the four frames per scene match).
+- `CROWN_FLOOR` (fangMaterials, the SHADE_FLOOR / VAMP_FLOOR family) on every leaf and needle card: at night a card
+  gets at least k / exposure of light (k 1.7) in the moon's colour #9fb3d9, weighted by N.L toward the moon (the scene's
+  only directional light), wrapped (smoothstep -1.1..0.2: cards are lit through, undersides stay dark), whatever the
+  crown proxies' shadow says. The added light takes the leaf's brightness, not its hue, so autumn oaks and birches read
+  silver-blue, not orange. Scaled by the look's `night`: 0 by day, so the day look is untouched (noon bench luma equal
+  to the pre-change shot within 0.001). Light only: no glow, rim, outline, light or draw call (forest bench 32 calls /
+  148,850 tris / 35 programs before and after; village 34 / 107,362 / 31). Not on bark, the far LOD or its bake.
+- night-forest (sRGB luma, play view): crowns right of the path 0.005 -> 0.052, crowns top left 0.027 -> 0.090
+  (the leaves facing the moon, paler species), right third 0.007 -> 0.050, whole view 0.032 -> 0.071, darkest
+  160x141 px cell 0.002 -> 0.026, path 0.070 (unchanged). night-village: unchanged (0.38 whole view; its crowns are
+  in the pools). Vampire night vision forest: crowns 0.052 / 0.103, path 0.108.
+- The 4b ratio is the keys' (`brightness(h) / brightness(n)`), untouched: limit stays 0.55. Canopy cut unchanged (the
+  floor sits in the lighting, the cut's discard runs first; the forest's cloned materials share the one uniform).
+- Open for the art director: the darkest cell is still 0.026 (trunk shadow between crowns at the bottom right), under
+  1.4's 0.04; the moon-facing crowns top left read 0.09, a touch over the 0.05-0.08 band. k 1.6 puts the right-side
+  crowns at 0.048, k 2.0 at 0.062 with the top left at 0.105.
