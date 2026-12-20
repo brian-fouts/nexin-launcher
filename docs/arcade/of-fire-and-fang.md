@@ -4772,3 +4772,36 @@ vampire's 20 m day sight of a tower site). Asserted in the validator and `test_e
 
 Per spot (info, not the rule): A's cave at 62,96 alone reaches all three at 48/72 (67%); from it the A tier's 13 m hop
 to the 58,79 cave (64/72) covers the rest. Every other day-cover spot 72/72. No placement change needed.
+
+### First 10 minutes, steps 1-8: built (game-dev, 2026-12-20)
+
+- **Day feed (item 1).** `fang_vampire.start_feed`: by day only an animal carcass, the vampire not sunlit and both it
+  and the carcass under T_DETECT, blood <= max - 10 (`FULL_MARGIN`); a refusal sends fx `feedno` with the reason
+  (hint slot). Night feeds unchanged. Bots: `fang_botday.bot_day_feed`, the night's animal rule (< 60%, herd >= 2) by
+  day, only to an animal / carcass in shade with a straight 0-sun way (exact shade every 0.5 m). Herd sim (1v1, 6v6,
+  seeds 1-3, day 1): 0 animal feeds per vampire (blood never drops under 60% on day 1).
+- **Drag by day: not built.** The brief's V4 and tile reasons assume drag / cover by day; both are night-only as built
+  (N16, `start_hide`). Kept night-only (no unasked rule change): V4 reads "Strike from the shade (X); at nightfall drag
+  the body into the trees (H) and feed on it (F)", the Hide tile's day reason "At night: needs a body at your feet".
+  Game-designer: say if drag by day is wanted.
+- **Tile reasons (item 1).** `fangTeach.tileReasons`: every greyed vampire tile has a reason (tooltip + hint slot on a
+  press); Enchant names the nearest den in seconds at 4.5 m/s and a compass word.
+- **Day-1 goals V1-V5 (item 1).** `fangTeach.VampireGoals` (client, own knowledge only: tower sites it came within
+  20 m of plus towers its side's static remembers, the humans its view holds, dens within 20 m). V1 holds >= 8 s and
+  until In shade. First match only (`hintsOn`), like the humans' tips. The first cover says a covered body can't be fed.
+- **Night-1 cues (item 2).** `fang_teach.py`: fx `torchwarn` (n towers the vampire side remembers within TOWER_R of a
+  lit pool, the vampire <= 5 m outside its edge, once per pool per 30 s x f), `me.seen_by` = "light" (lit and in the
+  humans' sight set) / "touch" / null, fx `shot` per arrow (damage, the shooter's tower by its side of the village, or
+  an archer). HUD: "Seen (in the light)", "In the light: not seen yet", "Hidden again" once per exposure, the night-1
+  tip for the first 30 s x f of night 1. Player vampires only; bots read none of it.
+- **Escape window (item 2).** `test_fang_balance` prints the table (B 90 / 105, n 1-4: 24/28, 12/14, 8/8, 6/6 s) and
+  the worst rim archers per mix (night-1 posts = min(start bows, towers)): 1v1 2 (12 s), 2v2 3 (8 s), 3v3 3 (8 s):
+  PASS. 4v4 and 6v6 n 4 (6 s), 5v5 4: the telegraph names the count and the coach says it (brief). No damage change.
+- **Coach (item 3).** Deaths noted as they happen (`note_death` from `kill`, `note_broken` from a wall break): the
+  vampire's line (arrows with shooters and seconds lit, melee, sun, starved, nest) goes to its hint slot at once (fx
+  `coach`) and under the result; humans get the biggest of night losses / starved / breach. `room._send` adds
+  `summary.coach` per player (the loser's own players only; a watcher and the winner get none).
+- **Dusk warning (item 4).** `fangTeach.duskLine`: nightfall - 60 s x f to nightfall, every night, both sides (not
+  first-match only). Map check: worst corner 78 m - 1v1 lit 22 m = 56 m at 2.1 m/s = 27 s; 1.2 x 27 + 5 = 37 <= 60.
+- **Human tips H5-H8 (item 5).** `firstHint` after the wall: torch (one past the start's), tower, bell, then the
+  ring ("k of n walls", n = the planned ring's segments, static `ring_n`) until the dusk warning.

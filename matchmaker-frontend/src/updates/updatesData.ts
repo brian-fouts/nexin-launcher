@@ -75,7 +75,7 @@ export const UPDATES: Record<string, Updates> = {
   'Of Fire and Fang': {
     next: ['First minutes: alerts, clearer vampire start', 'Night lighting, sounds and wolf polish', 'Natural motion; lying wolf looks alive', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang', 'Hero wears a crimson cloak'],
     new: [
-      { date: '2026-12-20', items: ['Day traffic-like hum removed'] },
+      { date: '2026-12-20', items: ['Day traffic-like hum removed', 'Vampire goals; feed in shade by day', 'Dusk warning; why you fell', 'Village tips: torch, tower, bell, ring'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
       { date: '2026-12-18', items: ['Beast allies, nest raids, smarter bots', 'End-of-match recap; balanced fights', 'Vampires hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
       { date: '2026-12-17', items: ['Shadows and darkness hide vampires', 'Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food', 'Real villagers, soldiers and Build icons', 'New look: walls, towers, gates, bushes'] },
