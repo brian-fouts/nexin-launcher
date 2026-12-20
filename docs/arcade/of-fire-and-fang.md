@@ -4530,6 +4530,54 @@ moonlight cool. Gameplay light stays moon 0.15 (< 0.4, hidden): the look is moon
   is >= 25% blood at dawn; plus a unit test: a failed boar and a failed bear ritual on a vampire standing still cost
   <= 25 + 30 blood and the creature lets go at 4 s x f; (c) and (d) of round 2 still hold.
 
+### Siege pacing brief: a batterer by night 2 (game-designer, 2026-12-20; follow-up to step 11, math only)
+
+Step 11 shipped without its night-2 siege (coordinator, after fix round 3 at 5781ae6d). Measured, 1v1 Normal seeds 1-6:
+night 1, 2 bots enchant a boar, 1 fails (lives, 70%), 3 see no bear / boar they may try and take a wolf at nightfall +
+21 s; both boars die on day 2 (600-604 s) battering walls alone by day; night 2 starts at blood 57-70%, under the 89%
+gate (L3 93 of 105). 0 of 6 sieges. R2b part (b) held (no deaths, >= 57% at dawn): keep its safety numbers.
+
+**Why each leak happens, and the fix (one per leak).**
+1. **A lone batterer by day is a gift: no day battering until the bot holds 2.** N10 by day on a lit wood wall: 2
+   archers kill a bear in 27.9 s (breach 30 s) and a boar (120 hp, ~7.2 arrow dps) in ~17 s (breach 30 / 1.5 = 20 s):
+   a lone batterer dies before it breaks anything, every time. Two bears breach in 15 s (N10 V2). Rule (Normal / Hard
+   bots; players keep full control): `bot_creature` sends a bear / boar at a wall by day only when the bot holds >= 2
+   batterers; otherwise it rests in shade within 12 m of its vampire's nest (a vampire's creature in its nest's shade,
+   no new rule). It answers when struck (as built). Night siege rules unchanged (night >= 2 Normal, any night Hard).
+2. **The gate is right; the blood is not: feed first, then try.** Lowering the gate breaks (b): at 60 / 105 (57%),
+   60 - 25 cost - 30 worst anger = 5 before drain. Keep `FIGHT_BACK_BLOOD` 0.65. Instead, a Normal / Hard bot that
+   holds no batterer and has a free slot raises its hunger line from 60% to the gate (89% at L3) for the first 120 s
+   x f of a night: the existing herd walk ("hungry: a grazing ground it hasn't looked over in 60 s") feeds it. Animal
+   feed = 30 blood in 3 s: from 57% (60) to 93 is 2 feeds (~6 s + the walk, A-C nests to the herds <= 25 m = ~6 s
+   each). Then the ritual (cutoff nightfall + 120 s x f stays). Herd cost: <= 2 extra animals a night per bot.
+3. **Seeing a batterer: go where they live.** Dens are map data (public, like the village centre; species by
+   `DEN_ORDER`). A Normal / Hard bot with no batterer and a free slot, after its first contact of the night, takes
+   the nearest bear / boar den (within 45 m of its prowl ring) as its next prowl goal, once a night. It still only
+   tries a creature its side sees (fair perception; the den is where to look, not a sighting). Wolves still fill the
+   second slot (cap 2: wolf + batterer).
+
+**Odds (1v1, per seed).** P(sees a batterer on night 1) ~1 with the den visit (each 1v1 map has 1 bear + 1 boar den).
+First try succeeds 0.85 (boar) / 0.90 (bear); a failed try (worst 96 - 55 = 41) retries on night 2 after 2 feeds.
+P(batterer alive at night-2 start) ~0.9 + 0.1 x 0.85 = ~0.98 if it never batters alone by day. P(siege on night 2 in
+>= 4 of 6) > 0.99. A night siege with one batterer usually loses it (17-28 s to 2 archers vs 20-30 s breach): the
+night summary says so ("boar lost at the south wall"), the humans hear the bell and see the wall shake. That is the
+designed threat, not a breach target; a breach needs 2 batterers (Hard or later nights).
+
+**Balance check.** Grid item 5 and N10 are formula cells about what humans do: unchanged. Human night losses rise only
+for players who leave the light to fight the batterer (row C, already V). Vampire bot deaths: the feed-first walk is
+in the dark herd grounds, so no new exposure; (b) numbers hold. Economy: none touched (never starve).
+
+**Done means (game-dev prints; game-designer checks).**
+1. Seeds 1-6 1v1 Normal: a batterer alive at night-2 start in >= 5 of 6; a siege starts on night 2 in >= 4 of 6;
+   none on night 1.
+2. No bot vampire dies on nights 1-2 in those seeds; every bot that tried a bear / boar ritual is >= 25% at dawn.
+3. Unit test: a bot holding 1 batterer never sends it at a wall by day; with 2 it does (Normal and Hard).
+4. Unit test: a Normal bot with no batterer at 57% feeds on a herd it sees before its ritual, and tries none after
+   nightfall + 120 s x f.
+5. Leak test extended: the den goal comes from map data; every ritual target was in its side's live sight set.
+6. No herd emptied in seeds 1-6 through night 2; 30-seed 6v6 night 1 still <= 30 of 180 vampire deaths, <= 7 seeds
+   with >= 2.
+
 ## First 10 minutes audit (2026-12-20)
 
 Game-designer, at origin/main f62d7652, owner: "the first 10 minutes of the game need to be awesome before you start
