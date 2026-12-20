@@ -31,9 +31,9 @@ const stats: any[] = [];
 
 /** A recorder batch: the chain points as emitted (for the measures), passed on to the real batch. */
 class Rec extends ChainBatch {
-  pts: number[] = [];
-  start(x: number, y: number, fadeIn = false, alpha = 1) { this.pts.length = 0; super.start(x, y, fadeIn, alpha); }
-  add(x: number, y: number) { this.pts.push(x, y); super.add(x, y); }
+  rec: number[] = []; // (not "pts": ChainBatch has a pts getter)
+  start(x: number, y: number, fadeIn = false, alpha = 1) { this.rec.length = 0; super.start(x, y, fadeIn, alpha); }
+  add(x: number, y: number) { this.rec.push(x, y); super.add(x, y); }
 }
 const chains = new Rec();
 
@@ -95,7 +95,7 @@ function draw() {
     hookAt.x = f.ox + h.x * f.s; hookAt.y = top + f.oy + h.y * f.s;
     const ang = motion.angles.get(h.o)!;
     if (frame % 4 === 0) {
-      stats.push({ frame: frame >> 2, ring: chains.pts.length > 4 ? +ringTurn(chains.pts, ang).toFixed(1) : 0,
+      stats.push({ frame: frame >> 2, ring: chains.rec.length > 4 ? +ringTurn(chains.rec, ang).toFixed(1) : 0,
         head: lastA === lastA ? +((Math.abs(((ang - lastA + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) * 180) / Math.PI).toFixed(1) : 0 });
       lastA = ang;
     }

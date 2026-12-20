@@ -497,8 +497,8 @@ def cut_loops(pts):
 # is a circular arc tangent to both its links, on the server and on the client (chonkChainPath.ts smoothChain: the same
 # rule, chonkChainSmooth.fixture.json). The returning tip and a drag run along these arcs (_retrace), an enemy Wall cuts
 # the arcs (_cut_chains) and the client draws them, so what is drawn is what is hit.
-SMOOTH_R = 120.0  # u: the arc radius a bend aims for (a 90 deg bend: its arc 50 u inside the corner)
-SMOOTH_GAP = 60.0  # u: an arc's middle at most this far inside its corner (a sharp bounce stays a U near the Wall)
+SMOOTH_R = 180.0  # u: the arc radius a bend aims for (a 90 deg bend: its arc 75 u inside the corner; e35ee13e step 8: was 120)
+SMOOTH_GAP = 90.0  # u: an arc's middle at most this far inside its corner (a sharp bounce stays a U near the Wall; was 60)
 SMOOTH_MIN_R = 18.0  # u: 2 link pitches (chonkChain.ts CHAIN_PITCH 9): the tightest bend wherever its links allow it
 SMOOTH_KINK = math.cos(math.radians(10))  # a bend of at most this turn stays as it is (PAYOUT_TURN: walk jitter)
 SMOOTH_FOLD = math.cos(math.radians(178))  # a hook sent straight back folds its chain: no arc fits, it stays a fold

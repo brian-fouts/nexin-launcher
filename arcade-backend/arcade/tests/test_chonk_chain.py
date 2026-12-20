@@ -96,7 +96,7 @@ def test_a_wall_and_fountain_bounce_is_retraced_in_reverse():
     founts = [p for p in path[1:] if abs(dist(p[0], p[1], fx, fy) - (fr + h["r"] + 0.5)) < 1]
     assert tops and founts and path.index(tops[0]) < path.index(founts[0]), path  # a wall, then the fountain
     assert h not in g.hooks and back, "came home"
-    assert off < 1.5  # (within an arc piece's sag of the drawn chords)
+    assert off < ch.SMOOTH_R * (1 - math.cos(ch.SMOOTH_STEP / 2)) + 0.05  # (within an arc piece's sag of the chords)
     poly = path + [(back[0][0], back[0][1])]  # the thrown path to where the tip turned
     segs = [on_poly(x, y, poly) for x, y, _ in back]
     assert max(d for d, _ in segs) < ch.SMOOTH_GAP  # every returning tick on the path it flew out, bends rounded

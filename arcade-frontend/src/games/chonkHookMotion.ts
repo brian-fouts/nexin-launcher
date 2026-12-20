@@ -11,7 +11,7 @@
 //   drawn chain is pulled onto the new one over RESHAPE_S, no point more than EASE_STEP a frame.
 // Built from the raw snapshot rows: the paths are rebuilt once per snapshot, nothing is allocated per frame.
 import { HOOK_CURVE, HOOK_EYE, hookScale } from "./chonkArtLogic";
-import { angleDiff, ChainPath } from "./chonkChainPath";
+import { angleDiff, ChainPath, SMOOTH_R } from "./chonkChainPath";
 import type { ChainBatch } from "./chonkChain";
 
 /** AD-A2/AD-A4: the most a hook head or a dragged chonk turns in one frame (30 deg). */
@@ -24,6 +24,10 @@ export const EASE_STEP = 40;
 export const MOVE_MAX = 3200;
 /** The older tip within this of the newer chain (or the reverse): the tip is on that chain. */
 export const ON_CHAIN = 24;
+/** e35ee13e step 8: a tip coming home past a bend rides the full chain's arc, which lies farther inside the corner than
+ *  the older row's own (its last link is short, so its arc is tight): ON_CHAIN as tuned at SMOOTH_R 120, scaled with
+ *  the radius (36 at 180), so the bend dropping is no reshape (no snap when a bend re-forms). */
+export const ON_HOME = (ON_CHAIN * SMOOTH_R) / 120;
 /** A dragged chonk is eased this long (s) after its drag ends (the release spot). */
 export const RELEASE_EASE = 0.4;
 /** Art-director 3f motion fix round 1: when the chain's shape changes under it (a Wall cut: the bent chain becomes the
@@ -162,7 +166,7 @@ export class HookTrack {
       const d = Math.hypot(x0 + dx * u - rb.x, y0 + dy * u - rb.y);
       if (d < best) { best = d; bs = a.ds[i] + (a.ds[i + 1] - a.ds[i]) * u; }
     }
-    return best <= ON_CHAIN && bs <= a.cum[j] + a.reachOf[j] + 1;
+    return best <= ON_HOME && bs <= a.cum[j] + a.reachOf[j] + 1;
   }
 
   /** Where the drawn tip is on `path` (running length). */

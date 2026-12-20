@@ -11,9 +11,9 @@ import type { ChainBatch } from "./chonkChain";
  *  2026-12-19-b.md): every bend of the chain is a circular arc tangent to both its links, the same rule as chonk.py
  *  smooth_chain (chonkChainSmooth.fixture.json): the server sends the tip home and drags along these arcs and cuts them
  *  with a Wall, so what is drawn is what is hit. The arc radius a bend aims for (u). */
-export const SMOOTH_R = 120;
+export const SMOOTH_R = 180;
 /** An arc's middle at most this far inside its corner (u): a sharp bounce stays a U near what it bounced off. */
-export const SMOOTH_GAP = 60;
+export const SMOOTH_GAP = 90;
 /** 2 link pitches (chonkChain.ts CHAIN_PITCH 9): the tightest bend wherever its links leave room for it. */
 export const SMOOTH_MIN_R = 18;
 /** An arc is drawn in pieces of at most this turn. */
