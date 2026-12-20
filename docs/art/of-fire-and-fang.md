@@ -5586,6 +5586,11 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   shoulder. That's the artist's data to move.
 - Heading 000: no body yaw about the bite point shows the bite (every 30 deg measured): accepted as an art limit.
 - The bite layout's lowering (up to 3 cm) now eases back out over 0.6 s after the drink (rise, end, or a grab).
+- Ground stain moved (artist, 2026-12-20): every human's `ground` now lies 19 cm out from the bite on the open side,
+  away from him (soldier 5 deg, the others 15 deg off the old out direction, toward the head). Seen share from the
+  game camera (`menagerieBiteSeen.test.ts`, now on all four humans): game-180 man 1.00, girl 1.00, soldier 0.67,
+  hero 0.83; game-090 0.94 / 1.00 / 0.22 / 1.00; game-270 0.22 / 0 / 0 / 0.56 (his body over it); game-000 his back.
+  The soldier's pool sits under his own wide collar from 090: further round shows it there but hides it from 180.
 
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 

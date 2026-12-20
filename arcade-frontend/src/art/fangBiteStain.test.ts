@@ -47,7 +47,7 @@ describe('fang bite stain', () => {
     }
   })
 
-  it('humans: a ground stain beside the outer side of the neck, <= 15 cm from the bite, flat on the ground', async () => {
+  it('humans: a ground stain beside the outer side of the neck, <= 20 cm out from the bite, flat on the ground', async () => {
     for (const v of VICTIMS.slice(0, 4)) {
       const e = S[v]
       expect(e.ground && e.groundDir && e.groundUp, v).toBeTruthy()
@@ -55,7 +55,7 @@ describe('fang bite stain', () => {
       expect(d, v).toBeLessThanOrEqual(0.45) // includes the drop from the neck to the ground (the soldier lies highest)
       const up = e.groundUp!, dir = e.groundDir!, g = e.ground!.map((x, k) => x - e.bite[k])
       const along = g.reduce((a, x, k) => a + x * dir[k], 0) * e.metresPerUnit
-      expect(along, v).toBeLessThanOrEqual(0.15) // the run along the ground
+      expect(along, v).toBeLessThanOrEqual(0.2) // out from under the neck on the open side, seen past both bodies
       expect(Math.abs(dir.reduce((a, x, k) => a + x * up[k], 0))).toBeLessThan(1e-3) // flat
     }
     const { w, h, px } = await png(new URL('../../public/art-textures/fang/bite_ground.png', import.meta.url))

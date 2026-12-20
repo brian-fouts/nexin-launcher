@@ -71,7 +71,7 @@ describe.skipIf(!ART)('the bite stain from the game camera (ART_DIR)', () => {
     const feed = vg.animations.find((c) => c.name === 'feed')!
     const mx = new THREE.AnimationMixer(vg.scene); mx.clipAction(feed).play()
     const yaws = [0, ...(env.YAWS ? env.YAWS.split(',').map(Number) : [])]
-    for (const v of FANG_DRAG_VICTIMS.filter((x) => /worker/.test(x.lying))) {
+    for (const v of FANG_DRAG_VICTIMS.filter((x) => (env.ONLY ? new RegExp(env.ONLY) : /^fang-/).test(x.lying))) {
       const g = await parse(fs.readFileSync(`${ART}/characters/${v.lying}.glb`))
       const rig = await VictimRig.load('a', { model: v.lying, height: v.height, buttons: BTN }, undefined, { loadAsync: async () => g })
       const body = (rig as unknown as { body: THREE.Group }).body, bite = (rig as unknown as { bite: THREE.Mesh }).bite
@@ -111,10 +111,12 @@ describe.skipIf(!ART)('the bite stain from the game camera (ART_DIR)', () => {
         if (env.YAWS || env.GROUND) console.log(`${v.lying} actor ${deg} ground ${groundSeen.toFixed(2)} at ${gp[0].toArray().map((x) => x.toFixed(2))} bite ${piv.toArray().map((x) => x.toFixed(2))}`)
         const now = +row[0].split(':')[1], view = (540 - deg) % 360 // actor 180 faces away from the camera: game-000
         expect(Math.hypot(gp[0].x - piv.x, gp[0].z - piv.z), `${v.lying}: the ground stain beside the bite`).toBeLessThan(0.2)
-        // the man's ground stain shows in front of him (game-180); measured 2026-12-20 on the pinned art, the rest is
-        // mostly covered: his body from 000 / 270, and the girl's own body over hers from every view (her ground point
-        // lies under her shoulder): the artist's data, reported
-        if (v.lying === 'fang-worker' && view === 180) expect(groundSeen, 'the man\'s ground stain from game-180').toBeGreaterThan(0.5)
+        // the ground stain spreads out from under the neck on the open side (artist, 2026-12-20): every human's shows
+        // from in front (game-180) and from game-090; from game-270 his own body covers most of it (the hero's and the
+        // man's show a little), from game-000 his back
+        if (view === 180) expect(groundSeen, `${v.lying}: the ground stain from game-180`).toBeGreaterThan(0.5)
+        if (view === 90) expect(groundSeen, `${v.lying}: the ground stain from game-090`).toBeGreaterThan(v.lying === 'fang-soldier' ? 0.15 : 0.5)
+        if (!/worker/.test(v.lying)) { rig.hide(); continue } // the strip's views: measured on the villagers
         if (view === 0) expect(now, `${v.lying} game-000`).toBe(0) // if this fails, his back no longer covers it: drop this line
         else expect(now, `${v.lying} game-${view}`).toBeGreaterThan(0.1)
         body.rotation.y = r0; body.position.copy(p0)
