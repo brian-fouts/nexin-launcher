@@ -303,11 +303,14 @@ form.v2-card { flex-direction: column; align-items: flex-start; }
 .v2-open { min-width: 0; }
 .v2-open-strip { min-width: 0; max-width: 100%; list-style: none; margin: 0; padding: 0 0 0.25rem; display: flex; flex-wrap: nowrap; gap: 0.75rem;
   overflow-x: auto; overscroll-behavior-x: contain; }
-.v2-open-strip > .v2-open-card { flex: 0 0 300px; flex-wrap: nowrap; align-items: center; }
+/* a card is 300 px, or the strip's width when that is narrower (phones): Join always shows without scrolling */
+.v2-open-strip > .v2-open-card { flex: 0 0 min(300px, 100%); min-width: 0; flex-wrap: nowrap; align-items: center; }
+@media (max-width: 480px) { .v2-open-strip > .v2-open-card { padding: 0.75rem; gap: 0.6rem; } }
 .v2-open-pic { flex: 0 0 auto; display: block; width: 96px; height: 96px; box-sizing: border-box; overflow: hidden;
   border: 1px solid rgba(255,255,255,0.12); border-radius: 4px; }
 .v2-open-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.v2-open-body { flex-direction: column; align-items: flex-start; gap: 0.15rem; flex-wrap: nowrap; }
+.v2-open-body { flex-direction: column; align-items: stretch; gap: 0.15rem; flex-wrap: nowrap; min-width: 0; flex: 1 1 0; }
+.v2-open-body > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v2-open-join { flex: 0 0 auto; padding: 0.4rem 0.9rem; border-radius: 4px; background: #E8000E; color: #fff;
   font-weight: 700; text-decoration: none; }
 .v2-open-join:hover { background: #ff1a2e; }

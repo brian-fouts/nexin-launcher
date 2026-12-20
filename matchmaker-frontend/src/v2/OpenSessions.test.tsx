@@ -146,6 +146,9 @@ describe('"Join a game" strip on the games page (feedback 2fc052ee)', () => {
     expect(rule).toMatch(/display: flex; flex-wrap: nowrap;/)
     expect(rule).toMatch(/overflow-x: auto;/)
     expect(css).toMatch(/\.v2-open-pic \{ flex: 0 0 auto; display: block; width: 96px; height: 96px;/)
+    // a card never outgrows the strip (phones): Join shows without scrolling (tools/layout-check checks it in Chrome)
+    expect(css).toMatch(/\.v2-open-strip > \.v2-open-card \{ flex: 0 0 min\(300px, 100%\); min-width: 0;/)
+    expect(css).toMatch(/\.v2-open-body > span \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/)
   })
 
   it('host and game names render as text, never HTML (S8)', async () => {
