@@ -136,7 +136,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Hook paths smooth out gradually'],
+    next: ['Sci-fi space war sounds'],
     new: [
       { date: '2026-12-20', items: ['Deeper laser pews and ship sounds'] },
       { date: '2026-12-19', items: ['New missile, grenade and bouncy laser sounds', 'New hit, score and respawn sounds'] },
