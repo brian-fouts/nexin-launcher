@@ -20,7 +20,7 @@ b=$h; h=$(commit matchmaker-frontend/src/a.ts arcade-backend/arcade/x.py)
 check "plan: changed service folders, in a fixed order" "matchmaker-frontend arcade-backend" "$(plan_of "$b" "$h")"
 b=$h; h=$(commit sdk/python/nexin_game/x.py)
 check "plan: the SDK rebuilds every backend that copies it" "game-backend tower-defense-backend holdem-backend arcade-backend" "$(plan_of "$b" "$h")"
-b=$h; h=$(commit private-sfx.lock)
+b=$h; h=$(commit private-sfx.ref)
 check "plan: a new sfx image rebuilds the frontends that ship it" "tower-defense-frontend holdem-frontend arcade-frontend" "$(plan_of "$b" "$h")"
 b=$h; h=$(commit infra/k8s/matchmaker/kustomization.yaml)
 check "plan: infra/k8s alone is an apply" "apply" "$(plan_of "$b" "$h")"
@@ -173,7 +173,7 @@ F="$T/fake"; mkdir -p "$F/root/scripts" "$F/bin" "$F/src/arcade"; cp "$DIR/priva
 printf '#!/bin/sh\necho "$*" >> "%s/docker.log"; if [ "$1" = build ]; then for a; do d=$a; done; [ -f "$d/Dockerfile" ] && [ -f "$d/arcade/a.mp3" ] || exit 1; fi\n' "$F" > "$F/bin/docker"; chmod +x "$F/bin/docker"
 PATH="$F/bin:$PATH" NEXIN_QUEUE=off SFX_NO_LOGIN=1 PRIVATE_SFX_SRC="$F/src" "$F/root/scripts/private-sfx.sh" push > /dev/null 2>&1
 check "sfx push: builds from a full context and pushes" "0 1" "$? $(grep -c '^push' "$F/docker.log")"
-check "sfx push: the lock names the content-hash tag" "1" "$(grep -c "nexin/private-sfx:$(sfx_hash "$F/src")\$" "$F/root/private-sfx.lock")"
+check "sfx push: the lock names the content-hash tag" "1" "$(grep -c "nexin/private-sfx:$(sfx_hash "$F/src")\$" "$F/root/private-sfx.ref")"
 
 # --- infra/k8s/circleci: the runner
 kubectl kustomize "$TOP/infra/k8s/circleci" | ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(STDIN.read).compact)' > "$T/k.json"
@@ -183,7 +183,7 @@ check "runner: job pods ask for little CPU, so the deploy never waits behind bui
 check "runner: job pods reach their Pi's build engine" '"unix:///var/lib/nexin-build/run/docker.sock" "/var/lib/nexin-build"' \
   "$(jq '.agent.resourceClasses[].spec.containers[0].env[] | select(.name == "DOCKER_HOST") | .value' <<< "$vals") $(jq '.agent.resourceClasses[].spec.volumes[0].hostPath.path' <<< "$vals")"
 BD=$(jq -c '.[] | select(.kind == "DaemonSet" and .metadata.name == "build-docker")' "$T/k.json")
-check "build engine: one per Pi, capped so live games keep a core and their memory" '{"workload-type":"pi"} {"cpu":"3","memory":"5Gi"}' \
+check "build engine: one per Pi, capped so live games keep a core and their memory" '{"workload-type":"pi"} {"cpu":"2","memory":"5Gi"}' \
   "$(jq -c .spec.template.spec.nodeSelector <<< "$BD") $(jq -c .spec.template.spec.containers[0].resources.limits <<< "$BD")"
 check "build engine: socket and data on the shared host path" 1 \
   "$(jq -r '.spec.template.spec.containers[0].args[0]' <<< "$BD" | tr '\n' ' ' | grep -c 'host=unix:///var/lib/nexin-build/run/docker.sock --data-root=/var/lib/nexin-build/docker')"

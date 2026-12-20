@@ -1389,6 +1389,23 @@ Checked with fort_table / metrics (math only).
     offscreen, 3 layers. Live 4-bot fight (a real server match through the client, `?bench=1&replay=`):
     `art-work/skim9/out/live/`.
 
+- Feedback 2026-12-19-b step 6 (2dfc95d4, 2026-12-20, game-dev): a grenade bursts exactly where you click
+  anywhere on the map you see. Server: a human's aim clamp is its own view box (VIEW_AREA at the latched, clamped
+  aspect; never a client size) plus VIEW_MARGIN 96 px, which covers the predicted-vs-server ship offset; bots keep
+  BOT_SCREEN and their aim error unchanged (game-designer: the rise in player grenade kills is accepted). Client:
+  `gameZoom` never draws past that box: a canvas shaped past ASPECT_MIN/MAX zooms in on the clamped box until it
+  fills the canvas (2560x1080 shows 900 world px across, cropped top and bottom). Tests: click grid at 3 window
+  sizes with the ship off by 480 px/s x 200 ms, clamp past box + margin, enemy touch, bot targeting unchanged.
+- Feedback 2026-12-19-b step 8 (19a26eda, 2026-12-20, game-dev): arcade-backend asks 500m CPU (was 250m), still no
+  CPU limit; CircleCI build-docker capped at 2 CPU (was 3). Reaches a release when it is next deployed (rendered
+  release blocks are frozen). T3b gate adds the broadcast: 12 views + JSON every SEND_EVERY ticks, p99 <= 3 ms Mac
+  (asserts 6 x NEXIN_PERF_SCALE). Live D4 pass (verifier, 2026-12-20, release 7047f8a1e140 on lab-node-1, 500m request, no limit; Prometheus `histogram_quantile` over each run's window, pod filter on that release):
+  - 1 room, 6v6 (1 human + 11 bots), 82 s, CI idle: tick p95 1.47 / p99 2.67 ms, bots p95 0.87 ms, broadcast p95 0.48 ms, loop lag p95 1.65 / p99 1.96 ms (2460 ticks = 30/s). PASS.
+  - 2 new 6v6 rooms at once (the first room was still running bots-only, so 3 rooms / 33 bots), 81 s: tick p95 1.00 ms, broadcast p95 0.48 ms, loop lag p95 1.59 / p99 1.94 ms (budget 15). PASS.
+  - During a CI pipeline (the docs push's own, 3 CircleCI job pods, ~1 core in the circleci namespace; no image build, build-docker <= 0.07 cores; lab-node-1 hosting arcade-backend at most 1.2 cores busy), 1 room 6v6, 73 s: tick p95 1.25 ms, broadcast p95 0.49 ms, loop lag p95 1.86 / p99 3.65 ms. PASS, but a docker image build (the heavy case, now capped at 2 CPU) did not run in a 28 min wait: still to take on the next service build.
+  - D2 `sum(rate(arcade_tick_seconds_sum[5m])) + sum(rate(arcade_broadcast_seconds_sum[5m]))` per release: 0.031 cores at the end of the 3-room run; 24 h max 0.041 cores (7047f8a1e140). Far under 0.5 and lag p95 < 10 ms idle: no process per room.
+  - Step 6 live: 11 grenades thrown while moving (clicks at canvas corners, edges and inside, 1920x1080): every one landed within 2 px (rounding) of the clicked map point and of the aim the client sent.
+
 ## Owner input so far
 
 - 2026-12-12: "a new version of a 1990s game called ARC (Attack Retrieve Capture)"; `/pipeline` on the research doc:

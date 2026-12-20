@@ -508,7 +508,7 @@ class Perception:
                         continue
                     k.saw(i, m["t"], m["x"], m["y"], kind=m["kind"], src="report")
                     if i not in k.live:
-                        self.emit("report", to=pid, n=self.name_of(v.uid), kind=m["kind"],
+                        self.emit("report", to=pid, n=self.name_of(v.uid), kind=m["kind"], u=i,
                                   ago=round(self.t - m["t"]), at=self.place_name(m["x"], m["y"]))
             if news:
                 self._tell(pid, news)

@@ -6,8 +6,10 @@ import { settingsSummary, ShareButton } from './GamePage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import InvitePage, { settingsText } from './InvitePage'
 import { botsStepper, lobbyGameHint, lobbyNextPollMs, lobbyStartButton, lobbyTeamHint } from './logic'
+import { blockRightButton } from './gestures'
 import { UUID_RE } from './returnTo'
 import { gamePath, inviteUrl } from './share'
+import { shareSlug } from './slug'
 
 /** What the page remembers of a lobby it showed, so a closed one can offer "Create again" (same game + settings) even
  * after a reload, and a launched one that has expired leads to its match. Last few lobbies only. */
@@ -131,7 +133,7 @@ function LobbyOrInvite({ id }: { id: string }) {
   }, [memo?.session_id, navigate])
   if (!valid || poll.kind === 'not-lobby') return <InvitePage />
   return (
-    <div className="v2-page">
+    <div className="v2-page" data-testid="lobby-view" onContextMenu={blockRightButton} onMouseDown={blockRightButton}>
       <div className="v2-row">
         <Link to="/" className="v2-link">← All games</Link>
         <IdentityBadge />
@@ -230,7 +232,7 @@ function Lobby({ lobby: l, onLobby }: { lobby: LobbyInfo; onLobby: (l: LobbyInfo
       <div className="v2-row v2-game-head">
         <h1 className="v2-game-name" data-testid="lobby-title">{l.host ? `${l.host}'s ${l.game_name}` : l.game_name}</h1>
         <span className="v2-head-actions">
-          {open && <ShareButton label="Invite" url={inviteUrl(window.location.origin, l.lobby_id)} title={`Join my ${l.game_name} game on Nexin`} />}
+          {open && <ShareButton label="Invite" url={inviteUrl(window.location.origin, l.lobby_id, shareSlug(game.data?.slug, l.game_name))} title={`Join my ${l.game_name} game on Nexin`} />}
         </span>
       </div>
       {settings.length > 0 && (

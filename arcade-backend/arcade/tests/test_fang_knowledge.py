@@ -127,7 +127,7 @@ def test_a_townspersons_sighting_reaches_a_player_only_as_a_report_after_its_wal
     hero, vamp = unit(g, "h0"), unit(g, "v0")
     w = villagers(g, fang.VILLAGER)[0]
     x, y = _flat(g)
-    spot = (x + 20, y)
+    spot = (x + 10, y)  # 15 m from the townsperson: in its day sight (20 m at the 18 m camera)
     put(w, x - 5, y)
     put(hero, *_walk_to(g, (w.x, w.y), spot, fang.SIGHT[fang.HUMANS]["day"]["see"] + 5))  # out of sight of the spot
     put(vamp, *spot)
@@ -149,6 +149,7 @@ def test_a_townspersons_sighting_reaches_a_player_only_as_a_report_after_its_wal
     assert got is not None and first_in is not None and 0 <= got - first_in <= perception.SLICES
     rep = next(e for e in g.fx if e.get("k") == "report")
     assert "x" not in rep and "y" not in rep and rep["kind"] == fang.VAMPIRE and rep["ago"] >= 1
+    assert rep["u"] == vamp.uid  # the creature (already in the player's "k" rows): the client refreshes its line in place
     k = g.view("h0")["k"]
     assert [r[0] for r in k] == [vamp.uid] and math.hypot(k[0][2] - spot[0], k[0][3] - spot[1]) < 3
 
@@ -680,6 +681,10 @@ def test_a_fallen_followers_count_and_upgrade_refund_wait_for_the_notice():  # F
     put(hero, vx, vy)
     bid = g.add_building(vx + 5, vy + 8, vx + 9, vy + 8.6, 2.8)
     w = lead(g, "h0", 1)[0]
+    q = g.quarry_node()  # audit 10: the quarry worker stops, so only the refund moves the stone count
+    for u in g.units.values():
+        if u.job == ("gather", q["i"]):
+            u.job, u.carry = None, None
     g.res["stone"] = 100
     g.command("h0", {"t": "upgrade", "b": bid})
     assert g._upgrading.get(bid) == w.uid
@@ -742,7 +747,8 @@ def test_a_report_names_the_townsperson_and_a_place_never_coordinates():  # game
     ticks(g, 8)
     reps = [e for e in g.fx if e.get("k") == "report"]
     assert reps and all(e["n"] == g.name_of(w.uid) and e["at"] == "east of the village" for e in reps)
-    assert all(set(e) == {"k", "to", "n", "kind", "ago", "at"} for e in reps)
+    assert all(set(e) == {"k", "to", "n", "kind", "ago", "at", "u"} for e in reps)  # a name, a place word, no x / y
+    assert all(e["u"] == unit(g, "v0").uid for e in reps)  # the creature's id (already in "k"): the line refreshes in place
 
 
 def test_the_wing_stage_is_seen_only_when_the_vampire_is_seen():  # N15 W4: the S3 look rides in the row's kind code

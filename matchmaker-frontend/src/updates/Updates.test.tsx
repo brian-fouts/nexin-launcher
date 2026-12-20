@@ -186,7 +186,7 @@ describe('player suggestions (docs/matchmaker-spec.md §12)', () => {
       for (const n of u.next) expect(shipped.has(n.toLowerCase()), `${game}: "${n}"`).toBe(false)
     }
     expect(UPDATES[LAUNCHER].next.join(' ')).not.toContain('Of Fire and Fang') // it shipped (12-17)
-    expect(UPDATES['Chonk Sticks'].next).toEqual(['Announcer voice says HEADSHOT']) // owner 2026-12-20
+    expect(UPDATES['Chonk Sticks'].next).toEqual(['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds']) // owner 2026-12-20; step 10 sounds planned
   })
 
   it('drops malformed items', () => {

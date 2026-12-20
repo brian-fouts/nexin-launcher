@@ -482,7 +482,8 @@ def test_following_costs_at_most_0_3_ms_on_the_t1_median():  # FO4 / T1
 # ------------------------------------------------------------------------------------------------ gather rate
 def test_the_default_village_gathers_as_much_as_step_5_over_a_day():
     """The 1v1 default village's jobs are untouched by 6c (nobody follows until a player presses F): one bounded day
-    on Fast gathers within 3% of step 5's figure (measured on step 6b's main before 6c, same seed)."""
+    on Fast gathers within 3% of step 5's figure (measured on step 6b's main before 6c, same seed), times step 10's
+    carry 12 (night brief item 2: 309 -> 531, never below)."""
     g = game(settings={"speed": "fast"})
     got = {k: 0 for k in g.res}
     last = dict(g.res)
@@ -493,10 +494,12 @@ def test_the_default_village_gathers_as_much_as_step_5_over_a_day():
             got[k] += max(0, g.res[k] - last[k])
         last = dict(g.res)
     total = got["food"] + got["water"] + got["wood"]
-    assert abs(total - STEP5_DAY_GATHER) <= 0.03 * STEP5_DAY_GATHER, (total, STEP5_DAY_GATHER)
+    assert total >= STEP5_DAY_GATHER, (total, STEP5_DAY_GATHER)  # never starve the economy
+    assert abs(total - STEP10_DAY_GATHER) <= 0.03 * STEP10_DAY_GATHER, (total, STEP10_DAY_GATHER)
 
 
 # food 39 + water 132 + wood 126 on the step 5 90 m map (bdad9c20 + the step 5 map WIP; was 189 on the 640 m map at
 # 90bdd846): the shorter gather paths, not 6c, raise it. Step 5 review (game-designer): default hunters skip herds by
 # the nests and come home by dusk - 30 s, which lifts it to 309 (more income, as asked; never less)
 STEP5_DAY_GATHER = 309
+STEP10_DAY_GATHER = 531  # carry 12 + the hearth torch, same seed (step 10, 2026-12-20)

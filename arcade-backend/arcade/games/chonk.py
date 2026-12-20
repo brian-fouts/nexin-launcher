@@ -62,6 +62,9 @@ FIGHT_RANGE = RIVER_W + BANK // 2
 # HOOK_R 13 -> 18 (3b): a slow hook is easier to dodge; the bigger hook pays some of that back
 HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = HOOK_SPEED_BASE, HOOK_LENGTH[0], 18, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
+# Feedback dd3e3793 (fb 2026-12-19 b step 13): a Backhook catch of a teammate an enemy damaged in the last DENY_WINDOW s
+# who has no more HP than the Backhook's chomp would take is a deny (a team-kill: no gold, kill or level for anyone)
+DENY_WINDOW = 3.0
 MAX_CHONK = 6
 # owner 2026-12-11: "invincible for 5 seconds after spawning or until taking a non-shop action"
 RESPAWN, SHIELD = 3.0, 5.0
@@ -70,11 +73,16 @@ BOT_REACT = 0.29  # s: bots dodge / drop the spawn idle when an enemy hook is th
 SNACK_LANE = 0.16  # (old up/down drift lane; kept for the layout test's reach check)
 # D8 river snacks (feedback 213ba0d3, game-designer step-10 brief): spawn at the river's upstream map edge and float
 # with the drawn current (+y) at SNACK_SPEED, passing through everything (only hooks take them); past the far edge gone.
-# Spawn-to-spawn every SNACK_EVERY s (the first at 10 s), at most SNACK_MAX on the river (another waits for a slot).
+# Spawn-to-spawn every SNACK_EVERY s (the first at SNACK_FIRST), at most SNACK_MAX on the river (another waits for a
+# slot). Feedback fe4fb26a ("dial it back to 1 per minute", brief fb1219b step 11): 30 s, then one a minute, one at a
+# time (a snack is on the river 14.4 s, so two never meet). No countdown and no spawn cue (no unrequested indicators).
 SNACK_SPEED = 45.0
-SNACK_EVERY = 8.0
-SNACK_MAX = 2
-SNACK_FIRST = 10.0
+SNACK_EVERY = 60.0
+SNACK_MAX = 1
+SNACK_FIRST = 30.0
+# Bots aim snack throws like a player (brief fb1219b step 11): the lead point's y gets a uniform +-BOT_SNACK_ERR offset,
+# drawn once per throw decision (never per tick), so with the 36 u catch radius a bot hits ~80 % of snack throws.
+BOT_SNACK_ERR = 45.0
 HOOK_TIP_TEXT = "Hooked? Your hook still works: throw it!"  # D2 [GD6]: the one-time HUD log line
 SNACK_R = 18  # the snack's hook radius (hooked within SNACK_R + the hook's radius)
 
@@ -173,7 +181,7 @@ ITEMS = {
     },
     "backhook": {
         "name": "Backhook", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
-        "text": "Your empty returning hook catches the first chonk it touches: drag + chomp, no hook damage.",
+        "text": "Your empty hook grabs the first chonk on its way back: an enemy is chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead.",
         "params": {"hook_dmg": 0.0, "headshot": False, "rescues": True, "per_throw": 1},
     },
     "bouncy": {
@@ -188,9 +196,10 @@ ITEMS = {
     },
     "bloodletter": {
         "name": "Bloodletter", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bloodletter",
-        "text": "An enemy you drag bleeds 1.5 HP per 100 dragged, up to 30 a drag. Armor doesn't stop it; bleeding can kill.",
-        # balance brief 2026-12-17 (D5, d3ff0928): flat (no armor, no damage stat), per tick from that tick's distance
-        # (K6), capped per drag, never on a teammate's rescue; a bleed kill is the dragger's (K2 _credit, "bled out")
+        "text": "An enemy you catch bleeds 1.5 HP per 100 of chain, up to 30, right away. Armor doesn't stop it.",
+        # balance brief 2026-12-17 (D5, d3ff0928): flat (no armor, no damage stat), never on a teammate's rescue; a
+        # bleed kill is the dragger's (K2 _credit, "bled out"). fb 2026-12-19 b step 12 (f086372b): all at the catch,
+        # from the chain left then (_catch), never per tick
         # step 17 decision (docs/arcade/chonk-sticks.md "Bloodletter decision"): 1.5 / 100 u, cap 30, 400 g (parity)
         "params": {"per_100": 1.5, "cap": 30.0},
     },
@@ -383,6 +392,32 @@ def seg_rect_entry(x1, y1, x2, y2, rect):
     return t0, axis
 
 
+def corners_meet_rect(P, rect):
+    """CTO (G14 perf): may the smoothed chain of polyline P (thrower .. tip) meet the rectangle? smooth_chain draws
+    every bend inside its corner's triangle (P[i - 1], P[i], P[i + 1]): its arc between points on its two links, the
+    thrower's free arc between the hand and its way out; the rest is on the links. So when no triangle (no link, for
+    two points) meets the rectangle, neither does the chain, and it needs no smoothing to be let through."""
+    rx, ry, rw, rh = rect
+    if (min(p[0] for p in P) > rx + rw or max(p[0] for p in P) < rx
+            or min(p[1] for p in P) > ry + rh or max(p[1] for p in P) < ry):
+        return False
+    if len(P) < 3:
+        return any(seg_rect_entry(*a, *b, rect) is not None for a, b in zip(P, P[1:]))
+    mx, my = rx + rw / 2, ry + rh / 2
+    for a, b, c in zip(P, P[1:], P[2:]):
+        xs, ys = (a[0], b[0], c[0]), (a[1], b[1], c[1])
+        if min(xs) > rx + rw or max(xs) < rx or min(ys) > ry + rh or max(ys) < ry:
+            continue
+        if any(seg_rect_entry(*u, *v, rect) is not None for u, v in ((a, b), (b, c), (c, a))):
+            return True
+        d1 = (b[0] - a[0]) * (my - a[1]) - (b[1] - a[1]) * (mx - a[0])  # the rectangle wholly inside the triangle
+        d2 = (c[0] - b[0]) * (my - b[1]) - (c[1] - b[1]) * (mx - b[0])
+        d3 = (a[0] - c[0]) * (my - c[1]) - (a[1] - c[1]) * (mx - c[0])
+        if (d1 >= 0 and d2 >= 0 and d3 >= 0) or (d1 <= 0 and d2 <= 0 and d3 <= 0):
+            return True
+    return False
+
+
 # ---- inventory engine (inventory step 2, tech C31-C40) ----
 # Inventory step 8 shipped the bar, the shop's Items group and the item art: people's item commands (buy an item, use,
 # sell) are accepted and bots buy and use items (brief G7). Off = refused / no bot items (tests use it; verifier
@@ -435,6 +470,398 @@ def cut_loops(pts):
                 break
         i += 1
     return out
+
+
+# Step 14 (owner f4232132 "still allowing right angles ... the hooks should smooth out more"): every bend of the chain
+# is a circular arc tangent to both its links, on the server and on the client (chonkChainPath.ts smoothChain: the same
+# rule, chonkChainSmooth.fixture.json). The returning tip and a drag run along these arcs (_retrace), an enemy Wall cuts
+# the arcs (_cut_chains) and the client draws them, so what is drawn is what is hit.
+SMOOTH_R = 120.0  # u: the arc radius a bend aims for (a 90 deg bend: its arc 50 u inside the corner)
+SMOOTH_GAP = 60.0  # u: an arc's middle at most this far inside its corner (a sharp bounce stays a U near the Wall)
+SMOOTH_MIN_R = 18.0  # u: 2 link pitches (chonkChain.ts CHAIN_PITCH 9): the tightest bend wherever its links allow it
+SMOOTH_KINK = math.cos(math.radians(10))  # a bend of at most this turn stays as it is (PAYOUT_TURN: walk jitter)
+SMOOTH_FOLD = math.cos(math.radians(178))  # a hook sent straight back folds its chain: no arc fits, it stays a fold
+SMOOTH_STEP = math.radians(15)  # an arc is drawn in pieces of at most this turn
+SMOOTH_COS = [math.cos(k * SMOOTH_STEP) for k in range(13)]  # (12 pieces: 180 deg)
+SMOOTH_PTS = 64  # G14: points an arc adds per chain at most (every bend a chord first, nearest the ends first)
+SMOOTH_CLEAR = 0.49  # a bend's arc keeps to under half its distance from every other link: arcs never cross
+
+
+def bend_tan(P, i):
+    """tan of half the turn at point i of the polyline P (0: an end, a zero-length link, a kink or a fold)."""
+    if i <= 0 or i >= len(P) - 1:
+        return 0.0
+    (ax, ay), (bx, by), (cx, cy) = P[i - 1], P[i], P[i + 1]
+    ux, uy, qx, qy = bx - ax, by - ay, cx - bx, cy - by
+    lu, lq = math.sqrt(ux * ux + uy * uy), math.sqrt(qx * qx + qy * qy)
+    if lu <= 1e-9 or lq <= 1e-9:
+        return 0.0
+    c = (ux * qx + uy * qy) / (lu * lq)
+    if c >= SMOOTH_KINK or c <= SMOOTH_FOLD:
+        return 0.0
+    return math.sqrt((1 - c) / (1 + c))
+
+
+LINK_CELL = 64.0  # u: the grid link_boxes files the links in
+
+
+def link_boxes(P):
+    """The broad phase of bend_reach's clearance scan (CTO: it checked every link for every bend, n^2): per link of P
+    (start x, y, run x, y, length^2, box x0, x1, y0, y1), and a grid of LINK_CELL cells: per cell the links whose box
+    touches it. Exact (the reach is the same as scanning every link): a link whose box is farther than
+    t / SMOOTH_CLEAR from the bend cannot lower its reach. (chonkChainPath.ts linkBoxes prunes by blocks of links.)"""
+    segs, grid, C = [], {}, LINK_CELL
+    for k in range(len(P) - 1):
+        (ax, ay), (bx, by) = P[k], P[k + 1]
+        x0, x1 = (ax, bx) if ax < bx else (bx, ax)
+        y0, y1 = (ay, by) if ay < by else (by, ay)
+        segs.append((ax, ay, bx - ax, by - ay, (bx - ax) * (bx - ax) + (by - ay) * (by - ay), x0, x1, y0, y1))
+        g0, g1, h0, h1 = int(x0 // C), int(x1 // C), int(y0 // C), int(y1 // C)
+        for gx in range(g0, g1 + 1):
+            for gy in range(h0, h1 + 1):
+                key = (gx, gy)
+                cell = grid.get(key)
+                if cell is None:
+                    grid[key] = [k]
+                else:
+                    cell.append(k)
+    return segs, grid
+
+
+def bend_reach(P, i, tq=None, free=False, hand=False, boxes=None):
+    """Step 14: how far bend i's arc runs along each of its links (its tangent length; 0: no arc). At most SMOOTH_R x
+    tan(turn / 2) (radius SMOOTH_R); a link between two bends is split between them in the ratio of their tan(turn / 2)
+    (both arcs the same radius), an end link (the thrower's, the tip's) is all its bend's; under SMOOTH_CLEAR of the
+    distance to every other link. The arc's radius is reach / tan(turn / 2). `free`: the way in (link i - 1) sets no
+    limit (the thrower's bend: free_arc). `hand`: bend i is a point the thrower walked or threw from, not a bounce:
+    no SMOOTH_GAP (art review round 2: that cap keeps a bounce's U near its Wall; at the hand it made a tight J).
+    `boxes`: P's link_boxes (smooth_chain: every bend; None: one bend, a plain scan)."""
+    w = bend_tan(P, i) if tq is None else tq[i]
+    if w <= 0:
+        return 0.0
+    wa = bend_tan(P, i - 1) if tq is None else tq[i - 1]
+    wb = bend_tan(P, i + 1) if tq is None else tq[i + 1]
+    (ax, ay), (vx, vy), (bx, by) = P[i - 1], P[i], P[i + 1]
+    lin, lout = math.sqrt((vx - ax) ** 2 + (vy - ay) ** 2), math.sqrt((bx - vx) ** 2 + (by - vy) ** 2)
+    ch = 1 / math.sqrt(1 + w * w)  # cos of half the turn; the arc's middle is t tan(turn / 4) inside the corner
+    t = min(SMOOTH_R * w, lout * w / (w + wb))
+    if not hand:
+        t = min(t, SMOOTH_GAP * (1 + ch) / (w * ch))
+    if not free:
+        t = min(t, lin * w / (w + wa))
+    if boxes is None:  # one bend (_bend_ahead): a plain scan is cheaper than building the grid
+        for k in range(len(P) - 1):
+            if k == i - 1 or k == i:
+                continue
+            (cx, cy), (dx, dy) = P[k], P[k + 1]
+            ex, ey = dx - cx, dy - cy
+            l2 = ex * ex + ey * ey
+            f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
+            gx, gy = cx + ex * f - vx, cy + ey * f - vy
+            g = SMOOTH_CLEAR * math.sqrt(gx * gx + gy * gy)
+            if g < t:
+                t = g
+        return t
+    segs, grid = boxes
+    for k in (i - 2, i + 1):  # the neighbours' links first: they usually set the reach, so the grid query is smaller
+        if 0 <= k < len(segs):
+            cx, cy, ex, ey, l2 = segs[k][:5]
+            f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
+            gx, gy = cx + ex * f - vx, cy + ey * f - vy
+            g = SMOOTH_CLEAR * math.sqrt(gx * gx + gy * gy)
+            if g < t:
+                t = g
+    lim = t / SMOOTH_CLEAR + 1e-6
+    for cx_ in range(int((vx - lim) // LINK_CELL), int((vx + lim) // LINK_CELL) + 1):
+        for cy_ in range(int((vy - lim) // LINK_CELL), int((vy + lim) // LINK_CELL) + 1):
+            for k in grid.get((cx_, cy_), ()):
+                if i - 2 <= k <= i + 1:
+                    continue
+                cx, cy, ex, ey, l2, x0, x1, y0, y1 = segs[k]
+                lim = t / SMOOTH_CLEAR + 1e-6
+                if x0 > vx + lim or x1 < vx - lim or y0 > vy + lim or y1 < vy - lim:
+                    continue
+                f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
+                gx, gy = cx + ex * f - vx, cy + ey * f - vy
+                g = SMOOTH_CLEAR * math.sqrt(gx * gx + gy * gy)
+                if g < t:
+                    t = g
+    return t
+
+
+def bend_pieces(P, i):
+    """The pieces bend i's arc is drawn in: one per SMOOTH_STEP of turn (1..12)."""
+    (ax, ay), (vx, vy), (bx, by) = P[i - 1], P[i], P[i + 1]
+    ux, uy, qx, qy = vx - ax, vy - ay, bx - vx, by - vy
+    c = (ux * qx + uy * qy) / (math.sqrt(ux * ux + uy * uy) * math.sqrt(qx * qx + qy * qy))
+    m = 1
+    while m < 12 and c < SMOOTH_COS[m] - 1e-9:
+        m += 1
+    return m
+
+
+def bend_arc(P, i, t):
+    """Bend i's arc of reach t: (centre x, y, radius, turn, side (1 left, -1 right), its start (sx, sy) on the way
+    in, the unit way in (ux, uy), the unit way out (qx, qy))."""
+    (ax, ay), (vx, vy), (bx, by) = P[i - 1], P[i], P[i + 1]
+    lin, lout = math.sqrt((vx - ax) ** 2 + (vy - ay) ** 2), math.sqrt((bx - vx) ** 2 + (by - vy) ** 2)
+    ux, uy, qx, qy = (vx - ax) / lin, (vy - ay) / lin, (bx - vx) / lout, (by - vy) / lout
+    cr = ux * qy - uy * qx
+    side = 1.0 if cr >= 0 else -1.0
+    th = math.atan2(abs(cr), ux * qx + uy * qy)
+    r = t / math.tan(th / 2)
+    sx, sy = vx - ux * t, vy - uy * t
+    return sx - uy * side * r, sy + ux * side * r, r, th, side, (sx, sy), (ux, uy), (qx, qy)
+
+
+# Step 14 art review round 1: the thrower's end. Walking off the throw line, the bend at the first point has a short
+# way in (the hand's link grows from 0), so its arc (reach <= that link) was as tight as the link was short: the chain
+# left the hand and turned 90 deg in a link. The hand is a free end: when the link to it is shorter than the arc wants,
+# the arc runs from the hand itself onto the way out (free_arc), as wide as the bend's other limits allow.
+# An outgoing tip leads its bends: a bend it passed d ago is rounded at most OUT_LEAD x d (the hook flies straight into
+# what it bounces off; the arc grows behind it, ending at most at the tip), so nothing curls before the bounce.
+OUT_LEAD = 1.0
+
+
+def free_arc(P, T):
+    """The thrower's end of P: the circle through the hand P[0] tangent to the way out of bend 1 at T along it:
+    (centre x, y, radius, turn, side (1 left, -1 right), the hand, the end on the way out, the unit way at the hand),
+    or None when the hand is on that line (straight)."""
+    (hx, hy), (vx, vy), (bx, by) = P[0], P[1], P[2]
+    lq = math.sqrt((bx - vx) ** 2 + (by - vy) ** 2)
+    qx, qy = (bx - vx) / lq, (by - vy) / lq
+    ex, ey = vx + qx * T, vy + qy * T
+    dx, dy = hx - ex, hy - ey
+    s = dx * -qy + dy * qx  # the hand's side of the way out's line
+    if abs(s) <= 1e-9:
+        return None
+    sg = 1.0 if s > 0 else -1.0
+    r = (dx * dx + dy * dy) / (2 * abs(s))
+    cx, cy = ex - qy * sg * r, ey + qx * sg * r
+    wx, wy, zx, zy = hx - cx, hy - cy, ex - cx, ey - cy
+    th = math.atan2(abs(wx * zy - wy * zx), wx * zx + wy * zy)
+    return cx, cy, r, th, sg, (hx, hy), (ex, ey), (-wy * sg / r, wx * sg / r)
+
+
+def reacher(P, tq, out=False, hand=False):
+    """Bend i's reach for smooth_chain, as a function of i (CTO: computed only for the bends that get points, so a long
+    chain costs what its SMOOTH_PTS bends cost): reach(i) -> (t, T), T the thrower's bend's free arc (i == 1 only;
+    0: none). `out`: an outgoing tip (OUT_LEAD x its lead past each bend). `hand`: P[1] is a hand point (bend_reach)."""
+    n, bx = len(P), link_boxes(P)
+    lead = None
+    if out:
+        lead, s = [0.0] * n, 0.0
+        for i in range(n - 2, -1, -1):
+            s += math.dist(P[i], P[i + 1])
+            lead[i] = s
+
+    def reach(i):
+        t = bend_reach(P, i, tq, hand=hand and i == 1, boxes=bx) if tq[i] > 0 else 0.0
+        if out:
+            t = min(t, OUT_LEAD * lead[i])
+        T = 0.0
+        if i == 1 and n >= 3 and tq[1] > 0:
+            T = bend_reach(P, 1, tq, free=True, hand=hand, boxes=bx)
+            if out:
+                T = min(T, OUT_LEAD * lead[1])
+            if T <= math.dist(P[0], P[1]) + 1e-9:
+                T = 0.0
+            else:
+                t = T
+        return t, T
+
+    return reach, bx
+
+
+def chain_runs(pts, hand=False):
+    """_retrace's chain, built once a call (CTO G14 perf): [the points deduped, their repeats, hand]."""
+    P, k = [], []
+    for p in pts:
+        if P and p == P[-1]:
+            k[-1] += 1
+        else:
+            P.append(p)
+            k.append(1)
+    return [P, k, hand]
+
+
+def chain_runs_pop(runs):
+    """The returning tip passed the chain's last point: drop it from chain_runs (a deduped point when its last repeat
+    goes)."""
+    if runs is None or not runs[0]:
+        return
+    P, k = runs[0], runs[1]
+    k[-1] -= 1
+    if k[-1] <= 0:
+        P.pop()
+        k.pop()
+
+
+def dedupe(pts):
+    """The points with each repeat of the one before it left out (no zero-length links)."""
+    out = []
+    for p in pts:
+        if not out or p != out[-1]:
+            out.append(p)
+    return out
+
+
+def bend_rounds(P, i, w, boxes):
+    """Does bend i (tan of half its turn w) get an arc at all (its reach > 0, as bend_reach would find)? A bend that
+    turns, unless another link runs through its corner (reach 0). Cheap: only the links filed in the corner's grid
+    cell (link_boxes; a link through the corner has a box holding it)."""
+    if w <= 0:
+        return False
+    vx, vy = P[i]
+    segs, grid = boxes
+    for k in grid.get((int(vx // LINK_CELL), int(vy // LINK_CELL)), ()):
+        if k == i - 1 or k == i:
+            continue
+        cx, cy, ex, ey, l2, x0, x1, y0, y1 = segs[k]
+        if x0 > vx or x1 < vx or y0 > vy or y1 < vy:
+            continue
+        f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
+        px, py = cx + ex * f - vx, cy + ey * f - vy
+        if not SMOOTH_CLEAR * math.sqrt(px * px + py * py) > 0:
+            return False
+    return True
+
+
+def smooth_plan(P, out=False, hand=False, lazy=False, hid=()):
+    """smooth_chain's budget: per bend of P (deduped, >= 3 points) the points its arc is drawn with (got, 0: a corner),
+    its reach t and the thrower's bend's free arc T. `lazy` (_cut_chains, CTO): reaches left None, for bend_points to
+    compute only for the bends it needs (bend_rounds says which get an arc). `hid`: links hidden by the fog (an
+    enemy's row, bg): a bend at a fog cut stays a corner (chonkChainPath.ts round). Returns [got, t, T, reach]."""
+    n = len(P)
+    tq = [bend_tan(P, i) for i in range(n)]
+    reach, boxes = reacher(P, tq, out, hand)
+    order, lo, hi = [], 1, n - 2
+    while lo <= hi:
+        order.append(hi)
+        hi -= 1
+        if lo <= hi:
+            order.append(lo)
+            lo += 1
+    got, budget, t, T = [0] * n, SMOOTH_PTS, [None if lazy else 0.0] * n, None if lazy else 0.0
+    for i in order:
+        if budget < 1:
+            break
+        if hid and (i - 1 in hid or i in hid):
+            continue
+        if lazy:
+            rounds = bend_rounds(P, i, tq[i], boxes)
+        else:
+            t[i], Ti = reach(i)
+            if i == 1:
+                T = Ti
+            rounds = t[i] > 0
+        if rounds:
+            got[i], budget = 1, budget - 1
+    for i in order:
+        if budget <= 0:
+            break
+        if got[i]:
+            want = bend_pieces(P, i)
+            if want > 1:
+                more = min(want - 1, budget)
+                got[i], budget = got[i] + more, budget - more
+    return [got, t, T, reach]
+
+
+def bend_points(P, i, plan):
+    """The points bend i is drawn with (thrower to tip), from smooth_plan: its corner when it got none."""
+    got, t, T, reach = plan
+    m = got[i]
+    if not m:
+        return [P[i]]
+    if t[i] is None:  # (lazy plan: its reach now)
+        t[i], Ti = reach(i)
+        if i == 1:
+            plan[2] = T = Ti
+    out = []
+    if i == 1 and T > 0:  # the thrower's bend from the hand (free_arc)
+        fa = free_arc(P, T)
+        if fa is not None:
+            cx, cy, r, th, side, _, (ex, ey), _ = fa
+            d = th / m
+            cd, sd = math.cos(d), math.sin(d) * side
+            wx, wy = P[0][0] - cx, P[0][1] - cy
+            for _ in range(1, m):
+                wx, wy = wx * cd - wy * sd, wx * sd + wy * cd
+                out.append((cx + wx, cy + wy))
+            out.append((ex, ey))
+            return out
+    cx, cy, r, th, side, (sx, sy), _, (qx, qy) = bend_arc(P, i, t[i])
+    out.append((sx, sy))
+    d = th / m
+    cd, sd = math.cos(d), math.sin(d) * side
+    wx, wy = sx - cx, sy - cy
+    for _ in range(1, m):
+        wx, wy = wx * cd - wy * sd, wx * sd + wy * cd
+        out.append((cx + wx, cy + wy))
+    out.append((P[i][0] + qx * t[i], P[i][1] + qy * t[i]))
+    return out
+
+
+def smooth_chain(pts, out=False, hand=False, hid=()):
+    """Step 14: the chain polyline `pts` (thrower .. tip, no loops: cut_loops) with every bend an arc (bend_reach),
+    in pieces of at most SMOOTH_STEP; at most SMOOTH_PTS points added (each bend a chord first, then its pieces; the
+    bends nearest the tip and the thrower first). The ends stay. The thrower's bend runs from the hand when its link is
+    short (free_arc); `out`: the tip is going out (OUT_LEAD); `hand`: the first point after the thrower is one it
+    walked or threw from (Game._hand: row hw), not a bounce; `hid`: the fog's hidden links of the deduped points (an
+    enemy's row: smooth_plan). Shared with chonkChainPath.ts smoothChain (and ChainPath, for hid)."""
+    P = dedupe(pts)
+    n = len(P)
+    if n < 3:
+        return list(P)
+    plan = smooth_plan(P, out, hand, hid=set(hid))
+    res = [P[0]]
+    for i in range(1, n - 1):
+        for x, y in bend_points(P, i, plan):
+            px, py = res[-1]
+            if abs(x - px) > 1e-6 or abs(y - py) > 1e-6:
+                res.append((x, y))
+    x, y = P[-1]
+    px, py = res[-1]
+    if abs(x - px) > 1e-6 or abs(y - py) > 1e-6:
+        res.append((x, y))
+    res[-1] = P[-1]  # (the ends stay exactly)
+    return res
+
+
+def smooth_cut(pts, rect, out=False, hand=False):
+    """Where smooth_chain(pts, out, hand), followed from the tip, first enters the rectangle: (x, y), or None. CTO (G14
+    perf): only the bends whose corner triangle (corners_meet_rect) meets it are drawn; the rest of the chain lies in
+    the other triangles, which miss it. Same point as walking the whole smooth_chain (to 1e-6 u)."""
+    P = dedupe(pts)
+    n = len(P)
+    if n < 3:
+        segs = list(zip(P[::-1], P[-2::-1]))
+    else:
+        plan = smooth_plan(P, out, hand, lazy=True)
+        segs, prev = [], P[-1]
+        for i in range(n - 2, 0, -1):
+            if not corners_meet_rect(P[i - 1:i + 2], rect):
+                prev = None  # (the links on both sides of this corner miss the rectangle too)
+                continue
+            q = bend_points(P, i, plan)[::-1]
+            k0 = len(segs)
+            if prev is not None:
+                segs.append((prev, q[0]))
+            segs += list(zip(q, q[1:]))
+            prev = q[-1]
+            if any(seg_rect_entry(*a, *b, rect) is not None for a, b in segs[k0:]):
+                break
+        else:
+            if prev is not None:
+                segs.append((prev, P[0]))
+    for (ax, ay), (bx, by) in segs:
+        e = seg_rect_entry(ax, ay, bx, by, rect)
+        if e is not None:
+            return ax + (bx - ax) * e[0], ay + (by - ay) * e[0]
+    return None
+
+
 BOT_ITEM_EVERY = 0.5  # s between a bot's item decisions, staggered by join order (C35)
 BOT_FLARE_EVERY = 10.0  # a bot lights at most one Flare per this many s (G7)
 BOT_BOUNCY_AIM = 0.2  # share of a Bouncy bot's blind throws aimed off the top/bottom edge (G7)
@@ -791,6 +1218,7 @@ class Chonk:
         self.spent = 0
         self.life_hits = 0  # hook hits taken this life (death tip)
         self.last_hook = "hook"  # how the last hook that hit me flew: "hook" or "far" (death tip)
+        self.last_dbl = False  # that hook carried the double snack (death tip)
         self.last_out = 0.0  # how far that hook had flown
         self.last_d = 0.0  # how far its thrower stood (death tip "Out-ranged": farther than my range)
         # inventory (inventory step 2): INV_SLOTS slots of {"item", "n" charges (mines: ready), "cd" s} or None; kept on
@@ -807,6 +1235,7 @@ class Chonk:
         self.item_spent = 0
         self.hit_t, self.hit_by = -99.0, None  # last enemy hook hit (bots' Wall rule)
         self.hit_dir = (0.0, 0.0)  # where that hook came from (unit vector, -its velocity): all a player sees of it (C37)
+        self.harm_t = -99.0  # last damage of any kind from an enemy (hook, chomp, bleed, mine, Giant's Arm): the deny
         self.shown_until = -99.0  # Q4: the enemy sees round this chonk until then (its hook just left the fog)
 
     @property
@@ -857,6 +1286,7 @@ class Game(BaseGame):
     TEAM_SEATS = 5
     TEAM_NAMES = ("Left bank", "Right bank")
     EVEN_TEAMS = True
+    LOADING_ACTS = ("items",)  # the item catalog may be asked for while the match loads (verifier 2026-12-20)
     _seat_team = None
     view_since = True  # view(pid, since): the board goes out only when it changed (tech C3, room.py)
 
@@ -1360,6 +1790,8 @@ class Game(BaseGame):
         c.x, c.y = x, y
         c.hp, c.alive, c.shield, c.dragged_by = c.max_hp, True, SHIELD, None
         c.life_hits = 0
+        c.last_dbl = False
+        c.harm_t = -99.0
         c.ai["path"] = []
         c.ai["idle"] = None  # bots pick their after-spawn idle on their first shielded tick (G4)
 
@@ -1748,8 +2180,7 @@ class Game(BaseGame):
                 cargo = h["cargo"]
                 if isinstance(cargo, str) and cargo in self.chonks:
                     v = self.chonks[cargo]
-                    if self._bleed(h, o, v):
-                        v.x, v.y = h["x"], h["y"]
+                    v.x, v.y = h["x"], h["y"]
                 elif isinstance(cargo, dict):
                     cargo["x"], cargo["y"] = h["x"], h["y"]
                 keep.append(h)
@@ -1805,6 +2236,7 @@ class Game(BaseGame):
             lp.append(lp[-1] + dist(px, py, qx, qy))
         h.update({"path": mid, "lp": lp, "walk": [mid[0]], "lw": [0.0], "ri": 0})
         h.pop("_cv", None)
+        h.pop("arc", None)
 
     def team_size(self):
         """The larger bank's seat count (bots included), at least 1."""
@@ -1859,14 +2291,27 @@ class Game(BaseGame):
         d = math.hypot(vx, vy)
         return (-vx / d, -vy / d) if d > 1e-9 else (0.0, 0.0)
 
+    def may_deny(self, o, v):
+        """Step 13 (dd3e3793): o's Backhook catch of teammate v denies them when an enemy damaged v in the last
+        DENY_WINDOW s and v has no more HP than the chomp o's Backhook would deal (hit_damage: o's damage, v's armor).
+        Never a shielded chonk. Server state only, the same rule for bots."""
+        return (v.team == o.team and v.alive and v.shield <= 0 and self.t - v.harm_t <= DENY_WINDOW + 1e-9
+                and v.hp <= self.hit_damage(CHOMP_DMG, o, v))
+
     def _backhook_take(self, h, o, hit):
-        """Enemy = drag + chomp on landing, no hook damage, no headshot; teammate = rescue drag."""
+        """Enemy = drag + chomp (and bleed) at the catch, no hook damage, no headshot; teammate = rescue drag, or a
+        deny (may_deny): their death through _credit's team-kill path, the hook flies on home empty."""
+        if self.may_deny(o, hit):
+            h["caught"] = True
+            self._credit(o, hit, "deny")
+            return
         h["cargo"], h["caught"] = hit.pid, True
         hit.dragged_by, hit.grapple = o.pid, None
         self._start_drag(h, o)
+        self.emit("backhook", x=r1(hit.x), y=r1(hit.y), by=o.name, v=hit.name)
         if hit.team != o.team:
             hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
-        self.emit("backhook", x=r1(hit.x), y=r1(hit.y), by=o.name, v=hit.name)
+            self._catch(h, o, hit, hook=False)
 
     def _start_drag(self, h, o):
         """G2: at a catch, the drag's speed (drag_speed: DRAG_SPEED x the hook's speed) and its planned seconds, which
@@ -1876,6 +2321,7 @@ class Game(BaseGame):
         left = max(0.0, (dist(h["x"], h["y"], o.x, o.y) if h.get("st") else self.chain_left(h, o)) - o.r)
         h["dsp"] = drag_speed(h["sp"], left)
         h["tdrag"] = left / h["dsp"]
+        h["left"] = left  # the chain left at the catch: the Bloodletter's bleed (step 12)
 
     # ---- the chain (step 3d: feedback 07d91207 + 2da98ab9, CTO HC1-HC5, game-designer G1/G3)
     @staticmethod
@@ -1965,12 +2411,13 @@ class Game(BaseGame):
             if o is None or h.get("st") or o.team == w["tm"]:
                 continue
             self.ensure_chain(h, o)
-            pts = [(h["x"], h["y"])] + self.chain_pts(h)[::-1] + [(o.x, o.y)]  # tip -> thrower
-            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-                e = seg_rect_entry(ax, ay, bx, by, rect)
-                if e is not None:
-                    self._cut(h, o, w, ax + (bx - ax) * e[0], ay + (by - ay) * e[0])
-                    break
+            raw = dedupe([(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])])
+            if not corners_meet_rect(raw, rect):  # (CTO: the chain cannot reach the Wall: nothing to smooth)
+                continue
+            # from the tip, every bend on its arc (step 14: where the chain is drawn, and where the tip comes home)
+            cut = smooth_cut(raw, rect, out=not h["back"], hand=self._hand(h, o))
+            if cut is not None:
+                self._cut(h, o, w, *cut)
 
     def _cut(self, h, o, w, cx, cy):
         """Art-director fix round 1 (no teleports, 3f): nothing jumps to the cut. The head flies straight home from where
@@ -1978,6 +2425,7 @@ class Game(BaseGame):
         cargo = h["cargo"]
         h["back"], h["st"] = True, True
         h.pop("dsp", None)
+        h.pop("arc", None)
         h.pop("_cv", None)  # this tick's built chain is stale
         if isinstance(cargo, str) and cargo in self.chonks:
             v = self.chonks[cargo]
@@ -1999,29 +2447,112 @@ class Game(BaseGame):
 
     def _retrace(self, h, o, stepd, backhook=False):
         """HC2: moves a returning tip `stepd` back along its chain toward the thrower, crossing at most RETRACE_VERTS
-        chain points (O(points crossed), no path search). With `backhook` each piece of the move is checked for a
-        chonk to catch first; True if it caught one (the tip stops there)."""
+        chain points (O(points crossed), no path search). Step 14: a bend is gone round on its arc (bend_reach, the
+        same arc the client draws): the tip runs straight to where the arc starts, round it (`arc`, kept until it is
+        round) and on along the next link. With `backhook` each piece of the move is checked for a chonk to catch
+        first; True if it caught one (the tip stops there)."""
         x, y = h["x"], h["y"]
         n, crossed = self.chain_len(h), 0
+        runs = None  # [thrower] + chain_pts, deduped, with repeats: built once a call (CTO), shortened as points pass
         while stepd > 1e-9 and crossed < RETRACE_VERTS:
+            arc = h.get("arc")
+            if arc is not None:  # round the bend: the angle left falls to 0, in pieces of at most SMOOTH_STEP
+                cx, cy, r, phi, side, wx, wy = arc["c"]
+                turn = min(phi, stepd / r, SMOOTH_STEP)
+                phi -= turn
+                if phi <= 1e-9:
+                    nx, ny = cx + wx, cy + wy
+                else:
+                    a = side * phi
+                    ca, sa = math.cos(a), math.sin(a)
+                    nx, ny = cx + wx * ca - wy * sa, cy + wx * sa + wy * ca
+                if backhook and (hit := self._backhook_hit(h, o, x, y, nx, ny)) is not None:
+                    h["x"], h["y"] = x + (nx - x) * hit[0], y + (ny - y) * hit[0]
+                    self._backhook_take(h, o, hit[1])
+                    return True
+                x, y = nx, ny
+                stepd -= turn * r
+                if phi <= 1e-9:
+                    del h["arc"]
+                    h["ri"] += 1
+                    crossed += 1
+                    chain_runs_pop(runs)
+                else:
+                    arc["c"] = (cx, cy, r, phi, side, wx, wy)
+                continue
             i = h["ri"]
             tx, ty = self.chain_point(h, i) if i < n else (o.x, o.y)
             d = dist(x, y, tx, ty)
-            mv = min(d, stepd)
+            ahead = 0.0  # the straight run to where the bend's arc starts
+            arc = None
+            if i < n and d > 1e-9:
+                if runs is None:
+                    runs = chain_runs([(o.x, o.y)] + self.chain_pts(h), self._hand(h, o))
+                arc = self._bend_ahead(h, o, x, y, d, stepd, runs)
+                if arc is not None:
+                    ahead = max(0.0, d - arc["t"])
+            mv = min(d if arc is None else ahead, stepd)
             nx, ny = (x + (tx - x) / d * mv, y + (ty - y) / d * mv) if d > 0 else (x, y)
-            if backhook and (hit := self._backhook_hit(h, o, x, y, nx, ny)) is not None:
+            if backhook and mv > 0 and (hit := self._backhook_hit(h, o, x, y, nx, ny)) is not None:
                 h["x"], h["y"] = x + (nx - x) * hit[0], y + (ny - y) * hit[0]
                 self._backhook_take(h, o, hit[1])
                 return True
             x, y = nx, ny
             stepd -= mv
+            if arc is not None:
+                if mv >= ahead - 1e-9:  # at the arc's start: round it from here
+                    h["arc"] = arc
+                continue
             if i >= n:
                 break
             if mv >= d:
                 h["ri"] = i + 1
                 crossed += 1
+                chain_runs_pop(runs)
         h["x"], h["y"] = x, y
         return False
+
+    def _bend_ahead(self, h, o, x, y, d, stepd, runs=None):
+        """Step 14: the arc of the bend a returning tip at (x, y), d from it, heads for, if the tip reaches the arc's
+        start this step: {"t": its reach, "c": (centre x, y, radius, turn left, side, start - centre x, y)}; else None
+        (a kink or a fold, or still too far: nothing computed). The bend is the polyline [thrower] + chain + [tip]'s
+        last but one point, so the arc is the one the client draws from the same points. `runs`: _retrace's
+        chain_runs of [thrower] + chain_pts (built here when not given)."""
+        if runs is None:
+            runs = chain_runs([(o.x, o.y)] + self.chain_pts(h), self._hand(h, o))
+        P, hand = runs[0], runs[2]
+        tip = P[-1] != (x, y)
+        if tip:
+            P.append((x, y))  # (borrowed: taken off again below)
+        try:
+            return self._bend_arc_ahead(P, hand, d, stepd)
+        finally:
+            if tip:
+                P.pop()
+
+    @staticmethod
+    def _bend_arc_ahead(P, hand, d, stepd):
+        i = len(P) - 2
+        w = bend_tan(P, i) if i >= 1 else 0.0
+        if w <= 0 or d - (SMOOTH_R * w if i == 1 else min(SMOOTH_R * w, dist(*P[i - 1], *P[i]))) > stepd:
+            return None  # (cheap: no arc reached this step)
+        if i == 1:  # the thrower's bend: from the hand when its link is short (free_arc, as drawn)
+            T = min(bend_reach(P, 1, free=True, hand=hand), d)
+            if d - T <= stepd and T > dist(*P[0], *P[1]) + 1e-9 and (fa := free_arc(P, T)) is not None:
+                cx, cy, r, th, side, (hx, hy), _, u = fa
+                return {"t": T, "c": (cx, cy, r, th, side, hx - cx, hy - cy), "u": u}
+        t = bend_reach(P, i, hand=i == 1 and hand)
+        if t <= 1e-9 or d - t > stepd:
+            return None
+        t = min(t, d)
+        cx, cy, r, th, side, (sx, sy), u, _ = bend_arc(P, i, t)
+        return {"t": t, "c": (cx, cy, r, th, side, sx - cx, sy - cy), "u": u}
+
+    def _hand(self, h, o):
+        """Art review round 2: is the chain's first point after the thrower one it walked or threw from (not a bounce)?
+        Only a thrower still on its throw spot, with nothing paid out, has a bounce there (dedupe drops the spot)."""
+        walk = h.get("walk")
+        return bool(walk) and (len(walk) >= 2 or (o.x, o.y) != tuple(walk[0]))
 
     def chain_pts(self, h, o=None):
         """The chain from the thrower's end to the tip, both ends left out (the thrower is its chonk row, the tip the
@@ -2031,8 +2562,15 @@ class Game(BaseGame):
             return []
         n, i = len(h["path"]), h["ri"]
         if i < n:  # tip on the thrown path: every paid-out point, then the path up to where the tip is
-            return h["walk"][:0:-1] + h["path"][:n - i]
-        return h["walk"][:i - n:-1]
+            pts = h["walk"][:0:-1] + h["path"][:n - i]
+        else:
+            pts = h["walk"][:i - n:-1]
+        arc = h.get("arc")
+        if arc is not None and pts:  # step 14: the tip is rounding this bend: its corner is where the arc left meets
+            cx, cy, r, phi, _, wx, wy = arc["c"]  # the way in (the arc left is this corner's arc, so it is drawn so)
+            k = r * math.tan(phi / 2)
+            pts[-1] = (cx + wx + arc["u"][0] * k, cy + wy + arc["u"][1] * k)
+        return pts
 
     def _hook_out(self, h, o, stepd):
         """One tick of an outgoing hook. The step stops at the first wall, so nothing behind a rock or Wall is hit through
@@ -2170,7 +2708,9 @@ class Game(BaseGame):
         if hit.team != o.team:
             if hit.shield > 0:
                 hit.dragged_by, h["cargo"] = None, None
-            self._plain_hit(h, o, hit)
+                self._plain_hit(h, o, hit)  # blocked
+            else:
+                self._catch(h, o, hit)
         else:
             self.emit("save", x=hit.x, y=hit.y)
         return True
@@ -2178,18 +2718,44 @@ class Game(BaseGame):
     def _plain_hit(self, h, o, hit):
         """An outgoing hook's hit on enemy `hit`: blocked by a shield, else hook damage, wherever it lands on the body
         (owner 9f9e2e5c: no instant kill for a centre hit; deleted). The drag (if any) is the caller's; K1 calls
-        this alone for a hit on the thrower's own dragger."""
+        this alone for a hit on the thrower's own dragger. Returns the HP it took."""
         if hit.shield > 0:
             self.emit("block", x=hit.x, y=hit.y)
-            return
+            return 0.0
         hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
         soft = bouncy_falloff(h.get("bz"), h.get("nb", 0))  # Bouncy: x0.75 per bounce
         hit.life_hits += 1
         hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
         hit.last_out = h["out"]
         hit.last_d = dist(o.x, o.y, hit.x, hit.y)
+        hit.last_dbl = bool(h["dbl"])
+        hp = hit.hp
         self._damage(o, hit, HOOK_DMG * soft * (2 if h["dbl"] else 1), how=hit.last_hook)
         self.emit("hit", x=hit.x, y=hit.y)
+        return hp - hit.hp
+
+    def _catch(self, h, o, v, hook=True):
+        """Feedback f086372b (fb 2026-12-19 b step 12): all of a catch's damage lands at the catch, in this order:
+        the hook (35 x m, x2 with the double snack, x Bouncy falloff; not for a Backhook), then the chomp (30 x m,
+        never doubled), then the Bloodletter's bleed (min(cap, per_100 x the chain left at the catch / 100), flat).
+        Hook and chomp go through hit_damage (armor per hit). The hit that crosses 0 gets the kill (its `how`).
+        Nothing at the drop, nothing per tick. One `chomp` event with the total (`n`): one number per catch."""
+        x, y, hp0 = r1(v.x), r1(v.y), v.hp
+        if hook:
+            self._plain_hit(h, o, v)
+        else:
+            v.last_dbl = False
+        if v.alive:
+            self._damage(o, v, CHOMP_DMG, how="chomp")
+        bl = o.mods.get("bloodletter")
+        if bl and v.alive and v.shield <= 0:  # (CTO: the bleed bypasses _damage, so it checks the spawn shield itself)
+            dmg = min(bl["cap"], bl["per_100"] * h.get("left", 0.0) / 100.0)
+            h["bled"] = dmg
+            v.hp -= dmg
+            v.harm_t = self.t
+            if v.hp <= 1e-9:
+                self._credit(o, v, "bleed")
+        self.emit("chomp", x=x, y=y, n=round(hp0 - max(0.0, v.hp)))
 
     def draggers(self, c):
         """K1: the chonks up c's drag chain (c's dragger, its dragger, ...), as pids. A drag of any of them by c would
@@ -2259,9 +2825,7 @@ class Game(BaseGame):
         elif isinstance(cargo, dict):
             self._buff(o, cargo["kind"])
         elif isinstance(cargo, str) and cargo in self.chonks:
-            v = self.chonks[cargo]
-            if not self._bleed(h, o, v):  # the drag's last stretch bleeds too; bled out: nothing to drop or chomp
-                return
+            v = self.chonks[cargo]  # step 12: all the damage was at the catch; the drop is silent
             v.dragged_by = None
             # drop them right in front of the thrower
             a = math.atan2(v.y - o.y, v.x - o.x) if (v.x, v.y) != (o.x, o.y) else 0.0
@@ -2269,32 +2833,13 @@ class Game(BaseGame):
             # a drag ends where its thrower stands (River brief): on the thrower's surface, so a thrower in the water
             # drags you into the water; never inside the fountain, a Wall or a stall (HC3)
             self._put_down(v, surface_at(o.x))
-            if v.alive and v.team != o.team and v.shield <= 0:  # C12: no chomp on a shielded chonk
-                self.emit("chomp", x=v.x, y=v.y)
-                self._damage(o, v, CHOMP_DMG, how="chomp")
-
-    def _bleed(self, h, o, v):
-        """Bloodletter (balance brief D5, K6): enemy v, dragged by o's hook h from where it is to the hook, loses per_100
-        HP per 100 u of this tick's distance, flat (no armor, no damage stat), at most `cap` a drag (h["bled"]); never a
-        teammate (a rescue) or a shielded chonk. A bleed death is o's kill through _credit ("bled out"). False if v died."""
-        bl = o.mods.get("bloodletter")
-        if not bl or v.team == o.team or not v.alive or v.shield > 0:
-            return v.alive
-        left = bl["cap"] - h.get("bled", 0.0)
-        if left <= 0:
-            return True
-        dmg = min(left, bl["per_100"] * dist(v.x, v.y, h["x"], h["y"]) / 100.0)
-        h["bled"] = h.get("bled", 0.0) + dmg
-        v.hp -= dmg
-        if v.hp <= 1e-9:
-            self._credit(o, v, "bleed")
-            return False
-        return True
 
     def _damage(self, att, v, raw, how="hook", assist=None):
         """`raw` before upgrades and armor; a headshot kills outright (ignores health and armor)."""
         if not v.alive or v.shield > 0:  # C12: one guard, so every damage source respects the spawn shield
             return
+        if att.team != v.team:
+            v.harm_t = self.t  # step 13: any enemy damage opens the deny window (hit_t stays the hook-only stamp)
         v.hp = 0 if how == "headshot" else v.hp - self.hit_damage(raw, att, v)
         if v.hp <= 1e-9:
             self._credit(att, v, how, assist)
@@ -2317,8 +2862,9 @@ class Game(BaseGame):
         v.kx = v.ky = v.mx = v.my = 0.0
         if att.team == v.team:
             v.team_killed += 1
-            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how, tk=1,
-                      tip=f"Killed by your teammate {att.name}")
+            tip = (f"Denied by {att.name}: an enemy had just hit you and you were nearly dead, so they get no gold for you."
+                   if how == "deny" else f"Killed by your teammate {att.name}")
+            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how, tk=1, tip=tip)
             return
         att.kills += 1
         att.level = min(MAX_CHONK, att.level + 1)
@@ -2345,13 +2891,15 @@ class Game(BaseGame):
     def death_tip(att, v, how):
         """One line for the victim: the killer's top two bought stats, plus a counter when one applies."""
         if how == "headshot":  # step 7 brief: the tip names the counter
-            return f"Headshot by {att.name}: Stay near a teammate who can save you."
+            return f"Headshot by {att.name}: Stay near a teammate who can save you (a save stops the pull, not the damage)."
         if how == "bleed":  # balance brief D5: the counter is Health
             return f"Bled out by {att.name}: Health outlasts the Bloodletter"
         if how == "mine":  # inventory brief: the death tip names the counter
             return f"Mine by {att.name}: Mines hide in the fog: a Flare shows them, a hook disarms them."
         if how == "chomp":
             how = v.last_hook
+        if v.last_dbl and how in ("hook", "far"):  # step 12 brief: one double-snack catch can kill: the tip names it
+            return f"Double-snack catch by {att.name}: the snack doubles the hook; hook the snacks first"
         top = sorted((s for s in SHOP_STATS if att.up[s]), key=lambda s: -att.up[s])[:2]
         line = f"{att.name}: " + (", ".join(f"{STAT_LABELS[s]} {att.up[s]}" for s in top) if top else "no upgrades")
         if v.last_d > v.hook_range:
@@ -2672,9 +3220,13 @@ class Game(BaseGame):
             return
         sn = min(self.snacks, key=lambda q: dist(c.x, c.y, q["x"], q["y"])) if self.snacks else None
         if sn and self.rng.random() < 0.3 and dist(c.x, c.y, sn["x"], sn["y"]) < c.hook_range:
-            c.ax, c.ay = sn["x"], sn["y"] + SNACK_SPEED * dist(c.x, c.y, sn["x"], sn["y"]) / c.hook_speed  # lead it
+            if ai.get("snk") is not sn:  # aim error: once per throw decision at this snack, never re-drawn per tick
+                ai["snk"], ai["snk_e"] = sn, self.rng.uniform(-BOT_SNACK_ERR, BOT_SNACK_ERR)
+            c.ax = sn["x"]
+            c.ay = sn["y"] + SNACK_SPEED * dist(c.x, c.y, sn["x"], sn["y"]) / c.hook_speed + ai["snk_e"]  # lead it
             if c.cd <= 0 and self.rng.random() < 0.05:
                 c.want_hook = True
+                ai["snk"] = None  # the next try at it draws a new error, like a player's next throw
             return
         if not enemies:
             if self._bot_rescue(c):
@@ -3025,7 +3577,9 @@ class Game(BaseGame):
                     pts.append(p)
             if len(pts) < 2:
                 pts.append(pts[0])
-            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {})
+            walk = h.get("walk") or [(o.x, o.y)]  # (hw: as _hand, on the rounded points the client gets)
+            hw = len(pts) > 2 and self._hand(h, o) and (len(walk) >= 2 or pts[0] != (round(walk[0][0]), round(walk[0][1])))
+            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {}, hw)
         if me is not None and o.team != me.team:
             key = (me.team, me.alive)
             if key not in c[3]:
@@ -3037,6 +3591,11 @@ class Game(BaseGame):
                 row["bg"] = bg
         elif c[2]:
             row["b"] = c[2]
+        rb = row.get("b")
+        # art review round 2: the chain's first point is the hand's (no SMOOTH_GAP there), not a bounce; a fog-cut row
+        # (an enemy's view) too while it keeps link 0 and that point (CTO: the enemy placing the Wall sees what is cut)
+        if c[4] and rb and (rb is c[2] or (not row.get("bg") or row["bg"][0] != 0) and tuple(rb[:2]) == c[1][1]):
+            row["hw"] = 1
         return row
 
     def _fog_cut(self, me, pts):

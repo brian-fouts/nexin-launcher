@@ -25,17 +25,17 @@
 #   cbefe4153c85be955a1eb46525ceb8df4a91282a5098fdd97d78422ec2d51a01  characters/bodies/fang-drag-soldier.glb
 #   ff34c3d3ef618801cb26cd82412e87b045058c6f3069c97614c38e1afce1b27d  characters/bodies/fang-drag-stag.glb
 #   08e5c001ba89b5f5d58e87e5c9cb2153d30b0e0497ac49289dffee8d1462cb13  characters/bodies/fang-drag-worker.glb
-#   2816f8f3cbf0157635401283ed1821ba958ac36ef15a723a79f2909a54ecdaa7  characters/fang-soldier.glb
-#   828bebaedcbcc1aebe625cf63a207a16bc974e82d60506f0e4a0ac247ef5ea4b  characters/fang-worker-girl.glb
-#   35c0848ac344df9901f62d57b547d4ffa6aaefa1050edb49e3b41de7d71f6497  characters/fang-worker.glb
+#   ec2b7cca739cee596fc0b862609ebd65832a3dc34c890e4a8c34cf0db41dcdfe  characters/fang-soldier.glb
+#   b3e22624ae68bca93531cc66a2427204e0e63cc87cde043fad65ea6e99c1df50  characters/fang-worker-girl.glb
+#   1b0471f466874368420b51cf2c833fc640cc28f2be2d8b81d69453f5e096164e  characters/fang-worker.glb
 #   a9b09e9df7d90d82b195b7ae0dbb7a33f016d6562d1955502a9cd93983f17fcb  characters/game/archer.glb
 #   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
-#   8c0796fb8f1c16e7d7cec96bfb8c7003d009b233284c6c5300594e719926de10  characters/game/fang-hero.glb
-#   4372b2f55e41da7d60132638daa2c2003cecf1b15d6e830de9fad087641fabaf  characters/game/fang-soldier.glb
+#   be91697687e68b921c9c8ac8457a79e59b2ba3c36b7a3d66f5732ad9a1fd45a4  characters/game/fang-hero.glb
+#   e9d9d02008b235884db4e54dbbd5ca9ed89924cc5d168a3970fcca67ee40bec1  characters/game/fang-soldier.glb
 #   5cce8a2b029603265d3291283bd13ebf0b35e9d44fc45559d1e2ce2c9860252a  characters/game/fang-vampire-s3.glb
-#   6f8a5025638586e6a8a051a22a1c9d543525712081eaf4404c98024b521d0682  characters/game/fang-vampire.glb
-#   dfcc227685996805a32d8b70de2e4882fbd12167f7d962524ffdc987e28449af  characters/game/fang-worker-girl.glb
-#   36c8145f2acdbcfe051305f874008d856a52e575a8075eed968b835b2054daab  characters/game/fang-worker.glb
+#   8e800ff7887bf60704f68239a1d6f1c6dd9b18eda1a52c71c2ed09b594a88de6  characters/game/fang-vampire.glb
+#   8ce993f98fde1f4f298ca5c4415d26ae57c37d9beb6703a28245793c6122dad3  characters/game/fang-worker-girl.glb
+#   729b68b8842fb9954840858ef61de69bf989966ea47594e8cc7c50389f056de7  characters/game/fang-worker.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
 #   ddc71e8541d7a7d3690dcef4995a9b7a42df916087c8df7816428a7631671af4  characters/game/ganfaul.glb
@@ -50,8 +50,8 @@
 #   db98f10e172d612b91168b32c1ed46ea79460db42773688aa723bf3918ebe0f5  characters/game/nightshade.glb
 #   be57139508c06724c1cc37b1c3804cf8dcf0a79738901161ec9327d0774c4f84  characters/game/ninja.glb
 #   30b5d48096ae7d662b4fb57bc160dc8a6b582647ade75ae56027cea9d09f459a  characters/game/pirate.glb
-#   138c842b1d0be7eef4305cef34628001addf8aca12052166ad227e96f5788cd1  characters/game/red-deer-hind.glb
-#   d284c7e5fb1c34657b33819acda4767fbbcf0db67bb139fef5a0655935393621  characters/game/red-deer.glb
+#   415a1be3773841dbbb4bcc1dd1045e8dca5268b2392054c03121fa231f8cf103  characters/game/red-deer-hind.glb
+#   6aa83b89973d3036391ab456c0490763c494ede988816dcdf70263e09038a796  characters/game/red-deer.glb
 #   05519c93b96f2827d3aae99bb53da01f7258d4bc2c21f2e02c8dfd2a33f93eb6  characters/game/swordsman.glb
 #   3a9691006fb59300f05b904fca4ba7bbe7d4637b919646af30482265626666e5  characters/game/troll.glb
 #   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
@@ -67,4 +67,4 @@
 #   9f4356773eae3dcbffc19005172cf772fa2af7a26133340b17d28de057b3c369  textures/flintlock/quarry/rock_ground_diff_512.jpg
 #   d325af294129768aa6115fbaa706b51daadb52d54b57b7f0fa9f1e950b04413a  textures/flintlock/quarry/rocks_ground_01_diff.jpg
 #   2243ef1fda7b39c40358faffad1bd60ff6ed00c02c04de9b14f8d03772bfed62  textures/flintlock/quarry/rocks_ground_01_nor_gl.jpg
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:3b74bd4c1b6efa8e2d51f35b4996363044327a65032c3e98632eaae6972906bd
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:7b1fdf2005e5b1f3a6a82eaaef04e1892d4c576282b952afed1f6f4fdf0ef992

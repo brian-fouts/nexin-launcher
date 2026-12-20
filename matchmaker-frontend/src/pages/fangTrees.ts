@@ -340,7 +340,30 @@ export function hullOf(pieces: Piece[]): Piece {
 
 export type TreeSpot = { kind: TreeKind; x: number; y: number; z: number; scale: number; rot: number; far?: boolean }
 
+/** cto FB1: full (near) trees only inside the camera's view and within NEAR_M of it; the far quads only in the view;
+ *  a tree outside the view (+ VIEW_PAD_M round its bounds) is not drawn at all. NEAR_M stays FAR_LOD_M: at 35 m the
+ *  trees at the top of the game's view turned into their far quads (a bright unshaded birch trunk on the bench's
+ *  screenshot), and the view test alone brings the bench camera's trees to ~22k triangles (budget 60k). */
+export const NEAR_M = FAR_LOD_M
+export const VIEW_PAD_M = 3
+const FRUSTUM = new THREE.Frustum(), VIEW_PM = new THREE.Matrix4(), BOUND = new THREE.Sphere()
+
+/** The camera's view volume, or null for a stand-in without projection (tests, a camera-less relayout). */
+export function viewOf(camera: THREE.Camera | null, out = FRUSTUM): THREE.Frustum | null {
+  if (!camera || !(camera as THREE.PerspectiveCamera).isCamera) return null
+  camera.updateMatrixWorld()
+  return out.setFromProjectionMatrix(VIEW_PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+}
+
+/** Is a tree of kit bounds `b` (kit space, scale 1) at spot `t` inside `view`, padded by VIEW_PAD_M? */
+export function treeInView(view: THREE.Frustum, b: THREE.Sphere, t: TreeSpot): boolean {
+  BOUND.center.set(t.x, t.y + b.center.y * t.scale, t.z)
+  BOUND.radius = (b.radius + Math.hypot(b.center.x, b.center.z)) * t.scale + VIEW_PAD_M
+  return view.intersectsSphere(BOUND)
+}
+
 type TreeSet = {
+  bound: THREE.Sphere
   kind: TreeKind; trunk: THREE.InstancedMesh; leaves: THREE.InstancedMesh; far: THREE.InstancedMesh; spots: TreeSpot[]
   pieces: Piece[]; hull: Piece; fades: Fades; data: Uint8Array; tex: THREE.DataTexture; row: THREE.InstancedBufferAttribute
   active: Set<number>; mats: THREE.Material[]
@@ -348,7 +371,8 @@ type TreeSet = {
 
 /**
  * A stand of trees, instanced per kind: near trunk + near leaves + far quads. `update(camera)` moves each tree to the
- * near or far set by its distance (FAR_LOD_M); spots marked `far` always show the far version (side-by-side views).
+ * near or far set by its distance (`nearM`) and hides those outside its view (cto FB1); spots marked `far` always
+ * show the far version (side-by-side views).
  * With `focus` (your hero) the near trees' pieces in the canopy-cut capsule fade above TREE_KEEP_M (fangCutaway).
  * The cut lives in one R8 texture per kind, a row per tree and a texel per piece (`cutOf` reads it back).
  */
@@ -363,7 +387,8 @@ export class Forest {
   /** Pieces cut away (faded or fading out) this frame, for tests. */
   piecesCut = 0
 
-  constructor(kits: Record<TreeKind, TreeKit>, spots: TreeSpot[]) {
+  /** `nearM`: full trees within this of the camera (the game: NEAR_M; the Terrain page's free camera: FAR_LOD_M). */
+  constructor(kits: Record<TreeKind, TreeKit>, spots: TreeSpot[], private readonly nearM = FAR_LOD_M) {
     for (const kind of ['spruce', 'oak', 'birch'] as TreeKind[]) {
       const mine = spots.filter((s) => s.kind === kind)
       if (!mine.length) continue
@@ -388,7 +413,9 @@ export class Forest {
       const far = new THREE.InstancedMesh(k.far, k.farMat, mine.length)
       for (const m of [trunk, leaves, far]) { m.castShadow = true; m.receiveShadow = m !== far; m.frustumCulled = false; this.group.add(m) }
       // (the far version's crossed quads would shadow themselves black: its baked crown already carries the shade)
-      this.sets.push({ kind, trunk, leaves, far, spots: mine, pieces, hull: hullOf(pieces), fades: new Fades(TREE_PIECES * mine.length), data, tex, row, active: new Set(), mats })
+      const box = new THREE.Box3().setFromBufferAttribute(k.parts.trunk.attributes.position as THREE.BufferAttribute)
+        .union(new THREE.Box3().setFromBufferAttribute(k.parts.leaves.attributes.position as THREE.BufferAttribute))
+      this.sets.push({ bound: box.getBoundingSphere(new THREE.Sphere()), kind, trunk, leaves, far, spots: mine, pieces, hull: hullOf(pieces), fades: new Fades(TREE_PIECES * mine.length), data, tex, row, active: new Set(), mats })
     }
     this.relayout(null, null, 0) // not update(): its clock starts at the first frame (a fade never jumps a step)
   }
@@ -420,6 +447,7 @@ export class Forest {
     if (focus) this.lastFocus.copy(focus)
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3()
     const cam = camera?.position
+    const view = viewOf(camera) // FB1: what is outside the camera's view is not drawn
     this.cut = 0
     this.piecesCut = 0
     for (const set of this.sets) {
@@ -427,8 +455,9 @@ export class Forest {
       set.spots.forEach((t, i) => {
         q.setFromAxisAngle(UP, t.rot)
         m.compose(p.set(t.x, t.y, t.z), q, s.setScalar(t.scale))
-        const isFar = t.far || (cam ? Math.hypot(cam.x - t.x, cam.z - t.z) > FAR_LOD_M : false)
-        // far trees stand beyond the camera's reach (FAR_LOD_M from it): never between it and the hero
+        const seen = !view || treeInView(view, set.bound, t)
+        const isFar = t.far || (cam ? Math.hypot(cam.x - t.x, cam.z - t.z) > this.nearM : false)
+        // far trees stand beyond the camera's reach (nearM from it, more than the hero's distance): never between them
         const hull = !isFar && cam && focus ? pieceCyl(set.hull, t) : null
         const near = !!hull && capsuleHits(hull, focus!, cam!, CUT_R_M + CUT_HOLD_M) // grown: a held piece is retested
         if (near || set.active.has(i)) {
@@ -443,6 +472,7 @@ export class Forest {
           if (hid) { this.cut++; this.piecesCut += hid }
           if (still) set.active.delete(i); else set.active.add(i)
         }
+        if (!seen) return // FB1: not drawn (a fade under way still steps above; the pieces keep their state)
         if (isFar) set.far.setMatrixAt(f++, m)
         else { set.row.setX(n, i); set.trunk.setMatrixAt(n, m); set.leaves.setMatrixAt(n++, m) }
       })

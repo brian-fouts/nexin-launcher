@@ -5366,6 +5366,47 @@ push them straight out, so I left them for your call.
 - The leading edge is in the swing plane: edge first, never the flat.
 - The longer haft must not move the contact frame (FB15). If it does, CA6 applies.
 
+**Built (step 9, artist, 2026-12-19; branch work/fb-soldier-axe, not deployed).** Edits v51's own two files (body,
+skin, deltoid helpers and every non-axe clip byte-identical in value: checked channel by channel).
+- **Axe, made in code, 240 tris, one material/primitive (the soldier's atlas).** Haft 1.15 m, oval 3.2 x 3.8 cm, dark
+  ash with grain, leather wraps at both hands, iron knob and 16 cm langets. Two mirrored crescent bits: edge 0.52 m
+  along the haft, 0.57 m edge to edge, 1.5 cm thick at the neck tapering to the bevel and the edge, separate bevel
+  facets; a socket sleeve and a 7 cm top spike, no beard. The prop_axe bone now sits in the right fist (origin = fist
+  centre, +Y up the haft, +Z the front bit).
+- **Material (departs from §14's metalness ~0.8 and its dark iron, AD fix round 1):** a face turned from the sun gets
+  only the hemisphere light, which three.js applies to the diffuse part alone, so dark or metallic iron went flat black
+  in side views (a matte white axe reads only mid-grey there), so the iron is painted light. Now: head iron albedo ~(192-204, 194-206, 199-211) with
+  darker pitting near the socket, roughness 0.55, metalness 0.3; a bright ground edge band ~2 cm on each bit, albedo
+  ~(242-252), roughness 0.35, metalness 0.3; wood (96, 65, 42) roughness 0.75 metal 0; leather (72, 47, 31) roughness
+  0.8; langets and knob iron (150, 151, 156) roughness 0.55 metal 0.3. Painted into the atlas's free corner (u 0.55-0.97,
+  v 0.56-0.84); the normal map is flat under it (it held other normals).
+- **Grip and motion:** two-bone IK per frame from the clip's own arms (deltoid = halfway, as v51). idle_axe, the
+  new walk_axe (from walk_melee, so the sword keeps walk_melee), run_axe: port arms, head by the left shoulder, edges
+  front/back; the axe follows the chest's position and a damped share of its turn (25%, run 10%) with a 0.03 s lag
+  (run 0.015 s): 2.7-3.0 cm bounce against the chest. attack_axe: v51's swing path with the head shifted 0.2 m back up
+  the haft so both hands reach it; the left hand slides up to just above the right for the swing and back; the axe
+  rolls about its haft from 0.6 to 1.55 s so a bit leads (edge-on 0.88-1.00 at every frame over 5 m/s).
+- **Measured (full / game):** fists 0.0-0.4 cm off the haft every frame; axe head >= 30 cm from his head in the carry,
+  10.6 cm at the wind-up; >= 7.2 cm from his legs, >= 24 cm from his torso, >= 4.8 cm above the floor. Contact
+  1.23 s (unchanged: fangLogic's axe timing untouched). Shoulders gate passes with the existing excuses.
+- **Tris before -> after (game LOD):** body 3,309 -> 3,309; axe 184 -> 240; quiver 140 -> 84 (meshopt, game LOD only:
+  it pays for the axe); bow 130, string 6, arrow 30, pike 80, sword 64, scabbard 56 unchanged; total 3,999 -> 3,999.
+  Full: axe 184 -> 240, total 14,687 -> 14,743. File: game 943,620 -> 929,404 B (<= 932,112: joints as bytes, weights
+  as 16-bit, idle_axe keyed at 6/s, duplicate accessors merged), full 2,080,136 -> 1,534,048 B; 30 keys/s.
+- **Gates (scripts/art-pose.mjs, fang-soldier):** propGrip (both fists <= 2 cm off the haft, every frame of the four
+  axe clips), propClear (head >= 15 cm carry / 5 cm chop; torso, legs, floor >= 2 cm), propTravel on attack_axe
+  (contact 1.2-1.6 s). Fixtures: pose-axe-pass / pose-axe-one-hand (the v51 grip) / pose-axe-late, and
+  scripts/tests/test_art_axe.mjs (skinned: pass, v51 grip, head 14 cm, on the floor). v51's files fail the new gate.
+- Credits: none (made in code). Menagerie fang-soldier-axe review: "double-bladed battle axe", "holds it the right way".
+- **Fix round 1 (AD 2026-12-20, the chop flipped the axe for a frame at 0.53 s):** the right wrist was folded back
+  150-174 deg through the chop (the grip took v51's bit, the hand then twisted against the forearm), and the IK's
+  twist split wrapped at 180 deg (forearm 178 deg in one key at 0.567 s). Now: the chop leads with the other bit (the
+  axe is symmetric; the right wrist stays <= 96 deg, the carries 45-75), the elbow goes where the wrist bends least
+  (pulled toward the planned pole and last frame's elbow), the elbow's side turns about the shoulder-hand line at an
+  even rate, and the twist is unwrapped frame to frame. Every axe-clip joint now turns <= 25 deg a key (was 178).
+  New gate keyStep (scripts/art-pose.mjs): every soldier clip, every joint <= 30 deg between keys (v51's bow 34 and
+  sword 36 excused, the re-nocked arrow skipped); tests in scripts/tests/test_art_axe.mjs. Contact still 1.23 s.
+
 ### 12.5 Review plan (steps 4, 6, 8, 10; each reviewed in motion before its own deploy)
 
 Cost up front: each review is 3 views (side, front, game camera at 8 headings) x the clips listed. The held and drag
@@ -5411,6 +5452,328 @@ fault that shows from any one heading is a FAIL.
     recovery. Contact timing is unchanged.
 13. Budgets: axe <= 320 tris, soldier <= 4,000 tris. Vampire game LOD <= 5,000 tris and the S3 caps; clips <= 30
     keys/s. Both `art.lock` files are updated together. Credits are present for any CC0 piece.
+
+### 12.7 Owner feedback e0169739: the vampire feeds by biting the neck (art-director brief, 2026-12-20)
+
+Owner: "feeding should involve the vampire biting the human and drinking their blood. this is just pushing hands into
+the skull". From the side today, his face is in the top of the victim's head and one hand is on the skull. From the
+game camera his head merges with the victim's head: no neck, no bite, no blood. The 12.6 Feed items stay (30 s hold, slow
+uneven pulse, seamless loop, exact kneel and rise joins). This step changes **where** he drinks and **what the
+player sees**.
+
+Never gore still holds (1.2, README "Blood"). Allowed: a thin trickle and a small stain, in the two README blood colours
+only. Not allowed: spray, pools, open wounds, flesh, particles, glow, or cartoon red.
+
+**Scale and look (from the game camera, default zoom, every heading).** The two heads must read as **apart**, not as one blob.
+The vampire's head is on the victim's neck, beside the victim's head and below its jaw line. The victim's face is turned away from
+him, toward the ground. His shoulders and the bend of his back frame the bite. The red-black stain on the pale neck
+and collar is the one colour accent in the scene. At 1 m the stain is about 6-10 cm across, growing to
+12-18 cm, so it covers 4-8 px at default zoom: visible, never a splash.
+
+#### Artist (fang-vampire `feed-kneel`, `feed`, `feed-rise`; the victims' fed-on pose; blood source)
+
+1. **Victim head roll** (every human victim: worker, girl, soldier, hero). Add a lying "fed-on" pose on the
+   die end pose, or a 1-frame clip `fed-on`. Head and neck rolled 50-70 deg away from the vampire's side, chin toward the far
+   shoulder, the near side of the neck bare from jaw to collarbone (collar pulled open 3-5 cm if the clothing
+   covers it). Shoulders stay on the ground; only neck and head turn. Animals (hind, stag) keep today's pose: he bites
+   the throat from above. The roll eases in over the kneel (about 0.6 s, matched to his hand pushing the head)
+   and back out over the rise (or the body keeps it as the drained pose; the artist picks one, say which).
+2. **Mouth clamped on the side of the neck.** The snout sits on the bared side of the neck, midway between the jaw
+   and the collarbone, never on the skull, face or chest. Jaw visibly open about 10-15 deg and clamped (lips on skin,
+   the fangs hidden in the bite). His head is turned 30-45 deg to match the neck, so from above you see his cheek
+   and ear on the victim's neck, not the crown of his head on the victim's face.
+3. **Hands.** The near hand pins the victim's near shoulder (palm flat, fingers spread over the collarbone). The far hand
+   pushes the victim's head aside (palm on the temple or jaw, fingers in the hair), holding the roll open. Neither
+   hand touches the top of the skull. Hands stay planted through the loop (<= 1 cm slide). The pushing hand tightens
+   on each pull.
+4. **Gulping pulls (readable at heading 90 and 270).** Keep fix round 2's rhythm: two slow, deep pulls per loop, of
+   uneven depth (2.2-3.3 s loop). Per pull: shoulders and upper back lift 8-13 cm, the head pulls back 2-4 cm
+   with the mouth still latched (the neck stretches, the jaw stays on), and the throat swallows (a small jaw or
+   neck pump, 1-2 cm, timed just after the lift). A slower ease back follows. The mouth leaves the neck by no more than 1 cm.
+5. **Joins and rise (same constraints as before):** `feed-kneel`'s last frame = `feed`'s first, and `feed`'s last
+   = `feed-rise`'s first (per joint <= 5 deg, root <= 3 cm). The loop seam per joint <= 2 deg, root <= 1 cm. The
+   kneel stays at about 1.1 s and the rise at about 1.05 s, from the crouch to idle's first frame, with no spring. Toes stay at or above
+   0 cm in every frame. Knees stay planted (<= 2 cm).
+6. **Blood source (art, not code):** a small stain texture for the neck, in two stages or an alpha ramp: fresh
+   `#6e0f12` at the bite and dried `#3e0a0c` at the edges, roughness 0.35 wet and 0.6 dried, no emission. It has a thin
+   trickle (5-8 mm wide, 6-12 cm long) running down the neck toward the collar and ground, plus a collar
+   stain. Use either a decal mesh (<= 40 tris, a quad strip on the neck, skinned to the neck bone) or a mask channel on the
+   victims' texture. The artist picks one and says which, so game-dev knows what to drive. CC0 only (painted, or
+   ambientCG / Poly Haven), with credits.
+7. Also fix the leftover side-only lifts from the round-3 review. These are visible only from the side, so they rank lowest:
+   - the villager man's boots rise about 30 cm for one frame of the let-go (12.3 s in my take);
+   - the girl's skirt end lifts about 30 cm with her head down at let-go and re-grab (about 0.2 s).
+   If the cause is code (the blend), hand it to game-dev in the report.
+
+#### Game-dev (Menagerie + game)
+
+1. **Menagerie:** while `feed` plays, the lying victim takes the fed-on pose (eases in with the kneel, out with
+   the rise or kept). The blood grows from nothing at the bite to full over 8-12 s of feeding (a trickle that lengthens,
+   a stain that spreads). It holds at full while he keeps feeding. On the rise it stays, and dries to `#3e0a0c` over
+   about 5 s. Drag body / cover from a fed body keeps the stain.
+2. The feed contact (`contactOf`, `AHEAD.feed`) targets the **side of the neck** of the rolled pose. It no longer targets the
+   head. Re-measure per victim so the snout lands within 2 cm of the neck point at every pull.
+3. **In the game:** the same fed-on pose and growing stain play when a vampire feeds on a body. Growth is tied to the
+   feed's progress (full at the end of one feed), and it is the same stain the drained body keeps afterwards
+   (8.4: one small dark stain under the neck, <= 0.5 m, no pool). A hidden body still leaves nothing.
+4. Tests: per victim, the snout-to-neck distance over the loop; stain scale 0 at feed start and full at the growth time;
+   colours from the README pair only.
+
+#### Done means (I check these on my recordings: side + game camera at headings 0/90/180/270, man and girl)
+
+1. From the game camera at every heading, his mouth is on a bared side of the neck, and the victim's head is turned away.
+   The two heads read as separate shapes. It never looks like hands or a face pressed into the skull.
+2. From the game camera the blood is visible: a dark red trickle and stain on the neck and collar, starting from
+   nothing and growing during the feed. It is never a pool, spray, bright red or glowing.
+3. One hand pins the shoulder and the other holds the head aside, in every frame. Neither is on the top of the head.
+4. The pulls read as drinking from headings 90 and 270: the back lifts, the head tugs back latched, the throat
+   swallows. Two uneven pulls per loop, a 30 s hold with no visible seam.
+5. Kneel -> feed -> rise joins: no pop, no spring, the rise is about 1 s, toes at or above the ground, knees planted.
+6. Drag -> feed, feed -> rake and feed -> Stand still still work. The fed body keeps the stain when dragged or covered.
+7. Side view: no boot or skirt lift at let-go or re-grab (man and girl).
+8. Credits for the stain texture. Budgets as 12.6 item 13.
+
+Review: same method as 12.5 (local build, side + game camera at 4 headings, feed held 30 s, joins as A-then-B takes,
+both man and girl). The owner sees it in the Menagerie after the deploy.
+
+**Built (artist, 2026-12-20, work/fb-vampire-bite; local build).**
+- `fang-vampire` `feed` (both LODs): the bite. His head sits 10 cm to his left and turns 30° so from above you see his
+  cheek and ear; the snout is held on the bite point at clip (0.061, 0.189, 0.705) m (moves 0.8 cm at most). Left hand
+  pins the near shoulder, right hand on the temple pushing the head aside (hands slide 0.0 cm; the right hand tightens
+  18° on each pull). Two uneven pulls per loop (tops at 0.75 and 2.25 s): shoulders lift 8 cm, head tugs back about
+  the latched snout, a swallow pump (neck/head 6°) 0.15 s after each top. Knees planted (0.2 cm), seam 0.06°,
+  kneel->feed 0.0°, feed->rise 0.1°, toes >= 1.1 cm.
+- No jaw bone or mouth morph on the vampire: the 10-15° jaw opening can't be shown without a rig edit (later step).
+- Victims (`fang-worker`, `fang-worker-girl`, `fang-soldier`, `fang-hero`, both LODs): a new clip `fed-on`, Neck and
+  Head rotations only, the die end with the head rolled 60° away (neck 40 %, head 60 %), chin to the far shoulder,
+  the victim's left side of the neck bared. Collar not opened (no mesh edit; the strip runs over it). Deer unchanged
+  (bitten at the throat from above).
+- Stain: `public/art-textures/fang/bite_stain.png` (both frontends; painted in code, Nexin's own, credits added),
+  128 x 256 px over 0.08 x 0.28 m. RGB = fresh #6e0f12 at the bite to dried #3e0a0c at the edges, a thin trickle and a
+  collar stain. A = reveal order (bite first, trickle next, collar last; max 254). On the body the bite sits on the
+  up-facing side of the neck and the trickle runs to the collar and onto the chest, so it shows past his head.
+- Strip data: `fangBiteStain.json` (matchmaker `src/pages/`, arcade `src/art/`), per victim id (4 humans + `red-deer-hind`,
+  `red-deer`): `{ neck, bite, metresPerUnit, rows: 11, cols: 3, positions, normals }`, all in the `neck` bone's local
+  space (`mixamorig:Neck`; deer `RigNeck1_...`), shaped to the skin in the fed-on pose (full and game LODs share it).
+  40 tris; uv = (col / 2, row / 10) with flipY = false (glTF convention: row 0 = top of the image, 3 cm above the bite).
+
+**For game-dev (code):**
+- Layout: lay the victim across his front, feet to his left (his +X), head to his right, then move the body so the
+  `bite` point (Neck local -> world) lands on clip (0.061, 0.189, 0.704) m in the vampire's frame. The hero's bite is
+  ~11 cm higher (his die pose): lower the hero by the difference or accept it.
+- Play `fed-on` on the victim over its die end when the bite starts (ease in 0.6 s). Keep it as the drained pose
+  (no ease back out on his rise): the body keeps the roll.
+- Build the strip mesh from the JSON, parent it to the `neck` bone, material map = bite_stain.png (sRGB, nearest or
+  linear), `alphaTest = 1 - growth` (growth 0..1 over the feed; 1.0 shows nothing), roughness 0.35 while feeding
+  drifting to 0.6 as it dries, no emission, double-sided. It must survive the drain shader and the drag.
+- Boot/skirt lifts at let-go and re-grab (side view): not in any clip; most likely the code swap between the dragged
+  pose and the lying body. Please check there.
+- Menagerie clip list updated (`menagerieModelClips.json`).
+
+**Built (game-dev, 2026-12-20, work/fb-vampire-bite).**
+- Menagerie (`menagerieVictim.ts`): the body lies across his front, feet to his left, turned within +-30° (5° steps) so
+  the trickle runs away from him; moved so its bite point lands on the clip's bite point, lowered at most 3 cm when
+  it sits above. `fed-on` (neck and head only) eases in over the kneel's last 0.6 s (from the drink's start without a
+  kneel) and stays. The strip (`fangBodies.ts` `biteStain`/`setBite`) grows over BITE.growS = 10 s of drinking, holds,
+  dries over 5 s after he stops (roughness 0.35 -> 0.6, colour toward #3e0a0c by a uniform: no recompile); the body
+  keeps strip, roll and pallor through drag, drop and cover (a copy on the dragged pose, same material). The let-go /
+  re-grab lift was the grip raised over the ground after the pitch was solved: the pitch is now solved again (also the
+  live grab-float fix, work/fb-vampire-grab).
+- Game (`fangBite.ts`, `fangScene.ts`): the strip on each body's neck bone, grown while a feeding vampire is within
+  2.2 m (over one feed: 4 s human, 3 s deer), full when drained, then dried; kept as it lies and sinks; its program
+  warmed with the drain's. In the hands a drained body keeps its one stain (full, dried): one small instanced strip
+  per drag pose (`fangDrag.ts`), placed by `src/art/fangDragBite.json` (each pose's neck from the Menagerie fit,
+  re-baked by `WRITE_DRAG_BITE=1 ART_DIR=... vitest menagerieBite.test.ts`); the deer have no fit, so none.
+- Feeding on a body lying after a drag: it turns about its bite point onto the bite's layout (feet to his left, the
+  stain away from him) over the kneel and the head's roll, so his snout's goal never moves.
+- Open: the hero's bite point sits ~8 cm above the snout and the deer's 14-22 cm (with the artist); contact on the
+  real feed and fed-on clips is checked by the ART_DIR test in `menagerieBite.test.ts` once the staged GLBs are live.
+
+**Fix round 1 (art-director 2026-12-20; built by the artist, same branch).**
+- The bared side is now the outer one (away from him): `fed-on` rolls the victim's face toward him (60°, chin to the
+  near shoulder), and the bite sits on the up-and-outer side of the neck. The strip runs from the bite down the outer
+  side of the neck and over the collar and shoulder (`fangBiteStain.json` regenerated; same format).
+- New ground stain per human victim: `ground`, `groundDir`, `groundUp` in the JSON (Neck-local). `ground` is where the
+  blood running off the outer side reaches the ground, 9-14 cm out from the bite; `groundDir` points away from the body
+  along the ground. Texture `public/art-textures/fang/bite_ground.png` (both frontends, Nexin's own, credited): a
+  0.15 x 0.15 m quad lying flat (normal `groundUp`), v along `groundDir`, the drip landing at (0.075, 0.045) m, so the
+  quad centre = `ground` + 0.03 m along `groundDir`. Same alpha-test growth as the strip; the stain stays <= 8 cm.
+- His near (left) shoulder dropped 3 cm more than the right (a 6° lean of the upper back); the head stays on the body
+  side of the bite. With his head on the victim's-head side (tried), his head covers the victim's head from 180 and the
+  heads merge, so that was dropped. Snout point now clip (0.061, 0.189, 0.704) m (it moves <= 0.7 cm; head 4.5 cm).
+- What shows, from the game camera: 90 and 180 see the bite and the trickle; 270 sees the trickle and drops on the
+  ground beside his head; 0 still sees only his back and right arm (the neck and the ground beside it are under him).
+  Making 0 show blood needs the victim turned (e.g. the neck reaching out past his right shoulder): that is
+  placement, game-dev's call.
+- Bite height (game-dev's gap: hero ~8 cm, deer 14-22 cm above the snout): every victim's bite point now sits within
+  2 cm of his snout over the whole drink (worst 1.4 cm; ART_DIR test in `menagerieBite.test.ts` passes), using at most
+  ~2.5 cm of the code's 3 cm lowering. How: the man's bite sits a little further down the outer side (near the jaw);
+  the girl, hero, hind and stag bow the neck toward the ground in `fed-on` (neck 15-25 deg, the head tipped back
+  15-70 deg so it rests on the ground rather than in it); the deer now have a `fed-on` clip too (neck + head only,
+  like the humans) and their bite is the throat near the head (up to 50 cm from the neck bone on the stag). The
+  soldier is unchanged.
+- Stain hugs the skin (art-director: a dark disc proud of the girl's shoulder after the let-go): the strip is rigid on
+  the neck bone, so it now stops where the skin stops being carried by the neck (8-11 cm on the humans, the bite
+  always); rows past that collapse to nothing. The collar and the ground below are the ground stain's job.
+
+**Built (game-dev, 2026-12-20, work/fb-vampire-bite).**
+- Ground stain drawn (Menagerie and match, shared `biteGround` / `placeGround` in fangBodies.ts): one 15 cm quad flat on
+  the ground at `ground` + 3 cm along `groundDir` (flattened), laid once on the drink's first frame (in the match, the
+  first frame the bite shows) and left there; grown and dried with the strip (same material program). In the Menagerie
+  it stays where the drink was through the drag and the let-go until a fresh body; in the match it is a child of the
+  body (it goes under a hide with it). No allocation.
+- From the game camera on the pinned art (`menagerieBiteSeen.test.ts`): the man's shows from 180 (in front); from 000
+  and 270 he covers it. The girl's own body covers hers from every heading: her `ground` point lies under her
+  shoulder. That's the artist's data to move.
+- Heading 000: no body yaw about the bite point shows the bite (every 30 deg measured): accepted as an art limit.
+- The bite layout's lowering (up to 3 cm) now eases back out over 0.6 s after the drink (rise, end, or a grab).
+- Ground stain moved (artist, 2026-12-20; re-aimed on main's art after the merge): every human's `ground` lies 19 cm
+  out from the bite on the open side, away from him (off the old out direction: man -15 deg, girl 0, soldier 45, hero
+  15). fedon now ignores the soldier's weapons (prop_ bones, hidden in the game): they had set his ground ~13 cm low.
+  Seen share from the game camera (`menagerieBiteSeen.test.ts`, all four humans) man / girl / soldier / hero:
+  game-180 0.89 / 1.00 / 0.67 / 0.83; game-090 0.89 / 1.00 / 0.67 / 1.00; game-270 0 / 0 / 0 / 0.56 (his body over
+  it); game-000 his back. The repin keeps the branch's vampire feed (snout within 1.4 cm): main's had the older feed.
+- Strip on the skin (game-dev: the hero's third column ~21 cm off the rest, his strip ~11 cm off his neck in the
+  match): a side column whose ray misses the skin now narrows toward the middle instead of dropping to the ground.
+  `fangBiteStainSkin.test.ts` (ART_DIR) checks every point of every victim's strip within 3 cm of his skin as he lies
+  fed on: all 0.3 cm.
+
+**Fix round (art-director FAIL at 45dc6619; game-dev, work/fb-vampire-bite).**
+- The man floating at the grab and the let-go (a stiff plank on his boots, his hips up): his drag fit was a plank
+  (hips 28 cm off), because his raised arms tipped the hips' solve. `fitDragPose` now tries its guesses in turn until
+  one fits (rms <= 8 cm): whole body, then the trunk alone (arms out of the hips' solve), then both dropped onto the
+  dragged pose's floor. The man now fits by the trunk (4.7 cm); the girl and soldier are unchanged. While the grab
+  blends him over, his boots stay out of the ground (a sunk boot lifted him 2-3 cm) and his head goes down with his
+  hips. Test: `menagerieGrabFold` after a full 12 s feed on the pinned art (his hips at the hand-over 1.7 cm, was 9).
+- The red shard 1 m over the hero during the grab and drag: his drag fit was wrong too (hips 71 cm off: laid out flat
+  at the grip's height, he lay 80 cm over his bake), so his stain in the hands sat 12 cm over the grip. Fitted on the
+  dropped guess (3.5 cm), his neck hangs 69 cm under the grip; `fangDragBite.json` regenerated. Tests: every fit's
+  bones within 15 cm (`menagerieDragFitBake`); every human's stain on its skin (median <= 15 cm) and under the grip
+  through the feed, grab, drag and let-go (`menagerieBiteHeld`, ART_DIR); the match's strips under the grip (`fangDrag`).
+- The pool turned pale pink from heading 90 (it caught the light): it is now unlit (MeshBasicMaterial, same growth and
+  drying) and blended over the texture's graded alpha (a soft edge), and 0.27 m square (was 0.15; the drip offset is
+  unchanged). Dark red from 90 and 180 on the pinned art.
+
+**Fix round 2 (art-director FAIL at 4b449e7b: the held strip a thin red card; game-dev).**
+- Cause: the strip was rigid, on the neck bone lying and at the fitted neck on the dragged pose; it stood off the
+  body where the shoulders or the bake's neck moved away from it (a fin over the man's shoulder, a tongue under the
+  hero's collar; his outer column also lay 11 cm off his neck lying, in the artist's data).
+- Menagerie: the strip now rides the skin. At load it is laid on the skinned skin as it is fed on (3 mm out), each
+  point then carried by the bones of its face's nearest vertex every frame (`skinOn` / `followSkin`, no allocation).
+  On the dragged pose, it is taken as the skin carries it in the fitted pose, then laid on the pose's mesh
+  (`hugSurface` in fangBodies.ts: the whole strip slid on first, then each point onto a face turned its way).
+- Match: `fangDragBite.json` now holds that held strip's points and normals per pose (not a matrix), the Menagerie's
+  exactly. The match's lying strip is unchanged (rigid on the neck): the hero's outer column there still lies off
+  his neck until the artist's data moves.
+- Tests: `menagerieBiteHeld` (ART_DIR), every point of every human's strip within 2.5 cm of its skin, lying, through
+  the grab, in his hands and let go (worst now 1.8 cm, in the grab blend; 3 mm held); the held strip 0.6-1.6x its
+  lying size. Synthetic: the strip stays on the skin with the shoulders raised; hugSurface on a ball.
+
+**Fix round 3 (live check of 25e7d34b: grab snap and the girl's let-go colour; game-dev).**
+- Grab snap: the body never moved. Probed on the page, every bone of the lying body holds still from the Drag body
+  press until his hands reach it. It was the view: at the press he was handed his new heading whole and turned
+  ~55 degrees in ~0.25 s, and the game camera, locked behind him, swung the world with him. Now the shuffle eases his
+  heading over the shuffle at 1.5 rad/s on average (`menagerieBodyMoves`, up to 2 s): under half a degree in the
+  first frame, then smoothstep.
+- Girl's colour: measured on the page, the drained value stays at 1 on every shown material through the let-go, for
+  every victim. The warm face and red-brown "hair" are her own drained look: beige skin and the red-brown headscarf
+  keep about 16% of their colour. The dragged bake's head hides her face, so it shows only when the skinned body
+  takes over (the bake's head reads darker), until the let-go blend turns her head away. If she should read greyer,
+  that is a drained-look or bake change for the art-director and the artist, not this code.
+- Tests: `menagerieGrabSnap` (ART_DIR, all 6 victims): Feed 12 s, Stand still, Drag body, Stand still; no bone moves
+  2 cm or 2 degrees in the grab's first 0.1 s; every shown material drained at 1 the whole way. `menagerieStep6`:
+  the shuffle's turn, no snap.
+
+### 12.8 Owner feedback: "the swing is awful" (fang-soldier-axe `attack_axe`; art-director brief, 2026-12-20)
+
+Owner: "the grasp looks good. the axe looks good. the swing is awful". Keep the axe model, its grip (propGrip) and the
+carry clips (`idle_axe`, `walk_axe`, `run_axe`) as they are. Redo only `attack_axe`. Same pin: the axe-head steel fix
+below (owner item 13bef1b6 stays open until the head reads grey steel in shade).
+
+**Why it reads awful (live, filmed 2026-12-20, side + game camera at 0/90/180/270, 15 fps).**
+1. Stance pops. 0.00 -> 0.07 s: the feet jump from the idle stance to a wide lunge in one frame, and the axe jumps from
+   port arms to horizontal behind him. 2.07 -> 2.13 s: the feet snap back together. Nobody steps.
+2. Only the arms move. From 0.07 to 2.00 s the legs, hips and torso are frozen in that lunge, upright and square. No
+   weight shift, no hip turn, no bend at contact, no sink. The axe swings around a statue.
+3. The wind-up dawdles. 0.07-1.07 s is one slow, even lift (1 s, no acceleration), then nothing at the top.
+4. The drive is a jump, not a swing. 1.13 -> 1.20 s the axe goes from straight overhead to horizontal in front in one
+   frame, ground by 1.27. No visible acceleration, no in-between the eye can follow.
+5. No weight on impact. The head reaches the ground and simply parks there (1.33-1.73 s), then the arms play the swing
+   backwards to the carry. No follow-through, no bite, no recovery effort.
+6. From the game camera the chop is a straight overhead line in the camera's own line of sight: at 000 and 180 the
+   axe barely changes on screen (a short vertical flick), so the strike is near invisible at two of four headings.
+7. The head goes pure black in side light at 0-0.2 s and 1.9-2.0 s (the steel item below).
+
+**The new chop: a soldier's two-handed war-axe cut, diagonal.** 2.0 s, contact at 1.23 s exactly (fangLogic and the
+server are untouched; if contact moves, the step fails). The cut runs from high over the right shoulder down and
+across to the ground in front of and just left of the front foot (right shoulder -> left knee line, ~30-40 deg off
+vertical), so from above the head sweeps a visible arc across the screen at every heading.
+
+| Key | Time (s) | Pose |
+|---|---|---|
+| K0 carry | 0.00 | Exactly the `idle_axe` pose (same feet, same axe). No pop from idle or from walk into the clip. |
+| K1 step + gather | 0.00-0.30 | Left foot lifts and steps forward 35-45 cm and a little left, planted by 0.30 (heel then toe, no slide). Axe comes off port arms up across the chest toward the right shoulder; the left hand slides up the haft (below). Knees soften 3-5 cm. |
+| K2 load | 0.30-0.78 | Axe rises over the right shoulder, head up and behind his head: the owner's screenshot pose, reached at ~0.75. Shoulders turned right 30-40 deg, hips 15-20 deg (shoulders past the hips: the coil). ~60% of the weight on the back (right) foot, chest lifted, spine arched back 5-10 deg. Fast out of K1, easing into the top. |
+| K3 hang | 0.78-0.95 | The top. Axe head moves <= 4 cm; a slight extra rise and a held breath. This pause is the anticipation; keep it. |
+| K4 drive | 0.95-1.23 | Hips fire first (0.95): turn left and push the weight onto the front foot. Shoulders follow ~0.08-0.10 s later (~1.04), arms and axe last. Pelvis drops 8-12 cm, spine flexes forward 25-35 deg, head (his) stays on the target. The left hand slides down to the right by ~1.12. The axe head starts slow and is fastest in the last 0.10 s: >= 9 keys in the drive, rotation per key rising steadily, never above 30 deg a key. |
+| K5 contact | 1.23 | Axe head at knee height down to the ground, 0.9-1.1 m in front of the pelvis, left of the front foot; haft 20-35 deg below horizontal; both hands together at the butt, arms nearly straight; weight ~75% on the front foot, front knee bent over the toes. Leading edge first (the existing roll). |
+| K6 follow-through | 1.23-1.50 | The axe keeps going, slowing, low past the target to beside/behind the left foot (propClear: >= 2 cm from floor and legs). The body keeps sinking 2-4 cm and folding forward, shoulders keep turning ~10 deg: the weight of the head pulls him. A small settle at the end (head bounces 2-4 cm, 1.35-1.50) as if it bit into something. Deceleration over >= 0.2 s, never a dead stop at contact. |
+| K7 recover | 1.50-2.00 | Effortful: hips and chest rise first, the axe lags ~0.10 s behind and is hauled up in front of the body (not back over the shoulder, not the swing reversed), the left hand slides back up to its third. The front foot steps back to the idle stance (lift, plant by ~1.85, no slide). Ease into K0 at 2.00 so the loop/next clip joins with no pop. |
+
+**Hand slide on the haft.** Right hand stays at the butt above the knob the whole clip. The left hand goes:
+idle third -> slides up toward the head during K1-K2 (to ~60% of the haft, ~0.55 m from the right hand) -> stays there
+through K3 -> slides down to touch the right hand during K4 (done by ~1.12, before the fastest part) -> stays at
+the butt through contact and K6 -> slides back to the third during K7. Both palms on the haft every frame (propGrip
+<= 2 cm, unchanged), the slide continuous, no jumps.
+
+**Body drive and secondary motion.** Hips lead the shoulders by 0.08-0.10 s in both the load and the drive. The root
+(pelvis) moves: back onto the right foot in K2, forward and down in K4-K6, back and up in K7. The off-side elbow,
+shoulders and spine bend and twist with it; the tunic and belt follow the hips. A planted foot never slides; feet
+move only in K1 and K7, as steps. A still body under a moving axe is a FAIL (natural secondary motion).
+
+**Gates (all existing, all must pass on the new clip).** keyStep: every soldier joint <= 30 deg between keys (30
+keys/s), no new excuses for `attack_axe`. propGrip, propClear (head >= 5 cm from his head/neck in the chop; torso,
+legs, floor >= 2 cm), propTravel (contact 1.2-1.6 s; target 1.23), the G5 shoulder volume gate. Report the measured
+contact time, the drive's per-key rotation (peak and where), pelvis drop, and the hip-to-shoulder lead.
+
+**Motion reference (human only).** A man splitting a log with a long axe and a felling cut at a trunk, mixed: the
+step-in, the coil, the drop of the whole body into the cut, the hands sliding together. Historical European long-axe
+/ Dane-axe drill and a heavy two-handed overhead cut in HEMA are the right weight. Mixamo human clips may be used as
+timing reference only if they are a human with a two-handed weapon; no beast bodies, and the result must still be
+our own keys on our own rig. Not a flashy spin, not a sword slash, not a one-arm chop.
+
+**Axe-head steel (owner 13bef1b6, same pin).** The live check found the head pure black from the side whenever its
+face points away from the sun: in idle, walk, and the chop at 0-0.2 s and 1.9-2.0 s. Metalness 0.3 still throws
+away too much of the diffuse that the hemisphere light feeds. Now: head iron metalness ~0.05 (and the same texels in
+the atlas's metal/rough map, if the factor is shared), roughness 0.45-0.55, albedo a lighter neutral steel grey
+~(200-215, 202-217, 208-222) with the darker pitting near the socket kept. Keep the bright ground edge band (it may
+stay a little brighter and smoother: albedo ~(242-252), roughness 0.3). Langets and knob: same metalness drop. Check
+it in the game's own lighting as well as the Menagerie.
+
+**Done means (judged from my strips/GIFs: side + game camera at 0/90/180/270, 15 fps, every frame around K4-K6).**
+1. No pop: 0.00 and 2.00 s match the idle pose; feet move only as steps (K1, K7), never jump or slide.
+2. The step-in reads: the front foot visibly steps forward before the load and back during the recovery.
+3. Wind-up reaches the owner's screenshot pose (axe high over the right shoulder, hands at the shoulder, head behind)
+   by ~0.75 s with the shoulders turned away; a visible hang at the top.
+4. Hips go first, then shoulders: in the side and 90/270 views the pelvis turns and shifts forward before the arms
+   come down.
+5. The drive has in-betweens: at least 4 frames at 15 fps between the top and contact where the axe is visibly on its
+   way, with the gap between frames growing (accelerating). No 90-deg jump in one frame.
+6. The body drops into the cut: at contact the torso is clearly bent forward and the head (his) lower than at the
+   top; the front knee is bent over the foot.
+7. Contact at 1.23 s (gate output), edge first, axe head in front and left of the front foot.
+8. Heavy follow-through: the axe carries past the target and slows over several frames; no parking on the ground;
+   the small settle is visible.
+9. Recovery is effortful and not the swing reversed: chest up first, axe hauled up in front, then port arms.
+10. From the game camera at all four headings the axe head sweeps a clear arc on screen (it never stays in one spot
+    through the drive), and the strike reads as a heavy chop, not a flick.
+11. Hands: right at the butt throughout; the left hand visibly slides up in the load and down to the right in the
+    drive; both on the haft every frame.
+12. No limb through the body or the axe through his head, legs or the ground; no backward-bending joints.
+13. Steel: from the side in idle (head turned away from the sun) the axe head reads mid-grey steel, not black, and the
+    bright edge still reads lighter than the face; same in the chop at 0-0.2 and 1.9-2.0 s.
+14. Gates pass: keyStep <= 30 deg/key, propGrip, propClear, propTravel, G5; tris and file size unchanged or within
+    §12.4's budget.
 
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
@@ -5798,6 +6161,192 @@ Done means:
 - For step 10: at night under the canopy the hero is near black on near-black ground (forest-night). The cut works.
   Moonlight on the floor is step 10's job.
 
+## 15. Villagers grip their tools (owner feedback 2026-12-19-b, plan step 15; art-director brief 2026-12-20)
+
+**Owner, word for word** (all on the live `fang-worker`, Menagerie):
+- Butcher: "the axe is backwards"; "the hand is wrapped the wrong way"; "same feedback as building. the offhand
+  needs to be holding the work".
+- Mine stone: "the right hand isn't gripping the pick. its on the wrist".
+- Build: "building can be 1 handed but the offhand needs to be facing down like it is holding the work".
+
+**What the live man does today** (my recording, live Menagerie, side + game camera, 15 fps,
+2026-12-20; same clips on the girl, who shares the set):
+- **Butcher** (bent 80° at the hips): a long one-handed chop that lands about 1.2 m ahead at shin height, the arm
+  at full stretch. The axe head's bit points **up/back** at the bottom of the stroke (the poll leads), and the haft
+  runs out of the fist on the thumb side toward the body, so the fist is wrapped the wrong way round it. The off
+  hand hangs in front of the knee, **palm up**, under the tool hand, touching nothing.
+- **Mine stone** (upright, two-handed overhead pick): at the top of the wind-up (t ~4.9 s) the left hand is on the
+  haft above the head and the **right hand sits at the left wrist / under the chin**, not on the haft. At the
+  strike the point lands in the ground about 1.3 m ahead.
+- **Build** (bent at the hips): a one-handed mallet tapping about 1 m ahead at knee height; the off hand hangs
+  **palm up** in front of the knee, under the mallet hand.
+- Legs, boots and body volume are F11's and are fine: this step does not touch them.
+
+### Scope
+
+- Bodies: `fang-worker` (man, F11 body) and `fang-worker-girl` (owner-approved 2026-12-20). Both, same rules,
+  scaled to each. If a recast of either appears, it gets the same keys and gates.
+- Clips: `butcher`, `mine`, `build` only. Every other clip stays bit-identical (`chop`, `attack`, carries, idle,
+  gaits, hit, die, fill, pick, the drag victim). `fang-soldier*` and `fang-vampire*` are not touched (another session
+  owns them).
+- G15: pose and prop-bone keys only. No new bones, meshes, materials or textures; tris and texture memory within
+  ±2 %. If a clip's current Mixamo source cannot reach the contact point without breaking F11's leg gates, a
+  different Mixamo source clip may replace it (e.g. a kneel-and-chop or kneeling hammering clip): Mixamo only,
+  never in git, recorded in `art-sources.json`.
+
+### Contact points (per job; in the body's root frame, facing +Z; numbers for the man, girl scaled by 1.64/1.72)
+
+| Job | The work | Contact (tool's striking point at the hit frame) | Off hand |
+|---|---|---|---|
+| butcher | a kill lying on the ground in front of him (deer/boar body, top of the carcass ~0.20-0.35 m high) | 0.55-0.75 m ahead, 0.15-0.35 m up, within 0.15 m of the centre line | palm-down on the carcass, 0.15-0.30 m to the left of and 0.05-0.20 m behind the blade's landing point, 0.15-0.35 m up, still (moves <= 3 cm) through the stroke |
+| build | a wall/building site: a plank or post at site height | 0.50-0.70 m ahead, **0.45-0.75 m up** (bent over or on one knee), the mallet face square to the work | palm-down on the work, 0.15-0.30 m left of the strike, same height ±5 cm, still (<= 3 cm) through the stroke |
+| mine | the rock face of a stone node | 0.90-1.20 m ahead, 0.30-0.80 m up (the point goes into a face, not into flat ground at the feet) | both hands on the haft (no off hand) |
+
+The game-dev may use these to stand the worker at the kill / site / rock as `chopStand` does for trees; if no
+stand exists for a job, the clip still reads right on its own in the Menagerie (the hand pressing an unseen
+carcass/plank at the right height, as a mime would).
+
+### Look and motion
+
+**Butcher (one-handed hand axe / cleaver, as today).** Bent at the hips or down on one knee over the kill (F11
+leg rules hold; kneeling is welcome: a real butcher kneels at a carcass). Short, controlled chops from about
+shoulder height down to the carcass, not a full-arm swing to the far ground:
+- Right hand closes round the haft near its butt: fingers wrap the haft and the haft leaves the fist **toward the
+  head of the axe on the thumb side and the butt on the little-finger side** (the "hammer grip"); no haft passes
+  through the back of the hand or the wrist.
+- The **bit faces the work**: at contact the edge points down into the carcass (edge normal within 30° of straight
+  down / toward the contact point), the poll up. Through the whole stroke the bit leads the swing, never the poll.
+- Left hand palm-down on the carcass at the contact table spot, fingers spread a little, wrist low; it stays there
+  through every stroke (the "holding the work" read). It may shift a few cm between strokes, never lift to the
+  chest or hang.
+- Head looks at the work; shoulders follow the chop (secondary motion: the torso dips into each blow, the off
+  shoulder carries a little of it).
+
+**Build (one-handed mallet, as today).** Bent over the site or on one knee:
+- Right hand: the same hammer grip on the mallet haft; the striking face square to the work at contact.
+- Left hand palm-down on the plank/post at the table spot, holding it; still through the taps.
+- Short taps from about head height down, wrist and elbow working, not a full-arm swing.
+
+**Mine stone (two-handed pick, as today, upright, feet about shoulder width).**
+- Both hands close on the haft every frame: left (lead) hand near the head at the top of the wind-up, right hand
+  on the haft below it (>= 8 cm apart on the haft at the top, never hand on wrist), the lead hand sliding down to
+  the right at the strike (F10 G8 as written).
+- Haft and hands stay in front of the face/shoulder (F10 G6/G7; F11 L8: hands >= 2 cm off the head mesh).
+- The point goes into the rock face at the contact table height, point first (pick point leads, not the flat).
+
+**Everything else** as F10/F11: no limb through body or head, no loop-seam pop, planted feet do not slide,
+blends into and out of Stand still clean. Palette, materials, lighting unchanged. Credits unchanged (no new
+source unless a Mixamo clip is swapped: then add it to `art-sources.json`).
+
+### Measured gates (numbers gate the PASS; the recordings confirm: F10 rule)
+
+Measured as F10/F11 measure (the exported GLB the page loads, three.js skinning, ground snap, every 30 fps frame,
+loop wrap, blends into and out of Stand still from the end and from every 1/15 s point). Per body and clip, worst
+value and its frame. Each gate also gets a vitest in `fangWeapons.test.ts` / `fangChop.test.ts` (plan step 15),
+checked on fixed sampled frames (not per frame in the game: CTO G15).
+
+| Gate | Clips | Pass |
+|---|---|---|
+| GR1 hand on haft | all three | each gripping hand's palm centre within 2 cm of the haft axis and between butt and head, every frame |
+| GR2 wrap direction | all three | the vector from the palm to the tool head points from the hand's little-finger side to its thumb side (dot with the hand's thumb axis >= +0.5) every frame; today's butcher must fail |
+| GR3 two separate hands | `mine` | both hands on the haft (GR1), palm centres >= 8 cm apart along the haft every frame from wind-up to recover; no hand within 4 cm of the other's wrist; today's mine must fail |
+| GR4 edge faces the work | `butcher` (bit), `build` (mallet face), `mine` (point) | at contact the edge/face/point direction is within 30° of the direction to the contact point; the bit leads the swing in every frame of the downstroke (never the poll); today's butcher must fail |
+| GR5 contact | all three | striking point at the hit frame inside the contact table box for that job and body |
+| GR6 off hand holds the work | `butcher`, `build` | off-hand palm normal points down (world y <= -0.7) and the palm centre is inside the table box, every frame of the loop; it moves <= 3 cm across the loop; today's butcher and build must fail |
+| F10 G6-G8, G10; F11 L1-L9 | all three | as written (legs, feet, limbs clear, tool present); unchanged clips bit-identical |
+| Budget | both GLBs | tris and texture memory within ±2 % (G15), no new bones/meshes/materials, <= 30 keys/s, art-check and art-budget pass |
+
+If a gate passes today's file where this table says it must fail, fix the gate before the clip.
+
+### Recordings (artist sends them with the gate table; I record my own for the review)
+
+Local build (`--base http://localhost:4173`, muted, via `scripts/harness.sh`):
+`art-motion.py fang-worker <out> --views side,front,game --only "Butcher,Mine stone,Build"` and the same for
+`fang-worker-girl`, plus `--views game --headings 8` for the three clips on both bodies. Single frames at each
+contact and at the top of each wind-up, close (hands filling the frame), for the owner's notes.
+
+### Menagerie
+
+- `fang-worker`: review flags stay until the owner OKs; add "butcher: axe edge faces the work, off hand holds the
+  carcass", "mine stone: both hands on the pick haft", "build: off hand holds the work, palm down".
+- `fang-worker-girl` (owner OK 2026-12-20): re-flagged for these three clips only, with the same three plain notes.
+
+### What stays temporary
+
+Nothing new. There is no carcass, plank or rock in the Menagerie for the hands to rest on (G15: no new meshes);
+the clip mimes it at the table spot. A prop to work on in the Menagerie is a later wish, not this step.
+
+### Done means (art-director: gate table + side/front/game recordings of both bodies; then the owner live)
+
+1. GR1-GR6 PASS on both shipped GLBs; each "today must fail" fixture fails; F10/F11 gates still pass; budgets hold.
+2. Butcher, every heading: the edge of the axe chops down into the spot in front of his knees, bit first; the
+   fingers wrap the haft the right way (no haft out of the back of the fist); the off hand rests palm-down on the
+   carcass spot and stays there. A player reads "he is cutting up a carcass", not "he chops the air".
+3. Build, every heading: one-handed mallet taps square onto the work at site height; the off hand palm-down
+   holding the work, still.
+4. Mine stone, every heading: both hands close on the pick haft, every frame; the right hand is never on the left
+   wrist; the point goes into a rock face ahead at knee-to-waist height.
+5. Both bodies the same way (girl scaled), no body/head clipping, no loop-seam pop, no foot slide, clean blends
+   into and out of Stand still.
+6. Nothing else changed: other clips bit-identical; soldier and vampire files untouched.
+7. Verdict at best `RESULT: PASS (pending owner motion check)`; the owner checks the three clips live in the
+   Menagerie.
+
+### Step 15 result (artist, 2026-12-20; branch work/fb-grips, stage `art-work/fang/workers/F15/stage-*`)
+
+Pose and attachment keys only (tools `art-work/fang/workers/F15/src/`: `clips_grip.py` builds the three clips per
+body by IK on the F11 rig, `grgate.py` measures GR1-GR6 and writes the vitest fixtures). Every other clip is
+bit-identical (keys compared per channel); meshes, skins, joints and images untouched.
+
+- **Butcher:** both bodies kneel at the carcass spot and chop twice per loop (0.47 s, 1.37 s) with the owner's
+  full-size axe (round 2: no scaling), choked up (man 41 cm, girl 40 cm from the butt) with the haft swung out
+  35 degrees to his right so the butt clears the body (>= 16 cm); bit down and leading, hammer grip, thumb toward the head. Off hand flat, palm down on the carcass spot beside the cut, still (moves <= 2.3 cm).
+  The man kneels on both knees (new lower body by IK); the girl keeps her owner-approved fill crouch.
+- **Build:** one-handed mallet, two taps per loop, swung right of the head; the off hand palm down on the work.
+  The girl sits up out of her crouch (torso keyed upright) so the strike stays below her chest.
+- **Mine stone:** both fists on the pick haft every frame; left at the butt, right slides from half the haft at
+  the top to 15 cm above the left at contact; the pick is cocked over the right shoulder and the point goes in
+  first ahead at knee-to-waist height. The girl's hips dip and her torso follows the strike.
+- Girl hands: her clips had no closed fist, so both hands get one built from rest (fingers 60-85 degrees per joint).
+
+| Gate | man butcher | man build | man mine | girl butcher | girl build | girl mine |
+|---|---|---|---|---|---|---|
+| GR1-GR6 | PASS | PASS | PASS | PASS | PASS | PASS |
+| GR5 contact (z, y) m | 0.62, 0.27 | 0.60, 0.70 | 1.00, 0.50 | 0.64, 0.22 | 0.64, 0.46 | 0.96, 0.48 |
+| L8 head / torso cm | 20 / 4.5 | 20 / 5.8 | 6.6 / 3.2 | 7.5 / -9.8 * | 8.5 / -7.2 * | 13.5 / -6.3 * |
+| L6 spine curve | 23 deg | 15 deg | 17 deg | 91 deg ** | 73 deg ** | 14 deg |
+| G8 (mine) | | | d 1.5 cm, top 0.51, contact 0.21/0.07/12 cm, mono | | | d 0.3 cm, top 0.50, 0.20/0.07/11 cm, mono |
+| L9 grip cm | 0.7 | 0.5 | 1.4 | 1.0 | 0.9 | 0.2 |
+| L5 low (blend) cm | -13.7 *** | -2.1 | -0.6 | -9.2 | -9.2 | -1.2 |
+
+\* only in the 0.15 s blend in from Stand still (the clip frames clear); before step 15 her three clips were
+-5.8 in every frame. \** her fill crouch (owner OK; 100 deg in `fill`). \*** the man's toes dip in the blend from
+standing into the kneel. Fail fixtures: the files before step 15 fail GR2/GR4/GR6 (man butcher), GR6 (both builds),
+GR3 (man mine) and GR1/GR3 (girl mine), as the brief requires.
+
+Budget: tris, joints and textures unchanged. Game LODs: man 598,048 B (was 603,572), girl 658,752 B (was 610,552:
+her three clips were one shared copy of chop; now each has its own keys). The girl's game file gets the CA5 1.5x
+ceiling like the vampire's AS5 keys (art-check GAME_OVER, art-budget): CTO to confirm.
+
+### Step 15 round 2 (artist, 2026-12-20; art-director FAIL on mine, butcher axe size)
+
+- **Mine, both bodies:** no dead hold at the top. The pick keeps rising to its peak at 1.70 s and the torso leans back
+  through it (a breath), so the downswing starts from motion: 0.12 -> 0.55 s, five frames at 15 fps, the man's hip
+  bend time-warped onto it. Impact rebounds: the pick and both fists lift straight after contact (+10, +22 deg by
+  0.68 s) instead of holding. Longest stretch with the pick head under 0.25 m/s: 0.10 s (round 1: man 0.33 s, girl 0.53 s).
+- **Man mine:** at contact the right fist sits 14 cm up the haft from the left fist (round 1: 8.5 cm), on its own,
+  nothing across the left wrist. This puts the G8 hand gap above its 12 cm limit on purpose (art-director item 3).
+- **Girl mine:** contact at hip height with long arms (no hands pressed at the chest); her fists are tighter
+  (fingers 75-95 degrees per joint, thumb wrapped) through the whole stroke.
+- **GR3 tightened** so the round-1 picture would fail: hands >= 13 cm x k apart along the haft, fist to the other
+  wrist >= 6 cm x k, and no finger joint within 5 cm x k of the other wrist. The round-1 man (8.5 cm apart, fingers
+  4.3 cm from the left wrist) is a fail fixture in `fangGrip.test.ts`, plus a no-freeze test (<= 0.2 s).
+- Gates: GR1-GR6 pass on all six clips. Mine L8 head/torso cm: man 6.1 / 3.1, girl 11.3 / -6.1 * (blend only);
+  G8 d 1.5 / 0.2 cm, top lead 0.55 / 0.54, mono. Butcher L8: man 23.7 / 4.2, girl 7.5 / -5.5 *; axe head >= 18 cm
+  from the head.
+- Budget: game files man 599,480 B, girl 659,556 B. The girl's cap is now just above her file (680,000 B in
+  art-check GAME_OVER and art-budget), not 1.5x.
+
 ## 15. Ruling: black storehouse roof (live check, tag 6a8446239934, 2026-12-20): FAIL, fix by the game-dev
 
 What the live shots show:
@@ -6112,3 +6661,117 @@ Judged from the dev's day and night walk-ins and stills (final-pair, diag3).
 - Done means: on a day walk-in, before the roof cuts, the sunlit ridge end shows that the ground rises beside a dark
   mouth. Re-check at 18 m when that camera lands. If the fleck looks like a spotlight (hard edge, brighter than the
   floor patches), soften it before merging.
+- Outcome (2026-12-20): sun patch dropped: would break SH7 (looks shaded == is shaded); ridge merged at +25%.
+
+## 23. Ruling: 18 m camera (section 17 step A; main dc92178f, 2026-12-20): PASS; caves and own unit re-checked at 18 m: PASS
+
+Filmed locally from main at 18 m: the hero walking into and out of the Hollow, Crypt and Deep Wood den, day and
+night, and the own vampire walking into and turning under the Hollow. Also judged: the dev's measurements, the 4
+corner shots (day and night) and the village shots.
+
+Step A "Done means":
+1. Measured height: PASS. Hero 45.3 px, worker 43.1, girl 40.9, vampire 49.7, all in or next to the 43-46 px band.
+2. Same pitch: PASS. Shots look like today's, only closer. The storehouse and torches keep their proportions.
+3. No world edge: PASS. At all 4 corners, day and night, the frame is filled with forest; no edge, black or void.
+4. Cuts with no pops: PASS. The canopy, rock and nest cuts clear the unit, with no blinking in any walk-in.
+- Night threats: the village night shot shows the lit ring, the torches and the storehouse, with room to spare. Off
+  screen, the 25 m sight is the game-designer's ruling and the edge plaques cover it. Nothing from me.
+- HUD: unchanged, and nothing is drawn over the play view.
+
+Caves at 18 m:
+- Hollow floor: PASS. It reads as stone, day and night, with the ragged edge into the dirt.
+- Crypt: PASS. Floor, walls and hero read; the roof returns cleanly.
+- Deep Wood: PASS inside (an earth bank with roots).
+  - From outside by day it is still a dark arch. That is accepted: the sun patch from section 22 was dropped because
+    it would break "looks shaded == is shaded" (SH7).
+  - No further work on this den unless the owner asks.
+- Own vampire under the Hollow boulder: PASS, in full view day and night.
+
+Own unit in forest shade (open, for step C): in the daytime corner shots under heavy canopy, the hero reads only by
+his red sash. His body is a dark smudge on dark ground. Step C's crimson shoulder cape is the planned fix. When the
+cloak lands, re-check these corner shots. If he is still a speck, raise the own-unit floor step from 0.05 to 0.08
+(still lighting only, nothing past the mesh).
+
+## 20. Ruling: roof fix, hearth torch, night floor, noon gloom (section 15 + audit item 7; work/fang-night-step10 259f59b5, 2026-12-20): FAIL, fix by the game-dev
+
+Judged from the bench renders in `art-work/fang/night-r1/` (game camera, one heading).
+- **No texture loaded in any render.** Roof, planks, ground and trees are all flat stand-in colour in all seven shots,
+  noon included (1:48 into the day). Either the bench shoots before the files arrive or the swap to the real file
+  doesn't reach the GPU. Section 15's Done means 1, 2 and 4 can't be judged until a render shows bark on the roof and
+  grass on the ground. Check the swap in a real browser (live-like build), not only in the unit test.
+- **Hard seam on the roof at night.** In night-storehouse and night-village the right part of the roof is a
+  straight-edged brighter block (0.35 vs 0.23 luma) with a vertical edge. The pool on the ground is soft; on the roof
+  it must be soft too. Likely the porch roof piece or a per-mesh height in the fade. No hard edges in a light pool.
+- Hearth torch (audit 7, night half): PASS. The village centre is the brightest spot (0.58, warm, saturation 0.48);
+  the dark diamond is gone. Pools still show their outer rims, which is fine.
+- Roof in the night pool: 0.16-0.17, warm. Passes 15's ">= 0.15", but beside ground at 0.45-0.58 it is a dark mauve
+  slab. Next step: inside a pool the roof should reach >= 0.35x the ground beside it.
+- **Call 1, moonlit forest floor: the floor wins.** 1.4 says never < 0.04 over a whole screen region; night-forest
+  averages 0.029 and shows no floor, path or prop, only branches. Keep 4b's limit of 0.55 for open ground. Don't raise
+  the sky fill everywhere. Give the ground under canopy its own shade floor (the same idea as `VAMP_FLOOR`), so the
+  forest floor reads 0.06. If the 4b ratio still goes over 0.55 after that, the limit becomes 0.60. Re-shoot
+  night-forest from the game camera on open forest ground at 4 headings. The current shot is a wall of leafless
+  branches, with no floor in view.
+- **Call 2, noon gloom: the shade stays, the light lifts.** Noon: lit meadow 0.35, tree shade 0.11-0.12 (ratio 3.0,
+  inside 1.4a). The shade slabs are gameplay and stay. The gloom comes from a dim, olive lit side: the meadow's
+  saturation is 0.40, over the 0.30 cap in 1.3. Target at noon: lit meadow 0.42-0.50, saturation <= 0.30, shade
+  >= 0.13, ratio 2.2-3.2. Raise the sun and the sky fill together, so the shade lifts with the lit side. Judge
+  again with textures loaded: the flat stand-in makes the meadow look duller than it is.
+- Noon roof vs planks: the roof (0.28-0.34) reads paler than the walls (0.20-0.24). Judge again once textured. If the
+  roof still reads paler, drop `ROOF_LIFT` to about 2.9 (albedo about 0.078). Dusk keeps its 0.40x by a wide margin.
+  The night pool floor for roofs then becomes 0.13, still warm.
+
+**Built, 15 (game-dev, 2026-12-20, branch `work/fang-night-step10`).**
+- Fix 1: `TexCache.get` hands out a texture whose image is a 1x1 texel of the file's mean colour (`TEX_MEAN`,
+  sRGB byte means from `scripts/fang-tex-means.py`; oak bark #433c36, pine bark #4c4137, planks #5c5348), flat #8080ff
+  for normal maps, transparent for cut-out cards. The material's `map` is set from the first frame, so its shader never
+  recompiles; when the file lands the same Texture object gets a new `Source` (three re-creates the GPU texture at
+  full size). A file that fails keeps its stand-in. `scripts/fang-tex-means.py --check` re-measures the table.
+- Fix 2: `ROOF_LIFT` 2.4 -> 3.35: the roof's mean albedo 0.065 -> 0.090 linear with the #c9c0b4 tint and the fleck
+  squeeze kept. 0.090 is the band's bottom because the planks' own mean is 0.091: the roof can be in the band or
+  darker than the planks, not much of both (the art director's call if it reads too close by day). Storehouse,
+  watchtower and bell share the material.
+- Fix 3: `buildingPools` chains the ground's `addPools` onto every building material except the flame, batched
+  (`batchingMatrix`), the pool light x mix(1, 0.5, smoothstep(2.6, 3.78, model y)): walls and doors full, half at the
+  storehouse ridge and above. Uniforms are the ground's; no light, draw call, glow, rim or outline added.
+- Tests: `src/art/fangBuildingLight.test.ts`; `fangNightFloor.test.ts` roof lift.
+
+**Built, 20 (game-dev, 2026-12-20, branch `work/fang-night-step10`).** Renders in `art-work/fang/night-r2/` (every
+scene at hero headings 0/90/180/270; the bench has no hero model, so the four frames per scene match) and the load
+film in `art-work/fang/night-r2/load-film/`.
+- Textures: the stand-in's GPU texture was never replaced (three keeps a texture's GPU copy while its cache key holds,
+  so a new `Source` alone did nothing). `TexCache` now disposes the texture before the swap; the bench waits for
+  `TexCache.ready()` (`window.__fangTex`, pending 0) before it shoots. Every r2 render is textured. Film: textures in
+  at 1.1 s locally, 10 frames (the harness managed ~7 fps, not 15).
+- Roof seam: not reproduced in the rebased build. Flat stand-ins and textured, pools and moon shadows toggled, the
+  roof's luma and warmth run smoothly across x 2.0 (where the walls end). The pool on buildings uses the fragment's
+  world xz (batched) and the fade the model height, one slab per slope; a test pins both.
+- Call 1: `SHADE_FLOOR` (ground only, k 0.9 / exposure, moon colour, after the pools, albedo kept). Night forest
+  floor 0.041 -> 0.071 on the path, 0.056 under the edge trees (k 0.8 gave 0.063 / 0.049). Sky fill unchanged; 4b
+  limit stays 0.55.
+- Call 2: noon sun x1.45 (#fffaf4) and sky fill x1.24 (#bccadc, 0.56) together: lit meadow 0.49, saturation 0.28,
+  shade 0.16, ratio 3.0 (sky x1.4 broke 1.4a's morning ratio >= 2.0: 1.83; now 2.05). The screen model stays anchored on the 4b day key (`DAY_4B`), so night and dawn targets
+  are unchanged.
+- Roof: `ROOF_LIFT` 2.9 (albedo ~0.078). Textured noon still reads the roof (0.43) above the walls (0.29): it faces
+  the sun, and the walls face south at 45 degrees. Art director's call whether to go lower.
+
+### 20 round 2 (work/fang-night-step10 a6e2880a, renders night-r2): PASS
+
+- Textures: PASS. Every r2 render is textured: bark on the roof, grass on the meadow, logs on the walls.
+- Load film: PASS at 7 fps. Frame 1 (0.6 s) is the empty page before the scene mounts. From frame 2 (0.96 s) on, the
+  storehouse is textured or a mid-tone, never a black box. Roof luma is 0.41-0.43 in every frame, so there is no jump
+  when the files land.
+- Roof seam: PASS. At night the roof is one warm, textured slab per slope, and the pool fades smoothly across it. Its
+  bark grain reads in the torchlight.
+- Forest floor: PASS. The path reads 0.069 and the ground under the edge trees 0.056, with the texture and fallen
+  wood visible. The 4b limit stays 0.55.
+- Noon: PASS. Meadow 0.48, saturation 0.28, shade 0.16, ratio 3.0. The shade slabs still read as places to hide. The
+  morning ratio of 2.05 at 20 degrees is inside its >= 2.0.
+- Roof by day (ruling): don't go lower. A sky-facing roof at noon reads brighter than a wall facing the camera. Going
+  darker brings back the black roof the owner flagged at dusk. Done means 4 now reads: "at noon the roof reads as
+  weathered grey-brown wood, warm hue, no brighter than 1.25x the walls". Measured: 0.42 vs 0.34 (1.24x), saturation
+  0.24. It reads as silver-weathered wood with dark bark patches, not bleached.
+- Next step (not this branch): at night the tree crowns beside the forest path are pitch black (0.006 over the right
+  third of night-forest). 1.4 says no screen region under 0.04. Give the crown tops a moonlit value (cool, 0.05-0.08)
+  from the moon, not a glow. The bench's heading parameter gives the same frame at every heading, so the
+  heading check waits for the hero model.

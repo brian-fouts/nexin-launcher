@@ -26,6 +26,23 @@ describe("game zoom and camera", () => {
     for (const [w, h] of [[1920, 1000], [1280, 620], [800, 1000], [2560, 1300], [3440, 1300]])
       expect((w / gameZoom(w, h)) * (h / gameZoom(w, h))).toBeCloseTo(VIEW_AREA, 3);
   });
+  it("feedback 2dfc95d4: a canvas past the aspect clamp shows only the server's clamped box, still filling it", () => {
+    for (const [w, h] of [[1280, 435.25], [1920, 795.25], [2560, 795.25], [4000, 800], [400, 1000], [3440, 1300]]) {
+      const z = gameZoom(w, h);
+      const a = Math.min(ASPECT_MAX, Math.max(ASPECT_MIN, w / h));
+      const bw = Math.sqrt(VIEW_AREA * a), bh = Math.sqrt(VIEW_AREA / a);
+      expect(w / z).toBeLessThanOrEqual(bw + 1e-6); expect(h / z).toBeLessThanOrEqual(bh + 1e-6);
+      // it fills the canvas: one side of the drawn map is exactly the box's side
+      expect(Math.min(bw - w / z, bh - h / z)).toBeCloseTo(0, 6);
+      // the box the client sends (clampAspect, rounded) covers it within a pixel (VIEW_MARGIN covers the rest)
+      const ra = clampAspect(w, h);
+      expect(w / z).toBeLessThanOrEqual(Math.sqrt(VIEW_AREA * ra) + 1);
+      expect(h / z).toBeLessThanOrEqual(Math.sqrt(VIEW_AREA / ra) + 1);
+    }
+    // 2560 x 1080 window: map canvas aspect 3.22 > 3.0, so it shows the 3.0 box: 900 wide, cropped top and bottom
+    const z = gameZoom(2560, 795.25);
+    expect(2560 / z).toBeCloseTo(900, 3); expect(795.25 / z).toBeLessThan(300);
+  });
   it("1920 x 1080 canvas: 693 x 390 world px (the bots' BOT_SCREEN), a tile 88.7 px", () => {
     const z = gameZoom(1920, 1080);
     expect(1920 / z).toBeCloseTo(692.8, 1); expect(1080 / z).toBeCloseTo(389.7, 1);

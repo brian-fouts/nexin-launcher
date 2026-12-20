@@ -101,3 +101,15 @@ describe('App shell: top menu bar, no sidebar (owner 2026-12-19)', () => {
     expect(rule('.nexin-main', phone)).toMatch(/padding: 1rem/)
   })
 })
+
+describe('no gesture navigation (feedback ec8f6c14, CTO L1)', () => {
+  it('html and body switch off overscroll (back-swipe, pull-to-refresh)', () => {
+    const rule = css.match(/html,\s*body\s*\{([^}]*)\}/)
+    expect(rule).not.toBeNull()
+    expect(rule![1]).toMatch(/overscroll-behavior:\s*none/)
+  })
+
+  it('touch-action is never switched off on the launcher (menus and text inputs keep their gestures)', () => {
+    expect(css).not.toMatch(/touch-action:\s*none/)
+  })
+})

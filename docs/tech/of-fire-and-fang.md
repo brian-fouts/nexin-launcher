@@ -944,6 +944,21 @@ FB4 (whoever owns `fangNestModels.ts`): merge each nest's casting parts into one
    visible parts non-casting and merge them per material. Nests ≤ 2 shadow calls, ≤ 5 main calls.
 FB5 (bench): the step 11 bench JSON records main and shadow split (calls/tris each). B1 asserts the targets above. CI
    runs it at 1x for calls/tris only (ms stays a Mac-quiet measure).
+Done (game-dev, work/fang-frame-budget, 2026-12-20). Bench, day side 0, 1x: before 109 calls / 439k (shadow 58 / 139k),
+after 72 / 239k (main 47 / 135k, shadow 25 / 104k); night 72 / 233k. FB5 asserts the targets.
+- FB1: `Forest` hides every tree outside the view (+3 m round its bounds); far quads only in view. NEAR_M stays 60 m
+  (= FAR_LOD_M), not 35: at 35 m the trees at the top of the view turned into far quads (a bright unshaded birch trunk
+  on the bench shot). The view test alone takes the bench camera's trees to ~70 near (~33k kit triangles, budget 60k);
+  35 m would save ~14k more. The Terrain page keeps FAR_LOD_M.
+- FB2: `CASTER_LAYER` (fangShadowCast): `scene.onBeforeRender` takes the layer off the viewing camera, the sun's
+  `shadow.updateMatrices` (start of three's shadow pass) puts it back: three's shadow pass draws what the viewing camera's
+  layers hold (as shadowMask notes), so only enabling the layer on the shadow camera is not enough. Crown proxies, occluder proxy, scenery casters, village shadow boxes, nest casters.
+- FB3: `CasterPick` at 5 Hz: an actor casts while it, or its shadow (3 m tall, up to 30 m along the sun), is within 5 m of
+  the view; at most 16, nearest your hero first. Shadows that fall into view from off-screen actors stay.
+- FB4: `mergeNest`: drawn parts merged per material (roof spans move with them, so each nest still fades as one), one
+  hidden caster per shadow side; parts of a `fangShadowWhite` material cast only their white triangles.
+- FB6 (done): `fang-bench.mjs --day` fails under 60k shadow-pass triangles (SHADOW_FLOOR; 104k now); arcade-frontend pins
+  `three` to exactly 0.186.1. matchmaker-frontend keeps `^0.186.1`: the shared art files don't use castOnLayer.
 Camera at 18 m (work/fang-camera-close) does not fix this alone: it shrinks the view, but FB1's frustum test is what
 lets a smaller view cut tris, and the shadow box (80 m round the player) does not move.
 
@@ -986,3 +1001,28 @@ FB6 (game-dev, small, next touch of fang-bench.mjs; not a gate): add a floor, sh
   stub the loop). Fix (game-dev), `arcade-frontend/src/audio.test.ts`: (a) with one audible loop, 7 one-shots play and
   the 8th is dropped; after `loop.set(0)` or `stop()`, 8 play again; (b) a loop and a panned play connect to `master`
   (gain 0 after `setMuted(true)`), pan clamped to +-1; (c) `stop()` twice leaves the slot count at 0.
+
+### Step 10 night + art 15/20 + audit 7/10 review (CTO, 2026-12-20, work/fang-night-step10 a6e2880a): PASS
+- Draw calls / lights PASS (code): the hearth torch joins the per-material BatchedMesh; point lights stay the fixed
+  `aimPool` pool; building pools and the ground shade floor are shader terms on existing materials (no new mesh).
+- Shader cost PASS (read, not benched): buildings now run the 24-pool `fangPoolLight` loop (pools off by day skip at
+  `pp.w <= 0`); the shade floor is ~10 ALU on the ground. Program variants: one per fade key, compiled at load.
+- Textures PASS: `TexCache` disposes the 1x1 stand-in before the new `Source`, so the GPU copy is freed and remade
+  once at full size; no extra texture objects, memory as before.
+- Server tick PASS: 6v6 normal, 3 seeds, nightfall - 45 s to + 20 s, Mac: median 1.15 ms, p99 3.6, max 7.8 (main:
+  1.20 / 2.76 / 7.39). Walk-home re-routes go through the PathQueue budget (test asserts spent <= BUDGET).
+  One `lit_spots` recompute (spot scan + whole-grid Dijkstra, 45x45 nav) costs 7-9 ms Mac at 8 lights, 9-11 ms at 32
+  (~30-40 ms on a Pi at NEXIN_PERF_SCALE 3.5): a one-tick spike per light change, under the 50 ms step, rare enough
+  not to move T1's p99.
+- Security PASS: no new client message fields; the static `quarry` ([side text, walk s]) is derived from map nodes
+  already in the static for every side; refusal text is server-built.
+FN-T (game-dev, next touch of fang_night.py, not a gate): a timing test (`arcade/tests/timing.py` scale) that one
+`lit_spots()` recompute at 6v6 with 32 lights is <= 5 ms Mac; skip pool-cell pairs beyond the pool radius and use
+integer 10/14 costs in `_lit_field` if it misses. Done (game-dev, 2026-12-20, step 11 branch): it missed (6-8 ms), so both
+were applied, plus a walkable-adjacency cache per `nav_version`: ~3 ms; `test_fang_night11.py` times it (x perf_scale)
+and checks the same spots against the old cell-major scan and the field within 1% of the float Dijkstra. CTO fix
+round 1: that timed a warm cache (any placed / broken building rebuilt the per-`nav_version` adjacency: 4.65 ms cold).
+The per-version cache is gone: `_lit_field` reads walkability live off a neighbour table that depends on the grid
+size only (built once per map size, ~3 ms, at the first recompute). Mac, idle: warm 2.1-2.4 ms, after a nav change
+2.3 ms (was 4.65); the test times both (cold <= 3 ms x perf_scale, warm <= 5). FB-10 (next bench run): record day/shadow calls and tris with the
+building pools on in the Built note.

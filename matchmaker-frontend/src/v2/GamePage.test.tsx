@@ -59,6 +59,7 @@ function renderWith(qc: QueryClient, at: string) {
       <MemoryRouter initialEntries={[at]}>
         <Routes>
           <Route path="/games/:gameId" element={<><GamePage /><Where /></>} />
+          <Route path="/g/:gameId" element={<><GamePage /><Where /></>} />
           <Route path="/join/:id" element={<Where />} />
         </Routes>
       </MemoryRouter>
@@ -90,6 +91,13 @@ describe('GamePage', () => {
     renderPage('/games/g1')
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/games/checkers'))
     expect(await screen.findByRole('heading', { name: 'Checkers' })).toBeTruthy()
+  })
+
+  it('the share link /g/<slug> shows the game page and stays put (a454b089)', async () => {
+    handler = signedIn
+    renderPage('/g/checkers')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Checkers' })).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('/g/checkers')
   })
 
   it('order: header (name + Share icon far right) -> synopsis -> Create game -> match list', async () => {
@@ -326,7 +334,7 @@ describe('Share and Invite', () => {
     handler = signedIn
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/games/checkers`))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/g/checkers`))
     expect((await screen.findByRole('status')).textContent).toBe('Link copied')
   })
 
@@ -339,7 +347,7 @@ describe('Share and Invite', () => {
     expect(invite(rows[0])).toBeTruthy()
     expect(invite(rows[1])).toBeTruthy()
     fireEvent.click(invite(rows[1])!)
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/join/s2`))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/g/checkers/join/s2`))
   })
 
   it('desktop (fine pointer) copies even though the browser has a share sheet', async () => {
@@ -349,7 +357,7 @@ describe('Share and Invite', () => {
     handler = signedIn
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/games/checkers`))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${origin()}/g/checkers`))
     expect((await screen.findByRole('status')).textContent).toBe('Link copied')
     expect(share).not.toHaveBeenCalled()
   })
@@ -362,7 +370,7 @@ describe('Share and Invite', () => {
       path === '/games/checkers' ? { status: 200, body: { ...game, name: '<img src=x onerror=alert(1)>' } } : signedIn(path, init)
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    await waitFor(() => expect(share).toHaveBeenCalledWith({ title: 'Play <img src=x onerror=alert(1)> on Nexin', url: `${origin()}/games/checkers` }))
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ title: 'Play <img src=x onerror=alert(1)> on Nexin', url: `${origin()}/g/checkers` }))
     expect(writeText).not.toHaveBeenCalled()
     expect(document.querySelector('img')).toBeNull()
   })
@@ -372,7 +380,7 @@ describe('Share and Invite', () => {
     handler = signedIn
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    expect(((await screen.findByLabelText('Share link')) as HTMLInputElement).value).toBe(`${origin()}/games/checkers`)
+    expect(((await screen.findByLabelText('Share link')) as HTMLInputElement).value).toBe(`${origin()}/g/checkers`)
   })
 
   it('no Invite on singleton worlds or finished matches (Share still there)', async () => {

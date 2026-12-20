@@ -12,6 +12,7 @@ import { mainScreen } from "./game/screen";
 import { watchPing } from "./fpsMeter";
 import { MessageLine, pickMessage } from "./ui/MessageLine";
 import { afterNoTicket, dropTicket, nav } from "./net/rejoin";
+import { installNavGuard, type NavGuard } from "./navGuard";
 
 /** `notice`: why a load without a ticket didn't hop back into the game (main.tsx bootRejoin). */
 export default function App({ notice = "" }: { notice?: string }) {
@@ -30,6 +31,14 @@ export default function App({ notice = "" }: { notice?: string }) {
     return { url: websocketUrl(window.location, q), sessionId: q.get("session_id") ?? "" };
   });
   const lastTurn = useRef<TurnKey>(null);
+  // no gesture kicks (feedback ec8f6c14, navGuard.ts): the Back hint goes to the top bar's message line
+  const guard = useRef<NavGuard | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const g = installNavGuard({ hint: (text) => dispatch({ type: "note", text, now: Date.now() / 1000 }) });
+    guard.current = g;
+    return () => { g.dispose(); guard.current = null; };
+  }, []);
 
   const send = useCallback((m: ClientMessage) => {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(m));
@@ -54,7 +63,7 @@ export default function App({ notice = "" }: { notice?: string }) {
         if (next.kind === "notice") { dispatch({ ...m, message: next.text }); return; }
       }
       if (m.type === "redirect") {
-        if (isSafeRedirect(m.url)) window.location.href = m.url;
+        if (isSafeRedirect(m.url)) { guard.current?.leave(); window.location.href = m.url; }
         return;
       }
       if (m.type === "state") for (const s of soundsFor(m.events)) play(s);
@@ -110,6 +119,13 @@ export default function App({ notice = "" }: { notice?: string }) {
   // HQ4: a reconnect (new hello) or a lost connection empties the queue
   useEffect(() => { setQueued(null); }, [store.hello, store.fatal, setQueued]);
 
+  // in a match: a seated player before the table ends (the starting screen counts) and the socket is up
+  const inMatch = !!view && view.you.role === "player" && view.state !== "ended" && !store.fatal;
+  useEffect(() => { guard.current?.setInMatch(inMatch); }, [inMatch]);
+  // the table (<main>) is the play view
+  const onTable = !!url && !!view && !!store.hello;
+  useEffect(() => { guard.current?.setPlayView(onTable ? mainRef.current : null); }, [onTable]);
+
   if (!url) return <Splash title="Texas Hold'em" text={notice || "Start or join a table from the launcher."} />;
   if (store.fatal && !view) return <Splash title="Can't join" text={store.fatal} />;
   if (!view || !store.hello) return <Splash title="Texas Hold'em" text="Connecting…" />;
@@ -121,8 +137,8 @@ export default function App({ notice = "" }: { notice?: string }) {
   return (
     <div className={`app${showSide ? " side-open" : ""}`}>
       <Header view={view} store={store} muted={muted} toggleMute={() => { setMuted(!muted); setMutedState(!muted); }}
-              toggleSide={() => setShowSide(!showSide)} clearNotice={clearNotice} />
-      <main className="main">
+              toggleSide={() => setShowSide(!showSide)} clearNotice={clearNotice} onLeave={() => guard.current?.leave()} />
+      <main className="main" ref={mainRef}>
         {mainScreen(view) === "starting" ? <Starting /> : <Table view={view} timer={timer} />}
         {view.state === "ended" && <Results view={view} rematch={() => send({ type: "rematch" })} />}
       </main>
@@ -146,8 +162,8 @@ function Splash({ title, text }: { title: string; text: string }) {
   );
 }
 
-function Header({ view, store, muted, toggleMute, toggleSide, clearNotice }: { view: View; store: Store; muted: boolean;
-  toggleMute: () => void; toggleSide: () => void; clearNotice: () => void }) {
+function Header({ view, store, muted, toggleMute, toggleSide, clearNotice, onLeave }: { view: View; store: Store; muted: boolean;
+  toggleMute: () => void; toggleSide: () => void; clearNotice: () => void; onLeave: () => void }) {
   const g = view.game;
   // errors, the fatal line, queued-clear reasons, incoming emotes/teases and notices: the top bar's message line,
   // never over the table
@@ -155,7 +171,7 @@ function Header({ view, store, muted, toggleMute, toggleSide, clearNotice }: { v
   const left = secondsUntil(g?.next_level_at, store);
   return (
     <header className="top">
-      <a href={LAUNCHER_URL} className="brand" title="Back to the launcher"><img src="/nexin-logo.png" alt="Nexin" /><span>Hold'em</span></a>
+      <a href={LAUNCHER_URL} className="brand" title="Back to the launcher" onClick={onLeave}><img src="/nexin-logo.png" alt="Nexin" /><span>Hold'em</span></a>
       {g && (
         <div className="blinds" title="Blinds">
           <span>Level {g.level}</span>

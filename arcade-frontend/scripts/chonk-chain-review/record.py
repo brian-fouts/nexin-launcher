@@ -1,0 +1,117 @@
+"""Step 14 art review (docs/feedback-2026-12-19-b.md): plays throw-and-drags on the real server (chonk.py, no
+network) and writes the views a player gets, one per 30 Hz tick, as JSON for page.ts to replay. Round 1 (art review):
+- wall: the hook bounces off a Wall block's face (not the map edge), catches the enemy and drags it home round the Wall,
+  the thrower walking off the throw line while it is out (the hand's end of the chain);
+- cut: a catch dragged home, an enemy Wall dropped across the chain mid-drag (the server's cut point is in `cuts`);
+- down: a throw down-right off the bottom edge, drag home, the thrower walking up;
+- left: the other bank's thrower, throwing left round a Wall's side.
+The enemy is put where the hook passes 260 u after its first bounce (a dry run of the same throw finds the spot).
+Usage (from arcade-backend): python3 ../arcade-frontend/scripts/chonk-chain-review/record.py <scenario> out.json"""
+import json
+import math
+import random
+import sys
+
+from arcade.games import chonk as ch
+
+DT = 1 / 30
+L = ch.W - ch.REF_X  # the right bank's reference x
+
+
+def rect_wall(tm, x, y, w, h):
+    return {"k": "wall", "tm": tm, "o": None, "x": x + w / 2, "y": y + h / 2, "rect": (x, y, w, h), "hits": 99, "t": 60.0}
+
+
+SCEN = {
+    # thrower team, its spot, aim, Walls (team, rect) up at the start, walk plan [(from tick, to tick, mx, my)],
+    # a Wall dropped mid-drag (tick after the catch, team, rect)
+    "wall": dict(tm=0, at=(ch.REF_X, 470), aim=(ch.REF_X + 420, 140), walls=[(1, (ch.REF_X + 300, 90, 260, 40))],
+                 walk=[(8, 26, 0.0, 1.0)], drop=None),
+    "cut": dict(tm=0, at=(ch.REF_X, 420), aim=(ch.REF_X + 350, 0), walls=[], walk=[(8, 30, 0.0, -1.0)],
+                drop=(10, 1, None)),
+    "down": dict(tm=0, at=(ch.REF_X + 60, 160), aim=(ch.REF_X + 460, ch.H), walls=[], walk=[(10, 40, 0.0, -1.0)], drop=None),
+    "left": dict(tm=1, at=(L, 160), aim=(L - 400, 470), walls=[(0, (L - 470, 380, 40, 200))], walk=[(6, 30, 1.0, 0.0)], drop=None),
+}
+
+
+def setup(sc, enemy_at):
+    g = ch.Game({"kill_limit": 999}, random.Random(3))
+    g.add_player("a", "A")
+    g.add_player("b", "B")
+    g.begin()
+    for c in g.chonks.values():
+        c.shield = 0
+    g.snack = None
+    a, b = g.chonks["a"], g.chonks["b"]
+    if a.team != sc["tm"]:
+        a, b = b, a
+    a.up["hook_length"] = 6
+    a.x, a.y = sc["at"]
+    b.x, b.y = enemy_at
+    walls = [rect_wall(tm, *r) for tm, r in sc["walls"]]
+    for w in walls:
+        assert g._add_fx(w)
+    return g, a, b, walls
+
+
+def run(sc, enemy_at, record=True):
+    g, a, b, walls = setup(sc, enemy_at)
+    frames, tips, cuts = [], [], []
+    caught_at = None
+
+    def snap():
+        v = g.view(a.pid)
+        frames.append({"chonks": v["chonks"], "hooks": v["hooks"], "walls": [list(w["rect"]) for w in walls],
+                       "fountain": list(ch.FOUNTAIN), "w": ch.W, "h": ch.H, "me": a.pid, "cuts": list(cuts)})
+    snap()
+    a.cd = 0
+    g.command(a.pid, {"ax": sc["aim"][0], "ay": sc["aim"][1], "act": "hook"})
+    t = 0
+    while t < 420:
+        a.mx = a.my = 0.0
+        for t0, t1, mx, my in sc["walk"]:
+            if t0 <= t < t1:
+                a.mx, a.my, a.kx, a.ky = mx, my, 1, 1
+        if caught_at is not None and sc["drop"] and t == caught_at + sc["drop"][0]:
+            h = next((h for h in g.hooks if h["o"] == a.pid), None)
+            if h is not None:  # across the chain halfway between the thrower and the tip
+                pts = ch.smooth_chain([(a.x, a.y)] + g.chain_pts(h) + [(h["x"], h["y"])], out=not h["back"], hand=g._hand(h, a))
+                k = len(pts) // 2
+                (x0, y0), (x1, y1) = pts[k - 1], pts[k]
+                mx_, my_ = (x0 + x1) / 2, (y0 + y1) / 2
+                w = rect_wall(sc["drop"][1], mx_ - 20, my_ - 60, 40, 120)
+                assert g._add_fx(w)
+                walls.append(w)
+        g.step(DT)
+        cuts.extend([e["x"], e["y"]] for e in g.fx if e["k"] in ("cut", "save") and e.get("cut", 1))
+        g.fx = []
+        h = next((h for h in g.hooks if h["o"] == a.pid), None)
+        if h is not None:
+            tips.append(((h["x"], h["y"]), len(h["path"])))
+            if caught_at is None and h.get("cargo"):
+                caught_at = t
+        if record:
+            snap()
+        t += 1
+        if h is None and t > 30:
+            break
+    return frames, tips, caught_at
+
+
+def main(name, path):
+    sc = SCEN[name]
+    _, tips, _ = run(sc, (5, 5) if sc["tm"] == 0 else (ch.W - 5, 5), record=False)  # dry run: the enemy out of the way
+    first = next(i for i, (_, n) in enumerate(tips) if n >= 2)
+    (bx, by), d = tips[first][0], 0.0
+    for (p, _), (q, _) in zip(tips[first:], tips[first + 1:]):
+        d += math.dist(p, q)
+        if d >= 260:
+            bx, by = q
+            break
+    frames, _, caught = run(sc, (bx, by))
+    json.dump(frames, open(path, "w"))
+    print(f"{name}: {len(frames)} ticks, caught at tick {caught}, cuts {frames[-1]['cuts']}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])

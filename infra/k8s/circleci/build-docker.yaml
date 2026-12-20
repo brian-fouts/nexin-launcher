@@ -35,7 +35,9 @@ spec:
             privileged: true
           resources:
             requests: { cpu: 100m, memory: 256Mi }
-            limits: { cpu: "3", memory: 5Gi }
+            # cpu 2 (feedback 19a26eda, tech feedback-2026-12-19-b D3b): a build always leaves a Pi 2 cores, and its
+            # 100m request loses CPU-weight contention to arcade-backend's 500m
+            limits: { cpu: "2", memory: 5Gi }
           readinessProbe:
             exec:
               command: [docker, -H, unix:///var/lib/nexin-build/run/docker.sock, version]

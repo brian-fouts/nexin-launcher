@@ -51,6 +51,7 @@ def lone(g, x, y):
         if u is not keep:
             g.units.pop(u.uid)
     keep.x, keep.y, keep.job, keep.path = float(x), float(y), ("hold", float(x), float(y)), []
+    keep.ordered_t = g.t  # held there by order: step 10's dusk walk leaves it be
     return keep
 
 
@@ -126,6 +127,7 @@ def test_an_l3_vampire_kills_a_worker_soldier_hero_in_the_table_times(kind, want
         g.units[t.uid] = t
         h.x, h.y = FAR
     t.x, t.y, t.job, t.mx, t.my = SX, SY, ("hold", SX, SY), 0.0, 0.0
+    t.ordered_t = g.t  # held there by order: step 10's dusk walk leaves it be
     v.x, v.y = SX + 1.5, SY
     g.step(0.05)
     assert g.engage(v)
@@ -616,7 +618,11 @@ def test_a_player_run_village_is_left_to_its_player():
     jobs = {u.uid: u.job for u in g.units.values() if u.kind == fang.VILLAGER}
     g.t = g.static()["day_s"] - g.static()["edge_s"] - 0.01
     g.step(0.05)
-    assert {u.uid: u.job for u in g.units.values() if u.kind == fang.VILLAGER} == jobs
+    # N12's bot huddle leaves a player's village alone; step 10's own dusk walk (fang_night) may already have sent some
+    # to the light, each with its day job saved for dawn
+    for u in g.units.values():
+        if u.kind == fang.VILLAGER and u.job != jobs[u.uid]:
+            assert u.job[0] == "hold" and g.dusk_jobs[u.uid] == jobs[u.uid]
 
 
 def test_a_young_vampire_bot_walks_on_the_shade_window_layer():
@@ -964,9 +970,17 @@ def test_a_bot_feeds_on_animals_only_under_60_percent_and_takes_a_herds_last_one
     b.x, b.y = g._walkable(v.x + 6, v.y + 9)
     for u in (a, b):
         u.home = (u.x, u.y, 0.0)
+    # siege pacing fix 2: a Normal bot that wants a batterer feeds up to the ritual gate; one holding a bear keeps 60%
+    bear = g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(v.x - 3, v.y), owner=v.pid, sub="bear")
     v.hp = 0.65 * v.max
     think(g)
     assert v.prey is None and v.target is None
+    g.units.pop(bear.uid)
+    if g.night() and g.bot_hunger(v) > 0.65:
+        think(g)
+        assert v.prey in (a.uid, b.uid) or v.target in (a.uid, b.uid)  # wants a batterer: fed first
+        v.prey = v.target = None
+    g.units[bear.uid] = bear
     v.hp = 0.55 * v.max
     think(g)
     assert v.prey in (a.uid, b.uid) or v.target in (a.uid, b.uid)
@@ -1036,6 +1050,7 @@ def _claw_setup(bot=False):
     t = next(u for u in g.units.values() if u.kind == fang.VILLAGER)
     clear_village(g)
     g.units[t.uid] = t
+    t.ordered_t = g.t  # a staged prop: step 10's dusk walk leaves it be
     h.x, h.y = FAR
     return g, v, t
 

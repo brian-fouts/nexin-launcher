@@ -39,7 +39,9 @@ SEARCH_S = fang_maps.RADII["search_s"]  # step 5; or after this long (x f)
 ENCHANT_LOOK = 30.0  # a vampire bot walks to a wild creature it sees this close
 ENCHANT_BLOOD = 0.7  # ... with at least this share of its blood
 FIGHTS_BACK = ("bear", "boar")  # step 5: a failed ritual on these is a fight (N7) ...
-FIGHT_BACK_BLOOD = 0.75  # ... so a bot tries one only with this share of its blood left after the cost
+FIGHT_BACK_BLOOD = 0.65  # ... so a bot tries one only with this share of its blood left after the cost (step 11
+# R2b: was 0.75, where an L3 needed 104 of 105 and no bot ever tried; worst night 25 + 30 anger + 12 drain ends >= 25%)
+BEAST_RITUAL_BY_S = 120.0  # x f after nightfall: no bear / boar ritual later (R2: >= 120 s of night left to feed)
 BATTER_LOOK = 80.0  # a bot's bear / boar goes for a known wall or gate this close
 BURN_W = 20  # N9: wood
 BURN_S = 20.0  # N9: seconds at the entrance (x f)
@@ -83,6 +85,14 @@ class BotBrains:
         if len(self.my_creatures(u.pid)) >= self.creature_cap(u):
             return False
         from .fang_creatures import RITUAL_R, SPECIES
+        nt = self.night_t()
+        late = nt is not None and nt > BEAST_RITUAL_BY_S * fang_maps.time_factor(self.speed)
+        # R2b batterer first (Normal / Hard): with no bear / boar of its own, one it sees (and may try) beats any wolf;
+        # a wolf only once it holds a batterer or sees none it may try. Fair: only what its side sees (`live`)
+        first = self.bot_skill in ("normal", "hard") and not any(c.sub in FIGHTS_BACK for c in self.my_creatures(u.pid))
+        # siege pacing S1 (game-designer review): while a batterer is still possible tonight (before the cutoff, none
+        # held, a free slot) a wolf takes only the second slot; after the cutoff or with a batterer, any slot
+        wolf_wait = first and not late and not self.my_creatures(u.pid)
         best = None
         for uid in live:
             c = self.units.get(uid)
@@ -91,14 +101,17 @@ class BotBrains:
             sp = SPECIES.get(c.sub)
             if sp is None or sp["tier"] > u.level or u.hp - sp["cost"] < ENCHANT_BLOOD * u.max * 0.5:
                 continue
-            if c.sub in FIGHTS_BACK and u.hp - sp["cost"] < FIGHT_BACK_BLOOD * u.max:
+            if c.sub not in FIGHTS_BACK and wolf_wait:
+                continue
+            if c.sub in FIGHTS_BACK and (u.hp - sp["cost"] < FIGHT_BACK_BLOOD * u.max or late):
                 continue  # step 5: a failed bear / boar ritual is a fight it can't strike back in: only with blood to spare
             d = math.hypot(c.x - u.x, c.y - u.y)
-            if d <= ENCHANT_LOOK and (best is None or d < best[0]) and self._dark_way(u.x, u.y, c.x, c.y):
-                best = (d, c)
+            rank = (not (first and c.sub in FIGHTS_BACK), d)
+            if d <= ENCHANT_LOOK and (best is None or rank < best[0]) and self._dark_way(u.x, u.y, c.x, c.y):
+                best = (rank, c)
         if best is None:
             return False
-        d, c = best
+        (_, d), c = best
         if d <= RITUAL_R - 0.3:
             self._halt(u)
             return self.start_ritual(u, c.uid)
@@ -106,12 +119,15 @@ class BotBrains:
         return True
 
     def bot_creature(self, c, owner):
-        """Day, a bot's bear or boar on its owner's think tick: batter the nearest wall or gate the coven knows."""
+        """Day, a bot's bear or boar on its owner's think tick: batter the nearest wall or gate the coven knows (Normal /
+        Hard: only with 2 batterers, else it rests in shade by its vampire's nest; siege pacing fix 1)."""
         if c.target is not None:
             return
         if not self.thinks(owner):
             if c.path and c.dest is not None:
                 self._goto(c, *c.dest, layer="o", repath=math.inf)  # steer along the path it has
+            return
+        if self.rest_lone_batterer(c, owner):
             return
         best = None
         for bid in self.vknown:
@@ -278,10 +294,11 @@ class BotBrains:
 
     def _builder_rank(self, v):
         """Which worker a hero bot takes to build: never the wood gatherers first (the plan runs on wood), then the
-        water carrier; a hunter or berry picker first (food has the herds and the bushes' slack)."""
+        water carrier; a hunter or berry picker first (food has the herds and the bushes' slack). The quarry worker
+        goes after the water carrier (audit item 10: a lone stone worker isn't pulled off on day 1)."""
         job = v.job or ("hold",)
         kind = self.nodes[job[1]]["kind"] if job[0] == "gather" and 0 <= job[1] < len(self.nodes) else job[0]
-        return {"hunt": 0, "hold": 0, "berries": 1, "stone": 2, "water": 3, "wood": 4}.get(kind, 2)
+        return {"hunt": 0, "hold": 0, "berries": 1, "water": 3, "stone": 3.5, "wood": 4}.get(kind, 2)
 
     def _plan_spot(self, kind, r, i):
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]

@@ -9,7 +9,7 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   it changed. Work in progress lives on branches; pushing a branch runs nothing.
 - **plan** (`.circleci/config.yml`, setup workflow, main only): `scripts/ci/plan.sh <base> HEAD` maps the files
   changed since the last full deploy (tag `ci-deployed`, moved forward by each successful deploy job; so a failed
-  pipeline's services go out with the next push) to services (service folders; `sdk/python` → the SDK backends; `private-sfx.lock` → the sfx frontends;
+  pipeline's services go out with the next push) to services (service folders; `sdk/python` → the SDK backends; `private-sfx.ref` → the sfx frontends;
   `infra/k8s` alone → an apply) and continues with the generated pipeline. Nothing deployable: a no-op.
   Each service is diffed from the commit its running image was built from (its `newTag` in the kustomization;
   owner 2026-12-19: "only rebuild services that actually change"), so it rebuilds only when its own inputs changed
@@ -49,7 +49,7 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   `circleci/circleci-runner-token`. In CI, `NEXIN_SECRETS_FIXED=1` makes apply.sh fail rather than generate a value.
   The project is open source, so build logs are public: never print a secret.
 - **Epidemic sfx**: licensed files can't be in this public repo. `scripts/private-sfx.sh push` (Mac) packs
-  `private-sfx/<host>/` into ECR image `nexin/private-sfx:<content hash>` and writes `private-sfx.lock`; commit it.
+  `private-sfx/<host>/` into ECR image `nexin/private-sfx:<content hash>` and writes `private-sfx.ref`; commit it.
   Frontend builds pull it.
 - **Break-glass**: `DEPLOY_LOCAL=1 scripts/deploy.sh <service>` on the Mac runs the old local flow (queue + lock).
   Only when CircleCI or the runner is down.

@@ -13,7 +13,7 @@ import {
   moveIntent, nvGrade, phaseLine, poolFalloff, poolGround, shadowFrame, snapTexel, unitRows, warmth, yawOf,
   FALLBACK, LOADS, MODELS, ONE_SHOT, SCREEN, SHOOT_CLIP_S, SOLDIER_LOOSE, VAMP_FLOOR, VILLAGER_DYE, clipOrFallback, dyeFor, heightFor, modelName, hideDarken, lightAt, onScreen, vampSeparation,
 } from "./fangLogic";
-import { KIND as KIND_6, STATE as STATE_6, bearing, burning, vampireTiles } from "./fangLogic";
+import { DAY_4B, KIND as KIND_6, STATE as STATE_6, bearing, burning, vampireTiles } from "./fangLogic";
 import { DAY_S, EL_MIN, NIGHT_S, SPEEDS, moonAt, sunAt, sunScene } from "./fangSun";
 
 const m = mapData as any;
@@ -103,7 +103,7 @@ describe("N3: the client clock follows the server", () => {
 describe("the look by side (owner 2026-12-17: night vision; humans make light)", () => {
   const night = DAY_S + 100;
   it("at night a vampire sees about as well as by day; a human sees far less", () => {
-    const day = brightness(lookAt(150, "normal", HUMANS).key);
+    const day = brightness(DAY_4B); // the 4b fit's day (art 20 raised noon; the night targets are absolute)
     const v = brightness(lookAt(night, "normal", VAMPIRES).key), h = brightness(lookAt(night, "normal", HUMANS).key);
     const screen = (v / day) ** NV.screenGamma; // art review 4b r2: on screen 55-75% of day (meadow 0.19-0.22), not 86%
     expect(screen).toBeGreaterThan(NV.groundVsDay[0]);
@@ -162,7 +162,7 @@ describe("dawn light (brief 1.4 Dawn key, 1.4a shade)", () => {
     let prev = brightness(lookAt(cyc - 0.01, "normal", HUMANS).key);
     for (let t = cyc; t <= cyc + 21; t += 0.5) {
       const b = brightness(lookAt(t, "normal", HUMANS).key);
-      expect(Math.abs(b - prev)).toBeLessThan(0.15);
+      expect(Math.abs(b - prev)).toBeLessThan(0.15 * brightness(LIGHT_KEYS.day) / brightness(DAY_4B)); // art 20: noon x1.3
       prev = b;
     }
   });
@@ -241,7 +241,7 @@ describe("the moon (SH1/SH6): the night light follows moonAt", () => {
     }
   });
   it("a low moon keeps the night's light (no dimming jump) and every night share stays in the 1.4b band", () => {
-    const day = brightness(lookAt(150, "normal", HUMANS).key);
+    const day = brightness(DAY_4B); // the 4b fit's day (art 20 raised noon; the night targets are absolute)
     for (const u of [0.02, 0.25, 0.5, 0.75, 0.98]) {
       const r = brightness(lookAt(DAY_S + NIGHT_S * u, "normal", VAMPIRES).key) / day;
       expect(r ** NV.screenGamma, `share ${u}`).toBeGreaterThan(0.5); // a low moon (moonKey's x 2.5 cap): a little below

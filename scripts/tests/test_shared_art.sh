@@ -108,4 +108,10 @@ done
 [[ -n "$(lock_sha arcade-frontend characters/game/gunner-team-mask.png)" ]]; check "arcade-frontend art.lock has characters/game/gunner-team-mask.png" 0 $?
 # the Menagerie's role labels (gameRoles.json) match the games' unit tables (plan feedback-2026-12-08 item 19)
 node "$ROOT/scripts/tests/test_game_roles.mjs" > /dev/null; check "matchmaker-frontend gameRoles.json matches the games' unit tables" 0 $?
+# no gesture kicks (feedback ec8f6c14, CTO L2): navGuard.ts and its test are one module copied into every game frontend
+for g in arcade-frontend game-frontend holdem-frontend; do
+  for f in navGuard.ts navGuard.test.ts; do
+    cmp -s "$ROOT/tower-defense-frontend/src/$f" "$ROOT/$g/src/$f"; check "$g/src/$f is the shared copy" 0 $?
+  done
+done
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

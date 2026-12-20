@@ -45,7 +45,96 @@ def test_every_clip_names_an_epidemic_download():
 
 def test_wanted_builds_everything_by_default_and_only_named_clips_otherwise():
     assert cs.wanted([])[:3] == ["chonk_throw", "chonk_hooked", "chonk_death"]
-    assert len(cs.wanted([])) == len(cs.CLIPS) + cs.BOUNCES
+    assert len(cs.wanted([])) == len(cs.CLIPS) + cs.BOUNCES + len(cs.LAYERED)
     assert cs.wanted(["chonk_death", "chonk_hooked"]) == ["chonk_hooked", "chonk_death"]
     with pytest.raises(ValueError):
         cs.wanted(["chonk_nope"])
+
+
+# step 10 (docs/art/chonk-sounds.md): the layered set
+NEW = ["chonk_catch1", "chonk_catch2", "chonk_save", "chonk_snag", "chonk_snack", "chonk_buy", "chonk_bite"]
+
+
+def test_every_step_10_clip_has_a_recipe_from_named_epidemic_sources():
+    assert sorted(cs.LAYERED) == sorted(NEW)
+    for name, r in cs.LAYERED.items():
+        assert r["layers"], name
+        for key, a, b, rate, lp, g, at in r["layers"]:
+            assert key in cs.SOURCES, (name, key)
+            assert 0.3 <= rate <= 1.0, (name, key)  # slowed for weight, never sped up
+            assert b is None or b > a
+        assert 6000 <= r["lp"] <= 8000, name  # the edge stays (round 1 review: 6-8 kHz) ...
+        assert 60 <= r.get("hp", cs.HP_HZ) <= 80, name  # ... and nothing a laptop can't play
+        for lo, hi, db in r.get("eq", ()):
+            if hi is None:
+                assert db <= 3, name  # the top is never pushed: at most 10 % above 3 kHz
+
+
+def test_no_cartoon_or_synth_source():  # banned names: src/bannedSounds.test.ts scans this folder
+    for title in cs.SOURCES.values():
+        low = title.lower()
+        for bad in ("cartoon", "boing", "spring", "designed", "synth"):
+            assert bad not in low, title
+
+
+def test_layers_start_together_so_a_catch_is_one_moment():
+    for name in ("chonk_catch1", "chonk_catch2"):
+        starts = [at for *_, at in cs.LAYERED[name]["layers"]]
+        assert min(starts) == 0
+        chomp = [at for key, *_, at in cs.LAYERED[name]["layers"] if key in ("crunch", "crush")]
+        assert chomp and all(0.05 <= t <= 0.12 for t in chomp)  # the bone chomp 50-120 ms in
+
+
+def test_build_layered_mixes_filters_and_caps_the_length():
+    rng = np.random.default_rng(0)
+    noise = rng.uniform(-0.5, 0.5, 3 * SR)
+    x = cs.build_layered("chonk_catch1", lambda k: noise)
+    assert len(x) <= int(1.6 * SR)
+    p = np.abs(np.fft.rfft(x)) ** 2
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    assert p[f < 50].sum() / p.sum() < 0.01  # the high-pass: no rumble
+    assert p[f > 10000].sum() / p.sum() < 0.01  # the low-pass
+
+
+def test_layer_filters():
+    rng = np.random.default_rng(3)
+    x = rng.uniform(-0.5, 0.5, SR)
+    f = np.fft.rfftfreq(SR, 1 / SR)
+    share = lambda y, a, b: (np.abs(np.fft.rfft(y)) ** 2)[(f >= a) & (f < b)].sum() / (np.abs(np.fft.rfft(y)) ** 2).sum()
+    assert share(cs.filt(x, 1000), 0, 1500) > 0.95
+    assert share(cs.filt(x, ("hp", 2000)), 1500, SR) > 0.95
+    assert share(cs.filt(x, ("bp", 500, 2000)), 300, 3000) > 0.9
+    y = cs.layer(x, 0, 0.5, 1.0, None)
+    assert y[0] == 0 and abs(y[-1]) < 1e-9  # faded at both cuts: no clicks
+
+
+def test_eq_turns_a_band_up_or_down():
+    rng = np.random.default_rng(4)
+    x = rng.uniform(-0.5, 0.5, SR)
+    f = np.fft.rfftfreq(SR, 1 / SR)
+    e = lambda y, a, b: (np.abs(np.fft.rfft(y)) ** 2)[(f >= a) & (f < b)].sum()
+    y = cs.eq(x, [(3000, None, -10), (250, 500, 9)])
+    assert e(y, 6000, 20000) < e(x, 6000, 20000) * 0.2
+    assert e(y, 300, 450) > e(x, 300, 450) * 4
+
+
+def test_trim_ends_keeps_the_decay_and_drops_a_late_blip():
+    t = np.arange(int(1.0 * SR)) / SR
+    x = np.random.default_rng(5).uniform(-1, 1, len(t)) * np.exp(-t / 0.05)
+    x[:int(0.01 * SR)] = 0
+    x[int(0.9 * SR):int(0.91 * SR)] += 0.003  # a stray blip long after the decay died
+    y = cs.trim_ends(x)
+    assert 0.2 < len(y) / SR < 0.6  # follows the decay well past -45 dB, but stops before the blip
+    z = cs.trim_ends(x[int(0.01 * SR):])  # starts at once: padded, so the first sample is silence
+    assert np.all(z[:int(0.01 * SR)] == 0)
+
+
+def test_thin_measures_a_low_thud_as_full_and_a_tick_as_thin():
+    t = np.arange(int(0.6 * SR)) / SR
+    thud = np.sin(2 * np.pi * 80 * t) * np.exp(-t / 0.15) + 0.05 * np.random.default_rng(1).uniform(-1, 1, len(t)) * np.exp(-t / 0.1)
+    m = cs.thin(thud)
+    assert m["body"] >= 0.25 and m["centroid"] < 1000 and m["low"] > 20
+    tick = np.zeros(int(0.3 * SR))
+    tick[:200] = np.random.default_rng(2).uniform(-1, 1, 200)
+    m = cs.thin(tick)
+    assert m["body"] < 0.05 and m["high"] > 10

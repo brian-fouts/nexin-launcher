@@ -20,6 +20,7 @@ urlpatterns = [
     path("games", views.games),
     path("games/<str:game>", views.game_detail),  # friendly name (slug); old links: game id
     path("games/<str:game>/sessions", views.create_session),
+    path("sessions/open", views.open_sessions),  # before sessions/<id>: "open" is no session id
     path("sessions/<str:session_id>", views.session_info),
     path("sessions/<str:session_id>/tickets", views.session_ticket),
     path("lobbies/<str:lobby_id>", lobby.lobby_detail),

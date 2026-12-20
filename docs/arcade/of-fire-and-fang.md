@@ -4089,6 +4089,24 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
       stubs all round but the mouth, your vampire lying under the Hollow boulder in full view), fangCutaway.test.ts
       (a low rock on the line fades), fangOwnFloor.test.ts (sep met in every key, shader only inside the mesh's
       lighting, other copies untouched). Bench: draw calls 49-67, shadow pass 0.16-0.35 ms, 0 page errors.
+    - **Shipped 2026-12-20 (art 18 PASS). Polish (art 18 wishes, game-dev, branch work/fang-cave-polish):**
+      a. Hollow floor: the "straight, stepped edges" were the map's terrain triangles poking through a flat slab on
+         sloped ground. The lit and dark floors are now draped on the ground (fangNestModels.drapeFloors, inner
+         vertices every 0.5 m), with a ragged outline (+-0.22 m) and a 0.5 m skirt fading into the ground (vertex
+         alpha; the dark floor's stays inside its shade outline, SH7) and stone variation (STONES_GLSL: the rock photo
+         turned under a patch mask, lighter/darker stones, slight warm/cool).
+      b. Root hollow: a root mound rings the den (open over the way in), so from outside it reads as a den; it casts
+         nothing and stays with the roof cut. Section 19 rework (the pale ring failed): forest-floor earth (vertex
+         tone 0.56 x soil 1.7, <= 15% over the floor) with the forest floor's own leaf-litter photo on its top
+         (fangMaterials litter); a lumpy crest (two noise octaves, wandering crest line, soft cap 1.45 m); a long
+         outer flank out to ~4.8 m at the sides, past the plate's edge; five roots cross it into the ground. No draw
+         call of its own: it rides in the root plate's mesh (white vertex colour = plate), outside the roof span,
+         and whiteOnlyDepth keeps it out of the shadow map (SH7). Section 20 (outside by day still a dark arch): the
+         ridge and upper outer slope are ~25% lighter and warmer (ochre litter, less blue), fading to the floor's tone
+         down the outer slope (the inner slope unchanged), and the ridge runs on beside the mouth to just past the
+         plate's face (gap 0.82, short end taper): from the camera it wraps the dark entrance on both sides instead
+         of hiding behind the plate.
+      Tests: fangCavePolish.test.ts (11).
 14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
     target is off screen, clamped to the rim, one per ally, none for vampire players. CTO (FE1-FE2): <= 1 + 5
     pooled elements, no per-frame allocation; ally positions travel in a new view field sent only to human viewers
@@ -4471,6 +4489,203 @@ moonlight cool. Gameplay light stays moon 0.15 (< 0.4, hidden): the look is moon
 8. Slow test, seeds 1-30, 6v6 Normal night 1: vampire deaths <= 30 of 180, seeds with >= 2 dead <= 7 of 30.
 9. Every item 7 line exists (fixture test), sent to its own side only.
 10. Art-director: night frame from the game camera at the densest spot meets item 8 (or its ruled numbers).
+
+### Step 11 built (game-dev, 2026-12-20; branch work/fang-night-step11)
+
+No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is still walls and gates only.
+- **Bot night plan** (`fang_botnight.py`, called from `vampire_bot` after pick-off): prowl until half the rim lights
+  are seen or 40 s x f; siege (Normal night >= 2, Hard any night, Easy never): its bears / boars go at the wall or gate
+  it remembers (`vrows`, never the live building) with the fewest archers it remembers within 30 m (dark-faced first),
+  the vampire waits within 15 m in the dark it knows; feint: no contact for 60 s x f -> it walks to a dark stand 1.5 m
+  outside a rim pool it knows, steps <= 2 m in (light 0.45 by its known lights, no human it sees within 8 m, a point a
+  human it sees can see first), turns back after 0.6 s x f lit, 20 s x f apart, <= 4 a night.
+- **An arrow that lands on a vampire back in the dark misses** (no human sees it at landing). The brief's feint math
+  ("the first arrow comes at 1.93 s, so a feint costs 0 blood") assumed it; as built, an archer decided the hit at the
+  draw, so a 0.5 s feint still took arrows 1.9 s later. Reaction times, the huddle and N8 margins are unchanged (a
+  vampire battering or feeding in the light stays seen); a player who backs out while arrows fly is spared those.
+- **Creatures at night**: join their vampire on a lone human only (LONE_R 10); a bot's bear / boar waits while its
+  vampire feints and never follows into a pool its side knows (a night-1 bear had walked to a lit wall and been shot).
+- **Contact** (the metric) is checked every tick: seen by a human, or a strike on a human / building, inside the
+  village lit radius + 8 m.
+- **Lines** (hint slot, own side only): the dusk count joins "<o> sent out at night are outside the light"; at dawn
+  the summary (fx `nightsum`, <= 4 lines) follows the losses line: "2 sent to the quarry at night were killed",
+  "<name> was killed chasing the vampire alone", "bear broke the east wall at night (wood)" (the species only if a
+  human saw the beast at the break, else "the east wall was broken at night (wood)"); vampires: "bear lost at
+  the south wall".
+- **FN-T**: one `lit_spots()` recompute at 6v6, 32 lights: ~6 ms -> ~2.3 ms on the Mac, also right after a building
+  is placed or broken (pool-major scan over each pool's reach, integer 10 / 14 costs, walkability read live off a
+  per-map-size neighbour table); same spots as before (test).
+- **Fix round 1**: a dodged arrow (above) now sends fx `arrowmiss` (shooter, target, aim spot) to the arrow's own
+  audience; every client takes that arrow out of the body and sticks it in the ground at the aim spot (before, the
+  vampire's own view showed it trailing up to 5 m beside its body). A siege with no dark wait spot looks again after
+  5 s x f, not on every think.
+- **Fix round 1, the walk home** (verifier: a late feint at 190-215 s left the bot on the rim and its dawn walk went
+  straight through the lit village, seed 2 night 1 blood 86 -> 38; 7 lit runs >= 2 s in 12 nights vs 2 before step
+  11): no feint starts unless the night left covers the walk-home reserve (1.3 x the longest way home + 10 s) + 20 s x
+  f; from inside the ring the way home first goes straight out on its own bearing, then round in the dark (before,
+  its first leg was never dark, so it fell back to the straight line); a prowl goal picked at dusk before the lights
+  came on is dropped once its way crosses a pool. Seeds 1-6, nights 1-2: 0 lit runs >= 2 s (test).
+- **No siege in play by night 2** (verifier, 6 seeds): not the unlock (bear and boar are tier 1); every bot saw a boar
+  on night 1 (12-16 m, blood 0.91) but the step 5 gate (`FIGHT_BACK_BLOOD` 0.75 after the 25 cost) needs 104 of 105
+  blood at L3, so a bot almost never enchants a bear or boar. A pacing question for the game designer, unchanged here.
+- **Fix round 2, R3 built:** a hit on a vampire (or a target the client can't see) sounds at landing + 0.2 s
+  (`VERDICT_S`) unless fx `arrowmiss` came first, which plays the ground / wood miss at the aim spot instead; other
+  hits keep their sound at the drawn landing. **R2 not built (game-dev):** at 0.55, seeds 1-6 1v1 (human bot) gave
+  1 night-2 siege in 6 (the bot enchants the nearest creature it sees, mostly wolves) and seed 4 died on night 1 after
+  a failed boar ritual (blood 70 -> 0 in 34 s): a boar at 4.2 m/s against 4.5 stays within 2-3 m through every turn
+  and never drops it at LEASH_R 8 m, even with a straight-line flight every tick. The outrun premise does not hold.
+- **Fix round 3, R2b built:** `ANGER_S` 4 s x f (`fang_creatures.py`: the failed-ritual bear / boar drops that
+  vampire and roams its den; players' rituals too; wolves unchanged); `FIGHT_BACK_BLOOD` 0.65 and the 120 s x f cutoff
+  (`BEAST_RITUAL_BY_S`, bots); batterer first for Normal / Hard among the creatures it sees and may try. Measured: a
+  failed ritual on a standing L3 costs boar 25 + 24, bear 25 + 30 (3 blows), let go at 4 s. (b) holds: seeds 1-6 no
+  bot dies, every bot that tried a ritual >= 57% at dawn; no night-1 siege. **(a) fails: 0 night-2 sieges in 6.**
+  Night 1: seeds 1, 2 enchant a boar (338 s, 365 s), seed 4's boar ritual fails, seeds 3, 5, 6 see no bear / boar it
+  may try and take a wolf at nightfall + 21 s. Both boars die on day 2 (604 s, 600 s) battering walls by day
+  (`bot_creature`), so night 2 has no batterer; night-2 rituals start at blood 57-70%, under the 89% (L3: 93 of 105)
+  that 0.65 + cost needs, so no night-2 bear / boar try. A question for the game designer.
+
+Numbers (`test_fang_night11.py`):
+- Done means 6: 1v1 Normal seeds 1-3 nights 1-2: first contact 61.7-63.6 s (target <= 120 s), 3 feints a night,
+  each lit 0.70-0.80 s (<= 1.5), 0 blood; 6v6 night 1 (fast speed, f 0.6: window 72 s): contacts 1.8-39.2 s; no
+  Normal night-1 siege; leak test: lights, walls and archers used are all remembered ones. 1.0-1.8 s CPU each.
+- Done means 7 (formula grid, losses a night): A 0 / 0 / 0; B 0 / 0 / 1; C 1.78 / 3.56 / 3.56; D 10.9 each;
+  E 0 / 0 / 1.78 -> humans 9 of 15; only D is V in all columns. N10 reprinted unchanged: V1/H1 H 4.02, V1/H2 even
+  1.14, V1/H3 V 3.03, V2/H1 V 1.86, V2/H2 V 1.86, V2/H3 H 4.50, V3/H1 V 1.20, V3/H2 H 3.00, V3/H3 even 1.10.
+- Done means 8: seeds 1-30, 6v6 Normal skill, night 1 at fast speed (f 0.6, 4 min CPU; Normal speed would take ~8
+  min): 11 vampire deaths of 180 (<= 30), 1 seed with >= 2 dead (<= 7).
+
+**Step 11 rulings (game-designer, 2026-12-20, review of fix round 1 at 807e6004; math only).**
+- **R1 Dodge (kept).** An arrow misses a vampire that moved > 1 m off its aim spot and no human sees at landing. It
+  spares a feint (out of sight by ~1.2 s, the arrow lands at ~1.9 s) and nothing else: a hit-and-run on the huddle edge
+  is seen for >= 2.3 s (reach 0.4-0.7 s, strike, 7 m out at 4.5 m/s), so the first volley still lands; feeding and
+  battering stay on the spot. N8 / N12 unchanged. A dodged arrow sticks in the ground at its aim spot (fx `arrowmiss`).
+- **R2 Bot bear / boar ritual gate: `FIGHT_BACK_BLOOD` 0.75 -> 0.55** (blood left after the 25 cost, share of max).
+  At 0.75 an L3 (105) needs 104: no bot ever enchants, so no Normal siege on night 2. At 0.55 an L3 needs 83 (79%);
+  the bots seen at 0.91 (96) qualify; the `ENCHANT_BLOOD` 0.7 gate stays. Not suicidal: a failed ritual (boar 15%,
+  bear 10% at L3) is a chase the vampire outruns (4.5 m/s vs boar 4.2, bear 3.3), <= 3 s of contact = <= 24 (boar 8/s):
+  worst 83 - 25 - 24 = 34 (32%), above the 25% floor; expected cost a try 25 + 0.15 x 24 = 29. Add: **no bear / boar
+  ritual after nightfall + 120 s x f**, so >= 120 s of night are left to feed on a lone human or a herd. On success
+  58 (55%), ~46% at dawn after drain (0.05 x 240 = 12): hungry (< 60%), it feeds on a herd by day (30 per 3 s): no
+  starve. Players' rituals are not gated.
+- **R3 A dodge sounds like a miss.** The arrow sound is chosen at landing, not at fire: the hit-in-body sound only
+  for an arrow that hits, the ordinary miss sound (the recorded arrow-into-ground one, as for h = 0) for `arrowmiss`.
+  Sounds match their job (owner): must-fix.
+- **Done means, fix round 2:** (a) seeds 1-6 1v1 Normal and 6v6 night 1-2: a bot siege starts on night 2 in >= 4 of 6
+  1v1 seeds and none on night 1; (b) no bot vampire dies from a failed ritual in those runs, and every bot that tried
+  one is >= 25% blood at dawn; (c) 30-seed 6v6 night 1 still <= 30 of 180 dead, <= 7 seeds with >= 2; (d) a test
+  that `arrowmiss` plays the miss sound and no body-hit sound.
+- **R2b (replaces R2; game-dev found at a3c68091 that the outrun premise fails).** A boar (4.2 m/s) stays within 2-3 m
+  of a fleeing vampire through every turn, and fighting back costs ~50 (boar 120 hp / L3 19 dps = 6.3 s x 8), so a
+  failed boar ritual killed seed 4 (70 -> 0). Bears only (option i) does not reach (a): 1v1 has 2V + 2 = 4 wild
+  creatures, one bear, and the bots see the boar. A longer leash (ii) leaves the fight unbounded. Chosen (iii):
+  1. **A failed ritual angers for a fixed time: `ANGER_S` 4 s x f**, then the bear / boar lets go of that vampire and
+     goes back to roaming its den. First blow at +1 s, so <= 3 s of blows: boar <= 24, bear <= 30, flight or not.
+     Same for players' rituals (a clear, bounded price: 25 + <= 30). Only the failed-ritual target gets the timer; wild
+     creatures hunting lone villagers (wolves, HUNT_GIVE_UP) are unchanged.
+  2. **`FIGHT_BACK_BLOOD` 0.65** (not 0.55): worst night = cost 25 + anger 30 + drain to dawn 12 = 67, and the bot must
+     end >= 25% (26). Needs hp - 25 >= 0.65 x max: L3 93 of 105 (89%); the bots seen at 0.91 (96) qualify. Worst
+     dawn 96 - 67 = 29 (28%). The 120 s cutoff and `ENCHANT_BLOOD` 0.7 stay.
+  3. **Batterer first (Normal / Hard bots):** a bot with no bear / boar takes a bear or boar it sees over a wolf; a
+     wolf only once it holds a batterer or sees none. Fair perception unchanged (only creatures its side sees).
+  Odds for (a): success 0.85 (boar) / 0.90 (bear) on the first try on night 1, a failed try retries on night 2 after
+  feeding: P(batterer by night 2) ~0.9 a seed, P(>= 4 of 6) ~0.95.
+- **Done means, fix round 3:** (a) seeds 1-6 1v1 Normal: a bot siege starts on night 2 in >= 4 of 6, none on night 1;
+  (b) no bot vampire dies from a failed ritual in seeds 1-6 nights 1-2, and every bot that tried a bear / boar ritual
+  is >= 25% blood at dawn; plus a unit test: a failed boar and a failed bear ritual on a vampire standing still cost
+  <= 25 + 30 blood and the creature lets go at 4 s x f; (c) and (d) of round 2 still hold.
+
+### Siege pacing brief: a batterer by night 2 (game-designer, 2026-12-20; follow-up to step 11, math only)
+
+Step 11 shipped without its night-2 siege (coordinator, after fix round 3 at 5781ae6d). Measured, 1v1 Normal seeds 1-6:
+night 1, 2 bots enchant a boar, 1 fails (lives, 70%), 3 see no bear / boar they may try and take a wolf at nightfall +
+21 s; both boars die on day 2 (600-604 s) battering walls alone by day; night 2 starts at blood 57-70%, under the 89%
+gate (L3 93 of 105). 0 of 6 sieges. R2b part (b) held (no deaths, >= 57% at dawn): keep its safety numbers.
+
+**Why each leak happens, and the fix (one per leak).**
+1. **A lone batterer by day is a gift: no day battering until the bot holds 2.** N10 by day on a lit wood wall: 2
+   archers kill a bear in 27.9 s (breach 30 s) and a boar (120 hp, ~7.2 arrow dps) in ~17 s (breach 30 / 1.5 = 20 s):
+   a lone batterer dies before it breaks anything, every time. Two bears breach in 15 s (N10 V2). Rule (Normal / Hard
+   bots; players keep full control): `bot_creature` sends a bear / boar at a wall by day only when the bot holds >= 2
+   batterers; otherwise it rests in shade within 12 m of its vampire's nest (a vampire's creature in its nest's shade,
+   no new rule). It answers when struck (as built). Night siege rules unchanged (night >= 2 Normal, any night Hard).
+2. **The gate is right; the blood is not: feed first, then try.** Lowering the gate breaks (b): at 60 / 105 (57%),
+   60 - 25 cost - 30 worst anger = 5 before drain. Keep `FIGHT_BACK_BLOOD` 0.65. Instead, a Normal / Hard bot that
+   holds no batterer and has a free slot raises its hunger line from 60% to the gate (89% at L3) for the first 120 s
+   x f of a night: the existing herd walk ("hungry: a grazing ground it hasn't looked over in 60 s") feeds it. Animal
+   feed = 30 blood in 3 s: from 57% (60) to 93 is 2 feeds (~6 s + the walk, A-C nests to the herds <= 25 m = ~6 s
+   each). Then the ritual (cutoff nightfall + 120 s x f stays). Herd cost: <= 2 extra animals a night per bot.
+3. **Seeing a batterer: go where they live.** Dens are map data (public, like the village centre; species by
+   `DEN_ORDER`). A Normal / Hard bot with no batterer and a free slot, after its first contact of the night, takes
+   the nearest bear / boar den (within 45 m of its prowl ring) as its next prowl goal, once a night. It still only
+   tries a creature its side sees (fair perception; the den is where to look, not a sighting). Wolves still fill the
+   second slot (cap 2: wolf + batterer).
+
+**Odds (1v1, per seed).** P(sees a batterer on night 1) ~1 with the den visit (each 1v1 map has 1 bear + 1 boar den).
+First try succeeds 0.85 (boar) / 0.90 (bear); a failed try (worst 96 - 55 = 41) retries on night 2 after 2 feeds.
+P(batterer alive at night-2 start) ~0.9 + 0.1 x 0.85 = ~0.98 if it never batters alone by day. P(siege on night 2 in
+>= 4 of 6) > 0.99. A night siege with one batterer usually loses it (17-28 s to 2 archers vs 20-30 s breach): the
+night summary says so ("boar lost at the south wall"), the humans hear the bell and see the wall shake. That is the
+designed threat, not a breach target; a breach needs 2 batterers (Hard or later nights).
+
+**Balance check.** Grid item 5 and N10 are formula cells about what humans do: unchanged. Human night losses rise only
+for players who leave the light to fight the batterer (row C, already V). Vampire bot deaths: the feed-first walk is
+in the dark herd grounds, so no new exposure; (b) numbers hold. Economy: none touched (never starve).
+
+**Done means (game-dev prints; game-designer checks).**
+1. Seeds 1-6 1v1 Normal: a batterer alive at night-2 start in >= 5 of 6; a siege starts on night 2 in >= 4 of 6;
+   none on night 1.
+2. No bot vampire dies on nights 1-2 in those seeds; every bot that tried a bear / boar ritual is >= 25% at dawn.
+3. Unit test: a bot holding 1 batterer never sends it at a wall by day; with 2 it does (Normal and Hard).
+4. Unit test: a Normal bot with no batterer at 57% feeds on a herd it sees before its ritual, and tries none after
+   nightfall + 120 s x f.
+5. Leak test extended: the den goal comes from map data; every ritual target was in its side's live sight set.
+6. No herd emptied in seeds 1-6 through night 2; 30-seed 6v6 night 1 still <= 30 of 180 vampire deaths, <= 7 seeds
+   with >= 2.
+
+**Siege pacing review (game-designer, 2026-12-20, at work/fang-siege-pacing d8b7d4ca; math only).** Built: Done
+means 2-6 pass; night-2 siege 4 of 6; batterer alive at night-2 start 2 of 6 (needed 5).
+- **S1 Wolf only in the second slot while a batterer is still possible tonight (Normal / Hard bots): adopt.** Bots
+  start night 1 at 88-93% (92-98 of 105) against the 93 gate; a wolf first costs 20, leaving 72-78, under the gate
+  for the rest of the night, so the wolf blocks the bear. "Still possible" = before nightfall + 120 s x f and the bot
+  holds no batterer and has a free slot. After the cutoff, or once it holds a batterer, a wolf may take any slot.
+  Cost: the wolf (pick-off help) comes ~1-2 min later on nights when a batterer is found; a lone human outside still
+  faces the vampire itself. Measured with the variant: batterer 4 of 6, siege 6 of 6.
+- **S2 A herd's last animal: keep herds safe (no change).** Feeding on the last animal empties the herd; herds are
+  village food (regrowth needs a survivor) and the owner rule is never starve the economy. With S1 the feed-first
+  path is rarely needed (bots start at or near the gate). Bots keep taking the last animal only below 25% (survival).
+- **Done means 1 (replaced):** seeds 1-6 1v1 Normal, a siege starts on night 2 in >= 5 of 6 (measured 6 of 6 with
+  S1: one seed of margin), none on night 1. "Batterer alive at night-2 start" is dropped: the siege is the player-facing
+  goal, and a batterer enchanted early on night 2 serves it. Done means 2-6 unchanged and must still pass with S1.
+
+**As built (game-dev, with the review's S1).** The three rules plus S1, Normal / Hard bots only (Easy and players
+as before): `rest_lone_batterer` in `fang_botnight` (fix 1: by day, fewer than 2 batterers -> it rests in shade
+within 12 m of the nest; `bot_creature` calls it first), `bot_hunger` (fix 2: the hunger line is the gate,
+FIGHT_BACK_BLOOD + the cheapest batterer's cost / max, for the first 120 s x f, used for the herd walk, animal prey and
+animal bodies; a herd's last animal stays safe), `bot_den_goal` (fix 3: once a night after first contact, the nearest
+bear / boar den from map data within 45 m of the prowl ring, dark way; the herd walk comes first while hungry) and S1
+in `bot_enchant` (before nightfall + 120 s x f, holding no creature, a wolf is not tried; after the cutoff or with a
+creature held, any slot). Tests: `test_fang_siege_pacing.py`, `test_fang_bots.py`.
+
+Seeds 1-6, 1v1 Normal (human bot + vampire bot), through night 2 (before the brief -> as built):
+
+| seed | night-1 rituals (night s, species, result) | siege night 2 (night s) | lone day battering |
+|---|---|---|---|
+| 1 | 35 boar ok | - -> 0 | 58 s -> 0 |
+| 2 | 62 boar ok | - -> 0 | 52 s -> 0 |
+| 3 | 34 boar ok (was 18 wolf fail) | - -> 0 | 0 |
+| 4 | 34 boar fail (15%) | - -> 50 (boar at night s 46) | 0 |
+| 5 | 139 wolf ok (no batterer it could afford: 88% at nightfall) | - -> 73 (boar at night s 65) | 0 |
+| 6 | 35 boar ok (was 18 wolf) | - -> 0 | 0 |
+
+Done 1: siege on night 2 in 6 of 6, none on night 1. Done 2: no vampire deaths; dawn blood after a bear / boar try
+>= 48%. Done 5: no ritual target outside its side's live sight; den goals are map dens. Done 6: every herd >= 1
+through night 2. Done 3-4: unit tests.
+
+Human-bot fix S1 exposed (coordinator, same step): with no wolf on night 1 the seeded `test_a_normal_1v1_ring_closes_
+around_mid_day_2` run left a berry picker (bushes picked bare: it waits where it stands) on the last ring piece, at the
+storehouse door, all of day 2: "Someone is standing there" until dusk, ring 23 of 24. `_clear_spot` now also asks a
+still, unladen worker of the village standing on the site to step to the nearest spot >= 1 m off it and off every
+unbuilt ring piece (`Unit.aside`); it waits there, still on its job for the dawn refill. Nothing is ever placed on a unit.
 
 ## First 10 minutes audit (2026-12-20)
 
@@ -4913,3 +5128,60 @@ they are alone, drag them into the trees (H) and feed (F)" under the same condit
 The name and place come from the server (`fang_teach._name_prey`: fx "named" to the player vampire, once per
 villager its side sees by day on day 1; the report's own place words, which carry their preposition: "east of the
 village", "near the Hollow", so no extra "at"). Drag and cover stay night-only; day feed as built.
+
+### Hint slot fix: sightings refresh in place, refusals stay readable (game-dev, 2026-12-20, verifier)
+A creature seen again (fx `report`, now with the creature's id `u`) updates its line in place: same timer, no re-post,
+"just now" instead of "0 s ago". A reply or refusal ("Can't build there: Blocked") holds its full 4 s against danger
+and knowledge lines and over the waiting prompt it answers; only a newer command prompt takes the slot from it.
+
+**Built, step 10 (game-dev, 2026-12-20, branch `work/fang-night-step10`).** `fang_night.py` (mixin `DuskReturn`):
+- Lit spots (FN1): nav cells within enclosure r + 8 m of the village centre whose light from the burning pools is
+  >= 0.55 measured 1 m further out (a walker halts within 1 m of its spot; without the slack 7 of 44 huddlers in a
+  6v6 stood at 0.50-0.53). Brazier spots first, then the brightest (0.1 steps), then the nearest. One list, keyed on
+  the lights (built, destroyed, paid or unpaid at dusk), plus one multi-source Dijkstra over the nav grid from those
+  cells, so a villager's walk to the light is one lookup (`walk_home_s`). 1v1 216 spots, 6v6 377.
+- Who and when: each villager's own think tick (I3, 4 Hz staggered) inside the window [nightfall - 45 s x f, dawn):
+  no leader, no errand, not on a tower, not arming, not ordered since the window opened, not holding a lit spot
+  already; it leaves at nightfall - clamp(1.2 walk_s + 5 f, 20 f, 45 f), walk_s at its own speed (laden x0.7, hungry
+  x0.75). A laden one delivers first (`_deliver`), never drops the load. Paths go through the shared PathQueue.
+- Deviation, flagged: the night-order cutoff (FN2) is the window opening (25 s before dusk start at Normal), not dusk
+  start, so an order given in those 25 s is not undone by the recall a moment later. `ordered_t` is now also set by
+  G / T (`order`), not only by the select-and-command act.
+- Soldiers: one per lit pool round-robin (fewest soldiers first, braziers first), bows on the outermost free spot,
+  swords and pikes on the innermost, facing out from the village centre once there.
+- A light changes during the window: one recompute; whoever holds a spot that is no longer lit gets the next one in
+  the same tick (`_respot`). A night order (`_command`, G, T) or a hero taking the villager (`_take`, which hands the
+  saved day job to H) drops its saved job. Dawn: saved jobs back after `_job_ok` (RO4), else hold where it stands.
+- Bot-run villages are untouched (their N12 huddle: Normal / Hard at dusk start / -30 s, Easy late).
+- Carry 6 -> 12 (`fang_village.CARRY`). Income per cycle, band middles, worst case (laden walk home): water 13.5 m
+  lead 20 s, wood 16.5 m 20 s, quarry 37.5 m 26.4 s: huddled 12 x (300 - lead) / trip >= whole-cycle 6 x 540 / trip
+  in every case (ratios 1.04, 1.04, 1.01). Food: a picker takes a whole bush (5) whatever the carry;
+  ceil(1.5 S0 / 5) bushes a day bind it, not the pickers' hours; a carcass is one load of 12 as before.
+- Not in step 10 (step 11, waiting for the owner's OK on the new mechanics): Snuff / Relight, the bot night plan, the
+  item 7 hint and summary lines.
+- Tests: `test_fang_night.py` (formula, own leave time, 1v1 + 6v6 seeded nights all lit by nightfall, 60 villagers
+  inside the path budget, no early leaver, dawn resume, night order kept into the day, followers never recalled, a
+  light out moves its huddlers in one recompute, laden worker delivers, bot village unchanged, income and food per
+  cycle by formula); `test_fang_village` N3 rates x2.
+- Audit item 7 (night half): the 1v1 ring torches stand 11.2 m out with a 10 m reach, so the centre was unlit
+  (moonlight 0.15). A hearth torch at the village centre (`place_building("torch", vx, vy)` in `_village_begin`, a
+  plain torch: 2 wood a night) makes the centre the brightest spot (0.998), every hero start spot 0.75-0.82 and the
+  centre a huddle spot. `is_hearth` keeps it out of the bot ring-torch count. Render: night-village 0.59 at the centre.
+  The midday gloom half goes to the art director with the noon shots (no change here).
+- Renders (bench, game camera) in `art-work/fang/night-r1/`: load, noon / dusk / night storehouse, noon / night
+  1v1 village, night forest. Screen luma (sRGB): dusk roof 0.31 vs lit ground 0.63 (0.49x); night roof in a pool
+  0.24, warm (r/b 2.0). Forest floor at night 0.03-0.05: under the 0.06 target, not changed: lifting the humans' sky
+  fill 2.4x breaks the art review 4b bound (humans' night <= 0.55 of the Terrain key, now 0.536). Art director's call.
+- Audit item 10 (stone early, ruling R1): `stone_slots` puts ceil(workers / 12) on the quarry from the round robin's
+  berry slots beyond the first, then its hunt slots beyond the first (1v1 only: wood 2, hunt 1, water 1, berries 1,
+  stone 1; 1v2 / 2v2 one, 6v6 three). Water and wood slots untouched; bots run the same jobs; `_builder_rank` stone
+  3.5 (after water 3). "Not enough stone: the quarry is east of the village, about 14 s away" (`short_stone`, compass
+  side from the village centre, straight-line walk from the storehouse at the game's speed; the brief's 11 s was the
+  path from the use point). 1v1 default day: first stone before 40 s, >= 72 more by nightfall; formula 86 a day.
+  Not built: the day-1 stone tip (the tip chain is audit item 11, not on this branch) and Done means 5's print.
+- Ruling R2: the day-1 prep-share floor is 5% in both asserts (upper bounds kept); the strict xfail is gone.
+- Art 20 fix round: texture swap fixed (dispose before the new Source; bench waits for `TexCache.ready()`), ground
+  shade floor (`SHADE_FLOOR` k 0.9: night forest floor ~0.06), noon key sun x1.45 / sky x1.24 (meadow 0.49, sat 0.28,
+  shade 0.16; screen model anchored on `DAY_4B`), `ROOF_LIFT` 2.9. A greyed Build tile short of stone names the
+  quarry's side and walk time (`tileRefusal`, static `quarry`); it holds 4 s over sightings in the hint slot.
+  Renders: `art-work/fang/night-r2/`.

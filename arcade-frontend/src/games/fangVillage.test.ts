@@ -6,7 +6,7 @@ import { HUD_BAR, TILE, playArea, rectsOverlap, shopLayout, tileRects, tooltip, 
 import {
   BOX, BUILD_SHOP, KINDS, ORDERS, ORDER_KEYS, PICK_KEYS, boxOn, buildItems, buildingRows, firstHint, footprint, nearest, stockCounters,
   villageOf, villageRows,
-  darkFollowersLine, followAct, villagerAt, villageRows as vRows,
+  darkFollowersLine, duskDarkLine, sentOutLine, followAct, villagerAt, villageRows as vRows,
 } from "./fangVillage";
 import mapData from "./fangMap.json";
 
@@ -183,5 +183,11 @@ describe("step 6c followers (cto FO1)", () => {
     expect(vRows(v).some((r) => r[0] === "Following you")).toBe(false);
     expect(darkFollowersLine(1)).toBe("1 of your followers is outside the light");
     expect(darkFollowersLine(4)).toBe("4 of your followers are outside the light");
+    expect(sentOutLine(1)).toBe("1 sent out at night is outside the light"); // step 11 item 7
+    expect(sentOutLine(2)).toBe("2 sent out at night are outside the light");
+    expect(duskDarkLine(2, 1)).toBe("2 of your followers are outside the light; 1 sent out at night is outside the light");
+    expect(duskDarkLine(0, 3)).toBe("3 sent out at night are outside the light");
+    expect(duskDarkLine(1, 0)).toBe("1 of your followers is outside the light");
+    expect(duskDarkLine(0, 0)).toBeNull();
   });
 });

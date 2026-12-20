@@ -33,11 +33,11 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18); the bear's drop and get-up (AS5, 2026-12-19)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['fang-soldier-axe', 'fang-vampire', 'fang-vampire-s3', 'fang-worker'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['fang-soldier-axe', 'fang-vampire', 'fang-vampire-s3', 'fang-worker', 'fang-worker-girl'])
     // owner OK 2026-12-19: archer (e939819f), wolf (1d84f9b0), villager girl (29cf3f5d)
     // gunner: owner OK 2026-12-19 (hip strings), flag removed
     expect(ALL.find((c) => c.id === 'gunner')!.review).toBeUndefined()
-    expect(search(ALL, 'two-handed chop').map((c) => c.id)).toEqual(['fang-soldier-axe']) // the bullets are searched too
+    expect(search(ALL, 'double-bladed battle').map((c) => c.id)).toEqual(['fang-soldier-axe']) // the bullets are searched too
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
   it('has unique ids', () => {
@@ -460,7 +460,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     for (const id of ['fang-hero', 'fang-vampire', 'red-deer', 'red-deer-hind', 'fang-worker', 'fang-worker-girl']) {
       const c = CHARACTERS.find((x) => x.id === id)!
       expect(c, id).toMatchObject({ model: id })
-      if (['fang-hero', 'red-deer', 'red-deer-hind', 'fang-worker-girl'].includes(id)) expect(c.review, id).toBeUndefined() // owner OK 2026-12-19 (fang-vampire re-flagged at its pin)
+      if (['fang-hero', 'red-deer', 'red-deer-hind'].includes(id)) expect(c.review, id).toBeUndefined() // owner OK 2026-12-19 (fang-vampire re-flagged at its pin; the girl at step 15)
       else expect(c.review, id).toBeTruthy()
       const have = clips[id]
       expect(have.some((n) => ['walk', 'run', 'gallop'].includes(n)), id).toBe(true) // move
@@ -490,20 +490,22 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     for (const c of soldiers) {
       if (c.weapon === 'bow' || c.weapon === 'sword' || c.weapon === 'pike') expect(c.review, c.id).toBeUndefined() // owner OK 2026-12-19
       else expect(c.review!.length, c.id).toBeGreaterThan(0)
-      // sword and axe share walk (walk_melee: WC1 size); the sword runs on run_melee, the axe on its own carried run_axe (AD round 3)
-      const melee = c.weapon === 'sword' || c.weapon === 'axe'
-      for (const k of ['idle', 'walk', 'run', 'attack']) expect(clipsFang('fang-soldier'), c.id).toContain(`${k}_${(melee && k === 'walk') || (c.weapon === 'sword' && k === 'run') ? 'melee' : c.weapon}`)
+      // the sword walks and runs on the shared melee clips; the axe has its own carried walk and run (brief 12.4, AD round 3)
+      for (const k of ['idle', 'walk', 'run', 'attack']) expect(clipsFang('fang-soldier'), c.id).toContain(`${k}_${c.weapon === 'sword' && (k === 'walk' || k === 'run') ? 'melee' : c.weapon}`)
     }
     expect(clipsFang('fang-soldier')).toEqual(expect.arrayContaining(['hit', 'die', 'guard_sword']))
-    // owner 2026-12-19: a battle axe, not a wood axe; the pike thrust level from the hip (what the owner checks)
-    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-axe')!.review![0]).toBe('two-handed chop: wind-up over the shoulder, step in')
+    // feedback 13bef1b6: the double-bladed battle axe in both fists; the pike thrust level from the hip (what the owner checks)
+    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-axe')!.review).toEqual(['double-bladed battle axe', 'holds it the right way']) // 13bef1b6
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-pike')!.review).toBeUndefined() // owner OK 2026-12-19
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-sword')!.labels).toMatchObject({ guard: 'Guard' })
     expect(CHARACTERS.some((c) => c.id === 'fang-soldier-recast' || c.model === 'fang-soldier-recast')).toBe(false) // F2a checkpoint deleted
     expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review!.join(' ')).toMatch(/legs.*carrying.*axe/)
     // F8-H (owner 2026-12-19): the girl's review note names what changed, in plain bullets
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toBeUndefined() // owner OK 2026-12-19 (29cf3f5d)
+    // step 15 (feedback 2026-12-19-b): re-flagged only for the three re-made clips, in plain notes; the man gets the same notes
+    const grips = ['butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down']
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual(grips)
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review).toEqual(expect.arrayContaining(grips))
     expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-vampire-s3'])
     // F11: the F9 body moved onto fang-worker with the full set; the temporary recast entry is gone and the drag victim is no longer marked temporary
     expect(CHARACTERS.some((c) => c.id === 'fang-worker-recast' || c.model === 'fang-worker-recast')).toBe(false)

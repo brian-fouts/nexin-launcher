@@ -13,6 +13,7 @@ import {
   type FangBuild, type FangModel, type FangState, type FangTier, type MovingName, type PartKey,
 } from "../art/fangBuildings";
 import { toScene } from "./fangLogic";
+import { shadowOnly } from "./fangShadowCast";
 import { facingOf, type BuildingRow, type Kind } from "./fangVillage";
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -228,7 +229,10 @@ export class VillageView {
 
   private batch(key: string, mat: THREE.Material, casts: boolean): Batch {
     let b = this.batches.get(key);
-    if (!b) { b = new Batch(mat, casts, this.built); this.batches.set(key, b); }
+    if (!b) {
+      b = new Batch(mat, casts, this.built); this.batches.set(key, b);
+      if (mat === this.proxyMat) shadowOnly(b.mesh); // cto FB2: the hidden shadow boxes are drawn in the shadow pass only
+    }
     return b;
   }
 
@@ -362,6 +366,23 @@ export class VillageView {
     this.flying.push({ x0: e.x0, y0: e.y0, z0: this.ground(e.x0, e.y0) + (e.tw ? 6.6 : 1.45), x1: e.x1, y1: e.y1,
       z1: this.ground(e.x1, e.y1) + (e.h ? 1.1 : 0.05), fl: e.fl, t0: now / 1000 + (e.lo ?? 0) / 1000,
       tg: e.h && e.tg !== undefined ? e.tg : undefined });
+  }
+
+  /** fx "arrowmiss" (fix 1b): the hit on `tg` was dodged in the dark. That arrow (the latest flight at `tg` ending
+   *  nearest the aim spot) leaves the body and sticks in the ground at the aim spot (x, y), on every client. */
+  miss(e: { tg: number; x: number; y: number }) {
+    let best: Flight | undefined, bd = 1.5;
+    for (const a of this.flying) {
+      if (a.tg !== e.tg) continue;
+      const d = Math.hypot(a.x1 - e.x, a.y1 - e.y);
+      if (d <= bd) { best = a; bd = d; }
+    }
+    if (!best) return;
+    best.tg = undefined;
+    best.at = undefined;
+    best.x1 = e.x;
+    best.y1 = e.y;
+    best.z1 = this.ground(e.x, e.y) + 0.05;
   }
 
   /** fx "bhit": a placed wall or gate shakes for SHAKE_S (the server sends it only to those who see the wall, K1). */

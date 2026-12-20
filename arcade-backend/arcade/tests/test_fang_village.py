@@ -97,7 +97,7 @@ def test_villagers_soldiers_stock_and_cap_scale_with_the_seats(h, v):
     assert all(u.job and u.job[0] in ("gather", "hunt") for u in villagers(g, fang.VILLAGER))
     assert any(u.job[0] == "hunt" for u in villagers(g, fang.VILLAGER))
     assert all(u.job and u.job[0] == "hold" for u in villagers(g, fang.SOLDIER))
-    assert g.storehouses() and sum(1 for b in g.buildings.values() if b.kind == "torch") == fang.starter_torches(g.s0)
+    assert g.storehouses() and sum(1 for b in g.buildings.values() if b.kind == "torch") == fang.starter_torches(g.s0) + 1  # + the hearth
 
 
 def test_a_carry_state_always_has_a_load_and_never_walks_in_place():
@@ -119,10 +119,11 @@ def test_a_carry_state_always_has_a_load_and_never_walks_in_place():
 
 
 def test_gather_trip_math_against_the_numbers_table():
-    """N3 rates: a load of 6, 5 s at the node, out at 3 m/s, home at x0.7 (2.1 m/s); within 3% of the table."""
-    assert fv.CARRY == 6 and fv.CARRY_MULT == 0.7
-    for d, rate in ((30, 61), (45, 43), (60, 34), (105, 20)):  # water, wood, berries, stone
-        assert fv.CARRY / fv.gather_trip_s(d) * fang_maps.DAY_S == pytest.approx(rate, rel=0.03)
+    """N3 rates: a load of 12 (feedback 2026-12-19 step 10: was 6, every rate doubles), 5 s at the node, out at
+    3 m/s, home at x0.7 (2.1 m/s); within 3% of the table x2."""
+    assert fv.CARRY == 12 and fv.CARRY_MULT == 0.7
+    for d, rate in ((30, 61), (45, 43), (60, 34), (105, 20)):  # water, wood, berries, stone (the table at a load of 6)
+        assert fv.CARRY / fv.gather_trip_s(d) * fang_maps.DAY_S == pytest.approx(2 * rate, rel=0.03)
     assert fv.gather_trip_s(105) == pytest.approx(90)  # a hunt at 105 m: 12 food per ~90 s = 40 a day
     assert fv.ANIMAL_FOOD / fv.gather_trip_s(105) * fang_maps.DAY_S == pytest.approx(40)
     assert fv.gather_trip_s(45) == pytest.approx(45 / 3 + 5 + 45 / 2.1)

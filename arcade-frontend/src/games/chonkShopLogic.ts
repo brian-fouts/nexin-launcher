@@ -114,3 +114,18 @@ export function chonkItemShopItems(cat: ItemCatalog | null, inv: InvRow[]): Shop
       badge: row ? (perm ? "owned" : `x${n}`) : undefined, sell: row ? sellValue(it, n) : undefined };
   });
 }
+
+/** How often a client with no item catalog asks the server again (verifier 2026-12-20: one ask, sent while the match
+ *  was loading, was dropped and the shop stayed "Loading" for the whole match). */
+export const CATALOG_RETRY_MS = 1500;
+
+/** When to ask for the item catalog ({act: "items"}): never once it's here; while it's missing, at once, then every
+ *  CATALOG_RETRY_MS, and at once whenever the shop opens (`force`). */
+export class CatalogAsk {
+  private last = -Infinity;
+  due(missing: boolean, now: number, force = false): boolean {
+    if (!missing || (!force && now - this.last < CATALOG_RETRY_MS)) return false;
+    this.last = now;
+    return true;
+  }
+}

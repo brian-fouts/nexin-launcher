@@ -10,6 +10,7 @@
 // Usage: node scripts/fang-bench.mjs [--url http://localhost:5300/of-fire-and-fang?bench=1] [--secs 10] [--warm 25]
 //        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png [--frames n --every ms [--half]]] [--json] [--day] (noon instead of night: SH9 by day)
 //        [--probe pairs|seq] [--pairs n] (SH9 shadow probe mode, see probeMode)
+//        [--film dir] (the load at 15 fps until the textures are in) [--no-tex-wait]
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -91,7 +92,17 @@ export const LIMITS = [
   // by default the median of alternating pairs, the IQR printed next to it)
   ["SH9", "shadow pass draw calls", (r) => r.shadow?.calls ?? Infinity, 60], ["SH9", "shadow pass triangles", (r) => r.shadow?.triangles ?? Infinity, 150000],
   ["SH9", "shadow pass ms (4x throttle)", (r) => r.shadow?.ms ?? Infinity, 2.5],
+  // FB5 (cto FB, 2026-12-20): the frame split into its main pass (the frame without a shadow-map update: scene + grade)
+  // and its shadow pass (the probe's difference), each from the probe's frames (steady: no animation noise)
+  ["FB", "frame draw calls (main + shadow)", (r) => r.split ? r.split.main.calls + r.split.shadow.calls : Infinity, 85],
+  ["FB", "frame triangles (main + shadow)", (r) => r.split ? r.split.main.triangles + r.split.shadow.triangles : Infinity, 300000],
+  ["FB", "shadow pass draw calls", (r) => r.split?.shadow.calls ?? Infinity, 35],
+  ["FB", "shadow pass triangles", (r) => r.split?.shadow.triangles ?? Infinity, 110000],
 ];
+/** FB6: the day bench's shadow pass draws at least this many triangles (the shadow-only layer is in it). */
+export const SHADOW_FLOOR = 60000;
+/** FB5: the main / shadow split of a run from its shadow probe (null without one). */
+export const splitOf = (shadow) => shadow?.main ? { main: shadow.main, shadow: { calls: shadow.calls, triangles: shadow.triangles } } : null;
 
 // ---------------------------------------------------------------------------------------------------- CDP over a pipe
 const prof = mkdtempSync(join(tmpdir(), "fang-bench-"));
@@ -131,7 +142,27 @@ async function main() {
   await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: dpr, mobile: false });
   await s("Page.navigate", { url });
   const t0 = Date.now();
+  const texIn = async () => { const t = await evalJs("window.__fangTex ? window.__fangTex() : null").catch(() => null); return !!t && t.asked > 0 && t.pending === 0; };
+  // --film dir (art 15 Done means 1, art 20 item 2): the page load from the game camera at 15 fps, unthrottled,
+  // from navigation until every texture file is in, plus 1 s; frames dir/f-000.png ...; times in dir/film.json
+  if (arg("film", null)) {
+    const dir = arg("film"), times = []; let inAt = null;
+    for (let f = 0; f < 15 * 90; f++) {
+      const want = t0 + f * (1000 / 15); if (Date.now() < want) await sleep(want - Date.now());
+      const data = (await s("Page.captureScreenshot", { format: "png", optimizeForSpeed: true }).catch(() => null))?.data;
+      if (data) { writeFileSync(join(dir, `f-${String(f).padStart(3, "0")}.png`), Buffer.from(data, "base64")); times.push([f, Date.now() - t0]); }
+      if (inAt === null && f % 3 === 0 && await texIn()) inAt = Date.now() - t0;
+      if (inAt !== null && Date.now() - t0 > inAt + 1000) break;
+    }
+    writeFileSync(join(dir, "film.json"), JSON.stringify({ texturesInMs: inAt, frames: times }));
+    console.log(`film: ${times.length} frames, textures in at ${inAt} ms`);
+  }
   while (Date.now() - t0 < warm * 1000) await sleep(500);
+  // art 20 item 1: never shoot the stand-ins; wait (up to 60 s more) until every texture file asked for is in
+  const tw = Date.now();
+  while (!flag("no-tex-wait") && !(await texIn()) && Date.now() - tw < 60000) await sleep(250);
+  console.log(`textures: ${JSON.stringify(await evalJs("window.__fangTex ? window.__fangTex() : null"))} at ${Date.now() - t0} ms`);
+  await sleep(500); // two frames for the upload
   await s("Emulation.setCPUThrottlingRate", { rate: throttle });
   await sleep(2000);
   await evalJs("window.__fangFrames.length = 0");
@@ -159,10 +190,13 @@ async function main() {
   const mean = (f) => Math.round(samples.reduce((a, x) => a + (f(x) ?? 0), 0) / samples.length);
   const o = [...fr].sort((a, b) => a - b);
   const r = { url, throttle, frames: fr.length, fps: Math.round(fr.length / secs * 10) / 10, p95: Math.round(o[Math.min(o.length - 1, Math.ceil(0.95 * o.length) - 1)] ?? 0),
-    calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0, shadow,
+    calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0, shadow, split: splitOf(shadow),
     models: await evalJs("window.__fangModels ? window.__fangModels() : null"), // WC3: which models loaded
     programsBySec: samples.map((x) => x.programs), maxFrame: Math.round(o.at(-1) ?? 0) }; // AS6: no compile at a drain
   const checks = LIMITS.map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
+  // FB6: a floor on the day bench's shadow pass: the shadow-only layer (fangShadowCast.castOnLayer) hooks three's render
+  // order; a three change that drops those meshes from the shadow pass (proxies alone ~48k) fails here
+  if (flag("day")) { const v = r.split?.shadow.triangles ?? 0; checks.push({ p: "FB6", label: "shadow pass triangles (day floor)", value: v, max: `>= ${SHADOW_FLOOR}`, ok: v >= SHADOW_FLOOR }); }
   checks.push({ p: "B1", label: "page errors (console.error, exceptions)", value: errors.length, max: 0, ok: errors.length === 0 });
   if (pools) checks.push(...(probe ? poolChecks(decodePng(png), probe, Number(arg("side", 0))) : [{ p: "6a", label: "pool probe (bench page)", value: "missing", max: "-", ok: false }]));
   for (const e of errors.slice(0, 5)) console.error(`page error: ${e}`);

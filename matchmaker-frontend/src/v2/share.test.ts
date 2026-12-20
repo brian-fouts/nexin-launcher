@@ -1,19 +1,40 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { gameUrl, inviteUrl, isTouchDevice, shareLink } from './share'
+import { gamePath, gameUrl, inviteUrl, isTouchDevice, shareLink } from './share'
+import { SLUG_RE, shareSlug, slugify } from './slug'
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('links', () => {
-  it('game link is the launcher game page', () => {
-    expect(gameUrl('https://matchmaker.loki-console.com', 'castle-squabble')).toBe('https://matchmaker.loki-console.com/games/castle-squabble')
+  it('game link is /g/<slug> (its own link preview, a454b089)', () => {
+    expect(gameUrl('https://matchmaker.loki-console.com', 'castle-squabble')).toBe('https://matchmaker.loki-console.com/g/castle-squabble')
   })
-  it('invite link is /join/<session_id>', () => {
+  it('invite link is /g/<slug>/join/<session_id>', () => {
     const id = '0b9c6a52-3f7e-4c1a-9d2e-6f1a2b3c4d5e'
-    expect(inviteUrl('https://matchmaker.loki-console.com', id)).toBe(`https://matchmaker.loki-console.com/join/${id}`)
+    expect(inviteUrl('https://matchmaker.loki-console.com', id, 'checkers')).toBe(`https://matchmaker.loki-console.com/g/checkers/join/${id}`)
   })
-  it('ids cannot change the path', () => {
-    expect(inviteUrl('https://m.example', '../x?y=//evil.com')).toBe('https://m.example/join/..%2Fx%3Fy%3D%2F%2Fevil.com')
-    expect(gameUrl('https://m.example', 'a/b')).toBe('https://m.example/games/a%2Fb')
+  it('ids and slugs cannot change the path', () => {
+    expect(inviteUrl('https://m.example', '../x?y=//evil.com', 'a')).toBe('https://m.example/g/a/join/..%2Fx%3Fy%3D%2F%2Fevil.com')
+    expect(gameUrl('https://m.example', 'a/b')).toBe('https://m.example/g/a%2Fb')
+    expect(inviteUrl('https://m.example', 'x', '../y')).toBe('https://m.example/g/..%2Fy/join/x')
+  })
+  it('game page path stays /games/<slug> in the app', () => {
+    expect(gamePath('checkers')).toBe('/games/checkers')
+  })
+})
+
+describe('share slugs', () => {
+  it('match the matchmaker\'s slugify', () => {
+    expect(slugify('Castle Squabble')).toBe('castle-squabble')
+    expect(slugify("Texas Hold'em")).toBe('texas-hold-em')
+    expect(slugify('  ')).toBe('game')
+    expect(slugify('0b9c6a52-3f7e-4c1a-9d2e-6f1a2b3c4d5e')).toBe('game-0b9c6a52-3f7e-4c1a-9d2e-6f1a2b3c4d5e')
+    expect(slugify('x'.repeat(80))).toHaveLength(64)
+  })
+  it('use the API slug when it fits the rule, else one from the name', () => {
+    expect(shareSlug('checkers-2', 'Checkers')).toBe('checkers-2')
+    expect(shareSlug('Bad/Slug', 'Checkers')).toBe('checkers')
+    expect(shareSlug(undefined, '<img src=x>')).toBe('img-src-x')
+    for (const n of ['a"b', "Texas Hold'em", '<script>']) expect(SLUG_RE.test(shareSlug(null, n))).toBe(true)
   })
 })
 

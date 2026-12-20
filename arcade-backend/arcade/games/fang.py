@@ -15,9 +15,11 @@ import time
 from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
 from .fang_botday import BotDay
+from .fang_botnight import BotNight
 from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
+from .fang_night import DuskReturn
 from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_teach import Teach
 from .fang_vampire import VampireCore
@@ -133,6 +135,7 @@ class Unit:
         # villagers (fang_village): order, load, path, work timer, hunger, watchtower post, bow cooldown
         self.job = None
         self.carry = None
+        self.aside = None  # a waiting worker asked off a planned building site waits here (fang_botplan)
         self.path = []
         self.preq = None
         self.dest = None
@@ -215,7 +218,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
+class Game(Teach, BotPlans, BotDay, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -282,8 +285,10 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
         self._village_init()
         self._sun_init()
         self._vampire_init()
+        self._night_init()  # step 10: dusk return (fang_night)
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
+        self._botnight_init()  # step 11 (fang_botnight)
         self._plans_init()  # step 9 round 1 (fang_botplan)
         self._teach_init()  # first 10 minutes brief (fang_teach): night-1 cues, the coach
 
@@ -647,6 +652,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
         if now == "dawn" and was == "night":
             self.creatures_dawn()  # step 8 review: after the herds' regrowth (fang_village._dawn), dens refill
         self.village_night(now)
+        self.night_summary_phase(was, now)  # step 11: the night's lines at dawn (own side only)
 
     def _round_posts(self, x, y, nx, ny):
         """A step from x, y to nx, ny that would end inside a torch post's circle slides along it instead (head-on:
@@ -1079,7 +1085,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
             return bool(self.result) or self.bots_only()
         if "to" in e:  # one player's own answer (a refused placement's reason)
             return e["to"] == pid
-        if k == "arrow":
+        if k in ("arrow", "arrowmiss"):  # fix 1b: a dodge goes to the arrow's own audience
             return me.side == HUMANS or e.get("a") in self.live_ids(pid) or e.get("tg") == me.uid
         if k == "bhit":
             return self.bhit_seen(pid, e)
@@ -1234,6 +1240,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
                 "arms": {k: w["cost"] for k, w in fang_village.WEAPONS.items()},  # N17: the Arm row's prices
                 "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
                 "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {}),  # N15: wing tiles shown
+                "quarry": self.quarry_place(),  # audit 10 / verifier 9: a greyed tile short of stone names the quarry
                 # first 10 minutes H8: the planned ring's segments (walls + gate), the "<k> of <n> walls" tip
                 **({"ring_n": len(self.bot_ring()["items"])} if self.started else {})}
 

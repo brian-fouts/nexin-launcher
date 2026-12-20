@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { RootPin, smooth } from './menagerieRootPin'
-import { BodyMoves, SHUFFLE_MAX, type Mover } from './menagerieBodyMoves'
+import { BodyMoves, SHUFFLE_MAX, TURN_SPEED, type Mover } from './menagerieBodyMoves'
 import { BODY_SHARE, easeShare, towardBody, RELEASE_S } from './menagerieLogic'
 import { GRAB } from './menagerieVictimLogic'
 import { SWAP_S, type VictimRig } from './menagerieVictim'
@@ -61,6 +61,24 @@ describe('BodyMoves (Drag body again: onto the body, no jump)', () => {
     expect(await done).toBe(true)
     expect(a.position.x).toBeCloseTo(0.6, 6); expect(a.position.z).toBeCloseTo(0.2, 6)
     expect(a.heading).toBe(1)
+  })
+  it('turns onto the spot gradually: the game camera turns with him (live check of 25e7d34b: the view swung ~50 degrees in a frame at the Drag body press)', async () => {
+    const b = new BodyMoves(), a = mover()
+    a.heading = 0.2
+    const done = b.shuffle(a, 0.3, 0.1, 0.2 + 1) // the live case: ~57 degrees, 30 cm
+    expect(a.heading).toBe(0.2) // the press itself turns nothing
+    const deg = (r: number) => (r * 180) / Math.PI
+    let last = a.heading, frames = 0, first = Infinity
+    for (let i = 0; i < 240 && b.busy; i++) {
+      b.step(a, 1 / 60); frames++
+      const step = deg(Math.abs(a.heading - last)); last = a.heading
+      if (i === 0) first = step
+      expect(step).toBeLessThan(deg((1.5 * TURN_SPEED) / 60) + 1e-6) // smoothstep peak: 1.5x the mean turn rate
+    }
+    expect(first).toBeLessThan(0.5) // the first frame after the press: under half a degree
+    expect(frames / 60).toBeGreaterThanOrEqual(1 / TURN_SPEED - 1e-6) // 1 rad: no quicker than TURN_SPEED
+    expect(await done).toBe(true)
+    expect(a.heading).toBeCloseTo(1.2, 9)
   })
   it('already there (Drop body, then Drag body): no pause', async () => {
     const b = new BodyMoves(), a = mover()

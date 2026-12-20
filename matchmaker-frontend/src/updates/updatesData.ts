@@ -21,7 +21,7 @@ export const UPDATES: Record<string, Updates> = {
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-20', items: ['Games start once everyone has loaded', 'Deeper, fuller sounds in every game', 'Sounds page: Needs review first, phone-friendly', 'No more start drum', 'Fang: new woods ambience'] },
+      { date: '2026-12-20', items: ['Games start once everyone has loaded', 'Deeper, fuller sounds in every game', 'Sounds page: Needs review first, phone-friendly', 'No more start drum', 'Fang: a loon calls in the woods'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
@@ -73,7 +73,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Of Fire and Fang': {
-    next: ['Night lighting, sounds and wolf polish', 'Natural motion; wolf alive; crimson hero cloak', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang'],
+    next: ['Closer camera on your unit', 'Night lighting and sounds; vampires feint, siege', 'Natural motion, wolf polish; crimson hero cloak', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire bite, claws, drag; bear paws hang'],
     new: [
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Walk slides round rocks and corners', 'Hum gone; fang marker; quieter blood loss'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
@@ -191,9 +191,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Announcer voice says HEADSHOT'],
+    next: ['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds'],
     new: [
-      { date: '2026-12-20', items: ['Fuller chomp, snag and headshot sounds'] },
+      { date: '2026-12-20', items: ['Fuller chomp, snag and headshot sounds', 'Shop items always load'] },
       { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',

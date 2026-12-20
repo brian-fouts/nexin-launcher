@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 SERVICES="matchmaker-backend matchmaker-frontend game-backend game-frontend tower-defense-backend tower-defense-frontend holdem-backend holdem-frontend arcade-backend arcade-frontend"
 SDK_USERS="game-backend tower-defense-backend holdem-backend arcade-backend"   # COPY --from=sdk (sdk/python)
-SFX_USERS="arcade-frontend tower-defense-frontend holdem-frontend"             # private-sfx.lock (Epidemic files)
+SFX_USERS="arcade-frontend tower-defense-frontend holdem-frontend"             # private-sfx.ref (Epidemic files)
 DEPLOY_CLASS="${DEPLOY_CLASS:-brian-fouts/nexin-deploy}"
 # Build jobs run on the Pis too (owner 2026-12-19: free CircleCI tier, no cloud build minutes), same runner
 RUNNER_CLASS="${RUNNER_CLASS:-$DEPLOY_CLASS}"
@@ -47,7 +47,7 @@ uses() { # service file -> 0 if the file is an input of that service's image (te
   case "$2" in */tests/*|*.test.ts|*.test.tsx|*.md) return 1 ;; esac
   [[ "$2" == "$1/"* ]] && return 0
   [[ "$2" == sdk/python/* && " $SDK_USERS " == *" $1 "* ]] && return 0
-  [[ "$2" == private-sfx.lock && " $SFX_USERS " == *" $1 "* ]] && return 0
+  [[ "$2" == private-sfx.ref && " $SFX_USERS " == *" $1 "* ]] && return 0
   return 1
 }
 

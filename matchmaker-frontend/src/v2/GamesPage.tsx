@@ -1,5 +1,6 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useUserIdle } from './idle'
 import { Link } from 'react-router-dom'
 import { v2, type MySession } from './api'
 import { PLAYING, stateLabel, YOU_ARE_IN } from './logic'
@@ -9,6 +10,7 @@ import { listingPicture, type ListingPicture } from './listingArt'
 import { synopsis } from './synopsis'
 import FeedbackForm from '../feedback/FeedbackForm'
 import { gamePath } from './share'
+import { OpenSessionsStrip, useOpenSessions } from './OpenSessions'
 
 export const REFRESH_MS = 3000
 /** "Your games" poll (rejoin.md P3): 10 s, never the 3 s list cadence. */
@@ -50,9 +52,9 @@ function PitchCard() {
 
 /** "Your games" (spec §15): the fixed-roster matches you hold a seat in, each with Rejoin (or "Playing" while you have it open). Only with a name; polled
  * every 10 s while the tab is visible, again on focus and whenever the landing page mounts. */
-function YourGames({ refreshMs }: { refreshMs: number }) {
+function YourGames({ refreshMs, idle }: { refreshMs: number; idle: boolean }) {
   const mine = useQuery({
-    queryKey: ['v2', 'me', 'sessions'], queryFn: v2.mySessions, refetchInterval: refreshMs,
+    queryKey: ['v2', 'me', 'sessions'], queryFn: v2.mySessions, refetchInterval: idle ? false : refreshMs,
     refetchIntervalInBackground: false, refetchOnWindowFocus: 'always', refetchOnMount: 'always',
   })
   const rejoin = useMutation({
@@ -91,21 +93,34 @@ function YourGames({ refreshMs }: { refreshMs: number }) {
 
 export default function GamesPage({ myGamesMs = MY_GAMES_MS }: { myGamesMs?: number }) {
   const me = useIdentity()
+  // all three polls stop after IDLE_MS without input and restart, fetching at once, on input or when the tab shows
+  const idle = useUserIdle()
+  const open = useOpenSessions(idle)
   // paused while the tab is hidden (rejoin.md P3)
-  const games = useQuery({ queryKey: ['v2', 'games'], queryFn: v2.games, refetchInterval: REFRESH_MS,
+  const games = useQuery({ queryKey: ['v2', 'games'], queryFn: v2.games, refetchInterval: idle ? false : REFRESH_MS,
     refetchIntervalInBackground: false })
+  const qc = useQueryClient()
+  const wasIdle = useRef(false)
+  useEffect(() => {
+    if (wasIdle.current && !idle) {
+      void qc.refetchQueries({ queryKey: ['v2', 'games'], type: 'active' })
+      void qc.refetchQueries({ queryKey: ['v2', 'me', 'sessions'], type: 'active' })
+    }
+    wasIdle.current = idle
+  }, [idle, qc])
   return (
-    <div className="v2-page">
+    <div className="v2-page v2-games-page">
       <div className="v2-row">
         <h1 style={{ margin: 0 }}>Games</h1>
         <IdentityBadge />
       </div>
       {me.isSuccess && !me.data && <AliasPrompt />}
-      {me.data && <YourGames refreshMs={myGamesMs} />}
+      <OpenSessionsStrip rows={open} />
+      {me.data && <YourGames refreshMs={myGamesMs} idle={idle} />}
       {games.isLoading && <p className="v2-muted">Loading…</p>}
       {games.isError && <p className="v2-error">Couldn't load the games list.</p>}
       {games.data?.length === 0 && <p className="v2-muted">No games are running right now.</p>}
-      <ul className="v2-list" aria-label="Games">
+      <ul className="v2-list v2-games-grid" aria-label="Games">
         {games.data?.map((g, i) => {
           const pic = listingPicture(g.name)
           const how = synopsis(g.name)

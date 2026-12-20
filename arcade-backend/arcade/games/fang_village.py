@@ -20,7 +20,9 @@ from .base import num
 HUMANS, VAMPIRES, WILD = 0, 1, 2
 
 # --- N3 economy -------------------------------------------------------------------------------------------------------
-CARRY = 6  # a load (step 5 review 2026-12-17: was 5; the load went up, the x0.7 carry speed stays)
+# a load (step 5 review 2026-12-17: was 5; feedback 2026-12-19 step 10: 12, was 6: a village huddled in the light by
+# night works ~275 of 540 s a cycle, so every gather rate doubles and income per cycle never falls; night brief item 2)
+CARRY = 12
 LOAD_S = 5.0  # seconds at the node per load (x the speed factor)
 CARRY_MULT = 0.7  # N1: carrying a load slows a walker to 2.1 m/s
 HUNGRY_MULT = 0.75  # N3: unfed at dawn -> moves and gathers at x0.75
@@ -74,7 +76,7 @@ LIT_CELL = 1.0  # m: the lit-share raster over the play area (90 x 90 cells on t
 NAV_FREE = ("torch",)
 TORCH_POST_R = 0.5  # a torch's post (0.15 m) + a body (0.35 m)
 BURN = {"torch": 2, "brazier": 4}  # wood each night, paid at dusk; unpaid = unlit tonight
-COMMAND_R = fang_maps.RADII["command_r"]  # step 5: 25 m on the 90 m map; orders reach villagers this close to your hero; you build this close to your hero (S2)
+COMMAND_R = fang_maps.RADII["command_r"]  # art 17 step A: 25 m (step 5; kept at the 18 m camera: its far corners sit ~30 m out); orders reach villagers this close to your hero; you build this close to your hero (S2)
 NEST_CLEAR = 4.0  # nobody builds on a nest spot
 # --- step 6b build mode (owner 2026-12-18; cto RO1-RO4, game-designer N4) -----------------------------------------------
 MAX_SITES = 24  # unbuilt (paid) sites per player: a 22-wall ring + a gate
@@ -113,6 +115,7 @@ REFUSALS = {
     "lights": "Light limit reached (32)",
     "lit_cap": "Too much light: at least 40% of the land stays dark at night",
     "short": "Not enough {what}",
+    "short_stone": "Not enough {what}: the quarry is {place}, about {s} s away",
     "too_fast": "Too fast: one click at a time",
     "no_follower": NO_FOLLOWER,
     "no_worker": NO_WORKER,
@@ -163,6 +166,7 @@ ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
 # and the arrow flies from the loose (fx "arrow" says how long to wait: lo, in ms), so the hit lands when the drawn arrow does.
 SHOOT_S, LOOSE_S = 2.07, 1.43  # = fangLogic.ts SHOOT_CLIP_S, SOLDIER_LOOSE
 HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
+DODGE_M = 1.0  # step 11: a vampire this far off the spot it was aimed at, unseen at landing, is missed
 # --- N17 soldier weapons: one weapon per soldier, one table (game-designer 2026-12-18; cto WT1/WT2). Times x f; reach,
 # damage and costs not. `blow` per strike, `every` s between strikes, `first` s from engaging to the first blow,
 # `reach` centre to centre, `stop` where the AI halts short of its foe, `guard` the share of a claw / bite / wing blow
@@ -304,6 +308,23 @@ class Building:
                 self.f, self.owner_uid, int(self.solid)]
 
 
+COMPASS = ("east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east")
+
+
+def stone_workers(workers: int) -> int:
+    """Audit item 10 (stone early): ceil(workers / 12) start on the quarry (1v1 1, 2v2 1, 6v6 3)."""
+    return -(-workers // 12) if workers > 0 else 0
+
+
+def stone_slots(s0: int, soldiers: int, n_jobs: int = 4) -> set:
+    """The villager indices (0..s0-1, the first `soldiers` are soldiers) that start on the quarry: the round robin's
+    berry slots (job 1) beyond the first, then its hunt slots (job 3) beyond the first (R1: only 1v1 needs those; it
+    gives up its 2nd hunter, the herds bind hunting, not labour). Water and wood slots are never touched."""
+    workers = range(soldiers, s0)
+    spare = [i for i in workers if i % n_jobs == 1][1:] + [i for i in workers if i % n_jobs == 3][1:]
+    return set(spare[:stone_workers(s0 - soldiers)])
+
+
 def shade_box(kind, cx, cy, along_x):
     b = BOX.get(kind)
     if not b:
@@ -341,7 +362,8 @@ class Village:
         self.paths = PathQueue(self.nav)
         self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
         self.settlers = 0
-        self.arrows = []  # in flight: [land_t, target uid, hit, dmg, shooter kind, shooter uid, from a tower post, x, y]
+        self.arrows = []  # in flight: [land_t, target uid, hit, dmg, shooter kind, shooter uid, from a tower post, x, y,
+        # the target's spot at the draw (step 11)]
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
@@ -381,6 +403,11 @@ class Village:
         for k in range(n):
             a = 2 * math.pi * (k + 0.5) / n
             self.place_building("torch", vx + r * math.cos(a), vy + r * math.sin(a), done=True)
+        # first-10-minutes audit item 7 (2026-12-20): the ring torches stand r = 10 + 0.15 S0 out, past their own 10 m
+        # reach of the centre, so the village centre, where the heroes start and the night huddle gathers, was a dark
+        # gap between the discs. The hearth torch at the centre makes it the brightest spot (a plain torch: it burns
+        # its 2 wood a night and can go out like the others).
+        self.place_building("torch", vx, vy, done=True)
         # villagers: round(S0/4) soldiers, the rest workers, around the storehouse; workers start on water, berries,
         # wood and hunting (round robin) so a village nobody orders still eats (berries alone give 15 food a day at 1v1
         # against 18 needed: N3 hunting gap). The default hunter spares each herd down to its floor (spare_floor) so the herds regrow;
@@ -389,6 +416,8 @@ class Village:
         bows = self.tower_count()  # N17 start kit: a bow for every planned tower, swords for the rest
         jobs = [self._nearest_node("water", sx, sy), self._nearest_node("berries", sx, sy),
                 self._nearest_node("wood", sx, sy), "hunt"]
+        quarry = self.quarry_node()  # audit item 10 (stone early): ceil(workers / 12) start on the quarry
+        stoners = stone_slots(s0, soldiers, len(jobs)) if quarry is not None else set()
         for i in range(s0):
             a = 2 * math.pi * i / max(1, s0)
             x, y = self._walkable(sx + 9 * math.cos(a), sy + 9 * math.sin(a))
@@ -399,8 +428,32 @@ class Village:
                 u.job = ("hold", x, y)
                 u.w = "bow" if i < bows else "sword"
             else:
-                n = jobs[i % len(jobs)]
+                n = quarry if i in stoners else jobs[i % len(jobs)]
                 u.job = ("hunt", None, True) if n == "hunt" else ("gather", n["i"]) if n else None
+
+    def quarry_node(self):
+        """The quarry: the map's stone node that is not the small face (audit item 10)."""
+        return next((n for n in self._node_index().get("stone", ()) if not n.get("face")), None)
+
+    def quarry_place(self):
+        """Where the quarry is, as a player reads it: (compass side of the village, walk seconds from the storehouse
+        at this speed). The refusal for stone names it (audit item 10)."""
+        q = self.quarry_node()
+        if q is None:
+            return None
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        sx, sy = self.m["village"]["storehouse"]
+        a = math.degrees(math.atan2(q["sy"] - vy, q["sx"] - vx)) % 360  # map y runs north
+        side = COMPASS[int((a + 22.5) // 45) % 8]
+        walk = math.hypot(q["sx"] - sx, q["sy"] - sy) / fang_maps.unit_speed(fang_maps.WALK_SPEED, self.speed)
+        return f"{side} of the village", round(walk)
+
+    def _short(self, what):
+        """The "not enough" refusal; short of stone, it says where the quarry is (audit item 10)."""
+        place = self.quarry_place() if "stone" in what else None
+        if place is None:
+            return why_("short", what=what)
+        return why_("short_stone", what=what, place=place[0], s=place[1])
 
     def _make_nodes(self):
         self.nodes = []
@@ -410,6 +463,7 @@ class Village:
                     self._add_node("berries", bx, by, patch=(r["x"], r["y"]))
             else:
                 self._add_node(r["kind"], r["x"], r["y"])
+                self.nodes[-1]["face"] = bool(r.get("face"))  # the small stone face (the quarry is the other)
         sx, sy = self.m["village"]["storehouse"]
         best = None
         for k in self.nav._cells_in_rect(sx - 50, sy - 50, sx + 50, sy + 50):
@@ -527,7 +581,7 @@ class Village:
         if kind in LIGHT_R and self.lit_share((x0 + x1) / 2, (y0 + y1) / 2, LIGHT_R[kind]) > LIT_CAP + 1e-9:
             return why_("lit_cap")
         if not self._afford(COST[kind]):
-            return why_("short", what=" and ".join(k for k, n in COST[kind].items() if self.res[k] < n))
+            return self._short(" and ".join(k for k, n in COST[kind].items() if self.res[k] < n))
         return None
 
     def _lit_pools(self):
@@ -583,6 +637,10 @@ class Village:
     def _pay(self, cost):
         for k, n in cost.items():
             self.res[k] -= n
+
+    def is_hearth(self, b) -> bool:
+        """The starter hearth torch at the village centre (audit item 7), not one of the ring's."""
+        return b.kind == "torch" and math.hypot(b.cx - self.m["village"]["x"], b.cy - self.m["village"]["y"]) < 1.5
 
     def place_building(self, kind, x, y, along_x=True, done=False, pay=False, hero=None, f=None, owner=None):
         """Put a building (a site, or `done`) on the grid; None past a cap or where it can't stand. `f` (0-3) the
@@ -827,7 +885,7 @@ class Village:
                 return
             why = why_("stone_done") if b.stone else why_("unbuilt") if not b.done else \
                 why_("upgrading") if b.bid in self._upgrading else \
-                why_("short", what="stone") if self.res["stone"] < UPGRADE[b.kind][0] else self._no_worker(u)
+                self._short("stone") if self.res["stone"] < UPGRADE[b.kind][0] else self._no_worker(u)
             if why:
                 self.refuse(pid, why)
                 return
@@ -840,7 +898,7 @@ class Village:
                 self.refuse(pid, why_("full"))
                 return
             if not self._afford(SETTLER):
-                self.refuse(pid, why_("short", what=" and ".join(k for k, n in SETTLER.items() if self.res[k] < n)))
+                self.refuse(pid, self._short(" and ".join(k for k, n in SETTLER.items() if self.res[k] < n)))
                 return
             self._pay(SETTLER)
             self.settlers += 1
@@ -879,7 +937,7 @@ class Village:
         cost = WEAPONS[w]["cost"]
         short = {k: n - self.res[k] - back.get(k, 0) for k, n in cost.items() if self.res[k] + back.get(k, 0) < n}
         if short:
-            self.refuse(pid, why_("short", what=" and ".join(f"{k} ({n} more)" for k, n in short.items())), "armno")
+            self.refuse(pid, self._short(" and ".join(f"{k} ({n} more)" for k, n in short.items())), "armno")
             return
         for k, n in back.items():
             self.res[k] += n  # the replaced order's price, once
@@ -999,6 +1057,9 @@ class Village:
     def _take(self, hero, v):
         """v follows hero; the job it leaves (gather, hunt, build) is remembered for H (game-designer N4)."""
         self._leave_post(v)
+        saved = self.night_ordered(v)  # step 10: taken from the light: the day job is what H goes back to
+        if saved is not None:
+            v.job = saved
         if v.job and v.job[0] in ("gather", "build"):
             v.prev = v.job[:2]
         elif v.job and v.job[0] == "hunt":
@@ -1197,6 +1258,8 @@ class Village:
 
     def _command(self, v, job):
         """v leaves its hero (and any errand queue) and takes the job until told otherwise."""
+        lead = self.units.get(v.leader) if v.leader is not None else None
+        v.ordered_by = lead.pid if lead is not None else None  # step 11: whose order (the night's lines)
         self._leave_post(v)
         v.leader, v.prev, v.errands, v.errand, v.fsteer = None, None, [], False, None
         v.job = job
@@ -1205,6 +1268,7 @@ class Village:
             v.carry = None
         v.path, v.preq, v.dest = [], None, None
         v.ordered_t = self.t  # step 10 reads it: an order given after dusk is obeyed
+        self.night_ordered(v)
 
     def _tower_near(self, v):
         x, y = (v.job[1], v.job[2]) if v.job and v.job[0] == "hold" else (v.x, v.y)
@@ -1286,6 +1350,9 @@ class Village:
                 return v
             v.leader, v.prev = None, None
             v.job = ("gather", node["i"])
+            v.ordered_t = self.t  # FN2
+            v.ordered_by = hero.pid  # step 11: whose order (the night's lines)
+            self.night_ordered(v)
             v.carry = None if v.carry and v.carry[0] != node["kind"] else v.carry
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
             return None
@@ -1299,6 +1366,9 @@ class Village:
                 return v
             v.leader, v.prev = None, None
             v.job = ("hunt", herd, False)
+            v.ordered_t = self.t  # FN2
+            v.ordered_by = hero.pid  # step 11: whose order (the night's lines)
+            self.night_ordered(v)
             v.carry = None if v.carry and v.carry[0] != "meat" else v.carry
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
             return None
@@ -1411,17 +1481,20 @@ class Village:
             self._dusk_followers()
         if now == "dawn" and was == "night":
             self._dawn()
+            self.dusk_dawn()  # step 10: back to the saved jobs
 
     def _dusk_followers(self):
         """Dusk start (game-designer 6c): each human player whose followers (building errands included) stand outside
-        every lit pool hears how many, alone (fx `to`, the HUD hint slot). Own units only."""
+        every lit pool hears how many, alone (fx `to`, the HUD hint slot), and (step 11 item 7, `o`) how many of the
+        villagers it sent out with a night order do. Own units only."""
         for pid, uid in self.by_pid.items():
             hero = self.units.get(uid)
             if hero is None or not hero.alive or hero.side != HUMANS or pid in self.bots:
                 continue
             n = sum(1 for v in self.followers(hero) if self.torch_light(v.x, v.y) < self.T_DETECT)
-            if n:
-                self.emit("dark", side=HUMANS, to=pid, n=n)
+            o = self.sent_out_dark(pid)  # step 11 item 7: villagers this player sent out at night, in the dark
+            if n or o:
+                self.emit("dark", side=HUMANS, to=pid, n=n, o=o)
 
     def _burn(self):
         """N4: each torch burns 2 wood a night, each brazier 4, paid at dusk; one that can't be paid stays dark."""
@@ -1473,6 +1546,7 @@ class Village:
     def villagers_step(self, dt):
         self.tick_no += 1
         self.paths.run()
+        self._dusk_tick()  # step 10: the recall window and the one lit-spot recompute (fang_night)
         f = fang_maps.time_factor(self.speed)
         self._groups, self._slot_cache = {}, {}  # verifier 5-local #2: formation slots, built once per tick
         for u in self.units.values():
@@ -1482,6 +1556,8 @@ class Village:
         for u in self.units.values():
             if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER):
                 think = (self.tick_no + u.uid) % 5 == 0  # cto I3: job choice at 4 Hz, spread over 5 ticks
+                if think and self._dusk is not None:
+                    self.dusk_check(u)  # step 10: leave for the light at its own time
                 self._villager(u, dt, f, think)
         self._solidify_batch()
         if self._upgrading:  # a paid upgrade whose follower fell or was let go of it: the stone comes back
@@ -1544,8 +1620,12 @@ class Village:
         elif kind == "teardown":
             self._tear_step(u, dt, f, think)
         elif kind == "hold":
-            if self._arrive(u, job[1], job[2], think):
+            if u.carry and u.uid in self.dusk_jobs:
+                self._deliver(u, think)  # step 10: the load goes home first, never dropped
+            elif self._arrive(u, job[1], job[2], think):
                 self._halt(u)
+                if u.uid in self._face:
+                    self.night_hold_face(u)
                 if u.kind == self.SOLDIER and think and (u.w or "bow") == "bow":
                     self._man_tower(u)  # N17: only a bowman mans a tower; the rest stand at its foot
         elif kind == "gather":
@@ -1626,8 +1706,13 @@ class Village:
             nxt = (self._nearest_node("berries", u.x, u.y, near=node["patch"])
                    or self._nearest_node("berries", u.x, u.y))  # this patch bare: the next bush in fruit anywhere
             if nxt is None:
+                aside = getattr(u, "aside", None)  # asked off a planned building site (fang_botplan `_clear_spot`)
+                if aside is not None and math.hypot(aside[0] - u.x, aside[1] - u.y) > 0.5:
+                    self._goto(u, *aside, repath=2.0)
+                    return
                 self._halt(u)  # every bush is picked bare: wait here for the dawn refill, still on the job
                 return
+            u.aside = None
             u.job = ("gather", nxt["i"])
             node = nxt
         stand = self._wood_stand(u, node) if node["kind"] == "wood" else None
@@ -2124,7 +2209,8 @@ class Village:
         u.shoot_end = self.t + SHOOT_S * f
         tx, ty = (t.x, t.y) if hit else (t.x + self.rng.uniform(-2, 2), t.y + self.rng.uniform(-2, 2))
         lo = LOOSE_S * f
-        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind, u.uid, u.post is not None, u.x, u.y])
+        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind, u.uid, u.post is not None, u.x, u.y,
+                            t.x, t.y])
         self.emit("arrow", a=u.uid, x0=u.x, y0=u.y, x1=tx, y1=ty, tg=t.uid, fl=fly, h=int(hit),
                   tw=int(u.post is not None), lo=round(lo * 1000))  # ms (fx floats keep 1 decimal)
 
@@ -2137,6 +2223,13 @@ class Village:
                 keep.append(a)
                 continue
             t = self.units.get(a[1])
+            if a[2] and t is not None and t.alive and t.kind == self.VAMPIRE and len(a) > 9 and \
+                    t.uid not in self.seen[HUMANS] and math.hypot(t.x - a[9], t.y - a[10]) > DODGE_M:
+                # step 11 (brief: "the first arrow comes at 1.93 s, so a feint costs 0 blood"): an arrow that lands
+                # after its vampire walked off the spot back into the dark (no human sees it now) misses. Fix 1b: the
+                # arrow fx's audience is told, so every client sticks it in the ground at its aim spot, not the body.
+                self.emit("arrowmiss", a=a[5], tg=t.uid, x=a[9], y=a[10])
+                continue
             if a[2] and t is not None and t.alive:
                 # step 10 review R1: a hit goes through hurt like a blow (N12 count, nest x0.5 and wake, a spoilt
                 # ritual, beasts answer, one dmg_log row, kill credit). R2: a shooter gone since it loosed (removed)

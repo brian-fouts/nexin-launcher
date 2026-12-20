@@ -13,10 +13,18 @@ describe('return-to allowlist (S6)', () => {
     expect(safeReturnPath(`/join/${SID.toUpperCase()}`)).toBe(`/join/${SID.toUpperCase()}`)
   })
 
+  it('accepts the share links /g/<slug> and /g/<slug>/join/<uuid> (a454b089, L5d)', () => {
+    expect(safeReturnPath('/g/castle-squabble')).toBe('/g/castle-squabble')
+    expect(safeReturnPath(`/g/checkers/join/${SID}`)).toBe(`/g/checkers/join/${SID}`)
+    expect(safeReturnPath(`/g/${'a'.repeat(64)}/join/${SID}`)).toBe(`/g/${'a'.repeat(64)}/join/${SID}`)
+  })
+
   it.each([
     '//evil.com', '/\\evil.com', 'https://evil.com', 'javascript:alert(1)', '/join/../../x', '%2F%2Fevil.com',
     '/games/x?next=//e', '/games/x#//e', '/games/', '/join/not-a-uuid', `/join/${SID}/x`, `/join/${SID.replace(/-/g, '')}`,
     `/games/${'a'.repeat(65)}`, '/games/x\n', ' /games/x', '/', '/account', '', null, undefined, 42,
+    '/g//evil.com', '/g/x/join/not-a-uuid', '/g/', '/g/X', '/g/a_b', `/g/${'a'.repeat(65)}`, '/g/x/join/', '/g/../x',
+    `/g/x/join/${SID}/y`, '/g/x?next=//e', `/g/x/watch/${SID}`,
   ])('rejects %j', (bad) => {
     expect(safeReturnPath(bad)).toBeNull()
   })

@@ -1,7 +1,7 @@
-import { setChainReflector } from "./chonkChainPath";
-import { hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
+import { catchTexts } from "./chonkCatchLogic";
+import { denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
-import { CHONK_SFX } from "./chonkSounds";
+import { chonkSounds } from "./chonkSounds";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
 import { ChainBatch, aimEnd, chainFade, type Rect } from "./chonkChain";
 import { HookMotion } from "./chonkHookMotion";
@@ -30,7 +30,7 @@ import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop, loadGroupAtlas } from "./shop";
 import { CHONK_GRID, CHONK_STOP_AT, HOLD_CAST, PASSIVE, SLOT_HOT, SlotLooks, armGrab, armLanding, flareText, slotKey, slotKeyUp, type Body } from "./chonkInventoryLogic";
 import { keepX, labelStack, stallFrame, stallPlace, type Box, type Tag } from "./chonkStallLogic";
-import { ITEM_KEYS, SHOP, chonkItemShopItems, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic,
+import { CatalogAsk, ITEM_KEYS, SHOP, chonkItemShopItems, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic,
   type InvRow, type ItemCatalog } from "./chonkShopLogic";
 import { ShopAvailability, shopCue, spriteCss, type Atlas } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
@@ -122,7 +122,11 @@ export default function chonk(c: GameCtx): GameClient {
   // inventory (plan step 8): six slots Q E R F G C. The catalog (names, prices, text) comes from the server once per
   // version (C36, cached in localStorage); `me.inv` is my slots. The client sends intent only (buy, use at the cursor,
   // sell): range, side, cooldown, charges and the free slot are the server's checks (tech X2, C33).
-  let catalog: ItemCatalog | null = null, catalogV: unknown = null, asked = false;
+  let catalog: ItemCatalog | null = null, catalogV: unknown = null;
+  const catalogAsk = new CatalogAsk(); // asks again until the catalog arrives (a dropped ask left the shop "Loading")
+  const askCatalog = (now: number, force = false) => {
+    if (c.role === "player" && stat?.items_v !== undefined && catalogAsk.due(catalogV !== stat.items_v, now, force)) c.send({ act: "items" });
+  };
   let inv: InvRow[] = [0, 0, 0, 0, 0, 0];
   const slotLooks = new SlotLooks(), slotMemo: string[] = [];
   let itemAtlas: Atlas | null = null;
@@ -161,7 +165,7 @@ export default function chonk(c: GameCtx): GameClient {
   const toggleShop = () => { // key and click handlers only (the per-frame path can only close it: shopLogic C5)
     if (!shop) return;
     if (shop.isOpen) shop.close();
-    else if (near) shop.open();
+    else if (near) { shop.open(); askCatalog(performance.now(), true); }
     else shell.message("Walk up to your shop (the stall at your bank's outer edge) to buy, or shop while you're down", "#ffd43b", "shop");
   };
   const slotTiles = SLOT_HOT.map((hot, i) => ({ key: `slot-${i}`, hot, label: "Empty", icon: hot, desc: `Empty slot (${hot}): buy items in the shop`,
@@ -259,8 +263,8 @@ export default function chonk(c: GameCtx): GameClient {
         let cached: any = null;
         try { cached = JSON.parse(window.localStorage.getItem("chonk-items") ?? "null"); } catch { /* none */ }
         if (cached?.v === stat.items_v) { catalog = cached.items; catalogV = cached.v; slotMemo.length = 0; }
-        else if (!asked) { asked = true; c.send({ act: "items" }); }
       }
+      askCatalog(now);
       if (g.me?.inv) inv = g.me.inv;
       const rules = rulesNotice(g.rules_v); // step 3a (HC12): only in the static block, so once per change
       if (rules) shell.message(rules, "warn", "rules");
@@ -287,8 +291,8 @@ export default function chonk(c: GameCtx): GameClient {
       for (const ch of g.chonks as any[]) radiusOf.set(ch.n, ch.r); // the victim's size for HEADSHOT's place (gone once dead)
       wards.update(g.chonks, now); // a shield gone with time left pops (an early break)
       for (const e of events) {
+        for (const s of chonkSounds(e, events, myId)) play(s.name, s); // step 10: every Chonk sound (chonkSounds.ts)
         if (e.k === "throw") {
-          play(CHONK_SFX.throw, { vol: 0.5 });
           const by = (g.chonks as any[]).reduce((best: any, ch: any) =>
             !best || Math.hypot(ch.x - e.x, ch.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? ch : best, null);
           if (by) orcs.thrown(by.id);
@@ -298,22 +302,25 @@ export default function chonk(c: GameCtx): GameClient {
           const by = idOf(e.by), v = idOf(e.v);
           if (by && v) { orcs.heaved(by, v); arms.grabbed(v, by); } // its hand holds it first (the hoist)
         }
-        else if (e.k === "hit") { play(CHONK_SFX.hooked, { vol: 0.7 }); gore(g, e, now, 30); }
-        else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); gore(g, e, now, 18); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
+        else if (e.k === "hit") gore(g, e, now, 30);
+        else if (e.k === "chomp") { // step 12: at the catch, with the catch's total (one number); the drop is silent
+          gore(g, e, now, 18);
+          for (const c of catchTexts(e)) fx.push({ kind: "text", text: c.text, x: e.x, y: e.y + c.dy, t0: now, life: c.life, color: c.color });
+        }
         // C47: a kill feed line (headshot, kill, save) whose spot is in my fog comes without x, y: the HUD
         // message only, nothing drawn on the map
         else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
-          play("headshot", { vol: 0.8 });
           if (hasSpot(e)) gore(g, e, now, 60);
           if (hasSpot(e)) fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: headshotTextY(e.y, radiusOf.get(e.v)), t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });
           shell.log(headshotToast(e));
         } else if (e.k === "kill") {
           orcs.died(e.vid);
-          play(CHONK_SFX.death, { vol: 0.6, exact: true });
           if (hasSpot(e)) fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
           const tk = teamKillLine(e); // D3: a team-kill: one feed line for everyone, never the killer's level-up
           const kt = tk ? null : killToast(e, myId);
           if (tk) shell.log(tk, e.vid === myId ? "warn" : "normal");
+          const deny = denyTipLine(e, myId); // step 13: the denied player's death tip, in the HUD log
+          if (deny) shell.log(deny, "warn");
           if (kt) shell.log(kt.text, e.vid === myId ? "warn" : "good"); // yours: brass; your death: rust (the log rate-caps bursts)
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {
@@ -321,12 +328,11 @@ export default function chonk(c: GameCtx): GameClient {
             else if (hasSpot(e)) fx.push({ kind: "text", text: p.text, x: e.x, y: e.y - 16 * i, t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color });
           });
         } else if (e.k === "spark") { // a hook bounced off the fountain (step 4 server: {x, y, dx, dy}): sparks, chips, the clang
-          fountainFx.spark(e.x, e.y, e.dx, e.dy, now + snaps.delay); play("anvil", { vol: 0.55, gap: 0.1 }); // (drawn 100 ms behind)
+          fountainFx.spark(e.x, e.y, e.dx, e.dy, now + snaps.delay); // (drawn 100 ms behind)
         } else if (e.k === "bite") { // a grapple bit the fountain's rim (step 4 server: {x, y, r, s, o}): dust, chips, lodged for s
-          fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay); play("thud2", { vol: 0.3, gap: 0.1 });
-        } else if (e.k === "clang") { play("anvil", { vol: 0.7 }); fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
-        else if (e.k === "boing") { play(CHONK_SFX.bounce, { vol: 0.45, gap: 0.2 }); wallFx.struck(e.x, e.y, now + snaps.delay); }
-        else if (e.k === "spawn") play(CHONK_SFX.revive, { vol: 0.5 }); // a chonk respawned (fogged ones never reach me)
+          fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay);
+        } else if (e.k === "clang") { fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
+        else if (e.k === "boing") wallFx.struck(e.x, e.y, now + snaps.delay);
         else if (e.k === "grapple") wallFx.struck(e.x, e.y, now + snaps.delay); // bit a Wall: it shudders (lodged: from g.grapples)
         else if (e.k === "wall_down") wallFx.down(e.x, e.y, now + snaps.delay);
         else if (e.k === "nouse") { if (typeof e.why === "string") shell.message(e.why.slice(0, 120), "#ffd43b", "slot"); } // step 16: why no mine (sent to me only), HUD line
@@ -340,12 +346,9 @@ export default function chonk(c: GameCtx): GameClient {
           else if (hasSpot(e)) fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: SAVE_COLOR });
         }
         else if (e.k === "hooktip") { const tip = hookTipLine(e, myId); if (tip) shell.log(tip, "teach"); } // D2: in the HUD log
-        else if (e.k === "snack") { play("chips2", { vol: 0.6 }); shell.log(`${e.who} grabbed ${e.kind}`); }
-        else if (e.k === "snag") play("ratchet", { vol: 0.4 });
-        else if (e.k === "thunk") play("thud2", { vol: 0.2, gap: 0.15 });
-        else if (e.k === "buy") { if (e.pid === myId) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) shell.message(`${e.who} maxed ${stat?.stats[e.slot]?.label ?? e.slot}!`, "#ffd166", "maxed"); }
+        else if (e.k === "snack") shell.log(`${e.who} grabbed ${e.kind}`);
+        else if (e.k === "buy") { if (e.lv === 20) shell.message(`${e.who} maxed ${stat?.stats[e.slot]?.label ?? e.slot}!`, "#ffd166", "maxed"); }
         else if (e.k === "block") { // a hook bounced off a spawn shield: say so loudly (owner 2026-12-11)
-          play("anvil", { vol: 0.4, gap: 0.2 });
           fx.push({ kind: "text", text: "BLOCKED", x: e.x, y: e.y, t0: now, life: 900, color: SHIELD_COLOR });
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: SHIELD_COLOR });
         }
@@ -383,7 +386,6 @@ export default function chonk(c: GameCtx): GameClient {
       if (fountain) {
         const fr = g.fountain?.[2] ?? FOUNTAIN_R; // step 3a (HC11): drawn at the server's r, the circle hooks reflect off
         fountainFx.at(fountain[0], fountain[1], fr);
-        setChainReflector(fountain[0], fountain[1], fr); // a chain bend on its rim is a bounce (drawn as a round U)
         drawFountain(g2, fountain[0], fountain[1], now, fr);
       }
       orcs.occlude(fountain);

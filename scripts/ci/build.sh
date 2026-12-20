@@ -25,7 +25,7 @@ ecr_login "$REGISTRY" "$AWS_REGION" unused  # private art (art.lock) and the pri
 # Node 22 for the catalogue check (the machine image's node may be older)
 export SOUNDS_CATALOG_TEST="${SOUNDS_CATALOG_TEST:-docker run --rm -v $ROOT:/w -w /w node:22-alpine node scripts/tests/test_sounds_catalog.mjs}"
 shared_art_gate "$svc"
-if [[ -f private-sfx.lock ]]; then
+if [[ -f private-sfx.ref ]]; then
   case "$svc" in *-frontend) scripts/private-sfx.sh pull "$ROOT/private-sfx" ;; esac
 fi
 private_sfx_copy "$ROOT/private-sfx" "$svc"  # into <frontend>/public/sfx, kept out of git status (image tag stays clean)

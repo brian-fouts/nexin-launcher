@@ -458,7 +458,7 @@ def dark_metres(g, n_torches=None, o=2.2):
 @pytest.mark.parametrize("humans,vampires,want", [(1, 1, 4), (6, 6, 7)])  # step 5: r = 10 + 0.15 S0 (was 12 + 0.25 S0)
 def test_the_starter_ring_lights_every_metre_of_the_wall_face(humans, vampires, want):
     g = game(humans, vampires)
-    torches = [b for b in g.buildings.values() if b.kind == "torch"]
+    torches = [b for b in g.buildings.values() if b.kind == "torch" and not g.is_hearth(b)]  # the ring's
     dark, n, p = dark_metres(g)
     fewer, _, _ = dark_metres(g, n_torches=n - 1)
     print(f"\n{humans}v{vampires}: P {p:.1f} m, ceil(P/18) = {n} torches, dark {dark:.1f} m; "

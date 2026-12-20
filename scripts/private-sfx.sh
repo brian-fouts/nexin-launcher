@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Epidemic Sound files (docs/art/README.md "Epidemic files: private-sfx") never go in git: the repo is public. CircleCI
 # builds need them, so they travel as a private FROM-scratch image in ECR (nexin/private-sfx, files under /sfx/<host>/),
-# tagged by content hash; private-sfx.lock (in git) names the image the builds pull.
+# tagged by content hash; private-sfx.ref (in git) names the image the builds pull.
 #   scripts/private-sfx.sh push          on the Mac, after adding/changing a file in private-sfx/<host>/: build, push,
-#                                        rewrite private-sfx.lock (commit it: the next push to main redeploys the frontends)
+#                                        rewrite private-sfx.ref (commit it: the next push to main redeploys the frontends)
 #   scripts/private-sfx.sh pull <dir>    in CI: unpack the locked image into <dir>/<host>/
 #   scripts/private-sfx.sh hash [dir]    the content hash of <dir> (default private-sfx/)
 # Only the host folders are packed (arcade towerdefense holdem); private-sfx/_staging stays local.
@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
 REPO="${PRIVATE_SFX_REPO:-nexin/private-sfx}"
 HOSTS="arcade towerdefense holdem"
-LOCK="$ROOT/private-sfx.lock"
+LOCK="$ROOT/private-sfx.ref"
 
 sfx_hash() { # dir: hash of every packed file's path + bytes
   local d=$1 h f
@@ -34,13 +34,13 @@ push() {
   docker push -q "$ref" > /dev/null
   { echo "# Epidemic sfx image (scripts/private-sfx.sh push); files: $(cd "$ctx" && find . -name '*.mp3' | wc -l | tr -d ' ')"
     echo "$ref"; } > "$LOCK"
-  echo "pushed $ref; commit private-sfx.lock"
+  echo "pushed $ref; commit private-sfx.ref"
 }
 
 pull() { # dir
   local dest=${1:?dir} ref c
   ref=$(grep -v '^#' "$LOCK" | grep -m1 .)
-  [[ "$ref" == "$REGISTRY/$REPO:"* ]] || { echo "private-sfx.lock names an unexpected image: $ref" >&2; return 1; }
+  [[ "$ref" == "$REGISTRY/$REPO:"* ]] || { echo "private-sfx.ref names an unexpected image: $ref" >&2; return 1; }
   docker pull -q --platform linux/arm64 "$ref" > /dev/null
   c=$(docker create --platform linux/arm64 "$ref" /none)
   mkdir -p "$dest"
