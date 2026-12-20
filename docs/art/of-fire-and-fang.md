@@ -5888,3 +5888,34 @@ Keep the palette rule below for every human-side model from now on.
   3. The soldier's helmet top and blue tabard read at 40 px. Its silhouette is broader-shouldered than a worker's.
   4. Nothing looks cartoony: dyed wool and dull steel, not saturated plastic.
   5. Walk and idle show no cloth tearing or stretching at the shoulders.
+
+### Step C2 (artist): workers to earth tones (ruling 2026-12-20: FAIL against the Step C colour rule)
+
+Checked from the game camera (Menagerie `fang-worker` and `fang-worker-girl`, Stand still / Walk / Carry wood, live)
+and the Build atlas portraits (14.1).
+- **Man (`fang-worker`): FAIL.** His tunic covers the shoulders and back, the very part the game camera sees, and it
+  renders slate blue-grey (lit about `#495152`, clearly blue in the Menagerie light). That is the soldier's woad
+  signal. At 40 px at dusk under the cool moon he reads as a soldier without a helmet.
+- **Girl (`fang-worker-girl`): FAIL.** The red headband (about `#b04a30` in her portrait) sits on her head, and it is
+  the only strong red on the human side apart from the hero. Her skirt is a red-brown (lit `#51372c`, hue 17°,
+  saturation 0.46), which leans toward the hero's crimson too. Her bodice and shawl are a grey-green (`#323b36`), which
+  is not blue, but it is not an earth tone either.
+- Fine as they are: the man's bald head and beard, the girl's hair, the dark leather belts, trousers and boots.
+
+Fix (texture or material tint only: same meshes, rig and clips; albedo in sRGB before light):
+1. Man's tunic: undyed wool oat **`#a89a7c`**, roughness 0.85, with the wear and folds of the current texture kept as
+   value variation. Hue 30-50°, saturation ≤ 0.30. No pixel of the tunic may have a hue between 180° and 260°.
+2. Girl's headband: undyed linen **`#b8a98a`**, or drop it and show her hair. Nothing red, metal or blue on her head.
+3. Girl's skirt: madder brown **`#6b4a36`** (hue about 25°, saturation ≤ 0.50; never below 20°).
+4. Girl's bodice and shawl: brown wool **`#5d4632`**, roughness 0.85. The man (light oat tunic, bald) and the girl
+   (dark brown, big pale hair) still tell apart from above by value and silhouette.
+5. Re-bake the worker portraits (`tools/fang-portrait-bake`) and check them at 52 px: the man by his beard and the girl
+   by her hair, with no headband needed.
+6. Credits: no new source unless a CC0 fabric texture is added. Update the credits if one is.
+
+Done means (checked from the game camera, day and dusk, every heading, and in the atlas):
+1. No worker shows blue, steel or crimson anywhere, and nothing but skin, hair or linen on the head.
+2. In a crowd with a soldier and the hero, the worker is the brown and oat figure: the soldier is the blue one with
+   a helmet and the hero the crimson one.
+3. Both workers still read as workers at 40 px. The light tunic is not mistaken for the bone selection ring.
+4. Walk, idle and carry show the same motion as today, with no texture seams or stretched UVs at the shoulders.
