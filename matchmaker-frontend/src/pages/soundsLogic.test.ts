@@ -9,26 +9,10 @@ const mk = (id: string, games: string[], extra: Partial<Sound> = {}): Sound => {
   return { id, file, host, games, name: file, usedFor: 'x', source: 'CC0', hash: 'abcd1234', ...extra }
 }
 
-/** Pass B (docs/art/sounds-game-start.md, 2026-12-19): the deeper, fuller replacements, all waiting for the owner's review. */
-const PASS_B = [
-  'arcade.beam', 'arcade.bubbles', 'arcade.chips1', 'arcade.chips2', 'arcade.e_boing', 'arcade.e_cheer',
-  'arcade.e_moneyrain', 'arcade.ff_stone', 'arcade.ff_wall_break', 'arcade.harpy_shriek', 'arcade.headshot',
-  'arcade.ratchet', 'arcade.sk2_belt', 'arcade.sk2_kill', 'arcade.sk2_laser1', 'arcade.sk2_laser2',
-  'arcade.sk2_laser3', 'arcade.sk2_obelisk', 'arcade.sk2_portal', 'arcade.sk2_return', 'arcade.sk2_taken',
-  'arcade.sk2_toss', 'arcade.slime1', 'arcade.splash1', 'arcade.splash2', 'arcade.turn', 'arcade.wrench',
-  'holdem.blinds_up', 'holdem.chat', 'holdem.check', 'holdem.chips1', 'holdem.chips2', 'holdem.chipsbig',
-  'holdem.e_boing', 'holdem.e_cheer', 'holdem.e_clap', 'holdem.e_gg', 'holdem.e_kiss', 'holdem.e_moneyrain',
-  'holdem.e_rimshot', 'holdem.flip', 'holdem.fold', 'holdem.shuffle', 'holdem.t_foghorn', 'holdem.turn',
-  'towerdefense.beam', 'towerdefense.bubbles', 'towerdefense.cannon1', 'towerdefense.cannon2', 'towerdefense.glass',
-  'towerdefense.ice1', 'towerdefense.ice2', 'towerdefense.ratchet', 'towerdefense.saucer', 'towerdefense.slime1',
-  'towerdefense.slime2', 'towerdefense.splash1', 'towerdefense.splash2', 'towerdefense.tick', 'towerdefense.torch',
-  'towerdefense.wrench',
-]
-
 describe('sound catalogue', () => {
   it('lists every host file from the inventory (arcade 119 incl. Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 42, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([119, 42, 31])
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([118, 42, 31]) // + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa)
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -68,7 +52,7 @@ describe('sound catalogue', () => {
   it('every "To be replaced" has a reason; the planned set is marked', () => {
     const replaced = SOUNDS.filter((s) => 'replace' in s)
     for (const s of replaced) expect(s.replace!.trim()).not.toBe('')
-    expect(replaced).toHaveLength(53) // pass B replaced the rest; + wrench x2, start_drum, headshot, e_moneyrain, ff_amb_day and every Hold'em sound (owner rejected 2026-12-20); minus Hold'em e_gasp (removed, owner e762df8a)
+    expect(replaced).toHaveLength(53) // + TD arc4 (owner rejected 2026-12-20); pass B replaced the rest; + wrench x2, start_drum, e_moneyrain, ff_amb_day and every Hold'em sound (owner rejected 2026-12-20); minus Hold'em e_gasp (removed, owner e762df8a) and the rifle headshot (removed: "never want to see this again", 83119caa)
     const ids = new Set(replaced.map((s) => s.id))
     for (const id of ['arcade.thud1', 'arcade.thud2', 'towerdefense.thud1', 'towerdefense.thud2',
       'arcade.ice_die', 'arcade.e_trombone', 'holdem.e_trombone', 'holdem.t_kazoo']) expect(ids).toContain(id)
@@ -82,7 +66,8 @@ describe('sound catalogue', () => {
     // each shows in Needs review while flagged, else under Een
     const groups = groupByGame()
     for (const s of een) expect(groups.find((g) => g.game === homeGroup(s))!.sounds, s.id).toContain(s)
-    for (const s of een) expect([REVIEW_GROUP, 'Een'], s.id).toContain(homeGroup(s))
+    // een_deal2: an approved second take, not played (owner 2026-12-20: one take kept)
+    for (const s of een) expect([REVIEW_GROUP, 'Een', ...(s.file === 'een_deal2' ? [UNUSED_GROUP] : [])], s.id).toContain(homeGroup(s))
     for (const s of SOUNDS) expect(s.usedFor).not.toMatch(/coming soon/i)
   })
 
@@ -90,20 +75,10 @@ describe('sound catalogue', () => {
     for (const s of SOUNDS.filter((x) => /\bCC BY\b/.test(x.source))) expect(s.replace).toBeTruthy()
   })
 
-  // owner 2026-12-20: Bling, Bounty, Capture the Flag and Castle sounds OK; wrench and start_drum rejected
-  const OKED_2026_12_20 = new Set(['anvil', 'beam', 'bubbles', 'chips1', 'chips2', 'e_cheer', 'flag', 'flag_return', 'heal',
-    'powder_flare', 'ratchet', 'slime1', 'turret', 'harpy_shriek', 'magic', 'wrench', 'start_drum', 'e_moneyrain'].map((f) => `arcade.${f}`)
-    .concat('towerdefense.wrench', 'holdem.e_moneyrain', 'holdem.e_rimshot'))
-  it('pinned: the sounds waiting for review (Of Fire and Fang, the gong and zap1 replacements, the bell replacements, the deeper anvil); an OK removes the id here', () => {
-    expect(flaggedSounds().map((s) => s.id).sort()).toEqual([...new Set(
-      ['towerdefense.arc1', 'towerdefense.arc2', 'towerdefense.arc3', 'towerdefense.arc4', 'towerdefense.wardrum'].concat(('start_drum powder_flare flag magic teleport turret '
-        + 'sk2_burst sk2_capture sk2_hit sk2_pen sk2_ric1 sk2_ric2 sk2_seeker sk2_seeker_hit ff_amb_day ff_amb_night ff_arrow_body ff_arrow_ground ff_arrow_wood ff_batter ff_bear ff_bell ff_boar ff_bow_loose '
-        + 'ff_build ff_burn ff_chop ff_claw ff_dawn ff_deer ff_dusk ff_fall ff_feed ff_fire_catch ff_fire_loop ff_hiss '
-        + 'ff_hit_body ff_hurt ff_stone ff_swing ff_torch ff_wall_break ff_water ff_wolf anvil flag_return heal '
-        + 'een_shuffle een_deal1 een_deal2 een_play een_turn een_call een_catch '
-        + 'chonk_throw chonk_hooked chonk_death chonk_bounce1 chonk_bounce2 chonk_bounce3 chonk_revive '
-        + 'chonk_catch1 chonk_catch2 chonk_save chonk_snag chonk_snack chonk_buy chonk_bite').split(' ').map((f) => `arcade.${f}`))
-        .concat(['holdem.blinds_up', 'towerdefense.anvil']).concat(PASS_B))].filter((id) => !OKED_2026_12_20.has(id) && !id.startsWith('holdem.') && !id.startsWith('arcade.ff_') && !id.startsWith('arcade.sk2_')).concat(['arcade.ff_loon']).sort()) // + the Fang loon (2026-12-20, waiting) // Of Fire and Fang and Skirmish OKed 2026-12-20 // Of Fire and Fang OKed 2026-12-20 // every Hold'em sound rejected 2026-12-20 // + the bell's replacements and the deeper anvil (2026-12-19), pass A and the owner's Epidemic picks
+  // owner 2026-12-20: every flagged sound reviewed; one take kept where several were OKed. Still waiting: the Een call
+  // (must say "een" in Dutch) and Fang's loon (added after the pass). An OK removes the id here.
+  it('pinned: the sounds waiting for review', () => {
+    expect(flaggedSounds().map((s) => s.id).sort()).toEqual(['arcade.een_call', 'arcade.ff_loon'])
     for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
   })
 
@@ -196,5 +171,11 @@ describe('banned sounds in the catalogue source (owner 2026-12-19, e762df8a: e_g
       expect(raw, banned).not.toMatch(new RegExp(`"(arcade|holdem|tower|matchmaker)\\.${banned}"`))
       expect(raw, banned).not.toMatch(new RegExp(`"(file|name)": "${banned}"`))
     }
+  })
+})
+
+describe('rejected for good (owner 2026-12-20, 83119caa)', () => {
+  it('the rifle headshot is gone from the Sounds page, not just marked rejected', () => {
+    expect(SOUNDS.find((s) => s.id === 'arcade.headshot')).toBeUndefined()
   })
 })

@@ -98,9 +98,14 @@ describe("recorded sounds", () => {
     for (const c of ["hum", "drone"]) expect(laser).not.toContain(c); // buzzing, vacuum-cleaner rumble
     for (const l of LOOPS.laser) expect(l.highpass).toBeGreaterThan(0); // no low rumble
     expect(RECIPES.trumpet.flatMap((l) => l.clips)).toEqual(["wardrum"]); // one drum hit, not a bugle call, never a gong
-    // the owner's arc laser: 4 single shots, one at random with a small rate spread; no crackle, no weld, never zap1
+    // the owner's arc laser: one shot (owner 2026-12-20: arc4 rejected, one approved take kept), a small rate spread;
+    // no crackle, no weld, never zap1
     expect(RECIPES.zap).toHaveLength(1);
-    expect(RECIPES.zap[0].clips).toEqual(["arc1", "arc2", "arc3", "arc4"]);
+    expect(RECIPES.zap[0].clips).toEqual(["arc1"]);
+    // owner 2026-12-20: where several takes were approved, one is kept
+    expect(RECIPES.cannon[0].clips).toEqual(["cannon1"]);
+    expect(RECIPES.frost[0].clips).toEqual(["ice1"]);
+    expect(RECIPES.oil[0].clips).toEqual(["splash1"]);
     expect(RECIPES.zap[0].rate[0]).toBeLessThan(RECIPES.zap[0].rate[1]);
     expect(RECIPES.zap[0].rate[1] / RECIPES.zap[0].rate[0]).toBeLessThan(1.15);
     const anvil = RECIPES.build.find((l) => l.clips.includes("anvil"))!;

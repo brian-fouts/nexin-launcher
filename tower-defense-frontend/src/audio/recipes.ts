@@ -26,7 +26,7 @@ export function loopEndFor(clip: string, bufferSeconds: number): number {
 export const RECIPES: Record<string, Layer[]> = {
   gun: [{ clips: ["gun1", "gun2", "gun3"], gain: 0.55, rate: [0.92, 1.08] }],
   cannon: [
-    { clips: ["cannon1", "cannon2"], gain: 0.8, rate: [0.9, 1.05] }, // a recorded low cannon (pass B): already deep, no pitching
+    { clips: ["cannon1"], gain: 0.8, rate: [0.9, 1.05] }, // a recorded low cannon (pass B; owner OK 2026-12-20, one take)
     { clips: ["lowboom1"], gain: 0.9, rate: [0.9, 1.1] },
   ],
   boom: [
@@ -38,7 +38,7 @@ export const RECIPES: Record<string, Layer[]> = {
     { clips: ["torch"], gain: 0.5, rate: [0.9, 1.0] }, // the motor: a rocket launch whoosh (pass B)
   ],
   ice: [{ clips: ["whoosh1", "whoosh3"], gain: 0.5, rate: [0.85, 1.1] }],
-  frost: [{ clips: ["ice1", "ice2"], gain: 0.55, rate: [0.9, 1.05] }], // deep lake-ice cracks (pass B)
+  frost: [{ clips: ["ice1"], gain: 0.55, rate: [0.9, 1.05] }], // deep lake-ice cracks (pass B; owner OK 2026-12-20, one take)
   shatter: [
     { clips: ["glass"], gain: 0.7, rate: [0.9, 1.05] }, // a large ice chunk breaking over deep cracks (pass B)
     { clips: ["ice2"], gain: 0.5, rate: [0.8, 1.0] },
@@ -50,12 +50,13 @@ export const RECIPES: Record<string, Layer[]> = {
     { clips: ["slime2"], gain: 0.3, rate: [0.85, 0.95] },
   ],
   oil: [
-    { clips: ["splash1", "splash2"], gain: 0.55, rate: [0.85, 1.0] }, // a deep splosh (pass B): heavy already
+    { clips: ["splash1"], gain: 0.55, rate: [0.85, 1.0] }, // a deep splosh (pass B; owner OK 2026-12-20, one take)
     { clips: ["slime1"], gain: 0.4, rate: [0.8, 0.9] },
   ],
   zap: [
-    // the owner's arc laser (Epidemic Sound, 4 shots cut from one track, docs/art/sounds-game-start.md A8): pew, one at random
-    { clips: ["arc1", "arc2", "arc3", "arc4"], gain: 0.4, rate: [0.95, 1.05] },
+    // the owner's arc laser (Epidemic Sound, docs/art/sounds-game-start.md A8): shot 1 only (owner 2026-12-20: arc4
+    // rejected; of the approved shots, one is kept)
+    { clips: ["arc1"], gain: 0.4, rate: [0.95, 1.05] },
   ],
   die: [
     // a last gasp: a dying groan or an exhale, over a soft body thud

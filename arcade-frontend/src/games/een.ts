@@ -16,7 +16,7 @@ export interface EenPerf { renders: number; skipped: number; layouts: number; ca
 export default function een(c: GameCtx): GameClient {
   const ui = new EenHud(c, (i) => c.send(i));
   const tweens = new Tweens(), gate = new RenderGate();
-  let view: EenView | null = null, viewAt = 0, plays = -1, last = "", flip = false, clips = false;
+  let view: EenView | null = null, viewAt = 0, plays = -1, last = "", clips = false;
   let scene: Scene | null = null, key = "", lw = 0, lh = 0, layouts = 0, dead = false;
   let table: EenTable | null = null;
   const origins = new Map<string, Pose>(); // a played card's discard id -> where it left from
@@ -92,7 +92,7 @@ export default function een(c: GameCtx): GameClient {
         if (f?.k === "play") notePlay(f, now);
         const t = fxText(f, g, c.meId);
         if (t) last = t;
-        const snd = fxSound(f, c.meId, (flip = !flip));
+        const snd = fxSound(f, c.meId);
         if (snd) play(snd[0], { vol: snd[1], exact: true });
       }
       ui.update(g, c.meId, last);

@@ -3,12 +3,9 @@
 export const CHONK_SFX = {
   throw: "chonk_throw", // the hook leaves (heavy chain)
   hooked: "chonk_hooked", // a hook hit with no catch (gore squelch)
-  catch: "chonk_catch1|chonk_catch2", // a catch: hook in, squelch, bone chomp, wet tail, mixed into one clip
+  catch: "chonk_catch2", // a catch: hook in, deep stab, bone break, wet tail, one clip (owner 2026-12-20: "use this one")
   death: "chonk_death", // a chonk dies (deep monster breath)
-  // HEADSHOT stays the step 7 clip until a recording of one deep male voice saying exactly "HEADSHOT" is found
-  // (none in the Epidemic catalogue on 2026-12-20; docs/art/chonk-sounds.md)
-  headshot: "headshot",
-  bounce: "chonk_bounce1|chonk_bounce2|chonk_bounce3", // a hook bounces off a wall, a rock or an edge (the wall clang)
+  bounce: "chonk_bounce1", // a hook bounces off a wall, a rock or an edge (the wall clang; one take, owner OK 2026-12-20)
   revive: "chonk_revive", // a chonk respawns (healing cast)
   bite: "chonk_bite", // a grapple bites the fountain rim (iron claw into stone)
   snag: "chonk_snag", // a hook catches a snack or a mine (hook into a sack, chain jerk)
@@ -26,7 +23,7 @@ export const CHONK_CLIPS: readonly string[] = [...Object.values(CHONK_SFX).flatM
 export interface ChonkPlay { name: string; vol: number; gap?: number; delay?: number; exact?: boolean }
 
 /** Events that stay silent in this step (later briefs may give them sounds). */
-const SILENT = new Set(["arm", "grapple", "wall_down", "mine", "totem_down", "disarm"]);
+const SILENT = new Set(["headshot", "arm", "grapple", "wall_down", "mine", "totem_down", "disarm"]);
 
 /** How near (world units) a `hit` must be to a `chomp` in the same batch to be that catch's hit. */
 const SAME_SPOT = 3;
@@ -42,7 +39,6 @@ export function chonkSounds(e: any, batch: readonly any[], myId?: string): Chonk
       return caught ? [] : [{ name: CHONK_SFX.hooked, vol: 0.7 }];
     }
     case "chomp": return [{ name: CHONK_SFX.catch, vol: 0.8 }];
-    case "headshot": return [{ name: CHONK_SFX.headshot, vol: 0.8, exact: true }];
     case "kill":
       return e.how === "deny"
         ? [{ name: CHONK_SFX.catch, vol: 0.8 }, { name: CHONK_SFX.death, vol: 0.6, exact: true, delay: 0.15 }]
