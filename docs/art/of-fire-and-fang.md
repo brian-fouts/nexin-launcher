@@ -5564,6 +5564,13 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   ground beside his head; 0 still sees only his back and right arm (the neck and the ground beside it are under him).
   Making 0 show blood needs the victim turned (e.g. the neck reaching out past his right shoulder): that is
   placement, game-dev's call.
+- Bite height (game-dev's gap: hero ~8 cm, deer 14-22 cm above the snout): every victim's bite point now sits within
+  2 cm of his snout over the whole drink (worst 1.4 cm; ART_DIR test in `menagerieBite.test.ts` passes), using at most
+  ~2.5 cm of the code's 3 cm lowering. How: the man's bite sits a little further down the outer side (near the jaw);
+  the girl, hero, hind and stag bow the neck toward the ground in `fed-on` (neck 15-25 deg, the head tipped back
+  15-70 deg so it rests on the ground rather than in it); the deer now have a `fed-on` clip too (neck + head only,
+  like the humans) and their bite is the throat near the head (up to 50 cm from the neck bone on the stag). The
+  soldier is unchanged.
 
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
