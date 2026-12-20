@@ -1396,6 +1396,10 @@ Checked with fort_table / metrics (math only).
   `gameZoom` never draws past that box: a canvas shaped past ASPECT_MIN/MAX zooms in on the clamped box until it
   fills the canvas (2560x1080 shows 900 world px across, cropped top and bottom). Tests: click grid at 3 window
   sizes with the ship off by 480 px/s x 200 ms, clamp past box + margin, enemy touch, bot targeting unchanged.
+- Feedback 2026-12-19-b step 8 (19a26eda, 2026-12-20, game-dev): arcade-backend asks 500m CPU (was 250m), still no
+  CPU limit; CircleCI build-docker capped at 2 CPU (was 3). Reaches a release when it is next deployed (rendered
+  release blocks are frozen). T3b gate adds the broadcast: 12 views + JSON every SEND_EVERY ticks, p99 <= 3 ms Mac
+  (asserts 6 x NEXIN_PERF_SCALE). Live D4 numbers and D2's query result: pending the verifier's live pass.
 
 ## Owner input so far
 

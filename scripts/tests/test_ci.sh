@@ -173,7 +173,7 @@ check "runner: job pods ask for little CPU, so the deploy never waits behind bui
 check "runner: job pods reach their Pi's build engine" '"unix:///var/lib/nexin-build/run/docker.sock" "/var/lib/nexin-build"' \
   "$(jq '.agent.resourceClasses[].spec.containers[0].env[] | select(.name == "DOCKER_HOST") | .value' <<< "$vals") $(jq '.agent.resourceClasses[].spec.volumes[0].hostPath.path' <<< "$vals")"
 BD=$(jq -c '.[] | select(.kind == "DaemonSet" and .metadata.name == "build-docker")' "$T/k.json")
-check "build engine: one per Pi, capped so live games keep a core and their memory" '{"workload-type":"pi"} {"cpu":"3","memory":"5Gi"}' \
+check "build engine: one per Pi, capped so live games keep a core and their memory" '{"workload-type":"pi"} {"cpu":"2","memory":"5Gi"}' \
   "$(jq -c .spec.template.spec.nodeSelector <<< "$BD") $(jq -c .spec.template.spec.containers[0].resources.limits <<< "$BD")"
 check "build engine: socket and data on the shared host path" 1 \
   "$(jq -r '.spec.template.spec.containers[0].args[0]' <<< "$BD" | tr '\n' ' ' | grep -c 'host=unix:///var/lib/nexin-build/run/docker.sock --data-root=/var/lib/nexin-build/docker')"
