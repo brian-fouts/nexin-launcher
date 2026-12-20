@@ -114,12 +114,15 @@ class BotBrains:
         return True
 
     def bot_creature(self, c, owner):
-        """Day, a bot's bear or boar on its owner's think tick: batter the nearest wall or gate the coven knows."""
+        """Day, a bot's bear or boar on its owner's think tick: batter the nearest wall or gate the coven knows (Normal /
+        Hard: only with 2 batterers, else it rests in shade by its vampire's nest; siege pacing fix 1)."""
         if c.target is not None:
             return
         if not self.thinks(owner):
             if c.path and c.dest is not None:
                 self._goto(c, *c.dest, layer="o", repath=math.inf)  # steer along the path it has
+            return
+        if self.rest_lone_batterer(c, owner):
             return
         best = None
         for bid in self.vknown:

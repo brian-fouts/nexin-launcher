@@ -169,7 +169,8 @@ def test_a_bot_tries_a_bear_or_boar_only_with_blood_to_spare_and_never_late_in_t
 
 
 def test_a_bots_bear_batters_the_nearest_wall_the_coven_knows_by_day():
-    g = bot_game(1, 1)
+    # Easy: a lone bear batters by day as built (Normal / Hard wait for 2 batterers: test_fang_siege_pacing)
+    g = bot_game(1, 1, settings={"bot_skill": "easy"})
     at_noon(g)
     v = bots(g, fang.VAMPIRES)[0]
     from arcade.games import fang_maps

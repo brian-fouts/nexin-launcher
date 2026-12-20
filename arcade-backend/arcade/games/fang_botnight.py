@@ -52,6 +52,11 @@ SIEGE_RETRY_S = FEINT_GAP_S / 4  # x f: no dark wait spot now: look again this m
 SIEGE_SPECIES = ("bear", "boar")
 FOLLOW_STEP_M = 1.5  # a bot's creature following at night looks this far ahead for the light it knows
 CONTACT_PAD_M = 8.0
+PACED_SKILLS = ("normal", "hard")  # siege pacing brief: its three rules are for these bots only
+DAY_BATTER_MIN = 2  # fix 1: by day a bot's bears / boars go at a wall only when it holds this many
+REST_R = 12.0  # ... else they rest in shade this close to its vampire's nest
+REST_RINGS = (3.0, 6.0, 9.0, 11.0)
+DEN_RING_M = 45.0  # fix 3: a bear / boar den this far past its prowl ring at most
 BOW_CODE = 6  # a soldier's view code with a bow (N17)
 
 
@@ -75,7 +80,7 @@ class BotNight:
         if st is None or st["day"] != self.day:
             st = u.bnight = {"day": self.day, "last": None, "feints": [], "next": -math.inf, "feint": None,
                              "pts": [], "rims": set(), "siege": None, "wait": None, "lights": set(), "walls": set(),
-                             "archers": set(), "wait_next": -math.inf}
+                             "archers": set(), "wait_next": -math.inf, "den": None}
         return st
 
     # ------------------------------------------------------------------------------------------- contact
@@ -255,6 +260,88 @@ class BotNight:
             x = min(max(c.x, b.x0), b.x1)
             y = min(max(c.y, b.y0), b.y1)
             self._goto(c, x, y, layer="o", repath=2.0)
+        return True
+
+    # ------------------------------------------------------------------------------------------- siege pacing
+    # "Siege pacing brief: a batterer by night 2" (game-designer 2026-12-20, math only). Normal / Hard bots only;
+    # players keep full control and Easy bots stay as built.
+    def _paced(self):
+        return self.bot_skill in PACED_SKILLS
+
+    def batterers(self, pid):
+        return [c for c in self.my_creatures(pid) if c.sub in SIEGE_SPECIES]
+
+    def wants_batterer(self, u):
+        """A Normal / Hard bot holding no bear / boar with a free creature slot."""
+        cs = self.my_creatures(u.pid)
+        return self._paced() and not any(c.sub in SIEGE_SPECIES for c in cs) and len(cs) < self.creature_cap(u)
+
+    def bot_hunger(self, u):
+        """Fix 2 (feed first, then try): the blood share below which a bot feeds on animals (and walks to a herd). As
+        built ANIMAL_BLOOD (60%); a bot that wants a batterer raises it to the ritual gate (FIGHT_BACK_BLOOD after the
+        cheapest batterer it may try: 93 of 105 at L3) for the first BEAST_RITUAL_BY_S x f of a night, the ritual's
+        own cutoff. A gate over 100% (no level has one) is never raised to."""
+        from .fang_bots import BEAST_RITUAL_BY_S, FIGHT_BACK_BLOOD
+        from .fang_creatures import SPECIES
+        from .fang_vampire import ANIMAL_BLOOD
+        nt = self.night_t()
+        if nt is None or nt > BEAST_RITUAL_BY_S * self._f() or not u.max or not self.wants_batterer(u):
+            return ANIMAL_BLOOD
+        costs = [SPECIES[s]["cost"] for s in SIEGE_SPECIES if SPECIES[s]["tier"] <= u.level]
+        if not costs:
+            return ANIMAL_BLOOD
+        gate = FIGHT_BACK_BLOOD + min(costs) / u.max
+        return max(ANIMAL_BLOOD, gate) if gate <= 1.0 else ANIMAL_BLOOD
+
+    def bot_den_goal(self, u):
+        """Fix 3 (go where they live): once a night, after its first contact, a bot that wants a batterer takes the
+        nearest bear / boar den (map data, public like the village centre) within DEN_RING_M of its prowl ring, with a
+        dark way there, as its next prowl goal. The den is where to look, not a sighting: `bot_enchant` still tries
+        only a creature its side sees. None when it doesn't apply (the visit is spent only when one is taken)."""
+        st = self.bn(u)
+        if st["den"] is not None or (self.day, u.uid) not in self.night_contacts or not self.wants_batterer(u):
+            return None
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        from .fang_vampire import PROWL_OUT_M
+        ring = self.village_lit_r() + PROWL_OUT_M
+        best = None
+        for d in self.m.get("dens", ()):
+            if d["kind"] not in SIEGE_SPECIES or math.hypot(d["x"] - vx, d["y"] - vy) - ring > DEN_RING_M:
+                continue
+            x, y = self._walkable(float(d["x"]), float(d["y"]))
+            dist = math.hypot(x - u.x, y - u.y)
+            if (best is None or dist < best[0]) and self._dark_way(u.x, u.y, x, y):
+                best = (dist, (x, y), (float(d["x"]), float(d["y"])))
+        if best is None:
+            return None
+        st["den"] = best[2]  # the map den it went to (the leak test)
+        return best[1]
+
+    def rest_lone_batterer(self, c, owner):
+        """Fix 1 (a lone batterer by day is a gift): by day a Normal / Hard bot's bear / boar goes at a wall only when
+        the bot holds >= DAY_BATTER_MIN batterers; otherwise it rests in shade within REST_R of its vampire's nest
+        (struck, it answers as built: `bot_creature` returns while it has a target). True if it rests."""
+        if not self._paced() or len(self.batterers(owner.pid)) >= DAY_BATTER_MIN:
+            return False
+        nx, ny = (owner.nest or owner.home)[:2]
+        if math.hypot(c.x - nx, c.y - ny) <= REST_R and self.shaded(c.x, c.y, c.uid):
+            self._halt(c)
+            return True
+        best = None
+        for r in REST_RINGS:
+            for i in range(12):
+                a = i * math.pi / 6
+                x, y = self._walkable(nx + r * math.cos(a), ny + r * math.sin(a))
+                if math.hypot(x - nx, y - ny) > REST_R or not self.shaded(x, y):
+                    continue
+                d = math.hypot(x - c.x, y - c.y)
+                if best is None or d < best[0]:
+                    best = (d, x, y)
+        x, y = (best[1], best[2]) if best else self._walkable(nx, ny)  # no shade found: beside the nest itself
+        if math.hypot(x - c.x, y - c.y) > 1.0:
+            self._goto(c, x, y, layer="o", repath=2.0)
+        else:
+            self._halt(c)
         return True
 
     # ------------------------------------------------------------------------------------------- 3. feint
