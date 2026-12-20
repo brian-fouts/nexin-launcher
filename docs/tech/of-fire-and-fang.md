@@ -957,6 +957,8 @@ after 72 / 239k (main 47 / 135k, shadow 25 / 104k); night 72 / 233k. FB5 asserts
   the view; at most 16, nearest your hero first. Shadows that fall into view from off-screen actors stay.
 - FB4: `mergeNest`: drawn parts merged per material (roof spans move with them, so each nest still fades as one), one
   hidden caster per shadow side; parts of a `fangShadowWhite` material cast only their white triangles.
+- FB6 (done): `fang-bench.mjs --day` fails under 60k shadow-pass triangles (SHADOW_FLOOR; 104k now); arcade-frontend pins
+  `three` to exactly 0.186.1. matchmaker-frontend keeps `^0.186.1`: the shared art files don't use castOnLayer.
 Camera at 18 m (work/fang-camera-close) does not fix this alone: it shrinks the view, but FB1's frustum test is what
 lets a smaller view cut tris, and the shadow box (80 m round the player) does not move.
 
