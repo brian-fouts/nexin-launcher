@@ -235,7 +235,7 @@ function poolShader(shader: { vertexShader: string; fragmentShader: string; unif
   {
     // the tint colours the light but never its brightness on this surface: red light on green grass would
     // otherwise read darker than f says (the bench's rim came out at a third of its target)
-    vec3 fangPl = fangPoolLight(${wp}) * (${scale});
+    vec3 fangPl = fangPoolLight(${wp})${scale === '1.0' ? '' : ` * (${scale})`};
     float fangLr = dot(fangPl * material.diffuseColor, vec3(0.2126, 0.7152, 0.0722));
     if (fangLr > 0.0) fangPl *= dot(fangPl, vec3(0.2126, 0.7152, 0.0722)) * dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722)) / fangLr;
     reflectedLight.directDiffuse += fangPl * BRDF_Lambert(material.diffuseColor);

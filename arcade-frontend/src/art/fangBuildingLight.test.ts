@@ -92,6 +92,13 @@ describe("fix 2: the roof near the meadow, darker than the planks", () => {
 
 describe("fix 3: torchlight reaches the buildings", () => {
   it("every lit building material gets the pools with the height fade; the flame is left alone", () => {
+    const shaderOf = (m: THREE.Material) => {
+      const lib = THREE.ShaderLib.physical;
+      const sh = { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any;
+      m.onBeforeCompile(sh, undefined as any);
+      return sh.fragmentShader as string;
+    };
+    const plain = buildingMaterials(new TexCache(heldLoader().load as any)) as Record<string, THREE.Material>;
     const mats = buildingMaterials(new TexCache(heldLoader().load as any)), pools = makePools();
     buildingPools(mats, pools);
     for (const [k, m] of Object.entries(mats)) {
@@ -104,7 +111,8 @@ describe("fix 3: torchlight reaches the buildings", () => {
       expect(sh.vertexShader, k).toContain("fangPw = batchingMatrix * fangPw;"); // the village draws them batched
       expect(sh.vertexShader, k).toContain("vFangPh = transformed.y;");
       expect(sh.fragmentShader, k).toContain("fangPoolLight(vFangPw) * (mix(1.0, 0.500, smoothstep(2.600, 3.780, vFangPh)))");
-      expect(sh.fragmentShader, k).not.toMatch(/totalEmissiveRadiance \+=|fresnel|outline/i);
+      const extra = (src: string) => (src.match(/totalEmissiveRadiance \+=|fresnel|outline|\brim\b/gi) ?? []).length;
+      expect(extra(sh.fragmentShader), k).toBe(extra(shaderOf(plain[k]))); // no glow, rim or outline added by the pools
       expect(sh.uniforms.gPoolPos).toBe(pools.gPoolPos); // the ground's own pools: no new light
     }
     expect(mats.roof.customProgramCacheKey()).toContain("fang-roof"); // the roof's own patch is kept under the pools
@@ -123,6 +131,6 @@ describe("fix 3: torchlight reaches the buildings", () => {
     const lib = THREE.ShaderLib.physical;
     const sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any;
     m.onBeforeCompile(sh, undefined as any);
-    expect(sh.fragmentShader).toContain("fangPoolLight(vFangPw) * (1.0)");
+    expect(sh.fragmentShader).toContain("vec3 fangPl = fangPoolLight(vFangPw);"); // unchanged for actors
   });
 });
