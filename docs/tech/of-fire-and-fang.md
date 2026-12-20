@@ -1001,3 +1001,22 @@ FB6 (game-dev, small, next touch of fang-bench.mjs; not a gate): add a floor, sh
   stub the loop). Fix (game-dev), `arcade-frontend/src/audio.test.ts`: (a) with one audible loop, 7 one-shots play and
   the 8th is dropped; after `loop.set(0)` or `stop()`, 8 play again; (b) a loop and a panned play connect to `master`
   (gain 0 after `setMuted(true)`), pan clamped to +-1; (c) `stop()` twice leaves the slot count at 0.
+
+### Step 10 night + art 15/20 + audit 7/10 review (CTO, 2026-12-20, work/fang-night-step10 a6e2880a): PASS
+- Draw calls / lights PASS (code): the hearth torch joins the per-material BatchedMesh; point lights stay the fixed
+  `aimPool` pool; building pools and the ground shade floor are shader terms on existing materials (no new mesh).
+- Shader cost PASS (read, not benched): buildings now run the 24-pool `fangPoolLight` loop (pools off by day skip at
+  `pp.w <= 0`); the shade floor is ~10 ALU on the ground. Program variants: one per fade key, compiled at load.
+- Textures PASS: `TexCache` disposes the 1x1 stand-in before the new `Source`, so the GPU copy is freed and remade
+  once at full size; no extra texture objects, memory as before.
+- Server tick PASS: 6v6 normal, 3 seeds, nightfall - 45 s to + 20 s, Mac: median 1.15 ms, p99 3.6, max 7.8 (main:
+  1.20 / 2.76 / 7.39). Walk-home re-routes go through the PathQueue budget (test asserts spent <= BUDGET).
+  One `lit_spots` recompute (spot scan + whole-grid Dijkstra, 45x45 nav) costs 7-9 ms Mac at 8 lights, 9-11 ms at 32
+  (~30-40 ms on a Pi at NEXIN_PERF_SCALE 3.5): a one-tick spike per light change, under the 50 ms step, rare enough
+  not to move T1's p99.
+- Security PASS: no new client message fields; the static `quarry` ([side text, walk s]) is derived from map nodes
+  already in the static for every side; refusal text is server-built.
+FN-T (game-dev, next touch of fang_night.py, not a gate): a timing test (`arcade/tests/timing.py` scale) that one
+`lit_spots()` recompute at 6v6 with 32 lights is <= 5 ms Mac; skip pool-cell pairs beyond the pool radius and use
+integer 10/14 costs in `_lit_field` if it misses. FB-10 (next bench run): record day/shadow calls and tris with the
+building pools on in the Built note.
