@@ -91,3 +91,26 @@ dependency or AWS cost: pod resources unchanged (C1). Every item below is checka
 
 All of M1-M7, C1e-C2e, P1, B1-B3, A1, S1 and T1 are in the steps, each with tests. T1 is in step 7 (after steps 1 and 5,
 so pairs and per-tick bleed both exist). An enemy Wall cut across P ends both halves, as M4 requires.
+
+## Review (mode=review, 2026-12-20, ee584dca..2c61efc9): PASS
+
+Measured (Mac, 5v5 bots with hook-back, 3 seeds x 2000 ticks, 10 views a tick): state median 1661 B, p99 2404,
+max 2582 (C3/M6 <= 2.5 KB median: PASS); `step` mean 0.21 ms, p99 0.32, max 0.41; 10 views mean 0.58 ms;
+`rides_dragger` max 0.03 ms a call (cached per tick in `_cv`). T1 0.24 ms/tick (verifier).
+
+- M1 PASS: `_pair` builds P once (`_cap_path` <= 64), `_pair_step` moves both once a pass, `_retrace` skipped.
+- M2 PASS: `draggers()` stops at the mate; one `tests/chonk_checks.py::carriers_ok`. M3 PASS: meet + guard
+  (`pair_guard` 0 in the soak). M4 PASS: `_unpair` relays both from P; `_pair_cut` ends both; Arm refuses pairs;
+  `_credit` unpairs first; one test per exit. M5 PASS: `_break_loop` before the `dragged_by` write. M6 PASS
+  (`pair_chain` cached per tick; `ov` trims the second half). M7 PASS (3 seeds, invariant every tick).
+- C1e PASS: one `busy` rule in `step()` + `_hooks_home` for every exit. C2e PASS: no new `me` field (`chonkHookMax`).
+- P1 PASS: hook-vs-hook loop gone; `chonkFxKinds.ts` guard. B1 PASS: one `_bleed`, shield/team/alive checks, one
+  credit. B2 PASS: no event, `hp` field. B3 PASS: ~10 HP/s at base drag (>= 0.67 HP per 15 Hz view), `hp` blended
+  per frame through `blendById` with a constant key list (no per-frame allocation).
+- A1 PASS: seen allies only, O(allies), goal at 5 Hz, no path search. S1 PASS: constants + wall/fountain/cap tests.
+- Verifier note (drags lose up to 436 u in the first second): probe of 6 seeds x 3000 ticks found 2 drags whose
+  chain grew > 130 u in 1 s, both with the dragger itself dragged by an enemy (D2: a dragged chonk keeps its drag
+  and pays out chain). With a free dragger growth stays under walk speed. Not a bug.
+- Note (no fix needed): `ov`/`row_chain` hide a dragged thrower's trailing chain that the server still cuts; it
+  lies within ON_DRAGGER (12 u) of the dragger's drawn chain, so a Wall over it is over a visible chain.
+- Security: no new endpoint, input or dependency; `ov` is server-made. Pods unchanged.
