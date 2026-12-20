@@ -15,8 +15,8 @@ Team hook-shot arena (genre: "Pudge Wars"). Code: `arcade-backend/arcade/games/c
   moving *out* and ignore people as they are going *in*".
 - **Getting chonkier is a double-edged sword.** Every kill makes you bigger: longer hook, easier bullseyes, but
   slower and a bigger target. Dying shrinks you. The leader is always the juiciest target.
-- **Team saves and hook clashes.** Hook a teammate who's being dragged to pull them back. Two hooks that meet clang
-  and both fall. River snacks (speed, double damage, big hook, heal) are worth risking a throw.
+- **Team saves.** Hook a teammate who's being dragged to pull them back. Hooks pass through each other (only walls
+  stop a hook). River snacks (speed, double damage, big hook, heal) are worth risking a throw.
 
 ## Rules (v1 defaults)
 
@@ -3191,6 +3191,14 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
    `chonkSounds.ts`) and their tests; update doc intro line 18. Tests: two crossing enemy hooks both catch, no
    `clang` in `fx`; P1 guard: a test fails if the server's fx kinds include one the client ignores silently (shared
    kinds list). Guard test: with the clang text gone, no other hook-meet text or flash is drawn over the play view. Done means: hooks thrown into each other pass through.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** The hook-vs-hook block in `_hook_hits` is gone (docstrings and
+     intro updated); the client's CLANG text and `clang` sound mapping are gone (`anvil` stays for spark and block;
+     docs/art/chonk-sounds.md row dropped). `chonkFxKinds.ts` lists every server fx kind with what the client does
+     ("silent: why" for backhook, cut, item, land); `chonkFxKinds.test.ts` reads chonk.py and fails on an unlisted
+     kind or an unhandled non-silent one, and guards that no clang text, flash or sound is left. Server tests
+     (`test_chonk_fbe35e_passthrough.py`): two hooks thrown at each other pass and both catch (a pair, met in the
+     middle, only throw/hit/chomp events); a hook passes an enemy hook flying home. Recording pair2x now throws B
+     straight at A.
 5. **Bloodletter drains** (game-dev, arcade-backend). B1: one bleed helper called from `_hooks` per hook with enemy
    cargo whose owner has the mod (both halves of a pair): alive + shield check, `harm_t`, exactly one
    `_credit(o, v, "bleed")`; the flat bleed in `_catch` goes; `ITEMS["bloodletter"]` rate, no cap, new text. B2: no

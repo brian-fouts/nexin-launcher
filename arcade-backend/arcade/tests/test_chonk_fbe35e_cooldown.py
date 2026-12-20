@@ -215,3 +215,4 @@ def test_hud_view_sends_the_countdown_and_the_hook_row_while_out():
     v = g.view(a.pid)
     assert not any(h["o"] == a.pid for h in v["hooks"]) and v["me"]["cd"] == round(a.cd, 1) == 1.0
     assert math.isfinite(v["me"]["cd"])
+

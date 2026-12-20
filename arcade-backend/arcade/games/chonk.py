@@ -1,6 +1,6 @@
 """Chonk Sticks: team hook-shot arena (docs/arcade/chonk-sticks.md).
 Two teams of chonks on either bank of a river. Throw your hook-on-a-stick (click) to drag an enemy over to your
-side and chomp them. Every kill makes you chonkier: bigger, longer hook, but slower. Hook a teammate to rescue them, hook the river snacks for power-ups, and hooks that collide clang."""
+side and chomp them. Every kill makes you chonkier: bigger, longer hook, but slower. Hook a teammate to rescue them, hook the river snacks for power-ups. Hooks pass through each other: only walls stop a hook."""
 import json
 import math
 import zlib
@@ -2700,7 +2700,8 @@ class Game(BaseGame):
 
     def _hook_hits(self, h, o, x1, y1, x2, y2):
         """What the outgoing segment meets first: a chonk (hit / block / save / headshot), a totem or mine
-        (C: hooked like a chonk circle), the snack, an enemy hook (clang). True if the hook's tick ends here."""
+        (C: hooked like a chonk circle), the snack. Hooks pass through hooks (feedback e35ee13e step 4: only walls stop
+        a hook). True if the hook's tick ends here."""
         hit, best, hfx = None, 2.0, None
         up = self.draggers(o)  # K1: o's own dragger(s), when o threw while being dragged
         for c in self.chonks.values():
@@ -2730,15 +2731,6 @@ class Game(BaseGame):
                 self.snacks.remove(sn)
                 h["x"], h["y"] = x1 + (x2 - x1) * st, y1 + (y2 - y1) * st
                 self.emit("snag", x=h["x"], y=h["y"])
-                return True
-        # hook vs hook
-        for g in self.hooks:
-            if g is h or g["back"] or self.chonks.get(g["o"]) is None:
-                continue
-            if self.chonks[g["o"]].team != o.team and dist(x2, y2, g["x"], g["y"]) < h["r"] + g["r"]:
-                h["back"] = g["back"] = True
-                self.emit("clang", x=x2, y=y2)
-                h["x"], h["y"] = x2, y2
                 return True
         if hfx is not None:
             h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best

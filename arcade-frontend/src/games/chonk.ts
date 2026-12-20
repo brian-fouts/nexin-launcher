@@ -327,12 +327,11 @@ export default function chonk(c: GameCtx): GameClient {
             if (mine) floats.push({ text: p.text, color: p.color, t0: now + 120 * i, life: p.big ? 1600 : 1100, px: p.big ? 16 : 14 });
             else if (hasSpot(e)) fx.push({ kind: "text", text: p.text, x: e.x, y: e.y - 16 * i, t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color });
           });
-        } else if (e.k === "spark") { // a hook bounced off the fountain (step 4 server: {x, y, dx, dy}): sparks, chips, the clang
+        } else if (e.k === "spark") { // a hook bounced off the fountain (step 4 server: {x, y, dx, dy}): sparks, chips, the ring
           fountainFx.spark(e.x, e.y, e.dx, e.dy, now + snaps.delay); // (drawn 100 ms behind)
         } else if (e.k === "bite") { // a grapple bit the fountain's rim (step 4 server: {x, y, r, s, o}): dust, chips, lodged for s
           fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay);
-        } else if (e.k === "clang") { fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
-        else if (e.k === "boing") wallFx.struck(e.x, e.y, now + snaps.delay);
+        } else if (e.k === "boing") wallFx.struck(e.x, e.y, now + snaps.delay);
         else if (e.k === "grapple") wallFx.struck(e.x, e.y, now + snaps.delay); // bit a Wall: it shudders (lodged: from g.grapples)
         else if (e.k === "wall_down") wallFx.down(e.x, e.y, now + snaps.delay);
         else if (e.k === "nouse") { if (typeof e.why === "string") shell.message(e.why.slice(0, 120), "#ffd43b", "slot"); } // step 16: why no mine (sent to me only), HUD line

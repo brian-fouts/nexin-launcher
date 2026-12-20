@@ -17,7 +17,7 @@ export const CHONK_SFX = {
   save: "chonk_save", // a caught chonk dropped off the enemy's chain (heavy chain going slack)
 } as const;
 
-/** Shared clips Chonk still plays: the anvil (hook on hook, fountain spark, shield block). */
+/** Shared clips Chonk still plays: the anvil (fountain spark, shield block). */
 export const CHONK_SHARED = ["anvil"] as const;
 
 /** Every clip Chonk can play (for the loader and the tests). */
@@ -50,7 +50,6 @@ export function chonkSounds(e: any, batch: readonly any[], myId?: string): Chonk
     case "boing": return [{ name: CHONK_SFX.bounce, vol: 0.45, gap: 0.2 }];
     case "thunk": return [{ name: CHONK_SFX.bounce, vol: 0.3, gap: 0.15 }];
     case "spark": return [{ name: "anvil", vol: 0.55, gap: 0.1 }];
-    case "clang": return [{ name: "anvil", vol: 0.7 }];
     case "block": return [{ name: "anvil", vol: 0.4, gap: 0.2 }];
     case "bite": return [{ name: CHONK_SFX.bite, vol: 0.35, gap: 0.1 }];
     case "snag": return [{ name: CHONK_SFX.snag, vol: 0.45 }];

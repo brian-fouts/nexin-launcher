@@ -105,8 +105,9 @@ PAIR = {"pair": 1.0, "pair2x": 2.0}  # A's hook speed x (its drag is DRAG_SPEED 
 
 def run_pair(k):
     """A (left bank) and B (right bank), both with hook length 6, far apart above the fountain. pair: A hooks B, and
-    B throws back at A the tick after the catch. pair2x: A's hook flies (and drags) twice as fast; B throws at A first,
-    aimed low, A then throws aimed high (the hooks pass), A's catch drags B while B's hook is still on its way to A.
+    B throws back at A the tick after the catch. pair2x: A's hook flies (and drags) twice as fast; A and B throw
+    straight at each other the same tick (hooks pass through hooks, e35ee13e step 4), A's catch drags B while B's
+    hook is still on its way to A.
     Both: the mutual pair rides the shared path to the meet. Frames from a watcher's view (no fog: both banks)."""
     g, a, b, walls = setup(dict(tm=0, at=(100, 200), walls=[]), (ch.W - 100, 200))
     a.up["hook_length"] = b.up["hook_length"] = 6
@@ -119,7 +120,7 @@ def run_pair(k):
     snap()
     a.cd = b.cd = 0
     if k != 1.0:
-        g.command(b.pid, {"ax": a.x, "ay": -a.y, "act": "hook"})  # A's mirror image in the top edge
+        g.command(b.pid, {"ax": a.x, "ay": a.y, "act": "hook"})  # straight at A: the hooks pass mid-river
     g.command(a.pid, {"ax": b.x, "ay": b.y, "act": "hook"})
     caught, paired, t = None, None, 0
     while t < 900:

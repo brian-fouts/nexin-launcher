@@ -20,7 +20,6 @@ const TABLE: [any, string[]][] = [
   [{ k: "boing" }, [CHONK_SFX.bounce]],
   [{ k: "thunk" }, [CHONK_SFX.bounce]],
   [{ k: "spark" }, ["anvil"]],
-  [{ k: "clang" }, ["anvil"]],
   [{ k: "block" }, ["anvil"]],
   [{ k: "bite" }, [CHONK_SFX.bite]],
   [{ k: "snag" }, [CHONK_SFX.snag]],
