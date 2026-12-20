@@ -1399,7 +1399,12 @@ Checked with fort_table / metrics (math only).
 - Feedback 2026-12-19-b step 8 (19a26eda, 2026-12-20, game-dev): arcade-backend asks 500m CPU (was 250m), still no
   CPU limit; CircleCI build-docker capped at 2 CPU (was 3). Reaches a release when it is next deployed (rendered
   release blocks are frozen). T3b gate adds the broadcast: 12 views + JSON every SEND_EVERY ticks, p99 <= 3 ms Mac
-  (asserts 6 x NEXIN_PERF_SCALE). Live D4 numbers and D2's query result: pending the verifier's live pass.
+  (asserts 6 x NEXIN_PERF_SCALE). Live D4 pass (verifier, 2026-12-20, release 7047f8a1e140 on lab-node-1, 500m request, no limit; Prometheus `histogram_quantile` over each run's window, pod filter on that release):
+  - 1 room, 6v6 (1 human + 11 bots), 82 s, CI idle: tick p95 1.47 / p99 2.67 ms, bots p95 0.87 ms, broadcast p95 0.48 ms, loop lag p95 1.65 / p99 1.96 ms (2460 ticks = 30/s). PASS.
+  - 2 new 6v6 rooms at once (the first room was still running bots-only, so 3 rooms / 33 bots), 81 s: tick p95 1.00 ms, broadcast p95 0.48 ms, loop lag p95 1.59 / p99 1.94 ms (budget 15). PASS.
+  - During a CI build: not measured. No build ran in a 28 min wait (no CircleCI task pods, build-docker CPU <= 0.02 cores the whole time). build-docker now has limits.cpu 2 / request 100m live; take this number on the next build.
+  - D2 `sum(rate(arcade_tick_seconds_sum[5m])) + sum(rate(arcade_broadcast_seconds_sum[5m]))` per release: 0.031 cores at the end of the 3-room run; 24 h max 0.041 cores (7047f8a1e140). Far under 0.5 and lag p95 < 10 ms idle: no process per room.
+  - Step 6 live: 11 grenades thrown while moving (clicks at canvas corners, edges and inside, 1920x1080): every one landed within 2 px (rounding) of the clicked map point and of the aim the client sent.
 
 ## Owner input so far
 
