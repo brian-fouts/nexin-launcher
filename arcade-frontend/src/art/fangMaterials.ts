@@ -289,7 +289,7 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
  * World-space triplanar photo texture (rocks, crypt stone, quarry faces): `metres` per repeat; `tint` multiplies the
  * albedo; `topMoss` > 0 blends the meadow set onto upward faces (moss and grass on top of stones).
  */
-export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metres: number, opts: { tint?: string; roughness?: number; topMoss?: number; key?: string; stones?: boolean } = {}): THREE.MeshStandardMaterial {
+export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metres: number, opts: { tint?: string; roughness?: number; topMoss?: number; key?: string; stones?: boolean; litter?: number } = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: opts.roughness ?? 0.9, metalness: 0, color: opts.tint ?? '#ffffff' })
   const u = { tD: { value: tex.get(diff) }, tN: { value: tex.get(nor, false) }, tM: { value: tex.get('forest_diff.jpg') }, tScale: { value: 1 / metres }, tMoss: { value: opts.topMoss ?? 0 } }
   m.onBeforeCompile = (shader) => {
@@ -303,7 +303,7 @@ export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metr
   vec3 alb = texture2D(tD, ux).rgb * bw.x + texture2D(tD, uy).rgb * bw.y + texture2D(tD, uz).rgb * bw.z;
   float moss = tMoss * smoothstep(0.55, 0.85, Nw.y) * smoothstep(0.3, 0.6, fangNoise(vFangWp.xz * 0.9));
   alb = mix(alb, texture2D(tM, vFangWp.xz * 0.5).rgb * vec3(0.75, 0.9, 0.6), moss);
-  alb *= 0.88 + 0.24 * fangNoise(vFangWp.xz * 0.21 + vFangWp.y * 0.13);${opts.stones ? STONES_GLSL : ''}
+  alb *= 0.88 + 0.24 * fangNoise(vFangWp.xz * 0.21 + vFangWp.y * 0.13);${opts.stones ? STONES_GLSL : ''}${opts.litter ? LITTER_GLSL(opts.litter) : ''}
   diffuseColor.rgb *= alb;`)
       .replace('#include <normal_fragment_maps>', `
   vec3 nx = texture2D(tN, ux).xyz * 2.0 - 1.0, ny = texture2D(tN, uy).xyz * 2.0 - 1.0, nz = texture2D(tN, uz).xyz * 2.0 - 1.0;
@@ -311,9 +311,18 @@ export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metr
   vec3 nW = normalize(Nw + vec3(0.0, nx.y, nx.x) * bw.x + vec3(ny.x, 0.0, ny.y) * bw.y + vec3(nz.x, nz.y, 0.0) * bw.z);
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);`)
   }
-  m.customProgramCacheKey = () => 'fang-tri-' + (opts.key ?? diff) + (opts.stones ? '-stones' : '')
+  m.customProgramCacheKey = () => 'fang-tri-' + (opts.key ?? diff) + (opts.stones ? '-stones' : '') + (opts.litter ? '-litter' : '')
   return m
 }
+/** The root mound's leaf litter (section 19): where the vertex colour is under ~0.85 (the mound; the plate is white),
+ *  the forest floor's own photo at the ground's scale (GROUND_METRES.forest) covers the up-facing earth in patches, so
+ *  the bank is the forest floor heaved up, not a different, paler earth; the vertex colour then darkens it to tone. */
+export const LITTER_GLSL = (k: number) => `
+#ifdef USE_COLOR
+  { float onMound = smoothstep(0.9, 0.8, vColor.r);
+    float lit = ${k.toFixed(2)} * onMound * smoothstep(0.25, 0.7, Nw.y + 0.35 * (fangNoise(vFangWp.xz * 1.4 + 11.0) - 0.5));
+    alb = mix(alb, texture2D(tM, vFangWp.xz / ${GROUND_METRES.forest.toFixed(2)}).rgb, lit); }
+#endif`
 /** A cave floor's stone variation (section 18 wish a): the same rock photo turned and scaled again under a patch
  *  mask (no one tiling repeat), stones lighter and darker on a ~1 m scale, a slight warm / cool shift between them. */
 export const STONES_GLSL = `

@@ -16,7 +16,7 @@ import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMate
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
-import { drapeFloors, nestSink, placeNest, roofPieces } from "./fangNestModels";
+import { drapeFloors, whiteOnlyDepth, nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
 import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
@@ -568,6 +568,7 @@ export class FangScene {
     // inside lies in drawn shade (the server's cover rule there); the dark inner shells (BackSide) never cast
     this.keep(root, true); // clones share geometry and materials: kept once each by Set below
     root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && ((m.material as THREE.Material).side === THREE.BackSide || m.userData.noCast)) m.castShadow = false; });
+    root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && (m.material as THREE.Material).userData.fangShadowWhite) m.customDepthMaterial = whiteOnlyDepth(); }); // section 19: the mound in the plate's mesh casts nothing
     // 6b live round 1: the Hollow's lumpy rocks cast nothing; their fitted ellipsoids do (buildRocks, one caster set)
     for (const g of root.children) if ((g.userData.nest as NestPlace).model === "hollow") g.traverse((c) => { c.castShadow = false; });
     // art 16: the nests are lit like the ground (pools, and the lift inside a nest whose roof is cut)

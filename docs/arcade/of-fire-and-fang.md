@@ -4095,9 +4095,14 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
          vertices every 0.5 m), with a ragged outline (+-0.22 m) and a 0.5 m skirt fading into the ground (vertex
          alpha; the dark floor's stays inside its shade outline, SH7) and stone variation (STONES_GLSL: the rock photo
          turned under a patch mask, lighter/darker stones, slight warm/cool).
-      b. Root hollow: a root mound of heaved-up, lighter earth (DEN_MOUND, 1.1 m, higher at the back, open over the
-         way in) rings the den, so from outside it reads as a den; it casts nothing and stays with the roof cut.
-      Tests: fangCavePolish.test.ts (7).
+      b. Root hollow: a root mound rings the den (open over the way in), so from outside it reads as a den; it casts
+         nothing and stays with the roof cut. Section 19 rework (the pale ring failed): forest-floor earth (vertex
+         tone 0.56 x soil 1.7, <= 15% over the floor) with the forest floor's own leaf-litter photo on its top
+         (fangMaterials litter); a lumpy crest (two noise octaves, wandering crest line, soft cap 1.45 m); a long
+         outer flank out to ~4.8 m at the sides, past the plate's edge; five roots cross it into the ground. No draw
+         call of its own: it rides in the root plate's mesh (white vertex colour = plate), outside the roof span,
+         and whiteOnlyDepth keeps it out of the shadow map (SH7).
+      Tests: fangCavePolish.test.ts (11).
 14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
     target is off screen, clamped to the rim, one per ally, none for vampire players. CTO (FE1-FE2): <= 1 + 5
     pooled elements, no per-frame allocation; ally positions travel in a new view field sent only to human viewers

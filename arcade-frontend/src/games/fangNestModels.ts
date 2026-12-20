@@ -26,6 +26,21 @@ export function nestSink(group: THREE.Group, rock: () => THREE.Material): NestSi
   };
 }
 
+/** The shadow-map material for a nest mesh whose material says `userData.fangShadowWhite` (the root plate + mound,
+ *  section 19): only its white vertices cast, so the mound merged into the plate's mesh still casts nothing (SH7). */
+let whiteDepth: THREE.MeshDepthMaterial | null = null
+export function whiteOnlyDepth(): THREE.MeshDepthMaterial {
+  if (whiteDepth) return whiteDepth
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
+  m.vertexColors = true
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = 'varying float vFangWhite;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFangWhite = color.r;')
+    s.fragmentShader = 'varying float vFangWhite;\n' + s.fragmentShader.replace('void main() {', 'void main() {\n  if (vFangWhite < 0.9) discard;')
+  }
+  m.customProgramCacheKey = () => 'fang-white-depth'
+  return (whiteDepth = m)
+}
+
 /** Turns and places a model at its spot so the spot is the sleeper's place deep in the mouth (mirrored where the spot
  *  says so); `groundY` the ground there (scene y). */
 /** Lays each draped floor (fangLand.drape) of a placed nest on the ground: every vertex `lift` m over

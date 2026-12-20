@@ -201,7 +201,8 @@ describe("cave roofs turn see-through over your hero (6517f251)", () => {
     const v = new THREE.Vector3();
     for (const m of bark) {
       const pos = m.geometry.attributes.position as THREE.BufferAttribute, a = cutOf(m)!;
-      for (let i = 0; i < pos.count; i++) {
+      const [[, roofN]] = m.userData.roof as [number, number][]; // the plate's mesh also carries the root mound (never cut, section 19)
+      for (let i = 0; i < roofN; i++) {
         v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
         expect(a.getX(i)).toBe(CUT_MAX);
         if (v.y > DEN_KEEP_M || Math.hypot(v.x - s.x, v.z - s.z) > 3) continue;

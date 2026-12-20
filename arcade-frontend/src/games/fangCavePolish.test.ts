@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { CAVE_EDGE, DEN_KEEP_M, DEN_MOUND, HOLLOW_DARK_FLOOR, HOLLOW_LIT_FLOOR, caveFloor, nestParts, rand, splitLong } from "../art/fangLand";
 import { STONES_GLSL, triplanarMaterial, type TexCache } from "../art/fangMaterials";
-import { drapeFloors, nestSink, placeNest } from "./fangNestModels";
+import { drapeFloors, nestSink, placeNest, whiteOnlyDepth } from "./fangNestModels";
 import { nestPlaces } from "./fangNests";
 
 const tex = { get: () => new THREE.Texture() } as unknown as TexCache;
@@ -123,28 +123,71 @@ describe("section 18 a: the Hollow's floor reads as a cave floor", () => {
   });
 });
 
-describe("section 18 b: the root hollow reads as a den from outside (a root mound)", () => {
-  it("a lighter earth mound rings the den's back and sides, open at the way in, low enough to stay with the roof cut", () => {
-    const g = new THREE.Group();
-    const shape = nestParts("deepwood", tex, nestSink(g, () => new THREE.MeshStandardMaterial()), rand(8 * 31 + 7), true);
-    const mound = g.children.find((c) => ((c as THREE.Mesh).material as THREE.Material).customProgramCacheKey?.() === "fang-tri-soil-mound") as THREE.Mesh;
-    expect(mound).toBeTruthy();
-    expect(mound.userData.roof).toBeUndefined(); // a wall: never cut
-    expect(mound.userData.noCast).toBe(true); // SH7: the shade stays the plate's and trunk's (fangScene.buildNests)
-    expect((mound.material as THREE.MeshStandardMaterial).color.r).toBe(DEN_MOUND.light);
-    const p = mound.geometry.attributes.position as THREE.BufferAttribute, s = shape.sleep, mouth = shape.mouth;
-    let top = 0;
-    const dirs = new Set<number>();
-    for (let i = 0; i < p.count; i++) {
+describe("section 18 b / 19: the root hollow reads as an earth bank among roots from outside (the root mound)", () => {
+  const g = new THREE.Group();
+  const shape = nestParts("deepwood", tex, nestSink(g, () => new THREE.MeshStandardMaterial()), rand(8 * 31 + 7), true);
+  const meshes = g.children as THREE.Mesh[];
+  const plate = meshes.find((c) => (c.material as THREE.Material).customProgramCacheKey?.().startsWith("fang-tri-soil-litter"))!;
+  const col = plate.geometry.attributes.color as THREE.BufferAttribute, p = plate.geometry.attributes.position as THREE.BufferAttribute;
+  const moundIdx = [...Array(p.count).keys()].filter((i) => col.getX(i) < 0.9);
+  it("rides in the root plate's mesh (no draw call of its own), outside the roof span, casting nothing", () => {
+    expect(meshes.filter((c) => (c.material as THREE.Material).customProgramCacheKey?.().includes("soil")).length).toBe(1);
+    expect(meshes.length).toBe(4); // trunk, plate + mound, roots, den bowl: nothing more
+    expect(moundIdx.length).toBeGreaterThan(500);
+    const [[start, count]] = plate.userData.roof as [number, number][];
+    expect(start).toBe(0);
+    expect(Math.min(...moundIdx)).toBeGreaterThanOrEqual(count); // the plate is roof (cut over your hero), the mound never
+    const mat = plate.material as THREE.MeshStandardMaterial;
+    expect(mat.vertexColors).toBe(true);
+    expect(mat.userData.fangShadowWhite).toBe(true); // fangScene gives it whiteOnlyDepth: only the plate casts (SH7)
+    for (let i = 0; i < moundIdx[0]; i++) expect(col.getX(i)).toBe(1);
+  });
+  it("forest-floor earth: no lighter than the floor by more than 15% (soil colour x vertex tone), roughness >= 0.9", () => {
+    const mat = plate.material as THREE.MeshStandardMaterial;
+    for (const i of moundIdx) {
+      expect(mat.color.r * col.getX(i)).toBeLessThanOrEqual(1.15);
+      expect(col.getZ(i)).toBeLessThanOrEqual(col.getX(i)); // a warm earth, never a cool grey
+    }
+    expect(mat.roughness).toBeGreaterThanOrEqual(0.9);
+  });
+  it("a lumpy bank round the den's back and sides, open at the way in, low enough to stay with the roof cut", () => {
+    const s = shape.sleep, mouth = shape.mouth;
+    let top = 0, reach = 0;
+    const dirs = new Set<number>(), crest = new Map<number, number>();
+    for (const i of moundIdx) {
       const x = p.getX(i) - s.x, z = p.getZ(i) - s.z, y = p.getY(i);
       top = Math.max(top, y);
+      if (y > 0.1) reach = Math.max(reach, Math.hypot(x, z));
       if (y < 0.4) continue;
       const toward = (x * mouth.x + z * mouth.y) / Math.hypot(x, z);
       expect(toward).toBeLessThan(0.7); // nothing high across the way in
-      dirs.add(Math.round((Math.atan2(z, x) / Math.PI) * 6));
+      const d = Math.round((Math.atan2(z, x) / Math.PI) * 12);
+      dirs.add(Math.round(d / 2));
+      crest.set(d, Math.max(crest.get(d) ?? 0, y));
     }
     expect(top).toBeGreaterThan(0.9); // reads at the game camera
-    expect(top).toBeLessThanOrEqual(DEN_KEEP_M + 0.2);
+    expect(top).toBeLessThanOrEqual(Math.min(DEN_MOUND.top, DEN_KEEP_M));
     expect(dirs.size).toBeGreaterThanOrEqual(7); // round the back and both sides
+    expect(reach).toBeGreaterThan(3.6); // its outer flank runs out past the root plate's 2.5 m half width
+    const hs = [...crest.values()].filter((h) => h > 0.6);
+    const mean = hs.reduce((a, b) => a + b, 0) / hs.length;
+    expect(Math.sqrt(hs.reduce((a, b) => a + (b - mean) ** 2, 0) / hs.length)).toBeGreaterThan(0.08); // lumpy, not a kerb
+  });
+  it("a few roots cross it, lying on the earth past its crest", () => {
+    const roots = meshes[2].geometry.attributes.position as THREE.BufferAttribute, s = shape.sleep;
+    const out = new Set<number>();
+    for (let i = 0; i < roots.count; i++) {
+      const x = roots.getX(i) - s.x, z = roots.getZ(i) - s.z;
+      expect(Number.isFinite(x + z + roots.getY(i))).toBe(true); // a NaN root once broke the roof cut's cells
+      if (Math.hypot(x, z) > 3.0 && roots.getY(i) < 0.9) out.add(Math.round(Math.atan2(z, x) * 3));
+    }
+    expect(out.size).toBeGreaterThanOrEqual(3);
+  });
+  it("the plate's shadow material drops the mound (vertex colour < 0.9)", () => {
+    const m = whiteOnlyDepth(), sh = { vertexShader: "void main() {\n#include <begin_vertex>\n}", fragmentShader: "void main() {\n}" };
+    m.onBeforeCompile(sh as never, undefined as never);
+    expect(m.vertexColors).toBe(true);
+    expect(sh.vertexShader).toContain("vFangWhite = color.r");
+    expect(sh.fragmentShader).toContain("if (vFangWhite < 0.9) discard;");
   });
 });

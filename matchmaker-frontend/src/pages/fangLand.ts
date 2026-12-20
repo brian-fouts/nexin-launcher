@@ -155,23 +155,36 @@ export const HOLLOW_DARK_FLOOR: [number, number][] = (() => {
   pts.push([3.6, back - 0.1], [3.6, -7.0])
   return pts
 })()
-/** The root hollow's mound (section 18 wish b): a ring of earth round the den centre `c` (ellipse 1.9 x 2.4 m along
- *  `flat` x `side`), open over the way in (-flat), DEN_MOUND.h high (+30% at the back, +-20% ragged), tapering into the ground at its
- *  ends and at its outer and inner feet. */
-export const DEN_MOUND = { h: 1.1, w: 0.95, gap: 0.55, back: 0.3, light: 2.6 }
-export function rootMound(c: THREE.Vector3, flat: THREE.Vector3, side: THREE.Vector3): THREE.BufferGeometry {
-  const A = 48, W = 8, pos: number[] = [], idx: number[] = []
-  const a1 = Math.acos(-DEN_MOUND.gap), a0 = -a1 // the arc that is not the way in (cos(a) >= -gap; the way in is -flat)
-  for (let i = 0; i <= A; i++) {
-    const a = a0 + ((a1 - a0) * i) / A, end = Math.min(1, Math.min(i, A - i) / 6) // taper over the arc's last 6 steps
-    const h = DEN_MOUND.h * (1 + DEN_MOUND.back * Math.cos(a)) * (1 + 0.2 * (noise2(Math.cos(a) * 1.7, Math.sin(a) * 1.7, 41) - 0.5) * 2) * Math.sqrt(end) // highest at the back
-    const rag = 1 + 0.08 * (noise2(Math.cos(a) * 3.1, Math.sin(a) * 3.1, 43) - 0.5) * 2
-    const dir = flat.clone().multiplyScalar(Math.cos(a) * 1.9 * rag).addScaledVector(side, Math.sin(a) * 2.4 * rag)
+/** The root hollow's mound (section 18 wish b, section 19 rework): a bank of earth round the den centre `c` (ellipse
+ *  DEN_MOUND.rf x rs along `flat` x `side`), open over the way in (-flat), DEN_MOUND.h high (+back at the back), its
+ *  crest lumpy (two noise octaves along and across, the crest line wandering), its outer flank wide enough to show
+ *  past the roof's edge from the game camera. Tapers into the ground at its ends and feet. Vertex colour = DEN_MOUND.tone
+ *  (+-15% mottle): the soil material darkens the mound to the forest floor's earth and lays leaf litter on its top
+ *  (fangMaterials litter), and fangScene keeps it out of the shadow map (SH7). `at(a, t)` = the surface point at arc
+ *  angle a, across t (0 inner foot .. 1 outer foot), for the roots that cross it. */
+export const DEN_MOUND = { h: 0.95, w: 1.35, rf: 2.3, rs: 2.9, gap: 0.55, back: 0.25, top: 1.45, tone: 0.56 }
+export function rootMound(c: THREE.Vector3, flat: THREE.Vector3, side: THREE.Vector3): { g: THREE.BufferGeometry; a1: number; at: (a: number, t: number) => THREE.Vector3 } {
+  const A = 64, W = 12, M = DEN_MOUND, pos: number[] = [], col: number[] = [], idx: number[] = []
+  const a1 = Math.acos(-M.gap), a0 = -a1 // the arc that is not the way in (cos(a) >= -gap; the way in is -flat)
+  const at = (a: number, t: number) => {
+    const end = Math.min(1, (a1 - Math.abs(a)) / 0.55) // taper over the arc's last ~0.55 rad
+    const rag = 1 + 0.1 * (noise2(Math.cos(a) * 3.1, Math.sin(a) * 3.1, 43) - 0.5) * 2
+    const dir = flat.clone().multiplyScalar(Math.cos(a) * M.rf * rag).addScaledVector(side, Math.sin(a) * M.rs * rag)
     const out = dir.clone().normalize()
+    const crest = 0.42 + 0.12 * (noise2(Math.cos(a) * 2.2, Math.sin(a) * 2.2, 47) - 0.5) * 2 // the crest wanders across the bank
+    const prof = t < crest ? Math.sin((Math.PI / 2) * (t / crest)) : Math.max(0, Math.cos((Math.PI / 2) * Math.min(1, (t - crest) / (1 - crest)))) ** 0.8 // steep inside, long outer flank
+    const p = c.clone().add(dir).addScaledVector(out, (t - 0.3) * 2 * M.w) // inner foot clear of the den bowl, a long outer flank
+    const lump = 1 + 0.28 * (noise2(p.x * 1.1, p.z * 1.1, 51) - 0.5) * 2 + 0.12 * (noise2(p.x * 2.7, p.z * 2.7, 53) - 0.5) * 2 // lumps and clods
+    const h = M.top * Math.tanh((M.h * (1 + M.back * Math.cos(a)) * lump * Math.sqrt(Math.max(0, end))) / M.top) // a soft cap: stays with the roof cut
+    return p.setY(h * Math.max(0, prof) - 0.05) // feet just under the ground: no seam
+  }
+  for (let i = 0; i <= A; i++) {
+    const a = a0 + ((a1 - a0) * i) / A
     for (let j = 0; j <= W; j++) {
-      const t = j / W, across = (t - 0.5) * 2 * DEN_MOUND.w // inner foot .. crest .. outer foot
-      const p = c.clone().add(dir).addScaledVector(out, across)
-      pos.push(p.x, h * Math.sin(Math.PI * t) ** 0.8 - 0.05, p.z) // feet just under the ground: no seam
+      const p = at(a, j / W)
+      pos.push(p.x, p.y, p.z)
+      const v = M.tone * (1 + 0.15 * (noise2(p.x * 1.7, p.z * 1.7, 57) - 0.5) * 2)
+      col.push(v, v * 0.98, v * 0.95)
     }
   }
   for (let i = 0; i < A; i++) for (let j = 0; j < W; j++) {
@@ -180,12 +193,13 @@ export function rootMound(c: THREE.Vector3, flat: THREE.Vector3, side: THREE.Vec
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
   g.setIndex(idx)
   // faces up and out: flip the winding if this ring came out facing down
   g.computeVertexNormals()
   const n = g.attributes.normal as THREE.BufferAttribute
-  if (n.getY(Math.floor(A / 2) * (W + 1) + W / 2) < 0) { const ix = g.index!.array as Uint32Array | Uint16Array; for (let q = 0; q < ix.length; q += 3) { const t = ix[q + 1]; ix[q + 1] = ix[q + 2]; ix[q + 2] = t } g.computeVertexNormals() }
-  return g.toNonIndexed()
+  if (n.getY(Math.floor(A / 2) * (W + 1) + Math.floor(W / 2)) < 0) { const ix = g.index!.array as Uint32Array | Uint16Array; for (let q = 0; q < ix.length; q += 3) { const t = ix[q + 1]; ix[q + 1] = ix[q + 2]; ix[q + 2] = t } g.computeVertexNormals() }
+  return { g: g.toNonIndexed(), a1, at }
 }
 /** A cave floor patch for `poly` ([x, z] outline, local frame): the outline resampled every 0.15 m and pushed in or out
  *  by up to CAVE_EDGE.rag along its normal (two noise octaves: an irregular, rounded edge, no straight run or step),
@@ -358,7 +372,9 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
       const lift = game ? DEEPWOOD_LIFT : 0
   const bark = photoMaterial(tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg')
   bark.userData.fangCutKeep = DEN_KEEP_M // roof cut: the root stubs and the trunk's low end stay (art 16)
-  const soil = triplanarMaterial(tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil' })
+  const soil = triplanarMaterial(tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil', litter: 1 })
+  soil.vertexColors = true // white on the plate; the mound's darker tone (rootMound) picks its earth and leaf litter
+  soil.userData.fangShadowWhite = true // only the white (plate) part casts: the mound casts nothing (SH7, fangScene.buildNests)
   soil.userData.fangCutKeep = DEN_KEEP_M
   soil.color.setScalar(1.7) // fresh torn earth reads lighter than the trodden bank mud
   // the fallen giant: its root end rests high on the torn-up root plate, the crown end on the ground far behind
@@ -370,7 +386,14 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // the ground so a dark way in opens under it
   const R = 2.5, plateC = v3(base.x - flat.x * 0.5, 2.8 + lift, base.z - flat.z * 0.5)
   const plate = rootPlate(R, 0.75, 7).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), flat.clone().negate())).translate(plateC.x, plateC.y, plateC.z)
-  sink.mesh(plate, soil, true, true) // overhangs the way in
+  // section 19: the root mound rides in the plate's mesh (one draw call, same soil): the plate is white in the vertex
+  // colour, the mound darker; only the plate's span is roof (the mound stays, as before)
+  const plateFlat = plate.toNonIndexed(), plateN = plateFlat.attributes.position.count
+  plateFlat.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(plateN * 3).fill(1), 3))
+  const mound = game ? rootMound(plateC.clone().addScaledVector(flat, 1.5).setY(0), flat, side) : null
+  sink.mesh(mound ? mergeGeometries([plateFlat, mound.g])! : plateFlat, soil, true, [[0, plateN]]) // overhangs the way in
+  plate.dispose()
+  if (mound) mound.g.dispose()
   // roots: out of the plate's face and rim, arching out and drooping to the earth; thick near the middle
   const roots: THREE.BufferGeometry[] = []
   for (let i = 0; i < 22; i++) {
@@ -403,15 +426,17 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
       roots.push(limb(foot, top, th, th * 0.55, 6, 1.0))
     }
   }
-  sink.mesh(mergeGeometries(roots)!, bark, true, true) // hang from the plate: they go with it
-  // section 18 wish b: the root mound, a berm of torn-up earth round the den's back and sides (open at the way in), so
-  // from outside the den reads as a den, not a dark arc on dark ground. Low (<= DEN_KEEP_M): it stays with the roof
-  // cut, like the stubs; casts nothing (the server's shade is the plate's and trunk's, SH7)
-  if (game) {
-    const mound = triplanarMaterial(tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, topMoss: 0.2, key: 'soil-mound' })
-    mound.color.setScalar(DEN_MOUND.light) // fresh earth heaved up by the roots: lighter than the forest floor, so it reads in the shade
-    sink.mesh(rootMound(plateC.clone().addScaledVector(flat, 1.5).setY(0), flat, side), mound, false)
+  // section 19: a few roots crossing the mound, from inside the den over the crest and down its outer flank into
+  // the ground, lying on the earth (<= 0.11 m thick: no shade the server lacks to speak of, under DEN_KEEP_M)
+  if (mound) {
+    const rc = rand(131)
+    for (const a of [-0.62, 0.15, 0.48, 1.7, -1.55]) {
+      const aa = Math.max(-mound.a1 + 0.5, Math.min(mound.a1 - 0.5, a + (rc() - 0.5) * 0.2)), th = 0.07 + rc() * 0.04
+      const pts = [0.08, 0.25, 0.42, 0.6, 0.8, 1.02].map((t, k) => mound.at(aa + (t - 0.4) * (rc() - 0.5) * 0.25, t).add(v3(0, th * (k === 5 ? -0.6 : 0.5), 0)))
+      for (let k = 0; k + 1 < pts.length; k++) roots.push(limb(pts[k], pts[k + 1], th * (1 - k * 0.12), th * (1 - (k + 1) * 0.12), 5, 1.0))
+    }
   }
+  sink.mesh(mergeGeometries(roots)!, bark, true, true) // hang from the plate: they go with it
   roots.forEach((g) => g.dispose())
   // the den: a dark hollow under the plate and the trunk, its mouth about 1.8 m wide and 1.3 m high: a human stoops in
   const den = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 1.5, 1.8)
