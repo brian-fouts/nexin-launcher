@@ -206,7 +206,8 @@ describe("12.7: a drained body keeps its bite stain in the hands (one small inst
       expect(g.getIndex()!.count / 3).toBeLessThanOrEqual(40);
       g.computeBoundingBox();
       const c = g.boundingBox!.getCenter(new THREE.Vector3()), size = g.boundingBox!.getSize(new THREE.Vector3());
-      expect(c.length(), id).toBeLessThan(0.6); // at the neck, a hand-span or so from the grip
+      expect(c.length(), id).toBeLessThan(0.8); // at the neck, an arm's length at most from the grip (the hero's hangs 69 cm under)
+      expect(c.y, id).toBeLessThan(-0.1); // under the wrists he holds over its head: the hero's was 12 cm over them (a red shard 1 m up, art review of 45dc6619)
       expect(Math.max(size.x, size.y, size.z), id).toBeLessThan(0.4); // the 8 x 28 cm strip at world size
       expect(Object.keys(BITES)).toContain(DRAG_MODEL[id]);
     }
