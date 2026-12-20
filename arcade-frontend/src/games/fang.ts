@@ -149,7 +149,7 @@ export default function fang(c: GameCtx): GameClient {
     if (what === "none") { const t = tileRefusal(k, items); if (t) say(t); return; } // step 7: a greyed tile says why
     if (k === "settler") { c.send({ t: "settler" }); return; }
     if (k === "upgrade") {
-      const b = hero && nearest(rows.filter((r) => r.stage >= 3 && !r.stone), hero.x, hero.y, ["wall", "gate"], st?.command_r ?? 20);
+      const b = hero && nearest(rows.filter((r) => r.stage >= 3 && !r.stone), hero.x, hero.y, ["wall", "gate"], st?.command_r ?? 25);
       if (b) c.send({ t: "upgrade", b: b.bid });
       else say("No wooden wall or gate near your hero to turn to stone");
       return;
@@ -342,7 +342,7 @@ export default function fang(c: GameCtx): GameClient {
     const s = site();
     if (!s) { say(NO_GROUND); return; } // step 7: a click off the ground says why
     const cx = (s.f.x0 + s.f.x1) / 2, cy = (s.f.y0 + s.f.y1) / 2;
-    if (hero && Math.hypot(cx - hero.x, cy - hero.y) > (st?.command_r ?? 20)) { say(`Too far from your hero: build within ${Math.round(st?.command_r ?? 20)} m`); return; }
+    if (hero && Math.hypot(cx - hero.x, cy - hero.y) > (st?.command_r ?? 25)) { say(`Too far from your hero: build within ${Math.round(st?.command_r ?? 25)} m`); return; }
     const m = bm.place(cx, cy);
     if (m) {
       c.send(m); // the pick and facing stay on the cursor (sticky placement, one paid site per click)

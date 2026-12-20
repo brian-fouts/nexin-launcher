@@ -124,11 +124,11 @@ describe("the small map's camera (step 5, cto FM1; art 17 step A: 18 m)", () => 
     expect((Math.atan2(CAM.up, CAM.back) * 180) / Math.PI).toBeCloseTo(Math.atan2(17, 15) * 180 / Math.PI, 1); // the 22.7 m camera's pitch
     expect(CAM.fov).toBe(42);
   });
-  it("the border hides the world edge at 21:9 and at the real play view, wider (1280 x 486 is 2.63; checked at 3.2)", () => {
+  it("the border hides the world edge at 21:9 and at the real play view, wider (1280 x 486 is 2.63, 2560 x 1080 is 3.03; checked at 3.1)", () => {
     const [x0, y0, x1, y1] = MAP.play;
     const border = Math.min(x0, y0, MAP.world[0] - x1, MAP.world[1] - y1);
     expect(reachOf(CAM, MAP.cam.aspect_max)).toBeCloseTo(28.06, 1);
-    for (const aspect of [MAP.cam.aspect_max, 1280 / 486, 3.2]) expect(border).toBeGreaterThanOrEqual(reachOf(CAM, aspect) + 10 - 1e-6);
+    for (const aspect of [MAP.cam.aspect_max, 1280 / 486, 3.1]) expect(border).toBeGreaterThanOrEqual(reachOf(CAM, aspect) + 10 - 1e-6);
     expect(x1 - x0).toBeLessThanOrEqual(90);
   });
   it("a 1.8 m hero stands 43-46 px tall in the 1280 x 486 play view (a 1.8 m column at his feet, the camera centred on him)", () => {

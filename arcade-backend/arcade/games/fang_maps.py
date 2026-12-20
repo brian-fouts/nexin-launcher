@@ -42,7 +42,7 @@ CAM = {"up": 13.5, "back": 11.9, "fov": 42.0}  # fangScene CAM, 18 m away (art 1
 # border, but the border stays at this size so the map (its world size and every anchor) does not move.
 BORDER_CAM = {"up": 17.0, "back": 15.0, "fov": 42.0}
 ASPECT_MAX = 21 / 9  # the widest supported screen (the border's sizing)
-PLAY_VIEW_ASPECT = 3.2  # wider than the real play view (1280 x 436 at 1280 x 720: 2.94): the closer camera's check
+PLAY_VIEW_ASPECT = 3.1  # wider than any play view: 1280 x 486 is 2.63, a 2560 x 1080 screen (the HUD is fixed px) 3.03
 BORDER_PAD_M = 10.0  # FM1: the border = the camera's farthest ground point from a hero on the play edge + 10 m
 
 
@@ -85,17 +85,17 @@ LIT_R_MAX = ENCLOSURE[0] + ENCLOSURE[1] * S0_MAX + LIT_PAD_M  # 25.2 m: the 6v6 
 # --- the radii table (brief item 5, cto FM7): one table, read by the game modules and their tests -----------------
 # You see and command about what your screen shows; combat ranges stay. Art 17 step A (2026-12-20, game-designer's
 # rule): the camera came in from 22.7 to 18 m, so the play view (1280 x 486) shows 18.2 m to each side and 13.9 m ahead
-# (was 22.9 / 17.6): the screen-sized radii went x k = 0.79 (vampire day sight at least 13 m, the L3 safe sun hop), so
-# bots still see only what a player's screen shows.
+# (was 22.9 / 17.6): the day sights went x k = 0.79 (vampire day sight at least 13 m, the L3 safe sun hop), so bots
+# still see only what a player's screen shows. Night vision and the command range stay (game-designer ruling).
 RADII = {
     "human_day_see": 20.0,  # x k (was 25 at the 22.7 m camera, 40 before step 5)
     "human_night_see": 8.0, "human_night_lit": 30.0,  # combat (N8, N13): unchanged
     "vampire_day_see": 16.0,  # x k (was 20); never under 13, the L3 safe sun hop
-    "vampire_night_see": 20.0,  # x k (was 25)
+    "vampire_night_see": 25.0,  # night vision: a combat range like lit 50, not a screen range (game-designer, art 17 A)
     "vampire_night_lit": 50.0,  # light is seen from afar (FV1): unchanged
     "eye_bear": 16.0, "eye_boar": 12.0, "eye_wolf": 22.0,  # x 0.625 (25 / 20 / 35)
     "sight_wild": 12.0,  # x 0.625 (20)
-    "command_r": 20.0,  # = human day sight: you command what you see (was 25, 30)
+    "command_r": 25.0,  # you command what you see: the screen's far corners sit ~30 m out at the 18 m camera (was 30)
     "bell_hear": 45.0,  # half the map: the village and its nearest work sites (was 120)
     "search_s": 20.0,  # a search gives up after this (x f); its end radius stays 6 m (was 40 s)
     "notice_day_s": 60.0,  # day missing notice: > the longest trip (stone 34 s) x 1.5 (was 120)

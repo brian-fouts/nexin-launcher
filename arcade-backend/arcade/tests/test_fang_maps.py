@@ -480,9 +480,9 @@ def test_n9_shade_links_and_the_no_clue_find(report):
 
 def test_radii_follow_the_step_5_table():
     r = F.RADII
-    assert (r["human_day_see"], r["vampire_day_see"], r["vampire_night_see"], r["vampire_night_lit"]) == (20, 16, 20, 50)
+    assert (r["human_day_see"], r["vampire_day_see"], r["vampire_night_see"], r["vampire_night_lit"]) == (20, 16, 25, 50)
     assert (r["eye_bear"], r["eye_boar"], r["eye_wolf"], r["sight_wild"]) == (16, 12, 22, 12)
-    assert (r["command_r"], r["bell_hear"], r["search_s"], r["notice_day_s"]) == (20, 45, 20, 60)
+    assert (r["command_r"], r["bell_hear"], r["search_s"], r["notice_day_s"]) == (25, 45, 20, 60)
 
 
 def test_every_nest_reaches_herd_work_and_vantage_in_shade(report):
