@@ -6091,3 +6091,24 @@ Fixes (plain):
 
 For the formal review I will film him myself from the game camera at all headings: idle, walk, run, attack, hit and
 die. I'll check the crimson from above at every heading, the follow-through in every clip and no visible clipping.
+
+## 22. Ruling: Deep Wood mound round 3 (section 20; work/fang-cave-polish a91ee00d, 2026-12-20): PASS with one fix, merge after it
+
+Judged from the dev's day and night walk-ins and stills (final-pair, diag3).
+
+- Inside: PASS, unchanged from round 2. It is an earth bank with leaf litter and roots.
+- Outside, night: PASS.
+- Outside, day: still faint. The cause isn't the colour. The bank's ends sit in the deepest canopy shade, partly
+  behind a trunk and under the roof plate's overhang, so a +25% lift of near-black is still near-black. Raising the
+  cap further would only make the ridge look painted.
+- The fix, applied without another review round:
+  - Put **one dappled sun fleck** on the ridge: a soft-edged patch of direct sunlight about 1-1.5 m across, on the
+    bank's west end beside the mouth.
+  - Use the same colour and strength as the sun patches already on the forest floor around it (the canopy gap story
+    the rest of the wood tells), not brighter.
+  - Day only. It moves with the sun like the other patches if they move, and is fixed if they're fixed.
+  - It is lighting, not a marker: no glow, no edge, no particles, and nothing at night.
+  - Keep the ridge at +25%.
+- Done means: on a day walk-in, before the roof cuts, the sunlit ridge end shows that the ground rises beside a dark
+  mouth. Re-check at 18 m when that camera lands. If the fleck looks like a spotlight (hard edge, brighter than the
+  floor patches), soften it before merging.
