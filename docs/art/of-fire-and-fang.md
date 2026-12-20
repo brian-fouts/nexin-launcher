@@ -5529,6 +5529,22 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   pose and the lying body. Please check there.
 - Menagerie clip list updated (`menagerieModelClips.json`).
 
+**Built (game-dev, 2026-12-20, work/fb-vampire-bite).**
+- Menagerie (`menagerieVictim.ts`): the body lies across his front, feet to his left, turned within +-30° (5° steps) so
+  the trickle runs away from him; moved so its bite point lands on the clip's bite point, lowered at most 3 cm when
+  it sits above. `fed-on` (neck and head only) eases in over the kneel's last 0.6 s (from the drink's start without a
+  kneel) and stays. The strip (`fangBodies.ts` `biteStain`/`setBite`) grows over BITE.growS = 10 s of drinking, holds,
+  dries over 5 s after he stops (roughness 0.35 -> 0.6, colour toward #3e0a0c by a uniform: no recompile); the body
+  keeps strip, roll and pallor through drag, drop and cover (a copy on the dragged pose, same material). The let-go /
+  re-grab lift was the grip raised over the ground after the pitch was solved: the pitch is now solved again (also the
+  live grab-float fix, work/fb-vampire-grab).
+- Game (`fangBite.ts`, `fangScene.ts`): the strip on each body's neck bone, grown while a feeding vampire is within
+  2.2 m (over one feed: 4 s human, 3 s deer), full when drained, then dried; kept as it lies and sinks; its program
+  warmed with the drain's. Not drawn on the instanced dragged body (the game's drag shows no stain yet).
+- Gaps: the hero's bite point sits ~8 cm above the snout and the deer's 14-22 cm (only 3 cm of lowering allowed);
+  feeding on a body lying after a drag keeps its heading (not turned across his front); contact on the real feed and
+  fed-on clips is checked by the ART_DIR test in `menagerieBite.test.ts` once the staged GLBs are live.
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing
