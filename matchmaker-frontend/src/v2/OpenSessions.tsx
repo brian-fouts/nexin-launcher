@@ -7,11 +7,13 @@ import { UUID_RE } from './returnTo'
 
 /**
  * Polls `GET sessions/open` (tech L4e): one request in flight at most, every 5 s while the tab is visible, none while
- * it is hidden (a poll starts again when it shows), 30 s after a 429. Errors keep the last list.
+ * it is hidden (a poll starts again when it shows), 30 s after a 429. Errors keep the last list. `paused` (the user is
+ * idle, idle.ts): no polls; un-pausing polls at once.
  */
-export function useOpenSessions(): OpenSession[] {
+export function useOpenSessions(paused = false): OpenSession[] {
   const [rows, setRows] = useState<OpenSession[]>([])
   useEffect(() => {
+    if (paused) return
     let alive = true
     let timer: ReturnType<typeof setTimeout> | undefined
     let inFlight = false
@@ -47,7 +49,7 @@ export function useOpenSessions(): OpenSession[] {
       if (timer !== undefined) clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [])
+  }, [paused])
   return rows
 }
 
