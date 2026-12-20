@@ -112,10 +112,10 @@ describe.skipIf(!ART)('the bite stain from the game camera (ART_DIR)', () => {
         const now = +row[0].split(':')[1], view = (540 - deg) % 360 // actor 180 faces away from the camera: game-000
         expect(Math.hypot(gp[0].x - piv.x, gp[0].z - piv.z), `${v.lying}: the ground stain beside the bite`).toBeLessThan(0.2)
         // the ground stain spreads out from under the neck on the open side (artist, 2026-12-20): every human's shows
-        // from in front (game-180) and from game-090; from game-270 his own body covers most of it (the hero's and the
-        // man's show a little), from game-000 his back
+        // from in front (game-180) and from game-090 (re-aimed on main's art 2026-12-20: seen 0.67-1.00 / 0.67-1.00);
+        // from game-270 his own body covers it (the hero's shows), from game-000 his back
         if (view === 180) expect(groundSeen, `${v.lying}: the ground stain from game-180`).toBeGreaterThan(0.5)
-        if (view === 90) expect(groundSeen, `${v.lying}: the ground stain from game-090`).toBeGreaterThan(v.lying === 'fang-soldier' ? 0.15 : 0.5)
+        if (view === 90) expect(groundSeen, `${v.lying}: the ground stain from game-090`).toBeGreaterThan(v.lying === 'fang-soldier' ? 0.3 : 0.5)
         if (!/worker/.test(v.lying)) { rig.hide(); continue } // the strip's views: measured on the villagers
         if (view === 0) expect(now, `${v.lying} game-000`).toBe(0) // if this fails, his back no longer covers it: drop this line
         else expect(now, `${v.lying} game-${view}`).toBeGreaterThan(0.1)

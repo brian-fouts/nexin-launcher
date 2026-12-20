@@ -5627,11 +5627,16 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   shoulder. That's the artist's data to move.
 - Heading 000: no body yaw about the bite point shows the bite (every 30 deg measured): accepted as an art limit.
 - The bite layout's lowering (up to 3 cm) now eases back out over 0.6 s after the drink (rise, end, or a grab).
-- Ground stain moved (artist, 2026-12-20): every human's `ground` now lies 19 cm out from the bite on the open side,
-  away from him (soldier 5 deg, the others 15 deg off the old out direction, toward the head). Seen share from the
-  game camera (`menagerieBiteSeen.test.ts`, now on all four humans): game-180 man 1.00, girl 1.00, soldier 0.67,
-  hero 0.83; game-090 0.94 / 1.00 / 0.22 / 1.00; game-270 0.22 / 0 / 0 / 0.56 (his body over it); game-000 his back.
-  The soldier's pool sits under his own wide collar from 090: further round shows it there but hides it from 180.
+- Ground stain moved (artist, 2026-12-20; re-aimed on main's art after the merge): every human's `ground` lies 19 cm
+  out from the bite on the open side, away from him (off the old out direction: man -15 deg, girl 0, soldier 45, hero
+  15). fedon now ignores the soldier's weapons (prop_ bones, hidden in the game): they had set his ground ~13 cm low.
+  Seen share from the game camera (`menagerieBiteSeen.test.ts`, all four humans) man / girl / soldier / hero:
+  game-180 0.89 / 1.00 / 0.67 / 0.83; game-090 0.89 / 1.00 / 0.67 / 1.00; game-270 0 / 0 / 0 / 0.56 (his body over
+  it); game-000 his back. The repin keeps the branch's vampire feed (snout within 1.4 cm): main's had the older feed.
+- Strip on the skin (game-dev: the hero's third column ~21 cm off the rest, his strip ~11 cm off his neck in the
+  match): a side column whose ray misses the skin now narrows toward the middle instead of dropping to the ground.
+  `fangBiteStainSkin.test.ts` (ART_DIR) checks every point of every victim's strip within 3 cm of his skin as he lies
+  fed on: all 0.3 cm.
 
 **Fix round (art-director FAIL at 45dc6619; game-dev, work/fb-vampire-bite).**
 - The man floating at the grab and the let-go (a stiff plank on his boots, his hips up): his drag fit was a plank
