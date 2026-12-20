@@ -77,7 +77,7 @@ file: cut, 60 Hz high-pass, low-passed (1.8-3.6 kHz), mono 44.1 kHz, mastered to
   ff_boar.mp3 (1.40 s): "Pig_Grunts_Snorts_Breathing_Hackney_City_Farm.wav" by tompallant, https://freesound.org/people/tompallant/sounds/257858/ (from 3.10 s, pitched -1.5 semitones)
   ff_wolf.mp3 (1.20 s): "Dog Growling Snarling Grumbling" by qubodup, https://freesound.org/people/qubodup/sounds/122183/ (from 6.60 s, pitched -2 semitones)
   ff_deer.mp3 (0.80 s): "Deer barking.m4a" by Spamanator, https://freesound.org/people/Spamanator/sounds/569926/ (from 2.90 s)
-  ff_amb_day.mp3 (loop, 14.00 s): "Forest Wind Birds Tree Mastered" by szegvari, https://freesound.org/people/szegvari/sounds/520537/ (from 0.30 s)
+  (replaced 2026-12-20, now Epidemic: see the per-file credits; this CC0 loop is kept as its bed) ff_amb_day was: "Forest Wind Birds Tree Mastered" by szegvari, https://freesound.org/people/szegvari/sounds/520537/ (from 0.30 s)
   ff_amb_night.mp3 (loop, 14.00 s): "Forest At Night Ambience" by fribergmusic2024, https://freesound.org/people/fribergmusic2024/sounds/719558/ (from 2.00 s, -10 dB); "Forest Wind Birds Tree Mastered" by szegvari, https://freesound.org/people/szegvari/sounds/520537/ (from 0.30 s, +6 dB, low-passed at 650 Hz: wind only, the birds cut)
   ff_dawn.mp3 (3.00 s): "Rooster crow" by jsbarrett, https://freesound.org/people/jsbarrett/sounds/200339/ (from 1.25 s)
   ff_dusk.mp3 (6.00 s): "Cooper Creek 20160313_014852 solitary wolf howl very clear.wav" by betchkal, https://freesound.org/people/betchkal/sounds/500646/ (from 0.80 s)
@@ -153,7 +153,8 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   een_play.mp3: Kenney "Casino Audio" card-place-1, CC0 (copy of Hold'em flip)
   een_shuffle.mp3: Kenney "Casino Audio" card-shuffle, CC0 (copy of Hold'em shuffle)
   een_turn.mp3: Kenney "Casino Audio" chip-lay-1, CC0 (copy of Hold'em chat)
-  ff_amb_day.mp3: "Forest Wind Birds Tree Mastered" by szegvari (Freesound), CC0
+  ff_amb_day.mp3: Epidemic Sound (subscription)
+    "Birds, Sea, Loon, Call Close, Mournful, Water" (9dd967ff-7dec-4808-b2bd-da4b72f7fbe8): 0.15-6.50 s, one call at 3.0 s in the 14.00 s loop, over the old CC0 bed "Forest Wind Birds Tree Mastered" by szegvari (Freesound, CC0); loudness matched to the old loop, mono 64 kbps (owner's pick for exploring the woods)
   ff_amb_night.mp3: "Forest At Night Ambience" by fribergmusic2024; "Forest Wind Birds Tree Mastered" by szegvari (Freesound), CC0
   ff_arrow_body.mp3: "body_hit.wav" by insanity54 (Freesound), CC0
   ff_arrow_ground.mp3: "Stick into soft dirt.wav" by worthahep88 (Freesound), CC0

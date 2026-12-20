@@ -12,7 +12,7 @@ const CLIPS = ("ff_bell ff_bow_loose ff_arrow_wood ff_arrow_body ff_arrow_ground
   + "ff_hurt ff_fall ff_burn ff_fire_catch ff_fire_loop ff_chop ff_stone ff_water ff_build ff_batter ff_wall_break "
   + "ff_bear ff_boar ff_wolf ff_deer ff_amb_day ff_amb_night ff_dawn ff_dusk ff_torch").split(" ");
 
-// + the Epidemic Sound files (pass B: ff_stone, ff_wall_break): never in git, deploy.sh copies them in (the catalogue
+// + the Epidemic Sound files (pass B: ff_stone, ff_wall_break; ff_amb_day, the owner's loon): never in git, deploy.sh copies them in (the catalogue
 // check makes sure they are there); CREDITS.txt marks them "Epidemic Sound (subscription)".
 const EPIDEMIC = [...readFileSync(new URL("CREDITS.txt", DIR), "utf8").matchAll(/^ {2}(ff_\w+)\.mp3: Epidemic Sound \(subscription\)$/gm)].map((m) => m[1]);
 
@@ -20,7 +20,7 @@ describe("Fang sound files", () => {
   // Epidemic files are never in git, but a CI build copies them in from the private sfx image: count them once.
   const files: string[] = readdirSync(DIR).filter((f: string) => f.startsWith("ff_") && !EPIDEMIC.includes(f.replace(/\.mp3$/, "")));
   it("has exactly the brief's clips as mono mp3 files", () => {
-    expect(EPIDEMIC.sort()).toEqual(["ff_stone", "ff_wall_break"]);
+    expect(EPIDEMIC.sort()).toEqual(["ff_amb_day", "ff_stone", "ff_wall_break"]);
     expect([...files, ...EPIDEMIC.map((c) => c + ".mp3")].sort()).toEqual(CLIPS.map((c) => c + ".mp3").sort());
   });
   it("stays within 700 KB together", () => {
