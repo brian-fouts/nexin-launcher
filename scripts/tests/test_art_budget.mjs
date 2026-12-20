@@ -22,15 +22,16 @@ try {
   check('fang-hero: 1 primitive, 1 material, <= 4 influences, <= 65 joints', hero.primitives === 1 && hero.materials === 1 && hero.influences <= 4 && hero.joints <= 65)
   check('fang-hero: <= 1024 px images, <= 30 keys/s', hero.imagePx <= 1024 && hero.keysPerSec <= 30)
   check('fang-hero bytes cap is 1.5x the replaced file (326,204 B)', hero.maxBytes === Math.floor(326204 * 1.5), hero.maxBytes)
-  // F3: both villagers have a line, within art-check's GAME caps (3,500 tris, 256 px, 600 KiB)
-  for (const id of ['fang-worker', 'fang-worker-girl']) {
+  // F3: both villagers have a line, within art-check's GAME caps (3,500 tris, 256 px, 600 KiB; the girl's file
+  // GAME_OVER's 680,000 B since step 15)
+  for (const [id, bytes] of [['fang-worker', 600 * 1024], ['fang-worker-girl', 680000]]) {
     const c = CAPS[id]
-    check(`CAPS has ${id} within art-check GAME caps`, !!c && c.tris <= 3500 && c.imagePx <= 256 && c.maxBytes <= 600 * 1024 && c.primitives === 1 && c.materials === 1 && c.keysPerSec <= 30, JSON.stringify(c))
+    check(`CAPS has ${id} within art-check GAME caps`, !!c && c.tris <= 3500 && c.imagePx <= 256 && c.maxBytes <= bytes && c.primitives === 1 && c.materials === 1 && c.keysPerSec <= 30, JSON.stringify(c))
   }
 
   // F2b (cto WC1): the soldier with all four weapons has its line; the F2a look checkpoint's line is gone
   const soldier = CAPS['fang-soldier']
-  check('CAPS has fang-soldier at WC1: 4,000 tris, +0.5 MB over 432,112 bytes, albedo + one packed texture (CA3)', !!soldier && soldier.tris === 4000 && soldier.imagePx <= 256 && soldier.maxBytes === 432112 + 512 * 1024 && soldier.primitives === 1 && soldier.materials === 1 && soldier.images <= 2 && soldier.joints <= 65 && soldier.influences <= 4 && soldier.keysPerSec <= 30, JSON.stringify(soldier))
+  check('CAPS has fang-soldier at WC1: 4,000 tris, FB14 932,112 bytes, albedo + one packed texture (CA3)', !!soldier && soldier.tris === 4000 && soldier.imagePx <= 256 && soldier.maxBytes === 932112 && soldier.primitives === 1 && soldier.materials === 1 && soldier.images <= 2 && soldier.joints <= 65 && soldier.influences <= 4 && soldier.keysPerSec <= 30, JSON.stringify(soldier))
   check('CAPS has no fang-soldier-recast (F2b deleted the look checkpoint)', !('fang-soldier-recast' in CAPS))
   // F11: the F9 body moved onto fang-worker; the look checkpoint's line is gone
   check('CAPS has no fang-worker-recast (F11 deleted the F9 look checkpoint)', !('fang-worker-recast' in CAPS))

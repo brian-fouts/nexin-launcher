@@ -23,9 +23,9 @@ export const CAPS = {
   // 659,556-byte game file (same cap as art-check GAME_OVER)
   'fang-worker-girl': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 680000, keysPerSec: 30 },
   // F2b (f589127a, 10c7f47a; cto WC1): the F2a-R body with bow, sword, axe and pike on prop bones in its one mesh and
-  // clips per weapon. <= 4,000 tris with all props (art-check GAME_OVER), <= 0.5 MB over the old 432,112-byte soldier,
-  // albedo + packed metal-rough (no normal map in the game LOD, CA3).
-  'fang-soldier': { tris: 4000, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 432112 + 512 * 1024, keysPerSec: 30 },
+  // clips per weapon. <= 4,000 tris with all props (art-check GAME_OVER), <= 932,112 B (FB14: 500,000 over the old 432,112-byte
+  // soldier), albedo + packed metal-rough (no normal map in the game LOD, CA3).
+  'fang-soldier': { tris: 4000, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 932112, keysPerSec: 30 },
   // W3 (docs/art/of-fire-and-fang.md 8.4; cto R2/CA): the vampire at levels 7-8, S1's game body + wings <= 1,000 tris,
   // one 256 px atlas (wings in its bottom quarter), 64 joints, <= 1.5x S1's 608,832 B (art-check GAME_OVER)
   'fang-vampire-s3': { tris: 4400, primitives: 1, materials: 1, joints: 65, influences: 4, images: 1, imagePx: 256, maxBytes: 913248, keysPerSec: 30 },

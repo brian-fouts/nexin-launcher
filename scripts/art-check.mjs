@@ -50,9 +50,10 @@ export const FULL = { tris: 20000, joints: 65, imagePx: 2048, warnPx: 1024, text
 /** F4: game LODs, characters/game/*.glb (joints: a subset of the full model's, by name, and <= 65) */
 export const GAME = { tris: 3500, joints: 65, imagePx: 256, primitives: 1, materials: 1, fileBytes: 600 * 1024 }
 /** Game LODs allowed more by a CTO budget, id -> caps over GAME. Of Fire and Fang F2b (cto WC1): fang-soldier carries
- *  all four weapons in its one mesh: <= 4,000 tris with the props, and grows <= 0.5 MB over the 432,112-byte soldier. */
+ *  all four weapons in its one mesh: <= 4,000 tris with the props, and grows <= 0.5 MB over the 432,112-byte soldier
+ *  (500,000 B: FB14's 932,112-byte ceiling). */
 export const GAME_OVER = {
-  'fang-soldier': { tris: 4000, fileBytes: 432112 + 512 * 1024 },
+  'fang-soldier': { tris: 4000, fileBytes: 932112 },
   // Of Fire and Fang W3 (docs/art/of-fire-and-fang.md 8.4; cto R2/CA plan caps): the vampire at levels 7-8 = S1's game
   // body as is (3,398 tris) + the grafted wings <= 1,000 tris; <= 1.5x S1's 608,832-byte file
   'fang-vampire-s3': { tris: 4400, fileBytes: 913248 },
