@@ -5495,6 +5495,40 @@ and collar is the one colour accent in the scene. At 1 m the stain is about 6-10
 Review: same method as 12.5 (local build, side + game camera at 4 headings, feed held 30 s, joins as A-then-B takes,
 both man and girl). The owner sees it in the Menagerie after the deploy.
 
+**Built (artist, 2026-12-20, work/fb-vampire-bite; local build).**
+- `fang-vampire` `feed` (both LODs): the bite. His head sits 10 cm to his left and turns 30° so from above you see his
+  cheek and ear; the snout is held on the bite point at clip (0.061, 0.189, 0.705) m (moves 0.8 cm at most). Left hand
+  pins the near shoulder, right hand on the temple pushing the head aside (hands slide 0.0 cm; the right hand tightens
+  18° on each pull). Two uneven pulls per loop (tops at 0.75 and 2.25 s): shoulders lift 8 cm, head tugs back about
+  the latched snout, a swallow pump (neck/head 6°) 0.15 s after each top. Knees planted (0.2 cm), seam 0.06°,
+  kneel->feed 0.0°, feed->rise 0.1°, toes >= 1.1 cm.
+- No jaw bone or mouth morph on the vampire: the 10-15° jaw opening can't be shown without a rig edit (later step).
+- Victims (`fang-worker`, `fang-worker-girl`, `fang-soldier`, `fang-hero`, both LODs): a new clip `fed-on`, Neck and
+  Head rotations only, the die end with the head rolled 60° away (neck 40 %, head 60 %), chin to the far shoulder,
+  the victim's left side of the neck bared. Collar not opened (no mesh edit; the strip runs over it). Deer unchanged
+  (bitten at the throat from above).
+- Stain: `public/art-textures/fang/bite_stain.png` (both frontends; painted in code, Nexin's own, credits added),
+  128 x 256 px over 0.08 x 0.28 m. RGB = fresh #6e0f12 at the bite to dried #3e0a0c at the edges, a thin trickle and a
+  collar stain. A = reveal order (bite first, trickle next, collar last; max 254). On the body the bite sits on the
+  up-facing side of the neck and the trickle runs to the collar and onto the chest, so it shows past his head.
+- Strip data: `fangBiteStain.json` (matchmaker `src/pages/`, arcade `src/art/`), per victim id (4 humans + `red-deer-hind`,
+  `red-deer`): `{ neck, bite, metresPerUnit, rows: 11, cols: 3, positions, normals }`, all in the `neck` bone's local
+  space (`mixamorig:Neck`; deer `RigNeck1_...`), shaped to the skin in the fed-on pose (full and game LODs share it).
+  40 tris; uv = (col / 2, row / 10) with flipY = false (glTF convention: row 0 = top of the image, 3 cm above the bite).
+
+**For game-dev (code):**
+- Layout: lay the victim across his front, feet to his left (his +X), head to his right, then move the body so the
+  `bite` point (Neck local -> world) lands on clip (0.061, 0.189, 0.705) m in the vampire's frame. The hero's bite is
+  ~11 cm higher (his die pose): lower the hero by the difference or accept it.
+- Play `fed-on` on the victim over its die end when the bite starts (ease in 0.6 s). Keep it as the drained pose
+  (no ease back out on his rise): the body stays turned away.
+- Build the strip mesh from the JSON, parent it to the `neck` bone, material map = bite_stain.png (sRGB, nearest or
+  linear), `alphaTest = 1 - growth` (growth 0..1 over the feed; 1.0 shows nothing), roughness 0.35 while feeding
+  drifting to 0.6 as it dries, no emission, double-sided. It must survive the drain shader and the drag.
+- Boot/skirt lifts at let-go and re-grab (side view): not in any clip; most likely the code swap between the dragged
+  pose and the lying body. Please check there.
+- Menagerie clip list updated (`menagerieModelClips.json`).
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing
