@@ -14,7 +14,8 @@
 // cover body lies still where the clip's contact frame puts it (owner 2026-12-19).
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { drainAt, drainBody, drainedMaterial, neckStain, sinkAt, type DrainU } from './fangBodies'
+import { BITE_GROUND, HUG_LIFT, hugSurface, biteDry, biteGround, biteGrowth, biteMap, biteStain, placeGround, drainAt, drainBody, drainedMaterial, neckStain, setBite, sinkAt, type BiteEntry, type DrainU } from './fangBodies'
+import BITES from './fangBiteStain.json'
 import { RELEASE_S, type VictimSpec } from './menagerieLogic'
 import { clearShift, GRAB, heldAt, VictimShow } from './menagerieVictimLogic'
 import { smooth, type XZ } from './menagerieRootPin'
@@ -28,6 +29,32 @@ const V = () => new THREE.Vector3()
 /** How far ahead of the creature the body lies (m): its shins / knees clear the body (feed) and its legs (cover, drop). */
 const AHEAD = { feed: 0.12, cover: 0.32, drop: 0.32 }
 const STAIN_UP = 0.1 // the stain sits on top of the neck, seen from the side and from above
+/** The bite (12.7): where the drink holds his snout, in his model's frame (m: his left, up, ahead; the artist's
+ *  "Built" note). The body lies across his front, feet to his left, its bite point (fangBiteStain.json) here. */
+export const FEED_BITE = { side: 0.061, up: 0.189, ahead: 0.705 } as const
+/** The body's turn past "feet to his left" (radians, about the up axis through the bite), picked per feed from these
+ *  so its stain runs away from him (biteYaw), and how far a bite point above his snout may be lowered (m). */
+export const BITE_YAWS = [-30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30].map((d) => (d * Math.PI) / 180)
+export const BITE_SINK = 0.03
+/** After the drink (the rise, the clip's end, or a grab with no rise first) a body the layout lowered eases back up to
+ *  the ground over UNSINK_S s: never left lying under it. */
+export const UNSINK_S = 0.6
+/** The victim's head rolls away from him into its fed-on pose (12.7) over ROLL.s, the last ROLL.s of the kneel (it
+ *  starts ROLL.kneel s in) or at once on a drink with no kneel; the body keeps it (its drained pose). */
+export const ROLL = { s: 0.6, kneel: 0.5 } as const
+let BITE_MAP: THREE.Texture | null | undefined
+/** the stain's texture, loaded once per page (none without a document: tests) */
+const sharedBiteMap = () => BITE_MAP !== undefined ? BITE_MAP : (BITE_MAP = typeof document === 'undefined' ? null : biteMap())
+let GROUND_MAP: THREE.Texture | null | undefined
+/** the ground stain's texture (bite_ground.png), loaded once per page (none without a document: tests) */
+const sharedGroundMap = () => GROUND_MAP !== undefined ? GROUND_MAP : (GROUND_MAP = typeof document === 'undefined' ? null : biteMap(undefined, BITE_GROUND.map))
+
+/** Where the drink holds his snout (world, `out`): FEED_BITE through his model's own frame (its scale too). */
+export function biteTarget(actor: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
+  const c = actor.children, glb = c.length === 1 && !(c[0] as THREE.Bone).isBone ? c[0] : actor
+  actor.updateMatrixWorld(true)
+  return glb.localToWorld(out.set(FEED_BITE.side, FEED_BITE.up, FEED_BITE.ahead))
+}
 /** Step 6 review (the let-go popped from the dragged pose, arms overhead, to the lying one in a frame): one opaque
  *  body blends its bones from the one pose to the other over SWAP_S (round 2: not a see-through cross-fade), and the
  *  lying body's arms come down from over its head to its sides over ARMS_S. */
@@ -251,6 +278,39 @@ export class VictimRig {
   private rest = new Map<THREE.Object3D, THREE.Quaternion>()
   private restP = new Map<THREE.Object3D, THREE.Vector3>()
   private stain = neckStain()
+  /** The bite stain on the neck bone (12.7; null: no strip for this body, the old blob shows) and its copy on the
+   *  dragged pose (where the fitted skeleton's neck lies in it): one material, grown and dried together. */
+  private bite: THREE.Mesh | null = null
+  /** The ground stain (artist 12.7 fix 1; null: none for this body): one flat quad on the ground under the neck, laid
+   *  once at the drink's first frame and left there (the drag and the let-go included) until a fresh body; grown and
+   *  dried with the strip. A child of `object`, so it hides with the body. */
+  private ground: THREE.Mesh | null = null
+  private groundLaid = false
+  private biteEntry: BiteEntry | null = null
+  /** The strip on the skin (skinOn): per point the skinned mesh and the vertex whose bones carry it, and its place
+   *  and normal in that vertex's bind frame. Null: the strip stays rigid on the neck bone. */
+  private onSkin: { meshes: THREE.SkinnedMesh[]; m: Int32Array; v: Int32Array; o: Float32Array; on: Float32Array } | null = null
+  private fl = { g: new THREE.Matrix4(), t: new THREE.Matrix4(), inv: new THREE.Matrix4(), p: V(), n: V(), e: new Float32Array(16) }
+  private dragBite: THREE.Mesh | null = null
+  /** the bite's local point on the neck bone (fangBiteStain.json) and the strip's end (its last row's middle, the
+   *  collar: where the trickle runs) */
+  private bitePt = V()
+  private biteEnd = V()
+  /** the turn the last bite layout took (BITE_YAWS): tests, the review harness */
+  biteYaw = 0
+  /** seconds fed on (the stain's growth) and since the drink stopped (its drying); a fresh body starts at 0 */
+  private biteS = { fed: 0, since: 0 }
+  /** the drained look a body keeps through the drag and the cover once fed on (0 fresh) */
+  private drainKept = 0
+  /** The fed-on head roll (12.7): the neck and head turned from the die pose (rest) to the clip's (q), `u` of the way. */
+  private roll = { bones: [] as THREE.Object3D[], q: [] as THREE.Quaternion[], t: Infinity, delay: 0, u: 0 }
+  /** Feeding on a body lying after a drag (12.7): its turn across his front about its bite point (yaw from -> to over
+   *  dur s; `c0` its middle at the start), as a fresh one is laid for the bite. */
+  private turn = { from: 0, to: 0, t: Infinity, dur: 1, pivot: V(), c0: V() }
+  /** how far under the ground the body is (m) and how far the bite layout wants it while he drinks (0..BITE_SINK):
+   *  eased back to 0 after the drink, and down again for another drink on the same body (unsink) */
+  private sunk = 0
+  private sinkTo = 0
   private drain: DrainU
   private yaw0: number // the posed body's feet direction (radians, model space)
   private depth: number // how deep the cover sinks it: its whole height and a little more
@@ -366,7 +426,251 @@ export class VictimRig {
     const n = neck.getWorldPosition(V()), f = feet.reduce((acc, o) => acc.add(o.getWorldPosition(V())), V()).multiplyScalar(1 / Math.max(1, feet.length))
     this.yaw0 = Math.atan2(f.x - n.x, f.z - n.z)
     this.stain.visible = false
+    this.biteSetup(clips)
     if (dragGeo) { this.fitDrag(scene, dragGeo); dragGeo.dispose() }
+  }
+
+  /** The bite strip on the neck bone (fangBiteStain.json, by the body's model) and the fed-on roll (its `fed-on`
+   *  clip's neck and head, over the die pose). A body without either keeps the old stain / no roll. */
+  private biteSetup(clips: THREE.AnimationClip[]) {
+    const e = (BITES as Record<string, BiteEntry | undefined>)[this.spec.model]
+    const neckName = e ? THREE.PropertyBinding.sanitizeNodeName(e.neck) : ''
+    let neck: THREE.Object3D | undefined
+    if (e) this.body.traverse((o) => { if (!neck && o.name === neckName) neck = o })
+    neck ??= e ? this.b.neck : undefined
+    if (e && neck) {
+      this.bite = biteStain(e, sharedBiteMap())
+      neck.add(this.bite)
+      this.biteEntry = e
+      if (e.ground && e.groundDir) { this.ground = biteGround(sharedGroundMap()); this.object.add(this.ground) }
+      this.bitePt.fromArray(e.bite)
+      this.biteEnd.fromArray(e.positions, ((e.rows - 1) * e.cols + (e.cols >> 1)) * 3)
+    }
+    const fed = clips.find((c) => c.name === 'fed-on')
+    for (const b of [this.b.neck, this.b.head]) {
+      const tr = b && fed?.tracks.find((t) => t.name === `${b.name}.quaternion`)
+      if (!b || !tr) continue
+      this.roll.bones.push(b)
+      this.roll.q.push(new THREE.Quaternion().fromArray(tr.values, tr.values.length - 4).normalize())
+    }
+    if (this.bite) { // laid on the skin as it is fed on (fully rolled), then carried by it
+      const was = this.roll.bones.map((b) => b.quaternion.clone())
+      this.rollAt(1)
+      this.skinOn()
+      this.roll.bones.forEach((b, i) => b.quaternion.copy(was[i]))
+      this.body.updateMatrixWorld(true)
+    }
+  }
+
+  /** The strip onto the skin and carried by it (art review of 4b449e7b: rigid on the neck bone, it stood off the body
+   *  as a thin red card when the grab raised his arms, a fin over the man's shoulder; the hero's outer edge lay 11 cm
+   *  off his neck): each point moved to the nearest point of the skinned skin now (HUG_LIFT out along its face), then
+   *  carried by the bones of that face's nearest vertex (followSkin, every frame), so it bends with the neck and the
+   *  shoulders as the skin does. Once, at load. */
+  private skinOn() {
+    const st = this.bite!, neck = st.parent!
+    this.body.updateMatrixWorld(true)
+    const meshes: THREE.SkinnedMesh[] = []
+    this.body.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && m !== (st as unknown) && m.geometry.getAttribute('skinIndex')) meshes.push(m) })
+    if (!meshes.length) return
+    const sp = st.geometry.getAttribute('position') as THREE.BufferAttribute, n = sp.count
+    const w = new Array(n).fill(0).map((_, i) => V().fromBufferAttribute(sp, i).applyMatrix4(neck.matrixWorld))
+    const c = new THREE.Box3().setFromPoints(w).getBoundingSphere(new THREE.Sphere())
+    const reach2 = (c.radius + 0.3) ** 2, tri = new THREE.Triangle(), q = V(), fn = V(), v = V()
+    const best = w.map(() => ({ d: Infinity, m: -1, v: -1, p: V(), n: V() }))
+    meshes.forEach((m, mi) => {
+      const a = m.geometry.getAttribute('position'), idx = m.geometry.getIndex()
+      const pw = new Float32Array(a.count * 3), near = new Uint8Array(a.count)
+      for (let i = 0; i < a.count; i++) {
+        m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld)
+        pw[i * 3] = v.x; pw[i * 3 + 1] = v.y; pw[i * 3 + 2] = v.z
+        near[i] = v.distanceToSquared(c.center) <= reach2 ? 1 : 0
+      }
+      const cnt = idx ? idx.count : a.count
+      for (let k = 0; k + 2 < cnt; k += 3) {
+        const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2
+        if (!near[i0] && !near[i1] && !near[i2]) continue
+        tri.a.fromArray(pw, i0 * 3); tri.b.fromArray(pw, i1 * 3); tri.c.fromArray(pw, i2 * 3)
+        tri.getNormal(fn)
+        if (fn.lengthSq() < 0.5) continue // degenerate
+        for (let s = 0; s < n; s++) {
+          const d = tri.closestPointToPoint(w[s], q).distanceToSquared(w[s]), b = best[s]
+          if (d >= b.d) continue
+          const da = q.distanceToSquared(tri.a), db = q.distanceToSquared(tri.b), dc = q.distanceToSquared(tri.c)
+          b.d = d; b.m = mi; b.v = da <= db && da <= dc ? i0 : db <= dc ? i1 : i2
+          b.p.copy(q).addScaledVector(fn, HUG_LIFT); b.n.copy(fn)
+        }
+      }
+    })
+    if (best.some((b) => b.m < 0)) return
+    const f = { meshes, m: new Int32Array(n), v: new Int32Array(n), o: new Float32Array(n * 3), on: new Float32Array(n * 3) }
+    const nm = new THREE.Matrix3()
+    best.forEach((b, s) => {
+      f.m[s] = b.m; f.v[s] = b.v
+      this.carry(meshes[b.m], b.v, this.fl.g)
+      this.fl.inv.copy(this.fl.g).invert()
+      v.copy(b.p).applyMatrix4(this.fl.inv); f.o[s * 3] = v.x; f.o[s * 3 + 1] = v.y; f.o[s * 3 + 2] = v.z
+      v.copy(b.n).applyMatrix3(nm.setFromMatrix4(this.fl.inv)).normalize(); f.on[s * 3] = v.x; f.on[s * 3 + 1] = v.y; f.on[s * 3 + 2] = v.z
+    })
+    this.onSkin = f
+    this.followSkin()
+  }
+
+  /** `out` = the world transform the skin gives vertex `i` of `m` now (its bones by its weights). No allocation. */
+  private carry(m: THREE.SkinnedMesh, i: number, out: THREE.Matrix4): THREE.Matrix4 {
+    const si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'), e = this.fl.e, t = this.fl.t
+    e.fill(0)
+    for (let k = 0; k < 4; k++) {
+      const wk = sw.getComponent(i, k)
+      if (!wk) continue
+      const bi = si.getComponent(i, k)
+      t.multiplyMatrices(m.skeleton.bones[bi].matrixWorld, m.skeleton.boneInverses[bi])
+      for (let j = 0; j < 16; j++) e[j] += wk * t.elements[j]
+    }
+    out.fromArray(e)
+    return out.premultiply(m.bindMatrixInverse).premultiply(m.matrixWorld).multiply(m.bindMatrix)
+  }
+
+  /** The strip where the skin carries it now (skinOn; world matrices current). No allocation. */
+  private followSkin() {
+    const f = this.onSkin, st = this.bite
+    if (!f || !st) return
+    const neck = st.parent!, inv = this.fl.inv.copy(neck.matrixWorld).invert(), g = this.fl.g, p = this.fl.p, n = this.fl.n
+    const pa = st.geometry.getAttribute('position') as THREE.BufferAttribute, na = st.geometry.getAttribute('normal') as THREE.BufferAttribute
+    for (let s = 0; s < f.v.length; s++) {
+      this.carry(f.meshes[f.m[s]], f.v[s], g)
+      p.fromArray(f.o, s * 3).applyMatrix4(g).applyMatrix4(inv)
+      n.fromArray(f.on, s * 3).transformDirection(g).transformDirection(inv)
+      pa.setXYZ(s, p.x, p.y, p.z); na.setXYZ(s, n.x, n.y, n.z)
+    }
+    pa.needsUpdate = true; na.needsUpdate = true
+  }
+
+  /** The neck and head `u` of the way into the fed-on roll (from the die pose). No allocation. */
+  private rollAt(u: number) {
+    const r = this.roll
+    for (let i = 0; i < r.bones.length; i++) r.bones[i].quaternion.slerpQuaternions(this.rest.get(r.bones[i])!, r.q[i], u)
+  }
+
+  /** How far the head is rolled away (0 die pose .. 1 fed-on): tests. */
+  get rolled(): number { return this.roll.u }
+  /** The bite stain's growth (0..1) and dryness (0..1): tests. */
+  get biteLook(): { growth: number; dry: number; shown: boolean } {
+    return { growth: biteGrowth(this.biteS.fed), dry: this.biteS.fed > 0 ? biteDry(this.biteS.since) : 0, shown: !!(this.bite?.visible && this.body.visible) || !!(this.dragBite?.visible && this.dragBody.visible) }
+  }
+  /** The bite point now (world, `out`; null without a strip): tests, the review harness. */
+  /** The bite strip on the dragged pose as drawn (in the dragged pose's frame, laid on its skin; null: none): the
+   *  game's bake (fangDragBite.json). */
+  get dragBiteGeometry(): THREE.BufferGeometry | null { return this.dragBite?.geometry ?? null }
+
+  bitePoint(out: THREE.Vector3): THREE.Vector3 | null {
+    const n = this.bite?.parent
+    if (!n) return null
+    n.updateWorldMatrix(true, false)
+    return out.copy(this.bitePt).applyMatrix4(n.matrixWorld)
+  }
+
+  /** A fresh body: never fed on (no stain, its own colours, its head as it died). */
+  private freshBody() {
+    this.biteS.fed = 0; this.biteS.since = 0; this.drainKept = 0; this.drain.uDrain.value = 0
+    this.roll.u = 0; this.roll.t = Infinity; this.turn.t = Infinity
+    this.groundLaid = false
+  }
+
+  /** The head starts rolling away (a drink begins: `kneel` with a kneel first). Once per body. */
+  private rollIn(kneel: boolean) {
+    const r = this.roll
+    if (r.t !== Infinity || r.u > 0) return
+    r.t = 0; r.delay = kneel ? ROLL.kneel : 0
+  }
+
+  /** The bite stain's look now (both strips share it): grown by the feeding, dried since. No allocation. */
+  private biteShow() {
+    if (!this.bite) return
+    const g = biteGrowth(this.biteS.fed), d = this.biteS.fed > 0 ? biteDry(this.biteS.since) : 0
+    setBite(this.bite, g, d)
+    if (this.dragBite) this.dragBite.visible = this.bite.visible
+    if (this.ground) { if (this.groundLaid) setBite(this.ground, g, d); else this.ground.visible = false }
+  }
+
+  /** The turn of a lying body onto the bite's layout (feet to his left, the best of BITE_YAWS), about its bite point
+   *  (where his snout goes: feedHips reads it), eased over the kneel and the head's roll. Once per drink. */
+  private turnIn(actor: THREE.Object3D, kneel: boolean) {
+    if (!this.bite || this.turn.t !== Infinity) return
+    actor.updateMatrixWorld(true)
+    const fwd = this.s.c.setFromMatrixColumn(actor.matrixWorld, 2).setY(0).normalize(), w = this.turn
+    const from = this.body.rotation.y, to = this.biteYawFor(fwd)
+    this.body.rotation.y = from; this.rollAt(this.roll.u); this.body.updateMatrixWorld(true)
+    this.bitePoint(w.pivot)
+    new THREE.Box3().setFromObject(this.body).getCenter(w.c0)
+    w.from = from; w.to = from + Math.atan2(Math.sin(to - from), Math.cos(to - from))
+    w.t = 0; w.dur = (kneel ? ROLL.kneel : 0) + ROLL.s
+  }
+
+  /** The body's yaw for the bite: feet to his left, turned (biteYaw) so the stain runs away from him (12.7: never
+   *  under his chest), measured in its fed-on pose. Leaves the body at that yaw, rolled. */
+  private biteYawFor(fwd: THREE.Vector3): number {
+    const left = this.s.r.set(fwd.z, 0, -fwd.x), yaw = Math.atan2(left.x, left.z) - this.yaw0
+    this.rollAt(1)
+    const neck = this.bite!.parent!, a = this.s.a, b = this.s.b
+    let best = -Infinity
+    for (const d of BITE_YAWS) {
+      this.body.rotation.y = yaw + d
+      this.body.updateMatrixWorld(true)
+      a.copy(this.bitePt).applyMatrix4(neck.matrixWorld)
+      const run = b.copy(this.biteEnd).applyMatrix4(neck.matrixWorld).sub(a).setY(0).normalize().dot(fwd)
+      if (run > best + 1e-6) { best = run; this.biteYaw = d }
+    }
+    this.body.rotation.y = yaw + this.biteYaw
+    return this.body.rotation.y
+  }
+
+  /** The ground stain under the neck as it lies now (the drink's first frame), flat on `ground`. Once per body. */
+  private layGround(ground: number) {
+    this.object.updateMatrixWorld(true)
+    this.groundLaid = placeGround(this.ground!, this.biteEntry!, this.bite!.parent!, ground, this.object)
+    if (this.groundLaid) { this.ground!.updateMatrix(); this.biteShow() }
+  }
+
+  /** Ground stain: where it lies (world, `out`), its run along the ground (world, unit) and its look: tests. */
+  groundStain(out: THREE.Vector3, dir: THREE.Vector3): { laid: boolean; shown: boolean } | null {
+    const s = this.ground
+    if (!s) return null
+    s.updateWorldMatrix(true, false)
+    s.getWorldPosition(out); dir.set(0, 0, 1).transformDirection(s.matrixWorld)
+    return { laid: this.groundLaid, shown: s.visible && this.object.visible }
+  }
+
+  /** One frame of the way back up to the ground after the drink (`drinking` false) or down to the layout's depth for
+   *  another drink on the same body (BITE_SINK over UNSINK_S s). No allocation. */
+  private unsink(dt: number, drinking: boolean) {
+    const to = drinking ? this.sinkTo : 0, d = Math.max(-(BITE_SINK * dt) / UNSINK_S, Math.min((BITE_SINK * dt) / UNSINK_S, this.sunk - to))
+    if (d === 0) return
+    this.sunk -= d; this.body.position.y += d; this.base.y += d
+  }
+
+  /** One frame of the turn: the yaw eased, the bite point held where it was (and its middle turned with it). No
+   *  allocation. */
+  private turnStep(dt: number) {
+    const w = this.turn
+    if (w.t === Infinity) return
+    w.t += dt
+    const u = smooth(w.t / w.dur), a = w.from + (w.to - w.from) * u
+    this.body.rotation.y = a
+    this.body.updateMatrixWorld(true)
+    const at = this.bitePoint(this.s.a)!
+    this.body.position.x += w.pivot.x - at.x; this.body.position.z += w.pivot.z - at.z
+    this.base.x = this.body.position.x; this.base.z = this.body.position.z
+    const c = Math.cos(a - w.from), sn = Math.sin(a - w.from), dx = w.c0.x - w.pivot.x, dz = w.c0.z - w.pivot.z
+    this.centre.x = w.pivot.x + c * dx + sn * dz; this.centre.z = w.pivot.z - sn * dx + c * dz
+    if (u >= 1) w.t = Infinity
+  }
+
+  private rollStep(dt: number) {
+    const r = this.roll
+    if (!r.bones.length) return
+    if (r.t !== Infinity) { r.t += dt; r.u = smooth((r.t - r.delay) / ROLL.s); if (r.u >= 1) { r.u = 1; r.t = Infinity } }
+    this.rollAt(r.u)
   }
 
   /** The lying body's skeleton in the dragged pose: baked (menagerieDragFit.json; the fit takes seconds on a real
@@ -392,10 +696,34 @@ export class VictimRig {
     this.fitInfo = { rms: fit?.rms ?? Infinity, core: fit?.core ?? Infinity, within: fit?.within ?? 0, ms: performance.now() - t0, perBone: fit?.perBone ?? {}, baked: !this.spec.fitAtLoad && !!fit }
     this.fit = fit && fit.core <= FIT_MAX_CORE ? fit : null
     if (this.fit) this.floor = (bake && !this.spec.fitAtLoad && bakedFloor(scene, bake)) || this.floorFor(scene, this.fit, init)
-    if (this.floor) { this.pelvis = regionPoints(this.floor.mesh, /Hips$/); this.face = regionPoints(this.floor.mesh, /(Head|Neck)$/); this.shins = [regionPoints(this.floor.mesh, /LeftLeg$/), regionPoints(this.floor.mesh, /RightLeg$/)]; this.looseBones() }
+    if (this.fit) this.dragBiteSetup(scene, this.fit, geo)
+    if (this.floor) { this.pelvis = regionPoints(this.floor.mesh, /Hips$/); this.face = regionPoints(this.floor.mesh, /(Head|Neck)$/); this.shins = [regionPoints(this.floor.mesh, /LeftLeg$/), regionPoints(this.floor.mesh, /RightLeg$/)]; this.feet = [regionPoints(this.floor.mesh, /Left(Foot|ToeBase)$/), regionPoints(this.floor.mesh, /Right(Foot|ToeBase)$/)]; this.looseBones() }
     this.pose()
     this.arms.ok = false; this.arms.t = Infinity
     scene.updateMatrixWorld(true)
+  }
+
+  /** The bite stain on the dragged pose (12.7: a fed body keeps it in the hands): the strip where the fitted
+   *  skeleton's neck lies in the dragged mesh's frame, sharing the lying strip's material. */
+  private dragBiteSetup(scene: THREE.Object3D, fit: DragFit, dragGeo: THREE.BufferGeometry | null) {
+    const neck = this.bite?.parent, hips = fit.bones[0]
+    if (!this.bite || !neck) return
+    this.pose()
+    for (let i = 1; i < fit.bones.length; i++) fit.bones[i].quaternion.copy(fit.q[i])
+    scene.updateMatrixWorld(true)
+    const m = new THREE.Matrix4().copy(hips.matrixWorld).invert().multiply(neck.matrixWorld).premultiply(fit.hips)
+    // the strip as the skin carries it in the fitted pose, then laid onto the dragged pose's skin (hugSurface; art
+    // review of 4b449e7b: rigid on the neck, it stood off as a thin red card)
+    this.followSkin()
+    const g = this.bite.geometry.clone().applyMatrix4(m)
+    const d = new THREE.Mesh(dragGeo ? hugSurface(g, dragGeo) : g, this.bite.material)
+    d.name = 'fang-bite-stain-dragged'
+    d.matrixAutoUpdate = false
+    d.frustumCulled = false
+    d.visible = false
+    this.dragBody.add(d)
+    this.dragBite = d
+    this.pose()
   }
 
   /** The floor points to check per frame (lowCandidates): of all the body's points no arm moves, the lowest lying, in
@@ -461,7 +789,7 @@ export class VictimRig {
     }
     // kneel -> feed -> rise (and Feed again where he knelt): one body, placed once, its drain carried on (step 4 review:
     // it jumped 19 cm at the drink and back at the rise, and popped out after the rise)
-    if (k === 'feed' && was === 'feed' && this.placed && (wasActive || this.stillAt(actor))) { this.kneeling = button === 'feed-kneel'; this.rising = button === RISE; return }
+    if (k === 'feed' && was === 'feed' && this.placed && (wasActive || this.stillAt(actor))) { this.kneeling = button === 'feed-kneel'; this.rising = button === RISE; if (button !== RISE) this.rollIn(this.kneeling); return }
     // the rise out of a feed is always the same body, whatever came between (AS6 re-review: the feed's end came first
     // and he stood > 0.3 m off, so the rise placed a fresh body: full colour again and a few cm over, on its first frame)
     if (k === 'feed' && was === 'feed' && this.placed && button === RISE) { this.kneeling = false; this.rising = true; return }
@@ -470,15 +798,20 @@ export class VictimRig {
     // pose too, never placed again once seen (step 4 review round 2: it moved 42 cm two frames after it showed)
     if (k === 'feed' && was === 'drop' && this.placed && !this.held) {
       this.t = 0; this.len = len; this.fed = 0; this.kneeling = button === 'feed-kneel'; this.contact = null
+      this.rollIn(this.kneeling)
+      if (actor) this.turnIn(actor, this.kneeling) // across his front, its bite away from his back
       if (actor) { this.placedAt.x = actor.position.x; this.placedAt.z = actor.position.z } // the drink after the kneel: same body
       return
     }
     this.kneeling = button === 'feed-kneel'
-    this.t = 0; this.len = len
-    // Drag body -> Drag hold -> Drop body: one drag, its trailing state carried on (no snap of the feet at a change);
-    // the same body, so its drained look too (live bug: a fed body grabbed, then let go, lay in full colour)
-    const same = wasHeld && (k === 'drag' || k === 'drop' || k === 'cover')
-    if (!same) { this.follow.yaw = NaN; this.follow.phase = 0; this.hasLetGo = false; this.fed = 0; this.drain.uDrain.value = 0 }
+    this.t = 0; this.len = len; this.fed = 0
+    // a body from the hands (Drop body, the cover after a drag) is the same one: its stain, roll and pallor stay (live
+    // bug: a fed body grabbed, then let go, lay in full colour)
+    // and so is a fed or dropped body covered where it lies (12.7: the cover keeps the stain)
+    if (!(wasHeld && (k === 'drag' || k === 'drop' || k === 'cover')) && !(k === 'cover' && (was === 'feed' || was === 'drop'))) this.freshBody()
+    if (k === 'feed' && button !== RISE) this.rollIn(this.kneeling)
+    // Drag body -> Drag hold -> Drop body: one drag, its trailing state carried on (no snap of the feet at a change)
+    if (!(wasHeld && (k === 'drag' || k === 'drop' || k === 'cover'))) { this.follow.yaw = NaN; this.follow.phase = 0; this.hasLetGo = false }
     this.follow.moving = button === 'hide-drag'
     this.placed = false
     this.contact = k === 'feed' || k === 'cover' ? (actor && clip ? contactOf(actor, clip, k) : null) : null
@@ -556,7 +889,9 @@ export class VictimRig {
     const fwd = V().setFromMatrixColumn(actor.matrixWorld, 2).setY(0).normalize(), right = V().set(fwd.z, 0, -fwd.x)
     this.body.updateMatrixWorld(true)
     const neck = this.b.neck.getWorldPosition(V())
-    const root = neck.addScaledVector(fwd, -(ct.ahead + AHEAD.feed)).addScaledVector(right, -ct.side)
+    const root = this.bitePoint(neck) // the bite (12.7): his root where the drink holds his snout on its bite point
+      ? neck.sub(biteTarget(actor, V())).add(actor.getWorldPosition(V())).setY(0)
+      : neck.addScaledVector(fwd, -(ct.ahead + AHEAD.feed)).addScaledVector(right, -ct.side)
     this.placedAt.x = root.x; this.placedAt.z = root.z // Feed again from there: the same body
     out.x = root.x + fwd.x * ct.hips + right.x * ct.hipsSide
     out.z = root.z + fwd.z * ct.hips + right.z * ct.hipsSide
@@ -598,9 +933,18 @@ export class VictimRig {
   /** Per frame, after the creature's mixer: places the body against the creature's head / hands. While it is in the
    *  hands nothing is allocated (cto FB9). */
   update(dt: number, actor: THREE.Object3D) {
+    this.step(dt, actor)
+    if (this.onSkin && this.bite?.visible && this.body.visible && this.object.visible) { this.body.updateMatrixWorld(true); this.followSkin() } // the strip on the skin as it lies now
+  }
+
+  private step(dt: number, actor: THREE.Object3D) {
     const kind = this.show.kind
     if (!kind) { this.object.visible = false; return }
     this.t += dt
+    // the bite (12.7): grows while he drinks, then dries, the drag and the cover included
+    const feeding = kind === 'feed' && this.show.active && !this.kneeling && !this.rising
+    if (feeding) { this.biteS.fed += dt; this.biteS.since = 0 } else if (this.biteS.fed > 0) this.biteS.since += dt
+    this.biteShow()
     const { a, b, c, n, g } = this.s
     actor.updateMatrixWorld(true)
     this.bonesFor(actor)
@@ -620,10 +964,11 @@ export class VictimRig {
     if (this.held) {
       this.dragAt(this.hands ? gripAt(this.hands, g) : g.copy(hands), fwd, ground, dt)
       this.stain.visible = false
+      this.rollStep(dt)
       this.blendStep()
       return
     }
-    if (this.grabbing) { this.armsStep(dt); this.blendStep(); return } // lying where it is, its arms going up for his hands
+    if (this.grabbing) { this.armsStep(dt); this.rollStep(dt); this.unsink(dt, false); this.blendStep(); return } // lying where it is, its arms going up for his hands
     if (kind === 'drag') return
     // once: lies still from here on (only the cover's sink moves it)
     const lg = !this.placed && kind !== 'feed' && this.hasLetGo ? this.letGo : null
@@ -635,9 +980,14 @@ export class VictimRig {
       this.body.updateMatrixWorld(true)
       const mid = new THREE.Box3().setFromObject(this.body).getCenter(g)
       this.body.position.set(lg.x - mid.x, ground, lg.z - mid.z)
-      this.base.copy(this.body.position)
+      this.base.copy(this.body.position); this.sunk = this.sinkTo = 0
       this.centre.set(lg.x, ground, lg.z)
       this.armsEase(1, 0, ARMS_S) // from over its head, as the hands held it, down to its sides
+    }
+    if (!this.placed && kind === 'feed' && this.bite) { // the bite (12.7): across his front, its bite on his snout
+      this.placed = true
+      this.placedAt.x = actor.position.x; this.placedAt.z = actor.position.z
+      this.layBite(actor, fwd, ground)
     }
     if (!this.placed) {
       this.placed = true
@@ -653,20 +1003,44 @@ export class VictimRig {
       const ahead = AHEAD[kind]
       this.body.position.set(at.x - neck0.x + fwd.x * ahead, ground, at.z - neck0.z + fwd.z * ahead)
       this.clearLegs(actor, fwd, ct?.legs)
-      this.base.copy(this.body.position)
+      this.base.copy(this.body.position); this.sunk = this.sinkTo = 0
       new THREE.Box3().setFromObject(this.body).getCenter(this.centre).setY(ground)
     }
     this.armsStep(dt)
+    this.rollStep(dt)
+    this.turnStep(dt)
+    if (kind === 'feed') this.unsink(dt, feeding || this.kneeling) // the drink is over: back up onto the ground
+    if (feeding && this.ground && !this.groundLaid) this.layGround(ground)
     this.blendStep()
-    if (kind === 'feed' && this.show.active && !this.kneeling && !this.rising) this.fed += dt
+    if (feeding) this.fed += dt
     if (kind === 'cover') this.body.position.y = this.base.y - sinkAt(this.t, this.len, this.depth)
     // the drained look over the first half of the feed (fresh at its start, fully drained, hands too, for the second
     // half the owner watches: round 3); a body never fed keeps its colours
-    if (kind === 'feed') this.drain.uDrain.value = drainAt(this.fed, Math.max(0.5, this.len * 0.5)) // else: as it was
+    this.drainKept = this.drain.uDrain.value = Math.max(this.drainKept, drainAt(this.fed, Math.max(0.5, this.len * 0.5)))
     this.body.updateMatrixWorld(true)
-    this.stain.visible = this.fed > 0
+    this.stain.visible = !this.bite && this.drainKept > 0
     if (this.stain.visible && this.b.neck) this.body.worldToLocal(this.b.neck.getWorldPosition(this.stain.position).add(n.set(0, STAIN_UP, 0)))
     if (kind === 'cover' && this.t >= this.len) this.object.visible = false // nothing remains
+  }
+
+  /** Lays the body for the bite (12.7): on its back across his front, feet to his left, turned (biteYaw) so its stain runs away from him, and
+   *  moved so its bite point is where the drink holds his snout (biteTarget). It stays on the ground: a bite point
+   *  higher than his snout (the hero's propped head) is lowered at most BITE_SINK. Once per feed. */
+  private layBite(actor: THREE.Object3D, fwd: THREE.Vector3, ground: number) {
+    const left = this.s.r.set(fwd.z, 0, -fwd.x) // his +X: his left
+    this.body.rotation.y = Math.atan2(left.x, left.z) - this.yaw0
+    this.body.position.set(0, ground, 0)
+    this.armPoses(left)
+    this.biteYawFor(fwd) // laid out in the pose it drinks in (fed-on), then back to where the roll is
+    this.body.updateMatrixWorld(true)
+    const at = this.bitePoint(this.s.n)!, to = biteTarget(actor, this.s.g)
+    const dy = Math.max(-BITE_SINK, Math.min(0, to.y - at.y))
+    this.body.position.set(to.x - at.x, ground + dy, to.z - at.z)
+    this.sunk = this.sinkTo = -dy
+    this.rollAt(this.roll.u)
+    this.base.copy(this.body.position)
+    this.body.updateMatrixWorld(true)
+    new THREE.Box3().setFromObject(this.body).getCenter(this.centre).setY(ground)
   }
 
   /**
@@ -778,6 +1152,7 @@ export class VictimRig {
   private lyingPose() {
     this.pose()
     if (this.arms.ok) this.armsAt(this.armsUp)
+    this.rollAt(this.roll.u)
   }
 
   /** While the swap runs: the skinned body's bones `swapShare` of the way from lying to the fitted dragged pose (the
@@ -920,6 +1295,7 @@ export class VictimRig {
   private pelvis = new Int32Array(0)
   private face = new Int32Array(0)
   private shins = [new Int32Array(0), new Int32Array(0)]
+  private feet = [new Int32Array(0), new Int32Array(0)]
   private pelvisH = 0
   /** The lowest of `idx` on the skinned body now (world y; Infinity: none). No allocation. */
   private lowOf(idx: Int32Array): number {
@@ -955,10 +1331,21 @@ export class VictimRig {
       // its knee not into the ground: the pelvis held down, his bent knee went under and lifted him 25 cm
       const knee = k ? this.b.rl : this.b.ll, under = ground - this.lowOf(this.shins[k])
       if (knee && under > 1e-3 && under < Infinity) this.turnTo(r, knee, knee.matrixWorld.elements[13] + under, true)
+      // its boot not into the ground either: turned down onto its target, the man's boot went 3 cm under and lifted him
+      // (the last tenth eases back onto the fit's, where the dragged mesh takes over)
+      for (let i = 0; i < 2; i++) { // twice: the sole is not under the ankle, one turn leaves a little
+        const sole = (ground - this.lowOf(this.feet[k])) * Math.min(1, (1 - s) * 10)
+        if (e && sole > 5e-4 && sole < Infinity) this.turnTo(r, e, e.matrixWorld.elements[13] + sole, true)
+      }
     }
     // turned down at the neck by the head bone alone, her face went into the ground and lifted the whole body
-    const c = this.chains[2]
-    this.turnTo(c[0], c[1], this.endTop(2, ground, s, dl), false)
+    // the head comes down with the pelvis (its dragged height is the fit's, before the pelvis was held down): aimed at
+    // the fit's, the man's head rose 8 cm over its way through the grab, then sank to where the held pelvis left it.
+    // The neck alone is too short a lever for that: then turned at the chest too. The last tenth eases back onto the
+    // fit's, where the dragged mesh takes over.
+    const c = this.chains[2], top = this.endTop(2, ground, s, dl) - down * Math.min(1, (1 - s) * 10)
+    this.turnTo(c[0], c[1], top, false)
+    if (c[1] && this.b.spine2 && c[0] !== this.b.spine2 && c[1].matrixWorld.elements[13] > top + 1e-3) this.turnTo(this.b.spine2, c[1], top, false)
     const under = ground - this.lowOf(this.face)
     if (c[1] && under > 1e-3 && under < Infinity) this.turnTo(c[0], c[1], c[1].matrixWorld.elements[13] + under, true)
   }

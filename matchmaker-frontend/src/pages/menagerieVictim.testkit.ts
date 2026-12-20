@@ -36,7 +36,7 @@ export function figure(lying: boolean) {
 export const makeRig = (drag: boolean | THREE.Object3D = false, extra: Record<string, string> = {}) => {
   const Rig = VictimRig as unknown as new (s: THREE.Object3D, c: THREE.AnimationClip[], spec: unknown, d?: THREE.Object3D) => VictimRig
   const d = drag === true ? new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.4).translate(0.6, -0.6, 0), new THREE.MeshStandardMaterial()) : drag || undefined
-  return new Rig(figure(true), [], { model: 'fang-worker', height: 1.72, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra } }, d)
+  return new Rig(figure(true), [], { model: 'test-figure', height: 1.72, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra } }, d)
 }
 /** The real dragged pose's underside as a mesh (menagerieLetGo.json: its side outline's lower hull, 40 cm wide). */
 export function realDrag(underside: number[][]): THREE.Mesh {
@@ -151,5 +151,5 @@ export function makeSkinnedRig(extra: Record<string, string> = {}, thick = 1): V
   const Rig = VictimRig as unknown as new (s: THREE.Object3D, c: THREE.AnimationClip[], spec: unknown, d?: THREE.Object3D) => VictimRig
   const { root, clips } = skinnedFigure()
   const box = new THREE.Box3().setFromObject(root, true) // its own height: scaled by 1, as the dragged pose was baked
-  return new Rig(root, clips, { model: 'fang-worker', height: box.max.y - box.min.y, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra }, fitAtLoad: true }, bakedDrag(thick))
+  return new Rig(root, clips, { model: 'test-figure', height: box.max.y - box.min.y, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra }, fitAtLoad: true }, bakedDrag(thick))
 }

@@ -384,7 +384,7 @@ export async function pressAction(act: (verb: string) => Promise<string>, verb: 
 }
 
 /** Perching needs something to perch on, which the demo ground doesn't have. */
-const SKIP = new Set(['perch'])
+const SKIP = new Set(['perch', 'fed-on']) // fed-on: the victim's head roll while a vampire drinks (12.7), a pose for the feed, no button
 
 export type Button = { kind: 'gait' | 'action' | 'still'; verb: string; label: string }
 

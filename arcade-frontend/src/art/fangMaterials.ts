@@ -12,6 +12,8 @@ export const FANG_TEX = '/art-textures/fang/'
 export const TEX_MEAN: Record<string, string> = {
   'birch_bark_diff.jpg': '#a6a390',
   'birch_leaves.png': '#4e461d',
+  'bite_ground.png': '#5a0d0f',
+  'bite_stain.png': '#580d0f',
   'bush_leaves.png': '#424d30',
   'crypt_diff.jpg': '#6c6b69',
   'fern_frond.png': '#575025',

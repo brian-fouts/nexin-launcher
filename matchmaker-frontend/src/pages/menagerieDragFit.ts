@@ -27,6 +27,8 @@ const FIT = /(Hips|Spine\d?|Neck|Head|Shoulder|Arm|ForeArm|Hand|UpLeg|Leg|Foot)$
 /** A fit whose core is worse than this (m) is not used: the swap is then one frame, opaque (never a ghost). */
 export const FIT_MAX_CORE = 0.03
 export const CORE_SHARE = 0.7
+/** a flat first guess fitting worse than this (RMS m) is tried again dropped onto the dragged pose's floor */
+export const FLAT_MAX = 0.08
 /** the first passes look this many 4 cm cells out (a body part far from where the first guess put it still pulls) */
 const WIDE = 12
 
@@ -177,6 +179,12 @@ export function fitDragPose(root: THREE.Object3D, drag: THREE.BufferGeometry, in
   if (nv < 20) return null
   const parentFit = bones.map((b, j) => (j === 0 ? -1 : fitOf(b.parent)))
   const sub = bones.map((_, j) => { const out: number[] = []; for (let i = 0; i < nv; i++) { let f = vb[i]; while (f >= 0 && f !== j) f = parentFit[f]; if (f === j) out.push(i) } return out })
+  // the hips placed by the whole body, and also by its trunk alone (the closer kept): with the arms in, the rigid solve
+  // laid the man as a plank from the grip to his boots, hips 28 cm off the bake (live he floated at the grab, art
+  // review of 45dc6619); her bake fits better whole
+  const ARM = /(Shoulder|Arm|ForeArm|Hand)$/
+  const trunk = sub[0].filter((i) => { for (let f = vb[i]; f > 0; f = parentFit[f]) if (ARM.test(bones[f].name)) return false; return true })
+  let hold = sub[0]
   const grid = new NearGrid(surfacePoints(drag))
   const world = new Float32Array(nv * 3), near = new Float32Array(nv * 3), d2 = new Float32Array(nv)
   const toFrame = new THREE.Matrix4()
@@ -228,11 +236,11 @@ export function fitDragPose(root: THREE.Object3D, drag: THREE.BufferGeometry, in
     b.updateMatrixWorld(true)
   }
   const run = (): number => {
-    for (let it = 0; it < 8; it++) { place(); match(null, WIDE); if (solve(sub[0], null)) turn(hips) } // the whole body, rigid
+    for (let it = 0; it < 8; it++) { place(); match(null, WIDE); if (solve(hold, null)) turn(hips) } // the whole body, rigid
     for (let it = 0; it < iters; it++) {
       for (let j = 0; j < bones.length; j++) {
         place(sub[j]); match(sub[j], it < 2 ? WIDE : 6)
-        if (j === 0) { if (solve(sub[0], null)) turn(hips); continue }
+        if (j === 0) { if (solve(hold, null)) turn(hips); continue }
         const pv = _q.setFromMatrixPosition(bones[j].matrixWorld).applyMatrix4(toFrame)
         if (solve(sub[j], pv.clone())) turn(bones[j]) // about its joint: mv keeps the joint where it is
       }
@@ -244,15 +252,33 @@ export function fitDragPose(root: THREE.Object3D, drag: THREE.BufferGeometry, in
   }
   const start = bones.map((b) => ({ p: b.position.clone(), q: b.quaternion.clone() }))
   const reset = () => { bones.forEach((b, i) => { b.position.copy(start[i].p); b.quaternion.copy(start[i].q) }); root.updateMatrixWorld(true) }
-  let best: { rms: number; p: THREE.Vector3[]; q: THREE.Quaternion[]; roll: number } | null = null
-  for (const roll of [0, Math.PI]) {
+  let best: { rms: number; p: THREE.Vector3[]; q: THREE.Quaternion[]; frame: THREE.Matrix4 } | null = null
+  let dragLow = Infinity
+  { const a = drag.getAttribute('position'); for (let i = 0; i < a.count; i++) dragLow = Math.min(dragLow, a.getY(i)) }
+  // the guesses in turn until one fits (FLAT_MAX), each both ways up: the whole body held by its hips' share, laid
+  // out flat at the grip's height; then (art review of 45dc6619) the trunk alone (its arms out of the hips' solve: the
+  // man's raised arms tipped him into a plank on his boots, his hips 28 cm off); then both dropped onto the dragged
+  // pose's floor (flat at the grip's height the hero lay 80 cm over his bake, out of the first passes' reach, and fitted
+  // with his neck over his hands: live, a red shard 1 m over him). A body that fits early keeps the pose its grab
+  // blends were tuned on (dropped, the man's legs rose 22 cm through it)
+  for (const [drop, by] of [[false, sub[0]], [false, trunk], [true, sub[0]], [true, trunk]] as const) {
+    if (best && best.rms <= FLAT_MAX) break
+    for (const roll of [0, Math.PI]) {
     reset()
+    hold = by
     toFrame.makeRotationX(roll).multiply(init)
+    if (drop) {
+      place()
+      let low = Infinity
+      for (let i = 0; i < nv; i++) low = Math.min(low, world[i * 3 + 1])
+      if (!(low < Infinity) || !(dragLow < Infinity)) continue
+      toFrame.premultiply(_m.makeTranslation(0, dragLow - low, 0))
+    }
     const rms = run()
-    if (!best || rms < best.rms) best = { rms, p: bones.map((b) => b.position.clone()), q: bones.map((b) => b.quaternion.clone()), roll }
-  }
+    if (!best || rms < best.rms) best = { rms, p: bones.map((b) => b.position.clone()), q: bones.map((b) => b.quaternion.clone()), frame: toFrame.clone() }
+  } }
   bones.forEach((b, i) => { b.position.copy(best!.p[i]); b.quaternion.copy(best!.q[i]) })
-  toFrame.makeRotationX(best!.roll).multiply(init)
+  toFrame.copy(best!.frame)
   place(); match(null)
   let within = 0
   for (let i = 0; i < nv; i++) if (d2[i] <= 0.05 ** 2) within++

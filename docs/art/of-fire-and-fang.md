@@ -5453,6 +5453,222 @@ fault that shows from any one heading is a FAIL.
 13. Budgets: axe <= 320 tris, soldier <= 4,000 tris. Vampire game LOD <= 5,000 tris and the S3 caps; clips <= 30
     keys/s. Both `art.lock` files are updated together. Credits are present for any CC0 piece.
 
+### 12.7 Owner feedback e0169739: the vampire feeds by biting the neck (art-director brief, 2026-12-20)
+
+Owner: "feeding should involve the vampire biting the human and drinking their blood. this is just pushing hands into
+the skull". From the side today, his face is in the top of the victim's head and one hand is on the skull. From the
+game camera his head merges with the victim's head: no neck, no bite, no blood. The 12.6 Feed items stay (30 s hold, slow
+uneven pulse, seamless loop, exact kneel and rise joins). This step changes **where** he drinks and **what the
+player sees**.
+
+Never gore still holds (1.2, README "Blood"). Allowed: a thin trickle and a small stain, in the two README blood colours
+only. Not allowed: spray, pools, open wounds, flesh, particles, glow, or cartoon red.
+
+**Scale and look (from the game camera, default zoom, every heading).** The two heads must read as **apart**, not as one blob.
+The vampire's head is on the victim's neck, beside the victim's head and below its jaw line. The victim's face is turned away from
+him, toward the ground. His shoulders and the bend of his back frame the bite. The red-black stain on the pale neck
+and collar is the one colour accent in the scene. At 1 m the stain is about 6-10 cm across, growing to
+12-18 cm, so it covers 4-8 px at default zoom: visible, never a splash.
+
+#### Artist (fang-vampire `feed-kneel`, `feed`, `feed-rise`; the victims' fed-on pose; blood source)
+
+1. **Victim head roll** (every human victim: worker, girl, soldier, hero). Add a lying "fed-on" pose on the
+   die end pose, or a 1-frame clip `fed-on`. Head and neck rolled 50-70 deg away from the vampire's side, chin toward the far
+   shoulder, the near side of the neck bare from jaw to collarbone (collar pulled open 3-5 cm if the clothing
+   covers it). Shoulders stay on the ground; only neck and head turn. Animals (hind, stag) keep today's pose: he bites
+   the throat from above. The roll eases in over the kneel (about 0.6 s, matched to his hand pushing the head)
+   and back out over the rise (or the body keeps it as the drained pose; the artist picks one, say which).
+2. **Mouth clamped on the side of the neck.** The snout sits on the bared side of the neck, midway between the jaw
+   and the collarbone, never on the skull, face or chest. Jaw visibly open about 10-15 deg and clamped (lips on skin,
+   the fangs hidden in the bite). His head is turned 30-45 deg to match the neck, so from above you see his cheek
+   and ear on the victim's neck, not the crown of his head on the victim's face.
+3. **Hands.** The near hand pins the victim's near shoulder (palm flat, fingers spread over the collarbone). The far hand
+   pushes the victim's head aside (palm on the temple or jaw, fingers in the hair), holding the roll open. Neither
+   hand touches the top of the skull. Hands stay planted through the loop (<= 1 cm slide). The pushing hand tightens
+   on each pull.
+4. **Gulping pulls (readable at heading 90 and 270).** Keep fix round 2's rhythm: two slow, deep pulls per loop, of
+   uneven depth (2.2-3.3 s loop). Per pull: shoulders and upper back lift 8-13 cm, the head pulls back 2-4 cm
+   with the mouth still latched (the neck stretches, the jaw stays on), and the throat swallows (a small jaw or
+   neck pump, 1-2 cm, timed just after the lift). A slower ease back follows. The mouth leaves the neck by no more than 1 cm.
+5. **Joins and rise (same constraints as before):** `feed-kneel`'s last frame = `feed`'s first, and `feed`'s last
+   = `feed-rise`'s first (per joint <= 5 deg, root <= 3 cm). The loop seam per joint <= 2 deg, root <= 1 cm. The
+   kneel stays at about 1.1 s and the rise at about 1.05 s, from the crouch to idle's first frame, with no spring. Toes stay at or above
+   0 cm in every frame. Knees stay planted (<= 2 cm).
+6. **Blood source (art, not code):** a small stain texture for the neck, in two stages or an alpha ramp: fresh
+   `#6e0f12` at the bite and dried `#3e0a0c` at the edges, roughness 0.35 wet and 0.6 dried, no emission. It has a thin
+   trickle (5-8 mm wide, 6-12 cm long) running down the neck toward the collar and ground, plus a collar
+   stain. Use either a decal mesh (<= 40 tris, a quad strip on the neck, skinned to the neck bone) or a mask channel on the
+   victims' texture. The artist picks one and says which, so game-dev knows what to drive. CC0 only (painted, or
+   ambientCG / Poly Haven), with credits.
+7. Also fix the leftover side-only lifts from the round-3 review. These are visible only from the side, so they rank lowest:
+   - the villager man's boots rise about 30 cm for one frame of the let-go (12.3 s in my take);
+   - the girl's skirt end lifts about 30 cm with her head down at let-go and re-grab (about 0.2 s).
+   If the cause is code (the blend), hand it to game-dev in the report.
+
+#### Game-dev (Menagerie + game)
+
+1. **Menagerie:** while `feed` plays, the lying victim takes the fed-on pose (eases in with the kneel, out with
+   the rise or kept). The blood grows from nothing at the bite to full over 8-12 s of feeding (a trickle that lengthens,
+   a stain that spreads). It holds at full while he keeps feeding. On the rise it stays, and dries to `#3e0a0c` over
+   about 5 s. Drag body / cover from a fed body keeps the stain.
+2. The feed contact (`contactOf`, `AHEAD.feed`) targets the **side of the neck** of the rolled pose. It no longer targets the
+   head. Re-measure per victim so the snout lands within 2 cm of the neck point at every pull.
+3. **In the game:** the same fed-on pose and growing stain play when a vampire feeds on a body. Growth is tied to the
+   feed's progress (full at the end of one feed), and it is the same stain the drained body keeps afterwards
+   (8.4: one small dark stain under the neck, <= 0.5 m, no pool). A hidden body still leaves nothing.
+4. Tests: per victim, the snout-to-neck distance over the loop; stain scale 0 at feed start and full at the growth time;
+   colours from the README pair only.
+
+#### Done means (I check these on my recordings: side + game camera at headings 0/90/180/270, man and girl)
+
+1. From the game camera at every heading, his mouth is on a bared side of the neck, and the victim's head is turned away.
+   The two heads read as separate shapes. It never looks like hands or a face pressed into the skull.
+2. From the game camera the blood is visible: a dark red trickle and stain on the neck and collar, starting from
+   nothing and growing during the feed. It is never a pool, spray, bright red or glowing.
+3. One hand pins the shoulder and the other holds the head aside, in every frame. Neither is on the top of the head.
+4. The pulls read as drinking from headings 90 and 270: the back lifts, the head tugs back latched, the throat
+   swallows. Two uneven pulls per loop, a 30 s hold with no visible seam.
+5. Kneel -> feed -> rise joins: no pop, no spring, the rise is about 1 s, toes at or above the ground, knees planted.
+6. Drag -> feed, feed -> rake and feed -> Stand still still work. The fed body keeps the stain when dragged or covered.
+7. Side view: no boot or skirt lift at let-go or re-grab (man and girl).
+8. Credits for the stain texture. Budgets as 12.6 item 13.
+
+Review: same method as 12.5 (local build, side + game camera at 4 headings, feed held 30 s, joins as A-then-B takes,
+both man and girl). The owner sees it in the Menagerie after the deploy.
+
+**Built (artist, 2026-12-20, work/fb-vampire-bite; local build).**
+- `fang-vampire` `feed` (both LODs): the bite. His head sits 10 cm to his left and turns 30° so from above you see his
+  cheek and ear; the snout is held on the bite point at clip (0.061, 0.189, 0.705) m (moves 0.8 cm at most). Left hand
+  pins the near shoulder, right hand on the temple pushing the head aside (hands slide 0.0 cm; the right hand tightens
+  18° on each pull). Two uneven pulls per loop (tops at 0.75 and 2.25 s): shoulders lift 8 cm, head tugs back about
+  the latched snout, a swallow pump (neck/head 6°) 0.15 s after each top. Knees planted (0.2 cm), seam 0.06°,
+  kneel->feed 0.0°, feed->rise 0.1°, toes >= 1.1 cm.
+- No jaw bone or mouth morph on the vampire: the 10-15° jaw opening can't be shown without a rig edit (later step).
+- Victims (`fang-worker`, `fang-worker-girl`, `fang-soldier`, `fang-hero`, both LODs): a new clip `fed-on`, Neck and
+  Head rotations only, the die end with the head rolled 60° away (neck 40 %, head 60 %), chin to the far shoulder,
+  the victim's left side of the neck bared. Collar not opened (no mesh edit; the strip runs over it). Deer unchanged
+  (bitten at the throat from above).
+- Stain: `public/art-textures/fang/bite_stain.png` (both frontends; painted in code, Nexin's own, credits added),
+  128 x 256 px over 0.08 x 0.28 m. RGB = fresh #6e0f12 at the bite to dried #3e0a0c at the edges, a thin trickle and a
+  collar stain. A = reveal order (bite first, trickle next, collar last; max 254). On the body the bite sits on the
+  up-facing side of the neck and the trickle runs to the collar and onto the chest, so it shows past his head.
+- Strip data: `fangBiteStain.json` (matchmaker `src/pages/`, arcade `src/art/`), per victim id (4 humans + `red-deer-hind`,
+  `red-deer`): `{ neck, bite, metresPerUnit, rows: 11, cols: 3, positions, normals }`, all in the `neck` bone's local
+  space (`mixamorig:Neck`; deer `RigNeck1_...`), shaped to the skin in the fed-on pose (full and game LODs share it).
+  40 tris; uv = (col / 2, row / 10) with flipY = false (glTF convention: row 0 = top of the image, 3 cm above the bite).
+
+**For game-dev (code):**
+- Layout: lay the victim across his front, feet to his left (his +X), head to his right, then move the body so the
+  `bite` point (Neck local -> world) lands on clip (0.061, 0.189, 0.704) m in the vampire's frame. The hero's bite is
+  ~11 cm higher (his die pose): lower the hero by the difference or accept it.
+- Play `fed-on` on the victim over its die end when the bite starts (ease in 0.6 s). Keep it as the drained pose
+  (no ease back out on his rise): the body keeps the roll.
+- Build the strip mesh from the JSON, parent it to the `neck` bone, material map = bite_stain.png (sRGB, nearest or
+  linear), `alphaTest = 1 - growth` (growth 0..1 over the feed; 1.0 shows nothing), roughness 0.35 while feeding
+  drifting to 0.6 as it dries, no emission, double-sided. It must survive the drain shader and the drag.
+- Boot/skirt lifts at let-go and re-grab (side view): not in any clip; most likely the code swap between the dragged
+  pose and the lying body. Please check there.
+- Menagerie clip list updated (`menagerieModelClips.json`).
+
+**Built (game-dev, 2026-12-20, work/fb-vampire-bite).**
+- Menagerie (`menagerieVictim.ts`): the body lies across his front, feet to his left, turned within +-30° (5° steps) so
+  the trickle runs away from him; moved so its bite point lands on the clip's bite point, lowered at most 3 cm when
+  it sits above. `fed-on` (neck and head only) eases in over the kneel's last 0.6 s (from the drink's start without a
+  kneel) and stays. The strip (`fangBodies.ts` `biteStain`/`setBite`) grows over BITE.growS = 10 s of drinking, holds,
+  dries over 5 s after he stops (roughness 0.35 -> 0.6, colour toward #3e0a0c by a uniform: no recompile); the body
+  keeps strip, roll and pallor through drag, drop and cover (a copy on the dragged pose, same material). The let-go /
+  re-grab lift was the grip raised over the ground after the pitch was solved: the pitch is now solved again (also the
+  live grab-float fix, work/fb-vampire-grab).
+- Game (`fangBite.ts`, `fangScene.ts`): the strip on each body's neck bone, grown while a feeding vampire is within
+  2.2 m (over one feed: 4 s human, 3 s deer), full when drained, then dried; kept as it lies and sinks; its program
+  warmed with the drain's. In the hands a drained body keeps its one stain (full, dried): one small instanced strip
+  per drag pose (`fangDrag.ts`), placed by `src/art/fangDragBite.json` (each pose's neck from the Menagerie fit,
+  re-baked by `WRITE_DRAG_BITE=1 ART_DIR=... vitest menagerieBite.test.ts`); the deer have no fit, so none.
+- Feeding on a body lying after a drag: it turns about its bite point onto the bite's layout (feet to his left, the
+  stain away from him) over the kneel and the head's roll, so his snout's goal never moves.
+- Open: the hero's bite point sits ~8 cm above the snout and the deer's 14-22 cm (with the artist); contact on the
+  real feed and fed-on clips is checked by the ART_DIR test in `menagerieBite.test.ts` once the staged GLBs are live.
+
+**Fix round 1 (art-director 2026-12-20; built by the artist, same branch).**
+- The bared side is now the outer one (away from him): `fed-on` rolls the victim's face toward him (60°, chin to the
+  near shoulder), and the bite sits on the up-and-outer side of the neck. The strip runs from the bite down the outer
+  side of the neck and over the collar and shoulder (`fangBiteStain.json` regenerated; same format).
+- New ground stain per human victim: `ground`, `groundDir`, `groundUp` in the JSON (Neck-local). `ground` is where the
+  blood running off the outer side reaches the ground, 9-14 cm out from the bite; `groundDir` points away from the body
+  along the ground. Texture `public/art-textures/fang/bite_ground.png` (both frontends, Nexin's own, credited): a
+  0.15 x 0.15 m quad lying flat (normal `groundUp`), v along `groundDir`, the drip landing at (0.075, 0.045) m, so the
+  quad centre = `ground` + 0.03 m along `groundDir`. Same alpha-test growth as the strip; the stain stays <= 8 cm.
+- His near (left) shoulder dropped 3 cm more than the right (a 6° lean of the upper back); the head stays on the body
+  side of the bite. With his head on the victim's-head side (tried), his head covers the victim's head from 180 and the
+  heads merge, so that was dropped. Snout point now clip (0.061, 0.189, 0.704) m (it moves <= 0.7 cm; head 4.5 cm).
+- What shows, from the game camera: 90 and 180 see the bite and the trickle; 270 sees the trickle and drops on the
+  ground beside his head; 0 still sees only his back and right arm (the neck and the ground beside it are under him).
+  Making 0 show blood needs the victim turned (e.g. the neck reaching out past his right shoulder): that is
+  placement, game-dev's call.
+- Bite height (game-dev's gap: hero ~8 cm, deer 14-22 cm above the snout): every victim's bite point now sits within
+  2 cm of his snout over the whole drink (worst 1.4 cm; ART_DIR test in `menagerieBite.test.ts` passes), using at most
+  ~2.5 cm of the code's 3 cm lowering. How: the man's bite sits a little further down the outer side (near the jaw);
+  the girl, hero, hind and stag bow the neck toward the ground in `fed-on` (neck 15-25 deg, the head tipped back
+  15-70 deg so it rests on the ground rather than in it); the deer now have a `fed-on` clip too (neck + head only,
+  like the humans) and their bite is the throat near the head (up to 50 cm from the neck bone on the stag). The
+  soldier is unchanged.
+- Stain hugs the skin (art-director: a dark disc proud of the girl's shoulder after the let-go): the strip is rigid on
+  the neck bone, so it now stops where the skin stops being carried by the neck (8-11 cm on the humans, the bite
+  always); rows past that collapse to nothing. The collar and the ground below are the ground stain's job.
+
+**Built (game-dev, 2026-12-20, work/fb-vampire-bite).**
+- Ground stain drawn (Menagerie and match, shared `biteGround` / `placeGround` in fangBodies.ts): one 15 cm quad flat on
+  the ground at `ground` + 3 cm along `groundDir` (flattened), laid once on the drink's first frame (in the match, the
+  first frame the bite shows) and left there; grown and dried with the strip (same material program). In the Menagerie
+  it stays where the drink was through the drag and the let-go until a fresh body; in the match it is a child of the
+  body (it goes under a hide with it). No allocation.
+- From the game camera on the pinned art (`menagerieBiteSeen.test.ts`): the man's shows from 180 (in front); from 000
+  and 270 he covers it. The girl's own body covers hers from every heading: her `ground` point lies under her
+  shoulder. That's the artist's data to move.
+- Heading 000: no body yaw about the bite point shows the bite (every 30 deg measured): accepted as an art limit.
+- The bite layout's lowering (up to 3 cm) now eases back out over 0.6 s after the drink (rise, end, or a grab).
+- Ground stain moved (artist, 2026-12-20; re-aimed on main's art after the merge): every human's `ground` lies 19 cm
+  out from the bite on the open side, away from him (off the old out direction: man -15 deg, girl 0, soldier 45, hero
+  15). fedon now ignores the soldier's weapons (prop_ bones, hidden in the game): they had set his ground ~13 cm low.
+  Seen share from the game camera (`menagerieBiteSeen.test.ts`, all four humans) man / girl / soldier / hero:
+  game-180 0.89 / 1.00 / 0.67 / 0.83; game-090 0.89 / 1.00 / 0.67 / 1.00; game-270 0 / 0 / 0 / 0.56 (his body over
+  it); game-000 his back. The repin keeps the branch's vampire feed (snout within 1.4 cm): main's had the older feed.
+- Strip on the skin (game-dev: the hero's third column ~21 cm off the rest, his strip ~11 cm off his neck in the
+  match): a side column whose ray misses the skin now narrows toward the middle instead of dropping to the ground.
+  `fangBiteStainSkin.test.ts` (ART_DIR) checks every point of every victim's strip within 3 cm of his skin as he lies
+  fed on: all 0.3 cm.
+
+**Fix round (art-director FAIL at 45dc6619; game-dev, work/fb-vampire-bite).**
+- The man floating at the grab and the let-go (a stiff plank on his boots, his hips up): his drag fit was a plank
+  (hips 28 cm off), because his raised arms tipped the hips' solve. `fitDragPose` now tries its guesses in turn until
+  one fits (rms <= 8 cm): whole body, then the trunk alone (arms out of the hips' solve), then both dropped onto the
+  dragged pose's floor. The man now fits by the trunk (4.7 cm); the girl and soldier are unchanged. While the grab
+  blends him over, his boots stay out of the ground (a sunk boot lifted him 2-3 cm) and his head goes down with his
+  hips. Test: `menagerieGrabFold` after a full 12 s feed on the pinned art (his hips at the hand-over 1.7 cm, was 9).
+- The red shard 1 m over the hero during the grab and drag: his drag fit was wrong too (hips 71 cm off: laid out flat
+  at the grip's height, he lay 80 cm over his bake), so his stain in the hands sat 12 cm over the grip. Fitted on the
+  dropped guess (3.5 cm), his neck hangs 69 cm under the grip; `fangDragBite.json` regenerated. Tests: every fit's
+  bones within 15 cm (`menagerieDragFitBake`); every human's stain on its skin (median <= 15 cm) and under the grip
+  through the feed, grab, drag and let-go (`menagerieBiteHeld`, ART_DIR); the match's strips under the grip (`fangDrag`).
+- The pool turned pale pink from heading 90 (it caught the light): it is now unlit (MeshBasicMaterial, same growth and
+  drying) and blended over the texture's graded alpha (a soft edge), and 0.27 m square (was 0.15; the drip offset is
+  unchanged). Dark red from 90 and 180 on the pinned art.
+
+**Fix round 2 (art-director FAIL at 4b449e7b: the held strip a thin red card; game-dev).**
+- Cause: the strip was rigid, on the neck bone lying and at the fitted neck on the dragged pose; it stood off the
+  body where the shoulders or the bake's neck moved away from it (a fin over the man's shoulder, a tongue under the
+  hero's collar; his outer column also lay 11 cm off his neck lying, in the artist's data).
+- Menagerie: the strip now rides the skin. At load it is laid on the skinned skin as it is fed on (3 mm out), each
+  point then carried by the bones of its face's nearest vertex every frame (`skinOn` / `followSkin`, no allocation).
+  On the dragged pose, it is taken as the skin carries it in the fitted pose, then laid on the pose's mesh
+  (`hugSurface` in fangBodies.ts: the whole strip slid on first, then each point onto a face turned its way).
+- Match: `fangDragBite.json` now holds that held strip's points and normals per pose (not a matrix), the Menagerie's
+  exactly. The match's lying strip is unchanged (rigid on the neck): the hero's outer column there still lies off
+  his neck until the artist's data moves.
+- Tests: `menagerieBiteHeld` (ART_DIR), every point of every human's strip within 2.5 cm of its skin, lying, through
+  the grab, in his hands and let go (worst now 1.8 cm, in the grab blend; 3 mm held); the held strip 0.6-1.6x its
+  lying size. Synthetic: the strip stays on the skin with the shoulders raised; hugSurface on a ball.
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing
