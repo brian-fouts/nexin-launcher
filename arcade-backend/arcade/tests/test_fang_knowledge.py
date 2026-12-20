@@ -747,7 +747,8 @@ def test_a_report_names_the_townsperson_and_a_place_never_coordinates():  # game
     ticks(g, 8)
     reps = [e for e in g.fx if e.get("k") == "report"]
     assert reps and all(e["n"] == g.name_of(w.uid) and e["at"] == "east of the village" for e in reps)
-    assert all(set(e) == {"k", "to", "n", "kind", "ago", "at"} for e in reps)
+    assert all(set(e) == {"k", "to", "n", "kind", "ago", "at", "u"} for e in reps)  # a name, a place word, no x / y
+    assert all(e["u"] == unit(g, "v0").uid for e in reps)  # the creature's id (already in "k"): the line refreshes in place
 
 
 def test_the_wing_stage_is_seen_only_when_the_vampire_is_seen():  # N15 W4: the S3 look rides in the row's kind code
