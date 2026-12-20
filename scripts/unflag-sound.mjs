@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Clear a sound's review flag after the owner pressed Approve on the Sounds page (owner 2026-12-20; unflag-on-OK).
+// Clear a sound's review flag once the owner accepts it in session (owner 2026-12-20; unflag-on-OK). An Approve press on
+// the Sounds page is only an untrusted note: run this only for approvals the owner picked (docs/feedback-workflow.md).
 // Removes the "review" list from that one entry in matchmaker-frontend/src/pages/sounds.json, keeping the file's
 // one-entry-per-line layout. An id that has no flag changes nothing (exit 0, "nothing to do"); an unknown id fails.
 // Usage: node scripts/unflag-sound.mjs <sound id> [<sound id> ...]   then `scripts/feedback.sh approval-done <id>`.

@@ -429,34 +429,29 @@ describe('layout', () => {
   })
 })
 
-describe('Approve (owner 2026-12-20: "there should be an approve button")', () => {
-  const asStaff = (staff: boolean) => fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
-    if (url.endsWith('/identity/me')) return new Response(JSON.stringify({ identity_id: 'alias-1', name: 'Owner', kind: 'alias', ...(staff ? { staff: true } : {}) }), { status: 200 })
-    if (url.endsWith('/art/approvals')) return new Response('[]', { status: 200 })
+describe('Approve (owner 2026-12-20: open to every visitor, a press is only a note)', () => {
+  const asVisitor = () => fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/identity/me')) return new Response(JSON.stringify({ identity_id: 'alias-1', name: 'Ann', kind: 'alias' }), { status: 200 })
     if (url.endsWith('/art/approve') && init?.method === 'POST') return new Response(JSON.stringify({ id: 'x', created: true }), { status: 201 })
     return new Response('{}', { status: 404 })
   })
 
-  it('staff see Approve next to Play on a flagged sound; a press approves that sound', async () => {
-    asStaff(true)
+  it('a non-staff visitor sees Approve next to Play on a flagged sound; a press notes that sound, flag stays', async () => {
+    asVisitor()
     show(`/sounds?sound=${flagged.id}`)
     const btn = await within(screen.getByTestId('snd-panel')).findByRole('button', { name: 'Approve' })
     expect(btn.closest('.snd-actions')).toBeTruthy()
     fireEvent.click(btn)
-    await within(screen.getByTestId('snd-panel')).findByRole('button', { name: '✓ Approved' })
+    const done = await within(screen.getByTestId('snd-panel')).findByRole('button', { name: '✓ Approved — noted' })
     const post = fetchSpy.mock.calls.find(([u, i]) => String(u).endsWith('/art/approve') && i?.method === 'POST')!
     expect(JSON.parse(post[1].body)).toEqual({ art_page: 'sounds', art_item: flagged.id })
-    expect(within(screen.getByTestId('snd-panel')).getByRole('button', { name: '✓ Approved' })).toHaveProperty('disabled', true)
+    expect(done).toHaveProperty('disabled', true)
+    expect(done.getAttribute('title')).toMatch(/flag stays/)
   })
 
-  it('no Approve on an unflagged sound, nor for non-staff', async () => {
-    asStaff(true)
+  it('no Approve on an unflagged sound', async () => {
+    asVisitor()
     show(`/sounds?sound=${replaced.id}`)
-    await flush()
-    expect(screen.queryByTestId('approve')).toBeNull()
-    cleanup()
-    asStaff(false)
-    show(`/sounds?sound=${flagged.id}`)
     await flush()
     expect(screen.queryByTestId('approve')).toBeNull()
   })

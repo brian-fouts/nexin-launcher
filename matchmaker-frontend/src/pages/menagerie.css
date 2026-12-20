@@ -159,7 +159,7 @@
   .snd .snd-others { display: none; }
   .snd .snd-listen { display: none; } /* the list under it shows the same bullets */
 }
-/* Approve (owner 2026-12-20): staff only, beside a flagged item's name or a flagged sound's Play button */
+/* Approve (owner 2026-12-20): every visitor (a note, clears nothing), beside a flagged item's name or a flagged sound's Play button */
 .mng-approve-wrap { display: inline-flex; align-items: center; gap: 0.4rem; margin-right: 0.5rem; vertical-align: middle; }
 .mng-approve { height: 1.3rem; padding: 0 0.6rem; border: 1px solid #2e9d4f; border-radius: 3px; background: rgba(46, 157, 79, 0.25); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1.2rem; cursor: pointer; }
 .mng-approve:hover:not(:disabled) { background: rgba(46, 157, 79, 0.45); }

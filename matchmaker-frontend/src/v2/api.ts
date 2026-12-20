@@ -1,7 +1,6 @@
 // Matchmaker v2 launcher API (docs/matchmaker-spec.md §5). Same origin; identity is an HttpOnly cookie.
 import { parseRetryAfter } from './logic'
-/** `staff`: may press Approve on flagged art and sounds (the server checks again on every press). */
-export interface Identity { identity_id: string; name: string; kind: 'alias' | 'discord'; staff?: boolean }
+export interface Identity { identity_id: string; name: string; kind: 'alias' | 'discord' }
 export interface SettingField {
   key: string
   label?: string
@@ -195,11 +194,9 @@ export const v2 = {
   feedback: (input: FeedbackInput) =>
     call<{ id: string }>('/feedback', { method: 'POST', body: JSON.stringify(input) }),
   updates: () => call<unknown>('/updates'),
-  /** Staff only (403 otherwise): approve a flagged art item or sound; a repeat press records nothing. */
+  /** Anyone with a name: note "I approve this" on a flagged art item or sound (clears nothing; the owner decides). */
   approve: (art_page: string, art_item: string) =>
     call<{ id: string; created: boolean }>('/art/approve', { method: 'POST', body: JSON.stringify({ art_page, art_item }) }),
-  /** Staff only: approvals still waiting for their flag to be cleared on main. */
-  approvals: () => call<{ art_page: string; art_item: string }[]>('/art/approvals'),
   ticket: (sessionId: string, role: 'player' | 'watcher', intent?: 'rejoin') =>
     call<{ url: string }>(`/sessions/${encodeURIComponent(sessionId)}/tickets`, {
       method: 'POST',

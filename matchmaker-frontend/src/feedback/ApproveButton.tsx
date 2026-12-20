@@ -1,23 +1,22 @@
 // "Approve" beside a flagged art item or sound (owner 2026-12-20: "if the asset is in review mode there should be an
-// approve button"). Only for staff (identity/me says so; the server checks again, 403 for anyone else) and only while
-// the item is flagged. A press records the approval; the owner's feedback flow clears the flag on main and the next
-// deploy drops it from the page, so until then the button reads "Approved". Sits in the name line or the sound's
-// panel, never over the view.
-import { QueryClientContext, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+// approve button"). Shown to every visitor while the item is flagged: the site has no authentication, "anyone can hit
+// any button", so a press only records a note, "<name> approved this", like a feedback entry. It clears nothing: the
+// owner picks which approvals to accept in session (scripts/feedback.sh approvals), and only then is the flag removed
+// on main. So after a press the button says "noted", never that the flag is gone. Sits in the name line or the
+// sound's panel, never over the view.
+import { QueryClientContext, useMutation } from '@tanstack/react-query'
 import { useContext } from 'react'
-import { v2 } from '../v2/api'
-import { useIdentity } from '../v2/Identity'
+import { ApiError, v2 } from '../v2/api'
 import { artItem, type ArtPage } from './artRef'
 
-export const APPROVALS_KEY = ['v2', 'art-approvals']
-
-/** Whether `item` on `page` already has an approval waiting. */
-export function isApproved(list: { art_page: string; art_item: string }[] | undefined, page: ArtPage, item: string): boolean {
-  const id = artItem(item)
-  return !!list?.some((a) => a.art_page === page && a.art_item === id)
-}
-
 type Props = { page: ArtPage; item: string; flagged: boolean }
+
+/** What a failed press says: no name yet (401), too many presses (429), anything else. */
+export function approveError(e: unknown): string {
+  if (e instanceof ApiError && e.status === 401) return 'Pick a name in Feedback first'
+  if (e instanceof ApiError && e.status === 429) return 'Too many, try again in a minute'
+  return 'Could not send'
+}
 
 /** Nothing for an unflagged item, nor outside the app's query client (a page rendered bare in a unit test). */
 export default function ApproveButton(props: Props) {
@@ -26,25 +25,21 @@ export default function ApproveButton(props: Props) {
   return <Approve {...props} />
 }
 
-function Approve({ page, item, flagged }: Props) {
-  const me = useIdentity()
-  const staff = !!me.data?.staff
-  const qc = useQueryClient()
-  const waiting = useQuery({ queryKey: APPROVALS_KEY, queryFn: v2.approvals, enabled: staff && flagged, staleTime: 30_000 })
-  const send = useMutation({
-    mutationFn: () => v2.approve(page, artItem(item)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: APPROVALS_KEY }),
-  })
-  if (!flagged || !staff) return null
-  const done = send.isSuccess || isApproved(waiting.data, page, item)
+function Approve({ page, item }: Props) {
+  const id = artItem(item)
+  const send = useMutation({ mutationFn: (key: string) => v2.approve(page, key) })
+  const mine = send.variables === id // the press was for the item showing now (pages swap items in place)
+  const done = mine && send.isSuccess
   return (
     <span className="mng-approve-wrap">
-      <button type="button" className={'mng-approve' + (done ? ' done' : '')} data-testid="approve" disabled={done || send.isPending}
-        title={done ? 'Approved: the Review flag goes with the next update' : 'Approve: clears the Review flag'}
-        onClick={() => send.mutate()}>
-        {done ? '✓ Approved' : 'Approve'}
+      <button type="button" className={'mng-approve' + (done ? ' done' : '')} data-testid="approve"
+        disabled={done || (mine && send.isPending)}
+        title={done ? 'Noted for the owner to review. The Review flag stays until the owner accepts it.'
+          : 'Approve: sends the owner a note that you approve this'}
+        onClick={() => send.mutate(id)}>
+        {done ? '✓ Approved — noted' : 'Approve'}
       </button>
-      {send.isError && <small className="mng-approve-err" role="status">Could not approve</small>}
+      {mine && send.isError && <small className="mng-approve-err" role="status">{approveError(send.error)}</small>}
     </span>
   )
 }

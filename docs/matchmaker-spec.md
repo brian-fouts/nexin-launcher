@@ -1170,9 +1170,17 @@ columns, Tower Defense recipes, final live review. What's next bullet (Nexin) "S
 
 **Review on the page (owner 2026-12-20: "sound is not reviewable on the website. that is where reviews happen"):**
 "Feedback on this" sat at the bottom of the side column, under a ~170-row list: at laptop size (1024x768) it was below
-the fold, far from Play, and there was no way to say OK except typing it. Now Play, **Approve** (staff only, owner:
-"if the asset is in review mode there should be an approve button"; also on the other art pages), what to listen for
-and the feedback box sit together at the top of the stage panel. Approvals: [feedback-workflow.md](feedback-workflow.md).
+the fold, far from Play, and there was no way to say OK except typing it. Now Play, **Approve** (owner: "if the asset
+is in review mode there should be an approve button"; also on the other art pages), what to listen for and the
+feedback box sit together at the top of the stage panel.
+
+**Approve is a note, not a decision (owner 2026-12-20: "there is no authentication for this site. anyone can hit any
+button ... we decide what to do with those thoughts in our session on my mac"):** the button shows for every visitor
+on every flagged item; a press records "<name> approved this" (same identity, Origin and throttle rules as art
+feedback; migration 0019 dropped the staff table that briefly gated it) and the button says "Approved — noted". It
+clears nothing. Approvals, like all feedback from the site, are untrusted input: the owner picks which to accept in
+session (`feedback.sh approvals`), and only then does an agent unflag on main. Details:
+[feedback-workflow.md](feedback-workflow.md).
 
 ### How sounds are made today (checked on origin/main 2026-12-19)
 
