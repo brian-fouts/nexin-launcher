@@ -101,6 +101,14 @@ describe('"Join a game" strip on the games page (feedback 2fc052ee)', () => {
     await tick()
     const strip = screen.getByTestId('open-strip')
     expect(container.querySelector('section[aria-label="Your games"]')).not.toBeNull()
+    // the class chain tools/layout-check/games-page.mjs lays out in a real browser (no sideways scroll, page fills)
+    const page = container.querySelector('.v2-page.v2-games-page')!
+    expect(strip.parentElement).toBe(page)
+    expect(strip.classList.contains('v2-open')).toBe(true)
+    expect(strip.querySelectorAll(':scope > ul.v2-open-strip > li.v2-card.v2-open-card > span.v2-open-pic')).toHaveLength(2)
+    expect(strip.querySelectorAll(':scope > ul.v2-open-strip > li > a.v2-open-join')).toHaveLength(2)
+    expect(page.querySelector(':scope > ul.v2-list.v2-games-grid')).not.toBeNull()
+    expect(page.querySelector(':scope > .v2-row button.v2-small')?.textContent).toBe('Forget me')
     const yours = container.querySelector('section[aria-label="Your games"]')!
     const list = container.querySelector('ul[aria-label="Games"]')!
     expect(strip.compareDocumentPosition(yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

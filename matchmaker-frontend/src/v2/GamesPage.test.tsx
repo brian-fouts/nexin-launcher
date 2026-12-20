@@ -235,7 +235,9 @@ describe('games grid: 3-5 columns on wide screens (feedback c1d71611, CTO L3)', 
 
   it('the stylesheet numbers are the ones gamesGridColumns mirrors', () => {
     const g = GAMES_GRID
-    expect(css).toMatch(new RegExp(`\\.v2-page\\.v2-games-page \\{ max-width: ${g.pageMax}px; \\}`))
+    expect(css).toMatch(new RegExp(`\\.v2-page\\.v2-games-page \\{ max-width: ${g.pageMax}px; width: 100%; \\}`))
+    expect(css).toMatch(/\.nexin-main \{[^}]*padding: 2\.5rem;/) // mainPad 40
+    expect(css).toMatch(/@media \(max-width: 640px\) \{[\s\S]*?\.nexin-main \{ padding: 1rem; \}/) // mainPadPhone 16
     expect(css).toMatch(/\.v2-page \{ max-width: 860px; margin: 0 auto; padding: 1\.5rem;/) // 24 px padding
     expect(css).toMatch(/\.v2-games-grid \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/)
     expect(media(g.twoAt)).toMatch(/\.v2-games-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
@@ -244,8 +246,9 @@ describe('games grid: 3-5 columns on wide screens (feedback c1d71611, CTO L3)', 
     expect(css).toMatch(/\.v2-list \{[^}]*gap: 0\.75rem;/) // 12 px gap
   })
 
-  it('columns: 1 on a phone, 3 at 1280, 5 at 1920 and 2560 (never more than 5, at least 3 from 1100)', () => {
+  it('columns: 1 on a phone, 3 at 1100 and 1280, 5 at 1920 and 2560 (never more than 5, at least 3 from 1100)', () => {
     expect(gamesGridColumns(390)).toBe(1)
+    expect(gamesGridColumns(1600)).toBe(4)
     expect(gamesGridColumns(1100)).toBe(3)
     expect(gamesGridColumns(1280)).toBe(3)
     expect(gamesGridColumns(1920)).toBe(5)

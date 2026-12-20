@@ -57,7 +57,7 @@ export function useOpenSessions(): OpenSession[] {
 export function OpenSessionsStrip({ rows }: { rows: OpenSession[] }) {
   if (rows.length === 0) return null
   return (
-    <section aria-label="Join a game" data-testid="open-strip">
+    <section aria-label="Join a game" data-testid="open-strip" className="v2-open">
       <h2 style={{ margin: '0.5rem 0' }}>Join a game</h2>
       <ul className="v2-open-strip">
         {rows.map((r) => {

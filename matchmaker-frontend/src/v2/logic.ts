@@ -204,12 +204,15 @@ export function lobbyRowLabel(r: { state: string; players: { count: number; max:
 
 /** The games grid (feedback c1d71611, index.css `.v2-games-grid`): the column count the CSS gives at a viewport width.
  * The CSS is the truth; this mirrors it for tests (a test checks the numbers match the stylesheet). */
-export const GAMES_GRID = { pageMax: 1840, pagePad: 24, gap: 12, minCol: 320, maxCols: 5, twoAt: 700, gridAt: 1100 }
+// mainPad: .nexin-main's 2.5rem padding (1rem on phones, <= 640 px) around the page
+export const GAMES_GRID = { mainPad: 40, mainPadPhone: 16, phoneAt: 640, pageMax: 1840, pagePad: 24, gap: 12, minCol: 300,
+  maxCols: 5, twoAt: 700, gridAt: 1100 }
 export function gamesGridColumns(viewport: number): number {
   const g = GAMES_GRID
   if (viewport < g.twoAt) return 1
   if (viewport < g.gridAt) return 2
-  const content = Math.min(viewport, g.pageMax) - 2 * g.pagePad
+  const main = viewport - 2 * (viewport <= g.phoneAt ? g.mainPadPhone : g.mainPad)
+  const content = Math.min(main, g.pageMax) - 2 * g.pagePad
   const col = Math.max(g.minCol, (content - (g.maxCols - 1) * g.gap) / g.maxCols - 1)
   return Math.max(1, Math.floor((content + g.gap) / (col + g.gap)))
 }

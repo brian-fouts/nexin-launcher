@@ -296,9 +296,12 @@ form.v2-card { flex-direction: column; align-items: flex-start; }
    3-5 from 1100 px: columns at least 320 px and at least a fifth of the row, so never more than 5. The picture keeps its
    128 px slot (docs/art/game-listing.md, never stretched); the card's text takes the extra width. Mirrored by
    gamesGridColumns() in v2/logic.ts. */
-.v2-page.v2-games-page { max-width: 1840px; }
+/* width 100%: .nexin-main is a flex column, so without it the page shrinks to its content (verifier 20272653) */
+.v2-page.v2-games-page { max-width: 1840px; width: 100%; }
 /* "Join a game" strip (feedback 2fc052ee): one row on top, sideways scroll, so 20 sessions never push the games down */
-.v2-open-strip { list-style: none; margin: 0; padding: 0 0 0.25rem; display: flex; flex-wrap: nowrap; gap: 0.75rem;
+/* min-width 0 on the section and the row: the strip scrolls inside itself, never widens the page */
+.v2-open { min-width: 0; }
+.v2-open-strip { min-width: 0; max-width: 100%; list-style: none; margin: 0; padding: 0 0 0.25rem; display: flex; flex-wrap: nowrap; gap: 0.75rem;
   overflow-x: auto; overscroll-behavior-x: contain; }
 .v2-open-strip > .v2-open-card { flex: 0 0 300px; flex-wrap: nowrap; align-items: center; }
 .v2-open-pic { flex: 0 0 auto; display: block; width: 96px; height: 96px; box-sizing: border-box; overflow: hidden;
@@ -312,7 +315,7 @@ form.v2-card { flex-direction: column; align-items: flex-start; }
 .v2-games-grid > .v2-card { align-items: flex-start; flex-wrap: nowrap; }
 @media (min-width: 700px) { .v2-games-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1100px) {
-  .v2-games-grid { grid-template-columns: repeat(auto-fill, minmax(max(320px, calc((100% - 4 * 0.75rem) / 5 - 1px)), 1fr)); }
+  .v2-games-grid { grid-template-columns: repeat(auto-fill, minmax(max(300px, calc((100% - 4 * 0.75rem) / 5 - 1px)), 1fr)); }
 }
 .v2-title { color: #fff; font-weight: 700; font-size: 1.1rem; text-decoration: none; }
 .v2-title:hover { color: #E8000E; }
