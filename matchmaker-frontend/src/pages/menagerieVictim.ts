@@ -205,6 +205,9 @@ export function precompile(renderer: Pick<THREE.WebGLRenderer, 'compileAsync'>, 
   try { return renderer.compileAsync(obj, camera, scene).catch(() => undefined) } finally { for (const o of hidden) o.visible = false }
 }
 
+/** the bodies whose bake did not fit their art: warned once each */
+const STALE = new Set<string>()
+
 export class VictimRig {
   readonly object = new THREE.Group()
   private body = new THREE.Group()
@@ -338,6 +341,10 @@ export class VictimRig {
     const t0 = performance.now()
     const bake = (FITS.victims as Record<string, FitBake | null | undefined>)[this.spec.model]
     const fit = this.spec.fitAtLoad ? fitDragPose(scene, geo, init) : bake ? fitFromBake(scene, bake, geo) : null
+    if (bake && !fit && !this.spec.fitAtLoad && !STALE.has(this.spec.model)) {
+      STALE.add(this.spec.model)
+      console.warn(`menagerieDragFit.json: the bake for ${this.spec.model} does not fit its art (re-run scripts/drag-fit.sh); its let-go and grab swap in one frame`)
+    }
     this.fitInfo = { rms: fit?.rms ?? Infinity, core: fit?.core ?? Infinity, within: fit?.within ?? 0, ms: performance.now() - t0, perBone: fit?.perBone ?? {}, baked: !this.spec.fitAtLoad && !!fit }
     this.fit = fit && fit.core <= FIT_MAX_CORE ? fit : null
     if (this.fit) this.floor = (bake && !this.spec.fitAtLoad && bakedFloor(scene, bake)) || this.floorFor(scene, this.fit, init)

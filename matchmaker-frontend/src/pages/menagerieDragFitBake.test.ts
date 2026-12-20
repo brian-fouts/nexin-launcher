@@ -3,10 +3,11 @@
 // baked fit is the fit it was baked from (the skinned test figure), and, with the art at hand (ART_DIR: a folder with
 // characters/<lying>.glb and characters/bodies/<body>.glb), the fit run on the real bodies matches the bake.
 // scripts/drag-fit.sh <art dir> re-bakes (BAKE_FIT=1) after a victim or its dragged pose is re-baked.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import FITS from './menagerieDragFit.json'
+import LOCK from '../../art.lock?raw'
 import { FANG_DRAG_VICTIMS } from './menagerieLogic'
 import { FIT_MAX_CORE, bakeOf, fitDragPose, fitFromBake, type DragFit, type FitBake } from './menagerieDragFit'
 import { VictimRig } from './menagerieVictim'
@@ -32,7 +33,27 @@ function diff(a: DragFit, b: DragFit) {
   return { turn, hips }
 }
 
+/** the sha256 art.lock lists for `file` (e.g. characters/fang-worker.glb), or null */
+function pinned(file: string): string | null {
+  const re = new RegExp(`(^|[\\s/])${file.replace(/[.]/g, '\\.')}(\\s|$)`)
+  const line = LOCK.split('\n').find((l) => re.test(l))
+  return line?.match(/\b[0-9a-f]{64}\b/)?.[0] ?? null
+}
+
 describe('the baked drag fits (menagerieDragFit.json)', () => {
+  it.skipIf(BAKE)('every bake is of the art art.lock pins (cto re-review: the man\'s came from a stale cache; live he fell back to a one-frame swap)', () => {
+    let n = 0
+    for (const k of FANG_DRAG_VICTIMS) {
+      const b = BAKES[k.lying]
+      if (!b) continue
+      n++
+      expect(b.sha256.lying, `characters/${k.lying}.glb: re-run scripts/drag-fit.sh`).toBe(pinned(`characters/${k.lying}.glb`))
+      expect(b.sha256.drag, `characters/bodies/${k.body}.glb: re-run scripts/drag-fit.sh`).toBe(pinned(`characters/bodies/${k.body}.glb`))
+    }
+    expect(n).toBeGreaterThanOrEqual(2)
+    expect(pinned('characters/no-such-model.glb')).toBe(null)
+  })
+
   it.skipIf(BAKE)('every drag victim has its entry: a fit (named bones, hips first, unit rotations, core within FIT_MAX_CORE) or none', () => {
     for (const k of FANG_DRAG_VICTIMS) {
       expect(BAKES, k.lying).toHaveProperty([k.lying])
@@ -86,6 +107,16 @@ describe('the baked drag fits (menagerieDragFit.json)', () => {
       // no bake for a body: no fit, no time spent (the swap is one frame)
       const none = new Rig(skinnedFigure().root, clips, { model: 'no-bake', height: 1.7, buttons: { ...BUTTONS, 'hide-release': 'drop' } }, bakedDrag())
       expect(none.fitRms).toBe(Infinity)
+      // a bake that no longer fits its body (re-pinned art not re-baked): no fit, and one warning per body, not per load
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        for (let i = 0; i < 2; i++) {
+          const stale = new Rig(skinnedFigure().root, clips, { model: 'test-baked', height: 1.7, buttons: { ...BUTTONS, 'hide-release': 'drop' } }, bakedDrag(1.8))
+          expect(stale.fitRms).toBe(Infinity)
+        }
+        expect(warn).toHaveBeenCalledTimes(1)
+        expect(String(warn.mock.calls[0][0])).toMatch(/test-baked.*drag-fit\.sh/)
+      } finally { warn.mockRestore() }
     } finally { delete BAKES['test-baked'] }
   })
 })
