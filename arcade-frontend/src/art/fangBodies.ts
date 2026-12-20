@@ -86,3 +86,77 @@ export function neckStain(): THREE.Mesh {
   m.name = 'fang-neck-stain'
   return m
 }
+
+/** The feeding bite (art brief 12.7, owner e0169739): a 40-tri strip on the victim's neck bone (fangBiteStain.json,
+ *  the artist's, per victim: bone-local, shaped to the fed-on pose) wearing bite_stain.png (fresh #6e0f12 at the bite
+ *  to dried #3e0a0c at the edges; alpha = the order it shows in). It grows from nothing at the bite over `growS` s of
+ *  feeding (alpha test 1 - growth: a trickle that lengthens, a stain that spreads), holds while he feeds, and once he
+ *  stops dries to #3e0a0c (wet roughness to dry) over `dryS` s. Never a pool, spray or glow. */
+export const BITE = { growS: 10, dryS: 5, wet: 0.35, dry: 0.6, fresh: '#6e0f12', dried: '#3e0a0c', map: '/art-textures/fang/bite_stain.png' } as const
+
+/** One victim's strip (fangBiteStain.json): `neck` the bone, `bite` the bite point, positions / normals rows x cols,
+ *  all in the bone's local units. */
+export type BiteEntry = { neck: string; bite: number[]; metresPerUnit: number; rows: number; cols: number; positions: number[]; normals: number[] }
+
+/** How far the stain has grown (0 nothing .. 1 full) after `fedS` s of feeding. */
+export const biteGrowth = (fedS: number) => Math.min(1, Math.max(0, fedS / BITE.growS))
+/** How dry it is (0 wet .. 1 dried) `sinceS` s after the feeding stopped. */
+export const biteDry = (sinceS: number) => Math.min(1, Math.max(0, sinceS / BITE.dryS))
+
+/** The strip's geometry: uv (col / (cols - 1), row / (rows - 1)), the image's top row at row 0 (glTF: flipY false). */
+export function biteGeometry(e: BiteEntry): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), uv: number[] = [], idx: number[] = []
+  for (let r = 0; r < e.rows; r++) for (let c = 0; c < e.cols; c++) uv.push(c / (e.cols - 1), r / (e.rows - 1))
+  for (let r = 0; r + 1 < e.rows; r++) for (let c = 0; c + 1 < e.cols; c++) {
+    const a = r * e.cols + c, b = a + 1, d = a + e.cols, f = d + 1
+    idx.push(a, d, b, b, d, f)
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(e.positions, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(e.normals, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx)
+  g.computeBoundingSphere()
+  return g
+}
+
+/** The stain's texture (sRGB, flipY false as the strip's uv expect). One per page: share it. */
+export function biteMap(loader: { load(url: string): THREE.Texture } = new THREE.TextureLoader()): THREE.Texture {
+  const t = loader.load(BITE.map)
+  t.flipY = false
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+/** The least alpha test (above 0): a full stain shows every texel with any alpha, and the program never changes (an
+ *  alpha test of exactly 0 is another program). */
+const ALPHA_MIN = 0.5 / 255
+
+/** The bite strip for `e` (a child of the victim's neck bone; hidden until fed on): its own material (each body grows
+ *  and dries its own), drying toward BITE.dried by a uniform (no recompile). */
+export function biteStain(e: BiteEntry, map: THREE.Texture | null): THREE.Mesh {
+  const dry = { value: 0 }, d = new THREE.Color(BITE.dried)
+  const m = new THREE.MeshStandardMaterial({ map, roughness: BITE.wet, metalness: 0, side: THREE.DoubleSide, alphaTest: 1 })
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uDry = dry
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uDry;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${d.r.toFixed(5)}, ${d.g.toFixed(5)}, ${d.b.toFixed(5)}), uDry);`)
+  }
+  m.customProgramCacheKey = () => 'fang-bite'
+  m.userData.dry = dry
+  const s = new THREE.Mesh(biteGeometry(e), m)
+  s.name = 'fang-bite-stain'
+  s.frustumCulled = false
+  s.visible = false
+  return s
+}
+
+/** Shows `s` grown `growth` (0..1) and dried `dry` (0..1): no allocation. Nothing shows at growth 0. */
+export function setBite(s: THREE.Mesh, growth: number, dry: number) {
+  const m = s.material as THREE.MeshStandardMaterial
+  s.visible = growth > 0
+  m.alphaTest = Math.max(ALPHA_MIN, 1 - growth)
+  m.roughness = BITE.wet + (BITE.dry - BITE.wet) * dry
+  ;(m.userData.dry as { value: number }).value = dry
+}

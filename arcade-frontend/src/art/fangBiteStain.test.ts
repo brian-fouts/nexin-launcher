@@ -1,8 +1,6 @@
 // Of Fire and Fang 12.7 (owner e0169739): the bite stain the artist hands to the code. fangBiteStain.json holds, per
 // victim, the bite point and a 3 x 11 strip on the neck (Neck bone local space, the fed-on pose); bite_stain.png is
 // the stain (RGB the two README blood colours, A the reveal order: alpha test 1 - growth). Same files in arcade.
-import { readFileSync } from 'node:fs'
-import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import STAIN from './fangBiteStain.json'
 
@@ -10,18 +8,24 @@ type Entry = { neck: string; bite: number[]; metresPerUnit: number; rows: number
 const S = STAIN as Record<string, Entry>
 const VICTIMS = ['fang-worker', 'fang-worker-girl', 'fang-soldier', 'fang-hero', 'red-deer-hind', 'red-deer']
 
+// node's fs and zlib without @types/node (the build's tsc has none): imported by a name vite leaves alone
+type Node = { readFileSync(p: URL): Uint8Array; inflateSync(b: Uint8Array): Uint8Array }
+const node = async (m: string) => (await import(/* @vite-ignore */ ['node', m].join(':'))) as Node
+
 /** The RGBA pixels of an 8-bit RGBA PNG written with filter 0 on every row (as the stain is). */
-function png(file: URL) {
-  const b = readFileSync(file)
+async function png(file: URL) {
+  const b = (await node('fs')).readFileSync(file), dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
   let at = 8, w = 0, h = 0
-  const idat: Buffer[] = []
+  const idat: Uint8Array[] = []
   while (at < b.length) {
-    const len = b.readUInt32BE(at), type = b.toString('latin1', at + 4, at + 8), d = b.subarray(at + 8, at + 8 + len)
-    if (type === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); expect([d[8], d[9]]).toEqual([8, 6]) }
+    const len = dv.getUint32(at), type = String.fromCharCode(...b.subarray(at + 4, at + 8)), d = b.subarray(at + 8, at + 8 + len)
+    if (type === 'IHDR') { w = dv.getUint32(at + 8); h = dv.getUint32(at + 12); expect([d[8], d[9]]).toEqual([8, 6]) }
     if (type === 'IDAT') idat.push(d)
     at += 12 + len
   }
-  const raw = inflateSync(Buffer.concat(idat)), px = new Uint8Array(w * h * 4)
+  const all = new Uint8Array(idat.reduce((n, x) => n + x.length, 0))
+  idat.reduce((o, x) => (all.set(x, o), o + x.length), 0)
+  const raw = (await node('zlib')).inflateSync(all), px = new Uint8Array(w * h * 4)
   for (let j = 0; j < h; j++) { expect(raw[j * (w * 4 + 1)]).toBe(0); px.set(raw.subarray(j * (w * 4 + 1) + 1, (j + 1) * (w * 4 + 1)), j * w * 4) }
   return { w, h, px }
 }
@@ -42,8 +46,8 @@ describe('fang bite stain', () => {
     }
   })
 
-  it('is in the two README blood colours only, hidden at no growth, and grows from the bite', () => {
-    const { w, h, px } = png(new URL('../../public/art-textures/fang/bite_stain.png', import.meta.url))
+  it('is in the two README blood colours only, hidden at no growth, and grows from the bite', async () => {
+    const { w, h, px } = await png(new URL('../../public/art-textures/fang/bite_stain.png', import.meta.url))
     const FRESH = [0x6e, 0x0f, 0x12], DRY = [0x3e, 0x0a, 0x0c]
     let shown = 0, first = -1
     for (let i = 0; i < w * h; i++) {
