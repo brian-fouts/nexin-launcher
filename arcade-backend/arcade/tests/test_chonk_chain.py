@@ -366,7 +366,9 @@ def test_death_and_respawn_release_the_hook():
 
 # ---- HC1 / HC2: the caps ----
 def test_walking_circles_never_crosses_the_chain_and_stays_under_the_cap():
-    """Step 18: circling over the laid chain cuts each loop as it forms (the paid-out chain never crosses itself)."""
+    """Step 18: circling over the laid chain cuts each loop as it forms (the paid-out chain never crosses itself).
+    Feedback 3100ff6d: except where the loop holds a bounce (the hook's Wall bounce stays): nothing else is left to cut,
+    and every bounce is still on the chain."""
     g = game()
     a, b = left_right(g)
     park(b)
@@ -382,7 +384,9 @@ def test_walking_circles_never_crosses_the_chain_and_stays_under_the_cap():
         k += 1
         assert len(h["walk"]) - 1 <= ch.WALK_POINTS and len(h["path"]) - 1 <= ch.BOUNCE_LIMIT
         pts = [(a.x, a.y)] + g.chain_pts(h) + [(h["x"], h["y"])]
-        assert ch.cut_loops(pts) == pts, k
+        assert ch.cut_loops(pts, h.get("bnc", ())) == pts, k
+        assert all(p in pts for p in h.get("bnc", ())), k
+    assert h.get("bnc")  # (it bounced off the Wall: the bounce stayed on the chain all the while)
 
 
 def test_a_zigzag_walk_reaches_the_paid_out_cap_and_holds_it_by_merging():

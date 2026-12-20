@@ -3311,3 +3311,23 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
 - A bot that hooks someone walks back and aside while the drag runs.
 - Chains round their bends visibly wider than before; the art director passes the recording.
 - The update notes list the five items under the deploy date.
+
+## Feedback 2026-12-20: catch at the tip, ally deny, bounces stay (built 2026-12-20)
+
+- **330f12c7 Caught chonks hang at the hook tip.** A dragged thrower's own hook that carries a catch was sent head-only
+  (`ov`), so the catch showed midway on the dragger's chain; and the client drew the catch on a separately eased tip,
+  picking the nearest hook. Now a hook with cargo always sends its own chain, the dragged row's `dr` names the hook's
+  thrower, and the client draws the catch on that hook's drawn head every frame (test_chonk_fb330f12.py,
+  chonkCatchAtTip.test.ts).
+- **c895240d Hooking a hooked ally denies them.** An ally's hook on a teammate an enemy hook carries is an
+  unconditional deny: instant death like a headshot, both hooks empty, nobody gets gold, kill or level; the HUD top
+  line says "Denied!". Bots never aim a second hook at an ally. (Replaces rule 3 SAVE.)
+- **3100ff6d Bounced hooks bend only near the hit.** Wall bounces are fixed control points: `cut_loops(pts, fixed)`
+  never cuts a loop holding one (only tangles go), `_uncross` ignores crossings whose loop holds a bounce, `_cap_path`
+  never drops one. The row's `bn` names which `b` points are bounces (runs of indices). When `_uncross` cuts a tangle
+  the row carries `ir` = `iron_s(sp)` = 2 s x HOOK_SPEED_BASE / hook speed for 0.2 s; the client pulls the drawn chain
+  onto the new one over that time without cutting the tangle in a frame, each point anchored between the bounces both
+  chains share (the chain up to the last shared bounce never moves). A sharp bend opens over 20 frames (LEAD_OPEN 900
+  u/s, was 1200). Tests: test_chonk_fb3100ff.py (bounces survive cut_loops, _cap_path and a circling thrower; the
+  shared chonkChainCutFixed.fixture.json; iron time), chonkBounceFixed.test.ts (same fixture, bn marks, reshape bounded
+  per frame and lasting ir, bounce never moves).

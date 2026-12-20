@@ -486,16 +486,22 @@ def seg_cross(ax, ay, bx, by, cx, cy, dx, dy):
     return (ax + rx * t, ay + ry * t)
 
 
-def cut_loops(pts):
+def cut_loops(pts, fixed=()):
     """Step 18 (owner 9f9e2e5c "hook chains look tangled. they should never cross over itself"): the polyline `pts`
     (thrower .. tip) with every loop cut out: walking from the thrower, a link that meets a later, non-adjacent link
     jumps straight to the farthest such meeting point. The result never crosses itself; its ends stay. Shared with
-    chonkChainPath.ts cutLoops (chonkChainCut.fixture.json: identical points)."""
+    chonkChainPath.ts cutLoops (chonkChainCut.fixture.json: identical points).
+    Feedback 3100ff6d (owner: "if my hook hits the enemy wall and comes back, the optimization should never delete that
+    bounce from the history ... the critical points will always be where the bounces happen"): a loop holding a point
+    of `fixed` (the bounces) is never cut; the nearest loop past it that holds none may be. Only tangles go."""
     out = list(pts)
     i = 0
     while i < len(out) - 1:
         (ax, ay), (bx, by) = out[i], out[i + 1]
-        for j in range(len(out) - 2, i + 1, -1):
+        top = len(out) - 2
+        if fixed:  # (cutting at j drops points i + 1 .. j: only up to the first bounce past i; nearer may be a tangle)
+            top = min(top, next((k for k in range(i + 1, len(out)) if out[k] in fixed), len(out)) - 1)
+        for j in range(top, i + 1, -1):
             x = seg_cross(ax, ay, bx, by, *out[j], *out[j + 1])
             if x is not None:
                 mid = [] if x == out[i] or x == out[j + 1] else [x]
@@ -654,6 +660,17 @@ def bend_arc(P, i, t):
 # An outgoing tip leads its bends: a bend it passed d ago is rounded at most OUT_LEAD x d (the hook flies straight into
 # what it bounces off; the arc grows behind it, ending at most at the tip), so nothing curls before the bounce.
 OUT_LEAD = 1.0
+# Feedback 3100ff6d (owner: "over the course of 2 seconds, a tangle should iron out. this is relative to the hook speed"):
+# when _uncross cuts a tangle the client pulls the drawn chain onto the new one over iron_s (2 s at the base hook speed,
+# shorter for faster hooks), never in a frame. The row says so (`ir`) for IRON_FLAG_S after the cut (snapshots may skip
+# ticks). Bounces stay (cut_loops `fixed`).
+IRON_S = 2.0
+IRON_FLAG_S = 0.2
+
+
+def iron_s(sp):
+    """Seconds the client takes to iron a tangle out of a chain whose hook flies at sp: IRON_S x base / sp."""
+    return round(IRON_S * HOOK_SPEED_BASE / max(sp, 1.0), 2)
 
 
 def free_arc(P, T):
@@ -2283,12 +2300,17 @@ class Game(BaseGame):
             return
         moved = range(n - 1) if h.pop("_merged", False) else (0, 1, n - 2)
         hit = False
+        bnc = h.get("bnc")
+        if bnc:  # 3100ff6d: nb[k] = bounces among points 0 .. k - 1; a crossing whose loop holds one is no tangle
+            nb = [0]
+            for p in pts:
+                nb.append(nb[-1] + (p in bnc))
         for a in moved:
             (ax, ay), (bx, by) = pts[a], pts[a + 1]
             lo, hi = min(ax, bx), max(ax, bx)
             lo2, hi2 = min(ay, by), max(ay, by)
             for b in range(n - 1):
-                if abs(a - b) < 2:
+                if abs(a - b) < 2 or bnc and nb[max(a, b) + 1] - nb[min(a, b) + 1]:
                     continue
                 (cx, cy), (dx, dy) = pts[b], pts[b + 1]
                 if max(cx, dx) < lo or min(cx, dx) > hi or max(cy, dy) < lo2 or min(cy, dy) > hi2:
@@ -2300,7 +2322,10 @@ class Game(BaseGame):
                 break
         if not hit:
             return
-        mid = cut_loops(pts)[1:-1] or [(o.x, o.y)]
+        mid = cut_loops(pts, h.get("bnc", ()))[1:-1] or [(o.x, o.y)]
+        if len(mid) + 2 == n and mid == pts[1:-1]:
+            return  # (3100ff6d: every crossing holds a bounce: nothing is a tangle, the chain stays as laid)
+        h["ir_t"] = self.t  # 3100ff6d: the client irons the drawn chain out over iron_s (row `ir`)
         lp = [0.0]
         for (px, py), (qx, qy) in zip(mid, mid[1:]):
             lp.append(lp[-1] + dist(px, py, qx, qy))
@@ -2710,6 +2735,7 @@ class Game(BaseGame):
                 h["nb"] = h.get("nb", 0) + 1
                 px, py = h["path"][-1]
                 h["path"].append((h["x"], h["y"]))  # HC1: bounce points are exact and never merge
+                h.setdefault("bnc", set()).add((h["x"], h["y"]))  # 3100ff6d: fixed control points (cut_loops, _cap_path)
                 h["lp"].append(h["lp"][-1] + dist(px, py, h["x"], h["y"]))
                 h["tiny"] = h.get("tiny", 0) + 1 if moved < STUCK_MOVE else 0
                 if h["tiny"] >= STUCK_BOUNCES:  # trapped (HL1): home
@@ -2912,17 +2938,23 @@ class Game(BaseGame):
         cur.dragged_by = None
         self._put_down(cur)
 
-    def _cap_path(self, P):
+    def _cap_path(self, P, fixed=()):
         """M1: at most PAIR_PTS points; past it the inner point that bends least goes (only where the shortcut crosses
-        no Wall; else the first inner one). Only at a pair's start."""
+        no Wall; else the first inner one). Only at a pair's start. 3100ff6d: a bounce (`fixed`) never goes; with only
+        bounces left inside, the path keeps them all."""
         P = list(P)
         while len(P) > PAIR_PTS:
-            best, j = None, 1
-            for k in range(1, len(P) - 1):
+            best, j = None, None
+            free = [k for k in range(1, len(P) - 1) if P[k] not in fixed]
+            for k in free:
                 (ax, ay), (bx, by), (cx, cy) = P[k - 1], P[k], P[k + 1]
                 dev = abs((cx - ax) * (ay - by) - (ax - bx) * (cy - ay)) / (dist(ax, ay, cx, cy) or 1.0)
                 if (best is None or dev < best) and first_wall(ax, ay, cx, cy, self._wrects) is None:
                     best, j = dev, k
+            if j is None:
+                if not free:
+                    break
+                j = free[0]
             del P[j]
         return P
 
@@ -2939,7 +2971,7 @@ class Game(BaseGame):
         P = dedupe([(a.x, a.y)] + ([] if h1.get("st") else self.chain_pts(h1)) + [(b.x, b.y)])
         if len(P) < 2:
             P = [(a.x, a.y), (b.x, b.y)]
-        P = self._cap_path(P)
+        P = self._cap_path(P, h1.get("bnc", ()))
         L = [0.0]
         for (px, py), (qx, qy) in zip(P, P[1:]):
             L.append(L[-1] + dist(px, py, qx, qy))
@@ -3961,7 +3993,9 @@ class Game(BaseGame):
             walk = h.get("walk") or [(o.x, o.y)]  # (hw: as _hand, on the rounded points the client gets)
             hw = len(pts) > 2 and self._hand(h, o) and (len(walk) >= 2 or pts[0] != (round(walk[0][0]), round(walk[0][1])))
             hw = hw and o.dragged_by is None  # (a dragged thrower's row chain starts past its throw point: row_chain)
-            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {}, hw, self.rides_dragger(h, o, pts))
+            bnc = {(round(x), round(y)) for x, y in h.get("bnc", ())}  # 3100ff6d: the bounces still on the chain
+            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {}, hw, self.rides_dragger(h, o, pts),
+                            [p for p in pts[1:-1] if p in bnc])
         if me is not None and o.team != me.team:
             key = (me.team, me.alive)
             if key not in c[3]:
@@ -3973,6 +4007,19 @@ class Game(BaseGame):
                 row["bg"] = bg
         elif c[2]:
             row["b"] = c[2]
+        if c[6] and (rb := row.get("b")):  # 3100ff6d: which of the row's b points are bounces (fixed points the client
+            fixed = set(c[6])  # never cuts), as runs [first, count, ...] of b point indices (mostly one run: compact)
+            bn = []
+            for k in range(len(rb) // 2):
+                if (rb[2 * k], rb[2 * k + 1]) in fixed:
+                    if bn and bn[-2] + bn[-1] == k:
+                        bn[-1] += 1
+                    else:
+                        bn += [k, 1]
+            if bn:
+                row["bn"] = bn
+        if self.t - h.get("ir_t", -99.0) <= IRON_FLAG_S:
+            row["ir"] = iron_s(h["sp"])  # 3100ff6d: the server cut a tangle: the client irons it out over this (s)
         if c[5]:
             row["ov"] = 1  # e35ee13e art review: its chain lies on its dragger's chain: the client draws the head only
         rb = row.get("b")
