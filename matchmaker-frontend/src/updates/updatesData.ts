@@ -228,7 +228,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: ['Softer maze edges', 'Hear only what is near you'],
+    next: ['Softer maze edges', 'Hear only what is near you', 'Pleasant checkpoint sound', 'Death sound gone everywhere'],
     new: [
       { date: '2026-12-20', items: ['Fuller checkpoint, revive and treasure sounds', 'Archers stand still between shots', 'Arrows thud into the ground'] },
       { date: '2026-12-19', items: ['Deeper teleport sound'] },
