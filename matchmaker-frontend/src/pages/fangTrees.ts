@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { FAR_LOD_M, type TreeKind } from './fangLogic'
 import { TexCache, cardNormals, foliageMaterial, photoMaterial } from './fangMaterials'
-import { Fades, TREE_KEEP_M, TREE_PIECES, capsuleHits, cutawayMaterial, type Cyl } from './fangCutaway'
+import { CUT_HOLD_M, CUT_R_M, Fades, TREE_KEEP_M, TREE_PIECES, capsuleHits, cutawayMaterial, holdR, type Cyl } from './fangCutaway'
 
 function rand(seed: number) {
   let s = seed >>> 0 || 1
@@ -430,13 +430,13 @@ export class Forest {
         const isFar = t.far || (cam ? Math.hypot(cam.x - t.x, cam.z - t.z) > FAR_LOD_M : false)
         // far trees stand beyond the camera's reach (FAR_LOD_M from it): never between it and the hero
         const hull = !isFar && cam && focus ? pieceCyl(set.hull, t) : null
-        const near = !!hull && capsuleHits(hull, focus!, cam!)
+        const near = !!hull && capsuleHits(hull, focus!, cam!, CUT_R_M + CUT_HOLD_M) // grown: a held piece is retested
         if (near || set.active.has(i)) {
           let hid = 0, still = true
           set.pieces.forEach((pc, j) => {
             const c = near ? pieceCyl(pc, t) : null
             const k = i * TREE_PIECES + j
-            set.fades.aim(k, !!c && capsuleHits(c, focus!, cam!))
+            set.fades.aim(k, !!c && capsuleHits(c, focus!, cam!, holdR(set.fades.hidden(k)))) // hysteresis: no dither left at rest
             if (set.fades.hidden(k)) hid++
             if (!set.fades.solid(k)) still = false
           })
