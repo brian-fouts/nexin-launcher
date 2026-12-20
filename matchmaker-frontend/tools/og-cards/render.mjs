@@ -2,7 +2,9 @@
 // Renders the per-game link preview cards (feedback a454b089, docs/feedback-2026-12-19-b.md step 5, sharing-links.md
 // S7 as amended): public/og/<slug>.png, 1200x630, <= 300 KB, one per catalog game (src/v2/listingArt.ts LISTING).
 // The card: the launcher card colour (#080808 = rgba(255,255,255,0.03) on the black page) with the game's listing
-// picture at its native 256 px (never upscaled, 4 px radius + the card's 1 px border) and the game name in white.
+// picture drawn at 520 px (the 256 px file scaled up on purpose: Discord shows the card ~400 px wide, so the picture
+// lands at ~170 px, near its launcher size; at 256 it was ~85 px and unrecognisable) and the game name in white.
+// Chrome's screenshot is re-encoded losslessly (pngopt.mjs: RGB, best filter per row, level 9) to stay <= 300 KB.
 // Lettering: Cinzel Black (docs/art/game-listing.md captions) when OG_FONT names Cinzel-Black.ttf (read in place,
 // SIL OFL 1.1, baked into pixels), else the launcher's own bold sans title lettering.
 // Headless Chrome, muted, via scripts/harness.sh (temp profile cleaned up). Run once after a listing picture or
@@ -13,6 +15,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { decode, encode } from './pngopt.mjs'
 
 const MM = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -39,17 +42,18 @@ for (const g of games) {
   const family = FONT ? 'OgName' : "'Helvetica Neue', Helvetica, Arial, sans-serif"
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${face}
 html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #080808; }
-.card { position: absolute; inset: 0; display: flex; align-items: center; gap: 72px; padding: 0 96px; }
-.pic { flex: 0 0 auto; width: 256px; height: 256px; border: 1px solid rgba(255,255,255,0.12); border-radius: 4px;
-  overflow: hidden; box-sizing: content-box; }
-.pic img { display: block; width: 256px; height: 256px; }
-.name { color: #fff; font-family: ${family}; font-weight: ${FONT ? 900 : 700}; font-size: ${g.name.length > 14 ? 80 : 96}px;
-  line-height: 1.05; letter-spacing: ${FONT ? '0.02em' : '-0.01em'}; ${FONT ? 'text-transform: uppercase;' : ''} }
-.by { margin-top: 28px; display: flex; align-items: center; gap: 16px; color: rgba(255,255,255,0.55);
-  font: 600 36px 'Helvetica Neue', Helvetica, Arial, sans-serif; }
-.logo { width: 44px; height: 44px; }
-</style></head><body><div class="card"><div class="pic"><img src="${pic}" width="256" height="256"></div>
-<div><div class="name">${esc(g.name)}</div><div class="by"><img class="logo" src="${pathToFileURL(join(MM, 'public/favicon.svg')).href}">on Nexin</div></div>
+.card { position: absolute; inset: 0; display: flex; align-items: center; gap: 56px; padding: 0 56px; }
+.pic { flex: 0 0 auto; width: 520px; height: 520px; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px;
+  overflow: hidden; box-sizing: border-box; }
+.pic img { display: block; width: 100%; height: 100%; image-rendering: auto; }
+.text { flex: 0 1 560px; min-width: 0; }
+.name { color: #fff; font-family: ${family}; font-weight: ${FONT ? 900 : 700}; font-size: ${g.name.length > 12 ? 72 : 88}px;
+  line-height: 1.05; overflow-wrap: normal; word-break: normal; hyphens: none; letter-spacing: ${FONT ? '0.02em' : '-0.01em'}; ${FONT ? 'text-transform: uppercase;' : ''} }
+.by { margin-top: 28px; display: flex; align-items: center; gap: 16px; color: rgba(255,255,255,0.7);
+  font: 600 40px 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.logo { width: 48px; height: 48px; }
+</style></head><body><div class="card"><div class="pic"><img src="${pic}" width="520" height="520"></div>
+<div class="text"><div class="name">${esc(g.name)}</div><div class="by"><img class="logo" src="${pathToFileURL(join(MM, 'public/favicon.svg')).href}">on Nexin</div></div>
 </div></body></html>`
   const page = join(tmp, `${slug}.html`)
   writeFileSync(page, html)
@@ -61,6 +65,18 @@ html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; backgrou
     '--virtual-time-budget=3000', `--screenshot=${out}`, pathToFileURL(page).href], { stdio: 'ignore' })
   } catch { /* checked below */ }
   if (!existsSync(out)) throw new Error(`${slug}: Chrome wrote no screenshot`)
+  // over 300 KB (a busy picture): round the picture area's channels to steps of 2, 4, ... until it fits (text untouched)
+  const shot = decode(readFileSync(out))
+  for (let step = 1; ; step *= 2) {
+    const px = { ...shot, rgb: Buffer.from(shot.rgb) }
+    if (step > 1) for (let y = 55; y < 575; y++) for (let x = 56; x < 576; x++) for (let k = 0; k < 3; k++) {
+      const i = (y * px.w + x) * 3 + k
+      px.rgb[i] = Math.min(255, Math.round(px.rgb[i] / step) * step)
+    }
+    const bytes = encode(px)
+    writeFileSync(out, bytes)
+    if (bytes.length <= 300 * 1024 || step >= 16) { if (step > 1) console.log(`${slug}: picture rounded to steps of ${step}`); break }
+  }
   const png = readFileSync(out)
   const w = png.readUInt32BE(16), h = png.readUInt32BE(20), kb = Math.round(statSync(out).size / 1024)
   console.log(`${out}  ${w}x${h}  ${kb} KB`)
