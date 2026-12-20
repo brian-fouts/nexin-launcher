@@ -75,7 +75,7 @@ export const UPDATES: Record<string, Updates> = {
   'Of Fire and Fang': {
     next: ['Earth-tone villagers; closer camera', 'Night lighting and sounds; vampires feint, siege', 'Natural motion, wolf polish; crimson hero cloak', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire bite, claws, drag; bear paws hang'],
     new: [
-      { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Walk slides round rocks and corners', 'A loon calls in the woods by day'] },
+      { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Walk slides round rocks and corners', 'Loon calls in the woods by day'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
       { date: '2026-12-18', items: ['Beast allies, nest raids, smarter bots', 'End-of-match recap; balanced fights', 'Vampires hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
       { date: '2026-12-17', items: ['Shadows and darkness hide vampires', 'Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food', 'Real villagers, soldiers and Build icons', 'New look: walls, towers, gates, bushes'] },
