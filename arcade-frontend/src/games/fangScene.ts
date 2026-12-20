@@ -318,7 +318,7 @@ export class FangScene {
   drags: readonly number[][] = [];
   /** F6: the dragged bodies (the victims' drag poses at the vampires' hands; G1-G6) */
   readonly drag = new DragView(ground, (url) => new GLTFLoader().loadAsync(url).then((g) => g.scene),
-    (o) => this.renderer.compileAsync(o, this.camera, this.scene));
+    (o) => this.renderer.compileAsync(o, this.camera, this.scene), () => this.biteTex());
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

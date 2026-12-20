@@ -5,10 +5,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import {
-  DRAG, DRAG_CAP, DragView, dragClip, dragId, dragMatrix, dragPose, easeAngle, feetYaw, handAnchor, handBones, lieOffset, solvePitch,
+  DRAG, DRAG_CAP, DRAG_MODEL, DragView, dragClip, dragStainGeometry, dragId, dragMatrix, dragPose, easeAngle, feetYaw, handAnchor, handBones, lieOffset, solvePitch,
   stepLift, yawOfDir, type DragId,
 } from "./fangDrag";
 import { CLIP_FALLBACK, KIND, ONE_SHOT, STATE, clipOrFallback } from "./fangLogic";
+import BITES from "../art/fangBiteStain.json";
+import DRAG_BITE from "../art/fangDragBite.json";
 
 const RAD = Math.PI / 180;
 
@@ -193,6 +195,47 @@ describe("F6 drag: the body at the hands", () => {
     v.begin(units, [], 1 / 60); v.begin(units, [], 1); v.draw(units, 1 / 60, () => false); // let go: nothing in hand
     expect(drained.visible).toBe(false);
     expect(DRAG_CAP).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("12.7: a drained body keeps its bite stain in the hands (one small instanced strip per pose)", () => {
+  it("the human poses have the strip (fangDragBite.json: the neck in the pose, from the Menagerie fit); the deer none", () => {
+    for (const id of ["worker", "girl", "soldier", "hero"] as DragId[]) {
+      const g = dragStainGeometry(id)!;
+      expect(g, id).not.toBeNull();
+      expect(g.getIndex()!.count / 3).toBeLessThanOrEqual(40);
+      g.computeBoundingBox();
+      const c = g.boundingBox!.getCenter(new THREE.Vector3()), size = g.boundingBox!.getSize(new THREE.Vector3());
+      expect(c.length(), id).toBeLessThan(0.6); // at the neck, a hand-span or so from the grip
+      expect(Math.max(size.x, size.y, size.z), id).toBeLessThan(0.4); // the 8 x 28 cm strip at world size
+      expect(Object.keys(BITES)).toContain(DRAG_MODEL[id]);
+    }
+    expect(dragStainGeometry("hind")).toBeNull();
+    expect(dragStainGeometry("stag")).toBeNull();
+    expect(Object.keys(DRAG_BITE.poses).sort()).toEqual(["girl", "hero", "soldier", "worker"]);
+  });
+  it("drawn with each drained body (same matrix), full and dried; never on a fresh one; hidden at the let-go", () => {
+    const v = view(), units = [row(1, KIND.vampire, 0, 0, 0, STATE.dragging), row(2, KIND.villager, 0.9, 0, 180, STATE.drained),
+      row(3, KIND.vampire, 5, 0, 0, STATE.dragging), row(4, KIND.soldier, 5.9, 0, 180, STATE.dead)];
+    v.begin(units, [[1, 2, 10], [3, 4, 10]], 1 / 60); v.vampire(units[0], 1 / 60); v.vampire(units[2], 1 / 60);
+    v.draw(units, 1 / 60, () => false);
+    const kids = v.group.children as THREE.InstancedMesh[];
+    const stains = kids.filter((m) => m.name === "fang-drag-stain");
+    expect(stains.length).toBe(4); // worker, girl, soldier, hero
+    const shown = stains.filter((m) => m.visible);
+    expect(shown.length).toBe(1);
+    expect(shown[0].count).toBe(1); // the drained worker only: the fresh soldier has none
+    const drained = kids[kids.indexOf(shown[0]) - 1]; // its pose's drained instances, made just before it
+    expect(drained.count).toBe(1);
+    const a = new THREE.Matrix4(), b = new THREE.Matrix4();
+    shown[0].getMatrixAt(0, a); drained.getMatrixAt(0, b);
+    expect(a.equals(b)).toBe(true);
+    const m = shown[0].material as THREE.MeshStandardMaterial;
+    expect(m.alphaTest).toBeLessThan(1 / 255); // full
+    expect((m.userData.dry as { value: number }).value).toBe(1); // dried
+    expect(shown[0].castShadow).toBe(false);
+    v.begin(units, [], 1 / 60); v.begin(units, [], 1); v.draw(units, 1 / 60, () => false);
+    expect(shown[0].visible).toBe(false);
   });
 });
 
