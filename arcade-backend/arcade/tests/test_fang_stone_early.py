@@ -113,3 +113,9 @@ def test_short_of_stone_names_the_quarry_to_that_player_only():
     assert g._short("wood") == "Not enough wood" and g._short("wood").code == "short"
     g.res["stone"] = 0
     assert g._short("wood and stone").code == "short_stone"
+
+
+def test_the_static_carries_the_quarry_place_for_the_greyed_build_tiles():  # verifier item 9
+    g = game()
+    place, s = g.static("h0")["quarry"]
+    assert (place, s) == g.quarry_place() and place.endswith(" of the village") and s > 0

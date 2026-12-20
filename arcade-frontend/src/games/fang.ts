@@ -146,7 +146,7 @@ export default function fang(c: GameCtx): GameClient {
     if (w) { c.send({ t: "arm", w }); return; }
     const items = buildItems(st, village);
     const what = tileAction(k, items, KINDS);
-    if (what === "none") { const t = tileRefusal(k, items); if (t) say(t); return; } // step 7: a greyed tile says why
+    if (what === "none") { const t = tileRefusal(k, items, st?.quarry); if (t) say(t); return; } // step 7: a greyed tile says why
     if (k === "settler") { c.send({ t: "settler" }); return; }
     if (k === "upgrade") {
       const b = hero && nearest(rows.filter((r) => r.stage >= 3 && !r.stone), hero.x, hero.y, ["wall", "gate"], st?.command_r ?? 25);
@@ -365,6 +365,7 @@ export default function fang(c: GameCtx): GameClient {
   (window as any).__fangShadowProbe = (n?: number, mode?: "pairs" | "seq") => scene.shadowProbe(n, mode); // B1/SH9: the shadow pass alone
   (window as any).__fangDrag = () => scene.drag.probe(); // F6: the drags in hand (review harness)
   (window as any).__fangModels = () => scene.modelStates(); // WC3: the models' load states (bench harness)
+  (window as any).__fangTex = () => scene.texState(); // art 20: { asked, pending } texture files (bench waits for 0)
   (window as any).__fangLogAnim = (uid: number) => { (window as any).__fangAnimLog = scene.logAnim(uid); }; // AS6: one unit's FSM a frame
   (window as any).__fangScreen = (x: number, y: number, up = 0) => { // pool bench: map -> page px (the screenshot's)
     const [sx, sy] = scene.screenOf(x, y, viewW, viewH, up), b = c.g2.canvas.getBoundingClientRect();

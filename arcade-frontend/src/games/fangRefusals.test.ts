@@ -54,6 +54,13 @@ describe("step 7: every refusal says why in the HUD hint slot", () => {
     expect(tileAction("tower", items, ["wall", "tower"])).toBe("none");
     const t = tileRefusal("tower", items)!;
     expect(t).toBe("Not enough wood (26 more) and stone (8 more)");
+    // verifier item 9: short of stone, the static's quarry place and walk time, worded as the server's refusal
+    const shape = /^Not enough (.+): the quarry is (.+), about (\d+) s away$/;
+    expect((refusals as Record<string, string>).short_stone).toMatch(shape); // the server's line (fixture) has this shape
+    expect(tileRefusal("tower", buildItems({ ...st, cost: { tower: { stone: 10 } } }, poor), ["east of the village", 14]))
+      .toBe("Not enough stone (8 more): the quarry is east of the village, about 14 s away");
+    expect(tileRefusal("tower", items, ["east of the village", 14])).toBe("Not enough wood (26 more) and stone (8 more): the quarry is east of the village, about 14 s away");
+    expect(tileRefusal("wall", buildItems(st, villageOf([0, 0, 0, 0, 8, 20, 0, 0, 0])), ["east of the village", 14])).toBe("Not enough wood (10 more)"); // no stone short: no quarry
     ui.hint(buildHint(t, null, null));
     expect(hint().textContent).toBe(t);
     expect(within(hint(), "hud-bottom")).toBe(true);

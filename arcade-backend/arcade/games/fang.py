@@ -1236,6 +1236,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
                 "arms": {k: w["cost"] for k, w in fang_village.WEAPONS.items()},  # N17: the Arm row's prices
                 "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
                 "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {}),  # N15: wing tiles shown
+                "quarry": self.quarry_place(),  # audit 10 / verifier 9: a greyed tile short of stone names the quarry
                 # first 10 minutes H8: the planned ring's segments (walls + gate), the "<k> of <n> walls" tip
                 **({"ring_n": len(self.bot_ring()["items"])} if self.started else {})}
 
