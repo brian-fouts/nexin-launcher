@@ -1,10 +1,10 @@
 // Chonk Sticks feedback 2026-12-19 step 18 (owner 9f9e2e5c "hook chains look tangled. they should never cross over
 // itself. it needs to arc with a spline"; docs/arcade/chonk-sticks.md, CTO CK4): loops cut (the server's
-// cut_loops, same points), then the smooth curve, which never crosses itself and stays within one hook radius of the
-// cut path; links evenly spaced, alternating 90 deg, none stretched, none through each other.
+// cut_loops, same points), then the smooth curve, which never crosses itself and (step 14) stays within SMOOTH_GAP of
+// the cut path; links evenly spaced, alternating 90 deg, none stretched, none through each other.
 import { describe, expect, it } from "vitest";
 import { CHAIN_PITCH } from "./chonkChain";
-import { CHAIN_ROUND_PTS, ChainPath, EYE_STEPS, cutLoops, segProper } from "./chonkChainPath";
+import { CHAIN_ROUND_PTS, ChainPath, EYE_STEPS, SMOOTH_GAP, SMOOTH_R, cutLoops, segProper } from "./chonkChainPath";
 import { HookMotion } from "./chonkHookMotion";
 import fixture from "./chonkChainCut.fixture.json";
 
@@ -90,12 +90,14 @@ describe("step 18 (CK4): 600 random bent paths", () => {
     }
     expect(tangled).toBeGreaterThan(300);
   });
-  it("it stays within one hook radius of the cut path (what the server cuts Walls along)", () => {
-    for (const p of CASES) for (const hr of [18, 43]) {
-      const c = build(p, hr), e = emitted(c, p);
+  it("step 14: it stays within SMOOTH_GAP of the cut path (each arc's middle at most that far inside its corner)", () => {
+    for (const p of CASES) {
+      const c = build(p), e = emitted(c, p);
+      let capped = false; // (over the CHAIN_ROUND_PTS cap a bend may be one chord, under its reach off its links)
+      for (let i = 1; i < c.n - 1; i++) capped = capped || c.got[i] < c.want[i];
       for (let k = 0; k + 1 < e.length >> 1; k++) for (let f = 0; f <= 4; f++) {
         const x = e[2 * k] + ((e[2 * k + 2] - e[2 * k]) * f) / 4, y = e[2 * k + 1] + ((e[2 * k + 3] - e[2 * k + 1]) * f) / 4;
-        expect(gap(c.pts, c.n, x, y)).toBeLessThanOrEqual(hr + 0.01);
+        expect(gap(c.pts, c.n, x, y)).toBeLessThanOrEqual(capped ? SMOOTH_R : SMOOTH_GAP + 0.01);
       }
     }
   });
@@ -168,10 +170,10 @@ function linkAngles(c: ChainPath, p: number[]): number[] {
 const turn = (a: number, b: number) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 
 describe("step 18 fix round 1: loop cuts follow the chord, never bulging out past a corner", () => {
-  it("600 random paths: every walk corner's curve lies inside its corner (between its two links)", () => {
+  it("600 random paths: every bend's curve lies inside its corner (between its two links)", () => {
     for (const p of CASES) for (const hr of [18, 43]) expect(outsideCorners(build(p, hr)), `${p} hr ${hr}`).toEqual([]);
   });
-  it("a tangled loop (the review's cases 02, 03): the drawn chain stays within one hook radius of the path the server sent", () => {
+  it("a tangled loop (the review's cases 02, 03): the drawn chain stays within SMOOTH_GAP of the path the server sent", () => {
     const loops = [
       [250, 350, 500, 350, 750, 350, 750, 130, 500, 130, 500, 570, 900, 570, 1250, 350], // 02: out round a box, back across
       [850, 350, 1050, 350, 1150, 430, 1130, 545, 1000, 605, 870, 570, 810, 470, 860, 330, 1300, 370], // 03: walked round in a ring
@@ -180,7 +182,7 @@ describe("step 18 fix round 1: loop cuts follow the chord, never bulging out pas
       const c = build(p, hr), e = emitted(c, p), P = new Float64Array(p);
       for (let k = 0; k + 1 < e.length >> 1; k++) for (let f = 0; f <= 4; f++) {
         const x = e[2 * k] + ((e[2 * k + 2] - e[2 * k]) * f) / 4, y = e[2 * k + 1] + ((e[2 * k + 3] - e[2 * k + 1]) * f) / 4;
-        expect(gap(P, p.length >> 1, x, y), `${p} hr ${hr}`).toBeLessThanOrEqual(hr + 0.01);
+        expect(gap(P, p.length >> 1, x, y), `${p} hr ${hr}`).toBeLessThanOrEqual(SMOOTH_GAP + 0.01);
       }
       expect(outsideCorners(c)).toEqual([]);
     }
@@ -199,7 +201,7 @@ describe("step 18 fix round 1: a U-turn (two bends a short link apart) is one sm
       // line: every point of the U within 0.5 u of one half circle round (bend - 19.6, middle), no kink
       const cx = ux - sx * 19.6;
       for (const [x, y] of pts) if ((x - cx) * sx >= 0) expect(Math.abs(Math.hypot(x - cx, y - uy) - 19.8), `${x},${y}`).toBeLessThanOrEqual(0.5);
-      expect(pts.length).toBeGreaterThanOrEqual(2 * 8);
+      expect(pts.length).toBeGreaterThanOrEqual(2 * 6); // (step 14: 90 deg in 15 deg pieces, each bend)
     }
   });
   it("the links round it turn one way, by even steps (no link tipped at an odd angle)", () => {

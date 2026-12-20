@@ -225,6 +225,20 @@ def test_bleed_comes_from_the_chain_left_at_the_catch_whatever_happens_after(how
     assert h["bled"] == pytest.approx(bleed) and b.hp == after_catch
 
 
+def test_a_shielded_catch_takes_no_damage_not_even_the_bleed():
+    """CTO hardening (step 14): the bleed bypasses _damage, so _catch checks the spawn shield itself: a shielded
+    chonk caught with the Bloodletter takes 0 (hook, chomp and bleed) and the one chomp number is 0."""
+    g, a, b = duel(bloodletter=True)
+    b.shield = 2.0
+    h = {"o": a.pid, "left": 2000.0, "cargo": None, "x": b.x, "y": b.y}
+    hp = b.hp
+    g.fx.clear()
+    g._catch(h, a, b)
+    nums = [e for e in g.fx if e["k"] == "chomp"]
+    assert b.hp == hp and b.alive
+    assert len(nums) == 1 and nums[0]["n"] == 0
+
+
 def test_backhook_catch_chomps_and_bleeds_at_the_catch_without_hook_damage():
     g, a, b = duel(bloodletter=True, backhook=True)
     b.x, b.y = 30, 40  # out of the way: the throw flies empty

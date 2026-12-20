@@ -2954,3 +2954,90 @@ the denied player's HUD log gets "Denied by <by>: an enemy had just hit you and 
 gold for you." Backhook shop line: "Your empty hook grabs the first chonk on its way back: an enemy is
 chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead." Watch item
 for the owner: the deny is automatic; if it reads wrong in play, narrow it (e.g. HP <= 20) rather than add a button.
+
+### Step 14: chain smoother, no right angles (f4232132, built 2026-12-20)
+
+Owner: "still allowing right angles and the hooks should smooth out more". Every bend of the chain (bounce, walk bend,
+loop cut) is now one circular arc tangent to both links, the same rule on server and client (`chonk.py smooth_chain`,
+`chonkChainPath.ts smoothChain`/`ChainPath.round`; shared fixture `chonkChainSmooth.fixture.json`, equal to 1e-6):
+- reach along each link `t = min(SMOOTH_R 120 x w, SMOOTH_GAP 60 x (1 + c) / (w c), link share, 0.49 x distance to
+  every other link)`, w = tan(turn / 2), c = cos(turn / 2); a link between two bends is split in the ratio of their w
+  (equal radii), an end link goes wholly to its bend. A 90 deg bend between long links: radius 120 (13 pitches), its
+  middle 50 u inside the corner. Kinks <= 10 deg and folds >= 178 deg stay as they are.
+- drawn in pieces of <= 15 deg; at most 64 added points per chain (every bend a chord first, then full pieces, bends
+  nearest the tip and the thrower first).
+- the server smooths only when a returning tip reaches a bend (`_bend_ahead`): it freezes that arc (`h["arc"]`) and
+  runs/drags round it; outgoing hooks are never smoothed. While the tip is on an arc the view sends that bend's corner
+  as the corner of the arc left (no extra payload), so the client draws the same arc. Enemy Walls cut the smoothed
+  chain (`_cut_chains`), so a Wall cuts where the chain is drawn.
+- Limitation: "<= 30 deg between neighbouring links" holds wherever the links leave room for radius 18 (2 pitches);
+  bends sharper than ~150 deg (the SMOOTH_GAP cap) or with very short legs get the widest arc that fits.
+
+#### Step 14 art review round 1 (2026-12-20)
+
+The art director failed the first recording on six points:
+- **Hook head vs. chain (kink at the ring).** The head now lies along the drawn chain's chord over the head's own
+  length behind the tip (`HookTrack.heading`). So it pivots with the chain through a bend or bounce instead of pointing
+  along the travel. Its turn is still capped at TURN_MAX a frame. The last HEAD_JOIN 27 u (3 links) of chain run on a
+  cubic, tangent to the chain and to the shank, into the eye (`ChainPath.emit`). So the chain always comes into the
+  ring along the shank: no kink.
+  The head is also seated on the chain (`HookTrack.seat`). Its eye sits on the drawn chain, the eye's reach behind the
+  tip, and the head is drawn from there (row hx, hy). Before, the eye was placed relative to the tip. It sat 10 hook
+  units to one side of the chain line, so the chain had to jog sideways into it, even on a straight throw. The
+  server's tip (row x, y) is still the hitbox and what a dragged chonk rides. The two are at most a few u apart.
+- **The thrower's hand.** Walking off the throw line, the hand's link is short, and the bend at its far end used to
+  turn within that link. Now, when the hand's link is shorter than the bend's reach, the arc runs from the hand itself
+  onto the way out (`free_arc` / `freeArc`). It is as wide as the bend's other limits allow, never tighter than that
+  reach, and it moves smoothly as the hand walks. The returning tip runs the same arc home (`_bend_ahead`).
+- **Curl before a bounce.** An outgoing tip leads its bends. A bend it passed d ago is rounded at most OUT_LEAD
+  (1.0) x d (`smooth_chain(out=True)`, `ChainPath.leadTo` per frame). So the hook flies straight into what it bounces
+  off, and the corner rounds only behind it. Enemy Walls cut outgoing chains on the same led arcs. A returning tip gets
+  the full arcs; the switch is eased by the reshape.
+- **Shared fixture.** It now holds 240 paths, including hand arcs and outgoing tips.
+- **Recording** (`scripts/chonk-chain-review`): four scenarios.
+  - wall: a bounce off a Wall block's face, with a walk off the throw line.
+  - cut: an enemy Wall dropped across a drag, with the server's cut point ringed.
+  - down: a throw off the bottom edge.
+  - left: the right bank's thrower going round a Wall's side.
+- **Camera.** Chonk has no follow camera: the map is always fitted whole (chonkFit). So the recording uses that camera
+  at devicePixelRatio 2 (as on a Retina screen), plus a 4x close-up of each frame around the hook head (the real
+  render, magnified).
+
+
+#### Step 14 art review round 2 (2026-12-20)
+
+Everything passed except two points in the cut clip:
+- **Hand arc on a walk-back (f13-f24).** The thrower walked 92 u back up beside its own laid line. The chain went down
+  to the old throw point and U-turned on a ~30 u radius, a J under the thrower. SMOOTH_GAP (an arc's middle at most
+  60 u inside its corner) is there to keep a bounce's U near its Wall, but it capped the hand's bend too. Now a bend
+  at a hand point (one the thrower walked or threw from, not a bounce) has no SMOOTH_GAP. So the chain leaves the hand
+  on a wide free arc into the laid line (here radius about 345 u) and never goes round the old throw point. The server
+  knows which it is (`Game._hand`: a thrower still on its throw spot with nothing paid out has a bounce first). The
+  view sends it as row `hw` = 1, and the client's `ChainPath.set(..., hand)` uses it. The shared fixture
+  (`smooth_chain(pts, out, hand)` = `smoothChain(..., go, hand)`) now has 400 paths, including 40 walked back beside
+  their line.
+- **Wall-cut reshape (f24-f25).** The drag's S-curve snapped straight in one 1/15 s capture. The fixes:
+  - RESHAPE_S is now 0.3 s (it was 0.15 s).
+  - A cut coming while another reshape ran (the bounce's arc had moved a tick earlier) inherited that reshape's end.
+    Now the clock restarts when the server's chain itself changed shape (`HookTrack.moved`).
+  - A running reshape goes on even when the new chain is within RESHAPE_MIN (before, it ended at once).
+  - While the chain reshapes, the head turns evenly from its angle at the start to the new chain's heading over
+    RESHAPE_S. The blended chain's own end is too uneven to steer by.
+  - The drawn head moves at most HEAD_SLIDE (5 u a frame, 20 u a capture) more than its tip.
+- **Recorded cut** (`chonkCutDrag.fixture.json`, the server's own snapshots, tested in `chonkCutReshape.test.ts`):
+  after the cut the head turns at most 16 deg per capture and moves at most 20 u past its tip's own motion. The
+  empty hook comes home at about 600 u/s, 40 u a capture, which is the server's speed, not a jump.
+#### Step 14 CTO review fixes (2026-12-20)
+
+- An enemy's row now carries `hw` too while it sees the thrower's link and the hand point (not cut at link 0), so the
+  player placing a Wall draws the chain `_cut_chains` cuts.
+- Server smoothing no longer grows with the square of the chain: `link_boxes` files the links in a 64 u grid for the
+  clearance scan (exact: the same reach as scanning every link), and only the bends that get points (the 64-point
+  budget) are reached. `_cut_chains` skips a chain whose corner triangles miss the Wall (every arc lies in its corner's
+  triangle) and `smooth_cut` draws only the corners the Wall meets. `_retrace` builds the chain once a call.
+  Measured on the Mac (CPU): smooth_chain on 160 points ~0.5 ms; 12 hooks x 40 bends cut by one Wall ~1.5 ms.
+- Client: a plain bounce turnaround (the same server points, only the outgoing lead changes) starts no reshape any more;
+  the led arcs ease open in `ChainPath.leadTo` (LEAD_OPEN 1200 u/s). The head stays within 10 deg of the chain's chord
+  in all but 5 frames again at every speed.
+- Fixture: 20 long chains (40-80 bends, over the cap) and 40 fog cut enemy rows (bg, cut0, hw); the server's
+  `smooth_chain(hid=bg)` matches what ChainPath draws for them.

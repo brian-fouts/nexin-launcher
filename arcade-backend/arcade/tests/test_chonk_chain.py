@@ -82,23 +82,27 @@ def test_a_wall_and_fountain_bounce_is_retraced_in_reverse():
     a.x, a.y = ch.REF_X, 150
     fx, fy, fr = ch.FOUNTAIN
     h = throw(g, a, fx + 40, -fy)  # off the top edge (the fountain's mirror image), then into the fountain
-    out, back = [], []
+    out, back, off = [], [], 0.0
     for _ in range(600):
         if h not in g.hooks:
             break
         (back if h["back"] else out).append((h["x"], h["y"], h["ri"]))
+        drawn = ch.smooth_chain([(a.x, a.y)] + g.chain_pts(h) + [(h["x"], h["y"])], hand=g._hand(h, a)) if h["back"] else None
         g.step(DT)
+        if drawn and h in g.hooks:  # step 14: each tick it moves along the chain as drawn (bends on their arcs)
+            off = max(off, on_poly(h["x"], h["y"], drawn)[0])
     path = h["path"]
     tops = [p for p in path[1:] if p[1] < 1]
     founts = [p for p in path[1:] if abs(dist(p[0], p[1], fx, fy) - (fr + h["r"] + 0.5)) < 1]
     assert tops and founts and path.index(tops[0]) < path.index(founts[0]), path  # a wall, then the fountain
     assert h not in g.hooks and back, "came home"
+    assert off < 1.5  # (within an arc piece's sag of the drawn chords)
     poly = path + [(back[0][0], back[0][1])]  # the thrown path to where the tip turned
     segs = [on_poly(x, y, poly) for x, y, _ in back]
-    assert max(d for d, _ in segs) < 0.01  # every returning tick lies on the path it flew out
+    assert max(d for d, _ in segs) < ch.SMOOTH_GAP  # every returning tick on the path it flew out, bends rounded
     idx = [i for _, i in segs]
     assert idx == sorted(idx, reverse=True) and idx[0] >= path.index(founts[0]) and idx[-1] == 0  # in reverse
-    assert len(back) == pytest.approx(len(out), abs=2)  # the same way back at the same speed: the same time
+    assert 0.6 * len(out) <= len(back) <= len(out) + 2  # the same speed, round the bends (shorter than their corners)
 
 
 def test_walking_never_changes_where_the_tip_goes():
@@ -207,7 +211,8 @@ def test_a_catch_after_a_bounce_is_dragged_back_along_the_path():
             break
     assert pos, "caught"
     assert h["nb"] >= 1 and h["path"][1][1] < 1  # caught after the top-edge bounce
-    assert max(on_poly(x, y, h["path"] + [at])[0] for x, y in pos[:-1]) < 0.01  # dragged along the path, not straight
+    poly = ch.smooth_chain(h["path"] + [at])  # step 14: the path with its bends on their arcs (as drawn)
+    assert max(on_poly(x, y, poly)[0] for x, y in pos[:-1]) < 1.5  # dragged along the path, not straight
     assert len(pos) * DT <= h["tdrag"] + 2 * DT  # (step 17: at DRAG_SPEED x the hook's speed, no cap)
     assert g._spot_free(b.x, b.y, b.r)
 
