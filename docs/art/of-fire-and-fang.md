@@ -6386,8 +6386,8 @@ film in `art-work/fang/night-r2/load-film/`.
 - Call 1: `SHADE_FLOOR` (ground only, k 0.9 / exposure, moon colour, after the pools, albedo kept). Night forest
   floor 0.041 -> 0.071 on the path, 0.056 under the edge trees (k 0.8 gave 0.063 / 0.049). Sky fill unchanged; 4b
   limit stays 0.55.
-- Call 2: noon sun x1.3 (#fffaf4) and sky fill x1.4 (#bccadc, 0.63) together: lit meadow 0.48, saturation 0.28,
-  shade 0.18, ratio 2.65. The screen model stays anchored on the 4b day key (`DAY_4B`), so night and dawn targets
+- Call 2: noon sun x1.45 (#fffaf4) and sky fill x1.24 (#bccadc, 0.56) together: lit meadow 0.49, saturation 0.28,
+  shade 0.16, ratio 3.0 (sky x1.4 broke 1.4a's morning ratio >= 2.0: 1.83; now 2.05). The screen model stays anchored on the 4b day key (`DAY_4B`), so night and dawn targets
   are unchanged.
-- Roof: `ROOF_LIFT` 2.9 (albedo ~0.078). Textured noon still reads the roof (0.42) above the walls (0.27): it faces
+- Roof: `ROOF_LIFT` 2.9 (albedo ~0.078). Textured noon still reads the roof (0.43) above the walls (0.29): it faces
   the sun, and the walls face south at 45 degrees. Art director's call whether to go lower.

@@ -28,8 +28,8 @@ describe("the ground's shade floor (art 20 call 1)", () => {
 });
 
 describe("the noon key (art 20 call 2)", () => {
-  it("sun 1.3 and sky fill 0.63 (x1.3 and x1.4 together), less tinted", () => {
-    expect(LIGHT_KEYS.day.sun).toMatchObject({ color: "#fffaf4", intensity: 1.3 });
-    expect(LIGHT_KEYS.day.hemi).toMatchObject({ sky: "#bccadc", intensity: 0.63 });
+  it("sun 1.45 and sky fill 0.56 (x1.45 and x1.24 together), less tinted", () => {
+    expect(LIGHT_KEYS.day.sun).toMatchObject({ color: "#fffaf4", intensity: 1.45 });
+    expect(LIGHT_KEYS.day.hemi).toMatchObject({ sky: "#bccadc", intensity: 0.56 });
   });
 });

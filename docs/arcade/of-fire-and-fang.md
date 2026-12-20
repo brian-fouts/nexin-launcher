@@ -4984,7 +4984,7 @@ and knowledge lines and over the waiting prompt it answers; only a newer command
   Not built: the day-1 stone tip (the tip chain is audit item 11, not on this branch) and Done means 5's print.
 - Ruling R2: the day-1 prep-share floor is 5% in both asserts (upper bounds kept); the strict xfail is gone.
 - Art 20 fix round: texture swap fixed (dispose before the new Source; bench waits for `TexCache.ready()`), ground
-  shade floor (`SHADE_FLOOR` k 0.9: night forest floor ~0.06), noon key sun x1.3 / sky x1.4 (meadow 0.48, sat 0.28,
-  shade 0.18; screen model anchored on `DAY_4B`), `ROOF_LIFT` 2.9. A greyed Build tile short of stone names the
+  shade floor (`SHADE_FLOOR` k 0.9: night forest floor ~0.06), noon key sun x1.45 / sky x1.24 (meadow 0.49, sat 0.28,
+  shade 0.16; screen model anchored on `DAY_4B`), `ROOF_LIFT` 2.9. A greyed Build tile short of stone names the
   quarry's side and walk time (`tileRefusal`, static `quarry`); it holds 4 s over sightings in the hint slot.
   Renders: `art-work/fang/night-r2/`.
