@@ -63,7 +63,11 @@ def test_every_step_10_clip_has_a_recipe_from_named_epidemic_sources():
             assert key in cs.SOURCES, (name, key)
             assert 0.3 <= rate <= 1.0, (name, key)  # slowed for weight, never sped up
             assert b is None or b > a
-        assert r["lp"] <= 3000, name  # nothing thin on top
+        assert 6000 <= r["lp"] <= 8000, name  # the edge stays (round 1 review: 6-8 kHz) ...
+        assert 60 <= r.get("hp", cs.HP_HZ) <= 80, name  # ... and nothing a laptop can't play
+        for lo, hi, db in r.get("eq", ()):
+            if hi is None:
+                assert db <= 3, name  # the top is never pushed: at most 10 % above 3 kHz
 
 
 def test_no_cartoon_or_synth_source():  # banned names: src/bannedSounds.test.ts scans this folder
@@ -81,13 +85,48 @@ def test_layers_start_together_so_a_catch_is_one_moment():
         assert chomp and all(0.05 <= t <= 0.12 for t in chomp)  # the bone chomp 50-120 ms in
 
 
-def test_build_layered_mixes_low_passes_and_caps_the_length():
+def test_build_layered_mixes_filters_and_caps_the_length():
     rng = np.random.default_rng(0)
     noise = rng.uniform(-0.5, 0.5, 3 * SR)
     x = cs.build_layered("chonk_catch1", lambda k: noise)
     assert len(x) <= int(1.6 * SR)
-    t = cs.thin(x)
-    assert t["high"] < 5  # white noise in, almost nothing above 3 kHz out
+    p = np.abs(np.fft.rfft(x)) ** 2
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    assert p[f < 50].sum() / p.sum() < 0.01  # the high-pass: no rumble
+    assert p[f > 10000].sum() / p.sum() < 0.01  # the low-pass
+
+
+def test_layer_filters():
+    rng = np.random.default_rng(3)
+    x = rng.uniform(-0.5, 0.5, SR)
+    f = np.fft.rfftfreq(SR, 1 / SR)
+    share = lambda y, a, b: (np.abs(np.fft.rfft(y)) ** 2)[(f >= a) & (f < b)].sum() / (np.abs(np.fft.rfft(y)) ** 2).sum()
+    assert share(cs.filt(x, 1000), 0, 1500) > 0.95
+    assert share(cs.filt(x, ("hp", 2000)), 1500, SR) > 0.95
+    assert share(cs.filt(x, ("bp", 500, 2000)), 300, 3000) > 0.9
+    y = cs.layer(x, 0, 0.5, 1.0, None)
+    assert y[0] == 0 and abs(y[-1]) < 1e-9  # faded at both cuts: no clicks
+
+
+def test_eq_turns_a_band_up_or_down():
+    rng = np.random.default_rng(4)
+    x = rng.uniform(-0.5, 0.5, SR)
+    f = np.fft.rfftfreq(SR, 1 / SR)
+    e = lambda y, a, b: (np.abs(np.fft.rfft(y)) ** 2)[(f >= a) & (f < b)].sum()
+    y = cs.eq(x, [(3000, None, -10), (250, 500, 9)])
+    assert e(y, 6000, 20000) < e(x, 6000, 20000) * 0.2
+    assert e(y, 300, 450) > e(x, 300, 450) * 4
+
+
+def test_trim_ends_keeps_the_decay_and_drops_a_late_blip():
+    t = np.arange(int(1.0 * SR)) / SR
+    x = np.random.default_rng(5).uniform(-1, 1, len(t)) * np.exp(-t / 0.05)
+    x[:int(0.01 * SR)] = 0
+    x[int(0.9 * SR):int(0.91 * SR)] += 0.003  # a stray blip long after the decay died
+    y = cs.trim_ends(x)
+    assert 0.2 < len(y) / SR < 0.6  # follows the decay well past -45 dB, but stops before the blip
+    z = cs.trim_ends(x[int(0.01 * SR):])  # starts at once: padded, so the first sample is silence
+    assert np.all(z[:int(0.01 * SR)] == 0)
 
 
 def test_thin_measures_a_low_thud_as_full_and_a_tick_as_thin():

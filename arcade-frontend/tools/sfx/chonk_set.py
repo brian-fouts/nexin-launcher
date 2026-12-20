@@ -17,7 +17,8 @@ No pitch or speed change for those.
 
 Step 10 (docs/art/chonk-sounds.md, 2026-12-20): chonk_catch1/2, chonk_save, chonk_snag, chonk_snack, chonk_buy and
 chonk_bite are LAYERED from the Epidemic recordings in SOURCES (titles and ids there): each layer is cut, slowed (lower
-pitch, more weight), low-passed, levelled and placed in time; the mix is low-passed, high-passed at 35 Hz, trimmed and
+pitch, more weight), filtered, levelled and placed in time; the mix is low-passed at 6-7.5 kHz, high-passed at 70-80 Hz,
+tilted (EQ), trimmed to the end of its natural decay and
 capped (catch 1.6 s, the rest 1.2 s), then shaped as above. No synthesis: every sample comes from a recording.
 """
 import os
@@ -93,37 +94,47 @@ SOURCES = {
     "block": "Rocks, Movement, Cement Block, Scratch, Impact",  # 18233814-50f7-46ad-b81d-f34174f79db0
     "axe_rock": "Rocks, Impact, Small, Axe, Hit",  # a1032d1d-eea1-4f77-8730-1a743988f31c
 }
+# Round 1 review (2026-12-20): every mix opens to 6-7.5 kHz (the clank, crunch and coins keep their edge) and is tilted:
+# "eq" turns 2.5-3 kHz and up down (so at most 10 % of the energy is above 3 kHz) and 220-520 Hz up (the weight laptop
+# speakers can play); the mix is high-passed at 70-80 Hz (under 100 Hz at most 15 %). Layer filter: a number low-passes,
+# ("hp", Hz) high-passes, ("bp", low, high) band-passes.
+TILT = [(2500, None, -10), (220, 520, 9)]
 LAYERED = {
     # the catch: iron hook in (a steel whack slowed to a dull clank + a deep flesh stab + a heavy sack thud + a cement
     # block's low impact), the hooked squelch under it, the bone chomp 80-100 ms in, a wet drip/spatter for the tail
-    "chonk_catch1": {"lp": 1600, "layers": [
-        ("steel", 0, 0.5, 0.5, 2000, -7, 0), ("stab", 0, 0.4, 0.65, None, 0, 0), ("bag", 0, 0.3, 0.75, None, 4, 0),
+    "chonk_catch1": {"lp": 7000, "eq": TILT + [(90, 250, 7)], "layers": [
+        ("steel", 0, 0.5, 0.5, 5000, -7, 0), ("stab", 0, 0.4, 0.65, None, 0, 0), ("bag", 0, 0.3, 0.8, None, 6, 0),
         ("block", 1.0, 1.55, 0.8, None, 1, 0), ("squelch", 0, 0.55, 0.7, None, -3, 0.01),
         ("crunch", 0.03, 0.6, 0.65, None, -3, 0.08), ("drip", 0.2, 1.07, 0.75, None, -9, 0.45)]},
-    "chonk_catch2": {"lp": 1700, "layers": [  # the other take: a second stab, the bone-break crush, the drip's start
-        ("steel", 0, 0.5, 0.45, 2000, -7, 0), ("stab2", 0, 0.3, 0.65, None, 0, 0), ("bag", 0, 0.3, 0.65, None, 3, 0),
+    "chonk_catch2": {"lp": 7000, "eq": [(2500, None, -12), (220, 520, 9)], "layers": [  # the other take
+        ("steel", 0, 0.5, 0.45, 5000, -7, 0), ("stab2", 0, 0.3, 0.65, None, 0, 0), ("bag", 0, 0.3, 0.8, None, 0, 0),
         ("thump_rattle", 0, 0.25, 0.75, 1200, -2, 0), ("squelch", 0, 0.55, 0.7, None, -4, 0.01),
         ("crush", 0.12, 0.6, 0.7, None, -3, 0.1), ("drip", 0.0, 0.8, 0.75, None, -9, 0.45)]},
     # a caught chonk dropped: a dull iron thunk (wood thump with a metal rattle), then a chain dropping, a wet touch
-    "chonk_save": {"lp": 2500, "layers": [
+    "chonk_save": {"lp": 7000, "eq": [(2500, None, -14), (220, 520, 9)], "layers": [
         ("thump_rattle", 0, 0.5, 0.8, None, 0, 0), ("chain_soft", 0.06, 0.97, 0.65, None, -2, 0.03),
         ("drip", 0.2, 0.8, 0.8, None, -14, 0.1)]},
-    # the hook thuds into a sack/crate (a heavy bag down, a thump with a metal rattle, the steel low), a chain jerk after
-    "chonk_snag": {"lp": 2500, "layers": [
-        ("bag", 0, 0.3, 0.75, None, 0, 0), ("steel", 0, 0.3, 0.5, 1500, -10, 0), ("thump_rattle", 0, 0.5, 0.9, None, -3, 0),
-        ("chain_drop", 0.03, 0.4, 0.7, None, -6, 0.18)]},
+    # the hook thuds into a sack (a heavy bag down, the steel whack for the hook), then the chain jerks taut (a chain
+    # drop, clearly after the impact); no slowed steel, so no 61 Hz hum
+    "chonk_snag": {"lp": 7000, "hp": 80, "eq": [(2500, None, -11), (220, 520, 6)], "layers": [
+        ("bag", 0, 0.3, 0.9, None, 0, 0), ("steel", 0, 0.35, 0.75, None, -9, 0),
+        ("chain_drop", 0.18, 0.6, 0.9, 3000, 8, 0.12)]},
     # a big creature's bite and crunch (the monster bite's second take), a low thud under it, a low wet swallow after
-    "chonk_snack": {"lp": 1800, "layers": [
-        ("monster_bite", 2.2, 3.25, 0.75, None, 0, 0), ("bag", 0, 0.3, 0.75, None, -4, 0),
+    "chonk_snack": {"lp": 7000, "eq": TILT + [(90, 250, 7)], "layers": [
+        ("monster_bite", 2.2, 3.25, 0.75, None, 0, 0), ("bag", 0, 0.3, 0.75, None, -2, 0),
         ("squelch", 0.1, 0.55, 0.6, 1200, -10, 0.35)]},
-    # a full leather coin purse dropped (two takes), a low wooden thump under it; low-passed so no coin clinks ring
-    "chonk_buy": {"lp": 2000, "layers": [
-        ("pouch", 0.2, 0.7, 0.75, None, 0, 0), ("pouch_carpet", 0.05, 0.6, 0.8, None, -2, 0),
-        ("thump_rattle", 0, 0.3, 0.9, 900, -6, 0)]},
-    # an iron claw bites stone: a cement block's scratch and impact, a small axe on rock (slowed), the steel low under it
-    "chonk_bite": {"lp": 2800, "layers": [
-        ("block", 0.05, 1.0, 1.0, None, 0, 0), ("axe_rock", 0, 0.4, 0.6, 2500, -4, 0), ("steel", 0, 0.3, 0.45, None, -12, 0)]},
+    # a full coin purse set down: a short sack thud (band-passed, not boomy), the purse's coins shifting and settling
+    # (its third take, then a quieter second settle), the carpet take's coins only; muffled on top, the shift at 1-3 kHz
+    "chonk_buy": {"lp": 6000, "hp": 80, "eq": [(3000, None, -10), (1800, None, -5), (220, 520, 6), (90, 250, 7)], "layers": [
+        ("bag", 0, 0.3, 1.0, ("bp", 120, 1500), -5, 0), ("pouch", 1.62, 2.3, 0.95, None, 2, 0.005),
+        ("pouch", 0.98, 1.35, 0.9, ("bp", 150, 2500), -5, 0.2), ("pouch_carpet", 0.25, 0.8, 0.95, ("hp", 400), -8, 0.05)]},
+    # an iron claw strikes stone: the axe-on-rock hit is the main layer, a sack thud under it for weight, 0.25 s of the
+    # cement block's scrape as grit, then the axe's second hit, band-passed and quiet, as chips; the decay is the axe's own
+    "chonk_bite": {"lp": 7500, "hp": 80, "eq": [(2500, None, 3), (220, 520, 4)], "layers": [
+        ("axe_rock", 0, 0.42, 0.85, None, 0, 0), ("bag", 0, 0.3, 0.9, None, -6, 0),
+        ("block", 0.2, 0.45, 0.9, ("bp", 250, 2500), -11, 0.03), ("axe_rock", 0.84, 1.3, 0.85, ("bp", 400, 5000), -13, 0.26)]},
 }
+HP_HZ = 70  # the mix high-pass (round 1 review: under 100 Hz at most 15 %)
 MAX_S = {"chonk_catch1": 1.6, "chonk_catch2": 1.6}  # the brief's caps (others 1.2 s)
 
 
@@ -143,11 +154,23 @@ def repitch(x, rate):
     return signal.resample_poly(x, f.denominator, f.numerator)
 
 
-def layer(x, a, b, rate, lp):
-    x = x[int(a * SR):None if b is None else int(b * SR)]
-    if lp:
-        x = butter(x, lp, "low")
-    return repitch(x, rate)
+def filt(x, f):
+    """A layer's filter: None, a number (low-pass Hz), ("hp", Hz) or ("bp", low Hz, high Hz)."""
+    if not f:
+        return x
+    if isinstance(f, (int, float)):
+        return butter(x, f, "low")
+    if f[0] == "hp":
+        return butter(x, f[1], "high")
+    return butter(x, [f[1], f[2]], "band")
+
+
+def layer(x, a, b, rate, f):
+    x = x[int(a * SR):None if b is None else int(b * SR)].copy()
+    n_in, n_out = min(len(x), int(0.003 * SR)), min(len(x), int(0.02 * SR))  # no clicks at the cut points
+    x[:n_in] *= np.linspace(0, 1, n_in)
+    x[len(x) - n_out:] *= np.linspace(1, 0, n_out)
+    return repitch(filt(x, f), rate)
 
 
 def mix(parts):
@@ -169,12 +192,43 @@ def build_layered(name, load):
         if key not in srcs:
             srcs[key] = load(key)
         parts.append((layer(srcs[key], a, b, rate, lp), g, at))
-    x = butter(butter(mix(parts), r["lp"], "low"), 35, "high", order=2)
-    x = trim(x)
+    # top: open to 6-8 kHz (the edge of the clank, crunch, coins); bottom: off below 60-80 Hz (laptop speakers can't
+    # play it, and it only muddies), the weight lives at 100-500 Hz
+    x = eq(butter(butter(mix(parts), r["lp"], "low"), r.get("hp", HP_HZ), "high"), r.get("eq", ()))
+    x = trim_ends(x)
     cap = int(MAX_S.get(name, 1.2) * SR)
     if len(x) > cap:  # the brief's length cap: fade out on the clip's own tail
         x = x[:cap]
     return x
+
+
+def eq(x, bands):
+    """Tilts the mix: each (low Hz, high Hz, dB) turns that band up or down (low 0 = everything below high, high None =
+    everything above low), as x plus the band's own zero-phase filtered part scaled by (gain - 1)."""
+    for lo, hi, db in bands:
+        part = butter(x, hi, "low", 2) if not lo else butter(x, lo, "high", 2) if hi is None else butter(x, [lo, hi], "band", 2)
+        x = x + (10 ** (db / 20) - 1) * part
+    return x
+
+
+def trim_ends(x, head_db=-45.0, tail_db=-60.0, gap_s=0.05, pre_s=0.015):
+    """een_set.trim's start (15 ms before the first sound over head_db re the peak; padded with silence when the sound
+    starts at once, so the first sample is 0). The end follows the natural decay: the clip ends at the first 50 ms after
+    the peak that stays under tail_db, so grit, chips and drips keep their tail and a lone drop or blip after the sound
+    has died is never kept (round 1 review: catch tails)."""
+    peak = np.abs(x).max()
+    env = np.convolve(np.abs(x), np.ones(64) / 64, mode="same")
+    on = np.nonzero(env > 10 ** (head_db / 20) * peak)[0]
+    h = int(0.01 * SR)
+    quiet = np.sqrt(np.convolve(x ** 2, np.ones(h) / h, "same")) < 10 ** (tail_db / 20) * peak
+    end, run, need = len(x), 0, int(gap_s * SR)
+    for i in range(int(np.argmax(np.abs(x))), len(x)):
+        run = run + 1 if quiet[i] else 0
+        if run >= need:
+            end = i - need + int(0.005 * SR)
+            break
+    pad = max(0, int(pre_s * SR) - on[0])
+    return np.concatenate([np.zeros(pad), x[max(0, on[0] - int(pre_s * SR)):end]])
 
 
 def thin(x, fs=SR):
