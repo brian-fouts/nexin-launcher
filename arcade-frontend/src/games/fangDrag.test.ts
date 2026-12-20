@@ -1,12 +1,12 @@
 // Of Fire and Fang F6 G7/G8 (docs/art/of-fire-and-fang.md "#### F6 game-dev part"): the dragged body at the hand
-// anchor, the clip rate from the view's drag speed, the pitch and bob, the ground follow, the let-go and the swap.
+// anchor, the clip rate from the view's drag speed, the pitch and the steady grip, the ground follow, the let-go and the swap.
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import {
-  DRAG, DRAG_CAP, DRAG_MODEL, DragView, dragClip, dragStainGeometry, dragId, dragMatrix, dragPose, easeAngle, feetYaw, handAnchor, handBones, lieOffset, solvePitch,
-  stepLift, yawOfDir, type DragId,
+  DRAG, DRAG_CAP, DRAG_MODEL, DragView, dragClip, dragStainGeometry, dragId, dragMatrix, dragPose, easeAngle, easeGrip, feetYaw, handAnchor, handBones, lieOffset, solvePitch,
+  yawOfDir, type DragId,
 } from "./fangDrag";
 import { CLIP_FALLBACK, KIND, ONE_SHOT, STATE, clipOrFallback } from "./fangLogic";
 import BITES from "../art/fangBiteStain.json";
@@ -119,30 +119,76 @@ describe("F6 drag: the body at the hands", () => {
     }
   });
 
-  it("G4: the shoulders rise with each pull (2-4 cm with the hands' tug) and the body pitches a few degrees with them", () => {
-    for (let p = 0; p < 1; p += 0.05) { expect(stepLift(p, true)).toBeGreaterThanOrEqual(0); expect(stepLift(p, true)).toBeLessThanOrEqual(DRAG.lift + 1e-9); }
-    expect(stepLift(0.25, true)).toBeCloseTo(DRAG.lift, 9);
-    expect(stepLift(0.25, false)).toBeCloseTo(DRAG.lift / 3, 9);
+  it("G4: the pitch follows the grip's height (4 cm at the grip: a visible pitch)", () => {
     const pose = dragPose((poseRoot().children[0] as THREE.Mesh).geometry);
     const flat = solvePitch(pose.grip, pose, 0), up = solvePitch(pose.grip + 0.04, pose, 0);
     expect(flat).toBeCloseTo(-DRAG.sink / pose.contactX, 3);
-    expect((flat - up) / RAD).toBeGreaterThan(1); // 4 cm at the grip: a visible pitch
+    expect((flat - up) / RAD).toBeGreaterThan(1);
     expect((flat - up) / RAD).toBeLessThanOrEqual(3.5);
   });
 
-  it("G4: the drawn grip follows the anchor's height frame by frame (no rigid slide)", () => {
-    const v = view(), units = [row(1, KIND.vampire, 0, 0, 0, STATE.dragging), row(2, KIND.villager, 0.9, 0, 180)];
-    const m = new THREE.Matrix4(), o = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
-    const ys: number[] = [], pitches: number[] = [];
-    for (let i = 0; i < 40; i++) {
-      v.begin(units, [[1, 2, 10]], 1 / 30); v.vampire(units[0], 1 / 30);
-      v.draw(units, 1 / 30, (_, out) => { out.set(0.6, 0.88 + 0.02 * Math.sin(i / 3), 0); return true; });
+  // Feedback 2026-12-20: "the body bounces cyclicly every second or so". hide-drag's palms (fang-vampire.glb, sampled
+  // over its 1.267 s loop: the palms' midpoint in his frame, m, at 1.9 m tall) surge 5 cm along the drag and snap
+  // 2.5 cm in one 63 ms step mid-loop; the body was pinned to them (plus a 2 cm lift each pull).
+  const PALM_Z = [0.895, 0.917, 0.919, 0.92, 0.921, 0.923, 0.926, 0.931, 0.936, 0.931, 0.918, 0.943, 0.946, 0.945, 0.942, 0.938, 0.932, 0.925, 0.919, 0.909, 0.895];
+  const PALM_Y = [0.887, 0.889, 0.887, 0.887, 0.89, 0.888, 0.885, 0.883, 0.88, 0.88, 0.889, 0.886, 0.889, 0.889, 0.884, 0.879, 0.882, 0.884, 0.888, 0.89, 0.887];
+  const palms = (t: number, out: THREE.Vector3) => {
+    const u = (((t / DRAG.loop) % 1) + 1) % 1 * (PALM_Z.length - 1), i = Math.floor(u), f = u - i;
+    return out.set(0.007, PALM_Y[i] + (PALM_Y[i + 1] - PALM_Y[i]) * f, PALM_Z[i] + (PALM_Z[i + 1] - PALM_Z[i]) * f);
+  };
+  /** Drags for `loops` hide-drag loops at 60 fps, the vampire walking backward at 1 m/s (and turning `dps`), the
+   *  palms on PALM_*; per frame: the drawn grip in his frame, the pitch, and the palms (world) and the grip (world). */
+  function dragRun(loops: number, dps = 0) {
+    const v = view(), units = [row(1, KIND.vampire, 0, 0, 0, STATE.dragging), row(2, KIND.villager, 0, -0.9, 90)];
+    const frame = new THREE.Group(), m = new THREE.Matrix4(), o = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    const out: { local: THREE.Vector3; pitch: number; palm: THREE.Vector3; grip: THREE.Vector3 }[] = [];
+    const dt = 1 / 60;
+    for (let i = 0, t = 0; t < loops * DRAG.loop; i++, t += dt) {
+      frame.rotation.y += dps * RAD * dt;
+      frame.translateZ(-1.0 * dt); // backward: he faces +z, the body ahead of him
+      frame.updateMatrixWorld(true);
+      v.begin(units, [[1, 2, 10]], dt); v.vampire(units[0], dt);
+      const palm = new THREE.Vector3();
+      v.draw(units, dt, (_, at, f) => { palms(t, at).applyMatrix4(frame.matrixWorld); palm.copy(at); f.copy(frame.matrixWorld); return true; });
       (v.group.children[0] as THREE.InstancedMesh).getMatrixAt(0, m);
       m.decompose(o, q, s);
-      ys.push(o.y); pitches.push(new THREE.Euler().setFromQuaternion(q, "YZX").z);
+      out.push({ local: frame.worldToLocal(o.clone()), pitch: new THREE.Euler().setFromQuaternion(q, "YZX").z, palm, grip: o.clone() });
     }
-    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.03);
-    expect(Math.max(...pitches) - Math.min(...pitches)).toBeGreaterThan(1 * RAD);
+    return out;
+  }
+  const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+
+  it("feedback 2026-12-20: over a drag loop the body slides steadily (no periodic hop, no snap), still at the palms", () => {
+    const run = dragRun(6).slice(Math.round((3 * DRAG.loop) / (1 / 60))); // settled: the last three loops
+    const rawZ = spread(PALM_Z), rawY = spread(PALM_Y);
+    const z = run.map((r) => r.local.z), y = run.map((r) => r.local.y), p = run.map((r) => r.pitch);
+    expect(spread(y)).toBeLessThanOrEqual(0.004); // height: was 1 cm of palms + 2 cm lift
+    expect(spread(z)).toBeLessThanOrEqual(rawZ * 0.35); // the surge along the drag: was 5 cm
+    expect(spread(p) / RAD).toBeLessThanOrEqual(0.3); // the pitch steady (the lift pitched it ~1.5 degrees a pull)
+    let jump = 0;
+    for (let i = 1; i < run.length; i++) jump = Math.max(jump, run[i].local.distanceTo(run[i - 1].local));
+    expect(jump).toBeLessThanOrEqual(0.0015); // no snap: the palms move 2.5 cm in 63 ms mid-loop
+    for (const r of run) expect(r.grip.distanceTo(r.palm)).toBeLessThanOrEqual(0.05); // still in his hands (G1)
+    expect(rawY + rawZ).toBeGreaterThan(0.05); // (the fixture does surge)
+  });
+
+  it("the eased grip never lags his walk or turn (eased in his frame), and starts at the palms", () => {
+    const first = dragRun(0.02)[0];
+    expect(first.grip.distanceTo(first.palm)).toBeLessThan(1e-6); // the grab: in his hands at once
+    const run = dragRun(3, 270).slice(-60); // at the server's top turn rate while walking backward
+    const mean = new THREE.Vector3(0.007, PALM_Y.reduce((a, b) => a + b) / PALM_Y.length, PALM_Z.reduce((a, b) => a + b) / PALM_Z.length);
+    for (const r of run) expect(r.local.distanceTo(mean)).toBeLessThanOrEqual(0.02); // round the palms' mean, not trailing
+  });
+
+  it("easeGrip: two cascaded eases (dt 0 stays; a held change reached; the let-go tau follows closely)", () => {
+    const cur = new THREE.Vector3(), mid = new THREE.Vector3(), to = new THREE.Vector3(0, -0.5, 0.1);
+    easeGrip(cur, mid, to, 0, DRAG.gripTau);
+    expect(cur.length()).toBe(0);
+    for (let i = 0; i < 180; i++) easeGrip(cur, mid, to, 1 / 60, DRAG.gripTau);
+    expect(cur.distanceTo(to)).toBeLessThan(0.005); // 3 s: a pose change is carried
+    cur.set(0, 0, 0); mid.set(0, 0, 0);
+    for (let i = 0; i < 9; i++) easeGrip(cur, mid, to, 1 / 60, DRAG.gripTauLetGo);
+    expect(cur.distanceTo(to)).toBeLessThan(0.05); // 0.15 s: the hands lowering it at the let-go
   });
 
   it("G5: the far end rests on the ground (sinks <= 3 cm, never floats) on a slope, one height sample per body", () => {
