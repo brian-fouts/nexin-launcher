@@ -94,7 +94,9 @@ export class HookTrack {
   ease = new Ease();
   a = NaN;
   target = NaN; // the heading the head turns toward this frame (heading())
-  row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1, bh: 0 }; // the drawn row (bh: the thrower owns Backhook) (for the fog's reveal holes and the head
+  eye = new Float64Array(3); // the head's eye on the drawn chain and the chain's length up to it (seat())
+  row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1, bh: 0, hx: 0, hy: 0 }; // the drawn row (hx, hy: where the head is drawn,
+  // its eye on the drawn chain: art review round 1) (bh: the thrower owns Backhook) (for the fog's reveal holes and the head
   // draw): fa = its fade after it left the view (1 while in view), al = the head's alpha (chonk.ts: fa x the fog depth)
   seen = -1; // the frame it was last placed (-1: never: a new track is fresh)
   vx = 0; vy = 0; // the drawn head's velocity (u/s), for its flight on after it left the view
@@ -216,15 +218,36 @@ export class HookTrack {
    *  with the chain instead of pointing along the travel with the chain kinked at its ring. A straight lerp, or a tip
    *  within L of the thrower, uses the tangent. */
   heading(L: number): number {
-    const p = this.path!;
-    if (!this.mode || L <= 0) return this.tangent();
-    const s = this.s;
+    const p = this.drawn();
+    if (!p || L <= 0) return this.tangent();
+    const s = this.tipOn(p);
     if (s - L < 0) return this.tangent();
     p.at(s, this.t2);
     const bx = this.t2[0], by = this.t2[1];
     p.at(s - L, this.t2);
     const dx = bx - this.t2[0], dy = by - this.t2[1];
     return dx * dx + dy * dy > 1 ? Math.atan2(dy, dx) : this.tangent();
+  }
+
+  /** The chain the head rides this frame (the reshape's while it runs, else the one the tip runs on); none on a
+   *  straight lerp (mode 0: the head is drawn at the tip, its eye tip-relative). */
+  drawn(): ChainPath | null { return this.k < 1 ? this.pm : this.mode ? this.path : null; }
+  /** How far along `p` (drawn()) the tip is. */
+  tipOn(p: ChainPath): number { return p === this.pm ? p.len : Math.min(this.s, p.len); }
+
+  /** Art review round 1: the head rides the drawn chain. Its eye sits on the chain L (the eye's reach behind the curve
+   *  along the head) back from the tip, the head lies from there toward the tip at angle a: (hx, hy) = the head's
+   *  drawn centre (lx, ly: the eye in head space); `eye` gets the eye and the chain length up to it. The server's tip
+   *  (row.x, y) stays the hitbox and what a dragged chonk rides. */
+  seat(lx: number, ly: number, eye: Float64Array): boolean {
+    const p = this.drawn();
+    if (!p) { this.row.hx = this.row.x; this.row.hy = this.row.y; return false; }
+    const sE = Math.max(0, this.tipOn(p) + lx); // (lx < 0: the eye is behind the curve)
+    p.at(sE, this.t2);
+    const c = Math.cos(this.a), sn = Math.sin(this.a);
+    eye[0] = this.t2[0]; eye[1] = this.t2[1]; eye[2] = sE;
+    this.row.hx = eye[0] - (c * lx - sn * ly); this.row.hy = eye[1] - (sn * lx + c * ly);
+    return true;
   }
 }
 
@@ -239,7 +262,7 @@ function build(p: ChainPath, row: any, o: any) {
 export class HookMotion {
   tracks = new Map<any, HookTrack>();
   /** The drawn hook rows (reused objects): {o, x, y, r}. */
-  list: { o: any; x: number; y: number; r: number; al: number; fa: number; bh: number }[] = [];
+  list: { o: any; x: number; y: number; r: number; al: number; fa: number; bh: number; hx: number; hy: number }[] = [];
   /** Each hook's head angle, by thrower id (drawMeatHooks reads it). */
   angles = new Map<any, number>();
   private frame = 0;
@@ -266,6 +289,8 @@ export class HookMotion {
       tr.seen = f;
       if (!fresh && dt > 0) { tr.vx = (tr.ease.x - tr.row.x) / dt; tr.vy = (tr.ease.y - tr.row.y) / dt; } else if (fresh) tr.vx = tr.vy = 0;
       tr.row.o = rb.o; tr.row.x = tr.ease.x; tr.row.y = tr.ease.y; tr.row.r = rb.r; tr.row.bh = rb.bh ? 1 : 0; tr.gone = -1;
+      const sc = hookScale(rb.r);
+      tr.seat((HOOK_EYE.x - HOOK_CURVE.cx) * sc, -HOOK_CURVE.cy * sc, tr.eye);
       const ub = tr.born / LINGER_S;
       tr.row.fa = ub * ub * (3 - 2 * ub);
       this.list.push(tr.row);
@@ -280,7 +305,7 @@ export class HookMotion {
       } else tr.gone += dt;
       tr.seen = f;
       if (tr.gone >= LINGER_S) { this.tracks.delete(tr.row.o); this.angles.delete(tr.row.o); continue; }
-      tr.row.x += tr.vx * dt; tr.row.y += tr.vy * dt;
+      tr.row.x += tr.vx * dt; tr.row.y += tr.vy * dt; tr.row.hx += tr.vx * dt; tr.row.hy += tr.vy * dt;
       const u = tr.gone / LINGER_S;
       tr.row.fa = 1 - u * u * (3 - 2 * u);
       this.list.push(tr.row);
@@ -300,9 +325,10 @@ export class HookMotion {
       // eye's distance behind it along the head, then on to the eye
       const sc = hookScale(tr.row.r), lx = (HOOK_EYE.x - HOOK_CURVE.cx) * sc, ly = -HOOK_CURVE.cy * sc;
       const c = Math.cos(tr.a), sn = Math.sin(tr.a);
-      const ex = tr.row.x + c * lx - sn * ly, ey = tr.row.y + sn * lx + c * ly;
-      const back = Math.max(0, -lx);
-      const s1 = shaping ? Math.max(0, p.len - back) : tr.mode ? Math.max(0, tr.s - back) : Math.max(0, p.cum[Math.max(0, p.n - 2)]);
+      // (riding the chain: the eye is on it, seat(); a straight lerp: tip-relative, the chain up to its last bend)
+      const ride = tr.drawn() === p;
+      const ex = ride ? tr.eye[0] : tr.row.x + c * lx - sn * ly, ey = ride ? tr.eye[1] : tr.row.y + sn * lx + c * ly;
+      const s1 = ride ? tr.eye[2] : Math.max(0, p.cum[Math.max(0, p.n - 2)]);
       const x0 = o ? o.x : p.pts[0], y0 = o ? o.y : p.pts[1]; // (the thrower where it is drawn)
       p.emit(batch, s1, x0, y0, ex, ey, !o, tr.row.fa, c, sn);
     }

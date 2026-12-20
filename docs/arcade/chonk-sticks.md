@@ -2981,6 +2981,10 @@ The art director failed the first recording on six points:
   along the travel. Its turn is still capped at TURN_MAX a frame. The last HEAD_JOIN 27 u (3 links) of chain run on a
   cubic, tangent to the chain and to the shank, into the eye (`ChainPath.emit`). So the chain always comes into the
   ring along the shank: no kink.
+  The head is also seated on the chain (`HookTrack.seat`). Its eye sits on the drawn chain, the eye's reach behind the
+  tip, and the head is drawn from there (row hx, hy). Before, the eye was placed relative to the tip. It sat 10 hook
+  units to one side of the chain line, so the chain had to jog sideways into it, even on a straight throw. The
+  server's tip (row x, y) is still the hitbox and what a dragged chonk rides. The two are at most a few u apart.
 - **The thrower's hand.** Walking off the throw line, the hand's link is short, and the bend at its far end used to
   turn within that link. Now, when the hand's link is shorter than the bend's reach, the arc runs from the hand itself
   onto the way out (`free_arc` / `freeArc`). It is as wide as the bend's other limits allow, never tighter than that

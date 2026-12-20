@@ -3,7 +3,7 @@
 // hand on a wide arc. Snapshots at 30 Hz are made here (a hook flying at 1500 u/s into the top edge and off it), then
 // drawn at 60 fps through HookMotion and ChainPath exactly as the game draws them.
 import { describe, expect, it } from "vitest";
-import { HOOK_CURVE, hookScale } from "./chonkArtLogic";
+import { HOOK_CURVE, HOOK_EYE, hookScale } from "./chonkArtLogic";
 import { ChainPath, HEAD_JOIN, OUT_LEAD, SMOOTH_R } from "./chonkChainPath";
 import { HookMotion, TURN_MAX } from "./chonkHookMotion";
 
@@ -19,7 +19,7 @@ function rowAt(P: number[][], d: number) {
   return { o: "a", x, y, r: R, b: P.slice(1, k + 1).flat() };
 }
 
-type Frame = { pts: number[]; a: number; hx: number; hy: number; ex: number; ey: number };
+type Frame = { pts: number[]; a: number; hx: number; hy: number; ex: number; ey: number; dx: number; dy: number };
 /** Draws `ticks` snapshots at 60 fps: per frame the emitted chain (thrower .. eye), the head's angle and its spot. */
 function play(snaps: any[]): Frame[] {
   const m = new HookMotion(), out: Frame[] = [];
@@ -31,7 +31,7 @@ function play(snaps: any[]): Frame[] {
     const pos = new Map<any, any>(b.chonks.map((c: any) => [c.id, c]));
     m.emit(rec as any, pos);
     const r = m.list[0], ang = m.angles.get("a")!;
-    out.push({ pts, a: ang, hx: r.x, hy: r.y, ex: pts[pts.length - 2], ey: pts[pts.length - 1] });
+    out.push({ pts, a: ang, hx: r.x, hy: r.y, ex: pts[pts.length - 2], ey: pts[pts.length - 1], dx: r.hx, dy: r.hy });
   }
   return out;
 }
@@ -67,13 +67,24 @@ const OUT_PATH = [T0, BOUNCE, FAR];
 const outSnaps = Array.from({ length: 30 }, (_, k) => ({ chonks: [{ id: "a", x: T0[0], y: T0[1], r: 20 }], hooks: [rowAt(OUT_PATH, 120 + SPEED * TICK * k)] }));
 
 describe("art review round 1: the hook head turns with the chain", () => {
-  it("no kink at the ring: the last 60 u of chain and the shank turn at most 30 deg between links, bounce included", () => {
+  it("no kink at the ring: the last 4 links of chain and the shank turn at most 20 deg between links, bounce included", () => {
     const frames = play(outSnaps);
-    const worst = Math.max(...frames.map((f) => ringTurn(f)));
+    // (the ring: the join into the eye and the shank. Farther back a bounce 1-2 frames old is a tight arc of 15 deg
+    // pieces, which chonkChainSmooth.test.ts holds to its own 30 deg bound; the whole chain is printed here too)
+    console.log(`whole chain: worst turn between links ${Math.max(...frames.map((f) => ringTurn(f, 1e9))).toFixed(1)} deg`);
+    const worst = Math.max(...frames.map((f) => ringTurn(f, 36)));
     console.log(`ring: worst turn between links ${worst.toFixed(1)} deg over ${frames.length} frames`);
-    const at = frames.findIndex((f) => ringTurn(f) === worst);
+    const at = frames.findIndex((f) => ringTurn(f, 36) === worst);
     console.log(`ring worst at frame ${at}: tip ${frames[at].hx.toFixed(0)},${frames[at].hy.toFixed(0)} head ${(frames[at].a * 180 / Math.PI).toFixed(0)} deg`);
-    expect(worst).toBeLessThanOrEqual(30);
+    expect(worst).toBeLessThanOrEqual(20);
+  });
+  it("the head is seated on its chain: the drawn head's eye is the chain's end, the head stays on the server's tip", () => {
+    const lx = (HOOK_EYE.x - HOOK_CURVE.cx) * SC, ly = -HOOK_CURVE.cy * SC;
+    for (const f of play(outSnaps)) {
+      const c = Math.cos(f.a), s = Math.sin(f.a);
+      expect(Math.hypot(f.dx + c * lx - s * ly - f.ex, f.dy + s * lx + c * ly - f.ey)).toBeLessThan(1e-6);
+      expect(Math.hypot(f.dx - f.hx, f.dy - f.hy)).toBeLessThan(2 * R); // (the hitbox: the head is drawn over it)
+    }
   });
   it("the chain comes into the eye along the shank (its last link within 6 deg of the head)", () => {
     for (const f of play(outSnaps)) {

@@ -561,6 +561,6 @@ export class ChainPath {
 export const EYE_JOIN = 2.5, EYE_STEPS = 4;
 /** Art review round 1: with the head's heading the last HEAD_JOIN u (3 links) of chain bend into the shank's line
  *  (a cubic tangent to the chain and to the shank: no kink at the ring), in HEAD_STEPS steps. */
-export const HEAD_JOIN = 27, HEAD_STEPS = 10, HEAD_PER_RAD = 40;
+export const HEAD_JOIN = 27, HEAD_STEPS = 12, HEAD_PER_RAD = 60;
 const AT = new Float64Array(2);
 
