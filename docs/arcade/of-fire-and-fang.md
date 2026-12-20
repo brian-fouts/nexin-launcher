@@ -4673,13 +4673,19 @@ Seeds 1-6, 1v1 Normal (human bot + vampire bot), through night 2 (before the bri
 | 1 | 35 boar ok | - -> 0 | 58 s -> 0 |
 | 2 | 62 boar ok | - -> 0 | 52 s -> 0 |
 | 3 | 34 boar ok (was 18 wolf fail) | - -> 0 | 0 |
-| 4 | 34 boar fail (15%) | - -> 49 (boar at night s 46) | 0 |
+| 4 | 34 boar fail (15%) | - -> 50 (boar at night s 46) | 0 |
 | 5 | 139 wolf ok (no batterer it could afford: 88% at nightfall) | - -> 73 (boar at night s 65) | 0 |
 | 6 | 35 boar ok (was 18 wolf) | - -> 0 | 0 |
 
 Done 1: siege on night 2 in 6 of 6, none on night 1. Done 2: no vampire deaths; dawn blood after a bear / boar try
->= 47%. Done 5: no ritual target outside its side's live sight; den goals are map dens. Done 6: every herd >= 1
+>= 48%. Done 5: no ritual target outside its side's live sight; den goals are map dens. Done 6: every herd >= 1
 through night 2. Done 3-4: unit tests.
+
+Human-bot fix S1 exposed (coordinator, same step): with no wolf on night 1 the seeded `test_a_normal_1v1_ring_closes_
+around_mid_day_2` run left a berry picker (bushes picked bare: it waits where it stands) on the last ring piece, at the
+storehouse door, all of day 2: "Someone is standing there" until dusk, ring 23 of 24. `_clear_spot` now also asks a
+still, unladen worker of the village standing on the site to step to the nearest spot >= 1 m off it and off every
+unbuilt ring piece (`Unit.aside`); it waits there, still on its job for the dawn refill. Nothing is ever placed on a unit.
 
 ## First 10 minutes audit (2026-12-20)
 
