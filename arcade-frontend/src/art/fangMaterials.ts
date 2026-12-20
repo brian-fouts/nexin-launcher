@@ -128,12 +128,15 @@ export interface GroundPools {
   gPointScale: { value: number }
   gPoolFirm: { value: number } // 0 the human view's soft pool, 1 the night vision's firm edge (poolBrightnessFirm)
   gPoolWhite: { value: number } // share of white in the tint (keeps the lit meadow's saturation <= 0.50)
+  /** The nest lift (cave roofs, art 16): xz the nest's centre (scene), z the radius, w the strength 0..1 (0 off) */
+  gLift: { value: THREE.Vector4 }
 }
 export function makePools(): GroundPools {
   return {
     gPoolPos: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     gPoolK: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector2(0, 0)) },
     gPoolTime: { value: 0 }, gPoolScale: { value: 0 }, gPointScale: { value: 1 }, gPoolFirm: { value: 0 }, gPoolWhite: { value: POOL_WHITE },
+    gLift: { value: new THREE.Vector4(0, 0, 0, 0) },
   }
 }
 const glv = (css: string) => { const c = new THREE.Color(css), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return `(vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)}) / ${l.toFixed(5)})` }
@@ -141,6 +144,13 @@ const f2 = (v: number) => v.toFixed(3)
 /** GLSL: the uniforms and fangPoolLight(world position) -> linear irradiance; the same maths as the TS above. */
 export const POOL_GLSL = `uniform vec4 gPoolPos[${GROUND_POOLS}]; uniform vec2 gPoolK[${GROUND_POOLS}];
 uniform float gPoolTime, gPoolScale, gPointScale, gPoolFirm, gPoolWhite;
+uniform vec4 gLift;
+// the nest lift (art 16): how much of the sun's / moon's shadow is lifted at wp: gLift.w inside the nest, easing to 0
+// over its outer 40 % (soft edges, no hard line), 0 when no roof is cut
+float fangLiftAt(vec3 wp) {
+  if (gLift.w <= 0.0) return 0.0;
+  return gLift.w * (1.0 - smoothstep(gLift.z * 0.6, gLift.z, length(wp.xz - gLift.xy)));
+}
 vec3 fangPoolLight(vec3 wp) {
   float best = 0.0, bx = 0.0;
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
@@ -163,11 +173,18 @@ vec3 fangPoolLight(vec3 wp) {
   return gPoolScale * (best * best * best * best + 0.4 * best) / 1.4 * col; // poolLight
 }
 `
-/** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light. */
+/** The directional light's shadow in three's lights chunk, lifted toward 1 by `fangLiftK` (cave roofs, art 16: inside
+ *  a nest whose roof is cut, the floor, walls and your hero read, moonlit at night). Exported for its test. */
+export function liftDirShadow(chunk: string): string {
+  return chunk.replace(/(directionalLightShadow = directionalLightShadows\[ i \];[\s\S]*?directLight\.color \*= \( directLight\.visible && receiveShadow \) \? )(getShadow\([\s\S]*?\))( : 1\.0;)/,
+    '$1mix( $2, 1.0, fangLiftK )$3')
+}
+/** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light;
+ *  the directional shadow lifted inside a cut nest (gLift). */
 function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string) {
   Object.assign(shader.uniforms, pools)
   shader.fragmentShader = POOL_GLSL + shader.fragmentShader
-    .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+    .replace('#include <lights_fragment_begin>', `float fangLiftK = fangLiftAt(${wp});\n` + liftDirShadow(THREE.ShaderChunk.lights_fragment_begin).replace(
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
       'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color *= gPointScale;'))
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>

@@ -13,7 +13,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import mapData from "./fangMap.json";
 import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
-import { PropCut, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
+import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
+import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
 import { nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
@@ -179,6 +180,8 @@ interface Actor {
    *  deer's gait by speed */
   fsm: AnimFsm; gaps: Uint8Array; gait: string;
   model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: HideU | null; dye: string;
+  /** art 17 B: this is the local player's own unit and wears the own-unit light floor (fangOwnFloor) */
+  own?: boolean;
   /** F4: the chopper's draw offset from its server spot to its stand at a trunk (game metres, eased) */
   ox: number; oy: number;
   /** the clip actually playing (a fallback when the model lacks the asked one); the drawn position last frame and the
@@ -284,6 +287,8 @@ export class FangScene {
   private kit: FangBuildingKit;
   /** Night vision's albedo floor on every vampire's materials (fangMaterials.addNvFloor): the grade's strength. */
   readonly nvLift = { uNvLift: { value: 0 } };
+  /** art 17 B: the own-unit light floor's factor on its sky light (fangOwnFloor.ownFloor), this frame's key. */
+  readonly ownU: OwnFloorU = { uOwnFloor: { value: 1 } };
   torches: THREE.Vector3[] = [];
   torchR: number[] = []; // each lit light's server radius R (torch 10, brazier 18): the ground pool ends there
   private groundMat: THREE.MeshStandardMaterial | null = null;
@@ -483,7 +488,7 @@ export class FangScene {
     for (const [list, mat] of [[rocks, cutawayMaterial(rock)], [ruins, cutawayMaterial(crypt)]] as const) {
       if (!list.length) continue;
       const merged = mergeGeometries(list)!;
-      this.propCut.addMerged(list, merged, list.map((g) => cylOf(g)));
+      this.propCut.addMerged(list, merged, list.map((g) => cylOf(g)), list === rocks ? ROCK_MIN_M : undefined); // rocks at any height (art 17 B)
       this.keep(new THREE.Mesh(merged, mat), false);
     }
     rocks.concat(ruins).forEach((g) => g.dispose());
@@ -563,6 +568,9 @@ export class FangScene {
     root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && (m.material as THREE.Material).side === THREE.BackSide) m.castShadow = false; });
     // 6b live round 1: the Hollow's lumpy rocks cast nothing; their fitted ellipsoids do (buildRocks, one caster set)
     for (const g of root.children) if ((g.userData.nest as NestPlace).model === "hollow") g.traverse((c) => { c.castShadow = false; });
+    // art 16: the nests are lit like the ground (pools, and the lift inside a nest whose roof is cut)
+    const pools = this.groundMat?.userData.pools as GroundPools | undefined;
+    if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) addPools(me.material as THREE.Material, pools); });
     this.owned = [...new Set(this.owned)];
   }
 
@@ -1035,6 +1043,7 @@ export class FangScene {
       if (dr && clip === dr.clip) this.play(a, clip, dr.rate * fsmRate, -1, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1);
       else this.play(a, clip, clipRate(a.model, clip) / clipTf(clip, tf) * fsmRate, spd, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1); // stride follows the drawn speed
       if (u.uid === this.logUid) this.logFrame(a, now);
+      if (u.uid === viewer.uid && !a.own) { applyOwnFloor(a.root, this.ownU, a.mats); a.own = true; } // art 17 B: your unit only
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
       if (a.burn) this.sunBurn(a, u.uid, viewer.burn?.get(u.uid) ?? null, dt);
       if (isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt);
@@ -1052,7 +1061,9 @@ export class FangScene {
     this.forest?.update(this.camera, this.look); // crowns between the camera and your hero are cut (5-local #6)
     this.propCut.update(this.camera.position, this.look); // and tall rocks, ruins and props (art 13.10)
     this.roofCut.update(this.camera.position, this.look); // and nest roofs over your hero in a nest (6517f251)
+    this.liftNest();
     this.nvLift.uNvLift.value = look.grade;
+    this.ownU.uOwnFloor.value = ownFloor(look.key);
     if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }
     // night vision (art 1.4b): the frame into a linear target, then graded after tone mapping, onto the canvas
     const size = this.renderer.getDrawingBufferSize(SIZE); // A2: a module scratch, no allocation a frame
@@ -1074,6 +1085,15 @@ export class FangScene {
    *  6a). Night vision: the firmer edge (art 1.4b, poolBrightnessFirm), brighter, the only saturated warm colour.
    *  Before, night vision drew only the POOLED_LIGHTS point lights nearest the camera's focus: pools the humans had
    *  were missing from the vampire's view. */
+  /** Art 16: inside a nest whose roof is cut, the sun's / moon's shadow is lifted (LIFT_K, easing out at the disc's
+   *  rim), following the roof's fade, so the floor and your hero read. */
+  private liftNest() {
+    const u = this.groundMat?.userData.pools as GroundPools | undefined;
+    if (!u) return;
+    const l = this.roofCut.lift();
+    if (l) u.gLift.value.set(l.x, l.z, l.r, LIFT_K * l.v); else u.gLift.value.w = 0;
+  }
+
   groundPools(on: boolean, side: number, now: number) {
     const u = this.groundMat?.userData.pools as GroundPools | undefined;
     if (!u) return;

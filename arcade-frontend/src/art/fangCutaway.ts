@@ -17,6 +17,9 @@ export const holdR = (hidden: boolean) => (hidden ? CUT_R_M + CUT_HOLD_M : CUT_R
 export const CUT_TOP_M = 2.4 // feet to 0.5 m above the head (heroes and vampires stand about 1.9 m)
 export const TREE_KEEP_M = 2.2 // a cut tree keeps what is below this (its trunk)
 export const PROP_MIN_M = 2 // props shorter than this never hide the hero and never fade
+/** Boulders, rock piles and outcrops join the cut at any height (art 17 step B: the vampire resting under a boulder):
+ *  the capsule's own height test decides whether a low one is in the way. */
+export const ROCK_MIN_M = 0
 export const CUT_FADE_S = 0.25
 /** The fade's top: the cut holds 0 (solid) .. CUT_MAX (gone: every pixel discarded). An unbound `aCut` reads 0: solid. */
 export const CUT_MAX = 1
@@ -87,6 +90,9 @@ export function cutawayMaterial<T extends THREE.Material>(m: T, tree?: { tex: TH
   m.userData.fangCut = true
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
   const texU = tree ? { value: tree.tex } : null
+  // `userData.fangCutKeep` (a plain mesh, cave roofs art 16): what is below this height over the mesh's origin stays,
+  // like a tree's trunk (the root hollow keeps its root stubs and trunk base)
+  const keepM: number | null = !tree && typeof m.userData.fangCutKeep === 'number' ? m.userData.fangCutKeep : null
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
     if (texU) shader.uniforms.fangCutTex = texU
@@ -96,14 +102,14 @@ export function cutawayMaterial<T extends THREE.Material>(m: T, tree?: { tex: TH
     const read = texU ? 'texelFetch(fangCutTex, ivec2(int(aPiece + 0.5), int(aTreeRow + 0.5)), 0).r' : 'aCut'
     shader.vertexShader = head + 'varying float vFangCut;\nvarying float vFangCutY;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
   vFangCut = ${read};
-#ifdef USE_INSTANCING
+${keepM !== null ? '  vFangCutY = (modelMatrix * vec4(transformed, 1.0)).y - modelMatrix[3].y;' : `#ifdef USE_INSTANCING
   vFangCutY = (instanceMatrix * vec4(transformed, 1.0)).y - instanceMatrix[3].y;
 #else
   vFangCutY = 1000.0;
-#endif`)
+#endif`}`)
     shader.fragmentShader = 'varying float vFangCut;\nvarying float vFangCutY;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   {
-    float fangKeep = 1.0 - vFangCut * step(${TREE_KEEP_M.toFixed(2)}, vFangCutY);
+    float fangKeep = 1.0 - vFangCut * step(${(keepM ?? TREE_KEEP_M).toFixed(2)}, vFangCutY);
     if (fangKeep < 0.004) discard;
     if (fangKeep < 0.996) {
       const float fangBayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
@@ -112,7 +118,7 @@ export function cutawayMaterial<T extends THREE.Material>(m: T, tree?: { tex: TH
     }
   }`)
   }
-  m.customProgramCacheKey = () => key() + (texU ? '|fang-cut-tree' : '|fang-cut')
+  m.customProgramCacheKey = () => key() + (texU ? '|fang-cut-tree' : keepM !== null ? `|fang-cut-keep${keepM}` : '|fang-cut')
   return m
 }
 
@@ -138,12 +144,12 @@ export class PropCut {
   get count() { return this.objs.length }
   /** How many props are faded (or fading) out right now. */
   get cut() { let n = 0; for (let i = 0; i < this.objs.length; i++) if (this.fades.hidden(i)) n++; return n }
-  add(c: Cyl, spans: Span[]) { if (c.y1 - c.y0 > PROP_MIN_M && spans.length) { this.objs.push({ c, spans }); this.fades.add() } }
+  add(c: Cyl, spans: Span[], min = PROP_MIN_M) { if (c.y1 - c.y0 > min && spans.length) { this.objs.push({ c, spans }); this.fades.add() } }
   /** Registers the parts of `list` (merged into `merged`, in that order) that have a cylinder. */
-  addMerged(list: THREE.BufferGeometry[], merged: THREE.BufferGeometry, cyls: (Cyl | null)[]) {
+  addMerged(list: THREE.BufferGeometry[], merged: THREE.BufferGeometry, cyls: (Cyl | null)[], min = PROP_MIN_M) {
     const a = cutAttribute(merged)
     let at = 0
-    list.forEach((g, i) => { const n = g.attributes.position.count, c = cyls[i]; if (c) this.add(c, [{ a, start: at, count: n }]); at += n })
+    list.forEach((g, i) => { const n = g.attributes.position.count, c = cyls[i]; if (c) this.add(c, [{ a, start: at, count: n }], min); at += n })
   }
   update(cam: P | null, focus: THREE.Vector3 | null, now = performance.now()) {
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0
@@ -178,6 +184,9 @@ export class PropCut {
 export const ROOF_CELL_M = 2
 export const ROOF_PAD_M = 1.5 // the gate reaches this far past an overhang cell (the hero at the lip is under it)
 export const OVERHANG_M = 1.5 // a cell whose underside is this far above the nest's ground is overhead (gates)
+export const LIFT_PAD_M = 1.5 // the lift's disc reaches this far past the roof (its soft edge falls outside the walls)
+/** How much of the sun's / moon's shadow is lifted inside a cut nest (art 16: the floor and your hero read). */
+export const LIFT_K = 0.8
 export type RoofPiece = { cells: Cyl[]; spans: Span[] }
 type Gate = { x0: number; z0: number; x1: number; z1: number }
 
@@ -212,6 +221,7 @@ export function roofCells(g: THREE.BufferGeometry, start: number, count: number,
 export class RoofCut extends PropCut {
   private cells: Cyl[][] = []
   private gates: Gate[][] = []
+  private disc: { x: number; z: number; r: number }[] = []
   /** One nest model's roof pieces, faded together as one (a shelf gone with its inner shell's sides still standing
    *  would leave dark blades); `ground` its ground height (scene y). */
   addNest(pieces: RoofPiece[], ground: number) {
@@ -222,7 +232,17 @@ export class RoofCut extends PropCut {
     this.objs.push({ c: cells[0], spans })
     this.cells.push(cells)
     this.gates.push(gates)
+    const over = cells.filter((c) => c.y0 - ground >= OVERHANG_M), use = over.length ? over : cells
+    const x = use.reduce((a, c) => a + c.x, 0) / use.length, z = use.reduce((a, c) => a + c.z, 0) / use.length
+    this.disc.push({ x, z, r: Math.max(...use.map((c) => Math.hypot(c.x - x, c.z - z) + c.r)) + LIFT_PAD_M })
     this.fades.add()
+  }
+  /** The lift (art 16) for the nest whose roof is most cut: its centre and radius (scene) and how far its roof is cut
+   *  (0..1, so the lift fades in and out with the roof: no pop); null when no roof is cut. */
+  lift(): { x: number; z: number; r: number; v: number } | null {
+    let best = -1, v = 0
+    for (let i = 0; i < this.objs.length; i++) if (this.fades.cut[i] > v) { v = this.fades.cut[i]; best = i }
+    return best < 0 ? null : { ...this.disc[best], v: v / CUT_MAX }
   }
   get nestCount() { return this.objs.length }
   /** Your hero is in or under the nest `n` (scene x, z). */

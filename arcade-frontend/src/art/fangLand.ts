@@ -164,6 +164,9 @@ export const NEST_BOXES: Record<'crypt', [number, number, number, number, number
 /** The game's deep-wood lift: on the map's flat ground (no pit) the plate and trunk stand this much higher, so the
  *  root hollow's mouth keeps its stoop height. */
 export const DEEPWOOD_LIFT = 2.6
+/** With the root hollow's roof cut (art 16), its bark and earth below this height (m over the ground) stay: the root
+ *  stubs and the trunk's low end keep the den's outline, as the Hollow and the Crypt keep their walls. */
+export const DEN_KEEP_M = 1.5
 
 /** The three nest spots' own geometry (art 4a: the cave under a rock shelf, the ruined crypt, the fallen giant's root
  *  hollow), shared by the Terrain page and the game (art 6.5). `game`: on flat ground (the crypt's floor raised to the
@@ -182,9 +185,8 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // doorway the lip's height, not capstone down to the meadow
   const cave = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#3c3836', key: 'rock-inner' })
   cave.side = THREE.BackSide
-  // its side faces and lid (BoxGeometry faces +x, -x, +y: vertices 0-11) go with the roof: with the shelf faded they
-  // would stand as dark blades above the side rocks (the rocks are the walls you see; the back face and floor stay)
-  sink.mesh(new THREE.BoxGeometry(4.6, 3.0, 7.6).translate(0, 1.4, -4.4), cave, false, [[0, 12]])
+  // it goes with the roof (art 16: with the shelf faded it reads as a black hole; the side rocks are the walls you see)
+  sink.mesh(new THREE.BoxGeometry(4.6, 3.0, 7.6).translate(0, 1.4, -4.4), cave, false, true)
   // the cave's floor (live round 1, art rule SH7: what looks shaded must be shaded): bare rock in the ordinary rock
   // colour out to just under the lip, where low sun reaches it, so it reads sunlit in sun and shaded only by the drawn
   // shadow; the dark floor only on ground in server shade at all 72 buckets (HOLLOW_DARK_FLOOR, fangNests test). Both
@@ -193,7 +195,7 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   const lit = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: HOLLOW_FLOOR_TINT, key: 'rock-floor' })
   sink.mesh(flat(HOLLOW_LIT_FLOOR).translate(0, 0.03, 0), lit, false)
   const dark = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#2a2624', key: 'rock-floor-dark' })
-  sink.mesh(flat(HOLLOW_DARK_FLOOR).translate(0, 0.04, 0), dark, false)
+  sink.mesh(flat(HOLLOW_DARK_FLOOR).translate(0, 0.04, 0), dark, false, true) // roof cut: the rock floor under it shows (art 16)
       return { sleep: v3(0, 0, HOLLOW_SLEEP_Z), mouth: new THREE.Vector2(0, 1), plateC: none, flat: none }
     }
     case 'crypt': {
@@ -228,7 +230,7 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   g.forEach((x) => x.dispose())
   const dark = triplanarMaterial(tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { tint: '#2e2a28', key: 'crypt-inner' })
   dark.side = THREE.BackSide
-  sink.mesh(new THREE.BoxGeometry(W - 1.0, top - floor + 0.2, D - 1.0).translate(0, (top + floor) / 2 + up, z0 - D / 2), dark, false)
+  sink.mesh(new THREE.BoxGeometry(W - 1.0, top - floor + 0.2, D - 1.0).translate(0, (top + floor) / 2 + up, z0 - D / 2), dark, false, true) // roof cut: the stone walls inside show (art 16)
   // rubble from the breach, either side of the way in (never in it)
   sink.rocks([[-(B + 0.9), 0, 0.9, 0.55, 0.35, 0.5, 63], [B + 0.8, 0, 1.4, 0.45, 0.3, 0.45, 65], [-(B + 0.4), 0, 0.4, 0.35, 0.25, 0.3, 67]], stone, 2)
       return { sleep: v3(0, 0, CRYPT_SLEEP_Z), mouth: new THREE.Vector2(0, 1), plateC: none, flat: none }
@@ -236,7 +238,9 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
     case 'deepwood': {
       const lift = game ? DEEPWOOD_LIFT : 0
   const bark = photoMaterial(tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg')
+  bark.userData.fangCutKeep = DEN_KEEP_M // roof cut: the root stubs and the trunk's low end stay (art 16)
   const soil = triplanarMaterial(tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil' })
+  soil.userData.fangCutKeep = DEN_KEEP_M
   soil.color.setScalar(1.7) // fresh torn earth reads lighter than the trodden bank mud
   // the fallen giant: its root end rests high on the torn-up root plate, the crown end on the ground far behind
   const base = v3(-1.0, 2.2 + lift, -1.4), tip = v3(11, 0.6, -14) // falls to the north-east: the plate faces the south-west sun
@@ -267,6 +271,19 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
     const hang = game ? 0.12 + r() * 0.18 : 0.3 + r() * 0.4 // in the game short, so the camera sees the sleeper under them (art 6.5)
     roots.push(limb(from, from.clone().add(v3((r() - 0.5) * 0.15, -hang, 0)).addScaledVector(flat, -0.08), 0.03, 0.008, 4, 1.0))
   }
+  // root stubs round the den's rim (art 16): low enough to stay when the roof is cut (DEN_KEEP_M), so the den's
+  // outline still reads with the plate and trunk gone, as the Hollow and Crypt keep their walls; none across the way in
+  if (game) {
+    const rs = rand(97), c = plateC.clone().addScaledVector(flat, 1.5).setY(0)
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2 + 0.2 + rs() * 0.25, dir = flat.clone().multiplyScalar(Math.cos(a) * 1.5).addScaledVector(side, Math.sin(a) * 1.9)
+      if (Math.cos(a) < -0.55) continue // the mouth (-flat): left open
+      const foot = c.clone().add(dir.clone().multiplyScalar(1.05)), h = 0.45 + rs() * 0.75
+      const top = c.clone().add(dir.clone().multiplyScalar(0.92)).setY(h) // leaning in over the den
+      const th = 0.12 + rs() * 0.08
+      roots.push(limb(foot, top, th, th * 0.55, 6, 1.0))
+    }
+  }
   sink.mesh(mergeGeometries(roots)!, bark, true, true) // hang from the plate: they go with it
   roots.forEach((g) => g.dispose())
   // the den: a dark hollow under the plate and the trunk, its mouth about 1.8 m wide and 1.3 m high: a human stoops in
@@ -274,7 +291,7 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // in the game the den runs deeper under the trunk: the sleeper lies 1.5 m behind the plate's face (art 6.5)
   const denC = plateC.clone().addScaledVector(flat, game ? 1.5 : 0.5).add(v3(0, game ? -plateC.y : -4.05, 0))
   den.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(1, 0, 0), flat)).translate(denC.x, denC.y, denC.z)
-  sink.mesh(den, new THREE.MeshStandardMaterial({ color: '#120e0b', roughness: 1, side: THREE.BackSide }), false)
+  sink.mesh(den, new THREE.MeshStandardMaterial({ color: '#120e0b', roughness: 1, side: THREE.BackSide }), false, true) // roof cut: no dark arc left (art 16)
       return { sleep: v3(denC.x, 0, denC.z), mouth: new THREE.Vector2(-flat.x, -flat.z), plateC, flat }
     }
   }

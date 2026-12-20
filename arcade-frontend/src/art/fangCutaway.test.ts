@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { CUT_FADE_S, CUT_HOLD_M, CUT_MAX, CUT_R_M, Fades, RoofCut, roofCells, TREE_KEEP_M, PropCut, capsuleHits, cutAttribute, cutawayMaterial, cylOf } from "./fangCutaway";
+import { CUT_FADE_S, CUT_HOLD_M, CUT_MAX, CUT_R_M, Fades, ROCK_MIN_M, RoofCut, roofCells, TREE_KEEP_M, PropCut, capsuleHits, cutAttribute, cutawayMaterial, cylOf } from "./fangCutaway";
 import { SCENERY_KINDS, buildScenery, type SceneryRow } from "./fangScenery";
 
 const feet = new THREE.Vector3(0, 0, 0);
@@ -134,13 +134,30 @@ describe("tall props fade whole, short ones never", () => {
     expect(capsuleHits(front, feet, cam)).toBe(true);
     expect(capsuleHits(back, feet, cam)).toBe(false);
   });
-  it("buildScenery registers rows over 2 m (all their materials) and the drawn meshes still cast nothing", () => {
+  it("art 17 B: a rock joins at any height: a low boulder hiding a lying vampire fades, one off the line does not", () => {
+    const lowFront = cylOf(new THREE.BoxGeometry(1.6, 0.9, 1.2).translate(0, 0.45, 1.1)); // just south of a lying body
+    const lowAside = cylOf(new THREE.BoxGeometry(1.6, 0.9, 1.2).translate(4, 0.45, 1.1));
+    const g = [lowFront, lowAside].map((c) => new THREE.BoxGeometry(1, 1, 1).toNonIndexed().translate(c!.x, 0.45, c!.z));
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute("position", new THREE.BufferAttribute(new Float32Array([...(g[0].attributes.position.array as Float32Array), ...(g[1].attributes.position.array as Float32Array)]), 3));
+    const cut = new PropCut();
+    cut.addMerged(g, merged, [lowFront, lowAside], ROCK_MIN_M);
+    expect(cut.count).toBe(2);
+    const lying = new THREE.Vector3(0, 0, 0);
+    let t = 1000;
+    for (let k = 0; k < 20; k++) cut.update(cam, lying, (t += 16));
+    expect(cut.cut).toBe(1);
+    const a = merged.getAttribute("aCut").array as Float32Array;
+    expect(a[0]).toBeCloseTo(CUT_MAX);
+    expect(a[a.length - 1]).toBe(0);
+  });
+  it("buildScenery registers rows over 2 m and rocks at any height (all their materials); the drawn meshes still cast nothing", () => {
     expect(SCENERY_KINDS.boulder.h[0] * 1.6).toBeGreaterThan(2);
     const rows: SceneryRow[] = [["boulder", 0, -7, 0, 0, 1.6], ["boulder", 6, -3, 0, 0, 1], ["stump", 3, -3, 0, 0, 1]];
     const mats = { bark: new THREE.MeshBasicMaterial(), planks: new THREE.MeshBasicMaterial(), rock: new THREE.MeshBasicMaterial(), crypt: new THREE.MeshBasicMaterial(), cards: new THREE.MeshBasicMaterial() };
     const cut = new PropCut();
     const { meshes } = buildScenery(rows, () => 0, mats, new THREE.MeshBasicMaterial(), cut);
-    expect(cut.count).toBe(1);
+    expect(cut.count).toBe(2); // both boulders (art 17 B: rocks at any height), not the stump
     for (const m of meshes) if (m.name !== "scenery-caster") { expect(m.castShadow).toBe(false); expect(m.geometry.getAttribute("aCut")).toBeTruthy(); }
   });
 });

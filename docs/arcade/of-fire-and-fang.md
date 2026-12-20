@@ -4071,6 +4071,24 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
       fades, roofs return when you leave, outside cuts nothing, 0.25 s fade and the same program), fangCutaway.test.ts
       (edge jitter settles 0 or 1, cells cover a face). Open for the art review: the inside is dark (dark floor tint
       under the kept shade): the hero reads, but only just.
+    - **Round 2 (art 16 FAIL fixes) + art 17 step B (game-dev 2026-12-20, same branch).**
+      1. Dark inside: every nest's dark inner shell (the Hollow's black box and dark floor, the Crypt's inner box,
+         the root hollow's den bowl) now goes with the roof. Inside a cut nest the sun's/moon's shadow is lifted
+         (`gLift` in the shared ground/actor pool uniforms, LIFT_K 0.8 on a soft disc over the nest, fading with
+         the roof): no hard stair-step shade bars, the floor reads like the shaded ground outside.
+      2. Root hollow: the floating dark arc was the den bowl (now cut). The trunk, plate and roots keep what is
+         below DEN_KEEP_M 1.5 m (per-material keep-height in the cut shader), plus low root stubs round the den
+         rim (none across the way in), so the den's outline still reads.
+      3. Step B: rocks join the prop cut at any height (map rocks and scenery boulders, rock piles, outcrops;
+         ROCK_MIN_M 0, the capsule's height test decides). Own-unit light floor (fangOwnFloor.ts): your unit's
+         own sky light is raised by `ownFloor(key)` (about 1.9x) so its body in shade sits VAMP_FLOOR.sep above the
+         shaded ground on screen; in sun or torchlight nothing changes. Only your client's copy of your unit, only
+         its own pixels: no rim, halo or outline added (the vampire's existing hidden-look rim stays). Cuts follow
+         the camera's unit, which is always your own (or the creature you steer).
+      Tests: fangNestRoofs.test.ts (+4: lift fades with the roof, the lights-chunk patch matches once, den keeps
+      stubs all round but the mouth, your vampire lying under the Hollow boulder in full view), fangCutaway.test.ts
+      (a low rock on the line fades), fangOwnFloor.test.ts (sep met in every key, shader only inside the mesh's
+      lighting, other copies untouched). Bench: draw calls 49-67, shadow pass 0.16-0.35 ms, 0 page errors.
 14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
     target is off screen, clamped to the rim, one per ally, none for vampire players. CTO (FE1-FE2): <= 1 + 5
     pooled elements, no per-frame allocation; ally positions travel in a new view field sent only to human viewers
