@@ -263,3 +263,55 @@ export function fitDragPose(root: THREE.Object3D, drag: THREE.BufferGeometry, in
   bones.forEach((b, j) => { let t = 0, n = 0; for (let i = 0; i < nv; i++) if (vb[i] === j) { t += Math.min(d2[i], 1); n++ } if (n) perBone[b.name] = Math.round(1000 * Math.sqrt(t / n)) / 1000 })
   return { bones, q: best!.q, hips: new THREE.Matrix4().multiplyMatrices(toFrame, hips.matrixWorld), rms: best!.rms, within: within / nv, core: Math.sqrt(cs / nc), perBone }
 }
+
+/** A fit baked for one victim (menagerieDragFit.json, scripts/drag-fit.sh): the fit takes 0.5-4 s on a real body, so
+ *  the game never runs it (cto, step 6 review round 3: a 3.7 s main-thread task at load). `drag` is the dragged pose
+ *  it was fitted to (its vertex count and bounds in its own frame): a re-baked pose no longer matches, and the swap is
+ *  then one frame until the bake is re-run. */
+export interface FitBake {
+  body: string
+  sha256: { lying: string; drag: string }
+  drag: { count: number; min: number[]; max: number[] }
+  bones: string[]
+  q: number[][]
+  hips: number[]
+  rms: number
+  core: number
+  within: number
+  perBone: Record<string, number>
+  /** the floor points the blend checks per frame (menagerieVictim lowCandidates) on the lying body's skinned mesh of
+   *  `vertices` vertices (another level of detail finds its own at load) */
+  floor?: { vertices: number; idx: number[] }
+}
+
+const r6 = (x: number) => Math.round(x * 1e6) / 1e6
+/** The dragged pose's signature (its vertex count and bounds, m) in its own frame. */
+export function dragSignature(geo: THREE.BufferGeometry): FitBake['drag'] {
+  geo.computeBoundingBox()
+  const b = geo.boundingBox!
+  return { count: geo.getAttribute('position').count, min: b.min.toArray().map(r6), max: b.max.toArray().map(r6) }
+}
+
+/** `fit` as baked (the bone names, their dragged rotations and the hips' world in the dragged frame). */
+export function bakeOf(fit: DragFit, body: string, geo: THREE.BufferGeometry, sha256: FitBake['sha256']): FitBake {
+  return {
+    body, sha256, drag: dragSignature(geo), bones: fit.bones.map((b) => b.name), q: fit.q.map((q) => q.toArray().map(r6)),
+    hips: fit.hips.toArray().map(r6), rms: r6(fit.rms), core: r6(fit.core), within: r6(fit.within), perBone: fit.perBone,
+  }
+}
+
+/** The baked fit on `root`'s skeleton: null when a bone is missing or `geo` (the dragged pose, own frame) is not the
+ *  one it was baked for (1 mm). */
+export function fitFromBake(root: THREE.Object3D, bake: FitBake, geo: THREE.BufferGeometry): DragFit | null {
+  const sig = dragSignature(geo)
+  if (sig.count !== bake.drag.count) return null
+  for (let k = 0; k < 3; k++) if (Math.abs(sig.min[k] - bake.drag.min[k]) > 1e-3 || Math.abs(sig.max[k] - bake.drag.max[k]) > 1e-3) return null
+  const named = new Map<string, THREE.Object3D>()
+  root.traverse((o) => { if ((o as THREE.Bone).isBone) named.set(o.name, o) })
+  const bones = bake.bones.map((n) => named.get(n))
+  if (bones.some((b) => !b) || !bones[0]?.parent || bake.q.length !== bones.length) return null
+  return {
+    bones: bones as THREE.Object3D[], q: bake.q.map((q) => new THREE.Quaternion().fromArray(q).normalize()),
+    hips: new THREE.Matrix4().fromArray(bake.hips), rms: bake.rms, within: bake.within, core: bake.core, perBone: { ...bake.perBone },
+  }
+}

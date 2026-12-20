@@ -9,7 +9,7 @@ import { PauseClock, clipKey, type PausedFrame } from './menageriePause'
 import { RELEASE_S, easeShare, towardBody, CAMERA_DIR, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, bodyFocus, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor, holdsPose, type Move } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
-import { VictimRig, handsOf } from './menagerieVictim'
+import { VictimRig, handsOf, precompile } from './menagerieVictim'
 import { GRAB, holdsStill } from './menagerieVictimLogic'
 import { BodyMoves } from './menagerieBodyMoves'
 import { ToeLift } from './menagerieToeLift'
@@ -192,7 +192,7 @@ export class MenagerieScene {
 
     this.victim?.dispose()
     this.victim = victim
-    if (victim) this.scene.add(victim.object)
+    if (victim) { this.scene.add(victim.object); void precompile(this.renderer, victim.object, this.camera, this.scene) }
     this.dropActor()
     this.beast = beast
     this.beastLook = 'plain'
@@ -360,6 +360,7 @@ export class MenagerieScene {
     this.victim?.dispose()
     this.victim = v
     this.scene.add(v.object)
+    void precompile(this.renderer, v.object, this.camera, this.scene)
   }
 
   setSkimmerTeam(i: number) { this.skimmerTeam = i; this.skimmer?.setTeam(i) }

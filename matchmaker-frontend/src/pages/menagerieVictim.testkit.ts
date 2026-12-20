@@ -151,5 +151,5 @@ export function makeSkinnedRig(extra: Record<string, string> = {}, thick = 1): V
   const Rig = VictimRig as unknown as new (s: THREE.Object3D, c: THREE.AnimationClip[], spec: unknown, d?: THREE.Object3D) => VictimRig
   const { root, clips } = skinnedFigure()
   const box = new THREE.Box3().setFromObject(root, true) // its own height: scaled by 1, as the dragged pose was baked
-  return new Rig(root, clips, { model: 'fang-worker', height: box.max.y - box.min.y, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra } }, bakedDrag(thick))
+  return new Rig(root, clips, { model: 'fang-worker', height: box.max.y - box.min.y, buttons: { ...BUTTONS, 'hide-release': 'drop', ...extra }, fitAtLoad: true }, bakedDrag(thick))
 }

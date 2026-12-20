@@ -18,7 +18,8 @@ import { drainAt, drainBody, neckStain, sinkAt, type DrainU } from './fangBodies
 import { RELEASE_S, type VictimSpec } from './menagerieLogic'
 import { clearShift, GRAB, heldAt, VictimShow } from './menagerieVictimLogic'
 import { smooth, type XZ } from './menagerieRootPin'
-import { FIT_MAX_CORE, fitDragPose, type DragFit } from './menagerieDragFit'
+import { FIT_MAX_CORE, fitDragPose, fitFromBake, type DragFit, type FitBake } from './menagerieDragFit'
+import FITS from './menagerieDragFit.json'
 import { DRAG, dragPose, dragQuat, easeAngle, handAnchor as gripAt, handBones, solvePitch, stepLift, yawOfDir, type DragPose, type Hands } from './fangDragMath'
 
 /** What VictimRig.load reads models with (GLTFLoader; a stub in tests). */
@@ -71,8 +72,6 @@ function aim(bone: THREE.Object3D, tip: THREE.Object3D, dir: THREE.Vector3, k = 
 export type Contact = { ahead: number; side: number; legs: number; hips: number; hipsSide: number }
 const SAMPLES = 24
 
-/** The dragged pose's underside: the lower convex hull of its outline seen from the side (local x, y pairs, by x).
- *  Pitched by any angle under 90 degrees its lowest point is one of these, exactly (round 2: binned, it was 5 mm out). */
 /** Bones whose vertices are not floor points: the arms (they ease on their own) and anything on them. */
 const ARMISH = /(Shoulder|Arm|ForeArm|Hand|Thumb|Index|Middle|Ring|Pinky)\d*$/
 /** A sample (about `n`) of a skinned body's vertices that no arm moves: the points it lies on. */
@@ -93,6 +92,28 @@ export function floorPoints(root: THREE.Object3D, n = 700): { mesh: THREE.Skinne
   return { mesh, idx: Int32Array.from(ok.filter((_, k) => k % step === 0)) }
 }
 
+/** The baked floor points (FitBake.floor) on `root`'s skinned mesh; null when its vertex count is not the baked one
+ *  (another level of detail: they are found at load). */
+function bakedFloor(root: THREE.Object3D, bake: FitBake): { mesh: THREE.SkinnedMesh; idx: Int32Array } | null {
+  let mesh: THREE.SkinnedMesh | undefined
+  root.traverse((o) => { if (!mesh && (o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh })
+  if (!mesh || !bake.floor || mesh.geometry.getAttribute('position').count !== bake.floor.vertices) return null
+  return { mesh, idx: Int32Array.from(bake.floor.idx) }
+}
+
+/** Of the floor points, the `n` that can be lowest: the lowest in each of the poses sampled (round-robin by rank), so
+ *  the per-frame check reads ~128 vertices, not ~700 (cto, step 6 review round 3). `heights[p][k]`: floor point k's
+ *  height in pose p. */
+export function lowCandidates(idx: Int32Array, heights: Float32Array[], n = 128): Int32Array {
+  if (idx.length <= n) return idx
+  const orders = heights.map((h) => Array.from(idx.keys()).sort((a, b) => h[a] - h[b]))
+  const out = new Set<number>()
+  for (let r = 0; r < idx.length && out.size < n; r++) for (const o of orders) if (out.size < n) out.add(idx[o[r]])
+  return Int32Array.from(out)
+}
+
+/** The dragged pose's underside: the lower convex hull of its outline seen from the side (local x, y pairs, by x).
+ *  Pitched by any angle under 90 degrees its lowest point is one of these, exactly (round 2: binned, it was 5 mm out). */
 export function underside(geo: THREE.BufferGeometry): Float32Array {
   const p = geo.getAttribute('position'), pts: [number, number][] = []
   for (let i = 0; i < p.count; i++) pts.push([p.getX(i), p.getY(i)])
@@ -175,6 +196,15 @@ export function handsOf(actor: THREE.Object3D, clip: THREE.AnimationClip, t: num
 /** The rise out of a feed (the vampire's graph): it ends a drink, never starts one. */
 const RISE = 'feed-rise'
 
+/** Compiles `obj`'s materials ahead, its hidden parts too (a victim's lying and dragged bodies wait hidden), so their
+ *  first show compiles nothing mid-play (cto, step 6 review round 3: 0.2-0.9 s tasks at the first drag / let-go). The
+ *  hidden parts are shown only for the call's own synchronous pass: never drawn. */
+export function precompile(renderer: Pick<THREE.WebGLRenderer, 'compileAsync'>, obj: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): Promise<unknown> {
+  const hidden: THREE.Object3D[] = []
+  obj.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true } })
+  try { return renderer.compileAsync(obj, camera, scene).catch(() => undefined) } finally { for (const o of hidden) o.visible = false }
+}
+
 export class VictimRig {
   readonly object = new THREE.Group()
   private body = new THREE.Group()
@@ -226,7 +256,7 @@ export class VictimRig {
   get isGrabbing() { return this.grabbing }
   private grabAt = 0
   /** The dragged pose <-> lying body pose blend (SWAP_S): `t` s in, toward the hands or toward the ground. */
-  private swap = { t: Infinity, toHeld: false }
+  private swap = { t: Infinity, toHeld: false, low0: Infinity }
   /** The lying body's skeleton fitted to the dragged pose (menagerieDragFit; null: none, or too far off): the swap
    *  blends its bones between the two, one opaque body (step 6 review round 2: the cross-fade showed a see-through
    *  double and floating leg pieces). Without it the swap is one frame. */
@@ -292,8 +322,10 @@ export class VictimRig {
     if (dragGeo) { this.fitDrag(scene, dragGeo); dragGeo.dispose() }
   }
 
-  /** Fits the lying body's skeleton to the dragged pose once (menagerieDragFit): laid with its feet toward +X, arms
-   *  over its head and its grip on the origin as the first guess; its own pose put back after. */
+  /** The lying body's skeleton in the dragged pose: baked (menagerieDragFit.json; the fit takes seconds on a real
+   *  body: cto, step 6 review round 3), or fitted here when the spec asks (tests, the bake: scripts/drag-fit.sh). Laid
+   *  with its feet toward +X, arms over its head and its grip on the origin as the first guess; its own pose put back
+   *  after. No bake for this body (or one for another dragged pose): no fit, the swap is one frame. */
   private fitDrag(scene: THREE.Object3D, geo: THREE.BufferGeometry) {
     const b = this.b
     if (!b.lh || !b.rh) return
@@ -304,19 +336,49 @@ export class VictimRig {
     const grip = b.lh.getWorldPosition(V()).add(b.rh.getWorldPosition(V())).multiplyScalar(0.5)
     const init = new THREE.Matrix4().makeRotationY(Math.atan2(feet.z, feet.x)).multiply(new THREE.Matrix4().makeTranslation(-grip.x, -grip.y, -grip.z))
     const t0 = performance.now()
-    const fit = fitDragPose(scene, geo, init)
-    this.fitInfo = { rms: fit?.rms ?? Infinity, core: fit?.core ?? Infinity, within: fit?.within ?? 0, ms: performance.now() - t0, perBone: fit?.perBone ?? {} }
+    const bake = (FITS.victims as Record<string, FitBake | null | undefined>)[this.spec.model]
+    const fit = this.spec.fitAtLoad ? fitDragPose(scene, geo, init) : bake ? fitFromBake(scene, bake, geo) : null
+    this.fitInfo = { rms: fit?.rms ?? Infinity, core: fit?.core ?? Infinity, within: fit?.within ?? 0, ms: performance.now() - t0, perBone: fit?.perBone ?? {}, baked: !this.spec.fitAtLoad && !!fit }
     this.fit = fit && fit.core <= FIT_MAX_CORE ? fit : null
-    if (this.fit) this.floor = floorPoints(scene)
+    if (this.fit) this.floor = (bake && !this.spec.fitAtLoad && bakedFloor(scene, bake)) || this.floorFor(scene, this.fit, init)
     this.pose()
     this.arms.ok = false; this.arms.t = Infinity
     scene.updateMatrixWorld(true)
   }
 
+  /** The floor points to check per frame (lowCandidates): of all the body's points no arm moves, the lowest lying, in
+   *  the dragged pose and three poses between (the two poses' feet lined up as at the let-go; `init`: the lying frame
+   *  into the dragged one), each also tilted as the drag pitches it (head up, the feet down) and rolled a little. */
+  private floorFor(scene: THREE.Object3D, fit: DragFit, init: THREE.Matrix4): { mesh: THREE.SkinnedMesh; idx: Int32Array } | null {
+    const fl = floorPoints(scene, Infinity)
+    if (!fl) return null
+    const hips = fit.bones[0], par = hips.parent!, B = this.bl, v = V()
+    this.pose()
+    scene.updateMatrixWorld(true)
+    hips.matrixWorld.decompose(B.pL, B.qL, B.sL)
+    B.m.copy(init).invert().multiply(fit.hips).decompose(B.pD, B.qD, B.sD)
+    B.inv.copy(par.matrixWorld).invert()
+    // "down" for each tilt: about the axis across the body (the drag's pitch, either way) and along it (a roll)
+    const feet = V().set(Math.sin(this.yaw0), 0, Math.cos(this.yaw0)), side = V().set(feet.z, 0, -feet.x)
+    const downs = [[0, 0], [0.2, 0], [-0.2, 0], [0.45, 0], [-0.45, 0], [0.7, 0], [-0.7, 0], [0, 0.25], [0, -0.25]].map(([p, r]) =>
+      V().set(0, -1, 0).applyAxisAngle(side, p).applyAxisAngle(feet, r))
+    const heights: Float32Array[] = []
+    for (const s of [0, 0.25, 0.5, 0.75, 1]) {
+      this.pose()
+      for (let i = 1; i < fit.bones.length; i++) fit.bones[i].quaternion.slerp(fit.q[i], s)
+      B.m.compose(v.copy(B.pL).lerp(B.pD, s), new THREE.Quaternion().copy(B.qL).slerp(B.qD, s), B.sL).premultiply(B.inv)
+      B.m.decompose(hips.position, hips.quaternion, B.sD)
+      hips.updateMatrixWorld(true)
+      const pts = Array.from(fl.idx, (i) => fl.mesh.getVertexPosition(i, V()).applyMatrix4(fl.mesh.matrixWorld))
+      for (const d of downs) heights.push(Float32Array.from(pts, (p) => -p.dot(d))) // height along -d: lowest first
+    }
+    return { mesh: fl.mesh, idx: lowCandidates(fl.idx, heights) }
+  }
+
   /** How close the fitted skeleton came to the dragged pose (RMS m; Infinity: none used): tests, the review harness. */
   get fitRms(): number { return this.fit?.rms ?? Infinity }
   /** The fit as tried (used or not): its RMS, share within 5 cm and time (ms): the review harness. */
-  fitInfo: { rms: number; core: number; within: number; ms: number; perBone: Record<string, number> } = { rms: Infinity, core: Infinity, within: 0, ms: 0, perBone: {} }
+  fitInfo: { rms: number; core: number; within: number; ms: number; perBone: Record<string, number>; baked: boolean } = { rms: Infinity, core: Infinity, within: 0, ms: 0, perBone: {}, baked: false }
 
   /** `url` the lying body (a character), `dragUrl` the dragged pose (characters/bodies/, optional). A dragged pose
    *  that fails to load leaves the rig without one (the drag / cover show the lying body), never no victim at all. */
@@ -496,8 +558,8 @@ export class VictimRig {
     const wasHeld = this.held, lyingShown = this.body.visible && this.placed
     this.held = (this.grabbing ? this.t >= this.grabAt : heldAt(kind, this.t)) && this.dragMeasure !== null
     // the hands close on a lying body (the grab) or let it go: the two poses cross-fade, never swap in a frame
-    if (this.fit && this.held && !wasHeld && lyingShown) { this.swap.t = 0; this.swap.toHeld = true }
-    else if (this.fit && !this.held && wasHeld && kind !== 'drag') { this.swap.t = 0; this.swap.toHeld = false }
+    if (this.fit && this.held && !wasHeld && lyingShown) { this.swap.t = 0; this.swap.toHeld = true; this.swap.low0 = Infinity }
+    else if (this.fit && !this.held && wasHeld && kind !== 'drag') { this.swap.t = 0; this.swap.toHeld = false; this.swap.low0 = Infinity }
     this.dragBody.visible = this.held
     this.body.visible = !this.held && (kind !== 'drag' || this.grabbing) // no dragged pose: nothing in the hands
     this.swapStep(dt)
@@ -657,23 +719,30 @@ export class VictimRig {
   }
 
   /** While the swap runs: the skinned body's bones `swapShare` of the way from lying to the fitted dragged pose (the
-   *  hips' world from where they lie to where the dragged pose holds them, the rest turning in their joints). No
-   *  allocation per frame. */
+   *  hips' world from where they lie to where the dragged pose holds them, the rest turning in their joints). Only
+   *  the skeleton's parents and the hips' subtree are updated, ~128 floor points read: under 1 ms on a real body (cto,
+   *  step 6 review round 3). No allocation per frame. */
   private blendStep() {
     const f = this.fit, w = this.swap
     if (!f || w.t === Infinity) return
-    const s = this.swapShare
+    const s = this.swapShare, hips = f.bones[0], par = hips.parent!, B = this.bl
     this.lyingPose()
-    this.object.updateMatrixWorld(true)
-    const low0 = this.lowest() // the lying pose's lowest point: where it rests on the ground
-    const hips = f.bones[0], B = this.bl
-    hips.matrixWorld.decompose(B.pL, B.qL, B.sL)
+    par.updateWorldMatrix(true, false) // the body's place this frame
+    if (w.low0 === Infinity) { // the swap's first frame: the lying pose's lowest point, where it rests on the ground
+      hips.updateMatrixWorld(true)
+      w.low0 = this.lowest() - this.body.matrixWorld.elements[13] // the arms left out, it is the same all the swap
+    }
+    const low0 = w.low0 + this.body.matrixWorld.elements[13]
+    hips.updateMatrix()
+    B.m.multiplyMatrices(par.matrixWorld, hips.matrix).decompose(B.pL, B.qL, B.sL) // the hips' lying world
+    this.dragBody.updateWorldMatrix(true, false)
     B.m.multiplyMatrices(this.dragBody.matrixWorld, f.hips).decompose(B.pD, B.qD, B.sD)
     for (let i = 1; i < f.bones.length; i++) f.bones[i].quaternion.slerp(f.q[i], s)
     B.pL.lerp(B.pD, s); B.qL.slerp(B.qD, s)
-    B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv.copy(hips.parent!.matrixWorld).invert())
+    B.inv.copy(par.matrixWorld).invert()
+    B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv)
     B.m.decompose(hips.position, hips.quaternion, B.sD)
-    this.body.updateMatrixWorld(true)
+    hips.updateMatrixWorld(true)
     // the dragged bake is thicker than the skin can bend to (its back sags onto the ground): fitted to its top, the
     // skin floated 15-25 cm over the ground (round 3). Its lowest point stays on the ground the whole way instead.
     // from where the dragged mesh's lowest point is (at the hand-over) to where the lying pose's is: no jump at either end
@@ -682,24 +751,21 @@ export class VictimRig {
       B.pL.y += dy
       B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv)
       B.m.decompose(hips.position, hips.quaternion, B.sD)
-      this.body.updateMatrixWorld(true)
+      hips.updateMatrixWorld(true)
     }
     this.blended = true
   }
-  /** The dragged mesh's lowest point now (world y). No allocation. */
+  /** The dragged mesh's lowest point now (world y): its underside's lowest at its pitch (exact: dragAt's yaw and
+   *  pitch only). No allocation. */
   private dragLowest(): number {
-    const m = this.dragMesh
-    if (!m) return this.base.y
-    m.updateWorldMatrix(true, false)
-    const a = m.geometry.getAttribute('position'), p = this.s.lo
-    let lo = Infinity
-    for (let i = 0; i < a.count; i++) lo = Math.min(lo, p.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).y)
-    return lo
+    if (!this.dragMesh) return this.base.y
+    return this.dragBody.matrixWorld.elements[13] + lowest(this.hull, this.follow.pitch)
   }
   /** The lowest of the floor points now (world y; matrices up to date). No allocation. */
   private lowest(): number {
     const f = this.floor
     if (!f) return 0
+    f.mesh.updateWorldMatrix(true, false)
     let lo = Infinity
     for (let k = 0; k < f.idx.length; k++) lo = Math.min(lo, f.mesh.getVertexPosition(f.idx[k], this.s.lo).applyMatrix4(f.mesh.matrixWorld).y)
     return lo

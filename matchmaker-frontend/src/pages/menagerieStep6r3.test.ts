@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { GRAB } from './menagerieVictimLogic'
-import { floorPoints, type VictimRig } from './menagerieVictim'
+import { floorPoints, lowCandidates, precompile, type VictimRig } from './menagerieVictim'
 import { figure, handsAt, makeSkinnedRig } from './menagerieVictim.testkit'
 import LETGO from './menagerieLetGo.json'
 
@@ -93,5 +93,40 @@ describe('the pose blend stays on the ground (round 3: it lifted ~15 cm and the 
     const si = f.mesh.geometry.getAttribute('skinIndex'), sw = f.mesh.geometry.getAttribute('skinWeight')
     for (const i of f.idx) for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0) expect(ARM.test(f.mesh.skeleton.bones[si.getComponent(i, k)].name)).toBe(false)
     expect(floorPoints(figure(true))).toBe(null)
+  })
+  it('lowCandidates (cto round 3): the lowest of every pose sampled, round-robin by rank, `n` at most', () => {
+    const idx = Int32Array.from([10, 11, 12, 13, 14, 15])
+    const a = Float32Array.from([5, 4, 3, 2, 1, 0]), b = Float32Array.from([0, 1, 2, 3, 4, 5])
+    expect(Array.from(lowCandidates(idx, [a, b], 4))).toEqual([15, 10, 14, 11])
+    expect(lowCandidates(idx, [a, b], 8)).toBe(idx)
+  })
+  it('the blend reads the dragged pose\'s lowest point off its underside (exact: as the whole mesh, any pitch)', () => {
+    const actor = figure(false), v = makeSkinnedRig({}, 1.8)
+    const drag = LETGO.grip['hide-drag'], p = new THREE.Vector3()
+    const priv = v as unknown as { dragLowest(): number; dragMesh: THREE.Mesh }
+    v.start('hide-drag', 1.3, actor)
+    for (let i = 0; i < 40; i++) {
+      handsAt(actor, drag[i % drag.length]); v.update(1 / 60, actor)
+      const m = priv.dragMesh, pos = m.geometry.getAttribute('position')
+      m.updateWorldMatrix(true, false)
+      let lo = Infinity
+      for (let k = 0; k < pos.count; k++) lo = Math.min(lo, p.fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld).y)
+      expect(priv.dragLowest()).toBeCloseTo(lo, 5)
+    }
+  })
+  it('precompile: the hidden bodies are compiled too, shown only for the call, never left shown', async () => {
+    const v = makeSkinnedRig()
+    const hidden: THREE.Object3D[] = []
+    v.object.traverse((o) => { if (!o.visible) hidden.push(o) })
+    expect(hidden.length).toBeGreaterThan(1) // the rig and its dragged pose wait hidden
+    let seen = 0
+    const renderer = { compileAsync: async (o: THREE.Object3D) => { o.traverse((x) => { if (x.visible) seen++ }); return o } }
+    await precompile(renderer, v.object, new THREE.PerspectiveCamera(), new THREE.Scene())
+    let all = 0
+    v.object.traverse(() => { all++ })
+    expect(seen).toBe(all)
+    for (const o of hidden) expect(o.visible).toBe(false)
+    // a failed compile is not an error
+    await expect(precompile({ compileAsync: () => Promise.reject(new Error('lost context')) }, v.object, new THREE.PerspectiveCamera(), new THREE.Scene())).resolves.toBeUndefined()
   })
 })
