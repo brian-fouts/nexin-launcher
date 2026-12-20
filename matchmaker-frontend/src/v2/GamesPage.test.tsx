@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+// @ts-ignore: a Node builtin (vitest runs in Node)
+import { readFileSync } from 'node:fs'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GamesPage from './GamesPage'
+import { GAMES_GRID, gamesGridColumns } from './logic'
 import { gamePath } from './share'
 import { SYNOPSIS } from './synopsis'
 
@@ -210,5 +213,56 @@ describe('GamesPage pitch card without a name', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pitch a new game' }))
     expect(await screen.findByText('Pick a name above first, so we can credit you.')).toBeTruthy()
     expect(screen.getAllByRole('form', { name: 'Pick a name' })).toHaveLength(1)
+  })
+})
+
+describe('games grid: 3-5 columns on wide screens (feedback c1d71611, CTO L3)', () => {
+  // @ts-ignore: Node global (vitest runs from matchmaker-frontend/; CSS imports are stubbed under jsdom)
+  const css: string = readFileSync(`${process.cwd()}/src/index.css`, 'utf8')
+  const media = (w: number) => css.match(new RegExp(`@media \\(min-width: ${w}px\\) \\{([\\s\\S]*?)\\n?\\}\\n`))?.[1] ?? ''
+
+  it('the list is the grid; pure CSS rules carry the column count (no resize listener)', async () => {
+    games = [card('1', 'Game 1'), card('2', 'Game 2'), card('3', 'Game 3')]
+    const add = vi.spyOn(window, 'addEventListener')
+    const { container } = renderPage()
+    await waitFor(() => expect(container.querySelectorAll('ul[aria-label="Games"] li.v2-card')).toHaveLength(3))
+    const ul = container.querySelector('ul[aria-label="Games"]') as HTMLElement
+    expect(ul.classList.contains('v2-games-grid')).toBe(true)
+    expect(container.querySelector('.v2-page')!.classList.contains('v2-games-page')).toBe(true)
+    expect(add.mock.calls.filter(([t]) => t === 'resize')).toHaveLength(0)
+    add.mockRestore()
+  })
+
+  it('the stylesheet numbers are the ones gamesGridColumns mirrors', () => {
+    const g = GAMES_GRID
+    expect(css).toMatch(new RegExp(`\\.v2-page\\.v2-games-page \\{ max-width: ${g.pageMax}px; width: 100%; \\}`))
+    expect(css).toMatch(/\.nexin-main \{[^}]*padding: 2\.5rem;/) // mainPad 40
+    expect(css).toMatch(/@media \(max-width: 640px\) \{[\s\S]*?\.nexin-main \{ padding: 1rem; \}/) // mainPadPhone 16
+    expect(css).toMatch(/\.v2-page \{ max-width: 860px; margin: 0 auto; padding: 1\.5rem;/) // 24 px padding
+    expect(css).toMatch(/\.v2-games-grid \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/)
+    expect(media(g.twoAt)).toMatch(/\.v2-games-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/)
+    expect(media(g.gridAt)).toContain(
+      `grid-template-columns: repeat(auto-fill, minmax(max(${g.minCol}px, calc((100% - ${g.maxCols - 1} * 0.75rem) / ${g.maxCols} - 1px)), 1fr));`)
+    expect(css).toMatch(/\.v2-list \{[^}]*gap: 0\.75rem;/) // 12 px gap
+  })
+
+  it('columns: 1 on a phone, 3 at 1100 and 1280, 5 at 1920 and 2560 (never more than 5, at least 3 from 1100)', () => {
+    expect(gamesGridColumns(390)).toBe(1)
+    expect(gamesGridColumns(1600)).toBe(4)
+    expect(gamesGridColumns(1100)).toBe(3)
+    expect(gamesGridColumns(1280)).toBe(3)
+    expect(gamesGridColumns(1920)).toBe(5)
+    expect(gamesGridColumns(2560)).toBe(5)
+    for (let w = 1100; w <= 4000; w += 10) {
+      const n = gamesGridColumns(w)
+      expect(n).toBeGreaterThanOrEqual(3)
+      expect(n).toBeLessThanOrEqual(5)
+    }
+  })
+
+  it('the picture box stays at its 128 px spec (96 px on phones), never stretched by the wider grid', () => {
+    expect(css).toMatch(/\.v2-pic \{ flex: 0 0 auto; display: block; width: 128px; height: 128px; aspect-ratio: 1;/)
+    expect(css).toMatch(/@media \(max-width: 480px\) \{ \.v2-pic \{ width: 96px; height: 96px; \} \}/)
+    expect(css).not.toMatch(/\.v2-games-grid[^{]*\.v2-pic/)
   })
 })

@@ -9,6 +9,7 @@ import { listingPicture, type ListingPicture } from './listingArt'
 import { synopsis } from './synopsis'
 import FeedbackForm from '../feedback/FeedbackForm'
 import { gamePath } from './share'
+import { OpenSessionsStrip, useOpenSessions } from './OpenSessions'
 
 export const REFRESH_MS = 3000
 /** "Your games" poll (rejoin.md P3): 10 s, never the 3 s list cadence. */
@@ -91,21 +92,23 @@ function YourGames({ refreshMs }: { refreshMs: number }) {
 
 export default function GamesPage({ myGamesMs = MY_GAMES_MS }: { myGamesMs?: number }) {
   const me = useIdentity()
+  const open = useOpenSessions()
   // paused while the tab is hidden (rejoin.md P3)
   const games = useQuery({ queryKey: ['v2', 'games'], queryFn: v2.games, refetchInterval: REFRESH_MS,
     refetchIntervalInBackground: false })
   return (
-    <div className="v2-page">
+    <div className="v2-page v2-games-page">
       <div className="v2-row">
         <h1 style={{ margin: 0 }}>Games</h1>
         <IdentityBadge />
       </div>
       {me.isSuccess && !me.data && <AliasPrompt />}
+      <OpenSessionsStrip rows={open} />
       {me.data && <YourGames refreshMs={myGamesMs} />}
       {games.isLoading && <p className="v2-muted">Loading…</p>}
       {games.isError && <p className="v2-error">Couldn't load the games list.</p>}
       {games.data?.length === 0 && <p className="v2-muted">No games are running right now.</p>}
-      <ul className="v2-list" aria-label="Games">
+      <ul className="v2-list v2-games-grid" aria-label="Games">
         {games.data?.map((g, i) => {
           const pic = listingPicture(g.name)
           const how = synopsis(g.name)

@@ -204,6 +204,9 @@ function App() {
             <Route path="/" element={<GamesPage />} />
             <Route path="/games/:gameId" element={<GamePage />} />
             <Route path="/join/:sessionId" element={<LobbyPage />} />
+            {/* share links (a454b089): the path slug is cosmetic, the id decides the game (L5c) */}
+            <Route path="/g/:gameId" element={<GamePage />} />
+            <Route path="/g/:slug/join/:sessionId" element={<LobbyPage />} />
             <Route path="/rejoin/:sessionId" element={<RejoinPage />} />
             <Route path="/health" element={<Health />} />
             <Route path="/updates" element={<LauncherUpdatesPage />} />

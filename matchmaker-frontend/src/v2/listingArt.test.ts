@@ -139,7 +139,9 @@ describe('listing pictures', () => {
 
   it('listingArt.ts imports only the .webp pictures (no three.js, game modules or tools)', () => {
     const src = readFileSync(HERE + 'listingArt.ts', 'utf8') as string
-    expect(src).not.toMatch(/^\s*import\s/m)
+    // the catalog data lives in listingData.ts (pure, no imports) so the build's link preview pages can read it
+    expect([...src.matchAll(/^\s*import\s.*$/gm)].map((m) => m[0])).toEqual(["import { LISTING, type ListingEntry } from './listingData'"])
+    expect(readFileSync(HERE + 'listingData.ts', 'utf8') as string).not.toMatch(/^\s*import\s/m)
     expect([...src.matchAll(/import\.meta\.glob[^(]*\(\s*'([^']+)'/g)].map((m) => m[1])).toEqual(['./listing/*.webp'])
   })
 })

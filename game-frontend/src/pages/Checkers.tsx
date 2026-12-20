@@ -15,6 +15,7 @@ import {
   type GameView,
 } from '../game/protocol'
 import { LAUNCHER_LINK, LOST_TEXT, afterNoTicket, boot, dropTicket, nav } from '../game/rejoin'
+import { installNavGuard, type NavGuard } from '../navGuard'
 
 const BOARD_SIZE = 8
 const CELL_SIZE = 60
@@ -45,6 +46,23 @@ export default function Checkers() {
   } | null>(null)
   const mouseDownRef = useRef<{ from: [number, number]; piece: number; x: number; y: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // no gesture kicks (feedback ec8f6c14, navGuard.ts): the Back hint shows in the status line above the board
+  const [navHint, setNavHint] = useState<string | null>(null)
+  const guardRef = useRef<NavGuard | null>(null)
+  useEffect(() => {
+    let clear: ReturnType<typeof setTimeout> | undefined
+    const g = installNavGuard({ hint: (t) => {
+      setNavHint(t)
+      if (clear !== undefined) clearTimeout(clear)
+      clear = setTimeout(() => setNavHint(null), 4000)
+    } })
+    guardRef.current = g
+    return () => {
+      if (clear !== undefined) clearTimeout(clear)
+      g.dispose()
+      guardRef.current = null
+    }
+  }, [])
 
   // read once: the ticket leaves the URL on the first state (rejoin R3), the socket must not follow it
   const [{ url, sessionId }] = useState(() => ({
@@ -77,7 +95,10 @@ export default function Checkers() {
       } else if (msg.type === 'error') {
         setError(msg.message)
       } else if (msg.type === 'redirect') {
-        if (isSafeRedirect(msg.url)) window.location.assign(msg.url)
+        if (isSafeRedirect(msg.url)) {
+          guardRef.current?.leave()
+          window.location.assign(msg.url)
+        }
       } else if (msg.type === 'state') {
         const mc = msg.mustContinue ?? null
         setError(null)
@@ -98,6 +119,14 @@ export default function Checkers() {
   }, [connect])
 
   const screen = state ? screenFor(state) : null
+  // in a match: a player, connected, no result yet ("Starting…" counts: leaving it costs the seat)
+  const inMatch = !!state && state.role === 'player' && !state.result && status === 'connected'
+  useEffect(() => { guardRef.current?.setInMatch(inMatch) }, [inMatch])
+  // the board canvas is the play view (mounted on the board screen)
+  const onBoard = !!state && screen === 'board' && status === 'connected'
+  useEffect(() => {
+    guardRef.current?.setPlayView(onBoard ? canvasRef.current : null)
+  }, [onBoard])
 
   const sendMove = useCallback((from: [number, number], to: [number, number]) => {
     wsRef.current?.send(
@@ -395,7 +424,7 @@ export default function Checkers() {
     >
       <h1 style={{ marginTop: 0, fontWeight: 700, letterSpacing: '-0.02em' }}>Checkers</h1>
       <p style={{ marginBottom: '1rem', fontSize: '0.9375rem' }}>
-        <a href={LAUNCHER_URL}>← Back to games</a>
+        <a href={LAUNCHER_URL} onClick={() => guardRef.current?.leave()}>← Back to games</a>
       </p>
 
       {/* the status line above the board: notices never cover the board (owner 2026-12-13); no Rejoin/Resume in the
@@ -406,6 +435,7 @@ export default function Checkers() {
           : <>Start or join a game from the <a href={LAUNCHER_URL}>game launcher</a>.</>)}
         {error && <><span className="badge badge-error">{error}</span> <a href={LAUNCHER_URL}>{LAUNCHER_LINK}</a></>}
         {url && !error && status === 'connecting' && <span style={{ color: 'var(--text-muted)' }}>Connecting…</span>}
+        {navHint && !error && status === 'connected' && <span className="badge" data-testid="nav-hint">{navHint}</span>}
         {url && !error && status === 'disconnected' && (
           <><span className="badge badge-error">{LOST_TEXT}</span> <a href={LAUNCHER_URL}>{LAUNCHER_LINK}</a></>
         )}
