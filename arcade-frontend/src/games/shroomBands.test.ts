@@ -176,7 +176,7 @@ describe("escape.ts bakes the bands for Shroom World (the real client, L1)", () 
   afterEach(() => vi.unstubAllGlobals());
   it("the baked tiles picture has the band and none of the old brick-and-flag checkpoint", async () => {
     vi.resetModules();
-    vi.doMock("../audio", () => ({ play: () => {} }));
+    vi.doMock("../audio", () => ({ play: () => {}, loadClips: () => Promise.resolve() }));
     vi.doMock("./hud", () => ({ Hud: class { cameraMode = "follow"; constructor() { return new Proxy(this, { get: (t: any, k) => (k in t ? t[k] : () => {}) }); } } }));
     const spies: ReturnType<typeof spyCtx>[] = [];
     const el = (): any => { const e: any = { width: 0, height: 0, style: {}, children: [], append() {}, after() {}, before() {}, remove() {},
