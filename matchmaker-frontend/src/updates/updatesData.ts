@@ -73,7 +73,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Of Fire and Fang': {
-    next: ['First minutes: alerts, clearer vampire start', 'Night lighting, sounds and wolf polish', 'Natural motion; lying wolf looks alive', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang', 'Hero wears a crimson cloak'],
+    next: ['First minutes: alerts, clearer vampire start', 'Night lighting, sounds and wolf polish', 'Natural motion; wolf alive; crimson hero cloak', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang'],
     new: [
       { date: '2026-12-20', items: ['Day traffic-like hum removed', 'Vampire goals; feed in shade by day', 'Dusk warning; why you fell', 'Village tips: torch, tower, bell, ring'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
