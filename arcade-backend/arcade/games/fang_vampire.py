@@ -1434,10 +1434,11 @@ class VampireCore:
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         speed = fang_maps.unit_speed(u.base, self.speed)
         far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.village_lit_r() + HOME_OUT_M)  # >= any way home
-        wx, wy, home_d = self._home_way(u, nx, ny) if self.left <= far / speed * BOT_HOME_MARGIN + 10 * f else \
+        wx, wy, home_d = self._home_way(u, nx, ny) if self.left <= self.home_need_s(u) else \
             (nx, ny, far)  # cto: the way round is only worked out once dawn is near
         if self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
             u.target, u.prey, u.flee = None, None, None
+            self.feint_cancel(u)  # step 11 fix round 1: a feint still on its way to the rim is given up for home
             if home_d > 1.0:
                 self._goto(u, wx, wy, layer="o")
             else:
@@ -1500,6 +1501,9 @@ class VampireCore:
         # lit radius out to lit radius + 16 m, all the way round, so it reaches the humans left out in the dark, not
         # only the side toward its nest); each goal walks on round the ring (one way per bot), never into a lit pool
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        if u.goal is not None and getattr(u, "prowl_goal", None) == u.goal and self.lights_on() and \
+                not self._dark_way(u.x, u.y, *u.goal):
+            u.goal = None  # step 11 fix round 1: picked before the lights came on (dusk), its way now crosses a pool
         if u.goal is None or getattr(u, "prowl_goal", None) != u.goal:  # a goal from something else: pick a ring one
             lo = self.village_lit_r()
             hi = lo + PROWL_OUT_M
@@ -1539,6 +1543,14 @@ class VampireCore:
         else:
             self._goto(u, *u.goal, layer="o", repath=2.0)
 
+    def home_need_s(self, u):
+        """Seconds of night a bot keeps for the walk home: 1.3 x the longest way home (straight to the nest plus half
+        way round the village and out again) + 10 s, x f. Below it, the way home is worked out (and taken)."""
+        nx, ny = u.nest[:2] if u.nest else u.home[:2]
+        speed = fang_maps.unit_speed(u.base, self.speed)
+        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.village_lit_r() + HOME_OUT_M)
+        return far / speed * BOT_HOME_MARGIN + 10 * fang_maps.time_factor(self.speed)
+
     def _home_way(self, u, nx, ny):
         """Step 5: (x, y, metres) of the way home at dawn. The prowl ring reaches the far side of the village, and the
         straight way home from there crosses its lit pools (archers): it goes round the lit radius + HOME_OUT_M
@@ -1553,9 +1565,20 @@ class VampireCore:
         a0 = math.atan2(u.y - vy, u.x - vx)
         turn = math.remainder(math.atan2(ny - vy, nx - vx) - a0, 2 * math.pi)
         best = None
+        # step 11 fix round 1: inside the ring (a late feint leaves it on the rim, in or near the light) it first goes
+        # straight out to the ring on its own bearing, the shortest way out of the light, and round from there; before,
+        # its first leg was never dark, so it fell back to the straight way home through the lit village
+        out = None
+        if math.hypot(u.x - vx, u.y - vy) < r - 1.0:
+            out = self._walkable(min(max(vx + r * math.cos(a0), x0 + 2), x1 - 2),
+                                 min(max(vy + r * math.sin(a0), y0 + 2), y1 - 2))
+            if self._dark_way(out[0], out[1], nx, ny):
+                return out[0], out[1], math.hypot(out[0] - u.x, out[1] - u.y) + math.hypot(nx - out[0], ny - out[1])
         for way in sorted((turn, turn - math.copysign(2 * math.pi, turn)), key=abs):
             n = max(1, math.ceil(abs(way) / HOME_STEP))
             px, py, total, first, ok = u.x, u.y, 0.0, None, True
+            if out is not None:
+                px, py, total, first = out[0], out[1], math.hypot(out[0] - u.x, out[1] - u.y), out
             for k in range(1, n + 1):
                 a = a0 + way * k / n
                 wx, wy = self._walkable(min(max(vx + r * math.cos(a), x0 + 2), x1 - 2),
@@ -1569,7 +1592,7 @@ class VampireCore:
             if ok and self._dark_way(px, py, nx, ny):
                 return first[0], first[1], total + math.hypot(nx - px, ny - py)
             if best is None:
-                best = (first or (nx, ny), r * abs(way))
+                best = (first or out or (nx, ny), r * abs(way))
         (fx, fy), arc = best  # no dark way round either side: the shorter way, as far as it is dark
         return fx, fy, max(d, arc)
 

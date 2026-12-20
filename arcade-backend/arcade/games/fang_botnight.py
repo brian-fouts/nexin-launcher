@@ -32,6 +32,7 @@ FEINT_HOLD_S = 1.5  # x f: lit at most this long (the first arrow lands at 1.93 
 FEINT_TURN_S = 0.6  # x f: turns back this long after the light reached it; out of sight well before the first
 # arrow lands (loose 1.43 s x f + flight), and an arrow that lands on a vampire back in the dark misses: 0 blood
 FEINT_GAP_S = 20.0  # x f between two feints
+FEINT_HOME_S = 20.0  # x f: a feint (walk to its stand, in, out) must end this long before the walk home must start
 FEINT_MAX = 4  # a night
 FEINT_CLEAR_M = 8.0  # no human it sees this close to the rim point
 FEINT_IN_M = 2.0  # at most this far into the pool
@@ -139,7 +140,8 @@ class BotNight:
         if prowled and first is not None and self.day >= first and self.bot_siege(u, st, lights):
             return True
         quiet = self.t - st["last"] if st["last"] is not None else nt
-        if quiet >= FEINT_AFTER_S * f and len(st["feints"]) < FEINT_MAX and self.t >= st["next"]:
+        if quiet >= FEINT_AFTER_S * f and len(st["feints"]) < FEINT_MAX and self.t >= st["next"] and \
+                self.left > self.home_need_s(u) + FEINT_HOME_S * f:  # fix round 1: none it can't walk home from
             return self._feint_start(u, st, lights, humans)
         return False
 
