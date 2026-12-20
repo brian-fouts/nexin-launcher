@@ -102,6 +102,7 @@ describe("12.7 in the match: the bite strip on the body", () => {
     expect(at.y).toBeCloseTo(1.2 + BITE_GROUND.lift, 6);
     expect(b.ground!.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(1, 6); // world size under the scaled root
     expect(mat(b.ground!).alphaTest).toBe(mat(b.mesh).alphaTest); // grown with the strip
+    expect(b.ground!.material).toBeInstanceOf(THREE.MeshBasicMaterial); // unlit: dark blood from every heading (art review of 45dc6619)
     neck.rotation.x += 1; // the body moves its neck (a twitch, the drag view's swap): the stain stays where it was laid
     for (let t = 0; t < 2; t += 1 / 60) stepBite(b, KIND.villager, STATE.dead, true, 1 / 60);
     expect(b.ground!.getWorldPosition(new THREE.Vector3()).distanceTo(at)).toBeLessThan(1e-9);

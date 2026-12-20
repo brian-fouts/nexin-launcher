@@ -197,7 +197,15 @@ describe('the ground stain (artist 12.7 fix 1): one flat quad under the neck, gr
     expect([box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z].map((x) => +x.toFixed(6))).toEqual([BITE_GROUND.size, 0, BITE_GROUND.size])
     for (let i = 0; i < 4; i++) expect(uv.getY(i)).toBeCloseTo((pos.getZ(i) - box.min.z) / BITE_GROUND.size, 5)
     expect(g.visible).toBe(false)
-    expect((g.material as THREE.Material).customProgramCacheKey()).toBe((biteStain(TEST_STRIP, null).material as THREE.Material).customProgramCacheKey())
+    // art review of 45dc6619: unlit (it caught the light pale skin-pink from heading 90), blended over its graded alpha
+    // (a soft edge, not a crisp decal), 1.5-2x its old 0.15 m; one program for every pool
+    const gm = g.material as THREE.MeshBasicMaterial
+    expect(gm).toBeInstanceOf(THREE.MeshBasicMaterial)
+    expect([gm.transparent, gm.depthWrite]).toEqual([true, false])
+    expect(BITE_GROUND.size).toBeGreaterThanOrEqual(0.15 * 1.5); expect(BITE_GROUND.size).toBeLessThanOrEqual(0.15 * 2)
+    expect(gm.customProgramCacheKey()).toBe((biteGround(null).material as THREE.Material).customProgramCacheKey())
+    expect(gm.customProgramCacheKey()).not.toBe((biteStain(TEST_STRIP, null).material as THREE.Material).customProgramCacheKey())
+    setBite(g, 1, 1); expect(gm.alphaTest).toBeGreaterThan(0); expect('roughness' in gm).toBe(false) // grows and dries, no shine
   })
   it('placeGround: at the entry\'s ground point flattened onto the ground, ahead along its run, under a turned, scaled parent', () => {
     const parent = new THREE.Group(), neck = new THREE.Object3D(), s = biteGround(null)

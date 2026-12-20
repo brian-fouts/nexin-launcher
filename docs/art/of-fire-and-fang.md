@@ -5592,6 +5592,22 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   hero 0.83; game-090 0.94 / 1.00 / 0.22 / 1.00; game-270 0.22 / 0 / 0 / 0.56 (his body over it); game-000 his back.
   The soldier's pool sits under his own wide collar from 090: further round shows it there but hides it from 180.
 
+**Fix round (art-director FAIL at 45dc6619; game-dev, work/fb-vampire-bite).**
+- The man floating at the grab and the let-go (a stiff plank on his boots, his hips up): his drag fit was a plank
+  (hips 28 cm off), because his raised arms tipped the hips' solve. `fitDragPose` now tries its guesses in turn until
+  one fits (rms <= 8 cm): whole body, then the trunk alone (arms out of the hips' solve), then both dropped onto the
+  dragged pose's floor. The man now fits by the trunk (4.7 cm); the girl and soldier are unchanged. While the grab
+  blends him over, his boots stay out of the ground (a sunk boot lifted him 2-3 cm) and his head goes down with his
+  hips. Test: `menagerieGrabFold` after a full 12 s feed on the pinned art (his hips at the hand-over 1.7 cm, was 9).
+- The red shard 1 m over the hero during the grab and drag: his drag fit was wrong too (hips 71 cm off: laid out flat
+  at the grip's height, he lay 80 cm over his bake), so his stain in the hands sat 12 cm over the grip. Fitted on the
+  dropped guess (3.5 cm), his neck hangs 69 cm under the grip; `fangDragBite.json` regenerated. Tests: every fit's
+  bones within 15 cm (`menagerieDragFitBake`); every human's stain on its skin (median <= 15 cm) and under the grip
+  through the feed, grab, drag and let-go (`menagerieBiteHeld`, ART_DIR); the match's strips under the grip (`fangDrag`).
+- The pool turned pale pink from heading 90 (it caught the light): it is now unlit (MeshBasicMaterial, same growth and
+  drying) and blended over the texture's graded alpha (a soft edge), and 0.27 m square (was 0.15; the drip offset is
+  unchanged). Dark red from 90 and 180 on the pinned art.
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing

@@ -104,8 +104,10 @@ export type BiteEntry = {
 }
 
 /** The ground stain's quad (artist 12.7 fix 1): BITE_GROUND.size m square lying flat, its v along groundDir, its
- *  centre `ahead` m past `ground` along it (the drip lands at v 0.045 m); `lift` m over the ground (no z-fight). */
-export const BITE_GROUND = { size: 0.15, ahead: 0.03, lift: 0.004, map: '/art-textures/fang/bite_ground.png' } as const
+ *  centre `ahead` m past `ground` along it; `lift` m over the ground (no z-fight). Art review of 45dc6619: at 0.15 m it
+ *  read as a small crisp ~10 cm decal, so 0.27 m (1.8x), blended over its graded alpha (a soft edge), and unlit (it
+ *  caught the light pale skin-pink from heading 90): dark blood from every heading. */
+export const BITE_GROUND = { size: 0.27, ahead: 0.03, lift: 0.004, map: '/art-textures/fang/bite_ground.png' } as const
 
 /** How far the stain has grown (0 nothing .. 1 full) after `fedS` s of feeding. */
 export const biteGrowth = (fedS: number) => Math.min(1, Math.max(0, fedS / BITE.growS))
@@ -155,7 +157,7 @@ export function biteGround(map: THREE.Texture | null): THREE.Mesh {
   g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2)) // v 0: the image's top row (flipY false)
   g.setIndex([0, 2, 1, 1, 2, 3])
   g.computeBoundingSphere()
-  return stainMesh(g, map, 'fang-bite-ground')
+  return stainMesh(g, map, 'fang-bite-ground', false)
 }
 
 const GP = new THREE.Vector3(), GD = new THREE.Vector3(), GS = new THREE.Vector3(), GQ = new THREE.Quaternion(), GM = new THREE.Matrix4(), GI = new THREE.Matrix4()
@@ -178,9 +180,12 @@ export function placeGround(s: THREE.Mesh, e: BiteEntry, neck: THREE.Object3D, g
   return true
 }
 
-function stainMesh(geo: THREE.BufferGeometry, map: THREE.Texture | null, name: string): THREE.Mesh {
+/** `lit` false (the ground pool): unlit and blended over its alpha (a soft edge, no shine from any heading). */
+function stainMesh(geo: THREE.BufferGeometry, map: THREE.Texture | null, name: string, lit = true): THREE.Mesh {
   const dry = { value: 0 }, d = new THREE.Color(BITE.dried)
-  const m = new THREE.MeshStandardMaterial({ map, roughness: BITE.wet, metalness: 0, side: THREE.DoubleSide, alphaTest: 1 })
+  const m = lit
+    ? new THREE.MeshStandardMaterial({ map, roughness: BITE.wet, metalness: 0, side: THREE.DoubleSide, alphaTest: 1 })
+    : new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, alphaTest: 1, transparent: true, depthWrite: false })
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDry = dry
     sh.fragmentShader = sh.fragmentShader
@@ -188,7 +193,7 @@ function stainMesh(geo: THREE.BufferGeometry, map: THREE.Texture | null, name: s
       .replace('#include <map_fragment>', `#include <map_fragment>
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${d.r.toFixed(5)}, ${d.g.toFixed(5)}, ${d.b.toFixed(5)}), uDry);`)
   }
-  m.customProgramCacheKey = () => 'fang-bite'
+  m.customProgramCacheKey = () => lit ? 'fang-bite' : 'fang-bite-ground'
   m.userData.dry = dry
   const s = new THREE.Mesh(geo, m)
   s.name = name
@@ -199,9 +204,9 @@ function stainMesh(geo: THREE.BufferGeometry, map: THREE.Texture | null, name: s
 
 /** Shows `s` grown `growth` (0..1) and dried `dry` (0..1): no allocation. Nothing shows at growth 0. */
 export function setBite(s: THREE.Mesh, growth: number, dry: number) {
-  const m = s.material as THREE.MeshStandardMaterial
+  const m = s.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial
   s.visible = growth > 0
   m.alphaTest = Math.max(ALPHA_MIN, 1 - growth)
-  m.roughness = BITE.wet + (BITE.dry - BITE.wet) * dry
+  if ('roughness' in m) m.roughness = BITE.wet + (BITE.dry - BITE.wet) * dry // the unlit pool has none
   ;(m.userData.dry as { value: number }).value = dry
 }
