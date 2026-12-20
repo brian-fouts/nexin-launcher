@@ -6788,3 +6788,19 @@ film in `art-work/fang/night-r2/load-film/`.
   third of night-forest). 1.4 says no screen region under 0.04. Give the crown tops a moonlit value (cool, 0.05-0.08)
   from the moon, not a glow. The bench's heading parameter gives the same frame at every heading, so the
   heading check waits for the hero model.
+
+### 20 round 3: moonlit crown tops (work/fang-moon-crowns 6423e1c2, renders moon-crowns-r1): PASS, k = 1.7
+
+- The crowns beside the path now read as moonlit foliage: 0.06 on the right, with leaf shapes and depth. They are no
+  longer a black wall. The path (0.069) still reads as the way through. There's no glow, and the village and noon
+  are unchanged.
+- Top-left crowns at 0.09: accepted. The 0.05-0.08 band was a guide. Crowns may reach 0.10, as long as they stay under
+  the open moonlit ground's top (0.16) and well under the torch pools. Keep k = 1.7. At 2.0 the crowns would match the
+  open ground and the forest would stop reading as darker.
+- Darkest cell 0.026 (my 64 px scan: 0.009, a gap between crowns): accepted. 1.4's "no region under 0.04" means a
+  large part of the screen (about a sixth or more). Small pockets of deep shade between trunks are the shadows players
+  hide in (1.4a). The right third, the old failure, now reads 0.050.
+- Autumn leaves silver-blue at night: accepted, and it's the look we want. At moonlight levels the eye loses colour,
+  so the leaves go cool grey-blue, and the reds come back under the torches and at dawn. Hue 216-230 deg. The
+  saturation reads 0.32-0.42, but at these values it shows as cool grey, not as blue paint. The cap for the
+  next change is 0.45.
