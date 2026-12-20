@@ -360,6 +360,18 @@ form.v2-card { flex-direction: column; align-items: flex-start; }
 .v2-updates { display: flex; flex-direction: column; gap: 0.75rem; }
 .v2-updates-box { flex-direction: column; align-items: stretch; gap: 0.5rem; }
 .v2-updates-h { margin: 0; font-size: 1rem; letter-spacing: 0.02em; }
+/* Feedback page: "In the queue" (feedback d63a2560). Player text wraps and keeps its line breaks, as plain text. */
+.v2-card.fbq { flex-direction: column; align-items: stretch; margin-top: 1rem; }
+.fbq-intro { margin: 0; }
+.fbq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.fbq-item { border-top: 1px solid rgba(255,255,255,0.1); padding-top: 0.6rem; }
+.fbq-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.75rem; }
+.fbq-status { font-size: 0.75rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: rgba(255,255,255,0.1); }
+.fbq-accepted { background: rgba(80,200,120,0.25); }
+.fbq-target { font-weight: 600; overflow-wrap: anywhere; }
+.fbq-headline { margin-top: 0.25rem; overflow-wrap: anywhere; }
+.fbq-body { margin: 0.35rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fbq-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; overflow-wrap: anywhere; }
 .v2-updates-list { margin: 0.15rem 0 0.4rem; padding-left: 1.2rem; line-height: 1.5; }
 
 /* Launcher shell (§14 step 3). Moved out of inline styles in App.tsx so the phone query below can win (tech L3).

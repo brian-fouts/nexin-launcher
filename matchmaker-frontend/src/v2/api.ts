@@ -194,6 +194,9 @@ export const v2 = {
   feedback: (input: FeedbackInput) =>
     call<{ id: string }>('/feedback', { method: 'POST', body: JSON.stringify(input) }),
   updates: () => call<unknown>('/updates'),
+  /** Feedback not done yet (public, read-only; feedback/queueLogic.ts parses it). */
+  feedbackQueue: (offset: number, limit: number) =>
+    call<unknown>(`/feedback/queue?offset=${encodeURIComponent(offset)}&limit=${encodeURIComponent(limit)}`),
   /** Anyone with a name: note "I approve this" on a flagged art item or sound (clears nothing; the owner decides). */
   approve: (art_page: string, art_item: string) =>
     call<{ id: string; created: boolean }>('/art/approve', { method: 'POST', body: JSON.stringify({ art_page, art_item }) }),

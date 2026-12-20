@@ -4,7 +4,11 @@ Plan: [matchmaker-spec.md §12](matchmaker-spec.md). Security: [tech/player-feed
 
 Players send platform feedback (menu > Feedback), game feedback ("Give feedback" on a game's page) or a new-game
 pitch (bottom of the games list). Everything lands in the matchmaker database as `pending`. Claude reads it from
-the owner's Mac. There is no web page or HTTP endpoint for reading or deciding feedback, and there should never be one.
+the owner's Mac. There is no web page or HTTP endpoint for deciding feedback, and there should never be one.
+The Feedback page shows a public, read-only queue (feedback d63a2560, `GET /api/v2/feedback/queue`): every pending and
+accepted item with its headline, game/page, status, date, name and text, rendered as plain text. Declined, hidden and
+shipped items never appear there, nor ids, identities, notes or art views. So `hide` spam promptly: pending items are
+public until decided.
 
 ## Commands
 

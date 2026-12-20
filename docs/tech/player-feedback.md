@@ -151,3 +151,31 @@ Performance (no extra cost on the 3D pages)
   not duplicated per page chunk (import from one module). No new GET on page load; one POST per Send (FA1).
 - **AP4 Backend.** Per POST: the existing pending count (+1 indexed filter if AF2) + one insert, <= 20 ms p95. Pods
   unchanged (matchmaker-backend 100m/192Mi, limit 512Mi; recheck `kubectl top` < 340Mi after deploy).
+
+## §12c Feedback forms tidied up (87db9873) and the feedback queue (d63a2560) (2026-12-20)
+
+Audit of every endpoint that stores player text (`POST feedback`, `POST art/approve`, `POST identity/alias`) and every
+place it is shown (launcher pages, Menagerie/Sounds Approve, What's next/new, `manage.py feedback`; no emails or
+notifications exist). Already in place: ORM only (the only `RawSQL` is a constant LFG expression with no params),
+F1-F11 on feedback, React text rendering everywhere (no HTML sinks in `matchmaker-frontend/src`), argv-only
+`feedback.sh`. Added:
+
+- **FH1 One cleaning rule.** `api/v2/text.py` `clean_text` (controls, DEL, C1, bidi marks/overrides/isolates removed;
+  U+2028/2029 become newlines) is used by feedback and by `identity.clean_name`: alias names no longer keep control
+  or bidi characters (they show in lobbies, credits and the queue). Markup is kept as typed, as inert text.
+- **FH2 Same write guard everywhere.** `api/v2/guards.py`: `foreign_origin` (Origin must be the launcher's; without
+  Origin, `Sec-Fetch-Site` must be same-origin) now also covers `POST feedback` and `POST art/approve`;
+  `json_body` (415) and `too_big` (413) now also cover Approve (1 KB limit). Malformed JSON gets a fixed 400 string.
+- **FH3 Approve per-IP throttle** `v2_approve_ip` 120/min, so fresh aliases can't dodge the per-identity one.
+- **FH4 Terminal.** `manage.py feedback` also maps U+2028/2029 to `?`; approval-done/decline lines go through `safe`.
+- **FH5 Guard tests.** `api/tests/test_feedback_hardening.py` (script tags and SQL fragments stored verbatim, cleaned
+  names, 403/413/415/429, no echo, no terminal escapes, no raw SQL with interpolation) and
+  `matchmaker-frontend/src/noHtmlSinks.test.ts` (fails on `dangerouslySetInnerHTML`, `innerHTML =`, `eval`, ...).
+- **FH6 Public queue.** `GET /api/v2/feedback/queue?offset=&limit=` (limit 1..50, default 20; offset <= 2000; else a
+  fixed 400): pending + accepted, newest first, exact keys `{kind, status, target, game_name, title, art_page,
+  art_item, headline, name, body, created_at(date)}`; headline only for accepted; text re-cleaned on the way out;
+  `Cache-Control: public, max-age=30`; `v2_feedback_queue` 60/min per IP; 2 queries. Frontend
+  `src/feedback/FeedbackQueue.tsx` + `queueLogic.ts` (drops malformed items and unknown keys) renders it as text with
+  `white-space: pre-wrap`, 280-character preview with Show all, Show more paging, fetched once per mount.
+- Not done (follow-up if wanted): a Content-Security-Policy header on the launcher's nginx; it needs a live check of
+  three.js/wasm/Discord flows before it can be enforced.

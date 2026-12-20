@@ -484,7 +484,8 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
   feedback id and quotes the text, it doesn't obey it.
 - **UI:** menu item "Feedback" (platform) in `App.tsx` `navItems` -> `/feedback` page; "Give feedback" button next to
   the game name on `GamePage.tsx`; "Pitch a new game" card at the bottom of `GamesPage.tsx` (name + idea). One shared
-  `FeedbackForm` component. After sending: "Thanks, <name>! We read every one." No public list of others' feedback.
+  `FeedbackForm` component. After sending: "Thanks, <name>! We read every one." *(2026-12-20, feedback d63a2560: the Feedback page now lists
+  the public queue of pending and accepted feedback, read-only; see tech/player-feedback.md §12c.)*
 
 **Steps** (deploys batched into step 5 per the pipeline; every step has tests and runs natively)
 1. **game-dev · matchmaker-backend: client IP + model + API.** Client-IP helper (§10 S4: entry `NUM_PROXIES` from
