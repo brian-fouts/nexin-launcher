@@ -6009,3 +6009,26 @@ New wishes for a later step, not part of this pass:
   Rough, rounded edges would be better.
 - From outside, the Deep Wood den reads only as a dark arc on dark ground. At the game camera it needs a visible root
   mound or trunk.
+
+## 19. Ruling: cave polish (section 18 wishes; work/fang-cave-polish 3b3c467b, 2026-12-20): FAIL on the Deep Wood mound, fix by the game-dev
+
+Filmed locally from the game camera at today's 22.7 m: the hero walking into and out of the Hollow and the Deep Wood
+root hollow, turning inside the root hollow, and the own vampire walking into the Hollow, day and night. The 18 m
+camera is on another branch and wasn't filmed. Re-check both nests at 18 m when it lands.
+
+- Hollow floor: PASS. It follows the ground and reads as natural stone: light and dark patches, a ragged edge
+  fading into the dirt at the mouth. No straight or stepped edges are left. The hero and vampire read on it, day and
+  night.
+- Deep Wood mound: FAIL.
+  - Inside (roof cut away), the horseshoe is a smooth, pale beige band with an even top. It reads as a concrete
+    kerb or sandbags, not earth.
+  - It is much lighter than the forest floor around it, the brightest thing on screen at night.
+  - Outside (roof on), the den is still only a faint grey arch; the mound doesn't show past the roof.
+- Fix:
+  1. Use the forest-floor earth tone, at most about 15% lighter than the ground around it, never beige.
+  2. Make the top lumpy and uneven, with a few roots crossing the mound and some leaf litter. Roughness 0.9, dry.
+  3. Let the mound's outer flank show beyond the roof edge from the game camera, so that from outside the den reads
+     as a raised earth bank with a dark mouth.
+  4. Keep it open at the mouth and keep the floor lift as it is.
+- Done means: from the game camera, outside and inside, day and night, the Deep Wood den reads as an earth bank
+  among roots. Not a kerb, not a ring, and not the brightest thing in view.
