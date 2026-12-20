@@ -84,7 +84,7 @@ def test_every_item_has_an_effect_and_text():
         assert v["price"] > 0 and v["cap"] >= 1 and 0 < len(v["text"].encode()) <= 200
         if v["kind"] == "consumable":
             assert e.get("use"), k
-    assert len(json.dumps(ch.ITEM_CATALOG)) < 2000 and len(ch.ITEMS_VERSION) == 8
+    assert len(json.dumps(ch.ITEM_CATALOG)) < 2100 and len(ch.ITEMS_VERSION) == 8
 
 
 def test_buy_fills_slots_stacks_and_refuses_when_full():
@@ -570,7 +570,7 @@ def test_backhook_empty_return_catches_an_enemy_drag_and_chomp_no_hook_damage():
     b.x, b.y = 500, 150  # stepped in behind the hook
     while h in g.hooks:
         if h["cargo"] == "b":
-            assert b.hp == ch.HP  # caught: no hook damage
+            assert b.hp == ch.HP - ch.CHOMP_DMG  # caught: the chomp at the catch (step 12), no hook damage
         g.step(DT)
     assert b.hp == ch.HP - ch.CHOMP_DMG and b.dragged_by is None and g.chonks["b"].x < ch.RIVER_L
 

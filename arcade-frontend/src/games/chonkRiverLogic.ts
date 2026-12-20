@@ -8,9 +8,16 @@ export function hookTipLine(e: { to?: string; text?: string }, myId: string | un
   return e.text;
 }
 
-/** D3: a team-kill (kill event with `tk`): one feed line for everyone, no level-up, no gold. */
-export function teamKillLine(e: { tk?: number; by: string; v: string }): string | null {
-  return e.tk ? `${e.by} team-killed ${e.v}` : null;
+/** D3: a team-kill (kill event with `tk`): one feed line for everyone, no level-up, no gold. A Backhook deny
+ *  (fb 2026-12-19 b step 13, `how` "deny") reads "<by> denied <v>", so the enemy sees why no kill came. */
+export function teamKillLine(e: { tk?: number; by: string; v: string; how?: string }): string | null {
+  if (!e.tk) return null;
+  return e.how === "deny" ? `${e.by} denied ${e.v}` : `${e.by} team-killed ${e.v}`;
+}
+
+/** Step 13: the denied player's death tip (the server's `tip`), for the HUD log; null for anyone else or any other kill. */
+export function denyTipLine(e: { tk?: number; how?: string; vid?: string; tip?: string }, myId: string | undefined): string | null {
+  return e.tk && e.how === "deny" && e.tip && myId != null && e.vid === myId ? e.tip : null;
 }
 
 export type Snack = { x: number; y: number; k: string };

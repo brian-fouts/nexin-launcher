@@ -109,39 +109,39 @@ def setup(armor=0, cap=None, monkeypatch=None):
 
 
 @pytest.mark.parametrize("armor", (0, 20))
-def test_bleed_is_3_per_100_u_dragged_flat_whatever_the_armor(armor, monkeypatch):
+def test_bleed_is_dealt_at_the_catch_from_the_chain_left_flat_whatever_the_armor(armor, monkeypatch):
+    """fb 2026-12-19 b step 12 (f086372b): the whole bleed lands at the catch, from the chain left then; the drag
+    itself takes nothing more."""
     g, a, b = setup(armor, cap=1e9, monkeypatch=monkeypatch)
-    seen = {"path": 0.0, "last": None, "checks": 0}
-
-    def each(h):
-        if seen["last"] is not None:
-            seen["path"] += math.dist(seen["last"], (b.x, b.y))
-            assert h.get("bled", 0.0) == pytest.approx(BL["per_100"] * seen["path"] / 100, abs=1e-6)
-            seen["checks"] += 1
-        seen["last"] = (b.x, b.y)
-    drag(g, a, b, each=each)
-    assert seen["checks"] > 10 and seen["path"] > 400
+    hps = []
+    h = drag(g, a, b, each=lambda h: hps.append(b.hp))
+    assert h["left"] > 400
+    assert h["bled"] == pytest.approx(BL["per_100"] * h["left"] / 100, abs=1e-9)
+    assert len(hps) > 10 and max(hps) == min(hps)  # nothing per tick
+    assert hps[0] == pytest.approx(ch.HP - g.hit_damage(ch.HOOK_DMG, a, b) - g.hit_damage(ch.CHOMP_DMG, a, b)
+                                   - h["bled"])
+    assert b.hp == hps[0]  # nothing at the drop
 
 
-def test_bleed_caps_per_drag_and_can_kill_for_the_dragger(monkeypatch):
-    assert BL["cap"] == 30.0  # step 17: 30 a drag (reached at 2000 u); an ~800 u drag here bleeds ~12
-    g, a, b = setup(cap=8.0, monkeypatch=monkeypatch)  # a cap below this drag's bleed, so the cap bites
+def test_bleed_caps_per_catch_and_can_kill_for_the_dragger(monkeypatch):
+    assert BL["cap"] == 30.0  # step 17: 30 a catch (reached at 2000 u of chain); an ~800 u chain here bleeds ~12
+    g, a, b = setup(cap=8.0, monkeypatch=monkeypatch)  # a cap below this catch's bleed, so the cap bites
     h = drag(g, a, b, until_home=False)
-    hp_hit = b.hp
-    while h in g.hooks and h["cargo"] == b.pid:
-        g.step(DT)
     assert h["bled"] == pytest.approx(8.0)
-    chomp = g.hit_damage(ch.CHOMP_DMG, a, b)
-    assert b.hp == pytest.approx(hp_hit - 8.0 - chomp)
+    hook, chomp = g.hit_damage(ch.HOOK_DMG, a, b), g.hit_damage(ch.CHOMP_DMG, a, b)
+    assert b.hp == pytest.approx(ch.HP - hook - chomp - 8.0)
     g, a, b = setup()
-    h = drag(g, a, b, until_home=False)
-    b.hp = 5.0
-    kills, events = a.kills, []
-    while b.alive and h in g.hooks:
+    b.hp = ch.HOOK_DMG + ch.CHOMP_DMG + 5.0  # the hook and the chomp leave 5: the bleed kills, at the catch
+    kills = a.kills
+    h = throw(g, a, b.x, b.y + 15)
+    events = []
+    for _ in range(300):
         g.step(DT)
         events += [e for e in g.fx if e.get("k") == "kill"]
         g.fx.clear()
-    assert not b.alive and a.kills == kills + 1
+        if not b.alive:
+            break
+    assert not b.alive and a.kills == kills + 1 and h.get("cargo") is None
     k = events[-1]
     assert k["how"] == "bleed" and k["kid"] == a.pid and k["tip"].startswith("Bled out by A")
     assert "Health outlasts the Bloodletter" in k["tip"]
@@ -156,10 +156,13 @@ def test_no_bleed_on_a_teammates_rescue_or_a_shielded_chonk():
     h = drag(g, a, c)
     assert c.hp == ch.HP and not h.get("bled")
     g, a, b = setup()
-    h = drag(g, a, b, until_home=False)
-    b.shield, hp = 5.0, b.hp
-    g.step(DT)
-    assert b.hp == hp
+    b.shield = 5.0
+    h = throw(g, a, b.x, b.y + 15)
+    for _ in range(300):
+        g.step(DT)
+        if h["back"] or h not in g.hooks:
+            break
+    assert b.hp == ch.HP and h["cargo"] is None and not h.get("bled")
 
 
 def test_bots_may_carry_the_bloodletter():

@@ -62,6 +62,9 @@ FIGHT_RANGE = RIVER_W + BANK // 2
 # HOOK_R 13 -> 18 (3b): a slow hook is easier to dodge; the bigger hook pays some of that back
 HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = HOOK_SPEED_BASE, HOOK_LENGTH[0], 18, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
+# Feedback dd3e3793 (fb 2026-12-19 b step 13): a Backhook catch of a teammate an enemy damaged in the last DENY_WINDOW s
+# who has no more HP than the Backhook's chomp would take is a deny (a team-kill: no gold, kill or level for anyone)
+DENY_WINDOW = 3.0
 MAX_CHONK = 6
 # owner 2026-12-11: "invincible for 5 seconds after spawning or until taking a non-shop action"
 RESPAWN, SHIELD = 3.0, 5.0
@@ -70,11 +73,16 @@ BOT_REACT = 0.29  # s: bots dodge / drop the spawn idle when an enemy hook is th
 SNACK_LANE = 0.16  # (old up/down drift lane; kept for the layout test's reach check)
 # D8 river snacks (feedback 213ba0d3, game-designer step-10 brief): spawn at the river's upstream map edge and float
 # with the drawn current (+y) at SNACK_SPEED, passing through everything (only hooks take them); past the far edge gone.
-# Spawn-to-spawn every SNACK_EVERY s (the first at 10 s), at most SNACK_MAX on the river (another waits for a slot).
+# Spawn-to-spawn every SNACK_EVERY s (the first at SNACK_FIRST), at most SNACK_MAX on the river (another waits for a
+# slot). Feedback fe4fb26a ("dial it back to 1 per minute", brief fb1219b step 11): 30 s, then one a minute, one at a
+# time (a snack is on the river 14.4 s, so two never meet). No countdown and no spawn cue (no unrequested indicators).
 SNACK_SPEED = 45.0
-SNACK_EVERY = 8.0
-SNACK_MAX = 2
-SNACK_FIRST = 10.0
+SNACK_EVERY = 60.0
+SNACK_MAX = 1
+SNACK_FIRST = 30.0
+# Bots aim snack throws like a player (brief fb1219b step 11): the lead point's y gets a uniform +-BOT_SNACK_ERR offset,
+# drawn once per throw decision (never per tick), so with the 36 u catch radius a bot hits ~80 % of snack throws.
+BOT_SNACK_ERR = 45.0
 HOOK_TIP_TEXT = "Hooked? Your hook still works: throw it!"  # D2 [GD6]: the one-time HUD log line
 SNACK_R = 18  # the snack's hook radius (hooked within SNACK_R + the hook's radius)
 
@@ -173,7 +181,7 @@ ITEMS = {
     },
     "backhook": {
         "name": "Backhook", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
-        "text": "Your empty returning hook catches the first chonk it touches: drag + chomp, no hook damage.",
+        "text": "Your empty hook grabs the first chonk on its way back: an enemy is chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead.",
         "params": {"hook_dmg": 0.0, "headshot": False, "rescues": True, "per_throw": 1},
     },
     "bouncy": {
@@ -188,9 +196,10 @@ ITEMS = {
     },
     "bloodletter": {
         "name": "Bloodletter", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bloodletter",
-        "text": "An enemy you drag bleeds 1.5 HP per 100 dragged, up to 30 a drag. Armor doesn't stop it; bleeding can kill.",
-        # balance brief 2026-12-17 (D5, d3ff0928): flat (no armor, no damage stat), per tick from that tick's distance
-        # (K6), capped per drag, never on a teammate's rescue; a bleed kill is the dragger's (K2 _credit, "bled out")
+        "text": "An enemy you catch bleeds 1.5 HP per 100 of chain, up to 30, right away. Armor doesn't stop it.",
+        # balance brief 2026-12-17 (D5, d3ff0928): flat (no armor, no damage stat), never on a teammate's rescue; a
+        # bleed kill is the dragger's (K2 _credit, "bled out"). fb 2026-12-19 b step 12 (f086372b): all at the catch,
+        # from the chain left then (_catch), never per tick
         # step 17 decision (docs/arcade/chonk-sticks.md "Bloodletter decision"): 1.5 / 100 u, cap 30, 400 g (parity)
         "params": {"per_100": 1.5, "cap": 30.0},
     },
@@ -791,6 +800,7 @@ class Chonk:
         self.spent = 0
         self.life_hits = 0  # hook hits taken this life (death tip)
         self.last_hook = "hook"  # how the last hook that hit me flew: "hook" or "far" (death tip)
+        self.last_dbl = False  # that hook carried the double snack (death tip)
         self.last_out = 0.0  # how far that hook had flown
         self.last_d = 0.0  # how far its thrower stood (death tip "Out-ranged": farther than my range)
         # inventory (inventory step 2): INV_SLOTS slots of {"item", "n" charges (mines: ready), "cd" s} or None; kept on
@@ -807,6 +817,7 @@ class Chonk:
         self.item_spent = 0
         self.hit_t, self.hit_by = -99.0, None  # last enemy hook hit (bots' Wall rule)
         self.hit_dir = (0.0, 0.0)  # where that hook came from (unit vector, -its velocity): all a player sees of it (C37)
+        self.harm_t = -99.0  # last damage of any kind from an enemy (hook, chomp, bleed, mine, Giant's Arm): the deny
         self.shown_until = -99.0  # Q4: the enemy sees round this chonk until then (its hook just left the fog)
 
     @property
@@ -1360,6 +1371,8 @@ class Game(BaseGame):
         c.x, c.y = x, y
         c.hp, c.alive, c.shield, c.dragged_by = c.max_hp, True, SHIELD, None
         c.life_hits = 0
+        c.last_dbl = False
+        c.harm_t = -99.0
         c.ai["path"] = []
         c.ai["idle"] = None  # bots pick their after-spawn idle on their first shielded tick (G4)
 
@@ -1748,8 +1761,7 @@ class Game(BaseGame):
                 cargo = h["cargo"]
                 if isinstance(cargo, str) and cargo in self.chonks:
                     v = self.chonks[cargo]
-                    if self._bleed(h, o, v):
-                        v.x, v.y = h["x"], h["y"]
+                    v.x, v.y = h["x"], h["y"]
                 elif isinstance(cargo, dict):
                     cargo["x"], cargo["y"] = h["x"], h["y"]
                 keep.append(h)
@@ -1859,14 +1871,27 @@ class Game(BaseGame):
         d = math.hypot(vx, vy)
         return (-vx / d, -vy / d) if d > 1e-9 else (0.0, 0.0)
 
+    def may_deny(self, o, v):
+        """Step 13 (dd3e3793): o's Backhook catch of teammate v denies them when an enemy damaged v in the last
+        DENY_WINDOW s and v has no more HP than the chomp o's Backhook would deal (hit_damage: o's damage, v's armor).
+        Never a shielded chonk. Server state only, the same rule for bots."""
+        return (v.team == o.team and v.alive and v.shield <= 0 and self.t - v.harm_t <= DENY_WINDOW + 1e-9
+                and v.hp <= self.hit_damage(CHOMP_DMG, o, v))
+
     def _backhook_take(self, h, o, hit):
-        """Enemy = drag + chomp on landing, no hook damage, no headshot; teammate = rescue drag."""
+        """Enemy = drag + chomp (and bleed) at the catch, no hook damage, no headshot; teammate = rescue drag, or a
+        deny (may_deny): their death through _credit's team-kill path, the hook flies on home empty."""
+        if self.may_deny(o, hit):
+            h["caught"] = True
+            self._credit(o, hit, "deny")
+            return
         h["cargo"], h["caught"] = hit.pid, True
         hit.dragged_by, hit.grapple = o.pid, None
         self._start_drag(h, o)
+        self.emit("backhook", x=r1(hit.x), y=r1(hit.y), by=o.name, v=hit.name)
         if hit.team != o.team:
             hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
-        self.emit("backhook", x=r1(hit.x), y=r1(hit.y), by=o.name, v=hit.name)
+            self._catch(h, o, hit, hook=False)
 
     def _start_drag(self, h, o):
         """G2: at a catch, the drag's speed (drag_speed: DRAG_SPEED x the hook's speed) and its planned seconds, which
@@ -1876,6 +1901,7 @@ class Game(BaseGame):
         left = max(0.0, (dist(h["x"], h["y"], o.x, o.y) if h.get("st") else self.chain_left(h, o)) - o.r)
         h["dsp"] = drag_speed(h["sp"], left)
         h["tdrag"] = left / h["dsp"]
+        h["left"] = left  # the chain left at the catch: the Bloodletter's bleed (step 12)
 
     # ---- the chain (step 3d: feedback 07d91207 + 2da98ab9, CTO HC1-HC5, game-designer G1/G3)
     @staticmethod
@@ -2170,7 +2196,9 @@ class Game(BaseGame):
         if hit.team != o.team:
             if hit.shield > 0:
                 hit.dragged_by, h["cargo"] = None, None
-            self._plain_hit(h, o, hit)
+                self._plain_hit(h, o, hit)  # blocked
+            else:
+                self._catch(h, o, hit)
         else:
             self.emit("save", x=hit.x, y=hit.y)
         return True
@@ -2178,18 +2206,44 @@ class Game(BaseGame):
     def _plain_hit(self, h, o, hit):
         """An outgoing hook's hit on enemy `hit`: blocked by a shield, else hook damage, wherever it lands on the body
         (owner 9f9e2e5c: no instant kill for a centre hit; deleted). The drag (if any) is the caller's; K1 calls
-        this alone for a hit on the thrower's own dragger."""
+        this alone for a hit on the thrower's own dragger. Returns the HP it took."""
         if hit.shield > 0:
             self.emit("block", x=hit.x, y=hit.y)
-            return
+            return 0.0
         hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
         soft = bouncy_falloff(h.get("bz"), h.get("nb", 0))  # Bouncy: x0.75 per bounce
         hit.life_hits += 1
         hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
         hit.last_out = h["out"]
         hit.last_d = dist(o.x, o.y, hit.x, hit.y)
+        hit.last_dbl = bool(h["dbl"])
+        hp = hit.hp
         self._damage(o, hit, HOOK_DMG * soft * (2 if h["dbl"] else 1), how=hit.last_hook)
         self.emit("hit", x=hit.x, y=hit.y)
+        return hp - hit.hp
+
+    def _catch(self, h, o, v, hook=True):
+        """Feedback f086372b (fb 2026-12-19 b step 12): all of a catch's damage lands at the catch, in this order:
+        the hook (35 x m, x2 with the double snack, x Bouncy falloff; not for a Backhook), then the chomp (30 x m,
+        never doubled), then the Bloodletter's bleed (min(cap, per_100 x the chain left at the catch / 100), flat).
+        Hook and chomp go through hit_damage (armor per hit). The hit that crosses 0 gets the kill (its `how`).
+        Nothing at the drop, nothing per tick. One `chomp` event with the total (`n`): one number per catch."""
+        x, y, hp0 = r1(v.x), r1(v.y), v.hp
+        if hook:
+            self._plain_hit(h, o, v)
+        else:
+            v.last_dbl = False
+        if v.alive:
+            self._damage(o, v, CHOMP_DMG, how="chomp")
+        bl = o.mods.get("bloodletter")
+        if bl and v.alive:
+            dmg = min(bl["cap"], bl["per_100"] * h.get("left", 0.0) / 100.0)
+            h["bled"] = dmg
+            v.hp -= dmg
+            v.harm_t = self.t
+            if v.hp <= 1e-9:
+                self._credit(o, v, "bleed")
+        self.emit("chomp", x=x, y=y, n=round(hp0 - max(0.0, v.hp)))
 
     def draggers(self, c):
         """K1: the chonks up c's drag chain (c's dragger, its dragger, ...), as pids. A drag of any of them by c would
@@ -2259,9 +2313,7 @@ class Game(BaseGame):
         elif isinstance(cargo, dict):
             self._buff(o, cargo["kind"])
         elif isinstance(cargo, str) and cargo in self.chonks:
-            v = self.chonks[cargo]
-            if not self._bleed(h, o, v):  # the drag's last stretch bleeds too; bled out: nothing to drop or chomp
-                return
+            v = self.chonks[cargo]  # step 12: all the damage was at the catch; the drop is silent
             v.dragged_by = None
             # drop them right in front of the thrower
             a = math.atan2(v.y - o.y, v.x - o.x) if (v.x, v.y) != (o.x, o.y) else 0.0
@@ -2269,32 +2321,13 @@ class Game(BaseGame):
             # a drag ends where its thrower stands (River brief): on the thrower's surface, so a thrower in the water
             # drags you into the water; never inside the fountain, a Wall or a stall (HC3)
             self._put_down(v, surface_at(o.x))
-            if v.alive and v.team != o.team and v.shield <= 0:  # C12: no chomp on a shielded chonk
-                self.emit("chomp", x=v.x, y=v.y)
-                self._damage(o, v, CHOMP_DMG, how="chomp")
-
-    def _bleed(self, h, o, v):
-        """Bloodletter (balance brief D5, K6): enemy v, dragged by o's hook h from where it is to the hook, loses per_100
-        HP per 100 u of this tick's distance, flat (no armor, no damage stat), at most `cap` a drag (h["bled"]); never a
-        teammate (a rescue) or a shielded chonk. A bleed death is o's kill through _credit ("bled out"). False if v died."""
-        bl = o.mods.get("bloodletter")
-        if not bl or v.team == o.team or not v.alive or v.shield > 0:
-            return v.alive
-        left = bl["cap"] - h.get("bled", 0.0)
-        if left <= 0:
-            return True
-        dmg = min(left, bl["per_100"] * dist(v.x, v.y, h["x"], h["y"]) / 100.0)
-        h["bled"] = h.get("bled", 0.0) + dmg
-        v.hp -= dmg
-        if v.hp <= 1e-9:
-            self._credit(o, v, "bleed")
-            return False
-        return True
 
     def _damage(self, att, v, raw, how="hook", assist=None):
         """`raw` before upgrades and armor; a headshot kills outright (ignores health and armor)."""
         if not v.alive or v.shield > 0:  # C12: one guard, so every damage source respects the spawn shield
             return
+        if att.team != v.team:
+            v.harm_t = self.t  # step 13: any enemy damage opens the deny window (hit_t stays the hook-only stamp)
         v.hp = 0 if how == "headshot" else v.hp - self.hit_damage(raw, att, v)
         if v.hp <= 1e-9:
             self._credit(att, v, how, assist)
@@ -2317,8 +2350,9 @@ class Game(BaseGame):
         v.kx = v.ky = v.mx = v.my = 0.0
         if att.team == v.team:
             v.team_killed += 1
-            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how, tk=1,
-                      tip=f"Killed by your teammate {att.name}")
+            tip = (f"Denied by {att.name}: an enemy had just hit you and you were nearly dead, so they get no gold for you."
+                   if how == "deny" else f"Killed by your teammate {att.name}")
+            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how, tk=1, tip=tip)
             return
         att.kills += 1
         att.level = min(MAX_CHONK, att.level + 1)
@@ -2345,13 +2379,15 @@ class Game(BaseGame):
     def death_tip(att, v, how):
         """One line for the victim: the killer's top two bought stats, plus a counter when one applies."""
         if how == "headshot":  # step 7 brief: the tip names the counter
-            return f"Headshot by {att.name}: Stay near a teammate who can save you."
+            return f"Headshot by {att.name}: Stay near a teammate who can save you (a save stops the pull, not the damage)."
         if how == "bleed":  # balance brief D5: the counter is Health
             return f"Bled out by {att.name}: Health outlasts the Bloodletter"
         if how == "mine":  # inventory brief: the death tip names the counter
             return f"Mine by {att.name}: Mines hide in the fog: a Flare shows them, a hook disarms them."
         if how == "chomp":
             how = v.last_hook
+        if v.last_dbl and how in ("hook", "far"):  # step 12 brief: one double-snack catch can kill: the tip names it
+            return f"Double-snack catch by {att.name}: the snack doubles the hook; hook the snacks first"
         top = sorted((s for s in SHOP_STATS if att.up[s]), key=lambda s: -att.up[s])[:2]
         line = f"{att.name}: " + (", ".join(f"{STAT_LABELS[s]} {att.up[s]}" for s in top) if top else "no upgrades")
         if v.last_d > v.hook_range:
@@ -2672,9 +2708,13 @@ class Game(BaseGame):
             return
         sn = min(self.snacks, key=lambda q: dist(c.x, c.y, q["x"], q["y"])) if self.snacks else None
         if sn and self.rng.random() < 0.3 and dist(c.x, c.y, sn["x"], sn["y"]) < c.hook_range:
-            c.ax, c.ay = sn["x"], sn["y"] + SNACK_SPEED * dist(c.x, c.y, sn["x"], sn["y"]) / c.hook_speed  # lead it
+            if ai.get("snk") is not sn:  # aim error: once per throw decision at this snack, never re-drawn per tick
+                ai["snk"], ai["snk_e"] = sn, self.rng.uniform(-BOT_SNACK_ERR, BOT_SNACK_ERR)
+            c.ax = sn["x"]
+            c.ay = sn["y"] + SNACK_SPEED * dist(c.x, c.y, sn["x"], sn["y"]) / c.hook_speed + ai["snk_e"]  # lead it
             if c.cd <= 0 and self.rng.random() < 0.05:
                 c.want_hook = True
+                ai["snk"] = None  # the next try at it draws a new error, like a player's next throw
             return
         if not enemies:
             if self._bot_rescue(c):
