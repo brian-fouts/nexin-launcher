@@ -4534,6 +4534,15 @@ No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is
   1 night-2 siege in 6 (the bot enchants the nearest creature it sees, mostly wolves) and seed 4 died on night 1 after
   a failed boar ritual (blood 70 -> 0 in 34 s): a boar at 4.2 m/s against 4.5 stays within 2-3 m through every turn
   and never drops it at LEASH_R 8 m, even with a straight-line flight every tick. The outrun premise does not hold.
+- **Fix round 3, R2b built:** `ANGER_S` 4 s x f (`fang_creatures.py`: the failed-ritual bear / boar drops that
+  vampire and roams its den; players' rituals too; wolves unchanged); `FIGHT_BACK_BLOOD` 0.65 and the 120 s x f cutoff
+  (`BEAST_RITUAL_BY_S`, bots); batterer first for Normal / Hard among the creatures it sees and may try. Measured: a
+  failed ritual on a standing L3 costs boar 25 + 24, bear 25 + 30 (3 blows), let go at 4 s. (b) holds: seeds 1-6 no
+  bot dies, every bot that tried a ritual >= 57% at dawn; no night-1 siege. **(a) fails: 0 night-2 sieges in 6.**
+  Night 1: seeds 1, 2 enchant a boar (338 s, 365 s), seed 4's boar ritual fails, seeds 3, 5, 6 see no bear / boar it
+  may try and take a wolf at nightfall + 21 s. Both boars die on day 2 (604 s, 600 s) battering walls by day
+  (`bot_creature`), so night 2 has no batterer; night-2 rituals start at blood 57-70%, under the 89% (L3: 93 of 105)
+  that 0.65 + cost needs, so no night-2 bear / boar try. A question for the game designer.
 
 Numbers (`test_fang_night11.py`):
 - Done means 6: 1v1 Normal seeds 1-3 nights 1-2: first contact 61.7-63.6 s (target <= 120 s), 3 feints a night,

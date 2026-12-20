@@ -16,7 +16,7 @@
 import math
 import random
 
-from .fang_vampire import BUILDING_MULT, LEASH_R, MELEE_R, SLEEPING
+from .fang_vampire import ATTACKING, BUILDING_MULT, LEASH_R, MELEE_R, SLEEPING
 from . import fang_maps
 from .perception import SECTORS, sector
 
@@ -40,6 +40,7 @@ CAP_LEVEL, CAP_RATIO = 6, 3.0
 ENCHANT_SEE_R = 10.0  # K2: a human eye sees an enchanted creature's look only this close (art: a material swap)
 LONE_R = 10.0  # a villager with no other human this close is alone (wolf hunts)
 HUNT_GIVE_UP = 60.0  # m: a wolf lets go of prey this far off
+ANGER_S = 4.0  # x f: a bear / boar that fought off a ritual fights that vampire this long, then roams its den (R2b)
 FOLLOW_R = 5.0  # night: a creature keeps this close to its vampire
 DEN_R = 12.0  # wild creatures roam this far round their den
 WANDER_MULT = 0.5  # wild creatures amble
@@ -202,6 +203,7 @@ class CreatureRules:
             else:
                 c.target = u.uid  # it fights the one who tried
                 c.next_strike = self.t + 1.0 * self._f()
+                c.anger = (u.uid, self.t + ANGER_S * self._f())  # step 11 R2b: for ANGER_S, then back to its den
         if u.pid is not None:
             self.emit("enchant", side=self.VAMPIRES_SIDE, to=u.pid, ok=int(ok), s=c.sub)
 
@@ -272,6 +274,15 @@ class CreatureRules:
         if u.held > self.t:
             u.mx = u.my = 0.0
             return
+        anger = getattr(u, "anger", None)
+        if anger is not None and (u.target != anger[0] or self.t >= anger[1]):
+            u.anger = None
+            if u.target == anger[0]:  # R2b: the anger of a failed ritual is spent: it lets that vampire go
+                u.target = None
+                u.path, u.preq, u.dest = [], None, None
+                u.mx = u.my = 0.0
+                if u.state == ATTACKING:
+                    u.state = 0
         if u.target is not None:
             u.mult = 1.0
             return  # `_strike` closes in

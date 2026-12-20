@@ -398,6 +398,34 @@ def test_a_bot_vampire_never_stands_2_s_in_the_light_on_nights_1_and_2(seed):
     assert runs == []
 
 
+@pytest.mark.sim
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_a_bot_vampire_survives_its_rituals_and_never_sieges_on_night_1(seed):
+    # step 11 R2b done means (b): no bot dies from a failed ritual, and one that tried a ritual is >= 25% blood at
+    # dawn (FIGHT_BACK_BLOOD 0.65 + ANGER_S); (a) in part: Normal never sieges on night 1
+    g = fang.Game({"speed": "normal", "bot_skill": "normal"}, random.Random(seed))
+    g.add_bot(fang.HUMANS)
+    g.add_bot(fang.VAMPIRES)
+    g.begin()
+    f = F(g.speed)
+    end = (CYCLE + fang_maps.DAY_S + fang_maps.NIGHT_S + 2) * f
+    v = next(u for u in g.units.values() if u.kind == fang.VAMPIRE)
+    tried, low, siege1, was = False, [], False, False
+    while g.t < end and not g.result:
+        g.step(0.05)
+        tried = tried or (v.act is not None and v.act[0] == "ritual")
+        st = getattr(v, "bnight", None)
+        siege1 = siege1 or (g.night() and g.day == 1 and st is not None and st["siege"] is not None)
+        if was and not g.night():
+            if tried and v.hp < 0.25 * v.max:
+                low.append((g.day, round(v.hp / v.max, 2)))
+            tried = False
+        was = g.night()
+    assert v.alive
+    assert low == []
+    assert not siege1
+
+
 def test_a_bot_creature_following_at_night_stops_short_of_a_pool_its_side_knows():
     g = bots(1, 1)
     nightfall(g, 1)
