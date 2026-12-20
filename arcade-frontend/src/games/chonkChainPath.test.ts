@@ -2,7 +2,7 @@
 // the server's polyline. HC9 (tip along the chain), HC10 (rounded corners), AD-A1..A5, and the meat-hook fix (HL5).
 import { describe, expect, it } from "vitest";
 import { CHAIN_FADE, CHAIN_FADE_STEPS, CHAIN_MAX_LINKS, ChainBatch, chainFade, type ChainCtx, type Rect } from "./chonkChain";
-import { ChainPath, EYE_JOIN, EYE_STEPS, SMOOTH_R, angleDiff } from "./chonkChainPath";
+import { ChainPath, EYE_JOIN, EYE_STEPS, HEAD_STEPS, SMOOTH_R, angleDiff } from "./chonkChainPath";
 import { EASE_S, EASE_STEP, Ease, HookMotion, RESHAPE_S, TURN_MAX } from "./chonkHookMotion";
 
 /** A batch that records what a path emits: pieces of points with their fade flags. */
@@ -223,7 +223,7 @@ describe("HC9: the tip moves along the chain between snapshots", () => {
   });
 });
 
-describe("AD-A2: the head along the chain's tangent, smooth, never flipped for home", () => {
+describe("AD-A2: the head along the chain (art review round 1: its chord over the head), smooth, never flipped for home", () => {
   /** A hook flying (0,0) -> (600, 0) -> bounce -> (600, 600), then home the same way, at `v` u/s, 30 snapshots a
    *  second, drawn at 60 fps: the angle every frame. */
   function fly(v: number) {
@@ -241,13 +241,13 @@ describe("AD-A2: the head along the chain's tangent, smooth, never flipped for h
       for (const t of [0, 0.5]) {
         m.update(rows[k], rows[k + 1], t, 1 / 60);
         const tr = m.tracks.get("me")!;
-        out.push({ a: m.angles.get("me")!, tan: tr.tangent(), back: (k + t) / 30 * v > L });
+        out.push({ a: m.angles.get("me")!, tan: tr.target, back: (k + t) / 30 * v > L });
       }
     }
     return out;
   }
   for (const v of [600, 1230, 2500]) {
-    it(`at ${v} u/s: within 10 deg of the tangent, <= 30 deg a frame, pointing away from the thrower all the way home`, () => {
+    it(`at ${v} u/s: within 10 deg of the chain's chord over the head, <= 30 deg a frame, pointing away from the thrower all the way home`, () => {
       const fr = fly(v);
       let off = 0;
       for (let i = 1; i < fr.length; i++) {
@@ -322,8 +322,8 @@ describe("art-director 3f motion fix round 1: a Wall cut never snaps the chain",
   });
   it(`the bent chain is pulled straight over at least ${RESHAPE_S} s (>= 0.1 s), then it is the straight line home`, () => {
     const fr = run();
-    // (the last EYE_STEPS points ease onto the hook's eye, beside the line: not the chain's bend)
-    const bent = (pts: number[][]) => Math.max(...pts.slice(0, -EYE_STEPS).map(([x, y]) => Math.abs(x * 500 - y * 300) / Math.hypot(300, 500)));
+    // (the last HEAD_STEPS points bend into the hook's eye along the shank, beside the line: not the chain's bend)
+    const bent = (pts: number[][]) => Math.max(...pts.slice(0, -(HEAD_STEPS + 1)).map(([x, y]) => Math.abs(x * 500 - y * 300) / Math.hypot(300, 500)));
     const cutFrame = 30; // snapshot 15 -> 16 (the first without b)
     let f = cutFrame;
     while (f < fr.length && bent(fr[f]) > 2) f++;

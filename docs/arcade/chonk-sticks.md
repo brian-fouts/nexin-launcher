@@ -2972,3 +2972,29 @@ loop cut) is now one circular arc tangent to both links, the same rule on server
   chain (`_cut_chains`), so a Wall cuts where the chain is drawn.
 - Limitation: "<= 30 deg between neighbouring links" holds wherever the links leave room for radius 18 (2 pitches);
   bends sharper than ~150 deg (the SMOOTH_GAP cap) or with very short legs get the widest arc that fits.
+
+#### Step 14 art review round 1 (2026-12-20)
+
+The art director failed the first recording on six points:
+- **Hook head vs. chain (kink at the ring).** The head now lies along the drawn chain's chord over the head's own
+  length behind the tip (`HookTrack.heading`). So it pivots with the chain through a bend or bounce instead of pointing
+  along the travel. Its turn is still capped at TURN_MAX a frame. The last HEAD_JOIN 27 u (3 links) of chain run on a
+  cubic, tangent to the chain and to the shank, into the eye (`ChainPath.emit`). So the chain always comes into the
+  ring along the shank: no kink.
+- **The thrower's hand.** Walking off the throw line, the hand's link is short, and the bend at its far end used to
+  turn within that link. Now, when the hand's link is shorter than the bend's reach, the arc runs from the hand itself
+  onto the way out (`free_arc` / `freeArc`). It is as wide as the bend's other limits allow, never tighter than that
+  reach, and it moves smoothly as the hand walks. The returning tip runs the same arc home (`_bend_ahead`).
+- **Curl before a bounce.** An outgoing tip leads its bends. A bend it passed d ago is rounded at most OUT_LEAD
+  (1.0) x d (`smooth_chain(out=True)`, `ChainPath.leadTo` per frame). So the hook flies straight into what it bounces
+  off, and the corner rounds only behind it. Enemy Walls cut outgoing chains on the same led arcs. A returning tip gets
+  the full arcs; the switch is eased by the reshape.
+- **Shared fixture.** It now holds 240 paths, including hand arcs and outgoing tips.
+- **Recording** (`scripts/chonk-chain-review`): four scenarios.
+  - wall: a bounce off a Wall block's face, with a walk off the throw line.
+  - cut: an enemy Wall dropped across a drag, with the server's cut point ringed.
+  - down: a throw off the bottom edge.
+  - left: the right bank's thrower going round a Wall's side.
+- **Camera.** Chonk has no follow camera: the map is always fitted whole (chonkFit). So the recording uses that camera
+  at devicePixelRatio 2 (as on a Retina screen), plus a 4x close-up of each frame around the hook head (the real
+  render, magnified).

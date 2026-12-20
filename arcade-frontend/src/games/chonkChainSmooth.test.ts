@@ -84,9 +84,9 @@ function build(P: ArrayLike<number>): ChainPath {
 const OUT = new Float64Array(2 * 400);
 
 describe("step 14: the server's arcs, drawn", () => {
-  it("smoothChain gives chonk.py smooth_chain's points (chonkChainSmooth.fixture.json, 120 paths, to 1e-6 u)", () => {
-    for (const { in: pin, out: want } of fixture as { in: number[][]; out: number[][] }[]) {
-      const P = new Float64Array(pin.flat()), m = smoothChain(P, pin.length, OUT);
+  it("smoothChain gives chonk.py smooth_chain's points (chonkChainSmooth.fixture.json, 240 paths, hand arcs and outgoing tips, to 1e-6 u)", () => {
+    for (const { in: pin, out: want, go } of fixture as { in: number[][]; out: number[][]; go?: number }[]) {
+      const P = new Float64Array(pin.flat()), m = smoothChain(P, pin.length, OUT, !!go);
       expect(m, `${pin}`).toBe(want.length);
       for (let k = 0; k < m; k++) {
         expect(Math.abs(OUT[2 * k] - want[k][0])).toBeLessThan(1e-6);
@@ -95,8 +95,9 @@ describe("step 14: the server's arcs, drawn", () => {
     }
   });
   it("ChainPath draws those same points (no fog cut)", () => {
-    for (const { in: pin, out: want } of fixture as { in: number[][]; out: number[][] }[]) {
+    for (const { in: pin, out: want, go } of fixture as { in: number[][]; out: number[][]; go?: number }[]) {
       const c = build(pin.flat());
+      if (go) c.leadTo(c.len); // (an outgoing tip at the end: the server's lead)
       expect(c.n).toBe(pin.length); // (nothing more cut: the server's input had no loops)
       const near = (x: number, y: number, pts: number[][]) => pts.some(([a, b]) => Math.abs(a - x) < 1e-3 && Math.abs(b - y) < 1e-3);
       const drawn = Array.from({ length: c.dn }, (_, k) => [c.dp[2 * k], c.dp[2 * k + 1]]);

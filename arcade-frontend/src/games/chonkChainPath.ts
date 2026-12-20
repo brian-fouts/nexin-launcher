@@ -25,6 +25,9 @@ const SMOOTH_COS = (() => { const c = new Float64Array(13); for (let k = 0; k < 
 const SMOOTH_CLEAR = 0.49;
 /** CTO G14: points the arcs add per chain at most (every bend a chord first, then its pieces; nearest the ends first). */
 export const CHAIN_ROUND_PTS = 64;
+/** Step 14 art review round 1 (chonk.py OUT_LEAD): an outgoing tip d past a bend rounds it at most this x d: the hook
+ *  flies straight into what it bounces off and the chain rounds the corner only behind it (nothing curls early). */
+export const OUT_LEAD = 1;
 /** CK4 fix round 1: the clearance scan's broad phase: links in blocks of this, a block out of range skipped whole. */
 const LINK_BLOCK = 8;
 
@@ -133,15 +136,17 @@ export function bendTan(P: ArrayLike<number>, n: number, i: number): number {
 /** How far bend i's arc runs along each of its links (chonk.py bend_reach): at most SMOOTH_R x tan(turn / 2), its
  *  middle at most SMOOTH_GAP inside the corner, a link between two bends split in the ratio of their tan(turn / 2)
  *  (both arcs the same radius; an end link all its bend's), under SMOOTH_CLEAR of its distance to every other link.
- *  tq: bendTan per point. boxes: LKB/BKB hold this polyline's link boxes (a box out of range is skipped: same result). */
-export function bendReach(P: ArrayLike<number>, n: number, i: number, tq: ArrayLike<number>, boxes = false): number {
+ *  tq: bendTan per point. boxes: LKB/BKB hold this polyline's link boxes (a box out of range is skipped: same result).
+ *  free: the way in sets no limit (chonk.py bend_reach free). */
+export function bendReach(P: ArrayLike<number>, n: number, i: number, tq: ArrayLike<number>, boxes = false, free = false): number {
   const w = tq[i];
   if (w <= 0) return 0;
   const wa = tq[i - 1], wb = tq[i + 1];
   const vx = P[2 * i], vy = P[2 * i + 1], ax = vx - P[2 * i - 2], ay = vy - P[2 * i - 1], bx = P[2 * i + 2] - vx, by = P[2 * i + 3] - vy;
   const lin = Math.sqrt(ax * ax + ay * ay), lout = Math.sqrt(bx * bx + by * by);
   const ch = 1 / Math.sqrt(1 + w * w);
-  let t = Math.min(SMOOTH_R * w, (SMOOTH_GAP * (1 + ch)) / (w * ch), (lin * w) / (w + wa), (lout * w) / (w + wb));
+  let t = Math.min(SMOOTH_R * w, (SMOOTH_GAP * (1 + ch)) / (w * ch), (lout * w) / (w + wb));
+  if (!free) t = Math.min(t, (lin * w) / (w + wa)); // (free: the thrower's bend, its way in sets no limit: freeArc)
   const lk = LKB, bk = BKB;
   for (let L0 = 0; L0 < n - 1; L0 += LINK_BLOCK) {
     const L1 = Math.min(n - 1, L0 + LINK_BLOCK);
@@ -188,6 +193,22 @@ export function bendArc(P: ArrayLike<number>, i: number, t: number): Float64Arra
   return ARC;
 }
 
+/** Step 14 art review round 1 (chonk.py free_arc): the thrower's end. The circle through the hand P[0] tangent to bend
+ *  1's way out at T along it, into FA: centre x, y, radius, turn, side (1 left, -1 right), the end on the way out x, y;
+ *  false when the hand is on that line (straight). Walking off the throw line the hand's link is short: the arc runs
+ *  from the hand itself, as wide as the bend's other limits allow, never a 90 deg turn within a link. */
+const FA = new Float64Array(7);
+export function freeArc(P: ArrayLike<number>, T: number): Float64Array | null {
+  const hx = P[0], hy = P[1], vx = P[2], vy = P[3], bx = P[4] - vx, by = P[5] - vy, lq = Math.sqrt(bx * bx + by * by);
+  const qx = bx / lq, qy = by / lq, ex = vx + qx * T, ey = vy + qy * T, dx = hx - ex, dy = hy - ey;
+  const s = dx * -qy + dy * qx;
+  if (Math.abs(s) <= 1e-9) return null;
+  const sg = s > 0 ? 1 : -1, r = (dx * dx + dy * dy) / (2 * Math.abs(s)), cx = ex - qy * sg * r, cy = ey + qx * sg * r;
+  const wx = hx - cx, wy = hy - cy, zx = ex - cx, zy = ey - cy;
+  FA[0] = cx; FA[1] = cy; FA[2] = r; FA[3] = Math.atan2(Math.abs(wx * zy - wy * zx), wx * zx + wy * zy); FA[4] = sg; FA[5] = ex; FA[6] = ey;
+  return FA;
+}
+
 /** Bends nearest the tip and the thrower first: the k-th bend (1..n - 2) in budget order. */
 function budgetBend(n: number, k: number): number { return k % 2 === 0 ? n - 2 - (k >> 1) : 1 + (k >> 1); }
 
@@ -205,11 +226,22 @@ function budget(n: number, want: Uint8Array, got: Uint8Array) {
 /** Step 14: the polyline P (n x, y pairs, thrower .. tip, no loops, no repeated points) with every bend an arc, as
  *  chonk.py smooth_chain (the same points: chonkChainSmooth.fixture.json), written into out; returns the point count.
  *  For tests and tools: ChainPath draws the same arcs without allocating. */
-export function smoothChain(P: ArrayLike<number>, n: number, out: Float64Array): number {
+export function smoothChain(P: ArrayLike<number>, n: number, out: Float64Array, go = false): number {
   if (n < 3) { for (let k = 0; k < 2 * n; k++) out[k] = P[k]; return n; }
-  const tq = new Float64Array(n), t = new Float64Array(n), want = new Uint8Array(n), got = new Uint8Array(n);
+  const tq = new Float64Array(n), t = new Float64Array(n), want = new Uint8Array(n), got = new Uint8Array(n), lead = new Float64Array(n);
   for (let i = 0; i < n; i++) tq[i] = bendTan(P, n, i);
-  for (let i = 1; i < n - 1; i++) { t[i] = tq[i] > 0 ? bendReach(P, n, i, tq) : 0; want[i] = t[i] > 0 ? bendPieces(P, i) : 0; }
+  for (let i = n - 2, s = 0; i >= 0; i--) { s += Math.hypot(P[2 * i + 2] - P[2 * i], P[2 * i + 3] - P[2 * i + 1]); lead[i] = s; }
+  for (let i = 1; i < n - 1; i++) {
+    t[i] = tq[i] > 0 ? bendReach(P, n, i, tq) : 0;
+    if (go) t[i] = Math.min(t[i], OUT_LEAD * lead[i]);
+  }
+  let T = 0; // the thrower's bend from the hand (freeArc)
+  if (tq[1] > 0) {
+    T = bendReach(P, n, 1, tq, false, true);
+    if (go) T = Math.min(T, OUT_LEAD * lead[1]);
+    if (T <= Math.hypot(P[2] - P[0], P[3] - P[1]) + 1e-9) T = 0; else t[1] = T;
+  }
+  for (let i = 1; i < n - 1; i++) want[i] = t[i] > 0 ? bendPieces(P, i) : 0;
   budget(n, want, got);
   let m = 0;
   const add = (x: number, y: number) => {
@@ -220,6 +252,14 @@ export function smoothChain(P: ArrayLike<number>, n: number, out: Float64Array):
   for (let i = 1; i < n - 1; i++) {
     const g = got[i];
     if (!g) { add(P[2 * i], P[2 * i + 1]); continue; }
+    const F = i === 1 && T > 0 ? freeArc(P, T) : null;
+    if (F) {
+      const d = F[3] / g, cd = Math.cos(d), sd = Math.sin(d) * F[4];
+      let wx = P[0] - F[0], wy = P[1] - F[1];
+      for (let k = 1; k < g; k++) { const x = wx * cd - wy * sd; wy = wx * sd + wy * cd; wx = x; add(F[0] + wx, F[1] + wy); }
+      add(F[5], F[6]);
+      continue;
+    }
     const A = bendArc(P, i, t[i]), cx = A[0], cy = A[1], th = A[3], side = A[4], qx = A[7], qy = A[8];
     add(A[5], A[6]);
     const d = th / g, cd = Math.cos(d), sd = Math.sin(d) * side;
@@ -251,6 +291,10 @@ export class ChainPath {
   reachOf = new Float64Array(128);
   want = new Uint8Array(128);
   got = new Uint8Array(128);
+  /** Art review round 1: the thrower's bend's reach from the hand (freeArc; 0: none, the hand's link is long enough),
+   *  and the outgoing tip's running length its bends are led by (OUT_LEAD; Infinity: no lead, the tip is coming home). */
+  free = 0;
+  lead = Infinity;
   /** 1: the server hid link 0 (thrower -> first point), so the drawn chain starts at a cut (art-director 3f round 2:
    *  an unseen thrower's path starts at that cut point, where its own link 0 is a dropped duplicate). */
   cut0 = 0;
@@ -402,19 +446,55 @@ export class ChainPath {
       this.reachOf[i] = r;
       this.want[i] = r > 0 ? bendPieces(P, i) : 0;
     }
+    this.free = 0;
+    if (n >= 3 && this.reachOf[1] > 0) {
+      const T = bendReach(P, n, 1, tq, true, true);
+      if (T > this.cum[1] + 1e-9) this.free = T;
+    }
     budget(n, this.want, this.got);
+    this.lead = Infinity;
+    this.draw();
+  }
+
+  /** Art review round 1: the tip is going out and drawn at running length s: every bend it passed d ago is rounded at
+   *  most OUT_LEAD x d (chonk.py smooth_chain out: at s = len the server's arcs). Redraws only while some bend is led
+   *  (a few bends near the tip, a few frames after each bounce), so mostly free. */
+  leadTo(s: number) {
+    let led = false;
+    for (let i = this.n - 2; i >= 1; i--) {
+      const room = OUT_LEAD * (s - this.cum[i]);
+      if (room >= 2 * SMOOTH_R + SMOOTH_GAP) break; // (farther back: no reach is that long)
+      if (room < Math.max(this.reachOf[i], i === 1 ? this.free : 0)) { led = true; break; }
+    }
+    if (!led) s = Infinity;
+    if (s === this.lead) return;
+    this.lead = s;
     this.draw();
   }
 
   private draw() {
-    const n = this.n, P = this.pts;
+    const n = this.n, P = this.pts, led = this.lead !== Infinity;
     this.dn = 0;
     this.dadd(P[0], P[1], 0, 0);
     for (let i = 1; i < n; i++) {
-      const g = i < n - 1 ? this.got[i] : 0;
+      let g = i < n - 1 ? this.got[i] : 0;
       const vx = P[2 * i], vy = P[2 * i + 1], si = this.cum[i];
+      const room = led ? OUT_LEAD * Math.max(0, this.lead - si) : Infinity;
+      let t = Math.min(this.reachOf[i], room);
+      if (g && i === 1 && this.free > 0) { // the thrower's bend from the hand (freeArc) while its link is short
+        const T = Math.min(this.free, room), F = T > si + 1e-9 ? freeArc(P, T) : null;
+        if (F) {
+          const d = F[3] / g, cd = Math.cos(d), sd = Math.sin(d) * F[4], se = si + T;
+          let wx = P[0] - F[0], wy = P[1] - F[1];
+          for (let k = 1; k < g; k++) { const x = wx * cd - wy * sd; wy = wx * sd + wy * cd; wx = x; this.dadd(F[0] + wx, F[1] + wy, (se * k) / g, 2 * k < g ? 0 : 1); }
+          this.dadd(F[5], F[6], se, 1);
+          continue;
+        }
+        t = Math.min(t, si); // (led below the hand's link: the plain arc, as chonk.py)
+      }
+      if (t <= 1e-9) g = 0;
       if (g === 0) { this.dadd(vx, vy, si, i - 1); continue; }
-      const t = this.reachOf[i], A = bendArc(P, i, t), cx = A[0], cy = A[1], qx = A[7], qy = A[8];
+      const A = bendArc(P, i, t), cx = A[0], cy = A[1], qx = A[7], qy = A[8];
       this.dadd(A[5], A[6], si - t, i - 1); // the arc's start on the way in
       const d = A[3] / g, cd = Math.cos(d), sd = Math.sin(d) * A[4];
       let wx = A[5] - cx, wy = A[6] - cy;
@@ -434,12 +514,15 @@ export class ChainPath {
    *  over onto it (smoothstep, EYE_STEPS points) instead of a sideways jog at the end. `cutStart`: the chain starts at
    *  a cut (an unseen thrower), faded in there; `alpha`: the whole chain's alpha (a hook fading out after it left the
    *  view). */
-  emit(batch: ChainBatch, s1: number, ox: number, oy: number, ex: number, ey: number, cutStart = false, alpha = 1) {
+  emit(batch: ChainBatch, s1: number, ox: number, oy: number, ex: number, ey: number, cutStart = false, alpha = 1, hx = NaN, hy = NaN) {
     const D = this.dp, A = AT;
     s1 = Math.min(this.len, Math.max(0, s1));
     this.at(s1, A);
     const lx = ex - A[0], ly = ey - A[1], off = Math.sqrt(lx * lx + ly * ly);
-    const s0 = off > 1 ? Math.max(0, s1 - EYE_JOIN * off) : s1; // the join starts here
+    const head = hx === hx; // art review round 1: the head's heading given: the chain comes into the eye along the shank
+    // (with the head: at least HEAD_JOIN, longer the more the shank is off the chain's way: HEAD_PER_RAD u a radian)
+    const s0 = head ? Math.max(0, s1 - Math.max(EYE_JOIN * off, HEAD_JOIN, HEAD_PER_RAD * Math.abs(angleDiff(this.tangent(s1), Math.atan2(hy, hx)))))
+      : off > 1 ? Math.max(0, s1 - EYE_JOIN * off) : s1; // the join starts here
     const last = this.segAt(s0); // the last drawn segment (cut at s0)
     let open = false;
     for (let k = 0; k <= last; k++) {
@@ -452,7 +535,16 @@ export class ChainPath {
       if (k === last) { // the cut point at s0, the join, then the eye
         const l = this.ds[k + 1] - this.ds[k], u = l > 0 ? Math.min(1, (s0 - this.ds[k]) / l) : 0;
         batch.add(D[2 * k] + (D[2 * k + 2] - D[2 * k]) * u, D[2 * k + 1] + (D[2 * k + 3] - D[2 * k + 1]) * u);
-        if (s1 > s0) for (let m = 1; m < EYE_STEPS; m++) {
+        if (head && s1 > s0) { // a cubic from the chain at s0 (its own direction) into the eye along the shank (hx, hy)
+          this.at(s0, A);
+          const px = A[0], py = A[1], a0 = this.tangent(s0), m = Math.hypot(ex - px, ey - py);
+          const tx = Math.cos(a0) * m, ty = Math.sin(a0) * m, ux = hx * m, uy = hy * m;
+          for (let j = 1; j < HEAD_STEPS; j++) {
+            const f = j / HEAD_STEPS, f2 = f * f, f3 = f2 * f;
+            const h00 = 2 * f3 - 3 * f2 + 1, h10 = f3 - 2 * f2 + f, h01 = -2 * f3 + 3 * f2, h11 = f3 - f2;
+            batch.add(h00 * px + h10 * tx + h01 * ex + h11 * ux, h00 * py + h10 * ty + h01 * ey + h11 * uy);
+          }
+        } else if (s1 > s0) for (let m = 1; m < EYE_STEPS; m++) {
           const f = m / EYE_STEPS, e = f * f * (3 - 2 * f);
           this.at(s0 + (s1 - s0) * f, A);
           batch.add(A[0] + lx * e, A[1] + ly * e);
@@ -467,5 +559,8 @@ export class ChainPath {
 /** Step 18 fix round 1: the chain eases onto the hook's eye over this many times the eye's offset from the chain's line
  *  (about 31 deg at its steepest), in EYE_STEPS steps. */
 export const EYE_JOIN = 2.5, EYE_STEPS = 4;
+/** Art review round 1: with the head's heading the last HEAD_JOIN u (3 links) of chain bend into the shank's line
+ *  (a cubic tangent to the chain and to the shank: no kink at the ring), in HEAD_STEPS steps. */
+export const HEAD_JOIN = 27, HEAD_STEPS = 10, HEAD_PER_RAD = 40;
 const AT = new Float64Array(2);
 

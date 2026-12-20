@@ -141,17 +141,30 @@ def test_cap_at_most_64_added_points_bends_nearest_the_ends_first():
     assert len(near_tip) > 10 and all(p in Q for p in (zig[0], zig[-1]))
 
 
+def hand_walked(rng):
+    """A chain whose thrower walked off the throw line: a short first link (the hand's) into a bend."""
+    P = bent(rng)
+    (x0, y0), (x1, y1) = P[0], P[1]
+    L, a = math.dist(P[0], P[1]), rng.uniform(25, 150) * rng.choice((-1, 1))
+    d, c, s = rng.uniform(1, 140), math.cos(math.radians(a)), math.sin(math.radians(a))
+    ux, uy = (x0 - x1) / L, (y0 - y1) / L
+    return ch.cut_loops([(x1 + (ux * c - uy * s) * d, y1 + (ux * s + uy * c) * d)] + P[1:])
+
+
 def fixture_cases():
+    """(path, outgoing): 120 paths, 40 with a short hand link, 40 of them again with the tip going out (OUT_LEAD)."""
     rng = random.Random(19)
     out = [bent(rng) for _ in range(60)] + [bent(rng, 15, 400, 179) for _ in range(60)]
-    return [[(round(x, 3), round(y, 3)) for x, y in P] for P in out]
+    out += [hand_walked(rng) for _ in range(40)]
+    out = [[(round(x, 3), round(y, 3)) for x, y in P] for P in out]
+    return [(P, False) for P in out] + [(P, True) for P in out[80:160]]
 
 
 def test_server_and_client_smooth_the_same_points():
-    """chonkChainSmooth.fixture.json = smooth_chain on 120 paths (CHONK_WRITE_FIXTURES=1 writes it); vitest runs
+    """chonkChainSmooth.fixture.json = smooth_chain on 240 paths (CHONK_WRITE_FIXTURES=1 writes it); vitest runs
     chonkChainPath.ts smoothChain on the same input and wants the same points (to 1e-6 u)."""
-    want = [{"in": [list(p) for p in P], "out": [[round(x, 9), round(y, 9)] for x, y in ch.smooth_chain(P)]}
-            for P in fixture_cases()]
+    want = [{"in": [list(p) for p in P], "out": [[round(x, 9), round(y, 9)] for x, y in ch.smooth_chain(P, go)],
+             **({"go": 1} if go else {})} for P, go in fixture_cases()]
     if os.environ.get("CHONK_WRITE_FIXTURES"):
         SMOOTH_FIXTURE.write_text(json.dumps(want, separators=(",", ":")) + "\n")
     if not SMOOTH_FIXTURE.parent.is_dir():
@@ -249,7 +262,7 @@ def test_smoothing_runs_only_when_a_tip_reaches_a_bend():
     g, a, h = bounced_hook()
     calls = []
     real = ch.bend_reach
-    ch.bend_reach = lambda P, i, tq=None: calls.append(len(P)) or real(P, i, tq)
+    ch.bend_reach = lambda P, i, tq=None, free=False: calls.append(len(P)) or real(P, i, tq, free)
     try:
         out_calls = None
         per_tick = []
@@ -294,3 +307,78 @@ def test_twelve_returning_hooks_tick_p99_under_3_ms():
     p99 = ts[int(0.99 * len(ts))] * 1000
     print(f"12 hooks: step median {statistics.median(ts) * 1000:.3f} ms, p99 {p99:.3f} ms")
     assert p99 <= 3.0
+
+
+# ---------------------------------------------------------------- art review round 1: the hand and the outgoing tip
+def radii(Q):
+    """The radius of the circle through each three neighbouring points (inf: straight)."""
+    out = []
+    for a, b, c in zip(Q, Q[1:], Q[2:]):
+        cr = abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+        out.append(math.inf if cr < 1e-9 else math.dist(a, b) * math.dist(b, c) * math.dist(a, c) / (2 * cr))
+    return out
+
+
+def test_walking_off_the_throw_line_the_chain_leaves_the_hand_on_a_wide_arc():
+    """Art review round 1 (f037-040): the hand l off the throw line at a right angle. Before, the bend's arc ran over
+    the hand's whole link (radius l: 90 deg within a link); now it runs from the hand onto the way out, never tighter
+    than the arc the bend wants (SMOOTH_R), and the chain moves smoothly as the hand walks (no jump at any l)."""
+    prev = None
+    for l in range(1, 241):
+        Q = ch.smooth_chain([(0, -l), (0, 0), (500, 0), (500, 400)])
+        near = [r for r, p in zip(radii(Q), Q[1:]) if p[0] < 250]
+        assert min(near) >= ch.SMOOTH_R - 1e-6, (l, min(near))
+        assert link_turn(Q[:8]) <= 16, l  # (the drawn links near the hand: no sharp turn)
+        if prev is not None:  # one more unit walked moves no point of the arc more than a few u
+            assert max(seg_gap(p, prev) for p in Q[:8]) < 4, l
+        prev = Q
+
+
+def test_hand_arcs_and_outgoing_leads_never_cross_the_chain():
+    """2000 chains whose thrower walked off the throw line, home and going out: no link crosses another."""
+    rng = random.Random(5)
+    for _ in range(2000):
+        P = hand_walked(rng)
+        for go in (False, True):
+            assert not proper_crossings(ch.smooth_chain(P, go)), (P, go)
+
+
+def test_an_outgoing_tip_rounds_a_bounce_only_behind_itself():
+    """Art review round 1 (f012-013): the tip d past a bounce rounds it at most OUT_LEAD x d, so up to the bounce the
+    chain is straight into what it bounced off (nothing curls before the hook gets there). Coming home: the full arc."""
+    for d in (2, 10, 40, 120, 400):
+        P = [(0, 0), (600, 0), (600, -d)]
+        Q = ch.smooth_chain(P, out=True)
+        first = next(p for p in Q[1:] if abs(p[1]) > 1e-9)
+        assert first[0] >= 600 - ch.OUT_LEAD * d - 1e-6 and all(p[1] <= 1e-9 for p in Q)
+        assert min(seg_gap(p, Q) for p in [(600, -d)]) < 1e-9
+        back = ch.smooth_chain(P)
+        assert next(p for p in back[1:] if abs(p[1]) > 1e-9)[0] <= first[0] + 1e-6
+
+
+def test_the_returning_tip_comes_home_round_the_hands_free_arc():
+    """The thrower walked off the throw line: the returning tip runs the arc drawn from its hand (free_arc), never off
+    the chain the player saw, and comes home."""
+    g = game()
+    a, b = left_right(g)
+    park(b)
+    a.up["hook_length"] = 0
+    a.x, a.y = ch.REF_X, 400
+    h = throw(g, a, ch.REF_X + 600, 400)
+    for _ in range(4):  # 4 ticks down off the throw line (a short hand link: the free arc)
+        a.mx, a.my, a.kx, a.ky = 0.0, 1.0, 1, 1
+        g.step(DT)
+    a.mx = a.my = 0.0
+    lin = math.dist((a.x, a.y), (ch.REF_X, 400))
+    assert 10 < lin < 80
+    worst, free, k = 0.0, 0, 0
+    while h in g.hooks and k < 600:
+        before = drawn(g, h, a) if h["back"] else None
+        g.step(DT)
+        k += 1
+        if before is not None and h in g.hooks:
+            worst = max(worst, seg_gap((h["x"], h["y"]), before))
+            free += "arc" in h and h["arc"]["c"][2] > lin + 1
+    assert h not in g.hooks, "home"
+    print(f"returning tip off the drawn chain at most {worst:.3f} u; {free} ticks on the hand's free arc")
+    assert worst < 1.0 and free >= 1

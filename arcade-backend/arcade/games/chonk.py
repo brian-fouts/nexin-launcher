@@ -476,11 +476,12 @@ def bend_tan(P, i):
     return math.sqrt((1 - c) / (1 + c))
 
 
-def bend_reach(P, i, tq=None):
+def bend_reach(P, i, tq=None, free=False):
     """Step 14: how far bend i's arc runs along each of its links (its tangent length; 0: no arc). At most SMOOTH_R x
     tan(turn / 2) (radius SMOOTH_R); a link between two bends is split between them in the ratio of their tan(turn / 2)
     (both arcs the same radius), an end link (the thrower's, the tip's) is all its bend's; under SMOOTH_CLEAR of the
-    distance to every other link. The arc's radius is reach / tan(turn / 2)."""
+    distance to every other link. The arc's radius is reach / tan(turn / 2). `free`: the way in (link i - 1) sets no
+    limit (the thrower's bend: free_arc)."""
     w = bend_tan(P, i) if tq is None else tq[i]
     if w <= 0:
         return 0.0
@@ -489,7 +490,9 @@ def bend_reach(P, i, tq=None):
     (ax, ay), (vx, vy), (bx, by) = P[i - 1], P[i], P[i + 1]
     lin, lout = math.sqrt((vx - ax) ** 2 + (vy - ay) ** 2), math.sqrt((bx - vx) ** 2 + (by - vy) ** 2)
     ch = 1 / math.sqrt(1 + w * w)  # cos of half the turn; the arc's middle is t tan(turn / 4) inside the corner
-    t = min(SMOOTH_R * w, SMOOTH_GAP * (1 + ch) / (w * ch), lin * w / (w + wa), lout * w / (w + wb))
+    t = min(SMOOTH_R * w, SMOOTH_GAP * (1 + ch) / (w * ch), lout * w / (w + wb))
+    if not free:
+        t = min(t, lin * w / (w + wa))
     for k in range(len(P) - 1):
         if k == i - 1 or k == i:
             continue
@@ -529,6 +532,58 @@ def bend_arc(P, i, t):
     return sx - uy * side * r, sy + ux * side * r, r, th, side, (sx, sy), (ux, uy), (qx, qy)
 
 
+# Step 14 art review round 1: the thrower's end. Walking off the throw line, the bend at the first point has a short
+# way in (the hand's link grows from 0), so its arc (reach <= that link) was as tight as the link was short: the chain
+# left the hand and turned 90 deg in a link. The hand is a free end: when the link to it is shorter than the arc wants,
+# the arc runs from the hand itself onto the way out (free_arc), as wide as the bend's other limits allow.
+# An outgoing tip leads its bends: a bend it passed d ago is rounded at most OUT_LEAD x d (the hook flies straight into
+# what it bounces off; the arc grows behind it, ending at most at the tip), so nothing curls before the bounce.
+OUT_LEAD = 1.0
+
+
+def free_arc(P, T):
+    """The thrower's end of P: the circle through the hand P[0] tangent to the way out of bend 1 at T along it:
+    (centre x, y, radius, turn, side (1 left, -1 right), the hand, the end on the way out, the unit way at the hand),
+    or None when the hand is on that line (straight)."""
+    (hx, hy), (vx, vy), (bx, by) = P[0], P[1], P[2]
+    lq = math.sqrt((bx - vx) ** 2 + (by - vy) ** 2)
+    qx, qy = (bx - vx) / lq, (by - vy) / lq
+    ex, ey = vx + qx * T, vy + qy * T
+    dx, dy = hx - ex, hy - ey
+    s = dx * -qy + dy * qx  # the hand's side of the way out's line
+    if abs(s) <= 1e-9:
+        return None
+    sg = 1.0 if s > 0 else -1.0
+    r = (dx * dx + dy * dy) / (2 * abs(s))
+    cx, cy = ex - qy * sg * r, ey + qx * sg * r
+    wx, wy, zx, zy = hx - cx, hy - cy, ex - cx, ey - cy
+    th = math.atan2(abs(wx * zy - wy * zx), wx * zx + wy * zy)
+    return cx, cy, r, th, sg, (hx, hy), (ex, ey), (-wy * sg / r, wx * sg / r)
+
+
+def reaches(P, tq, out=False):
+    """Every bend's reach for smooth_chain: [t per point], and the thrower's bend's free arc T (0: none). `out`: an
+    outgoing tip (OUT_LEAD x its lead past each bend)."""
+    n = len(P)
+    t = [bend_reach(P, i, tq) if tq[i] > 0 else 0.0 for i in range(n)]
+    if out:
+        lead, s = [0.0] * n, 0.0
+        for i in range(n - 2, -1, -1):
+            s += math.dist(P[i], P[i + 1])
+            lead[i] = s
+        t = [min(x, OUT_LEAD * lead[i]) for i, x in enumerate(t)]
+    T = 0.0
+    if n >= 3 and tq[1] > 0:
+        T = bend_reach(P, 1, tq, free=True)
+        if out:
+            T = min(T, OUT_LEAD * (lead[1]))
+        if T <= math.dist(P[0], P[1]) + 1e-9:
+            T = 0.0
+        else:
+            t[1] = T
+    return t, T
+
+
 def dedupe(pts):
     """The points with each repeat of the one before it left out (no zero-length links)."""
     out = []
@@ -538,16 +593,17 @@ def dedupe(pts):
     return out
 
 
-def smooth_chain(pts):
+def smooth_chain(pts, out=False):
     """Step 14: the chain polyline `pts` (thrower .. tip, no loops: cut_loops) with every bend an arc (bend_reach),
     in pieces of at most SMOOTH_STEP; at most SMOOTH_PTS points added (each bend a chord first, then its pieces; the
-    bends nearest the tip and the thrower first). The ends stay. Shared with chonkChainPath.ts smoothChain."""
+    bends nearest the tip and the thrower first). The ends stay. The thrower's bend runs from the hand when its link is
+    short (free_arc); `out`: the tip is going out (OUT_LEAD). Shared with chonkChainPath.ts smoothChain."""
     P = dedupe(pts)
     n = len(P)
     if n < 3:
         return list(P)
     tq = [bend_tan(P, i) for i in range(n)]
-    t = [bend_reach(P, i, tq) if tq[i] > 0 else 0.0 for i in range(n)]
+    t, T = reaches(P, tq, out)
     want = [bend_pieces(P, i) if t[i] > 0 else 0 for i in range(n)]
     order, lo, hi = [], 1, n - 2
     while lo <= hi:
@@ -576,6 +632,18 @@ def smooth_chain(pts):
         if not m:
             add(*P[i])
             continue
+        if i == 1 and T > 0:  # the thrower's bend from the hand (free_arc)
+            fa = free_arc(P, T)
+            if fa is not None:
+                cx, cy, r, th, side, _, (ex, ey), _ = fa
+                d = th / m
+                cd, sd = math.cos(d), math.sin(d) * side
+                wx, wy = P[0][0] - cx, P[0][1] - cy
+                for _ in range(1, m):
+                    wx, wy = wx * cd - wy * sd, wx * sd + wy * cd
+                    add(cx + wx, cy + wy)
+                add(ex, ey)
+                continue
         cx, cy, r, th, side, (sx, sy), _, (qx, qy) = bend_arc(P, i, t[i])
         add(sx, sy)
         d = th / m
@@ -2139,7 +2207,7 @@ class Game(BaseGame):
                 continue
             self.ensure_chain(h, o)
             # tip -> thrower, every bend on its arc (step 14: where the chain is drawn, and where the tip comes home)
-            pts = smooth_chain([(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])])[::-1]
+            pts = smooth_chain([(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])], out=not h["back"])[::-1]
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 e = seg_rect_entry(ax, ay, bx, by, rect)
                 if e is not None:
@@ -2242,8 +2310,13 @@ class Game(BaseGame):
         P = dedupe([(o.x, o.y)] + self.chain_pts(h) + [(x, y)])
         i = len(P) - 2
         w = bend_tan(P, i) if i >= 1 else 0.0
-        if w <= 0 or d - min(SMOOTH_R * w, dist(*P[i - 1], *P[i])) > stepd:  # (cheap: no arc reached this step)
-            return None
+        if w <= 0 or d - (SMOOTH_R * w if i == 1 else min(SMOOTH_R * w, dist(*P[i - 1], *P[i]))) > stepd:
+            return None  # (cheap: no arc reached this step)
+        if i == 1:  # the thrower's bend: from the hand when its link is short (free_arc, as drawn)
+            T = min(bend_reach(P, 1, free=True), d)
+            if d - T <= stepd and T > dist(*P[0], *P[1]) + 1e-9 and (fa := free_arc(P, T)) is not None:
+                cx, cy, r, th, side, (hx, hy), _, u = fa
+                return {"t": T, "c": (cx, cy, r, th, side, hx - cx, hy - cy), "u": u}
         t = bend_reach(P, i)
         if t <= 1e-9 or d - t > stepd:
             return None
@@ -2445,7 +2518,7 @@ class Game(BaseGame):
         if v.alive:
             self._damage(o, v, CHOMP_DMG, how="chomp")
         bl = o.mods.get("bloodletter")
-        if bl and v.alive:
+        if bl and v.alive and v.shield <= 0:  # (CTO: the bleed bypasses _damage, so it checks the spawn shield itself)
             dmg = min(bl["cap"], bl["per_100"] * h.get("left", 0.0) / 100.0)
             h["bled"] = dmg
             v.hp -= dmg

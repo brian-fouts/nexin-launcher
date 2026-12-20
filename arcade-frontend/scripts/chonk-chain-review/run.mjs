@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Step 14 art review capture: opens the bundled review page (page.ts, see run.sh) in the Mac's headless Chrome
-// (muted, 1280x720) and saves a PNG every 1/15 s of game time until the throw is home. No dependencies (Node 16 ok).
+// (muted, 1280x720 at devicePixelRatio 2, as on a Retina screen) and saves a PNG every 1/15 s of game time until the
+// throw is home (fNNN.png), plus a 4x close-up of the same frame around the hook head (zNNN.png: the real render
+// magnified, 320x180 page px), and the per-capture chain measures (stats.json). No dependencies (Node 16 ok).
 // Usage: node run.mjs --page file:///tmp/x/index.html --out <folder>
 import { spawnSync as harnessSpawn } from "node:child_process";
 import { realpathSync as harnessReal } from "node:fs";
@@ -46,7 +48,7 @@ async function main() {
   const s = (m, p) => send(m, p, sessionId);
   const evalJs = async (expr) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
   await s("Page.enable");
-  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
   await s("Page.navigate", { url: page });
   await sleep(1500);
   const ticks = await evalJs("window.__review.ticks");
@@ -55,9 +57,17 @@ async function main() {
   for (let tick = 0; tick < ticks - 1; n++) {
     const { data } = await s("Page.captureScreenshot", { format: "png" });
     writeFileSync(join(outDir, `f${String(n).padStart(3, "0")}.png`), Buffer.from(data, "base64"));
+    const h = await evalJs("window.__review.hook");
+    const x = Math.max(0, Math.min(1280 - 320, h.x - 160)), y = Math.max(0, Math.min(720 - 180, h.y - 90));
+    const z = await s("Page.captureScreenshot", { format: "png", clip: { x, y, width: 320, height: 180, scale: 2 } });
+    writeFileSync(join(outDir, `z${String(n).padStart(3, "0")}.png`), Buffer.from(z.data, "base64"));
     tick = await evalJs("window.__review.step()");
   }
-  console.log(`${n} frames (1/15 s apart) in ${outDir}`);
+  const stats = await evalJs("window.__review.stats");
+  writeFileSync(join(outDir, "stats.json"), JSON.stringify(stats));
+  const worst = (k) => stats.reduce((m, r) => (r[k] > m[k] ? r : m), stats[0] ?? { [k]: 0, frame: -1 });
+  const r = worst("ring"), hd = worst("head");
+  console.log(`${n} frames (1/15 s apart) in ${outDir}; ring turn worst ${r.ring} deg (f${r.frame}), head turn per capture worst ${hd.head} deg (f${hd.frame})`);
 }
 try { await main(); } catch (e) { console.error(e); process.exitCode = 1; }
 chrome.kill();
