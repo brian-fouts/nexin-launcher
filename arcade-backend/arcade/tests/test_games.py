@@ -1203,6 +1203,8 @@ def test_puffballs_swell_then_blast_only_inside_their_ring():
     g.t = every - blast / 2
     g._enemy_pos(e)
     assert e["live"] and any(f["k"] == "boom" for f in g.fx)
+    # the blast says who loosed it, so the client plays arrows, not an explosion (owner feedback 7d016fc3)
+    assert next(f for f in g.fx if f["k"] == "boom")["by"] == e.get("by", "archer")
     # step out along the path (the paths are 3 tiles wide: sideways is the void)
     out = e["radius"] * 32 + 9 + 4
     dx, dy = next((dx, dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if g.tile(e["x"] + dx * out, e["y"] + dy * out) != "#")

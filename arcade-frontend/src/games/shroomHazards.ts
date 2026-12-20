@@ -24,6 +24,12 @@ export type HazardCtx = {
 
 const IDLE = -1e12;
 
+/** The recorded clips Shroom World loads beyond the shared set (audio.ts FILES). */
+export const SHROOM_CLIPS = ["ff_arrow_ground"] as const;
+/** A blast's sound (owner feedback 7d016fc3: "archer arrows dont make explosion sounds"): the dragon's fire booms, an
+ *  archer's volley is arrows thudding into the earth. [clip, volume] */
+export const boomSfx = (by?: string): [string, number] => by === "fire-dragon" ? ["boom1|boom2|boom3", 0.45] : ["ff_arrow_ground", 0.6];
+
 /** One hazard `e` (a snapshot entry) on the 2D layer; times an archer's arrow (writing her shoot clip's time into
  *  `e.ac` for shroomCast) and spawns the marks when a blast starts. */
 export function shroomHazard2D(g2: CanvasRenderingContext2D, e: any, c: HazardCtx) {

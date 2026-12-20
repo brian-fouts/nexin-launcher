@@ -1,4 +1,4 @@
-import { play as playSfx } from "../audio";
+import { loadClips, play as playSfx } from "../audio";
 import { blendById, color, moveVector, Snapshots, type Fit } from "../util";
 import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 import type { IceBoard } from "./iceBoard";
@@ -18,7 +18,7 @@ import { RESEND_GAP_MS, targetDue } from "./sendRate";
 import { MarkPool } from "./groundMarksLogic";
 import { buildAtlas, drawFires, drawMarks, drawTells } from "./groundMarksArt";
 import { pathRuns } from "./groundMarksLogic";
-import { shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
+import { boomSfx, SHROOM_CLIPS, shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
 import { EscapeLayers, setMatrix, tripToWorld, worldMatrix, type Mat } from "./escapeLayers";
 import { checkpointMoment, reviveText, type BandGeom } from "./shroomOneWay";
 import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, nearBranch, shroomTiles, timersText, tripStrength } from "./shroomInventory";
@@ -336,6 +336,7 @@ export default function escape(c: GameCtx): GameClient {
         for (const l of iceTeach.next(g.pl.find((p: any) => p.id === g.me?.id), (x, y) => map[Math.floor(y / T)]?.[Math.floor(x / T)], g.rules)) logRows(l, "teach");
       }
       const mine = myName(g);
+      if (g.rules.sugar) void loadClips(SHROOM_CLIPS); // Shroom World, once the sound is unlocked (loaded clips are skipped)
       for (const e of events) {
         // Ice: its own soft clips for every event in the brief (step 18); the other escape games keep theirs below
         const ice = tk === "ice" ? iceSound(e.k, e.who === mine || e.by === mine) : null;
@@ -367,7 +368,8 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "continue") { c.toast(`Everyone's down! ${e.left} continues left`, "#ff8787"); }
         else if (e.k === "gameover") play("e_trombone", { vol: 0.7 });
         else if (e.k === "boom") { // Shroom World: no ring, the ground shows the hit (groundMarks*.ts)
-          play("boom1|boom2|boom3", { vol: 0.45, gap: 0.08 });
+          const [clip, vol] = boomSfx(e.by);
+          play(clip, { vol, gap: 0.08 });
           if (!g.rules.sugar) fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r, t0: now, life: 400, color: "#ffa94d" });
         }
         else if (e.k === "candy") play("chips1", { vol: 0.3, gap: 0.05 }); // into the inventory (the tiles show it)
