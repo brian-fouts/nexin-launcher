@@ -8,13 +8,15 @@ import { DEN_KEEP_M, HOLLOW_ROCKS, nestParts, rand } from "../art/fangLand";
 import { CUT_FADE_S, CUT_MAX, LIFT_K, RoofCut, cutawayMaterial } from "../art/fangCutaway";
 import { addPools, liftDirShadow, makePools } from "../art/fangMaterials";
 import { nestPlaces, type NestModel, type NestPlace } from "./fangNests";
-import { nestSink, placeNest, roofPieces } from "./fangNestModels";
+import { mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { toScene } from "./fangLogic";
 import { CAM } from "./fangScene";
 
 const tex = { get: () => new THREE.Texture() } as unknown as TexCache;
 
-function build() {
+/** The nests as the game builds them; `merge` (the game's way, cto FB4): each model's parts merged per material with
+ *  one hidden caster (mergeNest), before it is cloned per spot. */
+function build(merge = true) {
   const places = nestPlaces();
   const built = new Map<NestModel, { group: THREE.Group; shape: ReturnType<typeof nestParts> }>();
   const root = new THREE.Group();
@@ -25,6 +27,7 @@ function build() {
     if (!b) {
       const group = new THREE.Group();
       const shape = nestParts(p.model, tex, nestSink(group, () => new THREE.MeshStandardMaterial()), rand(p.model.length * 31 + 7), true);
+      if (merge) mergeNest(group, (m) => nestCasts(p.model, m));
       built.set(p.model, (b = { group, shape }));
     }
     const g = b.group.parent ? b.group.clone() : b.group;
@@ -72,7 +75,7 @@ function blockers(root: THREE.Object3D, f: THREE.Vector3, pts = HERO_PTS) {
 
 describe("cave roofs turn see-through over your hero (6517f251)", () => {
   it("every nest model has roof pieces, and only they can fade: walls, floors and inner shells carry none", () => {
-    const { cut, models } = build();
+    const { cut, models } = build(false); // the parts as nestParts makes them (the merged build runs every test below)
     expect(cut.nestCount).toBe(models.length);
     const hollow = models.find((m) => m.p.model === "hollow")!.g;
     const roofMeshes = meshes(hollow).filter((m) => m.userData.roof);
@@ -192,7 +195,8 @@ describe("cave roofs turn see-through over your hero (6517f251)", () => {
     const { cut, models } = build();
     const dw = models.find((m) => m.p.model === "deepwood")!;
     const bark = meshes(dw.g).filter((m) => m.userData.roof && (m.material as THREE.Material).userData.fangCutKeep === DEN_KEEP_M);
-    expect(bark.length).toBe(3); // trunk, plate (earth), roots
+    expect(bark.length).toBe(2); // trunk + roots (bark, merged: cto FB4) and the plate (earth)
+    expect(bark.flatMap((m) => m.userData.roof).length).toBe(3); // still trunk, plate and roots, faded as one nest
     expect(DEN_KEEP_M).toBeLessThanOrEqual(1.6);
     const s = sleeperAt(dw.p), clock = { t: 1000 };
     stand(cut, s, CUT_FADE_S + 0.05, clock);
@@ -201,8 +205,9 @@ describe("cave roofs turn see-through over your hero (6517f251)", () => {
     const v = new THREE.Vector3();
     for (const m of bark) {
       const pos = m.geometry.attributes.position as THREE.BufferAttribute, a = cutOf(m)!;
-      const [[, roofN]] = m.userData.roof as [number, number][]; // the plate's mesh also carries the root mound (never cut, section 19)
-      for (let i = 0; i < roofN; i++) {
+      // every roof span (merged per material: trunk and roots share one mesh, cto FB4); the plate's mesh also carries
+      // the root mound outside its span (never cut, section 19)
+      for (const [s0, n] of m.userData.roof as [number, number][]) for (let i = s0; i < s0 + n; i++) {
         v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
         expect(a.getX(i)).toBe(CUT_MAX);
         if (v.y > DEN_KEEP_M || Math.hypot(v.x - s.x, v.z - s.z) > 3) continue;

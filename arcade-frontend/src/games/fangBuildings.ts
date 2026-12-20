@@ -13,6 +13,7 @@ import {
   type FangBuild, type FangModel, type FangState, type FangTier, type MovingName, type PartKey,
 } from "../art/fangBuildings";
 import { toScene } from "./fangLogic";
+import { shadowOnly } from "./fangShadowCast";
 import { facingOf, type BuildingRow, type Kind } from "./fangVillage";
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -228,7 +229,10 @@ export class VillageView {
 
   private batch(key: string, mat: THREE.Material, casts: boolean): Batch {
     let b = this.batches.get(key);
-    if (!b) { b = new Batch(mat, casts, this.built); this.batches.set(key, b); }
+    if (!b) {
+      b = new Batch(mat, casts, this.built); this.batches.set(key, b);
+      if (mat === this.proxyMat) shadowOnly(b.mesh); // cto FB2: the hidden shadow boxes are drawn in the shadow pass only
+    }
     return b;
   }
 

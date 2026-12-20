@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { CAVE_EDGE, DEN_KEEP_M, DEN_MOUND, HOLLOW_DARK_FLOOR, HOLLOW_LIT_FLOOR, caveFloor, nestParts, rand, splitLong } from "../art/fangLand";
 import { STONES_GLSL, triplanarMaterial, type TexCache } from "../art/fangMaterials";
-import { drapeFloors, nestSink, placeNest, whiteOnlyDepth } from "./fangNestModels";
+import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest } from "./fangNestModels";
 import { nestPlaces } from "./fangNests";
 
 const tex = { get: () => new THREE.Texture() } as unknown as TexCache;
@@ -139,7 +139,7 @@ describe("section 18 b / 19: the root hollow reads as an earth bank among roots 
     expect(Math.min(...moundIdx)).toBeGreaterThanOrEqual(count); // the plate is roof (cut over your hero), the mound never
     const mat = plate.material as THREE.MeshStandardMaterial;
     expect(mat.vertexColors).toBe(true);
-    expect(mat.userData.fangShadowWhite).toBe(true); // fangScene gives it whiteOnlyDepth: only the plate casts (SH7)
+    expect(mat.userData.fangShadowWhite).toBe(true); // mergeNest leaves the mound out of the caster: only the plate casts (SH7)
     for (let i = 0; i < moundIdx[0]; i++) expect(col.getX(i)).toBe(1);
   });
   it("forest-floor earth at the foot (<= 15% over the floor), a ridge ~20-25% lighter and warmer (section 20), roughness >= 0.9", () => {
@@ -192,11 +192,18 @@ describe("section 18 b / 19: the root hollow reads as an earth bank among roots 
     }
     expect(out.size).toBeGreaterThanOrEqual(3);
   });
-  it("the plate's shadow material drops the mound (vertex colour < 0.9)", () => {
-    const m = whiteOnlyDepth(), sh = { vertexShader: "void main() {\n#include <begin_vertex>\n}", fragmentShader: "void main() {\n}" };
-    m.onBeforeCompile(sh as never, undefined as never);
-    expect(m.vertexColors).toBe(true);
-    expect(sh.vertexShader).toContain("vFangWhite = color.r");
-    expect(sh.fragmentShader).toContain("if (vFangWhite < 0.9) discard;");
-  });
+  it("the plate's hidden caster leaves the mound out (vertex colour < 0.9: mergeNest, cto FB4)", () => {
+    const g = new THREE.Group();
+    nestParts("deepwood", tex, nestSink(g, () => new THREE.MeshStandardMaterial()), rand("deepwood".length * 31 + 7), true);
+    const soil = g.children.map((c) => c as THREE.Mesh).find((m) => (m.material as THREE.Material).userData.fangShadowWhite)!;
+    const col = soil.geometry.attributes.color as THREE.BufferAttribute, idx = soil.geometry.index;
+    const n = idx ? idx.count : col.count, at = (k: number) => (idx ? idx.getX(k) : k);
+    let mound = 0, white = 0;
+    for (let t = 0; t < n; t += 3) if ([0, 1, 2].some((k) => col.getX(at(t + k)) < 0.9)) mound++; else white++;
+    expect(mound).toBeGreaterThan(0);
+    const before = g.children.map((c) => c as THREE.Mesh).filter((m) => nestCasts("deepwood", m) && m !== soil)
+      .reduce((a, m) => a + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0);
+    const { casters } = mergeNest(g, (m) => nestCasts("deepwood", m));
+    expect(casters.reduce((a, c) => a + c.geometry.attributes.position.count / 3, 0)).toBe(before + white);
+});
 });

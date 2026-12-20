@@ -80,7 +80,7 @@ describe("nest models at the nest spots (art 6.5)", () => {
       const pos = m.geometry.attributes.position as THREE.BufferAttribute, p = new THREE.Vector3();
       const col = m.geometry.attributes.color as THREE.BufferAttribute | undefined;
       for (let i = 0; i < pos.count; i++) {
-        if (col && col.getX(i) < 0.9) continue; // the root mound in the plate's mesh casts nothing (section 19, whiteOnlyDepth)
+        if (col && col.getX(i) < 0.9) continue; // the root mound in the plate's mesh casts nothing (section 19, mergeNest leaves it out of the caster)
         p.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
         const q = [p.x, -p.z, p.y]; // map frame: x east, y north, z up
         if (!grown.some(([x, y, z, rx, ry, rz]) => ((q[0] - x) / rx) ** 2 + ((q[1] - y) / ry) ** 2 + ((q[2] - z) / rz) ** 2 <= 1)) out++;
