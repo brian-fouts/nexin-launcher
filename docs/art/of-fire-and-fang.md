@@ -5518,10 +5518,10 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
 
 **For game-dev (code):**
 - Layout: lay the victim across his front, feet to his left (his +X), head to his right, then move the body so the
-  `bite` point (Neck local -> world) lands on clip (0.061, 0.189, 0.705) m in the vampire's frame. The hero's bite is
+  `bite` point (Neck local -> world) lands on clip (0.061, 0.189, 0.704) m in the vampire's frame. The hero's bite is
   ~11 cm higher (his die pose): lower the hero by the difference or accept it.
 - Play `fed-on` on the victim over its die end when the bite starts (ease in 0.6 s). Keep it as the drained pose
-  (no ease back out on his rise): the body stays turned away.
+  (no ease back out on his rise): the body keeps the roll.
 - Build the strip mesh from the JSON, parent it to the `neck` bone, material map = bite_stain.png (sRGB, nearest or
   linear), `alphaTest = 1 - growth` (growth 0..1 over the feed; 1.0 shows nothing), roughness 0.35 while feeding
   drifting to 0.6 as it dries, no emission, double-sided. It must survive the drain shader and the drag.
@@ -5547,6 +5547,23 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   stain away from him) over the kneel and the head's roll, so his snout's goal never moves.
 - Open: the hero's bite point sits ~8 cm above the snout and the deer's 14-22 cm (with the artist); contact on the
   real feed and fed-on clips is checked by the ART_DIR test in `menagerieBite.test.ts` once the staged GLBs are live.
+
+**Fix round 1 (art-director 2026-12-20; built by the artist, same branch).**
+- The bared side is now the outer one (away from him): `fed-on` rolls the victim's face toward him (60°, chin to the
+  near shoulder), and the bite sits on the up-and-outer side of the neck. The strip runs from the bite down the outer
+  side of the neck and over the collar and shoulder (`fangBiteStain.json` regenerated; same format).
+- New ground stain per human victim: `ground`, `groundDir`, `groundUp` in the JSON (Neck-local). `ground` is where the
+  blood running off the outer side reaches the ground, 9-14 cm out from the bite; `groundDir` points away from the body
+  along the ground. Texture `public/art-textures/fang/bite_ground.png` (both frontends, Nexin's own, credited): a
+  0.15 x 0.15 m quad lying flat (normal `groundUp`), v along `groundDir`, the drip landing at (0.075, 0.045) m, so the
+  quad centre = `ground` + 0.03 m along `groundDir`. Same alpha-test growth as the strip; the stain stays <= 8 cm.
+- His near (left) shoulder dropped 3 cm more than the right (a 6° lean of the upper back); the head stays on the body
+  side of the bite. With his head on the victim's-head side (tried), his head covers the victim's head from 180 and the
+  heads merge, so that was dropped. Snout point now clip (0.061, 0.189, 0.704) m (it moves <= 0.7 cm; head 4.5 cm).
+- What shows, from the game camera: 90 and 180 see the bite and the trickle; 270 sees the trickle and drops on the
+  ground beside his head; 0 still sees only his back and right arm (the neck and the ground beside it are under him).
+  Making 0 show blood needs the victim turned (e.g. the neck reaching out past his right shoulder): that is
+  placement, game-dev's call.
 
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 

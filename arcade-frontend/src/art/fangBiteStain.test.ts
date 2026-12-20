@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import STAIN from './fangBiteStain.json'
 
-type Entry = { neck: string; bite: number[]; metresPerUnit: number; rows: number; cols: number; positions: number[]; normals: number[] }
+type Entry = { neck: string; bite: number[]; metresPerUnit: number; rows: number; cols: number; positions: number[]; normals: number[]; ground?: number[]; groundDir?: number[]; groundUp?: number[] }
 const S = STAIN as Record<string, Entry>
 const VICTIMS = ['fang-worker', 'fang-worker-girl', 'fang-soldier', 'fang-hero', 'red-deer-hind', 'red-deer']
 
@@ -44,6 +44,24 @@ describe('fang bite stain', () => {
       for (let i = 0; i < e.positions.length; i += 3) expect(Math.hypot(...e.positions.slice(i, i + 3)) * e.metresPerUnit).toBeLessThan(0.5)
       for (let i = 0; i < e.normals.length; i += 3) expect(Math.hypot(...e.normals.slice(i, i + 3))).toBeCloseTo(1, 2)
     }
+  })
+
+  it('humans: a ground stain beside the outer side of the neck, <= 15 cm from the bite, flat on the ground', async () => {
+    for (const v of VICTIMS.slice(0, 4)) {
+      const e = S[v]
+      expect(e.ground && e.groundDir && e.groundUp, v).toBeTruthy()
+      const d = Math.hypot(...e.ground!.map((x, k) => x - e.bite[k])) * e.metresPerUnit
+      expect(d, v).toBeLessThanOrEqual(0.45) // includes the drop from the neck to the ground (the soldier lies highest)
+      const up = e.groundUp!, dir = e.groundDir!, g = e.ground!.map((x, k) => x - e.bite[k])
+      const along = g.reduce((a, x, k) => a + x * dir[k], 0) * e.metresPerUnit
+      expect(along, v).toBeLessThanOrEqual(0.15) // the run along the ground
+      expect(Math.abs(dir.reduce((a, x, k) => a + x * up[k], 0))).toBeLessThan(1e-3) // flat
+    }
+    const { w, h, px } = await png(new URL('../../public/art-textures/fang/bite_ground.png', import.meta.url))
+    expect([w, h]).toEqual([128, 128])
+    let shown = 0
+    for (let i = 0; i < w * h; i++) { const a = px[i * 4 + 3]; expect(a).toBeLessThan(255); if (a) shown++ }
+    expect(shown / (w * h)).toBeLessThan(0.35) // a small stain on 15 x 15 cm, never a pool
   })
 
   it('is in the two README blood colours only, hidden at no growth, and grows from the bite', async () => {
