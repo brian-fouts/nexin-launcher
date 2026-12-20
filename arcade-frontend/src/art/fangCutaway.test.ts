@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { CUT_FADE_S, CUT_HOLD_M, CUT_MAX, CUT_R_M, Fades, ROCK_MIN_M, RoofCut, roofCells, TREE_KEEP_M, PropCut, capsuleHits, cutAttribute, cutawayMaterial, cylOf } from "./fangCutaway";
+import { CAM } from "../games/fangScene";
 import { SCENERY_KINDS, buildScenery, type SceneryRow } from "./fangScenery";
 
 const feet = new THREE.Vector3(0, 0, 0);
-const cam = new THREE.Vector3(0, 17, 15); // fangScene CAM: up and back from the hero
+const cam = new THREE.Vector3(0, CAM.up, CAM.back); // the game camera: up and back from the hero
 
 describe("the canopy-cut capsule (art 13.10)", () => {
   it("hits what stands between the camera and the hero, within 0.75 m of the line (1.5 m thick), from the feet to 0.5 m above the head", () => {
@@ -181,7 +182,7 @@ describe("no dither left at rest (live 2026-12-20: a dot pattern stayed with the
     const seen: number[] = [];
     for (let k = 0; k < 240; k++) { // 4 s at 60 fps
       const f = new THREE.Vector3(from + (k % 2 ? 0.01 : -0.01), 0, 0);
-      cut.update(new THREE.Vector3(f.x, 17, 15), f, (t += 1000 / 60));
+      cut.update(new THREE.Vector3(f.x, CAM.up, CAM.back), f, (t += 1000 / 60));
       if (k >= 180) seen.push(a.getX(0));
     }
     return seen;

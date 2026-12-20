@@ -1,6 +1,6 @@
 // Feedback 6517f251 (plan step 13): walking into a cave, the roof turns see-through so you see your character. The
 // nest models are built and placed as the game does (fangNestModels), at every nest spot, and the RoofCut runs on
-// them from the game camera (fangScene CAM: 17 up, 15 back, from the south).
+// them from the game camera (fangScene CAM, from the south).
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { TexCache } from "../art/fangMaterials";
@@ -10,8 +10,8 @@ import { addPools, liftDirShadow, makePools } from "../art/fangMaterials";
 import { nestPlaces, type NestModel, type NestPlace } from "./fangNests";
 import { nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { toScene } from "./fangLogic";
+import { CAM } from "./fangScene";
 
-const CAM = { up: 17, back: 15 };
 const tex = { get: () => new THREE.Texture() } as unknown as TexCache;
 
 function build() {
