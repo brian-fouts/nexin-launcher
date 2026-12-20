@@ -32,5 +32,4 @@ urlpatterns = [
     path("feedback", feedback.feedback),
     path("updates", feedback.updates),
     path("art/approve", approvals.approve),
-    path("art/approvals", approvals.approvals),
 ]

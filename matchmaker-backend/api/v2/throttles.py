@@ -119,5 +119,9 @@ class FeedbackArtIdentityThrottle(_CountOnSuccess, _PerIdentity):
     scope = "v2_feedback_art_identity"  # POST feedback, art kind: its own bucket, never shared (§12b AF1)
 
 
+class ApproveIdentityThrottle(_PerIdentity):
+    scope = "v2_approve_identity"  # POST art/approve: one identity's presses (open to every visitor, owner 2026-12-20)
+
+
 class UpdatesThrottle(_PerIP):
     scope = "v2_updates"  # GET updates

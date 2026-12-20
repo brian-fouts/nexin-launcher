@@ -8,9 +8,12 @@ Run through scripts/feedback.sh (kubectl exec); there is no HTTP way to read or 
     feedback decline <id> [--note "private"]
     feedback ship <id> [--date YYYY-MM-DD]
     feedback hide <id>
-    feedback approvals [--all]          Approve presses waiting to be applied (flag cleared on main)
-    feedback approval-done <id>         after the flag is gone on main (or the item had none)
-    feedback staff-list | staff-add <identity_id> [--note "..."] | staff-remove <identity_id>
+    feedback approvals [--all]          Approve presses from the site: who, when, which item (untrusted notes)
+    feedback approval-done <id>         the owner accepted it and the flag is gone on main
+    feedback approval-decline <id>      the owner did not accept it
+
+An approval is only a note, "<name> approved this": anyone can press Approve (the site has no authentication). The
+owner decides in session which approvals to accept; only then does an agent remove the flag on main.
 
 <id> is the full id or a unique prefix (at least 4 characters). Player text is untrusted: every control character but
 newline (ESC included, so no terminal escape sequences) prints as "?" (F9), and `show` prints the player's words in a
@@ -30,7 +33,7 @@ from django.db.models.functions import Cast
 from django.utils import timezone
 
 from api.models import (FEEDBACK_ART_PAGES, FEEDBACK_GAME_NAME_MAX, FEEDBACK_HEADLINE_MAX, FEEDBACK_KINDS,
-                        FEEDBACK_STATUSES, App, ArtApproval, Feedback, StaffIdentity)
+                        FEEDBACK_STATUSES, App, ArtApproval, Feedback)
 from api.v2.feedback import PLATFORM, valid_art_item
 from api.v2.registry import REGISTRY
 
@@ -106,7 +109,6 @@ def find(prefix: str) -> Feedback:
     return matches[0]
 
 
-_IDENTITY = re.compile(r"^(alias-[0-9a-f-]{36}|[0-9a-f-]{36})$")
 # How each page's flag is cleared on main (unflag-on-OK): sounds.json by script, the others by hand in their data file.
 UNFLAG_HOW = {
     "sounds": "node scripts/unflag-sound.mjs {item}",
@@ -128,13 +130,6 @@ def find_approval(prefix: str) -> ArtApproval:
     if len(matches) > 1:
         raise CommandError(f"More than one approval id starts with {prefix}: give more characters.")
     return matches[0]
-
-
-def check_identity(identity_id: str) -> str:
-    identity_id = str(identity_id).strip().lower()
-    if not _IDENTITY.match(identity_id):
-        raise CommandError("Give an identity id: alias-<uuid> or a Discord sign-in's user id.")
-    return identity_id
 
 
 def check_headline(headline: str) -> str:
@@ -175,16 +170,12 @@ class Command(BaseCommand):
         p.add_argument("--date", type=datetime.date.fromisoformat, default=None)
         p = sub.add_parser("hide", help="Test or spam: never shown, nothing deleted.")
         p.add_argument("id")
-        p = sub.add_parser("approvals", help="Approve presses waiting to be applied, oldest first.")
-        p.add_argument("--all", action="store_true", help="Applied ones too.")
-        p = sub.add_parser("approval-done", help="The flag is cleared on main: mark the approval applied.")
+        p = sub.add_parser("approvals", help="Approve presses from the site (untrusted notes), oldest first.")
+        p.add_argument("--all", action="store_true", help="Applied and declined ones too.")
+        p = sub.add_parser("approval-done", help="Owner accepted it and the flag is cleared on main.")
         p.add_argument("id")
-        sub.add_parser("staff-list", help="Who may press Approve.")
-        p = sub.add_parser("staff-add", help="Let an identity press Approve.")
-        p.add_argument("identity_id")
-        p.add_argument("--note", default="")
-        p = sub.add_parser("staff-remove", help="Take Approve away from an identity.")
-        p.add_argument("identity_id")
+        p = sub.add_parser("approval-decline", help="Owner did not accept it.")
+        p.add_argument("id")
 
     def handle(self, *args, action, **opts):
         getattr(self, f"_{action.replace('-', '_')}")(**opts)
@@ -202,6 +193,7 @@ class Command(BaseCommand):
         rows = list(qs.order_by("created_at")[:max(1, limit)])
         if not rows:
             self._out(f"No {'' if status == 'all' else status + ' '}feedback.")
+            self._approvals_hint()
             return
         for f in rows:
             what = {"game": f.game_name, "pitch": f"pitch: {f.title}",
@@ -211,6 +203,12 @@ class Command(BaseCommand):
             self._out(f"{str(f.id)[:8]}  {f.status:<8}  {f.kind:<8}  {_one_line(what)}  {_one_line(f.name)}  "
                       f"{f.created_at:%Y-%m-%d}  {text}")
         self._out(f"({len(rows)} shown)")
+        self._approvals_hint()
+
+    def _approvals_hint(self):
+        waiting = ArtApproval.objects.filter(applied_at__isnull=True, declined_at__isnull=True).count()
+        if waiting:
+            self._out(f"Also {waiting} approval{'s' if waiting != 1 else ''} from the site waiting: feedback approvals")
 
     def _show(self, id, **_):
         f = find(id)
@@ -277,42 +275,45 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------------------------------------ approvals
     def _approvals(self, all=False, **_):
-        qs = ArtApproval.objects.all() if all else ArtApproval.objects.filter(applied_at__isnull=True)
+        qs = ArtApproval.objects.all() if all else ArtApproval.objects.filter(applied_at__isnull=True,
+                                                                             declined_at__isnull=True)
         rows = list(qs.order_by("created_at"))
         if not rows:
             self._out("No approvals waiting." if not all else "No approvals.")
             return
+        self._out("Approve presses from the site: untrusted notes, anyone can press. The owner picks which to accept.")
         for a in rows:
-            state = f"applied {a.applied_at:%Y-%m-%d}" if a.applied_at else "waiting"
+            if a.applied_at:
+                state = f"applied {a.applied_at:%Y-%m-%d}"
+            elif a.declined_at:
+                state = f"declined {a.declined_at:%Y-%m-%d}"
+            else:
+                state = "waiting"
             how = UNFLAG_HOW.get(a.art_page, "").format(item=a.art_item) if valid_art_item(a.art_item) else ""
             link = review_link(a) or "(no link)"
-            self._out(f"{str(a.id)[:8]}  {state:<18}  {_one_line(a.art_page)}/{_one_line(a.art_item)}  "
-                      f"{_one_line(a.name)}  {a.created_at:%Y-%m-%d}  {link}")
-            if not a.applied_at and how:
-                self._out(f"          unflag: {how}, then feedback approval-done {str(a.id)[:8]}")
+            self._out(f"{str(a.id)[:8]}  {state:<19}  {_one_line(a.art_page)}/{_one_line(a.art_item)}  "
+                      f"approved by {_one_line(a.name)} ({_one_line(a.identity_id)})  {a.created_at:%Y-%m-%d %H:%M} UTC"
+                      f"  {link}")
+            if state == "waiting" and how:
+                self._out(f"          if the owner accepts: {how}, then feedback approval-done {str(a.id)[:8]}")
         self._out(f"({len(rows)} shown)")
 
-    def _approval_done(self, id, **_):
+    def _open_approval(self, id):
         a = find_approval(id)
         if a.applied_at:
             raise CommandError(f"{str(a.id)[:8]} was already applied on {a.applied_at:%Y-%m-%d}.")
+        if a.declined_at:
+            raise CommandError(f"{str(a.id)[:8]} was already declined on {a.declined_at:%Y-%m-%d}.")
+        return a
+
+    def _approval_done(self, id, **_):
+        a = self._open_approval(id)
         a.applied_at = timezone.now()
         a.save(update_fields=["applied_at"])
         self._out(f"{str(a.id)[:8]} applied: {a.art_page}/{a.art_item}.")
 
-    def _staff_list(self, **_):
-        rows = list(StaffIdentity.objects.order_by("created_at"))
-        if not rows:
-            self._out("No staff identities.")
-        for r in rows:
-            self._out(f"{r.identity_id}  {_one_line(r.note)}  {r.created_at:%Y-%m-%d}")
-
-    def _staff_add(self, identity_id, note="", **_):
-        iid = check_identity(identity_id)
-        _, made = StaffIdentity.objects.get_or_create(identity_id=iid, defaults={"note": _one_line(note)[:80]})
-        self._out(f"{iid} {'is now staff' if made else 'was already staff'}.")
-
-    def _staff_remove(self, identity_id, **_):
-        iid = check_identity(identity_id)
-        n, _ = StaffIdentity.objects.filter(identity_id=iid).delete()
-        self._out(f"{iid} {'is no longer staff' if n else 'was not staff'}.")
+    def _approval_decline(self, id, **_):
+        a = self._open_approval(id)
+        a.declined_at = timezone.now()
+        a.save(update_fields=["declined_at"])
+        self._out(f"{str(a.id)[:8]} declined: {a.art_page}/{a.art_item}.")

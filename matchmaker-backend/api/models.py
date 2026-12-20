@@ -322,25 +322,12 @@ class Feedback(models.Model):
         return f"{self.kind} feedback from {self.name}"
 
 
-class StaffIdentity(models.Model):
-    """A launcher identity (alias or Discord) that may approve flagged art and sounds (owner 2026-12-20: "if the asset
-    is in review mode there should be an approve button"). Added and removed only from the owner's Mac
-    (`manage.py feedback staff-add|staff-remove`); a Discord user with User.is_staff counts as staff too."""
-
-    identity_id = models.CharField(max_length=64, primary_key=True)
-    note = models.CharField(max_length=80, blank=True, default="")
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        db_table = "api_staff_identity"
-
-    def __str__(self):
-        return self.identity_id
-
-
 class ArtApproval(models.Model):
-    """Staff pressed Approve on a flagged art item or sound. The owner's feedback flow (`feedback approvals`) turns it
-    into the flag removal on main and marks it applied (`feedback approval-done`). At most one waiting per item."""
+    """Someone pressed Approve on a flagged art item or sound: just a note, "<name> approved this", like a feedback
+    entry (owner 2026-12-20: "feedback or approval on the site is just a way of associating thoughts with a thing").
+    Anyone with a name can press it, so it is untrusted and clears nothing by itself. In the owner's session on the
+    Mac, `feedback approvals` lists them; the owner picks which to accept, an agent removes the flag on main and runs
+    `feedback approval-done`; the rest get `feedback approval-decline`. At most one open per item per identity."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     art_page = models.CharField(max_length=10)
@@ -349,13 +336,15 @@ class ArtApproval(models.Model):
     name = models.CharField(max_length=FEEDBACK_NAME_MAX)
     created_at = models.DateTimeField(auto_now_add=True)
     applied_at = models.DateTimeField(null=True, blank=True)
+    declined_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "api_art_approval"
         constraints = [
             models.CheckConstraint(condition=models.Q(art_page__in=FEEDBACK_ART_PAGES), name="api_art_approval_page_valid"),
-            models.UniqueConstraint(fields=["art_page", "art_item"], condition=models.Q(applied_at__isnull=True),
-                                    name="api_art_approval_one_waiting"),
+            models.UniqueConstraint(fields=["art_page", "art_item", "identity_id"],
+                                    condition=models.Q(applied_at__isnull=True, declined_at__isnull=True),
+                                    name="api_art_approval_one_open_per_identity"),
         ]
 
     def __str__(self):

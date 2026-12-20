@@ -140,6 +140,7 @@ REST_FRAMEWORK = {
         "v2_feedback_ip": "120/h",
         "v2_feedback_identity": "30/h",
         "v2_feedback_art_identity": "60/h",  # art kind's own bucket (§12b AF1): the owner's art review passes
+        "v2_approve_identity": "30/min",  # Approve on flagged art/sounds: any visitor with a name (CTO 2026-12-20)
         "v2_updates": "120/min",
         # launcher lobby polls (docs/tech/launcher-lobby.md T6): 1.5 s polls = 40/min per tab; 3 browsers behind one
         # NAT = 120/min, far under the per-IP bucket. Not the sessions/<id> bucket (120/min per IP).
