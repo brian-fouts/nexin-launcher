@@ -196,6 +196,7 @@ class Unit:
         self.wing_state, self.wing_end = 0, 0.0
         self.guard_t = 0.0
         self.wing_kills = self.parried = 0
+        self.slide = 1  # audit 2026-12-20 #9: the side a blocked WASD step last slid to (+1 left, -1 right)
 
     def code(self):
         """The view's kind code (row[1]): creatures by species (7-9), soldiers by weapon (N17: 6 bow, 10 sword, 11 axe,
@@ -590,20 +591,48 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
         if self.posts:
             nx, ny = self._round_posts(u.x, u.y, nx, ny)
         if self.nav.rocks:
-            nx, ny = self._round_rocks(u.x, u.y, nx, ny)
+            nx, ny = self._round_rocks(u.x, u.y, nx, ny, u.slide if u.pid is not None and u.pid not in self.bots else 0)
         s = u.side
         young = self.young(u)  # SH5: a young vampire's step into the sun is refused like a wall
         free = self._free_nav if u.kind == CREATURE else self._free
+        player = u.pid is not None and u.pid not in self.bots  # #9: a player's own WASD (bots and AI keep their moves)
         if free(nx, ny, s) and (not young or self.step_ok(u, nx, ny)):
             u.x, u.y = nx, ny
-        elif free(nx, u.y, s) and (not young or self.step_ok(u, nx, u.y)):
-            u.x = nx
-        elif free(u.x, ny, s) and (not young or self.step_ok(u, u.x, ny)):
+        elif (nx != u.x or not player) and free(nx, u.y, s) and (not young or self.step_ok(u, nx, u.y)):
+            u.x = nx  # (a player's axis try must move: a straight key's other axis is no step, so the slide below runs)
+        elif (ny != u.y or not player) and free(u.x, ny, s) and (not young or self.step_ok(u, u.x, ny)):
             u.y = ny
+        elif player and self._slide(u, v, free, s, young):
+            pass  # audit 2026-12-20 #9: WASD into a corner, a trunk or a rock seam slides along it
         else:
             u.goal = None  # blocked: a wanderer picks a new goal
             if carrying:
                 u.state = 0  # stuck in place: idle, not a carry walk
+
+    SLIDE_REACH = (0.3, 0.6, 0.9, 1.2)  # audit 2026-12-20 #9: how far aside (m) a blocked WASD step looks for a way past
+
+    def _slide(self, u, v, free, s, young) -> bool:
+        """A player's WASD step blocked straight on, that neither the rock rounding nor the axis tries could move (a
+        straight key into a trunk's or a corner's face, a stair-stepped edge): if the way ahead is open from a spot up
+        to 1.2 m aside, the walker steps sideways toward it (the nearer side; on a tie the side it slid to last, so it
+        never flips a tick). Pressing flat into a straight wall finds no open way within reach and stays put, as it
+        should; so does a notch with rock on both sides."""
+        n = math.hypot(u.mx, u.my) or 1.0
+        fx, fy = u.mx / n, u.my / n
+        for reach in self.SLIDE_REACH:
+            for sg in (u.slide, -u.slide):
+                px, py = -fy * sg, fx * sg  # sg +1: to the left of the heading
+                ax, ay = u.x + px * reach, u.y + py * reach
+                if not free(ax, ay, s) or not free(ax + fx * v, ay + fy * v, s):
+                    continue
+                d = min(v, reach)
+                nx, ny = u.x + px * d, u.y + py * d
+                if self.nav.rocks and self.nav.in_rock(nx, ny) is not None:
+                    continue
+                if free(nx, ny, s) and (not young or self.step_ok(u, nx, ny)):
+                    u.x, u.y, u.slide = nx, ny, sg
+                    return True
+        return False
 
     def on_phase(self, was, now):
         """Torches at dusk, upkeep at dawn (fang_village); a starving vampire dies at dawn, a bot-run village goes in
@@ -645,9 +674,13 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
                 nx, ny = px + dx / d * TORCH_POST_R, py + dy / d * TORCH_POST_R
         return nx, ny
 
-    def _round_rocks(self, x, y, nx, ny):
+    ROUND_HEAD_ON = 0.2  # a tangent under this share of the step counts as head-on (as the torch posts)
+    ROUND_EASE = 0.5  # audit 2026-12-20 #9: a player pressing head-on eases round the rock at this share of the step
+
+    def _round_rocks(self, x, y, nx, ny, side=0):
         """A step that would end inside a boulder's walk ellipse keeps only its part along the rock (live 6a: WASD
-        slides round a round rock instead of wedging); straight at it, the walker stops at its surface."""
+        slides round a round rock instead of wedging). Straight at it: an AI walker stops at its surface; a player
+        (`side` +1 / -1, the side it last slid to) eases round it at half the step (audit 2026-12-20 #9)."""
         r = self.nav.in_rock(nx, ny)
         if r is None:
             return nx, ny
@@ -658,6 +691,9 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
         mx, my = nx - x, ny - y
         inward = mx * gx + my * gy
         tx, ty = (mx - inward * gx, my - inward * gy) if inward < 0 else (mx, my)
+        step = math.hypot(mx, my)
+        if side and math.hypot(tx, ty) < self.ROUND_HEAD_ON * step:
+            tx, ty = -gy * side * step * self.ROUND_EASE, gx * side * step * self.ROUND_EASE
         nx, ny = x + tx, y + ty
         q = math.hypot((nx - ex) / rx, (ny - ey) / ry)
         if q < 1.0:  # still inside (the surface curves): back out along the radius onto it
