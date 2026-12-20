@@ -34,6 +34,9 @@ describe("banned sounds never come back (owner)", () => {
     expect(usesBanned(' "gong": ("bsb/1482.flac", 0, 3.5, 2.0, {}),', "gong")).toBe(true);
     expect(usesBanned("// the gong is gone for good", "gong")).toBe(false);
     expect(usesBanned('play("zap2")', "zap1")).toBe(false);
+    expect(usesBanned('play("e_gasp", { vol: 0.4 })', "e_gasp")).toBe(true);
+    expect(usesBanned("  e_gasp.mp3: BigSoundBank #3534", "e_gasp")).toBe(true);
+    expect(usesBanned('"Male Gasp 2.wav" by jawbutch', "e_gasp")).toBe(false);
   });
 
   it("no sound file is named after a banned sound", () => {
@@ -51,5 +54,22 @@ describe("banned sounds never come back (owner)", () => {
       for (const b of BANNED) if (usesBanned(t, b)) hits.push(`${u.pathname.split("/src/").pop()}: ${b}`);
     }
     expect(hits).toEqual([]);
+  });
+
+  it("every clip the games that played e_gasp still play is loaded and on disk (no dangling id)", async () => {
+    const { FILES } = await import("./audio");
+    const credits = fs.readFileSync(new URL("public/sfx/CREDITS.txt", root), "utf8") as string;
+    const onDisk = (n: string) => fs.existsSync(new URL(`public/sfx/${n}.mp3`, root))
+      || credits.includes(`\n  ${n}.mp3: Epidemic Sound (subscription)\n`); // Epidemic files are copied in at deploy
+    let seen = 0;
+    for (const g of ["castle", "chonk", "escape"]) {
+      const src = fs.readFileSync(new URL(`src/games/${g}.ts`, root), "utf8") as string;
+      for (const m of src.matchAll(/\bplay\("([a-z0-9_|]+)"/g)) for (const n of m[1].split("|")) {
+        seen++;
+        expect(FILES, `${g}.ts plays ${n}`).toContain(n);
+        expect(onDisk(n), `${g}.ts plays ${n}`).toBe(true);
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
   });
 });

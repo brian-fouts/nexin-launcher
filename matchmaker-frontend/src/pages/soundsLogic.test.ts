@@ -186,3 +186,15 @@ describe('soundFromQuery and artRef', () => {
     for (const x of SOUNDS) expect(artItem(x.id)).toBe(x.id)
   })
 })
+
+describe('banned sounds in the catalogue source (owner 2026-12-19, e762df8a: e_gasp)', () => {
+  it('sounds.json names no banned clip as an id, file or name', async () => {
+    // @ts-ignore: no @types/node here; vitest runs in node
+    const { readFileSync } = await import('node:fs')
+    const raw = readFileSync(new URL('./sounds.json', import.meta.url), 'utf8') as string
+    for (const banned of ['gong', 'zap1', 'e_gasp']) {
+      expect(raw, banned).not.toMatch(new RegExp(`"(arcade|holdem|tower|matchmaker)\\.${banned}"`))
+      expect(raw, banned).not.toMatch(new RegExp(`"(file|name)": "${banned}"`))
+    }
+  })
+})

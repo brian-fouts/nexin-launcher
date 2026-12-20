@@ -59,6 +59,7 @@ def test_chat_passes_text_through_unchanged_with_only_technical_limits():
 def test_emotes_any_time_with_a_cooldown():
     r = Reactions()
     assert set(EMOTES) >= {"cheer", "clap", "trombone"} and len(EMOTES) >= 11  # gasp removed (owner 2026-12-20)
+    assert "gasp" not in EMOTES  # owner e762df8a: "i never want to hear it again"
     assert r.emote("a", "clap", 0) == "clap"
     with pytest.raises(ReactionError):
         r.emote("a", "cheer", 1)
