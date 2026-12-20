@@ -159,22 +159,23 @@ export const HOLLOW_DARK_FLOOR: [number, number][] = (() => {
  *  DEN_MOUND.rf x rs along `flat` x `side`), open over the way in (-flat), DEN_MOUND.h high (+back at the back), its
  *  crest lumpy (two noise octaves along and across, the crest line wandering), its outer flank wide enough to show
  *  past the roof's edge from the game camera. Tapers into the ground at its ends and feet. Vertex colour = DEN_MOUND.tone
- *  (+-15% mottle): the soil material darkens the mound to the forest floor's earth and lays leaf litter on its top
+ *  (+-12% mottle; ridge x lighter, warmer on the crest and upper outer slope): the soil material darkens the mound to the forest floor's earth and lays leaf litter on its top
  *  (fangMaterials litter), and fangScene keeps it out of the shadow map (SH7). `at(a, t)` = the surface point at arc
  *  angle a, across t (0 inner foot .. 1 outer foot), for the roots that cross it. */
-export const DEN_MOUND = { h: 0.95, w: 1.35, rf: 2.3, rs: 2.9, gap: 0.55, back: 0.25, top: 1.45, tone: 0.56 }
+export const DEN_MOUND = { h: 0.95, w: 1.35, rf: 2.3, rs: 2.9, gap: 0.82, back: 0.25, top: 1.45, tone: 0.56, ridge: 1.27 }
 export function rootMound(c: THREE.Vector3, flat: THREE.Vector3, side: THREE.Vector3): { g: THREE.BufferGeometry; a1: number; at: (a: number, t: number) => THREE.Vector3 } {
   const A = 64, W = 12, M = DEN_MOUND, pos: number[] = [], col: number[] = [], idx: number[] = []
   const a1 = Math.acos(-M.gap), a0 = -a1 // the arc that is not the way in (cos(a) >= -gap; the way in is -flat)
+  const crestAt = (a: number) => 0.42 + 0.12 * (noise2(Math.cos(a) * 2.2, Math.sin(a) * 2.2, 47) - 0.5) * 2 // the crest wanders across the bank
   const at = (a: number, t: number) => {
-    const end = Math.min(1, (a1 - Math.abs(a)) / 0.55) // taper over the arc's last ~0.55 rad
+    const end = Math.min(1, (a1 - Math.abs(a)) / 0.3) // a short taper: the ridge runs on beside the mouth (section 20)
     const rag = 1 + 0.1 * (noise2(Math.cos(a) * 3.1, Math.sin(a) * 3.1, 43) - 0.5) * 2
     const dir = flat.clone().multiplyScalar(Math.cos(a) * M.rf * rag).addScaledVector(side, Math.sin(a) * M.rs * rag)
     const out = dir.clone().normalize()
-    const crest = 0.42 + 0.12 * (noise2(Math.cos(a) * 2.2, Math.sin(a) * 2.2, 47) - 0.5) * 2 // the crest wanders across the bank
+    const crest = crestAt(a)
     const prof = t < crest ? Math.sin((Math.PI / 2) * (t / crest)) : Math.max(0, Math.cos((Math.PI / 2) * Math.min(1, (t - crest) / (1 - crest)))) ** 0.8 // steep inside, long outer flank
     const p = c.clone().add(dir).addScaledVector(out, (t - 0.3) * 2 * M.w) // inner foot clear of the den bowl, a long outer flank
-    const lump = 1 + 0.28 * (noise2(p.x * 1.1, p.z * 1.1, 51) - 0.5) * 2 + 0.12 * (noise2(p.x * 2.7, p.z * 2.7, 53) - 0.5) * 2 // lumps and clods
+    const lump = 1 + 0.32 * (noise2(p.x * 1.1, p.z * 1.1, 51) - 0.5) * 2 + 0.18 * (noise2(p.x * 2.7, p.z * 2.7, 53) - 0.5) * 2 // lumps and clods
     const h = M.top * Math.tanh((M.h * (1 + M.back * Math.cos(a)) * lump * Math.sqrt(Math.max(0, end))) / M.top) // a soft cap: stays with the roof cut
     return p.setY(h * Math.max(0, prof) - 0.05) // feet just under the ground: no seam
   }
@@ -183,8 +184,11 @@ export function rootMound(c: THREE.Vector3, flat: THREE.Vector3, side: THREE.Vec
     for (let j = 0; j <= W; j++) {
       const p = at(a, j / W)
       pos.push(p.x, p.y, p.z)
-      const v = M.tone * (1 + 0.15 * (noise2(p.x * 1.7, p.z * 1.7, 57) - 0.5) * 2)
-      col.push(v, v * 0.98, v * 0.95)
+      // section 20: the ridge and upper outer slope dry and lighter (ochre-brown litter, M.ridge over the slope), fading
+      // to the floor's tone down the outer slope: a dark foot under a lighter ridge. The inner slope keeps the tone.
+      const t = j / W, c0 = crestAt(a), up = t < c0 ? smoothstep(c0 - 0.08, c0, t) : 1 - smoothstep(c0 + 0.08, c0 + 0.4, t)
+      const v = M.tone * (1 + 0.12 * (noise2(p.x * 1.7, p.z * 1.7, 57) - 0.5) * 2), k = 1 + (M.ridge - 1) * up
+      col.push(v * k, v * k * (0.98 - 0.05 * up), v * k * (0.95 - 0.17 * up))
     }
   }
   for (let i = 0; i < A; i++) for (let j = 0; j < W; j++) {

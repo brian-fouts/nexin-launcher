@@ -4101,7 +4101,11 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
          (fangMaterials litter); a lumpy crest (two noise octaves, wandering crest line, soft cap 1.45 m); a long
          outer flank out to ~4.8 m at the sides, past the plate's edge; five roots cross it into the ground. No draw
          call of its own: it rides in the root plate's mesh (white vertex colour = plate), outside the roof span,
-         and whiteOnlyDepth keeps it out of the shadow map (SH7).
+         and whiteOnlyDepth keeps it out of the shadow map (SH7). Section 20 (outside by day still a dark arch): the
+         ridge and upper outer slope are ~25% lighter and warmer (ochre litter, less blue), fading to the floor's tone
+         down the outer slope (the inner slope unchanged), and the ridge runs on beside the mouth to just past the
+         plate's face (gap 0.82, short end taper): from the camera it wraps the dark entrance on both sides instead
+         of hiding behind the plate.
       Tests: fangCavePolish.test.ts (11).
 14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
     target is off screen, clamped to the rim, one per ally, none for vampire players. CTO (FE1-FE2): <= 1 + 5

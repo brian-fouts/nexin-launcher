@@ -142,12 +142,21 @@ describe("section 18 b / 19: the root hollow reads as an earth bank among roots 
     expect(mat.userData.fangShadowWhite).toBe(true); // fangScene gives it whiteOnlyDepth: only the plate casts (SH7)
     for (let i = 0; i < moundIdx[0]; i++) expect(col.getX(i)).toBe(1);
   });
-  it("forest-floor earth: no lighter than the floor by more than 15% (soil colour x vertex tone), roughness >= 0.9", () => {
+  it("forest-floor earth at the foot (<= 15% over the floor), a ridge ~20-25% lighter and warmer (section 20), roughness >= 0.9", () => {
     const mat = plate.material as THREE.MeshStandardMaterial;
+    const foot: number[] = [], ridge: number[] = [], warmFoot: number[] = [], warmRidge: number[] = [];
+    const s = shape.sleep, far = (i: number) => Math.hypot(p.getX(i) - s.x, p.getZ(i) - s.z);
     for (const i of moundIdx) {
-      expect(mat.color.r * col.getX(i)).toBeLessThanOrEqual(1.15);
       expect(col.getZ(i)).toBeLessThanOrEqual(col.getX(i)); // a warm earth, never a cool grey
+      expect(mat.color.r * col.getX(i)).toBeLessThanOrEqual(1.15 * (DEN_MOUND.ridge + 0.02));
+      const y = p.getY(i), top = y > 0.75, low = y < 0.1 && far(i) > 3.7; // the outer foot (the crest lies within ~3.3 m)
+      if (low) { foot.push(col.getX(i)); warmFoot.push(col.getZ(i) / col.getX(i)); expect(mat.color.r * col.getX(i)).toBeLessThanOrEqual(1.15); }
+      if (top) { ridge.push(col.getX(i)); warmRidge.push(col.getZ(i) / col.getX(i)); }
     }
+    const mean = (q: number[]) => q.reduce((a, b) => a + b, 0) / q.length;
+    expect(mean(ridge) / mean(foot)).toBeGreaterThan(1.15); // a lighter ridge over a dark foot
+    expect(mean(ridge) / mean(foot)).toBeLessThan(1.3);
+    expect(mean(warmRidge)).toBeLessThan(mean(warmFoot) - 0.08); // drier, ochre (less blue) on the ridge
     expect(mat.roughness).toBeGreaterThanOrEqual(0.9);
   });
   it("a lumpy bank round the den's back and sides, open at the way in, low enough to stay with the roof cut", () => {
