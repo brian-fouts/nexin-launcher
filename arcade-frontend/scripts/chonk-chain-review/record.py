@@ -75,7 +75,7 @@ def run(sc, enemy_at, record=True):
         if caught_at is not None and sc["drop"] and t == caught_at + sc["drop"][0]:
             h = next((h for h in g.hooks if h["o"] == a.pid), None)
             if h is not None:  # across the chain halfway between the thrower and the tip
-                pts = ch.smooth_chain([(a.x, a.y)] + g.chain_pts(h) + [(h["x"], h["y"])], out=not h["back"])
+                pts = ch.smooth_chain([(a.x, a.y)] + g.chain_pts(h) + [(h["x"], h["y"])], out=not h["back"], hand=g._hand(h, a))
                 k = len(pts) // 2
                 (x0, y0), (x1, y1) = pts[k - 1], pts[k]
                 mx_, my_ = (x0 + x1) / 2, (y0 + y1) / 2

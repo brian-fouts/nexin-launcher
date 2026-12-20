@@ -151,20 +151,35 @@ def hand_walked(rng):
     return ch.cut_loops([(x1 + (ux * c - uy * s) * d, y1 + (ux * s + uy * c) * d)] + P[1:])
 
 
+def walked_back(rng):
+    """Art review round 2 (cut f13-f24): a thrower that walked back beside its own laid line, the hand l along the way
+    out from the throw point and up to 60 u to one side (the turn at the throw point near a fold)."""
+    P = bent(rng)
+    (x1, y1), (x2, y2) = P[1], P[2]
+    L = math.dist(P[1], P[2])
+    qx, qy = (x2 - x1) / L, (y2 - y1) / L
+    a, b = rng.uniform(5, min(200, 0.8 * L)), rng.uniform(-60, 60)
+    return ch.cut_loops([(x1 + qx * a - qy * b, y1 + qy * a + qx * b)] + P[1:])
+
+
 def fixture_cases():
-    """(path, outgoing): 120 paths, 40 with a short hand link, 40 of them again with the tip going out (OUT_LEAD)."""
+    """(path, outgoing, hand): 120 paths, 40 with a short hand link, 40 of them again with the tip going out (OUT_LEAD),
+    and (art review round 2) the 40 hand ones and 40 walked back beside the laid line with their first point a hand
+    point (no SMOOTH_GAP there), home and going out."""
     rng = random.Random(19)
     out = [bent(rng) for _ in range(60)] + [bent(rng, 15, 400, 179) for _ in range(60)]
     out += [hand_walked(rng) for _ in range(40)]
+    out += [walked_back(rng) for _ in range(40)]
     out = [[(round(x, 3), round(y, 3)) for x, y in P] for P in out]
-    return [(P, False) for P in out] + [(P, True) for P in out[80:160]]
+    cases = [(P, False, False) for P in out[:160]] + [(P, True, False) for P in out[80:160]]
+    return cases + [(P, go, True) for P in out[120:200] for go in (False, True)]
 
 
 def test_server_and_client_smooth_the_same_points():
-    """chonkChainSmooth.fixture.json = smooth_chain on 240 paths (CHONK_WRITE_FIXTURES=1 writes it); vitest runs
+    """chonkChainSmooth.fixture.json = smooth_chain on 400 paths (CHONK_WRITE_FIXTURES=1 writes it); vitest runs
     chonkChainPath.ts smoothChain on the same input and wants the same points (to 1e-6 u)."""
-    want = [{"in": [list(p) for p in P], "out": [[round(x, 9), round(y, 9)] for x, y in ch.smooth_chain(P, go)],
-             **({"go": 1} if go else {})} for P, go in fixture_cases()]
+    want = [{"in": [list(p) for p in P], "out": [[round(x, 9), round(y, 9)] for x, y in ch.smooth_chain(P, go, hand)],
+             **({"go": 1} if go else {}), **({"hand": 1} if hand else {})} for P, go, hand in fixture_cases()]
     if os.environ.get("CHONK_WRITE_FIXTURES"):
         SMOOTH_FIXTURE.write_text(json.dumps(want, separators=(",", ":")) + "\n")
     if not SMOOTH_FIXTURE.parent.is_dir():
@@ -178,7 +193,7 @@ def test_server_and_client_smooth_the_same_points():
 
 # ---------------------------------------------------------------- the server runs on the arcs
 def drawn(g, h, o):
-    return ch.smooth_chain([(o.x, o.y)] + g.chain_pts(h) + [(h["x"], h["y"])])
+    return ch.smooth_chain([(o.x, o.y)] + g.chain_pts(h) + [(h["x"], h["y"])], hand=g._hand(h, o))
 
 
 def seg_gap(p, pts):
@@ -262,7 +277,7 @@ def test_smoothing_runs_only_when_a_tip_reaches_a_bend():
     g, a, h = bounced_hook()
     calls = []
     real = ch.bend_reach
-    ch.bend_reach = lambda P, i, tq=None, free=False: calls.append(len(P)) or real(P, i, tq, free)
+    ch.bend_reach = lambda P, i, tq=None, free=False, hand=False: calls.append(len(P)) or real(P, i, tq, free, hand)
     try:
         out_calls = None
         per_tick = []
@@ -335,12 +350,53 @@ def test_walking_off_the_throw_line_the_chain_leaves_the_hand_on_a_wide_arc():
 
 
 def test_hand_arcs_and_outgoing_leads_never_cross_the_chain():
-    """2000 chains whose thrower walked off the throw line, home and going out: no link crosses another."""
+    """2000 chains whose thrower walked off the throw line and 2000 walked back beside it, home and going out: no link
+    crosses another."""
     rng = random.Random(5)
-    for _ in range(2000):
-        P = hand_walked(rng)
+    for k in range(4000):
+        P = hand_walked(rng) if k % 2 else walked_back(rng)
         for go in (False, True):
-            assert not proper_crossings(ch.smooth_chain(P, go)), (P, go)
+            assert not proper_crossings(ch.smooth_chain(P, go, True)), (P, go)
+
+
+def test_walked_back_beside_its_line_the_chain_leaves_the_hand_on_a_wide_arc():
+    """Art review round 2 (cut f13-f24): the thrower walked 92 u back up beside its laid line (the throw point below
+    it, the line going up-right). Before, the chain went down to the throw point and U-turned on a ~30 u radius (a J
+    under the thrower: SMOOTH_GAP capped the bend). The hand is no bounce: the chain leaves it on an arc of radius at
+    least SMOOTH_R - 1 (here a free arc from the hand), never through the old throw point, and stays smooth as the
+    hand walks back; with hand=False (a bounce there) the U stays near the corner as before."""
+    prev = None
+    for l in range(20, 141, 2):
+        P = [(270, 420 - l), (270, 420), (620, 0), (745, 150)]
+        Q = ch.smooth_chain(P, hand=True)
+        near = [r for r, p in zip(radii(Q), Q[1:]) if math.dist(p, P[0]) < 300]
+        assert min(near) >= ch.SMOOTH_R - 1, (l, min(near))
+        assert min(math.dist(p, (270, 420)) for p in Q) > 0.4 * l, l  # (not round the old throw point)
+        assert link_turn(Q[:10]) <= 16, l
+        if prev is not None:
+            assert max(seg_gap(p, prev) for p in Q[:8]) < 6, l
+        prev = Q
+    bounce = ch.smooth_chain([(270, 328), (270, 420), (620, 0), (745, 150)])
+    assert min(radii(bounce)) < 40  # (a bounce there: SMOOTH_GAP keeps its U near the corner)
+
+
+def test_the_view_flags_a_hand_point_and_the_server_draws_it_so():
+    """hw = 1 when the chain's first point (after the thrower) is the hand's, not a bounce: a thrower that walked; a
+    thrower still on its throw spot has none (its first point is the bounce)."""
+    g = game()
+    a, b = left_right(g)
+    park(b)
+    a.x, a.y = ch.REF_X, 400
+    h = throw(g, a, ch.REF_X + 300, 0)
+    for _ in range(12):
+        g.step(DT)
+    row = next(r for r in g.view(a.pid)["hooks"] if r["o"] == a.pid)
+    assert "hw" not in row and not g._hand(h, a)
+    for _ in range(6):
+        a.mx, a.my, a.kx, a.ky = 0.0, -1.0, 1, 1
+        g.step(DT)
+    row = next(r for r in g.view(a.pid)["hooks"] if r["o"] == a.pid)
+    assert row.get("hw") == 1 and g._hand(h, a)
 
 
 def test_an_outgoing_tip_rounds_a_bounce_only_behind_itself():

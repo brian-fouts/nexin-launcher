@@ -76,17 +76,17 @@ function crossings(P: ArrayLike<number>, n: number): number {
   return k;
 }
 /** The path as ChainPath.set takes it: thrower, b (the bends), tip. */
-function build(P: ArrayLike<number>): ChainPath {
+function build(P: ArrayLike<number>, hand = false): ChainPath {
   const c = new ChainPath(), n = P.length >> 1;
-  c.set({}, P[0], P[1], Array.from(P).slice(2, 2 * n - 2), P[2 * n - 2], P[2 * n - 1]);
+  c.set({}, P[0], P[1], Array.from(P).slice(2, 2 * n - 2), P[2 * n - 2], P[2 * n - 1], undefined, hand);
   return c;
 }
 const OUT = new Float64Array(2 * 400);
 
 describe("step 14: the server's arcs, drawn", () => {
-  it("smoothChain gives chonk.py smooth_chain's points (chonkChainSmooth.fixture.json, 240 paths, hand arcs and outgoing tips, to 1e-6 u)", () => {
-    for (const { in: pin, out: want, go } of fixture as { in: number[][]; out: number[][]; go?: number }[]) {
-      const P = new Float64Array(pin.flat()), m = smoothChain(P, pin.length, OUT, !!go);
+  it("smoothChain gives chonk.py smooth_chain's points (chonkChainSmooth.fixture.json, 400 paths, hand arcs, walked back and outgoing tips, to 1e-6 u)", () => {
+    for (const { in: pin, out: want, go, hand } of fixture as { in: number[][]; out: number[][]; go?: number; hand?: number }[]) {
+      const P = new Float64Array(pin.flat()), m = smoothChain(P, pin.length, OUT, !!go, !!hand);
       expect(m, `${pin}`).toBe(want.length);
       for (let k = 0; k < m; k++) {
         expect(Math.abs(OUT[2 * k] - want[k][0])).toBeLessThan(1e-6);
@@ -95,8 +95,8 @@ describe("step 14: the server's arcs, drawn", () => {
     }
   });
   it("ChainPath draws those same points (no fog cut)", () => {
-    for (const { in: pin, out: want, go } of fixture as { in: number[][]; out: number[][]; go?: number }[]) {
-      const c = build(pin.flat());
+    for (const { in: pin, out: want, go, hand } of fixture as { in: number[][]; out: number[][]; go?: number; hand?: number }[]) {
+      const c = build(pin.flat(), !!hand);
       if (go) c.leadTo(c.len); // (an outgoing tip at the end: the server's lead)
       expect(c.n).toBe(pin.length); // (nothing more cut: the server's input had no loops)
       const near = (x: number, y: number, pts: number[][]) => pts.some(([a, b]) => Math.abs(a - x) < 1e-3 && Math.abs(b - y) < 1e-3);

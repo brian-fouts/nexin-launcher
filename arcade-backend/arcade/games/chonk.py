@@ -476,12 +476,13 @@ def bend_tan(P, i):
     return math.sqrt((1 - c) / (1 + c))
 
 
-def bend_reach(P, i, tq=None, free=False):
+def bend_reach(P, i, tq=None, free=False, hand=False):
     """Step 14: how far bend i's arc runs along each of its links (its tangent length; 0: no arc). At most SMOOTH_R x
     tan(turn / 2) (radius SMOOTH_R); a link between two bends is split between them in the ratio of their tan(turn / 2)
     (both arcs the same radius), an end link (the thrower's, the tip's) is all its bend's; under SMOOTH_CLEAR of the
     distance to every other link. The arc's radius is reach / tan(turn / 2). `free`: the way in (link i - 1) sets no
-    limit (the thrower's bend: free_arc)."""
+    limit (the thrower's bend: free_arc). `hand`: bend i is a point the thrower walked or threw from, not a bounce:
+    no SMOOTH_GAP (art review round 2: that cap keeps a bounce's U near its Wall; at the hand it made a tight J)."""
     w = bend_tan(P, i) if tq is None else tq[i]
     if w <= 0:
         return 0.0
@@ -490,7 +491,9 @@ def bend_reach(P, i, tq=None, free=False):
     (ax, ay), (vx, vy), (bx, by) = P[i - 1], P[i], P[i + 1]
     lin, lout = math.sqrt((vx - ax) ** 2 + (vy - ay) ** 2), math.sqrt((bx - vx) ** 2 + (by - vy) ** 2)
     ch = 1 / math.sqrt(1 + w * w)  # cos of half the turn; the arc's middle is t tan(turn / 4) inside the corner
-    t = min(SMOOTH_R * w, SMOOTH_GAP * (1 + ch) / (w * ch), lout * w / (w + wb))
+    t = min(SMOOTH_R * w, lout * w / (w + wb))
+    if not hand:
+        t = min(t, SMOOTH_GAP * (1 + ch) / (w * ch))
     if not free:
         t = min(t, lin * w / (w + wa))
     for k in range(len(P) - 1):
@@ -561,11 +564,11 @@ def free_arc(P, T):
     return cx, cy, r, th, sg, (hx, hy), (ex, ey), (-wy * sg / r, wx * sg / r)
 
 
-def reaches(P, tq, out=False):
+def reaches(P, tq, out=False, hand=False):
     """Every bend's reach for smooth_chain: [t per point], and the thrower's bend's free arc T (0: none). `out`: an
-    outgoing tip (OUT_LEAD x its lead past each bend)."""
+    outgoing tip (OUT_LEAD x its lead past each bend). `hand`: P[1] is a hand point (bend_reach)."""
     n = len(P)
-    t = [bend_reach(P, i, tq) if tq[i] > 0 else 0.0 for i in range(n)]
+    t = [bend_reach(P, i, tq, hand=hand and i == 1) if tq[i] > 0 else 0.0 for i in range(n)]
     if out:
         lead, s = [0.0] * n, 0.0
         for i in range(n - 2, -1, -1):
@@ -574,7 +577,7 @@ def reaches(P, tq, out=False):
         t = [min(x, OUT_LEAD * lead[i]) for i, x in enumerate(t)]
     T = 0.0
     if n >= 3 and tq[1] > 0:
-        T = bend_reach(P, 1, tq, free=True)
+        T = bend_reach(P, 1, tq, free=True, hand=hand)
         if out:
             T = min(T, OUT_LEAD * (lead[1]))
         if T <= math.dist(P[0], P[1]) + 1e-9:
@@ -593,17 +596,18 @@ def dedupe(pts):
     return out
 
 
-def smooth_chain(pts, out=False):
+def smooth_chain(pts, out=False, hand=False):
     """Step 14: the chain polyline `pts` (thrower .. tip, no loops: cut_loops) with every bend an arc (bend_reach),
     in pieces of at most SMOOTH_STEP; at most SMOOTH_PTS points added (each bend a chord first, then its pieces; the
     bends nearest the tip and the thrower first). The ends stay. The thrower's bend runs from the hand when its link is
-    short (free_arc); `out`: the tip is going out (OUT_LEAD). Shared with chonkChainPath.ts smoothChain."""
+    short (free_arc); `out`: the tip is going out (OUT_LEAD); `hand`: the first point after the thrower is one it
+    walked or threw from (Game._hand: row hw), not a bounce. Shared with chonkChainPath.ts smoothChain."""
     P = dedupe(pts)
     n = len(P)
     if n < 3:
         return list(P)
     tq = [bend_tan(P, i) for i in range(n)]
-    t, T = reaches(P, tq, out)
+    t, T = reaches(P, tq, out, hand)
     want = [bend_pieces(P, i) if t[i] > 0 else 0 for i in range(n)]
     order, lo, hi = [], 1, n - 2
     while lo <= hi:
@@ -2207,7 +2211,8 @@ class Game(BaseGame):
                 continue
             self.ensure_chain(h, o)
             # tip -> thrower, every bend on its arc (step 14: where the chain is drawn, and where the tip comes home)
-            pts = smooth_chain([(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])], out=not h["back"])[::-1]
+            pts = smooth_chain([(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])], out=not h["back"],
+                               hand=self._hand(h, o))[::-1]
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 e = seg_rect_entry(ax, ay, bx, by, rect)
                 if e is not None:
@@ -2313,16 +2318,22 @@ class Game(BaseGame):
         if w <= 0 or d - (SMOOTH_R * w if i == 1 else min(SMOOTH_R * w, dist(*P[i - 1], *P[i]))) > stepd:
             return None  # (cheap: no arc reached this step)
         if i == 1:  # the thrower's bend: from the hand when its link is short (free_arc, as drawn)
-            T = min(bend_reach(P, 1, free=True), d)
+            T = min(bend_reach(P, 1, free=True, hand=self._hand(h, o)), d)
             if d - T <= stepd and T > dist(*P[0], *P[1]) + 1e-9 and (fa := free_arc(P, T)) is not None:
                 cx, cy, r, th, side, (hx, hy), _, u = fa
                 return {"t": T, "c": (cx, cy, r, th, side, hx - cx, hy - cy), "u": u}
-        t = bend_reach(P, i)
+        t = bend_reach(P, i, hand=i == 1 and self._hand(h, o))
         if t <= 1e-9 or d - t > stepd:
             return None
         t = min(t, d)
         cx, cy, r, th, side, (sx, sy), u, _ = bend_arc(P, i, t)
         return {"t": t, "c": (cx, cy, r, th, side, sx - cx, sy - cy), "u": u}
+
+    def _hand(self, h, o):
+        """Art review round 2: is the chain's first point after the thrower one it walked or threw from (not a bounce)?
+        Only a thrower still on its throw spot, with nothing paid out, has a bounce there (dedupe drops the spot)."""
+        walk = h.get("walk")
+        return bool(walk) and (len(walk) >= 2 or (o.x, o.y) != tuple(walk[0]))
 
     def chain_pts(self, h, o=None):
         """The chain from the thrower's end to the tip, both ends left out (the thrower is its chonk row, the tip the
@@ -3347,7 +3358,9 @@ class Game(BaseGame):
                     pts.append(p)
             if len(pts) < 2:
                 pts.append(pts[0])
-            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {})
+            walk = h.get("walk") or [(o.x, o.y)]  # (hw: as _hand, on the rounded points the client gets)
+            hw = len(pts) > 2 and self._hand(h, o) and (len(walk) >= 2 or pts[0] != (round(walk[0][0]), round(walk[0][1])))
+            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {}, hw)
         if me is not None and o.team != me.team:
             key = (me.team, me.alive)
             if key not in c[3]:
@@ -3359,6 +3372,8 @@ class Game(BaseGame):
                 row["bg"] = bg
         elif c[2]:
             row["b"] = c[2]
+        if c[4] and row.get("b") is c[2]:
+            row["hw"] = 1  # art review round 2: the chain's first point is the hand's (no SMOOTH_GAP there), not a bounce
         return row
 
     def _fog_cut(self, me, pts):

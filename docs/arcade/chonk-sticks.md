@@ -3002,3 +3002,28 @@ The art director failed the first recording on six points:
 - **Camera.** Chonk has no follow camera: the map is always fitted whole (chonkFit). So the recording uses that camera
   at devicePixelRatio 2 (as on a Retina screen), plus a 4x close-up of each frame around the hook head (the real
   render, magnified).
+
+
+#### Step 14 art review round 2 (2026-12-20)
+
+Everything passed except two points in the cut clip:
+- **Hand arc on a walk-back (f13-f24).** The thrower walked 92 u back up beside its own laid line. The chain went down
+  to the old throw point and U-turned on a ~30 u radius, a J under the thrower. SMOOTH_GAP (an arc's middle at most
+  60 u inside its corner) is there to keep a bounce's U near its Wall, but it capped the hand's bend too. Now a bend
+  at a hand point (one the thrower walked or threw from, not a bounce) has no SMOOTH_GAP. So the chain leaves the hand
+  on a wide free arc into the laid line (here radius about 345 u) and never goes round the old throw point. The server
+  knows which it is (`Game._hand`: a thrower still on its throw spot with nothing paid out has a bounce first). The
+  view sends it as row `hw` = 1, and the client's `ChainPath.set(..., hand)` uses it. The shared fixture
+  (`smooth_chain(pts, out, hand)` = `smoothChain(..., go, hand)`) now has 400 paths, including 40 walked back beside
+  their line.
+- **Wall-cut reshape (f24-f25).** The drag's S-curve snapped straight in one 1/15 s capture. The fixes:
+  - RESHAPE_S is now 0.3 s (it was 0.15 s).
+  - A cut coming while another reshape ran (the bounce's arc had moved a tick earlier) inherited that reshape's end.
+    Now the clock restarts when the server's chain itself changed shape (`HookTrack.moved`).
+  - A running reshape goes on even when the new chain is within RESHAPE_MIN (before, it ended at once).
+  - While the chain reshapes, the head turns evenly from its angle at the start to the new chain's heading over
+    RESHAPE_S. The blended chain's own end is too uneven to steer by.
+  - The drawn head moves at most HEAD_SLIDE (5 u a frame, 20 u a capture) more than its tip.
+- **Recorded cut** (`chonkCutDrag.fixture.json`, the server's own snapshots, tested in `chonkCutReshape.test.ts`):
+  after the cut the head turns at most 16 deg per capture and moves at most 20 u past its tip's own motion. The
+  empty hook comes home at about 600 u/s, 40 u a capture, which is the server's speed, not a jump.

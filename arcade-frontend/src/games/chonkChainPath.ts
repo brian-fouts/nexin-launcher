@@ -137,15 +137,17 @@ export function bendTan(P: ArrayLike<number>, n: number, i: number): number {
  *  middle at most SMOOTH_GAP inside the corner, a link between two bends split in the ratio of their tan(turn / 2)
  *  (both arcs the same radius; an end link all its bend's), under SMOOTH_CLEAR of its distance to every other link.
  *  tq: bendTan per point. boxes: LKB/BKB hold this polyline's link boxes (a box out of range is skipped: same result).
- *  free: the way in sets no limit (chonk.py bend_reach free). */
-export function bendReach(P: ArrayLike<number>, n: number, i: number, tq: ArrayLike<number>, boxes = false, free = false): number {
+ *  free: the way in sets no limit (chonk.py bend_reach free). hand: bend i is a hand point, not a bounce: no SMOOTH_GAP
+ *  (art review round 2: at the hand it made a tight J). */
+export function bendReach(P: ArrayLike<number>, n: number, i: number, tq: ArrayLike<number>, boxes = false, free = false, hand = false): number {
   const w = tq[i];
   if (w <= 0) return 0;
   const wa = tq[i - 1], wb = tq[i + 1];
   const vx = P[2 * i], vy = P[2 * i + 1], ax = vx - P[2 * i - 2], ay = vy - P[2 * i - 1], bx = P[2 * i + 2] - vx, by = P[2 * i + 3] - vy;
   const lin = Math.sqrt(ax * ax + ay * ay), lout = Math.sqrt(bx * bx + by * by);
   const ch = 1 / Math.sqrt(1 + w * w);
-  let t = Math.min(SMOOTH_R * w, (SMOOTH_GAP * (1 + ch)) / (w * ch), (lout * w) / (w + wb));
+  let t = Math.min(SMOOTH_R * w, (lout * w) / (w + wb));
+  if (!hand) t = Math.min(t, (SMOOTH_GAP * (1 + ch)) / (w * ch));
   if (!free) t = Math.min(t, (lin * w) / (w + wa)); // (free: the thrower's bend, its way in sets no limit: freeArc)
   const lk = LKB, bk = BKB;
   for (let L0 = 0; L0 < n - 1; L0 += LINK_BLOCK) {
@@ -226,18 +228,18 @@ function budget(n: number, want: Uint8Array, got: Uint8Array) {
 /** Step 14: the polyline P (n x, y pairs, thrower .. tip, no loops, no repeated points) with every bend an arc, as
  *  chonk.py smooth_chain (the same points: chonkChainSmooth.fixture.json), written into out; returns the point count.
  *  For tests and tools: ChainPath draws the same arcs without allocating. */
-export function smoothChain(P: ArrayLike<number>, n: number, out: Float64Array, go = false): number {
+export function smoothChain(P: ArrayLike<number>, n: number, out: Float64Array, go = false, hand = false): number {
   if (n < 3) { for (let k = 0; k < 2 * n; k++) out[k] = P[k]; return n; }
   const tq = new Float64Array(n), t = new Float64Array(n), want = new Uint8Array(n), got = new Uint8Array(n), lead = new Float64Array(n);
   for (let i = 0; i < n; i++) tq[i] = bendTan(P, n, i);
   for (let i = n - 2, s = 0; i >= 0; i--) { s += Math.hypot(P[2 * i + 2] - P[2 * i], P[2 * i + 3] - P[2 * i + 1]); lead[i] = s; }
   for (let i = 1; i < n - 1; i++) {
-    t[i] = tq[i] > 0 ? bendReach(P, n, i, tq) : 0;
+    t[i] = tq[i] > 0 ? bendReach(P, n, i, tq, false, false, hand && i === 1) : 0;
     if (go) t[i] = Math.min(t[i], OUT_LEAD * lead[i]);
   }
   let T = 0; // the thrower's bend from the hand (freeArc)
   if (tq[1] > 0) {
-    T = bendReach(P, n, 1, tq, false, true);
+    T = bendReach(P, n, 1, tq, false, true, hand);
     if (go) T = Math.min(T, OUT_LEAD * lead[1]);
     if (T <= Math.hypot(P[2] - P[0], P[3] - P[1]) + 1e-9) T = 0; else t[1] = T;
   }
@@ -329,8 +331,8 @@ export class ChainPath {
 
   /** The polyline [thrower (ox, oy)] + b + [tip (tx, ty)], with bg's hidden links. A point equal to the one before it
    *  is dropped (the hidden-link indices are mapped onto the points kept). */
-  set(row: any, ox: number, oy: number, b: ArrayLike<number> | undefined, tx: number, ty: number, bg?: ArrayLike<number>) {
-    this.row = row; this.n = 0;
+  set(row: any, ox: number, oy: number, b: ArrayLike<number> | undefined, tx: number, ty: number, bg?: ArrayLike<number>, hand = false) {
+    this.row = row; this.n = 0; this.hand = hand;
     this.cut0 = bg && bg.length > 0 && bg[0] === 0 ? 1 : 0;
     this.fogSig = (bg ? bg.length : 0) + 1000 * this.cut0;
     const nb = b ? b.length >> 1 : 0;
@@ -351,7 +353,10 @@ export class ChainPath {
 
   /** Builds the path point by point (the Wall cut's straightening, chonkHookMotion): begin, add each point with the
    *  hidden flag of the link it starts, end. */
-  begin(row: any) { this.row = row; this.n = 0; }
+  begin(row: any, hand = false) { this.row = row; this.n = 0; this.hand = hand; }
+  /** Art review round 2: the first point after the thrower is the hand's (row hw: walked or thrown from), not a
+   *  bounce: no SMOOTH_GAP at bend 1 (chonk.py smooth_chain hand). */
+  hand = false;
   add(x: number, y: number, hid: number) {
     const from = this.n - 1;
     if (this.push(x, y) && from >= 0) this.hid[from] = this.pendingHid;
@@ -442,13 +447,13 @@ export class ChainPath {
     const n = this.n, P = this.pts, tq = this.tq; // (LKB/BKB: the boxes of this cut line: end() just ran cutLoops)
     for (let i = 0; i < n; i++) tq[i] = bendTan(P, n, i);
     for (let i = 1; i < n - 1; i++) {
-      const r = tq[i] > 0 && !this.hid[i - 1] && !this.hid[i] ? bendReach(P, n, i, tq, true) : 0;
+      const r = tq[i] > 0 && !this.hid[i - 1] && !this.hid[i] ? bendReach(P, n, i, tq, true, false, this.hand && i === 1) : 0;
       this.reachOf[i] = r;
       this.want[i] = r > 0 ? bendPieces(P, i) : 0;
     }
     this.free = 0;
     if (n >= 3 && this.reachOf[1] > 0) {
-      const T = bendReach(P, n, 1, tq, true, true);
+      const T = bendReach(P, n, 1, tq, true, true, this.hand);
       if (T > this.cum[1] + 1e-9) this.free = T;
     }
     budget(n, this.want, this.got);

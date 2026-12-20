@@ -256,8 +256,9 @@ describe("AD-A2: the head along the chain (art review round 1: its chord over th
       }
       // a 90 deg bend passed in under 3 frames: <= 2 frames catching up (30 deg a frame) each way through it (D6: plus
       // one at the fastest, the drawn curve turns more than the bend: it runs flat along the Wall at the bounce; art
-      // review round 1: one more at the fastest, the head follows the reshaping chain as drawn while it eases home)
-      expect(off).toBeLessThanOrEqual(v >= 2500 ? 6 : 5);
+      // review round 1: one more at the fastest, the head follows the reshaping chain as drawn while it eases home;
+      // round 2: up to two more, that reshape (the led arcs opening up as it turns home) runs RESHAPE_S 0.3 s now)
+      expect(off).toBeLessThanOrEqual(7);
       const home = fr.filter((f) => f.back); // coming home: still along the chain, away from the thrower
       expect(home.length).toBeGreaterThan(0);
       for (const f of home) expect(Math.abs(angleDiff(f.a, f.tan))).toBeLessThan(Math.PI / 2); // never flipped (eye-first)

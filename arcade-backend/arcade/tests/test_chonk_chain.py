@@ -87,7 +87,7 @@ def test_a_wall_and_fountain_bounce_is_retraced_in_reverse():
         if h not in g.hooks:
             break
         (back if h["back"] else out).append((h["x"], h["y"], h["ri"]))
-        drawn = ch.smooth_chain([(a.x, a.y)] + g.chain_pts(h) + [(h["x"], h["y"])]) if h["back"] else None
+        drawn = ch.smooth_chain([(a.x, a.y)] + g.chain_pts(h) + [(h["x"], h["y"])], hand=g._hand(h, a)) if h["back"] else None
         g.step(DT)
         if drawn and h in g.hooks:  # step 14: each tick it moves along the chain as drawn (bends on their arcs)
             off = max(off, on_poly(h["x"], h["y"], drawn)[0])

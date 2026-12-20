@@ -28,9 +28,11 @@ export const ON_CHAIN = 24;
 export const RELEASE_EASE = 0.4;
 /** Art-director 3f motion fix round 1: when the chain's shape changes under it (a Wall cut: the bent chain becomes the
  *  straight line home), the last drawn chain is pulled onto the new one over at least this long (s) ... */
-export const RESHAPE_S = 0.15;
+export const RESHAPE_S = 0.3; // (art review round 2: 0.15 snapped a Wall cut's S-curve straight in one 1/15 s capture)
 /** ... if any of its points is farther than this (u) from the new chain (less: the new chain is drawn at once). */
 export const RESHAPE_MIN = 4;
+/** Art review round 2: the drawn head moves at most this (u) a frame more than its tip (20 u a 1/15 s capture). */
+export const HEAD_SLIDE = 5;
 
 /** Art-director 3f round 2: an enemy hook whose row leaves the view (its head went into the fog: the server sends no
  *  row there, HC7) flies on along its last motion for this long (s) while its chain fades out, never popping. */
@@ -94,6 +96,7 @@ export class HookTrack {
   ease = new Ease();
   a = NaN;
   target = NaN; // the heading the head turns toward this frame (heading())
+  ra0 = NaN; // the head's angle when the running reshape began (heading(): it turns from there to the new chain's)
   eye = new Float64Array(3); // the head's eye on the drawn chain and the chain's length up to it (seat())
   row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1, bh: 0, hx: 0, hy: 0 }; // the drawn row (hx, hy: where the head is drawn,
   // its eye on the drawn chain: art review round 1) (bh: the thrower owns Backhook) (for the fog's reveal holes and the head
@@ -129,6 +132,18 @@ export class HookTrack {
     this.fn = m;
   }
 
+  /** How far the older snapshot's chain (pa) is off the newer one (pb), its points the newer chain still has (not
+   *  past its tip): 0 when the server's chain kept its shape (art review round 2: a running reshape keeps its end). */
+  private moved(): number {
+    const a = this.pa, b = this.pb;
+    let m = 0;
+    for (let i = 1; i + 1 < a.n && a.cum[i] < b.len - 1; i++) { // (not the part the tip has come home past)
+      const d = b.project(a.pts[2 * i], a.pts[2 * i + 1], this.t2);
+      if (this.t2[0] < b.len - 1) m = Math.max(m, d);
+    }
+    return m;
+  }
+
   /** Where the drawn tip is on `path` (running length). */
   private tipS() { return this.mode ? this.s : this.path!.len; }
 
@@ -153,10 +168,24 @@ export class HookTrack {
   reshape(dt: number, tx: number, ty: number) {
     if (this.k >= 1) return;
     this.age += dt;
-    this.k = Math.min(1, this.k + Math.min(dt / Math.max(dt, RESHAPE_S - this.age0), this.dk));
-    if (this.k >= 1) return;
-    const p = this.path!, s = this.tipS(), k = this.k, pm = this.pm;
-    pm.begin(p.row);
+    const k = this.k = Math.min(1, this.k + Math.min(dt / Math.max(dt, RESHAPE_S - this.age0), this.dk));
+    if (k < 1) this.build(k, tx, ty);
+  }
+
+  /** The chord of `p` over L behind running length s (the head's heading on it), or NaN. */
+  private chord(p: ChainPath, s: number, L: number): number {
+    if (s - L < 0) return NaN;
+    p.at(s, this.t2);
+    const bx = this.t2[0], by = this.t2[1];
+    p.at(s - L, this.t2);
+    const dx = bx - this.t2[0], dy = by - this.t2[1];
+    return dx * dx + dy * dy > 1 ? Math.atan2(dy, dx) : NaN;
+  }
+
+  /** pm: the captured chain pulled k of the way onto the new one, ending at the tip (tx, ty). */
+  private build(k: number, tx: number, ty: number) {
+    const p = this.path!, s = this.tipS(), pm = this.pm;
+    pm.begin(p.row, p.hand);
     pm.add(p.pts[0], p.pts[1], this.fh[0]);
     for (let i = 1; i + 1 < this.fn; i++) {
       p.at(this.fu[i] * s, this.t2);
@@ -194,8 +223,14 @@ export class HookTrack {
       if (had && this.fn > 2 && this.path!.fogSig === sig) { // the new chain far from the drawn one (a Wall cut): pull the drawn one onto it
         this.s = this.mode ? this.s0 : this.path!.len;
         const g = this.gap();
-        // a reshape already running goes on from where it is drawn and still ends RESHAPE_S after it began
-        if (g > RESHAPE_MIN) { this.age0 = this.k < 1 ? this.age : 0; this.age = this.age0; this.k = 0; this.dk = (EASE_STEP * 0.75) / this.far; }
+        // a reshape already running goes on from where it is drawn and still ends RESHAPE_S after it began, unless the
+        // server's chain changed shape again (art review round 2: a cut coming during one gets its own RESHAPE_S)
+        // (a reshape running goes on even when the new chain is close: the head's last bit of turn still eases)
+        if (g > RESHAPE_MIN || this.k < 1) {
+          const mv = this.moved();
+          if (this.k >= 1 || mv > RESHAPE_MIN) { this.age0 = 0; this.ra0 = this.a; } else this.age0 = this.age;
+          this.age = this.age0; this.k = 0; this.dk = (EASE_STEP * 0.75) / this.far;
+        }
         else this.k = 1;
       } else this.k = 1;
     }
@@ -218,15 +253,16 @@ export class HookTrack {
    *  with the chain instead of pointing along the travel with the chain kinked at its ring. A straight lerp, or a tip
    *  within L of the thrower, uses the tangent. */
   heading(L: number): number {
+    if (this.k < 1 && this.ra0 === this.ra0 && L > 0) {
+      // art review round 2: while the chain reshapes (a Wall cut), the head turns evenly from where it was to the new
+      // chain's heading over RESHAPE_S (the drawn chain's own end is a blend, too uneven to steer by): no snap
+      const p = this.path!, c = this.chord(p, this.mode ? Math.min(this.s, p.len) : p.len, L);
+      if (c === c) return this.ra0 + angleDiff(this.ra0, c) * Math.min(1, this.age / RESHAPE_S);
+    }
     const p = this.drawn();
     if (!p || L <= 0) return this.tangent();
-    const s = this.tipOn(p);
-    if (s - L < 0) return this.tangent();
-    p.at(s, this.t2);
-    const bx = this.t2[0], by = this.t2[1];
-    p.at(s - L, this.t2);
-    const dx = bx - this.t2[0], dy = by - this.t2[1];
-    return dx * dx + dy * dy > 1 ? Math.atan2(dy, dx) : this.tangent();
+    const c = this.chord(p, this.tipOn(p), L);
+    return c === c ? c : this.tangent();
   }
 
   /** The chain the head rides this frame (the reshape's while it runs, else the one the tip runs on); none on a
@@ -253,7 +289,7 @@ export class HookTrack {
 
 function build(p: ChainPath, row: any, o: any) {
   const b = row.b, bg = row.bg;
-  if (o) p.set(row, o.x, o.y, b, row.x, row.y, bg);
+  if (o) p.set(row, o.x, o.y, b, row.x, row.y, bg, !!row.hw); // (hw: b's first point is the hand's, art review round 2)
   else if (b && b.length >= 2) p.set(row, b[0], b[1], b, row.x, row.y, bg); // an unseen thrower: link 0 is hidden
   else p.set(row, row.x, row.y, undefined, row.x, row.y);
 }
@@ -288,9 +324,19 @@ export class HookMotion {
       tr.a = fresh || tr.a !== tr.a ? target : turnToward(tr.a, target);
       tr.seen = f;
       if (!fresh && dt > 0) { tr.vx = (tr.ease.x - tr.row.x) / dt; tr.vy = (tr.ease.y - tr.row.y) / dt; } else if (fresh) tr.vx = tr.vy = 0;
+      const px = tr.row.hx, py = tr.row.hy, own = Math.hypot(tr.ease.x - tr.row.x, tr.ease.y - tr.row.y);
       tr.row.o = rb.o; tr.row.x = tr.ease.x; tr.row.y = tr.ease.y; tr.row.r = rb.r; tr.row.bh = rb.bh ? 1 : 0; tr.gone = -1;
-      const sc = hookScale(rb.r);
-      tr.seat((HOOK_EYE.x - HOOK_CURVE.cx) * sc, -HOOK_CURVE.cy * sc, tr.eye);
+      const sc = hookScale(rb.r), lx = (HOOK_EYE.x - HOOK_CURVE.cx) * sc, ly = -HOOK_CURVE.cy * sc;
+      if (tr.seat(lx, ly, tr.eye) && !fresh) {
+        // art review round 2: the seated head moves at most HEAD_SLIDE a frame more than its tip (a reshape's drawn
+        // chain lags and catches up: no jump); the chain's end joins the eye where the head is drawn
+        const dx = tr.row.hx - px, dy = tr.row.hy - py, m = Math.hypot(dx, dy), lim = own + HEAD_SLIDE;
+        if (m > lim) {
+          tr.row.hx = px + (dx * lim) / m; tr.row.hy = py + (dy * lim) / m;
+          const c = Math.cos(tr.a), sn = Math.sin(tr.a);
+          tr.eye[0] = tr.row.hx + c * lx - sn * ly; tr.eye[1] = tr.row.hy + sn * lx + c * ly;
+        }
+      }
       const ub = tr.born / LINGER_S;
       tr.row.fa = ub * ub * (3 - 2 * ub);
       this.list.push(tr.row);
