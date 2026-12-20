@@ -37,7 +37,7 @@ import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
-import { BITE_GROUND, BODY, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
+import { BITE_GROUND, BODY, biteGround, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
 import { bodyGeometries, fedAt, makeBite, stepBite, type BodyBite } from "./fangBite";
 import BITES from "../art/fangBiteStain.json";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -857,11 +857,11 @@ export class FangScene {
     this.warmed.add(key);
     const u: DrainU = { uDrain: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>();
     const probe = drainProbe(root, (x) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); this.owned.push(c); } return c; });
-    if (!this.warmProbes.length) { // the neck stain's and the bite strip's programs too (once: one kind for every body)
-      const st = neckStain(), bt = biteStain(Object.values(BITES)[0], this.biteTex());
-      bt.visible = true; // compiled only when drawn (alpha test above 0: the program it keeps as it grows)
-      probe.add(st, bt);
-      this.owned.push(st.geometry, st.material as THREE.Material, bt.geometry, bt.material as THREE.Material);
+    if (!this.warmProbes.length) { // the neck stain's, the bite strip's and the ground pool's programs too (once: one kind for every body)
+      const st = neckStain(), bt = biteStain(Object.values(BITES)[0], this.biteTex()), gd = biteGround(this.biteGroundTex());
+      bt.visible = true; gd.visible = true; // compiled only when drawn (alpha test above 0: the program it keeps as it grows)
+      probe.add(st, bt, gd); // the pool is unlit, its own program (cto, 4b449e7b: it compiled on its first frame)
+      this.owned.push(st.geometry, st.material as THREE.Material, bt.geometry, bt.material as THREE.Material, gd.geometry, gd.material as THREE.Material);
     }
     this.warmProbes.push(probe);
     this.renderer.compileAsync(probe, this.camera, this.scene).catch(() => {});
