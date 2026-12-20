@@ -4490,6 +4490,27 @@ moonlight cool. Gameplay light stays moon 0.15 (< 0.4, hidden): the look is moon
 9. Every item 7 line exists (fixture test), sent to its own side only.
 10. Art-director: night frame from the game camera at the densest spot meets item 8 (or its ruled numbers).
 
+**Step 11 rulings (game-designer, 2026-12-20, review of fix round 1 at 807e6004; math only).**
+- **R1 Dodge (kept).** An arrow misses a vampire that moved > 1 m off its aim spot and no human sees at landing. It
+  spares a feint (out of sight by ~1.2 s, the arrow lands at ~1.9 s) and nothing else: a hit-and-run on the huddle edge
+  is seen for >= 2.3 s (reach 0.4-0.7 s, strike, 7 m out at 4.5 m/s), so the first volley still lands; feeding and
+  battering stay on the spot. N8 / N12 unchanged. A dodged arrow sticks in the ground at its aim spot (fx `arrowmiss`).
+- **R2 Bot bear / boar ritual gate: `FIGHT_BACK_BLOOD` 0.75 -> 0.55** (blood left after the 25 cost, share of max).
+  At 0.75 an L3 (105) needs 104: no bot ever enchants, so no Normal siege on night 2. At 0.55 an L3 needs 83 (79%);
+  the bots seen at 0.91 (96) qualify; the `ENCHANT_BLOOD` 0.7 gate stays. Not suicidal: a failed ritual (boar 15%,
+  bear 10% at L3) is a chase the vampire outruns (4.5 m/s vs boar 4.2, bear 3.3), <= 3 s of contact = <= 24 (boar 8/s):
+  worst 83 - 25 - 24 = 34 (32%), above the 25% floor; expected cost a try 25 + 0.15 x 24 = 29. Add: **no bear / boar
+  ritual after nightfall + 120 s x f**, so >= 120 s of night are left to feed on a lone human or a herd. On success
+  58 (55%), ~46% at dawn after drain (0.05 x 240 = 12): hungry (< 60%), it feeds on a herd by day (30 per 3 s): no
+  starve. Players' rituals are not gated.
+- **R3 A dodge sounds like a miss.** The arrow sound is chosen at landing, not at fire: the hit-in-body sound only
+  for an arrow that hits, the ordinary miss sound (the recorded arrow-into-ground one, as for h = 0) for `arrowmiss`.
+  Sounds match their job (owner): must-fix.
+- **Done means, fix round 2:** (a) seeds 1-6 1v1 Normal and 6v6 night 1-2: a bot siege starts on night 2 in >= 4 of 6
+  1v1 seeds and none on night 1; (b) no bot vampire dies from a failed ritual in those runs, and every bot that tried
+  one is >= 25% blood at dawn; (c) 30-seed 6v6 night 1 still <= 30 of 180 dead, <= 7 seeds with >= 2; (d) a test
+  that `arrowmiss` plays the miss sound and no body-hit sound.
+
 ## First 10 minutes audit (2026-12-20)
 
 Game-designer, at origin/main f62d7652, owner: "the first 10 minutes of the game need to be awesome before you start
