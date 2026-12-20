@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import BITES from "../art/fangBiteStain.json";
 import { BITE, BITE_GROUND } from "../art/fangBodies";
-import { FEED_NEAR, FEED_S, fedAt, makeBite, stepBite } from "./fangBite";
+import { FEED_NEAR, FEED_S, bodyGeometries, fedAt, makeBite, stepBite } from "./fangBite";
+import { neckStain } from "../art/fangBodies";
 import { KIND, MODELS, STATE } from "./fangLogic";
 // @ts-ignore node:fs (vitest only; the app has no @types/node)
 import { readFileSync } from "node:fs";
@@ -108,6 +109,22 @@ describe("12.7 in the match: the bite strip on the body", () => {
     expect((mat(b.ground!).userData.dry as { value: number }).value).toBe(1);
   });
 
+  it("a forgotten body frees its own geometries (cto: they lived in the scene's list until the match ended)", () => {
+    const { root } = body("fang-worker"), bite = makeBite("fang-worker", root, null)!, stain = neckStain();
+    const gs = bodyGeometries({ stain, bite });
+    expect(gs).toEqual([stain.geometry, bite.mesh.geometry, bite.ground!.geometry]);
+    const freed: THREE.BufferGeometry[] = [];
+    gs.forEach((g) => g.addEventListener("dispose", () => freed.push(g)));
+    gs.forEach((g) => g.dispose());
+    expect(freed).toEqual(gs);
+    expect(bodyGeometries({ stain, bite: makeBite("red-deer", body("red-deer").root, null) })).toHaveLength(2); // no ground stain
+    expect(bodyGeometries(undefined)).toEqual([]);
+    const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string;
+    expect(src).toMatch(/private forget\(a: Actor\) \{[^\n]*bodyGeometries\(a\.body\)\.forEach\(\(g\) => g\.dispose\(\)\)/);
+    const look = src.slice(src.indexOf("private bodyLook("), src.indexOf("const b = a.body;", src.indexOf("private bodyLook(")));
+    expect(look).not.toMatch(/this\.owned\.push\((bite|stain|b\.)/); // not in the scene's list (freed twice, or held)
+  });
+
   it("nothing allocated per frame", () => {
     const { root } = body("fang-hero"), b = makeBite("fang-hero", root, null)!, f = new Float32Array([0, 0]);
     expect(b.ground).not.toBeNull(); // the ground stain's laying frame counted too
@@ -120,7 +137,7 @@ describe("12.7 in the match: the bite strip on the body", () => {
   it("the scene: the strip on each body, grown by the feeders found once a frame, its program warmed with the drain's", () => {
     const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string;
     expect(src).toContain("const bite = makeBite(a.model, a.root, this.biteTex(), this.biteGroundTex());");
-    expect(src).toContain("if (bite?.ground) { a.mats.push(bite.ground.material as THREE.Material); this.owned.push(bite.ground.geometry); }");
+    expect(src).toContain("if (bite?.ground) a.mats.push(bite.ground.material as THREE.Material);");
     expect(src).toContain("b.stain.visible = !b.bite && b.swapped && b.u.uDrain.value > 0;"); // the old blob only without a strip
     expect(src).toMatch(/u\.kind === KIND\.vampire && u\.state === STATE\.feeding/);
     expect(src).toMatch(/warmDrain\(key: string[^]*?biteStain\(/);

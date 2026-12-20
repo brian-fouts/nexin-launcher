@@ -55,6 +55,15 @@ export function stepBite(b: BodyBite, kind: number, state: number, fed: boolean,
   if (b.laid) setBite(b.ground, b.growth, biteDry(b.since)); else b.ground.visible = false;
 }
 
+/** The geometries one body owns (its bite strip, its ground stain, its old neck blob): freed when its actor is forgotten
+ *  (cto: in the scene's owned list they lived until the match ended, one set per dead body). The textures are shared. */
+export function bodyGeometries(body: { stain: THREE.Mesh; bite: BodyBite | null } | undefined): THREE.BufferGeometry[] {
+  if (!body) return [];
+  const out = [body.stain.geometry];
+  if (body.bite) { out.push(body.bite.mesh.geometry); if (body.bite.ground) out.push(body.bite.ground.geometry); }
+  return out;
+}
+
 /** Is a feeding vampire (flat x, y pairs in `feeders`, `n` of them) within FEED_NEAR of (x, y)? */
 export function fedAt(feeders: Float32Array, n: number, x: number, y: number): boolean {
   for (let i = 0; i < n; i++) if (Math.hypot(feeders[2 * i] - x, feeders[2 * i + 1] - y) <= FEED_NEAR) return true;

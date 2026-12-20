@@ -38,7 +38,7 @@ import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
 import { BITE_GROUND, BODY, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
-import { fedAt, makeBite, stepBite, type BodyBite } from "./fangBite";
+import { bodyGeometries, fedAt, makeBite, stepBite, type BodyBite } from "./fangBite";
 import BITES from "../art/fangBiteStain.json";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { AnimFsm } from "../art/animGraph";
@@ -809,7 +809,7 @@ export class FangScene {
     for (const [uid, a] of [...this.actors.all]) if (a.kind === KIND.hero && a.dye !== this.dyes.get(uid)) this.actors.drop(uid, (x) => this.forget(x)); // re-made in its colour next frame
   }
 
-  private forget(a: Actor) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); this.casters++; }
+  private forget(a: Actor) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); bodyGeometries(a.body).forEach((g) => g.dispose()); this.casters++; }
 
   /** Own vampire's hidden look (art 1.4b), blended over HIDE.blendS. Materials are swapped in on first use. */
   private hideLook(a: Actor, hidden: boolean, dt: number, look: Look) {
@@ -876,8 +876,8 @@ export class FangScene {
       let neck: THREE.Object3D | undefined;
       a.root.traverse((o) => { if (/Neck$/.test(o.name)) neck = o; });
       const bite = makeBite(a.model, a.root, this.biteTex(), this.biteGroundTex()); // 12.7: the bite strip on its neck bone (the blob without one) and its ground stain
-      if (bite) { a.mats.push(bite.mesh.material as THREE.Material); this.owned.push(bite.mesh.geometry); }
-      if (bite?.ground) { a.mats.push(bite.ground.material as THREE.Material); this.owned.push(bite.ground.geometry); }
+      if (bite) a.mats.push(bite.mesh.material as THREE.Material); // its geometries: freed in forget (bodyGeometries)
+      if (bite?.ground) a.mats.push(bite.ground.material as THREE.Material);
       const u: DrainU = { uDrain: { value: 0 } }, stain = neckStain(), b = { u, stain, neck: neck ?? a.root, sunk: 0, depth: 0, swapped: false, bite };
       a.body = b;
       const done = new Map<THREE.Material, THREE.Material>(), swaps: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
@@ -888,7 +888,6 @@ export class FangScene {
       stain.scale.divideScalar(a.root.scale.x || 1); // a child of the body (hidden with it), at world size
       a.root.add(stain);
       a.mats.push(stain.material as THREE.Material);
-      this.owned.push(stain.geometry);
       const swap = () => { if (!this.disposed && a.body === b) { swaps.forEach(([me, m]) => { me.material = m; }); b.swapped = true; } };
       this.renderer.compileAsync(probe, this.camera, this.scene).then(swap, swap);
     }
