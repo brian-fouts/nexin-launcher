@@ -270,14 +270,22 @@ def test_deeper_loop_releases_the_drag_that_would_close_it():
 
 
 # ================================================================== M4: every early end
-def test_thrower_death_by_bleed_at_the_catch_makes_no_pair():
+def test_thrower_bled_out_mid_pair_ends_the_pair():
+    """e35ee13e step 5: B (Bloodletter) and A hook each other; A, nearly dead, bleeds out a few ticks into the pair:
+    one bleed kill, the pair ends, B's hook lets go of nobody and nothing is carried twice."""
     g = game()
     (a, _), (b, _) = teams(g)
     give(g, b, "bloodletter")
     setup_pair(g, a, b)
-    a.hp = 1.0 + g.hit_damage(ch.HOOK_DMG, b, a) + g.hit_damage(ch.CHOMP_DMG, b, a)  # the bleed finishes A
+    a.hp = 1.0 + g.hit_damage(ch.HOOK_DMG, b, a) + g.hit_damage(ch.CHOMP_DMG, b, a)  # 1 HP left after the catch
     g._hooks(DT)
-    assert not a.alive and any(e["k"] == "kill" and e["how"] == "bleed" for e in g.fx)
+    assert a.alive and any(h.get("pair") for h in g.hooks)
+    for _ in range(30):
+        g._hooks(DT)
+        carriers_ok(g)
+        if not a.alive:
+            break
+    assert not a.alive and [e["how"] for e in g.fx if e["k"] == "kill"] == ["bleed"]
     assert not any(h.get("pair") for h in g.hooks)
     g._hooks(DT)
     carriers_ok(g)

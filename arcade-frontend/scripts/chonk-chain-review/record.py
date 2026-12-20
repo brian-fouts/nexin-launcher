@@ -7,6 +7,8 @@ network) and writes the views a player gets, one per 30 Hz tick, as JSON for pag
 - left: the other bank's thrower, throwing left round a Wall's side;
 - pair / pair2x (feedback e35ee13e step 1): A hooks B across the river, B hooks A back while dragged: both ride the
   shared path to the meet; pair2x with A's drag twice as fast (B travels two thirds).
+- bleed (feedback e35ee13e step 5): A (Bloodletter, hook length 6) catches B (100 HP) across the river and drags it
+  all the way home: B's HP bar drains steadily the whole drag (the close-up is on the hook head and B's bar).
 The enemy is put where the hook passes 260 u after its first bounce (a dry run of the same throw finds the spot).
 Usage (from arcade-backend): python3 ../arcade-frontend/scripts/chonk-chain-review/record.py <scenario> out.json"""
 import json
@@ -149,7 +151,42 @@ def run_pair(k):
     return frames, caught, paired
 
 
+def run_bleed():
+    """A on the left bank with the Bloodletter throws straight at B (100 HP) on the right bank and drags it home."""
+    g, a, b, walls = setup(dict(tm=0, at=(ch.REF_X, 150), walls=[]), (ch.W - 300, 150))  # (above the fountain)
+    a.mods["bloodletter"] = ch.ITEMS["bloodletter"]["params"]
+    frames, hps = [], []
+
+    def snap():
+        v = g.view("watcher")
+        frames.append({"chonks": v["chonks"], "hooks": v["hooks"], "walls": [], "fountain": list(ch.FOUNTAIN), "w": ch.W,
+                       "h": ch.H, "me": a.pid, "cuts": []})
+    snap()
+    a.cd = 0
+    g.command(a.pid, {"ax": b.x, "ay": b.y, "act": "hook"})
+    caught = None
+    for t in range(900):
+        g.step(DT)
+        g.fx = []
+        snap()
+        h = next((h for h in g.hooks if h["o"] == a.pid), None)
+        if caught is None and h is not None and h.get("cargo") == b.pid:
+            caught = t
+        if caught is not None:
+            hps.append(b.hp)
+        if caught is not None and h is None:
+            break
+    assert caught is not None and b.alive, "no full drag"
+    return frames, caught, hps
+
+
 def main(name, path):
+    if name == "bleed":
+        frames, caught, hps = run_bleed()
+        json.dump(frames, open(path, "w"))
+        print(f"bleed: {len(frames)} ticks, caught at tick {caught}, HP {hps[0]:.1f} -> {hps[-1]:.1f} over the drag "
+              f"({hps[0] - hps[-1]:.1f} bled)")
+        return
     if name in PAIR:
         frames, caught, paired = run_pair(PAIR[name])
         json.dump(frames, open(path, "w"))

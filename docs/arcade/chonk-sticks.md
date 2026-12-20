@@ -3208,6 +3208,33 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
    `test_bleed_caps_per_catch_and_can_kill_for_the_dragger` and the step 12 bleed asserts in `test_chonk_fb1219b.py`.
    Recording: add a "bleed" scenario (Bloodletter drag) to `arcade-frontend/scripts/chonk-chain-review/record.py`. B3: the HP bar reads `hp` per message, no new DOM or per-frame allocation. Done means: a dragged enemy's bar
    drains steadily all the way in.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `chonk.py`: `_bleed(h, o, dt)` runs after every hook moved in
+     `_hooks` (so an ended drag has no cargo and no bleed): enemy cargo of a Bloodletter owner, alive, unshielded, loses
+     2.4 / 100 x the hook's drag speed x dt (both halves of a pair at their puller's speed), stamps `harm_t`, and the
+     tick it crosses 0 calls `_credit(o, v, "bleed")` once. The catch-time bleed is gone (`chomp.n` = hook + chomp),
+     no event per tick. Params `{"per_100": 2.4}`, no cap, hook hit stays 35 (orchestrator override). Price
+     **700** (`BLOODLETTER_PRICE`): no price in 400-700 reaches +0.05 in the runner style (worst gap 400 +0.119,
+     500 +0.106, 600 +0.107, 700 +0.105), so 700. At 700: alone KD 1.08, with each other item 1.03-1.13 (band
+     0.8-1.25, no widening needed); minus the best other permanent: balanced +0.03..+0.04, hook speed +0.00..+0.01,
+     health stack +0.03..+0.04, damage stack -0.03..-0.01, runner +0.09..+0.11 (test: <= +0.05, runner <= +0.11);
+     35 % items 0.97-1.08. Rates: S0 10.1 HP/s, D_TYP drag 16.4 HP at every speed, 2000 u drag 48 HP. Shop line:
+     "An enemy on your hook bleeds 2.4 HP per 100 it's dragged, all the way in, with no cap. Armor doesn't stop it."
+     Death tip: "Bled out by A's Bloodletter: a save or a Wall cut stops the bleeding." One-catch kill table
+     (re-stated, hook 35; rival = the 700 g and the damage levels in Health):
+
+     | Damage lv | hook + chomp | + D_TYP bleed | one-catch kill base / rival from length | double snack base / rival | rival HP |
+     |---|---|---|---|---|---|
+     | 0 | 65.0 | 81.4 | L3 / L8 | L0 / L2 | 128 |
+     | 5 | 73.1 | 89.5 | L1 / L9 | L0 / L3 | 148 |
+     | 10 | 81.2 | 97.6 | L0 / L11 | L0 / L5 | 168 |
+     | 20 | 97.5 | 113.9 | L0 / L10 | L0 / L2 | 180 |
+
+     Done 10 re-stated: L3 at damage 0 kills a base chonk in one catch, L2 doesn't. Client: `blendById` takes a
+     constant key list (`CHONK_BLEND = ["hp"]`) blended in the same copy as x/y, so the bar drains every frame and
+     stands still once the drag ends; nothing new drawn. Tests: `test_chonk_fbe35e_bleed.py` (rates, no event,
+     shield/teammate, pair both bleed, ends at drop / save / Wall cut / headshot / meet), step 14 and fb1219b bleed
+     tests rewritten per tick, `chonkBleedBar.test.ts`, `util.test.ts`. Recording `bleed` (record.py, run.sh default;
+     the review page draws the game's HP bar): 23.9 HP bled over the drag.
 6. **Economy + Bloodletter review** (game-designer, -). Built numbers vs. the step 2 brief: gold/min per level,
    build viability, bleed per drag, shop text, death tip.
 7. **Bots make room after a catch + tick budget** (game-dev, arcade-backend). A1: in `_bot_act`, while the bot's hook

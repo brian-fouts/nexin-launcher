@@ -40,6 +40,8 @@ import type { ScoreRow } from "./hudLogic";
 import { HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, headshotToast, headshotTextY,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
 import { bar, canvasSize, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
+/** e35ee13e step 5 (art brief): `hp` blends with x/y, so the Bloodletter's drain shrinks the bar every frame. */
+const CHONK_BLEND = ["hp"] as const;
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
 const BLANK_TILE = (key: string) => ({ key, hot: "", label: "", icon: "", desc: "", onClick: () => {}, blank: true });
@@ -392,7 +394,7 @@ export default function chonk(c: GameCtx): GameClient {
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && atStall)); // the lantern burns while I'm at it
       g2.restore();
       blood.draw(g2, now);
-      const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
+      const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v), CHONK_BLEND);
       // step 3e (HC9): each tip runs along its chain between snapshots, a dragged chonk rides it (one pass a frame: the
       // fog's reveal holes, the chains and the heads below share them)
       const mdt = Math.min(0.1, (now - lastMotion) / 1000);

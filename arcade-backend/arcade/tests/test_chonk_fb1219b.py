@@ -205,24 +205,40 @@ def test_double_snack_doubles_the_hook_not_the_chomp():
     assert ch.HP - b.hp == pytest.approx(2 * ch.HOOK_DMG + ch.CHOMP_DMG)
 
 
+def bleed_tick(h):
+    return ch.ITEMS["bloodletter"]["params"]["per_100"] / 100 * h["dsp"] * DT
+
+
 @pytest.mark.parametrize("how", ("cut", "walk"))
-def test_bleed_comes_from_the_chain_left_at_the_catch_whatever_happens_after(how):
+def test_bleed_runs_while_dragged_and_stops_at_a_wall_cut(how):
+    """e35ee13e step 5: the bleed is per tick of the drag (it replaced step 12's all-at-the-catch bleed). A Wall cut
+    ends it at once; the thrower walking away (the chain pays out) keeps it running at the drag's speed."""
     g, a, b = duel(bloodletter=True)
     h = throw_at(g, a, b)
-    bleed = min(30.0, 1.5 * h["left"] / 100)
-    assert h["bled"] == pytest.approx(bleed)
-    after_catch = b.hp
-    assert after_catch == pytest.approx(ch.HP - ch.HOOK_DMG - ch.CHOMP_DMG - bleed)
+    assert b.hp == pytest.approx(ch.HP - ch.HOOK_DMG - ch.CHOMP_DMG - bleed_tick(h))
     for _ in range(4):
+        hp = b.hp
         g.step(DT)
+        assert hp - b.hp == pytest.approx(bleed_tick(h))
     if how == "cut":  # an enemy Wall cuts the chain mid-drag: a save, no more damage
         g._cut(h, a, {"o": b.pid}, h["x"], h["y"])
-    else:  # the thrower walks away mid-drag: the chain pays out, no extra bleed
+        hp = b.hp
+        while h in g.hooks:
+            g.step(DT)
+            assert b.hp == hp
+    else:  # the thrower walks away mid-drag: the drag (and the bleed) go on to the end
         a.kx, a.mx, a.my = -1, -1.0, 0.0
-    while h in g.hooks:
+        n = 0
+        while h in g.hooks and h["cargo"] == b.pid:
+            hp = b.hp
+            g.step(DT)
+            if h in g.hooks and h["cargo"] == b.pid:
+                assert hp - b.hp == pytest.approx(bleed_tick(h))
+                n += 1
+        assert n > 3
+        hp = b.hp
         g.step(DT)
-        assert b.hp == after_catch
-    assert h["bled"] == pytest.approx(bleed) and b.hp == after_catch
+        assert b.hp == hp
 
 
 def test_a_shielded_catch_takes_no_damage_not_even_the_bleed():
@@ -237,6 +253,9 @@ def test_a_shielded_catch_takes_no_damage_not_even_the_bleed():
     nums = [e for e in g.fx if e["k"] == "chomp"]
     assert b.hp == hp and b.alive
     assert len(nums) == 1 and nums[0]["n"] == 0
+    h.update({"cargo": b.pid, "sp": a.hook_speed, "dsp": 420.0})
+    g._bleed(h, a, DT)  # e35ee13e: the per-tick drain checks the shield too
+    assert b.hp == hp
 
 
 def test_backhook_catch_chomps_and_bleeds_at_the_catch_without_hook_damage():
@@ -255,8 +274,7 @@ def test_backhook_catch_chomps_and_bleeds_at_the_catch_without_hook_damage():
         if h["cargo"] == b.pid:
             break
     assert h["cargo"] == b.pid
-    bleed = min(30.0, 1.5 * h["left"] / 100)
-    assert b.hp == pytest.approx(ch.HP - ch.CHOMP_DMG - bleed)
+    assert b.hp == pytest.approx(ch.HP - ch.CHOMP_DMG - bleed_tick(h))  # (the catch tick's drain: e35ee13e step 5)
     assert [e["k"] for e in g.fx if e["k"] in ("hit", "chomp")] == ["chomp"]
 
 
@@ -266,42 +284,51 @@ def test_the_hit_that_crosses_zero_gets_the_kill():
         g, a, b = duel(bloodletter=True)
         b.hp = hp
         throw_at(g, a, b)
+        for _ in range(60):  # (the bleed finishes it a few ticks into the drag: e35ee13e step 5)
+            if not b.alive:
+                break
+            g.step(DT)
         kill = [e for e in g.fx if e["k"] == "kill"]
         assert not b.alive and kill[-1]["how"] in want
         assert len([e for e in g.fx if e["k"] == "chomp"]) == 1
 
 
 def one_catch_table():
-    """The brief's one-catch table: unarmored target, full bleed (chain >= 2000 u: hook length 5). Kills a base chonk /
-    the rival who put the same gold in Health (+4 HP a level, cap 20)."""
+    """e35ee13e step 5 (brief section 5, re-stated for the override: the Bloodletter hook hits 35): one max-range catch
+    = hook + chomp (x the damage stat; hook x2 with the double snack) + 0.024 x the chain. Per damage level: the total
+    before the bleed, plus a D_TYP drag's bleed, and the lowest hook length level from which the catch kills a base chonk
+    / the rival who put the Bloodletter's price and the damage levels into Health (+4 HP a level, cap 20)."""
     bl = ch.ITEMS["bloodletter"]["params"]
     rows = {}
     for lv in (0, 5, 10, 20):
         m = 1 + ch.DAMAGE_GAIN * lv
-        for col, dbl, bleed in (("plain", 1, False), ("bl", 1, True), ("dbl", 2, False), ("dbl+bl", 2, True)):
-            total = ch.HOOK_DMG * m * dbl + ch.CHOMP_DMG * m + (bl["cap"] if bleed else 0)
-            gold = ch.SHOP_PRICE * lv + ((ch.ITEMS["bloodletter"]["price"] + 5 * ch.SHOP_PRICE) if bleed else 0)
-            rival = ch.HP + ch.HEALTH_GAIN * min(ch.SHOP_MAX_LEVEL, gold / ch.SHOP_PRICE)
-            rows[lv, col] = (total, total >= ch.HP, total >= rival)
+        rival = ch.HP + ch.HEALTH_GAIN * min(ch.SHOP_MAX_LEVEL, ch.ITEMS["bloodletter"]["price"] // ch.SHOP_PRICE + lv)
+        out = [ch.HOOK_DMG * m + ch.CHOMP_DMG * m]
+        out.append(out[0] + bl["per_100"] * ch.D_TYP / 100)
+        for dbl in (1, 2):
+            hc = ch.HOOK_DMG * m * dbl + ch.CHOMP_DMG * m
+            out.append(tuple(next((L for L, n in enumerate(ch.HOOK_LENGTH) if hc + bl["per_100"] * n / 100 >= t), None)
+                             for t in (ch.HP, rival)))
+        rows[lv] = (*out, rival)
     return rows
 
 
 def test_one_catch_kill_table_matches_the_brief():
-    bl = ch.ITEMS["bloodletter"]["params"]
-    assert ch.HOOK_LENGTH[5] >= 2000 and bl["per_100"] * 2000 / 100 == bl["cap"]  # full bleed from hook length 5
-    want = {0: ((65, 0, 0), (95, 0, 0), (100, 1, 1), (130, 1, 0)),
-            5: ((73.1, 0, 0), (103.1, 1, 0), (112.5, 1, 0), (142.5, 1, 0)),
-            10: ((81.3, 0, 0), (111.3, 1, 0), (125, 1, 0), (155, 1, 0)),
-            20: ((97.5, 0, 0), (127.5, 1, 0), (150, 1, 0), (180, 1, 1))}
+    want = {  # lv: hook + chomp, + D_TYP bleed, (base, rival) from length, double snack (base, rival), rival HP
+        0: (65.0, 81.4, (3, 8), (0, 2), 128),
+        5: (73.1, 89.5, (1, 9), (0, 3), 148),
+        10: (81.2, 97.6, (0, 11), (0, 5), 168),
+        20: (97.5, 113.9, (0, 10), (0, 2), 180),
+    }
     got = one_catch_table()
-    print("\ndamage lv  hook+chomp     +Bloodletter   double         double+BL   (kills base / equal-gold rival)")
-    for lv, cells in want.items():
-        line = []
-        for col, (total, base, rival) in zip(("plain", "bl", "dbl", "dbl+bl"), cells):
-            t, kb, kr = got[lv, col]
-            assert t == pytest.approx(total, abs=0.1) and (kb, kr) == (bool(base), bool(rival)), (lv, col)
-            line.append(f"{t:6.1f} ({'yes' if kb else 'no'}/{'yes' if kr else 'no'})")
-        print(f"{lv:9d}  " + "  ".join(line))
+    print("\ndamage lv  hook+chomp  +D_TYP bleed  one-catch kill base/rival from length  double snack  rival HP")
+    for lv, row in got.items():
+        print(f"{lv:9d}  {row[0]:10.1f}  {row[1]:12.1f}  L{row[2][0]} / L{row[2][1]}{'':29s}L{row[3][0]} / L{row[3][1]}  {row[4]}")
+    for lv, w in want.items():
+        g = got[lv]
+        assert g[0] == pytest.approx(w[0], abs=0.1) and g[1] == pytest.approx(w[1], abs=0.1), lv
+        assert (g[2], g[3], g[4]) == (w[2], w[3], w[4]), (lv, g)
+    assert got[0][2][0] == 3  # Done 10 (re-stated): L3 at damage 0 kills a base chonk in one catch, L2 doesn't
 
 
 def test_a_double_snack_catch_kill_names_the_snack_and_a_headshot_tip_names_the_save():
@@ -312,7 +339,7 @@ def test_a_double_snack_catch_kill_names_the_snack_and_a_headshot_tip_names_the_
     kill = [e for e in g.fx if e["k"] == "kill"][-1]
     assert not b.alive and kill["tip"].startswith("Double-snack catch by A")
     assert "a save stops the pull, not the damage" in g.death_tip(a, b, "headshot")
-    assert "right away" in ch.ITEMS["bloodletter"]["text"] and "chomped" in ch.ITEMS["backhook"]["text"]
+    assert "all the way in" in ch.ITEMS["bloodletter"]["text"] and "chomped" in ch.ITEMS["backhook"]["text"]
 
 
 # ================================================================== step 13: Backhook denies
@@ -362,8 +389,7 @@ def test_every_kind_of_enemy_damage_stamps_harm_t_and_only_hooks_stamp_hit_t(sou
         g._plain_hit(hb, b, c)
     elif source == "bleed":
         b.mods["bloodletter"] = ch.ITEMS["bloodletter"]["params"]
-        monkeypatch.setattr(g, "_damage", lambda *a, **k: None)  # the bleed alone
-        g._catch({"left": 1000.0}, b, c, hook=False)
+        g._bleed({"cargo": c.pid, "sp": b.hook_speed, "dsp": 420.0}, b, DT)  # one tick of the drain (step 5)
     else:
         g._damage(b, c, 5, how=source)
     assert c.harm_t == g.t and c.hp < ch.HP

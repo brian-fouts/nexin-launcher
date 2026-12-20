@@ -158,6 +158,9 @@ KILL_LIMIT_BASE, KILL_LIMIT_PER_SEAT = 10, 10  # owner 2026-12-13: default kill 
 BOT_ITEM_SHARE = 0.30
 # id -> kind, price, charges per buy, stack cap per slot, cooldown s, effect key, one-line text (<= 200 B, tech C36),
 # effect params. Placement ranges are from the user's centre; sides: "own" = own bank, "river", "enemy" = enemy bank.
+# e35ee13e step 5 (orchestrator override: parity by price only): the price in 400-700 closest to parity. No price
+# reaches the +0.05 rule in the runner style (+0.105 at 700), so 700 (tests/test_chonk_items.py)
+BLOODLETTER_PRICE = 700
 ITEMS = {
     "flare": {
         "name": "Flare", "kind": "consumable", "price": 50, "charges": 1, "cap": 3, "cd": 1.0, "effect": "flare",  # 3c: was 80
@@ -199,13 +202,16 @@ ITEMS = {
         "params": {"adds": (0.3, 0.2, 0.1), "cap_x": 1.6, "max_bounces": 6, "falloff": 0.75},
     },
     "bloodletter": {
-        "name": "Bloodletter", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bloodletter",
-        "text": "An enemy you catch bleeds 1.5 HP per 100 of chain, up to 30, right away. Armor doesn't stop it.",
+        "name": "Bloodletter", "kind": "permanent", "price": BLOODLETTER_PRICE, "charges": 1, "cap": 1, "cd": 0.0,
+        "effect": "bloodletter",
+        "text": "An enemy on your hook bleeds 2.4 HP per 100 it's dragged, all the way in, with no cap. Armor doesn't stop it.",
         # balance brief 2026-12-17 (D5, d3ff0928): flat (no armor, no damage stat), never on a teammate's rescue; a
-        # bleed kill is the dragger's (K2 _credit, "bled out"). fb 2026-12-19 b step 12 (f086372b): all at the catch,
-        # from the chain left then (_catch), never per tick
+        # bleed kill is the dragger's (K2 _credit, "bled out")
         # step 17 decision (docs/arcade/chonk-sticks.md "Bloodletter decision"): 1.5 / 100 u, cap 30, 400 g (parity)
-        "params": {"per_100": 1.5, "cap": 30.0},
+        # feedback e35ee13e step 5 (brief docs/tech/chonk-fb-e35ee13e-economy.md + orchestrator override): it drains per
+        # tick while the enemy is on the hook, 2.4 HP per 100 u dragged (0.024 x drag speed x dt), no cap; the hook hit
+        # stays 35 (owner: "doesn't do nearly enough damage"); parity by price only (tests/test_chonk_items.py)
+        "params": {"per_100": 2.4},
     },
     "grapple": {
         "name": "Grappling hook", "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
@@ -2240,6 +2246,10 @@ class Game(BaseGame):
             o = self.chonks.get(h["o"])
             if o is not None and h.get("pair") is None:
                 self._uncross(h, o)
+        for h in keep:  # B1: after every move and every drag end this tick: an ended drag has no cargo, so no bleed
+            o = self.chonks.get(h["o"])
+            if o is not None and o.alive and h["cargo"] is not None:
+                self._bleed(h, o, dt)
 
     def _uncross(self, h, o):
         """Step 18 (CK4): the laid chain never crosses itself. Each tick only the links that moved are checked (the
@@ -2790,11 +2800,11 @@ class Game(BaseGame):
         return hp - hit.hp
 
     def _catch(self, h, o, v, hook=True):
-        """Feedback f086372b (fb 2026-12-19 b step 12): all of a catch's damage lands at the catch, in this order:
-        the hook (35 x m, x2 with the double snack, x Bouncy falloff; not for a Backhook), then the chomp (30 x m,
-        never doubled), then the Bloodletter's bleed (min(cap, per_100 x the chain left at the catch / 100), flat).
-        Hook and chomp go through hit_damage (armor per hit). The hit that crosses 0 gets the kill (its `how`).
-        Nothing at the drop, nothing per tick. One `chomp` event with the total (`n`): one number per catch."""
+        """Feedback f086372b (fb 2026-12-19 b step 12): a catch's damage lands at the catch, in this order: the hook
+        (35 x m, x2 with the double snack, x Bouncy falloff; not for a Backhook), then the chomp (30 x m, never
+        doubled). Both go through hit_damage (armor per hit). The hit that crosses 0 gets the kill (its `how`).
+        Nothing at the drop. One `chomp` event with the total (`n`): one number per catch. The Bloodletter's bleed is
+        per tick of the drag (_bleed, e35ee13e step 5), never in `n`."""
         x, y, hp0 = r1(v.x), r1(v.y), v.hp
         if hook:
             self._plain_hit(h, o, v)
@@ -2802,15 +2812,22 @@ class Game(BaseGame):
             v.last_dbl = False
         if v.alive:
             self._damage(o, v, CHOMP_DMG, how="chomp")
-        bl = o.mods.get("bloodletter")
-        if bl and v.alive and v.shield <= 0:  # (CTO: the bleed bypasses _damage, so it checks the spawn shield itself)
-            dmg = min(bl["cap"], bl["per_100"] * h.get("left", 0.0) / 100.0)
-            h["bled"] = dmg
-            v.hp -= dmg
-            v.harm_t = self.t
-            if v.hp <= 1e-9:
-                self._credit(o, v, "bleed")
         self.emit("chomp", x=x, y=y, n=round(hp0 - max(0.0, v.hp)))
+
+    def _bleed(self, h, o, dt):
+        """e35ee13e B1: one tick of the Bloodletter. An enemy chonk on o's hook (a drag or either half of a mutual
+        pair) loses per_100 / 100 x the drag speed x dt HP: 2.4 HP per 100 u pulled, no cap, no armor, no damage stat.
+        Checks alive + spawn shield itself (it bypasses _damage), stamps harm_t, and the tick it crosses 0 calls
+        _credit(o, v, "bleed") once (the death clears the cargo, so no second credit). No event: the drain is the
+        `hp` every state message already carries (B2)."""
+        bl = o.mods.get("bloodletter")
+        v = self.chonks.get(h["cargo"]) if bl and isinstance(h["cargo"], str) else None
+        if v is None or not v.alive or v.team == o.team or v.shield > 0:
+            return
+        v.hp -= bl["per_100"] / 100.0 * (h.get("dsp") or drag_speed(h["sp"])) * dt
+        v.harm_t = self.t
+        if v.hp <= 1e-9:
+            self._credit(o, v, "bleed")
 
     def draggers(self, c):
         """K1: the chonks up c's drag chain (c's dragger, its dragger, ...), as pids. A drag of any of them by c would
@@ -3142,8 +3159,8 @@ class Game(BaseGame):
         """One line for the victim: the killer's top two bought stats, plus a counter when one applies."""
         if how == "headshot":  # step 7 brief: the tip names the counter
             return f"Headshot by {att.name}: Stay near a teammate who can save you (a save stops the pull, not the damage)."
-        if how == "bleed":  # balance brief D5: the counter is Health
-            return f"Bled out by {att.name}: Health outlasts the Bloodletter"
+        if how == "bleed":  # e35ee13e brief 6: the drain runs all the drag, so the counter is ending the drag
+            return f"Bled out by {att.name}'s Bloodletter: a save or a Wall cut stops the bleeding."
         if how == "mine":  # inventory brief: the death tip names the counter
             return f"Mine by {att.name}: Mines hide in the fog: a Flare shows them, a hook disarms them."
         if how == "chomp":
