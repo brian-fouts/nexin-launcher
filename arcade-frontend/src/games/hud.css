@@ -146,6 +146,12 @@
 .hud-hint { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 22px; box-sizing: border-box; padding: 0 8px; border-radius: 2px; overflow: hidden; contain: layout size;
   white-space: nowrap; text-overflow: ellipsis; font: 12px/22px system-ui, sans-serif; color: var(--hud-dim);
   background: var(--hud-recess); box-shadow: inset 1px 1px 2px rgba(0,0,0,.75), inset -1px -1px 0 rgba(228,218,196,.06); }
+/* Fang (HudOptions.news, art 2026-12-20): the hint row lives in a message column filling the panel right of the tiles
+   and the board; the bottom groove's 28 px go back to the status box and tiles (the panel's height never changes) */
+.cmdbar.news { padding-bottom: 10px; }
+.hud-news { position: relative; flex: 1 1 0; min-width: 0; align-self: stretch; }
+.cmdbar.news .hud-news .hud-hint { position: absolute; inset: 0; height: auto; padding: 10px 14px; white-space: normal;
+  font: 15px/1.45 system-ui, sans-serif; display: flex; align-items: center; contain: strict; }
 .hud-hint.show { color: var(--hud-text); cursor: pointer; box-shadow: inset 2px 0 0 var(--hud-brass), inset 1px 1px 2px rgba(0,0,0,.75);
   animation: hud-hint-in .18s ease-out 1; }
 .hud-hint[data-tone="danger"] { color: var(--hud-danger-text); }

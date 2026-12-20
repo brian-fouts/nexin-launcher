@@ -1437,6 +1437,80 @@ def shade_link_spots(nav, m, layers):
     return cut
 
 
+NEST_DAY_SHARE = 0.8  # Done 4: each nest area reaches all three in shade at >= 80% of the day buckets
+WORK_RING_M = 2.0  # a gatherer stands within its site's r + this (a chop stand: trunk + reach <= 1.5 m)
+VAMPIRE_DAY_SIGHT_M = RADII["vampire_day_see"]  # a vantage: a tower site within the vampire's day sight (20 m)
+
+
+def nest_day_targets(nav, m):
+    """First 10 minutes brief item 1 / Done 4: the cells a day vampire wants to reach in shade. {kind: {name: cells}}:
+    herd (walkable cells within the herd's roam r), work (a gather site's work ring: r + WORK_RING_M round a wood,
+    stone or berry site, where a lone villager stands), vantage (cells within VAMPIRE_DAY_SIGHT_M of a tower site:
+    the vampire's day sight sees the tower from there)."""
+    out = {"herd": {}, "work": {}, "vantage": {}}
+    for hd in m["herds"]:
+        out["herd"][f"herd {hd['x']:g},{hd['y']:g}"] = set(nav.cells_near(hd["x"], hd["y"], hd["r"]))
+    for r in m["resources"]:
+        if r["kind"] in ("wood", "stone", "berries"):
+            out["work"][f"{r['kind']} {r['x']:g},{r['y']:g}"] = set(nav.cells_near(r["x"], r["y"], r["r"] + WORK_RING_M))
+    for tx, ty in m["tower_sites"]:
+        out["vantage"][f"tower {tx:g},{ty:g}"] = set(nav.cells_near(tx, ty, VAMPIRE_DAY_SIGHT_M))
+    return out
+
+
+def nest_day_reach(nav, m, layers):
+    """Done 4: per nest area and bucket, the shortest 0-sun walk (m) from its day-cover spots (not night exit only) to
+    the nearest herd, dark work site and tower vantage: 8-connected walkable shade, no corner cutting (as N9), the
+    spot's own cell counted (roofed covers are shaded by rule). {area id: {bucket: {kind: (metres, name) or None}}}"""
+    targets = nest_day_targets(nav, m)
+    where = {kind: {k: name for name, cells in t.items() for k in cells} for kind, t in targets.items()}
+    w, h, walk, c = nav.w, nav.h, nav.walk, nav.cell
+    nb = [(dx, dy, math.hypot(dx, dy) * c) for dx, dy in
+          ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))]
+    out = {}
+    for a in m["nest_areas"]:
+        srcs = [nav.cell_of(s["x"], s["y"]) for s in a["spots"] if not s.get("night_exit_only")]
+        srcs = [k for k in srcs if k >= 0]
+        per = out[a["id"]] = {}
+        for b, shade in layers.items():
+            def ok(k):
+                return walk[k] and shade[k]
+
+            best = {kind: None for kind in targets}
+            dist = {k: 0.0 for k in srcs}
+            heap = [(0.0, k) for k in srcs]
+            heapq.heapify(heap)
+            left = len(best)
+            while heap and left:
+                d, k = heapq.heappop(heap)
+                if d > dist.get(k, math.inf):
+                    continue
+                for kind, wh in where.items():
+                    if best[kind] is None and k in wh:
+                        best[kind] = (round(d, 1), wh[k])
+                        left -= 1
+                j, i = divmod(k, w)
+                for dx, dy, step in nb:
+                    ni, nj = i + dx, j + dy
+                    if not (0 <= ni < w and 0 <= nj < h):
+                        continue
+                    nk = nj * w + ni
+                    if not ok(nk) or (dx and dy and not (ok(j * w + ni) and ok(nj * w + i))):
+                        continue
+                    nd = d + step
+                    if nd < dist.get(nk, math.inf):
+                        dist[nk] = nd
+                        heapq.heappush(heap, (nd, nk))
+            per[b] = best
+    return out
+
+
+def nest_day_share(reach):
+    """{area id: (buckets with all three reached, buckets checked)} from nest_day_reach."""
+    return {aid: (sum(1 for best in per.values() if all(v is not None for v in best.values())), len(per))
+            for aid, per in reach.items()}
+
+
 def find_estimate(nav, m, dist):
     """N9: a no-clue find by one hero: the shortest walk village -> the 3 areas (each area's spots in a row) + a search
     (RADII search_s) at each of the 9 spots; the expected find is 2/3 of the tour. (walk m, tour s, find s, find day)"""
@@ -1545,6 +1619,14 @@ def small_map_checks(m, nav, dist, layers, err, rep):
     if len(layers) == 72 and len(linked) < RULES["shade_link_spots"]:
         err.append(f"N9: {len(linked)} of {len(cut)} spots have a 0-sun path to another area at every bucket "
                    f"(need {RULES['shade_link_spots']})")
+    # first 10 minutes brief Done 4: each nest area's 0-sun day path to a herd, a dark work site and a tower vantage
+    if layers:
+        reach = nest_day_reach(nav, m, layers)
+        rep["nest_day"] = {aid: {"share": (n, of), "reach": reach[aid]} for aid, (n, of) in nest_day_share(reach).items()}
+        for aid, (n, of) in nest_day_share(reach).items():
+            if len(layers) == 72 and n < NEST_DAY_SHARE * of:
+                err.append(f"brief Done 4: nest {aid} reaches a herd, a dark work site and a tower vantage in shade at "
+                           f"{n} of {of} buckets (need {NEST_DAY_SHARE:.0%})")
     walk_m, tour_s, find_s, find_day = find_estimate(nav, m, dist)
     rep["find"] = {"walk_m": walk_m, "tour_s": tour_s, "find_s": find_s, "find_day": find_day}
     lo, hi = RULES["find_day"]

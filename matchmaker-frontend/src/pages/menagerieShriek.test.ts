@@ -7,7 +7,7 @@ import { SHRIEK_AT } from './airborne'
 import { SHRIEK_GAP_MS, SHRIEK_MAX, SHRIEK_SOUND_URL, SHRIEK_VOL, ShriekGate, ShriekSound, hasShriekSound } from './menagerieShriek'
 
 // sha256 of arcade-frontend/public/sfx/harpy_shriek.mp3: the Menagerie copy must be byte-identical (one recording)
-const GAME_FILE_SHA256 = 'f82a2a004627d9c3d161b82bedd1dc1273727dc40b671d1d9ca6c2ab9dcc42b2'
+const GAME_FILE_SHA256 = 'dad9fb1aca1a6993c8c03c2d4547c0b7bbe85f3dc0d358825f5ab878e66d177c' // pass B: owl pitched down over wing flaps
 
 function fakes() {
   const started: number[] = []

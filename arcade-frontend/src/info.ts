@@ -85,7 +85,9 @@ export const GAMES: GameInfo[] = [
     tagline: "Humans build by day, vampires hunt by night. Hide in the shadows, or keep the torches burning.",
     controls: ["WASD moves your hero or vampire (up is north)",
       "The clock in the top bar runs Dawn, Day, Dusk, Night: the lobby picks Slow, Normal or Fast days",
-      "Humans: stay in the light at night. Vampires: you see in the dark, but keep to your nest and the shade by day"],
+      "Humans: stay in the light at night. Vampires: you see in the dark, but keep to your nest and the shade by day",
+      "Humans: select (click), F follow, G gather, B build, E send a worker to a site",
+      "Vampires: shade hides you, light shows you; strike, drag, feed at night"],
     fun: "Light is everything. A vampire in shadow is invisible, so every torch you keep lit is ground you hold, and every dark corner of the village is a door.",
   },
   {

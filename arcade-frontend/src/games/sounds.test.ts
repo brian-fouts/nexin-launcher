@@ -95,14 +95,19 @@ describe("low and full: the clapper and the cork are gone (docs/art/sounds-game-
     .map((f) => [f, readFileSync(new URL(`./${f}`, import.meta.url), "utf8") as string] as const)
     .concat([["main.ts", readFileSync(new URL("../main.ts", import.meta.url), "utf8")]]);
 
-  it("every game starts on the war drum; CtF power-ups play the powder flare", () => {
-    const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8");
+  it("CtF power-ups play the powder flare", () => {
     const flintlock = readFileSync(new URL("./flintlock.ts", import.meta.url), "utf8");
-    expect(main).toMatch(/prevPhase === "starting"\) play\("start_drum"/);
     expect(flintlock).toMatch(/e\.k === "power"\) \{ play\("powder_flare"/);
-    for (const n of ["start_drum", "powder_flare", "magic", "flag_return", "heal", "anvil"]) {
+    for (const n of ["powder_flare", "magic", "flag_return", "heal", "anvil"]) {
       expect(loaded(n), n).toBe(true);
       expect(exists(n), n).toBe(true);
+    }
+  });
+
+  it("owner 2026-12-20: no game loads or plays the rejected wrench or start drum", () => {
+    for (const n of ["wrench", "start_drum"]) {
+      expect(loaded(n), n).toBe(false);
+      for (const [f, src] of gameSrc) expect(src, `${f} plays ${n}`).not.toMatch(new RegExp(`play\\("${n}"`));
     }
   });
 

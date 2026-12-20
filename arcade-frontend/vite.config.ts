@@ -92,5 +92,5 @@ export default defineConfig(({ command }) => ({
     },
   },
   // css: hud.css is processed (not blanked) so its tests can read it with ?raw
-  test: { environment: "node", include: ["src/**/*.test.ts"], setupFiles: ["src/perfScale.ts"], css: { include: [/hud\.css/] } },
+  test: { environment: "node", include: ["src/**/*.test.ts"], setupFiles: ["src/perfScale.ts", "src/simTests.ts"], css: { include: [/hud\.css/] } },
 }));

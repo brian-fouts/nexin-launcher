@@ -183,7 +183,12 @@ export function villageRows(v: Village, followers?: number, workers?: number): [
  * The first-match hints (HUD hint slot, never over the view): day 1 water, wood, a wall; at dusk torches; at night
  * the bell. Each shows until its goal is met or its phase is over; `null` = no hint now. Only for the humans.
  */
-export interface HintState { day: number; phase: string; v: Village; built: Record<string, number>; litTorches: number }
+export interface HintState {
+  day: number; phase: string; v: Village; built: Record<string, number>; litTorches: number;
+  // first 10 minutes H5-H8: the torches the village started with (H5 asks for one more), the planned ring's segments
+  // (static ring_n; H8 is skipped when unknown) and whether the dusk warning has begun (H8 shows until then)
+  torch0?: number; ringN?: number; dusk60?: boolean;
+}
 export function firstHint(h: HintState): string | null {
   const { day, phase, v, built } = h;
   if (day > 1 && phase !== "dusk" && phase !== "night") return null;
@@ -193,6 +198,13 @@ export function firstHint(h: HintState): string | null {
     if (v.stock.food < need) return `Day 1: pick berries (G by a bush) or hunt deer (T by a herd): ${v.stock.food}/${need} food for dawn`;
     if (v.stock.wood < 60 && !built.wall) return "Day 1: chop wood (G by the trees), then build walls (B)";
     if (!built.wall) return "Day 1: build a wall (B, then click near your hero)";
+    // first 10 minutes item 5: after the wall, one tip each (a built step is skipped), then the ring until dusk - 60
+    if (day > 1) return null;
+    if ((built.torch ?? 0) <= (h.torch0 ?? 0)) return "Light the night: build a torch at the wall (B, 4). Inside the light your archers see vampires";
+    if (!built.tower) return "A watchtower (B, 5) puts a soldier's bow 8 m up: 30 m range. Needs 10 stone (G at the quarry)";
+    if (!built.bell) return "An alarm bell (B, 6) calls everyone when a vampire is seen";
+    const k = (built.wall ?? 0) + (built.gate ?? 0);
+    if (h.ringN && k < h.ringN && !h.dusk60) return `Close the ring: ${k} of ${h.ringN} walls. Gaps let beasts in`;
     return null;
   }
   if (phase === "dusk") return h.litTorches < 10 ? "Dusk: torches keep the vampires off: build more (B, 4) and keep wood for them" : null;

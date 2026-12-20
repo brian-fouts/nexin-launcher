@@ -1,3 +1,5 @@
+import { trackLoads } from "./loadWatch";
+trackLoads(); // first: every download from here on counts toward "loaded" (loadWatch.ts)
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";

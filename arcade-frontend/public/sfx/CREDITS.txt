@@ -17,27 +17,22 @@ CC BY 3.0 (attribution required):
 headshot (Chonk Sticks HEADSHOT, step 7): the Tower Defense set's cannon1, CC0 1.0 (one of the CC0 sources above;
   see tower-defense-frontend/public/sfx/CREDITS.txt), copied as its own clip so no other Chonk sound shares it.
 
-Castle Squabble Harpy shriek (harpy_shriek, art step 11, 2026-12-14):
-  harpy_shriek: "Owl Screeches" by Yacob_l (Freesound), barn owl screeches recorded in Cardigan,
-    https://freesound.org/people/Yacob_l/sounds/397690/ - CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
-    One screech (52.33-52.99 s of the HQ preview) cut, high-passed at 350 Hz, low-passed at 9 kHz, pitched down
-    4 semitones (slowed to 0.79x), 3 ms fade-in, 0.25 s fade-out, mono 44.1 kHz, loudness-normalized to -16 LUFS.
+Castle Squabble Harpy shriek (harpy_shriek; pass B 2026-12-19, owner: replace anything high-pitched):
+  "Owl Screeches" by Yacob_l (Freesound), https://freesound.org/people/Yacob_l/sounds/397690/
+  "Large Wings Flapping - Foley" by tothrec2 (Freesound), https://freesound.org/people/tothrec2/sounds/596541/
+  both CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+  One screech (52.33-52.99 s of the HQ preview) high-passed at 100 Hz, low-passed at 1.8 kHz, pitched down
+  10 semitones, over the wing flaps (0.0-1.1 s, +10 dB); 0.35 s fade-out, mono 44.1 kHz, -16 LUFS.
 
-Soft, harmonic Skimmer Skirmish (sk2_*) and Ice Shenanigans (ice_*) sounds (tps feedback 2026-12-17, brief
+Soft, harmonic Ice Shenanigans (ice_*) sounds (tps feedback 2026-12-17, brief
 docs/art/arcade-sounds.md): recorded instrument notes from the Versilian Community Sample Library (VCSL) by
 Versilian Studios, https://github.com/sgossner/VCSL - CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
 No synthesized sound. Cut and mixed by arcade-frontend/tools/sfx/soft_set.py (recipes per clip in its CLIPS table;
 re-render: tools/sfx/run.sh build; measured by tools/sfx/check_soft.py). Edits on every file: onset trimmed, each
-note resampled to its scale note (Skimmer D minor pentatonic, Ice C major pentatonic), 20-300 ms fade-in,
+note resampled to its scale note (C major pentatonic), 20-300 ms fade-in,
 exponential decay, low-passed (1.2-3.5 kHz), layers mixed, faded out, mastered to -20 LUFS (peak <= -3 dBFS),
-mono 44.1 kHz mp3 96 kbps. Sources (VCSL folder / file):
-  sk2_laser1, sk2_laser2, sk2_laser3: Hand Chimes sus_A#3/C4/D4 (main note, gliding down a fourth) + sus_A4/G#4 (quiet upper voice)
-  sk2_toss: Marimba_hit_Outrigger_F3_soft (small upward scoop)
-  sk2_kill: Vibraphone Soft Vibes_soft_C3_v1, A2_v1 + Marimba G2_soft (falling D-A-F) + Pipe Organ Quiet Pedal D#2 (swell)
-  sk2_taken, sk2_return: Vibraphone Soft Vibes_soft_B3_v1 and D4_v1
-  sk2_portal: Vibraphone Bowed Vibes_bowed_E3 (rising sweep to A) + Ocean Drum
-  sk2_belt: Pipe Organ Quiet Pedal NT5_PedalQuiet_D#2
-  sk2_obelisk: Pipe Organ Quiet Pedal NT5_PedalQuiet_D#2 + A1 (slow bloom)
+mono 44.1 kHz mp3 96 kbps. The Skimmer Skirmish sk2_* notes from this set were replaced in pass B
+(Epidemic Sound, see the per-file credits). Sources (VCSL folder / file):
   ice_die: Ocean Drum OceanDrum_Sus_1 + Frame Drum HDrumL_HitMuted_v2_rr1 (snow fwump, low-passed 1.2 kHz) + Marimba F1_soft
   ice_revive: Hand Chimes sus_C4 then sus_G#4
   ice_checkpoint: Kalimba, Tanzania MBira3_pluck_Main_F4_k21 then G4_k22 (high-passed 400 Hz)
@@ -73,11 +68,11 @@ file: cut, 60 Hz high-pass, low-passed (1.8-3.6 kHz), mono 44.1 kHz, mastered to
   ff_fire_loop.mp3 (loop, 9.00 s): "Fire Crackle and Flames 002" by TheWoodlandNomad, https://freesound.org/people/TheWoodlandNomad/sounds/363092/ (from 11.00 s)
   ff_torch.mp3 (loop, 4.00 s): "fire crackling loop.wav" by soundofsong, https://freesound.org/people/soundofsong/sounds/650574/ (from 0.20 s)
   ff_chop.mp3 (0.55 s): "Axe chopping wood" by xkeril, https://freesound.org/people/xkeril/sounds/753925/ (from 1.70 s)
-  ff_stone.mp3 (0.45 s): "Pickaxe #2.wav" by abstraktgeneriert, https://freesound.org/people/abstraktgeneriert/sounds/233630/ (from 0.20 s)
+  (replaced in pass B, now Epidemic: see the per-file credits) ff_stone was: "Pickaxe #2.wav" by abstraktgeneriert, https://freesound.org/people/abstraktgeneriert/sounds/233630/ (from 0.20 s)
   ff_water.mp3 (0.60 s): "bucket_splash.mp3" by minian89, https://freesound.org/people/minian89/sounds/195955/ (from 0.00 s)
   ff_build.mp3 (0.75 s): "wood hammer, gavel, knock, pound, jury, court.mp3" by JohnsonBrandEditing, https://freesound.org/people/JohnsonBrandEditing/sounds/173941/ (from 0.10 s); "wood hammer, gavel, knock, pound, jury, court.mp3" by JohnsonBrandEditing, https://freesound.org/people/JohnsonBrandEditing/sounds/173941/ (from 1.00 s, placed at 0.33 s, -2 dB)
   ff_batter.mp3 (1.30 s): "door wood old heavy kick open good impact 1 with rattle 1 without.wav" by kyles, https://freesound.org/people/kyles/sounds/452609/ (from 0.00 s, pitched -2 semitones); "Wood Creak Single V10" by Rudmer_Rotteveel, https://freesound.org/people/Rudmer_Rotteveel/sounds/506665/ (from 0.00 s, placed at 0.25 s, -5 dB)
-  ff_wall_break.mp3 (2.40 s): "SFX_wood_cracking.wav" by EricsSoundschmiede, https://freesound.org/people/EricsSoundschmiede/sounds/669457/ (from 0.60 s)
+  (replaced in pass B, now Epidemic: see the per-file credits) ff_wall_break was: "SFX_wood_cracking.wav" by EricsSoundschmiede, https://freesound.org/people/EricsSoundschmiede/sounds/669457/ (from 0.60 s)
   ff_bear.mp3 (2.20 s): "Bear Angry Growl" by celldroid, https://freesound.org/people/celldroid/sounds/763026/ (from 2.50 s, pitched -1 semitones)
   ff_boar.mp3 (1.40 s): "Pig_Grunts_Snorts_Breathing_Hackney_City_Farm.wav" by tompallant, https://freesound.org/people/tompallant/sounds/257858/ (from 3.10 s, pitched -1.5 semitones)
   ff_wolf.mp3 (1.20 s): "Dog Growling Snarling Grumbling" by qubodup, https://freesound.org/people/qubodup/sounds/122183/ (from 6.60 s, pitched -2 semitones)
@@ -117,16 +112,25 @@ or speed change):
     New" (833dd209-f9e3-4f06-9ab6-f4f0fcc5b92b): its three impacts, split at the silences between them.
   chonk_revive.mp3: Epidemic Sound (subscription), "Magic, Angelic, Healing Spell, Buff, Positive, Cast 03" (9cbefa67-43a8-4f01-bbd5-d05d0c6932c6).
 
+Pass B (docs/art/sounds-game-start.md, 2026-12-19; owner: "replace pretty much anything that is high pitched"): the
+high, thin, ticking and single-note sounds were rebuilt from Epidemic Sound effects (owner's subscription), cut, layered,
+pitched down and filtered by hand (no synthesis), mono 96 kbps; each file's sources and edits are in its per-file line.
+The old CC0 sources named above for those files are no longer used.
+
 Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
 only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
   anvil.mp3: "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem (Freesound), CC0
-  beam.mp3: OpenGameArt "150 Combat Sound Effects" 02_combat_ranged/Laser Beam 4, CC0
+  beam.mp3: Epidemic Sound (subscription)
+    "Swooshes, Whoosh, Airy, Cloth, Movement 02" (e8991406-c5c6-4c43-8e79-db1dc451a94b): 0.00-1.50 s; mixed, -18 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   boom1.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_002, CC0
   boom2.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_000, CC0
   boom3.mp3: BigSoundBank #1023, CC0 (distant explosion)
-  bubbles.mp3: BigSoundBank #1074, CC0 (bubbles, mouth)
-  chips1.mp3: Kenney "Casino Audio" chips-stack-1, CC0
-  chips2.mp3: Kenney "Casino Audio" chips-stack-3, CC0
+  bubbles.mp3: Epidemic Sound (subscription)
+    "Fire, Ignite, Short, Heavy Blast 01" (99015104-345e-4e95-a451-10b9290ea11a): 0.00-0.80 s, high-passed at 160 Hz; "Magic, Poof, Puff Of Smoke, Vanish" (a5a3d70f-6d32-47b5-9de2-1283c35d29c0): 0.00-0.85 s, -12 dB; mixed, trimmed so the hit lands at the start, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  chips1.mp3: Epidemic Sound (subscription)
+    "Objects, Book, Books, Small Pile, Heavy, Down On Surface" (22466567-8dc5-4ca8-b822-c6063032f098): 0.00-0.70 s, pitched down 5 semitones; "Games, MIsc, Poker Chips, Stack, Big Chip In" (5d9a5b72-5b66-456b-83c1-3aa484477a8c): 5.60-5.75 s, pitched down 3 semitones, low-passed at 2500 Hz, low shelf +10 dB at 180 Hz; "Games, MIsc, Poker Chips, Stack, Big Chip In" (5d9a5b72-5b66-456b-83c1-3aa484477a8c): 5.74-6.00 s, pitched down 6 semitones, low-passed at 2500 Hz, -7 dB, from 0.11 s; mixed, levelled to -28 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  chips2.mp3: Epidemic Sound (subscription)
+    "Objects, Book, Books, Small Pile, Heavy, Down On Surface" (22466567-8dc5-4ca8-b822-c6063032f098): 0.00-0.70 s, pitched down 4 semitones; "Games, MIsc, Poker Chips, Stack, Big Chip In" (5d9a5b72-5b66-456b-83c1-3aa484477a8c): 5.60-5.75 s, pitched down 1 semitones, low-passed at 2500 Hz, low shelf +10 dB at 180 Hz; "Games, MIsc, Poker Chips, Stack, Big Chip In" (5d9a5b72-5b66-456b-83c1-3aa484477a8c): 5.74-6.00 s, pitched down 6 semitones, low-passed at 2500 Hz, -7 dB, from 0.11 s; mixed, levelled to -28 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   chonk_bounce1.mp3: Epidemic Sound (subscription)
   chonk_bounce2.mp3: Epidemic Sound (subscription)
   chonk_bounce3.mp3: Epidemic Sound (subscription)
@@ -134,12 +138,12 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   chonk_hooked.mp3: Epidemic Sound (subscription)
   chonk_revive.mp3: Epidemic Sound (subscription)
   chonk_throw.mp3: Epidemic Sound (subscription)
-  e_boing.mp3: BigSoundBank #2277, CC0 (harp cartoon boing)
-  e_cheer.mp3: BigSoundBank #0020, CC0 (applause, 300 people)
-  e_gasp.mp3: BigSoundBank #3534, CC0 (surprise exclamation)
-  e_kiss.mp3: BigSoundBank #2196, CC0 (kiss)
-  e_moneyrain.mp3: BigSoundBank #0193, CC0 (coins falling)
-  e_rimshot.mp3: BigSoundBank #0433, CC0 (drum fill for a joke)
+  e_boing.mp3: Epidemic Sound (subscription)
+    "Wood, Impact, Thump, Hit, Hollow 01" (9ece20d3-5634-4302-834c-ff7c05f7196c): 0.00-1.03 s; mixed, trimmed so the hit lands at the start, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  e_cheer.mp3: Epidemic Sound (subscription)
+    "Crowds, Sport, Football, Stadium, Good Reaction, Perspective 2" (8617d7f3-d581-4909-baa8-0b5b2dde8327): 0.00-2.40 s, low-passed at 4800 Hz, low shelf +16 dB at 200 Hz; mixed, trimmed so the hit lands at the start, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  e_moneyrain.mp3: Epidemic Sound (subscription)
+    "Drawers, Wood, Chest Of Drawers, Empty, Open, Inside" (c307e5d4-55ac-45c3-8c73-c22e2c1c87d7): 0.00-0.75 s; "Objects, Coin, Money, Coins, Handful, Tip Into Metal Tin" (ad336761-3085-42e0-b506-2fd838b713ba): 0.05-0.95 s, pitched down 4 semitones, low-passed at 2500 Hz, -5 dB, from 0.08 s; mixed, trimmed so the hit lands at the start, levelled to -27 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   e_trombone.mp3: "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0
   een_call.mp3: Epidemic Sound (subscription)
   een_catch.mp3: Epidemic Sound (subscription)
@@ -172,21 +176,22 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   ff_hiss.mp3: "cat hiss.wav" by patchytherat (Freesound), CC0
   ff_hit_body.mp3: "Punch" by danlucaz (Freesound), CC0
   ff_hurt.mp3: "Voice_AdultMale_PainGrunts_09.wav" by MrFossy (Freesound), CC0
-  ff_stone.mp3: "Pickaxe #2.wav" by abstraktgeneriert (Freesound), CC0
+  ff_stone.mp3: Epidemic Sound (subscription)
+    "Rocks, Impact, Stone Impacts On Rock Surface" (cbd867d4-5710-4421-86e8-9f547d07b76e): 5.40-5.85 s; mixed, -21 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   ff_swing.mp3: "Swinging staff whoosh (strong) 04.wav" by Nightflame (Freesound), CC0
   ff_torch.mp3: "fire crackling loop.wav" by soundofsong (Freesound), CC0
-  ff_wall_break.mp3: "SFX_wood_cracking.wav" by EricsSoundschmiede (Freesound), CC0
+  ff_wall_break.mp3: Epidemic Sound (subscription)
+    "Wood, Crash & Debris, Chunk, Throw Wood On Wood, Multiple Impacts" (09b26000-5630-45ab-a97a-02a2a9bf7ee6): 0.60-2.70 s; mixed, -21 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   ff_water.mp3: "bucket_splash.mp3" by minian89 (Freesound), CC0
   ff_wolf.mp3: "Dog Growling Snarling Grumbling" by qubodup (Freesound), CC0
   flag.mp3: BigSoundBank #1789 Flag #3 (https://bigsoundbank.com/flag-3-s1789.html), Joseph Sardin, CC0 (one shake of a nylon flag, cut by cut.py --arcade)
   flag_return.mp3: "big log on dirt throwing" by KrystianPawlowski and "13FMokroluskyT_plachta" by 13FPanska_Mokrolusky_Tomas (Freesound), both CC0
-  glass.mp3: BigSoundBank #0148, CC0 (glass burst)
   groan1.mp3: BigSoundBank #2111, CC0 (zombie growl)
   groan2.mp3: BigSoundBank #2112, CC0 (zombie growl)
-  harpy_shriek.mp3: Freesound 397690 "Owl Screeches" by Yacob_l, CC0 (barn owl, cut, pitched down)
-  headshot.mp3: "The Free Firearm Sound Library" (OpenGameArt) CD/H_21P, CC0 (copy of TD cannon1)
+  harpy_shriek.mp3: Freesound 397690 "Owl Screeches" by Yacob_l + Freesound 596541 "Large Wings Flapping - Foley" by tothrec2, CC0 (barn owl pitched well down over big wing flaps)
+  headshot.mp3: Epidemic Sound (subscription)
+    "Guns, Rifle, Heavy Sniper Rifle, Fire, Shoot, Singular Shots, Very Reverberant" (cd8343cb-1449-4234-8827-6691571bd9f4): 0.00-1.40 s, low shelf +7 dB at 150 Hz; mixed, -25 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   heal.mp3: "Swallow Gulp Sound" by haus.the.child (Freesound), CC0
-  ice1.mp3: BigSoundBank #2206, CC0 (cracking ice)
   ice_boost.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
   ice_checkpoint.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
   ice_die.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
@@ -202,24 +207,33 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   lowboom2.mp3: OpenGameArt "150 Combat Sound Effects" low_frequency_explosion_000, CC0
   magic.mp3: "S31-09 Flare whoosh" by craigsmith (Freesound), CC0
   powder_flare.mp3: BigSoundBank #1340, CC0 (gasoline fire catching; the Tower Defense whoomp)
-  ratchet.mp3: BigSoundBank #0795, CC0 (large ratchet)
+  ratchet.mp3: Epidemic Sound (subscription)
+    "Weapon, Sword, Axe, Heavy, Whoosh, Blade Impact 07" (618ad6e1-2367-4ce1-b0ac-a7126763bfd9): 0.14-0.87 s; mixed, levelled to -24 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   roar.mp3: BigSoundBank #0930, CC0 (blowtorch, loop)
-  sk2_belt.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_belt.mp3: Epidemic Sound (subscription)
+    "Scifi, Spaceship, Pass By 12" (dd8ec751-c485-4374-b587-9a018721e6f8): 0.55-2.20 s; mixed, trimmed so the hit lands at the start, levelled to -26 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   sk2_burst.mp3: Epidemic Sound (subscription)
     "Explosions, Designed, Rocket Launcher, Blast, Big, Heavy", Epidemic Sound track 3c6c1b29-bae6-40ee-a93b-b706106d84b8: one blast with its natural tail, 2.3 s from the onset, 0.7 s fade-out, -20 LUFS, mono 96 kbps (owner's grenade pick)
   sk2_capture.mp3: Epidemic Sound (subscription)
     "Magic, Shimmer, Spell, Cast, Debuff, Power Down, Twinkle, Glimmer, Negative 03", Epidemic Sound track 109e94c0-33f4-4b08-8183-989d528262b9: the first 2.0 s (of 4.2), 10 ms fade-in, 0.8 s fade-out, -20 LUFS, mono 96 kbps (owner's pick: flag captured, point scored)
   sk2_hit.mp3: Epidemic Sound (subscription)
     "Magic, Spell, Attack Miss", Epidemic Sound track 92f0b634-fe25-44f7-a146-583604fb1b1b: whole, 0.12 s fade-out, -20 LUFS, mono 96 kbps (owner's pick: a laser hits a ship; replaces sk2_hit1/2)
-  sk2_kill.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
-  sk2_laser1.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
-  sk2_laser2.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
-  sk2_laser3.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
-  sk2_obelisk.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_kill.mp3: Epidemic Sound (subscription)
+    "Lasers, Gun, Blaster, Laser, Boom x4" (b1f1972f-2777-4905-8b61-48a7973dbed3): 2.00-3.05 s; mixed, trimmed so the hit lands at the start, low-passed at 3539 Hz, -20 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  sk2_laser1.mp3: Epidemic Sound (subscription)
+    "Lasers, Gun, Games, Laser Gun 03" (906a15bf-325d-4199-aecf-9f461e6fd214): 0.00-0.60 s, pitched down 2 semitones; mixed, trimmed so the hit lands at the start, -20 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  sk2_laser2.mp3: Epidemic Sound (subscription)
+    "Lasers, Gun, Games, Laser Gun 04" (7cc4538b-065d-4cbf-bed4-c228d20c6600): 0.00-0.60 s, pitched down 4 semitones, low shelf +9 dB at 160 Hz; mixed, trimmed so the hit lands at the start, -20 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  sk2_laser3.mp3: Epidemic Sound (subscription)
+    "Lasers, Gun, Games, Laser Gun 03" (906a15bf-325d-4199-aecf-9f461e6fd214): 0.00-0.60 s, pitched down 5 semitones; mixed, trimmed so the hit lands at the start, -20 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  sk2_obelisk.mp3: Epidemic Sound (subscription)
+    "Designed, Impact, Hit, Deep, Rattle, Energy Field, Futuristic, Variations" (be712062-4544-4a23-9134-30a30280ebfb): 0.00-1.00 s; mixed, trimmed so the hit lands at the start, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   sk2_pen.mp3: Epidemic Sound (subscription)
     "Magic, Spell, Cast, Lingering Spell Appear, Eerie", Epidemic Sound track a3bf6a6e-9288-4dde-a5d7-67c86867b87d: the first 1.8 s (of 5.1), 20 ms fade-in, 0.7 s fade-out, -20 LUFS, mono 96 kbps (owner's pick: respawn)
-  sk2_portal.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
-  sk2_return.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
+  sk2_portal.mp3: Epidemic Sound (subscription)
+    "Lasers, Gun, Blaster, Laser, Deep Drone" (41747735-f068-4f29-8080-0da54877b32a): 4.25-5.60 s, pitched down 2 semitones, low-passed at 3000 Hz; "Swooshes, Whoosh, Rocket, Launch, Pass By, Fast 01" (dc84e7d0-243e-45bc-956d-ad456a7f2d5f): 3.10-4.45 s, -2 dB; mixed, -20 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  sk2_return.mp3: Epidemic Sound (subscription)
+    "Scifi, Machine, Power Down, Object" (e9608a98-6ae2-4dc3-a5b1-904d0b642599): 0.00-1.47 s; mixed, trimmed so the hit lands at the start, low-passed at 8305 Hz, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   sk2_ric1.mp3: Epidemic Sound (subscription)
     "Lasers, Gun, Laser Gun", Epidemic Sound track c2611287-fffe-4b5f-adbe-1854eb31ed36: shot 1 of 2 (0.0-1.1 s), 0.35 s fade-out, -20 LUFS, mono 96 kbps (owner's bouncy laser pick)
   sk2_ric2.mp3: Epidemic Sound (subscription)
@@ -228,19 +242,26 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
     "Cartoon, Swish, Missile Launch", Epidemic Sound track e6b087dd-809d-4b57-9a7e-6835414c920b: from the onset, 0.35 s fade-out, -20 LUFS, mono 96 kbps (owner's missile pick)
   sk2_seeker_hit.mp3: Epidemic Sound (subscription)
     "Explosions, Real, Small, Short 02", Epidemic Sound track 1c806f87-0921-46dc-bf07-3ad080c8c86d: whole, with its natural tail, 0.4 s fade-out, -20 LUFS, mono 96 kbps (owner's missile impact pick)
-  sk2_taken.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
-  sk2_toss.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
-  slime1.mp3: OpenGameArt "150 Combat Sound Effects" slime_000, CC0
-  splash1.mp3: BigSoundBank #1529, CC0 (stone into pond)
-  splash2.mp3: BigSoundBank #1531, CC0 (stone into pond)
+  sk2_taken.mp3: Epidemic Sound (subscription)
+    "Scifi, Misc, Power Up Short" (5c660ca7-d23a-4978-9403-a8e410f23873): 0.29-1.90 s, low shelf +14 dB at 200 Hz; mixed, trimmed so the hit lands at the start, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  sk2_toss.mp3: Epidemic Sound (subscription)
+    "Scifi, Weapon, Grenade" (b74edc11-5e54-4f19-85d8-c6df134fe271): 0.00-1.50 s; mixed, trimmed so the hit lands at the start, low-passed at 5372 Hz, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  slime1.mp3: Epidemic Sound (subscription)
+    "Cartoon, Splat, Squelch, Sloppy" (2e6bf127-032a-40b5-9722-0d912514189b): 0.10-0.90 s, pitched down 7 semitones, low-passed at 1800 Hz, low shelf +12 dB at 150 Hz; mixed, trimmed so the hit lands at the start, the earlier low body kept under it, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  splash1.mp3: Epidemic Sound (subscription)
+    "Water, Splash, Deep, Splosh, Lake" (57b935c7-5a60-43cd-882e-b5afd4849f0d): 0.00-1.10 s; mixed, -22 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  splash2.mp3: Epidemic Sound (subscription)
+    "Water, Splash, Bodyfall, Dive, Big" (b57e79af-da9d-4378-9b49-b0ef41213cd8): 0.15-1.30 s, pitched down 3 semitones, low-passed at 2500 Hz, low shelf +22 dB at 180 Hz; mixed, trimmed so the hit lands at the start, the earlier low body kept under it, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   start_drum.mp3: "DavulCinematicFX8" by Panotsi (Freesound) and VCSL Bass Drum 1 (Versilian Studios), both CC0
   teleport.mp3: Epidemic Sound (subscription)
     "Magic, Shimmer, Spell, Cast, Debuff, Power Down, Negative 10", Epidemic Sound track 088171b3-b3fc-4ee7-9e65-53c6a474a7a9: the first 1.1 s (of 3.7), 10 ms fade-in, 0.45 s fade-out, -18 LUFS, mono 96 kbps (owner's pick, Polar Pickup and Shroom World)
   thud1.mp3: BigSoundBank #2452, CC0 (body fall)
   thud2.mp3: OpenGameArt "150 Combat Sound Effects" impact_punch_heavy_000, CC0
-  turn.mp3: BigSoundBank #1867, CC0 (one music-box note, C)
+  turn.mp3: Epidemic Sound (subscription)
+    "Objects, Furniture, Impact, Wood Table, Desk, Hit, Items On Top Rattle 03" (6443125f-c99b-4a1a-b7bb-ed9845e530ac): 0.00-0.80 s; "Fight, Impact, Head Slam Against Table, Heavy" (bcbe8d6c-22b2-4903-a77d-c13a8171a38d): 0.00-0.76 s, -6 dB; mixed, trimmed so the hit lands at the start, low-passed at 5316 Hz, levelled to -24 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   turret.mp3: BigSoundBank #2853 Rifle: Shot #1 (https://bigsoundbank.com/rifle-shot-1-s2853.html), Joseph Sardin, CC0 (one shot, echo trimmed, cut by cut.py --arcade)
   whoosh1.mp3: BigSoundBank #1796, CC0 (rope whoosh)
   whoosh2.mp3: BigSoundBank #1801, CC0 (metal tube whoosh)
   whoosh3.mp3: BigSoundBank #0573, CC0 (sword/arrow whoosh)
-  wrench.mp3: BigSoundBank #0964, CC0 (impact wrench)
+  wrench.mp3: Epidemic Sound (subscription)
+    "Tools, Hand, Hammer, Hit Wood, Fixed Beam 01" (17b96f25-b39b-4f29-adfe-9ea63da6d6b5): 3.15-3.95 s; mixed, -23 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)

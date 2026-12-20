@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { PROP_MIN_M, PropCut, cutAttribute, cutawayMaterial, cylOfBox } from './fangCutaway'
+import { PROP_MIN_M, ROCK_MIN_M, PropCut, cutAttribute, cutawayMaterial, cylOfBox } from './fangCutaway'
 import kindsData from '../games/fangSceneryKinds.json'
 import { foliageMaterial, triplanarMaterial, type TexCache } from './fangMaterials'
 import { fernClump, rand, rockGeometry, roughBox } from './fangLand'
@@ -30,6 +30,8 @@ export type SceneryKind = {
   walk: boolean; sight_over: number | null; shade_over: number | null; tris: number
 }
 export const SCENERY_KINDS = (kindsData as any).kinds as Record<string, SceneryKind>
+/** The scenery that is rock: cut over your own unit at any height (art 17 step B). */
+export const ROCK_KINDS = new Set(['boulder', 'rocks_small', 'outcrop'])
 export type SceneryMat = 'bark' | 'planks' | 'rock' | 'crypt' | 'cards'
 export const SCENERY_MATS: SceneryMat[] = ['bark', 'planks', 'rock', 'crypt', 'cards']
 /** Props that lie along the ground follow the slope fully; upright ones lean at most this toward it (brief 13.3). */
@@ -431,7 +433,7 @@ export function buildScenery(rows: SceneryRow[], ground: (x: number, y: number) 
   const cache = new Map<string, Partial<Record<SceneryMat, THREE.BufferGeometry>>>()
   const per: Record<SceneryMat, THREE.BufferGeometry[]> = { bark: [], planks: [], rock: [], crypt: [], cards: [] }
   // the tall rows' vertex spans per material, so `cut` fades each one whole (art 13.10)
-  const tall: { box: THREE.Box3; spans: [SceneryMat, number, number][] }[] = []
+  const tall: { box: THREE.Box3; spans: [SceneryMat, number, number][]; min: number }[] = []
   const at: Record<SceneryMat, number> = { bark: 0, planks: 0, rock: 0, crypt: 0, cards: 0 }
   const casters: THREE.BufferGeometry[] = []
   const m = new THREE.Matrix4()
@@ -443,7 +445,8 @@ export function buildScenery(rows: SceneryRow[], ground: (x: number, y: number) 
     let parts = cache.get(key)
     if (!parts) { parts = sceneryParts(kind, v, slot + 1); cache.set(key, parts) }
     sceneryMatrix(row, ground, m)
-    const t = cut && height(row) > PROP_MIN_M ? { box: new THREE.Box3(), spans: [] as [SceneryMat, number, number][] } : null
+    const min = ROCK_KINDS.has(kind) ? ROCK_MIN_M : PROP_MIN_M // rocks at any height (art 17 step B)
+    const t = cut && height(row) > min ? { box: new THREE.Box3(), spans: [] as [SceneryMat, number, number][], min } : null
     for (const mat of SCENERY_MATS) {
       const g = parts[mat]
       if (!g) continue
@@ -482,7 +485,7 @@ export function buildScenery(rows: SceneryRow[], ground: (x: number, y: number) 
   if (cut) {
     const byMat = new Map(meshes.map((x) => [x.name.slice('scenery-'.length) as SceneryMat, x.geometry.getAttribute('aCut') as THREE.BufferAttribute]))
     for (const t of tall) {
-      cut.add(cylOfBox(t.box), t.spans.map(([mat, start, count]) => ({ a: byMat.get(mat)!, start, count })))
+      cut.add(cylOfBox(t.box), t.spans.map(([mat, start, count]) => ({ a: byMat.get(mat)!, start, count })), t.min)
     }
   }
   if (casters.length) {

@@ -16,7 +16,8 @@ function build(kind: NestKind, game: boolean) {
   }, () => 0.5, game);
   return { meshes, shape };
 }
-const solid = (ms: THREE.Mesh[]) => ms.filter((m) => (m.material as THREE.Material).side !== THREE.BackSide);
+// floors (fangLand.drape: flat on the ground, nothing to bump into) and the dark inner shells are not solid
+const solid = (ms: THREE.Mesh[]) => ms.filter((m) => (m.material as THREE.Material).side !== THREE.BackSide && m.geometry.userData.drape === undefined);
 
 describe("nest pieces in the game (art 6.5)", () => {
   for (const kind of ["hollow", "crypt", "deepwood"] as const) {
@@ -85,11 +86,13 @@ describe("nest pieces in the game (art 6.5)", () => {
     let lipZ = 0, lipY = 0; // the capstone's front edge: the most southern z with rock overhead in the middle
     for (let z = 2; z > -1; z -= 0.05) { rc.set(new THREE.Vector3(0, 0.06, z), new THREE.Vector3(0, 1, 0)); const h = rc.intersectObjects(ss)[0]; if (h) { lipZ = z; lipY = h.point.y; break; } }
     expect(lipY).toBeGreaterThanOrEqual(1.6);
-    const floor = meshes.find((m) => m.geometry.type === "ShapeGeometry")!;
-    floor.geometry.computeBoundingBox();
-    const b = floor.geometry.boundingBox!;
-    expect(b.max.z).toBeGreaterThan(lipZ - 0.5); // runs out to under the lip
-    expect(b.max.z).toBeLessThan(lipZ + 0.1); // never out on the meadow in front
-    expect(b.max.y).toBeLessThan(0.05);
+    const floor = meshes.find((m) => m.geometry.userData.drape !== undefined)!; // the lit floor (section 18: soft-edged)
+    const pos = floor.geometry.attributes.position as THREE.BufferAttribute, col = floor.geometry.attributes.color as THREE.BufferAttribute;
+    let solidZ = -Infinity, anyZ = -Infinity, topY = -Infinity;
+    for (let i = 0; i < pos.count; i++) { anyZ = Math.max(anyZ, pos.getZ(i)); topY = Math.max(topY, pos.getY(i)); if (col.getW(i) === 1) solidZ = Math.max(solidZ, pos.getZ(i)); }
+    expect(solidZ).toBeGreaterThan(lipZ - 0.5); // runs out to under the lip
+    expect(solidZ).toBeLessThan(lipZ + 0.35); // its ragged edge, not out on the meadow in front
+    expect(anyZ).toBeLessThan(lipZ + 1.1); // the soft skirt thins out within a metre
+    expect(topY).toBeLessThan(0.05);
   });
 });

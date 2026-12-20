@@ -123,7 +123,17 @@ check "test-sims.sh runs only the sim set" 1 "$(grep -c -- '-q -m sim' "$DIR/tes
 check "build: frame budgets scaled for the Pis" 1 "$(grep -c '^export NEXIN_PERF_SCALE=4' "$DIR/ci/build.sh")"
 check "test-frontend passes NEXIN_PERF_SCALE into the test container" 1 "$(grep -c -- '-e NEXIN_PERF_SCALE=' "$DIR/test-frontend.sh")"
 for fe in arcade-frontend matchmaker-frontend; do
-  check "$fe: vitest loads src/perfScale.ts" 1 "$(grep -c 'setupFiles: \[.src/perfScale.ts.\]' "$DIR/../$fe/vite.config.ts")"
+  check "$fe: vitest loads src/perfScale.ts" 1 "$(grep -c 'setupFiles: .*src/perfScale.ts' "$DIR/../$fe/vite.config.ts")"
+done
+
+check "arcade-frontend image: no second typecheck (the tests ran tsc -b)" 0 "$(grep '^RUN' "$DIR/../arcade-frontend/Dockerfile" | grep -c 'npm run build\|tsc')"
+check "test-frontend typechecks before vitest" 1 "$(grep -c 'npx tsc -b && npx vitest run' "$DIR/test-frontend.sh")"
+
+check "build: CI skips the heavy frontend tests (NEXIN_TESTS=fast)" 1 "$(grep -c '^export NEXIN_TESTS=fast' "$DIR/ci/build.sh")"
+check "test-frontend passes NEXIN_TESTS into the test container" 1 "$(grep -c -- '-e NEXIN_TESTS=' "$DIR/test-frontend.sh")"
+check "test-sims.sh runs a frontend's heavy tests only" 1 "$(grep -c 'NEXIN_TESTS=sims NEXIN_TEST_NO_BUILD=1 exec' "$DIR/test-sims.sh")"
+for fe in arcade-frontend matchmaker-frontend; do
+  check "$fe: vitest loads src/simTests.ts" 1 "$(grep -c 'src/simTests.ts' "$DIR/../$fe/vite.config.ts")"
 done
 
 # --- the setup config
@@ -173,7 +183,7 @@ check "runner: job pods ask for little CPU, so the deploy never waits behind bui
 check "runner: job pods reach their Pi's build engine" '"unix:///var/lib/nexin-build/run/docker.sock" "/var/lib/nexin-build"' \
   "$(jq '.agent.resourceClasses[].spec.containers[0].env[] | select(.name == "DOCKER_HOST") | .value' <<< "$vals") $(jq '.agent.resourceClasses[].spec.volumes[0].hostPath.path' <<< "$vals")"
 BD=$(jq -c '.[] | select(.kind == "DaemonSet" and .metadata.name == "build-docker")' "$T/k.json")
-check "build engine: one per Pi, capped so live games keep a core and their memory" '{"workload-type":"pi"} {"cpu":"3","memory":"5Gi"}' \
+check "build engine: one per Pi, capped so live games keep a core and their memory" '{"workload-type":"pi"} {"cpu":"2","memory":"5Gi"}' \
   "$(jq -c .spec.template.spec.nodeSelector <<< "$BD") $(jq -c .spec.template.spec.containers[0].resources.limits <<< "$BD")"
 check "build engine: socket and data on the shared host path" 1 \
   "$(jq -r '.spec.template.spec.containers[0].args[0]' <<< "$BD" | tr '\n' ' ' | grep -c 'host=unix:///var/lib/nexin-build/run/docker.sock --data-root=/var/lib/nexin-build/docker')"

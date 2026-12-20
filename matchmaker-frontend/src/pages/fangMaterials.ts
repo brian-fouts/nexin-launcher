@@ -128,12 +128,15 @@ export interface GroundPools {
   gPointScale: { value: number }
   gPoolFirm: { value: number } // 0 the human view's soft pool, 1 the night vision's firm edge (poolBrightnessFirm)
   gPoolWhite: { value: number } // share of white in the tint (keeps the lit meadow's saturation <= 0.50)
+  /** The nest lift (cave roofs, art 16): xz the nest's centre (scene), z the radius, w the strength 0..1 (0 off) */
+  gLift: { value: THREE.Vector4 }
 }
 export function makePools(): GroundPools {
   return {
     gPoolPos: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     gPoolK: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector2(0, 0)) },
     gPoolTime: { value: 0 }, gPoolScale: { value: 0 }, gPointScale: { value: 1 }, gPoolFirm: { value: 0 }, gPoolWhite: { value: POOL_WHITE },
+    gLift: { value: new THREE.Vector4(0, 0, 0, 0) },
   }
 }
 const glv = (css: string) => { const c = new THREE.Color(css), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return `(vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)}) / ${l.toFixed(5)})` }
@@ -141,6 +144,13 @@ const f2 = (v: number) => v.toFixed(3)
 /** GLSL: the uniforms and fangPoolLight(world position) -> linear irradiance; the same maths as the TS above. */
 export const POOL_GLSL = `uniform vec4 gPoolPos[${GROUND_POOLS}]; uniform vec2 gPoolK[${GROUND_POOLS}];
 uniform float gPoolTime, gPoolScale, gPointScale, gPoolFirm, gPoolWhite;
+uniform vec4 gLift;
+// the nest lift (art 16): how much of the sun's / moon's shadow is lifted at wp: gLift.w inside the nest, easing to 0
+// over its outer 40 % (soft edges, no hard line), 0 when no roof is cut
+float fangLiftAt(vec3 wp) {
+  if (gLift.w <= 0.0) return 0.0;
+  return gLift.w * (1.0 - smoothstep(gLift.z * 0.6, gLift.z, length(wp.xz - gLift.xy)));
+}
 vec3 fangPoolLight(vec3 wp) {
   float best = 0.0, bx = 0.0;
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
@@ -163,11 +173,18 @@ vec3 fangPoolLight(vec3 wp) {
   return gPoolScale * (best * best * best * best + 0.4 * best) / 1.4 * col; // poolLight
 }
 `
-/** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light. */
+/** The directional light's shadow in three's lights chunk, lifted toward 1 by `fangLiftK` (cave roofs, art 16: inside
+ *  a nest whose roof is cut, the floor, walls and your hero read, moonlit at night). Exported for its test. */
+export function liftDirShadow(chunk: string): string {
+  return chunk.replace(/(directionalLightShadow = directionalLightShadows\[ i \];[\s\S]*?directLight\.color \*= \( directLight\.visible && receiveShadow \) \? )(getShadow\([\s\S]*?\))( : 1\.0;)/,
+    '$1mix( $2, 1.0, fangLiftK )$3')
+}
+/** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light;
+ *  the directional shadow lifted inside a cut nest (gLift). */
 function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string) {
   Object.assign(shader.uniforms, pools)
   shader.fragmentShader = POOL_GLSL + shader.fragmentShader
-    .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+    .replace('#include <lights_fragment_begin>', `float fangLiftK = fangLiftAt(${wp});\n` + liftDirShadow(THREE.ShaderChunk.lights_fragment_begin).replace(
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
       'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color *= gPointScale;'))
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -272,7 +289,7 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
  * World-space triplanar photo texture (rocks, crypt stone, quarry faces): `metres` per repeat; `tint` multiplies the
  * albedo; `topMoss` > 0 blends the meadow set onto upward faces (moss and grass on top of stones).
  */
-export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metres: number, opts: { tint?: string; roughness?: number; topMoss?: number; key?: string } = {}): THREE.MeshStandardMaterial {
+export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metres: number, opts: { tint?: string; roughness?: number; topMoss?: number; key?: string; stones?: boolean; litter?: number } = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: opts.roughness ?? 0.9, metalness: 0, color: opts.tint ?? '#ffffff' })
   const u = { tD: { value: tex.get(diff) }, tN: { value: tex.get(nor, false) }, tM: { value: tex.get('forest_diff.jpg') }, tScale: { value: 1 / metres }, tMoss: { value: opts.topMoss ?? 0 } }
   m.onBeforeCompile = (shader) => {
@@ -286,7 +303,7 @@ export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metr
   vec3 alb = texture2D(tD, ux).rgb * bw.x + texture2D(tD, uy).rgb * bw.y + texture2D(tD, uz).rgb * bw.z;
   float moss = tMoss * smoothstep(0.55, 0.85, Nw.y) * smoothstep(0.3, 0.6, fangNoise(vFangWp.xz * 0.9));
   alb = mix(alb, texture2D(tM, vFangWp.xz * 0.5).rgb * vec3(0.75, 0.9, 0.6), moss);
-  alb *= 0.88 + 0.24 * fangNoise(vFangWp.xz * 0.21 + vFangWp.y * 0.13);
+  alb *= 0.88 + 0.24 * fangNoise(vFangWp.xz * 0.21 + vFangWp.y * 0.13);${opts.stones ? STONES_GLSL : ''}${opts.litter ? LITTER_GLSL(opts.litter) : ''}
   diffuseColor.rgb *= alb;`)
       .replace('#include <normal_fragment_maps>', `
   vec3 nx = texture2D(tN, ux).xyz * 2.0 - 1.0, ny = texture2D(tN, uy).xyz * 2.0 - 1.0, nz = texture2D(tN, uz).xyz * 2.0 - 1.0;
@@ -294,9 +311,26 @@ export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metr
   vec3 nW = normalize(Nw + vec3(0.0, nx.y, nx.x) * bw.x + vec3(ny.x, 0.0, ny.y) * bw.y + vec3(nz.x, nz.y, 0.0) * bw.z);
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);`)
   }
-  m.customProgramCacheKey = () => 'fang-tri-' + (opts.key ?? diff)
+  m.customProgramCacheKey = () => 'fang-tri-' + (opts.key ?? diff) + (opts.stones ? '-stones' : '') + (opts.litter ? '-litter' : '')
   return m
 }
+/** The root mound's leaf litter (section 19): where the vertex colour is under ~0.85 (the mound; the plate is white),
+ *  the forest floor's own photo at the ground's scale (GROUND_METRES.forest) covers the up-facing earth in patches, so
+ *  the bank is the forest floor heaved up, not a different, paler earth; the vertex colour then darkens it to tone. */
+export const LITTER_GLSL = (k: number) => `
+#ifdef USE_COLOR
+  { float onMound = smoothstep(0.9, 0.8, vColor.r);
+    float lit = ${k.toFixed(2)} * onMound * smoothstep(0.25, 0.7, Nw.y + 0.35 * (fangNoise(vFangWp.xz * 1.4 + 11.0) - 0.5));
+    alb = mix(alb, texture2D(tM, vFangWp.xz / ${GROUND_METRES.forest.toFixed(2)}).rgb, lit); }
+#endif`
+/** A cave floor's stone variation (section 18 wish a): the same rock photo turned and scaled again under a patch
+ *  mask (no one tiling repeat), stones lighter and darker on a ~1 m scale, a slight warm / cool shift between them. */
+export const STONES_GLSL = `
+  { vec2 sw = vFangWp.xz;
+    vec3 alt = texture2D(tD, mat2(0.8, -0.6, 0.6, 0.8) * uy * 1.7 + 0.37).rgb;
+    alb = mix(alb, alt, smoothstep(0.4, 0.7, fangNoise(sw * 0.45 + 3.0)));
+    alb *= 0.8 + 0.34 * fangNoise(sw * 1.1 + 5.0);
+    alb *= mix(vec3(1.04, 1.0, 0.94), vec3(0.95, 0.99, 1.05), fangNoise(sw * 0.7 + 9.0)); }`
 
 /** UV-mapped photo material (bark, planks): repeats come from the geometry's UVs, which are in texture repeats. */
 export function photoMaterial(tex: TexCache, diff: string, nor: string | null, opts: { tint?: string; roughness?: number; vertexColors?: boolean } = {}): THREE.MeshStandardMaterial {

@@ -19,6 +19,7 @@ from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
 from .fang_sunrules import REVEAL_RANGE, SunRules
+from .fang_teach import Teach
 from .fang_vampire import VampireCore
 from .fang_village import Building, Village
 from .perception import Perception
@@ -195,6 +196,7 @@ class Unit:
         self.wing_state, self.wing_end = 0, 0.0
         self.guard_t = 0.0
         self.wing_kills = self.parried = 0
+        self.slide = 1  # audit 2026-12-20 #9: the side a blocked WASD step last slid to (+1 left, -1 right)
 
     def code(self):
         """The view's kind code (row[1]): creatures by species (7-9), soldiers by weapon (N17: 6 bow, 10 sword, 11 axe,
@@ -213,7 +215,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
+class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -283,6 +285,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
         self._plans_init()  # step 9 round 1 (fang_botplan)
+        self._teach_init()  # first 10 minutes brief (fang_teach): night-1 cues, the coach
 
     # ------------------------------------------------------------ players (room.py: seat / add_bot(team) / add_player)
     def add_player(self, pid, name):
@@ -564,6 +567,8 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
             self.vampire_step(dt)
         spent = self.shade.spent
         self._sight()
+        if self.started:
+            self.teach_tick()  # first 10 minutes item 2: player vampires' light exposure, the torchlight telegraph
         self.perceive()  # step 7: one slice of the players' eyes, towers, reports, notices (K1/K4/K5, CL6)
         t0 = time.perf_counter()
         self._sun_units(dt)  # SH5 look-ahead / retreat / grace, burn seconds (fang_sunrules)
@@ -586,20 +591,48 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         if self.posts:
             nx, ny = self._round_posts(u.x, u.y, nx, ny)
         if self.nav.rocks:
-            nx, ny = self._round_rocks(u.x, u.y, nx, ny)
+            nx, ny = self._round_rocks(u.x, u.y, nx, ny, u.slide if u.pid is not None and u.pid not in self.bots else 0)
         s = u.side
         young = self.young(u)  # SH5: a young vampire's step into the sun is refused like a wall
         free = self._free_nav if u.kind == CREATURE else self._free
+        player = u.pid is not None and u.pid not in self.bots  # #9: a player's own WASD (bots and AI keep their moves)
         if free(nx, ny, s) and (not young or self.step_ok(u, nx, ny)):
             u.x, u.y = nx, ny
-        elif free(nx, u.y, s) and (not young or self.step_ok(u, nx, u.y)):
-            u.x = nx
-        elif free(u.x, ny, s) and (not young or self.step_ok(u, u.x, ny)):
+        elif (nx != u.x or not player) and free(nx, u.y, s) and (not young or self.step_ok(u, nx, u.y)):
+            u.x = nx  # (a player's axis try must move: a straight key's other axis is no step, so the slide below runs)
+        elif (ny != u.y or not player) and free(u.x, ny, s) and (not young or self.step_ok(u, u.x, ny)):
             u.y = ny
+        elif player and not (young and free(nx, ny, s)) and self._slide(u, v, free, s, young):  # the sun's edge: no slide
+            pass  # audit 2026-12-20 #9: WASD into a corner, a trunk or a rock seam slides along it
         else:
             u.goal = None  # blocked: a wanderer picks a new goal
             if carrying:
                 u.state = 0  # stuck in place: idle, not a carry walk
+
+    SLIDE_REACH = (0.3, 0.6, 0.9, 1.2)  # audit 2026-12-20 #9: how far aside (m) a blocked WASD step looks for a way past
+
+    def _slide(self, u, v, free, s, young) -> bool:
+        """A player's WASD step blocked straight on, that neither the rock rounding nor the axis tries could move (a
+        straight key into a trunk's or a corner's face, a stair-stepped edge): if the way ahead is open from a spot up
+        to 1.2 m aside, the walker steps sideways toward it (the nearer side; on a tie the side it slid to last, so it
+        never flips a tick). Pressing flat into a straight wall finds no open way within reach and stays put, as it
+        should; so does a notch with rock on both sides."""
+        n = math.hypot(u.mx, u.my) or 1.0
+        fx, fy = u.mx / n, u.my / n
+        for reach in self.SLIDE_REACH:
+            for sg in (u.slide, -u.slide):
+                px, py = -fy * sg, fx * sg  # sg +1: to the left of the heading
+                ax, ay = u.x + px * reach, u.y + py * reach
+                if not free(ax, ay, s) or not free(ax + fx * v, ay + fy * v, s) or (young and not self.step_ok(u, ax, ay)):
+                    continue
+                d = min(v, reach)
+                nx, ny = u.x + px * d, u.y + py * d
+                if self.nav.rocks and self.nav.in_rock(nx, ny) is not None:
+                    continue
+                if free(nx, ny, s) and (not young or self.step_ok(u, nx, ny)):
+                    u.x, u.y, u.slide = nx, ny, sg
+                    return True
+        return False
 
     def on_phase(self, was, now):
         """Torches at dusk, upkeep at dawn (fang_village); a starving vampire dies at dawn, a bot-run village goes in
@@ -641,9 +674,13 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                 nx, ny = px + dx / d * TORCH_POST_R, py + dy / d * TORCH_POST_R
         return nx, ny
 
-    def _round_rocks(self, x, y, nx, ny):
+    ROUND_HEAD_ON = 0.2  # a tangent under this share of the step counts as head-on (as the torch posts)
+    ROUND_EASE = 0.5  # audit 2026-12-20 #9: a player pressing head-on eases round the rock at this share of the step
+
+    def _round_rocks(self, x, y, nx, ny, side=0):
         """A step that would end inside a boulder's walk ellipse keeps only its part along the rock (live 6a: WASD
-        slides round a round rock instead of wedging); straight at it, the walker stops at its surface."""
+        slides round a round rock instead of wedging). Straight at it: an AI walker stops at its surface; a player
+        (`side` +1 / -1, the side it last slid to) eases round it at half the step (audit 2026-12-20 #9)."""
         r = self.nav.in_rock(nx, ny)
         if r is None:
             return nx, ny
@@ -654,6 +691,9 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         mx, my = nx - x, ny - y
         inward = mx * gx + my * gy
         tx, ty = (mx - inward * gx, my - inward * gy) if inward < 0 else (mx, my)
+        step = math.hypot(mx, my)
+        if side and math.hypot(tx, ty) < self.ROUND_HEAD_ON * step:
+            tx, ty = -gy * side * step * self.ROUND_EASE, gx * side * step * self.ROUND_EASE
         nx, ny = x + tx, y + ty
         q = math.hypot((nx - ex) / rx, (ny - ey) / ry)
         if q < 1.0:  # still inside (the surface curves): back out along the radius onto it
@@ -1123,7 +1163,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
             if me.kind == VAMPIRE:  # own vampire only (CL4, SH7): the HUD's status slot reads these server values
                 revealed = any(me.uid in r for r in self.private.values())
                 out["me"]["hidden"] = me.alive and me.light < T_DETECT and not revealed  # art 1.4b draws it darker
-                out["me"]["seen_by"] = "touch" if revealed else None  # a reveal to one character (touch / attack)
+                out["me"]["seen_by"] = self.seen_by(me)  # item 2: "light" (lit and detected), "touch" (a reveal), None
                 out["me"]["shade"] = None if self.night() else not self.sunlit(me)  # the burn's own test (night: None)
                 out["me"]["light"] = round(me.light, 2)
                 out["me"]["level"] = me.level
@@ -1193,7 +1233,9 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                 "kinds": list(fang_village.KINDS), "cost": fang_village.COST, "upgrade": fang_village.UPGRADE,
                 "arms": {k: w["cost"] for k, w in fang_village.WEAPONS.items()},  # N17: the Arm row's prices
                 "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
-                "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {})}  # N15: wing tiles shown
+                "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {}),  # N15: wing tiles shown
+                # first 10 minutes H8: the planned ring's segments (walls + gate), the "<k> of <n> walls" tip
+                **({"ring_n": len(self.bot_ring()["items"])} if self.started else {})}
 
 
 MAP_HASH = fang_maps.map_hash(fang_maps.MAPS[fang_maps.DEFAULT_MAP])

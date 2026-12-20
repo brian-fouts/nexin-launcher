@@ -14,10 +14,12 @@
 // cover body lies still where the clip's contact frame puts it (owner 2026-12-19).
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { drainAt, drainBody, neckStain, sinkAt, type DrainU } from './fangBodies'
+import { drainAt, drainBody, drainedMaterial, neckStain, sinkAt, type DrainU } from './fangBodies'
 import { RELEASE_S, type VictimSpec } from './menagerieLogic'
 import { clearShift, GRAB, heldAt, VictimShow } from './menagerieVictimLogic'
 import { smooth, type XZ } from './menagerieRootPin'
+import { FIT_MAX_CORE, fitDragPose, fitFromBake, type DragFit, type FitBake } from './menagerieDragFit'
+import FITS from './menagerieDragFit.json'
 import { DRAG, dragPose, dragQuat, easeAngle, handAnchor as gripAt, handBones, solvePitch, stepLift, yawOfDir, type DragPose, type Hands } from './fangDragMath'
 
 /** What VictimRig.load reads models with (GLTFLoader; a stub in tests). */
@@ -26,8 +28,9 @@ const V = () => new THREE.Vector3()
 /** How far ahead of the creature the body lies (m): its shins / knees clear the body (feed) and its legs (cover, drop). */
 const AHEAD = { feed: 0.12, cover: 0.32, drop: 0.32 }
 const STAIN_UP = 0.1 // the stain sits on top of the neck, seen from the side and from above
-/** Step 6 review (the let-go popped from the dragged pose, arms overhead, to the lying one in a frame): the two
- *  cross-fade over SWAP_S, and the lying body's arms come down from over its head to its sides over ARMS_S. */
+/** Step 6 review (the let-go popped from the dragged pose, arms overhead, to the lying one in a frame): one opaque
+ *  body blends its bones from the one pose to the other over SWAP_S (round 2: not a see-through cross-fade), and the
+ *  lying body's arms come down from over its head to its sides over ARMS_S. */
 export const SWAP_S = 0.3
 export const ARMS_S = 0.6
 /** The grab: the arms go up over the head this long before the hands close on the wrists. */
@@ -68,6 +71,46 @@ function aim(bone: THREE.Object3D, tip: THREE.Object3D, dir: THREE.Vector3, k = 
  *  ahead / to the side of its root, and how far ahead its legs reach at any point of the clip. */
 export type Contact = { ahead: number; side: number; legs: number; hips: number; hipsSide: number }
 const SAMPLES = 24
+
+/** Bones whose vertices are not floor points: the arms (they ease on their own) and anything on them. */
+const ARMISH = /(Shoulder|Arm|ForeArm|Hand|Thumb|Index|Middle|Ring|Pinky)\d*$/
+/** A sample (about `n`) of a skinned body's vertices that no arm moves: the points it lies on. */
+export function floorPoints(root: THREE.Object3D, n = 700): { mesh: THREE.SkinnedMesh; idx: Int32Array } | null {
+  let mesh: THREE.SkinnedMesh | undefined
+  root.traverse((o) => { if (!mesh && (o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh })
+  if (!mesh) return null
+  const g = mesh.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), count = g.getAttribute('position').count
+  const ok: number[] = [], bones = mesh.skeleton.bones
+  // a bone on an arm: an arm bone or below one (a soldier's weapon bones in its hands, shrunk, still follow them)
+  const armed = bones.map((b) => { for (let o: THREE.Object3D | null = b; o; o = o.parent) if (ARMISH.test(o.name)) return true; return false })
+  for (let i = 0; i < count; i++) { // none an arm moves at all (the shoulders too: they dip as the arms ease down)
+    let arm = false
+    for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0 && armed[si.getComponent(i, k)]) arm = true
+    if (!arm) ok.push(i)
+  }
+  const step = Math.max(1, Math.floor(ok.length / n))
+  return { mesh, idx: Int32Array.from(ok.filter((_, k) => k % step === 0)) }
+}
+
+/** The baked floor points (FitBake.floor) on `root`'s skinned mesh; null when its vertex count is not the baked one
+ *  (another level of detail: they are found at load). */
+function bakedFloor(root: THREE.Object3D, bake: FitBake): { mesh: THREE.SkinnedMesh; idx: Int32Array } | null {
+  let mesh: THREE.SkinnedMesh | undefined
+  root.traverse((o) => { if (!mesh && (o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh })
+  if (!mesh || !bake.floor || mesh.geometry.getAttribute('position').count !== bake.floor.vertices) return null
+  return { mesh, idx: Int32Array.from(bake.floor.idx) }
+}
+
+/** Of the floor points, the `n` that can be lowest: the lowest in each of the poses sampled (round-robin by rank), so
+ *  the per-frame check reads ~128 vertices, not ~700 (cto, step 6 review round 3). `heights[p][k]`: floor point k's
+ *  height in pose p. */
+export function lowCandidates(idx: Int32Array, heights: Float32Array[], n = 128): Int32Array {
+  if (idx.length <= n) return idx
+  const orders = heights.map((h) => Array.from(idx.keys()).sort((a, b) => h[a] - h[b]))
+  const out = new Set<number>()
+  for (let r = 0; r < idx.length && out.size < n; r++) for (const o of orders) if (out.size < n) out.add(idx[o[r]])
+  return Int32Array.from(out)
+}
 
 /** The dragged pose's underside: the lower convex hull of its outline seen from the side (local x, y pairs, by x).
  *  Pitched by any angle under 90 degrees its lowest point is one of these, exactly (round 2: binned, it was 5 mm out). */
@@ -153,11 +196,24 @@ export function handsOf(actor: THREE.Object3D, clip: THREE.AnimationClip, t: num
 /** The rise out of a feed (the vampire's graph): it ends a drink, never starts one. */
 const RISE = 'feed-rise'
 
+/** Compiles `obj`'s materials ahead, its hidden parts too (a victim's lying and dragged bodies wait hidden), so their
+ *  first show compiles nothing mid-play (cto, step 6 review round 3: 0.2-0.9 s tasks at the first drag / let-go). The
+ *  hidden parts are shown only for the call's own synchronous pass: never drawn. */
+export function precompile(renderer: Pick<THREE.WebGLRenderer, 'compileAsync'>, obj: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): Promise<unknown> {
+  const hidden: THREE.Object3D[] = []
+  obj.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true } })
+  try { return renderer.compileAsync(obj, camera, scene).catch(() => undefined) } finally { for (const o of hidden) o.visible = false }
+}
+
+/** the bodies whose bake did not fit their art: warned once each */
+const STALE = new Set<string>()
+
 export class VictimRig {
   readonly object = new THREE.Group()
   private body = new THREE.Group()
   private b: Bones = {}
   private rest = new Map<THREE.Object3D, THREE.Quaternion>()
+  private restP = new Map<THREE.Object3D, THREE.Vector3>()
   private stain = neckStain()
   private drain: DrainU
   private yaw0: number // the posed body's feet direction (radians, model space)
@@ -170,7 +226,7 @@ export class VictimRig {
   private t = 0
   private len = 1
   private fed = 0
-  private s = { a: V(), b: V(), c: V(), n: V(), g: V(), c2: V(), r: V() }
+  private s = { a: V(), b: V(), c: V(), n: V(), g: V(), c2: V(), r: V(), lo: V() }
   private base = V() // where a feed / cover body lies
 
   /** The dragged pose (F6 A2): its origin is the grip, +X toward the feet. */
@@ -199,10 +255,21 @@ export class VictimRig {
   private hands: Hands | null = null
   /** The grab under way (GRAB): the lying body until `grabAt` s in, then the dragged pose in the hands. */
   private grabbing = false
+  /** Whether the grab (the release backward, its hands closing on the body) is playing. */
+  get isGrabbing() { return this.grabbing }
   private grabAt = 0
-  /** The dragged pose <-> lying body cross-fade (SWAP_S): `t` s in, toward the hands or toward the ground. */
-  private swap = { t: Infinity, toHeld: false }
-  private mats: { lying: THREE.Material[]; drag: THREE.Material[] } = { lying: [], drag: [] }
+  /** The dragged pose <-> lying body pose blend (SWAP_S): `t` s in, toward the hands or toward the ground. */
+  private swap = { t: Infinity, toHeld: false, low0: Infinity }
+  /** The lying body's skeleton fitted to the dragged pose (menagerieDragFit; null: none, or too far off): the swap
+   *  blends its bones between the two, one opaque body (step 6 review round 2: the cross-fade showed a see-through
+   *  double and floating leg pieces). Without it the swap is one frame. */
+  private fit: DragFit | null = null
+  /** the bones are blended this frame (put back to lying before the next) */
+  private blended = false
+  /** The skinned body's points that rest on the ground (a sample of its trunk, head and legs; the arms, easing up
+   *  or down on their own, left out): kept on it through the blend. */
+  private dragMesh: THREE.Mesh | null = null
+  private floor: { mesh: THREE.SkinnedMesh; idx: Int32Array } | null = null
   /** The lying body's upper arms: along its sides (`a`) and over its head as the drag holds them (`o`), and the ease
    *  between (u 0 = along, 1 = over the head). */
   private arms = { a: [new THREE.Quaternion(), new THREE.Quaternion()], o: [new THREE.Quaternion(), new THREE.Quaternion()], t: Infinity, dur: 1, delay: 0, from: 0, to: 0, ok: false }
@@ -219,9 +286,10 @@ export class VictimRig {
     scene.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false }
       for (const [k, re] of NAMES) if (!this.b[k] && re.test(o.name)) this.b[k] = o
-      if ((o as THREE.Bone).isBone) this.rest.set(o, o.quaternion.clone())
+      if ((o as THREE.Bone).isBone) { this.rest.set(o, o.quaternion.clone()); this.restP.set(o, o.position.clone()) }
       if ((o as THREE.Bone).isBone && /^prop_/.test(o.name)) o.scale.setScalar(1e-4) // a soldier's weapons: the victim is unarmed
     })
+    let dragGeo: THREE.BufferGeometry | null = null
     if (drag) {
       drag.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false } })
       this.dragBody.add(drag)
@@ -229,25 +297,24 @@ export class VictimRig {
       let mesh: THREE.Mesh | undefined
       drag.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh })
       if (mesh) {
+        this.dragMesh = mesh
         const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld)
         this.dragMeasure = dragPose(geo)
         geo.computeBoundingBox(); geo.boundingBox!.getCenter(this.dragMid)
         this.hull = underside(geo)
-        geo.dispose()
+        dragGeo = geo
       }
     }
     this.dragBody.visible = false
     this.object.add(this.dragBody)
     this.show = new VictimShow(spec.buttons)
     this.drain = drainBody(scene)
+    if (drag) { // the dragged pose wears the body's drained look too (live bug: a fed body went to full colour at the grab)
+      const done = new Map<THREE.Material, THREE.Material>()
+      const one = (x: THREE.Material) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, this.drain); done.set(x, c) } return c }
+      drag.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) me.material = Array.isArray(me.material) ? me.material.map(one) : one(me.material) })
+    }
     this.body.add(scene, this.stain) // the stain is the body's: it moves and sinks with it
-    // both blend (opacity 1 but for the SWAP_S cross-fade): drawn after the opaque scene, depth still written
-    const mats = (root: THREE.Object3D, out: THREE.Material[]) => root.traverse((o) => {
-      const m = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).material : null
-      for (const x of m ? (Array.isArray(m) ? m : [m]) : []) if (!out.includes(x)) { x.transparent = true; out.push(x) }
-    })
-    mats(scene, this.mats.lying)
-    mats(this.dragBody, this.mats.drag)
     this.object.add(this.body)
     this.object.visible = false
     // lay it on the ground, then find which way its feet lie from its neck
@@ -260,7 +327,70 @@ export class VictimRig {
     const n = neck.getWorldPosition(V()), f = feet.reduce((acc, o) => acc.add(o.getWorldPosition(V())), V()).multiplyScalar(1 / Math.max(1, feet.length))
     this.yaw0 = Math.atan2(f.x - n.x, f.z - n.z)
     this.stain.visible = false
+    if (dragGeo) { this.fitDrag(scene, dragGeo); dragGeo.dispose() }
   }
+
+  /** The lying body's skeleton in the dragged pose: baked (menagerieDragFit.json; the fit takes seconds on a real
+   *  body: cto, step 6 review round 3), or fitted here when the spec asks (tests, the bake: scripts/drag-fit.sh). Laid
+   *  with its feet toward +X, arms over its head and its grip on the origin as the first guess; its own pose put back
+   *  after. No bake for this body (or one for another dragged pose): no fit, the swap is one frame. */
+  private fitDrag(scene: THREE.Object3D, geo: THREE.BufferGeometry) {
+    const b = this.b
+    if (!b.lh || !b.rh) return
+    const feet = V().set(Math.sin(this.yaw0), 0, Math.cos(this.yaw0))
+    this.armPoses(feet)
+    this.armsAt(1)
+    scene.updateMatrixWorld(true)
+    const grip = b.lh.getWorldPosition(V()).add(b.rh.getWorldPosition(V())).multiplyScalar(0.5)
+    const init = new THREE.Matrix4().makeRotationY(Math.atan2(feet.z, feet.x)).multiply(new THREE.Matrix4().makeTranslation(-grip.x, -grip.y, -grip.z))
+    const t0 = performance.now()
+    const bake = (FITS.victims as Record<string, FitBake | null | undefined>)[this.spec.model]
+    const fit = this.spec.fitAtLoad ? fitDragPose(scene, geo, init) : bake ? fitFromBake(scene, bake, geo) : null
+    if (bake && !fit && !this.spec.fitAtLoad && !STALE.has(this.spec.model)) {
+      STALE.add(this.spec.model)
+      console.warn(`menagerieDragFit.json: the bake for ${this.spec.model} does not fit its art (re-run scripts/drag-fit.sh); its let-go and grab swap in one frame`)
+    }
+    this.fitInfo = { rms: fit?.rms ?? Infinity, core: fit?.core ?? Infinity, within: fit?.within ?? 0, ms: performance.now() - t0, perBone: fit?.perBone ?? {}, baked: !this.spec.fitAtLoad && !!fit }
+    this.fit = fit && fit.core <= FIT_MAX_CORE ? fit : null
+    if (this.fit) this.floor = (bake && !this.spec.fitAtLoad && bakedFloor(scene, bake)) || this.floorFor(scene, this.fit, init)
+    this.pose()
+    this.arms.ok = false; this.arms.t = Infinity
+    scene.updateMatrixWorld(true)
+  }
+
+  /** The floor points to check per frame (lowCandidates): of all the body's points no arm moves, the lowest lying, in
+   *  the dragged pose and three poses between (the two poses' feet lined up as at the let-go; `init`: the lying frame
+   *  into the dragged one), each also tilted as the drag pitches it (head up, the feet down) and rolled a little. */
+  private floorFor(scene: THREE.Object3D, fit: DragFit, init: THREE.Matrix4): { mesh: THREE.SkinnedMesh; idx: Int32Array } | null {
+    const fl = floorPoints(scene, Infinity)
+    if (!fl) return null
+    const hips = fit.bones[0], par = hips.parent!, B = this.bl, v = V()
+    this.pose()
+    scene.updateMatrixWorld(true)
+    hips.matrixWorld.decompose(B.pL, B.qL, B.sL)
+    B.m.copy(init).invert().multiply(fit.hips).decompose(B.pD, B.qD, B.sD)
+    B.inv.copy(par.matrixWorld).invert()
+    // "down" for each tilt: about the axis across the body (the drag's pitch, either way) and along it (a roll)
+    const feet = V().set(Math.sin(this.yaw0), 0, Math.cos(this.yaw0)), side = V().set(feet.z, 0, -feet.x)
+    const downs = [[0, 0], [0.2, 0], [-0.2, 0], [0.45, 0], [-0.45, 0], [0.7, 0], [-0.7, 0], [0, 0.25], [0, -0.25]].map(([p, r]) =>
+      V().set(0, -1, 0).applyAxisAngle(side, p).applyAxisAngle(feet, r))
+    const heights: Float32Array[] = []
+    for (const s of [0, 0.25, 0.5, 0.75, 1]) {
+      this.pose()
+      for (let i = 1; i < fit.bones.length; i++) fit.bones[i].quaternion.slerp(fit.q[i], s)
+      B.m.compose(v.copy(B.pL).lerp(B.pD, s), new THREE.Quaternion().copy(B.qL).slerp(B.qD, s), B.sL).premultiply(B.inv)
+      B.m.decompose(hips.position, hips.quaternion, B.sD)
+      hips.updateMatrixWorld(true)
+      const pts = Array.from(fl.idx, (i) => fl.mesh.getVertexPosition(i, V()).applyMatrix4(fl.mesh.matrixWorld))
+      for (const d of downs) heights.push(Float32Array.from(pts, (p) => -p.dot(d))) // height along -d: lowest first
+    }
+    return { mesh: fl.mesh, idx: lowCandidates(fl.idx, heights) }
+  }
+
+  /** How close the fitted skeleton came to the dragged pose (RMS m; Infinity: none used): tests, the review harness. */
+  get fitRms(): number { return this.fit?.rms ?? Infinity }
+  /** The fit as tried (used or not): its RMS, share within 5 cm and time (ms): the review harness. */
+  fitInfo: { rms: number; core: number; within: number; ms: number; perBone: Record<string, number>; baked: boolean } = { rms: Infinity, core: Infinity, within: 0, ms: 0, perBone: {}, baked: false }
 
   /** `url` the lying body (a character), `dragUrl` the dragged pose (characters/bodies/, optional). A dragged pose
    *  that fails to load leaves the rig without one (the drag / cover show the lying body), never no victim at all. */
@@ -269,8 +399,8 @@ export class VictimRig {
     return new VictimRig(g.scene, g.animations, spec, d?.scene)
   }
 
-  /** A button started: shows the body for its kind (`len` = the clip's seconds); a feed starts on a fresh body, the
-   *  drag and the cover show one never fed on (its own colours). */
+  /** A button started: shows the body for its kind (`len` = the clip's seconds); a feed starts on a fresh body, a new
+   *  drag or cover shows one never fed on (its own colours); the body in his hands, or grabbed, keeps its look. */
   start(button: string, len: number, actor?: THREE.Object3D, clip?: THREE.AnimationClip | null) {
     const was = this.show.kind, wasHeld = this.held && was !== null, wasActive = this.show.active
     const k = this.show.start(button)
@@ -304,9 +434,11 @@ export class VictimRig {
       return
     }
     this.kneeling = button === 'feed-kneel'
-    this.t = 0; this.len = len; this.fed = 0
-    // Drag body -> Drag hold -> Drop body: one drag, its trailing state carried on (no snap of the feet at a change)
-    if (!(wasHeld && (k === 'drag' || k === 'drop' || k === 'cover'))) { this.follow.yaw = NaN; this.follow.phase = 0; this.hasLetGo = false }
+    this.t = 0; this.len = len
+    // Drag body -> Drag hold -> Drop body: one drag, its trailing state carried on (no snap of the feet at a change);
+    // the same body, so its drained look too (live bug: a fed body grabbed, then let go, lay in full colour)
+    const same = wasHeld && (k === 'drag' || k === 'drop' || k === 'cover')
+    if (!same) { this.follow.yaw = NaN; this.follow.phase = 0; this.hasLetGo = false; this.fed = 0; this.drain.uDrain.value = 0 }
     this.follow.moving = button === 'hide-drag'
     this.placed = false
     this.contact = k === 'feed' || k === 'cover' ? (actor && clip ? contactOf(actor, clip, k) : null) : null
@@ -412,7 +544,7 @@ export class VictimRig {
   /** Whether the body is on show (the scene's tests and the review harness). */
   get shown() { return this.object.visible }
 
-  private pose() { for (const [o, q] of this.rest) o.quaternion.copy(q) }
+  private pose() { for (const [o, q] of this.rest) o.quaternion.copy(q); for (const [o, p] of this.restP) o.position.copy(p) }
 
   /** Finds the creature's head and hands once per creature. */
   private bonesFor(actor: THREE.Object3D) {
@@ -440,17 +572,18 @@ export class VictimRig {
     const wasHeld = this.held, lyingShown = this.body.visible && this.placed
     this.held = (this.grabbing ? this.t >= this.grabAt : heldAt(kind, this.t)) && this.dragMeasure !== null
     // the hands close on a lying body (the grab) or let it go: the two poses cross-fade, never swap in a frame
-    if (this.held && !wasHeld && lyingShown) this.swap = { t: 0, toHeld: true }
-    else if (!this.held && wasHeld && kind !== 'drag') this.swap = { t: 0, toHeld: false }
+    if (this.fit && this.held && !wasHeld && lyingShown) { this.swap.t = 0; this.swap.toHeld = true; this.swap.low0 = Infinity }
+    else if (this.fit && !this.held && wasHeld && kind !== 'drag') { this.swap.t = 0; this.swap.toHeld = false; this.swap.low0 = Infinity }
     this.dragBody.visible = this.held
     this.body.visible = !this.held && (kind !== 'drag' || this.grabbing) // no dragged pose: nothing in the hands
     this.swapStep(dt)
     if (this.held) {
       this.dragAt(this.hands ? gripAt(this.hands, g) : g.copy(hands), fwd, ground, dt)
       this.stain.visible = false
+      this.blendStep()
       return
     }
-    if (this.grabbing) { this.armsStep(dt); return } // lying where it is, its arms going up for his hands
+    if (this.grabbing) { this.armsStep(dt); this.blendStep(); return } // lying where it is, its arms going up for his hands
     if (kind === 'drag') return
     // once: lies still from here on (only the cover's sink moves it)
     const lg = !this.placed && kind !== 'feed' && this.hasLetGo ? this.letGo : null
@@ -484,11 +617,12 @@ export class VictimRig {
       new THREE.Box3().setFromObject(this.body).getCenter(this.centre).setY(ground)
     }
     this.armsStep(dt)
+    this.blendStep()
     if (kind === 'feed' && this.show.active && !this.kneeling && !this.rising) this.fed += dt
     if (kind === 'cover') this.body.position.y = this.base.y - sinkAt(this.t, this.len, this.depth)
     // the drained look over the first half of the feed (fresh at its start, fully drained, hands too, for the second
     // half the owner watches: round 3); a body never fed keeps its colours
-    this.drain.uDrain.value = drainAt(this.fed, Math.max(0.5, this.len * 0.5))
+    if (kind === 'feed') this.drain.uDrain.value = drainAt(this.fed, Math.max(0.5, this.len * 0.5)) // else: as it was
     this.body.updateMatrixWorld(true)
     this.stain.visible = this.fed > 0
     if (this.stain.visible && this.b.neck) this.body.worldToLocal(this.b.neck.getWorldPosition(this.stain.position).add(n.set(0, STAIN_UP, 0)))
@@ -506,8 +640,16 @@ export class VictimRig {
     f.phase = (f.phase + (f.moving ? dt / DRAG.loop : dt / 2.4)) % 1
     let y = at.y + stepLift(f.phase, f.moving)
     f.pitch = solvePitch(y, pose, ground)
-    // the far end rests on the ground (the pitch); when the hands come lower than the body can lie (the let-go), the
-    // grip stays above them rather than the body going under (it is being let go)
+    // the far end rests on the ground (the pitch); when the hands come lower than the body can lie (the grab, the
+    // let-go), the grip stays above them rather than the body going under, and the pitch is solved again for the
+    // raised grip: lifted on the first pitch, the whole body floated by his kneeling hands at the grab of a fed body
+    // and its legs rose 30-50 cm at the let-go (live bug on 88e23850). A dozen rounds settle it (~10 underside points each).
+    for (let k = 0; k < 12; k++) {
+      const up = ground - DRAG.sink - lowest(this.hull, f.pitch)
+      if (up <= y + 1e-4) break
+      y = up
+      f.pitch = solvePitch(y, pose, ground)
+    }
     y = Math.max(y, ground - DRAG.sink - lowest(this.hull, f.pitch))
     this.dragBody.position.set(at.x, y, at.z)
     dragQuat(this.dragBody.quaternion, f.yaw, f.pitch)
@@ -564,6 +706,7 @@ export class VictimRig {
 
   private armsAt(u: number) {
     const b = this.b, q = this.arms
+    if (!b.la || !b.ra) return
     b.la!.quaternion.slerpQuaternions(q.a[0], q.o[0], u)
     b.ra!.quaternion.slerpQuaternions(q.a[1], q.o[1], u)
   }
@@ -575,24 +718,81 @@ export class VictimRig {
     this.armsAt(q.from + (q.to - q.from) * smooth((q.t - q.delay) / q.dur))
   }
 
-  /** The cross-fade between the dragged pose and the lying body (SWAP_S): the one going fades out as the other comes. */
+  /** The swap between the dragged pose and the lying body (SWAP_S): the skinned body alone, opaque, its bones
+   *  blending from one pose to the other (blendStep); the dragged mesh comes back once it is fully in the hands. */
   private swapStep(dt: number) {
     const w = this.swap
     if (w.t === Infinity) return
     w.t += dt
     if (w.t >= SWAP_S) { this.endSwap(); return }
-    const k = smooth(w.t / SWAP_S), held = w.toHeld ? k : 1 - k
-    for (const m of this.mats.drag) m.opacity = held
-    for (const m of this.mats.lying) m.opacity = 1 - held
-    this.dragBody.visible = true
+    this.dragBody.visible = false
     this.body.visible = true
   }
 
   private endSwap() {
     this.swap.t = Infinity
-    for (const m of this.mats.drag) m.opacity = 1
-    for (const m of this.mats.lying) m.opacity = 1
+    if (this.blended) { this.blended = false; this.lyingPose(); this.body.updateMatrixWorld(true) }
   }
+
+  /** The lying body's own pose (its rest, its arms where they are easing). */
+  private lyingPose() {
+    this.pose()
+    if (this.arms.ok) this.armsAt(this.armsUp)
+  }
+
+  /** While the swap runs: the skinned body's bones `swapShare` of the way from lying to the fitted dragged pose (the
+   *  hips' world from where they lie to where the dragged pose holds them, the rest turning in their joints). Only
+   *  the skeleton's parents and the hips' subtree are updated, ~128 floor points read: under 1 ms on a real body (cto,
+   *  step 6 review round 3). No allocation per frame. */
+  private blendStep() {
+    const f = this.fit, w = this.swap
+    if (!f || w.t === Infinity) return
+    const s = this.swapShare, hips = f.bones[0], par = hips.parent!, B = this.bl
+    this.lyingPose()
+    par.updateWorldMatrix(true, false) // the body's place this frame
+    if (w.low0 === Infinity) { // the swap's first frame: the lying pose's lowest point, where it rests on the ground
+      hips.updateMatrixWorld(true)
+      w.low0 = this.lowest() - this.body.matrixWorld.elements[13] // the arms left out, it is the same all the swap
+    }
+    const low0 = w.low0 + this.body.matrixWorld.elements[13]
+    hips.updateMatrix()
+    B.m.multiplyMatrices(par.matrixWorld, hips.matrix).decompose(B.pL, B.qL, B.sL) // the hips' lying world
+    this.dragBody.updateWorldMatrix(true, false)
+    B.m.multiplyMatrices(this.dragBody.matrixWorld, f.hips).decompose(B.pD, B.qD, B.sD)
+    for (let i = 1; i < f.bones.length; i++) f.bones[i].quaternion.slerp(f.q[i], s)
+    B.pL.lerp(B.pD, s); B.qL.slerp(B.qD, s)
+    B.inv.copy(par.matrixWorld).invert()
+    B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv)
+    B.m.decompose(hips.position, hips.quaternion, B.sD)
+    hips.updateMatrixWorld(true)
+    // the dragged bake is thicker than the skin can bend to (its back sags onto the ground): fitted to its top, the
+    // skin floated 15-25 cm over the ground (round 3). Its lowest point stays on the ground the whole way instead.
+    // from where the dragged mesh's lowest point is (at the hand-over) to where the lying pose's is: no jump at either end
+    const dy = s * this.dragLowest() + (1 - s) * low0 - this.lowest()
+    if (Math.abs(dy) > 1e-5) {
+      B.pL.y += dy
+      B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv)
+      B.m.decompose(hips.position, hips.quaternion, B.sD)
+      hips.updateMatrixWorld(true)
+    }
+    this.blended = true
+  }
+  /** The dragged mesh's lowest point now (world y): its underside's lowest at its pitch (exact: dragAt's yaw and
+   *  pitch only). No allocation. */
+  private dragLowest(): number {
+    if (!this.dragMesh) return this.base.y
+    return this.dragBody.matrixWorld.elements[13] + lowest(this.hull, this.follow.pitch)
+  }
+  /** The lowest of the floor points now (world y; matrices up to date). No allocation. */
+  private lowest(): number {
+    const f = this.floor
+    if (!f) return 0
+    f.mesh.updateWorldMatrix(true, false)
+    let lo = Infinity
+    for (let k = 0; k < f.idx.length; k++) lo = Math.min(lo, f.mesh.getVertexPosition(f.idx[k], this.s.lo).applyMatrix4(f.mesh.matrixWorld).y)
+    return lo
+  }
+  private bl = { m: new THREE.Matrix4(), inv: new THREE.Matrix4(), pL: V(), qL: new THREE.Quaternion(), sL: V(), pD: V(), qD: new THREE.Quaternion(), sD: V() }
 
   /** The cross-fade's share of the dragged pose (0..1; 1 with none under way): tests. */
   get swapShare(): number {

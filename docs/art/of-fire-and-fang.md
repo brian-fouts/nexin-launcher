@@ -1704,6 +1704,60 @@ camera and the game camera from four sides. Recordings are in `/private/tmp/clau
   the wolf more on its flank, so the grey back shows from above.
 - For the owner: Menagerie `fang-wolf`: Lie, Sleep, then Walk to get up, and Die.
 
+**Built (step 11, task 8 quiet renderer bench, artist, 2026-12-20, origin/main cdcde3fb with the 6fda14b2 vampire and the
+latest map).** `fang-bench.mjs` via `scripts/harness.sh`, muted headless Chrome, 1280x800, 4x throttle, warm 25 s, 10 s
+sample, art.lock's pinned art, queue empty. Mac load at the start of each run in brackets.
+
+| Case (URL) | calls | tris | p95 ms | shadow calls / tris / ms |
+|---|---|---|---|---|
+| night side 0 (load 5.2) | 62 | 288k | 17 | 20 / 91k / 0.70 |
+| night side 1 (load 5.0) | 64 | 291k | 17 | 20 / 92k / 1.41 |
+| day side 0 (load 9.3) | 63 | 290k | 17 | 20 / 91k / 0.71 |
+| 4 burning vampires, day (`&vamps=4&burn=4`, load 9.1) | 50 | 234k | 17 | 18 / 84k / **4.16** |
+| CTO WC3 (`&vamps=3&s3=3&villagers=12`, night, load 8.9) | 82 | 348k | 33 | 29 / 119k / **3.97** |
+
+- Frame calls and tris hold everywhere (budgets 120 / 400k); shadow calls and tris hold (60 / 150k).
+- WC3 against last time: 82 calls (same), 348k tris (+12k, was 336k: the step 5 vampire and the map work), shadow
+  29 / 119k (was 29 / 113k).
+- Shadow ms holds in the three plain cases (0.7-1.4, budget 2.5) but not in the two crowded ones (4.16, 3.97; WC3 was
+  2.0 last time). Those two ran at load ~9 after the plain ones (load 5), and WC3's p95 of 33 ms (fps 45) says the
+  page was starved. So this may be load, not the scene. A re-run of both, twice, at load < 4 was queued, but load rose
+  to 140 (other sessions' VMs) and it was stopped. **Open:** re-run burn4 and WC3 on a quiet Mac before calling SH9 held.
+- Shots: scratchpad `s11/t8/` (`night0.png`, `night1.png`, `day.png`, `burn4.png`, `wc3.png`, JSON next to each).
+- **Burn4 re-run (coordinator, 2026-12-20): not run.** The wings are shelved, so WC3 is dropped. Burn4 (4 burning
+  vampires, possible at the first dawn) waited for load < 4 and an empty Docker queue, checked every 10 min from
+  00:38 to 02:39. Load never went below 23 (peak 174), and 11-22 jobs were queued. **Still open:** two quiet burn4 runs.
+- Why the 4.16 ms is likely load, not the burn effect (code read, not measured quiet):
+  - The burn smoke and embers are one pooled `THREE.Points` with `castShadow` off, so they draw nothing in the shadow map.
+  - Burn4's shadow pass is smaller than the plain day scene's: 18 calls / 84k tris against 20 / 91k at 0.71 ms.
+  - `FangScene.shadowProbe` times 30 frames with the shadow map, then 30 without, and subtracts. Load on the Mac
+    during the first batch counts as shadow cost.
+  - If a quiet run still shows > 2.5 ms, look first at the burning vampires' skinned bodies in the shadow pass
+    (4 more casters on screen than in the plain cases), not the particles.
+  - A possible probe fix (cto's call): alternate with/without frames and take medians, so a load spike can't land
+    on one side only.
+- **Paired probe (coordinator, 2026-12-20).** `FangScene.shadowProbe` now alternates frames with and without the shadow
+  map, in pairs AB, BA, AB, ... (60 pairs), and reports the median per-pair difference with its IQR. A load spike now hits
+  both frames of a pair. `fang-bench.mjs --probe seq` keeps the old probe (`--pairs n` sets the count). Tests:
+  `fangShadowProbe.test.ts`.
+  - Results on origin/main 84d3e80a, day, 4x throttle, Mac load 71-108:
+
+    | Case | calls / tris | shadow calls / tris | shadow ms median (q1-q3) |
+    |---|---|---|---|
+    | day, run 1 | 111 / 440k | 60 / 140k | 7.35 (6.17-8.57) |
+    | day, run 2 | 111 / 441k | 60 / 140k | 7.10 (6.50-8.45) |
+    | burn4, run 1 | 87 / 383k | 58 / 134k | 5.15 (3.28-6.13) |
+    | burn4, run 2 | 81 / 370k | 58 / 134k | 7.30 (6.07-8.10) |
+  - Burn4 sits inside the day scene's spread, and its shadow pass is smaller than the day's (58 / 134k against 60 / 140k).
+    So the 4 burning bodies add no shadow cost (their particles cast none). Both are over 2.5 ms because at load ~90 the
+    Mac runs everything several times slower. Pairing cancels spikes, not a steady slowdown (day measured 0.71 ms at
+    load 9). **Burn: not the cause.** SH9 ms can only be called on a quieter Mac or the Pi.
+  - **New, not burn:** since cdcde3fb the scene itself grew. Day went from 63 calls / 290k tris to 111 / 440k, and the
+    shadow pass from 20 / 91k to 60 / 140k. Frame tris are over the 400k art budget (R, item 8), and shadow calls are at
+    the SH9 cap of 60. The commits after cdcde3fb that touch the scene: the step 6 scenery kit (87def2b3), the canopy cut
+    (25fde766) and the cave roofs (7fd75620, 5afa0f69). For the CTO and the scenery owner.
+  - Shots and JSON: scratchpad `s11/t8/p_day1`, `p_day2`, `p_burn1`, `p_burn2`.
+
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
@@ -5222,6 +5276,32 @@ artist re-key of both LODs; idle/walk/run untouched, so `fang-vampire-s3` is unc
 - `get-up` 2.73 -> 3.64 s: slowed only where it was fast (head <= 6 cm a frame, was 11-12.5).
 - Gates (art-pose.mjs): `handOpen`, `loopSeam` (incl. a stall at the join), `footSlide` (reads `DRAG_SPEED`).
 
+**Built (step 5 fix round 1, artist, 2026-12-19; fixes the step 6 review).**
+- `feed`: a deep bow, not an upright kneel. Back straight and pitched down from the low back, hips 36 cm forward,
+  head bone 0.64 m ahead of the root at 0.30 m (was 0.40 / 0.75), snout on the victim's neck in the Menagerie
+  (snout tip 3 cm past and 5 cm over the neck bone), hands on its shoulders. Pulls: back and shoulders lift
+  4-5 cm and the hips rock 3 cm, while the neck keeps the head latched (it tugs about 4 cm).
+- `feed-kneel` 0.7 -> 1.1 s: the old kneel, then on down into the bow. `feed-rise` length kept (1.05 s): the bow
+  eases out over its first 0.8 s. The legs are re-solved in both, so the toes stay above the ground (were down to -15 cm).
+  `fangRiseBake.json` now bakes the true hips height (-translation z). The old bake read local y, which this rig
+  turns into forward.
+- `attack`: both feet stay on idle's stance the whole rake (they were up to 37.5 cm away from it).
+- `hide-drag`: each foot is planted flat while down. Before and after that, the toe stays planted while the heel lifts. Toe skid 24.8 -> 0.1 cm.
+- `hide-release`: toes kept at least 1.2 cm up (were -6.3 cm at the let-go). First frame = hide-drag's first frame,
+  last frame = idle's (the re-grab plays it backward).
+
+**Built (step 5 fix round 2, artist, 2026-12-19).**
+- `feed`: two slow, deep pulls a loop (0.7 s and 0.55 s up). The back humps up, shoulders lift 12.7 cm (was 4.8)
+  and the hips rock 6 cm forward, while the head stays latched (low back and hips re-solved: head moves 2.5 cm, the
+  mouth stays on the neck). Knees and hands stay planted; the seam and the kneel / rise joins are exact.
+- Let-go toes under the ground in the Menagerie: the dip comes from the scene's drag -> release cross-fade, not the
+  clip (every clip frame has toes >= 1.2 cm). A linear 0.15 s fade from some drag phases dips to -5.3 cm. Lifting
+  the release foot enough to cover it would need 15-26 cm, which the backward re-grab would show, so this goes to
+  the code (root lift during that fade).
+- `hide-release` feet (for the re-grab, which plays it backward with the root still): on the ground a toe no longer
+  moves (pinned where each contact ends); the travel happens in the air before it, with a small lift arc. Ground
+  travel went from 27 cm (left) and 10 cm (right) to <= 1.7 cm, measured live. Start = hide-drag frame 0, end = idle.
+
 ### 12.3 Step 7 (artist, `fangBeastClips.ts` both copies): bear wrists when reared
 
 - Reared (`standup` and its held pose): the forepaws **hang from bent wrists**.
@@ -5903,3 +5983,319 @@ ceiling like the vampire's AS5 keys (art-check GAME_OVER, art-budget): CTO to co
   from the head.
 - Budget: game files man 599,480 B, girl 659,556 B. The girl's cap is now just above her file (680,000 B in
   art-check GAME_OVER and art-budget), not 1.5x.
+
+## 15. Ruling: black storehouse roof (live check, tag 6a8446239934, 2026-12-20): FAIL, fix by the game-dev
+
+What the live shots show:
+- Before its textures arrive (about the first second) the storehouse draws as a solid black box. That is a
+  placeholder shape in a deployed build (rule at the top of this brief: no grey boxes, and black is worse).
+- At dusk among the torches (`dusk-torches-dark-storehouse.jpg`) the roof reads 0.07 sRGB luma next to ground at
+  0.53. It reads as a hole in the ground, not a roof. It passes step 11's night floor (>= 0.05), but that floor was
+  set for moonlight only, never for a roof sitting beside lit ground.
+
+Causes (from the code):
+- `TexCache.get` hands out the texture before its image arrives. three.js samples an image-less texture as black, so
+  every `photoMaterial` and `triplanarMaterial` draws black until it loads: roof, bark, planks, iron, bronze, pitch
+  and stone. The unloaded normal map also samples (0,0,0), which tilts the normals and darkens the surface further.
+- The roof's albedo is too low. Oak bark's mean is 0.051 linear. After the fleck squeeze, x2.4 and the `#c9c0b4`
+  tint it ends near 0.055, half the meadow's 0.107.
+- The ground and actors get the torch pools (`addPools`, art-director 6a), but building materials don't. Inside a pool
+  the building is the only thing left unlit.
+
+Fix:
+1. **Before load, mid-tone, never black.** Each texture starts as a 1x1 image of its file's mean colour, and the
+   loader replaces it when the file arrives. Use a small table baked from the files: oak bark `#433c35`, pine bark
+   `#4b4036`, planks `#5c5248`, iron and crypt measured the same way. Normal maps start as flat `#8080ff`. Keep `map`
+   on the material from the first frame, so nothing recompiles when the file lands. The roof shader then turns the
+   oak mean into the same tone as the loaded roof, so arrival shows as texture fading in, not a jump in brightness.
+   This goes in `TexCache`, so every building, tree, rock and the ground get it at once.
+2. **Roof albedo near the meadow.** The final mean roof albedo should be 0.09-0.12 linear, a weathered grey-brown
+   bark. Raise `ROOF_LIFT` or lighten the tint. Keep the fleck squeeze so no blotch grid comes back. By day the roof
+   must still read as darker, rougher wood than the planks, never pale. The bell's small roof shares this material.
+3. **Torchlight reaches buildings.** Chain `addPools` onto the building kit's materials, the same patch actors get.
+   Above 2.6 m (flame height) fade the pool to about 50% at the ridge: a roof catches the warm wash on its near
+   slope, and walls and door take it fully. Add no glow, rim or outline.
+
+Other buildings: fixes 1 and 3 apply to all of them, because the cause is shared. The watchtower roof (same material,
+8 m up) and the stone plinths have the same black-before-load. Fix 2 is the roof material only (storehouse,
+watchtower, bell).
+
+Done means (live or local, game camera, side 0; the side-1 night-vision values from step 11 must not regress):
+1. Filmed from page load at 15 fps: no frame shows a black or near-black building box (< 0.04 luma over the
+   footprint). The placeholder tone sits within about 0.05 luma of the loaded roof.
+2. Dusk at the village, the shot above: the roof's mean luma is >= 0.40x the lit ground beside it and >= 0.18
+   absolute, and the bark texture shows.
+3. Human night: a roof or wall inside a torch pool reads >= 0.15 and shows warm. A building outside every pool keeps
+   step 11's >= 0.05, and nest mouths stay the darkest places.
+4. Noon: the roof reads as weathered bark, darker than the planks, with no blotch grid and nothing bleached.
+5. No new draw calls or lights (L1, R1 bench unchanged).
+
+## 16. Ruling: see-through cave roofs (step 13, owner note 6517f251; branch work/fang-cave-roofs bf70eefc, 2026-12-20): FAIL, fix by the game-dev
+
+Filmed locally from the game camera: the hero walking into and out of a Hollow, a Crypt and a Deep Wood root hollow,
+and turning in place inside each (45 degrees a second), day and night.
+
+- Roof fade: PASS. All three roofs fade smoothly as the hero goes in and come back after he leaves; nothing blinks.
+- Margin (the 0.4 m hold): PASS. No tree, bush or rock pops on the way in or out; trees fade over about half a
+  second and the roofs come back about 1.5 s after the hero walks out.
+- Dark inside (open point 1): FAIL. The owner asked to see what his character is doing, and he can't. The Hollow's
+  inside is a flat black hole with no floor. The Crypt and the root hollow floors are nearly black, and at night all
+  three are black. The hero is a few red pixels.
+  Fix: while the hero is inside, lift the floor shade to at least the brightness of the shaded ground just outside the
+  mouth, day and night. It can stay a little darker than outside, but the floor texture and the hero must read. The
+  Hollow must show its floor, not black.
+- Crypt floor: FAIL. The kept shade draws hard black stair-step bars across the floor. Soft edges, matching the roof's
+  shape.
+- Deep Wood dark crescent (open point 2): FAIL. With the roof gone the whole den vanishes. What is left is a dark arc
+  floating over the hero on bare ground, and nothing says "den". Remove the arc. Keep the den's footprint readable, the
+  way the Hollow and Crypt keep their walls: the root stubs and trunk base cut low.
+- Done means for the fix: from the game camera, inside each of the three nests, day and night, the floor texture and
+  the hero's body and limbs read; no black hole; no floating arc; still no popping.
+
+## 17. First 10 minutes: see your own unit, closer camera, soldier read (art-director brief, 2026-12-20)
+
+From the game-designer's "First 10 minutes audit (2026-12-20)" in docs/arcade/of-fire-and-fang.md, items 3, 13 and 8.
+Owner: "the first 10 minutes of the game need to be awesome". Owner rules that bind this brief:
+- no added rings, particles or markers;
+- game views fill the screen, and the HUD never resizes;
+- the camera keeps the character centred, and the world edge never shows.
+
+Run the steps in this order. Step A changes the scale that everything else is judged at. Every step goes brief (this
+section), then build, then art-director review.
+
+### Step A (game-dev): camera closer (audit 13), ruled 2026-12-20 on measured renders
+
+The audit's figure of 25 px was an eyeball guess. The game-dev measured the real render: a 1.8 m column standing at the
+hero's feet, top to bottom on screen. The play canvas is 1280 x 486 (y 40-526).
+
+| Camera distance | Hero, 1.8 m | Worker, 1.72 m | Notes |
+|---|---|---|---|
+| Today, 22.7 m | 35 px | 34 px | |
+| 14 m | 60 px | 57 px | Too close: the storehouse fills a third of the view, and the night threat radius drops off screen. |
+
+- **Ruling: move to 18 m** along the same line: `CAM = { up: 13.5, back: 11.9, fov: 42 }`. Keep the pitch (48.6
+  degrees) and the fov.
+- Target, measured the game-dev's way (1.8 m column at the hero's feet, 1280 x 720 window): **hero 43-46 px**. Adjust
+  the distance to hit it, never the angle.
+- That is about 26 % closer. It shows roughly 28 m by 20 m of ground, still enough to see the village edge and an
+  approaching threat at night.
+- The rest of the read comes from step C (hero crimson, soldier helmet and tabard), not from more zoom.
+- HUD: unchanged (owner: the HUD never resizes). The canvas is 486 px tall, not the 435 px the audit counted (the
+  audit included the launcher bar). This step doesn't touch the empty right half of the bottom panel.
+- The camera stays centred on your unit. The landscape buffer must still fill every frame. The game-designer
+  rechecks the 15 s verb rule and the bots' screen-size perception at 18 m.
+- Done means:
+  1. Measured the game-dev's way: hero 43-46 px at 1280 x 720.
+  2. The pitch is unchanged: shots look like today's, only closer.
+  3. No world edge, black or void shows, with your unit at each map corner.
+  4. The canopy, prop and nest cuts still clear the unit with no pops.
+
+### Step B (game-dev): the world gets out of the way of your own unit (audit 3)
+
+The answer is the world getting out of the way. Your unit gets no outline and no glow.
+- The cut set covers everything between the camera and your own unit:
+  - tree canopies (in place);
+  - tall rocks, ruins and props (`propCut`, in place);
+  - nest roofs (step 13, round 2 in flight, with the fixes in section 16).
+- Add any boulder, rock pile or nest lump whose screen footprint covers your unit and isn't in the set yet, at any
+  height. The vampire resting under the Hollow's boulder is the audit case.
+- Only your own unit opens the cut. Other units hidden by rock stay hidden (fog and fair-perception rules).
+- **Own-unit light floor**, a lighting rule, not an indicator:
+  - Your own unit's materials never render darker than the shaded ground around it plus a small step, the same
+    mechanism as the vampire's `VAMP_FLOOR` (ground 0.12, shade 0.06, sep 0.05).
+  - Allowed: a faint rim of the light that is really there (warm by torches, cool `#c9d6ff` by moonlight), at most
+    0.08 on screen, inside the mesh only.
+  - Nothing may extend past the silhouette: no halo, ring, outline stroke or particles.
+  - This applies to your unit only, and never makes a hidden vampire easier for the human to see.
+- Done means:
+  1. At the new camera, your unit is visible in every audit spot: vampire resting in the Hollow, hero in the north
+     forest and the north-west herd, hero in the village crowd, day and night.
+  2. Nothing is drawn outside your unit's mesh.
+  3. Another player's view of your vampire is unchanged.
+
+### Step C (artist): hero and soldier read at the game camera (audit 3 and 8)
+
+Seen from 48 degrees above, the top of the head, the shoulders and the back carry the read. Faces and belts don't.
+Keep the palette rule below for every human-side model from now on.
+- **Hero:** the only crimson on the human side.
+  - A deep crimson cloak or mantle over the shoulders and down the back (about `#7a1e1e`, roughness 0.8, worn wool,
+    darker at the hem). It must read from above, not only the small scarf of today.
+  - Bare or hooded head, no helmet, so the hero never reads as a soldier.
+- **Soldier:** steel and blue.
+  - An open steel helmet (kettle hat or nasal helm), dull grey metal, roughness 0.45, light wear at the rim. From above
+    it is the brightest small shape on the body.
+  - A woad-blue tabard over mail (tabard about `#34506e`, worn wool, roughness 0.85). Mail shows at the shoulders and
+    arms as grey.
+  - Broader shoulders than the worker, the same height.
+  - No crimson, and no worker tools on the body.
+  - Keep to body, helmet and tabard. The axe head is being redone on its own branch (work/fb-soldier-axe), so don't
+    touch the weapon.
+- **Workers:** stay in earth tones (browns, tans, undyed linen), bare-headed or a cloth cap, never metal or blue on
+  the head.
+- Animation: same clips and rig. The cloak and tabard skin to the body with no stretching. A cloak hem that follows
+  the walk is welcome; no cloth sim is needed. Review in motion as always (walk, idle, guard).
+- Sources: the current bodies, CC0 Poly Haven / ambientCG fabric and metal textures. Credits updated.
+- Done means:
+  1. In a village crowd at the new camera, a player can name hero, soldier and worker at a glance, day and dusk.
+  2. The hero's crimson shows from above at every heading.
+  3. The soldier's helmet top and blue tabard read at 40 px. Its silhouette is broader-shouldered than a worker's.
+  4. Nothing looks cartoony: dyed wool and dull steel, not saturated plastic.
+  5. Walk and idle show no cloth tearing or stretching at the shoulders.
+
+### Step C2 (artist): workers to earth tones (ruling 2026-12-20: FAIL against the Step C colour rule)
+
+Checked from the game camera (Menagerie `fang-worker` and `fang-worker-girl`, Stand still / Walk / Carry wood, live)
+and the Build atlas portraits (14.1).
+- **Man (`fang-worker`): FAIL.** His tunic covers the shoulders and back, the very part the game camera sees, and it
+  renders slate blue-grey (lit about `#495152`, clearly blue in the Menagerie light). That is the soldier's woad
+  signal. At 40 px at dusk under the cool moon he reads as a soldier without a helmet.
+- **Girl (`fang-worker-girl`): FAIL.** The red headband (about `#b04a30` in her portrait) sits on her head, and it is
+  the only strong red on the human side apart from the hero. Her skirt is a red-brown (lit `#51372c`, hue 17°,
+  saturation 0.46), which leans toward the hero's crimson too. Her bodice and shawl are a grey-green (`#323b36`), which
+  is not blue, but it is not an earth tone either.
+- Fine as they are: the man's bald head and beard, the girl's hair, the dark leather belts, trousers and boots.
+
+Fix (texture or material tint only: same meshes, rig and clips; albedo in sRGB before light):
+1. Man's tunic: undyed wool oat **`#a89a7c`**, roughness 0.85, with the wear and folds of the current texture kept as
+   value variation. Hue 30-50°, saturation ≤ 0.30. No pixel of the tunic may have a hue between 180° and 260°.
+2. Girl's headband: undyed linen **`#b8a98a`**, or drop it and show her hair. Nothing red, metal or blue on her head.
+3. Girl's skirt: madder brown **`#6b4a36`** (hue about 25°, saturation ≤ 0.50; never below 20°).
+4. Girl's bodice and shawl: brown wool **`#5d4632`**, roughness 0.85. The man (light oat tunic, bald) and the girl
+   (dark brown, big pale hair) still tell apart from above by value and silhouette.
+5. Re-bake the worker portraits (`tools/fang-portrait-bake`) and check them at 52 px: the man by his beard and the girl
+   by her hair, with no headband needed.
+6. Credits: no new source unless a CC0 fabric texture is added. Update the credits if one is.
+
+Done means (checked from the game camera, day and dusk, every heading, and in the atlas):
+1. No worker shows blue, steel or crimson anywhere, and nothing but skin, hair or linen on the head.
+2. In a crowd with a soldier and the hero, the worker is the brown and oat figure: the soldier is the blue one with
+   a helmet and the hero the crimson one.
+3. Both workers still read as workers at 40 px. The light tunic is not mistaken for the bone selection ring.
+4. Walk, idle and carry show the same motion as today, with no texture seams or stretched UVs at the shoulders.
+
+## 18. Ruling: cave roofs round 2 and own unit in view (section 16 fixes + section 17 step B; work/fang-cave-roofs 4d439d49, 2026-12-20): PASS
+
+Filmed locally from the game camera: the hero walking into and out of a Hollow, a Crypt and a Deep Wood root hollow,
+and turning inside each; the own vampire walking into and turning under the Hollow's boulder; day and night.
+
+Section 16 "Done means":
+- Floor and hero read inside all three nests, day and night: PASS. The floor around the hero is now brighter than the
+  ground just outside the mouth: Crypt about 2x, Hollow 2.5x, Deep Wood 4x at night. The hero's red and body show.
+- No black hole: PASS. The Hollow shows a stone floor.
+- No floating arc inside the Deep Wood den: PASS. Nine low root stubs mark the den's footprint.
+- No stair-step bars in the Crypt: PASS.
+- No popping: PASS. Roofs, trees and the floor lift all fade in and out with no blink.
+
+Section 17 step B:
+- The own vampire under the Hollow boulder is in full view, day and night: PASS.
+- Nothing is drawn outside the unit's mesh (no halo, ring or outline): PASS.
+
+New wishes for a later step, not part of this pass:
+- The Hollow's lit floor is a flat stone slab with straight, stepped edges. It reads like paving, not a cave floor.
+  Rough, rounded edges would be better.
+- From outside, the Deep Wood den reads only as a dark arc on dark ground. At the game camera it needs a visible root
+  mound or trunk.
+
+## 19. Ruling: cave polish (section 18 wishes; work/fang-cave-polish 3b3c467b, 2026-12-20): FAIL on the Deep Wood mound, fix by the game-dev
+
+Filmed locally from the game camera at today's 22.7 m: the hero walking into and out of the Hollow and the Deep Wood
+root hollow, turning inside the root hollow, and the own vampire walking into the Hollow, day and night. The 18 m
+camera is on another branch and wasn't filmed. Re-check both nests at 18 m when it lands.
+
+- Hollow floor: PASS. It follows the ground and reads as natural stone: light and dark patches, a ragged edge
+  fading into the dirt at the mouth. No straight or stepped edges are left. The hero and vampire read on it, day and
+  night.
+- Deep Wood mound: FAIL.
+  - Inside (roof cut away), the horseshoe is a smooth, pale beige band with an even top. It reads as a concrete
+    kerb or sandbags, not earth.
+  - It is much lighter than the forest floor around it, the brightest thing on screen at night.
+  - Outside (roof on), the den is still only a faint grey arch; the mound doesn't show past the roof.
+- Fix:
+  1. Use the forest-floor earth tone, at most about 15% lighter than the ground around it, never beige.
+  2. Make the top lumpy and uneven, with a few roots crossing the mound and some leaf litter. Roughness 0.9, dry.
+  3. Let the mound's outer flank show beyond the roof edge from the game camera, so that from outside the den reads
+     as a raised earth bank with a dark mouth.
+  4. Keep it open at the mouth and keep the floor lift as it is.
+- Done means: from the game camera, outside and inside, day and night, the Deep Wood den reads as an earth bank
+  among roots. Not a kerb, not a ring, and not the brightest thing in view.
+
+## 20. Ruling: Deep Wood mound round 2 (section 19; work/fang-cave-polish e0d75061, 2026-12-20): FAIL, one small fix by the game-dev
+
+Filmed locally from the game camera (22.7 m): the hero walking into and out of the Deep Wood root hollow, day and night.
+
+- Inside (roof cut away): PASS. The bank reads as forest earth with leaf litter. It has a lumpy crest, roots cross
+  it and it is open at the mouth. The kerb look is gone and it is not the brightest thing in view.
+- Outside (roof on), day: FAIL, and the dev's own caveat is right. In tree shade the den still reads as a dark arch
+  on dark ground. The outer flank is there but has no form: same tone as the floor, and no edge catches light.
+- Outside, night: fine. Everything is dark at night, and the den needn't read better than the ground around it.
+- Fix: yes, a lighter crest.
+  - Lift only the top of the crest and the upper outer flank, about 20-25% over the flank, with a drier, warmer
+    leaf-litter tint (ochre-brown, not beige or grey). Light should seem to catch the ridge.
+  - The lower flank stays at the floor tone, so the bank shades from dark at the foot to lighter at the ridge. That
+    gradient is what makes it read as raised.
+  - Keep no shadow, no new draw call, and the inside unchanged.
+  - The crest must stay darker than the lit forest floor patches and the birch trunks.
+- Done means: from the game camera on a day walk-in, before the roof cuts, a player sees a raised earth ridge
+  wrapping a dark mouth, not just a dark arch. Re-check at 18 m when that camera lands.
+
+## 21. Early look: hero crimson cloak (section 17 step C, 2026-12-20; not the formal review)
+
+From the artist's stills in art-work/fang/hero/C/rv/: game-camera walk at 8 headings, plus idle, attack, die, run and
+walk from the side. This is an early look before the cloak goes onto the vampire-bite hero. The formal verdict comes
+after re-staging, in motion, in the Menagerie and in the game.
+
+What works:
+- From the side and from behind (headings 90-270), the crimson is the strongest colour on screen and reads as the
+  hero's. Nothing else on him competes.
+- The hat is kept, with no helmet, so he can't read as a soldier.
+- In the run the hem trails and flares behind him: the right idea.
+- The colour is a deep dyed red, not a saturated plastic one.
+
+Fixes (plain):
+- **From the front the crimson nearly vanishes.** At headings 0 and 315 (walking toward the camera) only two thin red
+  lapel strips show; the brown coat dominates. The camera sees the shoulders at every heading. Give the cloak a
+  shoulder cape or mantle that wraps over the tops of both shoulders and upper arms, so crimson shows from above
+  whichever way he faces.
+- **It reads as a board, not cloth.** From behind it is a flat rectangle: a straight top edge across square
+  shoulders, an even thickness, square bottom corners. Round it over the shoulders, let it narrow at the neck and
+  widen to the hem, add 3-4 long vertical folds, and make the hem uneven and slightly frayed (worn wool).
+- **No secondary motion in walk, idle and attack.**
+  - In the walk the back panel hangs almost still and doesn't swing with the steps.
+  - In idle every frame is identical: no breathing sway at all.
+  - In the attack the cloak turns with the torso like a rigid shell; the hem should lag the swing and settle after
+    it.
+  - Fix: let the cape bones follow through with a delay of about 0.1-0.15 s, and add a small hem swing on each step
+    (side to side, a few cm) and a slow sway in idle. A still cloak under a moving body is a FAIL at the formal
+    review, not polish.
+- **Clipping.** 7 cm at the collar in the death is too much: at the game camera, the collar is the part you see when
+  he lies on his back. Get it under 2 cm there.
+  - The arm clearance was judged by eye only; measure it, as you measured the other clipping. The attack swing
+    (both arms up, axe overhead) and the run are where arms cross the cloak's edges.
+  - Nothing of the body may show through the cloak at the game camera in any clip.
+- **Death:** the cloak lies flat under him, which is right. Keep it from folding through the legs as he lands (see
+  the side view, at 1.97-2.63 s).
+
+For the formal review I will film him myself from the game camera at all headings: idle, walk, run, attack, hit and
+die. I'll check the crimson from above at every heading, the follow-through in every clip and no visible clipping.
+
+## 22. Ruling: Deep Wood mound round 3 (section 20; work/fang-cave-polish a91ee00d, 2026-12-20): PASS with one fix, merge after it
+
+Judged from the dev's day and night walk-ins and stills (final-pair, diag3).
+
+- Inside: PASS, unchanged from round 2. It is an earth bank with leaf litter and roots.
+- Outside, night: PASS.
+- Outside, day: still faint. The cause isn't the colour. The bank's ends sit in the deepest canopy shade, partly
+  behind a trunk and under the roof plate's overhang, so a +25% lift of near-black is still near-black. Raising the
+  cap further would only make the ridge look painted.
+- The fix, applied without another review round:
+  - Put **one dappled sun fleck** on the ridge: a soft-edged patch of direct sunlight about 1-1.5 m across, on the
+    bank's west end beside the mouth.
+  - Use the same colour and strength as the sun patches already on the forest floor around it (the canopy gap story
+    the rest of the wood tells), not brighter.
+  - Day only. It moves with the sun like the other patches if they move, and is fixed if they're fixed.
+  - It is lighting, not a marker: no glow, no edge, no particles, and nothing at night.
+  - Keep the ridge at +25%.
+- Done means: on a day walk-in, before the roof cuts, the sunlit ridge end shows that the ground rises beside a dark
+  mouth. Re-check at 18 m when that camera lands. If the fleck looks like a spotlight (hard edge, brighter than the
+  floor patches), soften it before merging.
+- Outcome (2026-12-20): sun patch dropped: would break SH7 (looks shaded == is shaded); ridge merged at +25%.

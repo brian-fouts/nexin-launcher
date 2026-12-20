@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { CUT_FADE_S, CUT_MAX, CUT_R_M, Fades, TREE_KEEP_M, PropCut, capsuleHits, cutAttribute, cutawayMaterial, cylOf } from "./fangCutaway";
+import { CUT_FADE_S, CUT_HOLD_M, CUT_MAX, CUT_R_M, Fades, ROCK_MIN_M, RoofCut, roofCells, TREE_KEEP_M, PropCut, capsuleHits, cutAttribute, cutawayMaterial, cylOf } from "./fangCutaway";
+import { CAM } from "../games/fangScene";
 import { SCENERY_KINDS, buildScenery, type SceneryRow } from "./fangScenery";
 
 const feet = new THREE.Vector3(0, 0, 0);
-const cam = new THREE.Vector3(0, 17, 15); // fangScene CAM: up and back from the hero
+const cam = new THREE.Vector3(0, CAM.up, CAM.back); // the game camera: up and back from the hero
 
 describe("the canopy-cut capsule (art 13.10)", () => {
   it("hits what stands between the camera and the hero, within 0.75 m of the line (1.5 m thick), from the feet to 0.5 m above the head", () => {
@@ -134,13 +135,30 @@ describe("tall props fade whole, short ones never", () => {
     expect(capsuleHits(front, feet, cam)).toBe(true);
     expect(capsuleHits(back, feet, cam)).toBe(false);
   });
-  it("buildScenery registers rows over 2 m (all their materials) and the drawn meshes still cast nothing", () => {
+  it("art 17 B: a rock joins at any height: a low boulder hiding a lying vampire fades, one off the line does not", () => {
+    const lowFront = cylOf(new THREE.BoxGeometry(1.6, 0.9, 1.2).translate(0, 0.45, 1.1)); // just south of a lying body
+    const lowAside = cylOf(new THREE.BoxGeometry(1.6, 0.9, 1.2).translate(4, 0.45, 1.1));
+    const g = [lowFront, lowAside].map((c) => new THREE.BoxGeometry(1, 1, 1).toNonIndexed().translate(c!.x, 0.45, c!.z));
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute("position", new THREE.BufferAttribute(new Float32Array([...(g[0].attributes.position.array as Float32Array), ...(g[1].attributes.position.array as Float32Array)]), 3));
+    const cut = new PropCut();
+    cut.addMerged(g, merged, [lowFront, lowAside], ROCK_MIN_M);
+    expect(cut.count).toBe(2);
+    const lying = new THREE.Vector3(0, 0, 0);
+    let t = 1000;
+    for (let k = 0; k < 20; k++) cut.update(cam, lying, (t += 16));
+    expect(cut.cut).toBe(1);
+    const a = merged.getAttribute("aCut").array as Float32Array;
+    expect(a[0]).toBeCloseTo(CUT_MAX);
+    expect(a[a.length - 1]).toBe(0);
+  });
+  it("buildScenery registers rows over 2 m and rocks at any height (all their materials); the drawn meshes still cast nothing", () => {
     expect(SCENERY_KINDS.boulder.h[0] * 1.6).toBeGreaterThan(2);
     const rows: SceneryRow[] = [["boulder", 0, -7, 0, 0, 1.6], ["boulder", 6, -3, 0, 0, 1], ["stump", 3, -3, 0, 0, 1]];
     const mats = { bark: new THREE.MeshBasicMaterial(), planks: new THREE.MeshBasicMaterial(), rock: new THREE.MeshBasicMaterial(), crypt: new THREE.MeshBasicMaterial(), cards: new THREE.MeshBasicMaterial() };
     const cut = new PropCut();
     const { meshes } = buildScenery(rows, () => 0, mats, new THREE.MeshBasicMaterial(), cut);
-    expect(cut.count).toBe(1);
+    expect(cut.count).toBe(2); // both boulders (art 17 B: rocks at any height), not the stump
     for (const m of meshes) if (m.name !== "scenery-caster") { expect(m.castShadow).toBe(false); expect(m.geometry.getAttribute("aCut")).toBeTruthy(); }
   });
 });
@@ -154,5 +172,49 @@ describe("the bench's &walk (canopy-cut motion review)", () => {
     expect(walkPos(15, 14).f).toBeCloseTo(0.5);
     expect(walkPos(20, 14).f).toBeCloseTo(0); // back at the start
     expect(walkPos(3, 0)).toEqual({ f: 0, dir: 1 }); // no walk: stands
+  });
+});
+
+describe("no dither left at rest (live 2026-12-20: a dot pattern stayed with the hero standing still)", () => {
+  // a 3 m rock whose edge the capsule just reaches: the hero jitters 1 cm across that edge every frame
+  const edge = (cut: PropCut | RoofCut, a: THREE.BufferAttribute, from: number) => {
+    let t = 1000;
+    const seen: number[] = [];
+    for (let k = 0; k < 240; k++) { // 4 s at 60 fps
+      const f = new THREE.Vector3(from + (k % 2 ? 0.01 : -0.01), 0, 0);
+      cut.update(new THREE.Vector3(f.x, CAM.up, CAM.back), f, (t += 1000 / 60));
+      if (k >= 180) seen.push(a.getX(0));
+    }
+    return seen;
+  };
+  it("a prop on the capsule's edge settles gone or solid and stays (hysteresis CUT_HOLD_M), never left mid-fade", () => {
+    const g = new THREE.BoxGeometry(1, 3, 1).translate(0, 1.5, 3).toNonIndexed(), cut = new PropCut();
+    const a = cutAttribute(g), c = cylOf(g);
+    cut.add(c, [{ a, start: 0, count: g.attributes.position.count }]);
+    const seen = edge(cut, a, c.x - c.r - CUT_R_M); // the hero's line runs past the rock's side at the capsule radius
+    expect(seen.every((v) => v === 0 || v === CUT_MAX)).toBe(true);
+    expect(new Set(seen).size).toBe(1);
+  });
+  it("the same for a nest roof", () => {
+    const g = new THREE.BoxGeometry(4, 0.5, 4).translate(0, 2.5, 0).toNonIndexed(), cut = new RoofCut();
+    const a = cutAttribute(g), cells = roofCells(g, 0, g.attributes.position.count, new THREE.Matrix4());
+    cut.addNest([{ cells, spans: [{ a, start: 0, count: g.attributes.position.count }] }], 0);
+    const xs = cells.map((c) => c.x + c.r);
+    const seen = edge(cut, a, Math.max(...xs) + 1.5); // on the gate's edge (ROOF_PAD_M)
+    expect(seen.every((v) => v === 0 || v === CUT_MAX)).toBe(true);
+    expect(new Set(seen).size).toBe(1);
+    expect(CUT_HOLD_M).toBeGreaterThanOrEqual(0.25);
+  });
+});
+
+describe("roof cells cover the whole surface", () => {
+  it("a long box face with only corner vertices still gives a cell every 2 m along it", () => {
+    const g = new THREE.BoxGeometry(4.6, 3, 7.6); // indexed: faces +x, -x, +y are vertices 0-11
+    const cells = roofCells(g, 0, 4, new THREE.Matrix4()); // the +x side alone
+    const zs = cells.map((c) => c.z).sort((p, q) => p - q);
+    expect(zs[0]).toBeLessThan(-2.8);
+    expect(zs[zs.length - 1]).toBeGreaterThan(2.8);
+    for (let i = 1; i < zs.length; i++) expect(zs[i] - zs[i - 1]).toBeLessThanOrEqual(2.5);
+    for (const c of cells) expect(c.x).toBeCloseTo(2.3);
   });
 });

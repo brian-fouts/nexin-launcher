@@ -6,7 +6,7 @@ TEASES = {
     "oogah": "oogah horn",
 }
 EMOTES = {
-    "cheer": "cheer", "clap": "clap", "trombone": "sad trombone", "laugh": "laugh", "gasp": "gasp",
+    "cheer": "cheer", "clap": "clap", "trombone": "sad trombone", "laugh": "laugh",
     "boing": "boing", "rimshot": "rimshot", "kiss": "kiss", "burp": "burp", "fart": "fart",
     "moneyrain": "money rain", "gg": "GG (ding ding)",
 }

@@ -906,6 +906,86 @@ Conditions before `WINGS_LIVE = True` (game-dev, W3b / W6):
 - WC2: one Pi tick median at max load with the `wings` scenario (3 L7 vampires, presses every cooldown), in Built; T1 bound.
 - WC3: `renderer.info` with 3 S3 vampires once the S3 file lands (calls <= 120, tris <= 400k, shadow <= 60 / 150k / 2.5 ms).
 
+### FB: day-scene frame-budget regression, per commit (CTO, 2026-12-20, step 11 bench at ae2eda79): FAIL R2 + SH9 calls
+Method: `fang-bench.mjs` (day, side 0, 1x throttle: calls and tris only) on each main commit and on the step 5 branch,
+plus a per-group split at 73e27893 / 9a95644f / ae2eda79 (hide each scene child, render with and without the shadow
+update). "calls/tris" = the frame's renderer.info, main + shadow pass. Main = main pass only.
+
+| Commit | calls / tris | shadow calls / tris | Δ |
+|---|---|---|---|
+| 73e27893 (main before step 5) | 62 / 287k | 20 / 91k | baseline (= cdcde3fb) |
+| 9a95644f (WIP step 5 map, the 90 m small dense map) | 105 / 416k | 57 / 139k | **+43 / +129k, all of the shadow growth** |
+| 87def2b3 + c5964991 (step 6 scenery kit + scenery rows) | 108 / 440k | 57 / 139k | +3 / +24k (3 merged non-casting meshes: in FS limits) |
+| 25fde766, 3fb715f3 (canopy cut) | 109 / 440k | 58 / 140k | +1 / 0 (+3 programs; trees stay instanced) |
+| 7fd75620, 5afa0f69 (cave roofs) | 108 / 439k | 57 / 139k | 0 |
+| ae2eda79 (bench) | 108 / 439k | 57 / 139k | the 111 / 440k in p_day* is animation noise |
+
+Where the growth is (73e27893 -> ae2eda79):
+- Trees: main 55k -> **141k tris** (9 instanced calls, unchanged). `Forest.relayout` makes every tree within FAR_LOD_M = 60 m
+  of the camera near LOD (~1.5k), with no frustum test. On a 90 m map that is nearly the whole forest, mostly off screen.
+- Shadow: deer **0 -> 28 calls / 35k tris**. All 28 are outside the camera view (0 main-pass calls) but inside the 80 m
+  shadow box now that the herds are near the village. Nests 0 -> 9 calls / 12k (35 meshes, 18 casters, 9 materials).
+- Shadow-only proxies are also drawn in the main pass: crown proxies 2 calls / 25k, occluder proxy 1 call / 23k.
+- Scenery kit, canopy cut and cave roofs: nothing to fix.
+
+Fixes (numbered, checkable with the same bench, day side 0; target **≤ 85 calls / ≤ 300k tris; shadow ≤ 35 calls /
+≤ 110k**):
+FB1 (game-dev, `art/fangTrees.ts` relayout): near LOD only for trees inside the camera frustum (+3 m margin) and within
+   NEAR_M = 35 m (new constant; FAR_LOD_M stays the far-quad limit). Far quads only in the frustum. Compact the instance
+   `count`s so off-screen trees are not drawn. Keep the 200 ms / 0.75 m retest. Trees ≤ 60k tris on screen
+   (R2 gets a "trees ≤ 60k" line). Test: at the bench camera, near instances ≤ 40 and every near instance is in the frustum.
+FB2 (game-dev, `fangScene.ts`): shadow-only meshes (crown proxies, occluder proxy, nest/rock hidden casters) go on layer 1
+   only, with `sun.shadow.camera.layers.enable(1)`: 0 main-pass calls (-3 calls, -48k tris). Test: the main-pass
+   renderer.info drops by these, and the shadow-mask test is unchanged.
+FB3 (game-dev, `fangScene.ts` actors, SH8): an actor casts only while it is inside the camera frustum + 5 m. Cap at
+   16 casting actors, nearest first, rechecked at 5 Hz (no per-frame allocation). Deer shadow calls 28 -> ≤ 6.
+   Test: a herd outside the view adds 0 shadow calls.
+FB4 (whoever owns `fangNestModels.ts`): merge each nest's casting parts into one shadow-only mesh (FB2 layer). Make the
+   visible parts non-casting and merge them per material. Nests ≤ 2 shadow calls, ≤ 5 main calls.
+FB5 (bench): the step 11 bench JSON records main and shadow split (calls/tris each). B1 asserts the targets above. CI
+   runs it at 1x for calls/tris only (ms stays a Mac-quiet measure).
+Done (game-dev, work/fang-frame-budget, 2026-12-20). Bench, day side 0, 1x: before 109 calls / 439k (shadow 58 / 139k),
+after 72 / 239k (main 47 / 135k, shadow 25 / 104k); night 72 / 233k. FB5 asserts the targets.
+- FB1: `Forest` hides every tree outside the view (+3 m round its bounds); far quads only in view. NEAR_M stays 60 m
+  (= FAR_LOD_M), not 35: at 35 m the trees at the top of the view turned into far quads (a bright unshaded birch trunk
+  on the bench shot). The view test alone takes the bench camera's trees to ~70 near (~33k kit triangles, budget 60k);
+  35 m would save ~14k more. The Terrain page keeps FAR_LOD_M.
+- FB2: `CASTER_LAYER` (fangShadowCast): `scene.onBeforeRender` takes the layer off the viewing camera, the sun's
+  `shadow.updateMatrices` (start of three's shadow pass) puts it back: three's shadow pass draws what the viewing camera's
+  layers hold (as shadowMask notes), so only enabling the layer on the shadow camera is not enough. Crown proxies, occluder proxy, scenery casters, village shadow boxes, nest casters.
+- FB3: `CasterPick` at 5 Hz: an actor casts while it, or its shadow (3 m tall, up to 30 m along the sun), is within 5 m of
+  the view; at most 16, nearest your hero first. Shadows that fall into view from off-screen actors stay.
+- FB4: `mergeNest`: drawn parts merged per material (roof spans move with them, so each nest still fades as one), one
+  hidden caster per shadow side; parts of a `fangShadowWhite` material cast only their white triangles.
+- FB6 (done): `fang-bench.mjs --day` fails under 60k shadow-pass triangles (SHADOW_FLOOR; 104k now); arcade-frontend pins
+  `three` to exactly 0.186.1. matchmaker-frontend keeps `^0.186.1`: the shared art files don't use castOnLayer.
+Camera at 18 m (work/fang-camera-close) does not fix this alone: it shrinks the view, but FB1's frustum test is what
+lets a smaller view cut tris, and the shadow box (80 m round the player) does not move.
+
+### FB review (CTO, 2026-12-20, work/fang-frame-budget 8840bb6d + 5dd4f2b1): PASS
+Read against FB1-FB5. Bench by the game-dev, day side 0, 1x: 109 / 439k -> 72 / 239k (main 47 / 135k, shadow 25 / 104k),
+night 72 / 233k. Every target met (≤ 85 / 300k, shadow ≤ 35 / 110k).
+- FB1 PASS, with a deviation accepted: NEAR_M stays 60 m (35 m turned the top-of-view trees into flat, unshaded far
+  quads). The requirement that counts is the triangle cap, and the test asserts it: trees ≤ 60k tris at the bench
+  camera (~33k), every drawn tree inside the view (+3 m), ≤ 80 near trees. Off-screen trees lose no shadow (the
+  crown proxies cast). FB1's "≤ 40 near" is replaced by "trees ≤ 60k tris".
+- FB2 PASS: in three 0.186 the shadow pass tests `object.layers` against the viewing camera's layers, not the shadow
+  camera's, so enabling the layer on the shadow camera alone would not work. `castOnLayer` takes the layer off the
+  viewing camera in `scene.onBeforeRender` (before the main pass lists objects) and puts it back in the sun's
+  `shadow.updateMatrices` (start of the shadow pass). The vitest covers both states, and the bench shows it works:
+  main tris fell by the proxies' ~48k, and shadow tris still include them.
+  Risk: this hooks three internals. A three upgrade that changes the order would quietly drop the shadows (fewer
+  shadow calls still passes FB5). FB6 below closes that.
+- FB3 PASS: casters are picked at 5 Hz: in view + 5 m, or the shadow (3 m tall, along the sun up to 30 m) falls into
+  the view; ≤ 16, nearest first; scratch arrays, no per-frame allocation. Tests cover an off-view herd (0 casters),
+  the edge, a long shadow into view, the cap and the 5 Hz recheck.
+- FB4 PASS: each nest ≤ 2 shadow calls and ≤ 5 main calls (test per kind); drawn parts never cast; casters are on
+  the shadow layer.
+- FB5 PASS: JSON has the main / shadow split; B1 asserts the four FB targets.
+FB6 (game-dev, small, next touch of fang-bench.mjs; not a gate): add a floor, shadow pass triangles ≥ 60k at the day
+   bench (proxies alone are ~48k + casters), so a three change that drops the shadow-layer meshes fails the bench.
+   Also pin `three` to exactly 0.186.1 in arcade-frontend/package.json (no caret) while castOnLayer depends on render order.
+
 ### Step 11 task 3 sound wiring review (CTO, 2026-12-19, commits 80b4d42d + 5546d4a1): FAIL (tests only)
 - SW1 K1 PASS: sounds come only from live `u` rows (last-known markers are `k`, separate), fx the server sent, and
   on-canvas spots (`FangScene.onScreen`); a loose needs the archer in the rows; row sounds need the unit in two views

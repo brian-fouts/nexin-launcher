@@ -10,6 +10,11 @@ Cut, trimmed and normalized by tools/sfx/cut.py; layered, pitched and filtered i
 Deeper anvil (docs/art/sounds-level-anvil.md, docs/art/sounds-game-start.md A3, owner 2026-12-19); the same file as the arcade's anvil.mp3:
   anvil.mp3 (0.81 s): "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem, https://freesound.org/people/ldezem/sounds/386129/ (CC0): the strike cut to 0.58 s, ring faded over the last 0.28 s, 60 Hz high-pass, 6 kHz low-pass, narrow cuts on the bright 3.4/3.5/4.9/6.7 kHz partials, then 4.5 semitones lower (slower playback; was 1.5), peak-limited, -14 LUFS, mono 96 kbps. Main ring 1.68 kHz (was 2.0 kHz; owner 2026-12-19: still a bit too high); played here at rate 0.7-0.8, heard at ~1.18-1.35 kHz (was ~1.4-1.6)
 
+Pass B (docs/art/sounds-game-start.md, 2026-12-19; owner: "replace pretty much anything that is high pitched"): the
+high, thin, ticking and single-note sounds were rebuilt from Epidemic Sound effects (owner's subscription), cut, layered,
+pitched down and filtered by hand (no synthesis), mono 96 kbps; each file's sources and edits are in its per-file line.
+The old CC0 sources named above for those files are no longer used.
+
 Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
 only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
   anvil.mp3: "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem (Freesound), CC0
@@ -21,40 +26,56 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
     "Lasers, Gun, Laser, Small", Epidemic Sound track 535cbc9b-66b8-4ce7-82d6-a7e12f59bf6c: shot 3 of 4 (1.93-2.58 s; the track's short buzz and its last, cut-off hit are left out), 3 ms fade-in, 0.12 s fade-out, -21 LUFS, mono 96 kbps (owner's tesla arc laser pick)
   arc4.mp3: Epidemic Sound (subscription)
     "Lasers, Gun, Laser, Small", Epidemic Sound track 535cbc9b-66b8-4ce7-82d6-a7e12f59bf6c: shot 4 of 4 (3.55-4.30 s; the track's short buzz and its last, cut-off hit are left out), 3 ms fade-in, 0.12 s fade-out, -21 LUFS, mono 96 kbps (owner's tesla arc laser pick)
-  beam.mp3: OpenGameArt "150 Combat Sound Effects" 02_combat_ranged/Laser Beam 4, CC0
+  beam.mp3: Epidemic Sound (subscription)
+    "Lasers, Beam, Plasma Beam, Electromagnetic, Gritty, Distorted, Liquid Texture" (d0085e93-ef1f-43b0-9cf5-e64b8fb772cf): 4.60-7.40 s, pitched down 2 semitones, high-passed at 90 Hz; mixed, looped with a 0.35 s crossfade, low-passed at 5628 Hz, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   boom1.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_002, CC0
   boom2.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_000, CC0
   boom3.mp3: BigSoundBank #1023, CC0 (distant explosion)
-  bubbles.mp3: BigSoundBank #1074, CC0 (bubbles, mouth)
-  cannon1.mp3: "The Free Firearm Sound Library" (OpenGameArt) CD/H_21P, CC0
-  cannon2.mp3: "The Free Firearm Sound Library" (OpenGameArt) CD/H_21P, CC0
+  bubbles.mp3: Epidemic Sound (subscription)
+    "Water, Bubbles, Boiling Up On Beach, Sand" (19ad42de-3ba2-4a74-8670-8c835b4caccd): 1.00-2.00 s; mixed, -20 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  cannon1.mp3: Epidemic Sound (subscription)
+    "Guns, Artillery, Designed, Mortar, 120mm, Close 01" (615b4f47-e52c-4b39-97fe-90b7962b4c41): 0.00-1.70 s; mixed, trimmed so the hit lands at the start, low-passed at 5498 Hz, levelled to -24 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  cannon2.mp3: Epidemic Sound (subscription)
+    "Guns, Artillery, Cannon, Fire, Close" (3cfa4fb7-793b-4a29-9b4e-20288fefd178): 0.00-0.24 s; "Guns, Artillery, Cannon, Fire, Close" (3cfa4fb7-793b-4a29-9b4e-20288fefd178): 0.24-1.50 s, from 0.20 s; mixed, trimmed so the hit lands at the start, levelled to -24 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   fire.mp3: BigSoundBank #1340, CC0 (gasoline fire, loop)
-  glass.mp3: BigSoundBank #0148, CC0 (glass burst)
+  glass.mp3: Epidemic Sound (subscription)
+    "Ice, Crash & Debris, Drop Chunk, Large, Break" (774145b6-64c1-4387-b0b0-8383befa1cb3): 0.00-0.70 s, pitched down 5 semitones, low-passed at 3000 Hz; "Ice, Break, Deep Cracks, Muffled, Frozen Lake Melting 05" (5070ad05-0a82-4613-ba8b-7759107e1275): 0.35-1.30 s, -3 dB; mixed, -20 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   groan1.mp3: BigSoundBank #2111, CC0 (zombie growl)
   groan2.mp3: BigSoundBank #2112, CC0 (zombie growl)
   gun1.mp3: "The Free Firearm Sound Library" (OpenGameArt) AK-47/C_28P, CC0
   gun2.mp3: "The Free Firearm Sound Library" (OpenGameArt) AK-47/C_28P, CC0
   gun3.mp3: "The Free Firearm Sound Library" (OpenGameArt) AK-47/C_28P, CC0
-  ice1.mp3: BigSoundBank #2206, CC0 (cracking ice)
-  ice2.mp3: BigSoundBank #2205, CC0 (cracking ice)
+  ice1.mp3: Epidemic Sound (subscription)
+    "Ice, Break, Deep Cracks, Muffled, Frozen Lake Melting 05" (5070ad05-0a82-4613-ba8b-7759107e1275): 0.35-1.60 s; mixed, -24 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  ice2.mp3: Epidemic Sound (subscription)
+    "Ice, Break, Deep Cracks, Muffled, Frozen Lake Melting 08" (00dd5f53-d448-4e54-8a6d-678e54f3b581): 0.00-1.40 s; mixed, trimmed so the hit lands at the start, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   lowboom1.mp3: OpenGameArt "150 Combat Sound Effects" low_frequency_explosion_001, CC0
   lowboom2.mp3: OpenGameArt "150 Combat Sound Effects" low_frequency_explosion_000, CC0
-  ratchet.mp3: BigSoundBank #0795, CC0 (large ratchet)
+  ratchet.mp3: Epidemic Sound (subscription)
+    "Weapon, Sword, Axe, Heavy, Whoosh, Blade Impact 07" (618ad6e1-2367-4ce1-b0ac-a7126763bfd9): 0.14-0.87 s; mixed, levelled to -24 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   roar.mp3: BigSoundBank #0930, CC0 (blowtorch, loop)
-  saucer.mp3: BigSoundBank #2121, CC0 (flying saucer)
+  saucer.mp3: Epidemic Sound (subscription)
+    "Lasers, Beam, Plasma Beam, Electromagnetic, Gritty, Distorted, Liquid Texture" (d0085e93-ef1f-43b0-9cf5-e64b8fb772cf): 7.50-10.40 s, high-passed at 90 Hz; mixed, looped with a 0.35 s crossfade, low-passed at 5716 Hz, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   scream.mp3: BigSoundBank #0477, CC0 (Wilhelm scream)
   sigh.mp3: BigSoundBank #1405, CC0 (sigh)
-  slime1.mp3: OpenGameArt "150 Combat Sound Effects" slime_000, CC0
-  slime2.mp3: OpenGameArt "150 Combat Sound Effects" slime_001, CC0
-  splash1.mp3: BigSoundBank #1529, CC0 (stone into pond)
-  splash2.mp3: BigSoundBank #1531, CC0 (stone into pond)
+  slime1.mp3: Epidemic Sound (subscription)
+    "Cartoon, Splat, Squelch, Sloppy" (2e6bf127-032a-40b5-9722-0d912514189b): 0.10-0.90 s, pitched down 7 semitones, low-passed at 1800 Hz, low shelf +12 dB at 150 Hz; mixed, trimmed so the hit lands at the start, the earlier low body kept under it, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  slime2.mp3: Epidemic Sound (subscription)
+    "Cartoon, Splat, Squelch, Sloppy" (2e6bf127-032a-40b5-9722-0d912514189b): 0.45-1.40 s, pitched down 10 semitones, low-passed at 1500 Hz, low shelf +18 dB at 150 Hz; "Gore, Squish, Horror, Guts, Squelch" (a7bb13b6-cdc0-4cb7-b91f-147cd505fb51): 0.00-0.80 s, pitched down 8 semitones, low-passed at 1500 Hz, low shelf +18 dB at 150 Hz, -6 dB, in at 0.05 s; mixed, -21 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  splash1.mp3: Epidemic Sound (subscription)
+    "Water, Splash, Deep, Splosh, Lake" (57b935c7-5a60-43cd-882e-b5afd4849f0d): 0.00-1.10 s; mixed, -22 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  splash2.mp3: Epidemic Sound (subscription)
+    "Water, Splash, Bodyfall, Dive, Big" (b57e79af-da9d-4378-9b49-b0ef41213cd8): 0.15-1.30 s, pitched down 3 semitones, low-passed at 2500 Hz, low shelf +22 dB at 180 Hz; mixed, trimmed so the hit lands at the start, the earlier low body kept under it, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   thud1.mp3: BigSoundBank #2452, CC0 (body fall)
   thud2.mp3: OpenGameArt "150 Combat Sound Effects" impact_punch_heavy_000, CC0
-  tick.mp3: BigSoundBank #0007, CC0 (clock tick)
-  torch.mp3: BigSoundBank #0930, CC0 (blowtorch)
+  tick.mp3: Epidemic Sound (subscription)
+    "Doors, Knock, Thick Wood Front Door, Knock Variations 01" (98f372d2-dbc5-4321-95e8-f611c1ab9ad4): 0.00-0.40 s; mixed, -22 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  torch.mp3: Epidemic Sound (subscription)
+    "Swooshes, Whoosh, Rocket, Launch, Pass By, Fast 01" (dc84e7d0-243e-45bc-956d-ad456a7f2d5f): 3.10-4.45 s; mixed, trimmed so the hit lands at the start, low-passed at 3399 Hz, levelled to -26 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   wardrum.mp3: BigSoundBank #2338 Bass Tom, #1 (https://bigsoundbank.com/bass-tom-1-s2338.html), Joseph Sardin, CC0 (one hit)
   whoomp.mp3: BigSoundBank #1340, CC0 (gasoline fire catching)
   whoosh1.mp3: BigSoundBank #1796, CC0 (rope whoosh)
   whoosh2.mp3: BigSoundBank #1801, CC0 (metal tube whoosh)
   whoosh3.mp3: BigSoundBank #0573, CC0 (sword/arrow whoosh)
-  wrench.mp3: BigSoundBank #0964, CC0 (impact wrench)
+  wrench.mp3: Epidemic Sound (subscription)
+    "Tools, Hand, Hammer, Hit Wood, Fixed Beam 01" (17b96f25-b39b-4f29-adfe-9ea63da6d6b5): 3.15-3.95 s; mixed, -23 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)

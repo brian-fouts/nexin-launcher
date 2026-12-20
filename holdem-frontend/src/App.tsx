@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { LAUNCHER_URL, isSafeRedirect, parse, websocketUrl, type Action, type ClientMessage, type View } from "./net/protocol";
 import { initial, reduce, secondsUntil, type Store } from "./game/store";
 import { clock, formatChips } from "./game/layout";
-import { isMuted, play, setMuted, soundsFor } from "./audio/sounds";
+import { EMOTE_ICONS, isMuted, play, setMuted, soundsFor } from "./audio/sounds";
 import { ordinal, Table } from "./ui/Table";
 import { SidePanel } from "./ui/Panels";
 import { ActionBar, Reactions, type QueueKind } from "./ui/Controls";
@@ -59,7 +59,7 @@ export default function App({ notice = "" }: { notice?: string }) {
       }
       if (m.type === "state") for (const s of soundsFor(m.events)) play(s);
       if (m.type === "tease") play(`t_${m.sound}`, { reaction: true });
-      if (m.type === "emote") play(`e_${m.id}`, { reaction: true });
+      if (m.type === "emote" && m.id in EMOTE_ICONS) play(`e_${m.id}`, { reaction: true });
       if (m.type === "chat" && !m.emote) play("chat", { volume: 0.3 });
       dispatch(m);
     };

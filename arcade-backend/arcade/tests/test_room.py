@@ -598,3 +598,115 @@ async def test_no_identity_id_for_drop_ins_and_a_reconnect_keeps_the_ordinal():
     await r.broadcast()
     assert _leaks(a, b, b2) == []
 
+
+
+# ------------------------------------------------------------------------------- loading gate (owner 2026-12-20)
+# "no one starts until everyone has finished loading", every game: the game is built and sent, its clock frozen,
+# until every connected player's browser says `loaded` (or LOADING_SECONDS passes).
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slug", sorted(catalog.GAMES))
+async def test_every_game_waits_for_everyone_to_load(slug):
+    spec = catalog.GAMES[slug]
+    clock = Clock()
+    line = lineup(["a"], ["b"]) if spec.roster_locked and slug not in ("bling-my-grunt", "een") else lineup(["a", "b"])
+    r = make_room(slug, {"bots": 0}, line, clock=clock, load_gate=True)
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    assert r.phase == "loading"
+    await r.broadcast()
+    st = a.states()[-1]
+    assert st["phase"] == "loading" and "g" in st  # the game is sent so the browser can load it
+    assert [p.get("loading") for p in st["room"]["players"]] == [True, True]
+    before = json.dumps(r.game.view(None), sort_keys=True, default=str)
+    for _ in range(60):  # the loop doesn't tick a loading game; a direct tick must not move it either
+        r.tick(1 / 20)
+    assert json.dumps(r.game.view(None), sort_keys=True, default=str) == before
+    await r.command(a, {"type": "loaded"})
+    assert r.phase == "loading"  # B is still loading: nobody starts
+    await r.broadcast()
+    assert [p.get("loading") for p in a.states()[-1]["room"]["players"]] == [None, True]
+    await r.command(b, {"type": "loaded"})
+    assert r.phase == "playing"
+
+
+@pytest.mark.asyncio
+async def test_inputs_are_ignored_while_loading():
+    r = make_room("chonk-sticks", {}, lineup(["a"], ["b"]), load_gate=True)
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    seen = []
+    r.game.command = lambda pid, msg: seen.append(pid)
+    await r.command(a, {"type": "input", "k": "x"})
+    assert r.phase == "loading" and not seen
+
+
+@pytest.mark.asyncio
+async def test_a_stuck_browser_holds_the_others_at_most_loading_seconds():
+    clock = Clock()
+    r = make_room("chonk-sticks", {}, lineup(["a"], ["b"]), clock=clock, load_gate=True)
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    await r.command(a, {"type": "loaded"})
+    clock.t += room_mod.LOADING_SECONDS - 0.1
+    assert not r.housekeep() and r.phase == "loading"
+    clock.t += 0.2
+    assert not r.housekeep() and r.phase == "playing"
+
+
+@pytest.mark.asyncio
+async def test_a_player_who_leaves_mid_load_is_not_waited_for():
+    r = make_room("chonk-sticks", {}, lineup(["a"], ["b"]), load_gate=True)
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    await r.command(a, {"type": "loaded"})
+    await r.disconnect(b)
+    assert not r.housekeep() and r.phase == "playing"
+
+
+@pytest.mark.asyncio
+async def test_a_reconnect_must_load_again_and_watchers_are_not_waited_for():
+    r = make_room("chonk-sticks", {}, lineup(["a"], ["b"]), load_gate=True)
+    a, b, w = Sock(), Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(w, seat("w", "watcher"))
+    await r.connect(b, seat("b"))
+    await r.command(b, {"type": "loaded"})
+    await r.disconnect(b)  # B's page reloads: its new socket has loaded nothing yet
+    b2 = Sock()
+    await r.connect(b2, seat("b"))
+    await r.command(a, {"type": "loaded"})
+    assert r.phase == "loading"
+    await r.command(b2, {"type": "loaded"})
+    assert r.phase == "playing"  # the watcher never said loaded
+
+
+@pytest.mark.asyncio
+async def test_watch_bots_starts_when_its_watcher_has_loaded():
+    r = make_room("castle-squabble", {"seats": 2}, lineup([BOT], [BOT]), load_gate=True)
+    w = Sock()
+    await r.connect(w, seat("w", "watcher"))
+    assert r.phase == "loading"
+    await r.command(w, {"type": "loaded"})
+    assert r.phase == "playing"
+
+
+@pytest.mark.asyncio
+async def test_the_loop_does_not_tick_a_loading_game(monkeypatch):
+    r = make_room("chonk-sticks", {}, lineup(["a"], ["b"]), load_gate=True)
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    steps = []
+    monkeypatch.setattr(r.game, "step", lambda dt: steps.append(dt))
+    r.start()
+    await asyncio.sleep(0.2)
+    assert r.phase == "loading" and not steps
+    await r.command(a, {"type": "loaded"})
+    await r.command(b, {"type": "loaded"})
+    await asyncio.sleep(0.2)
+    r.stop()
+    assert steps

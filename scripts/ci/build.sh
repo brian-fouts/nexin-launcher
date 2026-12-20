@@ -13,6 +13,8 @@ started=$(date +%s)
 export NEXIN_QUEUE=off NEXIN_TEST_NO_BUILD=1 AWS_REGION="${AWS_REGION:-us-east-1}" AWS_DEFAULT_REGION="${AWS_REGION:-us-east-1}"
 # Pis are ~3x slower per core than the Mac the frame budgets were set on, and shared: see <frontend>/src/perfScale.ts
 export NEXIN_PERF_SCALE=4
+# heavy frontend tests (src/sim-tests.txt) run before merge, like the backend sims (scripts/test-sims.sh)
+export NEXIN_TESTS=fast
 [[ -n "${AWS_ACCESS_KEY_ID:-}" ]] || { echo "no AWS_ACCESS_KEY_ID: set nexin-ecr-ci's key in the CircleCI project" >&2; exit 1; }
 DEPLOY_LIB_ONLY=1 . scripts/deploy.sh
 namespace_for "$svc" > /dev/null

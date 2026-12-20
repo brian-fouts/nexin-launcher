@@ -179,8 +179,9 @@ describe('lists every game as a nested menu (owner 2026-12-19)', () => {
       expect(!!r.querySelector('.mng-flag'), g.game).toBe(g.sounds.some((s) => s.review?.length))
       expect(!!r.querySelector('.mng-replace'), g.game).toBe(g.sounds.some((s) => s.replace))
     }
-    const flagGame = flagged.games[0]
-    expect(gameRow(flagGame).querySelector('.mng-flag')!.textContent).toBe('Review')
+    // flagged sounds sit in Needs review at the top (owner 2026-12-20), so that row carries the flag
+    expect(gameRow('Needs review').querySelector('.mng-flag')!.textContent).toBe('Review')
+    expect(screen.getAllByTestId(/^snd-group-/)[0].dataset.testid).toBe('snd-group-Needs review')
     expect(screen.getByTestId('snd-group-Checkers').querySelector('.mng-flag, .mng-replace')).toBeNull()
     cleanup()
     show('/sounds', { sounds: SOUNDS.map((x) => ({ ...x, review: undefined, replace: undefined })) })

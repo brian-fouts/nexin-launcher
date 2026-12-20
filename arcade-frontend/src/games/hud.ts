@@ -40,6 +40,9 @@ export interface HudOptions {
   /** Opt-in, with `grid`: a split panel (CTF): the first `split.lead` tiles at the left edge, the log column, the board,
    *  then the other tiles (`grid`) at the right edge (docs/art/arcade-hud.md "Capture the Flag bottom panel"). */
   split?: SplitBar;
+  /** Opt-in (Fang): the hint row moves into a message column filling the panel right of the tiles and the board
+   *  (no unused screen space; the panel's height is unchanged). */
+  news?: boolean;
   /** Where Stop goes among the tiles (default: last). */
   stopAt?: number;
 }
@@ -150,7 +153,7 @@ export class Hud {
     this.cameraMode = opts.camera ?? "follow";
     this.paintCamera();
     c.hud.append(this.top);
-    this.bar = new CommandBar(c.canvas, c.hud, { log: opts.log, grid: opts.grid, split: opts.split });
+    this.bar = new CommandBar(c.canvas, c.hud, { log: opts.log, grid: opts.grid, split: opts.split, news: opts.news });
     if (this.bar.log) {
       for (let i = 0; i < LOG_ROWS; i++) {
         const row = document.createElement("div"), text = document.createElement("span"), n = document.createElement("span");

@@ -1,7 +1,7 @@
 // Sound effects from recorded CC0 clips (public/sfx), layered, pitched and filtered per recipes.ts. Limits in
 // limits.ts and a compressor keep a busy wave readable. The scream bypasses the compressor: it's meant to be loud.
 import { Limiter } from "./limits";
-import { LOOPS, voicesFor, soundLength, type Voice } from "./recipes";
+import { LOOPS, loopEndFor, voicesFor, soundLength, type Voice } from "./recipes";
 
 const MUTE_KEY = "td-muted";
 
@@ -132,6 +132,7 @@ export class Sound {
           const src = ctx.createBufferSource();
           src.buffer = buf;
           src.loop = true;
+          src.loopEnd = loopEndFor(l.clips[0], buf.duration); // skip mp3 end padding: no gap at the seam
           src.playbackRate.value = l.rate[0];
           let node: AudioNode = src;
           for (const [type, f] of [["lowpass", l.lowpass], ["highpass", l.highpass]] as const) {

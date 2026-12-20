@@ -6,7 +6,7 @@
 // This test runs the scene's per-unit animation path (fangScene draw: trackSpeed,
 // clipFor, isUrgent, animStep, clipRate / clipTf x the FSM rate, a once-clip clamped) on the server's real rows
 // (arcade-backend, a human feed: state 30 for 4.0 s at one spot, then 0 at the same spot, sent at 10 Hz) and the real
-// bake (fangRiseBake.json: the pinned fang-vampire.glb's hips height and clip lengths), and measures kneel -> upright.
+// bake (fangRiseBake.json: the pinned fang-vampire.glb's hips height, -translation z, and clip lengths), and measures kneel -> upright.
 import { describe, expect, it } from "vitest";
 import { AnimFsm } from "../art/animGraph";
 import { animStep, graphOf, isUrgent, playsOnce, viaGaps, wantOf } from "./fangAnim";

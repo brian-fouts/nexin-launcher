@@ -198,6 +198,10 @@ Measured on origin/main 36963507 as above. Every replacement meets bars 1-5, kee
 world (a real thing the player sees). Rows run from most-played down. Reference values: turret 777 Hz with 2.5% of
 its energy above 3 kHz; flag 537 Hz with 0.1%.
 
+**Status (2026-12-19, branch work/sounds-pass-b):** every row below is replaced and passes the numbers, except
+`ff_bell`, `t_crickets` and `t_musicbox` (owner decides); the six unused sounds are deleted. Inventory and notes:
+[sounds.md](sounds.md) "Pass B".
+
 **B1. Played on almost every action**
 
 | Sound | Game, job | Centroid | > 3 kHz | Body | Problem |

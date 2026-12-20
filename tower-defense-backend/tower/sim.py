@@ -195,6 +195,10 @@ class Game:
         self.countdown = float(self.rules["firstCountdown"])
         self.paused_by_player = False
         self.paused_by_disconnect = False
+        # the player's page is still loading the game (models, textures): nothing runs until it says `loaded`, at most
+        # LOADING_SECONDS (owner 2026-12-20: "no one starts until everyone has finished loading", every game)
+        self.paused_by_loading = False
+        self.loading_since: float | None = None
         self.speed = 1  # fast forward (owner): 1, 2 or 4 game steps per tick; each step is the same, so the game is too
         self.debug: dict | None = None  # debug start (owner): {"level", "gold"}; such games aren't saved for analytics
         self.result: str | None = None
@@ -231,7 +235,21 @@ class Game:
 
     @property
     def paused(self) -> bool:
-        return self.paused_by_player or self.paused_by_disconnect
+        return self.paused_by_player or self.paused_by_disconnect or self.paused_by_loading
+
+    LOADING_SECONDS = 60.0
+
+    def hold_for_loading(self, now: float) -> None:
+        """A new game waits for the player's page to load it (the first countdown hasn't moved yet)."""
+        if self.phase != "over" and not self.playlog:
+            self.paused_by_loading, self.loading_since = True, now
+
+    def loaded(self) -> None:
+        self.paused_by_loading, self.loading_since = False, None
+
+    def loading_timed_out(self, now: float) -> bool:
+        """A page stuck loading doesn't hold the game forever: it starts after LOADING_SECONDS anyway."""
+        return self.paused_by_loading and self.loading_since is not None and now - self.loading_since >= self.LOADING_SECONDS
 
     @property
     def endless(self) -> bool:
@@ -1171,7 +1189,8 @@ class Game:
             "t": round(t, 2),
             "phase": self.phase,
             "paused": self.paused,
-            "pausedBy": "disconnect" if self.paused_by_disconnect else ("player" if self.paused_by_player else None),
+            "pausedBy": "disconnect" if self.paused_by_disconnect else ("loading" if self.paused_by_loading else
+                                                                        ("player" if self.paused_by_player else None)),
             "level": self.level,
             "speed": self.speed,
             "debug": self.debug,

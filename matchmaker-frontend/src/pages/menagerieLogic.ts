@@ -14,7 +14,9 @@ import { framePairs, type PausedFrame } from './menageriePause'
  *  as its own Menagerie entry; per button how it lies (menagerieVictim.ts). `drag`: the victims the page offers (the
  *  first is the default); a drag / hold shows the victim's dragged pose at the hands, a cover / drop swaps it for the
  *  lying body at RELEASE_S (F6 A2/A3). */
-export type VictimSpec = { model: string; height: number; buttons: Record<string, 'feed' | 'drag' | 'cover' | 'drop'>; drag?: DragVictim[] }
+/** `fitAtLoad`: fit the body's skeleton to its dragged pose at load, not from menagerieDragFit.json (tests and the
+ *  bake only: it takes seconds on a real body). */
+export type VictimSpec = { model: string; height: number; buttons: Record<string, 'feed' | 'drag' | 'cover' | 'drop'>; drag?: DragVictim[]; fitAtLoad?: boolean }
 
 /** Of Fire and Fang F6 A2: a victim dragged by the wrists (humans) or the hocks (deer). `body` is one static mesh,
  *  characters/bodies/<body>.glb: origin at the grip (between the hands), +X toward the feet, the ground at -grip m.

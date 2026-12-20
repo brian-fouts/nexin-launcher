@@ -479,3 +479,29 @@ def test_radii_follow_the_step_5_table():
     assert (r["human_day_see"], r["vampire_day_see"], r["vampire_night_see"], r["vampire_night_lit"]) == (25, 20, 25, 50)
     assert (r["eye_bear"], r["eye_boar"], r["eye_wolf"], r["sight_wild"]) == (16, 12, 22, 12)
     assert (r["command_r"], r["bell_hear"], r["search_s"], r["notice_day_s"]) == (25, 45, 20, 60)
+
+
+def test_every_nest_reaches_herd_work_and_vantage_in_shade(report):
+    """First 10 minutes brief Done 4 (level-designer): from every nest area's day-cover spots, a 0-sun path to >= 1 herd,
+    >= 1 dark work site (a wood, stone or berry work ring) and >= 1 vantage within the vampire's 20 m day sight of a
+    tower site, at >= 80% of the 72 day buckets. Prints the review table (share, worst metres per target, cut buckets)."""
+    nd = report["nest_day"]
+    assert set(nd) == {a["id"] for a in VALE["nest_areas"]}
+    for aid, row in nd.items():
+        n, of = row["share"]
+        cut = [b for b, best in row["reach"].items() if any(v is None for v in best.values())]
+        worst = {kind: max((best[kind][0] for best in row["reach"].values() if best[kind]), default=None)
+                 for kind in ("herd", "work", "vantage")}
+        print(f"\nnest {aid}: {n}/{of} buckets ({n / of:.0%}) worst 0-sun m {worst} cut at buckets {cut}")
+        assert of == 72 and n >= F.NEST_DAY_SHARE * of, (aid, n, of, cut)
+
+
+def test_nest_day_reach_fails_when_the_targets_are_out_of_the_shade():
+    """The Done 4 check bites: tower sites and herds moved into the open river, every bucket fails for every area."""
+    m = copy.deepcopy(VALE)
+    m["tower_sites"] = [[91.0, 30.0]]
+    m["herds"] = [{"x": 91.0, "y": 30.0, "r": 4.0}]
+    nav = F.NavGrid(m)
+    layers = F.shade_layers(VALE, buckets=SOME)  # the static layer does not depend on herds or tower sites
+    share = F.nest_day_share(F.nest_day_reach(nav, m, layers))
+    assert all(n == 0 and of == len(SOME) for n, of in share.values()), share

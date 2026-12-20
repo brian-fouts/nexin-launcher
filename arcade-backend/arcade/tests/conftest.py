@@ -77,11 +77,13 @@ def lineup(*teams) -> list:
     return out
 
 
-def make_room(slug, settings=None, line=None, clock=None, sid="s1", seed=1):
+def make_room(slug, settings=None, line=None, clock=None, sid="s1", seed=1, load_gate=False):
+    """A room; load_gate=False plays as soon as the game is built (no browser to say "loaded": test_room.py tests the
+    gate itself with load_gate=True)."""
     server = FakeServer()
     session = SimpleNamespace(session_id=sid, settings=dict(settings or {}), watchers_allowed=True,
                               lineup=list(line or []))
-    kw = {"clock": clock} if clock else {}
+    kw = {"clock": clock, "load_gate": load_gate} if clock else {"load_gate": load_gate}
     r = Room(catalog.GAMES[slug], session, server, rng=random.Random(seed), **kw)
     server.room = r
     return r

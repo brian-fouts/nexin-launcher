@@ -39,6 +39,7 @@ TOWN_RAYS = 60  # LOS walks a tick for townspeople's memories (the rest wait for
 TOWN_EVERY = 1.0  # a townsperson re-checks a foe it already remembers at most once a second
 NOTICE_S = 60.0  # CL6: unseen this long while expected home (dusk / night) = missing (x the speed factor)
 NOTICE_DAY_S = fang_maps.RADII["notice_day_s"]  # step 5; by day: past a gather trip's time (x the speed factor)
+SCREAM_R = 30.0  # audit 2026-12-20 #1: a hero this close hears a townsperson taken (the command radius)
 STORE_R = 10.0  # standing this close to the storehouse counts as checking in with the village
 MARKERS = 12  # last-known entries in a view (the nearest; the client draws 6)
 SECTORS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
@@ -544,6 +545,8 @@ class Perception:
                 if back is not None and back >= t:
                     continue
                 k.news[(kind, uid)] = t
+                if ("taken", uid) in k.news:
+                    continue  # #1: this player already heard it was taken (no "missing" after "taken")
                 at = self.missing.get(uid, {}).get("at")
                 self.emit("missing", to=pid, n=self.name_of(uid), **({"at": at} if at else {}))
             else:  # back: only to someone who heard it was missing
@@ -637,6 +640,7 @@ class Perception:
                 continue
             if not u.alive and self._village_sees(u, store=False):  # its body found: known dead, not missing
                 self.dead_known.add(u.uid)
+                self._taken(u, self._human_pids(), found=True)  # #1: every human player hears it was found
                 continue
             if self.t - last >= delay:
                 self._news(u, "missing")
@@ -669,14 +673,33 @@ class Perception:
         for o in self.near(u.x, u.y, max(self.sight_range(self.HUMANS_SIDE), self.sight_range(self.HUMANS_SIDE, True))):
             if o is not u and o.alive and o.side == self.HUMANS_SIDE and self.sees(o, u):
                 self.dead_known.add(u.uid)
+                self._taken(u, self._human_pids())  # seen: the village knows at once, every human player hears
                 return
+        # audit 2026-12-20 #1: nobody saw it, but a hero in earshot hears the scream (that player only, K1)
+        heard = [pid for pid in self._human_pids() if (h := self.units.get(self.by_pid[pid])) is not None and h.alive
+                 and math.hypot(h.x - u.x, h.y - u.y) <= SCREAM_R]
+        self._taken(u, heard)
+
+    def _taken(self, u, pids, found=False):
+        """Audit 2026-12-20 #1: tell these players that townsperson u is dead (fx "taken": its name, the place word of
+        where it fell, `f` 1 when its body was found later), once per player. A player told this never gets its
+        missing notice (death_known_to holds)."""
+        if not pids:
+            return
+        at = self.place_name(u.x, u.y)
+        for pid in pids:
+            k = self.knowledge(pid)
+            if ("taken", u.uid) in k.news:
+                continue
+            k.news[("taken", u.uid)] = self.t
+            self.emit("taken", to=pid, n=self.name_of(u.uid), at=at, **({"f": 1} if found else {}))
 
     def death_known_to(self, pid, uid) -> bool:
         """FO3: has this player learned that townsperson uid is gone (seen dead, or the missing notice reached them)?"""
         if uid in self.dead_known:
             return True
         k = self.know.get(pid)
-        return k is not None and ("missing", uid) in k.news
+        return k is not None and (("missing", uid) in k.news or ("taken", uid) in k.news)
 
     def lost_count(self, hero):
         """FO3: fallen followers of this hero its player has not learned of yet (still counted)."""

@@ -335,7 +335,6 @@ export default function chonk(c: GameCtx): GameClient {
         else if (e.k === "totem_down") itemFx.down(e.x, e.y, now + snaps.delay); // snaps and falls the way it was hit
         else if (e.k === "disarm") itemFx.disarm(e.x, e.y, now + snaps.delay, river); // the hooked pot drops at the thrower's feet
         else if (e.k === "save") {
-          play("e_gasp", { vol: 0.4 });
           // step 3d/3e: a Wall cut the chain and dropped its catch: SAVED in the HUD message line only, never on the map
           if (e.cut) shell.message(wallSaveText(e), SAVE_COLOR, "save");
           else if (hasSpot(e)) fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: SAVE_COLOR });
