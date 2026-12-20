@@ -191,7 +191,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Announcer voice says HEADSHOT'],
+    next: ['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds'],
     new: [
       { date: '2026-12-20', items: ['Fuller chomp, snag and headshot sounds'] },
       { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },

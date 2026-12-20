@@ -26,9 +26,9 @@ const PASS_B = [
 ]
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 111 incl. Fang ff_*, Een een_* and Chonk chonk_*, Tower Defense 42, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
+  it('lists every host file from the inventory (arcade 118 incl. Fang ff_*, Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 42, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([111, 42, 31])
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([118, 42, 31])
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -53,8 +53,8 @@ describe('sound catalogue', () => {
     }
   })
 
-  it('the gong, zap1, the clapper and the cork never come back (owner 2026-12-19)', () => {
-    for (const s of SOUNDS) for (const banned of ['gong', 'zap1', 'clapper', 'cork']) {
+  it('the gong, zap1, the gasp, the clapper and the cork never come back (owner 2026-12-19, gasp 2026-12-20)', () => {
+    for (const s of SOUNDS) for (const banned of ['gong', 'zap1', 'e_gasp', 'gasp', 'clapper', 'cork']) {
       expect(s.file).not.toBe(banned)
       expect(s.id.split('.')[1]).not.toBe(banned)
     }
@@ -101,7 +101,8 @@ describe('sound catalogue', () => {
         + 'ff_build ff_burn ff_chop ff_claw ff_dawn ff_deer ff_dusk ff_fall ff_feed ff_fire_catch ff_fire_loop ff_hiss '
         + 'ff_hit_body ff_hurt ff_stone ff_swing ff_torch ff_wall_break ff_water ff_wolf anvil flag_return heal '
         + 'een_shuffle een_deal1 een_deal2 een_play een_turn een_call een_catch '
-        + 'chonk_throw chonk_hooked chonk_death chonk_bounce1 chonk_bounce2 chonk_bounce3 chonk_revive').split(' ').map((f) => `arcade.${f}`))
+        + 'chonk_throw chonk_hooked chonk_death chonk_bounce1 chonk_bounce2 chonk_bounce3 chonk_revive '
+        + 'chonk_catch1 chonk_catch2 chonk_save chonk_snag chonk_snack chonk_buy chonk_bite').split(' ').map((f) => `arcade.${f}`))
         .concat(['holdem.blinds_up', 'towerdefense.anvil']).concat(PASS_B))].filter((id) => !OKED_2026_12_20.has(id) && !id.startsWith('holdem.') && !id.startsWith('arcade.ff_') && !id.startsWith('arcade.sk2_')).sort()) // Of Fire and Fang and Skirmish OKed 2026-12-20 // Of Fire and Fang OKed 2026-12-20 // every Hold'em sound rejected 2026-12-20 // + the bell's replacements and the deeper anvil (2026-12-19), pass A and the owner's Epidemic picks
     for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
   })

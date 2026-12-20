@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 // Owner 2026-12-19: "gong is awful. replace it. there is no case where i ever want to hear that sound again" and
 // "zap1 is awful. replace it. i never want to hear it again". No file, clip id or credit by those names may come back.
-const BANNED = ["gong", "zap1"];
+const BANNED = ["gong", "zap1", "gasp"]; // owner 2026-12-20: "get rid of the gasp sound. delete it permanently everywhere"
 let fs: any;
 beforeAll(async () => {
   // @ts-ignore: @types/node isn't in every frontend; vitest runs in node

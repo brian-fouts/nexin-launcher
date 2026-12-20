@@ -2,7 +2,7 @@ import { catchTexts } from "./chonkCatchLogic";
 import { setChainReflector } from "./chonkChainPath";
 import { denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
-import { CHONK_SFX } from "./chonkSounds";
+import { chonkSounds } from "./chonkSounds";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
 import { ChainBatch, aimEnd, chainFade, type Rect } from "./chonkChain";
 import { HookMotion } from "./chonkHookMotion";
@@ -288,8 +288,8 @@ export default function chonk(c: GameCtx): GameClient {
       for (const ch of g.chonks as any[]) radiusOf.set(ch.n, ch.r); // the victim's size for HEADSHOT's place (gone once dead)
       wards.update(g.chonks, now); // a shield gone with time left pops (an early break)
       for (const e of events) {
+        for (const s of chonkSounds(e, events, myId)) play(s.name, s); // step 10: every Chonk sound (chonkSounds.ts)
         if (e.k === "throw") {
-          play(CHONK_SFX.throw, { vol: 0.5 });
           const by = (g.chonks as any[]).reduce((best: any, ch: any) =>
             !best || Math.hypot(ch.x - e.x, ch.y - e.y) < Math.hypot(best.x - e.x, best.y - e.y) ? ch : best, null);
           if (by) orcs.thrown(by.id);
@@ -299,21 +299,19 @@ export default function chonk(c: GameCtx): GameClient {
           const by = idOf(e.by), v = idOf(e.v);
           if (by && v) { orcs.heaved(by, v); arms.grabbed(v, by); } // its hand holds it first (the hoist)
         }
-        else if (e.k === "hit") { play(CHONK_SFX.hooked, { vol: 0.7 }); gore(g, e, now, 30); }
+        else if (e.k === "hit") gore(g, e, now, 30);
         else if (e.k === "chomp") { // step 12: at the catch, with the catch's total (one number); the drop is silent
-          play("slime1", { vol: 0.8 }); gore(g, e, now, 18);
+          gore(g, e, now, 18);
           for (const c of catchTexts(e)) fx.push({ kind: "text", text: c.text, x: e.x, y: e.y + c.dy, t0: now, life: c.life, color: c.color });
         }
         // C47: a kill feed line (headshot, kill, save) whose spot is in my fog comes without x, y: the HUD
         // message only, nothing drawn on the map
         else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
-          play("headshot", { vol: 0.8 });
           if (hasSpot(e)) gore(g, e, now, 60);
           if (hasSpot(e)) fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: headshotTextY(e.y, radiusOf.get(e.v)), t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });
           shell.log(headshotToast(e));
         } else if (e.k === "kill") {
           orcs.died(e.vid);
-          play(CHONK_SFX.death, { vol: 0.6, exact: true });
           if (hasSpot(e)) fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
           const tk = teamKillLine(e); // D3: a team-kill: one feed line for everyone, never the killer's level-up
           const kt = tk ? null : killToast(e, myId);
@@ -327,12 +325,11 @@ export default function chonk(c: GameCtx): GameClient {
             else if (hasSpot(e)) fx.push({ kind: "text", text: p.text, x: e.x, y: e.y - 16 * i, t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color });
           });
         } else if (e.k === "spark") { // a hook bounced off the fountain (step 4 server: {x, y, dx, dy}): sparks, chips, the clang
-          fountainFx.spark(e.x, e.y, e.dx, e.dy, now + snaps.delay); play("anvil", { vol: 0.55, gap: 0.1 }); // (drawn 100 ms behind)
+          fountainFx.spark(e.x, e.y, e.dx, e.dy, now + snaps.delay); // (drawn 100 ms behind)
         } else if (e.k === "bite") { // a grapple bit the fountain's rim (step 4 server: {x, y, r, s, o}): dust, chips, lodged for s
-          fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay); play("thud2", { vol: 0.3, gap: 0.1 });
-        } else if (e.k === "clang") { play("anvil", { vol: 0.7 }); fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
-        else if (e.k === "boing") { play(CHONK_SFX.bounce, { vol: 0.45, gap: 0.2 }); wallFx.struck(e.x, e.y, now + snaps.delay); }
-        else if (e.k === "spawn") play(CHONK_SFX.revive, { vol: 0.5 }); // a chonk respawned (fogged ones never reach me)
+          fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay);
+        } else if (e.k === "clang") { fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
+        else if (e.k === "boing") wallFx.struck(e.x, e.y, now + snaps.delay);
         else if (e.k === "grapple") wallFx.struck(e.x, e.y, now + snaps.delay); // bit a Wall: it shudders (lodged: from g.grapples)
         else if (e.k === "wall_down") wallFx.down(e.x, e.y, now + snaps.delay);
         else if (e.k === "nouse") { if (typeof e.why === "string") shell.message(e.why.slice(0, 120), "#ffd43b", "slot"); } // step 16: why no mine (sent to me only), HUD line
@@ -346,12 +343,9 @@ export default function chonk(c: GameCtx): GameClient {
           else if (hasSpot(e)) fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: SAVE_COLOR });
         }
         else if (e.k === "hooktip") { const tip = hookTipLine(e, myId); if (tip) shell.log(tip, "teach"); } // D2: in the HUD log
-        else if (e.k === "snack") { play("chips2", { vol: 0.6 }); shell.log(`${e.who} grabbed ${e.kind}`); }
-        else if (e.k === "snag") play("ratchet", { vol: 0.4 });
-        else if (e.k === "thunk") play("thud2", { vol: 0.2, gap: 0.15 });
-        else if (e.k === "buy") { if (e.pid === myId) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) shell.message(`${e.who} maxed ${stat?.stats[e.slot]?.label ?? e.slot}!`, "#ffd166", "maxed"); }
+        else if (e.k === "snack") shell.log(`${e.who} grabbed ${e.kind}`);
+        else if (e.k === "buy") { if (e.lv === 20) shell.message(`${e.who} maxed ${stat?.stats[e.slot]?.label ?? e.slot}!`, "#ffd166", "maxed"); }
         else if (e.k === "block") { // a hook bounced off a spawn shield: say so loudly (owner 2026-12-11)
-          play("anvil", { vol: 0.4, gap: 0.2 });
           fx.push({ kind: "text", text: "BLOCKED", x: e.x, y: e.y, t0: now, life: 900, color: SHIELD_COLOR });
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: SHIELD_COLOR });
         }
