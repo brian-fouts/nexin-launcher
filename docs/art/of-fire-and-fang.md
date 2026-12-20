@@ -5243,6 +5243,32 @@ artist re-key of both LODs; idle/walk/run untouched, so `fang-vampire-s3` is unc
 - `get-up` 2.73 -> 3.64 s: slowed only where it was fast (head <= 6 cm a frame, was 11-12.5).
 - Gates (art-pose.mjs): `handOpen`, `loopSeam` (incl. a stall at the join), `footSlide` (reads `DRAG_SPEED`).
 
+**Built (step 5 fix round 1, artist, 2026-12-19; fixes the step 6 review).**
+- `feed`: a deep bow, not an upright kneel. Back straight and pitched down from the low back, hips 36 cm forward,
+  head bone 0.64 m ahead of the root at 0.30 m (was 0.40 / 0.75), snout on the victim's neck in the Menagerie
+  (snout tip 3 cm past and 5 cm over the neck bone), hands on its shoulders. Pulls: back and shoulders lift
+  4-5 cm and the hips rock 3 cm, while the neck keeps the head latched (it tugs about 4 cm).
+- `feed-kneel` 0.7 -> 1.1 s: the old kneel, then on down into the bow. `feed-rise` length kept (1.05 s): the bow
+  eases out over its first 0.8 s. The legs are re-solved in both, so the toes stay above the ground (were down to -15 cm).
+  `fangRiseBake.json` now bakes the true hips height (-translation z). The old bake read local y, which this rig
+  turns into forward.
+- `attack`: both feet stay on idle's stance the whole rake (they were up to 37.5 cm away from it).
+- `hide-drag`: each foot is planted flat while down. Before and after that, the toe stays planted while the heel lifts. Toe skid 24.8 -> 0.1 cm.
+- `hide-release`: toes kept at least 1.2 cm up (were -6.3 cm at the let-go). First frame = hide-drag's first frame,
+  last frame = idle's (the re-grab plays it backward).
+
+**Built (step 5 fix round 2, artist, 2026-12-19).**
+- `feed`: two slow, deep pulls a loop (0.7 s and 0.55 s up). The back humps up, shoulders lift 12.7 cm (was 4.8)
+  and the hips rock 6 cm forward, while the head stays latched (low back and hips re-solved: head moves 2.5 cm, the
+  mouth stays on the neck). Knees and hands stay planted; the seam and the kneel / rise joins are exact.
+- Let-go toes under the ground in the Menagerie: the dip comes from the scene's drag -> release cross-fade, not the
+  clip (every clip frame has toes >= 1.2 cm). A linear 0.15 s fade from some drag phases dips to -5.3 cm. Lifting
+  the release foot enough to cover it would need 15-26 cm, which the backward re-grab would show, so this goes to
+  the code (root lift during that fade).
+- `hide-release` feet (for the re-grab, which plays it backward with the root still): on the ground a toe no longer
+  moves (pinned where each contact ends); the travel happens in the air before it, with a small lift arc. Ground
+  travel went from 27 cm (left) and 10 cm (right) to <= 1.7 cm, measured live. Start = hide-drag frame 0, end = idle.
+
 ### 12.3 Step 7 (artist, `fangBeastClips.ts` both copies): bear wrists when reared
 
 - Reared (`standup` and its held pose): the forepaws **hang from bent wrists**.
