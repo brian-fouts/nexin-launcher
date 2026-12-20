@@ -4587,3 +4587,143 @@ from the quarry <place>: one worker is on it. Towers, braziers and the bell need
 5. `test_fang_balance` prints the default-only full stone ring day at 1v1: not before day 3; V2/H1 holds through night 2.
 6. Bot builder rank puts stone after water (test); bots run the same default jobs.
 7. The refusal and tip lines exist with a place name (fangRefusals fixture + vitest), own side only.
+
+## First 10 minutes brief: vampire start and teaching (game-designer, 2026-12-20; math only)
+
+For game-dev (audit items #2 and #11; game-designer reviews with numbers). Owner: "the first 10 minutes of the game
+need to be awesome". Owner rules: never starve the economy; bots perceive fairly (K1); never 15 s without a verb;
+hints in the HUD hint slot only, never over the play view; no unrequested rings or indicators. Coordinated with the
+"Steps 10-11 brief: night" above (dusk return, Snuff/Relight, bot night plan): nothing here changes its numbers; the
+dusk warning below lands before its recall (item 4). Units m, s at Normal (x f at Slow/Fast). Map: step 5 Fang Vale.
+
+**Mechanic introduction, first 10 minutes (one new thing per beat, per side).**
+
+| Time | Human: new / teaches | Vampire: new / teaches |
+|---|---|---|
+| Day 1, 0-90 s | water, food, wood, first wall (as built) / upkeep and building | shade (status In shade) / the sun is the wall |
+| Day 1, ~90-240 s | torch -> tower (stone) -> bell, one tip each (item 5) / light, archers, alarm | scout towers -> find lone prey -> find a den (item 1) / where the danger is, where the food is |
+| Day 1, last 60 s | "Night in 60 s" (item 4) / get home | same line + blood / pick tonight's target |
+| Dusk + night 1 | huddle (step 10), bell / the light is the wall | torchlight warning, Seen row, arrows read (item 2) / pools reveal; back out and live |
+| Night 1 -> day 2 | dawn loss line (audit #1) | heal by day: feed on an animal in shade (item 1) / blood is HP and food |
+| Game over | coach line names the cause (item 3) | same |
+
+**1. Vampire day 1: real verbs (#2).** Today every tile is grey but Nest. The verbs a day vampire has (strike from
+shade, drag, cover, Nest) exist; the HUD neither teaches nor explains them. Plus one new verb.
+- **New: feed on an animal by day, in shade.** Same feed (3 s, +30 blood, 0 XP, no evidence change); allowed by day only
+  when the vampire's cell and the carcass are shaded (light < 0.4); refused when blood > max - 10 ("Not hungry").
+  Why it is safe: the vampire starts full (L3 105) and drains 0.05/s awake (15 a day), so on day 1 it can eat at most
+  ~0.5 animal; demand stays N3's 18 blood a cycle (0.6 animal), only the timing moves. No start-blood cut (a hungry
+  start would put 6 animals of 16 into 6v6 vampires on day 1: that starves the humans' food). Its job is day 2+: heal
+  the arrows of night 1 instead of starving. Bots: the existing animal-feed rule (< 60% blood, herd >= 2 alive) is
+  allowed by day on a 0-sun way (round 3 rule). Ritual (Enchant) stays night-only (N7; the night brief's night-2 siege
+  progression depends on it).
+- **No grey tile without a reason:** every vampire tile that can't act now says why in its tooltip and, on press, in
+  the hint slot: Feed "at night, or an animal in shade by day", Enchant "at night, within 4 m of a wild beast (a den is
+  <n> s <dir>)", Drag/Cover "needs a body", Strike "nothing in reach".
+- **Day-1 goal chain (vampire hint slot, one at a time, each when the last is met or skipped):**
+  - V1 (t 0): "You are the vampire. Sunlight burns: keep to the shade (status: In shade). Night in <m:ss>."
+  - V2: "Scout the village from the shade: see its towers (<k> seen)". Met when the vampire's own eyes have seen >= 1
+    tower or tower site (K1 last-seen; the count feeds item 2).
+  - V3: "Find prey: a villager working alone outside the village (the quarry, the far woods)". Met when it has seen a
+    human at a work cell >= lit radius + 8 m from the village centre with no other human within 8 m.
+  - V4: "Strike from the shade (<key>), drag the body into the trees (<key>): feed on it at nightfall" - shown only
+    while V3's prey is in sight and under the N12 threat cap; skipped otherwise. A body covered (H) can't be fed: the
+    tip says so the first time cover is used.
+  - V5: "Find a den: at night, Enchant (E) a beast there" - met when it has seen a den.
+  - Then the dusk line (item 4).
+- **15 s check (math, vampire speed 4.5 m/s):** nest areas to the village 39-63 m = 8.7-14 s; herds <= 30 m from a
+  nest (6.7 s); dens 9.6-22.3 s human walk from the village = 6.4-14.9 s vampire; the quarry and 14 dark wood nodes lie
+  between. Every V-goal is <= 15 s from the last. The one risk is shade: A's 0-sun links are cut at 4-27 of 72
+  buckets. Level-designer check (no map change unless it fails): from every nest area, a 0-sun path to >= 1 herd,
+  >= 1 dark work site and >= 1 vantage within 20 m (vampire day sight) of a tower site, at >= 80% of day buckets.
+- **Day hit sound:** silent drain is audit #12 (game-dev), not here.
+
+**2. Night 1: tense, survivable, readable (#2).**
+- **Telegraph (before the light):** when the vampire is within 5 m (1.1 s) of a lit pool whose cells lie within
+  TOWER_R 30 m of a tower it has seen (last-seen memory, K1; towers are lit, so seen from 50 m), the hint slot says
+  "Torchlight ahead: <k> tower(s) you saw cover it. In the light, archers see you." Once per pool per 30 s x f. Only
+  towers it saw count: no leak, and the count is the same knowledge a bot vampire's E formula uses.
+- **Seen row fed:** `me.seen_by` = "light" while me.light >= T_DETECT and >= 1 human `detects()` it now; "touch" as
+  built; else null. Own-unit truth, like `hidden` (CL4). HUD row: "Seen (in the light)" in the danger colour.
+- **Arrow read:** each arrow that hits this vampire puts "Arrow from the <dir> tower: -8. Back into the dark" in the
+  hint slot (dir from the shooter's post, own vampire only; a foot archer reads "archer"). Leaving the light: "Hidden
+  again" once.
+- **Escape window by formula.** Blood at nightfall B = 105 - 0.05 x 300 = 90 awake all day (99 if it slept). Archers
+  n covering the point, hit 0.95 (HIT_STILL, worst case), 8 per arrow every 2.0 s, first hit at reaction 0.7 (Normal)
+  + loose 1.43 + flight <= 0.5 = 2.6 s after the Seen flip. Time left after the first hit: T = 2 x (ceil(ceil(B/8) /
+  (0.95 n)) - 1). Rule: **T >= 8 s** (the player hears the first hit, has 8 s to back out; a rim is <= 0.2 s from the
+  dark, a 10 m torch pool <= 2.2 s, an 18 m brazier <= 4 s).
+
+| n archers | B 90: T | B 105: T | |
+|---|---|---|---|
+| 2 (1v1 Normal: 2 towers, the start bows posted) | 12 s | 14 s | PASS |
+| 3 | 8 s | 8 s | PASS (limit) |
+| 4 | 6 s | 6 s | FAIL |
+
+  1v1 holds with 4 s to spare: the audit death (87 -> 0 in 22 s) was 22 s spent in the light without one cue, so the
+  fix is the cues above, not damage. Bigger mixes: print the worst rim point's n per seat mix 1v1..6v6 (Normal bot
+  plan, night 1). If any H = V mix <= 3v3 has n >= 4, the fix is game-dev's: that village's night-1 tower posts take
+  the start bows only (no extra soldiers moved to towers before day 2); for 4v4+ the telegraph names the count and
+  the coach says it. No change to arrow damage, HIT, or N8 margins (those protect the prepared village).
+- **Night-1 vampire tip:** at nightfall, "Night: hunt lone villagers in the dark. The torch pools are where you are
+  seen" (and, once Snuff ships, the night brief's snuff tip instead of the second sentence).
+
+**3. Game-over coach (#2, both sides).** The server records each player's end cause with place and numbers; the
+card shows one coach line for the viewer under the result ("Humans won"). Lines (place = N11 wording):
+- Vampire, arrows: "Shot by <n> archers in the <place> torchlight (<s> s in the light). Stay in the dark; a pool's
+  edge is where they see you."
+- Vampire, melee: "Killed by <who> at <place>: strike only villagers working alone."
+- Vampire, sun: "Burned: <s> s in the sun at <place>. Keep to the shade (watch In shade / the countdown)."
+- Vampire, starved: "Starved: 0 blood at dawn. Feed on an animal in shade by day, or a villager at night."
+- Vampire, nest: "Burned out of / cornered in your nest at <place>: they found it from <evidence>. Hide kills (H)."
+- Humans lost: "<n> of your people were killed outside the light at night (most at <place>)", or "starved: <n>",
+  or "the <dir> wall broke at <m:ss> (unlit / wood)": the biggest cause by count.
+- Winner side gets no coach line (the summary story stays). The death cause also goes to that player's hint slot the
+  moment it happens (spectating).
+
+**4. Dusk warning (#11, both sides).** Today the first line comes at dusk start, 20 s before nightfall. Lead L =
+nightfall - warning time >= 1.2 x worst walk home + 5. Worst: the far north corner to the 1v1 lit edge, 75 - 19 = 56
+m, laden 2.1 m/s = 27 s -> L >= 37 s; the step 10 recall leaves up to 45 s before nightfall. **L = 60 s x f** (before
+every recall, so the player is told before the villagers move). Lines:
+- Human: "Night in 60 s: your workers head for the light at 45 s. Bring your hero and anyone you sent out." Then at
+  dusk start the existing "<n> of your followers are outside the light".
+- Vampire: "Night in 60 s. Blood <b>/<max>. Pick tonight's target" (and "Get to shade" if in sun at dusk).
+Each night, not only night 1 (it is the clock, not a tutorial). Test asserts 60 >= 1.2 x worst walk + 5 on the map.
+
+**5. Human day-1 teaching after the wall (#11).** `firstHint` today: water, food, wood, wall; then nothing until dusk.
+Continue the chain (each shows until met or the phase ends; a met or already-built step is skipped):
+- H5 torch: "Light the night: build a torch at the wall (B, 4). Inside the light your archers see vampires".
+- H6 tower: "A watchtower (B, 5) puts a soldier's bow 8 m up: 30 m range. Needs 10 stone (G at the quarry)".
+- H7 bell: "An alarm bell (B, 6) calls everyone when a vampire is seen".
+- H8 ring: "Close the ring: <k> of <P/4> walls. Gaps let beasts in" (until closed or dusk-60).
+- Then item 4. Night 1 keeps the bell line. Pace: wall ~85 s (audit), torch +15 s, tower +40 s, bell +25 s: H7 met
+  by ~165 s, leaving ~75 s to close the ring before the dusk warning. Cost after the wall: torch 3 W + tower 30 W 10 St
+  + bell 15 W 5 St = 48 W 15 St, inside the 200 W / 20 St start (stone 20 covers both: audit #10's stone fix is
+  separate and only adds). No new gold sink, no income cut.
+- **Hint-slot priority** (shared with audit #4): command prompt > new death / danger line (5 s) > dusk warning >
+  goal tip > knowledge lines. A goal tip never hides a waiting command. How to play gains one line per side: human
+  "Select (click), F follow, G gather, B build, E send a worker to a site"; vampire "Shade hides you, light shows you;
+  strike, drag, feed at night".
+
+**Fair bots.** Bots get no tips; the only bot change is the day animal feed (same rule as players, 0-sun way). Every
+vampire HUD count (towers seen, prey seen, dens seen) comes from that player's own last-seen knowledge.
+
+**Done means (game-dev builds and prints; I review the numbers).**
+1. Day feed: refused in sun, refused above max - 10, +30 / 3 s in shade by day; bot day feeds only < 60% blood and on
+   a 0-sun way (tests). Herd test: 1v1 and 6v6 seeds 1-3 day 1, vampire animal feeds <= 1 per vampire.
+2. Every vampire tile that can't act returns a reason string (vitest per tile, day and night).
+3. Vampire goal chain V1-V5 fires in order on a scripted day-1 run (fixture: tower seen, lone prey seen, den seen);
+   each line reads only own knowledge (leak test: an unseen tower does not count).
+4. Level-designer: per nest area, 0-sun path to a herd, a dark work site and a tower vantage at >= 80% of day buckets
+   (printed table).
+5. Torchlight warning fires within 5 m of a pool covered by a seen tower, not for an unseen one (test both).
+6. `seen_by` = "light" when lit and detected, null when lit and unseen, "touch" as built (test); HUD row shows it.
+7. `test_fang_balance` prints the item 2 table for B 90/105 and n 1-4, and the worst rim n per seat mix 1v1-6v6;
+   T >= 8 s at every H = V mix <= 3v3. N8 margins and the night brief's item 5 grid unchanged.
+8. Game-over card: each item 3 cause line from a fixture event log (vampire: arrows, melee, sun, starve, nest; humans:
+   night losses, starved, breach), to the loser's own players only.
+9. Dusk warning at nightfall - 60 s x f every night, both sides; assert 60 >= 1.2 x worst laden walk home + 5.
+10. `firstHint` H5-H8 in order after the wall, skipping built ones (vitest); hint-slot priority test: a waiting
+    command prompt is never replaced by a tip or knowledge line.
+11. Verifier, one short local pass (vampire vs Normal human bot, 1v1): no 15 s stretch on day 1 without a tip or an
+    enabled verb; on night 1 the warning, Seen row and arrow lines all appear before death or escape.
