@@ -362,7 +362,7 @@ export default function fang(c: GameCtx): GameClient {
   const timer = setInterval(() => send(performance.now()), 100);
   // Harness hooks, set once (CA7: never a new closure a frame); __fangScreen maps with the last frame's canvas size.
   let viewW = 1, viewH = 1;
-  (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
+  (window as any).__fangShadowProbe = (n?: number, mode?: "pairs" | "seq") => scene.shadowProbe(n, mode); // B1/SH9: the shadow pass alone
   (window as any).__fangDrag = () => scene.drag.probe(); // F6: the drags in hand (review harness)
   (window as any).__fangModels = () => scene.modelStates(); // WC3: the models' load states (bench harness)
   (window as any).__fangLogAnim = (uid: number) => { (window as any).__fangAnimLog = scene.logAnim(uid); }; // AS6: one unit's FSM a frame

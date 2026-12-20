@@ -1736,6 +1736,27 @@ sample, art.lock's pinned art, queue empty. Mac load at the start of each run in
     (4 more casters on screen than in the plain cases), not the particles.
   - A possible probe fix (cto's call): alternate with/without frames and take medians, so a load spike can't land
     on one side only.
+- **Paired probe (coordinator, 2026-12-20).** `FangScene.shadowProbe` now alternates frames with and without the shadow
+  map, in pairs AB, BA, AB, ... (60 pairs), and reports the median per-pair difference with its IQR. A load spike now hits
+  both frames of a pair. `fang-bench.mjs --probe seq` keeps the old probe (`--pairs n` sets the count). Tests:
+  `fangShadowProbe.test.ts`.
+  - Results on origin/main 84d3e80a, day, 4x throttle, Mac load 71-108:
+
+    | Case | calls / tris | shadow calls / tris | shadow ms median (q1-q3) |
+    |---|---|---|---|
+    | day, run 1 | 111 / 440k | 60 / 140k | 7.35 (6.17-8.57) |
+    | day, run 2 | 111 / 441k | 60 / 140k | 7.10 (6.50-8.45) |
+    | burn4, run 1 | 87 / 383k | 58 / 134k | 5.15 (3.28-6.13) |
+    | burn4, run 2 | 81 / 370k | 58 / 134k | 7.30 (6.07-8.10) |
+  - Burn4 sits inside the day scene's spread, and its shadow pass is smaller than the day's (58 / 134k against 60 / 140k).
+    So the 4 burning bodies add no shadow cost (their particles cast none). Both are over 2.5 ms because at load ~90 the
+    Mac runs everything several times slower. Pairing cancels spikes, not a steady slowdown (day measured 0.71 ms at
+    load 9). **Burn: not the cause.** SH9 ms can only be called on a quieter Mac or the Pi.
+  - **New, not burn:** since cdcde3fb the scene itself grew. Day went from 63 calls / 290k tris to 111 / 440k, and the
+    shadow pass from 20 / 91k to 60 / 140k. Frame tris are over the 400k art budget (R, item 8), and shadow calls are at
+    the SH9 cap of 60. The commits after cdcde3fb that touch the scene: the step 6 scenery kit (87def2b3), the canopy cut
+    (25fde766) and the cave roofs (7fd75620, 5afa0f69). For the CTO and the scenery owner.
+  - Shots and JSON: scratchpad `s11/t8/p_day1`, `p_day2`, `p_burn1`, `p_burn2`.
 
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)

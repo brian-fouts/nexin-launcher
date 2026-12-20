@@ -9,6 +9,7 @@
 // art-director's firelight targets (6a): sRGB luma per ring (median over 24 bearings, 3x3 px) and the saturation inside.
 // Usage: node scripts/fang-bench.mjs [--url http://localhost:5300/of-fire-and-fang?bench=1] [--secs 10] [--warm 25]
 //        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png [--frames n --every ms [--half]]] [--json] [--day] (noon instead of night: SH9 by day)
+//        [--probe pairs|seq] [--pairs n] (SH9 shadow probe mode, see probeMode)
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +27,9 @@ const flag = (k) => process.argv.includes(`--${k}`);
 const url = arg("url", "http://localhost:5300/of-fire-and-fang?bench=1") + `&side=${arg("side", "0")}` + (flag("day") ? "&phase=day&t=150" : "");
 const secs = Number(arg("secs", 10)), warm = Number(arg("warm", 25)), throttle = Number(arg("throttle", 4));
 const dpr = Number(arg("dpr", 1)), shot = arg("shot", null), pools = flag("pools");
+// SH9 probe: "pairs" (default; alternating with/without frames, median difference + IQR, load-proof) or "seq" (the old
+// 30 with, then 30 without, mean minus mean); --pairs n frames of each (default 60 pairs, seq 30).
+const probeMode = arg("probe", "pairs") === "seq" ? "seq" : "pairs", probeN = Number(arg("pairs", probeMode === "seq" ? 30 : 60));
 
 /** Art-director 6a firelight targets: [label, d / R rings, min, max] of the median sRGB luma on the meadow. */
 export const POOL_TARGETS = [["hot spot (d <= 1.5 m)", [0.1, 0.15], 0.62, 0.70], ["0.5 R", [0.5], 0.40, 0.46], ["0.9 R", [0.9], 0.17, 0.21],
@@ -83,7 +87,8 @@ export function poolChecks(png, probe, side = 0) {
 export const LIMITS = [
   ["B1", "draw calls", (r) => r.calls, 250], ["B1", "triangles", (r) => r.triangles, 1500000],
   ["B1", "p95 frame ms (4x throttle)", (r) => r.p95, 50],
-  // SH9: the shadow pass alone (FangScene.shadowProbe: frames with minus without a shadow-map update, gl.finish timed)
+  // SH9: the shadow pass alone (FangScene.shadowProbe: frames with minus without a shadow-map update, gl.finish timed;
+  // by default the median of alternating pairs, the IQR printed next to it)
   ["SH9", "shadow pass draw calls", (r) => r.shadow?.calls ?? Infinity, 60], ["SH9", "shadow pass triangles", (r) => r.shadow?.triangles ?? Infinity, 150000],
   ["SH9", "shadow pass ms (4x throttle)", (r) => r.shadow?.ms ?? Infinity, 2.5],
 ];
@@ -133,7 +138,7 @@ async function main() {
   const samples = [];
   for (let i = 0; i < secs; i++) { await sleep(1000); samples.push(await evalJs("JSON.parse(JSON.stringify(window.__fangInfo ?? {}))")); }
   const fr = await evalJs("window.__fangFrames.slice()");
-  const shadow = await evalJs("window.__fangShadowProbe ? window.__fangShadowProbe(30) : null"); // still throttled
+  const shadow = await evalJs(`window.__fangShadowProbe ? window.__fangShadowProbe(${probeN}, "${probeMode}") : null`); // still throttled
   await s("Emulation.setCPUThrottlingRate", { rate: 1 });
   const png = shot || pools ? Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64") : null;
   if (shot) writeFileSync(shot, png);
