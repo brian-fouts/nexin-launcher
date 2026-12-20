@@ -106,7 +106,7 @@ describe('"Join a game" strip on the games page (feedback 2fc052ee)', () => {
     expect(strip.parentElement).toBe(page)
     expect(strip.classList.contains('v2-open')).toBe(true)
     expect(strip.querySelectorAll(':scope > ul.v2-open-strip > li.v2-card.v2-open-card > span.v2-open-pic')).toHaveLength(2)
-    expect(strip.querySelectorAll(':scope > ul.v2-open-strip > li > a.v2-open-join')).toHaveLength(2)
+    expect(strip.querySelectorAll(':scope > ul.v2-open-strip > li > .v2-open-body > a.v2-open-join')).toHaveLength(2)
     expect(page.querySelector(':scope > ul.v2-list.v2-games-grid')).not.toBeNull()
     expect(page.querySelector(':scope > .v2-row button.v2-small')?.textContent).toBe('Forget me')
     const yours = container.querySelector('section[aria-label="Your games"]')!
@@ -147,7 +147,7 @@ describe('"Join a game" strip on the games page (feedback 2fc052ee)', () => {
     expect(rule).toMatch(/overflow-x: auto;/)
     expect(css).toMatch(/\.v2-open-pic \{ flex: 0 0 auto; display: block; width: 96px; height: 96px;/)
     // a card never outgrows the strip (phones): Join shows without scrolling (tools/layout-check checks it in Chrome)
-    expect(css).toMatch(/\.v2-open-strip > \.v2-open-card \{ flex: 0 0 min\(300px, 100%\); min-width: 0;/)
+    expect(css).toMatch(/\.v2-open-strip > \.v2-open-card \{ flex: 0 0 min\(340px, 100%\); min-width: 0;/)
     expect(css).toMatch(/\.v2-open-body > span \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/)
   })
 

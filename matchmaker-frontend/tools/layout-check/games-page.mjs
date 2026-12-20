@@ -25,8 +25,8 @@ const SYN = 'Classic 8x8 checkers for two, against a friend or a bot. Move diago
 function page(open) {
   const strip = open === 0 ? '' : `<section aria-label="Join a game" class="v2-open"><h2 style="margin: 0.5rem 0">Join a game</h2>
 <ul class="v2-open-strip">${Array.from({ length: open }, (_, i) => `<li class="v2-card v2-open-card"><span class="v2-open-pic"><img src="${pic}" width="96" height="96"></span>
-<span class="v2-card-body v2-open-body"><span class="v2-title">${NAMES[i % NAMES.length]}</span><span class="v2-muted">${i === 0 ? '&lt;img src=x onerror=alert(1)&gt;Averyveryverylonghostname' : `host${i}`}'s game</span><span class="v2-muted">3 seats left</span></span>
-<a href="#" class="v2-open-join" role="button">Join</a></li>`).join('')}</ul></section>`
+<span class="v2-card-body v2-open-body"><span class="v2-title">${i === 1 ? 'Capture the Flag' : NAMES[i % NAMES.length]}</span><span class="v2-muted">${i === 0 ? '&lt;img src=x onerror=alert(1)&gt;Averyveryverylonghostname' : i === 1 ? 'Alice' : `host${i}`}'s game</span><span class="v2-muted">3 seats left</span>
+<a href="#" class="v2-open-join" role="button">Join</a></span></li>`).join('')}</ul></section>`
   const cards = NAMES.map((n) => `<li class="v2-card"><a class="v2-pic"><img src="${pic}" width="128" height="128"></a>
 <div class="v2-card-body"><a class="v2-title">${n}</a><span class="v2-muted">1 active session · 2 playing</span><p class="v2-synopsis">${SYN}</p></div></li>`).join('')
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -44,14 +44,16 @@ ${strip}<ul class="v2-list v2-games-grid" aria-label="Games">${cards}</ul></div>
   const strip = document.querySelector('.v2-open-strip'), forget = document.getElementById('forget').getBoundingClientRect()
   const sr = strip && strip.getBoundingClientRect(), jr = strip && strip.querySelector('.v2-open-join').getBoundingClientRect()
   const card = strip && strip.querySelector('.v2-open-card').getBoundingClientRect()
+  const normal = strip && strip.querySelectorAll('.v2-open-card')[1] // 'Capture the Flag', host 'Alice'
+  const cut = normal ? [...normal.querySelectorAll('.v2-open-body > span')].filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent) : null
   parent.document.title = JSON.stringify({ vw: innerWidth, scroll: document.documentElement.scrollWidth, avail, page: pg.getBoundingClientRect().width,
     grid, stripScroll: strip ? strip.scrollWidth > strip.clientWidth : null, forgetRight: forget.right,
     joinIn: strip ? jr.left >= sr.left && jr.right <= sr.left + strip.clientWidth : null, cardW: card ? card.width : null,
-    stripW: strip ? strip.clientWidth : null })
+    stripW: strip ? strip.clientWidth : null, cut })
 }, 200))</script></body></html>`
 }
 
-const CASES = [[320, 1, 1], [375, 1, 1], [375, 20, 1], [390, 0, 1], [1100, 20, 3], [1280, 20, 3], [1280, 1, 3], [1600, 20, 4], [1920, 20, 5], [2560, 20, 5]]
+const CASES = [[320, 1, 1], [375, 1, 1], [375, 20, 1], [390, 0, 1], [800, 20, 2], [1100, 20, 3], [1280, 20, 3], [1280, 1, 3], [1600, 20, 4], [1920, 20, 5], [2560, 20, 5]]
 const tmp = mkdtempSync(join(tmpdir(), 'layout-check-'))
 let fails = 0
 for (const [vw, open, cols] of CASES) {
@@ -80,6 +82,7 @@ for (const [vw, open, cols] of CASES) {
   if (open >= 20 && vw < 2560 && m.stripScroll !== true) errs.push('strip does not scroll inside itself')
   if (open > 0 && m.joinIn !== true) errs.push(`first card's Join outside the strip's visible area (card ${m.cardW} px, strip ${m.stripW} px)`)
   if (open === 1 && m.stripScroll) errs.push('one session, yet the strip scrolls')
+  if (open >= 2 && vw >= 800 && m.cut.length) errs.push(`normal card text cut: ${m.cut.join(' | ')}`)
   console.log(`${errs.length ? 'FAIL' : 'ok  '} ${vw}px open=${open}: page ${Math.round(m.page)}/${Math.round(want)} px, ${m.grid} columns, scrollWidth ${m.scroll}${errs.length ? ' -- ' + errs.join('; ') : ''}`)
   fails += errs.length ? 1 : 0
 }

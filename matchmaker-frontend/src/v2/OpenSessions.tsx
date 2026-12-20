@@ -73,8 +73,9 @@ export function OpenSessionsStrip({ rows }: { rows: OpenSession[] }) {
                 <span className="v2-title">{r.game_name}</span>
                 <span className="v2-muted">{c.host ? `${c.host}'s game` : r.kind === 'lobby' ? 'Lobby' : 'Live game'}</span>
                 <span className="v2-muted">{c.seatsLeft} seat{c.seatsLeft === 1 ? '' : 's'} left</span>
+                {/* under the text: the text gets the card's full width beside the picture (verifier round 3) */}
+                <Link to={`/join/${c.id}`} className="v2-open-join" role="button">Join</Link>
               </span>
-              <Link to={`/join/${c.id}`} className="v2-open-join" role="button">Join</Link>
             </li>
           )
         })}
