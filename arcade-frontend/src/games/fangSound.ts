@@ -60,6 +60,9 @@ export const NEAR_M = 8, FAR_M = 45, PAN = 0.6;
 export const BLOW_M = 4;
 /** Only the ambience in the first 2 s after load (brief Done means 2). */
 export const QUIET_S = 2;
+/** s after an arrow lands on a vampire before its body-hit sound plays: the server's dodge verdict (fx arrowmiss) comes
+ *  about 0.07 s after the drawn landing (ruling R3: the sound is chosen at landing, not at the loose). */
+export const VERDICT_S = 0.2;
 /** The 4 pooled torch lights (POOLED_LIGHTS) carry the torch loop. */
 export const TORCH_LOOPS = 4;
 
@@ -150,6 +153,8 @@ export class FangSound {
   private w = 1; private h = 1;
   private readonly arrowTg = new Float64Array(16 * 2); // [target uid, land time] ring: an arrow's hit is its own sound
   private arrowI = 0;
+  /** hits on a vampire waiting for the landing verdict (ruling R3): sounded VERDICT_S after landing unless dodged */
+  private readonly landing: { tg: number; x: number; y: number; at: number; own: boolean }[] = [];
   private loops: { day: LoopVoice | null; night: LoopVoice | null; burn: LoopVoice | null; fire: LoopVoice | null; torch: (LoopVoice | null)[] } =
     { day: null, night: null, burn: null, fire: null, torch: [null, null, null, null] };
   private readonly torchPick = new Int32Array(TORCH_LOOPS);
@@ -273,7 +278,26 @@ export class FangSound {
         else this.hidden("loose", e.x0, e.y0, now);
         const k = e.h ? "arrowBody" : wood(e.x1, e.y1) ? "arrowWood" : "arrowGround";
         if (e.h && e.tg !== undefined) { this.arrowTg[this.arrowI] = e.tg; this.arrowTg[this.arrowI + 1] = now + land; this.arrowI = (this.arrowI + 2) % this.arrowTg.length; }
-        this.emit(k, e.x1, e.y1, now, e.a === this.me || e.tg === this.me, -1, land);
+        const own = e.a === this.me || e.tg === this.me;
+        const tgt = e.tg !== undefined ? this.seen.get(e.tg) : undefined;
+        if (e.h && e.tg !== undefined && (!tgt || tgt.kind === KIND.vampire)) { // ruling R3: a vampire may dodge it
+          if (this.landing.length >= 32) this.landing.shift(); // the verdict comes at landing (fx arrowmiss or none)
+          this.landing.push({ tg: e.tg, x: e.x1, y: e.y1, at: now + land, own });
+          return;
+        }
+        this.emit(k, e.x1, e.y1, now, own, -1, land);
+        return;
+      }
+      case "arrowmiss": { // ruling R3: a dodged arrow sounds like the miss it is (into the ground or a wall), no body hit
+        let best = -1, bd = 1.5;
+        for (let i = 0; i < this.landing.length; i++) {
+          const l = this.landing[i];
+          const d = Math.hypot(l.x - e.x, l.y - e.y);
+          if (l.tg === e.tg && d <= bd) { best = i; bd = d; }
+        }
+        if (best < 0) return;
+        const l = this.landing.splice(best, 1)[0];
+        this.emit(wood(e.x, e.y) ? "arrowWood" : "arrowGround", e.x, e.y, now, l.own, -1, Math.max(0, l.at - now));
         return;
       }
       case "bell": { const p = bld(e.b); if (p) this.emit("bell", p[0], p[1], now, true); return; }
@@ -323,6 +347,12 @@ export class FangSound {
    *  night, and the 4 torches nearest you when lit (`torches`: map [x, y, ...] per light, `lit`). */
   frame(now: number, night: number, sun: readonly number[] | undefined, torches: readonly (readonly number[])[], lit: boolean) {
     if (this.t0 < 0) this.t0 = now;
+    for (let i = this.landing.length - 1; i >= 0; i--) { // no arrowmiss came by now: it was a real hit
+      const l = this.landing[i];
+      if (l.at + VERDICT_S > now) continue;
+      this.landing.splice(i, 1);
+      this.emit("arrowBody", l.x, l.y, now, l.own, -1, 0);
+    }
     if (!this.loaded) return;
     const L = this.loops;
     L.night ??= this.mkLoop("ff_amb_night"); // no day loop: the owner rejected ff_amb_day (2026-12-20, sounds like a highway)

@@ -156,6 +156,38 @@ def test_ritual_full_channel_enchants_and_spends_blood():
     assert c.uid in g.view("v0")["me"]["cr"]
 
 
+@pytest.mark.parametrize("sub", ["boar", "bear"])
+def test_a_failed_bear_or_boar_ritual_angers_for_anger_s_then_lets_go(sub):
+    # step 11 R2b: on a vampire that stands there, the price is the cost + <= 30 blood, and the beast lets go at 4 s x f
+    g, v, c = ritual_setup(sub)
+    at(g, v, FAR[0] - 30.0, FAR[1])  # out in the dark, no building between (a blow must land)
+    at(g, c, v.x + 2.0, v.y)
+    g.step(0.0)
+    f = fang_maps.time_factor(g.speed)
+    hp0 = v.hp
+    blows = []
+    hurt = g.hurt
+    g.hurt = lambda t, dmg, by, ranged=False: (blows.append(dmg) if by is c else None, hurt(t, dmg, by, ranged))
+    roll(g, 0.9999)  # the ritual fails
+    g.command("v0", {"t": "ritual"})
+    while v.act is not None:
+        g.step(0.05)
+    t0 = g.t
+    assert c.target == v.uid
+    while g.t < t0 + fc.ANGER_S * f - 0.1:
+        g.step(0.05)
+        v.mx = v.my = 0.0  # it stands
+    assert c.target == v.uid  # still angry just before ANGER_S
+    while g.t < t0 + fc.ANGER_S * f + 0.1:
+        g.step(0.05)
+        v.mx = v.my = 0.0
+    assert c.target != v.uid and c.alive and c.side == fang.WILD  # let go: back to roaming its den
+    run(g, 3)
+    assert len(blows) == 3 and sum(blows) <= 30  # first blow at +1 s: <= 3 s of blows (boar 24, bear 30)
+    assert hp0 - v.hp <= fc.SPECIES[sub]["cost"] + sum(blows) + 1.0  # + the night's drain, nothing else
+    assert c.target != v.uid
+
+
 def test_a_failed_bear_fights_and_a_failed_wolf_flees():
     g, v, c = ritual_setup("bear")
     roll(g, 0.91)

@@ -289,6 +289,7 @@ class VampireCore:
         u.act = None
         self.log_death(u, self.units.get(by) if by is not None else None, cause)  # step 9: the results story
         self.note_death(u, self.units.get(by) if by is not None else None, cause, self._kill_ranged)  # the coach
+        self.night_note_death(u, self.units.get(by) if by is not None else None)  # step 11: the night's lines
         if u.kind == self.VAMPIRE:
             self.vdeaths[u.uid] = cause
             return
@@ -1032,10 +1033,12 @@ class VampireCore:
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
                 b.hp -= self.strike_dmg(u) * self.building_mult(u)  # vampires x0.25, bear x1.0, boar x1.5 (N5)
                 self.emit("bhit", b=b.bid, a=u.uid)  # step 8 re-check: the wall shakes (art: a shake only), K1 in fx_visible
+                self.note_contact(u, b.cx, b.cy)  # step 11: the contact metric
                 if u.kind == self.CREATURE:
                     self.on_beast_blow(u)  # N17 Hard bots: the first creature blow on a wall calls for pikes (event)
                 if b.hp <= 0:
                     self.log_broken(b, u)  # step 9: the results story
+                    self.night_note_broken(b, u)  # step 11: the night's lines
                     self.note_broken(b)  # first 10 minutes item 3: the humans' coach
                     self.destroy_building(b.bid)
                     u.target = None
@@ -1104,6 +1107,8 @@ class VampireCore:
             return
         if by is not None and by.kind == self.VAMPIRE:
             self.on_vampire_hit(by, t)
+        if by is not None and t.side == self.HUMANS_SIDE and by.kind in (self.VAMPIRE, self.CREATURE):
+            self.note_contact(by, t.x, t.y)  # step 11: the contact metric
         if t.kind == self.SOLDIER and by is not None and by.kind in (self.VAMPIRE, self.CREATURE):
             dmg *= fang_village.WEAPONS[t.w or "bow"]["guard"]  # N17: a sword takes x0.85 from claws and bites
         if t.kind == self.VAMPIRE and by is not None and by.uid in self.guards and by.w == "sword":
@@ -1114,6 +1119,8 @@ class VampireCore:
             t.act = None  # step 9: a blow breaks a nest burn
         dmg = self.on_hurt(t, by, dmg)  # step 8: nest raids (x0.5, wake), a broken ritual, beasts answer a blow
         t.hp -= dmg
+        if t.kind == self.VAMPIRE:
+            self.feint_hurt(t, dmg)  # step 11: blood lost to a feint (the test reads it; the brief says 0)
         if self.dmg_log is not None and by is not None:  # step 10 B1 (verify8 only)
             self.dmg_log.append((self.t, by.uid, by.kind, getattr(by, "post", None) is not None, t.uid, dmg))
         if ranged and by is not None:
@@ -1380,6 +1387,10 @@ class VampireCore:
         N12 round 2: picks prey it can afford (threat), never two bots on one prey, breaks off when hurt."""
         f = self._f()
         mem = self._mem(u)
+        if self.night():
+            self.seen_contact(u)  # step 11: the contact metric (seen by a human near the village), every tick
+            if self.feint_step(u):
+                return  # step 11: stepping into the rim light and back, every tick (never waits on a think slot)
         if not self.thinks(u):  # cto I3: its own slot
             if u.path and u.dest is not None and (u.act is None or u.act[0] == "drag") and u.target is None:
                 self._goto(u, *u.dest, repath=math.inf, layer="o")  # steers every tick, never re-plans (no overshoot ping-pong)
@@ -1423,10 +1434,11 @@ class VampireCore:
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         speed = fang_maps.unit_speed(u.base, self.speed)
         far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.village_lit_r() + HOME_OUT_M)  # >= any way home
-        wx, wy, home_d = self._home_way(u, nx, ny) if self.left <= far / speed * BOT_HOME_MARGIN + 10 * f else \
+        wx, wy, home_d = self._home_way(u, nx, ny) if self.left <= self.home_need_s(u) else \
             (nx, ny, far)  # cto: the way round is only worked out once dawn is near
         if self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
             u.target, u.prey, u.flee = None, None, None
+            self.feint_cancel(u)  # step 11 fix round 1: a feint still on its way to the rim is given up for home
             if home_d > 1.0:
                 self._goto(u, wx, wy, layer="o")
             else:
@@ -1463,6 +1475,8 @@ class VampireCore:
             return  # step 9: walking to / enchanting a creature it sees (step 8 ritual)
         prey = self._bot_prey(u, mem, humans, blood)
         u.prey = prey[1].uid if prey else None
+        if prey is not None:
+            self.feint_cancel(u)  # step 11: picking off comes first
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
                         self.is_body(self.units[b]) and not self.units[b].drained and
                         (blood < ANIMAL_BLOOD or self.body_kind(self.units[b]) != "animal")]
@@ -1481,10 +1495,15 @@ class VampireCore:
                 self._goto(u, e["x"], e["y"], layer="o", repath=2.0)
             return
         u.prey = None
+        if self.bot_night_plan(u, humans, blood):
+            return  # step 11 (fang_botnight): siege with its bears / boars, or a feint at the rim
         # nothing to hunt: prowl the dark ring round the lit village (step 4b; step 5 review, game-designer: from the
         # lit radius out to lit radius + 16 m, all the way round, so it reaches the humans left out in the dark, not
         # only the side toward its nest); each goal walks on round the ring (one way per bot), never into a lit pool
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        if u.goal is not None and getattr(u, "prowl_goal", None) == u.goal and self.lights_on() and \
+                not self._dark_way(u.x, u.y, *u.goal):
+            u.goal = None  # step 11 fix round 1: picked before the lights came on (dusk), its way now crosses a pool
         if u.goal is None or getattr(u, "prowl_goal", None) != u.goal:  # a goal from something else: pick a ring one
             lo = self.village_lit_r()
             hi = lo + PROWL_OUT_M
@@ -1524,6 +1543,14 @@ class VampireCore:
         else:
             self._goto(u, *u.goal, layer="o", repath=2.0)
 
+    def home_need_s(self, u):
+        """Seconds of night a bot keeps for the walk home: 1.3 x the longest way home (straight to the nest plus half
+        way round the village and out again) + 10 s, x f. Below it, the way home is worked out (and taken)."""
+        nx, ny = u.nest[:2] if u.nest else u.home[:2]
+        speed = fang_maps.unit_speed(u.base, self.speed)
+        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.village_lit_r() + HOME_OUT_M)
+        return far / speed * BOT_HOME_MARGIN + 10 * fang_maps.time_factor(self.speed)
+
     def _home_way(self, u, nx, ny):
         """Step 5: (x, y, metres) of the way home at dawn. The prowl ring reaches the far side of the village, and the
         straight way home from there crosses its lit pools (archers): it goes round the lit radius + HOME_OUT_M
@@ -1538,9 +1565,20 @@ class VampireCore:
         a0 = math.atan2(u.y - vy, u.x - vx)
         turn = math.remainder(math.atan2(ny - vy, nx - vx) - a0, 2 * math.pi)
         best = None
+        # step 11 fix round 1: inside the ring (a late feint leaves it on the rim, in or near the light) it first goes
+        # straight out to the ring on its own bearing, the shortest way out of the light, and round from there; before,
+        # its first leg was never dark, so it fell back to the straight way home through the lit village
+        out = None
+        if math.hypot(u.x - vx, u.y - vy) < r - 1.0:
+            out = self._walkable(min(max(vx + r * math.cos(a0), x0 + 2), x1 - 2),
+                                 min(max(vy + r * math.sin(a0), y0 + 2), y1 - 2))
+            if self._dark_way(out[0], out[1], nx, ny):
+                return out[0], out[1], math.hypot(out[0] - u.x, out[1] - u.y) + math.hypot(nx - out[0], ny - out[1])
         for way in sorted((turn, turn - math.copysign(2 * math.pi, turn)), key=abs):
             n = max(1, math.ceil(abs(way) / HOME_STEP))
             px, py, total, first, ok = u.x, u.y, 0.0, None, True
+            if out is not None:
+                px, py, total, first = out[0], out[1], math.hypot(out[0] - u.x, out[1] - u.y), out
             for k in range(1, n + 1):
                 a = a0 + way * k / n
                 wx, wy = self._walkable(min(max(vx + r * math.cos(a), x0 + 2), x1 - 2),
@@ -1554,7 +1592,7 @@ class VampireCore:
             if ok and self._dark_way(px, py, nx, ny):
                 return first[0], first[1], total + math.hypot(nx - px, ny - py)
             if best is None:
-                best = (first or (nx, ny), r * abs(way))
+                best = (first or out or (nx, ny), r * abs(way))
         (fx, fy), arc = best  # no dark way round either side: the shorter way, as far as it is dark
         return fx, fy, max(d, arc)
 

@@ -166,6 +166,7 @@ ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
 # and the arrow flies from the loose (fx "arrow" says how long to wait: lo, in ms), so the hit lands when the drawn arrow does.
 SHOOT_S, LOOSE_S = 2.07, 1.43  # = fangLogic.ts SHOOT_CLIP_S, SOLDIER_LOOSE
 HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
+DODGE_M = 1.0  # step 11: a vampire this far off the spot it was aimed at, unseen at landing, is missed
 # --- N17 soldier weapons: one weapon per soldier, one table (game-designer 2026-12-18; cto WT1/WT2). Times x f; reach,
 # damage and costs not. `blow` per strike, `every` s between strikes, `first` s from engaging to the first blow,
 # `reach` centre to centre, `stop` where the AI halts short of its foe, `guard` the share of a claw / bite / wing blow
@@ -361,7 +362,8 @@ class Village:
         self.paths = PathQueue(self.nav)
         self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
         self.settlers = 0
-        self.arrows = []  # in flight: [land_t, target uid, hit, dmg, shooter kind, shooter uid, from a tower post, x, y]
+        self.arrows = []  # in flight: [land_t, target uid, hit, dmg, shooter kind, shooter uid, from a tower post, x, y,
+        # the target's spot at the draw (step 11)]
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
@@ -1256,6 +1258,8 @@ class Village:
 
     def _command(self, v, job):
         """v leaves its hero (and any errand queue) and takes the job until told otherwise."""
+        lead = self.units.get(v.leader) if v.leader is not None else None
+        v.ordered_by = lead.pid if lead is not None else None  # step 11: whose order (the night's lines)
         self._leave_post(v)
         v.leader, v.prev, v.errands, v.errand, v.fsteer = None, None, [], False, None
         v.job = job
@@ -1347,6 +1351,7 @@ class Village:
             v.leader, v.prev = None, None
             v.job = ("gather", node["i"])
             v.ordered_t = self.t  # FN2
+            v.ordered_by = hero.pid  # step 11: whose order (the night's lines)
             self.night_ordered(v)
             v.carry = None if v.carry and v.carry[0] != node["kind"] else v.carry
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
@@ -1362,6 +1367,7 @@ class Village:
             v.leader, v.prev = None, None
             v.job = ("hunt", herd, False)
             v.ordered_t = self.t  # FN2
+            v.ordered_by = hero.pid  # step 11: whose order (the night's lines)
             self.night_ordered(v)
             v.carry = None if v.carry and v.carry[0] != "meat" else v.carry
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
@@ -1479,14 +1485,16 @@ class Village:
 
     def _dusk_followers(self):
         """Dusk start (game-designer 6c): each human player whose followers (building errands included) stand outside
-        every lit pool hears how many, alone (fx `to`, the HUD hint slot). Own units only."""
+        every lit pool hears how many, alone (fx `to`, the HUD hint slot), and (step 11 item 7, `o`) how many of the
+        villagers it sent out with a night order do. Own units only."""
         for pid, uid in self.by_pid.items():
             hero = self.units.get(uid)
             if hero is None or not hero.alive or hero.side != HUMANS or pid in self.bots:
                 continue
             n = sum(1 for v in self.followers(hero) if self.torch_light(v.x, v.y) < self.T_DETECT)
-            if n:
-                self.emit("dark", side=HUMANS, to=pid, n=n)
+            o = self.sent_out_dark(pid)  # step 11 item 7: villagers this player sent out at night, in the dark
+            if n or o:
+                self.emit("dark", side=HUMANS, to=pid, n=n, o=o)
 
     def _burn(self):
         """N4: each torch burns 2 wood a night, each brazier 4, paid at dusk; one that can't be paid stays dark."""
@@ -2196,7 +2204,8 @@ class Village:
         u.shoot_end = self.t + SHOOT_S * f
         tx, ty = (t.x, t.y) if hit else (t.x + self.rng.uniform(-2, 2), t.y + self.rng.uniform(-2, 2))
         lo = LOOSE_S * f
-        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind, u.uid, u.post is not None, u.x, u.y])
+        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind, u.uid, u.post is not None, u.x, u.y,
+                            t.x, t.y])
         self.emit("arrow", a=u.uid, x0=u.x, y0=u.y, x1=tx, y1=ty, tg=t.uid, fl=fly, h=int(hit),
                   tw=int(u.post is not None), lo=round(lo * 1000))  # ms (fx floats keep 1 decimal)
 
@@ -2209,6 +2218,13 @@ class Village:
                 keep.append(a)
                 continue
             t = self.units.get(a[1])
+            if a[2] and t is not None and t.alive and t.kind == self.VAMPIRE and len(a) > 9 and \
+                    t.uid not in self.seen[HUMANS] and math.hypot(t.x - a[9], t.y - a[10]) > DODGE_M:
+                # step 11 (brief: "the first arrow comes at 1.93 s, so a feint costs 0 blood"): an arrow that lands
+                # after its vampire walked off the spot back into the dark (no human sees it now) misses. Fix 1b: the
+                # arrow fx's audience is told, so every client sticks it in the ground at its aim spot, not the body.
+                self.emit("arrowmiss", a=a[5], tg=t.uid, x=a[9], y=a[10])
+                continue
             if a[2] and t is not None and t.alive:
                 # step 10 review R1: a hit goes through hurt like a blow (N12 count, nest x0.5 and wake, a spoilt
                 # ritual, beasts answer, one dmg_log row, kill credit). R2: a shooter gone since it loosed (removed)

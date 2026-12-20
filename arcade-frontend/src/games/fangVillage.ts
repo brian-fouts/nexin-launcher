@@ -285,3 +285,8 @@ export function followAct(shift: boolean, v: number | null): Record<string, unkn
 
 /** Dusk start (game-designer 6c): how many of your followers stand outside every lit pool (the HUD hint slot). */
 export const darkFollowersLine = (n: number) => `${n} of your followers ${n === 1 ? "is" : "are"} outside the light`;
+/** Step 11 item 7 (dusk start): villagers you sent out with a night order who stand in the dark (the HUD hint slot). */
+export const sentOutLine = (o: number) => `${o} sent out at night ${o === 1 ? "is" : "are"} outside the light`;
+/** The dusk line: the follower count joined by the night-sent count (either may be 0). */
+export const duskDarkLine = (n: number, o: number): string | null =>
+  [n ? darkFollowersLine(n) : "", o ? sentOutLine(o) : ""].filter(Boolean).join("; ") || null;

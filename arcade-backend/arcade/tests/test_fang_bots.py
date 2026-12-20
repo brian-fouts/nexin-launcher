@@ -6,7 +6,7 @@ import math
 import random
 import tracemalloc
 
-from arcade.games import fang, fang_bots as fb, fang_village as fv, fang_vampire as fvm
+from arcade.games import fang, fang_bots as fb, fang_maps, fang_village as fv, fang_vampire as fvm
 from arcade.tests.test_fang import max_load
 
 
@@ -125,6 +125,47 @@ def test_a_vampire_bot_enchants_a_creature_it_sees_at_night():
         if bear.side == fang.VAMPIRES:
             break
     assert seen  # walked over and started the ritual (it may fail: N7 odds)
+
+
+def enchant_setup(skill="normal"):
+    g = bot_game(1, 1, settings={"bot_skill": skill})
+    at_night(g)
+    v = bots(g, fang.VAMPIRES)[0]
+    v.level, v.max = 3, fang.vampire_hp(3, 1, 1)
+    v.hp = v.max
+    v.ritual_cd = 0.0
+    for c in [u for u in g.units.values() if u.kind == fang.CREATURE]:
+        g.units.pop(c.uid)
+    wolf = g.spawn(fang.CREATURE, fang.WILD, *seen_spot(g, v, 6.0), sub="wolf")
+    boar = g.spawn(fang.CREATURE, fang.WILD, *seen_spot(g, v, 14.0), sub="boar")
+    return g, v, wolf, boar
+
+
+def goes_for(g, v, live):
+    v.dest = v.act = None
+    assert g.bot_enchant(v, set(live), v.hp / v.max)
+    return v.act[1] if v.act is not None else min(
+        live, key=lambda uid: math.hypot(g.units[uid].x - v.dest[0], g.units[uid].y - v.dest[1]))
+
+
+def test_a_normal_bot_takes_a_bear_or_boar_it_sees_before_a_nearer_wolf():
+    # step 11 R2b batterer first: a wolf only once it holds a batterer, or when it sees no bear / boar
+    g, v, wolf, boar = enchant_setup()
+    assert goes_for(g, v, [wolf.uid, boar.uid]) == boar.uid
+    assert goes_for(g, v, [wolf.uid]) == wolf.uid  # fair: the boar it doesn't see doesn't hold it back
+    g.spawn(fang.CREATURE, fang.VAMPIRES, v.x, v.y, owner=v.pid, sub="bear")
+    assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid  # it holds a batterer: the nearest again
+    g, v, wolf, boar = enchant_setup("easy")
+    assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid  # Easy keeps the nearest
+
+
+def test_a_bot_tries_a_bear_or_boar_only_with_blood_to_spare_and_never_late_in_the_night():
+    g, v, wolf, boar = enchant_setup()
+    v.hp = fb.FIGHT_BACK_BLOOD * v.max + 25 - 1  # one short of cost + FIGHT_BACK_BLOOD
+    assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid
+    v.hp = v.max
+    g.left = (fang_maps.NIGHT_S - fb.BEAST_RITUAL_BY_S) * g._f() - 1  # past nightfall + 120 s x f
+    assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid
 
 
 def test_a_bots_bear_batters_the_nearest_wall_the_coven_knows_by_day():

@@ -4490,6 +4490,70 @@ moonlight cool. Gameplay light stays moon 0.15 (< 0.4, hidden): the look is moon
 9. Every item 7 line exists (fixture test), sent to its own side only.
 10. Art-director: night frame from the game camera at the densest spot meets item 8 (or its ruled numbers).
 
+### Step 11 built (game-dev, 2026-12-20; branch work/fang-night-step11)
+
+No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is still walls and gates only.
+- **Bot night plan** (`fang_botnight.py`, called from `vampire_bot` after pick-off): prowl until half the rim lights
+  are seen or 40 s x f; siege (Normal night >= 2, Hard any night, Easy never): its bears / boars go at the wall or gate
+  it remembers (`vrows`, never the live building) with the fewest archers it remembers within 30 m (dark-faced first),
+  the vampire waits within 15 m in the dark it knows; feint: no contact for 60 s x f -> it walks to a dark stand 1.5 m
+  outside a rim pool it knows, steps <= 2 m in (light 0.45 by its known lights, no human it sees within 8 m, a point a
+  human it sees can see first), turns back after 0.6 s x f lit, 20 s x f apart, <= 4 a night.
+- **An arrow that lands on a vampire back in the dark misses** (no human sees it at landing). The brief's feint math
+  ("the first arrow comes at 1.93 s, so a feint costs 0 blood") assumed it; as built, an archer decided the hit at the
+  draw, so a 0.5 s feint still took arrows 1.9 s later. Reaction times, the huddle and N8 margins are unchanged (a
+  vampire battering or feeding in the light stays seen); a player who backs out while arrows fly is spared those.
+- **Creatures at night**: join their vampire on a lone human only (LONE_R 10); a bot's bear / boar waits while its
+  vampire feints and never follows into a pool its side knows (a night-1 bear had walked to a lit wall and been shot).
+- **Contact** (the metric) is checked every tick: seen by a human, or a strike on a human / building, inside the
+  village lit radius + 8 m.
+- **Lines** (hint slot, own side only): the dusk count joins "<o> sent out at night are outside the light"; at dawn
+  the summary (fx `nightsum`, <= 4 lines) follows the losses line: "2 sent to the quarry at night were killed",
+  "<name> was killed chasing the vampire alone", "bear broke the east wall at night (wood)" (the species only if a
+  human saw the beast at the break, else "the east wall was broken at night (wood)"); vampires: "bear lost at
+  the south wall".
+- **FN-T**: one `lit_spots()` recompute at 6v6, 32 lights: ~6 ms -> ~2.3 ms on the Mac, also right after a building
+  is placed or broken (pool-major scan over each pool's reach, integer 10 / 14 costs, walkability read live off a
+  per-map-size neighbour table); same spots as before (test).
+- **Fix round 1**: a dodged arrow (above) now sends fx `arrowmiss` (shooter, target, aim spot) to the arrow's own
+  audience; every client takes that arrow out of the body and sticks it in the ground at the aim spot (before, the
+  vampire's own view showed it trailing up to 5 m beside its body). A siege with no dark wait spot looks again after
+  5 s x f, not on every think.
+- **Fix round 1, the walk home** (verifier: a late feint at 190-215 s left the bot on the rim and its dawn walk went
+  straight through the lit village, seed 2 night 1 blood 86 -> 38; 7 lit runs >= 2 s in 12 nights vs 2 before step
+  11): no feint starts unless the night left covers the walk-home reserve (1.3 x the longest way home + 10 s) + 20 s x
+  f; from inside the ring the way home first goes straight out on its own bearing, then round in the dark (before,
+  its first leg was never dark, so it fell back to the straight line); a prowl goal picked at dusk before the lights
+  came on is dropped once its way crosses a pool. Seeds 1-6, nights 1-2: 0 lit runs >= 2 s (test).
+- **No siege in play by night 2** (verifier, 6 seeds): not the unlock (bear and boar are tier 1); every bot saw a boar
+  on night 1 (12-16 m, blood 0.91) but the step 5 gate (`FIGHT_BACK_BLOOD` 0.75 after the 25 cost) needs 104 of 105
+  blood at L3, so a bot almost never enchants a bear or boar. A pacing question for the game designer, unchanged here.
+- **Fix round 2, R3 built:** a hit on a vampire (or a target the client can't see) sounds at landing + 0.2 s
+  (`VERDICT_S`) unless fx `arrowmiss` came first, which plays the ground / wood miss at the aim spot instead; other
+  hits keep their sound at the drawn landing. **R2 not built (game-dev):** at 0.55, seeds 1-6 1v1 (human bot) gave
+  1 night-2 siege in 6 (the bot enchants the nearest creature it sees, mostly wolves) and seed 4 died on night 1 after
+  a failed boar ritual (blood 70 -> 0 in 34 s): a boar at 4.2 m/s against 4.5 stays within 2-3 m through every turn
+  and never drops it at LEASH_R 8 m, even with a straight-line flight every tick. The outrun premise does not hold.
+- **Fix round 3, R2b built:** `ANGER_S` 4 s x f (`fang_creatures.py`: the failed-ritual bear / boar drops that
+  vampire and roams its den; players' rituals too; wolves unchanged); `FIGHT_BACK_BLOOD` 0.65 and the 120 s x f cutoff
+  (`BEAST_RITUAL_BY_S`, bots); batterer first for Normal / Hard among the creatures it sees and may try. Measured: a
+  failed ritual on a standing L3 costs boar 25 + 24, bear 25 + 30 (3 blows), let go at 4 s. (b) holds: seeds 1-6 no
+  bot dies, every bot that tried a ritual >= 57% at dawn; no night-1 siege. **(a) fails: 0 night-2 sieges in 6.**
+  Night 1: seeds 1, 2 enchant a boar (338 s, 365 s), seed 4's boar ritual fails, seeds 3, 5, 6 see no bear / boar it
+  may try and take a wolf at nightfall + 21 s. Both boars die on day 2 (604 s, 600 s) battering walls by day
+  (`bot_creature`), so night 2 has no batterer; night-2 rituals start at blood 57-70%, under the 89% (L3: 93 of 105)
+  that 0.65 + cost needs, so no night-2 bear / boar try. A question for the game designer.
+
+Numbers (`test_fang_night11.py`):
+- Done means 6: 1v1 Normal seeds 1-3 nights 1-2: first contact 61.7-63.6 s (target <= 120 s), 3 feints a night,
+  each lit 0.70-0.80 s (<= 1.5), 0 blood; 6v6 night 1 (fast speed, f 0.6: window 72 s): contacts 1.8-39.2 s; no
+  Normal night-1 siege; leak test: lights, walls and archers used are all remembered ones. 1.0-1.8 s CPU each.
+- Done means 7 (formula grid, losses a night): A 0 / 0 / 0; B 0 / 0 / 1; C 1.78 / 3.56 / 3.56; D 10.9 each;
+  E 0 / 0 / 1.78 -> humans 9 of 15; only D is V in all columns. N10 reprinted unchanged: V1/H1 H 4.02, V1/H2 even
+  1.14, V1/H3 V 3.03, V2/H1 V 1.86, V2/H2 V 1.86, V2/H3 H 4.50, V3/H1 V 1.20, V3/H2 H 3.00, V3/H3 even 1.10.
+- Done means 8: seeds 1-30, 6v6 Normal skill, night 1 at fast speed (f 0.6, 4 min CPU; Normal speed would take ~8
+  min): 11 vampire deaths of 180 (<= 30), 1 seed with >= 2 dead (<= 7).
+
 **Step 11 rulings (game-designer, 2026-12-20, review of fix round 1 at 807e6004; math only).**
 - **R1 Dodge (kept).** An arrow misses a vampire that moved > 1 m off its aim spot and no human sees at landing. It
   spares a feint (out of sight by ~1.2 s, the arrow lands at ~1.9 s) and nothing else: a hit-and-run on the huddle edge

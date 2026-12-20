@@ -368,6 +368,23 @@ export class VillageView {
       tg: e.h && e.tg !== undefined ? e.tg : undefined });
   }
 
+  /** fx "arrowmiss" (fix 1b): the hit on `tg` was dodged in the dark. That arrow (the latest flight at `tg` ending
+   *  nearest the aim spot) leaves the body and sticks in the ground at the aim spot (x, y), on every client. */
+  miss(e: { tg: number; x: number; y: number }) {
+    let best: Flight | undefined, bd = 1.5;
+    for (const a of this.flying) {
+      if (a.tg !== e.tg) continue;
+      const d = Math.hypot(a.x1 - e.x, a.y1 - e.y);
+      if (d <= bd) { best = a; bd = d; }
+    }
+    if (!best) return;
+    best.tg = undefined;
+    best.at = undefined;
+    best.x1 = e.x;
+    best.y1 = e.y;
+    best.z1 = this.ground(e.x, e.y) + 0.05;
+  }
+
   /** fx "bhit": a placed wall or gate shakes for SHAKE_S (the server sends it only to those who see the wall, K1). */
   shake(bid: number, now: number) { if (this.placed.has(bid)) this.shaking.set(bid, now / 1000); }
 

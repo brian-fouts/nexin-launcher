@@ -1018,5 +1018,11 @@ FB6 (game-dev, small, next touch of fang-bench.mjs; not a gate): add a floor, sh
   already in the static for every side; refusal text is server-built.
 FN-T (game-dev, next touch of fang_night.py, not a gate): a timing test (`arcade/tests/timing.py` scale) that one
 `lit_spots()` recompute at 6v6 with 32 lights is <= 5 ms Mac; skip pool-cell pairs beyond the pool radius and use
-integer 10/14 costs in `_lit_field` if it misses. FB-10 (next bench run): record day/shadow calls and tris with the
+integer 10/14 costs in `_lit_field` if it misses. Done (game-dev, 2026-12-20, step 11 branch): it missed (6-8 ms), so both
+were applied, plus a walkable-adjacency cache per `nav_version`: ~3 ms; `test_fang_night11.py` times it (x perf_scale)
+and checks the same spots against the old cell-major scan and the field within 1% of the float Dijkstra. CTO fix
+round 1: that timed a warm cache (any placed / broken building rebuilt the per-`nav_version` adjacency: 4.65 ms cold).
+The per-version cache is gone: `_lit_field` reads walkability live off a neighbour table that depends on the grid
+size only (built once per map size, ~3 ms, at the first recompute). Mac, idle: warm 2.1-2.4 ms, after a nav change
+2.3 ms (was 4.65); the test times both (cold <= 3 ms x perf_scale, warm <= 5). FB-10 (next bench run): record day/shadow calls and tris with the
 building pools on in the Built note.
