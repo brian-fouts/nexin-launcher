@@ -84,18 +84,22 @@ describe("the throttle and the voice cap (CTO A2)", () => {
     expect(started).toHaveLength(1);
   });
 
-  it("at most 8 sounds at once: the 9th is dropped; when one ends a new one plays", async () => {
+  it("at most 8 sounds at once: when full the oldest is stopped and the newest plays; one ending frees a slot", async () => {
     const a = await ready();
     expect(a.MAX_VOICES).toBe(8);
     const names = ["sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric1", "sk2_seeker", "sk2_toss", "sk2_burst", "sk2_kill", "sk2_portal", "sk2_pen"];
     for (const n of names) a.play(n, { exact: true });
-    expect(started).toHaveLength(8);
+    expect(started).toHaveLength(10); // the 9th and 10th still sound
+    expect(started.at(-1)!.buf).toBe("sk2_pen");
     expect(a.playing()).toBe(8);
-    sources[0].onended();
+    expect(sources.map((s) => s.stopped)).toEqual([1, 1, 0, 0, 0, 0, 0, 0, 0, 0]); // the two oldest made room
+    sources[0].onended?.(); // a stopped sound's late end changes nothing
+    expect(a.playing()).toBe(8);
+    sources[9].onended();
     expect(a.playing()).toBe(7);
     a.play("sk2_belt", { exact: true });
-    expect(started).toHaveLength(9);
-    expect(started.at(-1)!.buf).toBe("sk2_belt");
+    expect(started).toHaveLength(11);
+    expect(sources.filter((s) => s.stopped)).toHaveLength(2); // a free slot: nothing else stopped
   });
 
   it("exact plays at rate 1; without it the old +-6% variety stays (non-tonal clips)", async () => {
@@ -114,21 +118,23 @@ describe("loops and pan (CTO SW8, Of Fire and Fang step 11 task 3)", () => {
   const oneShots = () => started.filter((s) => s.buf !== "sk2_obelisk").length;
   const endAll = () => { for (const s of sources.splice(0)) if (!s.loop) s.onended?.(); };
 
-  it("(a) with one audible loop 7 one-shots play and the 8th is dropped; after set(0) or stop() 8 play again", async () => {
+  it("(a) with one audible loop 7 one-shots sound at once (the oldest makes room); after set(0) or stop() 8 do", async () => {
     const a = await ready();
     const loop = a.loopVoice("sk2_obelisk")!;
     loop.set(0.1);
     for (const n of shots) a.play(n, { exact: true });
-    expect(oneShots()).toBe(7);
+    expect(a.playing()).toBe(7);
+    expect(sources.filter((s) => !s.loop && s.stopped)).toHaveLength(1);
     endAll(); started.length = 0; fake.currentTime += 1;
     loop.set(0);
     for (const n of shots) a.play(n, { exact: true });
+    expect(a.playing()).toBe(8);
     expect(oneShots()).toBe(8);
     endAll(); started.length = 0; fake.currentTime += 1;
     loop.set(0.1);
     loop.stop();
     for (const n of shots) a.play(n, { exact: true });
-    expect(oneShots()).toBe(8);
+    expect(a.playing()).toBe(8);
     endAll();
   });
 
