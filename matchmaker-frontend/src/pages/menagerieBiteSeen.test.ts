@@ -1,13 +1,15 @@
 // Of Fire and Fang 12.7 (ART_DIR): how much of the bite stain the game camera (fangScene CAM: 17 up, 15 back) sees over
 // the drink, for the man and the girl, at the review headings (art-motion.py: game-000 behind him, 090 his right, 180 in
-// front, 270 his left). Rays from the camera to the bite point and the strip's points, against his skinned mesh and the
-// victim's own. 090 / 180 / 270 must show some of it. From 000 nothing shows at ANY body yaw about the bite point
-// (measured 2026-12-20 on the pinned art, every 30 deg: 0 of the points), so the layout cannot fix it while his snout
-// holds the bite: that view is his back over the neck (art: his head / lean), recorded here so it is not re-tried.
+// front, 270 his left). Rays from the camera to the bite point and the strip's points (and the ground stain's, artist
+// 12.7 fix 1), against his skinned mesh and the victim's own. 090 / 180 / 270 must show some of the strip. From 000
+// nothing shows at ANY body yaw about the bite point (measured 2026-12-20 on the pinned art, every 30 deg: 0 of the
+// points), so the layout cannot fix it while his snout holds the bite: that view is his back over the neck (art: his
+// head / lean), recorded here so it is not re-tried (owner's coordinator: accepted as an art limit).
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { VictimRig } from './menagerieVictim'
+import { BITE_GROUND } from './fangBodies'
 import { BUTTONS } from './menagerieVictim.testkit'
 import { FANG_DRAG_VICTIMS } from './menagerieLogic'
 import { GRAB } from './menagerieVictimLogic'
@@ -94,7 +96,25 @@ describe.skipIf(!ART)('the bite stain from the game camera (ART_DIR)', () => {
           row.push(`${dy}:${(vis / tot).toFixed(2)}`)
         }
         if (env.YAWS) console.log(`${v.lying} actor ${deg} biteYaw ${(rig.biteYaw * 180 / Math.PI).toFixed(0)}  ${row.join(' ')}`)
+        // the ground stain (laid at the drink's first frame): its drip and centre and 4 cm either side of them
+        body.rotation.y = r0; body.position.copy(p0); body.updateMatrixWorld(true)
+        const gs = (rig as unknown as { ground: THREE.Mesh }).ground
+        gs.updateWorldMatrix(true, false)
+        const gp = [[0, -BITE_GROUND.ahead], [0, 0], [-0.04, -BITE_GROUND.ahead], [0.04, -BITE_GROUND.ahead], [-0.04, 0], [0.04, 0]].map(([x, z]) => new THREE.Vector3(x, 0.002, z).applyMatrix4(gs.matrixWorld))
+        let gv = 0
+        for (const f of [0.2, 0.5, 0.8]) {
+          mx.setTime(feed.duration * f); actor.updateMatrixWorld(true)
+          const cam = piv.clone().add(new THREE.Vector3(0, 17, 15)), occ = [tris(actor), tris(body, bite)]
+          for (const p of gp) if (seen(cam, p, occ)) gv++
+        }
+        const groundSeen = gv / (gp.length * 3)
+        if (env.YAWS || env.GROUND) console.log(`${v.lying} actor ${deg} ground ${groundSeen.toFixed(2)} at ${gp[0].toArray().map((x) => x.toFixed(2))} bite ${piv.toArray().map((x) => x.toFixed(2))}`)
         const now = +row[0].split(':')[1], view = (540 - deg) % 360 // actor 180 faces away from the camera: game-000
+        expect(Math.hypot(gp[0].x - piv.x, gp[0].z - piv.z), `${v.lying}: the ground stain beside the bite`).toBeLessThan(0.2)
+        // the man's ground stain shows in front of him (game-180); measured 2026-12-20 on the pinned art, the rest is
+        // mostly covered: his body from 000 / 270, and the girl's own body over hers from every view (her ground point
+        // lies under her shoulder): the artist's data, reported
+        if (v.lying === 'fang-worker' && view === 180) expect(groundSeen, 'the man\'s ground stain from game-180').toBeGreaterThan(0.5)
         if (view === 0) expect(now, `${v.lying} game-000`).toBe(0) // if this fails, his back no longer covers it: drop this line
         else expect(now, `${v.lying} game-${view}`).toBeGreaterThan(0.1)
         body.rotation.y = r0; body.position.copy(p0)

@@ -96,7 +96,16 @@ export const BITE = { growS: 10, dryS: 5, wet: 0.35, dry: 0.6, fresh: '#6e0f12',
 
 /** One victim's strip (fangBiteStain.json): `neck` the bone, `bite` the bite point, positions / normals rows x cols,
  *  all in the bone's local units. */
-export type BiteEntry = { neck: string; bite: number[]; metresPerUnit: number; rows: number; cols: number; positions: number[]; normals: number[] }
+export type BiteEntry = {
+  neck: string; bite: number[]; metresPerUnit: number; rows: number; cols: number; positions: number[]; normals: number[]
+  /** the ground stain (humans; artist 12.7 fix 1): where the blood off the neck's outer side reaches the ground and
+   *  the way it runs along it, in the neck's local units */
+  ground?: number[]; groundDir?: number[]; groundUp?: number[]
+}
+
+/** The ground stain's quad (artist 12.7 fix 1): BITE_GROUND.size m square lying flat, its v along groundDir, its
+ *  centre `ahead` m past `ground` along it (the drip lands at v 0.045 m); `lift` m over the ground (no z-fight). */
+export const BITE_GROUND = { size: 0.15, ahead: 0.03, lift: 0.004, map: '/art-textures/fang/bite_ground.png' } as const
 
 /** How far the stain has grown (0 nothing .. 1 full) after `fedS` s of feeding. */
 export const biteGrowth = (fedS: number) => Math.min(1, Math.max(0, fedS / BITE.growS))
@@ -120,8 +129,8 @@ export function biteGeometry(e: BiteEntry): THREE.BufferGeometry {
 }
 
 /** The stain's texture (sRGB, flipY false as the strip's uv expect). One per page: share it. */
-export function biteMap(loader: { load(url: string): THREE.Texture } = new THREE.TextureLoader()): THREE.Texture {
-  const t = loader.load(BITE.map)
+export function biteMap(loader: { load(url: string): THREE.Texture } = new THREE.TextureLoader(), url: string = BITE.map): THREE.Texture {
+  const t = loader.load(url)
   t.flipY = false
   t.colorSpace = THREE.SRGBColorSpace
   return t
@@ -134,6 +143,42 @@ const ALPHA_MIN = 0.5 / 255
 /** The bite strip for `e` (a child of the victim's neck bone; hidden until fed on): its own material (each body grows
  *  and dries its own), drying toward BITE.dried by a uniform (no recompile). */
 export function biteStain(e: BiteEntry, map: THREE.Texture | null): THREE.Mesh {
+  return stainMesh(biteGeometry(e), map, 'fang-bite-stain')
+}
+
+/** The ground stain's flat quad (BITE_GROUND; local +z = along groundDir, +y up), hidden until placed and grown: the
+ *  strip's material (same program, same growth and drying), with `map` = bite_ground.png. */
+export function biteGround(map: THREE.Texture | null): THREE.Mesh {
+  const h = BITE_GROUND.size / 2, g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-h, 0, -h, h, 0, -h, -h, 0, h, h, 0, h], 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2)) // v 0: the image's top row (flipY false)
+  g.setIndex([0, 2, 1, 1, 2, 3])
+  g.computeBoundingSphere()
+  return stainMesh(g, map, 'fang-bite-ground')
+}
+
+const GP = new THREE.Vector3(), GD = new THREE.Vector3(), GS = new THREE.Vector3(), GQ = new THREE.Quaternion(), GM = new THREE.Matrix4(), GI = new THREE.Matrix4()
+const UP = new THREE.Vector3(0, 1, 0)
+/** Lays the ground stain `s` (a child of `parent`) flat at world height `groundY`, where entry `e`'s ground point is
+ *  under the neck bone `neck` as it lies now, running along its groundDir (flattened). False (left as it is) for an
+ *  entry with no ground stain. No allocation. */
+export function placeGround(s: THREE.Mesh, e: BiteEntry, neck: THREE.Object3D, groundY: number, parent: THREE.Object3D): boolean {
+  if (!e.ground || !e.groundDir) return false
+  neck.updateWorldMatrix(true, false)
+  GD.fromArray(e.groundDir).transformDirection(neck.matrixWorld).setY(0)
+  if (GD.lengthSq() < 1e-8) GD.set(0, 0, 1)
+  GD.normalize()
+  GP.fromArray(e.ground).applyMatrix4(neck.matrixWorld).addScaledVector(GD, BITE_GROUND.ahead).setY(groundY + BITE_GROUND.lift)
+  GQ.setFromAxisAngle(UP, Math.atan2(GD.x, GD.z))
+  GM.compose(GP, GQ, GS.set(1, 1, 1))
+  parent.updateWorldMatrix(true, false)
+  GM.premultiply(GI.copy(parent.matrixWorld).invert())
+  GM.decompose(s.position, s.quaternion, s.scale)
+  return true
+}
+
+function stainMesh(geo: THREE.BufferGeometry, map: THREE.Texture | null, name: string): THREE.Mesh {
   const dry = { value: 0 }, d = new THREE.Color(BITE.dried)
   const m = new THREE.MeshStandardMaterial({ map, roughness: BITE.wet, metalness: 0, side: THREE.DoubleSide, alphaTest: 1 })
   m.onBeforeCompile = (sh) => {
@@ -145,8 +190,8 @@ export function biteStain(e: BiteEntry, map: THREE.Texture | null): THREE.Mesh {
   }
   m.customProgramCacheKey = () => 'fang-bite'
   m.userData.dry = dry
-  const s = new THREE.Mesh(biteGeometry(e), m)
-  s.name = 'fang-bite-stain'
+  const s = new THREE.Mesh(geo, m)
+  s.name = name
   s.frustumCulled = false
   s.visible = false
   return s

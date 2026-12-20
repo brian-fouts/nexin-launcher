@@ -5575,6 +5575,18 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   the neck bone, so it now stops where the skin stops being carried by the neck (8-11 cm on the humans, the bite
   always); rows past that collapse to nothing. The collar and the ground below are the ground stain's job.
 
+**Built (game-dev, 2026-12-20, work/fb-vampire-bite).**
+- Ground stain drawn (Menagerie and match, shared `biteGround` / `placeGround` in fangBodies.ts): one 15 cm quad flat on
+  the ground at `ground` + 3 cm along `groundDir` (flattened), laid once on the drink's first frame (in the match, the
+  first frame the bite shows) and left there; grown and dried with the strip (same material program). In the Menagerie
+  it stays where the drink was through the drag and the let-go until a fresh body; in the match it is a child of the
+  body (it goes under a hide with it). No allocation.
+- From the game camera on the pinned art (`menagerieBiteSeen.test.ts`): the man's shows from 180 (in front); from 000
+  and 270 he covers it. The girl's own body covers hers from every heading: her `ground` point lies under her
+  shoulder. That's the artist's data to move.
+- Heading 000: no body yaw about the bite point shows the bite (every 30 deg measured): accepted as an art limit.
+- The bite layout's lowering (up to 3 cm) now eases back out over 0.6 s after the drink (rise, end, or a grab).
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing

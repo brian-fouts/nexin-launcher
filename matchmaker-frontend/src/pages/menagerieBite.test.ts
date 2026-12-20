@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import BITES from './fangBiteStain.json'
-import { BITE, biteDry, biteGrowth, biteGeometry, biteStain, setBite, type BiteEntry } from './fangBodies'
+import { BITE, BITE_GROUND, biteDry, biteGrowth, biteGeometry, biteGround, biteStain, placeGround, setBite, type BiteEntry } from './fangBodies'
 import { BITE_SINK, BITE_YAWS, ROLL, UNSINK_S, VictimRig, biteTarget } from './menagerieVictim'
 import { BUTTONS, bakedDrag, figure, handsAt, makeRig, realDrag, skinnedFigure } from './menagerieVictim.testkit'
 import { FANG_DRAG_VICTIMS } from './menagerieLogic'
@@ -36,6 +36,7 @@ const TEST_STRIP: BiteEntry = {
   neck: 'mixamorigNeck', bite: [0.05, 0.05, 0], metresPerUnit: 1, rows: 3, cols: 3,
   positions: [0.04, 0.08, -0.02, 0.05, 0.08, 0, 0.04, 0.08, 0.02, 0.05, 0.04, -0.02, 0.06, 0.04, 0, 0.05, 0.04, 0.02, 0.06, -0.06, -0.02, 0.07, -0.06, 0, 0.06, -0.06, 0.02],
   normals: Array.from({ length: 9 }, () => [1, 0, 0]).flat(),
+  ground: [0.16, -0.02, 0.01], groundDir: [1, 0, 0], groundUp: [0, 0, 1], // 11 cm out from the bite, running on away
 }
 const fedOn = () => new THREE.AnimationClip('fed-on', 0, [
   new THREE.QuaternionKeyframeTrack('mixamorigNeck.quaternion', [0], new THREE.Quaternion().setFromAxisAngle(Y, NECK_ROLL).toArray()),
@@ -185,6 +186,77 @@ describe('feeding on a body lying after a drag: turned across his front over the
     expect(BITE_YAWS).toContain(v.biteYaw)
     v.start('feed', 3, actor); run(v, actor, 1)
     expect(bodyOf(v).rotation.y).toBe(last) // the drink: no second turn
+  })
+})
+
+describe('the ground stain (artist 12.7 fix 1): one flat quad under the neck, grown with the strip, left where the drink was', () => {
+  const where = (v: VictimRig) => { const p = new THREE.Vector3(), d = new THREE.Vector3(), r = v.groundStain(p, d); return { p, d, ...r! } }
+  it('the quad: BITE_GROUND.size square, flat, facing up, v along +z (the run), the image\'s top row at v 0', () => {
+    const g = biteGround(null), pos = g.geometry.getAttribute('position'), uv = g.geometry.getAttribute('uv')
+    const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute)
+    expect([box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z].map((x) => +x.toFixed(6))).toEqual([BITE_GROUND.size, 0, BITE_GROUND.size])
+    for (let i = 0; i < 4; i++) expect(uv.getY(i)).toBeCloseTo((pos.getZ(i) - box.min.z) / BITE_GROUND.size, 5)
+    expect(g.visible).toBe(false)
+    expect((g.material as THREE.Material).customProgramCacheKey()).toBe((biteStain(TEST_STRIP, null).material as THREE.Material).customProgramCacheKey())
+  })
+  it('placeGround: at the entry\'s ground point flattened onto the ground, ahead along its run, under a turned, scaled parent', () => {
+    const parent = new THREE.Group(), neck = new THREE.Object3D(), s = biteGround(null)
+    parent.position.set(2, 0.5, -1); parent.rotation.y = 0.7; parent.scale.setScalar(1.6); parent.add(neck, s)
+    neck.position.set(0.3, 0.2, 0.1); neck.rotation.set(0.4, -1.1, 0.3)
+    expect(placeGround(s, TEST_STRIP, neck, 0.25, parent)).toBe(true)
+    s.updateWorldMatrix(true, false)
+    const run = new THREE.Vector3(...TEST_STRIP.groundDir!).transformDirection(neck.matrixWorld).setY(0).normalize()
+    const want = new THREE.Vector3(...TEST_STRIP.ground!).applyMatrix4(neck.matrixWorld).addScaledVector(run, BITE_GROUND.ahead).setY(0.25 + BITE_GROUND.lift)
+    expect(s.getWorldPosition(new THREE.Vector3()).distanceTo(want)).toBeLessThan(1e-6)
+    expect(new THREE.Vector3(0, 0, 1).transformDirection(s.matrixWorld).distanceTo(run)).toBeLessThan(1e-6)
+    expect(new THREE.Vector3(0, 1, 0).transformDirection(s.matrixWorld).y).toBeCloseTo(1, 6) // flat
+    expect(s.getWorldScale(new THREE.Vector3()).toArray().map((x) => +x.toFixed(6))).toEqual([1, 1, 1]) // world size
+    expect(placeGround(s, { ...TEST_STRIP, ground: undefined }, neck, 0, parent)).toBe(false) // the deer: none
+  })
+  it('laid at the drink\'s first frame on the ground under the neck, grown and dried with the strip; nothing over the kneel', () => {
+    const v = biteRig(), actor = standing(90)
+    v.start('feed-kneel', 1, actor); run(v, actor, 1)
+    expect(where(v)).toMatchObject({ laid: false, shown: false })
+    v.start('feed', 3, actor); v.update(1 / 60, actor)
+    const at = where(v), bite = v.bitePoint(new THREE.Vector3())!
+    expect(at.laid).toBe(true)
+    expect(at.p.y).toBeCloseTo(BITE_GROUND.lift, 9) // flat on the ground (the actor's), not on the lowered body
+    expect(Math.hypot(at.p.x - bite.x, at.p.z - bite.z)).toBeLessThan(0.25)
+    run(v, actor, 2)
+    const m = (x: THREE.Mesh | null) => x!.material as THREE.MeshStandardMaterial, gm = (v as unknown as { ground: THREE.Mesh }).ground
+    expect(m(gm).alphaTest).toBe(m(biteMesh(v)).alphaTest)
+    expect(where(v).shown).toBe(true)
+    expect(where(v).p.distanceTo(at.p)).toBe(0) // left where it was laid
+    v.start('feed-rise', 1, actor); run(v, actor, 2); v.end('feed-rise')
+    expect(where(v).p.distanceTo(at.p)).toBe(0) // the body's way back up does not lift it
+    expect((m(gm).userData.dry as { value: number }).value).toBe((m(biteMesh(v)).userData.dry as { value: number }).value)
+  })
+  it('the drag and the let-go leave it where the drink was; a fresh body has none until fed on', () => {
+    const v = biteRig(), actor = standing(0)
+    v.start('feed-kneel', 1, actor); run(v, actor, 1)
+    v.start('feed', 2, actor); run(v, actor, 2)
+    const at = where(v).p.clone()
+    v.start(GRAB, 1.367, actor) // Drag body on it: the grab, then the drag
+    for (const g of [...LETGO.grip['hide-release']].reverse()) { handsAt(actor, g); v.update(1 / 60, actor) }
+    run(v, actor, 0.5); v.end(GRAB)
+    v.start('hide-drag', 1.3, actor)
+    for (const g of LETGO.grip['hide-drag']) { handsAt(actor, g); v.update(1 / 60, actor) }
+    expect(v.dragged.visible).toBe(true)
+    expect(where(v)).toMatchObject({ laid: true, shown: true })
+    expect(where(v).p.distanceTo(at)).toBe(0)
+    v.start('hide-release', LETGO.grip['hide-release'].length / 60, actor)
+    for (const g of LETGO.grip['hide-release']) { handsAt(actor, g); v.update(1 / 60, actor) }
+    v.end('hide-release'); run(v, actor, 1)
+    expect(where(v).p.distanceTo(at)).toBe(0)
+    v.hide(); v.start('feed-kneel', 1, actor); run(v, actor, 0.5) // another body
+    expect(where(v)).toMatchObject({ laid: false, shown: false })
+  })
+  it('nothing allocated through the drink, its first frame (the laying) included', () => {
+    const v = biteRig(), actor = standing(0)
+    v.start('feed-kneel', 1, actor); run(v, actor, 1)
+    v.start('feed', 3, actor)
+    expect(counting(() => run(v, actor, 1))).toBe(0)
+    expect(where(v).laid).toBe(true)
   })
 })
 

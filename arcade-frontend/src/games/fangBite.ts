@@ -2,9 +2,11 @@
 // artist's, per victim model, on its neck bone) grows from nothing while a vampire feeds on the body (over the feed's
 // own length: fang_vampire FEED), is full once the body is drained, then dries to #3e0a0c over BITE.dryS s. It stays
 // on the body as it lies, is dragged and sinks under a hide. The old neck blob is drawn only for a body with no strip.
+// The ground stain (artist 12.7 fix 1, humans): one flat quad under the neck, laid the first frame the bite shows and
+// left there, grown and dried with the strip; a child of the body, so it goes with it (under a hide too).
 import * as THREE from "three";
 import BITES from "../art/fangBiteStain.json";
-import { biteDry, biteStain, setBite, type BiteEntry } from "../art/fangBodies";
+import { biteDry, biteGround, biteStain, placeGround, setBite, type BiteEntry } from "../art/fangBodies";
 import { KIND, STATE } from "./fangLogic";
 
 /** fang_vampire FEED seconds (human, animal): the stain grows over one feed. */
@@ -13,10 +15,14 @@ export const FEED_S = { human: 4, animal: 3 } as const;
 export const FEED_NEAR = 2.2;
 
 /** One body's bite: how far grown and how long since the feeding stopped. */
-export interface BodyBite { mesh: THREE.Mesh; growth: number; since: number }
+export interface BodyBite {
+  mesh: THREE.Mesh; growth: number; since: number;
+  /** the ground stain (null: none for this model) and whether it is laid yet */
+  ground: THREE.Mesh | null; laid: boolean; entry: BiteEntry; root: THREE.Object3D;
+}
 
 /** The bite strip for a body of `model` on its neck bone, or null (no entry for it or no such bone: the old blob). */
-export function makeBite(model: string, root: THREE.Object3D, map: THREE.Texture | null): BodyBite | null {
+export function makeBite(model: string, root: THREE.Object3D, map: THREE.Texture | null, groundMap: THREE.Texture | null = null): BodyBite | null {
   const e = (BITES as Record<string, BiteEntry | undefined>)[model];
   if (!e) return null;
   const name = THREE.PropertyBinding.sanitizeNodeName(e.neck);
@@ -25,7 +31,9 @@ export function makeBite(model: string, root: THREE.Object3D, map: THREE.Texture
   if (!neck) return null;
   const mesh = biteStain(e, map);
   neck.add(mesh);
-  return { mesh, growth: 0, since: 0 };
+  const ground = e.ground && e.groundDir ? biteGround(groundMap) : null;
+  if (ground) root.add(ground);
+  return { mesh, growth: 0, since: 0, ground, laid: false, entry: e, root };
 }
 
 const feedS = (kind: number) => (kind === KIND.stag || kind === KIND.hind ? FEED_S.animal : FEED_S.human);
@@ -39,6 +47,12 @@ export function stepBite(b: BodyBite, kind: number, state: number, fed: boolean,
     if (b.growth > 0) b.since += dt;
   }
   setBite(b.mesh, b.growth, biteDry(b.since));
+  if (!b.ground) return;
+  if (!b.laid && b.growth > 0) { // on the ground under the neck as it lies now (the body's root is on the ground)
+    b.root.updateMatrixWorld(true);
+    b.laid = placeGround(b.ground, b.entry, b.mesh.parent!, b.root.matrixWorld.elements[13], b.root);
+  }
+  if (b.laid) setBite(b.ground, b.growth, biteDry(b.since)); else b.ground.visible = false;
 }
 
 /** Is a feeding vampire (flat x, y pairs in `feeders`, `n` of them) within FEED_NEAR of (x, y)? */

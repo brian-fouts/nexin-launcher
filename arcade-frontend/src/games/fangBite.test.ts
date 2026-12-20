@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import BITES from "../art/fangBiteStain.json";
-import { BITE } from "../art/fangBodies";
+import { BITE, BITE_GROUND } from "../art/fangBodies";
 import { FEED_NEAR, FEED_S, fedAt, makeBite, stepBite } from "./fangBite";
 import { KIND, MODELS, STATE } from "./fangLogic";
 // @ts-ignore node:fs (vitest only; the app has no @types/node)
@@ -83,8 +83,34 @@ describe("12.7 in the match: the bite strip on the body", () => {
     expect(fedAt(f, 1, 30, 4)).toBe(false); // only the first n
   });
 
+  it("the ground stain (humans): laid flat on the ground under the neck when the bite first shows, then left there", () => {
+    for (const m of MODELS.filter((x) => x !== "fang-vampire")) {
+      const e = (BITES as Record<string, { ground?: number[] }>)[m], { root } = body(m), b = makeBite(m, root, null)!;
+      expect(!!b.ground, m).toBe(!!e.ground); // the deer have none
+    }
+    const { root, neck } = body("fang-worker");
+    root.position.set(3, 1.2, -2); root.rotation.y = 0.9; root.scale.setScalar(0.012); // a lying body on a hill, scaled
+    neck.position.set(10, 40, 5); neck.rotation.set(1.2, 0.3, -0.4);
+    const b = makeBite("fang-worker", root, null)!;
+    expect(b.ground!.parent).toBe(root);
+    stepBite(b, KIND.villager, STATE.dead, false, 1 / 60);
+    expect(b.laid).toBe(false); expect(b.ground!.visible).toBe(false);
+    stepBite(b, KIND.villager, STATE.dead, true, 1 / 60);
+    expect(b.laid).toBe(true); expect(b.ground!.visible).toBe(true);
+    const at = b.ground!.getWorldPosition(new THREE.Vector3());
+    expect(at.y).toBeCloseTo(1.2 + BITE_GROUND.lift, 6);
+    expect(b.ground!.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(1, 6); // world size under the scaled root
+    expect(mat(b.ground!).alphaTest).toBe(mat(b.mesh).alphaTest); // grown with the strip
+    neck.rotation.x += 1; // the body moves its neck (a twitch, the drag view's swap): the stain stays where it was laid
+    for (let t = 0; t < 2; t += 1 / 60) stepBite(b, KIND.villager, STATE.dead, true, 1 / 60);
+    expect(b.ground!.getWorldPosition(new THREE.Vector3()).distanceTo(at)).toBeLessThan(1e-9);
+    for (let t = 0; t < BITE.dryS; t += 1 / 60) stepBite(b, KIND.villager, STATE.drained, false, 1 / 60);
+    expect((mat(b.ground!).userData.dry as { value: number }).value).toBe(1);
+  });
+
   it("nothing allocated per frame", () => {
     const { root } = body("fang-hero"), b = makeBite("fang-hero", root, null)!, f = new Float32Array([0, 0]);
+    expect(b.ground).not.toBeNull(); // the ground stain's laying frame counted too
     made.n = 0; made.counting = true;
     for (let i = 0; i < 600; i++) stepBite(b, KIND.hero, i < 300 ? STATE.dead : STATE.drained, fedAt(f, 1, 1, 1) && i < 300, 1 / 60);
     made.counting = false;
@@ -93,7 +119,8 @@ describe("12.7 in the match: the bite strip on the body", () => {
 
   it("the scene: the strip on each body, grown by the feeders found once a frame, its program warmed with the drain's", () => {
     const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8") as string;
-    expect(src).toContain("const bite = makeBite(a.model, a.root, this.biteTex());");
+    expect(src).toContain("const bite = makeBite(a.model, a.root, this.biteTex(), this.biteGroundTex());");
+    expect(src).toContain("if (bite?.ground) { a.mats.push(bite.ground.material as THREE.Material); this.owned.push(bite.ground.geometry); }");
     expect(src).toContain("b.stain.visible = !b.bite && b.swapped && b.u.uDrain.value > 0;"); // the old blob only without a strip
     expect(src).toMatch(/u\.kind === KIND\.vampire && u\.state === STATE\.feeding/);
     expect(src).toMatch(/warmDrain\(key: string[^]*?biteStain\(/);

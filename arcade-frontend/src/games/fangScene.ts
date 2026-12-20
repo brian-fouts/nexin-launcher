@@ -37,7 +37,7 @@ import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
-import { BODY, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
+import { BITE_GROUND, BODY, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
 import { fedAt, makeBite, stepBite, type BodyBite } from "./fangBite";
 import BITES from "../art/fangBiteStain.json";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -875,8 +875,9 @@ export class FangScene {
     if (!a.body) {
       let neck: THREE.Object3D | undefined;
       a.root.traverse((o) => { if (/Neck$/.test(o.name)) neck = o; });
-      const bite = makeBite(a.model, a.root, this.biteTex()); // 12.7: the bite strip on its neck bone (the blob without one)
+      const bite = makeBite(a.model, a.root, this.biteTex(), this.biteGroundTex()); // 12.7: the bite strip on its neck bone (the blob without one) and its ground stain
       if (bite) { a.mats.push(bite.mesh.material as THREE.Material); this.owned.push(bite.mesh.geometry); }
+      if (bite?.ground) { a.mats.push(bite.ground.material as THREE.Material); this.owned.push(bite.ground.geometry); }
       const u: DrainU = { uDrain: { value: 0 } }, stain = neckStain(), b = { u, stain, neck: neck ?? a.root, sunk: 0, depth: 0, swapped: false, bite };
       a.body = b;
       const done = new Map<THREE.Material, THREE.Material>(), swaps: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
@@ -912,6 +913,12 @@ export class FangScene {
   private biteTex(): THREE.Texture {
     if (!this.biteMapTex) { this.biteMapTex = biteMap(); this.owned.push(this.biteMapTex); }
     return this.biteMapTex;
+  }
+  /** 12.7: the ground stain's texture (bite_ground.png), one for the scene (freed with it). */
+  private biteGroundMapTex: THREE.Texture | null = null;
+  private biteGroundTex(): THREE.Texture {
+    if (!this.biteGroundMapTex) { this.biteGroundMapTex = biteMap(undefined, BITE_GROUND.map); this.owned.push(this.biteGroundMapTex); }
+    return this.biteGroundMapTex;
   }
   /** 12.7: this frame's feeding vampires (game x, y pairs), reused every frame */
   private feeders = new Float32Array(64);

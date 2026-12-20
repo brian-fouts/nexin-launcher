@@ -14,7 +14,7 @@
 // cover body lies still where the clip's contact frame puts it (owner 2026-12-19).
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { biteDry, biteGrowth, biteMap, biteStain, drainAt, drainBody, drainedMaterial, neckStain, setBite, sinkAt, type BiteEntry, type DrainU } from './fangBodies'
+import { BITE_GROUND, biteDry, biteGround, biteGrowth, biteMap, biteStain, placeGround, drainAt, drainBody, drainedMaterial, neckStain, setBite, sinkAt, type BiteEntry, type DrainU } from './fangBodies'
 import BITES from './fangBiteStain.json'
 import { RELEASE_S, type VictimSpec } from './menagerieLogic'
 import { clearShift, GRAB, heldAt, VictimShow } from './menagerieVictimLogic'
@@ -45,6 +45,9 @@ export const ROLL = { s: 0.6, kneel: 0.5 } as const
 let BITE_MAP: THREE.Texture | null | undefined
 /** the stain's texture, loaded once per page (none without a document: tests) */
 const sharedBiteMap = () => BITE_MAP !== undefined ? BITE_MAP : (BITE_MAP = typeof document === 'undefined' ? null : biteMap())
+let GROUND_MAP: THREE.Texture | null | undefined
+/** the ground stain's texture (bite_ground.png), loaded once per page (none without a document: tests) */
+const sharedGroundMap = () => GROUND_MAP !== undefined ? GROUND_MAP : (GROUND_MAP = typeof document === 'undefined' ? null : biteMap(undefined, BITE_GROUND.map))
 
 /** Where the drink holds his snout (world, `out`): FEED_BITE through his model's own frame (its scale too). */
 export function biteTarget(actor: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
@@ -278,6 +281,12 @@ export class VictimRig {
   /** The bite stain on the neck bone (12.7; null: no strip for this body, the old blob shows) and its copy on the
    *  dragged pose (where the fitted skeleton's neck lies in it): one material, grown and dried together. */
   private bite: THREE.Mesh | null = null
+  /** The ground stain (artist 12.7 fix 1; null: none for this body): one flat quad on the ground under the neck, laid
+   *  once at the drink's first frame and left there (the drag and the let-go included) until a fresh body; grown and
+   *  dried with the strip. A child of `object`, so it hides with the body. */
+  private ground: THREE.Mesh | null = null
+  private groundLaid = false
+  private biteEntry: BiteEntry | null = null
   private dragBite: THREE.Mesh | null = null
   /** the bite's local point on the neck bone (fangBiteStain.json) and the strip's end (its last row's middle, the
    *  collar: where the trickle runs) */
@@ -428,6 +437,8 @@ export class VictimRig {
     if (e && neck) {
       this.bite = biteStain(e, sharedBiteMap())
       neck.add(this.bite)
+      this.biteEntry = e
+      if (e.ground && e.groundDir) { this.ground = biteGround(sharedGroundMap()); this.object.add(this.ground) }
       this.bitePt.fromArray(e.bite)
       this.biteEnd.fromArray(e.positions, ((e.rows - 1) * e.cols + (e.cols >> 1)) * 3)
     }
@@ -467,6 +478,7 @@ export class VictimRig {
   private freshBody() {
     this.biteS.fed = 0; this.biteS.since = 0; this.drainKept = 0; this.drain.uDrain.value = 0
     this.roll.u = 0; this.roll.t = Infinity; this.turn.t = Infinity
+    this.groundLaid = false
   }
 
   /** The head starts rolling away (a drink begins: `kneel` with a kneel first). Once per body. */
@@ -482,6 +494,7 @@ export class VictimRig {
     const g = biteGrowth(this.biteS.fed), d = this.biteS.fed > 0 ? biteDry(this.biteS.since) : 0
     setBite(this.bite, g, d)
     if (this.dragBite) this.dragBite.visible = this.bite.visible
+    if (this.ground) { if (this.groundLaid) setBite(this.ground, g, d); else this.ground.visible = false }
   }
 
   /** The turn of a lying body onto the bite's layout (feet to his left, the best of BITE_YAWS), about its bite point
@@ -514,6 +527,22 @@ export class VictimRig {
     }
     this.body.rotation.y = yaw + this.biteYaw
     return this.body.rotation.y
+  }
+
+  /** The ground stain under the neck as it lies now (the drink's first frame), flat on `ground`. Once per body. */
+  private layGround(ground: number) {
+    this.object.updateMatrixWorld(true)
+    this.groundLaid = placeGround(this.ground!, this.biteEntry!, this.bite!.parent!, ground, this.object)
+    if (this.groundLaid) { this.ground!.updateMatrix(); this.biteShow() }
+  }
+
+  /** Ground stain: where it lies (world, `out`), its run along the ground (world, unit) and its look: tests. */
+  groundStain(out: THREE.Vector3, dir: THREE.Vector3): { laid: boolean; shown: boolean } | null {
+    const s = this.ground
+    if (!s) return null
+    s.updateWorldMatrix(true, false)
+    s.getWorldPosition(out); dir.set(0, 0, 1).transformDirection(s.matrixWorld)
+    return { laid: this.groundLaid, shown: s.visible && this.object.visible }
   }
 
   /** One frame of the way back up to the ground after the drink (`drinking` false) or down to the layout's depth for
@@ -877,6 +906,7 @@ export class VictimRig {
     this.rollStep(dt)
     this.turnStep(dt)
     if (kind === 'feed') this.unsink(dt, feeding || this.kneeling) // the drink is over: back up onto the ground
+    if (feeding && this.ground && !this.groundLaid) this.layGround(ground)
     this.blendStep()
     if (feeding) this.fed += dt
     if (kind === 'cover') this.body.position.y = this.base.y - sinkAt(this.t, this.len, this.depth)
