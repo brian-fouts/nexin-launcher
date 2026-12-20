@@ -122,7 +122,9 @@ export function vampireRows(me: FangMe): SelRow[] {
   const rows: SelRow[] = [];
   if (me.shade !== undefined) rows.push(["Sun", me.shade === null ? "Night: no sun" : me.shade ? "In shade" : "In the sun"]);
   // art 7.3: the value tinted from the server's value, Hidden in moss, Visible in rust
-  if (me.hidden !== undefined) rows.push(["Seen", me.hidden ? "Hidden" : me.seen_by ? "Visible: touched or struck" : "Visible: in the light", me.hidden ? "moss" : "rust"]);
+  // first 10 minutes item 2: "light" = lit and a human sees you now; lit but unseen says so (still the danger colour)
+  if (me.hidden !== undefined) rows.push(["Seen", me.hidden ? "Hidden" : me.seen_by === "light" ? "Seen (in the light)"
+    : me.seen_by ? "Visible: touched or struck" : "In the light: not seen yet", me.hidden ? "moss" : "rust"]);
   return rows;
 }
 
@@ -137,7 +139,7 @@ export function shadeLine(me: FangMe): string | null {
 export const SELECTED_TEXT = "F follow, H unfollow, G gather, T hunt, E build, Y guard, then click the target. Esc clears.";
 
 /** The fx kinds that carry a refused act's reason (step 7, FC5). */
-export const REFUSAL_KINDS = ["refused", "noorder", "armno", "wingno"];
+export const REFUSAL_KINDS = ["refused", "noorder", "armno", "wingno", "feedno"]; // feedno: a day feed refused (first 10 minutes item 1)
 
 export class FangHud {
   private statusKey = "";

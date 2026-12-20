@@ -256,6 +256,7 @@ function playPage(gi: GameInfo) {
     overlay.replaceChildren(el("div", { class: room.summary ? (room.summary.track_cols ? "card wide dense" : "card wide") : "card" },
       el("h1", {}, "Game over"), el("p", { style: "font-size:20px" }, room.result || ""),
       room.summary?.fell?.[me.id] ? el("p", { style: "color:#ff8787" }, room.summary.fell[me.id]) : "", // Bling: who took your Garage
+      typeof room.summary?.coach === "string" ? el("p", { class: "coach", style: "color:#f0c987" }, room.summary.coach) : "", // Of Fire and Fang: your coach line (the loser's own)
       room.summary ? summaryTable(room.summary) : "",
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
   }

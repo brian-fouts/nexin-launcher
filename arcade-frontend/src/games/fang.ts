@@ -13,7 +13,7 @@ import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
 import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, dragKey, parryLine, vampireInfo, wingInfo, wingTiles, type FangMe } from "./fangHud";
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
-import { clockAt, factor } from "./fangSun";
+import { NIGHT_S, clockAt, factor } from "./fangSun";
 import { FangScene, MAP, ground } from "./fangScene";
 import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
 import { SelectMarks } from "./fangSelectMarks";
@@ -22,12 +22,15 @@ import { FangSound } from "./fangSound";
 import { controlLine, ritualOddsLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
 /** The map's nest spots (the Nest tile dims away from them). */
 const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a: any) => a.spots);
+/** The map's dens (public map data: the Enchant tile's reason names the nearest). */
+const DENS: { x: number; y: number }[] = MAP.dens ?? [];
 import {
   BUILD_SHOP, KINDS, LABEL, ORDERS, armLine, armOf, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
 import { BuildMode, NO_GROUND, buildHint, ownSiteAt, tileAction, tileRefusal } from "./fangBuildMode";
+import { COVER_TIP, NIGHT1_TIP, NIGHT1_TIP_S, SeenWatch, VampireGoals, duskLine, litRadius, shotLine, tileReasons, toNightfall, torchLine, type VampireTile } from "./fangTeach";
 
 /** The first match's hints show until the player has lived through a whole first day and night (localStorage). */
 const HINTS_DONE = "fang-hints-done";
@@ -76,6 +79,11 @@ export default function fang(c: GameCtx): GameClient {
   let seen: UnitRow[] = [];
   let sun: number[] | undefined; // the latest view's burning vampires [uid, s x 10, ...] (art 6.2)
   let dimmed = "";
+  let why: Partial<Record<VampireTile, string | null>> = {}; // item 1: each greyed vampire tile's reason
+  const goals = new VampireGoals(); // first 10 minutes item 1: the vampire's day-1 goal chain (own knowledge only)
+  const seenWatch = new SeenWatch(); // item 2: "Hidden again" once per exposure
+  let coverSaid = false; // item 1: the first cover says a covered body can't be fed on
+  let torch0: number | null = null; // H5: the torches the village started with
   let levelSeen: number | undefined;
   let note: string | null = null;
   let noteAt = 0;
@@ -183,6 +191,8 @@ export default function fang(c: GameCtx): GameClient {
   /** A step 6 act: the server checks reach, night and side (S2); the tile only dims. */
   const act = (k: string) => {
     if (!isPlayer || !me?.alive || k === "guard") return; // the wing guard is passive: its tile does nothing
+    const r = me.side !== HUMANS && ctl === null ? why[k as VampireTile] : null;
+    if (r && me.act !== "drag" && me.act !== "cover") say(r, null, 2500); // item 1: a greyed tile says why (still sent: the server decides)
     if (k === "strike") c.send(ctl === null ? { t: "attack" } : { t: "attack", u: ctl });
     else if (k === "beasts") steer();
     else if (me.side !== HUMANS) {
@@ -227,10 +237,11 @@ export default function fang(c: GameCtx): GameClient {
     const on: Record<string, boolean> = { ...vampireTiles(me, seen.filter((u) => !en.has(u.uid)), night, NEST_SPOTS),
       ritual: ritualReady(seen.find((u) => u.uid === me?.u), seen, en, phaseNow === "night"), // the server's night (S2)
       beasts: phaseNow !== "night" && (me.cr?.length ?? 0) > 0 };
-    const key = JSON.stringify(on);
+    why = tileReasons(me, on as Record<VampireTile, boolean>, seen, night, NEST_SPOTS, DENS); // item 1: never grey without a reason
+    const key = JSON.stringify(why);
     if (key === dimmed) return;
     dimmed = key;
-    for (const a of ACTS) shell.bar.update(a.key, { dim: !on[a.key] });
+    for (const a of ACTS) shell.bar.update(a.key, { dim: !on[a.key], desc: why[a.key] ?? a.desc });
   }
   /** N15 W4: the wing tiles' looks (Level 7 tooltip, cooling, guard up), per server view (not per frame). */
   function dimWings() {
@@ -416,7 +427,10 @@ export default function fang(c: GameCtx): GameClient {
         else if (e.k === "missing" || e.k === "back") { const l = noticeLine(e); if (l) sayLine(l); }
         // step 7 (FC5): why a build, an order or an Arm click did nothing (the hint slot, to you only)
         else if (e.k === "refused" || e.k === "noorder" || e.k === "armno") { const t = ui.answer(e); if (t) say(t); }
-        else if (e.k === "wingno" && e.why) say(e.why); // N15: why a Q / G press did nothing (hint slot, to you only)
+        else if ((e.k === "wingno" || e.k === "feedno") && e.why) say(e.why);
+        else if (e.k === "torchwarn" && e.n) say(torchLine(e.n), null, 5000); // item 2: the telegraph (hint slot, to you only)
+        else if (e.k === "shot") say(shotLine(e.d ?? 0, e.dir ?? ""), null, 3000); // item 2: the arrow read
+        else if (e.k === "coach" && e.line) say(e.line, null, 15000); // item 3: why you fell (hint slot, while you watch) // N15: why a Q / G press did nothing (hint slot, to you only)
         else if (e.k === "parry") say(parryLine(e.n)); // N15: your wing turned a blow (info slot)
         else if (e.k === "parried") say(PARRIED_HINT); // N15: your blow was turned by its wing (hint slot)
         else if (e.k === "arm") { // N17: the info lines (to you only); s 0 a pending order, s 1 done
@@ -431,6 +445,11 @@ export default function fang(c: GameCtx): GameClient {
           const bad = e.starved ? `${e.starved} starved` : e.hungry ? `${e.hungry} hungry` : "";
           ui.note(bad ? `Dawn: ${e.fed} fed, ${bad}` : `Dawn: all ${e.fed} fed${e.came ? `, ${e.came} settler${e.came === 1 ? "" : "s"} arrived` : ""}`, bad ? "warn" : "good", "dawn");
         }
+      }
+      if (side !== HUMANS && me?.alive) {
+        const again = seenWatch.step(me.seen_by, me.hidden); // item 2: out of the light and hidden
+        if (again) say(again, null, 2500);
+        if (me.act === "cover" && !coverSaid) { coverSaid = true; say(COVER_TIP); } // item 1, once
       }
       const wl = side !== HUMANS ? wingInfo(me?.level, !!st?.wings, wingSaid) : null;
       if (wl) { wingSaid = true; say(wl, null, 8000); } // N15: the wings open (info slot), after the news above
@@ -451,7 +470,7 @@ export default function fang(c: GameCtx): GameClient {
       ui.top(t, speed, me, teams, village);
       if (bm.picked && !human()) drop(); // the hero died: nothing to place
       ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen));
-      const [phase, , day] = clockAt(t, speed);
+      const [phase, left, day] = clockAt(t, speed);
       if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; try { window.localStorage?.setItem(HINTS_DONE, "1"); } catch { /* private mode */ } }
       if (note && now - noteAt > noteHold) { note = null; noteLook = null; } // a placement note stays 4 s, an info line 8 s
       const infoLook = noteLook && note === noteLook.text ? (noteLook.text.startsWith("Bell:") && now - noteAt > 4000 ? calm(noteLook) : noteLook).look : null;
@@ -459,12 +478,20 @@ export default function fang(c: GameCtx): GameClient {
         const built: Record<string, number> = {};
         for (const r of rows) if (r.stage >= 3) built[r.kind] = (built[r.kind] ?? 0) + 1;
         const lit = lights.filter((l) => l[3] !== 0).length;
-        const first = hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) ?? dayTwoHint("humans", day, phase, found) : null;
+        if (torch0 === null && rows.length) torch0 = built.torch ?? 0; // H5: the start's torches
+        const dusk = duskLine(t, speed, HUMANS, null); // item 4: every night, not only the first match
+        const first = dusk ?? (hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit, torch0: torch0 ?? 0, ringN: st?.ring_n, dusk60: !!dusk })
+          ?? dayTwoHint("humans", day, phase, found) : null);
         const text = buildHint(note ?? (sel.pending ? CMD_TARGET[sel.pending] : null), bm.picked, first);
         ui.hint(text, text === note ? infoLook : null);
       } else if (isPlayer && me && me.side !== HUMANS) { // the vampire's info slot: news, then the creature you steer, then hints
         const steered = ctl === null ? undefined : seen.find((u) => u.uid === ctl)?.kind;
-        const tip = hintsOn ? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
+        const nightIn = toNightfall(t, speed);
+        const goal = hintsOn ? goals.update(t, { day, phase, nightIn: nightIn ?? Infinity, me: { shade: me.shade, hp: me.hp, max: me.max, u: me.u }, units: seen,
+          towers: rows.filter((b) => b.kind === "tower").map((b) => ({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 })), dens: DENS,
+          village: MAP.village, litR: litRadius(lights, MAP.village) }) : null;
+        const night1 = hintsOn && day === 1 && phase === "night" && NIGHT_S * factor(speed) - left < NIGHT1_TIP_S * factor(speed) ? NIGHT1_TIP : null;
+        const tip = duskLine(t, speed, me.side, me) ?? (hintsOn ? goal ?? night1 ?? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null);
         const odds = ritualOddsLine(seen.find((u) => u.uid === me?.u), me.level, me.act, seen, en, phaseNow === "night", me.hp, me.max); // N7 odds + the failed fight
         ui.hint(note ?? dragHint(me) ?? odds ?? controlLine(steered) ?? tip, note ? infoLook : null);
       } else ui.hint(null, null);

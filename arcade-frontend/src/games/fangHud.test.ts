@@ -29,6 +29,18 @@ describe("Of Fire and Fang's HUD slots", () => {
   });
   afterEach(() => { hud.destroy(); vi.unstubAllGlobals(); vi.resetModules(); });
 
+  it("first 10 minutes: the teaching lines (goal, torchlight, arrow, dusk, coach) land in the bottom panel's hint slot", async () => {
+    const { torchLine, shotLine, duskLine, NIGHT1_TIP } = await import("./fangTeach");
+    const ui = new FangHud(hud);
+    for (const line of [torchLine(2), shotLine(8, "north"), duskLine(DAY_S - 50, "normal", 1, { hp: 90, max: 105 })!, NIGHT1_TIP, "Starved: 0 blood at dawn."]) {
+      ui.hint(line);
+      const el = dom.hud.all("hud-hint")[0];
+      expect(el.textContent).toBe(line);
+      expect(within(el, "hud-bottom")).toBe(true);
+    }
+    expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+  });
+
   it("N16: the drag lines go in the status box and the hint slot, never over the view", () => {
     const ui = new FangHud(hud);
     const v = { side: 1, hp: 80, max: 105, alive: true, act: "drag", drag: [7, 12] as [number, number] };
@@ -88,7 +100,9 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect(html).toContain("In shade"); expect(html).toContain("Hidden");
     ui.status("ready", "ready", { ...v, shade: false, hidden: false, light: 1 }, teams);
     html = (hud.bar as any).statusHtml;
-    expect(html).toContain("In the sun"); expect(html).toContain("Visible: in the light");
+    expect(html).toContain("In the sun"); expect(html).toContain("In the light: not seen yet");
+    ui.status("ready", "ready", { ...v, shade: null, hidden: false, light: 1, seen_by: "light" }, teams);
+    expect((hud.bar as any).statusHtml).toContain('<b data-tone="rust">Seen (in the light)</b>'); // first 10 minutes item 2
     ui.status("ready", "ready", { ...v, shade: true, hidden: false, seen_by: "touch" }, teams);
     expect((hud.bar as any).statusHtml).toContain("touched or struck");
     // SH5: the countdown, whole seconds, written once a second (not every tick)
@@ -315,7 +329,8 @@ describe("Of Fire and Fang's HUD slots", () => {
 
   it("step 7: the Seen row is tinted moss when hidden, rust when visible (art 7.3)", () => {
     expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: true } as any) })).toContain('<b data-tone="moss">Hidden</b>');
-    expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: false } as any) })).toContain('<b data-tone="rust">Visible: in the light</b>');
+    expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: false } as any) })).toContain('<b data-tone="rust">In the light: not seen yet</b>');
+    expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: false, seen_by: "light" } as any) })).toContain('<b data-tone="rust">Seen (in the light)</b>');
   });
 });
 
