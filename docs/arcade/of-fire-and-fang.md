@@ -4089,6 +4089,24 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
       stubs all round but the mouth, your vampire lying under the Hollow boulder in full view), fangCutaway.test.ts
       (a low rock on the line fades), fangOwnFloor.test.ts (sep met in every key, shader only inside the mesh's
       lighting, other copies untouched). Bench: draw calls 49-67, shadow pass 0.16-0.35 ms, 0 page errors.
+    - **Shipped 2026-12-20 (art 18 PASS). Polish (art 18 wishes, game-dev, branch work/fang-cave-polish):**
+      a. Hollow floor: the "straight, stepped edges" were the map's terrain triangles poking through a flat slab on
+         sloped ground. The lit and dark floors are now draped on the ground (fangNestModels.drapeFloors, inner
+         vertices every 0.5 m), with a ragged outline (+-0.22 m) and a 0.5 m skirt fading into the ground (vertex
+         alpha; the dark floor's stays inside its shade outline, SH7) and stone variation (STONES_GLSL: the rock photo
+         turned under a patch mask, lighter/darker stones, slight warm/cool).
+      b. Root hollow: a root mound rings the den (open over the way in), so from outside it reads as a den; it casts
+         nothing and stays with the roof cut. Section 19 rework (the pale ring failed): forest-floor earth (vertex
+         tone 0.56 x soil 1.7, <= 15% over the floor) with the forest floor's own leaf-litter photo on its top
+         (fangMaterials litter); a lumpy crest (two noise octaves, wandering crest line, soft cap 1.45 m); a long
+         outer flank out to ~4.8 m at the sides, past the plate's edge; five roots cross it into the ground. No draw
+         call of its own: it rides in the root plate's mesh (white vertex colour = plate), outside the roof span,
+         and whiteOnlyDepth keeps it out of the shadow map (SH7). Section 20 (outside by day still a dark arch): the
+         ridge and upper outer slope are ~25% lighter and warmer (ochre litter, less blue), fading to the floor's tone
+         down the outer slope (the inner slope unchanged), and the ridge runs on beside the mouth to just past the
+         plate's face (gap 0.82, short end taper): from the camera it wraps the dark entrance on both sides instead
+         of hiding behind the plate.
+      Tests: fangCavePolish.test.ts (11).
 14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
     target is off screen, clamped to the rim, one per ally, none for vampire players. CTO (FE1-FE2): <= 1 + 5
     pooled elements, no per-frame allocation; ally positions travel in a new view field sent only to human viewers
@@ -4588,12 +4606,11 @@ per worker. Day 1 (282 s, leave 27 s early) = 7-8 loads = **84-96 stone**; a hud
 45 s a trip, ~73 a day.
 
 **Default stone workers (the fix).** Each village starts **ceil(workers / 12)** workers on the quarry: 1v1 (6 workers)
-1, 2v2 (12) 1, 6v6 (36) 3. They take only berry slots beyond the first. Berries are capped by the dawn refill
-(1.5 S0 = 12 food at 1v1), and one picker 5-7 s out gathers ~190 a day, so the extra pickers stand idle after the
-refill is picked (the audit's food went flat from t 102). Food, water, wood and hunting income per cycle stay exactly
-as they are today; stone goes from 0 to ~100 a day per quarry worker. The round robin gives at least 1 + ceil(workers/12)
-berry slots at every size from 6 workers up, so the rule always fits. Start stone stays 20: the first load lands at
-~33 s, so tower + brazier + bell (29) are affordable by ~0:35.
+1, 2v2 (12) 1, 6v6 (36) 3. They come from surplus food slots: berry pickers beyond the first, then (1v1 only, ruling
+R1) hunters beyond the first. Food is capped by the dawn berry refill and herd regrowth, not by labour, so the extra
+pickers and hunters stand idle once the refill and the spare animals are taken (the audit's food went flat from t 102).
+Food, water and wood income per cycle stay at or above today's; stone goes from 0 to ~100 a day per quarry worker.
+Start stone stays 20: the first load lands at ~33 s, so tower + brazier + bell (29) are affordable by ~0:35.
 
 **Turtle check (N10 V2/H1).** 1v1 stone ring = 18 x 15 + gate 30 = 300. With default stone only: 20 + 90 + 96 - 29 =
 ~177 by dusk day 2, which upgrades 11 of 18 segments at most, so a bear still finds wood on night 2. The full ring comes
@@ -4610,14 +4627,47 @@ away" (N11 place names). The day-1 tip chain (audit item 11) gets one stone line
 from the quarry <place>: one worker is on it. Towers, braziers and the bell need it."
 
 **Done means (level-designer prints; I review the numbers).**
-1. Default jobs: stone workers = ceil(workers/12) (1v1 1, 2v2 1, 6v6 3), taken from berry slots beyond the first;
-   water, wood and hunt counts identical to today at every size (test per size).
+1. Default jobs: stone workers = ceil(workers/12) (1v1 1, 2v2 1, 6v6 3), taken from berry slots beyond the first,
+   then hunt slots beyond the first (1v1: water 1, berries 1, wood 2, hunt 1, stone 1); water and wood counts
+   identical to today at every size (test per size).
 2. Formula test, 1v1 and 6v6 at carry 12: food, water and wood per cycle >= today's; stone per day >= 84 at 1v1.
 3. 1v1 default day (the 309 test): food, water and wood each >= today's; stone > 20 by t 40 s and >= 84 by dusk day 1.
 4. Map unchanged: quarry and face places, no amount, `stone_min_s` 10 and `stone_faces_max` 3; validator passes.
 5. `test_fang_balance` prints the default-only full stone ring day at 1v1: not before day 3; V2/H1 holds through night 2.
 6. Bot builder rank puts stone after water (test); bots run the same default jobs.
 7. The refusal and tip lines exist with a place name (fangRefusals fixture + vitest), own side only.
+
+**Rulings for game-dev (2026-12-20, math only).**
+
+**R1. Stone at 1v1 takes the 2nd hunter, not the 2nd wood.** The 1v1 round robin (6 workers from i = 2) is wood 2,
+hunt 2, water 1, berries 1, so there is no spare berry slot.
+- Wood can't give one up. Nearest wood is 22.5 m, so a trip is 7.5 + 5 + 10.7 = 23.2 s. Today (carry 6, working all
+  540 s): 2 x 6 / 23.2 x 540 = **279 wood a cycle**. At carry 12, huddled (275 s): 1 worker gives 142 (-49%, a cut);
+  2 workers give 284 (>= 279). Wood stays at 2.
+- Hunting is bound by the herds, not by labour. 1v1 has 6 animals in 3 herds (2 each, spare floor 1). Day 1 has 3
+  spare animals (36 food). After that, dawn regrowth is ceil(0.25 x 1) = 1 a herd, so 3 animals (36 food) a day.
+  One hunter (herd ~30 m: 10 out + ~5 chase + 5 butcher + 14.3 laden = ~35 s an animal) can take 275 / 35 = 7.8 a
+  day, 2.6x the supply. So one hunter takes the same 36 + 36 food. Day 1 takes about 105 s instead of about 55 (food
+  flat from t 102 with two), all well before dusk. Food per cycle is unchanged: refill 12 + regrowth 36 = 48 against
+  upkeep 18.
+- Every other size has enough berry slots beyond the first (1v2/2v1: 1 for 1 needed, 2v2: 2 for 1, 6v6: 8 for 3), so
+  only 1v1 uses the hunt fallback.
+
+**R2. The day-1 prep-share floor goes from 10% to 5%. No retune.** `prep_share` at map distances (wood 22.5, stone
+35.9, berries 12.9, water 16 m):
+
+| Mix (default tower formula) | 1v1 | 1v6 | 6v6 | 6v1 | 4v1 | 5v1 |
+|---|---|---|---|---|---|---|
+| carry 6 | 27.2% | 21.0% | 14.6% | 11.6% | 14.3% | 12.7% |
+| carry 12 | 16.6% | 11.7% | 8.1% | 6.8% | 8.4% | 7.5% |
+
+Carry 12 halves the gather part, so big villages fall under 10%. That is intended: step 10 doubled carry to keep
+income through the huddle, and the owner rule says building is the fun. The floor exists only so the ring is never
+free. At 5%, the lowest mix (6v1, 6.8%) still spends 0.068 x 21 workers = **~1.4 worker-days** on day-1 prep. Over
+the real huddled day (275 s, not DAY_S 300), the 6v1 share is 7.4%. The pressure is still there: stone upgrades
+(300 at 1v1), night work and rebuilds after sieges are all labour sinks. Raising build costs to get back to 10% would
+cut real output (owner: never starve the economy), so don't. Test change: the floor is `0.05` in both asserts. The
+upper bounds (N4 + 0.02, 0.80) stay. Remove the strict xfail.
 
 ## First 10 minutes brief: vampire start and teaching (game-designer, 2026-12-20; math only)
 

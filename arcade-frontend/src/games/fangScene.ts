@@ -13,11 +13,12 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import mapData from "./fangMap.json";
 import { pairOrder, pairStats } from "./fangShadowProbe";
 import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
-import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
+import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
-import { nestSink, placeNest, roofPieces } from "./fangNestModels";
+import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { ActorPool, DyeCache } from "./fangActors";
+import { CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { color } from "../util";
 import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
 import { nestParts, rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
@@ -82,6 +83,7 @@ const STAIN_UP = new THREE.Vector3(0, 0.1, 0);
 const DRAG_FADE = 0.2; // F6 G3: drag <-> hold crossfade (s)
 const LIE_BOX = new THREE.Box3(), LIE_C = new THREE.Vector3(), LIE_P = new THREE.Vector3(), LIE_Q = new THREE.Vector3();
 const LIE_OUT = { dyaw: 0, ox: 0, oz: 0 };
+const TO_SUN = new THREE.Vector3(); // cto FB3: the sun's direction (scratch)
 
 /** The light rig, cto L1: one directional (the sun / moon), one hemisphere, exactly POOLED_LIGHTS point lights. */
 export function makeRig() {
@@ -174,6 +176,8 @@ const CHOP_OUT = { x: 0, y: 0, a: 0 }; // F4: chopStand's scratch (no allocation
 const CHOP_CLAIMS = new ChopClaims(); // F4: this frame's chop stands (one chopper per side of a trunk)
 
 interface Actor {
+  /** cto FB3: casting now (undefined: as loaded, casting) and its meshes (collected at the first pick) */
+  cast?: boolean; casters?: THREE.Mesh[];
   root: THREE.Object3D; mixer: THREE.AnimationMixer; clips: Map<string, THREE.AnimationClip>; clip: string; kind: number; seen: number;
   /** the row's code last seen (N17: a soldier's weapon), his weapon and his cached prop bones (F2b; null: none) */
   code: number; w?: Weapon; props: ReturnType<typeof propBones>;
@@ -301,6 +305,11 @@ export class FangScene {
   private dyeCache = new DyeCache(); // A1: one dyed material set per colour, shared
   private proxies: ReturnType<typeof buildProxies>;
   private gate = new ShadowGate();
+  /** cto FB3: which actors cast (CasterPick), with its scratch lists (no allocation a frame) */
+  private castPick = new CasterPick();
+  private castList: Actor[] = [];
+  private castPos: number[] = [];
+  private castOn: boolean[] = [];
   private casters = 0; // bumps when a shadow caster changes (buildings, actors moving)
   private dyes = new Map<number, string>(); // hero uid -> player colour
   private gradeRT: THREE.WebGLRenderTarget | null = null;
@@ -343,7 +352,8 @@ export class FangScene {
     const crowns = MAP.crowns as Crown[];
     const treeAt = (i: number): [number, number, number] => { const [x, y] = MAP.trees[i]; const [sx, sz] = toScene(x, y); return [sx, ground(x, y), sz]; };
     this.proxies = buildProxies(crowns, treeAt); // the trees' only shadow casters (SH2/SH7)
-    this.scene.add(this.proxies.group);
+    this.scene.add(shadowOnly(this.proxies.group)); // cto FB2: drawn in the shadow pass only
+    castOnLayer(this.scene, this.rig.sun);
     this.trees = treeKits(this.renderer, this.tex);
     this.trees.baked.then(() => {
       if (this.disposed) return;
@@ -351,7 +361,7 @@ export class FangScene {
         const [sx, sz] = toScene(x, y);
         return { kind: KINDS[crowns[i][0]], x: sx, y: ground(x, y) - 0.2, z: sz, scale: s, rot: (x * 7.3 + y * 3.1) % 6.28 };
       });
-      this.forest = new Forest(this.trees.kits, spots);
+      this.forest = new Forest(this.trees.kits, spots, NEAR_M); // cto FB1: full trees only in view and within 35 m
       this.forest.group.traverse((o) => { o.castShadow = false; }); // the visible trees cast nothing: their proxies do (SH7)
       this.scene.add(this.forest.group);
       this.casters++;
@@ -518,7 +528,7 @@ export class FangScene {
     if (boxes.length) {
       const px = new THREE.Mesh(mergeGeometries(boxes)!, proxyMaterial());
       px.name = "occluder-proxy";
-      this.keep(px, true);
+      this.keep(shadowOnly(px), true); // cto FB2: drawn in the shadow pass only
       px.receiveShadow = false;
       boxes.forEach((g) => g.dispose());
     }
@@ -530,9 +540,14 @@ export class FangScene {
   private buildScenery() {
     const rows = (MAP.scenery ?? []) as SceneryRow[];
     if (!rows.length) return;
-    const s = buildScenery(rows, ground, sceneryMaterials(this.tex), proxyMaterial(), this.propCut);
+    const caster = proxyMaterial();
+    const s = buildScenery(rows, ground, sceneryMaterials(this.tex), caster, this.propCut);
     this.sceneryTris = s.tris;
-    for (const m of s.meshes) { const cast = m.castShadow; this.keep(m, cast); m.receiveShadow = !cast; }
+    for (const m of s.meshes) {
+      const cast = m.castShadow;
+      this.keep(m, cast); m.receiveShadow = !cast;
+      if (m.material === caster) shadowOnly(m); // cto FB2: the hidden casters are drawn in the shadow pass only
+    }
   }
 
   /** The nest models (art 6.5: the Terrain page's 4a pieces, fangLand nestParts on flat ground) at the map's nest
@@ -548,6 +563,7 @@ export class FangScene {
         const group = new THREE.Group();
         const sink = nestSink(group, () => triplanarMaterial(this.tex, "rock_diff.jpg", "rock_nor.jpg", 3.0, { topMoss: 0.6, key: "rock" })); // roofs cut (6517f251)
         const shape = nestParts(kind, this.tex, sink, rand(kind.length * 31 + 7), true);
+        mergeNest(group, (m) => nestCasts(kind, m)); // cto FB4: drawn parts per material, one hidden caster
         b = { group, shape };
         built.set(kind, b);
       }
@@ -562,18 +578,17 @@ export class FangScene {
       root.add(g);
       // its roof and overhangs fade over your hero inside (6517f251); a clone gets its own roof geometry copies
       const made: THREE.BufferGeometry[] = [];
+      drapeFloors(g, ground, g !== group, made); // section 18: the cave floor follows the ground (no terrain steps through it)
       this.roofCut.addNest(roofPieces(g, g !== group, made), g.position.y);
       this.owned.push(...made);
     }
-    // art 6.5 ruling (2026-12-18, shade beats seeing the sleeper): the rock, walls and roof cast, so the sleeper deep
-    // inside lies in drawn shade (the server's cover rule there); the dark inner shells (BackSide) never cast
+    // what casts (nestCasts: art 6.5's rock, walls and roof) casts from each model's hidden caster (mergeNest, FB4);
+    // the drawn parts cast nothing
     this.keep(root, true); // clones share geometry and materials: kept once each by Set below
-    root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && (m.material as THREE.Material).side === THREE.BackSide) m.castShadow = false; });
-    // 6b live round 1: the Hollow's lumpy rocks cast nothing; their fitted ellipsoids do (buildRocks, one caster set)
-    for (const g of root.children) if ((g.userData.nest as NestPlace).model === "hollow") g.traverse((c) => { c.castShadow = false; });
+    root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh) { m.castShadow = !!m.userData.caster; m.receiveShadow = !m.userData.caster; } });
     // art 16: the nests are lit like the ground (pools, and the lift inside a nest whose roof is cut)
     const pools = this.groundMat?.userData.pools as GroundPools | undefined;
-    if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) addPools(me.material as THREE.Material, pools); });
+    if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh && !me.userData.caster) addPools(me.material as THREE.Material, pools); });
     this.owned = [...new Set(this.owned)];
   }
 
@@ -991,6 +1006,27 @@ export class FangScene {
     this.camera.lookAt(this.look);
   }
 
+  /** cto FB3 (SH8): CAST_HZ times a second, only the shown actors whose body or shadow is in the view + 5 m cast, at
+   *  most CAST_MAX, nearest your hero first. A change bumps the shadow gate. */
+  private pickCasters(now: number, look: Look) {
+    if (!this.castPick.due(now)) return;
+    const list = this.castList, pos = this.castPos, on = this.castOn;
+    list.length = 0;
+    for (const a of this.actors.all.values()) if (a.root.visible && Number.isFinite(a.x)) list.push(a);
+    pos.length = list.length * 3;
+    for (let i = 0; i < list.length; i++) { const a = list[i]; pos[i * 3] = a.x; pos[i * 3 + 1] = a.root.position.y; pos[i * 3 + 2] = a.z; }
+    this.camera.updateMatrixWorld();
+    this.castPick.pick(list.length, pos, this.camera, TO_SUN.set(...look.dir), this.look, on);
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (a.cast === on[i]) continue;
+      if (!a.casters) { a.casters = []; a.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) a.casters!.push(o as THREE.Mesh); }); }
+      for (const m of a.casters) m.castShadow = on[i];
+      a.cast = on[i];
+      this.casters++;
+    }
+  }
+
   /** The light for this frame (fangLogic.lookAt): the sun along the server's sun, its shadow box on the player. */
   private applyLook(look: Look) {
     const k = look.key, { sun, hemi } = this.rig;
@@ -1072,6 +1108,7 @@ export class FangScene {
     }
     if (this.drag.draw(units, dt, this.anchorOf)) this.casters++; // F6 G1: the held bodies, after every mixer ran
     if (this.actors.sweep(this.frameNo)) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
+    this.pickCasters(now, look);
     this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
     this.burnFx.update(dt);
     this.village.update(now, dt, (x, y, r) => units.some((u) => (u.kind === KIND.hero || u.kind === KIND.villager || u.kind === KIND.soldier) && u.state !== 4 && Math.hypot(u.x - x, u.y - y) <= r),
@@ -1202,7 +1239,7 @@ export class FangScene {
    *  frames with and without a shadow-map update, alternating (fangShadowProbe.pairOrder), gl.finish around each so ms
    *  include the GPU; ms = the median per-pair difference, with its IQR (load-proof on a busy Mac). "seq" (the old
    *  probe): `n` with, then `n` without, mean minus mean. */
-  shadowProbe(n = 60, mode: "pairs" | "seq" = "pairs"): { calls: number; triangles: number; ms: number; iqr?: number; q1?: number; q3?: number; pairs?: number; mode: string } {
+  shadowProbe(n = 60, mode: "pairs" | "seq" = "pairs"): { calls: number; triangles: number; ms: number; iqr?: number; q1?: number; q3?: number; pairs?: number; mode: string; main: { calls: number; triangles: number } } {
     const r = this.renderer, gl = r.getContext(), info = r.info.render;
     const frame = (shadow: boolean) => {
       gl.finish();
@@ -1222,18 +1259,21 @@ export class FangScene {
     if (mode === "seq") {
       const a = run(true), b = run(false);
       r.shadowMap.needsUpdate = true;
-      return { calls: Math.round(a.calls - b.calls), triangles: Math.round(a.tris - b.tris), ms: Math.round((a.ms - b.ms) * 100) / 100, mode };
+      return { calls: Math.round(a.calls - b.calls), triangles: Math.round(a.tris - b.tris), ms: Math.round((a.ms - b.ms) * 100) / 100, mode,
+        main: { calls: Math.round(b.calls), triangles: Math.round(b.tris) } }; // FB5: the frame without the shadow pass
     }
     const on: number[] = [], off: number[] = [];
-    let dCalls = 0, dTris = 0;
+    let dCalls = 0, dTris = 0, mCalls = 0, mTris = 0;
     for (const shadow of pairOrder(n)) {
       const f = frame(shadow);
       (shadow ? on : off).push(f.ms);
       dCalls += shadow ? f.calls : -f.calls; dTris += shadow ? f.tris : -f.tris;
+      if (!shadow) { mCalls += f.calls; mTris += f.tris; }
     }
     r.shadowMap.needsUpdate = true;
     const s = pairStats(on, off);
-    return { calls: Math.round(dCalls / n), triangles: Math.round(dTris / n), ms: s.median, iqr: s.iqr, q1: s.q1, q3: s.q3, pairs: s.pairs, mode };
+    return { calls: Math.round(dCalls / n), triangles: Math.round(dTris / n), ms: s.median, iqr: s.iqr, q1: s.q1, q3: s.q3, pairs: s.pairs, mode,
+      main: { calls: Math.round(mCalls / n), triangles: Math.round(mTris / n) } }; // FB5: the frame without the shadow pass
   }
 
   destroy() {

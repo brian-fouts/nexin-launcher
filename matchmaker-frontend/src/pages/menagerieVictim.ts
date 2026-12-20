@@ -140,6 +140,42 @@ export function underside(geo: THREE.BufferGeometry): Float32Array {
   for (let i = 0; i < p.count; i++) pts.push([p.getX(i), p.getY(i)])
   return lowerHull(pts)
 }
+/** About `n` of a skinned mesh's vertices that the bones named `re` move most (the pelvis, the head). */
+export function regionPoints(mesh: THREE.SkinnedMesh, re: RegExp, n = 96): Int32Array {
+  const g = mesh.geometry, si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'), bones = mesh.skeleton.bones, out: number[] = []
+  for (let i = 0; i < g.getAttribute('position').count; i++) {
+    let k = 0
+    for (let j = 1; j < 4; j++) if (sw.getComponent(i, j) > sw.getComponent(i, k)) k = j
+    if (re.test(bones[si.getComponent(i, k)]?.name ?? '')) out.push(i)
+  }
+  const step = Math.max(1, Math.ceil(out.length / n))
+  return Int32Array.from(out.filter((_, k) => k % step === 0))
+}
+/** The dragged pose's real underside: its lowest local y in each `step` square of local x and z (sags and all,
+ *  which the hull bridges over), [x0, z0, step, nx, y...] (Infinity: nothing there). */
+export function underProfile(geo: THREE.BufferGeometry, step = 0.04): Float32Array {
+  const p = geo.getAttribute('position')
+  if (!p.count) return new Float32Array([0, 0, step, 0])
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
+  for (let i = 0; i < p.count; i++) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); z0 = Math.min(z0, p.getZ(i)); z1 = Math.max(z1, p.getZ(i)) }
+  const nx = Math.floor((x1 - x0) / step) + 1, nz = Math.floor((z1 - z0) / step) + 1
+  const out = new Float32Array(4 + nx * nz).fill(Infinity)
+  out[0] = x0; out[1] = z0; out[2] = step; out[3] = nx
+  for (let i = 0; i < p.count; i++) {
+    const k = 4 + Math.floor((p.getX(i) - x0) / step) + nx * Math.floor((p.getZ(i) - z0) / step)
+    out[k] = Math.min(out[k], p.getY(i))
+  }
+  return out
+}
+/** The underside's height (local y) at local `x`, `z` (underProfile): the lowest within `r` squares either way;
+ *  Infinity off the body. */
+export function profileAt(prof: Float32Array, x: number, z: number, r = 1): number {
+  const nx = prof[3], nz = nx ? (prof.length - 4) / nx : 0, step = prof[2]
+  const i = Math.floor((x - prof[0]) / step), j = Math.floor((z - prof[1]) / step)
+  let lo = Infinity
+  for (let a = Math.max(0, i - r); a <= Math.min(nx - 1, i + r); a++) for (let b = Math.max(0, j - r); b <= Math.min(nz - 1, j + r); b++) lo = Math.min(lo, prof[4 + a + nx * b])
+  return lo
+}
 /** Andrew's monotone chain, the lower half: the points no line from below can pass over. */
 export function lowerHull(pts: [number, number][]): Float32Array {
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1])
@@ -279,6 +315,8 @@ export class VictimRig {
    *  it is pitched, none of it goes under the ground (step 4 review: lowered with his hands at the let-go, it sank
    *  31 cm). */
   private hull = new Float32Array(0)
+  /** The dragged pose's underside as it is (underProfile): where the blend's pelvis comes down to. */
+  private prof = new Float32Array([0, 0, 0.04, 0])
   /** The drag as the game draws it: the feet yaw (eased after his facing), the pitch, the pulls' phase, and whether he
    *  walks (hide-drag: full pulls) or holds (a third). Kept from Drag body through Drag hold and the let-go. */
   private follow = { yaw: NaN, pitch: 0, phase: 0, moving: false }
@@ -342,6 +380,7 @@ export class VictimRig {
         this.dragMeasure = dragPose(geo)
         geo.computeBoundingBox(); geo.boundingBox!.getCenter(this.dragMid)
         this.hull = underside(geo)
+        this.prof = underProfile(geo)
         dragGeo = geo
       }
     }
@@ -518,6 +557,7 @@ export class VictimRig {
     this.fit = fit && fit.core <= FIT_MAX_CORE ? fit : null
     if (this.fit) this.floor = (bake && !this.spec.fitAtLoad && bakedFloor(scene, bake)) || this.floorFor(scene, this.fit, init)
     if (this.fit) this.dragBiteSetup(scene, this.fit)
+    if (this.floor) { this.pelvis = regionPoints(this.floor.mesh, /Hips$/); this.face = regionPoints(this.floor.mesh, /(Head|Neck)$/); this.shins = [regionPoints(this.floor.mesh, /LeftLeg$/), regionPoints(this.floor.mesh, /RightLeg$/)]; this.looseBones() }
     this.pose()
     this.arms.ok = false; this.arms.t = Infinity
     scene.updateMatrixWorld(true)
@@ -974,32 +1014,199 @@ export class VictimRig {
     const s = this.swapShare, hips = f.bones[0], par = hips.parent!, B = this.bl
     this.lyingPose()
     par.updateWorldMatrix(true, false) // the body's place this frame
-    if (w.low0 === Infinity) { // the swap's first frame: the lying pose's lowest point, where it rests on the ground
+    this.dragBody.updateWorldMatrix(true, false)
+    B.m.multiplyMatrices(this.dragBody.matrixWorld, f.hips).decompose(B.pD, B.qD, B.sD)
+    B.inv.copy(par.matrixWorld).invert()
+    if (w.low0 === Infinity) { // the swap's first frame: each pose's lowest point, where it rests on the ground
       hips.updateMatrixWorld(true)
       w.low0 = this.lowest() - this.body.matrixWorld.elements[13] // the arms left out, it is the same all the swap
+      this.endHeights(0, w.low0 + this.body.matrixWorld.elements[13])
+      this.pelvisH = this.lowOf(this.pelvis) - this.lowest()
+      for (let i = 1; i < f.bones.length; i++) f.bones[i].quaternion.copy(f.q[i])
+      B.m.compose(B.pD, B.qD, B.sD).premultiply(B.inv)
+      B.m.decompose(hips.position, hips.quaternion, B.sL)
+      hips.updateMatrixWorld(true)
+      this.endHeights(1, this.lowest())
+      this.lyingPose()
     }
     const low0 = w.low0 + this.body.matrixWorld.elements[13]
     hips.updateMatrix()
     B.m.multiplyMatrices(par.matrixWorld, hips.matrix).decompose(B.pL, B.qL, B.sL) // the hips' lying world
-    this.dragBody.updateWorldMatrix(true, false)
-    B.m.multiplyMatrices(this.dragBody.matrixWorld, f.hips).decompose(B.pD, B.qD, B.sD)
+    this.qL0.copy(B.qL)
+    if (this.b.lul && this.b.rul) { this.lq[0].copy(this.b.lul.quaternion); this.lq[1].copy(this.b.rul.quaternion) }
     for (let i = 1; i < f.bones.length; i++) f.bones[i].quaternion.slerp(f.q[i], s)
     B.pL.lerp(B.pD, s); B.qL.slerp(B.qD, s)
-    B.inv.copy(par.matrixWorld).invert()
     B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv)
     B.m.decompose(hips.position, hips.quaternion, B.sD)
     hips.updateMatrixWorld(true)
     // the dragged bake is thicker than the skin can bend to (its back sags onto the ground): fitted to its top, the
     // skin floated 15-25 cm over the ground (round 3). Its lowest point stays on the ground the whole way instead.
     // from where the dragged mesh's lowest point is (at the hand-over) to where the lying pose's is: no jump at either end
-    const dy = s * this.dragLowest() + (1 - s) * low0 - this.lowest()
-    if (Math.abs(dy) > 1e-5) {
-      B.pL.y += dy
-      B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv)
-      B.m.decompose(hips.position, hips.quaternion, B.sD)
-      hips.updateMatrixWorld(true)
-    }
+    const dl = this.dragLowest(), ground = s * dl + (1 - s) * low0
+    this.holdLowest(ground)
+    // each joint slerped from the one pose to the other (the hips rolling ~170 degrees, face up to face down) arcs
+    // through a fold: the legs and the torso rose 30-50 cm over both poses, only the hips low (live check of
+    // d2ff5b85); and the fit sits on the dragged bake's top, thicker than the skin (round 3), so her hips and skirt
+    // floated 20-30 cm over the ground as one plank (art review of a32287d7). Held down (settle), the skirt turning
+    // with her thighs.
+    this.settle(ground, s, dl)
+    hips.updateMatrixWorld(true)
+    this.followThighs(this.qL0)
+    this.holdLowest(ground)
     this.blended = true
+  }
+  /** Moves the blended hips (B.pL, B.qL) up or down so the lowest floor point is on `ground`. */
+  private holdLowest(ground: number) {
+    const B = this.bl, hips = this.fit!.bones[0]
+    const dy = ground - this.lowest()
+    if (Math.abs(dy) <= 1e-5) return
+    B.pL.y += dy
+    B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv)
+    B.m.decompose(hips.position, hips.quaternion, B.sD)
+    hips.updateMatrixWorld(true)
+  }
+  /** The legs' and the neck's roots and far ends (settle); the far ends' heights over the lowest point lying
+   *  (`endH`), and where they are in the dragged pose (`endD`, x y z in the dragged mesh's frame: it moves with his
+   *  hands over the blend), that pose's skin's lowest point over the dragged mesh's (`endC`). */
+  private chains: [THREE.Object3D | undefined, THREE.Object3D | undefined][] = []
+  private endH = new Float32Array(3)
+  private endD = new Float32Array(9)
+  private endC = 0
+  private endHeights(at: 0 | 1, low: number) {
+    const b = this.b, v = this.s.lo
+    if (!this.chains.length) this.chains = [[b.lul, b.lf], [b.rul, b.rf], [b.neck ?? b.spine2, b.head]]
+    if (at === 1) { this.bl.m.copy(this.dragBody.matrixWorld).invert(); this.endC = low - this.dragLowest() }
+    for (let k = 0; k < this.chains.length; k++) {
+      const e = this.chains[k][1]
+      if (!e) continue
+      if (at === 0) { this.endH[k] = e.matrixWorld.elements[13] - low; continue }
+      v.setFromMatrixPosition(e.matrixWorld).applyMatrix4(this.bl.m)
+      this.endD[3 * k] = v.x; this.endD[3 * k + 1] = v.y; this.endD[3 * k + 2] = v.z
+    }
+    if (at === 1) this.pelvisEnd()
+  }
+  /** The fitted pose's pelvis (its lowest point, in the dragged mesh's frame, `pelD`) brought down onto the dragged
+   *  mesh's underside under it: fitted to a thick bake's top (her dress), it floated 20 cm over it. */
+  private pelvisEnd() {
+    const f = this.floor, idx = this.pelvis, D = this.pelD, v = this.s.lo, m = this.dragBody.matrixWorld.elements
+    D[3] = 0
+    if (!f || !idx.length || !this.fit) return
+    // through the hips: the fitted hips are the dragged mesh's frame * fit.hips. A skinned vertex comes back through
+    // bindMatrixInverse, set where the body last had its matrices updated (the let-go: 2 m back along the drag)
+    const toDrag = this.bl.m2.multiplyMatrices(f.mesh.bindMatrixInverse, this.fit.bones[0].matrixWorld).invert().premultiply(this.fit.hips)
+    let lo = Infinity
+    for (let k = 0; k < idx.length; k++) {
+      f.mesh.getVertexPosition(idx[k], v).applyMatrix4(toDrag)
+      const y = m[1] * v.x + m[5] * v.y + m[9] * v.z
+      if (y < lo) { lo = y; D[0] = v.x; D[1] = v.y; D[2] = v.z }
+    }
+    let under = profileAt(this.prof, D[0], D[2])
+    if (under === Infinity) under = profileAt(this.prof, D[0], D[2], 3) // the fit's pelvis can be off the bake's to one side
+    if (under === Infinity) return
+    // how far it floats over the underside there, in the world, the skin's float over the dragged mesh's (endC) aside
+    const float = m[5] * (D[1] - under) - this.endC
+    if (float > 0.03 && m[5] > 1e-3) D[1] -= (float - 0.03) / m[5]
+    D[3] = 1
+  }
+  private pelD = new Float32Array(4)
+  /** The hips' children the fit leaves out (a skirt's, ribbons): they turn with the thighs, as cloth hanging over
+   *  them does. Kept as they lie, rolled face down with the hips, her skirt stuck 30 cm into the ground under her and
+   *  lifted the whole body off it, one plank (art review of a32287d7). */
+  private loose: THREE.Object3D[] = []
+  private looseBones() {
+    const f = this.fit!, hips = f.bones[0], inFit = new Set<THREE.Object3D>(f.bones)
+    this.loose = hips.children.filter((c) => (c as THREE.Bone).isBone && !inFit.has(c) && !/^prop_/.test(c.name))
+  }
+  /** Turns the loose bones (looseBones) with the thighs: by half of each thigh's world turn since lying, a third of
+   *  the way back to the hips'. `qL0` is the
+   *  hips' lying world turn; the thighs' lying local turns are in `lq`. No allocation. */
+  private followThighs(qL0: THREE.Quaternion) {
+    const b = this.b, B = this.bl, hips = this.fit!.bones[0]
+    if (!this.loose.length || !b.lul || !b.rul) return
+    hips.getWorldQuaternion(B.qa)
+    const t = this.thighT
+    // each thigh's world turn since lying: (hips now * thigh now) * (hips lying * thigh lying)^-1
+    t[0].copy(B.qa).multiply(b.lul.quaternion).multiply(t[2].copy(qL0).multiply(this.lq[0]).invert())
+    t[1].copy(B.qa).multiply(b.rul.quaternion).multiply(t[2].copy(qL0).multiply(this.lq[1]).invert())
+    t[0].slerp(t[1], 0.5)
+    // a third of the way back to the hips' own turn: with the thighs alone her hem rose 16 cm off the ground behind
+    // her legs, with the hips alone it went 36 cm into it
+    t[0].slerp(t[2].copy(B.qa).multiply(t[1].copy(qL0).invert()), 0.35)
+    // a loose bone's local: hips now^-1 * turn * hips lying * its lying local
+    B.qb.copy(B.qa).invert().multiply(t[0]).multiply(qL0)
+    for (const o of this.loose) o.quaternion.premultiply(B.qb)
+    hips.updateMatrixWorld(true)
+  }
+  private thighT = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()]
+  private lq = [new THREE.Quaternion(), new THREE.Quaternion()]
+  private qL0 = new THREE.Quaternion()
+  /** The pelvis and the head samples (regionPoints); the pelvis's lowest point over the body's lowest, lying. */
+  private pelvis = new Int32Array(0)
+  private face = new Int32Array(0)
+  private shins = [new Int32Array(0), new Int32Array(0)]
+  private pelvisH = 0
+  /** The lowest of `idx` on the skinned body now (world y; Infinity: none). No allocation. */
+  private lowOf(idx: Int32Array): number {
+    const f = this.floor
+    if (!f || !idx.length) return Infinity
+    f.mesh.updateWorldMatrix(true, false)
+    let lo = Infinity
+    for (let k = 0; k < idx.length; k++) lo = Math.min(lo, f.mesh.getVertexPosition(idx[k], this.s.lo).applyMatrix4(f.mesh.matrixWorld).y)
+    return lo
+  }
+  /** The blend held down where the poses lie (no allocation):
+   *  - the pelvis no higher over the ground than lying, blended to the dragged pose's on its underside (pelvisEnd);
+   *  - each foot at its two poses' heights there, blended (the dragged pose's as the hands hold it now);
+   *  - the head no higher than its two poses' heights, its face not into the ground.
+   *  The chest is left to rise as the dragged pose lifts it by the collar. */
+  private settle(ground: number, s: number, dl: number) {
+    const B = this.bl, hips = this.fit!.bones[0]
+    let down = 0
+    if (this.pelD[3]) {
+      const m = this.dragBody.matrixWorld.elements, D = this.pelD
+      const over = this.lowOf(this.pelvis) - (ground + (1 - s) * this.pelvisH + s * (m[1] * D[0] + m[5] * D[1] + m[9] * D[2] + m[13] - this.endC - dl))
+      if (over > 1e-3 && over < Infinity) {
+        B.pL.y -= over; down = over
+        B.m.compose(B.pL, B.qL, B.sL).premultiply(B.inv)
+        B.m.decompose(hips.position, hips.quaternion, B.sD)
+        hips.updateMatrixWorld(true)
+      }
+    }
+    for (let k = 0; k < 2; k++) { // each foot no higher than its target, and back up by what the pelvis came down
+      const [r, e] = this.chains[k], top = this.endTop(k, ground, s, dl)
+      this.turnTo(r, e, top, false)
+      if (e && down > 0 && e.matrixWorld.elements[13] < top - 1e-3) this.turnTo(r, e, Math.min(top, e.matrixWorld.elements[13] + down), true)
+      // its knee not into the ground: the pelvis held down, his bent knee went under and lifted him 25 cm
+      const knee = k ? this.b.rl : this.b.ll, under = ground - this.lowOf(this.shins[k])
+      if (knee && under > 1e-3 && under < Infinity) this.turnTo(r, knee, knee.matrixWorld.elements[13] + under, true)
+    }
+    // turned down at the neck by the head bone alone, her face went into the ground and lifted the whole body
+    const c = this.chains[2]
+    this.turnTo(c[0], c[1], this.endTop(2, ground, s, dl), false)
+    const under = ground - this.lowOf(this.face)
+    if (c[1] && under > 1e-3 && under < Infinity) this.turnTo(c[0], c[1], c[1].matrixWorld.elements[13] + under, true)
+  }
+  /** Chain `k`'s far end's height there: its lying and dragged heights over the ground, blended `s` (the dragged one
+   *  as his hands hold it now). */
+  private endTop(k: number, ground: number, s: number, dl: number): number {
+    const m = this.dragBody.matrixWorld.elements, D = this.endD
+    return ground + (1 - s) * this.endH[k] + s * (m[1] * D[3 * k] + m[5] * D[3 * k + 1] + m[9] * D[3 * k + 2] + m[13] - this.endC - dl)
+  }
+  /** Turns `r` about itself, in the world, so `e` (below it) is at height `y` (`both`), or no higher. */
+  private turnTo(r: THREE.Object3D | undefined, e: THREE.Object3D | undefined, y: number, both: boolean) {
+    if (!r || !e || !r.parent) return
+    const B = this.bl, d = this.s.lo, n = B.sD, ey = e.matrixWorld.elements[13]
+    if (ey <= y + 1e-3 && (!both || ey >= y - 1e-3)) return
+    const rm = r.matrixWorld.elements
+    d.set(e.matrixWorld.elements[12] - rm[12], ey - rm[13], e.matrixWorld.elements[14] - rm[14])
+    const len = d.length(), flat = Math.hypot(d.x, d.z)
+    if (len < 1e-4) return
+    const dy = Math.min(len, Math.max(-len, y - rm[13])), h = Math.sqrt(Math.max(0, len * len - dy * dy))
+    if (flat > 1e-6) n.set((d.x / flat) * h, dy, (d.z / flat) * h); else n.set(h, dy, 0)
+    B.qa.setFromUnitVectors(d.divideScalar(len), n.divideScalar(len)) // the turn, in the world
+    r.parent.getWorldQuaternion(B.qb)
+    r.quaternion.premultiply(B.qb).premultiply(B.qa).premultiply(B.qb.invert()) // parent^-1 * turn * parent * local
+    r.updateMatrixWorld(true)
   }
   /** The dragged mesh's lowest point now (world y): its underside's lowest at its pitch (exact: dragAt's yaw and
    *  pitch only). No allocation. */
@@ -1016,7 +1223,8 @@ export class VictimRig {
     for (let k = 0; k < f.idx.length; k++) lo = Math.min(lo, f.mesh.getVertexPosition(f.idx[k], this.s.lo).applyMatrix4(f.mesh.matrixWorld).y)
     return lo
   }
-  private bl = { m: new THREE.Matrix4(), inv: new THREE.Matrix4(), pL: V(), qL: new THREE.Quaternion(), sL: V(), pD: V(), qD: new THREE.Quaternion(), sD: V() }
+  private bl = { m: new THREE.Matrix4(), inv: new THREE.Matrix4(), pL: V(), qL: new THREE.Quaternion(), sL: V(), pD: V(), qD: new THREE.Quaternion(), sD: V(),
+    qa: new THREE.Quaternion(), qb: new THREE.Quaternion(), m2: new THREE.Matrix4() }
 
   /** The cross-fade's share of the dragged pose (0..1; 1 with none under way): tests. */
   get swapShare(): number {

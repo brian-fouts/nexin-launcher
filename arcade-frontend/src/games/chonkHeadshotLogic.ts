@@ -24,9 +24,12 @@ export function headshotToast(e: { by: string; v: string; with?: string }): stri
   return `${e.with ? `${e.by} + ${e.with}` : e.by} HEADSHOT ${e.v}`;
 }
 
+/** Server death tips that already name the killer (fb 2026-12-19 b step 12: the double-snack catch). */
+export const NAMED_TIPS = ["Headshot by", "Bled out by", "Double-snack catch by"];
+
 /** The victim's kill toast: the server's headshot tip already names the thrower ("Headshot by O2: ..."). */
 export function victimToast(e: { by: string; tip?: string }): string {
-  if (e.tip?.startsWith("Headshot by") || e.tip?.startsWith("Bled out by")) return e.tip; // (they name the killer)
+  if (NAMED_TIPS.some((p) => e.tip?.startsWith(p))) return e.tip!; // (they name the killer)
   return e.tip ? `${e.by} got you. ${e.tip}` : `${e.by} got you`;
 }
 

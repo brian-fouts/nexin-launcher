@@ -155,6 +155,141 @@ export const HOLLOW_DARK_FLOOR: [number, number][] = (() => {
   pts.push([3.6, back - 0.1], [3.6, -7.0])
   return pts
 })()
+/** The root hollow's mound (section 18 wish b, section 19 rework): a bank of earth round the den centre `c` (ellipse
+ *  DEN_MOUND.rf x rs along `flat` x `side`), open over the way in (-flat), DEN_MOUND.h high (+back at the back), its
+ *  crest lumpy (two noise octaves along and across, the crest line wandering), its outer flank wide enough to show
+ *  past the roof's edge from the game camera. Tapers into the ground at its ends and feet. Vertex colour = DEN_MOUND.tone
+ *  (+-12% mottle; ridge x lighter, warmer on the crest and upper outer slope): the soil material darkens the mound to the forest floor's earth and lays leaf litter on its top
+ *  (fangMaterials litter), and fangScene keeps it out of the shadow map (SH7). `at(a, t)` = the surface point at arc
+ *  angle a, across t (0 inner foot .. 1 outer foot), for the roots that cross it. */
+export const DEN_MOUND = { h: 0.95, w: 1.35, rf: 2.3, rs: 2.9, gap: 0.82, back: 0.25, top: 1.45, tone: 0.56, ridge: 1.27 }
+export function rootMound(c: THREE.Vector3, flat: THREE.Vector3, side: THREE.Vector3): { g: THREE.BufferGeometry; a1: number; at: (a: number, t: number) => THREE.Vector3 } {
+  const A = 64, W = 12, M = DEN_MOUND, pos: number[] = [], col: number[] = [], idx: number[] = []
+  const a1 = Math.acos(-M.gap), a0 = -a1 // the arc that is not the way in (cos(a) >= -gap; the way in is -flat)
+  const crestAt = (a: number) => 0.42 + 0.12 * (noise2(Math.cos(a) * 2.2, Math.sin(a) * 2.2, 47) - 0.5) * 2 // the crest wanders across the bank
+  const at = (a: number, t: number) => {
+    const end = Math.min(1, (a1 - Math.abs(a)) / 0.3) // a short taper: the ridge runs on beside the mouth (section 20)
+    const rag = 1 + 0.1 * (noise2(Math.cos(a) * 3.1, Math.sin(a) * 3.1, 43) - 0.5) * 2
+    const dir = flat.clone().multiplyScalar(Math.cos(a) * M.rf * rag).addScaledVector(side, Math.sin(a) * M.rs * rag)
+    const out = dir.clone().normalize()
+    const crest = crestAt(a)
+    const prof = t < crest ? Math.sin((Math.PI / 2) * (t / crest)) : Math.max(0, Math.cos((Math.PI / 2) * Math.min(1, (t - crest) / (1 - crest)))) ** 0.8 // steep inside, long outer flank
+    const p = c.clone().add(dir).addScaledVector(out, (t - 0.3) * 2 * M.w) // inner foot clear of the den bowl, a long outer flank
+    const lump = 1 + 0.32 * (noise2(p.x * 1.1, p.z * 1.1, 51) - 0.5) * 2 + 0.18 * (noise2(p.x * 2.7, p.z * 2.7, 53) - 0.5) * 2 // lumps and clods
+    const h = M.top * Math.tanh((M.h * (1 + M.back * Math.cos(a)) * lump * Math.sqrt(Math.max(0, end))) / M.top) // a soft cap: stays with the roof cut
+    return p.setY(h * Math.max(0, prof) - 0.05) // feet just under the ground: no seam
+  }
+  for (let i = 0; i <= A; i++) {
+    const a = a0 + ((a1 - a0) * i) / A
+    for (let j = 0; j <= W; j++) {
+      const p = at(a, j / W)
+      pos.push(p.x, p.y, p.z)
+      // section 20: the ridge and upper outer slope dry and lighter (ochre-brown litter, M.ridge over the slope), fading
+      // to the floor's tone down the outer slope: a dark foot under a lighter ridge. The inner slope keeps the tone.
+      const t = j / W, c0 = crestAt(a), up = t < c0 ? smoothstep(c0 - 0.08, c0, t) : 1 - smoothstep(c0 + 0.08, c0 + 0.4, t)
+      const v = M.tone * (1 + 0.12 * (noise2(p.x * 1.7, p.z * 1.7, 57) - 0.5) * 2), k = 1 + (M.ridge - 1) * up
+      col.push(v * k, v * k * (0.98 - 0.05 * up), v * k * (0.95 - 0.17 * up))
+    }
+  }
+  for (let i = 0; i < A; i++) for (let j = 0; j < W; j++) {
+    const k = i * (W + 1) + j
+    idx.push(k, k + W + 1, k + 1, k + 1, k + W + 1, k + W + 2)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.setIndex(idx)
+  // faces up and out: flip the winding if this ring came out facing down
+  g.computeVertexNormals()
+  const n = g.attributes.normal as THREE.BufferAttribute
+  if (n.getY(Math.floor(A / 2) * (W + 1) + Math.floor(W / 2)) < 0) { const ix = g.index!.array as Uint32Array | Uint16Array; for (let q = 0; q < ix.length; q += 3) { const t = ix[q + 1]; ix[q + 1] = ix[q + 2]; ix[q + 2] = t } g.computeVertexNormals() }
+  return { g: g.toNonIndexed(), a1, at }
+}
+/** A cave floor patch for `poly` ([x, z] outline, local frame): the outline resampled every 0.15 m and pushed in or out
+ *  by up to CAVE_EDGE.rag along its normal (two noise octaves: an irregular, rounded edge, no straight run or step),
+ *  then a skirt CAVE_EDGE.skirt (+-40%) wide outside it whose vertex alpha runs 1 -> 0: the stone thins out into the
+ *  ground instead of ending on a line (section 18 wish a). Lies flat at y 0. `inside`: the whole patch, skirt
+ *  included, stays within `poly` (the Hollow's dark floor: only on ground the server has in shade, SH7). */
+/** Marks a flat floor to lie `lift` m over the map's ground wherever it is placed (fangNestModels.drapeFloors): on
+ *  sloped ground a flat slab dips under the terrain, whose triangles then cut it in straight, stepped edges. */
+export function drape(g: THREE.BufferGeometry, lift: number) { g.userData.drape = lift; return g.translate(0, lift, 0) }
+export const CAVE_EDGE = { step: 0.15, rag: 0.22, skirt: 0.5, cell: 0.5 }
+/** Splits a non-indexed position-only geometry's triangles at their longest edge until none is longer than `max`. */
+export function splitLong(g: THREE.BufferGeometry, max: number) {
+  const src = g.attributes.position.array as Float32Array, out: number[] = [], stack: number[][] = []
+  for (let i = 0; i < src.length; i += 9) stack.push(Array.from(src.subarray(i, i + 9)))
+  while (stack.length) {
+    const t = stack.pop()!, P = [0, 3, 6].map((k) => t.slice(k, k + 3))
+    const len = [0, 1, 2].map((k) => Math.hypot(...[0, 1, 2].map((c) => P[k][c] - P[(k + 1) % 3][c])))
+    const k = len.indexOf(Math.max(...len))
+    if (len[k] <= max) { out.push(...t); continue }
+    const a = P[k], b = P[(k + 1) % 3], c = P[(k + 2) % 3], m = [0, 1, 2].map((q) => (a[q] + b[q]) / 2)
+    stack.push([...a, ...m, ...c], [...m, ...b, ...c]) // same winding as a, b, c
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3))
+  return g
+}
+/** Point in polygon (even-odd), [x, z] outline. */
+export function inPoly(poly: [number, number][], x: number, z: number) {
+  let c = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j]
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c
+  }
+  return c
+}
+export function caveFloor(poly: [number, number][], seed: number, inside = false): THREE.BufferGeometry {
+  const pts: [number, number][] = []
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / CAVE_EDGE.step))
+    for (let k = 0; k < n; k++) pts.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n])
+  }
+  let area = 0
+  for (let i = 0; i < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length]; area += ax * bz - bx * az }
+  const out = Math.sign(area) || 1, N = pts.length
+  const normal = (i: number): [number, number] => {
+    const [ax, az] = pts[(i + N - 1) % N], [bx, bz] = pts[(i + 1) % N], l = Math.hypot(bx - ax, bz - az) || 1
+    return [((bz - az) / l) * out, (-(bx - ax) / l) * out] // the outward side
+  }
+  const rag = (x: number, z: number, s: number) => (noise2(x * 0.9, z * 0.9, s) - 0.5) * 2 * 0.7 + (noise2(x * 2.3, z * 2.3, s + 3) - 0.5) * 2 * 0.3
+  const edge: [number, number][] = [], rim: [number, number][] = []
+  for (let i = 0; i < N; i++) {
+    const k = inside ? 0.5 : 1 // inside: half as wide (its back wings are 1.5 m across: a full inset would fold them)
+    const [x, z] = pts[i], [nx, nz] = normal(i), w = k * CAVE_EDGE.skirt * (1 + 0.4 * rag(x + 7, z - 3, seed + 11))
+    const d = inside ? -w - k * CAVE_EDGE.rag * (1 + rag(x, z, seed)) / 2 : CAVE_EDGE.rag * rag(x, z, seed)
+    if (!inside) { edge.push([x + nx * d, z + nz * d]); rim.push([x + nx * (d + w), z + nz * (d + w)]); continue }
+    // inside: where the outline folds (its front corners) an inset can cross it: shrink the offset until it is in
+    const at = (o: number): [number, number] => { for (let t = 1; t > 0.01; t *= 0.6) { const q: [number, number] = [x + nx * o * t, z + nz * o * t]; if (inPoly(poly, q[0], q[1])) return q } return [x, z] }
+    edge.push(at(d)); rim.push(at(d + w))
+  }
+  const inner = new THREE.ShapeGeometry(new THREE.Shape(edge.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2).toNonIndexed()
+  inner.deleteAttribute('uv'); inner.deleteAttribute('normal')
+  splitLong(inner, CAVE_EDGE.cell) // inner vertices, so a draped floor follows the ground inside too, not only at its edge
+  const sp: number[] = []
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N, a = edge[i], b = edge[j], c = rim[j], d = rim[i]
+    for (const t of [[a, d, c], [a, c, b]]) {
+      const [p0, p1, p2] = t, up = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]) < 0 // faces +y
+      for (const [x, z] of up ? t : [p0, p2, p1]) sp.push(x, 0, z)
+    }
+  }
+  const skirt = new THREE.BufferGeometry()
+  skirt.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3))
+  const rimSet = Array.from({ length: N }, (_, i) => new Set([rim[i], rim[(i + 1) % N]].map(([x, z]) => `${Math.fround(x).toFixed(5)},${Math.fround(z).toFixed(5)}`)))
+  const g = mergeGeometries([inner, skirt])!
+  const n = g.attributes.position.count, ni = inner.attributes.position.count, col = new Float32Array(n * 4)
+  for (let i = 0; i < n; i++) {
+    const k = i - ni, q = k >= 0 ? Math.floor(k / 6) : -1
+    const outer = q >= 0 && rimSet[q].has(`${g.attributes.position.getX(i).toFixed(5)},${g.attributes.position.getZ(i).toFixed(5)}`)
+    col.set([1, 1, 1, outer ? 0 : 1], i * 4)
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4))
+  const nrm = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) nrm[i * 3 + 1] = 1
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3))
+  inner.dispose(); skirt.dispose()
+  return g
+}
 /** The Crypt's blocking footprints in its own frame (art 6.5 / N12 round 3: the server occluders, model +- 0.3 m):
  *  [x0, z0, x1, z1, h]. The crypt roof is overhead (never a box): the way in stays open. The Hollow casts and blocks
  *  from one fitted ellipsoid per rock instead (fangNests.HOLLOW_CASTERS, 6b live round 1: no box shadow bands). */
@@ -191,11 +326,13 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // colour out to just under the lip, where low sun reaches it, so it reads sunlit in sun and shaded only by the drawn
   // shadow; the dark floor only on ground in server shade at all 72 buckets (HOLLOW_DARK_FLOOR, fangNests test). Both
   // run on under the side rocks, so the rocks frame the doorway; soft wavy fronts (no sawtooth, no straight band)
-  const flat = (pts: [number, number][]) => new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2)
-  const lit = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: HOLLOW_FLOOR_TINT, key: 'rock-floor' })
-  sink.mesh(flat(HOLLOW_LIT_FLOOR).translate(0, 0.03, 0), lit, false)
-  const dark = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#2a2624', key: 'rock-floor-dark' })
-  sink.mesh(flat(HOLLOW_DARK_FLOOR).translate(0, 0.04, 0), dark, false, true) // roof cut: the rock floor under it shows (art 16)
+  // section 18 wish a: irregular, soft edges (caveFloor: a ragged outline whose stone thins out into the ground) and
+  // stone variation (STONES_GLSL), so it reads as a cave floor, not paving
+  const floorMat = (tint: string, key: string) => Object.assign(triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint, key, stones: true }), { vertexColors: true, transparent: true, depthWrite: false })
+  const lit = floorMat(HOLLOW_FLOOR_TINT, 'rock-floor')
+  sink.mesh(drape(caveFloor(HOLLOW_LIT_FLOOR, 5), 0.03), lit, false)
+  const dark = floorMat('#2a2624', 'rock-floor-dark')
+  sink.mesh(drape(caveFloor(HOLLOW_DARK_FLOOR, 9, true), 0.04), dark, false, true) // roof cut: the rock floor under it shows (art 16)
       return { sleep: v3(0, 0, HOLLOW_SLEEP_Z), mouth: new THREE.Vector2(0, 1), plateC: none, flat: none }
     }
     case 'crypt': {
@@ -239,7 +376,9 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
       const lift = game ? DEEPWOOD_LIFT : 0
   const bark = photoMaterial(tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg')
   bark.userData.fangCutKeep = DEN_KEEP_M // roof cut: the root stubs and the trunk's low end stay (art 16)
-  const soil = triplanarMaterial(tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil' })
+  const soil = triplanarMaterial(tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil', litter: 1 })
+  soil.vertexColors = true // white on the plate; the mound's darker tone (rootMound) picks its earth and leaf litter
+  soil.userData.fangShadowWhite = true // only the white (plate) part casts: the mound casts nothing (SH7, fangScene.buildNests)
   soil.userData.fangCutKeep = DEN_KEEP_M
   soil.color.setScalar(1.7) // fresh torn earth reads lighter than the trodden bank mud
   // the fallen giant: its root end rests high on the torn-up root plate, the crown end on the ground far behind
@@ -251,7 +390,14 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // the ground so a dark way in opens under it
   const R = 2.5, plateC = v3(base.x - flat.x * 0.5, 2.8 + lift, base.z - flat.z * 0.5)
   const plate = rootPlate(R, 0.75, 7).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), flat.clone().negate())).translate(plateC.x, plateC.y, plateC.z)
-  sink.mesh(plate, soil, true, true) // overhangs the way in
+  // section 19: the root mound rides in the plate's mesh (one draw call, same soil): the plate is white in the vertex
+  // colour, the mound darker; only the plate's span is roof (the mound stays, as before)
+  const plateFlat = plate.toNonIndexed(), plateN = plateFlat.attributes.position.count
+  plateFlat.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(plateN * 3).fill(1), 3))
+  const mound = game ? rootMound(plateC.clone().addScaledVector(flat, 1.5).setY(0), flat, side) : null
+  sink.mesh(mound ? mergeGeometries([plateFlat, mound.g])! : plateFlat, soil, true, [[0, plateN]]) // overhangs the way in
+  plate.dispose()
+  if (mound) mound.g.dispose()
   // roots: out of the plate's face and rim, arching out and drooping to the earth; thick near the middle
   const roots: THREE.BufferGeometry[] = []
   for (let i = 0; i < 22; i++) {
@@ -282,6 +428,16 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
       const top = c.clone().add(dir.clone().multiplyScalar(0.92)).setY(h) // leaning in over the den
       const th = 0.12 + rs() * 0.08
       roots.push(limb(foot, top, th, th * 0.55, 6, 1.0))
+    }
+  }
+  // section 19: a few roots crossing the mound, from inside the den over the crest and down its outer flank into
+  // the ground, lying on the earth (<= 0.11 m thick: no shade the server lacks to speak of, under DEN_KEEP_M)
+  if (mound) {
+    const rc = rand(131)
+    for (const a of [-0.62, 0.15, 0.48, 1.7, -1.55]) {
+      const aa = Math.max(-mound.a1 + 0.5, Math.min(mound.a1 - 0.5, a + (rc() - 0.5) * 0.2)), th = 0.07 + rc() * 0.04
+      const pts = [0.08, 0.25, 0.42, 0.6, 0.8, 1.02].map((t, k) => mound.at(aa + (t - 0.4) * (rc() - 0.5) * 0.25, t).add(v3(0, th * (k === 5 ? -0.6 : 0.5), 0)))
+      for (let k = 0; k + 1 < pts.length; k++) roots.push(limb(pts[k], pts[k + 1], th * (1 - k * 0.12), th * (1 - (k + 1) * 0.12), 5, 1.0))
     }
   }
   sink.mesh(mergeGeometries(roots)!, bark, true, true) // hang from the plate: they go with it

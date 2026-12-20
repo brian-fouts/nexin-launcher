@@ -1,5 +1,6 @@
+import { catchTexts } from "./chonkCatchLogic";
 import { setChainReflector } from "./chonkChainPath";
-import { hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
+import { denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
 import { CHONK_SFX } from "./chonkSounds";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
@@ -299,7 +300,10 @@ export default function chonk(c: GameCtx): GameClient {
           if (by && v) { orcs.heaved(by, v); arms.grabbed(v, by); } // its hand holds it first (the hoist)
         }
         else if (e.k === "hit") { play(CHONK_SFX.hooked, { vol: 0.7 }); gore(g, e, now, 30); }
-        else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); gore(g, e, now, 18); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
+        else if (e.k === "chomp") { // step 12: at the catch, with the catch's total (one number); the drop is silent
+          play("slime1", { vol: 0.8 }); gore(g, e, now, 18);
+          for (const c of catchTexts(e)) fx.push({ kind: "text", text: c.text, x: e.x, y: e.y + c.dy, t0: now, life: c.life, color: c.color });
+        }
         // C47: a kill feed line (headshot, kill, save) whose spot is in my fog comes without x, y: the HUD
         // message only, nothing drawn on the map
         else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
@@ -314,6 +318,8 @@ export default function chonk(c: GameCtx): GameClient {
           const tk = teamKillLine(e); // D3: a team-kill: one feed line for everyone, never the killer's level-up
           const kt = tk ? null : killToast(e, myId);
           if (tk) shell.log(tk, e.vid === myId ? "warn" : "normal");
+          const deny = denyTipLine(e, myId); // step 13: the denied player's death tip, in the HUD log
+          if (deny) shell.log(deny, "warn");
           if (kt) shell.log(kt.text, e.vid === myId ? "warn" : "good"); // yours: brass; your death: rust (the log rate-caps bursts)
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {

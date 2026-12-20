@@ -1740,10 +1740,15 @@ class Game(BaseGame):
             er = self.rng.gauss(0.0, math.radians(BOT_SKILL[self.skill]["err"])) * d0
             a0 = math.atan2(ty - s.y, tx - s.x) + math.pi / 2
             tx, ty = tx + math.cos(a0) * er, ty + math.sin(a0) * er
-        # owner rule 34 ("grenades need to be launchable to anything you can see"): the aim point is kept on the
-        # thrower's screen (their view box, no margin), along the throw line
+        # owner rule 34 ("grenades need to be launchable to anything you can see"; feedback 2dfc95d4: "they go to where
+        # you click on. period"): the aim point is kept inside the thrower's view box, along the throw line. The box is
+        # the server's own (VIEW_AREA at the latched, clamped aspect: never a client-reported size, CTO G6) plus
+        # VIEW_MARGIN, which covers the predicted-vs-server ship offset (240 px/s x <= 250 ms = 60 px); the client never
+        # draws map past that box, so every click on the visible map is reached. A bot keeps BOT_SCREEN (no margin).
         asp = s.aspect if s.aspect else ASPECT_DEFAULT
         hw, hh = math.sqrt(VIEW_AREA * asp) / 2, math.sqrt(VIEW_AREA / asp) / 2
+        if s.ai is None:
+            hw, hh = hw + VIEW_MARGIN, hh + VIEW_MARGIN
         dx, dy = tx - s.x, ty - s.y
         k = min(1.0, hw / abs(dx) if dx else 1.0, hh / abs(dy) if dy else 1.0)
         tx, ty = s.x + dx * k, s.y + dy * k

@@ -2897,3 +2897,60 @@ crosses. Known limit: two strands that the server path runs side by side can lie
   new code takes 0.55-0.65x the step 18 time.
 - Known limit: a walk bend's reach still keeps under half the distance to the next link but one, so a sharp turn right
   after a short walked step (the throw point after a few 30 u steps) is a tight arc (about one link).
+
+## Feedback 2026-12-19 (b): snacks, damage at the catch, Backhook deny, chain smoother
+
+Plan: [docs/feedback-2026-12-19-b.md](../feedback-2026-12-19-b.md) steps 11-14; design brief
+[chonk-sticks-brief-fb1219b.md](chonk-sticks-brief-fb1219b.md).
+
+### Step 11: snacks once a minute (fe4fb26a, built 2026-12-20)
+
+`SNACK_FIRST` 30, `SNACK_EVERY` 60, `SNACK_MAX` 1: spawns at 30, 90, 150 s, one on the river at a time (a snack is on
+the river 14.4 s). No countdown, no spawn cue. Bots aim snack throws with a uniform +-`BOT_SNACK_ERR` (45 u) on the
+lead point's y, drawn once per throw decision: about 80 % hits (catch radius 36 / 45), like a player. Bot share against
+an equal player, R_h = the player's notice time: 0.39 / 0.48 / 0.55 / 0.65 at 1.0 / 1.5 / 2.0 / 3.0 s (was 0.47 /
+0.58 / 0.66 / 0.79). Test: `arcade/tests/test_chonk_fb1219b.py` prints both tables.
+
+Buff uptime per minute, whole match (speed and big 8 s each, double = the next throw, heal = to full; kinds uniform,
+so a snack taken gives 4.0 timed-buff s, 0.25 doubles, 0.25 heals; p = share of spawned snacks someone hooks):
+
+| Per minute | Snacks taken | Timed-buff s | Doubles | Heals | 2v2, per player: time with a timed buff |
+|---|---|---|---|---|---|
+| Before (every 8 s, max 2), p = 0.6 | 4.50 | 18.0 | 1.12 | 1.12 | 7.5 % |
+| Before, p = 0.8 | 6.00 | 24.0 | 1.50 | 1.50 | 10.0 % |
+| After (every 60 s, max 1), p = 0.8 | 0.80 | 3.2 | 0.20 | 0.20 | 1.3 % |
+| After, p = 0.95 | 0.95 | 3.8 | 0.24 | 0.24 | 1.6 % |
+
+### Step 12: all damage at the catch (f086372b, built 2026-12-20)
+
+At the catch (`Game._catch`), in order: hook (35 x m, x2 with the double snack, x Bouncy falloff; not on a Backhook
+catch), chomp (30 x m, never doubled), Bloodletter bleed = min(30, 1.5 x the chain left at the catch / 100), flat.
+Hook and chomp each go through `hit_damage` (armor per hit, so at armor 20 the catch is 24 + 19 as before). Nothing
+at the drop, nothing per tick: a save or a Wall cut stops the pull, not the damage. The hit that crosses 0 gets the
+kill (`how` hook/far/chomp/bleed). One `chomp` event per catch carries the total (`n`): the client draws CHOMP and one
+"-N" there. Shop lines: Bloodletter "An enemy you catch bleeds 1.5 HP per 100 of chain, up to 30, right away. Armor
+doesn't stop it."; Backhook says the chomp is at the catch. Death tips: headshot adds "a save stops the pull, not the
+damage"; a kill by a double-snack catch names the snack. Totals per catch are unchanged (the item KD model in
+`test_chonk_items.py` already counted a full bleed per drag), so the KD bands and Bloodletter parity don't move; TTK of
+a two-catch kill falls by one drag time. One-catch kill table (unarmored target, full bleed at hook length 5+;
+kills a base chonk / the rival who put the same gold in Health), printed by `test_chonk_fb1219b.py`:
+
+| Damage lv | Hook + chomp | + Bloodletter | Double snack | Double + Bloodletter |
+|---|---|---|---|---|
+| 0 | 65 (no / no) | 95 (no / no) | 100 (yes / yes) | 130 (yes / no) |
+| 5 | 73.1 (no / no) | 103.1 (yes / no) | 112.5 (yes / no) | 142.5 (yes / no) |
+| 10 | 81.3 (no / no) | 111.3 (yes / no) | 125 (yes / no) | 155 (yes / no) |
+| 20 | 97.5 (no / no) | 127.5 (yes / no) | 150 (yes / no) | 180 (yes / yes) |
+
+### Step 13: Backhook denies (dd3e3793, built 2026-12-20)
+
+An empty Backhook return that touches a teammate v kills them as a deny (`Game.may_deny`, server state at the catch,
+the same for bots) when an enemy damaged v in the last `DENY_WINDOW` 3.0 s and v.hp <= hit_damage(30, thrower, v)
+(the Backhook's chomp: 30 at base, 19 vs armor 20, 45 at damage 20). Never a shielded chonk; otherwise the rescue drag.
+"Damaged by an enemy" is a new stamp, `harm_t`, set in `_damage` (hook, chomp, mine, Giant's Arm) and by the bleed;
+`hit_t`/`hit_dir` stay the hook-only stamp the bots' Wall rule reads. The deny goes through `_credit`'s team-kill path
+(v's death, level - 1, 3 s respawn; no gold, kill, score or level for anyone). Feed: "<by> denied <v>" for everyone;
+the denied player's HUD log gets "Denied by <by>: an enemy had just hit you and you were nearly dead, so they get no
+gold for you." Backhook shop line: "Your empty hook grabs the first chonk on its way back: an enemy is
+chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead." Watch item
+for the owner: the deny is automatic; if it reads wrong in play, narrow it (e.g. HP <= 20) rather than add a button.
