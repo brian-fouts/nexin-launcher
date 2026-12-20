@@ -3,7 +3,8 @@
 // the item is flagged. A press records the approval; the owner's feedback flow clears the flag on main and the next
 // deploy drops it from the page, so until then the button reads "Approved". Sits in the name line or the sound's
 // panel, never over the view.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { QueryClientContext, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useContext } from 'react'
 import { v2 } from '../v2/api'
 import { useIdentity } from '../v2/Identity'
 import { artItem, type ArtPage } from './artRef'
@@ -16,7 +17,16 @@ export function isApproved(list: { art_page: string; art_item: string }[] | unde
   return !!list?.some((a) => a.art_page === page && a.art_item === id)
 }
 
-export default function ApproveButton({ page, item, flagged }: { page: ArtPage; item: string; flagged: boolean }) {
+type Props = { page: ArtPage; item: string; flagged: boolean }
+
+/** Nothing for an unflagged item, nor outside the app's query client (a page rendered bare in a unit test). */
+export default function ApproveButton(props: Props) {
+  const client = useContext(QueryClientContext)
+  if (!props.flagged || !client) return null
+  return <Approve {...props} />
+}
+
+function Approve({ page, item, flagged }: Props) {
   const me = useIdentity()
   const staff = !!me.data?.staff
   const qc = useQueryClient()

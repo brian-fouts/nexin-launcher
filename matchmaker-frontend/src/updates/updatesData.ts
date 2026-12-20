@@ -19,10 +19,9 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
-      'Approve button for art and sounds',
     ],
     new: [
-      { date: '2026-12-20', items: ['Games start once everyone has loaded', 'Deeper, fuller sounds in every game', 'Sounds page: Needs review first, phone-friendly', 'No more start drum', 'About page: our story, Discord, Facebook'] },
+      { date: '2026-12-20', items: ['Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: Needs review first, phone-friendly', 'Approve button for art and sounds', 'About page: our story, Discord, Facebook'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
