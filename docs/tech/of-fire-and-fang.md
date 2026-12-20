@@ -1018,5 +1018,7 @@ FB6 (game-dev, small, next touch of fang-bench.mjs; not a gate): add a floor, sh
   already in the static for every side; refusal text is server-built.
 FN-T (game-dev, next touch of fang_night.py, not a gate): a timing test (`arcade/tests/timing.py` scale) that one
 `lit_spots()` recompute at 6v6 with 32 lights is <= 5 ms Mac; skip pool-cell pairs beyond the pool radius and use
-integer 10/14 costs in `_lit_field` if it misses. FB-10 (next bench run): record day/shadow calls and tris with the
+integer 10/14 costs in `_lit_field` if it misses. Done (game-dev, 2026-12-20, step 11 branch): it missed (6-8 ms), so both
+were applied, plus a walkable-adjacency cache per `nav_version`: ~3 ms; `test_fang_night11.py` times it (x perf_scale)
+and checks the same spots against the old cell-major scan and the field within 1% of the float Dijkstra. FB-10 (next bench run): record day/shadow calls and tris with the
 building pools on in the Built note.
