@@ -7,7 +7,7 @@ resources:
 images:
   - name: arcade-backend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-backend
-    newTag: "daae4910c16f"
+    newTag: "36e3824d8640"
   - name: arcade-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/arcade-frontend
     newTag: "daae4910c16f"
