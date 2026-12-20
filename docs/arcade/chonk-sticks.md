@@ -3266,6 +3266,18 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
    bend has radius 180; a 90-degree bounce next to a Wall and next to the fountain keeps every arc point outside the
    rect/circle; the 64-point cap test; G14 bounds re-run (12 chains, <= 1 ms/frame at 4x throttle, 0 allocations per
    frame).
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `SMOOTH_R` 180, `SMOOTH_GAP` 90 in `chonk.py` and
+     `chonkChainPath.ts`; `chonkChainSmooth.fixture.json` rewritten (`CHONK_WRITE_FIXTURES=1`). S1 tests in
+     `test_chonk_fbe35e_smooth.py`: client constants parsed equal to the server's; a 90-degree Wall bounce and a
+     top-edge-then-fountain bounce keep every drawn point out of the rect / stone every tick home; the 64-point cap on
+     118 sharp and 38 wide bends; a right angle sits 75 u inside its corner on a radius-180 arc. Tolerances that were
+     the old arc's sag (1.5 / 1.0 u) are now `SMOOTH_R x (1 - cos(SMOOTH_STEP / 2))` (1.54 u); a bounce U radius
+     bound scales with SMOOTH_GAP. No snap when a bend re-forms: a tip coming home past a bounce rides the full
+     chain's wider arc, farther inside the corner than the older row's tight one, so `cameHome` uses `ON_HOME`
+     (`ON_CHAIN` x SMOOTH_R / 120 = 36 u) and the bend dropping stays a lead change, not a reshape (AD-A2 test). G14:
+     12 chains 0.089 ms/frame (x4 = 0.35 ms, budget 1); smooth_chain / Wall-cut perf tests pass. Recordings: the
+     review page's recorder field `pts` clashed with ChainBatch's `pts` getter (the pair scenarios stopped early):
+     renamed `rec`. All seven scenarios recorded natively (esbuild, no Docker).
 9. **Art review: pair, bleed, chains** (art-director, -). In motion, from the game camera at 1280x720, two views per
    scenario (`arcade-frontend/scripts/chonk-chain-review`: wall, cut, down, left, pair, bleed), plain notes. A chain fail goes back to step 8, a pair fail
    to step 1, a bleed fail to step 5.
