@@ -574,7 +574,7 @@ def test_catalog_settings_start_a_game_that_runs():
 # ---------------------------------------------------------------------------------------------- N2 hash pair
 # the same literal is pinned in arcade-frontend/src/games/fangLogic.ts (FANG_MAP_HASH, vitest fangMap.test.ts hashes
 # fangMap.json); scripts/fang-map-export.py --check (test_shared_art.sh) keeps the file current
-PINNED_MAP_HASH = "22034e8447f0c5c7"
+PINNED_MAP_HASH = "61189a72f1fd1c75"
 
 
 def test_map_hash_pair_and_the_client_copy_size():
