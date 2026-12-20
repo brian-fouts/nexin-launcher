@@ -440,11 +440,10 @@ describe('Approve (owner 2026-12-20: "there should be an approve button")', () =
   it('staff see Approve next to Play on a flagged sound; a press approves that sound', async () => {
     asStaff(true)
     show(`/sounds?sound=${flagged.id}`)
-    await flush()
-    const btn = within(screen.getByTestId('snd-panel')).getByRole('button', { name: 'Approve' })
+    const btn = await within(screen.getByTestId('snd-panel')).findByRole('button', { name: 'Approve' })
     expect(btn.closest('.snd-actions')).toBeTruthy()
     fireEvent.click(btn)
-    await flush()
+    await within(screen.getByTestId('snd-panel')).findByRole('button', { name: '✓ Approved' })
     const post = fetchSpy.mock.calls.find(([u, i]) => String(u).endsWith('/art/approve') && i?.method === 'POST')!
     expect(JSON.parse(post[1].body)).toEqual({ art_page: 'sounds', art_item: flagged.id })
     expect(within(screen.getByTestId('snd-panel')).getByRole('button', { name: '✓ Approved' })).toHaveProperty('disabled', true)
