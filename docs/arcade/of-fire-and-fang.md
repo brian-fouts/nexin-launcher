@@ -4528,6 +4528,12 @@ No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is
 - **No siege in play by night 2** (verifier, 6 seeds): not the unlock (bear and boar are tier 1); every bot saw a boar
   on night 1 (12-16 m, blood 0.91) but the step 5 gate (`FIGHT_BACK_BLOOD` 0.75 after the 25 cost) needs 104 of 105
   blood at L3, so a bot almost never enchants a bear or boar. A pacing question for the game designer, unchanged here.
+- **Fix round 2, R3 built:** a hit on a vampire (or a target the client can't see) sounds at landing + 0.2 s
+  (`VERDICT_S`) unless fx `arrowmiss` came first, which plays the ground / wood miss at the aim spot instead; other
+  hits keep their sound at the drawn landing. **R2 not built (game-dev):** at 0.55, seeds 1-6 1v1 (human bot) gave
+  1 night-2 siege in 6 (the bot enchants the nearest creature it sees, mostly wolves) and seed 4 died on night 1 after
+  a failed boar ritual (blood 70 -> 0 in 34 s): a boar at 4.2 m/s against 4.5 stays within 2-3 m through every turn
+  and never drops it at LEASH_R 8 m, even with a straight-line flight every tick. The outrun premise does not hold.
 
 Numbers (`test_fang_night11.py`):
 - Done means 6: 1v1 Normal seeds 1-3 nights 1-2: first contact 61.7-63.6 s (target <= 120 s), 3 feints a night,
