@@ -53,8 +53,8 @@ describe('sound catalogue', () => {
     }
   })
 
-  it('the gong, zap1, the clapper and the cork never come back (owner 2026-12-19)', () => {
-    for (const s of SOUNDS) for (const banned of ['gong', 'zap1', 'clapper', 'cork']) {
+  it('the gong, zap1, the clapper, the cork and e_gasp never come back (owner 2026-12-19, e762df8a)', () => {
+    for (const s of SOUNDS) for (const banned of ['gong', 'zap1', 'clapper', 'cork', 'e_gasp']) {
       expect(s.file).not.toBe(banned)
       expect(s.id.split('.')[1]).not.toBe(banned)
     }
@@ -183,5 +183,17 @@ describe('soundFromQuery and artRef', () => {
   it('art feedback on a sound: page sounds, item = the id in the server charset', () => {
     expect(artRef({ id: 'towerdefense.boom1' })).toEqual({ page: 'sounds', item: 'towerdefense.boom1', view: '' })
     for (const x of SOUNDS) expect(artItem(x.id)).toBe(x.id)
+  })
+})
+
+describe('banned sounds in the catalogue source (owner 2026-12-19, e762df8a: e_gasp)', () => {
+  it('sounds.json names no banned clip as an id, file or name', async () => {
+    // @ts-ignore: no @types/node here; vitest runs in node
+    const { readFileSync } = await import('node:fs')
+    const raw = readFileSync(new URL('./sounds.json', import.meta.url), 'utf8') as string
+    for (const banned of ['gong', 'zap1', 'e_gasp']) {
+      expect(raw, banned).not.toMatch(new RegExp(`"(arcade|holdem|tower|matchmaker)\\.${banned}"`))
+      expect(raw, banned).not.toMatch(new RegExp(`"(file|name)": "${banned}"`))
+    }
   })
 })
