@@ -5923,7 +5923,7 @@ Keep the palette rule below for every human-side model from now on.
   4. Nothing looks cartoony: dyed wool and dull steel, not saturated plastic.
   5. Walk and idle show no cloth tearing or stretching at the shoulders.
 
-#### Step C hero: artist's notes (2026-12-20, branch work/fang-hero-cloak, not pinned; round 2 after the early look, section 21)
+#### Step C hero: artist's notes (2026-12-20, branch work/fang-hero-cloak, not pinned; round 3 after the early look, section 21)
 
 - Cloak: part of the hero's own mesh and material (no extra draw call), 3440 triangles in all (budget 3500). A shoulder
   cape wraps both shoulders and the tops of the upper arms and comes down the chest on both sides of the open front;
@@ -5937,14 +5937,20 @@ Keep the palette rule below for every human-side model from now on.
   speed the game moves him (walk 1.4, run 3 m/s); a side-to-side hem swing on each step; a slow sway and breathing in
   idle. Idle, walk and run loop seamlessly. Back-hem movement relative to the hips: idle 7 cm, walk 20 cm, run 18 cm,
   attack 58 cm.
-- Collision: each frame the cape swings out until it clears the torso and legs by 12 mm, and lies on the ground in the
-  death, never below it.
-- Measured on every frame (Blender, tools/check.py): cloth inside the body at most walk 0, idle 0, run 1.4 cm, hit
-  1.7 cm, death 2.5 cm (front of the shoulder, not the collar), attack 2.6 cm. Cloth cutting into an arm (arm edges
-  the cloth passes through, depth into the arm): walk 2.6, run 2.7, idle 2.3, hit 3.2, death 3.9, attack 4.1 cm (the
-  axe hand at the end of the swing, and the elbows brushing the cape's sides). Cloth through the legs: 0 in every clip.
-- Build tools and review images: `art-work/fang/hero/C/` (tools/cloak2.py, tools/check.py, tools/rebuild.sh, rv/final-*.png,
-  rv/d9walk.png, rv/d9att.png). `tools/rebuild.sh <new fang-hero.glb>` re-applies the cloak onto a new hero.
+- Collision: each frame the cape swings out until it clears the torso, legs and arms (forearms and hands too) by 12 mm,
+  and lies on the ground in the death, never below it. The shoulder cape is a shell over the arm (the arm's own skin
+  weights); its hem rises at the front of the armpit where the forearms pass; the back cape's full length stays
+  behind the elbows; the chest drops lie close on the coat (hands come there) and open in a V at the throat.
+- Measured on every frame (Blender, tools/check.py), worst frame per clip:
+  - cloth inside the body: walk 0.5, idle 0, run 0.4, hit 0.6, attack 2.1, death 2.4 cm (collar: under 2 cm)
+  - cloth cutting into an arm: walk 1.4, idle 0, run 0.9, death 0, attack 1.5, hit 2.1 cm (one fingertip on the chest
+    for one frame; in the hit, attack and death the original animation already sinks the hands 3 cm into the coat)
+  - cloth through the legs: 0 in every clip
+  - hem swing side to side within each step (world): walk 4.2 / 4.7 cm, run 7.4 / 8.2 cm; idle sway 6 cm
+- Front heading: crimson shows at the shoulders and collarbones while walking; in the crouched idle seen from the front
+  the hat brim hides most of it.
+- Build tools and review images: `art-work/fang/hero/C/` (tools/cloak2.py, tools/check.py, tools/rebuild.sh; films
+  rv/r3-{walk,idle,run,attack,hit,die}.png). `tools/rebuild.sh <new fang-hero.glb>` re-applies the cloak onto a new hero.
 
 ### Step C2 (artist): workers to earth tones (ruling 2026-12-20: FAIL against the Step C colour rule)
 
