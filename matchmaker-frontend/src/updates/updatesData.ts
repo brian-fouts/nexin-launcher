@@ -135,7 +135,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: ['Hook paths smooth out gradually'],
     new: [
       { date: '2026-12-20', items: ['Deeper laser pews and ship sounds'] },
       { date: '2026-12-19', items: ['New missile, grenade and bouncy laser sounds', 'New hit, score and respawn sounds'] },
@@ -191,7 +191,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds'],
+    next: ['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds', 'Caught chonks hang at the hook tip', 'Hooking a hooked ally denies them'],
     new: [
       { date: '2026-12-20', items: ['Fuller chomp, snag and headshot sounds', 'Shop items always load', 'Every hit hooks you; mutual hooks meet', 'Cooldown after return; hooks pass hooks', 'Bloodletter drains; smoother chains; bots make room'] },
       { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
