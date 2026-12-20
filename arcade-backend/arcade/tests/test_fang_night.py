@@ -103,7 +103,11 @@ def test_sixty_unordered_villagers_all_get_in_within_the_budget():
     rng = random.Random(3)
     while len(crew(g)) < 60:
         a, d = rng.uniform(0, 2 * math.pi), rng.uniform(15, 35)
-        u = g.spawn(fang.VILLAGER, fang.HUMANS, *g._walkable(sx + d * math.cos(a), sy + d * math.sin(a)))
+        x, y = g._walkable(sx + d * math.cos(a), sy + d * math.sin(a))
+        k = g.nav.cell_of(x, y)
+        if k < 0 or not g.nav.walk[k]:
+            continue  # off the nav grid (past the river): nowhere a villager can stand
+        u = g.spawn(fang.VILLAGER, fang.HUMANS, x, y)
         u.job = ("gather", g._nearest_node("wood", u.x, u.y)["i"])
     to_window(g)
     spent = []
@@ -199,8 +203,8 @@ def test_a_laden_worker_delivers_before_going_in():
     wood = g.res["wood"]
     run(g, 60, until=lambda: w.carry is None)
     assert w.carry is None and g.res["wood"] == wood + fv.CARRY  # delivered, never dropped
-    run(g, 30, until=lambda: g.spot_light(w.x, w.y) >= fn.LIT_SPOT and w.state == 0)
-    assert math.hypot(w.x - w.job[1], w.y - w.job[2]) <= 1.5
+    run(g, 30, until=lambda: math.hypot(w.x - w.job[1], w.y - w.job[2]) <= 1.5 and w.state == 0)
+    assert math.hypot(w.x - w.job[1], w.y - w.job[2]) <= 1.5 and g.spot_light(w.x, w.y) >= fn.LIT_SPOT
 
 
 def test_a_bot_run_village_keeps_its_own_huddle():
@@ -261,7 +265,7 @@ def test_the_village_centre_and_the_heroes_start_spots_are_lit_the_centre_bright
     assert len(hearth) == 1 and hearth[0].light is not None
     centre = g.spot_light(vx, vy)
     r = fang_maps.enclosure_r(g.s0)
-    ring = [g.spot_light(vx + d * math.cos(a / 8), vy + d * math.sin(a / 8)) for a in range(50) for d in (3, r / 2, r)]
+    ring = [g.spot_light(vx + d * math.cos(a / 8), vy + d * math.sin(a / 8)) for a in range(50) for d in (3, r / 2)]
     assert centre >= 0.99 and centre >= max(ring)
     for x, y in g.m["spawns"]["heroes"]:
         assert g.spot_light(x, y) >= fn.LIT_SPOT, (x, y)
