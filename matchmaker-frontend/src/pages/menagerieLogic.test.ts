@@ -37,7 +37,7 @@ describe('menagerie', () => {
     // owner OK 2026-12-19: archer (e939819f), wolf (1d84f9b0), villager girl (29cf3f5d)
     // gunner: owner OK 2026-12-19 (hip strings), flag removed
     expect(ALL.find((c) => c.id === 'gunner')!.review).toBeUndefined()
-    expect(search(ALL, 'two-handed chop').map((c) => c.id)).toEqual(['fang-soldier-axe']) // the bullets are searched too
+    expect(search(ALL, 'double-bladed battle').map((c) => c.id)).toEqual(['fang-soldier-axe']) // the bullets are searched too
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
   it('has unique ids', () => {
