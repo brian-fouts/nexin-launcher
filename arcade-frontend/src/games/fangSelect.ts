@@ -176,3 +176,35 @@ export function siteAt(rows: readonly { bid: number; stage: number; x0: number; 
   for (const r of rows) if (r.stage < 3 && x >= r.x0 - 0.5 && x <= r.x1 + 0.5 && y >= r.y0 - 0.5 && y <= r.y1 + 0.5) return r.bid;
   return null;
 }
+
+// ------------------------------------------------------------------------- audit 2026-12-20 #4: an order confirmed
+type GatherMap = { resources?: { kind: string; x: number; y: number; r?: number }[]; trees?: number[][]; water?: { pts?: number[][] }[] };
+
+/** What a gather click names, by the map (the server's node_at, near enough for a word): a resource node within its
+ *  radius + 2 m, a drawn tree within 3 m (its grove), the river within 4 m; else null. */
+export function gatherWord(map: GatherMap, x: number, y: number): string | null {
+  let best: { d: number; k: string } | null = null;
+  for (const r of map.resources ?? []) {
+    const d = Math.hypot(r.x - x, r.y - y);
+    if (d <= (r.r ?? 3) + 2 && (!best || d < best.d)) best = { d, k: r.kind };
+  }
+  if (best) return best.k;
+  for (const t of map.trees ?? []) if (Math.hypot(t[0] - x, t[1] - y) <= 3) return "wood";
+  for (const w of map.water ?? []) for (const p of w.pts ?? []) if (Math.hypot(p[0] - x, p[1] - y) <= 4) return "water";
+  return null;
+}
+
+/** The one line a given order gets (the hint slot's answer tier, briefly): "Gathering wood: 2 workers". A refusal
+ *  from the server (fx noorder) replaces it a tick later. `what`: gatherWord's answer for a gather. */
+export function orderLine(c: "follow" | "unfollow" | Cmd, n: number, what: string | null = null): string {
+  const who = `${n} ${n === 1 ? "villager" : "villagers"}`;
+  switch (c) {
+    case "follow": return `Following you: ${who}`;
+    case "unfollow": return `Stopped following: ${who}`;
+    case "gather": return what ? `Gathering ${what}: ${who}` : `Gathering: ${who}`;
+    case "hunt": return `Hunting the herd: ${who}`;
+    case "build": return `Building the site: ${who}`;
+    case "guard": return `Guarding that spot: ${who}`;
+    case "teardown": return `Tearing it down: ${who}`;
+  }
+}

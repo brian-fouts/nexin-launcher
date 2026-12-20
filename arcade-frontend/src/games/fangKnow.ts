@@ -50,7 +50,7 @@ export function plaqueWants(side: number, live: ArrayLike<[number, number, numbe
  *  screen gets none; a last-known spot on screen sits on the top edge at its x; off screen on the edge toward it. The
  *  nearest PLAQUE_MAX, one per kind within MERGE_DEG (the nearer wins), stacked PLAQUE_GAP apart along an edge. */
 export function placePlaques(wants: readonly PlaqueWant[], screen: (x: number, y: number) => [number, number],
-  w: number, h: number): Plaque[] {
+  w: number, h: number, avoid: readonly (readonly [number, number])[] = []): Plaque[] {
   const sorted = [...wants].sort((a, b) => a.dist - b.dist);
   const cx = w / 2, cy = h / 2;
   const kept: { p: Plaque; ang: number }[] = [];
@@ -74,7 +74,48 @@ export function placePlaques(wants: readonly PlaqueWant[], screen: (x: number, y
   }
   const out = kept.map((k) => k.p);
   for (const edge of ["left", "right", "top", "bottom"] as const) stack(out.filter((p) => p.edge === edge), edge, w, h);
+  if (avoid.length) clearOf(out, avoid, w, h);
   return out;
+}
+
+/** Audit 2026-12-20 #6: clear of a plaque's body by this many px, the things it must not sit on (a torch's screen
+ *  spot, the home / ally edge arrows). */
+export const AVOID_PAD = 14;
+
+/** A plaque's body box [x0, y0, x1, y1] (canvas px): from its tip PLAQUE_H inward, PLAQUE_W across. */
+export function plaqueBox(p: Plaque): [number, number, number, number] {
+  const hw = PLAQUE_W / 2;
+  if (p.down) return [p.x - hw, p.y - PLAQUE_H, p.x + hw, p.y];
+  if (p.edge === "left") return [p.x, p.y - hw, p.x + PLAQUE_H, p.y + hw];
+  if (p.edge === "right") return [p.x - PLAQUE_H, p.y - hw, p.x, p.y + hw];
+  if (p.edge === "top") return [p.x - hw, p.y, p.x + hw, p.y + PLAQUE_H];
+  return [p.x - hw, p.y - PLAQUE_H, p.x + hw, p.y];
+}
+
+const hits = (b: [number, number, number, number], q: readonly [number, number], pad: number) =>
+  q[0] >= b[0] - pad && q[0] <= b[2] + pad && q[1] >= b[1] - pad && q[1] <= b[3] + pad;
+const overlaps = (a: [number, number, number, number], b: [number, number, number, number]) =>
+  a[0] < b[2] + PLAQUE_GAP && b[0] < a[2] + PLAQUE_GAP && a[1] < b[3] + PLAQUE_GAP && b[1] < a[3] + PLAQUE_GAP;
+
+/** Slides each plaque that sits on an avoid point along its edge to the nearest spot clear of every avoid point and
+ *  every other plaque (inside the edge's margins); with no such spot it stays where it was. */
+function clearOf(ps: Plaque[], avoid: readonly (readonly [number, number])[], w: number, h: number) {
+  for (const p of ps) {
+    if (!avoid.some((q) => hits(plaqueBox(p), q, AVOID_PAD))) continue;
+    const vertical = p.edge === "left" || p.edge === "right";
+    const lo = PLAQUE_MARGIN + PLAQUE_W / 2, hi = (vertical ? h : w) - PLAQUE_MARGIN - PLAQUE_W / 2;
+    const at = vertical ? p.y : p.x;
+    const ok = (v: number) => {
+      const t: Plaque = vertical ? { ...p, y: v } : { ...p, x: v };
+      const b = plaqueBox(t);
+      return !avoid.some((q) => hits(b, q, AVOID_PAD)) && !ps.some((o) => o !== p && overlaps(b, plaqueBox(o)));
+    };
+    for (let d = 4; d <= (vertical ? h : w); d += 4) {
+      const v = [at - d, at + d].find((c) => c >= lo && c <= hi && ok(c));
+      if (v !== undefined) { if (vertical) p.y = v; else p.x = v; break; }
+      if (at - d < lo && at + d > hi) break;
+    }
+  }
 }
 
 function angDiff(a: number, b: number) {
@@ -207,4 +248,47 @@ export function noticeLine(e: { k: string; n?: string; at?: string }): InfoLine 
   if (e.k === "missing") return { text: e.at ? `${e.n} is missing (last seen ${e.at})` : `${e.n} is missing`, look: { tone: "danger" } };
   if (e.k === "back") return { text: `${e.n} is back`, look: { tone: "brass" } };
   return null;
+}
+
+// ------------------------------------------------------------------- audit 2026-12-20 #1: night losses are told
+/** fx "taken" (to you only): a townsperson's death you saw, heard (a scream within 30 m) or whose body was found
+ *  (`f`). A name and a place word, never a spot (K2). The hint slot's danger tier. */
+export function takenLine(e: { n?: string; at?: string; f?: number }): InfoLine {
+  const who = e.n ?? "A villager", at = e.at ?? "out in the dark";
+  return { text: e.f ? `${who} was found dead ${at}` : `${who} was taken ${at}`, look: { tone: "danger" } };
+}
+
+/** The losses you learned of from dusk to dawn (fx taken, missing), for the dawn line. */
+export class NightLosses {
+  private names = new Map<string, string>(); // name -> place word ("" unknown)
+  add(name: string | undefined, at: string | undefined) {
+    if (!name) return;
+    const had = this.names.get(name);
+    if (had === undefined || (!had && at)) this.names.set(name, at ?? "");
+  }
+  get count() { return this.names.size; }
+  clear() { this.names.clear(); }
+  /** "Last night: 4 villagers lost, 3 east of the village, 1 in the village" (places most first); null with none. */
+  dawnLine(): InfoLine | null {
+    const n = this.names.size;
+    if (!n) return null;
+    const by = new Map<string, number>();
+    for (const at of this.names.values()) by.set(at, (by.get(at) ?? 0) + 1);
+    const parts = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([at, k]) => `${k} ${at || "unaccounted for"}`);
+    return { text: `Last night: ${n} villager${n === 1 ? "" : "s"} lost, ${parts.join(", ")}`, look: { tone: "danger" } };
+  }
+}
+
+// ------------------------------------------------------------------- audit 2026-12-20 #6: the last-known plaque
+/** An on-screen last-known vampire plaque goes after this many seconds (the spot is in view: the player can look). */
+export const LAST_ON_SCREEN_S = 20;
+/** Any last-known vampire plaque goes after this many seconds, and at dawn (the vampire is back in its nest by day). */
+export const LAST_STALE_S = 60;
+/** The first time a vampire plaque shows, the hint slot says what it means (once a match). */
+export const PLAQUE_MEANING = "The iron plaque at the screen edge points to the vampire: filled when seen now, grey where it was last seen";
+
+/** Drops stale last-known vampire rows (humans' view): every one by day, past LAST_STALE_S, or on screen past
+ *  LAST_ON_SCREEN_S. `onScreen(x, y)`: the spot is on the canvas. Other kinds pass. */
+export function freshKnown(known: readonly KnowRow[], day: boolean, onScreen: (x: number, y: number) => boolean): KnowRow[] {
+  return known.filter((r) => r[1] !== VAMPIRE || (!day && r[4] <= LAST_STALE_S && (r[4] <= LAST_ON_SCREEN_S || !onScreen(r[2], r[3]))));
 }

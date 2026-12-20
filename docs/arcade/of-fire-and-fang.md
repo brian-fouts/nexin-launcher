@@ -4842,3 +4842,29 @@ Done means, item by item (read code and tests, math; no simulation):
   hit, and 6 s still leaves 4 s after the 2.2 s back out of a torch pool. No arrow, HIT or post change.
 
 RESULT: FAIL fix=game-dev (V4 text; hint priority + its test). Then the verifier's pass (Done means 11).
+
+## First 10 minutes: audit #1, #4, #6, #9, #12 built (game-dev, 2026-12-20)
+
+- **#1 night losses.** The server tells a human player of a townsperson's death (fx `taken`: name + place word, never a
+  spot, K2) when a human saw it fall (the village knows: every human player), when that player's hero was within
+  `perception.SCREAM_R` = 30 m (the scream; that player only), or when its body is found later (`f` 1, every human
+  player). A player told this never also gets its missing notice; FO3's `death_known_to` counts it. The client puts
+  "Edda was taken east of the village" in the hint slot's danger tier and, at dawn, "Last night: 4 villagers lost, 3
+  east of the village, 1 in the village" (taken + missing lines since nightfall). No sound: the death is off screen
+  (K1), and no recorded clip fits a far scream.
+- **#4 hint slot.** `fangHintSlot.ts` is the shared priority slot: answer (the reply to what you just did) > command
+  prompt (G / T / E / Y / K waiting, a piece being placed, a drag) > danger (5 s) > dusk > goal tip > knowledge. A
+  knowledge line with the same key (a report: name, kind, place) is posted once per 30 s, so "Edda saw a creature ..."
+  no longer rewrites itself every tick. Each order given gets one line ("Gathering wood: 2 villagers"); a server
+  refusal replaces it. How to play gains one line per side (the brief's wording).
+- **#6 vampire plaque.** A last-known vampire plaque goes at dawn, after 60 s, or once its spot has been on screen for
+  20 s. Plaques slide along their edge clear of torches (post and flame) and the home / ally edge arrows. The emblem
+  is now an open mouth with two short fangs (the two long canines read as a claw at 30 x 36 px). The first plaque of a
+  match says what it means in the hint slot (knowledge tier). Art-director: please reread the emblem in the game.
+- **#9 slide.** Server-side only (the client draws server positions). A player's WASD step that is blocked straight on
+  steps aside toward an open way within 1.2 m (the side it slid to last first, so it never flips); a player pressing
+  head-on into a round rock eases round it at half speed. Flat into a straight wall still stops. Bots and AI walkers
+  keep their old moves. The audit's (66.7, 98.3) is the seam of two rocks of one outcrop: rock west either way, so W
+  stays put there.
+- **#12 sound.** A vampire's HP step plays "hit" only when a foe in view is swinging within 4 m (arrows have their own
+  land sound); blood drain and sun burn are silent.
