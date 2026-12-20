@@ -1724,6 +1724,18 @@ sample, art.lock's pinned art, queue empty. Mac load at the start of each run in
   page was starved. So this may be load, not the scene. A re-run of both, twice, at load < 4 was queued, but load rose
   to 140 (other sessions' VMs) and it was stopped. **Open:** re-run burn4 and WC3 on a quiet Mac before calling SH9 held.
 - Shots: scratchpad `s11/t8/` (`night0.png`, `night1.png`, `day.png`, `burn4.png`, `wc3.png`, JSON next to each).
+- **Burn4 re-run (coordinator, 2026-12-20): not run.** The wings are shelved, so WC3 is dropped. Burn4 (4 burning
+  vampires, possible at the first dawn) waited for load < 4 and an empty Docker queue, checked every 10 min from
+  00:38 to 02:39. Load never went below 23 (peak 174), and 11-22 jobs were queued. **Still open:** two quiet burn4 runs.
+- Why the 4.16 ms is likely load, not the burn effect (code read, not measured quiet):
+  - The burn smoke and embers are one pooled `THREE.Points` with `castShadow` off, so they draw nothing in the shadow map.
+  - Burn4's shadow pass is smaller than the plain day scene's: 18 calls / 84k tris against 20 / 91k at 0.71 ms.
+  - `FangScene.shadowProbe` times 30 frames with the shadow map, then 30 without, and subtracts. Load on the Mac
+    during the first batch counts as shadow cost.
+  - If a quiet run still shows > 2.5 ms, look first at the burning vampires' skinned bodies in the shadow pass
+    (4 more casters on screen than in the plain cases), not the particles.
+  - A possible probe fix (cto's call): alternate with/without frames and take medians, so a load spike can't land
+    on one side only.
 
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
