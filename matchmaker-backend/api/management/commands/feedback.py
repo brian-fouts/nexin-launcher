@@ -8,6 +8,9 @@ Run through scripts/feedback.sh (kubectl exec); there is no HTTP way to read or 
     feedback decline <id> [--note "private"]
     feedback ship <id> [--date YYYY-MM-DD]
     feedback hide <id>
+    feedback approvals [--all]          Approve presses waiting to be applied (flag cleared on main)
+    feedback approval-done <id>         after the flag is gone on main (or the item had none)
+    feedback staff-list | staff-add <identity_id> [--note "..."] | staff-remove <identity_id>
 
 <id> is the full id or a unique prefix (at least 4 characters). Player text is untrusted: every control character but
 newline (ESC included, so no terminal escape sequences) prints as "?" (F9), and `show` prints the player's words in a
@@ -27,7 +30,7 @@ from django.db.models.functions import Cast
 from django.utils import timezone
 
 from api.models import (FEEDBACK_ART_PAGES, FEEDBACK_GAME_NAME_MAX, FEEDBACK_HEADLINE_MAX, FEEDBACK_KINDS,
-                        FEEDBACK_STATUSES, App, Feedback)
+                        FEEDBACK_STATUSES, App, ArtApproval, Feedback, StaffIdentity)
 from api.v2.feedback import PLATFORM, valid_art_item
 from api.v2.registry import REGISTRY
 
@@ -103,6 +106,37 @@ def find(prefix: str) -> Feedback:
     return matches[0]
 
 
+_IDENTITY = re.compile(r"^(alias-[0-9a-f-]{36}|[0-9a-f-]{36})$")
+# How each page's flag is cleared on main (unflag-on-OK): sounds.json by script, the others by hand in their data file.
+UNFLAG_HOW = {
+    "sounds": "node scripts/unflag-sound.mjs {item}",
+    "menagerie": "remove its review: in matchmaker-frontend/src/pages/menagerieLogic.ts",
+    "stronghold": "remove its review: in matchmaker-frontend/src/pages/strongholdLogic.ts",
+    "terrain": "remove its review: in matchmaker-frontend/src/pages/terrainLogic.ts / terrainFrames.ts",
+    "effects": "remove its review: in matchmaker-frontend/src/pages/effectsLogic.ts",
+    "crowd": "remove its review: in matchmaker-frontend/src/pages/crowdLogic.ts",
+}
+
+
+def find_approval(prefix: str) -> ArtApproval:
+    prefix = str(prefix).strip().lower()
+    if not _PREFIX.match(prefix):
+        raise CommandError("Give the approval id or at least its first 4 characters.")
+    matches = list(ArtApproval.objects.annotate(sid=Cast("id", CharField())).filter(sid__startswith=prefix)[:2])
+    if not matches:
+        raise CommandError(f"No approval with id {prefix}.")
+    if len(matches) > 1:
+        raise CommandError(f"More than one approval id starts with {prefix}: give more characters.")
+    return matches[0]
+
+
+def check_identity(identity_id: str) -> str:
+    identity_id = str(identity_id).strip().lower()
+    if not _IDENTITY.match(identity_id):
+        raise CommandError("Give an identity id: alias-<uuid> or a Discord sign-in's user id.")
+    return identity_id
+
+
 def check_headline(headline: str) -> str:
     words = headline.split()
     if not words:
@@ -141,9 +175,19 @@ class Command(BaseCommand):
         p.add_argument("--date", type=datetime.date.fromisoformat, default=None)
         p = sub.add_parser("hide", help="Test or spam: never shown, nothing deleted.")
         p.add_argument("id")
+        p = sub.add_parser("approvals", help="Approve presses waiting to be applied, oldest first.")
+        p.add_argument("--all", action="store_true", help="Applied ones too.")
+        p = sub.add_parser("approval-done", help="The flag is cleared on main: mark the approval applied.")
+        p.add_argument("id")
+        sub.add_parser("staff-list", help="Who may press Approve.")
+        p = sub.add_parser("staff-add", help="Let an identity press Approve.")
+        p.add_argument("identity_id")
+        p.add_argument("--note", default="")
+        p = sub.add_parser("staff-remove", help="Take Approve away from an identity.")
+        p.add_argument("identity_id")
 
     def handle(self, *args, action, **opts):
-        getattr(self, f"_{action}")(**opts)
+        getattr(self, f"_{action.replace('-', '_')}")(**opts)
 
     def _out(self, text=""):
         self.stdout.write(text)
@@ -230,3 +274,45 @@ class Command(BaseCommand):
         f = find(id)
         self._set(f, tuple(s for s in FEEDBACK_STATUSES if s != "hidden"), "hidden",
                   decided_at=f.decided_at or timezone.now())
+
+    # ------------------------------------------------------------------------------------------------ approvals
+    def _approvals(self, all=False, **_):
+        qs = ArtApproval.objects.all() if all else ArtApproval.objects.filter(applied_at__isnull=True)
+        rows = list(qs.order_by("created_at"))
+        if not rows:
+            self._out("No approvals waiting." if not all else "No approvals.")
+            return
+        for a in rows:
+            state = f"applied {a.applied_at:%Y-%m-%d}" if a.applied_at else "waiting"
+            how = UNFLAG_HOW.get(a.art_page, "").format(item=a.art_item) if valid_art_item(a.art_item) else ""
+            link = review_link(a) or "(no link)"
+            self._out(f"{str(a.id)[:8]}  {state:<18}  {_one_line(a.art_page)}/{_one_line(a.art_item)}  "
+                      f"{_one_line(a.name)}  {a.created_at:%Y-%m-%d}  {link}")
+            if not a.applied_at and how:
+                self._out(f"          unflag: {how}, then feedback approval-done {str(a.id)[:8]}")
+        self._out(f"({len(rows)} shown)")
+
+    def _approval_done(self, id, **_):
+        a = find_approval(id)
+        if a.applied_at:
+            raise CommandError(f"{str(a.id)[:8]} was already applied on {a.applied_at:%Y-%m-%d}.")
+        a.applied_at = timezone.now()
+        a.save(update_fields=["applied_at"])
+        self._out(f"{str(a.id)[:8]} applied: {a.art_page}/{a.art_item}.")
+
+    def _staff_list(self, **_):
+        rows = list(StaffIdentity.objects.order_by("created_at"))
+        if not rows:
+            self._out("No staff identities.")
+        for r in rows:
+            self._out(f"{r.identity_id}  {_one_line(r.note)}  {r.created_at:%Y-%m-%d}")
+
+    def _staff_add(self, identity_id, note="", **_):
+        iid = check_identity(identity_id)
+        _, made = StaffIdentity.objects.get_or_create(identity_id=iid, defaults={"note": _one_line(note)[:80]})
+        self._out(f"{iid} {'is now staff' if made else 'was already staff'}.")
+
+    def _staff_remove(self, identity_id, **_):
+        iid = check_identity(identity_id)
+        n, _ = StaffIdentity.objects.filter(identity_id=iid).delete()
+        self._out(f"{iid} {'is no longer staff' if n else 'was not staff'}.")

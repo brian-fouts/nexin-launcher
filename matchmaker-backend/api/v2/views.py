@@ -12,6 +12,7 @@ from rest_framework.response import Response
 
 from ..permissions import IsAppAuthenticated
 from . import control, identity as ident, layouts, tickets
+from .approvals import is_staff
 from .game_settings import SettingsError, resolve, validate_schema
 from .registry import (HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
 from .throttles import (AliasThrottle, CreateSessionThrottle, MySessionsThrottle, SessionInfoThrottle,
@@ -386,7 +387,10 @@ def identity_me(request):
     who = ident.from_request(request)
     if not who:
         return Response(status=status.HTTP_204_NO_CONTENT)
-    return Response({"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]})
+    body = {"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]}
+    if is_staff(who):
+        body["staff"] = True  # shows the Approve button on flagged art; the endpoint checks again (approvals.py)
+    return Response(body)
 
 
 @api_view(["POST"])
