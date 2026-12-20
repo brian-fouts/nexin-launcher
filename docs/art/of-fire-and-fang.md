@@ -5669,6 +5669,21 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   the grab, in his hands and let go (worst now 1.8 cm, in the grab blend; 3 mm held); the held strip 0.6-1.6x its
   lying size. Synthetic: the strip stays on the skin with the shoulders raised; hugSurface on a ball.
 
+**Fix round 3 (live check of 25e7d34b: grab snap and the girl's let-go colour; game-dev).**
+- Grab snap: the body never moved. Probed on the page, every bone of the lying body holds still from the Drag body
+  press until his hands reach it. It was the view: at the press he was handed his new heading whole and turned
+  ~55 degrees in ~0.25 s, and the game camera, locked behind him, swung the world with him. Now the shuffle eases his
+  heading over the shuffle at 1.5 rad/s on average (`menagerieBodyMoves`, up to 2 s): under half a degree in the
+  first frame, then smoothstep.
+- Girl's colour: measured on the page, the drained value stays at 1 on every shown material through the let-go, for
+  every victim. The warm face and red-brown "hair" are her own drained look: beige skin and the red-brown headscarf
+  keep about 16% of their colour. The dragged bake's head hides her face, so it shows only when the skinned body
+  takes over (the bake's head reads darker), until the let-go blend turns her head away. If she should read greyer,
+  that is a drained-look or bake change for the art-director and the artist, not this code.
+- Tests: `menagerieGrabSnap` (ART_DIR, all 6 victims): Feed 12 s, Stand still, Drag body, Stand still; no bone moves
+  2 cm or 2 degrees in the grab's first 0.1 s; every shown material drained at 1 the whole way. `menagerieStep6`:
+  the shuffle's turn, no snap.
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing

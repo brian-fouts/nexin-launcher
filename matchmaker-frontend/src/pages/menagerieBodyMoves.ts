@@ -17,7 +17,11 @@ export interface Mover {
 /** The turn / shuffle onto the grab's spot: at most this far (m; farther, no grab) and this quick. */
 export const SHUFFLE_MAX = 1
 const SHUFFLE_SPEED = 0.8 // m/s
-const TURN_SPEED = 2.5 // rad/s
+/** his turn onto the spot, eased (rad/s on average): the game camera turns with him, so a snap turn swung the whole
+ *  view (live check of 25e7d34b: the lying body seemed to turn ~50 degrees in one frame at the Drag body press) */
+export const TURN_SPEED = 1.5
+/** the longest turn / shuffle (s) */
+const SHUFFLE_MAX_S = 2
 const P = new THREE.Vector3(), D: XZ = { x: 0, z: 0 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -28,7 +32,7 @@ export class BodyMoves {
   private keep: readonly string[] = []
   private of: THREE.Object3D | null = null
   private hips: THREE.Object3D | null = null
-  private walk: { fx: number; fz: number; tx: number; tz: number; h: number; t: number; dur: number; done: () => void } | null = null
+  private walk: { fx: number; fz: number; tx: number; tz: number; h0: number; h: number; t: number; dur: number; done: () => void } | null = null
 
   private bonesOf(o: THREE.Object3D) {
     if (this.of === o) return
@@ -77,14 +81,16 @@ export class BodyMoves {
     this.stop()
     const d = Math.hypot(x - a.position.x, z - a.position.z), turn = Math.abs(wrap(heading - a.headingNow))
     if (d > SHUFFLE_MAX) return Promise.resolve(false)
-    a.move({ speed: 0, heading })
     if (d < 0.02 && turn < 0.05) { // there already (Drop body, then Drag body): no pause
+      a.move({ speed: 0, heading })
       a.position.x = x; a.position.z = z
       return Promise.resolve(true)
     }
-    const dur = Math.min(1, Math.max(0.25, d / SHUFFLE_SPEED, turn / TURN_SPEED))
+    const dur = Math.min(SHUFFLE_MAX_S, Math.max(0.25, d / SHUFFLE_SPEED, turn / TURN_SPEED))
+    const h0 = a.headingNow
+    a.move({ speed: 0, heading: h0 }) // the heading eases over the shuffle (step), never handed over whole
     return new Promise((resolve) => {
-      const w = { fx: a.position.x, fz: a.position.z, tx: x, tz: z, h: heading, t: 0, dur, done: () => {} }
+      const w = { fx: a.position.x, fz: a.position.z, tx: x, tz: z, h0, h: heading, t: 0, dur, done: () => {} }
       w.done = () => resolve(w.t >= w.dur) // stopped early: false
       this.walk = w
     })
@@ -99,7 +105,8 @@ export class BodyMoves {
       a.position.x = w.fx + (w.tx - w.fx) * k
       a.position.z = w.fz + (w.tz - w.fz) * k
       a.object.position.x = a.position.x; a.object.position.z = a.position.z
-      if (w.t >= w.dur) { this.walk = null; a.object.quaternion.setFromAxisAngle(UP, w.h); w.done() }
+      a.move({ speed: 0, heading: w.h0 + wrap(w.h - w.h0) * k })
+      if (w.t >= w.dur) { this.walk = null; a.move({ speed: 0, heading: w.h }); a.object.quaternion.setFromAxisAngle(UP, w.h); w.done() }
     }
     if (!this.pin.active) return
     this.bonesOf(a.object)
