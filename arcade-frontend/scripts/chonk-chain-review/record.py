@@ -4,7 +4,9 @@ network) and writes the views a player gets, one per 30 Hz tick, as JSON for pag
   the thrower walking off the throw line while it is out (the hand's end of the chain);
 - cut: a catch dragged home, an enemy Wall dropped across the chain mid-drag (the server's cut point is in `cuts`);
 - down: a throw down-right off the bottom edge, drag home, the thrower walking up;
-- left: the other bank's thrower, throwing left round a Wall's side.
+- left: the other bank's thrower, throwing left round a Wall's side;
+- pair / pair2x (feedback e35ee13e step 1): A hooks B across the river, B hooks A back while dragged: both ride the
+  shared path to the meet; pair2x with A's drag twice as fast (B travels two thirds).
 The enemy is put where the hook passes 260 u after its first bounce (a dry run of the same throw finds the spot).
 Usage (from arcade-backend): python3 ../arcade-frontend/scripts/chonk-chain-review/record.py <scenario> out.json"""
 import json
@@ -98,7 +100,60 @@ def run(sc, enemy_at, record=True):
     return frames, tips, caught_at
 
 
+PAIR = {"pair": 1.0, "pair2x": 2.0}  # A's hook speed x (its drag is DRAG_SPEED x that)
+
+
+def run_pair(k):
+    """A (left bank) and B (right bank), both with hook length 6, far apart above the fountain. pair: A hooks B, and
+    B throws back at A the tick after the catch. pair2x: A's hook flies (and drags) twice as fast; B throws at A first,
+    aimed low, A then throws aimed high (the hooks pass), A's catch drags B while B's hook is still on its way to A.
+    Both: the mutual pair rides the shared path to the meet. Frames from a watcher's view (no fog: both banks)."""
+    g, a, b, walls = setup(dict(tm=0, at=(100, 200), walls=[]), (ch.W - 100, 200))
+    a.up["hook_length"] = b.up["hook_length"] = 6
+    frames, cuts = [], []
+
+    def snap():
+        v = g.view("watcher")
+        frames.append({"chonks": v["chonks"], "hooks": v["hooks"], "walls": [], "fountain": list(ch.FOUNTAIN), "w": ch.W,
+                       "h": ch.H, "me": a.pid, "cuts": cuts})
+    snap()
+    a.cd = b.cd = 0
+    if k != 1.0:
+        g.command(b.pid, {"ax": a.x, "ay": -a.y, "act": "hook"})  # A's mirror image in the top edge
+    g.command(a.pid, {"ax": b.x, "ay": b.y, "act": "hook"})
+    caught, paired, t = None, None, 0
+    while t < 900:
+        if t == 0 and k != 1.0:
+            g.step(DT)  # both throws this tick; A's hook speed set before it moves again
+            next(h for h in g.hooks if h["o"] == a.pid)["sp"] *= k
+            g.fx = []
+            snap()
+            t += 1
+            continue
+        if k == 1.0 and caught is not None and t == caught + 1:
+            b.cd = 0
+            g.command(b.pid, {"ax": a.x, "ay": a.y, "act": "hook"})
+        g.step(DT)
+        g.fx = []
+        h = next((h for h in g.hooks if h["o"] == a.pid), None)
+        if caught is None and h is not None and h.get("cargo") == b.pid:
+            caught = t
+        if paired is None and h is not None and h.get("pair"):
+            paired = t
+        snap()
+        t += 1
+        if caught is not None and not g.hooks:
+            break
+    assert paired is not None, "no pair"
+    return frames, caught, paired
+
+
 def main(name, path):
+    if name in PAIR:
+        frames, caught, paired = run_pair(PAIR[name])
+        json.dump(frames, open(path, "w"))
+        print(f"{name}: {len(frames)} ticks, caught at tick {caught}, paired at tick {paired}")
+        return
     sc = SCEN[name]
     _, tips, _ = run(sc, (5, 5) if sc["tm"] == 0 else (ch.W - 5, 5), record=False)  # dry run: the enemy out of the way
     first = next(i for i, (_, n) in enumerate(tips) if n >= 2)
