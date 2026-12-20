@@ -237,9 +237,10 @@ export function bellLine(e: { d?: number | null }): InfoLine {
 export const calm = (l: InfoLine): InfoLine => ({ text: l.text, look: { ...l.look, tone: "bone" } });
 
 /** fx "report": a townsperson reached your hero or a bell (bone text). */
-export function reportLine(e: { n?: string; kind?: number; ago?: number; at?: string }): InfoLine {
+export function reportLine(e: { n?: string; kind?: number; ago?: number; at?: string; u?: number }): InfoLine {
   const what = e.kind === VAMPIRE ? "the vampire" : "a creature";
-  return { text: `${e.n ?? "A villager"} saw ${what} ${e.at ?? "nearby"}, ${Math.max(0, Math.round(e.ago ?? 0))} s ago`, look: { tone: "bone" } };
+  const ago = Math.max(0, Math.round(e.ago ?? 0));
+  return { text: `${e.n ?? "A villager"} saw ${what} ${e.at ?? "nearby"}, ${ago < 1 ? "just now" : `${ago} s ago`}`, look: { tone: "bone" } };
 }
 
 /** fx "missing" / "back": a name, and for missing where the village last saw them (a place word, never a spot: K2). */
@@ -292,3 +293,7 @@ export const PLAQUE_MEANING = "The iron plaque at the screen edge points to the 
 export function freshKnown(known: readonly KnowRow[], day: boolean, onScreen: (x: number, y: number) => boolean): KnowRow[] {
   return known.filter((r) => r[1] !== VAMPIRE || (!day && r[4] <= LAST_STALE_S && (r[4] <= LAST_ON_SCREEN_S || !onScreen(r[2], r[3]))));
 }
+
+/** A sighting's slot key (verifier 2026-12-20): the creature (`u`, the server's id for it), so the same creature seen
+ *  again updates its line in place; older servers without `u`: the kind. */
+export const reportKey = (e: { u?: number; kind?: number }) => (e.u !== undefined ? `report|u${e.u}` : `report|k${e.kind ?? 0}`);

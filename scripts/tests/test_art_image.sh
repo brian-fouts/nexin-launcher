@@ -378,6 +378,17 @@ node "$CHECK" --clip-pose --all "$T/fx/pose-pass" > /dev/null; check "pose gate:
 # owner 2026-12-19 "the shoulder still collapses": the soldier's skinned shoulders keep their shape in every clip
 out=$(node "$DIR/tests/test_art_shoulders.mjs"); code=$?
 check "shoulders gate: a folded shoulder fails, a raised arm with the clavicle passes" 0 "$code"
+# feedback 2026-12-19 13bef1b6 (brief 12.4): the soldier's axe in both fists (propGrip), its head clear (propClear), its contact in 1.2-1.6 s
+node "$FX" "$T/fx/pose-axe-pass" pose-axe-pass fang-soldier; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-axe-pass"); code=$?
+check "pose gate: the axe through both fists, its chop's contact at 1.3 s, passes" 0 "$code"
+node "$FX" "$T/fx/pose-axe-one-hand" pose-axe-one-hand fang-soldier; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-axe-one-hand"); code=$?
+check "pose gate: the v51 one-handed axe grip fails" 1 "$code"
+has "pose: ...named with the fist and the distance" "x pose-prop-grip: idle_axe: left fist centre 50.0 cm off the prop_axe haft (t 0.00 s), want <= 2 cm" "$out"
+node "$FX" "$T/fx/pose-axe-late" pose-axe-late fang-soldier; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-axe-late"); code=$?
+check "pose gate: a late axe contact fails" 1 "$code"
+has "pose: ...named with the time" "x pose-prop-travel: attack_axe: contact at t 1.80 s, want 1.2-1.6 s" "$out"
+out=$(node "$DIR/tests/test_art_axe.mjs"); code=$?
+check "axe gate: the haft through both fists passes, the v51 grip, a head 14 cm from his and one on the floor fail" 0 "$code"
 has "pose gate: art-image.sh runs it" 'art-check.mjs" --clip-pose --all' "$(cat "$DIR/art-image.sh")"
 node "$CHECK" --clip-pose nobody "$T/fx/pose-pass" > /dev/null; check "pose: a model with no rules is a usage error" 2 $?
 node "$CHECK" --clip-pose mummy "$T/fx/missing" > /dev/null 2>&1; check "pose: no folder, usage error" 2 $?

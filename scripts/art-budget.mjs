@@ -19,7 +19,9 @@ export const CAPS = {
   // F3 (cd20dd7d): villagers re-keyed as townsfolk (walk, run, idle; same keys, same bytes). Game LODs already sit near
   // art-check's GAME file cap (600 KiB), which is stricter than 1.5x here, so the cap is GAME's.
   'fang-worker': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
-  'fang-worker-girl': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
+  // step 15: her butcher, build and mine get their own grip keys instead of sharing chop's: capped just above the
+  // 659,556-byte game file (same cap as art-check GAME_OVER)
+  'fang-worker-girl': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 680000, keysPerSec: 30 },
   // F2b (f589127a, 10c7f47a; cto WC1): the F2a-R body with bow, sword, axe and pike on prop bones in its one mesh and
   // clips per weapon. <= 4,000 tris with all props (art-check GAME_OVER), <= 0.5 MB over the old 432,112-byte soldier,
   // albedo + packed metal-rough (no normal map in the game LOD, CA3).

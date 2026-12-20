@@ -32,6 +32,7 @@ import een from "./games/een";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
 import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
+import { installNavGuard } from "./navGuard";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
@@ -145,6 +146,12 @@ function playPage(gi: GameInfo) {
   const notices = new NoticeBuffer();
   const toast = (text: string, c?: string) => notices.post(client, text, c ? { color: c } : undefined);
 
+  // no gesture kicks (feedback ec8f6c14, navGuard.ts): the canvas is the play view; the Back hint goes to the HUD
+  // message line like every notice; the top bar's launcher link is a deliberate leave (no prompt)
+  const guard = installNavGuard({ hint: (t) => toast(t) });
+  guard.setPlayView(canvas);
+  bar.querySelector("a")?.addEventListener("click", () => guard.leave());
+
   const ws = new WebSocket(wsUrl(location, launch));
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
   // ping every second (also keeps the seat alive); the server answers with a pong at once. The round trip shows next
@@ -159,6 +166,7 @@ function playPage(gi: GameInfo) {
   // notices go in the top bar's status slot, never over the play area (owner 2026-12-13); no Rejoin inside a game:
   // that's the launcher's (spec §15)
   ws.onclose = () => {
+    guard.setInMatch(false); // the seat is gone: leaving can't cost the match any more
     if (fatal) return;
     if (phase !== "ended") statusNotice(status, LOST_TEXT, LAUNCHER);
     else status.textContent = "disconnected";
@@ -173,6 +181,7 @@ function playPage(gi: GameInfo) {
       if (m.fatal) { fatal = true; refused(String(m.message || "")); }
       else toast(m.message, "warn"); // the HUD message line, never a popup over the play view
     } else if (m.type === "redirect") {
+      guard.leave();
       location.href = m.url;
     } else if (m.type === "pong") {
       meter.pong(m.t, performance.now());
@@ -188,6 +197,7 @@ function playPage(gi: GameInfo) {
     phase = m.phase;
     m.room = lastRoom = keptRoom(m, lastRoom); // left out while playing when unchanged (room.py room_sent)
     const shows = overlayFor(m.phase);
+    guard.setInMatch(me.role === "player" && shows !== "ended"); // starting counts: leaving it costs the seat
     if (shows === "starting") {
       if (prevPhase !== "starting") renderStarting(); // static: drawn once, nothing to click (CTO P2)
       return;

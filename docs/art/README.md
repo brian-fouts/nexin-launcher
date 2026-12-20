@@ -810,7 +810,11 @@ pixels > 24/255) and move the same; it is never a chance to restyle. Showcase pa
     characters), never hand-built primitive shapes.
 12. **Animation fidelity (owner feedback):** props must exist for what an animation does (the archer draws a real
     arrow; the wizard holds a staff and casts in a way a staff fits); walk/run pace comes from the clip's planted
-    feet (no foot sliding).
+    feet (no foot sliding). **Tools are held the way a worker holds them (owner 2026-12-19, Fang villagers):** the
+    fingers close round the haft from the side the tool's weight pulls against (no haft running through the back of
+    the fist), the cutting edge or striking face points at the work at contact, and in a one-handed work clip the
+    off hand is palm-down on the work (steadying the carcass, the plank, the stone), never hanging palm-up. Two
+    hands on a long haft each close on the haft itself, never one hand on the other's wrist.
 16. **Every game gets real art, no temp graphics** (owner, 2026-12-07): landscapes for the recent arcade games and a
     finished art style for each; "the ice maze thing looks like a prototype". Audit every game, list each temp
     graphic, replace with art-package assets (terrain, props, characters via their game LOD).

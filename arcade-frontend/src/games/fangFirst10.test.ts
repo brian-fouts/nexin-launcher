@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { HINT_TIERS, HOLD_MS, HintSlot, REPOST_MS } from "./fangHintSlot";
 import { MARKER_EMBLEM } from "./fangIcons";
 import {
-  AVOID_PAD, LAST_ON_SCREEN_S, LAST_STALE_S, NightLosses, PLAQUE_H, freshKnown, placePlaques, plaqueBox, plaqueWants, takenLine,
+  AVOID_PAD, LAST_ON_SCREEN_S, LAST_STALE_S, NightLosses, PLAQUE_H, freshKnown, placePlaques, plaqueBox, plaqueWants, reportKey, reportLine, takenLine,
   type KnowRow,
 } from "./fangKnow";
 import { KIND, STATE } from "./fangLogic";
@@ -63,7 +63,7 @@ describe("audit #4: the hint slot by priority", () => {
   it("fang.ts routes every hint through the slot: no line is drawn over the play view", () => {
     const src = readFileSync(new URL("./fang.ts", import.meta.url), "utf8");
     expect(src).toContain("slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending]");
-    expect(src).toMatch(/sayLine\(reportLine\(e\), "knowledge", `report\|/);
+    expect(src).toMatch(/sayLine\(reportLine\(e\), "knowledge", reportKey\(e\)\)/);
     expect(src).toMatch(/sayLine\(takenLine\(e\), "danger"\)/);
     expect(src).not.toMatch(/buildHint\(note/);
   });
@@ -190,5 +190,46 @@ describe("the news column in the DOM", () => {
       expect(plain.fit()).toBe(h1); // the same panel height
       expect(bar.boardFit.cols).toBe(1); // 1280 px: one board column, the rest is the message column
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe("verifier 2026-12-20: sightings refresh in place; a refusal stays readable", () => {
+  const sight = (s: HintSlot, now: number, ago: number, at = "south-east of the village") => {
+    const e = { k: "report", n: "Edda", kind: 3, u: 41, ago, at };
+    const l = reportLine(e);
+    return s.post("knowledge", l.text, now, l.look, undefined, reportKey(e));
+  };
+  it("a sighting stream every 1 s while a refusal shows: the refusal holds its full time", () => {
+    const s = new HintSlot();
+    sight(s, 0, 0);
+    s.post("answer", "Can't build there: Blocked: pick open ground", 500);
+    for (let t = 1000; t < 500 + HOLD_MS.answer; t += 1000) {
+      sight(s, t, 0);
+      s.post("danger", "Bram was taken east of the village", t);
+      expect(s.pick(t + 1, { tip: "Build a wall" })?.text).toBe("Can't build there: Blocked: pick open ground");
+    }
+    // the refusal of a placement click shows over the waiting placement prompt it answers, for its time
+    const s2 = new HintSlot();
+    expect(s2.pick(0, { command: "R / wheel: turn, Esc: drop" })?.tier).toBe("command");
+    s2.post("answer", "Can't build there: Someone is standing there", 100);
+    for (let t = 200; t < 100 + HOLD_MS.answer; t += 1000) { sight(s2, t, 0); expect(s2.pick(t, { command: "R / wheel: turn, Esc: drop" })?.text).toMatch(/Someone is standing there/); }
+    expect(s2.pick(100 + HOLD_MS.answer + 1, { command: "R / wheel: turn, Esc: drop" })?.tier).toBe("command"); // then the prompt is back
+    // only a new command prompt takes the slot from it
+    s2.post("answer", "Can't build there: Blocked: pick open ground", 10000);
+    expect(s2.pick(10100, { command: CMD_TARGET.gather })?.text).toBe(CMD_TARGET.gather);
+  });
+  it("the same creature seen again updates the line in place: no re-post, no new timer, never '0 s ago'", () => {
+    const s = new HintSlot();
+    expect(sight(s, 0, 3)).toBe(true);
+    const first = s.line("knowledge", 0)!;
+    for (let t = 1000; t < HOLD_MS.knowledge; t += 1000) expect(sight(s, t, 0, "east of the village")).toBe(false);
+    const now = s.line("knowledge", HOLD_MS.knowledge - 1)!;
+    expect(now.at).toBe(first.at); // the same timer
+    expect(now.text).toBe("Edda saw a creature east of the village, just now"); // refreshed in place
+    expect(now.text).not.toMatch(/\b0 s ago/);
+    expect(s.line("knowledge", HOLD_MS.knowledge + 1)).toBeNull(); // it ages out on its first timer
+    expect(sight(s, HOLD_MS.knowledge + 2000, 0)).toBe(false); // and isn't posted again within REPOST_MS
+    expect(reportKey({ u: 41, kind: 3 })).toBe(reportKey({ u: 41, kind: 3 }));
+    expect(reportKey({ u: 41 })).not.toBe(reportKey({ u: 42 }));
   });
 });

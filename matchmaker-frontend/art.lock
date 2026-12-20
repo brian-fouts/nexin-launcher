@@ -27,12 +27,12 @@
 #   a1a1dd9ba3154720cdf186dbd1559738d2efc49cfdce3b4c24746cf74a76c0b1  characters/bones.glb
 #   7ddbe72fcd76b532979896909eaeaf0615a928f023166918089e1c3a643e2877  characters/centaur.glb
 #   7b707b5f295c3c910e8b55b2ff0ec8b1d029e45a9424d203522ef74f03c7c78d  characters/fae.glb
-#   43e77650e268d8300eebaa1feea83dc819163cd70ae074c84ff29a8c9886f7b2  characters/fang-hero.glb
-#   08ed75fb70fa33e476c4e77f1d7c803f2f130d29362ef10700f273b0d0086e7b  characters/fang-soldier.glb
+#   e28d134206951a5fd9419326dbb2bf103ba457264a14c0f7f6f7840379ecc213  characters/fang-hero.glb
+#   f6cbeac13052127ba840f72966f6a965ab7669e295176db7aff73c65ffd3ce4d  characters/fang-soldier.glb
 #   f93a85da06bdbf4dd627b7f3d447094092b8f0d8464be9b8196477881e863c89  characters/fang-vampire-s3.glb
-#   37ad190448d19ebf7413c217070cae8a6201986abc2ab8b43190921e45e60b25  characters/fang-vampire.glb
-#   2097102f545eae82dfa87a49013c04f4b79e70756821cfd65bcd7b91c7ae03b1  characters/fang-worker-girl.glb
-#   d732db617cd142df7c8b625b1b4417972d1c9f72cd7a7300d2f0811bdc48e397  characters/fang-worker.glb
+#   0fbc60e0f7324ac3ea0d8d54748e2f7269291bab6ba287151fd7892d3400d84d  characters/fang-vampire.glb
+#   25d9fd14e831adee095b873ea4a7ba7d7dc0c63550e62a4b01632efc0b3dcfc0  characters/fang-worker-girl.glb
+#   72002dac7895d28b50413ec87fe81f82d6af4323d45b2418551794615b40bc85  characters/fang-worker.glb
 #   66822bc38b2c55b7c8b06b08d593e3d78ec19e2711579c010d38255161dcf1fd  characters/fire-dragon.glb
 #   1dec2f7cdb07ce7afcbb013f4e9cfd034aad9bcae0f8cb668a8b53f9b07197a5  characters/flesh-golem.glb
 #   88f78467f2d12e8c554f1872890d6915bb3d98a25b859a5f246de92b419779a4  characters/frost-giant.glb
@@ -40,12 +40,12 @@
 #   91fb63d8112e0fd30baba745b1c3a9b1b09b1bd1b3c194e02df6c14858c7ce48  characters/game/bones.glb
 #   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
 #   7c268ded4034d2e27d76037062b3a20d4dbf7de45084471c2fb1889730e77b65  characters/game/fae.glb
-#   be91697687e68b921c9c8ac8457a79e59b2ba3c36b7a3d66f5732ad9a1fd45a4  characters/game/fang-hero.glb
-#   5e1053dd7121322a993bafedd06b00f0752d4a0b4302e510d298f47592dee264  characters/game/fang-soldier.glb
+#   8c0796fb8f1c16e7d7cec96bfb8c7003d009b233284c6c5300594e719926de10  characters/game/fang-hero.glb
+#   24ea319e004bb6c0729310155c21db782ecf570f82bcf3a50e67a76c015fcd31  characters/game/fang-soldier.glb
 #   5cce8a2b029603265d3291283bd13ebf0b35e9d44fc45559d1e2ce2c9860252a  characters/game/fang-vampire-s3.glb
-#   8e800ff7887bf60704f68239a1d6f1c6dd9b18eda1a52c71c2ed09b594a88de6  characters/game/fang-vampire.glb
-#   c622f2e9d03482e1f3c3f0382e8979bd6c2cc82edf6eade1b66ebbd4d19b4ecf  characters/game/fang-worker-girl.glb
-#   473aaada937fa463ff19ca467c2c06e94d629668bfc0dc76a5c3eceb36cb29ee  characters/game/fang-worker.glb
+#   6f8a5025638586e6a8a051a22a1c9d543525712081eaf4404c98024b521d0682  characters/game/fang-vampire.glb
+#   f10862d4d9fee3852f698c27151dec28f5ee789d3f5c306a987ce13f9f243900  characters/game/fang-worker-girl.glb
+#   8800b8b532b226b93782a1497caf01d01f3a9f26d6e8a2047252823deeefed94  characters/game/fang-worker.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   49665089c4dc402516638c269ca2181cee024ed950551b46f042fc475f024907  characters/game/flesh-golem.glb
 #   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
@@ -62,8 +62,8 @@
 #   db98f10e172d612b91168b32c1ed46ea79460db42773688aa723bf3918ebe0f5  characters/game/nightshade.glb
 #   be57139508c06724c1cc37b1c3804cf8dcf0a79738901161ec9327d0774c4f84  characters/game/ninja.glb
 #   30b5d48096ae7d662b4fb57bc160dc8a6b582647ade75ae56027cea9d09f459a  characters/game/pirate.glb
-#   415a1be3773841dbbb4bcc1dd1045e8dca5268b2392054c03121fa231f8cf103  characters/game/red-deer-hind.glb
-#   6aa83b89973d3036391ab456c0490763c494ede988816dcdf70263e09038a796  characters/game/red-deer.glb
+#   138c842b1d0be7eef4305cef34628001addf8aca12052166ad227e96f5788cd1  characters/game/red-deer-hind.glb
+#   d284c7e5fb1c34657b33819acda4767fbbcf0db67bb139fef5a0655935393621  characters/game/red-deer.glb
 #   89c89e6b01a82be01c221bab7b9ccdb3376ff07583d4de9c9c9a9d8509e2e8ea  characters/game/scarecrow.glb
 #   4b9ed2360a3aadfa52a60e18b16c33e08078d66ea4380a3ffc601966a6d525a5  characters/game/skeleton.glb
 #   05519c93b96f2827d3aae99bb53da01f7258d4bc2c21f2e02c8dfd2a33f93eb6  characters/game/swordsman.glb
@@ -89,8 +89,8 @@
 #   356fc788bcd9700c7ada551b5d347f964051a8f28625c04f8b176a5d89fda7f2  characters/nightshade.glb
 #   cdfe2efd840c952d7c5f45bc4d1f53e5c1cfe1fc3965e2542f4e2155b97dd037  characters/ninja.glb
 #   de6f2f16cb282d4d0fca9070df084afeb465e4cce35c5a3d0e490d2c8795ffcd  characters/pirate.glb
-#   23ab9b10da987d6119c6ec96875891f5609b020b4d32481ae645e2f9b2761135  characters/red-deer-hind.glb
-#   5cc6c48f7f7fa637c154dfebb593fb3b18e71a1ea379ba6ca2d8869559f2ed84  characters/red-deer.glb
+#   fd82469d2128bc28406c8b4975ca94e55690090b6760740f82028c4cd8b4d385  characters/red-deer-hind.glb
+#   371340f816d87eedff05dcbda187961ee535bb0eec13005adbc3f9f935abb6dd  characters/red-deer.glb
 #   a06a32d5bde112b1da0572b8da75308a9a267cbb018c2dfa90c209ebdf97a191  characters/scarecrow.glb
 #   5e4998f114e731b927efc9b19f0993ebc103a1572f873e616124832a20b986bb  characters/skeleton.glb
 #   32b7e16390ace5c00134f4e8afbc6c61ad960c044d3ffb34246b36fc0e64050d  characters/swordsman.glb
@@ -107,4 +107,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:4dc571aea07f9b4129ca69fbc4c7b9687a562d7750499377aa73886a1bf5941e
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:1c484a62d985091f23f4df4ba51f9945379e106ab37dfaddf033c123d00cc8e4

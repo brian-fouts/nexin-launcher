@@ -5366,6 +5366,47 @@ push them straight out, so I left them for your call.
 - The leading edge is in the swing plane: edge first, never the flat.
 - The longer haft must not move the contact frame (FB15). If it does, CA6 applies.
 
+**Built (step 9, artist, 2026-12-19; branch work/fb-soldier-axe, not deployed).** Edits v51's own two files (body,
+skin, deltoid helpers and every non-axe clip byte-identical in value: checked channel by channel).
+- **Axe, made in code, 240 tris, one material/primitive (the soldier's atlas).** Haft 1.15 m, oval 3.2 x 3.8 cm, dark
+  ash with grain, leather wraps at both hands, iron knob and 16 cm langets. Two mirrored crescent bits: edge 0.52 m
+  along the haft, 0.57 m edge to edge, 1.5 cm thick at the neck tapering to the bevel and the edge, separate bevel
+  facets; a socket sleeve and a 7 cm top spike, no beard. The prop_axe bone now sits in the right fist (origin = fist
+  centre, +Y up the haft, +Z the front bit).
+- **Material (departs from §14's metalness ~0.8 and its dark iron, AD fix round 1):** a face turned from the sun gets
+  only the hemisphere light, which three.js applies to the diffuse part alone, so dark or metallic iron went flat black
+  in side views (a matte white axe reads only mid-grey there), so the iron is painted light. Now: head iron albedo ~(192-204, 194-206, 199-211) with
+  darker pitting near the socket, roughness 0.55, metalness 0.3; a bright ground edge band ~2 cm on each bit, albedo
+  ~(242-252), roughness 0.35, metalness 0.3; wood (96, 65, 42) roughness 0.75 metal 0; leather (72, 47, 31) roughness
+  0.8; langets and knob iron (150, 151, 156) roughness 0.55 metal 0.3. Painted into the atlas's free corner (u 0.55-0.97,
+  v 0.56-0.84); the normal map is flat under it (it held other normals).
+- **Grip and motion:** two-bone IK per frame from the clip's own arms (deltoid = halfway, as v51). idle_axe, the
+  new walk_axe (from walk_melee, so the sword keeps walk_melee), run_axe: port arms, head by the left shoulder, edges
+  front/back; the axe follows the chest's position and a damped share of its turn (25%, run 10%) with a 0.03 s lag
+  (run 0.015 s): 2.7-3.0 cm bounce against the chest. attack_axe: v51's swing path with the head shifted 0.2 m back up
+  the haft so both hands reach it; the left hand slides up to just above the right for the swing and back; the axe
+  rolls about its haft from 0.6 to 1.55 s so a bit leads (edge-on 0.88-1.00 at every frame over 5 m/s).
+- **Measured (full / game):** fists 0.0-0.4 cm off the haft every frame; axe head >= 30 cm from his head in the carry,
+  10.6 cm at the wind-up; >= 7.2 cm from his legs, >= 24 cm from his torso, >= 4.8 cm above the floor. Contact
+  1.23 s (unchanged: fangLogic's axe timing untouched). Shoulders gate passes with the existing excuses.
+- **Tris before -> after (game LOD):** body 3,309 -> 3,309; axe 184 -> 240; quiver 140 -> 84 (meshopt, game LOD only:
+  it pays for the axe); bow 130, string 6, arrow 30, pike 80, sword 64, scabbard 56 unchanged; total 3,999 -> 3,999.
+  Full: axe 184 -> 240, total 14,687 -> 14,743. File: game 943,620 -> 929,404 B (<= 932,112: joints as bytes, weights
+  as 16-bit, idle_axe keyed at 6/s, duplicate accessors merged), full 2,080,136 -> 1,534,048 B; 30 keys/s.
+- **Gates (scripts/art-pose.mjs, fang-soldier):** propGrip (both fists <= 2 cm off the haft, every frame of the four
+  axe clips), propClear (head >= 15 cm carry / 5 cm chop; torso, legs, floor >= 2 cm), propTravel on attack_axe
+  (contact 1.2-1.6 s). Fixtures: pose-axe-pass / pose-axe-one-hand (the v51 grip) / pose-axe-late, and
+  scripts/tests/test_art_axe.mjs (skinned: pass, v51 grip, head 14 cm, on the floor). v51's files fail the new gate.
+- Credits: none (made in code). Menagerie fang-soldier-axe review: "double-bladed battle axe", "holds it the right way".
+- **Fix round 1 (AD 2026-12-20, the chop flipped the axe for a frame at 0.53 s):** the right wrist was folded back
+  150-174 deg through the chop (the grip took v51's bit, the hand then twisted against the forearm), and the IK's
+  twist split wrapped at 180 deg (forearm 178 deg in one key at 0.567 s). Now: the chop leads with the other bit (the
+  axe is symmetric; the right wrist stays <= 96 deg, the carries 45-75), the elbow goes where the wrist bends least
+  (pulled toward the planned pole and last frame's elbow), the elbow's side turns about the shoulder-hand line at an
+  even rate, and the twist is unwrapped frame to frame. Every axe-clip joint now turns <= 25 deg a key (was 178).
+  New gate keyStep (scripts/art-pose.mjs): every soldier clip, every joint <= 30 deg between keys (v51's bow 34 and
+  sword 36 excused, the re-nocked arrow skipped); tests in scripts/tests/test_art_axe.mjs. Contact still 1.23 s.
+
 ### 12.5 Review plan (steps 4, 6, 8, 10; each reviewed in motion before its own deploy)
 
 Cost up front: each review is 3 views (side, front, game camera at 8 headings) x the clips listed. The held and drag
@@ -6009,6 +6050,192 @@ Done means:
 - For step 10: at night under the canopy the hero is near black on near-black ground (forest-night). The cut works.
   Moonlight on the floor is step 10's job.
 
+## 15. Villagers grip their tools (owner feedback 2026-12-19-b, plan step 15; art-director brief 2026-12-20)
+
+**Owner, word for word** (all on the live `fang-worker`, Menagerie):
+- Butcher: "the axe is backwards"; "the hand is wrapped the wrong way"; "same feedback as building. the offhand
+  needs to be holding the work".
+- Mine stone: "the right hand isn't gripping the pick. its on the wrist".
+- Build: "building can be 1 handed but the offhand needs to be facing down like it is holding the work".
+
+**What the live man does today** (my recording, live Menagerie, side + game camera, 15 fps,
+2026-12-20; same clips on the girl, who shares the set):
+- **Butcher** (bent 80° at the hips): a long one-handed chop that lands about 1.2 m ahead at shin height, the arm
+  at full stretch. The axe head's bit points **up/back** at the bottom of the stroke (the poll leads), and the haft
+  runs out of the fist on the thumb side toward the body, so the fist is wrapped the wrong way round it. The off
+  hand hangs in front of the knee, **palm up**, under the tool hand, touching nothing.
+- **Mine stone** (upright, two-handed overhead pick): at the top of the wind-up (t ~4.9 s) the left hand is on the
+  haft above the head and the **right hand sits at the left wrist / under the chin**, not on the haft. At the
+  strike the point lands in the ground about 1.3 m ahead.
+- **Build** (bent at the hips): a one-handed mallet tapping about 1 m ahead at knee height; the off hand hangs
+  **palm up** in front of the knee, under the mallet hand.
+- Legs, boots and body volume are F11's and are fine: this step does not touch them.
+
+### Scope
+
+- Bodies: `fang-worker` (man, F11 body) and `fang-worker-girl` (owner-approved 2026-12-20). Both, same rules,
+  scaled to each. If a recast of either appears, it gets the same keys and gates.
+- Clips: `butcher`, `mine`, `build` only. Every other clip stays bit-identical (`chop`, `attack`, carries, idle,
+  gaits, hit, die, fill, pick, the drag victim). `fang-soldier*` and `fang-vampire*` are not touched (another session
+  owns them).
+- G15: pose and prop-bone keys only. No new bones, meshes, materials or textures; tris and texture memory within
+  ±2 %. If a clip's current Mixamo source cannot reach the contact point without breaking F11's leg gates, a
+  different Mixamo source clip may replace it (e.g. a kneel-and-chop or kneeling hammering clip): Mixamo only,
+  never in git, recorded in `art-sources.json`.
+
+### Contact points (per job; in the body's root frame, facing +Z; numbers for the man, girl scaled by 1.64/1.72)
+
+| Job | The work | Contact (tool's striking point at the hit frame) | Off hand |
+|---|---|---|---|
+| butcher | a kill lying on the ground in front of him (deer/boar body, top of the carcass ~0.20-0.35 m high) | 0.55-0.75 m ahead, 0.15-0.35 m up, within 0.15 m of the centre line | palm-down on the carcass, 0.15-0.30 m to the left of and 0.05-0.20 m behind the blade's landing point, 0.15-0.35 m up, still (moves <= 3 cm) through the stroke |
+| build | a wall/building site: a plank or post at site height | 0.50-0.70 m ahead, **0.45-0.75 m up** (bent over or on one knee), the mallet face square to the work | palm-down on the work, 0.15-0.30 m left of the strike, same height ±5 cm, still (<= 3 cm) through the stroke |
+| mine | the rock face of a stone node | 0.90-1.20 m ahead, 0.30-0.80 m up (the point goes into a face, not into flat ground at the feet) | both hands on the haft (no off hand) |
+
+The game-dev may use these to stand the worker at the kill / site / rock as `chopStand` does for trees; if no
+stand exists for a job, the clip still reads right on its own in the Menagerie (the hand pressing an unseen
+carcass/plank at the right height, as a mime would).
+
+### Look and motion
+
+**Butcher (one-handed hand axe / cleaver, as today).** Bent at the hips or down on one knee over the kill (F11
+leg rules hold; kneeling is welcome: a real butcher kneels at a carcass). Short, controlled chops from about
+shoulder height down to the carcass, not a full-arm swing to the far ground:
+- Right hand closes round the haft near its butt: fingers wrap the haft and the haft leaves the fist **toward the
+  head of the axe on the thumb side and the butt on the little-finger side** (the "hammer grip"); no haft passes
+  through the back of the hand or the wrist.
+- The **bit faces the work**: at contact the edge points down into the carcass (edge normal within 30° of straight
+  down / toward the contact point), the poll up. Through the whole stroke the bit leads the swing, never the poll.
+- Left hand palm-down on the carcass at the contact table spot, fingers spread a little, wrist low; it stays there
+  through every stroke (the "holding the work" read). It may shift a few cm between strokes, never lift to the
+  chest or hang.
+- Head looks at the work; shoulders follow the chop (secondary motion: the torso dips into each blow, the off
+  shoulder carries a little of it).
+
+**Build (one-handed mallet, as today).** Bent over the site or on one knee:
+- Right hand: the same hammer grip on the mallet haft; the striking face square to the work at contact.
+- Left hand palm-down on the plank/post at the table spot, holding it; still through the taps.
+- Short taps from about head height down, wrist and elbow working, not a full-arm swing.
+
+**Mine stone (two-handed pick, as today, upright, feet about shoulder width).**
+- Both hands close on the haft every frame: left (lead) hand near the head at the top of the wind-up, right hand
+  on the haft below it (>= 8 cm apart on the haft at the top, never hand on wrist), the lead hand sliding down to
+  the right at the strike (F10 G8 as written).
+- Haft and hands stay in front of the face/shoulder (F10 G6/G7; F11 L8: hands >= 2 cm off the head mesh).
+- The point goes into the rock face at the contact table height, point first (pick point leads, not the flat).
+
+**Everything else** as F10/F11: no limb through body or head, no loop-seam pop, planted feet do not slide,
+blends into and out of Stand still clean. Palette, materials, lighting unchanged. Credits unchanged (no new
+source unless a Mixamo clip is swapped: then add it to `art-sources.json`).
+
+### Measured gates (numbers gate the PASS; the recordings confirm: F10 rule)
+
+Measured as F10/F11 measure (the exported GLB the page loads, three.js skinning, ground snap, every 30 fps frame,
+loop wrap, blends into and out of Stand still from the end and from every 1/15 s point). Per body and clip, worst
+value and its frame. Each gate also gets a vitest in `fangWeapons.test.ts` / `fangChop.test.ts` (plan step 15),
+checked on fixed sampled frames (not per frame in the game: CTO G15).
+
+| Gate | Clips | Pass |
+|---|---|---|
+| GR1 hand on haft | all three | each gripping hand's palm centre within 2 cm of the haft axis and between butt and head, every frame |
+| GR2 wrap direction | all three | the vector from the palm to the tool head points from the hand's little-finger side to its thumb side (dot with the hand's thumb axis >= +0.5) every frame; today's butcher must fail |
+| GR3 two separate hands | `mine` | both hands on the haft (GR1), palm centres >= 8 cm apart along the haft every frame from wind-up to recover; no hand within 4 cm of the other's wrist; today's mine must fail |
+| GR4 edge faces the work | `butcher` (bit), `build` (mallet face), `mine` (point) | at contact the edge/face/point direction is within 30° of the direction to the contact point; the bit leads the swing in every frame of the downstroke (never the poll); today's butcher must fail |
+| GR5 contact | all three | striking point at the hit frame inside the contact table box for that job and body |
+| GR6 off hand holds the work | `butcher`, `build` | off-hand palm normal points down (world y <= -0.7) and the palm centre is inside the table box, every frame of the loop; it moves <= 3 cm across the loop; today's butcher and build must fail |
+| F10 G6-G8, G10; F11 L1-L9 | all three | as written (legs, feet, limbs clear, tool present); unchanged clips bit-identical |
+| Budget | both GLBs | tris and texture memory within ±2 % (G15), no new bones/meshes/materials, <= 30 keys/s, art-check and art-budget pass |
+
+If a gate passes today's file where this table says it must fail, fix the gate before the clip.
+
+### Recordings (artist sends them with the gate table; I record my own for the review)
+
+Local build (`--base http://localhost:4173`, muted, via `scripts/harness.sh`):
+`art-motion.py fang-worker <out> --views side,front,game --only "Butcher,Mine stone,Build"` and the same for
+`fang-worker-girl`, plus `--views game --headings 8` for the three clips on both bodies. Single frames at each
+contact and at the top of each wind-up, close (hands filling the frame), for the owner's notes.
+
+### Menagerie
+
+- `fang-worker`: review flags stay until the owner OKs; add "butcher: axe edge faces the work, off hand holds the
+  carcass", "mine stone: both hands on the pick haft", "build: off hand holds the work, palm down".
+- `fang-worker-girl` (owner OK 2026-12-20): re-flagged for these three clips only, with the same three plain notes.
+
+### What stays temporary
+
+Nothing new. There is no carcass, plank or rock in the Menagerie for the hands to rest on (G15: no new meshes);
+the clip mimes it at the table spot. A prop to work on in the Menagerie is a later wish, not this step.
+
+### Done means (art-director: gate table + side/front/game recordings of both bodies; then the owner live)
+
+1. GR1-GR6 PASS on both shipped GLBs; each "today must fail" fixture fails; F10/F11 gates still pass; budgets hold.
+2. Butcher, every heading: the edge of the axe chops down into the spot in front of his knees, bit first; the
+   fingers wrap the haft the right way (no haft out of the back of the fist); the off hand rests palm-down on the
+   carcass spot and stays there. A player reads "he is cutting up a carcass", not "he chops the air".
+3. Build, every heading: one-handed mallet taps square onto the work at site height; the off hand palm-down
+   holding the work, still.
+4. Mine stone, every heading: both hands close on the pick haft, every frame; the right hand is never on the left
+   wrist; the point goes into a rock face ahead at knee-to-waist height.
+5. Both bodies the same way (girl scaled), no body/head clipping, no loop-seam pop, no foot slide, clean blends
+   into and out of Stand still.
+6. Nothing else changed: other clips bit-identical; soldier and vampire files untouched.
+7. Verdict at best `RESULT: PASS (pending owner motion check)`; the owner checks the three clips live in the
+   Menagerie.
+
+### Step 15 result (artist, 2026-12-20; branch work/fb-grips, stage `art-work/fang/workers/F15/stage-*`)
+
+Pose and attachment keys only (tools `art-work/fang/workers/F15/src/`: `clips_grip.py` builds the three clips per
+body by IK on the F11 rig, `grgate.py` measures GR1-GR6 and writes the vitest fixtures). Every other clip is
+bit-identical (keys compared per channel); meshes, skins, joints and images untouched.
+
+- **Butcher:** both bodies kneel at the carcass spot and chop twice per loop (0.47 s, 1.37 s) with the owner's
+  full-size axe (round 2: no scaling), choked up (man 41 cm, girl 40 cm from the butt) with the haft swung out
+  35 degrees to his right so the butt clears the body (>= 16 cm); bit down and leading, hammer grip, thumb toward the head. Off hand flat, palm down on the carcass spot beside the cut, still (moves <= 2.3 cm).
+  The man kneels on both knees (new lower body by IK); the girl keeps her owner-approved fill crouch.
+- **Build:** one-handed mallet, two taps per loop, swung right of the head; the off hand palm down on the work.
+  The girl sits up out of her crouch (torso keyed upright) so the strike stays below her chest.
+- **Mine stone:** both fists on the pick haft every frame; left at the butt, right slides from half the haft at
+  the top to 15 cm above the left at contact; the pick is cocked over the right shoulder and the point goes in
+  first ahead at knee-to-waist height. The girl's hips dip and her torso follows the strike.
+- Girl hands: her clips had no closed fist, so both hands get one built from rest (fingers 60-85 degrees per joint).
+
+| Gate | man butcher | man build | man mine | girl butcher | girl build | girl mine |
+|---|---|---|---|---|---|---|
+| GR1-GR6 | PASS | PASS | PASS | PASS | PASS | PASS |
+| GR5 contact (z, y) m | 0.62, 0.27 | 0.60, 0.70 | 1.00, 0.50 | 0.64, 0.22 | 0.64, 0.46 | 0.96, 0.48 |
+| L8 head / torso cm | 20 / 4.5 | 20 / 5.8 | 6.6 / 3.2 | 7.5 / -9.8 * | 8.5 / -7.2 * | 13.5 / -6.3 * |
+| L6 spine curve | 23 deg | 15 deg | 17 deg | 91 deg ** | 73 deg ** | 14 deg |
+| G8 (mine) | | | d 1.5 cm, top 0.51, contact 0.21/0.07/12 cm, mono | | | d 0.3 cm, top 0.50, 0.20/0.07/11 cm, mono |
+| L9 grip cm | 0.7 | 0.5 | 1.4 | 1.0 | 0.9 | 0.2 |
+| L5 low (blend) cm | -13.7 *** | -2.1 | -0.6 | -9.2 | -9.2 | -1.2 |
+
+\* only in the 0.15 s blend in from Stand still (the clip frames clear); before step 15 her three clips were
+-5.8 in every frame. \** her fill crouch (owner OK; 100 deg in `fill`). \*** the man's toes dip in the blend from
+standing into the kneel. Fail fixtures: the files before step 15 fail GR2/GR4/GR6 (man butcher), GR6 (both builds),
+GR3 (man mine) and GR1/GR3 (girl mine), as the brief requires.
+
+Budget: tris, joints and textures unchanged. Game LODs: man 598,048 B (was 603,572), girl 658,752 B (was 610,552:
+her three clips were one shared copy of chop; now each has its own keys). The girl's game file gets the CA5 1.5x
+ceiling like the vampire's AS5 keys (art-check GAME_OVER, art-budget): CTO to confirm.
+
+### Step 15 round 2 (artist, 2026-12-20; art-director FAIL on mine, butcher axe size)
+
+- **Mine, both bodies:** no dead hold at the top. The pick keeps rising to its peak at 1.70 s and the torso leans back
+  through it (a breath), so the downswing starts from motion: 0.12 -> 0.55 s, five frames at 15 fps, the man's hip
+  bend time-warped onto it. Impact rebounds: the pick and both fists lift straight after contact (+10, +22 deg by
+  0.68 s) instead of holding. Longest stretch with the pick head under 0.25 m/s: 0.10 s (round 1: man 0.33 s, girl 0.53 s).
+- **Man mine:** at contact the right fist sits 14 cm up the haft from the left fist (round 1: 8.5 cm), on its own,
+  nothing across the left wrist. This puts the G8 hand gap above its 12 cm limit on purpose (art-director item 3).
+- **Girl mine:** contact at hip height with long arms (no hands pressed at the chest); her fists are tighter
+  (fingers 75-95 degrees per joint, thumb wrapped) through the whole stroke.
+- **GR3 tightened** so the round-1 picture would fail: hands >= 13 cm x k apart along the haft, fist to the other
+  wrist >= 6 cm x k, and no finger joint within 5 cm x k of the other wrist. The round-1 man (8.5 cm apart, fingers
+  4.3 cm from the left wrist) is a fail fixture in `fangGrip.test.ts`, plus a no-freeze test (<= 0.2 s).
+- Gates: GR1-GR6 pass on all six clips. Mine L8 head/torso cm: man 6.1 / 3.1, girl 11.3 / -6.1 * (blend only);
+  G8 d 1.5 / 0.2 cm, top lead 0.55 / 0.54, mono. Butcher L8: man 23.7 / 4.2, girl 7.5 / -5.5 *; axe head >= 18 cm
+  from the head.
+- Budget: game files man 599,480 B, girl 659,556 B. The girl's cap is now just above her file (680,000 B in
+  art-check GAME_OVER and art-budget), not 1.5x.
+
 ## 15. Ruling: black storehouse roof (live check, tag 6a8446239934, 2026-12-20): FAIL, fix by the game-dev
 
 What the live shots show:
@@ -6324,3 +6551,116 @@ Judged from the dev's day and night walk-ins and stills (final-pair, diag3).
   mouth. Re-check at 18 m when that camera lands. If the fleck looks like a spotlight (hard edge, brighter than the
   floor patches), soften it before merging.
 - Outcome (2026-12-20): sun patch dropped: would break SH7 (looks shaded == is shaded); ridge merged at +25%.
+
+## 23. Ruling: 18 m camera (section 17 step A; main dc92178f, 2026-12-20): PASS; caves and own unit re-checked at 18 m: PASS
+
+Filmed locally from main at 18 m: the hero walking into and out of the Hollow, Crypt and Deep Wood den, day and
+night, and the own vampire walking into and turning under the Hollow. Also judged: the dev's measurements, the 4
+corner shots (day and night) and the village shots.
+
+Step A "Done means":
+1. Measured height: PASS. Hero 45.3 px, worker 43.1, girl 40.9, vampire 49.7, all in or next to the 43-46 px band.
+2. Same pitch: PASS. Shots look like today's, only closer. The storehouse and torches keep their proportions.
+3. No world edge: PASS. At all 4 corners, day and night, the frame is filled with forest; no edge, black or void.
+4. Cuts with no pops: PASS. The canopy, rock and nest cuts clear the unit, with no blinking in any walk-in.
+- Night threats: the village night shot shows the lit ring, the torches and the storehouse, with room to spare. Off
+  screen, the 25 m sight is the game-designer's ruling and the edge plaques cover it. Nothing from me.
+- HUD: unchanged, and nothing is drawn over the play view.
+
+Caves at 18 m:
+- Hollow floor: PASS. It reads as stone, day and night, with the ragged edge into the dirt.
+- Crypt: PASS. Floor, walls and hero read; the roof returns cleanly.
+- Deep Wood: PASS inside (an earth bank with roots).
+  - From outside by day it is still a dark arch. That is accepted: the sun patch from section 22 was dropped because
+    it would break "looks shaded == is shaded" (SH7).
+  - No further work on this den unless the owner asks.
+- Own vampire under the Hollow boulder: PASS, in full view day and night.
+
+Own unit in forest shade (open, for step C): in the daytime corner shots under heavy canopy, the hero reads only by
+his red sash. His body is a dark smudge on dark ground. Step C's crimson shoulder cape is the planned fix. When the
+cloak lands, re-check these corner shots. If he is still a speck, raise the own-unit floor step from 0.05 to 0.08
+(still lighting only, nothing past the mesh).
+
+## 20. Ruling: roof fix, hearth torch, night floor, noon gloom (section 15 + audit item 7; work/fang-night-step10 259f59b5, 2026-12-20): FAIL, fix by the game-dev
+
+Judged from the bench renders in `art-work/fang/night-r1/` (game camera, one heading).
+- **No texture loaded in any render.** Roof, planks, ground and trees are all flat stand-in colour in all seven shots,
+  noon included (1:48 into the day). Either the bench shoots before the files arrive or the swap to the real file
+  doesn't reach the GPU. Section 15's Done means 1, 2 and 4 can't be judged until a render shows bark on the roof and
+  grass on the ground. Check the swap in a real browser (live-like build), not only in the unit test.
+- **Hard seam on the roof at night.** In night-storehouse and night-village the right part of the roof is a
+  straight-edged brighter block (0.35 vs 0.23 luma) with a vertical edge. The pool on the ground is soft; on the roof
+  it must be soft too. Likely the porch roof piece or a per-mesh height in the fade. No hard edges in a light pool.
+- Hearth torch (audit 7, night half): PASS. The village centre is the brightest spot (0.58, warm, saturation 0.48);
+  the dark diamond is gone. Pools still show their outer rims, which is fine.
+- Roof in the night pool: 0.16-0.17, warm. Passes 15's ">= 0.15", but beside ground at 0.45-0.58 it is a dark mauve
+  slab. Next step: inside a pool the roof should reach >= 0.35x the ground beside it.
+- **Call 1, moonlit forest floor: the floor wins.** 1.4 says never < 0.04 over a whole screen region; night-forest
+  averages 0.029 and shows no floor, path or prop, only branches. Keep 4b's limit of 0.55 for open ground. Don't raise
+  the sky fill everywhere. Give the ground under canopy its own shade floor (the same idea as `VAMP_FLOOR`), so the
+  forest floor reads 0.06. If the 4b ratio still goes over 0.55 after that, the limit becomes 0.60. Re-shoot
+  night-forest from the game camera on open forest ground at 4 headings. The current shot is a wall of leafless
+  branches, with no floor in view.
+- **Call 2, noon gloom: the shade stays, the light lifts.** Noon: lit meadow 0.35, tree shade 0.11-0.12 (ratio 3.0,
+  inside 1.4a). The shade slabs are gameplay and stay. The gloom comes from a dim, olive lit side: the meadow's
+  saturation is 0.40, over the 0.30 cap in 1.3. Target at noon: lit meadow 0.42-0.50, saturation <= 0.30, shade
+  >= 0.13, ratio 2.2-3.2. Raise the sun and the sky fill together, so the shade lifts with the lit side. Judge
+  again with textures loaded: the flat stand-in makes the meadow look duller than it is.
+- Noon roof vs planks: the roof (0.28-0.34) reads paler than the walls (0.20-0.24). Judge again once textured. If the
+  roof still reads paler, drop `ROOF_LIFT` to about 2.9 (albedo about 0.078). Dusk keeps its 0.40x by a wide margin.
+  The night pool floor for roofs then becomes 0.13, still warm.
+
+**Built, 15 (game-dev, 2026-12-20, branch `work/fang-night-step10`).**
+- Fix 1: `TexCache.get` hands out a texture whose image is a 1x1 texel of the file's mean colour (`TEX_MEAN`,
+  sRGB byte means from `scripts/fang-tex-means.py`; oak bark #433c36, pine bark #4c4137, planks #5c5348), flat #8080ff
+  for normal maps, transparent for cut-out cards. The material's `map` is set from the first frame, so its shader never
+  recompiles; when the file lands the same Texture object gets a new `Source` (three re-creates the GPU texture at
+  full size). A file that fails keeps its stand-in. `scripts/fang-tex-means.py --check` re-measures the table.
+- Fix 2: `ROOF_LIFT` 2.4 -> 3.35: the roof's mean albedo 0.065 -> 0.090 linear with the #c9c0b4 tint and the fleck
+  squeeze kept. 0.090 is the band's bottom because the planks' own mean is 0.091: the roof can be in the band or
+  darker than the planks, not much of both (the art director's call if it reads too close by day). Storehouse,
+  watchtower and bell share the material.
+- Fix 3: `buildingPools` chains the ground's `addPools` onto every building material except the flame, batched
+  (`batchingMatrix`), the pool light x mix(1, 0.5, smoothstep(2.6, 3.78, model y)): walls and doors full, half at the
+  storehouse ridge and above. Uniforms are the ground's; no light, draw call, glow, rim or outline added.
+- Tests: `src/art/fangBuildingLight.test.ts`; `fangNightFloor.test.ts` roof lift.
+
+**Built, 20 (game-dev, 2026-12-20, branch `work/fang-night-step10`).** Renders in `art-work/fang/night-r2/` (every
+scene at hero headings 0/90/180/270; the bench has no hero model, so the four frames per scene match) and the load
+film in `art-work/fang/night-r2/load-film/`.
+- Textures: the stand-in's GPU texture was never replaced (three keeps a texture's GPU copy while its cache key holds,
+  so a new `Source` alone did nothing). `TexCache` now disposes the texture before the swap; the bench waits for
+  `TexCache.ready()` (`window.__fangTex`, pending 0) before it shoots. Every r2 render is textured. Film: textures in
+  at 1.1 s locally, 10 frames (the harness managed ~7 fps, not 15).
+- Roof seam: not reproduced in the rebased build. Flat stand-ins and textured, pools and moon shadows toggled, the
+  roof's luma and warmth run smoothly across x 2.0 (where the walls end). The pool on buildings uses the fragment's
+  world xz (batched) and the fade the model height, one slab per slope; a test pins both.
+- Call 1: `SHADE_FLOOR` (ground only, k 0.9 / exposure, moon colour, after the pools, albedo kept). Night forest
+  floor 0.041 -> 0.071 on the path, 0.056 under the edge trees (k 0.8 gave 0.063 / 0.049). Sky fill unchanged; 4b
+  limit stays 0.55.
+- Call 2: noon sun x1.45 (#fffaf4) and sky fill x1.24 (#bccadc, 0.56) together: lit meadow 0.49, saturation 0.28,
+  shade 0.16, ratio 3.0 (sky x1.4 broke 1.4a's morning ratio >= 2.0: 1.83; now 2.05). The screen model stays anchored on the 4b day key (`DAY_4B`), so night and dawn targets
+  are unchanged.
+- Roof: `ROOF_LIFT` 2.9 (albedo ~0.078). Textured noon still reads the roof (0.43) above the walls (0.29): it faces
+  the sun, and the walls face south at 45 degrees. Art director's call whether to go lower.
+
+### 20 round 2 (work/fang-night-step10 a6e2880a, renders night-r2): PASS
+
+- Textures: PASS. Every r2 render is textured: bark on the roof, grass on the meadow, logs on the walls.
+- Load film: PASS at 7 fps. Frame 1 (0.6 s) is the empty page before the scene mounts. From frame 2 (0.96 s) on, the
+  storehouse is textured or a mid-tone, never a black box. Roof luma is 0.41-0.43 in every frame, so there is no jump
+  when the files land.
+- Roof seam: PASS. At night the roof is one warm, textured slab per slope, and the pool fades smoothly across it. Its
+  bark grain reads in the torchlight.
+- Forest floor: PASS. The path reads 0.069 and the ground under the edge trees 0.056, with the texture and fallen
+  wood visible. The 4b limit stays 0.55.
+- Noon: PASS. Meadow 0.48, saturation 0.28, shade 0.16, ratio 3.0. The shade slabs still read as places to hide. The
+  morning ratio of 2.05 at 20 degrees is inside its >= 2.0.
+- Roof by day (ruling): don't go lower. A sky-facing roof at noon reads brighter than a wall facing the camera. Going
+  darker brings back the black roof the owner flagged at dusk. Done means 4 now reads: "at noon the roof reads as
+  weathered grey-brown wood, warm hue, no brighter than 1.25x the walls". Measured: 0.42 vs 0.34 (1.24x), saturation
+  0.24. It reads as silver-weathered wood with dark bark patches, not bleached.
+- Next step (not this branch): at night the tree crowns beside the forest path are pitch black (0.006 over the right
+  third of night-forest). 1.4 says no screen region under 0.04. Give the crown tops a moonlit value (cool, 0.05-0.08)
+  from the moon, not a glow. The bench's heading parameter gives the same frame at every heading, so the
+  heading check waits for the hero model.

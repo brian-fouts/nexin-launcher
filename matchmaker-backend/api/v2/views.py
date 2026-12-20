@@ -15,7 +15,7 @@ from . import control, identity as ident, layouts, tickets
 from .game_settings import SettingsError, resolve, validate_schema
 from .registry import (HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
 from .throttles import (AliasThrottle, CreateSessionThrottle, MySessionsThrottle, SessionInfoThrottle,
-                        TicketIdentityThrottle, TicketThrottle)
+                        SessionsOpenThrottle, TicketIdentityThrottle, TicketThrottle)
 
 DEFAULT_FRONTEND_URL_PATTERN = r"^https://[a-z0-9-]+\.loki-console\.com(/[^\s?#]*)?$"
 
@@ -490,6 +490,57 @@ def session_info(request, session_id):
         resp = Response({"game_id": server.game_id, "game_slug": REGISTRY.game_slugs(now).get(server.game_id),
                          "game_name": server.name, "mode": server.mode,
                          "session": _session_row(session, server, who["identity_id"] if who else None, now)})
+    resp["Cache-Control"] = "no-store"
+    return resp
+
+
+OPEN_SESSIONS_MAX = 20
+
+
+def _joinable_session(x, server, now) -> bool:
+    """A live match someone new may still join: not complete, on a heartbeating server that isn't draining, a free
+    seat, no rematch reservation, and either a drop-in game (not roster-locked) or a fixed-roster game still waiting
+    for players (no lobby lineup: the lobby filled those)."""
+    if x.state == "complete" or server.draining or not REGISTRY._alive(server, now):
+        return False
+    if x.reserved_for and now < x.reserved_until:
+        return False
+    if len(REGISTRY.seats_taken(x, server, now)) >= REGISTRY.seat_cap(x, server):
+        return False
+    if server.roster_locked:
+        return x.state == "waiting" and not x.lineup and not x.roster_locked
+    return True
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+@throttle_classes([SessionsOpenThrottle])
+def open_sessions(request):
+    """The games page's "Join a game" strip (feedback 2fc052ee, docs/tech/feedback-2026-12-19-b.md L4): every game's
+    open lobbies with a free seat and live matches that still take joiners, newest first, at most 20 (no ?limit).
+    Rows are the game page's own (`_session_row` / `lobby_row`, S2) plus game_id, game_name, slug and kind; never
+    servers, URLs, hosts or identity ids. One pass over the in-memory registry. Per-viewer `actions`: never cached."""
+    now = _now()
+    REGISTRY.prune(now)
+    slugs = REGISTRY.game_slugs(now)
+    found = []  # (created_at, kind, object, server)
+    for lb in list(REGISTRY.lobbies.values()):
+        if lb.state == "open" and not lb.full() and lb.game_id in slugs:
+            found.append((lb.created_at, "lobby", lb, None))
+    for x in list(REGISTRY.sessions.values()):
+        server = REGISTRY.servers.get(x.server_id)
+        if server is not None and x.game_id in slugs and _joinable_session(x, server, now):
+            found.append((x.created_at, "live", x, server))
+    found.sort(key=lambda f: -f[0])
+    who = ident.from_request(request)
+    me = who["identity_id"] if who else None
+    rows = []
+    for _, kind, obj, server in found[:OPEN_SESSIONS_MAX]:
+        row = REGISTRY.lobby_row(obj) if kind == "lobby" else _session_row(obj, server, me, now)
+        row.update({"game_id": obj.game_id, "game_name": obj.game_name if kind == "lobby" else server.name,
+                    "slug": slugs[obj.game_id], "kind": kind})
+        rows.append(row)
+    resp = Response({"sessions": rows})
     resp["Cache-Control"] = "no-store"
     return resp
 

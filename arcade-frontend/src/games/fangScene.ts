@@ -12,7 +12,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
 import { pairOrder, pairStats } from "./fangShadowProbe";
-import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
+import { GROUND_POOLS, TexCache, addNvFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
@@ -33,7 +33,7 @@ import {
 import { VillageView } from "./fangBuildings";
 import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScenery";
 import { groundLayers } from "../art/fangGroundLayers";
-import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
+import { FangBuildingKit, berryMaterials, buildingPools } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
@@ -71,8 +71,9 @@ export const POOL_VIEW: Record<number, { gain: number; firm: number; white: numb
   [VAMPIRES]: { gain: 0.9, firm: 1, white: 0.05 },
 };
 
-/** Follow camera: metres up and back (south) of the player, field of view. */
-export const CAM = { up: 17, back: 15, fov: 42 };
+/** Follow camera: metres up and back (south) of the player, field of view. 18 m away at a 48.6 degree pitch (art 17
+ *  step A: a 1.8 m hero stands 43-46 px tall in the 1280 x 486 play view at 1280 x 720; was 22.7 m). */
+export const CAM = { up: 13.5, back: 11.9, fov: 42 };
 /** A brazier's flame height (its bowl at 1.1 m, art 5.3). */
 const BRAZIER_FLAME = 1.35;
 const RAY = new THREE.Raycaster();
@@ -329,6 +330,8 @@ export class FangScene {
   readonly drag = new DragView(ground, (url) => new GLTFLoader().loadAsync(url).then((g) => g.scene),
     (o) => this.renderer.compileAsync(o, this.camera, this.scene), () => this.biteTex());
 
+  /** Texture files asked for and still loading (art 20: the bench and the load film wait for pending 0). */
+  texState() { return { asked: this.tex.size, pending: this.tex.pending }; }
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -347,6 +350,8 @@ export class FangScene {
     this.buildNests();
     this.buildResources();
     this.kit = new FangBuildingKit(this.tex);
+    const pools = this.groundMat?.userData.pools as GroundPools | undefined;
+    if (pools) buildingPools(this.kit.mats, pools); // art brief 15 fix 3: torchlight on walls, doors and roofs
     this.village = new VillageView(this.kit, ground, berryMaterials(this.tex, true));
     this.scene.add(this.village.group);
     const crowns = MAP.crowns as Crown[];
@@ -1050,6 +1055,8 @@ export class FangScene {
     this.fog.color.set(k.fog.color); this.fog.near = k.fog.near; this.fog.far = k.fog.far;
     this.scene.background = this.bg.set(k.fog.color);
     this.renderer.toneMappingExposure = k.exposure;
+    const sf = this.groundMat?.userData.shadeFloor as { value: number } | undefined;
+    if (sf) sf.value = shadeFloorAt(k.exposure); // art 20 call 1: the ground's shade floor, in screen terms
     this.flame.uniforms.fOn.value = look.torches ? 1 : 0;
     this.water.userData.glint.value = 1 - look.night * 0.7;
   }

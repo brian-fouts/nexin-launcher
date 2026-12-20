@@ -129,6 +129,7 @@ REST_FRAMEWORK = {
     "NUM_PROXIES": int(os.environ.get("NUM_PROXIES", "2")),
     "DEFAULT_THROTTLE_RATES": {
         "v2_session_info": "120/min",
+        "v2_sessions_open": "30/min",  # the games page polls every >= 5 s (12/min); a shared NAT fits (tech L4)
         "v2_identity_alias": "10/min",
         "v2_create_session": "10/min",
         "v2_session_ticket": "60/min",  # per IP; and 30/min per identity (docs/tech/rejoin.md R6)

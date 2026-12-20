@@ -1,8 +1,9 @@
 /** Share links for the launcher (matchmaker spec §10): game link, match invite, and how to hand them over. */
 
-/** The game's page in the launcher (its match list), by its friendly name: `/games/checkers`. */
+/** The game's share link, by its friendly name: `/g/checkers` (feedback a454b089, S7 as amended): the server answers it
+ * with a static page whose link preview names the game; the app shows the game page there. */
 export function gameUrl(origin: string, slug: string): string {
-  return `${origin}${gamePath(slug)}`
+  return `${origin}/g/${encodeURIComponent(slug)}`
 }
 
 /** In-app path of a game's page. UUIDs in launcher URLs are for sessions (`/join/<id>`) only. */
@@ -10,9 +11,10 @@ export function gamePath(slug: string): string {
   return `/games/${encodeURIComponent(slug)}`
 }
 
-/** The invite page for one match (step 4 serves `/join/:sessionId`). */
-export function inviteUrl(origin: string, sessionId: string): string {
-  return `${origin}/join/${encodeURIComponent(sessionId)}`
+/** The invite link for one lobby or match: `/g/<slug>/join/<id>`, so the link preview names the game (a454b089). The slug
+ * is cosmetic: the id decides which game opens (L5c). Old `/join/<id>` links keep working. */
+export function inviteUrl(origin: string, sessionId: string, slug: string): string {
+  return `${origin}/g/${encodeURIComponent(slug)}/join/${encodeURIComponent(sessionId)}`
 }
 
 /** shared: share sheet done · cancelled: user closed it · copied: on the clipboard · manual: show the link to copy by hand. */

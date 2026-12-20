@@ -1,5 +1,5 @@
 // Pure launcher rules (docs/matchmaker-spec.md §1). Unit-tested in logic.test.ts.
-import type { GameDetail, LobbyInfo, SessionInfo, SettingField } from './api'
+import type { GameDetail, LobbyInfo, OpenSession, SessionInfo, SettingField } from './api'
 
 export type ButtonKind = 'rejoin' | 'join' | 'watch'
 export interface SessionButton { kind: ButtonKind; label: string; disabled: boolean; hint?: string }
@@ -200,4 +200,35 @@ export function botsStepper(l: LobbyInfo): { value: number; min: number; max: nu
 /** "Lobby 1/2" for the game page's lobby rows. */
 export function lobbyRowLabel(r: { state: string; players: { count: number; max: number } }): string {
   return r.state === 'open' ? `Lobby ${r.players.count}/${r.players.max}` : 'Starting…'
+}
+
+/** The games grid (feedback c1d71611, index.css `.v2-games-grid`): the column count the CSS gives at a viewport width.
+ * The CSS is the truth; this mirrors it for tests (a test checks the numbers match the stylesheet). */
+// mainPad: .nexin-main's 2.5rem padding (1rem on phones, <= 640 px) around the page
+export const GAMES_GRID = { mainPad: 40, mainPadPhone: 16, phoneAt: 640, pageMax: 1840, pagePad: 24, gap: 12, minCol: 300,
+  maxCols: 5, twoAt: 700, gridAt: 1100 }
+export function gamesGridColumns(viewport: number): number {
+  const g = GAMES_GRID
+  if (viewport < g.twoAt) return 1
+  if (viewport < g.gridAt) return 2
+  const main = viewport - 2 * (viewport <= g.phoneAt ? g.mainPadPhone : g.mainPad)
+  const content = Math.min(main, g.pageMax) - 2 * g.pagePad
+  const col = Math.max(g.minCol, (content - (g.maxCols - 1) * g.gap) / g.maxCols - 1)
+  return Math.max(1, Math.floor((content + g.gap) / (col + g.gap)))
+}
+
+/** "Join a game" strip polling (tech L4e): every 5 s while visible, paused while hidden (the caller stops), 30 s after
+ * a 429 (or its Retry-After, if longer). Never faster than 5 s. */
+export const OPEN_POLL_MS = 5000
+export const OPEN_BACKOFF_MS = 30000
+export function openNextPollMs(throttled: boolean, retryAfterMs: number | null = null): number {
+  if (!throttled) return OPEN_POLL_MS
+  return Math.max(OPEN_BACKOFF_MS, retryAfterMs ?? 0)
+}
+
+/** One strip card's text: the id Join opens (`/join/<id>`), the host's name and the free seats. */
+export function openCard(r: OpenSession): { id: string; host: string | null; seatsLeft: number } {
+  const id = r.kind === 'lobby' ? r.lobby_id : r.session_id
+  const host = r.kind === 'lobby' ? r.host : (r.roster?.find((p) => p.host)?.name ?? null)
+  return { id, host, seatsLeft: Math.max(0, r.players.max - r.players.count) }
 }

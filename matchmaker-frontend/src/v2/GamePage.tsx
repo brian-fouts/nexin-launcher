@@ -132,7 +132,7 @@ export default function GamePage() {
                       </button>
                     ))}
                     {g.mode === 'creatable' && s.state !== 'complete' && (
-                      <ShareButton label="Invite" url={inviteUrl(window.location.origin, s.session_id)} title={`Join my ${g.name} game on Nexin`} />
+                      <ShareButton label="Invite" url={inviteUrl(window.location.origin, s.session_id, g.slug)} title={`Join my ${g.name} game on Nexin`} />
                     )}
                   </span>
                 </li>

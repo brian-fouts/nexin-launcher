@@ -1,5 +1,4 @@
 import { catchTexts } from "./chonkCatchLogic";
-import { setChainReflector } from "./chonkChainPath";
 import { denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
 import { CHONK_SFX } from "./chonkSounds";
@@ -389,7 +388,6 @@ export default function chonk(c: GameCtx): GameClient {
       if (fountain) {
         const fr = g.fountain?.[2] ?? FOUNTAIN_R; // step 3a (HC11): drawn at the server's r, the circle hooks reflect off
         fountainFx.at(fountain[0], fountain[1], fr);
-        setChainReflector(fountain[0], fountain[1], fr); // a chain bend on its rim is a bounce (drawn as a round U)
         drawFountain(g2, fountain[0], fountain[1], now, fr);
       }
       orcs.occlude(fountain);

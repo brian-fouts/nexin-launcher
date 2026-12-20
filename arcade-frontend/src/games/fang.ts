@@ -6,7 +6,7 @@
 // hero places it (R turns walls and gates, Esc drops the pick); the command bar gives orders to the villagers near you
 // (F follow, G gather, E build sites, H hold, Q ring the bell); food, water, wood and stone sit in the top bar; the
 // first match's hints in the bottom panel's hint slot. Nothing is drawn over the 3D view but the popover.
-import { NightLosses, PLAQUE_MEANING, PlaqueFades, bellLine, drawPlaque, freshKnown, noticeLine, placePlaques, plaqueWants, reportLine, takenLine, type InfoLine, type KnowRow } from "./fangKnow";
+import { NightLosses, PLAQUE_MEANING, PlaqueFades, bellLine, drawPlaque, freshKnown, noticeLine, placePlaques, plaqueWants, reportKey, reportLine, takenLine, type InfoLine, type KnowRow } from "./fangKnow";
 import { HintSlot, type HintTier } from "./fangHintSlot";
 import type { HintLook } from "./hud";
 import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
@@ -146,10 +146,10 @@ export default function fang(c: GameCtx): GameClient {
     if (w) { c.send({ t: "arm", w }); return; }
     const items = buildItems(st, village);
     const what = tileAction(k, items, KINDS);
-    if (what === "none") { const t = tileRefusal(k, items); if (t) say(t); return; } // step 7: a greyed tile says why
+    if (what === "none") { const t = tileRefusal(k, items, st?.quarry); if (t) say(t); return; } // step 7: a greyed tile says why
     if (k === "settler") { c.send({ t: "settler" }); return; }
     if (k === "upgrade") {
-      const b = hero && nearest(rows.filter((r) => r.stage >= 3 && !r.stone), hero.x, hero.y, ["wall", "gate"], st?.command_r ?? 30);
+      const b = hero && nearest(rows.filter((r) => r.stage >= 3 && !r.stone), hero.x, hero.y, ["wall", "gate"], st?.command_r ?? 25);
       if (b) c.send({ t: "upgrade", b: b.bid });
       else say("No wooden wall or gate near your hero to turn to stone");
       return;
@@ -342,7 +342,7 @@ export default function fang(c: GameCtx): GameClient {
     const s = site();
     if (!s) { say(NO_GROUND); return; } // step 7: a click off the ground says why
     const cx = (s.f.x0 + s.f.x1) / 2, cy = (s.f.y0 + s.f.y1) / 2;
-    if (hero && Math.hypot(cx - hero.x, cy - hero.y) > (st?.command_r ?? 30)) { say("Too far from your hero: build within 30 m"); return; }
+    if (hero && Math.hypot(cx - hero.x, cy - hero.y) > (st?.command_r ?? 25)) { say(`Too far from your hero: build within ${Math.round(st?.command_r ?? 25)} m`); return; }
     const m = bm.place(cx, cy);
     if (m) {
       c.send(m); // the pick and facing stay on the cursor (sticky placement, one paid site per click)
@@ -365,6 +365,7 @@ export default function fang(c: GameCtx): GameClient {
   (window as any).__fangShadowProbe = (n?: number, mode?: "pairs" | "seq") => scene.shadowProbe(n, mode); // B1/SH9: the shadow pass alone
   (window as any).__fangDrag = () => scene.drag.probe(); // F6: the drags in hand (review harness)
   (window as any).__fangModels = () => scene.modelStates(); // WC3: the models' load states (bench harness)
+  (window as any).__fangTex = () => scene.texState(); // art 20: { asked, pending } texture files (bench waits for 0)
   (window as any).__fangLogAnim = (uid: number) => { (window as any).__fangAnimLog = scene.logAnim(uid); }; // AS6: one unit's FSM a frame
   (window as any).__fangScreen = (x: number, y: number, up = 0) => { // pool bench: map -> page px (the screenshot's)
     const [sx, sy] = scene.screenOf(x, y, viewW, viewH, up), b = c.g2.canvas.getBoundingClientRect();
@@ -438,7 +439,7 @@ export default function fang(c: GameCtx): GameClient {
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) sayLine(bellLine(e), "danger"); } // K4: a direction only
         else if (e.k === "bhit") scene.village.shake(e.b, now); // step 8: a beast's blow shakes the wall (no debris, no text)
-        else if (e.k === "report") sayLine(reportLine(e), "knowledge", `report|${e.n}|${e.kind}|${e.at}`); // audit #4: once, then it ages
+        else if (e.k === "report") sayLine(reportLine(e), "knowledge", reportKey(e)); // audit #4: once per creature, refreshed in place, then it ages
         else if (e.k === "missing" || e.k === "back") {
           const l = noticeLine(e);
           if (e.k === "missing") losses.add(e.n, e.at); // audit #1: counted at dawn

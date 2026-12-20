@@ -94,6 +94,8 @@ describe("F2b / cto WC1: one soldier model, the weapon a prop bone, clips per we
     const f2b = has(["idle_bow", "walk_bow", "run_bow", "attack_bow", "idle_sword", "attack_sword", "guard_sword", "walk_melee",
       "run_melee", "run_axe", "idle_axe", "attack_axe", "idle_pike", "walk_pike", "run_pike", "attack_pike", "hit", "die"]);
     expect(soldierClip(f2b, "walk", "axe")).toBe("walk_melee");
+    expect(soldierClip(has(["walk_axe", "walk_melee"]), "walk", "axe")).toBe("walk_axe"); // brief 12.4: the axe's own carried walk
+    expect(soldierClip(has(["walk_axe", "walk_melee"]), "walk", "sword")).toBe("walk_melee");
     expect(soldierClip(f2b, "run", "sword")).toBe("run_melee");
     expect(soldierClip(f2b, "run", "axe")).toBe("run_axe"); // AD round 3: the axe has its own carried run
     expect(soldierClip(f2b, "walk", "pike")).toBe("walk_pike");

@@ -20,22 +20,31 @@ export const HOLD_MS: Record<HintTier, number> = { answer: 4000, command: 4000, 
 export const REPOST_MS = 30000;
 
 export interface SlotLine { tier: HintTier; text: string; look: HintLook | null }
-interface Posted extends SlotLine { at: number; until: number }
+interface Posted extends SlotLine { at: number; until: number; key?: string }
 
 export class HintSlot {
   private posted = new Map<HintTier, Posted>();
   private keys = new Map<string, number>();
+  /** The standing command prompt last seen by pick, and since when (a reply holds against it unless it is newer). */
+  private command: string | null = null;
+  private commandSince = -Infinity;
 
-  /** Posts a timed line on its tier (replacing that tier's line). `key`: a knowledge line's identity (no repost
-   *  within REPOST_MS). Returns whether it was posted. */
+  /** Posts a timed line on its tier (replacing that tier's line). `key`: a line's identity (a sighting: the creature).
+   *  The same key within REPOST_MS is no new post: if its line still shows, its text is updated in place (same timer:
+   *  a creature seen again every second never restarts or floods the slot; verifier 2026-12-20). Returns whether a
+   *  new line was posted. */
   post(tier: HintTier, text: string, now: number, look: HintLook | null = null, hold = HOLD_MS[tier], key?: string): boolean {
     if (key !== undefined) {
       const last = this.keys.get(key);
-      if (last !== undefined && now - last < REPOST_MS) return false;
+      if (last !== undefined && now - last < REPOST_MS) {
+        const p = this.posted.get(tier);
+        if (p && p.key === key && now < p.until) { p.text = text; p.look = look; }
+        return false;
+      }
       this.keys.set(key, now);
       if (this.keys.size > 200) for (const [k, t] of this.keys) if (now - t >= REPOST_MS) this.keys.delete(k);
     }
-    this.posted.set(tier, { tier, text, look, at: now, until: now + hold });
+    this.posted.set(tier, { tier, text, look, at: now, until: now + hold, key });
     return true;
   }
 
@@ -45,6 +54,12 @@ export class HintSlot {
   /** The line to show now: the highest tier holding a live posted line or a standing line (`standing`, this frame's
    *  waiting command / tip / ...). A standing line beats a posted one on the same tier. */
   pick(now: number, standing: Partial<Record<HintTier, string | null | undefined>> = {}): SlotLine | null {
+    const cmd = standing.command || null;
+    if (cmd !== this.command) { this.command = cmd; this.commandSince = now; }
+    // a reply (a refusal: "Can't build there: Blocked") holds its full time; only a command prompt newer than it
+    // takes the slot back (the prompt it answers waits under it, then returns)
+    const reply = this.posted.get("answer");
+    if (cmd && reply && now < reply.until && reply.at >= this.commandSince) return { tier: "answer", text: reply.text, look: reply.look };
     for (const tier of HINT_TIERS) {
       const s = standing[tier];
       if (s) return { tier, text: s, look: null };

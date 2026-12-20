@@ -395,10 +395,14 @@ def test_fm1_play_is_90_m_and_the_border_hides_the_world_edge():
     x0, y0, x1, y1 = VALE["play"]
     assert x1 - x0 == y1 - y0
     assert F.RULES["play_m"][0] <= x1 - x0 <= F.RULES["play_m"][1]
+    assert VALE["cam"]["up"] == F.CAM["up"] and VALE["cam"]["back"] == F.CAM["back"]
     reach = F.cam_reach(VALE["cam"])
-    assert reach == pytest.approx(35.37, abs=0.05)  # fangScene CAM up 17 back 15 fov 42 at 21:9
+    assert reach == pytest.approx(28.06, abs=0.05)  # fangScene CAM up 13.5 back 11.9 fov 42 (18 m, art 17 step A) at 21:9
+    # the border keeps the 22.7 m camera's size (the map does not move) and covers the real play view, wider
+    assert F.border_m() == 46 and F.cam_reach(F.BORDER_CAM) == pytest.approx(35.37, abs=0.05)
     for border in (x0, y0, VALE["world"][0] - x1, VALE["world"][1] - y1):
         assert border >= reach + F.RULES["border_pad_m"]
+        assert border >= F.cam_reach(VALE["cam"], F.PLAY_VIEW_ASPECT) + F.RULES["border_pad_m"]
     hf = VALE["height"]
     assert VALE["world"][0] / (hf["n"] - 1) <= F.RULES["height_spacing_max"]
 
@@ -476,14 +480,14 @@ def test_n9_shade_links_and_the_no_clue_find(report):
 
 def test_radii_follow_the_step_5_table():
     r = F.RADII
-    assert (r["human_day_see"], r["vampire_day_see"], r["vampire_night_see"], r["vampire_night_lit"]) == (25, 20, 25, 50)
+    assert (r["human_day_see"], r["vampire_day_see"], r["vampire_night_see"], r["vampire_night_lit"]) == (20, 16, 25, 50)
     assert (r["eye_bear"], r["eye_boar"], r["eye_wolf"], r["sight_wild"]) == (16, 12, 22, 12)
     assert (r["command_r"], r["bell_hear"], r["search_s"], r["notice_day_s"]) == (25, 45, 20, 60)
 
 
 def test_every_nest_reaches_herd_work_and_vantage_in_shade(report):
     """First 10 minutes brief Done 4 (level-designer): from every nest area's day-cover spots, a 0-sun path to >= 1 herd,
-    >= 1 dark work site (a wood, stone or berry work ring) and >= 1 vantage within the vampire's 20 m day sight of a
+    >= 1 dark work site (a wood, stone or berry work ring) and >= 1 vantage within the vampire's day sight (16 m) of a
     tower site, at >= 80% of the 72 day buckets. Prints the review table (share, worst metres per target, cut buckets)."""
     nd = report["nest_day"]
     assert set(nd) == {a["id"] for a in VALE["nest_areas"]}

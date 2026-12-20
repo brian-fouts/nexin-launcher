@@ -34,11 +34,11 @@ describe("night vision's albedo floor on vampires", () => {
 
 describe("storehouse roof: no black slab at night", () => {
   it("the compressed bark is lifted uniformly (flecks stay compressed)", () => {
-    expect(ROOF_LIFT).toBe(2.4);
+    expect(ROOF_LIFT).toBe(2.9); // art 20: textured, the roof read paler than the walls (15 fix 2 had 3.35, was 2.4)
     const m = roofMaterial(new THREE.MeshStandardMaterial({ map: new THREE.Texture() }));
     const lib = THREE.ShaderLib.physical, sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any;
     m.onBeforeCompile(sh, undefined as any);
-    expect(sh.fragmentShader).toContain("#define ROOF_LIFT 2.40");
+    expect(sh.fragmentShader).toContain("#define ROOF_LIFT 2.90");
     expect(sh.fragmentShader).toContain("ROOF_LIFT * min( sampledDiffuseColor.rgb, vec3( 0.07 ) + 0.25 * max(");
   });
 });
