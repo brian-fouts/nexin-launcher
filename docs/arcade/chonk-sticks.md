@@ -3247,6 +3247,20 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
    (`bot_drag_chance` reads the planned drag time): headshot share stays 8-15 %, save share in its band; retune
    BOT_HEADSHOT/BOT_SAVE if not. Done means: in a 3v3 with bots, a bot that hooks someone backs off and
    aside.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `chonk.py`: `_bot_make_room` (after the dodge, only when not
+     dodging): while the bot's hook drags an enemy it sees (not a pair, on its own bank) it walks to `bot_room_goal`:
+     its strip's back edge, pushed sideways off every seen ally's segment to the victim (point-to-segment, O(allies),
+     clear = body + hook + `BOT_ROOM_CLEAR` 30), recomputed every `BOT_ROOM_EVERY` 0.2 s (5 Hz) and walked straight;
+     it stops at the back edge. `_bot_hook_back`: dragged by an enemy it sees (fog via `sees`), hook home and ready,
+     not paired, `bot_reaches` (d / (1 - v/u) <= range, so a backing-off dragger isn't thrown at too early):
+     `BOT_HOOK_BACK` 0.1 a tick, aimed with `bot_lead` (+-45 wobble). Formula re-check (`test_chonk_fbe35e_bots.py`,
+     no simulation): back-off makes a drag 420 / (420 - 125) = 1.42 x longer; teammates are ready 0.79-0.82 x as
+     often (the economy model's cycles, old vs new, plus the 0.56 s throw wait); headshot share (calibrated x
+     17.29 / 11) 13.2-13.6 % with no pairs, 9.8-10.1 % if every drag pairs; saves 3.3-4.5 %: both in band, no retune.
+     T1 (same file): 10 bot-driven chonks with Bloodletter, 2 pairs + 4 drags (one chained) + 2 plain hooks, 600
+     ticks, re-laid untimed when played out: 0.24 ms a tick on the Mac (4 ms x machine_scale asserted). Seeded 3v3
+     bots: draggers back off 42-83 u in the first 20 ticks of a drag. The M7 soak's hook-back now waits for reach and
+     leads the dragger (the right bank's hook forced ready while dragged).
 8. **Smoother chains** (game-dev, arcade-backend + arcade-frontend). `SMOOTH_R`/`SMOOTH_GAP` in `chonk.py` and
    `chonkChainPath.ts`, regenerated `chonkChainSmooth.fixture.json`. Tests (S1): fixture equal to 1e-6; a 90-degree
    bend has radius 180; a 90-degree bounce next to a Wall and next to the fountain keeps every arc point outside the

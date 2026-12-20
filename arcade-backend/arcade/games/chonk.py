@@ -74,6 +74,11 @@ MAX_CHONK = 6
 RESPAWN, SHIELD = 3.0, 5.0
 BOT_SHIELD_IDLE = (1.0, 2.0)  # a freshly spawned bot stands this long (s) before moving or throwing (G4)
 BOT_REACT = 0.29  # s: bots dodge / drop the spawn idle when an enemy hook is this far out in flight time
+# feedback e35ee13e step 7 (CTO A1): a bot whose hook drags an enemy makes room for its allies' headshot: it walks to
+# its back strip and sideways out of every seen ally's line to the victim (BOT_ROOM_CLEAR off the line), goal
+# recomputed every BOT_ROOM_EVERY s (<= 5 Hz). A dragged bot whose hook is ready hooks its dragger back when it sees
+# it (owner: hooking back is the counter), BOT_HOOK_BACK a tick (a ~0.3 s reaction).
+BOT_ROOM_EVERY, BOT_ROOM_CLEAR, BOT_HOOK_BACK = 0.2, 30.0, 0.1
 SNACK_LANE = 0.16  # (old up/down drift lane; kept for the layout test's reach check)
 # D8 river snacks (feedback 213ba0d3, game-designer step-10 brief): spawn at the river's upstream map edge and float
 # with the drawn current (+y) at SNACK_SPEED, passing through everything (only hooks take them); past the far edge gone.
@@ -3481,6 +3486,10 @@ class Game(BaseGame):
                     gx, gy = ai["goal"]
                     m = dist(c.x, c.y, gx, gy) or 1
                     c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
+        if self._bot_hook_back(c, sees):
+            return
+        if not dodging:
+            self._bot_make_room(c, dt, sees)
         if BOT_ITEMS and any(c.inv):
             self._bot_items(c, dt, enemies, mem)
         if self._bot_second_hook(c, sees):
@@ -3526,6 +3535,88 @@ class Game(BaseGame):
         c.ay = e.y + e.my / m2 * e.speed * lead * 0.8 + wob
         if d < c.hook_range + 40 and c.cd <= 0 and self.rng.random() < 0.06:
             c.want_hook = True
+
+    @staticmethod
+    def bot_back_x(c):
+        """e35ee13e A1: the back edge of c's fight strip, where a bot making room stops backing off."""
+        lo, hi = strip(c.team)
+        return lo if c.team == 0 else hi
+
+    def bot_room_goal(self, c, v, sees):
+        """e35ee13e A1: where c (dragging enemy v) walks to make room: back toward bot_back_x, and away from every
+        ally it sees whose straight line to v passes within c.r + HOOK_R + BOT_ROOM_CLEAR of it. O(allies)."""
+        bx = self.bot_back_x(c)
+        gx = bx if (c.x - bx) * (1 if c.team == 0 else -1) > 0 else c.x
+        gy = c.y
+        clear = c.r + HOOK_R + BOT_ROOM_CLEAR
+        for a in self.chonks.values():
+            if a is c or a.team != c.team or not a.alive or not sees(a.x, a.y, a.r):
+                continue
+            sx, sy = v.x - a.x, v.y - a.y
+            ll = sx * sx + sy * sy
+            t = clamp(((c.x - a.x) * sx + (c.y - a.y) * sy) / ll, 0.0, 1.0) if ll > 1e-9 else 0.0
+            px, py = a.x + sx * t, a.y + sy * t
+            d = dist(c.x, c.y, px, py)
+            if d >= clear or t <= 0.0 or t >= 1.0:
+                continue
+            if d > 1e-6:
+                nx, ny = (c.x - px) / d, (c.y - py) / d
+            else:  # dead on the line: step off it on the side with more room
+                n = math.sqrt(ll)
+                nx, ny = -sy / n, sx / n
+                if (c.y + ny * clear < c.r) or (c.y + ny * clear > H - c.r):
+                    nx, ny = -nx, -ny
+            gx += nx * (clear - d + 20)
+            gy += ny * (clear - d + 20)
+        return on_surface(c.surface, gx, clamp(gy, c.r, H - c.r), c.r)
+
+    def _bot_make_room(self, c, dt, sees):
+        """A1: while c's hook drags an enemy it sees (not a mutual pair: a paired chonk can't walk), steer to
+        bot_room_goal, recomputed every BOT_ROOM_EVERY s and walked straight in between (no per-tick path search)."""
+        ai = c.ai
+        h = next((h for h in self.hooks if h["o"] == c.pid and isinstance(h.get("cargo"), str)), None)
+        v = self.chonks.get(h["cargo"]) if h is not None else None
+        if v is None or v.team == c.team or h.get("pair") is not None or c.surface != c.team \
+                or not sees(v.x, v.y, v.r):
+            ai.pop("room", None)
+            return False
+        ai["room_t"] = ai.get("room_t", 0.0) - dt
+        if ai.get("room") is None or ai["room_t"] <= 0:
+            ai["room"], ai["room_t"] = self.bot_room_goal(c, v, sees), BOT_ROOM_EVERY
+        gx, gy = ai["room"]
+        m = dist(c.x, c.y, gx, gy)
+        c.mx, c.my = ((gx - c.x) / m, (gy - c.y) / m) if m > 4 else (0.0, 0.0)
+        ai["goal"], ai["gs"], ai["t"] = (gx, gy), c.surface, 0.5  # (the lane goal waits until the drag is home)
+        return True
+
+    def _bot_hook_back(self, c, sees):
+        """e35ee13e step 7: c is dragged by an enemy it sees, its hook ready and home: BOT_HOOK_BACK a tick it throws
+        at the dragger (the usual +-45 wobble), which makes a mutual pair when it lands."""
+        dr = self.chonks.get(c.dragged_by) if c.dragged_by is not None else None
+        if (dr is None or dr.team == c.team or not dr.alive or c.cd > 0 or any(h["o"] == c.pid for h in self.hooks)
+                or self.pair_of(c) is not None or not sees(dr.x, dr.y, dr.r) or not self.bot_reaches(c, dr)
+                or self.rng.random() >= BOT_HOOK_BACK):
+            return False
+        wob = self.rng.uniform(-45, 45)
+        c.ax, c.ay = self.bot_lead(c, dr)
+        c.ax, c.ay = c.ax + wob, c.ay + wob
+        c.want_hook = True
+        return True
+
+    @staticmethod
+    def bot_reaches(c, e):
+        """c's hook can still reach e walking away from it at its seen pace: d / (1 - v / u) <= c's range (a dragger
+        backing off can outrun a throw made too early: the bot waits until the drag has brought it close enough)."""
+        v = e.speed if (e.mx or e.my) else 0.0
+        u = c.hook_speed
+        return v < u and dist(c.x, c.y, e.x, e.y) / (1 - v / u) <= c.hook_range
+
+    @staticmethod
+    def bot_lead(c, e):
+        """Where c aims at e: e's spot plus its seen walk over the hook's flight (the 0.8 lead the bots use)."""
+        lead = dist(c.x, c.y, e.x, e.y) / c.hook_speed
+        m = math.hypot(e.mx, e.my) or 1
+        return e.x + e.mx / m * e.speed * lead * 0.8, e.y + e.my / m * e.speed * lead * 0.8
 
     def _bot_rescue(self, c):
         """River brief: with no enemy in sight, a bot on its own bank throws a rescue hook at a teammate stuck in the

@@ -472,8 +472,10 @@ def test_5v5_bot_soak_pairs_keep_the_invariant(seed):
     def hooks_back(c, dt):  # a dragged bot aims at its dragger and throws (players do: the tip says so)
         bot(c, dt)
         dr = g.chonks.get(c.dragged_by) if c.dragged_by is not None else None
-        if dr is not None and dr.team != c.team:
-            c.ax, c.ay, c.want_hook = dr.x, dr.y, True
+        if dr is not None and dr.team != c.team and g.bot_reaches(c, dr):
+            (c.ax, c.ay), c.want_hook = g.bot_lead(c, dr), True
+            if c.team == 1:  # stress: the right bank's hook is always ready for the hook-back (pairs are the point)
+                c.cd = 0.0
         elif c.team == 1:  # step 3 (countdown from the return): right bank holds its hook for the hook-back
             c.want_hook = False
     g._bot = hooks_back
