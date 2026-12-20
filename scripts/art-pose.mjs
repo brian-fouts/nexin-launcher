@@ -67,6 +67,9 @@ export const PLANT_HEIGHT = 0.03
  * propGrip (feedback 2026-12-19 13bef1b6, brief 12.4: the soldier's axe held in two closed fists, the haft running through
  * both): on every frame each named fist's centre (the mean of its Index/Middle/Ring/Pinky joints 1-3) lies at most max m
  * from the prop node's +Y line (the haft centreline), between the butt (-butt m) and the head (along m).
+ * keyStep (AD review of the axe, 2026-12-20: the chop's IK baked a half-turn twist into the right forearm and hand
+ * between two keys, so the axe flipped flat for a frame; the game samples any moment): model-wide, every clip, every
+ * joint's rotation turns at most maxDeg between consecutive keys. except: per clip { maxDeg, skip: [bone names] }.
  * propClear (brief 12.4): the axe head, a grid of points `along` +-half m up the prop node's +Y and across its +Z out to
  * the bits' curved edges (width m at the middle, horn m at the tips: a parabola), keeps at least min.head m from the skinned head and neck, min.torso from the spine and hips, min.legs from
  * the legs and min.ground above the floor, on every frame in window [t0, t1] s (null = the whole clip).
@@ -125,6 +128,9 @@ export const POSE = {
     shoulders: { width: 0.85, arm: 0.6, neck: 0.85, drop: 0.12, except: {
       attack_axe: { left: { width: 0.79 } }, attack_bow: { right: { width: 0.78, neck: 0.84 } },
       attack_pike: { left: { width: 0.84 } }, attack_sword: { right: { width: 0.83 } }, guard_sword: { right: { width: 0.848 } } } },
+    // AD 2026-12-20 (axe fix round 1): no joint snaps between keys. except: the v51 clips' measured worst steps (bow
+    // 33 deg, sword 35 deg: a fast release / cut, reviewed in motion); the bow's arrow is hidden and re-nocked at 1.4 s
+    keyStep: { maxDeg: 30, except: { attack_bow: { maxDeg: 34, skip: ['bow_arrow'] }, attack_sword: { maxDeg: 36 } } },
     clips: {
       attack_pike: { seconds: [0.95, 1.05], propTravel: { node: 'prop_pike', along: 2.432, minTravel: 1.5, reach: [2.7, 3.1], contact: [0.38, 0.48], maxY: 1.4 } },
       // feedback 2026-12-19 13bef1b6 (brief 12.4): the double-bladed axe, right fist at the butt, left a third up (the
@@ -699,9 +705,30 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
     }
   }
   if (rules.shoulders) for (const f of checkShoulders(model, rules.shoulders, rules.idle)) fail('pose-shoulders', f.clip, f.msg)
+  if (rules.keyStep) for (const f of checkKeyStep(model, rules.keyStep)) fail('pose-key-step', f.clip, f.msg)
   if (kind === 'full') for (const name of Object.keys(rules.clips)) if (!model.clips.some((c) => c.name === name)) fail('pose-clip-missing', name, `no ${name} clip`)
   if (kind === 'game' && rules.clips.attack && !model.clips.some((c) => c.name === 'attack')) fail('pose-clip-missing', 'attack', 'no attack clip in the game LOD')
   return fails
+}
+
+/** The keyStep rule: per clip, the joint whose rotation turns most between two consecutive keys, when over the limit. */
+export function checkKeyStep(model, { maxDeg, except = {} }) {
+  const out = []
+  for (const clip of model.clips) {
+    const ex = except[clip.name] ?? {}, lim = ex.maxDeg ?? maxDeg, skip = new Set(ex.skip ?? [])
+    let worst = null
+    for (const ch of clip.channels) {
+      if (!ch.quat || skip.has(bone(model.nodes[ch.node].name))) continue
+      const at = (i) => { const o = ch.interp === 'CUBICSPLINE' ? (i * 3 + 1) * 4 : i * 4; return normQ(Array.from(ch.values.subarray(o, o + 4))) }
+      for (let i = 1; i < ch.times.length; i++) {
+        const a = at(i - 1), b = at(i), d = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3])
+        const step = deg(2 * Math.acos(Math.min(1, d)))
+        if (step > lim && (!worst || step > worst.step)) worst = { step, name: bone(model.nodes[ch.node].name), t0: ch.times[i - 1], t1: ch.times[i] }
+      }
+    }
+    if (worst) out.push({ clip: clip.name, msg: `${worst.name} turns ${worst.step.toFixed(0)} deg between keys ${worst.t0.toFixed(3)} and ${worst.t1.toFixed(3)} s, want <= ${lim}` })
+  }
+  return out
 }
 
 /** Check one model's full file and game LOD in an art folder: { lines, failed }. */

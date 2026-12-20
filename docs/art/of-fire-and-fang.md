@@ -5373,12 +5373,13 @@ skin, deltoid helpers and every non-axe clip byte-identical in value: checked ch
   along the haft, 0.57 m edge to edge, 1.5 cm thick at the neck tapering to the bevel and the edge, separate bevel
   facets; a socket sleeve and a 7 cm top spike, no beard. The prop_axe bone now sits in the right fist (origin = fist
   centre, +Y up the haft, +Z the front bit).
-- **Material (departs from §14's metalness ~0.8; art-director decides at review):** at 0.8 the head rendered almost
-  black in the game (three.js, no environment map) and the edge barely showed. Now: head iron albedo ~(104-115,
-  106-117, 111-122) with pitting near the socket, roughness 0.45, metalness 0.5; a bright ground edge band ~2 cm on
-  each bit, albedo ~(208-220), roughness 0.30, metalness 0.5; wood (96, 65, 42) roughness 0.75 metal 0; leather
-  (72, 47, 31) roughness 0.8; langets and knob iron (88, 89, 94) roughness 0.5 metal 0.5. Painted into the atlas's free corner (u 0.55-0.97,
-  v 0.56-0.84); normal map untouched.
+- **Material (departs from §14's metalness ~0.8 and its dark iron, AD fix round 1):** a face turned from the sun gets
+  only the hemisphere light, which three.js applies to the diffuse part alone, so dark or metallic iron went flat black
+  in side views (a matte white axe reads only mid-grey there), so the iron is painted light. Now: head iron albedo ~(192-204, 194-206, 199-211) with
+  darker pitting near the socket, roughness 0.55, metalness 0.3; a bright ground edge band ~2 cm on each bit, albedo
+  ~(242-252), roughness 0.35, metalness 0.3; wood (96, 65, 42) roughness 0.75 metal 0; leather (72, 47, 31) roughness
+  0.8; langets and knob iron (150, 151, 156) roughness 0.55 metal 0.3. Painted into the atlas's free corner (u 0.55-0.97,
+  v 0.56-0.84); the normal map is flat under it (it held other normals).
 - **Grip and motion:** two-bone IK per frame from the clip's own arms (deltoid = halfway, as v51). idle_axe, the
   new walk_axe (from walk_melee, so the sword keeps walk_melee), run_axe: port arms, head by the left shoulder, edges
   front/back; the axe follows the chest's position and a damped share of its turn (25%, run 10%) with a 0.03 s lag
@@ -5390,13 +5391,21 @@ skin, deltoid helpers and every non-axe clip byte-identical in value: checked ch
   1.23 s (unchanged: fangLogic's axe timing untouched). Shoulders gate passes with the existing excuses.
 - **Tris before -> after (game LOD):** body 3,309 -> 3,309; axe 184 -> 240; quiver 140 -> 84 (meshopt, game LOD only:
   it pays for the axe); bow 130, string 6, arrow 30, pike 80, sword 64, scabbard 56 unchanged; total 3,999 -> 3,999.
-  Full: axe 184 -> 240, total 14,687 -> 14,743. File: game 943,620 -> 929,236 B (<= 932,112: joints as bytes, weights
-  as 16-bit, idle_axe keyed at 6/s, duplicate accessors merged), full 2,080,136 -> 1,519,152 B; 30 keys/s.
+  Full: axe 184 -> 240, total 14,687 -> 14,743. File: game 943,620 -> 929,404 B (<= 932,112: joints as bytes, weights
+  as 16-bit, idle_axe keyed at 6/s, duplicate accessors merged), full 2,080,136 -> 1,534,048 B; 30 keys/s.
 - **Gates (scripts/art-pose.mjs, fang-soldier):** propGrip (both fists <= 2 cm off the haft, every frame of the four
   axe clips), propClear (head >= 15 cm carry / 5 cm chop; torso, legs, floor >= 2 cm), propTravel on attack_axe
   (contact 1.2-1.6 s). Fixtures: pose-axe-pass / pose-axe-one-hand (the v51 grip) / pose-axe-late, and
   scripts/tests/test_art_axe.mjs (skinned: pass, v51 grip, head 14 cm, on the floor). v51's files fail the new gate.
 - Credits: none (made in code). Menagerie fang-soldier-axe review: "double-bladed battle axe", "holds it the right way".
+- **Fix round 1 (AD 2026-12-20, the chop flipped the axe for a frame at 0.53 s):** the right wrist was folded back
+  150-174 deg through the chop (the grip took v51's bit, the hand then twisted against the forearm), and the IK's
+  twist split wrapped at 180 deg (forearm 178 deg in one key at 0.567 s). Now: the chop leads with the other bit (the
+  axe is symmetric; the right wrist stays <= 96 deg, the carries 45-75), the elbow goes where the wrist bends least
+  (pulled toward the planned pole and last frame's elbow), the elbow's side turns about the shoulder-hand line at an
+  even rate, and the twist is unwrapped frame to frame. Every axe-clip joint now turns <= 25 deg a key (was 178).
+  New gate keyStep (scripts/art-pose.mjs): every soldier clip, every joint <= 30 deg between keys (v51's bow 34 and
+  sword 36 excused, the re-nocked arrow skipped); tests in scripts/tests/test_art_axe.mjs. Contact still 1.23 s.
 
 ### 12.5 Review plan (steps 4, 6, 8, 10; each reviewed in motion before its own deploy)
 

@@ -4,12 +4,14 @@
 // Spine with four 3-joint fingers each (straight up: the fist centre 11 cm up the hand), the feet on the Hips, prop_axe in
 // the right fist with its +Y (the haft) along +X through the left fist; one skinned point on the Head, the Spine and each
 // foot. Cases: port arms in front (passes); the v51 grip, the haft up from the right fist (left fist 50 cm off: fails);
-// the head 14 cm from his head (fails, want >= 15 cm); the head on the floor (fails).
+// the head 14 cm from his head (fails, want >= 15 cm); the head on the floor (fails). keyStep (AD 2026-12-20): a forearm
+// keyed 20 deg a key passes, one that snaps 178 deg between two keys (the chop's flip at 0.567 s) fails, and the rule
+// holds every soldier clip at 30 deg.
 // Run: node scripts/tests/test_art_axe.mjs   (plain Node, nothing committed)
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { checkPose, loadModel, POSE } from '../art-pose.mjs'
+import { checkKeyStep, checkPose, loadModel, POSE } from '../art-pose.mjs'
 
 let fails = 0
 const check = (name, ok, got = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `  (got: ${got})`}`); if (!ok) fails++ }
@@ -17,7 +19,7 @@ const qz = (deg) => { const h = (deg * Math.PI) / 360; return [0, 0, Math.sin(h)
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky']
 
 /** hands: { left: [x, y, z], right: [x, y, z] } offsets from the Spine (m); haftUp: the v51 grip. */
-function axeGlb({ left = [0.25, 0.1, 0.3], right = [-0.25, 0.1, 0.3], haftUp = false } = {}) {
+function axeGlb({ left = [0.25, 0.1, 0.3], right = [-0.25, 0.1, 0.3], haftUp = false, twist = null } = {}) {
   const nodes = [], parts = [], bufferViews = [], accessors = []
   let at = 0
   const add = (name, translation, parent, extra = {}) => { nodes.push({ name, translation, ...extra }); const i = nodes.length - 1; if (parent !== undefined) (nodes[parent].children ??= []).push(i); return i }
@@ -46,6 +48,11 @@ function axeGlb({ left = [0.25, 0.1, 0.3], right = [-0.25, 0.1, 0.3], haftUp = f
   const ibm = joints.flatMap((n) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -world[n][0], -world[n][1], -world[n][2], 1])
   const t = acc([0, 2], 'SCALAR'), still = acc([0, 1, 0, 0, 1, 0], 'VEC3')
   const animations = [{ name: 'idle_axe', samplers: [{ input: t, output: still, interpolation: 'LINEAR' }], channels: [{ sampler: 0, target: { node: hips, path: 'translation' } }] }]
+  // twist: the right hand's roll per key (deg, 30 keys/s), a clip attack_axe
+  if (twist) {
+    const tt = acc(twist.map((_, i) => i / 30), 'SCALAR'), q = acc(twist.flatMap((d) => qz(d)), 'VEC4')
+    animations.push({ name: 'attack_axe', samplers: [{ input: tt, output: q, interpolation: 'LINEAR' }], channels: [{ sampler: 0, target: { node: hand.Right, path: 'rotation' } }] })
+  }
   nodes.push({ name: 'body', mesh: 0, skin: 0 })
   const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [rig, nodes.length - 1] }], nodes, meshes: [{ primitives: [prim] }],
     skins: [{ joints, inverseBindMatrices: acc(ibm, 'MAT4') }], animations, accessors, bufferViews, buffers: [{ byteLength: at }] }
@@ -75,6 +82,13 @@ try {
   check('the axe head 14 cm from his head fails', f.length === 1 && /pose-prop-clear: the prop_axe head comes 14\.0 cm from his head and neck/.test(f[0]), f.join(' | '))
   f = run('floor', { left: [0.25, -1.41, 0.3], right: [-0.25, -1.41, 0.3] })
   check('the axe head on the floor fails', f.some((x) => /pose-prop-clear: the prop_axe head comes -?0\.0 cm from the floor/.test(x)), f.join(' | '))
+  const KS = POSE['fang-soldier'].keyStep
+  check('rules: keyStep holds every soldier clip at 30 deg a key (the axe clips get no exception)', KS.maxDeg === 30 && !['idle_axe', 'walk_axe', 'run_axe', 'attack_axe'].some((c) => KS.except[c]))
+  const ks = (name, twist) => { const f = path.join(dir, `${name}.glb`); fs.writeFileSync(f, axeGlb({ twist })); return checkKeyStep(loadModel(f), KS) }
+  f = ks('smooth', [0, 20, 40, 60, 80, 100])
+  check('a hand turning 20 deg a key passes keyStep', f.length === 0, JSON.stringify(f))
+  f = ks('snap', [0, 10, 20, 198, 208])
+  check('a hand snapping 178 deg between two keys fails keyStep', f.length === 1 && /RightHand turns 178 deg between keys 0\.067 and 0\.100 s, want <= 30/.test(f[0].msg), JSON.stringify(f))
 } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 console.log(fails ? `${fails} failing` : 'all passed')
 process.exit(fails ? 1 : 0)
