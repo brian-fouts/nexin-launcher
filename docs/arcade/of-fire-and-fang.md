@@ -4293,7 +4293,7 @@ Map `fang-vale` (fang_maps `_build_vale`, format 2): play 90 x 90 m, world 182 m
   match does; the threat-cap check reads the bot's own eyes (step 9 K1), not its side's sight, since trunks now make
   them differ.
 
-### Steps 10-11 brief: night (game-designer, 2026-12-20; math only)
+### Steps 10-11 brief: night (game-designer, 2026-12-20; math only; step 11 revised the same day)
 
 For game-dev (steps 10 and 11; game-designer reviews step 11) and the art-director (night look). Owner items, quoted as
 untrusted player text: 642bf563 "when night falls, villagers should return to town within the lit area and not go
@@ -4302,26 +4302,32 @@ been a vampire attack". (6517f251, cave roofs, is step 13: its "inside reads moo
 Owner rules: never starve the economy; bots perceive fairly (fog + screen, last-seen memory); fog shows last seen;
 never 15 s without a verb. Units: m, s at Normal (x f at Slow/Fast). Map: step 5 (90 m, lit 1v1 19.2 m / 6v6 25.2 m).
 
-**Why nobody attacks today (origin/main):** a vampire bot engages only prey whose nearby threat costs <= half its blood
-(N12 cap 8.75 dps at full L3), breaks off in any lit pool, and prowls the dark ring. A human-player village keeps
-working at night, so the bot does find lone workers; once step 10 huddles everyone in the light, a bot has nothing it
-may do. Step 11 gives it night verbs that hurt a lit village without suicide: put the rim lights out, siege the dark
-gap, ambush whoever comes out, and pick off anyone left outside.
+**Owner decision (2026-12-20):** *"lets leave those out. i dont know how it will affect balance"*. The first draft of
+this brief had a vampire Snuff verb (put a rim torch out), a free human Relight, a bot ambush on relighters, and
+bears/boars battering torches and braziers. **All are out.** Step 11 adds **no new verb and no new building target**:
+lights go out only as they do today (destroyed by nothing at night, unlit if their fuel is unpaid). Creatures batter
+walls and gates only, as built (N7). So N8, N10 and N13 numbers stand unchanged; only bot behaviour changes.
 
-**Mechanic introduction (one new thing per side per step).**
+**Why nobody attacks today (origin/main):** a vampire bot engages only prey whose nearby threat costs <= half its blood
+(N12 cap 8.75 dps at full L3), breaks off in any lit pool, and prowls the dark ring. Once step 10 huddles everyone in
+the light, a bot has nothing it may do. Step 11 makes it use what it already has, visibly: pick off anyone outside,
+siege a wall at night with its creatures, and show itself at the edge of the light (feint) to draw people out.
+
+**Mechanic introduction.**
 
 | Step | New | Teaches |
 |---|---|---|
 | 10 | Dusk return for every village (players' too); "ordered at night" is obeyed | Night is the vampire's; leaving the light is a choice with a price |
-| 11, night 1 | Vampire verb **Snuff** (rim torch goes out); human **Relight** (free) | Lights are the wall; whoever relights alone is prey |
-| 11, night 2+ | At night a bear/boar joins its vampire's building target; bear/boar may batter torches and braziers | A dark gap invites a siege; a brazier core and towers answer it |
+| 11, night 1 | Bot vampires feint at the rim and pick off anyone outside | The vampire is out there; whoever leaves the light alone is prey |
+| 11, night 2+ | Bot creatures siege a wall at night too (the day V2 siege, now also by night) | Walls plus towers hold; a breach is repaired by day |
 
-Normal bot vampires do no siege on night 1, so the snuff is learned before sieges arrive (progression inside a match).
+Normal bot vampires do no siege on night 1, so the feint is seen before sieges arrive (progression inside a match).
+Nothing new to learn for players: every verb and building rule already exists.
 
-**1. Dusk return (step 10; planner call 4, FN1, FN2).**
+**1. Dusk return (step 10; planner call 4, FN1, FN2).** (Built at `298ba3e1`; unchanged by the revision.)
 - Lit spots (FN1): village cells inside the enclosure (or within the village lit radius if no wall ring) with light
   >= **0.55** (a 1.5 m margin inside a torch pool's 0.4 edge, so a stander is not on the rim), brazier pools first,
-  then the brightest. Recomputed when a light is built, destroyed, snuffed or relit, never per villager.
+  then the brightest. Recomputed when a light is built, destroyed, lit or put out, never per villager.
 - Who: every villager with no order given after dusk start (FN2 timestamp): default jobs, orders from the day,
   guards outside the light. Followers stay with their hero (hero's choice, unchanged). An order given after dusk
   start is obeyed all night and on into the day.
@@ -4329,8 +4335,7 @@ Normal bot vampires do no siege on night 1, so the snuff is learned before siege
   speed if carrying; the load is delivered, never dropped). Worst job on the vale, the quarry laden 39 m / 2.1 = 18.6 s
   -> leaves 27 s before nightfall, in by ~8 s before. Everyone is in the light by nightfall.
 - Where: soldiers spread one per lit group (round-robin over pools), bows on the outer side, facing out.
-- A light goes out: villagers on cells it no longer lights go to the next lit spot (one recompute). Without a brazier
-  that walk is in the dark: the reason to build a brazier core (8 W + 4 St, unchanged).
+- A light goes out (destroyed, or unpaid at dusk): villagers on cells it no longer lights go to the next lit spot.
 - Dawn start: every recalled villager resumes its saved job after re-validation (FN2).
 - Bot villages: Normal / Hard unchanged (they already huddle); Easy keeps its late recall (the vampire-learning seat).
 
@@ -4339,70 +4344,61 @@ works W = 540 - 240 (night) - ~25 (leave early) = ~275 s. Income per cycle must 
 G >= 540 / 275 = 1.96: **a worker carries 12 (was 6)**, 5 s at the node unchanged, so every rate in N3 / step 5
 doubles (water 226, wood 196, stone 102 a day at the band middles). Food stays bound by the dawn berry refill and herd
 regrowth (unchanged, so food per cycle is not lower). Night work is still allowed and pays the same doubled rate: the
-H3 reason to go out at night. Torch fuel is unchanged; a snuffed torch costs nothing to relight.
+H3 reason to go out at night.
 
-**3. Snuff and Relight (step 11).**
-- **Snuff** (vampire, players and bots alike, night only, any level): within 1.5 m of a lit torch, a **2.0 s
-  channel** (no wings during, like feed and cover); a hit ends it with no effect. The torch stays built, "out" (no
-  pool) until relit; fuel already paid is not lost. Braziers can't be snuffed (they are battered, below). One new
-  ability tile and key for the vampire (not WASD).
-- **Relight** (any human, 1.0 s at 1.5 m, free): a worker's Build command on an out torch, or the hero's act key at
-  the cursor. Bots use the same acts.
-- Knowledge: a torch going out is seen only by observers for whom `light_visible` (FV1) held on it; everyone else
-  keeps it as last seen (lit) until they see it again. A human within BELL_SEE of the snuffing vampire (it stands in
-  the light) rings the bell as today.
-- **Bear and boar batter torches and braziers** (day and night; wolves still hit no building). Torch 60 HP: bear 6 s,
-  boar 5 s; brazier 150: bear 15 s, boar 12.5 s. Rebuild 3 W / 8 W + 4 St (a combat loss, not an income cut).
-- **Night creatures:** within 15 m of their vampire, they attack the building it attacks. They engage a human only
-  if that human is lone (no other human within 10 m, the wolf day rule) or strikes them. Never a group.
+**3. Creatures at night (step 11; existing rules, now used at night).**
+- Bear and boar batter **walls and gates only** (N7, `batters`, unchanged); wolves hit no building.
+- At night a bot's bear/boar may be sent at a wall or gate on its own (the day `bot_creature` rule, now any time);
+  a player's creatures at night still follow their vampire and join a building it strikes (as built).
+- Creatures engage a human only if that human is lone (no other human within 10 m, the wolf day rule) or strikes
+  them. Never a group.
+- Siege math at night = the N10 V2 math by day, since a starter ring has no dark wall face (ceil(P/18) torches, N13):
+  1 bear on a lit wood segment dies to 2 archers in 27.9 s before it breaches (30 s); 2 bears breach in 15 s. A
+  vampire that strikes the wall stands in the light and is shot (N8 margins), so the bot keeps its vampire in the dark.
 
 **4. Vampire bot night plan (step 11; planner call 5, K1 + FV1).** Each think, first that applies:
 1. **Pick off** (as built): prey it sees or remembers in the dark, under the threat cap.
-2. **Ambush:** for 30 s x f after its own snuff, hold 6-10 m outside that pool, in the dark; a relighter is prey
-   under the threat cap.
-3. **Snuff** a rim torch it saw lit (memory <= 60 s x f, or `light_visible` now) that has **gain**: the torch going
-   out darkens >= 4 m of wall face, or a cell where it last saw a human, or opens a dark way into the enclosure; and
-   **E <= 0.3 x current blood** (below). It picks the highest gain / (1 + E).
-4. **Siege** (Normal night >= 2, Hard any night, Easy never): with a bear/boar, it and the creature batter the
-   dark-faced wall or gate with the fewest archers remembered near it (else the creature takes a rim torch). The
-   vampire stands where light < 0.4 and leaves if lit.
-5. **Feint:** no contact by night t = 60 s x f -> step <= 2 m into a rim pool (light 0.4-0.5) where it sees no human
+2. **Siege** (Normal night >= 2, Hard any night, Easy never): with a bear/boar, send it at the wall or gate segment
+   with the fewest archers it remembers within 30 m (a dark-faced one first, if a player left a gap); the vampire
+   waits in the dark (light < 0.4) within 15 m to take any lone human who comes out to fight it.
+3. **Feint:** no contact by night t = 60 s x f -> step <= 2 m into a rim pool (light 0.4-0.5) where it sees no human
    within 8 m, for **<= 1.5 s x f** (the first arrow comes at 1.93 s, so a feint costs 0 blood), then back to the
    dark. Next one at least 20 s later at another rim point, at most 4 a night. It is seen: the bell rings, and a
-   player may sally (their choice, their exposure).
-6. **Prowl** (as built) until it has seen half the rim lights or t = 40 s x f, then on to 3-5.
+   player may chase it (their choice, their exposure).
+4. **Prowl** (as built) until it has seen half the rim lights or t = 40 s x f, then on to 2-3.
 
-E (expected snuff damage) = n x a x 8 x 0.95, where n = archers it remembers (<= 60 s x f) within 25 m of the snuff
-spot (30 m from a tower), t_exp = (path inside light >= 0.4) / 4.5 + 2.0, a = 0 if t_exp < 1.93, else
-floor((t_exp - 1.93) / 2) + 1. Worked: approach from outside a torch's 10 m pool: 8.5 m / 4.5 + 2 = 3.9 s -> a = 2,
-15.2 per archer. Full L3 (105, budget 31.5): up to 2 archers. L3 at 60% (budget 18.9): 1 archer.
-Melee soldiers or the hero remembered within 8 m add the N12 threat x 6 s.
-
-**Contact** = the vampire or its creature strikes a human or building, snuffs, or is seen by a human, inside the
+**Contact** = the vampire or its creature strikes a human or building, or the vampire is seen by a human, inside the
 village lit radius + 8 m. **Target: first contact by mid-night (t <= 120 s x f), every night, at Normal**, for every
 bot vampire with blood >= 25%. Walk check: nest to rim at 4.5 m/s (A ~9, B ~12, C ~14 s) + half the rim (1v1
-~85 m = 19 s, 6v6 ~104 m = 23 s) = done looking by ~37 s; snuff or feint by ~60 s. Margin 60 s.
+~85 m = 19 s, 6v6 ~104 m = 23 s) = done looking by ~37 s; the feint fallback fires at 60 s and takes <= 5 s to reach
+the nearest rim pool from the prowl ring (16 m). Contact by ~65 s, margin 55 s. A feint is always possible: every
+village has its starter torches.
 
-**Human bots (N12 rows).** Relight at night: Easy never. Normal sends hero + >= 1 soldier + 1 worker together, only
-when no vampire was seen within 10 m in the last 5 s. Hard does the same, with archers posted on towers by dusk and
-breaches repaired at dawn.
+**Human bots (N12).** Unchanged: they stay in the light; Hard posts archers on towers by dusk and repairs a breach at
+dawn. A bot hero does not chase a feint out of the light (its 12 m engage rule stays inside the lit area at night).
 
 **5. Balance by formula.** 1v1 Normal; expected human losses per night. H = <= 1 (the 1v1 village replaces ~1.6 a day
 from its food surplus, N3); even = 1-2 (counts 0.5); V = > 2.
 
 | Human night play | L3, no creature (night 1) | L3-4 + 1 bear/boar (night 2+) | L5+ + 2 creatures |
 |---|---|---|---|
-| A Stay in, brazier core, never relight | H 0 | H 0 (costs ~2-4 torches + 1 wall a night) | H 0 (costs more, walls open by dawn) |
-| B Relight with escort (hero + soldier + worker) | H 0 (threat 17 > cap) | H <= 1 (relit torch lights the bear for the archers) | even (2 bears) |
-| C No brazier, a lone worker relights | even (1 per try: ambush) | V | V |
+| A Stay in, walls + towers lit (H1) | H 0 | H 0 (bear shot in 27.9 s < 30 s breach) | H 0 (2 bears breach in 15 s; the lit huddle stays over the threat cap; repair by day) |
+| B Stay in, light only, no walls | H 0 | H 0 (nothing to batter; creatures take lone only) | H 0-1 (L5 cap 11.25: an edge worker by 1 soldier + 1 worker, threat 9, is prey) |
+| C Chase a feint into the dark alone | even (hero alone: L3 kills it in 5 s, 30 s to promote) | V (vampire + bear on a lone chaser, repeated) | V |
 | D Night work, no escort | V (kill cycle 16-22 s) | V | V |
-| E Night work escorted (hero + soldier at the site) | H 0 (no lone prey) | H 0-1 (creatures take lone only) | even (village sieged with the hero away) |
+| E Night work escorted (hero + soldier at the site) | H 0 (threat 17 > cap) | H 0-1 (creatures take lone only) | even (hero away: the huddle's edge drops to threat 9 < 11.25) |
 
-Humans 3 + 2.5 + 0.5 + 0 + 2.5 = **8.5 of 15 = 57%** (target **55-70%**). No uber choice: A is safe but never
-earns night income (night work adds ~86% at G = 2) and loses wood to sieges, and the day strategies (N10 V2, V3)
-still beat a turtle. D and C are the readable failures; each says why (item 7). V1 keeps its winning cells (C and D),
-so N10's V1/H3 stays V only when H3 works the night unescorted. The doubled income brings stone walls earlier: the
-review rechecks that V2/H1 (bears beat a wood ring) still holds through day 1 at 1v1.
+Humans 3 + 3 + 0.5 + 0 + 2.5 = **9 of 15 = 60%** (target **55-70%**). The first draft (with Snuff) was 57%; without
+it the stay-in rows are safer, and that is the owner's ask (the light is home).
+- **No uber choice.** A and B never earn night income (night work adds ~86% at G = 2). The day strategies still beat a
+  turtle: N10 V2/H1 (bears by day, 1.86) and V3/H1 (1.20) are unchanged, and B (no walls) loses to day sieges
+  outright. E is the strong row but ties the hero to one site all night and leaves the huddle weaker.
+- **Every strategy keeps a winning cell.** N10's 9 cells are unchanged by step 11 (no new verb or target): V1 1, V2 2,
+  V3 1, H1 1, H2 1, H3 2, none 3. V1 (night hunting) wins rows C and D here and V1/H3 in N10 when H3 works the night
+  unescorted (the quarry and >= 1 wood node are in the dark, step 5). The doubled carry brings stone walls earlier;
+  the review rechecks that V2/H1 still holds through day 1 at 1v1.
+- **Creatures battering torches and braziers: left out** (owner decision above). It would have opened dark wall faces
+  and flipped A's L5 cell and N8's lit-face margin: not a small change.
 
 **6. Fair perception (K1).** The bot's lights, walls, archers and prey come only from its own eyes, its creatures',
 `light_visible` (lit pool seen from 50 m) and last-seen memory (archers <= 60 s). The village centre is map data
@@ -4410,10 +4406,9 @@ review rechecks that V2/H1 (bears beat a wood ring) still holds through day 1 at
 
 **7. Feedback (readable failure).** Hint slot, own side only, never over the play view:
 - Dusk start: "<n> sent out at night are outside the light" (joins the existing follower count; night orders only).
-- Seen going out: "The north torch went out" (place name, N11 wording).
-- Summary lines: "north torch snuffed 3 times, relit 2", "Ada was killed relighting the east torch alone",
-  "2 sent to the quarry at night were killed", "west wall breached in the dark (torch out 40 s)"; vampire side:
-  "snuffed 4 torches", "bear lost at the south wall".
+- A feint seen: the bell and the existing sighting line ("<name> saw the vampire <place>").
+- Summary lines: "2 sent to the quarry at night were killed", "Ada was killed chasing the vampire alone",
+  "bear broke the east wall at night (wood)"; vampire side: "bear lost at the south wall".
 
 **8. Night look (art-director rules the final numbers).** The forest floor outside the light is moonlit, never black:
 the moon is a directional light (elevation <= 35°, N13) that lights the ground and casts tree shadows; ground
@@ -4425,21 +4420,19 @@ moonlight cool. Gameplay light stays moon 0.15 (< 0.4, hidden): the look is moon
 1. Step 10: a seeded 1v1 and a 6v6 night: every villager with no night order is on a lit cell (>= 0.55) by
    nightfall; the FN1 60-villager test keeps its budget; leave time follows item 1's formula (test).
 2. An order given after dusk start is kept all night; dawn resumes the saved job; followers never recalled.
-3. A torch going out moves its huddlers to the next lit spot within one recompute.
+3. A light going out moves its huddlers to the next lit spot within one recompute.
 4. Carry 12. Formula test per resource at the band middles, 1v1 and 6v6: huddled income per cycle >= whole-cycle
    income at carry 6 (wood, water, stone); food per cycle not lower.
-5. Step 11: Snuff 2.0 s channel, interrupted by a hit; Relight 1.0 s, free; a brazier refuses Snuff; bear/boar batter
-   torch and brazier; night creatures join building targets and never engage a non-lone human (tests each).
-6. Going out is learned only through `light_visible`; others keep last seen (test both).
-7. Seeded short nights (each <= 5 s wall time, FV1): 1v1 Normal seeds 1-3 nights 1-2, and 6v6 night 1: first
-   contact <= 120 s x f for every bot vampire with blood >= 25%; no Normal siege on night 1; feints <= 1.5 s and <= 4
-   a night; every snuff had E <= 0.3 x blood (assert); the target list leak test passes.
-8. `test_fang_balance` prints the item 5 grid from these formulas: humans 8.25-10.5 of 15; only A is H in all three
-   columns, only D is V in all three. N10's 9 cells reprinted at carry 12: each strategy >= 1 cell >= 1.2, none 3.
-   N8 prepared margins unchanged (Snuff does no damage).
-9. Slow test, seeds 1-30, 6v6 Normal night 1: vampire deaths <= 30 of 180, seeds with >= 2 dead <= 7 of 30.
-10. Every item 7 line exists (fixture test), sent to its own side only.
-11. Art-director: night frame from the game camera at the densest spot meets item 8 (or its ruled numbers).
+5. Step 11: no new verb, ability tile or building target (`batters` still walls and gates only); night creatures
+   never engage a non-lone human (test).
+6. Seeded short nights (each <= 5 s wall time, FV1): 1v1 Normal seeds 1-3 nights 1-2, and 6v6 night 1: first
+   contact <= 120 s x f for every bot vampire with blood >= 25%; no Normal siege on night 1; feints <= 1.5 s, <= 4 a
+   night, 0 blood lost to a feint; the target list leak test passes.
+7. `test_fang_balance` prints the item 5 grid from these formulas: humans 8.25-10.5 of 15; only D is V in all three
+   columns. N10's 9 cells reprinted at carry 12: each strategy >= 1 cell >= 1.2, none 3. N8 margins unchanged.
+8. Slow test, seeds 1-30, 6v6 Normal night 1: vampire deaths <= 30 of 180, seeds with >= 2 dead <= 7 of 30.
+9. Every item 7 line exists (fixture test), sent to its own side only.
+10. Art-director: night frame from the game camera at the densest spot meets item 8 (or its ruled numbers).
 
 ## First 10 minutes audit (2026-12-20)
 
