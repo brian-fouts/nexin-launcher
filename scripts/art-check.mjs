@@ -59,6 +59,10 @@ export const GAME_OVER = {
   // AS5 T3-T5 (docs/art/of-fire-and-fang.md 9): feed-kneel, feed-rise and the re-cut get-up add ~30 KB of keys to S1's
   // game file (630,676 B > 600 KB); the same cto R2/CA ceiling as W3: <= 1.5x S1's 608,832-byte file
   'fang-vampire': { fileBytes: 913248 },
+  // Of Fire and Fang step 15 (docs/art/of-fire-and-fang.md 15): the girl's butcher, build and mine were one shared copy
+  // of her chop; each now has its own grip keys (+48 KB: 658,752 B > 600 KB). The same cto R2/CA ceiling as AS5:
+  // <= 1.5x the 610,552-byte file it replaced. Tris, joints and textures unchanged (tech G15).
+  'fang-worker-girl': { fileBytes: Math.floor(610552 * 1.5) },
 }
 /** G1: full guns, characters/guns/*.glb (no skin, joints or clips: G3) */
 export const GUN_FULL = { tris: 3000, imagePx: 1024, textureBytes: 6 * MB, primitives: 2, materials: 2, fileBytes: 512 * 1024 }

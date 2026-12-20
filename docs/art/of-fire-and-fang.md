@@ -5848,3 +5848,39 @@ the clip mimes it at the table spot. A prop to work on in the Menagerie is a lat
 6. Nothing else changed: other clips bit-identical; soldier and vampire files untouched.
 7. Verdict at best `RESULT: PASS (pending owner motion check)`; the owner checks the three clips live in the
    Menagerie.
+
+### Step 15 result (artist, 2026-12-20; branch work/fb-grips, stage `art-work/fang/workers/F15/stage-*`)
+
+Pose and attachment keys only (tools `art-work/fang/workers/F15/src/`: `clips_grip.py` builds the three clips per
+body by IK on the F11 rig, `grgate.py` measures GR1-GR6 and writes the vitest fixtures). Every other clip is
+bit-identical (keys compared per channel); meshes, skins, joints and images untouched.
+
+- **Butcher:** both bodies kneel at the carcass spot and chop twice per loop (0.47 s, 1.37 s) with a hatchet: the
+  axe prop is keyed at 0.6 scale in this clip only, so it reads as a hand axe, bit down and leading; hammer grip,
+  thumb toward the head. Off hand flat, palm down on the carcass spot beside the cut, still (moves <= 2.3 cm).
+  The man kneels on both knees (new lower body by IK); the girl keeps her owner-approved fill crouch.
+- **Build:** one-handed mallet, two taps per loop, swung right of the head; the off hand palm down on the work.
+  The girl sits up out of her crouch (torso keyed upright) so the strike stays below her chest.
+- **Mine stone:** both fists on the pick haft every frame; left at the butt, right slides from half the haft at
+  the top to 15 cm above the left at contact; the pick is cocked over the right shoulder and the point goes in
+  first ahead at knee-to-waist height. The girl's hips dip and her torso follows the strike.
+- Girl hands: her clips had no closed fist, so both hands get one built from rest (fingers 60-85 degrees per joint).
+
+| Gate | man butcher | man build | man mine | girl butcher | girl build | girl mine |
+|---|---|---|---|---|---|---|
+| GR1-GR6 | PASS | PASS | PASS | PASS | PASS | PASS |
+| GR5 contact (z, y) m | 0.62, 0.27 | 0.60, 0.70 | 1.00, 0.50 | 0.64, 0.22 | 0.64, 0.46 | 0.96, 0.48 |
+| L8 head / torso cm | 20 / 4.5 | 20 / 5.8 | 6.6 / 3.2 | 7.5 / -9.8 * | 8.5 / -7.2 * | 13.5 / -6.3 * |
+| L6 spine curve | 23 deg | 15 deg | 17 deg | 91 deg ** | 73 deg ** | 14 deg |
+| G8 (mine) | | | d 1.5 cm, top 0.51, contact 0.21/0.07/12 cm, mono | | | d 0.3 cm, top 0.50, 0.20/0.07/11 cm, mono |
+| L9 grip cm | 0.7 | 0.5 | 1.4 | 1.0 | 0.9 | 0.2 |
+| L5 low (blend) cm | -13.7 *** | -2.1 | -0.6 | -9.2 | -9.2 | -1.2 |
+
+\* only in the 0.15 s blend in from Stand still (the clip frames clear); before step 15 her three clips were
+-5.8 in every frame. \** her fill crouch (owner OK; 100 deg in `fill`). \*** the man's toes dip in the blend from
+standing into the kneel. Fail fixtures: the files before step 15 fail GR2/GR4/GR6 (man butcher), GR6 (both builds),
+GR3 (man mine) and GR1/GR3 (girl mine), as the brief requires.
+
+Budget: tris, joints and textures unchanged. Game LODs: man 598,048 B (was 603,572), girl 658,752 B (was 610,552:
+her three clips were one shared copy of chop; now each has its own keys). The girl's game file gets the CA5 1.5x
+ceiling like the vampire's AS5 keys (art-check GAME_OVER, art-budget): CTO to confirm.
