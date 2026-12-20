@@ -401,3 +401,28 @@ def test_dusk_warning_lead_covers_the_worst_laden_walk_home():
     print(f"\nworst corner {far + lit:.0f} m - lit {lit:.0f} m = {far:.0f} m at {laden:.1f} m/s = {walk:.0f} s; "
           f"lead needs >= {1.2 * walk + 5:.0f} s")
     assert fang_teach.DUSK_WARN_S == 60.0 and fang_teach.DUSK_WARN_S >= 1.2 * walk + 5
+
+
+def test_day_1_a_villager_the_vampire_side_sees_is_named_to_the_player_vampire_once_and_never_at_night():
+    """Review V4 (d1a7a8f6): "Remember <name> <place>": the server names each villager its side sees, by day on day 1,
+    to the player vampire only, once; an unseen villager is never named (K1)."""
+    g = game()
+    noon(g)
+    seen = [u for u in g.units.values() if u.kind == fang.VILLAGER][:1]
+    unseen = [u for u in g.units.values() if u.kind == fang.VILLAGER][1:2]
+    g.fx.clear()
+    for _ in range(12):
+        g.seen[fang.VAMPIRES] = {seen[0].uid}  # what the side's sight pass holds this tick
+        g.teach_tick()
+        g.tick_no += 1
+    named = [e for e in g.fx if e["k"] == "named"]
+    assert len(named) == 1 and named[0]["to"] == "v0" and named[0]["uid"] == seen[0].uid
+    assert named[0]["n"] == g.name_of(seen[0].uid) and named[0]["at"] == g.place_name(seen[0].x, seen[0].y)
+    assert unseen[0].uid not in {e["uid"] for e in named}
+    nightfall(g)
+    g.fx.clear()
+    for _ in range(12):
+        g.seen[fang.VAMPIRES] = {unseen[0].uid}
+        g.teach_tick()
+        g.tick_no += 1
+    assert not [e for e in g.fx if e["k"] == "named"]  # night: no names (the tip is a day-1 goal)

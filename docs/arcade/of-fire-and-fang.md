@@ -4875,3 +4875,8 @@ knowledge) moved out of the thin bottom groove into a recessed message column th
 and the Ready board (`HudOptions.news`, hud.css `.cmdbar.news`). The panel's height is unchanged (194 px); the groove's
 28 px go back to the status box and tiles. The board keeps 1 to 3 columns and the column at least 240 px
 (`newsBoardFree`). Lines wrap in 15 px text instead of being cut off at 12 px.
+**Review fix (game-dev, 2026-12-20, after d1a7a8f6).** V4 now reads "Remember <name> <place>: at night strike when
+they are alone, drag them into the trees (H) and feed (F)" under the same condition (prey seen, under the threat cap).
+The name and place come from the server (`fang_teach._name_prey`: fx "named" to the player vampire, once per
+villager its side sees by day on day 1; the report's own place words, which carry their preposition: "east of the
+village", "near the Hollow", so no extra "at"). Drag and cover stay night-only; day feed as built.

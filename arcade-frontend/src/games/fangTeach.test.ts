@@ -74,7 +74,8 @@ describe("item 1: the vampire's day-1 goal chain (Done means 3)", () => {
     const crowd = { ...worker, uid: 51, x: 133, y: 76 };
     expect(g.update(12, world({ units: [vamp(125, 80), worker, crowd] }))).toContain("Find prey"); // not alone
     expect(g.update(13, world({ units: [vamp(125, 80), { ...worker, state: 0 }] }))).toContain("Find prey"); // not working
-    expect(g.update(14, world({ units: [vamp(125, 80), worker] }))).toBe("Strike from the shade (X); at nightfall drag the body into the trees (H) and feed on it (F)");
+    const names = new Map([[50, { n: "Ada", at: "east of the village" }]]);
+    expect(g.update(14, world({ units: [vamp(125, 80), worker], names }))).toBe("Remember Ada east of the village: at night strike when they are alone, drag them into the trees (H) and feed (F)");
     expect(g.update(15, world({ units: [vamp(125, 100)] }))).toBe("Find a den: at night, Enchant (E) a beast there"); // prey out of sight: V4 skipped
     expect(g.update(16, world({ units: [vamp(110, 115)] }))).toBe(null); // the den within 20 m: done
     expect(g.stage).toBe(5);
@@ -91,7 +92,7 @@ describe("item 1: the vampire's day-1 goal chain (Done means 3)", () => {
     const g = new VampireGoals();
     g.stage = 2;
     const worker = { uid: 50, kind: KIND.villager, x: 130, y: 76, a: 0, state: 21, hp: 100 };
-    expect(g.update(0, world({ units: [vamp(125, 80), worker] }))).toContain("Strike from the shade");
+    expect(g.update(0, world({ units: [vamp(125, 80), worker] }))).toBe("Remember this villager: at night strike when they are alone, drag them into the trees (H) and feed (F)"); // name not told yet
     const soldier = { uid: 52, kind: KIND.soldier, x: 130, y: 84, a: 0, state: 0, hp: 100 }; // 8 m: in the threat ring
     expect(g.update(1, world({ me: { ...me, hp: 40 }, units: [vamp(125, 80), worker, soldier] }))).toContain("Find a den");
   });

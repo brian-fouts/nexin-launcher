@@ -83,6 +83,7 @@ export default function fang(c: GameCtx): GameClient {
   let dimmed = "";
   let why: Partial<Record<VampireTile, string | null>> = {}; // item 1: each greyed vampire tile's reason
   const goals = new VampireGoals(); // first 10 minutes item 1: the vampire's day-1 goal chain (own knowledge only)
+  const preyNames = new Map<number, { n: string; at: string }>(); // review V4: names the server told this vampire
   const seenWatch = new SeenWatch(); // item 2: "Hidden again" once per exposure
   let coverSaid = false; // item 1: the first cover says a covered body can't be fed on
   let torch0: number | null = null; // H5: the torches the village started with
@@ -448,6 +449,7 @@ export default function fang(c: GameCtx): GameClient {
         else if ((e.k === "wingno" || e.k === "feedno") && e.why) say(e.why); // N15: why a Q / G press did nothing (hint slot, to you only)
         else if (e.k === "torchwarn" && e.n) say(torchLine(e.n), "danger", null, 5000); // item 2: the telegraph (hint slot, to you only)
         else if (e.k === "shot") say(shotLine(e.d ?? 0, e.dir ?? ""), "danger", null, 3000); // item 2: the arrow read
+        else if (e.k === "named" && e.n) preyNames.set(e.uid, { n: e.n, at: e.at ?? "" }); // review V4 (no line of its own)
         else if (e.k === "coach" && e.line) say(e.line, "knowledge", null, 15000); // item 3: why you fell (hint slot, while you watch)
         else if (e.k === "parry") say(parryLine(e.n)); // N15: your wing turned a blow (info slot)
         else if (e.k === "parried") say(PARRIED_HINT); // N15: your blow was turned by its wing (hint slot)
@@ -506,7 +508,7 @@ export default function fang(c: GameCtx): GameClient {
         const nightIn = toNightfall(t, speed);
         const goal = hintsOn ? goals.update(t, { day, phase, nightIn: nightIn ?? Infinity, me: { shade: me.shade, hp: me.hp, max: me.max, u: me.u }, units: seen,
           towers: rows.filter((b) => b.kind === "tower").map((b) => ({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 })), dens: DENS,
-          village: MAP.village, litR: litRadius(lights, MAP.village) }) : null;
+          village: MAP.village, litR: litRadius(lights, MAP.village), names: preyNames }) : null;
         const night1 = hintsOn && day === 1 && phase === "night" && NIGHT_S * factor(speed) - left < NIGHT1_TIP_S * factor(speed) ? NIGHT1_TIP : null;
         const dusk = duskLine(t, speed, me.side, me);
         const tip = hintsOn ? goal ?? night1 ?? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;

@@ -73,6 +73,13 @@ export interface GoalWorld {
   units: readonly UnitRow[]; // what this view holds (the vampire side's sight, K1)
   towers: readonly Pt[]; // tower buildings the vampire side remembers (its static, last seen)
   dens: readonly Pt[]; village: Pt; litR: number; // map data (public)
+  /** Villagers' names and places the server told this player (fx "named", day 1): V4's "Remember <name> <place>". */
+  names?: ReadonlyMap<number, { n: string; at: string }>;
+}
+/** V4 (game-designer review d1a7a8f6: no day strike taught; drag and cover are night-only). */
+export function preyLine(name?: { n: string; at: string }): string {
+  const who = name ? `${name.n} ${name.at}` : "this villager";
+  return `Remember ${who}: at night strike when they are alone, drag them into the trees (H) and feed (F)`;
 }
 
 /** Item 1's day-1 goal chain, V1-V5, one line at a time, each until met or skipped. Every count is this player's own
@@ -129,7 +136,7 @@ export class VampireGoals {
       if (this.stage === 3) {
         const p = w.units.find((u) => u.uid === this.prey && !isBodyState(u.state));
         if (!p || !this.affords(w, p)) { this.stage = 4; continue; } // out of sight or over the threat cap: skipped
-        return "Strike from the shade (X); at nightfall drag the body into the trees (H) and feed on it (F)";
+        return preyLine(w.names?.get(p.uid));
       }
       if (this.stage === 4) {
         if (self && w.dens.some((d) => Math.hypot(d.x - self.x, d.y - self.y) <= VAMPIRE_DAY_SEE)) { this.stage = 5; continue; }

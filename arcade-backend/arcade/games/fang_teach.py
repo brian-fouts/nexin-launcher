@@ -35,6 +35,7 @@ class Teach:
         self.shooters: dict = {}  # player vampire uid -> shooter uids that hit it this exposure
         self.ends: dict = {}  # pid -> (cause, line) of a player vampire's death
         self.hloss = {"night": [], "breach": []}  # humans' losses: night deaths' places, broken walls (dir, t, words)
+        self.named: dict = {}  # pid -> villager uids it was told the name of (review V4: "Remember <name> at <place>")
 
     def _player_vampires(self):
         return [u for u in self._players() if u.kind == self.VAMPIRE and u.alive and u.pid not in self.bots]
@@ -52,7 +53,10 @@ class Teach:
             else:
                 self.lit_since.pop(u.uid, None)
                 self.shooters.pop(u.uid, None)
-        if self.tick_no % TEACH_EVERY or not self.lights_on():
+        if self.tick_no % TEACH_EVERY:
+            return
+        self._name_prey(vs)
+        if not self.lights_on():
             return
         towers = [((r[2] + r[4]) / 2, (r[3] + r[5]) / 2) for r, _ in self.vrows.values() if r[1] == TOWER_KIND]
         if not towers:
@@ -70,6 +74,21 @@ class Teach:
                 if k and self.t - self._warned.get(key, -math.inf) >= every:
                     self._warned[key] = self.t
                     self.emit("torchwarn", side=self.VAMPIRES_SIDE, to=u.pid, n=k)
+
+    def _name_prey(self, vs):
+        """Review V4 (game-designer d1a7a8f6): on day 1 by day, each villager a player vampire's side sees now gets its
+        name and place sent to that player once (fx "named": uid, n, at), so the goal tip can say "Remember <name> at
+        <place>". Only what the side sees (K1): the village's own name for the villager and the place words a report uses."""
+        if self.day != 1 or self.phase == "night":
+            return
+        sees = [self.units[i] for i in self.seen.get(self.VAMPIRES_SIDE, ()) if i in self.units]
+        for u in vs:
+            done = self.named.setdefault(u.pid, set())
+            for v in sees:
+                if v.kind == self.VILLAGER and v.alive and v.uid not in done:
+                    done.add(v.uid)
+                    self.emit("named", side=self.VAMPIRES_SIDE, to=u.pid, uid=v.uid, n=self.name_of(v.uid),
+                              at=self.place_name(v.x, v.y))
 
     def seen_by(self, me) -> str | None:
         """Own vampire only (CL4): "light" while it stands lit (>= T_DETECT) and a human detects it now (the side's
