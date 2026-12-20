@@ -147,6 +147,10 @@ def run_pair(k):
         t += 1
         if caught is not None and not g.hooks:
             break
+    for _ in range(12):  # e35ee13e art review: on past the meet, so the chonks touching and the chains gone are seen
+        g.step(DT)
+        g.fx = []
+        snap()
     assert paired is not None, "no pair"
     return frames, caught, paired
 

@@ -79,6 +79,9 @@ BOT_REACT = 0.29  # s: bots dodge / drop the spawn idle when an enemy hook is th
 # recomputed every BOT_ROOM_EVERY s (<= 5 Hz). A dragged bot whose hook is ready hooks its dragger back when it sees
 # it (owner: hooking back is the counter), BOT_HOOK_BACK a tick (a ~0.3 s reaction).
 BOT_ROOM_EVERY, BOT_ROOM_CLEAR, BOT_HOOK_BACK = 0.2, 30.0, 0.1
+# e35ee13e art review (step 1 pair look): a dragged thrower's hook whose chain lies within this of its dragger's chain
+# is drawn as the head only (one clean chain, never two out of step on the same line)
+ON_DRAGGER = 12.0
 SNACK_LANE = 0.16  # (old up/down drift lane; kept for the layout test's reach check)
 # D8 river snacks (feedback 213ba0d3, game-designer step-10 brief): spawn at the river's upstream map edge and float
 # with the drawn current (+y) at SNACK_SPEED, passing through everything (only hooks take them); past the far edge gone.
@@ -457,6 +460,14 @@ PAYOUT_STEP = 2.0  # u: a new paid-out point needs the thrower this far from the
 WALK_POINTS = 96  # HC1: paid-out points per hook (+ BOUNCE_LIMIT 64 bounce points = 160); past it two merge
 RETRACE_VERTS = 8  # HC2: a returning tip crosses at most this many chain points a tick
 PAIR_PTS = 64  # e35ee13e M1: a mutual pair's shared path P has at most this many points (G14 cap)
+
+
+def seg_dist(px, py, ax, ay, bx, by):
+    """Distance from (px, py) to the segment a-b."""
+    dx, dy = bx - ax, by - ay
+    ll = dx * dx + dy * dy
+    t = clamp(((px - ax) * dx + (py - ay) * dy) / ll, 0.0, 1.0) if ll > 1e-12 else 0.0
+    return math.hypot(ax + dx * t - px, ay + dy * t - py)
 
 
 def seg_cross(ax, ay, bx, by, cx, cy, dx, dy):
@@ -3941,7 +3952,7 @@ class Game(BaseGame):
         c = h.get("_cv")
         if c is None or c[0] != self.ticks:
             pts = []
-            for x, y in [(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])]:
+            for x, y in [(o.x, o.y)] + self.row_chain(h, o) + [(h["x"], h["y"])]:
                 p = (round(x), round(y))
                 if not pts or p != pts[-1]:
                     pts.append(p)
@@ -3949,7 +3960,8 @@ class Game(BaseGame):
                 pts.append(pts[0])
             walk = h.get("walk") or [(o.x, o.y)]  # (hw: as _hand, on the rounded points the client gets)
             hw = len(pts) > 2 and self._hand(h, o) and (len(walk) >= 2 or pts[0] != (round(walk[0][0]), round(walk[0][1])))
-            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {}, hw)
+            hw = hw and o.dragged_by is None  # (a dragged thrower's row chain starts past its throw point: row_chain)
+            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {}, hw, self.rides_dragger(h, o, pts))
         if me is not None and o.team != me.team:
             key = (me.team, me.alive)
             if key not in c[3]:
@@ -3961,12 +3973,42 @@ class Game(BaseGame):
                 row["bg"] = bg
         elif c[2]:
             row["b"] = c[2]
+        if c[5]:
+            row["ov"] = 1  # e35ee13e art review: its chain lies on its dragger's chain: the client draws the head only
         rb = row.get("b")
         # art review round 2: the chain's first point is the hand's (no SMOOTH_GAP there), not a bounce; a fog-cut row
         # (an enemy's view) too while it keeps link 0 and that point (CTO: the enemy placing the Wall sees what is cut)
         if c[4] and rb and (rb is c[2] or (not row.get("bg") or row["bg"][0] != 0) and tuple(rb[:2]) == c[1][1]):
             row["hw"] = 1
         return row
+
+    def row_chain(self, h, o):
+        """The chain a view row sends (chain_pts), except for a thrower being dragged that isn't paired: its paid-out
+        points and its throw point are left out, so the row's chain runs from the thrower straight on to the bounces
+        and the tip (e35ee13e art review: no doubled chain trailing behind a dragged thrower toward its throw spot).
+        Drawing only: the server's chain (cuts, the return) is unchanged."""
+        if o.dragged_by is None or h.get("pair") is not None or h.get("st"):
+            return self.chain_pts(h)
+        n, i = len(h["path"]), h["ri"]
+        return list(h["path"][1:n - i]) if i < n else []
+
+    def rides_dragger(self, h, o, pts):
+        """e35ee13e art review (one clean chain): h's row chain `pts` (thrower .. tip) lies on the chain of the hook
+        dragging its thrower o, so only one of them is drawn: the second half of a mutual pair (both run along P), or a
+        dragged thrower's hook flying back along its dragger's chain (every point of it within ON_DRAGGER u of that
+        chain). O(points of both chains), only for a dragged thrower."""
+        pr = h.get("pair")
+        if pr is not None:
+            return h["o"] == pr["b"]
+        if o.dragged_by is None:
+            return False
+        g = next((q for q in self.hooks if q.get("cargo") == o.pid), None)
+        d = self.chonks.get(g["o"]) if g is not None else None
+        if d is None:
+            return False
+        G = [(d.x, d.y)] + self.chain_pts(g) + [(g["x"], g["y"])]
+        return all(min(seg_dist(px, py, *G[k], *G[k + 1]) for k in range(len(G) - 1)) <= ON_DRAGGER
+                   for px, py in pts) if len(G) > 1 else False
 
     def _fog_cut(self, me, pts):
         """HC7: the chain polyline `pts` (thrower .. tip, int points) as `me`'s team may see it: links on its own bank

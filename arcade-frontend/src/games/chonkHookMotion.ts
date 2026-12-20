@@ -105,7 +105,7 @@ export class HookTrack {
   target = NaN; // the heading the head turns toward this frame (heading())
   ra0 = NaN; // the head's angle when the running reshape began (heading(): it turns from there to the new chain's)
   eye = new Float64Array(3); // the head's eye on the drawn chain and the chain's length up to it (seat())
-  row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1, bh: 0, hx: 0, hy: 0 }; // the drawn row (hx, hy: where the head is drawn,
+  row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1, bh: 0, ov: 0, hx: 0, hy: 0 }; // the drawn row (ov: head only, its chain is its dragger's) (hx, hy: where the head is drawn,
   // its eye on the drawn chain: art review round 1) (bh: the thrower owns Backhook) (for the fog's reveal holes and the head
   // draw): fa = its fade after it left the view (1 while in view), al = the head's alpha (chonk.ts: fa x the fog depth)
   seen = -1; // the frame it was last placed (-1: never: a new track is fresh)
@@ -372,7 +372,7 @@ export class HookMotion {
       tr.seen = f;
       if (!fresh && dt > 0) { tr.vx = (tr.ease.x - tr.row.x) / dt; tr.vy = (tr.ease.y - tr.row.y) / dt; } else if (fresh) tr.vx = tr.vy = 0;
       const px = tr.row.hx, py = tr.row.hy, own = Math.hypot(tr.ease.x - tr.row.x, tr.ease.y - tr.row.y);
-      tr.row.o = rb.o; tr.row.x = tr.ease.x; tr.row.y = tr.ease.y; tr.row.r = rb.r; tr.row.bh = rb.bh ? 1 : 0; tr.gone = -1;
+      tr.row.o = rb.o; tr.row.x = tr.ease.x; tr.row.y = tr.ease.y; tr.row.r = rb.r; tr.row.bh = rb.bh ? 1 : 0; tr.row.ov = rb.ov ? 1 : 0; tr.gone = -1;
       const sc = hookScale(rb.r), lx = (HOOK_EYE.x - HOOK_CURVE.cx) * sc, ly = -HOOK_CURVE.cy * sc;
       if (tr.seat(lx, ly, tr.eye) && !fresh) {
         // art review round 2: the seated head moves at most HEAD_SLIDE a frame more than its tip (a reshape's drawn
@@ -411,6 +411,10 @@ export class HookMotion {
     for (const tr of this.tracks.values()) {
       const o = pos.get(tr.row.o), shaping = tr.k < 1, p = shaping ? tr.pm : tr.path;
       if (!p) continue;
+      // e35ee13e art review (one clean chain): row flag ov = this hook's chain lies on the chain of the hook dragging
+      // its thrower (the second half of a mutual pair, or a dragged thrower's hook flying back along its dragger's
+      // chain): only that one is drawn; this hook is its head alone, from the first row that says so
+      if (tr.row.ov) continue;
       // an unseen thrower: only the chain the server sent past the fog, faded in at its cut (link 0 hidden: cut0); a
       // chain whose thrower the server shows but this frame doesn't draw yet is left out for that frame
       if (!o && !tr.pb.cut0) continue;

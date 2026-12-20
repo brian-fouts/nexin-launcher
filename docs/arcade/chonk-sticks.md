@@ -3281,6 +3281,14 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
 9. **Art review: pair, bleed, chains** (art-director, -). In motion, from the game camera at 1280x720, two views per
    scenario (`arcade-frontend/scripts/chonk-chain-review`: wall, cut, down, left, pair, bleed), plain notes. A chain fail goes back to step 8, a pair fail
    to step 1, a bleed fail to step 5.
+   - **Fix round 1 (2026-12-20, game-dev; art review FAIL on the pair look).** One clean chain while a pair is on:
+     the view row of the pair's second half carries `ov` (`Game.rides_dragger`), and so does a dragged thrower's hook
+     whose row chain lies within `ON_DRAGGER` 12 u of its dragger's chain; HookMotion draws that hook's head only,
+     from the first row that says so (no ease). A dragged, unpaired thrower's row chain (`Game.row_chain`) leaves out
+     its paid-out points and throw point, so no doubled chain trails behind it to its throw spot. Drawing only: the
+     server's chains (cuts, the return) are unchanged. Tests: `test_chonk_fbe35e_pairlook.py` (rows),
+     `chonkPairChain.test.ts` (one chain a frame, as long as the path between the two, nothing past either, the
+     trail gone from the pair's first row). `pair` and `pair2x` re-recorded through the meet and 12 ticks on.
 10. **Batch deploy** (game-dev, arcade-backend arcade-frontend matchmaker-frontend). Merge to main via CI; move the five
     Chonk `next` bullets to `new` under the deploy date in `updatesData.ts`.
 
