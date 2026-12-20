@@ -121,6 +121,9 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
   design"); virtual instruments (HALion, General MIDI, any sampler played from notes); MIDI-like or tuned-note sets,
   including recorded instrument notes cut and pitched to a scale (the 2026-12-17 VCSL `sk2_*` / `ice_*` sets).
   A sci-fi sound (laser, beam, saucer) is built from recordings (electric arcs, welders, motors, air), not a synth.
+- **One moment, one file (2026-12-20, Chonk catch):** when several things happen on the same frame (hook in, chomp,
+  bleed), the artist mixes them into one layered clip and the code plays only that, never a stack of separate
+  clips. Brief: [chonk-sounds.md](chonk-sounds.md).
 - **Allowed editing:** trim, fade, filter, normalise, layer several recordings, and pitch or speed a recording to
   change its weight (a bass tom slowed for a war drum, a shotgun pitched down for a cannon). Never re-tune clips to a musical
   scale so a set plays as notes.
