@@ -19,6 +19,7 @@ Bot-run villages keep their own N12 huddle (fang_vampire `village_night`): Norma
 
 The recall window opens LEAVE_MAX before nightfall (25 s before dusk start at Normal). An order given after it opens
 counts as a night order: an order the player just gave is never undone by the recall a second later."""
+import functools
 import math
 
 from . import fang_maps, fang_sun
@@ -142,13 +143,15 @@ class DuskReturn:
 
     def _lit_field(self, sources):
         """Path metres from every walkable nav cell to the nearest lit spot (8 moves, a diagonal needs both sides).
-        cto FN-T: integer costs 10 / 14 per cell side / diagonal (Dial's buckets), metres = cost x cell / 10."""
+        cto FN-T: integer costs 10 / 14 per cell side / diagonal (Dial's buckets), metres = cost x cell / 10.
+        The neighbour table is the grid's alone (built once per map size); walkability is read as it is now, so a
+        placed or broken building costs nothing extra (cold = warm, CTO fix round 1)."""
         nav = self.nav
-        w, h = nav.w, nav.h
+        w, h, walk = nav.w, nav.h, nav.walk
         n = w * h
         big = 1 << 30
         dist = [big] * n
-        adj = self._adj()
+        cand = _grid_nbrs(w, h)
         buckets = [[] for _ in range(14 * (w + h) + 15)]  # no walk is longer than every cell side and diagonal
         nb = len(buckets)
         for k in sources:
@@ -160,9 +163,9 @@ class DuskReturn:
             for k in buckets[d]:
                 if dist[k] != d:
                     continue
-                for nk, cost in adj[k]:
+                for nk, cost, s1, s2 in cand[k]:
                     nd = d + cost
-                    if nd < dist[nk]:
+                    if nd < dist[nk] and walk[nk] and (s1 < 0 or walk[s1] and walk[s2]):
                         dist[nk] = nd
                         if nd >= nb:
                             buckets.extend([] for _ in range(nd - nb + 1))
@@ -172,32 +175,6 @@ class DuskReturn:
         m = nav.cell / 10.0
         inf = math.inf
         return [inf if v == big else v * m for v in dist]
-
-    def _adj(self):
-        """Per nav cell: the walkable neighbours it can step to as (cell, cost 10 / 14); a diagonal needs both sides
-        walkable. Rebuilt only when the nav changes (`nav_version`: a building placed or gone)."""
-        nav = self.nav
-        w, h, walk = nav.w, nav.h, nav.walk
-        key = (w, h, nav.nav_version)
-        got = getattr(self, "_adj_cache", None)
-        if got is not None and got[0] == key:
-            return got[1]
-        out = []
-        for k in range(w * h):
-            j, i = divmod(k, w)
-            row = []
-            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
-                ni, nj = i + di, j + dj
-                if not (0 <= ni < w and 0 <= nj < h) or not walk[nj * w + ni]:
-                    continue
-                if di and dj:
-                    if walk[j * w + ni] and walk[nj * w + i]:
-                        row.append((nj * w + ni, 14))
-                else:
-                    row.append((nj * w + ni, 10))
-            out.append(tuple(row))
-        self._adj_cache = (key, out)
-        return out
 
     def spot_light(self, x, y):
         """The light the burning pools give at x, y whatever the hour (the lit-spot test, FN1)."""
@@ -315,3 +292,23 @@ class DuskReturn:
                 job if job and job[0] == "hold" else ("hold", v.x, v.y)
             v.path, v.preq, v.dest = [], None, None
         self.dusk_jobs, self._spot_of, self._face = {}, {}, {}
+
+
+@functools.lru_cache(maxsize=4)
+def _grid_nbrs(w, h):
+    """Per cell of a w x h grid: its 8 neighbours as (cell, cost 10 / 14, side a, side b); the sides are the two
+    cells a diagonal passes between (-1 for a straight step). Walkability is checked by the caller."""
+    out = []
+    for k in range(w * h):
+        j, i = divmod(k, w)
+        row = []
+        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            ni, nj = i + di, j + dj
+            if not (0 <= ni < w and 0 <= nj < h):
+                continue
+            if di and dj:
+                row.append((nj * w + ni, 14, j * w + ni, nj * w + i))
+            else:
+                row.append((nj * w + ni, 10, -1, -1))
+        out.append(tuple(row))
+    return tuple(out)
