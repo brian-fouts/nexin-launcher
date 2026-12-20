@@ -91,7 +91,15 @@ export const LIMITS = [
   // by default the median of alternating pairs, the IQR printed next to it)
   ["SH9", "shadow pass draw calls", (r) => r.shadow?.calls ?? Infinity, 60], ["SH9", "shadow pass triangles", (r) => r.shadow?.triangles ?? Infinity, 150000],
   ["SH9", "shadow pass ms (4x throttle)", (r) => r.shadow?.ms ?? Infinity, 2.5],
+  // FB5 (cto FB, 2026-12-20): the frame split into its main pass (the frame without a shadow-map update: scene + grade)
+  // and its shadow pass (the probe's difference), each from the probe's frames (steady: no animation noise)
+  ["FB", "frame draw calls (main + shadow)", (r) => r.split ? r.split.main.calls + r.split.shadow.calls : Infinity, 85],
+  ["FB", "frame triangles (main + shadow)", (r) => r.split ? r.split.main.triangles + r.split.shadow.triangles : Infinity, 300000],
+  ["FB", "shadow pass draw calls", (r) => r.split?.shadow.calls ?? Infinity, 35],
+  ["FB", "shadow pass triangles", (r) => r.split?.shadow.triangles ?? Infinity, 110000],
 ];
+/** FB5: the main / shadow split of a run from its shadow probe (null without one). */
+export const splitOf = (shadow) => shadow?.main ? { main: shadow.main, shadow: { calls: shadow.calls, triangles: shadow.triangles } } : null;
 
 // ---------------------------------------------------------------------------------------------------- CDP over a pipe
 const prof = mkdtempSync(join(tmpdir(), "fang-bench-"));
@@ -159,7 +167,7 @@ async function main() {
   const mean = (f) => Math.round(samples.reduce((a, x) => a + (f(x) ?? 0), 0) / samples.length);
   const o = [...fr].sort((a, b) => a - b);
   const r = { url, throttle, frames: fr.length, fps: Math.round(fr.length / secs * 10) / 10, p95: Math.round(o[Math.min(o.length - 1, Math.ceil(0.95 * o.length) - 1)] ?? 0),
-    calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0, shadow,
+    calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0, shadow, split: splitOf(shadow),
     models: await evalJs("window.__fangModels ? window.__fangModels() : null"), // WC3: which models loaded
     programsBySec: samples.map((x) => x.programs), maxFrame: Math.round(o.at(-1) ?? 0) }; // AS6: no compile at a drain
   const checks = LIMITS.map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));

@@ -944,6 +944,19 @@ FB4 (whoever owns `fangNestModels.ts`): merge each nest's casting parts into one
    visible parts non-casting and merge them per material. Nests ≤ 2 shadow calls, ≤ 5 main calls.
 FB5 (bench): the step 11 bench JSON records main and shadow split (calls/tris each). B1 asserts the targets above. CI
    runs it at 1x for calls/tris only (ms stays a Mac-quiet measure).
+Done (game-dev, work/fang-frame-budget, 2026-12-20). Bench, day side 0, 1x: before 109 calls / 439k (shadow 58 / 139k),
+after 72 / 239k (main 47 / 135k, shadow 25 / 104k); night 72 / 233k. FB5 asserts the targets.
+- FB1: `Forest` hides every tree outside the view (+3 m round its bounds); far quads only in view. NEAR_M stays 60 m
+  (= FAR_LOD_M), not 35: at 35 m the trees at the top of the view turned into far quads (a bright unshaded birch trunk
+  on the bench shot). The view test alone takes the bench camera's trees to ~70 near (~33k kit triangles, budget 60k);
+  35 m would save ~14k more. The Terrain page keeps FAR_LOD_M.
+- FB2: `CASTER_LAYER` (fangShadowCast): `scene.onBeforeRender` takes the layer off the viewing camera, the sun's
+  `shadow.updateMatrices` (start of three's shadow pass) puts it back: three's shadow pass draws what the viewing camera's
+  layers hold (as shadowMask notes), so only enabling the layer on the shadow camera is not enough. Crown proxies, occluder proxy, scenery casters, village shadow boxes, nest casters.
+- FB3: `CasterPick` at 5 Hz: an actor casts while it, or its shadow (3 m tall, up to 30 m along the sun), is within 5 m of
+  the view; at most 16, nearest your hero first. Shadows that fall into view from off-screen actors stay.
+- FB4: `mergeNest`: drawn parts merged per material (roof spans move with them, so each nest still fades as one), one
+  hidden caster per shadow side; parts of a `fangShadowWhite` material cast only their white triangles.
 Camera at 18 m (work/fang-camera-close) does not fix this alone: it shrinks the view, but FB1's frustum test is what
 lets a smaller view cut tris, and the shadow box (80 m round the player) does not move.
 
