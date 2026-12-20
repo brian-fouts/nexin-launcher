@@ -3082,8 +3082,8 @@ the enemy is on the hook. you should see the health draining visibly".
 - **Mutual hook.** A hooks B, then B's hook hits A, which is A's catch: hook, chomp and Bloodletter as for any catch.
   From then on both are "on the hook". Each chonk is pulled along A's laid chain toward the other at its puller's
   drag speed (B pulls A at h2's `dsp`, A pulls B at h1's `dsp`). Equal hooks meet in the middle. A faster hook pulls
-  the other chonk further. They stop when their circles touch. Both are put down there, both hooks go home empty,
-  and each cooldown starts when its hook lands. Moving along the chain keeps them out of walls. Neither can walk.
+  the other chonk further. They stop when their circles touch. Both are put down there and both hooks are removed
+  in the same tick (CTO M3), so both cooldowns start at the meet. Moving along the chain keeps them out of walls. Neither can walk.
   Either can be headshot by an enemy's second hook as usual. If one half ends early (death, save), the other becomes a normal drag on a chain re-laid from the pair's path; an enemy Wall cut across it ends both (CTO M4).
   The same applies when a Backhook's empty return touches the chonk dragging its thrower, which the Backhook skips
   today.
@@ -3091,11 +3091,14 @@ the enemy is on the hook. you should see the health draining visibly".
   toward B like any catch. To keep drags acyclic, the drag that would close a loop (C's drag of A) is released at
   that catch, and A is put down where it is. That case is rare and is covered by one test.
 - **Cooldown.** While a hook is out, `cd` stays at `HOOK_CD` and doesn't count down. It counts down from landing.
-  The value stays 2.6 s. The HUD shows its "out" state while the hook flies, then the countdown.
-- **Bloodletter rate.** A flat HP per second for as long as the victim is the cargo of a Bloodletter owner's hook
+  The HUD shows its "out" state while the hook flies, then the countdown. The longer throw cycle (L0 ~3.3 s ->
+  ~5.9 s) must not cut gold or kills per minute (owner: never starve the economy): the step 2 brief picks HOOK_CD
+  (2.6 or lower) and the gold changes that keep gold/min at L0, L10 and L20 >= today's.
+- **Bloodletter rate.** HP per second for as long as the victim is the cargo of a Bloodletter owner's hook
   (`_hooks`, each tick), with no cap. It bypasses armor (as now), checks the spawn shield, and a death from it is the
-  dragger's "bleed" kill. The game-designer sets the rate, math only, with the owner's "not nearly enough" as the
-  floor: per drag it must beat today's 10 at D_TYP. The KD/parity model in `test_chonk_items.py` is re-run with drag
+  dragger's "bleed" kill. The game-designer sets the rate (step 2), math only: flat or scaling with drag speed, the hook level it is tuned
+  for, well above today's 10 per D_TYP drag, and the hook level from which one max-range catch (hook + chomp +
+  bleed) can kill. The KD/parity model in `test_chonk_items.py` is re-run with drag
   seconds in place of chain length. The `chomp` event's `n` no longer includes the bleed. The HP bar shows the drain
   each tick. No new indicator is added: the bar shrinking is what the player sees.
 - **Bots make room.** While a bot's hook drags an enemy, the bot walks toward its own back line and sideways out of
@@ -3133,37 +3136,52 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
      no exception, `carriers_ok` every tick, guard counter 0, no hook alive past round_trip(max range) + 2 s, no
      `dragged_by` without a carrying hook. Replace `test_hook_on_own_dragger_is_a_normal_hit_no_second_drag` and
      `test_backhook_never_catches_my_own_dragger`.
+   - The one-time tip `HOOK_TIP_TEXT` ("Hooked? Your hook still works: throw it!") becomes "Hooked? Hook them back:
+     you'll both be pulled to the middle." (chonk.py, `chonkRiverLogic.test.ts` fixture, its server test).
    - Done means: in a 1v1 test match, hooking the enemy who hooks you pulls you together to the middle.
-2. **Cooldown from the return** (game-dev, arcade-backend + arcade-frontend). C1e: one rule in `step()`: `c.cd` counts
+2. **Brief: cycle, economy, Bloodletter** (game-designer, -). Math only (minutes, no simulation).
+   - Cycle: re-run the economy/parity model (`test_chonk_economy.py` `throw_cycle`) with cycle = HOOK_CD + round trip.
+     Pick HOOK_CD (2.6 or lower) and gold changes (more gold, never less) so gold/min and kills/min at L0, L10, L20
+     are >= today's. Table: today / new per level.
+   - Viability: range-heavy and speed-heavy builds within +-10 % kill rate of each other (range isn't a trap, speed
+     isn't the only buy).
+   - Bloodletter: flat HP/s or scaling with drag speed (a flat rate rewards slow hooks: drag 1.63 s at L0 vs 0.79 s at
+     L10); name the hook level it is tuned for; >= 3 HP/s (CTO B3) and well above today's 10 per D_TYP drag; the
+     hook level from which one max-range catch (hook + chomp + bleed) kills; the step 12 one-catch kill table redone;
+     parity + KD band in `test_chonk_items.py`; price; shop line (<= 200 B).
+   - Output: the numbers the verifier checks (">= X HP on a D_TYP drag at L<n>", gold/min per level).
+3. **Cooldown from the return + economy** (game-dev, arcade-backend + arcade-frontend). Applies step 2's HOOK_CD and
+   gold numbers. C1e: one rule in `step()`: `c.cd` counts
    down only while no hook in `self.hooks` has `o == c.pid` (no reset in `_land`). Tests, one per hook end: land,
-   mutual meet, headshot hold, Wall-cut straight return, snack, thrower death. C2e: the HUD reads "out" from
+   mutual meet (both cooldowns start that tick), headshot hold, Wall-cut straight return, snack, thrower death. C2e: the HUD reads "out" from
    `hooks[].o` (or one 1-byte flag if it can't); `chonkHudLogic.test.ts`: out -> 2.6 s countdown -> ready.
-   Done means: the HUD hook slot shows "out" during the flight and counts 2.6 s after the hook lands.
-3. **Hooks pass hooks** (game-dev, arcade-backend + arcade-frontend). Delete the hook-vs-hook loop in `_hook_hits`
+   `test_chonk_economy.py`: `throw_cycle` includes the round trip; gold/min at L0/L10/L20 >= today's; the brief's
+   build-viability band holds. Done means: the HUD hook slot shows "out" during the flight and counts 2.6 s after the hook lands.
+4. **Hooks pass hooks** (game-dev, arcade-backend + arcade-frontend). Delete the hook-vs-hook loop in `_hook_hits`
    and the docstring's "clang"; remove the client's `clang` text and the `anvil` mapping (`chonk.ts`,
    `chonkSounds.ts`) and their tests; update doc intro line 18. Tests: two crossing enemy hooks both catch, no
    `clang` in `fx`; P1 guard: a test fails if the server's fx kinds include one the client ignores silently (shared
    kinds list). Done means: hooks thrown into each other pass through.
-4. **Bloodletter brief** (game-designer, -). HP/s, math only (minutes, no simulation), **>= 3 HP/s** (B3: the bar moves
-   every message). Bleed per drag at river / D_TYP / 2000 u, the step 12 one-catch kill table redone, parity + KD
-   band in `test_chonk_items.py`, price, shop line (<= 200 B).
 5. **Bloodletter drains** (game-dev, arcade-backend). B1: one bleed helper called from `_hooks` per hook with enemy
    cargo whose owner has the mod (both halves of a pair): alive + shield check, `harm_t`, exactly one
    `_credit(o, v, "bleed")`; the flat bleed in `_catch` goes; `ITEMS["bloodletter"]` rate, no cap, new text. B2: no
    per-tick event; the drain is the existing `hp` field (0.1 HP); `chomp.n` excludes the bleed; state bytes +-1 %.
    Tests: HP falls rate x dt per tick with no cap; HP constant the tick after each end (drop, save, Wall cut,
-   headshot, meet); shield blocks; armor ignored; one kill credit; `test_chonk_items.py` carries the brief. Replace
+   headshot, meet); shield blocks; armor ignored; one kill credit; `test_chonk_items.py` carries the step 2 brief. Replace
    `test_bleed_caps_per_catch_and_can_kill_for_the_dragger` and the step 12 bleed asserts in `test_chonk_fb1219b.py`.
    B3: the HP bar reads `hp` per message, no new DOM or per-frame allocation. Done means: a dragged enemy's bar
    drains steadily all the way in.
-6. **Bloodletter review** (game-designer, -). Built numbers vs. the brief, shop text, death tip.
+6. **Economy + Bloodletter review** (game-designer, -). Built numbers vs. the step 2 brief: gold/min per level,
+   build viability, bleed per drag, shop text, death tip.
 7. **Bots make room after a catch + tick budget** (game-dev, arcade-backend). A1: in `_bot_act`, while the bot's hook
    carries an enemy, a goal toward its back strip and out of allies' lines to the victim, from `sees`/fog memory
    only, O(allies) point-to-segment per tick, goal recomputed <= 5 Hz and walked with the existing
    `walk_path`/route (no per-tick path search). Tests: distance to the river grows over 1 s of drag; it leaves every
    seen ally's segment to the victim; stops at its back strip; still dodges; an unseen ally isn't used. T1: extend
    one budget test: 10 chonks, 2 mutual pairs + 4 Bloodletter drags + 2 plain hooks, 600 ticks, mean <= 2 ms (Mac),
-   4 ms asserted; 5v5 bot tick mean <= 2 ms. Done means: in a 3v3 with bots, a bot that hooks someone backs off and
+   4 ms asserted; 5v5 bot tick mean <= 2 ms. Formula re-check (no simulation) with drags ~42 % longer from bot back-off and with mutual pairs
+   (`bot_drag_chance` reads the planned drag time): headshot share stays 8-15 %, save share in its band; retune
+   BOT_HEADSHOT/BOT_SAVE if not. Done means: in a 3v3 with bots, a bot that hooks someone backs off and
    aside.
 8. **Smoother chains, brief** (art-director, -). Confirm the notch (`SMOOTH_R` 180 / `SMOOTH_GAP` 90) and the recording
    scenarios (`scripts/chonk-chain-review`: wall, cut, down, left).
@@ -3183,8 +3201,9 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
   enemy's hook never just deals damage and flies home.
 - After a long throw, the hook slot shows "out" until the hook is home, then a 2.6 s countdown.
 - Two hooks thrown across each other pass through: no CLANG, and both catch.
-- With the Bloodletter, the dragged enemy's HP bar drains every tick of the drag, more than 10 HP on a typical drag,
-  with no cap.
+- With the Bloodletter, the dragged enemy's HP bar drains every tick of the drag, no cap, at least the step 2 brief's
+  ">= X HP on a D_TYP drag at L<n>" (X filled in by the brief).
+- Gold/min at L0 is not below today's (step 2 brief's number, from the match summary).
 - A bot that hooks someone walks back and aside while the drag runs.
 - Chains round their bends visibly wider than before; the art director passes the recording.
 - The update notes list the five items under the deploy date.
