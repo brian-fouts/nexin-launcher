@@ -1084,7 +1084,7 @@ class Game(Teach, BotPlans, BotDay, BotNight, BotBrains, CreatureRules, Percepti
             return bool(self.result) or self.bots_only()
         if "to" in e:  # one player's own answer (a refused placement's reason)
             return e["to"] == pid
-        if k == "arrow":
+        if k in ("arrow", "arrowmiss"):  # fix 1b: a dodge goes to the arrow's own audience
             return me.side == HUMANS or e.get("a") in self.live_ids(pid) or e.get("tg") == me.uid
         if k == "bhit":
             return self.bhit_seen(pid, e)

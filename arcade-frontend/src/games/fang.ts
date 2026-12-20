@@ -442,6 +442,7 @@ export default function fang(c: GameCtx): GameClient {
           if (t) say(t, "danger", { tone: "danger" }, 12000);
         }
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
+        else if (e.k === "arrowmiss") scene.village.miss(e); // fix 1b: a dodged arrow sticks in the ground, not the body
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) sayLine(bellLine(e), "danger"); } // K4: a direction only
         else if (e.k === "bhit") scene.village.shake(e.b, now); // step 8: a beast's blow shakes the wall (no debris, no text)
         else if (e.k === "report") sayLine(reportLine(e), "knowledge", reportKey(e)); // audit #4: once per creature, refreshed in place, then it ages

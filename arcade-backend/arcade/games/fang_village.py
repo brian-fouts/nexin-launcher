@@ -2220,8 +2220,11 @@ class Village:
             t = self.units.get(a[1])
             if a[2] and t is not None and t.alive and t.kind == self.VAMPIRE and len(a) > 9 and \
                     t.uid not in self.seen[HUMANS] and math.hypot(t.x - a[9], t.y - a[10]) > DODGE_M:
-                continue  # step 11 (brief: "the first arrow comes at 1.93 s, so a feint costs 0 blood"): an arrow
-                # that lands after its vampire walked off the spot back into the dark (no human sees it now) misses
+                # step 11 (brief: "the first arrow comes at 1.93 s, so a feint costs 0 blood"): an arrow that lands
+                # after its vampire walked off the spot back into the dark (no human sees it now) misses. Fix 1b: the
+                # arrow fx's audience is told, so every client sticks it in the ground at its aim spot, not the body.
+                self.emit("arrowmiss", a=a[5], tg=t.uid, x=a[9], y=a[10])
+                continue
             if a[2] and t is not None and t.alive:
                 # step 10 review R1: a hit goes through hurt like a blow (N12 count, nest x0.5 and wake, a spoilt
                 # ritual, beasts answer, one dmg_log row, kill credit). R2: a shooter gone since it loosed (removed)
