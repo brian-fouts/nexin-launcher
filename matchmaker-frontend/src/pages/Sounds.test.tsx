@@ -408,11 +408,57 @@ describe('layout', () => {
     for (const r of rules) expect(r).not.toMatch(/position:\s*(absolute|fixed)/)
   })
 
-  it('"Feedback on this" sits at the bottom of the side column and is about the picked sound', () => {
+  it('review sits with the sound (owner 2026-12-20): what to listen for and "Feedback on this" in the stage panel, right after Play', () => {
+    const { container } = show(`/sounds?sound=${flagged.id}`)
+    const panel = screen.getByTestId('snd-panel')
+    const review = screen.getByTestId('snd-review')
+    expect(review.parentElement).toBe(panel)
+    expect(within(review).getByTestId('art-feedback')).toBeTruthy()
+    expect(container.querySelector('.mng-side [data-testid="art-feedback"]')).toBeNull()
+    // before the facts and "More from", so it is on screen without scrolling
+    expect(review.compareDocumentPosition(panel.querySelector('.snd-facts')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(panel.querySelector('.snd-actions .snd-play')).toBeTruthy()
+    for (const b of flagged.review!) expect(within(review).getByText(b)).toBeTruthy()
+  })
+
+  it('an unflagged sound has no "Listen for" note but keeps its feedback box', () => {
+    show(`/sounds?sound=${replaced.id}`)
+    const review = screen.getByTestId('snd-review')
+    expect(review.querySelector('.snd-listen')).toBeNull()
+    expect(within(review).getByTestId('art-feedback')).toBeTruthy()
+  })
+})
+
+describe('Approve (owner 2026-12-20: "there should be an approve button")', () => {
+  const asStaff = (staff: boolean) => fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/identity/me')) return new Response(JSON.stringify({ identity_id: 'alias-1', name: 'Owner', kind: 'alias', ...(staff ? { staff: true } : {}) }), { status: 200 })
+    if (url.endsWith('/art/approvals')) return new Response('[]', { status: 200 })
+    if (url.endsWith('/art/approve') && init?.method === 'POST') return new Response(JSON.stringify({ id: 'x', created: true }), { status: 201 })
+    return new Response('{}', { status: 404 })
+  })
+
+  it('staff see Approve next to Play on a flagged sound; a press approves that sound', async () => {
+    asStaff(true)
     show(`/sounds?sound=${flagged.id}`)
-    const block = screen.getByTestId('art-feedback')
-    expect(block.parentElement!.matches('.mng-body > aside.mng-side')).toBe(true)
-    expect(block.parentElement!.lastElementChild).toBe(block)
+    const btn = await within(screen.getByTestId('snd-panel')).findByRole('button', { name: 'Approve' })
+    expect(btn.closest('.snd-actions')).toBeTruthy()
+    fireEvent.click(btn)
+    await within(screen.getByTestId('snd-panel')).findByRole('button', { name: '✓ Approved' })
+    const post = fetchSpy.mock.calls.find(([u, i]) => String(u).endsWith('/art/approve') && i?.method === 'POST')!
+    expect(JSON.parse(post[1].body)).toEqual({ art_page: 'sounds', art_item: flagged.id })
+    expect(within(screen.getByTestId('snd-panel')).getByRole('button', { name: '✓ Approved' })).toHaveProperty('disabled', true)
+  })
+
+  it('no Approve on an unflagged sound, nor for non-staff', async () => {
+    asStaff(true)
+    show(`/sounds?sound=${replaced.id}`)
+    await flush()
+    expect(screen.queryByTestId('approve')).toBeNull()
+    cleanup()
+    asStaff(false)
+    show(`/sounds?sound=${flagged.id}`)
+    await flush()
+    expect(screen.queryByTestId('approve')).toBeNull()
   })
 })
 

@@ -144,7 +144,8 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
 - **Event sounds come from the game's world (2026-12-19):** a game event sounds like the thing the player sees or
   would hear there (a potion, a flag, a rack of chips), never a generic cue: no bells, chimes, dings, gongs or musical
   stings for game events (owner on the bell "level" sound: "it doesn't fit the style of anything"). Brief:
-  [sounds-level-anvil.md](sounds-level-anvil.md).
+  [sounds-level-anvil.md](sounds-level-anvil.md). **One exception (owner 2026-12-20):** Of Fire and Fang keeps its
+  alarm bell (`ff_bell`), a real bell its world has. Only there: no other game gets a bell.
 - **Sources are checked, not assumed:** "recorded" in [sounds.md](sounds.md) means the source page names a
   microphone or real recording; where it does not, the inventory says "unverified" and the artist confirms before
   the next sound step.

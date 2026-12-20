@@ -441,3 +441,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   loop". Only new arcade releases have it (draining ones are frozen).
 
 - 2026-12-20: Of Fire and Fang vampire wings SHELVED by the owner, to revisit later (note in docs/arcade/of-fire-and-fang.md, wings section). WINGS_LIVE stays False.
+
+- 2026-12-20: feedback round (2026-12-19) 12/13 shipped; axe swing + 13bef1b6 paused, see docs/todo-axe-swing.md

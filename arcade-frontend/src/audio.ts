@@ -28,16 +28,16 @@ let master: GainNode | null = null;
 const buffers = new Map<string, AudioBuffer>();
 const lastPlayed = new Map<string, number>();
 /** CTO A2 (docs/tech/feedback-2026-12-17.md): the same clip (or "a|b" group) never twice within MIN_GAP s, and at most
- *  MAX_VOICES sounds at once (a big fight drops the extra ones instead of piling up). */
+ *  MAX_VOICES sounds at once: when full, the oldest sound is stopped so the newest is heard (CTO G10, 2026-12-20). */
 export const MIN_GAP = 0.06;
 export const MAX_VOICES = 8;
-let voices = 0;
+const live: AudioBufferSourceNode[] = []; // one-shots sounding (or scheduled) now, oldest first
 /** Loops sounding now (Fang's ambience, torches, burn, fire): together they take one voice slot (A2 "loops count once"). */
 let loopsOn = 0;
 /** Loops audible now, each counted (tests: together they hold one voice slot). */
 export const loopSlots = () => loopsOn;
 /** Sounds playing now (tests). */
-export const playing = () => voices;
+export const playing = () => live.length;
 /** The audio context once a click or key unlocked it (null before): a game's own loader waits for it. */
 export const audioCtx = () => ctx;
 const loading = new Set<string>();
@@ -88,7 +88,6 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
   const now = ctx.currentTime;
   const gap = Math.max(MIN_GAP, opts.gap ?? MIN_GAP);
   if ((lastPlayed.get(name) ?? -1) > now - gap || (lastPlayed.get(n) ?? -1) > now - MIN_GAP) return;
-  if (voices + (loopsOn > 0 ? 1 : 0) >= MAX_VOICES) return;
   lastPlayed.set(name, now); lastPlayed.set(n, now);
   const src = ctx.createBufferSource();
   src.buffer = buf;
@@ -98,8 +97,14 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
   const pan = opts.pan && ctx.createStereoPanner ? ctx.createStereoPanner() : null; // stereo position (Fang: screen x)
   if (pan) { pan.pan.value = Math.max(-1, Math.min(1, opts.pan!)); src.connect(g).connect(pan).connect(master); }
   else src.connect(g).connect(master);
-  voices++;
-  src.onended = () => { voices = Math.max(0, voices - 1); };
+  while (live.length && live.length + (loopsOn > 0 ? 1 : 0) >= MAX_VOICES) { // full: the oldest makes room
+    const old = live.shift()!;
+    old.onended = null;
+    try { old.stop(); } catch { /* already ended */ }
+  }
+  if (live.length + (loopsOn > 0 ? 1 : 0) >= MAX_VOICES) return; // only loops left (MAX_VOICES 1)
+  live.push(src);
+  src.onended = () => { const i = live.indexOf(src); if (i >= 0) live.splice(i, 1); };
   src.start(now + Math.max(0, opts.delay ?? 0));
 }
 

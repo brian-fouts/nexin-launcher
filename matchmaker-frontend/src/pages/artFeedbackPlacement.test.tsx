@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// §12b: "Feedback on this" sits at the bottom of each art page's side column (Crowd: under its control row), open or
+// §12b: "Feedback on this" sits at the bottom of each art page's side column (Crowd: under its control row; Sounds: in
+// the stage panel with the sound, owner 2026-12-20), open or
 // closed, and never inside the view (owner rule: the play/view area stays clear).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -41,8 +42,6 @@ const SIDE_PAGES: [string, () => React.ReactElement, string][] = [
   ['Terrain', Terrain, '/terrain'],
   ['Stronghold', Stronghold, '/stronghold'],
   ['Effects', Effects, '/effects'],
-  // a small fixture: the full catalogue (~170 rows) is slow in jsdom and covered by Sounds.test.tsx
-  ['Sounds', () => <Sounds sounds={SOUNDS.slice(0, 6)} />, '/sounds'],
 ]
 
 describe('Feedback on this: where it sits', () => {
@@ -64,6 +63,14 @@ describe('Feedback on this: where it sits', () => {
       check()
     })
   }
+
+  it('Sounds: in the stage panel with the sound (owner 2026-12-20), never in the side list', async () => {
+    // a small fixture: the full catalogue (~170 rows) is slow in jsdom and covered by Sounds.test.tsx
+    const { container } = await show(() => <Sounds sounds={SOUNDS.slice(0, 6)} />, '/sounds')
+    const block = screen.getByTestId('art-feedback')
+    expect(block.closest('[data-testid="snd-panel"]')).toBeTruthy()
+    expect(container.querySelector('.mng-side [data-testid="art-feedback"]')).toBeNull()
+  })
 
   it('Crowd: right after its control row, outside the view', async () => {
     await show(Crowd, '/crowd')

@@ -10,6 +10,7 @@ import { FANG_TIMES, startTime, type FangTime } from './fangLogic'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
+import ApproveButton from '../feedback/ApproveButton'
 
 /** Groups with pieces waiting for the owner's review come first (like the flagged frames). */
 const GROUPS = [...new Set([...PIECES.filter((p) => p.review), ...PIECES].map((p) => p.group))]
@@ -123,7 +124,7 @@ export default function Terrain() {
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
           {(() => { const t = frame ?? piece; return (
             <div className="mng-title" data-testid="mng-title" title={reviewTip(t.review, 'Review: ')}>
-              {t.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{t.name}</b> · <span>{frame && view.caption ? view.caption : t.blurb}</span>
+              {t.review && <em className="mng-flag mng-flag-first">Review</em>}<ApproveButton page="terrain" item={t.id} flagged={!!t.review?.length} /><b>{t.name}</b> · <span>{frame && view.caption ? view.caption : t.blurb}</span>
             </div>) })()}
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}

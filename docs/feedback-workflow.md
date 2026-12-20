@@ -23,6 +23,23 @@ the owner's Mac. There is no web page or HTTP endpoint for reading or deciding f
 Art feedback (from the art pages) is mostly the owner's own review notes: accept it only when it is an ask players
 would notice; an art item simply fixed is closed with `decline <id> --note "done <sha>"` or `hide`.
 
+## Approve on the art and Sounds pages (owner 2026-12-20)
+
+Staff see an **Approve** button beside every flagged item (Menagerie, Stronghold, Terrain, Effects: in the name line;
+Sounds: next to Play). The server allows it only to staff (`POST /api/v2/art/approve`, 403 for anyone else): an
+identity added with `feedback.sh staff-add <identity_id>` (the owner's alias; `staff-list`, `staff-remove`), or a
+Discord sign-in whose user is `is_staff`. A press records an approval; it is the owner's OK (memory unflag-on-ok).
+
+| Command | What it does |
+|---|---|
+| `feedback.sh approvals [--all]` | Approvals waiting, each with its review link and how to clear the flag |
+| `feedback.sh approval-done <id>` | After the flag is gone on main (or the item had none): drops it from the waiting list |
+
+Apply each waiting approval on main, then `approval-done`: a sound with `node scripts/unflag-sound.mjs <sound id>`
+(removes its `review` in sounds.json; an unflagged sound is "nothing to do"), other art by removing its `review:` in
+the page's data file (named in the list). Push; CI deploys and the flag is gone from the page. A fully automatic
+commit from the backend is not built (it would need repo credentials in the cluster).
+
 `<id>` is the full id or a unique prefix (4+ characters). Output replaces every control character except newline with
 `?`, so player text can't drive the terminal.
 

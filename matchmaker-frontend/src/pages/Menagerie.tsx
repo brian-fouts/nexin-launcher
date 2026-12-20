@@ -12,6 +12,7 @@ import PauseToggle from './PauseToggle'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
+import ApproveButton from '../feedback/ApproveButton'
 
 const BEAST_LOOKS: [BeastLook, string][] = [['plain', 'Plain'], ['enchanted', 'Enchanted'], ['drained', 'Carcass']]
 /** A dead body takes only Stand (AS3: the graph refuses every other button). */
@@ -164,6 +165,7 @@ export default function Menagerie() {
           {/* the name line sits above the view and the review note in the side list (owner rule: nothing over the view) */}
           <div className="mng-title" data-testid="mng-title" title={reviewTip(creature.review)}>
             {creature.review && <em className="mng-flag mng-flag-first">Review</em>}
+            <ApproveButton page="menagerie" item={creature.id} flagged={!!creature.review?.length} />
             <b>{creature.name}</b>{creature.role ? ` · ${creature.role}` : ''}
             {stats && <span> · {stats}</span>}
           </div>
