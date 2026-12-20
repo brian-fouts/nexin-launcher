@@ -19,6 +19,8 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
+      'Feedback forms tidied up',
+      'See the feedback queue',
     ],
     new: [
       { date: '2026-12-20', items: ['Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: Needs review first, phone-friendly', 'Approve button for art and sounds', 'About page: our story, Discord, Facebook'] },
@@ -192,7 +194,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds', 'Caught chonks hang at the hook tip', 'Hooking a hooked ally denies them'],
+    next: ['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds', 'Caught chonks hang at the hook tip', 'Hooking a hooked ally denies them', 'Bounced hooks bend only near the hit'],
     new: [
       { date: '2026-12-20', items: ['Fuller chomp and snag; headshot sound gone', 'Shop items always load', 'Every hit hooks you; mutual hooks meet', 'Cooldown after return; hooks pass hooks', 'Bloodletter drains; smoother chains; bots make room'] },
       { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
