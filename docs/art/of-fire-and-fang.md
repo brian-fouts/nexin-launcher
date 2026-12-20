@@ -6051,3 +6051,43 @@ Filmed locally from the game camera (22.7 m): the hero walking into and out of t
   - The crest must stay darker than the lit forest floor patches and the birch trunks.
 - Done means: from the game camera on a day walk-in, before the roof cuts, a player sees a raised earth ridge
   wrapping a dark mouth, not just a dark arch. Re-check at 18 m when that camera lands.
+
+## 21. Early look: hero crimson cloak (section 17 step C, 2026-12-20; not the formal review)
+
+From the artist's stills in art-work/fang/hero/C/rv/: game-camera walk at 8 headings, plus idle, attack, die, run and
+walk from the side. This is an early look before the cloak goes onto the vampire-bite hero. The formal verdict comes
+after re-staging, in motion, in the Menagerie and in the game.
+
+What works:
+- From the side and from behind (headings 90-270), the crimson is the strongest colour on screen and reads as the
+  hero's. Nothing else on him competes.
+- The hat is kept, with no helmet, so he can't read as a soldier.
+- In the run the hem trails and flares behind him: the right idea.
+- The colour is a deep dyed red, not a saturated plastic one.
+
+Fixes (plain):
+- **From the front the crimson nearly vanishes.** At headings 0 and 315 (walking toward the camera) only two thin red
+  lapel strips show; the brown coat dominates. The camera sees the shoulders at every heading. Give the cloak a
+  shoulder cape or mantle that wraps over the tops of both shoulders and upper arms, so crimson shows from above
+  whichever way he faces.
+- **It reads as a board, not cloth.** From behind it is a flat rectangle: a straight top edge across square
+  shoulders, an even thickness, square bottom corners. Round it over the shoulders, let it narrow at the neck and
+  widen to the hem, add 3-4 long vertical folds, and make the hem uneven and slightly frayed (worn wool).
+- **No secondary motion in walk, idle and attack.**
+  - In the walk the back panel hangs almost still and doesn't swing with the steps.
+  - In idle every frame is identical: no breathing sway at all.
+  - In the attack the cloak turns with the torso like a rigid shell; the hem should lag the swing and settle after
+    it.
+  - Fix: let the cape bones follow through with a delay of about 0.1-0.15 s, and add a small hem swing on each step
+    (side to side, a few cm) and a slow sway in idle. A still cloak under a moving body is a FAIL at the formal
+    review, not polish.
+- **Clipping.** 7 cm at the collar in the death is too much: at the game camera, the collar is the part you see when
+  he lies on his back. Get it under 2 cm there.
+  - The arm clearance was judged by eye only; measure it, as you measured the other clipping. The attack swing
+    (both arms up, axe overhead) and the run are where arms cross the cloak's edges.
+  - Nothing of the body may show through the cloak at the game camera in any clip.
+- **Death:** the cloak lies flat under him, which is right. Keep it from folding through the legs as he lands (see
+  the side view, at 1.97-2.63 s).
+
+For the formal review I will film him myself from the game camera at all headings: idle, walk, run, attack, hit and
+die. I'll check the crimson from above at every heading, the follow-through in every clip and no visible clipping.
