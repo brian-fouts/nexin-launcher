@@ -4509,10 +4509,16 @@ No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is
   village lit radius + 8 m.
 - **Lines** (hint slot, own side only): the dusk count joins "<o> sent out at night are outside the light"; at dawn
   the summary (fx `nightsum`, <= 4 lines) follows the losses line: "2 sent to the quarry at night were killed",
-  "<name> was killed chasing the vampire alone", "bear broke the east wall at night (wood)"; vampires: "bear lost at
+  "<name> was killed chasing the vampire alone", "bear broke the east wall at night (wood)" (the species only if a
+  human saw the beast at the break, else "the east wall was broken at night (wood)"); vampires: "bear lost at
   the south wall".
-- **FN-T**: one `lit_spots()` recompute at 6v6, 32 lights: ~6 ms -> ~3 ms on the Mac (pool-major scan over each
-  pool's reach, integer 10 / 14 costs, walkable adjacency cached per `nav_version`); same spots as before (test).
+- **FN-T**: one `lit_spots()` recompute at 6v6, 32 lights: ~6 ms -> ~2.3 ms on the Mac, also right after a building
+  is placed or broken (pool-major scan over each pool's reach, integer 10 / 14 costs, walkability read live off a
+  per-map-size neighbour table); same spots as before (test).
+- **Fix round 1**: a dodged arrow (above) now sends fx `arrowmiss` (shooter, target, aim spot) to the arrow's own
+  audience; every client takes that arrow out of the body and sticks it in the ground at the aim spot (before, the
+  vampire's own view showed it trailing up to 5 m beside its body). A siege with no dark wait spot looks again after
+  5 s x f, not on every think.
 
 Numbers (`test_fang_night11.py`):
 - Done means 6: 1v1 Normal seeds 1-3 nights 1-2: first contact 61.7-63.6 s (target <= 120 s), 3 feints a night,

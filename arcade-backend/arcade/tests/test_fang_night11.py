@@ -85,12 +85,24 @@ def test_fn_t_one_lit_spots_recompute_at_6v6_with_32_lights_is_cheap():
 
     def once():
         g._lit_spots = None  # a light changed: one full recompute (spots + field)
+        g._adj_cache = None  # CTO fix round 1: no per-nav cache may hide a cold recompute (none is kept now)
         g.lit_spots()
 
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+
+    def cold():  # a building placed or broken (the nav changes) and a light with it: the worst real recompute
+        if 990 in g.nav.buildings:
+            g.nav.remove_building(990)
+        else:
+            g.nav.add_building(990, vx + 20.0, vy - 2.0, vx + 21.0, vy + 2.0)
+        once()
+
     budget = 5.0 * perf_scale()
-    ms = best_of(once, n=5)
-    print(f"\nFN-T: one lit_spots recompute at 6v6, 32 lights: {ms:.2f} ms (budget {budget:.1f})")
+    ms, ms_cold = best_of(once, n=5), best_of(cold, n=6)
+    print(f"\nFN-T: one lit_spots recompute at 6v6, 32 lights: {ms:.2f} ms, after a nav change {ms_cold:.2f} ms "
+          f"(budget {budget:.1f}, cold goal 3.0)")
     assert ms <= budget
+    assert ms_cold <= 3.0 * perf_scale()
 
 
 def brute_lit_spots(g):
@@ -334,6 +346,32 @@ def test_a_bot_bear_goes_at_a_wall_it_knows_while_its_vampire_waits_in_the_dark(
         assert waited_lit == 0  # it waits in the dark, never at the lit wall
 
 
+def test_a_siege_with_no_dark_wait_spot_looks_again_only_after_the_retry_delay(monkeypatch):
+    # cto item 4: _siege_wait ran on every think while it found nothing (256 calls a night)
+    g = bots(1, 1, skill="hard")
+    build_plan(g)
+    nightfall(g, 1)
+    g.step(30.0 * F(g.speed))
+    v = vampires(g)[0]
+    c = g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(v.x + 2, v.y), owner=v.pid, sub="bear")
+    st = g.bn(v)
+    st["siege"] = st["wait"] = None
+    calls = []
+    monkeypatch.setattr(g, "_siege_wait", lambda *a: calls.append(g.t))  # never finds a dark spot
+    monkeypatch.setattr(g, "_siege_creatures", lambda u: [c])
+    monkeypatch.setattr(g, "_siege_pick", lambda u, st, lights: -1)
+    monkeypatch.setattr(g, "_known_segment", lambda bid: (v.x + 20.0, v.y))
+    g.vknown.add(-1)
+    lights = g.bn_lights()
+    t0 = g.t
+    for k in range(40):
+        g.t = t0 + 0.5 * k
+        assert g.bot_siege(v, st, lights) is False
+    gap = bn.SIEGE_RETRY_S * F(g.speed)
+    assert len(calls) == 1 + int(19.5 // gap)
+    assert all(b - a >= gap - 1e-9 for a, b in zip(calls, calls[1:]))
+
+
 def test_a_bot_creature_following_at_night_stops_short_of_a_pool_its_side_knows():
     g = bots(1, 1)
     nightfall(g, 1)
@@ -371,6 +409,30 @@ def test_an_arrow_landing_on_a_vampire_back_in_the_dark_misses():
     assert v.hp == hp - fv.BOW_DMG
     land(seen=False, moved=0.0)  # unseen but still on the spot (asleep, channelling): the hit lands
     assert v.hp == hp - 2 * fv.BOW_DMG
+
+
+def test_a_dodged_arrow_tells_the_arrows_audience_to_stick_it_in_the_ground_at_its_aim_spot():
+    # fix 1b: the vampire's own client drew the dodged arrow in its body; a miss event now goes to the same audience
+    g = players(h=1, v=2)
+    night(g)
+    v, h = unit(g, "v0"), unit(g, "h0")
+    v.nest = None
+    aim = (v.x - fv.DODGE_M - 0.5, v.y)
+    g.fx = []
+    g.arrows = [[g.t, v.uid, True, fv.BOW_DMG, fang.SOLDIER, h.uid, False, h.x, h.y, aim[0], aim[1]]]
+    g.seen[fang.HUMANS] = set()
+    g._arrows()
+    miss = [e for e in g.fx if e.get("k") == "arrowmiss"]
+    assert [(e["a"], e["tg"], round(e["x"], 1), round(e["y"], 1)) for e in miss] == \
+        [(h.uid, v.uid, round(aim[0], 1), round(aim[1], 1))]
+    arrow = {"k": "arrow", "a": h.uid, "tg": v.uid}
+    for pid in ("h0", "v0", "v1"):  # the same audience as the arrow itself
+        assert g.fx_visible(pid, miss[0]) == g.fx_visible(pid, arrow), pid
+    assert g.fx_visible("v0", miss[0]) and g.fx_visible("h0", miss[0])
+    g.fx = []
+    g.arrows = [[g.t, v.uid, True, fv.BOW_DMG, fang.SOLDIER, h.uid, False, h.x, h.y, v.x, v.y]]
+    g._arrows()  # a real hit: no miss event, the client keeps it in the body
+    assert not [e for e in g.fx if e.get("k") == "arrowmiss"]
 
 
 def test_a_feint_is_out_of_sight_before_the_first_arrow_can_land():
@@ -450,6 +512,22 @@ def fx(g, kind):
     return [e for e in g.fx if e.get("k") == kind] if hasattr(g, "fx") else []
 
 
+def test_a_wall_broken_unseen_does_not_name_the_beast():
+    # cto: the species is told only when a human saw the beast at the break (K1); else the wall and its stuff only
+    g = players(h=1, v=1)
+    night(g)
+    clear_village(g)
+    wall = g.place_building("wall", g.m["village"]["x"] + 12.0, g.m["village"]["y"], along_x=False, done=True)
+    bear = beast(g, "bear", wall.cx + 1.0, wall.cy, owner="v0")
+    g.seen[fang.HUMANS] = set()
+    g.night_note_broken(wall, bear)
+    assert g.nsum["broke"] == ["the east wall was broken at night (wood)"]
+    g.seen[fang.HUMANS] = {bear.uid}
+    g.night_note_broken(wall, bear)
+    assert g.nsum["broke"][1] == "bear broke the east wall at night (wood)"
+    assert not any("bear" in ln for ln in g.nsum["broke"][:1])
+
+
 def test_every_night_line_exists_and_goes_to_its_own_side_only():
     g = players(h=2, v=2)
     night(g)
@@ -464,6 +542,7 @@ def test_every_night_line_exists_and_goes_to_its_own_side_only():
     g.night_note_death(h1, v0)
     wall = g.place_building("wall", g.m["village"]["x"] + 12.0, g.m["village"]["y"], along_x=False, done=True)
     bear = beast(g, "bear", wall.cx + 1.0, wall.cy, owner="v1")
+    g.seen[fang.HUMANS] = {bear.uid}  # a human sees it at the break: the species may be named
     g.night_note_broken(wall, bear)
     g.vknown.add(wall.bid)
     g.night_note_death(bear, h0)
