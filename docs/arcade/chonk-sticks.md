@@ -3110,7 +3110,16 @@ the enemy is on the hook. you should see the health draining visibly".
 ### Steps
 
 CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md) (round 1, folded in below).
+Art-director review round 1 folded in: the art brief is step 0; recording scenarios live in
+`arcade-frontend/scripts/chonk-chain-review` (`record.py`), two views each, game camera 1280x720.
 
+0. **Art brief: pair, bleed, smoothing** (art-director, -).
+   - Mutual pair: both chains drawn on the shared path with links in step so they read as one clean chain; both hook
+     heads visible; the chain shortens evenly toward the middle; no pop at the meet drop.
+   - Bloodletter: the drain reads as a steady shrink of the existing 40x5 HP bar (no steps, no new number, ring or
+     particle); the bar must visibly move within ~1 s: >= ~4 px/s, so >= 10 HP/s on 100 max HP (input to step 2).
+   - Smoothing: confirm the notch (`SMOOTH_R` 180 / `SMOOTH_GAP` 90) and the scenarios in `arcade-frontend/scripts/chonk-chain-review`: wall, cut,
+     down, left, plus pair (step 1) and bleed (step 5).
 1. **Every hit hooks; mutual hooks meet** (game-dev, arcade-backend).
    - **Data (M1).** One pair record: `h1["mate"] = h2["id"]` and back, plus one shared polyline P (thrower A + h1's
      chain up to B, cumulative lengths built once at the catch, <= 64 points). Each tick s_A += dsp2 x dt and
@@ -3136,6 +3145,7 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
      no exception, `carriers_ok` every tick, guard counter 0, no hook alive past round_trip(max range) + 2 s, no
      `dragged_by` without a carrying hook. Replace `test_hook_on_own_dragger_is_a_normal_hit_no_second_drag` and
      `test_backhook_never_catches_my_own_dragger`.
+   - Recording: add a "pair" scenario (mutual hook to the meet) to `arcade-frontend/scripts/chonk-chain-review/record.py`.
    - The one-time tip `HOOK_TIP_TEXT` ("Hooked? Your hook still works: throw it!") becomes "Hooked? Hook them back:
      you'll both be pulled to the middle." (chonk.py, `chonkRiverLogic.test.ts` fixture, its server test).
    - Done means: in a 1v1 test match, hooking the enemy who hooks you pulls you together to the middle.
@@ -3147,7 +3157,7 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
    - Viability: range-heavy and speed-heavy builds within +-10 % kill rate of each other (range isn't a trap, speed
      isn't the only buy).
    - Bloodletter: flat HP/s or scaling with drag speed (a flat rate rewards slow hooks: drag 1.63 s at L0 vs 0.79 s at
-     L10); name the hook level it is tuned for; >= 3 HP/s (CTO B3) and well above today's 10 per D_TYP drag; the
+     L10); name the hook level it is tuned for; >= 10 HP/s on 100 max HP (art brief: the bar visibly moves within ~1 s; CTO B3 floor 3) and well above today's 10 per D_TYP drag; the
      hook level from which one max-range catch (hook + chomp + bleed) kills; the step 12 one-catch kill table redone;
      parity + KD band in `test_chonk_items.py`; price; shop line (<= 200 B).
    - Output: the numbers the verifier checks (">= X HP on a D_TYP drag at L<n>", gold/min per level).
@@ -3162,7 +3172,7 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
    and the docstring's "clang"; remove the client's `clang` text and the `anvil` mapping (`chonk.ts`,
    `chonkSounds.ts`) and their tests; update doc intro line 18. Tests: two crossing enemy hooks both catch, no
    `clang` in `fx`; P1 guard: a test fails if the server's fx kinds include one the client ignores silently (shared
-   kinds list). Done means: hooks thrown into each other pass through.
+   kinds list). Guard test: with the clang text gone, no other hook-meet text or flash is drawn over the play view. Done means: hooks thrown into each other pass through.
 5. **Bloodletter drains** (game-dev, arcade-backend). B1: one bleed helper called from `_hooks` per hook with enemy
    cargo whose owner has the mod (both halves of a pair): alive + shield check, `harm_t`, exactly one
    `_credit(o, v, "bleed")`; the flat bleed in `_catch` goes; `ITEMS["bloodletter"]` rate, no cap, new text. B2: no
@@ -3170,7 +3180,7 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
    Tests: HP falls rate x dt per tick with no cap; HP constant the tick after each end (drop, save, Wall cut,
    headshot, meet); shield blocks; armor ignored; one kill credit; `test_chonk_items.py` carries the step 2 brief. Replace
    `test_bleed_caps_per_catch_and_can_kill_for_the_dragger` and the step 12 bleed asserts in `test_chonk_fb1219b.py`.
-   B3: the HP bar reads `hp` per message, no new DOM or per-frame allocation. Done means: a dragged enemy's bar
+   Recording: add a "bleed" scenario (Bloodletter drag) to `arcade-frontend/scripts/chonk-chain-review/record.py`. B3: the HP bar reads `hp` per message, no new DOM or per-frame allocation. Done means: a dragged enemy's bar
    drains steadily all the way in.
 6. **Economy + Bloodletter review** (game-designer, -). Built numbers vs. the step 2 brief: gold/min per level,
    build viability, bleed per drag, shop text, death tip.
@@ -3184,16 +3194,15 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
    (`bot_drag_chance` reads the planned drag time): headshot share stays 8-15 %, save share in its band; retune
    BOT_HEADSHOT/BOT_SAVE if not. Done means: in a 3v3 with bots, a bot that hooks someone backs off and
    aside.
-8. **Smoother chains, brief** (art-director, -). Confirm the notch (`SMOOTH_R` 180 / `SMOOTH_GAP` 90) and the recording
-   scenarios (`scripts/chonk-chain-review`: wall, cut, down, left).
-9. **Smoother chains** (game-dev, arcade-backend + arcade-frontend). `SMOOTH_R`/`SMOOTH_GAP` in `chonk.py` and
+8. **Smoother chains** (game-dev, arcade-backend + arcade-frontend). `SMOOTH_R`/`SMOOTH_GAP` in `chonk.py` and
    `chonkChainPath.ts`, regenerated `chonkChainSmooth.fixture.json`. Tests (S1): fixture equal to 1e-6; a 90-degree
    bend has radius 180; a 90-degree bounce next to a Wall and next to the fountain keeps every arc point outside the
    rect/circle; the 64-point cap test; G14 bounds re-run (12 chains, <= 1 ms/frame at 4x throttle, 0 allocations per
    frame).
-10. **Smoother chains, review** (art-director, -). Recording from the game camera, two views, plain notes; a fail goes
-    back to step 9.
-11. **Batch deploy** (game-dev, arcade-backend arcade-frontend matchmaker-frontend). Merge to main via CI; move the five
+9. **Art review: pair, bleed, chains** (art-director, -). In motion, from the game camera at 1280x720, two views per
+   scenario (`arcade-frontend/scripts/chonk-chain-review`: wall, cut, down, left, pair, bleed), plain notes. A chain fail goes back to step 8, a pair fail
+   to step 1, a bleed fail to step 5.
+10. **Batch deploy** (game-dev, arcade-backend arcade-frontend matchmaker-frontend). Merge to main via CI; move the five
     Chonk `next` bullets to `new` under the deploy date in `updatesData.ts`.
 
 ### Done means (verifier, live, 1280x720, one short pass)
@@ -3205,6 +3214,10 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
 - With the Bloodletter, the dragged enemy's HP bar drains every tick of the drag, no cap, at least the step 2 brief's
   ">= X HP on a D_TYP drag at L<n>" (X filled in by the brief).
 - Gold/min at L0 is not below today's (step 2 brief's number, from the match summary).
+- A mutual pair shows both hooks and one clean chain path, no doubled or crossed links, and both stop touching near
+  the middle.
+- The Bloodletter drain reads as a steady shrink of the existing 40x5 HP bar at 1280x720 (no steps, no new number,
+  ring or particle).
 - A bot that hooks someone walks back and aside while the drag runs.
 - Chains round their bends visibly wider than before; the art director passes the recording.
 - The update notes list the five items under the deploy date.
