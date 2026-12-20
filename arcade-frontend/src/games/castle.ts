@@ -465,12 +465,11 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         // the level-up moment (castleDust.ts): a dust puff from the building's base and the building settling;
         // castleBench.ts fires 2 a second so the bench measures it
         else if (e.k === "upgrade") {
-          play("wrench", { vol: 0.35 });
           const cell = g0 + 8;
           dust.puff(e.x, e.y + cell * 0.36, cell * 0.85, cell);
           if (settles.length < 16) settles.push({ x: e.x, y: e.y, t0: now });
         }
-        else if (e.k === "build") { play("wrench", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
+        else if (e.k === "build") { fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
         else if (e.k === "strike_call") { play("e_gasp", { vol: 0.4 }); c.toast(`☄ ${e.who} called a Rescue Strike!`, "#ffd166"); }
         else if (e.k === "strike") { play("boom1|boom2", { vol: 0.9 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r * 1.2, t0: now, life: 700, color: "#ff922b" }); }
         else if (e.k === "rubble") { play("boom3", { vol: 0.5 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#adb5bd" }); }

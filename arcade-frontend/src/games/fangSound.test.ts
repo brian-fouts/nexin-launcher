@@ -130,7 +130,7 @@ describe("Fang sound K1: only what this view holds, on the canvas", () => {
     s.rows(row(6, KIND.villager, 55, 30, STATE.attacking), T0 + 0.6);
     s.fx({ k: "bell", b: 3 }, T0 + 1, () => [50, 30], () => false);
     expect(calls).toEqual([]);
-    expect(loops.find((l) => l.clip === "ff_amb_day")!.vol).toBeCloseTo(volOf(-40), 5);
+    expect(loops.find((l) => l.clip === "ff_amb_day")).toBeUndefined(); // rejected 2026-12-20: no day loop
     expect(loops.find((l) => l.clip === "ff_torch")?.vol ?? 0).toBe(0);
   });
   it("level by distance from your character (full to 8 m, -6 dB per doubling, silent past 45 m) and pan by screen x", async () => {
@@ -175,7 +175,7 @@ describe("Fang sound K1: only what this view holds, on the canvas", () => {
     expect(torch.map((l) => l.pan).sort((a, b) => a - b).map((p) => Math.round(p * 1000) / 1000))
       .toEqual([51, 53, 55, 60].map((x) => Math.round(panOf((x / 100) * W, W) * 1000) / 1000).sort((a, b) => a - b));
     expect(loops.find((l) => l.clip === "ff_amb_night")!.vol).toBeCloseTo(volOf(-40), 5); // full night
-    expect(loops.find((l) => l.clip === "ff_amb_day")!.vol).toBe(0);
+    expect(loops.find((l) => l.clip === "ff_amb_day")).toBeUndefined();
   });
 });
 
@@ -241,7 +241,7 @@ describe("Fang sound: no allocation a frame (A1)", () => {
     const lights = [[51, 30, 10, 1], [70, 30, 10, 1], [53, 30, 10, 1], [55, 30, 10, 1], [60, 30, 10, 1]];
     s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(9, KIND.vampire, 52, 30, 0)], T0);
     for (let i = 0; i < 1000; i++) s.frame(T0 + i / 60, (i % 100) / 100, [9, 30], lights, true);
-    expect(loops.map((l) => l.clip).sort()).toEqual(["ff_amb_day", "ff_amb_night", "ff_burn", "ff_torch", "ff_torch", "ff_torch", "ff_torch"]);
+    expect(loops.map((l) => l.clip).sort()).toEqual(["ff_amb_night", "ff_burn", "ff_torch", "ff_torch", "ff_torch", "ff_torch"]);
     const src = readFileSync(new URL("./fangSound.ts", import.meta.url), "utf8") as string;
     const body = (name: string) => { const i = src.indexOf(`\n  ${name}(`); const j = src.indexOf("\n  }\n", i); return src.slice(i, j); };
     for (const f of ["frame", "private nearestTorches", "private place"]) {

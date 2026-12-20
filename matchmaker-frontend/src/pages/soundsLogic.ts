@@ -32,6 +32,9 @@ export const SOUNDS: Sound[] = data.sounds as Sound[]
 export const GAMES: string[] = data.games
 /** The group for sounds no game plays (listed anyway: they ship). */
 export const UNUSED_GROUP = 'Not played by any game'
+/** The group at the top for every sound waiting for the owner's OK (owner 2026-12-20: hoisted out of the games, so
+ *  one list decides them all, whichever games use them). */
+export const REVIEW_GROUP = 'Needs review'
 
 /** The fixed game hosts (X2: a sound URL's host never comes from the query or the data). Ports: each frontend's
  *  vite dev server (S5: `gameOrigin` falls back to the arcade's 5300 for every game). */
@@ -56,12 +59,22 @@ export function soundOrder(a: Sound, b: Sound): number {
   return rank(a) - rank(b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 }
 
-/** One group per game in `games` order (a sound in several games is in each), plus the not-played group if any. */
+/** The Needs review group first (every flagged sound once), then one group per game in `games` order with the
+ *  reviewed sounds (a sound in several games is in each), plus the not-played group if any. */
 export function groupByGame(sounds: Sound[] = SOUNDS, games: string[] = GAMES): { game: string; sounds: Sound[] }[] {
-  const groups = games.map((game) => ({ game, sounds: sounds.filter((s) => s.games.includes(game)).sort(soundOrder) }))
-  const unused = sounds.filter((s) => !s.games.length).sort(soundOrder)
-  return unused.length ? [...groups, { game: UNUSED_GROUP, sounds: unused }] : groups
+  const flagged = sounds.filter((s) => s.review?.length).sort(soundOrder)
+  const rest = sounds.filter((s) => !s.review?.length)
+  const groups = games.map((game) => ({ game, sounds: rest.filter((s) => s.games.includes(game)).sort(soundOrder) }))
+  const unused = rest.filter((s) => !s.games.length).sort(soundOrder)
+  return [
+    ...(flagged.length ? [{ game: REVIEW_GROUP, sounds: flagged }] : []),
+    ...groups,
+    ...(unused.length ? [{ game: UNUSED_GROUP, sounds: unused }] : []),
+  ]
 }
+
+/** The group a sound is listed in first: Needs review while flagged, else its first game. */
+export const homeGroup = (s: Sound): string => (s.review?.length ? REVIEW_GROUP : s.games[0] ?? UNUSED_GROUP)
 
 /** The sound a `?sound=<id>` link asks for (X1: only an id in the catalogue), or null. */
 export function soundFromQuery(search: string, sounds: Sound[] = SOUNDS): Sound | null {

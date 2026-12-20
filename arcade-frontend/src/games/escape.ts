@@ -372,9 +372,8 @@ export default function escape(c: GameCtx): GameClient {
         }
         else if (e.k === "candy") play("chips1", { vol: 0.3, gap: 0.05 }); // into the inventory (the tiles show it)
         else if (e.k === "eat") { play("e_boing", { vol: 0.35 }); if (e.who === g.pl.find((p: any) => p.id === g.me?.id)?.n) eaten = true; hud.pulse("score"); }
-        else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden shroom: +1 continue!`, "#ffd43b"); }
+        else if (e.k === "golden") { c.toast(`🌟 ${e.who} found the golden shroom: +1 continue!`, "#ffd43b"); }
         else if (e.k === "skates" || e.k === "boots") { // the HUD message line, never floating text over the play view
-          play("wrench", { vol: 0.5 });
           logRows(pickupText(e.k, e.who, e.who === myName(g)), "good");
         }
         else if (e.k === "boost") { play("whoosh1|whoosh2|whoosh3", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 22, t0: now, life: 350, color: "#ffd43b" }); }

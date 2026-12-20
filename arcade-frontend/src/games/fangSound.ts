@@ -312,9 +312,9 @@ export class FangSound {
     if (this.t0 < 0) this.t0 = now;
     if (!this.loaded) return;
     const L = this.loops;
-    L.day ??= this.mkLoop("ff_amb_day"); L.night ??= this.mkLoop("ff_amb_night");
+    L.night ??= this.mkLoop("ff_amb_night"); // no day loop: the owner rejected ff_amb_day (2026-12-20, sounds like a highway)
     const amb = volOf(LOOP_DB.amb);
-    L.day?.set(amb * Math.sqrt(1 - night)); L.night?.set(amb * Math.sqrt(night)); // equal-power cross-fade
+    L.night?.set(amb * Math.sqrt(night)); // fades in with the night
     const quiet = now - this.t0 < QUIET_S;
     // burn: the loudest burning vampire this view holds and shows
     let burnDb = -Infinity, burnPan = 0;

@@ -141,3 +141,20 @@
 /* badges never split ("To be / replaced", art review): each is one unbreakable chip that drops under the name as a
    whole when the line is full */
 .mng-flag, .mng-replace { white-space: nowrap; display: inline-block; }
+
+/* the Needs review group at the top of the Sounds list stands out from the games under it */
+.snd-review-group > .snd-game-row { background: rgba(250, 204, 21, 0.12); }
+.snd-review-group { margin-bottom: 0.6rem; }
+
+/* Sounds on a phone (owner 2026-12-20: "i cannot review sounds"): the side-by-side layout squeezed the play panel to a
+   sliver. Narrow screens stack it: the play panel first and pinned to the top, the game list under it, so picking a
+   sound in the list keeps Play in reach. The list already shows every sound, so "More from" is dropped there. */
+@media (max-width: 720px) {
+  .snd .mng-body { flex-direction: column; min-height: 0; gap: 0.75rem; }
+  .snd .mng-stage { order: -1; position: sticky; top: 0; z-index: 2; background: var(--bg, #0b0b0d); padding-bottom: 0.5rem; }
+  .snd .mng-body > .mng-side { width: auto; contain: none; min-height: 0; align-self: auto; }
+  .snd .mng-list { overflow-y: visible; }
+  .snd .snd-panel { min-height: 0; padding: 0.9rem; gap: 0.6rem; }
+  .snd .snd-play { align-self: stretch; }
+  .snd .snd-others { display: none; }
+}

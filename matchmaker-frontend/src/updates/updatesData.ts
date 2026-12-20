@@ -21,7 +21,7 @@ export const UPDATES: Record<string, Updates> = {
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-20', items: ['Games start once everyone has loaded', 'Deeper, fuller sounds in every game'] },
+      { date: '2026-12-20', items: ['Games start once everyone has loaded', 'Deeper, fuller sounds in every game', 'Sounds page: Needs review first, phone-friendly', 'No more start drum'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
@@ -75,6 +75,7 @@ export const UPDATES: Record<string, Updates> = {
   'Of Fire and Fang': {
     next: ['First minutes: alerts, clearer vampire start', 'Night lighting, sounds and wolf polish', 'Natural motion; lying wolf looks alive', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang'],
     new: [
+      { date: '2026-12-20', items: ['Day traffic-like hum removed'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
       { date: '2026-12-18', items: ['Beast allies, nest raids, smarter bots', 'End-of-match recap; balanced fights', 'Vampires hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
       { date: '2026-12-17', items: ['Shadows and darkness hide vampires', 'Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food', 'Real villagers, soldiers and Build icons', 'New look: walls, towers, gates, bushes'] },
@@ -83,7 +84,7 @@ export const UPDATES: Record<string, Updates> = {
   'Bling My Grunt': {
     next: [],
     new: [
-      { date: '2026-12-20', items: ['Fuller build, swing and coin sounds'] },
+      { date: '2026-12-20', items: ['Fuller build, swing and coin sounds', 'Wrench build sound removed'] },
       { date: '2026-12-19', items: ['Gunshot tower sound'] },
       { date: '2026-12-14', items: ['Nicer ground around the bases', 'Map fills the whole screen'] },
       { date: '2026-12-13', items: ['Home grunts defend their yard', 'Grunts pick fights from farther', 'Messages moved off the play area'] },
@@ -112,7 +113,7 @@ export const UPDATES: Record<string, Updates> = {
   'Capture the Flag': {
     next: [],
     new: [
-      { date: '2026-12-20', items: ['Fuller swap, splinter and coin sounds'] },
+      { date: '2026-12-20', items: ['Fuller swap, splinter and coin sounds', 'Wrench sound removed'] },
       { date: '2026-12-19', items: ['New flag-taken sound', 'New flag-returned sound', 'Cork sound gone: fiery power-up', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Kill log, team board, 6 gadget slots'] },
       { date: '2026-12-14', items: ['B opens Supplies at every spawn', 'Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
@@ -164,7 +165,7 @@ export const UPDATES: Record<string, Updates> = {
   'Castle Squabble': {
     next: ['Stronger single-shot castle gun'],
     new: [
-      { date: '2026-12-20', items: ['Fuller build, coin, swing, harpy sounds'] },
+      { date: '2026-12-20', items: ['Fuller build, coin, swing, harpy sounds', 'Wrench sound removed'] },
       { date: '2026-12-19', items: ['Seat bots yourself, up to 10 players', 'Sell buildings for half (not Banks)', 'No circles under units', 'Deeper magic sound, no zap'] },
       { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Smoother play with big armies'] },
       { date: '2026-12-13', items: ['Fairer, shorter matches', 'Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump keys, front-line marker, watch bots', 'Messages moved off the play area'] },
@@ -190,7 +191,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: [],
+    next: ['Announcer voice says HEADSHOT'],
     new: [
       { date: '2026-12-20', items: ['Fuller chomp, snag and headshot sounds'] },
       { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
@@ -238,9 +239,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   "Texas Hold'em": {
-    next: [],
+    next: ['Real card table sounds', 'Human taunts: kiss, yawn, snore'],
     new: [
-      { date: '2026-12-20', items: ['Heavy clay chips, fuller card sounds'] },
+      { date: '2026-12-20', items: ['Sounds off until new ones picked'] },
       { date: '2026-12-19', items: ['New blinds level-up sound'] },
       { date: '2026-12-13', items: ['Messages moved off the table'] },
       { date: '2026-12-02', items: ['Disconnected players auto check/fold'] },
@@ -250,7 +251,7 @@ export const UPDATES: Record<string, Updates> = {
   'Tower Defense': {
     next: [],
     new: [
-      { date: '2026-12-20', items: ['Fuller build, frost, oil, countdown sounds'] },
+      { date: '2026-12-20', items: ['Fuller build, frost, oil, countdown sounds', 'Wrench build sound removed'] },
       { date: '2026-12-19', items: ['War drum waves', 'Tesla tower fires laser pews', 'Even deeper anvil clang'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-08', items: ['Laser tracks its target'] },

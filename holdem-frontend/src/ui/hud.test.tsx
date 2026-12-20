@@ -9,6 +9,7 @@ import { mountApp, type Mounted } from "../testkit/mountApp";
 import { hello, LEGAL_CALL, MENUS, state, table } from "../testkit/fixtures";
 import { renders as controlRenders } from "./Controls";
 import { renders as msgRenders, pickMessage } from "./MessageLine";
+import { EMOTE_ICONS } from "../audio/sounds";
 import { addReaction, MAX_REACTIONS, nextTease, safeColor, TEASE_KEY, teaseSound } from "../game/reactions";
 
 const css: string = readFileSync("src/index.css", "utf8") // vitest runs in holdem-frontend;
@@ -92,10 +93,12 @@ describe("incoming emotes and teases land in the top bar's message line", () => 
 describe("the emote tiles and the tease tile in the bottom bar", () => {
   it("12 fixed tiles in the bar, each sends its own id; Alt+N still works", () => {
     const tiles = m.el.querySelectorAll<HTMLButtonElement>("footer.bottom .emotes .tile");
-    expect([...tiles].map((t) => t.dataset.emote)).toEqual(Object.keys(MENUS.emotes));
-    m.click('[data-emote="moneyrain"]');
+    expect([...tiles].map((t) => t.dataset.emote)).toEqual(Object.keys(MENUS.emotes).filter((id) => id in EMOTE_ICONS));
+    expect([...tiles].map((t) => t.dataset.emote)).not.toContain("moneyrain"); // owner 2026-12-20: rejected
+    expect([...tiles].map((t) => t.dataset.emote)).not.toContain("rimshot");
+    m.click('[data-emote="kiss"]');
     m.key({ code: "Digit2", key: "2", altKey: true });
-    expect(m.ws.sent).toEqual([{ type: "emote", id: "moneyrain" }, { type: "emote", id: "clap" }]);
+    expect(m.ws.sent).toEqual([{ type: "emote", id: "kiss" }, { type: "emote", id: "clap" }]);
   });
 
   it("HQ5: Alt+N does nothing while typing in chat or with another modifier", () => {
@@ -177,7 +180,7 @@ describe("the bottom bar never changes size (H1, HQ8)", () => {
     m.emit(state(3, table({ toAct: 0, legal: { ...LEGAL_CALL, min_raise_to: null, max_raise_to: null } })));
     expect(m.$(".act-raise")!.children.length).toBe(0);
     expect(skeleton()).toEqual(off);
-    expect(m.el.querySelectorAll(".emotes .tile").length).toBe(12);
+    expect(m.el.querySelectorAll(".emotes .tile").length).toBe(10); // rimshot and moneyrain tiles gone (owner 2026-12-20)
   });
 
   it("HQ8: a tick or a chat line doesn't re-render the bars, the emote grid or the message line", () => {
