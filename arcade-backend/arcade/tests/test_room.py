@@ -643,6 +643,26 @@ async def test_inputs_are_ignored_while_loading():
 
 
 @pytest.mark.asyncio
+async def test_chonk_catalog_asked_while_loading_arrives():
+    """Verifier 2026-12-20: a fresh browser (no cached catalog) asks for it while the match loads; the request must not
+    be dropped by the loading gate, or every shop item stays "Loading" (free, greyed out) for the whole match."""
+    from arcade.games import chonk
+    r = make_room("chonk-sticks", {}, lineup(["a"], ["b"]), load_gate=True)
+    a, b = Sock(), Sock()
+    await r.connect(a, seat("a"))
+    await r.connect(b, seat("b"))
+    assert r.phase == "loading"
+    await r.command(a, {"type": "input", "act": "items"})
+    await r.command(a, {"type": "input", "act": "buy", "item": "flare"})  # not a data request: still dropped
+    await r.broadcast()
+    g = a.states()[-1]["g"]
+    assert g["items"] == chonk.ITEM_CATALOG and g["items_v"] == chonk.ITEMS_VERSION
+    assert all(cell.get("price", 0) > 0 for cell in g["items"].values())  # buyable: real prices, not "free"
+    assert "items" not in b.states()[-1]["g"]  # only the one who asked
+    assert not r.game.chonks[r.ords["a"]].items_bought
+
+
+@pytest.mark.asyncio
 async def test_a_stuck_browser_holds_the_others_at_most_loading_seconds():
     clock = Clock()
     r = make_room("chonk-sticks", {}, lineup(["a"], ["b"]), clock=clock, load_gate=True)
