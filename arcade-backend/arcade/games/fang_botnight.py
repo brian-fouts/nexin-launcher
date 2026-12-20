@@ -25,13 +25,12 @@ human, within the village lit radius + CONTACT_PAD_M. Every vampire's night keep
 import math
 
 from . import fang_maps, fang_sun, fang_village
-from .fang_village import ARCHER_REACT
 from .perception import SECTORS, sector
 
 FEINT_AFTER_S = 60.0  # x f: no contact this long into the night (or since the last one) -> a feint
 FEINT_HOLD_S = 1.5  # x f: lit at most this long (the first arrow lands at 1.93 s)
-FEINT_TURN_S = 0.5  # x the archers' N12 reaction (x f): turns back this long after the light reached it, so it is
-# out of the light (a <= 1 m walk) before an archer starts its draw: a feint costs no blood
+FEINT_TURN_S = 0.6  # x f: turns back this long after the light reached it; out of sight well before the first
+# arrow lands (loose 1.43 s x f + flight), and an arrow that lands on a vampire back in the dark misses: 0 blood
 FEINT_GAP_S = 20.0  # x f between two feints
 FEINT_MAX = 4  # a night
 FEINT_CLEAR_M = 8.0  # no human it sees this close to the rim point
@@ -327,7 +326,7 @@ class BotNight:
             fe["lit"] = self.t
         if fe["stage"] == "in":
             px, py = fe["pt"]
-            turn = FEINT_TURN_S * ARCHER_REACT[self.bot_skill] * f
+            turn = FEINT_TURN_S * f
             if (fe["lit"] is not None and self.t - fe["lit"] >= turn) or u.hits_taken or \
                     self.t - fe["tin"] > FEINT_IN_S * f:
                 fe["stage"] = "back"

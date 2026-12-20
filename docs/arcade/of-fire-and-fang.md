@@ -4498,10 +4498,11 @@ No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is
   it remembers (`vrows`, never the live building) with the fewest archers it remembers within 30 m (dark-faced first),
   the vampire waits within 15 m in the dark it knows; feint: no contact for 60 s x f -> it walks to a dark stand 1.5 m
   outside a rim pool it knows, steps <= 2 m in (light 0.45 by its known lights, no human it sees within 8 m, a point a
-  human it sees can see first), turns back after half the archers' reaction, 20 s x f apart, <= 4 a night.
-- **Archers wait the N12 reaction** (`ARCHER_REACT`, 0.7 s x f at Normal) after the humans first see a vampire before
-  they draw: the brief's "first arrow at 0.7 + 1.43 + flight". Before, an archer drew the tick it saw one, so a 0.5 s
-  feint took arrows. This is what makes a feint cost 0 blood.
+  human it sees can see first), turns back after 0.6 s x f lit, 20 s x f apart, <= 4 a night.
+- **An arrow that lands on a vampire back in the dark misses** (no human sees it at landing). The brief's feint math
+  ("the first arrow comes at 1.93 s, so a feint costs 0 blood") assumed it; as built, an archer decided the hit at the
+  draw, so a 0.5 s feint still took arrows 1.9 s later. Reaction times, the huddle and N8 margins are unchanged (a
+  vampire battering or feeding in the light stays seen); a player who backs out while arrows fly is spared those.
 - **Creatures at night**: join their vampire on a lone human only (LONE_R 10); a bot's bear / boar waits while its
   vampire feints and never follows into a pool its side knows (a night-1 bear had walked to a lit wall and been shot).
 - **Contact** (the metric) is checked every tick: seen by a human, or a strike on a human / building, inside the
@@ -4515,8 +4516,8 @@ No Snuff, no Relight (owner). No new verb, tile or building target; `batters` is
 
 Numbers (`test_fang_night11.py`):
 - Done means 6: 1v1 Normal seeds 1-3 nights 1-2: first contact 61.7-63.6 s (target <= 120 s), 3 feints a night,
-  each lit <= 0.6 s, 0 blood; 6v6 night 1 (fast speed, f 0.6: window 72 s): contacts 1.8-39.2 s; no Normal night-1
-  siege; leak test: lights, walls and archers used are all remembered ones. Wall time 2.4-4.4 s CPU each.
+  each lit 0.70-0.80 s (<= 1.5), 0 blood; 6v6 night 1 (fast speed, f 0.6: window 72 s): contacts 1.8-39.2 s; no Normal night-1
+  siege; leak test: lights, walls and archers used are all remembered ones. 1.0-1.8 s CPU each.
 - Done means 7 (formula grid, losses a night): A 0 / 0 / 0; B 0 / 0 / 1; C 1.78 / 3.56 / 3.56; D 10.9 each;
   E 0 / 0 / 1.78 -> humans 9 of 15; only D is V in all columns. N10 reprinted unchanged: V1/H1 H 4.02, V1/H2 even
   1.14, V1/H3 V 3.03, V2/H1 V 1.86, V2/H2 V 1.86, V2/H3 H 4.50, V3/H1 V 1.20, V3/H2 H 3.00, V3/H3 even 1.10.

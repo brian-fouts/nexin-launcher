@@ -352,13 +352,31 @@ def test_a_bot_creature_following_at_night_stops_short_of_a_pool_its_side_knows(
     assert c.mx > 0.9
 
 
-def test_archers_draw_on_a_vampire_only_after_the_n12_reaction():
-    assert fv.ARCHER_REACT == {"easy": 1.2, "normal": 0.7, "hard": 0.4}
-    # a feint turns back at half the reaction, out within 1 m: no arrow is ever drawn on it
-    for skill, react in fv.ARCHER_REACT.items():
-        out = bn.FEINT_TURN_S * react + bn.FEINT_IN_M / fang_maps.WALK_SPEED
-        assert bn.FEINT_TURN_S * react < react
-        assert out <= bn.FEINT_HOLD_S, skill
+def test_an_arrow_landing_on_a_vampire_back_in_the_dark_misses():
+    g = players()
+    night(g)
+    v, h = unit(g, "v0"), unit(g, "h0")
+    v.nest = None  # out in the open
+    hp = v.hp
+
+    def land(seen, moved):
+        g.arrows = [[g.t, v.uid, True, fv.BOW_DMG, fang.SOLDIER, h.uid, False, h.x, h.y, v.x - moved, v.y]]
+        g.seen[fang.HUMANS] = {v.uid} if seen else set()
+        g._arrows()
+        assert g.arrows == []
+
+    land(seen=False, moved=fv.DODGE_M + 0.5)  # walked off the spot and back into the dark: missed
+    assert v.hp == hp
+    land(seen=True, moved=fv.DODGE_M + 0.5)  # still seen: the hit lands
+    assert v.hp == hp - fv.BOW_DMG
+    land(seen=False, moved=0.0)  # unseen but still on the spot (asleep, channelling): the hit lands
+    assert v.hp == hp - 2 * fv.BOW_DMG
+
+
+def test_a_feint_is_out_of_sight_before_the_first_arrow_can_land():
+    # turn back at 0.6 s x f lit, <= 2 m back out at the vampire's walk: out of the light before loose (1.43 s x f)
+    walk_out = bn.FEINT_IN_M / (4.5 * 0.75)  # its slowest steer, as a share of VAMPIRE_SPEED
+    assert bn.FEINT_TURN_S + walk_out <= bn.FEINT_HOLD_S < fv.LOOSE_S + 0.1
 
 
 # ------------------------------------------------------------------------------------------- Done means 7

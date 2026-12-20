@@ -166,9 +166,7 @@ ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
 # and the arrow flies from the loose (fx "arrow" says how long to wait: lo, in ms), so the hit lands when the drawn arrow does.
 SHOOT_S, LOOSE_S = 2.07, 1.43  # = fangLogic.ts SHOOT_CLIP_S, SOLDIER_LOOSE
 HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
-# N12 reaction (first 10 minutes brief item 2: "first hit at reaction 0.7 (Normal) + loose 1.43 + flight"; step 11 feint
-# math): an archer starts its draw on a vampire only this long (x f) after the humans began to see it
-ARCHER_REACT = {"easy": 1.2, "normal": 0.7, "hard": 0.4}
+DODGE_M = 1.0  # step 11: a vampire this far off the spot it was aimed at, unseen at landing, is missed
 # --- N17 soldier weapons: one weapon per soldier, one table (game-designer 2026-12-18; cto WT1/WT2). Times x f; reach,
 # damage and costs not. `blow` per strike, `every` s between strikes, `first` s from engaging to the first blow,
 # `reach` centre to centre, `stop` where the AI halts short of its foe, `guard` the share of a claw / bite / wing blow
@@ -364,7 +362,8 @@ class Village:
         self.paths = PathQueue(self.nav)
         self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
         self.settlers = 0
-        self.arrows = []  # in flight: [land_t, target uid, hit, dmg, shooter kind, shooter uid, from a tower post, x, y]
+        self.arrows = []  # in flight: [land_t, target uid, hit, dmg, shooter kind, shooter uid, from a tower post, x, y,
+        # the target's spot at the draw (step 11)]
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
@@ -2183,7 +2182,6 @@ class Village:
             return
         seen = self.seen[HUMANS]
         best = None
-        react = ARCHER_REACT[self.bot_skill] * fang_maps.time_factor(self.speed)
         for uid in seen:
             t = self.units.get(uid)
             if t is None or not t.alive or t.side == HUMANS:
@@ -2191,8 +2189,6 @@ class Village:
             if t.side == WILD and (t.kind != self.CREATURE or t.target is None):
                 continue  # herds are food, not foes; a wild beast only once it attacks (step 8: dens near the herds)
             d = math.hypot(t.x - u.x, t.y - u.y)
-            if t.kind == self.VAMPIRE and self.t - self.hseen_since.get(t.uid, self.t) < react:
-                continue  # step 11: N12 reaction, the draw starts this long after the humans began to see it
             if d <= reach and self.sees(u, t) and (best is None or d < best[0]):
                 best = (d, t)
         if best is None:
@@ -2208,7 +2204,8 @@ class Village:
         u.shoot_end = self.t + SHOOT_S * f
         tx, ty = (t.x, t.y) if hit else (t.x + self.rng.uniform(-2, 2), t.y + self.rng.uniform(-2, 2))
         lo = LOOSE_S * f
-        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind, u.uid, u.post is not None, u.x, u.y])
+        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind, u.uid, u.post is not None, u.x, u.y,
+                            t.x, t.y])
         self.emit("arrow", a=u.uid, x0=u.x, y0=u.y, x1=tx, y1=ty, tg=t.uid, fl=fly, h=int(hit),
                   tw=int(u.post is not None), lo=round(lo * 1000))  # ms (fx floats keep 1 decimal)
 
@@ -2221,6 +2218,10 @@ class Village:
                 keep.append(a)
                 continue
             t = self.units.get(a[1])
+            if a[2] and t is not None and t.alive and t.kind == self.VAMPIRE and len(a) > 9 and \
+                    t.uid not in self.seen[HUMANS] and math.hypot(t.x - a[9], t.y - a[10]) > DODGE_M:
+                continue  # step 11 (brief: "the first arrow comes at 1.93 s, so a feint costs 0 blood"): an arrow
+                # that lands after its vampire walked off the spot back into the dark (no human sees it now) misses
             if a[2] and t is not None and t.alive:
                 # step 10 review R1: a hit goes through hurt like a blow (N12 count, nest x0.5 and wake, a spoilt
                 # ritual, beasts answer, one dmg_log row, kill credit). R2: a shooter gone since it loosed (removed)

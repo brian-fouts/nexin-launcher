@@ -265,7 +265,6 @@ class Game(Teach, BotPlans, BotDay, BotNight, BotBrains, CreatureRules, Percepti
         self.hv_ratio = 1.0  # H / V seats (N2 creature cap), set at begin
         self.static_version = 0
         self.seen = {HUMANS: set(), VAMPIRES: set()}  # uids each side sees (the last sight pass)
-        self.hseen_since: dict = {}  # vampire uid -> t the humans' sight pass began to see it (this sighting)
         # K2 + the owner's fog rule (2026-12-18): "if you can't see something anymore due to fog of war, whatever your
         # local state looks like should represent how it was the last time you saw it. this is true for humans and
         # vamps." Per side: bid -> (its row as that side last saw it, its light then), refreshed on every re-sight;
@@ -949,12 +948,6 @@ class Game(Teach, BotPlans, BotDay, BotNight, BotBrains, CreatureRules, Percepti
         self.seen = seen
         self.private = private
         self.ugrid = grid
-        since = self.hseen_since  # step 11: when the humans began to see each vampire (the archers' N12 reaction)
-        now = [uid for uid in seen[HUMANS] if (x := self.units.get(uid)) is not None and x.kind == VAMPIRE]
-        for uid in [k for k in since if k not in seen[HUMANS]]:
-            del since[uid]
-        for uid in now:
-            since.setdefault(uid, self.t)
         self.sight_no += 1
         if self.sight_no % 5 == 0:  # cto T1: the two sides on different passes
             self._side_sees_buildings(VAMPIRES)
