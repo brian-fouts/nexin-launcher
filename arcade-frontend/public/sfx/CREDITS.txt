@@ -14,9 +14,6 @@ CC BY 3.0 (attribution required):
     https://commons.wikimedia.org/wiki/File:Sad_Trombone-Joe_Lamb-665429450.ogg
     https://creativecommons.org/licenses/by/3.0/ (trimmed, normalized)
 
-headshot (Chonk Sticks HEADSHOT, step 7): the Tower Defense set's cannon1, CC0 1.0 (one of the CC0 sources above;
-  see tower-defense-frontend/public/sfx/CREDITS.txt), copied as its own clip so no other Chonk sound shares it.
-
 Castle Squabble Harpy shriek (harpy_shriek; pass B 2026-12-19, owner: replace anything high-pitched):
   "Owl Screeches" by Yacob_l (Freesound), https://freesound.org/people/Yacob_l/sounds/397690/
   "Large Wings Flapping - Foley" by tothrec2 (Freesound), https://freesound.org/people/tothrec2/sounds/596541/
@@ -209,8 +206,6 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   groan1.mp3: BigSoundBank #2111, CC0 (zombie growl)
   groan2.mp3: BigSoundBank #2112, CC0 (zombie growl)
   harpy_shriek.mp3: Freesound 397690 "Owl Screeches" by Yacob_l + Freesound 596541 "Large Wings Flapping - Foley" by tothrec2, CC0 (barn owl pitched well down over big wing flaps)
-  headshot.mp3: Epidemic Sound (subscription)
-    "Guns, Rifle, Heavy Sniper Rifle, Fire, Shoot, Singular Shots, Very Reverberant" (cd8343cb-1449-4234-8827-6691571bd9f4): 0.00-1.40 s, low shelf +7 dB at 150 Hz; mixed, -25 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   heal.mp3: "Swallow Gulp Sound" by haus.the.child (Freesound), CC0
   ice_boost.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
   ice_checkpoint.mp3: VCSL (Versilian Studios) instrument notes, CC0; cut and tuned by tools/sfx/soft_set.py
