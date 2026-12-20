@@ -1286,6 +1286,7 @@ class Game(BaseGame):
     TEAM_SEATS = 5
     TEAM_NAMES = ("Left bank", "Right bank")
     EVEN_TEAMS = True
+    LOADING_ACTS = ("items",)  # the item catalog may be asked for while the match loads (verifier 2026-12-20)
     _seat_team = None
     view_since = True  # view(pid, since): the board goes out only when it changed (tech C3, room.py)
 

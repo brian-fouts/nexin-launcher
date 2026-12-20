@@ -30,7 +30,7 @@ import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop, loadGroupAtlas } from "./shop";
 import { CHONK_GRID, CHONK_STOP_AT, HOLD_CAST, PASSIVE, SLOT_HOT, SlotLooks, armGrab, armLanding, flareText, slotKey, slotKeyUp, type Body } from "./chonkInventoryLogic";
 import { keepX, labelStack, stallFrame, stallPlace, type Box, type Tag } from "./chonkStallLogic";
-import { ITEM_KEYS, SHOP, chonkItemShopItems, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic,
+import { CatalogAsk, ITEM_KEYS, SHOP, chonkItemShopItems, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic,
   type InvRow, type ItemCatalog } from "./chonkShopLogic";
 import { ShopAvailability, shopCue, spriteCss, type Atlas } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
@@ -122,7 +122,11 @@ export default function chonk(c: GameCtx): GameClient {
   // inventory (plan step 8): six slots Q E R F G C. The catalog (names, prices, text) comes from the server once per
   // version (C36, cached in localStorage); `me.inv` is my slots. The client sends intent only (buy, use at the cursor,
   // sell): range, side, cooldown, charges and the free slot are the server's checks (tech X2, C33).
-  let catalog: ItemCatalog | null = null, catalogV: unknown = null, asked = false;
+  let catalog: ItemCatalog | null = null, catalogV: unknown = null;
+  const catalogAsk = new CatalogAsk(); // asks again until the catalog arrives (a dropped ask left the shop "Loading")
+  const askCatalog = (now: number, force = false) => {
+    if (c.role === "player" && stat?.items_v !== undefined && catalogAsk.due(catalogV !== stat.items_v, now, force)) c.send({ act: "items" });
+  };
   let inv: InvRow[] = [0, 0, 0, 0, 0, 0];
   const slotLooks = new SlotLooks(), slotMemo: string[] = [];
   let itemAtlas: Atlas | null = null;
@@ -161,7 +165,7 @@ export default function chonk(c: GameCtx): GameClient {
   const toggleShop = () => { // key and click handlers only (the per-frame path can only close it: shopLogic C5)
     if (!shop) return;
     if (shop.isOpen) shop.close();
-    else if (near) shop.open();
+    else if (near) { shop.open(); askCatalog(performance.now(), true); }
     else shell.message("Walk up to your shop (the stall at your bank's outer edge) to buy, or shop while you're down", "#ffd43b", "shop");
   };
   const slotTiles = SLOT_HOT.map((hot, i) => ({ key: `slot-${i}`, hot, label: "Empty", icon: hot, desc: `Empty slot (${hot}): buy items in the shop`,
@@ -259,8 +263,8 @@ export default function chonk(c: GameCtx): GameClient {
         let cached: any = null;
         try { cached = JSON.parse(window.localStorage.getItem("chonk-items") ?? "null"); } catch { /* none */ }
         if (cached?.v === stat.items_v) { catalog = cached.items; catalogV = cached.v; slotMemo.length = 0; }
-        else if (!asked) { asked = true; c.send({ act: "items" }); }
       }
+      askCatalog(now);
       if (g.me?.inv) inv = g.me.inv;
       const rules = rulesNotice(g.rules_v); // step 3a (HC12): only in the static block, so once per change
       if (rules) shell.message(rules, "warn", "rules");
