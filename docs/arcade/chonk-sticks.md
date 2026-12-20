@@ -2954,3 +2954,21 @@ the denied player's HUD log gets "Denied by <by>: an enemy had just hit you and 
 gold for you." Backhook shop line: "Your empty hook grabs the first chonk on its way back: an enemy is
 chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead." Watch item
 for the owner: the deny is automatic; if it reads wrong in play, narrow it (e.g. HP <= 20) rather than add a button.
+
+### Step 14: chain smoother, no right angles (f4232132, built 2026-12-20)
+
+Owner: "still allowing right angles and the hooks should smooth out more". Every bend of the chain (bounce, walk bend,
+loop cut) is now one circular arc tangent to both links, the same rule on server and client (`chonk.py smooth_chain`,
+`chonkChainPath.ts smoothChain`/`ChainPath.round`; shared fixture `chonkChainSmooth.fixture.json`, equal to 1e-6):
+- reach along each link `t = min(SMOOTH_R 120 x w, SMOOTH_GAP 60 x (1 + c) / (w c), link share, 0.49 x distance to
+  every other link)`, w = tan(turn / 2), c = cos(turn / 2); a link between two bends is split in the ratio of their w
+  (equal radii), an end link goes wholly to its bend. A 90 deg bend between long links: radius 120 (13 pitches), its
+  middle 50 u inside the corner. Kinks <= 10 deg and folds >= 178 deg stay as they are.
+- drawn in pieces of <= 15 deg; at most 64 added points per chain (every bend a chord first, then full pieces, bends
+  nearest the tip and the thrower first).
+- the server smooths only when a returning tip reaches a bend (`_bend_ahead`): it freezes that arc (`h["arc"]`) and
+  runs/drags round it; outgoing hooks are never smoothed. While the tip is on an arc the view sends that bend's corner
+  as the corner of the arc left (no extra payload), so the client draws the same arc. Enemy Walls cut the smoothed
+  chain (`_cut_chains`), so a Wall cuts where the chain is drawn.
+- Limitation: "<= 30 deg between neighbouring links" holds wherever the links leave room for radius 18 (2 pitches);
+  bends sharper than ~150 deg (the SMOOTH_GAP cap) or with very short legs get the widest arc that fits.

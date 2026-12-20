@@ -444,6 +444,152 @@ def cut_loops(pts):
                 break
         i += 1
     return out
+
+
+# Step 14 (owner f4232132 "still allowing right angles ... the hooks should smooth out more"): every bend of the chain
+# is a circular arc tangent to both its links, on the server and on the client (chonkChainPath.ts smoothChain: the same
+# rule, chonkChainSmooth.fixture.json). The returning tip and a drag run along these arcs (_retrace), an enemy Wall cuts
+# the arcs (_cut_chains) and the client draws them, so what is drawn is what is hit.
+SMOOTH_R = 120.0  # u: the arc radius a bend aims for (a 90 deg bend: its arc 50 u inside the corner)
+SMOOTH_GAP = 60.0  # u: an arc's middle at most this far inside its corner (a sharp bounce stays a U near the Wall)
+SMOOTH_MIN_R = 18.0  # u: 2 link pitches (chonkChain.ts CHAIN_PITCH 9): the tightest bend wherever its links allow it
+SMOOTH_KINK = math.cos(math.radians(10))  # a bend of at most this turn stays as it is (PAYOUT_TURN: walk jitter)
+SMOOTH_FOLD = math.cos(math.radians(178))  # a hook sent straight back folds its chain: no arc fits, it stays a fold
+SMOOTH_STEP = math.radians(15)  # an arc is drawn in pieces of at most this turn
+SMOOTH_COS = [math.cos(k * SMOOTH_STEP) for k in range(13)]  # (12 pieces: 180 deg)
+SMOOTH_PTS = 64  # G14: points an arc adds per chain at most (every bend a chord first, nearest the ends first)
+SMOOTH_CLEAR = 0.49  # a bend's arc keeps to under half its distance from every other link: arcs never cross
+
+
+def bend_tan(P, i):
+    """tan of half the turn at point i of the polyline P (0: an end, a zero-length link, a kink or a fold)."""
+    if i <= 0 or i >= len(P) - 1:
+        return 0.0
+    (ax, ay), (bx, by), (cx, cy) = P[i - 1], P[i], P[i + 1]
+    ux, uy, qx, qy = bx - ax, by - ay, cx - bx, cy - by
+    lu, lq = math.sqrt(ux * ux + uy * uy), math.sqrt(qx * qx + qy * qy)
+    if lu <= 1e-9 or lq <= 1e-9:
+        return 0.0
+    c = (ux * qx + uy * qy) / (lu * lq)
+    if c >= SMOOTH_KINK or c <= SMOOTH_FOLD:
+        return 0.0
+    return math.sqrt((1 - c) / (1 + c))
+
+
+def bend_reach(P, i, tq=None):
+    """Step 14: how far bend i's arc runs along each of its links (its tangent length; 0: no arc). At most SMOOTH_R x
+    tan(turn / 2) (radius SMOOTH_R); a link between two bends is split between them in the ratio of their tan(turn / 2)
+    (both arcs the same radius), an end link (the thrower's, the tip's) is all its bend's; under SMOOTH_CLEAR of the
+    distance to every other link. The arc's radius is reach / tan(turn / 2)."""
+    w = bend_tan(P, i) if tq is None else tq[i]
+    if w <= 0:
+        return 0.0
+    wa = bend_tan(P, i - 1) if tq is None else tq[i - 1]
+    wb = bend_tan(P, i + 1) if tq is None else tq[i + 1]
+    (ax, ay), (vx, vy), (bx, by) = P[i - 1], P[i], P[i + 1]
+    lin, lout = math.sqrt((vx - ax) ** 2 + (vy - ay) ** 2), math.sqrt((bx - vx) ** 2 + (by - vy) ** 2)
+    ch = 1 / math.sqrt(1 + w * w)  # cos of half the turn; the arc's middle is t tan(turn / 4) inside the corner
+    t = min(SMOOTH_R * w, SMOOTH_GAP * (1 + ch) / (w * ch), lin * w / (w + wa), lout * w / (w + wb))
+    for k in range(len(P) - 1):
+        if k == i - 1 or k == i:
+            continue
+        (cx, cy), (dx, dy) = P[k], P[k + 1]
+        ex, ey = dx - cx, dy - cy
+        l2 = ex * ex + ey * ey
+        f = 0.0 if l2 <= 0 else max(0.0, min(1.0, ((vx - cx) * ex + (vy - cy) * ey) / l2))
+        gx, gy = cx + ex * f - vx, cy + ey * f - vy
+        g = math.sqrt(gx * gx + gy * gy)
+        if SMOOTH_CLEAR * g < t:
+            t = SMOOTH_CLEAR * g
+    return t
+
+
+def bend_pieces(P, i):
+    """The pieces bend i's arc is drawn in: one per SMOOTH_STEP of turn (1..12)."""
+    (ax, ay), (vx, vy), (bx, by) = P[i - 1], P[i], P[i + 1]
+    ux, uy, qx, qy = vx - ax, vy - ay, bx - vx, by - vy
+    c = (ux * qx + uy * qy) / (math.sqrt(ux * ux + uy * uy) * math.sqrt(qx * qx + qy * qy))
+    m = 1
+    while m < 12 and c < SMOOTH_COS[m] - 1e-9:
+        m += 1
+    return m
+
+
+def bend_arc(P, i, t):
+    """Bend i's arc of reach t: (centre x, y, radius, turn, side (1 left, -1 right), its start (sx, sy) on the way
+    in, the unit way in (ux, uy), the unit way out (qx, qy))."""
+    (ax, ay), (vx, vy), (bx, by) = P[i - 1], P[i], P[i + 1]
+    lin, lout = math.sqrt((vx - ax) ** 2 + (vy - ay) ** 2), math.sqrt((bx - vx) ** 2 + (by - vy) ** 2)
+    ux, uy, qx, qy = (vx - ax) / lin, (vy - ay) / lin, (bx - vx) / lout, (by - vy) / lout
+    cr = ux * qy - uy * qx
+    side = 1.0 if cr >= 0 else -1.0
+    th = math.atan2(abs(cr), ux * qx + uy * qy)
+    r = t / math.tan(th / 2)
+    sx, sy = vx - ux * t, vy - uy * t
+    return sx - uy * side * r, sy + ux * side * r, r, th, side, (sx, sy), (ux, uy), (qx, qy)
+
+
+def dedupe(pts):
+    """The points with each repeat of the one before it left out (no zero-length links)."""
+    out = []
+    for p in pts:
+        if not out or p != out[-1]:
+            out.append(p)
+    return out
+
+
+def smooth_chain(pts):
+    """Step 14: the chain polyline `pts` (thrower .. tip, no loops: cut_loops) with every bend an arc (bend_reach),
+    in pieces of at most SMOOTH_STEP; at most SMOOTH_PTS points added (each bend a chord first, then its pieces; the
+    bends nearest the tip and the thrower first). The ends stay. Shared with chonkChainPath.ts smoothChain."""
+    P = dedupe(pts)
+    n = len(P)
+    if n < 3:
+        return list(P)
+    tq = [bend_tan(P, i) for i in range(n)]
+    t = [bend_reach(P, i, tq) if tq[i] > 0 else 0.0 for i in range(n)]
+    want = [bend_pieces(P, i) if t[i] > 0 else 0 for i in range(n)]
+    order, lo, hi = [], 1, n - 2
+    while lo <= hi:
+        order.append(hi)
+        hi -= 1
+        if lo <= hi:
+            order.append(lo)
+            lo += 1
+    got, budget = [0] * n, SMOOTH_PTS
+    for i in order:
+        if want[i] and budget >= 1:
+            got[i], budget = 1, budget - 1
+    for i in order:
+        if got[i] and want[i] > 1 and budget > 0:
+            more = min(want[i] - 1, budget)
+            got[i], budget = got[i] + more, budget - more
+    out = [P[0]]
+
+    def add(x, y):
+        px, py = out[-1]
+        if abs(x - px) > 1e-6 or abs(y - py) > 1e-6:
+            out.append((x, y))
+
+    for i in range(1, n - 1):
+        m = got[i]
+        if not m:
+            add(*P[i])
+            continue
+        cx, cy, r, th, side, (sx, sy), _, (qx, qy) = bend_arc(P, i, t[i])
+        add(sx, sy)
+        d = th / m
+        cd, sd = math.cos(d), math.sin(d) * side
+        wx, wy = sx - cx, sy - cy
+        for _ in range(1, m):
+            wx, wy = wx * cd - wy * sd, wx * sd + wy * cd
+            add(cx + wx, cy + wy)
+        add(P[i][0] + qx * t[i], P[i][1] + qy * t[i])
+    add(*P[-1])
+    out[-1] = P[-1]  # (the ends stay exactly)
+    return out
+
+
 BOT_ITEM_EVERY = 0.5  # s between a bot's item decisions, staggered by join order (C35)
 BOT_FLARE_EVERY = 10.0  # a bot lights at most one Flare per this many s (G7)
 BOT_BOUNCY_AIM = 0.2  # share of a Bouncy bot's blind throws aimed off the top/bottom edge (G7)
@@ -1817,6 +1963,7 @@ class Game(BaseGame):
             lp.append(lp[-1] + dist(px, py, qx, qy))
         h.update({"path": mid, "lp": lp, "walk": [mid[0]], "lw": [0.0], "ri": 0})
         h.pop("_cv", None)
+        h.pop("arc", None)
 
     def team_size(self):
         """The larger bank's seat count (bots included), at least 1."""
@@ -1991,7 +2138,8 @@ class Game(BaseGame):
             if o is None or h.get("st") or o.team == w["tm"]:
                 continue
             self.ensure_chain(h, o)
-            pts = [(h["x"], h["y"])] + self.chain_pts(h)[::-1] + [(o.x, o.y)]  # tip -> thrower
+            # tip -> thrower, every bend on its arc (step 14: where the chain is drawn, and where the tip comes home)
+            pts = smooth_chain([(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])])[::-1]
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 e = seg_rect_entry(ax, ay, bx, by, rect)
                 if e is not None:
@@ -2004,6 +2152,7 @@ class Game(BaseGame):
         cargo = h["cargo"]
         h["back"], h["st"] = True, True
         h.pop("dsp", None)
+        h.pop("arc", None)
         h.pop("_cv", None)  # this tick's built chain is stale
         if isinstance(cargo, str) and cargo in self.chonks:
             v = self.chonks[cargo]
@@ -2025,22 +2174,58 @@ class Game(BaseGame):
 
     def _retrace(self, h, o, stepd, backhook=False):
         """HC2: moves a returning tip `stepd` back along its chain toward the thrower, crossing at most RETRACE_VERTS
-        chain points (O(points crossed), no path search). With `backhook` each piece of the move is checked for a
-        chonk to catch first; True if it caught one (the tip stops there)."""
+        chain points (O(points crossed), no path search). Step 14: a bend is gone round on its arc (bend_reach, the
+        same arc the client draws): the tip runs straight to where the arc starts, round it (`arc`, kept until it is
+        round) and on along the next link. With `backhook` each piece of the move is checked for a chonk to catch
+        first; True if it caught one (the tip stops there)."""
         x, y = h["x"], h["y"]
         n, crossed = self.chain_len(h), 0
         while stepd > 1e-9 and crossed < RETRACE_VERTS:
+            arc = h.get("arc")
+            if arc is not None:  # round the bend: the angle left falls to 0, in pieces of at most SMOOTH_STEP
+                cx, cy, r, phi, side, wx, wy = arc["c"]
+                turn = min(phi, stepd / r, SMOOTH_STEP)
+                phi -= turn
+                if phi <= 1e-9:
+                    nx, ny = cx + wx, cy + wy
+                else:
+                    a = side * phi
+                    ca, sa = math.cos(a), math.sin(a)
+                    nx, ny = cx + wx * ca - wy * sa, cy + wx * sa + wy * ca
+                if backhook and (hit := self._backhook_hit(h, o, x, y, nx, ny)) is not None:
+                    h["x"], h["y"] = x + (nx - x) * hit[0], y + (ny - y) * hit[0]
+                    self._backhook_take(h, o, hit[1])
+                    return True
+                x, y = nx, ny
+                stepd -= turn * r
+                if phi <= 1e-9:
+                    del h["arc"]
+                    h["ri"] += 1
+                    crossed += 1
+                else:
+                    arc["c"] = (cx, cy, r, phi, side, wx, wy)
+                continue
             i = h["ri"]
             tx, ty = self.chain_point(h, i) if i < n else (o.x, o.y)
             d = dist(x, y, tx, ty)
-            mv = min(d, stepd)
+            ahead = 0.0  # the straight run to where the bend's arc starts
+            arc = None
+            if i < n and d > 1e-9:
+                arc = self._bend_ahead(h, o, x, y, d, stepd)
+                if arc is not None:
+                    ahead = max(0.0, d - arc["t"])
+            mv = min(d if arc is None else ahead, stepd)
             nx, ny = (x + (tx - x) / d * mv, y + (ty - y) / d * mv) if d > 0 else (x, y)
-            if backhook and (hit := self._backhook_hit(h, o, x, y, nx, ny)) is not None:
+            if backhook and mv > 0 and (hit := self._backhook_hit(h, o, x, y, nx, ny)) is not None:
                 h["x"], h["y"] = x + (nx - x) * hit[0], y + (ny - y) * hit[0]
                 self._backhook_take(h, o, hit[1])
                 return True
             x, y = nx, ny
             stepd -= mv
+            if arc is not None:
+                if mv >= ahead - 1e-9:  # at the arc's start: round it from here
+                    h["arc"] = arc
+                continue
             if i >= n:
                 break
             if mv >= d:
@@ -2048,6 +2233,23 @@ class Game(BaseGame):
                 crossed += 1
         h["x"], h["y"] = x, y
         return False
+
+    def _bend_ahead(self, h, o, x, y, d, stepd):
+        """Step 14: the arc of the bend a returning tip at (x, y), d from it, heads for, if the tip reaches the arc's
+        start this step: {"t": its reach, "c": (centre x, y, radius, turn left, side, start - centre x, y)}; else None
+        (a kink or a fold, or still too far: nothing computed). The bend is the polyline [thrower] + chain + [tip]'s
+        last but one point, so the arc is the one the client draws from the same points."""
+        P = dedupe([(o.x, o.y)] + self.chain_pts(h) + [(x, y)])
+        i = len(P) - 2
+        w = bend_tan(P, i) if i >= 1 else 0.0
+        if w <= 0 or d - min(SMOOTH_R * w, dist(*P[i - 1], *P[i])) > stepd:  # (cheap: no arc reached this step)
+            return None
+        t = bend_reach(P, i)
+        if t <= 1e-9 or d - t > stepd:
+            return None
+        t = min(t, d)
+        cx, cy, r, th, side, (sx, sy), u, _ = bend_arc(P, i, t)
+        return {"t": t, "c": (cx, cy, r, th, side, sx - cx, sy - cy), "u": u}
 
     def chain_pts(self, h, o=None):
         """The chain from the thrower's end to the tip, both ends left out (the thrower is its chonk row, the tip the
@@ -2057,8 +2259,15 @@ class Game(BaseGame):
             return []
         n, i = len(h["path"]), h["ri"]
         if i < n:  # tip on the thrown path: every paid-out point, then the path up to where the tip is
-            return h["walk"][:0:-1] + h["path"][:n - i]
-        return h["walk"][:i - n:-1]
+            pts = h["walk"][:0:-1] + h["path"][:n - i]
+        else:
+            pts = h["walk"][:i - n:-1]
+        arc = h.get("arc")
+        if arc is not None and pts:  # step 14: the tip is rounding this bend: its corner is where the arc left meets
+            cx, cy, r, phi, _, wx, wy = arc["c"]  # the way in (the arc left is this corner's arc, so it is drawn so)
+            k = r * math.tan(phi / 2)
+            pts[-1] = (cx + wx + arc["u"][0] * k, cy + wy + arc["u"][1] * k)
+        return pts
 
     def _hook_out(self, h, o, stepd):
         """One tick of an outgoing hook. The step stops at the first wall, so nothing behind a rock or Wall is hit through
