@@ -47,6 +47,7 @@ SIEGE_NIGHT = {"easy": None, "normal": 2, "hard": 1}  # the first night a bot si
 SIEGE_ARCHER_R = 30.0
 SIEGE_ARCHER_S = 60.0  # x f: archers it saw this recently count
 SIEGE_WAIT_R = 15.0
+SIEGE_RETRY_S = FEINT_GAP_S / 4  # x f: no dark wait spot now: look again this much later (cto, as the feint's next)
 SIEGE_SPECIES = ("bear", "boar")
 FOLLOW_STEP_M = 1.5  # a bot's creature following at night looks this far ahead for the light it knows
 CONTACT_PAD_M = 8.0
@@ -73,7 +74,7 @@ class BotNight:
         if st is None or st["day"] != self.day:
             st = u.bnight = {"day": self.day, "last": None, "feints": [], "next": -math.inf, "feint": None,
                              "pts": [], "rims": set(), "siege": None, "wait": None, "lights": set(), "walls": set(),
-                             "archers": set()}
+                             "archers": set(), "wait_next": -math.inf}
         return st
 
     # ------------------------------------------------------------------------------------------- contact
@@ -160,8 +161,10 @@ class BotNight:
             return False
         for c in cs:
             c.siege = bid
-        if st["wait"] is None:
+        if st["wait"] is None and self.t >= st["wait_next"]:
             st["wait"] = self._siege_wait(u, bid, lights)
+            if st["wait"] is None:
+                st["wait_next"] = self.t + SIEGE_RETRY_S * self._f()
         if st["wait"] is None:
             return False
         wx, wy = st["wait"]
@@ -448,8 +451,11 @@ class BotNight:
         if not self.night() or by is None or by.kind != self.CREATURE or b.kind not in ("wall", "gate"):
             return
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        self.nsum["broke"].append(f"{by.sub} broke the {SECTORS[sector(b.cx - vx, b.cy - vy)]} {b.kind} at night "
-                                  f"({'stone' if b.stone else 'wood'})")
+        where, made = f"{SECTORS[sector(b.cx - vx, b.cy - vy)]} {b.kind}", "stone" if b.stone else "wood"
+        if by.uid in self.seen.get(self.HUMANS_SIDE, ()):  # cto: the species only when a human saw the beast at the break (K1)
+            self.nsum["broke"].append(f"{by.sub} broke the {where} at night ({made})")
+        else:
+            self.nsum["broke"].append(f"the {where} was broken at night ({made})")
 
     def night_summary_lines(self, pid):
         """The dawn lines for one player: their own side's only."""
