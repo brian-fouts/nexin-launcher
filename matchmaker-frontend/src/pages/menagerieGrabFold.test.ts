@@ -55,12 +55,12 @@ const place = (actor: THREE.Object3D, x: number, z: number, yaw: number) => { ac
 const world = (actor: THREE.Object3D, at: readonly number[]) => new THREE.Vector3(at[0], at[1], at[2]).applyMatrix4(actor.matrixWorld).toArray()
 
 /** Feed -> Stand still (as menagerieGrabFed.test.ts), then grab, drag, let go, twice: each blend's rise */
-function grabTwice(v: VictimRig) {
+function grabTwice(v: VictimRig, feedS = 6) {
   const actor = figure(false), p = partsOf(v)
   expect(p.ends.length).toBe(3)
   const run = (s: number) => { for (let t = 0; t < s - 1e-9; t += 1 / 60) v.update(1 / 60, actor) }
   v.start('feed-kneel', 1, actor); run(1)
-  v.start('feed', 6, actor); run(6)
+  v.start('feed', feedS, actor); run(feedS)
   v.start('feed-rise', 1, actor); run(1); v.end('feed-rise')
   run(0.5)
   const out: { what: string; leg: number; torso: number; ends: number; body: number; down: number; handover: number }[] = []
@@ -172,7 +172,7 @@ async function parse(bytes: Uint8Array): Promise<GLTF> {
   return new Promise((res, rej) => new GLTFLoader().parse(out.buffer, '', res, rej))
 }
 
-describe.skipIf(!ART)('the grab blend on the real art (ART_DIR; live: legs up 37 cm over both poses, her body a plank)', () => {
+describe.skipIf(!ART)('the grab blend on the real art, after a full feed (ART_DIR; live: legs up 37 cm over both poses, her body a plank; his a plank on his boots)', () => {
   for (const id of ['worker', 'girl']) {
     it(`the ${id}: flat and down through the grab, the re-grab and their let-gos`, async () => {
       const fs = await nodeFs()
@@ -181,8 +181,11 @@ describe.skipIf(!ART)('the grab blend on the real art (ART_DIR; live: legs up 37
       const v = await VictimRig.load(`${ART}/characters/${who.lying}.glb`, { model: who.lying, height: who.height, buttons: { ...BUTTONS, 'hide-release': 'drop', ...EXTRA } },
         `${ART}/characters/bodies/${who.body}.glb`, load)
       expect(v.fitRms).toBeLessThan(Infinity) // the baked fit (menagerieDragFit.json) on this art
-      const r = grabTwice(v)
+      const r = grabTwice(v, 12) // a full feed, as the review plays it (12 s)
       expectFlat(r)
+      // the man (art review of 45dc6619): his fit lay as a plank from the grip to his boots, hips 9 cm up at the
+      // hand-over (a shadow under them, only the boots down). Her skirt's hem rests on her bake's top (8 cm): hers only.
+      if (id === 'worker') for (const x of r) expect(x.handover, `${x.what}: his pelvis up at the hand-over`).toBeLessThan(0.04)
     }, 120_000)
   }
 })

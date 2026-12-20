@@ -601,7 +601,7 @@ export class VictimRig {
     this.fit = fit && fit.core <= FIT_MAX_CORE ? fit : null
     if (this.fit) this.floor = (bake && !this.spec.fitAtLoad && bakedFloor(scene, bake)) || this.floorFor(scene, this.fit, init)
     if (this.fit) this.dragBiteSetup(scene, this.fit)
-    if (this.floor) { this.pelvis = regionPoints(this.floor.mesh, /Hips$/); this.face = regionPoints(this.floor.mesh, /(Head|Neck)$/); this.shins = [regionPoints(this.floor.mesh, /LeftLeg$/), regionPoints(this.floor.mesh, /RightLeg$/)]; this.looseBones() }
+    if (this.floor) { this.pelvis = regionPoints(this.floor.mesh, /Hips$/); this.face = regionPoints(this.floor.mesh, /(Head|Neck)$/); this.shins = [regionPoints(this.floor.mesh, /LeftLeg$/), regionPoints(this.floor.mesh, /RightLeg$/)]; this.feet = [regionPoints(this.floor.mesh, /Left(Foot|ToeBase)$/), regionPoints(this.floor.mesh, /Right(Foot|ToeBase)$/)]; this.looseBones() }
     this.pose()
     this.arms.ok = false; this.arms.t = Infinity
     scene.updateMatrixWorld(true)
@@ -1191,6 +1191,7 @@ export class VictimRig {
   private pelvis = new Int32Array(0)
   private face = new Int32Array(0)
   private shins = [new Int32Array(0), new Int32Array(0)]
+  private feet = [new Int32Array(0), new Int32Array(0)]
   private pelvisH = 0
   /** The lowest of `idx` on the skinned body now (world y; Infinity: none). No allocation. */
   private lowOf(idx: Int32Array): number {
@@ -1226,10 +1227,21 @@ export class VictimRig {
       // its knee not into the ground: the pelvis held down, his bent knee went under and lifted him 25 cm
       const knee = k ? this.b.rl : this.b.ll, under = ground - this.lowOf(this.shins[k])
       if (knee && under > 1e-3 && under < Infinity) this.turnTo(r, knee, knee.matrixWorld.elements[13] + under, true)
+      // its boot not into the ground either: turned down onto its target, the man's boot went 3 cm under and lifted him
+      // (the last tenth eases back onto the fit's, where the dragged mesh takes over)
+      for (let i = 0; i < 2; i++) { // twice: the sole is not under the ankle, one turn leaves a little
+        const sole = (ground - this.lowOf(this.feet[k])) * Math.min(1, (1 - s) * 10)
+        if (e && sole > 5e-4 && sole < Infinity) this.turnTo(r, e, e.matrixWorld.elements[13] + sole, true)
+      }
     }
     // turned down at the neck by the head bone alone, her face went into the ground and lifted the whole body
-    const c = this.chains[2]
-    this.turnTo(c[0], c[1], this.endTop(2, ground, s, dl), false)
+    // the head comes down with the pelvis (its dragged height is the fit's, before the pelvis was held down): aimed at
+    // the fit's, the man's head rose 8 cm over its way through the grab, then sank to where the held pelvis left it.
+    // The neck alone is too short a lever for that: then turned at the chest too. The last tenth eases back onto the
+    // fit's, where the dragged mesh takes over.
+    const c = this.chains[2], top = this.endTop(2, ground, s, dl) - down * Math.min(1, (1 - s) * 10)
+    this.turnTo(c[0], c[1], top, false)
+    if (c[1] && this.b.spine2 && c[0] !== this.b.spine2 && c[1].matrixWorld.elements[13] > top + 1e-3) this.turnTo(this.b.spine2, c[1], top, false)
     const under = ground - this.lowOf(this.face)
     if (c[1] && under > 1e-3 && under < Infinity) this.turnTo(c[0], c[1], c[1].matrixWorld.elements[13] + under, true)
   }
