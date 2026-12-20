@@ -6,7 +6,7 @@ describe('top menu bar data (owner 2026-12-19)', () => {
     const paths = NAV_MENUS.flatMap((m) => m.items.map((i) => i.path))
     expect(new Set(paths).size).toBe(paths.length)
     for (const p of ['/', '/lfg', '/lfg/my-rsvps', '/menagerie', '/stronghold', '/terrain', '/effects', '/sounds',
-      '/credits', '/updates', '/feedback', '/health']) expect(paths).toContain(p)
+      '/credits', '/about', '/updates', '/feedback', '/health']) expect(paths).toContain(p)
   })
 
   it('My RSVPs is for signed-in players only', () => {
@@ -26,6 +26,7 @@ describe('top menu bar data (owner 2026-12-19)', () => {
     expect(activeMenuId('/rejoin/x')).toBe('games')
     expect(activeMenuId('/sounds')).toBe('art')
     expect(activeMenuId('/health')).toBe('nexin')
+    expect(activeMenuId('/about')).toBe('nexin')
     expect(activeMenuId('/account')).toBeNull()
   })
 })

@@ -258,9 +258,15 @@ async function main() {
   atlas.width = w0 + cols * PORTRAIT; atlas.height = Math.max(h0, Math.min(PORTRAITS.length, rows) * PORTRAIT);
   const g = atlas.getContext("2d")!;
   g.drawImage(img, 0, 0, w0, h0, 0, 0, w0, h0);
+  // ?only=<key,key>: re-bake just these portraits and copy the rest from the current atlas (a worker recolour must
+  // not re-shoot the soldiers: art §17 Step C2)
+  const only = new URLSearchParams(location.search).get("only")?.split(",");
+  const old = json.frames as typeof frames;
   for (const [i, p] of PORTRAITS.entries()) {
-    const c = await shoot(p), x = w0 + Math.floor(i / rows) * PORTRAIT, y = (i % rows) * PORTRAIT;
-    g.drawImage(c, x, y); frames[p.key] = { x, y, w: PORTRAIT, h: PORTRAIT };
+    const x = w0 + Math.floor(i / rows) * PORTRAIT, y = (i % rows) * PORTRAIT, o = old[p.key];
+    if (only && !only.includes(p.key) && o) g.drawImage(img, o.x, o.y, o.w, o.h, x, y, PORTRAIT, PORTRAIT);
+    else g.drawImage(await shoot(p), x, y);
+    frames[p.key] = { x, y, w: PORTRAIT, h: PORTRAIT };
   }
   document.body.append(atlas);
   (window as any).__bake = { png: atlas.toDataURL("image/png"), json: { width: atlas.width, height: atlas.height, frames } };

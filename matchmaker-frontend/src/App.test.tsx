@@ -18,7 +18,7 @@ const MENUS = ['Games', 'Art', 'Nexin']
 const ITEMS: Record<string, string[]> = {
   Games: ['All games', 'LFG'],
   Art: ['Menagerie', 'Stronghold', 'Terrain', 'Effects', 'Sounds', 'Credits'],
-  Nexin: ["What's next", 'Feedback', 'API Health'],
+  Nexin: ['About Nexin', "What's next", 'Feedback', 'API Health'],
 }
 
 beforeEach(() => {

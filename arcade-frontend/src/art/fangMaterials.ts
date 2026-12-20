@@ -449,9 +449,45 @@ export function cardNormals<M extends THREE.Material>(m: M): M {
   return m
 }
 
+/** The crowns' moon floor (art 20 round 2, next step; the same family as SHADE_FLOOR and VAMP_FLOOR): at night a leaf
+ *  card facing the moon gets at least `k` / exposure of light (luminance, before tone mapping) in the moon's colour,
+ *  weighted by how it faces the moon (`wrap`: smoothstep of N.L, wrapped: leaf cards are lit through), whatever the
+ *  crown proxies' shadow says. The added light takes the leaf's brightness, not its hue (moonlight is colourless to
+ *  the eye), so crown tops read as cool moonlit leaves (~`screen` sRGB luma) instead of black; undersides stay dark. Light only, the albedo multiplies it: no glow, rim, outline, light or draw call. Scaled by
+ *  the look's `night` (0 by day, so the day look is untouched). `k` solved on the bench (art-work/fang/moon-crowns-r1). */
+export const CROWN_FLOOR = { k: 1.7, screen: 0.065, color: '#9fb3d9', wrap: [-1.1, 0.2] as [number, number] }
+export const crownFloorAt = (exposure: number, night: number) => CROWN_FLOOR.k * Math.max(0, Math.min(1, night)) / Math.max(0.05, exposure)
+/** The floored light of a card (the shader's maths): `have` its light's luminance, `nl` N.L toward the moon. */
+export function crownFloored(have: number, nl: number, exposure: number, night: number): number {
+  return Math.max(have, crownFloorAt(exposure, night) * smooth(CROWN_FLOOR.wrap[0], CROWN_FLOOR.wrap[1], nl))
+}
+/** One uniform for every crown material (cloned per forest set, the uniform object is shared). */
+export const CROWN_FLOOR_U = { value: 0 }
+/** Called with the frame's light key (fangScene.applyLook). */
+export function setCrownFloor(exposure: number, night: number) { CROWN_FLOOR_U.value = crownFloorAt(exposure, night) }
+
 /** Leaf and needle cards: alpha cut-out, both sides, lit through (normals are set by the tree builder). */
 export function foliageMaterial(tex: TexCache, card: string, tint = '#ffffff'): THREE.MeshStandardMaterial {
-  return cardNormals(new THREE.MeshStandardMaterial({ map: tex.get(card), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, color: tint }))
+  const m = cardNormals(new THREE.MeshStandardMaterial({ map: tex.get(card), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, color: tint }))
+  const prev = m.onBeforeCompile.bind(m), cc = unitLum(CROWN_FLOOR.color), [w0, w1] = CROWN_FLOOR.wrap
+  m.onBeforeCompile = (shader, r) => {
+    prev(shader, r)
+    shader.uniforms.cFloor = CROWN_FLOOR_U
+    shader.uniforms.cFloorC = { value: cc }
+    shader.fragmentShader = 'uniform float cFloor; uniform vec3 cFloorC;\n' + shader.fragmentShader.replace('#include <aomap_fragment>', `#if NUM_DIR_LIGHTS > 0
+  if (cFloor > 0.0) { // the moon floor (CROWN_FLOOR): the moon's direction is directionalLights[0] (the only one)
+    vec3 fangBr = BRDF_Lambert(material.diffuseColor);
+    float fangB = max(1e-4, dot(fangBr, vec3(0.2126, 0.7152, 0.0722)));
+    float fangHave = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)) / fangB;
+    float fangNl = smoothstep(${w0.toFixed(3)}, ${w1.toFixed(3)}, dot(normal, directionalLights[0].direction));
+    // the leaf's brightness, not its hue: moonlight reads cool (autumn oak and birch go silver-blue, not orange)
+    reflectedLight.indirectDiffuse += max(0.0, cFloor * fangNl - fangHave) * cFloorC * fangB;
+  }
+#endif
+  #include <aomap_fragment>`)
+  }
+  m.customProgramCacheKey = () => 'fang-card-moon'
+  return m
 }
 
 /**
