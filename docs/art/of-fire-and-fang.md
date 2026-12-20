@@ -6032,3 +6032,22 @@ camera is on another branch and wasn't filmed. Re-check both nests at 18 m when 
   4. Keep it open at the mouth and keep the floor lift as it is.
 - Done means: from the game camera, outside and inside, day and night, the Deep Wood den reads as an earth bank
   among roots. Not a kerb, not a ring, and not the brightest thing in view.
+
+## 20. Ruling: Deep Wood mound round 2 (section 19; work/fang-cave-polish e0d75061, 2026-12-20): FAIL, one small fix by the game-dev
+
+Filmed locally from the game camera (22.7 m): the hero walking into and out of the Deep Wood root hollow, day and night.
+
+- Inside (roof cut away): PASS. The bank reads as forest earth with leaf litter. It has a lumpy crest, roots cross
+  it and it is open at the mouth. The kerb look is gone and it is not the brightest thing in view.
+- Outside (roof on), day: FAIL, and the dev's own caveat is right. In tree shade the den still reads as a dark arch
+  on dark ground. The outer flank is there but has no form: same tone as the floor, and no edge catches light.
+- Outside, night: fine. Everything is dark at night, and the den needn't read better than the ground around it.
+- Fix: yes, a lighter crest.
+  - Lift only the top of the crest and the upper outer flank, about 20-25% over the flank, with a drier, warmer
+    leaf-litter tint (ochre-brown, not beige or grey). Light should seem to catch the ridge.
+  - The lower flank stays at the floor tone, so the bank shades from dark at the foot to lighter at the ridge. That
+    gradient is what makes it read as raised.
+  - Keep no shadow, no new draw call, and the inside unchanged.
+  - The crest must stay darker than the lit forest floor patches and the birch trunks.
+- Done means: from the game camera on a day walk-in, before the roof cuts, a player sees a raised earth ridge
+  wrapping a dark mouth, not just a dark arch. Re-check at 18 m when that camera lands.
