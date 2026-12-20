@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import BITES from './fangBiteStain.json'
-import { BITE, BITE_GROUND, biteDry, biteGrowth, biteGeometry, biteGround, biteStain, placeGround, setBite, type BiteEntry } from './fangBodies'
+import { BITE, BITE_GROUND, HUG_LIFT, biteDry, biteGrowth, biteGeometry, biteGround, biteStain, hugSurface, placeGround, setBite, type BiteEntry } from './fangBodies'
 import { BITE_SINK, BITE_YAWS, ROLL, UNSINK_S, VictimRig, biteTarget } from './menagerieVictim'
 import { BUTTONS, bakedDrag, figure, handsAt, makeRig, realDrag, skinnedFigure } from './menagerieVictim.testkit'
 import { FANG_DRAG_VICTIMS } from './menagerieLogic'
@@ -403,6 +403,68 @@ describe('the stain: grows over the feed, holds, dries after the rise, kept thro
   })
 })
 
+/** each point of `m`'s strip: its distance to the nearest of `meshes`' triangles (skinned on the CPU), world */
+function offSkin(m: THREE.Mesh, meshes: THREE.Mesh[]): number[] {
+  const tri = new THREE.Triangle(), q = new THREE.Vector3(), v = new THREE.Vector3(), out: number[] = []
+  m.updateWorldMatrix(true, false)
+  const ws = meshes.map((x) => {
+    x.updateWorldMatrix(true, false)
+    const a = x.geometry.getAttribute('position'), w: THREE.Vector3[] = []
+    for (let i = 0; i < a.count; i++) w.push(((x as THREE.SkinnedMesh).isSkinnedMesh ? (x as THREE.SkinnedMesh).getVertexPosition(i, new THREE.Vector3()) : new THREE.Vector3().fromBufferAttribute(a, i)).applyMatrix4(x.matrixWorld))
+    return { w, idx: x.geometry.getIndex() }
+  })
+  const a = m.geometry.getAttribute('position')
+  for (let i = 0; i < a.count; i++) {
+    v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld)
+    let best = Infinity
+    for (const { w, idx } of ws) for (let k = 0; k + 2 < (idx ? idx.count : w.length); k += 3) {
+      const g = (j: number) => w[idx ? idx.getX(j) : j]
+      tri.set(g(k), g(k + 1), g(k + 2))
+      const d = tri.closestPointToPoint(v, q).distanceTo(v)
+      if (d < best) best = d
+    }
+    out.push(best)
+  }
+  return out
+}
+
+describe('the strip on the skin (art review of 4b449e7b: a thin red card standing off the body in his hands)', () => {
+  it('hugSurface: a strip 5 cm off a ball lands on it (HUG_LIFT out), on the side it faces, its shape kept', () => {
+    const ball = new THREE.SphereGeometry(0.1, 32, 16), strip = biteGeometry(TEST_STRIP)
+    const pos = strip.getAttribute('position') as THREE.BufferAttribute, nor = strip.getAttribute('normal') as THREE.BufferAttribute
+    for (let i = 0; i < pos.count; i++) { // a 4 x 6 cm patch 5 cm over the ball's top, facing up
+      pos.setXYZ(i, (i % TEST_STRIP.cols) * 0.02 - 0.02, 0.15, Math.floor(i / TEST_STRIP.cols) * 0.06 / (TEST_STRIP.rows - 1) - 0.03)
+      nor.setXYZ(i, 0, 1, 0)
+    }
+    hugSurface(strip, ball)
+    for (let i = 0; i < pos.count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(pos, i)
+      expect(p.length()).toBeGreaterThan(0.1 + HUG_LIFT * 0.5); expect(p.length()).toBeLessThan(0.1 + HUG_LIFT * 1.5) // on it
+      expect(p.y).toBeGreaterThan(0.08) // its top, not the far side
+      expect(new THREE.Vector3().fromBufferAttribute(nor, i).dot(p.clone().normalize())).toBeGreaterThan(0.9) // facing out
+    }
+    strip.computeBoundingBox()
+    const z = strip.boundingBox!.getSize(new THREE.Vector3())
+    expect(z.x).toBeGreaterThan(0.03); expect(z.z).toBeGreaterThan(0.045) // not squashed to a dot
+  })
+  it('the strip rides the skin: lying, rolled, its arms raised (the grab) and laid on the dragged pose', () => {
+    const v = biteRig(), actor = standing(0)
+    const skins: THREE.Mesh[] = []
+    bodyOf(v).traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh && !/stain/.test(o.name)) skins.push(o as THREE.Mesh) })
+    expect((v as unknown as { onSkin: unknown }).onSkin).not.toBeNull()
+    v.start('feed-kneel', 1, actor); run(v, actor, 1)
+    v.start('feed', 3, actor); run(v, actor, 3)
+    expect(Math.max(...offSkin(biteMesh(v)!, skins))).toBeLessThan(HUG_LIFT + 0.005)
+    for (const n of ['LeftArm', 'RightArm', 'LeftShoulder', 'RightShoulder', 'Spine2']) { const b = bodyOf(v).getObjectByName(`mixamorig${n}`); if (b) b.rotation.z += 0.8 }
+    v.update(1 / 60, actor)
+    expect(Math.max(...offSkin(biteMesh(v)!, skins))).toBeLessThan(HUG_LIFT + 0.005) // carried with the shoulders, no fin
+    const d = dragBite(v)!, drag: THREE.Mesh[] = []
+    v.dragged.traverse((o) => { if ((o as THREE.Mesh).isMesh && !/stain/.test(o.name)) drag.push(o as THREE.Mesh) })
+    expect(d.geometry).not.toBe(biteMesh(v)!.geometry) // its own: laid on the dragged pose
+    expect(Math.max(...offSkin(d, drag))).toBeLessThan(HUG_LIFT + 0.005)
+  })
+})
+
 describe('nothing allocated per frame (cto FB9): the drink, the drying, the drag and the cover with the bite', () => {
   it('after the feed\'s placement frame', () => {
     const v = biteRig(), actor = standing(0)
@@ -519,25 +581,26 @@ describe.skipIf(!ART)('the real art (ART_DIR): his snout on each human victim\'s
 })
 
 // The game draws the dragged body as one instanced mesh with no skeleton: the strip goes on it at the neck's place in
-// the dragged pose, as the Menagerie's fit puts it (dragBiteMatrix). Baked per drag pose into arcade-frontend's
+// the dragged pose, as the Menagerie draws it (dragBiteGeometry: laid on the pose's skin). Baked per drag pose into arcade-frontend's
 // src/art/fangDragBite.json (WRITE_DRAG_BITE=1 with ART_DIR); checked against the art whenever ART_DIR is set.
-describe.skipIf(!ART)('the game\'s dragged stain (ART_DIR): fangDragBite.json is the fit\'s neck in each dragged pose', () => {
-  it('matches (or, WRITE_DRAG_BITE=1, writes) every drag pose\'s strip matrix', async () => {
+describe.skipIf(!ART)('the game\'s dragged stain (ART_DIR): fangDragBite.json is the strip the Menagerie draws on each dragged pose', () => {
+  it('matches (or, WRITE_DRAG_BITE=1, writes) every drag pose\'s strip (its points and normals, laid on the pose\'s skin)', async () => {
     const fs = await nodeFs() as Fs & { writeFileSync(p: URL, s: string): void }
     const file = new URL('../../../arcade-frontend/src/art/fangDragBite.json', import.meta.url)
-    const out: Record<string, number[]> = {}
+    const out: Record<string, { p: number[]; n: number[] }> = {}
     for (const d of FANG_DRAG_VICTIMS) {
       const load = { loadAsync: async (p: string) => parse(fs.readFileSync(p)) }
       const rig = await VictimRig.load(`${ART}/characters/${d.lying}.glb`, { model: d.lying, height: d.height, buttons: BTN }, `${ART}/characters/bodies/${d.body}.glb`, load)
-      const m = rig.dragBiteMatrix
-      if (!(FITS.victims as Record<string, unknown>)[d.lying]) { expect(m).toBeNull(); continue } // no usable fit (the deer): no dragged stain
-      expect(m, `${d.id}: a fit and a strip`).not.toBeNull()
-      out[d.id] = m!.elements.map((x) => +x.toFixed(5))
+      const g = rig.dragBiteGeometry
+      if (!(FITS.victims as Record<string, unknown>)[d.lying]) { expect(g).toBeNull(); continue } // no usable fit (the deer): no dragged stain
+      expect(g, `${d.id}: a fit and a strip`).not.toBeNull()
+      const r = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, k: number) => Array.from({ length: a.count * 3 }, (_, i) => +a.getComponent(Math.floor(i / 3), i % 3).toFixed(k))
+      out[d.id] = { p: r(g!.getAttribute('position'), 4), n: r(g!.getAttribute('normal'), 3) }
     }
-    const about = 'Of Fire and Fang 12.7: the bite strip on each dragged pose (its neck bone in the pose\'s frame, column-major), from the Menagerie fit (matchmaker-frontend menagerieBite.test.ts, WRITE_DRAG_BITE=1 ART_DIR=...); the deer have no fit, so no dragged stain'
+    const about = 'Of Fire and Fang 12.7: the bite strip on each dragged pose (its points p and normals n in the pose\'s frame, laid on its skin), as the Menagerie draws it (matchmaker-frontend menagerieBite.test.ts, WRITE_DRAG_BITE=1 ART_DIR=...); the deer have no fit, so no dragged stain'
     if (env.WRITE_DRAG_BITE) fs.writeFileSync(file, `{\n "about": ${JSON.stringify(about)},\n "poses": {\n${Object.entries(out).map(([k, m]) => `  "${k}": ${JSON.stringify(m)}`).join(',\n')}\n }\n}\n`)
-    const got = JSON.parse(new TextDecoder().decode(fs.readFileSync(file as never))).poses as Record<string, number[]>
+    const got = JSON.parse(new TextDecoder().decode(fs.readFileSync(file as never))).poses as Record<string, { p: number[]; n: number[] }>
     expect(Object.keys(got).sort()).toEqual(Object.keys(out).sort())
-    for (const id of Object.keys(out)) out[id].forEach((x, i) => expect(Math.abs(x - got[id][i]), `${id}[${i}]`).toBeLessThan(1e-3))
+    for (const id of Object.keys(out)) for (const k of ['p', 'n'] as const) out[id][k].forEach((x, i) => expect(Math.abs(x - got[id][k][i]), `${id}.${k}[${i}]`).toBeLessThan(2e-3))
   }, 120_000)
 })

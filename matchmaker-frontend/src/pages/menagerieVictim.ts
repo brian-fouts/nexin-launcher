@@ -14,7 +14,7 @@
 // cover body lies still where the clip's contact frame puts it (owner 2026-12-19).
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { BITE_GROUND, biteDry, biteGround, biteGrowth, biteMap, biteStain, placeGround, drainAt, drainBody, drainedMaterial, neckStain, setBite, sinkAt, type BiteEntry, type DrainU } from './fangBodies'
+import { BITE_GROUND, HUG_LIFT, hugSurface, biteDry, biteGround, biteGrowth, biteMap, biteStain, placeGround, drainAt, drainBody, drainedMaterial, neckStain, setBite, sinkAt, type BiteEntry, type DrainU } from './fangBodies'
 import BITES from './fangBiteStain.json'
 import { RELEASE_S, type VictimSpec } from './menagerieLogic'
 import { clearShift, GRAB, heldAt, VictimShow } from './menagerieVictimLogic'
@@ -287,6 +287,10 @@ export class VictimRig {
   private ground: THREE.Mesh | null = null
   private groundLaid = false
   private biteEntry: BiteEntry | null = null
+  /** The strip on the skin (skinOn): per point the skinned mesh and the vertex whose bones carry it, and its place
+   *  and normal in that vertex's bind frame. Null: the strip stays rigid on the neck bone. */
+  private onSkin: { meshes: THREE.SkinnedMesh[]; m: Int32Array; v: Int32Array; o: Float32Array; on: Float32Array } | null = null
+  private fl = { g: new THREE.Matrix4(), t: new THREE.Matrix4(), inv: new THREE.Matrix4(), p: V(), n: V(), e: new Float32Array(16) }
   private dragBite: THREE.Mesh | null = null
   /** the bite's local point on the neck bone (fangBiteStain.json) and the strip's end (its last row's middle, the
    *  collar: where the trickle runs) */
@@ -449,6 +453,97 @@ export class VictimRig {
       this.roll.bones.push(b)
       this.roll.q.push(new THREE.Quaternion().fromArray(tr.values, tr.values.length - 4).normalize())
     }
+    if (this.bite) { // laid on the skin as it is fed on (fully rolled), then carried by it
+      const was = this.roll.bones.map((b) => b.quaternion.clone())
+      this.rollAt(1)
+      this.skinOn()
+      this.roll.bones.forEach((b, i) => b.quaternion.copy(was[i]))
+      this.body.updateMatrixWorld(true)
+    }
+  }
+
+  /** The strip onto the skin and carried by it (art review of 4b449e7b: rigid on the neck bone, it stood off the body
+   *  as a thin red card when the grab raised his arms, a fin over the man's shoulder; the hero's outer edge lay 11 cm
+   *  off his neck): each point moved to the nearest point of the skinned skin now (HUG_LIFT out along its face), then
+   *  carried by the bones of that face's nearest vertex (followSkin, every frame), so it bends with the neck and the
+   *  shoulders as the skin does. Once, at load. */
+  private skinOn() {
+    const st = this.bite!, neck = st.parent!
+    this.body.updateMatrixWorld(true)
+    const meshes: THREE.SkinnedMesh[] = []
+    this.body.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && m !== (st as unknown) && m.geometry.getAttribute('skinIndex')) meshes.push(m) })
+    if (!meshes.length) return
+    const sp = st.geometry.getAttribute('position') as THREE.BufferAttribute, n = sp.count
+    const w = new Array(n).fill(0).map((_, i) => V().fromBufferAttribute(sp, i).applyMatrix4(neck.matrixWorld))
+    const c = new THREE.Box3().setFromPoints(w).getBoundingSphere(new THREE.Sphere())
+    const reach2 = (c.radius + 0.3) ** 2, tri = new THREE.Triangle(), q = V(), fn = V(), v = V()
+    const best = w.map(() => ({ d: Infinity, m: -1, v: -1, p: V(), n: V() }))
+    meshes.forEach((m, mi) => {
+      const a = m.geometry.getAttribute('position'), idx = m.geometry.getIndex()
+      const pw = new Float32Array(a.count * 3), near = new Uint8Array(a.count)
+      for (let i = 0; i < a.count; i++) {
+        m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld)
+        pw[i * 3] = v.x; pw[i * 3 + 1] = v.y; pw[i * 3 + 2] = v.z
+        near[i] = v.distanceToSquared(c.center) <= reach2 ? 1 : 0
+      }
+      const cnt = idx ? idx.count : a.count
+      for (let k = 0; k + 2 < cnt; k += 3) {
+        const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2
+        if (!near[i0] && !near[i1] && !near[i2]) continue
+        tri.a.fromArray(pw, i0 * 3); tri.b.fromArray(pw, i1 * 3); tri.c.fromArray(pw, i2 * 3)
+        tri.getNormal(fn)
+        if (fn.lengthSq() < 0.5) continue // degenerate
+        for (let s = 0; s < n; s++) {
+          const d = tri.closestPointToPoint(w[s], q).distanceToSquared(w[s]), b = best[s]
+          if (d >= b.d) continue
+          const da = q.distanceToSquared(tri.a), db = q.distanceToSquared(tri.b), dc = q.distanceToSquared(tri.c)
+          b.d = d; b.m = mi; b.v = da <= db && da <= dc ? i0 : db <= dc ? i1 : i2
+          b.p.copy(q).addScaledVector(fn, HUG_LIFT); b.n.copy(fn)
+        }
+      }
+    })
+    if (best.some((b) => b.m < 0)) return
+    const f = { meshes, m: new Int32Array(n), v: new Int32Array(n), o: new Float32Array(n * 3), on: new Float32Array(n * 3) }
+    const nm = new THREE.Matrix3()
+    best.forEach((b, s) => {
+      f.m[s] = b.m; f.v[s] = b.v
+      this.carry(meshes[b.m], b.v, this.fl.g)
+      this.fl.inv.copy(this.fl.g).invert()
+      v.copy(b.p).applyMatrix4(this.fl.inv); f.o[s * 3] = v.x; f.o[s * 3 + 1] = v.y; f.o[s * 3 + 2] = v.z
+      v.copy(b.n).applyMatrix3(nm.setFromMatrix4(this.fl.inv)).normalize(); f.on[s * 3] = v.x; f.on[s * 3 + 1] = v.y; f.on[s * 3 + 2] = v.z
+    })
+    this.onSkin = f
+    this.followSkin()
+  }
+
+  /** `out` = the world transform the skin gives vertex `i` of `m` now (its bones by its weights). No allocation. */
+  private carry(m: THREE.SkinnedMesh, i: number, out: THREE.Matrix4): THREE.Matrix4 {
+    const si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'), e = this.fl.e, t = this.fl.t
+    e.fill(0)
+    for (let k = 0; k < 4; k++) {
+      const wk = sw.getComponent(i, k)
+      if (!wk) continue
+      const bi = si.getComponent(i, k)
+      t.multiplyMatrices(m.skeleton.bones[bi].matrixWorld, m.skeleton.boneInverses[bi])
+      for (let j = 0; j < 16; j++) e[j] += wk * t.elements[j]
+    }
+    out.fromArray(e)
+    return out.premultiply(m.bindMatrixInverse).premultiply(m.matrixWorld).multiply(m.bindMatrix)
+  }
+
+  /** The strip where the skin carries it now (skinOn; world matrices current). No allocation. */
+  private followSkin() {
+    const f = this.onSkin, st = this.bite
+    if (!f || !st) return
+    const neck = st.parent!, inv = this.fl.inv.copy(neck.matrixWorld).invert(), g = this.fl.g, p = this.fl.p, n = this.fl.n
+    const pa = st.geometry.getAttribute('position') as THREE.BufferAttribute, na = st.geometry.getAttribute('normal') as THREE.BufferAttribute
+    for (let s = 0; s < f.v.length; s++) {
+      this.carry(f.meshes[f.m[s]], f.v[s], g)
+      p.fromArray(f.o, s * 3).applyMatrix4(g).applyMatrix4(inv)
+      n.fromArray(f.on, s * 3).transformDirection(g).transformDirection(inv)
+      pa.setXYZ(s, p.x, p.y, p.z); na.setXYZ(s, n.x, n.y, n.z)
+    }
+    pa.needsUpdate = true; na.needsUpdate = true
   }
 
   /** The neck and head `u` of the way into the fed-on roll (from the die pose). No allocation. */
@@ -464,8 +559,9 @@ export class VictimRig {
     return { growth: biteGrowth(this.biteS.fed), dry: this.biteS.fed > 0 ? biteDry(this.biteS.since) : 0, shown: !!(this.bite?.visible && this.body.visible) || !!(this.dragBite?.visible && this.dragBody.visible) }
   }
   /** The bite point now (world, `out`; null without a strip): tests, the review harness. */
-  /** The bite strip's place on the dragged pose (its neck in the dragged pose's frame; null: none): the game's bake. */
-  get dragBiteMatrix(): THREE.Matrix4 | null { return this.dragBite?.matrix ?? null }
+  /** The bite strip on the dragged pose as drawn (in the dragged pose's frame, laid on its skin; null: none): the
+   *  game's bake (fangDragBite.json). */
+  get dragBiteGeometry(): THREE.BufferGeometry | null { return this.dragBite?.geometry ?? null }
 
   bitePoint(out: THREE.Vector3): THREE.Vector3 | null {
     const n = this.bite?.parent
@@ -600,7 +696,7 @@ export class VictimRig {
     this.fitInfo = { rms: fit?.rms ?? Infinity, core: fit?.core ?? Infinity, within: fit?.within ?? 0, ms: performance.now() - t0, perBone: fit?.perBone ?? {}, baked: !this.spec.fitAtLoad && !!fit }
     this.fit = fit && fit.core <= FIT_MAX_CORE ? fit : null
     if (this.fit) this.floor = (bake && !this.spec.fitAtLoad && bakedFloor(scene, bake)) || this.floorFor(scene, this.fit, init)
-    if (this.fit) this.dragBiteSetup(scene, this.fit)
+    if (this.fit) this.dragBiteSetup(scene, this.fit, geo)
     if (this.floor) { this.pelvis = regionPoints(this.floor.mesh, /Hips$/); this.face = regionPoints(this.floor.mesh, /(Head|Neck)$/); this.shins = [regionPoints(this.floor.mesh, /LeftLeg$/), regionPoints(this.floor.mesh, /RightLeg$/)]; this.feet = [regionPoints(this.floor.mesh, /Left(Foot|ToeBase)$/), regionPoints(this.floor.mesh, /Right(Foot|ToeBase)$/)]; this.looseBones() }
     this.pose()
     this.arms.ok = false; this.arms.t = Infinity
@@ -609,17 +705,20 @@ export class VictimRig {
 
   /** The bite stain on the dragged pose (12.7: a fed body keeps it in the hands): the strip where the fitted
    *  skeleton's neck lies in the dragged mesh's frame, sharing the lying strip's material. */
-  private dragBiteSetup(scene: THREE.Object3D, fit: DragFit) {
+  private dragBiteSetup(scene: THREE.Object3D, fit: DragFit, dragGeo: THREE.BufferGeometry | null) {
     const neck = this.bite?.parent, hips = fit.bones[0]
     if (!this.bite || !neck) return
     this.pose()
     for (let i = 1; i < fit.bones.length; i++) fit.bones[i].quaternion.copy(fit.q[i])
     scene.updateMatrixWorld(true)
     const m = new THREE.Matrix4().copy(hips.matrixWorld).invert().multiply(neck.matrixWorld).premultiply(fit.hips)
-    const d = new THREE.Mesh(this.bite.geometry, this.bite.material)
+    // the strip as the skin carries it in the fitted pose, then laid onto the dragged pose's skin (hugSurface; art
+    // review of 4b449e7b: rigid on the neck, it stood off as a thin red card)
+    this.followSkin()
+    const g = this.bite.geometry.clone().applyMatrix4(m)
+    const d = new THREE.Mesh(dragGeo ? hugSurface(g, dragGeo) : g, this.bite.material)
     d.name = 'fang-bite-stain-dragged'
     d.matrixAutoUpdate = false
-    d.matrix.copy(m)
     d.frustumCulled = false
     d.visible = false
     this.dragBody.add(d)
@@ -834,6 +933,11 @@ export class VictimRig {
   /** Per frame, after the creature's mixer: places the body against the creature's head / hands. While it is in the
    *  hands nothing is allocated (cto FB9). */
   update(dt: number, actor: THREE.Object3D) {
+    this.step(dt, actor)
+    if (this.onSkin && this.bite?.visible && this.body.visible && this.object.visible) { this.body.updateMatrixWorld(true); this.followSkin() } // the strip on the skin as it lies now
+  }
+
+  private step(dt: number, actor: THREE.Object3D) {
     const kind = this.show.kind
     if (!kind) { this.object.visible = false; return }
     this.t += dt

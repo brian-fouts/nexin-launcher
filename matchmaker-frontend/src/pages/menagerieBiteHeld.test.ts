@@ -1,7 +1,9 @@
 // Of Fire and Fang 12.7, art review of 45dc6619 (ART_DIR): a red shard floated ~1 m over the hero through his grab and
 // drag. Each human victim, fed on for a full 12 s feed, risen from, then grabbed, dragged and let go (the hands on
-// the recorded grip, as menagerieGrabFold.test.ts): every bite strip that shows sits on the body that shows, its
-// points within STAY of that body's skin (their median) (the skinned body's, the dragged mesh's while it is in his hands).
+// the recorded grip, as menagerieGrabFold.test.ts): every bite strip that shows sits on the body that shows, every
+// point within STAY of that body's skin (the skinned body's, the dragged mesh's while it is in his hands).
+// Art review of 4b449e7b: in his hands the strip stood off as a thin red card (a fin 5-10 cm over the man's
+// shoulder, a tongue under the hero's collar); the strip now rides the skin (skinOn) and is laid on the dragged pose.
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -14,9 +16,8 @@ import LETGO from './menagerieLetGo.json'
 const env = (globalThis as unknown as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
 const ART = env.ART_DIR
 const BTN: Record<string, 'feed' | 'drag' | 'drop' | 'cover'> = { ...BUTTONS, 'feed-kneel': 'feed', 'feed-rise': 'feed', 'hide-release': 'drop', 'hide-drag-hold': 'drag', [GRAB]: 'drag' }
-/** how far a strip may be from the skin it is on (m, its points' median): it lies on the neck, a little proud of it
- *  (2-6 cm; the hero's 13 cm in his hands: his dragged bake is slimmer at the neck than his skin) */
-const STAY = 0.15
+/** how far any point of a strip may be from the skin it is on (m): on it (the art director: within about 2 cm) */
+const STAY = 0.025
 type Fs = { readFileSync(p: string): Uint8Array }
 const nodeFs = async () => (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as Fs
 async function parse(bytes: Uint8Array): Promise<GLTF> {
@@ -65,7 +66,7 @@ function nearSkin(t: Float32Array, p: THREE.Vector3): number {
   }
   return best
 }
-/** each shown strip: its points' median distance to the skin (each point to its nearest skin triangle) */
+/** each shown strip: its farthest point's distance to the skin (each point to its nearest skin triangle) */
 function stains(v: VictimRig): number[] {
   v.object.updateMatrixWorld(true)
   const out: number[] = [], p = new THREE.Vector3()
@@ -74,10 +75,22 @@ function stains(v: VictimRig): number[] {
     if (!isStain(o) || !shown(o)) return
     const m = o as THREE.Mesh, a = m.geometry.getAttribute('position')
     const d: number[] = []
-    for (let i = 0; i < a.count; i += Math.max(1, Math.floor(a.count / 15))) d.push(nearSkin(t, p.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld)))
-    out.push(d.sort((x, y) => x - y)[d.length >> 1])
+    for (let i = 0; i < a.count; i++) d.push(nearSkin(t, p.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld)))
+    out.push(Math.max(...d))
   })
   return out
+}
+/** the shown strip's size (its points' largest spread, m), 0 when none shows */
+function size(v: VictimRig): number {
+  let z = 0
+  v.object.updateMatrixWorld(true)
+  v.object.traverse((o) => {
+    if (!isStain(o) || !shown(o)) return
+    const m = o as THREE.Mesh, a = m.geometry.getAttribute('position'), pts: THREE.Vector3[] = []
+    for (let i = 0; i < a.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld))
+    for (const p of pts) for (const q of pts) z = Math.max(z, p.distanceTo(q))
+  })
+  return z
 }
 /** in his hands: the shown strips' highest centre over the grip (m, the dragged pose's frame: the grip at its origin) */
 function overGrip(v: VictimRig): number {
@@ -95,17 +108,19 @@ const world = (actor: THREE.Object3D, at: readonly number[]) => new THREE.Vector
 
 describe.skipIf(!ART)('the bite strip stays on the body through the grab and the drag (ART_DIR; live: a shard 1 m over the hero)', () => {
   for (const who of FANG_DRAG_VICTIMS.filter((x) => !/deer/.test(x.lying))) {
-    it(`the ${who.id}: within ${STAY * 100} cm of its skin, lying, blending, in his hands and let go`, async () => {
+    it(`the ${who.id}: every point within ${STAY * 100} cm of its skin, lying, blending, in his hands and let go`, async () => {
       const fs = await nodeFs()
       const load = { loadAsync: async (p: string) => parse(fs.readFileSync(p)) }
       const v = await VictimRig.load(`${ART}/characters/${who.lying}.glb`, { model: who.lying, height: who.height, buttons: BTN },
         `${ART}/characters/bodies/${who.body}.glb`, load)
-      const actor = figure(false), worst = { lying: 0, held: 0, n: 0, heldN: 0, overGrip: -Infinity }
+      const actor = figure(false), worst = { lying: 0, grab: 0, held: 0, n: 0, heldN: 0, overGrip: -Infinity, size: { lying: 0, held: 0 } }
+      let grabbing = false
       let frames = 0
       const look = (every = 1) => {
         if (++frames % every) return
-        for (const d of stains(v)) { const k = v.dragged.visible ? 'held' : 'lying'; worst[k] = Math.max(worst[k], d); if (k === 'held') worst.heldN++; worst.n++ }
+        for (const d of stains(v)) { const k = v.dragged.visible ? 'held' : grabbing ? 'grab' : 'lying'; worst[k] = Math.max(worst[k], d); if (k === 'held') worst.heldN++; worst.n++ }
         if (v.dragged.visible) worst.overGrip = Math.max(worst.overGrip, overGrip(v))
+        const z = size(v); if (z && !grabbing) worst.size.lying = z; if (z && v.dragged.visible) worst.size.held = z
       }
       const run = (s: number) => { for (let t = 0; t < s - 1e-9; t += 1 / 60) { v.update(1 / 60, actor); look(10) } } // the lying body: every 10th frame
       v.start('feed-kneel', 1, actor); run(1)
@@ -117,7 +132,7 @@ describe.skipIf(!ART)('the bite strip stays on the body through the grab and the
       const rel = LETGO.grip['hide-release'], crouch = rel[Math.min(rel.length - 1, Math.round(RELEASE_S.drop * 60))]
       const yaw = Math.atan2(spot.fx, spot.fz), h = new THREE.Vector3(crouch[0], crouch[1], crouch[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw)
       actor.position.set(spot.x - h.x, 0, spot.z - h.z); actor.rotation.y = yaw; actor.updateMatrixWorld(true)
-      v.start(GRAB, 1.367, actor)
+      v.start(GRAB, 1.367, actor); grabbing = true
       for (const at of [...rel].reverse()) { handsAt(actor, world(actor, at)); v.update(1 / 60, actor); look() }
       v.end(GRAB)
       v.start('hide-drag', 1.3, actor)
@@ -127,8 +142,13 @@ describe.skipIf(!ART)('the bite strip stays on the body through the grab and the
       v.end('hide-release'); run(0.5)
       if (env.SHOW) console.log(who.id, JSON.stringify(worst)) // SHOW=1: the measures
       expect(worst.heldN, 'the strip shows on the dragged body').toBeGreaterThan(0)
-      expect(worst.lying, 'lying / blending').toBeLessThan(STAY)
+      expect(worst.lying, 'lying').toBeLessThan(STAY)
+      expect(worst.grab, 'the grab and the let-go (the body blending to and from the dragged pose)').toBeLessThan(STAY)
       expect(worst.held, 'in his hands').toBeLessThan(STAY)
+      // laid on the dragged pose, not squashed to a dot nor smeared down the arm: about the size it lies at (the bake's
+      // coarser neck spreads it up to 1.4x: the soldier's 8 -> 12 cm)
+      expect(worst.size.held / worst.size.lying, 'its size in his hands / lying').toBeGreaterThan(0.6)
+      expect(worst.size.held / worst.size.lying, 'its size in his hands / lying').toBeLessThan(1.6)
       // the neck hangs under the wrists he holds over its head: the hero's fit put it 12 cm over them (a shard ~1 m up)
       expect(worst.overGrip, 'in his hands: under the grip').toBeLessThan(-0.1)
     }, 120_000)

@@ -5608,6 +5608,21 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   drying) and blended over the texture's graded alpha (a soft edge), and 0.27 m square (was 0.15; the drip offset is
   unchanged). Dark red from 90 and 180 on the pinned art.
 
+**Fix round 2 (art-director FAIL at 4b449e7b: the held strip a thin red card; game-dev).**
+- Cause: the strip was rigid, on the neck bone lying and at the fitted neck on the dragged pose; it stood off the
+  body where the shoulders or the bake's neck moved away from it (a fin over the man's shoulder, a tongue under the
+  hero's collar; his outer column also lay 11 cm off his neck lying, in the artist's data).
+- Menagerie: the strip now rides the skin. At load it is laid on the skinned skin as it is fed on (3 mm out), each
+  point then carried by the bones of its face's nearest vertex every frame (`skinOn` / `followSkin`, no allocation).
+  On the dragged pose, it is taken as the skin carries it in the fitted pose, then laid on the pose's mesh
+  (`hugSurface` in fangBodies.ts: the whole strip slid on first, then each point onto a face turned its way).
+- Match: `fangDragBite.json` now holds that held strip's points and normals per pose (not a matrix), the Menagerie's
+  exactly. The match's lying strip is unchanged (rigid on the neck): the hero's outer column there still lies off
+  his neck until the artist's data moves.
+- Tests: `menagerieBiteHeld` (ART_DIR), every point of every human's strip within 2.5 cm of its skin, lying, through
+  the grab, in his hands and let go (worst now 1.8 cm, in the grab blend; 3 mm held); the held strip 0.6-1.6x its
+  lying size. Synthetic: the strip stays on the skin with the shoulders raised; hugSurface on a ball.
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing

@@ -202,6 +202,66 @@ function stainMesh(geo: THREE.BufferGeometry, map: THREE.Texture | null, name: s
   return s
 }
 
+/** How far a held strip lies over the dragged pose's skin (m): on it, no z-fight. */
+export const HUG_LIFT = 0.003
+/** A bite strip on a dragged (static) pose laid onto its skin (art review of 4b449e7b: placed rigidly where the fit
+ *  puts the neck, it stood off the body as a thin red card, a fin over the man's shoulder and a tongue under the
+ *  hero's collar). First the whole strip slides onto the skin (a few steps of its points' mean move to the nearest
+ *  skin: its shape kept), then each point goes to the nearest point of `surface` (the pose's mesh, same frame) on a
+ *  face turned its way (the strip's normal: never the far side of the neck), HUG_LIFT out along that face, its
+ *  normal the face's. `strip` changed in place and returned. Only the surface's triangles within `reach` m of the
+ *  strip are looked at; done once per pose, at load. */
+export function hugSurface(strip: THREE.BufferGeometry, surface: THREE.BufferGeometry, reach = 0.3): THREE.BufferGeometry {
+  const sp = strip.getAttribute('position') as THREE.BufferAttribute, sn = strip.getAttribute('normal') as THREE.BufferAttribute | undefined
+  const a = surface.getAttribute('position'), idx = surface.getIndex()
+  strip.computeBoundingSphere()
+  const c = strip.boundingSphere!.center, r2 = (strip.boundingSphere!.radius + reach) ** 2
+  const near = new Uint8Array(a.count), v = new THREE.Vector3()
+  for (let i = 0; i < a.count; i++) near[i] = v.fromBufferAttribute(a, i).distanceToSquared(c) <= r2 ? 1 : 0
+  const tris: number[] = [], n = idx ? idx.count : a.count
+  for (let k = 0; k + 2 < n; k += 3) {
+    const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2
+    if (near[i0] || near[i1] || near[i2]) tris.push(i0, i1, i2)
+  }
+  if (!tris.length) return strip
+  const t = new THREE.Triangle(), q = new THREE.Vector3(), fn = new THREE.Vector3(), pn = new THREE.Vector3()
+  /** the nearest point to `p` on a face turned toward `dir` (any face when none is), into `out`; its normal into `on` */
+  const nearest = (p: THREE.Vector3, dir: THREE.Vector3 | null, out: THREE.Vector3, on: THREE.Vector3): boolean => {
+    let bd = Infinity, bt = Infinity
+    for (let k = 0; k < tris.length; k += 3) {
+      t.a.fromBufferAttribute(a, tris[k]); t.b.fromBufferAttribute(a, tris[k + 1]); t.c.fromBufferAttribute(a, tris[k + 2])
+      t.getNormal(fn)
+      if (fn.lengthSq() < 0.5) continue // degenerate
+      const d = t.closestPointToPoint(p, q).distanceToSquared(p), turned = !dir || fn.dot(dir) > 0
+      if (turned ? d < bt : bt === Infinity && d < bd) { if (turned) bt = d; else bd = d; out.copy(q); on.copy(fn) }
+    }
+    return bt < Infinity || bd < Infinity
+  }
+  const pt = new THREE.Vector3(), nt = new THREE.Vector3(), mv = new THREE.Vector3()
+  for (let it = 0; it < 4; it++) { // the whole strip onto the skin, its shape kept
+    mv.set(0, 0, 0)
+    let m = 0
+    for (let i = 0; i < sp.count; i++) {
+      v.fromBufferAttribute(sp, i)
+      if (nearest(v, sn ? pn.fromBufferAttribute(sn, i) : null, pt, nt)) { mv.add(pt.sub(v)); m++ }
+    }
+    if (!m) break
+    mv.divideScalar(m)
+    for (let i = 0; i < sp.count; i++) sp.setXYZ(i, sp.getX(i) + mv.x, sp.getY(i) + mv.y, sp.getZ(i) + mv.z)
+  }
+  for (let i = 0; i < sp.count; i++) { // then each point onto it
+    v.fromBufferAttribute(sp, i)
+    if (!nearest(v, sn ? pn.fromBufferAttribute(sn, i) : null, pt, nt)) continue
+    pt.addScaledVector(nt, HUG_LIFT)
+    sp.setXYZ(i, pt.x, pt.y, pt.z)
+    if (sn) sn.setXYZ(i, nt.x, nt.y, nt.z)
+  }
+  sp.needsUpdate = true
+  if (sn) sn.needsUpdate = true
+  strip.computeBoundingSphere()
+  return strip
+}
+
 /** Shows `s` grown `growth` (0..1) and dried `dry` (0..1): no allocation. Nothing shows at growth 0. */
 export function setBite(s: THREE.Mesh, growth: number, dry: number) {
   const m = s.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial

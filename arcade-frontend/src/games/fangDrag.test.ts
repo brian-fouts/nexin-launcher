@@ -210,6 +210,8 @@ describe("12.7: a drained body keeps its bite stain in the hands (one small inst
       expect(c.y, id).toBeLessThan(-0.1); // under the wrists he holds over its head: the hero's was 12 cm over them (a red shard 1 m up, art review of 45dc6619)
       expect(Math.max(size.x, size.y, size.z), id).toBeLessThan(0.4); // the 8 x 28 cm strip at world size
       expect(Object.keys(BITES)).toContain(DRAG_MODEL[id]);
+      const p = (DRAG_BITE.poses as Record<string, { p: number[] }>)[id].p; // the Menagerie's strip, laid on the pose's skin (art review of 4b449e7b)
+      expect(Array.from(g.getAttribute("position").array)).toEqual(p.map(Math.fround));
     }
     expect(dragStainGeometry("hind")).toBeNull();
     expect(dragStainGeometry("stag")).toBeNull();

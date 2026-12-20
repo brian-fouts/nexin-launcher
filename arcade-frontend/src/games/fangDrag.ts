@@ -68,11 +68,17 @@ export interface DragRec {
 
 /** 12.7: each drag pose's victim model (its bite strip in fangBiteStain.json). */
 export const DRAG_MODEL: Record<DragId, string> = { worker: "fang-worker", girl: "fang-worker-girl", soldier: "fang-soldier", hero: "fang-hero", hind: "red-deer-hind", stag: "red-deer" };
-/** 12.7: the bite strip on a drag pose, in the pose's frame (fangDragBite.json: its neck where the Menagerie's fit puts
- *  it), full and dried (a drained body's); null where there is none (the deer: no fit). */
+/** 12.7: the bite strip on a drag pose, in the pose's frame, full and dried (a drained body's): fangDragBite.json, the
+ *  strip as the Menagerie draws it, laid on the pose's skin (art review of 4b449e7b: placed rigidly at the fitted neck
+ *  it stood off the body as a red card); null where there is none (the deer: no fit). */
 export function dragStainGeometry(id: DragId): THREE.BufferGeometry | null {
-  const m = (DRAG_BITE.poses as Record<string, number[] | undefined>)[id], e = (BITES as Record<string, BiteEntry | undefined>)[DRAG_MODEL[id]];
-  return m && e ? biteGeometry(e).applyMatrix4(new THREE.Matrix4().fromArray(m)) : null;
+  const s = (DRAG_BITE.poses as Record<string, { p: number[]; n: number[] } | undefined>)[id], e = (BITES as Record<string, BiteEntry | undefined>)[DRAG_MODEL[id]];
+  if (!s || !e || s.p.length !== e.rows * e.cols * 3 || s.n.length !== s.p.length) return null;
+  const g = biteGeometry(e);
+  g.setAttribute("position", new THREE.Float32BufferAttribute(s.p, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(s.n, 3));
+  g.computeBoundingSphere();
+  return g;
 }
 
 /** `stain`: the drained bodies' bite strips, one instance per drained body drawn (12.7; null: none for the pose). */
