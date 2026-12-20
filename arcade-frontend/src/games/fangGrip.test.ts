@@ -9,9 +9,10 @@ import girlNew from "./fangGrip.girl.fixture.json";
 import girlOld from "./fangGrip.girl-before.fixture.json";
 import manNew from "./fangGrip.man.fixture.json";
 import manOld from "./fangGrip.man-before.fixture.json";
+import manR1 from "./fangGrip.man-r1.fixture.json";
 
 type V = number[];
-type Hand = { wrist: V; R: V[]; fist: V; palm: V };
+type Hand = { wrist: V; R: V[]; fist: V; palm: V; tips: V[] };
 type Frame = { t: number; vis: boolean; tool: { B: V; A: V; E: V; tip: V; head: V; L: number }; hands: Record<"Left" | "Right", Hand> };
 type Clip = { duration: number; strikes: number[]; frames: Frame[] };
 type Fixture = { body: string; k: number; ground: number; thumb: Record<"Left" | "Right", V>; clips: Record<string, Clip> };
@@ -35,7 +36,7 @@ const GRIPS: Record<string, { hands: ("Left" | "Right")[]; off: "Left" | null }>
 /** GR1-GR6 on one clip's sampled frames; returns the measurements and pass/fail per gate */
 function gate(fx: Fixture, name: string) {
   const c = fx.clips[name], { hands, off } = GRIPS[name], k = fx.k;
-  let gr1 = 0, thumb = 1, edge = 1, apart = 1e9, wristGap = 1e9, hidden = false;
+  let gr1 = 0, thumb = 1, edge = 1, apart = 1e9, wristGap = 1e9, tipGap = 1e9, hidden = false;
   for (const f of c.frames) {
     if (!f.vis) hidden = true;
     for (const sd of hands) {
@@ -49,6 +50,9 @@ function gate(fx: Fixture, name: string) {
       const L = f.hands.Left, R = f.hands.Right;
       apart = Math.min(apart, Math.abs(dot(sub(L.fist, f.tool.B), f.tool.A) - dot(sub(R.fist, f.tool.B), f.tool.A)));
       wristGap = Math.min(wristGap, len(sub(L.fist, R.wrist)), len(sub(R.fist, L.wrist)));
+      // no fingers lying across the other wrist (owner, round 2: the right hand wraps the haft on its own)
+      for (const p of L.tips) tipGap = Math.min(tipGap, len(sub(p, R.wrist)));
+      for (const p of R.tips) tipGap = Math.min(tipGap, len(sub(p, L.wrist)));
     }
   }
   // GR4 + GR5 at each strike frame: the edge along the swing, the bit leading the downstroke, contact inside the box
@@ -79,12 +83,25 @@ function gate(fx: Fixture, name: string) {
   const pass = {
     GR1: gr1 <= 0.02 && !hidden,
     GR2: thumb >= 0.5 && edge >= 0.5,
-    GR3: name !== "mine" || (gr1 <= 0.02 && apart >= 0.08 && wristGap >= 0.04),
+    // round 2: hands a clear hand-width apart (13 cm on the man) so the picture reads as two grips, not one
+    GR3: name !== "mine" || (gr1 <= 0.02 && apart >= 0.13 * k && wristGap >= 0.06 * k && tipGap >= 0.05 * k),
     GR4: c.strikes.length > 0 && angle <= 30 && (name !== "butcher" || down <= 30),
     GR5: c.strikes.length > 0 && outside <= 0,
     GR6: !off || (normalY <= -0.7 && offOut <= 0 && move <= 0.03),
   };
-  return { gr1, thumb, edge, apart, wristGap, angle, down, outside, normalY, offOut, move, contacts, pass };
+  return { gr1, thumb, edge, apart, wristGap, tipGap, angle, down, outside, normalY, offOut, move, contacts, pass };
+}
+
+/** longest stretch (s, looping) where the tool head moves slower than 0.25 m/s: a dead hold reads as a freeze */
+function longestHold(c: Clip) {
+  const F = [...c.frames].sort((a, b) => a.t - b.t);
+  let run = 0, best = 0;
+  for (let i = 0; i < 2 * F.length; i++) {
+    const a = F[i % F.length], b = F[(i + 1) % F.length], dt = ((b.t - a.t + c.duration) % c.duration) || c.duration;
+    run = len(sub(b.tool.head, a.tool.head)) / dt < 0.25 ? run + dt : 0;
+    best = Math.max(best, run);
+  }
+  return Math.min(best, c.duration);
 }
 
 const NEW = { man: manNew as unknown as Fixture, girl: girlNew as unknown as Fixture };
@@ -104,6 +121,19 @@ describe("step 15: villagers grip their tools (GR1-GR6, both bodies)", () => {
       expect(NEW[body].clips.mine.strikes.length).toBe(1);
     });
   }
+
+  it("mine never freezes: no stretch over 0.2 s where the pick stands still (art-director round 2)", () => {
+    expect(longestHold(NEW.man.clips.mine)).toBeLessThanOrEqual(0.2);
+    expect(longestHold(NEW.girl.clips.mine)).toBeLessThanOrEqual(0.2);
+    expect(longestHold((manR1 as unknown as Fixture).clips.mine)).toBeGreaterThan(0.2); // round 1: frozen at the top
+  });
+
+  it("GR3 catches the round-1 man: right hand too close to the left fist, fingers across the left wrist", () => {
+    const g = gate(manR1 as unknown as Fixture, "mine");
+    expect(g.pass.GR3).toBe(false);
+    expect(g.apart).toBeLessThan(0.13);
+    expect(g.tipGap).toBeLessThan(0.05);
+  });
 
   it("the girl is the man scaled: k = 1.64 / 1.72", () => {
     expect(NEW.girl.k).toBeCloseTo(1.64 / 1.72, 3);

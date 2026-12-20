@@ -5855,9 +5855,9 @@ Pose and attachment keys only (tools `art-work/fang/workers/F15/src/`: `clips_gr
 body by IK on the F11 rig, `grgate.py` measures GR1-GR6 and writes the vitest fixtures). Every other clip is
 bit-identical (keys compared per channel); meshes, skins, joints and images untouched.
 
-- **Butcher:** both bodies kneel at the carcass spot and chop twice per loop (0.47 s, 1.37 s) with a hatchet: the
-  axe prop is keyed at 0.6 scale in this clip only, so it reads as a hand axe, bit down and leading; hammer grip,
-  thumb toward the head. Off hand flat, palm down on the carcass spot beside the cut, still (moves <= 2.3 cm).
+- **Butcher:** both bodies kneel at the carcass spot and chop twice per loop (0.47 s, 1.37 s) with the owner's
+  full-size axe (round 2: no scaling), choked up (man 41 cm, girl 40 cm from the butt) with the haft swung out
+  35 degrees to his right so the butt clears the body (>= 16 cm); bit down and leading, hammer grip, thumb toward the head. Off hand flat, palm down on the carcass spot beside the cut, still (moves <= 2.3 cm).
   The man kneels on both knees (new lower body by IK); the girl keeps her owner-approved fill crouch.
 - **Build:** one-handed mallet, two taps per loop, swung right of the head; the off hand palm down on the work.
   The girl sits up out of her crouch (torso keyed upright) so the strike stays below her chest.
@@ -5884,3 +5884,22 @@ GR3 (man mine) and GR1/GR3 (girl mine), as the brief requires.
 Budget: tris, joints and textures unchanged. Game LODs: man 598,048 B (was 603,572), girl 658,752 B (was 610,552:
 her three clips were one shared copy of chop; now each has its own keys). The girl's game file gets the CA5 1.5x
 ceiling like the vampire's AS5 keys (art-check GAME_OVER, art-budget): CTO to confirm.
+
+### Step 15 round 2 (artist, 2026-12-20; art-director FAIL on mine, butcher axe size)
+
+- **Mine, both bodies:** no dead hold at the top. The pick keeps rising to its peak at 1.70 s and the torso leans back
+  through it (a breath), so the downswing starts from motion: 0.12 -> 0.55 s, five frames at 15 fps, the man's hip
+  bend time-warped onto it. Impact rebounds: the pick and both fists lift straight after contact (+10, +22 deg by
+  0.68 s) instead of holding. Longest stretch with the pick head under 0.25 m/s: 0.10 s (round 1: man 0.33 s, girl 0.53 s).
+- **Man mine:** at contact the right fist sits 14 cm up the haft from the left fist (round 1: 8.5 cm), on its own,
+  nothing across the left wrist. This puts the G8 hand gap above its 12 cm limit on purpose (art-director item 3).
+- **Girl mine:** contact at hip height with long arms (no hands pressed at the chest); her fists are tighter
+  (fingers 75-95 degrees per joint, thumb wrapped) through the whole stroke.
+- **GR3 tightened** so the round-1 picture would fail: hands >= 13 cm x k apart along the haft, fist to the other
+  wrist >= 6 cm x k, and no finger joint within 5 cm x k of the other wrist. The round-1 man (8.5 cm apart, fingers
+  4.3 cm from the left wrist) is a fail fixture in `fangGrip.test.ts`, plus a no-freeze test (<= 0.2 s).
+- Gates: GR1-GR6 pass on all six clips. Mine L8 head/torso cm: man 6.1 / 3.1, girl 11.3 / -6.1 * (blend only);
+  G8 d 1.5 / 0.2 cm, top lead 0.55 / 0.54, mono. Butcher L8: man 23.7 / 4.2, girl 7.5 / -5.5 *; axe head >= 18 cm
+  from the head.
+- Budget: game files man 599,480 B, girl 659,556 B. The girl's cap is now just above her file (680,000 B in
+  art-check GAME_OVER and art-budget), not 1.5x.
