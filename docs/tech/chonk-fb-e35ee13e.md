@@ -86,3 +86,8 @@ dependency or AWS cost: pod resources unchanged (C1). Every item below is checka
 
 - **T1** Extend one budget test: 10 chonks, 2 mutual pairs + 4 Bloodletter drags + 2 plain hooks, 600 ticks:
   mean <= 2 ms, 4 ms asserted (Pi ~2.5x = 5 ms, 15 % of the 33 ms tick).
+
+## Round 2 (mode=plan, plan f5ebd3b4): OK
+
+All of M1-M7, C1e-C2e, P1, B1-B3, A1, S1 and T1 are in the steps, each with tests. T1 is in step 7 (after steps 1 and 5,
+so pairs and per-tick bleed both exist). An enemy Wall cut across P ends both halves, as M4 requires.
