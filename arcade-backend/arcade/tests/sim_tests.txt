@@ -339,3 +339,9 @@ arcade/tests/test_skimmer_teams.py::test_q8_no_runner_enters_the_ring_alone_befo
 arcade/tests/test_skimmer_teams.py::test_room_memory_at_24_ships
 arcade/tests/test_skimmer_teams.py::test_tick_and_view_budget_at_24_ships[ctf]
 arcade/tests/test_skimmer_teams.py::test_tick_and_view_budget_at_24_ships[deathmatch]
+arcade/tests/test_fang_first10.py::test_herd_day_1_all_bot_vampires_feed_on_at_most_one_animal_each[1-1]
+arcade/tests/test_fang_first10.py::test_herd_day_1_all_bot_vampires_feed_on_at_most_one_animal_each[1-2]
+arcade/tests/test_fang_first10.py::test_herd_day_1_all_bot_vampires_feed_on_at_most_one_animal_each[1-3]
+arcade/tests/test_fang_first10.py::test_herd_day_1_all_bot_vampires_feed_on_at_most_one_animal_each[6-1]
+arcade/tests/test_fang_first10.py::test_herd_day_1_all_bot_vampires_feed_on_at_most_one_animal_each[6-2]
+arcade/tests/test_fang_first10.py::test_herd_day_1_all_bot_vampires_feed_on_at_most_one_animal_each[6-3]

@@ -32,7 +32,6 @@ CLIPS = {
     # emotes
     "e_trombone": ("commons/trombone.ogg", 0, 4.0, 0.8, {}),
     "e_laugh": ("bsb/2100.flac", 0, 2.2, 0.7, {}),
-    "e_gasp": ("bsb/3534.flac", 0, 1.2, 0.4, {}),
     "e_burp": ("bsb/1707.flac", 0, 1.2, 0.4, {}),
     "e_fart": ("bsb/0111.wav", 0, 1.4, 0.4, {}),
 }

@@ -63,8 +63,8 @@ export const RECIPES: Record<string, Layer[]> = {
     { clips: ["thud2"], gain: 0.25, rate: [0.9, 1.1], lowpass: 1500 },
   ],
   build: [
-    { clips: ["wrench"], gain: 0.5, rate: [0.95, 1.05] },
-    { clips: ["ratchet"], gain: 0.35, rate: [0.9, 1.1], delay: 0.15 },
+    // owner 2026-12-20: the wrench is rejected; ratchet + anvil carry the build
+    { clips: ["ratchet"], gain: 0.35, rate: [0.9, 1.1] },
     { clips: ["anvil"], gain: 0.4, rate: [0.7, 0.8], delay: 0.6 }, // deeper anvil file (ring 1.68 kHz): heard ~1.18-1.35 kHz, ~3 semitones below the last ~1.4-1.6 (owner: still too high)
   ],
   blaze: [{ clips: ["whoomp"], gain: 0.8, rate: [0.85, 1.0] }],

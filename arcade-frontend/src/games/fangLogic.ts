@@ -3,7 +3,7 @@
 // per-side look by phase (owner 2026-12-17: vampires see at night "basically as good as day light", humans need
 // light), and the shadow camera's box around the player.
 import { LIGHT_KEYS, type LightKey } from "../art/fangLogic";
-import { EDGE_S, EL_MIN, clockAt, factor, moonAt, sunAt, sunScene, type Phase } from "./fangSun";
+import { EDGE_S, EL_MIN, T_DETECT, clockAt, factor, moonAt, sunAt, sunScene, type Phase } from "./fangSun";
 
 /** sha256(fangMap.json)[:16]: the view's map_hash must equal it (N2; fangMap.test.ts hashes the file, test_fang.py pins it). */
 export const FANG_MAP_HASH = "22034e8447f0c5c7";
@@ -757,7 +757,15 @@ export const REACH = { strike: 2, body: 2, nest: 4 } as const;
 
 /** Which vampire tiles can act now (art 6.4: a tile with nothing to do dims, never hides). The server decides; this
  *  only dims. `units` are the ones this view holds, `spots` the map's nest spots, `night` from the clock. */
-export function vampireTiles(me: { u?: number; act?: string; drag?: [number, number] }, units: readonly UnitRow[], night: boolean,
+/** First 10 minutes item 1 (fang_vampire FULL_MARGIN): by day a feed is refused above max blood - this ("Not hungry"). */
+export const FULL_MARGIN = 10;
+/** By day (item 1): a fresh animal carcass in reach, the vampire in shade and out of every pool, not nearly full. */
+export function dayFeedOk(me: { shade?: boolean | null; light?: number; hp?: number; max?: number }): boolean {
+  return me.shade === true && (me.light ?? 1) < T_DETECT && (me.hp ?? 0) <= (me.max ?? 0) - FULL_MARGIN;
+}
+export const isAnimal = (kind: number) => kind === KIND.stag || kind === KIND.hind;
+export function vampireTiles(me: { u?: number; act?: string; drag?: [number, number]; shade?: boolean | null; light?: number; hp?: number; max?: number },
+  units: readonly UnitRow[], night: boolean,
   spots: readonly { x: number; y: number }[]): Record<"strike" | "feed" | "hide" | "nest", boolean> {
   const self = units.find((u) => u.uid === me.u);
   if (!self) return { strike: false, feed: false, hide: false, nest: false };
@@ -769,7 +777,8 @@ export function vampireTiles(me: { u?: number; act?: string; drag?: [number, num
   const foe = units.some((u) => u.kind !== KIND.vampire && !isBody(u.state) && d(u) <= REACH.strike);
   const fresh = units.some((u) => u.state === STATE.dead && d(u) <= REACH.body);
   const body = units.some((u) => (u.state === STATE.dead || u.state === STATE.drained) && d(u) <= REACH.body);
-  return { strike: foe, feed: night && fresh, hide: night && body, nest: spots.some((p) => d(p) <= REACH.nest) };
+  const dayFeed = !night && dayFeedOk(me) && units.some((u) => u.state === STATE.dead && isAnimal(u.kind) && d(u) <= REACH.body);
+  return { strike: foe, feed: (night && fresh) || dayFeed, hide: night && body, nest: spots.some((p) => d(p) <= REACH.nest) };
 }
 
 /** A bearing in words from (x, y) to (tx, ty), map north = +y: "60 m NE". */

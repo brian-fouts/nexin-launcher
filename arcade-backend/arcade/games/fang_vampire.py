@@ -82,6 +82,11 @@ CALM_R, CALM_S = 15.0, 30.0  # then no engaging within 15 m of that spot for 30 
 ANIMAL_BLOOD = 0.6  # N12 round 3: a bot feeds on an animal only below 60% of max blood ...
 HERD_MIN = 2  # ... from a herd it sees at least 2 of ...
 LAST_ANIMAL_BLOOD = 0.25  # ... unless below 25% (then it may take a herd's last one)
+# First 10 minutes brief item 1 (game-designer 2026-12-20): by day a vampire may feed on an animal carcass when both it
+# and the carcass are out of the light (light < T_DETECT: shade, no lit pool), and not when nearly full
+FULL_MARGIN = 10.0  # refused ("Not hungry") above max blood - this
+FEED_NO = {"sun": "In the sun: by day you feed only in shade", "human": "By day you feed only on an animal",
+           "full": "Not hungry", "carcass": "The carcass lies in the light: drag it into shade first"}
 
 # vampire / body states in the view (fang.Unit.state; 0-24 are taken: idle, moving, grazing, dead, villager work)
 FEEDING, DRAGGING, COVERING, SLEEPING = 30, 31, 32, 33
@@ -182,6 +187,7 @@ class VampireCore:
         self.closers: set = set()  # N17: a Hard bot village's pikes, closing in on beasts within the 8 m leash
         self.kv = 1.0
         self.vdeaths: dict = {}  # vampire uid -> cause ("burned", "starved", "slain")
+        self._kill_ranged = False  # hurt -> kill: an arrow dealt the last blow (the coach line)
         self.memory: dict = {}  # bot uid -> Sightings (fair perception: what it saw, remembered a while)
         self.night_jobs: dict = {}  # villager uid -> day job, while a bot-run village sits inside at night
 
@@ -282,6 +288,7 @@ class VampireCore:
         u.target = None
         u.act = None
         self.log_death(u, self.units.get(by) if by is not None else None, cause)  # step 9: the results story
+        self.note_death(u, self.units.get(by) if by is not None else None, cause, self._kill_ranged)  # the coach
         if u.kind == self.VAMPIRE:
             self.vdeaths[u.uid] = cause
             return
@@ -525,15 +532,35 @@ class VampireCore:
         return math.hypot(dx, dy)
 
     def start_feed(self, u, b):
-        """S2 feed: vampire; night; a body within reach; not drained or hidden."""
-        if b is None or not self.night() or b.drained or b.hidden or u.act is not None:
+        """S2 feed: vampire; a body within reach; not drained or hidden. Night: any body. Day (first 10 minutes item
+        1): an animal only, the vampire and the carcass both out of the light (< T_DETECT), and not when blood is
+        above max - FULL_MARGIN ("Not hungry"). A refusal tells the player why (fx feedno, the hint slot)."""
+        if b is None or b.drained or b.hidden or u.act is not None:
             return False
+        if not self.night():
+            why = self.day_feed_no(u, b)
+            if why is not None:
+                if u.pid is not None:
+                    self.emit("feedno", side=self.VAMPIRES_SIDE, to=u.pid, why=FEED_NO[why])
+                return False
         secs = FEED[self.body_kind(b)][0] * self._f()
         u.act = ("feed", b.uid, self.t + secs)
         u.target = None
         u.mx = u.my = 0.0
         u.a = math.degrees(math.atan2(b.y - u.y, b.x - u.x))
         return True
+
+    def day_feed_no(self, u, b):
+        """Why a day feed on body b is refused (a FEED_NO key), or None when it may go ahead."""
+        if self.body_kind(b) != "animal":
+            return "human"
+        if self.sunlit(u) or u.light >= self.T_DETECT:
+            return "sun"
+        if self.light_level(b.x, b.y) >= self.T_DETECT:
+            return "carcass"
+        if u.hp > u.max - FULL_MARGIN:
+            return "full"
+        return None
 
     def start_hide(self, u, b):
         """N16 start (H): vampire; night; a body within reach; not hidden; hands free. It takes the body and stands
@@ -1009,6 +1036,7 @@ class VampireCore:
                     self.on_beast_blow(u)  # N17 Hard bots: the first creature blow on a wall calls for pikes (event)
                 if b.hp <= 0:
                     self.log_broken(b, u)  # step 9: the results story
+                    self.note_broken(b)  # first 10 minutes item 3: the humans' coach
                     self.destroy_building(b.bid)
                     u.target = None
             if self.t < getattr(u, "strike_end", 0):
@@ -1088,8 +1116,12 @@ class VampireCore:
         t.hp -= dmg
         if self.dmg_log is not None and by is not None:  # step 10 B1 (verify8 only)
             self.dmg_log.append((self.t, by.uid, by.kind, getattr(by, "post", None) is not None, t.uid, dmg))
+        if ranged and by is not None:
+            self.shot_note(t, by, dmg)  # first 10 minutes item 2: the arrow read (player vampires only)
         if t.hp <= 0:
+            self._kill_ranged = ranged
             self.kill(t.uid, by=by.uid if by is not None else None)
+            self._kill_ranged = False
             if t.kind == self.VAMPIRE:
                 self.emit("vdeath", side=self.VAMPIRES_SIDE, c="slain")
 

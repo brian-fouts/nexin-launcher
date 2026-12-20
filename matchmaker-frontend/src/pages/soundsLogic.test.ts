@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { artItem } from '../feedback/artRef'
-import { artRef, flaggedSounds, GAMES, groupByGame, SOUND_HOSTS, soundFromQuery, SOUNDS, soundUrl, UNUSED_GROUP, type Sound } from './soundsLogic'
+import { artRef, flaggedSounds, GAMES, groupByGame, homeGroup, REVIEW_GROUP, SOUND_HOSTS, soundFromQuery, SOUNDS, soundUrl, UNUSED_GROUP, type Sound } from './soundsLogic'
 
 const live = { protocol: 'https:', hostname: 'matchmaker.loki-console.com' }
 const local = { protocol: 'http:', hostname: 'localhost' }
@@ -26,9 +26,9 @@ const PASS_B = [
 ]
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 112 incl. Fang ff_*, Een een_* and Chonk chonk_*, Tower Defense 42, Hold\'em 32; pass B removed 6 unplayed)', () => {
+  it('lists every host file from the inventory (arcade 111 incl. Fang ff_*, Een een_* and Chonk chonk_*, Tower Defense 42, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([112, 42, 32])
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([111, 42, 31])
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -44,8 +44,13 @@ describe('sound catalogue', () => {
     for (const s of SOUNDS) for (const g of s.games) expect(GAMES).toContain(g)
   })
 
-  it('Of Fire and Fang plays the arcade start drum', () => {
-    expect(SOUNDS.find((s) => s.id === 'arcade.start_drum')!.games).toContain('Of Fire and Fang')
+  it('owner 2026-12-20: no game plays the rejected wrench or start drum; both are marked to be replaced', () => {
+    for (const id of ['arcade.start_drum', 'arcade.wrench', 'towerdefense.wrench']) {
+      const s = SOUNDS.find((x) => x.id === id)!
+      expect(s.games, id).toEqual([])
+      expect(s.replace, id).toBeTruthy()
+      expect(s.review, id).toBeUndefined()
+    }
   })
 
   it('the gong, zap1, the clapper and the cork never come back (owner 2026-12-19)', () => {
@@ -63,7 +68,7 @@ describe('sound catalogue', () => {
   it('every "To be replaced" has a reason; the planned set is marked', () => {
     const replaced = SOUNDS.filter((s) => 'replace' in s)
     for (const s of replaced) expect(s.replace!.trim()).not.toBe('')
-    expect(replaced).toHaveLength(19) // pass B replaced the rest
+    expect(replaced).toHaveLength(53) // pass B replaced the rest; + wrench x2, start_drum, headshot, e_moneyrain, ff_amb_day and every Hold'em sound (owner rejected 2026-12-20); minus Hold'em e_gasp (removed, owner e762df8a)
     const ids = new Set(replaced.map((s) => s.id))
     for (const id of ['arcade.thud1', 'arcade.thud2', 'towerdefense.thud1', 'towerdefense.thud2',
       'arcade.ice_die', 'arcade.e_trombone', 'holdem.e_trombone', 'holdem.t_kazoo']) expect(ids).toContain(id)
@@ -74,8 +79,10 @@ describe('sound catalogue', () => {
   it('Een has shipped: its 7 een_* sounds show under the Een group, none says "coming soon" (live check 2026-12-20)', () => {
     const een = SOUNDS.filter((s) => s.file.startsWith('een_'))
     expect(een.length).toBe(7)
-    const group = groupByGame().find((g) => g.game === 'Een')!
-    expect(group.sounds.map((s) => s.id).sort()).toEqual(een.map((s) => s.id).sort())
+    // each shows in Needs review while flagged, else under Een
+    const groups = groupByGame()
+    for (const s of een) expect(groups.find((g) => g.game === homeGroup(s))!.sounds, s.id).toContain(s)
+    for (const s of een) expect([REVIEW_GROUP, 'Een'], s.id).toContain(homeGroup(s))
     for (const s of SOUNDS) expect(s.usedFor).not.toMatch(/coming soon/i)
   })
 
@@ -83,6 +90,10 @@ describe('sound catalogue', () => {
     for (const s of SOUNDS.filter((x) => /\bCC BY\b/.test(x.source))) expect(s.replace).toBeTruthy()
   })
 
+  // owner 2026-12-20: Bling, Bounty, Capture the Flag and Castle sounds OK; wrench and start_drum rejected
+  const OKED_2026_12_20 = new Set(['anvil', 'beam', 'bubbles', 'chips1', 'chips2', 'e_cheer', 'flag', 'flag_return', 'heal',
+    'powder_flare', 'ratchet', 'slime1', 'turret', 'harpy_shriek', 'magic', 'wrench', 'start_drum', 'e_moneyrain'].map((f) => `arcade.${f}`)
+    .concat('towerdefense.wrench', 'holdem.e_moneyrain', 'holdem.e_rimshot'))
   it('pinned: the sounds waiting for review (Of Fire and Fang, the gong and zap1 replacements, the bell replacements, the deeper anvil); an OK removes the id here', () => {
     expect(flaggedSounds().map((s) => s.id).sort()).toEqual([...new Set(
       ['towerdefense.arc1', 'towerdefense.arc2', 'towerdefense.arc3', 'towerdefense.arc4', 'towerdefense.wardrum'].concat(('start_drum powder_flare flag magic teleport turret '
@@ -91,7 +102,7 @@ describe('sound catalogue', () => {
         + 'ff_hit_body ff_hurt ff_stone ff_swing ff_torch ff_wall_break ff_water ff_wolf anvil flag_return heal '
         + 'een_shuffle een_deal1 een_deal2 een_play een_turn een_call een_catch '
         + 'chonk_throw chonk_hooked chonk_death chonk_bounce1 chonk_bounce2 chonk_bounce3 chonk_revive').split(' ').map((f) => `arcade.${f}`))
-        .concat(['holdem.blinds_up', 'towerdefense.anvil']).concat(PASS_B))].sort()) // + the bell's replacements and the deeper anvil (2026-12-19), pass A and the owner's Epidemic picks
+        .concat(['holdem.blinds_up', 'towerdefense.anvil']).concat(PASS_B))].filter((id) => !OKED_2026_12_20.has(id) && !id.startsWith('holdem.') && !id.startsWith('arcade.ff_') && !id.startsWith('arcade.sk2_')).sort()) // Of Fire and Fang and Skirmish OKed 2026-12-20 // Of Fire and Fang OKed 2026-12-20 // every Hold'em sound rejected 2026-12-20 // + the bell's replacements and the deeper anvil (2026-12-19), pass A and the owner's Epidemic picks
     for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
   })
 
@@ -111,18 +122,25 @@ describe('groupByGame', () => {
   const e = mk('arcade.kiss', [])
   const groups = groupByGame([a, b, c, d, e], ['Bounty Hunters', 'Checkers', 'Chonk Sticks'])
 
-  it('one group per game in order, a sound in every game it is used in, empty games kept', () => {
-    expect(groups.map((g) => g.game)).toEqual(['Bounty Hunters', 'Checkers', 'Chonk Sticks', UNUSED_GROUP])
-    expect(groups[0].sounds).toEqual([a])
-    expect(groups[1].sounds).toEqual([])
+  it('Needs review first (owner 2026-12-20), then one group per game in order, a sound in every game it is used in, empty games kept', () => {
+    expect(groups.map((g) => g.game)).toEqual([REVIEW_GROUP, 'Bounty Hunters', 'Checkers', 'Chonk Sticks', UNUSED_GROUP])
+    expect(groups[1].sounds).toEqual([a])
+    expect(groups[2].sounds).toEqual([])
   })
 
-  it('flagged first, then to be replaced, then by name', () => {
-    expect(groups[2].sounds.map((s) => s.file)).toEqual(['yell', 'thud', 'anvil', 'zap'])
+  it('a flagged sound is only in Needs review, not under its games', () => {
+    expect(groups[0].sounds).toEqual([d])
+    for (const g of groups.slice(1)) expect(g.sounds).not.toContain(d)
+    expect(homeGroup(d)).toBe(REVIEW_GROUP)
+    expect(homeGroup(a)).toBe('Chonk Sticks') // its first game
+  })
+
+  it('in a game: to be replaced first, then by name', () => {
+    expect(groups[3].sounds.map((s) => s.file)).toEqual(['thud', 'anvil', 'zap'])
   })
 
   it('sounds no game plays get their own group, and no group without them', () => {
-    expect(groups[3].sounds).toEqual([e])
+    expect(groups[4].sounds).toEqual([e])
     expect(groupByGame([a], ['Bounty Hunters']).map((g) => g.game)).toEqual(['Bounty Hunters'])
   })
 

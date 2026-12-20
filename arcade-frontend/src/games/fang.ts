@@ -6,28 +6,33 @@
 // hero places it (R turns walls and gates, Esc drops the pick); the command bar gives orders to the villagers near you
 // (F follow, G gather, E build sites, H hold, Q ring the bell); food, water, wood and stone sit in the top bar; the
 // first match's hints in the bottom panel's hint slot. Nothing is drawn over the 3D view but the popover.
-import { INFO_HOLD_MS, PlaqueFades, bellLine, calm, drawPlaque, noticeLine, placePlaques, plaqueWants, reportLine, type InfoLine, type KnowRow } from "./fangKnow";
+import { NightLosses, PLAQUE_MEANING, PlaqueFades, bellLine, drawPlaque, freshKnown, noticeLine, placePlaques, plaqueWants, reportLine, takenLine, type InfoLine, type KnowRow } from "./fangKnow";
+import { HintSlot, type HintTier } from "./fangHintSlot";
+import type { HintLook } from "./hud";
 import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
 import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, dragKey, parryLine, vampireInfo, wingInfo, wingTiles, type FangMe } from "./fangHud";
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
-import { clockAt, factor } from "./fangSun";
+import { NIGHT_S, clockAt, factor } from "./fangSun";
 import { FangScene, MAP, ground } from "./fangScene";
-import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
+import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, gatherWord, orderLine, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
 import { SelectMarks } from "./fangSelectMarks";
 import { EdgeArrows, drawArrow } from "./fangArrows";
 import { FangSound } from "./fangSound";
 import { controlLine, ritualOddsLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
 /** The map's nest spots (the Nest tile dims away from them). */
 const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a: any) => a.spots);
+/** The map's dens (public map data: the Enchant tile's reason names the nearest). */
+const DENS: { x: number; y: number }[] = MAP.dens ?? [];
 import {
   BUILD_SHOP, KINDS, LABEL, ORDERS, armLine, armOf, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
-import { BuildMode, NO_GROUND, buildHint, ownSiteAt, tileAction, tileRefusal } from "./fangBuildMode";
+import { BuildMode, NO_GROUND, TURN_HINT, ownSiteAt, tileAction, tileRefusal } from "./fangBuildMode";
+import { COVER_TIP, NIGHT1_TIP, NIGHT1_TIP_S, SeenWatch, VampireGoals, duskLine, litRadius, shotLine, tileReasons, toNightfall, torchLine, type VampireTile } from "./fangTeach";
 
 /** The first match's hints show until the player has lived through a whole first day and night (localStorage). */
 const HINTS_DONE = "fang-hints-done";
@@ -49,7 +54,7 @@ export default function fang(c: GameCtx): GameClient {
   if (Array.isArray((window as any).__fangSfx)) sound.log = (window as any).__fangSfx; // the bench's harness log
   const bldAt = (bid: number): [number, number] | null => { const r = rows.find((b) => b.bid === bid); return r ? [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] : null; };
   const inWall = (x: number, y: number) => rows.some((r) => (r.kind === "wall" || r.kind === "gate") && x >= r.x0 - 0.3 && x <= r.x1 + 0.3 && y >= r.y0 - 0.3 && y <= r.y1 + 0.3);
-  const shell = new Hud(c, { game: "of-fire-and-fang", grid: FANG_GRID }); // step 9: a fixed 6 x 2 grid leaves the board room for the Ready tiles
+  const shell = new Hud(c, { game: "of-fire-and-fang", grid: FANG_GRID, news: true }); // art 2026-12-20: hints in the message column // step 9: a fixed 6 x 2 grid leaves the board room for the Ready tiles
   const ui = new FangHud(shell);
   void loadGroupAtlas("of-fire-and-fang-build", STOCK_ATLAS).then((a) => { // the top bar's stock icons, the vampire's tiles
     ui.atlas = a;
@@ -76,13 +81,21 @@ export default function fang(c: GameCtx): GameClient {
   let seen: UnitRow[] = [];
   let sun: number[] | undefined; // the latest view's burning vampires [uid, s x 10, ...] (art 6.2)
   let dimmed = "";
+  let why: Partial<Record<VampireTile, string | null>> = {}; // item 1: each greyed vampire tile's reason
+  const goals = new VampireGoals(); // first 10 minutes item 1: the vampire's day-1 goal chain (own knowledge only)
+  const preyNames = new Map<number, { n: string; at: string }>(); // review V4: names the server told this vampire
+  const seenWatch = new SeenWatch(); // item 2: "Hidden again" once per exposure
+  let coverSaid = false; // item 1: the first cover says a covered body can't be fed on
+  let torch0: number | null = null; // H5: the torches the village started with
   let levelSeen: number | undefined;
-  let note: string | null = null;
-  let noteAt = 0;
-  let noteLook: InfoLine | null = null; // step 7: an info line's tint / glyph (bell, report, missing, back)
-  let noteHold = 4000;
-  const say = (t: string, line: InfoLine | null = null, hold = 4000) => { note = t; noteAt = performance.now(); noteLook = line; noteHold = hold; };
-  const sayLine = (l: InfoLine, hold = INFO_HOLD_MS) => say(l.text, l, hold);
+  // audit #4 + the first-10-minutes brief: the hint slot by priority (answer > command > danger > dusk > tip >
+  // knowledge), one line at a time, in the bottom panel only. `say`: a reply to what you just did (the answer tier).
+  const slot = new HintSlot();
+  const say = (t: string, tier: HintTier = "answer", look: HintLook | null = null, hold?: number, key?: string) =>
+    slot.post(tier, t, performance.now(), look, hold, key);
+  const sayLine = (l: InfoLine, tier: HintTier, key?: string) => say(l.text, tier, l.look, undefined, key);
+  const losses = new NightLosses(); // audit #1: the night's losses you learned of, for the dawn line
+  let plaqueSaid = false; // audit #6: the plaque's meaning, once a match
   let known: KnowRow[] = []; // step 7: this player's last-known entries (the view's "k")
   let ctl: number | null = null; // step 8: the creature you steer by day (null: your vampire / hero)
   let en = new Set<number>(); // step 8: enchanted creatures this view may show as such (K2)
@@ -106,7 +119,8 @@ export default function fang(c: GameCtx): GameClient {
   c.canvas.parentElement?.append(boxEl);
   /** A selection command: F / H on the selected, or G / T / E / Y waiting for its target click (the hint slot asks). */
   const selCmd = (k: "follow" | "unfollow" | Cmd) => {
-    if (k === "follow" || k === "unfollow") { const m = sel.act(k); if (m) c.send(m); return; }
+    if (k === "follow" || k === "unfollow") { const m = sel.act(k); if (m) { c.send(m); say(orderLine(k, m.v.length)); } return; }
+    slot.clear("answer"); // the waiting command's prompt shows at once
     sel.pending = k;
     sel.version++;
   };
@@ -178,16 +192,22 @@ export default function fang(c: GameCtx): GameClient {
         if (p) v = villagerAt(seen, p[0], p[1], 1.5, (uid) => scene.drawnOffset(uid)); // F4: where it is drawn
       }
       c.send(followAct(shift, v));
-    } else c.send({ t: "order", o, ...(hero ? { x: +hero.x.toFixed(1), y: +hero.y.toFixed(1) } : {}) });
+    } else {
+      c.send({ t: "order", o, ...(hero ? { x: +hero.x.toFixed(1), y: +hero.y.toFixed(1) } : {}) });
+      const l = ORDERS.find((x) => x.key === o)?.label; // audit #4: an order given gets one line (a refusal replaces it)
+      if (l) say(`Order given: ${l}`, "answer", null, 2500);
+    }
   };
   /** A step 6 act: the server checks reach, night and side (S2); the tile only dims. */
   const act = (k: string) => {
     if (!isPlayer || !me?.alive || k === "guard") return; // the wing guard is passive: its tile does nothing
+    const r = me.side !== HUMANS && ctl === null ? why[k as VampireTile] : null;
+    if (r && me.act !== "drag" && me.act !== "cover") say(r, "answer", null, 2500); // item 1: a greyed tile says why (still sent: the server decides)
     if (k === "strike") c.send(ctl === null ? { t: "attack" } : { t: "attack", u: ctl });
     else if (k === "beasts") steer();
     else if (me.side !== HUMANS) {
       const d = dragKey(me, k); // N16: E / N do nothing while dragging; H under 3 m says so (the hint slot)
-      if (d.hint) say(d.hint, null, 2500);
+      if (d.hint) say(d.hint, "answer", null, 2500);
       if (d.send) c.send({ t: k });
     }
   };
@@ -227,10 +247,11 @@ export default function fang(c: GameCtx): GameClient {
     const on: Record<string, boolean> = { ...vampireTiles(me, seen.filter((u) => !en.has(u.uid)), night, NEST_SPOTS),
       ritual: ritualReady(seen.find((u) => u.uid === me?.u), seen, en, phaseNow === "night"), // the server's night (S2)
       beasts: phaseNow !== "night" && (me.cr?.length ?? 0) > 0 };
-    const key = JSON.stringify(on);
+    why = tileReasons(me, on as Record<VampireTile, boolean>, seen, night, NEST_SPOTS, DENS); // item 1: never grey without a reason
+    const key = JSON.stringify(why);
     if (key === dimmed) return;
     dimmed = key;
-    for (const a of ACTS) shell.bar.update(a.key, { dim: !on[a.key] });
+    for (const a of ACTS) shell.bar.update(a.key, { dim: !on[a.key], desc: why[a.key] ?? a.desc });
   }
   /** N15 W4: the wing tiles' looks (Level 7 tooltip, cooling, guard up), per server view (not per frame). */
   function dimWings() {
@@ -304,7 +325,7 @@ export default function fang(c: GameCtx): GameClient {
       const p = scene.pick(mouse.x, mouse.y, w, h);
       if (!p) { say(NO_GROUND); return; }
       const m = sel.target(p, (x, y) => siteAt(rows, x, y), (x, y) => buildingAt(rows, x, y));
-      if (m) c.send(m);
+      if (m) { c.send(m); say(orderLine(m.c, m.v.length, m.c === "gather" ? gatherWord(MAP, p[0], p[1]) : null)); } // audit #4
       else say(sel.pending === "teardown" ? "Click one of your buildings to tear down" : "Click a building site (place one with B first)");
       return;
     }
@@ -341,7 +362,7 @@ export default function fang(c: GameCtx): GameClient {
   const timer = setInterval(() => send(performance.now()), 100);
   // Harness hooks, set once (CA7: never a new closure a frame); __fangScreen maps with the last frame's canvas size.
   let viewW = 1, viewH = 1;
-  (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
+  (window as any).__fangShadowProbe = (n?: number, mode?: "pairs" | "seq") => scene.shadowProbe(n, mode); // B1/SH9: the shadow pass alone
   (window as any).__fangDrag = () => scene.drag.probe(); // F6: the drags in hand (review harness)
   (window as any).__fangModels = () => scene.modelStates(); // WC3: the models' load states (bench harness)
   (window as any).__fangLogAnim = (uid: number) => { (window as any).__fangAnimLog = scene.logAnim(uid); }; // AS6: one unit's FSM a frame
@@ -403,20 +424,33 @@ export default function fang(c: GameCtx): GameClient {
         sound.fx(e, now / 1000, bldAt, inWall); // arrow, bell, wall blow, phase cues
         if (e.k === "nestburn" || (e.k === "raid" && e.burn)) sound.nestFire(NEST_SPOTS, now / 1000);
         const info = side !== HUMANS ? vampireInfo(e, me, prevLevel, hero?.x, hero?.y) : null;
-        if (info) { say(info); continue; } // the info slot (bottom panel), held 4 s
-        if (e.k === "enchant") { sayLine(enchantLine(e)); continue; } // step 8: the vampire's own lines
-        if (e.k === "raid") { sayLine(raidLine(!!e.burn)); continue; }
-        if (e.k === "nestburn") { sayLine(nestBurnLine(me?.side === HUMANS)); continue; } // step 9 (N9)
-        if (e.k === "evidence") { sayLine(evidenceLine(e)); continue; } // step 8 (K2: only the finder gets it)
-        if (e.k === "phase") ui.phase(e.p, side);
+        if (info) { say(info); continue; } // the hint slot's answer tier (bottom panel), held 4 s
+        if (e.k === "enchant") { sayLine(enchantLine(e), "answer"); continue; } // step 8: the vampire's own lines
+        if (e.k === "raid") { sayLine(raidLine(!!e.burn), "danger"); continue; }
+        if (e.k === "nestburn") { sayLine(nestBurnLine(me?.side === HUMANS), "danger"); continue; } // step 9 (N9)
+        if (e.k === "evidence") { sayLine(evidenceLine(e), "knowledge"); continue; } // step 8 (K2: only the finder gets it)
+        if (e.k === "taken") { losses.add(e.n, e.at); sayLine(takenLine(e), "danger"); continue; } // audit #1 (to you only)
+        if (e.k === "phase") {
+          ui.phase(e.p, side);
+          if (e.p === "night") losses.clear(); // audit #1: the night's tally starts
+          else if (side === HUMANS) { const l = losses.dawnLine(); if (l) say(l.text, "danger", l.look, 10000); losses.clear(); }
+        }
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
-        else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) sayLine(bellLine(e)); } // K4: a direction only
+        else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) sayLine(bellLine(e), "danger"); } // K4: a direction only
         else if (e.k === "bhit") scene.village.shake(e.b, now); // step 8: a beast's blow shakes the wall (no debris, no text)
-        else if (e.k === "report") sayLine(reportLine(e));
-        else if (e.k === "missing" || e.k === "back") { const l = noticeLine(e); if (l) sayLine(l); }
+        else if (e.k === "report") sayLine(reportLine(e), "knowledge", `report|${e.n}|${e.kind}|${e.at}`); // audit #4: once, then it ages
+        else if (e.k === "missing" || e.k === "back") {
+          const l = noticeLine(e);
+          if (e.k === "missing") losses.add(e.n, e.at); // audit #1: counted at dawn
+          if (l) sayLine(l, e.k === "missing" ? "danger" : "knowledge");
+        }
         // step 7 (FC5): why a build, an order or an Arm click did nothing (the hint slot, to you only)
         else if (e.k === "refused" || e.k === "noorder" || e.k === "armno") { const t = ui.answer(e); if (t) say(t); }
-        else if (e.k === "wingno" && e.why) say(e.why); // N15: why a Q / G press did nothing (hint slot, to you only)
+        else if ((e.k === "wingno" || e.k === "feedno") && e.why) say(e.why); // N15: why a Q / G press did nothing (hint slot, to you only)
+        else if (e.k === "torchwarn" && e.n) say(torchLine(e.n), "danger", null, 5000); // item 2: the telegraph (hint slot, to you only)
+        else if (e.k === "shot") say(shotLine(e.d ?? 0, e.dir ?? ""), "danger", null, 3000); // item 2: the arrow read
+        else if (e.k === "named" && e.n) preyNames.set(e.uid, { n: e.n, at: e.at ?? "" }); // review V4 (no line of its own)
+        else if (e.k === "coach" && e.line) say(e.line, "knowledge", null, 15000); // item 3: why you fell (hint slot, while you watch)
         else if (e.k === "parry") say(parryLine(e.n)); // N15: your wing turned a blow (info slot)
         else if (e.k === "parried") say(PARRIED_HINT); // N15: your blow was turned by its wing (hint slot)
         else if (e.k === "arm") { // N17: the info lines (to you only); s 0 a pending order, s 1 done
@@ -425,15 +459,20 @@ export default function fang(c: GameCtx): GameClient {
           if (!e.s && e.n && e.w) armPend = { n: e.n, w: e.w, fol: me?.fol };
           else if (e.s && armPend?.n === e.n) armPend = null;
         }
-        else if (e.k === "dark") { const t = ui.dark(e); if (t) say(t); } // 6c: the HUD hint slot, never over the view
+        else if (e.k === "dark") { const t = ui.dark(e); if (t) say(t, "dusk"); } // 6c: the HUD hint slot, never over the view
         else if (e.k === "burn" && e.dark) ui.note(`${e.dark} light${e.dark === 1 ? "" : "s"} dark tonight: not enough wood`, "warn", "burn");
         else if (e.k === "dawn") {
           const bad = e.starved ? `${e.starved} starved` : e.hungry ? `${e.hungry} hungry` : "";
           ui.note(bad ? `Dawn: ${e.fed} fed, ${bad}` : `Dawn: all ${e.fed} fed${e.came ? `, ${e.came} settler${e.came === 1 ? "" : "s"} arrived` : ""}`, bad ? "warn" : "good", "dawn");
         }
       }
+      if (side !== HUMANS && me?.alive) {
+        const again = seenWatch.step(me.seen_by, me.hidden); // item 2: out of the light and hidden
+        if (again) say(again, "answer", null, 2500);
+        if (me.act === "cover" && !coverSaid) { coverSaid = true; say(COVER_TIP, "tip"); } // item 1, once
+      }
       const wl = side !== HUMANS ? wingInfo(me?.level, !!st?.wings, wingSaid) : null;
-      if (wl) { wingSaid = true; say(wl, null, 8000); } // N15: the wings open (info slot), after the news above
+      if (wl) { wingSaid = true; say(wl, "answer", null, 8000); } // N15: the wings open (info slot), after the news above
     },
 
     frame(now) {
@@ -451,22 +490,31 @@ export default function fang(c: GameCtx): GameClient {
       ui.top(t, speed, me, teams, village);
       if (bm.picked && !human()) drop(); // the hero died: nothing to place
       ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen));
-      const [phase, , day] = clockAt(t, speed);
+      const [phase, left, day] = clockAt(t, speed);
       if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; try { window.localStorage?.setItem(HINTS_DONE, "1"); } catch { /* private mode */ } }
-      if (note && now - noteAt > noteHold) { note = null; noteLook = null; } // a placement note stays 4 s, an info line 8 s
-      const infoLook = noteLook && note === noteLook.text ? (noteLook.text.startsWith("Bell:") && now - noteAt > 4000 ? calm(noteLook) : noteLook).look : null;
       if (human() && village) {
         const built: Record<string, number> = {};
         for (const r of rows) if (r.stage >= 3) built[r.kind] = (built[r.kind] ?? 0) + 1;
         const lit = lights.filter((l) => l[3] !== 0).length;
-        const first = hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) ?? dayTwoHint("humans", day, phase, found) : null;
-        const text = buildHint(note ?? (sel.pending ? CMD_TARGET[sel.pending] : null), bm.picked, first);
-        ui.hint(text, text === note ? infoLook : null);
+        if (torch0 === null && rows.length) torch0 = built.torch ?? 0; // H5: the start's torches
+        const dusk = duskLine(t, speed, HUMANS, null); // item 4: every night, not only the first match
+        const first = hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit, torch0: torch0 ?? 0, ringN: st?.ring_n, dusk60: !!dusk })
+          ?? dayTwoHint("humans", day, phase, found) : null;
+        // brief step 9: command prompt > danger > dusk > goal tip > knowledge (fangHintSlot); a waiting G/E/T prompt is never hidden
+        const line = slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? TURN_HINT : null, dusk, tip: first });
+        ui.hint(line?.text ?? null, line?.look ?? null);
       } else if (isPlayer && me && me.side !== HUMANS) { // the vampire's info slot: news, then the creature you steer, then hints
         const steered = ctl === null ? undefined : seen.find((u) => u.uid === ctl)?.kind;
-        const tip = hintsOn ? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
+        const nightIn = toNightfall(t, speed);
+        const goal = hintsOn ? goals.update(t, { day, phase, nightIn: nightIn ?? Infinity, me: { shade: me.shade, hp: me.hp, max: me.max, u: me.u }, units: seen,
+          towers: rows.filter((b) => b.kind === "tower").map((b) => ({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 })), dens: DENS,
+          village: MAP.village, litR: litRadius(lights, MAP.village), names: preyNames }) : null;
+        const night1 = hintsOn && day === 1 && phase === "night" && NIGHT_S * factor(speed) - left < NIGHT1_TIP_S * factor(speed) ? NIGHT1_TIP : null;
+        const dusk = duskLine(t, speed, me.side, me);
+        const tip = hintsOn ? goal ?? night1 ?? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
         const odds = ritualOddsLine(seen.find((u) => u.uid === me?.u), me.level, me.act, seen, en, phaseNow === "night", me.hp, me.max); // N7 odds + the failed fight
-        ui.hint(note ?? dragHint(me) ?? odds ?? controlLine(steered) ?? tip, note ? infoLook : null);
+        const line = slot.pick(now, { command: dragHint(me) ?? odds ?? controlLine(steered), dusk, tip });
+        ui.hint(line?.text ?? null, line?.look ?? null);
       } else ui.hint(null, null);
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }
@@ -489,15 +537,27 @@ export default function fang(c: GameCtx): GameClient {
       marks.update(units, sel.ids, now / 1000, ground, drawnOf); // step 9: before the draw, where they are drawn
       scene.draw(now, dt, units, look, fangViewer(me, factor(speed), sun, HUMANS));
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
+      const focus = steered ?? mine ?? null; // what the camera follows: the arrows' direction is taken from it
+      arrows.update(isPlayer && me?.side === HUMANS, MAP.village, allies, st?.players, onScreen, w, h, focus); // step 14
       if (isPlayer && me && hero) { // step 7 edge plaques: canvas edge only, from this player's own view (K1)
         const live: [number, number, number, number][] = [];
         for (const u of units) if (u.kind === KIND.vampire && !isBody(u.state)) live.push([u.uid, u.kind, u.x, u.y]);
-        const wants = plaqueWants(me.side, me.side === HUMANS ? live : [], known, hero.x, hero.y);
-        fades.update(placePlaques(wants, (x, y) => scene.screenOf(x, y, w, h), w, h), now / 1000, dt);
+        const scr = (x: number, y: number) => scene.screenOf(x, y, w, h);
+        // audit #6: a last-known vampire goes at dawn, when stale, or once its spot has been on screen a while
+        const kn = me.side === HUMANS ? freshKnown(known, phase === "dawn" || phase === "day", (x, y) => {
+          const [sx, sy] = scr(x, y); return sx >= 0 && sx <= w && sy >= 0 && sy <= h;
+        }) : known;
+        const wants = plaqueWants(me.side, me.side === HUMANS ? live : [], kn, hero.x, hero.y);
+        let avoid: [number, number][] = [];
+        if (wants.length) { // audit #6: never on a torch or an edge arrow
+          for (const l of lights) { avoid.push(scene.screenOf(l[0], l[1], w, h, 2.2)); avoid.push(scene.screenOf(l[0], l[1], w, h)); }
+          for (const a of arrows.arrows) if (a.on) avoid.push([a.x, a.y]);
+          if (me.side === HUMANS && !plaqueSaid) { plaqueSaid = true; say(PLAQUE_MEANING, "knowledge"); }
+        }
+        fades.update(placePlaques(wants, scr, w, h, avoid), now / 1000, dt);
+        avoid = [];
         for (const it of fades.items(now / 1000)) drawPlaque(g2, it);
       }
-      const focus = steered ?? mine ?? null; // what the camera follows: the arrows' direction is taken from it
-      arrows.update(isPlayer && me?.side === HUMANS, MAP.village, allies, st?.players, onScreen, w, h, focus); // step 14
       for (let i = 0; i < arrows.arrows.length; i++) drawArrow(g2, arrows.arrows[i], i === 0);
       sound.ensureLoaded(); // the first frame after a click unlocked audio
       const ear = mine ?? steered ?? null; // your own hero / vampire (else the creature you steer, else the camera's point)

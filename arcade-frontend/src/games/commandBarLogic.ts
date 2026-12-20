@@ -110,3 +110,12 @@ export function freeWidthGrid(width: number, leftW: number, g: TileGrid): number
 
 /** A cooldown or charge (0..1) rounded up to 5 % steps (CTO D3): a 10 s cooldown is 20 writes, not 600. */
 export const coolStep = (v: number) => (v > 0 ? Math.min(1, Math.ceil(Math.min(1, v) * 20 - 1e-9) / 20) : 0);
+
+/** Fang's message column (HudOptions.news, art 2026-12-20): it keeps at least NEWS_MIN_W px, the board (the Ready
+ *  tiles) gets the rest up to NEWS_BOARD_COLS board columns, and always one column when one fits at all. */
+export const NEWS_MIN_W = 240, NEWS_BOARD_COLS = 3;
+export function newsBoardFree(free: number, boardW = 168, boardGap = 4): number {
+  const max = NEWS_BOARD_COLS * (boardW + boardGap) - boardGap;
+  const room = free - NEWS_MIN_W - PAD;
+  return Math.max(0, Math.min(max, free, Math.max(boardW, room)));
+}

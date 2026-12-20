@@ -3,7 +3,7 @@
 import type { Legal, SeatView, ServerMessage, View } from "../net/protocol";
 
 export const MENUS = { // holdem-backend/holdem/reactions.py
-  emotes: { cheer: "cheer", clap: "clap", trombone: "sad trombone", laugh: "laugh", gasp: "gasp", boing: "boing",
+  emotes: { cheer: "cheer", clap: "clap", trombone: "sad trombone", laugh: "laugh", boing: "boing",
     rimshot: "rimshot", kiss: "kiss", burp: "burp", fart: "fart", moneyrain: "money rain", gg: "GG (ding ding)" },
   teases: { clock: "ticking clock", crickets: "crickets", snore: "snore", drumroll: "drum roll", foghorn: "foghorn",
     rooster: "rooster", kazoo: "kazoo", yawn: "yawn", musicbox: "music box", oogah: "oogah horn" },

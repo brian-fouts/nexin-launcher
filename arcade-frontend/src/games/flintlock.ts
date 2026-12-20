@@ -266,7 +266,7 @@ export default function flintlock(c: GameCtx): GameClient {
         else if (e.k === "jump") play("whoosh1|whoosh2", { vol: 0.3, gap: 0.1 });
         else if (e.k === "land") play("thud2", { vol: e.pid === myId ? 0.3 : 0.15, gap: 0.08 });
         else if (e.k === "cliff" && e.pid === myId) { const t = tooHigh.cliff(); if (t) c.toast(t, "#ffd43b"); }
-        else if (e.k === "splinter") play("wrench", { vol: 0.4 });
+        // splinter: silent (owner 2026-12-20 rejected the wrench sound)
         else if (e.k === "block") play("anvil", { vol: 0.15, gap: 0.15 });
         else if (e.k === "blocked") { scene.blocked(e.x, e.y); marks.add(e.x, e.y, now); play("anvil", { vol: 0.2, gap: 0.15 }); }
         else if (e.k === "sudden") say("Sudden death! Next capture wins", "warn");

@@ -363,6 +363,11 @@ class Room:
             return
         msg = {"type": "state", "phase": self.phase}
         room = self.room_view()
+        coach = getattr(self.game, "coach", None)  # a game's own line for this player under the result (Of Fire and
+        if room.get("summary") and coach and seat.role == "player":  # Fang: the loser's coach), to that player only
+            line = coach(self.ords.get(seat.identity_id))
+            if line:
+                room = {**room, "summary": {**room["summary"], "coach": line}}
         if self.phase != "playing" or self.room_sent.get(consumer) != room:
             msg["room"] = self.room_sent[consumer] = room
         if self.phase != "starting":  # "Starting..." is a loading state: no game view yet

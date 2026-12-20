@@ -4588,12 +4588,11 @@ per worker. Day 1 (282 s, leave 27 s early) = 7-8 loads = **84-96 stone**; a hud
 45 s a trip, ~73 a day.
 
 **Default stone workers (the fix).** Each village starts **ceil(workers / 12)** workers on the quarry: 1v1 (6 workers)
-1, 2v2 (12) 1, 6v6 (36) 3. They take only berry slots beyond the first. Berries are capped by the dawn refill
-(1.5 S0 = 12 food at 1v1), and one picker 5-7 s out gathers ~190 a day, so the extra pickers stand idle after the
-refill is picked (the audit's food went flat from t 102). Food, water, wood and hunting income per cycle stay exactly
-as they are today; stone goes from 0 to ~100 a day per quarry worker. The round robin gives at least 1 + ceil(workers/12)
-berry slots at every size from 6 workers up, so the rule always fits. Start stone stays 20: the first load lands at
-~33 s, so tower + brazier + bell (29) are affordable by ~0:35.
+1, 2v2 (12) 1, 6v6 (36) 3. They come from surplus food slots: berry pickers beyond the first, then (1v1 only, ruling
+R1) hunters beyond the first. Food is capped by the dawn berry refill and herd regrowth, not by labour, so the extra
+pickers and hunters stand idle once the refill and the spare animals are taken (the audit's food went flat from t 102).
+Food, water and wood income per cycle stay at or above today's; stone goes from 0 to ~100 a day per quarry worker.
+Start stone stays 20: the first load lands at ~33 s, so tower + brazier + bell (29) are affordable by ~0:35.
 
 **Turtle check (N10 V2/H1).** 1v1 stone ring = 18 x 15 + gate 30 = 300. With default stone only: 20 + 90 + 96 - 29 =
 ~177 by dusk day 2, which upgrades 11 of 18 segments at most, so a bear still finds wood on night 2. The full ring comes
@@ -4610,14 +4609,47 @@ away" (N11 place names). The day-1 tip chain (audit item 11) gets one stone line
 from the quarry <place>: one worker is on it. Towers, braziers and the bell need it."
 
 **Done means (level-designer prints; I review the numbers).**
-1. Default jobs: stone workers = ceil(workers/12) (1v1 1, 2v2 1, 6v6 3), taken from berry slots beyond the first;
-   water, wood and hunt counts identical to today at every size (test per size).
+1. Default jobs: stone workers = ceil(workers/12) (1v1 1, 2v2 1, 6v6 3), taken from berry slots beyond the first,
+   then hunt slots beyond the first (1v1: water 1, berries 1, wood 2, hunt 1, stone 1); water and wood counts
+   identical to today at every size (test per size).
 2. Formula test, 1v1 and 6v6 at carry 12: food, water and wood per cycle >= today's; stone per day >= 84 at 1v1.
 3. 1v1 default day (the 309 test): food, water and wood each >= today's; stone > 20 by t 40 s and >= 84 by dusk day 1.
 4. Map unchanged: quarry and face places, no amount, `stone_min_s` 10 and `stone_faces_max` 3; validator passes.
 5. `test_fang_balance` prints the default-only full stone ring day at 1v1: not before day 3; V2/H1 holds through night 2.
 6. Bot builder rank puts stone after water (test); bots run the same default jobs.
 7. The refusal and tip lines exist with a place name (fangRefusals fixture + vitest), own side only.
+
+**Rulings for game-dev (2026-12-20, math only).**
+
+**R1. Stone at 1v1 takes the 2nd hunter, not the 2nd wood.** The 1v1 round robin (6 workers from i = 2) is wood 2,
+hunt 2, water 1, berries 1, so there is no spare berry slot.
+- Wood can't give one up. Nearest wood is 22.5 m, so a trip is 7.5 + 5 + 10.7 = 23.2 s. Today (carry 6, working all
+  540 s): 2 x 6 / 23.2 x 540 = **279 wood a cycle**. At carry 12, huddled (275 s): 1 worker gives 142 (-49%, a cut);
+  2 workers give 284 (>= 279). Wood stays at 2.
+- Hunting is bound by the herds, not by labour. 1v1 has 6 animals in 3 herds (2 each, spare floor 1). Day 1 has 3
+  spare animals (36 food). After that, dawn regrowth is ceil(0.25 x 1) = 1 a herd, so 3 animals (36 food) a day.
+  One hunter (herd ~30 m: 10 out + ~5 chase + 5 butcher + 14.3 laden = ~35 s an animal) can take 275 / 35 = 7.8 a
+  day, 2.6x the supply. So one hunter takes the same 36 + 36 food. Day 1 takes about 105 s instead of about 55 (food
+  flat from t 102 with two), all well before dusk. Food per cycle is unchanged: refill 12 + regrowth 36 = 48 against
+  upkeep 18.
+- Every other size has enough berry slots beyond the first (1v2/2v1: 1 for 1 needed, 2v2: 2 for 1, 6v6: 8 for 3), so
+  only 1v1 uses the hunt fallback.
+
+**R2. The day-1 prep-share floor goes from 10% to 5%. No retune.** `prep_share` at map distances (wood 22.5, stone
+35.9, berries 12.9, water 16 m):
+
+| Mix (default tower formula) | 1v1 | 1v6 | 6v6 | 6v1 | 4v1 | 5v1 |
+|---|---|---|---|---|---|---|
+| carry 6 | 27.2% | 21.0% | 14.6% | 11.6% | 14.3% | 12.7% |
+| carry 12 | 16.6% | 11.7% | 8.1% | 6.8% | 8.4% | 7.5% |
+
+Carry 12 halves the gather part, so big villages fall under 10%. That is intended: step 10 doubled carry to keep
+income through the huddle, and the owner rule says building is the fun. The floor exists only so the ring is never
+free. At 5%, the lowest mix (6v1, 6.8%) still spends 0.068 x 21 workers = **~1.4 worker-days** on day-1 prep. Over
+the real huddled day (275 s, not DAY_S 300), the 6v1 share is 7.4%. The pressure is still there: stone upgrades
+(300 at 1v1), night work and rebuilds after sieges are all labour sinks. Raising build costs to get back to 10% would
+cut real output (owner: never starve the economy), so don't. Test change: the floor is `0.05` in both asserts. The
+upper bounds (N4 + 0.02, 0.80) stay. Remove the strict xfail.
 
 ## First 10 minutes brief: vampire start and teaching (game-designer, 2026-12-20; math only)
 
@@ -4772,3 +4804,112 @@ vampire's 20 m day sight of a tower site). Asserted in the validator and `test_e
 
 Per spot (info, not the rule): A's cave at 62,96 alone reaches all three at 48/72 (67%); from it the A tier's 13 m hop
 to the 58,79 cave (64/72) covers the rest. Every other day-cover spot 72/72. No placement change needed.
+
+### First 10 minutes, steps 1-8: built (game-dev, 2026-12-20)
+
+- **Day feed (item 1).** `fang_vampire.start_feed`: by day only an animal carcass, the vampire not sunlit and both it
+  and the carcass under T_DETECT, blood <= max - 10 (`FULL_MARGIN`); a refusal sends fx `feedno` with the reason
+  (hint slot). Night feeds unchanged. Bots: `fang_botday.bot_day_feed`, the night's animal rule (< 60%, herd >= 2) by
+  day, only to an animal / carcass in shade with a straight 0-sun way (exact shade every 0.5 m). Herd sim (1v1, 6v6,
+  seeds 1-3, day 1): 0 animal feeds per vampire (blood never drops under 60% on day 1).
+- **Drag by day: not built.** The brief's V4 and tile reasons assume drag / cover by day; both are night-only as built
+  (N16, `start_hide`). Kept night-only (no unasked rule change): V4 reads "Strike from the shade (X); at nightfall drag
+  the body into the trees (H) and feed on it (F)", the Hide tile's day reason "At night: needs a body at your feet".
+  Game-designer: say if drag by day is wanted.
+- **Tile reasons (item 1).** `fangTeach.tileReasons`: every greyed vampire tile has a reason (tooltip + hint slot on a
+  press); Enchant names the nearest den in seconds at 4.5 m/s and a compass word.
+- **Day-1 goals V1-V5 (item 1).** `fangTeach.VampireGoals` (client, own knowledge only: tower sites it came within
+  20 m of plus towers its side's static remembers, the humans its view holds, dens within 20 m). V1 holds >= 8 s and
+  until In shade. First match only (`hintsOn`), like the humans' tips. The first cover says a covered body can't be fed.
+- **Night-1 cues (item 2).** `fang_teach.py`: fx `torchwarn` (n towers the vampire side remembers within TOWER_R of a
+  lit pool, the vampire <= 5 m outside its edge, once per pool per 30 s x f), `me.seen_by` = "light" (lit and in the
+  humans' sight set) / "touch" / null, fx `shot` per arrow (damage, the shooter's tower by its side of the village, or
+  an archer). HUD: "Seen (in the light)", "In the light: not seen yet", "Hidden again" once per exposure, the night-1
+  tip for the first 30 s x f of night 1. Player vampires only; bots read none of it.
+- **Escape window (item 2).** `test_fang_balance` prints the table (B 90 / 105, n 1-4: 24/28, 12/14, 8/8, 6/6 s) and
+  the worst rim archers per mix (night-1 posts = min(start bows, towers)): 1v1 2 (12 s), 2v2 3 (8 s), 3v3 3 (8 s):
+  PASS. 4v4 and 6v6 n 4 (6 s), 5v5 4: the telegraph names the count and the coach says it (brief). No damage change.
+- **Coach (item 3).** Deaths noted as they happen (`note_death` from `kill`, `note_broken` from a wall break): the
+  vampire's line (arrows with shooters and seconds lit, melee, sun, starved, nest) goes to its hint slot at once (fx
+  `coach`) and under the result; humans get the biggest of night losses / starved / breach. `room._send` adds
+  `summary.coach` per player (the loser's own players only; a watcher and the winner get none).
+- **Dusk warning (item 4).** `fangTeach.duskLine`: nightfall - 60 s x f to nightfall, every night, both sides (not
+  first-match only). Map check: worst corner 78 m - 1v1 lit 22 m = 56 m at 2.1 m/s = 27 s; 1.2 x 27 + 5 = 37 <= 60.
+- **Human tips H5-H8 (item 5).** `firstHint` after the wall: torch (one past the start's), tower, bell, then the
+  ring ("k of n walls", n = the planned ring's segments, static `ring_n`) until the dusk warning.
+
+### First 10 minutes review (game-designer, 2026-12-20, at 5f0116d6 / fab63ce0 / 74460ffb): FAIL fix=game-dev (2 small)
+
+Done means, item by item (read code and tests, math; no simulation):
+1. PASS: day feed in shade +30 / 3 s, refused in sun, on a human and above max - 10, with reasons; bot rule < 60% on
+   a 0-sun way; herd day 1 = 0 feeds per vampire (<= 1).
+2. PASS: `tileReasons` covers every greyed tile by day and night (vitest).
+3. PASS on the build, **FIX the V4 text** (ruling 1): V1-V5 fire in order from own knowledge; the leak test and the
+   threat-cap skip are there.
+4. PASS: A 64/72 (89%), B 72/72, C 72/72 (>= 80%).
+5. PASS: the torchlight telegraph fires for seen towers only (side's last-seen rows), once per pool per 30 s x f.
+6. PASS: `seen_by` light / null / touch tested; HUD row "Seen (in the light)".
+7. PASS: table 24/28, 12/14, 8/8, 6/6 s; worst rim n 1v1 2, 2v2 3, 3v3 3 (>= 8 s). No damage change, N8 untouched.
+8. PASS: every cause line from fixtures, loser's own players only (room test).
+9. PASS: nightfall - 60 s x f every night, both sides; 1.2 x 27 + 5 = 37 <= 60 asserted.
+10. H5-H8 PASS (vitest, order and skips). **Priority FAIL:** `fang.ts` builds the human hint as
+    `note ?? pending command prompt ?? tip`, so any `say()` line (knowledge, arrow, coach) still replaces a waiting
+    command's prompt (audit #4). Fix: the pending prompt first: `CMD_TARGET[sel.pending] ?? note ?? first`, and a
+    vitest that a knowledge line arriving while G/E/T waits leaves the prompt shown.
+11. Open: the verifier's local pass (not yet run).
+
+**Rulings.**
+- **(1) Drag and cover by day: no, keep night-only (N16).** A day kill that can be dragged and covered by day erases
+  its evidence the same afternoon, which removes H2's day-1 counter (the unhidden kill that names the nest, N9) and
+  makes a day strike free. So V4 must not teach a day strike: a body left by day is found (missing notice 60 s) and
+  points to the nest: a trap for a new vampire. **V4 new text:** "Remember <name> at <place>: at night strike when
+  they are alone, drag them into the trees (H) and feed (F)". Shown under the same condition (prey seen, under the
+  threat cap). The Hide tile's "At night: needs a body at your feet" stays.
+- **(2) Day feed is a real verb, late on day 1 and from day 2.** An awake player vampire reaches max - 10 (95) after
+  10 / 0.05 = 200 s, so Feed lights in the last ~100 s of day 1 (2 herds within 30 m of every nest). Its main job is
+  day 2+: healing night-1 arrows (2 arrows = 16, one feed covers it). **No bot day-1 trigger:** bots start full and
+  need nothing; a trigger would only take herd animals from the humans (never starve the economy).
+- **(3) 4v4-6v6 escape window 6 s (4 archers): confirmed, accepted.** The brief's 8 s rule covers H = V <= 3v3 (the
+  first-match mixes); at 4v4+ the telegraph names the tower count before the light, the arrow line comes on the first
+  hit, and 6 s still leaves 4 s after the 2.2 s back out of a torch pool. No arrow, HIT or post change.
+
+RESULT: FAIL fix=game-dev (V4 text; hint priority + its test). Then the verifier's pass (Done means 11).
+
+## First 10 minutes: audit #1, #4, #6, #9, #12 built (game-dev, 2026-12-20)
+
+- **#1 night losses.** The server tells a human player of a townsperson's death (fx `taken`: name + place word, never a
+  spot, K2) when a human saw it fall (the village knows: every human player), when that player's hero was within
+  `perception.SCREAM_R` = 30 m (the scream; that player only), or when its body is found later (`f` 1, every human
+  player). A player told this never also gets its missing notice; FO3's `death_known_to` counts it. The client puts
+  "Edda was taken east of the village" in the hint slot's danger tier and, at dawn, "Last night: 4 villagers lost, 3
+  east of the village, 1 in the village" (taken + missing lines since nightfall). No sound: the death is off screen
+  (K1), and no recorded clip fits a far scream.
+- **#4 hint slot.** `fangHintSlot.ts` is the shared priority slot: answer (the reply to what you just did) > command
+  prompt (G / T / E / Y / K waiting, a piece being placed, a drag) > danger (5 s) > dusk > goal tip > knowledge. A
+  knowledge line with the same key (a report: name, kind, place) is posted once per 30 s, so "Edda saw a creature ..."
+  no longer rewrites itself every tick. Each order given gets one line ("Gathering wood: 2 villagers"); a server
+  refusal replaces it. How to play gains one line per side (the brief's wording).
+- **#6 vampire plaque.** A last-known vampire plaque goes at dawn, after 60 s, or once its spot has been on screen for
+  20 s. Plaques slide along their edge clear of torches (post and flame) and the home / ally edge arrows. The emblem
+  is now an open mouth with two short fangs (the two long canines read as a claw at 30 x 36 px). The first plaque of a
+  match says what it means in the hint slot (knowledge tier). Art-director: please reread the emblem in the game.
+- **#9 slide.** Server-side only (the client draws server positions). A player's WASD step that is blocked straight on
+  steps aside toward an open way within 1.2 m (the side it slid to last first, so it never flips); a player pressing
+  head-on into a round rock eases round it at half speed. Flat into a straight wall still stops. Bots and AI walkers
+  keep their old moves. The audit's (66.7, 98.3) is the seam of two rocks of one outcrop: rock west either way, so W
+  stays put there.
+- **#12 sound.** A vampire's HP step plays "hit" only when a foe in view is swinging within 4 m (arrows have their own
+  land sound); blood drain and sun burn are silent.
+
+### Bottom panel: the message column (game-dev, 2026-12-20)
+Art noted the right half of the bottom panel was empty. The hint row (the priority slot: prompts, danger, dusk, tips,
+knowledge) moved out of the thin bottom groove into a recessed message column that fills the panel right of the tiles
+and the Ready board (`HudOptions.news`, hud.css `.cmdbar.news`). The panel's height is unchanged (194 px); the groove's
+28 px go back to the status box and tiles. The board keeps 1 to 3 columns and the column at least 240 px
+(`newsBoardFree`). Lines wrap in 15 px text instead of being cut off at 12 px.
+
+**Review fix (game-dev, 2026-12-20, after d1a7a8f6).** V4 now reads "Remember <name> <place>: at night strike when
+they are alone, drag them into the trees (H) and feed (F)" under the same condition (prey seen, under the threat cap).
+The name and place come from the server (`fang_teach._name_prey`: fx "named" to the player vampire, once per
+villager its side sees by day on day 1; the report's own place words, which carry their preposition: "east of the
+village", "near the Hollow", so no extra "at"). Drag and cover stay night-only; day feed as built.

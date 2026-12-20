@@ -56,6 +56,8 @@ export const LOOP_DB = { burn: -30, fire: -30, amb: -40, torch: -42 } as const;
 export const BELL_FLOOR = -30;
 /** Full level within 8 m, -6 dB per doubling past it, silent past 45 m; pan by screen x up to +-0.6. */
 export const NEAR_M = 8, FAR_M = 45, PAN = 0.6;
+/** A melee blow reaches this far (m: the longest reach, the pike's 3 m, plus a step); audit #12's vampire hit test. */
+export const BLOW_M = 4;
 /** Only the ambience in the first 2 s after load (brief Done means 2). */
 export const QUIET_S = 2;
 /** The 4 pooled torch lights (POOLED_LIGHTS) carry the torch loop. */
@@ -228,8 +230,11 @@ export class FangSound {
       const uid = flat[i], kind = kindOf(flat[i + 1]); // N17 soldiers, N15 the S3 vampire
       const x = flat[i + 2] / 10, y = flat[i + 3] / 10, s = flat[i + 5], hp = flat[i + 6];
       let p = this.seen.get(uid);
-      const key = rowSound(kind, p && p.gen === g - 1 ? p : null, s, hp);
+      let key = rowSound(kind, p && p.gen === g - 1 ? p : null, s, hp);
       const own = uid === this.me;
+      // audit 2026-12-20 #12: a vampire's blood drains (awake, asleep, in the sun) without a blow: its HP step is
+      // blood loss, never a "hit", unless a foe in this view swings at it within reach (an arrow has its own sound)
+      if (key === "hit" && kind === KIND.vampire && !this.blowNear(uid, x, y)) key = null;
       if (key) {
         const viaArrow = key === "hit" && this.arrowLands(uid, now); // the arrow's land sound is the hit
         if (!viaArrow) this.emit(key, x, y, now, own, uid);
@@ -242,6 +247,14 @@ export class FangSound {
       p.s = s; p.hp = hp; p.kind = kind; p.x = x; p.y = y; p.gen = g;
     }
     for (const [uid, p] of this.seen) if (p.gen !== g) { this.seen.delete(uid); this.gate.forget(uid); } // out of view
+  }
+
+  /** A unit this view holds (not `uid`) attacking within BLOW_M of (x, y): a melee blow can land there. */
+  private blowNear(uid: number, x: number, y: number): boolean {
+    for (const [i, u] of this.seen) {
+      if (i !== uid && u.s === STATE.attacking && Math.hypot(u.x - x, u.y - y) <= BLOW_M) return true;
+    }
+    return false;
   }
 
   private arrowLands(uid: number, now: number): boolean {
@@ -312,7 +325,7 @@ export class FangSound {
     if (this.t0 < 0) this.t0 = now;
     if (!this.loaded) return;
     const L = this.loops;
-    L.day ??= this.mkLoop("ff_amb_day"); L.night ??= this.mkLoop("ff_amb_night");
+    L.day ??= this.mkLoop("ff_amb_day"); L.night ??= this.mkLoop("ff_amb_night"); // day: the owner's loon pick (2026-12-20)
     const amb = volOf(LOOP_DB.amb);
     L.day?.set(amb * Math.sqrt(1 - night)); L.night?.set(amb * Math.sqrt(night)); // equal-power cross-fade
     const quiet = now - this.t0 < QUIET_S;

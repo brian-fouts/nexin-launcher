@@ -130,7 +130,7 @@ describe("Fang sound K1: only what this view holds, on the canvas", () => {
     s.rows(row(6, KIND.villager, 55, 30, STATE.attacking), T0 + 0.6);
     s.fx({ k: "bell", b: 3 }, T0 + 1, () => [50, 30], () => false);
     expect(calls).toEqual([]);
-    expect(loops.find((l) => l.clip === "ff_amb_day")!.vol).toBeCloseTo(volOf(-40), 5);
+    expect(loops.find((l) => l.clip === "ff_amb_day")!.vol).toBeCloseTo(volOf(-40), 5); // the woods by day: the owner's loon (2026-12-20)
     expect(loops.find((l) => l.clip === "ff_torch")?.vol ?? 0).toBe(0);
   });
   it("level by distance from your character (full to 8 m, -6 dB per doubling, silent past 45 m) and pan by screen x", async () => {

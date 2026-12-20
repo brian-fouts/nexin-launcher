@@ -2,7 +2,7 @@
 // hud around all of these games, and make it so the bottom of the hud has a place for upgrade and status"; "it should
 // be a pallette with every single option visible at all times"): a strip along the bottom of the screen with the
 // player's status on the left and every build/upgrade as a tile in a grid; the play area shrinks to sit above it.
-import { ROW_H, TILE_H, barLayout, coolStep, freeWidth, freeWidthGrid, gridLayout, leftWidth, narrowGrid, splitBoardW, type SplitBar, type TileGrid } from "./commandBarLogic";
+import { ROW_H, TILE_H, barLayout, coolStep, freeWidth, freeWidthGrid, gridLayout, leftWidth, narrowGrid, newsBoardFree, splitBoardW, type SplitBar, type TileGrid } from "./commandBarLogic";
 import { BOARD_GAP, BOARD_W, boardLayout } from "./hudLogic";
 
 /** `blank`: an empty recessed cell that keeps a fixed grid's shape (no hotkey, no click, no details). */
@@ -19,6 +19,9 @@ export class CommandBar {
   readonly hint = document.createElement("div");
   /** The board (hud.ts board): the panel's free cells right of the tiles. */
   readonly board = document.createElement("div");
+  /** Opt-in (Fang, art 2026-12-20 "no unused screen space"): the panel's free width right of the tiles and the board,
+   *  a recessed message column that holds the hint row (the game's priority slot), so the bottom groove goes. */
+  readonly news: HTMLDivElement | null = null;
   /** The board's room at this window width (columns x rows of BOARD_W x BOARD_ROW cells). */
   boardFit = { cols: 0, rows: 0, capacity: 0 };
   /** DOM writes per tile by update() (tests: steady state = 0, a 10 s cooldown <= 21). */
@@ -49,7 +52,7 @@ export class CommandBar {
   private readonly split: SplitBar | null;
   private leadGrid: HTMLDivElement | null = null;
 
-  constructor(private readonly canvas: HTMLCanvasElement, hud: HTMLElement, opts: { log?: boolean; grid?: TileGrid; split?: SplitBar } = {}) {
+  constructor(private readonly canvas: HTMLCanvasElement, hud: HTMLElement, opts: { log?: boolean; grid?: TileGrid; split?: SplitBar; news?: boolean } = {}) {
     this.tileGrid = opts.grid ?? null;
     this.split = opts.split && opts.grid ? opts.split : null;
     this.el.className = "cmdbar";
@@ -77,6 +80,12 @@ export class CommandBar {
       this.leadGrid.className = "cmdbar-grid cmdbar-lead";
       this.leadGrid.style.gridTemplateColumns = `repeat(${this.split.lead.cols}, var(--tile-w))`;
       this.el.append(this.leadGrid, left, this.board, this.grid, this.hint);
+    } else if (opts.news) { // status | tiles | board | the message column holding the hint (hud.css .cmdbar.news)
+      this.el.classList.add("news");
+      this.news = document.createElement("div");
+      this.news.className = "hud-news";
+      this.news.append(this.hint);
+      this.el.append(left, this.grid, this.board, this.news);
     } else this.el.append(left, this.grid, this.board, this.hint); // the hint: across the bottom (hud.css)
     hud.append(this.el);
     window.addEventListener("resize", this.onResize);
@@ -132,7 +141,8 @@ export class CommandBar {
     this.el.style.setProperty("--tile-w", `${tileW}px`);
     this.el.style.setProperty("--tile-h", `${tileH}px`);
     this.boardW = this.split ? splitBoardW(width) : 0;
-    this.boardFit = boardLayout(this.split ? this.boardW : this.tileGrid ? freeWidthGrid(width, leftW, this.tileGrid) : freeWidth(n, width, leftW), ROW_H);
+    const free = this.split ? this.boardW : this.tileGrid ? freeWidthGrid(width, leftW, this.tileGrid) : freeWidth(n, width, leftW);
+    this.boardFit = boardLayout(this.news ? newsBoardFree(free, BOARD_W, BOARD_GAP) : free, ROW_H); // Fang: room for the message column
     this.board.style.gridTemplateColumns = `repeat(${this.boardFit.cols}, var(--hud-board-w))`;
     this.showBoard();
     if (height !== this.height) {

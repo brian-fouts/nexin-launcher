@@ -268,6 +268,7 @@ export class CharacterActor {
     // with the wing tracks baked in (Of Fire and Fang S3) plays its own
     if (hasWings(body) && !bakedWings(animations)) animations = vampireWings(body, animations)
     this.object.add(body)
+    this.liftBody = body; this.liftBase = body.position.y
     this.size = H
     this.stats = { vertices, bones: bones.size }
     this.mixer = new THREE.AnimationMixer(body)
@@ -551,6 +552,28 @@ export class CharacterActor {
 
   /** Where it is headed (radians; 0 faces +z). */
   get headingNow() { return this.heading }
+
+  /** The model raised over its root this much (m; the root, and so the ground others read from it, stays put):
+   *  menagerieToeLift keeps the toes off the ground through a cross-fade that dips them. */
+  get lift() { return this.liftY }
+  setLift(y: number) {
+    if (!this.liftBody || this.pose) return // a posed body (applyPose) owns its own place
+    this.liftY = y
+    this.liftBody.position.y = this.liftBase + y
+  }
+  private liftBody: THREE.Object3D | null = null
+  private liftBase = 0
+  private liftY = 0
+
+  /** Whether a cross-fade is under way (a playing clip between no and full weight). No allocation. */
+  get blending(): boolean {
+    const m = this.mixer as unknown as { _actions: THREE.AnimationAction[]; _nActiveActions: number }
+    for (let i = 0; i < m._nActiveActions; i++) {
+      const w = weightNow(m._actions[i])
+      if (w > 1e-3 && w < 1 - 1e-3) return true
+    }
+    return false
+  }
 
   /** A move the scene plays itself, not a button (the Vampire's grab, step 6 review): not in `actions`. */
   defineMove(name: string, move: Move) { this.moves[name] = move }

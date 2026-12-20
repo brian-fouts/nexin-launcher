@@ -106,7 +106,20 @@ describe("first-match hints (HUD hint slot)", () => {
     expect(h({ v: V(4, 50) })).toContain("hunt deer (T by a herd)");
     expect(h({ v: V(50, 50, 20) })).toContain("chop wood");
     expect(h({})).toContain("build a wall");
-    expect(h({ built: { wall: 1 } })).toBe(null);
+    expect(h({ built: { wall: 1 } })).toContain("build a torch at the wall"); // first 10 minutes: the chain goes on
+  });
+  it("first 10 minutes H5-H8 after the wall, in order, a built step skipped; the ring until the dusk warning", () => {
+    const after = (built: Record<string, number>, o: object = {}) => h({ built: { wall: 1, torch: 4, ...built }, torch0: 4, ringN: 8, ...o });
+    expect(after({})).toBe("Light the night: build a torch at the wall (B, 4). Inside the light your archers see vampires");
+    expect(after({ torch: 5 })).toBe("A watchtower (B, 5) puts a soldier's bow 8 m up: 30 m range. Needs 10 stone (G at the quarry)");
+    expect(after({ torch: 5, tower: 1 })).toBe("An alarm bell (B, 6) calls everyone when a vampire is seen");
+    expect(after({ tower: 1 })).toContain("build a torch"); // H5 first even with a tower built
+    expect(after({ torch: 5, bell: 1 })).toContain("A watchtower"); // H6 before the bell's skip shows
+    expect(after({ torch: 5, tower: 1, bell: 1, gate: 1 })).toBe("Close the ring: 2 of 8 walls. Gaps let beasts in");
+    expect(after({ torch: 5, tower: 1, bell: 1, wall: 7, gate: 1 })).toBe(null); // closed
+    expect(after({ torch: 5, tower: 1, bell: 1 }, { dusk60: true })).toBe(null); // the dusk warning takes over
+    expect(after({ torch: 5, tower: 1, bell: 1 }, { ringN: undefined })).toBe(null); // ring unknown: skipped
+    expect(after({}, { day: 2 })).toBe(null); // day 1 only
   });
   it("dusk: torches; night: the bell; day 2: nothing", () => {
     expect(h({ phase: "dusk" })).toContain("torches");

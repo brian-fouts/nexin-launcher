@@ -11,6 +11,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
+import { pairOrder, pairStats } from "./fangShadowProbe";
 import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
@@ -1179,27 +1180,42 @@ export class FangScene {
     return out;
   }
 
-  /** B1/SH9 (scripts/fang-bench.mjs): the shadow pass alone, from the last frame's light: the frame rendered with and
-   *  without a shadow-map update, `n` times each (gl.finish in between, so ms include the GPU); the difference. */
-  shadowProbe(n = 20): { calls: number; triangles: number; ms: number } {
+  /** B1/SH9 (scripts/fang-bench.mjs): the shadow pass alone, from the last frame's light. Default "pairs": `n` pairs of
+   *  frames with and without a shadow-map update, alternating (fangShadowProbe.pairOrder), gl.finish around each so ms
+   *  include the GPU; ms = the median per-pair difference, with its IQR (load-proof on a busy Mac). "seq" (the old
+   *  probe): `n` with, then `n` without, mean minus mean. */
+  shadowProbe(n = 60, mode: "pairs" | "seq" = "pairs"): { calls: number; triangles: number; ms: number; iqr?: number; q1?: number; q3?: number; pairs?: number; mode: string } {
     const r = this.renderer, gl = r.getContext(), info = r.info.render;
+    const frame = (shadow: boolean) => {
+      gl.finish();
+      r.info.reset();
+      r.shadowMap.needsUpdate = shadow;
+      const t0 = performance.now();
+      r.render(this.scene, this.camera);
+      gl.finish();
+      return { ms: performance.now() - t0, calls: info.calls, tris: info.triangles };
+    };
     const run = (shadow: boolean) => {
       let calls = 0, tris = 0, ms = 0;
-      for (let i = 0; i < n; i++) {
-        gl.finish();
-        r.info.reset();
-        r.shadowMap.needsUpdate = shadow;
-        const t0 = performance.now();
-        r.render(this.scene, this.camera);
-        gl.finish();
-        ms += performance.now() - t0; calls += info.calls; tris += info.triangles;
-      }
+      for (let i = 0; i < n; i++) { const f = frame(shadow); ms += f.ms; calls += f.calls; tris += f.tris; }
       return { calls: calls / n, tris: tris / n, ms: ms / n };
     };
-    run(true); // warm
-    const a = run(true), b = run(false);
+    for (let i = 0; i < 5; i++) frame(true); // warm
+    if (mode === "seq") {
+      const a = run(true), b = run(false);
+      r.shadowMap.needsUpdate = true;
+      return { calls: Math.round(a.calls - b.calls), triangles: Math.round(a.tris - b.tris), ms: Math.round((a.ms - b.ms) * 100) / 100, mode };
+    }
+    const on: number[] = [], off: number[] = [];
+    let dCalls = 0, dTris = 0;
+    for (const shadow of pairOrder(n)) {
+      const f = frame(shadow);
+      (shadow ? on : off).push(f.ms);
+      dCalls += shadow ? f.calls : -f.calls; dTris += shadow ? f.tris : -f.tris;
+    }
     r.shadowMap.needsUpdate = true;
-    return { calls: Math.round(a.calls - b.calls), triangles: Math.round(a.tris - b.tris), ms: Math.round((a.ms - b.ms) * 100) / 100 };
+    const s = pairStats(on, off);
+    return { calls: Math.round(dCalls / n), triangles: Math.round(dTris / n), ms: s.median, iqr: s.iqr, q1: s.q1, q3: s.q3, pairs: s.pairs, mode };
   }
 
   destroy() {

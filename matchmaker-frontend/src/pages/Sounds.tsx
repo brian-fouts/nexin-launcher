@@ -3,7 +3,7 @@
 // crossorigin, no Web Audio, no fetch; nothing is requested until a play; end, a second play or leaving the page pauses
 // and clears src. A failed load says "Could not load" in that row and the stage panel, never over the page.
 import { useEffect, useRef, useState } from 'react'
-import { artRef, GAMES, groupByGame, soundFromQuery, SOUNDS, soundUrl, UNUSED_GROUP, type Sound } from './soundsLogic'
+import { artRef, GAMES, groupByGame, homeGroup, REVIEW_GROUP, soundFromQuery, SOUNDS, soundUrl, UNUSED_GROUP, type Sound } from './soundsLogic'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
@@ -17,7 +17,7 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
   // sounds and its first sound
   const [start] = useState(() => {
     const linked = soundFromQuery(window.location.search, sounds)
-    if (linked) return { sound: linked, game: linked.games[0] ?? UNUSED_GROUP }
+    if (linked) return { sound: linked, game: homeGroup(linked) }
     const g = groups.find((x) => x.sounds.length)!
     return { sound: g.sounds[0], game: g.game }
   })
@@ -86,7 +86,7 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
   const on = playing === sound.id
 
   return (
-    <div className="mng">
+    <div className="mng snd">
       <div className="mng-head">
         <h1>Sounds <a className="mng-link" href="/menagerie">Menagerie →</a></h1>
         <p>Every sound our games can make, by game. Pick one and press play.</p>
@@ -100,16 +100,17 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
               const flags = g.sounds.some((s) => s.review?.length)
               const repl = g.sounds.some((s) => s.replace)
               // a game with no sounds is a plain row, not something to open (no dead end)
+              const waiting = sounds.some((s) => s.review?.length && s.games.includes(g.game))
               if (!g.sounds.length) return (
                 <div key={g.game} className="snd-game empty" data-testid={`snd-group-${g.game}`}>
                   <div className="snd-game-row">
                     <span className="snd-game-title"><span className="snd-caret" aria-hidden /><span className="snd-game-name">{g.game}</span></span>
-                    <span className="snd-game-meta"><small className="snd-none-inline">no sounds yet</small></span>
+                    <span className="snd-game-meta"><small className="snd-none-inline">{waiting ? 'all in Needs review' : 'no sounds yet'}</small></span>
                   </div>
                 </div>
               )
               return (
-              <div key={g.game} className={'snd-game' + (isOpen ? ' open' : '')} data-testid={`snd-group-${g.game}`}>
+              <div key={g.game} className={'snd-game' + (isOpen ? ' open' : '') + (g.game === REVIEW_GROUP ? ' snd-review-group' : '')} data-testid={`snd-group-${g.game}`}>
                 {/* name first at full width; the markers + count follow on the same line where they fit, else wrap below */}
                 <button type="button" className="snd-game-row" aria-expanded={isOpen} onClick={() => (isOpen ? setOpen(null) : pick(g.sounds[0], g.game))}>
                   <span className="snd-game-title"><span className="snd-caret" aria-hidden>{isOpen ? '▾' : '▸'}</span><span className="snd-game-name">{g.game}</span></span>
@@ -123,7 +124,7 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
                 {g.sounds.map((s) => (
                   <button key={s.id} className={'mng-pick' + (s.id === sound.id ? ' on' : '')} data-sound={s.id} onClick={() => pick(s, g.game)}>
                     <span>{s.name}{s.review?.length ? <em className="mng-flag">Review</em> : null}{s.replace && <em className="mng-replace">To be replaced</em>}</span>
-                    <small>{s.usedFor}</small>
+                    <small>{g.game === REVIEW_GROUP ? `${s.games.length ? s.games.join(', ') : UNUSED_GROUP}: ${s.usedFor}` : s.usedFor}</small>
                     {failed.has(s.id) && <small className="snd-err">{NOT_LOADED}</small>}
                     <ReviewNote review={s.review} />
                   </button>

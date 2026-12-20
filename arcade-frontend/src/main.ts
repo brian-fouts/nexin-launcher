@@ -12,7 +12,7 @@ if (embedded()) postFps(); else mountFps();
 // every three.js load (textures, models and the textures inside them) of /art/ or /art-textures/ goes to its
 // art-versioned URL, so changed art is never served stale (artVersion.ts)
 DefaultLoadingManager.setURLModifier((u) => artUrl(u));
-import { isMuted, play, setMuted, unlock } from "./audio";
+import { isMuted, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import { canvasSize, watchCanvasSize, type GameClient, type GameFactory } from "./games/types";
@@ -197,7 +197,7 @@ function playPage(gi: GameInfo) {
         role: me.role, toast });
       notices.flush(client);
     }
-    if (shows === "none" && (prevPhase === "loading" || prevPhase === "starting")) play("start_drum", { vol: 0.35 });
+    // no game-start sound: the owner rejected the start drum (2026-12-20)
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
     if (shows === "ended") renderEnd(m.room);
     else if (shows === "loading") renderLoading(m.room);
@@ -256,6 +256,7 @@ function playPage(gi: GameInfo) {
     overlay.replaceChildren(el("div", { class: room.summary ? (room.summary.track_cols ? "card wide dense" : "card wide") : "card" },
       el("h1", {}, "Game over"), el("p", { style: "font-size:20px" }, room.result || ""),
       room.summary?.fell?.[me.id] ? el("p", { style: "color:#ff8787" }, room.summary.fell[me.id]) : "", // Bling: who took your Garage
+      typeof room.summary?.coach === "string" ? el("p", { class: "coach", style: "color:#f0c987" }, room.summary.coach) : "", // Of Fire and Fang: your coach line (the loser's own)
       room.summary ? summaryTable(room.summary) : "",
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
   }

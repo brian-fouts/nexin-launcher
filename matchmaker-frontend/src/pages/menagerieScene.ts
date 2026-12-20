@@ -7,11 +7,12 @@ import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { installDrop } from './fangBeastClips'
 import { PauseClock, clipKey, type PausedFrame } from './menageriePause'
 import { RELEASE_S, easeShare, towardBody, CAMERA_DIR, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, bodyFocus, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
-import { CharacterActor, holdsPose } from './menagerieCharacter'
+import { CharacterActor, holdsPose, type Move } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
-import { VictimRig, handsOf } from './menagerieVictim'
+import { VictimRig, handsOf, precompile } from './menagerieVictim'
 import { GRAB, holdsStill } from './menagerieVictimLogic'
 import { BodyMoves } from './menagerieBodyMoves'
+import { ToeLift } from './menagerieToeLift'
 import { WAGON_RIG } from '../castle/catapultWagonLogic'
 import { MARCH_LOOKS } from '../castle/marchClips'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
@@ -36,6 +37,11 @@ const CIRCLE = 9 // metres: the path the animal walks around
 const BODY = new THREE.Vector3(), MID = new THREE.Vector3()
 /** The let-go crouch straight into the drink (step 6 review): the cut's window into hide-release (s), its fade, and
  *  how long his hips take from the crouch to where the drink reaches the neck. */
+/** Round 2 of the step 6 review: the grab (the release backward) sprang from the crouch to hunched upright in 0.2 s,
+ *  the let-go's quick drop played in reverse. From the crouch (RELEASE_S.drop) back to the drag pose it now takes
+ *  GRAB_RISE_S, about the feed-rise's pace; the stand-to-crouch part plays at its own speed. */
+export const GRAB_RISE_S = 1
+export const grabMove = (len: number): Move => ({ clip: 'hide-release', copy: true, start: len, warp: [[RELEASE_S.drop, -RELEASE_S.drop / GRAB_RISE_S], [Infinity, -1]] })
 export const FEED_CUT = { at: RELEASE_S.drop + 0.05, until: 0.7, blend: 0.5, pin: 0.6 }
 /** How far ahead of his root the let-go crouch has his hands (m; per creature, sampled once). */
 const crouchHands = new WeakMap<object, { ahead: number; side: number } | null>()
@@ -186,7 +192,7 @@ export class MenagerieScene {
 
     this.victim?.dispose()
     this.victim = victim
-    if (victim) this.scene.add(victim.object)
+    if (victim) { this.scene.add(victim.object); void precompile(this.renderer, victim.object, this.camera, this.scene) }
     this.dropActor()
     this.beast = beast
     this.beastLook = 'plain'
@@ -220,7 +226,8 @@ export class MenagerieScene {
         d.cuts = [{ from: 'hide-release', to: 'feed', at: FEED_CUT.at, until: FEED_CUT.until }]
         d.onCut = (_from, to) => { this.cutInto = to; this.nextBlend = FEED_CUT.blend }
         const rel = a.clipSeconds('hide-release')
-        if (rel > 0) a.defineMove(GRAB, { clip: 'hide-release', copy: true, start: rel, warp: [[Infinity, -1]] })
+        if (rel > 0) a.defineMove(GRAB, grabMove(rel))
+        this.toeLift = new ToeLift()
       }
       this.graph = d
     }
@@ -318,6 +325,8 @@ export class MenagerieScene {
   private travel = new DragTravel()
   /** The vampire's moves to and with a lying body (the cut into the drink, the grab): menagerieBodyMoves.ts. */
   private bodyMoves = new BodyMoves()
+  /** the vampire's toes off the ground through his cross-fades (menagerieToeLift; null for others) */
+  private toeLift: ToeLift | null = null
   private nextBlend: number | undefined = undefined
   private cutInto: string | null = null
   private grabToken = 0
@@ -351,6 +360,7 @@ export class MenagerieScene {
     this.victim?.dispose()
     this.victim = v
     this.scene.add(v.object)
+    void precompile(this.renderer, v.object, this.camera, this.scene)
   }
 
   setSkimmerTeam(i: number) { this.skimmerTeam = i; this.skimmer?.setTeam(i) }
@@ -482,8 +492,8 @@ export class MenagerieScene {
     }
     if (!(await this.bodyMoves.shuffle(a, x, z, Math.atan2(fx, fz))) || token !== this.grabToken) return 'interrupted'
     g.quiet(g.g.names[g.rest], this.clock.sec())
-    const len = a.clipSeconds(GRAB)
-    this.bodyMoves.pinHands(a, { x: gx, z: gz }, RELEASE_S.drop, len - RELEASE_S.drop, 0.1)
+    // no pin on his hands: the shuffle put them over its wrists at the crouch, and from there the body follows them
+    // (round 2: pinned, the root slid under the rise and a toe skated 20 cm)
     const r = await a.play(GRAB, false, true)
     if (token !== this.grabToken || r !== 'done') return 'interrupted'
     const d = await g.request('hide-drag', this.clock.sec())
@@ -643,6 +653,7 @@ export class MenagerieScene {
       a.update(dt)
       if (drag !== null) a.object.quaternion.setFromAxisAngle(UP, drag) // exactly on the path's heading, no turn lag
       if (isCharacter(a) && this.bodyMoves.busy) this.bodyMoves.step(a, dt)
+      if (isCharacter(a) && this.toeLift) this.toeLift.step(a, dt, this.victim?.isGrabbing ?? false)
       this.beast?.update(dt)
       this.victim?.update(dt, a.object)
       this.driveRow(a, dt)

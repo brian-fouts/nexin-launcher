@@ -8,9 +8,18 @@
 import * as THREE from 'three'
 
 export const CUT_R_M = 0.75 // capsule radius (1.5 m thick)
+/** Hysteresis (live report 2026-12-20: a dot pattern stayed on screen with the hero standing still): a piece fades when
+ *  the capsule reaches it, but comes back only once a capsule CUT_HOLD_M thicker misses it, so a hero jittering a few
+ *  cm on the edge can't restart the 0.25 s fade forever (the dither shows only while a fade runs). */
+export const CUT_HOLD_M = 0.4
+/** The capsule radius for a piece that is `hidden` (held) or solid. */
+export const holdR = (hidden: boolean) => (hidden ? CUT_R_M + CUT_HOLD_M : CUT_R_M)
 export const CUT_TOP_M = 2.4 // feet to 0.5 m above the head (heroes and vampires stand about 1.9 m)
 export const TREE_KEEP_M = 2.2 // a cut tree keeps what is below this (its trunk)
 export const PROP_MIN_M = 2 // props shorter than this never hide the hero and never fade
+/** Boulders, rock piles and outcrops join the cut at any height (art 17 step B: the vampire resting under a boulder):
+ *  the capsule's own height test decides whether a low one is in the way. */
+export const ROCK_MIN_M = 0
 export const CUT_FADE_S = 0.25
 /** The fade's top: the cut holds 0 (solid) .. CUT_MAX (gone: every pixel discarded). An unbound `aCut` reads 0: solid. */
 export const CUT_MAX = 1
@@ -81,6 +90,9 @@ export function cutawayMaterial<T extends THREE.Material>(m: T, tree?: { tex: TH
   m.userData.fangCut = true
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
   const texU = tree ? { value: tree.tex } : null
+  // `userData.fangCutKeep` (a plain mesh, cave roofs art 16): what is below this height over the mesh's origin stays,
+  // like a tree's trunk (the root hollow keeps its root stubs and trunk base)
+  const keepM: number | null = !tree && typeof m.userData.fangCutKeep === 'number' ? m.userData.fangCutKeep : null
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
     if (texU) shader.uniforms.fangCutTex = texU
@@ -90,14 +102,14 @@ export function cutawayMaterial<T extends THREE.Material>(m: T, tree?: { tex: TH
     const read = texU ? 'texelFetch(fangCutTex, ivec2(int(aPiece + 0.5), int(aTreeRow + 0.5)), 0).r' : 'aCut'
     shader.vertexShader = head + 'varying float vFangCut;\nvarying float vFangCutY;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
   vFangCut = ${read};
-#ifdef USE_INSTANCING
+${keepM !== null ? '  vFangCutY = (modelMatrix * vec4(transformed, 1.0)).y - modelMatrix[3].y;' : `#ifdef USE_INSTANCING
   vFangCutY = (instanceMatrix * vec4(transformed, 1.0)).y - instanceMatrix[3].y;
 #else
   vFangCutY = 1000.0;
-#endif`)
+#endif`}`)
     shader.fragmentShader = 'varying float vFangCut;\nvarying float vFangCutY;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   {
-    float fangKeep = 1.0 - vFangCut * step(${TREE_KEEP_M.toFixed(2)}, vFangCutY);
+    float fangKeep = 1.0 - vFangCut * step(${(keepM ?? TREE_KEEP_M).toFixed(2)}, vFangCutY);
     if (fangKeep < 0.004) discard;
     if (fangKeep < 0.996) {
       const float fangBayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
@@ -106,7 +118,7 @@ export function cutawayMaterial<T extends THREE.Material>(m: T, tree?: { tex: TH
     }
   }`)
   }
-  m.customProgramCacheKey = () => key() + (texU ? '|fang-cut-tree' : '|fang-cut')
+  m.customProgramCacheKey = () => key() + (texU ? '|fang-cut-tree' : keepM !== null ? `|fang-cut-keep${keepM}` : '|fang-cut')
   return m
 }
 
@@ -124,20 +136,20 @@ const CUT_MOVE_M = 0.75 // the hero moved this far: retest at once (not at the 2
  *  of a merged geometry with its own cylinder. `update(cam, focus)` runs every frame: the capsule is retested every
  *  200 ms or 0.75 m, the fades step every frame. */
 export class PropCut {
-  private objs: { c: Cyl; spans: Span[] }[] = []
-  private fades = new Fades()
+  protected objs: { c: Cyl; spans: Span[] }[] = []
+  protected fades = new Fades()
   private next = 0
   private last = 0
   private lastFocus = new THREE.Vector3(Infinity, 0, 0)
   get count() { return this.objs.length }
   /** How many props are faded (or fading) out right now. */
   get cut() { let n = 0; for (let i = 0; i < this.objs.length; i++) if (this.fades.hidden(i)) n++; return n }
-  add(c: Cyl, spans: Span[]) { if (c.y1 - c.y0 > PROP_MIN_M && spans.length) { this.objs.push({ c, spans }); this.fades.add() } }
+  add(c: Cyl, spans: Span[], min = PROP_MIN_M) { if (c.y1 - c.y0 > min && spans.length) { this.objs.push({ c, spans }); this.fades.add() } }
   /** Registers the parts of `list` (merged into `merged`, in that order) that have a cylinder. */
-  addMerged(list: THREE.BufferGeometry[], merged: THREE.BufferGeometry, cyls: (Cyl | null)[]) {
+  addMerged(list: THREE.BufferGeometry[], merged: THREE.BufferGeometry, cyls: (Cyl | null)[], min = PROP_MIN_M) {
     const a = cutAttribute(merged)
     let at = 0
-    list.forEach((g, i) => { const n = g.attributes.position.count, c = cyls[i]; if (c) this.add(c, [{ a, start: at, count: n }]); at += n })
+    list.forEach((g, i) => { const n = g.attributes.position.count, c = cyls[i]; if (c) this.add(c, [{ a, start: at, count: n }], min); at += n })
   }
   update(cam: P | null, focus: THREE.Vector3 | null, now = performance.now()) {
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0
@@ -146,7 +158,7 @@ export class PropCut {
     if (moved || now >= this.next) {
       this.next = now + 200
       if (focus) this.lastFocus.copy(focus)
-      this.objs.forEach((o, i) => this.fades.aim(i, !!(cam && focus) && capsuleHits(o.c, focus!, cam!)))
+      this.aimAll(cam, focus)
     }
     const touched = new Set<THREE.BufferAttribute>()
     this.fades.step(dt, (i, v) => {
@@ -157,6 +169,91 @@ export class PropCut {
       }
     })
     touched.forEach((a) => { a.needsUpdate = true })
+  }
+  protected aimAll(cam: P | null, focus: THREE.Vector3 | null) {
+    this.objs.forEach((o, i) => this.fades.aim(i, !!(cam && focus) && capsuleHits(o.c, focus!, cam!, holdR(this.fades.hidden(i)))))
+  }
+}
+
+/** Cave roofs (feedback 6517f251): a nest's roof and overhang pieces fade whole, together, like a tall prop, but only
+ *  while your hero is in or under that nest (its gate: the plan squares of its overhang cells, grown by ROOF_PAD_M)
+ *  and the capsule reaches one of its cells. The roof is tested as cells (ROOF_CELL_M squares of its surface, each a
+ *  cylinder), so a long trunk or a wide shelf is not one fat cylinder. Same fade as the props:
+ *  0.25 s dithered, fully gone at rest. The pieces may cast: the shadow pass draws with its own depth material, which
+ *  never runs the cut, so the shade on the ground is unchanged. */
+export const ROOF_CELL_M = 2
+export const ROOF_PAD_M = 1.5 // the gate reaches this far past an overhang cell (the hero at the lip is under it)
+export const OVERHANG_M = 1.5 // a cell whose underside is this far above the nest's ground is overhead (gates)
+export const LIFT_PAD_M = 1.5 // the lift's disc reaches this far past the roof (its soft edge falls outside the walls)
+/** How much of the sun's / moon's shadow is lifted inside a cut nest (art 16: the floor and your hero read). */
+export const LIFT_K = 0.8
+export type RoofPiece = { cells: Cyl[]; spans: Span[] }
+type Gate = { x0: number; z0: number; x1: number; z1: number }
+
+/** The cells of the triangles within vertices [start, start + count) of `g` (indexed or not), through `m` (the mesh's
+ *  world matrix): one cylinder per ROOF_CELL_M plan square the surface passes through, spanning its heights there.
+ *  Each triangle is sampled on a grid finer than half a cell, so a big flat face (a box side 7.6 m long has only its
+ *  corners for vertices) still covers every cell it crosses. */
+export function roofCells(g: THREE.BufferGeometry, start: number, count: number, m: THREE.Matrix4, cell = ROOF_CELL_M): Cyl[] {
+  const pos = g.attributes.position as THREE.BufferAttribute, idx = g.index
+  const boxes = new Map<string, THREE.Box3>()
+  const put = (v: THREE.Vector3) => {
+    const k = `${Math.floor(v.x / cell)},${Math.floor(v.z / cell)}`
+    let b = boxes.get(k)
+    if (!b) boxes.set(k, (b = new THREE.Box3()))
+    b.expandByPoint(v)
+  }
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), v = new THREE.Vector3()
+  const n = idx ? idx.count : pos.count, end = start + count
+  for (let t = 0; t + 2 < n; t += 3) {
+    const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2
+    if (i0 < start || i0 >= end || i1 < start || i1 >= end || i2 < start || i2 >= end) continue
+    a.fromBufferAttribute(pos, i0).applyMatrix4(m); b.fromBufferAttribute(pos, i1).applyMatrix4(m); c.fromBufferAttribute(pos, i2).applyMatrix4(m)
+    const steps = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (cell / 2)))
+    for (let u = 0; u <= steps; u++) for (let w = 0; w <= steps - u; w++) {
+      const s1 = u / steps, s2 = w / steps
+      put(v.copy(a).multiplyScalar(1 - s1 - s2).addScaledVector(b, s1).addScaledVector(c, s2))
+    }
+  }
+  return [...boxes.values()].map((bx) => ({ x: (bx.min.x + bx.max.x) / 2, z: (bx.min.z + bx.max.z) / 2, r: Math.hypot(bx.max.x - bx.min.x, bx.max.z - bx.min.z) / 2, y0: bx.min.y, y1: bx.max.y }))
+}
+
+export class RoofCut extends PropCut {
+  private cells: Cyl[][] = []
+  private gates: Gate[][] = []
+  private disc: { x: number; z: number; r: number }[] = []
+  /** One nest model's roof pieces, faded together as one (a shelf gone with its inner shell's sides still standing
+   *  would leave dark blades); `ground` its ground height (scene y). */
+  addNest(pieces: RoofPiece[], ground: number) {
+    const cells = pieces.flatMap((p) => p.cells), spans = pieces.flatMap((p) => p.spans)
+    if (!cells.length || !spans.length) return
+    const gates: Gate[] = []
+    for (const c of cells) if (c.y0 - ground >= OVERHANG_M) { const r = c.r + ROOF_PAD_M; gates.push({ x0: c.x - r, z0: c.z - r, x1: c.x + r, z1: c.z + r }) }
+    this.objs.push({ c: cells[0], spans })
+    this.cells.push(cells)
+    this.gates.push(gates)
+    const over = cells.filter((c) => c.y0 - ground >= OVERHANG_M), use = over.length ? over : cells
+    const x = use.reduce((a, c) => a + c.x, 0) / use.length, z = use.reduce((a, c) => a + c.z, 0) / use.length
+    this.disc.push({ x, z, r: Math.max(...use.map((c) => Math.hypot(c.x - x, c.z - z) + c.r)) + LIFT_PAD_M })
+    this.fades.add()
+  }
+  /** The lift (art 16) for the nest whose roof is most cut: its centre and radius (scene) and how far its roof is cut
+   *  (0..1, so the lift fades in and out with the roof: no pop); null when no roof is cut. */
+  lift(): { x: number; z: number; r: number; v: number } | null {
+    let best = -1, v = 0
+    for (let i = 0; i < this.objs.length; i++) if (this.fades.cut[i] > v) { v = this.fades.cut[i]; best = i }
+    return best < 0 ? null : { ...this.disc[best], v: v / CUT_MAX }
+  }
+  get nestCount() { return this.objs.length }
+  /** Your hero is in or under the nest `n` (scene x, z). */
+  under(n: number, x: number, z: number, grow = 0) { return this.gates[n].some((g) => x >= g.x0 - grow && x <= g.x1 + grow && z >= g.z0 - grow && z <= g.z1 + grow) }
+  protected aimAll(cam: P | null, focus: THREE.Vector3 | null) {
+    for (let i = 0; i < this.objs.length; i++) {
+      const held = this.fades.hidden(i) // hysteresis on the gate too (CUT_HOLD_M)
+      const on = !!(cam && focus) && this.under(i, focus!.x, focus!.z, held ? CUT_HOLD_M : 0)
+      const r = holdR(held)
+      this.fades.aim(i, on && this.cells[i].some((c) => capsuleHits(c, focus!, cam!, r)))
+    }
   }
 }
 

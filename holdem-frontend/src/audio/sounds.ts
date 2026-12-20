@@ -7,8 +7,9 @@ export const TEASE_ICONS: Record<string, string> = {
   musicbox: "🎶", oogah: "🚗",
 };
 export const EMOTE_ICONS: Record<string, string> = {
-  cheer: "🙌", clap: "👏", trombone: "📉", laugh: "😂", gasp: "😱", boing: "🤪", rimshot: "🥁", kiss: "😘",
-  burp: "🤢", fart: "💨", moneyrain: "💸", gg: "🔔",
+  cheer: "🙌", clap: "👏", trombone: "📉", laugh: "😂", boing: "🤪", kiss: "😘",
+  burp: "🤢", fart: "💨", gg: "🔔",
+  // owner 2026-12-20: rimshot and moneyrain rejected; with no icon here their tiles are gone and they play nothing
 };
 
 /** The table sounds for a batch of game events. */
@@ -43,7 +44,12 @@ export function setMuted(m: boolean) {
   if (m) for (const a of playing) a.pause();
 }
 
+/** Owner 2026-12-20: "i categorically reject everything for holdem". Every Hold'em sound is to be replaced, so the
+ *  table plays nothing until new recordings are picked and OK'd. Set back to true with the new set. */
+export const SOUNDS_ON = false;
+
 export function play(name: string, opts: { reaction?: boolean; volume?: number } = {}) {
+  if (!SOUNDS_ON) return;
   if (muted || typeof Audio === "undefined") return;
   if (opts.reaction && playing.size >= MAX_REACTIONS) return;
   const a = new Audio(`/sfx/${name}.mp3`);

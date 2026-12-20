@@ -1,0 +1,65 @@
+// Of Fire and Fang, the bottom panel's hint slot by priority (first 10 minutes audit #4; game-designer brief
+// "First 10 minutes brief: vampire start and teaching", hint-slot priority). One line shows at a time, in the HUD's
+// hint slot only (never over the play view). Highest first:
+//   command   : a command waiting for its target click (G / T / E / Y / K), a piece being placed, a drag in hand:
+//               nothing ever hides it (game-designer review 2026-12-20)
+//   answer    : the reply to what you just did (a refusal, an order given: "Gathering wood"), held briefly
+//   danger    : a death or a danger line (a villager taken, missing, the bell, a raid), held 5 s
+//   dusk      : the dusk warning (followers outside the light; steps 2-8 add the timed one)
+//   tip       : the goal tip (first-match teaching chain)
+//   knowledge : what you learned (a villager saw a creature), shown once per thing, then it ages out
+// Timed lines are posted; standing lines (the waiting command, the tip) are passed each frame. Pure and DOM-free.
+import type { HintLook } from "./hud";
+
+export const HINT_TIERS = ["command", "answer", "danger", "dusk", "tip", "knowledge"] as const;
+export type HintTier = (typeof HINT_TIERS)[number];
+
+/** How long a posted line holds the slot (ms) unless a higher tier takes it. */
+export const HOLD_MS: Record<HintTier, number> = { answer: 4000, command: 4000, danger: 5000, dusk: 8000, tip: 8000, knowledge: 8000 };
+/** A knowledge line with the same key is not posted again within this (ms): it shows once, then ages (audit #4). */
+export const REPOST_MS = 30000;
+
+export interface SlotLine { tier: HintTier; text: string; look: HintLook | null }
+interface Posted extends SlotLine { at: number; until: number }
+
+export class HintSlot {
+  private posted = new Map<HintTier, Posted>();
+  private keys = new Map<string, number>();
+
+  /** Posts a timed line on its tier (replacing that tier's line). `key`: a knowledge line's identity (no repost
+   *  within REPOST_MS). Returns whether it was posted. */
+  post(tier: HintTier, text: string, now: number, look: HintLook | null = null, hold = HOLD_MS[tier], key?: string): boolean {
+    if (key !== undefined) {
+      const last = this.keys.get(key);
+      if (last !== undefined && now - last < REPOST_MS) return false;
+      this.keys.set(key, now);
+      if (this.keys.size > 200) for (const [k, t] of this.keys) if (now - t >= REPOST_MS) this.keys.delete(k);
+    }
+    this.posted.set(tier, { tier, text, look, at: now, until: now + hold });
+    return true;
+  }
+
+  /** Drops a tier's posted line (e.g. a reply made stale by a new command). */
+  clear(tier: HintTier) { this.posted.delete(tier); }
+
+  /** The line to show now: the highest tier holding a live posted line or a standing line (`standing`, this frame's
+   *  waiting command / tip / ...). A standing line beats a posted one on the same tier. */
+  pick(now: number, standing: Partial<Record<HintTier, string | null | undefined>> = {}): SlotLine | null {
+    for (const tier of HINT_TIERS) {
+      const s = standing[tier];
+      if (s) return { tier, text: s, look: null };
+      const p = this.posted.get(tier);
+      if (p) {
+        if (now < p.until) return { tier, text: p.text, look: p.look };
+        this.posted.delete(tier);
+      }
+    }
+    return null;
+  }
+
+  /** The posted line of a tier, if still live (tests, the bell's calm tint). */
+  line(tier: HintTier, now: number): (SlotLine & { at: number }) | null {
+    const p = this.posted.get(tier);
+    return p && now < p.until ? p : null;
+  }
+}

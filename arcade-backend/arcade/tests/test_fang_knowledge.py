@@ -771,3 +771,77 @@ def test_the_wing_stage_is_seen_only_when_the_vampire_is_seen():  # N15 W4: the 
     ticks(g, 8)
     rows = g.view("h0")["u"]
     assert {rows[i]: rows[i + 1] for i in range(0, len(rows), ROW)}[vamp.uid] == fang.VAMPIRE
+
+
+# ------------------------------------------------------------------- audit 2026-12-20 #1: night deaths are told
+def _taken(g, n=1):
+    out = []
+    for _ in range(n):
+        out += [e for e in g.fx if e.get("k") == "taken"]
+        g.fx = []
+        g.step(1 / g.TICK)
+    return out + [e for e in g.fx if e.get("k") == "taken"]
+
+
+def test_a_seen_death_tells_every_human_player_its_name_and_place():
+    g = game(humans=2, settings={"speed": "fast"})
+    night(g)
+    w = villagers(g, fang.VILLAGER)[0]
+    other = villagers(g, fang.VILLAGER)[1]
+    put(other, w.x + 2, w.y)  # a townsperson sees it fall: the village knows (dead_known)
+    put(unit(g, "h1"), *far(g, w.x, w.y))
+    g.fx = []
+    g.kill(w.uid, by=unit(g, "v0").uid)
+    got = [e for e in g.fx if e.get("k") == "taken"]
+    assert sorted(e["to"] for e in got) == ["h0", "h1"]
+    assert got[0] == {"k": "taken", "to": got[0]["to"], "n": g.name_of(w.uid), "at": g.place_name(w.x, w.y)}
+    assert "x" not in got[0] and "y" not in got[0]  # a place word only (K2)
+    g.fx = []
+    assert _taken(g, 4) == []  # once
+
+
+def test_an_unseen_death_is_heard_only_by_a_hero_in_earshot_and_never_also_told_missing():
+    g = game(humans=2, settings={"speed": "fast"})
+    night(g)
+    quiet(g)
+    hero, deaf = unit(g, "h0"), unit(g, "h1")
+    w = villagers(g, fang.VILLAGER)[0]
+    x, y = _away(g)
+    put(w, x, y)
+    put(hero, *next(p for p in ((x + dx, y + dy) for dx in range(-26, 27, 2) for dy in range(-26, 27, 2))
+                    if 2 * perception.REPORT_R < math.hypot(p[0] - x, p[1] - y) <= perception.SCREAM_R - 2
+                    and g._free(*p, fang.HUMANS)))
+    assert perception.REPORT_R < math.hypot(hero.x - x, hero.y - y) <= perception.SCREAM_R
+    put(deaf, *far(g, x, y))
+    g.fx = []
+    g.kill(w.uid, by=unit(g, "v0").uid)
+    assert w.uid not in g.dead_known
+    got = [e for e in g.fx if e.get("k") == "taken"]
+    assert [e["to"] for e in got] == ["h0"] and got[0]["at"] == g.place_name(x, y)
+    assert g.death_known_to("h0", w.uid) and not g.death_known_to("h1", w.uid)
+    # the notice still forms; h0, who heard the scream, gets no "missing" line for it
+    msgs = []
+    for _ in range(int((perception.NOTICE_S * g._f() + 2) * g.TICK)):
+        if w.uid in g.units:
+            put(w, x, y)
+        g.fx = []
+        g.step(1 / g.TICK)
+        msgs += [e for e in g.fx if e.get("k") == "missing" and e.get("to") == "h0"]
+    assert msgs == []
+
+
+def test_a_body_found_later_tells_the_players_who_had_not_heard():
+    g = game(settings={"speed": "fast"})
+    night(g)
+    quiet(g)
+    w = villagers(g, fang.VILLAGER)[0]
+    x, y = _away(g)
+    put(w, x, y)
+    put(unit(g, "h0"), *far(g, x, y))
+    g.fx = []
+    g.kill(w.uid, by=unit(g, "v0").uid)
+    assert [e for e in g.fx if e.get("k") == "taken"] == []
+    finder = villagers(g, fang.VILLAGER)[1]
+    put(finder, x + 2, y)
+    got = _taken(g, 8)
+    assert got == [{"k": "taken", "to": "h0", "n": g.name_of(w.uid), "at": g.place_name(x, y), "f": 1}]

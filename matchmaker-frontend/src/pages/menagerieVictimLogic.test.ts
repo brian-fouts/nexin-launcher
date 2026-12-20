@@ -370,7 +370,7 @@ describe('F6 A3: the dragged body at the hand anchor', () => {
       expect(dragged(v).visible, k).toBe(true)
       v.update(0.1, actor)
       expect(v.gripGap(actor), k).toBe(Infinity)
-      expect(dragged(v).visible, k).toBe(true) // step 6 review: cross-faded into the lying body over SWAP_S
+      expect(dragged(v).visible, k).toBe(false) // no skeleton to fit (a stick figure): swapped at once, never see-through
       v.update(SWAP_S, actor)
       expect(dragged(v).visible, k).toBe(false)
       v.end(b)

@@ -1724,6 +1724,39 @@ sample, art.lock's pinned art, queue empty. Mac load at the start of each run in
   page was starved. So this may be load, not the scene. A re-run of both, twice, at load < 4 was queued, but load rose
   to 140 (other sessions' VMs) and it was stopped. **Open:** re-run burn4 and WC3 on a quiet Mac before calling SH9 held.
 - Shots: scratchpad `s11/t8/` (`night0.png`, `night1.png`, `day.png`, `burn4.png`, `wc3.png`, JSON next to each).
+- **Burn4 re-run (coordinator, 2026-12-20): not run.** The wings are shelved, so WC3 is dropped. Burn4 (4 burning
+  vampires, possible at the first dawn) waited for load < 4 and an empty Docker queue, checked every 10 min from
+  00:38 to 02:39. Load never went below 23 (peak 174), and 11-22 jobs were queued. **Still open:** two quiet burn4 runs.
+- Why the 4.16 ms is likely load, not the burn effect (code read, not measured quiet):
+  - The burn smoke and embers are one pooled `THREE.Points` with `castShadow` off, so they draw nothing in the shadow map.
+  - Burn4's shadow pass is smaller than the plain day scene's: 18 calls / 84k tris against 20 / 91k at 0.71 ms.
+  - `FangScene.shadowProbe` times 30 frames with the shadow map, then 30 without, and subtracts. Load on the Mac
+    during the first batch counts as shadow cost.
+  - If a quiet run still shows > 2.5 ms, look first at the burning vampires' skinned bodies in the shadow pass
+    (4 more casters on screen than in the plain cases), not the particles.
+  - A possible probe fix (cto's call): alternate with/without frames and take medians, so a load spike can't land
+    on one side only.
+- **Paired probe (coordinator, 2026-12-20).** `FangScene.shadowProbe` now alternates frames with and without the shadow
+  map, in pairs AB, BA, AB, ... (60 pairs), and reports the median per-pair difference with its IQR. A load spike now hits
+  both frames of a pair. `fang-bench.mjs --probe seq` keeps the old probe (`--pairs n` sets the count). Tests:
+  `fangShadowProbe.test.ts`.
+  - Results on origin/main 84d3e80a, day, 4x throttle, Mac load 71-108:
+
+    | Case | calls / tris | shadow calls / tris | shadow ms median (q1-q3) |
+    |---|---|---|---|
+    | day, run 1 | 111 / 440k | 60 / 140k | 7.35 (6.17-8.57) |
+    | day, run 2 | 111 / 441k | 60 / 140k | 7.10 (6.50-8.45) |
+    | burn4, run 1 | 87 / 383k | 58 / 134k | 5.15 (3.28-6.13) |
+    | burn4, run 2 | 81 / 370k | 58 / 134k | 7.30 (6.07-8.10) |
+  - Burn4 sits inside the day scene's spread, and its shadow pass is smaller than the day's (58 / 134k against 60 / 140k).
+    So the 4 burning bodies add no shadow cost (their particles cast none). Both are over 2.5 ms because at load ~90 the
+    Mac runs everything several times slower. Pairing cancels spikes, not a steady slowdown (day measured 0.71 ms at
+    load 9). **Burn: not the cause.** SH9 ms can only be called on a quieter Mac or the Pi.
+  - **New, not burn:** since cdcde3fb the scene itself grew. Day went from 63 calls / 290k tris to 111 / 440k, and the
+    shadow pass from 20 / 91k to 60 / 140k. Frame tris are over the 400k art budget (R, item 8), and shadow calls are at
+    the SH9 cap of 60. The commits after cdcde3fb that touch the scene: the step 6 scenery kit (87def2b3), the canopy cut
+    (25fde766) and the cave roofs (7fd75620, 5afa0f69). For the CTO and the scenery owner.
+  - Shots and JSON: scratchpad `s11/t8/p_day1`, `p_day2`, `p_burn1`, `p_burn2`.
 
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
@@ -5243,6 +5276,32 @@ artist re-key of both LODs; idle/walk/run untouched, so `fang-vampire-s3` is unc
 - `get-up` 2.73 -> 3.64 s: slowed only where it was fast (head <= 6 cm a frame, was 11-12.5).
 - Gates (art-pose.mjs): `handOpen`, `loopSeam` (incl. a stall at the join), `footSlide` (reads `DRAG_SPEED`).
 
+**Built (step 5 fix round 1, artist, 2026-12-19; fixes the step 6 review).**
+- `feed`: a deep bow, not an upright kneel. Back straight and pitched down from the low back, hips 36 cm forward,
+  head bone 0.64 m ahead of the root at 0.30 m (was 0.40 / 0.75), snout on the victim's neck in the Menagerie
+  (snout tip 3 cm past and 5 cm over the neck bone), hands on its shoulders. Pulls: back and shoulders lift
+  4-5 cm and the hips rock 3 cm, while the neck keeps the head latched (it tugs about 4 cm).
+- `feed-kneel` 0.7 -> 1.1 s: the old kneel, then on down into the bow. `feed-rise` length kept (1.05 s): the bow
+  eases out over its first 0.8 s. The legs are re-solved in both, so the toes stay above the ground (were down to -15 cm).
+  `fangRiseBake.json` now bakes the true hips height (-translation z). The old bake read local y, which this rig
+  turns into forward.
+- `attack`: both feet stay on idle's stance the whole rake (they were up to 37.5 cm away from it).
+- `hide-drag`: each foot is planted flat while down. Before and after that, the toe stays planted while the heel lifts. Toe skid 24.8 -> 0.1 cm.
+- `hide-release`: toes kept at least 1.2 cm up (were -6.3 cm at the let-go). First frame = hide-drag's first frame,
+  last frame = idle's (the re-grab plays it backward).
+
+**Built (step 5 fix round 2, artist, 2026-12-19).**
+- `feed`: two slow, deep pulls a loop (0.7 s and 0.55 s up). The back humps up, shoulders lift 12.7 cm (was 4.8)
+  and the hips rock 6 cm forward, while the head stays latched (low back and hips re-solved: head moves 2.5 cm, the
+  mouth stays on the neck). Knees and hands stay planted; the seam and the kneel / rise joins are exact.
+- Let-go toes under the ground in the Menagerie: the dip comes from the scene's drag -> release cross-fade, not the
+  clip (every clip frame has toes >= 1.2 cm). A linear 0.15 s fade from some drag phases dips to -5.3 cm. Lifting
+  the release foot enough to cover it would need 15-26 cm, which the backward re-grab would show, so this goes to
+  the code (root lift during that fade).
+- `hide-release` feet (for the re-grab, which plays it backward with the root still): on the ground a toe no longer
+  moves (pinned where each contact ends); the travel happens in the air before it, with a small lift arc. Ground
+  travel went from 27 cm (left) and 10 cm (right) to <= 1.7 cm, measured live. Start = hide-drag frame 0, end = idle.
+
 ### 12.3 Step 7 (artist, `fangBeastClips.ts` both copies): bear wrists when reared
 
 - Reared (`standup` and its held pose): the forepaws **hang from bent wrists**.
@@ -5950,3 +6009,106 @@ New wishes for a later step, not part of this pass:
   Rough, rounded edges would be better.
 - From outside, the Deep Wood den reads only as a dark arc on dark ground. At the game camera it needs a visible root
   mound or trunk.
+
+## 19. Ruling: cave polish (section 18 wishes; work/fang-cave-polish 3b3c467b, 2026-12-20): FAIL on the Deep Wood mound, fix by the game-dev
+
+Filmed locally from the game camera at today's 22.7 m: the hero walking into and out of the Hollow and the Deep Wood
+root hollow, turning inside the root hollow, and the own vampire walking into the Hollow, day and night. The 18 m
+camera is on another branch and wasn't filmed. Re-check both nests at 18 m when it lands.
+
+- Hollow floor: PASS. It follows the ground and reads as natural stone: light and dark patches, a ragged edge
+  fading into the dirt at the mouth. No straight or stepped edges are left. The hero and vampire read on it, day and
+  night.
+- Deep Wood mound: FAIL.
+  - Inside (roof cut away), the horseshoe is a smooth, pale beige band with an even top. It reads as a concrete
+    kerb or sandbags, not earth.
+  - It is much lighter than the forest floor around it, the brightest thing on screen at night.
+  - Outside (roof on), the den is still only a faint grey arch; the mound doesn't show past the roof.
+- Fix:
+  1. Use the forest-floor earth tone, at most about 15% lighter than the ground around it, never beige.
+  2. Make the top lumpy and uneven, with a few roots crossing the mound and some leaf litter. Roughness 0.9, dry.
+  3. Let the mound's outer flank show beyond the roof edge from the game camera, so that from outside the den reads
+     as a raised earth bank with a dark mouth.
+  4. Keep it open at the mouth and keep the floor lift as it is.
+- Done means: from the game camera, outside and inside, day and night, the Deep Wood den reads as an earth bank
+  among roots. Not a kerb, not a ring, and not the brightest thing in view.
+
+## 20. Ruling: Deep Wood mound round 2 (section 19; work/fang-cave-polish e0d75061, 2026-12-20): FAIL, one small fix by the game-dev
+
+Filmed locally from the game camera (22.7 m): the hero walking into and out of the Deep Wood root hollow, day and night.
+
+- Inside (roof cut away): PASS. The bank reads as forest earth with leaf litter. It has a lumpy crest, roots cross
+  it and it is open at the mouth. The kerb look is gone and it is not the brightest thing in view.
+- Outside (roof on), day: FAIL, and the dev's own caveat is right. In tree shade the den still reads as a dark arch
+  on dark ground. The outer flank is there but has no form: same tone as the floor, and no edge catches light.
+- Outside, night: fine. Everything is dark at night, and the den needn't read better than the ground around it.
+- Fix: yes, a lighter crest.
+  - Lift only the top of the crest and the upper outer flank, about 20-25% over the flank, with a drier, warmer
+    leaf-litter tint (ochre-brown, not beige or grey). Light should seem to catch the ridge.
+  - The lower flank stays at the floor tone, so the bank shades from dark at the foot to lighter at the ridge. That
+    gradient is what makes it read as raised.
+  - Keep no shadow, no new draw call, and the inside unchanged.
+  - The crest must stay darker than the lit forest floor patches and the birch trunks.
+- Done means: from the game camera on a day walk-in, before the roof cuts, a player sees a raised earth ridge
+  wrapping a dark mouth, not just a dark arch. Re-check at 18 m when that camera lands.
+
+## 21. Early look: hero crimson cloak (section 17 step C, 2026-12-20; not the formal review)
+
+From the artist's stills in art-work/fang/hero/C/rv/: game-camera walk at 8 headings, plus idle, attack, die, run and
+walk from the side. This is an early look before the cloak goes onto the vampire-bite hero. The formal verdict comes
+after re-staging, in motion, in the Menagerie and in the game.
+
+What works:
+- From the side and from behind (headings 90-270), the crimson is the strongest colour on screen and reads as the
+  hero's. Nothing else on him competes.
+- The hat is kept, with no helmet, so he can't read as a soldier.
+- In the run the hem trails and flares behind him: the right idea.
+- The colour is a deep dyed red, not a saturated plastic one.
+
+Fixes (plain):
+- **From the front the crimson nearly vanishes.** At headings 0 and 315 (walking toward the camera) only two thin red
+  lapel strips show; the brown coat dominates. The camera sees the shoulders at every heading. Give the cloak a
+  shoulder cape or mantle that wraps over the tops of both shoulders and upper arms, so crimson shows from above
+  whichever way he faces.
+- **It reads as a board, not cloth.** From behind it is a flat rectangle: a straight top edge across square
+  shoulders, an even thickness, square bottom corners. Round it over the shoulders, let it narrow at the neck and
+  widen to the hem, add 3-4 long vertical folds, and make the hem uneven and slightly frayed (worn wool).
+- **No secondary motion in walk, idle and attack.**
+  - In the walk the back panel hangs almost still and doesn't swing with the steps.
+  - In idle every frame is identical: no breathing sway at all.
+  - In the attack the cloak turns with the torso like a rigid shell; the hem should lag the swing and settle after
+    it.
+  - Fix: let the cape bones follow through with a delay of about 0.1-0.15 s, and add a small hem swing on each step
+    (side to side, a few cm) and a slow sway in idle. A still cloak under a moving body is a FAIL at the formal
+    review, not polish.
+- **Clipping.** 7 cm at the collar in the death is too much: at the game camera, the collar is the part you see when
+  he lies on his back. Get it under 2 cm there.
+  - The arm clearance was judged by eye only; measure it, as you measured the other clipping. The attack swing
+    (both arms up, axe overhead) and the run are where arms cross the cloak's edges.
+  - Nothing of the body may show through the cloak at the game camera in any clip.
+- **Death:** the cloak lies flat under him, which is right. Keep it from folding through the legs as he lands (see
+  the side view, at 1.97-2.63 s).
+
+For the formal review I will film him myself from the game camera at all headings: idle, walk, run, attack, hit and
+die. I'll check the crimson from above at every heading, the follow-through in every clip and no visible clipping.
+
+## 22. Ruling: Deep Wood mound round 3 (section 20; work/fang-cave-polish a91ee00d, 2026-12-20): PASS with one fix, merge after it
+
+Judged from the dev's day and night walk-ins and stills (final-pair, diag3).
+
+- Inside: PASS, unchanged from round 2. It is an earth bank with leaf litter and roots.
+- Outside, night: PASS.
+- Outside, day: still faint. The cause isn't the colour. The bank's ends sit in the deepest canopy shade, partly
+  behind a trunk and under the roof plate's overhang, so a +25% lift of near-black is still near-black. Raising the
+  cap further would only make the ridge look painted.
+- The fix, applied without another review round:
+  - Put **one dappled sun fleck** on the ridge: a soft-edged patch of direct sunlight about 1-1.5 m across, on the
+    bank's west end beside the mouth.
+  - Use the same colour and strength as the sun patches already on the forest floor around it (the canopy gap story
+    the rest of the wood tells), not brighter.
+  - Day only. It moves with the sun like the other patches if they move, and is fixed if they're fixed.
+  - It is lighting, not a marker: no glow, no edge, no particles, and nothing at night.
+  - Keep the ridge at +25%.
+- Done means: on a day walk-in, before the roof cuts, the sunlit ridge end shows that the ground rises beside a dark
+  mouth. Re-check at 18 m when that camera lands. If the fleck looks like a spotlight (hard edge, brighter than the
+  floor patches), soften it before merging.
