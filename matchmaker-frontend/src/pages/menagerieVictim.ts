@@ -14,7 +14,7 @@
 // cover body lies still where the clip's contact frame puts it (owner 2026-12-19).
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { drainAt, drainBody, neckStain, sinkAt, type DrainU } from './fangBodies'
+import { drainAt, drainBody, drainedMaterial, neckStain, sinkAt, type DrainU } from './fangBodies'
 import { RELEASE_S, type VictimSpec } from './menagerieLogic'
 import { clearShift, GRAB, heldAt, VictimShow } from './menagerieVictimLogic'
 import { smooth, type XZ } from './menagerieRootPin'
@@ -309,6 +309,11 @@ export class VictimRig {
     this.object.add(this.dragBody)
     this.show = new VictimShow(spec.buttons)
     this.drain = drainBody(scene)
+    if (drag) { // the dragged pose wears the body's drained look too (live bug: a fed body went to full colour at the grab)
+      const done = new Map<THREE.Material, THREE.Material>()
+      const one = (x: THREE.Material) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, this.drain); done.set(x, c) } return c }
+      drag.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) me.material = Array.isArray(me.material) ? me.material.map(one) : one(me.material) })
+    }
     this.body.add(scene, this.stain) // the stain is the body's: it moves and sinks with it
     this.object.add(this.body)
     this.object.visible = false
@@ -394,8 +399,8 @@ export class VictimRig {
     return new VictimRig(g.scene, g.animations, spec, d?.scene)
   }
 
-  /** A button started: shows the body for its kind (`len` = the clip's seconds); a feed starts on a fresh body, the
-   *  drag and the cover show one never fed on (its own colours). */
+  /** A button started: shows the body for its kind (`len` = the clip's seconds); a feed starts on a fresh body, a new
+   *  drag or cover shows one never fed on (its own colours); the body in his hands, or grabbed, keeps its look. */
   start(button: string, len: number, actor?: THREE.Object3D, clip?: THREE.AnimationClip | null) {
     const was = this.show.kind, wasHeld = this.held && was !== null, wasActive = this.show.active
     const k = this.show.start(button)
@@ -429,9 +434,11 @@ export class VictimRig {
       return
     }
     this.kneeling = button === 'feed-kneel'
-    this.t = 0; this.len = len; this.fed = 0
-    // Drag body -> Drag hold -> Drop body: one drag, its trailing state carried on (no snap of the feet at a change)
-    if (!(wasHeld && (k === 'drag' || k === 'drop' || k === 'cover'))) { this.follow.yaw = NaN; this.follow.phase = 0; this.hasLetGo = false }
+    this.t = 0; this.len = len
+    // Drag body -> Drag hold -> Drop body: one drag, its trailing state carried on (no snap of the feet at a change);
+    // the same body, so its drained look too (live bug: a fed body grabbed, then let go, lay in full colour)
+    const same = wasHeld && (k === 'drag' || k === 'drop' || k === 'cover')
+    if (!same) { this.follow.yaw = NaN; this.follow.phase = 0; this.hasLetGo = false; this.fed = 0; this.drain.uDrain.value = 0 }
     this.follow.moving = button === 'hide-drag'
     this.placed = false
     this.contact = k === 'feed' || k === 'cover' ? (actor && clip ? contactOf(actor, clip, k) : null) : null
@@ -615,7 +622,7 @@ export class VictimRig {
     if (kind === 'cover') this.body.position.y = this.base.y - sinkAt(this.t, this.len, this.depth)
     // the drained look over the first half of the feed (fresh at its start, fully drained, hands too, for the second
     // half the owner watches: round 3); a body never fed keeps its colours
-    this.drain.uDrain.value = drainAt(this.fed, Math.max(0.5, this.len * 0.5))
+    if (kind === 'feed') this.drain.uDrain.value = drainAt(this.fed, Math.max(0.5, this.len * 0.5)) // else: as it was
     this.body.updateMatrixWorld(true)
     this.stain.visible = this.fed > 0
     if (this.stain.visible && this.b.neck) this.body.worldToLocal(this.b.neck.getWorldPosition(this.stain.position).add(n.set(0, STAIN_UP, 0)))
@@ -633,8 +640,16 @@ export class VictimRig {
     f.phase = (f.phase + (f.moving ? dt / DRAG.loop : dt / 2.4)) % 1
     let y = at.y + stepLift(f.phase, f.moving)
     f.pitch = solvePitch(y, pose, ground)
-    // the far end rests on the ground (the pitch); when the hands come lower than the body can lie (the let-go), the
-    // grip stays above them rather than the body going under (it is being let go)
+    // the far end rests on the ground (the pitch); when the hands come lower than the body can lie (the grab, the
+    // let-go), the grip stays above them rather than the body going under, and the pitch is solved again for the
+    // raised grip: lifted on the first pitch, the whole body floated by his kneeling hands at the grab of a fed body
+    // and its legs rose 30-50 cm at the let-go (live bug on 88e23850). A dozen rounds settle it (~10 underside points each).
+    for (let k = 0; k < 12; k++) {
+      const up = ground - DRAG.sink - lowest(this.hull, f.pitch)
+      if (up <= y + 1e-4) break
+      y = up
+      f.pitch = solvePitch(y, pose, ground)
+    }
     y = Math.max(y, ground - DRAG.sink - lowest(this.hull, f.pitch))
     this.dragBody.position.set(at.x, y, at.z)
     dragQuat(this.dragBody.quaternion, f.yaw, f.pitch)
