@@ -602,7 +602,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
             u.x = nx  # (a player's axis try must move: a straight key's other axis is no step, so the slide below runs)
         elif (ny != u.y or not player) and free(u.x, ny, s) and (not young or self.step_ok(u, u.x, ny)):
             u.y = ny
-        elif player and self._slide(u, v, free, s, young):
+        elif player and not (young and free(nx, ny, s)) and self._slide(u, v, free, s, young):  # the sun's edge: no slide
             pass  # audit 2026-12-20 #9: WASD into a corner, a trunk or a rock seam slides along it
         else:
             u.goal = None  # blocked: a wanderer picks a new goal
@@ -623,7 +623,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
             for sg in (u.slide, -u.slide):
                 px, py = -fy * sg, fx * sg  # sg +1: to the left of the heading
                 ax, ay = u.x + px * reach, u.y + py * reach
-                if not free(ax, ay, s) or not free(ax + fx * v, ay + fy * v, s):
+                if not free(ax, ay, s) or not free(ax + fx * v, ay + fy * v, s) or (young and not self.step_ok(u, ax, ay)):
                     continue
                 d = min(v, reach)
                 nx, ny = u.x + px * d, u.y + py * d
