@@ -5927,3 +5927,26 @@ Done means (checked from the game camera, day and dusk, every heading, and in th
    a helmet and the hero the crimson one.
 3. Both workers still read as workers at 40 px. The light tunic is not mistaken for the bone selection ring.
 4. Walk, idle and carry show the same motion as today, with no texture seams or stretched UVs at the shoulders.
+
+## 18. Ruling: cave roofs round 2 and own unit in view (section 16 fixes + section 17 step B; work/fang-cave-roofs 4d439d49, 2026-12-20): PASS
+
+Filmed locally from the game camera: the hero walking into and out of a Hollow, a Crypt and a Deep Wood root hollow,
+and turning inside each; the own vampire walking into and turning under the Hollow's boulder; day and night.
+
+Section 16 "Done means":
+- Floor and hero read inside all three nests, day and night: PASS. The floor around the hero is now brighter than the
+  ground just outside the mouth: Crypt about 2x, Hollow 2.5x, Deep Wood 4x at night. The hero's red and body show.
+- No black hole: PASS. The Hollow shows a stone floor.
+- No floating arc inside the Deep Wood den: PASS. Nine low root stubs mark the den's footprint.
+- No stair-step bars in the Crypt: PASS.
+- No popping: PASS. Roofs, trees and the floor lift all fade in and out with no blink.
+
+Section 17 step B:
+- The own vampire under the Hollow boulder is in full view, day and night: PASS.
+- Nothing is drawn outside the unit's mesh (no halo, ring or outline): PASS.
+
+New wishes for a later step, not part of this pass:
+- The Hollow's lit floor is a flat stone slab with straight, stepped edges. It reads like paving, not a cave floor.
+  Rough, rounded edges would be better.
+- From outside, the Deep Wood den reads only as a dark arc on dark ground. At the game camera it needs a visible root
+  mound or trunk.
