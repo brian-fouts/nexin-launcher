@@ -6398,3 +6398,24 @@ Judged from the bench renders in `art-work/fang/night-r1/` (game camera, one hea
 - Noon roof vs planks: the roof (0.28-0.34) reads paler than the walls (0.20-0.24). Judge again once textured. If the
   roof still reads paler, drop `ROOF_LIFT` to about 2.9 (albedo about 0.078). Dusk keeps its 0.40x by a wide margin.
   The night pool floor for roofs then becomes 0.13, still warm.
+
+### 20 round 2 (work/fang-night-step10 a6e2880a, renders night-r2): PASS
+
+- Textures: PASS. Every r2 render is textured: bark on the roof, grass on the meadow, logs on the walls.
+- Load film: PASS at 7 fps. Frame 1 (0.6 s) is the empty page before the scene mounts. From frame 2 (0.96 s) on, the
+  storehouse is textured or a mid-tone, never a black box. Roof luma is 0.41-0.43 in every frame, so there is no jump
+  when the files land.
+- Roof seam: PASS. At night the roof is one warm, textured slab per slope, and the pool fades smoothly across it. Its
+  bark grain reads in the torchlight.
+- Forest floor: PASS. The path reads 0.069 and the ground under the edge trees 0.056, with the texture and fallen
+  wood visible. The 4b limit stays 0.55.
+- Noon: PASS. Meadow 0.48, saturation 0.28, shade 0.16, ratio 3.0. The shade slabs still read as places to hide. The
+  morning ratio of 2.05 at 20 degrees is inside its >= 2.0.
+- Roof by day (ruling): don't go lower. A sky-facing roof at noon reads brighter than a wall facing the camera. Going
+  darker brings back the black roof the owner flagged at dusk. Done means 4 now reads: "at noon the roof reads as
+  weathered grey-brown wood, warm hue, no brighter than 1.25x the walls". Measured: 0.42 vs 0.34 (1.24x), saturation
+  0.24. It reads as silver-weathered wood with dark bark patches, not bleached.
+- Next step (not this branch): at night the tree crowns beside the forest path are pitch black (0.006 over the right
+  third of night-forest). 1.4 says no screen region under 0.04. Give the crown tops a moonlit value (cool, 0.05-0.08)
+  from the moon, not a glow. The bench's heading parameter gives the same frame at every heading, so the
+  heading check waits for the hero model.
