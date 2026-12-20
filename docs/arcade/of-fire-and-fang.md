@@ -4758,3 +4758,17 @@ vampire HUD count (towers seen, prey seen, dens seen) comes from that player's o
     command prompt is never replaced by a tip or knowledge line.
 11. Verifier, one short local pass (vampire vs Normal human bot, 1v1): no 15 s stretch on day 1 without a tip or an
     enabled verb; on night 1 the warning, Seen row and arrow lines all appear before death or escape.
+
+**Done 4 result (level-designer, 2026-12-20; geometry only, map unchanged).** `fang_maps.nest_day_reach`: per nest
+area and day bucket, the shortest 0-sun walk (8-connected walkable shade, no corner cutting, as N9) from its day-cover
+spots to a herd (its roam r), a dark work site (wood/stone/berry r + 2 m work ring) and a vantage (a cell within the
+vampire's 20 m day sight of a tower site). Asserted in the validator and `test_every_nest_reaches_herd_work_and_vantage_in_shade`.
+
+| Nest | Buckets with all three | Herd m | Work m | Vantage m | Cut buckets |
+|---|---|---|---|---|---|
+| A Hollow | 64/72 (89%) PASS | 16.8-29.3 | 8.0-16.8 | 0 | 3-10 (early morning: herd and work cut) |
+| B Crypt | 72/72 PASS | 8.8-10.8 | 6.8-8.0 | 0 | none |
+| C Deep Wood | 72/72 PASS | 12.8 | 4.8 | 18.8 | none |
+
+Per spot (info, not the rule): A's cave at 62,96 alone reaches all three at 48/72 (67%); from it the A tier's 13 m hop
+to the 58,79 cave (64/72) covers the rest. Every other day-cover spot 72/72. No placement change needed.
