@@ -206,8 +206,9 @@ export const CHARACTERS: Creature[] = [
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,
-    // owner OK 2026-12-19 (look, axe, colours); more moves likely needed later
-    labels: { run: 'Jog', attack: 'Axe swing' } },
+    // owner OK 2026-12-19 (look, axe, colours); more moves likely needed later. Brief section 17 step C: a crimson wool cloak
+    labels: { run: 'Jog', attack: 'Axe swing' },
+    review: ['new crimson wool cloak over his shoulders and back', 'cloak swings behind him as he walks and runs', 'cloak never goes through his body or arms', 'look from above: is he easy to tell from soldiers and workers?'] },
   // the villagers (plan v1 step 5, brief 5.1-5.2): Mixamo Peasant Man / Girl in plain undyed wool and linen; tools and
   // loads ride their own bones, each clip shows its own (axe, pick, mallet, buckets, basket, firewood, a stone block).
   // The soldier is the Peasant Man in a quilted gambeson and kettle helmet, quiver at the hip, spear and bow slung.

@@ -5923,6 +5923,22 @@ Keep the palette rule below for every human-side model from now on.
   4. Nothing looks cartoony: dyed wool and dull steel, not saturated plastic.
   5. Walk and idle show no cloth tearing or stretching at the shoulders.
 
+#### Step C hero: artist's notes (2026-12-20, branch work/fang-hero-cloak, not pinned)
+
+- Cloak: one new piece of the hero's mesh and material (no extra draw call). A mantle covers both shoulders and drops into a
+  back cape to mid-thigh; the front stays open so the coat, sash and axe still show. Colour painted into a free 112 px
+  square of the hero's atlas from ambientCG Fabric031 (CC0): `#7a1e1e` average, low-frequency fading, the hem about 38%
+  darker, Fabric031's normal map at half strength. Hat kept, no helmet.
+- Rig: two new bones under Spine2 (`Cape0`, `Cape1`). The mantle rides the shoulders and chest (body weights from the
+  nearest coat surface, no arm weight below the armpit); the cape hangs off the two bones.
+- Motion: baked per clip, no cloth sim. Each cape bone is a damped pendulum driven by the body's own motion plus the
+  speed the game moves the hero in walk (1.4 m/s) and run (3 m/s), so the hem trails and swings with the steps; idle,
+  walk and run loop seamlessly (3 settling passes). Collision: each frame the cape is swung out until it clears the
+  torso and legs by 12 mm and lies on the ground in the death, never below it.
+- Measured (Blender, every frame): cloak inside the body at most 2 cm walk, 0 idle, 3 cm run (shoulder seam at the coat
+  collar), 4 cm attack, 0 hit, 7 cm at the end of the death (collar while lying).
+- Build tools and review images: `art-work/fang/hero/C/` (tools/cloak.py, tools/check.py, rv/).
+
 ### Step C2 (artist): workers to earth tones (ruling 2026-12-20: FAIL against the Step C colour rule)
 
 Checked from the game camera (Menagerie `fang-worker` and `fang-worker-girl`, Stand still / Walk / Carry wood, live)
