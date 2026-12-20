@@ -4,6 +4,7 @@ import { CUT_FADE_S, CUT_MAX, TREE_KEEP_M, TREE_PIECES } from "../art/fangCutawa
 import { Forest, buildBirch, buildOak, buildSpruce, pieceCyl, treePieces, type TreeSpot } from "../art/fangTrees";
 import MAP from "./fangMap.json";
 import SAMPLES from "./fangCrownSamples.json";
+import { CAM } from "./fangScene";
 import { BOULDER, BOULDER_DETAIL, BOULDER_SCALE, CONE, CONE_SEGMENTS, ELLIPSOID, ICO_AXIS, SHADE_MARGIN, boulderGeometry, KINDS, ROCK_FIT, ROCK_SEED, SPHERE, buildProxies, outside, proxyGeometries, proxyPlanes, rayHits, rockProxy, smoothHits, type Crown } from "./fangCrowns";
 import SHADE from "./fangShadeSamples.json";
 import { rockGeometry } from "../art/fangLand";
@@ -164,7 +165,7 @@ describe("crowns never hide your hero", () => {
     let worstOff = 0, worstShare = 0, checked = 0;
     for (const heading of [0, 1, 2, 3, 4, 5, 6, 7]) {
       const h = new THREE.Vector3(Math.sin(heading) * 1.3, 0, Math.cos(heading) * 1.3); // the hero walks about the stand
-      const c = h.clone().add(new THREE.Vector3(0, 17, 15)); // fangScene CAM
+      const c = h.clone().add(new THREE.Vector3(0, CAM.up, CAM.back)); // fangScene CAM
       const forest = new Forest(kits, spots);
       let t = 1;
       forest.update({ position: c } as any, h, true, t);

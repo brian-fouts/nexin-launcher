@@ -34,7 +34,7 @@ def test_constants_equal_n13():
         assert fang_sun.pool(r + 0.01, r) == 0.0 and fang_sun.pool(0, r) == 1.0
     assert (fang_sunrules.W_BUCKETS, fang_sunrules.RETREAT_S, fang_sunrules.GRACE_S) == (3, 2.0, 2.0)
     assert (fang_sunrules.TOUCH_R, fang_sunrules.TOUCH_REVEAL_S, fang_sunrules.HIT_REVEAL_S) == (1.5, 3.0, 5.0)
-    assert fang.SIGHT[fang.VAMPIRES]["night"]["see"] == 25.0 == fang_maps.RADII["vampire_night_see"]  # N11, step 5
+    assert fang.SIGHT[fang.VAMPIRES]["night"]["see"] == 20.0 == fang_maps.RADII["vampire_night_see"]  # N11, step 5
     assert fang_sun.BUCKETS == 72 and fang_sun.bucket_sun(0)[0] == pytest.approx(91.25)  # 2.5 degrees a bucket
 
 

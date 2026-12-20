@@ -74,7 +74,7 @@ LIT_CELL = 1.0  # m: the lit-share raster over the play area (90 x 90 cells on t
 NAV_FREE = ("torch",)
 TORCH_POST_R = 0.5  # a torch's post (0.15 m) + a body (0.35 m)
 BURN = {"torch": 2, "brazier": 4}  # wood each night, paid at dusk; unpaid = unlit tonight
-COMMAND_R = fang_maps.RADII["command_r"]  # step 5: 25 m on the 90 m map; orders reach villagers this close to your hero; you build this close to your hero (S2)
+COMMAND_R = fang_maps.RADII["command_r"]  # art 17 step A: 20 m (the 18 m camera's screen, x k; step 5 had 25); orders reach villagers this close to your hero; you build this close to your hero (S2)
 NEST_CLEAR = 4.0  # nobody builds on a nest spot
 # --- step 6b build mode (owner 2026-12-18; cto RO1-RO4, game-designer N4) -----------------------------------------------
 MAX_SITES = 24  # unbuilt (paid) sites per player: a 22-wall ring + a gate
