@@ -9,7 +9,7 @@ import pytest
 from arcade.games import fang, fang_path
 from arcade.games import fang_village as fv
 from arcade.tests.test_fang import max_load
-from arcade.tests.test_fang_village import at, game, lead, open_spot, run, unit, villagers
+from arcade.tests.test_fang_village import at, box_follow, game, lead, open_spot, run, unit, villagers
 from arcade.tests.timing import cpu_ms, tickwise_min
 
 
@@ -27,15 +27,21 @@ def state(g):
 
 
 # ------------------------------------------------------------------------------------------------ FO1 follow
-def test_f_by_id_takes_that_villager_and_f_with_none_the_nearest_free_one():
+def test_f_by_id_takes_that_villager_and_f_with_none_takes_nobody_and_says_point_at_one():
+    """Owner 2026-12-20: "follow me should be an order given to a specific nearby unit. not any random nearby unit"."""
     g = game()
     hero = unit(g, "h0")
     near = sorted(villagers(g), key=lambda v: math.hypot(v.x - hero.x, v.y - hero.y))
     pick = near[3]
     follow(g, v=pick.uid)
     assert g.followers(hero) == [pick] and pick.job == ("follow", hero.uid)
-    follow(g)
-    assert set(g.followers(hero)) == {pick, near[0]}
+    g.fx = []
+    follow(g)  # no id: the old nearest-free fallback is gone
+    assert g.followers(hero) == [pick] and near[0].leader is None
+    assert noorders(g) == [fv.REFUSALS["pick_villager"]]
+    g.fx = []
+    follow(g, all=True)  # the old Shift+F `all` is gone too: no id, nobody
+    assert g.followers(hero) == [pick] and noorders(g) == [fv.REFUSALS["pick_villager"]]
 
 
 def test_f_takes_a_soldier_too_and_soldiers_keep_guarding():
@@ -76,7 +82,7 @@ def test_each_bad_follow_id_is_the_same_silent_no_op_as_an_unknown_one(case):  #
     assert state(g) == before and g.fx == []
 
 
-def test_f_never_takes_another_heros_follower_and_shift_f_skips_it():  # shared-control default (FO1)
+def test_f_never_takes_another_heros_follower_and_a_box_skips_it():  # shared-control default (FO1)
     g = game(humans=2)
     a, b = unit(g, "h0"), unit(g, "h1")
     at(g, "h1", a.x + 2, a.y)
@@ -85,18 +91,17 @@ def test_f_never_takes_another_heros_follower_and_shift_f_skips_it():  # shared-
     assert near[0].leader == b.uid
     follow(g, "h0", v=near[0].uid)
     assert near[0].leader == b.uid and not g.followers(a)  # by id: no-op
-    follow(g, "h0")
-    assert near[0] not in g.followers(a) and len(g.followers(a)) == 1  # by nearest: the next free one
-    follow(g, "h0", all=True)
-    assert near[0].leader == b.uid and near[0] not in g.followers(a)
+    box_follow(g, "h0")  # a box over the crew: only the free ones in it follow
+    assert near[0].leader == b.uid and near[0] not in g.followers(a) and g.followers(a)
 
 
 def test_h_lets_go_only_your_own_followers():
     g = game(humans=2)
     a, b = unit(g, "h0"), unit(g, "h1")
     at(g, "h1", a.x + 2, a.y)
-    follow(g, "h0")
-    follow(g, "h1")
+    near = sorted(villagers(g), key=lambda v: math.hypot(v.x - a.x, v.y - a.y))
+    follow(g, "h0", v=near[0].uid)
+    follow(g, "h1", v=near[1].uid)
     mine, theirs = g.followers(a)[0], g.followers(b)[0]
     g.t += 1.1
     g.command("h0", {"t": "order", "o": "hold"})
@@ -107,13 +112,14 @@ def test_h_lets_go_only_your_own_followers():
 def test_the_5th_follow_or_hold_act_in_a_second_is_dropped():
     g = game()
     hero = unit(g, "h0")
-    for _ in range(4):
-        g.command("h0", {"t": "order", "o": "follow"})
+    near = sorted(villagers(g), key=lambda v: math.hypot(v.x - hero.x, v.y - hero.y))
+    for v in near[:4]:
+        g.command("h0", {"t": "order", "o": "follow", "v": v.uid})
     assert len(g.followers(hero)) == 4
-    g.command("h0", {"t": "order", "o": "follow"})  # the 5th in the same second
+    g.command("h0", {"t": "order", "o": "follow", "v": near[4].uid})  # the 5th in the same second
     assert len(g.followers(hero)) == 4
     g.t += 1.0
-    g.command("h0", {"t": "order", "o": "follow"})
+    g.command("h0", {"t": "order", "o": "follow", "v": near[4].uid})
     assert len(g.followers(hero)) == 5
 
 
@@ -122,10 +128,10 @@ def test_the_21st_follower_is_refused():
     hero = unit(g, "h0")
     for _ in range(fv.MAX_FOLLOWERS + 2):
         g.spawn(fang.VILLAGER, fang.HUMANS, *g._walkable(hero.x + 3, hero.y + 3))
-    follow(g, all=True)
+    box_follow(g)
     assert len(g.followers(hero)) == fv.MAX_FOLLOWERS
     g.fx = []
-    follow(g)
+    follow(g, v=next(v for v in villagers(g) if v.leader is None and math.hypot(v.x - hero.x, v.y - hero.y) < 5).uid)
     assert len(g.followers(hero)) == fv.MAX_FOLLOWERS and noorders(g) == ["At most 20 villagers follow one hero"]
 
 
@@ -175,7 +181,7 @@ def test_a_soldier_only_group_refuses_economy_acts():
     g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})
     wood = next(nd for nd in g.nodes if nd["kind"] == "wood")
     g.command("h0", {"t": "order", "o": "gather", "x": wood["x"], "y": wood["y"]})
-    only = "No worker follows you, only 1 soldier: F near a worker to build or gather"  # step 7 (5da1c411): says why
+    only = "No worker follows you, only 1 soldier: point at a worker and press F to build or gather"  # step 7 (5da1c411): says why
     assert len(g.buildings) == n + 1 and noorders(g) == [only]  # step 8: the site is placed and waits
     assert s.job == ("follow", hero.uid)
 
@@ -304,13 +310,13 @@ def test_a_paid_upgrade_whose_follower_falls_gives_the_stone_back():
 
 
 # ------------------------------------------------------------------------------------------------ N4 / RO4 H back to the job
-def test_shift_f_then_h_puts_every_gatherer_back_on_its_job():
+def test_a_box_follow_then_h_puts_every_gatherer_back_on_its_job():
     g = game()
     hero = unit(g, "h0")
     jobs = {v.uid: v.job[:2] for v in villagers(g, fang.VILLAGER) if v.job and v.job[0] == "gather"
             and math.hypot(v.x - hero.x, v.y - hero.y) <= fv.COMMAND_R}
     assert jobs
-    follow(g, all=True)
+    box_follow(g)
     assert all(g.units[uid].job[0] == "follow" for uid in jobs)
     g.t += 1.1
     g.command("h0", {"t": "order", "o": "hold"})

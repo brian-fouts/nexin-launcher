@@ -59,6 +59,20 @@ def lead(g, pid="h0", n=1):
     return [v for v in g.followers(hero) if v.kind == fang.VILLAGER]
 
 
+def box_follow(g, pid="h0"):
+    """Owner 2026-12-20 (Shift+F is gone): the player box-selects every free worker and soldier within COMMAND_R of
+    the hero, nearest first, and presses F: {t:"follow", v:[ids]}, MAX_PICK ids an act. Returns the ids sent."""
+    hero = unit(g, pid)
+    crew = sorted((u for u in villagers(g) if u.side == fang.HUMANS and u.leader is None
+                   and math.hypot(u.x - hero.x, u.y - hero.y) <= fv.COMMAND_R),
+                  key=lambda u: (math.hypot(u.x - hero.x, u.y - hero.y), u.uid))
+    ids = [u.uid for u in crew]
+    for i in range(0, len(ids), fv.MAX_PICK):
+        g.t += 1.1  # a fresh second for the FOLLOW_RATE limiter
+        g.command(pid, {"t": "follow", "v": ids[i:i + fv.MAX_PICK]})
+    return ids
+
+
 def vil(g, dx=0.0, dy=0.0):
     """A point (dx, dy) metres from the village centre (step 5: the 90 m map's clearing, r RULES clear_r)."""
     v = g.m["village"]
@@ -753,12 +767,12 @@ def test_a_walker_that_makes_no_progress_for_a_second_asks_for_a_new_path():  # 
 
 
 # ------------------------------------------------------------------------------------------------ orders (S2)
-def test_shift_f_gathers_the_crew_near_you_and_g_h_e_go_through_one_follower_each():  # 6c (replaces step 5's crew orders)
+def test_a_box_of_the_crew_near_you_follows_and_g_h_e_go_through_one_follower_each():  # 6c (Shift+F gone 2026-12-20)
     g = game()
     hero = unit(g, "h0")
-    crew = [u for u in villagers(g) if math.hypot(u.x - hero.x, u.y - hero.y) <= fv.COMMAND_R]
+    crew = [g.units[i] for i in box_follow(g)]
     assert crew
-    g.command("h0", {"t": "order", "o": "follow", "all": True})
+    g.t += 1.1
     assert all(u.job == ("follow", hero.uid) and u.leader == hero.uid for u in crew[:fv.MAX_FOLLOWERS])
     wood = next(n for n in g.nodes if n["kind"] == "wood")
     g.command("h0", {"t": "order", "o": "gather", "x": wood["x"], "y": wood["y"]})
@@ -784,8 +798,9 @@ def test_bad_orders_are_no_ops():  # S2 order
                  key=lambda p: min(math.hypot(u.x - p[0], u.y - p[1]) for u in villagers(g)))
     far = at(g, "h0", *corner)  # the play corner farthest from every villager
     assert min(math.hypot(u.x - far.x, u.y - far.y) for u in villagers(g)) > fv.COMMAND_R
-    g.command("h0", {"t": "order", "o": "follow"})  # nobody within reach
-    assert not any(u.job and u.job[0] == "follow" for u in villagers(g)) and far.alive
+    g.t += 1.1
+    g.command("h0", {"t": "order", "o": "follow", "v": min(villagers(g), key=lambda u: math.hypot(u.x - far.x, u.y - far.y)).uid})
+    assert not any(u.job and u.job[0] == "follow" for u in villagers(g)) and far.alive  # out of reach
 
 
 # ------------------------------------------------------------------------------------------------ soldiers and bells
@@ -905,7 +920,7 @@ def _min_gap(us):
 def test_followers_take_formation_slots_and_never_stand_on_one_spot():  # 5-local #2 (12-follow.png)
     g = game()
     hero = unit(g, "h0")
-    g.command("h0", {"t": "order", "o": "follow", "all": True})
+    box_follow(g)
     crew = [u for u in villagers(g) if u.job == ("follow", hero.uid)]
     assert len(crew) >= 6
     at(g, "h0", hero.x + 12, hero.y + 4)

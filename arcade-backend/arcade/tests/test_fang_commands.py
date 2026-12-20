@@ -244,3 +244,32 @@ def test_the_view_lists_own_followers_for_the_ready_tiles_in_join_order():
     act(g, {"t": "follow", "v": [w[0].uid]})
     assert g.view("h0")["me"]["fl"] == [[w[1].uid, 0], [w[0].uid, 0]]
     assert g.view("h1")["me"].get("fl") == []  # FO3: own followers only
+
+
+# ------------------------------------------------------- owner 2026-12-20: follow names who follows (side report)
+def test_at_dawn_three_named_villagers_near_you_follow_and_a_bad_pick_says_why():
+    """A live tester sent {t:"follow", v:[3 ids]} at dawn and nobody followed, with no refusal. Server side the act
+    works at dawn (the recall's saved jobs are dropped for the follow); a pick that can't follow answers none_ok.
+    (A socket message without the {type:"input"} envelope never reaches the game: room.py drops it unread.)"""
+    from arcade.tests.test_fang_night import big, recalled_worker
+    g = big(1, 1)
+    recalled_worker(g)
+    assert g.dusk_jobs
+    g.t = g._night_times()[2] + 0.5  # just after dawn
+    g.step(0.05)
+    hero = unit(g, "h0")
+    vs = near(g, fang.VILLAGER, hero, 3)
+    assert act(g, {"t": "follow", "v": [v.uid for v in vs]}) == []
+    assert all(v.leader == hero.uid and v.job == ("follow", hero.uid) for v in vs)
+    run(g, 3.0)
+    assert all(v.leader == hero.uid and v.job == ("follow", hero.uid) for v in vs)  # still following 3 s on
+    assert act(g, {"t": "follow", "v": [999999]}) == [("none_ok", fv.REFUSALS["none_ok"])]
+
+
+def test_the_order_follow_with_no_id_recruits_nobody_and_asks_for_a_pick():
+    g = game()
+    hero = unit(g, "h0")
+    near(g, fang.VILLAGER, hero, 3)
+    for msg in ({"t": "order", "o": "follow"}, {"t": "order", "o": "follow", "all": True}):
+        assert act(g, msg) == [("pick_villager", fv.REFUSALS["pick_villager"])]
+        assert g.followers(hero) == []

@@ -27,7 +27,7 @@ const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a
 /** The map's dens (public map data: the Enchant tile's reason names the nearest). */
 const DENS: { x: number; y: number }[] = MAP.dens ?? [];
 import {
-  BUILD_SHOP, KINDS, LABEL, ORDERS, armLine, armOf, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
+  BUILD_SHOP, KINDS, LABEL, ORDERS, armLine, armOf, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, FOLLOW_PICK, buildItems, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
@@ -175,7 +175,7 @@ export default function fang(c: GameCtx): GameClient {
   let armPend: { n: string; w: string; fol: number | undefined } | null = null;
   const pendingArm = () => (armPend && armPend.fol === me?.fol ? armPend.w : null);
   const paintBuild = () => { if (build?.isOpen && st) build.update(buildItems(st, village, pendingArm()), 0); };
-  const order = (o: string, shift = false) => {
+  const order = (o: string) => {
     if (!human()) return;
     const sk = o === "hold" ? "unfollow" : o;
     if (sel.ids.size && (sk === "follow" || sk === "unfollow" || sk === "gather" || sk === "hunt" || sk === "build" || sk === "guard" || sk === "teardown")) {
@@ -185,14 +185,16 @@ export default function fang(c: GameCtx): GameClient {
     if (o === "guard" || o === "teardown") { say("Select villagers first: click one or drag a box round them"); return; }
     if (o === "ring") c.send({ t: "ring" });
     else if (o === "burn") c.send({ t: "burn" }); // step 9 (N9): the server checks day, reach, wood
-    else if (o === "follow") { // 6c (FO1): the villager under the cursor, or none (the nearest free one); Shift+F: all near you
+    else if (o === "follow") { // 6c (FO1): the villager under the cursor; none: no order (owner 2026-12-20, no random one)
       let v: number | null = null;
-      if (!shift && mouse) {
+      if (mouse) {
         const [w, h] = canvasSize(c.canvas);
         const p = scene.pick(mouse.x, mouse.y, w, h);
         if (p) v = villagerAt(seen, p[0], p[1], 1.5, (uid) => scene.drawnOffset(uid)); // F4: where it is drawn
       }
-      c.send(followAct(shift, v));
+      const m = followAct(v);
+      if (m) c.send(m);
+      else say(FOLLOW_PICK); // the hint slot, as every refusal (never over the view)
     } else {
       c.send({ t: "order", o, ...(hero ? { x: +hero.x.toFixed(1), y: +hero.y.toFixed(1) } : {}) });
       const l = ORDERS.find((x) => x.key === o)?.label; // audit #4: an order given gets one line (a refusal replaces it)
@@ -283,7 +285,7 @@ export default function fang(c: GameCtx): GameClient {
       if (k === "r" && bm.turn()) return;
       if (build?.isOpen && PICK_KEYS[k]) { buy(PICK_KEYS[k]); return; }
       if (sel.ids.size && CMD_KEYS[k]) { selCmd(CMD_KEYS[k]); return; } // step 9: keys act on the selection
-      if (ORDER_KEYS[k]) { order(ORDER_KEYS[k], e.shiftKey); return; }
+      if (ORDER_KEYS[k]) { order(ORDER_KEYS[k]); return; }
     }
     if (!e.repeat && isPlayer && me?.alive && ACT_KEYS[k] && (me.side !== HUMANS || ACT_KEYS[k] === "strike")) { act(ACT_KEYS[k]); return; }
     if (isPlayer && me?.alive && me.side !== HUMANS && ACT_KEYS[k]) return; // a held act key never moves

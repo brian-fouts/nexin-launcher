@@ -155,7 +155,7 @@ describe("Of Fire and Fang's HUD slots", () => {
     ui.status("ready", "ready", { side: 0, hp: 80, max: 80, alive: true, fol: 3 }, ["Humans", "Vampires"], v, null);
     expect((hud.bar as any).statusHtml).toContain("Following you");
     expect((hud.bar as any).statusHtml).toContain(">3<");
-    ui.hint(ui.answer({ k: "noorder", why: "No one is following you: F near a villager" }));
+    ui.hint(ui.answer({ k: "noorder", why: "No one is following you: point at a villager and press F" }));
     expect(dom.hud.all("hud-hint")[0].textContent).toContain("No one is following you");
     expect(within(dom.hud.all("hud-hint")[0], "hud-bottom")).toBe(true);
     const t = ui.dark({ k: "dark", n: 2 });

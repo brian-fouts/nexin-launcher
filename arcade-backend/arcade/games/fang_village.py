@@ -99,7 +99,7 @@ FOLLOW_REPATH_M = 3.0  # FO4: the group's shared path is asked again only once t
 FOLLOW_DDA_CELLS = 30  # FO4: the straight-line check walks at most this many nav cells (longer = blocked: use the path)
 FOLLOW_RELAYOUT_M = 2.0  # FO4: the formation ring around a walking hero is laid out again each time it moved this far
 LOST_REPATH_S = 1.0  # a follower that sees no point of the shared path may ask again (still 1 a hero a think) this often
-NO_FOLLOWER = "No one is following you: F near a villager"
+NO_FOLLOWER = "No one is following you: point at a villager and press F"
 NO_WORKER = "No worker follows you"
 # --- feedback 2026-12-19 step 7 (owner b110cd7a: "it cant just be no with no feedback"; cto FC5) ----------------------
 # Every refusal of a human act: a code and its HUD hint-slot text, sent to that player only (fx refused / noorder /
@@ -119,9 +119,9 @@ REFUSALS = {
     "too_fast": "Too fast: one click at a time",
     "no_follower": NO_FOLLOWER,
     "no_worker": NO_WORKER,
-    "soldiers_only": "No worker follows you, only {n} {noun}: F near a worker to build or gather",
+    "soldiers_only": "No worker follows you, only {n} {noun}: point at a worker and press F to build or gather",
     "max_followers": "At most {n} villagers follow one hero",
-    "no_free": "No free villager near you",
+    "pick_villager": "Point at a villager or select one, then F",  # owner 2026-12-20: F names who follows
     "nothing_here": "Nothing to gather here: stand by trees, rocks, water or berries",
     "no_herd": "No herd near here to hunt",
     "no_sites": "No building sites to work on",
@@ -1033,7 +1033,7 @@ class Village:
                 self.res[k] += n
 
     def _crew(self, hero):
-        """The step 5 crew rule (Shift+F): human workers and soldiers within COMMAND_R of the hero, nearest first."""
+        """The step 5 crew rule (the bots' recruiting; Shift+F gone 2026-12-20): human workers and soldiers within COMMAND_R of the hero, nearest first."""
         out = [v for v in self.units.values() if v.alive and v.side == HUMANS and v.kind in (self.VILLAGER, self.SOLDIER)
                and math.hypot(v.x - hero.x, v.y - hero.y) <= COMMAND_R]
         return sorted(out, key=lambda v: (math.hypot(v.x - hero.x, v.y - hero.y), v.uid))
@@ -1071,32 +1071,21 @@ class Village:
         v.path, v.preq, v.dest, v.fsteer = [], None, None, None
 
     def follow(self, hero, msg):
-        """F (FO1): the villager `v` (an id) follows you, or with none the nearest free one; Shift+F (`all`) the step 5
-        crew rule. Never another hero's follower (shared control default). Bad ids: the same silent no-op as an
-        unknown one (S3). Returns the message line's text, or None."""
-        mine = len(self.followers(hero))
-        if mine >= MAX_FOLLOWERS:
-            return why_("max_followers", n=MAX_FOLLOWERS)
-        if msg.get("all") is True:
-            free = [v for v in self._crew(hero) if v.leader is None]
-            if not free:
-                return why_("no_free")
-            for v in free[:MAX_FOLLOWERS - mine]:
-                self._take(hero, v)
-            return None
+        """F (FO1): the villager `v` (an id) follows you. Owner 2026-12-20 ("follow me should be an order given to a
+        specific nearby unit. not any random nearby unit"): with no `v` nobody is recruited (the old nearest-free and
+        Shift+F `all` fallbacks are gone) and the hint slot asks for a villager. Never another hero's follower (shared
+        control default). Bad ids: the same silent no-op as an unknown one (S3). Returns the message line's text, or None."""
         vid = msg.get("v")
-        if vid is not None:
-            v = self.units.get(vid) if type(vid) is int else None
-            if v is None or not v.alive or v.side != HUMANS or v.kind not in (self.VILLAGER, self.SOLDIER) or \
-                    v.leader is not None or math.hypot(v.x - hero.x, v.y - hero.y) > COMMAND_R or \
-                    not self._in_view(hero, v):
-                return None
-            self._take(hero, v)
+        if vid is None:
+            return why_("pick_villager")
+        if len(self.followers(hero)) >= MAX_FOLLOWERS:
+            return why_("max_followers", n=MAX_FOLLOWERS)
+        v = self.units.get(vid) if type(vid) is int else None
+        if v is None or not v.alive or v.side != HUMANS or v.kind not in (self.VILLAGER, self.SOLDIER) or \
+                v.leader is not None or math.hypot(v.x - hero.x, v.y - hero.y) > COMMAND_R or \
+                not self._in_view(hero, v):
             return None
-        free = [v for v in self._crew(hero) if v.leader is None]
-        if not free:
-            return why_("no_free")
-        self._take(hero, free[0])
+        self._take(hero, v)
         return None
 
     def hold(self, hero):

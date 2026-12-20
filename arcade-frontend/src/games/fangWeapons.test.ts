@@ -234,7 +234,7 @@ describe("the Arm row's DOM and its lines (miniDom)", () => {
     const ui = new FangHud(hud);
     const within = (el: MiniEl, cls: string) => { for (let n: MiniEl | null = el; n; n = n.parent) if (n.classList.contains(cls)) return true; return false; };
     for (const t of ["Ada walks to the storehouse for a pike (20 wood)", "Ada: pike", "Only a bowman can man a tower",
-      "No one is following you: F near a villager", "Ada already carries a pike"]) {
+      "No one is following you: point at a villager and press F", "Ada already carries a pike"]) {
       ui.hint(t);
       const hint = dom.hud.all("hud-hint")[0];
       expect(hint.textContent).toBe(t);

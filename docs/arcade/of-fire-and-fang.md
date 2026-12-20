@@ -5185,3 +5185,23 @@ and knowledge lines and over the waiting prompt it answers; only a newer command
   shade 0.16; screen model anchored on `DAY_4B`), `ROOF_LIFT` 2.9. A greyed Build tile short of stone names the
   quarry's side and walk time (`tileRefusal`, static `quarry`); it holds 4 s over sightings in the hint slot.
   Renders: `art-work/fang/night-r2/`.
+
+### Follow names who follows (game-dev, 2026-12-20; owner)
+
+Owner: "follow me should be an order given to a specific nearby unit. not any random nearby unit". F (key or the
+Follow tile) now only names villagers the player pointed at: the selected ones (click or box) as before, or with
+nothing selected the one under the cursor. With neither, no order is sent and the hint slot says "Point at a
+villager or select one, then F" (the client's own line, word for word the server's new `pick_villager` refusal).
+Shift+F (everyone near you) is gone, and so is the server's nearest-free fallback: `{t:"order", o:"follow"}` with
+no `v` (or with the old `all`) recruits nobody and answers `pick_villager`; the unused `no_free` refusal is dropped.
+Supersedes the F / Shift+F lines of step 6c above. Hints that said "F near a villager" now say "point at a villager
+and press F". Bots are unchanged: they already send explicit ids through `follow_act` (FC8). Tests:
+`test_fang_followers.py`, `test_fang_commands.py`, `test_fang_village.py` (`box_follow`: the player's box select
+replaces Shift+F there), `fangFollowPick.test.ts` (the real client), `fangVillage.test.ts`.
+
+Side report (a live tester's `{t:"follow", v:[3 ids]}` at dawn, no refusal, nobody followed): not reproduced on
+the server. Just after dawn, with the recall's saved jobs still held, three named villagers near the hero follow and
+are still following 3 s later (`test_at_dawn_three_named_villagers_near_you_follow_and_a_bad_pick_says_why`, a sim
+test). A bad pick answers `none_ok`. The silent cases found: a socket message without the `{type:"input", ...}`
+envelope is dropped by `room.py` before the game sees it (the most likely cause for a hand-typed message), a downed
+hero's acts are dropped, and ids that all already follow you change nothing. None is a follow bug, so no fix there.

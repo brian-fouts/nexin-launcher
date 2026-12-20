@@ -138,7 +138,7 @@ def test_a_soldiers_only_group_is_named_as_soldiers_in_the_reason_and_the_count(
     assert len(g.buildings) == n + 1 and to(g) == []
     g.command("h0", {"t": "order", "o": "build"})
     assert [(e["c"], e["why"]) for e in to(g)] == [
-        ("soldiers_only", "No worker follows you, only 2 soldiers: F near a worker to build or gather")]
+        ("soldiers_only", "No worker follows you, only 2 soldiers: point at a worker and press F to build or gather")]
 
 
 # ------------------------------------------------------------------------------ gathering by any tree (5015f617)

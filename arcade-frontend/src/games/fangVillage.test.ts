@@ -6,9 +6,10 @@ import { HUD_BAR, TILE, playArea, rectsOverlap, shopLayout, tileRects, tooltip, 
 import {
   BOX, BUILD_SHOP, KINDS, ORDERS, ORDER_KEYS, PICK_KEYS, boxOn, buildItems, buildingRows, firstHint, footprint, nearest, stockCounters,
   villageOf, villageRows,
-  darkFollowersLine, duskDarkLine, sentOutLine, followAct, villagerAt, villageRows as vRows,
+  darkFollowersLine, duskDarkLine, sentOutLine, followAct, FOLLOW_PICK, villagerAt, villageRows as vRows,
 } from "./fangVillage";
 import mapData from "./fangMap.json";
+import refusals from "./fangRefusals.fixture.json";
 
 const ST = {
   cost: { wall: { wood: 10 }, gate: { wood: 25 }, tower: { wood: 30, stone: 10 }, torch: { wood: 3 }, brazier: { wood: 8, stone: 4 },
@@ -172,10 +173,13 @@ describe("step 6c followers (cto FO1)", () => {
     expect(villagerAt(chopper, 28.5, 30, 1.5, drawn)).toBe(null); // 1.5 m behind the server spot: 2.9 m from the drawn one
     expect(villagerAt(chopper, 28.5, 30)).toBe(9); // without the offset the old (server-spot) pick
   });
-  it("F sends the id or none; Shift+F sends `all`", () => {
-    expect(followAct(false, 5)).toEqual({ t: "order", o: "follow", v: 5 });
-    expect(followAct(false, null)).toEqual({ t: "order", o: "follow" });
-    expect(followAct(true, 5)).toEqual({ t: "order", o: "follow", all: true });
+  it("owner 2026-12-20: F names the villager under the cursor; with none it sends nothing (no nearest-free, no Shift+F all)", () => {
+    expect(followAct(5)).toEqual({ t: "order", o: "follow", v: 5 });
+    expect(followAct(null)).toBe(null);
+    expect(FOLLOW_PICK).toBe((refusals as Record<string, string>).pick_villager); // the server's line, word for word
+    const f = ORDERS.find((o) => o.key === "follow")!;
+    expect(f.desc).not.toMatch(/nearest|Shift|everyone/);
+    expect(f.desc).toMatch(/select|point/);
   });
   it("the status rows count your followers; the dusk line counts them", () => {
     const v = { stock: { food: 0, water: 0, wood: 0, stone: 0 }, alive: 8, cap: 20, settlers: 0, hungry: 0, people: 9 };

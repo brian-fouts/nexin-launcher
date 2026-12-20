@@ -70,7 +70,7 @@ export function armLine(e: { n?: string; w?: string; s?: number }, prices?: Reco
 
 /** The command bar's orders (key, label, what it does). Never W/A/S/D (movement), B (Build), R (turn), Esc. */
 export const ORDERS = [
-  { key: "follow", hot: "F", label: "Follow", desc: "the selected villagers follow you (click one or drag a box to select); none selected: the one under the cursor, or the nearest free one; Shift+F: everyone near you" },
+  { key: "follow", hot: "F", label: "Follow", desc: "the villagers you pick follow you: select them (click one or drag a box round them) or point at one, then F" },
   { key: "gather", hot: "G", label: "Gather", desc: "the selected workers gather what you click next (trees, quarry, river, bushes) until told otherwise; none selected: a worker who follows you gathers what you stand by" },
   { key: "build", hot: "E", label: "Build sites", desc: "the selected workers build the site you click next, then the next one near it; none selected: a worker who follows you builds the nearest site" },
   { key: "hunt", hot: "T", label: "Hunt", desc: "the selected workers hunt the deer herd you click next (12 food an animal; a herd hunted out never comes back)" },
@@ -264,7 +264,7 @@ export function nearest(rows: BuildingRow[], x: number, y: number, kinds: readon
 }
 
 /** F's target (step 6c): the worker or soldier under the cursor (within `r` m of the ground point), nearest first;
- *  null = none (the server then takes the nearest free one). Workers and soldiers are human-side units only. */
+ *  null = none (then F gives no order: FOLLOW_PICK). Workers and soldiers are human-side units only. */
 export function villagerAt(units: readonly { uid: number; kind: number; x: number; y: number }[], x: number, y: number, r = 1.5,
   drawn: ((uid: number) => { ox: number; oy: number } | null) | null = null): number | null {
   let best: number | null = null, bd = r;
@@ -277,10 +277,15 @@ export function villagerAt(units: readonly { uid: number; kind: number; x: numbe
   return best;
 }
 
-/** The `follow` act (cto FO1): Shift+F = everyone near you (`all`), else the villager under the cursor or none. */
-export function followAct(shift: boolean, v: number | null): Record<string, unknown> {
-  if (shift) return { t: "order", o: "follow", all: true };
-  return v === null ? { t: "order", o: "follow" } : { t: "order", o: "follow", v };
+/** F with nothing selected and no villager under the cursor (owner 2026-12-20: "follow me should be an order given to
+ *  a specific nearby unit. not any random nearby unit"): no order, this line in the hint slot (= the server's
+ *  pick_villager refusal, fangRefusals.fixture.json). */
+export const FOLLOW_PICK = "Point at a villager or select one, then F";
+
+/** The `follow` act (cto FO1): the villager under the cursor, or null = no order (say FOLLOW_PICK). Shift+F (`all`)
+ *  and the nearest-free fallback are gone (owner 2026-12-20). */
+export function followAct(v: number | null): Record<string, unknown> | null {
+  return v === null ? null : { t: "order", o: "follow", v };
 }
 
 /** Dusk start (game-designer 6c): how many of your followers stand outside every lit pool (the HUD hint slot). */
