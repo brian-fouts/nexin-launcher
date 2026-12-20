@@ -6445,6 +6445,19 @@ Done means (checked from the game camera, day and dusk, every heading, and in th
 3. Both workers still read as workers at 40 px. The light tunic is not mistaken for the bone selection ring.
 4. Walk, idle and carry show the same motion as today, with no texture seams or stretched UVs at the shoulders.
 
+Artist notes (branch art/fang-worker-colours, 2026-12-20):
+- Albedo re-tint only (`arcade-frontend/tools/fang-worker-recolour`): five files, the man and the girl at both LODs
+  plus the girl's drag body. `same_geometry.py` checks that accessors, nodes, skins, clips and materials are byte-identical.
+- Man's tunic: median `#a89a7c` (hue 41°, saturation 0.26), shading kept at 0.6-1.2x so the folds stay soft;
+  roughness 0.85 written into the MR texture under the tunic. Belt, trousers and boots unchanged.
+- Girl: skirt median `#6f4d38` (hue 23°, s 0.50), shawl `#5e4733` (hue 28°), headband kept as linen `#d7c5a3` median
+  (lit weave reads paler than `#b8a98a`). Bodice was already dark brown (hue about 25°) and her sleeves a muted
+  grey-mauve: both left as they are (not blue, steel or crimson).
+- The man's drag body (`bodies/fang-drag-worker.glb`) is an older texture with no blue tunic: left as it is.
+- Portraits: only `portrait-worker` and `portrait-worker-girl` re-baked (`bake.ts ?only=`); the soldier frames are copied.
+- Review renders: `art-work/fang/workers-c2/` (day/dusk x stand/walk, before above after, 8 headings, hero and bow
+  soldier at the row ends; `portraits-52px.png`).
+
 ## 18. Ruling: cave roofs round 2 and own unit in view (section 16 fixes + section 17 step B; work/fang-cave-roofs 4d439d49, 2026-12-20): PASS
 
 Filmed locally from the game camera: the hero walking into and out of a Hollow, a Crypt and a Deep Wood root hollow,
