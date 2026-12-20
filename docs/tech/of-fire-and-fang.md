@@ -947,6 +947,30 @@ FB5 (bench): the step 11 bench JSON records main and shadow split (calls/tris ea
 Camera at 18 m (work/fang-camera-close) does not fix this alone: it shrinks the view, but FB1's frustum test is what
 lets a smaller view cut tris, and the shadow box (80 m round the player) does not move.
 
+### FB review (CTO, 2026-12-20, work/fang-frame-budget 8840bb6d + 5dd4f2b1): PASS
+Read against FB1-FB5. Bench by the game-dev, day side 0, 1x: 109 / 439k -> 72 / 239k (main 47 / 135k, shadow 25 / 104k),
+night 72 / 233k. Every target met (≤ 85 / 300k, shadow ≤ 35 / 110k).
+- FB1 PASS, with a deviation accepted: NEAR_M stays 60 m (35 m turned the top-of-view trees into flat, unshaded far
+  quads). The requirement that counts is the triangle cap, and the test asserts it: trees ≤ 60k tris at the bench
+  camera (~33k), every drawn tree inside the view (+3 m), ≤ 80 near trees. Off-screen trees lose no shadow (the
+  crown proxies cast). FB1's "≤ 40 near" is replaced by "trees ≤ 60k tris".
+- FB2 PASS: in three 0.186 the shadow pass tests `object.layers` against the viewing camera's layers, not the shadow
+  camera's, so enabling the layer on the shadow camera alone would not work. `castOnLayer` takes the layer off the
+  viewing camera in `scene.onBeforeRender` (before the main pass lists objects) and puts it back in the sun's
+  `shadow.updateMatrices` (start of the shadow pass). The vitest covers both states, and the bench shows it works:
+  main tris fell by the proxies' ~48k, and shadow tris still include them.
+  Risk: this hooks three internals. A three upgrade that changes the order would quietly drop the shadows (fewer
+  shadow calls still passes FB5). FB6 below closes that.
+- FB3 PASS: casters are picked at 5 Hz: in view + 5 m, or the shadow (3 m tall, along the sun up to 30 m) falls into
+  the view; ≤ 16, nearest first; scratch arrays, no per-frame allocation. Tests cover an off-view herd (0 casters),
+  the edge, a long shadow into view, the cap and the 5 Hz recheck.
+- FB4 PASS: each nest ≤ 2 shadow calls and ≤ 5 main calls (test per kind); drawn parts never cast; casters are on
+  the shadow layer.
+- FB5 PASS: JSON has the main / shadow split; B1 asserts the four FB targets.
+FB6 (game-dev, small, next touch of fang-bench.mjs; not a gate): add a floor, shadow pass triangles ≥ 60k at the day
+   bench (proxies alone are ~48k + casters), so a three change that drops the shadow-layer meshes fails the bench.
+   Also pin `three` to exactly 0.186.1 in arcade-frontend/package.json (no caret) while castOnLayer depends on render order.
+
 ### Step 11 task 3 sound wiring review (CTO, 2026-12-19, commits 80b4d42d + 5546d4a1): FAIL (tests only)
 - SW1 K1 PASS: sounds come only from live `u` rows (last-known markers are `k`, separate), fx the server sent, and
   on-canvas spots (`FangScene.onScreen`); a loose needs the archer in the rows; row sounds need the unit in two views
