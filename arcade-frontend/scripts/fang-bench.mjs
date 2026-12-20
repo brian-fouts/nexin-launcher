@@ -10,6 +10,7 @@
 // Usage: node scripts/fang-bench.mjs [--url http://localhost:5300/of-fire-and-fang?bench=1] [--secs 10] [--warm 25]
 //        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png [--frames n --every ms [--half]]] [--json] [--day] (noon instead of night: SH9 by day)
 //        [--probe pairs|seq] [--pairs n] (SH9 shadow probe mode, see probeMode)
+//        [--film dir] (the load at 15 fps until the textures are in) [--no-tex-wait]
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -141,7 +142,27 @@ async function main() {
   await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: dpr, mobile: false });
   await s("Page.navigate", { url });
   const t0 = Date.now();
+  const texIn = async () => { const t = await evalJs("window.__fangTex ? window.__fangTex() : null").catch(() => null); return !!t && t.asked > 0 && t.pending === 0; };
+  // --film dir (art 15 Done means 1, art 20 item 2): the page load from the game camera at 15 fps, unthrottled,
+  // from navigation until every texture file is in, plus 1 s; frames dir/f-000.png ...; times in dir/film.json
+  if (arg("film", null)) {
+    const dir = arg("film"), times = []; let inAt = null;
+    for (let f = 0; f < 15 * 90; f++) {
+      const want = t0 + f * (1000 / 15); if (Date.now() < want) await sleep(want - Date.now());
+      const data = (await s("Page.captureScreenshot", { format: "png", optimizeForSpeed: true }).catch(() => null))?.data;
+      if (data) { writeFileSync(join(dir, `f-${String(f).padStart(3, "0")}.png`), Buffer.from(data, "base64")); times.push([f, Date.now() - t0]); }
+      if (inAt === null && f % 3 === 0 && await texIn()) inAt = Date.now() - t0;
+      if (inAt !== null && Date.now() - t0 > inAt + 1000) break;
+    }
+    writeFileSync(join(dir, "film.json"), JSON.stringify({ texturesInMs: inAt, frames: times }));
+    console.log(`film: ${times.length} frames, textures in at ${inAt} ms`);
+  }
   while (Date.now() - t0 < warm * 1000) await sleep(500);
+  // art 20 item 1: never shoot the stand-ins; wait (up to 60 s more) until every texture file asked for is in
+  const tw = Date.now();
+  while (!flag("no-tex-wait") && !(await texIn()) && Date.now() - tw < 60000) await sleep(250);
+  console.log(`textures: ${JSON.stringify(await evalJs("window.__fangTex ? window.__fangTex() : null"))} at ${Date.now() - t0} ms`);
+  await sleep(500); // two frames for the upload
   await s("Emulation.setCPUThrottlingRate", { rate: throttle });
   await sleep(2000);
   await evalJs("window.__fangFrames.length = 0");

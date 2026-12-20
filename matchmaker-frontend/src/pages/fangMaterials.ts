@@ -7,23 +7,80 @@ import { GROUND_METRES } from './fangLogic'
 
 export const FANG_TEX = '/art-textures/fang/'
 
+/** Art brief 15 fix 1: each texture's mean colour (sRGB, baked by scripts/fang-tex-means.py, which --check keeps
+ *  current), the 1x1 stand-in a material samples until its file arrives: mid-tone, never black. */
+export const TEX_MEAN: Record<string, string> = {
+  'birch_bark_diff.jpg': '#a6a390',
+  'birch_leaves.png': '#4e461d',
+  'bush_leaves.png': '#424d30',
+  'crypt_diff.jpg': '#6c6b69',
+  'fern_frond.png': '#575025',
+  'forest_diff.jpg': '#524639',
+  'gravel_diff.jpg': '#4c4941',
+  'iron_diff.jpg': '#4f493f',
+  'meadow_diff.jpg': '#5d5e42',
+  'mud_diff.jpg': '#3c352e',
+  'oak_bark_diff.jpg': '#433c36',
+  'oak_leaves.png': '#433121',
+  'path_diff.jpg': '#504e3e',
+  'pine_bark_diff.jpg': '#4c4137',
+  'planks_diff.jpg': '#5c5348',
+  'quarry_diff.jpg': '#7d7770',
+  'rock_diff.jpg': '#686755',
+  'scenery_cards.png': '#494d30',
+  'spruce_branch.png': '#1f291c',
+}
+/** Normal maps stand in flat (+z) until they arrive: an unloaded one sampled (0, 0, 0), tilting every normal. */
+export const FLAT_NORMAL = '#8080ff'
+/** The stand-in texel [r, g, b, a] (0-255) of a texture: its mean colour, or a flat normal. A cut-out card (a PNG,
+ *  alpha-tested) stands in fully transparent, so a crown never draws as a solid quad before its file lands. */
+export function texPlaceholder(name: string, srgb = true): [number, number, number, number] {
+  const hex = srgb ? (TEX_MEAN[name] ?? '#808080') : FLAT_NORMAL
+  const n = parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255, srgb && name.endsWith('.png') ? 0 : 255]
+}
+type ImageLoad = (url: string, onLoad: (img: TexImageSource) => void, onError: () => void) => void
+const imageLoad: ImageLoad = (url, onLoad, onError) => { new THREE.ImageLoader().load(url, onLoad as any, undefined, onError) }
+
+/** Loads the Fang textures once each. A texture is handed out at once holding its 1x1 stand-in (texPlaceholder), and
+ *  `map` is on the material from the first frame; when the file arrives its image becomes the texture's new source
+ *  (same Texture object: no shader recompiles, the GPU texture is made anew at the full size). */
 export class TexCache {
-  private loader = new THREE.TextureLoader()
   private all = new Map<string, THREE.Texture>()
   private loads: Promise<unknown>[] = []
-  /** Resolves when every texture asked for so far has arrived (or failed: a missing one must not hang the page). */
-  ready(): Promise<unknown> { return Promise.all(this.loads) }
+  /** Files asked for and not yet in (or failed): the bench and the load film wait for 0. */
+  pending = 0
+  constructor(private load: ImageLoad = imageLoad) {}
+  /** Resolves when every texture asked for so far, and any asked for while waiting, has arrived (or failed: a missing
+   *  one must not hang the page). */
+  async ready(): Promise<unknown> {
+    for (let n = -1; n !== this.loads.length;) { n = this.loads.length; await Promise.all(this.loads) }
+    return undefined
+  }
+  get size() { return this.all.size }
   get(name: string, srgb = true): THREE.Texture {
     const key = name + (srgb ? '' : ':lin')
     let t = this.all.get(key)
     if (!t) {
-      let done: (v?: unknown) => void = () => {}
-      this.loads.push(new Promise((res) => { done = res }))
-      t = this.loader.load(FANG_TEX + name, () => done(), undefined, () => done())
-      t.wrapS = t.wrapT = THREE.RepeatWrapping
-      t.anisotropy = 8
-      if (srgb) t.colorSpace = THREE.SRGBColorSpace
-      this.all.set(key, t)
+      const px = new Uint8ClampedArray(texPlaceholder(name, srgb))
+      const img = typeof ImageData !== 'undefined' ? new ImageData(px, 1, 1) : { data: px, width: 1, height: 1 }
+      const tex = t = new THREE.Texture(img as any)
+      tex.needsUpdate = true
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+      tex.anisotropy = 8
+      if (srgb) tex.colorSpace = THREE.SRGBColorSpace
+      this.pending++
+      this.loads.push(new Promise((done) => this.load(FANG_TEX + name, (image) => {
+        // three keeps a GPU texture per texture object while its settings (not its source) are unchanged, and the
+        // stand-in's is immutable 1x1 storage: a new source alone never reached the GPU (art 20: every render was
+        // flat). dispose() frees it, so the next frame makes the texture anew at full size from the new source.
+        tex.dispose()
+        tex.source = new THREE.Source(image)
+        tex.needsUpdate = true
+        this.pending--
+        done(undefined)
+      }, () => { this.pending--; done(undefined) })))
+      this.all.set(key, tex)
     }
     return t
   }
@@ -180,8 +237,8 @@ export function liftDirShadow(chunk: string): string {
     '$1mix( $2, 1.0, fangLiftK )$3')
 }
 /** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light;
- *  the directional shadow lifted inside a cut nest (gLift). */
-function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string) {
+ *  the directional shadow lifted inside a cut nest (gLift); `scale` multiplies the pool light (a building's height fade). */
+function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string, scale = '1.0') {
   Object.assign(shader.uniforms, pools)
   shader.fragmentShader = POOL_GLSL + shader.fragmentShader
     .replace('#include <lights_fragment_begin>', `float fangLiftK = fangLiftAt(${wp});\n` + liftDirShadow(THREE.ShaderChunk.lights_fragment_begin).replace(
@@ -191,34 +248,61 @@ function poolShader(shader: { vertexShader: string; fragmentShader: string; unif
   {
     // the tint colours the light but never its brightness on this surface: red light on green grass would
     // otherwise read darker than f says (the bench's rim came out at a third of its target)
-    vec3 fangPl = fangPoolLight(${wp});
+    vec3 fangPl = fangPoolLight(${wp})${scale === '1.0' ? '' : ` * (${scale})`};
     float fangLr = dot(fangPl * material.diffuseColor, vec3(0.2126, 0.7152, 0.0722));
     if (fangLr > 0.0) fangPl *= dot(fangPl, vec3(0.2126, 0.7152, 0.0722)) * dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722)) / fangLr;
     reflectedLight.directDiffuse += fangPl * BRDF_Lambert(material.diffuseColor);
   }`)
 }
 /** Actors in a pool get the ground's light (same falloff, colour, flicker): patches `mat` in place, once, keeping
- *  its own onBeforeCompile (the dye). Lit materials only. */
-export function addPools(mat: THREE.Material, pools: GroundPools): THREE.Material {
+ *  its own onBeforeCompile (the dye). Lit materials only. `fade` [y0, y1, k] (buildings, art brief 15 fix 3): above y0
+ *  metres over the model's base the pool fades to k by y1 (a roof catches the warm wash on its near slope; walls and
+ *  doors take it fully). The height is the model's own y (buildings stand on their base at 0). */
+export type PoolFade = readonly [number, number, number]
+export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFade): THREE.Material {
   const m = mat as THREE.MeshStandardMaterial
   if (m.userData.fangPools || !(m as any).isMeshStandardMaterial) return mat
   m.userData.fangPools = true
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
-    shader.vertexShader = 'varying vec3 vFangPw;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    shader.vertexShader = 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
   vec4 fangPw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     fangPw = instanceMatrix * fangPw;
   #endif
+  #ifdef USE_BATCHING
+    fangPw = batchingMatrix * fangPw; // the village's buildings (one BatchedMesh per material)
+  #endif
+  vFangPh = transformed.y; // height over the model's base (an instance or batch places it, never lifts it)
   vFangPw = (modelMatrix * fangPw).xyz;`)
-    shader.fragmentShader = 'varying vec3 vFangPw;\n' + shader.fragmentShader
-    poolShader(shader as any, pools, 'vFangPw')
+    shader.fragmentShader = 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.fragmentShader
+    poolShader(shader as any, pools, 'vFangPw', fade ? `mix(1.0, ${fade[2].toFixed(3)}, smoothstep(${fade[0].toFixed(3)}, ${fade[1].toFixed(3)}, vFangPh))` : '1.0')
   }
-  m.customProgramCacheKey = () => key() + '|pools'
+  m.customProgramCacheKey = () => key() + '|pools' + (fade ? fade.join(',') : '')
   m.needsUpdate = true
   return mat
 }
+/** The pool's height fade at y metres (the shader's maths). */
+export function poolFadeAt(y: number, fade?: PoolFade): number {
+  return fade ? 1 + (fade[2] - 1) * smooth(fade[0], fade[1], y) : 1
+}
+
+/** A colour (hex) at unit luminance, linear. */
+function unitLum(hex: string): THREE.Color {
+  const c = new THREE.Color(hex)
+  return c.multiplyScalar(1 / Math.max(1e-4, 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b))
+}
+/** The ground's shade floor (art 20 call 1, like VAMP_FLOOR): ground the moon (or sun) doesn't reach, under canopy
+ *  or in a building's shadow, gets at least `k` / exposure of light (luminance, before tone mapping) in the moon's
+ *  colour, so the forest floor reads ~`screen` at night instead of black, its texture kept (the albedo multiplies it).
+ *  Lit ground is far above it, so the moonlit meadow, the sky fill (art review 4b) and the day are unchanged; ground
+ *  only (trunks and branches keep the night key). `k` solved on the bench (art-work/fang/night-r2 night-forest: k 0 ->
+ *  forest floor 0.041, 0.9 -> ~0.06; 0.6 and below change nothing, the sky fill already gives more). */
+export const SHADE_FLOOR = { k: 0.9, screen: 0.06, color: '#9fb3d9' }
+export const shadeFloorAt = (exposure: number) => SHADE_FLOOR.k / Math.max(0.05, exposure)
+/** The ground's floored light, the shader's maths: `have` the light's luminance, `exposure` the frame's. */
+export const flooredLight = (have: number, exposure: number) => Math.max(have, shadeFloorAt(exposure))
 
 /** Ground variety (brief 13.2): the path and gravel layers' sizes (m a repeat) and the wet/dry roughness. */
 export const LAYER_METRES = { path: 3.2, gravel: 2.6 }
@@ -241,13 +325,14 @@ export function groundMaterial(tex: TexCache, layers?: { tex: THREE.Texture; rec
     gScale2: { value: new THREE.Vector2(LAYER_METRES.path, LAYER_METRES.gravel) },
     gLayer: { value: L.tex }, gRect: { value: new THREE.Vector4(...L.rect) },
     gRough: { value: new THREE.Vector2(GROUND_ROUGH.dry, GROUND_ROUGH.wet) },
+    gShadeFloor: { value: shadeFloorAt(1) }, gShadeFloorC: { value: unitLum(SHADE_FLOOR.color) },
   }
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u)
     shader.vertexShader = 'attribute vec3 aMix;\nvarying vec3 vMix;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMix = aMix;')
     worldVaryings(shader)
     shader.fragmentShader = `varying vec3 vMix;
-uniform sampler2D gD0, gN0, gD1, gN1, gD2, gN2, gD3, gN3, gD4, gN4, gLayer; uniform vec3 gScale; uniform vec2 gScale2, gRough; uniform vec4 gRect;
+uniform sampler2D gD0, gN0, gD1, gN1, gD2, gN2, gD3, gN3, gD4, gN4, gLayer; uniform vec3 gScale; uniform vec2 gScale2, gRough; uniform vec4 gRect; uniform float gShadeFloor; uniform vec3 gShadeFloorC;
 vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 0.77); }
 ` + shader.fragmentShader
       .replace('#include <map_fragment>', `
@@ -280,7 +365,17 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
   vec3 nWorld = normalize(Tw * nt.x * 1.2 + Bw * nt.y * 1.2 + Nw * nt.z);
   normal = normalize((viewMatrix * vec4(nWorld, 0.0)).xyz);`)
     poolShader(shader as any, pools, 'vFangWp')
+    // art 20 call 1: the shade floor, after the torch pools (a pool already above it is left alone); light only, the
+    // albedo multiplies it, so the texture keeps its contrast
+    shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `{
+    vec3 fangBr = BRDF_Lambert(material.diffuseColor);
+    float fangB = max(1e-4, dot(fangBr, vec3(0.2126, 0.7152, 0.0722)));
+    float fangHave = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)) / fangB;
+    reflectedLight.indirectDiffuse += max(0.0, gShadeFloor - fangHave) * gShadeFloorC * fangBr;
   }
+  #include <aomap_fragment>`)
+  }
+  m.userData.shadeFloor = u.gShadeFloor
   m.customProgramCacheKey = () => 'fang-ground'
   return m
 }

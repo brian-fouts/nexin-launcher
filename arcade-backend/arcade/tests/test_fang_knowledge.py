@@ -681,6 +681,10 @@ def test_a_fallen_followers_count_and_upgrade_refund_wait_for_the_notice():  # F
     put(hero, vx, vy)
     bid = g.add_building(vx + 5, vy + 8, vx + 9, vy + 8.6, 2.8)
     w = lead(g, "h0", 1)[0]
+    q = g.quarry_node()  # audit 10: the quarry worker stops, so only the refund moves the stone count
+    for u in g.units.values():
+        if u.job == ("gather", q["i"]):
+            u.job, u.carry = None, None
     g.res["stone"] = 100
     g.command("h0", {"t": "upgrade", "b": bid})
     assert g._upgrading.get(bid) == w.uid

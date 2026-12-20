@@ -18,7 +18,8 @@ from arcade.games import fang_village as fv
 from arcade.tests.test_fang_village import at, game, lead, open_spot, run, unit, villagers
 
 FIXTURE = Path(__file__).resolve().parents[3] / "arcade-frontend" / "src" / "games" / "fangRefusals.fixture.json"
-SAMPLE = {"what": "wood", "n": 4, "noun": "soldiers", "name": "Ada", "a": "a", "w": "sword"}
+SAMPLE = {"what": "wood", "n": 4, "noun": "soldiers", "name": "Ada", "a": "a", "w": "sword", "place": "north-east of the village",
+          "s": 11}
 
 
 def to(g, pid="h0", kinds=("refused", "noorder", "armno")):

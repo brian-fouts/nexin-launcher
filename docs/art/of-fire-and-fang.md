@@ -6399,6 +6399,40 @@ Judged from the bench renders in `art-work/fang/night-r1/` (game camera, one hea
   roof still reads paler, drop `ROOF_LIFT` to about 2.9 (albedo about 0.078). Dusk keeps its 0.40x by a wide margin.
   The night pool floor for roofs then becomes 0.13, still warm.
 
+**Built, 15 (game-dev, 2026-12-20, branch `work/fang-night-step10`).**
+- Fix 1: `TexCache.get` hands out a texture whose image is a 1x1 texel of the file's mean colour (`TEX_MEAN`,
+  sRGB byte means from `scripts/fang-tex-means.py`; oak bark #433c36, pine bark #4c4137, planks #5c5348), flat #8080ff
+  for normal maps, transparent for cut-out cards. The material's `map` is set from the first frame, so its shader never
+  recompiles; when the file lands the same Texture object gets a new `Source` (three re-creates the GPU texture at
+  full size). A file that fails keeps its stand-in. `scripts/fang-tex-means.py --check` re-measures the table.
+- Fix 2: `ROOF_LIFT` 2.4 -> 3.35: the roof's mean albedo 0.065 -> 0.090 linear with the #c9c0b4 tint and the fleck
+  squeeze kept. 0.090 is the band's bottom because the planks' own mean is 0.091: the roof can be in the band or
+  darker than the planks, not much of both (the art director's call if it reads too close by day). Storehouse,
+  watchtower and bell share the material.
+- Fix 3: `buildingPools` chains the ground's `addPools` onto every building material except the flame, batched
+  (`batchingMatrix`), the pool light x mix(1, 0.5, smoothstep(2.6, 3.78, model y)): walls and doors full, half at the
+  storehouse ridge and above. Uniforms are the ground's; no light, draw call, glow, rim or outline added.
+- Tests: `src/art/fangBuildingLight.test.ts`; `fangNightFloor.test.ts` roof lift.
+
+**Built, 20 (game-dev, 2026-12-20, branch `work/fang-night-step10`).** Renders in `art-work/fang/night-r2/` (every
+scene at hero headings 0/90/180/270; the bench has no hero model, so the four frames per scene match) and the load
+film in `art-work/fang/night-r2/load-film/`.
+- Textures: the stand-in's GPU texture was never replaced (three keeps a texture's GPU copy while its cache key holds,
+  so a new `Source` alone did nothing). `TexCache` now disposes the texture before the swap; the bench waits for
+  `TexCache.ready()` (`window.__fangTex`, pending 0) before it shoots. Every r2 render is textured. Film: textures in
+  at 1.1 s locally, 10 frames (the harness managed ~7 fps, not 15).
+- Roof seam: not reproduced in the rebased build. Flat stand-ins and textured, pools and moon shadows toggled, the
+  roof's luma and warmth run smoothly across x 2.0 (where the walls end). The pool on buildings uses the fragment's
+  world xz (batched) and the fade the model height, one slab per slope; a test pins both.
+- Call 1: `SHADE_FLOOR` (ground only, k 0.9 / exposure, moon colour, after the pools, albedo kept). Night forest
+  floor 0.041 -> 0.071 on the path, 0.056 under the edge trees (k 0.8 gave 0.063 / 0.049). Sky fill unchanged; 4b
+  limit stays 0.55.
+- Call 2: noon sun x1.45 (#fffaf4) and sky fill x1.24 (#bccadc, 0.56) together: lit meadow 0.49, saturation 0.28,
+  shade 0.16, ratio 3.0 (sky x1.4 broke 1.4a's morning ratio >= 2.0: 1.83; now 2.05). The screen model stays anchored on the 4b day key (`DAY_4B`), so night and dawn targets
+  are unchanged.
+- Roof: `ROOF_LIFT` 2.9 (albedo ~0.078). Textured noon still reads the roof (0.43) above the walls (0.29): it faces
+  the sun, and the walls face south at 45 degrees. Art director's call whether to go lower.
+
 ### 20 round 2 (work/fang-night-step10 a6e2880a, renders night-r2): PASS
 
 - Textures: PASS. Every r2 render is textured: bark on the roof, grass on the meadow, logs on the walls.

@@ -70,13 +70,17 @@ export function tileAction(k: string, items: readonly ShopItem[], kinds: readonl
 
 /** Step 7 (owner b110cd7a): why a Build tile click did nothing, for the hint slot: the shortfall (the tile's red
  *  parts) or the full village. */
-export function tileRefusal(k: string, items: readonly ShopItem[]): string | null {
+/** `quarry`: the static's [place, walk s] (the server's quarry_place); short of stone, the line says where it is, as
+ *  the server's own refusal does (audit 10, verifier item 9). */
+export function tileRefusal(k: string, items: readonly ShopItem[], quarry?: readonly [string, number] | null): string | null {
   const it = items.find((i) => i.key === k);
   if (!it) return null;
   if (it.full) return (it as any).fullText ?? "The village is full (villager cap)";
   if (!it.poor) return null;
-  const short = (it.parts ?? []).filter((p) => p.n < 0).map((p) => `${String(p.key).replace("fang-", "")} (${-p.n} more)`);
-  return `Not enough ${short.length ? short.join(" and ") : "in the stock"}`; // as the server's Arm line
+  const parts = (it.parts ?? []).filter((p) => p.n < 0).map((p) => [String(p.key).replace("fang-", ""), -p.n] as const);
+  const short = parts.map(([w, n]) => `${w} (${n} more)`);
+  const where = quarry && parts.some(([w]) => w === "stone") ? `: the quarry is ${quarry[0]}, about ${quarry[1]} s away` : "";
+  return `Not enough ${short.length ? short.join(" and ") : "in the stock"}${where}`; // as the server's Arm line
 }
 
 /** Step 7: a build click that hit no ground (the sky, off the map). */

@@ -6,7 +6,7 @@ import math
 import random
 import tracemalloc
 
-from arcade.games import fang, fang_bots as fb, fang_village as fv
+from arcade.games import fang, fang_bots as fb, fang_village as fv, fang_vampire as fvm
 from arcade.tests.test_fang import max_load
 
 
@@ -283,10 +283,14 @@ def _bot_hides(seed):
         return ok
 
     def drop_body(u):
+        # why: the N12 break-off (a seen human within BOT_DRAG_HUMAN_R), the vampire's death, or the bot's own call
+        seen = g._seen_humans(g.bot_live(u)) if u.alive and u.pid in g.bots else []
+        near = min((math.hypot(h.x - u.x, h.y - u.y) for h in seen), default=math.inf)
+        why = "death" if not u.alive else "human" if near < fvm.BOT_DRAG_HUMAN_R else "bot"
         b = drop(u)
         for e in log:
             if b is not None and e["b"] == b.uid and e["end"] is None:
-                e["end"], e["d"] = "dropped", g.drag_dist(b)
+                e["end"], e["d"], e["why"] = "dropped", g.drag_dist(b), why
         return b
 
     def start_cover(u):
@@ -308,6 +312,10 @@ def test_n16_5_hard_bot_hides_end_covered_and_never_start_next_to_a_seen_human()
     hides = [e for s in range(1, 9) for e in _bot_hides(s)]
     assert len(hides) >= 8
     covered = [e for e in hides if e["end"] == "covered"]
-    assert len(covered) >= 0.8 * len(hides), [(e["end"], round(e["d"], 1), round(e["near"], 1)) for e in hides]
+    # a hide broken off by a human walking up (N12: drop within 8 m) or by the vampire's death is the rule working,
+    # not a failed hide; since audit 10 the second quarry worker walks up to the first one's body this way
+    judged = [e for e in hides if e.get("why") not in ("human", "death")]
+    assert len(judged) >= 8 and len(covered) >= 0.8 * len(judged), \
+        [(e["end"], e.get("why"), round(e["d"], 1), round(e["near"], 1)) for e in hides]
     assert all(e["near"] >= 8.0 for e in hides)
     assert all(e["d"] >= 3.0 for e in covered)

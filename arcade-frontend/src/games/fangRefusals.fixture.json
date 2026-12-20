@@ -9,6 +9,7 @@
  "lights": "Light limit reached (32)",
  "lit_cap": "Too much light: at least 40% of the land stays dark at night",
  "short": "Not enough wood",
+ "short_stone": "Not enough wood: the quarry is north-east of the village, about 11 s away",
  "too_fast": "Too fast: one click at a time",
  "no_follower": "No one is following you: F near a villager",
  "no_worker": "No worker follows you",
