@@ -370,7 +370,7 @@ describe('Share and Invite', () => {
       path === '/games/checkers' ? { status: 200, body: { ...game, name: '<img src=x onerror=alert(1)>' } } : signedIn(path, init)
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    await waitFor(() => expect(share).toHaveBeenCalledWith({ title: 'Play <img src=x onerror=alert(1)> on Nexin', url: `${origin()}/games/checkers` }))
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ title: 'Play <img src=x onerror=alert(1)> on Nexin', url: `${origin()}/g/checkers` }))
     expect(writeText).not.toHaveBeenCalled()
     expect(document.querySelector('img')).toBeNull()
   })
@@ -380,7 +380,7 @@ describe('Share and Invite', () => {
     handler = signedIn
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    expect(((await screen.findByLabelText('Share link')) as HTMLInputElement).value).toBe(`${origin()}/games/checkers`)
+    expect(((await screen.findByLabelText('Share link')) as HTMLInputElement).value).toBe(`${origin()}/g/checkers`)
   })
 
   it('no Invite on singleton worlds or finished matches (Share still there)', async () => {

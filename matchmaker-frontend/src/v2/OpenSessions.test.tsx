@@ -97,7 +97,10 @@ describe('"Join a game" strip on the games page (feedback 2fc052ee)', () => {
     open = () => ({ status: 200, body: { sessions: [lobbyRow(1), liveRow(2)] } })
     const { container } = renderPage()
     await tick()
+    await tick() // "Your games" mounts once the identity is known, then loads its own rows
+    await tick()
     const strip = screen.getByTestId('open-strip')
+    expect(container.querySelector('section[aria-label="Your games"]')).not.toBeNull()
     const yours = container.querySelector('section[aria-label="Your games"]')!
     const list = container.querySelector('ul[aria-label="Games"]')!
     expect(strip.compareDocumentPosition(yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

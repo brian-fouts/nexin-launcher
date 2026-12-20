@@ -39,7 +39,7 @@ def live(g, *, created_by="alias-host", lineup=None, at=None, **over):
 
 
 def dropin_game(name="Bounty Hunters"):
-    return game(players_max=8, roster_locked=False, app_name=name, name=name)
+    return game(players_max=8, lobby={"teams": ["Players"], "seats": 8}, roster_locked=False, app_name=name, name=name)
 
 
 @pytest.mark.django_db
@@ -63,7 +63,8 @@ def test_lobby_and_live_rows_have_exactly_the_game_page_keys_anonymous_and_signe
 def test_full_and_launched_lobbies_are_left_out(game_api):
     g = game(lobby=CHECKERS)
     full = open_lobby(person("A"), g)
-    REGISTRY.lobbies[full].grid[1][0] = "alias-other"  # both seats taken
+    REGISTRY.lobbies[full].grid[1][0] = "alias-other"  # both seats taken (a kept rematch seat, so the tick keeps it)
+    REGISTRY.lobbies[full].reserved_until = CLOCK[0].t + 300
     starting = open_lobby(person("B", ip="203.0.113.6"), g)
     REGISTRY.lobbies[starting].state = "starting"
     keep = open_lobby(person("C", ip="203.0.113.7"), g)
@@ -77,7 +78,7 @@ def test_live_exclusions_complete_full_draining_reserved_and_roster_locked(game_
     live(d, state="complete")
     live(d, roster=[f"alias-{i}" for i in range(8)], connected_players=[f"alias-{i}" for i in range(8)])  # full
     live(d, reserved_for=["alias-x"], reserved_until=CLOCK[0].t + 30)  # rematch seats kept for the old players
-    checkers = game(name="Fixed")  # fixed roster, no lobby
+    checkers = game(lobby=CHECKERS, name="Fixed")  # roster-locked (fixed roster)
     waiting = live(checkers)  # still waiting for its second player: joinable
     live(checkers, state="in_progress", roster=["alias-a"], roster_locked=True)  # roster-locked live: no
     live(checkers, lineup=[{"identity_id": "alias-a", "name": "A"}])  # a lobby's lineup filled it: no

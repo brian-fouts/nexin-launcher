@@ -18,7 +18,7 @@ describe('nginx.conf caching', () => {
 // Share links (feedback a454b089, CTO L5b): /g/<slug> serves the game's static preview page, else the generic page.
 describe('nginx.conf share links /g/<slug>', () => {
   const start = conf.indexOf('location ~ "^/g/')
-  const g = conf.slice(start, conf.indexOf('}', start))
+  const g = conf.slice(start, conf.indexOf('\n    }', start)) // the block's own closing brace, not the one in {1,64}
   const re = new RegExp(g.match(/location ~ "([^"]+)"/)![1])
   /** What nginx would try for a URI: the per-game file, else /index.html; null when the location doesn't match. */
   const tries = (uri: string) => {

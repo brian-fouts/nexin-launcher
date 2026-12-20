@@ -71,7 +71,7 @@ export function installNavGuard(opts: { hint: (text: string) => void; win?: Guar
   const onBeforeUnload: Listener = (e) => {
     if (!inMatch || leaving) return;
     e.preventDefault();
-    (e as Event & { returnValue: unknown }).returnValue = "";
+    (e as unknown as { returnValue: string }).returnValue = ""; // legacy browsers want a string here
   };
   const onPopState: Listener = () => {
     const wasOurs = onOurEntry;
