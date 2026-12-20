@@ -33,6 +33,7 @@ export const NAV_MENUS: NavMenu[] = [
     id: 'nexin',
     label: 'Nexin',
     items: [
+      { id: 'about', path: '/about', label: 'About Nexin' },
       { id: 'updates', path: '/updates', label: "What's next" },
       { id: 'feedback', path: '/feedback', label: 'Feedback' },
       { id: 'health', path: '/health', label: 'API Health' },
