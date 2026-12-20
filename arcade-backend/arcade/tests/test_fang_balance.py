@@ -11,7 +11,7 @@ import random
 
 import pytest
 
-from arcade.games import fang, fang_botplan as bp, fang_maps
+from arcade.games import fang, fang_botplan as bp, fang_maps, fang_night
 from arcade.games import fang_village as fv
 from arcade.games.fang_vampire import BUILDING_MULT, WING_LEVEL, k_v, vampire_damage
 
@@ -170,24 +170,27 @@ def prep_share(h, v, towers=None, dist=N3):
     gather = max(0, wood - 200) / gather_rate(dist["wood"]) + max(0, stone - 20) / gather_rate(dist["stone"])
     up = 2 * (s0 + h)
     upkeep = up / gather_rate(dist["water"]) + up / gather_rate(dist["berries"])
-    return (gather + build) / (workers * fang_maps.DAY_S - upkeep)
+    # step 10: a human village is in the light by nightfall, each worker leaving >= 20 s early (fang_night)
+    day = fang_maps.DAY_S - fang_night.LEAVE_MIN
+    return (gather + build) / (workers * day - upkeep)
 
 
 def test_prep_share_on_the_small_map_stays_under_n4_and_in_band_with_the_extra_towers():
     """Step 5: the smaller ring and the shorter trips only free labour (never starve the economy): each mix's day-1
-    prep share on the built map is at most its N4 value (70 / 50 / 40 / 30%) and at least 10%."""
+    prep share on the built map is at most its N4 value (70 / 50 / 40 / 30%) and at least 5% (R2: was 10% at carry 6)."""
     d = map_distances()
     rows = []
     for (h, v), n4 in (((1, 1), 0.70), ((1, 6), 0.50), ((6, 6), 0.40), ((6, 1), 0.30)):
         s = prep_share(h, v, dist=d)
         rows.append((h, v, round(prep_share(h, v), 3), round(s, 3)))
-        assert 0.10 <= s <= n4 + 0.02, rows[-1]
+        # floor 5% (game-designer R2, 2026-12-20): carry 12 halves the gather part; the ring is still never free
+        assert 0.05 <= s <= n4 + 0.02, rows[-1]
     print(f"\nmap distances {d}\n(H, V, N3-distance share, map share) {rows}")
     for h in (4, 5, 6):
         g = seat_game(h, 1)
         s = prep_share(h, 1, towers=g.tower_count(), dist=d)
         print(f"{h}v1 prep share with {g.tower_count()} towers: {s:.1%}")
-        assert 0.10 <= s <= 0.80
+        assert 0.05 <= s <= 0.80
 
 
 # ------------------------------------------------------------------------------- C: TTK (N5) and the counter matrix

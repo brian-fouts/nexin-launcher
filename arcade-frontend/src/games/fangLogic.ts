@@ -330,7 +330,11 @@ export function lightAt(k: LightKey, el: number): { open: number; shade: number 
   const sky = lum(k.hemi.sky) * k.hemi.intensity * 4.0 * k.ambient;
   return { open: (sun + sky) * k.exposure, shade: sky * k.exposure };
 }
-const DAY_LIGHT = () => brightness(LIGHT_KEYS.day);
+/** The day key the screen model was fitted on (art review 4b, noon meadow 0.35 on screen): art 20 raised the noon
+ *  sun and sky fill (meadow ~0.48 textured), but the night and dawn targets are absolute screen values, so the model
+ *  keeps its fit and the brighter noon simply reads brighter (onScreen(day) ~0.43). */
+export const DAY_4B: LightKey = { ...LIGHT_KEYS.day, sun: { ...LIGHT_KEYS.day.sun, color: "#fff1dc", intensity: 1.0 }, hemi: { ...LIGHT_KEYS.day.hemi, sky: "#b8c4cf", intensity: 0.45 } };
+const DAY_LIGHT = () => brightness(DAY_4B);
 export const onScreen = (light: number) => SCREEN.dayGround * Math.max(0, light / DAY_LIGHT()) ** NV.screenGamma;
 /** The vampires' eyes adapt (art 5.6 fix 3): the exposure rises just enough that open ground stays >= 0.12 and shade
  *  >= 0.06 on screen, so the night-vision grade fading out over dawn never leaves a dark dip. Never lowers it. */

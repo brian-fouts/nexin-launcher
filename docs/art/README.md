@@ -412,6 +412,10 @@ Of Fire and Fang brief, section F10.
   areas painted lighter; never alpha blend or translucency.
 - **Blood (new, general):** deep red (dried ~#3e0a0c, fresh ~#6e0f12), may look wet via roughness only; never cartoon red,
   never emissive. Horror creatures stay dark but must read under the scene's standard light (no black blob).
+- **Feeding (owner 2026-12-20, every game):** a feeding creature visibly bites (mouth clamped on a bared neck or throat,
+  the victim's head turned away, the two heads read apart from the game camera) and drinks (pulls and swallows), with a
+  thin trickle and small stain in the blood colours above that grows while it feeds. Never a face pressed into a skull,
+  never spray, pools or open wounds.
 
 ## Vampire redo source pick (2026-12-11, plan step 17Ra)
 

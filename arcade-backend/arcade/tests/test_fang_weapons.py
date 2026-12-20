@@ -783,7 +783,9 @@ def test_arm_shortfall_mirrors_the_client(wood, stone, pending, w, short):  # ve
     fresh_fx(g)
     arm(g, w)
     if short:
-        assert hints(g) == ["Not enough " + " and ".join(f"{k} ({n} more)" for k, n in short)]
+        head = "Not enough " + " and ".join(f"{k} ({n} more)" for k, n in short)
+        tail = "" if "stone" not in dict(short) else ": the quarry is {}, about {} s away".format(*g.quarry_place())
+        assert hints(g) == [head + tail]  # audit 10: a stone shortfall names the quarry
         assert g._arming.get(v.uid, (pending,))[0] == pending and stock(g) == (wood, stone)
     else:
         assert hints(g) == [] and g._arming[v.uid][0] == w

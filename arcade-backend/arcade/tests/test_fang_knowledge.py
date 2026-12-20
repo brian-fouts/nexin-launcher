@@ -681,6 +681,10 @@ def test_a_fallen_followers_count_and_upgrade_refund_wait_for_the_notice():  # F
     put(hero, vx, vy)
     bid = g.add_building(vx + 5, vy + 8, vx + 9, vy + 8.6, 2.8)
     w = lead(g, "h0", 1)[0]
+    q = g.quarry_node()  # audit 10: the quarry worker stops, so only the refund moves the stone count
+    for u in g.units.values():
+        if u.job == ("gather", q["i"]):
+            u.job, u.carry = None, None
     g.res["stone"] = 100
     g.command("h0", {"t": "upgrade", "b": bid})
     assert g._upgrading.get(bid) == w.uid
@@ -743,7 +747,8 @@ def test_a_report_names_the_townsperson_and_a_place_never_coordinates():  # game
     ticks(g, 8)
     reps = [e for e in g.fx if e.get("k") == "report"]
     assert reps and all(e["n"] == g.name_of(w.uid) and e["at"] == "east of the village" for e in reps)
-    assert all(set(e) == {"k", "to", "n", "kind", "ago", "at"} for e in reps)
+    assert all(set(e) == {"k", "to", "n", "kind", "ago", "at", "u"} for e in reps)  # a name, a place word, no x / y
+    assert all(e["u"] == unit(g, "v0").uid for e in reps)  # the creature's id (already in "k"): the line refreshes in place
 
 
 def test_the_wing_stage_is_seen_only_when_the_vampire_is_seen():  # N15 W4: the S3 look rides in the row's kind code

@@ -7,6 +7,8 @@ import { unlock } from "../audio";
 import { DAY_S } from "./fangSun";
 import { MAP } from "./fangScene";
 import { VAMPIRE_S3_CODE } from "./fangLogic";
+import { LIGHT_KEYS } from "../art/fangLogic";
+import { SHADE_FLOOR } from "../art/fangMaterials";
 
 export function benchPage(app: HTMLElement) {
   document.title = "Of Fire and Fang bench";
@@ -44,18 +46,31 @@ export function benchPage(app: HTMLElement) {
   // window.__fangSfx, and a scripted round of events near you and far off screen (sfxRound below)
   const sfx = q.get("sfx") === "1";
   if (sfx) { (window as any).__fangSfx = []; unlock(); }
+  // art 20 tuning (bench only): &floorK=k the ground's shade floor (SHADE_FLOOR.k); &sunK=f &skyK=f scale the day key's
+  // sun and sky fill, &sunC=hex &skyC=hex set their colours (the noon light, solved here, then written into the key)
+  if (q.get("floorK")) SHADE_FLOOR.k = Number(q.get("floorK"));
+  const dk = LIGHT_KEYS.day;
+  if (q.get("sunK")) dk.sun.intensity *= Number(q.get("sunK"));
+  if (q.get("skyK")) dk.hemi.intensity *= Number(q.get("skyK"));
+  if (q.get("sunC")) dk.sun.color = "#" + q.get("sunC");
+  if (q.get("skyC")) dk.hemi.sky = "#" + q.get("skyC");
   const client = fang({ canvas, g2, hud, send: () => {}, meId: "p0", role: "player", toast: () => {} } as any);
   const vx = MAP.village.x as number, vy = MAP.village.y as number;
   const nl = Number(q.get("torches") ?? 32); // &torches=n: n torches round the village (1: a single pool to measure)
   // step 5 shape: lights [x, y, r, lit]; buildings [bid, kind, x0, y0, x1, y1, stone, stage, hp%] (fangVillage.KINDS):
   // n torches round the village, a ring of 40 wall segments (every 3rd stone) with 2 gates, 4 watchtowers, a storehouse,
   // 2 braziers and the bell (cto B1: night, the village, 12 actors with &villagers=12, ~40 walls)
-  const lights = Array.from({ length: nl }, (_, i) => [vx + Math.cos(i / nl * 6.283) * 22, vy + Math.sin(i / nl * 6.283) * 22, 10, 1]);
+  // &ringR=m: the torches' ring radius (default 22; 11.2 = the 1v1 starter ring, audit item 7 with &torches=4&lightAt=0,0)
+  const ringR = Number(q.get("ringR") ?? 22), ringA = q.get("ringR") ? 0.5 : 0; // the starter ring's half-step offset
+  const lights = Array.from({ length: nl }, (_, i) => [vx + Math.cos((i + ringA) / nl * 6.283) * ringR, vy + Math.sin((i + ringA) / nl * 6.283) * ringR, 10, 1]);
   // &gap=m: a twin of torch 0 m metres east of it (two pools overlapping, art-director 6a); &poolActors=1: a villager at
   // torch 0's post and an enemy vampire 9.6 m west of it (lit by the pool's falloff). window.__fangPoolProbe() gives the
   // canvas pixels of ground points round torch 0 at d / R (scripts/fang-bench.mjs --pools measures them).
   const gap = Number(q.get("gap") ?? 0), poolActors = q.get("poolActors") === "1";
   if (gap > 0) lights.push([lights[0][0] + gap, lights[0][1], 10, 1]);
+  // &lightAt=dx,dy: one more torch at the village centre + (dx, dy) m (art 15: a building inside a torch pool)
+  const la = q.get("lightAt")?.split(",").map(Number);
+  if (la) lights.push([vx + la[0], vy + la[1], 10, 1]);
   (window as any).__fangPoolProbe = () => {
     const [tx, ty, r] = lights[0], out: [number, number, number, number][] = [];
     for (const x of [0.1, 0.15, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 1.03, 1.08]) for (let a = 0; a < 360; a += 15) {

@@ -9,7 +9,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import FITS from './menagerieDragFit.json'
 import LOCK from '../../art.lock?raw'
 import { FANG_DRAG_VICTIMS } from './menagerieLogic'
-import { FIT_MAX_CORE, bakeOf, fitDragPose, fitFromBake, type DragFit, type FitBake } from './menagerieDragFit'
+import { FIT_MAX_CORE, FLAT_MAX, bakeOf, fitDragPose, fitFromBake, type DragFit, type FitBake } from './menagerieDragFit'
 import { VictimRig } from './menagerieVictim'
 import { BUTTONS, bakedDrag, makeSkinnedRig, skinnedFigure } from './menagerieVictim.testkit'
 
@@ -72,6 +72,15 @@ describe('the baked drag fits (menagerieDragFit.json)', () => {
     // the man and the girl at least blend
     expect(BAKES['fang-worker']).toBeTruthy()
     expect(BAKES['fang-worker-girl']).toBeTruthy()
+  })
+
+  it.skipIf(BAKE)('every bone of every fit lies on its dragged pose (art review of 45dc6619: the man a plank on his boots, his hips 28 cm off; the hero\'s neck over the grip, a red shard 1 m up, his hips 71 cm off)', () => {
+    for (const k of FANG_DRAG_VICTIMS) {
+      const b = BAKES[k.lying]
+      if (!b) continue
+      for (const [bone, rms] of Object.entries(b.perBone)) expect(rms, `${k.lying} ${bone}`).toBeLessThan(0.15)
+      expect(b.rms, k.lying).toBeLessThan(FLAT_MAX)
+    }
   })
 
   it('a baked fit is the fit (the skinned figure): same bones, rotations and hips; another dragged pose or skeleton: none', () => {

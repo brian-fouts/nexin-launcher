@@ -4936,3 +4936,55 @@ village", "near the Hollow", so no extra "at"). Drag and cover stay night-only; 
 A creature seen again (fx `report`, now with the creature's id `u`) updates its line in place: same timer, no re-post,
 "just now" instead of "0 s ago". A reply or refusal ("Can't build there: Blocked") holds its full 4 s against danger
 and knowledge lines and over the waiting prompt it answers; only a newer command prompt takes the slot from it.
+
+**Built, step 10 (game-dev, 2026-12-20, branch `work/fang-night-step10`).** `fang_night.py` (mixin `DuskReturn`):
+- Lit spots (FN1): nav cells within enclosure r + 8 m of the village centre whose light from the burning pools is
+  >= 0.55 measured 1 m further out (a walker halts within 1 m of its spot; without the slack 7 of 44 huddlers in a
+  6v6 stood at 0.50-0.53). Brazier spots first, then the brightest (0.1 steps), then the nearest. One list, keyed on
+  the lights (built, destroyed, paid or unpaid at dusk), plus one multi-source Dijkstra over the nav grid from those
+  cells, so a villager's walk to the light is one lookup (`walk_home_s`). 1v1 216 spots, 6v6 377.
+- Who and when: each villager's own think tick (I3, 4 Hz staggered) inside the window [nightfall - 45 s x f, dawn):
+  no leader, no errand, not on a tower, not arming, not ordered since the window opened, not holding a lit spot
+  already; it leaves at nightfall - clamp(1.2 walk_s + 5 f, 20 f, 45 f), walk_s at its own speed (laden x0.7, hungry
+  x0.75). A laden one delivers first (`_deliver`), never drops the load. Paths go through the shared PathQueue.
+- Deviation, flagged: the night-order cutoff (FN2) is the window opening (25 s before dusk start at Normal), not dusk
+  start, so an order given in those 25 s is not undone by the recall a moment later. `ordered_t` is now also set by
+  G / T (`order`), not only by the select-and-command act.
+- Soldiers: one per lit pool round-robin (fewest soldiers first, braziers first), bows on the outermost free spot,
+  swords and pikes on the innermost, facing out from the village centre once there.
+- A light changes during the window: one recompute; whoever holds a spot that is no longer lit gets the next one in
+  the same tick (`_respot`). A night order (`_command`, G, T) or a hero taking the villager (`_take`, which hands the
+  saved day job to H) drops its saved job. Dawn: saved jobs back after `_job_ok` (RO4), else hold where it stands.
+- Bot-run villages are untouched (their N12 huddle: Normal / Hard at dusk start / -30 s, Easy late).
+- Carry 6 -> 12 (`fang_village.CARRY`). Income per cycle, band middles, worst case (laden walk home): water 13.5 m
+  lead 20 s, wood 16.5 m 20 s, quarry 37.5 m 26.4 s: huddled 12 x (300 - lead) / trip >= whole-cycle 6 x 540 / trip
+  in every case (ratios 1.04, 1.04, 1.01). Food: a picker takes a whole bush (5) whatever the carry;
+  ceil(1.5 S0 / 5) bushes a day bind it, not the pickers' hours; a carcass is one load of 12 as before.
+- Not in step 10 (step 11, waiting for the owner's OK on the new mechanics): Snuff / Relight, the bot night plan, the
+  item 7 hint and summary lines.
+- Tests: `test_fang_night.py` (formula, own leave time, 1v1 + 6v6 seeded nights all lit by nightfall, 60 villagers
+  inside the path budget, no early leaver, dawn resume, night order kept into the day, followers never recalled, a
+  light out moves its huddlers in one recompute, laden worker delivers, bot village unchanged, income and food per
+  cycle by formula); `test_fang_village` N3 rates x2.
+- Audit item 7 (night half): the 1v1 ring torches stand 11.2 m out with a 10 m reach, so the centre was unlit
+  (moonlight 0.15). A hearth torch at the village centre (`place_building("torch", vx, vy)` in `_village_begin`, a
+  plain torch: 2 wood a night) makes the centre the brightest spot (0.998), every hero start spot 0.75-0.82 and the
+  centre a huddle spot. `is_hearth` keeps it out of the bot ring-torch count. Render: night-village 0.59 at the centre.
+  The midday gloom half goes to the art director with the noon shots (no change here).
+- Renders (bench, game camera) in `art-work/fang/night-r1/`: load, noon / dusk / night storehouse, noon / night
+  1v1 village, night forest. Screen luma (sRGB): dusk roof 0.31 vs lit ground 0.63 (0.49x); night roof in a pool
+  0.24, warm (r/b 2.0). Forest floor at night 0.03-0.05: under the 0.06 target, not changed: lifting the humans' sky
+  fill 2.4x breaks the art review 4b bound (humans' night <= 0.55 of the Terrain key, now 0.536). Art director's call.
+- Audit item 10 (stone early, ruling R1): `stone_slots` puts ceil(workers / 12) on the quarry from the round robin's
+  berry slots beyond the first, then its hunt slots beyond the first (1v1 only: wood 2, hunt 1, water 1, berries 1,
+  stone 1; 1v2 / 2v2 one, 6v6 three). Water and wood slots untouched; bots run the same jobs; `_builder_rank` stone
+  3.5 (after water 3). "Not enough stone: the quarry is east of the village, about 14 s away" (`short_stone`, compass
+  side from the village centre, straight-line walk from the storehouse at the game's speed; the brief's 11 s was the
+  path from the use point). 1v1 default day: first stone before 40 s, >= 72 more by nightfall; formula 86 a day.
+  Not built: the day-1 stone tip (the tip chain is audit item 11, not on this branch) and Done means 5's print.
+- Ruling R2: the day-1 prep-share floor is 5% in both asserts (upper bounds kept); the strict xfail is gone.
+- Art 20 fix round: texture swap fixed (dispose before the new Source; bench waits for `TexCache.ready()`), ground
+  shade floor (`SHADE_FLOOR` k 0.9: night forest floor ~0.06), noon key sun x1.45 / sky x1.24 (meadow 0.49, sat 0.28,
+  shade 0.16; screen model anchored on `DAY_4B`), `ROOF_LIFT` 2.9. A greyed Build tile short of stone names the
+  quarry's side and walk time (`tileRefusal`, static `quarry`); it holds 4 s over sightings in the hint slot.
+  Renders: `art-work/fang/night-r2/`.

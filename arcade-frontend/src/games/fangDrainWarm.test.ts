@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { drainProbe, drainedMaterial, type DrainU } from "../art/fangBodies";
+import { FangScene } from "./fangScene";
 // @ts-ignore node:fs (vitest only; the app has no @types/node)
 import { readFileSync } from "node:fs";
 
@@ -43,5 +44,28 @@ describe("AS6: the drained look's programs are built ahead, on a skinned copy", 
     expect(src).not.toMatch(/new THREE\.Mesh\(me\.geometry, m\)/); // no plain-Mesh stand-ins
     expect(src).toMatch(/warmDrain\(key: string[^]*?compileAsync\(probe, this\.camera, this\.scene\)/);
     expect(src).toMatch(/warmDrain\(key: string[^]*?neckStain\(\)/); // the neck stain's program too
+  });
+
+  it("the first warm probe holds the neck stain, the bite strip and the ground pool, drawn (cto, 4b449e7b: the unlit pool's program compiled on its first frame)", () => {
+    const compiled: THREE.Object3D[] = [], owned: { dispose(): void }[] = [];
+    const tex = new THREE.Texture();
+    const self = {
+      warmed: new Set<string>(), warmProbes: [] as THREE.Object3D[], owned,
+      renderer: { compileAsync: (o: THREE.Object3D) => { compiled.push(o); return Promise.resolve(); } },
+      camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(),
+      biteTex: () => tex, biteGroundTex: () => tex,
+    };
+    const warm = (FangScene.prototype as unknown as { warmDrain(k: string, r: THREE.Object3D): void }).warmDrain;
+    warm.call(self, "a", skinned().root);
+    warm.call(self, "b", skinned().root);
+    expect(compiled).toHaveLength(2);
+    const names = (o: THREE.Object3D) => o.children.filter((c) => (c as THREE.Mesh).isMesh && !(c as THREE.SkinnedMesh).isSkinnedMesh).map((c) => c.name);
+    const first = names(compiled[0]);
+    expect(first).toContain("fang-bite-stain");
+    expect(first).toContain("fang-bite-ground");
+    const gd = compiled[0].children.find((c) => c.name === "fang-bite-ground") as THREE.Mesh;
+    expect(gd.visible).toBe(true); // drawn, so compiled
+    expect(owned).toContain(gd.material); expect(owned).toContain(gd.geometry); // freed with the scene
+    expect(names(compiled[1])).not.toContain("fang-bite-ground"); // once for every body
   });
 });

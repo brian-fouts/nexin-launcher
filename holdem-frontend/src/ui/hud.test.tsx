@@ -180,7 +180,7 @@ describe("the bottom bar never changes size (H1, HQ8)", () => {
     m.emit(state(3, table({ toAct: 0, legal: { ...LEGAL_CALL, min_raise_to: null, max_raise_to: null } })));
     expect(m.$(".act-raise")!.children.length).toBe(0);
     expect(skeleton()).toEqual(off);
-    expect(m.el.querySelectorAll(".emotes .tile").length).toBe(10); // rimshot and moneyrain tiles gone (owner 2026-12-20)
+    expect(m.el.querySelectorAll(".emotes .tile").length).toBe(9); // rimshot, moneyrain and gasp tiles gone (owner 2026-12-20)
   });
 
   it("HQ8: a tick or a chat line doesn't re-render the bars, the emote grid or the message line", () => {

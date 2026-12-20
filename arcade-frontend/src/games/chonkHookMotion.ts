@@ -28,9 +28,14 @@ export const ON_CHAIN = 24;
 export const RELEASE_EASE = 0.4;
 /** Art-director 3f motion fix round 1: when the chain's shape changes under it (a Wall cut: the bent chain becomes the
  *  straight line home), the last drawn chain is pulled onto the new one over at least this long (s) ... */
-export const RESHAPE_S = 0.15;
+export const RESHAPE_S = 0.3; // (art review round 2: 0.15 snapped a Wall cut's S-curve straight in one 1/15 s capture)
 /** ... if any of its points is farther than this (u) from the new chain (less: the new chain is drawn at once). */
 export const RESHAPE_MIN = 4;
+/** Art review round 2: the drawn head moves at most this (u) a frame more than its tip (20 u a 1/15 s capture). */
+export const HEAD_SLIDE = 5;
+/** CTO (G14): u/s a tip's led arcs open at when only the lead changed (a plain bounce turnaround: the same server
+ *  points, no reshape): 300 u (the longest reach) in 0.25 s. */
+export const LEAD_OPEN = 1200;
 
 /** Art-director 3f round 2: an enemy hook whose row leaves the view (its head went into the fog: the server sends no
  *  row there, HC7) flies on along its last motion for this long (s) while its chain fades out, never popping. */
@@ -93,7 +98,11 @@ export class HookTrack {
   s0 = 0; s1 = 0; // the tip runs from s0 to s1 along `path` over the pair
   ease = new Ease();
   a = NaN;
-  row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1, bh: 0 }; // the drawn row (bh: the thrower owns Backhook) (for the fog's reveal holes and the head
+  target = NaN; // the heading the head turns toward this frame (heading())
+  ra0 = NaN; // the head's angle when the running reshape began (heading(): it turns from there to the new chain's)
+  eye = new Float64Array(3); // the head's eye on the drawn chain and the chain's length up to it (seat())
+  row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1, bh: 0, hx: 0, hy: 0 }; // the drawn row (hx, hy: where the head is drawn,
+  // its eye on the drawn chain: art review round 1) (bh: the thrower owns Backhook) (for the fog's reveal holes and the head
   // draw): fa = its fade after it left the view (1 while in view), al = the head's alpha (chonk.ts: fa x the fog depth)
   seen = -1; // the frame it was last placed (-1: never: a new track is fresh)
   vx = 0; vy = 0; // the drawn head's velocity (u/s), for its flight on after it left the view
@@ -109,7 +118,9 @@ export class HookTrack {
   private pair: [any, any] = [null, null];
   private tmp = new Float64Array(2);
   private t2 = new Float64Array(2); // (the reshape's: tmp is what place() hands back)
-
+  /** The lead is easing open (leadOnly): ChainPath.leadTo steps it LEAD_OPEN x dt a frame. */
+  leadEase = false;
+  dt = 1 / 60; // this frame's (update sets it before place)
   /** The chain as drawn last frame (up to its tip) into fp/fu/fh. */
   private capture() {
     const src = this.k < 1 ? this.pm : this.path;
@@ -124,6 +135,34 @@ export class HookTrack {
     }
     if (2 * m + 2 <= this.fp.length) { src.at(s, this.t2); this.fp[2 * m] = this.t2[0]; this.fp[2 * m + 1] = this.t2[1]; this.fu[m] = 1; this.fh[m] = 0; m++; }
     this.fn = m;
+  }
+
+  /** How far the older snapshot's chain (pa) is off the newer one (pb), its points the newer chain still has (not
+   *  past its tip): 0 when the server's chain kept its shape (art review round 2: a running reshape keeps its end). */
+  private moved(): number {
+    const a = this.pa, b = this.pb;
+    let m = 0;
+    for (let i = 1; i + 1 < a.n && a.cum[i] < b.len - 1; i++) { // (not the part the tip has come home past)
+      const d = b.project(a.pts[2 * i], a.pts[2 * i + 1], this.t2);
+      if (this.t2[0] < b.len - 1) m = Math.max(m, d);
+    }
+    return m;
+  }
+
+  /** Did the newer tip (rb) come home past the older chain's (pa) bends that the newer row no longer has: it is on
+   *  the older chain as drawn (ON_CHAIN), not past the first of them, its arc included (a Wall cut's tip is: it is
+   *  still out beyond them)? */
+  private cameHome(rb: any): boolean {
+    const a = this.pa, j = ((rb.b ? rb.b.length : 0) >> 1) + 1;
+    if (j >= a.n - 1) return false;
+    let best = Infinity, bs = 0;
+    for (let i = 0; i + 1 < a.dn; i++) {
+      const x0 = a.dp[2 * i], y0 = a.dp[2 * i + 1], dx = a.dp[2 * i + 2] - x0, dy = a.dp[2 * i + 3] - y0, l2 = dx * dx + dy * dy;
+      const u = l2 > 0 ? Math.min(1, Math.max(0, ((rb.x - x0) * dx + (rb.y - y0) * dy) / l2)) : 0;
+      const d = Math.hypot(x0 + dx * u - rb.x, y0 + dy * u - rb.y);
+      if (d < best) { best = d; bs = a.ds[i] + (a.ds[i + 1] - a.ds[i]) * u; }
+    }
+    return best <= ON_CHAIN && bs <= a.cum[j] + a.reachOf[j] + 1;
   }
 
   /** Where the drawn tip is on `path` (running length). */
@@ -150,10 +189,24 @@ export class HookTrack {
   reshape(dt: number, tx: number, ty: number) {
     if (this.k >= 1) return;
     this.age += dt;
-    this.k = Math.min(1, this.k + Math.min(dt / Math.max(dt, RESHAPE_S - this.age0), this.dk));
-    if (this.k >= 1) return;
-    const p = this.path!, s = this.tipS(), k = this.k, pm = this.pm;
-    pm.begin(p.row);
+    const k = this.k = Math.min(1, this.k + Math.min(dt / Math.max(dt, RESHAPE_S - this.age0), this.dk));
+    if (k < 1) this.build(k, tx, ty);
+  }
+
+  /** The chord of `p` over L behind running length s (the head's heading on it), or NaN. */
+  private chord(p: ChainPath, s: number, L: number): number {
+    if (s - L < 0) return NaN;
+    p.at(s, this.t2);
+    const bx = this.t2[0], by = this.t2[1];
+    p.at(s - L, this.t2);
+    const dx = bx - this.t2[0], dy = by - this.t2[1];
+    return dx * dx + dy * dy > 1 ? Math.atan2(dy, dx) : NaN;
+  }
+
+  /** pm: the captured chain pulled k of the way onto the new one, ending at the tip (tx, ty). */
+  private build(k: number, tx: number, ty: number) {
+    const p = this.path!, s = this.tipS(), pm = this.pm;
+    pm.begin(p.row, p.hand);
     pm.add(p.pts[0], p.pts[1], this.fh[0]);
     for (let i = 1; i + 1 < this.fn; i++) {
       p.at(this.fu[i] * s, this.t2);
@@ -168,6 +221,7 @@ export class HookTrack {
   place(ra: any, rb: any, ca: Map<any, any>, cb: Map<any, any>, t: number) {
     if (this.pair[0] !== ra || this.pair[1] !== rb) {
       const had = this.path !== null, sig = had ? this.path!.fogSig : -1;
+      const oLead = had ? this.path!.lead : Infinity;
       if (had) this.capture(); // before pa/pb are rebuilt
       if (ra && ra === this.pb.row) { const p = this.pa; this.pa = this.pb; this.pb = p; } // the newer is now the older
       if (ra && this.pa.row !== ra) build(this.pa, ra, ca.get(ra.o));
@@ -185,18 +239,40 @@ export class HookTrack {
         else if (dB <= ON_CHAIN && this.pa.linkAt(sB) <= this.pb.n - 2) { this.path = this.pa; this.mode = 2; this.s0 = this.pa.len; this.s1 = sB; }
         else { this.path = this.pb; this.s0 = this.s1 = this.pb.len; }
       }
+      // CTO (G14): the server's chain kept its points (the same bends, a bounce added at the tip going out or one the
+      // tip came home past; the same hand and fog cut): only the lead changed (a bounce turnaround: the led arcs open as
+      // the tip turns home). No reshape: the lead goes on from where it was drawn and eases open (LEAD_OPEN)
+      const leadOnly = had && !!ra && this.pa.hand === this.pb.hand && this.path!.fogSig === sig && sameBends(ra.b, rb.b, this.cameHome(rb));
+      this.leadEase = leadOnly && oLead !== Infinity && this.mode !== 1; // (going out: the lead is the tip's anyway)
+      if (this.leadEase) this.path!.leadTo(this.mode === 1 ? this.s0 : Infinity, LEAD_OPEN * this.dt, oLead);
+      else this.path!.leadTo(this.mode === 1 ? this.s0 : Infinity); // (art review round 1: an outgoing tip leads its bends)
       // (3f round 2: not when the fog cuts the chain differently, as when its thrower goes out of sight: the old
       // chain's points pulled across would show in the fog; the server's cut is drawn at once, faded at the cut)
-      if (had && this.fn > 2 && this.path!.fogSig === sig) { // the new chain far from the drawn one (a Wall cut): pull the drawn one onto it
+      if (leadOnly && this.k >= 1) this.k = 1;
+      else if (had && this.fn > 2 && this.path!.fogSig === sig) { // the new chain far from the drawn one (a Wall cut): pull the drawn one onto it
         this.s = this.mode ? this.s0 : this.path!.len;
         const g = this.gap();
-        // a reshape already running goes on from where it is drawn and still ends RESHAPE_S after it began
-        if (g > RESHAPE_MIN) { this.age0 = this.k < 1 ? this.age : 0; this.age = this.age0; this.k = 0; this.dk = (EASE_STEP * 0.75) / this.far; }
+        // a reshape already running goes on from where it is drawn and still ends RESHAPE_S after it began, unless the
+        // server's chain changed shape again (art review round 2: a cut coming during one gets its own RESHAPE_S)
+        // (a reshape running goes on even when the new chain is close: the head's last bit of turn still eases)
+        if (g > RESHAPE_MIN || this.k < 1) {
+          const mv = this.moved();
+          if (this.k >= 1 || mv > RESHAPE_MIN) { this.age0 = 0; this.ra0 = this.a; } else this.age0 = this.age;
+          this.age = this.age0; this.k = 0; this.dk = (EASE_STEP * 0.75) / this.far;
+        }
         else this.k = 1;
       } else this.k = 1;
     }
     const p = this.path!;
-    if (this.mode) { this.s = this.s0 + (this.s1 - this.s0) * t; p.at(this.s, this.tmp); return this.tmp; }
+    if (this.leadEase) { // (easing open: a step a frame until nothing is led)
+      p.leadTo(Infinity, LEAD_OPEN * this.dt);
+      if (p.lead === Infinity) this.leadEase = false;
+    }
+    if (this.mode) {
+      this.s = this.s0 + (this.s1 - this.s0) * t;
+      if (this.mode === 1) p.leadTo(this.s);
+      p.at(this.s, this.tmp); return this.tmp;
+    }
     this.s = p.len;
     this.tmp[0] = ra.x + (rb.x - ra.x) * t; this.tmp[1] = ra.y + (rb.y - ra.y) * t;
     return this.tmp;
@@ -204,11 +280,58 @@ export class HookTrack {
 
   /** The chain's direction at the tip (AD-A2); a straight lerp uses the last link. */
   tangent(): number { return this.path!.tangent(this.mode ? this.s : this.path!.len); }
+
+  /** Art review round 1: the head's heading, the drawn chain's chord over the head's own length L behind the tip (the
+   *  eye rides the chain L back, the shank lies from it to the tip): round a bend or through a bounce the head pivots
+   *  with the chain instead of pointing along the travel with the chain kinked at its ring. A straight lerp, or a tip
+   *  within L of the thrower, uses the tangent. */
+  heading(L: number): number {
+    if (this.k < 1 && this.ra0 === this.ra0 && L > 0) {
+      // art review round 2: while the chain reshapes (a Wall cut), the head turns evenly from where it was to the new
+      // chain's heading over RESHAPE_S (the drawn chain's own end is a blend, too uneven to steer by): no snap
+      const p = this.path!, c = this.chord(p, this.mode ? Math.min(this.s, p.len) : p.len, L);
+      if (c === c) return this.ra0 + angleDiff(this.ra0, c) * Math.min(1, this.age / RESHAPE_S);
+    }
+    const p = this.drawn();
+    if (!p || L <= 0) return this.tangent();
+    const c = this.chord(p, this.tipOn(p), L);
+    return c === c ? c : this.tangent();
+  }
+
+  /** The chain the head rides this frame (the reshape's while it runs, else the one the tip runs on); none on a
+   *  straight lerp (mode 0: the head is drawn at the tip, its eye tip-relative). */
+  drawn(): ChainPath | null { return this.k < 1 ? this.pm : this.mode ? this.path : null; }
+  /** How far along `p` (drawn()) the tip is. */
+  tipOn(p: ChainPath): number { return p === this.pm ? p.len : Math.min(this.s, p.len); }
+
+  /** Art review round 1: the head rides the drawn chain. Its eye sits on the chain L (the eye's reach behind the curve
+   *  along the head) back from the tip, the head lies from there toward the tip at angle a: (hx, hy) = the head's
+   *  drawn centre (lx, ly: the eye in head space); `eye` gets the eye and the chain length up to it. The server's tip
+   *  (row.x, y) stays the hitbox and what a dragged chonk rides. */
+  seat(lx: number, ly: number, eye: Float64Array): boolean {
+    const p = this.drawn();
+    if (!p) { this.row.hx = this.row.x; this.row.hy = this.row.y; return false; }
+    const sE = Math.max(0, this.tipOn(p) + lx); // (lx < 0: the eye is behind the curve)
+    p.at(sE, this.t2);
+    const c = Math.cos(this.a), sn = Math.sin(this.a);
+    eye[0] = this.t2[0]; eye[1] = this.t2[1]; eye[2] = sE;
+    this.row.hx = eye[0] - (c * lx - sn * ly); this.row.hy = eye[1] - (sn * lx + c * ly);
+    return true;
+  }
+}
+
+/** The newer row's bends (b) are the older's, or the older's and more at the tip's end; `home`: or the older's with
+ *  the last ones left out that the tip came home past (`home`) (CTO: then the drawn chain changes only its lead). */
+function sameBends(a: ArrayLike<number> | undefined, b: ArrayLike<number> | undefined, home: boolean): boolean {
+  const na = a ? a.length : 0, nb = b ? b.length : 0;
+  if (nb < na && !home) return false;
+  for (let i = 0, m = Math.min(na, nb); i < m; i++) if (a![i] !== b![i]) return false;
+  return true;
 }
 
 function build(p: ChainPath, row: any, o: any) {
   const b = row.b, bg = row.bg;
-  if (o) p.set(row, o.x, o.y, b, row.x, row.y, bg);
+  if (o) p.set(row, o.x, o.y, b, row.x, row.y, bg, !!row.hw); // (hw: b's first point is the hand's, art review round 2)
   else if (b && b.length >= 2) p.set(row, b[0], b[1], b, row.x, row.y, bg); // an unseen thrower: link 0 is hidden
   else p.set(row, row.x, row.y, undefined, row.x, row.y);
 }
@@ -217,7 +340,7 @@ function build(p: ChainPath, row: any, o: any) {
 export class HookMotion {
   tracks = new Map<any, HookTrack>();
   /** The drawn hook rows (reused objects): {o, x, y, r}. */
-  list: { o: any; x: number; y: number; r: number; al: number; fa: number; bh: number }[] = [];
+  list: { o: any; x: number; y: number; r: number; al: number; fa: number; bh: number; hx: number; hy: number }[] = [];
   /** Each hook's head angle, by thrower id (drawMeatHooks reads it). */
   angles = new Map<any, number>();
   private frame = 0;
@@ -233,17 +356,30 @@ export class HookMotion {
       let tr = this.tracks.get(rb.o);
       if (!tr) { tr = new HookTrack(); this.tracks.set(rb.o, tr); }
       const ra = a === b ? null : ha.get(rb.o) ?? null;
+      tr.dt = dt;
       const p = tr.place(ra, rb, ca, cb, t);
       const fresh = tr.seen !== f - 1; // a new throw (or back in view): no easing from an old spot
       if (fresh) { tr.ease.reset(); tr.k = 1; tr.born = enemy && enemy(rb.o) && !cb.has(rb.o) ? 0 : LINGER_S; }
       else tr.born = Math.min(LINGER_S, tr.born + dt);
       tr.reshape(dt, p[0], p[1]);
       tr.ease.step(p[0], p[1], dt);
-      const target = tr.tangent();
+      const target = tr.target = tr.heading(-(HOOK_EYE.x - HOOK_CURVE.cx) * hookScale(rb.r));
       tr.a = fresh || tr.a !== tr.a ? target : turnToward(tr.a, target);
       tr.seen = f;
       if (!fresh && dt > 0) { tr.vx = (tr.ease.x - tr.row.x) / dt; tr.vy = (tr.ease.y - tr.row.y) / dt; } else if (fresh) tr.vx = tr.vy = 0;
+      const px = tr.row.hx, py = tr.row.hy, own = Math.hypot(tr.ease.x - tr.row.x, tr.ease.y - tr.row.y);
       tr.row.o = rb.o; tr.row.x = tr.ease.x; tr.row.y = tr.ease.y; tr.row.r = rb.r; tr.row.bh = rb.bh ? 1 : 0; tr.gone = -1;
+      const sc = hookScale(rb.r), lx = (HOOK_EYE.x - HOOK_CURVE.cx) * sc, ly = -HOOK_CURVE.cy * sc;
+      if (tr.seat(lx, ly, tr.eye) && !fresh) {
+        // art review round 2: the seated head moves at most HEAD_SLIDE a frame more than its tip (a reshape's drawn
+        // chain lags and catches up: no jump); the chain's end joins the eye where the head is drawn
+        const dx = tr.row.hx - px, dy = tr.row.hy - py, m = Math.hypot(dx, dy), lim = own + HEAD_SLIDE;
+        if (m > lim) {
+          tr.row.hx = px + (dx * lim) / m; tr.row.hy = py + (dy * lim) / m;
+          const c = Math.cos(tr.a), sn = Math.sin(tr.a);
+          tr.eye[0] = tr.row.hx + c * lx - sn * ly; tr.eye[1] = tr.row.hy + sn * lx + c * ly;
+        }
+      }
       const ub = tr.born / LINGER_S;
       tr.row.fa = ub * ub * (3 - 2 * ub);
       this.list.push(tr.row);
@@ -258,7 +394,7 @@ export class HookMotion {
       } else tr.gone += dt;
       tr.seen = f;
       if (tr.gone >= LINGER_S) { this.tracks.delete(tr.row.o); this.angles.delete(tr.row.o); continue; }
-      tr.row.x += tr.vx * dt; tr.row.y += tr.vy * dt;
+      tr.row.x += tr.vx * dt; tr.row.y += tr.vy * dt; tr.row.hx += tr.vx * dt; tr.row.hy += tr.vy * dt;
       const u = tr.gone / LINGER_S;
       tr.row.fa = 1 - u * u * (3 - 2 * u);
       this.list.push(tr.row);
@@ -278,11 +414,12 @@ export class HookMotion {
       // eye's distance behind it along the head, then on to the eye
       const sc = hookScale(tr.row.r), lx = (HOOK_EYE.x - HOOK_CURVE.cx) * sc, ly = -HOOK_CURVE.cy * sc;
       const c = Math.cos(tr.a), sn = Math.sin(tr.a);
-      const ex = tr.row.x + c * lx - sn * ly, ey = tr.row.y + sn * lx + c * ly;
-      const back = Math.max(0, -lx);
-      const s1 = shaping ? Math.max(0, p.len - back) : tr.mode ? Math.max(0, tr.s - back) : Math.max(0, p.cum[Math.max(0, p.n - 2)]);
+      // (riding the chain: the eye is on it, seat(); a straight lerp: tip-relative, the chain up to its last bend)
+      const ride = tr.drawn() === p;
+      const ex = ride ? tr.eye[0] : tr.row.x + c * lx - sn * ly, ey = ride ? tr.eye[1] : tr.row.y + sn * lx + c * ly;
+      const s1 = ride ? tr.eye[2] : Math.max(0, p.cum[Math.max(0, p.n - 2)]);
       const x0 = o ? o.x : p.pts[0], y0 = o ? o.y : p.pts[1]; // (the thrower where it is drawn)
-      p.emit(batch, s1, x0, y0, ex, ey, !o, tr.row.fa);
+      p.emit(batch, s1, x0, y0, ex, ey, !o, tr.row.fa, c, sn);
     }
   }
 

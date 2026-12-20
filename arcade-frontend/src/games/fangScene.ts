@@ -12,7 +12,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
 import { pairOrder, pairStats } from "./fangShadowProbe";
-import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
+import { GROUND_POOLS, TexCache, addNvFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
@@ -28,16 +28,18 @@ import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, modelsFor, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
-  STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, clipTf, CLIP_FROM, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
+  STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, clipTf, CLIP_FROM, isBody, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
 import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScenery";
 import { groundLayers } from "../art/fangGroundLayers";
-import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
+import { FangBuildingKit, berryMaterials, buildingPools } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
-import { BODY, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
+import { BITE_GROUND, BODY, biteGround, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
+import { bodyGeometries, fedAt, makeBite, stepBite, type BodyBite } from "./fangBite";
+import BITES from "../art/fangBiteStain.json";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { AnimFsm } from "../art/animGraph";
 import { animStep, deerGait, graphOf, isUrgent, playsOnce, viaGaps, wantOf, STEP } from "./fangAnim";
@@ -195,7 +197,7 @@ interface Actor {
   have: string; px: number; py: number; spd: number;
   /** vampires (art 6.2): the skin's scorch uniform on its own material copies, the smoke anchors, the burn layer */
   /** bodies (art 6.3): drained copies swapped in once compiled, the neck stain, how far it has sunk under a hide */
-  body?: { u: DrainU; stain: THREE.Mesh; neck: THREE.Object3D; sunk: number; depth: number; swapped: boolean };
+  body?: { u: DrainU; stain: THREE.Mesh; neck: THREE.Object3D; sunk: number; depth: number; swapped: boolean; bite: BodyBite | null };
   burn?: { u: ScorchU; anchors: THREE.Object3D[]; pts: THREE.Vector3[]; layer: THREE.AnimationAction | null; on: boolean };
   /** F6: a vampire's hand-anchor bones (null: none; undefined: not looked up yet) */
   hands?: Hands | null;
@@ -326,8 +328,10 @@ export class FangScene {
   drags: readonly number[][] = [];
   /** F6: the dragged bodies (the victims' drag poses at the vampires' hands; G1-G6) */
   readonly drag = new DragView(ground, (url) => new GLTFLoader().loadAsync(url).then((g) => g.scene),
-    (o) => this.renderer.compileAsync(o, this.camera, this.scene));
+    (o) => this.renderer.compileAsync(o, this.camera, this.scene), () => this.biteTex());
 
+  /** Texture files asked for and still loading (art 20: the bench and the load film wait for pending 0). */
+  texState() { return { asked: this.tex.size, pending: this.tex.pending }; }
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -346,6 +350,8 @@ export class FangScene {
     this.buildNests();
     this.buildResources();
     this.kit = new FangBuildingKit(this.tex);
+    const pools = this.groundMat?.userData.pools as GroundPools | undefined;
+    if (pools) buildingPools(this.kit.mats, pools); // art brief 15 fix 3: torchlight on walls, doors and roofs
     this.village = new VillageView(this.kit, ground, berryMaterials(this.tex, true));
     this.scene.add(this.village.group);
     const crowns = MAP.crowns as Crown[];
@@ -808,7 +814,7 @@ export class FangScene {
     for (const [uid, a] of [...this.actors.all]) if (a.kind === KIND.hero && a.dye !== this.dyes.get(uid)) this.actors.drop(uid, (x) => this.forget(x)); // re-made in its colour next frame
   }
 
-  private forget(a: Actor) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); this.casters++; }
+  private forget(a: Actor) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); bodyGeometries(a.body).forEach((g) => g.dispose()); this.casters++; }
 
   /** Own vampire's hidden look (art 1.4b), blended over HIDE.blendS. Materials are swapped in on first use. */
   private hideLook(a: Actor, hidden: boolean, dt: number, look: Look) {
@@ -856,10 +862,11 @@ export class FangScene {
     this.warmed.add(key);
     const u: DrainU = { uDrain: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>();
     const probe = drainProbe(root, (x) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); this.owned.push(c); } return c; });
-    if (!this.warmProbes.length) { // the neck stain's program too (once: one material kind for every body)
-      const st = neckStain();
-      probe.add(st);
-      this.owned.push(st.geometry, st.material as THREE.Material);
+    if (!this.warmProbes.length) { // the neck stain's, the bite strip's and the ground pool's programs too (once: one kind for every body)
+      const st = neckStain(), bt = biteStain(Object.values(BITES)[0], this.biteTex()), gd = biteGround(this.biteGroundTex());
+      bt.visible = true; gd.visible = true; // compiled only when drawn (alpha test above 0: the program it keeps as it grows)
+      probe.add(st, bt, gd); // the pool is unlit, its own program (cto, 4b449e7b: it compiled on its first frame)
+      this.owned.push(st.geometry, st.material as THREE.Material, bt.geometry, bt.material as THREE.Material, gd.geometry, gd.material as THREE.Material);
     }
     this.warmProbes.push(probe);
     this.renderer.compileAsync(probe, this.camera, this.scene).catch(() => {});
@@ -869,11 +876,14 @@ export class FangScene {
    *  it sinks BODY.sink into the litter at BODY.sink / BODY.sinkS m/s. The drained copies are compiled off the frame
    *  (compileAsync) on a skinned copy before they are swapped in; their programs were built when the actor was made
    *  (warmDrain), so a drain never compiles on the frame (R4, AS6 re-review). */
-  private bodyLook(a: Actor, state: number, dt: number) {
+  private bodyLook(a: Actor, state: number, dt: number, fed: boolean) {
     if (!a.body) {
       let neck: THREE.Object3D | undefined;
       a.root.traverse((o) => { if (/Neck$/.test(o.name)) neck = o; });
-      const u: DrainU = { uDrain: { value: 0 } }, stain = neckStain(), b = { u, stain, neck: neck ?? a.root, sunk: 0, depth: 0, swapped: false };
+      const bite = makeBite(a.model, a.root, this.biteTex(), this.biteGroundTex()); // 12.7: the bite strip on its neck bone (the blob without one) and its ground stain
+      if (bite) a.mats.push(bite.mesh.material as THREE.Material); // its geometries: freed in forget (bodyGeometries)
+      if (bite?.ground) a.mats.push(bite.ground.material as THREE.Material);
+      const u: DrainU = { uDrain: { value: 0 } }, stain = neckStain(), b = { u, stain, neck: neck ?? a.root, sunk: 0, depth: 0, swapped: false, bite };
       a.body = b;
       const done = new Map<THREE.Material, THREE.Material>(), swaps: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
       const one = (x: THREE.Material) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); a.mats.push(c); } return c; };
@@ -883,7 +893,6 @@ export class FangScene {
       stain.scale.divideScalar(a.root.scale.x || 1); // a child of the body (hidden with it), at world size
       a.root.add(stain);
       a.mats.push(stain.material as THREE.Material);
-      this.owned.push(stain.geometry);
       const swap = () => { if (!this.disposed && a.body === b) { swaps.forEach(([me, m]) => { me.material = m; }); b.swapped = true; } };
       this.renderer.compileAsync(probe, this.camera, this.scene).then(swap, swap);
     }
@@ -899,8 +908,24 @@ export class FangScene {
     a.root.position.y -= b.sunk;
     a.root.updateMatrixWorld(true);
     a.root.worldToLocal(b.neck.getWorldPosition(b.stain.position).add(STAIN_UP)); // on top of the neck: seen from the game camera
-    b.stain.visible = b.swapped && b.u.uDrain.value > 0;
+    b.stain.visible = !b.bite && b.swapped && b.u.uDrain.value > 0;
+    if (b.bite) stepBite(b.bite, a.kind, state, fed, dt);
   }
+
+  /** 12.7: the bite stain's texture, one for the scene (freed with it). */
+  private biteMapTex: THREE.Texture | null = null;
+  private biteTex(): THREE.Texture {
+    if (!this.biteMapTex) { this.biteMapTex = biteMap(); this.owned.push(this.biteMapTex); }
+    return this.biteMapTex;
+  }
+  /** 12.7: the ground stain's texture (bite_ground.png), one for the scene (freed with it). */
+  private biteGroundMapTex: THREE.Texture | null = null;
+  private biteGroundTex(): THREE.Texture {
+    if (!this.biteGroundMapTex) { this.biteGroundMapTex = biteMap(undefined, BITE_GROUND.map); this.owned.push(this.biteGroundMapTex); }
+    return this.biteGroundMapTex;
+  }
+  /** 12.7: this frame's feeding vampires (game x, y pairs), reused every frame */
+  private feeders = new Float32Array(64);
 
   /** F4: how far a unit is drawn from its server spot (a chopper at its trunk, <= CHOP_DRAW_MAX), so a click picks
    *  it where it is seen (cto); null for a unit with no actor. */
@@ -1030,6 +1055,8 @@ export class FangScene {
     this.fog.color.set(k.fog.color); this.fog.near = k.fog.near; this.fog.far = k.fog.far;
     this.scene.background = this.bg.set(k.fog.color);
     this.renderer.toneMappingExposure = k.exposure;
+    const sf = this.groundMat?.userData.shadeFloor as { value: number } | undefined;
+    if (sf) sf.value = shadeFloorAt(k.exposure); // art 20 call 1: the ground's shade floor, in screen terms
     this.flame.uniforms.fOn.value = look.torches ? 1 : 0;
     this.water.userData.glint.value = 1 - look.night * 0.7;
   }
@@ -1045,6 +1072,8 @@ export class FangScene {
     this.beasts.update(units, dt, this.enchanted, this.camera, this.look); // step 8: the creatures (procedural-animals bakes)
     CHOP_CLAIMS.reset();
     this.drag.begin(units, this.drags, dt); // F6: drags from the view, let-goes timed
+    let nFeed = 0; // 12.7: who feeds this frame (a body near one grows its bite)
+    for (const u of units) if (u.kind === KIND.vampire && u.state === STATE.feeding && nFeed < 32) { this.feeders[2 * nFeed] = u.x; this.feeders[2 * nFeed + 1] = u.y; nFeed++; }
     for (const u of units) {
       if (beastOf(u.kind)) continue;
       if (u.kind === KIND.vampire) this.drag.start(); // F6: the drag poses load once a vampire is in view
@@ -1084,7 +1113,8 @@ export class FangScene {
       if (u.uid === viewer.uid && !a.own) { applyOwnFloor(a.root, this.ownU, a.mats); a.own = true; } // art 17 B: your unit only
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
       if (a.burn) this.sunBurn(a, u.uid, viewer.burn?.get(u.uid) ?? null, dt);
-      if (isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt);
+      const fed = nFeed > 0 && isBody(u.state) && fedAt(this.feeders, nFeed, u.x, u.y);
+      if (fed || isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt, fed);
       a.mixer.update(dt);
       const gone = this.drag.takeDone(u.uid);
       if (gone) this.layWhereDragged(a, u, gone, clip);
@@ -1267,7 +1297,7 @@ export class FangScene {
     this.drag.dispose();
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();
-    for (const a of this.actors.all.values()) a.mats.forEach((m) => m.dispose());
+    for (const a of this.actors.all.values()) { a.mats.forEach((m) => m.dispose()); bodyGeometries(a.body).forEach((g) => g.dispose()); } // bodies still lying at the end: their own geometries (not in owned)
     this.dyeCache.dispose();
     this.trees.dispose();
     this.owned.forEach((o) => o.dispose());

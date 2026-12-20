@@ -8,7 +8,9 @@
 // server's grip point). No per-frame allocation (CA7): scratch vectors, records made once per drag.
 import * as THREE from "three";
 import { KIND, STATE, isDrained } from "./fangLogic";
-import { drainedMaterial } from "../art/fangBodies";
+import { biteGeometry, biteStain, drainedMaterial, setBite, type BiteEntry } from "../art/fangBodies";
+import BITES from "../art/fangBiteStain.json";
+import DRAG_BITE from "../art/fangDragBite.json";
 import { DRAG, dragMatrix, dragPose, easeAngle, feetYaw, solvePitch, stepLift, type DragPose } from "../art/fangDragMath";
 
 // the anchor maths are shared with the Menagerie (../art/fangDragMath.ts, a copy of matchmaker-frontend's)
@@ -64,7 +66,23 @@ export interface DragRec {
   pitch: number;
 }
 
-interface Kit { pose: DragPose; mesh: THREE.InstancedMesh; drained: THREE.InstancedMesh }
+/** 12.7: each drag pose's victim model (its bite strip in fangBiteStain.json). */
+export const DRAG_MODEL: Record<DragId, string> = { worker: "fang-worker", girl: "fang-worker-girl", soldier: "fang-soldier", hero: "fang-hero", hind: "red-deer-hind", stag: "red-deer" };
+/** 12.7: the bite strip on a drag pose, in the pose's frame, full and dried (a drained body's): fangDragBite.json, the
+ *  strip as the Menagerie draws it, laid on the pose's skin (art review of 4b449e7b: placed rigidly at the fitted neck
+ *  it stood off the body as a red card); null where there is none (the deer: no fit). */
+export function dragStainGeometry(id: DragId): THREE.BufferGeometry | null {
+  const s = (DRAG_BITE.poses as Record<string, { p: number[]; n: number[] } | undefined>)[id], e = (BITES as Record<string, BiteEntry | undefined>)[DRAG_MODEL[id]];
+  if (!s || !e || s.p.length !== e.rows * e.cols * 3 || s.n.length !== s.p.length) return null;
+  const g = biteGeometry(e);
+  g.setAttribute("position", new THREE.Float32BufferAttribute(s.p, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(s.n, 3));
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** `stain`: the drained bodies' bite strips, one instance per drained body drawn (12.7; null: none for the pose). */
+interface Kit { pose: DragPose; mesh: THREE.InstancedMesh; drained: THREE.InstancedMesh; stain: THREE.InstancedMesh | null }
 /** At most this many bodies of one kind in hands at once (more are drawn the old way). */
 export const DRAG_CAP = 8;
 
@@ -81,7 +99,7 @@ export class DragView {
   private out = { clip: "", rate: 1 };
 
   constructor(private ground: (x: number, y: number) => number, private load: (url: string) => Promise<THREE.Object3D>,
-    private compile?: (o: THREE.Object3D) => Promise<unknown>) {
+    private compile?: (o: THREE.Object3D) => Promise<unknown>, private stainMap: () => THREE.Texture | null = () => null) {
     this.group.name = "fang-drag";
   }
 
@@ -103,14 +121,24 @@ export class DragView {
     if (!mesh) { this.kits.set(id, "missing"); return; }
     const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
     const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-    const make = (m: THREE.Material) => {
-      const im = new THREE.InstancedMesh(geo, m, DRAG_CAP);
+    const make = (m: THREE.Material, g: THREE.BufferGeometry = geo) => {
+      const im = new THREE.InstancedMesh(g, m, DRAG_CAP);
       im.count = 0; im.visible = false; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.group.add(im);
       return im;
     };
-    const kit: Kit = { pose: dragPose(geo), mesh: make(mat), drained: make(drainedMaterial(mat, { uDrain: { value: 1 } })) };
+    const own = make(mat), drained = make(drainedMaterial(mat, { uDrain: { value: 1 } }));
+    const sg = dragStainGeometry(id), e = (BITES as Record<string, BiteEntry>)[DRAG_MODEL[id]];
+    let stain: THREE.InstancedMesh | null = null;
+    if (sg) { // 12.7: a drained body keeps its one stain in the hands (full, dried), drawn with it
+      const s = biteStain(e, this.stainMap());
+      setBite(s, 1, 1);
+      s.geometry.dispose();
+      stain = make(s.material as THREE.Material, sg);
+      stain.castShadow = false; stain.name = "fang-drag-stain";
+    }
+    const kit: Kit = { pose: dragPose(geo), mesh: own, drained, stain };
     const ready = () => { if (!this.disposed) this.kits.set(id, kit); };
     if (this.compile) this.compile(this.group).then(ready, ready); else ready(); // compiled off the frame (R4)
   }
@@ -179,7 +207,10 @@ export class DragView {
   /** Frame end (every mixer updated): each held body at its vampire's hand anchor (`anchor` fills it; false: the
    *  vampire isn't drawn, the body row's grip point is used), pitched onto the ground. True if anything is drawn. */
   draw(units: readonly Row[], dt: number, anchor: (v: number, out: THREE.Vector3) => boolean): boolean {
-    for (const k of this.kits.values()) if (typeof k !== "string") { k.mesh.count = 0; k.drained.count = 0; k.mesh.visible = false; k.drained.visible = false; }
+    for (const k of this.kits.values()) if (typeof k !== "string") {
+      k.mesh.count = 0; k.drained.count = 0; k.mesh.visible = false; k.drained.visible = false;
+      if (k.stain) { k.stain.count = 0; k.stain.visible = false; }
+    }
     let any = false;
     for (const r of this.recs.values()) {
       if (r.done) continue;
@@ -204,6 +235,7 @@ export class DragView {
       im.setMatrixAt(im.count++, dragMatrix(_m, _c, r.yaw, pitch));
       im.visible = true; // count > 0: drawn (and cast); an empty kind is skipped by the renderer and the shadow pass
       im.instanceMatrix.needsUpdate = true;
+      if (im === k.drained && k.stain) { k.stain.setMatrixAt(k.stain.count++, _m); k.stain.visible = true; k.stain.instanceMatrix.needsUpdate = true; }
       r.cx = r.at.x + fx * k.pose.midX; r.cz = r.at.z + fz * k.pose.midX;
       r.drawn = true;
       any = true;
@@ -225,6 +257,7 @@ export class DragView {
     this.disposed = true;
     for (const k of this.kits.values()) if (typeof k !== "string") {
       k.mesh.geometry.dispose(); (k.drained.material as THREE.Material).dispose(); k.mesh.dispose(); k.drained.dispose();
+      if (k.stain) { k.stain.geometry.dispose(); (k.stain.material as THREE.Material).dispose(); k.stain.dispose(); }
     }
     this.group.clear();
   }

@@ -51,6 +51,7 @@ def lone(g, x, y):
         if u is not keep:
             g.units.pop(u.uid)
     keep.x, keep.y, keep.job, keep.path = float(x), float(y), ("hold", float(x), float(y)), []
+    keep.ordered_t = g.t  # held there by order: step 10's dusk walk leaves it be
     return keep
 
 
@@ -126,6 +127,7 @@ def test_an_l3_vampire_kills_a_worker_soldier_hero_in_the_table_times(kind, want
         g.units[t.uid] = t
         h.x, h.y = FAR
     t.x, t.y, t.job, t.mx, t.my = SX, SY, ("hold", SX, SY), 0.0, 0.0
+    t.ordered_t = g.t  # held there by order: step 10's dusk walk leaves it be
     v.x, v.y = SX + 1.5, SY
     g.step(0.05)
     assert g.engage(v)
@@ -616,7 +618,11 @@ def test_a_player_run_village_is_left_to_its_player():
     jobs = {u.uid: u.job for u in g.units.values() if u.kind == fang.VILLAGER}
     g.t = g.static()["day_s"] - g.static()["edge_s"] - 0.01
     g.step(0.05)
-    assert {u.uid: u.job for u in g.units.values() if u.kind == fang.VILLAGER} == jobs
+    # N12's bot huddle leaves a player's village alone; step 10's own dusk walk (fang_night) may already have sent some
+    # to the light, each with its day job saved for dawn
+    for u in g.units.values():
+        if u.kind == fang.VILLAGER and u.job != jobs[u.uid]:
+            assert u.job[0] == "hold" and g.dusk_jobs[u.uid] == jobs[u.uid]
 
 
 def test_a_young_vampire_bot_walks_on_the_shade_window_layer():
@@ -1036,6 +1042,7 @@ def _claw_setup(bot=False):
     t = next(u for u in g.units.values() if u.kind == fang.VILLAGER)
     clear_village(g)
     g.units[t.uid] = t
+    t.ordered_t = g.t  # a staged prop: step 10's dusk walk leaves it be
     h.x, h.y = FAR
     return g, v, t
 

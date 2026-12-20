@@ -18,6 +18,7 @@ from .fang_botday import BotDay
 from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
+from .fang_night import DuskReturn
 from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_teach import Teach
 from .fang_vampire import VampireCore
@@ -215,7 +216,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
+class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -282,6 +283,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
         self._village_init()
         self._sun_init()
         self._vampire_init()
+        self._night_init()  # step 10: dusk return (fang_night)
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
         self._plans_init()  # step 9 round 1 (fang_botplan)
@@ -1234,6 +1236,7 @@ class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, Vampir
                 "arms": {k: w["cost"] for k, w in fang_village.WEAPONS.items()},  # N17: the Arm row's prices
                 "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
                 "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {}),  # N15: wing tiles shown
+                "quarry": self.quarry_place(),  # audit 10 / verifier 9: a greyed tile short of stone names the quarry
                 # first 10 minutes H8: the planned ring's segments (walls + gate), the "<k> of <n> walls" tip
                 **({"ring_n": len(self.bot_ring()["items"])} if self.started else {})}
 
