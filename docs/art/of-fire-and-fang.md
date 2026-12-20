@@ -6372,3 +6372,22 @@ Judged from the bench renders in `art-work/fang/night-r1/` (game camera, one hea
   (`batchingMatrix`), the pool light x mix(1, 0.5, smoothstep(2.6, 3.78, model y)): walls and doors full, half at the
   storehouse ridge and above. Uniforms are the ground's; no light, draw call, glow, rim or outline added.
 - Tests: `src/art/fangBuildingLight.test.ts`; `fangNightFloor.test.ts` roof lift.
+
+**Built, 20 (game-dev, 2026-12-20, branch `work/fang-night-step10`).** Renders in `art-work/fang/night-r2/` (every
+scene at hero headings 0/90/180/270; the bench has no hero model, so the four frames per scene match) and the load
+film in `art-work/fang/night-r2/load-film/`.
+- Textures: the stand-in's GPU texture was never replaced (three keeps a texture's GPU copy while its cache key holds,
+  so a new `Source` alone did nothing). `TexCache` now disposes the texture before the swap; the bench waits for
+  `TexCache.ready()` (`window.__fangTex`, pending 0) before it shoots. Every r2 render is textured. Film: textures in
+  at 1.1 s locally, 10 frames (the harness managed ~7 fps, not 15).
+- Roof seam: not reproduced in the rebased build. Flat stand-ins and textured, pools and moon shadows toggled, the
+  roof's luma and warmth run smoothly across x 2.0 (where the walls end). The pool on buildings uses the fragment's
+  world xz (batched) and the fade the model height, one slab per slope; a test pins both.
+- Call 1: `SHADE_FLOOR` (ground only, k 0.9 / exposure, moon colour, after the pools, albedo kept). Night forest
+  floor 0.041 -> 0.071 on the path, 0.056 under the edge trees (k 0.8 gave 0.063 / 0.049). Sky fill unchanged; 4b
+  limit stays 0.55.
+- Call 2: noon sun x1.3 (#fffaf4) and sky fill x1.4 (#bccadc, 0.63) together: lit meadow 0.48, saturation 0.28,
+  shade 0.18, ratio 2.65. The screen model stays anchored on the 4b day key (`DAY_4B`), so night and dawn targets
+  are unchanged.
+- Roof: `ROOF_LIFT` 2.9 (albedo ~0.078). Textured noon still reads the roof (0.42) above the walls (0.27): it faces
+  the sun, and the walls face south at 45 degrees. Art director's call whether to go lower.
