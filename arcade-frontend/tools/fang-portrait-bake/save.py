@@ -9,11 +9,12 @@ if not os.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, 
 from playwright.sync_api import sync_playwright
 
 base, out = sys.argv[1], sys.argv[2]
+query = sys.argv[3] if len(sys.argv) > 3 else ""  # e.g. "?only=portrait-worker,portrait-worker-girl"
 with sync_playwright() as p:
     b = p.chromium.launch(channel=os.environ.get("BAKE_CHANNEL") or None, args=["--mute-audio"])
     page = b.new_page()
     page.on("console", lambda m: m.type == "error" and print("console:", m.text))
-    page.goto(f"{base}/tools/fang-portrait-bake/index.html")
+    page.goto(f"{base}/tools/fang-portrait-bake/index.html{query}")
     page.wait_for_function("() => window.__bake", timeout=1800000)
     r = page.evaluate("() => window.__bake")
     b.close()

@@ -504,7 +504,9 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     // F8-H (owner 2026-12-19): the girl's review note names what changed, in plain bullets
     // step 15 (feedback 2026-12-19-b): re-flagged only for the three re-made clips, in plain notes; the man gets the same notes
     const grips = ['butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down']
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual(grips)
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual([...grips, 'earth tones: brown skirt and shawl, linen headband (art C2)'])
+    // art C2: both workers carry the earth-tone note until the owner OKs the new colours
+    for (const id of ['fang-worker', 'fang-worker-girl']) expect(CHARACTERS.find((c) => c.id === id)!.review!.join(' '), id).toMatch(/earth tones/)
     expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review).toEqual(expect.arrayContaining(grips))
     expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-vampire-s3'])
     // F11: the F9 body moved onto fang-worker with the full set; the temporary recast entry is gone and the drag victim is no longer marked temporary
