@@ -289,7 +289,7 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
  * World-space triplanar photo texture (rocks, crypt stone, quarry faces): `metres` per repeat; `tint` multiplies the
  * albedo; `topMoss` > 0 blends the meadow set onto upward faces (moss and grass on top of stones).
  */
-export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metres: number, opts: { tint?: string; roughness?: number; topMoss?: number; key?: string } = {}): THREE.MeshStandardMaterial {
+export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metres: number, opts: { tint?: string; roughness?: number; topMoss?: number; key?: string; stones?: boolean } = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: opts.roughness ?? 0.9, metalness: 0, color: opts.tint ?? '#ffffff' })
   const u = { tD: { value: tex.get(diff) }, tN: { value: tex.get(nor, false) }, tM: { value: tex.get('forest_diff.jpg') }, tScale: { value: 1 / metres }, tMoss: { value: opts.topMoss ?? 0 } }
   m.onBeforeCompile = (shader) => {
@@ -303,7 +303,7 @@ export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metr
   vec3 alb = texture2D(tD, ux).rgb * bw.x + texture2D(tD, uy).rgb * bw.y + texture2D(tD, uz).rgb * bw.z;
   float moss = tMoss * smoothstep(0.55, 0.85, Nw.y) * smoothstep(0.3, 0.6, fangNoise(vFangWp.xz * 0.9));
   alb = mix(alb, texture2D(tM, vFangWp.xz * 0.5).rgb * vec3(0.75, 0.9, 0.6), moss);
-  alb *= 0.88 + 0.24 * fangNoise(vFangWp.xz * 0.21 + vFangWp.y * 0.13);
+  alb *= 0.88 + 0.24 * fangNoise(vFangWp.xz * 0.21 + vFangWp.y * 0.13);${opts.stones ? STONES_GLSL : ''}
   diffuseColor.rgb *= alb;`)
       .replace('#include <normal_fragment_maps>', `
   vec3 nx = texture2D(tN, ux).xyz * 2.0 - 1.0, ny = texture2D(tN, uy).xyz * 2.0 - 1.0, nz = texture2D(tN, uz).xyz * 2.0 - 1.0;
@@ -311,9 +311,17 @@ export function triplanarMaterial(tex: TexCache, diff: string, nor: string, metr
   vec3 nW = normalize(Nw + vec3(0.0, nx.y, nx.x) * bw.x + vec3(ny.x, 0.0, ny.y) * bw.y + vec3(nz.x, nz.y, 0.0) * bw.z);
   normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);`)
   }
-  m.customProgramCacheKey = () => 'fang-tri-' + (opts.key ?? diff)
+  m.customProgramCacheKey = () => 'fang-tri-' + (opts.key ?? diff) + (opts.stones ? '-stones' : '')
   return m
 }
+/** A cave floor's stone variation (section 18 wish a): the same rock photo turned and scaled again under a patch
+ *  mask (no one tiling repeat), stones lighter and darker on a ~1 m scale, a slight warm / cool shift between them. */
+export const STONES_GLSL = `
+  { vec2 sw = vFangWp.xz;
+    vec3 alt = texture2D(tD, mat2(0.8, -0.6, 0.6, 0.8) * uy * 1.7 + 0.37).rgb;
+    alb = mix(alb, alt, smoothstep(0.4, 0.7, fangNoise(sw * 0.45 + 3.0)));
+    alb *= 0.8 + 0.34 * fangNoise(sw * 1.1 + 5.0);
+    alb *= mix(vec3(1.04, 1.0, 0.94), vec3(0.95, 0.99, 1.05), fangNoise(sw * 0.7 + 9.0)); }`
 
 /** UV-mapped photo material (bark, planks): repeats come from the geometry's UVs, which are in texture repeats. */
 export function photoMaterial(tex: TexCache, diff: string, nor: string | null, opts: { tint?: string; roughness?: number; vertexColors?: boolean } = {}): THREE.MeshStandardMaterial {
