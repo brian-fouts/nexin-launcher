@@ -182,7 +182,8 @@ def test_chonk_dead_centre_hit_is_plain_hook_damage():
         g.step(1 / 30)
         if any(e["k"] == "hit" for e in g.fx):
             break
-    assert b.alive and b.hp == chonk.HP - chonk.HOOK_DMG and g.score[a.team] == 0
+    # (fb 2026-12-19 (b) step 12: the catch's chomp lands at the catch too)
+    assert b.alive and b.hp == chonk.HP - chonk.HOOK_DMG - chonk.CHOMP_DMG and g.score[a.team] == 0
     assert not any("bull" + "seye" in json.dumps(e) for e in g.fx)
 
 

@@ -181,7 +181,7 @@ ITEMS = {
     },
     "backhook": {
         "name": "Backhook", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
-        "text": "Your empty returning hook grabs the first chonk on its way back: an enemy is chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead.",
+        "text": "Your empty hook grabs the first chonk on its way back: an enemy is chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead.",
         "params": {"hook_dmg": 0.0, "headshot": False, "rescues": True, "per_throw": 1},
     },
     "bouncy": {

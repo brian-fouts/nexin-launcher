@@ -298,7 +298,7 @@ def test_a_double_snack_catch_kill_names_the_snack_and_a_headshot_tip_names_the_
     kill = [e for e in g.fx if e["k"] == "kill"][-1]
     assert not b.alive and kill["tip"].startswith("Double-snack catch by A")
     assert "a save stops the pull, not the damage" in g.death_tip(a, b, "headshot")
-    assert "right away" in ch.ITEMS["bloodletter"]["text"] and "at the catch" in ch.ITEMS["backhook"]["text"]
+    assert "right away" in ch.ITEMS["bloodletter"]["text"] and "chomped" in ch.ITEMS["backhook"]["text"]
 
 
 # ================================================================== step 13: Backhook denies
@@ -325,7 +325,7 @@ def trio():
 
 
 def state(g):
-    return {p: (x.gold - x.earned["passive"], x.kills, x.level) for p, x in g.chonks.items()}, dict(g.score)
+    return {p: (x.gold - x.earned["passive"], x.kills, x.level) for p, x in g.chonks.items()}, list(g.score)
 
 
 def run_home(g, a, c, h):
@@ -356,7 +356,7 @@ def test_every_kind_of_enemy_damage_stamps_harm_t_and_only_hooks_stamp_hit_t(sou
     assert (c.hit_t == g.t) == (source == "hook")  # the bots' Wall rule reads hook hits only
     hp = c.hp
     g.t += 1.0
-    g._damage(a, c, 5, how="hook")  # a teammate's damage never opens the window
+    ch.Game._damage(g, a, c, 5, how="hook")  # a teammate's damage never opens the window (unpatched for the bleed case)
     assert c.harm_t == g.t - 1.0 and c.hp < hp
 
 
@@ -390,7 +390,7 @@ def test_otherwise_a_teammate_is_rescued(case):
     elif case == "too_long_ago":
         pass  # set every tick below: the last enemy damage 3.01 s before the catch
     elif case == "shielded":
-        c.shield = 2.0
+        c.shield = 10.0  # (still up when the hook comes home)
     else:
         c.hp = c.max_hp
     hp = c.hp

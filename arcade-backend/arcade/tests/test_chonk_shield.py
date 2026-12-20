@@ -134,7 +134,8 @@ def test_unshielded_a_dead_centre_hook_deals_plain_hook_damage():
     a.x, a.y = ch.RIVER_L - a.r - 5, 150
     hp = a.hp
     hook_at(g, b, a)
-    assert a.alive and a.hp == pytest.approx(hp - g.hit_damage(ch.HOOK_DMG, b, a))
+    # (fb 2026-12-19 (b) step 12: the catch's chomp lands at the catch too)
+    assert a.alive and a.hp == pytest.approx(hp - g.hit_damage(ch.HOOK_DMG, b, a) - g.hit_damage(ch.CHOMP_DMG, b, a))
     assert [f["k"] for f in g.fx].count("hit") == 1
 
 

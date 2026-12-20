@@ -127,20 +127,25 @@ def test_three_chonk_chain_a_drags_b_b_hooks_c():
     assert c.dragged_by == b.pid and b.dragged_by == a.pid
     assert g.draggers(c) == {b.pid, a.pid}
     carriers_ok(g)
-    # C (dragged by B, dragged by A) throws back up the chain: at B, its own dragger = a normal hit, no drag
-    hp = b.hp
-    g.hooks.append(hook(c, c.x, c.y, vx=(b.x - c.x), vy=(b.y - c.y), hid=3))
+    # C (dragged by B, dragged by A) throws back up the chain: at B, its own dragger = a normal hit, no drag (its hook
+    # starts beside B: from C's spot the fountain is in the way)
+    hp, hits = b.hp, 0
+    g.hooks.append(hook(c, b.x - (b.r + c.hook_r + 6), b.y, vx=(b.x - c.x), vy=(b.y - c.y), hid=3))
     h3 = g.hooks[-1]
     m = math.hypot(h3["vx"], h3["vy"])
     h3["vx"], h3["vy"] = h3["vx"] / m, h3["vy"] / m
+    g.fx.clear()
     for _ in range(round(12 / DT)):
         g._hooks(DT)
         carriers_ok(g)
         for x in g.chonks.values():
             assert math.isfinite(x.x) and math.isfinite(x.y)
+        hits += kinds(g).count("hit")
+        assert "chomp" not in kinds(g)  # fb 2026-12-19 (b) step 12: nothing at the drop (A's drag of B had no catch here)
+        g.fx.clear()
         if not g.hooks:
             break
-    assert b.hp < hp or not b.alive
+    assert hits == 1 and b.hp == pytest.approx(hp - g.hit_damage(ch.HOOK_DMG, c, b))  # the plain hit, no drag
     assert not g.hooks  # every drag lands: the chain ends
 
 

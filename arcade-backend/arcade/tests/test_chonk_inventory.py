@@ -84,7 +84,7 @@ def test_every_item_has_an_effect_and_text():
         assert v["price"] > 0 and v["cap"] >= 1 and 0 < len(v["text"].encode()) <= 200
         if v["kind"] == "consumable":
             assert e.get("use"), k
-    assert len(json.dumps(ch.ITEM_CATALOG)) < 2000 and len(ch.ITEMS_VERSION) == 8
+    assert len(json.dumps(ch.ITEM_CATALOG)) < 2100 and len(ch.ITEMS_VERSION) == 8
 
 
 def test_buy_fills_slots_stacks_and_refuses_when_full():

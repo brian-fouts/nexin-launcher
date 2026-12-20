@@ -2951,6 +2951,6 @@ the same for bots) when an enemy damaged v in the last `DENY_WINDOW` 3.0 s and v
 `hit_t`/`hit_dir` stay the hook-only stamp the bots' Wall rule reads. The deny goes through `_credit`'s team-kill path
 (v's death, level - 1, 3 s respawn; no gold, kill, score or level for anyone). Feed: "<by> denied <v>" for everyone;
 the denied player's HUD log gets "Denied by <by>: an enemy had just hit you and you were nearly dead, so they get no
-gold for you." Backhook shop line: "Your empty returning hook grabs the first chonk on its way back: an enemy is
+gold for you." Backhook shop line: "Your empty hook grabs the first chonk on its way back: an enemy is
 chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead." Watch item
 for the owner: the deny is automatic; if it reads wrong in play, narrow it (e.g. HP <= 20) rather than add a button.
