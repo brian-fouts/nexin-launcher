@@ -105,7 +105,7 @@ describe("crowns never hide your hero", () => {
   const kit = { parts: oak, bark: mat, foliage: mat, far: geo, farMat: new THREE.MeshStandardMaterial(), farTarget: null } as any;
   const kits = { spruce: kit, oak: { ...kit, kind: "oak" }, birch: kit } as any;
   const hero = new THREE.Vector3(0, 0, 0);
-  const cam = new THREE.Vector3(0, 20, 18); // fangScene CAM: up and back from the hero
+  const cam = new THREE.Vector3(0, CAM.up, CAM.back); // the game camera (fangScene CAM): up and back from the hero
   const pieces = treePieces(oak);
   it("every kit is cut in pieces: leaf clusters / needle branches and limbs, at most TREE_PIECES", () => {
     for (const [parts, min] of [[buildSpruce(7, 17), 60], [oak, 60], [buildBirch(5, 12), 50]] as const) {
@@ -143,9 +143,10 @@ describe("crowns never hide your hero", () => {
     const gone = done.filter((v) => v === CUT_MAX).length;
     expect(gone).toBeGreaterThan(0);
     expect(gone).toBeLessThan(pieces.length * 0.6); // the tree overhead keeps most of itself: only what is in the way goes
-    forest.update({ position: cam } as any, new THREE.Vector3(60, 0, 0), false, (t += 16)); // walked off: they come back
+    const off = new THREE.Vector3(60, 0, 0), offCam = off.clone().add(cam); // walked off, the camera following: they come back
+    forest.update({ position: offCam } as any, off, false, (t += 16));
     expect(forest.cut).toBe(0);
-    for (let i = 0; i < 20; i++) forest.update({ position: cam } as any, new THREE.Vector3(60, 0, 0), false, (t += 16));
+    for (let i = 0; i < 20; i++) forest.update({ position: offCam } as any, off, false, (t += 16));
     expect([0, 1].every((n) => forest.cutOf("oak", n).every((v) => v === 0))).toBe(true);
   });
   it("in a dense stand no leaf card or limb the camera sees of the hero stays, and the hole is a window round the hero", () => {
