@@ -33,7 +33,7 @@ import {
 import { VillageView } from "./fangBuildings";
 import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScenery";
 import { groundLayers } from "../art/fangGroundLayers";
-import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
+import { FangBuildingKit, berryMaterials, buildingPools } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
@@ -346,6 +346,8 @@ export class FangScene {
     this.buildNests();
     this.buildResources();
     this.kit = new FangBuildingKit(this.tex);
+    const pools = this.groundMat?.userData.pools as GroundPools | undefined;
+    if (pools) buildingPools(this.kit.mats, pools); // art brief 15 fix 3: torchlight on walls, doors and roofs
     this.village = new VillageView(this.kit, ground, berryMaterials(this.tex, true));
     this.scene.add(this.village.group);
     const crowns = MAP.crowns as Crown[];

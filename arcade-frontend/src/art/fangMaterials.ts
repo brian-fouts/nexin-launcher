@@ -7,23 +7,67 @@ import { GROUND_METRES } from './fangLogic'
 
 export const FANG_TEX = '/art-textures/fang/'
 
+/** Art brief 15 fix 1: each texture's mean colour (sRGB, baked by scripts/fang-tex-means.py, which --check keeps
+ *  current), the 1x1 stand-in a material samples until its file arrives: mid-tone, never black. */
+export const TEX_MEAN: Record<string, string> = {
+  'birch_bark_diff.jpg': '#a6a390',
+  'birch_leaves.png': '#4e461d',
+  'bush_leaves.png': '#424d30',
+  'crypt_diff.jpg': '#6c6b69',
+  'fern_frond.png': '#575025',
+  'forest_diff.jpg': '#524639',
+  'gravel_diff.jpg': '#4c4941',
+  'iron_diff.jpg': '#4f493f',
+  'meadow_diff.jpg': '#5d5e42',
+  'mud_diff.jpg': '#3c352e',
+  'oak_bark_diff.jpg': '#433c36',
+  'oak_leaves.png': '#433121',
+  'path_diff.jpg': '#504e3e',
+  'pine_bark_diff.jpg': '#4c4137',
+  'planks_diff.jpg': '#5c5348',
+  'quarry_diff.jpg': '#7d7770',
+  'rock_diff.jpg': '#686755',
+  'scenery_cards.png': '#494d30',
+  'spruce_branch.png': '#1f291c',
+}
+/** Normal maps stand in flat (+z) until they arrive: an unloaded one sampled (0, 0, 0), tilting every normal. */
+export const FLAT_NORMAL = '#8080ff'
+/** The stand-in texel [r, g, b, a] (0-255) of a texture: its mean colour, or a flat normal. A cut-out card (a PNG,
+ *  alpha-tested) stands in fully transparent, so a crown never draws as a solid quad before its file lands. */
+export function texPlaceholder(name: string, srgb = true): [number, number, number, number] {
+  const hex = srgb ? (TEX_MEAN[name] ?? '#808080') : FLAT_NORMAL
+  const n = parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255, srgb && name.endsWith('.png') ? 0 : 255]
+}
+type ImageLoad = (url: string, onLoad: (img: TexImageSource) => void, onError: () => void) => void
+const imageLoad: ImageLoad = (url, onLoad, onError) => { new THREE.ImageLoader().load(url, onLoad as any, undefined, onError) }
+
+/** Loads the Fang textures once each. A texture is handed out at once holding its 1x1 stand-in (texPlaceholder), and
+ *  `map` is on the material from the first frame; when the file arrives its image becomes the texture's new source
+ *  (same Texture object: no shader recompiles, the GPU texture is made anew at the full size). */
 export class TexCache {
-  private loader = new THREE.TextureLoader()
   private all = new Map<string, THREE.Texture>()
   private loads: Promise<unknown>[] = []
+  constructor(private load: ImageLoad = imageLoad) {}
   /** Resolves when every texture asked for so far has arrived (or failed: a missing one must not hang the page). */
   ready(): Promise<unknown> { return Promise.all(this.loads) }
   get(name: string, srgb = true): THREE.Texture {
     const key = name + (srgb ? '' : ':lin')
     let t = this.all.get(key)
     if (!t) {
-      let done: (v?: unknown) => void = () => {}
-      this.loads.push(new Promise((res) => { done = res }))
-      t = this.loader.load(FANG_TEX + name, () => done(), undefined, () => done())
-      t.wrapS = t.wrapT = THREE.RepeatWrapping
-      t.anisotropy = 8
-      if (srgb) t.colorSpace = THREE.SRGBColorSpace
-      this.all.set(key, t)
+      const px = new Uint8ClampedArray(texPlaceholder(name, srgb))
+      const img = typeof ImageData !== 'undefined' ? new ImageData(px, 1, 1) : { data: px, width: 1, height: 1 }
+      const tex = t = new THREE.Texture(img as any)
+      tex.needsUpdate = true
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+      tex.anisotropy = 8
+      if (srgb) tex.colorSpace = THREE.SRGBColorSpace
+      this.loads.push(new Promise((done) => this.load(FANG_TEX + name, (image) => {
+        tex.source = new THREE.Source(image)
+        tex.needsUpdate = true
+        done(undefined)
+      }, () => done(undefined))))
+      this.all.set(key, tex)
     }
     return t
   }
@@ -180,8 +224,8 @@ export function liftDirShadow(chunk: string): string {
     '$1mix( $2, 1.0, fangLiftK )$3')
 }
 /** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light;
- *  the directional shadow lifted inside a cut nest (gLift). */
-function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string) {
+ *  the directional shadow lifted inside a cut nest (gLift); `scale` multiplies the pool light (a building's height fade). */
+function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string, scale = '1.0') {
   Object.assign(shader.uniforms, pools)
   shader.fragmentShader = POOL_GLSL + shader.fragmentShader
     .replace('#include <lights_fragment_begin>', `float fangLiftK = fangLiftAt(${wp});\n` + liftDirShadow(THREE.ShaderChunk.lights_fragment_begin).replace(
@@ -191,33 +235,44 @@ function poolShader(shader: { vertexShader: string; fragmentShader: string; unif
   {
     // the tint colours the light but never its brightness on this surface: red light on green grass would
     // otherwise read darker than f says (the bench's rim came out at a third of its target)
-    vec3 fangPl = fangPoolLight(${wp});
+    vec3 fangPl = fangPoolLight(${wp}) * (${scale});
     float fangLr = dot(fangPl * material.diffuseColor, vec3(0.2126, 0.7152, 0.0722));
     if (fangLr > 0.0) fangPl *= dot(fangPl, vec3(0.2126, 0.7152, 0.0722)) * dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722)) / fangLr;
     reflectedLight.directDiffuse += fangPl * BRDF_Lambert(material.diffuseColor);
   }`)
 }
 /** Actors in a pool get the ground's light (same falloff, colour, flicker): patches `mat` in place, once, keeping
- *  its own onBeforeCompile (the dye). Lit materials only. */
-export function addPools(mat: THREE.Material, pools: GroundPools): THREE.Material {
+ *  its own onBeforeCompile (the dye). Lit materials only. `fade` [y0, y1, k] (buildings, art brief 15 fix 3): above y0
+ *  metres over the model's base the pool fades to k by y1 (a roof catches the warm wash on its near slope; walls and
+ *  doors take it fully). The height is the model's own y (buildings stand on their base at 0). */
+export type PoolFade = readonly [number, number, number]
+export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFade): THREE.Material {
   const m = mat as THREE.MeshStandardMaterial
   if (m.userData.fangPools || !(m as any).isMeshStandardMaterial) return mat
   m.userData.fangPools = true
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
-    shader.vertexShader = 'varying vec3 vFangPw;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    shader.vertexShader = 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
   vec4 fangPw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     fangPw = instanceMatrix * fangPw;
   #endif
+  #ifdef USE_BATCHING
+    fangPw = batchingMatrix * fangPw; // the village's buildings (one BatchedMesh per material)
+  #endif
+  vFangPh = transformed.y; // height over the model's base (an instance or batch places it, never lifts it)
   vFangPw = (modelMatrix * fangPw).xyz;`)
-    shader.fragmentShader = 'varying vec3 vFangPw;\n' + shader.fragmentShader
-    poolShader(shader as any, pools, 'vFangPw')
+    shader.fragmentShader = 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.fragmentShader
+    poolShader(shader as any, pools, 'vFangPw', fade ? `mix(1.0, ${fade[2].toFixed(3)}, smoothstep(${fade[0].toFixed(3)}, ${fade[1].toFixed(3)}, vFangPh))` : '1.0')
   }
-  m.customProgramCacheKey = () => key() + '|pools'
+  m.customProgramCacheKey = () => key() + '|pools' + (fade ? fade.join(',') : '')
   m.needsUpdate = true
   return mat
+}
+/** The pool's height fade at y metres (the shader's maths). */
+export function poolFadeAt(y: number, fade?: PoolFade): number {
+  return fade ? 1 + (fade[2] - 1) * smooth(fade[0], fade[1], y) : 1
 }
 
 /** Ground variety (brief 13.2): the path and gravel layers' sizes (m a repeat) and the wet/dry roughness. */

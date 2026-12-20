@@ -14,7 +14,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { noise2 } from './terrainLogic'
 import { TORCH } from './fangLogic'
-import { TexCache, flameMaterial, foliageMaterial, photoMaterial, triplanarMaterial } from './fangMaterials'
+import { TexCache, addPools, flameMaterial, foliageMaterial, photoMaterial, triplanarMaterial, type GroundPools } from './fangMaterials'
 import { limb } from './fangTrees'
 import { rand, rockGeometry, torchParts } from './fangLand'
 
@@ -583,8 +583,19 @@ export function buildingMaterials(tex: TexCache): BuildingMaterials {
  *  camera): the bark is sampled twice, at its own scale and at 0.43x turned 37 degrees, and averaged (macro variation,
  *  no tile grid), and its brightest flecks are compressed so no spot stands out of the roof. The compressed bark is then
  *  lifted by ROOF_LIFT (step 11 task 2: at 1x the storehouse roof read 0.022 on screen at night, a black slab; the
- *  lift is uniform, so the flecks stay compressed and the day roof stays an even weathered bark). */
-export const ROOF_LIFT = 2.4
+ *  lift is uniform, so the flecks stay compressed and the day roof stays an even weathered bark). Art brief 15 fix 2
+ *  (2026-12-20, the roof a hole in the lit ground at dusk): 2.4 -> 3.35, the final mean albedo 0.065 -> 0.090 linear
+ *  (the band 0.09-0.12, at its bottom so the roof stays darker than the planks' 0.091; scripts/fang-tex-means.py
+ *  texels, the #c9c0b4 tint kept). The storehouse, watchtower and bell roofs share it. */
+export const ROOF_LIFT = 3.35
+/** Art brief 15 fix 3: torchlight on the buildings, full on walls and doors, fading above the flame's 2.6 m to half at
+ *  the storehouse ridge (3.78 m) and above (the watchtower's roof at 8 m): [from, to, share] for addPools. */
+export const BUILDING_POOL_FADE = [2.6, 3.78, 0.5] as const
+/** Chains the ground's torch pools onto every lit building material (the flame and other shader materials are left
+ *  alone): no glow, rim or outline, no new light or draw call. */
+export function buildingPools(mats: BuildingMaterials, pools: GroundPools): void {
+  for (const m of Object.values(mats)) addPools(m, pools, BUILDING_POOL_FADE)
+}
 export function roofMaterial(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = `#define ROOF_LIFT ${ROOF_LIFT.toFixed(2)}\n` + shader.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP

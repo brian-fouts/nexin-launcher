@@ -6357,3 +6357,18 @@ Judged from the bench renders in `art-work/fang/night-r1/` (game camera, one hea
 - Noon roof vs planks: the roof (0.28-0.34) reads paler than the walls (0.20-0.24). Judge again once textured. If the
   roof still reads paler, drop `ROOF_LIFT` to about 2.9 (albedo about 0.078). Dusk keeps its 0.40x by a wide margin.
   The night pool floor for roofs then becomes 0.13, still warm.
+
+**Built, 15 (game-dev, 2026-12-20, branch `work/fang-night-step10`).**
+- Fix 1: `TexCache.get` hands out a texture whose image is a 1x1 texel of the file's mean colour (`TEX_MEAN`,
+  sRGB byte means from `scripts/fang-tex-means.py`; oak bark #433c36, pine bark #4c4137, planks #5c5348), flat #8080ff
+  for normal maps, transparent for cut-out cards. The material's `map` is set from the first frame, so its shader never
+  recompiles; when the file lands the same Texture object gets a new `Source` (three re-creates the GPU texture at
+  full size). A file that fails keeps its stand-in. `scripts/fang-tex-means.py --check` re-measures the table.
+- Fix 2: `ROOF_LIFT` 2.4 -> 3.35: the roof's mean albedo 0.065 -> 0.090 linear with the #c9c0b4 tint and the fleck
+  squeeze kept. 0.090 is the band's bottom because the planks' own mean is 0.091: the roof can be in the band or
+  darker than the planks, not much of both (the art director's call if it reads too close by day). Storehouse,
+  watchtower and bell share the material.
+- Fix 3: `buildingPools` chains the ground's `addPools` onto every building material except the flame, batched
+  (`batchingMatrix`), the pool light x mix(1, 0.5, smoothstep(2.6, 3.78, model y)): walls and doors full, half at the
+  storehouse ridge and above. Uniforms are the ground's; no light, draw call, glow, rim or outline added.
+- Tests: `src/art/fangBuildingLight.test.ts`; `fangNightFloor.test.ts` roof lift.

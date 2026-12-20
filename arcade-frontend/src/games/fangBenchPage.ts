@@ -50,12 +50,17 @@ export function benchPage(app: HTMLElement) {
   // step 5 shape: lights [x, y, r, lit]; buildings [bid, kind, x0, y0, x1, y1, stone, stage, hp%] (fangVillage.KINDS):
   // n torches round the village, a ring of 40 wall segments (every 3rd stone) with 2 gates, 4 watchtowers, a storehouse,
   // 2 braziers and the bell (cto B1: night, the village, 12 actors with &villagers=12, ~40 walls)
-  const lights = Array.from({ length: nl }, (_, i) => [vx + Math.cos(i / nl * 6.283) * 22, vy + Math.sin(i / nl * 6.283) * 22, 10, 1]);
+  // &ringR=m: the torches' ring radius (default 22; 11.2 = the 1v1 starter ring, audit item 7 with &torches=4&lightAt=0,0)
+  const ringR = Number(q.get("ringR") ?? 22), ringA = q.get("ringR") ? 0.5 : 0; // the starter ring's half-step offset
+  const lights = Array.from({ length: nl }, (_, i) => [vx + Math.cos((i + ringA) / nl * 6.283) * ringR, vy + Math.sin((i + ringA) / nl * 6.283) * ringR, 10, 1]);
   // &gap=m: a twin of torch 0 m metres east of it (two pools overlapping, art-director 6a); &poolActors=1: a villager at
   // torch 0's post and an enemy vampire 9.6 m west of it (lit by the pool's falloff). window.__fangPoolProbe() gives the
   // canvas pixels of ground points round torch 0 at d / R (scripts/fang-bench.mjs --pools measures them).
   const gap = Number(q.get("gap") ?? 0), poolActors = q.get("poolActors") === "1";
   if (gap > 0) lights.push([lights[0][0] + gap, lights[0][1], 10, 1]);
+  // &lightAt=dx,dy: one more torch at the village centre + (dx, dy) m (art 15: a building inside a torch pool)
+  const la = q.get("lightAt")?.split(",").map(Number);
+  if (la) lights.push([vx + la[0], vy + la[1], 10, 1]);
   (window as any).__fangPoolProbe = () => {
     const [tx, ty, r] = lights[0], out: [number, number, number, number][] = [];
     for (const x of [0.1, 0.15, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 1.03, 1.08]) for (let a = 0; a < 360; a += 15) {
