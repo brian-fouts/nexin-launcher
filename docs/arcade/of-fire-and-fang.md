@@ -4975,4 +4975,11 @@ and knowledge lines and over the waiting prompt it answers; only a newer command
   1v1 village, night forest. Screen luma (sRGB): dusk roof 0.31 vs lit ground 0.63 (0.49x); night roof in a pool
   0.24, warm (r/b 2.0). Forest floor at night 0.03-0.05: under the 0.06 target, not changed: lifting the humans' sky
   fill 2.4x breaks the art review 4b bound (humans' night <= 0.55 of the Terrain key, now 0.536). Art director's call.
-- Audit item 10 (stone early) not built: question open (1v1 has one berry slot, see the report).
+- Audit item 10 (stone early, ruling R1): `stone_slots` puts ceil(workers / 12) on the quarry from the round robin's
+  berry slots beyond the first, then its hunt slots beyond the first (1v1 only: wood 2, hunt 1, water 1, berries 1,
+  stone 1; 1v2 / 2v2 one, 6v6 three). Water and wood slots untouched; bots run the same jobs; `_builder_rank` stone
+  3.5 (after water 3). "Not enough stone: the quarry is east of the village, about 14 s away" (`short_stone`, compass
+  side from the village centre, straight-line walk from the storehouse at the game's speed; the brief's 11 s was the
+  path from the use point). 1v1 default day: first stone before 40 s, >= 72 more by nightfall; formula 86 a day.
+  Not built: the day-1 stone tip (the tip chain is audit item 11, not on this branch) and Done means 5's print.
+- Ruling R2: the day-1 prep-share floor is 5% in both asserts (upper bounds kept); the strict xfail is gone.

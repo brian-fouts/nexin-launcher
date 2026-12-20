@@ -115,6 +115,7 @@ REFUSALS = {
     "lights": "Light limit reached (32)",
     "lit_cap": "Too much light: at least 40% of the land stays dark at night",
     "short": "Not enough {what}",
+    "short_stone": "Not enough {what}: the quarry is {place}, about {s} s away",
     "too_fast": "Too fast: one click at a time",
     "no_follower": NO_FOLLOWER,
     "no_worker": NO_WORKER,
@@ -306,6 +307,23 @@ class Building:
                 self.f, self.owner_uid, int(self.solid)]
 
 
+COMPASS = ("east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east")
+
+
+def stone_workers(workers: int) -> int:
+    """Audit item 10 (stone early): ceil(workers / 12) start on the quarry (1v1 1, 2v2 1, 6v6 3)."""
+    return -(-workers // 12) if workers > 0 else 0
+
+
+def stone_slots(s0: int, soldiers: int, n_jobs: int = 4) -> set:
+    """The villager indices (0..s0-1, the first `soldiers` are soldiers) that start on the quarry: the round robin's
+    berry slots (job 1) beyond the first, then its hunt slots (job 3) beyond the first (R1: only 1v1 needs those; it
+    gives up its 2nd hunter, the herds bind hunting, not labour). Water and wood slots are never touched."""
+    workers = range(soldiers, s0)
+    spare = [i for i in workers if i % n_jobs == 1][1:] + [i for i in workers if i % n_jobs == 3][1:]
+    return set(spare[:stone_workers(s0 - soldiers)])
+
+
 def shade_box(kind, cx, cy, along_x):
     b = BOX.get(kind)
     if not b:
@@ -396,6 +414,8 @@ class Village:
         bows = self.tower_count()  # N17 start kit: a bow for every planned tower, swords for the rest
         jobs = [self._nearest_node("water", sx, sy), self._nearest_node("berries", sx, sy),
                 self._nearest_node("wood", sx, sy), "hunt"]
+        quarry = self.quarry_node()  # audit item 10 (stone early): ceil(workers / 12) start on the quarry
+        stoners = stone_slots(s0, soldiers, len(jobs)) if quarry is not None else set()
         for i in range(s0):
             a = 2 * math.pi * i / max(1, s0)
             x, y = self._walkable(sx + 9 * math.cos(a), sy + 9 * math.sin(a))
@@ -406,8 +426,32 @@ class Village:
                 u.job = ("hold", x, y)
                 u.w = "bow" if i < bows else "sword"
             else:
-                n = jobs[i % len(jobs)]
+                n = quarry if i in stoners else jobs[i % len(jobs)]
                 u.job = ("hunt", None, True) if n == "hunt" else ("gather", n["i"]) if n else None
+
+    def quarry_node(self):
+        """The quarry: the map's stone node that is not the small face (audit item 10)."""
+        return next((n for n in self._node_index().get("stone", ()) if not n.get("face")), None)
+
+    def quarry_place(self):
+        """Where the quarry is, as a player reads it: (compass side of the village, walk seconds from the storehouse
+        at this speed). The refusal for stone names it (audit item 10)."""
+        q = self.quarry_node()
+        if q is None:
+            return None
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        sx, sy = self.m["village"]["storehouse"]
+        a = math.degrees(math.atan2(q["sy"] - vy, q["sx"] - vx)) % 360  # map y runs north
+        side = COMPASS[int((a + 22.5) // 45) % 8]
+        walk = math.hypot(q["sx"] - sx, q["sy"] - sy) / fang_maps.unit_speed(fang_maps.WALK_SPEED, self.speed)
+        return f"{side} of the village", round(walk)
+
+    def _short(self, what):
+        """The "not enough" refusal; short of stone, it says where the quarry is (audit item 10)."""
+        place = self.quarry_place() if "stone" in what else None
+        if place is None:
+            return why_("short", what=what)
+        return why_("short_stone", what=what, place=place[0], s=place[1])
 
     def _make_nodes(self):
         self.nodes = []
@@ -417,6 +461,7 @@ class Village:
                     self._add_node("berries", bx, by, patch=(r["x"], r["y"]))
             else:
                 self._add_node(r["kind"], r["x"], r["y"])
+                self.nodes[-1]["face"] = bool(r.get("face"))  # the small stone face (the quarry is the other)
         sx, sy = self.m["village"]["storehouse"]
         best = None
         for k in self.nav._cells_in_rect(sx - 50, sy - 50, sx + 50, sy + 50):
@@ -534,7 +579,7 @@ class Village:
         if kind in LIGHT_R and self.lit_share((x0 + x1) / 2, (y0 + y1) / 2, LIGHT_R[kind]) > LIT_CAP + 1e-9:
             return why_("lit_cap")
         if not self._afford(COST[kind]):
-            return why_("short", what=" and ".join(k for k, n in COST[kind].items() if self.res[k] < n))
+            return self._short(" and ".join(k for k, n in COST[kind].items() if self.res[k] < n))
         return None
 
     def _lit_pools(self):
@@ -838,7 +883,7 @@ class Village:
                 return
             why = why_("stone_done") if b.stone else why_("unbuilt") if not b.done else \
                 why_("upgrading") if b.bid in self._upgrading else \
-                why_("short", what="stone") if self.res["stone"] < UPGRADE[b.kind][0] else self._no_worker(u)
+                self._short("stone") if self.res["stone"] < UPGRADE[b.kind][0] else self._no_worker(u)
             if why:
                 self.refuse(pid, why)
                 return
@@ -851,7 +896,7 @@ class Village:
                 self.refuse(pid, why_("full"))
                 return
             if not self._afford(SETTLER):
-                self.refuse(pid, why_("short", what=" and ".join(k for k, n in SETTLER.items() if self.res[k] < n)))
+                self.refuse(pid, self._short(" and ".join(k for k, n in SETTLER.items() if self.res[k] < n)))
                 return
             self._pay(SETTLER)
             self.settlers += 1
@@ -890,7 +935,7 @@ class Village:
         cost = WEAPONS[w]["cost"]
         short = {k: n - self.res[k] - back.get(k, 0) for k, n in cost.items() if self.res[k] + back.get(k, 0) < n}
         if short:
-            self.refuse(pid, why_("short", what=" and ".join(f"{k} ({n} more)" for k, n in short.items())), "armno")
+            self.refuse(pid, self._short(" and ".join(f"{k} ({n} more)" for k, n in short.items())), "armno")
             return
         for k, n in back.items():
             self.res[k] += n  # the replaced order's price, once

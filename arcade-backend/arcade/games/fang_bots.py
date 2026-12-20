@@ -278,10 +278,11 @@ class BotBrains:
 
     def _builder_rank(self, v):
         """Which worker a hero bot takes to build: never the wood gatherers first (the plan runs on wood), then the
-        water carrier; a hunter or berry picker first (food has the herds and the bushes' slack)."""
+        water carrier; a hunter or berry picker first (food has the herds and the bushes' slack). The quarry worker
+        goes after the water carrier (audit item 10: a lone stone worker isn't pulled off on day 1)."""
         job = v.job or ("hold",)
         kind = self.nodes[job[1]]["kind"] if job[0] == "gather" and 0 <= job[1] < len(self.nodes) else job[0]
-        return {"hunt": 0, "hold": 0, "berries": 1, "stone": 2, "water": 3, "wood": 4}.get(kind, 2)
+        return {"hunt": 0, "hold": 0, "berries": 1, "water": 3, "stone": 3.5, "wood": 4}.get(kind, 2)
 
     def _plan_spot(self, kind, r, i):
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]

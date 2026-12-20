@@ -177,31 +177,20 @@ def prep_share(h, v, towers=None, dist=N3):
 
 def test_prep_share_on_the_small_map_stays_under_n4_and_in_band_with_the_extra_towers():
     """Step 5: the smaller ring and the shorter trips only free labour (never starve the economy): each mix's day-1
-    prep share on the built map is at most its N4 value (70 / 50 / 40 / 30%) and at least 10%."""
+    prep share on the built map is at most its N4 value (70 / 50 / 40 / 30%) and at least 5% (R2: was 10% at carry 6)."""
     d = map_distances()
     rows = []
     for (h, v), n4 in (((1, 1), 0.70), ((1, 6), 0.50), ((6, 6), 0.40), ((6, 1), 0.30)):
         s = prep_share(h, v, dist=d)
         rows.append((h, v, round(prep_share(h, v), 3), round(s, 3)))
-        assert s <= n4 + 0.02, rows[-1]
-        if h == 1:  # six-hero mixes: see the xfail below (carry 12)
-            assert s >= 0.10, rows[-1]
+        # floor 5% (game-designer R2, 2026-12-20): carry 12 halves the gather part; the ring is still never free
+        assert 0.05 <= s <= n4 + 0.02, rows[-1]
     print(f"\nmap distances {d}\n(H, V, N3-distance share, map share) {rows}")
     for h in (4, 5, 6):
         g = seat_game(h, 1)
         s = prep_share(h, 1, towers=g.tower_count(), dist=d)
         print(f"{h}v1 prep share with {g.tower_count()} towers: {s:.1%}")
-        assert s <= 0.80
-
-
-@pytest.mark.xfail(strict=True, reason="step 10 carry 12 (night brief item 2): the six-hero day-1 prep shares fell under "
-                   "the step 5 floor of 10%; the game-designer's step 10/11 review rules on the floor (brief item 5)")
-def test_the_six_hero_prep_shares_keep_the_10_percent_floor_at_carry_12():
-    d = map_distances()
-    shares = {(h, v): prep_share(h, v, dist=d) for h, v in ((6, 6), (6, 1))}
-    shares.update({(h, 1): prep_share(h, 1, towers=seat_game(h, 1).tower_count(), dist=d) for h in (4, 5)})
-    print(f"day-1 prep shares at carry {fv.CARRY}: { {k: round(s, 3) for k, s in shares.items()} }")
-    assert min(shares.values()) >= 0.10
+        assert 0.05 <= s <= 0.80
 
 
 # ------------------------------------------------------------------------------- C: TTK (N5) and the counter matrix
