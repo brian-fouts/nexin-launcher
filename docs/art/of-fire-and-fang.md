@@ -5818,24 +5818,32 @@ Owner: "the first 10 minutes of the game need to be awesome". Owner rules that b
 Run the steps in this order. Step A changes the scale that everything else is judged at. Every step goes brief (this
 section), then build, then art-director review.
 
-### Step A (game-dev): camera closer (audit 13)
+### Step A (game-dev): camera closer (audit 13), ruled 2026-12-20 on measured renders
 
-Today the camera sits at `CAM = { up: 17, back: 15, fov: 42 }`: 22.7 m from the target, pitched 48.6 degrees down. In
-the 435 px play view (1280 x 720) a person is about 25 px tall and the hero can't be told from a villager.
-- Target: a standing adult is **38-42 px tall** at 1280 x 720. Keep the pitch (48.6 degrees) and the fov (42): every
-  cut, shade and review so far was tuned at that angle. Move the camera in along the same line to about **14 m**:
-  `up 10.5, back 9.3`. Measure the px height in a render and adjust the distance, not the angle.
-- That shows about 32 m across and 14-15 m of ground deep. The game-designer checks this against the 15 s verb rule
-  and the bots' fair perception (bots see the screen size, so they see less too).
-- The camera stays centred on your unit. The out-of-reach landscape buffer must still fill every frame at the new
-  distance.
-- Nothing in the HUD moves or resizes. The empty right half of the bottom panel is not this step's business.
+The audit's figure of 25 px was an eyeball guess. The game-dev measured the real render: a 1.8 m column standing at the
+hero's feet, top to bottom on screen. The play canvas is 1280 x 486 (y 40-526).
+
+| Camera distance | Hero, 1.8 m | Worker, 1.72 m | Notes |
+|---|---|---|---|
+| Today, 22.7 m | 35 px | 34 px | |
+| 14 m | 60 px | 57 px | Too close: the storehouse fills a third of the view, and the night threat radius drops off screen. |
+
+- **Ruling: move to 18 m** along the same line: `CAM = { up: 13.5, back: 11.9, fov: 42 }`. Keep the pitch (48.6
+  degrees) and the fov.
+- Target, measured the game-dev's way (1.8 m column at the hero's feet, 1280 x 720 window): **hero 43-46 px**. Adjust
+  the distance to hit it, never the angle.
+- That is about 26 % closer. It shows roughly 28 m by 20 m of ground, still enough to see the village edge and an
+  approaching threat at night.
+- The rest of the read comes from step C (hero crimson, soldier helmet and tabard), not from more zoom.
+- HUD: unchanged (owner: the HUD never resizes). The canvas is 486 px tall, not the 435 px the audit counted (the
+  audit included the launcher bar). This step doesn't touch the empty right half of the bottom panel.
+- The camera stays centred on your unit. The landscape buffer must still fill every frame. The game-designer
+  rechecks the 15 s verb rule and the bots' screen-size perception at 18 m.
 - Done means:
-  1. In a render at 1280 x 720, hero, villager and vampire stand 38-42 px tall.
+  1. Measured the game-dev's way: hero 43-46 px at 1280 x 720.
   2. The pitch is unchanged: shots look like today's, only closer.
-  3. No world edge, black or void shows anywhere, with your unit at each map corner.
-  4. The canopy, prop and nest cuts still clear the unit at the new distance (fewer trees sit between camera and
-     unit; nothing should pop).
+  3. No world edge, black or void shows, with your unit at each map corner.
+  4. The canopy, prop and nest cuts still clear the unit with no pops.
 
 ### Step B (game-dev): the world gets out of the way of your own unit (audit 3)
 
