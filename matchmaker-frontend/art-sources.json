@@ -403,10 +403,10 @@
       "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, one-handed axe swing, wind-up above the shoulder"
     },
     "build": {
-      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, two mallet strikes, narrow stance"
+      "chain": "re-keyed 2026-12-20 (step 15) on the F11 bend: arms solved onto the mallet haft (hammer grip, face toward the knuckles), one-handed, two strikes swung right of the head, left palm flat on the work"
     },
     "butcher": {
-      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, cleaver chop onto the carcass ahead"
+      "chain": "re-keyed 2026-12-20 (step 15): kneels on both knees, torso over the carcass, the full-size axe choked up and swung out to his right, hammer grip with the bit leading, two chops, left palm flat on the carcass"
     },
     "carry_berries": {
       "chain": "the F9 walk (fang/workers/F9M/src/walk.glb) at 1.44x, arms re-solved onto the load (F11)"
@@ -441,7 +441,7 @@
       "scale": 0.9811
     },
     "mine": {
-      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, two-handed pickaxe strike"
+      "chain": "re-keyed 2026-12-20 (step 15) on the F11 legs and spine: both fists on the pick haft (left at the butt, right sliding down to 14 cm above it at contact), cocked over the right shoulder, his shipped mine bend time-warped onto a five-frame downswing, no hold at the top, the pick rebounds after impact"
     },
     "pick": {
       "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, picks twice into the hip basket"
@@ -463,14 +463,10 @@
       "scale": 0.81546
     },
     "build": {
-      "file": "fang/s5/src/pgirl/chop.glb",
-      "clip": "chop",
-      "scale": 0.81546
+      "chain": "keyed 2026-12-20 (step 15) on her fill crouch (legs and skirt frozen, torso sat upright): mallet in a hammer grip, two strikes right of the head, left palm flat on the work"
     },
     "butcher": {
-      "file": "fang/s5/src/pgirl/chop.glb",
-      "clip": "chop",
-      "scale": 0.81546
+      "chain": "keyed 2026-12-20 (step 15) on her fill crouch: the full-size axe choked up and swung out to her right, bit leading, two chops, left palm flat on the carcass"
     },
     "carry_berries": {
       "file": "fang/s5/src/pgirl/boxjog.glb",
@@ -535,9 +531,7 @@
       "scale": 0.81546
     },
     "mine": {
-      "file": "fang/s5/src/pgirl/chop.glb",
-      "clip": "chop",
-      "scale": 0.81546
+      "chain": "keyed 2026-12-20 (step 15) on her pick stance: both fists on the pick haft, overhead swing from the right shoulder, no hold at the top, contact at hip height, hips dip and torso follows the strike, the pick rebounds after impact"
     },
     "pick": {
       "file": "fang/s5/src/pgirl/pickhigh.glb",
