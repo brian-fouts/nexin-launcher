@@ -9,9 +9,9 @@ import pytest
 from arcade.games import chonk as ch
 
 AIMS = (35, 70)  # aim error in px: skilled, casual
-# Speed and length brief (step 3b): THROW_CYCLE 3.1 is replaced by the chain cycle (throw_cycle below). TTK before
-# the slow start (S0 1230, THROW_CYCLE 3.1), base / even 6 / even 12, for the kill-pace band (G4)
-TODAY = {35: {0: 23.5, 6: 24.3, 12: 25.1}, 70: {0: 29.1, 6: 29.9, 12: 30.7}}
+# e35ee13e step 2 brief: TTK per player at even(L), today (cycle max(2.6, trip)) -> new (countdown from the return)
+TODAY = {35: {0: 37.8, 10: 44.7, 20: 51.4}, 70: {0: 43.6, 10: 51.2, 20: 58.6}}
+NEW = {35: {0: 49.5, 10: 57.0, 20: 64.2}, 70: {0: 57.1, 10: 65.3, 20: 73.3}}
 KILLS = 15  # winning score
 TEAM_SIZES = (1, 2, 3, 4, 5)
 SCORES = [(15, lose) for lose in range(8, 15)]
@@ -116,19 +116,30 @@ def hits_continuous(b_att, b_tgt):
     return max(1.0, (max_hp(b_tgt) + chomp) / (hook + chomp))
 
 
-def throw_cycle(b_att, b_tgt, e, tgt_chonk=0):
-    """Speed and length brief: max(HOOK_CD, (1 - p) x 2R/S + p x (d/S + drag)), d = RIVER_W + reach / 2; a miss flies
-    its whole range out and back along the chain, a hit drags home at DRAG_SPEED x S (step 17: no cap)."""
+OLD_CD = 2.6  # before e35ee13e: the cooldown ran while the hook was out (cycle = max(2.6, trip))
+
+
+def trip(b_att, b_tgt, e, tgt_chonk=0):
+    """Seconds a throw is in play: (1 - p) x 2R/S + p x (d/S + drag), d = RIVER_W + reach / 2; a miss flies its whole
+    range out and back along the chain, a hit drags home at DRAG_SPEED x S (step 17: no cap)."""
     s, rng = hook_speed(b_att), hook_range(b_att)
     d = ch.RIVER_W + reach(b_att, tgt_chonk) / 2
     p = p_hit(b_att, b_tgt, e, d, tgt_chonk)
     drag = d / ch.drag_speed(s, d)
-    return max(ch.HOOK_CD, (1 - p) * ch.round_trip(rng, s) + p * (d / s + drag))
+    return (1 - p) * ch.round_trip(rng, s) + p * (d / s + drag)
 
 
-def ttk(b_att, b_tgt, e, att_chonk=0, tgt_chonk=0):
+def throw_cycle(b_att, b_tgt, e, tgt_chonk=0, today=False):
+    """e35ee13e step 2 brief: the countdown starts when the hook is home: max(HOOK_CYCLE, HOOK_CD + trip) (the
+    HOOK_CD_MAX cap only touches trips under 0.7 s; the model leaves it out). `today`: the cycle before, max(2.6, trip)."""
+    t = trip(b_att, b_tgt, e, tgt_chonk)
+    return max(OLD_CD, t) if today else max(ch.HOOK_CYCLE, ch.HOOK_CD + t)
+
+
+def ttk(b_att, b_tgt, e, att_chonk=0, tgt_chonk=0, today=False):
     # feedback 2026-12-19 (owner 9f9e2e5c): no centre-hit kill, so a kill always takes every hit
-    return hits_continuous(b_att, b_tgt) * throw_cycle(b_att, b_tgt, e, tgt_chonk) / rate(b_att, b_tgt, e, att_chonk, tgt_chonk)
+    return (hits_continuous(b_att, b_tgt) * throw_cycle(b_att, b_tgt, e, tgt_chonk, today)
+            / rate(b_att, b_tgt, e, att_chonk, tgt_chonk))
 
 
 def kd(a, b, e, a_chonk=0, b_chonk=0):
@@ -205,6 +216,8 @@ def test_hook_length_is_the_chaos_stat(e):
          + " ".join(f"k{k} {v:.2f}" for k, v in mix.items()))
     assert l3 >= 1.10 and 0.90 <= l5 <= 1.30
     assert all(v >= 0.75 for v in mix.values()), mix
+    # e35ee13e brief 4: range-heavy (length k/2 + speed k/2) vs speed-heavy (speed k): neither dominates
+    assert all(0.80 <= v <= 1.20 for v in mix.values()), mix
 
 
 # ---- Done means 3 ----
@@ -269,10 +282,10 @@ def test_levels_per_match(e):
         blow_w, blow_l = match_levels(n, *BLOWOUT, e)
         note(f"7  e={e} {n}v{n}: {min(levels):.1f}-{max(levels):.1f} levels (15-8..15-14), "
              f"blowout 15-5 {blow_w:.1f}/{blow_l:.1f}")
-        top = (32 if (n == 1 and e == 70) else 30) + 3  # speed and length brief: longer matches, up to +3 levels
-        assert all(15 <= x <= top for x in levels), (n, levels)
+        # e35ee13e brief: matches ~1.3x longer, so more levels a match (the owner's "more building"): 20-50
+        assert all(20 <= x <= 50 for x in levels), (n, levels)
         assert all(w >= lose for w, lose in rows) and blow_w >= blow_l
-        assert blow_l >= 10
+        assert blow_l >= 13
     assert comeback(100) <= 2 and comeback(ch.COMEBACK_FROM - 1) == 1
 
 
@@ -305,8 +318,10 @@ def test_hook_radius_and_heal():
 def test_reach_model_keeps_base_ttk_and_spawns_stay_out_of_the_old_reach():
     # base hook speed halved (owner 2026-12-12): 16.7/22.3 -> 22.3/27.9; hook length curve brief (base range 818 ->
     # 980): 23.5/29.1; speed and length brief (S0 600, HOOK_R 18, the chain cycle): 34.5/39.8
-    # step 15 (no centre-hit kills): 37.8 / 43.6, the +10% is only the lost instant kills
-    for e, was in ((35, 37.8), (70, 43.6)):
+    # step 15 (no centre-hit kills): 37.8 / 43.6, the +10% is only the lost instant kills; e35ee13e (countdown from
+    # the return): 49.5 / 57.1
+    for e, was in ((35, 49.5), (70, 57.1)):
+        assert ttk(BASE, BASE, e, today=True) == pytest.approx({35: 37.8, 70: 43.6}[e], abs=0.3)
         t = ttk(BASE, BASE, e)
         note(f"R  e={e}: base vs base TTK {t:.1f} s (brief {was} s)")
         assert t == pytest.approx(was, abs=0.3)
@@ -320,23 +335,49 @@ def test_reach_model_keeps_base_ttk_and_spawns_stay_out_of_the_old_reach():
     assert hook_range(build(hook_length=5)) >= ch.W - 2 * r - ch.HOOK_R
 
 
-def test_zz_print_table():
-    for line in TABLE:
-        print(line)
+# e35ee13e step 2 brief: the new TODAY = before the countdown-from-return (cycle max(2.6, trip), 100/20/2 gold)
+OLD_GOLD = (100, 20, 2)  # TEAM_SHARE, BOUNTY_BASE, BOUNTY_PER_LEVEL
+LEVELS = (0, 10, 20)
+
+
+def gold_min(n, e, lv, today=False):
+    """Per player, mirror n v n at even(lv): 60 x (PASSIVE + n x TEAM_SHARE / TTK + (BOUNTY_BASE + BOUNTY_PER_LEVEL x
+    lv) / TTK); TTK = one player's seconds per kill."""
+    share, base, per = OLD_GOLD if today else (ch.TEAM_SHARE, ch.BOUNTY_BASE, ch.BOUNTY_PER_LEVEL)
+    t = ttk(even(lv), even(lv), e, today=today)
+    return 60 * (ch.PASSIVE_GOLD + n * share / t + (base + per * lv) / t)
+
+
+def test_cooldown_constants():
+    assert (ch.HOOK_CD, ch.HOOK_CYCLE, ch.HOOK_CD_MAX) == (1.0, 3.3, 2.6)
+    assert (ch.TEAM_SHARE, ch.BOUNTY_BASE, ch.BOUNTY_PER_LEVEL) == (140, 28, 3)
+    # brief examples: L0/S0 miss (out 3.27 s) 1.0; S10 miss (1.59) 1.71; S20 miss (0.78) 2.52; L20/S20 (8.0) 1.0
+    for out, cd in ((3.27, 1.0), (1.59, 1.71), (0.78, 2.52), (8.0, 1.0), (0.1, 2.6)):
+        assert ch.cooldown_after(out) == pytest.approx(cd, abs=0.005)
+
+
+@pytest.mark.parametrize("e", AIMS)
+def test_gold_per_minute_never_less_than_today(e):
+    """Brief Done 3: gold/min per player >= today's at L0/L10/L20, n 1-5, both aims; worst ratio >= 1.04."""
+    worst = min(gold_min(n, e, lv) / gold_min(n, e, lv, today=True) for n in TEAM_SIZES for lv in LEVELS)
+    for lv in LEVELS:
+        note(f"G  e={e} L{lv}: gold/min 1v1 {gold_min(1, e, lv, True):.0f} -> {gold_min(1, e, lv):.0f}, 3v3 "
+             f"{gold_min(3, e, lv, True):.0f} -> {gold_min(3, e, lv):.0f}, 5v5 {gold_min(5, e, lv, True):.0f} -> "
+             f"{gold_min(5, e, lv):.0f}")
+    note(f"G  e={e}: worst gold/min ratio {worst:.3f} (>= 1.04)")
+    assert worst >= 1.04
 
 
 @pytest.mark.parametrize("e", AIMS)
 def test_kill_pace_against_today(e):
-    """Brief G4 (revised): kills a minute vs before the slow start, >= 0.65 at even 0 and >= 0.60 at even 6."""
-    # step 15 ruling: removing the centre-hit kill costs ~5% kill pace (owner's choice); gold untouched
-    for spend, band in ((0, 0.60), (6, 0.55), (12, None)):
-        b = even(spend)
-        new = ttk(b, b, e)
-        pace = TODAY[e][spend] / new
-        note(f"P  e={e} even {spend}: TTK {TODAY[e][spend]} -> {new:.1f} s, pace {pace:.2f}"
-             + ("" if band is None else f" (band >= {band})"))
-        if band is not None:
-            assert pace >= band, (spend, new, pace)
+    """Brief Done 4: kills/min >= 0.75 x today's (the countdown-from-return costs pace; the owner's rule), at
+    L0/L10/L20, both aims. TTK today -> new per level printed (the brief's table)."""
+    for lv in LEVELS:
+        old, new = ttk(even(lv), even(lv), e, today=True), ttk(even(lv), even(lv), e)
+        assert old == pytest.approx(TODAY[e][lv], abs=0.3) and new == pytest.approx(NEW[e][lv], abs=0.3)
+        note(f"P  e={e} L{lv}: TTK {old:.1f} -> {new:.1f} s, kills/min/player {60 / old:.2f} -> {60 / new:.2f}, "
+             f"pace {old / new:.2f} (>= 0.75)")
+        assert old / new >= 0.75, (lv, old, new)
 
 
 def test_drags_are_never_faster_than_the_throw():
@@ -349,3 +390,8 @@ def test_drags_are_never_faster_than_the_throw():
             assert d / ch.drag_speed(s, d) >= d / s
         note(f"D  S{lv}: drag {ch.D_TYP:.0f} u {ch.D_TYP / ch.drag_speed(s):.2f} s, cross-map "
              f"{ch.W / ch.drag_speed(s):.2f} s, L20 end {ch.HOOK_LENGTH[-1] / ch.drag_speed(s):.1f} s")
+
+
+def test_zz_print_table():
+    for line in TABLE:
+        print(line)

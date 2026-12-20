@@ -60,7 +60,11 @@ HOOK_SPEEDS = [HOOK_SPEED_BASE * HOOK_SPEED_GROWTH ** lv for lv in range(21)]
 # the Flare throws that far; it was the base hook range before the curve brief and stays the map's geometry.
 FIGHT_RANGE = RIVER_W + BANK // 2
 # HOOK_R 13 -> 18 (3b): a slow hook is easier to dodge; the bigger hook pays some of that back
-HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = HOOK_SPEED_BASE, HOOK_LENGTH[0], 18, 2.6
+HOOK_SPEED, HOOK_RANGE, HOOK_R = HOOK_SPEED_BASE, HOOK_LENGTH[0], 18
+# feedback e35ee13e step 2 brief (owner: "the hook cooldown BEGINS after the hook returns"): nothing counts down while
+# the hook is in play; when it is home the countdown is cooldown_after(seconds it was out): at least HOOK_CD, at most
+# HOOK_CD_MAX, and throw to ready at least HOOK_CYCLE (keeps hook speed from being the only buy)
+HOOK_CD, HOOK_CYCLE, HOOK_CD_MAX = 1.0, 3.3, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 # Feedback dd3e3793 (fb 2026-12-19 b step 13): a Backhook catch of a teammate an enemy damaged in the last DENY_WINDOW s
 # who has no more HP than the Backhook's chomp would take is a deny (a team-kill: no gold, kill or level for anyone)
@@ -100,8 +104,8 @@ SHOP_MAX_LEVEL = 20  # per stat
 SHOP_STATS = ["hook_speed", "hitbox", "run_speed", "health", "damage", "armor", "hook_length"]
 START_GOLD = 300
 PASSIVE_GOLD = 1.0  # per second
-TEAM_SHARE = 100  # each member of the killing team
-BOUNTY_BASE, BOUNTY_PER_LEVEL = 20, 2  # killer: base + per level the victim bought
+TEAM_SHARE = 140  # each member of the killing team (e35ee13e brief: 100 -> 140, the longer cycle never starves gold)
+BOUNTY_BASE, BOUNTY_PER_LEVEL = 28, 3  # killer: base + per level the victim bought (e35ee13e: 20/2 -> 28/3)
 COMEBACK_STEP, COMEBACK_CAP = 0.15, 2.0  # trailing team's share x (1 + step x deficit), at most cap
 COMEBACK_FROM = 2  # ... when trailing by at least this many kills ("Trailing by 2+")
 # per bought level: hook speed and run speed are fractions of the base (run speed multiplies the chonk-level speed),
@@ -165,10 +169,10 @@ ITEMS = {
     "wall": {
         "name": "Wall", "kind": "consumable", "price": 85, "charges": 1, "cap": 1, "cd": 1.0, "effect": "wall",  # 3c: was 110
         "text": "Plant a palisade within 300: stops hooks and walkers. Gone after 10 enemy hook hits or 60 s. "
-                "Ready again 4:10 after placing.",
+                "Ready again 4:30 after placing.",
         # recast: a per-player cooldown from placement that survives death (review 1: strong but rare); the smallest
         # value in 150-300 s that puts the Wall and its pairs in the KD band (tests/test_chonk_items.py)
-        "params": {"recast": 250.0, "w": 24, "h": 120, "range": 300, "sides": ("own", "river"), "enemy_edge_gap": 20, "hits": 10,
+        "params": {"recast": 270.0, "w": 24, "h": 120, "range": 300, "sides": ("own", "river"), "enemy_edge_gap": 20, "hits": 10,
                    "secs": 60.0, "blocks_walk": True, "blocks_hooks": True, "blocks_sight": False,
                    "per_player": 1, "per_team": 3, "min_gap": 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8},
     },
@@ -210,7 +214,7 @@ ITEMS = {
                    "ends_shield": True},
     },
     "arm": {
-        "name": "Giant's Arm", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 25.0, "effect": "arm",
+        "name": "Giant's Arm", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 28.0, "effect": "arm",
         "text": "Grab a chonk within 100 and lob it onto a chonk within 650: 15 damage to each enemy (allies 0).",
         "params": {"grab": 100, "throw": 650, "flight": 0.6, "dmg_thrown": 15, "dmg_landed": 15, "ally_dmg": 0},
     },
@@ -314,6 +318,11 @@ def round_trip(rng, sp, paid=0.0):
     """Seconds out and back, chain model (speed and length brief): the tip retraces its path, then any chain the
     thrower paid out by walking: (2 x range + paid) / speed."""
     return (2 * rng + paid) / sp
+
+
+def cooldown_after(out):
+    """e35ee13e: the hook countdown that starts when a hook that was in play `out` s is home."""
+    return min(HOOK_CD_MAX, max(HOOK_CD, HOOK_CYCLE - out))
 
 
 def drag_speed(sp, left=None):
@@ -1204,6 +1213,7 @@ class Chonk:
         self.hook_tip = False  # D2: the one-time "your hook still works" line went out
         self.headshots = 0  # step 7: headshots thrown (MATCHLOG / summary count, C30)
         self.cd = 0.0
+        self.hook_t0 = None  # e35ee13e: when the hook in play was thrown (its countdown is set when it is home)
         self.mx = self.my = 0.0
         self.ax = self.ay = 0.0
         self.a = 0.0
@@ -1839,9 +1849,11 @@ class Game(BaseGame):
                 c.mx, c.my = d if d else (0.0, 0.0)
                 if d and c.alive:  # following a move order is moving (an order given while down walks you on spawn)
                     self._break_shield(c)
+        busy = {h["o"] for h in self.hooks}
         for c in self.chonks.values():
             self._earn(c, "passive", PASSIVE_GOLD * dt)
-            c.cd = max(0.0, c.cd - dt)
+            if c.pid not in busy:  # C1e: the one rule: no countdown while a hook of c's is in play
+                c.cd = max(0.0, c.cd - dt)
             c.shield = max(0.0, c.shield - dt)
             for k in list(c.buffs):
                 if k != "double":
@@ -1867,13 +1879,14 @@ class Game(BaseGame):
             c.a = math.atan2(c.ay - c.y, c.ax - c.x)
             # D2 (b66ce248): a dragged chonk throws too, from where it is being dragged (K1: _drags_back keeps drags
             # acyclic)
-            if (c.want_hook and c.cd <= 0 and not pulled
-                    and not any(h["o"] == c.pid for h in self.hooks)):
+            if c.want_hook and c.cd <= 0 and not pulled and c.pid not in busy:
                 self._throw(c)
+                busy.add(c.pid)
             c.want_hook = False
         self._grapples(dt)
         self._throws(dt)
         self._hooks(dt)
+        self._hooks_home()
         self._effects(dt)
         self._snack(dt)
         self._hook_tips()
@@ -2094,8 +2107,22 @@ class Game(BaseGame):
         """Curve brief: a bot throws into the fog (scout / blind) only while its reference round trip is <= BOT_GUESS_TRIP."""
         return round_trip(c.hook_range, c.hook_speed) <= BOT_GUESS_TRIP
 
+    def _hooks_home(self):
+        """C1e: a chonk whose hook left play this tick (landed, met its mate, cut home, dropped when its thrower died,
+        any way) gets its countdown now: cooldown_after(the seconds it was out)."""
+        busy = None
+        for c in self.chonks.values():
+            if c.hook_t0 is None:
+                continue
+            if busy is None:
+                busy = {h["o"] for h in self.hooks}
+            if c.pid not in busy:
+                c.cd = cooldown_after(self.t - c.hook_t0)
+                c.hook_t0 = None
+
     def _throw(self, c):
-        c.cd = HOOK_CD
+        c.cd = HOOK_CD_MAX  # (not ready while out; the real countdown is set when the hook is home)
+        c.hook_t0 = self.t
         self.hid += 1
         a = c.a
         bz = c.mods.get("bouncy")  # Bouncy at the throw: its bounces add reach (bouncy_range) and soften the hook

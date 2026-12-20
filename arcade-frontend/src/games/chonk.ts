@@ -35,7 +35,7 @@ import { CatalogAsk, ITEM_KEYS, SHOP, chonkItemShopItems, chonkShopItems, goldPo
 import { ShopAvailability, shopCue, spriteCss, type Atlas } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
 import { keepBlocks, rulesNotice } from "./chonkStateLogic";
-import { SAVE_COLOR, chonkBoard, chonkHook, chonkStatus, wallSaveText } from "./chonkHudLogic";
+import { SAVE_COLOR, chonkBoard, chonkHook, chonkHookMax, chonkStatus, wallSaveText } from "./chonkHudLogic";
 import type { ScoreRow } from "./hudLogic";
 import { HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, headshotToast, headshotTextY,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
@@ -571,7 +571,7 @@ export default function chonk(c: GameCtx): GameClient {
       shell.select(chonkStatus(row, me, near, !!shop, mineNow?.sh ?? 0, CUE,
         `right-click: walk · shift queues · ${CHONK_STOP_KEY.toUpperCase()} stops · U shop at your stall`));
       if (me && c.role === "player") {
-        hookMax = me.cd > 0 ? Math.max(hookMax, me.cd) : 0;
+        hookMax = chonkHookMax(hookMax, me.cd, hookOut);
         shell.bar.update("hook", chonkHook(me, hookMax, hookOut), now);
         paintSlots(now);
       }

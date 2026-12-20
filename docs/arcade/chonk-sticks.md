@@ -3175,6 +3175,17 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
    `hooks[].o` (or one 1-byte flag if it can't); `chonkHudLogic.test.ts`: out -> HOOK_CD countdown -> ready.
    `test_chonk_economy.py`: `throw_cycle` includes the round trip; gold/min at L0/L10/L20 >= today's; kills/min printed and >= the brief's floor; the brief's
    build-viability band holds. Done means: the HUD hook slot shows "out" during the flight and counts HOOK_CD (step 2 brief, <= 2.6 s) after the hook lands.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `chonk.py`: HOOK_CD 1.0, HOOK_CYCLE 3.3, HOOK_CD_MAX 2.6;
+     `cooldown_after(out) = min(2.6, max(1.0, 3.3 - out))`. `step()` counts `c.cd` down only while no hook of c's is
+     in play; `_throw` stamps `c.hook_t0` (cd shows 2.6 while out); `_hooks_home()` after `_hooks` sets the countdown
+     the tick a chonk's last hook leaves play, whatever ended it (both halves of a meet, each from its own time out).
+     Gold 140 / 28 / 3, Giant's Arm cd 28, Wall recast 270 ("4:30"). Tests: `test_chonk_fbe35e_cooldown.py` (L0 miss
+     1.0, S10 miss 3.3 - out, cap 2.6, land, snack, meet, headshot hold, Wall cut, thrower death, view);
+     `test_chonk_economy.py` cycle `max(HOOK_CYCLE, HOOK_CD + trip)`: base TTK 49.5 / 57.1, gold/min worst 1.05x
+     today, pace 0.76-0.80, levels 20-50 (blowout loser >= 13), range-heavy vs speed-heavy 0.80-1.20;
+     `test_chonk_items.py` value_wall per cycle, fog levels 20-35. HUD: `chonkHookMax` resets the sweep while out so
+     the countdown sweeps from full (out -> countdown -> ready test). The 5v5 pair soak's right bank holds its hook for
+     the hook-back (a dragged bot rarely has its hook ready now).
 4. **Hooks pass hooks** (game-dev, arcade-backend + arcade-frontend). Delete the hook-vs-hook loop in `_hook_hits`
    and the docstring's "clang"; remove the client's `clang` text and the `anvil` mapping (`chonk.ts`,
    `chonkSounds.ts`) and their tests; update doc intro line 18. Tests: two crossing enemy hooks both catch, no

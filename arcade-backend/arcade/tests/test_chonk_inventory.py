@@ -422,7 +422,7 @@ def test_wall_goes_after_60s_and_recast_survives_death():
     steps(g, 0.2)
     assert w not in g.effects
     give(g, a, "wall")
-    assert not use(g, a, "wall", 440, 306)  # recast 250 s from placement
+    assert not use(g, a, "wall", 440, 306)  # recast 270 s from placement
     g._damage(b, a, 999)
     steps(g, P["wall"]["recast"] - P["wall"]["secs"] - 0.5)  # dead and alive again: it keeps running
     assert a.alive
@@ -1123,7 +1123,7 @@ def test_me_inv_is_compact_and_own_only():
     v = g.view("a")
     assert v["me"]["inv"] == [["flare", 1, 0], 0, 0, 0, 0, 0]  # the wall slot emptied
     a.inv[1] = {"item": "wall", "n": 1, "cd": 0.0}
-    assert g.view("a")["me"]["inv"][1] == ["wall", 1, 2500]  # its recast shows on the tile
+    assert g.view("a")["me"]["inv"][1] == ["wall", 1, 2700]  # its recast (270 s) shows on the tile
     assert "inv" not in json.dumps(g.view("b")["chonks"])  # nobody else's inventory
 
 

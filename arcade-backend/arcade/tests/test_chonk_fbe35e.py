@@ -466,6 +466,8 @@ def test_5v5_bot_soak_pairs_keep_the_invariant(seed):
         dr = g.chonks.get(c.dragged_by) if c.dragged_by is not None else None
         if dr is not None and dr.team != c.team:
             c.ax, c.ay, c.want_hook = dr.x, dr.y, True
+        elif c.team == 1:  # step 3 (countdown from the return): right bank holds its hook for the hook-back
+            c.want_hook = False
     g._bot = hooks_back
     born, pairs = {}, set()
     for tick in range(2000):

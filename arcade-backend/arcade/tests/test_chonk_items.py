@@ -27,7 +27,7 @@ STRIP_A = (ch.FIGHT_RANGE - ch.RIVER_W) * ch.H  # fight strip area (165k; the ma
 TIP_DEPTH = 146  # mean hook-tip depth into the enemy bank (half the reach budget 292)
 AGE_ERR, AGE_SHARE, FOG_ERR_CAP = 125, 0.5, 150  # fog aim error = min(cap, run speed x share x info age)
 HITS_PER_KILL = 1.8
-G_K = ch.TEAM_SHARE + ch.BOUNTY_BASE + 2 * 8  # kill gold to the killer (136)
+G_K = ch.TEAM_SHARE + ch.BOUNTY_BASE + ch.BOUNTY_PER_LEVEL * 8  # kill gold to the killer (e35ee13e: 192, was 136)
 F_IN = 0.5  # Flare: share of the lit enemies that stay in the light
 WALL_COVER, WALL_OWN_BOUNCE = 0.5, 0.25  # Wall: incoming throws it stops / own throws it bounces, behind it
 TOTEM_IN, TOTEM_WOUNDED, TOTEM_USEFUL = 0.5, 1.5, 0.5  # time in radius, wounded allies, heal not wasted
@@ -222,7 +222,7 @@ def value_wall(n, e):
     p = ITEMS["wall"]["params"]
     pf = p_point(e, fog_err(n))
     saved = p["secs"] / CYC * WALL_COVER * pf
-    lost = WALL_OWN_BOUNCE * (p["secs"] / ch.HOOK_CD) * pf  # own throws bounced (one every cooldown)
+    lost = WALL_OWN_BOUNCE * (p["secs"] / CYC) * pf  # own throws bounced (one a throw cycle: e35ee13e brief 3)
     return (saved - lost) / HITS_PER_KILL * G_K
 
 
@@ -252,6 +252,8 @@ def test_item_data():
     recast = w["params"]["recast"]
     assert 150 <= recast <= 300 and w["cap"] == 1  # review 1: strong but rare, a second Wall would only wait
     assert f"Ready again {int(recast // 60)}:{int(recast % 60):02d} after placing" in w["text"]
+    assert recast == 270 and "Ready again 4:30 after placing" in w["text"]  # e35ee13e brief 3
+    assert ITEMS["arm"]["cd"] == 28.0
     t = ITEMS["totem"]["params"]
     assert t["hps"] * t["secs"] < ch.HP  # 20 s of healing stays under a full base bar
     b = ITEMS["bouncy"]["params"]
@@ -562,7 +564,7 @@ def test_levels_per_match_with_fog(e):
         stretch = ec.ttk(ec.even(12), ec.even(12), e + fog_err(n)) / ec.ttk(ec.even(12), ec.even(12), e)
         levels = [x for w, lo in ec.SCORES for x in ec.match_levels(n, w, lo, e, stretch)]
         note(f"9  e={e} {n}v{n}: match x{stretch:.2f} (fog), {min(levels):.1f}-{max(levels):.1f} levels")
-        assert all(15 <= x <= 30 for x in levels), (n, levels)
+        assert all(20 <= x <= 35 for x in levels), (n, levels)  # e35ee13e brief: longer matches, 20-35
 
 
 # ==== Done means 10: the rockless map ====
