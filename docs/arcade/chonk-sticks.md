@@ -3092,7 +3092,7 @@ the enemy is on the hook. you should see the health draining visibly".
   that catch, and A is put down where it is. That case is rare and is covered by one test.
 - **Cooldown.** While a hook is out, `cd` stays at `HOOK_CD` and doesn't count down. It counts down from landing.
   The HUD shows its "out" state while the hook flies, then the countdown. The longer throw cycle (L0 ~3.3 s ->
-  ~5.9 s) must not cut gold or kills per minute (owner: never starve the economy): the step 2 brief picks HOOK_CD
+  ~5.9 s) must not cut gold per minute (owner: never starve the economy): the step 2 brief picks HOOK_CD
   (2.6 or lower) and the gold changes that keep gold/min at L0, L10 and L20 >= today's.
 - **Bloodletter rate.** HP per second for as long as the victim is the cargo of a Bloodletter owner's hook
   (`_hooks`, each tick), with no cap. It bypasses armor (as now), checks the spawn shield, and a death from it is the
@@ -3141,8 +3141,9 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
    - Done means: in a 1v1 test match, hooking the enemy who hooks you pulls you together to the middle.
 2. **Brief: cycle, economy, Bloodletter** (game-designer, -). Math only (minutes, no simulation).
    - Cycle: re-run the economy/parity model (`test_chonk_economy.py` `throw_cycle`) with cycle = HOOK_CD + round trip.
-     Pick HOOK_CD (2.6 or lower) and gold changes (more gold, never less) so gold/min and kills/min at L0, L10, L20
-     are >= today's. Table: today / new per level.
+     Pick HOOK_CD (2.6 or lower) and gold changes (more gold, never less) so gold/min at L0, L10, L20 is >= today's
+     (more gold per kill/catch). Kills/min can't match today's under the owner's rule (cycle HOOK_CD + 3.27 s vs
+     3.27 s): it is reported, with a floor the brief sets (e.g. >= 70 % of today's). Table: today / new per level.
    - Viability: range-heavy and speed-heavy builds within +-10 % kill rate of each other (range isn't a trap, speed
      isn't the only buy).
    - Bloodletter: flat HP/s or scaling with drag speed (a flat rate rewards slow hooks: drag 1.63 s at L0 vs 0.79 s at
@@ -3155,7 +3156,7 @@ CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md)
    down only while no hook in `self.hooks` has `o == c.pid` (no reset in `_land`). Tests, one per hook end: land,
    mutual meet (both cooldowns start that tick), headshot hold, Wall-cut straight return, snack, thrower death. C2e: the HUD reads "out" from
    `hooks[].o` (or one 1-byte flag if it can't); `chonkHudLogic.test.ts`: out -> HOOK_CD countdown -> ready.
-   `test_chonk_economy.py`: `throw_cycle` includes the round trip; gold/min at L0/L10/L20 >= today's; the brief's
+   `test_chonk_economy.py`: `throw_cycle` includes the round trip; gold/min at L0/L10/L20 >= today's; kills/min printed and >= the brief's floor; the brief's
    build-viability band holds. Done means: the HUD hook slot shows "out" during the flight and counts HOOK_CD (step 2 brief, <= 2.6 s) after the hook lands.
 4. **Hooks pass hooks** (game-dev, arcade-backend + arcade-frontend). Delete the hook-vs-hook loop in `_hook_hits`
    and the docstring's "clang"; remove the client's `clang` text and the `anvil` mapping (`chonk.ts`,
