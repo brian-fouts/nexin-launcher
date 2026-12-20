@@ -64,7 +64,18 @@ export const PLANT_HEIGHT = 0.03
  * the shoulder joint) and the upper-arm ring (20-45% down it) keep >= width of their rest width on two axes across the
  * bone, the shoulder top stays >= neck of its rest spacing from the neck and >= arm from the upper-arm ring, and drops
  * at most drop m along the chest.
+ * propGrip (feedback 2026-12-19 13bef1b6, brief 12.4: the soldier's axe held in two closed fists, the haft running through
+ * both): on every frame each named fist's centre (the mean of its Index/Middle/Ring/Pinky joints 1-3) lies at most max m
+ * from the prop node's +Y line (the haft centreline), between the butt (-butt m) and the head (along m).
+ * keyStep (AD review of the axe, 2026-12-20: the chop's IK baked a half-turn twist into the right forearm and hand
+ * between two keys, so the axe flipped flat for a frame; the game samples any moment): model-wide, every clip, every
+ * joint's rotation turns at most maxDeg between consecutive keys. except: per clip { maxDeg, skip: [bone names] }.
+ * propClear (brief 12.4): the axe head, a grid of points `along` +-half m up the prop node's +Y and across its +Z out to
+ * the bits' curved edges (width m at the middle, horn m at the tips: a parabola), keeps at least min.head m from the skinned head and neck, min.torso from the spine and hips, min.legs from
+ * the legs and min.ground above the floor, on every frame in window [t0, t1] s (null = the whole clip).
  */
+const AXE_GRIP = { node: 'prop_axe', fists: ['Right', 'Left'], max: 0.02, butt: 0.085, along: 1.065 }
+const AXE_HEAD = { node: 'prop_axe', along: 0.955, half: 0.26, width: 0.285, horn: 0.215 }
 export const POSE = {
   mummy: {
     floor: -0.02,
@@ -117,8 +128,19 @@ export const POSE = {
     shoulders: { width: 0.85, arm: 0.6, neck: 0.85, drop: 0.12, except: {
       attack_axe: { left: { width: 0.79 } }, attack_bow: { right: { width: 0.78, neck: 0.84 } },
       attack_pike: { left: { width: 0.84 } }, attack_sword: { right: { width: 0.83 } }, guard_sword: { right: { width: 0.848 } } } },
+    // AD 2026-12-20 (axe fix round 1): no joint snaps between keys. except: the v51 clips' measured worst steps (bow
+    // 33 deg, sword 35 deg: a fast release / cut, reviewed in motion); the bow's arrow is hidden and re-nocked at 1.4 s
+    keyStep: { maxDeg: 30, except: { attack_bow: { maxDeg: 34, skip: ['bow_arrow'] }, attack_sword: { maxDeg: 36 } } },
     clips: {
       attack_pike: { seconds: [0.95, 1.05], propTravel: { node: 'prop_pike', along: 2.432, minTravel: 1.5, reach: [2.7, 3.1], contact: [0.38, 0.48], maxY: 1.4 } },
+      // feedback 2026-12-19 13bef1b6 (brief 12.4): the double-bladed axe, right fist at the butt, left a third up (the
+      // haft 1.15 m, the right fist 0.085 m up it, the head's centre 0.955 m above the right fist); carried at port arms,
+      // its head >= 15 cm from his head; the chop's wind-up >= 5 cm from it, contact in 1.2-1.6 s (fangLogic's axe timing)
+      idle_axe: { propGrip: AXE_GRIP, propClear: { ...AXE_HEAD, min: { head: 0.15, torso: 0.02, legs: 0.02, ground: 0.02 } } },
+      walk_axe: { propGrip: AXE_GRIP, propClear: { ...AXE_HEAD, min: { head: 0.15, torso: 0.02, legs: 0.02, ground: 0.02 } } },
+      run_axe: { propGrip: AXE_GRIP, propClear: { ...AXE_HEAD, min: { head: 0.15, torso: 0.02, legs: 0.02, ground: 0.02 } } },
+      attack_axe: { seconds: [1.95, 2.05], propGrip: AXE_GRIP, propClear: { ...AXE_HEAD, min: { head: 0.05, torso: 0.02, legs: 0.02, ground: 0.02 } },
+        propTravel: { node: 'prop_axe', along: 0.955, minTravel: 1.0, reach: [1.1, 1.5], contact: [1.2, 1.6] } },
     },
   },
   gunner: {
@@ -501,6 +523,55 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
         for (const w of why) fail('pose-prop-travel', clip.name, w)
       }
     }
+    // the haft runs through the closed fists (propGrip)
+    if (r.propGrip) {
+      const G = r.propGrip, node = model.nodes.findIndex((n) => bone(n.name) === G.node)
+      if (node < 0) fail('pose-prop-grip', clip.name, `no ${G.node} node`)
+      else for (const side of G.fists) {
+        const js = FINGER_NAMES.flatMap((f) => [1, 2, 3].map((k) => model.byBone[`${side}Hand${f}${k}`]))
+        if (js.some((j) => j === undefined)) { fail('pose-prop-grip', clip.name, `no ${side}Hand finger joints`); continue }
+        let worst = { d: -1 }
+        for (const t of frameTimes(clip.seconds)) {
+          const w = pose(model, clip, t), o = pos(w[node]), a = unit(dir(w[node], [0, 1, 0])), c = mean(js.map((j) => pos(w[j])))
+          const v = vsub(c, o), s2 = vdot(v, a), off = s2 < -G.butt ? -G.butt - s2 : s2 > G.along ? s2 - G.along : 0
+          const d = Math.hypot(vlen(vsub(v, a.map((x) => x * s2))), off)
+          if (d > worst.d) worst = { d, t }
+        }
+        if (worst.d > G.max) fail('pose-prop-grip', clip.name, `${side.toLowerCase()} fist centre ${(worst.d * 100).toFixed(1)} cm off the ${G.node} haft (t ${f2(worst.t)} s), want <= ${G.max * 100} cm`)
+      }
+    }
+    // the axe head clears his head, body, legs and the floor (propClear)
+    if (r.propClear) {
+      const C = r.propClear, node = model.nodes.findIndex((n) => bone(n.name) === C.node), S = skinData(model)
+      if (node < 0) fail('pose-prop-clear', clip.name, `no ${C.node} node`)
+      else if (S) {
+        const groups = { head: /^(Head|Neck)/, torso: /^(Spine|Hips)/, legs: /(UpLeg|Leg|Foot|Toe)/ }, vg = { head: [], torso: [], legs: [] }
+        for (let v = 0; v < S.pos.length / 3; v++) {
+          let b = 0; for (let k = 1; k < 4; k++) if (S.wt[v * 4 + k] > S.wt[v * 4 + b]) b = k
+          const name = bone(model.json.nodes[S.joints[S.jn[v * 4 + b]]].name)
+          for (const [g, re] of Object.entries(groups)) if (re.test(name)) vg[g].push(v)
+        }
+        const grid = []
+        for (let i = 0; i <= 8; i++) for (let k = 0; k <= 6; k++) { const u = i / 4 - 1, edge = C.width - (C.width - (C.horn ?? C.width)) * u * u; grid.push([C.along + C.half * u, edge * (k / 3 - 1)]) }
+        const NEAR = 0.25 // body vertices further than this from the head box are not measured (a clearance past it reads as 25 cm)
+        const [t0, t1] = C.window ?? [0, clip.seconds], worst = {}
+        for (const t of frameTimes(clip.seconds).filter((x) => x >= t0 - 1e-6 && x <= t1 + 1e-6)) {
+          const w = pose(model, clip, t), o = pos(w[node]), a = unit(dir(w[node], [0, 1, 0])), z = unit(dir(w[node], [0, 0, 1]))
+          const pts = grid.map(([u, v]) => o.map((x, i) => x + a[i] * u + z[i] * v))
+          const keep = (g, d) => { if (!worst[g] || d < worst[g].d) worst[g] = { d, t } }
+          keep('ground', Math.min(...pts.map((p) => p[1])))
+          const lo = [0, 1, 2].map((c) => Math.min(...pts.map((p) => p[c])) - NEAR), hi = [0, 1, 2].map((c) => Math.max(...pts.map((p) => p[c])) + NEAR)
+          for (const g of ['head', 'torso', 'legs']) {
+            const body = skinned(S, w, vg[g]).filter((b) => b.every((x, c) => x >= lo[c] && x <= hi[c]))
+            let d = NEAR; for (const p of pts) for (const b of body) { const e = vlen(vsub(p, b)); if (e < d) d = e }
+            keep(g, d)
+          }
+        }
+        const what = { head: 'his head and neck', torso: 'his torso', legs: 'his legs', ground: 'the floor' }
+        for (const g of ['head', 'torso', 'legs', 'ground']) if (worst[g] && C.min[g] !== undefined && worst[g].d < C.min[g])
+          fail('pose-prop-clear', clip.name, `the ${C.node} head comes ${(worst[g].d * 100).toFixed(1)} cm from ${what[g]} (t ${f2(worst[g].t)} s), want >= ${C.min[g] * 100} cm`)
+      }
+    }
     // the claw stays open (handOpen): every finger joint in [min, max] deg, the tips out of the palm
     if (r.handOpen) {
       const H = r.handOpen, rest = fingerShape(model, pose(model, null, 0), H.side)
@@ -634,9 +705,30 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
     }
   }
   if (rules.shoulders) for (const f of checkShoulders(model, rules.shoulders, rules.idle)) fail('pose-shoulders', f.clip, f.msg)
+  if (rules.keyStep) for (const f of checkKeyStep(model, rules.keyStep)) fail('pose-key-step', f.clip, f.msg)
   if (kind === 'full') for (const name of Object.keys(rules.clips)) if (!model.clips.some((c) => c.name === name)) fail('pose-clip-missing', name, `no ${name} clip`)
   if (kind === 'game' && rules.clips.attack && !model.clips.some((c) => c.name === 'attack')) fail('pose-clip-missing', 'attack', 'no attack clip in the game LOD')
   return fails
+}
+
+/** The keyStep rule: per clip, the joint whose rotation turns most between two consecutive keys, when over the limit. */
+export function checkKeyStep(model, { maxDeg, except = {} }) {
+  const out = []
+  for (const clip of model.clips) {
+    const ex = except[clip.name] ?? {}, lim = ex.maxDeg ?? maxDeg, skip = new Set(ex.skip ?? [])
+    let worst = null
+    for (const ch of clip.channels) {
+      if (!ch.quat || skip.has(bone(model.nodes[ch.node].name))) continue
+      const at = (i) => { const o = ch.interp === 'CUBICSPLINE' ? (i * 3 + 1) * 4 : i * 4; return normQ(Array.from(ch.values.subarray(o, o + 4))) }
+      for (let i = 1; i < ch.times.length; i++) {
+        const a = at(i - 1), b = at(i), d = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3])
+        const step = deg(2 * Math.acos(Math.min(1, d)))
+        if (step > lim && (!worst || step > worst.step)) worst = { step, name: bone(model.nodes[ch.node].name), t0: ch.times[i - 1], t1: ch.times[i] }
+      }
+    }
+    if (worst) out.push({ clip: clip.name, msg: `${worst.name} turns ${worst.step.toFixed(0)} deg between keys ${worst.t0.toFixed(3)} and ${worst.t1.toFixed(3)} s, want <= ${lim}` })
+  }
+  return out
 }
 
 /** Check one model's full file and game LOD in an art folder: { lines, failed }. */
