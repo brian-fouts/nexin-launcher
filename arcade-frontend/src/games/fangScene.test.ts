@@ -102,25 +102,44 @@ describe("torch pools: the same pools in both views", () => {
   });
 });
 
-describe("the small map's camera (step 5, cto FM1)", () => {
-  it("CAM is the camera the server map's border was sized for, and the border hides the world edge at 21:9", () => {
-    expect({ up: CAM.up, back: CAM.back, fov: CAM.fov }).toEqual({ up: MAP.cam.up, back: MAP.cam.back, fov: MAP.cam.fov });
-    // ground reach of the frustum's corner rays (the same formula as fang_maps.cam_reach)
-    const n = Math.hypot(CAM.up, CAM.back);
-    const fy = -CAM.up / n, fz = -CAM.back / n;
+describe("the small map's camera (step 5, cto FM1; art 17 step A: 18 m)", () => {
+  /** The farthest flat-ground point (plan distance) the camera shows from the point it looks at (fang_maps.cam_reach). */
+  const reachOf = (cam: { up: number; back: number; fov: number }, aspect: number) => {
+    const n = Math.hypot(cam.up, cam.back);
+    const fy = -cam.up / n, fz = -cam.back / n;
     const uy = -fz, uz = fy;
-    const ty = Math.tan((CAM.fov * Math.PI) / 360), tx = ty * MAP.cam.aspect_max;
+    const ty = Math.tan((cam.fov * Math.PI) / 360), tx = ty * aspect;
     let reach = 0;
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
       const dx = sx * tx, dy = fy + sy * ty * uy, dz = fz + sy * ty * uz;
       expect(dy).toBeLessThan(0);
-      const t = -CAM.up / dy;
-      reach = Math.max(reach, Math.hypot(dx * t, CAM.back + dz * t));
+      const t = -cam.up / dy;
+      reach = Math.max(reach, Math.hypot(dx * t, cam.back + dz * t));
     }
-    expect(reach).toBeCloseTo(35.37, 1);
+    return reach;
+  };
+  it("CAM is the server map's camera, 18 m away at the old 48.6 degree pitch, fov 42", () => {
+    expect({ up: CAM.up, back: CAM.back, fov: CAM.fov }).toEqual({ up: MAP.cam.up, back: MAP.cam.back, fov: MAP.cam.fov });
+    expect(Math.hypot(CAM.up, CAM.back)).toBeCloseTo(18, 1);
+    expect((Math.atan2(CAM.up, CAM.back) * 180) / Math.PI).toBeCloseTo(Math.atan2(17, 15) * 180 / Math.PI, 1); // the 22.7 m camera's pitch
+    expect(CAM.fov).toBe(42);
+  });
+  it("the border hides the world edge at 21:9 and at the real play view, wider (1280 x 486 is 2.63, 2560 x 1080 is 3.03; checked at 3.1)", () => {
     const [x0, y0, x1, y1] = MAP.play;
     const border = Math.min(x0, y0, MAP.world[0] - x1, MAP.world[1] - y1);
-    expect(border).toBeGreaterThanOrEqual(reach + 10 - 1e-6);
+    expect(reachOf(CAM, MAP.cam.aspect_max)).toBeCloseTo(28.06, 1);
+    for (const aspect of [MAP.cam.aspect_max, 1280 / 486, 3.1]) expect(border).toBeGreaterThanOrEqual(reachOf(CAM, aspect) + 10 - 1e-6);
     expect(x1 - x0).toBeLessThanOrEqual(90);
+  });
+  it("a 1.8 m hero stands 43-46 px tall in the 1280 x 486 play view (a 1.8 m column at his feet, the camera centred on him)", () => {
+    const cam = new THREE.PerspectiveCamera(CAM.fov, 1280 / 486, 0.5, 700);
+    cam.position.set(0, CAM.up, CAM.back);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    const y = (h: number) => ((1 - new THREE.Vector3(0, h, 0).project(cam).y) / 2) * 486;
+    const px = y(0) - y(1.8);
+    expect(px).toBeGreaterThanOrEqual(43);
+    expect(px).toBeLessThanOrEqual(46);
+    expect(y(0)).toBeCloseTo(243, 0); // centred: the feet sit on the view's centre row
   });
 });

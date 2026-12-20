@@ -229,7 +229,7 @@ def test_death_tip_names_the_counter():
     drag(g, a, b, c, others=(d,))
     g._hooks(DT)
     kill = next(e for e in g.fx if e["k"] == "kill")
-    assert kill["tip"] == f"Headshot by {b.name}: Stay near a teammate who can save you."
+    assert kill["tip"] == f"Headshot by {b.name}: Stay near a teammate who can save you (a save stops the pull, not the damage)."
 
 
 def test_summary_and_matchlog_count_headshots():

@@ -37,8 +37,12 @@ SPEEDS = {"slow": 1.5, "normal": 1.0, "fast": 0.6}  # time factor f: clock and t
 
 # --- size and border (step 5 brief item 1, cto FM1) ------------------------------------------------------------------
 PLAY_M = 90.0  # the play rectangle's side: straight crossing 88 m between edge cell centres = 29.3 s at Normal (FM2)
-CAM = {"up": 17.0, "back": 15.0, "fov": 42.0}  # fangScene CAM (vitest fangMap.test.ts checks the map's copy)
-ASPECT_MAX = 21 / 9  # the widest supported screen
+CAM = {"up": 13.5, "back": 11.9, "fov": 42.0}  # fangScene CAM, 18 m away (art 17 step A); vitest checks the map's copy
+# The camera the border was sized for (step 5, 22.7 m away). The closer camera (art 17 step A, 2026-12-20) needs less
+# border, but the border stays at this size so the map (its world size and every anchor) does not move.
+BORDER_CAM = {"up": 17.0, "back": 15.0, "fov": 42.0}
+ASPECT_MAX = 21 / 9  # the widest supported screen (the border's sizing)
+PLAY_VIEW_ASPECT = 3.1  # wider than any play view: 1280 x 486 is 2.63, a 2560 x 1080 screen (the HUD is fixed px) 3.03
 BORDER_PAD_M = 10.0  # FM1: the border = the camera's farthest ground point from a hero on the play edge + 10 m
 
 
@@ -65,7 +69,7 @@ def cam_reach(cam=CAM, aspect=ASPECT_MAX) -> float:
 
 def border_m() -> int:
     """The unreachable border round the play rectangle (FM1): cam_reach + 10 m, up to whole 2 m cells."""
-    return 2 * math.ceil((cam_reach() + BORDER_PAD_M) / 2)
+    return 2 * math.ceil((cam_reach(BORDER_CAM) + BORDER_PAD_M) / 2)
 
 
 def enclosure_r(s0: int) -> float:
@@ -79,16 +83,19 @@ S0_MAX = 48  # 6v6: 4 x 12 seats
 LIT_R_MAX = ENCLOSURE[0] + ENCLOSURE[1] * S0_MAX + LIT_PAD_M  # 25.2 m: the 6v6 lit village
 
 # --- the radii table (brief item 5, cto FM7): one table, read by the game modules and their tests -----------------
-# You see and command about what your screen shows (16:9: 25 m to each side, 17.6 m ahead); combat ranges stay.
+# You see and command about what your screen shows; combat ranges stay. Art 17 step A (2026-12-20, game-designer's
+# rule): the camera came in from 22.7 to 18 m, so the play view (1280 x 486) shows 18.2 m to each side and 13.9 m ahead
+# (was 22.9 / 17.6): the day sights went x k = 0.79 (vampire day sight at least 13 m, the L3 safe sun hop), so bots
+# still see only what a player's screen shows. Night vision and the command range stay (game-designer ruling).
 RADII = {
-    "human_day_see": 25.0,  # screen half-width (was 40: half the map)
+    "human_day_see": 20.0,  # x k (was 25 at the 22.7 m camera, 40 before step 5)
     "human_night_see": 8.0, "human_night_lit": 30.0,  # combat (N8, N13): unchanged
-    "vampire_day_see": 20.0,  # x 0.625 like human day (was 30)
-    "vampire_night_see": 25.0,  # x 0.625 (was 40)
+    "vampire_day_see": 16.0,  # x k (was 20); never under 13, the L3 safe sun hop
+    "vampire_night_see": 25.0,  # night vision: a combat range like lit 50, not a screen range (game-designer, art 17 A)
     "vampire_night_lit": 50.0,  # light is seen from afar (FV1): unchanged
     "eye_bear": 16.0, "eye_boar": 12.0, "eye_wolf": 22.0,  # x 0.625 (25 / 20 / 35)
     "sight_wild": 12.0,  # x 0.625 (20)
-    "command_r": 25.0,  # = human day sight: you command what you see (was 30)
+    "command_r": 25.0,  # you command what you see: the screen's far corners sit ~30 m out at the 18 m camera (was 30)
     "bell_hear": 45.0,  # half the map: the village and its nearest work sites (was 120)
     "search_s": 20.0,  # a search gives up after this (x f); its end radius stays 6 m (was 40 s)
     "notice_day_s": 60.0,  # day missing notice: > the longest trip (stone 34 s) x 1.5 (was 120)
@@ -1439,7 +1446,7 @@ def shade_link_spots(nav, m, layers):
 
 NEST_DAY_SHARE = 0.8  # Done 4: each nest area reaches all three in shade at >= 80% of the day buckets
 WORK_RING_M = 2.0  # a gatherer stands within its site's r + this (a chop stand: trunk + reach <= 1.5 m)
-VAMPIRE_DAY_SIGHT_M = RADII["vampire_day_see"]  # a vantage: a tower site within the vampire's day sight (20 m)
+VAMPIRE_DAY_SIGHT_M = RADII["vampire_day_see"]  # a vantage: a tower site within the vampire's day sight (16 m at the 18 m camera; was 20)
 
 
 def nest_day_targets(nav, m):

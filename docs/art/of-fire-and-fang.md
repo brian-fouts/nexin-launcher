@@ -6299,3 +6299,32 @@ Judged from the dev's day and night walk-ins and stills (final-pair, diag3).
   mouth. Re-check at 18 m when that camera lands. If the fleck looks like a spotlight (hard edge, brighter than the
   floor patches), soften it before merging.
 - Outcome (2026-12-20): sun patch dropped: would break SH7 (looks shaded == is shaded); ridge merged at +25%.
+
+## 23. Ruling: 18 m camera (section 17 step A; main dc92178f, 2026-12-20): PASS; caves and own unit re-checked at 18 m: PASS
+
+Filmed locally from main at 18 m: the hero walking into and out of the Hollow, Crypt and Deep Wood den, day and
+night, and the own vampire walking into and turning under the Hollow. Also judged: the dev's measurements, the 4
+corner shots (day and night) and the village shots.
+
+Step A "Done means":
+1. Measured height: PASS. Hero 45.3 px, worker 43.1, girl 40.9, vampire 49.7, all in or next to the 43-46 px band.
+2. Same pitch: PASS. Shots look like today's, only closer. The storehouse and torches keep their proportions.
+3. No world edge: PASS. At all 4 corners, day and night, the frame is filled with forest; no edge, black or void.
+4. Cuts with no pops: PASS. The canopy, rock and nest cuts clear the unit, with no blinking in any walk-in.
+- Night threats: the village night shot shows the lit ring, the torches and the storehouse, with room to spare. Off
+  screen, the 25 m sight is the game-designer's ruling and the edge plaques cover it. Nothing from me.
+- HUD: unchanged, and nothing is drawn over the play view.
+
+Caves at 18 m:
+- Hollow floor: PASS. It reads as stone, day and night, with the ragged edge into the dirt.
+- Crypt: PASS. Floor, walls and hero read; the roof returns cleanly.
+- Deep Wood: PASS inside (an earth bank with roots).
+  - From outside by day it is still a dark arch. That is accepted: the sun patch from section 22 was dropped because
+    it would break "looks shaded == is shaded" (SH7).
+  - No further work on this den unless the owner asks.
+- Own vampire under the Hollow boulder: PASS, in full view day and night.
+
+Own unit in forest shade (open, for step C): in the daytime corner shots under heavy canopy, the hero reads only by
+his red sash. His body is a dark smudge on dark ground. Step C's crimson shoulder cape is the planned fix. When the
+cloak lands, re-check these corner shots. If he is still a speck, raise the own-unit floor step from 0.05 to 0.08
+(still lighting only, nothing past the mesh).

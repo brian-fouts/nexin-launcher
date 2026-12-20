@@ -69,8 +69,9 @@ export const POOL_VIEW: Record<number, { gain: number; firm: number; white: numb
   [VAMPIRES]: { gain: 0.9, firm: 1, white: 0.05 },
 };
 
-/** Follow camera: metres up and back (south) of the player, field of view. */
-export const CAM = { up: 17, back: 15, fov: 42 };
+/** Follow camera: metres up and back (south) of the player, field of view. 18 m away at a 48.6 degree pitch (art 17
+ *  step A: a 1.8 m hero stands 43-46 px tall in the 1280 x 486 play view at 1280 x 720; was 22.7 m). */
+export const CAM = { up: 13.5, back: 11.9, fov: 42 };
 /** A brazier's flame height (its bowl at 1.1 m, art 5.3). */
 const BRAZIER_FLAME = 1.35;
 const RAY = new THREE.Raycaster();

@@ -127,7 +127,7 @@ def test_a_townspersons_sighting_reaches_a_player_only_as_a_report_after_its_wal
     hero, vamp = unit(g, "h0"), unit(g, "v0")
     w = villagers(g, fang.VILLAGER)[0]
     x, y = _flat(g)
-    spot = (x + 20, y)
+    spot = (x + 10, y)  # 15 m from the townsperson: in its day sight (20 m at the 18 m camera)
     put(w, x - 5, y)
     put(hero, *_walk_to(g, (w.x, w.y), spot, fang.SIGHT[fang.HUMANS]["day"]["see"] + 5))  # out of sight of the spot
     put(vamp, *spot)
