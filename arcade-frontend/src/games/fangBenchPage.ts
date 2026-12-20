@@ -7,6 +7,8 @@ import { unlock } from "../audio";
 import { DAY_S } from "./fangSun";
 import { MAP } from "./fangScene";
 import { VAMPIRE_S3_CODE } from "./fangLogic";
+import { LIGHT_KEYS } from "../art/fangLogic";
+import { SHADE_FLOOR } from "../art/fangMaterials";
 
 export function benchPage(app: HTMLElement) {
   document.title = "Of Fire and Fang bench";
@@ -44,6 +46,14 @@ export function benchPage(app: HTMLElement) {
   // window.__fangSfx, and a scripted round of events near you and far off screen (sfxRound below)
   const sfx = q.get("sfx") === "1";
   if (sfx) { (window as any).__fangSfx = []; unlock(); }
+  // art 20 tuning (bench only): &floorK=k the ground's shade floor (SHADE_FLOOR.k); &sunK=f &skyK=f scale the day key's
+  // sun and sky fill, &sunC=hex &skyC=hex set their colours (the noon light, solved here, then written into the key)
+  if (q.get("floorK")) SHADE_FLOOR.k = Number(q.get("floorK"));
+  const dk = LIGHT_KEYS.day;
+  if (q.get("sunK")) dk.sun.intensity *= Number(q.get("sunK"));
+  if (q.get("skyK")) dk.hemi.intensity *= Number(q.get("skyK"));
+  if (q.get("sunC")) dk.sun.color = "#" + q.get("sunC");
+  if (q.get("skyC")) dk.hemi.sky = "#" + q.get("skyC");
   const client = fang({ canvas, g2, hud, send: () => {}, meId: "p0", role: "player", toast: () => {} } as any);
   const vx = MAP.village.x as number, vy = MAP.village.y as number;
   const nl = Number(q.get("torches") ?? 32); // &torches=n: n torches round the village (1: a single pool to measure)

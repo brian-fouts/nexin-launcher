@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { BUILDING_POOL_FADE, ROOF_LIFT, buildingMaterials, buildingPools } from "./fangBuildings";
-import { FLAT_NORMAL, TEX_MEAN, TexCache, addPools, makePools, poolFadeAt, texPlaceholder } from "./fangMaterials";
+import { FLAT_NORMAL, TEX_MEAN, TexCache, addPools, makePools, poolBrightness, poolFadeAt, poolLight, texPlaceholder } from "./fangMaterials";
 
 let fs: any;
 beforeAll(async () => {
@@ -85,13 +85,14 @@ describe("fix 1: never black before load", () => {
 });
 
 describe("fix 2: the roof near the meadow, darker than the planks", () => {
-  it("the stand-in roof sits within 0.05 of the loaded roof's 0.090 mean, inside the brief's band", () => {
+  it("the stand-in roof sits within 0.05 of the loaded roof's ~0.078 mean (art 20), darker than the planks", () => {
     const placeholder = lum(roofOf(rgbLin(TEX_MEAN["oak_bark_diff.jpg"])));
     // the loaded roof's mean albedo, from the bark's texels through the same maths (scripts/fang-tex-means.py
-    // sampling; 0.0270 per unit of lift with the #c9c0b4 tint): 0.090
+    // sampling; 0.0270 per unit of lift with the #c9c0b4 tint): 0.078 (art 20: "about 0.078", the brief's 0.09-0.12
+    // band dropped once the textured roof read paler than the walls)
     const loaded = 0.02696 * ROOF_LIFT;
-    expect(loaded).toBeGreaterThanOrEqual(0.09);
-    expect(loaded).toBeLessThanOrEqual(0.12);
+    expect(loaded).toBeGreaterThanOrEqual(0.075);
+    expect(loaded).toBeLessThanOrEqual(0.081);
     expect(Math.abs(placeholder - loaded)).toBeLessThan(0.05);
     expect(loaded).toBeLessThan(0.0913); // the planks' mean albedo (their texels, untinted): the roof stays darker
   });
@@ -142,5 +143,30 @@ describe("fix 3: torchlight reaches the buildings", () => {
     const sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any;
     m.onBeforeCompile(sh, undefined as any);
     expect(sh.fragmentShader).toContain("vec3 fangPl = fangPoolLight(vFangPw);"); // unchanged for actors
+  });
+});
+
+describe("art 20: the pool on a roof is as soft as on the ground (no straight-edged block)", () => {
+  it("across the storehouse roof, through a torch pool, the light changes by under 2% a 2 cm step (no seam where the walls end)", () => {
+    // the storehouse roof (fangBuildings storehouse): one slab a slope over x -3.25..3.25, the walls end at x 2.0 (the
+    // lean-to). The pool is the ground's maths at the fragment's world xz, scaled by the height fade, so along a roof
+    // line at fixed height nothing but distance changes it
+    const R = 9, torch = [4.5, 4], y = 3.5, fade = poolFadeAt(y, BUILDING_POOL_FADE);
+    let prev = -1, worst = 0;
+    for (let x = -3.25; x <= 3.25; x += 0.02) {
+      const v = poolLight(poolBrightness(Math.hypot(x - torch[0], 1.0 - torch[1]) / R)) * fade;
+      if (prev > 0) worst = Math.max(worst, Math.abs(v - prev) / prev);
+      prev = v;
+    }
+    expect(worst).toBeLessThan(0.02);
+    for (let h = 0; h < 4; h += 0.01) expect(Math.abs(poolFadeAt(h + 0.01, BUILDING_POOL_FADE) - poolFadeAt(h, BUILDING_POOL_FADE))).toBeLessThan(0.02);
+  });
+  it("the fade reads the model's height and the pool the world position, the same for every batched piece", () => {
+    const m = new THREE.MeshStandardMaterial(); addPools(m, makePools(), BUILDING_POOL_FADE);
+    const lib = THREE.ShaderLib.physical, sh = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any;
+    m.onBeforeCompile(sh, undefined as any);
+    expect(sh.vertexShader).toContain("fangPw = batchingMatrix * fangPw;");
+    expect(sh.vertexShader).toContain("vFangPh = transformed.y;");
+    expect(sh.fragmentShader).toContain("fangPoolLight(vFangPw)");
   });
 });

@@ -586,8 +586,9 @@ export function buildingMaterials(tex: TexCache): BuildingMaterials {
  *  lift is uniform, so the flecks stay compressed and the day roof stays an even weathered bark). Art brief 15 fix 2
  *  (2026-12-20, the roof a hole in the lit ground at dusk): 2.4 -> 3.35, the final mean albedo 0.065 -> 0.090 linear
  *  (the band 0.09-0.12, at its bottom so the roof stays darker than the planks' 0.091; scripts/fang-tex-means.py
- *  texels, the #c9c0b4 tint kept). The storehouse, watchtower and bell roofs share it. */
-export const ROOF_LIFT = 3.35
+ *  texels, the #c9c0b4 tint kept). Art 20 (2026-12-20, textured noon: the roof 0.33 read paler than the walls 0.22):
+ *  3.35 -> 2.9, albedo about 0.078. The storehouse, watchtower and bell roofs share it. */
+export const ROOF_LIFT = 2.9
 /** Art brief 15 fix 3: torchlight on the buildings, full on walls and doors, fading above the flame's 2.6 m to half at
  *  the storehouse ridge (3.78 m) and above (the watchtower's roof at 8 m): [from, to, share] for addPools. */
 export const BUILDING_POOL_FADE = [2.6, 3.78, 0.5] as const

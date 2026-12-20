@@ -288,6 +288,22 @@ export function poolFadeAt(y: number, fade?: PoolFade): number {
   return fade ? 1 + (fade[2] - 1) * smooth(fade[0], fade[1], y) : 1
 }
 
+/** A colour (hex) at unit luminance, linear. */
+function unitLum(hex: string): THREE.Color {
+  const c = new THREE.Color(hex)
+  return c.multiplyScalar(1 / Math.max(1e-4, 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b))
+}
+/** The ground's shade floor (art 20 call 1, like VAMP_FLOOR): ground the moon (or sun) doesn't reach, under canopy
+ *  or in a building's shadow, gets at least `k` / exposure of light (luminance, before tone mapping) in the moon's
+ *  colour, so the forest floor reads ~`screen` at night instead of black, its texture kept (the albedo multiplies it).
+ *  Lit ground is far above it, so the moonlit meadow, the sky fill (art review 4b) and the day are unchanged; ground
+ *  only (trunks and branches keep the night key). `k` solved on the bench (art-work/fang/night-r2 night-forest: k 0 ->
+ *  forest floor 0.041, 0.9 -> ~0.06; 0.6 and below change nothing, the sky fill already gives more). */
+export const SHADE_FLOOR = { k: 0.9, screen: 0.06, color: '#9fb3d9' }
+export const shadeFloorAt = (exposure: number) => SHADE_FLOOR.k / Math.max(0.05, exposure)
+/** The ground's floored light, the shader's maths: `have` the light's luminance, `exposure` the frame's. */
+export const flooredLight = (have: number, exposure: number) => Math.max(have, shadeFloorAt(exposure))
+
 /** Ground variety (brief 13.2): the path and gravel layers' sizes (m a repeat) and the wet/dry roughness. */
 export const LAYER_METRES = { path: 3.2, gravel: 2.6 }
 export const GROUND_ROUGH = { dry: 0.92, wet: 0.55 }
@@ -309,13 +325,14 @@ export function groundMaterial(tex: TexCache, layers?: { tex: THREE.Texture; rec
     gScale2: { value: new THREE.Vector2(LAYER_METRES.path, LAYER_METRES.gravel) },
     gLayer: { value: L.tex }, gRect: { value: new THREE.Vector4(...L.rect) },
     gRough: { value: new THREE.Vector2(GROUND_ROUGH.dry, GROUND_ROUGH.wet) },
+    gShadeFloor: { value: shadeFloorAt(1) }, gShadeFloorC: { value: unitLum(SHADE_FLOOR.color) },
   }
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u)
     shader.vertexShader = 'attribute vec3 aMix;\nvarying vec3 vMix;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMix = aMix;')
     worldVaryings(shader)
     shader.fragmentShader = `varying vec3 vMix;
-uniform sampler2D gD0, gN0, gD1, gN1, gD2, gN2, gD3, gN3, gD4, gN4, gLayer; uniform vec3 gScale; uniform vec2 gScale2, gRough; uniform vec4 gRect;
+uniform sampler2D gD0, gN0, gD1, gN1, gD2, gN2, gD3, gN3, gD4, gN4, gLayer; uniform vec3 gScale; uniform vec2 gScale2, gRough; uniform vec4 gRect; uniform float gShadeFloor; uniform vec3 gShadeFloorC;
 vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 0.77); }
 ` + shader.fragmentShader
       .replace('#include <map_fragment>', `
@@ -348,7 +365,17 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
   vec3 nWorld = normalize(Tw * nt.x * 1.2 + Bw * nt.y * 1.2 + Nw * nt.z);
   normal = normalize((viewMatrix * vec4(nWorld, 0.0)).xyz);`)
     poolShader(shader as any, pools, 'vFangWp')
+    // art 20 call 1: the shade floor, after the torch pools (a pool already above it is left alone); light only, the
+    // albedo multiplies it, so the texture keeps its contrast
+    shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `{
+    vec3 fangBr = BRDF_Lambert(material.diffuseColor);
+    float fangB = max(1e-4, dot(fangBr, vec3(0.2126, 0.7152, 0.0722)));
+    float fangHave = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)) / fangB;
+    reflectedLight.indirectDiffuse += max(0.0, gShadeFloor - fangHave) * gShadeFloorC * fangBr;
   }
+  #include <aomap_fragment>`)
+  }
+  m.userData.shadeFloor = u.gShadeFloor
   m.customProgramCacheKey = () => 'fang-ground'
   return m
 }

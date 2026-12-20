@@ -12,7 +12,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
 import { pairOrder, pairStats } from "./fangShadowProbe";
-import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
+import { GROUND_POOLS, TexCache, addNvFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
@@ -1034,6 +1034,8 @@ export class FangScene {
     this.fog.color.set(k.fog.color); this.fog.near = k.fog.near; this.fog.far = k.fog.far;
     this.scene.background = this.bg.set(k.fog.color);
     this.renderer.toneMappingExposure = k.exposure;
+    const sf = this.groundMat?.userData.shadeFloor as { value: number } | undefined;
+    if (sf) sf.value = shadeFloorAt(k.exposure); // art 20 call 1: the ground's shade floor, in screen terms
     this.flame.uniforms.fOn.value = look.torches ? 1 : 0;
     this.water.userData.glint.value = 1 - look.night * 0.7;
   }

@@ -64,8 +64,10 @@ export type LightKey = {
  */
 export const LIGHT_KEYS: Record<FangKey, LightKey> = {
   day: {
-    sun: { color: '#fff1dc', intensity: 1.0, elevation: 45, azimuth: 180 },
-    hemi: { sky: '#b8c4cf', ground: '#4a4234', intensity: 0.45 },
+    // art 20 call 2 (noon gloom, textured bench at noon): sun x1.3 and sky fill x1.4 together, both a touch less
+    // tinted: lit meadow 0.38 -> 0.48, saturation 0.39 -> 0.28, shade 0.125 -> 0.18, ratio 2.65 (was 3.0)
+    sun: { color: '#fffaf4', intensity: 1.3, elevation: 45, azimuth: 180 },
+    hemi: { sky: '#bccadc', ground: '#4a4234', intensity: 0.63 },
     fog: { color: '#9aa3a3', near: 90, far: 300 },
     sky: { zenith: '#8a9cb0', horizon: '#c4cac8' },
     torches: false,
