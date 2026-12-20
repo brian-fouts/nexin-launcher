@@ -66,6 +66,7 @@ export const UPDATES: Record<string, Updates> = {
       'Known issue: played card slides under others',
       'Known issue: phone hint text cut off',
       'Known issue: deal starts face-up on deck',
+      'Een! called out in Dutch',
     ],
     new: [
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
