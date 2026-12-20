@@ -4642,6 +4642,21 @@ in the dark herd grounds, so no new exposure; (b) numbers hold. Economy: none to
 6. No herd emptied in seeds 1-6 through night 2; 30-seed 6v6 night 1 still <= 30 of 180 vampire deaths, <= 7 seeds
    with >= 2.
 
+**Siege pacing review (game-designer, 2026-12-20, at work/fang-siege-pacing d8b7d4ca; math only).** Built: Done
+means 2-6 pass; night-2 siege 4 of 6; batterer alive at night-2 start 2 of 6 (needed 5).
+- **S1 Wolf only in the second slot while a batterer is still possible tonight (Normal / Hard bots): adopt.** Bots
+  start night 1 at 88-93% (92-98 of 105) against the 93 gate; a wolf first costs 20, leaving 72-78, under the gate
+  for the rest of the night, so the wolf blocks the bear. "Still possible" = before nightfall + 120 s x f and the bot
+  holds no batterer and has a free slot. After the cutoff, or once it holds a batterer, a wolf may take any slot.
+  Cost: the wolf (pick-off help) comes ~1-2 min later on nights when a batterer is found; a lone human outside still
+  faces the vampire itself. Measured with the variant: batterer 4 of 6, siege 6 of 6.
+- **S2 A herd's last animal: keep herds safe (no change).** Feeding on the last animal empties the herd; herds are
+  village food (regrowth needs a survivor) and the owner rule is never starve the economy. With S1 the feed-first
+  path is rarely needed (bots start at or near the gate). Bots keep taking the last animal only below 25% (survival).
+- **Done means 1 (replaced):** seeds 1-6 1v1 Normal, a siege starts on night 2 in >= 5 of 6 (measured 6 of 6 with
+  S1: one seed of margin), none on night 1. "Batterer alive at night-2 start" is dropped: the siege is the player-facing
+  goal, and a batterer enchanted early on night 2 serves it. Done means 2-6 unchanged and must still pass with S1.
+
 ## First 10 minutes audit (2026-12-20)
 
 Game-designer, at origin/main f62d7652, owner: "the first 10 minutes of the game need to be awesome before you start
