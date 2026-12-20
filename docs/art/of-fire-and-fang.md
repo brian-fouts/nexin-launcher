@@ -5684,6 +5684,97 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   2 cm or 2 degrees in the grab's first 0.1 s; every shown material drained at 1 the whole way. `menagerieStep6`:
   the shuffle's turn, no snap.
 
+### 12.8 Owner feedback: "the swing is awful" (fang-soldier-axe `attack_axe`; art-director brief, 2026-12-20)
+
+Owner: "the grasp looks good. the axe looks good. the swing is awful". Keep the axe model, its grip (propGrip) and the
+carry clips (`idle_axe`, `walk_axe`, `run_axe`) as they are. Redo only `attack_axe`. Same pin: the axe-head steel fix
+below (owner item 13bef1b6 stays open until the head reads grey steel in shade).
+
+**Why it reads awful (live, filmed 2026-12-20, side + game camera at 0/90/180/270, 15 fps).**
+1. Stance pops. 0.00 -> 0.07 s: the feet jump from the idle stance to a wide lunge in one frame, and the axe jumps from
+   port arms to horizontal behind him. 2.07 -> 2.13 s: the feet snap back together. Nobody steps.
+2. Only the arms move. From 0.07 to 2.00 s the legs, hips and torso are frozen in that lunge, upright and square. No
+   weight shift, no hip turn, no bend at contact, no sink. The axe swings around a statue.
+3. The wind-up dawdles. 0.07-1.07 s is one slow, even lift (1 s, no acceleration), then nothing at the top.
+4. The drive is a jump, not a swing. 1.13 -> 1.20 s the axe goes from straight overhead to horizontal in front in one
+   frame, ground by 1.27. No visible acceleration, no in-between the eye can follow.
+5. No weight on impact. The head reaches the ground and simply parks there (1.33-1.73 s), then the arms play the swing
+   backwards to the carry. No follow-through, no bite, no recovery effort.
+6. From the game camera the chop is a straight overhead line in the camera's own line of sight: at 000 and 180 the
+   axe barely changes on screen (a short vertical flick), so the strike is near invisible at two of four headings.
+7. The head goes pure black in side light at 0-0.2 s and 1.9-2.0 s (the steel item below).
+
+**The new chop: a soldier's two-handed war-axe cut, diagonal.** 2.0 s, contact at 1.23 s exactly (fangLogic and the
+server are untouched; if contact moves, the step fails). The cut runs from high over the right shoulder down and
+across to the ground in front of and just left of the front foot (right shoulder -> left knee line, ~30-40 deg off
+vertical), so from above the head sweeps a visible arc across the screen at every heading.
+
+| Key | Time (s) | Pose |
+|---|---|---|
+| K0 carry | 0.00 | Exactly the `idle_axe` pose (same feet, same axe). No pop from idle or from walk into the clip. |
+| K1 step + gather | 0.00-0.30 | Left foot lifts and steps forward 35-45 cm and a little left, planted by 0.30 (heel then toe, no slide). Axe comes off port arms up across the chest toward the right shoulder; the left hand slides up the haft (below). Knees soften 3-5 cm. |
+| K2 load | 0.30-0.78 | Axe rises over the right shoulder, head up and behind his head: the owner's screenshot pose, reached at ~0.75. Shoulders turned right 30-40 deg, hips 15-20 deg (shoulders past the hips: the coil). ~60% of the weight on the back (right) foot, chest lifted, spine arched back 5-10 deg. Fast out of K1, easing into the top. |
+| K3 hang | 0.78-0.95 | The top. Axe head moves <= 4 cm; a slight extra rise and a held breath. This pause is the anticipation; keep it. |
+| K4 drive | 0.95-1.23 | Hips fire first (0.95): turn left and push the weight onto the front foot. Shoulders follow ~0.08-0.10 s later (~1.04), arms and axe last. Pelvis drops 8-12 cm, spine flexes forward 25-35 deg, head (his) stays on the target. The left hand slides down to the right by ~1.12. The axe head starts slow and is fastest in the last 0.10 s: >= 9 keys in the drive, rotation per key rising steadily, never above 30 deg a key. |
+| K5 contact | 1.23 | Axe head at knee height down to the ground, 0.9-1.1 m in front of the pelvis, left of the front foot; haft 20-35 deg below horizontal; both hands together at the butt, arms nearly straight; weight ~75% on the front foot, front knee bent over the toes. Leading edge first (the existing roll). |
+| K6 follow-through | 1.23-1.50 | The axe keeps going, slowing, low past the target to beside/behind the left foot (propClear: >= 2 cm from floor and legs). The body keeps sinking 2-4 cm and folding forward, shoulders keep turning ~10 deg: the weight of the head pulls him. A small settle at the end (head bounces 2-4 cm, 1.35-1.50) as if it bit into something. Deceleration over >= 0.2 s, never a dead stop at contact. |
+| K7 recover | 1.50-2.00 | Effortful: hips and chest rise first, the axe lags ~0.10 s behind and is hauled up in front of the body (not back over the shoulder, not the swing reversed), the left hand slides back up to its third. The front foot steps back to the idle stance (lift, plant by ~1.85, no slide). Ease into K0 at 2.00 so the loop/next clip joins with no pop. |
+
+**Hand slide on the haft.** Right hand stays at the butt above the knob the whole clip. The left hand goes:
+idle third -> slides up toward the head during K1-K2 (to ~60% of the haft, ~0.55 m from the right hand) -> stays there
+through K3 -> slides down to touch the right hand during K4 (done by ~1.12, before the fastest part) -> stays at
+the butt through contact and K6 -> slides back to the third during K7. Both palms on the haft every frame (propGrip
+<= 2 cm, unchanged), the slide continuous, no jumps.
+
+**Body drive and secondary motion.** Hips lead the shoulders by 0.08-0.10 s in both the load and the drive. The root
+(pelvis) moves: back onto the right foot in K2, forward and down in K4-K6, back and up in K7. The off-side elbow,
+shoulders and spine bend and twist with it; the tunic and belt follow the hips. A planted foot never slides; feet
+move only in K1 and K7, as steps. A still body under a moving axe is a FAIL (natural secondary motion).
+
+**Gates (all existing, all must pass on the new clip).** keyStep: every soldier joint <= 30 deg between keys (30
+keys/s), no new excuses for `attack_axe`. propGrip, propClear (head >= 5 cm from his head/neck in the chop; torso,
+legs, floor >= 2 cm), propTravel (contact 1.2-1.6 s; target 1.23), the G5 shoulder volume gate. Report the measured
+contact time, the drive's per-key rotation (peak and where), pelvis drop, and the hip-to-shoulder lead.
+
+**Motion reference (human only).** A man splitting a log with a long axe and a felling cut at a trunk, mixed: the
+step-in, the coil, the drop of the whole body into the cut, the hands sliding together. Historical European long-axe
+/ Dane-axe drill and a heavy two-handed overhead cut in HEMA are the right weight. Mixamo human clips may be used as
+timing reference only if they are a human with a two-handed weapon; no beast bodies, and the result must still be
+our own keys on our own rig. Not a flashy spin, not a sword slash, not a one-arm chop.
+
+**Axe-head steel (owner 13bef1b6, same pin).** The live check found the head pure black from the side whenever its
+face points away from the sun: in idle, walk, and the chop at 0-0.2 s and 1.9-2.0 s. Metalness 0.3 still throws
+away too much of the diffuse that the hemisphere light feeds. Now: head iron metalness ~0.05 (and the same texels in
+the atlas's metal/rough map, if the factor is shared), roughness 0.45-0.55, albedo a lighter neutral steel grey
+~(200-215, 202-217, 208-222) with the darker pitting near the socket kept. Keep the bright ground edge band (it may
+stay a little brighter and smoother: albedo ~(242-252), roughness 0.3). Langets and knob: same metalness drop. Check
+it in the game's own lighting as well as the Menagerie.
+
+**Done means (judged from my strips/GIFs: side + game camera at 0/90/180/270, 15 fps, every frame around K4-K6).**
+1. No pop: 0.00 and 2.00 s match the idle pose; feet move only as steps (K1, K7), never jump or slide.
+2. The step-in reads: the front foot visibly steps forward before the load and back during the recovery.
+3. Wind-up reaches the owner's screenshot pose (axe high over the right shoulder, hands at the shoulder, head behind)
+   by ~0.75 s with the shoulders turned away; a visible hang at the top.
+4. Hips go first, then shoulders: in the side and 90/270 views the pelvis turns and shifts forward before the arms
+   come down.
+5. The drive has in-betweens: at least 4 frames at 15 fps between the top and contact where the axe is visibly on its
+   way, with the gap between frames growing (accelerating). No 90-deg jump in one frame.
+6. The body drops into the cut: at contact the torso is clearly bent forward and the head (his) lower than at the
+   top; the front knee is bent over the foot.
+7. Contact at 1.23 s (gate output), edge first, axe head in front and left of the front foot.
+8. Heavy follow-through: the axe carries past the target and slows over several frames; no parking on the ground;
+   the small settle is visible.
+9. Recovery is effortful and not the swing reversed: chest up first, axe hauled up in front, then port arms.
+10. From the game camera at all four headings the axe head sweeps a clear arc on screen (it never stays in one spot
+    through the drive), and the strike reads as a heavy chop, not a flick.
+11. Hands: right at the butt throughout; the left hand visibly slides up in the load and down to the right in the
+    drive; both on the haft every frame.
+12. No limb through the body or the axe through his head, legs or the ground; no backward-bending joints.
+13. Steel: from the side in idle (head turned away from the sun) the axe head reads mid-grey steel, not black, and the
+    bright edge still reads lighter than the face; same in the chop at 0-0.2 and 1.9-2.0 s.
+14. Gates pass: keyStep <= 30 deg/key, propGrip, propClear, propTravel, G5; tris and file size unchanged or within
+    §12.4's budget.
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing
