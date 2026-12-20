@@ -5540,10 +5540,13 @@ both man and girl). The owner sees it in the Menagerie after the deploy.
   live grab-float fix, work/fb-vampire-grab).
 - Game (`fangBite.ts`, `fangScene.ts`): the strip on each body's neck bone, grown while a feeding vampire is within
   2.2 m (over one feed: 4 s human, 3 s deer), full when drained, then dried; kept as it lies and sinks; its program
-  warmed with the drain's. Not drawn on the instanced dragged body (the game's drag shows no stain yet).
-- Gaps: the hero's bite point sits ~8 cm above the snout and the deer's 14-22 cm (only 3 cm of lowering allowed);
-  feeding on a body lying after a drag keeps its heading (not turned across his front); contact on the real feed and
-  fed-on clips is checked by the ART_DIR test in `menagerieBite.test.ts` once the staged GLBs are live.
+  warmed with the drain's. In the hands a drained body keeps its one stain (full, dried): one small instanced strip
+  per drag pose (`fangDrag.ts`), placed by `src/art/fangDragBite.json` (each pose's neck from the Menagerie fit,
+  re-baked by `WRITE_DRAG_BITE=1 ART_DIR=... vitest menagerieBite.test.ts`); the deer have no fit, so none.
+- Feeding on a body lying after a drag: it turns about its bite point onto the bite's layout (feet to his left, the
+  stain away from him) over the kneel and the head's roll, so his snout's goal never moves.
+- Open: the hero's bite point sits ~8 cm above the snout and the deer's 14-22 cm (with the artist); contact on the
+  real feed and fed-on clips is checked by the ART_DIR test in `menagerieBite.test.ts` once the staged GLBs are live.
 
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
