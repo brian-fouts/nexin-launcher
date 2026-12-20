@@ -123,5 +123,13 @@ class ApproveIdentityThrottle(_PerIdentity):
     scope = "v2_approve_identity"  # POST art/approve: one identity's presses (open to every visitor, owner 2026-12-20)
 
 
+class ApproveIPThrottle(_PerIP):
+    scope = "v2_approve_ip"  # POST art/approve: new aliases from one IP don't get a fresh bucket (feedback 87db9873)
+
+
+class FeedbackQueueThrottle(_PerIP):
+    scope = "v2_feedback_queue"  # GET feedback/queue: the public list of feedback not yet done (feedback d63a2560)
+
+
 class UpdatesThrottle(_PerIP):
     scope = "v2_updates"  # GET updates

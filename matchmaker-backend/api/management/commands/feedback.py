@@ -39,7 +39,7 @@ from api.v2.registry import REGISTRY
 
 HEADLINE_WORDS = 7
 PREVIEW = 120
-_CONTROL = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f؜‎‏‪-‮⁦-⁩]")
+_CONTROL = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
 _PREFIX = re.compile(r"^[0-9a-f-]{4,36}$")
 REVIEW_BASE = "https://matchmaker.loki-console.com"
 # Crowd and Effects have no item route: their link is the page root (AF5). Sounds picks its item by query (§16).
@@ -310,10 +310,10 @@ class Command(BaseCommand):
         a = self._open_approval(id)
         a.applied_at = timezone.now()
         a.save(update_fields=["applied_at"])
-        self._out(f"{str(a.id)[:8]} applied: {a.art_page}/{a.art_item}.")
+        self._out(f"{str(a.id)[:8]} applied: {_one_line(a.art_page)}/{_one_line(a.art_item)}.")
 
     def _approval_decline(self, id, **_):
         a = self._open_approval(id)
         a.declined_at = timezone.now()
         a.save(update_fields=["declined_at"])
-        self._out(f"{str(a.id)[:8]} declined: {a.art_page}/{a.art_item}.")
+        self._out(f"{str(a.id)[:8]} declined: {_one_line(a.art_page)}/{_one_line(a.art_item)}.")

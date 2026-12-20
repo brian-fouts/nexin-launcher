@@ -8,16 +8,19 @@ again on an item it already approved records nothing (200). It clears nothing: i
 `feedback approvals` lists them as untrusted input and the owner picks which to accept (docs/feedback-workflow.md).
 There is no HTTP way to read them.
 """
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.exceptions import ParseError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from ..models import FEEDBACK_ART_PAGES, FEEDBACK_NAME_MAX, ArtApproval
 from . import identity as ident
 from .feedback import clean_text, valid_art_item
-from .throttles import ApproveIdentityThrottle
+from .guards import foreign_origin, json_body, too_big
+from .throttles import ApproveIdentityThrottle, ApproveIPThrottle
+
+MAX_REQUEST_BYTES = 1024  # {art_page, art_item}: a few dozen bytes
 
 
 def _err(message, code):
@@ -31,15 +34,22 @@ def _open(page, item, iid):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([ApproveIdentityThrottle])
+@throttle_classes([ApproveIPThrottle, ApproveIdentityThrottle])
 def approve(request):
-    origin = request.META.get("HTTP_ORIGIN")
-    if origin is not None and origin not in settings.NEXIN_WRITE_ORIGINS:
+    if too_big(request, MAX_REQUEST_BYTES):
+        return _err("That's too long.", 413)
+    if not json_body(request):
+        return _err("Send it as JSON.", 415)
+    if foreign_origin(request):
         return _err("Approve only from the launcher.", 403)
     who = ident.from_request(request)
     if not who or who.get("kind") not in ("alias", "discord"):
         return _err("Pick a name first.", 401)
-    data = request.data if isinstance(request.data, dict) else {}
+    try:
+        data = request.data
+    except ParseError:  # DRF's own message would quote the parser error
+        data = None
+    data = data if isinstance(data, dict) else {}
     page, item = data.get("art_page"), data.get("art_item")
     if page not in FEEDBACK_ART_PAGES:
         return _err("Pick which art page this is about.", 400)

@@ -11,6 +11,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from ..permissions import IsAppAuthenticated
+from .guards import foreign_origin
 from . import control, identity as ident, layouts, tickets
 from .game_settings import SettingsError, resolve, validate_schema
 from .registry import (HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
@@ -28,14 +29,7 @@ def _err(message, code):
     return Response({"detail": str(message)}, status=code)
 
 
-def _foreign_origin(request) -> bool:
-    """CSRF guard on launcher POSTs that mint tickets, sessions or identities (docs/tech/rejoin.md R4): an Origin must
-    be the launcher's; without one, only a same-origin (or non-browser) request passes. SameSite=Lax already keeps the
-    cookie off cross-site POSTs, but game./arcade. hosts are same-site."""
-    origin = request.META.get("HTTP_ORIGIN")
-    if origin is not None:
-        return origin not in settings.NEXIN_WRITE_ORIGINS
-    return request.META.get("HTTP_SEC_FETCH_SITE", "same-origin") != "same-origin"
+_foreign_origin = foreign_origin
 
 
 LAUNCHER_ONLY = "This can only come from the launcher."

@@ -141,7 +141,9 @@ REST_FRAMEWORK = {
         "v2_feedback_identity": "30/h",
         "v2_feedback_art_identity": "60/h",  # art kind's own bucket (§12b AF1): the owner's art review passes
         "v2_approve_identity": "30/min",  # Approve on flagged art/sounds: any visitor with a name (CTO 2026-12-20)
+        "v2_approve_ip": "120/min",  # same presses, a whole NAT's worth; new aliases can't dodge the identity one
         "v2_updates": "120/min",
+        "v2_feedback_queue": "60/min",  # the feedback page's queue list (cached 30 s, paged by "Show more")
         # launcher lobby polls (docs/tech/launcher-lobby.md T6): 1.5 s polls = 40/min per tab; 3 browsers behind one
         # NAT = 120/min, far under the per-IP bucket. Not the sessions/<id> bucket (120/min per IP).
         "v2_lobby_identity": "120/min",
