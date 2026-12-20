@@ -15,6 +15,7 @@ import { BUTTONS, bakedDrag, figure, handsAt, makeRig, realDrag, skinnedFigure }
 import { FANG_DRAG_VICTIMS } from './menagerieLogic'
 import { GRAB } from './menagerieVictimLogic'
 import LETGO from './menagerieLetGo.json'
+import FITS from './menagerieDragFit.json'
 
 // three's maths classes wrapped to count constructor calls (as menagerieStep6r2.test.ts)
 const made = vi.hoisted(() => ({ n: 0, counting: false }))
@@ -154,6 +155,36 @@ describe('the bite layout: across his front, its bite point on his snout', () =>
     actor.position.x += out.x - hips.x; actor.position.z += out.z - hips.z
     const at = v.bitePoint(new THREE.Vector3())!, to = biteTarget(actor, new THREE.Vector3())
     expect(Math.hypot(at.x - to.x, at.z - to.z)).toBeLessThan(0.05) // the figure's hips sit off its root
+  })
+})
+
+describe('feeding on a body lying after a drag: turned across his front over the kneel (it kept its drag heading)', () => {
+  for (const deg of [0, 270]) it(`heading ${deg}: eased round its bite point to feet-to-his-left, the bite away from his back`, () => {
+    const v = biteRig(), actor = standing(deg)
+    v.start('hide-drag', 1.3, actor)
+    for (const at of LETGO.grip['hide-drag']) { handsAt(actor, new THREE.Vector3(...(at as [number, number, number])).applyAxisAngle(Y, actor.rotation.y).toArray()); v.update(1 / 60, actor) }
+    v.start('hide-release', LETGO.grip['hide-release'].length / 60, actor)
+    for (const at of LETGO.grip['hide-release']) { handsAt(actor, new THREE.Vector3(...(at as [number, number, number])).applyAxisAngle(Y, actor.rotation.y).toArray()); v.update(1 / 60, actor) }
+    v.end('hide-release'); run(v, actor, 1)
+    const fwd = new THREE.Vector3(0, 0, 1).applyAxisAngle(Y, actor.rotation.y), left = new THREE.Vector3(fwd.z, 0, -fwd.x)
+    const feet = () => bone(v, 'LeftFoot').getWorldPosition(new THREE.Vector3()).sub(bone(v, 'Neck').getWorldPosition(new THREE.Vector3())).setY(0).normalize()
+    expect(feet().dot(left)).toBeLessThan(0.5) // the drag left it trailing behind him, not across his front
+    v.start('feed-kneel', 1.2, actor)
+    const pivot = v.bitePoint(new THREE.Vector3())!, yaw0 = bodyOf(v).rotation.y
+    let last = yaw0, steps: number[] = [], drift = 0
+    run(v, actor, ROLL.kneel + ROLL.s + 0.05, () => {
+      const y = bodyOf(v).rotation.y; steps.push(Math.abs(y - last)); last = y
+      const at = v.bitePoint(new THREE.Vector3())!; drift = Math.max(drift, Math.hypot(at.x - pivot.x, at.z - pivot.z))
+    })
+    const total = Math.abs(last - yaw0)
+    expect(total).toBeGreaterThan(0.3)
+    expect(steps[0]).toBeLessThan(0.01) // eased in: no pop at the kneel's start
+    expect(Math.max(...steps)).toBeLessThan((total * 1.6) / ((ROLL.kneel + ROLL.s) * 60) + 1e-3)
+    expect(drift).toBeLessThan(2e-3) // turned about its bite point: his snout's goal (feedHips) holds
+    expect(feet().dot(left)).toBeGreaterThan(Math.cos(Math.PI / 6) - 0.05) // across his front, feet to his left
+    expect(BITE_YAWS).toContain(v.biteYaw)
+    v.start('feed', 3, actor); run(v, actor, 1)
+    expect(bodyOf(v).rotation.y).toBe(last) // the drink: no second turn
   })
 })
 
@@ -366,5 +397,29 @@ describe.skipIf(!ART)('the real art (ART_DIR): his snout on each human victim\'s
         rig.hide()
       }
     }
+  }, 120_000)
+})
+
+// The game draws the dragged body as one instanced mesh with no skeleton: the strip goes on it at the neck's place in
+// the dragged pose, as the Menagerie's fit puts it (dragBiteMatrix). Baked per drag pose into arcade-frontend's
+// src/art/fangDragBite.json (WRITE_DRAG_BITE=1 with ART_DIR); checked against the art whenever ART_DIR is set.
+describe.skipIf(!ART)('the game\'s dragged stain (ART_DIR): fangDragBite.json is the fit\'s neck in each dragged pose', () => {
+  it('matches (or, WRITE_DRAG_BITE=1, writes) every drag pose\'s strip matrix', async () => {
+    const fs = await nodeFs() as Fs & { writeFileSync(p: URL, s: string): void }
+    const file = new URL('../../../arcade-frontend/src/art/fangDragBite.json', import.meta.url)
+    const out: Record<string, number[]> = {}
+    for (const d of FANG_DRAG_VICTIMS) {
+      const load = { loadAsync: async (p: string) => parse(fs.readFileSync(p)) }
+      const rig = await VictimRig.load(`${ART}/characters/${d.lying}.glb`, { model: d.lying, height: d.height, buttons: BTN }, `${ART}/characters/bodies/${d.body}.glb`, load)
+      const m = rig.dragBiteMatrix
+      if (!(FITS.victims as Record<string, unknown>)[d.lying]) { expect(m).toBeNull(); continue } // no usable fit (the deer): no dragged stain
+      expect(m, `${d.id}: a fit and a strip`).not.toBeNull()
+      out[d.id] = m!.elements.map((x) => +x.toFixed(5))
+    }
+    const about = 'Of Fire and Fang 12.7: the bite strip on each dragged pose (its neck bone in the pose\'s frame, column-major), from the Menagerie fit (matchmaker-frontend menagerieBite.test.ts, WRITE_DRAG_BITE=1 ART_DIR=...); the deer have no fit, so no dragged stain'
+    if (env.WRITE_DRAG_BITE) fs.writeFileSync(file, `{\n "about": ${JSON.stringify(about)},\n "poses": {\n${Object.entries(out).map(([k, m]) => `  "${k}": ${JSON.stringify(m)}`).join(',\n')}\n }\n}\n`)
+    const got = JSON.parse(new TextDecoder().decode(fs.readFileSync(file as never))).poses as Record<string, number[]>
+    expect(Object.keys(got).sort()).toEqual(Object.keys(out).sort())
+    for (const id of Object.keys(out)) out[id].forEach((x, i) => expect(Math.abs(x - got[id][i]), `${id}[${i}]`).toBeLessThan(1e-3))
   }, 120_000)
 })

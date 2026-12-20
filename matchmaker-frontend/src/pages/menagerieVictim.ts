@@ -252,6 +252,9 @@ export class VictimRig {
   private drainKept = 0
   /** The fed-on head roll (12.7): the neck and head turned from the die pose (rest) to the clip's (q), `u` of the way. */
   private roll = { bones: [] as THREE.Object3D[], q: [] as THREE.Quaternion[], t: Infinity, delay: 0, u: 0 }
+  /** Feeding on a body lying after a drag (12.7): its turn across his front about its bite point (yaw from -> to over
+   *  dur s; `c0` its middle at the start), as a fresh one is laid for the bite. */
+  private turn = { from: 0, to: 0, t: Infinity, dur: 1, pivot: V(), c0: V() }
   private drain: DrainU
   private yaw0: number // the posed body's feet direction (radians, model space)
   private depth: number // how deep the cover sinks it: its whole height and a little more
@@ -404,6 +407,9 @@ export class VictimRig {
     return { growth: biteGrowth(this.biteS.fed), dry: this.biteS.fed > 0 ? biteDry(this.biteS.since) : 0, shown: !!(this.bite?.visible && this.body.visible) || !!(this.dragBite?.visible && this.dragBody.visible) }
   }
   /** The bite point now (world, `out`; null without a strip): tests, the review harness. */
+  /** The bite strip's place on the dragged pose (its neck in the dragged pose's frame; null: none): the game's bake. */
+  get dragBiteMatrix(): THREE.Matrix4 | null { return this.dragBite?.matrix ?? null }
+
   bitePoint(out: THREE.Vector3): THREE.Vector3 | null {
     const n = this.bite?.parent
     if (!n) return null
@@ -414,7 +420,7 @@ export class VictimRig {
   /** A fresh body: never fed on (no stain, its own colours, its head as it died). */
   private freshBody() {
     this.biteS.fed = 0; this.biteS.since = 0; this.drainKept = 0; this.drain.uDrain.value = 0
-    this.roll.u = 0; this.roll.t = Infinity
+    this.roll.u = 0; this.roll.t = Infinity; this.turn.t = Infinity
   }
 
   /** The head starts rolling away (a drink begins: `kneel` with a kneel first). Once per body. */
@@ -430,6 +436,55 @@ export class VictimRig {
     const g = biteGrowth(this.biteS.fed), d = this.biteS.fed > 0 ? biteDry(this.biteS.since) : 0
     setBite(this.bite, g, d)
     if (this.dragBite) this.dragBite.visible = this.bite.visible
+  }
+
+  /** The turn of a lying body onto the bite's layout (feet to his left, the best of BITE_YAWS), about its bite point
+   *  (where his snout goes: feedHips reads it), eased over the kneel and the head's roll. Once per drink. */
+  private turnIn(actor: THREE.Object3D, kneel: boolean) {
+    if (!this.bite || this.turn.t !== Infinity) return
+    actor.updateMatrixWorld(true)
+    const fwd = this.s.c.setFromMatrixColumn(actor.matrixWorld, 2).setY(0).normalize(), w = this.turn
+    const from = this.body.rotation.y, to = this.biteYawFor(fwd)
+    this.body.rotation.y = from; this.rollAt(this.roll.u); this.body.updateMatrixWorld(true)
+    this.bitePoint(w.pivot)
+    new THREE.Box3().setFromObject(this.body).getCenter(w.c0)
+    w.from = from; w.to = from + Math.atan2(Math.sin(to - from), Math.cos(to - from))
+    w.t = 0; w.dur = (kneel ? ROLL.kneel : 0) + ROLL.s
+  }
+
+  /** The body's yaw for the bite: feet to his left, turned (biteYaw) so the stain runs away from him (12.7: never
+   *  under his chest), measured in its fed-on pose. Leaves the body at that yaw, rolled. */
+  private biteYawFor(fwd: THREE.Vector3): number {
+    const left = this.s.r.set(fwd.z, 0, -fwd.x), yaw = Math.atan2(left.x, left.z) - this.yaw0
+    this.rollAt(1)
+    const neck = this.bite!.parent!, a = this.s.a, b = this.s.b
+    let best = -Infinity
+    for (const d of BITE_YAWS) {
+      this.body.rotation.y = yaw + d
+      this.body.updateMatrixWorld(true)
+      a.copy(this.bitePt).applyMatrix4(neck.matrixWorld)
+      const run = b.copy(this.biteEnd).applyMatrix4(neck.matrixWorld).sub(a).setY(0).normalize().dot(fwd)
+      if (run > best + 1e-6) { best = run; this.biteYaw = d }
+    }
+    this.body.rotation.y = yaw + this.biteYaw
+    return this.body.rotation.y
+  }
+
+  /** One frame of the turn: the yaw eased, the bite point held where it was (and its middle turned with it). No
+   *  allocation. */
+  private turnStep(dt: number) {
+    const w = this.turn
+    if (w.t === Infinity) return
+    w.t += dt
+    const u = smooth(w.t / w.dur), a = w.from + (w.to - w.from) * u
+    this.body.rotation.y = a
+    this.body.updateMatrixWorld(true)
+    const at = this.bitePoint(this.s.a)!
+    this.body.position.x += w.pivot.x - at.x; this.body.position.z += w.pivot.z - at.z
+    this.base.x = this.body.position.x; this.base.z = this.body.position.z
+    const c = Math.cos(a - w.from), sn = Math.sin(a - w.from), dx = w.c0.x - w.pivot.x, dz = w.c0.z - w.pivot.z
+    this.centre.x = w.pivot.x + c * dx + sn * dz; this.centre.z = w.pivot.z - sn * dx + c * dz
+    if (u >= 1) w.t = Infinity
   }
 
   private rollStep(dt: number) {
@@ -561,6 +616,7 @@ export class VictimRig {
     if (k === 'feed' && was === 'drop' && this.placed && !this.held) {
       this.t = 0; this.len = len; this.fed = 0; this.kneeling = button === 'feed-kneel'; this.contact = null
       this.rollIn(this.kneeling)
+      if (actor) this.turnIn(actor, this.kneeling) // across his front, its bite away from his back
       if (actor) { this.placedAt.x = actor.position.x; this.placedAt.z = actor.position.z } // the drink after the kneel: same body
       return
     }
@@ -764,6 +820,7 @@ export class VictimRig {
     }
     this.armsStep(dt)
     this.rollStep(dt)
+    this.turnStep(dt)
     this.blendStep()
     if (feeding) this.fed += dt
     if (kind === 'cover') this.body.position.y = this.base.y - sinkAt(this.t, this.len, this.depth)
@@ -781,23 +838,10 @@ export class VictimRig {
    *  higher than his snout (the hero's propped head) is lowered at most BITE_SINK. Once per feed. */
   private layBite(actor: THREE.Object3D, fwd: THREE.Vector3, ground: number) {
     const left = this.s.r.set(fwd.z, 0, -fwd.x) // his +X: his left
-    const yaw = Math.atan2(left.x, left.z) - this.yaw0
-    this.body.rotation.y = yaw
+    this.body.rotation.y = Math.atan2(left.x, left.z) - this.yaw0
     this.body.position.set(0, ground, 0)
     this.armPoses(left)
-    this.rollAt(1) // laid out in the pose it drinks in (fed-on), then back to where the roll is
-    // the stain's way across the neck to the collar, away from him (12.7: never under his chest): the turn that runs it
-    // furthest ahead of him
-    const neck = this.bite!.parent!, a = this.s.a, b = this.s.b
-    let best = -Infinity
-    for (const d of BITE_YAWS) {
-      this.body.rotation.y = yaw + d
-      this.body.updateMatrixWorld(true)
-      a.copy(this.bitePt).applyMatrix4(neck.matrixWorld)
-      const run = b.copy(this.biteEnd).applyMatrix4(neck.matrixWorld).sub(a).setY(0).normalize().dot(fwd)
-      if (run > best + 1e-6) { best = run; this.biteYaw = d }
-    }
-    this.body.rotation.y = yaw + this.biteYaw
+    this.biteYawFor(fwd) // laid out in the pose it drinks in (fed-on), then back to where the roll is
     this.body.updateMatrixWorld(true)
     const at = this.bitePoint(this.s.n)!, to = biteTarget(actor, this.s.g)
     const dy = Math.max(-BITE_SINK, Math.min(0, to.y - at.y))
