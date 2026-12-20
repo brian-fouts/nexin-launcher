@@ -328,6 +328,8 @@ export class FangScene {
   readonly drag = new DragView(ground, (url) => new GLTFLoader().loadAsync(url).then((g) => g.scene),
     (o) => this.renderer.compileAsync(o, this.camera, this.scene));
 
+  /** Texture files asked for and still loading (art 20: the bench and the load film wait for pending 0). */
+  texState() { return { asked: this.tex.size, pending: this.tex.pending }; }
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;

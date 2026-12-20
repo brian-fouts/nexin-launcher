@@ -54,7 +54,14 @@ describe("fix 1: never black before load", () => {
     expect(tex.get("planks_diff.jpg")).toBe(t); // cached
     const v0 = t.version, src0 = t.source;
     const img = { width: 1024, height: 1024 };
+    let freed = 0;
+    t.addEventListener("dispose", () => freed++);
+    expect(tex.pending).toBe(2);
     L.waiting.find((w) => w.url.endsWith("planks_diff.jpg"))!.land(img);
+    // art 20 item 1: three keeps the stand-in's 1x1 GPU texture while the settings are unchanged, so a new source
+    // alone never showed (an A/B bench build: flat without this, textured with it); dispose() makes it anew
+    expect(freed).toBe(1);
+    expect(tex.pending).toBe(1);
     expect(t.image).toBe(img);
     expect(t.source).not.toBe(src0); // a new source: three makes the GPU texture anew at full size
     expect(t.version).toBeGreaterThan(v0);

@@ -48,9 +48,16 @@ const imageLoad: ImageLoad = (url, onLoad, onError) => { new THREE.ImageLoader()
 export class TexCache {
   private all = new Map<string, THREE.Texture>()
   private loads: Promise<unknown>[] = []
+  /** Files asked for and not yet in (or failed): the bench and the load film wait for 0. */
+  pending = 0
   constructor(private load: ImageLoad = imageLoad) {}
-  /** Resolves when every texture asked for so far has arrived (or failed: a missing one must not hang the page). */
-  ready(): Promise<unknown> { return Promise.all(this.loads) }
+  /** Resolves when every texture asked for so far, and any asked for while waiting, has arrived (or failed: a missing
+   *  one must not hang the page). */
+  async ready(): Promise<unknown> {
+    for (let n = -1; n !== this.loads.length;) { n = this.loads.length; await Promise.all(this.loads) }
+    return undefined
+  }
+  get size() { return this.all.size }
   get(name: string, srgb = true): THREE.Texture {
     const key = name + (srgb ? '' : ':lin')
     let t = this.all.get(key)
@@ -62,11 +69,17 @@ export class TexCache {
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping
       tex.anisotropy = 8
       if (srgb) tex.colorSpace = THREE.SRGBColorSpace
+      this.pending++
       this.loads.push(new Promise((done) => this.load(FANG_TEX + name, (image) => {
+        // three keeps a GPU texture per texture object while its settings (not its source) are unchanged, and the
+        // stand-in's is immutable 1x1 storage: a new source alone never reached the GPU (art 20: every render was
+        // flat). dispose() frees it, so the next frame makes the texture anew at full size from the new source.
+        tex.dispose()
         tex.source = new THREE.Source(image)
         tex.needsUpdate = true
+        this.pending--
         done(undefined)
-      }, () => done(undefined))))
+      }, () => { this.pending--; done(undefined) })))
       this.all.set(key, tex)
     }
     return t
