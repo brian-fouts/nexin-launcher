@@ -158,7 +158,7 @@ export const HOLLOW_DARK_FLOOR: [number, number][] = (() => {
 /** The root hollow's mound (section 18 wish b): a ring of earth round the den centre `c` (ellipse 1.9 x 2.4 m along
  *  `flat` x `side`), open over the way in (-flat), DEN_MOUND.h high (+30% at the back, +-20% ragged), tapering into the ground at its
  *  ends and at its outer and inner feet. */
-export const DEN_MOUND = { h: 1.1, w: 0.95, gap: 0.55, back: 0.3, light: 2.2 }
+export const DEN_MOUND = { h: 1.1, w: 0.95, gap: 0.55, back: 0.3, light: 2.6 }
 export function rootMound(c: THREE.Vector3, flat: THREE.Vector3, side: THREE.Vector3): THREE.BufferGeometry {
   const A = 48, W = 8, pos: number[] = [], idx: number[] = []
   const a1 = Math.acos(-DEN_MOUND.gap), a0 = -a1 // the arc that is not the way in (cos(a) >= -gap; the way in is -flat)
@@ -312,9 +312,9 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // stone variation (STONES_GLSL), so it reads as a cave floor, not paving
   const floorMat = (tint: string, key: string) => Object.assign(triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint, key, stones: true }), { vertexColors: true, transparent: true, depthWrite: false })
   const lit = floorMat(HOLLOW_FLOOR_TINT, 'rock-floor')
-  sink.mesh(drape(caveFloor(HOLLOW_LIT_FLOOR, 5), 0.05), lit, false)
+  sink.mesh(drape(caveFloor(HOLLOW_LIT_FLOOR, 5), 0.03), lit, false)
   const dark = floorMat('#2a2624', 'rock-floor-dark')
-  sink.mesh(drape(caveFloor(HOLLOW_DARK_FLOOR, 9, true), 0.06), dark, false, true) // roof cut: the rock floor under it shows (art 16)
+  sink.mesh(drape(caveFloor(HOLLOW_DARK_FLOOR, 9, true), 0.04), dark, false, true) // roof cut: the rock floor under it shows (art 16)
       return { sleep: v3(0, 0, HOLLOW_SLEEP_Z), mouth: new THREE.Vector2(0, 1), plateC: none, flat: none }
     }
     case 'crypt': {
