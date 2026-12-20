@@ -690,3 +690,46 @@ def test_n15_engaged_fights_are_identical_with_the_guard_on_and_off():  # Done m
     on, off = _engaged_fight(True), _engaged_fight(False)
     assert on == off
     assert on[0][0] - on[0][-1] >= 5 * 6  # the rear sword's blows landed (never turned while the claws fight)
+
+
+# ------------------------------------------------------------------------------- first 10 minutes item 2: escape window
+BLOOD_NIGHT_1 = (90, 105)  # 105 - 0.05 x 300 awake all day; 105 slept (brief: 99; the full start is the upper bound)
+
+
+def escape_window(blood, n, hit=fv.HIT_STILL):
+    """Seconds a lit vampire has after the first arrow lands before the last one: T = 2 (ceil(ceil(B/8) / (hit n)) - 1)
+    (arrows every BOW_CD from n archers, hit HIT_STILL, the worst case)."""
+    return fv.BOW_CD * (math.ceil(math.ceil(blood / fv.BOW_DMG) / (hit * n)) - 1)
+
+
+def most_ring_archers(R, n, r_in=bp.TOWER_IN, reach=fv.TOWER_R):
+    """The most towers within reach of any ring point (n towers evenly round a circle r_in inside the ring R): the
+    worst rim point for a vampire at the light's edge."""
+    rt = R - r_in
+    most = 0
+    for deg in range(360):
+        a = math.radians(deg + 0.5)
+        px, py = R * math.cos(a), R * math.sin(a)
+        most = max(most, sum(1 for k in range(n) if math.hypot(px - rt * math.cos(2 * math.pi * k / n),
+                                                                  py - rt * math.sin(2 * math.pi * k / n)) <= reach))
+    return most
+
+
+def test_first10_escape_window_table_and_worst_rim_archers_per_mix():
+    """First 10 minutes Done means 7: the item 2 table (B 90 / 105, n 1-4) and, per seat mix, the worst rim point's
+    archers on night 1 (the start bows on the planned towers); T >= 8 s at every H = V mix <= 3v3."""
+    assert fv.BOW_DMG == 8 and fv.BOW_CD == 2.0 and fv.HIT_STILL == 0.95
+    table = {(b, n): escape_window(b, n) for b in BLOOD_NIGHT_1 for n in (1, 2, 3, 4)}
+    assert [table[(90, n)] for n in (2, 3, 4)] == [12, 8, 6] and [table[(105, n)] for n in (2, 3, 4)] == [14, 8, 6]
+    print("\n(n archers, T at B 90, T at B 105)\n" + "\n".join(f"{n}: {table[(90, n)]:.0f} s, {table[(105, n)]:.0f} s"
+                                                         for n in (1, 2, 3, 4)))
+    rows = []
+    for h, v in MIXES:
+        g = seat_game(h, v)
+        bows = sum(1 for u in g.units.values() if u.kind == fang.SOLDIER and u.w == "bow")
+        posts = min(bows, g.tower_count())
+        n = most_ring_archers(g.bot_ring()["R"], posts)
+        rows.append((h, v, posts, n, escape_window(90, n) if n else None))
+        if h == v and h <= 3:
+            assert n and escape_window(90, n) >= 8, rows[-1]
+    print("(H, V, night-1 posts, worst rim archers, T at B 90)\n" + "\n".join(map(str, rows)))

@@ -129,6 +129,8 @@ class BotDay:
                 return  # a strike from the hide (the threat was checked when it engaged; break-off rules still apply)
             u.target, u.prey = None, None
         u.prey, u.flee = None, None
+        if self.bot_day_feed(u, blood):
+            return
         if self.bot_day_hide(u, humans, blood):
             return
         if u.nest and self.burnt_at(*u.nest[:2]):
@@ -149,6 +151,47 @@ class BotDay:
                 return
         # shade only: no way in shade = it waits in its shade (a plain-layer path walked it through the sun to its death)
         self._goto(u, nx, ny, layer=self.young_layer(), repath=2.0)
+
+    def _shaded_way(self, x0, y0, x1, y1) -> bool:
+        """The straight way from x0, y0 to x1, y1 crosses no sun now (the exact shade every WAY_STEP m): a 0-sun way."""
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / WAY_STEP))
+        return all(self.shaded(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n + 1))
+
+    def bot_day_feed(self, u, blood) -> bool:
+        """First 10 minutes item 1: the night's animal rule by day (below 60% blood, a herd it sees >= 2 of, its last
+        one only below 25%), only on a 0-sun way: a fresh carcass in reach it feeds on (start_feed checks the shade),
+        else the nearest carcass or animal it sees standing in shade with a shaded straight way to it (it walks there
+        and strikes). Its own eyes only (bot_live, K1)."""
+        from .fang_vampire import ANIMAL_BLOOD, MELEE_R
+        if blood >= ANIMAL_BLOOD or self.phase == "night":
+            return False
+        b = self._body_in_reach(u, kinds="animal")
+        if b is not None and not b.drained and self.start_feed(u, b):
+            return True
+        seen = self.bot_live(u)
+        best = None
+        for uid in seen:
+            x = self.units.get(uid)
+            if x is None or x.kind not in (self.STAG, self.HIND) or x.hidden:
+                continue
+            fresh = not x.alive and self.is_body(x, "animal") and not x.drained
+            if not fresh and not (x.alive and self._bot_may_take_animal(x, blood, seen)):
+                continue
+            d = math.hypot(x.x - u.x, x.y - u.y)
+            if best is not None and d >= best[0]:
+                continue
+            if self.light_level(x.x, x.y) >= self.T_DETECT or not self._shaded_way(u.x, u.y, x.x, x.y):
+                continue
+            best = (d, x)
+        if best is None:
+            return False
+        d, x = best
+        if x.alive and d <= MELEE_R:
+            self.engage(u, x.uid)
+            self._halt(u)
+        else:
+            self._goto(u, x.x, x.y, layer=self.young_layer(), repath=2.0)
+        return True
 
     def bot_day_hide(self, u, humans, blood) -> bool:
         f = self._f()

@@ -19,6 +19,7 @@ from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
 from .fang_sunrules import REVEAL_RANGE, SunRules
+from .fang_teach import Teach
 from .fang_vampire import VampireCore
 from .fang_village import Building, Village
 from .perception import Perception
@@ -213,7 +214,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
+class Game(Teach, BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -283,6 +284,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
         self._plans_init()  # step 9 round 1 (fang_botplan)
+        self._teach_init()  # first 10 minutes brief (fang_teach): night-1 cues, the coach
 
     # ------------------------------------------------------------ players (room.py: seat / add_bot(team) / add_player)
     def add_player(self, pid, name):
@@ -564,6 +566,8 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
             self.vampire_step(dt)
         spent = self.shade.spent
         self._sight()
+        if self.started:
+            self.teach_tick()  # first 10 minutes item 2: player vampires' light exposure, the torchlight telegraph
         self.perceive()  # step 7: one slice of the players' eyes, towers, reports, notices (K1/K4/K5, CL6)
         t0 = time.perf_counter()
         self._sun_units(dt)  # SH5 look-ahead / retreat / grace, burn seconds (fang_sunrules)
@@ -1123,7 +1127,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
             if me.kind == VAMPIRE:  # own vampire only (CL4, SH7): the HUD's status slot reads these server values
                 revealed = any(me.uid in r for r in self.private.values())
                 out["me"]["hidden"] = me.alive and me.light < T_DETECT and not revealed  # art 1.4b draws it darker
-                out["me"]["seen_by"] = "touch" if revealed else None  # a reveal to one character (touch / attack)
+                out["me"]["seen_by"] = self.seen_by(me)  # item 2: "light" (lit and detected), "touch" (a reveal), None
                 out["me"]["shade"] = None if self.night() else not self.sunlit(me)  # the burn's own test (night: None)
                 out["me"]["light"] = round(me.light, 2)
                 out["me"]["level"] = me.level
@@ -1193,7 +1197,9 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                 "kinds": list(fang_village.KINDS), "cost": fang_village.COST, "upgrade": fang_village.UPGRADE,
                 "arms": {k: w["cost"] for k, w in fang_village.WEAPONS.items()},  # N17: the Arm row's prices
                 "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
-                "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {})}  # N15: wing tiles shown
+                "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {}),  # N15: wing tiles shown
+                # first 10 minutes H8: the planned ring's segments (walls + gate), the "<k> of <n> walls" tip
+                **({"ring_n": len(self.bot_ring()["items"])} if self.started else {})}
 
 
 MAP_HASH = fang_maps.map_hash(fang_maps.MAPS[fang_maps.DEFAULT_MAP])
