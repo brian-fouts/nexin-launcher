@@ -111,7 +111,10 @@ describe("fix 3: torchlight reaches the buildings", () => {
       expect(sh.vertexShader, k).toContain("fangPw = batchingMatrix * fangPw;"); // the village draws them batched
       expect(sh.vertexShader, k).toContain("vFangPh = transformed.y;");
       expect(sh.fragmentShader, k).toContain("fangPoolLight(vFangPw) * (mix(1.0, 0.500, smoothstep(2.600, 3.780, vFangPh)))");
-      const extra = (src: string) => (src.match(/totalEmissiveRadiance \+=|fresnel|outline|\brim\b/gi) ?? []).length;
+      // count code, not comments, with every #include expanded as three compiles it, so both sides are compared alike
+      const expand = (src: string): string =>
+        src.replace(/^[ \t]*#include +<([\w\d./]+)>/gm, (_, n) => expand((THREE.ShaderChunk as Record<string, string>)[n] ?? ""));
+      const extra = (src: string) => (expand(src).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").match(/totalEmissiveRadiance \+=|fresnel|outline|\brim\b/gi) ?? []).length;
       expect(extra(sh.fragmentShader), k).toBe(extra(shaderOf(plain[k]))); // no glow, rim or outline added by the pools
       expect(sh.uniforms.gPoolPos).toBe(pools.gPoolPos); // the ground's own pools: no new light
     }
