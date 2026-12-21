@@ -226,6 +226,13 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   - Q3/3 cost and when: > "lets say repairs are possible at night, but only in well lit areas and there is a speed
     > penalty. repairs cost materials, but half or under the cost of building new"
 
+- 2026-12-21, standing targets (workshop, 3 questions; owner asked "what else feels tedious?" and picked from a list:
+  follow one at a time, arming one at a time, nightly torch wood, settlers one at a time, steering each creature,
+  hiding kills): > "Standing targets"
+  - Q1/3 what can have a target: > "c" (soldiers by weapon, village size, resource stocks, lights)
+  - Q2/3 where and who: > "Village popover" (any human player edits; changes named in the team's message column)
+  - Q3/3 who gets pulled: > "Free villagers first"
+
 ## Rules
 
 ### Decided so far
@@ -5424,4 +5431,43 @@ RP5. **Art + sound** (art-director brief -> artist): damaged-building looks, bro
      work animation + real recorded hammer/saw SFX.
 RP6. **Balance review** (game-designer) + **cto review** on the build candidate.
 RP7. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
+     -> "What's new".
+
+## Standing targets (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. The general answer to tedium ("a few things at once"): set a number once,
+the village keeps it. Replaces one-at-a-time arming and settler buying.
+
+### Rules
+- **What can have a target (owner Q1, option c):**
+  - **Soldiers by weapon:** "keep 4 bows, 2 pikes, 1 axe": filled by arming free workers (from the forge's stock
+    once Villager skills' forge exists, else as built: instant, paid). Above target: nothing is disarmed (*default*).
+  - **Village size:** "keep 12 villagers": settlers bought when the stock allows, at the comeback discount
+    (Replenishing villagers), up to the cap. *default:* a settler is bought only while food and water stay above the
+    next night's upkeep (never starve the economy).
+  - **Resource stocks:** "keep 100 wood": free villagers go gather it until the stock is reached, then go back to
+    free (*default*).
+  - **Lights:** "keep these braziers/torches lit": a snuffed or torn-down target light goes to the front of the
+    Repair queue (Damage and repairs); nightly wood is paid from stock as built.
+- **Where and who (owner Q2):** a **Village popover** from a HUD button (popover rule, never over the play area)
+  lists every target with its current value and shortfall ("bows 3/4, short 1 villager"). Any human player on the
+  team edits it (shared village); each change is posted in the team's message column with the player's name
+  ("Ana set bows 4 -> 6").
+- **Who gets pulled (owner Q3):** **free villagers first**: villagers with no job given by hand, most skilled at that
+  job first (Villager skills). A hand-given job is never overridden (*default*, reading "first" as "only": if no one
+  is free the target waits and the popover shows the shortfall). Several targets short at once: *default* order
+  lights > soldiers > stocks > village size, shown in the popover.
+- **Bots:** an all-bot village runs on targets set by its bot plan (Town plans); bot seats on a human team don't
+  edit targets (same as voting: bots never act against human players).
+- Night: targets that send villagers outside wait until dawn (night recall, as built); arming and lights go on.
+
+### Steps (ST)
+ST1. **Brief** (game-designer; math only): default targets per plan and team size, the order when several are short,
+     settler buy rule vs upkeep, stock-target gather slots vs the 15 s rule; bot plans' targets; no economy starved.
+ST2. **cto requirements:** target check per change / per second, not per tick; popover data static until it changes.
+ST3. **Server** (game-dev): target store per village, fill loop (free villagers, skill order, priority order),
+     arming / settlers / gather / light-relight paths reuse the built acts; message on change; bots. Tests per target
+     kind, "never overrides a hand-given job", shortfall reporting, night waiting.
+ST4. **Frontend** (game-dev): Village popover (HUD button), steppers per target, shortfall text, change messages.
+ST5. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live); "What's next"
      -> "What's new".
