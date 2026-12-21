@@ -245,6 +245,15 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
     > same each time."
   - Ramp: > "this is for the first night. it will get progressively harder each night even on easy mode"
 
+- 2026-12-21, lurking in town shadows (workshop, 3 questions):
+  > "vampires should be able to lurk in the shadows in town so they can pick off kills without getting caught. we
+  > need incentives to build things around where humans congregate that cast shadows"
+  - Q1/3 where shadows come from: > "Real torch shadows"
+  - Q2/3 why build near the huddle: > "Work buildings closer"
+  - Q3/3 counters: > "i think we already decided that detecting vampires in the shadows isn't really possible until
+    > its too late. the player has to choose whether to spend their resources on making more light or making more
+    > useful things"
+
 ## Rules
 
 ### Decided so far
@@ -5528,3 +5537,43 @@ VB2. **Server** (game-dev; `fang_bots` / vampire bot): nightly visit goal, skip 
      when at risk).
 VB3. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short
      pass: play night 1 at Easy and see the visit); "What's next" -> "What's new".
+
+## Lurking in town shadows (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Today night light is distance only (`fang_sun.pool(d, r)`: a solid disc
+per torch, buildings don't block it), so a lit village has no dark corners. Buildings already block sight.
+The choice this creates (owner): **spend on more light, or on more useful things** (and every useful thing near the
+huddle is a new shadow).
+
+### Rules
+- **Real torch shadows (owner Q1):** walls and buildings block torch and brazier light; behind a building, away from
+  the light, is dark. One light model (CL1): `light(x, y, t)` on the server includes the occlusion, the renderer draws
+  the same answer (pytest/vitest agreement pair), and bots and perception read it. Lighting the gap from another side
+  closes it (each torch costs wood each night and counts toward the 60% light cap).
+- **Lurk:** a vampire standing in a shadow inside town is as hidden as in the dark outside (fair perception: humans'
+  night unlit sight), and strikes from it at whoever passes. It is **not really detectable until it's too late**
+  (owner Q3): no lanterns, no special detection; found by touch (as built) means it is already striking.
+- **The counter is light (owner Q3):** the only answer is to spend resources lighting the shadows, which competes
+  with building useful things. No other new counter.
+- **Work buildings pay off near the centre (owner Q2):** storehouse, forge, well, chapel: the closer to where
+  villagers gather, the shorter the trips (deliver, arm, draw water, repair): *default* the payoff is the walking
+  time saved, already in the gather formula; the game-designer checks it is worth a shadow. No "sheltered" bonus.
+- **Bots:** the vampire bot uses town shadows (fair perception: it knows only shadows it has seen); the human bot
+  lights the worst shadows near its huddle when stock allows (and by town plans' light pieces).
+- Town plans: each plan's layout states its shadow/light trade (e.g. Firelight has few dark corners, Stone Ring's
+  walls cast many).
+
+### Steps (LS)
+LS1. **Brief** (game-designer; math only): how much a near-centre work building saves (trip seconds -> resources a
+     day), shadow sizes for each building vs torch spacing, wood per night to light them, lurk kill odds per night;
+     the 60% cap; recheck night pacing and the nightly-visit ramp (VB); plans' shadow trade.
+LS2. **cto requirements:** occluded light per point: precomputed per light on light/building change (shadow raster
+     per pool, nav-cell resolution), never per tick per unit; client mirror; tick and frame budgets (shadow-casting
+     torch lights are capped, the rest baked).
+LS3. **Server** (game-dev): occlusion in `light()` and every caller (perception, `fang_night`, `fang_botnight`), lurk
+     strikes, bots on shadows. Tests: shadow behind a wall, gap closed by a second torch, agreement pair, perception
+     cases, tick budget.
+LS4. **Frontend + art** (game-dev + artist): renderer shadows matching the server (torch shadow maps within the
+     dynamic-light cap), art-director review of night village reads (dark corners readable as danger).
+LS5. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live); "What's next"
+     -> "What's new".
