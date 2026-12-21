@@ -187,6 +187,15 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
     they might be referred to as "the carpenter" or something when someone realizes that they have gone missing"
   - Q5/5 vampires: > "lets say that they are invisible to vampires at first. we might change that later"
 
+- 2026-12-21, replenishing villagers (workshop, 3 questions):
+  > "we probably need a way to bring villagers into town somehow. i think if they get sick or picked off, the game is
+  > going to snowball very fast if they cannot be replentished"
+  - Q1/3 (settlers exist: 20 food + 10 water, arrive next dawn, cap S0 + 12) answer: comeback discount (option a),
+    > "lets do A. but i kind of like the refugees/nomads. they could already come with some training, which offsets
+    > the risk of letting an unknown quantity into the town"
+  - Q2/3 vampire comeback: > "Nothing new" (enchanting and turning already rebuild the vampire side)
+  - Q3/3 refugees this round: > "Later"
+
 ## Rules
 
 ### Decided so far
@@ -471,6 +480,11 @@ game-designer math check compares the code against this table. Step 10 retunes i
 - Starting stock: 2(S0 + H) food, 2(S0 + H) water, 200 wood, 20 stone.
 - **Settler** (Build popover item, added to step 5): 20 food + 10 water. A new worker arrives at the storehouse at the
   next dawn, up to the villager cap. This is where the out-gather strategy spends its surplus.
+- **Settler comeback discount (owner 2026-12-21):** a settler costs less the further the village is below its
+  starting size, so losses don't snowball. *default:* price x max(0.5, alive / S0) while alive < S0 (alive = workers +
+  soldiers, heroes not counted), rounded up; full price at S0 or more. Half strength = half price, never cheaper.
+  Game-designer checks it by math (step SD1). Vampires get no matching rule (owner: enchanting and turning are their
+  way back). Settlers arrive unskilled (*default*).
 
 **N4. Buildings** (W = wood, St = stone)
 
@@ -5264,3 +5278,24 @@ VS5. **Art** (art-director brief -> artist): forge building (CC0, style guide), 
 VS6. **Balance review** (game-designer) against VS1; **cto review** on the build candidate.
 VS7. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); move the
      "What's next" bullet to "What's new".
+
+## Replenishing villagers (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Settlers already exist (Build popover, 20 food + 10 water, a worker at
+the next dawn, cap S0 + 12); the problem is the snowball: a village that loses people gathers less and so can afford
+fewer settlers exactly when it needs them. Fix this round: the **comeback discount** (Rules, Settler).
+
+*Later (owner):* **refugees / nomads**: some dawns a stranger or small family waits at the gate; the players choose to
+let them in or not. They can **arrive already trained** (a skilled mason, a hunter: uses Villager skills), which
+offsets the risk of an unknown villager; with possession (post-v1) some could secretly serve a vampire. Own design
+pass after Villager skills ships.
+
+### Steps (SD)
+SD1. **Numbers** (game-designer; math only): discount curve and floor; settlers a day at full vs half strength (1v1,
+     3v3, 6v6); check it cannot be farmed (letting villagers die to buy cheap ones never beats keeping them: a lost
+     villager's labour + skill > the saving); first-10-minutes and siege briefs unchanged.
+SD2. **Server** (game-dev; arcade-backend `fang_village`): discounted settler price in the `settler` act and in the
+     view's price; human bot uses it. Tests: price at S0, 3/4, 1/2, 1/4 strength; floor; cap unchanged; bot buys.
+SD3. **Frontend** (game-dev): the Settler tile shows the current price (greyed when short, as built).
+SD4. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
+     -> "What's new". Small enough to ship before the VS steps.
