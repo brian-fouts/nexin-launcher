@@ -217,6 +217,15 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
     > selected so they can easily build to that plan again. this could alternatively be achieved in game by going to
     > the central building and instructing it to save the plan"
 
+- 2026-12-21, damage and repairs (workshop, 3 questions):
+  > "when the vampire visits, it will damage buildings and some villagers will need to perform repairs"
+  - On light: > "vampires can go into the torch light at night. they just get noticed"
+  - Q1/3 how the town is damaged: > "Claws plus sabotage"
+  - Q2/3 who repairs: > "any villager can perform the repair action, but villagers who are experienced at building
+    > are also proficient at repairing"
+  - Q3/3 cost and when: > "lets say repairs are possible at night, but only in well lit areas and there is a speed
+    > penalty. repairs cost materials, but half or under the cost of building new"
+
 ## Rules
 
 ### Decided so far
@@ -5374,3 +5383,45 @@ TP7. **Balance review** (game-designer) + **cto review** on the build candidate.
 TP8. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
      -> "What's new".
 TP9. *Stretch, later:* planning mode + saved / community plans (own design pass first).
+
+## Damage and repairs (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Today buildings have HP, creatures batter walls, and a destroyed segment
+is placed again from scratch; nothing repairs a damaged building. Fun test: each night leaves a readable list of
+consequences to fix by morning ("consequence of choice"), handled by a standing job ("a few things at once").
+
+### Rules
+- **Light (owner):** a vampire may enter torch light at night; it is **noticed** there (seen, bells, archers), not
+  barred. *default:* the vampire bot may take that risk when the payoff is high (e.g. finishing a damaged gate);
+  the game-designer sets when, inside the night pacing (N8/N12, steps 10-11).
+- **Damage (owner Q1):** vampire claws and creature blows damage any building (HP, as built for walls).
+- **Sabotage (owner Q1):** short vampire verbs that leave a specific repair: *default* snuff a torch (as built, step
+  11), **break a gate's bar** (the gate stays open until repaired), **tear down a brazier**. Each takes a few
+  seconds in reach of the target (channel; interrupted by a hit); times set by the game-designer.
+- **Who repairs (owner Q2):** any villager. Repair is a standing job (pick the villager, "Repair"): they fix damaged
+  and sabotaged buildings, worst first (*default*: a broken gate bar and a snuffed light first, then lowest HP share),
+  until told otherwise or interrupted. Builders on "Build the plan" repair before building new (Town plans).
+- **Skill (owner Q2):** Carpenter skill speeds repairs as it speeds building (Villager skills). *default:* repairing
+  trains Carpenter too.
+- **At night (owner Q3):** repairs only in **well-lit** spots (light at the building above a threshold, e.g. the lit
+  pool core) and **slower** than by day. *default:* x0.5 speed; threshold and factor by the game-designer.
+- **Cost (owner Q3):** materials, **at most half** of building new. *default:* cost = 0.5 x build cost x damage share
+  (half-wrecked wall = a quarter of its price), rounded up, paid as the work goes (stops when the stock runs out,
+  the hint slot says what's short). A sabotage repair (gate bar, brazier) is a small fixed share. A destroyed
+  building is rebuilt at full price (as built).
+
+### Steps (RP)
+RP1. **Brief** (game-designer; math only): sabotage times and ranges, repair rates (day, night x factor, Carpenter
+     curve), "well lit" threshold, cost share, worst-first order, vampire bot "enter the light" rule; recheck the
+     night pacing (N8/N12, steps 10-11, siege S1) with repairs at night; "never starve the economy".
+RP2. **cto requirements:** repair target pick (cached per damage event, not per tick), sabotage state in views.
+RP3. **Server** (game-dev): building damage from vampire claws, sabotage verbs (gate bar, brazier; snuff as built),
+     Repair standing job, night light gate + speed factor, partial cost, plan builders repair first, bots (human bot
+     repairs; vampire bot sabotages and sometimes enters light). Tests per rule, both sides' views.
+RP4. **Frontend** (game-dev): Repair command, damage/sabotage shown on buildings (cracks, an open gate, a fallen
+     brazier), dawn summary line of what was damaged (bottom panel), sabotage verbs in the vampire command bar.
+RP5. **Art + sound** (art-director brief -> artist): damaged-building looks, broken gate bar, fallen brazier, repair
+     work animation + real recorded hammer/saw SFX.
+RP6. **Balance review** (game-designer) + **cto review** on the build candidate.
+RP7. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
+     -> "What's new".
