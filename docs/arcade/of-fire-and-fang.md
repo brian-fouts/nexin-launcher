@@ -253,6 +253,8 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   - Q3/3 counters: > "i think we already decided that detecting vampires in the shadows isn't really possible until
     > its too late. the player has to choose whether to spend their resources on making more light or making more
     > useful things"
+  - Vampire view: > "a vampire should be able to see the shadows but not be visually obstructed by them. they should
+    > also know whether they are hidden with a status indicator"
 
 ## Rules
 
@@ -5553,6 +5555,13 @@ huddle is a new shadow).
 - **Lurk:** a vampire standing in a shadow inside town is as hidden as in the dark outside (fair perception: humans'
   night unlit sight), and strikes from it at whoever passes. It is **not really detectable until it's too late**
   (owner Q3): no lanterns, no special detection; found by touch (as built) means it is already striking.
+- **The vampire sees shadows, never blinded by them (owner):** in night vision (art guide 1.4b, as built) the
+  torch pools stay warm warning areas and a torch shadow shows as a clear cool/unlit gap cut out of the pool, at
+  night-vision brightness: the vampire reads exactly where it is hidden and still sees everything inside the
+  shadow. The human view draws the same shadows dark (they can't see into them).
+- **Hidden indicator (owner):** the vampire's status slot (built in step 6a: hidden / visible from server values)
+  includes torch shadows: "hidden" in a town shadow, "visible" the moment a pool's light reaches it, from the same
+  server `light()` answer.
 - **The counter is light (owner Q3):** the only answer is to spend resources lighting the shadows, which competes
   with building useful things. No other new counter.
 - **Work buildings pay off near the centre (owner Q2):** storehouse, forge, well, chapel: the closer to where
@@ -5574,6 +5583,6 @@ LS3. **Server** (game-dev): occlusion in `light()` and every caller (perception,
      strikes, bots on shadows. Tests: shadow behind a wall, gap closed by a second torch, agreement pair, perception
      cases, tick budget.
 LS4. **Frontend + art** (game-dev + artist): renderer shadows matching the server (torch shadow maps within the
-     dynamic-light cap), art-director review of night village reads (dark corners readable as danger).
+     dynamic-light cap), night-vision shadow gaps in the vampire view, status slot hidden/visible from occluded light, art-director review of night village reads (dark corners readable as danger).
 LS5. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live); "What's next"
      -> "What's new".
