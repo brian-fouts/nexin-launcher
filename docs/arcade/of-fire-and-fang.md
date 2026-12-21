@@ -5233,7 +5233,11 @@ Owner's words: "Owner answers", 2026-12-21. Fun test: whom you set to which job 
   "The carpenter hasn't come back from the woods." *default:* noticed when a coworker finds their job abandoned or at
   the dusk head count; the notice gives the direction last seen, never the position, and spreads like other knowledge.
 - **Hidden from vampires (owner Q5):** vampires, their creatures and the vampire bot see "villager", never titles or
-  skills, and the vampire view never carries skill data. *Later (owner):* may be revealed to vampires.
+  skills, and the vampire view never carries skill data. *Later (owner 2026-12-21):* if character art ever shows
+  the skill (a tool belt for a carpenter, animal pelts for a hunter), that gear is how a vampire learns it: by seeing
+  the villager, never by a label. Only if that art is made (not planned): > "if there is eventually a visual indicator
+  on the character art, like having a tool belt or pelts of animals, then that's how the vampire will know. but that
+  hinges on art stuff we havent done and might not do"
 - **Bots:** the human bot assigns jobs the same way players do, so its villagers specialise too (the same worker keeps
   the same job); the vampire bot gets no skill info (fair perception).
 - *Later:* a possessed specialist keeps the skill (possession is post-v1).
