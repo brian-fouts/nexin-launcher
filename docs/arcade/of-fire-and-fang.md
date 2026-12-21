@@ -211,6 +211,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
     > become available or scarce, the plan might need to change. lets say that there are a few plans to choose from in
     > the beginning that depend on what resources are nearby for that map, but some default is randomly chosen. there
     > is a voting phase in the first 30 seconds, and ties are broken by whoever picked first"
+  - Bots: > "bots dont vote against human players"
   - Stretch: > "as a stretch goal, there could be a "planning" mode where there are only humans and resources are
     > generous where humans can create a plan that gets saved to the server. a "community built plan" could be
     > selected so they can easily build to that plan again. this could alternatively be achieved in game by going to
@@ -5334,7 +5335,7 @@ strategy the team commits to and can rethink).
   that each beats a different vampire approach and none is always best.
 - **Offered by the map's resources** (owner Q3): the plans on offer depend on what is near the village on that map
   (e.g. stone close -> Stone Ring offered); a few to choose from, one of them picked at random as the default.
-- **Vote in the first 30 s** (owner Q3): every human player (and bot seat) votes in a HUD panel (never over the play
+- **Vote in the first 30 s** (owner Q3): every human player votes in a HUD panel (never over the play
   area); most votes wins, a tie goes to the plan picked first; no votes -> the random default. Play runs during
   the vote (villagers start their default jobs).
 - **Construction job:** assign one or more villagers to "Build the plan"; each takes the next missing (or damaged)
@@ -5345,8 +5346,10 @@ strategy the team commits to and can rethink).
   first pick breaks ties). Built pieces stay; the new plan's missing pieces become ghosts, the old plan's unbuilt
   ghosts go. Tearing down stays a manual choice (as built).
 - **Free placement stays** (*default*): the Build popover still places single buildings outside the plan.
-- **Bots:** bot villages vote and build a plan the same way (no more random-looking towns) and may propose a switch
-  when a resource runs out.
+- **Bots never vote against humans (owner 2026-12-21):** "bots dont vote against human players". On a team with
+  any human player, bot seats neither vote nor propose switches; the humans decide. An all-bot village picks its plan
+  itself (bot logic) and builds it the same way (no more random-looking towns), and may switch when a resource runs
+  out.
 - **Stretch (owner):** a **planning mode** (humans only, generous resources) where players lay out a town and save
   it to the server as a plan; **community-built plans** can then be picked in the vote. Alternative in-game route:
   instruct the central building to save the current town as a plan. Needs a stored-plan format per map (plans are
@@ -5361,7 +5364,8 @@ TP2. **Layouts** (level-designer): the plans as map data anchored to the village
 TP3. **cto requirements:** plan data size, ghost sites in the snapshot (static, sent on change), tick cost of the
      "next missing piece" pick (cached per plan change), building cap 200 unchanged.
 TP4. **Server** (game-dev): plan offer from map resources + random default, 30 s vote with first-pick tiebreak,
-     "build the plan" standing job, damaged pieces repaired, switch proposal + vote at the storehouse, bots on plans,
+     "build the plan" standing job, damaged pieces repaired, switch proposal + vote at the storehouse, bots on plans
+     (no bot vote or proposal on a team with a human player; all-bot villages choose alone),
      free placement kept. Tests for each, both sides' views (vampires see built pieces only, never ghosts).
 TP5. **Frontend** (game-dev): vote panel in the HUD, ghost outlines, plan progress, "Build the plan" command, switch
      proposal at the storehouse.
