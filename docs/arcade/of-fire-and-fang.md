@@ -233,6 +233,17 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   - Q2/3 where and who: > "Village popover" (any human player edits; changes named in the team's message column)
   - Q3/3 who gets pulled: > "Free villagers first"
 
+- 2026-12-21, the vampire bot visits every night (workshop, 2 questions):
+  > "the vampire bot should visit the town every night unless it's heavily damaged and is at risk of death. you
+  > should know what it's like to defend against vampires after the first night"
+  - Q1/2 what counts as a visit: > "the vampire retreates after taking significant damage. the threshold is tbd but
+    > about half health seems fine. the it can't really be easily followed in the night. it needs to feast on humans
+    > to level up. if it doesn't attack, humans build up strength and it doesn't. the vampires will lose if they don't
+    > take risks"
+  - Q2/2 Easy: > "on easy mode, the vampire bot is probably happy to secure just 1 villager kill. it will drag them
+    > away into the darkness. whether it feeds or enchants is a decision it needs to make and it shouldn't be the
+    > same each time."
+
 ## Rules
 
 ### Decided so far
@@ -5471,3 +5482,43 @@ ST3. **Server** (game-dev): target store per village, fill loop (free villagers,
 ST4. **Frontend** (game-dev): Village popover (HUD button), steppers per target, shortfall text, change messages.
 ST5. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live); "What's next"
      -> "What's new".
+
+## The vampire bot visits every night (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Today the bot prowls the dark ring and strikes only under the N12 threat
+cap, so a well-lit village can pass night 1 without meeting a vampire. Goal: by the end of night 1 the humans know
+what defending against a vampire is like. Principle (owner): **vampires lose if they don't take risks**: feeding on
+humans is the only way to level, and every night without it the humans grow and the vampire doesn't.
+
+### Rules
+- **Every night, a visit with contact:** each night the bot goes for a human (its aim is a feed), and at least
+  strikes, sabotages or lunges at the edge of the light, seen doing it. The N12 threat cap is loosened accordingly
+  (game-designer, VB1).
+- **Skip only when at risk of death:** *default:* below half blood at dusk it first feeds on animals (heal, no level),
+  then visits the same night; it skips the visit only if it can't get back above half before the night ends.
+- **Retreat at about half health (owner, exact threshold TBD):** matches the built 50% blood break-off (blood is the
+  vampire's health); the 2-blows break-off stays unless VB1 says otherwise.
+- **Hard to follow at night (owner):** *default:* back in the dark, humans lose sight of it fast (fair-perception
+  sight radii) and it outruns them there; no tracking at night except the evidence it leaves (blood, bodies) and,
+  after v1, dogs.
+- **Easy (owner Q2):** happy with **one villager kill a night**: it takes one and **drags them away into the dark**
+  (drag as built), then is done for the night.
+- **Feed or enchant, not the same each time (owner Q2):** with a dragged villager the bot decides between feeding
+  (heal + level) and enchanting/possessing them. *default:* until possession is built (post-v1) it always feeds;
+  once possession exists the choice is weighted by its state (low level / low blood -> feed; no possessed human yet
+  and the village is strong -> possess) plus per-match randomness, so a player can't predict it. Applies at every
+  difficulty.
+- **Normal / Hard:** same nightly visit, bolder: Normal aims for one feed and may take a second if it's still above
+  half; Hard feeds, sabotages and pushes a weak gate (game-designer sets the numbers).
+
+### Steps (VB)
+VB1. **Brief** (game-designer; math only): loosened threat cap per difficulty, skip rule, retreat thresholds, Easy one
+     kill + drag, Normal/Hard aims; recheck the night pacing (N8, N12, steps 10-11, siege S1) and the first 10
+     minutes: night 1 has contact in every seeded run, no village wiped on night 1 at Easy/Normal, vampire bot deaths
+     on night 1 stay within the N12 rate.
+VB2. **Server** (game-dev; `fang_bots` / vampire bot): nightly visit goal, skip rule, Easy one-kill-and-drag, feed vs
+     possess decision hook (feed only until possession), escape into the dark. Tests: seeded 1v1 / 3v3 / 6v6 nights
+     1-3 at each difficulty (contact every night, Easy exactly one kill dragged away, retreat at threshold, skip only
+     when at risk).
+VB3. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short
+     pass: play night 1 at Easy and see the visit); "What's next" -> "What's new".
