@@ -74,7 +74,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Of Fire and Fang': {
-    next: ['Earth-tone villagers; closer camera', 'Night lighting and sounds; vampires feint, siege', 'Natural motion, wolf polish; crimson hero cloak', 'Attack moves: soldiers, vampire; bear paws', 'Villager skills; cheaper settlers when short'],
+    next: ['Earth-tone villagers; closer camera', 'Night lighting and sounds; vampires feint, siege', 'Natural motion, wolf polish; crimson hero cloak', 'Attack moves: soldiers, vampire; bear paws', 'Town plans, villager skills, cheaper settlers'],
     new: [
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },

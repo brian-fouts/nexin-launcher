@@ -32,6 +32,10 @@ Design tests that follow from this (every rule added later is checked against th
 - **Smart beats fast.** Winning comes from planning (day) and reading the fight (night), not from clicking speed.
 - **No dominant strategy.** Several viable builds and attack plans per side, each with a counter, so a new opponent
   means a new answer (game-designer checks choice viability with math).
+- **A few things at once, not StarCraft (owner 2026-12-21):** "the play style isnt meant to feel like starcraft. its
+  supposed to be just a few things to worry about at once". Everything else runs on its own (standing jobs, plans,
+  defaults) until the player chooses to step in. Every new mechanic is checked: does it add a click per unit? Then
+  it needs a "set once, runs itself" form.
 - **Synergy.** Choices combine (with teammates and with your own earlier choices) into more than their sum.
 
 ## Open questions (fixed list of 12, asked in order, shown as "n/12")
@@ -195,6 +199,22 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
     > the risk of letting an unknown quantity into the town"
   - Q2/3 vampire comeback: > "Nothing new" (enchanting and turning already rebuild the vampire side)
   - Q3/3 refugees this round: > "Later"
+
+- 2026-12-21, less micro / building plans (workshop, 3 questions):
+  > "we do have some things that might feel like micro-management, but the play style isnt meant to feel like
+  > starcraft. its supposed to be just a few things to worry about at once"
+  - Q1/3 what feels micro: > "building needs to get better. one of the things that sucks is when you play with bots,
+    > they just build randomly. i think having a few plans to choose from at the beginning could help. then you just
+    > assign 1 or more villagers to work on constructing what is missing from the plan"
+  - Q2/3 what a plan is: > "Whole-town layouts"
+  - Q3/3 who picks, can it change: > "the thing is, once the town is built, it will need to evolve. as new resources
+    > become available or scarce, the plan might need to change. lets say that there are a few plans to choose from in
+    > the beginning that depend on what resources are nearby for that map, but some default is randomly chosen. there
+    > is a voting phase in the first 30 seconds, and ties are broken by whoever picked first"
+  - Stretch: > "as a stretch goal, there could be a "planning" mode where there are only humans and resources are
+    > generous where humans can create a plan that gets saved to the server. a "community built plan" could be
+    > selected so they can easily build to that plan again. this could alternatively be achieved in game by going to
+    > the central building and instructing it to save the plan"
 
 ## Rules
 
@@ -5299,3 +5319,54 @@ SD2. **Server** (game-dev; arcade-backend `fang_village`): discounted settler pr
 SD3. **Frontend** (game-dev): the Settler tile shows the current price (greyed when short, as built).
 SD4. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
      -> "What's new". Small enough to ship before the VS steps.
+
+## Town plans (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Problem: building is one click per piece, and bot towns look random.
+Fun tests: "a few things at once" (set the plan once, villagers build it) and "consequence of choice" (the plan is a
+strategy the team commits to and can rethink).
+
+### Rules
+- **Plans are whole-town layouts** (owner Q2): each a different defensive strategy, shown on the map as ghost
+  outlines, built in a fixed order (most important parts first). *default* starting ideas: **Stone Ring** (thick
+  walls + towers: slow, stone-hungry), **Firelight** (cheap fences + many braziers: light is the defense, wood every
+  night), **Watchposts** (towers + bells spread out: see the vampire early, thin walls). The game-designer checks
+  that each beats a different vampire approach and none is always best.
+- **Offered by the map's resources** (owner Q3): the plans on offer depend on what is near the village on that map
+  (e.g. stone close -> Stone Ring offered); a few to choose from, one of them picked at random as the default.
+- **Vote in the first 30 s** (owner Q3): every human player (and bot seat) votes in a HUD panel (never over the play
+  area); most votes wins, a tie goes to the plan picked first; no votes -> the random default. Play runs during
+  the vote (villagers start their default jobs).
+- **Construction job:** assign one or more villagers to "Build the plan"; each takes the next missing (or damaged)
+  piece in the plan's order that the stock can pay for, and keeps going (standing job, Villager skills: Carpenter).
+  Short of resources: they wait and the hint slot names what's missing and where it is (as built for tiles).
+- **Plans evolve** (owner Q3): *default:* at the central building (storehouse) a hero can propose a new plan (one
+  of those on offer, re-offered as resources become available or scarce); the team votes as at the start (30 s,
+  first pick breaks ties). Built pieces stay; the new plan's missing pieces become ghosts, the old plan's unbuilt
+  ghosts go. Tearing down stays a manual choice (as built).
+- **Free placement stays** (*default*): the Build popover still places single buildings outside the plan.
+- **Bots:** bot villages vote and build a plan the same way (no more random-looking towns) and may propose a switch
+  when a resource runs out.
+- **Stretch (owner):** a **planning mode** (humans only, generous resources) where players lay out a town and save
+  it to the server as a plan; **community-built plans** can then be picked in the vote. Alternative in-game route:
+  instruct the central building to save the current town as a plan. Needs a stored-plan format per map (plans are
+  map data: same format as the built-in three) and a server store; own design pass when reached.
+
+### Steps (TP)
+TP1. **Brief** (game-designer; math only): the three plans (pieces, costs, build order, finish day at 1v1 / 3v3 /
+     6v6 with 1-3 builders), the vampire approach each beats (N-table siege / feint / creature rows), which map
+     resources unlock each, the re-offer rule, bot vote + switch rule; "never starve the economy" and the 15 s rule.
+TP2. **Layouts** (level-designer): the plans as map data anchored to the village on the fixed map, validator (pieces
+     on buildable ground, gates on paths, every piece reachable, lit/sight coverage as the brief says).
+TP3. **cto requirements:** plan data size, ghost sites in the snapshot (static, sent on change), tick cost of the
+     "next missing piece" pick (cached per plan change), building cap 200 unchanged.
+TP4. **Server** (game-dev): plan offer from map resources + random default, 30 s vote with first-pick tiebreak,
+     "build the plan" standing job, damaged pieces repaired, switch proposal + vote at the storehouse, bots on plans,
+     free placement kept. Tests for each, both sides' views (vampires see built pieces only, never ghosts).
+TP5. **Frontend** (game-dev): vote panel in the HUD, ghost outlines, plan progress, "Build the plan" command, switch
+     proposal at the storehouse.
+TP6. **Art** (art-director brief -> artist): ghost outline look (readable by day and night, style guide).
+TP7. **Balance review** (game-designer) + **cto review** on the build candidate.
+TP8. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
+     -> "What's new".
+TP9. *Stretch, later:* planning mode + saved / community plans (own design pass first).
