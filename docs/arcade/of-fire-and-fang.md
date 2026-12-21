@@ -173,6 +173,20 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > building so i can build multiple walls very easily. building a wall should not remove "wall" from my cursor. if
   > i click it again somewhere else, that action should be queued as long as i have resources"
 
+- 2026-12-21, villager skills (workshop, 5 questions):
+  > "i think it would be cool if villagers started off unspecialized but through the process of assigning them tasks,
+  > they get better at that task. so if they build structures they become a carpenter, if they make weapons they
+  > become a blacksmith, if they harvest trees they are a lumberjack. these aren't binaries - they are gradients. they
+  > also aren't zero sum in the sense that training one thing untrains another - there is just opportunity cost to
+  > training one thing and asking for something else later"
+  - Q1/5 what skill improves: > "lets do speed at first but we might want to do the others later"
+  - Q2/5 which skills: carpenter, lumberjack, mason, hunter, blacksmith (+ soldiers' weapon skill), > "Skip water skill"
+  - Q3/5 who does the job: > "you select the unit to do the action and it keeps doing it until they are instructed
+    to do otherwise or get interrupted"
+  - Q4/5 how players see it: title + skill bars (option a), > "also when the unit is known for a certain thing in town,
+    they might be referred to as "the carpenter" or something when someone realizes that they have gone missing"
+  - Q5/5 vampires: > "lets say that they are invisible to vampires at first. we might change that later"
+
 ## Rules
 
 ### Decided so far
@@ -240,6 +254,10 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   lead the humans to the vampire or its nest. When an AI townsperson disappears (killed, drained, lured away),
   someone in town notices after a delay; that notice is knowledge and spreads like other information (seen, bell,
   report), never instantly everywhere. Replaces the "dog led onto the blood trail" default below.
+
+- **Villager skills (owner 2026-12-21):** villagers start unskilled and get better at whatever they are set to do:
+  gradients, not classes. Training one skill never lowers another; the only price is time not spent on something else.
+  Skill raises **speed only** for now. Skills, titles, numbers and steps: section "Villager skills" (VS).
 
 ### Core tension this creates (follows from the answers)
 Humans have to go out to survive and to build, and going out is exactly what exposes them to enchantment and attack.
@@ -5185,3 +5203,60 @@ and knowledge lines and over the waiting prompt it answers; only a newer command
   shade 0.16; screen model anchored on `DAY_4B`), `ROOF_LIFT` 2.9. A greyed Build tile short of stone names the
   quarry's side and walk time (`tileRefusal`, static `quarry`); it holds 4 s over sightings in the hint slot.
   Renders: `art-work/fang/night-r2/`.
+
+## Villager skills (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Fun test: whom you set to which job on day 1 still shows on day 4
+(consequence of choice), and losing a specialist hurts (a real stake for both sides).
+
+### Rules
+- **Skills:** Carpenter (building and repairing), Lumberjack (wood), Mason (stone), Hunter (food: hunting and berries),
+  Blacksmith (making weapons at a new **forge**), and for soldiers a **weapon skill** for each weapon (bow, sword, axe,
+  pike) that grows by fighting with it. Water has no skill (owner: "Skip water skill").
+- **Gradient, no decay:** each villager has a value per skill, 0 = unskilled to 1 = master. It grows only while the
+  villager does that work and never shrinks (not from other work, not from time). Opportunity cost is the only cost.
+- **Effect: speed only.** Work rate (chop, quarry, hunt/pick, build, forge) and, for weapon skill, attack interval scale
+  up with skill, with each step up smaller than the last. *Later (owner):* yield and quality may come too
+  (more wood per tree, sturdier walls, better weapons). Not in this round.
+- **Who works (owner Q3):** the player picks the villager and gives the job; the villager keeps doing it until told
+  otherwise or interrupted (as built: select-and-command, saved job). *default:* after an interruption (night recall,
+  fleeing, a fight) the villager goes back to the saved job when it is safe again, e.g. at dawn (as built, `_job_ok`).
+  No automatic "send the best one": training someone is the player's choice.
+- **Forge (new building):** the blacksmith job. Weapons for arming are made there over time by the villager working
+  it, into a stock at the forge/storehouse; arming takes a weapon from that stock. Replaces paying for the weapon at the
+  click. *default:* with no forge built yet, arming works as today (instant, paid), so v1 villages are not starved
+  (never starve the economy); a forge-made weapon is cheaper than the instant one.
+- **Visible to humans (owner Q4, option a):** once a villager's best skill passes a threshold they get a title over
+  their head ("Carpenter"; higher: "Master Carpenter"); the HUD's selection panel shows one bar per skill (bottom
+  panel, never over the play area). Unskilled villagers have no title.
+- **Named when missing (owner Q4):** the missing-person notice uses the title when the villager is known for it:
+  "The carpenter hasn't come back from the woods." *default:* noticed when a coworker finds their job abandoned or at
+  the dusk head count; the notice gives the direction last seen, never the position, and spreads like other knowledge.
+- **Hidden from vampires (owner Q5):** vampires, their creatures and the vampire bot see "villager", never titles or
+  skills, and the vampire view never carries skill data. *Later (owner):* may be revealed to vampires.
+- **Bots:** the human bot assigns jobs the same way players do, so its villagers specialise too (the same worker keeps
+  the same job); the vampire bot gets no skill info (fair perception).
+- *Later:* a possessed specialist keeps the skill (possession is post-v1).
+
+### Numbers (game-designer fills in, math only, step VS1)
+Growth per second of work per skill, the speed curve (suggestion: rate x (1 + skill), so master = 2x, growth slowing
+as skill rises: e.g. skill = 1 - e^(-t/T), T sized so a villager on one job every day is "Carpenter" by day 2 and
+"Master" by about day 5), title thresholds, forge make time and weapon prices, weapon-skill attack interval bound, and
+the check that a fully skilled village does not break N-table balance (night TTK, siege pacing, first 10 minutes).
+
+### Steps (VS)
+VS1. **Numbers brief** (game-designer; math only): the "Numbers" list above; recheck N17 (arming cost), the siege
+     pacing and first-10-minutes briefs with skilled villagers; "never starve the economy" holds.
+VS2. **cto requirements**: skill data per villager (6 + 4 floats) inside the tick and snapshot budgets; skill and
+     title only in human views; tests named.
+VS3. **Server** (game-dev; arcade-backend): skill values, growth while working, speed scaling in gather / build /
+     strike timing, forge building + blacksmith job + weapon stock, arming from stock (instant fallback), titles in
+     human views only, titled missing-person notice, human bot specialising. Tests: growth and no decay, speed curve,
+     no skill fields in any vampire view, forge make + arm from stock, fallback arming, notice text, bot.
+VS4. **Frontend** (game-dev; arcade-frontend): title over head, skill bars in the selection panel, forge in the build
+     menu, forge stock in the HUD. vitest for the DOM-free logic.
+VS5. **Art** (art-director brief -> artist): forge building (CC0, style guide), title label style, forge working
+     animation/sound (real recorded SFX only).
+VS6. **Balance review** (game-designer) against VS1; **cto review** on the build candidate.
+VS7. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); move the
+     "What's next" bullet to "What's new".
