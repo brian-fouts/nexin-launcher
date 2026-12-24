@@ -5382,7 +5382,7 @@ Rounding up hides the first loss in big villages: the food price first drops aft
 
 - **The snowball is softened, not reversed.** From half strength with no more losses, back to S0 takes 2 days at 1v1 and
   6 at 3v3 and 6v6 (flat: 3, 7, 8). A bad night costs days; it no longer ends the match by itself.
-- **The vampire's answer is the one it has: herd denial.** It cuts the comeback to about a sixth. V3/H1 stays 1.20: a village
+- **The vampire's answer is the one it has: herd denial.** It cuts the comeback to a quarter or less. V3/H1 stays 1.20: a village
   without surplus buys nothing at any price. V1/H3 stays 3.03 at full price; after a 5-kill night (n = 3) the village
   buys 3.67 a day, so 5 kills a night still win (1.36 >= 1.2). No N10 cell flips.
 
