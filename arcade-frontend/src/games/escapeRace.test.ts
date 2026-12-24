@@ -59,11 +59,11 @@ describe("level clear toast", () => {
 });
 
 describe("death sound (owner 2026-12-13: glass on a snowbank made no sense, too intrusive)", () => {
-  it("ice and polar: a soft thud, never glass, quieter than before", () => {
+  it("polar: the shared dying groan, quiet; never glass, never the old thud (owner 9826b80d)", () => {
     const d = deathSound(false);
     expect(d.name).not.toContain("glass");
-    expect(d.name.split("|")).toEqual(["thud1", "thud2"]);
-    expect(d.vol).toBeLessThan(0.5);
+    expect(d.name.split("|")).toEqual(["groan1", "groan2"]);
+    expect(d.vol).toBeLessThan(0.25);
   });
   it("Shroom World keeps its splash", () => {
     expect(deathSound(true).name).toBe("splash1"); // one take (owner 2026-12-20)

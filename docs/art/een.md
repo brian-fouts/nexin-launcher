@@ -108,7 +108,7 @@ Hand card >= 96 CSS px tall at 1920 x 1080 (about 1:1 with the 204 px frame on a
 | `een_deal1`, `een_deal2` | deal, draw, stack and catch penalty draws (alternate) | Hold'em `deal1`/`deal2` (Kenney `card-slide-1/3`, CC0) |
 | `een_play` | a card hits the discard | Hold'em `flip` (Kenney `card-place-1`, CC0) |
 | `een_turn` | it is your turn | Hold'em `chat` (Kenney `chip-lay-1`, CC0): a chip tap, distinct from card sounds. **Not** the music-box `turn`. |
-| `een_call` | someone calls Een! | Epidemic Sound "Voices, Male, 35 Years Old, Says One" (id 5f0f4213-27fc-4269-942f-29088b5e9aa7, 0.5 s) |
+| `een_call` | someone calls Een! | A Dutch man says "één" (the number): the opening word of [Nl-een-tweecombinatie.ogg](https://commons.wikimedia.org/wiki/File:Nl-een-tweecombinatie.ogg) by Marcel coenders, Wikimedia Commons, CC0, 0.31 s. Replaced the English "one" 2026-12-25 (owner 7a98f1dd: "the sound must be "een" in dutch") |
 | `een_catch` | a Catch lands (+2) | Epidemic Sound "Voices, Female, Asian Game Character, A, Aha, Surprised" (id 32b077e0-b3c3-4f51-8017-28a7c6ed49d5); if it sounds cartoonish, "Voices, Reaction, Male, Says Ohhh 01" (id 54b6b7ae-0cd4-4aa0-8681-25361cbf2012) |
 | win | results | reuse existing `arcade.e_cheer` (no new file) |
 
@@ -161,7 +161,7 @@ Temporary: none. Motion (deal/draw/play tweens) is judged in step 6 from recordi
   `w`), `table`, `colors`. Shared client module `arcade-frontend/src/games/eenAtlas.ts` (keys, UVs, fan layout).
 - A played Wild (`w_<c>`) shows the chosen emblem in bone at 1.5x (its own colour would vanish on its own field); the
   other three are greyed.
-- Sounds: Hold'em clips copied byte for byte; `een_call` / `een_catch` (Epidemic: kept in the gitignored `private-sfx/arcade/`, never in git) cut by `tools/sfx/een_set.py` (the brief's first
+- Sounds: Hold'em clips copied byte for byte; `een_call` (CC0, committed) and `een_catch` (Epidemic: kept in the gitignored `private-sfx/arcade/`, never in git) cut by `tools/sfx/een_set.py` (the brief's first
   pick "Aha" measures a 322 Hz median pitch, inside a natural adult range; the "Ohhh" fallback is ready if the owner
   hears it as cartoonish). Sounds page: flagged for review, listed under no game until the catalogue has Een.
 - Gallery: `/een?cards` (`&view=table | hand25 | sheet | colours`), `src/games/eenCardsPage.ts`.

@@ -21,11 +21,18 @@ sfx_hash() { # dir: hash of every packed file's path + bytes
 }
 
 push() {
-  local src="${PRIVATE_SFX_SRC:-$ROOT/private-sfx}" ctx tag ref h  # PRIVATE_SFX_SRC: from a worktree, the main checkout's copy
+  local src="${PRIVATE_SFX_SRC:-$ROOT/private-sfx}" ctx tag ref h f fe  # PRIVATE_SFX_SRC: from a worktree, the main checkout's copy
   ctx=$(mktemp -d); SFX_CTX=$ctx; trap 'rm -rf "$SFX_CTX"' EXIT  # not RETURN: that fires when sfx_hash returns
   for h in $HOSTS; do
     [[ -d "$src/$h" ]] || continue
     mkdir -p "$ctx/$h"; find "$src/$h" -maxdepth 1 -type f -name '*.mp3' -exec cp {} "$ctx/$h/" \;
+    # a sound since replaced by a committed CC0 file of the same name (een_call): the private copy must not overwrite it
+    case "$h" in towerdefense) fe=tower-defense-frontend ;; *) fe=$h-frontend ;; esac
+    for f in "$ctx/$h"/*.mp3; do
+      if git -C "$ROOT" ls-files --error-unmatch "$fe/public/sfx/${f##*/}" > /dev/null 2>&1; then
+        echo "skipped $h/${f##*/}: $fe/public/sfx has a committed file of that name"; rm "$f"
+      fi
+    done
   done
   tag=$(sfx_hash "$ctx"); ref="$REGISTRY/$REPO:$tag"
   printf 'FROM scratch\nCOPY . /sfx/\n' > "$ctx/Dockerfile"

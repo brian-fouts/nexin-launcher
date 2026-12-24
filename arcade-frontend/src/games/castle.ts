@@ -439,17 +439,17 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           breaths.push({ id: ++breathId, x: e.x, y: e.y - MOUTH, x2: e.x2, y2: e.y2, t0: now });
           play("whoosh1|whoosh2|whoosh3", { vol: 0.3, gap: 0.15 });
         } else if (e.k === "shot" && e.a === "siege" && monsters?.fired(e.x, e.y, e.x2, e.y2)) {
-          play("thud1|thud2", { vol: 0.25, gap: 0.2 }); // a Catapult Wagon's boulder (drawn in 3D: no line)
+          play("whoosh2", { vol: 0.25, gap: 0.2, rate: 0.75 }); // a Catapult Wagon's boulder (drawn in 3D: no line)
         } else if (e.k === "shot" && ARROW_WEAPONS.has(e.a)) {
           arrows.push(newArrow(e.x, e.y, e.x2, e.y2, now));
         } else if (e.k === "nosell") { // a refused sell (a Bank): the reason goes to the HUD hint row, not the field
           if (typeof e.why === "string") notice = { text: e.why, t: now };
         } else if (e.k === "shot" && e.gun) { // the castle gun's shell (its splash ring only if static `gun` splashes)
           fx.push(...gunShotFx(e, now, stat?.gun));
-          play("thud1|thud2", { vol: 0.2, gap: 0.2 });
+          play("turret", { vol: 0.18, gap: 0.2 });
         } else if (e.k === "shot") {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
-          if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });
+          if (e.a === "siege") play("whoosh2", { vol: 0.25, gap: 0.2, rate: 0.75 });
           else if (e.a === "magic") play("magic", { vol: 0.12, gap: 0.15 });
         } else if (e.k === "swing") {
           play("ratchet", { vol: 0.05, gap: 0.25 });

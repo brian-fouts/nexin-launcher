@@ -114,9 +114,10 @@ export function levelClearText(e: { n: number; t: number; winner?: string | null
 }
 
 /** The clip for a player going down (owner 2026-12-13: a glass break for running into a snowbank made no sense and was
- *  too loud). Ice and polar: a soft, quiet thud (snow, monsters and arrows alike); Shroom World keeps its splash. */
+ *  too loud; owner 9826b80d: never the old thud). Polar: the quiet dying groan every other arcade game plays for a
+ *  death; Shroom World keeps its splash. */
 export function deathSound(sugar: boolean): { name: string; vol: number } {
-  return sugar ? { name: "splash1", vol: 0.5 } : { name: "thud1|thud2", vol: 0.25 };
+  return sugar ? { name: "splash1", vol: 0.5 } : { name: "groan1|groan2", vol: 0.16 };
 }
 
 /** The escape games' boost cooldown (escape.py: 10 s recharge, 2 s burst). */

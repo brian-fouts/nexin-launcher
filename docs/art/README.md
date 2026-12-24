@@ -109,7 +109,8 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
   private-sfx holds a non-Epidemic file (CC0 files stay committed in `public/sfx/`). Work in progress goes in
   `private-sfx/_staging/` (never copied or checked); a file moves to its host folder only once its sounds.json entry
   and CREDITS line are on origin/main, since any file in a host folder is checked by every frontend deploy. Never copy an Epidemic file
-  into `public/sfx/` of a checkout (a `git add -A` would commit it). The files are not backed up by git: keep the
+  into `public/sfx/` of a checkout (a `git add -A` would commit it). A sound later replaced by a committed CC0
+  file of the same name (`een_call`, 2026-12-25) is skipped by `scripts/private-sfx.sh push`, so an old local copy never ships. The files are not backed up by git: keep the
   Epidemic originals in the owner's Epidemic account (track id in CREDITS.txt) and the cut files in `art-work/`.
 - **Epidemic Sound (owner 2026-12-19):** sound effects from Epidemic Sound are allowed alongside CC0 (owner's
   Creator plan; non-monetized game use). Credit every Epidemic file in CREDITS.txt as exactly
@@ -133,7 +134,7 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
   level per folder, loudness set per event in code. Its pentatonic, tonality and timbre rules are void.
 - **Localized and on screen** (2026-12-19, Of Fire and Fang step 11): each game gets its own clip set; sounds play
   only for events on screen, attenuated by distance from the player's character. `thud1`/`thud2` (the death sound)
-  is never used again (owner 9826b80d). Brief: [of-fire-and-fang.md](of-fire-and-fang.md#step-11-art-polish-art-director-brief-2026-12-19-live-arcade-frontend-16dfb1f7b646).
+  is deleted and never used again (owner 9826b80d). Brief: [of-fire-and-fang.md](of-fire-and-fang.md#step-11-art-polish-art-director-brief-2026-12-19-live-arcade-frontend-16dfb1f7b646).
 - **Body and payoff: low and full by default; nothing shrill or high-pitched (owner 2026-12-19).** Owner: "its just a
   simple ticking noise. you need to stop selecting noises that are similar to the midi sounds" (the clapper), "the
   turret sounds good", "im going to tell you to replace pretty much anything that is high pitched". Every sound is

@@ -7,7 +7,7 @@ import { miniDom, type MiniDom } from "./miniDom.fixture";
 import { stopKeyOf } from "./hudLogic";
 
 const hudOpts: any[] = [];
-vi.mock("../audio", () => ({ play: () => {} }));
+vi.mock("../audio", () => ({ play: () => {}, loadClips: () => {} }));
 vi.mock("./hud", () => ({
   Hud: class {
     bar = { update: () => {} };

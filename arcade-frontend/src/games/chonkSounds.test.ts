@@ -76,7 +76,7 @@ describe("Chonk Sticks sounds (docs/art/chonk-sounds.md, step 10)", () => {
 
   it("never plays the old shared clips, the old headshot or a banned sound", () => {
     const names = TABLE.flatMap(([e]) => chonkSounds(e, [], "me")).flatMap((p) => p.name.split("|"));
-    for (const n of ["slime1", "thud1", "thud2", "ratchet", "chips1", "chips2", "e_boing"]) // banned ones: bannedSounds.test.ts
+    for (const n of ["slime1", "ratchet", "chips1", "chips2", "e_boing"]) // banned ones: bannedSounds.test.ts
       expect(names).not.toContain(n);
     for (const n of names) expect(CHONK_CLIPS).toContain(n);
   });

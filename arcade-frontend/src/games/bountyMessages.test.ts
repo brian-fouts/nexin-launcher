@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./hud.css?raw";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
 
-vi.mock("../audio", () => ({ play: () => {} }));
+vi.mock("../audio", () => ({ play: () => {}, loadClips: () => {} }));
 vi.mock("./modelLayer", () => ({ ModelLayer: class { dispose() {} } }));
 
 const rule = (sel: string) => {

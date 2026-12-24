@@ -105,7 +105,7 @@ describe("the throttle and the voice cap (CTO A2)", () => {
   it("exact plays at rate 1; without it the old +-6% variety stays (non-tonal clips)", async () => {
     const a = await ready();
     a.play("sk2_capture", { exact: true });
-    a.play("thud1");
+    a.play("groan1");
     expect(started[0].rate).toBe(1);
     expect(started[1].rate).toBeGreaterThanOrEqual(0.94);
     expect(started[1].rate).toBeLessThanOrEqual(1.06);

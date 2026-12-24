@@ -41,8 +41,6 @@ CLIPS = {
     "groan1": ("bsb/2111.flac", 0.0, 1.2, 0.5, {}),
     "groan2": ("bsb/2112.flac", 0.0, 1.5, 0.6, {}),
     "sigh": ("bsb/1405.flac", 1.85, 1.3, 0.7, {}),
-    "thud1": ("bsb/2452.flac", 0.05, 0.6, 0.3, {}),
-    "thud2": (f"{P}/01_combat_melee/impact_punch_heavy_000_48kHz_16bit_0.65s_8fb58ba7_s02.wav", 0, 0.5, 0.25, {}),
     "anvil": ("bsb/3589.flac", 0.1, 1.0, 0.6, {}),
     "wardrum": ("bsb/2338.flac", 0.0, 1.6, 1.0, {}),  # one bass tom hit (wave starts)
 }

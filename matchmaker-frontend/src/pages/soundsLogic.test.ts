@@ -10,9 +10,9 @@ const mk = (id: string, games: string[], extra: Partial<Sound> = {}): Sound => {
 }
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 119 incl. Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 42, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
+  it('lists every host file from the inventory (arcade 116 incl. Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 40, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([118, 42, 31]) // + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa)
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([116, 40, 31]) // + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa); - thud1 and thud2 on both hosts (deleted, 9826b80d)
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -37,8 +37,8 @@ describe('sound catalogue', () => {
     }
   })
 
-  it('the gong, zap1, the gasp, the clapper and the cork never come back (owner 2026-12-19, gasp 2026-12-20)', () => {
-    for (const s of SOUNDS) for (const banned of ['gong', 'zap1', 'e_gasp', 'gasp', 'clapper', 'cork']) {
+  it('the gong, zap1, the gasp, the clapper, the cork and the death thuds never come back (owner 2026-12-19, gasp 2026-12-20, thuds 9826b80d)', () => {
+    for (const s of SOUNDS) for (const banned of ['gong', 'zap1', 'e_gasp', 'gasp', 'clapper', 'cork', 'thud1', 'thud2']) {
       expect(s.file).not.toBe(banned)
       expect(s.id.split('.')[1]).not.toBe(banned)
     }
@@ -52,10 +52,9 @@ describe('sound catalogue', () => {
   it('every "To be replaced" has a reason; the planned set is marked', () => {
     const replaced = SOUNDS.filter((s) => 'replace' in s)
     for (const s of replaced) expect(s.replace!.trim()).not.toBe('')
-    expect(replaced).toHaveLength(53) // + TD arc4 (owner rejected 2026-12-20); pass B replaced the rest; + wrench x2, start_drum, e_moneyrain, ff_amb_day and every Hold'em sound (owner rejected 2026-12-20); minus Hold'em e_gasp (removed, owner e762df8a) and the rifle headshot (removed: "never want to see this again", 83119caa)
+    expect(replaced).toHaveLength(49) // - thud1 and thud2 on both hosts (deleted, 9826b80d); + TD arc4 (owner rejected 2026-12-20); pass B replaced the rest; + wrench x2, start_drum, e_moneyrain, ff_amb_day and every Hold'em sound (owner rejected 2026-12-20); minus Hold'em e_gasp (removed, owner e762df8a) and the rifle headshot (removed: "never want to see this again", 83119caa)
     const ids = new Set(replaced.map((s) => s.id))
-    for (const id of ['arcade.thud1', 'arcade.thud2', 'towerdefense.thud1', 'towerdefense.thud2',
-      'arcade.ice_die', 'arcade.e_trombone', 'holdem.e_trombone', 'holdem.t_kazoo']) expect(ids).toContain(id)
+    for (const id of ['arcade.ice_die', 'arcade.e_trombone', 'holdem.e_trombone', 'holdem.t_kazoo']) expect(ids).toContain(id)
     // every tuned-note sk2_/ice_ clip is marked; the owner's Epidemic picks that replaced some of them are not
     for (const s of SOUNDS.filter((x) => /^(sk2|ice)_/.test(x.file) && !/Epidemic/.test(x.source))) expect(ids).toContain(s.id)
   })
@@ -76,7 +75,7 @@ describe('sound catalogue', () => {
   })
 
   // owner 2026-12-20: every flagged sound reviewed; one take kept where several were OKed. Still waiting: the Een call
-  // (must say "een" in Dutch) and Fang's loon (added after the pass). An OK removes the id here.
+  // (now a Dutch "één", 7a98f1dd) and Fang's loon (added after the pass). An OK removes the id here.
   it('pinned: the sounds waiting for review', () => {
     expect(flaggedSounds().map((s) => s.id).sort()).toEqual(['arcade.een_call', 'arcade.ff_loon'])
     for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
@@ -167,10 +166,21 @@ describe('banned sounds in the catalogue source (owner 2026-12-19, e762df8a: e_g
     // @ts-ignore: no @types/node here; vitest runs in node
     const { readFileSync } = await import('node:fs')
     const raw = readFileSync(new URL('./sounds.json', import.meta.url), 'utf8') as string
-    for (const banned of ['gong', 'zap1', 'e_gasp']) {
+    for (const banned of ['gong', 'zap1', 'e_gasp', 'thud1', 'thud2']) {
       expect(raw, banned).not.toMatch(new RegExp(`"(arcade|holdem|tower|matchmaker)\\.${banned}"`))
       expect(raw, banned).not.toMatch(new RegExp(`"(file|name)": "${banned}"`))
     }
+    // 9826b80d: nor the thuds' recordings or their very files under another name
+    expect(raw).not.toMatch(/BigSoundBank #2452\b|impact_punch_heavy_000|"hash": "(e8100d19|9e5e3498)"/)
+  })
+})
+
+describe('the Een call (owner 7a98f1dd: "the sound must be een in dutch")', () => {
+  it('is the CC0 Dutch recording, not the English "one", flagged for his ear', () => {
+    const s = SOUNDS.find((x) => x.id === 'arcade.een_call')!
+    expect(s.source).toMatch(/Nl-een-tweecombinatie.*CC0/)
+    expect(s.source).not.toMatch(/Epidemic|Says One/)
+    expect(s.review?.join(' ')).toMatch(/Dutch/)
   })
 })
 

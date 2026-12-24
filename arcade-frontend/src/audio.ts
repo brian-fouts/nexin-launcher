@@ -1,6 +1,6 @@
 // CC0 sound clips (public/sfx, see CREDITS.txt), played with Web Audio. Rate-limited per sound so a big
 // fight doesn't turn into noise. Browsers block audio until the first click; mute is remembered.
-export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1", "groan2", "splash1", "anvil",
+export const FILES = ["whoosh1", "whoosh2", "whoosh3", "groan1", "groan2", "splash1", "anvil",
   "bubbles", "beam", "boom1", "boom2", "boom3", "lowboom1", "lowboom2", "roar",
   "slime1", "ratchet", "e_boing", "e_cheer", "e_trombone",
   "chips1", "chips2", "heal", "flag_return", "turn",
@@ -9,6 +9,7 @@ export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1
   // owner 2026-12-20: wrench, start_drum and e_moneyrain rejected, no longer loaded or played; headshot rejected for
   // Chonk; of approved takes only one is kept (splash1, chonk_bounce1, chonk_catch2), the others are not loaded
   // owner 2026-12-19: the gong and zap1 are gone for good (start, flag taken, shots, teleport, power-up)
+  // owner 9826b80d: the two old death thuds are gone for good, deleted from every game (bannedSounds.test.ts)
   // 2026-12-19 pass A (docs/art/sounds-game-start.md): a war drum starts the round, a powder flare for CtF power-ups
   "flag", "powder_flare", "turret", "magic", "teleport",
   // Skimmer Skirmish: Epidemic laser shots in the ricochet's family (pass B; private-sfx/arcade)

@@ -66,8 +66,6 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
     "Water, Splash, Deep, Splosh, Lake" (57b935c7-5a60-43cd-882e-b5afd4849f0d): 0.00-1.10 s; mixed, -22 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   splash2.mp3: Epidemic Sound (subscription)
     "Water, Splash, Bodyfall, Dive, Big" (b57e79af-da9d-4378-9b49-b0ef41213cd8): 0.15-1.30 s, pitched down 3 semitones, low-passed at 2500 Hz, low shelf +22 dB at 180 Hz; mixed, trimmed so the hit lands at the start, the earlier low body kept under it, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
-  thud1.mp3: BigSoundBank #2452, CC0 (body fall)
-  thud2.mp3: OpenGameArt "150 Combat Sound Effects" impact_punch_heavy_000, CC0
   tick.mp3: Epidemic Sound (subscription)
     "Doors, Knock, Thick Wood Front Door, Knock Variations 01" (98f372d2-dbc5-4321-95e8-f611c1ab9ad4): 0.00-0.40 s; mixed, -22 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   torch.mp3: Epidemic Sound (subscription)

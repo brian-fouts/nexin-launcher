@@ -90,12 +90,13 @@ filtered and peak-limited from the recordings below; nothing synthesized.
   powder_flare.mp3 (1.6 s): BigSoundBank #1340 (https://bigsoundbank.com/), Joseph Sardin, CC0, gasoline fire catching: a byte copy of the Tower Defense whoomp.mp3 (Capture the Flag power-up, replaces the cork)
 
 Een (docs/art/een.md, 2026-12-19). The card sounds are byte copies of Hold'em's clips (holdem-frontend/public/sfx, Kenney
-"Casino Audio", CC0, https://kenney.nl/assets/casino-audio, cut by its tools/sfx/cut.py); the two voices are Epidemic
-Sound effects (owner's subscription), cut by tools/sfx/een_set.py (mono, silence trimmed, 6 ms fade in, 60 ms fade out,
+"Casino Audio", CC0, https://kenney.nl/assets/casino-audio, cut by its tools/sfx/cut.py); the two voices are a CC0
+recording (een_call) and an Epidemic Sound effect (een_catch, owner's subscription), cut by tools/sfx/een_set.py (mono, silence trimmed, 6 ms fade in, 60 ms fade out,
 -20 LUFS momentary max, soft limit at -3 dBFS, 64 kbps; no pitch or speed change):
   een_shuffle.mp3: Hold'em shuffle (Kenney card-shuffle). een_deal1.mp3 / een_deal2.mp3: Hold'em deal1 / deal2 (Kenney
     card-slide-1 / card-slide-3). een_play.mp3: Hold'em flip (Kenney card-place-1). een_turn.mp3: Hold'em chat (Kenney chip-lay-1).
-  een_call.mp3: Epidemic Sound (subscription), "Voices, Male, 35 Years Old, Says One" (5f0f4213-27fc-4269-942f-29088b5e9aa7), 0.40 s.
+  een_call.mp3: "Nl-een-tweecombinatie.ogg" by Marcel coenders (Wikiwoordenboek audio), Wikimedia Commons, CC0 1.0,
+    https://commons.wikimedia.org/wiki/File:Nl-een-tweecombinatie.ogg: the opening "één" (Dutch for one), 0.31 s.
   een_catch.mp3: Epidemic Sound (subscription), "Voices, Female, Asian Game Character, A, Aha, Surprised"
     (32b077e0-b3c3-4f51-8017-28a7c6ed49d5), 0.72 s.
 
@@ -111,7 +112,7 @@ or speed change):
 
 Chonk Sticks step 10 (docs/art/chonk-sounds.md, 2026-12-20): layered by tools/sfx/chonk_set.py from Epidemic Sound
 effects (owner's subscription): each layer cut, slowed for weight, filtered and levelled, then mixed and EQ'd (no synthesis); the
-per-file lines name every source. The catch replaces slime1, snag ratchet, snack and buy the chips, bite and thunk thud2.
+per-file lines name every source. The catch replaces slime1, snag ratchet, snack and buy the chips, bite and thunk an old thud.
 
 Pass B (docs/art/sounds-game-start.md, 2026-12-19; owner: "replace pretty much anything that is high pitched"): the
 high, thin, ticking and single-note sounds were rebuilt from Epidemic Sound effects (owner's subscription), cut, layered,
@@ -160,7 +161,7 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   e_moneyrain.mp3: Epidemic Sound (subscription)
     "Drawers, Wood, Chest Of Drawers, Empty, Open, Inside" (c307e5d4-55ac-45c3-8c73-c22e2c1c87d7): 0.00-0.75 s; "Objects, Coin, Money, Coins, Handful, Tip Into Metal Tin" (ad336761-3085-42e0-b506-2fd838b713ba): 0.05-0.95 s, pitched down 4 semitones, low-passed at 2500 Hz, -5 dB, from 0.08 s; mixed, trimmed so the hit lands at the start, levelled to -27 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   e_trombone.mp3: "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0
-  een_call.mp3: Epidemic Sound (subscription)
+  een_call.mp3: "Nl-een-tweecombinatie" by Marcel coenders (Wikimedia Commons), CC0
   een_catch.mp3: Epidemic Sound (subscription)
   een_deal1.mp3: Kenney "Casino Audio" card-slide-1, CC0 (copy of Hold'em deal1)
   een_deal2.mp3: Kenney "Casino Audio" card-slide-3, CC0 (copy of Hold'em deal2)
@@ -270,8 +271,6 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   start_drum.mp3: "DavulCinematicFX8" by Panotsi (Freesound) and VCSL Bass Drum 1 (Versilian Studios), both CC0
   teleport.mp3: Epidemic Sound (subscription)
     "Magic, Shimmer, Spell, Cast, Debuff, Power Down, Negative 10", Epidemic Sound track 088171b3-b3fc-4ee7-9e65-53c6a474a7a9: the first 1.1 s (of 3.7), 10 ms fade-in, 0.45 s fade-out, -18 LUFS, mono 96 kbps (owner's pick, Polar Pickup and Shroom World)
-  thud1.mp3: BigSoundBank #2452, CC0 (body fall)
-  thud2.mp3: OpenGameArt "150 Combat Sound Effects" impact_punch_heavy_000, CC0
   turn.mp3: Epidemic Sound (subscription)
     "Objects, Furniture, Impact, Wood Table, Desk, Hit, Items On Top Rattle 03" (6443125f-c99b-4a1a-b7bb-ed9845e530ac): 0.00-0.80 s; "Fight, Impact, Head Slam Against Table, Heavy" (bcbe8d6c-22b2-4903-a77d-c13a8171a38d): 0.00-0.76 s, -6 dB; mixed, trimmed so the hit lands at the start, low-passed at 5316 Hz, levelled to -24 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   turret.mp3: BigSoundBank #2853 Rifle: Shot #1 (https://bigsoundbank.com/rifle-shot-1-s2853.html), Joseph Sardin, CC0 (one shot, echo trimmed, cut by cut.py --arcade)

@@ -2,7 +2,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 // Owner 2026-12-19: "gong is awful. replace it. there is no case where i ever want to hear that sound again" and
 // "zap1 is awful. replace it. i never want to hear it again". No file, clip id or credit by those names may come back.
-const BANNED = ["gong", "zap1"];
+const BANNED = ["gong", "zap1", "thud1", "thud2"];
+// Owner 9826b80d: "the death sound effect is awful. i don't want it for anything ... delete it. i don't ever want to
+// hear it again": thud1 and thud2, and the two recordings they were cut from, under any name.
+const BANNED_RECORDINGS = /BigSoundBank\s*#?2452\b|\bbsb\/2452\b|impact_punch_heavy_000/i;
 let fs: any;
 beforeAll(async () => {
   // @ts-ignore: @types/node isn't in every frontend; vitest runs in node
@@ -34,6 +37,7 @@ describe("banned sounds never come back (owner)", () => {
     expect(usesBanned(' "gong": ("bsb/1482.flac", 0, 3.5, 2.0, {}),', "gong")).toBe(true);
     expect(usesBanned("// the gong is gone for good", "gong")).toBe(false);
     expect(usesBanned('play("zap2")', "zap1")).toBe(false);
+    expect(usesBanned('play("thud1|thud2", { vol: 0.4 })', "thud2")).toBe(true);
   });
 
   it("no sound file is named after a banned sound", () => {
@@ -51,5 +55,14 @@ describe("banned sounds never come back (owner)", () => {
       for (const b of BANNED) if (usesBanned(t, b)) hits.push(`${u.pathname.split("/src/").pop()}: ${b}`);
     }
     expect(hits).toEqual([]);
+  });
+
+  it("the old death thuds' recordings are not cut or credited under another name (owner 9826b80d)", () => {
+    expect(BANNED_RECORDINGS.test("  oof.mp3: BigSoundBank #2452, CC0 (body fall)")).toBe(true);
+    expect(BANNED_RECORDINGS.test('"oof": ("bsb/2452.flac", 0.05, 0.6, 0.3, {}),')).toBe(true);
+    expect(BANNED_RECORDINGS.test("  groan1.mp3: BigSoundBank #2111, CC0")).toBe(false);
+    const hits = [...files(new URL("tools/", root)), ...files(new URL("public/sfx/", root))]
+      .filter((u) => /\.(py|sh|txt|json)$/.test(u.pathname) && BANNED_RECORDINGS.test(fs.readFileSync(u, "utf8") as string));
+    expect(hits.map((u) => u.pathname)).toEqual([]);
   });
 });

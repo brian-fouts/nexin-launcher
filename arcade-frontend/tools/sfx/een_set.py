@@ -1,11 +1,16 @@
 """Builds Een's two voice clips (docs/art/een.md "Sounds"): een_call (someone calls Een!) and een_catch (a Catch lands).
 
-Run: RAW_DIR=<folder with the Epidemic WAVs> tools/sfx/run.sh een-build OUT_DIR
-OUT_DIR is a scratch folder, never public/sfx: Epidemic files are never in git (public repo). Move the results to
-private-sfx/arcade/ at the main checkout's root (docs/art/README.md "Epidemic files: private-sfx").
-Sources (Epidemic Sound (subscription), owner 2026-12-19; raw downloads stay out of git):
-  een_call  "Voices, Male, 35 Years Old, Says One" (5f0f4213-27fc-4269-942f-29088b5e9aa7)
-  een_catch "Voices, Female, Asian Game Character, A, Aha, Surprised" (32b077e0-b3c3-4f51-8017-28a7c6ed49d5)
+Run: RAW_DIR=<folder with the raw downloads> tools/sfx/run.sh een-build OUT_DIR [clip...]   (default: all)
+OUT_DIR is a scratch folder. een_call is CC0: copy it to public/sfx (committed). een_catch is an Epidemic file, never in
+git (public repo): move it to private-sfx/arcade/ at the main checkout's root (docs/art/README.md "Epidemic files:
+private-sfx"). Raw downloads stay out of git. Sources:
+  een_call  "Nl-een-tweecombinatie.ogg" by Marcel coenders, CC0 1.0 (licence read on the file page 2026-12-25),
+            https://commons.wikimedia.org/wiki/File:Nl-een-tweecombinatie.ogg (sha1 50b81adcd7f92dfac344d44acae876bdf38fa8ca)
+            A Dutch speaker says "één-tweecombinatie"; WINDOW keeps the opening "één" (the number, /e:n/): voice from
+            0.30 s, vowel to 0.44, n to 0.60, cut before the t of "twee" bursts at 0.605. Owner 7a98f1dd: "this is
+            called "een" the sound must be "een" in dutch" (it was an English man saying "one").
+  een_catch, Epidemic Sound (subscription), owner 2026-12-19:
+            "Voices, Female, Asian Game Character, A, Aha, Surprised" (32b077e0-b3c3-4f51-8017-28a7c6ed49d5)
 Edits: mono, silence trimmed (-45 dB, 15 ms kept before the onset), 6 ms fade in, 60 ms fade out, -20 LUFS momentary
 max (the arcade folder's master level, ff_set.MASTER_LUFS), soft limit at -3 dBFS, 64 kbps mono MP3. No pitch or
 speed change (natural voices). Prints each clip's length and median pitch so a pitched-up voice shows (> 330 Hz).
@@ -22,10 +27,11 @@ from check_soft import SR, decode, momentary_lufs  # noqa: E402
 from ff_set import encode  # noqa: E402
 
 CLIPS = {
-    "een_call": "ES_Voices, Male, 35 Years Old, Says One - Epidemic Sound.wav",
+    "een_call": "Nl-een-tweecombinatie.ogg",
     "een_catch": "ES_Voices, Female, Asian Game Character, A, Aha, Surprised - Epidemic Sound.wav",
     "een_catch_alt": "ES_Voices, Reaction, Male, Says Ohhh 01 - Epidemic Sound.wav",  # brief's fallback; review only
 }
+WINDOW = {"een_call": (0.0, 0.597)}  # s of the source to keep before the silence trim
 LUFS, PEAK_DB, GATE_DB, PRE, ATK, REL = -20.0, -3.0, -45.0, 0.015, 0.006, 0.06
 
 
@@ -64,14 +70,24 @@ def pitch(x):
     return float(np.median(out)) if out else 0.0
 
 
-def main(raw, out):
+def window(name, x):
+    a, b = WINDOW.get(name, (0.0, len(x) / SR))
+    return x[int(a * SR):int(b * SR)]
+
+
+def main(raw, out, names=()):
     os.makedirs(out, exist_ok=True)
+    unknown = [n for n in names if n not in CLIPS]
+    if unknown:
+        raise ValueError(f"unknown clip {unknown}")
     for name, src in CLIPS.items():
-        x = shape(trim(decode(os.path.join(raw, src))))
+        if names and name not in names:
+            continue
+        x = shape(trim(window(name, decode(os.path.join(raw, src)))))
         path = os.path.join(out, name + ".mp3")
         encode(x, path, 64)
         print(f"{name}: {len(x) / SR:.2f} s, median pitch {pitch(x):.0f} Hz, peak {20 * np.log10(np.abs(x).max()):.1f} dBFS")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3:])
