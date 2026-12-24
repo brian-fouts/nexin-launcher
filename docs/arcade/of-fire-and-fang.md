@@ -5719,6 +5719,10 @@ Each ships alone; where a design needs a later one, it ships without that part a
   Menagerie / Stronghold; `scripts/tests/test_shared_art.sh` fails if the copies differ).
 - An **artist** step = art-director brief -> artist -> art-director review; it deploys when it passes, so the owner sees
   it on the site early. New art stays out of matches until its slice ships. No placeholder graphics at any point.
+- **The VB ramp table is re-checked by every later brief** (steps 8, 15, 22, 30, 35): each may change its rows, and that
+  slice's server step applies them. Sims prove contact, not difficulty; difficulty is judged on the table.
+- **First meeting:** every brief from step 8 on says when a player first meets the mechanic and gives one tip line for the
+  hint slot, never over the play area. Steps 13, 20, 28, 33 and 39 build it and test that it lands in the HUD once.
 - **Where the owner sees it** (new entries carry the `review:` flag; no step waits for the owner):
   - Stronghold: buttons Broken bar, Fallen brazier (step 12), Forge (19), Plan ghost (25), and a night corner with torch,
     wall and storehouse and a Human / Vampire switch (39, ships with 40).
@@ -5768,13 +5772,22 @@ Each ships alone; where a design needs a later one, it ships without that part a
    buys nothing; a bot beside a human never buys; the leak test with 0 and 5 villagers lost; vitest for the tile with the
    old and new view (`test_fang_village.py`, `fangVillage.test.ts`).
 3. **SD4 ship** - verifier; arcade-backend, arcade-frontend, matchmaker-frontend; **DEPLOYS**.
-   **Done means:** the tile shows 20 food + 10 water at starting size and less after losses, further below = cheaper;
+   **Done means:** the tile shows 20 food + 10 water at starting size and gets cheaper below it, down to 10 + 5 at half.
+   Prices round up, so food first drops after 1 loss at 1v1, 2 at 3v3 and 3 at 6v6. All-bot villages buy only below
+   starting size and, in the whole match, at most 1 settler per vampire seat (Easy, Normal) or 2 (Hard); humans have
+   no such limit ("Numbers (SD1)", item 4);
    the stock drops by exactly the shown price; vampires get no comeback bonus of any kind.
 
 #### VB: the vampire bot visits every night
 4. **VB1 brief** - game-designer; no deploy. Do VB1. Also: when the bot may enter light, how long it stays, how it gets
    out; what counts as real contact (a strike or lunge; a distant feint alone is not enough); the ramp as a table (night
    x difficulty: aim, light risk, tools) with sabotage marked "from RP". Name which N8 / N12 / step 11 lines it replaces.
+   **Matches must end:** size the nightly aims against SD1's settlers a day, so a village that falls behind really falls.
+   Check match length (3-6 cycles) and bot vampire deaths on nights 2-3, not only night 1.
+   **Harder with what exists:** while VB is live alone, each night must be harder than the last counting only tools that
+   work then; sabotage does not count until RP.
+   **Contact reaches the human players the same night:** they see it, hear the bell, or get a death or missing line.
+   **Easy's one kill is the bot's aim and its maximum, not a guarantee:** good defence may stop it.
    Two more decisions for the brief:
    - **Is a night's aim per bot or per coven?** At 6v6 Easy, one kill per bot would mean 6 on night 1. Hold on to the
      owner's intent: on Easy night 1 the vampire is happy with just 1 villager kill, dragged away into the darkness, and
@@ -5792,17 +5805,21 @@ Each ships alone; where a design needs a later one, it ships without that part a
      Tests: each rule and each stage's timeout on a set-up state; `bn_targets` lists prey and entry point; think cost
      <= 1.0 ms; old pins changed, not deleted, each naming the VB1 line that replaces it (`test_fang_night11.py`,
      `test_fang_bots.py`, `test_fang_siege_pacing.py`).
-6. **VB2b Easy night 1 and the ramp** - game-dev; arcade-backend; no deploy. Easy night 1: one villager killed (per bot or
-   coven as the brief says), dragged undrained into the dark, fed on there, then done for the night. The ramp is one
+6. **VB2b Easy night 1 and the ramp** - game-dev; arcade-backend; no deploy. Easy night 1: aim and maximum
+   one villager killed (per bot or coven as the brief says), dragged undrained into the dark, fed on there, then done for the night. The ramp is one
    table by difficulty and night (VB-R3). One decision function for feed or enchant that always feeds for now
    (enchanting humans is out of scope).
-   Tests: "harder each night" is checked on the table and the aim function at every difficulty, not on simulated kills;
+   Tests: "harder each night" is checked on the table and the aim function at every difficulty, not on simulated kills,
+   counting only tools that work before RP; never more than the aim on Easy night 1; contact reaches a human player;
    the drag ends where the light is under `T_DETECT`; new leak case: a hidden vampire killing, dragging an undrained
    body and feeding gives a watching human the same view as no vampire (VB-R6). Sims (VB-R11, ~55 s in all): 1v1 at
-   all three difficulties, 3v3 Normal, 6v6 Easy; one seed each, nights 1-3, Fast speed.
+   all three difficulties, 3v3 Normal, 6v6 Easy; one seed each, nights 1-3, Fast speed. They
+   print the first vampire death.
 7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
-   **Done means:** real contact every night unless the bot was at risk of death (the log says which); it retreats around
-   half health; Easy night 1 is satisfied with one villager killed and dragged into the dark; the ramp table is
+   **Done means:** real contact every night unless the bot was at risk of death (the log says which), and the
+   human players notice it the same night; it retreats around
+   half health; on Easy night 1 it aims for one villager, dragged into the dark, and never
+   takes more (good defence may stop it); the ramp table is
    harder every night at Easy, Normal and Hard; no village wiped on night 1 at Easy or Normal; vampires, bot or
    player, can walk into torch light
    and are noticed there, never blocked. Live: one Easy night 1.
@@ -5810,6 +5827,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
 #### RP: damage, sabotage and repairs
 8. **RP1 brief** - game-designer; no deploy. Do RP1 for gate bar and brazier (no Snuff). Check whether claws at x0.25
    leave damage worth repairing. Say which ramp nights use sabotage.
+   Settle first: what stays lit when a brazier falls (it lights the Normal and Hard huddle), the most villagers that may
+   cost in one night, and a sabotage limit per coven per night for bots. Then re-check the ramp with sabotage on.
 9. **RP2 requirements** - cto (docs/tech/of-fire-and-fang.md); no deploy. RP-C1 to RP-C5. Repair pick cached per
    damage event; sabotage
    state in `Building.row` and the remembered rows; an open gate in the nav grid and both path layers (`nav.gate`);
@@ -5822,9 +5841,11 @@ Each ships alone; where a design needs a later one, it ships without that part a
     when stock runs out and says what is
     short; refused in the dark; night slower than day; resumes at dawn; a Carpenter factor hook of 1.
 11. **RP3b sabotage** - game-dev; arcade-backend; no deploy. Break the gate bar (gate stays open to all until repaired)
-    and tear down a brazier: channels a hit interrupts. Add both to the VB ramp hook. Dawn lines through `nightsum`.
+    and tear down a brazier: channels a hit interrupts. Add both to the VB ramp hook,
+    with step 8's limit per coven per night and its ramp changes. Dawn lines through `nightsum`.
     Tests: interrupt; vampires path through a broken gate and not a repaired one; the light goes out and
-    `lit_spots` moves the huddle; humans see sabotage only once seen; bots sabotage only what they remember.
+    `lit_spots` moves the huddle; humans see sabotage only once seen; bots sabotage only what they
+    remember and never past the nightly limit.
     Sabotage state is appended to `Building.row` and follows the same resend limit.
 12. **RP5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
     only.
@@ -5842,7 +5863,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
 13. **RP4 frontend** - game-dev; arcade-frontend; no deploy. Repair command (`fangSelect.ts`), the damaged and
     sabotaged looks, sabotage tiles in the vampire command bar, dawn summary in the bottom panel.
     Repair and sabotage progress shows in the bottom panel; no progress or HP bar over the view.
-    Tests: vitest for command, tiles, flags -> model, and that lines and progress land in the HUD.
+    Tests: vitest for command, tiles, flags -> model, and that lines, progress and step 8's tip land in the HUD.
 14. **RP7 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
     **DEPLOYS**.
@@ -5855,6 +5876,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
 15. **VS1 numbers** - game-designer; no deploy. Do VS1, including repair speed and the forge's cost, HP and size,
     and whether the forge is a real server light (*default* no). The art-director adds a short size note: footprint, shade
     box, the smith's stand point and facing at the anvil. The model must fill its shade box.
+    Skilled archers must keep the vampire's 8 s escape window from torchlight (first-10-minutes audit, item 2): 3 archers
+    are already at the limit.
 16. **VS2 requirements** - cto; no deploy. Do VS2. Skills and titles go only in human views; soldiers' weapon skill must
     not show to vampires as a number or label.
 17. **VS3a skills** - game-dev; arcade-backend; no deploy. Two parts:
@@ -5863,12 +5886,15 @@ Each ships alone; where a design needs a later one, it ships without that part a
       fight and dawn (VS-C4). It lands here, not in ST: on mixed teams bot heroes already pull leaderless workers
       (`bot_build`, `_arm_workers`, `_bot_man_towers`), and they must leave hand-given jobs alone. The bot keeps the same
       worker on the same job (`_builder_rank` takes the best builder among those free).
+      A **"Free" command** clears the mark: nothing else does, so without it a player who has given everyone a job could
+      never fill a target later. The villager goes back to default work.
       Tests: growth only while working; no decay after days of other work; every effect is speed (yield, cost and HP
       unchanged); water trains nothing; a hand-given job survives night, fleeing and a fight; no bot beside a human
-      takes that villager.
+      takes that villager; Free clears the mark for the picked own-side villagers only, with the usual act checks (WB4).
     - **17b weapon skill, titles, missing notice:** strike and shot intervals; titles sent on change, skills at most once a
       second (VS-C1); the titled missing notice.
-      Tests: the shared leak test for skills and titles; skills kept when a worker becomes a soldier; view size at max
+      Applies step 15's ramp changes.
+      Tests: the escape window holds with master archers; the shared leak test for skills and titles; skills kept when a worker becomes a soldier; view size at max
       load.
 18. **VS3b forge** - game-dev; arcade-backend; no deploy. `forge` building (`KINDS`, `COST`, `HP`, `BUILD_S`, `FOOT`,
     `BOX`, the last two from step 15's size note), the blacksmith standing job, weapon stock, arming from stock,
@@ -5883,10 +5909,12 @@ Each ships alone; where a design needs a later one, it ships without that part a
     - **Smith work** clip; the recorded anvil is a low heavy strike, not a ring, on the contact frame.
     - **Title label:** small bone text with a dark edge, no plate or icon, only on titled villagers. The brief sets the rule
       for the night huddle, where up to 60 villagers overlap.
-    - **Icons:** Forge tile, Work the forge, one per skill. No skill gear on characters.
+    - **Icons:** Forge tile, Work the forge, Free, one per skill. No skill gear on characters.
 20. **VS4 frontend** - game-dev; arcade-frontend; no deploy. Title over the head (owner-asked), skill bars in the
-    selection panel, forge in the Build popover, forge command and stock in the HUD.
-    Tests: vitest for the huddle label rule at 60 villagers, title thresholds, bars, shortfalls and the notice text;
+    selection panel, forge in the Build popover, forge command and stock in the HUD,
+    and the Free tile (key not on W, A, S or D).
+    Tests: vitest for the huddle label rule at 60 villagers, title thresholds, bars, shortfalls, the notice text, the Free tile and
+    step 15's tip;
     none of it for a vampire viewer.
 21. **VS7 ship** - verifier, after game-designer (VS6), cto and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** a villager kept on one job gets faster and earns a title; skills never drop; there is no water skill;
@@ -5897,6 +5925,9 @@ Each ships alone; where a design needs a later one, it ships without that part a
 #### TP: town plans (TP1-TP8; TP9 is out of scope)
 22. **TP1 brief** - game-designer; no deploy. Do TP1. Check the plans fit with the 60% light cap and 32 lights, and
     state each plan's wall and light layout so LS can judge its shadows later.
+    Also set: how much stock "Build the plan" leaves for tonight's torch and brazier wood; how much of a plan each bot
+    difficulty builds (Easy builds only a bell and one tower today); how the day-1 tips ("Close the ring: k of n
+    walls") read for each plan.
 23. **TP3 requirements** - cto; no deploy. Do TP3, before the layouts (swapped with step 24). TP-C1 to TP-C5: ghosts
     travel in the human static only; vote act checks.
 24. **TP2 layouts** - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as their own server data for
@@ -5922,17 +5953,20 @@ Each ships alone; where a design needs a later one, it ships without that part a
 27. **TP4b building the plan** - game-dev; arcade-backend; no deploy. Two parts. The next piece is worked out **once per
     change** (buildings, damage or plan, plus a 1 s retry), not per builder; builders take from it and claim (TP-C3).
     - **27a the "Build the plan" job:** standing job a player gives; repair first (step 10), then the next piece the stock
-      can pay for.
-      Tests: order; two builders never take one piece; 10 builders and no change = 0 recomputes in 100 ticks; waits and
+      can pay for after keeping tonight's torch and brazier wood.
+      Tests: order; tonight's light wood is never spent; two builders never take one piece; 10 builders and no change = 0 recomputes in 100 ticks; waits and
       names what is missing; resumes at dawn; free placement still works; `ring_n` reads the plan.
     - **27b bots on plans:** bot heroes build the team's plan instead of the `bot_ring` stages; beside humans they help
-      build the plan the humans chose, with villagers not marked `by_hand`.
-      Tests: an all-bot town follows its plan; bots keep `SPARE`; a hand-given worker is never taken.
+      build the plan the humans chose, with villagers not marked `by_hand`. Each difficulty builds the
+      share step 22 sets. Applies step 22's ramp changes.
+      Tests: an all-bot town follows its plan up to its difficulty's share; bots keep `SPARE`; a hand-given worker is never taken.
 28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel and countdown in the bottom panel's message column;
     ghosts; plan progress in the status box; the job command; the proposal button on the storehouse. HUD size is fixed,
-    the command tiles stay usable, and a danger line keeps one row at the top during a vote.
+    the command tiles stay usable, and a danger line keeps one row at the top during a vote. The day-1 tips follow the
+    chosen plan.
     Tests: vitest for panel state, ties, ghost list; the panel mounts in the message column, not over the view; a danger
-    line shows during a vote; pictures load only when a human's panel opens.
+    line shows during a vote; pictures load only when a human's panel opens;
+    tip text for each plan.
 29. **TP8 ship** - verifier, after game-designer, cto (TP7) and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** the vote lasts 30 s, nobody voting gives a random offered plan, a tie goes to whoever picked first; the
     team can change the plan later; one villager on "Build the plan" keeps repairing and building without more clicks;
@@ -5941,29 +5975,37 @@ Each ships alone; where a design needs a later one, it ships without that part a
 
 #### ST: standing targets
 30. **ST1 brief** - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
+    Soldier targets leave enough gatherers for the next upkeep; all-bot village-size targets keep the SD1 limit.
 31. **ST2 requirements** - cto; no deploy. Do ST2.
 32. **ST3 server** - game-dev; arcade-backend; no deploy. Target store, check on change or once a second, through the
     existing acts. Only villagers without the `by_hand` mark (step 17a) count as free. Change messages name the
     player. All-bot villages set targets from their plan.
+    Applies step 30's ramp changes.
     Tests: each target kind; a hand-given job is never pulled, even with a shortfall; most skilled free villager first;
-    priority order; settlers only above the next upkeep; gathering waits for dawn; two humans editing at once; bot seats
+    priority order; settlers only above the next upkeep; a soldier
+    target stops before gatherers fall short of the next upkeep; bot villages stay inside the SD1 limit; a freed villager
+    is picked up; gathering waits for dawn; two humans editing at once; bot seats
     beside a human never edit; vampires receive nothing (shared leak test).
 33. **ST4 frontend** - game-dev (short art-director brief first, following
     `docs/art/arcade-shop.md` and `docs/art/arcade-hud.md`);
     arcade-frontend; no deploy. Village popover from a HUD button, separate from the Build
     popover; steppers, current value and shortfall. Shortfalls are in text, not colour alone.
+    The popover shows how many villagers are free.
     Button icon from step 25; rows reuse baked icons (`arm-*`, torch, brazier, resources, `portrait-worker`).
-    Tests: vitest for rows, shortfall text, and change lines in the message column.
-34. **ST5 ship** - verifier, after cto and art-director reviews; all three services; **DEPLOYS**.
+    Tests: vitest for rows, the free count, shortfall text, step 30's tip, and change lines in the message column.
+34. **ST5 ship** - verifier, after game-designer, cto and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** any human player edits a target in the Village popover and teammates read who changed it; only free
     villagers are pulled; a shortfall shows instead of taking a hand-given worker; food and water never fall below the
-    next upkeep because of a target.
+    next upkeep because of a target, soldiers included; Free makes a hand-given villager available again.
 
 #### LS: lurking in town shadows
 35. **LS1 brief** - game-designer; no deploy. Do LS1. Also: which buildings block light and from what height; the wall-face
     problem above (N8, N13, starter torches, `lit_spots`, siege picks); each town plan's shadows; whether the 60% cap
     keeps counting full discs (*default* yes, so shadows never allow more torches). No new way to detect a lurker.
     Decide whether light passes an open gate; *default*: a broken gate lets light through, a repaired one blocks it.
+    Add a "lurks" row to the ramp table: from which night at each difficulty, never Easy night 1. Decide whether the dawn
+    line may name the shadow after a known death ("killed in the dark behind the storehouse"). It is only ever told
+    after the fact: the owner ruled out detecting a lurker before it is too late.
 36. **LS2 requirements** - cto; no deploy. Do LS2, from LS-C1 to LS-C6: per light a table of 512 angle bins -> distance
     to the first blocker, rebuilt only when blocking geometry or the light itself changes.
     LS-C2 also rebuilds when a gate bar is broken or repaired (step 35), never when a gate opens for a walker. Tech
@@ -5981,8 +6023,10 @@ Each ships alone; where a design needs a later one, it ships without that part a
       through and a repair blocks it; no rebuild on HP, stone, a gate opening for a walker, or units; tick allowance
       with 32 lights.
 38. **LS3b bots in shadows** - game-dev; arcade-backend; no deploy. The vampire bot lurks in and strikes from shadows it can
-    work out from the buildings and lights its side remembers. The human bot lights the worst shadow near its huddle
-    from spare stock. Tests: leak test for unseen buildings; the human bot behaves the same with and without a hidden
+    work out from the buildings and lights its side remembers, from the night step 35's "lurks" row says. If step 35 allows it, the dawn
+    line names the shadow. The human bot lights the worst shadow near its huddle
+    from spare stock. Tests: no lurking before its row's night; the shadow
+    is named only for a death the player already knows of, never during the night; leak test for unseen buildings; the human bot behaves the same with and without a hidden
     lurker; the VB contact and ramp tests still pass.
 39. **LS4 rendering** - game-dev (art-director brief before, review after); arcade-frontend, matchmaker-frontend; no deploy
     (ships with step 40). The one pool shader (`fangPoolLight` in `fangMaterials.ts`, a shared copy: change both sides)
@@ -5998,7 +6042,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
     - Judged in motion, in both views: a vampire walking in and out at several headings.
     Tests: 2 000 shared points agree with the server (LS-C6); 32 lit lights although `GROUND_POOLS` draws 24: every pool
     reaching the visible ground is drawn (LS-C5); the slot and the hidden look flip together; constant light count;
-    frame budget; `test_shared_art.sh`.
+    step 35's tip lands in the hint slot; frame budget; `test_shared_art.sh`.
 40. **LS5 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
     **DEPLOYS**.
