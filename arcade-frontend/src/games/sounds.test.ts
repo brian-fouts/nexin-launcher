@@ -72,7 +72,7 @@ describe("Ice Shenanigans: the brief's table (Ice only)", () => {
   it("escape.ts plays Ice's clips only on Ice; the shared e_*/turn/zap/whoosh/wrench/thud clips are muted there", () => {
     const src = readFileSync(new URL("./escape.ts", import.meta.url), "utf8");
     expect(src).toMatch(/const ice = tk === "ice" \? iceSound\(/);
-    expect(src).toMatch(/const play = ice \? noSfx : playSfx;/);
+    expect(src).toMatch(/const play = ice \? noSfx : sound;/);
   });
 });
 

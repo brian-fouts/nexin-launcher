@@ -135,6 +135,9 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
 - **Localized and on screen** (2026-12-19, Of Fire and Fang step 11): each game gets its own clip set; sounds play
   only for events on screen, attenuated by distance from the player's character. `thud1`/`thud2` (the death sound)
   is deleted and never used again (owner 9826b80d). Brief: [of-fire-and-fang.md](of-fire-and-fang.md#step-11-art-polish-art-director-brief-2026-12-19-live-arcade-frontend-16dfb1f7b646).
+  Shroom World, Ice Shenanigans and Polar Pickup (2026-12-25, d6a3f76d; `escapeSound.ts`): full within 4 tiles of your
+  character (the view's middle when down or watching), half as loud per doubling, silent 1.5 tiles off screen or past
+  24 tiles, panned up to 0.6; your own events always in full; level clear, finish and game over are for everyone.
 - **Body and payoff: low and full by default; nothing shrill or high-pitched (owner 2026-12-19).** Owner: "its just a
   simple ticking noise. you need to stop selecting noises that are similar to the midi sounds" (the clapper), "the
   turret sounds good", "im going to tell you to replace pretty much anything that is high pitched". Every sound is

@@ -23,6 +23,7 @@ import { checkpointMoment, reviveText, type BandGeom } from "./shroomOneWay";
 import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, nearBranch, shroomTiles, timersText, tripStrength } from "./shroomInventory";
 import { BAND, bandForward, drawBands } from "./shroomBands";
 import { addLoops, cutLoops, MAX_OVER, pathOutline, type Loop } from "./shroomOutline";
+import { hearEvent } from "./escapeSound";
 import { IceTeach, levelLines, wrapLog } from "./iceTeach";
 import { BankLip } from "./iceBankLip";
 
@@ -129,6 +130,7 @@ export default function escape(c: GameCtx): GameClient {
   let boardOf: unknown = null, boardList: ScoreRow[] = [];
   let cam: [number, number] | null = null;
   let camLevel = -1;
+  let seen: [number, number, number, number] | null = null; // the world rect on screen in the last frame (what is heard)
   let panSpeed: number = PAN_SPEEDS.ice; // this game's manual camera speed (set with the theme, not per frame)
   const recentre = new RespawnRecentre(); // Manual: back onto me once when I respawn (feedback 724f8c29)
   let lastFrame = performance.now();
@@ -351,11 +353,20 @@ export default function escape(c: GameCtx): GameClient {
       }
       const mine = myName(g);
       if (g.rules.sugar) void loadClips(SHROOM_CLIPS); // Shroom World, once the sound is unlocked (loaded clips are skipped)
+      // only what is near and on screen is heard (escapeSound.ts): from my character, or the view's middle when I'm
+      // down or watching; nothing of a level that isn't drawn yet, except my own events
+      const self = g.pl.find((p: any) => p.id === g.me?.id), T = g.lvl.t, view = camLevel === g.lvl.i ? seen : null;
+      const ear: [number, number] = self?.al || !view ? [self?.x ?? 0, self?.y ?? 0] : [(view[0] + view[2]) / 2, (view[1] + view[3]) / 2];
+      const heard: { name: string; opts: { vol: number; pan: number; gap?: number }; gain: number }[] = [];
       for (const e of events) {
+        const at = hearEvent(e, mine, ear, view, T);
+        const sound = (name: string, opts: { vol?: number; gap?: number } = {}) => {
+          if (at) heard.push({ name, opts: { ...opts, vol: (opts.vol ?? 0.7) * at.gain, pan: at.pan }, gain: at.gain });
+        };
         // Ice: its own soft clips for every event in the brief (step 18); the other escape games keep theirs below
         const ice = tk === "ice" ? iceSound(e.k, e.who === mine || e.by === mine) : null;
-        if (ice) playSfx(ice.name, ice.opts);
-        const play = ice ? noSfx : playSfx; // Ice no longer plays the shared e_*/turn/zap/whoosh/wrench/thud clips
+        if (ice) sound(ice.name, ice.opts);
+        const play = ice ? noSfx : sound; // Ice no longer plays the shared e_*/turn/zap/whoosh/wrench/thud clips
         if (e.k === "die") {
           { const ds = deathSound(!!g.rules.sugar); play(ds.name, { vol: ds.vol }); }
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });
@@ -394,6 +405,8 @@ export default function escape(c: GameCtx): GameClient {
         }
         else if (e.k === "boost") { play("whoosh1|whoosh2|whoosh3", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 22, t0: now, life: 350, color: "#ffd43b" }); }
       }
+      heard.sort((p, q) => q.gain - p.gain); // the nearest first: a clip plays once per moment (audio.ts MIN_GAP), so that one wins
+      for (const s of heard) playSfx(s.name, s.opts);
     },
     frame(now) {
       const [w, h] = sizeCanvas(c.canvas, c.g2);
@@ -429,6 +442,7 @@ export default function escape(c: GameCtx): GameClient {
       f = cameraFit(cam[0], cam[1], w, vh, top, s);
       const view = visibleRect(f, w, vh, top, W, H); // the map in view (tile window, culling)
       const scr = screenRect(f, w, vh, top); // the whole view, the landscape buffer round the map included
+      seen = scr;
       if (!g.rules.sugar) wantBoard();
       const three = !g.rules.sugar && board ? board : null;
       if (three) three.setLevel(g.lvl.i, g.lvl.map, g.lvl.rp);
