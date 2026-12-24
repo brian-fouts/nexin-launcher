@@ -5593,7 +5593,10 @@ Owner 2026-12-25: "build it". **Goal:** build the seven 2026-12-21 workshop desi
 on a few choices (plan, skills, targets, light) while the vampire is a real threat every night.
 The rules, the owner's words and the draft steps (SD, VB, RP, VS, TP, ST, LS) are in the sections above; this section
 gives the order, what the code already has, the tests and what must be true to ship. All owner questions are answered.
-Code read at origin/main `409dea30`. Paths: `games/` = `arcade-backend/arcade/games/`, `src/` = `arcade-frontend/src/`.
+Code read at origin/main `409dea30`.
+Revised 2026-12-25 after the cto plan review: requirements in
+[docs/tech, section WB](../tech/of-fire-and-fang.md) (ids like VB-R4 or TP-C1 below point there). Paths: `games/` =
+`arcade-backend/arcade/games/`, `src/` = `arcade-frontend/src/`.
 
 ### Order: SD, VB, RP, VS, TP, ST, LS (as asked, no change)
 Each ships alone; where a design needs a later one, it ships without that part and the later slice adds it:
@@ -5601,7 +5604,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
 | Slice | Ships without | Added by |
 |---|---|---|
 | VB | bot sabotage (the ramp leaves a named hook) | RP step 11 |
-| RP | Carpenter speed (factor 1), "plan builders repair first" | VS step 17, TP step 27 |
+| RP | Carpenter speed (factor 1), "plan builders repair first" | VS step 17a, TP steps 27a and 27b |
 | VS | nothing (instant paid arming stays when there is no forge) | - |
 | TP | bot plan targets; plans' torch-shadow trade | ST step 32, LS step 35 |
 | ST | nothing (uses the VS forge stock, the RP repair queue, the SD price) | - |
@@ -5613,7 +5616,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
   sabotage = **gate bar + brazier** only, no torch snuffing. In ST, "lights kept lit" means rebuilding or repairing a
   destroyed light and paying its nightly wood. The owner can add Snuff later.
 - **Settler price must not go in the static.** `_static_all` sends `settler` to both sides; a price that follows
-  village strength would tell vampires the head count. It goes in `village_view` (humans only).
+  village strength would tell vampires the head count. It goes in `village_view` (humans only);
+  the static keeps the constant base price as a rule and fallback.
 - **No bot buys settlers today**, so SD adds that behaviour.
 - **Easy bots never drag today** (`BOT_HIDE` easy 0.0), and other bots feed first, then drag the drained body. Easy
   night 1 needs kill -> drag into the dark -> feed.
@@ -5646,7 +5650,13 @@ Each ships alone; where a design needs a later one, it ships without that part a
 - What's next: the bullets exist ("Town plans, skills, settlers, repairs, sabotage, targets"; "... vampires lurk
   nightly"). Each ship step takes its own words out of `next` and adds a `new` bullet (max 7 words).
 - Numbers are formulas in `test_fang_balance.py`. Seeded bot nights stay few and short (tag `sim`), about 1 min in all
-  per slice; ask before more.
+  per slice; ask before more. CI never runs `sim` tests, so every rule also has a plain unit test.
+- **Tick allowance:** all seven slices together add at most **0.5 ms** (Mac, max-load median). Each slice adds its worst
+  state to `max_load()`, and each ship note prints the median next to the baseline from the same machine (WB1).
+- **Human-only data** (price, skills, plan, votes, targets, stock) never goes in `_static_all`, `fangMap.json` or the map
+  hash (WB2). One shared leak test proves it: `assert_vampire_blind`, built in step 2, reused in VS, TP and ST (WB3).
+- **Art steps 12, 19, 25:** another session is landing a soldier axe swing (`fang-soldier.glb`, both `art.lock` pins,
+  branch `work/fb-axe-1225`). Before each repin, merge origin/main and repin on top of what is there.
 - New `KINDS` entries go at the **end** (wire codes) and into the client mirrors in `src/games/fangVillage.ts`.
 
 ### Checks in every ship step
@@ -5655,7 +5665,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
    HUD size unchanged; no new command on W, A, S or D.
 3. Bots use only their own K1 store and their side's remembered buildings (leak tests extended for each new input).
 4. No ring, particle or marker beyond what the step names. Sounds are real recordings that fit their job.
-5. `test_fang_tick_at_max_load`, the view size limit (N1) and the frame budget (F, R) hold.
+5. `test_fang_tick_at_max_load`, the view size limit (N1) and the frame budget (F, R) hold, within the tick allowance.
+6. From RP on, the VB sims run again: a later slice must not break "contact every night" (WB7).
 
 ### Steps
 
@@ -5664,11 +5675,17 @@ Each ships alone; where a design needs a later one, it ships without that part a
    living villagers + soldiers + settlers already bought, so buying several in a row raises the price again. Prove
    that letting people die to save food never pays.
    Tests: the formula rows in `test_fang_balance.py` (its `settlers_a_day` uses the flat price).
-2. **SD2 + SD3 build** - game-dev; arcade-backend, arcade-frontend; no deploy. One price function used by the `settler`
-   act, `village_view` and the bot. Bot villages buy a settler from spare stock. The Settler tile, its shortfall and its
-   refusal read the live price (`buildItems` in `fangVillage.ts`, `fangBuildMode.ts`).
-   Tests: price at S0, 3/4, 1/2, 1/4 and the floor; cap S0 + 12 kept; act, view and bot agree; no vampire view or
-   static changes with the price; vitest for the tile (`test_fang_village.py`, `fangVillage.test.ts`).
+2. **SD2 + SD3 build** - game-dev; arcade-backend, arcade-frontend; no deploy. SD-R1 to SD-R8. One price function and one
+   head count used by the `settler` act, the view and the bot. The live price is appended to the human view as `r[9]`
+   (food) and `r[10]` (water); the static `settler` stays the base price and is the client's fallback. The Settler tile,
+   shortfall and refusal read it through one helper (`buildItems` in `fangVillage.ts`, `fangBuildMode.ts`).
+   Bots buy only in a `bot_village()` and always keep the next dawn's food and water (`upkeep_need`) after paying:
+   `_spare_ok` protects wood and stone only.
+   Also builds the shared leak test `assert_vampire_blind`: two games that differ only in hidden human state give every
+   vampire and a watcher byte-equal view, static, static_key and fx.
+   Tests: price at S0, 3/4, 1/2, 1/4 and the floor; two buys in one tick; cap S0 + 12 kept; stock = upkeep + price - 1
+   buys nothing; a bot beside a human never buys; the leak test with 0 and 5 villagers lost; vitest for the tile with the
+   old and new view (`test_fang_village.py`, `fangVillage.test.ts`).
 3. **SD4 ship** - verifier; arcade-backend, arcade-frontend, matchmaker-frontend; **DEPLOYS**.
    **Done means:** the tile shows 20 food + 10 water at starting size and less after losses, further below = cheaper;
    the stock drops by exactly the shown price; vampires get no comeback bonus of any kind.
@@ -5677,38 +5694,57 @@ Each ships alone; where a design needs a later one, it ships without that part a
 4. **VB1 brief** - game-designer; no deploy. Do VB1. Also: when the bot may enter light, how long it stays, how it gets
    out; what counts as real contact (a strike or lunge; a distant feint alone is not enough); the ramp as a table (night
    x difficulty: aim, light risk, tools) with sabotage marked "from RP". Name which N8 / N12 / step 11 lines it replaces.
-5. **VB2a the visit** - game-dev; arcade-backend; no deploy. In `fang_vampire.py` (`vampire_bot`, `_bot_prey`,
-   `bot_affords`, `_break_off`) and `fang_botnight.py`: the nightly goal, light allowed under VB1's rule, retreat around
-   half blood, below half at dusk feed on animals first and then visit, skip only at risk of death, escape into the dark.
-   Tests: each rule on a set-up state; contact every night in the seeded runs; the leak test covers lit targets; tests
-   that pin the old rules are changed on purpose and listed (`test_fang_night11.py`, `test_fang_bots.py`,
-   `test_fang_siege_pacing.py`).
-6. **VB2b Easy night 1 and the ramp** - game-dev; arcade-backend; no deploy. Easy night 1: one villager killed, dragged
-   undrained into the dark, fed on there, then done for the night. The ramp table per night and difficulty. One
-   decision function for feed or enchant that always feeds for now (enchanting humans is out of scope).
-   Tests: exactly one kill and a drag ending in the dark; the ramp rises strictly each night at every difficulty;
-   nights 1-3 at 1v1, 3v3 and 6v6 for each difficulty (few seeds, Fast speed).
+   Two more decisions for the brief:
+   - **Is a night's aim per bot or per coven?** At 6v6 Easy, one kill per bot would mean 6 on night 1. Hold on to the
+     owner's intent: on Easy night 1 the vampire is happy with just 1 villager kill, dragged away into the darkness, and
+     night 1 teaches without wiping the village (VB-R4).
+   - **How does a drag really end in the dark?** A drag is at most 10 m and 10 s, a brazier's pool is 18 m. Either pick
+     only prey with a known dark spot in drag reach, checked before the kill, or set a longer drag (VB-R5).
+5. **VB2a the visit** - game-dev; arcade-backend; no deploy. Two parts, each tested on its own:
+   - **5a fair light:** move `_dark_way`, `village_lit_r` (bot callers), `_flee_spot` and `bot_drag_spot` from the real
+     lights to the ones the bot's side remembers (`bn_lights`). `_contact_r` keeps the real ones (VB-R1).
+     Tests: an unseen torch and an unseen villager leave the bot's decisions byte-equal for 200 ticks.
+   - **5b the visit:** one state per bot, approach -> contact -> (drag -> feed) -> out -> done or skipped with a reason,
+     with a **timeout on every stage**; the walk home beats them all (VB-R2). Light allowed under VB1's rule, retreat
+     around half blood, below half at dusk feed on animals first and then visit, skip only at risk of death, escape into
+     the dark. In `fang_vampire.py` (`vampire_bot`, `_bot_prey`, `bot_affords`, `_break_off`) and `fang_botnight.py`.
+     Tests: each rule and each stage's timeout on a set-up state; `bn_targets` lists prey and entry point; think cost
+     <= 1.0 ms; old pins changed, not deleted, each naming the VB1 line that replaces it (`test_fang_night11.py`,
+     `test_fang_bots.py`, `test_fang_siege_pacing.py`).
+6. **VB2b Easy night 1 and the ramp** - game-dev; arcade-backend; no deploy. Easy night 1: one villager killed (per bot or
+   coven as the brief says), dragged undrained into the dark, fed on there, then done for the night. The ramp is one
+   table by difficulty and night (VB-R3). One decision function for feed or enchant that always feeds for now
+   (enchanting humans is out of scope).
+   Tests: "harder each night" is checked on the table and the aim function at every difficulty, not on simulated kills;
+   the drag ends where the light is under `T_DETECT`; new leak case: a hidden vampire killing, dragging an undrained
+   body and feeding gives a watching human the same view as no vampire (VB-R6). Sims (VB-R11, ~55 s in all): 1v1 at
+   all three difficulties, 3v3 Normal, 6v6 Easy; one seed each, nights 1-3, Fast speed.
 7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
    **Done means:** real contact every night unless the bot was at risk of death (the log says which); it retreats around
-   half health; Easy night 1 ends with one villager dragged into the dark; night 2 is harder than night 1 at Easy,
-   Normal and Hard; no village wiped on night 1 at Easy or Normal; vampires, bot or player, can walk into torch light
+   half health; Easy night 1 is satisfied with one villager killed and dragged into the dark; the ramp table is
+   harder every night at Easy, Normal and Hard; no village wiped on night 1 at Easy or Normal; vampires, bot or
+   player, can walk into torch light
    and are noticed there, never blocked. Live: one Easy night 1.
 
 #### RP: damage, sabotage and repairs
 8. **RP1 brief** - game-designer; no deploy. Do RP1 for gate bar and brazier (no Snuff). Check whether claws at x0.25
    leave damage worth repairing. Say which ramp nights use sabotage.
-9. **RP2 requirements** - cto (docs/tech/of-fire-and-fang.md); no deploy. Repair pick cached per damage event; sabotage
+9. **RP2 requirements** - cto (docs/tech/of-fire-and-fang.md); no deploy. RP-C1 to RP-C5. Repair pick cached per
+   damage event; sabotage
    state in `Building.row` and the remembered rows; an open gate in the nav grid and both path layers (`nav.gate`);
    act checks for the new verbs.
 10. **RP3a repairs** - game-dev; arcade-backend; no deploy. A `repair` standing job in `CMDS`, `_villager` and
     `_job_ok`: worst first, any villager, paid as the work goes. At night only at well-lit buildings and slower: a
     repairer there is exempt from the dusk recall, everyone else still goes home. The human bot repairs.
-    Tests: order; total cost <= half of new for every kind and stone tier; stops when stock runs out and says what is
+    HP travels in 5% steps (0 and 100 exact) and repairs cause at most 1 static resend a second per player (RP-C2).
+    Tests: resend count during a long repair; order; total cost <= half of new for every kind and stone tier; stops
+    when stock runs out and says what is
     short; refused in the dark; night slower than day; resumes at dawn; a Carpenter factor hook of 1.
 11. **RP3b sabotage** - game-dev; arcade-backend; no deploy. Break the gate bar (gate stays open to all until repaired)
     and tear down a brazier: channels a hit interrupts. Add both to the VB ramp hook. Dawn lines through `nightsum`.
     Tests: interrupt; vampires path through a broken gate and not a repaired one; the light goes out and
     `lit_spots` moves the huddle; humans see sabotage only once seen; bots sabotage only what they remember.
+    Sabotage state is appended to `Building.row` and follows the same resend limit.
 12. **RP5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
     only. Broken gate bar, fallen brazier, any missing `damaged` looks, repair work clip, recorded hammer and saw.
 13. **RP4 frontend** - game-dev; arcade-frontend; no deploy. Repair command (`fangSelect.ts`), the damaged and
@@ -5724,16 +5760,23 @@ Each ships alone; where a design needs a later one, it ships without that part a
 15. **VS1 numbers** - game-designer; no deploy. Do VS1, including repair speed and the forge's cost, HP and size.
 16. **VS2 requirements** - cto; no deploy. Do VS2. Skills and titles go only in human views; soldiers' weapon skill must
     not show to vampires as a number or label.
-17. **VS3a skills** - game-dev; arcade-backend; no deploy. Values on `Unit`; growth and speed in `_gather`, `_hunt`,
-    the build branch, repair (step 10's hook) and the strike and shot intervals; titles; the titled missing notice. The
-    bot keeps the same worker on the same job (`_builder_rank` takes the best builder among those free).
-    Tests: growth only while working; no decay after days of other work; every effect is speed (yield, cost and HP
-    unchanged); water trains nothing; a hand-given job survives night, fleeing and a fight; nothing reassigns it;
-    byte-equal vampire views, fx and bot inputs with and without skills; skills kept when a worker becomes a soldier.
+17. **VS3a skills** - game-dev; arcade-backend; no deploy. Two parts:
+    - **17a work skills and "given by hand":** values on `Unit`; growth and speed in `_gather`, `_hunt`, the build branch and
+      repair (step 10's hook). A `by_hand` mark set by `_command`, `_assign` and arming, kept through recall, fleeing, a
+      fight and dawn (VS-C4). It lands here, not in ST: on mixed teams bot heroes already pull leaderless workers
+      (`bot_build`, `_arm_workers`, `_bot_man_towers`), and they must leave hand-given jobs alone. The bot keeps the same
+      worker on the same job (`_builder_rank` takes the best builder among those free).
+      Tests: growth only while working; no decay after days of other work; every effect is speed (yield, cost and HP
+      unchanged); water trains nothing; a hand-given job survives night, fleeing and a fight; no bot beside a human
+      takes that villager.
+    - **17b weapon skill, titles, missing notice:** strike and shot intervals; titles sent on change, skills at most once a
+      second (VS-C1); the titled missing notice.
+      Tests: the shared leak test for skills and titles; skills kept when a worker becomes a soldier; view size at max
+      load.
 18. **VS3b forge** - game-dev; arcade-backend; no deploy. `forge` building (`KINDS`, `COST`, `HP`, `BUILD_S`, `FOOT`,
     `BOX`), the blacksmith standing job, weapon stock, arming from stock, instant paid arming when there is no forge.
     Tests: make -> stock -> arm; refunds in `_arm_refunds` return the right thing (weapon or price) once; no-forge arming
-    unchanged; stock only in human views; bots build and staff a forge only from spare stock.
+    unchanged; stock only in human views (shared leak test); bots build and staff a forge only from spare stock.
 19. **VS5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
     only. Forge model (built, sites, damaged) and Build icon, smith work clip, recorded anvil, title label style. No
     skill gear on characters.
@@ -5748,21 +5791,31 @@ Each ships alone; where a design needs a later one, it ships without that part a
 #### TP: town plans (TP1-TP8; TP9 is out of scope)
 22. **TP1 brief** - game-designer; no deploy. Do TP1. Check the plans fit with the 60% light cap and 32 lights, and
     state each plan's wall and light layout so LS can judge its shadows later.
-23. **TP2 layouts** - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as map data beside
-    `fang_maps.py` for each enclosure size (S0 8-48), with the validator.
-    Tests: each piece passes `can_place` in build order, gates lead somewhere, every piece reachable, caps respected.
-24. **TP3 requirements** - cto; no deploy. Do TP3; ghosts travel in the human static only; vote act checks.
+23. **TP3 requirements** - cto; no deploy. Do TP3, before the layouts (swapped with step 24). TP-C1 to TP-C5: ghosts
+    travel in the human static only; vote act checks.
+24. **TP2 layouts** - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as their own server data for
+    each enclosure size (S0 8-48), with the validator. Layouts stay out of `fangMap.json`, the map hash and the client
+    bundle (TP-C1): a vampire's browser must not hold them.
+    Tests: each piece passes `can_place` in build order, gates lead somewhere, every piece reachable, caps respected;
+    the map export and hash are unchanged.
 25. **TP6 ghost look** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
     only. Ghost outline by day and night, and one picture per plan for the vote panel.
 26. **TP4a offer, vote, switch** - game-dev; arcade-backend; no deploy. Offer from nearby resources, random default,
     30 s vote while play runs, tie to whoever picked first, later proposals at the storehouse with the same vote.
+    First, before any plan exists, move `ring_n` from `_static_all` to the human static: once it reads the plan it would
+    tell vampires and watchers which one was chosen (TP-C2).
     Tests: no votes -> default; tie; vote change; a leaver's vote; switch keeps built pieces and swaps ghosts; a bot on a
-    team with a human never votes or proposes; an all-bot team chooses alone; vampires never receive ghosts, plan or vote.
-27. **TP4b "Build the plan" job and bots** - game-dev; arcade-backend; no deploy. Standing job: repair first (step 10),
-    then the next piece the stock can pay for. Bot heroes build the team's plan instead of `bot_ring` stages; bots
-    alongside humans help build the plan the humans chose.
-    Tests: order; several builders never take one piece; waits and names what is missing; resumes at dawn; free
-    placement still works; bots keep `SPARE`; the "k of n walls" tip (`ring_n`) reads the plan.
+    team with a human never votes or proposes; an all-bot team chooses alone; vampires and watchers never receive
+    `ring_n`, ghosts, plan or vote (shared leak test).
+27. **TP4b building the plan** - game-dev; arcade-backend; no deploy. Two parts. The next piece is worked out **once per
+    change** (buildings, damage or plan, plus a 1 s retry), not per builder; builders take from it and claim (TP-C3).
+    - **27a the "Build the plan" job:** standing job a player gives; repair first (step 10), then the next piece the stock
+      can pay for.
+      Tests: order; two builders never take one piece; 10 builders and no change = 0 recomputes in 100 ticks; waits and
+      names what is missing; resumes at dawn; free placement still works; `ring_n` reads the plan.
+    - **27b bots on plans:** bot heroes build the team's plan instead of the `bot_ring` stages; beside humans they help
+      build the plan the humans chose, with villagers not marked `by_hand`.
+      Tests: an all-bot town follows its plan; bots keep `SPARE`; a hand-given worker is never taken.
 28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel in the bottom panel with a countdown, ghosts, plan
     progress, the job command, the proposal button on the storehouse.
     Tests: vitest for panel state, ties, ghost list; the panel mounts in the HUD, not over the view.
@@ -5775,11 +5828,11 @@ Each ships alone; where a design needs a later one, it ships without that part a
 30. **ST1 brief** - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
 31. **ST2 requirements** - cto; no deploy. Do ST2.
 32. **ST3 server** - game-dev; arcade-backend; no deploy. Target store, check on change or once a second, through the
-    existing acts. Mark each job as given by hand (`_command`, `_assign`, arming) or default; only default or idle
-    villagers count as free. Change messages name the player. All-bot villages set targets from their plan.
+    existing acts. Only villagers without the `by_hand` mark (step 17a) count as free. Change messages name the
+    player. All-bot villages set targets from their plan.
     Tests: each target kind; a hand-given job is never pulled, even with a shortfall; most skilled free villager first;
     priority order; settlers only above the next upkeep; gathering waits for dawn; two humans editing at once; bot seats
-    beside a human never edit; vampires receive nothing.
+    beside a human never edit; vampires receive nothing (shared leak test).
 33. **ST4 frontend** - game-dev; arcade-frontend; no deploy. Village popover from a HUD button, separate from the Build
     popover; steppers, current value and shortfall. Reuses the existing baked icons.
     Tests: vitest for rows, shortfall text, and change lines in the message column.
@@ -5792,22 +5845,30 @@ Each ships alone; where a design needs a later one, it ships without that part a
 35. **LS1 brief** - game-designer; no deploy. Do LS1. Also: which buildings block light and from what height; the wall-face
     problem above (N8, N13, starter torches, `lit_spots`, siege picks); each town plan's shadows; whether the 60% cap
     keeps counting full discs (*default* yes, so shadows never allow more torches). No new way to detect a lurker.
-36. **LS2 requirements** - cto; no deploy. Do LS2 and update tech rules L1-L2 (today: no point-light shadows, 4 pooled
-    lights, ground pools drawn as discs in a shader). *Suggestion:* a small angle -> distance table per light, the same
-    data on server and client, rebuilt only when a light or building changes. One light function for all callers.
-37. **LS3a occluded light** - game-dev; arcade-backend; no deploy. Every place that computes pool light itself moves to the
-    one function: `torch_light`, `_sight`, `lit_spots`, `spot_light`, `_dark_way`, `village_lit_r`, `_known_light`,
-    `fang_teach`. Tests: dark behind a wall; a second torch closes the gap; a destroyed wall reopens the light; huddle
-    spots are truly lit; hidden in shadow at any range, seen on leaving it; touch and attack reveals unchanged; pytest /
-    vitest samples agree; tick budget.
+36. **LS2 requirements** - cto; no deploy. Do LS2, from LS-C1 to LS-C6: per light a table of 512 angle bins -> distance
+    to the first blocker, rebuilt only when blocking geometry or the light itself changes. Tech rules L1-L2 stay: 4
+    pooled point lights, no point-light shadows.
+37. **LS3a occluded light** - game-dev; arcade-backend; no deploy. Two parts:
+    - **37a one light function, same results:** move every caller to it: `torch_light`, `_sight`, `lit_spots`, `spot_light`,
+      `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. The caches
+      `_lit_key`, `_vlit_key` and `lit_spots` key on a new `light_version`.
+      Tests: identical answers to the old code at sampled points and in a seeded night.
+    - **37b blocking:** the angle tables, built from the real buildings for sight and status, and from a side's remembered
+      ones for its bots (LS-C3).
+      Tests: dark behind a wall; a second torch closes the gap; a destroyed wall reopens the light, with no stale cache;
+      huddle spots are truly lit; hidden in shadow at any range, seen on leaving it; touch and attack reveals unchanged;
+      no rebuild on HP, stone, gate or unit changes; tick allowance with 32 lights.
 38. **LS3b bots in shadows** - game-dev; arcade-backend; no deploy. The vampire bot lurks in and strikes from shadows it can
     work out from the buildings and lights its side remembers. The human bot lights the worst shadow near its huddle
     from spare stock. Tests: leak test for unseen buildings; the human bot behaves the same with and without a hidden
     lurker; the VB contact and ramp tests still pass.
-39. **LS4 rendering** - game-dev (art-director brief before, review after); arcade-frontend; no deploy. Shadows cut out
-    of the ground, building and actor pool light (`fangMaterials.ts`, `fangScene.ts`). Human view: dark. Vampire view: a
-    clear cool gap at night-vision brightness, nothing inside it obscured. The status slot already follows the server light.
-    Tests: the agreement samples; vitest that the slot flips hidden / visible; constant light count; frame budget.
+39. **LS4 rendering** - game-dev (art-director brief before, review after); arcade-frontend; no deploy. The one pool shader
+    (`fangPoolLight` in `fangMaterials.ts`) reads the angle tables, so ground, buildings and actors agree. The client
+    builds its tables from its **own static** (what its side remembers); the server never sends tables or shadow shapes
+    (LS-C3, LS-C4). Human view: dark. Vampire view: a clear cool gap at night-vision brightness, nothing inside it
+    obscured. The status slot already follows the server light.
+    Tests: 2 000 shared points agree with the server (LS-C6); 32 lit lights although `GROUND_POOLS` draws 24: every pool
+    reaching the visible ground is drawn (LS-C5); the slot flips hidden / visible; constant light count; frame budget.
 40. **LS5 ship** - verifier, after game-designer and cto reviews; arcade-backend, arcade-frontend, matchmaker-frontend;
     **DEPLOYS**.
     **Done means:** a building throws a real torch shadow, drawn where the server says it is; a vampire standing in it is

@@ -1031,7 +1031,7 @@ building pools on in the Built note.
 ### WB: workshop build, SD / VB / RP / VS / TP / ST / LS (cto, mode=plan 2026-12-25, plan at a1042042)
 
 Plan: [Workshop build plan](../arcade/of-fire-and-fang.md#workshop-build-plan-planned-2026-12-25). SD and VB are full
-requirements; the rest are the constraints that shape the plan, detailed at the cto steps 9, 16, 24, 31, 36. T, N, K,
+requirements; the rest are the constraints that shape the plan, detailed at the cto steps 9, 16, 23, 31, 36. T, N, K,
 S, F, R above still hold. "Mac ms" = a quiet Mac; tests assert 2x (I2b rule) through `tests/timing.py`.
 
 Baseline at a1042042 (`max_load()`, 80 ticks, Mac busy with other jobs at load 5, so read it as an upper bound):
@@ -1143,7 +1143,7 @@ VS-C4 `by_hand` (a job the player gave) is a field on `Unit`, set by `_command`,
     `_bot_man_towers` pull any leaderless worker today, which breaks "the villager the player picked keeps the job".
 VS-C5 Weapon stock: counts are clamped ints ≥ 0; reserve at the click, one refund path (weapon or price, never both).
 
-#### WB-TP: town plans (constraints; details at step 24)
+#### WB-TP: town plans (constraints; details at step 23)
 TP-C1 Plan layouts never enter `fang_maps.export_json`, `map_hash` or the client bundle. The chosen plan's ghosts go in the
     HUMANS payload of `_side_static` only: ≤ 120 pieces, `[piece, kind, x, y, f]`, ≤ 3 KB. Offers and votes in the human view.
 TP-C2 `ring_n` sits in `_static_all` today, so every vampire and watcher gets it. Harmless while it is a formula of S0; once it
