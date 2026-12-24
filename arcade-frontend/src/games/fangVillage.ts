@@ -83,12 +83,18 @@ export const ORDERS = [
 export const ORDER_KEYS: Record<string, string> = Object.fromEntries(ORDERS.map((o) => [o.hot.toLowerCase(), o.key]));
 
 export type Stock = Record<"food" | "water" | "wood" | "stone", number>;
-/** The human view's "r": [food, water, wood, stone, villagers alive, cap, settlers, hungry, people]. */
-export interface Village { stock: Stock; alive: number; cap: number; settlers: number; hungry: number; people: number }
+/** The human view's "r": [food, water, wood, stone, villagers alive, cap, settlers, hungry, people, a settler's price
+ *  now in food, in water]. An older server sends the first 9: no `price`. */
+export interface Village { stock: Stock; alive: number; cap: number; settlers: number; hungry: number; people: number; price?: { food: number; water: number } }
 export function villageOf(r: readonly number[] | undefined): Village | null {
   if (!r || r.length < 9) return null;
-  return { stock: { food: r[0], water: r[1], wood: r[2], stone: r[3] }, alive: r[4], cap: r[5], settlers: r[6], hungry: r[7], people: r[8] };
+  return { stock: { food: r[0], water: r[1], wood: r[2], stone: r[3] }, alive: r[4], cap: r[5], settlers: r[6], hungry: r[7], people: r[8],
+    ...(r[9] > 0 && r[10] > 0 ? { price: { food: r[9], water: r[10] } } : {}) };
 }
+
+/** A settler's price now (cheaper below the starting size): the view's, else the static's base price. */
+export const settlerCost = (st: any, v: Village | null): Record<string, number> => v?.price ?? st?.settler ?? {};
+const settlerCheap = (st: any, v: Village | null) => Object.entries(settlerCost(st, v)).some(([k, n]) => n < (st?.settler?.[k] ?? 0));
 
 /** "10 wood", "30 wood + 10 stone". */
 export const costLine = (c: Record<string, number> | undefined) => Object.entries(c ?? {}).map(([k, v]) => `${v} ${k}`).join(" + ");
@@ -114,7 +120,7 @@ const STOCK_FRAME: Record<string, string> = { food: "food", water: "water", wood
 export function buildItems(st: any, v: Village | null, pending?: string | null): ShopItem[] {
   const s = v?.stock ?? { food: 0, water: 0, wood: 0, stone: 0 };
   const cost = (k: string): Record<string, number> =>
-    k === "settler" ? st?.settler ?? {} : k === "upgrade" ? { stone: st?.upgrade?.wall?.[0] ?? 15 } : st?.cost?.[k] ?? {};
+    k === "settler" ? settlerCost(st, v) : k === "upgrade" ? { stone: st?.upgrade?.wall?.[0] ?? 15 } : st?.cost?.[k] ?? {};
   const arms = (BUILD_SHOP.groups ?? []).flatMap((g) => g.items).map((i) => {
     const c: Record<string, number> = st?.arms?.[armOf(i.key) ?? ""] ?? {};
     const short = armShortfall(c, s, pending ? st?.arms?.[pending] : null), poor = short.length > 0; // the pending order's refund counts
@@ -133,7 +139,7 @@ export function buildItems(st: any, v: Village | null, pending?: string | null):
     return {
       key: i.key, hot: i.hot, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, price: costLine(c), poor,
       parts: poor ? short.map(([k, n]) => ({ n: -n, key: STOCK_FRAME[k] ?? k })) : Object.entries(c).map(([k, n]) => ({ n, key: STOCK_FRAME[k] ?? k })),
-      about: ABOUT[i.key], full, fullText: full ? "The village is full (villager cap)" : undefined,
+      about: ABOUT[i.key] + (i.key === "settler" && settlerCheap(st, v) ? " Cheaper while the village is below its starting size." : ""), full, fullText: full ? "The village is full (villager cap)" : undefined,
     };
   }), ...arms];
 }

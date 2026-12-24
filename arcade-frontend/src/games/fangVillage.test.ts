@@ -2,12 +2,13 @@
 // counters, the first-match hints, the server's building rows and its footprint snap (the ghost stands where the
 // server will build).
 import { describe, expect, it } from "vitest";
-import { HUD_BAR, TILE, playArea, rectsOverlap, shopLayout, tileRects, tooltip, costText } from "./shopLogic";
+import { HUD_BAR, TILE, playArea, rectsOverlap, shopDefLayout, shopLayout, tileRects, tooltip, costText } from "./shopLogic";
 import {
   BOX, BUILD_SHOP, KINDS, ORDERS, ORDER_KEYS, PICK_KEYS, boxOn, buildItems, buildingRows, firstHint, footprint, nearest, stockCounters,
   villageOf, villageRows,
   darkFollowersLine, duskDarkLine, sentOutLine, followAct, villagerAt, villageRows as vRows,
 } from "./fangVillage";
+import { tileRefusal } from "./fangBuildMode";
 import mapData from "./fangMap.json";
 
 const ST = {
@@ -75,6 +76,47 @@ describe("the Build popover (owner: buying lives in a popover, never the command
     const s = buildItems(ST, V(99, 99, 99, 99, 19, 20, 1)).find((i) => i.key === "settler")!;
     expect(s.full).toBe(true);
     expect(tooltip(s, 0).can).toBe(false);
+  });
+});
+
+describe("the Settler tile shows the price now (SD: cheaper below the starting size)", () => {
+  const tile = (r: number[]) => buildItems(ST, villageOf(r)).find((i) => i.key === "settler")!;
+  const BASE = [50, 50, 200, 20, 8, 20, 0, 0, 9];
+  const ABOUT = "A new worker arrives at the next dawn.";
+  it("at the starting size: the base price, the plain tooltip", () => {
+    const s = tile([...BASE, 20, 10]);
+    expect(costText(s)).toBe("20 food + 10 water");
+    expect(s.about).toBe(ABOUT);
+  });
+  it("below it: the view's price on the tile and in the tooltip, which says why; the line fits the tip strip", () => {
+    const s = tile([...BASE, 13, 7]);
+    expect(s.parts).toEqual([{ n: 13, key: "food" }, { n: 7, key: "water" }]);
+    expect(tooltip(s, 0).lines).toEqual(["Cost: 13 food + 7 water", `${ABOUT} Cheaper while the village is below its starting size.`, "Click to get it"]);
+    for (const [W, H] of [[1280, 720], [1920, 1080]]) {
+      const { w, h } = playArea(W, H, HUD_BAR);
+      expect(s.about!.length * TILE.charW).toBeLessThan(shopDefLayout(BUILD_SHOP, w, h).width - 48); // one line, no "..."
+    }
+  });
+  it("short of the price now: greyed, and the shortfall and refusal are counted from it", () => {
+    const s = tile([14, 5, 0, 0, 6, 20, 0, 0, 7, 15, 8]);
+    expect(s.poor).toBe(true);
+    expect(s.parts).toEqual([{ n: -1, key: "food" }, { n: -3, key: "water" }]);
+    expect(tileRefusal("settler", [s])).toBe("Not enough food (1 more) and water (3 more)");
+    expect(tile([15, 8, 0, 0, 6, 20, 0, 0, 7, 15, 8]).poor).toBe(false); // the base price would refuse it
+  });
+  it("an older server's 9 entries (or broken ones): the static's base price", () => {
+    for (const r of [BASE, [...BASE, 13], [...BASE, 0, 0], [...BASE, NaN, 7], [...BASE, null as any, null as any]]) {
+      expect(villageOf(r)!.price).toBeUndefined();
+      expect(costText(tile(r))).toBe("20 food + 10 water");
+      expect(tile(r).about).toBe(ABOUT);
+    }
+    expect(villageOf(BASE.slice(0, 8))).toBeNull();
+    expect(costText(buildItems(ST, null).find((i) => i.key === "settler")!)).toBe("20 food + 10 water");
+  });
+  it("the tile stays the same while neither the price nor the stock changes (SD-R8)", () => {
+    const more = [...BASE, 13, 7];
+    more[7] = 3; more[8] = 8; // hungry, people
+    expect(tile(more)).toEqual(tile([...BASE, 13, 7]));
   });
 });
 

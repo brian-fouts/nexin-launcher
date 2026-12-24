@@ -28,10 +28,12 @@ vi.mock("./fangSound", () => ({ FangSound: class { constructor() { return new Pr
 
 const HERO = 1, WORKER = 2;
 const row = (uid: number, code: number, x: number, y: number) => [uid, code, Math.round(x * 10), Math.round(y * 10), 0, 0, 100];
+const R = [100, 100, 100, 100, 6, 20, 0, 0, 0];
+let stock: number[] = R;
 const view = () => ({
   phase: "day", clock: 100, speed: "normal",
   me: { id: "me", u: HERO, side: 0, hp: 80, max: 80, alive: true, fol: 0, fw: 0, fl: [] },
-  r: [100, 100, 100, 100, 6, 20, 0, 0, 0],
+  r: stock,
   u: [...row(HERO, 0, VILLAGE.x, VILLAGE.y), ...row(WORKER, 2, VILLAGE.x + 2, VILLAGE.y)],
 });
 const STAT = { teams: ["Humans", "Vampires"], speed: "normal", players: [[HERO, "Me", 0, 0]], lights: [], buildings: [], nodes: [],
@@ -52,6 +54,7 @@ beforeEach(async () => {
   vi.stubGlobal("window", Object.assign(dom.window, { localStorage: undefined, innerWidth: 1280, devicePixelRatio: 1 }));
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no network in tests")));
   sent = [];
+  stock = R;
   const fang = (await import("./fang")).default;
   const g2 = new Proxy({}, { get: () => () => undefined });
   client = fang({ canvas: dom.canvas, g2, hud: dom.hud, send: (m: any) => sent.push(m), meId: "me", role: "player", toast: () => {} } as any);
@@ -102,5 +105,25 @@ describe("Fang: a Build cell click never starts or ends a box select, nor comman
     for (const b of [0, 2]) clickCell(cells().length - 1, b);
     expect(commands()).toEqual([]);
     expect((dom.stage.children.find((e: any) => e.className === "fang-select-box") as any)?.style.display ?? "none").toBe("none");
+  });
+});
+
+describe("Fang: the open Build popover follows the settler price of the human view (SD)", () => {
+  it("repaints the tile when the price changes, not when only the head count does", () => {
+    key("b");
+    const cost = () => cells()[7].all("cost")[0];
+    expect(cost().textContent).toBe("10"); // the static's price: this view has none
+    stock = [...R, 13, 7];
+    tick();
+    expect(cost().textContent).toBe("13+7");
+    cost().textContent = "untouched";
+    stock = [100, 100, 100, 100, 6, 20, 0, 2, 7, 13, 7];
+    tick();
+    expect(cost().textContent).toBe("untouched");
+    stock = [100, 100, 100, 100, 5, 20, 0, 0, 6, 10, 5];
+    tick();
+    expect(cost().textContent).toBe("10+5");
+    clickCell(7);
+    expect(sent.filter((m) => m.t === "settler")).toEqual([{ t: "settler" }]); // no price in the act
   });
 });
