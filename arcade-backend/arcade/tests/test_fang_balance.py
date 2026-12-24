@@ -221,7 +221,7 @@ def counter_matrix():
     berries = math.ceil(1.5 * s0 / fv.BERRY_BUSH) * fv.BERRY_BUSH  # 15
     herd = min(16, max(6, math.ceil(s0 / 3)))  # 6 animals at 1v1
     hunt = 36  # N3: herd hunting at the default floor, 36 of the 51 a day
-    settlers_a_day = (berries + hunt - need) / fv.SETTLER["food"]  # 33 / 20 = 1.65
+    settlers_a_day = (berries + hunt - need) / fv.SETTLER["food"]  # at the full price (starting size): 33 / 20 = 1.65
     vamp_animals = 0.6 * 6  # the vampire's 18 blood a cycle = 0.6 animal, over a 6-cycle match
     m = {
         ("V1", "H1"): ("H", margin(3, 1, 2, WOOD)),  # 64 s breach / 15.9 s to die
@@ -252,6 +252,41 @@ def test_counter_matrix_each_strategy_wins_one_cell_and_none_wins_three():
         wins = sum(1 for (_, hs), (w, _x) in m.items() if hs == s and w == "H")
         assert 1 <= wins <= 2, s
     print("\n" + "\n".join(f"{k}: {w or 'even'} {x:.2f}" for k, (w, x) in sorted(m.items())))
+
+
+def settlers_bought(surplus, n, s0):
+    """Settlers a day's food surplus buys from strength n at the comeback price, each one dearer (SD1 item 2); the last
+    one as a fraction."""
+    k = 0
+    while surplus >= (cost := fv.settler_price(n + k, s0)["food"]):
+        surplus -= cost
+        k += 1
+    return k + surplus / cost
+
+
+# SD1 table 2: heroes, S0, food a day from berries and from hunting with the herds spared
+SETTLER_MIXES = {"1v1": (1, 8, 15, 36), "3v3": (3, 24, 40, 36), "6v6": (6, 48, 75, 72)}
+
+
+def test_settlers_a_day_at_the_comeback_price_table():
+    want = {"1v1": [(1.65, 1.65), (1.85, 2.20), (2.05, 3.17), (2.25, 4.13), (0.25, 0.50)],
+            "3v3": [(1.10, 1.10), (1.70, 2.18), (2.30, 4.00), (2.90, 5.80), (0.50, 1.00)],
+            "6v6": [(1.95, 1.95), (3.15, 3.94), (4.35, 7.38), (5.55, 11.10), (0.75, 1.45)]}
+    for mix, (h, s0, berries, hunt) in SETTLER_MIXES.items():
+        assert berries == math.ceil(1.5 * s0 / fv.BERRY_BUSH) * fv.BERRY_BUSH
+        rows = []
+        for n, meat in ((s0, hunt), (s0 * 3 // 4, hunt), (s0 // 2, hunt), (s0 // 4, hunt), (s0 // 2, 0)):
+            surplus = berries + meat - fv.UPKEEP["food"] * (n + h)
+            rows.append((surplus / fv.SETTLER["food"], settlers_bought(surplus, n, s0)))
+        print(mix, " | ".join(f"{a:.2f} -> {b:.2f}" for a, b in rows))
+        assert [x for r in rows for x in r] == pytest.approx([x for r in want[mix] for x in r], abs=0.01)
+
+
+def test_five_exposed_kills_a_night_still_beat_the_comeback_price():
+    surplus = 15 + 36 - fv.UPKEEP["food"] * (3 + 1)  # 1v1 after a 5-kill night: 3 left + the hero
+    a_day = settlers_bought(surplus, 3, 8)
+    assert a_day == pytest.approx(3.67, abs=0.01) and 5 / a_day >= 1.2
+    assert counter_matrix()[("V1", "H3")][1] == pytest.approx(3.03, abs=0.01)  # the matrix keeps the full price
 
 
 # ------------------------------------------------------------------------------- B1 / Done means 5: verify8 log

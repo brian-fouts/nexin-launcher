@@ -29,6 +29,9 @@ HUNGRY_MULT = 0.75  # N3: unfed at dawn -> moves and gathers at x0.75
 UPKEEP = {"food": 2, "water": 2}  # per human (heroes included) at each dawn
 BERRY_BUSH = 5  # food per bush, refilled at dawn; ceil(1.5 S0 / 5) bushes are in fruit (N3)
 SETTLER = {"food": 20, "water": 10}  # a new worker at the storehouse at the next dawn, up to the villager cap
+SETTLER_MIN = {"food": 10, "water": 5}  # SD1: the comeback discount's floor (half: any lower and deaths would pay)
+BOT_SETTLERS = {"easy": 1, "normal": 1, "hard": 2}  # SD1: a bot village's settlers in a whole match, per vampire seat
+BOT_SETTLER_S = 1.0  # SD-R6: a bot village buys at most one this often
 RESOURCES = ("food", "water", "wood", "stone")
 NODE_KINDS = ("wood", "stone", "water", "berries")  # gather kinds; the view's load codes follow this order
 LOADS = NODE_KINDS + ("meat",)  # what a worker carries home; the view's load codes (10+k, 20+k) follow this order
@@ -345,6 +348,15 @@ def upkeep_need(humans):
     return {k: n * humans for k, n in UPKEEP.items()}
 
 
+def settler_price(strength, s0):
+    """SD-R1, the comeback discount: a settler's price in a village of `strength` (living workers + soldiers + settlers
+    bought) that started with `s0`. Full price at s0 or more, below it in proportion, rounded up, never under the
+    floor. Whole-number arithmetic. Human players only may learn it: it gives the head count away."""
+    if s0 <= 0 or strength >= s0:
+        return dict(SETTLER)
+    return {k: max(SETTLER_MIN[k], -(-n * strength // s0)) for k, n in SETTLER.items()}
+
+
 class Village:
     """Mixin: everything here works on `fang.Game`'s units, nav and clock."""
 
@@ -362,6 +374,9 @@ class Village:
         self.paths = PathQueue(self.nav)
         self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
         self.settlers = 0
+        self.vseats = 0  # vampire seats at the start (SD1: the bot village's settler limit)
+        self.bot_settlers = 0  # settlers a bot village bought this match
+        self._settler_next = 0.0  # the next second a bot village may buy one
         self.arrows = []  # in flight: [land_t, target uid, hit, dmg, shooter kind, shooter uid, from a tower post, x, y,
         # the target's spot at the draw (step 11)]
         self.tick_no = 0
@@ -389,6 +404,7 @@ class Village:
     def _village_begin(self, h, v):
         s0 = 4 * h + 4 * v  # N2
         self.s0 = s0
+        self.vseats = v
         self.vcap = min(self.MAX_VILLAGERS, s0 + 12)
         humans = s0 + h
         self.res = {"food": 2 * humans, "water": 2 * humans, "wood": 200, "stone": 20}  # N3 starting stock
@@ -633,6 +649,24 @@ class Village:
 
     def _afford(self, cost):
         return all(self.res[k] >= n for k, n in cost.items())
+
+    def townsfolk(self):
+        """Living workers + soldiers. With `self.settlers` it is the village's strength (SD-R2): the cap, the settler
+        price, the human view and the bot all count this."""
+        return sum(1 for v in self.units.values() if v.alive and v.kind in (self.VILLAGER, self.SOLDIER))
+
+    def buy_settler(self, strength, keep=None):
+        """Buys one settler at the price of this moment; None, or why not (nothing paid). `keep`: goods that must be
+        left after paying (the bot's reserve)."""
+        if strength >= self.vcap:
+            return why_("full")
+        price = settler_price(strength, self.s0)
+        short = [k for k, n in price.items() if self.res[k] - n < (keep or {}).get(k, 0)]
+        if short:
+            return self._short(" and ".join(short))
+        self._pay(price)
+        self.settlers += 1
+        return None
 
     def _pay(self, cost):
         for k, n in cost.items():
@@ -893,15 +927,9 @@ class Village:
             v = self._assign(u, ("upgrade", b.bid), b.cx, b.cy)
             self._upgrading[b.bid] = v.uid  # it walks there, then the upgrade happens
         elif t == "settler":
-            alive = sum(1 for v in self.units.values() if v.alive and v.kind in (self.VILLAGER, self.SOLDIER))
-            if alive + self.settlers >= self.vcap:
-                self.refuse(pid, why_("full"))
-                return
-            if not self._afford(SETTLER):
-                self.refuse(pid, self._short(" and ".join(k for k, n in SETTLER.items() if self.res[k] < n)))
-                return
-            self._pay(SETTLER)
-            self.settlers += 1
+            why = self.buy_settler(self.townsfolk() + self.settlers)  # SD-R3: whatever else the message says is ignored
+            if why:
+                self.refuse(pid, why)
         elif t == "arm":
             self.arm_act(pid, u, msg)
         elif t == "ring":
@@ -2276,8 +2304,10 @@ class Village:
 
     # ------------------------------------------------------------------------------------------- the human view
     def village_view(self):
-        alive = sum(1 for v in self.units.values() if v.alive and v.kind in (self.VILLAGER, self.SOLDIER))
+        alive = self.townsfolk()
+        price = settler_price(alive + self.settlers, self.s0)  # SD-R4: r[9], r[10]; never in a static (WB2)
         hungry = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS and v.hungry)
         people = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS)
-        return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people],
+        return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people,
+                                                                price["food"], price["water"]],
                 "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"]}
