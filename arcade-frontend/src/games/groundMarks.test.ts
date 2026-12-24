@@ -112,10 +112,3 @@ describe("Shroom World ground marks (tech D4)", () => {
     expect(heatTell(0, true)).toBe(1);
   });
 });
-
-describe("the path's area (marks are clipped to it)", () => {
-  it("is every non-void tile, one run per stretch of a row", async () => {
-    const { pathRuns } = await import("./groundMarksLogic");
-    expect(pathRuns(["##__#", "_C__#", "#####"])).toEqual([[0, 2, 2], [1, 0, 4]]);
-  });
-});

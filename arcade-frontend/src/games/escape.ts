@@ -17,12 +17,12 @@ import { worldBiggerThanScreen, type ScoreRow } from "./hudLogic";
 import { RESEND_GAP_MS, targetDue } from "./sendRate";
 import { MarkPool } from "./groundMarksLogic";
 import { buildAtlas, drawFires, drawMarks, drawTells } from "./groundMarksArt";
-import { pathRuns } from "./groundMarksLogic";
 import { boomSfx, SHROOM_CLIPS, shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
-import { EscapeLayers, setMatrix, tripToWorld, worldMatrix, type Mat } from "./escapeLayers";
+import { EscapeLayers, setMatrix, TILE_MARGIN, tripToWorld, worldMatrix, type Mat } from "./escapeLayers";
 import { checkpointMoment, reviveText, type BandGeom } from "./shroomOneWay";
 import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, nearBranch, shroomTiles, timersText, tripStrength } from "./shroomInventory";
-import { bandForward, drawBands } from "./shroomBands";
+import { BAND, bandForward, drawBands } from "./shroomBands";
+import { addLoops, cutLoops, MAX_OVER, pathOutline, type Loop } from "./shroomOutline";
 import { IceTeach, levelLines, wrapLog } from "./iceTeach";
 import { BankLip } from "./iceBankLip";
 
@@ -80,7 +80,11 @@ export default function escape(c: GameCtx): GameClient {
   // Shroom World's ground keeps the damage (holes, stuck arrows, craters: groundMarks*.ts, at most 150, pooled)
   const shots = new Map<string, Shot>(); // hazard -> when it last fired and where its arrow hit
   const marks = new MarkPool();
-  let atlas: HTMLCanvasElement | null = null, marksLevel = -1, frameNow = 0, pathArea: Path2D | null = null;
+  let atlas: HTMLCanvasElement | null = null, marksLevel = -1, frameNow = 0;
+  // Shroom World's smooth path edge (shroomOutline.ts): the level's loops, and the part round the view as a clip for the marks
+  let outline: Loop[] = [], outlineOf: unknown = null, pathArea: Path2D | null = null;
+  const areaRect: [number, number, number, number] = [0, 0, 0, 0];
+  const outlineFor = (map: string[], T: number) => { if (outlineOf !== map) { outlineOf = map; outline = pathOutline(map, T); pathArea = null; } return outline; };
   const aims = Array.from({ length: 8 }, () => ({ x: 0, z: 0, k: 0 })); // dragons taking aim (their throats glow)
   const aiming: typeof aims = [];
   let levelShown = -1;
@@ -205,7 +209,7 @@ export default function escape(c: GameCtx): GameClient {
     const rows: string[] = lvl.map;
     const cv = document.createElement("canvas");
     cv.width = rows[0].length * T; cv.height = rows.length * T;
-    const g = cv.getContext("2d")!;
+    const g = cv.getContext("2d")!, sugar = theme === THEMES.sugar;
     rows.forEach((row, r) => [...row].forEach((ch, col) => {
       const x = col * T, y = r * T;
       let fill = theme.ground;
@@ -218,7 +222,10 @@ export default function escape(c: GameCtx): GameClient {
       else if (ch === "g") fill = "#6f8f4e";
       else if (ch === "j") fill = "#f1f3f5";
       else if (ch === "r") fill = "#6b7178"; // Polar's rocks (the 3D board draws snow-capped boulders)
-      if (!markersOnly) { g.fillStyle = fill; g.fillRect(x, y, T, T); }
+      if (!markersOnly && !(sugar && ch === "#")) { // Shroom World: a little past the square, trimmed to the smooth edge below
+        const o = sugar ? MAX_OVER + 1 : 0;
+        g.fillStyle = fill; g.fillRect(x - o, y - o, T + 2 * o, T + 2 * o);
+      }
       if (!markersOnly && theme === THEMES.sugar && ch !== "#" && ch !== "C") { // dark purple paving that glitters (not on the calm bands)
         for (let k = 0; k < 14; k++) {
           const hh = ((col * 928371 + r * 123457 + k * 7919) >>> 0) % 1000;
@@ -277,26 +284,33 @@ export default function escape(c: GameCtx): GameClient {
         const centre = [[-1, 0], [1, 0], [0, -1], [0, 1]].every(([dc, dr]) => rows[r + dr]?.[col + dc] === "C") || rows[r]?.[col - 1] !== "C" && rows[r]?.[col + 1] !== "C" && rows[r - 1]?.[col] !== "C";
         if (centre) { g.fillStyle = "#555"; g.fillRect(x + 14, y + 4, 3, 24); g.fillStyle = "#40c057"; g.fillRect(x + 17, y + 4, 12, 9); }
       }
-      if (ch === "S") { g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x + 4, y + 4, T - 8, T - 8); }
-      if (ch === "E") { g.fillStyle = "#ffd43b"; g.fillRect(x + 2, y + 2, T - 4, T - 4); g.fillStyle = "#e67700"; g.font = "bold 18px system-ui"; g.textAlign = "center"; g.fillText("⇲", x + T / 2, y + T / 2 + 6); }
+      const box = (o: number) => { g.beginPath(); g.roundRect(x + o, y + o, T - 2 * o, T - 2 * o, sugar ? 10 : 0); g.fill(); }; // (no hard corners in Shroom World)
+      if (ch === "S") { g.fillStyle = "rgba(255,255,255,.35)"; box(4); }
+      if (ch === "E") { g.fillStyle = "#ffd43b"; box(sugar ? 4 : 2); g.fillStyle = "#e67700"; g.font = "bold 18px system-ui"; g.textAlign = "center"; g.fillText("⇲", x + T / 2, y + T / 2 + 6); }
     }));
     // Shroom World's checkpoints: mycelium bands with forward chevrons and a one-way lip (shroomBands.ts, step 7),
     // under the raised glowing edges so they tuck under the wall's edge
-    if (theme === THEMES.sugar) drawBands(g, rows, T, bandForward(lvl), markersOnly);
+    if (sugar) {
+      if (!markersOnly) { // the band's own paving, too, out to the smooth edge on its wall sides
+        g.fillStyle = BAND.base;
+        rows.forEach((row, r) => [...row].forEach((ch, col) => {
+          if (ch !== "C") return;
+          const wall = (dc: number, dr: number) => ((rows[r + dr]?.[col + dc] ?? "#") === "#" ? MAX_OVER + 1 : 0);
+          const l = wall(-1, 0), u = wall(0, -1);
+          g.fillRect(col * T - l, r * T - u, T + l + wall(1, 0), T + u + wall(0, 1));
+        }));
+      }
+      drawBands(g, rows, T, bandForward(lvl), markersOnly);
+    }
     if (markersOnly) return cv;
-    if (theme === THEMES.sugar) { // raised glowing purple edges, then giant mushrooms growing out of the rainbow
+    if (sugar) { // the paving is trimmed to the smooth outline (shroomOutline.ts), and the raised glowing edge follows it
+      const loops = outlineFor(rows, T);
       g.save();
-      g.shadowColor = "#d77dff"; g.shadowBlur = 8; g.strokeStyle = "#b04dff"; g.lineWidth = 3;
-      rows.forEach((row, r) => [...row].forEach((ch, col) => {
-        if (ch === "#") return;
-        const x = col * T, y = r * T, out = (cc: number, rr: number) => (rows[rr]?.[cc] ?? "#") === "#";
-        g.beginPath();
-        if (out(col, r - 1)) { g.moveTo(x, y); g.lineTo(x + T, y); }
-        if (out(col, r + 1)) { g.moveTo(x, y + T); g.lineTo(x + T, y + T); }
-        if (out(col - 1, r)) { g.moveTo(x, y); g.lineTo(x, y + T); }
-        if (out(col + 1, r)) { g.moveTo(x + T, y); g.lineTo(x + T, y + T); }
-        g.stroke();
-      }));
+      g.globalCompositeOperation = "destination-in"; g.fillStyle = "#000";
+      g.beginPath(); addLoops(g, loops); g.fill();
+      g.globalCompositeOperation = "source-over";
+      g.shadowColor = "#d77dff"; g.shadowBlur = 8; g.strokeStyle = "#b04dff"; g.lineWidth = 3; g.lineJoin = "round";
+      for (const l of loops) { g.beginPath(); addLoops(g, [l]); g.stroke(); }
       g.restore();
       return cv; // (the giant mushrooms are drawn live: they grow out past the map's edge too)
     }
@@ -483,9 +497,14 @@ export default function escape(c: GameCtx): GameClient {
       frameNow = now;
       if (trippy) { // the ground keeps the damage, and shows where the next hit lands (no rings: docs/art/shroom-world.md)
         atlas ??= buildAtlas();
-        if (marksLevel !== g.lvl.i) { marks.clear(); shots.clear(); marksLevel = g.lvl.i; pathArea = new Path2D(); for (const [r, c0, n] of pathRuns(g.lvl.map)) pathArea.rect(c0 * T, r * T, n * T, T); }
+        if (marksLevel !== g.lvl.i) { marks.clear(); shots.clear(); marksLevel = g.lvl.i; }
+        const loops = outlineFor(g.lvl.map, T), ar = areaRect;
+        if (!pathArea || view[0] < ar[0] || view[1] < ar[1] || view[2] > ar[2] || view[3] > ar[3]) { // the view left the piece cut last
+          ar[0] = view[0] - TILE_MARGIN; ar[1] = view[1] - TILE_MARGIN; ar[2] = view[2] + TILE_MARGIN; ar[3] = view[3] + TILE_MARGIN;
+          pathArea = addLoops(new Path2D(), cutLoops(loops, ar));
+        }
         marks.update(now);
-        g2.save(); g2.clip(pathArea!); // marks lie on the path, never on the void
+        g2.save(); g2.clip(pathArea); // marks lie on the path, never on the void
         drawMarks(g2, atlas, marks, now, view, !cast?.ready);
         drawTells(g2, atlas, g.en, now);
         g2.restore();

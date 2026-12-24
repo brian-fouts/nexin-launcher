@@ -192,22 +192,6 @@ export function heatTell(fz: number, blasting: boolean): number {
   return 0.4 + 0.6 * Math.max(0, Math.min(1, (dragonJetReach(fz, false) - 0.8) / 0.2));
 }
 
-/** The path's area (every non-void tile) as horizontal runs [row, first col, length], for clipping the marks to it
- *  (built once per level). */
-export function pathRuns(map: string[]): [number, number, number][] {
-  const out: [number, number, number][] = []; // row, first col, length
-  map.forEach((row, r) => {
-    let c = 0;
-    while (c < row.length) {
-      if (row[c] === "#") { c++; continue; }
-      const c0 = c;
-      while (c < row.length && row[c] !== "#") c++;
-      out.push([r, c0, c - c0]);
-    }
-  });
-  return out;
-}
-
 // ---------------------------------------------------------------- arrows on the string and in the air (step 8)
 export const FLIGHT_STATE = { free: 0, nocked: 1, flying: 2 } as const;
 
