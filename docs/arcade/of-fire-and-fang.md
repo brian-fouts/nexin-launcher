@@ -541,10 +541,10 @@ game-designer math check compares the code against this table. Step 10 retunes i
 - **Settler** (Build popover item, added to step 5): 20 food + 10 water. A new worker arrives at the storehouse at the
   next dawn, up to the villager cap. This is where the out-gather strategy spends its surplus.
 - **Settler comeback discount (owner 2026-12-21):** a settler costs less the further the village is below its
-  starting size, so losses don't snowball. *default:* price x max(0.5, alive / S0) while alive < S0 (alive = workers +
-  soldiers, heroes not counted), rounded up; full price at S0 or more. Half strength = half price, never cheaper.
-  Game-designer checks it by math (step SD1). Vampires get no matching rule (owner: enchanting and turning are their
-  way back). Settlers arrive unskilled (*default*).
+  starting size, so losses don't snowball. Price x max(0.5, strength / S0) below S0, rounded up; full price at S0 or
+  more. Checked by math 2026-12-25: formula, tables and bot rule in "Replenishing villagers", "Numbers (SD1)".
+  Vampires get no matching rule (owner: enchanting and turning are their way back). Settlers arrive unskilled
+  (*default*).
 
 **N4. Buildings** (W = wood, St = stone)
 
@@ -5350,8 +5350,82 @@ let them in or not. They can **arrive already trained** (a skilled mason, a hunt
 offsets the risk of an unknown villager; with possession (post-v1) some could secretly serve a vampire. Own design
 pass after Villager skills ships.
 
+### Numbers (SD1) (game-designer, 2026-12-25; math only)
+
+For game-dev, build plan step 2, with SD-R1 to SD-R8 (tech doc, WB-SD). Nothing else in N3 or N4 changes.
+
+**1. The price.** Strength n = living workers + soldiers + settlers already bought (heroes not counted). S0 = 4H + 4V.
+- n >= S0 (or S0 = 0): 20 food + 10 water, as today.
+- n < S0: **food = max(10, ceil(20 n / S0)), water = max(5, ceil(10 n / S0))**, in whole-number arithmetic.
+- Each purchase counts at once, so the next settler costs the same or more. Cap S0 + 12, arrival at the next dawn: as built.
+
+| Strength | 1v1 (S0 8) | 3v3 (S0 24) | 6v6 (S0 48) |
+|---|---|---|---|
+| full | 8: 20 + 10 | 24: 20 + 10 | 48: 20 + 10 |
+| 7/8 | 7: 18 + 9 | 21: 18 + 9 | 42: 18 + 9 |
+| 3/4 | 6: 15 + 8 | 18: 15 + 8 | 36: 15 + 8 |
+| 5/8 | 5: 13 + 7 | 15: 13 + 7 | 30: 13 + 7 |
+| 1/2 and below | 4: 10 + 5 | 12: 10 + 5 | 24: 10 + 5 |
+
+Rounding up hides the first loss in big villages: the food price first drops after 1 loss at 1v1, 2 at 3v3, 3 at 6v6.
+
+**2. Settlers a day** = food surplus spent at the rising price. Surplus = berries + spared-herd hunting (1v1 15 + 36, 3v3
+40 + 36, 6v6 75 + 72) - 2 (n + H). Flat price -> discount:
+
+| Strength | 1v1 | 3v3 | 6v6 |
+|---|---|---|---|
+| full | 1.65 -> 1.65 | 1.10 -> 1.10 | 1.95 -> 1.95 |
+| 3/4 | 1.85 -> 2.20 | 1.70 -> 2.18 | 3.15 -> 3.94 |
+| 1/2 | 2.05 -> 3.17 | 2.30 -> 4.00 | 4.35 -> 7.38 |
+| 1/4 | 2.25 -> 4.13 | 2.90 -> 5.80 | 5.55 -> 11.10 |
+| 1/2, herds gone (berries only) | 0.25 -> 0.50 | 0.50 -> 1.00 | 0.75 -> 1.45 |
+
+- **The snowball is softened, not reversed.** From half strength with no more losses, back to S0 takes 2 days at 1v1 and
+  6 at 3v3 and 6v6 (flat: 3, 7, 8). A bad night costs days; it no longer ends the match by itself.
+- **The vampire's answer is the one it has: herd denial.** It cuts the comeback to about a sixth. V3/H1 stays 1.20: a village
+  without surplus buys nothing at any price. V1/H3 stays 3.03 at full price; after a 5-kill night (n = 3) the village
+  buys 3.67 a day, so 5 kills a night still win (1.36 >= 1.2). No N10 cell flips.
+
+**3. Letting villagers die never pays.**
+- Reaching any size N from n costs the sum of the prices at n .. N - 1. One more death only adds a term (>= 10 food +
+  5 water), so no death ever makes the way back cheaper.
+- A dead villager saves 2 food + 2 water a dawn. In food alone, with their work counted as nothing, buying them back
+  breaks even only after >= 6.0 missed dawns (worst case of every S0 8-48 and every depth). A 6-cycle match has at most
+  5 to miss. A lower floor breaks this, so **0.5 is the floor**.
+- Their work is worth far more: one worker-day (275 s) is ~184 water, ~142 wood or ~97 stone. The 5 water at the floor is
+  under 10 s of one worker. A dead soldier also loses the weapon, and a fed vampire gains 60 blood + 1 XP.
+
+**4. Bot villages** (`bot_village()` only; adds to SD-R6). No bot buys today, so every kill a vampire player makes is final.
+Unlimited buying at half price (3 a day at 1v1) would outrun a good vampire (1.5 feeds a night, N6), and that player
+could never win. So a bot village:
+- buys only while n < S0, never above starting size;
+- buys at most **V x 1 (Easy, Normal) or V x 2 (Hard) settlers in the whole match**, V = vampire seats (1v1: 1 / 1 / 2,
+  6v6: 6 / 6 / 12). At 1.5 feeds a night this adds 0.7 of a night to a match on Easy and Normal, 1.3 on Hard;
+- pays only if food and water both still cover `upkeep_need(living humans, heroes included)` afterwards.
+Human players have no such limit: they can buy up to the cap, as today.
+
+**5. What the player sees.** The Settler tile shows the live price. While it is below the base price, its tooltip reads "A new
+worker arrives at the next dawn. Cheaper while the village is below its starting size." No message, marker or
+struck-out price.
+
+**6. First 10 minutes and siege: unchanged.** The price at S0 is today's, bots buy nothing at S0, and the first
+bought-back settler can arrive at dawn 2 (540 s) at the earliest. The night grid's "replaces ~1.6 a day" is the S0 row.
+
+**Done means (step 2; checked with formulas, no simulation)**
+1. `settler_price` returns table 1 exactly, 20 + 10 at n >= S0 and at S0 = 0, and never under 10 + 5; it never falls as
+   n rises (S0 8-48, every n).
+2. `test_fang_balance.py` prints table 2 (within 0.01). `settlers_a_day` says it uses the full price; the matrix keeps
+   3.03 and adds the after-5-kills check (>= 1.2).
+3. Anti-farm test, S0 8-48, every n: total food to reach S0 strictly falls as n rises, and total / (2 x missing
+   villagers) >= 6.0.
+4. Two buys in one tick at 1v1, n = 6: 15 + 8, then 18 + 9; the second is refused if the stock no longer covers it.
+5. Bots, 1v1 at n = 7: stock = upkeep + price buys one, one less of either good buys none; n = S0 with a full stock buys
+   none; a used-up match limit buys none (Easy, Normal, Hard); a bot beside a human never buys.
+6. N3 / N4 constants, cap and arrival unchanged; the leak test passes (SD-R5).
+7. Tile and tooltip follow item 5 (vitest: at S0, below S0, and with an old 9-entry view).
+
 ### Steps (SD)
-SD1. **Numbers** (game-designer; math only): discount curve and floor; settlers a day at full vs half strength (1v1,
+SD1. **Numbers** (done 2026-12-25, section above; game-designer; math only): discount curve and floor; settlers a day at full vs half strength (1v1,
      3v3, 6v6); check it cannot be farmed (letting villagers die to buy cheap ones never beats keeping them: a lost
      villager's labour + skill > the saving); first-10-minutes and siege briefs unchanged.
 SD2. **Server** (game-dev; arcade-backend `fang_village`): discounted settler price in the `settler` act and in the
