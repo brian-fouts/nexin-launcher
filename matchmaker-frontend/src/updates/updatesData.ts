@@ -21,6 +21,7 @@ export const UPDATES: Record<string, Updates> = {
       'Terrain: Fang woods, day to night',
     ],
     new: [
+      { date: '2026-12-25', items: ['Old death sound gone from every game'] },
       { date: '2026-12-20', items: ['See the feedback queue; forms tidied up', 'Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: review first; Approve button', 'About page: our story, Discord, Facebook'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
@@ -66,9 +67,9 @@ export const UPDATES: Record<string, Updates> = {
       'Known issue: played card slides under others',
       'Known issue: phone hint text cut off',
       'Known issue: deal starts face-up on deck',
-      'Een! called out in Dutch',
     ],
     new: [
+      { date: '2026-12-25', items: ['Een! called out in Dutch'] },
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
       { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
     ],
@@ -228,7 +229,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: ['Softer maze edges', 'Hear only what is near you', 'Death sound gone everywhere'],
+    next: ['Softer maze edges', 'Hear only what is near you'],
     new: [
       { date: '2026-12-20', items: ['Fuller checkpoint, revive and treasure sounds', 'Archers stand still between shots', 'Arrows thud into the ground'] },
       { date: '2026-12-19', items: ['Deeper teleport sound'] },
