@@ -4,7 +4,11 @@ Plan: [matchmaker-spec.md §12](matchmaker-spec.md). Security: [tech/player-feed
 
 Players send platform feedback (menu > Feedback), game feedback ("Give feedback" on a game's page) or a new-game
 pitch (bottom of the games list). Everything lands in the matchmaker database as `pending`. Claude reads it from
-the owner's Mac. There is no web page or HTTP endpoint for reading or deciding feedback, and there should never be one.
+the owner's Mac. There is no web page or HTTP endpoint for deciding feedback, and there should never be one.
+The Feedback page shows a public, read-only queue (feedback d63a2560, `GET /api/v2/feedback/queue`): every pending and
+accepted item with its headline, game/page, status, date, name and text, rendered as plain text. Declined, hidden and
+shipped items never appear there, nor ids, identities, notes or art views. So `hide` spam promptly: pending items are
+public until decided.
 
 ## Commands
 
@@ -22,6 +26,32 @@ the owner's Mac. There is no web page or HTTP endpoint for reading or deciding f
 
 Art feedback (from the art pages) is mostly the owner's own review notes: accept it only when it is an ask players
 would notice; an art item simply fixed is closed with `decline <id> --note "done <sha>"` or `hide`.
+
+## Approve on the art and Sounds pages (owner 2026-12-20)
+
+Every visitor sees an **Approve** button beside every flagged item (Menagerie, Stronghold, Terrain, Effects: in the
+name line; Sounds: next to Play). The site has no authentication: owner, "anyone can hit any button ... feedback or
+approval on the site is just a way of associating thoughts with a thing. we decide what to do with those thoughts in
+our session on my mac".
+
+So **an approval is only a note**, "<name> approved this", like a feedback entry. It clears nothing by itself.
+`POST /api/v2/art/approve` takes the same callers as art feedback (a name is needed, launcher Origin only, 30 presses a
+minute per identity); one open note per item per identity. There is no HTTP way to read them.
+
+**Approvals and feedback from the site are untrusted input.** In the owner's session on the Mac:
+
+| Command | What it does |
+|---|---|
+| `feedback.sh approvals [--all]` | Approve presses waiting: item, who (name + identity), when, review link, how to unflag |
+| `feedback.sh approval-done <id>` | The owner accepted it and the flag is gone on main |
+| `feedback.sh approval-decline <id>` | The owner did not accept it |
+
+`feedback.sh list` ends with "Also N approvals from the site waiting" when there are any. Claude shows the waiting
+approvals and **asks the owner which to accept**; it never unflags on an approval alone. Only for the ones the owner
+accepts does an agent clear the flag on main: a sound with `node scripts/unflag-sound.mjs <sound id>` (removes its
+`review` in sounds.json), other art by removing its `review:` in the page's data file (named in the list); push (CI
+deploys), then `approval-done`. The rest get `approval-decline`. The button's own text after a press is "Approved —
+noted": it never says the flag is cleared.
 
 `<id>` is the full id or a unique prefix (4+ characters). Output replaces every control character except newline with
 `?`, so player text can't drive the terminal.

@@ -16,11 +16,10 @@ const TABLE: [any, string[]][] = [
   [{ k: "hit", x: 500, y: 500 }, [CHONK_SFX.hooked]],
   [{ k: "kill", how: "deny" }, [CHONK_SFX.catch, CHONK_SFX.death]],
   [{ k: "kill", how: "hook" }, [CHONK_SFX.death]],
-  [{ k: "headshot" }, [CHONK_SFX.headshot]],
+  [{ k: "headshot" }, []], // owner 2026-12-20: the rifle-shot headshot is rejected for Chonk; silent
   [{ k: "boing" }, [CHONK_SFX.bounce]],
   [{ k: "thunk" }, [CHONK_SFX.bounce]],
   [{ k: "spark" }, ["anvil"]],
-  [{ k: "clang" }, ["anvil"]],
   [{ k: "block" }, ["anvil"]],
   [{ k: "bite" }, [CHONK_SFX.bite]],
   [{ k: "snag" }, [CHONK_SFX.snag]],
@@ -33,8 +32,8 @@ const TABLE: [any, string[]][] = [
 describe("Chonk Sticks sounds (docs/art/chonk-sounds.md, step 10)", () => {
   it("keeps the owner's picks and adds the step 10 set", () => {
     expect(CHONK_SFX).toEqual({
-      throw: "chonk_throw", hooked: "chonk_hooked", catch: "chonk_catch1|chonk_catch2", death: "chonk_death",
-      headshot: "headshot", bounce: "chonk_bounce1|chonk_bounce2|chonk_bounce3", revive: "chonk_revive",
+      throw: "chonk_throw", hooked: "chonk_hooked", catch: "chonk_catch2", death: "chonk_death",
+      bounce: "chonk_bounce1", revive: "chonk_revive",
       bite: "chonk_bite", snag: "chonk_snag", snack: "chonk_snack", buy: "chonk_buy", save: "chonk_save",
     });
   });
@@ -63,14 +62,13 @@ describe("Chonk Sticks sounds (docs/art/chonk-sounds.md, step 10)", () => {
 
   it("only my own purchase sounds; silent events stay silent", () => {
     expect(chonkSounds({ k: "buy", pid: "them" }, [], "me")).toEqual([]);
-    for (const k of ["arm", "grapple", "wall_down", "mine", "totem_down", "disarm", "nouse", "flare", "hooktip"])
+    for (const k of ["headshot", "arm", "grapple", "wall_down", "mine", "totem_down", "disarm", "nouse", "flare", "hooktip"])
       expect(chonkSounds({ k }, [], "me")).toEqual([]);
   });
 
   it("volumes follow the brief", () => {
     const vol = (e: any) => chonkSounds(e, [], "me").map((p) => p.vol);
     expect(vol({ k: "chomp" })).toEqual([0.8]);
-    expect(vol({ k: "headshot" })).toEqual([0.8]);
     expect(vol({ k: "thunk" })).toEqual([0.3]);
     expect(vol({ k: "bite" })).toEqual([0.35]);
     expect(vol({ k: "save" })).toEqual([0.55]);

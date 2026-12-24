@@ -5,7 +5,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; FE="$(cd "$HERE/../.." && pwd)"; ROOT="$(cd "$FE/.." && pwd)"
 DEST="$(mkdir -p "$1" && cd "$1" && pwd)"; shift
-SCENS=("$@"); [[ ${#SCENS[@]} -gt 0 ]] || SCENS=(wall cut down left)
+SCENS=("$@"); [[ ${#SCENS[@]} -gt 0 ]] || SCENS=(wall cut down left pair pair2x bleed)
 PAGE="$(mktemp -d "${TMPDIR:-/tmp}/chain-review-page.XXXXXX")"
 trap 'rm -rf "$PAGE"' EXIT
 "$ROOT/scripts/queue.sh" run --name "chonk chain review bundle" -- docker run --rm -v "$FE:/app" -v nexin-nm-arcade-frontend:/app/node_modules \

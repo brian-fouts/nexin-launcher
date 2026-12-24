@@ -127,3 +127,22 @@ describe("interpolation", () => {
     expect(r.blend(b, c, 0.5, 2, 3)).toEqual([[1, "k", 15, 15]]); // a new snapshot pair
   });
 });
+
+describe("blendById nums (Chonk e35ee13e step 5: the HP bar drains smoothly)", () => {
+  it("blends hp with the x/y factor, keeps the new value when one side lacks it, never past either snapshot", () => {
+    const a = [{ id: "v", x: 0, y: 0, hp: 50 }, { id: "w", x: 0, y: 0 }];
+    const b = [{ id: "v", x: 10, y: 0, hp: 40 }, { id: "w", x: 0, y: 0, hp: 90 }];
+    for (const f of [0, 0.25, 0.5, 1]) {
+      const [v, w] = blendById(a, b, f, (e) => e.id, undefined, undefined, ["hp"]);
+      expect(v.hp).toBeCloseTo(50 - 10 * f, 9);
+      expect(v.x).toBeCloseTo(10 * f, 9);
+      expect(w.hp).toBe(90);
+      expect(v.hp).toBeGreaterThanOrEqual(40);
+      expect(v.hp).toBeLessThanOrEqual(50);
+    }
+    // the drag ends: two equal snapshots, the bar stands still
+    const still = [{ id: "v", x: 10, y: 0, hp: 40 }];
+    expect(blendById(still, still, 0.6, (e) => e.id, undefined, undefined, ["hp"])[0].hp).toBe(40);
+    expect(blendById(a, b, 0.5, (e) => e.id)[0].hp).toBe(40); // (without nums: hp is the new snapshot's, as before)
+  });
+});

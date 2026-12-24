@@ -15,6 +15,15 @@ export function teamKillLine(e: { tk?: number; by: string; v: string; how?: stri
   return e.how === "deny" ? `${e.by} denied ${e.v}` : `${e.by} team-killed ${e.v}`;
 }
 
+/** Feedback c895240d: a deny (a Backhook deny, or a teammate's hook on a chonk an enemy drags) says "Denied!" in the
+ *  HUD's top message line for everyone (never over the play view); null for any other kill. */
+export function denyMessage(e: { k?: string; tk?: number; how?: string; by?: string; v?: string }): string | null {
+  return e.k === "kill" && e.tk && e.how === "deny" ? `Denied! ${e.by} denied ${e.v}` : null;
+}
+
+/** The "Denied!" message colour (the HUD message line). */
+export const DENY_COLOR = "#ff8787";
+
 /** Step 13: the denied player's death tip (the server's `tip`), for the HUD log; null for anyone else or any other kill. */
 export function denyTipLine(e: { tk?: number; how?: string; vid?: string; tip?: string }, myId: string | undefined): string | null {
   return e.tk && e.how === "deny" && e.tip && myId != null && e.vid === myId ? e.tip : null;

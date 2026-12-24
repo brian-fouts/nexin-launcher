@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FLIGHT_CAP, SHOOT } from "./arrowFlightLogic";
 import { FLIGHT_STATE, MarkPool, KIND } from "./groundMarksLogic";
 import { drawFires, drawMarks, drawTells } from "./groundMarksArt";
-import { shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
+import { boomSfx, SHROOM_CLIPS, shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
 
 /** A 2D context that records every call by name (and setLineDash's argument). */
 function recorder() {
@@ -172,5 +172,15 @@ describe("real arrows (step 8: f541174a 'Archer shoots real arrows, not lasers',
     expect(idle.fight).toBe(false); expect(idle.clip).toBeUndefined();
     const untimed = shroomCast({ lvl: { i: 0 }, pl: [], en: [{ ...e, fz: 0.9, ac: undefined }] })[0];
     expect(untimed.fight).toBe(true); expect(untimed.clip).toBeUndefined(); // as before: shooting over the end of the fuse
+  });
+});
+
+describe("Shroom World blast sounds (owner feedback 7d016fc3)", () => {
+  it("an archer's volley is arrows into the earth, never an explosion; the dragon's fire still booms", () => {
+    expect(boomSfx("archer")[0]).toBe("ff_arrow_ground");
+    expect(boomSfx(undefined)[0]).toBe("ff_arrow_ground");
+    expect(boomSfx("archer")[0]).not.toMatch(/boom/);
+    expect(boomSfx("fire-dragon")[0]).toBe("boom1|boom2|boom3");
+    expect(SHROOM_CLIPS).toContain("ff_arrow_ground");
   });
 });

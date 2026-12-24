@@ -258,10 +258,10 @@ export function fxText(f: any, v: EenView, meId: string): string | null {
 }
 
 /** The recorded sound for an event (docs/art/een.md "Sounds"): [clip, volume] or null. */
-export function fxSound(f: any, meId: string, flip: boolean): [string, number] | null {
+export function fxSound(f: any, meId: string): [string, number] | null {
   switch (f?.k) {
     case "deal": case "shuffle": return ["een_shuffle", 0.5];
-    case "drew": return [flip ? "een_deal1" : "een_deal2", 0.45];
+    case "drew": return ["een_deal1", 0.45]; // one take (owner OK 2026-12-20)
     case "play": return ["een_play", 0.55];
     case "turn": return f.who === meId ? ["een_turn", 0.5] : null;
     case "een": return ["een_call", 0.7];
@@ -270,7 +270,7 @@ export function fxSound(f: any, meId: string, flip: boolean): [string, number] |
     default: return null;
   }
 }
-export const EEN_CLIPS = ["een_shuffle", "een_deal1", "een_deal2", "een_play", "een_turn", "een_call", "een_catch"];
+export const EEN_CLIPS = ["een_shuffle", "een_deal1", "een_play", "een_turn", "een_call", "een_catch"];
 
 // ------------------------------------------------------------------------------------------------ tweens
 export interface Pose { x: number; y: number; rot: number; h: number; dim: number }

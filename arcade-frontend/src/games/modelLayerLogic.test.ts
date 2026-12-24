@@ -127,8 +127,10 @@ describe("CastFrame: heroes idle when standing", () => {
   it("every Shroom hero idles; monsters keep their gait", () => {
     for (const h of HEROES) expect(SHROOM_IDLE[h]).toBe(SHROOM_WALK);
     expect(SHROOM_IDLE.mutant).toBeUndefined();
+    expect(SHROOM_IDLE.archer).toBe(SHROOM_WALK); // owner feedback 05184106: she idles at her post, never walks on the spot
     const cast = new CastFrame(SHROOM_ROSTER, SHROOM_IDLE);
     expect(run(cast, { x: 0 }, 0, 3, "mutant").every((s) => !s)).toBe(true);
+    expect(run(new CastFrame(SHROOM_ROSTER, SHROOM_IDLE), { x: 0 }, 0, 3, "archer").every(Boolean)).toBe(true);
   });
 
   it("standing: idle; walking: run; stopping: idle on the stop frame itself (no treading in place)", () => {

@@ -42,7 +42,6 @@ suggested `play` volume; the game-dev may move it ±3 dB at the owner's listen.
 | `boing` | hook bounces off a Wall, a rock or an edge | the kept wall clang | keep `chonk_bounce1-3` | 0.45 |
 | `thunk` | hook hits a wall with no bounces left and comes home | the same wall clang, quieter (it is a wall hit too) | keep `chonk_bounce1-3` (drops `thud2`) | 0.3 |
 | `spark` | hook bounces off the fountain | anvil | keep `anvil` | 0.55 |
-| `clang` | hook meets an enemy hook | anvil | keep `anvil` | 0.7 |
 | `block` | hook bounces off a spawn shield | anvil | keep `anvil` | 0.4 |
 | `bite` | grapple bites the fountain rim | an iron grappling claw biting into stone: heavy scrape-thud, grit and a few stone chips falling, low | new `chonk_bite` (drops `thud2`) | 0.35 |
 | `snag` | hook catches a snack or a mine | iron hook thudding into a heavy sack or wooden crate, a short chain jerk after | new `chonk_snag` (drops `ratchet`) | 0.45 |

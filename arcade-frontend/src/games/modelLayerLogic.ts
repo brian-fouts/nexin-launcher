@@ -120,7 +120,8 @@ export function faceFrom(prev: { x: number; y: number; heading: number } | undef
 export const HEROES = ["swordsman", "knight", "pirate", "ganfaul"];
 /** Shroom World's walking speed (arcade-backend sugar.py: WALK / 2), world units/s: the heroes idle below 5% of it. */
 export const SHROOM_WALK = 75;
-export const SHROOM_IDLE: Record<string, number> = Object.fromEntries(HEROES.map((h) => [h, SHROOM_WALK]));
+// the archer stands at her post: idle between shots, never her walk on the spot (owner feedback 05184106)
+export const SHROOM_IDLE: Record<string, number> = { ...Object.fromEntries(HEROES.map((h) => [h, SHROOM_WALK])), archer: SHROOM_WALK };
 export const SHROOM_ROSTER: Record<string, RosterEntry> = {
   swordsman: { model: "swordsman", name: "Paladin", gait: "run", height: 46, attack: "slash" },
   knight: { model: "knight", name: "Knight", gait: "run", height: 47 },

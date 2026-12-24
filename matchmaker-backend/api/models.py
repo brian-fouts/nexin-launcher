@@ -320,3 +320,32 @@ class Feedback(models.Model):
 
     def __str__(self):
         return f"{self.kind} feedback from {self.name}"
+
+
+class ArtApproval(models.Model):
+    """Someone pressed Approve on a flagged art item or sound: just a note, "<name> approved this", like a feedback
+    entry (owner 2026-12-20: "feedback or approval on the site is just a way of associating thoughts with a thing").
+    Anyone with a name can press it, so it is untrusted and clears nothing by itself. In the owner's session on the
+    Mac, `feedback approvals` lists them; the owner picks which to accept, an agent removes the flag on main and runs
+    `feedback approval-done`; the rest get `feedback approval-decline`. At most one open per item per identity."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    art_page = models.CharField(max_length=10)
+    art_item = models.CharField(max_length=FEEDBACK_ART_ITEM_MAX)
+    identity_id = models.CharField(max_length=64)
+    name = models.CharField(max_length=FEEDBACK_NAME_MAX)
+    created_at = models.DateTimeField(auto_now_add=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    declined_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "api_art_approval"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(art_page__in=FEEDBACK_ART_PAGES), name="api_art_approval_page_valid"),
+            models.UniqueConstraint(fields=["art_page", "art_item", "identity_id"],
+                                    condition=models.Q(applied_at__isnull=True, declined_at__isnull=True),
+                                    name="api_art_approval_one_open_per_identity"),
+        ]
+
+    def __str__(self):
+        return f"approve {self.art_page}/{self.art_item}"

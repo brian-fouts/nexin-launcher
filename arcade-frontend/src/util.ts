@@ -112,14 +112,22 @@ export class Snapshots<T> {
 }
 
 /** Blend objects with an id: positions from a toward b; things only in b appear as-is. */
+const NO_KEYS: readonly string[] = [];
+
+/** `nums`: more numeric fields blended with the same factor as x/y, in the same copy (Chonk e35ee13e step 5: `hp`, so
+ *  a bar drains smoothly between 15 Hz views; a field missing on either side keeps the new value). */
 export function blendById<E extends { x: number; y: number }>(a: E[], b: E[], f: number, id: (e: E) => string | number,
-  angle?: (e: E) => number, setAngle?: (e: E, v: number) => void): E[] {
+  angle?: (e: E) => number, setAngle?: (e: E, v: number) => void, nums: readonly string[] = NO_KEYS): E[] {
   const prev = new Map(a.map((e) => [id(e), e]));
   return b.map((e) => {
     const p = prev.get(id(e));
     if (!p) return e;
     const out = { ...e, x: lerp(p.x, e.x, f), y: lerp(p.y, e.y, f) };
     if (angle && setAngle) setAngle(out, lerpAngle(angle(p), angle(e), f));
+    for (let i = 0; i < nums.length; i++) {
+      const k = nums[i], pv = (p as any)[k], ev = (e as any)[k];
+      if (typeof pv === "number" && typeof ev === "number") (out as any)[k] = lerp(pv, ev, f);
+    }
     return out;
   });
 }

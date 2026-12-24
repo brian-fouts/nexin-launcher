@@ -8,7 +8,7 @@ import fixture from "./shroomFrame.fixture.json"; // one L1 view from the real s
 // These tests count draw calls, not time; each re-imports escape.ts (vi.resetModules), which takes seconds when the
 // shared Mac is busy with other Docker jobs: allow 30 s instead of vitest's 5 s so load can't fail them.
 vi.setConfig({ testTimeout: 30_000 });
-vi.mock("../audio", () => ({ play: () => {} }));
+vi.mock("../audio", () => ({ play: () => {}, loadClips: () => Promise.resolve() }));
 /** Shroom World's cast (step 1b): a loaded ModelLayer whose render returns a stand-in WebGL canvas. */
 const gl = vi.hoisted(() => ({ canvas: null as any, rect: null as number[] | null, size: [0, 0], ready: false }));
 vi.mock("./modelLayer", () => ({ ModelLayer: class {

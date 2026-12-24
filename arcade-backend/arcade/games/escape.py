@@ -725,7 +725,7 @@ class EscapeGame(BaseGame):
             e["x"], e["y"] = (e["c"][0] + .5) * T, (e["c"][1] + .5) * T
             e["pts"] = [(e["x"], e["y"])]
             if e["live"] and not was:
-                self.emit("boom", x=r1(e["x"]), y=r1(e["y"]), r=r1(e.get("radius", 1.2) * T))
+                self.emit("boom", x=r1(e["x"]), y=r1(e["y"]), r=r1(e.get("radius", 1.2) * T), by=e.get("by", "archer"))
 
     def _post_for(self, c):
         """Where a shooter stands for a target tile: the nearest wall/void tile 2-4 tiles away (off the path), world units."""

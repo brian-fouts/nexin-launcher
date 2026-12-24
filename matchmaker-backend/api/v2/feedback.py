@@ -2,14 +2,15 @@
 
 POST /api/v2/feedback: platform feedback, game feedback or a new-game pitch from a named player (alias or Discord).
 GET /api/v2/updates: accepted and shipped items with their credit, merged into the launcher's What's next / What's new.
-There is no HTTP way to read or decide feedback: that is `manage.py feedback` from the owner's Mac (F11).
+GET /api/v2/feedback/queue: the public, read-only list of feedback not yet done (pending and accepted, feedback
+d63a2560): exact keys, no ids, identities, notes or art views.
+There is no HTTP way to decide feedback: that is `manage.py feedback` from the owner's Mac (F11).
 """
 import datetime
 import logging
 import re
 import time
 
-from django.conf import settings
 from django.core.validators import ProhibitNullCharactersValidator
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -22,9 +23,11 @@ from rest_framework.response import Response
 from ..models import (FEEDBACK_ART_PAGES, FEEDBACK_ART_VIEW_MAX, FEEDBACK_BODY_MAX, FEEDBACK_GAME_NAME_MAX,
                       FEEDBACK_KINDS, FEEDBACK_NAME_MAX, FEEDBACK_TITLE_MAX, Feedback)
 from . import identity as ident
+from .guards import foreign_origin, json_body, too_big
 from .registry import REGISTRY
-from .throttles import (FeedbackArtIdentityThrottle, FeedbackIdentityThrottle, FeedbackIPThrottle, UpdatesThrottle,
-                        count_success)
+from .text import clean_text  # noqa: F401 (also imported from here by approvals and tests)
+from .throttles import (FeedbackArtIdentityThrottle, FeedbackIdentityThrottle, FeedbackIPThrottle,
+                        FeedbackQueueThrottle, UpdatesThrottle, count_success)
 
 # The IP bucket is shared by every kind and checked before the view runs; the identity bucket depends on the kind, so
 # the view checks it after validation (§12b AF1): art and the other kinds never share one.
@@ -41,18 +44,6 @@ UPDATES_DAYS = 365
 UPDATES_MAX = 200
 UPDATE_KEYS = ("target", "headline", "name", "status", "shipped_on")
 PLATFORM = "Nexin"  # the What's new list for the launcher itself; pitches go there too
-
-# Everything a player can't mean in plain text: C0 controls but newline, DEL, C1 controls, and the bidi embeddings,
-# overrides and isolates that make text display in a different order than it is stored (F5).
-_UNSAFE = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f؜‎‏‪-‮⁦-⁩]")
-
-
-def clean_text(value, *, multiline: bool) -> str:
-    text = str(value).replace("\r\n", "\n").replace("\r", "\n")
-    if not multiline:
-        text = text.replace("\n", " ")
-    return _UNSAFE.sub("", text).strip()
-
 
 # §12b AF3: shape only (the server doesn't know the art lists). fullmatch, so a trailing newline never passes.
 ART_ITEM = re.compile(r"[a-z0-9][a-z0-9._:-]{0,63}")
@@ -173,16 +164,11 @@ def _first_error(errors) -> str:
 @permission_classes([AllowAny])
 @throttle_classes(FEEDBACK_THROTTLES)
 def feedback(request):
-    try:
-        length = int(request.META.get("CONTENT_LENGTH") or 0)
-    except ValueError:
-        length = 0
-    if length > MAX_REQUEST_BYTES or len(request._request.body) > MAX_REQUEST_BYTES:
+    if too_big(request, MAX_REQUEST_BYTES):
         return _err("That's too long.", 413)
-    if request.META.get("CONTENT_TYPE", "").split(";")[0].strip().lower() != "application/json":
+    if not json_body(request):
         return _err("Send the feedback as JSON.", 415)
-    origin = request.META.get("HTTP_ORIGIN")
-    if origin is not None and origin not in settings.NEXIN_WRITE_ORIGINS:
+    if foreign_origin(request):
         return _err("Feedback can only be sent from the launcher.", 403)
     who = ident.from_request(request)
     if not who or who.get("kind") not in ("alias", "discord"):
@@ -233,5 +219,59 @@ def updates(request):
             .exclude(headline="").order_by("-decided_at").values(*UPDATE_KEYS)[:UPDATES_MAX])
     items = [{**r, "shipped_on": r["shipped_on"].isoformat() if r["shipped_on"] else None} for r in rows]
     resp = Response(items)
+    resp["Cache-Control"] = "public, max-age=30"
+    return resp
+
+
+QUEUE_STATUSES = ("pending", "accepted")  # waiting for review, planned; never declined, hidden or shipped
+QUEUE_KEYS = ("kind", "status", "target", "game_name", "title", "art_page", "art_item", "headline", "name", "body",
+              "created_at")
+QUEUE_LIMIT = 20
+QUEUE_LIMIT_MAX = 50
+QUEUE_OFFSET_MAX = PENDING_TOTAL + 1000  # pending is capped at 1000; accepted stays small
+
+
+def _bounded_int(raw, default, lo, hi):
+    if raw is None or raw == "":
+        return default
+    if not re.fullmatch(r"\d{1,6}", str(raw)):
+        raise ValueError
+    v = int(raw)
+    if not lo <= v <= hi:
+        raise ValueError
+    return v
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+@throttle_classes([FeedbackQueueThrottle])
+def queue(request):
+    """Feedback not yet done, newest first: what's waiting and what's planned (owner, feedback d63a2560).
+
+    Player text is returned as stored (already cleaned of controls and bidi overrides on the way in); the launcher
+    renders every field as plain text. Exact keys only (QUEUE_KEYS): no id, identity, note or art view."""
+    try:
+        limit = _bounded_int(request.query_params.get("limit"), QUEUE_LIMIT, 1, QUEUE_LIMIT_MAX)
+        offset = _bounded_int(request.query_params.get("offset"), 0, 0, QUEUE_OFFSET_MAX)
+    except ValueError:
+        return _err(f"limit is 1 to {QUEUE_LIMIT_MAX} and offset 0 to {QUEUE_OFFSET_MAX}.", 400)
+    qs = Feedback.objects.filter(status__in=QUEUE_STATUSES)
+    total = qs.count()
+    rows = qs.order_by("-created_at", "-id").values(*QUEUE_KEYS)[offset:offset + limit]
+    items = []
+    for r in rows:
+        art = r["kind"] == "art"
+        items.append({
+            **r,
+            # the credit name as stored at submit time; text fields re-cleaned in case of rows older than the rules
+            "name": clean_text(r["name"], multiline=False) or "Player",
+            "body": clean_text(r["body"], multiline=True),
+            "title": clean_text(r["title"], multiline=False),
+            "headline": clean_text(r["headline"], multiline=False) if r["status"] == "accepted" else "",
+            "art_page": r["art_page"] if art else "",
+            "art_item": r["art_item"] if art and valid_art_item(r["art_item"]) else "",
+            "created_at": r["created_at"].date().isoformat(),
+        })
+    resp = Response({"total": total, "offset": offset, "limit": limit, "items": items})
     resp["Cache-Control"] = "public, max-age=30"
     return resp

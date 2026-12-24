@@ -210,6 +210,11 @@ def test_server_and_client_smooth_the_same_points():
 
 
 # ---------------------------------------------------------------- the server runs on the arcs
+def arc_sag():
+    """How far a SMOOTH_R arc sags off its SMOOTH_STEP chord: the most a tip on the arc is off the drawn chords."""
+    return ch.SMOOTH_R * (1 - math.cos(ch.SMOOTH_STEP / 2))
+
+
 def drawn(g, h, o):
     return ch.smooth_chain([(o.x, o.y)] + g.chain_pts(h) + [(h["x"], h["y"])], hand=g._hand(h, o))
 
@@ -248,7 +253,7 @@ def test_the_returning_tip_runs_along_the_drawn_arcs():
             arcs += "arc" in h
     assert h not in g.hooks, "home"
     print(f"returning tip off the drawn chain at most {worst:.3f} u; {arcs} ticks on an arc")
-    assert worst < 1.0 and arcs >= 3
+    assert worst < arc_sag() + 0.05 and arcs >= 3  # (an arc piece's sag: 1.54 u at SMOOTH_R 180)
 
 
 def test_on_an_arc_the_view_sends_the_corner_of_the_arc_left():
@@ -612,7 +617,7 @@ def test_walked_back_beside_its_line_the_chain_leaves_the_hand_on_a_wide_arc():
             assert max(seg_gap(p, prev) for p in Q[:8]) < 6, l
         prev = Q
     bounce = ch.smooth_chain([(270, 328), (270, 420), (620, 0), (745, 150)])
-    assert min(radii(bounce)) < 40  # (a bounce there: SMOOTH_GAP keeps its U near the corner)
+    assert min(radii(bounce)) < ch.SMOOTH_GAP * 2 / 3  # (a bounce there: SMOOTH_GAP keeps its U near the corner)
 
 
 def test_the_view_flags_a_hand_point_and_the_server_draws_it_so():

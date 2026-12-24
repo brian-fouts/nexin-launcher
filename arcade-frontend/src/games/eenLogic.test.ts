@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CARD_H, CARD_W, INDEX_STRIP } from "./eenAtlas";
 import {
   fitPlacardLine, placardLines, PLACARD_NAME_SIZES,
-  RenderGate, TWEEN_MS, Tweens, cardName, drawOrder, linearDim, clickInput, corners, fxSound, fxText, hudModel, keyInput, sceneLayout,
+  EEN_CLIPS, RenderGate, TWEEN_MS, Tweens, cardName, drawOrder, linearDim, clickInput, corners, fxSound, fxText, hudModel, keyInput, sceneLayout,
   secondsLeft, sortHand, viewKey, type EenView,
 } from "./eenLogic";
 import { benchSteps } from "./eenBench";
@@ -193,11 +193,13 @@ describe("HUD text", () => {
   });
 
   it("sounds are the recorded clips from the brief (your-turn tap only on your turn)", () => {
-    expect(fxSound({ k: "play" }, "p1", false)?.[0]).toBe("een_play");
-    expect(fxSound({ k: "turn", who: "p2" }, "p1", false)).toBeNull();
-    expect(fxSound({ k: "turn", who: "p1" }, "p1", false)?.[0]).toBe("een_turn");
-    expect(fxSound({ k: "een" }, "p1", false)?.[0]).toBe("een_call");
-    expect(fxSound({ k: "caught" }, "p1", false)?.[0]).toBe("een_catch");
+    expect(fxSound({ k: "play" }, "p1")?.[0]).toBe("een_play");
+    expect(fxSound({ k: "drew" }, "p1")?.[0]).toBe("een_deal1"); // one take (owner 2026-12-20)
+    expect(EEN_CLIPS).not.toContain("een_deal2");
+    expect(fxSound({ k: "turn", who: "p2" }, "p1")).toBeNull();
+    expect(fxSound({ k: "turn", who: "p1" }, "p1")?.[0]).toBe("een_turn");
+    expect(fxSound({ k: "een" }, "p1")?.[0]).toBe("een_call");
+    expect(fxSound({ k: "caught" }, "p1")?.[0]).toBe("een_catch");
   });
 });
 

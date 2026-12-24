@@ -1,7 +1,7 @@
 from django.urls import path
 
 from ..app_auth_views import app_token
-from . import feedback, lobby, views
+from . import approvals, feedback, lobby, views
 
 urlpatterns = [
     # game servers (app-authenticated)
@@ -30,5 +30,7 @@ urlpatterns = [
     path("lobbies/<str:lobby_id>/bots", lobby.lobby_bots),
     path("lobbies/<str:lobby_id>/start", lobby.lobby_start),
     path("feedback", feedback.feedback),
+    path("feedback/queue", feedback.queue),
     path("updates", feedback.updates),
+    path("art/approve", approvals.approve),
 ]

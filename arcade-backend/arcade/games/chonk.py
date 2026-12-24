@@ -1,6 +1,6 @@
 """Chonk Sticks: team hook-shot arena (docs/arcade/chonk-sticks.md).
 Two teams of chonks on either bank of a river. Throw your hook-on-a-stick (click) to drag an enemy over to your
-side and chomp them. Every kill makes you chonkier: bigger, longer hook, but slower. Hook a teammate to rescue them, hook the river snacks for power-ups, and hooks that collide clang."""
+side and chomp them. Every kill makes you chonkier: bigger, longer hook, but slower. Hook a teammate to rescue them, hook the river snacks for power-ups. Hooks pass through each other: only walls stop a hook."""
 import json
 import math
 import zlib
@@ -22,7 +22,8 @@ BOT_MEMORY = 3.0  # s a bot remembers an enemy it lost sight of (owner 2026-12-1
 BOT_BLIND_HOOK = 0.015  # chance a tick a bot hooks at a remembered (unseen) enemy
 BOT_SCOUT_HOOK = 0.01  # chance a tick a bot with no enemy seen or remembered throws a hook into the fog to scout (step 4)
 # step 7 headshot brief (D4): chance a tick an off-cooldown bot throws at a dragged enemy in sight and range (headshot)
-# or at a dragged ally whose dragger is an enemy (save). Formula in test_chonk_headshot.py: bot headshot share ~12%.
+# (feedback c895240d: never at a dragged ally: a second hook on an ally an enemy drags denies them). BOT_SAVE: the
+# rescue hook at a teammate stuck in the water (_bot_rescue). Formula in test_chonk_headshot.py: bot headshot share ~12%.
 # Headshot tuning (revised for hook speed 1230): brief 0.02 / 0.03 (~13 usable ticks per drag). The one 60 bot-minute
 # calibration pass measured 17.3% headshots (band 8-15%) and 4.2% saves (in band), so BOT_HEADSHOT was scaled once by
 # 11 / 17.3 and rounded; then stop (docs/arcade/chonk-sticks.md "Headshot tuning build").
@@ -60,7 +61,11 @@ HOOK_SPEEDS = [HOOK_SPEED_BASE * HOOK_SPEED_GROWTH ** lv for lv in range(21)]
 # the Flare throws that far; it was the base hook range before the curve brief and stays the map's geometry.
 FIGHT_RANGE = RIVER_W + BANK // 2
 # HOOK_R 13 -> 18 (3b): a slow hook is easier to dodge; the bigger hook pays some of that back
-HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = HOOK_SPEED_BASE, HOOK_LENGTH[0], 18, 2.6
+HOOK_SPEED, HOOK_RANGE, HOOK_R = HOOK_SPEED_BASE, HOOK_LENGTH[0], 18
+# feedback e35ee13e step 2 brief (owner: "the hook cooldown BEGINS after the hook returns"): nothing counts down while
+# the hook is in play; when it is home the countdown is cooldown_after(seconds it was out): at least HOOK_CD, at most
+# HOOK_CD_MAX, and throw to ready at least HOOK_CYCLE (keeps hook speed from being the only buy)
+HOOK_CD, HOOK_CYCLE, HOOK_CD_MAX = 1.0, 3.3, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 # Feedback dd3e3793 (fb 2026-12-19 b step 13): a Backhook catch of a teammate an enemy damaged in the last DENY_WINDOW s
 # who has no more HP than the Backhook's chomp would take is a deny (a team-kill: no gold, kill or level for anyone)
@@ -70,6 +75,14 @@ MAX_CHONK = 6
 RESPAWN, SHIELD = 3.0, 5.0
 BOT_SHIELD_IDLE = (1.0, 2.0)  # a freshly spawned bot stands this long (s) before moving or throwing (G4)
 BOT_REACT = 0.29  # s: bots dodge / drop the spawn idle when an enemy hook is this far out in flight time
+# feedback e35ee13e step 7 (CTO A1): a bot whose hook drags an enemy makes room for its allies' headshot: it walks to
+# its back strip and sideways out of every seen ally's line to the victim (BOT_ROOM_CLEAR off the line), goal
+# recomputed every BOT_ROOM_EVERY s (<= 5 Hz). A dragged bot whose hook is ready hooks its dragger back when it sees
+# it (owner: hooking back is the counter), BOT_HOOK_BACK a tick (a ~0.3 s reaction).
+BOT_ROOM_EVERY, BOT_ROOM_CLEAR, BOT_HOOK_BACK = 0.2, 30.0, 0.1
+# e35ee13e art review (step 1 pair look): a dragged thrower's hook whose chain lies within this of its dragger's chain
+# is drawn as the head only (one clean chain, never two out of step on the same line)
+ON_DRAGGER = 12.0
 SNACK_LANE = 0.16  # (old up/down drift lane; kept for the layout test's reach check)
 # D8 river snacks (feedback 213ba0d3, game-designer step-10 brief): spawn at the river's upstream map edge and float
 # with the drawn current (+y) at SNACK_SPEED, passing through everything (only hooks take them); past the far edge gone.
@@ -83,7 +96,7 @@ SNACK_FIRST = 30.0
 # Bots aim snack throws like a player (brief fb1219b step 11): the lead point's y gets a uniform +-BOT_SNACK_ERR offset,
 # drawn once per throw decision (never per tick), so with the 36 u catch radius a bot hits ~80 % of snack throws.
 BOT_SNACK_ERR = 45.0
-HOOK_TIP_TEXT = "Hooked? Your hook still works: throw it!"  # D2 [GD6]: the one-time HUD log line
+HOOK_TIP_TEXT = "Hooked? Hook them back: you'll both be pulled to the middle."  # D2 [GD6], e35ee13e: the one-time HUD log line
 SNACK_R = 18  # the snack's hook radius (hooked within SNACK_R + the hook's radius)
 
 
@@ -100,8 +113,8 @@ SHOP_MAX_LEVEL = 20  # per stat
 SHOP_STATS = ["hook_speed", "hitbox", "run_speed", "health", "damage", "armor", "hook_length"]
 START_GOLD = 300
 PASSIVE_GOLD = 1.0  # per second
-TEAM_SHARE = 100  # each member of the killing team
-BOUNTY_BASE, BOUNTY_PER_LEVEL = 20, 2  # killer: base + per level the victim bought
+TEAM_SHARE = 140  # each member of the killing team (e35ee13e brief: 100 -> 140, the longer cycle never starves gold)
+BOUNTY_BASE, BOUNTY_PER_LEVEL = 28, 3  # killer: base + per level the victim bought (e35ee13e: 20/2 -> 28/3)
 COMEBACK_STEP, COMEBACK_CAP = 0.15, 2.0  # trailing team's share x (1 + step x deficit), at most cap
 COMEBACK_FROM = 2  # ... when trailing by at least this many kills ("Trailing by 2+")
 # per bought level: hook speed and run speed are fractions of the base (run speed multiplies the chonk-level speed),
@@ -154,6 +167,9 @@ KILL_LIMIT_BASE, KILL_LIMIT_PER_SEAT = 10, 10  # owner 2026-12-13: default kill 
 BOT_ITEM_SHARE = 0.30
 # id -> kind, price, charges per buy, stack cap per slot, cooldown s, effect key, one-line text (<= 200 B, tech C36),
 # effect params. Placement ranges are from the user's centre; sides: "own" = own bank, "river", "enemy" = enemy bank.
+# e35ee13e step 5 (orchestrator override: parity by price only): the price in 400-700 closest to parity. No price
+# reaches the +0.05 rule in the runner style (+0.105 at 700), so 700 (tests/test_chonk_items.py)
+BLOODLETTER_PRICE = 700
 ITEMS = {
     "flare": {
         "name": "Flare", "kind": "consumable", "price": 50, "charges": 1, "cap": 3, "cd": 1.0, "effect": "flare",  # 3c: was 80
@@ -165,10 +181,10 @@ ITEMS = {
     "wall": {
         "name": "Wall", "kind": "consumable", "price": 85, "charges": 1, "cap": 1, "cd": 1.0, "effect": "wall",  # 3c: was 110
         "text": "Plant a palisade within 300: stops hooks and walkers. Gone after 10 enemy hook hits or 60 s. "
-                "Ready again 4:10 after placing.",
+                "Ready again 4:30 after placing.",
         # recast: a per-player cooldown from placement that survives death (review 1: strong but rare); the smallest
         # value in 150-300 s that puts the Wall and its pairs in the KD band (tests/test_chonk_items.py)
-        "params": {"recast": 250.0, "w": 24, "h": 120, "range": 300, "sides": ("own", "river"), "enemy_edge_gap": 20, "hits": 10,
+        "params": {"recast": 270.0, "w": 24, "h": 120, "range": 300, "sides": ("own", "river"), "enemy_edge_gap": 20, "hits": 10,
                    "secs": 60.0, "blocks_walk": True, "blocks_hooks": True, "blocks_sight": False,
                    "per_player": 1, "per_team": 3, "min_gap": 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8},
     },
@@ -195,13 +211,16 @@ ITEMS = {
         "params": {"adds": (0.3, 0.2, 0.1), "cap_x": 1.6, "max_bounces": 6, "falloff": 0.75},
     },
     "bloodletter": {
-        "name": "Bloodletter", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bloodletter",
-        "text": "An enemy you catch bleeds 1.5 HP per 100 of chain, up to 30, right away. Armor doesn't stop it.",
+        "name": "Bloodletter", "kind": "permanent", "price": BLOODLETTER_PRICE, "charges": 1, "cap": 1, "cd": 0.0,
+        "effect": "bloodletter",
+        "text": "An enemy on your hook bleeds 2.4 HP per 100 it's dragged, all the way in, with no cap. Armor doesn't stop it.",
         # balance brief 2026-12-17 (D5, d3ff0928): flat (no armor, no damage stat), never on a teammate's rescue; a
-        # bleed kill is the dragger's (K2 _credit, "bled out"). fb 2026-12-19 b step 12 (f086372b): all at the catch,
-        # from the chain left then (_catch), never per tick
+        # bleed kill is the dragger's (K2 _credit, "bled out")
         # step 17 decision (docs/arcade/chonk-sticks.md "Bloodletter decision"): 1.5 / 100 u, cap 30, 400 g (parity)
-        "params": {"per_100": 1.5, "cap": 30.0},
+        # feedback e35ee13e step 5 (brief docs/tech/chonk-fb-e35ee13e-economy.md + orchestrator override): it drains per
+        # tick while the enemy is on the hook, 2.4 HP per 100 u dragged (0.024 x drag speed x dt), no cap; the hook hit
+        # stays 35 (owner: "doesn't do nearly enough damage"); parity by price only (tests/test_chonk_items.py)
+        "params": {"per_100": 2.4},
     },
     "grapple": {
         "name": "Grappling hook", "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
@@ -210,7 +229,7 @@ ITEMS = {
                    "ends_shield": True},
     },
     "arm": {
-        "name": "Giant's Arm", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 25.0, "effect": "arm",
+        "name": "Giant's Arm", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 28.0, "effect": "arm",
         "text": "Grab a chonk within 100 and lob it onto a chonk within 650: 15 damage to each enemy (allies 0).",
         "params": {"grab": 100, "throw": 650, "flight": 0.6, "dmg_thrown": 15, "dmg_landed": 15, "ally_dmg": 0},
     },
@@ -314,6 +333,11 @@ def round_trip(rng, sp, paid=0.0):
     """Seconds out and back, chain model (speed and length brief): the tip retraces its path, then any chain the
     thrower paid out by walking: (2 x range + paid) / speed."""
     return (2 * rng + paid) / sp
+
+
+def cooldown_after(out):
+    """e35ee13e: the hook countdown that starts when a hook that was in play `out` s is home."""
+    return min(HOOK_CD_MAX, max(HOOK_CD, HOOK_CYCLE - out))
 
 
 def drag_speed(sp, left=None):
@@ -436,6 +460,15 @@ PAYOUT_TURN = math.radians(10)  # HC1: while the walk heading stays within this,
 PAYOUT_STEP = 2.0  # u: a new paid-out point needs the thrower this far from the last one (no points for jitter)
 WALK_POINTS = 96  # HC1: paid-out points per hook (+ BOUNCE_LIMIT 64 bounce points = 160); past it two merge
 RETRACE_VERTS = 8  # HC2: a returning tip crosses at most this many chain points a tick
+PAIR_PTS = 64  # e35ee13e M1: a mutual pair's shared path P has at most this many points (G14 cap)
+
+
+def seg_dist(px, py, ax, ay, bx, by):
+    """Distance from (px, py) to the segment a-b."""
+    dx, dy = bx - ax, by - ay
+    ll = dx * dx + dy * dy
+    t = clamp(((px - ax) * dx + (py - ay) * dy) / ll, 0.0, 1.0) if ll > 1e-12 else 0.0
+    return math.hypot(ax + dx * t - px, ay + dy * t - py)
 
 
 def seg_cross(ax, ay, bx, by, cx, cy, dx, dy):
@@ -453,16 +486,22 @@ def seg_cross(ax, ay, bx, by, cx, cy, dx, dy):
     return (ax + rx * t, ay + ry * t)
 
 
-def cut_loops(pts):
+def cut_loops(pts, fixed=()):
     """Step 18 (owner 9f9e2e5c "hook chains look tangled. they should never cross over itself"): the polyline `pts`
     (thrower .. tip) with every loop cut out: walking from the thrower, a link that meets a later, non-adjacent link
     jumps straight to the farthest such meeting point. The result never crosses itself; its ends stay. Shared with
-    chonkChainPath.ts cutLoops (chonkChainCut.fixture.json: identical points)."""
+    chonkChainPath.ts cutLoops (chonkChainCut.fixture.json: identical points).
+    Feedback 3100ff6d (owner: "if my hook hits the enemy wall and comes back, the optimization should never delete that
+    bounce from the history ... the critical points will always be where the bounces happen"): a loop holding a point
+    of `fixed` (the bounces) is never cut; the nearest loop past it that holds none may be. Only tangles go."""
     out = list(pts)
     i = 0
     while i < len(out) - 1:
         (ax, ay), (bx, by) = out[i], out[i + 1]
-        for j in range(len(out) - 2, i + 1, -1):
+        top = len(out) - 2
+        if fixed:  # (cutting at j drops points i + 1 .. j: only up to the first bounce past i; nearer may be a tangle)
+            top = min(top, next((k for k in range(i + 1, len(out)) if out[k] in fixed), len(out)) - 1)
+        for j in range(top, i + 1, -1):
             x = seg_cross(ax, ay, bx, by, *out[j], *out[j + 1])
             if x is not None:
                 mid = [] if x == out[i] or x == out[j + 1] else [x]
@@ -476,8 +515,8 @@ def cut_loops(pts):
 # is a circular arc tangent to both its links, on the server and on the client (chonkChainPath.ts smoothChain: the same
 # rule, chonkChainSmooth.fixture.json). The returning tip and a drag run along these arcs (_retrace), an enemy Wall cuts
 # the arcs (_cut_chains) and the client draws them, so what is drawn is what is hit.
-SMOOTH_R = 120.0  # u: the arc radius a bend aims for (a 90 deg bend: its arc 50 u inside the corner)
-SMOOTH_GAP = 60.0  # u: an arc's middle at most this far inside its corner (a sharp bounce stays a U near the Wall)
+SMOOTH_R = 180.0  # u: the arc radius a bend aims for (a 90 deg bend: its arc 75 u inside the corner; e35ee13e step 8: was 120)
+SMOOTH_GAP = 90.0  # u: an arc's middle at most this far inside its corner (a sharp bounce stays a U near the Wall; was 60)
 SMOOTH_MIN_R = 18.0  # u: 2 link pitches (chonkChain.ts CHAIN_PITCH 9): the tightest bend wherever its links allow it
 SMOOTH_KINK = math.cos(math.radians(10))  # a bend of at most this turn stays as it is (PAYOUT_TURN: walk jitter)
 SMOOTH_FOLD = math.cos(math.radians(178))  # a hook sent straight back folds its chain: no arc fits, it stays a fold
@@ -621,6 +660,17 @@ def bend_arc(P, i, t):
 # An outgoing tip leads its bends: a bend it passed d ago is rounded at most OUT_LEAD x d (the hook flies straight into
 # what it bounces off; the arc grows behind it, ending at most at the tip), so nothing curls before the bounce.
 OUT_LEAD = 1.0
+# Feedback 3100ff6d (owner: "over the course of 2 seconds, a tangle should iron out. this is relative to the hook speed"):
+# when _uncross cuts a tangle the client pulls the drawn chain onto the new one over iron_s (2 s at the base hook speed,
+# shorter for faster hooks), never in a frame. The row says so (`ir`) for IRON_FLAG_S after the cut (snapshots may skip
+# ticks). Bounces stay (cut_loops `fixed`).
+IRON_S = 2.0
+IRON_FLAG_S = 0.2
+
+
+def iron_s(sp):
+    """Seconds the client takes to iron a tangle out of a chain whose hook flies at sp: IRON_S x base / sp."""
+    return round(IRON_S * HOOK_SPEED_BASE / max(sp, 1.0), 2)
 
 
 def free_arc(P, T):
@@ -1203,6 +1253,7 @@ class Chonk:
         self.hook_tip = False  # D2: the one-time "your hook still works" line went out
         self.headshots = 0  # step 7: headshots thrown (MATCHLOG / summary count, C30)
         self.cd = 0.0
+        self.hook_t0 = None  # e35ee13e: when the hook in play was thrown (its countdown is set when it is home)
         self.mx = self.my = 0.0
         self.ax = self.ay = 0.0
         self.a = 0.0
@@ -1312,6 +1363,8 @@ class Game(BaseGame):
         self._want_items: set = set()  # players whose next view carries the item catalog (C36)
         self._roster = self._board_rows = None
         self._rv = self._bv = 0
+        self._hpass = 0  # _hooks passes
+        self.pair_guard = 0  # e35ee13e M3: mutual pairs ended by the time guard, not a meet (the soak keeps it 0)
 
     @property
     def snack(self):
@@ -1738,7 +1791,7 @@ class Game(BaseGame):
         px, py = num(msg.get("px"), tx, -500, W + 500), num(msg.get("py"), ty, -500, H + 500)
         live = [o for o in self.chonks.values() if o is not c and o.alive and o.thrown is None]
         grab = [o for o in live if dist(c.x, c.y, o.x, o.y) - c.r - o.r <= p["grab"]
-                and not (o.team != c.team and o.shield > 0)]
+                and not (o.team != c.team and o.shield > 0) and self.pair_of(o) is None]  # e35ee13e M4: not a pair
         if not grab:
             return False
         g = min(grab, key=lambda o: dist(px, py, o.x, o.y))
@@ -1836,9 +1889,11 @@ class Game(BaseGame):
                 c.mx, c.my = d if d else (0.0, 0.0)
                 if d and c.alive:  # following a move order is moving (an order given while down walks you on spawn)
                     self._break_shield(c)
+        busy = {h["o"] for h in self.hooks}
         for c in self.chonks.values():
             self._earn(c, "passive", PASSIVE_GOLD * dt)
-            c.cd = max(0.0, c.cd - dt)
+            if c.pid not in busy:  # C1e: the one rule: no countdown while a hook of c's is in play
+                c.cd = max(0.0, c.cd - dt)
             c.shield = max(0.0, c.shield - dt)
             for k in list(c.buffs):
                 if k != "double":
@@ -1864,13 +1919,14 @@ class Game(BaseGame):
             c.a = math.atan2(c.ay - c.y, c.ax - c.x)
             # D2 (b66ce248): a dragged chonk throws too, from where it is being dragged (K1: _drags_back keeps drags
             # acyclic)
-            if (c.want_hook and c.cd <= 0 and not pulled
-                    and not any(h["o"] == c.pid for h in self.hooks)):
+            if c.want_hook and c.cd <= 0 and not pulled and c.pid not in busy:
                 self._throw(c)
+                busy.add(c.pid)
             c.want_hook = False
         self._grapples(dt)
         self._throws(dt)
         self._hooks(dt)
+        self._hooks_home()
         self._effects(dt)
         self._snack(dt)
         self._hook_tips()
@@ -2091,8 +2147,22 @@ class Game(BaseGame):
         """Curve brief: a bot throws into the fog (scout / blind) only while its reference round trip is <= BOT_GUESS_TRIP."""
         return round_trip(c.hook_range, c.hook_speed) <= BOT_GUESS_TRIP
 
+    def _hooks_home(self):
+        """C1e: a chonk whose hook left play this tick (landed, met its mate, cut home, dropped when its thrower died,
+        any way) gets its countdown now: cooldown_after(the seconds it was out)."""
+        busy = None
+        for c in self.chonks.values():
+            if c.hook_t0 is None:
+                continue
+            if busy is None:
+                busy = {h["o"] for h in self.hooks}
+            if c.pid not in busy:
+                c.cd = cooldown_after(self.t - c.hook_t0)
+                c.hook_t0 = None
+
     def _throw(self, c):
-        c.cd = HOOK_CD
+        c.cd = HOOK_CD_MAX  # (not ready while out; the real countdown is set when the hook is home)
+        c.hook_t0 = self.t
         self.hid += 1
         a = c.a
         bz = c.mods.get("bouncy")  # Bouncy at the throw: its bounces add reach (bouncy_range) and soften the hook
@@ -2135,10 +2205,23 @@ class Game(BaseGame):
 
     def _hooks(self, dt):
         keep = []
+        self._hpass += 1  # (a pair moves once a pass, whichever half comes first)
         for h in self.hooks:
+            if h.get("_gone"):  # a mutual pair met earlier this tick (its other half came first)
+                continue
             o = self.chonks.get(h["o"])
             if o is None or not o.alive:
+                if h.get("pair") is not None:
+                    self._unpair(h["pair"])
                 self._release(h)
+                continue
+            pr = h.get("pair")
+            if pr is not None:  # e35ee13e M1: both halves move together, once a tick, along the shared path
+                if pr["pass"] != self._hpass:
+                    pr["pass"] = self._hpass
+                    self._pair_step(pr, dt)
+                if not h.get("_gone"):
+                    keep.append(h)
                 continue
             stepd = h["sp"] * dt
             if h.pop("hold", False):  # a headshot's first hook stays at the victim for this tick's state (both chains)
@@ -2192,11 +2275,15 @@ class Game(BaseGame):
                 if surface_at(o.x) == o.team and (secs := self.throw_reveal_s()) > 0:
                     o.shown_until = self.t + secs
             keep.append(h)
-        self.hooks = keep
+        self.hooks = keep = [h for h in keep if not h.get("_gone")]
         for h in keep:
             o = self.chonks.get(h["o"])
-            if o is not None:
+            if o is not None and h.get("pair") is None:
                 self._uncross(h, o)
+        for h in keep:  # B1: after every move and every drag end this tick: an ended drag has no cargo, so no bleed
+            o = self.chonks.get(h["o"])
+            if o is not None and o.alive and h["cargo"] is not None:
+                self._bleed(h, o, dt)
 
     def _uncross(self, h, o):
         """Step 18 (CK4): the laid chain never crosses itself. Each tick only the links that moved are checked (the
@@ -2213,12 +2300,17 @@ class Game(BaseGame):
             return
         moved = range(n - 1) if h.pop("_merged", False) else (0, 1, n - 2)
         hit = False
+        bnc = h.get("bnc")
+        if bnc:  # 3100ff6d: nb[k] = bounces among points 0 .. k - 1; a crossing whose loop holds one is no tangle
+            nb = [0]
+            for p in pts:
+                nb.append(nb[-1] + (p in bnc))
         for a in moved:
             (ax, ay), (bx, by) = pts[a], pts[a + 1]
             lo, hi = min(ax, bx), max(ax, bx)
             lo2, hi2 = min(ay, by), max(ay, by)
             for b in range(n - 1):
-                if abs(a - b) < 2:
+                if abs(a - b) < 2 or bnc and nb[max(a, b) + 1] - nb[min(a, b) + 1]:
                     continue
                 (cx, cy), (dx, dy) = pts[b], pts[b + 1]
                 if max(cx, dx) < lo or min(cx, dx) > hi or max(cy, dy) < lo2 or min(cy, dy) > hi2:
@@ -2230,7 +2322,10 @@ class Game(BaseGame):
                 break
         if not hit:
             return
-        mid = cut_loops(pts)[1:-1] or [(o.x, o.y)]
+        mid = cut_loops(pts, h.get("bnc", ()))[1:-1] or [(o.x, o.y)]
+        if len(mid) + 2 == n and mid == pts[1:-1]:
+            return  # (3100ff6d: every crossing holds a bounce: nothing is a tangle, the chain stays as laid)
+        h["ir_t"] = self.t  # 3100ff6d: the client irons the drawn chain out over iron_s (row `ir`)
         lp = [0.0]
         for (px, py), (qx, qy) in zip(mid, mid[1:]):
             lp.append(lp[-1] + dist(px, py, qx, qy))
@@ -2272,12 +2367,14 @@ class Game(BaseGame):
 
     def _backhook_hit(self, h, o, x1, y1, x2, y2):
         """Backhook: a return step's segment against every chonk (same seg_circle_hit as outgoing): (t, chonk) or None.
-        Dragged and thrown chonks are skipped; a shielded enemy isn't caught, nor o's own dragger(s) (K1: no cycles)."""
+        Dragged and thrown chonks are skipped; a shielded enemy isn't caught, nor o's draggers further up (K1: no
+        cycles). e35ee13e: the enemy dragging o is caught: a mutual pair (_backhook_take)."""
         hit, best = None, 2.0
         up = self.draggers(o)
         for c in self.chonks.values():
             if (c is o or not c.alive or c.dragged_by is not None or c.thrown is not None
-                    or (c.team != o.team and c.shield > 0) or c.pid in up):
+                    or (c.team != o.team and c.shield > 0)
+                    or c.pid in up and not (c.pid == o.dragged_by and c.team != o.team)):
                 continue
             t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
             if t is not None and t < best:
@@ -2305,6 +2402,7 @@ class Game(BaseGame):
             h["caught"] = True
             self._credit(o, hit, "deny")
             return
+        mutual = hit.pid == o.dragged_by and hit.team != o.team  # e35ee13e: the enemy dragging o
         h["cargo"], h["caught"] = hit.pid, True
         hit.dragged_by, hit.grapple = o.pid, None
         self._start_drag(h, o)
@@ -2312,6 +2410,8 @@ class Game(BaseGame):
         if hit.team != o.team:
             hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
             self._catch(h, o, hit, hook=False)
+            if mutual and hit.alive and h["cargo"] == hit.pid:
+                self._pair(h, o, hit)
 
     def _start_drag(self, h, o):
         """G2: at a catch, the drag's speed (drag_speed: DRAG_SPEED x the hook's speed) and its planned seconds, which
@@ -2406,8 +2506,15 @@ class Game(BaseGame):
         stands, beyond the cut (a free spot, HC3) and it's a save ("save" with cut=1: SAVED in the HUD message line). A
         Wall of the thrower's own team lets the chain through."""
         rect = w["rect"]
-        for h in self.hooks:
+        for h in list(self.hooks):
             o = self.chonks.get(h["o"])
+            pr = h.get("pair")
+            if pr is not None:  # M4: every Wall is an enemy's to one half: one across P ends both
+                if o is not None and h["o"] == pr["a"]:
+                    raw = dedupe([(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])])
+                    if corners_meet_rect(raw, rect) and smooth_cut(raw, rect, out=False, hand=False) is not None:
+                        self._pair_cut(pr, w)
+                continue
             if o is None or h.get("st") or o.team == w["tm"]:
                 continue
             self.ensure_chain(h, o)
@@ -2560,6 +2667,10 @@ class Game(BaseGame):
         hasn't passed). Empty after a Wall cut (a straight chain)."""
         if h.get("st"):
             return []
+        pr = h.get("pair")
+        if pr is not None:  # M6: both halves are drawn on the shared path, each from its own thrower
+            mid = self.pair_chain(pr)
+            return list(mid) if h["o"] == pr["a"] else mid[::-1]
         n, i = len(h["path"]), h["ri"]
         if i < n:  # tip on the thrown path: every paid-out point, then the path up to where the tip is
             pts = h["walk"][:0:-1] + h["path"][:n - i]
@@ -2624,6 +2735,7 @@ class Game(BaseGame):
                 h["nb"] = h.get("nb", 0) + 1
                 px, py = h["path"][-1]
                 h["path"].append((h["x"], h["y"]))  # HC1: bounce points are exact and never merge
+                h.setdefault("bnc", set()).add((h["x"], h["y"]))  # 3100ff6d: fixed control points (cut_loops, _cap_path)
                 h["lp"].append(h["lp"][-1] + dist(px, py, h["x"], h["y"]))
                 h["tiny"] = h.get("tiny", 0) + 1 if moved < STUCK_MOVE else 0
                 if h["tiny"] >= STUCK_BOUNCES:  # trapped (HL1): home
@@ -2641,7 +2753,8 @@ class Game(BaseGame):
 
     def _hook_hits(self, h, o, x1, y1, x2, y2):
         """What the outgoing segment meets first: a chonk (hit / block / save / headshot), a totem or mine
-        (C: hooked like a chonk circle), the snack, an enemy hook (clang). True if the hook's tick ends here."""
+        (C: hooked like a chonk circle), the snack. Hooks pass through hooks (feedback e35ee13e step 4: only walls stop
+        a hook). True if the hook's tick ends here."""
         hit, best, hfx = None, 2.0, None
         up = self.draggers(o)  # K1: o's own dragger(s), when o threw while being dragged
         for c in self.chonks.values():
@@ -2672,15 +2785,6 @@ class Game(BaseGame):
                 h["x"], h["y"] = x1 + (x2 - x1) * st, y1 + (y2 - y1) * st
                 self.emit("snag", x=h["x"], y=h["y"])
                 return True
-        # hook vs hook
-        for g in self.hooks:
-            if g is h or g["back"] or self.chonks.get(g["o"]) is None:
-                continue
-            if self.chonks[g["o"]].team != o.team and dist(x2, y2, g["x"], g["y"]) < h["r"] + g["r"]:
-                h["back"] = g["back"] = True
-                self.emit("clang", x=x2, y=y2)
-                h["x"], h["y"] = x2, y2
-                return True
         if hfx is not None:
             h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
             h["back"], h["caught"] = True, True
@@ -2696,21 +2800,25 @@ class Game(BaseGame):
         h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
         h["back"], h["caught"] = True, True
         hit.grapple = None  # being hooked cancels a grapple
-        if hit.pid in up:  # K1: my hook hits the enemy dragging me: a normal hit, no second drag (C28 holds)
-            self._plain_hit(h, o, hit)
-            return True
         if hit.dragged_by is not None:
             self._second_hook(h, o, hit)
             return True
+        if hit.team != o.team and hit.shield > 0:
+            self._plain_hit(h, o, hit)  # blocked: no damage, no hook
+            return True
+        # e35ee13e (owner: "if you get hit by a hook, then you are hooked. period"): an enemy hit always hooks. The
+        # enemy dragging me = a mutual pair (_pair); one further up my drag chain = a catch that first releases the drag
+        # that would close a loop (M5: before any dragged_by write)
+        mutual = hit.pid == o.dragged_by
+        if hit.pid in up and not mutual:
+            self._break_loop(o, hit)
         h["cargo"] = hit.pid
         hit.dragged_by = o.pid
         self._start_drag(h, o)
         if hit.team != o.team:
-            if hit.shield > 0:
-                hit.dragged_by, h["cargo"] = None, None
-                self._plain_hit(h, o, hit)  # blocked
-            else:
-                self._catch(h, o, hit)
+            self._catch(h, o, hit)
+            if mutual and hit.alive and h["cargo"] == hit.pid:
+                self._pair(h, o, hit)
         else:
             self.emit("save", x=hit.x, y=hit.y)
         return True
@@ -2735,11 +2843,11 @@ class Game(BaseGame):
         return hp - hit.hp
 
     def _catch(self, h, o, v, hook=True):
-        """Feedback f086372b (fb 2026-12-19 b step 12): all of a catch's damage lands at the catch, in this order:
-        the hook (35 x m, x2 with the double snack, x Bouncy falloff; not for a Backhook), then the chomp (30 x m,
-        never doubled), then the Bloodletter's bleed (min(cap, per_100 x the chain left at the catch / 100), flat).
-        Hook and chomp go through hit_damage (armor per hit). The hit that crosses 0 gets the kill (its `how`).
-        Nothing at the drop, nothing per tick. One `chomp` event with the total (`n`): one number per catch."""
+        """Feedback f086372b (fb 2026-12-19 b step 12): a catch's damage lands at the catch, in this order: the hook
+        (35 x m, x2 with the double snack, x Bouncy falloff; not for a Backhook), then the chomp (30 x m, never
+        doubled). Both go through hit_damage (armor per hit). The hit that crosses 0 gets the kill (its `how`).
+        Nothing at the drop. One `chomp` event with the total (`n`): one number per catch. The Bloodletter's bleed is
+        per tick of the drag (_bleed, e35ee13e step 5), never in `n`."""
         x, y, hp0 = r1(v.x), r1(v.y), v.hp
         if hook:
             self._plain_hit(h, o, v)
@@ -2747,22 +2855,29 @@ class Game(BaseGame):
             v.last_dbl = False
         if v.alive:
             self._damage(o, v, CHOMP_DMG, how="chomp")
-        bl = o.mods.get("bloodletter")
-        if bl and v.alive and v.shield <= 0:  # (CTO: the bleed bypasses _damage, so it checks the spawn shield itself)
-            dmg = min(bl["cap"], bl["per_100"] * h.get("left", 0.0) / 100.0)
-            h["bled"] = dmg
-            v.hp -= dmg
-            v.harm_t = self.t
-            if v.hp <= 1e-9:
-                self._credit(o, v, "bleed")
         self.emit("chomp", x=x, y=y, n=round(hp0 - max(0.0, v.hp)))
+
+    def _bleed(self, h, o, dt):
+        """e35ee13e B1: one tick of the Bloodletter. An enemy chonk on o's hook (a drag or either half of a mutual
+        pair) loses per_100 / 100 x the drag speed x dt HP: 2.4 HP per 100 u pulled, no cap, no armor, no damage stat.
+        Checks alive + spawn shield itself (it bypasses _damage), stamps harm_t, and the tick it crosses 0 calls
+        _credit(o, v, "bleed") once (the death clears the cargo, so no second credit). No event: the drain is the
+        `hp` every state message already carries (B2)."""
+        bl = o.mods.get("bloodletter")
+        v = self.chonks.get(h["cargo"]) if bl and isinstance(h["cargo"], str) else None
+        if v is None or not v.alive or v.team == o.team or v.shield > 0:
+            return
+        v.hp -= bl["per_100"] / 100.0 * (h.get("dsp") or drag_speed(h["sp"])) * dt
+        v.harm_t = self.t
+        if v.hp <= 1e-9:
+            self._credit(o, v, "bleed")
 
     def draggers(self, c):
         """K1: the chonks up c's drag chain (c's dragger, its dragger, ...), as pids. A drag of any of them by c would
         close a cycle, so a hook c threw while dragged never drags them (_hook_hits, _second_hook, the Backhook).
         Bounded by the chonk count (no cycle can exist, but a loop guard costs nothing)."""
         up, d = set(), c.dragged_by
-        while d is not None and d not in up and len(up) < len(self.chonks):
+        while d is not None and d != c.pid and d not in up and len(up) < len(self.chonks):  # M2: stops at c's mate
             up.add(d)
             nxt = self.chonks.get(d)
             d = nxt.dragged_by if nxt is not None else None
@@ -2770,8 +2885,10 @@ class Game(BaseGame):
 
     def _second_hook(self, h2, o2, v):
         """Step 7 (C28/C29): outgoing hook h2 (owner o2) reaches v, the cargo of another returning hook h1. In order:
-        shield (enemy hook blocked) > HEADSHOT (o2 is v's enemy: instant kill, both hooks empty) > SAVE (o2 is v's ally,
-        h1's owner v's enemy: h2 takes the cargo, h1 returns empty) > nothing (both allies: h2 returns empty)."""
+        shield (enemy hook blocked) > HEADSHOT (o2 is v's enemy: instant kill, both hooks empty) > DENY (o2 is v's ally,
+        h1's owner v's enemy; feedback c895240d, owner: "it is treated like a headshot where they die immediately. it
+        says Denied! and it doesn't count as a kill for either team": always, no may_deny gate; both hooks empty, the
+        death plays where v was, _credit's team-kill path) > nothing (both allies: h2 returns empty)."""
         h1 = next((g for g in self.hooks if g is not h2 and g["cargo"] == v.pid), None)
         o1 = self.chonks.get(h1["o"]) if h1 else None
         h2["cargo"] = None
@@ -2779,6 +2896,9 @@ class Game(BaseGame):
             if v.shield > 0:
                 self.emit("block", x=v.x, y=v.y)
                 return
+        if h1 is not None and h1.get("pair") is not None:  # e35ee13e M4: a headshot or save ends v's pair first
+            self._unpair(h1["pair"])
+        if o2.team != v.team:
             o2.headshots += 1
             fx = {"x": r1(v.x), "y": r1(v.y), "by": o2.name, "v": v.name}
             if o1 is not None and o1.team == o2.team:
@@ -2791,11 +2911,204 @@ class Game(BaseGame):
             self._damage(o2, v, 0, how="headshot", assist=o1.pid if o1 is not None and o1.team == o2.team else None)
         elif o1 is not None and o1.team != v.team:
             if h1 is not None:
-                h1["cargo"] = None
-            h2["cargo"] = v.pid
-            v.dragged_by = o2.pid
-            self._start_drag(h2, o2)
-            self.emit("save", x=v.x, y=v.y)
+                h1["hold"] = True  # (like a headshot: the enemy's chain still reaches the victim this tick)
+            self._credit(o2, v, "deny")  # clears h1's cargo; no kill, gold or level for anyone
+
+    # ---- mutual pairs (feedback e35ee13e, CTO M1-M7): A hooks B, B's hook catches A back
+    def pair_of(self, c):
+        """The mutual pair c is half of (as a thrower or as cargo), or None. O(hooks)."""
+        for h in self.hooks:
+            pr = h.get("pair")
+            if pr is not None and c.pid in (pr["a"], pr["b"]):
+                return pr
+        return None
+
+    def _break_loop(self, o, x):
+        """M5: o's hook is catching x, a chonk further up o's drag chain (x drags .. drags o). x's own drag of the next
+        chonk down that chain would close a loop: it is released here, before any dragged_by is written; that chonk
+        is put down where it is and x's hook flies home empty."""
+        cur = o
+        while cur is not None and cur.dragged_by is not None and cur.dragged_by != x.pid:
+            cur = self.chonks.get(cur.dragged_by)
+        if cur is None or cur.dragged_by != x.pid:
+            return
+        for g in self.hooks:
+            if g["cargo"] == cur.pid:
+                g["cargo"] = None
+        cur.dragged_by = None
+        self._put_down(cur)
+
+    def _cap_path(self, P, fixed=()):
+        """M1: at most PAIR_PTS points; past it the inner point that bends least goes (only where the shortcut crosses
+        no Wall; else the first inner one). Only at a pair's start. 3100ff6d: a bounce (`fixed`) never goes; with only
+        bounces left inside, the path keeps them all."""
+        P = list(P)
+        while len(P) > PAIR_PTS:
+            best, j = None, None
+            free = [k for k in range(1, len(P) - 1) if P[k] not in fixed]
+            for k in free:
+                (ax, ay), (bx, by), (cx, cy) = P[k - 1], P[k], P[k + 1]
+                dev = abs((cx - ax) * (ay - by) - (ax - bx) * (cy - ay)) / (dist(ax, ay, cx, cy) or 1.0)
+                if (best is None or dev < best) and first_wall(ax, ay, cx, cy, self._wrects) is None:
+                    best, j = dev, k
+            if j is None:
+                if not free:
+                    break
+                j = free[0]
+            del P[j]
+        return P
+
+    def _pair(self, h2, b, a):
+        """M1: b's hook h2 has just caught a, the enemy whose hook h1 drags b. From now on both are on the hook: one
+        shared path P (a's spot, h1's chain, b's spot; running lengths L built once here) and two places on it, s_a from
+        0 and s_b from len(P). Each tick a moves dsp2 x dt toward b (pulled by b's hook) and b dsp1 x dt toward a
+        (_pair_step); they stop where their bodies touch. Neither walks or throws (both are dragged, both hooks out)."""
+        h1 = next((g for g in self.hooks if g is not h2 and g["cargo"] == b.pid and g["o"] == a.pid), None)
+        if h1 is None:  # (can't happen: b.dragged_by == a means a's hook carries b; never leave a cycle unflagged)
+            h2["cargo"], a.dragged_by = None, None
+            return
+        self.ensure_chain(h1, a)
+        P = dedupe([(a.x, a.y)] + ([] if h1.get("st") else self.chain_pts(h1)) + [(b.x, b.y)])
+        if len(P) < 2:
+            P = [(a.x, a.y), (b.x, b.y)]
+        P = self._cap_path(P, h1.get("bnc", ()))
+        L = [0.0]
+        for (px, py), (qx, qy) in zip(P, P[1:]):
+            L.append(L[-1] + dist(px, py, qx, qy))
+        d1 = h1.get("dsp") or drag_speed(h1["sp"])
+        d2 = drag_speed(h2["sp"])
+        assert d1 > 0 and d2 > 0  # M3: the gap falls every tick
+        T = L[-1]
+        pr = {"P": P, "L": L, "s": [0.0, T], "j": [0, len(P) - 2], "a": a.pid, "b": b.pid, "h": (h1, h2),
+              "dsp": (d1, d2), "t": 0.0, "max": T / (d1 + d2) + 1.0, "pass": self._hpass, "_sl": None}
+        t_meet = max(0.0, T - a.r - b.r) / (d1 + d2)
+        for h, m, d in ((h1, h2, d1), (h2, h1, d2)):
+            h["mate"], h["pair"], h["back"], h["dsp"], h["tdrag"] = m["id"], pr, True, d, t_meet
+            for k in ("st", "arc", "_cv"):
+                h.pop(k, None)
+        h1["x"], h1["y"] = b.x, b.y
+        h2["x"], h2["y"] = a.x, a.y
+        if T - a.r - b.r <= 1.0:
+            self._pair_end(pr)
+
+    @staticmethod
+    def _pair_at(pr, k):
+        """The point at s[k] on P; the segment index j[k] only moves forward (a) or back (b): O(points crossed)."""
+        P, L, s = pr["P"], pr["L"], pr["s"][k]
+        j = pr["j"][k]
+        if k == 0:
+            while j < len(P) - 2 and L[j + 1] < s:
+                j += 1
+        else:
+            while j > 0 and L[j] > s:
+                j -= 1
+        pr["j"][k] = j
+        seg = L[j + 1] - L[j]
+        f = 0.0 if seg <= 1e-9 else min(1.0, max(0.0, (s - L[j]) / seg))
+        (px, py), (qx, qy) = P[j], P[j + 1]
+        return px + (qx - px) * f, py + (qy - py) * f
+
+    def _pair_place(self, pr):
+        a, b = self.chonks[pr["a"]], self.chonks[pr["b"]]
+        h1, h2 = pr["h"]
+        a.x, a.y = self._pair_at(pr, 0)
+        b.x, b.y = self._pair_at(pr, 1)
+        h1["x"], h1["y"] = b.x, b.y
+        h2["x"], h2["y"] = a.x, a.y
+        pr["_sl"] = None
+
+    def _pair_step(self, pr, dt):
+        """M1/M3: one tick of a pair. The gap along P falls by (dsp1 + dsp2) x dt; at rA + rB (+1 u) they meet. The
+        guard ends a pair that outlived len(P) / (dsp1 + dsp2) + 1 s the same way (counted in pair_guard)."""
+        a, b = self.chonks[pr["a"]], self.chonks[pr["b"]]
+        d1, d2 = pr["dsp"]
+        s = pr["s"]
+        pr["t"] += dt
+        touch = a.r + b.r
+        gap = s[1] - s[0]
+        if gap - (d1 + d2) * dt <= touch + 1.0:
+            ex = max(0.0, gap - touch)
+            s[0] += ex * d2 / (d1 + d2)
+            s[1] -= ex * d1 / (d1 + d2)
+            self._pair_place(pr)
+            self._pair_end(pr)
+            return
+        s[0] += d2 * dt
+        s[1] -= d1 * dt
+        self._pair_place(pr)
+        if pr["t"] > pr["max"]:
+            self.pair_guard += 1
+            self._pair_end(pr)
+
+    def _pair_end(self, pr):
+        """M3: the meet. Both are put down where they are, both hooks are gone this tick (no cargo, nothing at the
+        drop), dragged_by cleared on both."""
+        h1, h2 = pr["h"]
+        for h in (h1, h2):
+            h["cargo"] = None
+            h["_gone"] = True
+            h.pop("pair", None)
+            h.pop("mate", None)
+        for pid in (pr["a"], pr["b"]):
+            c = self.chonks.get(pid)
+            if c is not None:
+                c.dragged_by = None
+                if c.alive:
+                    self._put_down(c)
+
+    def pair_chain(self, pr):
+        """M6: P between the two chonks (both ends left out), a's end first: built once a tick per pair."""
+        sl = pr["_sl"]
+        if sl is None or sl[0] != self.ticks:
+            self._pair_at(pr, 0)
+            self._pair_at(pr, 1)
+            ja, jb = pr["j"]
+            sl = pr["_sl"] = (self.ticks, pr["P"][ja + 1:jb + 1])
+        return sl[1]
+
+    def _relay(self, h, pts):
+        """M4: a hook that leaves its pair gets the chain pts (its thrower .. its tip) as a thrown path, nothing paid
+        out: it carries on home (a drag, or empty) along exactly what was drawn."""
+        pts = dedupe(pts)
+        path = pts[:-1] or pts[:1]
+        lp = [0.0]
+        for (px, py), (qx, qy) in zip(path, path[1:]):
+            lp.append(lp[-1] + dist(px, py, qx, qy))
+        h.update({"path": path, "lp": lp, "walk": [path[0]], "lw": [0.0], "ri": 0, "x": pts[-1][0], "y": pts[-1][1]})
+        for k in ("st", "arc", "_cv", "pair", "mate"):
+            h.pop(k, None)
+
+    def _unpair(self, pr):
+        """M4: one half ends early (a death, a save, a headshot, a thrower gone): both hooks leave the pair, each with
+        its chain re-laid from P between the two chonks now; what each carries is the caller's (the other half goes on
+        as an ordinary drag, or flies home empty)."""
+        h1, h2 = pr["h"]
+        a, b = self.chonks.get(pr["a"]), self.chonks.get(pr["b"])
+        mid = self.pair_chain(pr)
+        pa, pb = (a.x, a.y), (b.x, b.y)
+        if h1.get("pair") is pr:
+            self._relay(h1, [pa] + mid + [pb])
+        if h2.get("pair") is pr:
+            self._relay(h2, [pb] + mid[::-1] + [pa])
+
+    def _pair_cut(self, pr, w):
+        """M4 (G3): an enemy Wall across P ends both halves: both chonks put down where they are, both hooks fly
+        straight home empty. The placer's teammate is saved (SAVED, cut=1)."""
+        h1, h2 = pr["h"]
+        by = self.chonks.get(w.get("o"))
+        saved = None
+        for h in (h1, h2):
+            v = self.chonks.get(h["cargo"]) if isinstance(h["cargo"], str) else None
+            h.update({"cargo": None, "back": True, "st": True})
+            for k in ("pair", "mate", "dsp", "arc", "_cv"):
+                h.pop(k, None)
+            if v is not None:
+                v.dragged_by = None
+                self._put_down(v)
+                if v.team == w["tm"]:
+                    saved = v
+        if saved is not None:
+            self.emit("save", x=r1(saved.x), y=r1(saved.y), v=saved.name, by=by.name if by else "", cut=1)
 
     def _release(self, h):
         """The hook's owner is gone: a dragged chonk drops where it is (a drag that stops mid-river leaves it in the
@@ -2849,6 +3162,9 @@ class Game(BaseGame):
         enemy dragged by the killer's teammate, mine, Giant's Arm, and later the Bloodletter's bleed): the victim's death,
         then the killer's kill, level, team score, gold and the feed line. D3: a team-kill (att is v's teammate) is the
         victim's death and a feed line (`tk`: 1) but no kill, level, score or gold for anyone."""
+        if (pr := self.pair_of(v)) is not None:  # e35ee13e M4: a paired chonk's death ends the pair first
+            self._unpair(pr)
+        on_enemy_hook = v.dragged_by is not None and (dr := self.chonks.get(v.dragged_by)) is not None and dr.team != v.team
         v.alive, v.respawn, v.hp = False, RESPAWN, 0
         v.deaths += 1
         v.level = max(0, v.level - 1)
@@ -2862,8 +3178,12 @@ class Game(BaseGame):
         v.kx = v.ky = v.mx = v.my = 0.0
         if att.team == v.team:
             v.team_killed += 1
-            tip = (f"Denied by {att.name}: an enemy had just hit you and you were nearly dead, so they get no gold for you."
-                   if how == "deny" else f"Killed by your teammate {att.name}")
+            if how == "deny" and on_enemy_hook:  # c895240d: a teammate's second hook on an enemy's catch
+                tip = f"Denied by {att.name}: their hook hit you on an enemy's hook, so nobody scores."
+            elif how == "deny":
+                tip = f"Denied by {att.name}: an enemy had just hit you and you were nearly dead, so they get no gold for you."
+            else:
+                tip = f"Killed by your teammate {att.name}"
             self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how, tk=1, tip=tip)
             return
         att.kills += 1
@@ -2891,9 +3211,9 @@ class Game(BaseGame):
     def death_tip(att, v, how):
         """One line for the victim: the killer's top two bought stats, plus a counter when one applies."""
         if how == "headshot":  # step 7 brief: the tip names the counter
-            return f"Headshot by {att.name}: Stay near a teammate who can save you (a save stops the pull, not the damage)."
-        if how == "bleed":  # balance brief D5: the counter is Health
-            return f"Bled out by {att.name}: Health outlasts the Bloodletter"
+            return f"Headshot by {att.name}: a second hook on a dragged chonk kills outright: a Wall across the chain ends the drag."
+        if how == "bleed":  # e35ee13e brief 6: the drain runs all the drag, so the counter is ending the drag
+            return f"Bled out by {att.name}'s Bloodletter: a Wall cut stops the bleeding."
         if how == "mine":  # inventory brief: the death tip names the counter
             return f"Mine by {att.name}: Mines hide in the fog: a Flare shows them, a hook disarms them."
         if how == "chomp":
@@ -3214,6 +3534,10 @@ class Game(BaseGame):
                     gx, gy = ai["goal"]
                     m = dist(c.x, c.y, gx, gy) or 1
                     c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
+        if self._bot_hook_back(c, sees):
+            return
+        if not dodging:
+            self._bot_make_room(c, dt, sees)
         if BOT_ITEMS and any(c.inv):
             self._bot_items(c, dt, enemies, mem)
         if self._bot_second_hook(c, sees):
@@ -3260,6 +3584,88 @@ class Game(BaseGame):
         if d < c.hook_range + 40 and c.cd <= 0 and self.rng.random() < 0.06:
             c.want_hook = True
 
+    @staticmethod
+    def bot_back_x(c):
+        """e35ee13e A1: the back edge of c's fight strip, where a bot making room stops backing off."""
+        lo, hi = strip(c.team)
+        return lo if c.team == 0 else hi
+
+    def bot_room_goal(self, c, v, sees):
+        """e35ee13e A1: where c (dragging enemy v) walks to make room: back toward bot_back_x, and away from every
+        ally it sees whose straight line to v passes within c.r + HOOK_R + BOT_ROOM_CLEAR of it. O(allies)."""
+        bx = self.bot_back_x(c)
+        gx = bx if (c.x - bx) * (1 if c.team == 0 else -1) > 0 else c.x
+        gy = c.y
+        clear = c.r + HOOK_R + BOT_ROOM_CLEAR
+        for a in self.chonks.values():
+            if a is c or a.team != c.team or not a.alive or not sees(a.x, a.y, a.r):
+                continue
+            sx, sy = v.x - a.x, v.y - a.y
+            ll = sx * sx + sy * sy
+            t = clamp(((c.x - a.x) * sx + (c.y - a.y) * sy) / ll, 0.0, 1.0) if ll > 1e-9 else 0.0
+            px, py = a.x + sx * t, a.y + sy * t
+            d = dist(c.x, c.y, px, py)
+            if d >= clear or t <= 0.0 or t >= 1.0:
+                continue
+            if d > 1e-6:
+                nx, ny = (c.x - px) / d, (c.y - py) / d
+            else:  # dead on the line: step off it on the side with more room
+                n = math.sqrt(ll)
+                nx, ny = -sy / n, sx / n
+                if (c.y + ny * clear < c.r) or (c.y + ny * clear > H - c.r):
+                    nx, ny = -nx, -ny
+            gx += nx * (clear - d + 20)
+            gy += ny * (clear - d + 20)
+        return on_surface(c.surface, gx, clamp(gy, c.r, H - c.r), c.r)
+
+    def _bot_make_room(self, c, dt, sees):
+        """A1: while c's hook drags an enemy it sees (not a mutual pair: a paired chonk can't walk), steer to
+        bot_room_goal, recomputed every BOT_ROOM_EVERY s and walked straight in between (no per-tick path search)."""
+        ai = c.ai
+        h = next((h for h in self.hooks if h["o"] == c.pid and isinstance(h.get("cargo"), str)), None)
+        v = self.chonks.get(h["cargo"]) if h is not None else None
+        if v is None or v.team == c.team or h.get("pair") is not None or c.surface != c.team \
+                or not sees(v.x, v.y, v.r):
+            ai.pop("room", None)
+            return False
+        ai["room_t"] = ai.get("room_t", 0.0) - dt
+        if ai.get("room") is None or ai["room_t"] <= 0:
+            ai["room"], ai["room_t"] = self.bot_room_goal(c, v, sees), BOT_ROOM_EVERY
+        gx, gy = ai["room"]
+        m = dist(c.x, c.y, gx, gy)
+        c.mx, c.my = ((gx - c.x) / m, (gy - c.y) / m) if m > 4 else (0.0, 0.0)
+        ai["goal"], ai["gs"], ai["t"] = (gx, gy), c.surface, 0.5  # (the lane goal waits until the drag is home)
+        return True
+
+    def _bot_hook_back(self, c, sees):
+        """e35ee13e step 7: c is dragged by an enemy it sees, its hook ready and home: BOT_HOOK_BACK a tick it throws
+        at the dragger (the usual +-45 wobble), which makes a mutual pair when it lands."""
+        dr = self.chonks.get(c.dragged_by) if c.dragged_by is not None else None
+        if (dr is None or dr.team == c.team or not dr.alive or c.cd > 0 or any(h["o"] == c.pid for h in self.hooks)
+                or self.pair_of(c) is not None or not sees(dr.x, dr.y, dr.r) or not self.bot_reaches(c, dr)
+                or self.rng.random() >= BOT_HOOK_BACK):
+            return False
+        wob = self.rng.uniform(-45, 45)
+        c.ax, c.ay = self.bot_lead(c, dr)
+        c.ax, c.ay = c.ax + wob, c.ay + wob
+        c.want_hook = True
+        return True
+
+    @staticmethod
+    def bot_reaches(c, e):
+        """c's hook can still reach e walking away from it at its seen pace: d / (1 - v / u) <= c's range (a dragger
+        backing off can outrun a throw made too early: the bot waits until the drag has brought it close enough)."""
+        v = e.speed if (e.mx or e.my) else 0.0
+        u = c.hook_speed
+        return v < u and dist(c.x, c.y, e.x, e.y) / (1 - v / u) <= c.hook_range
+
+    @staticmethod
+    def bot_lead(c, e):
+        """Where c aims at e: e's spot plus its seen walk over the hook's flight (the 0.8 lead the bots use)."""
+        lead = dist(c.x, c.y, e.x, e.y) / c.hook_speed
+        m = math.hypot(e.mx, e.my) or 1
+        return e.x + e.mx / m * e.speed * lead * 0.8, e.y + e.my / m * e.speed * lead * 0.8
+
     def _bot_rescue(self, c):
         """River brief: with no enemy in sight, a bot on its own bank throws a rescue hook at a teammate stuck in the
         water within its range (BOT_SAVE odds a tick); the drag ends next to the bot, on its bank."""
@@ -3277,8 +3683,8 @@ class Game(BaseGame):
 
     def bot_second_targets(self, c, sees):
         """Step 7 (D4): dragged chonks c may throw a second hook at, as (victim, dragging hook, chance): an enemy in sight
-        and not shielded (BOT_HEADSHOT), or an ally whose dragger is an enemy (BOT_SAVE). An ally dragged by an ally
-        (case 4, nothing) is never a target. Only when c is off cooldown with no hook out."""
+        and not shielded (BOT_HEADSHOT). An ally is never a target: on an enemy's hook a second hook denies them
+        (feedback c895240d), on an ally's it flies through (case 4). Only when c is off cooldown with no hook out."""
         if c.cd > 0 or any(h["o"] == c.pid for h in self.hooks):
             return []
         out = []
@@ -3287,11 +3693,8 @@ class Game(BaseGame):
             o1 = self.chonks.get(h["o"])
             if v is None or o1 is None or v is c or not v.alive or dist(c.x, c.y, v.x, v.y) >= c.hook_range:
                 continue
-            if v.team != c.team:
-                if v.shield <= 0 and sees(v.x, v.y, v.r):
-                    out.append((v, h, bot_drag_chance(BOT_HEADSHOT, h.get("tdrag", BOT_DRAG_REF))))
-            elif o1.team != c.team and h.get("claim") is None:  # a teammate's save hook is already on its way
-                out.append((v, h, bot_drag_chance(BOT_SAVE, h.get("tdrag", BOT_DRAG_REF))))
+            if v.team != c.team and v.shield <= 0 and sees(v.x, v.y, v.r):
+                out.append((v, h, bot_drag_chance(BOT_HEADSHOT, h.get("tdrag", BOT_DRAG_REF))))
         return out
 
     def drag_intercept(self, c, h):
@@ -3300,11 +3703,24 @@ class Game(BaseGame):
         one tick and within c's range. Returns (x, y, t) or None."""
         v, o1 = self.chonks[h["cargo"]], self.chonks[h["o"]]
         sp = h.get("dsp") or h["sp"] * DRAG_SPEED
-        # the drag runs along the chain (step 3d): its velocity heads for the next chain point, it ends at the chain's end
-        self.ensure_chain(h, o1)
-        i = h["ri"]
-        tx, ty = self.chain_point(h, i) if not h.get("st") and i < self.chain_len(h) else (o1.x, o1.y)
-        d1 = self.chain_left(h, o1) if not h.get("st") else dist(h["x"], h["y"], o1.x, o1.y)
+        pr = h.get("pair")
+        if pr is not None:  # e35ee13e: a paired chonk heads along P for the meet
+            self._pair_at(pr, 0)
+            self._pair_at(pr, 1)
+            k = 0 if v.pid == pr["a"] else 1
+            j = pr["j"][k]
+            tx, ty = pr["P"][j + 1] if k == 0 else pr["P"][j]
+            if (tx, ty) == (v.x, v.y):
+                tx, ty = o1.x, o1.y
+            left = max(0.0, pr["s"][1] - pr["s"][0] - v.r - o1.r) / sum(pr["dsp"])
+        else:
+            # the drag runs along the chain (step 3d): its velocity heads for the next chain point, it ends at the
+            # chain's end
+            self.ensure_chain(h, o1)
+            i = h["ri"]
+            tx, ty = self.chain_point(h, i) if not h.get("st") and i < self.chain_len(h) else (o1.x, o1.y)
+            d1 = self.chain_left(h, o1) if not h.get("st") else dist(h["x"], h["y"], o1.x, o1.y)
+            left = max(0.0, d1 - o1.r) / sp  # the drag lands when the hook reaches the dragger's body
         dt = dist(h["x"], h["y"], tx, ty) or 1
         vx, vy = (tx - h["x"]) / dt * sp, (ty - h["y"]) / dt * sp
         dx, dy, u = v.x - c.x, v.y - c.y, c.hook_speed
@@ -3321,7 +3737,6 @@ class Game(BaseGame):
         if not ts:
             return None
         t = min(ts)
-        left = max(0.0, d1 - o1.r) / sp  # the drag lands when the hook reaches the dragger's body
         if t >= left - 1 / 30 or u * t > c.hook_range:
             return None
         return v.x + vx * t, v.y + vy * t, t
@@ -3338,8 +3753,6 @@ class Game(BaseGame):
             wob = self.rng.uniform(-45, 45)
             c.ax, c.ay = hit[0] + wob, hit[1] + wob
             c.want_hook = True
-            if v.team == c.team:  # claims the save: two allied save hooks would race and one comes back with nothing
-                h["claim"] = c.pid
             return True
         return False
 
@@ -3470,7 +3883,7 @@ class Game(BaseGame):
         if (sh := round(c.shield, 1)) > 0:
             row["sh"] = sh
         if c.dragged_by is not None:
-            row["dr"] = True
+            row["dr"] = c.dragged_by  # feedback 330f12c7: the hook (by thrower id) whose tip it rides on the client
         if c.buffs:
             row["bf"] = sorted(c.buffs)
         if c.pid == pid and c.route:
@@ -3571,7 +3984,7 @@ class Game(BaseGame):
         c = h.get("_cv")
         if c is None or c[0] != self.ticks:
             pts = []
-            for x, y in [(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])]:
+            for x, y in [(o.x, o.y)] + self.row_chain(h, o) + [(h["x"], h["y"])]:
                 p = (round(x), round(y))
                 if not pts or p != pts[-1]:
                     pts.append(p)
@@ -3579,7 +3992,10 @@ class Game(BaseGame):
                 pts.append(pts[0])
             walk = h.get("walk") or [(o.x, o.y)]  # (hw: as _hand, on the rounded points the client gets)
             hw = len(pts) > 2 and self._hand(h, o) and (len(walk) >= 2 or pts[0] != (round(walk[0][0]), round(walk[0][1])))
-            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {}, hw)
+            hw = hw and o.dragged_by is None  # (a dragged thrower's row chain starts past its throw point: row_chain)
+            bnc = {(round(x), round(y)) for x, y in h.get("bnc", ())}  # 3100ff6d: the bounces still on the chain
+            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {}, hw, self.rides_dragger(h, o, pts),
+                            [p for p in pts[1:-1] if p in bnc])
         if me is not None and o.team != me.team:
             key = (me.team, me.alive)
             if key not in c[3]:
@@ -3591,12 +4007,58 @@ class Game(BaseGame):
                 row["bg"] = bg
         elif c[2]:
             row["b"] = c[2]
+        if c[6] and (rb := row.get("b")):  # 3100ff6d: which of the row's b points are bounces (fixed points the client
+            fixed = set(c[6])  # never cuts), as runs [first, count, ...] of b point indices (mostly one run: compact)
+            bn = []
+            for k in range(len(rb) // 2):
+                if (rb[2 * k], rb[2 * k + 1]) in fixed:
+                    if bn and bn[-2] + bn[-1] == k:
+                        bn[-1] += 1
+                    else:
+                        bn += [k, 1]
+            if bn:
+                row["bn"] = bn
+        if self.t - h.get("ir_t", -99.0) <= IRON_FLAG_S:
+            row["ir"] = iron_s(h["sp"])  # 3100ff6d: the server cut a tangle: the client irons it out over this (s)
+        if c[5]:
+            row["ov"] = 1  # e35ee13e art review: its chain lies on its dragger's chain: the client draws the head only
         rb = row.get("b")
         # art review round 2: the chain's first point is the hand's (no SMOOTH_GAP there), not a bounce; a fog-cut row
         # (an enemy's view) too while it keeps link 0 and that point (CTO: the enemy placing the Wall sees what is cut)
         if c[4] and rb and (rb is c[2] or (not row.get("bg") or row["bg"][0] != 0) and tuple(rb[:2]) == c[1][1]):
             row["hw"] = 1
         return row
+
+    def row_chain(self, h, o):
+        """The chain a view row sends (chain_pts), except for a thrower being dragged that isn't paired: its paid-out
+        points and its throw point are left out, so the row's chain runs from the thrower straight on to the bounces
+        and the tip (e35ee13e art review: no doubled chain trailing behind a dragged thrower toward its throw spot).
+        Drawing only: the server's chain (cuts, the return) is unchanged."""
+        if o.dragged_by is None or h.get("pair") is not None or h.get("st"):
+            return self.chain_pts(h)
+        n, i = len(h["path"]), h["ri"]
+        return list(h["path"][1:n - i]) if i < n else []
+
+    def rides_dragger(self, h, o, pts):
+        """e35ee13e art review (one clean chain): h's row chain `pts` (thrower .. tip) lies on the chain of the hook
+        dragging its thrower o, so only one of them is drawn: the second half of a mutual pair (both run along P), or a
+        dragged thrower's hook flying back along its dragger's chain (every point of it within ON_DRAGGER u of that
+        chain). O(points of both chains), only for a dragged thrower."""
+        pr = h.get("pair")
+        if pr is not None:
+            return h["o"] == pr["b"]
+        if o.dragged_by is None or isinstance(h.get("cargo"), str):
+            # feedback 330f12c7 (owner: "when you hook a player, they must be attached to the very end of the hook"):
+            # a hook carrying a chonk always draws its own chain to its catch; hidden, the catch showed riding the
+            # dragger's chain partway along it
+            return False
+        g = next((q for q in self.hooks if q.get("cargo") == o.pid), None)
+        d = self.chonks.get(g["o"]) if g is not None else None
+        if d is None:
+            return False
+        G = [(d.x, d.y)] + self.chain_pts(g) + [(g["x"], g["y"])]
+        return all(min(seg_dist(px, py, *G[k], *G[k + 1]) for k in range(len(G) - 1)) <= ON_DRAGGER
+                   for px, py in pts) if len(G) > 1 else False
 
     def _fog_cut(self, me, pts):
         """HC7: the chain polyline `pts` (thrower .. tip, int points) as `me`'s team may see it: links on its own bank

@@ -32,6 +32,10 @@ Design tests that follow from this (every rule added later is checked against th
 - **Smart beats fast.** Winning comes from planning (day) and reading the fight (night), not from clicking speed.
 - **No dominant strategy.** Several viable builds and attack plans per side, each with a counter, so a new opponent
   means a new answer (game-designer checks choice viability with math).
+- **A few things at once, not StarCraft (owner 2026-12-21):** "the play style isnt meant to feel like starcraft. its
+  supposed to be just a few things to worry about at once". Everything else runs on its own (standing jobs, plans,
+  defaults) until the player chooses to step in. Every new mechanic is checked: does it add a click per unit? Then
+  it needs a "set once, runs itself" form.
 - **Synergy.** Choices combine (with teammates and with your own earlier choices) into more than their sum.
 
 ## Open questions (fixed list of 12, asked in order, shown as "n/12")
@@ -173,6 +177,85 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > building so i can build multiple walls very easily. building a wall should not remove "wall" from my cursor. if
   > i click it again somewhere else, that action should be queued as long as i have resources"
 
+- 2026-12-21, villager skills (workshop, 5 questions):
+  > "i think it would be cool if villagers started off unspecialized but through the process of assigning them tasks,
+  > they get better at that task. so if they build structures they become a carpenter, if they make weapons they
+  > become a blacksmith, if they harvest trees they are a lumberjack. these aren't binaries - they are gradients. they
+  > also aren't zero sum in the sense that training one thing untrains another - there is just opportunity cost to
+  > training one thing and asking for something else later"
+  - Q1/5 what skill improves: > "lets do speed at first but we might want to do the others later"
+  - Q2/5 which skills: carpenter, lumberjack, mason, hunter, blacksmith (+ soldiers' weapon skill), > "Skip water skill"
+  - Q3/5 who does the job: > "you select the unit to do the action and it keeps doing it until they are instructed
+    to do otherwise or get interrupted"
+  - Q4/5 how players see it: title + skill bars (option a), > "also when the unit is known for a certain thing in town,
+    they might be referred to as "the carpenter" or something when someone realizes that they have gone missing"
+  - Q5/5 vampires: > "lets say that they are invisible to vampires at first. we might change that later"
+
+- 2026-12-21, replenishing villagers (workshop, 3 questions):
+  > "we probably need a way to bring villagers into town somehow. i think if they get sick or picked off, the game is
+  > going to snowball very fast if they cannot be replentished"
+  - Q1/3 (settlers exist: 20 food + 10 water, arrive next dawn, cap S0 + 12) answer: comeback discount (option a),
+    > "lets do A. but i kind of like the refugees/nomads. they could already come with some training, which offsets
+    > the risk of letting an unknown quantity into the town"
+  - Q2/3 vampire comeback: > "Nothing new" (enchanting and turning already rebuild the vampire side)
+  - Q3/3 refugees this round: > "Later"
+
+- 2026-12-21, less micro / building plans (workshop, 3 questions):
+  > "we do have some things that might feel like micro-management, but the play style isnt meant to feel like
+  > starcraft. its supposed to be just a few things to worry about at once"
+  - Q1/3 what feels micro: > "building needs to get better. one of the things that sucks is when you play with bots,
+    > they just build randomly. i think having a few plans to choose from at the beginning could help. then you just
+    > assign 1 or more villagers to work on constructing what is missing from the plan"
+  - Q2/3 what a plan is: > "Whole-town layouts"
+  - Q3/3 who picks, can it change: > "the thing is, once the town is built, it will need to evolve. as new resources
+    > become available or scarce, the plan might need to change. lets say that there are a few plans to choose from in
+    > the beginning that depend on what resources are nearby for that map, but some default is randomly chosen. there
+    > is a voting phase in the first 30 seconds, and ties are broken by whoever picked first"
+  - Bots: > "bots dont vote against human players"
+  - Stretch: > "as a stretch goal, there could be a "planning" mode where there are only humans and resources are
+    > generous where humans can create a plan that gets saved to the server. a "community built plan" could be
+    > selected so they can easily build to that plan again. this could alternatively be achieved in game by going to
+    > the central building and instructing it to save the plan"
+
+- 2026-12-21, damage and repairs (workshop, 3 questions):
+  > "when the vampire visits, it will damage buildings and some villagers will need to perform repairs"
+  - On light: > "vampires can go into the torch light at night. they just get noticed"
+  - Q1/3 how the town is damaged: > "Claws plus sabotage"
+  - Q2/3 who repairs: > "any villager can perform the repair action, but villagers who are experienced at building
+    > are also proficient at repairing"
+  - Q3/3 cost and when: > "lets say repairs are possible at night, but only in well lit areas and there is a speed
+    > penalty. repairs cost materials, but half or under the cost of building new"
+
+- 2026-12-21, standing targets (workshop, 3 questions; owner asked "what else feels tedious?" and picked from a list:
+  follow one at a time, arming one at a time, nightly torch wood, settlers one at a time, steering each creature,
+  hiding kills): > "Standing targets"
+  - Q1/3 what can have a target: > "c" (soldiers by weapon, village size, resource stocks, lights)
+  - Q2/3 where and who: > "Village popover" (any human player edits; changes named in the team's message column)
+  - Q3/3 who gets pulled: > "Free villagers first"
+
+- 2026-12-21, the vampire bot visits every night (workshop, 2 questions):
+  > "the vampire bot should visit the town every night unless it's heavily damaged and is at risk of death. you
+  > should know what it's like to defend against vampires after the first night"
+  - Q1/2 what counts as a visit: > "the vampire retreates after taking significant damage. the threshold is tbd but
+    > about half health seems fine. the it can't really be easily followed in the night. it needs to feast on humans
+    > to level up. if it doesn't attack, humans build up strength and it doesn't. the vampires will lose if they don't
+    > take risks"
+  - Q2/2 Easy: > "on easy mode, the vampire bot is probably happy to secure just 1 villager kill. it will drag them
+    > away into the darkness. whether it feeds or enchants is a decision it needs to make and it shouldn't be the
+    > same each time."
+  - Ramp: > "this is for the first night. it will get progressively harder each night even on easy mode"
+
+- 2026-12-21, lurking in town shadows (workshop, 3 questions):
+  > "vampires should be able to lurk in the shadows in town so they can pick off kills without getting caught. we
+  > need incentives to build things around where humans congregate that cast shadows"
+  - Q1/3 where shadows come from: > "Real torch shadows"
+  - Q2/3 why build near the huddle: > "Work buildings closer"
+  - Q3/3 counters: > "i think we already decided that detecting vampires in the shadows isn't really possible until
+    > its too late. the player has to choose whether to spend their resources on making more light or making more
+    > useful things"
+  - Vampire view: > "a vampire should be able to see the shadows but not be visually obstructed by them. they should
+    > also know whether they are hidden with a status indicator"
+
 ## Rules
 
 ### Decided so far
@@ -240,6 +323,10 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   lead the humans to the vampire or its nest. When an AI townsperson disappears (killed, drained, lured away),
   someone in town notices after a delay; that notice is knowledge and spreads like other information (seen, bell,
   report), never instantly everywhere. Replaces the "dog led onto the blood trail" default below.
+
+- **Villager skills (owner 2026-12-21):** villagers start unskilled and get better at whatever they are set to do:
+  gradients, not classes. Training one skill never lowers another; the only price is time not spent on something else.
+  Skill raises **speed only** for now. Skills, titles, numbers and steps: section "Villager skills" (VS).
 
 ### Core tension this creates (follows from the answers)
 Humans have to go out to survive and to build, and going out is exactly what exposes them to enchantment and attack.
@@ -453,6 +540,11 @@ game-designer math check compares the code against this table. Step 10 retunes i
 - Starting stock: 2(S0 + H) food, 2(S0 + H) water, 200 wood, 20 stone.
 - **Settler** (Build popover item, added to step 5): 20 food + 10 water. A new worker arrives at the storehouse at the
   next dawn, up to the villager cap. This is where the out-gather strategy spends its surplus.
+- **Settler comeback discount (owner 2026-12-21):** a settler costs less the further the village is below its
+  starting size, so losses don't snowball. *default:* price x max(0.5, alive / S0) while alive < S0 (alive = workers +
+  soldiers, heroes not counted), rounded up; full price at S0 or more. Half strength = half price, never cheaper.
+  Game-designer checks it by math (step SD1). Vampires get no matching rule (owner: enchanting and turning are their
+  way back). Settlers arrive unskilled (*default*).
 
 **N4. Buildings** (W = wood, St = stone)
 
@@ -5185,3 +5277,544 @@ and knowledge lines and over the waiting prompt it answers; only a newer command
   shade 0.16; screen model anchored on `DAY_4B`), `ROOF_LIFT` 2.9. A greyed Build tile short of stone names the
   quarry's side and walk time (`tileRefusal`, static `quarry`); it holds 4 s over sightings in the hint slot.
   Renders: `art-work/fang/night-r2/`.
+
+## Villager skills (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Fun test: whom you set to which job on day 1 still shows on day 4
+(consequence of choice), and losing a specialist hurts (a real stake for both sides).
+
+### Rules
+- **Skills:** Carpenter (building and repairing), Lumberjack (wood), Mason (stone), Hunter (food: hunting and berries),
+  Blacksmith (making weapons at a new **forge**), and for soldiers a **weapon skill** for each weapon (bow, sword, axe,
+  pike) that grows by fighting with it. Water has no skill (owner: "Skip water skill").
+- **Gradient, no decay:** each villager has a value per skill, 0 = unskilled to 1 = master. It grows only while the
+  villager does that work and never shrinks (not from other work, not from time). Opportunity cost is the only cost.
+- **Effect: speed only.** Work rate (chop, quarry, hunt/pick, build, forge) and, for weapon skill, attack interval scale
+  up with skill, with each step up smaller than the last. *Later (owner):* yield and quality may come too
+  (more wood per tree, sturdier walls, better weapons). Not in this round.
+- **Who works (owner Q3):** the player picks the villager and gives the job; the villager keeps doing it until told
+  otherwise or interrupted (as built: select-and-command, saved job). *default:* after an interruption (night recall,
+  fleeing, a fight) the villager goes back to the saved job when it is safe again, e.g. at dawn (as built, `_job_ok`).
+  No automatic "send the best one": training someone is the player's choice.
+- **Forge (new building):** the blacksmith job. Weapons for arming are made there over time by the villager working
+  it, into a stock at the forge/storehouse; arming takes a weapon from that stock. Replaces paying for the weapon at the
+  click. *default:* with no forge built yet, arming works as today (instant, paid), so v1 villages are not starved
+  (never starve the economy); a forge-made weapon is cheaper than the instant one.
+- **Visible to humans (owner Q4, option a):** once a villager's best skill passes a threshold they get a title over
+  their head ("Carpenter"; higher: "Master Carpenter"); the HUD's selection panel shows one bar per skill (bottom
+  panel, never over the play area). Unskilled villagers have no title.
+- **Named when missing (owner Q4):** the missing-person notice uses the title when the villager is known for it:
+  "The carpenter hasn't come back from the woods." *default:* noticed when a coworker finds their job abandoned or at
+  the dusk head count; the notice gives the direction last seen, never the position, and spreads like other knowledge.
+- **Hidden from vampires (owner Q5):** vampires, their creatures and the vampire bot see "villager", never titles or
+  skills, and the vampire view never carries skill data. *Later (owner 2026-12-21):* if character art ever shows
+  the skill (a tool belt for a carpenter, animal pelts for a hunter), that gear is how a vampire learns it: by seeing
+  the villager, never by a label. Only if that art is made (not planned): > "if there is eventually a visual indicator
+  on the character art, like having a tool belt or pelts of animals, then that's how the vampire will know. but that
+  hinges on art stuff we havent done and might not do"
+- **Bots:** the human bot assigns jobs the same way players do, so its villagers specialise too (the same worker keeps
+  the same job); the vampire bot gets no skill info (fair perception).
+- *Later:* a possessed specialist keeps the skill (possession is post-v1).
+
+### Numbers (game-designer fills in, math only, step VS1)
+Growth per second of work per skill, the speed curve (suggestion: rate x (1 + skill), so master = 2x, growth slowing
+as skill rises: e.g. skill = 1 - e^(-t/T), T sized so a villager on one job every day is "Carpenter" by day 2 and
+"Master" by about day 5), title thresholds, forge make time and weapon prices, weapon-skill attack interval bound, and
+the check that a fully skilled village does not break N-table balance (night TTK, siege pacing, first 10 minutes).
+
+### Steps (VS)
+VS1. **Numbers brief** (game-designer; math only): the "Numbers" list above; recheck N17 (arming cost), the siege
+     pacing and first-10-minutes briefs with skilled villagers; "never starve the economy" holds.
+VS2. **cto requirements**: skill data per villager (6 + 4 floats) inside the tick and snapshot budgets; skill and
+     title only in human views; tests named.
+VS3. **Server** (game-dev; arcade-backend): skill values, growth while working, speed scaling in gather / build /
+     strike timing, forge building + blacksmith job + weapon stock, arming from stock (instant fallback), titles in
+     human views only, titled missing-person notice, human bot specialising. Tests: growth and no decay, speed curve,
+     no skill fields in any vampire view, forge make + arm from stock, fallback arming, notice text, bot.
+VS4. **Frontend** (game-dev; arcade-frontend): title over head, skill bars in the selection panel, forge in the build
+     menu, forge stock in the HUD. vitest for the DOM-free logic.
+VS5. **Art** (art-director brief -> artist): forge building (CC0, style guide), title label style, forge working
+     animation/sound (real recorded SFX only).
+VS6. **Balance review** (game-designer) against VS1; **cto review** on the build candidate.
+VS7. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); move the
+     "What's next" bullet to "What's new".
+
+## Replenishing villagers (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Settlers already exist (Build popover, 20 food + 10 water, a worker at
+the next dawn, cap S0 + 12); the problem is the snowball: a village that loses people gathers less and so can afford
+fewer settlers exactly when it needs them. Fix this round: the **comeback discount** (Rules, Settler).
+
+*Later (owner):* **refugees / nomads**: some dawns a stranger or small family waits at the gate; the players choose to
+let them in or not. They can **arrive already trained** (a skilled mason, a hunter: uses Villager skills), which
+offsets the risk of an unknown villager; with possession (post-v1) some could secretly serve a vampire. Own design
+pass after Villager skills ships.
+
+### Steps (SD)
+SD1. **Numbers** (game-designer; math only): discount curve and floor; settlers a day at full vs half strength (1v1,
+     3v3, 6v6); check it cannot be farmed (letting villagers die to buy cheap ones never beats keeping them: a lost
+     villager's labour + skill > the saving); first-10-minutes and siege briefs unchanged.
+SD2. **Server** (game-dev; arcade-backend `fang_village`): discounted settler price in the `settler` act and in the
+     view's price; human bot uses it. Tests: price at S0, 3/4, 1/2, 1/4 strength; floor; cap unchanged; bot buys.
+SD3. **Frontend** (game-dev): the Settler tile shows the current price (greyed when short, as built).
+SD4. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
+     -> "What's new". Small enough to ship before the VS steps.
+
+## Town plans (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Problem: building is one click per piece, and bot towns look random.
+Fun tests: "a few things at once" (set the plan once, villagers build it) and "consequence of choice" (the plan is a
+strategy the team commits to and can rethink).
+
+### Rules
+- **Plans are whole-town layouts** (owner Q2): each a different defensive strategy, shown on the map as ghost
+  outlines, built in a fixed order (most important parts first). *default* starting ideas: **Stone Ring** (thick
+  walls + towers: slow, stone-hungry), **Firelight** (cheap fences + many braziers: light is the defense, wood every
+  night), **Watchposts** (towers + bells spread out: see the vampire early, thin walls). The game-designer checks
+  that each beats a different vampire approach and none is always best.
+- **Offered by the map's resources** (owner Q3): the plans on offer depend on what is near the village on that map
+  (e.g. stone close -> Stone Ring offered); a few to choose from, one of them picked at random as the default.
+- **Vote in the first 30 s** (owner Q3): every human player votes in a HUD panel (never over the play
+  area); most votes wins, a tie goes to the plan picked first; no votes -> the random default. Play runs during
+  the vote (villagers start their default jobs).
+- **Construction job:** assign one or more villagers to "Build the plan"; each takes the next missing (or damaged)
+  piece in the plan's order that the stock can pay for, and keeps going (standing job, Villager skills: Carpenter).
+  Short of resources: they wait and the hint slot names what's missing and where it is (as built for tiles).
+- **Plans evolve** (owner Q3): *default:* at the central building (storehouse) a hero can propose a new plan (one
+  of those on offer, re-offered as resources become available or scarce); the team votes as at the start (30 s,
+  first pick breaks ties). Built pieces stay; the new plan's missing pieces become ghosts, the old plan's unbuilt
+  ghosts go. Tearing down stays a manual choice (as built).
+- **Free placement stays** (*default*): the Build popover still places single buildings outside the plan.
+- **Bots never vote against humans (owner 2026-12-21):** "bots dont vote against human players". On a team with
+  any human player, bot seats neither vote nor propose switches; the humans decide. An all-bot village picks its plan
+  itself (bot logic) and builds it the same way (no more random-looking towns), and may switch when a resource runs
+  out.
+- **Stretch (owner):** a **planning mode** (humans only, generous resources) where players lay out a town and save
+  it to the server as a plan; **community-built plans** can then be picked in the vote. Alternative in-game route:
+  instruct the central building to save the current town as a plan. Needs a stored-plan format per map (plans are
+  map data: same format as the built-in three) and a server store; own design pass when reached.
+
+### Steps (TP)
+TP1. **Brief** (game-designer; math only): the three plans (pieces, costs, build order, finish day at 1v1 / 3v3 /
+     6v6 with 1-3 builders), the vampire approach each beats (N-table siege / feint / creature rows), which map
+     resources unlock each, the re-offer rule, bot vote + switch rule; "never starve the economy" and the 15 s rule.
+TP2. **Layouts** (level-designer): the plans as map data anchored to the village on the fixed map, validator (pieces
+     on buildable ground, gates on paths, every piece reachable, lit/sight coverage as the brief says).
+TP3. **cto requirements:** plan data size, ghost sites in the snapshot (static, sent on change), tick cost of the
+     "next missing piece" pick (cached per plan change), building cap 200 unchanged.
+TP4. **Server** (game-dev): plan offer from map resources + random default, 30 s vote with first-pick tiebreak,
+     "build the plan" standing job, damaged pieces repaired, switch proposal + vote at the storehouse, bots on plans
+     (no bot vote or proposal on a team with a human player; all-bot villages choose alone),
+     free placement kept. Tests for each, both sides' views (vampires see built pieces only, never ghosts).
+TP5. **Frontend** (game-dev): vote panel in the HUD, ghost outlines, plan progress, "Build the plan" command, switch
+     proposal at the storehouse.
+TP6. **Art** (art-director brief -> artist): ghost outline look (readable by day and night, style guide).
+TP7. **Balance review** (game-designer) + **cto review** on the build candidate.
+TP8. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
+     -> "What's new".
+TP9. *Stretch, later:* planning mode + saved / community plans (own design pass first).
+
+## Damage and repairs (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Today buildings have HP, creatures batter walls, and a destroyed segment
+is placed again from scratch; nothing repairs a damaged building. Fun test: each night leaves a readable list of
+consequences to fix by morning ("consequence of choice"), handled by a standing job ("a few things at once").
+
+### Rules
+- **Light (owner):** a vampire may enter torch light at night; it is **noticed** there (seen, bells, archers), not
+  barred. *default:* the vampire bot may take that risk when the payoff is high (e.g. finishing a damaged gate);
+  the game-designer sets when, inside the night pacing (N8/N12, steps 10-11).
+- **Damage (owner Q1):** vampire claws and creature blows damage any building (HP, as built for walls).
+- **Sabotage (owner Q1):** short vampire verbs that leave a specific repair: *default* ~~snuff a torch (as built, step
+  11)~~ (correction 2026-12-25: never built, the owner cut Snuff on 2026-12-20; not in this round), **break a gate's bar** (the gate stays open until repaired), **tear down a brazier**. Each takes a few
+  seconds in reach of the target (channel; interrupted by a hit); times set by the game-designer.
+- **Who repairs (owner Q2):** any villager. Repair is a standing job (pick the villager, "Repair"): they fix damaged
+  and sabotaged buildings, worst first (*default*: a broken gate bar and a snuffed light first, then lowest HP share),
+  until told otherwise or interrupted. Builders on "Build the plan" repair before building new (Town plans).
+- **Skill (owner Q2):** Carpenter skill speeds repairs as it speeds building (Villager skills). *default:* repairing
+  trains Carpenter too.
+- **At night (owner Q3):** repairs only in **well-lit** spots (light at the building above a threshold, e.g. the lit
+  pool core) and **slower** than by day. *default:* x0.5 speed; threshold and factor by the game-designer.
+- **Cost (owner Q3):** materials, **at most half** of building new. *default:* cost = 0.5 x build cost x damage share
+  (half-wrecked wall = a quarter of its price), rounded up, paid as the work goes (stops when the stock runs out,
+  the hint slot says what's short). A sabotage repair (gate bar, brazier) is a small fixed share. A destroyed
+  building is rebuilt at full price (as built).
+
+### Steps (RP)
+RP1. **Brief** (game-designer; math only): sabotage times and ranges, repair rates (day, night x factor, Carpenter
+     curve), "well lit" threshold, cost share, worst-first order, vampire bot "enter the light" rule; recheck the
+     night pacing (N8/N12, steps 10-11, siege S1) with repairs at night; "never starve the economy".
+RP2. **cto requirements:** repair target pick (cached per damage event, not per tick), sabotage state in views.
+RP3. **Server** (game-dev): building damage from vampire claws, sabotage verbs (gate bar, brazier; snuff as built),
+     Repair standing job, night light gate + speed factor, partial cost, plan builders repair first, bots (human bot
+     repairs; vampire bot sabotages and sometimes enters light). Tests per rule, both sides' views.
+RP4. **Frontend** (game-dev): Repair command, damage/sabotage shown on buildings (cracks, an open gate, a fallen
+     brazier), dawn summary line of what was damaged (bottom panel), sabotage verbs in the vampire command bar.
+RP5. **Art + sound** (art-director brief -> artist): damaged-building looks, broken gate bar, fallen brazier, repair
+     work animation + real recorded hammer/saw SFX.
+RP6. **Balance review** (game-designer) + **cto review** on the build candidate.
+RP7. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
+     -> "What's new".
+
+## Standing targets (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. The general answer to tedium ("a few things at once"): set a number once,
+the village keeps it. Replaces one-at-a-time arming and settler buying.
+
+### Rules
+- **What can have a target (owner Q1, option c):**
+  - **Soldiers by weapon:** "keep 4 bows, 2 pikes, 1 axe": filled by arming free workers (from the forge's stock
+    once Villager skills' forge exists, else as built: instant, paid). Above target: nothing is disarmed (*default*).
+  - **Village size:** "keep 12 villagers": settlers bought when the stock allows, at the comeback discount
+    (Replenishing villagers), up to the cap. *default:* a settler is bought only while food and water stay above the
+    next night's upkeep (never starve the economy).
+  - **Resource stocks:** "keep 100 wood": free villagers go gather it until the stock is reached, then go back to
+    free (*default*).
+  - **Lights:** "keep these braziers/torches lit": a snuffed or torn-down target light goes to the front of the
+    Repair queue (Damage and repairs); nightly wood is paid from stock as built.
+- **Where and who (owner Q2):** a **Village popover** from a HUD button (popover rule, never over the play area)
+  lists every target with its current value and shortfall ("bows 3/4, short 1 villager"). Any human player on the
+  team edits it (shared village); each change is posted in the team's message column with the player's name
+  ("Ana set bows 4 -> 6").
+- **Who gets pulled (owner Q3):** **free villagers first**: villagers with no job given by hand, most skilled at that
+  job first (Villager skills). A hand-given job is never overridden (*default*, reading "first" as "only": if no one
+  is free the target waits and the popover shows the shortfall). Several targets short at once: *default* order
+  lights > soldiers > stocks > village size, shown in the popover.
+- **Bots:** an all-bot village runs on targets set by its bot plan (Town plans); bot seats on a human team don't
+  edit targets (same as voting: bots never act against human players).
+- Night: targets that send villagers outside wait until dawn (night recall, as built); arming and lights go on.
+
+### Steps (ST)
+ST1. **Brief** (game-designer; math only): default targets per plan and team size, the order when several are short,
+     settler buy rule vs upkeep, stock-target gather slots vs the 15 s rule; bot plans' targets; no economy starved.
+ST2. **cto requirements:** target check per change / per second, not per tick; popover data static until it changes.
+ST3. **Server** (game-dev): target store per village, fill loop (free villagers, skill order, priority order),
+     arming / settlers / gather / light-relight paths reuse the built acts; message on change; bots. Tests per target
+     kind, "never overrides a hand-given job", shortfall reporting, night waiting.
+ST4. **Frontend** (game-dev): Village popover (HUD button), steppers per target, shortfall text, change messages.
+ST5. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live); "What's next"
+     -> "What's new".
+
+## The vampire bot visits every night (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Today the bot prowls the dark ring and strikes only under the N12 threat
+cap, so a well-lit village can pass night 1 without meeting a vampire. Goal: by the end of night 1 the humans know
+what defending against a vampire is like. Principle (owner): **vampires lose if they don't take risks**: feeding on
+humans is the only way to level, and every night without it the humans grow and the vampire doesn't.
+
+### Rules
+- **Every night, a visit with contact:** each night the bot goes for a human (its aim is a feed), and at least
+  strikes, sabotages or lunges at the edge of the light, seen doing it. The N12 threat cap is loosened accordingly
+  (game-designer, VB1).
+- **Skip only when at risk of death:** *default:* below half blood at dusk it first feeds on animals (heal, no level),
+  then visits the same night; it skips the visit only if it can't get back above half before the night ends.
+- **Retreat at about half health (owner, exact threshold TBD):** matches the built 50% blood break-off (blood is the
+  vampire's health); the 2-blows break-off stays unless VB1 says otherwise.
+- **Hard to follow at night (owner):** *default:* back in the dark, humans lose sight of it fast (fair-perception
+  sight radii) and it outruns them there; no tracking at night except the evidence it leaves (blood, bodies) and,
+  after v1, dogs.
+- **Easy, night 1 (owner Q2):** happy with **one villager kill**: it takes one and **drags them away into the dark**
+  (drag as built), then is done for the night.
+- **Harder every night, at every difficulty (owner):** night 1 is the gentlest night. *default* ramp: each night
+  raises the bot's aim (more kills before it is satisfied), adds tools (sabotage from night 2, creatures battering
+  walls from night 2-3 as the siege brief has it) and pushes harder into light; Easy ramps slowest, Hard fastest
+  and starts higher. The vampire's own levels add to the ramp. The game-designer sets the curve so a village that
+  keeps up holds and one that doesn't falls (VB1).
+- **Feed or enchant, not the same each time (owner Q2):** with a dragged villager the bot decides between feeding
+  (heal + level) and enchanting/possessing them. *default:* until possession is built (post-v1) it always feeds;
+  once possession exists the choice is weighted by its state (low level / low blood -> feed; no possessed human yet
+  and the village is strong -> possess) plus per-match randomness, so a player can't predict it. Applies at every
+  difficulty.
+- **Normal / Hard:** same nightly visit, bolder: Normal aims for one feed and may take a second if it's still above
+  half; Hard feeds, sabotages and pushes a weak gate (game-designer sets the numbers).
+
+### Steps (VB)
+VB1. **Brief** (game-designer; math only): loosened threat cap per difficulty, skip rule, retreat thresholds, Easy one
+     kill + drag on night 1, the nightly ramp per difficulty, Normal/Hard aims; recheck the night pacing (N8, N12, steps 10-11, siege S1) and the first 10
+     minutes: night 1 has contact in every seeded run, no village wiped on night 1 at Easy/Normal, vampire bot deaths
+     on night 1 stay within the N12 rate.
+VB2. **Server** (game-dev; `fang_bots` / vampire bot): nightly visit goal, skip rule, Easy one-kill-and-drag, feed vs
+     possess decision hook (feed only until possession), escape into the dark. Tests: seeded 1v1 / 3v3 / 6v6 nights
+     1-3 at each difficulty (contact every night, Easy exactly one kill dragged away on night 1, each night harder than the last, retreat at threshold, skip only
+     when at risk).
+VB3. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short
+     pass: play night 1 at Easy and see the visit); "What's next" -> "What's new".
+
+## Lurking in town shadows (designed with the owner 2026-12-21)
+
+Owner's words: "Owner answers", 2026-12-21. Today night light is distance only (`fang_sun.pool(d, r)`: a solid disc
+per torch, buildings don't block it), so a lit village has no dark corners. Buildings already block sight.
+The choice this creates (owner): **spend on more light, or on more useful things** (and every useful thing near the
+huddle is a new shadow).
+
+### Rules
+- **Real torch shadows (owner Q1):** walls and buildings block torch and brazier light; behind a building, away from
+  the light, is dark. One light model (CL1): `light(x, y, t)` on the server includes the occlusion, the renderer draws
+  the same answer (pytest/vitest agreement pair), and bots and perception read it. Lighting the gap from another side
+  closes it (each torch costs wood each night and counts toward the 60% light cap).
+- **Lurk:** a vampire standing in a shadow inside town is as hidden as in the dark outside (fair perception: humans'
+  night unlit sight), and strikes from it at whoever passes. It is **not really detectable until it's too late**
+  (owner Q3): no lanterns, no special detection; found by touch (as built) means it is already striking.
+- **The vampire sees shadows, never blinded by them (owner):** in night vision (art guide 1.4b, as built) the
+  torch pools stay warm warning areas and a torch shadow shows as a clear cool/unlit gap cut out of the pool, at
+  night-vision brightness: the vampire reads exactly where it is hidden and still sees everything inside the
+  shadow. The human view draws the same shadows dark (they can't see into them).
+- **Hidden indicator (owner):** the vampire's status slot (built in step 6a: hidden / visible from server values)
+  includes torch shadows: "hidden" in a town shadow, "visible" the moment a pool's light reaches it, from the same
+  server `light()` answer.
+- **The counter is light (owner Q3):** the only answer is to spend resources lighting the shadows, which competes
+  with building useful things. No other new counter.
+- **Work buildings pay off near the centre (owner Q2):** storehouse, forge, well, chapel: the closer to where
+  villagers gather, the shorter the trips (deliver, arm, draw water, repair): *default* the payoff is the walking
+  time saved, already in the gather formula; the game-designer checks it is worth a shadow. No "sheltered" bonus.
+- **Bots:** the vampire bot uses town shadows (fair perception: it knows only shadows it has seen); the human bot
+  lights the worst shadows near its huddle when stock allows (and by town plans' light pieces).
+- Town plans: each plan's layout states its shadow/light trade (e.g. Firelight has few dark corners, Stone Ring's
+  walls cast many).
+
+### Steps (LS)
+LS1. **Brief** (game-designer; math only): how much a near-centre work building saves (trip seconds -> resources a
+     day), shadow sizes for each building vs torch spacing, wood per night to light them, lurk kill odds per night;
+     the 60% cap; recheck night pacing and the nightly-visit ramp (VB); plans' shadow trade.
+LS2. **cto requirements:** occluded light per point: precomputed per light on light/building change (shadow raster
+     per pool, nav-cell resolution), never per tick per unit; client mirror; tick and frame budgets (shadow-casting
+     torch lights are capped, the rest baked).
+LS3. **Server** (game-dev): occlusion in `light()` and every caller (perception, `fang_night`, `fang_botnight`), lurk
+     strikes, bots on shadows. Tests: shadow behind a wall, gap closed by a second torch, agreement pair, perception
+     cases, tick budget.
+LS4. **Frontend + art** (game-dev + artist): renderer shadows matching the server (torch shadow maps within the
+     dynamic-light cap), night-vision shadow gaps in the vampire view, status slot hidden/visible from occluded light, art-director review of night village reads (dark corners readable as danger).
+LS5. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live); "What's next"
+     -> "What's new".
+
+## Workshop build plan (planned 2026-12-25)
+
+Owner 2026-12-25: "build it". **Goal:** build the seven 2026-12-21 workshop designs, one at a time, so a village runs
+on a few choices (plan, skills, targets, light) while the vampire is a real threat every night.
+The rules, the owner's words and the draft steps (SD, VB, RP, VS, TP, ST, LS) are in the sections above; this section
+gives the order, what the code already has, the tests and what must be true to ship. All owner questions are answered.
+Code read at origin/main `409dea30`. Paths: `games/` = `arcade-backend/arcade/games/`, `src/` = `arcade-frontend/src/`.
+
+### Order: SD, VB, RP, VS, TP, ST, LS (as asked, no change)
+Each ships alone; where a design needs a later one, it ships without that part and the later slice adds it:
+
+| Slice | Ships without | Added by |
+|---|---|---|
+| VB | bot sabotage (the ramp leaves a named hook) | RP step 11 |
+| RP | Carpenter speed (factor 1), "plan builders repair first" | VS step 17, TP step 27 |
+| VS | nothing (instant paid arming stays when there is no forge) | - |
+| TP | bot plan targets; plans' torch-shadow trade | ST step 32, LS step 35 |
+| ST | nothing (uses the VS forge stock, the RP repair queue, the SD price) | - |
+| LS | nothing (retunes the light the VB bot reads, so it is last) | - |
+
+### Corrections to the drafts (found in the code)
+- **Snuff is not built.** RP and ST say "snuff as built, step 11", but the owner cut Snuff and Relight on 2026-12-20
+  ("lets leave those out. i dont know how it will affect balance"; `fang_botnight.py` header). *Default:* RP
+  sabotage = **gate bar + brazier** only, no torch snuffing. In ST, "lights kept lit" means rebuilding or repairing a
+  destroyed light and paying its nightly wood. The owner can add Snuff later.
+- **Settler price must not go in the static.** `_static_all` sends `settler` to both sides; a price that follows
+  village strength would tell vampires the head count. It goes in `village_view` (humans only).
+- **No bot buys settlers today**, so SD adds that behaviour.
+- **Easy bots never drag today** (`BOT_HIDE` easy 0.0), and other bots feed first, then drag the drained body. Easy
+  night 1 needs kill -> drag into the dark -> feed.
+- **The bot is barred from light today**: `_bot_prey` skips lit prey, `vampire_bot` breaks off whenever `u.lit`, and
+  `_dark_way` rejects any way through a pool. VB relaxes these for the bot; players are not barred.
+- **Walls will darken their own far face.** Starter torches stand on the ring, and N13's "0 m dark wall face" assumes
+  light passes through walls. Torch shadows break that, so LS must recheck N8, N13 and the archers' view of attackers.
+
+### Already in the code (reuse, don't rebuild)
+- Standing jobs: `cmd_act` / `_command` / `_job_ok` (`fang_village.py`); dusk return and dawn resume: `fang_night.py`
+  (`dusk_jobs`, `dusk_dawn`). Every new job kind (repair, forge, plan) must be added to `_job_ok`, or it is lost at dawn.
+- Building HP, vampire claws at x0.25 (`_strike`, `BUILDING_MULT`), `bhit` wall shake, a `damaged` model under 50% HP
+  (`buildState` in `src/art/fangBuildings.ts`), HP % in `Building.row`, and the dawn `nightsum` lines.
+- Feint, siege, prowl, contact metric (`fang_botnight.py`); half-blood break-off (`BREAK_BLOOD` 0.5), 2-blow break-off,
+  steered drag, animal feeding below the hunger line.
+- Vampire Seen / hidden status: `me.hidden`, `me.seen_by`, `me.light` from the server, `vampireRows` in `fangHud.ts`.
+- Missing notice with name and last-seen place (`perception.py` `_notices`, `_news`), sent to human players only.
+- Bot village plan `fang_botplan.py` (`bot_ring`, `plan_next`, `plan_do`), arming (`arm_act`, `arm_unit`), Build
+  popover (`shop.ts`, `BUILD_SHOP`), hint slot tiers (`fangHintSlot.ts`).
+
+### How every slice runs
+- Work on `work/fang-<slice>` from origin/main. Only the steps marked **DEPLOYS** push to `main` (CircleCI builds and
+  deploys what changed). No local `scripts/deploy.sh`.
+- Services: **arcade-backend**, **arcade-frontend**, and **matchmaker-frontend** (What's new + the shared art copies in the
+  Menagerie / Stronghold; `scripts/tests/test_shared_art.sh` fails if the copies differ).
+- An **artist** step = art-director brief -> artist -> art-director review; it deploys when it passes, so the owner sees
+  it on the site early. New art stays out of matches until its slice ships. No placeholder graphics at any point.
+- A **ship** step (verifier) = the named reviews -> verifier local (both test suites + `scripts/test-sims.sh
+  arcade-backend`) -> deployer pushes `main` -> verifier live, one short pass. Any FAIL goes back to its builder.
+- What's next: the bullets exist ("Town plans, skills, settlers, repairs, sabotage, targets"; "... vampires lurk
+  nightly"). Each ship step takes its own words out of `next` and adds a `new` bullet (max 7 words).
+- Numbers are formulas in `test_fang_balance.py`. Seeded bot nights stay few and short (tag `sim`), about 1 min in all
+  per slice; ask before more.
+- New `KINDS` entries go at the **end** (wire codes) and into the client mirrors in `src/games/fangVillage.ts`.
+
+### Checks in every ship step
+1. No income, carry, node or upkeep number got worse (diff of the N3 / N4 constants); formula tests still pass.
+2. Messages land in the top bar or the bottom panel, never over the play view (vitest per message). Menus are popovers.
+   HUD size unchanged; no new command on W, A, S or D.
+3. Bots use only their own K1 store and their side's remembered buildings (leak tests extended for each new input).
+4. No ring, particle or marker beyond what the step names. Sounds are real recordings that fit their job.
+5. `test_fang_tick_at_max_load`, the view size limit (N1) and the frame budget (F, R) hold.
+
+### Steps
+
+#### SD: settlers get cheaper when the village shrinks
+1. **SD1 numbers** - game-designer; no deploy. Do SD1: curve and floor by share of S0. Define strength; *default*
+   living villagers + soldiers + settlers already bought, so buying several in a row raises the price again. Prove
+   that letting people die to save food never pays.
+   Tests: the formula rows in `test_fang_balance.py` (its `settlers_a_day` uses the flat price).
+2. **SD2 + SD3 build** - game-dev; arcade-backend, arcade-frontend; no deploy. One price function used by the `settler`
+   act, `village_view` and the bot. Bot villages buy a settler from spare stock. The Settler tile, its shortfall and its
+   refusal read the live price (`buildItems` in `fangVillage.ts`, `fangBuildMode.ts`).
+   Tests: price at S0, 3/4, 1/2, 1/4 and the floor; cap S0 + 12 kept; act, view and bot agree; no vampire view or
+   static changes with the price; vitest for the tile (`test_fang_village.py`, `fangVillage.test.ts`).
+3. **SD4 ship** - verifier; arcade-backend, arcade-frontend, matchmaker-frontend; **DEPLOYS**.
+   **Done means:** the tile shows 20 food + 10 water at starting size and less after losses, further below = cheaper;
+   the stock drops by exactly the shown price; vampires get no comeback bonus of any kind.
+
+#### VB: the vampire bot visits every night
+4. **VB1 brief** - game-designer; no deploy. Do VB1. Also: when the bot may enter light, how long it stays, how it gets
+   out; what counts as real contact (a strike or lunge; a distant feint alone is not enough); the ramp as a table (night
+   x difficulty: aim, light risk, tools) with sabotage marked "from RP". Name which N8 / N12 / step 11 lines it replaces.
+5. **VB2a the visit** - game-dev; arcade-backend; no deploy. In `fang_vampire.py` (`vampire_bot`, `_bot_prey`,
+   `bot_affords`, `_break_off`) and `fang_botnight.py`: the nightly goal, light allowed under VB1's rule, retreat around
+   half blood, below half at dusk feed on animals first and then visit, skip only at risk of death, escape into the dark.
+   Tests: each rule on a set-up state; contact every night in the seeded runs; the leak test covers lit targets; tests
+   that pin the old rules are changed on purpose and listed (`test_fang_night11.py`, `test_fang_bots.py`,
+   `test_fang_siege_pacing.py`).
+6. **VB2b Easy night 1 and the ramp** - game-dev; arcade-backend; no deploy. Easy night 1: one villager killed, dragged
+   undrained into the dark, fed on there, then done for the night. The ramp table per night and difficulty. One
+   decision function for feed or enchant that always feeds for now (enchanting humans is out of scope).
+   Tests: exactly one kill and a drag ending in the dark; the ramp rises strictly each night at every difficulty;
+   nights 1-3 at 1v1, 3v3 and 6v6 for each difficulty (few seeds, Fast speed).
+7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
+   **Done means:** real contact every night unless the bot was at risk of death (the log says which); it retreats around
+   half health; Easy night 1 ends with one villager dragged into the dark; night 2 is harder than night 1 at Easy,
+   Normal and Hard; no village wiped on night 1 at Easy or Normal; vampires, bot or player, can walk into torch light
+   and are noticed there, never blocked. Live: one Easy night 1.
+
+#### RP: damage, sabotage and repairs
+8. **RP1 brief** - game-designer; no deploy. Do RP1 for gate bar and brazier (no Snuff). Check whether claws at x0.25
+   leave damage worth repairing. Say which ramp nights use sabotage.
+9. **RP2 requirements** - cto (docs/tech/of-fire-and-fang.md); no deploy. Repair pick cached per damage event; sabotage
+   state in `Building.row` and the remembered rows; an open gate in the nav grid and both path layers (`nav.gate`);
+   act checks for the new verbs.
+10. **RP3a repairs** - game-dev; arcade-backend; no deploy. A `repair` standing job in `CMDS`, `_villager` and
+    `_job_ok`: worst first, any villager, paid as the work goes. At night only at well-lit buildings and slower: a
+    repairer there is exempt from the dusk recall, everyone else still goes home. The human bot repairs.
+    Tests: order; total cost <= half of new for every kind and stone tier; stops when stock runs out and says what is
+    short; refused in the dark; night slower than day; resumes at dawn; a Carpenter factor hook of 1.
+11. **RP3b sabotage** - game-dev; arcade-backend; no deploy. Break the gate bar (gate stays open to all until repaired)
+    and tear down a brazier: channels a hit interrupts. Add both to the VB ramp hook. Dawn lines through `nightsum`.
+    Tests: interrupt; vampires path through a broken gate and not a repaired one; the light goes out and
+    `lit_spots` moves the huddle; humans see sabotage only once seen; bots sabotage only what they remember.
+12. **RP5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
+    only. Broken gate bar, fallen brazier, any missing `damaged` looks, repair work clip, recorded hammer and saw.
+13. **RP4 frontend** - game-dev; arcade-frontend; no deploy. Repair command (`fangSelect.ts`), the damaged and
+    sabotaged looks, sabotage tiles in the vampire command bar, dawn summary in the bottom panel.
+    Tests: vitest for command, tiles, state -> model, and that lines land in the HUD.
+14. **RP7 ship** - verifier, after game-designer and cto reviews; arcade-backend, arcade-frontend, matchmaker-frontend;
+    **DEPLOYS**.
+    **Done means:** any villager repairs; a repair costs at most half of building new; at night it works only in
+    well-lit spots and more slowly; a broken gate lets the vampire in until fixed; the dawn line lists the damage. (Builders
+    being faster arrives with VS and is checked there.)
+
+#### VS: villager skills and the forge
+15. **VS1 numbers** - game-designer; no deploy. Do VS1, including repair speed and the forge's cost, HP and size.
+16. **VS2 requirements** - cto; no deploy. Do VS2. Skills and titles go only in human views; soldiers' weapon skill must
+    not show to vampires as a number or label.
+17. **VS3a skills** - game-dev; arcade-backend; no deploy. Values on `Unit`; growth and speed in `_gather`, `_hunt`,
+    the build branch, repair (step 10's hook) and the strike and shot intervals; titles; the titled missing notice. The
+    bot keeps the same worker on the same job (`_builder_rank` takes the best builder among those free).
+    Tests: growth only while working; no decay after days of other work; every effect is speed (yield, cost and HP
+    unchanged); water trains nothing; a hand-given job survives night, fleeing and a fight; nothing reassigns it;
+    byte-equal vampire views, fx and bot inputs with and without skills; skills kept when a worker becomes a soldier.
+18. **VS3b forge** - game-dev; arcade-backend; no deploy. `forge` building (`KINDS`, `COST`, `HP`, `BUILD_S`, `FOOT`,
+    `BOX`), the blacksmith standing job, weapon stock, arming from stock, instant paid arming when there is no forge.
+    Tests: make -> stock -> arm; refunds in `_arm_refunds` return the right thing (weapon or price) once; no-forge arming
+    unchanged; stock only in human views; bots build and staff a forge only from spare stock.
+19. **VS5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
+    only. Forge model (built, sites, damaged) and Build icon, smith work clip, recorded anvil, title label style. No
+    skill gear on characters.
+20. **VS4 frontend** - game-dev; arcade-frontend; no deploy. Title over the head (owner-asked), skill bars in the
+    selection panel, forge in the Build popover, forge command and stock in the HUD.
+    Tests: vitest for title thresholds, bars, shortfalls and the notice text; none of it for a vampire viewer.
+21. **VS7 ship** - verifier, after game-designer (VS6) and cto reviews; all three services; **DEPLOYS**.
+    **Done means:** a villager kept on one job gets faster and earns a title; skills never drop; there is no water skill;
+    the villager the player picked keeps the job until told otherwise or interrupted, and returns to it; a skilled builder
+    also repairs faster; "The carpenter hasn't come back" reads right; a vampire player sees no title or skill.
+
+#### TP: town plans (TP1-TP8; TP9 is out of scope)
+22. **TP1 brief** - game-designer; no deploy. Do TP1. Check the plans fit with the 60% light cap and 32 lights, and
+    state each plan's wall and light layout so LS can judge its shadows later.
+23. **TP2 layouts** - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as map data beside
+    `fang_maps.py` for each enclosure size (S0 8-48), with the validator.
+    Tests: each piece passes `can_place` in build order, gates lead somewhere, every piece reachable, caps respected.
+24. **TP3 requirements** - cto; no deploy. Do TP3; ghosts travel in the human static only; vote act checks.
+25. **TP6 ghost look** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
+    only. Ghost outline by day and night, and one picture per plan for the vote panel.
+26. **TP4a offer, vote, switch** - game-dev; arcade-backend; no deploy. Offer from nearby resources, random default,
+    30 s vote while play runs, tie to whoever picked first, later proposals at the storehouse with the same vote.
+    Tests: no votes -> default; tie; vote change; a leaver's vote; switch keeps built pieces and swaps ghosts; a bot on a
+    team with a human never votes or proposes; an all-bot team chooses alone; vampires never receive ghosts, plan or vote.
+27. **TP4b "Build the plan" job and bots** - game-dev; arcade-backend; no deploy. Standing job: repair first (step 10),
+    then the next piece the stock can pay for. Bot heroes build the team's plan instead of `bot_ring` stages; bots
+    alongside humans help build the plan the humans chose.
+    Tests: order; several builders never take one piece; waits and names what is missing; resumes at dawn; free
+    placement still works; bots keep `SPARE`; the "k of n walls" tip (`ring_n`) reads the plan.
+28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel in the bottom panel with a countdown, ghosts, plan
+    progress, the job command, the proposal button on the storehouse.
+    Tests: vitest for panel state, ties, ghost list; the panel mounts in the HUD, not over the view.
+29. **TP8 ship** - verifier, after game-designer and cto reviews (TP7); all three services; **DEPLOYS**.
+    **Done means:** the vote lasts 30 s, nobody voting gives a random offered plan, a tie goes to whoever picked first; the
+    team can change the plan later; one villager on "Build the plan" keeps repairing and building without more clicks;
+    bots never vote or propose on a team with a human; an all-bot town looks like its plan.
+
+#### ST: standing targets
+30. **ST1 brief** - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
+31. **ST2 requirements** - cto; no deploy. Do ST2.
+32. **ST3 server** - game-dev; arcade-backend; no deploy. Target store, check on change or once a second, through the
+    existing acts. Mark each job as given by hand (`_command`, `_assign`, arming) or default; only default or idle
+    villagers count as free. Change messages name the player. All-bot villages set targets from their plan.
+    Tests: each target kind; a hand-given job is never pulled, even with a shortfall; most skilled free villager first;
+    priority order; settlers only above the next upkeep; gathering waits for dawn; two humans editing at once; bot seats
+    beside a human never edit; vampires receive nothing.
+33. **ST4 frontend** - game-dev; arcade-frontend; no deploy. Village popover from a HUD button, separate from the Build
+    popover; steppers, current value and shortfall. Reuses the existing baked icons.
+    Tests: vitest for rows, shortfall text, and change lines in the message column.
+34. **ST5 ship** - verifier, after the cto review; all three services; **DEPLOYS**.
+    **Done means:** any human player edits a target in the Village popover and teammates read who changed it; only free
+    villagers are pulled; a shortfall shows instead of taking a hand-given worker; food and water never fall below the
+    next upkeep because of a target.
+
+#### LS: lurking in town shadows
+35. **LS1 brief** - game-designer; no deploy. Do LS1. Also: which buildings block light and from what height; the wall-face
+    problem above (N8, N13, starter torches, `lit_spots`, siege picks); each town plan's shadows; whether the 60% cap
+    keeps counting full discs (*default* yes, so shadows never allow more torches). No new way to detect a lurker.
+36. **LS2 requirements** - cto; no deploy. Do LS2 and update tech rules L1-L2 (today: no point-light shadows, 4 pooled
+    lights, ground pools drawn as discs in a shader). *Suggestion:* a small angle -> distance table per light, the same
+    data on server and client, rebuilt only when a light or building changes. One light function for all callers.
+37. **LS3a occluded light** - game-dev; arcade-backend; no deploy. Every place that computes pool light itself moves to the
+    one function: `torch_light`, `_sight`, `lit_spots`, `spot_light`, `_dark_way`, `village_lit_r`, `_known_light`,
+    `fang_teach`. Tests: dark behind a wall; a second torch closes the gap; a destroyed wall reopens the light; huddle
+    spots are truly lit; hidden in shadow at any range, seen on leaving it; touch and attack reveals unchanged; pytest /
+    vitest samples agree; tick budget.
+38. **LS3b bots in shadows** - game-dev; arcade-backend; no deploy. The vampire bot lurks in and strikes from shadows it can
+    work out from the buildings and lights its side remembers. The human bot lights the worst shadow near its huddle
+    from spare stock. Tests: leak test for unseen buildings; the human bot behaves the same with and without a hidden
+    lurker; the VB contact and ramp tests still pass.
+39. **LS4 rendering** - game-dev (art-director brief before, review after); arcade-frontend; no deploy. Shadows cut out
+    of the ground, building and actor pool light (`fangMaterials.ts`, `fangScene.ts`). Human view: dark. Vampire view: a
+    clear cool gap at night-vision brightness, nothing inside it obscured. The status slot already follows the server light.
+    Tests: the agreement samples; vitest that the slot flips hidden / visible; constant light count; frame budget.
+40. **LS5 ship** - verifier, after game-designer and cto reviews; arcade-backend, arcade-frontend, matchmaker-frontend;
+    **DEPLOYS**.
+    **Done means:** a building throws a real torch shadow, drawn where the server says it is; a vampire standing in it is
+    absent from human views until it touches, strikes or steps into light; a torch on the other side removes the
+    shadow and costs wood; the vampire sees everything inside shadows and its slot says hidden or visible correctly; no
+    lantern, detector or warning was added for humans.
+
+### Out of scope
+Refugees, possession or enchanting humans, skill gear on character art, yield and quality skills, planning mode and
+community plans (TP9), Snuff / Relight.

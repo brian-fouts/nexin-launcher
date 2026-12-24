@@ -11,9 +11,9 @@ import type { ChainBatch } from "./chonkChain";
  *  2026-12-19-b.md): every bend of the chain is a circular arc tangent to both its links, the same rule as chonk.py
  *  smooth_chain (chonkChainSmooth.fixture.json): the server sends the tip home and drags along these arcs and cuts them
  *  with a Wall, so what is drawn is what is hit. The arc radius a bend aims for (u). */
-export const SMOOTH_R = 120;
+export const SMOOTH_R = 180;
 /** An arc's middle at most this far inside its corner (u): a sharp bounce stays a U near what it bounced off. */
-export const SMOOTH_GAP = 60;
+export const SMOOTH_GAP = 90;
 /** 2 link pitches (chonkChain.ts CHAIN_PITCH 9): the tightest bend wherever its links leave room for it. */
 export const SMOOTH_MIN_R = 18;
 /** An arc is drawn in pieces of at most this turn. */
@@ -77,16 +77,19 @@ function linkBoxes(P: Float64Array, n: number) {
  *  polyline P (n x, y pairs, thrower .. tip) in place, as chonk.py cut_loops does: walking from the thrower, a link
  *  that meets a later, non-adjacent link jumps straight to the farthest such meeting point. hid (per link) follows the
  *  links kept. Returns the new point count; both ends stay. Run only when the path changes (CK4); blocks of links
- *  whose box misses link i's are skipped whole, in the same farthest-first order. */
-export function cutLoops(P: Float64Array, n: number, hid?: Uint8Array): number {
+ *  whose box misses link i's are skipped whole, in the same farthest-first order.
+ *  Feedback 3100ff6d (chonk.py cut_loops fixed): fix (per point) marks the bounces: a loop holding one is never cut
+ *  (only up to the first bounce past link i; a nearer loop may still be a tangle). fix follows the points kept. */
+export function cutLoops(P: Float64Array, n: number, hid?: Uint8Array, fix?: Uint8Array): number {
   linkBoxes(P, n);
   for (let i = 0; i < n - 1; i++) {
     const lk = LKB, bk = BKB, o = 4 * i, x0 = lk[o], x1 = lk[o + 1], y0 = lk[o + 2], y1 = lk[o + 3];
-    let cut = false;
-    for (let L0 = ((n - 2) / LINK_BLOCK | 0) * LINK_BLOCK; L0 >= 0 && L0 + LINK_BLOCK > i + 2 && !cut; L0 -= LINK_BLOCK) {
+    let cut = false, top = n - 2;
+    if (fix) for (let k = i + 1; k < n; k++) if (fix[k]) { top = Math.min(top, k - 1); break; }
+    for (let L0 = ((top < 0 ? 0 : top) / LINK_BLOCK | 0) * LINK_BLOCK; L0 >= 0 && L0 + LINK_BLOCK > i + 2 && !cut; L0 -= LINK_BLOCK) {
       const q = 4 * (L0 / LINK_BLOCK); // (a box apart: can't meet)
       if (bk[q] > x1 || bk[q + 1] < x0 || bk[q + 2] > y1 || bk[q + 3] < y0) continue;
-      for (let j = Math.min(n - 2, L0 + LINK_BLOCK - 1); j > i + 1 && j >= L0; j--) {
+      for (let j = Math.min(top, L0 + LINK_BLOCK - 1); j > i + 1 && j >= L0; j--) {
         const oj = 4 * j;
         if (lk[oj] > x1 || lk[oj + 1] < x0 || lk[oj + 2] > y1 || lk[oj + 3] < y0) continue;
         const ax = P[2 * i], ay = P[2 * i + 1];
@@ -97,6 +100,7 @@ export function cutLoops(P: Float64Array, n: number, hid?: Uint8Array): number {
         const hi = hid ? hid[i] : 0, hj = hid ? hid[j] : 0;
         if (keep) { P[2 * i + 2] = x; P[2 * i + 3] = y; }
         for (let k = j + 1; k < n; k++) { P[2 * (k - shift)] = P[2 * k]; P[2 * (k - shift) + 1] = P[2 * k + 1]; }
+        if (fix) { for (let k = j + 1; k < n; k++) fix[k - shift] = fix[k]; if (keep) fix[i + 1] = 0; }
         if (hid) {
           for (let k = j + 1; k < n - 1; k++) hid[k - shift] = hid[k];
           if (keep) { hid[i] = hi; hid[i + 1] = hj; } else hid[i] = atI ? hj : hi;
@@ -278,6 +282,7 @@ export class ChainPath {
   pts = new Float64Array(256); // x, y pairs: [thrower] + b + [tip] (the server's polyline, sharp)
   cum = new Float64Array(128); // running length at each point
   hid = new Uint8Array(128); // hid[j] = 1: link j (points j, j + 1) is in the viewer's fog (bg)
+  fix = new Uint8Array(128); // fix[i] = 1: point i is a bounce (row bn, 3100ff6d): never cut, a reshape's anchor
   n = 0;
   len = 0;
   /** D6/K7: the drawn chain, rounded once per rebuild (never per frame): its points (Float32, x, y pairs), the sharp
@@ -312,6 +317,7 @@ export class ChainPath {
     const p = new Float64Array(2 * m); p.set(this.pts); this.pts = p;
     const c = new Float64Array(m); c.set(this.cum); this.cum = c;
     const h = new Uint8Array(m); h.set(this.hid); this.hid = h;
+    const fx = new Uint8Array(m); fx.set(this.fix); this.fix = fx;
     this.tq = new Float64Array(m); this.reachOf = new Float64Array(m); this.want = new Uint8Array(m); this.got = new Uint8Array(m);
     const dm = m + CHAIN_ROUND_PTS + 2;
     this.dp = new Float32Array(2 * dm); this.ds = new Float64Array(dm); this.dh = new Uint8Array(dm);
@@ -324,7 +330,7 @@ export class ChainPath {
     this.pts[2 * i] = x; this.pts[2 * i + 1] = y;
     if (i === 0) this.cum[0] = 0;
     else { const dx = x - this.pts[2 * i - 2], dy = y - this.pts[2 * i - 1]; this.cum[i] = this.cum[i - 1] + Math.sqrt(dx * dx + dy * dy); } // (sqrt: hypot is several times slower)
-    this.hid[i] = 0;
+    this.hid[i] = 0; this.fix[i] = 0;
     this.n++;
     return true;
   }
@@ -341,12 +347,14 @@ export class ChainPath {
     this.push(ox, oy);
     let hidAt = 0; // next bg entry to apply
     const bgN = bg ? bg.length : 0;
+    const bn = row?.bn, bnN = bn ? bn.length : 0;
     for (let k = 0; k <= nb; k++) { // server link k joins server points k and k + 1
       const x = k < nb ? b![2 * k] : tx, y = k < nb ? b![2 * k + 1] : ty;
       const from = this.n - 1;
       const added = this.push(x, y);
       while (hidAt < bgN && bg![hidAt] < k) hidAt++;
       if (hidAt < bgN && bg![hidAt] === k && added) this.hid[from] = 1;
+      if (added && k < nb) for (let q = 0; q + 1 < bnN; q += 2) if (k >= bn[q] && k < bn[q] + bn[q + 1]) { this.fix[this.n - 1] = 1; break; }
     }
     this.end();
   }
@@ -357,14 +365,19 @@ export class ChainPath {
   /** Art review round 2: the first point after the thrower is the hand's (row hw: walked or thrown from), not a
    *  bounce: no SMOOTH_GAP at bend 1 (chonk.py smooth_chain hand). */
   hand = false;
-  add(x: number, y: number, hid: number) {
+  add(x: number, y: number, hid: number, fix = 0) {
     const from = this.n - 1;
-    if (this.push(x, y) && from >= 0) this.hid[from] = this.pendingHid;
+    const added = this.push(x, y);
+    if (added && from >= 0) this.hid[from] = this.pendingHid;
+    if (added && fix) this.fix[this.n - 1] = 1;
     this.pendingHid = hid;
   }
-  end() {
+  /** cut = false (3100ff6d): a tangle being ironed out (HookMotion's reshape over the row's ir) is drawn as it is,
+   *  pulled straight bit by bit, not cut in one frame. */
+  end(cut = true) {
     const n0 = this.n;
-    this.n = cutLoops(this.pts, this.n, this.hid); // step 18: no loops (the server cut its own the same way)
+    if (cut) this.n = cutLoops(this.pts, this.n, this.hid, this.fix);
+    else linkBoxes(this.pts, this.n); // (the boxes cutLoops leaves for round's clearance scan) // step 18: no loops (the server cut its own the same way; 3100ff6d: never a bounce)
     if (this.n !== n0) for (let i = 1; i < this.n; i++) {
       const dx = this.pts[2 * i] - this.pts[2 * i - 2], dy = this.pts[2 * i + 1] - this.pts[2 * i - 1];
       this.cum[i] = this.cum[i - 1] + Math.sqrt(dx * dx + dy * dy);

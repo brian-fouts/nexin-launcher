@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fixture from "./shroomFrame.fixture.json";
 import iceBoardSrc from "./iceBoard.ts?raw";
 
-vi.mock("../audio", () => ({ play: () => {} }));
+vi.mock("../audio", () => ({ play: () => {}, loadClips: () => Promise.resolve() }));
 vi.mock("./modelLayer", () => ({ ModelLayer: class { ready = false; breaths = []; add() {} has() { return false; } roots() { return []; } dispose() {} render() { return null; } } }));
 vi.mock("./groundMarks3d", () => ({ StuckArrows: class { group = {}; }, ThroatGlows: class { group = {}; } }));
 vi.mock("./hud", () => ({

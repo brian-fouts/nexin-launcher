@@ -267,15 +267,15 @@ describe("AD-A2: the head along the chain (art review round 1: its chord over th
   }
 });
 
-describe("AD-A4 + HC9: a dragged chonk rides the drawn tip and turns <= 30 deg a frame", () => {
-  it("rides the tip (with the server's offset) and its turn is limited", () => {
+describe("AD-A4 + HC9: a dragged chonk rides the drawn head and turns <= 30 deg a frame", () => {
+  it("rides the head (feedback 330f12c7: the very end of the drawn hook; with the server's offset) and its turn is limited", () => {
     const m = new HookMotion();
     const foe = (x: number, y: number, a: number) => ({ id: "foe", x, y, r: 20, a, dr: true });
     const a = snap({ x: 280, y: 0 }, [foe(280, 0, 0)]), b = snap({ x: 400, y: 80, b: [400, 0] }, [foe(400, 80, Math.PI)]);
     m.update(a, b, 0.5, 1 / 60);
     const drawn = [{ id: "foe", x: 340, y: 40, a: 0 }];
     m.drags(a, b, 0.5, 1 / 60, drawn, 1000);
-    expect(drawn[0].x).toBeCloseTo(m.list[0].x); expect(drawn[0].y).toBeCloseTo(m.list[0].y);
+    expect(drawn[0].x).toBeCloseTo(m.list[0].hx); expect(drawn[0].y).toBeCloseTo(m.list[0].hy);
     const d2 = [{ id: "foe", x: 340, y: 40, a: Math.PI }];
     m.drags(a, b, 0.6, 1 / 60, d2, 1016);
     expect(Math.abs(angleDiff(0, d2[0].a))).toBeLessThanOrEqual(TURN_MAX + 1e-9); // asked to turn 180 deg

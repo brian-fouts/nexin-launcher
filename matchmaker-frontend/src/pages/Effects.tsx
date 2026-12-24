@@ -5,6 +5,7 @@ import type { EffectsScene } from './effectsScene'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
+import ApproveButton from '../feedback/ApproveButton'
 
 export default function Effects() {
   const host = useRef<HTMLDivElement>(null)
@@ -51,7 +52,7 @@ export default function Effects() {
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
           <div className="mng-title" data-testid="mng-title" title={reviewTip(effect.review, 'Review: ')}>
-            {effect.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{effect.name}</b> · <span>{effect.blurb}</span>
+            {effect.review && <em className="mng-flag mng-flag-first">Review</em>}<ApproveButton page="effects" item={effect.id} flagged={!!effect.review?.length} /><b>{effect.name}</b> · <span>{effect.blurb}</span>
           </div>
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}

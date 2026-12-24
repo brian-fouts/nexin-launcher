@@ -66,7 +66,7 @@ describe("death sound (owner 2026-12-13: glass on a snowbank made no sense, too 
     expect(d.vol).toBeLessThan(0.5);
   });
   it("Shroom World keeps its splash", () => {
-    expect(deathSound(true).name).toBe("splash1|splash2");
+    expect(deathSound(true).name).toBe("splash1"); // one take (owner 2026-12-20)
   });
 });
 

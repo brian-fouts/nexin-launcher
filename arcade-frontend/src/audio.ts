@@ -1,12 +1,13 @@
 // CC0 sound clips (public/sfx, see CREDITS.txt), played with Web Audio. Rate-limited per sound so a big
 // fight doesn't turn into noise. Browsers block audio until the first click; mute is remembered.
-export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1", "groan2", "splash1", "splash2", "anvil",
+export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1", "groan2", "splash1", "anvil",
   "bubbles", "beam", "boom1", "boom2", "boom3", "lowboom1", "lowboom2", "roar",
   "slime1", "ratchet", "e_boing", "e_cheer", "e_trombone",
-  "chips1", "chips2", "heal", "flag_return", "turn", "headshot",
+  "chips1", "chips2", "heal", "flag_return", "turn",
   // pass B (docs/art/sounds-game-start.md): ratchet, chips, wrench, slime1, splash, bubbles, turn, e_boing, headshot,
   // e_moneyrain, e_cheer, beam, the sk2_* set and ff_stone/ff_wall_break are Epidemic files (private-sfx/arcade)
-  // owner 2026-12-20: wrench, start_drum and e_moneyrain rejected, no longer loaded or played
+  // owner 2026-12-20: wrench, start_drum and e_moneyrain rejected, no longer loaded or played; headshot rejected for
+  // Chonk; of approved takes only one is kept (splash1, chonk_bounce1, chonk_catch2), the others are not loaded
   // owner 2026-12-19: the gong and zap1 are gone for good (start, flag taken, shots, teleport, power-up)
   // 2026-12-19 pass A (docs/art/sounds-game-start.md): a war drum starts the round, a powder flare for CtF power-ups
   "flag", "powder_flare", "turret", "magic", "teleport",
@@ -19,25 +20,25 @@ export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1
   // Castle Squabble's Harpy shriek (CC0 barn owl screech, art step 11)
   "harpy_shriek",
   // Chonk Sticks: the owner's Epidemic picks (2026-12-19; tools/sfx/chonk_set.py, files in private-sfx/arcade)
-  "chonk_throw", "chonk_hooked", "chonk_death", "chonk_bounce1", "chonk_bounce2", "chonk_bounce3", "chonk_revive",
+  "chonk_throw", "chonk_hooked", "chonk_death", "chonk_bounce1", "chonk_revive",
   // Chonk step 10 (docs/art/chonk-sounds.md): the layered catch, save, snag, snack, buy, bite
-  "chonk_catch1", "chonk_catch2", "chonk_save", "chonk_snag", "chonk_snack", "chonk_buy", "chonk_bite"];
+  "chonk_catch2", "chonk_save", "chonk_snag", "chonk_snack", "chonk_buy", "chonk_bite"];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 const buffers = new Map<string, AudioBuffer>();
 const lastPlayed = new Map<string, number>();
 /** CTO A2 (docs/tech/feedback-2026-12-17.md): the same clip (or "a|b" group) never twice within MIN_GAP s, and at most
- *  MAX_VOICES sounds at once (a big fight drops the extra ones instead of piling up). */
+ *  MAX_VOICES sounds at once: when full, the oldest sound is stopped so the newest is heard (CTO G10, 2026-12-20). */
 export const MIN_GAP = 0.06;
 export const MAX_VOICES = 8;
-let voices = 0;
+const live: AudioBufferSourceNode[] = []; // one-shots sounding (or scheduled) now, oldest first
 /** Loops sounding now (Fang's ambience, torches, burn, fire): together they take one voice slot (A2 "loops count once"). */
 let loopsOn = 0;
 /** Loops audible now, each counted (tests: together they hold one voice slot). */
 export const loopSlots = () => loopsOn;
 /** Sounds playing now (tests). */
-export const playing = () => voices;
+export const playing = () => live.length;
 /** The audio context once a click or key unlocked it (null before): a game's own loader waits for it. */
 export const audioCtx = () => ctx;
 const loading = new Set<string>();
@@ -88,7 +89,6 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
   const now = ctx.currentTime;
   const gap = Math.max(MIN_GAP, opts.gap ?? MIN_GAP);
   if ((lastPlayed.get(name) ?? -1) > now - gap || (lastPlayed.get(n) ?? -1) > now - MIN_GAP) return;
-  if (voices + (loopsOn > 0 ? 1 : 0) >= MAX_VOICES) return;
   lastPlayed.set(name, now); lastPlayed.set(n, now);
   const src = ctx.createBufferSource();
   src.buffer = buf;
@@ -98,8 +98,14 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
   const pan = opts.pan && ctx.createStereoPanner ? ctx.createStereoPanner() : null; // stereo position (Fang: screen x)
   if (pan) { pan.pan.value = Math.max(-1, Math.min(1, opts.pan!)); src.connect(g).connect(pan).connect(master); }
   else src.connect(g).connect(master);
-  voices++;
-  src.onended = () => { voices = Math.max(0, voices - 1); };
+  while (live.length && live.length + (loopsOn > 0 ? 1 : 0) >= MAX_VOICES) { // full: the oldest makes room
+    const old = live.shift()!;
+    old.onended = null;
+    try { old.stop(); } catch { /* already ended */ }
+  }
+  if (live.length + (loopsOn > 0 ? 1 : 0) >= MAX_VOICES) return; // only loops left (MAX_VOICES 1)
+  live.push(src);
+  src.onended = () => { const i = live.indexOf(src); if (i >= 0) live.splice(i, 1); };
   src.start(now + Math.max(0, opts.delay ?? 0));
 }
 

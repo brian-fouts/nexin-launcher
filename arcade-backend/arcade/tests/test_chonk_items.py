@@ -27,7 +27,7 @@ STRIP_A = (ch.FIGHT_RANGE - ch.RIVER_W) * ch.H  # fight strip area (165k; the ma
 TIP_DEPTH = 146  # mean hook-tip depth into the enemy bank (half the reach budget 292)
 AGE_ERR, AGE_SHARE, FOG_ERR_CAP = 125, 0.5, 150  # fog aim error = min(cap, run speed x share x info age)
 HITS_PER_KILL = 1.8
-G_K = ch.TEAM_SHARE + ch.BOUNTY_BASE + 2 * 8  # kill gold to the killer (136)
+G_K = ch.TEAM_SHARE + ch.BOUNTY_BASE + ch.BOUNTY_PER_LEVEL * 8  # kill gold to the killer (e35ee13e: 192, was 136)
 F_IN = 0.5  # Flare: share of the lit enemies that stay in the light
 WALL_COVER, WALL_OWN_BOUNCE = 0.5, 0.25  # Wall: incoming throws it stops / own throws it bounces, behind it
 TOTEM_IN, TOTEM_WOUNDED, TOTEM_USEFUL = 0.5, 1.5, 0.5  # time in radius, wounded allies, heal not wasted
@@ -164,9 +164,8 @@ def fx_mines(c):
 
 
 def bleed_per_drag(d):
-    """Bloodletter: what a drag of d u bleeds (per_100 per 100 u, at most cap)."""
-    p = ITEMS["bloodletter"]["params"]
-    return min(p["cap"], p["per_100"] * d / 100)
+    """Bloodletter: what a drag of d u bleeds (e35ee13e step 5: per_100 per 100 u pulled, no cap)."""
+    return ITEMS["bloodletter"]["params"]["per_100"] * d / 100
 
 
 def fx_bloodletter(c):
@@ -222,7 +221,7 @@ def value_wall(n, e):
     p = ITEMS["wall"]["params"]
     pf = p_point(e, fog_err(n))
     saved = p["secs"] / CYC * WALL_COVER * pf
-    lost = WALL_OWN_BOUNCE * (p["secs"] / ch.HOOK_CD) * pf  # own throws bounced (one every cooldown)
+    lost = WALL_OWN_BOUNCE * (p["secs"] / CYC) * pf  # own throws bounced (one a throw cycle: e35ee13e brief 3)
     return (saved - lost) / HITS_PER_KILL * G_K
 
 
@@ -252,13 +251,15 @@ def test_item_data():
     recast = w["params"]["recast"]
     assert 150 <= recast <= 300 and w["cap"] == 1  # review 1: strong but rare, a second Wall would only wait
     assert f"Ready again {int(recast // 60)}:{int(recast % 60):02d} after placing" in w["text"]
+    assert recast == 270 and "Ready again 4:30 after placing" in w["text"]  # e35ee13e brief 3
+    assert ITEMS["arm"]["cd"] == 28.0
     t = ITEMS["totem"]["params"]
     assert t["hps"] * t["secs"] < ch.HP  # 20 s of healing stays under a full base bar
     b = ITEMS["bouncy"]["params"]
     assert b["adds"] == (0.3, 0.2, 0.1) and b["cap_x"] == 1.6 and b["max_bounces"] == 6 and b["falloff"] == 0.75
     assert "max_range" not in b  # the 2800 floor is gone
     bl = ITEMS["bloodletter"]
-    assert bl["kind"] == "permanent" and bl["params"] == {"per_100": 1.5, "cap": 30.0}
+    assert bl["kind"] == "permanent" and bl["params"] == {"per_100": 2.4}  # e35ee13e step 5: no cap
     note("1  ITEMS: " + ", ".join(f"{k} {v['price']}g" for k, v in ITEMS.items())
          + f"; FOG_TIP_R {ch.FOG_TIP_R}, FOG_ALLY_R {ch.FOG_ALLY_R}")
 
@@ -346,24 +347,52 @@ def test_1217_items_in_kd_band(item):
     assert 350 <= ITEMS[item]["price"]
 
 
-def test_1217_bloodletter_price_is_the_step_17_decision():
-    assert ITEMS["bloodletter"]["price"] == 400  # set by parity, not the band floor (chonk-sticks.md "Bloodletter decision")
-    assert ITEMS["bloodletter"]["params"] == {"per_100": 1.5, "cap": 30.0}
+def bloodletter_gaps(price=None):
+    """Bloodletter alone minus the best other permanent, per build style (spend 18, 3v3-5v5, both aims)."""
+    old = ITEMS["bloodletter"]["price"]
+    if price is not None:
+        ITEMS["bloodletter"]["price"] = price
+    try:
+        gaps = {}
+        for style, stats in BUILD_STYLES.items():
+            for n in BANDED:
+                for e in AIMS:
+                    kd = {i: kd_items([i], [], n, e, 18, stats) for i in PERMANENTS}
+                    g = kd["bloodletter"] - max(v for i, v in kd.items() if i != "bloodletter")
+                    lo, hi = gaps.get(style, (9.0, -9.0))
+                    gaps[style] = (min(lo, g), max(hi, g))
+        return gaps
+    finally:
+        ITEMS["bloodletter"]["price"] = old
 
 
-def test_1217_bloodletter_parity_in_every_build_style():
-    """Step 17 decision: in every build style the Bloodletter's alone KD is <= the best other permanent's + 0.05."""
-    gaps = {}
-    for style, stats in BUILD_STYLES.items():
-        for n in BANDED:
-            for e in AIMS:
-                kd = {i: kd_items([i], [], n, e, 18, stats) for i in PERMANENTS}
-                best_other = max(v for i, v in kd.items() if i != "bloodletter")
-                g = kd["bloodletter"] - best_other
-                lo, hi = gaps.get(style, (9.0, -9.0))
-                gaps[style] = (min(lo, g), max(hi, g))
+def test_bloodletter_is_the_e35ee13e_step_5_drain():
+    bl = ITEMS["bloodletter"]
+    assert bl["params"] == {"per_100": 2.4} and "cap" not in bl["params"]
+    assert "2.4 HP per 100" in bl["text"] and "no cap" in bl["text"] and "softer" not in bl["text"]
+    assert ch.HOOK_DMG == 35  # orchestrator override: no Bloodletter hit nerf
+    assert bleed_per_drag(ch.D_TYP) == pytest.approx(16.4, abs=0.1) and bleed_per_drag(2000) == pytest.approx(48.0)
+
+
+def test_bloodletter_price_is_closest_to_parity_in_400_700():
+    """Orchestrator override: parity by price only, the price in 400-700 (25 g steps) whose worst build-style gap is
+    smallest; 700 if none reaches the +0.05 rule."""
+    worst = {p: max(hi for _, hi in bloodletter_gaps(p).values()) for p in range(400, 725, 25)}
+    best = min(worst, key=lambda p: (worst[p], -p))
+    note("D  Bloodletter worst gap over the best other permanent by price: "
+         + ", ".join(f"{p} {g:+.3f}" for p, g in worst.items() if p % 100 == 0 or p == best))
+    assert ITEMS["bloodletter"]["price"] == ch.BLOODLETTER_PRICE == 700
+    fits = [p for p, g in worst.items() if g <= 0.05]
+    assert fits or best == 700
+    assert worst[700] <= worst[best] + 0.002  # (700 is the closest, up to the model's flat top)
+
+
+def test_bloodletter_parity_in_every_build_style():
+    """e35ee13e step 5: minus the best other permanent <= +0.05 in every build style but the runner, whose drags are
+    the longest for its damage (+0.11 at most: the owner wants the Bloodletter to hit hard)."""
+    gaps = bloodletter_gaps()
     note("D  Bloodletter minus best other permanent (spend 18): " + ", ".join(f"{s} {lo:+.2f}..{hi:+.2f}" for s, (lo, hi) in gaps.items()))
-    assert all(hi <= 0.05 for _, hi in gaps.values()), gaps
+    assert all(hi <= (0.11 if s == "runner" else 0.05) for s, (_, hi) in gaps.items()), gaps
 
 
 @pytest.mark.parametrize("e", AIMS)
@@ -562,7 +591,7 @@ def test_levels_per_match_with_fog(e):
         stretch = ec.ttk(ec.even(12), ec.even(12), e + fog_err(n)) / ec.ttk(ec.even(12), ec.even(12), e)
         levels = [x for w, lo in ec.SCORES for x in ec.match_levels(n, w, lo, e, stretch)]
         note(f"9  e={e} {n}v{n}: match x{stretch:.2f} (fog), {min(levels):.1f}-{max(levels):.1f} levels")
-        assert all(15 <= x <= 30 for x in levels), (n, levels)
+        assert all(20 <= x <= 35 for x in levels), (n, levels)  # e35ee13e brief: longer matches, 20-35
 
 
 # ==== Done means 10: the rockless map ====

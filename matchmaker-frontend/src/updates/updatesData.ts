@@ -21,7 +21,7 @@ export const UPDATES: Record<string, Updates> = {
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-20', items: ['Games start once everyone has loaded', 'Deeper, fuller sounds in every game', 'Sounds page: Needs review first, phone-friendly', 'No more start drum', 'About page: our story, Discord, Facebook'] },
+      { date: '2026-12-20', items: ['See the feedback queue; forms tidied up', 'Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: review first; Approve button', 'About page: our story, Discord, Facebook'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
@@ -66,6 +66,7 @@ export const UPDATES: Record<string, Updates> = {
       'Known issue: played card slides under others',
       'Known issue: phone hint text cut off',
       'Known issue: deal starts face-up on deck',
+      'Een! called out in Dutch',
     ],
     new: [
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
@@ -73,9 +74,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Of Fire and Fang': {
-    next: ['Earth-tone villagers; closer camera', 'Night lighting and sounds; vampires feint, siege', 'Natural motion, wolf polish; crimson hero cloak', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire bite, claws; smooth drag, paws hang'],
+    next: ['Earth-tone villagers; closer camera', 'Night lights, shadows, sounds; vampires lurk nightly', 'Natural motion, wolf polish; crimson hero cloak', 'Attack moves: soldiers, vampire; bear paws', 'Town plans, skills, settlers, repairs, sabotage, targets'],
     new: [
-      { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Walk slides round rocks and corners', 'Hum gone; fang marker; quieter blood loss'] },
+      { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
       { date: '2026-12-18', items: ['Beast allies, nest raids, smarter bots', 'End-of-match recap; balanced fights', 'Vampires hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
       { date: '2026-12-17', items: ['Shadows and darkness hide vampires', 'Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food', 'Real villagers, soldiers and Build icons', 'New look: walls, towers, gates, bushes'] },
@@ -193,7 +194,7 @@ export const UPDATES: Record<string, Updates> = {
   'Chonk Sticks': {
     next: ['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds'],
     new: [
-      { date: '2026-12-20', items: ['Fuller chomp, snag and headshot sounds', 'Shop items always load'] },
+      { date: '2026-12-20', items: ['Hooked ally denied; catches hang at tip', 'Bounces stay put; tangles smooth out gently', 'Fuller chomp and snag; shop always loads', 'Every hit hooks you; mutual hooks meet', 'Return cooldown; hooks pass hooks; Bloodletter drains'] },
       { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
@@ -227,9 +228,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: [],
+    next: ['Softer maze edges', 'Hear only what is near you', 'Death sound gone everywhere'],
     new: [
-      { date: '2026-12-20', items: ['Fuller checkpoint, revive and treasure sounds'] },
+      { date: '2026-12-20', items: ['Fuller checkpoint, revive and treasure sounds', 'Archers stand still between shots', 'Arrows thud into the ground'] },
       { date: '2026-12-19', items: ['Deeper teleport sound'] },
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },

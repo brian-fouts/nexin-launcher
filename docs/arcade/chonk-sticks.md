@@ -15,8 +15,9 @@ Team hook-shot arena (genre: "Pudge Wars"). Code: `arcade-backend/arcade/games/c
   moving *out* and ignore people as they are going *in*".
 - **Getting chonkier is a double-edged sword.** Every kill makes you bigger: longer hook, easier bullseyes, but
   slower and a bigger target. Dying shrinks you. The leader is always the juiciest target.
-- **Team saves and hook clashes.** Hook a teammate who's being dragged to pull them back. Two hooks that meet clang
-  and both fall. River snacks (speed, double damage, big hook, heal) are worth risking a throw.
+- **Team saves.** Hook a free teammate to pull them back to you (a Wall across an enemy's chain also saves). A teammate
+  already on an enemy's hook can't be pulled off it: your hook denies them (feedback c895240d, below). Hooks pass
+  through each other (only walls stop a hook). River snacks (speed, double damage, big hook, heal) are worth risking a throw.
 
 ## Rules (v1 defaults)
 
@@ -841,8 +842,10 @@ will hook the same person as they are being pulled over. that's an instant kill 
      bullseye check, no hook damage). Both hooks return empty, and the death plays where V was. This covers two cases:
      - **Classic:** O1 is O2's teammate (the owner's case).
      - **Interrupted save:** O1 is V's ally, dragging V home, and an enemy hooks V. A save is a risk.
-  3. **SAVE.** O2 is V's ally and O1 is V's enemy. H2 takes the cargo and drags V toward O2, and H1 returns empty.
-     V keeps the hook damage already taken; the enemy's chomp never happens. "SAVED", as today.
+  3. **DENY** (feedback c895240d, 2026-12-20; was SAVE). O2 is V's ally and O1 is V's enemy. Like a headshot: V dies at
+     once, both hooks return empty, the death plays where V was, "Denied!" in the HUD message line. A team-kill (`_credit`
+     "deny"): no kill, gold, level or score for either team. Always, not gated by may_deny (that rule stays for the
+     Backhook catch). Bots never aim a second hook at an ally.
   4. **Passes through** (revised after the 1f332565 review). O2 is V's ally and O1 is also V's ally. H2 flies through V
      as if V weren't there and goes on to whatever is behind (or its full range). Don't double-tug a rescue.
 - A hook that meets a dragged body on its way out never counts as the first hook. Clashes don't change: only two
@@ -3041,3 +3044,290 @@ Everything passed except two points in the cut clip:
   in all but 5 frames again at every speed.
 - Fixture: 20 long chains (40-80 bends, over the cap) and 40 fog cut enemy rows (bg, cut0, hw); the server's
   `smooth_chain(hid=bg)` matches what ChainPath draws for them.
+
+## Feedback e35ee13e: every hit hooks you, mutual hooks meet (planned 2026-12-20)
+
+Sent by tps (the owner), accepted 2026-12-20 with the headline "Every hit hooks you; mutual hooks meet". The owner's
+details are the ask (no re-confirming). What's next bullets are on main (afb6fab0).
+
+**Goal.** A hook that hits an enemy always hooks them, and two chonks that hook each other are both pulled to the
+middle. The hook cooldown starts when the hook gets home. Hooks pass through hooks. The Bloodletter drains health
+for as long as you're on the hook, with no cap. Bots that hook someone clear the way for a headshot. Chains get
+smoother again.
+
+Owner, verbatim (summary): "if you get hit by a hook, then you are hooked. period. if you manage to hook the person
+that hooked you, you are both hooked, and physics will cause you to be drawn to the middle"; "when bots hook an enemy,
+they should get out of the way so their team can headshot"; "the hook cooldown BEGINS after the hook returns";
+"the chains need to be more aggressively smoothed out. this is a gradual process"; "hooks do not collide with each
+other ... only walls block hooks"; "the bloodletter ... there is no max damage ... it just keeps doing damage while
+the enemy is on the hook. you should see the health draining visibly".
+
+### What the code does today (work/fb-chonk-hooks, base afb6fab0)
+
+- **Why the owner's hit only did damage.** The owner hooked an enemy. That enemy threw back while being dragged and
+  hit the owner. `_hook_hits` sends a hit on the thrower's own dragger (`hit.pid in up`, K1) to `_plain_hit`: 35
+  damage and no drag, so drags can't form a loop. `test_chonk_feedback_1217.py::test_hook_on_own_dragger_is_a_normal_hit_no_second_drag`
+  pins it. Every other enemy hit hooks: a normal catch, or a headshot if the target is already being dragged. The
+  spawn shield blocks a hit (no damage, no hook), which is the shield's job, and stays.
+- **Cooldown.** `_throw` sets `c.cd = HOOK_CD` (2.6 s) and `step` counts it down while the hook is out. A long hook
+  (a 4-6 s round trip) lands ready to throw. `chonkHook(me, max, out)` in the HUD already has an `out` state.
+- **Hook vs hook.** `_hook_hits` "hook vs hook" makes two enemy hooks that meet `clang` and both fly home. The client
+  draws CLANG text, and `chonkSounds` plays an anvil for it.
+- **Bloodletter.** In step 12 it became flat at the catch: min(30, 1.5 x the chain left / 100), in `_catch`, using
+  `h["left"]`.
+- **Bots.** When a bot's own hook is dragging an enemy, it carries on with its lane goal or chase as usual. Nothing
+  moves it aside.
+- **Chains.** `SMOOTH_R` is 120 and `SMOOTH_GAP` is 60, the same on server (`chonk.py`) and client
+  (`chonkChainPath.ts`), with the shared fixture `chonkChainSmooth.fixture.json`.
+
+### Planner calls (owner can overrule)
+
+- **Mutual hook.** A hooks B, then B's hook hits A, which is A's catch: hook, chomp and Bloodletter as for any catch.
+  From then on both are "on the hook". Each chonk is pulled along A's laid chain toward the other at its puller's
+  drag speed (B pulls A at h2's `dsp`, A pulls B at h1's `dsp`). Equal hooks meet in the middle. A faster hook pulls
+  the other chonk further. They stop when their circles touch. Both are put down there and both hooks are removed
+  in the same tick (CTO M3), so both cooldowns start at the meet. Moving along the chain keeps them out of walls. Neither can walk.
+  Either can be headshot by an enemy's second hook as usual. If one half ends early (death, save), the other becomes a normal drag on a chain re-laid from the pair's path; an enemy Wall cut across it ends both (CTO M4).
+  The same applies when a Backhook's empty return touches the chonk dragging its thrower, which the Backhook skips
+  today.
+- **Deeper loops.** If B's hook hits a chonk further up B's drag chain (A drags B, C drags A), C is caught and dragged
+  toward B like any catch. To keep drags acyclic, the drag that would close a loop (C's drag of A) is released at
+  that catch, and A is put down where it is. That case is rare and is covered by one test.
+- **Cooldown.** While a hook is out, `cd` stays at `HOOK_CD` and doesn't count down. It counts down from landing.
+  The HUD shows its "out" state while the hook flies, then the countdown. The longer throw cycle (L0 ~3.3 s ->
+  ~5.9 s) must not cut gold per minute (owner: never starve the economy): the step 2 brief picks HOOK_CD
+  (2.6 or lower) and the gold changes that keep gold/min at L0, L10 and L20 >= today's.
+- **Bloodletter rate.** HP per second for as long as the victim is the cargo of a Bloodletter owner's hook
+  (`_hooks`, each tick), with no cap. It bypasses armor (as now), checks the spawn shield, and a death from it is the
+  dragger's "bleed" kill. The game-designer sets the rate (step 2), math only: flat or scaling with drag speed, the hook level it is tuned
+  for, well above today's 10 per D_TYP drag, and the hook level from which one max-range catch (hook + chomp +
+  bleed) can kill. The KD/parity model in `test_chonk_items.py` is re-run with drag
+  seconds in place of chain length. The `chomp` event's `n` no longer includes the bleed. The HP bar shows the drain
+  each tick. No new indicator is added: the bar shrinking is what the player sees.
+- **Bots make room.** While a bot's hook drags an enemy, the bot walks toward its own back line and sideways out of
+  every ally's line to the victim. It stops at the bank's back strip. It still dodges hooks. Moving pays out chain, so
+  the drag gets longer: more time for a teammate's headshot, and more bleed.
+- **Chains.** One notch smoother, as the owner says this is gradual: `SMOOTH_R` 120 -> 180, `SMOOTH_GAP` 60 -> 90 on
+  both sides. The fixture is regenerated. The art director checks the look on a recording.
+
+### Steps
+
+CTO requirements: [docs/tech/chonk-fb-e35ee13e.md](../tech/chonk-fb-e35ee13e.md) (round 1, folded in below).
+Art-director review round 1 folded in: the art brief is step 0; recording scenarios live in
+`arcade-frontend/scripts/chonk-chain-review` (`record.py`), two views each, game camera 1280x720.
+
+0. **Art brief: pair, bleed, smoothing** (art-director, -).
+   - Mutual pair: both chains drawn on the shared path with links in step so they read as one clean chain; both hook
+     heads visible; the chain shortens evenly toward the middle; no pop at the meet drop.
+   - Bloodletter: the drain reads as a steady shrink of the existing 40x5 HP bar (no steps, no new number, ring or
+     particle); the bar must visibly move within ~1 s: >= ~4 px/s, so >= 10 HP/s on 100 max HP (input to step 2).
+   - Smoothing: confirm the notch (`SMOOTH_R` 180 / `SMOOTH_GAP` 90) and the scenarios in `arcade-frontend/scripts/chonk-chain-review`: wall, cut,
+     down, left, plus pair (step 1) and bleed (step 5).
+1. **Every hit hooks; mutual hooks meet** (game-dev, arcade-backend).
+   - **Data (M1).** One pair record: `h1["mate"] = h2["id"]` and back, plus one shared polyline P (thrower A + h1's
+     chain up to B, cumulative lengths built once at the catch, <= 64 points). Each tick s_A += dsp2 x dt and
+     s_B -= dsp1 x dt along P; both chonk and tip positions are read from P; `_retrace` never runs on either half.
+   - **Invariant (M2).** `dragged_by` is acyclic except a flagged pair (A.dragged_by = B, B.dragged_by = A, both hooks
+     with `mate`); `draggers()` stops at the mate. The two `carriers_ok` test helpers become one shared helper in
+     `tests/` that allows only a flagged pair, and no `mate` without its partner hook.
+   - **End (M3).** Meet when the gap <= rA + rB + 1 u: both put down by `_put_down` at their P points, both hooks
+     removed the same tick with no cargo, `dragged_by` cleared on both. Guard: a pair older than len(P) /
+     (dsp1 + dsp2) + 1 s ends the same way and bumps a test-visible counter.
+   - **Exits (M4).** One half ending early turns the other into a normal drag on a chain re-laid from P between the
+     two current positions. An enemy Wall cut across P ends both halves, both put down. Giant's Arm and grapple
+     can't start on a paired chonk.
+   - **Deeper loop (M5).** The loop-closing drag is released in the same call as the catch, before any `dragged_by`
+     write.
+   - **View (M6).** Each paired hook's `b` is its slice of P, built once per pair per tick (`_cv` cache), so both
+     chains overlap exactly; 5v5 state median <= 2.5 KB.
+   - Tests (new `tests/test_chonk_fbe35e.py`): the K1 hit hooks both and they meet; equal hooks meet mid (+-1 u),
+     2x drag speed -> 2/3; no walking while paired; no wall pass. One test per exit with `carriers_ok` the next
+     tick: thrower death by bleed, by a third chonk's headshot, by a mine; ally save on A's side and on B's; enemy
+     Wall cut across P; leave/disconnect (bot takeover keeps the pair); match end; Arm/grapple refused on a paired
+     chonk. Backhook on own dragger pairs. Deeper loop with 3 chonks. **Soak (M7):** 5v5 bots, 2000 ticks, 3 seeds:
+     no exception, `carriers_ok` every tick, guard counter 0, no hook alive past round_trip(max range) + 2 s, no
+     `dragged_by` without a carrying hook. Replace `test_hook_on_own_dragger_is_a_normal_hit_no_second_drag` and
+     `test_backhook_never_catches_my_own_dragger`.
+   - Recording: add a "pair" scenario (mutual hook to the meet) to `arcade-frontend/scripts/chonk-chain-review/record.py`.
+   - The one-time tip `HOOK_TIP_TEXT` ("Hooked? Your hook still works: throw it!") becomes "Hooked? Hook them back:
+     you'll both be pulled to the middle." (chonk.py, `chonkRiverLogic.test.ts` fixture, its server test).
+   - Done means: in a 1v1 test match, hooking the enemy who hooks you pulls you together to the middle.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `chonk.py`: `_pair` / `_pair_step` / `_pair_end` / `_unpair` /
+     `_pair_cut` / `_break_loop`, `pair_of`, `pair_chain` (M6 slice, also `chain_pts` for a paired hook); a pair moves
+     once per `_hooks` pass (`_hpass`), `pair_guard` counts M3 guard ends. A hit on a dragged chonk is still a
+     headshot/save first (so a hit on my dragger while my teammate drags it is a headshot, not a pair). Shared
+     `tests/chonk_checks.py::carriers_ok`; tests in `test_chonk_fbe35e.py` (soak listed in `sim_tests.txt`).
+     Recording: `record.py pair` (throw-back after the catch) and `pair2x` (A's hook 2x: a throw-back can't catch up,
+     so B's hook is already out, off the top edge).
+2. **Brief: cycle, economy, Bloodletter** (game-designer, -). Math only (minutes, no simulation).
+   - Cycle: re-run the economy/parity model (`test_chonk_economy.py` `throw_cycle`) with cycle = HOOK_CD + round trip.
+     Pick HOOK_CD (2.6 or lower) and gold changes (more gold, never less) so gold/min at L0, L10, L20 is >= today's
+     (more gold per kill/catch). Kills/min can't match today's under the owner's rule (cycle HOOK_CD + 3.27 s vs
+     3.27 s): it is reported, with a floor the brief sets (e.g. >= 70 % of today's). Table: today / new per level.
+   - Viability: range-heavy and speed-heavy builds within +-10 % kill rate of each other (range isn't a trap, speed
+     isn't the only buy).
+   - Bloodletter: flat HP/s or scaling with drag speed (a flat rate rewards slow hooks: drag 1.63 s at L0 vs 0.79 s at
+     L10); name the hook level it is tuned for; >= 10 HP/s on 100 max HP (art brief: the bar visibly moves within ~1 s; CTO B3 floor 3) and well above today's 10 per D_TYP drag; the
+     hook level from which one max-range catch (hook + chomp + bleed) kills; the step 12 one-catch kill table redone;
+     parity + KD band in `test_chonk_items.py`; price; shop line (<= 200 B).
+   - Output: the numbers the verifier checks (">= X HP on a D_TYP drag at L<n>", gold/min per level).
+3. **Cooldown from the return + economy** (game-dev, arcade-backend + arcade-frontend). Applies step 2's HOOK_CD and
+   gold numbers. C1e: one rule in `step()`: `c.cd` counts
+   down only while no hook in `self.hooks` has `o == c.pid` (no reset in `_land`). Tests, one per hook end: land,
+   mutual meet (both cooldowns start that tick), headshot hold, Wall-cut straight return, snack, thrower death. C2e: the HUD reads "out" from
+   `hooks[].o` (or one 1-byte flag if it can't); `chonkHudLogic.test.ts`: out -> HOOK_CD countdown -> ready.
+   `test_chonk_economy.py`: `throw_cycle` includes the round trip; gold/min at L0/L10/L20 >= today's; kills/min printed and >= the brief's floor; the brief's
+   build-viability band holds. Done means: the HUD hook slot shows "out" during the flight and counts HOOK_CD (step 2 brief, <= 2.6 s) after the hook lands.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `chonk.py`: HOOK_CD 1.0, HOOK_CYCLE 3.3, HOOK_CD_MAX 2.6;
+     `cooldown_after(out) = min(2.6, max(1.0, 3.3 - out))`. `step()` counts `c.cd` down only while no hook of c's is
+     in play; `_throw` stamps `c.hook_t0` (cd shows 2.6 while out); `_hooks_home()` after `_hooks` sets the countdown
+     the tick a chonk's last hook leaves play, whatever ended it (both halves of a meet, each from its own time out).
+     Gold 140 / 28 / 3, Giant's Arm cd 28, Wall recast 270 ("4:30"). Tests: `test_chonk_fbe35e_cooldown.py` (L0 miss
+     1.0, S10 miss 3.3 - out, cap 2.6, land, snack, meet, headshot hold, Wall cut, thrower death, view);
+     `test_chonk_economy.py` cycle `max(HOOK_CYCLE, HOOK_CD + trip)`: base TTK 49.5 / 57.1, gold/min worst 1.05x
+     today, pace 0.76-0.80, levels 20-50 (blowout loser >= 13), range-heavy vs speed-heavy 0.80-1.20;
+     `test_chonk_items.py` value_wall per cycle, fog levels 20-35. HUD: `chonkHookMax` resets the sweep while out so
+     the countdown sweeps from full (out -> countdown -> ready test). The 5v5 pair soak's right bank holds its hook for
+     the hook-back (a dragged bot rarely has its hook ready now).
+4. **Hooks pass hooks** (game-dev, arcade-backend + arcade-frontend). Delete the hook-vs-hook loop in `_hook_hits`
+   and the docstring's "clang"; remove the client's `clang` text and the `anvil` mapping (`chonk.ts`,
+   `chonkSounds.ts`) and their tests; update doc intro line 18. Tests: two crossing enemy hooks both catch, no
+   `clang` in `fx`; P1 guard: a test fails if the server's fx kinds include one the client ignores silently (shared
+   kinds list). Guard test: with the clang text gone, no other hook-meet text or flash is drawn over the play view. Done means: hooks thrown into each other pass through.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** The hook-vs-hook block in `_hook_hits` is gone (docstrings and
+     intro updated); the client's CLANG text and `clang` sound mapping are gone (`anvil` stays for spark and block;
+     docs/art/chonk-sounds.md row dropped). `chonkFxKinds.ts` lists every server fx kind with what the client does
+     ("silent: why" for backhook, cut, item, land); `chonkFxKinds.test.ts` reads chonk.py and fails on an unlisted
+     kind or an unhandled non-silent one, and guards that no clang text, flash or sound is left. Server tests
+     (`test_chonk_fbe35e_passthrough.py`): two hooks thrown at each other pass and both catch (a pair, met in the
+     middle, only throw/hit/chomp events); a hook passes an enemy hook flying home. Recording pair2x now throws B
+     straight at A.
+5. **Bloodletter drains** (game-dev, arcade-backend). B1: one bleed helper called from `_hooks` per hook with enemy
+   cargo whose owner has the mod (both halves of a pair): alive + shield check, `harm_t`, exactly one
+   `_credit(o, v, "bleed")`; the flat bleed in `_catch` goes; `ITEMS["bloodletter"]` rate, no cap, new text. B2: no
+   per-tick event; the drain is the existing `hp` field (0.1 HP); `chomp.n` excludes the bleed; state bytes +-1 %.
+   Tests: HP falls rate x dt per tick with no cap; HP constant the tick after each end (drop, save, Wall cut,
+   headshot, meet); shield blocks; armor ignored; one kill credit; `test_chonk_items.py` carries the step 2 brief. Replace
+   `test_bleed_caps_per_catch_and_can_kill_for_the_dragger` and the step 12 bleed asserts in `test_chonk_fb1219b.py`.
+   Recording: add a "bleed" scenario (Bloodletter drag) to `arcade-frontend/scripts/chonk-chain-review/record.py`. B3: the HP bar reads `hp` per message, no new DOM or per-frame allocation. Done means: a dragged enemy's bar
+   drains steadily all the way in.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `chonk.py`: `_bleed(h, o, dt)` runs after every hook moved in
+     `_hooks` (so an ended drag has no cargo and no bleed): enemy cargo of a Bloodletter owner, alive, unshielded, loses
+     2.4 / 100 x the hook's drag speed x dt (both halves of a pair at their puller's speed), stamps `harm_t`, and the
+     tick it crosses 0 calls `_credit(o, v, "bleed")` once. The catch-time bleed is gone (`chomp.n` = hook + chomp),
+     no event per tick. Params `{"per_100": 2.4}`, no cap, hook hit stays 35 (orchestrator override). Price
+     **700** (`BLOODLETTER_PRICE`): no price in 400-700 reaches +0.05 in the runner style (worst gap 400 +0.119,
+     500 +0.106, 600 +0.107, 700 +0.105), so 700. At 700: alone KD 1.08, with each other item 1.03-1.13 (band
+     0.8-1.25, no widening needed); minus the best other permanent: balanced +0.03..+0.04, hook speed +0.00..+0.01,
+     health stack +0.03..+0.04, damage stack -0.03..-0.01, runner +0.09..+0.11 (test: <= +0.05, runner <= +0.11);
+     35 % items 0.97-1.08. Rates: S0 10.1 HP/s, D_TYP drag 16.4 HP at every speed, 2000 u drag 48 HP. Shop line:
+     "An enemy on your hook bleeds 2.4 HP per 100 it's dragged, all the way in, with no cap. Armor doesn't stop it."
+     Death tip: "Bled out by A's Bloodletter: a save or a Wall cut stops the bleeding." One-catch kill table
+     (re-stated, hook 35; rival = the 700 g and the damage levels in Health):
+
+     | Damage lv | hook + chomp | + D_TYP bleed | one-catch kill base / rival from length | double snack base / rival | rival HP |
+     |---|---|---|---|---|---|
+     | 0 | 65.0 | 81.4 | L3 / L8 | L0 / L2 | 128 |
+     | 5 | 73.1 | 89.5 | L1 / L9 | L0 / L3 | 148 |
+     | 10 | 81.2 | 97.6 | L0 / L11 | L0 / L5 | 168 |
+     | 20 | 97.5 | 113.9 | L0 / L10 | L0 / L2 | 180 |
+
+     Done 10 re-stated: L3 at damage 0 kills a base chonk in one catch, L2 doesn't. Client: `blendById` takes a
+     constant key list (`CHONK_BLEND = ["hp"]`) blended in the same copy as x/y, so the bar drains every frame and
+     stands still once the drag ends; nothing new drawn. Tests: `test_chonk_fbe35e_bleed.py` (rates, no event,
+     shield/teammate, pair both bleed, ends at drop / save / Wall cut / headshot / meet), step 14 and fb1219b bleed
+     tests rewritten per tick, `chonkBleedBar.test.ts`, `util.test.ts`. Recording `bleed` (record.py, run.sh default;
+     the review page draws the game's HP bar): 23.9 HP bled over the drag.
+6. **Economy + Bloodletter review** (game-designer, -). Built numbers vs. the step 2 brief: gold/min per level,
+   build viability, bleed per drag, shop text, death tip.
+7. **Bots make room after a catch + tick budget** (game-dev, arcade-backend). A1: in `_bot_act`, while the bot's hook
+   carries an enemy, a goal toward its back strip and out of allies' lines to the victim, from `sees`/fog memory
+   only, O(allies) point-to-segment per tick, goal recomputed <= 5 Hz and walked with the existing
+   `walk_path`/route (no per-tick path search). Tests: distance to the river grows over 1 s of drag; it leaves every
+   seen ally's segment to the victim; stops at its back strip; still dodges; an unseen ally isn't used. T1: extend
+   one budget test: 10 chonks, 2 mutual pairs + 4 Bloodletter drags + 2 plain hooks, 600 ticks, mean <= 2 ms (Mac),
+   4 ms asserted; 5v5 bot tick mean <= 2 ms. Formula re-check (no simulation) with drags ~42 % longer from bot back-off and with mutual pairs
+   (`bot_drag_chance` reads the planned drag time): headshot share stays 8-15 %, save share in its band; retune
+   BOT_HEADSHOT/BOT_SAVE if not. Done means: in a 3v3 with bots, a bot that hooks someone backs off and
+   aside.
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `chonk.py`: `_bot_make_room` (after the dodge, only when not
+     dodging): while the bot's hook drags an enemy it sees (not a pair, on its own bank) it walks to `bot_room_goal`:
+     its strip's back edge, pushed sideways off every seen ally's segment to the victim (point-to-segment, O(allies),
+     clear = body + hook + `BOT_ROOM_CLEAR` 30), recomputed every `BOT_ROOM_EVERY` 0.2 s (5 Hz) and walked straight;
+     it stops at the back edge. `_bot_hook_back`: dragged by an enemy it sees (fog via `sees`), hook home and ready,
+     not paired, `bot_reaches` (d / (1 - v/u) <= range, so a backing-off dragger isn't thrown at too early):
+     `BOT_HOOK_BACK` 0.1 a tick, aimed with `bot_lead` (+-45 wobble). Formula re-check (`test_chonk_fbe35e_bots.py`,
+     no simulation): back-off makes a drag 420 / (420 - 125) = 1.42 x longer; teammates are ready 0.79-0.82 x as
+     often (the economy model's cycles, old vs new, plus the 0.56 s throw wait); headshot share (calibrated x
+     17.29 / 11) 13.2-13.6 % with no pairs, 9.8-10.1 % if every drag pairs; saves 3.3-4.5 %: both in band, no retune.
+     T1 (same file): 10 bot-driven chonks with Bloodletter, 2 pairs + 4 drags (one chained) + 2 plain hooks, 600
+     ticks, re-laid untimed when played out: 0.24 ms a tick on the Mac (4 ms x machine_scale asserted). Seeded 3v3
+     bots: draggers back off 42-83 u in the first 20 ticks of a drag. The M7 soak's hook-back now waits for reach and
+     leads the dragger (the right bank's hook forced ready while dragged).
+8. **Smoother chains** (game-dev, arcade-backend + arcade-frontend). `SMOOTH_R`/`SMOOTH_GAP` in `chonk.py` and
+   `chonkChainPath.ts`, regenerated `chonkChainSmooth.fixture.json`. Tests (S1): fixture equal to 1e-6; a 90-degree
+   bend has radius 180; a 90-degree bounce next to a Wall and next to the fountain keeps every arc point outside the
+   rect/circle; the 64-point cap test; G14 bounds re-run (12 chains, <= 1 ms/frame at 4x throttle, 0 allocations per
+   frame).
+   - **Built (2026-12-20, work/fb-chonk-hooks).** `SMOOTH_R` 180, `SMOOTH_GAP` 90 in `chonk.py` and
+     `chonkChainPath.ts`; `chonkChainSmooth.fixture.json` rewritten (`CHONK_WRITE_FIXTURES=1`). S1 tests in
+     `test_chonk_fbe35e_smooth.py`: client constants parsed equal to the server's; a 90-degree Wall bounce and a
+     top-edge-then-fountain bounce keep every drawn point out of the rect / stone every tick home; the 64-point cap on
+     118 sharp and 38 wide bends; a right angle sits 75 u inside its corner on a radius-180 arc. Tolerances that were
+     the old arc's sag (1.5 / 1.0 u) are now `SMOOTH_R x (1 - cos(SMOOTH_STEP / 2))` (1.54 u); a bounce U radius
+     bound scales with SMOOTH_GAP. No snap when a bend re-forms: a tip coming home past a bounce rides the full
+     chain's wider arc, farther inside the corner than the older row's tight one, so `cameHome` uses `ON_HOME`
+     (`ON_CHAIN` x SMOOTH_R / 120 = 36 u) and the bend dropping stays a lead change, not a reshape (AD-A2 test). G14:
+     12 chains 0.089 ms/frame (x4 = 0.35 ms, budget 1); smooth_chain / Wall-cut perf tests pass. Recordings: the
+     review page's recorder field `pts` clashed with ChainBatch's `pts` getter (the pair scenarios stopped early):
+     renamed `rec`. All seven scenarios recorded natively (esbuild, no Docker).
+9. **Art review: pair, bleed, chains** (art-director, -). In motion, from the game camera at 1280x720, two views per
+   scenario (`arcade-frontend/scripts/chonk-chain-review`: wall, cut, down, left, pair, bleed), plain notes. A chain fail goes back to step 8, a pair fail
+   to step 1, a bleed fail to step 5.
+   - **Fix round 1 (2026-12-20, game-dev; art review FAIL on the pair look).** One clean chain while a pair is on:
+     the view row of the pair's second half carries `ov` (`Game.rides_dragger`), and so does a dragged thrower's hook
+     whose row chain lies within `ON_DRAGGER` 12 u of its dragger's chain; HookMotion draws that hook's head only,
+     from the first row that says so (no ease). A dragged, unpaired thrower's row chain (`Game.row_chain`) leaves out
+     its paid-out points and throw point, so no doubled chain trails behind it to its throw spot. Drawing only: the
+     server's chains (cuts, the return) are unchanged. Tests: `test_chonk_fbe35e_pairlook.py` (rows),
+     `chonkPairChain.test.ts` (one chain a frame, as long as the path between the two, nothing past either, the
+     trail gone from the pair's first row). `pair` and `pair2x` re-recorded through the meet and 12 ticks on.
+10. **Batch deploy** (game-dev, arcade-backend arcade-frontend matchmaker-frontend). Merge to main via CI; move the five
+    Chonk `next` bullets to `new` under the deploy date in `updatesData.ts`.
+
+### Done means (verifier, live, 1280x720, one short pass)
+
+- Hook an enemy who hooks you back while you drag them: both are pulled together and stop near the middle. The
+  enemy's hook never just deals damage and flies home.
+- After a long throw, the hook slot shows "out" until the hook is home, then the HOOK_CD countdown (step 2 brief, <= 2.6 s).
+- Two hooks thrown across each other pass through: no CLANG, and both catch.
+- With the Bloodletter, the dragged enemy's HP bar drains every tick of the drag, no cap, at least the step 2 brief's
+  ">= X HP on a D_TYP drag at L<n>" (X filled in by the brief).
+- Gold/min at L0 is not below today's (step 2 brief's number, from the match summary).
+- A mutual pair shows both hooks and one clean chain path, no doubled or crossed links, and both stop touching near
+  the middle.
+- The Bloodletter drain reads as a steady shrink of the existing 40x5 HP bar at 1280x720 (no steps, no new number,
+  ring or particle).
+- A bot that hooks someone walks back and aside while the drag runs.
+- Chains round their bends visibly wider than before; the art director passes the recording.
+- The update notes list the five items under the deploy date.
+
+## Feedback 2026-12-20: catch at the tip, ally deny, bounces stay (built 2026-12-20)
+
+- **330f12c7 Caught chonks hang at the hook tip.** A dragged thrower's own hook that carries a catch was sent head-only
+  (`ov`), so the catch showed midway on the dragger's chain; and the client drew the catch on a separately eased tip,
+  picking the nearest hook. Now a hook with cargo always sends its own chain, the dragged row's `dr` names the hook's
+  thrower, and the client draws the catch on that hook's drawn head every frame (test_chonk_fb330f12.py,
+  chonkCatchAtTip.test.ts).
+- **c895240d Hooking a hooked ally denies them.** An ally's hook on a teammate an enemy hook carries is an
+  unconditional deny: instant death like a headshot, both hooks empty, nobody gets gold, kill or level; the HUD top
+  line says "Denied!". Bots never aim a second hook at an ally. (Replaces rule 3 SAVE.)
+- **3100ff6d Bounced hooks bend only near the hit.** Wall bounces are fixed control points: `cut_loops(pts, fixed)`
+  never cuts a loop holding one (only tangles go), `_uncross` ignores crossings whose loop holds a bounce, `_cap_path`
+  never drops one. The row's `bn` names which `b` points are bounces (runs of indices). When `_uncross` cuts a tangle
+  the row carries `ir` = `iron_s(sp)` = 2 s x HOOK_SPEED_BASE / hook speed for 0.2 s; the client pulls the drawn chain
+  onto the new one over that time without cutting the tangle in a frame, each point anchored between the bounces both
+  chains share (the chain up to the last shared bounce never moves). A sharp bend opens over 20 frames (LEAD_OPEN 900
+  u/s, was 1200). Tests: test_chonk_fb3100ff.py (bounces survive cut_loops, _cap_path and a circling thrower; the
+  shared chonkChainCutFixed.fixture.json; iron time), chonkBounceFixed.test.ts (same fixture, bn marks, reshape bounded
+  per frame and lasting ir, bounce never moves).

@@ -50,7 +50,7 @@ describe("Chonk Sticks headshot text (step 7 Done means 4)", () => {
     expect(victimToast({ by: "Ann", tip })).toBe(tip);
     expect(victimToast({ by: "Ann", tip: "Ann: no upgrades" })).toBe("Ann got you. Ann: no upgrades");
     expect(victimToast({ by: "Ann" })).toBe("Ann got you");
-    const bled = "Bled out by Ann: Health outlasts the Bloodletter"; // Bloodletter (feedback 2026-12-17 D5)
+    const bled = "Bled out by Ann's Bloodletter: a save or a Wall cut stops the bleeding."; // (e35ee13e step 5) // Bloodletter (feedback 2026-12-17 D5)
     expect(victimToast({ by: "Ann", tip: bled })).toBe(bled);
     const dbl = "Double-snack catch by Ann: the snack doubles the hook; hook the snacks first"; // fb 2026-12-19 b step 12
     expect(victimToast({ by: "Ann", tip: dbl })).toBe(dbl);

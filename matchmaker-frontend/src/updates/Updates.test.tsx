@@ -63,7 +63,8 @@ describe('update data (for humans: a few words per bullet)', () => {
   it('ships Een for the launcher and the game (een-design plan v1 step 7, 2026-12-19)', () => {
     expect(UPDATES[LAUNCHER].next).not.toContain('New game: Een')
     expect(UPDATES[LAUNCHER].new.find((e) => e.date === '2026-12-19')?.items).toContain('New game: Een')
-    expect(UPDATES.Een.next.filter((b) => !b.startsWith('Known issue:'))).toEqual([])
+    // the only open non-issue item: the Een! call in Dutch (owner feedback 7a98f1dd, 2026-12-20)
+    expect(UPDATES.Een.next.filter((b) => !b.startsWith('Known issue:'))).toEqual(['Een! called out in Dutch'])
     expect(UPDATES.Een.new.find((e) => e.date === '2026-12-19')?.items).toEqual(['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'])
   })
 
@@ -72,6 +73,7 @@ describe('update data (for humans: a few words per bullet)', () => {
       'Known issue: played card slides under others',
       'Known issue: phone hint text cut off',
       'Known issue: deal starts face-up on deck',
+      'Een! called out in Dutch',
     ])
   })
 
@@ -186,7 +188,7 @@ describe('player suggestions (docs/matchmaker-spec.md §12)', () => {
       for (const n of u.next) expect(shipped.has(n.toLowerCase()), `${game}: "${n}"`).toBe(false)
     }
     expect(UPDATES[LAUNCHER].next.join(' ')).not.toContain('Of Fire and Fang') // it shipped (12-17)
-    expect(UPDATES['Chonk Sticks'].next).toEqual(['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds']) // owner 2026-12-20; step 10 sounds planned
+    expect(UPDATES['Chonk Sticks'].next.slice(0, 2)).toEqual(['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds']) // owner 2026-12-20; step 10 sounds planned (hook feedback e35ee13e queued after)
   })
 
   it('drops malformed items', () => {

@@ -959,13 +959,14 @@ export class FangScene {
 
   /** F6 G1: a dragging vampire's hand anchor (world) into `out`; false when it isn't drawn this frame (or has no
    *  hands): the body is then drawn at its row, the grip point. */
-  private anchorOf = (v: number, out: THREE.Vector3): boolean => {
+  private anchorOf = (v: number, out: THREE.Vector3, frame: THREE.Matrix4): boolean => {
     const a = this.actors.all.get(v);
     if (!a || a.seen !== this.frameNo || !a.root.visible) return false;
     if (a.hands === undefined) a.hands = handBones(a.root);
     if (!a.hands) return false;
     a.root.updateMatrixWorld(true);
     handAnchor(a.hands, out);
+    frame.copy(a.root.matrixWorld); // DragView eases the grip in his frame (feedback 2026-12-20: no bounce)
     return true;
   };
 

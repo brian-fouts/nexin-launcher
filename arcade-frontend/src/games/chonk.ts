@@ -1,5 +1,5 @@
 import { catchTexts } from "./chonkCatchLogic";
-import { denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
+import { DENY_COLOR, denyMessage, denyTipLine, hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
 import { chonkSounds } from "./chonkSounds";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
@@ -35,11 +35,13 @@ import { CatalogAsk, ITEM_KEYS, SHOP, chonkItemShopItems, chonkShopItems, goldPo
 import { ShopAvailability, shopCue, spriteCss, type Atlas } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
 import { keepBlocks, rulesNotice } from "./chonkStateLogic";
-import { SAVE_COLOR, chonkBoard, chonkHook, chonkStatus, wallSaveText } from "./chonkHudLogic";
+import { SAVE_COLOR, chonkBoard, chonkHook, chonkHookMax, chonkStatus, wallSaveText } from "./chonkHudLogic";
 import type { ScoreRow } from "./hudLogic";
 import { HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, headshotToast, headshotTextY,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
 import { bar, canvasSize, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
+/** e35ee13e step 5 (art brief): `hp` blends with x/y, so the Bloodletter's drain shrinks the bar every frame. */
+const CHONK_BLEND = ["hp"] as const;
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
 const BLANK_TILE = (key: string) => ({ key, hot: "", label: "", icon: "", desc: "", onClick: () => {}, blank: true });
@@ -321,18 +323,19 @@ export default function chonk(c: GameCtx): GameClient {
           if (tk) shell.log(tk, e.vid === myId ? "warn" : "normal");
           const deny = denyTipLine(e, myId); // step 13: the denied player's death tip, in the HUD log
           if (deny) shell.log(deny, "warn");
+          const denied = denyMessage(e); // c895240d: "Denied!" in the HUD's message line (the play area stays clear)
+          if (denied) shell.message(denied, DENY_COLOR, "deny");
           if (kt) shell.log(kt.text, e.vid === myId ? "warn" : "good"); // yours: brass; your death: rust (the log rate-caps bursts)
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {
             if (mine) floats.push({ text: p.text, color: p.color, t0: now + 120 * i, life: p.big ? 1600 : 1100, px: p.big ? 16 : 14 });
             else if (hasSpot(e)) fx.push({ kind: "text", text: p.text, x: e.x, y: e.y - 16 * i, t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color });
           });
-        } else if (e.k === "spark") { // a hook bounced off the fountain (step 4 server: {x, y, dx, dy}): sparks, chips, the clang
+        } else if (e.k === "spark") { // a hook bounced off the fountain (step 4 server: {x, y, dx, dy}): sparks, chips, the ring
           fountainFx.spark(e.x, e.y, e.dx, e.dy, now + snaps.delay); // (drawn 100 ms behind)
         } else if (e.k === "bite") { // a grapple bit the fountain's rim (step 4 server: {x, y, r, s, o}): dust, chips, lodged for s
           fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay);
-        } else if (e.k === "clang") { fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
-        else if (e.k === "boing") wallFx.struck(e.x, e.y, now + snaps.delay);
+        } else if (e.k === "boing") wallFx.struck(e.x, e.y, now + snaps.delay);
         else if (e.k === "grapple") wallFx.struck(e.x, e.y, now + snaps.delay); // bit a Wall: it shudders (lodged: from g.grapples)
         else if (e.k === "wall_down") wallFx.down(e.x, e.y, now + snaps.delay);
         else if (e.k === "nouse") { if (typeof e.why === "string") shell.message(e.why.slice(0, 120), "#ffd43b", "slot"); } // step 16: why no mine (sent to me only), HUD line
@@ -393,7 +396,7 @@ export default function chonk(c: GameCtx): GameClient {
       stat?.shops.forEach((r, tm) => drawStall(g2, r, tm, g.me?.tm === tm && atStall)); // the lantern burns while I'm at it
       g2.restore();
       blood.draw(g2, now);
-      const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
+      const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v), CHONK_BLEND);
       // step 3e (HC9): each tip runs along its chain between snapshots, a dragged chonk rides it (one pass a frame: the
       // fog's reveal holes, the chains and the heads below share them)
       const mdt = Math.min(0.1, (now - lastMotion) / 1000);
@@ -571,7 +574,7 @@ export default function chonk(c: GameCtx): GameClient {
       shell.select(chonkStatus(row, me, near, !!shop, mineNow?.sh ?? 0, CUE,
         `right-click: walk · shift queues · ${CHONK_STOP_KEY.toUpperCase()} stops · U shop at your stall`));
       if (me && c.role === "player") {
-        hookMax = me.cd > 0 ? Math.max(hookMax, me.cd) : 0;
+        hookMax = chonkHookMax(hookMax, me.cd, hookOut);
         shell.bar.update("hook", chonkHook(me, hookMax, hookOut), now);
         paintSlots(now);
       }

@@ -6,6 +6,8 @@ import uuid
 
 from django.core import signing
 
+from .text import clean_text
+
 COOKIE = "nexin_identity"
 _SALT = "nexin.identity.v2"
 MAX_AGE = 365 * 24 * 3600
@@ -17,7 +19,9 @@ class IdentityError(ValueError):
 
 
 def clean_name(name) -> str:
-    name = " ".join(str(name or "").split())
+    # Controls and bidi overrides go (the name shows in lobbies, credits and the feedback queue); markup stays as
+    # inert text: the launcher renders names as text only (feedback 87db9873).
+    name = " ".join(clean_text(name or "", multiline=False).split())
     if not name:
         raise IdentityError("Pick a name.")
     if len(name) > NAME_MAX:

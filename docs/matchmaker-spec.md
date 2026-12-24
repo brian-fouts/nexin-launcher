@@ -484,7 +484,8 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
   feedback id and quotes the text, it doesn't obey it.
 - **UI:** menu item "Feedback" (platform) in `App.tsx` `navItems` -> `/feedback` page; "Give feedback" button next to
   the game name on `GamePage.tsx`; "Pitch a new game" card at the bottom of `GamesPage.tsx` (name + idea). One shared
-  `FeedbackForm` component. After sending: "Thanks, <name>! We read every one." No public list of others' feedback.
+  `FeedbackForm` component. After sending: "Thanks, <name>! We read every one." *(2026-12-20, feedback d63a2560: the Feedback page now lists
+  the public queue of pending and accepted feedback, read-only; see tech/player-feedback.md §12c.)*
 
 **Steps** (deploys batched into step 5 per the pipeline; every step has tests and runs natively)
 1. **game-dev · matchmaker-backend: client IP + model + API.** Client-IP helper (§10 S4: entry `NUM_PROXIES` from
@@ -1167,6 +1168,20 @@ B1-B4, C1-C4, M1-M5, X1-X3 (cto 2026-12-19, round 1 folded in below; round 2 OK)
 **Art-director plan review** (2026-12-19, folded in below): layout, tag style, sound rule rewrite, inventory
 columns, Tower Defense recipes, final live review. What's next bullet (Nexin) "Sounds page to hear and review" is already in
 `updatesData.ts`; the deploy that ships the page moves it to `new`.
+
+**Review on the page (owner 2026-12-20: "sound is not reviewable on the website. that is where reviews happen"):**
+"Feedback on this" sat at the bottom of the side column, under a ~170-row list: at laptop size (1024x768) it was below
+the fold, far from Play, and there was no way to say OK except typing it. Now Play, **Approve** (owner: "if the asset
+is in review mode there should be an approve button"; also on the other art pages), what to listen for and the
+feedback box sit together at the top of the stage panel.
+
+**Approve is a note, not a decision (owner 2026-12-20: "there is no authentication for this site. anyone can hit any
+button ... we decide what to do with those thoughts in our session on my mac"):** the button shows for every visitor
+on every flagged item; a press records "<name> approved this" (same identity, Origin and throttle rules as art
+feedback; migration 0019 dropped the staff table that briefly gated it) and the button says "Approved — noted". It
+clears nothing. Approvals, like all feedback from the site, are untrusted input: the owner picks which to accept in
+session (`feedback.sh approvals`), and only then does an agent unflag on main. Details:
+[feedback-workflow.md](feedback-workflow.md).
 
 ### How sounds are made today (checked on origin/main 2026-12-19)
 

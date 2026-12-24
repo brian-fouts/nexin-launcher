@@ -174,7 +174,7 @@ def test_kill_pays_team_share_and_bounty():
     for e in (c for c in g.chonks.values() if c.team != a.team):
         assert e.gold == gold0[e.pid]  # the losing side earns nothing from it
     kill = [f for f in g.fx if f["k"] == "kill"][-1]
-    assert kill["share"] == ch.TEAM_SHARE and kill["bounty"] == 30 and kill["cb"] == 1
+    assert kill["share"] == ch.TEAM_SHARE and kill["bounty"] == ch.BOUNTY_BASE + 5 * ch.BOUNTY_PER_LEVEL == 43 and kill["cb"] == 1
 
 
 @pytest.mark.parametrize("deficit,mult", [(0, 1.0), (1, 1.0), (2, 1.3), (5, 1.75), (7, 2.0), (12, 2.0)])

@@ -109,42 +109,53 @@ def setup(armor=0, cap=None, monkeypatch=None):
 
 
 @pytest.mark.parametrize("armor", (0, 20))
-def test_bleed_is_dealt_at_the_catch_from_the_chain_left_flat_whatever_the_armor(armor, monkeypatch):
-    """fb 2026-12-19 b step 12 (f086372b): the whole bleed lands at the catch, from the chain left then; the drag
-    itself takes nothing more."""
-    g, a, b = setup(armor, cap=1e9, monkeypatch=monkeypatch)
+def test_bleed_drains_every_tick_of_the_drag_flat_whatever_the_armor(armor):
+    """e35ee13e step 5 (B1): while the enemy is on the hook it loses per_100 / 100 x the drag speed x dt each tick,
+    armor or not; the catch's one chomp number has no bleed in it; the drop adds nothing."""
+    g, a, b = setup(armor)
     hps = []
+    g.fx.clear()
     h = drag(g, a, b, each=lambda h: hps.append(b.hp))
-    assert h["left"] > 400
-    assert h["bled"] == pytest.approx(BL["per_100"] * h["left"] / 100, abs=1e-9)
-    assert len(hps) > 10 and max(hps) == min(hps)  # nothing per tick
-    assert hps[0] == pytest.approx(ch.HP - g.hit_damage(ch.HOOK_DMG, a, b) - g.hit_damage(ch.CHOMP_DMG, a, b)
-                                   - h["bled"])
-    assert b.hp == hps[0]  # nothing at the drop
-
-
-def test_bleed_caps_per_catch_and_can_kill_for_the_dragger(monkeypatch):
-    assert BL["cap"] == 30.0  # step 17: 30 a catch (reached at 2000 u of chain); an ~800 u chain here bleeds ~12
-    g, a, b = setup(cap=8.0, monkeypatch=monkeypatch)  # a cap below this catch's bleed, so the cap bites
-    h = drag(g, a, b, until_home=False)
-    assert h["bled"] == pytest.approx(8.0)
+    chomps = [e for e in g.fx if e["k"] == "chomp"]
+    per_tick = BL["per_100"] / 100 * h["dsp"] * DT
+    assert len(hps) > 10 and per_tick > 0.3
+    steps = [x - y for x, y in zip(hps, hps[1:])]
+    assert all(d == pytest.approx(per_tick, abs=1e-9) for d in steps)
     hook, chomp = g.hit_damage(ch.HOOK_DMG, a, b), g.hit_damage(ch.CHOMP_DMG, a, b)
-    assert b.hp == pytest.approx(ch.HP - hook - chomp - 8.0)
+    assert hps[0] == pytest.approx(ch.HP - hook - chomp - per_tick)  # the catch tick bleeds once
+    assert [c["n"] for c in chomps] == [round(hook + chomp)]  # chomp.n excludes the bleed
+    hp = b.hp
+    for _ in range(5):
+        g.step(DT)
+    assert b.hp == hp  # nothing at or after the drop
+
+
+def test_bleed_has_no_cap_and_kills_for_the_dragger():
+    assert "cap" not in BL  # e35ee13e: no cap
     g, a, b = setup()
-    b.hp = ch.HOOK_DMG + ch.CHOMP_DMG + 5.0  # the hook and the chomp leave 5: the bleed kills, at the catch
+    total = []
+    drag(g, a, b, each=lambda h: total.append(BL["per_100"] / 100 * h["dsp"] * DT))
+    assert ch.HP - b.hp == pytest.approx(g.hit_damage(ch.HOOK_DMG, a, b) + g.hit_damage(ch.CHOMP_DMG, a, b) + sum(total))
+    g, a, b = setup()
+    b.hp = ch.HOOK_DMG + ch.CHOMP_DMG + 5.0  # the hook and the chomp leave 5: the drain finishes it mid-drag
     kills = a.kills
     h = throw(g, a, b.x, b.y + 15)
-    events = []
+    events, dragged = [], 0
     for _ in range(300):
         g.step(DT)
         events += [e for e in g.fx if e.get("k") == "kill"]
         g.fx.clear()
+        dragged += h.get("cargo") == b.pid
         if not b.alive:
             break
-    assert not b.alive and a.kills == kills + 1 and h.get("cargo") is None
+    assert not b.alive and a.kills == kills + 1 and h.get("cargo") is None and dragged > 3
+    assert len(events) == 1  # exactly one credit
     k = events[-1]
     assert k["how"] == "bleed" and k["kid"] == a.pid and k["tip"].startswith("Bled out by A")
-    assert "Health outlasts the Bloodletter" in k["tip"]
+    assert "a Wall cut stops the bleeding" in k["tip"] and "save" not in k["tip"]  # c895240d: no second-hook save
+    hp = b.hp
+    g.step(DT)
+    assert b.hp == hp and len([e for e in g.fx if e.get("k") == "kill"]) == 0
 
 
 def test_no_bleed_on_a_teammates_rescue_or_a_shielded_chonk():

@@ -2,13 +2,15 @@
 // chain code (chonkHookMotion -> chonkChainPath -> chonkChain, drawMeatHooks) in Chonk's game camera at 1280x720: the
 // play area between the HUD bars (chonkFitLogic), the whole map fitted as chonkFit does (Chonk has no follow camera:
 // the map is always all in view), drawn at devicePixelRatio 2 like the game on a Retina screen. Plain ground, Walls,
-// the fountain and chonks (the review is the chain). The server's Wall-cut point is ringed (review aid, not in game).
+// the fountain, chonks and their HP bars (the review is the chain; the bleed scenario watches the bar). The server's Wall-cut point is ringed (review aid, not in game).
 // window.__review.step() advances 4 frames of 1/60 s (one 1/15 s capture); window.__review.hook is the hook head's
 // spot on the page (CSS px) for run.mjs's close-up crop; window.__review.stats the per-capture chain measures.
 import { ChainBatch, type Rect } from "../../src/games/chonkChain";
 import { drawMeatHooks } from "../../src/games/chonkArt";
 import { HookMotion } from "../../src/games/chonkHookMotion";
 import { HUD_BOTTOM_H, HUD_TOP_H, SITE_HEADER_H, chonkFit } from "../../src/games/chonkFitLogic";
+import { bar } from "../../src/games/types";
+import { blendById } from "../../src/util";
 
 const frames: any[] = (window as any).__frames;
 const DPR = 2;
@@ -29,9 +31,9 @@ const stats: any[] = [];
 
 /** A recorder batch: the chain points as emitted (for the measures), passed on to the real batch. */
 class Rec extends ChainBatch {
-  pts: number[] = [];
-  start(x: number, y: number, fadeIn = false, alpha = 1) { this.pts.length = 0; super.start(x, y, fadeIn, alpha); }
-  add(x: number, y: number) { this.pts.push(x, y); super.add(x, y); }
+  rec: number[] = []; // (not "pts": ChainBatch has a pts getter)
+  start(x: number, y: number, fadeIn = false, alpha = 1) { this.rec.length = 0; super.start(x, y, fadeIn, alpha); }
+  add(x: number, y: number) { this.rec.push(x, y); super.add(x, y); }
 }
 const chains = new Rec();
 
@@ -78,6 +80,11 @@ function draw() {
     g2.fillStyle = c.tm === 0 ? "#d9a441" : "#b5543c";
     g2.beginPath(); g2.arc(c.x, c.y, c.r, 0, 2 * Math.PI); g2.fill();
   }
+  // e35ee13e step 5: the game's HP bar, hp blended with the game's own blendById (the bleed review watches it drain)
+  for (const c of blendById(a.chonks, b.chonks, t, (e: any) => e.id, undefined, undefined, ["hp"]) as any[]) {
+    const p = pos.get(c.id);
+    if (p && c.alive !== false) bar(g2, p.x, p.y - c.r - 12, 40, 5, c.hp / (c.mhp || 100), c.hp > 40 ? "#51cf66" : "#ff6b6b");
+  }
   chains.reset(); motion.emit(chains, pos); chains.draw(g2, view);
   drawMeatHooks(g2, motion.list, motion.angles, view);
   g2.strokeStyle = "#ff40ff"; g2.lineWidth = 1.5;
@@ -88,7 +95,7 @@ function draw() {
     hookAt.x = f.ox + h.x * f.s; hookAt.y = top + f.oy + h.y * f.s;
     const ang = motion.angles.get(h.o)!;
     if (frame % 4 === 0) {
-      stats.push({ frame: frame >> 2, ring: chains.pts.length > 4 ? +ringTurn(chains.pts, ang).toFixed(1) : 0,
+      stats.push({ frame: frame >> 2, ring: chains.rec.length > 4 ? +ringTurn(chains.rec, ang).toFixed(1) : 0,
         head: lastA === lastA ? +((Math.abs(((ang - lastA + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) * 180) / Math.PI).toFixed(1) : 0 });
       lastA = ang;
     }

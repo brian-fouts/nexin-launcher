@@ -152,12 +152,13 @@ describe("step 14: the server's arcs, drawn", () => {
       }
     }
   });
-  it("the owner's right angle: a 90 deg bend between long links is one arc of radius SMOOTH_R, 50 u inside the corner", () => {
+  it("the owner's right angle: a 90 deg bend between long links is one arc of radius SMOOTH_R, (sqrt 2 - 1) x SMOOTH_R inside the corner", () => {
     const c = build([100, 500, 600, 500, 600, 100]);
     expect(c.reachOf[1]).toBeCloseTo(SMOOTH_R, 9); // tangent length = radius at 90 deg
     expect(c.got[1]).toBe(6); // 90 / 15 deg pieces
     const pts = Array.from({ length: c.dn }, (_, k) => [c.dp[2 * k], c.dp[2 * k + 1]]);
-    for (const [x, y] of pts) if (x > 480 && y > 380) expect(Math.hypot(x - 480, y - 380)).toBeCloseTo(SMOOTH_R, 2);
+    const cx = 600 - SMOOTH_R, cy = 500 - SMOOTH_R; // the arc's centre
+    for (const [x, y] of pts) if (x > cx && y > cy) expect(Math.hypot(x - cx, y - cy)).toBeCloseTo(SMOOTH_R, 2);
     const mid = Math.min(...pts.map(([x, y]) => Math.hypot(x - 600, y - 500)));
     expect(mid).toBeCloseTo(SMOOTH_R * (Math.SQRT2 - 1), 1);
     expect(pts.some(([x, y]) => x === 600 && y === 500)).toBe(false); // no corner left

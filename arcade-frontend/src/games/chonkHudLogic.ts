@@ -14,6 +14,13 @@ export function chonkBoard(board: BoardRow[], meId: string | undefined, team: st
   }));
 }
 
+/** e35ee13e step 3: the countdown starts when the hook is home (server: me.cd holds while my hook is out). The sweep's
+ *  full mark is the countdown seen first after the return, so each cooldown sweeps from full to empty. */
+export function chonkHookMax(prev: number, cd: number, out: boolean): number {
+  if (out || cd <= 0) return 0;
+  return Math.max(prev, cd);
+}
+
 /** The Hook tile: ready, or a cooldown sweep (left / the longest seen) with the seconds as its cost line. */
 export function chonkHook(me: { alive: boolean; cd: number }, max: number, out = false) {
   if (!me.alive) return { ready: false, cool: 1, cost: "", disabled: true };
