@@ -5645,6 +5645,13 @@ Each ships alone; where a design needs a later one, it ships without that part a
   Menagerie / Stronghold; `scripts/tests/test_shared_art.sh` fails if the copies differ).
 - An **artist** step = art-director brief -> artist -> art-director review; it deploys when it passes, so the owner sees
   it on the site early. New art stays out of matches until its slice ships. No placeholder graphics at any point.
+- **Where the owner sees it** (new entries carry the `review:` flag; no step waits for the owner):
+  - Stronghold: buttons Broken bar, Fallen brazier (step 12), Forge (19), Plan ghost (25), and a night corner with torch,
+    wall and storehouse and a Human / Vampire switch (39, ships with 40).
+  - Menagerie: repair on both villagers and the vampire's tear (12), smith work and a Title toggle (19).
+  - Sounds page (`sounds.json`): every new or replaced sound (12, 19).
+- **Art-director review in ship steps 14, 21, 29, 34, 40:** local recordings from the game camera, characters at several
+  headings, by day and by night, plus HUD shots.
 - A **ship** step (verifier) = the named reviews -> verifier local (both test suites + `scripts/test-sims.sh
   arcade-backend`) -> deployer pushes `main` -> verifier live, one short pass. Any FAIL goes back to its builder.
 - What's next: the bullets exist ("Town plans, skills, settlers, repairs, sabotage, targets"; "... vampires lurk
@@ -5746,18 +5753,34 @@ Each ships alone; where a design needs a later one, it ships without that part a
     `lit_spots` moves the huddle; humans see sabotage only once seen; bots sabotage only what they remember.
     Sabotage state is appended to `Building.row` and follows the same resend limit.
 12. **RP5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
-    only. Broken gate bar, fallen brazier, any missing `damaged` looks, repair work clip, recorded hammer and saw.
+    only.
+    - **Buildings** (`fangBuildings.ts`): "bar broken" and "brazier fallen" are their own flags, separate from
+      `buildState()` damage. Broken bar: snapped bar on the ground, both leaves hanging open, distinct at a glance from
+      a gate opened for a walker. Fallen brazier: bowl off its stand, dead coals, no flame, no light pool. Add the missing
+      damaged looks: the torch has none, the brazier's is only a slight tilt.
+    - **Vampire:** one `tear` clip on `fang-vampire` (both hands grip and wrench) for gate and brazier, with natural ways in
+      and out in the animation graph, and the moment itself: the bar snaps and the leaves swing open; the bowl topples.
+      Recorded low sounds: bar snap, heavy iron fall.
+    - **Repair:** a clip on both villager bodies (man, girl), hammer or saw in hand, recorded sound on the contact frame.
+    - **Icons** (existing atlas, bone-silhouette style): Repair, Break the bar, Tear down brazier.
+    - **Sound fix:** `ff_feed.mp3` mixes in "Male Gasp 2.wav" and gasps are banned: replace it with a recorded cloth /
+      feeding sound without a gasp, and update `CREDITS.txt`.
 13. **RP4 frontend** - game-dev; arcade-frontend; no deploy. Repair command (`fangSelect.ts`), the damaged and
     sabotaged looks, sabotage tiles in the vampire command bar, dawn summary in the bottom panel.
-    Tests: vitest for command, tiles, state -> model, and that lines land in the HUD.
-14. **RP7 ship** - verifier, after game-designer and cto reviews; arcade-backend, arcade-frontend, matchmaker-frontend;
+    Repair and sabotage progress shows in the bottom panel; no progress or HP bar over the view.
+    Tests: vitest for command, tiles, flags -> model, and that lines and progress land in the HUD.
+14. **RP7 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
+    matchmaker-frontend;
     **DEPLOYS**.
     **Done means:** any villager repairs; a repair costs at most half of building new; at night it works only in
     well-lit spots and more slowly; a broken gate lets the vampire in until fixed; the dawn line lists the damage. (Builders
-    being faster arrives with VS and is checked there.)
+    being faster arrives with VS and is checked there.) From the game camera a broken gate, a fallen brazier and a
+    damaged building are told apart by day and by night; tools stay in the hands.
 
 #### VS: villager skills and the forge
-15. **VS1 numbers** - game-designer; no deploy. Do VS1, including repair speed and the forge's cost, HP and size.
+15. **VS1 numbers** - game-designer; no deploy. Do VS1, including repair speed and the forge's cost, HP and size,
+    and whether the forge is a real server light (*default* no). The art-director adds a short size note: footprint, shade
+    box, the smith's stand point and facing at the anvil. The model must fill its shade box.
 16. **VS2 requirements** - cto; no deploy. Do VS2. Skills and titles go only in human views; soldiers' weapon skill must
     not show to vampires as a number or label.
 17. **VS3a skills** - game-dev; arcade-backend; no deploy. Two parts:
@@ -5774,19 +5797,28 @@ Each ships alone; where a design needs a later one, it ships without that part a
       Tests: the shared leak test for skills and titles; skills kept when a worker becomes a soldier; view size at max
       load.
 18. **VS3b forge** - game-dev; arcade-backend; no deploy. `forge` building (`KINDS`, `COST`, `HP`, `BUILD_S`, `FOOT`,
-    `BOX`), the blacksmith standing job, weapon stock, arming from stock, instant paid arming when there is no forge.
+    `BOX`, the last two from step 15's size note), the blacksmith standing job, weapon stock, arming from stock,
+    instant paid arming when there is no forge.
     Tests: make -> stock -> arm; refunds in `_arm_refunds` return the right thing (weapon or price) once; no-forge arming
     unchanged; stock only in human views (shared leak test); bots build and staff a forge only from spare stock.
 19. **VS5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
-    only. Forge model (built, sites, damaged) and Build icon, smith work clip, recorded anvil, title label style. No
-    skill gear on characters.
+    only.
+    - **Forge** (built, sites, damaged) to step 15's size note. The hearth is embers only, with no light pool unless VS1
+      makes the forge a real server light. Weapons on the model are fixed dressing and never follow the stock. No
+      sparks or smoke.
+    - **Smith work** clip; the recorded anvil is a low heavy strike, not a ring, on the contact frame.
+    - **Title label:** small bone text with a dark edge, no plate or icon, only on titled villagers. The brief sets the rule
+      for the night huddle, where up to 60 villagers overlap.
+    - **Icons:** Forge tile, Work the forge, one per skill. No skill gear on characters.
 20. **VS4 frontend** - game-dev; arcade-frontend; no deploy. Title over the head (owner-asked), skill bars in the
     selection panel, forge in the Build popover, forge command and stock in the HUD.
-    Tests: vitest for title thresholds, bars, shortfalls and the notice text; none of it for a vampire viewer.
-21. **VS7 ship** - verifier, after game-designer (VS6) and cto reviews; all three services; **DEPLOYS**.
+    Tests: vitest for the huddle label rule at 60 villagers, title thresholds, bars, shortfalls and the notice text;
+    none of it for a vampire viewer.
+21. **VS7 ship** - verifier, after game-designer (VS6), cto and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** a villager kept on one job gets faster and earns a title; skills never drop; there is no water skill;
     the villager the player picked keeps the job until told otherwise or interrupted, and returns to it; a skilled builder
-    also repairs faster; "The carpenter hasn't come back" reads right; a vampire player sees no title or skill.
+    also repairs faster; "The carpenter hasn't come back" reads right; a vampire player sees no title or skill;
+    titles are readable in the huddle; the hammer meets the anvil.
 
 #### TP: town plans (TP1-TP8; TP9 is out of scope)
 22. **TP1 brief** - game-designer; no deploy. Do TP1. Check the plans fit with the 60% light cap and 32 lights, and
@@ -5798,8 +5830,14 @@ Each ships alone; where a design needs a later one, it ships without that part a
     bundle (TP-C1): a vampire's browser must not hold them.
     Tests: each piece passes `can_place` in build order, gates lead somewhere, every piece reachable, caps respected;
     the map export and hash are unchanged.
-25. **TP6 ghost look** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
-    only. Ghost outline by day and night, and one picture per plan for the vote panel.
+25. **TP6 ghosts, pictures, icons** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend;
+    **DEPLOYS** art only.
+    - **Plan ghosts** differ from the placement ghost (`GHOST_OK`: the real model, 45% see-through): a thin low outline, no
+      glow, no shadow, humans only. Readable by day and in moonlight with 120 pieces, never hiding units. The next piece
+      may be slightly stronger; nothing blinks.
+    - **Plan pictures** are public files, so each shows its strategy as a scene from the real building models, never a map
+      or a top-down layout. Loaded only when a human's vote panel opens.
+    - **Icons:** Build the plan, Propose a plan, and the Village button (used in step 33).
 26. **TP4a offer, vote, switch** - game-dev; arcade-backend; no deploy. Offer from nearby resources, random default,
     30 s vote while play runs, tie to whoever picked first, later proposals at the storehouse with the same vote.
     First, before any plan exists, move `ring_n` from `_static_all` to the human static: once it reads the plan it would
@@ -5816,13 +5854,16 @@ Each ships alone; where a design needs a later one, it ships without that part a
     - **27b bots on plans:** bot heroes build the team's plan instead of the `bot_ring` stages; beside humans they help
       build the plan the humans chose, with villagers not marked `by_hand`.
       Tests: an all-bot town follows its plan; bots keep `SPARE`; a hand-given worker is never taken.
-28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel in the bottom panel with a countdown, ghosts, plan
-    progress, the job command, the proposal button on the storehouse.
-    Tests: vitest for panel state, ties, ghost list; the panel mounts in the HUD, not over the view.
-29. **TP8 ship** - verifier, after game-designer and cto reviews (TP7); all three services; **DEPLOYS**.
+28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel and countdown in the bottom panel's message column;
+    ghosts; plan progress in the status box; the job command; the proposal button on the storehouse. HUD size is fixed,
+    the command tiles stay usable, and a danger line keeps one row at the top during a vote.
+    Tests: vitest for panel state, ties, ghost list; the panel mounts in the message column, not over the view; a danger
+    line shows during a vote; pictures load only when a human's panel opens.
+29. **TP8 ship** - verifier, after game-designer, cto (TP7) and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** the vote lasts 30 s, nobody voting gives a random offered plan, a tie goes to whoever picked first; the
     team can change the plan later; one villager on "Build the plan" keeps repairing and building without more clicks;
-    bots never vote or propose on a team with a human; an all-bot town looks like its plan.
+    bots never vote or propose on a team with a human; an all-bot town looks like its plan;
+    ghosts read by day and by night and are never mistaken for a site or the placement ghost.
 
 #### ST: standing targets
 30. **ST1 brief** - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
@@ -5833,10 +5874,13 @@ Each ships alone; where a design needs a later one, it ships without that part a
     Tests: each target kind; a hand-given job is never pulled, even with a shortfall; most skilled free villager first;
     priority order; settlers only above the next upkeep; gathering waits for dawn; two humans editing at once; bot seats
     beside a human never edit; vampires receive nothing (shared leak test).
-33. **ST4 frontend** - game-dev; arcade-frontend; no deploy. Village popover from a HUD button, separate from the Build
-    popover; steppers, current value and shortfall. Reuses the existing baked icons.
+33. **ST4 frontend** - game-dev (short art-director brief first, following
+    `docs/art/arcade-shop.md` and `docs/art/arcade-hud.md`);
+    arcade-frontend; no deploy. Village popover from a HUD button, separate from the Build
+    popover; steppers, current value and shortfall. Shortfalls are in text, not colour alone.
+    Button icon from step 25; rows reuse baked icons (`arm-*`, torch, brazier, resources, `portrait-worker`).
     Tests: vitest for rows, shortfall text, and change lines in the message column.
-34. **ST5 ship** - verifier, after the cto review; all three services; **DEPLOYS**.
+34. **ST5 ship** - verifier, after cto and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** any human player edits a target in the Village popover and teammates read who changed it; only free
     villagers are pulled; a shortfall shows instead of taking a hand-given worker; food and water never fall below the
     next upkeep because of a target.
@@ -5845,9 +5889,11 @@ Each ships alone; where a design needs a later one, it ships without that part a
 35. **LS1 brief** - game-designer; no deploy. Do LS1. Also: which buildings block light and from what height; the wall-face
     problem above (N8, N13, starter torches, `lit_spots`, siege picks); each town plan's shadows; whether the 60% cap
     keeps counting full discs (*default* yes, so shadows never allow more torches). No new way to detect a lurker.
+    Decide whether light passes an open gate; *default*: a broken gate lets light through, a repaired one blocks it.
 36. **LS2 requirements** - cto; no deploy. Do LS2, from LS-C1 to LS-C6: per light a table of 512 angle bins -> distance
-    to the first blocker, rebuilt only when blocking geometry or the light itself changes. Tech rules L1-L2 stay: 4
-    pooled point lights, no point-light shadows.
+    to the first blocker, rebuilt only when blocking geometry or the light itself changes.
+    LS-C2 also rebuilds when a gate bar is broken or repaired (step 35), never when a gate opens for a walker. Tech
+    rules L1-L2 stay: 4 pooled point lights, no point-light shadows.
 37. **LS3a occluded light** - game-dev; arcade-backend; no deploy. Two parts:
     - **37a one light function, same results:** move every caller to it: `torch_light`, `_sight`, `lit_spots`, `spot_light`,
       `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. The caches
@@ -5857,24 +5903,36 @@ Each ships alone; where a design needs a later one, it ships without that part a
       ones for its bots (LS-C3).
       Tests: dark behind a wall; a second torch closes the gap; a destroyed wall reopens the light, with no stale cache;
       huddle spots are truly lit; hidden in shadow at any range, seen on leaving it; touch and attack reveals unchanged;
-      no rebuild on HP, stone, gate or unit changes; tick allowance with 32 lights.
+      a broken bar lets light
+      through and a repair blocks it; no rebuild on HP, stone, a gate opening for a walker, or units; tick allowance
+      with 32 lights.
 38. **LS3b bots in shadows** - game-dev; arcade-backend; no deploy. The vampire bot lurks in and strikes from shadows it can
     work out from the buildings and lights its side remembers. The human bot lights the worst shadow near its huddle
     from spare stock. Tests: leak test for unseen buildings; the human bot behaves the same with and without a hidden
     lurker; the VB contact and ramp tests still pass.
-39. **LS4 rendering** - game-dev (art-director brief before, review after); arcade-frontend; no deploy. The one pool shader
-    (`fangPoolLight` in `fangMaterials.ts`) reads the angle tables, so ground, buildings and actors agree. The client
-    builds its tables from its **own static** (what its side remembers); the server never sends tables or shadow shapes
-    (LS-C3, LS-C4). Human view: dark. Vampire view: a clear cool gap at night-vision brightness, nothing inside it
-    obscured. The status slot already follows the server light.
+39. **LS4 rendering** - game-dev (art-director brief before, review after); arcade-frontend, matchmaker-frontend; no deploy
+    (ships with step 40). The one pool shader (`fangPoolLight` in `fangMaterials.ts`, a shared copy: change both sides)
+    reads the angle tables, so ground, buildings and actors agree. The client builds its tables from its **own static**
+    (what its side remembers); the server never sends tables or shadow shapes (LS-C3, LS-C4). The status slot already
+    follows the server light. Brief and review check:
+    - Human view: a shadow is as dark as moonlit ground outside a pool (art 1.4 targets), never black.
+    - Vampire view: the gap is at night-vision brightness (0.17-0.24) inside the warm pool, with a clear edge; nothing
+      inside it is obscured.
+    - No stair-steps (LS-C6 softening within 0.25 m); the edge stays still while the flame flickers; no lit material leaks
+      behind a wall (materials without `addPools`).
+    - The own vampire's darkened "hidden" look (1.4b) applies in torch shadows and agrees with the status slot.
+    - Judged in motion, in both views: a vampire walking in and out at several headings.
     Tests: 2 000 shared points agree with the server (LS-C6); 32 lit lights although `GROUND_POOLS` draws 24: every pool
-    reaching the visible ground is drawn (LS-C5); the slot flips hidden / visible; constant light count; frame budget.
-40. **LS5 ship** - verifier, after game-designer and cto reviews; arcade-backend, arcade-frontend, matchmaker-frontend;
+    reaching the visible ground is drawn (LS-C5); the slot and the hidden look flip together; constant light count;
+    frame budget; `test_shared_art.sh`.
+40. **LS5 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
+    matchmaker-frontend;
     **DEPLOYS**.
     **Done means:** a building throws a real torch shadow, drawn where the server says it is; a vampire standing in it is
     absent from human views until it touches, strikes or steps into light; a torch on the other side removes the
     shadow and costs wood; the vampire sees everything inside shadows and its slot says hidden or visible correctly; no
-    lantern, detector or warning was added for humans.
+    lantern, detector or warning was added for humans. The human view shows the shadow dark; the vampire view shows a
+    clear gap with everything inside it visible.
 
 ### Out of scope
 Refugees, possession or enchanting humans, skill gear on character art, yield and quality skills, planning mode and
