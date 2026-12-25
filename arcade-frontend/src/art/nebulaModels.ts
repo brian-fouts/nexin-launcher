@@ -30,11 +30,11 @@ async function loadGlb(url: string): Promise<Glb> {
   return out;
 }
 
-export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps }
+export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps }
 export async function loadModels(): Promise<NebulaModels> {
-  const [scout, scoutMaps, station, deckMaps, partMaps] = await Promise.all([loadGlb("/models/nebula/scout.glb"), loadSheet("scout", true),
-    loadGlb("/models/nebula/station.glb"), loadSheet("station_deck", false), loadSheet("station_parts", false)]);
-  return { scout, scoutMaps, station, deckMaps, partMaps };
+  const [scout, scoutMaps, station, deckMaps, partMaps, dock, dockMaps] = await Promise.all([loadGlb("/models/nebula/scout.glb"), loadSheet("scout", true),
+    loadGlb("/models/nebula/station.glb"), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb("/models/nebula/dock.glb"), loadSheet("dock", true)]);
+  return { scout, scoutMaps, station, deckMaps, partMaps, dock, dockMaps };
 }
 
 /** One cold key light fixed at the upper left of the screen, a violet-blue fill, a thin cool rim from the lower right. */
@@ -196,5 +196,24 @@ export class StationModel {
     }
     const u = this.orb.material.uniforms;
     this.orb.visible = s.orb !== "none" && s.open > 0; u.uTeam.value.set(teamColor(s.team)); u.uTime.value = t; u.uCrack.value = s.orb === "hurt" ? 1 : 0; u.uFlash.value = s.flash ?? 0;
+  }
+}
+
+/** Home dock sizes (tools/nebula/dock.py builds to them): the cradle, and the protected ring its eight pylons stand on. */
+export const DOCK = { r: 90, ring: 250 } as const;
+/** A team's home dock: the cradle with the emblem plate and the eight shield pylons. One draw call. */
+export class DockModel {
+  readonly group = new Group();
+  private mat: NebulaMaterial;
+  constructor(m: NebulaModels, readonly team: number) {
+    this.mat = nebulaMaterial(m.dockMaps); setTeam(this.mat, team); this.mat.u.uLamp.value = 0.9; this.mat.u.uPower.value = 1;
+    this.group.add(new Mesh(m.dock.geo.dock, this.mat));
+  }
+  /** `a` = the way from the dock to the station: the cradle's open side. */
+  place(x: number, y: number, a: number) { this.group.position.set(x, 0, y); this.group.rotation.y = -a; }
+  /** Whether a point (from the dock's middle, which opens towards `a`) is over the cradle: ships there drop a shadow. */
+  static covers(dx: number, dy: number, a: number) {
+    const r = Math.hypot(dx, dy); if (r < 45) return true;
+    return r < DOCK.r && Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - a), Math.cos(Math.atan2(dy, dx) - a))) > 0.95;
   }
 }

@@ -4,7 +4,7 @@
 import { NoToneMapping, Scene, SRGBColorSpace, WebGLRenderer } from "three";
 import { NebulaFx } from "../art/nebulaFx";
 import { teamColor } from "../art/nebulaMaterial";
-import { ARM_ANGLES, lightScene, loadModels, ScoutModel, StationModel, STATION, topCamera, type StationLook } from "../art/nebulaModels";
+import { ARM_ANGLES, DOCK, DockModel, lightScene, loadModels, ScoutModel, StationModel, STATION, topCamera, type StationLook } from "../art/nebulaModels";
 import { loadHudArt } from "../art/nebulaHudArt";
 import { NebulaSpace } from "../art/nebulaSpace";
 import { diff } from "./nebulaWrap";
@@ -13,23 +13,26 @@ import type { Shot } from "./nebulaPredict";
 /** One of the 12 ships, as drawn this frame. */
 export interface ShipDraw { on: boolean; x: number; y: number; a: number; px: number; py: number; hurt: boolean; shield: boolean; flash: number }
 export interface Spark { on: boolean; x: number; y: number; a: number; team: number; t: number; size: number; seed: number }
+/** A shot stopped by a dock's protected ring: `a` = the way out from the dock, `team` = whose dock. */
+export interface Ripple { on: boolean; x: number; y: number; a: number; team: number; t: number }
+export interface DockAt { x: number; y: number; a: number }
 export interface Flash { on: boolean; ship: number; gun: number; side: number; a: number; t: number }
 export interface Boom { on: boolean; x: number; y: number; vx: number; vy: number; t: number; team: number; seed: number }
 export interface Frame {
   now: number; // s, the page's clock
   cx: number; cy: number; w: number; h: number; // camera and the world box on screen
-  me: number; ships: ShipDraw[]; shots: readonly Shot[]; sparks: Spark[]; flashes: Flash[]; booms: Boom[];
+  me: number; ships: ShipDraw[]; shots: readonly Shot[]; sparks: Spark[]; flashes: Flash[]; booms: Boom[]; ripples: Ripple[];
   station: { x: number; y: number; look: StationLook } | null;
 }
-export const MUZZLE_S = 0.05, SPARK_S = 0.35, BOOM_S = 0.7;
+export const MUZZLE_S = 0.05, SPARK_S = 0.35, BOOM_S = 0.7, RIPPLE_S = 0.4;
 
 export class NebulaScene {
   readonly calls = { draw: 0, triangles: 0 };
   private constructor(readonly canvas: HTMLCanvasElement, private renderer: WebGLRenderer, private scene: Scene, private cam: ReturnType<typeof topCamera>,
-    private space: NebulaSpace, private fx: NebulaFx, private models: ScoutModel[], private station: StationModel) {}
+    private space: NebulaSpace, private fx: NebulaFx, private models: ScoutModel[], private station: StationModel, private docks: DockModel[], private at: readonly DockAt[]) {}
 
   /** Loads everything, then draws one frame with all of it, so nothing is built or uploaded mid-match (F6). */
-  static async load(under: HTMLCanvasElement, teamOf: readonly number[]): Promise<NebulaScene> {
+  static async load(under: HTMLCanvasElement, teamOf: readonly number[], at: readonly DockAt[]): Promise<NebulaScene> {
     const [models, space, fx] = await Promise.all([loadModels(), NebulaSpace.load(), NebulaFx.load(), loadHudArt()]);
     const canvas = document.createElement("canvas");
     canvas.style.pointerEvents = "none"; // the page's own canvas under it takes the mouse
@@ -37,9 +40,9 @@ export class NebulaScene {
     renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping; renderer.setClearColor(0x05040d);
     const scene = new Scene(), cam = topCamera();
     lightScene(scene, renderer);
-    const ships = teamOf.map((t) => new ScoutModel(models, t)), station = new StationModel(models);
-    scene.add(space.group, fx.under.mesh, fx.over.mesh, station.group, ...ships.map((s) => s.group));
-    const s = new NebulaScene(canvas, renderer, scene, cam, space, fx, ships, station);
+    const ships = teamOf.map((t) => new ScoutModel(models, t)), station = new StationModel(models), docks = at.map((_, t) => new DockModel(models, t));
+    scene.add(space.group, fx.under.mesh, fx.over.mesh, station.group, ...docks.map((d) => d.group), ...ships.map((s) => s.group));
+    const s = new NebulaScene(canvas, renderer, scene, cam, space, fx, ships, station, docks, at);
     s.size(64, 64, 1);
     for (const hurt of [false, true]) {
       ships.forEach((m, i) => { m.place(i * 40 - 220, 0, i, i); m.look({ hurt, shield: 1 }); });
@@ -69,6 +72,8 @@ export class NebulaScene {
     const m = this.models[i]; m.place(x, y, a, i); return m.point(side ? "muzzle_l" : "muzzle_r", out);
   }
 
+  private overDock(x: number, y: number) { for (const d of this.at) if (DockModel.covers(diff(d.x, x), diff(d.y, y), d.a)) return true; return false; }
+
   draw(f: Frame) {
     const { fx, station: st } = this, { cx, cy, now } = f, hw = f.w / 2 + 90, hh = f.h / 2 + 90;
     this.box(f.w, f.h); this.space.update(cx, cy, f.w / 2, f.h / 2, this.dpr); fx.begin();
@@ -82,12 +87,16 @@ export class NebulaScene {
         fx.burn(sx + c * u - n * 11, sy + n * u + c * 11, 19, now, 2 + i);
       }
     }
+    for (let i = 0; i < this.docks.length; i++) {
+      const d = this.at[i], x = diff(cx, d.x), y = diff(cy, d.y), on = Math.abs(x) < hw + DOCK.ring && Math.abs(y) < hh + DOCK.ring;
+      this.docks[i].group.visible = on; if (on) this.docks[i].place(x, y, d.a);
+    }
     for (let i = 0; i < f.ships.length; i++) {
       const o = f.ships[i], m = this.models[i], x = diff(cx, o.x), y = diff(cy, o.y), on = o.on && Math.abs(x) < hw && Math.abs(y) < hh;
       m.group.visible = on;
       if (!on) continue;
       m.place(x, y, o.a, i === f.me ? 50 : i); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, t: now }); m.thrust(fx, o.px, o.py, now);
-      if (s && sees && StationModel.covers(diff(s.x, o.x), diff(s.y, o.y), s.look.arms)) fx.shipShadow(x, y, o.a, 60, 9);
+      if ((s && sees && StationModel.covers(diff(s.x, o.x), diff(s.y, o.y), s.look.arms)) || this.overDock(o.x, o.y)) fx.shipShadow(x, y, o.a, 60, 9);
       if (o.hurt) { const p = m.point("mount_shield_2", P); fx.burn(p.x, p.y, 9, now, i); }
     }
     for (const b of f.shots) {
@@ -112,6 +121,13 @@ export class NebulaScene {
       if (k >= 1 || k < 0) { q.on = false; continue; }
       const x = diff(cx, q.x), y = diff(cy, q.y);
       if (Math.abs(x) < hw && Math.abs(y) < hh) fx.impact(x, y, q.a, teamColor(q.team), q.size, k, q.seed);
+    }
+    for (const q of f.ripples) {
+      if (!q.on) continue;
+      const k = (now - q.t) / RIPPLE_S;
+      if (k >= 1 || k < 0) { q.on = false; continue; }
+      const x = diff(cx, q.x), y = diff(cy, q.y);
+      if (Math.abs(x) < hw && Math.abs(y) < hh) fx.ripple(x, y, q.a, teamColor(q.team), k);
     }
     for (const q of f.booms) { // a ship going down: its flash and burning remains, until the wreck pieces are drawn
       if (!q.on) continue;

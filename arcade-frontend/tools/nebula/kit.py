@@ -130,12 +130,13 @@ W3 = {HOLE: (1, 0), GLOW: (1, 0), BURNT: (0, 1)}  # GLOW: dim team light (both L
 
 class Sheet:
     """One texture set: parts laid out side by side in a `size` x `size` square of world px, drawn at `res` texels."""
-    def __init__(self, name, size, res, painted=False, masks=None, scorch=None, shade=None, chips=0.0):
+    def __init__(self, name, size, res, painted=False, masks=None, scorch=None, shade=None, chips=0.0, wash=1.0, streaks=1.0):
         self.name, self.size, self.res, self.painted = name, size, res, painted
         self.masks = masks    # fn(x, y, part name) -> 4 paint masks (0..1)
         self.scorch = scorch  # fn(x, y, noise, part name) -> (already burnt 0..1, order in which the rest burns 0..1)
         self.shade = shade    # fn(x, y, part name) -> how bright the bare metal is there (1 = as made)
         self.chips = chips    # how much more paint has flaked off, 0..1
+        self.wash, self.streaks = wash, streaks  # how bright the paint is; how many bare streaks run through it
         self.parts, self.rng = [], random.Random(7)
         self.hi = bpy.data.collections.new(name + "_hi"); bpy.context.scene.collection.children.link(self.hi)
     def part(self, name, at, half):
@@ -314,7 +315,7 @@ def bake(sheet, outdir, k=1.0):
     rough = np.clip(rough * (0.8 + 0.2 * rough13) * (1 - 0.25 * wear) + (1 - ao1) * 0.2, 0.08, 1)
     yy, xx = np.mgrid[0:R, 0:R].astype(np.float32); xx = (xx + 0.5) / px; yy = (yy + 0.5) / px
     # paint: chipped to steel at worn edges and in a few flakes
-    keep = f(pa) * (1 - smooth(0.28, 0.55, wear)) * (1 - 0.94 * smooth(0.35, 0.7, chip) * smooth(0.38 - 0.14 * sheet.chips, 0.55 - 0.14 * sheet.chips, big)) * (1 - 0.8 * smooth(0.86, 0.98, streak))
+    keep = f(pa) * (1 - smooth(0.28, 0.55, wear)) * (1 - 0.94 * smooth(0.35, 0.7, chip) * smooth(0.38 - 0.14 * sheet.chips, 0.55 - 0.14 * sheet.chips, big)) * (1 - 0.8 * sheet.streaks * smooth(0.86, 0.98, streak))
     masks = np.zeros((R, R, 4), np.float32); burnt = np.zeros((R, R), np.float32); order = np.zeros((R, R), np.float32); shade = np.ones((R, R), np.float32)
     area = lambda p: (np.abs(xx - p.at.x) <= p.half[0]) & (np.abs(yy - p.at.y) <= p.half[1])
     for p in sheet.parts:
@@ -327,7 +328,7 @@ def bake(sheet, outdir, k=1.0):
     masks = np.clip(masks, 0, 1) * (keep * (1 - smooth(0.5, 0.95, burnt * (0.7 + 0.5 * fine))))[..., None]
     base = base * (dirt * soot * shade)[..., None]
     rough = np.clip(rough + burnt * 0.35, 0, 1); metal = metal * (1 - 0.6 * burnt)
-    plight = np.clip(dirt * f(tint) * (0.76 + 0.24 * grime) * (0.84 + 0.3 * big) * (0.72 + 0.42 * streak) * soot, 0, 1)
+    plight = np.clip(dirt * f(tint) * (0.76 + 0.24 * grime) * (0.84 + 0.3 * big) * (0.72 + 0.42 * streak) * soot * sheet.wash, 0, 1)
     n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-3)
     # fine scratches and dents from the photo, so flat plates are never perfectly flat
     h = blur(grime * 0.5 + fine * 0.12, 0.7); kk = f(1 - la - wi - gl) * 0.55
