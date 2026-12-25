@@ -224,7 +224,7 @@ def test_the_railgun_goes_through_every_ship_in_line_once():
     a = put(g, fit(g, team(g, 0)[0], "fighter", True), 2000, 1000)
     line = [put(g, fit(g, s, "dreadnought"), 2100 + 90 * i, 1000) for i, s in enumerate(team(g, 1)[:4])]
     shoot(g, a, 1.1, 0.5)
-    assert [s.hull_max - s.hull for s in line] == [120] * 4  # ignores armor, one hit each
+    assert [s.hull_max - s.hull for s in line] == [100] * 4  # ignores armor, one hit each
 
 
 def test_a_cannon_shot_stops_at_the_first_ship_and_passes_friends():
@@ -298,8 +298,8 @@ def test_the_railgun_only_fires_a_full_charge_and_plasma_any():
     shoot(g, s, 0.8, DT)
     assert g.shots == [] and s.charge == 0
     shoot(g, s, 5.0, DT)  # held longer than it takes: waits, full
-    assert [b.dmg for b in g.shots] == [120]
-    for held, dmg, r in ((0, 46, 8), (0.6, 108, 12), (3, 170, 16)):
+    assert [b.dmg for b in g.shots] == [100]
+    for held, dmg, r in ((0, 40, 8), (0.6, 92, 12), (3, 145, 16)):
         g = game()
         s = put(g, fit(g, g.ships[0], "gunship", True), 3000, 1000)
         shoot(g, s, held, DT)
@@ -523,10 +523,11 @@ def test_steady_income_for_everyone_and_station_gold_for_its_team():
     assert [round(s.gold) for s in g.ships] == [190] * 6 + [220] * 6
 
 
-@pytest.mark.parametrize("behind,more", [(0, 0), (3, 0), (4, 1), (7, 1), (8, 2), (12, 3), (40, 3)])
+@pytest.mark.parametrize("behind,more", [(0, 0), (1, 0), (2, 1), (3, 1), (4, 2), (9, 4), (10, 5), (12, 5), (40, 5)])
 def test_a_team_behind_on_kills_earns_more_and_nobody_less(behind, more):
     from arcade.games import nebula_math as M
-    assert M.behind_gold([50, 50 - behind], 1) == more and M.behind_gold([50, 50 - behind], 0) == 0
+    assert M.behind_gold([50, 50 - behind], 1, True) == more and M.behind_gold([50, 50 - behind], 0, True) == 0
+    assert M.behind_gold([50, 50 - behind], 1) == min(3, behind // 4)  # until the other hulls are on: 1 at 4, 3 at 12
     g = game(3)
     g.station.owner, g.station.orb = 1, 1.0
     g.score = [50, 50 - behind, 50]  # behind the best team, whichever that is; on top of the station's gold
@@ -534,13 +535,14 @@ def test_a_team_behind_on_kills_earns_more_and_nobody_less(behind, more):
     assert [round(s.gold) for s in g.ships] == [190] * 4 + [220 + 10 * more] * 4 + [190] * 4
 
 
-def test_the_extra_gold_stops_once_the_team_has_caught_up():
-    g = game()
+@pytest.mark.parametrize("hulls,more", [(True, 50), (False, 30)])  # until the hulls are on: the live game's 3 a second
+def test_the_extra_gold_stops_once_the_team_has_caught_up(hulls, more):
+    g = game(on={"garage": True, "hulls": hulls})
     g.score = [12, 0]
     run(g, 10)
-    g.score = [12, 9]
+    g.score = [12, 11]
     run(g, 10)
-    assert [round(s.gold) for s in g.ships] == [230] * 6 + [260] * 6
+    assert [round(s.gold) for s in g.ships] == [230] * 6 + [230 + more] * 6
 
 
 # ================================================================================================ the shop (S2-S4)
@@ -557,6 +559,45 @@ def test_buying_checks_everything_on_the_server():
     assert g.buy(s, "needle") and s.gun == "needle" and not g.buy(s, "needle")
     assert g.buy(s, "frigate") and s.cls == "frigate" and s.gun == "missile" and g.buy(s, "remote") and s.gun == "remote"
     assert s.top == pytest.approx(235 * 1.3)  # parts move with you
+
+
+def test_paying_in_is_spent_and_stays_with_its_item():
+    g = game()
+    s = g.ships[0]
+    s.gold = 700.9
+    for junk in (None, 5, [], {}, "", "engine1", "scout", "light", "arm", "shock", "nope", "dreadnought "):
+        assert not g.pay(s, junk) and s.gold == 700.9, junk  # (parts whole, no gun for a hull you haven't got)
+    assert g.pay(s, "dreadnought") and s.gold == pytest.approx(0.9) and g._me(s)["paid"] == {"dreadnought": 700} and s.cls == "scout"
+    assert not g.pay(s, "dreadnought")  # nothing whole left to pay with
+    s.gold = 1000.0
+    assert not g.buy(s, "dreadnought") and s.gold == 1000  # buying is all or nothing
+    put(g, s, 3000, 1000)
+    assert not g.pay(s, "dreadnought")  # in flight
+    g._die(s)
+    assert s.gold == 500 and s.paid == {"dreadnought": 700}  # death halves only what it carries
+    g._dock(s)
+    s.gold = 1600.0
+    assert g.pay(s, "dreadnought") and s.gold == 100 and s.cls == "dreadnought" and s.paid == {} and "paid" not in g._me(s)
+    s.gold = 50.0
+    assert g.pay(s, "shock") and g.pay(s, "needle") is False and s.paid == {"shock": 50}
+    s.gold = 1450.0
+    assert g.buy(s, "shock") and s.gun == "shock" and s.gold == 0
+
+
+def test_a_person_pays_in_by_message_and_hears_of_it():
+    g = game(begin=False)
+    g.add_player("p1", "Ann")
+    g.begin()
+    s = g.ship_of("p1")
+    g.fx.clear()
+    s.gold = 300.5
+    for _ in range(50):
+        g.command("p1", {"act": "pay", "item": "fighter", "gold": 1e9})
+    assert s.paid == {"fighter": 300} and g.fx == [{"k": "bought", "to": "p1", "item": "fighter", "paid": 300}]
+    g.on["hulls"] = False  # as live today: no such thing
+    s.gold = 300.0
+    g.command("p1", {"act": "pay", "item": "needle"})
+    assert s.gold == 300 and s.paid == {"fighter": 300}
 
 
 def test_only_the_buyer_hears_of_it_and_a_bots_purchase_is_no_news():

@@ -235,7 +235,7 @@
 .cmdtile .nm { font-size: 11px; line-height: 1.08; text-align: center; white-space: normal; overflow-wrap: normal; hyphens: none; max-width: 100%; }
 
 /* ---- the shop popover (shop.ts; plan 2026-12-08 step 2): a stone slab in a brass-edged iron frame over the play area,
-   just above the bottom panel. Never scrolls: shopLogic.shopLayout sizes it (CELL/CELL_GAP/FRAME/HEAD_H/TIP_H there
+   just above the bottom panel. Its grid scrolls only where nothing else fits: shopLogic.shopLayout sizes it (CELL/CELL_GAP/FRAME/HEAD_H/TIP_H there
    must match the numbers here: frame = 2 px border + 12 px padding; head 30 px; tooltip strip 8 + 84 px). */
 .shop { --shop-cell: 76px; position: absolute; left: 50%; transform: translateX(-50%); bottom: 120px; z-index: 3; box-sizing: border-box;
   padding: 12px; color: var(--hud-text); text-shadow: var(--hud-text-shadow);

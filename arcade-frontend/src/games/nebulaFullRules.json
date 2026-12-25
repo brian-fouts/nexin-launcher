@@ -94,7 +94,7 @@
   },
   "interceptor": {
    "name": "Interceptor",
-   "hull": 198,
+   "hull": 230,
    "armor": 0.05,
    "thrust": 370,
    "top": 325,
@@ -107,7 +107,7 @@
   },
   "fighter": {
    "name": "Fighter",
-   "hull": 264,
+   "hull": 304,
    "armor": 0.1,
    "thrust": 310,
    "top": 295,
@@ -120,7 +120,7 @@
   },
   "gunship": {
    "name": "Gunship",
-   "hull": 341,
+   "hull": 392,
    "armor": 0.15,
    "thrust": 240,
    "top": 260,
@@ -133,7 +133,7 @@
   },
   "frigate": {
    "name": "Missile frigate",
-   "hull": 385,
+   "hull": 443,
    "armor": 0.15,
    "thrust": 190,
    "top": 235,
@@ -146,7 +146,7 @@
   },
   "dreadnought": {
    "name": "Dreadnought",
-   "hull": 616,
+   "hull": 708,
    "armor": 0.25,
    "thrust": 140,
    "top": 205,
@@ -185,7 +185,7 @@
   "laser": {
    "name": "Laser beam",
    "kind": "beam",
-   "dmg": 40,
+   "dmg": 34,
    "rate": 1,
    "speed": 0,
    "range": 260,
@@ -195,7 +195,7 @@
   "focus": {
    "name": "Focusing beam",
    "kind": "beam",
-   "dmg": 46,
+   "dmg": 38,
    "rate": 1,
    "speed": 0,
    "range": 300,
@@ -207,7 +207,7 @@
   "cannon": {
    "name": "Cannon",
    "kind": "bolt",
-   "dmg": 35,
+   "dmg": 31,
    "rate": 1.6,
    "speed": 800,
    "range": 520,
@@ -217,7 +217,7 @@
   "rail": {
    "name": "Railgun",
    "kind": "bolt",
-   "dmg": 120,
+   "dmg": 100,
    "rate": 0.6666666666666666,
    "speed": 2400,
    "range": 700,
@@ -231,7 +231,7 @@
   "plasma": {
    "name": "Plasma cannon",
    "kind": "shell",
-   "dmg": 46,
+   "dmg": 40,
    "rate": 1.25,
    "speed": 520,
    "range": 420,
@@ -242,7 +242,7 @@
   "charged": {
    "name": "Charged plasma",
    "kind": "shell",
-   "dmg": 170,
+   "dmg": 145,
    "rate": 0.5,
    "speed": 440,
    "range": 460,
@@ -254,7 +254,7 @@
   "missile": {
    "name": "Ballistic missiles",
    "kind": "missile",
-   "dmg": 145,
+   "dmg": 128,
    "rate": 0.6,
    "speed": 400,
    "top": 1000,
@@ -267,7 +267,7 @@
   "remote": {
    "name": "Remote warhead",
    "kind": "missile",
-   "dmg": 150,
+   "dmg": 135,
    "rate": 0.6,
    "speed": 400,
    "top": 1000,
@@ -281,7 +281,7 @@
   "siege": {
    "name": "Siege gun",
    "kind": "shell",
-   "dmg": 170,
+   "dmg": 150,
    "rate": 0.4,
    "speed": 360,
    "range": 520,
@@ -293,7 +293,7 @@
   "shock": {
    "name": "Shockwave shell",
    "kind": "shell",
-   "dmg": 230,
+   "dmg": 195,
    "rate": 0.4,
    "speed": 400,
    "range": 560,

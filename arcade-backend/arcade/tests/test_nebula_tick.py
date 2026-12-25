@@ -5,7 +5,10 @@ import math
 
 import pytest
 
+from arcade.games import nebula
+from arcade.games import nebula_bots as B
 from arcade.games import nebula_data as D
+from arcade.games import nebula_math as M
 from arcade.tests.nebula_kit import C, DT, fit, game, own_station, put, team
 from arcade.tests.timing import cpu_ms, perf_scale, tickwise_min
 
@@ -122,3 +125,28 @@ def test_twelve_of_a_kind_all_firing_over_the_station(cls, capsys):
     for k, limit in LIMITS.items():
         assert got[k] <= limit * perf_scale(), k
     assert max(sizes) <= 6144
+
+
+def test_no_step_of_a_match_works_out_a_table(monkeypatch):
+    """The duel model costs tens of milliseconds the first time: all of it was done when the server started. Every bot shops,
+    whatever it flies and has met, and no cached formula gets a new entry."""
+    kept = {f"{m.__name__}.{k}": f for m in (M, B, nebula) for k, f in vars(m).items() if hasattr(f, "cache_info")}
+    assert "arcade.games.nebula_math.hit_chance" in kept
+    for f in kept.values():
+        f.cache_clear()
+    for name in ("hit_chance", "time_to_kill", "duel"):
+        monkeypatch.setattr(M, name, lambda *a, name=name, **k: pytest.fail(f"{name} worked out during a match"))
+    looks = 0
+    for teams in D.TEAM_COUNTS:
+        g = game(teams, idle_bots=False)
+        for k in range(600):
+            if k % 40 == 0:
+                for s in g.ships:
+                    fit(g, s, D.CLASS_IDS[(s.i + k // 40) % 6], k % 80 == 0, 1)
+                    s.gold, s.brain.shop_at = 3000.0, 0.0
+                    s.brain.foes = {99: (D.CLASS_IDS[k // 40 % 6], k // 40 % 2)}
+                    g._dock(s)
+                    looks += 1
+            g.step(DT)
+            g.fx.clear()
+    assert looks > 400 and {n: f.cache_info().currsize for n, f in kept.items()} == dict.fromkeys(kept, 0)

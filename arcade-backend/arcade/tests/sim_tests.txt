@@ -393,3 +393,5 @@ arcade/tests/test_nebula_tick.py::test_bots_launch_fight_and_leave_the_dock[4]
 arcade/tests/test_nebula_tick.py::test_bots_launch_fight_and_leave_the_dock[5]
 arcade/tests/test_nebula_tick.py::test_bots_launch_fight_and_leave_the_dock[6]
 arcade/tests/test_nebula_bots.py::test_a_match_with_every_hull
+arcade/tests/test_nebula_ledger.py::test_it_agrees_with_a_real_match[2]
+arcade/tests/test_nebula_ledger.py::test_it_agrees_with_a_real_match[3]

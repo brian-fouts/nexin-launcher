@@ -7,6 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { artUrl } from "../artVersion";
 import { loadSheet, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps, breakInto, PIECES, SCOUT_PIECES } from "./nebulaMaterial";
 import type { NebulaFx } from "./nebulaFx";
+import { HULLS, HULL_WRECK_S, HullModel, HullWreck, isHull, type FleetModels, type HullId } from "./nebulaHulls";
 
 /** Station sizes (Balance v1; tools/nebula/station.py builds to them). */
 export const STATION = { deckR: 160, armTip: 240, armW: 46, gunAt: 217, orbR: 44 } as const;
@@ -23,7 +24,7 @@ export function viewSize(w: number, h: number) {
 }
 
 export interface Mount { x: number; y: number; z: number; a: number }
-interface Glb { geo: Record<string, BufferGeometry>; at: Record<string, [number, number, number]>; mounts: Record<string, Mount> }
+export interface Glb { geo: Record<string, BufferGeometry>; at: Record<string, [number, number, number]>; mounts: Record<string, Mount> }
 /** The files hold 16-bit positions and mostly no UVs (tools/nebula/slim.py): a texture is a top view, so u and v follow from x and z. */
 function unpack(g: BufferGeometry, scale: number): BufferGeometry {
   const p = g.attributes.position, own = g.attributes.uv, uv = g.userData.uv as number[];
@@ -44,14 +45,17 @@ async function loadGlb(url: string): Promise<Glb> {
   return out;
 }
 
-/** What a ship carries: the step of each part (0 = none .. 3), and which gun. */
-export interface Loadout { engine: number; shield: number; bot: number; gun: "base" | "needle" }
+/** What a ship carries: the step of each part (0 = none .. 3), and which gun ("base", or the upgraded one's id); `cls` = the
+ *  hull, a Scout when left out. */
+export interface Loadout { engine: number; shield: number; bot: number; gun: "base" | "needle" | "focus" | "rail" | "charged" | "remote" | "shock"; cls?: "scout" | HullId }
+/** The hulls whose art is finished. One that isn't here is never sold, shown or drawn. */
+export const HULL_ART: ReadonlySet<string> = new Set(["scout", ...Object.keys(HULLS)]);
 export const BARE: Loadout = { engine: 0, shield: 0, bot: 0, gun: "base" };
-export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; loadout: Glb; loadoutMaps: SheetMaps; kits: Map<string, BufferGeometry>; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps }
+export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; loadout: Glb; loadoutMaps: SheetMaps; kits: Map<string, BufferGeometry>; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps; fleet: FleetModels }
 export async function loadModels(): Promise<NebulaModels> {
-  const [scout, scoutMaps, loadout, loadoutMaps, station, deckMaps, partMaps, dock, dockMaps] = await Promise.all([loadGlb(artUrl("/art-textures/nebula/scout.glb")), loadSheet("scout", true), loadGlb(artUrl("/art-textures/nebula/loadout.glb")), loadSheet("loadout", true),
-    loadGlb(artUrl("/art-textures/nebula/station.glb")), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb(artUrl("/art-textures/nebula/dock.glb")), loadSheet("dock", true)]);
-  return { scout, scoutMaps, loadout, loadoutMaps, kits: new Map(), station, deckMaps, partMaps, dock, dockMaps };
+  const [scout, scoutMaps, loadout, loadoutMaps, station, deckMaps, partMaps, dock, dockMaps, maps, ...big] = await Promise.all([loadGlb(artUrl("/art-textures/nebula/scout.glb")), loadSheet("scout", true), loadGlb(artUrl("/art-textures/nebula/loadout.glb")), loadSheet("loadout", true),
+    loadGlb(artUrl("/art-textures/nebula/station.glb")), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb(artUrl("/art-textures/nebula/dock.glb")), loadSheet("dock", true), loadSheet("fleet", true), loadGlb(artUrl("/art-textures/nebula/interceptor.glb")), loadGlb(artUrl("/art-textures/nebula/fighter.glb")), loadGlb(artUrl("/art-textures/nebula/gunship.glb")), loadGlb(artUrl("/art-textures/nebula/frigate.glb")), loadGlb(artUrl("/art-textures/nebula/dreadnought.glb"))]);
+  return { scout, scoutMaps, loadout, loadoutMaps, kits: new Map(), station, deckMaps, partMaps, dock, dockMaps, fleet: { maps, hulls: { interceptor: big[0], fighter: big[1], gunship: big[2], frigate: big[3], dreadnought: big[4] }, loadout, loadoutMaps, made: new Map() } };
 }
 
 /** One cold key light fixed at the upper left of the screen, a violet-blue fill, a thin cool rim from the lower right. */
@@ -101,8 +105,8 @@ export class ScoutModel {
     const o = this.load; if (o.engine === l.engine && o.shield === l.shield && o.bot === l.bot && o.gun === l.gun) return;
     this.load = { ...l }; this.kit.geometry = kit(this.m, l); if (l.bot) this.bot.geometry = this.m.loadout.geo[`bot_${l.bot}`]; if (l.bot !== o.bot) { [this.bx, this.by] = HOME; this.ba = 0; }
   }
-  /** `order` 0.. = drawing order among stacked ships (your own last). */
-  place(x: number, y: number, a: number, order = 0) { this.x = x; this.y = y; this.a = a; this.group.position.set(x, SHIP_Y + order * 0.01, y); this.group.rotation.y = -a; }
+  /** `order` 0.. = drawing order among stacked ships (your own last), at most 12. */
+  place(x: number, y: number, a: number, order = 0) { this.x = x; this.y = y; this.a = a; this.group.position.set(x, SHIP_Y + order * 2.4, y); this.group.rotation.y = -a; }
   /** `hurt`: 1 below two thirds of its hull, 2 below one third. `struck`: a shot the shield stopped, `k` 0..1 through its
    *  0.25 s, from the map direction `a`. */
   look(o: { hurt?: number; flash?: number; shield?: number; t?: number; struck?: { a: number; k: number } | null }) {
@@ -147,6 +151,45 @@ export class ScoutModel {
       const main = n === "jet_main", q = this.point(main && e ? `plume_${e}` : n, this.tmp), p = Math.max(0, -(Math.cos(q.a) * px + Math.sin(q.a) * py) - 0.25) / 0.75;
       fx.jet(q.x, q.y, q.a, main ? len : 12, main ? wide : 4.6, Math.min(1, p * 1.25), t, main ? heat : 1);
     }
+  }
+}
+/** One of the ships in a match: a Scout or one of the big hulls, whichever its player flies now. Both are made before the match
+ *  starts, so changing hulls builds nothing (tech F6). */
+export class ShipModel {
+  readonly group = new Group(); readonly scout: ScoutModel; readonly hull: HullModel; private now: ScoutModel | HullModel;
+  constructor(m: NebulaModels, readonly team: number) { this.scout = new ScoutModel(m, team); this.hull = new HullModel(m.fleet, team); this.now = this.scout; this.hull.group.visible = false; this.group.add(this.scout.group, this.hull.group); }
+  /** Its hit radius. */
+  get r() { return this.now === this.hull ? HULLS[this.hull.id].r : 15; }
+  get big(): HullId | null { return this.now === this.hull ? this.hull.id : null; }
+  /** `up` 1: with its better gun (a Scout's gun is named in the loadout). */
+  fit(l: Loadout, cls: string | undefined = l.cls, up = l.gun === "base" ? 0 : 1) { const big = isHull(cls); this.now = big ? this.hull : this.scout; this.hull.group.visible = big; this.scout.group.visible = !big; if (big) this.hull.fit(cls, l, up); else this.scout.fit(l); }
+  place(x: number, y: number, a: number, order = 0) { this.now.place(x, y, a, order); }
+  look(o: Parameters<HullModel["look"]>[0]) { this.now.look(o); }
+  mend(fx: NebulaFx, on: boolean, t: number) { this.now.mend(fx, on, t); }
+  muzzle(n: number, out: { x: number; y: number; a: number }) { return this.now.muzzle(n, out); }
+  /** Its better gun is on. */
+  get up() { return this.now === this.hull && this.hull.better; }
+  thrust(fx: NebulaFx, px: number, py: number, t: number) { this.now.thrust(fx, px, py, t); }
+  flare(fx: NebulaFx, k: number, t: number) { this.now.flare(fx, k, t); }
+  /** Its gun went off at `t`: a big one runs back. */
+  fire(t: number, n?: number) { if (this.now === this.hull) this.hull.fire(t, n); }
+  /** Where the missile it fired last stood in its tube; null: it has no tubes. */
+  launched(out: { x: number; y: number; a: number }) { return this.now === this.hull && this.hull.tubes ? this.hull.launched(out) : null; }
+  /** What burns on a hull that is torn open. */
+  burn(fx: NebulaFx, t: number, seed: number) { if (this.now === this.hull) return this.hull.smoulder(fx, t, seed); const p = this.scout.point("mount_shield_2", TMP); fx.burn(p.x, p.y, 9, t, seed); }
+  /** Its shadow on the steel under it. */
+  shadow(fx: NebulaFx, x: number, y: number, a: number, strength = 1) { const b = this.big; if (b) fx.big.shadow(b, x, y, a, 13, strength); else fx.shipShadow(x, y, a, 60, 9, strength); }
+}
+const TMP = { x: 0, y: 0, a: 0 };
+/** Whatever breaks up: a Scout or a big hull. */
+export class ShipWreck {
+  readonly group = new Group(); private scout: WreckModel; private hull: HullWreck;
+  constructor(m: NebulaModels) { this.scout = new WreckModel(m); this.hull = new HullWreck(m.fleet); this.group.add(this.scout.group, this.hull.group); }
+  /** How long one of this class takes, s. */
+  static lasts(cls?: string) { return isHull(cls) ? HULL_WRECK_S : WRECK_S; }
+  hide() { this.scout.hide(); this.hull.hide(); }
+  draw(fx: NebulaFx, x: number, y: number, a: number, team: number, age: number, seed: number, t: number, cls?: string) {
+    this.hide(); if (isHull(cls)) this.hull.draw(fx, cls, x, y, a, team, age, seed, t); else this.scout.draw(fx, x, y, a, team, age, seed, t);
   }
 }
 const WRECK_MID = 3; // the height a piece turns about
@@ -339,21 +382,22 @@ export class StationModel {
 export const DOCK = { r: 90, ring: 250 } as const;
 /** The clamps in every dock's floor: two jaws hold what stands there by its sides, slide off when it launches and close on the
  *  next. One draw call for all docks. */
+const SCOUT_HOLD = 9.5; // half the Scout's width where the jaws take it
 export class ClampModel {
-  readonly mesh: InstancedMesh; private docks: { k: number; a: number; open: number }[]; private m = new Matrix4(); private last = 0;
+  readonly mesh: InstancedMesh; private docks: { k: number; a: number; open: number; half: number; mid: number }[]; private m = new Matrix4(); private last = 0;
   constructor(m: NebulaModels, many: number) {
     const mat = nebulaMaterial(m.loadoutMaps); this.mesh = new InstancedMesh(m.loadout.geo.jaw, mat, many * 2); this.mesh.frustumCulled = false;
-    this.docks = Array.from({ length: many }, () => ({ k: 0, a: 0, open: -1e9 }));
+    this.docks = Array.from({ length: many }, () => ({ k: 0, a: 0, open: -1e9, half: SCOUT_HOLD, mid: -2 }));
   }
   /** Someone launched from dock `i`: the jaws let go. */
   release(i: number, t: number) { this.docks[i].open = t; }
-  /** Dock `i` at (x, y) from the camera; `a` = the nose of the ship standing in it, null = nobody. */
-  place(i: number, x: number, y: number, a: number | null, t: number) {
-    const d = this.docks[i], shut = a !== null && t - d.open > 0.7, dt = Math.min(0.1, Math.max(0, t - this.last)); if (a !== null && (d.k <= 0 || shut)) d.a = a;
-    d.k = Math.min(1, Math.max(0, d.k + (shut ? dt / 0.4 : -dt / 0.25))); const e = d.k * d.k * (3 - 2 * d.k), off = 31 - 12.5 * e, c = Math.cos(d.a), s = Math.sin(d.a);
+  /** Dock `i` at (x, y) from the camera; `a` = the nose of the ship standing in it, null = nobody; `cls` = its hull: they shut on its sides. */
+  place(i: number, x: number, y: number, a: number | null, t: number, cls?: string) {
+    const d = this.docks[i], shut = a !== null && t - d.open > 0.7, dt = Math.min(0.1, Math.max(0, t - this.last)); if (a !== null && (d.k <= 0 || shut)) { d.a = a; d.half = isHull(cls) ? HULLS[cls].half + 0.4 : SCOUT_HOLD; d.mid = isHull(cls) ? HULLS[cls].clampX : -2; }
+    d.k = Math.min(1, Math.max(0, d.k + (shut ? dt / 0.4 : -dt / 0.25))); const e = d.k * d.k * (3 - 2 * d.k), off = d.half + 9 + 12.5 * (1 - e),  c = Math.cos(d.a), s = Math.sin(d.a);
     for (const side of [0, 1]) { // each jaw points at the ship from its side: down into the floor when open
       const f = side ? 1 : -1, nx = -s * f, ny = c * f; // out from the ship
-      this.m.set(-nx, 0, ny, x + nx * off - c * 2, 0, 1, 0, 4 + 5 * e, -ny, 0, -nx, y + ny * off - s * 2, 0, 0, 0, 1); this.mesh.setMatrixAt(i * 2 + side, this.m);
+      this.m.set(-nx, 0, ny, x + nx * off + c * d.mid, 0, 1, 0, 4 + 5 * e, -ny, 0, -nx, y + ny * off + s * d.mid, 0, 0, 0, 1); this.mesh.setMatrixAt(i * 2 + side, this.m);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
   }

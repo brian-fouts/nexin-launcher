@@ -22,13 +22,15 @@ chrome.stdio[4].on("data", (d) => { buf += d.toString("utf8"); let i; while ((i 
   else if (m.method === "Runtime.consoleAPICalled" && /error|warning/.test(m.params.type)) errors.push(`${who.get(m.sessionId)}: ` + m.params.args.map((a) => a.value ?? a.description).join(" ").slice(0, 800));
   else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") errors.push(`${who.get(m.sessionId)}: ${m.params.entry.text} ${m.params.entry.url ?? ""}`); else if (m.method) onEvent(m); } });
 const send = (method, params = {}, sessionId) => new Promise((ok, ko) => { wait.set(id, [ok, ko]); chrome.stdio[3].write(JSON.stringify({ id: id++, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0"); });
-async function open(name, url) {
+/** `steering`: the person below steers by the screen's axes, so that is the page's option too; null leaves the game's own. */
+async function open(name, url, steering = "screen") {
   const { browserContextId } = await send("Target.createBrowserContext"), { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   who.set(sessionId, name);
   const S = (m, p) => send(m, p, sessionId); await S("Page.enable"); await S("Runtime.enable"); await S("Log.enable"); await S("Emulation.setFocusEmulationEnabled", { enabled: true });
   await S("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   const ev = async (e) => (await S("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true })).result.value;
   await S("Page.addScriptToEvaluateOnNewDocument", { source: QUADS });
+  if (steering) await S("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("nexin-nebula-options", '{"steering":"${steering}"}'); } catch { /* about:blank */ }` });
   await S("Page.navigate", { url });
   const down = new Set();
   const key = async (k, on) => { if (down.has(k) === on) return; on ? down.add(k) : down.delete(k); await S("Input.dispatchKeyEvent", { type: on ? "keyDown" : "keyUp", code: `Key${k.toUpperCase()}`, key: k, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0) }); };

@@ -2,10 +2,11 @@
 // HUD and shop; only the 3D scene and the shop's picture sheet are stood in for.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, MiniEl, type MiniDom } from "./miniDom.fixture";
+import full from "./nebulaFullRules.json";
 import rules from "./nebulaGarageRules.json";
 import { garageItems, itemId } from "./nebulaGarage";
 import { boardWidth, showsBounty } from "./nebulaHud";
-import { MiniMap, NEBULA_COVERS, nebulaShopAtlas } from "../art/nebulaHudArt";
+import { MiniMap, NEBULA_SHEET, nebulaShopAtlas } from "../art/nebulaHudArt";
 import { infoFor } from "../info";
 import { garageLine } from "./nebulaLogic";
 import { groupFrames, shopDefLayout, SHOPS, tooltip } from "./shopLogic";
@@ -127,7 +128,7 @@ describe("Nexin Nebula's shop", () => {
     expect(css).toMatch(/\.shop\.neb-shop \.shop-cell\.max \{ border-color: var\(--hud-iron-hi\)/); expect(css).toMatch(/\.shop\.neb-shop \.shop-cell\.max:hover \{ border-color: var\(--hud-brass-hi\)/); expect(css).not.toMatch(/(^|\n)\.shop-cell/);
   });
   it("every team's sheet has every picture, and none too many", () => {
-    for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).sort()).toEqual([...FRAMES, ...NEBULA_COVERS].sort()); }
+    for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).sort()).toEqual([...NEBULA_SHEET].sort()); for (const k of FRAMES) expect(a.frames, k).toHaveProperty(k); }
   });
 });
 
@@ -183,10 +184,10 @@ describe("what is bolted on shows", () => {
 });
 
 describe("the loading card", () => {
-  it("tells of gold, the shop's key and what the station pays, and of nothing that isn't in this release", () => {
+  it("tells of gold, the shop's key and what the station pays, of the ships, their guns and paying in", () => {
     const g = infoFor("nexin-nebula")!, all = [g.tagline, g.fun, ...g.controls].join(" ");
-    for (const w of [/B opens the shop/, /engine, shield and repair bot/, /needle gun/, /half of what you haven't spent/, /While your team holds it, it guards your ships and pays each of you extra gold/]) expect(all).toMatch(w);
-    expect(all).not.toMatch(/fighter|frigate|gunship|dreadnought|interceptor|other ships? to buy|new hull/i);
+    for (const w of [/B opens the shop/, /engine, shield and repair bot/, /five bigger ships and a better gun for each/, /pays in what you have\. That stays paid, also when you die/, /Shells burst at your crosshair, charged guns fire when you let go, and a second click sets off a remote warhead/, /half of what you haven't spent/, /While your team holds it, it guards your ships and pays each of you extra gold/]) expect(all).toMatch(w);
+    expect(g.tagline).toMatch(/^Six kinds of ship/); expect(Object.keys(full.classes)).toHaveLength(6);
   });
 });
 

@@ -1,0 +1,75 @@
+// The shop popover at every window size people play at (1024 x 600 to 1920 x 1080), in steps of 5 px of height.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { miniDom, type MiniDom } from "./miniDom.fixture";
+import { BUILD_SHOP as CASTLE_BUILD } from "./castleBar";
+import { UPGRADE_SHOP } from "./castleLevel";
+import { BUILD_SHOP as FANG_BUILD } from "./fangVillage";
+import full from "./nebulaFullRules.json";
+import live from "./nebulaGarageRules.json";
+import { garageDef, garageItems } from "./nebulaGarage";
+import { Shop } from "./shop";
+import { besideSpans, BESIDE_GAP, CELL_GAP, CELL_MIN, FRAME, HEAD_H, MIN_W, shopDefLayout, SHOPS, TIP_H, tooltip, type ShopDef, type ShopLayout } from "./shopLogic";
+
+const WIDTHS = [1024, 1100, 1180, 1280, 1366, 1440, 1536, 1680, 1920], PAD = 10;
+/** The play view between the bars: every bar is fixed, so it is the window less 285 px (measured). */
+const SIZES = WIDTHS.flatMap((w) => Array.from({ length: 97 }, (_, i) => [w, 315 + 5 * i] as const));
+const F = full as any, pilot = (o: any = {}) => ({ id: 0, st: "docked", gold: 100, cls: "scout", own: ["scout"], up: [], parts: [0, 0, 0], shop: true, ...o });
+const others: Record<string, ShopDef> = { ...SHOPS, castleBuild: CASTLE_BUILD, castleUpgrade: UPGRADE_SHOP, fangBuild: FANG_BUILD }; delete others["nexin-nebula"];
+/** One number for many layouts (FNV-1a). */
+const print = (all: ShopLayout[]) => { let n = 0x811c9dc5; for (const L of all) for (const v of [L.cols, L.rows, L.cell, L.width, L.height]) n = Math.imul(n ^ v, 0x01000193) >>> 0; return n; };
+
+describe("Nexin Nebula's shop fits every window from 1024 x 600 to 1920 x 1080", () => {
+  for (const [what, stat] of [["all six ships", F], ["a match begun with the Scout alone", live as any]] as const)
+    it(`${what}: every tile in sight at a size you can read, nothing cut off, nothing to scroll`, () => {
+      const def = garageDef(stat, stat === F ? Object.keys(F.classes) : []), n = def.groups!.reduce((t, g) => t + g.items.length, 0);
+      for (const [w, h] of SIZES) {
+        const L = shopDefLayout(def, w, h), at = `${w} x ${h}`; expect(L.fits, at).toBe(true); expect(L.cell, at).toBeGreaterThanOrEqual(CELL_MIN); expect(L.cols * L.rows, at).toBeGreaterThanOrEqual(n);
+        expect(L.width, at).toBeGreaterThanOrEqual(MIN_W); expect(L.width, at).toBeLessThanOrEqual(w - 2 * PAD); expect(L.height, at).toBeLessThanOrEqual(h - 2 * PAD);
+      }
+    });
+  it("in your dock and on your station, whatever you fly: each tile has its place and each line its room", () => {
+    const def = garageDef(F, Object.keys(F.classes)), keys = def.groups!.flatMap((g) => g.items.map((i) => i.key)), room = Math.min(...SIZES.map(([w, h]) => shopDefLayout(def, w, h).width)) - 48;
+    for (const st of ["docked", "flying"]) for (const cls of Object.keys(F.classes)) for (const up of [[], [cls]]) for (const gold of [0, 100, 9000]) {
+      const items = garageItems(pilot({ st, cls, own: ["scout", cls], up, gold, paid: { dreadnought: 860, [F.classes[cls].guns[1]]: 150 } }), F, Object.keys(F.classes)); expect(items.map((i) => i.key)).toEqual(keys);
+      for (const i of items) { const t = tooltip(i, gold); expect(t.lines.length, i.label).toBeLessThanOrEqual(3); for (const l of i.item ? t.lines.slice(0, 1) : t.lines) expect(l.length * 6.5, l).toBeLessThanOrEqual(room); if (i.item && t.lines[1]) expect(t.lines[1].length * 6.5).toBeLessThanOrEqual(2 * room); }
+    }
+  });
+  it("where it already worked it is as it was: a row a group", () => {
+    const def = garageDef(F, Object.keys(F.classes)); expect(shopDefLayout(def, 1280, 436)).toEqual({ cols: 6, rows: 3, cell: 60, width: 440, height: 414, fits: true });
+    expect(shopDefLayout(def, 1024, 316)).toEqual({ cols: 10, rows: 1, cell: 76, width: 870, height: 250, fits: true, beside: true });
+  });
+});
+
+describe("the other games' shops", () => {
+  it("are laid out exactly as before, wherever they fitted", () => {
+    const now = Object.fromEntries(Object.entries(others).map(([k, d]) => { const all = SIZES.map(([w, h]) => shopDefLayout(d, w, h)); expect(all.some((L) => L.beside), k).toBe(false); return [k, [print(all.filter((L) => L.fits)), all.filter((L) => !L.fits).length]]; }));
+    expect(now).toEqual(BEFORE);
+  });
+  it("no shop of any game is ever without a width, however small the window", () => {
+    for (const [k, d] of [...Object.entries(others), ["nebula", garageDef(F, Object.keys(F.classes))] as const]) for (let w = 320; w <= 1920; w += 80) for (let h = 120; h <= 800; h += 20) {
+      const L = shopDefLayout(d, w, h), n = d.items.length + (d.groups ?? []).reduce((t, g) => t + g.items.length, 0), at = `${k} ${w} x ${h}`;
+      expect(L.width, at).toBeGreaterThanOrEqual(Math.min(MIN_W, w - 2 * PAD)); expect(L.width, at).toBeLessThanOrEqual(w - 2 * PAD); expect(L.cols * L.rows, at).toBeGreaterThanOrEqual(n); expect(L.height, at).toBeGreaterThanOrEqual(HEAD_H + CELL_MIN + 2 * FRAME + TIP_H);
+    }
+  });
+});
+// taken from the code before this change (5d78391e): [every layout that fitted, how many sizes didn't]
+const BEFORE = {"bling-my-grunt":[3067552577,0], "capture-the-flag":[1931663111,0], "capture-the-flag-armory":[3681076888,0], "chonk-sticks":[343733006,0], "castleBuild":[2798640005,45], "castleUpgrade":[3340878294,0], "fangBuild":[343733006,0]};
+
+describe("the popover follows its layout", () => {
+  let dom: MiniDom;
+  beforeEach(() => { dom = miniDom(); vi.stubGlobal("document", dom.document); vi.stubGlobal("window", dom.window); vi.stubGlobal("fetch", async () => ({ ok: false, headers: { get: () => "" } })); });
+  afterEach(() => vi.unstubAllGlobals());
+  it("low: the groups beside each other, each tile under its heading; higher again: a row a group", () => {
+    const def = garageDef(F, Object.keys(F.classes)), shop = new Shop(dom.hud as any, def, "nexin-nebula-0", () => {}), grid = (dom.hud.all("shop-grid")[0] as any).style, areas = (c: string) => dom.hud.all(c).map((e: any) => e.style.gridArea);
+    expect(besideSpans([6, 1, 3])).toEqual([[1, 6], [8, 1], [10, 3]]);
+    shop.fit(1024, 316, 200); expect(shop.el.style.width).toBe("870px"); expect(grid.gridTemplateColumns).toBe(`repeat(6, var(--shop-cell)) ${BESIDE_GAP}px repeat(1, var(--shop-cell)) ${BESIDE_GAP}px repeat(3, var(--shop-cell))`);
+    expect(areas("shop-group")).toEqual(["1 / 1 / 2 / span 6", "1 / 8 / 2 / span 1", "1 / 10 / 2 / span 3"]); expect(areas("shop-cell")).toEqual([1, 2, 3, 4, 5, 6, 8, 10, 11, 12].map((c) => `2 / ${c}`));
+    expect(12 * CELL_GAP - CELL_GAP + 10 * 76 + 2 * BESIDE_GAP + 2 * FRAME).toBe(870);
+    shop.fit(1280, 436, 200); expect(shop.el.style.width).toBe("440px"); expect(grid.gridTemplateColumns).toBe("repeat(6, var(--shop-cell))"); expect([...areas("shop-group"), ...areas("shop-cell")].join("")).toBe(""); expect(grid.overflowY).toBe("");
+  });
+  it("no room for even the smallest tiles: the grid scrolls inside, and stops when there is room again", () => {
+    const shop = new Shop(dom.hud as any, CASTLE_BUILD, "castle-squabble-build", () => {}), grid = (dom.hud.all("shop-grid")[0] as any).style;
+    expect(shopDefLayout(CASTLE_BUILD, 700, 260).fits).toBe(false); shop.fit(700, 260, 200); expect(grid.overflowY).toBe("auto"); expect(grid.maxHeight).toBe(`${240 - HEAD_H - TIP_H - 2 * FRAME}px`); expect(parseInt(shop.el.style.width)).toBeGreaterThanOrEqual(MIN_W);
+    shop.fit(1280, 436, 200); expect(grid.overflowY).toBe(""); expect(grid.maxHeight).toBe("");
+  });
+});

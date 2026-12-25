@@ -21,6 +21,8 @@ export interface ShopDef {
   bigPics?: boolean;
   /** No stand-ins (Nexin Nebula, owner: no dev graphics): it stays shut until the artist's pictures are there. */
   artOnly?: boolean;
+  /** A low window puts the groups beside each other in one row, instead of below each other (Nexin Nebula's three). */
+  besideWhenLow?: boolean;
 }
 /** A group item with `artPending` shows its placeholder glyph until its frame is in the group's atlas (no warning). */
 export interface ShopGroup { title: string; atlas: string; items: ShopGroupItem[] }
@@ -78,7 +80,7 @@ export const SHOPS: Record<string, ShopDef> = {
   },
   // plan docs/arcade/nexin-nebula.md step 8: the gun for the ship you fly, and the next step of each part
   "nexin-nebula": {
-    title: "Shop", key: "b", artOnly: true, items: [],
+    title: "Shop", key: "b", artOnly: true, besideWhenLow: true, items: [],
     groups: [{ title: "Weapon", atlas: "shop", items: [{ key: "needle", placeholder: "" }] },
       { title: "Parts", atlas: "shop", items: ["engine", "shield", "repair"].map((key) => ({ key, placeholder: "", frames: [1, 2, 3].map((n) => key + n) })) }],
   },
@@ -144,11 +146,12 @@ export const GROUP_H = 18, MAX_GROUP_COLS = 9; // 9: the Bloodletter joined Chon
 /** Most columns, and the popover's least width (room for the tooltip's "now → next" line). */
 export const MAX_COLS = 6, MIN_W = 440;
 
-export interface ShopLayout { cols: number; rows: number; cell: number; width: number; height: number; fits: boolean }
+/** `beside`: the groups stand next to each other in one row. `fits` false: the grid scrolls inside the popover. */
+export interface ShopLayout { cols: number; rows: number; cell: number; width: number; height: number; fits: boolean; beside?: boolean }
 
 /**
  * The popover's grid for `n` items in a `w` x `h` play area (between the HUD's top bar and bottom panel): every item
- * visible, never a scrollbar. Fewest rows (at most MAX_COLS columns, rows evenly filled), shrinks the cells (down to
+ * visible without a scrollbar (but for a play area too small for that: scrolled). Fewest rows (at most MAX_COLS columns, rows evenly filled), shrinks the cells (down to
  * CELL_MIN) only if it must. The tooltip has its own strip under the grid (TIP_H) so it never covers an item.
  */
 export function shopLayout(n: number, w: number, h: number, groups: number[] = []): ShopLayout {
@@ -164,7 +167,7 @@ export function shopLayout(n: number, w: number, h: number, groups: number[] = [
         if (width <= maxW && height <= maxH) return { cols, rows, cell, width, height, fits: true };
       }
     }
-    return { cols: m, rows: 1, cell: CELL_MIN, width: 0, height: 0, fits: false };
+    return scrolled(n, maxW, maxH, groups, most);
   }
   for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
     for (let rows = Math.ceil(m / MAX_COLS); rows <= m; rows++) {
@@ -175,12 +178,40 @@ export function shopLayout(n: number, w: number, h: number, groups: number[] = [
       if (width <= maxW && height <= maxH) return { cols, rows, cell, width, height, fits: true };
     }
   }
-  return { cols: m, rows: 1, cell: CELL_MIN, width: 0, height: 0, fits: false };
+  return scrolled(m, maxW, maxH, [], MAX_COLS);
 }
 
-/** A whole shop's layout: its items and its groups (shopLayout). */
-export const shopDefLayout = (def: ShopDef, w: number, h: number) =>
-  shopLayout(def.items.length, w, h, (def.groups ?? []).map((g) => g.items.length));
+/** The last resort, a play area too small for even the smallest tiles: as wide and as high as there is room for, and the grid
+ *  scrolls inside (shop.ts). Never a popover without a width: that was a 28 px strip. */
+function scrolled(n: number, maxW: number, maxH: number, groups: number[], most: number): ShopLayout {
+  const room = maxW - 2 * FRAME - SCROLL_W, cols = Math.max(1, Math.min(most, Math.floor((room + CELL_GAP) / (CELL_MIN + CELL_GAP))));
+  const rows = Math.ceil(n / cols) + groups.reduce((t, g) => t + Math.ceil(Math.max(1, g) / cols), 0);
+  const grid = cols * CELL_MIN + (cols - 1) * CELL_GAP + 2 * FRAME + SCROLL_W;
+  return { cols, rows, cell: CELL_MIN, width: Math.max(grid, Math.min(MIN_W, maxW)), height: Math.max(maxH, HEAD_H + CELL_MIN + 2 * FRAME + TIP_H), fits: false };
+}
+const SCROLL_W = 16; // room for a scrollbar
+
+/** Where each group starts when they stand beside each other: its first column in the grid (from 1; between two groups there is
+ *  a narrow empty column) and how many it has. */
+export function besideSpans(groups: number[]): [number, number][] {
+  let at = 1;
+  return groups.map((g) => { const s: [number, number] = [at, Math.max(1, g)]; at += s[1] + 1; return s; });
+}
+export const BESIDE_GAP = 8;
+
+/** A whole shop's layout: its items and its groups (shopLayout). A shop that says so (`besideWhenLow`) puts its groups beside
+ *  each other when the play view is too low for one row a group. */
+export function shopDefLayout(def: ShopDef, w: number, h: number): ShopLayout {
+  const groups = (def.groups ?? []).map((g) => g.items.length), L = shopLayout(def.items.length, w, h, groups);
+  if (L.fits || !def.besideWhenLow || def.items.length || !groups.length) return L;
+  const cols = groups.reduce((t, g) => t + Math.max(1, g), 0), seams = groups.length - 1;
+  for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
+    const width = Math.max(MIN_W, cols * cell + seams * BESIDE_GAP + (cols + seams - 1) * CELL_GAP + 2 * FRAME);
+    const height = HEAD_H + GROUP_H + CELL_GAP + cell + 2 * FRAME + TIP_H;
+    if (width <= w - 2 * PAD && height <= h - 2 * PAD) return { cols, rows: 1, cell, width, height, fits: true, beside: true };
+  }
+  return L;
+}
 
 /** The play area the popover sits in at a window of `w` x `h` with a bottom panel `bottomH` px tall. */
 export function playArea(w: number, h: number, bottomH: number, topH = 40) { return { w, h: h - topH - bottomH }; }
@@ -213,6 +244,10 @@ export interface ShopItem {
   // the same multi-good price as amounts + atlas frame keys (Fang: 30 fang-wood, 10 fang-stone): the tile shows it as
   // numbers with small icons in its bottom row (never wrapping over the hotkey or the picture); `price` stays the text
   parts?: { n: number; key: string }[];
+  // Nexin Nebula's hulls and guns, which can be yours already or paid in parts: the tile's corner and the tooltip's first
+  // and last lines say this instead
+  mark?: string; head?: string; foot?: string;
+  use?: string; // how to use it, when that isn't plain: the tooltip's last line, also at MAX
   frame?: string; // the picture to show, when it changes with the level (default: the one named like the item)
 }
 
@@ -239,7 +274,7 @@ export function tileRects(cell: number, hot: string, it: ShopItem, big = false):
   return { hot: hotR, pic: { x0, y0, x1: x0 + p, y1: y0 + p }, cost };
 }
 export const rectsOverlap = (a: TileRect, b: TileRect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-export const costText = (i: ShopItem) => (i.held ? "held" : isMax(i) ? "MAX" : i.price ?? (i.cost ? `${i.cost}${i.unit ?? "g"}` : "free"));
+export const costText = (i: ShopItem) => i.mark ?? (i.held ? "held" : isMax(i) ? "MAX" : i.price ?? (i.cost ? `${i.cost}${i.unit ?? "g"}` : "free"));
 /** Can't pay it: `poor` when the item says, else less gold than its cost. */
 export const isPoor = (i: ShopItem, gold: number) => i.poor ?? gold < i.cost;
 
@@ -249,9 +284,9 @@ export const artPendingKeys = (def: ShopDef) => def.items.filter((i) => i.artPen
 /** The tooltip's lines (plain text: shop.ts sets them with textContent). Always the cost (or MAX) and the next level. */
 export function tooltip(i: ShopItem, gold: number): { title: string; lines: string[]; can: boolean } {
   if (i.item) { // two lines under the title (the tip strip is 84 px): cost + facts (or why not), what it does
-    const rich = gold >= i.cost, can = rich && !i.full;
+    const rich = gold >= i.cost, can = (rich || !!i.foot) && !i.full;
     const cost = `Cost: ${i.cost}g${rich || i.full ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}`;
-    const head = [...(i.full ? [i.fullText ?? "Full"] : []), cost, ...(i.extra ?? [])].join(" · ");
+    const head = i.head ?? [...(i.full ? [i.fullText ?? "Full"] : []), cost, ...(i.extra ?? [])].join(" · ");
     return { title: i.badge ? `${i.label} · ${i.badge}` : i.label, can, lines: [head, ...(i.about ? [i.about] : [])] };
   }
   if (i.badge !== undefined || i.held) {
@@ -265,12 +300,12 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
       ...(i.about ? [i.about] : []), i.full ? "All 5 slots are full: use one up first" : can ? "Click to get it" : "Not enough coins"] };
   }
   const title = `${i.label} · level ${i.level}/${i.max}`;
-  if (isMax(i)) return { title, lines: ["MAX", ...(i.now ? [`Now: ${i.now}`] : [])], can: false };
-  const lines = [`Cost: ${i.cost}g${gold < i.cost ? ` (need ${i.cost - Math.floor(gold)} more)` : ""}`];
+  if (isMax(i)) return { title, lines: ["MAX", ...(i.now ? [`Now: ${i.now}`] : []), ...(i.use ? [i.use] : [])], can: false };
+  const lines = [i.head ?? `Cost: ${i.cost}g${gold < i.cost ? ` (need ${i.cost - Math.floor(gold)} more)` : ""}`];
   if (i.next) lines.push(`Next level: ${i.now ? `${i.now} → ` : ""}${i.next}`);
   else if (i.does) lines.push(`Next level: ${i.does}`);
-  lines.push(gold >= i.cost ? "Click to buy" : "Not enough gold");
-  return { title, lines, can: gold >= i.cost };
+  lines.push(i.use ?? i.foot ?? (gold >= i.cost ? "Click to buy" : "Not enough gold"));
+  return { title, lines, can: gold >= i.cost || !!i.foot };
 }
 
 /** What a mouse button does on a shop item. Owner 2026-12-11: "buying from the shop should be left click to hit the

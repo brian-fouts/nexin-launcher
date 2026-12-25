@@ -36,9 +36,26 @@ export function goldStyle(size: "top" | "row"): string {
 }
 /** The shop's pictures: public/sprites/nexin-nebula-<team>/shop.json holds these keys (tools/nebula/shop.py), one sheet a team;
  *  a page loads only its own team's (shopLogic.ts atlas name). The keys are what the server sells (Nexin Nebula's `buy`). */
-export const NEBULA_SHOP_KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3"] as const;
+export const NEBULA_SHOP_KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "scout", "dreadnought", "shock", "interceptor", "gunship", "focus", "charged", "fighter", "frigate", "rail", "remote"] as const;
 /** The hatches of slots with nothing in them, after the shop's pictures on the same sheet: engine, shield, repair bot. */
 export const NEBULA_COVERS = ["cover_engine", "cover_shield", "cover_repair"] as const;
+/** Every picture on the sheet, in its order: the garage's ten, the hatches, then hulls (all at one scale, each with its first
+ *  gun) and the big guns by the server's own names. */
+export const NEBULA_SHEET = [...NEBULA_SHOP_KEYS.slice(0, 10), ...NEBULA_COVERS, "scout", "dreadnought", "siege", "shock",
+  "interceptor", "gunship", "laser", "focus", "plasma", "charged",
+  "fighter", "frigate", "cannon", "rail", "missile", "remote", "burst"] as readonly string[];
+/** The guns the HUD has a picture for: the Scout's two and the big hulls'; `burst` while a remote warhead is in flight and can be set off. */
+export const HUD_GUNS: ReadonlySet<string> = new Set(["base", "needle", "siege", "shock", "laser", "focus", "plasma", "charged", "cannon", "rail", "missile", "remote", "burst"]);
+const COLS = 5, ROWS = Math.ceil(NEBULA_SHEET.length / COLS);
+/** Where picture number `at` is on a sheet shown with `cell` px a picture. */
+const cut = (sheet: string, at: number, cell: number) => `url('${sheet}') ${-cell * (at % COLS)}px ${-cell * Math.floor(at / COLS)}px / ${cell * COLS}px ${cell * ROWS}px no-repeat`;
+const sheets = new Map<number, Promise<string>>();
+/** The team's sheet: its name changes with its pictures, so shop.json says it (as the shop itself reads it). */
+function sheetOf(team: number): Promise<string> {
+  const url = `/sprites/${nebulaShopAtlas(team)}/`;
+  let p = sheets.get(team); if (!p) sheets.set(team, p = fetch(spriteJsonUrl(`${url}shop.json`)).then((r) => r.json()).then((a: { image: string }) => url + a.image).catch((e) => { sheets.delete(team); throw e; }));
+  return p;
+}
 export const nebulaShopAtlas = (team: number) => `nexin-nebula-${team}`;
 /** The three parts your ship carries, 50 px each, beside the message box: the shop's picture of the step you have, or a
  *  blank steel cover where nothing is fitted. */
@@ -49,10 +66,8 @@ export class PartsRack {
   private slots = PARTS.map(([, name], i) => { const d = document.createElement("div"); d.className = "neb-part"; d.title = `${name}: none yet`; d.append(this.pics[i]); this.el.append(d); return d; });
   private key = ""; private sheet = ""; private of = -1;
   constructor() { this.el.className = "neb-rack"; }
-  /** The team's sheet: its name changes with its pictures, so shop.json says it (as the shop itself reads it). */
   private async load(team: number, has: readonly number[]) {
-    this.of = team; const url = `/sprites/${nebulaShopAtlas(team)}/`;
-    try { this.sheet = url + ((await (await fetch(spriteJsonUrl(`${url}shop.json`))).json()) as { image: string }).image; } catch { this.of = -1; return; }
+    this.of = team; try { this.sheet = await sheetOf(team); } catch { this.of = -1; return; }
     if (this.of === team) { this.key = ""; this.draw(team, has); }
   }
   /** `has` = the steps of engine, shield and repair bot, 0-3. Returns whether it had to write to the page. */
@@ -60,16 +75,19 @@ export class PartsRack {
     const key = `${team}|${has.join()}`; if (key === this.key) return false;
     this.key = key; if (team !== this.of) { this.sheet = ""; void this.load(team, has); }
     PARTS.forEach(([part, name], i) => {
-      const n = has[i] ?? 0, at = n ? NEBULA_SHOP_KEYS.indexOf(`${part}${n}` as (typeof NEBULA_SHOP_KEYS)[number]) : NEBULA_SHOP_KEYS.length + i, pic = this.pics[i];
+      const n = has[i] ?? 0, at = NEBULA_SHEET.indexOf(n ? `${part}${n}` : NEBULA_COVERS[i]), pic = this.pics[i];
       this.slots[i].className = n && this.sheet ? "neb-part on" : "neb-part"; this.slots[i].title = n ? `${name}: step ${n} of 3` : `${name}: none yet`;
-      pic.style.background = this.sheet ? `url('${this.sheet}') ${-46 * (at % 5)}px ${-46 * Math.floor(at / 5)}px / 230px 138px no-repeat` : "";
+      pic.style.background = this.sheet ? cut(this.sheet, at, 46) : "";
     });
     return true;
   }
 }
-/** The gun tile's picture (84 x 84): the Scout's two barrels or its needle gun, in your team's paint. */
-export function gunPicture(el: HTMLElement, team: number, gun: "base" | "needle" = "base") {
-  el.style.backgroundImage = `url('${artUrl(DIR + "hud_pics.webp")}')`; el.style.backgroundSize = "416px 392px"; el.style.backgroundPosition = `${-84 * team - 2}px ${gun === "needle" ? -310 : -226}px`;
+/** The gun tile's picture (84 x 84) in your team's paint: the Scout's two barrels ("base") or its needle gun, or a big hull's
+ *  gun by its own name ("siege", "laser"), which comes from the team's shop sheet. */
+export function gunPicture(el: HTMLElement, team: number, gun = "base") {
+  const big = gun !== "base" && gun !== "needle"; el.dataset.gun = `${team}|${gun}`;
+  if (!big || !HUD_GUNS.has(gun)) { el.style.background = ""; el.style.backgroundImage = `url('${artUrl(DIR + "hud_pics.webp")}')`; el.style.backgroundSize = "416px 392px"; el.style.backgroundPosition = `${-84 * team - 2}px ${gun === "needle" ? -310 : -226}px`; return; }
+  void sheetOf(team).then((sheet) => { if (el.dataset.gun === `${team}|${gun}`) el.style.background = cut(sheet, NEBULA_SHEET.indexOf(gun), 84); }).catch(() => {});
 }
 
 function sized(c: HTMLCanvasElement, w: number, h: number) {

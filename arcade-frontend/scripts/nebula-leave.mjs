@@ -5,26 +5,18 @@
 //   POSTGRES_HOST=... POSTGRES_PORT=... node scripts/nebula-leave.mjs <out dir> --python <arcade python> --mm-python <matchmaker python>
 // --without-fix serves the page as if it didn't close its socket on the way out: the checks must then fail.
 import { sleep } from "./nebula-browser.mjs";
-import { stack, underHarness } from "./nebula-stack.mjs";
+import { stack, standIn, underHarness } from "./nebula-stack.mjs";
 underHarness("12m");
 const args = process.argv.slice(2), out = args.shift(), opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, broken = args.includes("--without-fix");
 const errors = [], passed = [], check = (what, ok, more = "") => { passed.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"} ${what}${more !== "" ? `: ${more}` : ""}`); };
 let send, P, dialogs = 0;
-// this machine stands in for the live hosts: the game page's launcher address, and the game addresses the launcher allows
-const onEvent = async (m) => {
+const { paused, intercept } = standIn(() => ({ send, P }), errors, (path, swap) => { if (broken) swap("freeSeatOnLeave(window,", "void ("); });
+const onEvent = (m) => {
   if (m.method === "Page.javascriptDialogOpening") { dialogs++; return void send("Page.handleJavaScriptDialog", { accept: true }, m.sessionId); }
-  if (m.method !== "Fetch.requestPaused") return;
-  const { requestId, request } = m.params, u = new URL(request.url), answer = (o) => send("Fetch.fulfillRequest", { requestId, ...o }, m.sessionId).catch(() => {});
-  if (u.hostname === "matchmaker.loki-console.com") return void answer({ responseCode: 302, responseHeaders: [{ name: "Location", value: `http://localhost:${P.launcher}${u.pathname}${u.search}` }] });
-  let js = await (await fetch(request.url)).text();
-  const swap = (a, b) => { if (!js.includes(a)) errors.push(`HARNESS no ${a} in ${u.pathname}`); js = js.replace(a, b); };
-  if (u.pathname === "/src/v2/rejoin.ts") swap("u.protocol === \"https:\"", `(u.origin === "http://localhost:${P.game}" || u.protocol === "https:")`), swap("origins.includes(u.origin)", `(u.origin === "http://localhost:${P.game}" || origins.includes(u.origin))`);
-  else if (broken) swap("freeSeatOnLeave(window,", "void (");
-  answer({ responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/javascript" }], body: Buffer.from(js).toString("base64") });
+  if (m.method === "Fetch.requestPaused") void paused(m);
 };
 const s = await stack({ out, teams: "2", tag: "leave", opt, errors, onEvent }), { open, home, SEE, until, button, fill, field, signIn, inGame, board, status } = s;
 send = s.send; P = s.P;
-const intercept = (p) => p.S("Fetch.enable", { patterns: [{ urlPattern: "https://matchmaker.loki-console.com/*" }, { urlPattern: `http://localhost:${P.launcher}/src/v2/rejoin.ts*` }, { urlPattern: `http://localhost:${P.game}/src/main.ts*` }] });
 let bad = null;
 try {
   const ann = await open("ann", "about:blank"); await intercept(ann);
@@ -64,6 +56,8 @@ try {
   await guard(); const docked = `/launches you/.test(document.querySelector(".sk-pen").textContent)`, pose = `(() => { const m = window.__nebula.me; return [m.x, m.y].map(Math.round).join(); })()`;
   await until(ann, docked, "her ship in the dock", 200); await sleep(500); const berth = await ann.ev(pose); await back("a reload", () => ann.S("Page.reload"));
   check("a reload in the dock finds the ship still in the dock, with its shop", (await ann.ev(docked)) && (await ann.ev(pose)) === berth && (await ann.ev(`getComputedStyle(document.querySelector(".neb-shop-hint")).display !== "none"`)), `${berth} -> ${await ann.ev(pose)}`);
+  const off = await ann.ev(`(() => { const n = window.__nebula, a = n.frame.ships[n.frame.me].a - (n.me.x < 3000 ? 0 : Math.PI); return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 180 / Math.PI; })()`); // the bot had turned it
+  check("and it faces the station again", off < 1, `${off.toFixed(1)} degrees off`);
 } catch (e) { bad = e; }
 if (bad) check("the walk through", false, String(bad.message ?? bad).slice(0, 900));
 // the library's notice, Vite's own socket (not in a build), and the browser saying it asked nothing on a page nobody touched

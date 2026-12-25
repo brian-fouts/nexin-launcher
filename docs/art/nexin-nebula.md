@@ -73,9 +73,9 @@ nozzles on the side opposite the push, so aim, thrust and drift read as three se
 | Scout | **dart**: slim, pointed, two small swept tail fins | 40 x 25 | 1 | two thin barrels beside the nose |
 | Interceptor | **fork**: two forward prongs with a deep gap between | 40 x 32 | 2, close together | glass emitter at the root of the gap |
 | Fighter | **cross**: narrow body, straight wings at mid-length | 45 x 41 | 2, at the wing roots | one long barrel along the spine |
-| Gunship | **beetle**: round and wide, two big shoulders | 49 x 48 | 3 in a row | a glowing plasma chamber in each shoulder |
-| Missile frigate | **ladder**: long, square-ended, open slots down the middle | 62 x 38 | 2, wide apart | two rows of three open tubes with real missiles in them |
-| Dreadnought | **hammer**: broad armored head, thick neck, stepped shoulders | 77 x 58 | 4 in a block | one huge gun bore through the middle of the head |
+| Gunship | **beetle**: round and wide, two big shoulders, one thick snout | 50 x 48 | 3 in a row | a glowing plasma chamber in each shoulder |
+| Missile frigate | **ladder**: long, tapered bow, square stern, open slots down the middle | 61 x 38 | 2, wide apart | two rows of three open tubes with real missiles in them |
+| Dreadnought | **hammer**: armored head with a bore standing out of it, narrow waist, broader stepped shoulders | 77 x 58 | 4 in a block | one huge gun bore through the middle of the head |
 
 **Telling them apart at any heading:**
 - Each outline differs in two ways that survive rotation: its length-to-width ratio and where its gaps are (none, front gap, four
@@ -276,6 +276,8 @@ numbers or station pointer. The only exceptions are the shop while docked and th
   in the holder's color. Under it one line and one bar: "Blue holds it", "Open", "Orange capturing 9 / 15 s", "Contested 9 / 15 s"
   (bar stops, hatched). Same size in every state. When you can't see the station it goes dim and shows the last state you saw.
 - "Press B to shop" (*default* key, not on WASD) goes in the message box beside the parts when docked.
+- **Options button** (84 x 22): "Options" and an O key cap at the right end of the panel's lowest row. Its popover is the shop's slab
+  with one stone tile per choice; the chosen one has the brass frame and a brass stud in its socket. No new pictures or sounds.
 - **Cursor:** the same kind of crosshair as Skimmer, which the owner asked for there: it changes color over an enemy. It
   carries nothing else.
 - Hull and shield fills are enamel in a recessed track, not flat rectangles. Hull `#d8282a`, shield ice `#a9dcf5`; no team colors.
@@ -499,11 +501,11 @@ limit, and the front corners of the frigate and the Dreadnought reach a third pa
 interceptor r17  (-1,0) (-1,3.6) (4,4.8) (20.2,4.6) (21,5.8) (19.5,8.4) (10,12.4) (2,16.2) (-6,16.2) (-11,12) (-15,10.6) (-16.5,6.2)
                  (-19.2,4.8) (-19.2,1.2) (-17,0.9) (-17,0)
 fighter     r19  (23.5,0) (23.5,1.8) (15,2.6) (10,5.4) (4.5,6.2) (3.5,20.5) (-6,20.5) (-7.5,8) (-14,7.6) (-18,6.6) (-21.4,4.6) (-21.4,0)
-gunship     r23  (25,0) (25,4.4) (21,6.4) (20.5,14.5) (15,21.5) (6,24) (-4.5,23) (-13,19.6) (-19,14.6) (-21,12.6) (-24,11.4) (-24,0)
-frigate     r26  (32,0) (32,4.2) (27,5.4) (27,14) (24,19) (-15,19) (-20,17.5) (-25,16.5) (-28,12) (-30,8) (-30,3) (-27,3) (-27,0)
-                 open slots, 10.4 wide: x 21 to 6, and x 1 to -15
-dreadnought r32  (39.5,0) (39.5,5) (35,5) (34,15) (30,23) (17,25) (12,13) (0,12) (-4,18) (-8,29) (-22,29) (-26,23) (-33,20) (-35,12)
-                 (-37,9) (-37,0)
+gunship     r23  (28.5,0) (28.5,6.2) (18.5,7) (13.5,13) (7,19.5) (-1,23.6) (-9,24) (-17.5,19.5) (-21,17) (-21,0)
+frigate     r26  (32.5,0) (32.5,4.4) (26.5,6) (23.5,12.5) (13,19) (-24,19) (-28,13.5) (-28,5) (-22,5) (-22,0)
+                 open slots, 10.4 wide: x 21 to 6, and x 1 to -14
+dreadnought r32  (40,0) (40,5.2) (30.5,5.2) (30,13) (26.5,20.5) (15,22.5) (11,12.5) (1,12) (-3,18) (-7,29) (-21,29) (-26,23) (-32.7,19.8)
+                 (-35,12) (-37,9) (-37,0)
 ```
 
 | Hull | On screen at 1280 x 720, bare | Read it by | Protect this | Farthest any part may reach (1.35 r) |
@@ -511,29 +513,37 @@ dreadnought r32  (39.5,0) (39.5,5) (35,5) (34,15) (30,23) (17,25) (12,13) (0,12)
 | Scout | 33 x 21 px | thin dart | built | 20.2 |
 | Interceptor | 33 x 27 | **the deep gap**: half its length, 6 to 8 px wide | nothing may fill the gap; a beam's glow stays at its root | 22.9 |
 | Fighter | 37 x 34 | **thin straight wings**, a cross | wings no deeper than 10 px, no pods at their tips | 25.6 |
-| Gunship | 41 x 40 | **round and solid** | no gap, no waist; bumps under 2 px | 31.0 |
-| Missile frigate | 51 x 32 | **two holes** you see space or deck through | the slots stay open with every part on | 35.1 |
-| Dreadnought | 63 x 48 | **the waist** between head and shoulders | waist about half the head's width; no parts on it | 43.2 |
+| Gunship | 41 x 40 | **a fat bell**: one thick snout, a broad flat stern | the snout stands 8 px out, alone; no gap, no waist, nothing narrow at the stern | 31.0 |
+| Missile frigate | 50 x 32 | **two holes** you see space or deck through | the slots stay open with every part on; tapered bow, square stern with an open notch | 35.1 |
+| Dreadnought | 64 x 48 | **the waist** between head and shoulders | waist about half the head's width; no parts on it; the bore stands 8 px out of a head clearly narrower than the shoulders | 43.2 |
 
 - Bare hulls reach at most 1.25 r at the nose and 1.16 r at the tail. The rest is kept for the engine and the upgraded gun. Broad corners stay
   within 1.2 r, with every part on.
+- **The outline itself shows which way a ship faces** (changed 2026-12-25; new points for Gunship, frigate and Dreadnought). Paint can't do it alone:
+  Orange and Yellow look the same from both ends, and Blue and Green only help if you remember whose place is where. Engine glow can't either: it shows the push,
+  which is often sideways or backwards, and it is off while drifting. Guns help only if they stand out of the outline, so they do. *Measure:* laid over itself
+  turned half round, each hull overlaps at most 0.65. The first points gave 0.87 for the Gunship, 0.78 for the frigate and 0.73 for the Dreadnought; these
+  give 0.62 to 0.63. **It must stay true with every part on:** engines never form a second snout, and they fill neither the frigate's notch nor the waist.
+- Paint and light back it up on all four teams: a dark open muzzle at the nose, dark burnt nozzles at the tail, and cockpit glass ahead of the middle.
 - Points may move by 1 px to fit plates. More than that goes back to the art-director with the black sheet.
 - Clamps open to each hull's width, not the Scout's. The big hulls' tails stand over the dock's rim: draw them above it with a shadow.
 
 ### C. Team paint on every hull
 
-One solid patch in the team's own place, 35 to 45% of the hull. For red-blind and green-blind players Orange and Green both turn tan, and in gray
-Blue is as light as steel, so **the place must tell the team by itself**. A dark seam 1.5 px wide parts paint from steel all round.
+One solid patch in the team's own place. **The place counts, not the percentage:** 25 to 60% of the hull is fine. For red-blind and green-blind players Orange and Green both turn tan, and in gray
+Blue is as light as pale steel, so **the place must tell the team by itself**. A dark seam 1.5 px wide parts paint from steel all round.
 
 | Hull | Blue: front | Orange: sides | Yellow: center | Green: rear |
 |---|---|---|---|---|
 | Interceptor | both prongs, whole | outer flanks behind the prongs | the round body between the flanks, up to the gap's root | everything behind the widest point |
 | Fighter | nose and cockpit up to the wings, **wings bare** | both whole wings, body bare | the whole body, nose to tail, wings bare | tail and the wings' rear third |
 | Gunship | front 40%, across both shoulders | both shoulders as two half-moons | a broad band, nose to tail | rear 40%, round the engines |
-| Missile frigate | everything ahead of the first slot's middle | the two long side beams | the frame round both slots and the bridge between them | everything behind the second slot's middle |
-| Dreadnought | the whole head | head tips and shoulder tips: four blocks | a broad band from bore to engines, waist included | the whole shoulder block |
+| Missile frigate | everything ahead of the bridge between the slots | the two long side beams | the frame round both slots and the bridge between them | everything behind the second slot's middle |
+| Dreadnought | the whole head and the front of the waist (x above 9) | head tips and shoulder tips: four blocks | a broad band from bore to engines, waist included | the whole shoulder block |
 
-- The Fighter's nose alone is under 35%: its Blue may go down to 25%, but must run unbroken to the wings.
+- **Steel is dark, on every hull and for every team:** in gray, its middle brightness is at most 0.85 of Blue's. The Scout has 0.81 (93 against 115) and reads
+  well; flat light steel hides Blue completely. One steel for all teams, not a special one beside Blue. Bright edges and scratches stay.
+- The Fighter's Blue stays between the wings, 26%, unbroken from nose to wings. Its wings are bare steel.
 - **A reused part is painted by where it sits on this hull.** Its own sheet holds the Scout's layout, which is wrong elsewhere: an engine on an
   Orange ship is steel, on a Green ship green.
 - Damage never hides more than a third of the paint.
@@ -622,6 +632,7 @@ No hull from a later gate starts before the earlier gate has passed. Each is rev
 
 0. **Room and outlines.** The slimmed parts and any other cut from section A, with proof. The black sheet from the new outlines: six hulls at 8 headings, at
    game size and all at 32 px, all named correctly.
+   **Passed 2026-12-25.** The three changed outlines go in first and get a new black sheet, which is checked with gate 1.
 1. **The Dreadnought, finished:** 4 paints, all parts, both guns, shots, both blasts, damage, launch, clamps, break-up, its pictures and sounds.
    **It goes first because it is the hardest on everything:** four engines and twelve studs in the same 6,300 triangles, the worst scene (12 of them over
    the station), two of the three largest blasts, the only pushing one, and the broadest corners. If it fits, the others fit.
@@ -632,7 +643,7 @@ No hull from a later gate starts before the earlier gate has passed. Each is rev
 ### J. Done means
 
 1. Cuts show no difference beyond 1 px at edges, and the cto's limits hold with 12 full Dreadnoughts over the station.
-2. All six hulls named by black outline alone at 8 headings, at 1280 x 720 and at one equal size, bare and full.
+2. All six hulls named, **and their facing told**, by black outline alone at 8 headings, at 1280 x 720 and at one equal size, bare and full.
 3. Each hull in 4 paints, bare and full, over space, over the deck and inside a blast: team named at a glance, also in gray, protan, deutan and tritan.
 4. No part reaches past 1.35 r and no broad corner past 1.2 r. A test checks every hull with every part.
 5. The frigate's slots, the Interceptor's gap and the Dreadnought's waist are open with everything bolted on.

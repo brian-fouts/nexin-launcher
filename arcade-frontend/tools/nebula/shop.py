@@ -1,23 +1,35 @@
-"""The shop's ten pictures (docs/art/nexin-nebula.md, docs/art/arcade-shop.md): renders of the pieces the Scout carries, from the
+"""The shop's pictures (docs/art/nexin-nebula.md, docs/art/arcade-shop.md): renders of the pieces the Scout carries, from the
 same high models loadout.py makes the game's meshes from, in each team's paint, under one set of lights. A shield is shown by
 its glowing heads; an empty slot has a bolted hatch with its part's outline stamped in. Usage (from arcade-frontend/), as build.py:
   NEBULA_SRC=<ambientCG folder> blender -b --factory-startup -P tools/nebula/build.py -- shop
-Out: public/sprites/nexin-nebula-<team>/shop-<hash>.webp and shop.json (5 x 3 cells of 160 px; the page loads only its own team's)."""
+Out: public/sprites/nexin-nebula-<team>/shop-<hash>.webp and shop.json (5 x 5 cells of 160 px; the page loads only its own team's)."""
 import glob, hashlib, json, math, os
 import bpy
 from mathutils import Matrix, Vector
 from kit import *
+import dreadnought, fighter, frigate, gunship, interceptor, scout
 from loadout import bot, cradle, emitters, engine, needles
 
 TEAMS = ["#3d86ff", "#ff7a1a", "#fff39a", "#2fbf71"]
 CELL, COLS, SS = 160, 5, 2
-KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "cover_engine", "cover_shield", "cover_repair"]
+KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "cover_engine", "cover_shield", "cover_repair",
+        "scout", "dreadnought", "siege", "shock",
+        "interceptor", "gunship", "laser", "focus", "plasma", "charged",
+        "fighter", "frigate", "cannon", "rail", "missile", "remote", "burst"]  # burst: what the HUD shows while a warhead can be set off
+HULLS = {"scout": (scout, "guns"), "dreadnought": (dreadnought, "siege"), "interceptor": (interceptor, "laser"), "gunship": (gunship, "plasma"), "fighter": (fighter, "cannon"), "frigate": (frigate, "missile")}
+GUNS = {"siege": (dreadnought, False), "shock": (dreadnought, True), "laser": (interceptor, False), "focus": (interceptor, True), "plasma": (gunship, False), "charged": (gunship, True), "cannon": (fighter, False), "rail": (fighter, True), "missile": (frigate, False), "remote": (frigate, True)}  # which module draws it
+LONGEST = 84.0  # world px: all hulls are shown at one scale
 STAMP = {"cover_engine": "engine3", "cover_shield": "shield2", "cover_repair": "repair2"}  # whose outline is on the hatch
 # the way each kind is turned (seen from above) and the camera's height, in degrees; how much of its cell each step fills
-VIEW = {"needle": (38, 40), "engine": (142, 34), "shield": (38, 44), "repair": (-38, 38), "cover": (90, 89.9)}
-FILL = {"cover_engine": 1.0, "cover_shield": 1.0, "cover_repair": 1.0, "needle": 0.92, "engine1": 0.68, "engine2": 0.85, "engine3": 0.92, "shield1": 0.74, "shield2": 0.88, "shield3": 0.95, "repair1": 0.52, "repair2": 0.88, "repair3": 0.92}
+VIEW = {"needle": (38, 40), "engine": (142, 34), "shield": (38, 44), "repair": (-38, 38), "cover": (90, 89.9), "hull": (52, 52), "gun": (52, 40)}
+FILL = {"siege": 0.80, "shock": 0.94, "laser": 0.80, "focus": 0.94, "plasma": 0.80, "charged": 0.94, "cannon": 0.80, "rail": 0.94, "missile": 0.82, "remote": 0.95, "cover_engine": 1.0, "cover_shield": 1.0, "cover_repair": 1.0, "needle": 0.92, "engine1": 0.68, "engine2": 0.85, "engine3": 0.92, "shield1": 0.74, "shield2": 0.88, "shield3": 0.95, "repair1": 0.52, "repair2": 0.88, "repair3": 0.92}
 
-def material(team):
+def mask(team, D, part):
+    """Where a hull carries this team's paint, seen from above: 1024 x 1024 on 100 world px."""
+    g = (np.arange(1024) + 0.5) / 1024 * 100 - 50; x, y = np.meshgrid(g, g); v = np.broadcast_to(np.asarray(D.masks(x, y, part)[team], np.float32), x.shape) * (x < (31 if D is dreadnought else 99)); o = np.ones((1024, 1024, 4), np.float32); o[..., :3] = v[..., None]
+    im = bpy.data.images.new("mask", 1024, 1024, float_buffer=True); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(o.ravel()); im.pack(); return im
+
+def material(team, where=None):
     m = bpy.data.materials.new("shop"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N, L = nt.nodes.new, nt.links.new
     def at(name):
         a = N("ShaderNodeAttribute"); a.attribute_name = name; s = N("ShaderNodeSeparateColor"); L(a.outputs["Color"], s.inputs[0]); return s.outputs
@@ -44,8 +56,11 @@ def material(team):
     wear = val("MULTIPLY", val("SUBTRACT", 0.985, dot.outputs["Value"], clamp=True), val("MULTIPLY", fine, 16.0), clamp=True)
     chip = val("MULTIPLY", val("SUBTRACT", val("MULTIPLY_ADD", fine, 0.35, val("MULTIPLY", big, 0.75)), 0.655, clamp=True), 30.0, clamp=True)
     paint = val("MULTIPLY", w1[1], val("SUBTRACT", 1.0, val("MAXIMUM", wear, chip)), clamp=True)
+    if where:
+        co, mp, tx = N("ShaderNodeTexCoord"), N("ShaderNodeMapping"), N("ShaderNodeTexImage"); mp.inputs["Scale"].default_value = (0.01, 0.01, 0); mp.inputs["Location"].default_value = (0.5, 0.5, 0); tx.image = where
+        L(co.outputs["Object"], mp.inputs[0]); L(mp.outputs[0], tx.inputs[0]); paint = val("MULTIPLY", paint, tx.outputs[0])
     shade = val("MULTIPLY", dirt, val("MULTIPLY", val("MULTIPLY_ADD", big, 0.7, 0.62), val("MULTIPLY", w3[2], 2.0)))
-    c = mix(w1[2], lin("#aeb5be"), lin("#4a505a")); c = mix(w2[0], c, lin("#27506e")); c = mix(w3[0], c, lin("#08090b")); c = mix(paint, c, lin(TEAMS[team])); c = mix(w2[2], c, lin("#0d4f9e"))
+    c = mix(w1[2], lin("#858c96" if where else "#aeb5be"), lin("#3a3f48" if where else "#4a505a")); c = mix(w2[0], c, lin("#27506e")); c = mix(w3[0], c, lin("#08090b")); c = mix(paint, c, lin(TEAMS[team])); c = mix(w2[2], c, lin("#0d4f9e"))
     sh = N("ShaderNodeCombineColor"); [L(shade, i) for i in sh.inputs]
     mu = N("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs[0].default_value = 1; ins = [i for i in mu.inputs if i.type == "RGBA"]; L(c, ins[0]); L(sh.outputs[0], ins[1])
     b = N("ShaderNodeBsdfPrincipled"); L([o for o in mu.outputs if o.type == "RGBA"][0], b.inputs["Base Color"])
@@ -54,8 +69,42 @@ def material(team):
     b.inputs["Emission Color"].default_value = (0.10, 0.50, 1, 1); fw = N("ShaderNodeLayerWeight"); fw.inputs[0].default_value = 0.5; L(val("MULTIPLY", w2[2], val("ADD", 0.15, val("MULTIPLY", 5.0, val("POWER", val("SUBTRACT", 1.0, fw.outputs["Facing"]), 5.0)))), b.inputs["Emission Strength"])
     o = N("ShaderNodeOutputMaterial"); L(b.outputs[0], o.inputs[0]); return m
 
+def carriage(p, sh, big):
+    """A lens alone is a small thing: its picture shows it on the block it is bolted to, with its fins drawn in beside it."""
+    k = 1.35 if big else 1.0
+    for o in list(sh.hi.objects):
+        y = float(np.mean([v.co.y for v in o.data.vertices])) + o.location.y
+        if abs(y) > 8: s = math.copysign(1, y); o.location.x -= 11.4; o.location.y -= 6.9 * s; o.location.z += 4.2
+    sq = lambda x0, x1, h, c: [(x1, -h + c), (x1, h - c), (x1 - c, h), (x0 + c, h), (x0, h - c), (x0, -h + c), (x0 + c, -h), (x1 - c, -h)]
+    p.add(prism(sq(-10.6 * k, 1.2 * k, 3.4 * k, 1.1 * k), 5.4, 7.6, 0.3), DARK, 0.2)
+    p.add(prism(sq(-10.0 * k, -4.0 * k, 2.9 * k, 0.9 * k), 7.4, 10.2 + 0.6 * k, 0.5), PAINT, 0.25)
+    p.add(box(-7.0 * k, 0, 10.4 + 0.6 * k, 2.6 * k, 2.4 * k, 0.5, inset=0.15), DARK, 0.1)
+    for s in (1, -1):
+        p.add(rod((-4.6 * k, 1.7 * k * s, 9.4), (-2.6 * k, 2.2 * k * s, 9.2), 0.42 * k, 16), DARK, 0)
+        for i in range(3): p.add(box((-9.2 + 1.5 * i) * k, 3.1 * k * s, 8.0, 0.7 * k, 0.9 * k, 1.7, inset=0.1), STEEL, 0.1)
+
+def racks(p, sh, rows, big):
+    """The frigate's tubes with their missiles, set down where the game sets them; each knows by whose places it is painted."""
+    for y in rows:
+        k = len(sh.hi.objects); frigate.bed(p, big)
+        for o in list(sh.hi.objects)[k:]: o.location.y += y; o["mask"] = "missile_bed"
+        for i in (-1, 0, 1):
+            k = len(sh.hi.objects); frigate.missile(p, big)
+            for o in list(sh.hi.objects)[k:]: o.location.x += 0.5 + (0.2 if len(rows) > 1 or not big else 4.6); o.location.y += y + i * frigate.PITCH[big]; o["mask"] = "remote" if big else "missile"
+
 def piece(key):
     """The high model of one picture, as objects in a collection of its own."""
+    if key in HULLS or key in GUNS:  # the hull with its first gun, or a gun with its bed, painted where the game paints it
+        D = (HULLS.get(key) or GUNS[key])[0]; sh = Sheet("shop_" + key, 100, 64); p = sh.part(key, (0, 0), (50, 50)); p.only = "hi"
+        if D is scout: scout.hull(p, False); scout.guns(p)
+        elif D is frigate:
+            if key in HULLS: D.hull(p); racks(p, sh, (frigate.ROW[False], -frigate.ROW[False]), False)
+            else: racks(p, sh, (0,), GUNS[key][1])
+        else:
+            if key in HULLS: D.hull(p)
+            big = key in GUNS and GUNS[key][1]; D.bed(p, big); D.barrel(p, big)
+            if D is interceptor and key in GUNS: carriage(p, sh, big)
+        return sh.hi
     sh = Sheet("shop_" + key, 60, 64); p = sh.part(key, (0, 0), (30, 30)); p.only = "hi"; kind, n = key.rstrip("123"), int(key[-1]) if key[-1].isdigit() else 0
     if kind.startswith("cover"):  # a hatch: a frame, a sunk door on two hinges, a latch, four bolts
         F = 10.0; sq = lambda h, c: [(h, -h + c), (h, h - c), (h - c, h), (-h + c, h), (-h, h - c), (-h, -h + c), (-h + c, -h), (h - c, -h)]
@@ -76,6 +125,12 @@ def piece(key):
             for o in list(sh.hi.objects)[k:]: o.location.x += 10.0; o.location.z -= 6.2
     return sh.hi
 
+def burst():
+    """The warhead's blast as the game draws it (nebulaart.html?view=burst, kept beside this file), cut out by its own light."""
+    im = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "burst.webp")); im.colorspace_settings.name = "Non-Color"; n = im.size[0]; p = np.empty(n * n * 4, np.float32); im.pixels.foreach_get(p)
+    c = p.reshape(n, n, 4)[::-1, :, :3]; s = n // CELL; c = c.reshape(CELL, s, CELL, s, 3).mean((1, 3)); y, x = np.mgrid[0:CELL, 0:CELL] - CELL / 2 + 0.5; d = np.hypot(x, y) / (CELL / 2)
+    a = np.clip((c.max(-1) - 0.10) * 2.2, 0, 1) * np.clip((0.985 - d) * 60, 0, 1); return np.concatenate([np.clip(c / np.maximum(a, 0.05)[..., None], 0, 1), a[..., None]], -1)
+
 def rig():
     sc = bpy.context.scene; w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (0.45, 0.52, 0.72, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.55
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); cam.data.type = "ORTHO"; cam.data.clip_end = 500; sc.collection.objects.link(cam); sc.camera = cam
@@ -89,18 +144,19 @@ def build(out_models, out_tex):
     sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.samples = 96; sc.cycles.use_denoising = True; sc.render.film_transparent = True
     sc.render.resolution_x = sc.render.resolution_y = CELL * SS; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = 0.35
     sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"; sc.render.image_settings.color_depth = "16"
-    cam, lamps = rig(); cols = {k: piece(k) for k in KEYS}; W, H = COLS * CELL, -(-len(KEYS) // COLS) * CELL
+    cam, lamps = rig(); cols = {k: piece(k) for k in KEYS if k != "burst"}; W, H = COLS * CELL, -(-len(KEYS) // COLS) * CELL
     frames = {k: {"x": i % COLS * CELL, "y": i // COLS * CELL, "w": CELL, "h": CELL} for i, k in enumerate(KEYS)}
     for team in range(4) if not os.environ.get("ONE") else [int(os.environ["ONE"])]:
-        mat = material(team); alone = {}; out = np.zeros((H, W, 4), np.float32)
+        mat = material(team); own = {k: material(team, mask(team, (HULLS.get(k) or GUNS[k])[0], "hull" if k in HULLS else k)) for k in KEYS if (k in HULLS or k in GUNS) and k not in ("laser", "focus", "missile", "remote")}; own.update({m: material(team, mask(team, frigate, m)) for m in ("missile", "remote", "missile_bed")} if {"frigate", "missile", "remote"} & set(KEYS) else {}); alone = {}; out = np.zeros((H, W, 4), np.float32)
         for k in KEYS:
+            if k == "burst": x, y = frames[k]["x"], frames[k]["y"]; out[y:y + CELL, x:x + CELL] = burst(); continue
             for q, c in cols.items():
                 c.hide_render = q != k
-                for o in c.objects: o.data.materials.clear(); o.data.materials.append(mat)
-            turn, up = VIEW["cover" if k in STAMP else k.rstrip("123")]; a, e = math.radians(turn - 90), math.radians(up)
+                for o in c.objects: o.data.materials.clear(); o.data.materials.append(own.get(o.get("mask"), own.get(q, mat)))
+            turn, up = VIEW["cover" if k in STAMP else "hull" if k in HULLS else "gun" if k in GUNS else k.rstrip("123")]; a, e = math.radians(turn - 90), math.radians(up)
             back = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))); cam.rotation_euler = back.to_track_quat("Z", "Y").to_euler(); R = cam.rotation_euler.to_matrix()
             seen = np.concatenate([np.array([v.co for v in o.data.vertices]) + np.array(o.location) for o in cols[k].objects]) @ np.array(R); lo, hi = seen.min(0), seen.max(0)  # right, up, towards the viewer
-            M = R @ Vector((lo + hi) / 2); cam.location = M + back * 100; cam.data.ortho_scale = float((hi - lo)[:2].max()) / FILL[k]
+            M = R @ Vector((lo + hi) / 2); cam.location = M + back * 100; cam.data.ortho_scale = LONGEST if k in HULLS else float((hi - lo)[:2].max()) / FILL[k]
             for o, way in lamps: d = R @ way; o.location = M + d * 60; o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
             f = os.path.join(bpy.app.tempdir, f"{k}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True)
             im = bpy.data.images.load(f); im.colorspace_settings.name = "Non-Color"; n = CELL * SS; p = np.empty(n * n * 4, np.float32); im.pixels.foreach_get(p); bpy.data.images.remove(im)

@@ -83,6 +83,15 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(items).toContain('Build: rotate, repeat; walk-in nests')
   })
 
+  it('ships the Nexin Nebula steering option, and keeps what the shortened lines said (2026-12-25)', () => {
+    const u = UPDATES['Nexin Nebula'], items = u.new.find((e) => e.date === '2026-12-25')?.items
+    expect(u.next.join()).not.toMatch(/Options|ships/)
+    expect(items).toContain('Five new ships with their own guns')
+    expect(items).toContain('Tougher ships; earn gold for upgrades')
+    expect(items).toContain('Options: choose how your ship steers')
+    expect(items).toContain('Fairer three-team matches; losers earn extra gold')
+  })
+
   it('keeps every bullet to a few words and every entry short', () => {
     for (const [game, u] of Object.entries(UPDATES)) {
       const bullets = [...u.next, ...u.new.flatMap((e) => e.items)]

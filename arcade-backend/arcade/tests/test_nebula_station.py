@@ -100,7 +100,7 @@ def test_the_orb_only_breaks_after_the_arms(teams):
     for i in range(4):
         assert g._hurt_station(i, 1e5, a) is None and st.arms[i] == 0
     shoot(g, a, 1.1, 1)
-    assert 1 - st.orb == pytest.approx(120 / M.station_parts(teams, g.t)[1], rel=0.05)
+    assert 1 - st.orb == pytest.approx(D.WEAPONS["rail"]["dmg"] / M.station_parts(teams, g.t)[1], rel=0.05)
     for s in g.ships:
         s.station = None
     g._hurt_station(ORB, 1e5, a)

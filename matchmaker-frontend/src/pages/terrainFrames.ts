@@ -24,6 +24,36 @@ export const FRAMES: FrameEntry[] = [
     toggles: [],
   },
   {
+    id: 'nebula-dreadnought', name: 'Nexin Nebula: Dreadnought', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'dreadnought' },
+    blurb: 'The Dreadnought in the four team colours as the game draws it, with a button for every part it can carry, its two guns firing with the full size of their blasts, its damage, its repair bot welding and its end.',
+    review: ['big, heavy, and you can tell which way it faces', 'both blasts, as big as the damage reaches', 'scorched, torn open, then breaking up'],
+    toggles: [],
+  },
+  {
+    id: 'nebula-interceptor', name: 'Nexin Nebula: Interceptor', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'interceptor' },
+    blurb: 'The Interceptor in the four team colours as the game draws it, with a button for every part it can carry, its two guns (a laser and a focusing laser that heats up), its damage, its repair bot welding and its end.',
+    review: ['fast and narrow, with the gap between its prongs open', 'both beams, in each team colour', 'scorched, torn open, then breaking up'],
+    toggles: [],
+  },
+  {
+    id: 'nebula-gunship', name: 'Nexin Nebula: Gunship', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'gunship' },
+    blurb: 'The Gunship in the four team colours as the game draws it, with a button for every part it can carry, its two guns (a plasma gun and a charged one that swells first, with the full size of their splashes), its damage, its repair bot welding and its end.',
+    review: ['round and heavy, not mixed up with the Dreadnought', 'the charge swelling, both splashes', 'scorched, torn open, then breaking up'],
+    toggles: [],
+  },
+  {
+    id: 'nebula-fighter', name: 'Nexin Nebula: Fighter', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'fighter' },
+    blurb: 'The Fighter in the four team colours as the game draws it, with a button for every part it can carry, its two guns (a cannon and a railgun that charges first and shoots through ships), its damage, its repair bot welding and its end.',
+    review: ['a cross, never mixed up with the Scout', 'the railgun heating up, then its shot', 'scorched, torn open, then breaking up'],
+    toggles: [],
+  },
+  {
+    id: 'nebula-frigate', name: 'Nexin Nebula: Missile frigate', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'frigate' },
+    blurb: 'The Missile frigate in the four team colours as the game draws it, with a button for every part it can carry, its missiles and its remote warheads leaving their tubes with the full size of their blasts, its damage, its repair bot welding and its end.',
+    review: ['a ladder with two open slots', 'tubes empty and fill again, the missiles fly straight', 'both blasts, scorched, torn open, then breaking up'],
+    toggles: [],
+  },
+  {
     id: 'nebula-station', name: 'Nexin Nebula: station', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'station' },
     blurb: 'The station in the middle of the map as the game draws it, with a button for every state: captured, whole, arms scorched, torn open and breaking off, the orb bare, cracking and destroyed.',
     review: ['arms and orb show how damaged they are', 'the orb blowing up', 'light sweeping out when it is captured'],

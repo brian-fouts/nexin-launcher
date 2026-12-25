@@ -33,7 +33,7 @@ describe("no game opens its shop by itself (tech C5)", () => {
     const read = (f: string) => readFileSync(new URL(f, dir), "utf8") as string, own = read("nebulaGarage.ts"), client = read("nebula.ts");
     expect(own.match(/\.open\(/g)).toHaveLength(1); expect(own.match(/\.toggle\(/g)).toHaveLength(1);
     expect(own).toMatch(/private click = \(\) => \{ if \(this\.hint\) this\.toggle\(\); \};/);
-    expect(client.match(/garage\??\.toggle\(/g)).toHaveLength(1); expect(client).toMatch(/e\.code === "KeyB"\) \{ if \(garage\?\.toggle\(\)/);
+    expect(client.match(/garage\??\.toggle\(/g)).toHaveLength(1); expect(client).toMatch(/!e\.repeat && e\.code === "KeyB"\) \{ garage\?\.toggle\(\); return; \}/);
   });
   for (const { f, src } of games) {
     it(`${f}: shop.open()/toggle() only inside toggleShop or a tile's onClick`, () => {
