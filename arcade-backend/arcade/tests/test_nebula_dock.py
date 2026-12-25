@@ -150,6 +150,43 @@ def test_flying_home_keeps_flying_and_shopping(new):
     assert s.state == FLYING and me["shop"] and "wait" not in me
 
 
+@pytest.mark.parametrize("dead", [False, True], ids=["docked", "dead"])
+def test_a_page_that_reloads_finds_its_ship_still_in_the_dock(dead):
+    g = game(begin=False, idle_bots=False)
+    g.add_player("p", "x")
+    g.set_connected("p", True)
+    g.begin()
+    s = g.ship_of("p")
+    run(g, 5)
+    if dead:
+        die(g, s)
+    g.set_connected("p", False)
+    run(g, D.BOT_WAITS - 0.5)
+    assert s.bot and s.state == DOCKED and all(o.state != DOCKED for o in g.ships if o is not s and o.life == 1)
+    g.set_connected("p", True)
+    me = g.view("p")["me"]
+    assert (me["st"], me["shop"], me.get("auto")) == ("docked", True, None)
+    run(g, 20)
+    assert s.state == DOCKED  # theirs again: it waits for them
+    g.set_connected("p", False)
+    run(g, D.BOT_WAITS + 0.3)
+    assert s.state == FLYING  # not coming back: the bot flies on
+
+
+def test_a_ship_left_in_flight_flies_on():
+    g = game(begin=False, idle_bots=False)
+    g.add_player("p", "x")
+    g.set_connected("p", True)
+    g.begin()
+    s, page = g.ship_of("p"), Page(g)
+    page.keys()
+    page.keys(mx=1.0)
+    g.step(DT)
+    g.set_connected("p", False)
+    run(g, 1)
+    assert s.state == FLYING and (s.mx or s.my)
+
+
 def test_bots_launch_as_ever():
     g = game(idle_bots=False)
     run(g, 1)

@@ -75,6 +75,7 @@ class Ship:
         self.pid: str | None = None
         self.here = False
         self.left_at = NEVER
+        self.waits = NEVER  # until then the bot stays docked
         self.bot = True
         self.life = 0  # changes with every new ship (N5)
         self.x = self.y = self.vx = self.vy = 0.0
@@ -297,6 +298,8 @@ class Game(BaseGame):
                 self._pilot(s, False)
         elif s.here:
             s.here, s.left_at = False, self.t
+            if s.state != FLYING:
+                s.waits = self.t + D.BOT_WAITS
             self._pilot(s, True)
 
     def _pilot(self, s: Ship, bot: bool) -> None:
@@ -511,7 +514,7 @@ class Game(BaseGame):
                 self._dock(s)
             return
         if s.state == DOCKED:
-            if s.mx == 0 and s.my == 0 or not (s.bot or s.loose):
+            if s.mx == 0 and s.my == 0 or not self._may_launch(s):
                 self._mend(s, dt)
                 return
             s.state = FLYING  # the first thrust launches you, at full speed where you aim
@@ -527,6 +530,9 @@ class Game(BaseGame):
         if s.ring != s.team:
             s.survived += dt
         self._mend(s, dt)
+
+    def _may_launch(self, s: Ship) -> bool:
+        return self.t >= s.waits if s.bot else s.loose
 
     def _mend(self, s: Ship, dt: float) -> None:
         rate = D.DOCK_REPAIR if self._docked(s) else 0.0

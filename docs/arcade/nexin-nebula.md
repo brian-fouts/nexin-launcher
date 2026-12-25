@@ -932,7 +932,7 @@ What the code needs that it doesn't have (checked 2026-12-25):
   default normal). The match runs with exactly what was typed; the server replaces bad values with the defaults (S8).
 - **Coming and going:** a joiner takes a bot's slot on their team and starts in a Scout in the home dock, with the catch-up gold
   once gold is on. When someone leaves, a bot flies their ship on. If they return while that ship is still a bot's, they take
-  it back as it is at their first input (J11); otherwise they get their saved ship and gold on their old team. If people
+  it back as it is at their first input (J11); a ship left in its dock (or dead) waits there 10 s first, so a reload doesn't cost the shop; otherwise they get their saved ship and gold on their old team. If people
   now fill that team, they join by the normal rule and keep ship and gold.
 - **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you. A thrust key
   that was down when the ship docked doesn't: it must come up and be pressed again, so whoever steers on while dead still gets to shop.
