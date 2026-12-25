@@ -64,8 +64,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 6. ~~Ship building~~ answered 2026-12-25 (see Rules: ships).
 7. ~~Weapons~~ answered 2026-12-25 (see Rules: weapons).
 8. ~~Players~~ answered 2026-12-25 (see Rules: joining).
-9. **Look:** *Proposal:* realistic 3D ships and stations seen from above, in the family of Skimmer's space art, with
-   bought parts visible on the ship.
+9. ~~Look~~ answered 2026-12-25 (see Look).
 10. **Name.**
 
 ## Owner answers
@@ -112,6 +111,16 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   >
   > come up with some others that are interesting for game play. lets say there are 6 ship classes and each class has a
   > base weapon and an upgraded weapon"
+- 2026-12-25, Q9/10 look (to the proposal under Look): > "Yes, that look"
+
+## Look
+
+Agreed by the owner (Q9):
+- Realistic 3D ships and stations seen from straight above, over a deep space background like Skimmer's.
+- Each class has its own outline, upgrades show on the ship, and each team has a color.
+- Stations visibly lose their arms, crack, and change color when captured.
+
+The art-director writes the style guide before any art or code step.
 
 ## Rules: weapons
 
