@@ -10,9 +10,9 @@ const mk = (id: string, games: string[], extra: Partial<Sound> = {}): Sound => {
 }
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 121 incl. 4 owner-recorded skimmer_* recordings and chonk_headshot, Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 40, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
+  it('lists every host file from the inventory (arcade 133 incl. 12 Nexin Nebula neb_*, 4 owner-recorded skimmer_* recordings and chonk_headshot, Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 40, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([121, 40, 31]) // + chonk_headshot (the owner's announcer, 12-25); + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa); - thud1 and thud2 on both hosts (deleted, 9826b80d)
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([133, 40, 31]) // + 12 neb_*; + chonk_headshot (the owner's announcer, 12-25); + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa); - thud1 and thud2 on both hosts (deleted, 9826b80d)
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -22,7 +22,7 @@ describe('sound catalogue', () => {
 
   it('knows every game, including Polar Pickup, Shroom World, Checkers and Of Fire and Fang', () => {
     for (const g of ['Bling My Grunt', 'Bounty Hunters', 'Capture the Flag', 'Castle Squabble', 'Checkers', 'Chonk Sticks',
-      "Hold'em", 'Ice Shenanigans', 'Of Fire and Fang', 'Polar Pickup', 'Shroom World', 'Skimmer Skirmish', 'Tower Defense']) {
+      "Hold'em", 'Ice Shenanigans', 'Nexin Nebula', 'Of Fire and Fang', 'Polar Pickup', 'Shroom World', 'Skimmer Skirmish', 'Tower Defense']) {
       expect(GAMES).toContain(g)
     }
     for (const s of SOUNDS) for (const g of s.games) expect(GAMES).toContain(g)
@@ -75,9 +75,10 @@ describe('sound catalogue', () => {
   })
 
   // owner 2026-12-20: every flagged sound reviewed; one take kept where several were OKed. Still waiting: the Een call
-  // (now a Dutch "één", 7a98f1dd) and Fang's loon (added after the pass). An OK removes the id here.
+  // (now a Dutch "één", 7a98f1dd) and Fang's loon (added after the pass), and Nexin Nebula's first set (12-25). An OK removes the id here.
   it('pinned: the sounds waiting for review', () => {
-    expect(flaggedSounds().map((s) => s.id).sort()).toEqual(['arcade.een_call', 'arcade.ff_loon'])
+    expect(flaggedSounds().map((s) => s.id).sort()).toEqual(['arcade.een_call', 'arcade.ff_loon',
+      ...['arm_break', 'capture', 'gun', 'hit1', 'hit2', 'launch', 'orb_down', 'ship_down', 'shot1', 'shot2', 'shot3', 'start'].map((f) => `arcade.neb_${f}`)])
     for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
   })
 
