@@ -164,6 +164,7 @@ class Unit:
         self.burn_seen = 0.0
         self.act = None
         self.target = None
+        self.waker = None  # a person's vampire: who woke it in its nest (uid); it stays awake while they are near
         self.next_strike = 0.0
         self.strike_end = 0.0
         self.nest = None

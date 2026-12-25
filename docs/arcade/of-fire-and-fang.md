@@ -409,7 +409,8 @@ outside is a choice with a price (matches "consequence of choice").
   Levels 1-2: pathing treats sunlit ground as a wall.
 - *default (nest raids):* by day a vampire sleeps in its nest (a hidden spot it picks: cave, cellar, crypt, deep
   woods). Humans who find it (blood trail, dog, carcass, scouting) can attack it there. A sleeping vampire wakes when
-  attacked and fights, but only inside the nest's shade. Burning the nest or breaking its roof lets the sun in.
+  attacked; a bot's fights, but only inside the nest's shade, a player's fights only when its player says so (owner's
+  hard rule 2026-12-25). Burning the nest or breaking its roof lets the sun in.
 - *default (upkeep):* every villager eats 1 food and drinks 1 water per day; short of either, they slow down and
   then fall sick (natural sickness, which muddies the possession hunt).
 - *default (where):* food = hunting the shared herds, berries, later a farm plot; water = river/pond outside, later a
@@ -3021,7 +3022,8 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    lifetime ends (fog rule: kept even if hidden later), view `ev` = [id, x10, y10, body 0 / carcass 1, degrees], fx
    `evidence` to the finder only -> "Evidence found: a body near the Hollow, the trail points north-east" in the hint
    slot. **Nest raid:** in its own nest (<= 8 m of the spot and shaded by day) a vampire takes x0.5; struck asleep it
-   wakes, targets the attacker, its player gets "Woken in your nest" (fx `raid`), and an AI vampire never closes in on
+   wakes (and stays awake while the attacker is within 8 m and seen), a bot's targets the attacker (never a player's, owner's
+   hard rule 2026-12-25), its player gets "Woken in your nest" (fx `raid`), and an AI vampire never closes in on
    a foe outside the nest's shade by day; the 2-at-a-time entrance is the 6b geometry. **K2:** view `en` = enchanted
    ids, a human's only within 10 m of one of its eyes (the vampires: their side's). **Day 2 hints:** humans "look for
    bodies" / "the evidence points <dir>: raid the nest by day ..."; vampires "hide them (H) or pick a new nest (N)",

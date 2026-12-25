@@ -969,7 +969,7 @@ class VampireCore:
         u.mult = STARVE_SPEED if u.hp <= 0 else 1.0
         # sleep by day at its nest, standing still with nothing to do
         if day and u.nest and not (u.mx or u.my) and u.act is None and u.target is None and u.retreat is None and \
-                math.hypot(u.nest[0] - u.x, u.nest[1] - u.y) <= NEST_R:
+                math.hypot(u.nest[0] - u.x, u.nest[1] - u.y) <= NEST_R and not (u.waker is not None and self.raider_near(u)):
             u.state = SLEEPING
         elif u.state == SLEEPING:
             u.state = 0
