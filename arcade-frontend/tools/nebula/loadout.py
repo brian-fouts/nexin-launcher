@@ -215,7 +215,7 @@ def build(out_models, out_tex, name="loadout", res=512):
                scorch=lambda x, y, n, part: ((0.75 * smooth(-15.5, -20.5, x + (n - 0.5) * 6 - 0.9 * np.abs(y) * (part == "engine_3")) if part.startswith("engine") else 0 * x), 0.95 * smooth(0.50, 0.62, n) * (not part.startswith("bot"))))
     objs = []
     for n, (make, at, half, mid) in PIECES.items():
-        p = sh.part(n, (at[0] - mid[0], at[1] - mid[1]), half); p.mid = mid; p.only = "hi"; make(p); p.only = "lo"; DETAIL[0] = 0.5; LITE[0] = n.startswith(("engine", "shield")); make(p); DETAIL[0] = 1.0; LITE[0] = False; objs.append(p.mesh())
+        p = sh.part(n, (at[0] - mid[0], at[1] - mid[1]), half); p.mid = mid; p.only = "hi"; make(p); p.only = "lo"; DETAIL[0] = 0.5; LITE[0] = n.startswith(("engine", "shield", "needles")); make(p); DETAIL[0] = 1.0; LITE[0] = False; objs.append(p.mesh())
         if not n.startswith(("bot", "cradle", "jaw")):
             far = max(math.hypot(v.co.x, v.co.y) for v in objs[-1].data.vertices); print(f"  {n}: reaches {far:.2f} from the middle, {far / 15 * 100 - 100:.0f}% past the hit circle")
             assert far <= REACH, (n, max(((math.hypot(v.co.x, v.co.y), tuple(v.co)) for v in objs[-1].data.vertices)))
