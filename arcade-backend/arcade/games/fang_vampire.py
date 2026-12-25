@@ -1292,14 +1292,14 @@ class VampireCore:
         return threat * THREAT_S <= THREAT_SHARE * max(0.0, u.hp)
 
     def _flee_spot(self, u, humans):
-        """The nearest dark (outside every lit pool) or shaded (by day) walkable spot >= FLEE_CLEAR from every human
-        the bot sees; failing that, 20 m straight away from them."""
+        """The nearest dark (outside every lit pool its side knows, VB-R1) or shaded (by day) walkable spot >=
+        FLEE_CLEAR from every human the bot sees; failing that, 20 m straight away from them."""
         best = None
         for r in (10.0, 15.0, 20.0, 25.0, 30.0):
             for i in range(12):
                 a = i * math.pi / 6
                 x, y = self._walkable(u.x + r * math.cos(a), u.y + r * math.sin(a))
-                if self.torch_light(x, y) >= self.T_DETECT or (not self.night() and not self.shaded(x, y)):
+                if self.bot_light(x, y) >= self.T_DETECT or (not self.night() and not self.shaded(x, y)):
                     continue
                 if any(math.hypot(h.x - x, h.y - y) < FLEE_CLEAR for h in humans):
                     continue
@@ -1316,8 +1316,8 @@ class VampireCore:
         return self._walkable(u.x + 20 * (u.x - cx) / d, u.y + 20 * (u.y - cy) / d)
 
     def bot_drag_spot(self, u, b, humans):
-        """N16 bot: a nav-walkable spot 3-10 m from the fall spot, unlit (torch light < T_DETECT), >= 8 m from every
-        human it sees, the farthest from them (no humans: the one toward its nest); none: 6 m toward its nest."""
+        """N16 bot: a nav-walkable spot 3-10 m from the fall spot, unlit by the lights its side knows (< T_DETECT,
+        VB-R1), >= 8 m from every human it sees, the farthest from them (no humans: the one toward its nest); none: 6 m toward its nest."""
         fx, fy = b.body if b.body else (b.x, b.y)
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         toward = math.atan2(ny - fy, nx - fx)
@@ -1326,7 +1326,7 @@ class VampireCore:
             for i in range(16):
                 a = toward + i * math.pi / 8
                 x, y = fx + r * math.cos(a), fy + r * math.sin(a)
-                if not self._free_nav(x, y, u.side) or self.torch_light(x, y) >= self.T_DETECT:
+                if not self._free_nav(x, y, u.side) or self.bot_light(x, y) >= self.T_DETECT:
                     continue
                 d = min((math.hypot(h.x - x, h.y - y) for h in humans), default=math.inf)
                 if d < BOT_DRAG_HUMAN_R:
@@ -1418,7 +1418,7 @@ class VampireCore:
             # step 5: shot at while prowling (an archer it can't see): straight out past the prowl ring, then on
             vx, vy = self.m["village"]["x"], self.m["village"]["y"]
             a = math.atan2(u.y - vy, u.x - vx)
-            d = self.village_lit_r() + PROWL_OUT_M
+            d = self.known_lit_r() + PROWL_OUT_M
             x0, y0, x1, y1 = self.m["play"]
             u.flee = self._walkable(min(max(vx + d * math.cos(a), x0 + 3), x1 - 3),
                                     min(max(vy + d * math.sin(a), y0 + 3), y1 - 3))
@@ -1433,7 +1433,7 @@ class VampireCore:
             return
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         speed = fang_maps.unit_speed(u.base, self.speed)
-        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.village_lit_r() + HOME_OUT_M)  # >= any way home
+        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.known_lit_r() + HOME_OUT_M)  # >= any way home
         wx, wy, home_d = self._home_way(u, nx, ny) if self.left <= self.home_need_s(u) else \
             (nx, ny, far)  # cto: the way round is only worked out once dawn is near
         if self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
@@ -1506,7 +1506,7 @@ class VampireCore:
                 not self._dark_way(u.x, u.y, *u.goal):
             u.goal = None  # step 11 fix round 1: picked before the lights came on (dusk), its way now crosses a pool
         if u.goal is None or getattr(u, "prowl_goal", None) != u.goal:  # a goal from something else: pick a ring one
-            lo = self.village_lit_r()
+            lo = self.known_lit_r()
             hi = lo + PROWL_OUT_M
             x0, y0, x1, y1 = self.m["play"]
             a0 = math.atan2(u.y - vy, u.x - vx)
@@ -1552,7 +1552,7 @@ class VampireCore:
         way round the village and out again) + 10 s, x f. Below it, the way home is worked out (and taken)."""
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         speed = fang_maps.unit_speed(u.base, self.speed)
-        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.village_lit_r() + HOME_OUT_M)
+        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.known_lit_r() + HOME_OUT_M)
         return far / speed * BOT_HOME_MARGIN + 10 * fang_maps.time_factor(self.speed)
 
     def _home_way(self, u, nx, ny):
@@ -1564,7 +1564,7 @@ class VampireCore:
         if self._dark_way(u.x, u.y, nx, ny):
             return nx, ny, d
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        r = self.village_lit_r() + HOME_OUT_M
+        r = self.known_lit_r() + HOME_OUT_M
         x0, y0, x1, y1 = self.m["play"]
         a0 = math.atan2(u.y - vy, u.x - vx)
         turn = math.remainder(math.atan2(ny - vy, nx - vx) - a0, 2 * math.pi)
@@ -1613,17 +1613,14 @@ class VampireCore:
         return herd >= HERD_MIN
 
     def _dark_way(self, x0, y0, x1, y1):
-        """The straight way from x0, y0 to x1, y1 stays out of every lit pool (sampled every 2 m): a bot never walks
-        through the light to its prey (archers see a lit vampire at range)."""
+        """The straight way from x0, y0 to x1, y1 stays out of every lit pool the vampires remember (sampled every 2 m;
+        VB-R1: `bn_lights`, never the real ones): archers see a lit vampire at range."""
         if not self.lights_on():
             return True
         # cto T1 (6b round 3): only the lit pools that reach the segment can light a sample (a pool is 0 past its R),
         # so the same samples are tested against those few with the same formula; the far end (the prey) first
-        key = (self.t, len(self.lights))
-        if getattr(self, "_lit_key", None) != key:  # the lit pools, listed once a tick
-            self._lit_key, self._lit = key, [(lx, ly, r) for lx, ly, r, lit in self.lights if lit]
         bx0, bx1, by0, by1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
-        near = [(lx, ly, r) for lx, ly, r in self._lit
+        near = [(lx, ly, r) for lx, ly, r in self.known_pools()
                 if bx0 - r <= lx <= bx1 + r and by0 - r <= ly <= by1 + r
                 and (fang_maps._seg_dist(lx, ly, x0, y0, x1, y1) if (x0, y0) != (x1, y1) else math.hypot(lx - x0, ly - y0)) <= r + 1e-6]
         if not near:
@@ -1662,6 +1659,31 @@ class VampireCore:
             far = [d for d in far if d <= 2 * fang_maps.LIT_R_MAX]
             self._vlit_key, self._vlit = key, (max(far) if far else fang_maps.LIT_R_MAX)
         return self._vlit
+
+    def known_pools(self):
+        """The lit pools the vampire side remembers, [(x, y, r)] (VB-R1), listed once per version of its static."""
+        known = self._side_static(self.VAMPIRES_SIDE)[1]
+        if getattr(self, "_kpool_key", None) is not known:
+            self._kpool_key, self._klit_r = known, None
+            self._kpools = [(lx, ly, r) for lx, ly, r, lit in known["lights"] if lit]
+        return self._kpools
+
+    def bot_light(self, x, y) -> float:
+        """The torch light at x, y as the vampire side knows it (dusk to dawn): what a bot goes by for any place but its
+        own (its own light is what it stands in: `u.lit`)."""
+        if not self.lights_on():
+            return 0.0
+        return max((fang_sun.pool(math.hypot(lx - x, ly - y), r) for lx, ly, r in self.known_pools()), default=0.0)
+
+    def known_lit_r(self):
+        """`village_lit_r` by the lights the vampire side remembers: every bot's idea of how far the village's light
+        reaches (VB-R1)."""
+        pools = self.known_pools()
+        if self._klit_r is None:
+            vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+            far = [math.hypot(lx - vx, ly - vy) + r for lx, ly, r in pools]
+            self._klit_r = max((d for d in far if d <= 2 * fang_maps.LIT_R_MAX), default=fang_maps.LIT_R_MAX)
+        return self._klit_r
 
     def _bot_prey(self, u, mem, humans, blood, hunger=ANIMAL_BLOOD):
         """N12 prey choice from what it sees or remembers: never lit prey (a kill in a pool is seen at once), never a

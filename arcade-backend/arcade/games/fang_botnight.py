@@ -85,7 +85,7 @@ class BotNight:
 
     # ------------------------------------------------------------------------------------------- contact
     def _contact_r(self):
-        return self.village_lit_r() + CONTACT_PAD_M
+        return self.village_lit_r() + CONTACT_PAD_M  # the real lights: a server metric, no bot reads it (VB-R1)
 
     def _near_village(self, x, y):
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
@@ -303,7 +303,7 @@ class BotNight:
             return None
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         from .fang_vampire import PROWL_OUT_M
-        ring = self.village_lit_r() + PROWL_OUT_M
+        ring = self.known_lit_r() + PROWL_OUT_M
         best = None
         for d in self.m.get("dens", ()):
             if d["kind"] not in SIEGE_SPECIES or math.hypot(d["x"] - vx, d["y"] - vy) - ring > DEN_RING_M:
