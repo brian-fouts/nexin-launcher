@@ -173,7 +173,7 @@ def arm(p, hurt):
     skip = lambda x, y, m=1.0: hurt and any(math.hypot(x - hx, y - hy) < r * m for hx, hy, r in ARM_HIT)
     p.add(prism(arm_outline(0, x0), 1.5, 5.5, 0.8), DARK, 0.7, tint=0)                     # the full hit shape
     p.add(prism(arm_outline(3.4, x0), 5, 6.8, 0.3), BURNT if hurt else HOLE, 0, tint=0)
-    for i in range(19): p.add(box(x0 + 3 + i * 4.8, 0, 6.4, 1.7, 2 * (ARM_W / 2 - 4) if i < 15 else 22, 2.2, inset=0.2), DARK if not hurt else STEEL, 0.25)  # ribs
+    for i in range(19): p.add(box(x0 + 3 + i * 4.8, 0, 6.4, 1.7, 2 * (ARM_W / 2 - 4) if i < 15 else 22, 2.2, inset=0.2), DARK if not hurt else STEEL, 0.25, lod="hi")  # ribs
     for y in (-14, -9, 9, 14): p.add(rod((x0, y, 8.6), (cx - 6, y, 8.6), 0.9, 8), STEEL if abs(y) < 10 else DARK, 0)
     # side armour in plates, the lamp stripe along each edge
     for s in (1, -1):
@@ -183,7 +183,7 @@ def arm(p, hurt):
             y0, y1 = 14.2, ARM_W / 2 - 0.9
             pts = [(a, y0), (b, y0), (b, y1), (a, y1)] if s > 0 else [(a, -y1), (b, -y1), (b, -y0), (a, -y0)]
             p.add(prism(pts, 5, 11.6 + rng.choice((0, 0.5)), 0.9), DARK, 0.55, tint=0.22, drop=lost)
-            if not skip((a + b) / 2, s * 18.6): p.add(box((a + b) / 2, s * 18.6, 11.2, 8.8, 3.4, 1.3, inset=0.4), LAMP, 0.3, tint=0)
+            if not skip((a + b) / 2, s * 18.6): p.add(box((a + b) / 2, s * 18.6, 11.2, 8.8, 3.4, 1.3, inset=0.4), LAMP, 0.3, tint=0, lod="hi")
             if not skip((a + b) / 2, s * 15.4): p.rivets([(a + 1.2, s * 15.4), (b - 1.2, s * 15.4)], 11.6, 0.5)
     # the boom's back: a raised steel spine with hatches, narrowing to the pod
     for i, (a, b, w, m) in enumerate(((x0, -4, 9.5, DARK), (-3, 14, 11.5, STEEL), (15, 32, 10, DARK), (33, 42, 8.5, STEEL))):
@@ -200,7 +200,7 @@ def arm(p, hurt):
         m = (a0 + a1) / 2; mx, my = cx + 19.6 * math.cos(m), 19.6 * math.sin(m)
         if not skip(mx, my):
             b = sector(18.2, 20.8, a0 + D(5), a1 - D(5), 11, 12.4, 0.3, seg=4); bmesh.ops.translate(b, vec=(cx, 0, 0), verts=b.verts)
-            p.add(b, LAMP, 0.25, tint=0)
+            p.add(b, LAMP, 0.25, tint=0, lod="hi")
     b = ring(12.4, 15.6, 5, 10.8, 40); bmesh.ops.translate(b, vec=(cx, 0, 0), verts=b.verts); p.add(b, STEEL, 0.5, tint=0)
     p.add(disc(cx, 0, 5, 12.6, 1.6, 32), HOLE, 0)
     if hurt:  # bent and torn bits standing out of the holes
@@ -326,8 +326,9 @@ def build(out_models, out_tex):
     dk = Sheet("station_deck", 2 * DECK_R + 6, 1280, scorch=scorch, shade=shade, keep=1024)
     c = DECK_R + 3; d = dk.part("deck", (c, c), (c, c)); d.only = "hi"; deck(d); d.only = "lo"; LITE[0] = True; deck(d); LITE[0] = False; bake(dk, out_tex, 3)
     pr = Sheet("station_parts", 230, 1024, scorch=scorch, shade=shade)
-    a = pr.part("arm", (38, 27), (82, 25)); arm(a, False)
-    h = pr.part("arm_hurt", (38, 79), (82, 25)); arm(h, True)
+    a, h = pr.part("arm", (38, 27), (82, 25)), pr.part("arm_hurt", (38, 79), (82, 25))
+    for p, hurt in ((a, False), (h, True)):
+        p.only = "hi"; arm(p, hurt); p.only = "lo"; LITE[0] = True; arm(p, hurt); LITE[0] = False
     s = pr.part("stump", (146, 27), (18, 25)); stump(s)
     g = pr.part("gun", (188, 27), (25, 14)); gun(g, False)
     gh = pr.part("gun_hurt", (188, 58), (25, 14)); gun(gh, True)
