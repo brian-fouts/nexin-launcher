@@ -158,7 +158,8 @@ class BotBrains:
                 not any(b.owner == u.pid and not b.done for b in self.buildings.values()) and \
                 (late or not self._plan_ready(u)):
             self.hold(u)
-        return self.bot_missing(u) or self.bot_raid(u) or (not late and self.bot_build(u))
+        return self.bot_missing(u) or self.bot_raid(u) or \
+            (not late and not self.bot_mends_first() and self.bot_build(u))
 
     # ------------------------------------------------------------------------------------------- N17 arming (WB1)
     def bot_arm(self, u):
@@ -211,7 +212,8 @@ class BotBrains:
     def _arm_workers(self, x, y):
         """Free workers of the bot village (no leader, no errand, not arming), nearest to (x, y) first."""
         ws = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and v.kind == self.VILLAGER
-              and v.leader is None and not v.errand and v.uid not in self._arming and v.job and v.job[0] != "hold"]
+              and v.leader is None and not v.errand and v.uid not in self._arming and v.job and v.job[0] != "hold"
+              and not self.player_mender(v)]  # RP-R6
         return sorted(ws, key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
 
     def raid_axes(self, u, free):
@@ -301,7 +303,8 @@ class BotBrains:
             self._goto(u, x, y, repath=2.0)
             return True
         if self._no_worker(u) is not None:
-            free = [v for v in self._crew(u) if v.leader is None and v.kind == self.VILLAGER]  # a worker, not a soldier
+            free = [v for v in self._crew(u) if v.leader is None and v.kind == self.VILLAGER  # a worker, not a soldier
+                    and not self.player_mender(v)]  # RP-R6
             if not free:
                 return False
             self.follow_act(u, {"v": [min(free, key=self._builder_rank).uid]})  # FC8: the players' act and checks

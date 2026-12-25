@@ -287,6 +287,7 @@ class VampireCore:
         u.alive, u.hp, u.mx, u.my, u.state = False, 0, 0.0, 0.0, 4
         u.target = None
         u.act = None
+        self._mend_clear(u)
         self.log_death(u, self.units.get(by) if by is not None else None, cause)  # step 9: the results story
         self.note_death(u, self.units.get(by) if by is not None else None, cause, self._kill_ranged)  # the coach
         self.night_note_death(u, self.units.get(by) if by is not None else None)  # step 11: the night's lines
@@ -1039,6 +1040,7 @@ class VampireCore:
                 u.strike_end = self.t + 0.6 * f
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
                 b.hp -= self.strike_dmg(u) * self.building_mult(u)  # vampires x0.25, bear x1.0, boar x1.5 (N5)
+                b.struck_t = self.t  # RP-R11: no repair for 10 s
                 self.emit("bhit", b=b.bid, a=u.uid)  # step 8 re-check: the wall shakes (art: a shake only), K1 in fx_visible
                 self.note_contact(u, b.cx, b.cy)  # step 11: the contact metric
                 if u.kind == self.CREATURE:
@@ -1764,6 +1766,7 @@ class VampireCore:
                 self._goto(u, *u.dest, repath=math.inf)  # steer along the path it has, never re-plan
             return
         self.bot_settle()  # SD-R6: day and night
+        self.bot_mend()  # RP item 3: an all-bot village's repairers
         if u.target is not None or u.act is not None:
             return
         for v in self.near(u.x, u.y, HERO_BOT_AGGRO):
@@ -1817,10 +1820,10 @@ class VampireCore:
             return
         hx, hy = self.huddle_at
         crew = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and
-                v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt")]
+                v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt", "repair")]
         spots = self._slots(hx, hy, len(crew), ring0=False) if crew else []
         for v, (x, y) in zip(crew, spots):
-            self.night_jobs[v.uid] = v.job
+            self.night_jobs[v.uid] = self._mend_base_job(v) if v.job[0] == "repair" else v.job  # RP-R10
             v.carry = None if v.carry and v.carry[0] == "meat" else v.carry
             v.job = ("hold", x, y)
             v.path = []
@@ -1843,4 +1846,6 @@ class VampireCore:
             v = self.units.get(uid)
             if v is not None and v.alive and v.job and v.job[0] == "hold":
                 v.job = job
+            elif v is not None and v.alive and v.job and v.job[0] == "repair":
+                v.mend_base = job  # it finishes the bar or brazier, then its day job
         self.night_jobs = {}

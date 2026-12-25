@@ -10,6 +10,7 @@ Buildings sit on the 2 m nav grid, axis-aligned (walls and gates along x or y: t
 art brief 5.3, cto SH7). Each has a nav footprint (whole cells) and, for the tall ones, a shade box from the art spec
 (wall/gate 4.0 x 0.6 x 2.8, watchtower 3 x 3 x 8.2, storehouse 6 x 4 x 3.5) registered with `fang_shade` on completion.
 Torches, braziers and bells are not shade casters (art 5.3)."""
+import functools
 import math
 import operator
 
@@ -95,7 +96,7 @@ FOLLOW_RATE = 4  # follow / hold acts per player per second (refused ones counte
 # and command them, Bling-style. Three acts, one per click for the whole selection: {t:"follow", v:[ids]},
 # {t:"unfollow", v:[ids]}, {t:"cmd", v:[ids], c, tgt}. A commanded villager leaves the followers and repeats the
 # command on that target until told otherwise. F / H / G / T / E stay as shortcuts.
-CMDS = ("gather", "hunt", "build", "guard", "teardown")  # FC1 allowlist (teardown: step 12, FT1)
+CMDS = ("gather", "hunt", "build", "guard", "teardown", "repair")  # FC1 allowlist (teardown: step 12, FT1; repair: RP-R5)
 TEAR_SHARE = 0.5  # step 12 (owner): taken down in half its build time, half its materials back (floored, FT1)
 MAX_PICK = 20  # FC1: ids per act
 FOLLOW_REPATH_M = 3.0  # FO4: the group's shared path is asked again only once the hero moved this far since the last ask
@@ -148,6 +149,10 @@ REFUSALS = {
     "not_yours": "Only what you placed comes down (or what a player who left placed)",
     "last_storehouse": "The village's last storehouse stays standing",
     "no_building": "Click one of your buildings to tear down",
+    "mend_none": "That building needs no repair",
+    "mend_dark": "Too dark to repair. It waits for dawn.",
+    "mend_short": "Repairs wait: not enough {what}",
+    "mend_lamps": "Repairs wait: the wood is for tonight's lights",
 }
 
 
@@ -274,7 +279,8 @@ class _Shooter:
 
 class Building:
     __slots__ = ("bid", "kind", "x0", "y0", "x1", "y1", "cx", "cy", "along_x", "stone", "hp", "max", "work", "done",
-                 "light", "bell_at", "post", "door", "box", "f", "owner", "owner_uid", "solid", "tear")
+                 "light", "bell_at", "post", "door", "box", "f", "owner", "owner_uid", "solid", "tear", "struck_t", "broken",
+                 "fix", "owe", "mend_paid", "risen", "unshown")
 
     def __init__(self, bid, kind, x0, y0, x1, y1, f=0, owner=None, owner_uid=0):
         self.bid, self.kind = bid, kind
@@ -286,6 +292,15 @@ class Building:
         self.solid = False  # a ghost until its first worker-second (N4): no nav block, no shade, can't be hit
         self.tear = 0.0  # step 12: worker-seconds of teardown so far (kept if the workers are called off)
         self.stone = False
+        # repairs (fang_repair, RP-R11 / R12): the last blow; a broken bar / fallen brazier (step 11 sets it) and the
+        # share of it mended; the fraction owed and the units paid in this repair, per good; mended HP / flag not on
+        # the wire yet (RP-R2: shown on a 1 s beat)
+        self.struck_t = -1e9
+        self.broken = False
+        self.fix = 0.0
+        self.owe, self.mend_paid = {}, {}
+        self.risen = 0.0
+        self.unshown = False
         self.hp = self.max = HP.get(kind, 300)
         self.work = 0.0
         self.done = False
@@ -304,11 +319,16 @@ class Building:
     def progress(self):
         return 1.0 if self.done else min(1.0, self.work / BUILD_S.get(self.kind, 1.0))
 
+    def hp_pct(self):
+        """RP-R2: the HP on the wire: 100 only when whole, else 5% steps rounded up (never 0, never 100)."""
+        hp = self.hp - self.risen
+        return 100 if hp >= self.max - 1e-6 else max(5, min(95, 5 * math.ceil(20 * hp / self.max - 1e-9)))
+
     def row(self):
-        """[bid, kind, x0, y0, x1, y1, stone, stage, hp %, f, owner's hero uid (0 none), solid]."""
+        """[bid, kind, x0, y0, x1, y1, stone, stage, hp %, f, owner's hero uid (0 none), solid, bar broken / fallen]."""
         return [self.bid, KINDS.index(self.kind) if self.kind in KINDS else 0, round(self.x0, 1), round(self.y0, 1),
-                round(self.x1, 1), round(self.y1, 1), int(self.stone), self.stage(), round(100 * self.hp / self.max),
-                self.f, self.owner_uid, int(self.solid)]
+                round(self.x1, 1), round(self.y1, 1), int(self.stone), self.stage(), self.hp_pct(),
+                self.f, self.owner_uid, int(self.solid), int(self.broken or self.unshown)]
 
 
 COMPASS = ("east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east")
@@ -326,6 +346,15 @@ def stone_slots(s0: int, soldiers: int, n_jobs: int = 4) -> set:
     workers = range(soldiers, s0)
     spare = [i for i in workers if i % n_jobs == 1][1:] + [i for i in workers if i % n_jobs == 3][1:]
     return set(spare[:stone_workers(s0 - soldiers)])
+
+
+@functools.lru_cache(maxsize=None)
+def paid_cost(kind, stone):
+    """What was paid for a building: its cost, plus the stone of its upgrade (read only: one dict a kind and tier)."""
+    paid = dict(COST.get(kind, {}))
+    if stone and kind in UPGRADE:
+        paid["stone"] = paid.get("stone", 0) + UPGRADE[kind][0]
+    return paid
 
 
 def shade_box(kind, cx, cy, along_x):
@@ -991,6 +1020,7 @@ class Village:
         """v walks to the nearest storehouse door to take up w (paid). A building errand it was on waits in its queue."""
         if v.uid not in self._arming and v.errand and v.job and v.job[0] in ("build", "upgrade"):
             v.errands.insert(0, v.job)
+        self._mend_clear(v)
         self._arming[v.uid] = (w, pid, then)
         sh = min(self.storehouses(), key=lambda b: (math.hypot(b.cx - v.x, b.cy - v.y), b.bid))
         v.errand, v.fsteer = True, None
@@ -1088,6 +1118,7 @@ class Village:
         saved = self.night_ordered(v)  # step 10: taken from the light: the day job is what H goes back to
         if saved is not None:
             v.job = saved
+        self._mend_off(v)  # RP-R5: a repairer taken along goes back to the job before "Repair"
         if v.job and v.job[0] in ("gather", "build"):
             v.prev = v.job[:2]
         elif v.job and v.job[0] == "hunt":
@@ -1208,7 +1239,9 @@ class Village:
     def _cmd_target(self, c, tgt):
         """FC1/FC2: the job a command's target names, or a refusal (Why). gather: {id} a node or {x, y} the node or
         grove there (step 7: a drawn tree names its grove); hunt: {id} a herd or {x, y}; build: {id} an unfinished
-        site; guard: {x, y} clamped to the play area."""
+        site; guard: {x, y} clamped to the play area; repair: {id} a damaged building first, or nothing (the order)."""
+        if c == "repair":
+            return self._mend_target(tgt)
         if not isinstance(tgt, dict):
             return None
         tid = tgt.get("id")
@@ -1254,6 +1287,8 @@ class Village:
                 return why_("workers_only")
         if isinstance(job, Why):
             return job
+        if c == "repair":
+            return self.order_mend(hero.pid, vs, job[1])
         if c == "teardown":
             b = self.buildings[job[1]]
             why = self.tear_refusal(hero.pid, b)
@@ -1279,16 +1314,14 @@ class Village:
 
     def tear_refund(self, b):
         """FT1: floor(half of what was paid): its cost, plus the stone of a stone upgrade."""
-        paid = dict(COST[b.kind])
-        if b.stone and b.kind in UPGRADE:
-            paid["stone"] = paid.get("stone", 0) + UPGRADE[b.kind][0]
-        return {k: math.floor(n * TEAR_SHARE + 1e-9) for k, n in paid.items()}
+        return {k: math.floor(n * TEAR_SHARE + 1e-9) for k, n in paid_cost(b.kind, b.stone).items()}
 
     def _command(self, v, job):
         """v leaves its hero (and any errand queue) and takes the job until told otherwise."""
         lead = self.units.get(v.leader) if v.leader is not None else None
         v.ordered_by = lead.pid if lead is not None else None  # step 11: whose order (the night's lines)
         self._leave_post(v)
+        self._mend_clear(v)
         v.leader, v.prev, v.errands, v.errand, v.fsteer = None, None, [], False, None
         v.job = job
         load = {"gather": self.nodes[job[1]]["kind"] if job[0] == "gather" else None, "hunt": "meat"}.get(job[0])
@@ -1314,6 +1347,8 @@ class Village:
             return b is not None and not b.done
         if job[0] == "teardown":
             return job[1] in self.buildings
+        if job[0] == "repair":
+            return self.mend_known(job[1]) is not None  # as the humans remember it (RP-R5)
         return False
 
     def _unfollow(self, v):
@@ -1526,6 +1561,7 @@ class Village:
 
     def _burn(self):
         """N4: each torch burns 2 wood a night, each brazier 4, paid at dusk; one that can't be paid stays dark."""
+        self._burn_paid_day = self.day  # RP-R13: from here until dawn repairs may use every wood
         dark = 0
         for b in sorted(self.buildings.values(), key=lambda b: b.bid):
             if b.kind in BURN and b.done and b.light is not None:
@@ -1575,6 +1611,7 @@ class Village:
         self.tick_no += 1
         self.paths.run()
         self._dusk_tick()  # step 10: the recall window and the one lit-spot recompute (fang_night)
+        self._mend_tick()  # who repairs what (fang_repair)
         f = fang_maps.time_factor(self.speed)
         self._groups, self._slot_cache = {}, {}  # verifier 5-local #2: formation slots, built once per tick
         for u in self.units.values():
@@ -1647,6 +1684,8 @@ class Village:
             self._arm_step(u, think)
         elif kind == "teardown":
             self._tear_step(u, dt, f, think)
+        elif kind == "repair":
+            self._mend_step(u, dt, f, think)
         elif kind == "hold":
             if u.carry and u.uid in self.dusk_jobs:
                 self._deliver(u, think)  # step 10: the load goes home first, never dropped
@@ -2310,4 +2349,4 @@ class Village:
         people = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS)
         return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people,
                                                                 price["food"], price["water"]],
-                "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"]}
+                "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"], **self.mend_view()}

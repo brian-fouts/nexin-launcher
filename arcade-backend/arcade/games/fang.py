@@ -20,6 +20,7 @@ from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
 from .fang_night import DuskReturn
+from .fang_repair import Repairs
 from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_teach import Teach
 from .fang_vampire import VampireCore
@@ -148,6 +149,10 @@ class Unit:
         self.leader = None
         self.errands = []
         self.prev = None
+        # repairs (fang_repair, RP-R5): the standing order, who gave it (None: a bot), the job before it, the building
+        # it was pointed at first
+        self.mend = False
+        self.mend_by = self.mend_base = self.mend_tgt = None
         self.errand = False
         self.fsteer = None
         self.cd = 0.0
@@ -220,7 +225,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Village, BaseGame):
+class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Repairs, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -288,6 +293,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self._sun_init()
         self._vampire_init()
         self._night_init()  # step 10: dusk return (fang_night)
+        self._repair_init()  # the villagers' Repair job (fang_repair)
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
         self._botnight_init()  # step 11 (fang_botnight)
@@ -1044,6 +1050,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 self.vknown_ver += 1
             else:
                 self.hknown_ver += 1
+                self.mend_rebuild()  # RP-R1: the repair list follows the humans' memory
 
     # ------------------------------------------------------------ the end
     def _win(self):
@@ -1232,6 +1239,9 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         side = self._side_of(pid)
         if side in (HUMANS, VAMPIRES):
             out.update(self._side_static(side)[1])
+        elif not (self.result or self.bots_only()):  # RP-R21: a watcher of a running match gets no damage or repairs
+            for row in out["buildings"]:
+                row[8], row[12] = 100, 0
         return out
 
     def _static_all(self):

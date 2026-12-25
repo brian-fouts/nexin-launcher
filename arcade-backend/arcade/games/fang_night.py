@@ -184,9 +184,12 @@ class DuskReturn:
     def _dusk_candidate(self, u, opens):
         if u.leader is not None or u.errand or u.post is not None or u.uid in self._arming:
             return False
-        if getattr(u, "ordered_t", -1e9) >= opens:
-            return False  # FN2: ordered at night: obeyed all night
         job = u.job
+        if u.mend:  # RP-R10: a repairer at a well-lit building stays at work; any other goes in, whenever it was ordered
+            if job and job[0] == "repair":
+                return not self.mend_lit(job[1])
+        elif getattr(u, "ordered_t", -1e9) >= opens:
+            return False  # FN2: ordered at night: obeyed all night
         if job and job[0] in ("follow", "arm", "upgrade"):
             return False
         if job and job[0] == "hold" and self.spot_light(job[1], job[2]) >= LIT_SPOT:
@@ -220,7 +223,7 @@ class DuskReturn:
         spot = self._pick_spot(u)
         if spot is None:
             return
-        self.dusk_jobs[u.uid] = u.job
+        self.dusk_jobs[u.uid] = self._mend_base_job(u) if u.job and u.job[0] == "repair" else u.job
         self._send(u, spot)
 
     def _send(self, u, spot):

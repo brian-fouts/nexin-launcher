@@ -518,6 +518,8 @@ class BotNight:
                             "berries": "the berry bushes"}.get(self.nodes[job[1]]["kind"], "work")
         if job[0] == "hunt":
             return "to hunt"
+        if job[0] == "repair":
+            return "to repair"
         return "out " + self.place_name(u.x, u.y)
 
     def night_note_death(self, u, killer):
@@ -572,9 +574,12 @@ class BotNight:
             u = self.units.get(uid)
             if pid in self.bots or u is None:
                 continue
-            lines = self.night_summary_lines(pid)
+            lines = self.night_summary_lines(pid)[:4]
+            last = self.mend_dawn_line() if u.side == self.HUMANS_SIDE else None
+            if last is not None:
+                lines = lines[:3] + [last]  # RP item 7: never cut by the limit
             if lines:
-                self.emit("nightsum", side=u.side, to=pid, lines=lines[:4])
+                self.emit("nightsum", side=u.side, to=pid, lines=lines)
 
     def sent_out_dark(self, pid):
         """Dusk start: this player's night-ordered villagers (not followers) standing outside every lit pool."""
