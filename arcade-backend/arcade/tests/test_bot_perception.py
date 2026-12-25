@@ -302,3 +302,27 @@ def test_fang_a_hero_bot_never_acts_on_a_missing_person_it_does_not_know_is_miss
     for _ in range(10):
         g.step(1 / g.TICK)
     assert w.uid in g.bot_handled[hero.pid] and g.bot_search.get(hero.pid, (None,))[0] == w.uid  # it searches
+
+
+# ------------------------------------------------------------------ Nexin Nebula: its own screen, and the station it last saw
+def test_nebula_bots_act_the_same_wherever_an_unseen_enemy_is():
+    from arcade.games import nebula_bots
+    from arcade.tests.nebula_kit import OFF, game, own_station, put, team
+
+    def decided(x, y, held):
+        g = game(2, on=OFF)
+        g.t = 100.0
+        s = put(g, team(g, 0)[0], 1500, 3000)
+        s.station = g.station.look()  # open, when its seat last saw it
+        put(g, team(g, 1)[0], x, y)
+        if held:
+            own_station(g, 1)
+        nebula_bots.think(g, s)
+        b = s.brain
+        return b.job, b.goal, b.foe, b.aim_at, b.home, dict(b.memory.seen)
+
+    want = decided(4500, 500, False)
+    assert want[2] is None and not want[5]
+    assert decided(1500, 3420, False) == want  # just below its screen
+    assert decided(3000, 3000, True) == want  # on the station, which has changed hands since
+    assert decided(1500, 3200, False) != want  # on its screen

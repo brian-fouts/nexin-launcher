@@ -24,7 +24,7 @@ export interface Frame {
   me: number; ships: ShipDraw[]; shots: readonly Shot[]; sparks: Spark[]; flashes: Flash[]; booms: Boom[]; ripples: Ripple[];
   station: { x: number; y: number; look: StationLook } | null;
 }
-export const MUZZLE_S = 0.05, SPARK_S = 0.22, BOOM_S = 0.7, RIPPLE_S = 0.4;
+export const MUZZLE_S = 0.05, SPARK_S = 0.35, BOOM_S = 0.7, RIPPLE_S = 0.4;
 
 export class NebulaScene {
   readonly calls = { draw: 0, triangles: 0 };

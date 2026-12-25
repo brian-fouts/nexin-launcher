@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ARM_ANGLES, STATION, StationModel, VIEW_AREA, viewSize } from "./nebulaModels";
+import { ARM_ANGLES, DOCK, DockModel, STATION, StationModel, VIEW_AREA, viewSize } from "./nebulaModels";
 import { NEBULA_TEAMS } from "./nebulaMaterial";
 import { layerShift, NEBULA_MAP, SPACE_LAYERS, starField } from "./nebulaSpace";
 
@@ -43,6 +43,11 @@ describe("the models", () => {
     for (const n of ["deck", "arm", "arm_hurt", "arm_off", "stump", "gun", "gun_hurt", "petal", "petal_in"]) expect(g[n], n).toBeGreaterThan(50);
     expect(g.deck + 4 * (Math.max(g.arm, g.arm_hurt) + Math.max(g.gun, g.gun_hurt) + Math.max(g.petal, g.petal_in))).toBeLessThanOrEqual(38_000);
   });
+  it("the home dock with its eight pylons is one mesh of at most 12,000 triangles, open towards the station", () => {
+    expect(glb("models/nebula/dock.glb").dock).toBeGreaterThan(4000); expect(glb("models/nebula/dock.glb").dock).toBeLessThanOrEqual(12_000);
+    const at = (r: number, off: number, a = 2) => DockModel.covers(Math.cos(a + off) * r, Math.sin(a + off) * r, a);
+    expect(at(70, Math.PI)).toBe(true); expect(at(70, 0)).toBe(false); expect(at(20, 0)).toBe(true); expect(at(DOCK.r + 1, Math.PI)).toBe(false);
+  });
   it("a ship is over the station exactly inside its hit shapes (deck 160, arms 46 wide with a round tip at 240)", () => {
     const all = ["whole", "whole", "whole", "whole"] as const, a = ARM_ANGLES[0], at = (r: number, arms: any = all) => StationModel.covers(Math.cos(a) * r, Math.sin(a) * r, arms);
     expect(StationModel.covers(159, 0, all)).toBe(true); expect(StationModel.covers(161, 0, all)).toBe(false);
@@ -61,7 +66,7 @@ describe("files", () => {
   it("models and textures stay under 3 MB, and every file has a credit", () => {
     const files = [...list("art-textures/nebula/"), ...list("models/nebula/")], credits: string = fs.readFileSync(new URL("art-textures/nebula/CREDITS.txt", pub), "utf8");
     expect(files.reduce((s, x) => s + x.bytes, 0)).toBeLessThan(3_000_000);
-    for (const { f } of list("art-textures/nebula/")) if (f !== "CREDITS.txt") expect(credits, f).toContain(/^(scout|station_deck|station_parts)_/.test(f) ? f.replace(/_[andem]\.webp$/, "") : f);
+    for (const { f } of list("art-textures/nebula/")) if (f !== "CREDITS.txt") expect(credits, f).toContain(/^(scout|station_deck|station_parts|dock)_/.test(f) ? f.replace(/_[andem]\.webp$/, "") : f);
     for (const { f } of list("models/nebula/")) expect(credits, f).toContain(f.replace(".glb", ".py"));
   });
 });
