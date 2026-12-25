@@ -5619,10 +5619,10 @@ player's vampire keeps every rule it has. All seconds x f, all blood as a share 
 
 | Night | Easy: aim / light | Normal: aim / light | Hard: aim / light |
 |---|---|---|---|
-| 1 | **1 for the whole coven** / 8 s | 1 x V / 10 s | 2 x V / 12 s, siege |
-| 2 | ceil(0.5 V) / 9 s | 2 x V / 11 s, siege, *sabotage* | 3 x V / 13 s, siege, *sabotage* |
-| 3 | ceil(1.5 V) / 10 s, *sabotage* | 3 x V / 12 s, siege, *sabotage* | 4 x V / 14 s, siege, *sabotage* |
-| 4 | 3 x V / 11 s, *sabotage* | 4 x V / 13 s, siege, *sabotage* | 5 x V / 14 s, siege, *sabotage* |
+| 1 | **1 for the whole coven** / 10 s | 1 x V / 10 s | 2 x V / 12 s, siege |
+| 2 | ceil(0.5 V) / 10.5 s | 2 x V / 11 s, siege, *sabotage* | 3 x V / 13 s, siege, *sabotage* |
+| 3 | ceil(1.5 V) / 11 s, *sabotage* | 3 x V / 12 s, siege, *sabotage* | 4 x V / 14 s, siege, *sabotage* |
+| 4 | 3 x V / 11.5 s, *sabotage* | 4 x V / 13 s, siege, *sabotage* | 5 x V / 14 s, siege, *sabotage* |
 | 5 | 4 x V / 12 s, *sabotage* | 5 x V / 14 s, siege, *sabotage* | row 4 |
 | 6 | 5 x V / 13 s, *sabotage* | row 5 | row 4 |
 
@@ -5632,8 +5632,8 @@ player's vampire keeps every rule it has. All seconds x f, all blood as a share 
 - **Light** = the longest one entry may last, counted while `u.lit`. *Sabotage* = **from RP**: a name nothing executes.
 - **Harder without sabotage:** on every row the light rises, or the aim does (Hard 3 -> 4), and neither ever falls. At 1v1 Easy
   nights 1 and 2 both aim for 1; night 2 is harder by light, and the night 1 "nothing more" limit is gone.
-- **What the light buys:** a full take from D metres deep needs D / 4.5 + 2 + D seconds. 8 s reaches 4.9 m, 10 s 6.5 m,
-  12 s 8.2 m, 14 s 9.8 m. So each night it can carry people off from deeper in the village.
+- **What the light buys:** a full take from D metres deep needs D / 4.5 + 2 + D seconds. 10 s reaches 6.5 m, 11 s 7.4 m,
+  12 s 8.2 m, 14 s 9.8 m. (Easy began at 8 s, 4.9 m; the nearest people at the start villages stand 6.3-7.3 m deep.) So each night it can carry people off from deeper in the village.
 
 **1b. What stops at the aim** (review of step 5, 2026-12-25; built in step 6). Bots only: a player's vampire, its creatures and wild
 beasts are never stopped and never counted.
@@ -5641,7 +5641,7 @@ beasts are never stopped and never counted.
 | | Easy night 1 | Easy, later nights | Normal, Hard |
 |---|---|---|---|
 | Takes, deep kills | stop at the aim | stop at the aim | stop at the aim |
-| Pick-offs of people in the dark | none before night second 120, then only with room, and each needs a claim | only with room, each needs a claim | never stop (they do count) |
+| Pick-offs of people in the dark | someone real plays the humans: none before night second 120; all-bot village: from nightfall. Only with room, and each needs a claim | only with room, each needs a claim | never stop (they do count) |
 | The bots' creatures | no ritual, and no person or building struck, nightfall to dawn | pick no new person once the aim is met | never stop (they do count) |
 | Wounding lunge for first contact | stays, never kills with the aim full | same | same |
 | Animals, prowl, walk home | stay | stay | stay |
@@ -5649,6 +5649,21 @@ beasts are never stopped and never counted.
 - Easy therefore takes at most 1 / ceil(0.5 V) / ceil(1.5 V) ... people a night by bots, so each night really is harder than the last
   (1 / 3 / 9 at 6v6). On Normal and Hard, someone sent out into the dark is the village's own risk (grid row D).
 - The first 120 s are the visit's on Easy night 1, so the one kill is a visit the village can see, not a quiet one outside.
+  An all-bot village has no one to show it to, and its people walk home for the first 30 s and then stand too deep, so there
+  the wait doesn't apply.
+
+**1c. The opening take** (2026-12-25: 6v6 Easy night 1 killed nobody in 12 of 12). While the coven has killed nobody that night, one
+bot is its opener. Every difficulty and night, any V:
+- Its share in item 3.1 is **0.7** (Hard already has it): 21.6 dps at L3 and 0.88 blood, so 7 workers round the prey (21) pass and a
+  soldier or hero more doesn't. The same share holds at the look, at the entry and on the way in.
+- **One opener at a time**, the bot with the most blood among those with no entry under way. When it fails, the next one opens at
+  its next look. A failed opener waits its calm. Where the aim has room for more, the other bots still make takes and deep kills
+  under item 3's own shares.
+- Until second 92 it is **never turned into the wounding lunge**: too many at the entry means it gives that prey up and looks for another.
+  From second 92 item 5's lunge comes first, so its own contact is still in time.
+- The others make their first-contact lunges as built, >= 8 m from its entry. Each archer shoots the nearest vampire it sees, so
+  they draw arrows off it; no sum counts on that.
+- After the coven's first kill of the night, the shares of item 3 hold again.
 - When the aim fills, a bot hunting a person with no claim lets go at once. Two bots never lunge at one person at the same time (two
   wounding blows in one tick would kill).
 
@@ -5671,7 +5686,7 @@ beasts are never stopped and never counted.
 - **The drag really ends in the dark:** before entering it must know a dark, walkable spot <= 10 m from the prey
   (`BOT_DRAG_MAX`). No such spot (the heart of an 18 m brazier pool): not visit prey. It never uses the 6 m
   "toward the nest" fallback. The feed starts only where the body's `torch_light` < 0.4.
-- **The drag may fail, on purpose.** A person 8.5 m deep on Easy night 1 dies, is dragged ~2 m, and is dropped. The village
+- **The drag may fail, on purpose.** A person 8.5 m deep on Easy night 1 dies, is dragged ~6 m, and is dropped. The village
   sees it happen, and the vampire gets no blood and no XP: that is what the light and the archers bought.
 - On a visit drag only a **soldier or hero within 3 m** makes it drop. Today's 8 m for any human would end every drag.
 - Feed or enchant: the decision function returns "feed".
@@ -5685,7 +5700,7 @@ beasts are never stopped and never counted.
 **Outside the lit village the old rule stays** (6 s x 0.5: 8.75 / 11.25), so an escort at a night work site still works.
 
 **4. Retreat at about half.** It breaks off below **line = max(0.5, 0.1 + (6.4 n (2 + floor(D / 9)) + 8) / max blood)**, n = bows
-it has seen <= 60 s ago within 30 m, D = metres back to the dark. 6.4 = one arrow x 0.8 hit, 8 = one hero blow.
+it has seen <= 60 s ago **within 25 m, or within 30 m if it last saw them on a tower** (their real range; it was 30 m for all), D = metres back to the dark. 6.4 = one arrow x 0.8 hit, 8 = one hero blow.
 
 | Bows | 0-2 | 3 | 4 | 5 | 6+ |
 |---|---|---|---|---|---|
@@ -5693,6 +5708,8 @@ it has seen <= 60 s ago within 30 m, D = metres back to the dark. 6.4 = one arro
 | L5 (135) | 0.50 / 0.65 | 0.50 / 0.65 | 0.54 / 0.69 | 0.63 / 0.78 | 6: 0.73 / 0.88; 7: 0.82 / 0.97; 8+: lunge |
 
 - Night 1 posts 2 bows at 1v1 and 3 at 3v3: half blood, as the owner said. More bows make it leave earlier, so it gets out alive.
+- **Why 25 m:** at the 6v6 start village the count said 4-5 bows, but only 1-2 can reach any of the nearest people. With 2, a take
+  retreats at 0.50 and enters from 0.65, and a deep kill 7.25 m in pays 26 for arrows, not 51. The same count serves every sum here.
 - **2-blows break-off stays, but on a visit only melee blows count** (arrows already cost blood). Two arrows, one volley,
   would end every visit in 3 s. Outside a visit arrows count as today.
 - `u.lit` alone no longer breaks off a visit; the light seconds do. Outside a visit it still does.
@@ -5712,8 +5729,8 @@ it has seen <= 60 s ago within 30 m, D = metres back to the dark. 6.4 = one arro
   seen within 5 m, 6.4 per bow x max(1, floor(D / 4.5)) volleys, and one hero blow (8). It wounds, or kills only with a claim. The
   same sum, melee included, decides for a building this deep. A lunge's retreat is its one blow, so item 4's line isn't used.
 - **Deep kill (step 6):** without it one brazier (8 wood, 4 stone; 18 m pool) would end all takes, and the ramp with them. When the
-  aim has room and no take passes, on any night, after the first contact too: a worker up to **(light - 2) x 2.25 m** deep (Easy
-  night 1 13.5 m, Normal 18 m), struck until dead, body left: no drag, no feed, no XP. It needs a claim, and blood that leaves
+  aim has room and no take passes, on any night, after the first contact too: a worker up to **(light - 2) x 2.25 m** deep (18 m on
+  night 1 at Easy and Normal), struck until dead, body left: no drag, no feed, no XP. It needs a claim, and blood that leaves
   **0.35 of max** after: 2 s of everyone seen within 5 m + 6.4 x bows x (1 + floor((2 D / 4.5 - 0.6) / 2)) + 8. It breaks off
   below 0.5 blood before the kill, and the usual 30 s calm follows. At 15 m and 0.97 blood: L3 passes with 0 bows up to threat 28,
   1 bow up to 15, 2 bows up to 2.9; L5 passes with 2 bows up to 12, never with 3. **A brazier alone doesn't hold; a brazier with
@@ -5726,7 +5743,12 @@ it has seen <= 60 s ago within 30 m, D = metres back to the dark. 6.4 = one arro
 
 **6. Skip only at risk of death.** Below 0.5 at dusk: animals first (+30 blood = 0.29 at L3, 3 s each), until item 3.2 holds,
 then the visit, same night. Between tries the same. It skips only if it has not reached the lunge's blood by
-`left` = `home_need_s` + 35 s; reason `blood`. No other skip reason is allowed. The log keeps it; players never see it.
+`left` = `home_need_s` + 35 s; reason `blood`.
+**Recover before the next night** (2026-12-25; every difficulty): once its visits are over, and by day, a bot under 0.6 feeds on animals
+**until 0.8** (it stopped at 0.6), by today's rules: a herd it sees >= 2 of, dark or shaded ways only, and the walk home comes first.
+From 0.26 that is 2 animals (0.84), and a day's sleep costs 0.06, so it wakes at ~0.75, over the 0.65 entry line. The entry line stays:
+a bot under half blood is at risk of death, and going in then costs vampires, not villagers. A single bot may skip; a whole coven
+skipping one night is a fault. No other skip reason is allowed. The log keeps it; players never see it.
 
 **7. Does the match end?** Village strength after each night, SD1 settler prices, every spare food spent on settlers:
 
@@ -5783,7 +5805,7 @@ Kept with today's values: the siege tests (`SIEGE_NIGHT`, `waited_lit == 0` whil
 test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the visit is wrong, not the test.
 
 **Done means (steps 5-6; formulas and set-up states; the sims only prove contact)**
-1. `VISIT` equals table 1; for V 1-6 and every difficulty, from each night to the next neither aim nor light falls and at least
+1. `VISIT` equals table 1 (Easy light 10 / 10.5 / 11 / 11.5 / 12 / 13); for V 1-6 and every difficulty, from each night to the next neither aim nor light falls and at least
    one rises until the last row, with `sabotage` ignored.
 2. Easy night 1: a coven of 6 bots and their creatures kills at most 1 person in all, pick-offs included; two bots can't both
    claim it. Every cell of table 1b has a test on a set-up state; on Normal a pick-off with the aim full still happens.
@@ -6067,6 +6089,16 @@ Each ships alone; where a design needs a later one, it ships without that part a
        search that finds nobody 0.66 -> 0.53, a pick 0.62 as before, the deep kill 0.51 at most (limit 1.0). A tick at full load
        costs the same as on main. The seeded 6v6 night 1 test takes longer (3.0 s against 1.8) only because it runs until every
        bot has made contact: that is now a blow, at 68 s instead of a sighting at 39 s. A tick costs ~2.3 ms in both.
+   - **Fix round 2 (game-designer 2026-12-25), build here:** VB1 item 1 (Easy light 10 / 10.5 / 11 / 11.5 / 12 / 13), item 1b (all-bot village:
+     pick-offs from nightfall), item 1c (the opening take), item 4 (bows within 25 m, 30 on a tower), item 6 (feed to 0.8).
+     **Tests:** each on a set-up state, with the old value failing it. **Sims** (Fast): 6v6 Easy night 1, seeds 1-3 and 11-13, both seats:
+     **1 kill in >= 10 of 12**, never 2, and >= half of the kills with a human seat fed on in the dark; 3v3 Hard and Normal, seeds 11-13, nights 1-3:
+     no night the whole coven skips, <= 1 in 6 bot-nights skipped; bot deaths <= 1/6 per vampire a night in every set-up.
+     **If they miss, in this order, one at a time:** (a) kills under 10: the opener's share 0.85, on every difficulty; (b) kills made but
+     under half fed in the dark: a dropped body <= 9 m from the dark may be **fetched**: one bot at a time, any bot of the coven at
+     >= 0.65 blood, no soldier or hero within 8 m of it and at most 1 worker within 2 m, dragged on under the night's light and item 4's
+     line, then fed on; it is no kill and needs no claim; (c) skips: no entry in the last 60 s before the walk home (not 35) for a bot
+     under 0.6, so it has time to hunt; (d) deaths over 1/6: raise item 4's 0.1 to 0.15. Never lower the aims or the entry line.
 7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
    **Done means:** real contact every night unless the bot was at risk of death (the log says which), and the
    human players notice it the same night; it retreats around
