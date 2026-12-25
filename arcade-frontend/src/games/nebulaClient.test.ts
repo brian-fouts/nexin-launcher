@@ -124,6 +124,14 @@ describe("Nexin Nebula client", () => {
     key("keyup", "KeyW"); now += 60; key("keydown", "KeyW"); expect(last()).toMatchObject({ my: -1, life: 2 }); step(view({}, { ...dock, seq: held, at: at() })); step(view({}, { ...dock, seq: held, at: at() }));
     expect(S.drawn[S.drawn.length - 1].cy).not.toBe(1000); // away at once on this screen
   });
+  it("a key still down when you come back to the window is no new press, docked or in flight", async () => {
+    await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string, o = {}) => dom.dispatch(dom.canvas, type, { code, key: code, ...o });
+    for (const m of [{ st: "docked", life: 2 }, { st: "flying", life: 3 }]) {
+      key("keydown", "KeyW"); step(view({}, m)); dom.dispatch(dom.window as any, "blur", {}); now += 500; step(view({}, m)); expect(last()).toMatchObject({ mx: 0, my: 0 });
+      for (let i = 0; i < 20; i++) { key("keydown", "KeyW", { repeat: true }); now += 33; step(view({}, m)); expect(last()).toMatchObject({ mx: 0, my: 0 }); }
+      key("keyup", "KeyW"); now += 60; key("keydown", "KeyW"); expect(last()).toMatchObject({ my: -1 }); key("keydown", "KeyW", { repeat: true }); expect(last()).toMatchObject({ my: -1 }); key("keyup", "KeyW"); now += 60;
+    }
+  });
   it("another key launches while the old one is still down, and in flight both count", async () => {
     await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string) => dom.dispatch(dom.canvas, type, { code, key: code });
     key("keydown", "KeyW"); step(view({}, { st: "docked", life: 2 })); expect(last()).toMatchObject({ mx: 0, my: 0 }); now += 60;

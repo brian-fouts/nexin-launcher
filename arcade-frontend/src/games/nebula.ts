@@ -115,6 +115,7 @@ export default function nebula(c: GameCtx): GameClient {
     if (!e.repeat && e.code === "KeyB") { if (garage?.toggle() && mouse.down) { mouse.down = false; send(performance.now(), true); } return; }
     if (e.code === "Escape") garage?.close();
     if (!/^Key[WASD]$/.test(e.code)) return;
+    if (e.repeat && !held.has(e.code)) return; // still down from before the window lost the keyboard: no new press
     held.add(e.code); keys();
   };
   const ku = (e: KeyboardEvent) => { stuck.delete(e.code); if (!held.delete(e.code)) return; keys(); };
