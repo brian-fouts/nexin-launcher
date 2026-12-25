@@ -81,7 +81,6 @@ FLEE_CLEAR = 10.0  # run to a dark / shaded spot at least this far from every hu
 CALM_R, CALM_S = 15.0, 30.0  # then no engaging within 15 m of that spot for 30 s
 ANIMAL_BLOOD = 0.6  # N12 round 3: a bot feeds on an animal only below 60% of max blood ...
 HERD_MIN = 2  # ... from a herd it sees at least 2 of ...
-LAST_ANIMAL_BLOOD = 0.25  # ... unless below 25% (then it may take a herd's last one)
 # First 10 minutes brief item 1 (game-designer 2026-12-20): by day a vampire may feed on an animal carcass when both it
 # and the carcass are out of the light (light < T_DETECT: shade, no lit pool), and not when nearly full
 FULL_MARGIN = 10.0  # refused ("Not hungry") above max blood - this
@@ -1424,6 +1423,7 @@ class VampireCore:
         f = self._f()
         mem = self._mem(u)
         if self.night():
+            self.light_clock(u)  # RP item 6b
             if self.feint_step(u):
                 return  # step 11: stepping into the rim light and back, every tick (never waits on a think slot)
             if self.visit_tick(u, dt) and not self.thinks(u):
@@ -1655,10 +1655,10 @@ class VampireCore:
 
     def _bot_may_take_animal(self, x, blood, seen=None, hunger=ANIMAL_BLOOD):
         """N12 round 3: below 60% blood (`hunger`: the ritual gate while a bot wants a batterer, siege pacing fix 2),
-        from a herd the bot's side sees >= 2 of (its last one only below 25%)."""
+        from a herd the bot's side sees >= 2 of. Never a herd's last one, at any blood (RP item 6c)."""
         if blood >= hunger:
             return False
-        if blood < LAST_ANIMAL_BLOOD or x.herd is None:
+        if x.herd is None:
             return True
         seen = self.seen[self.VAMPIRES_SIDE] if seen is None else seen
         herd = sum(1 for uid in seen if (a := self.units.get(uid)) is not None and a.alive and a.herd is not None

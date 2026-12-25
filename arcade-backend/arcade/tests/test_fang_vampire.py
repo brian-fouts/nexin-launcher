@@ -994,8 +994,8 @@ def test_only_a_drained_body_sinks_with_the_drained_state():
         assert w.row()[5] == (fvp.DRAINED if fed else 4)
 
 
-def test_a_bot_feeds_on_animals_only_under_60_percent_and_takes_a_herds_last_one_only_under_25():
-    """N12 round 3: animals below 60% of max blood, from a herd it sees >= 2 of; the last one only below 25%."""
+def test_a_bot_feeds_on_animals_only_under_60_percent_and_never_takes_a_herds_last_one():
+    """N12 round 3: animals below 60% of max blood, from a herd it sees >= 2 of; never the last one (RP item 6c)."""
     g, (v,) = hunt_game()
     a = g._herd_animal(0, fang.HIND)
     b = g._herd_animal(0, fang.STAG)
@@ -1019,12 +1019,16 @@ def test_a_bot_feeds_on_animals_only_under_60_percent_and_takes_a_herds_last_one
     assert v.prey in (a.uid, b.uid) or v.target in (a.uid, b.uid)
     g.units.pop(b.uid)  # the herd's last one in sight
     v.prey = v.target = None
-    v.hp = 0.4 * v.max
-    think(g)
-    assert v.prey is None and v.target is None
-    v.hp = 0.2 * v.max
-    think(g)
-    assert v.prey == a.uid or v.target == a.uid
+    for blood in (0.4, 0.24, 0.05):
+        v.hp = blood * v.max
+        think(g)
+        assert v.prey is None and v.target is None
+        assert not g._bot_may_take_animal(a, blood, {a.uid})
+        g.units[b.uid] = b
+        assert g._bot_may_take_animal(a, blood, {a.uid, b.uid})
+        g.units.pop(b.uid)
+    a.herd = None  # an animal without a herd: as before
+    assert g._bot_may_take_animal(a, 0.24, {a.uid})
 
 
 def _done_means_run(n, nights, skill, seed):

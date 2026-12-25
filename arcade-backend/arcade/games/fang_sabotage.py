@@ -13,7 +13,7 @@ import math
 
 from .fang_night import LIT_SPOT
 from .fang_vampire import MELEE_R, TEARING
-from .fang_village import BOW_DMG, BOW_R, KINDS, NAV_FREE, TOWER_R
+from .fang_village import BOW_R, KINDS, NAV_FREE, TOWER_R
 from .perception import SECTORS, sector
 
 SABOTAGE_S = 3.0  # x f: the channel, bar and brazier alike
@@ -32,16 +32,9 @@ SAB_BLOOD = 0.6
 SAB_WAIT_S = 2.0  # x f past the walk in and the channel: the stage's time limit (RP-R19)
 SAB_STAND_M = 1.6  # it stands this far from the footprint
 NO_ENTRY_S = 10.0  # x f after a brazier falls: no bot of the coven goes in (item 5)
-# item 6b: in while the towers shoot at something else
-HOLD_M = 2.0  # a decoy this much nearer to the tower than the spot draws its archer
-SURE_S = 1.4  # x f: an arrow loosed this late lands after the bar broke
-DECOY_VOLLEYS = 3  # a bear or boar lasts with the blood for this many arrows of every tower round it
-DECOY_STAY_S = 2.0  # x f past the way in and out: a bot's visit lasts that long as a decoy
-SILENT_M, SILENT_S = 28.0, 4.0  # one of the side lit this near for this long (x f) and no arrow: nobody is up there
-BOW_KNOWN_S = 60.0  # x f: a bow on the ground whose arrow came
-EDGE_WAIT_S, SAB_AGAIN_S = 20.0, 30.0  # x f: waits at the edge for a decoy, then leaves it for that long
-BEAST_WAIT_S = 20.0  # x f: the siege beast in the dark by its wall, for a bot at its sabotage entry
-EARLY_S, EARLY_WALK_S = 60.0, 10.0  # x f: before its first contact: until this night second, with this walk at most
+# item 6b: only what nobody watches
+SILENT_M, SILENT_S = 28.0, 4.0  # a bot lit this near to a tower for this long (x f) and no arrow: nobody is up there
+BOW_KNOWN_S = 60.0  # x f: a bow on the ground, seen or by its arrow
 SAB_LOOK_N = 6  # a look weighs the 6 nearest gates and braziers it may break (cto: a look <= 1.0 ms)
 SUM_REACH_M = 30.0  # how far the blood sums look for the dark past a fallen brazier's light
 
@@ -68,7 +61,7 @@ class Sabotage:
         # item 6b, what the vampires' side learned of the towers (server only)
         self.tower_shots: dict = {}  # bid -> [when its first and last arrow at one of them left the bow]
         self.tower_spots: dict = {}  # bid -> (x, y) of a tower that shot at them
-        self.tower_lit: dict = {}  # (bid, uid) -> since when that one stands lit in its reach
+        self.lit_since: dict = {}  # bot uid -> (day, since when it stands lit, the towers near it then; None: looked again)
         self.tower_quiet: dict = {}  # bid -> the day it let one of them stand lit
         self.ground_shots: list = []  # [(t, x, y)]
         self._vgate_dirty = False
@@ -151,7 +144,6 @@ class Sabotage:
         for side in (self.VAMPIRES_SIDE, self.HUMANS_SIDE):
             self._side_sees_buildings(side, only=[b], burning=lit)
         self.emit("sab", b=b.bid, kd=b.kind, a=u.uid)
-        self.note_contact(u, b.cx, b.cy)  # item 6: a blow on a building
         if u.pid in self.bots:
             st = self.sab_tonight()
             st["done"] += 1
@@ -295,7 +287,7 @@ class Sabotage:
             return False
         return 2.0 * depth / VISIT_SPEED + SABOTAGE_S + 1.0 <= visit_row(self.bot_skill, self.day)["light"]
 
-    # .......................................................................... item 6b: the towers look elsewhere
+    # .......................................................................... item 6b: only what nobody watches
     def shot_heard(self, u, t, loose):
         """An archer looses at a unit of the vampires' side: from a tower, that tower is manned tonight, seen or not;
         from the ground, a bow stands there for a while. For sabotage only: takes and lunges don't read this."""
@@ -318,68 +310,33 @@ class Sabotage:
         return out + [(bid, x, y) for bid, (x, y) in self.tower_spots.items()
                       if bid not in have and self.tower_shots[bid][0] <= self.t]
 
-    def towers_tick(self):
-        """Four times a second at night: which towers let one of the side stand lit near them for SILENT_S."""
-        if not self.night() or sabotage_limit(self.bot_skill, self.day, max(1, self.vseats))[0] == 0:
-            self.tower_lit.clear()
+    def _towers_near(self, x, y, r):
+        return [bid for bid, tx, ty in self.known_towers() if math.hypot(tx - x, ty - y) <= r]
+
+    def light_clock(self, u):
+        """Every tick of the night, bot u: which towers let it stand lit near them for SILENT_S on end. The towers are
+        looked at twice an exposure, as it starts and at its 4th second (item 6b: nothing else a tick)."""
+        if not u.lit:
+            if u.uid in self.lit_since:
+                del self.lit_since[u.uid]
             return
-        ours = [u for u in self.units.values() if u.alive and u.side == self.VAMPIRES_SIDE]
-        for bid in [b for b in self.tower_spots if b not in self.buildings and b not in self.vrows]:
-            x, y = self.tower_spots[bid]
-            if any(math.hypot(u.x - x, u.y - y) <= self.sight_range(self.VAMPIRES_SIDE) for u in ours):
-                del self.tower_spots[bid]  # they see that it is gone
-        lit = {}
-        for bid, x, y in self.known_towers():
-            for u in ours:
-                if u.lit and math.hypot(u.x - x, u.y - y) <= SILENT_M:
-                    since = lit[bid, u.uid] = self.tower_lit.get((bid, u.uid), self.t)
-                    if self.t - since >= SILENT_S * self._f() - 1e-9:
-                        self.tower_quiet[bid] = self.day
-        self.tower_lit = lit
+        e = self.lit_since.get(u.uid)
+        if e is None or e[0] != self.day:
+            self.lit_since[u.uid] = (self.day, self.t, self._towers_near(u.x, u.y, SILENT_M))
+        elif e[2] is not None and self.t - e[1] >= SILENT_S * self._f() - 1e-9:
+            now = self._towers_near(u.x, u.y, SILENT_M)
+            self.tower_quiet.update((bid, self.day) for bid in e[2] if bid in now)
+            self.lit_since[u.uid] = (self.day, e[1], None)
 
     def tower_silent(self, bid):
-        """Item 6b: tonight one of the side stood lit before it for 4 s, and it never shot tonight."""
+        """Item 6b: tonight a bot stood lit before it for 4 s, and it never shot at the side tonight."""
         dusk = self.t - (self.night_t() or 0.0)
         return self.tower_quiet.get(bid) == self.day and \
             not any(dusk <= t <= self.t for t in self.tower_shots.get(bid, ()))
 
-    def tower_held(self, u, tower, at, need):
-        """Item 6b: another of the side stands lit, in this tower's reach and HOLD_M nearer to it than `at`, for the
-        `need` seconds bot u still has to go unseen."""
-        _, x, y = tower
-        far = min(TOWER_R, math.hypot(at[0] - x, at[1] - y) - HOLD_M)
-        return any(d is not u and d.alive and d.side == self.VAMPIRES_SIDE and
-                   math.hypot(d.x - x, d.y - y) <= far + 1e-9 and
-                   self.bot_light(d.x, d.y) >= self.T_DETECT and self._decoy_lasts(d, need)
-                   for d in self.units.values())
-
-    def _decoy_lasts(self, d, need):
-        from .fang_botnight import SIEGE_SPECIES
-        from .fang_visit import VISIT_SPEED
-        if d.kind == self.CREATURE:
-            n = sum(1 for _, x, y in self.known_towers() if math.hypot(x - d.x, y - d.y) <= TOWER_R)
-            return d.sub in SIEGE_SPECIES and d.hp >= BOW_DMG * n * DECOY_VOLLEYS
-        if d.kind != self.VAMPIRE:
-            return False
-        if d.pid not in self.bots:
-            return True  # a player's: while it is lit
-        v = self._visit_now(d)
-        return v is not None and self.on_visit(d) and \
-            (2.0 * v["depth"] / VISIT_SPEED + DECOY_STAY_S) * self._f() - v["lit"] >= need - 1e-9
-
-    def towers_ok(self, u, at, need):
-        """Item 6b: every known tower that reaches `at` is held or silent."""
-        return all(self.tower_silent(tw[0]) or self.tower_held(u, tw, at, need) for tw in self.known_towers()
-                   if math.hypot(tw[1] - at[0], tw[2] - at[1]) <= TOWER_R)
-
-    def _sab_need(self, u, at, depth=None):
-        """Seconds the towers must still look elsewhere: up to SURE_S before the building breaks (the arrow's way)."""
-        from .fang_visit import VISIT_SPEED
-        f = self._f()
-        if u.act is not None and u.act[0] == "sabotage":
-            return u.act[2] - self.t - SURE_S * f
-        way = math.hypot(at[0] - u.x, at[1] - u.y) if depth is None else depth
-        return (way / VISIT_SPEED + SABOTAGE_S - SURE_S) * f
+    def towers_ok(self, at):
+        """Item 6b: every tower they know that reaches `at` is silent."""
+        return all(self.tower_silent(bid) for bid in self._towers_near(*at, TOWER_R))
 
     def _ground_bows(self, u, x, y):
         """Bows on the ground it remembers within reach of x, y (its own sightings, and arrows at its side)."""
@@ -389,71 +346,6 @@ class Sabotage:
                    math.hypot(e["x"] - x, e["y"] - y) <= BOW_R for e in self.knowledge(u.pid).seen.values()) or \
             any(since <= t <= self.t and math.hypot(sx - x, sy - y) <= BOW_R for t, sx, sy in self.ground_shots)
 
-    def _sab_wait(self, u, v):
-        """At its entry with a tower that would shoot: True while it waits in the dark, False when it gave up."""
-        from .fang_visit import LAST_ENTRY_S, LOOK_S
-        f = self._f()
-        if v["wait_t"] is None:
-            v["wait_t"] = self.t
-        why = None
-        if not v["contact"]:
-            why = "towers"  # the early start doesn't wait
-        elif self.t - v["wait_t"] > EDGE_WAIT_S * f + 1e-9 or self.left - self.home_need_s(u) <= LAST_ENTRY_S * f:
-            why, v["sab_next"] = "towers", self.t + SAB_AGAIN_S * f
-        elif self.t >= v["look"] and self.aim_room(u):  # a take or a deep kill goes first (one search a look)
-            v["look"] = self.t + LOOK_S
-            deep, v["deep"] = v["deep"], not v["deep"]
-            humans = self._seen_humans(self.bot_live(u))
-            if (self._visit_deep(u, humans) if deep else self._visit_prey(u, humans)) is not None:
-                why, v["deep"], v["look"] = "prey", deep, -math.inf
-        if why is None:
-            self._halt(u)
-            return True
-        self._visit_give_up(u, v, why, tried=why != "prey")
-        return False
-
-    def siege_towers(self, u):
-        """Item 6b, the beast's wall: [(x, y, metres)] of the towers over the nearest unbroken gate that nobody holds
-        yet, on a night with sabotage room; a beast HOLD_M nearer to one than `metres` holds it."""
-        gates = [row for bid in self.vrows if (row := self._sab_row(bid)) is not None and KINDS[row[1]] == "gate"]
-        if not gates or not self.sab_night_room():
-            return []
-        g = min(gates, key=lambda r: (math.hypot((r[2] + r[4]) / 2 - u.x, (r[3] + r[5]) / 2 - u.y), r[0]))
-        at = self._sab_sides(g)[0]
-        need = (SABOTAGE_S - SURE_S) * self._f()
-        return [(x, y, math.hypot(x - at[0], y - at[1])) for bid, x, y in self.known_towers()
-                if math.hypot(x - at[0], y - at[1]) <= TOWER_R and not self.tower_silent(bid)
-                and not self.tower_held(u, (bid, x, y), at, need)]
-
-    def sab_night_room(self):
-        """The coven's bots may break one more tonight."""
-        limit, _ = sabotage_limit(self.bot_skill, self.day, max(1, self.vseats))
-        st = self.sab_tonight()
-        return st["done"] < limit and st["tries"] <= limit
-
-    def beast_waits(self, c, owner, st, bid):
-        """Item 6b's fallback: on a night with sabotage room a siege beast stands in the dark by its wall until a bot of
-        the coven stands at its sabotage entry, BEAST_WAIT_S at most; then both go. Once a night. True while it waits."""
-        held = st["held"]
-        h = held.get(c.uid)
-        if h is not None and h["go"] or h is None and (c.target is not None or not self.sab_night_room()):
-            return False
-        if h is None:
-            h = held[c.uid] = {"go": False, "at": self._siege_wait(c, bid, self.bn_lights()), "since": None}
-        ready = any(v["kind"] == "sabotage" and v["stage"] == "approach" and
-                    math.hypot(v["stand"][0] - o.x, v["stand"][1] - o.y) <= 1.0 for o, v in self._visits())
-        if h["at"] is None or ready or not self.sab_night_room() or \
-                h["since"] is not None and self.t - h["since"] > BEAST_WAIT_S * self._f() + 1e-9:
-            h["go"] = True
-            self._halt(c)
-            return False
-        if math.hypot(h["at"][0] - c.x, h["at"][1] - c.y) > 1.5:
-            self._goto(c, *h["at"], layer="o", repath=2.0)
-        else:
-            self._halt(c)
-            h["since"] = self.t if h["since"] is None else h["since"]
-        return True
-
     def _sab_sides(self, row):
         """Where a vampire stands at the building, outside first."""
         x0, y0, x1, y1 = row[2:6]
@@ -462,16 +354,15 @@ class Sabotage:
                       key=lambda p: -math.hypot(p[0] - vx, p[1] - vy))
 
     def _visit_sabotage(self, u, humans, v):
-        """The gate or brazier bot u may sabotage now: {"bid", "at", "depth", "stand"} or None; one whose towers look
-        elsewhere first, then the shallowest. Only when its look found no take and no deep kill; before its own first
-        contact (item 6b) only early, close by and with every tower held or silent."""
+        """The gate or brazier bot u may sabotage now, the shallowest: {"bid", "at", "depth", "stand"} or None. Only
+        after its own first contact, and only when its look found no take and no deep kill."""
         from .fang_visit import VISIT_SPEED, visit_row
-        f, early = self._f(), not v["contact"]
-        if early and self.night_t() >= EARLY_S * f or self.t < v["sab_next"] or u.hp < SAB_BLOOD * u.max:
+        if not v["contact"] or u.hp < SAB_BLOOD * u.max:
             return None
         room = [k for k in SABOTAGE_KINDS if self.sab_room(u, k)]
         if not room:
             return None
+        self._towers_gone()
         reach = (visit_row(self.bot_skill, self.day)["light"] - SABOTAGE_S - 1.0) * VISIT_SPEED / 2.0
         left, best = self.sab_tonight()["left"], None
         rows = [row for bid in self.vrows if bid not in left and (row := self._sab_row(bid)) is not None
@@ -480,17 +371,20 @@ class Sabotage:
         for row in rows[:SAB_LOOK_N]:  # every side of it: the nearest dark may lie along the wall
             bid = row[0]
             for at in self._sab_sides(row):
-                if not self._known_free(*at) or not self.sab_ok(u, humans, at, 0.0, bid):
+                if not self._known_free(*at) or not self.towers_ok(at) or not self.sab_ok(u, humans, at, 0.0, bid):
                     continue
                 ent = self._visit_entry(u, *at, reach, start=0.0)
-                if ent is None:
-                    continue
-                ok = self.towers_ok(u, at, self._sab_need(u, at, ent[0]))
-                if (ok or not early) and (best is None or (not ok, ent[0]) < best[0]):
-                    best = ((not ok, ent[0]), {"bid": bid, "at": at, "depth": ent[0], "stand": ent[1]})
-        if best is None or early and self._walk_s(u, *best[1]["stand"]) > EARLY_WALK_S:
-            return None
-        return best[1]
+                if ent is not None and (best is None or ent[0] < best["depth"]):
+                    best = {"bid": bid, "at": at, "depth": ent[0], "stand": ent[1]}
+        return best
+
+    def _towers_gone(self):
+        """A tower known only by its arrows is forgotten once they see that it is gone."""
+        for bid in [b for b in self.tower_spots if b not in self.buildings and b not in self.vrows]:
+            x, y = self.tower_spots[bid]
+            if any(u.alive and u.side == self.VAMPIRES_SIDE and
+                   math.hypot(u.x - x, u.y - y) <= self.sight_range(self.VAMPIRES_SIDE) for u in self.units.values()):
+                del self.tower_spots[bid]
 
     def _sabotage_tick_bot(self, u, v):
         """The visit's stage "sabotage", every tick: straight in, the channel, and out."""
@@ -504,8 +398,6 @@ class Sabotage:
         if self.t - v["t"] > ((v["depth"] + STAND_M) / VISIT_SPEED + SABOTAGE_S + SAB_WAIT_S) * f or \
                 self._light_left(v) <= v["depth"] / VISIT_SPEED * f:
             return self._visit_out(u, v, "time")
-        if (need := self._sab_need(u, v["at"])) > 1e-9 and not self.towers_ok(u, v["at"], need):
-            return self._visit_out(u, v, "decoy")  # with SURE_S or less to go it finishes
         if v["sab"] == "run":
             self._halt(u)
             return None

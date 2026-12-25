@@ -812,9 +812,11 @@ def test_a_bot_with_nobody_to_take_breaks_it_and_goes_out(kind):
 
 
 BLOCKS = {
-    "contact": lambda g, b, v: g.visit_of(v).update(contact=False),  # night second 60: too late for the early start
+    "contact": lambda g, b, v: g.visit_of(v).update(contact=False),
     "blood": lambda g, b, v: setattr(v, "hp", 0.59 * v.max),
     "bow": lambda g, b, v: g.knowledge(v.pid).seen.update({777: dict(x=b.cx + 21, y=b.cy, t=g.t - 50, kind=fang.SOLDIER, c=6)}),
+    "tower": lambda g, b, v: [tower_at(g, (b.cx, b.cy), 9.0)],
+    "arrow": lambda g, b, v: g.ground_shots.append((g.t - 50, b.cx, b.cy)),
     "threat": lambda g, b, v: setattr(g, "bot_threat", lambda *a, **k: 0.71 * v.hp / 3.0),
     "light": lambda g, b, v: setattr(g, "_visit_entry", lambda *a, **k: None),
     "state": lambda g, b, v: (setattr(b, "broken", True), know(g, b)),
@@ -847,116 +849,115 @@ def tower_at(g, at, d, a=0.0):
     return bid, x, y
 
 
-def decoy(g, tower, d, kind="bear", hp=1e3, lit=True):
-    """A bear (or another beast) of the side d m from the tower, on the side away from the spot; lit by a known pool."""
-    c = g.spawn(fang.CREATURE, V, tower[1], tower[2] + d, owner=next(iter(g.bots)), sub=kind)
-    c.x, c.y, c.hp = tower[1], tower[2] + d, hp
-    g.bot_light = lambda x, y: 0.41 if lit else 0.39
-    return c
-
-
 def spot():
+    """(game, gate, the one bot past its first contact, the spot it would stand on)"""
     g, b, (v,) = bot_night(coven=1)
-    g.known_towers()
-    for u in list(g.units.values()):
-        if u.kind == fang.CREATURE:
-            g.units.pop(u.uid)
-    p = pick(g, v)
-    return g, b, v, p["at"], g._sab_need(v, p["at"], p["depth"])
+    return g, b, v, pick(g, v)["at"]
 
 
-@pytest.mark.parametrize("nearer,far,ok", [(2.1, 20, True), (1.9, 20, False), (-1, 35, False)])
-def test_a_tower_is_held_by_a_decoy_2_m_nearer_to_it(nearer, far, ok):
-    g, b, v, at, need = spot()
-    t = tower_at(g, at, 20.0)
-    assert not g.towers_ok(v, at, need)
-    decoy(g, t, 20.0 - nearer)
-    assert g.towers_ok(v, at, need) is ok
+def expose(g, u, tower, d, secs=4.0):
+    """Bot u stands lit d m from the tower for that long, tick by tick."""
+    u.x, u.y, u.lit = tower[1], tower[2] + d, True
+    for _ in range(round(secs / DT) + 1):
+        g.light_clock(u)
+        g.t += DT
+    u.lit = False
+    g.light_clock(u)
 
 
-def test_a_decoy_must_be_lit_in_the_towers_reach_and_no_wolf():
-    for kw, d, ok in (({}, 10, True), ({"lit": False}, 10, False), ({"kind": "wolf"}, 10, False),
-                      ({"kind": "boar"}, 10, True)):
-        g, b, v, at, need = spot()
-        decoy(g, tower_at(g, at, 29.9), d, **kw)
-        assert g.towers_ok(v, at, need) is ok, kw
-    assert not g.tower_held(v, (1, 0.0, 0.0), (40.0, 0.0), 1.0)
-    g, b, v, at, need = spot()
-    tower_at(g, at, 30.1)  # out of reach: it needs no decoy
-    assert g.towers_ok(v, at, need)
+def test_only_silent_towers_within_30_m_of_the_spot_let_it_go():
+    g, b, v, at = spot()
+    t1, t2 = tower_at(g, at, 29.9), tower_at(g, at, 29.9, 0.3)
+    tower_at(g, at, 30.1, 0.6)  # out of reach: ignored
+    assert not g.towers_ok(at)
+    g.tower_quiet[t1[0]] = g.day
+    assert not g.towers_ok(at)
+    g.tower_quiet[t2[0]] = g.day
+    assert g.towers_ok(at)
+    g.tower_quiet[t2[0]] = g.day - 1  # last night's silence
+    assert not g.towers_ok(at)
 
 
-def test_every_tower_must_be_held_by_the_same_or_another_decoy():
-    g, b, v, at, need = spot()
-    t1, t2 = tower_at(g, at, 20.0), tower_at(g, at, 20.0, math.pi)
-    decoy(g, t1, 5.0)
-    assert not g.towers_ok(v, at, need)
-    decoy(g, t2, 5.0)
-    assert g.towers_ok(v, at, need)
-
-
-@pytest.mark.parametrize("towers,hp,ok", [(1, 24, True), (1, 23, False), (2, 48, True), (2, 47, False)])
-def test_a_beast_must_last_three_volleys_of_every_tower_round_it(towers, hp, ok):
-    g, b, v, at, need = spot()
-    t = tower_at(g, at, 20.0)
-    if towers == 2:
-        t2 = tower_at(g, (t[1], t[2]), 1.0)
-        assert math.hypot(t2[1] - t[1], t2[2] - t[2]) == pytest.approx(1.0)
-    decoy(g, t, 5.0, hp=hp)
-    assert g.tower_held(v, t, at, need) is ok
-
-
-def test_a_partner_counts_for_what_is_left_of_its_visit_and_a_player_while_lit():
-    g, b, (v, w) = bot_night()
-    p = pick(g, v)
-    at, t = p["at"], tower_at(g, p["at"], 20.0)
-    w.x, w.y = t[1], t[2] + 5.0
-    g.bot_light = lambda x, y: 0.5
-    vis = g.visit_of(w)
-    assert not g.tower_held(v, t, at, 3.0)  # not on a visit
-    vis.update(kind="take", stage="contact", depth=4.5, lit=1.0)  # 2 x 4.5 / 4.5 + 2 - 1 = 3 s left
-    assert g.tower_held(v, t, at, 3.0) and not g.tower_held(v, t, at, 3.1)
-    vis["lit"] = 3.0
-    assert not g.tower_held(v, t, at, 2.2)
-    g.bots.discard(w.pid) if isinstance(g.bots, set) else g.bots.pop(w.pid)
-    assert g.tower_held(v, t, at, 9.0)
-
-
-def test_what_it_needs_is_the_way_in_and_the_channel_but_its_last_1_4_s():
-    g, b, v, at, need = spot()
-    assert g._sab_need(v, at, 4.5) == pytest.approx(1.0 + 1.6)
-    v.act = ("sabotage", b.bid, g.t + 2.0, (v.x, v.y))
-    assert g._sab_need(v, at, 4.5) == pytest.approx(0.6)
+def test_the_look_and_the_entry_both_ask_the_towers():
+    g, b, v, at = spot()
+    t = [tower_at(g, at, 9.0, 0.5 * math.pi * i) for i in range(4)]  # whatever side it stands on
+    assert pick(g, v) is None
+    g.tower_quiet.update((e[0], g.day) for e in t)
+    p, vis = pick(g, v), g.visit_of(v)
+    vis.update(kind="sabotage", stage="approach", bid=b.bid, at=p["at"], depth=p["depth"], stand=p["stand"],
+               sum=p["depth"], t=g.t, walk=1.0, way=None, prey=None, claim=False, look=math.inf)
+    v.x, v.y = p["stand"]
+    g.tower_shots[t[0][0]] = [g.t]
+    assert not g._visit_approach(v, vis, [], 1.0) and vis["kind"] is None  # an arrow on the way: not in
+    g.tower_shots.clear()
+    vis.update(kind="sabotage", bid=b.bid, stand=p["stand"])
+    assert g._visit_approach(v, vis, [], 1.0) and vis["stage"] == "sabotage"
 
 
 @pytest.mark.parametrize("d,secs,ok", [(27.9, 4.0, True), (27.9, 3.9, False), (28.1, 9.0, False)])
-def test_a_tower_that_lets_one_stand_lit_4_s_within_28_m_is_silent(d, secs, ok):
-    g, b, v, at, need = spot()
+def test_a_tower_that_lets_a_bot_stand_lit_4_s_within_28_m_is_silent(d, secs, ok):
+    g, b, v, at = spot()
     t = tower_at(g, at, 20.0)
-    v.x, v.y, v.lit = t[1], t[2] + d, True
-    g.towers_tick()
-    g.t += secs
-    g.towers_tick()
-    assert g.tower_silent(t[0]) is ok and g.towers_ok(v, at, need) is ok
+    expose(g, v, t, d, secs)
+    assert g.tower_silent(t[0]) is ok and g.towers_ok(at) is ok
 
 
-def test_the_4_s_are_on_end_and_one_units():
+def test_it_is_near_at_the_start_and_at_the_4th_second():
+    for first, last, ok in ((27.9, 27.9, True), (28.1, 27.9, False), (27.9, 28.1, False)):
+        g, b, v, at = spot()
+        t = tower_at(g, at, 20.0)
+        v.x, v.y, v.lit = t[1], t[2] + first, True
+        g.light_clock(v)
+        g.t += 4.0
+        v.y = t[2] + last
+        g.light_clock(v)
+        assert g.tower_silent(t[0]) is ok, (first, last)
+
+
+def test_the_4_s_are_on_end_one_bots_and_one_nights():
     g, b, (v, w) = bot_night()
     t = tower_at(g, (b.cx, b.cy), 20.0)
-    for u in (v, w):
-        u.x, u.y = t[1], t[2] + 9
-    v.lit = True
-    g.towers_tick()
-    g.t += 3.0
-    v.lit, w.lit = False, True
-    g.towers_tick()
-    g.t += 3.0
-    v.lit = True
-    g.towers_tick()
+    expose(g, v, t, 9.0, 3.0)
+    expose(g, w, t, 9.0, 3.0)
+    expose(g, v, t, 9.0, 3.0)
     assert not g.tower_silent(t[0])
-    g.t += 1.0
-    g.towers_tick()
+    v.lit = True
+    g.light_clock(v)
+    g.t += CYCLE  # lit at dawn, lit at the next dusk
+    g.day += 1
+    g.light_clock(v)
+    assert not g.tower_silent(t[0])
+    g.t += 4.0
+    g.light_clock(v)
     assert g.tower_silent(t[0])
+
+
+def test_the_light_clock_loops_over_the_towers_twice_an_exposure_and_never_in_the_dark():
+    g, b, (v,) = bot_night(coven=1)
+    tower_at(g, (b.cx, b.cy), 20.0)
+    n, real = [], g.known_towers
+    g.known_towers = lambda: n.append(1) or real()
+    for _ in range(100):
+        g.light_clock(v)
+        g.t += DT
+    assert not n
+    v.lit = True
+    for k in range(200):
+        g.light_clock(v)
+        assert len(n) == (1 if k * DT < 4.0 - 1e-6 else 2)
+        g.t += DT
+
+
+def test_the_match_runs_the_clock_for_bots_at_night_only():
+    g, b, (v,) = bot_night(coven=1)
+    asked = []
+    g.light_clock = lambda u: asked.append(u.uid)
+    g.step(DT)
+    assert asked == [v.uid]
+    clock(g, 100.0)
+    asked.clear()
+    g.step(DT)
+    assert not asked
 
 
 def shoots(g, u, x, y, post=None):
@@ -967,7 +968,7 @@ def shoots(g, u, x, y, post=None):
 
 
 def test_one_arrow_ends_a_towers_silence_until_the_next_night():
-    g, b, v, at, need = spot()
+    g, b, v, at = spot()
     t = build(g, "tower", look=False)
     know(g, t)
     g.tower_quiet[t.bid] = g.day
@@ -976,11 +977,8 @@ def test_one_arrow_ends_a_towers_silence_until_the_next_night():
     assert g.tower_silent(t.bid)  # not before the arrow leaves the bow
     g.t += 1.5
     assert not g.tower_silent(t.bid)
-    v.x, v.y, v.lit = t.cx, t.cy + 9, True
-    g.towers_tick()
-    g.t += 9.0
-    g.towers_tick()
-    assert not g.tower_silent(t.bid)
+    expose(g, v, (t.bid, t.cx, t.cy), 9.0)
+    assert not g.tower_silent(t.bid)  # for the whole night
     g.t += CYCLE
     g.day += 1
     g.tower_quiet[t.bid] = g.day
@@ -988,15 +986,15 @@ def test_one_arrow_ends_a_towers_silence_until_the_next_night():
 
 
 def test_an_arrow_shows_a_tower_nobody_saw_and_a_ground_bow_for_60_s_for_sabotage_only():
-    g, b, v, at, need = spot()
+    g, b, v, at = spot()
     t = build(g, "tower", look=False)
     g.vrows.pop(t.bid, None)
     at2, bows = (t.cx + 9, t.cy), g.bows_near(v, *at)
-    assert g.towers_ok(v, at2, need)
+    assert g.towers_ok(at2)
     shoots(g, v, t.cx, t.cy, t.bid)
-    assert g.towers_ok(v, at2, need)  # still on the string
+    assert g.towers_ok(at2)  # still on the string
     g.t += 1.5
-    assert not g.towers_ok(v, at2, need) and t.bid not in g.vrows
+    assert not g.towers_ok(at2) and t.bid not in g.vrows
     shoots(g, v, at[0] + 24, at[1])
     assert not g._ground_bows(v, *at)
     g.t += 1.5
@@ -1010,7 +1008,7 @@ def test_an_arrow_shows_a_tower_nobody_saw_and_a_ground_bow_for_60_s_for_sabotag
 
 
 def test_the_archers_own_shot_is_what_marks_the_tower():
-    g, b, v, at, need = spot()
+    g, b, v, at = spot()
     t = build(g, "tower", look=False)
     s = g._unit(fang.SOLDIER, H, t.cx, t.cy, 40, 3.0)
     s.post, t.post = t.bid, s.uid
@@ -1021,227 +1019,28 @@ def test_the_archers_own_shot_is_what_marks_the_tower():
 
 
 def test_a_tower_known_by_its_arrows_only_is_dropped_once_they_see_it_gone():
-    g, b, v, at, need = spot()
+    g, b, v, at = spot()
     t = build(g, "tower", look=False)
     shoots(g, v, t.cx, t.cy, t.bid)
     g.destroy_building(t.bid)
     g.vrows.pop(t.bid, None)
     v.x, v.y = g.play[0] + 2, g.play[1] + 2
-    g.towers_tick()
+    g._towers_gone()
     g.t += 2
     assert t.bid in [e[0] for e in g.known_towers()]
     v.x, v.y = t.cx + 2, t.cy
-    g.towers_tick()
+    g._towers_gone()
     assert t.bid not in [e[0] for e in g.known_towers()]
 
 
 def test_a_bow_seen_on_a_tower_doesnt_block_by_itself():
-    g, b, v, at, need = spot()
+    g, b, v, at = spot()
     g.knowledge(v.pid).seen[777] = dict(x=at[0] + 20, y=at[1], t=g.t, kind=fang.SOLDIER, c=6, up=1)
     assert not g._ground_bows(v, *at) and pick(g, v) is not None
 
 
-def at_edge():
-    """A bot at its entry to the gate, past its first contact, with one manned tower over the gate."""
-    g, b, v, at, need = spot()
-    t = tower_at(g, at, 20.0)
-    p, vis = pick(g, v), g.visit_of(v)
-    vis.update(kind="sabotage", stage="approach", contact=True, bid=b.bid, at=p["at"], depth=p["depth"], stand=p["stand"],
-               sum=p["depth"], t=g.t, walk=1.0, way=None, prey=None, claim=False, lit=0.0, wait_t=None, look=math.inf)
-    v.x, v.y = p["stand"]
-    return g, b, v, t, vis
-
-
-def edge(g, v, t):
-    g.t = t
-    return g._visit_approach(v, g.visit_of(v), [], 1.0)
-
-
-@pytest.mark.parametrize("held_at,goes", [(19.0, True), (21.0, False)])
-def test_it_waits_20_s_at_the_edge_for_the_towers_to_be_held(held_at, goes):
-    g, b, v, t, vis = at_edge()
-    t0 = g.t
-    for k in range(2 * int(held_at)):
-        if vis["kind"]:
-            edge(g, v, t0 + k / 2)
-            assert vis["stage"] == "approach" and (vis["kind"] is None) is (k > 40)
-    decoy(g, t, 5.0)
-    if vis["kind"]:
-        edge(g, v, t0 + held_at)
-    assert (vis["stage"] == "sabotage") is goes and (vis["kind"] is None) is not goes
-    if not goes:
-        assert vis["sab_next"] == pytest.approx(g.t + 30.0, abs=1.0)
-        g.t = vis["sab_next"] - 0.1
-        assert pick(g, v) is None
-        g.t += 0.2
-        assert pick(g, v) is not None
-
-
-@pytest.mark.parametrize("deep", [False, True])
-def test_prey_that_passes_while_it_waits_goes_first(deep):
-    g, b, v, t, vis = at_edge()
-    vis.update(look=-math.inf, deep=deep)
-    g._visit_prey = lambda *a, **k: None if deep else {"uid": 1}
-    g._visit_deep = lambda *a, **k: {"uid": 1} if deep else None
-    assert not edge(g, v, g.t + 1.0)
-    assert vis["kind"] is None and vis["look"] == -math.inf and vis["deep"] is deep and vis["sab_next"] == -math.inf
-
-
-@pytest.mark.parametrize("left,ends", [(1.5, True), (1.3, False)])
-def test_a_decoy_lost_with_more_than_1_4_s_to_go_ends_it_else_it_finishes(left, ends):
-    g, b, v, t, vis = at_edge()
-    c = decoy(g, t, 5.0)
-    edge(g, v, g.t)
-    v.x, v.y = vis["at"]
-    g._sabotage_tick_bot(v, vis)
-    assert vis["sab"] == "run"
-    g.t = v.act[2] - left
-    c.alive = False
-    g.thinks = lambda u: False
-    g._sabotage_tick_bot(v, vis)
-    assert (vis["stage"] == "out") is ends
-    if ends:
-        assert vis["reason"] == "decoy" and b.bid not in g.sab_tonight()["left"] and g.sab_tries[-1][2:] == ("decoy", False)
-    else:
-        channel(g, v, 1.4)
-        assert b.broken
-
-
-def early(nt, walk=9.0, tower=False):
-    g, b, v, at, need = spot()
-    vis = g.visit_of(v)
-    vis["contact"] = False
-    clock(g, g.t + nt - g.night_t())
-    g._walk_s = lambda *a: walk
-    if tower:
-        tower_at(g, at, 20.0)
-    return g, b, v, vis
-
-
-@pytest.mark.parametrize("nt,walk,tower,ok", [(59, 9.0, False, True), (61, 9.0, False, False), (59, 10.1, False, False),
-                                              (59, 9.0, True, False)])
-def test_the_early_start_before_its_first_contact(nt, walk, tower, ok):
-    g, b, v, vis = early(nt, walk, tower)
-    assert (pick(g, v) is not None) is ok
-
-
-def test_the_early_start_doesnt_wait_and_the_first_blow_still_comes_by_second_120():
-    g, b, v, t, vis = at_edge()
-    vis["contact"] = False
-    assert not edge(g, v, g.t) and vis["kind"] is None and vis["tries"] == 1
-    # an early try from second 60: 10 s of walk, the way in, the channel and its time limit, out, 8 s calm, the lunge's walk
-    longest = fs.EARLY_S + fs.EARLY_WALK_S + 14.0 + fvi.CALM_FIRST_S
-    assert longest <= 92.0 + 1e-9 and longest + 28.0 <= fvi.FIRST_BLOW_S
-
-
-def test_a_finished_sabotage_is_its_first_contact():
-    g, b, (v,) = bot_night(coven=1)
-    vis = g.visit_of(v)
-    vis["contact"] = False
-    g.night_contacts.clear()
-    g.sabotaged(b, v)
-    assert vis["contact"] and (g.day, v.uid) in g.night_contacts
-
-
-def siege_night():
-    g, v, w, b = closed_in()
-    g.units.pop(w.uid)
-    g._known_light = lambda lights, x, y: 0.5  # every face lit
-    g.bot_light = lambda x, y: 0.5
-    return g, v, b
-
-
-def test_the_beast_goes_for_the_wall_that_holds_the_most_towers():
-    g, v, b = siege_night()
-    st = g.bn(v)
-    st.update(siege=None)
-    built = g._siege_pick(v, st, [])
-    vx, vy = centre(g)
-    at = g._sab_sides(g.vrows[b.bid][0])[0]
-    c = max((x for x in g.buildings.values() if x.kind == "wall" and x.bid in g.vrows and x.bid != built),
-            key=lambda x: math.hypot(x.cx - at[0], x.cy - at[1]))
-    q = math.hypot(c.cx - vx, c.cy - vy)
-    t = tower_at(g, (c.cx, c.cy), 0.0)
-    r = list(g.vrows[t[0]][0])
-    r[2:6] = [c.cx + 9 * (c.cx - vx) / q - 1, c.cy + 9 * (c.cy - vy) / q - 1, c.cx + 9 * (c.cx - vx) / q + 1,
-              c.cy + 9 * (c.cy - vy) / q + 1]
-    g.vrows[t[0]] = (r, None)
-    tx, ty = (r[2] + r[4]) / 2, (r[3] + r[5]) / 2
-    reach = math.hypot(tx - at[0], ty - at[1])
-    if reach > fv.TOWER_R:  # keep it over the gate
-        k = (fv.TOWER_R - 0.5) / reach
-        tx, ty = at[0] + (tx - at[0]) * k, at[1] + (ty - at[1]) * k
-        r[2:6] = [tx - 1, ty - 1, tx + 1, ty + 1]
-    assert len(g.siege_towers(v)) == 1
-
-    def holds(bid):
-        x, y = g._known_segment(bid)
-        d = math.hypot(x - vx, y - vy)
-        return math.hypot(tx - x - (x - vx) / d, ty - y - (y - vy) / d) <= math.hypot(tx - at[0], ty - at[1]) - fs.HOLD_M
-    got = g._siege_pick(v, st, [])
-    assert holds(got)
-    near = min((x for x in g.vrows if g._known_segment(x) is not None and holds(x)),
-               key=lambda x: math.hypot(g._known_segment(x)[0] - v.x, g._known_segment(x)[1] - v.y))
-    assert got == near  # among equals the nearest, as built
-    g._known_light = lambda lights, x, y: 0.0
-    assert g._siege_pick(v, st, []) == built  # in the dark it holds nobody
-    g._known_light = lambda lights, x, y: 0.5
-    g.sab_tonight()["done"] = 2
-    assert g.siege_towers(v) == [] and g._siege_pick(v, st, []) == built  # no room for a sabotage: as built
-
-
-def held_beast():
-    g, v, b = siege_night()
-    c = g.spawn(fang.CREATURE, V, v.x, v.y, owner=v.pid, sub="bear")
-    st = g.bn(v)
-    st["siege"] = c.siege = bid = next(x.bid for x in g.buildings.values() if x.kind == "wall" and x.bid in g.vrows)
-    g._siege_wait = lambda *a: (c.x + 6.0, c.y)
-    return g, v, b, c, st, bid
-
-
-def test_the_beast_waits_in_the_dark_by_its_wall_20_s_at_most():
-    g, v, b, c, st, bid = held_beast()
-    t0 = g.t
-    assert g.siege_creature(c, v) and c.target is None and st["held"][c.uid]["since"] is None  # on its way there
-    c.x += 6.0
-    g.siege_creature(c, v)
-    assert st["held"][c.uid]["since"] == t0
-    g.t = t0 + 20.0
-    g.siege_creature(c, v)
-    assert not st["held"][c.uid]["go"]
-    g.t += 0.1
-    g.siege_creature(c, v)
-    assert st["held"][c.uid]["go"]
-    g.t += 1.0
-    assert not g.beast_waits(c, v, st, bid)  # once a night
-
-
-def test_the_beast_goes_when_a_bot_stands_at_its_sabotage_entry_and_waits_only_with_room():
-    g, v, b, c, st, bid = held_beast()
-    assert g.beast_waits(c, v, st, bid)
-    vis = g.visit_of(v)
-    vis.update(kind="sabotage", stage="approach", stand=(v.x + 5.0, v.y), bid=b.bid)
-    assert g.beast_waits(c, v, st, bid)
-    vis["stand"] = (v.x + 0.5, v.y)
-    assert not g.beast_waits(c, v, st, bid) and st["held"][c.uid]["go"]
-    g, v, b, c, st, bid = held_beast()
-    g.sab_tonight()["done"] = 2
-    assert not g.beast_waits(c, v, st, bid) and st["held"] == {}
-
-
-def test_the_beasts_wall_leaves_out_towers_held_or_silent():
-    g, v, b = siege_night()
-    t = tower_at(g, g._sab_sides(g.vrows[b.bid][0])[0], 20.0)
-    assert len(g.siege_towers(v)) == 1
-    g.tower_quiet[t[0]] = g.day
-    assert g.siege_towers(v) == []
-    g.tower_quiet.clear()
-    decoy(g, t, 5.0)
-    assert g.siege_towers(v) == []
-
-
 def test_vampires_tower_notes_never_leave_the_server():
-    g, b, v, at, need = spot()
+    g, b, v, at = spot()
     t = build(g, "tower", look=False)
     a = repr((g.view_for(v.pid) if hasattr(g, "view_for") else None, g.static(v.pid)))
     shoots(g, v, t.cx, t.cy, t.bid)

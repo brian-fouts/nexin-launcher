@@ -587,8 +587,6 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             self.vampire_step(dt)
         spent = self.shade.spent
         self._sight()
-        if self.started and self.tick_no % 5 == 3:
-            self.towers_tick()  # RP item 6b
         if self._vgate_dirty:
             self._gates_known()  # RP-R15: once a tick at most
         if self.started:

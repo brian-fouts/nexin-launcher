@@ -901,7 +901,7 @@ def test_under_60_it_feeds_up_to_80_by_day_and_once_its_visits_are_over(skill):
         h.herd = 1
     live = {h.uid for h in herd}
     assert g._bot_may_take_animal(herd[0], 0.7, live, 0.8) and not g._bot_may_take_animal(herd[0], 0.7, live)
-    assert not g._bot_may_take_animal(herd[0], 0.7, {herd[0].uid}, 0.8)  # a herd's last one: only under 25%, as built
+    assert not g._bot_may_take_animal(herd[0], 0.7, {herd[0].uid}, 0.8)  # never a herd's last one
     g.bots.discard(v.pid)
     assert at(0.3) == 0.0  # a player's vampire: its own matter
 

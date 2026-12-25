@@ -6362,30 +6362,27 @@ Each ships alone; where a design needs a later one, it ships without that part a
     Sabotage state is appended to `Building.row` and follows the same resend limit.
     - **Built** (2026-12-25, branch work/fang-rp, not deployed; `fang_sabotage.py`, tests `test_fang_sabotage.py`). Message `{t: "sabotage", b}`;
       effects `sab` (kind and building id, to who sees it), `sabno` (`why`, to the player who asked), `sabseen` (`c` bar / brazier, `line`, to the humans).
-      - **Item 6b is built** (it replaced a "never within 30 m of a known tower" rule), with its fallback: a siege beast waits in the dark by its wall, up to 20 s, for a
-        bot at its sabotage entry (`beast_waits`). Both miss the targets against manned towers. Twelve 3v3 matches (seeds 11-16), nights 2 and 3, 24 coven nights:
+      - **Items 6b and 6c are built as they read now** (final; `tower_silent`, `towers_ok`, `light_clock`; the held towers, edge wait, early start, wall choice and waiting
+        beast are gone). Measured on 3v3 Normal and Hard:
 
-        | | Target | 6b | 6b + fallback |
-        |---|---|---|---|
-        | finished a night, bot village | >= 0.15 | 0 | 0 |
-        | tries that end on a hit | <= half | 0 of 6 | 0 of 3 |
-        | bot deaths, skips over 20 matches | <= 25, <= 18 | 19, 20 | 22, 16 |
-        | finished a night, towers empty, archers on the ground by the hearth | >= 0.5 | 0 | 0 |
-        | finished a night, those archers without bows | >= 0.5 | 0.58 (7 of 21 tries hit) | 0.54 (7 of 20 hit) |
+        | | Target | Measured |
+        |---|---|---|
+        | finished a night, archers without bows and empty towers (seeds 11-16, nights 2 and 3, 24 coven nights) | >= 0.4 | **0.17** (4); not tuned, as decided |
+        | those tries that end on a hit | <= half | 2 of 6 |
+        | finished a night, village as the bots build it | none, about 0 | 0 |
+        | bot deaths over the 20 matches (seeds 11-20) | <= 22 | **24** (before: 22) |
+        | skips over the 20 matches | <= 18 | 15 (before: 18) |
 
-        **Why:** a gate stands 15.8 m out, in the 18 m pool of the bot village's own brazier, so the dark is 11 to 14 m away (not 2.7 to 7 m): the towers must look elsewhere
-        for 4.1 to 4.8 s. From night 2 all three planned towers stand and all three reach the gate, in each of 42 waits at the edge (20 matches);
-        in 39 none of them was held, in 30 the coven had no bear or boar left alive. Posted archers who stay on the ground
-        block it as well: the hearth is within 25 m of every gate. 
-        **Decided (game-designer, 2026-12-25, final): bots sabotage only what nobody watches, "Numbers (RP)" item 6b as it reads now.** To do here before step 14: keep silent towers
-        and what arrows teach; remove held towers, the wait at the edge, the early start, the wall choice in `_siege_pick` and the fallback (`beast_waits`).
-        **Side effect, open:** three seeded 1v1 Normal sims that passed before now fail, because a herd is emptied on night 2 (siege pacing seeds 2 and 5, and the three-night
-        "no herd emptied by feeding" run, seed 2): a bot at about 25% blood eats the last deer of a herd. Without the fallback only seed 5 still fails, without bot sabotage none.
-        **Decided:** item 6c, no bot eats a herd's last animal; the sims' assertions stay.
+        **Why 0.17:** all three towers of a bot village reach its gate, so all three must be silent, and one stand in the light is within 28 m of two of them as a rule: of 372 looks the towers
+        blocked, 191 had two of the three silent, none had an arrow. A player's village with one or two towers by the gate is found out sooner.
+        **Deaths:** the two more come from item 6c alone (with the old exception back, all 20 matches are as before step 11: 22 and 18; with sabotage off instead: 26 and 15). Skips fell, so
+        by item 6c's guard the exception stays out. For the game-designer: is 24 all right?
+        **Herds:** siege pacing seeds 2 and 5 and the 1v1 three nights pass again, assertions unchanged.
+        **Cost:** the light clock is 0.001 ms a tick for 6 lit bots by 8 towers, and at most 0.06 ms on the two ticks of an exposure that look at the towers.
       - **Unit states for the art:** `REPAIRING` 5 and `TEARING` 6 in the unit row, to who sees the unit. The client live today knows neither and shows
         its `idle` clip for both, without the hammer sound: nothing breaks, but a repairer seems to stand still. So step 13's client (or two lines in
         `clipFor` and `workSound`) should go live before or with the server.
-      - **Differs or added:** (1) Among targets, one whose towers are held or silent comes first, then the shallowest.
+      - **Differs or added:** (1) At its entry a bot asks the towers once more, before it steps in.
         (2) A look weighs the 6 nearest targets, every side (0.4 to 0.5 ms of 1.0). (3) Humans who could see the brazier's light see it go out,
         from as far as the light was seen. (4) A bot whose coven has its aim full ends its night as built and doesn't sabotage.
       - **Two gate masks:** `nav.barred` is what is so (who can step through), `nav.vgate` what the vampires' side last saw (their paths, beasts included);

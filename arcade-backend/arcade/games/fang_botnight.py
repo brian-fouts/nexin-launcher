@@ -82,7 +82,7 @@ class BotNight:
         if st is None or st["day"] != self.day:
             st = u.bnight = {"day": self.day, "last": None, "feints": [], "next": -math.inf, "feint": None,
                              "pts": [], "rims": set(), "siege": None, "wait": None, "lights": set(), "walls": set(),
-                             "archers": set(), "wait_next": -math.inf, "den": None, "held": {}}
+                             "archers": set(), "wait_next": -math.inf, "den": None}
         return st
 
     # ------------------------------------------------------------------------------------------- contact
@@ -189,9 +189,7 @@ class BotNight:
 
     def _siege_pick(self, u, st, lights):
         """The wall or gate it knows with the fewest archers it remembers within SIEGE_ARCHER_R, a dark-faced one
-        first (its outer face's light from the pools it knows < T_DETECT), then (RP item 6b) the one where a beast
-        holds the most towers over the gate, then the nearest."""
-        from .fang_sabotage import HOLD_M
+        first (its outer face's light from the pools it knows < T_DETECT), then the nearest."""
         k = self.knowledge(u.pid)
         since = self.t - SIEGE_ARCHER_S * self._f()
         archers = [(uid, e) for uid, e in k.seen.items() if e.get("c") == BOW_CODE and e["t"] >= since]
@@ -200,7 +198,6 @@ class BotNight:
                     and uid not in k.seen]
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         st["lights"].update((lx, ly) for lx, ly, _r, _ in lights)
-        towers = self.siege_towers(u)
         best = None
         for bid in sorted(self.vknown):
             seg = self._known_segment(bid)
@@ -213,9 +210,7 @@ class BotNight:
             d = math.hypot(cx - vx, cy - vy) or 1.0
             fx, fy = cx + (cx - vx) / d, cy + (cy - vy) / d  # 1 m out from the wall's middle
             dark = self._known_light(lights, fx, fy) < self.T_DETECT
-            holds = 0 if dark else sum(1 for tx, ty, r in towers  # nobody shoots at what stands in the dark
-                                       if math.hypot(tx - fx, ty - fy) <= min(fang_village.TOWER_R, r - HOLD_M))
-            score = (not dark, len(near), -holds, math.hypot(cx - u.x, cy - u.y), bid)
+            score = (not dark, len(near), math.hypot(cx - u.x, cy - u.y), bid)
             if best is None or score < best[0]:
                 best = (score, bid)
         return best[1] if best else None
@@ -267,8 +262,6 @@ class BotNight:
                 c.target = None
             c.siege = None
             return False
-        if self.beast_waits(c, owner, st, bid):
-            return True
         if c.target is not None:
             return True
         if not self.engage(c, None, bid):
