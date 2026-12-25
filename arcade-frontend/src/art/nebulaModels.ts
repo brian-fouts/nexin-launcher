@@ -1,7 +1,8 @@
 // Nexin Nebula's models on screen (docs/art/nexin-nebula.md): the Scout and the station, built by tools/nebula from our
 // own meshes. World px, x right, y down the map; three.js y is height above the map. Positions given to `place` are
 // relative to the camera (the shortest way round the map), so numbers stay small everywhere.
-import { AmbientLight, Color, DirectionalLight, Group, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, type BufferGeometry, type Texture, type WebGLRenderer } from "three";
+import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, InstancedMesh, Matrix4, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, type Texture, type WebGLRenderer } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadSheet, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps, PIECES } from "./nebulaMaterial";
 import type { NebulaFx } from "./nebulaFx";
@@ -22,21 +23,34 @@ export function viewSize(w: number, h: number) {
 
 export interface Mount { x: number; y: number; z: number; a: number }
 interface Glb { geo: Record<string, BufferGeometry>; at: Record<string, [number, number, number]>; mounts: Record<string, Mount> }
+/** The files hold 16-bit positions and mostly no UVs (tools/nebula/slim.py): a texture is a top view, so u and v follow from x and z. */
+function unpack(g: BufferGeometry, scale: number): BufferGeometry {
+  const p = g.attributes.position, own = g.attributes.uv, uv = g.userData.uv as number[];
+  const at = new Float32Array(p.count * 3), to = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) * scale, z = p.getZ(i) * scale; at.set([x, p.getY(i) * scale, z], i * 3);
+    to.set(own ? [own.getX(i), own.getY(i)] : [uv[0] * x + uv[1] * z + uv[2], uv[3] * x + uv[4] * z + uv[5]], i * 2);
+  }
+  const out = new BufferGeometry(); out.setIndex(g.index); out.setAttribute("position", new BufferAttribute(at, 3)); out.setAttribute("uv", new BufferAttribute(to, 2)); return out;
+}
 async function loadGlb(url: string): Promise<Glb> {
   const g = await new GLTFLoader().loadAsync(url), out: Glb = { geo: {}, at: {}, mounts: {} };
   for (const o of g.scene.children) {
     const mesh = o as Mesh;
-    if (mesh.isMesh) { out.geo[o.name] = mesh.geometry; out.at[o.name] = [o.position.x, o.position.y, o.position.z]; }
+    if (mesh.isMesh) { out.geo[o.name] = unpack(mesh.geometry, o.scale.x); out.at[o.name] = [o.position.x, o.position.y, o.position.z]; }
     else out.mounts[o.name] = { x: o.position.x, y: o.position.z, z: o.position.y, a: -2 * Math.atan2(o.quaternion.y, o.quaternion.w) };
   }
   return out;
 }
 
-export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps }
+/** What a ship carries: the step of each part (0 = none .. 3), and which gun. */
+export interface Loadout { engine: number; shield: number; bot: number; gun: "base" | "needle" }
+export const BARE: Loadout = { engine: 0, shield: 0, bot: 0, gun: "base" };
+export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; loadout: Glb; loadoutMaps: SheetMaps; kits: Map<string, BufferGeometry>; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps }
 export async function loadModels(): Promise<NebulaModels> {
-  const [scout, scoutMaps, station, deckMaps, partMaps, dock, dockMaps] = await Promise.all([loadGlb("/models/nebula/scout.glb"), loadSheet("scout", true),
+  const [scout, scoutMaps, loadout, loadoutMaps, station, deckMaps, partMaps, dock, dockMaps] = await Promise.all([loadGlb("/models/nebula/scout.glb"), loadSheet("scout", true), loadGlb("/models/nebula/loadout.glb"), loadSheet("loadout", true),
     loadGlb("/models/nebula/station.glb"), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb("/models/nebula/dock.glb"), loadSheet("dock", true)]);
-  return { scout, scoutMaps, station, deckMaps, partMaps, dock, dockMaps };
+  return { scout, scoutMaps, loadout, loadoutMaps, kits: new Map(), station, deckMaps, partMaps, dock, dockMaps };
 }
 
 /** One cold key light fixed at the upper left of the screen, a violet-blue fill, a thin cool rim from the lower right. */
@@ -59,37 +73,82 @@ export function lightScene(scene: Scene, renderer: WebGLRenderer) {
 export function topCamera() { const c = new OrthographicCamera(-1, 1, 1, -1, 1, 400); c.position.set(0, 200, 0); c.up.set(0, 0, -1); c.lookAt(0, 0, 0); return c; }
 
 const SHIP_Y = 48; // height ships fly at, above everything on the station
+/** Everything bolted on, as one mesh, so a full build costs the same draw call as the bare guns. */
+function kit(m: NebulaModels, l: Loadout): BufferGeometry {
+  const names = [l.gun === "needle" ? "needles" : "guns", l.engine && `engine_${l.engine}`, l.shield && `shield_${l.shield}`, l.bot === 3 && "cradle"].filter(Boolean) as string[], key = names.join();
+  let g = m.kits.get(key); if (!g) m.kits.set(key, g = mergeGeometries(names.map((n) => m.loadout.geo[n]))!);
+  return g;
+}
+/** Length, width and heat of the main plume at each engine step. */
+const PLUME = [[24, 9, 1], [31, 11, 1], [38, 13, 1.04], [48, 15, 1.12]] as const;
+/** Where the repair bot welds, on the ship (x forward, y right): the plates that get hit. Then home, onto its clamp. */
+const WELDS = [[-1.5, 4.6], [6.4, -2.2], [-9.5, -5.6], [2.5, 3.8]] as const, HOME = [-10, 0] as const, WELD_S = 1.6, CRAWL = 11;
 export class ScoutModel {
   readonly group = new Group();
-  readonly mat: NebulaMaterial;
-  private hull: Mesh; private hurt: Mesh; private guns: Mesh;
+  readonly mat: NebulaMaterial; private kitMat: NebulaMaterial;
+  private hull: Mesh; private hurt: Mesh; private kit: Mesh; private bot: Mesh; private load: Loadout = { ...BARE };
   private x = 0; private y = 0; private a = 0;
   constructor(private m: NebulaModels, readonly team: number) {
-    this.mat = nebulaMaterial(m.scoutMaps); setTeam(this.mat, team);
-    [this.hull, this.hurt, this.guns] = ["hull", "hull_hurt", "guns"].map((n) => new Mesh(m.scout.geo[n], this.mat));
-    this.hurt.visible = false; this.group.add(this.hull, this.hurt, this.guns);
+    this.mat = nebulaMaterial(m.scoutMaps); setTeam(this.mat, team); this.kitMat = nebulaMaterial(m.loadoutMaps);
+    Object.assign(this.kitMat.u, this.mat.u, { uPane: { value: new Color(0.30, 0.70, 1.0) }, uPower: { value: 1.1 }, uHurt: { value: 0 } }); // its plates scorch with the hull's, but it is never torn open
+    [this.hull, this.hurt] = ["hull", "hull_hurt"].map((n) => new Mesh(m.scout.geo[n], this.mat));
+    this.kit = new Mesh(kit(m, BARE), this.kitMat); this.bot = new Mesh(m.loadout.geo.bot_1, this.kitMat);
+    this.hurt.visible = this.bot.visible = false; this.group.add(this.hull, this.hurt, this.kit, this.bot);
+  }
+  /** Bolts on what the ship carries now (cheap when nothing changed). */
+  fit(l: Loadout) {
+    const o = this.load; if (o.engine === l.engine && o.shield === l.shield && o.bot === l.bot && o.gun === l.gun) return;
+    this.load = { ...l }; this.kit.geometry = kit(this.m, l); if (l.bot) this.bot.geometry = this.m.loadout.geo[`bot_${l.bot}`]; if (l.bot !== o.bot) { [this.bx, this.by] = HOME; this.ba = 0; }
   }
   /** `order` 0.. = drawing order among stacked ships (your own last). */
   place(x: number, y: number, a: number, order = 0) { this.x = x; this.y = y; this.a = a; this.group.position.set(x, SHIP_Y + order * 0.01, y); this.group.rotation.y = -a; }
-  look(o: { hurt?: boolean; flash?: number; shield?: number; t?: number }) {
-    this.hurt.visible = !!o.hurt; this.hull.visible = !o.hurt;
-    this.mat.u.uFlash.value = o.flash ?? 0; this.mat.u.uShield.value = o.shield ?? 0; this.mat.u.uTime.value = o.t ?? 0;
+  /** `hurt`: 1 below two thirds of its hull, 2 below one third. `struck`: a shot the shield stopped, `k` 0..1 through its
+   *  0.25 s, from the map direction `a`. */
+  look(o: { hurt?: number; flash?: number; shield?: number; t?: number; struck?: { a: number; k: number } | null }) {
+    const h = o.hurt ?? 0, u = this.mat.u; this.hurt.visible = h >= 2; this.hull.visible = h < 2; u.uHurt.value = h === 1 ? 1 : 0; this.kitMat.u.uHurt.value = h * 0.5;
+    u.uFlash.value = o.flash ?? 0; u.uShield.value = o.shield ?? 0; u.uTime.value = o.t ?? 0; this.bot.visible = this.load.bot > 0;
+    const s = o.struck; if (s && s.k < 1) { const a = s.a - this.a; u.uPatch.value.set(Math.cos(a) * 12, Math.sin(a) * 7.5, 1 - s.k, 0); } else u.uPatch.value.z = 0;
+  }
+  private bx = HOME[0] as number; private by = HOME[1] as number; private ba = 0; private stay = 0; private spot = 0; private last = 0;
+  /** The repair bot: while `on` it crawls from one damaged plate to the next and welds; otherwise it walks home and clamps on. */
+  mend(fx: NebulaFx, on: boolean, t: number) {
+    const dt = Math.min(0.1, Math.max(0, t - this.last)), n = this.load.bot; this.last = t; if (!n) return;
+    const [gx, gy] = on ? WELDS[this.spot % WELDS.length] : HOME, dx = gx - this.bx, dy = gy - this.by, d = Math.hypot(dx, dy), walk = d > 0.05; let to = this.ba, sway = 0, lift = 0;
+    if (walk) {
+      const go = Math.min(d, CRAWL * dt); this.bx += dx / d * go; this.by += dy / d * go; to = Math.atan2(dy, dx); this.stay = 0;
+      sway = 0.16 * Math.sin(t * 26); lift = 0.25 * Math.abs(Math.sin(t * 26)); if (!on && d < 3) to = 0;
+    } else if (on) { this.stay += dt; sway = 0.05 * Math.sin(t * 17) + 0.03 * Math.sin(t * 41); if (this.stay > WELD_S) { this.spot++; this.stay = 0; } } else to = 0;
+    this.ba += Math.atan2(Math.sin(to - this.ba), Math.cos(to - this.ba)) * Math.min(1, dt * 12);
+    // it climbs over the spine and the collar, and stands lower out on the plates
+    const z = 4.6 + 1.6 * Math.max(0, 1 - Math.abs(this.by) / 4), b = this.ba + sway, near = HOME[0] - this.bx; this.bot.position.set(this.bx, z + lift + (n === 3 && Math.abs(near) < 1 ? 0.5 : 0), this.by); this.bot.rotation.y = -b;
+    if (!on || walk || this.stay < 0.15) return;
+    const r = 3.4 + 0.7 * n, hx = this.bx + Math.cos(b + 0.3) * r, hy = this.by + Math.sin(b + 0.3) * r, c = Math.cos(this.a), s = Math.sin(this.a); fx.weld(this.x + hx * c - hy * s, this.y + hx * s + hy * c, t, this.team);
   }
   /** A mounting point on the map (relative to the camera). */
   point(name: string, out: { x: number; y: number; a: number }) {
-    const p = this.m.scout.mounts[name], c = Math.cos(this.a), s = Math.sin(this.a);
+    const p = this.m.scout.mounts[name] ?? this.m.loadout.mounts[name], c = Math.cos(this.a), s = Math.sin(this.a);
     out.x = this.x + p.x * c - p.y * s; out.y = this.y + p.x * s + p.y * c; out.a = this.a + p.a; return out;
+  }
+  /** The muzzle that fires shot number `n`: two barrels in turn, or the needle gun's four. */
+  muzzle(n: number, out: { x: number; y: number; a: number }) { return this.point(this.load.gun === "needle" ? NEEDLES[n & 3] : n & 1 ? "muzzle_l" : "muzzle_r", out); }
+  /** The engine catching as the ship leaves its dock, `k` 0..1: a long white-hot burst with a glow on the floor behind it. */
+  flare(fx: NebulaFx, k: number, t: number) {
+    if (k < 0 || k >= 1) return;
+    const e = this.load.engine, q = this.point(e ? `plume_${e}` : "jet_main", this.tmp), f = 1 - k, l = PLUME[e][0];
+    fx.jet(q.x, q.y, q.a, l * (1.4 + 2.2 * f), PLUME[e][1] * (1.3 + 1.1 * f), Math.min(1, f * 2), t, 1.25); fx.backwash(q.x + Math.cos(q.a) * 16, q.y + Math.sin(q.a) * 16, q.a, 92, k);
   }
   private tmp = { x: 0, y: 0, a: 0 };
   /** Exhaust from the nozzles on the side opposite the push (px, py: the way you thrust, length 0..1). */
-  thrust(fx: NebulaFx, px: number, py: number, t: number, plume = 1) {
+  thrust(fx: NebulaFx, px: number, py: number, t: number) {
     if (px * px + py * py < 0.01) return;
+    const e = this.load.engine, [len, wide, heat] = PLUME[e];
     for (const n of JETS) {
-      const q = this.point(n, this.tmp), p = Math.max(0, -(Math.cos(q.a) * px + Math.sin(q.a) * py) - 0.25) / 0.75;
-      const main = n === "jet_main"; fx.jet(q.x, q.y, q.a, (main ? 24 : 12) * plume, main ? 9 : 4.6, Math.min(1, p * 1.25), t);
+      const main = n === "jet_main", q = this.point(main && e ? `plume_${e}` : n, this.tmp), p = Math.max(0, -(Math.cos(q.a) * px + Math.sin(q.a) * py) - 0.25) / 0.75;
+      fx.jet(q.x, q.y, q.a, main ? len : 12, main ? wide : 4.6, Math.min(1, p * 1.25), t, main ? heat : 1);
     }
   }
 }
+const NEEDLES = ["muzzle_n0", "muzzle_n1", "muzzle_n2", "muzzle_n3"] as const;
 /** A Scout breaking up: its own six pieces keep its momentum, spread, turn over, burn and are gone in WRECK_S. */
 export class WreckModel {
   readonly group = new Group();
@@ -118,11 +177,13 @@ export class WreckModel {
 }
 const JETS = ["jet_main", "jet_left", "jet_right", "jet_nose_l", "jet_nose_r"];
 
-export type ArmState = "whole" | "hurt" | "gone" | "none";
+/** `worn`: below two thirds of its health; `hurt`: below one third. */
+export type ArmState = "whole" | "worn" | "hurt" | "gone" | "none";
+export const armUp = (a: ArmState) => a === "whole" || a === "worn" || a === "hurt";
 export interface StationLook {
   team: number;                 // the holder, -1 = nobody
   arms: readonly ArmState[];    // four, on the diagonals from the lower right, clockwise on screen
-  orb: "whole" | "hurt" | "none";
+  orb: "whole" | "worn" | "hurt" | "none";
   open: number;                 // petals 0 closed .. 1 open
   burnt: number;                // 0 clean .. 1 burnt out
   aim: readonly number[];       // where each arm's guns point (map angle)
@@ -131,6 +192,7 @@ export interface StationLook {
   rise?: number;                // how far a new holder's orb has come up out of the hollow, 0..1 (1 when left out)
   scar?: number;                // how much of the charring shows, 0..1 (1 when left out)
   flash?: number;
+  sweep?: number;               // how far a new holder's light has run out from the well, px (everywhere when left out)
 }
 
 /** The orb: a dark glass ball with slow light turning deep inside it, in the holder's colour. */
@@ -150,16 +212,20 @@ function orbMaterial() {
         vec3 d = normalize(p); float up = d.y, rim = 1.0 - up;
         float t = uTime * 0.10; vec3 q = vec3(d.x * cos(t) - d.z * sin(t), d.y, d.x * sin(t) + d.z * cos(t));
         float w = fb(q * 2.2 + vec3(0.0, uTime * 0.05, 0.0)); float v = fb(q * 3.4 + w * 2.4 + vec3(uTime * 0.04));
-        float vein = smoothstep(0.50, 0.72, v), deep = smoothstep(0.28, 0.75, w);
-        vec3 c = uTeam * (0.05 + 0.26 * deep * up + 0.36 * vein * (0.35 + 0.65 * up));
-        c = mix(c, vec3(0.75, 0.85, 1.0) * dot(uTeam, vec3(0.4)), vein * vein * 0.25);
+        float vein = pow(1.0 - abs(2.0 * v - 1.0), 9.0) * smoothstep(0.25, 0.65, w), deep = smoothstep(0.28, 0.75, w); // thin threads of light, never patches: patches look like land
+        vec3 c = uTeam * (0.05 + 0.17 * deep * up + 0.34 * vein * (0.35 + 0.65 * up));
+        { // the inner ring: a toothed wheel of light deep in the ball, tilting slowly as it turns
+          vec3 ax = normalize(vec3(0.24 * sin(uTime * 0.23), 1.0, 0.24 * cos(uTime * 0.31))); float hgt = dot(d, ax), r = length(d - ax * hgt), an = atan(d.z, d.x) + uTime * 0.35;
+          float tooth = smoothstep(0.10, 0.16, abs(fract(an * 2.8648) - 0.5)); c += uTeam * (0.42 * smoothstep(0.045, 0.02, abs(r - 0.60)) * tooth + 0.22 * smoothstep(0.022, 0.008, abs(r - 0.69)));
+          c *= 1.0 - 0.45 * smoothstep(0.05, 0.03, abs(r - 0.645)); }
         c += uTeam * 0.20 * pow(rim, 2.2);                                             // light caught in the glass edge
         c *= smoothstep(0.0, 0.30, up) * 0.75 + 0.25;
         vec3 l = normalize(vec3(-1.0, 1.55, -0.95)); float sp = max(0.0, dot(d, normalize(l + vec3(0.0, 1.0, 0.0))));
         c += vec3(0.9, 0.95, 1.0) * (0.55 * pow(sp, 260.0) + 0.10 * pow(sp, 18.0));     // the key light on the glass
         if (uCrack > 0.0) {
           vec2 k = cell(d.xz * 3.1 + n(vec3(d.xz * 6.0, 2.0)) * 0.35); float e = k.y - k.x;
-          float r = length(d.xz - vec2(0.25, -0.15)); float on = uCrack * smoothstep(1.05, 0.25, r);
+          float r = length(d.xz - vec2(0.25, -0.15)); float on = min(1.0, uCrack * 2.5) * smoothstep(mix(0.42, 1.05, uCrack), mix(0.20, 0.25, uCrack), r); // a few at first, then a web
+          if (uCrack > 0.8) c *= 0.55 + 0.45 * step(0.3, h(vec3(floor(uTime * 12.0), 1.0, 3.0))) ; // and its light stutters
           c = mix(c, c * 0.35, on * 0.6 * smoothstep(0.35, 0.0, e));
           c += mix(uTeam, vec3(1.0), 0.65) * on * smoothstep(0.07, 0.0, e) * (0.8 + 0.2 * sin(uTime * 9.0 + r * 9.0));
         }
@@ -169,9 +235,11 @@ function orbMaterial() {
       }` });
 }
 
+/** Where a worn arm is torn open first (x out from its root, z across; tools/nebula/station.py ARM_HIT), and how wide. */
+const HOLE = [21, 14, 16] as const;
 export class StationModel {
   readonly group = new Group();
-  private deckMat: NebulaMaterial; private parts: NebulaMaterial; private armMats: NebulaMaterial[] = [];
+  private deckMat: NebulaMaterial; private parts: NebulaMaterial; private armMats: NebulaMaterial[] = []; private holeMats: NebulaMaterial[] = [];
   private arms: { root: Group; whole: Mesh; hurt: Mesh; stump: Mesh; pod: Group; gun: Mesh; gunHurt: Mesh }[] = [];
   private petals: { pivot: Group; out: Mesh; inn: Mesh }[] = [];
   private orb: Mesh<SphereGeometry, ShaderMaterial>;
@@ -183,7 +251,8 @@ export class StationModel {
     for (const a of ARM_ANGLES) {
       const mat = nebulaMaterial(m.partMaps); this.armMats.push(mat);
       const root = new Group(), slide = new Group(), pod = new Group(); root.rotation.y = -a;
-      const [whole, hurt] = ["arm", "arm_hurt"].map((n) => new Mesh(g[n], mat)), stump = new Mesh(g.stump, this.parts);
+      const hole = nebulaMaterial(m.partMaps); this.holeMats.push(hole); // the torn arm, seen through the first hole in the whole one
+      const [whole, hurt] = ["arm", "arm_hurt"].map((n) => new Mesh(g[n], n === "arm" ? mat : hole)), stump = new Mesh(g.stump, this.parts);
       const [gun, gunHurt] = ["gun", "gun_hurt"].map((n) => new Mesh(g[n], this.parts));
       pod.position.set(STATION.gunAt - STATION.deckR, 0, 0); pod.add(gun, gunHurt); slide.add(whole, hurt, pod); slide.name = "slide";
       root.position.set(Math.cos(a) * STATION.deckR, 0, Math.sin(a) * STATION.deckR); root.add(slide, stump);
@@ -228,7 +297,7 @@ export class StationModel {
   static covers(dx: number, dy: number, arms: readonly ArmState[]) {
     if (dx * dx + dy * dy < STATION.deckR ** 2) return true;
     for (let i = 0; i < 4; i++) {
-      if (arms[i] !== "whole" && arms[i] !== "hurt") continue;
+      if (!armUp(arms[i])) continue;
       const c = Math.cos(ARM_ANGLES[i]), s = Math.sin(ARM_ANGLES[i]), u = Math.min(STATION.gunAt, Math.max(STATION.deckR, dx * c + dy * s));
       if ((dx - c * u) ** 2 + (dy - s * u) ** 2 < (STATION.armW / 2) ** 2) return true;
     }
@@ -236,15 +305,18 @@ export class StationModel {
   }
   look(s: StationLook, t: number) {
     const held = s.team >= 0 && (s.burnt < 0.5 || s.scar !== undefined), on = s.power ?? 1, lamp = held ? 0.9 * on : s.burnt > 0 ? 0 : 0.10, power = held ? on : 0;
-    for (const m of [this.deckMat, this.parts, ...this.armMats]) {
-      setTeam(m, s.team); m.u.uLamp.value = lamp; m.u.uPower.value = power; m.u.uTime.value = t; m.u.uFlash.value = s.flash ?? 0;
+    const weak = s.orb === "hurt" ? 1 : s.orb === "worn" ? 0.35 : 0;
+    for (const m of [this.deckMat, this.parts, ...this.armMats, ...this.holeMats]) {
+      setTeam(m, s.team); m.u.uLamp.value = lamp; m.u.uPower.value = power; m.u.uTime.value = t; m.u.uFlash.value = s.flash ?? 0; m.u.uWeak.value = weak;
     }
-    this.deckMat.u.uBurn.value = s.burnt; this.deckMat.u.uScar.value = s.scar ?? 1;
+    this.deckMat.u.uBurn.value = s.burnt; this.deckMat.u.uScar.value = s.scar ?? 1; this.deckMat.u.uSweep.value = s.sweep ?? 1e4; this.deckMat.u.uCrack.value = s.orb === "hurt" && s.open > 0.5 ? s.rise ?? 1 : 0;
     this.arms.forEach((a, i) => {
-      const st = s.arms[i], on = st === "whole" || st === "hurt", out = s.out?.[i] ?? 1, back = (1 - out) * 82;
+      const st = s.arms[i], on = armUp(st), out = s.out?.[i] ?? 1, back = (1 - out) * 82;
       a.root.visible = on && out > 0.01; a.root.position.x = -back; this.armMats[i].u.uClip.value = back > 0 ? back - 12 : -1e4;
-      a.whole.visible = st === "whole"; a.hurt.visible = st === "hurt"; a.stump.visible = st === "gone";
-      a.pod.visible = back < 40; a.gun.visible = st === "whole"; a.gunHurt.visible = st === "hurt";
+      a.whole.visible = st === "whole" || st === "worn"; this.armMats[i].u.uHurt.value = st === "worn" ? 1 : 0; a.hurt.visible = st === "hurt" || st === "worn"; a.root.rotation.y = st === "hurt" ? (i % 2 ? 0.055 : -0.055) : 0; // bent on its root
+      const w = st === "worn"; this.armMats[i].u.uHole.value.set(HOLE[0], HOLE[1], HOLE[2], w ? 1 : 0); this.holeMats[i].u.uHole.value.set(HOLE[0], HOLE[1], HOLE[2], w ? -1 : 0); this.holeMats[i].u.uClip.value = this.armMats[i].u.uClip.value;
+      a.stump.visible = st === "gone";
+      a.pod.visible = back < 40; a.gun.visible = st === "whole" || st === "worn"; a.gunHurt.visible = st === "hurt";
       a.pod.rotation.y = -((s.aim[i] ?? ARM_ANGLES[i]) - ARM_ANGLES[i]);
     });
     for (const p of this.petals) {
@@ -253,12 +325,35 @@ export class StationModel {
     }
     const u = this.orb.material.uniforms;
     const up = Math.max(0.05, s.rise ?? 1); this.orb.scale.set(up, 0.34 * up, up);
-    this.orb.visible = s.orb !== "none" && s.open > 0; u.uTeam.value.set(teamColor(s.team)); u.uTime.value = t; u.uCrack.value = s.orb === "hurt" ? 1 : 0; u.uFlash.value = s.flash ?? 0;
+    this.orb.visible = s.orb !== "none" && s.open > 0; u.uTeam.value.set(teamColor(s.team)); u.uTime.value = t; u.uCrack.value = s.orb === "hurt" ? 1 : s.orb === "worn" ? 0.4 : 0; u.uFlash.value = s.flash ?? 0;
   }
 }
 
 /** Home dock sizes (tools/nebula/dock.py builds to them): the cradle, and the protected ring its eight pylons stand on. */
 export const DOCK = { r: 90, ring: 250 } as const;
+/** The clamps in every dock's floor: two jaws hold what stands there by its sides, slide off when it launches and close on the
+ *  next. One draw call for all docks. */
+export class ClampModel {
+  readonly mesh: InstancedMesh; private docks: { k: number; a: number; open: number }[]; private m = new Matrix4(); private last = 0;
+  constructor(m: NebulaModels, many: number) {
+    const mat = nebulaMaterial(m.loadoutMaps); this.mesh = new InstancedMesh(m.loadout.geo.jaw, mat, many * 2); this.mesh.frustumCulled = false;
+    this.docks = Array.from({ length: many }, () => ({ k: 0, a: 0, open: -1e9 }));
+  }
+  /** Someone launched from dock `i`: the jaws let go. */
+  release(i: number, t: number) { this.docks[i].open = t; }
+  /** Dock `i` at (x, y) from the camera; `a` = the nose of the ship standing in it, null = nobody. */
+  place(i: number, x: number, y: number, a: number | null, t: number) {
+    const d = this.docks[i], shut = a !== null && t - d.open > 0.7, dt = Math.min(0.1, Math.max(0, t - this.last)); if (a !== null && (d.k <= 0 || shut)) d.a = a;
+    d.k = Math.min(1, Math.max(0, d.k + (shut ? dt / 0.4 : -dt / 0.25))); const e = d.k * d.k * (3 - 2 * d.k), off = 31 - 12.5 * e, c = Math.cos(d.a), s = Math.sin(d.a);
+    for (const side of [0, 1]) { // each jaw points at the ship from its side: down into the floor when open
+      const f = side ? 1 : -1, nx = -s * f, ny = c * f; // out from the ship
+      this.m.set(-nx, 0, ny, x + nx * off - c * 2, 0, 1, 0, 4 + 5 * e, -ny, 0, -nx, y + ny * off - s * 2, 0, 0, 0, 1); this.mesh.setMatrixAt(i * 2 + side, this.m);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  /** After every dock has been placed. */
+  done(t: number) { this.last = t; }
+}
 /** A team's home dock: the cradle with the emblem plate and the eight shield pylons. One draw call. */
 export class DockModel {
   readonly group = new Group();

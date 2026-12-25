@@ -62,7 +62,7 @@ def test_guns_match_the_doc(gun):
 def test_the_other_numbers():
     assert D.CLASSES["scout"]["guns"] == ("light", "needle") and [c["guns"][1] for c in D.CLASSES.values()] == \
         ["needle", "focus", "rail", "charged", "remote", "shock"]
-    assert (D.WEAPONS["needle"]["streak"], D.WEAPONS["needle"]["streak_max"]) == (0.2, 2.6)
+    assert (D.WEAPONS["needle"]["streak"], D.WEAPONS["needle"]["streak_max"]) == (0.2, 3.4)
     assert (D.WEAPONS["focus"]["heat"], D.WEAPONS["focus"]["heat_max"]) == (0.25, 2.0)
     assert (D.WEAPONS["remote"]["top"], D.WEAPONS["remote"]["accel"]) == (1000, 700)
     assert D.WEAPONS["shock"]["shove"] == (320, 100) and D.WEAPONS["siege"]["station"] == D.WEAPONS["shock"]["station"] == 1.25
@@ -228,10 +228,16 @@ def test_docks(teams):
 def test_the_browser_has_the_same_numbers():
     if not RULES.parent.is_dir():
         pytest.skip("arcade-frontend not in this checkout (container run)")
-    want = json.loads(json.dumps(D.front()))
-    if os.environ.get("NEBULA_WRITE_FIXTURES"):
-        RULES.write_text(json.dumps(want, indent=1) + "\n")
-    assert json.loads(RULES.read_text()) == want
+    for path, switches in ((RULES, OFF), (RULES.with_name("nebulaGarageRules.json"), None)):
+        want = json.loads(json.dumps(D.front(switches)))  # the first: a match begun on release 1; the second: what is live
+        if os.environ.get("NEBULA_WRITE_FIXTURES"):
+            path.write_text(json.dumps(want, indent=1) + "\n")
+        assert json.loads(path.read_text()) == want
+
+
+def test_this_release_is_the_garage_without_the_other_hulls():
+    assert D.SWITCHES == {"garage": True, "hulls": False}
+    assert list(D.front()["classes"]) == ["scout"] and set(D.front()["weapons"]) == {"light", "needle"}
 
 
 def test_a_release_names_only_what_it_contains():

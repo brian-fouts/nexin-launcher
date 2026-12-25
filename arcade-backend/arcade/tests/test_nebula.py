@@ -244,15 +244,15 @@ def test_the_needle_gun_hurts_more_with_every_hit_until_a_miss():
     for _ in range(60):
         g.step(DT)
         if b.hull < was:
-            took.append(round((was - b.hull) / 7, 3))
+            took.append(round((was - b.hull) / 6, 3))
             was = b.hull
-    assert took[:10] == [1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.6]  # no armor counted
+    assert took[:14] == [1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.4]  # no armor counted
     a.aim = 1.0
     run(g, 1.0)  # these miss
     a.aim, was = 0.0, b.hull
     while b.hull == was:
         g.step(DT)
-    assert was - b.hull == pytest.approx(7)
+    assert was - b.hull == pytest.approx(6)
 
 
 def test_the_needle_streak_starts_again_on_another_ship():
@@ -262,7 +262,7 @@ def test_the_needle_streak_starts_again_on_another_ship():
     c = put(g, team(g, 1)[1], a.x, a.y + 100)
     a.aim = math.pi / 2
     shoot(g, a, 0, 0.5)
-    assert c.hull_max - c.hull == pytest.approx(7) and a.run == (c.i, c.life, 1)
+    assert c.hull_max - c.hull == pytest.approx(6) and a.run == (c.i, c.life, 1)
 
 
 def test_the_focusing_beam_heats_on_one_ship_and_cools_off_it():
@@ -537,6 +537,18 @@ def test_buying_checks_everything_on_the_server():
     assert g.buy(s, "needle") and s.gun == "needle" and not g.buy(s, "needle")
     assert g.buy(s, "frigate") and s.cls == "frigate" and s.gun == "missile" and g.buy(s, "remote") and s.gun == "remote"
     assert s.top == pytest.approx(235 * 1.3)  # parts move with you
+
+
+def test_only_the_buyer_hears_of_it_and_a_bots_purchase_is_no_news():
+    g = game(begin=False)
+    g.add_player("p1", "Ann")
+    g.begin()
+    s, bot = g.ship_of("p1"), next(s for s in g.ships if s.pid is None)
+    s.gold = bot.gold = 1000
+    g.fx.clear()
+    assert g.buy(bot, "engine1") and not g.fx
+    g.command("p1", {"act": "buy", "item": "engine1"})
+    assert g.fx == [{"k": "bought", "to": "p1", "item": "engine1"}]
 
 
 def test_a_hundred_buys_in_one_tick_cannot_overspend():

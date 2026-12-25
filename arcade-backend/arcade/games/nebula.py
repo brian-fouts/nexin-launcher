@@ -126,11 +126,13 @@ class Ship:
         """A browser connected: its numbers start again."""
         self.seq, self.at, self.press = -1, 0, 0
         self.last_input: tuple | None = None
+        self.loose = False  # its thrust keys have been up since the ship docked: only then does thrust launch it
         self.msg_at = self.active_at = t
 
     # -------------------------------------------------------------------- one life
     def place_at(self, x: float, y: float) -> None:
         self.life += 1
+        self.loose = self.last_input is not None and not (self.last_input[0] or self.last_input[1])
         self.state, self.x, self.y, self.vx, self.vy = DOCKED, x, y, 0.0, 0.0
         self.px, self.py, self.dx, self.dy = x, y, 0.0, 0.0
         self.hull, self.shield = self.hull_max, self.shield_max
@@ -185,6 +187,8 @@ class Game(BaseGame):
         self._shot_id = self._who = 0
         self._near: list | None = None  # who has whom on screen this tick (T5)
         self._board: list = []
+        self._bounties: list = []
+        self._bounties_at = -1  # the whole second they were read at
         self._board_ver = 0
         for s in self.ships:
             s.fresh(self._new_who(), self._start_gold())
@@ -347,6 +351,13 @@ class Game(BaseGame):
         now = (mx, my, aim, dist, fire, s.press)
         touched = bool(mx or my or fire or clicked) or (s.last_input is not None and now != s.last_input)
         s.last_input = now
+        # a key that was down when the ship docked doesn't launch it: it must come up first. `life`: the ship on the page's
+        # screen, so a key pressed for the last one, its message still on the way, is no fresh press either. (A page of
+        # release 1 doesn't say; the other half holds for it too.)
+        if not (mx or my):
+            s.loose = True
+        elif "life" in msg and msg["life"] != s.life:
+            s.loose = False
         if touched:
             s.active_at = self.t
             if s.bot:
@@ -401,8 +412,14 @@ class Game(BaseGame):
             had = s.shield_max
             s.refit()
             s.shield += s.shield_max - had
-        self.emit("bought", to=s.pid, item=item)
+        if s.here and not s.bot:
+            self.emit("bought", to=s.pid, item=item)
         return True
+
+    def bot_may_spend(self, s: Ship) -> bool:
+        """A bot buys for its own ship. A person's gold waits for them while they are here (idle, or still loading), and for
+        a while after they left: they get their ship and gold back as they were."""
+        return s.pid is None or not s.here and self.t - s.left_at >= D.BOT_SPENDS_AFTER
 
     def swap(self, s: Ship, cls) -> bool:
         if not isinstance(cls, str) or cls not in s.owned or cls == s.cls or not self.can_shop(s) or \
@@ -489,7 +506,7 @@ class Game(BaseGame):
                 self._dock(s)
             return
         if s.state == DOCKED:
-            if s.mx == 0 and s.my == 0:
+            if s.mx == 0 and s.my == 0 or not (s.bot or s.loose):
                 self._mend(s, dt)
                 return
             s.state = FLYING  # the first thrust launches you, at full speed where you aim
@@ -514,6 +531,9 @@ class Game(BaseGame):
             s.hull = min(s.hull_max, s.hull + rate * s.hull_max * dt)
         if s.shield < s.shield_max and self.t - s.hit_at >= D.SHIELD_WAIT:
             s.shield = min(s.shield_max, s.shield + s.shield_max * dt / D.SHIELD_FILL)
+
+    def mending(self, s: Ship) -> bool:
+        return s.state == FLYING and s.parts["repair"] > 0 and s.hull < s.hull_max and self.t - s.hit_at >= D.REPAIR_WAIT
 
     def protected(self, s: Ship) -> bool:
         return self.t < s.protected_until
@@ -688,12 +708,13 @@ class Game(BaseGame):
                 self._land(b, x, y, None, True)
                 return False
             b.done.add(k)
+            shield = s.shield > 0 and not self.protected(s)
             if not self.protected(s):
                 self._strike(b, s, w)
             if not b.through:
-                self._land(b, x, y, s, False)
+                self._land(b, x, y, s, False, shield)
                 return False
-            self.emit("hit", x=wire(x), y=wire(y), w=b.w)
+            self._spark(b, x, y, shield)
         b.x, b.y, b.left = norm(b.x + dx), norm(b.y + dy), b.left - go
         if last:
             self._miss(b)
@@ -720,14 +741,18 @@ class Game(BaseGame):
         if by is not None and "streak" in D.WEAPONS[b.w]:
             by.run = None
 
-    def _land(self, b: Shot, x: float, y: float, direct: Ship | None, on_station: bool) -> None:
+    def _land(self, b: Shot, x: float, y: float, direct: Ship | None, on_station: bool, shield: bool = False) -> None:
         """It hit something: a ship directly, or the station (which is a miss for a hit streak)."""
         if on_station:
             self._miss(b)
         if b.blast:
             self._burst(b, x, y, direct, on_station)
         else:
-            self.emit("hit", x=wire(x), y=wire(y), w=b.w)
+            self._spark(b, x, y, shield)
+
+    def _spark(self, b: Shot, x: float, y: float, shield: bool) -> None:
+        """`sh`: a shield took it, which shimmers there."""
+        self.emit("hit", x=wire(x), y=wire(y), w=b.w, **({"sh": 1} if shield else {}))
 
     def _burst(self, b: Shot, x: float, y: float, direct: Ship | None, on_station: bool) -> None:
         """The blast: every enemy ship near enough, sheltering or not, but the one hit directly; and, for a near miss, the
@@ -809,6 +834,7 @@ class Game(BaseGame):
         s.deaths += 1
         s.streak = 0
         s.gold *= D.DEATH_KEEP
+        self._bounties_at = -1
         s.state, s.respawn_at = DEAD, self.t + D.RESPAWN
         s.hull = s.shield = s.vx = s.vy = 0.0
         s.beam = None
@@ -1000,6 +1026,8 @@ class Game(BaseGame):
         row = [s.i, wire(s.x), wire(s.y), round(s.vx), round(s.vy), thrust,
                math.ceil(D.HP_LEVELS * s.hull / s.hull_max), s.life, flags]
         if self.garage:  # what is bolted to the hull shows
+            if self.mending(s):  # its repair bot is out welding
+                row[8] |= 4
             row += [D.CLASS_IDS.index(s.cls), s.parts["engine"], s.parts["shield"], s.parts["repair"],
                     int(s.cls in s.upgraded), charge]
         return row
@@ -1011,6 +1039,8 @@ class Game(BaseGame):
               "life": s.life, "gun": s.gun, "seq": s.seq, "at": s.at, "cd": round(max(0.0, s.cd), 2)}
         if s.bot:
             me["auto"] = 1  # a bot has the controls until you touch one
+        if s.state == DOCKED and not (s.bot or s.loose):
+            me["wait"] = 1  # let the thrust keys go first
         if "charge" in w:
             me["ch"] = round(s.charge / w["charge"], 2)
         if self.protected(s):
@@ -1027,10 +1057,12 @@ class Game(BaseGame):
 
     def _scoreboard(self) -> list:
         rows = []
+        if self.garage and int(self.t) != self._bounties_at:  # they grow all the time: once a second is enough
+            self._bounties, self._bounties_at = [self.bounty(s) for s in self.ships], int(self.t)
         for s in self.ships:
             row = [s.i, self.name_of(s), int(not s.here), s.kills, s.deaths]
             if self.garage:
-                row.append(self.bounty(s))
+                row.append(self._bounties[s.i])
             rows.append(row)
         if rows != self._board:
             self._board = rows

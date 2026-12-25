@@ -57,7 +57,7 @@ class Marks:
 
 ARROW = [(7.4, 0), (-5.4, 5.6), (-2.6, 0), (-5.4, -5.6)]
 def marks(k, path):
-    m = Marks(512, 176, k)
+    m = Marks(512, 208, k)
     for t in range(4):
         m.mark(t * 24, 0, 24, emblem(t, 16), TEAMS[t], rim=1.4, bevel=0.42)                   # beside a score
         m.mark(96 + t * 16, 0, 16, emblem(t, 11), TEAMS[t], rim=1.1, bevel=0.4)               # in the scoreboard
@@ -66,15 +66,19 @@ def marks(k, path):
     for i in range(32): m.mark(i * 16, 24, 16, (lambda P: lambda X, Y: poly(P, X, Y))(rot(ARROW, i / 32 * math.tau)), BONE, rim=1.0, bevel=0.5)
     for t in range(4):
         for i in range(24): m.mark(i * 16, 40 + t * 16, 16, ring(4.6, 2.9, 0.86, i / 24 * math.tau), TEAMS[t], rim=1.0, bevel=0.7, gloss=0.6)
-    for t in range(5):  # the station, 20 px cells: deck, orb, then its four arms, and a dead one's orb well
-        c = (TEAMS + [NEUTRAL])[t]; x0 = t * 100
-        for i in range(4):
-            a = math.pi / 4 + i * math.pi / 2; P = rot([(4.6, -1.5), (8.4, -1.5), (9.0, 0), (8.4, 1.5), (4.6, 1.5)], a)
-            m.mark(x0 + 20 * (1 + i), 104, 20, (lambda P: lambda X, Y: poly(P, X, Y))(P), c, rim=0.8, bevel=0.8, gloss=0.5)
-        m.mark(x0, 104, 20, lambda X, Y: 5.6 - np.hypot(X, Y), STEEL, rim=0.9, bevel=0.35, gloss=0.4)
-        m.mark(x0, 104, 20, ring(4.9, 1.3), c, rim=0, bevel=0.9, gloss=0.4)
+    # the station: a ring wide enough to stand round the ships over it (32 px cells), its four arms on the diagonals (12 px), its orb
+    for t in range(5):
+        c = (TEAMS + [NEUTRAL])[t]
+        m.mark(t * 32, 176, 32, ring(10.7, 2.7), c, rim=1.0, bevel=0.75, gloss=0.6)
+        for i in range(4): m.mark(160 + (t * 4 + i) * 12, 176, 12, (lambda P: lambda X, Y: poly(P, X, Y))(rot([(-2.6, -2.3), (1.9, -2.3), (3.1, 0), (1.9, 2.3), (-2.6, 2.3)], math.pi / 4 + i * math.pi / 2)), c, rim=1.0, bevel=0.7, gloss=0.6)
         m.mark(192 + t * 20, 128, 20, lambda X, Y: 2.5 - np.hypot(X, Y), c, rim=0.8, bevel=0.9)
     m.mark(292, 128, 20, lambda X, Y: 2.5 - np.hypot(X, Y), "#14161a", rim=0.8, bevel=0.9, gloss=0.1)
+    # gold: three stacked bars, 24 px in the top bar and 16 px beside a sum
+    for x, n, z in ((216, 24, 1.0), (240, 16, 0.70)):
+        for cx, cy in ((-5.4, 4.6), (5.4, 4.6), (0, -3.6)):
+            at = lambda P: [((px + cx) * z, (py + cy) * z) for px, py in P]
+            for P, c in ((at([(-5.2, 3.6), (-3.9, -1.0), (3.9, -1.0), (5.2, 3.6)]), "#e2a52c"), (at([(-3.9, -1.0), (-2.9, -3.8), (2.9, -3.8), (3.9, -1.0)]), "#ffdd7a")):
+                m.mark(x, 0, n, (lambda P: lambda X, Y: poly(P, X, Y))(P), c, rim=0.9, bevel=0.35, flat=0.5, gloss=0.8)
     m.save(path)
 
 def picture(path):
@@ -103,9 +107,9 @@ def fire(out, fx, x, y, size, step):
     over(x, y, np.clip(smooth(0.0, 0.45, h) * np.array([1.0, 0.20, 0.04]) + smooth(0.45, 1.0, h) * np.array([0.0, 0.50, 0.14]), 0, 1), np.clip(f[..., 1] * 1.3, 0, 1))
 
 def pics(src, path, fx):
-    """832 x 616: 208 x 112 station pictures, one row a team (whole, hurt, gone), nobody's and the burnt-out one in the
-    last column; then the four gun tiles, 168 x 168."""
-    out = np.zeros((616, 832, 4), np.float32)
+    """832 x 784: 208 x 112 station pictures, one row a team (whole, hurt, gone), nobody's and the burnt-out one in the
+    last column; then the four gun tiles, 168 x 168, and under them the needle gun's."""
+    out = np.zeros((784, 832, 4), np.float32)
     def put(x, y, a): out[y:y + a.shape[0], x:x + a.shape[1]] = a
     for t in range(4):
         for i, n in enumerate(("whole", "hurt", "gone")):
@@ -113,7 +117,7 @@ def pics(src, path, fx):
             if n == "hurt":
                 for j, (x, y) in enumerate(((32, 16), (176, 16), (32, 88), (176, 88))): fire(a, fx, x, y, 16, j)
             put(i * 208, t * 112, a)
-        put(t * 168, 448, shrink(picture(f"{src}/gun{t}.png"), 5, 1.5)[:168, :168])
+        put(t * 168, 448, shrink(picture(f"{src}/gun{t}.png"), 5, 1.5)[:168, :168]); put(t * 168, 616, shrink(picture(f"{src}/needle{t}.png"), 5, 1.5)[:168, :168])
     put(624, 0, shrink(picture(f"{src}/neutral.png"), 4, 2.4)); put(624, 112, shrink(picture(f"{src}/dead.png"), 4, 2.4))
     save(path, out[::-1, :, :3], 92, alpha=out[::-1, :, 3])
 

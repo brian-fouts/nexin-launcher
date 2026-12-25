@@ -135,6 +135,8 @@ export class Own extends Drawn {
   private st = "docked"; private seq = -1; private auto: number | null = null; private isAuto = false;
   /** What it is doing at the moment drawn: a launch shows at once. */
   flying = false;
+  /** Thrust in inputs up to this one doesn't launch it: the key was down when the ship docked. */
+  block = -1;
   constructor(private clock: Clock) { super(); }
   /** `auto`: the thrust direction (degrees) while a bot still flies it. */
   view(me: MeRow, auto: number | null, t: number, before: number, after: number, friction: number) {
@@ -153,7 +155,7 @@ export class Own extends Drawn {
       const dt = Math.min(TICK, left); left -= dt;
       let mx = 0, my = 0, aim = 0;
       if (this.isAuto) { if (this.auto !== null) { mx = Math.cos((this.auto * Math.PI) / 180); my = Math.sin((this.auto * Math.PI) / 180); } }
-      else { const e = this.clock.used(this.t + k * TICK, this.seq); if (e) { mx = e.mx; my = e.my; aim = e.aim; } }
+      else { const e = this.clock.used(this.t + k * TICK, this.seq); if (e && (this.flying || e.seq > this.block)) { mx = e.mx; my = e.my; aim = e.aim; } }
       if (!this.flying) {
         if (this.isAuto || (mx === 0 && my === 0)) continue;
         this.flying = true; p.vx = f.top * Math.cos(aim); p.vy = f.top * Math.sin(aim); // the first thrust launches you

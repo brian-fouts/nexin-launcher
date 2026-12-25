@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 import rules from "./nebulaRules.json";
 import { diff } from "./nebulaWrap";
 
-const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any }));
+const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any, sound: false, voices: [] as { clip: string; vol: number }[] }));
 vi.mock("./nebulaHud", async (real) => { const m = await real<typeof import("./nebulaHud")>(); return { ...m, NebulaHud: class extends m.NebulaHud { view(...a: Parameters<InstanceType<typeof m.NebulaHud>["view"]>) { S.map = { ...a[4], ships: a[4].ships.map((x: any) => ({ ...x })) }; return super.view(...a); } } }; });
-vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => null, loadClips: async () => {} }));
+vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => (S.sound ? {} : null), loopVoice: (clip: string) => { const v = { clip, vol: 0, set(x: number) { v.vol = x; }, stop() { v.vol = 0; } }; S.voices.push(v); return v; }, loadClips: async () => {} }));
 vi.mock("./nebulaScene", () => ({
   NebulaScene: { load: async () => {
     S.loads++; if (S.fail-- > 0) throw new Error("missing file");
@@ -22,7 +22,7 @@ Object.defineProperty(MiniEl.prototype, "dataset", { get(this: any) { return (th
 
 const stat = (n = 2) => ({ ...rules, nteams: n, perTeam: 12 / n, killLimit: 100, minutes: 30 }) as any;
 let dom: MiniDom, client: any, sent: any[], now: number, t: number;
-const row = (i: number, x: number, y: number, vx = 0, vy = 0, f = 0) => [i, x, y, vx, vy, null, 4, 1, f];
+const row = (i: number, x: number, y: number, vx = 0, vy = 0, f = 0) => [i, x, y, vx, vy, null, 6, 1, f];
 const me = (o: any = {}) => ({ id: 0, st: "flying", x: 3000, y: 1000, vx: 0, vy: 0, th: 400, top: 300, hp: 150, max: 150, life: 1, gun: "light", seq: 0, at: 0, cd: 0, ...o });
 const board = Array.from({ length: 12 }, (_, i) => [i, i ? `B${i}` : "Ann", i ? 1 : 0, 0, 0]);
 const view = (o: any = {}, m: any = {}) => ({ t, sc: [0, 0], ships: [row(0, m.x ?? 3000, m.y ?? 1000)], shots: [], st: { o: -1, a: [0, 0, 0, 0], b: 0, c: [-1, 0, 0] }, me: me(m), mates: [], bv: 1, ...o });
@@ -36,7 +36,7 @@ async function start(role = "player") {
 }
 beforeEach(async () => {
   dom = miniDom(); vi.stubGlobal("document", dom.document); vi.stubGlobal("window", dom.window); vi.useFakeTimers();
-  sent = []; now = 1000; t = 0; S.fail = 0; S.loads = 0; S.drawn.length = 0; S.played.length = 0; await start();
+  sent = []; now = 1000; t = 0; S.fail = 0; S.loads = 0; S.drawn.length = 0; S.played.length = 0; S.sound = false; S.voices.length = 0; await start();
   vi.stubGlobal("performance", { now: () => now });
 });
 afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -56,6 +56,16 @@ describe("Nexin Nebula client", () => {
       if (loads < 6) expect(client.loadNote()).toMatch(/files aren't loading.*keeps trying/);
     }
     expect(client.loadNote()).not.toBeNull(); step(view()); expect(client.loadNote()).toBeNull(); expect(said).toHaveBeenCalledTimes(1); said.mockRestore();
+  });
+  it("the engine and the repair bot fall silent when the match stops moving or the page is hidden, and come back with it", async () => {
+    S.sound = true; await begin(); const fly = () => step(view({ ships: [row(0, 3000, 1000, 0, 0, 4)] })), heard = () => S.voices.filter((v) => v.vol > 0.0005).map((v) => v.clip).sort(), both = ["neb_engine", "neb_weld"];
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); const play = () => { for (let i = 0; i < 20; i++) fly(); }; play(); expect(heard()).toEqual(both);
+    for (const stop of ["results", "lost connection"]) { // the results screen still gets the last view again and again; a lost connection gets nothing
+      const last = view({ ships: [row(0, 3000, 1000, 0, 0, 4)] }), end = now; last.t = t - 4 / 60; while (now - end < 1000) { if (stop === "results") client.state(last, [], undefined, now); client.frame(now); now += 1000 / 60; }
+      expect(heard(), stop).toEqual([]); play(); expect(heard(), stop).toEqual(both);
+    }
+    const page = dom.document as any; page.hidden = true; dom.dispatch(page, "visibilitychange"); expect(heard()).toEqual([]); // at once: a hidden page draws no frames
+    fly(); expect(heard()).toEqual([]); page.hidden = false; dom.dispatch(page, "visibilitychange"); play(); expect(heard()).toEqual(both);
   });
   it("keys and clicks send nothing until you can see your ship", async () => {
     S.fail = 1; await begin();
@@ -97,7 +107,28 @@ describe("Nexin Nebula client", () => {
     for (const code of ["KeyQ", "KeyE", "KeyB", "Space", "Digit1", "ArrowUp"]) { dom.dispatch(dom.canvas, "keydown", { code, key: code }); now += 60; }
     expect(sent.filter((m) => m.mx || m.my || m.fire)).toHaveLength(0);
     dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); expect(sent[sent.length - 1]).toMatchObject({ mx: 1, my: 0, fire: 0 });
-    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aim", "aspect", "dist", "fire", "mx", "my", "press", "seq"]);
+    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aim", "aspect", "dist", "fire", "life", "mx", "my", "press", "seq"]);
+  });
+  it("a key you still hold when your new ship docks doesn't launch it: let go and press again", async () => {
+    await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string) => dom.dispatch(dom.canvas, type, { code, key: code }), dock = { st: "docked", life: 2 }; let from = 0; const at = () => Math.round(((now - from) / 1000) * 30) + 1;
+    key("keydown", "KeyW"); from = now; expect(last()).toMatchObject({ my: -1, life: 1 }); const held = last().seq;
+    step(view({ ships: [] }, { st: "dead", back: 5, seq: held, at: at() }));
+    for (let i = 0; i < 40; i++) { step(view({}, { ...dock, seq: held, at: at(), wait: 1 })); key("keydown", "KeyW"); expect(S.played).not.toContain("neb_launch"); }
+    expect(S.drawn[S.drawn.length - 1].cy).toBe(1000); expect(last()).toMatchObject({ mx: 0, my: 0, life: 2 }); // it says so to the server too
+    key("keyup", "KeyW"); now += 60; key("keydown", "KeyW"); expect(last()).toMatchObject({ my: -1, life: 2 }); step(view({}, { ...dock, seq: held, at: at() })); step(view({}, { ...dock, seq: held, at: at() }));
+    expect(S.drawn[S.drawn.length - 1].cy).not.toBe(1000); // away at once on this screen
+  });
+  it("another key launches while the old one is still down, and in flight both count", async () => {
+    await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string) => dom.dispatch(dom.canvas, type, { code, key: code });
+    key("keydown", "KeyW"); step(view({}, { st: "docked", life: 2 })); expect(last()).toMatchObject({ mx: 0, my: 0 }); now += 60;
+    key("keydown", "KeyD"); expect(last()).toMatchObject({ mx: 1, my: 0 }); const n = last().seq, from = now; for (let i = 0; i < 4; i++) step(view({}, { st: "docked", life: 2, seq: n, at: Math.round(((now - from) / 1000) * 30) + 1 }));
+    expect(last()).toMatchObject({ mx: 0.707, my: -0.707 });
+  });
+  it("a press the server takes for an old one counts as let go here too", async () => {
+    await begin(); step(view({}, { st: "docked" })); const last = () => sent[sent.length - 1]; now += 60;
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyW", key: "w" }); expect(last()).toMatchObject({ my: -1 });
+    step(view({}, { st: "docked", seq: last().seq - 1, wait: 1 })); expect(last()).toMatchObject({ my: -1 }); // it hasn't seen the press yet
+    step(view({}, { st: "docked", seq: last().seq, wait: 1 })); expect(last()).toMatchObject({ mx: 0, my: 0 });
   });
   it("aims at the mouse from the middle of the view, and a click fires at once on this screen", async () => {
     await begin(); step(view()); step(view());
@@ -124,11 +155,22 @@ describe("Nexin Nebula client", () => {
     const t0 = t; for (let i = 0; i < 100; i++) { const v = view(); v.t = t0 + i / 1000; step(v); }
     expect(__nebula.writes - before).toBe(0); step(view({ ships: [] }, { st: "dead", back: 5, by: [7, "light"] })); expect(bar.style.height).toBe(css);
   });
-  it("nothing of what comes later is named or drawn: no gold, shop, bounty or other ships", async () => {
+  it("a match without the garage names nothing of it: no gold, shop, bounty or other ships", async () => {
     for (const n of [2, 3, 4]) { await begin(n); step(view({ sc: new Array(n).fill(0) }), [{ k: "kill", v: 0, by: 7, tm: 1, w: "light" }]); }
     step(view({ ships: [] }, { st: "dead", back: 5, by: [7, "light"] }));
     expect(words(dom.hud)).not.toMatch(/gold|shop|buy|bount|upgrade|garage/i);
-    for (const f of ["nebula.ts", "nebulaHud.ts"]) expect(readFileSync(`src/games/${f}`, "utf8").replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")).not.toMatch(/gold|\bshop|bount/i);
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyB", key: "b" }); expect(dom.hud.all("shop")).toHaveLength(0);
+    expect(dom.hud.all("neb-meter")).toHaveLength(0); expect(dom.hud.all("neb-rack")[0].style.display).toBe("none");
+  });
+  it("with the garage: gold, hull and shield, the parts you carry; the panel keeps its size and is left alone while nothing changes", async () => {
+    const has = (o: any = {}) => ({ gold: 150, sh: 0, shMax: 0, parts: [0, 0, 0], ...o });
+    await begin(); step(view()); const { __nebula } = dom.window as any, bar = dom.hud.all("cmdbar")[0], css = bar.style.height;
+    step(view({}, has())); expect(words(dom.hud)).toMatch(/150/); expect(dom.hud.all("neb-meter")).toHaveLength(2); expect(words(dom.hud.all("shield")[0])).toMatch(/none/);
+    expect(dom.hud.all("neb-part").map((e) => e.title)).toEqual(["Engine: none yet", "Shield: none yet", "Repair bot: none yet"]);
+    step(view({}, has({ gold: 40, hp: 90, sh: 31, shMax: 45, gun: "needle", parts: [2, 1, 0] }))); expect(words(dom.hud.all("shield")[0])).toMatch(/31 \/ 45/); expect(words(dom.hud.all("neb-meter")[0])).toMatch(/90 \/ 150/);
+    expect(dom.hud.all("neb-part").map((e) => e.title)).toEqual(["Engine: step 2 of 3", "Shield: step 1 of 3", "Repair bot: none yet"]);
+    await settle(); step(view({}, has({ gold: 40, hp: 90, sh: 31, shMax: 45, gun: "needle", parts: [2, 1, 0] }))); const before = __nebula.writes;
+    step(view({}, has({ gold: 40, hp: 90, sh: 31, shMax: 45, gun: "needle", parts: [2, 1, 0] }))); expect(__nebula.writes).toBe(before); expect(bar.style.height).toBe(css);
   });
   it("a ship that leaves the view is gone, one that comes back is not slid across the map", async () => {
     await begin(); step(view({ ships: [row(0, 3000, 1000), row(7, 3200, 1000)] })); step(view({ ships: [row(0, 3000, 1000), row(7, 3200, 1000)] })); expect(S.drawn[S.drawn.length - 1].ships[7].on).toBe(true);

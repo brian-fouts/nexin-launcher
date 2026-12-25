@@ -5,9 +5,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const dir = new URL("./", import.meta.url);
-const games: { f: string; src: string }[] = (readdirSync(dir) as string[]).filter((f: string) => f.endsWith(".ts") && !f.includes(".test.") && !f.includes(".fixture."))
+const all: { f: string; src: string }[] = (readdirSync(dir) as string[]).filter((f: string) => f.endsWith(".ts") && !f.includes(".test.") && !f.includes(".fixture."))
   .map((f: string) => ({ f, src: readFileSync(new URL(f, dir), "utf8") as string }))
   .filter(({ src }: { src: string }) => src.includes("new Shop("));
+const games = all.filter(({ f }) => f !== "nebulaGarage.ts"); // no toggleShop: nebulaGarage.test.ts presses every key and plays every view
 
 /** The `{ ... }` body that starts at the first "{" at or after `from` (braces matched; strings ignored, fine here). */
 function body(src: string, from: number): string {
@@ -26,6 +27,13 @@ const OPEN_ANY = /\b\w+[?!]?\.(open|toggle)\(\)/g;
 describe("no game opens its shop by itself (tech C5)", () => {
   it("finds the shop games (Bling, Castle Squabble, Chonk, Of Fire and Fang, Flintlock)", () => {
     expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "castle.ts", "chonk.ts", "fang.ts", "flintlock.ts"]);
+    expect(all).toHaveLength(games.length + 1);
+  });
+  it("Nexin Nebula: opened in one place, called from the B key and a click on the hint only", () => {
+    const read = (f: string) => readFileSync(new URL(f, dir), "utf8") as string, own = read("nebulaGarage.ts"), client = read("nebula.ts");
+    expect(own.match(/\.open\(/g)).toHaveLength(1); expect(own.match(/\.toggle\(/g)).toHaveLength(1);
+    expect(own).toMatch(/private click = \(\) => \{ if \(this\.hint\) this\.toggle\(\); \};/);
+    expect(client.match(/garage\??\.toggle\(/g)).toHaveLength(1); expect(client).toMatch(/e\.code === "KeyB"\) \{ if \(garage\?\.toggle\(\)/);
   });
   for (const { f, src } of games) {
     it(`${f}: shop.open()/toggle() only inside toggleShop or a tile's onClick`, () => {

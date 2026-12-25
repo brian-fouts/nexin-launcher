@@ -16,6 +16,25 @@ export type FrameEntry = {
 }
 
 export const FRAMES: FrameEntry[] = [
+  // the newest game first: the page lists groups in this order, those waiting for review before the others
+  {
+    id: 'nebula-scout', name: 'Nexin Nebula: Scout', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'scout' },
+    blurb: 'The Scout in the four team colours as the game draws it, with a button for every part it can carry, its damage, its shield stopping a shot, its repair bot welding and its end.',
+    review: ['upgrades make it look stronger, even with the engine off', 'needle gun, shield and repair bot', 'scorched, then torn open'],
+    toggles: [],
+  },
+  {
+    id: 'nebula-station', name: 'Nexin Nebula: station', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'station' },
+    blurb: 'The station in the middle of the map as the game draws it, with a button for every state: captured, whole, arms scorched, torn open and breaking off, the orb bare, cracking and destroyed.',
+    review: ['arms and orb show how damaged they are', 'the orb blowing up', 'light sweeping out when it is captured'],
+    toggles: [],
+  },
+  {
+    id: 'nebula-dock', name: 'Nexin Nebula: home dock', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'dock' },
+    blurb: 'The four home docks as the game draws them: a Scout held by the clamps, launching with its engine flare, and empty.',
+    review: ['clamps hold the ship and let go', 'the engine flare at launch'],
+    toggles: [],
+  },
   {
     id: 'ctf-quarry', name: 'Capture the Flag: Quarry', group: 'Capture the Flag', game: 'arcade', path: '/capture-the-flag', query: { preview: 'arena', arena: 'quarry' },
     blurb: 'The Quarry as the game draws it, touring each level, every set of rock steps (two Gunners walking up and down them), mid-map and both flag rooms: gravel and broken-rock floor, rock blocks with broken tops, rock lips on the cliff edges, rubble on the block tops.',

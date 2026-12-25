@@ -25,6 +25,12 @@ SOURCES = {  # key: title, id (Epidemic Sound (subscription)) or the CC0 recordi
     "slam": "Doors, Metal, Close, Slam, Heavy, Medium (759e43d9-50dc-4f4d-92d5-b3e5fb90bb80)",
     "boomreal": "Explosions, Real, Deep Low (68a5483f-a2d2-4e23-be02-a78f35f3bf2b)",
     "boom3": "BigSoundBank #1023, Joseph Sardin, CC0 (this repo's boom3.mp3)",
+    "burst2": "Guns, Automatic, Gunshots, Machine Gun, Burst 02 (9bd427b0-fd27-4794-ab90-71dd7cc8d66c)",
+    "burst3": "Guns, Automatic, Gunshots, Machine Gun, Burst 03 (62e7e6a4-e3f0-48c5-8564-d91a53d72416)",
+    "bolt": "Mechanical, Latch, Metal Latch, Heavy, Lock, Unlock, Sanken (bafe7c08-6628-421c-ba36-f7e5f0220e75)",
+    "purse": "Objects, Coin, Pouch, Leather, Drop, Full (9aee28ac-1ed7-4f12-8ec6-7e36d3b2739e)",
+    "weld": "G32-12-Arc Welding by craigsmith (Freesound 438496), CC0",
+    "roar": "BigSoundBank #0930, CC0 (this repo's roar.mp3)",
 }
 # clip: layers, eq [(from Hz, to Hz or None, dB)], longest s, fade out s, LUFS
 CLIPS = {
@@ -61,6 +67,23 @@ CLIPS = {
     # the match starts: the launch's rocket (Tower Defense's torch is the same recording), lower and longer (art-director)
     "neb_start": dict(layers=[("rocket", 0.42, 2.1, 0.62, (65, 2000), 0, 0)], eq=[(1500, None, -5), (90, 300, 6)],
                       max=2.6, fade=0.9, lufs=-17),
+    # the needle gun: one lighter round, its action's steel left ringing dully after it. Two takes
+    "neb_needle1": dict(layers=[("burst2", 0.495, 0.95, 0.85, (100, 4200), 0, 0), ("trash3", 0.0, 0.4, 1.0, (250, 2600), -13, 0.03)],
+                        eq=[(130, 260, 9), (2500, None, -3)], max=0.36, fade=0.2, lufs=-22),
+    "neb_needle2": dict(layers=[("burst3", 1.095, 1.55, 0.85, (100, 4200), 0, 0), ("trash3", 4.46, 4.86, 0.95, (250, 2600), -11, 0.03)],
+                        eq=[(130, 260, 11), (2500, None, -3)], max=0.36, fade=0.2, lufs=-22),
+    # bought: a part drops in its mount and the latch is thrown. No coins
+    "neb_buy": dict(layers=[("slam", 3.6, 4.3, 0.95, (80, 1500), 0, 0), ("bolt", 5.45, 6.0, 0.72, (90, 1700), 6, 0.16)],
+                    eq=[(1800, None, -5), (180, 500, 3)], max=0.85, fade=0.35, lufs=-19),
+    # docked: the two clamps close, one just after the other, and lock
+    "neb_dock": dict(layers=[("slam", 0.1, 1.2, 0.85, (70, 1500), 0, 0), ("slam", 3.6, 4.5, 0.9, (70, 1500), -2, 0.17), ("bolt", 5.45, 6.0, 0.75, (90, 2000), 5, 0.42)],
+                     eq=[(1800, None, -5), (180, 500, 2)], max=1.5, fade=0.6, lufs=-19),
+    # gold: a full leather purse dropped, its coins only a dull shift inside
+    "neb_gold": dict(layers=[("purse", 0.98, 1.2, 0.8, (90, 1500), 4, 0.02), ("purse", 0.22, 0.55, 0.7, (90, 1700), 6, 0), ("slam", 3.6, 4.0, 1.1, (90, 500), -10, 0)],
+                     eq=[(1200, None, -7), (180, 450, 4)], max=0.55, fade=0.25, lufs=-21),
+    # loops: the repair bot's arc, and the engine's rumble far below it
+    "neb_weld": dict(layers=[("weld", 28.0, 32.0, 0.72, (45, 2000), 0, 0)], eq=[(190, 370, -13), (1400, None, -4), (40, 130, 5)], max=9, fade=0, loop=0.5, lufs=-24),
+    "neb_engine": dict(layers=[("roar", 0.02, 2.5, 0.55, (60, 420), 0, 0)], eq=[(90, 260, 3)], max=9, fade=0, loop=0.6, lufs=-24),
 }
 BAR = dict(body=0.25, centroid=1000, hi3k=10.0, lo250=20.0, tone=30.0)
 
@@ -140,7 +163,7 @@ def build(spec, src):
     for key, a, b, rate, (hp, lp), db, at in spec["layers"]:
         x = src(key)[int(a * SR): int(b * SR)].copy()
         n = len(x)
-        fi, fo = min(int(0.002 * SR), n), min(int(0.12 * SR), n // 2)
+        fi, fo = (1, 1) if spec.get("loop") else (min(int(0.002 * SR), n), min(int(0.12 * SR), n // 2))
         x[:fi] *= np.linspace(0, 1, fi)
         x[-fo:] *= np.linspace(1, 0, fo) ** 2
         r0, r1 = rate if isinstance(rate, tuple) else (rate, rate)
@@ -152,6 +175,14 @@ def build(spec, src):
     for at, x in parts:
         mix[at: at + len(x)] += x
     mix = equalise(mix, spec["eq"])[: int(spec["max"] * SR)]
+    if spec.get("loop"):  # its end is laid over its start, so it runs on without a seam
+        n = int(spec["loop"] * SR)
+        up = np.sin(np.linspace(0, np.pi / 2, n))
+        head = mix[:n] * up + mix[-n:] * up[::-1]
+        mix = np.concatenate([head, mix[n:-n]])
+        for _ in range(4):
+            mix = limit(mix * 10 ** ((spec["lufs"] - loudness(mix)) / 20))
+        return mix
     n = min(int(spec["fade"] * SR), len(mix))
     mix[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2
     mix[: int(0.003 * SR)] *= np.linspace(0, 1, int(0.003 * SR))

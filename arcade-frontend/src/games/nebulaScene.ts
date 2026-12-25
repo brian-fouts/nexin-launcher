@@ -4,7 +4,7 @@
 import { NoToneMapping, Scene, SRGBColorSpace, WebGLRenderer } from "three";
 import { NebulaFx } from "../art/nebulaFx";
 import { teamColor } from "../art/nebulaMaterial";
-import { ARM_ANGLES, ARM_SPLIT_S, DOCK, DockModel, lightScene, loadModels, ScoutModel, StationModel, STATION, topCamera, WRECK_S, WreckModel, type StationLook } from "../art/nebulaModels";
+import { ARM_ANGLES, ARM_SPLIT_S, DOCK, ClampModel, DockModel, lightScene, loadModels, ScoutModel, StationModel, STATION, topCamera, WRECK_S, WreckModel, BARE, type Loadout, type StationLook } from "../art/nebulaModels";
 import { StationShow } from "../art/nebulaShow";
 import { loadHudArt } from "../art/nebulaHudArt";
 import { NebulaSpace } from "../art/nebulaSpace";
@@ -12,8 +12,8 @@ import { diff } from "./nebulaWrap";
 import type { Shot } from "./nebulaPredict";
 
 /** One of the 12 ships, as drawn this frame. */
-export interface ShipDraw { on: boolean; x: number; y: number; a: number; px: number; py: number; hurt: boolean; shield: boolean; flash: number }
-export interface Spark { on: boolean; x: number; y: number; a: number; team: number; t: number; size: number; seed: number }
+export interface ShipDraw { on: boolean; x: number; y: number; a: number; px: number; py: number; /** 0 whole, 1 scorched (below two thirds), 2 torn open (below one third) */ hurt: number; shield: boolean; flash: number; /** what is bolted on */ fit: Loadout; /** standing in its dock */ docked: boolean; /** its repair bot is welding */ mend: boolean; /** a shot its shield stopped: from the map direction `a`, `k` 0..1 through the shimmer (1: none) */ struck: { a: number; k: number } }
+export interface Spark { on: boolean; x: number; y: number; a: number; team: number; t: number; size: number; seed: number; /** a needle that stays in this ship: which one, where on it (its own axes; `a` too), and how many in a row (-1: an ordinary spark) */ ship: number; ox: number; oy: number; streak: number }
 /** A shot stopped by a dock's protected ring: `a` = the way out from the dock, `team` = whose dock. */
 export interface Ripple { on: boolean; x: number; y: number; a: number; team: number; t: number }
 export interface DockAt { x: number; y: number; a: number }
@@ -25,14 +25,15 @@ export interface Frame {
   me: number; ships: ShipDraw[]; shots: readonly Shot[]; sparks: Spark[]; flashes: Flash[]; booms: Boom[]; ripples: Ripple[];
   station: { x: number; y: number; look: StationLook } | null;
 }
-export const MUZZLE_S = 0.05, SPARK_S = 0.35, RIPPLE_S = 0.4;
+export const FLARE_S = 0.55, MUZZLE_S = 0.05, SPARK_S = 0.35, STUCK_S = 0.4, RIPPLE_S = 0.4;
 
 /** How many ships can be breaking up at once (as many as there are ships). */
 const BOOMS = 12;
 export class NebulaScene {
   readonly calls = { draw: 0, triangles: 0 };
   private constructor(readonly canvas: HTMLCanvasElement, private renderer: WebGLRenderer, private scene: Scene, private cam: ReturnType<typeof topCamera>,
-    private space: NebulaSpace, private fx: NebulaFx, private models: ScoutModel[], private station: StationModel, private docks: DockModel[], private at: readonly DockAt[], private wrecks: WreckModel[]) {}
+    private space: NebulaSpace, private fx: NebulaFx, private models: ScoutModel[], private station: StationModel, private docks: DockModel[], private at: readonly DockAt[], private wrecks: WreckModel[], private clamps: ClampModel) {}
+  private stood: boolean[] = []; private left: number[] = []; // which ships stood in their dock, and when each launched
   private show = new StationShow();
 
   /** Loads everything, then draws one frame with all of it, so nothing is built or uploaded mid-match (F6). */
@@ -44,19 +45,19 @@ export class NebulaScene {
     renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping; renderer.setClearColor(0x05040d);
     const scene = new Scene(), cam = topCamera();
     lightScene(scene, renderer);
-    const ships = teamOf.map((t) => new ScoutModel(models, t)), station = new StationModel(models), docks = at.map((_, t) => new DockModel(models, t));
+    const ships = teamOf.map((t) => new ScoutModel(models, t)), station = new StationModel(models), docks = at.map((_, t) => new DockModel(models, t)), clamps = new ClampModel(models, at.length);
     const wrecks = Array.from({ length: BOOMS }, () => new WreckModel(models)); for (const w of wrecks) scene.add(w.group);
-    scene.add(space.group, fx.under.mesh, fx.over.mesh, station.group, ...docks.map((d) => d.group), ...ships.map((s) => s.group));
-    const s = new NebulaScene(canvas, renderer, scene, cam, space, fx, ships, station, docks, at, wrecks);
+    scene.add(space.group, fx.under.mesh, fx.over.mesh, station.group, clamps.mesh, ...docks.map((d) => d.group), ...ships.map((s) => s.group));
+    const s = new NebulaScene(canvas, renderer, scene, cam, space, fx, ships, station, docks, at, wrecks, clamps);
     s.size(64, 64, 1);
     for (const hurt of [false, true]) {
-      ships.forEach((m, i) => { m.place(i * 40 - 220, 0, i, i); m.look({ hurt, shield: 1 }); });
+      ships.forEach((m, i) => { m.place(i * 40 - 220, 0, i, i); m.fit(hurt ? FULL : BARE); m.look({ hurt: hurt ? 2 : 1, shield: 1 }); m.mend(fx, false, 0); });
       const p = hurt ? "hurt" as const : "whole" as const;
       station.place(0, 0); station.look({ team: 0, arms: [p, p, p, "gone"], orb: p, open: hurt ? 1 : 0, burnt: 0, aim: ARM_ANGLES }, 0); for (let i = 0; i < 4; i++) station.breakOff(i, hurt ? ARM_SPLIT_S + 0.1 : 0.1, 0); // whole, then in pieces
       fx.begin(); fx.burn(0, 0, 9, 0, 1); fx.slug(9, 9, 0, teamColor(0)); fx.jet(0, 0, 0, 20, 9, 1, 0); wrecks[0].draw(fx, 0, 0, 0, 0, 0.1, 1, 0); fx.end();
       s.box(1192, 671); space.update(0, 0, 596, 335, 1); renderer.render(scene, cam);
     }
-    for (let i = 0; i < 4; i++) station.breakOff(i, -1, 0); wrecks[0].hide();
+    for (let i = 0; i < 4; i++) station.breakOff(i, -1, 0); wrecks[0].hide(); for (const m of ships) m.fit(BARE);
     under.after(canvas);
     return s;
   }
@@ -75,7 +76,7 @@ export class NebulaScene {
   }
   /** The place of a ship's muzzle on the map's axes, relative to the camera, as it stands now. */
   muzzle(i: number, side: number, x: number, y: number, a: number, out: { x: number; y: number; a: number }) {
-    const m = this.models[i]; m.place(x, y, a, i); return m.point(side ? "muzzle_l" : "muzzle_r", out);
+    const m = this.models[i]; m.place(x, y, a, i); return m.muzzle(side, out);
   }
 
   private overDock(x: number, y: number) { for (const d of this.at) if (DockModel.covers(diff(d.x, x), diff(d.y, y), d.a)) return true; return false; }
@@ -89,24 +90,31 @@ export class NebulaScene {
     if (s && sees) {
       st.place(sx, sy); this.show.draw(st, s.look, sx, sy, now, fx);
     }
+    let near = false; const per = f.ships.length / Math.max(1, this.docks.length);
     for (let i = 0; i < this.docks.length; i++) {
       const d = this.at[i], x = diff(cx, d.x), y = diff(cy, d.y), on = Math.abs(x) < hw + DOCK.ring && Math.abs(y) < hh + DOCK.ring;
       this.docks[i].group.visible = on; if (on) this.docks[i].place(x, y, d.a);
+      let nose: number | null = null; // of the ship on top
+      for (let k = i * per; k < (i + 1) * per; k++) if (f.ships[k].on && f.ships[k].docked && (nose === null || k === f.me)) nose = f.ships[k].a;
+      near ||= on; this.clamps.place(i, x, y, nose, now);
     }
+    this.clamps.done(now); this.clamps.mesh.visible = near;
     for (let i = 0; i < f.ships.length; i++) {
-      const o = f.ships[i], m = this.models[i], x = diff(cx, o.x), y = diff(cy, o.y), on = o.on && Math.abs(x) < hw && Math.abs(y) < hh;
+      const o = f.ships[i]; if (this.stood[i] && o.on && !o.docked) { this.left[i] = now; this.clamps.release(Math.floor(i / per), now); } this.stood[i] = o.on && o.docked;
+      const m = this.models[i], x = diff(cx, o.x), y = diff(cy, o.y), on = o.on && Math.abs(x) < hw && Math.abs(y) < hh;
       m.group.visible = on;
       if (!on) continue;
-      m.place(x, y, o.a, i === f.me ? 50 : i); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, t: now }); m.thrust(fx, o.px, o.py, now);
+      m.fit(o.fit); m.place(x, y, o.a, i === f.me ? 50 : i); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, struck: o.struck, t: now });
       if (s && sees && StationModel.covers(diff(s.x, o.x), diff(s.y, o.y), s.look.arms)) fx.shipShadow(x, y, o.a, 60, 9, 1 - 0.8 * this.show.glare);
       else if (this.overDock(o.x, o.y)) fx.shipShadow(x, y, o.a, 60, 9);
-      if (o.hurt) { const p = m.point("mount_shield_2", P); fx.burn(p.x, p.y, 9, now, i); }
+      m.thrust(fx, o.px, o.py, now); m.mend(fx, o.mend, now); if (this.left[i] !== undefined) m.flare(fx, (now - this.left[i]) / FLARE_S, now);
+      if (o.hurt === 2) { const p = m.point("mount_shield_2", P); fx.burn(p.x, p.y, 9, now, i); }
     }
     for (const b of f.shots) {
       if (b.done) continue;
       const x = diff(cx, b.px), y = diff(cy, b.py);
       if (Math.abs(x) > hw || Math.abs(y) > hh) continue;
-      if (b.w === "arm") fx.shell(x, y, b.a, teamColor(b.team)); else fx.slug(x, y, b.a, teamColor(b.team));
+      if (b.w === "arm") fx.shell(x, y, b.a, teamColor(b.team)); else if (b.w === "needle") fx.needle(x, y, b.a, teamColor(b.team)); else fx.slug(x, y, b.a, teamColor(b.team));
     }
     for (const q of f.flashes) {
       if (!q.on) continue;
@@ -116,14 +124,15 @@ export class NebulaScene {
         if (!s || !sees) continue;
         const gx = sx + Math.cos(ARM_ANGLES[q.gun]) * STATION.gunAt, gy = sy + Math.sin(ARM_ANGLES[q.gun]) * STATION.gunAt, side = q.side ? 5 : -5;
         fx.muzzle(gx + Math.cos(q.a) * 23 - Math.sin(q.a) * side, gy + Math.sin(q.a) * 23 + Math.cos(q.a) * side, q.a, teamColor(s.look.team), 24, k);
-      } else if (this.models[q.ship].group.visible) { const p = this.models[q.ship].point(q.side ? "muzzle_l" : "muzzle_r", P); fx.muzzle(p.x, p.y, p.a, teamColor(this.models[q.ship].team), 14, k); }
+      } else if (this.models[q.ship].group.visible) { const p = this.models[q.ship].muzzle(q.side, P); fx.muzzle(p.x, p.y, p.a, teamColor(this.models[q.ship].team), 14, k); }
     }
     for (const q of f.sparks) {
       if (!q.on) continue;
-      const k = (now - q.t) / SPARK_S;
-      if (k >= 1 || k < 0) { q.on = false; continue; }
-      const x = diff(cx, q.x), y = diff(cy, q.y);
-      if (Math.abs(x) < hw && Math.abs(y) < hh) fx.impact(x, y, q.a, teamColor(q.team), q.size, k, q.seed);
+      const o = q.ship >= 0 ? f.ships[q.ship] : null, k = (now - q.t) / (o ? STUCK_S : SPARK_S);
+      if (k >= 1 || k < 0 || (o && !o.on)) { q.on = false; continue; }
+      const c = o ? Math.cos(o.a) : 1, n = o ? Math.sin(o.a) : 0, x = diff(cx, o ? o.x + q.ox * c - q.oy * n : q.x), y = diff(cy, o ? o.y + q.ox * n + q.oy * c : q.y);
+      if (Math.abs(x) >= hw || Math.abs(y) >= hh) continue;
+      if (o) fx.stuck(x, y, q.a + o.a, teamColor(q.team), k, q.streak, q.seed); else fx.impact(x, y, q.a, teamColor(q.team), q.size, k, q.seed);
     }
     for (const q of f.ripples) {
       if (!q.on) continue;
@@ -145,4 +154,4 @@ export class NebulaScene {
   }
   destroy() { this.renderer.dispose(); this.canvas.remove(); }
 }
-const P = { x: 0, y: 0, a: 0 };
+const P = { x: 0, y: 0, a: 0 }, FULL: Loadout = { engine: 3, shield: 3, bot: 3, gun: "needle" };

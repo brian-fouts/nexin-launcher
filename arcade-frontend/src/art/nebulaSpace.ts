@@ -1,6 +1,7 @@
 // Nexin Nebula's background (docs/art/nexin-nebula.md "The wrapping background"): far stars, a nebula tile and near
 // stars, each at its own speed. A layer that moves at factor f and repeats every T world px lines up again after
 // crossing the wrap line only when 6,000 x f is a whole number of tiles: nebulaSpace.test.ts holds that.
+import { artUrl } from "../artVersion";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Group, Mesh, Points, PlaneGeometry, RepeatWrapping, ShaderMaterial, TextureLoader, Vector2, type Texture } from "three";
 
 export const NEBULA_MAP = 6000;
@@ -81,7 +82,7 @@ export class NebulaSpace {
     this.sky.renderOrder = -30; this.far.renderOrder = -29; this.near.renderOrder = -28;
     this.group.add(this.sky, this.far, this.near);
   }
-  static async load(): Promise<NebulaSpace> { return new NebulaSpace(await new TextureLoader().loadAsync("/art-textures/nebula/space_nebula.webp")); }
+  static async load(): Promise<NebulaSpace> { return new NebulaSpace(await new TextureLoader().loadAsync(artUrl("/art-textures/nebula/space_nebula.webp"))); }
   /** Camera at (x, y) on the map, the view's half size in world px, and drawing-buffer px per CSS px. */
   update(x: number, y: number, halfW: number, halfH: number, dpr: number) {
     const L = SPACE_LAYERS, s = this.sky.material.uniforms;

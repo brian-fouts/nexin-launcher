@@ -14,18 +14,18 @@ export function viewBox(w: number, h: number, area: number, min: number, max: nu
 }
 
 export interface StationRow { o: number; a: number[]; b: number; c: [number, number, number] }
-export type Part = "whole" | "hurt" | "gone" | "none";
+export type Part = "whole" | "worn" | "hurt" | "gone" | "none";
 /** What the station looks like, from the last view of it. `ever`: it has been held in this match, as far as this page
  *  knows; `built`: arms that have stood since the last capture. */
-export function stationParts(st: StationRow, ever: boolean, built: readonly boolean[], out: Part[]): { orb: "whole" | "hurt" | "none"; burnt: boolean; open: boolean } {
+export function stationParts(st: StationRow, ever: boolean, built: readonly boolean[], out: Part[]): { orb: "whole" | "worn" | "hurt" | "none"; burnt: boolean; open: boolean } {
   const held = st.o >= 0 && st.b > 0;
-  let up = 0;
+  let up = 0; const step = (v: number) => (v > 6 ? "whole" : v > 3 ? "worn" : "hurt"); // tenths of its health
   for (let i = 0; i < 4; i++) {
     const v = st.a[i];
     if (held && v > 0) up++;
-    out[i] = held && v > 0 ? (v > 6 ? "whole" : "hurt") : (held && built[i]) || (!held && ever) ? "gone" : "none";
+    out[i] = held && v > 0 ? step(v) : (held && built[i]) || (!held && ever) ? "gone" : "none";
   }
-  return { orb: !held ? "none" : st.b > 6 ? "whole" : "hurt", burnt: !held && ever, open: held ? up === 0 : ever };
+  return { orb: !held ? "none" : step(st.b), burnt: !held && ever, open: held ? up === 0 : ever };
 }
 
 /** Turns `from` towards `to` (radians) by at most `step`. */
@@ -62,9 +62,9 @@ export class Log {
   readonly rows: LogRow[] = [];
   version = 0;
   private push(r: LogRow) { this.rows.unshift(r); if (this.rows.length > LOG_ROWS) this.rows.pop(); this.version++; }
-  kill(e: { v: number; by: number; tm: number; w: string }, me: number, name: (i: number) => string, guns?: Record<string, { name: string }>) {
+  kill(e: { v: number; by: number; tm: number; w: string; g?: number }, me: number, name: (i: number) => string, guns?: Record<string, { name: string }>) {
     const by = e.by >= 0 ? name(e.by) : e.tm >= 0 ? `${TEAM(e.tm)} station` : "";
-    this.push({ by, tail: by ? " destroyed " : "", v: name(e.v), end: by ? ` (${gunName(e.w, guns)})` : " was destroyed", kind: e.v === me ? "death" : e.by === me && me >= 0 ? "mine" : "other" });
+    this.push({ by, tail: by ? " destroyed " : "", v: name(e.v), end: (by ? ` (${gunName(e.w, guns)})` : " was destroyed") + (e.g ? ` +${e.g}g` : ""), kind: e.v === me ? "death" : e.by === me && me >= 0 ? "mine" : "other" });
   }
   news(text: string, mine: boolean) { this.push({ by: text, tail: "", v: "", end: "", kind: mine ? "mine" : "other" }); }
 }
@@ -97,22 +97,42 @@ export function deathHint(f: DeathFacts): string {
 }
 
 /** The line under the log. */
-export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>): string {
+export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number; gold?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>, spend = 0): string {
   if (!me) return "You are watching this match";
   if (me.st === "dead") {
     const back = Math.ceil(me.back ?? 0), who = me.by ? (me.by[0] >= 0 ? `${name(me.by[0])}'s ${gunName(me.by[1], guns)}` : "The station's arm guns") : "";
     return `Back in ${back} s.${who ? ` ${who} got you.` : ""} ${hint}`;
   }
   if (me.auto) return "A bot flies your ship until you press a key or click";
+  if (me.st === "docked" && spend > 0) return `${spend} gold to spend first. W, A, S or D launches you`; // a bare Scout is no match for a full one
   if (me.st === "docked") return "In your dock: W, A, S or D launches you where you aim";
   return "";
 }
 
-export interface BoardRow { i: number; n: string; bot: number; k: number; d: number; team: number }
+/** The message box while you fly and nothing else needs saying: what your gold is for. */
+export function garageLine(me: any, stat: any): string {
+  const next = nextStep(me, stat); if (!next) return "";
+  if (!next.name) return "Your ship carries everything there is";
+  if (me.gold < next.cost) return `Next: ${next.name}, ${next.cost} gold`;
+  return me.shop ? "" : `${next.name} is within reach: shop in your dock, or on your station while it is quiet`;
+}
+/** Your gold, when it buys something. */
+export function toSpend(me: any, stat: any): number { const n = nextStep(me, stat); return n?.name && me.gold >= n.cost ? me.gold : 0; }
+/** The cheapest thing you haven't got; no name: you have it all. null: this match has no shop. */
+function nextStep(me: any, stat: any): { name: string; cost: number } | null {
+  const P = stat.parts; if (!P || !me || typeof me.gold !== "number") return null;
+  let name = "", cost = Infinity;
+  ["engine", "shield", "repair"].forEach((k, i) => { const n: number = me.parts[i], c: number = P.prices[n] ?? Infinity; if (c < cost) { cost = c; name = `${P.names[k]} step ${n + 1}`; } });
+  const gun = stat.classes[me.cls]?.guns[1], price = stat.weapons[gun]?.price ?? Infinity;
+  if (!me.up.includes(me.cls) && price < cost) { cost = price; name = stat.weapons[gun].name; }
+  return { name, cost };
+}
+
+export interface BoardRow { i: number; n: string; bot: number; k: number; d: number; team: number; /** what destroying this ship pays, once it pays anything */ b?: number }
 /** The scoreboard: a column per team, best first inside it. */
 export function boardRows(board: readonly any[], perTeam: number, teams: number): BoardRow[] {
   const cols: BoardRow[][] = Array.from({ length: teams }, () => []);
-  for (const [i, n, bot, k, d] of board) cols[Math.floor(i / perTeam)]?.push({ i, n, bot, k, d, team: Math.floor(i / perTeam) });
+  for (const [i, n, bot, k, d, b] of board) cols[Math.floor(i / perTeam)]?.push({ i, n, bot, k, d, b, team: Math.floor(i / perTeam) });
   for (const c of cols) c.sort((a, b) => b.k - a.k || a.d - b.d || a.i - b.i);
   const out: BoardRow[] = [];
   for (let r = 0; r < perTeam; r++) for (const c of cols) if (c[r]) out.push(c[r]);
@@ -121,9 +141,10 @@ export function boardRows(board: readonly any[], perTeam: number, teams: number)
 
 /** WASD (and nothing else) thrusts. Other layouts' letters come through `code`. */
 export const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0] };
-export function thrustOf(held: ReadonlySet<string>, out: { x: number; y: number }) {
+/** `stuck`: keys that count only when they are pressed again (they were down when the ship docked). */
+export function thrustOf(held: ReadonlySet<string>, out: { x: number; y: number }, stuck?: ReadonlySet<string>) {
   let x = 0, y = 0;
-  for (const k of held) { const m = MOVE[k]; if (m) { x += m[0]; y += m[1]; } }
+  for (const k of held) { const m = stuck?.has(k) ? undefined : MOVE[k]; if (m) { x += m[0]; y += m[1]; } }
   const n = Math.hypot(x, y) || 1;
   out.x = Math.round((x / n) * 1000) / 1000; out.y = Math.round((y / n) * 1000) / 1000;
   return out;
@@ -149,3 +170,15 @@ export function gunOf(rx: number, ry: number, angles: readonly number[], at: num
   return best;
 }
 export const offDeck = (sx: number, sy: number, x: number, y: number) => Math.hypot(diff(sx, x), diff(sy, y));
+
+/** The Scout's outline, nose to tail, one side (tools/nebula/outlines.py). */
+const SCOUT = [[20, 0], [11, 4.3], [4, 6.7], [-3, 8.5], [-7, 9.1], [-11.6, 12.5], [-16, 12.5], [-19.9, 4], [-19.9, 0]] as const;
+/** How far its hull reaches from the middle in a direction (radians from the nose): where a hit shows, inside the hit circle. */
+export function hullEdge(a: number): number {
+  const c = Math.cos(a), s = Math.abs(Math.sin(a)); let far = 0;
+  for (let i = 1; i < SCOUT.length; i++) {
+    const [x0, y0] = SCOUT[i - 1], dx = SCOUT[i][0] - x0, dy = SCOUT[i][1] - y0, d = c * dy - s * dx; if (Math.abs(d) < 1e-9) continue;
+    const r = (x0 * dy - y0 * dx) / d, u = (x0 * s - y0 * c) / d; if (u >= -1e-6 && u <= 1 + 1e-6) far = Math.max(far, r);
+  }
+  return Math.min(15, far);
+}

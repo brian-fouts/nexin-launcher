@@ -12,7 +12,7 @@ from .nebula_wrap import MAP
 # All rules are built; what a release doesn't contain is off: the server refuses it and never sends a word about it.
 #   garage: gold, bounties, the shop, engine, shield, repair bot and the upgraded guns of the hulls that are on
 #   hulls: the five other hulls and their guns (only with the garage)
-SWITCHES = {"garage": False, "hulls": False}
+SWITCHES = {"garage": True, "hulls": False}  # release 2 (2026-12-25)
 
 # ------------------------------------------------------------------------------------------------ match
 SHIPS = 12
@@ -47,7 +47,7 @@ ASPECT_LATCH = 5.0  # s between two changes of a view's shape
 VIEW_MARGIN = 128.0
 INPUT_STALE = 1.5  # s without a message: thrust and fire stop
 PRESS_BUFFER = 0.25  # (build) s a click made while the gun reloads still counts
-HP_LEVELS = 4
+HP_LEVELS = 6  # how a hull looks from outside: scorched up to 4 (two thirds), torn open up to 2 (one third)
 
 # ------------------------------------------------------------------------------------------------ ships
 FRICTION = 0.08  # of the speed, per second, while not thrusting
@@ -88,8 +88,8 @@ SWAP_GAP = 0.5  # s between two hull swaps
 # up: its reload is the plasma cannon's, so 1.2 s of charge gives the design's 0.5 shots a second (build).
 WEAPONS = {
     "light": {"name": "Light guns", "kind": "bolt", "price": 0, "dmg": 5, "rate": 8, "speed": 800, "range": 420, "r": 3},
-    "needle": {"name": "Needle gun", "kind": "bolt", "price": 500, "dmg": 7, "rate": 8, "speed": 900, "range": 460, "r": 3,
-               "pierce": True, "streak": 0.20, "streak_max": 2.6},
+    "needle": {"name": "Needle gun", "kind": "bolt", "price": 500, "dmg": 6, "rate": 8, "speed": 900, "range": 460, "r": 3,
+               "pierce": True, "streak": 0.20, "streak_max": 3.4},
     "laser": {"name": "Laser beam", "kind": "beam", "price": 0, "dmg": 40, "rate": 1, "speed": 0, "range": 260, "r": 4},
     "focus": {"name": "Focusing beam", "kind": "beam", "price": 600, "dmg": 46, "rate": 1, "speed": 0, "range": 300, "r": 4,
               "heat": 0.25, "heat_max": 2.0},
@@ -149,6 +149,8 @@ DEATH_KEEP = 0.5
 AIM_SPREAD = 3.5  # degrees: the Normal bot, and the spread every balance table assumes
 BOT_SKILL = {"easy": {"err": 7.0, "lead": 0.7, "react": 0.6}, "normal": {"err": AIM_SPREAD, "lead": 0.9, "react": 0.35},
              "hard": {"err": 2.0, "lead": 1.0, "react": 0.2}}  # Skimmer's skills
+BOT_SHOPS_EVERY = 1.0  # s between two looks into the shop (T5)
+BOT_SPENDS_AFTER = 180.0  # s after a person left before a bot spends the gold on their ship
 BOT_THINK = 6  # ticks between two decisions (T5)
 BOT_ASPECT = 2.4  # the canvas a bot "sees": Balance v1, section 6
 BOT_FORGET = 6.0
@@ -184,7 +186,7 @@ def front(switches: dict | None = None) -> dict:
                 row["price"] = c["price"]
             classes[cls] = row
     out = {"map": MAP, "friction": FRICTION, "teams": list(TEAM_NAMES), "respawn": RESPAWN,
-           "protection": PROTECTION, "viewArea": VIEW_AREA, "aspect": [ASPECT_MIN, ASPECT_MAX],
+           "protection": PROTECTION, "hpLevels": HP_LEVELS, "viewArea": VIEW_AREA, "aspect": [ASPECT_MIN, ASPECT_MAX],
            "dock": {"r": DOCK_R, "at": {str(n): [[round(x, 2), round(y, 2)] for x, y in docks(n)] for n in TEAM_COUNTS}},
            "station": {"x": STATION_X, "y": STATION_Y, "deck": DECK_R, "orb": ORB_R, "arms": list(ARM_ANGLES),
                        "armFrom": ARM_FROM, "armTo": ARM_TO, "armHalf": ARM_HALF, "capture": CAPTURE},

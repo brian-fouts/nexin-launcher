@@ -240,3 +240,67 @@ def test_the_life_check_counts_ships_still_flying_by_hand():
 def test_the_station_changes_hands_in_a_bot_match(teams):
     r = nebula_life.play(teams, 5, 7)
     assert r["captures"] >= 3 and r["changes"] >= 1
+
+
+# ================================================================================================ shopping (plan step 8)
+GARAGE = {"garage": True, "hulls": False}
+
+
+def test_a_docked_bot_buys_what_it_can_pay_and_never_more():
+    g = game(on=GARAGE, idle_bots=False)
+    for s in g.ships:
+        s.gold = 700.0
+    run(g, 0.3)
+    for s in g.ships:
+        spent = 500 * len(s.upgraded) + sum(sum(D.PART_PRICES[:n]) for n in s.parts.values())
+        assert spent and 0 <= s.gold < 200 + 2 and spent + s.gold == pytest.approx(700 + 4 * g.t)
+    assert len({(tuple(s.parts.values()), len(s.upgraded)) for s in team(g, 0)}) > 1  # not all the same
+
+
+def test_bots_buy_nothing_in_flight_or_without_the_garage():
+    for on, docked in ((GARAGE, False), (OFF, True)):
+        g = game(on=on)
+        s = g.ships[0]
+        s.gold = 5000.0
+        if not docked:
+            put(g, s, SX - 900, SY)
+        B.think(g, s)
+        assert s.gold == 5000 and not s.upgraded and not any(s.parts.values())
+
+
+def test_a_bot_looks_into_the_shop_once_a_second_at_most(monkeypatch):
+    g = game(on=GARAGE)
+    s, looks = g.ships[0], []
+    monkeypatch.setattr(B, "shop", lambda g, s: looks.append(g.t))
+    for _ in range(90):
+        g.t += DT
+        B.think(g, s)
+    assert len(looks) == 3
+
+
+def test_a_full_ship_and_a_huge_purse_end_the_shopping():
+    g = game(on=GARAGE)
+    s = g.ships[0]
+    s.gold = 1e6
+    B.shop(g, s)
+    assert set(s.parts.values()) == {3} and s.gun == "needle" and s.gold == 1e6 - 500 - 3 * 1700
+
+
+def test_a_bot_leaves_a_persons_gold_alone_until_they_are_gone_for_good():
+    g = game(on=GARAGE, begin=False, idle_bots=False)
+    g.add_player("p", "Ann")
+    g.begin()
+    s = g.ship_of("p")
+    s.gold = 5000.0
+    g._pilot(s, True)  # idle for a minute: a bot flies, she is still here
+    B.think(g, s)
+    assert not any(s.parts.values()) and s.gold == 5000
+    g.set_connected("p", False)
+    g.t += D.BOT_SPENDS_AFTER - 1
+    B.think(g, s)
+    assert not any(s.parts.values()) and s.gold == 5000
+    g.t += 2
+    B.think(g, s)
+    assert all(s.parts.values()) and s.gold < 5000
+    g.set_connected("p", True)  # back after all: the same ship, with what was bought for it
+    assert g.ship_of("p") is s and all(s.parts.values())

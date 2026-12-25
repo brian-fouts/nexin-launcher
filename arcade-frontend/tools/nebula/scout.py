@@ -1,4 +1,4 @@
-"""The Scout: a dart. Hull whole and damaged, base guns, break-up pieces, and named mounting points for later parts."""
+"""The Scout: a dart. Hull whole and damaged, break-up pieces, and named mounting points. What it carries: loadout.py."""
 import math
 import bpy, bmesh
 from mathutils import Vector
@@ -18,7 +18,11 @@ def scorch(x, y, n, part):
     # every Scout is sooty round its muzzles and its engine
     b = 0.85 * smooth(-10.5, -17, x + (n - 0.5) * 9 + 0.35 * np.abs(y)) + 0.8 * smooth(6.2, 1.6, np.hypot((x - 13.5) * 0.62, np.abs(y) - 4.4) + (n - 0.5) * 5)
     b = np.minimum(b, 0.72)
-    if part != "hull_hurt": return b, np.zeros_like(x)
+    if part != "hull_hurt":  # what chars first (shown below two thirds of its health): plates round the hits, and a dark open seam
+        o = 0 * x
+        for hx, hy, r in HIT + [(1.5, 5.4, 2.6), (12.5, 1.4, 2.4), (-10.5, 5.6, 2.8)]: o = np.maximum(o, smooth(1.5, 0.6, np.hypot(x - hx, (y - hy) * 1.15) / r + (n - 0.5) * 1.7))
+        crack = np.maximum(smooth(0.75, 0.2, np.abs(x + 4.0 + (n - 0.5) * 3.2)) * (np.abs(y) < 8.2), smooth(0.6, 0.15, np.abs(y + 1.2 - 0.32 * (x - 4) + (n - 0.5) * 3)) * (x > -4) * (x < 10))
+        return b, np.clip(np.maximum(o * 0.92, crack), 0, 1) * (part == "hull")
     for hx, hy, r in HIT:
         d = np.hypot(x - hx, (y - hy) * 1.15) / r + (n - 0.5) * 1.5
         b = np.maximum(b, smooth(1.75, 0.75, d))
@@ -82,7 +86,7 @@ def hull(p, hurt):
     for s in (1, -1): p.add(box(5.4, 4.9 * s, 3.0, 5.4, 1.9, 1.9, rot=-0.33 * s, inset=0.25), DARK, 0.18)
 
 def guns(p):
-    """The base weapon: two thin barrels beside the nose (their muzzles are the `muzzle_*` points)."""
+    """The base weapon: two thin barrels beside the nose (their muzzles are the `muzzle_l` and `muzzle_r` points; loadout.py builds it)."""
     for s in (1, -1):
         y = 4.7 * s
         p.add(box(4.6, y, 4.2, 4.6, 1.7, 1.5, inset=0.25), DARK, 0.18)
@@ -104,9 +108,8 @@ def build(out_models, out_tex):
     sh = Sheet("scout", 60, 512, painted=True, masks=masks, scorch=scorch, chips=0.25)
     h = sh.part("hull", (22, 45), (21.5, 13.6)); hull(h, False)
     d = sh.part("hull_hurt", (22, 16), (21.5, 13.6)); hull(d, True)
-    g = sh.part("guns", (43, 30), (16.9, 6.5)); guns(g)
     bake(sh, out_tex)
-    objs = [h.mesh(), d.mesh(), g.mesh()]
+    objs = [h.mesh(), d.mesh()]
     # break-up: the damaged hull cut into six pieces with burnt ends, each about its own middle
     whole = d.lo.copy(); parts = [(whole, [])]
     planes = [((7, 0, 0), (1, 0.25, 0)), ((-9.5, 0, 0), (1, -0.18, 0)), ((0, 0.6, 0), (0.12, 1, 0)), ((-1.5, 0, 0), (1, 0.4, 0))]

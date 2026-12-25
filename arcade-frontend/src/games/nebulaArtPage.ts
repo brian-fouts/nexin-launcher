@@ -1,16 +1,19 @@
 // Nexin Nebula's art page (/nexin-nebula?art, no server): every finished piece at game size through the game camera, for
 // the art-director's review and scripts/nebula-shots.mjs. Pieces are listed in VIEWS; ?view=<name> picks one, &bare
-// hides the picker, &sprite renders one of SPRITES on a clear ground for the HUD sheet (tools/nebula/hud.py), &t=<seconds> holds a moment still, &zoom=<n> looks closer (review only).
+// hides the picker, ?preview=scout|station|dock is the Menagerie's page with a button per state (nebulaPreview.ts), &sprite renders one of SPRITES on a clear ground for the HUD sheet (tools/nebula/hud.py), &t=<seconds> holds a moment still, &zoom=<n> looks closer (review only).
 import { NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, WebGLRenderer } from "three";
 import { canvasSize, watchCanvasSize } from "./types";
 import { NebulaFx } from "../art/nebulaFx";
 import { NEBULA_TEAMS, teamColor } from "../art/nebulaMaterial";
-import { ARM_ANGLES, DOCK, DockModel, lightScene, loadModels, ScoutModel, StationModel, STATION, topCamera, viewSize, WreckModel, type ArmState, type StationLook } from "../art/nebulaModels";
+import { ARM_ANGLES, armUp, ClampModel, DOCK, DockModel, lightScene, loadModels, ScoutModel, BARE, type Loadout, StationModel, STATION, topCamera, viewSize, WreckModel, type ArmState, type StationLook } from "../art/nebulaModels";
+import { FLARE_S } from "./nebulaScene";
+import { LIVE } from "./nebulaPreview";
+import { previewButtons, previewCaption } from "../previewEmbed";
 import { StationShow } from "../art/nebulaShow";
 import { NebulaSpace } from "../art/nebulaSpace";
 
 interface Pose { x: number; y: number; a: number; px: number; py: number }
-interface Actor { team: number; at: (t: number) => Pose; hurt?: boolean; own?: boolean; fires?: { from: number; to: number; every: number }; shield?: boolean; struck?: number }
+export interface Actor { fit?: Partial<Loadout>; mend?: boolean; leaves?: { from: number; every: number }; patch?: number; team: number; at: (t: number) => Pose; hurt?: number; own?: boolean; fires?: { from: number; to: number; every: number }; shield?: boolean; struck?: number }
 const SHOT = { speed: 620, range: 420 }, ARM_SHOT = { speed: 500, range: 320, every: 0.62 };
 const HIT_S = 0.35; // how long a hit shows
 const wave = (t: number, period: number, k = 0) => Math.sin((t / period + k) * Math.PI * 2);
@@ -24,13 +27,13 @@ function fight(): { actors: Actor[]; me: number; station: StationLook } {
   const def2 = (t: number): Pose => { const x = 78 + 30 * wave(t, 9, 0.7), y = 66 + 26 * wave(t, 7, 0.3), m = mate(t); return { x, y, a: face(x, y, m.x, m.y), px: wave(t, 9, 0.95), py: 0 }; };
   const far = (t: number): Pose => { const a = t * 0.5; return { x: 318 + 50 * Math.cos(a), y: -70 + 90 * Math.sin(a), a: a + Math.PI / 2, px: -Math.sin(a), py: Math.cos(a) }; };
   return { me: 0, actors: [
-    { team: 0, at: me, fires: { from: 0, to: 9, every: 0.125 } }, { team: 0, at: mate, hurt: true, fires: { from: 0, to: 9, every: 0.125 } },
+    { team: 0, at: me, fires: { from: 0, to: 9, every: 0.125 } }, { team: 0, at: mate, hurt: 2, fires: { from: 0, to: 9, every: 0.125 } },
     { team: 1, at: def1, fires: { from: 0, to: 9, every: 0.125 } }, { team: 1, at: def2 }, { team: 1, at: far }],
     station: { team: 1, arms: ["whole", "whole", "hurt", "whole"], orb: "whole", open: 0, burnt: 0, aim: [...ARM_ANGLES] } };
 }
 
 const look = (o: Partial<StationLook>): StationLook => ({ team: 1, arms: ["whole", "whole", "whole", "whole"], orb: "whole", open: 0, burnt: 0, aim: [...ARM_ANGLES], ...o });
-interface Made { actors: Actor[]; me: number; station?: StationLook; story?: (t: number) => StationLook; wrecks?: { team: number; x: number; y: number; vx: number; vy: number; a: number; at: number; seed: number }[]; cam?: [number, number]; quiet?: boolean; sky?: [number, number]; extra?: (fx: NebulaFx, t: number) => void; docks?: { x: number; y: number; a: number; team: number }[] }
+export interface Made { actors: Actor[]; me: number; station?: StationLook; story?: (t: number) => StationLook; wrecks?: { team: number; x: number; y: number; vx: number; vy: number; a: number; at: number; seed: number }[]; cam?: [number, number]; quiet?: boolean; sky?: [number, number]; extra?: (fx: NebulaFx, t: number) => void; docks?: { x: number; y: number; a: number; team: number }[] }
 interface View { name: string; make: () => Made }
 /** The map is a 6000 px square whose edges join: the shortest way round, and a place back on the map. */
 const MAP = 6000, near = (d: number) => d - MAP * Math.round(d / MAP);
@@ -51,9 +54,9 @@ const hits = (): Made => ({ me: 0, cam: [-130, 60], station: look({}), actors: [
   { team: 0, at: (t) => ({ x: -262, y: 20 + 24 * wave(t, 3), a: 0.05, px: 0, py: wave(t, 3, 0.25) }), fires: { from: 0, to: 9, every: 0.125 } },
   { team: 3, at: (t) => ({ x: -262, y: 205 + 8 * wave(t, 4), a: -0.25, px: 0, py: 0 }), fires: { from: 0, to: 9, every: 0.125 } }] });
 /** The heaviest fight of release 1: all 12 ships at the station, every one firing. */
-const twelve = (): Made => ({ me: 0, cam: [0, 0], station: look({ arms: ["hurt", "whole", "hurt", "whole"] }), actors: Array.from({ length: 12 }, (_, i) => {
+const twelve = (fit: Partial<Loadout> = {}): Made => ({ me: 0, cam: [0, 0], station: look({ arms: ["hurt", "whole", "hurt", "whole"] }), actors: Array.from({ length: 12 }, (_, i) => {
   const at = (t: number): Pose => { const b = i * Math.PI / 6 + 0.25 * wave(t, 9, i / 5), r = 205 + (i % 3) * 38 + 20 * wave(t, 6, i / 7), x = Math.cos(b) * r * 1.7, y = Math.sin(b) * r * 0.86; return { x, y, a: Math.atan2(-y, -x) + 0.3 * wave(t, 5, i / 3), px: -Math.cos(b), py: -Math.sin(b) }; };
-  return { team: i % 4, at, hurt: i % 3 === 0, fires: { from: 0, to: 9, every: 0.125 } }; }) });
+  return { team: i % 4, at, fit, hurt: i % 3 === 0 ? 2 : 0, fires: { from: 0, to: 9, every: 0.125 } }; }) });
 /** Over the map's joined edges: right and back, down and back, then across the corner and back. */
 const wrapLine = (): Made => {
   const leg = (t: number, i: number) => { const u = Math.min(1, Math.max(0, t / 1.5 - i)); return u * u * (3 - 2 * u); };
@@ -77,25 +80,52 @@ const ringed = (): Made => {
       }
     } };
 };
+const FULL: Loadout = { engine: 3, shield: 3, bot: 3, gun: "needle" };
+/** Bare, then each part at its three steps, the needle gun, and everything at once. */
+const garage = (team: number): Made => {
+  const fits: Partial<Loadout>[] = [{}, { gun: "needle" }, {}, FULL, ...[1, 2, 3].map((engine) => ({ engine })), ...[1, 2, 3].map((shield) => ({ shield })), ...[1, 2, 3].map((bot) => ({ bot }))]; fits.splice(2, 1);
+  const cell = (i: number): [number, number] => i < 3 ? [i, 0] : [(i - 3) % 3 + (i >= 9 ? 0 : i >= 6 ? 3.2 : 0), i >= 9 ? 0 : 1];
+  return { me: -1, cam: [0, 0], actors: fits.map((fit, i) => { const [c, r] = i >= 9 ? [i - 9 + 3.2, 0] : cell(i); return { team, fit, at: () => ({ x: (c - 2.6) * 66, y: (r - 0.5) * 62, a: 0, px: r || i === 2 || !i ? 1 : 0, py: 0 }) }; }) };
+};
 export const VIEWS: Record<string, View> = {
   fight: { name: "Attack on the station", make: fight },
   scouts: { name: "Scout, 4 teams, 8 headings", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team) => Array.from({ length: 8 }, (_, i) => {
     const a = i * Math.PI / 4; return { team, at: () => ({ x: (i - 3.5) * 72, y: (team - 1.5) * 92, a, px: Math.cos(a), py: Math.sin(a) }) }; })) }) },
+  garage: { name: "Everything a Scout can carry", make: () => garage(0) },
+  full: { name: "Bare and full, 4 teams", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team) => [0, 1, 2, 3].map((i) => { const a = -0.5 + team * 1.7 + (i >> 1) * 2.4; return { team, fit: i % 2 ? FULL : {}, at: () => ({ x: (team - 1.5) * 170 + (i % 2 ? 36 : -36), y: i > 1 ? 60 : -60, a, px: Math.cos(a), py: Math.sin(a) }) }; })) }) },
+  damage: { name: "Whole, scorched, torn open", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team) => [0, 1, 2].map((hurt) => ({ team, hurt, fit: team % 2 ? FULL : {}, at: still((hurt - 1) * 70 + (team % 2 ? 110 : -110), team > 1 ? 36 : -36, 0.35, 1) }))) }) },
+  mending: { name: "Repair bots at work", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2].map((i) => ({ team: i, hurt: 1, mend: true, fit: { ...FULL, bot: i + 1 }, at: still((i - 1) * 80, 0, 0.35, 0) })) }) },
+  shimmer: { name: "The shield stops a shot", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].map((team) => ({ team, patch: 0.6, fit: { shield: 3 }, at: still((team - 1.5) * 80, 0, 0.5 + team, 0) })) }) },
+  needles: { name: "Needle gun", make: () => ({ me: -1, cam: [0, 0], actors: [{ team: 0, fit: { gun: "needle" as const }, at: still(-150, 0, 0, 0) }, { team: 1, fit: FULL, at: still(120, 0, 2.2, 0) }],
+    extra: (fx, t) => {
+      const every = 0.125, speed = 900, reach = 245, color = NEBULA_TEAMS[0].color, side = [4, -6.3, 6.3, -4]; // the server's needle: 8 a second, 900 px/s
+      for (let n = Math.floor(t / every), i = 0; i < 6; i++) {
+        const k = n - i, age = t - k * every, d = age * speed, y = side[((k % 4) + 4) % 4], x = -150 + 25.6; if (k < 0) continue;
+        if (age < 0.04) fx.muzzle(x, y, 0, color, 9, age / 0.04);
+        if (d < reach - 25) fx.needle(x + d, y, 0, color); else { const h = age - (reach - 25) / speed; if (h < 0.4) fx.stuck(110 + (y > 0 ? 3 : -2), y, Math.PI, color, h / 0.4, k % 12, k); }
+      }
+    } }) },
+  guns: { name: "Base gun above, needle gun below, 4 teams", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team) => [0, 1].map((n) => ({ team, fit: n ? { gun: "needle" as const } : {}, at: still(-250, team * 88 - 154 + n * 40, 0, 0) }))),
+    extra: (fx, t) => { for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) { const go = (t * 0.2 + k * 0.125) % 0.75, y = i * 88 - 154; fx.slug(-222 + go * 620, y + (k & 1 ? 5 : -5), 0, NEBULA_TEAMS[i].color); fx.needle(-222 + go * 900 * 0.7, y + 40 + [4, -6.3, 6.3, -4][k & 3], 0, NEBULA_TEAMS[i].color); } } }) },
   turning: { name: "Scout turning", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].map((team) => ({ team, at: (t: number) => ({ x: (team - 1.5) * 90, y: 0, a: t * 0.9, px: Math.cos(t * 0.5), py: Math.sin(t * 0.5) }) })) }) },
   own: { name: "Ships on their own deck", make: ownDeck },
   shots: { name: "Shots", make: shotSheet },
   hits: { name: "Hits on the station", make: hits },
-  twelve: { name: "Twelve ships", make: twelve },
+  twelve: { name: "Twelve ships", make: () => twelve() },
+  twelvefull: { name: "Twelve full ships", make: () => twelve(FULL) },
   wrap: { name: "Across the map's edge", make: wrapLine },
-  capture: { name: "Capture, then its arms", make: () => story((t) => t < 0.5 ? DEAD : look({ orb: "hurt", open: t < 1.6 ? 1 : 0, arms: [0, 1, 2, 3].map((i) => t > 1.6 + i * 0.9 ? "hurt" as const : "gone" as const) })) },
+  capture: { name: "Capture, then its arms", make: () => story((t) => t < 0.5 ? DEAD : look({ orb: "worn", open: t < 1.6 ? 1 : 0, arms: [0, 1, 2, 3].map((i) => t > 1.6 + i * 0.9 ? "worn" as const : "gone" as const) })) },
   breakoff: { name: "An arm breaks off", make: () => story((t) => look({ arms: [t < 0.4 ? "hurt" : "gone", "whole", t < 1.2 ? "hurt" : "gone", "whole"] })) },
   lastarm: { name: "The last arm, then the orb", make: () => story((t) => t < 0.4 ? look({ arms: ["gone", "gone", "gone", "hurt"] }) : look({ arms: GONE, open: 1, orb: t < 1.2 ? "whole" : "hurt" })) },
   orbdown: { name: "The orb destroyed", make: () => story((t) => t < 0.4 ? look({ arms: GONE, open: 1, orb: "hurt" }) : DEAD) },
   wreck: { name: "Scouts breaking up", make: () => ({ me: -1, cam: [0, 0], actors: [], wrecks: [0, 1, 2, 3].map((team) => ({ team, x: (team - 1.5) * 150, y: team % 2 ? 40 : -40, vx: 90 * Math.cos(team * 1.7), vy: 90 * Math.sin(team * 1.7), a: team * 1.7, at: 0.3 + team * 0.12, seed: team * 7 + 2 })) }) },
   struck: { name: "A ship is hit", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].map((team) => ({ team, struck: 0.4, at: still((team - 1.5) * 110, 0, 0.5 + team * 1.3, 0) })),
     extra: (fx, t) => { for (let i = 0; i < 4; i++) { const k = (t % 0.4) / HIT_S, a = 2.4 + i; if (k < 1) fx.impact((i - 1.5) * 110 + Math.cos(a) * 13, Math.sin(a) * 13, a, NEBULA_TEAMS[(i + 1) % 4].color, 19, k, i * 5 + Math.floor(t / 0.4)); } } }) },
-  launch: { name: "Launch from the dock", make: () => { const at = (t0: number): Pose => { const t = Math.max(0, (t0 % 4) - 0.4), d = 170 * t * t / (1 + 0.45 * t); return { x: -118 + d, y: -34 - d * 0.06, a: -0.06, px: t > 0 ? 1 : 0, py: 0 }; };
-    return { me: -1, cam: [120, 0], docks: [{ x: 0, y: 0, a: 0, team: 0 }], actors: [{ team: 0, at, shield: true }, { team: 0, at: (t: number): Pose => { const p = at(Math.max(0, t - 0.35)); return { ...p, y: p.y + 68 }; }, shield: true }] }; } },
+  launch: { name: "Launch from the dock", make: () => { const at = (t0: number): Pose => { const t = Math.max(0, (t0 % 4) - 0.4), d = 340 * t; return { x: d, y: -d * 0.06, a: -0.06, px: t > 0 ? 1 : 0, py: 0 }; };
+    return { me: -1, cam: [120, 0], docks: [{ x: 0, y: 0, a: 0, team: 0 }], actors: [{ team: 0, at, shield: true, leaves: { from: 0.4, every: 4 } }] }; } },
+  stationsteps: { name: "Station losing health", make: () => story((t) => t < 1.2 ? look({}) : t < 2.4 ? look({ arms: ["worn", "worn", "worn", "worn"] }) : t < 3.4 ? look({ arms: HURT }) : look({ arms: GONE, open: 1, orb: t < 4 ? "whole" : t < 4.5 ? "worn" : "hurt" })) },
+  worn: { name: "Station, two thirds left", make: () => ({ me: -1, cam: [0, 0], actors: [], station: look({ arms: ["worn", "worn", "worn", "worn"] }) }) },
+  crackedfew: { name: "Station, orb's first cracks", make: () => ({ me: -1, cam: [0, 0], actors: [], station: look({ arms: GONE, open: 1, orb: "worn" }) }) },
   // the two pictures tools/nebula/pictures.py cuts: the banner of the loading and results screens, and the launcher's
   banner: { name: "Banner", make: () => ({ me: -1, cam: [-30, 4], station: look({ team: 1, orb: "hurt", open: 1, arms: ["hurt", "gone", "gone", "whole"] }), actors: [
     { team: 0, at: still(-290, -62, 0.42, 1), fires: { from: 0, to: 9, every: 0.125 } }, { team: 0, at: still(-345, 28, 0.05, 1), fires: { from: 0, to: 9, every: 0.125 } }, { team: 0, at: still(-262, 92, -0.42, 1), fires: { from: 0, to: 9, every: 0.125 } },
@@ -117,13 +147,14 @@ export const VIEWS: Record<string, View> = {
 /** The HUD's pictures are renders of the game's own models: &sprite=<key>&team=<n>, read back by scripts/nebula-shots.mjs
  *  (a size with "!" saves the canvas itself, with its clear ground). `up` = the camera's height in degrees. */
 const GONE: ArmState[] = ["gone", "gone", "gone", "gone"], HURT: ArmState[] = ["hurt", "hurt", "hurt", "hurt"], NONE: ArmState[] = ["none", "none", "none", "none"];
-const SPRITES: Record<string, { station?: Partial<StationLook>; ship?: { a: number }; up: number; at: [number, number]; wide: number }> = {
+const SPRITES: Record<string, { station?: Partial<StationLook>; ship?: { a: number; fit?: Partial<Loadout> }; up: number; at: [number, number]; wide: number }> = {
   whole: { station: {}, up: 35, at: [0, 0], wide: 416 },
   hurt: { station: { arms: HURT, open: 1 }, up: 35, at: [0, 0], wide: 416 },
   gone: { station: { arms: GONE, open: 1, orb: "hurt" }, up: 35, at: [0, 0], wide: 416 },
   neutral: { station: { team: -1, arms: NONE, orb: "none", open: 1 }, up: 35, at: [0, 0], wide: 416 },
   dead: { station: { team: -1, arms: GONE, orb: "none", open: 1, burnt: 1 }, up: 35, at: [0, 0], wide: 416 },
   gun: { ship: { a: -0.62 }, up: 48, at: [9, -7], wide: 27 },
+  needle: { ship: { a: -0.62, fit: { gun: "needle" } }, up: 48, at: [9.6, -7], wide: 29 },
 };
 async function spritePage(app: HTMLElement, key: string, team: number) {
   const s = SPRITES[key], canvas = document.createElement("canvas"); app.append(canvas); canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%";
@@ -133,14 +164,15 @@ async function spritePage(app: HTMLElement, key: string, team: number) {
   const cam = new OrthographicCamera(-half, half, half * h / w, -half * h / w, 1, 900), y = s.ship ? 48 : 0;
   cam.position.set(s.at[0], y + 400 * Math.sin(e), s.at[1] + 400 * Math.cos(e)); cam.lookAt(s.at[0], y, s.at[1]);
   if (s.station) { const st = new StationModel(m); st.look(look({ team, ...s.station }), 1.3); st.place(0, 0); scene.add(st.group); }
-  if (s.ship) { const sh = new ScoutModel(m, team); sh.place(0, 0, s.ship.a); sh.look({}); scene.add(sh.group); }
+  if (s.ship) { const sh = new ScoutModel(m, team); sh.place(0, 0, s.ship.a); sh.fit({ ...BARE, ...s.ship.fit }); sh.look({}); scene.add(sh.group); }
   let n = 0; const go = () => { renderer.render(scene, cam); if (++n > 3) (window as unknown as { __nebula: unknown }).__nebula = { ready: true, png: canvas.toDataURL("image/png") }; else requestAnimationFrame(go); }; go();
 }
 
 export async function nebulaArtPage(app: HTMLElement) {
   document.title = "Nexin Nebula art";
   const q = new URLSearchParams(location.search), name = q.get("view") && VIEWS[q.get("view")!] ? q.get("view")! : "fight";
-  const bare = q.has("bare"), steps = q.has("step"), hold = q.has("t") ? Number(q.get("t")) : null, zoom = Math.max(1, Number(q.get("zoom")) || 1), team = q.has("team") ? Number(q.get("team")) : null;
+  const live = LIVE[q.get("preview") ?? ""]?.(), first = q.get("state") ?? live?.buttons[0].id;
+  const bare = q.has("bare") || !!live, steps = q.has("step"), hold = q.has("t") ? Number(q.get("t")) : null, zoom = Math.max(1, Number(q.get("zoom")) || live?.zoom || 1), team = q.has("team") ? Number(q.get("team")) : null;
   if (q.has("hud")) return (await import("./nebulaHudPage")).nebulaHudPage(app, q.get("hud")!);
   if (SPRITES[q.get("sprite") ?? ""]) return spritePage(app, q.get("sprite")!, team ?? 1);
   const stage = document.createElement("div"), canvas = document.createElement("canvas"); stage.className = "stage"; stage.append(canvas);
@@ -156,25 +188,31 @@ export async function nebulaArtPage(app: HTMLElement) {
   const scene = new Scene(), cam = topCamera();
   const [models, space, fx] = await Promise.all([loadModels(), NebulaSpace.load(), NebulaFx.load()]);
   lightScene(scene, renderer);
-  const v = VIEWS[name].make();
+  const v = live ? live.view : VIEWS[name].make();
   if (v.station && team !== null) v.station.team = team;
   if (team !== null) for (const o of v.actors) if (o.own) o.team = team;
-  const ships = v.actors.map((o) => new ScoutModel(models, o.team)), station = v.station ? new StationModel(models) : null;
+  const ships = v.actors.map((o) => new ScoutModel(models, o.team)), station = v.station || v.story ? new StationModel(models) : null;
   const docks = (v.docks ?? []).map((d) => new DockModel(models, d.team));
   scene.add(...docks.map((d) => d.group), space.group, fx.under.mesh, fx.over.mesh, ...ships.map((s) => s.group)); if (station) scene.add(station.group);
+  const clamps = docks.length ? new ClampModel(models, docks.length) : null; if (clamps) scene.add(clamps.mesh);
   const show = new StationShow(), wrecks = (v.wrecks ?? []).map(() => new WreckModel(models)); for (const w of wrecks) scene.add(w.group);
   const p = { x: 0, y: 0, a: 0 }, state = { ready: false, calls: 0, triangles: 0, frames: 0 };
   (window as unknown as { __nebula: typeof state }).__nebula = state;
 
   let t0 = 0;
+  if (live) {
+    const bar = previewButtons(app, live.buttons, (id) => { live.press(id, performance.now() / 1000); if (id !== "team") bar.on(id); }, "nebula-states");
+    previewCaption(app).set(live.caption); live.press(first!, performance.now() / 1000); bar.on(first!);
+  }
   const draw = (now: number) => {
-    const t = hold ?? (steps ? now / 1000 - t0 : v.story || v.wrecks || name === "launch" ? (state.frames ? (now / 1000 - t0) % 5 : (t0 = now / 1000, 0)) : now / 1000), [w, h] = canvasSize(canvas), dpr = Math.min(2, devicePixelRatio || 1);
+    const t = hold ?? (steps ? now / 1000 - t0 : live ? now / 1000 : v.story || v.wrecks || name === "launch" ? (state.frames ? (now / 1000 - t0) % 5 : (t0 = now / 1000, 0)) : now / 1000), [w, h] = canvasSize(canvas), dpr = Math.min(2, devicePixelRatio || 1);
     renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
     const vs = viewSize(w, h), hw = vs.w / 2 / zoom, hh = vs.h / 2 / zoom;
     cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; cam.updateProjectionMatrix();
     const poses = v.actors.map((o) => o.at(t)), c = v.cam ?? [poses[v.me].x, poses[v.me].y], cx = near(c[0]), cy = near(c[1]); // the camera stays on the map, so it jumps from one edge to the other
     const sky = q.has("sky") ? q.get("sky")!.split(",").map(Number) : v.sky ?? [0, 0]; space.update(cx + sky[0], cy + sky[1], hw, hh, dpr); fx.begin();
     v.docks?.forEach((d, i) => docks[i].place(near(d.x - cx), near(d.y - cy), d.a));
+    v.docks?.forEach((d, i) => { const k = v.actors.findIndex((o, n) => o.team === d.team && Math.hypot(poses[n].x - d.x, poses[n].y - d.y) < 3); clamps!.place(i, near(d.x - cx), near(d.y - cy), k < 0 ? null : poses[k].a, t); }); clamps?.done(t);
     v.wrecks?.forEach((w, i) => { const age = t - w.at; if (age < 0) wrecks[i].hide(); else wrecks[i].draw(fx, w.x + w.vx * age - cx, w.y + w.vy * age - cy, w.a, w.team, age, w.seed, t); });
     if (v.story) { station!.place(-cx, -cy); show.draw(station!, v.story(t), -cx, -cy, t, fx); }
     else if (station && v.station) {
@@ -189,7 +227,7 @@ export async function nebulaArtPage(app: HTMLElement) {
       s.arms.forEach((st: ArmState, i) => {
         const g = aim[i];
         if (st === "hurt") { const u = STATION.deckR + 22, ca = Math.cos(ARM_ANGLES[i]), sa = Math.sin(ARM_ANGLES[i]); fx.burn(ca * u - sa * 11 - cx, sa * u + ca * 11 - cy, 19, t, 2); }
-        if (!g.live || v.quiet || (st !== "whole" && st !== "hurt")) return;
+        if (!g.live || v.quiet || !armUp(st)) return;
         for (let k = 0; k < 3; k++) { // its shots in flight (aimed where the target is now: a review loop, not the game)
           const age = (t + i * 0.17) % ARM_SHOT.every + k * ARM_SHOT.every, d = 24 + age * ARM_SHOT.speed; if (d > ARM_SHOT.range) continue;
           if (d > g.far - 9) { const h = (d - g.far + 9) / ARM_SHOT.speed / HIT_S; if (h < 1) fx.impact(g.gx + Math.cos(g.a) * (g.far - 9) - cx, g.gy + Math.sin(g.a) * (g.far - 9) - cy, g.a + Math.PI, teamColor(s.team), 21, h, i * 7 + k); continue; }
@@ -200,9 +238,10 @@ export async function nebulaArtPage(app: HTMLElement) {
     }
     v.actors.forEach((o, i) => {
       const q0 = poses[i], s = ships[i], x = near(q0.x - cx), y = near(q0.y - cy);
-      s.place(x, y, q0.a, i === v.me ? 50 : i); s.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.struck && t % o.struck < 0.05 ? 0.35 : 0, t }); s.thrust(fx, q0.px, q0.py, t);
+      s.place(x, y, q0.a, i === v.me ? 50 : i); s.fit({ ...BARE, ...o.fit }); s.look({ hurt: o.hurt, struck: o.patch ? { a: 2.2 + 1.9 * Math.floor(t / o.patch), k: (t % o.patch) / 0.25 } : null, shield: o.shield ? 1 : 0, flash: o.struck && t % o.struck < 0.05 ? 0.35 : 0, t });
       if ((v.station && StationModel.covers(q0.x, q0.y, v.station.arms)) || v.docks?.some((d) => DockModel.covers(q0.x - d.x, q0.y - d.y, d.a))) fx.shipShadow(x, y, q0.a, 60, 9);
-      if (o.hurt) { const m = s.point("mount_shield_2", p); fx.burn(m.x, m.y, 9, t, i); }
+      s.thrust(fx, q0.px, q0.py, t); if (o.leaves && t >= o.leaves.from) s.flare(fx, ((t - o.leaves.from) % o.leaves.every) / FLARE_S, t); s.mend(fx, !!o.mend, t);
+      if (o.hurt === 2) { const m = s.point("mount_shield_2", p); fx.burn(m.x, m.y, 9, t, i); }
       if (!o.fires) return;
       const every = o.fires.every, color = NEBULA_TEAMS[o.team].color, first = Math.floor(t / every);
       for (let k = 0; k < 9; k++) {

@@ -19,9 +19,15 @@ export interface ShopDef {
    *  tile at the top centre (clear of the hotkey), the price as a strip along the bottom under it; no level line.
    *  scripts/fang-shop-check.mjs measures the rendered boxes in Chrome (zero overlap). */
   bigPics?: boolean;
+  /** No stand-ins (Nexin Nebula, owner: no dev graphics): it stays shut until the artist's pictures are there. */
+  artOnly?: boolean;
 }
 /** A group item with `artPending` shows its placeholder glyph until its frame is in the group's atlas (no warning). */
-export interface ShopGroup { title: string; atlas: string; items: { key: string; placeholder: string; artPending?: boolean }[] }
+export interface ShopGroup { title: string; atlas: string; items: ShopGroupItem[] }
+/** `frames`: every picture the item can show (ShopItem.frame), when that isn't just the one named like it. */
+export interface ShopGroupItem { key: string; placeholder: string; artPending?: boolean; frames?: string[] }
+/** The pictures a group needs in its atlas. */
+export const groupFrames = (g: ShopGroup) => g.items.flatMap((i) => i.frames ?? [i.key]);
 export const DEFAULT_HINT = "Click an item to buy it";
 
 /** Every game's shop (the tests check each fits at 1280 x 720 and has a sprite per item). */
@@ -69,6 +75,12 @@ export const SHOPS: Record<string, ShopDef> = {
       { key: "backhook", placeholder: "↩️" }, { key: "bouncy", placeholder: "🏀" },
       { key: "bloodletter", placeholder: "🩸" }, // feedback 2026-12-17 step 14 (tile "Bleed", atlas frame bloodletter)
     ] }],
+  },
+  // plan docs/arcade/nexin-nebula.md step 8: the gun for the ship you fly, and the next step of each part
+  "nexin-nebula": {
+    title: "Shop", key: "b", artOnly: true, items: [],
+    groups: [{ title: "Weapon", atlas: "shop", items: [{ key: "needle", placeholder: "" }] },
+      { title: "Parts", atlas: "shop", items: ["engine", "shield", "repair"].map((key) => ({ key, placeholder: "", frames: [1, 2, 3].map((n) => key + n) })) }],
   },
 };
 
@@ -142,10 +154,10 @@ export interface ShopLayout { cols: number; rows: number; cell: number; width: n
 export function shopLayout(n: number, w: number, h: number, groups: number[] = []): ShopLayout {
   const maxW = w - 2 * PAD, maxH = h - 2 * PAD, m = Math.max(1, n);
   if (groups.length) { // each group on its own rows under a heading: the most columns that fit = the fewest rows
-    const most = Math.min(MAX_GROUP_COLS, Math.max(m, ...groups));
+    const most = Math.min(MAX_GROUP_COLS, Math.max(n, ...groups, 1));
     for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
       for (let cols = most; cols >= 1; cols--) {
-        const rows = Math.ceil(m / cols) + groups.reduce((t, g) => t + Math.ceil(Math.max(1, g) / cols), 0);
+        const rows = Math.ceil(n / cols) + groups.reduce((t, g) => t + Math.ceil(Math.max(1, g) / cols), 0);
         const grid = cols * cell + (cols - 1) * CELL_GAP + 2 * FRAME;
         const width = Math.max(MIN_W, grid);
         const height = HEAD_H + rows * cell + (rows - 1 + groups.length) * CELL_GAP + groups.length * GROUP_H + 2 * FRAME + TIP_H;
@@ -201,6 +213,7 @@ export interface ShopItem {
   // the same multi-good price as amounts + atlas frame keys (Fang: 30 fang-wood, 10 fang-stone): the tile shows it as
   // numbers with small icons in its bottom row (never wrapping over the hotkey or the picture); `price` stays the text
   parts?: { n: number; key: string }[];
+  frame?: string; // the picture to show, when it changes with the level (default: the one named like the item)
 }
 
 export const isMax = (i: ShopItem) => i.level >= i.max;
@@ -274,7 +287,8 @@ export const ATLAS_MAX = 1024;
 export const atlasUrl = (game: string) => `/sprites/${game}/shop.json`;
 /** Games that ship an artist's atlas (public/sprites/<game>/shop.json; the test keeps this list in step with the
  *  files). Only these are fetched: the others use placeholders with no request, so no 404 in the console. */
-export const SHIPPED_ATLASES: readonly string[] = ["bling-my-grunt", "chonk-sticks", "of-fire-and-fang-build"];
+export const SHIPPED_ATLASES: readonly string[] = ["bling-my-grunt", "chonk-sticks", "of-fire-and-fang-build",
+  "nexin-nebula-0", "nexin-nebula-1", "nexin-nebula-2", "nexin-nebula-3"]; // Nexin Nebula: one a team, in its paint
 export const hasAtlas = (game: string) => SHIPPED_ATLASES.includes(game);
 
 /** What's wrong with an atlas for these item keys ([] = usable): size cap, a missing frame, a frame off the image.

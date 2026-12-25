@@ -34,9 +34,26 @@ describe("the background has no join on the wrapping map", () => {
 describe("the models", () => {
   it("the Scout has every state, break-up pieces and mounting point, within the triangle limit", () => {
     const g = glb("models/nebula/scout.glb");
-    for (const n of ["hull", "hull_hurt", "guns", ...[0, 1, 2, 3, 4, 5].map((i) => `piece_${i}`)]) expect(g[n], n).toBeGreaterThan(50);
+    for (const n of ["hull", "hull_hurt", ...[0, 1, 2, 3, 4, 5].map((i) => `piece_${i}`)]) expect(g[n], n).toBeGreaterThan(50);
     for (const n of ["muzzle_l", "muzzle_r", "jet_main", "jet_left", "jet_right", "mount_engine", "mount_shield_1", "mount_shield_2", "mount_shield_3", "mount_bot", "mount_gun_l", "mount_gun_r"]) expect(g, n).toHaveProperty(n);
-    expect(Math.max(g.hull, g.hull_hurt) + g.guns).toBeLessThanOrEqual(3000);
+    expect(Math.max(g.hull, g.hull_hurt)).toBeLessThanOrEqual(2600);
+  });
+  it("everything a Scout can carry: three steps of each part, both guns, their muzzles and plumes; twelve full ships fit the frame", () => {
+    const g = glb("models/nebula/loadout.glb"), hull = glb("models/nebula/scout.glb");
+    for (const n of ["guns", "needles", "cradle", ...["engine", "shield", "bot"].flatMap((p) => [1, 2, 3].map((i) => `${p}_${i}`))]) expect(g[n], n).toBeGreaterThan(100);
+    for (const n of ["muzzle_n0", "muzzle_n1", "muzzle_n2", "muzzle_n3", "plume_1", "plume_2", "plume_3"]) expect(g, n).toHaveProperty(n);
+    for (const p of ["engine", "shield", "bot"]) { expect(g[`${p}_2`]).toBeGreaterThan(g[`${p}_1`]); expect(g[`${p}_3`]).toBeGreaterThan(g[`${p}_2`]); }
+    expect(12 * (Math.max(hull.hull, hull.hull_hurt) + g.engine_3 + g.shield_3 + g.bot_3 + g.cradle + g.needles)).toBeLessThanOrEqual(90_000);
+  });
+  it("nothing a Scout carries reaches further past its hit circle (15) than 35%: shots never seem to pass through it", () => {
+    const b: Uint8Array = fs.readFileSync(new URL("models/nebula/loadout.glb", pub)), v = new DataView(b.buffer, b.byteOffset, b.byteLength), n = v.getUint32(12, true);
+    const j = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + n)));
+    for (const node of j.nodes) {
+      if (node.mesh === undefined || node.name.startsWith("bot")) continue; // bots walk on the hull
+      const a = j.accessors[j.meshes[node.mesh].primitives[0].attributes.POSITION], s = (a.normalized ? 1 / 32767 : 1) * (node.scale?.[0] ?? 1), o = node.translation ?? [0, 0, 0];
+      const far = Math.max(...[a.min, a.max].flatMap((p: number[]) => [Math.abs(p[0] * s + o[0]), Math.abs(p[2] * s + o[2])]));
+      expect(far, node.name).toBeGreaterThan(4); expect(far, node.name).toBeLessThanOrEqual(15 * 1.35 + 0.05);
+    }
   });
   it("the station has every part, within the triangle limit in its heaviest state", () => {
     const g = glb("models/nebula/station.glb");
@@ -66,7 +83,7 @@ describe("files", () => {
   it("models and textures stay under 3 MB, and every file has a credit", () => {
     const files = [...list("art-textures/nebula/"), ...list("models/nebula/")], credits: string = fs.readFileSync(new URL("art-textures/nebula/CREDITS.txt", pub), "utf8");
     expect(files.reduce((s, x) => s + x.bytes, 0)).toBeLessThan(3_000_000);
-    for (const { f } of list("art-textures/nebula/")) if (f !== "CREDITS.txt") expect(credits, f).toContain(/^(scout|station_deck|station_parts|dock)_/.test(f) ? f.replace(/_[andem]\.webp$/, "") : f);
+    for (const { f } of list("art-textures/nebula/")) if (f !== "CREDITS.txt") expect(credits, f).toContain(/^(scout|loadout|station_deck|station_parts|dock)_/.test(f) ? f.replace(/_[andem]\.webp$/, "") : f);
     for (const { f } of list("models/nebula/")) expect(credits, f).toContain(f.replace(".glb", ".py"));
   });
 });

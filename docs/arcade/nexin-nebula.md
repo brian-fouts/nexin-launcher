@@ -218,6 +218,9 @@ Filled in by us, until the owner says otherwise:
 - *default* From the third kill of the same victim by the same killer within 3 minutes, the base part is 25 instead of 100.
   Streak and survival parts are always paid in full.
 - *default* No key or mouse input for 60 s: a bot flies your ship until you touch a control. Its bounty goes on.
+- *default* A docked bot buys the first thing on its list that it can pay, all it can pay at once; three lists, so a team isn't all the
+  same. It doesn't save up, because dying takes half. It leaves a person's gold alone while they are here (idle or loading) and for
+  3 minutes after they left.
 - *default* Bots carry and earn bounties exactly like people. No bounty markers over the play view.
 - *default* Assists pay a share, and capturing the station pays everyone who sat on it.
 - *default* Everyone also gets a small steady income, so a team without the station can still build up.
@@ -526,7 +529,7 @@ Upgraded weapons, full engine and shield on both sides:
 | Arms | 4, on the diagonals (45°, 135°, 225°, 315°). Each is a capsule 46 px wide: center line from 160 to 217 px from the station's center, rounded tip at 240 |
 | Arm guns | at 217 px, in the tip. 12 damage/s each, shot speed 500, shot radius 4, range 320; they shoot the nearest enemy |
 | Regeneration | after 12 s without a hit: 1.5% of each part per second; a destroyed arm returns at half health after 45 s |
-| After a capture | orb at half health and one arm at once, then another arm every 5 s |
+| After a capture | orb at half health and one arm at once, then another arm every 5 s, clockwise from the direction of the owner's dock with 2 and 4 teams, in a fixed order per dock with 3 (see the docks). (Until 2026-12-25 the lower right arm always came first, which gave the right-hand of two docks 3 of every 4 bot matches) |
 | Gold | 3 per second to every player on the holding team |
 
 - **240 px is confirmed.** On the diagonals the arms reach only `217 x 0.707 + 23 = 176` px up and down, against 263 px from the center to
@@ -795,6 +798,20 @@ within 4%. With 3 and 4 teams the seen 151 and 164 s are used here (no garage).
 - Both settings stay at the owner's defaults. Someone who wants a kill race sets a lower limit when creating the match.
 - With more classes and upgraded guns fights change again, so the life check is repeated in releases 2 and 3, counting running lives too.
 
+**With gold on, needle still at 7 damage and 2.6x (step 8 measurement, 2026-12-25; why the needle changed, see above).** Scouts only, bots buying, the same count, seeds 1 to 3, 10 minutes each
+(`python -m arcade.tools.nebula_life --seeds 1 2 3 --garage`):
+
+| | 2 teams | 3 teams | 4 teams |
+|---|---|---|---|
+| Gold off, same code | 95 s, 58% inside 30 s to 3 min, 54 kills a match | 82 s, 54%, 59 | 117 s, 50%, 45 |
+| **Gold on** | **59 s**, 57% inside, 30% shorter, 80 kills | **57 s**, 52%, 30% shorter, 71 | **88 s**, 59%, 21% shorter, 62 |
+| Gold on, no needle gun | 219 s, 19 kills | 136 s, 38 | 180 s, 25 |
+| Gold on, needle gun only | 36 s, 121 kills | 35 s, 119 | 70 s, 67 |
+
+The needle gun kills a bare Scout in 3.3 s against 5.9 s with the light guns (formula), and 500 gold is reached at the second or third dock visit. Engine and
+shield stretch it back to 4.3 s at step 1 and 7.0 s at step 3, but those come later. The first purchase comes after 10 to 75 s, for most ships within 15 s
+(the first death), and a ship has spent about 2,000 gold at 5 minutes with 2 teams.
+
 ### 6. Map
 
 **View:** 800,000 px² of world on every screen, the same method as Skimmer but 3 times the area, because ships here are faster
@@ -834,6 +851,8 @@ and keep drifting. At a 2.4 wide canvas that is 693 px to each side and 289 px u
   place and not the team. The likely reason is that its nearest rival is above it, where both see little; that is not proven.
 - **No layout can be exactly fair to 3 teams:** on a wide view only mirroring and half a turn change nothing, and neither can swap three docks round. So the rest is shared
   out: each 3-team match deals the three docks to the teams at random.
+- **Measured 2026-12-25, bot matches with the garage on, before the +10% hulls:** 2 docks are even: right 100, left 95 of 200, half of
+  them with the teams swapped. 4 docks are even within chance: 20, 10, 15 and 10 of 60.
 - With 4 teams the diagonals beat up, down, left and right, because the view is wider than it is tall.
 
 **Is the flight in empty? No.** With 2 teams the station comes into view after about 645 px: 1.9 s in a Scout, 3.1 s in a
@@ -915,7 +934,9 @@ What the code needs that it doesn't have (checked 2026-12-25):
   once gold is on. When someone leaves, a bot flies their ship on. If they return while that ship is still a bot's, they take
   it back as it is at their first input (J11); otherwise they get their saved ship and gold on their old team. If people
   now fill that team, they join by the normal rule and keep ship and gold.
-- **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you.
+- **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you. A thrust key
+  that was down when the ship docked doesn't: it must come up and be pressed again, so whoever steers on while dead still gets to shop.
+  The server decides this (`Ship.loose`), and holds the page to it with `me.wait`.
 - **Release switches:** the server has all rules from step 1, with switches in `nebula_data.py` for gold with shop and parts, and
   for the other hulls. While one is off, the server refuses the act, and nothing about it is sent, shown or mentioned.
 - **Rendering:** three.js, orthographic, straight down, filling the canvas, 800,000 px² of world on every screen shape (aspect

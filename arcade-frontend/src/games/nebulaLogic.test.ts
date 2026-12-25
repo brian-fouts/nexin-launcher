@@ -14,8 +14,8 @@ describe("Nexin Nebula, worked out without drawing", () => {
   it("the station's parts: clean at the start, stumps where arms stood, burnt and open once broken", () => {
     const out: Part[] = ["none", "none", "none", "none"];
     expect(stationParts(st(-1, [0, 0, 0, 0], 0), false, [], out)).toEqual({ orb: "none", burnt: false, open: false }); expect(out).toEqual(["none", "none", "none", "none"]);
-    expect(stationParts(st(1, [10, 4, 0, 0], 10), true, [true, true, true, false], out)).toEqual({ orb: "whole", burnt: false, open: false }); expect(out).toEqual(["whole", "hurt", "gone", "none"]);
-    expect(stationParts(st(1, [0, 0, 0, 0], 5), true, [true, true, true, true], out)).toEqual({ orb: "hurt", burnt: false, open: true });
+    expect(stationParts(st(1, [10, 4, 0, 0], 10), true, [true, true, true, false], out)).toEqual({ orb: "whole", burnt: false, open: false }); expect(out).toEqual(["whole", "worn", "gone", "none"]);
+    expect(stationParts(st(1, [0, 0, 0, 0], 5), true, [true, true, true, true], out)).toEqual({ orb: "worn", burnt: false, open: true });
     expect(stationParts(st(-1, [0, 0, 0, 0], 0), true, [], out)).toEqual({ orb: "none", burnt: true, open: true }); expect(out).toEqual(["gone", "gone", "gone", "gone"]);
   });
   it("the station's line says who has it, who is taking it, and when it is contested", () => {

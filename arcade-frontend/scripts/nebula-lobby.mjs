@@ -17,7 +17,7 @@ try {
   const ann = await open("ann", home + "/"); await until(ann, `document.body.innerText.includes("Nexin Nebula")`, "the listing"); await sleep(600); await ann.shot(`${tag}-launcher.png`);
   check("launcher shows picture and name", await ann.ev(`[...document.images].some((i) => /nexin-nebula/.test(i.src) && i.naturalWidth > 0)`));
   await ann.S("Page.navigate", { url: home + "/games/nexin-nebula" }); await signIn(ann, "Ann");
-  check("game page shows the synopsis", await ann.ev(`/Break it, take it/.test(document.body.innerText)`));
+  check("game page shows the synopsis", await ann.ev(`/Hold it for extra gold/.test(document.body.innerText)`));
   await until(ann, button("Create game"), "create"); await until(ann, `!!(${field("Teams")})`, "the form");
   await ann.ev(fill(field("Teams"), teams)); await ann.ev(fill(field("Team kills"), "20")); await ann.ev(fill(field("Time limit"), "5")); await sleep(300); await ann.shot(`${tag}-form.png`);
   await until(ann, button("Create"), "create button"); await until(ann, `!!document.querySelector("[data-testid=lobby-view] [data-testid=start]")`, "the lobby"); await sleep(400); await ann.shot(`${tag}-lobby.png`);

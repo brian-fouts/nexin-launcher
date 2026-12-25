@@ -1,7 +1,8 @@
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { emblemStyle, MiniMap, NEBULA_CROSSHAIR, nebulaCrosshair } from "./nebulaHudArt";
+import { atlasProblems, hasAtlas } from "../games/shopLogic";
+import { emblemStyle, MiniMap, NEBULA_SHOP_KEYS, nebulaShopAtlas, NEBULA_COVERS, NEBULA_CROSSHAIR, nebulaCrosshair } from "./nebulaHudArt";
 import { NEBULA_TEAMS } from "./nebulaMaterial";
 
 const DIR = "public/art-textures/nebula/";
@@ -15,7 +16,17 @@ function webp(name: string): [number, number] {
 
 describe("Nexin Nebula HUD pictures", () => {
   it("every sheet is there, at the size the code cuts it by", () => {
-    for (const [f, w, h] of [["hud_marks.webp", 512, 176], ["hud_marks2.webp", 1024, 352], ["hud_pics.webp", 832, 616], ["hud_map.webp", 292, 292]] as const) { expect(existsSync(DIR + f), f).toBe(true); expect(webp(f), f).toEqual([w, h]); }
+    for (const [f, w, h] of [["hud_marks.webp", 512, 208], ["hud_marks2.webp", 1024, 416], ["hud_pics.webp", 832, 784], ["hud_map.webp", 292, 292]] as const) { expect(existsSync(DIR + f), f).toBe(true); expect(webp(f), f).toEqual([w, h]); }
+  });
+  it("a picture for everything the Scout garage sells, one sheet a team, loaded by its own content's name", () => {
+    const items = ["needle", ...["engine", "shield", "repair"].flatMap((p) => [1, 2, 3].map((n) => p + n))]; // arcade-backend nebula.py `offer`
+    for (let team = 0; team < 4; team++) {
+      const game = nebulaShopAtlas(team), dir = `public/sprites/${game}/`, a = JSON.parse(readFileSync(dir + "shop.json", "utf8"));
+      expect([...NEBULA_SHOP_KEYS].sort()).toEqual([...items].sort()); expect(atlasProblems(a, items), game).toEqual([]); expect(hasAtlas(game)).toBe(true);
+      expect(a.image).toMatch(/^shop-[0-9a-f]{8}\.webp$/); expect(existsSync(dir + a.image)).toBe(true); expect(readFileSync(dir + a.image).length).toBeLessThan(200_000);
+      NEBULA_SHOP_KEYS.forEach((k, i) => expect(a.frames[k]).toEqual({ x: (i % 5) * 160, y: Math.floor(i / 5) * 160, w: 160, h: 160 })); // the rack cuts it by these places
+      NEBULA_COVERS.forEach((k, i) => expect(a.frames[k]).toEqual({ x: i * 160, y: 320, w: 160, h: 160 })); expect(a).toMatchObject({ width: 800, height: 480 });
+    }
   });
   it("four different emblems, each its own place on the sheet", () => {
     for (const size of ["score", "row", "big"] as const) expect(new Set(NEBULA_TEAMS.map((_, t) => emblemStyle(t, size))).size).toBe(4);

@@ -35,6 +35,6 @@ describe("Nexin Nebula results", () => {
     for (const l of main.split("\n").filter((l) => glyph.test(l.replace(/\/\/.*/, "")))) expect(l, l).toMatch(/worded \?|p\.bot \? " /); // other games only
   });
   it("promises only what this release has", () => {
-    const g = infoFor("nexin-nebula")!; expect([g.tagline, g.fun, ...g.controls].join(" ")).not.toMatch(/gold|shop|buy|upgrade|bount|five|fighter|cruiser/i);
+    const g = infoFor("nexin-nebula")!; expect([g.tagline, g.fun, ...g.controls].join(" ")).not.toMatch(/five|fighter|cruiser|interceptor|gunship|frigate|dreadnought|laser|railgun|plasma|missile/i);
   });
 });

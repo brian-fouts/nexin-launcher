@@ -4,7 +4,7 @@
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
-  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, TILE, picBox, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
+  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, groupFrames, hasAtlas, TILE, picBox, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopGroup, type ShopItem,
   isPoor,
 } from "./shopLogic";
@@ -32,8 +32,9 @@ export async function loadAtlas(game: string, def: ShopDef): Promise<Atlas> {
 }
 
 /** A group's atlas (public/sprites/<game>/<atlas>.json, e.g. Chonk's items.json): the artist's frames, else placeholders. */
-export async function loadGroupAtlas(game: string, g: ShopGroup): Promise<Atlas> {
-  const keys = g.items.map((i) => i.key);
+export async function loadGroupAtlas(game: string, g: ShopGroup, artOnly = false): Promise<Atlas> {
+  const keys = groupFrames(g);
+  if (artOnly && !hasAtlas(game)) throw new Error("no pictures yet");
   try {
     const url = `/sprites/${game}/${g.atlas}.json`;
     const r = await atlasFetch(url);
@@ -44,6 +45,7 @@ export async function loadGroupAtlas(game: string, g: ShopGroup): Promise<Atlas>
       console.warn(`${g.atlas} atlas for ${game} not used:`, bad.join("; "));
     }
   } catch { /* placeholders */ }
+  if (artOnly) throw new Error(`the pictures for ${game}'s shop aren't there`);
   return drawPlaceholders({ title: g.title, key: "", items: g.items });
 }
 
@@ -131,16 +133,21 @@ export class Shop {
       this.grid.append(head);
       for (const it of g.items) { cell(it); this.atlasOf.set(it.key, gi); }
       this.groupAtlas.push(null);
-      loadGroupAtlas(game, g).then((a) => { this.groupAtlas[gi] = a; this.cell = 0; }).catch(() => { /* blank */ });
+      const load = (wait: number) => { loadGroupAtlas(game, g, def.artOnly).then((a) => { this.groupAtlas[gi] = a; this.cell = 0; })
+        .catch(() => { if (def.artOnly && hasAtlas(game) && !this.gone) setTimeout(() => load(Math.min(30, wait * 2)), wait * 1000); }); };
+      load(2);
     });
     hud.append(this.el);
-    loadAtlas(game, def).then((a) => { this.atlas = a; this.cell = 0; this.stateKey = ""; }).catch(() => { /* icons stay blank */ });
+    if (def.items.length) loadAtlas(game, def).then((a) => { this.atlas = a; this.cell = 0; this.stateKey = ""; }).catch(() => { /* icons stay blank */ });
   }
 
+  private gone = false;
+  /** Are its pictures there? Always, but for a shop without stand-ins (artOnly). */
+  get ready() { return !this.def.artOnly || ((!this.def.items.length || !!this.atlas) && this.groupAtlas.every(Boolean)); }
   get isOpen() { return !this.el.hidden; }
   /** The popover's height in px (0 when closed). */
   get height() { return this.isOpen ? this.el.offsetHeight : 0; }
-  open() { this.el.hidden = false; }
+  open() { if (this.ready) this.el.hidden = false; }
   close() {
     if (this.isOpen) this.guard.closed(this.el.getBoundingClientRect(), performance.now()); // where it was, for covers()
     this.el.hidden = true; this.hover = null;
@@ -165,24 +172,26 @@ export class Shop {
     this.cell = L.cell;
     this.el.style.setProperty("--shop-cell", `${L.cell}px`);
     this.grid.style.gridTemplateColumns = `repeat(${L.cols}, var(--shop-cell))`;
-    const box = picBox(L.cell, !!this.def.bigPics);
-    for (const [k, c] of this.cells) {
-      if (this.paintPic(k)) continue;
-      const gi = this.atlasOf.get(k);
-      const atlas = gi === undefined ? this.atlas : this.groupAtlas[gi];
-      const f = atlas?.frames[k];
-      if (atlas && !f) { // art pending (shopLogic artPendingKeys): the placeholder glyph until the frame lands
-        Object.assign(c.pic.style, { width: `${box}px`, height: `${box}px`, fontSize: `${Math.round(box * 0.8)}px`,
-          lineHeight: `${box}px`, textAlign: "center", backgroundImage: "none" });
-        c.pic.textContent = (gi === undefined ? this.def.items : this.def.groups![gi].items).find((i) => i.key === k)?.placeholder ?? "";
-        continue;
-      }
-      if (!atlas || !f) continue;
-      const s = spriteCss(atlas, f, box);
-      c.pic.textContent = "";
-      Object.assign(c.pic.style, { width: `${s.w}px`, height: `${s.h}px`, backgroundImage: `url("${atlas.image}")`,
-        backgroundSize: s.size, backgroundPosition: s.pos });
+    for (const k of this.cells.keys()) this.paintCell(k);
+  }
+
+  private paintCell(k: string) {
+    const c = this.cells.get(k)!, box = picBox(this.cell, !!this.def.bigPics);
+    if (!this.cell || this.paintPic(k)) return;
+    const gi = this.atlasOf.get(k);
+    const atlas = gi === undefined ? this.atlas : this.groupAtlas[gi];
+    const f = atlas?.frames[this.items.get(k)?.frame ?? k];
+    if (atlas && !f) { // art pending (shopLogic artPendingKeys): the placeholder glyph until the frame lands
+      Object.assign(c.pic.style, { width: `${box}px`, height: `${box}px`, fontSize: `${Math.round(box * 0.8)}px`,
+        lineHeight: `${box}px`, textAlign: "center", backgroundImage: "none" });
+      c.pic.textContent = (gi === undefined ? this.def.items : this.def.groups![gi].items).find((i) => i.key === k)?.placeholder ?? "";
+      return;
     }
+    if (!atlas || !f) return;
+    const s = spriteCss(atlas, f, box);
+    c.pic.textContent = "";
+    Object.assign(c.pic.style, { width: `${s.w}px`, height: `${s.h}px`, backgroundImage: `url("${atlas.image}")`,
+      backgroundSize: s.size, backgroundPosition: s.pos });
   }
 
   /** An item's picture from the game (a baked sprite), over its atlas frame; set once per item. */
@@ -205,14 +214,16 @@ export class Shop {
   /** The items' levels and prices and your gold (DOM only touched when something changed, tech 1.1). */
   update(items: ShopItem[], gold: number, disabled = false) {
     const g = Math.floor(gold);
-    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra, i.price, i.poor, i.parts]), g, disabled, !!this.atlas]);
+    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra, i.price, i.poor, i.parts, i.frame]), g, disabled, !!this.atlas]);
     if (key === this.stateKey) return;
     this.stateKey = key;
     this.gold = g;
     for (const it of items) {
+      const was = this.items.get(it.key)?.frame;
       this.items.set(it.key, it);
       const c = this.cells.get(it.key);
       if (!c) continue;
+      if (it.frame !== was) this.paintCell(it.key);
       c.lv.textContent = it.badge ?? `${it.level}/${it.max}`;
       this.paintCost(c.cost, it);
       c.el.classList.toggle("off", disabled); // not `disabled`: a disabled button gets no hover, and the tooltip must show
@@ -261,5 +272,5 @@ export class Shop {
     }));
   }
 
-  destroy() { this.el.remove(); }
+  destroy() { this.gone = true; this.el.remove(); }
 }
