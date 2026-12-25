@@ -1166,6 +1166,9 @@ RP-R6 **`by_hand` stays in VS (VS-C4).** RP needs only that nobody takes a repai
     and `raid_axes` skip units with `mend` set by a player. Landing `by_hand` now, without the "Free" command that clears it, would leave bots
     beside a player without workers. In step 17a a player's `mend` also counts as `by_hand`. Test: a mixed team, each of the four, the
     repairer is never picked.
+    **Settled (game-designer, 2026-12-25):** until 17a bot heroes send no repairers in a village with a player (`bot_village()` false); all-bot
+    villages repair by the brief's numbers. The player gets four repeating notices instead ("Numbers (RP)" item 7), built from `hrows`
+    only (RP-R1, R18); add them to `assert_human_blind`. Test: mixed team, damaged wall, 60 s of bot thinks: no `mend` set by a bot.
 RP-R7 **One dispatcher, no picking per villager.** One pass per village, run when `mend_rev` changed or 1 s after the last pass, never
     more than 4 a second: walks the list in order, gives each unclaimed, workable building to the nearest free `mend`
     villager with empty hands, at most 8 a pass. ≤ 0.3 ms Mac with 40 listed and 54 repairers. A claim is

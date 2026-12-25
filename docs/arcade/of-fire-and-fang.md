@@ -5507,20 +5507,20 @@ consequences to fix by morning ("consequence of choice"), handled by a standing 
   11)~~ (correction 2026-12-25: never built, the owner cut Snuff on 2026-12-20; not in this round), **break a gate's bar** (the gate stays open until repaired), **tear down a brazier**. Each takes a few
   seconds in reach of the target (channel; interrupted by a hit); times set by the game-designer.
 - **Who repairs (owner Q2):** any villager. Repair is a standing job (pick the villager, "Repair"): they fix damaged
-  and sabotaged buildings, worst first (*default*: a broken gate bar and a snuffed light first, then lowest HP share),
+  and sabotaged buildings, worst first (broken gate bar, then fallen brazier, then lowest HP share),
   until told otherwise or interrupted. Builders on "Build the plan" repair before building new (Town plans).
 - **Skill (owner Q2):** Carpenter skill speeds repairs as it speeds building (Villager skills). *default:* repairing
   trains Carpenter too.
 - **At night (owner Q3):** repairs only in **well-lit** spots (light at the building above a threshold, e.g. the lit
   pool core) and **slower** than by day. *default:* x0.5 speed; threshold and factor by the game-designer.
 - **Cost (owner Q3):** materials, **at most half** of building new. *default:* cost = 0.5 x build cost x damage share
-  (half-wrecked wall = a quarter of its price), rounded up, paid as the work goes (stops when the stock runs out,
-  the hint slot says what's short). A sabotage repair (gate bar, brazier) is a small fixed share. A destroyed
+  (half-wrecked wall = a quarter of its price), paid in whole units as they fall due (not rounded up: "Numbers (RP)"
+  item 2). When the stock is short the villager goes back to its old job and the hint slot says what's short. A sabotage repair (gate bar, brazier) is a small fixed share. A destroyed
   building is rebuilt at full price (as built).
 
 ### Numbers (RP) (game-designer, 2026-12-25; math only)
 
-For the cto (step 9) and game-dev (steps 10, 11). Metres, and seconds x f. Nobody's income, prices, building HP, claws
+For game-dev (steps 10, 11, 13), with RP-R1 to RP-R22 (tech doc, WB-RP); the cto's six changes are in (2026-12-25). Metres, and seconds x f. Nobody's income, prices, building HP, claws
 or beasts change. "Night" = nightfall to dawn. Where the Rules above say *default* and this says a number, this wins.
 
 **0. Is claw damage worth repairing? No, and it stays that way.** One lunge (3 blows at L3) takes 14 HP: 4.8% of a wall,
@@ -5532,15 +5532,15 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
 
 | Rule | Number | Why | Unit test |
 |---|---|---|---|
-| On the list | HP <= **90%**, or sabotaged; finished buildings only; repaired to 100% | one claw lunge makes no chore | wall at 91% not listed, 90% listed |
+| On the list | HP <= **90%**, or sabotaged, **as the humans last saw it**; finished buildings only; repaired to 100% | one claw lunge makes no chore | wall at 91% not listed, 90% listed |
 | Ordered by hand | any building under 100% | the player decides | order on a 95% wall is accepted |
 | Work, HP damage | **2 x `BUILD_S` x damage share** worker-seconds | half the price, twice the time: rebuilding stays a choice | wall 0 -> 100% by day: 8 s; gate 12, tower 30, storehouse 24 |
 | Work, sabotage | **1 x `BUILD_S`**: bar 6 s, brazier 3 s | a short, urgent job | both times, day |
 | Night | rate **x 0.5** (bar 12 s, brazier 6 s) | owner: slower | night time = 2 x day time |
 | Skill | rate **x (1 + Carpenter)**, Carpenter 0 to 1; **the hook returns 0 until VS**, so factor 1 | a master is twice as fast; no other rule changes when skills land | hook at 0 and 1: times 8 s and 4 s |
 | Hungry | x 0.75, as for building | same rule everywhere | as the build test |
-| Struck | **no repair within 10 s of a blow** on that building | one night repairer mends a wall at 18.8 HP/s, a bear breaks 10: without this, one villager stops any siege | blow at t: HP flat until t + 10; every beast's time to break a wall is unchanged with a repairer beside it |
-| Gate bar | also not while the humans see a vampire within 8 m of it | see item 4, no bot is shut in | set-up state, vampire at 7.9 and 8.1 m |
+| Struck | **no repair within 10 s of a blow** on that building; the sabotage itself counts as a blow | one night repairer mends a wall at 18.8 HP/s, a bear breaks 10: without this, one villager stops any siege | blow at t: HP flat until t + 10; every beast's time to break a wall is unchanged with a repairer beside it |
+| Gate bar | also not **until 10 s after** the humans last saw a vampire within 8 m of it | see item 4, no bot is shut in | set-up state, vampire at 7.9 and 8.1 m; 9.9 and 10 s after |
 | Workers | **one per building** | small jobs, spread out; claims stay simple | two repairers, two walls: one each |
 
 **2. Cost**
@@ -5550,9 +5550,13 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
 - **Cap:** a bar or brazier and the HP damage on the same building together never cost over the numbers below; past the cap the work is free.
 - Most one repair can cost, from ~0% and sabotaged (wood / stone): wall 5, gate 12, tower 15 / 5, torch 1, brazier 4 / 2, bell 7 / 2,
   storehouse 10, stone wall 5 / 7, stone gate 12 / 15. *Test:* every kind and tier, in one go and in ten interruptions: total <= half.
-- **Never starves the village.** By day a repair leaves tonight's lamp wood in stock (the sum of `BURN` over finished lights).
-  At night that wood is already paid, so it may use everything. Short: work pauses, the job stays, and the hint slot says once
-  "Repairs wait: not enough wood" (or stone), or "Repairs wait: the wood is for tonight's lights". *Test:* 5 torches, 10 wood: no wood spent by day.
+- **Never starves the village.** Until **tonight's lamp wood is paid** (dusk), a repair leaves it in stock: the sum of `BURN` over
+  finished lights, fallen ones too. After that it may use everything until dawn.
+- **Lamp wood for a fallen brazier:** none once the humans know it fell. One that fell unseen is charged its 4 wood, else the stock tells them.
+- **Short:** the villager goes back to its old job and keeps the order (a woodcutter called off wood because wood is short would
+  never end it). Nobody is sent until the stock above the lamp wood covers, for each good, **min(rest of the bill, 5 units)**. The hint slot says
+  once "Repairs wait: not enough wood" (or stone), or "Repairs wait: the wood is for tonight's lights". *Test:* 5 torches,
+  10 wood, before dusk: nobody sent, no wood spent; a 5 wood bar: sent at 15, not at 14.
 - **The bill** (estimate, a bad night): 1v1, one wall and one bar = 10 wood; 6v6, six walls, a bar and a brazier = 37 wood + 1 stone.
   One worker gathers ~142 wood a day, so it is 7% of one worker's day at 1v1 and 26% at 6v6, where ~36 work.
 
@@ -5566,8 +5570,12 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
   a village that keeps its lights can mend its whole ring at night. *Test:* 0.54 refused, 0.56 accepted; "Too dark to repair. It waits for dawn."
 - **Dusk:** a repairer with a listed, well-lit building stays at work; every other one goes home with the rest, and repairs again at dawn.
   It leaves for its lit spot when the last such building is done or its light goes out.
-- **Only known damage is listed:** a bar or brazier goes on the list when a human has seen it broken (RP-C3).
-- **Bots repair:** ceil(workers / 12) of them (1v1 1, 3v3 2, 6v6 3), the nearest, from dawn until the list is empty, before building anything
+- **Only known damage is listed**, HP and sabotage alike: when a human has seen it (RP-R1). A villager walking to a wall nobody
+  saw struck would give the vampire away. *Test:* a wall struck out of sight isn't listed until a human sees it.
+- **With a player in the village, no bot sends a repairer** until villager skills (VS, step 17a): the owner's rule is that a villager keeps
+  the job the player gave it, and until 17a the game can't tell which those are. Bots leave the player's repairers alone too.
+  The player gets the notices of item 7 instead. The test is `bot_village()`: a village whose last player has left counts as all-bot.
+- **All-bot villages repair:** ceil(workers / 12) of them (1v1 1, 3v3 2, 6v6 3), the nearest, from dawn until the list is empty, before building anything
   new. At night Normal and Hard send one, for a bar or a brazier only; Easy waits for dawn. They read the village's own list, nothing else.
 
 **4. Sabotage: the same act for players and bots**
@@ -5585,17 +5593,26 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
   that sees it nearly always saves the gate**; nobody watching loses it. The way round is teamwork: archers shoot the nearest
   vampire or beast, so a partner draws the arrows. Clawing the same gate down takes 84 s, but costs 25 wood instead of 5.
 - *Test:* 2.9 s nothing, 3.0 s broken; a hit at 2.9 s: unbroken, and the next try needs the full 3 s; a missed arrow doesn't stop it; by day refused.
-- **Nobody is shut in by a repair:** the bar waits for 10 s without a vampire seen within 8 m, then takes 12 s = 22 s; the longest bot
-  visit is 14 s lit. *Test:* the sum stays above every `VISIT` light.
+- **No bot is shut in by a repair.** From the break: 10 s + 12 s = **at least 22 s** at night before the bar is whole (brazier 10 + 6 = 16 s). A bot that
+  goes in later, past a half-mended bar, has the 10 s after it was last seen within 8 m: of a visit's 14 s in the light at most, 3.6 s go
+  on those 8 m in and out and at least 0.9 s outside, so it is back at the gate within 9.6 s. A player's vampire can be
+  shut in. *Test:* 22 s; and (longest `VISIT` light) - 4.4 < 10.
 
 **5. When a brazier falls** (settled first, as step 8 asks)
 - **What stays lit:** every torch, the hearth's included. The brazier's own spot keeps 0.40 / 0.90 / 0.81 light at 1v1 / 3v3 / 6v6 (computed).
-- **The bot village's huddle moves to the hearth.** Left where it is, its nearest spot is 0 / 1 / 6 m from the dark; round the
+- **Easy's huddle never moves:** it waits in the dark by the storehouse, not in a brazier's light, so nothing changes for it.
+- **Normal and Hard: the bot village's huddle moves to the hearth.** Left where it is, its nearest spot is 0 / 1 / 6 m from the dark; round the
   hearth 10.8 / 11.8 / 14.3 m, against 12.3 / 10.3 / 10.3 m round the brazier, and all of it at 0.61 light or more. It is 13.5 m, 4.5 s. Bot soldiers move too.
   When the brazier burns again the huddle stays at the hearth until dawn. Player villages: `_respot`, as built.
 - **Villagers it may cost: none by itself.** For **10 s** after a brazier falls no bot of the coven starts an entry (walk 4.5 s, the rest is
   time to notice). After that the night's aim holds as before, so the total never rises. A player's vampire has no such wait.
-- *Test:* after the fall, no entry before 10 s; every huddle spot >= 0.55 light by then; kills + claims <= aim.
+- **It can be mended the same night, at 1v1 too:** the best spot beside it has 0.69 light there. At the earliest it burns again 16 s after the
+  fall. **Villagers: no change,** the aim is still the ceiling (that repairer stands ~2.8 m from the dark, so it may be the one taken).
+- **Blood: one rule more.** A bot already inside when it burns again walks up to 12 m of light more on its way out: one more arrow
+  a bow, 0.06 of blood each at L3; the 1v1 village has two bows, 0.12, over the 0.1 reserve. So for the rest of that night the bots' **blood sums
+  (entry, retreat line, deep kill) take the distance as if the brazier still burned**; where they go and what they may reach use the real light.
+- *Test:* Normal, Hard: after the fall, no entry before 10 s; every huddle spot >= 0.55 light by then; Easy: nobody moves. All: kills + claims <= aim;
+  the retreat line is the same with the brazier up and down.
 - So a brazier is a blow to order, not a way to more kills: at 3v3 and 6v6 the hearth huddle stands deeper than the brazier's.
 
 **6. The ramp with sabotage**
@@ -5635,18 +5652,33 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
 | Humans: the first broken bar seen (Normal, Hard night 2; Easy night 3) | "The gate's bar is broken: anyone can walk in. Repair it, and keep a bow near it." |
 | Vampires: first within 10 m of a known gate, from night 2 | "Break the gate's bar: 3 s at the gate. One arrow stops you." |
 
+- **Notices that repeat**, for players in the village, because no bot mends for them. Known damage only, never over the play view:
+
+| When | What | Where |
+|---|---|---|
+| While the list isn't empty | the Repair button's count: "Repair 3"; it stands out while a bar is broken. Gone at 0 | on the button, fixed size |
+| Each time a human first sees a bar broken or a brazier down | "The north gate's bar is broken." / "A brazier is down." (the first bar: the tip line above instead) | hint slot |
+| Every dawn, list not empty, nobody has the Repair order | "3 to repair, and nobody is on it. Pick a villager, then Repair." | last dawn line, never cut by the limit of 4 |
+| 60 s before nightfall, a bar still broken | "Night in 60 s: the north gate can't be shut." instead of the plain warning | hint slot, as the warning today |
+
+- The count needs a place when no villager is picked: the villager row of the bottom panel, not a new box. Sightings and attack
+  reports still outrank all of these (step 13).
+- *Test:* damage nobody saw changes none of the four; with a repairer ordered the dawn line is gone and the count stays; two bars in one night: two lines.
 - One new thing at a time: repairs on day 2, the bar next, the brazier a night or more later. No line for the brazier: it reads by itself.
 - **Dawn lines** (`nightsum`, only what the humans have seen): "the north gate's bar was broken", "a brazier was torn down", "2 walls were damaged".
 
 **Done means (RP)** - all by formula or a set-up state, no sims
 1. Item 1's times and the struck rule: each beast breaks a wall in the same time with and without a repairer.
-2. No repair of any kind or stone tier costs over half, however often interrupted; stock never goes below 0, nor by day below the lamp wood.
+2. No repair of any kind or stone tier costs over half, however often interrupted; stock never goes below 0, nor below
+   tonight's lamp wood before it is paid; short stock sends the villager back to its old job.
 3. 0.54 light refused, 0.56 accepted; a wall's repairer stands on the village side; a repairer with nothing to do is back at its old job.
 4. One hit resets the 3 s; vampires path through a broken gate and not through a repaired one, in both path layers.
-5. A fallen brazier: huddle at the hearth, every spot >= 0.55 light, no bot entry for 10 s, kills + claims <= aim.
+5. A fallen brazier: on Normal and Hard the huddle is at the hearth, every spot >= 0.55 light, on Easy it doesn't move; no bot entry for
+   10 s, kills + claims <= aim. A bar is never whole within 22 s of its break at night.
 6. Limits as item 6's table; none on night 1; each bot condition blocks alone; `VISIT` aims and lights equal VB1's.
 7. N8 margins and N10 cells unchanged; night grid between 6.0 and 8.25.
-8. Each hint line shows once, in the hint slot, never over the play view.
+8. Each tip line shows once, in the hint slot; item 7's four notices come each time, from known damage only; nothing over the play view.
+9. With a player in the village no bot orders a repair, and none takes the player's repairer; an all-bot village repairs by item 3.
 
 ### Steps (RP)
 RP1. **Brief** (done 2026-12-25, "Numbers (RP)" above; game-designer; math only): sabotage times and ranges, repair rates (day, night x factor, Carpenter
@@ -5654,7 +5686,7 @@ RP1. **Brief** (done 2026-12-25, "Numbers (RP)" above; game-designer; math only)
      night pacing (N8/N12, steps 10-11, siege S1) with repairs at night; "never starve the economy".
 RP2. **cto requirements:** repair target pick (cached per damage event, not per tick), sabotage state in views.
 RP3. **Server** (game-dev): building damage from vampire claws, sabotage verbs (gate bar, brazier; snuff as built),
-     Repair standing job, night light gate + speed factor, partial cost, plan builders repair first, bots (human bot
+     Repair standing job, night light gate + speed factor, partial cost, plan builders repair first, bots (an all-bot village
      repairs; vampire bot sabotages and sometimes enters light). Tests per rule, both sides' views.
 RP4. **Frontend** (game-dev): Repair command, damage/sabotage shown on buildings (cracks, an open gate, a fallen
      brazier), dawn summary line of what was damaged (bottom panel), sabotage verbs in the vampire command bar.
@@ -6272,16 +6304,17 @@ Each ships alone; where a design needs a later one, it ships without that part a
    act checks for the new verbs.
 10. **RP3a repairs** - game-dev; arcade-backend; no deploy. A `repair` standing job in `CMDS`, `_villager` and
     `_job_ok`: worst first, any villager, paid as the work goes. At night only at well-lit buildings and slower: a
-    repairer there is exempt from the dusk recall, everyone else still goes home. The human bot repairs.
-    HP travels in 5% steps (0 and 100 exact) and repairs cause at most 1 static resend a second per player (RP-C2).
-    Tests: resend count during a long repair; order; total cost <= half of new for every kind and stone tier; stops
-    when stock runs out and says what is
-    short; refused in the dark; night slower than day; resumes at dawn; a Carpenter factor hook of 1.
+    repairer there is exempt from the dusk recall, everyone else still goes home. All-bot villages repair;
+    **bots beside a player send no repairer until step 17a**. The server side of item 7's count and dawn line is built here (the
+    bar and brazier notices in step 11).
+    HP travels in 5% steps (0 and 100 exact) and repairs cause at most 1 static resend a second per player (RP-R2).
+    Tests: resend count during a long repair; order; total cost <= half of new for every kind and stone tier; short
+    stock sends the villager back to its old job and says what is short; damage nobody saw isn't listed; refused in the dark; night slower than day; resumes at dawn; a Carpenter factor hook of 1.
 11. **RP3b sabotage** - game-dev; arcade-backend; no deploy. Break the gate bar (gate stays open to all until repaired)
     and tear down a brazier: channels a hit interrupts. Add both to the VB ramp hook,
     with the limits, conditions and brazier wait of "Numbers (RP)" items 4 to 6 (aims and lights don't change). Dawn lines through `nightsum`.
     Tests: interrupt; vampires path through a broken gate and not a repaired one; the light goes out and
-    `lit_spots` moves the huddle; humans see sabotage only once seen; bots sabotage only what they
+    the huddle moves to the hearth (Normal, Hard; Easy stays); humans see sabotage only once seen; bots sabotage only what they
     remember and never past the nightly limit.
     Sabotage state is appended to `Building.row` and follows the same resend limit.
 12. **RP5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
@@ -6299,6 +6332,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
       feeding sound without a gasp, and update `CREDITS.txt`.
 13. **RP4 frontend** - game-dev; arcade-frontend; no deploy. Repair command (`fangSelect.ts`), the damaged and
     sabotaged looks, sabotage tiles in the vampire command bar, dawn summary in the bottom panel.
+    **The four repeating notices of "Numbers (RP)" item 7** (count on the Repair button, bar or brazier down, dawn line, 60 s
+    warning): no bot mends for a player until 17a, so the player must notice. Test each, and that sightings outrank them.
     Repair and sabotage progress shows in the bottom panel; no progress or HP bar over the view.
     Tests: vitest for command, tiles, flags -> model, and that lines, progress and step 8's tip land in the HUD.
     - **Also here, from the live check of the vampire visits (2026-12-25, 1v1 Easy night 1):** a sighting ("in the village",
@@ -6326,7 +6361,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
       repair (step 10's hook). A `by_hand` mark set by `_command`, `_assign` and arming, kept through recall, fleeing, a
       fight and dawn (VS-C4). It lands here, not in ST: on mixed teams bot heroes already pull leaderless workers
       (`bot_build`, `_arm_workers`, `_bot_man_towers`), and they must leave hand-given jobs alone. The bot keeps the same
-      worker on the same job (`_builder_rank` takes the best builder among those free).
+      worker on the same job (`_builder_rank` takes the best builder among those free). From here bots beside a player
+      repair too ("Numbers (RP)" item 3), only with villagers not marked `by_hand`.
       A **"Free" command** clears the mark: nothing else does, so without it a player who has given everyone a job could
       never fill a target later. The villager goes back to default work.
       Tests: growth only while working; no decay after days of other work; every effect is speed (yield, cost and HP
