@@ -5,7 +5,7 @@ import { Hud } from "./hud";
 import { SK_CENTRE_W, SK_GAP, SK_PAD, skBarLayout } from "./skimmerLogic";
 import { teamColor } from "../art/nebulaMaterial";
 import { emblem, emblemStyle, goldStyle, gunPicture, MiniMap, PartsRack, StationPicture, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
-import { boardRows, clock, garageLine, Log, LOG_ROWS, penLine, stationLine, TEAM, type StationRow } from "./nebulaLogic";
+import { boardRows, clock, garageLine, Log, LOG_ROWS, penLine, stationLine, TEAM, toSpend, type StationRow } from "./nebulaLogic";
 import type { GameCtx } from "./types";
 
 const div = (cls: string) => { const d = document.createElement("div"); d.className = cls; return d; };
@@ -100,7 +100,7 @@ export class NebulaHud {
         this.cls(row, r ? `sk-feed-row sk-k-${r.kind}${r.v ? "" : " neb-news"}` : "sk-feed-row");
       });
     }
-    this.text(this.say, penLine(me, this.nameOf, hint, stat.weapons) || garageLine(me, stat));
+    this.text(this.say, penLine(me, this.nameOf, hint, stat.weapons, toSpend(me, stat)) || garageLine(me, stat));
     this.text(this.hullText, me ? `${me.st === "dead" ? 0 : me.hp} / ${me.max}` : "");
     this.width(this.hullFill, me && me.st !== "dead" ? me.hp / me.max : 0);
     if (this.garage && me) {

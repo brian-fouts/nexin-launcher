@@ -244,15 +244,15 @@ def test_the_needle_gun_hurts_more_with_every_hit_until_a_miss():
     for _ in range(60):
         g.step(DT)
         if b.hull < was:
-            took.append(round((was - b.hull) / 7, 3))
+            took.append(round((was - b.hull) / 6, 3))
             was = b.hull
-    assert took[:10] == [1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.6]  # no armor counted
+    assert took[:14] == [1, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.4, 3.4]  # no armor counted
     a.aim = 1.0
     run(g, 1.0)  # these miss
     a.aim, was = 0.0, b.hull
     while b.hull == was:
         g.step(DT)
-    assert was - b.hull == pytest.approx(7)
+    assert was - b.hull == pytest.approx(6)
 
 
 def test_the_needle_streak_starts_again_on_another_ship():
@@ -262,7 +262,7 @@ def test_the_needle_streak_starts_again_on_another_ship():
     c = put(g, team(g, 1)[1], a.x, a.y + 100)
     a.aim = math.pi / 2
     shoot(g, a, 0, 0.5)
-    assert c.hull_max - c.hull == pytest.approx(7) and a.run == (c.i, c.life, 1)
+    assert c.hull_max - c.hull == pytest.approx(6) and a.run == (c.i, c.life, 1)
 
 
 def test_the_focusing_beam_heats_on_one_ship_and_cools_off_it():

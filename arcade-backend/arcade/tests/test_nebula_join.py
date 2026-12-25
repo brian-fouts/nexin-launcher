@@ -146,6 +146,21 @@ def test_late_joiners_start_with_the_average_income():
     g.add_player("p", "x")
     from arcade.games import nebula_math as M
     assert g.ship_of("p").gold == M.catch_up(600) > 1000
+
+
+def test_a_newcomer_waits_in_the_dock_and_can_shop_before_the_first_launch():
+    """A bare Scout has a third of an even chance against a full one: their catch-up gold must be spendable at once."""
+    g = game(on={"garage": True, "hulls": False})
+    g.t = 600.0
+    g.add_player("p", "x")
+    g.set_connected("p", True)
+    s = g.ship_of("p")
+    run(g, 10)  # they load, and look around
+    me = g.view("p")["me"]
+    assert (me["st"], me["shop"], me.get("auto")) == ("docked", True, None) and me["gold"] > 1000
+    for item in ("needle", "engine1", "shield1"):
+        g.command("p", {"act": "buy", "item": item})
+    assert s.gun == "needle" and s.parts == {"engine": 1, "shield": 1, "repair": 0} and s.state == "docked"
     off = game(on=OFF)
     off.t = 600.0
     off.add_player("p", "x")

@@ -97,27 +97,35 @@ export function deathHint(f: DeathFacts): string {
 }
 
 /** The line under the log. */
-export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>): string {
+export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number; gold?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>, spend = 0): string {
   if (!me) return "You are watching this match";
   if (me.st === "dead") {
     const back = Math.ceil(me.back ?? 0), who = me.by ? (me.by[0] >= 0 ? `${name(me.by[0])}'s ${gunName(me.by[1], guns)}` : "The station's arm guns") : "";
     return `Back in ${back} s.${who ? ` ${who} got you.` : ""} ${hint}`;
   }
   if (me.auto) return "A bot flies your ship until you press a key or click";
+  if (me.st === "docked" && spend > 0) return `${spend} gold to spend first. W, A, S or D launches you`; // a bare Scout is no match for a full one
   if (me.st === "docked") return "In your dock: W, A, S or D launches you where you aim";
   return "";
 }
 
 /** The message box while you fly and nothing else needs saying: what your gold is for. */
 export function garageLine(me: any, stat: any): string {
-  const P = stat.parts; if (!P || !me || typeof me.gold !== "number") return "";
+  const next = nextStep(me, stat); if (!next) return "";
+  if (!next.name) return "Your ship carries everything there is";
+  if (me.gold < next.cost) return `Next: ${next.name}, ${next.cost} gold`;
+  return me.shop ? "" : `${next.name} is within reach: shop in your dock, or on your station while it is quiet`;
+}
+/** Your gold, when it buys something. */
+export function toSpend(me: any, stat: any): number { const n = nextStep(me, stat); return n?.name && me.gold >= n.cost ? me.gold : 0; }
+/** The cheapest thing you haven't got; no name: you have it all. null: this match has no shop. */
+function nextStep(me: any, stat: any): { name: string; cost: number } | null {
+  const P = stat.parts; if (!P || !me || typeof me.gold !== "number") return null;
   let name = "", cost = Infinity;
   ["engine", "shield", "repair"].forEach((k, i) => { const n: number = me.parts[i], c: number = P.prices[n] ?? Infinity; if (c < cost) { cost = c; name = `${P.names[k]} step ${n + 1}`; } });
   const gun = stat.classes[me.cls]?.guns[1], price = stat.weapons[gun]?.price ?? Infinity;
   if (!me.up.includes(me.cls) && price < cost) { cost = price; name = stat.weapons[gun].name; }
-  if (cost === Infinity) return "Your ship carries everything there is";
-  if (me.gold < cost) return `Next: ${name}, ${cost} gold`;
-  return me.shop ? "" : `${name} is within reach: shop in your dock, or on your station while it is quiet`;
+  return { name, cost };
 }
 
 export interface BoardRow { i: number; n: string; bot: number; k: number; d: number; team: number; /** what destroying this ship pays, once it pays anything */ b?: number }
