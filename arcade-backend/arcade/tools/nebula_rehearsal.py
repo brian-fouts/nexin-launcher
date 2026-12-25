@@ -42,7 +42,7 @@ class Ledger:
             self.meet()
             over = bool(g.result)
             step(dt)
-            if g.garage and not over:
+            if g.garage and g.opened and not over:  # no pay while the docks are shut
                 for s in g.ships:
                     hold = D.HOLD_INCOME if g.station.holder == s.team else 0.0
                     self.gold[s.who] += (D.INCOME + hold + M.behind_gold(g.score, s.team, g.on["hulls"])) * dt
