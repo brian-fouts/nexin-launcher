@@ -43,15 +43,23 @@ describe("the row of ships in the shop", () => {
   const row = ["scout", "dreadnought"], items = (o: any) => garageItems(me(o), F, row), tip = (o: any, i: number, gold = 9000) => tooltip(items(o)[i], gold);
   it("without it the shop is the live one", () => { expect(garageDef(live)).toBe(SHOPS["nexin-nebula"]); expect(garageDef(F, [])).toBe(SHOPS["nexin-nebula"]); expect(garageItems(me(), F, []).map((i) => i.key)).toEqual(["needle", "engine", "shield", "repair"]); });
   it("compares the whole ships, your parts on both, before you pay", () => {
-    const big = tip({}, 1, 100); expect(big.can).toBe(false); expect(big.lines[0]).toBe(`Cost: ${F.classes.dreadnought.price}g (need ${F.classes.dreadnought.price - 100} more)`);
-    expect(big.lines[1]).toBe("Hull and shield 165 to 616, armor 0 to 25%, speed 340 to 205, damage/s 40 to 68");
-    expect(tip({ parts: [1, 3, 0] }, 1).lines[1]).toBe("Hull and shield 264 to 986, armor 0 to 25%, speed 374 to 226, damage/s 40 to 68"); expect(tip({}, 1).lines).toHaveLength(2);
+    const big = tip({}, 1); expect(big.can).toBe(true); expect(big.lines[0]).toBe("Cost: 2200g");
+    expect(big.lines[1]).toBe("Hull and shield 165 to 708, armor 0 to 25%, speed 340 to 205, damage/s 40 to 60");
+    expect(tip({ parts: [1, 3, 0] }, 1).lines[1]).toBe("Hull and shield 264 to 1133, armor 0 to 25%, speed 374 to 226, damage/s 40 to 60"); expect(tip({}, 1).lines).toHaveLength(2);
   });
   it("says which one you fly and which are yours, and asks the server for a purchase or a swap", () => {
     const o = { cls: "dreadnought", own: ["scout", "dreadnought"] }; expect(items(o).slice(0, 2).map((i) => i.mark)).toEqual(["yours", "flying"]); expect(items(o)[1].full).toBe(true); expect(tip(o, 0).lines[0]).toBe("Yours: click to swap to it"); expect(tip(o, 1).lines[0]).toBe("You fly this ship");
     expect(order("dreadnought", me(), F)).toEqual({ act: "buy", item: "dreadnought" }); expect(order("scout", me(o), F)).toEqual({ act: "swap", cls: "scout" }); expect(order("dreadnought", me(o), F)).toBeNull();
     expect(order("gun", me(o), F)).toEqual({ act: "buy", item: "shock" }); expect(order("gun", me(), F)).toEqual({ act: "buy", item: "needle" }); expect(order("engine", me(), F)).toEqual({ act: "buy", item: "engine1" });
     expect(items(o)[2]).toMatchObject({ key: "gun", frame: "shock", label: "Shockwave shell" });
+  });
+  it("what you can't pay whole takes what you carry, and says what is left", () => {
+    const o = { gold: 340, paid: { dreadnought: 860 } }, big = tip(o, 1, 340); expect(items(o)[1].cost).toBe(1340); expect(big).toMatchObject({ can: true }); expect(big.lines[0]).toBe("Left to pay: 1340g. Click to pay in your 340g");
+    expect(order("dreadnought", me(o), F)).toEqual({ act: "pay", item: "dreadnought" }); expect(order("dreadnought", me({ ...o, gold: 1340 }), F)).toEqual({ act: "buy", item: "dreadnought" }); expect(tip({ ...o, gold: 1340 }, 1, 1340).lines[0]).toBe("Left to pay: 1340g");
+    expect(order("dreadnought", me({ ...o, gold: 0 }), F)).toBeNull(); expect(tip({ ...o, gold: 0 }, 1, 0)).toMatchObject({ can: false });
+    const gun = { gold: 100, paid: { needle: 150 } }, t = tip(gun, 2, 100); expect(order("gun", me(gun), F)).toEqual({ act: "pay", item: "needle" }); expect(t.lines[0]).toBe("Left to pay: 350g. Click to pay in your 100g"); expect(t.lines).toHaveLength(3); expect(t.lines[2]).toContain("safe when you die");
+    expect(order("engine", me({ gold: 5 }), F)).toEqual({ act: "buy", item: "engine1" }); // parts are paid whole
+    expect(garageItems(me({ gold: 100 }), live)[0]).toMatchObject({ key: "needle", cost: 500 }); expect(garageItems(me({ gold: 100 }), live)[0].head).toBeUndefined();
   });
   it("every tile fits without scrolling, all six ships too, and the row needs only pictures that are asked for", () => {
     for (const r of [row, ALL]) for (const [w, h] of [[1024, 520], [1280, 540]]) { const d = garageDef(F, r); expect(shopDefLayout(d, w, h).fits, `${r.length} at ${w}`).toBe(true); expect(garageItems(me(), F, r).map((i) => i.key)).toEqual(d.groups!.flatMap((g) => g.items.map((i) => i.key))); }

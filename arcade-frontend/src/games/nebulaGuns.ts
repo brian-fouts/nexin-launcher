@@ -16,6 +16,9 @@ export function offered(stat: any, art: ReadonlySet<string> = HULL_ART, pictures
   return out.length > 1 && out[0] === "scout" ? out : []; // and there must be a way back into the Scout
 }
 
+/** What is left to pay for a hull or a gun: gold paid in towards it (`me.paid`) stays with it. */
+export const leftToPay = (id: string, me: any, stat: any): number => (stat.classes[id] ?? stat.weapons[id]).price - (me.paid?.[id] ?? 0);
+
 export interface Load { speed: number; range: number; r: number; blast: number }
 /** What a gun fires at this charge (nebula_math.shot_at): charged plasma grows evenly from the hull's own base gun. */
 export function shotAt(stat: any, cls: string, w: string, share = 1): Load {

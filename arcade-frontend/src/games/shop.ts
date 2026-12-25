@@ -214,7 +214,7 @@ export class Shop {
   /** The items' levels and prices and your gold (DOM only touched when something changed, tech 1.1). */
   update(items: ShopItem[], gold: number, disabled = false) {
     const g = Math.floor(gold);
-    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra, i.price, i.poor, i.parts, i.frame, i.mark, i.head]), g, disabled, !!this.atlas]);
+    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra, i.price, i.poor, i.parts, i.frame, i.mark, i.head, i.foot]), g, disabled, !!this.atlas]);
     if (key === this.stateKey) return;
     this.stateKey = key;
     this.gold = g;

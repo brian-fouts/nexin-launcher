@@ -3,7 +3,7 @@
 // contains is ever named.
 import { NEBULA_TEAMS } from "../art/nebulaMaterial";
 import { HULL_OUTLINES } from "../art/nebulaOutlines";
-import { offered } from "./nebulaGuns";
+import { leftToPay, offered } from "./nebulaGuns";
 import { diff } from "./nebulaWrap";
 
 /** The world box on screen: as much as the server sends, never stretched, filling any canvas (V1). */
@@ -125,9 +125,9 @@ function nextStep(me: any, stat: any): { name: string; cost: number } | null {
   const P = stat.parts; if (!P || !me || typeof me.gold !== "number") return null;
   let name = "", cost = Infinity;
   ["engine", "shield", "repair"].forEach((k, i) => { const n: number = me.parts[i], c: number = P.prices[n] ?? Infinity; if (c < cost) { cost = c; name = `${P.names[k]} step ${n + 1}`; } });
-  const gun = stat.classes[me.cls]?.guns[1], price = stat.weapons[gun]?.price ?? Infinity;
+  const gun = stat.classes[me.cls]?.guns[1], price = stat.weapons[gun] ? leftToPay(gun, me, stat) : Infinity;
   if (!me.up.includes(me.cls) && price < cost) { cost = price; name = stat.weapons[gun].name; }
-  for (const c of offered(stat)) if (!me.own.includes(c) && stat.classes[c].price < cost) { cost = stat.classes[c].price; name = stat.classes[c].name; }
+  for (const c of offered(stat)) if (!me.own.includes(c) && leftToPay(c, me, stat) < cost) { cost = leftToPay(c, me, stat); name = stat.classes[c].name; }
   return { name, cost };
 }
 
