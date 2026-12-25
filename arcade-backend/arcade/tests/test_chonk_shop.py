@@ -74,7 +74,7 @@ def test_shop_only_works_very_close_to_your_own_bank_shop():
     assert not g.buy(b.pid, "armor")
 
 
-def test_flat_price_and_level_cap_20():
+def test_rising_price_and_level_cap_20():
     g = game()
     a, _ = left_right(g)
     at_shop(a)
@@ -82,9 +82,9 @@ def test_flat_price_and_level_cap_20():
     for lv in range(1, ch.SHOP_MAX_LEVEL + 1):
         before = a.gold
         assert g.buy(a.pid, "hitbox")
-        assert before - a.gold == ch.SHOP_PRICE and a.up["hitbox"] == lv  # same price every level
+        assert before - a.gold == ch.shop_price(lv - 1) == 250 + 18 * (lv - 1) and a.up["hitbox"] == lv
     assert not g.buy(a.pid, "hitbox") and a.up["hitbox"] == 20  # MAX
-    assert a.spent == 20 * ch.SHOP_PRICE
+    assert a.spent == ch.shop_cost(20) == 8420
     a.gold = ch.SHOP_PRICE - 1
     assert not g.buy(a.pid, "damage")  # can't afford
 
@@ -164,17 +164,18 @@ def test_kill_pays_team_share_and_bounty():
     g = game(4)
     a, b = left_right(g)
     mates = [c for c in g.chonks.values() if c.team == a.team and c is not a]
-    b.up["armor"], b.up["health"] = 3, 2  # 5 bought levels
+    b.up["armor"], b.up["health"] = 3, 2  # 804 + 518 gold
+    bounty = ch.BOUNTY_BASE + int(ch.BOUNTY_PER_100 * 13.22)
     gold0 = {c.pid: c.gold for c in g.chonks.values()}
     g._damage(a, b, 0, how="headshot")
-    assert a.gold - gold0[a.pid] == ch.TEAM_SHARE + ch.BOUNTY_BASE + 5 * ch.BOUNTY_PER_LEVEL
-    assert a.earned["bounty"] == ch.BOUNTY_BASE + 5 * ch.BOUNTY_PER_LEVEL
+    assert a.gold - gold0[a.pid] == ch.TEAM_SHARE + bounty
+    assert a.earned["bounty"] == bounty
     for m in mates:
         assert m.gold - gold0[m.pid] == ch.TEAM_SHARE and m.earned["team"] == ch.TEAM_SHARE
     for e in (c for c in g.chonks.values() if c.team != a.team):
         assert e.gold == gold0[e.pid]  # the losing side earns nothing from it
     kill = [f for f in g.fx if f["k"] == "kill"][-1]
-    assert kill["share"] == ch.TEAM_SHARE and kill["bounty"] == ch.BOUNTY_BASE + 5 * ch.BOUNTY_PER_LEVEL == 43 and kill["cb"] == 1
+    assert kill["share"] == ch.TEAM_SHARE and kill["bounty"] == bounty == 67 and kill["cb"] == 1
 
 
 @pytest.mark.parametrize("deficit,mult", [(0, 1.0), (1, 1.0), (2, 1.3), (5, 1.75), (7, 2.0), (12, 2.0)])
@@ -348,10 +349,10 @@ def test_bots_walk_to_the_shop_and_buy_the_even_spread(monkeypatch):
         g.step(DT)
     for pid in g.bots:
         c = g.chonks[pid]
-        assert c.bought >= 3, (pid, c.bought, c.x, c.y)  # 300 start gold = 3 levels, bought at the shop
+        assert c.bought >= 1, (pid, c.bought, c.x, c.y)  # 300 start gold = 1 level, bought at the shop
         lv = sorted(c.up.values())
         assert lv[-1] - lv[0] <= 1  # even spread: lowest stat first
-        assert c.spent == c.bought * ch.SHOP_PRICE
+        assert c.spent == sum(map(ch.shop_cost, c.up.values()))
 
 
 def test_dead_bots_buy_the_even_spread_once_per_tick(monkeypatch):
@@ -391,7 +392,7 @@ def test_view_static_and_summary():
     # board rows are [id, kills, deaths, level, bought] (tech C3)
     assert all(len(r) == 5 and r[4] == g.chonks[r[0]].bought for r in v["board"]) and all("mhp" in c for c in v["chonks"])
     st = g.static()
-    assert [list(r) for r in ch.SHOPS] == st["shops"] and st["price"] == ch.SHOP_PRICE and st["max"] == 20
+    assert [list(r) for r in ch.SHOPS] == st["shops"] and st["price"] == st["prices"][0] == ch.SHOP_PRICE and st["prices"] == [ch.shop_price(lv) for lv in range(20)] and st["max"] == 20
     for s in ch.SHOP_STATS:
         assert len(st["stats"][s]["levels"]) == 21 and st["stats"][s]["levels"][0] != st["stats"][s]["levels"][1]
     assert g.view(None).get("me") is None
