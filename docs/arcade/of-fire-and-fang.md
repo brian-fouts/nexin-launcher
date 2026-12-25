@@ -6331,8 +6331,9 @@ Each ships alone; where a design needs a later one, it ships without that part a
     - **Built** (2026-12-25, branch work/fang-rp, not deployed; `fang_sabotage.py`, tests `test_fang_sabotage.py`). Message `{t: "sabotage", b}`;
       effects `sab` (kind and building id, to who sees it), `sabno` (`why`, to the player who asked), `sabseen` (`c` bar / brazier, `line`, to the humans).
       - **Differs or added:** (1) A bot also leaves alone what stands within 30 m of a **tower** its side remembers, manned or not (`_known_tower_reaches`). Item 6
-        knows only remembered bows, and a tower's archer shoots from farther than he is seen: without this rule 14 of 18 trips in 3v3 bot
-        nights ended on a hit, none was finished, and vampire deaths over 20 seeds went from 22 to 24. With it every night is as in step 10. So
+        knows only remembered bows, and a tower's archer shoots from farther than he is seen: without this rule 14 of 18 trips in
+        twelve 3v3 bot matches (nights 1-3) ended on a hit and none was finished; over 20 matches vampire deaths went from 22 to 24, skips from 18
+        to 15 (small numbers). With it all 132 nights compared are as in step 10. No bot has finished a sabotage in a whole match yet, only in set-up tests. So
         **against a bot village that has a tower, bots don't sabotage at all**; the game-designer may prefer the brief's rule.
         (2) A look weighs the 6 nearest targets, outer side first (budget 1.0 ms). (3) Humans who could see the brazier's light see it go out,
         from as far as the light was seen. (4) A bot whose coven has its aim full ends its night as built and doesn't sabotage.
