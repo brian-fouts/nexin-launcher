@@ -63,8 +63,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 5. ~~Gold and dying~~ answered 2026-12-25 (see Rules: gold and dying).
 6. ~~Ship building~~ answered 2026-12-25 (see Rules: ships).
 7. ~~Weapons~~ answered 2026-12-25 (see Rules: weapons).
-8. **Players:** drop-in and team assignment answered 2026-12-25 (see Rules: joining). Still open: how many teams, how
-   big, and bots. *Proposal:* 2 teams, up to 6 a side, bots fill empty seats and leave as people join.
+8. ~~Players~~ answered 2026-12-25 (see Rules: joining).
 9. **Look:** *Proposal:* realistic 3D ships and stations seen from above, in the family of Skimmer's space art, with
    bought parts visible on the ship.
 10. **Name.**
@@ -103,6 +102,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > "heavy weapons have a blast radius which can damage ships that are close to the impact area.
   > there are absolutely no homing missiles. everything must be shot with precision. there are no mines either. these
   > are ships"
+- 2026-12-25, Q8/10 teams: > "2 teams of 6, with bots"
 
 ## Rules: weapons
 
@@ -156,9 +156,12 @@ Filled in by us, until the owner says otherwise:
 
 From the owner's answer:
 - No fixed roster: people drop in, play a few minutes and leave whenever they like.
+- 2 teams of 6, with bots.
 - A new player goes to the team with the fewest players; if tied, the team with the fewest kills; if still tied, random.
 
 Filled in by us, until the owner says otherwise:
+- *default* Bots fill every empty seat, so it is always 6 against 6. A person joining replaces a bot on their team; when
+  they leave, a bot takes the seat.
 - *default* "Fewest players" counts people, not bots.
 - *default* Someone joining mid-match gets extra starting gold for the time already played, so they aren't stuck in a
   basic ship against built-up ones.
