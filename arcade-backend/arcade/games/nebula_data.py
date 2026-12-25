@@ -149,6 +149,8 @@ DEATH_KEEP = 0.5
 AIM_SPREAD = 3.5  # degrees: the Normal bot, and the spread every balance table assumes
 BOT_SKILL = {"easy": {"err": 7.0, "lead": 0.7, "react": 0.6}, "normal": {"err": AIM_SPREAD, "lead": 0.9, "react": 0.35},
              "hard": {"err": 2.0, "lead": 1.0, "react": 0.2}}  # Skimmer's skills
+BOT_SHOPS_EVERY = 1.0  # s between two looks into the shop (T5)
+BOT_SPENDS_AFTER = 180.0  # s after a person left before a bot spends the gold on their ship
 BOT_THINK = 6  # ticks between two decisions (T5)
 BOT_ASPECT = 2.4  # the canvas a bot "sees": Balance v1, section 6
 BOT_FORGET = 6.0

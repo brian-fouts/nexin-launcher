@@ -218,6 +218,9 @@ Filled in by us, until the owner says otherwise:
 - *default* From the third kill of the same victim by the same killer within 3 minutes, the base part is 25 instead of 100.
   Streak and survival parts are always paid in full.
 - *default* No key or mouse input for 60 s: a bot flies your ship until you touch a control. Its bounty goes on.
+- *default* A docked bot buys the first thing on its list that it can pay, all it can pay at once; three lists, so a team isn't all the
+  same. It doesn't save up, because dying takes half. It leaves a person's gold alone while they are here (idle or loading) and for
+  3 minutes after they left.
 - *default* Bots carry and earn bounties exactly like people. No bounty markers over the play view.
 - *default* Assists pay a share, and capturing the station pays everyone who sat on it.
 - *default* Everyone also gets a small steady income, so a team without the station can still build up.
@@ -727,6 +730,20 @@ within 4%. With 3 and 4 teams the seen 151 and 164 s are used.
 - Most matches end on the clock, and the most kills wins. A 2 x 6 team has to be well ahead to reach 100 first.
 - Both settings stay at the owner's defaults. Someone who wants a kill race sets a lower limit when creating the match.
 - With more classes and upgraded guns fights change again, so the life check is repeated in releases 2 and 3, counting running lives too.
+
+**With gold on (step 8 measurement, 2026-12-25; the game-designer decides).** Scouts only, bots buying, the same count, seeds 1 to 3, 10 minutes each
+(`python -m arcade.tools.nebula_life --seeds 1 2 3 --garage`):
+
+| | 2 teams | 3 teams | 4 teams |
+|---|---|---|---|
+| Gold off, same code | 95 s, 58% inside 30 s to 3 min, 54 kills a match | 82 s, 54%, 59 | 117 s, 50%, 45 |
+| **Gold on** | **59 s**, 57% inside, 30% shorter, 80 kills | **57 s**, 52%, 30% shorter, 71 | **88 s**, 59%, 21% shorter, 62 |
+| Gold on, no needle gun | 219 s, 19 kills | 136 s, 38 | 180 s, 25 |
+| Gold on, needle gun only | 36 s, 121 kills | 35 s, 119 | 70 s, 67 |
+
+The needle gun kills a bare Scout in 3.3 s against 5.9 s with the light guns (formula), and 500 gold is reached at the second or third dock visit. Engine and
+shield stretch it back to 4.3 s at step 1 and 7.0 s at step 3, but those come later. The first purchase comes after 10 to 75 s, for most ships within 15 s
+(the first death), and a ship has spent about 2,000 gold at 5 minutes with 2 teams.
 
 ### 6. Map
 

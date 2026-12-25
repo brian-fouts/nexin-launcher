@@ -539,6 +539,18 @@ def test_buying_checks_everything_on_the_server():
     assert s.top == pytest.approx(235 * 1.3)  # parts move with you
 
 
+def test_only_the_buyer_hears_of_it_and_a_bots_purchase_is_no_news():
+    g = game(begin=False)
+    g.add_player("p1", "Ann")
+    g.begin()
+    s, bot = g.ship_of("p1"), next(s for s in g.ships if s.pid is None)
+    s.gold = bot.gold = 1000
+    g.fx.clear()
+    assert g.buy(bot, "engine1") and not g.fx
+    g.command("p1", {"act": "buy", "item": "engine1"})
+    assert g.fx == [{"k": "bought", "to": "p1", "item": "engine1"}]
+
+
 def test_a_hundred_buys_in_one_tick_cannot_overspend():
     g = game(begin=False)
     g.add_player("p1", "Ann")
