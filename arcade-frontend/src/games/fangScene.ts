@@ -959,6 +959,7 @@ export class FangScene {
     const w = (a.work ??= { b: null, a: NaN, v: -1, at: 0, torn: -Infinity, clipT: 0 });
     if (w.v !== this.rowsV || !(Math.abs(w.a - u.a) < 1)) { w.b = workBuilding(this.rows, u.x, u.y, u.a, tearing); w.v = this.rowsV; w.a = u.a; }
     w.at = now;
+    if (tearing && w.b?.kind === "gate") this.village.hold(w.b.bid, now);
     if (tearing && TEAR_END >= 0) a.gaps[TEAR_END] = now - w.torn < 1500 && a.clips.has("tear-end") ? 0 : 1; // broken off: a plain fade
     return w.b ? workStand(u.x, u.y, a.model, w.b, tearing, WORK_OUT) : WORK_NONE;
   }

@@ -86,6 +86,15 @@ describe("RP step 13: a broken gate and a torn-down brazier in the village", () 
       }
     });
   }
+  it("a gate being torn at is drawn shut though a villager stands by it, and opens for him again after", () => {
+    const v = new VillageView(testKit(), () => 0), r = row("gate", 300, 200);
+    v.setBuildings([r]); v.update(0, 0.016, () => false, () => null);
+    const shut = v.matrices(r.bid);
+    for (let i = 1; i <= 60; i++) { v.hold(r.bid, i * 33); v.update(i * 33, 0.033, () => true, () => null); }
+    v.matrices(r.bid).forEach((m, j) => expect(near(m, shut[j])).toBe(true));
+    for (let i = 61; i <= 140; i++) v.update(i * 33, 0.033, () => true, () => null);
+    expect(v.matrices(r.bid).every((m, j) => near(m, shut[j]))).toBe(false);
+  });
   it("mended, the gate's leaves swing shut from where they hung to a whole shut gate (no jump)", () => {
     const v = new VillageView(testKit(), () => 0), whole = row("gate", 300, 200), r = { ...whole, sab: true };
     const ref = new VillageView(testKit(), () => 0); ref.setBuildings([whole]); ref.update(0, 0.016, () => false, () => null);

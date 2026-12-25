@@ -97,6 +97,26 @@ export function benchPage(app: HTMLElement) {
   // the server's prices (fang_village COST, UPGRADE, SETTLER): the Build popover's tiles as in a match (fang-shop-check)
   const cost = { wall: { wood: 10 }, gate: { wood: 25 }, tower: { wood: 30, stone: 10 }, torch: { wood: 3 }, brazier: { wood: 8, stone: 4 },
     bell: { wood: 15, stone: 5 }, storehouse: { wood: 20 } };
+  // &hurt=1 (RP step 13): the worst village the plan allows for: 40 damaged buildings (half battered, half wrecked) and 10
+  // sabotaged (8 gates, 2 braziers), 10 villagers mending the walls and 2 vampires tearing; by you, gate 70 is torn at
+  // for 3 s, breaks, lies broken for 5 s and is mended, every 12 s. &act=1: the own vampire is the one tearing.
+  // &hurt=0: the same buildings and people with every building whole (what the damage itself costs).
+  const hurt = q.get("hurt") !== null, whole = q.get("hurt") === "0", ownAct = q.get("act") === "1", workers: number[][] = [];
+  const g0 = [Math.round((vx + ox) / 2) * 2, Math.round((vy + oy) / 2) * 2 + 4];
+  if (hurt) {
+    let n = 0;
+    for (const b of buildings) {
+      if (b[0] < 42 && b[0] % 7 === 3) b[1] = 1; // six more gates (10 and 31 are two of the eight)
+      const sab = b[1] === 1 || b[1] === 4;
+      if (b[1] !== 3) { b[8] = sab ? 100 : n++ % 2 ? 30 : 75; b.push(0, 0, 1, sab ? 1 : 0); }
+      const cx = (b[2] + b[4]) / 2, cy = (b[3] + b[5]) / 2, a = Math.atan2(vy - cy, vx - cx), side = b[4] - b[2] < b[5] - b[3];
+      if (b[1] === 0 && b[0] % 4 === 0) workers.push([cx + (side ? Math.sign(Math.cos(a)) * 1.5 : 0.5), cy + (side ? 0.5 : Math.sign(Math.sin(a)) * 1.5), cx, cy]);
+    }
+    for (let i = n; i < 40; i++) { const x = vx - 12 + (i % 6) * 5, y = vy + 12; buildings.push([80 + i, 0, x - 2, y - 1, x + 2, y + 1, 0, 3, i % 2 ? 30 : 75, 0, 0, 1, 0]); }
+    buildings.push([70, 1, g0[0] - 2, g0[1] - 1, g0[0] + 2, g0[1] + 1, 0, 3, 100, 0, 0, 1, 0]);
+    if (whole) for (const b of buildings) { b[8] = 100; if (b.length > 12) b[12] = 0; }
+    (window as any).__fangHurt = { hurt: buildings.filter((b) => b[8] < 100).length, sab: buildings.filter((b) => b[12]).length };
+  }
   const stat = { map_id: MAP.id, teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10,
     cost, upgrade: { wall: [15, 900], gate: [30, 1200] }, settler: { food: 20, water: 10 }, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]], ...(s3 > 0 || feedCode === 13 ? { wings: 1 } : {}) };
   // &drag=<kind>: F6, a vampire ~10 m from you dragging a body of that kind (&dragUid=<uid>: the worker man / girl by
@@ -144,10 +164,19 @@ export function benchPage(app: HTMLElement) {
     for (let i = 0; i < villagers; i++) { const a = i / villagers * 6.283 + k / 200; u.push(40 + i, 2, Math.round((mx + Math.cos(a) * 5) * 10), Math.round((my + Math.sin(a) * 5) * 10), (a * 57 + 90) % 360 | 0, k >= drainAt ? 35 : 1, 100); }
     for (let i = 0; i < 30; i++) { const hx = MAP.herds[i % 3].x, hy = MAP.herds[i % 3].y; u.push(100 + i, 4 + (i % 2), Math.round((hx + (i % 5) * 2.5) * 10), Math.round((hy + Math.floor(i / 5) * 2) * 10), (i * 40) % 360, i % 3 === 0 ? 1 : 3, 100); }
     for (let i = 0; i < beasts; i++) { const a = i / beasts * 6.283 + k / 150, r = 8 + (i * 7) % 33; u.push(200 + i, 7 + (i % 3), Math.round((mx + Math.cos(a) * r) * 10), Math.round((my + Math.sin(a) * r) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
+    const hurtFx: any[] = [], c = k % 120; let newStat = false;
+    if (hurt) {
+      workers.forEach(([x, y, cx, cy], i) => u.push(500 + i, 2, Math.round(x * 10), Math.round(y * 10), Math.round((Math.atan2(cy - y, cx - x) * 180) / Math.PI + 360) % 360, 5, 100));
+      const tear = c >= 10 && c < 40, x = g0[0] + 0.5, y = g0[1] - 1.5; // at gate 70, from the side the camera sees
+      if (ownAct && side === 1) { u[2] = Math.round(x * 10); u[3] = Math.round(y * 10); u[4] = 90; u[5] = tear ? 6 : 0; }
+      else u.push(520, 1, Math.round(x * 10), Math.round(y * 10), 90, tear ? 6 : 0, 100);
+      if (!whole && (c === 40 || c === 90)) { buildings.find((b) => b[0] === 70)![12] = c === 40 ? 1 : 0; newStat = true; }
+      if (!whole && c === 40) hurtFx.push({ k: "sab", b: 70, kd: "gate" });
+    }
     const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
     if (dragged) u.push(...dragged.u);
-    const fx = sfx ? sfxRound(k, mx, my, u) : [];
-    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, fx, k === 0 ? stat : undefined, performance.now());
+    const fx = sfx ? sfxRound(k, mx, my, u) : hurtFx;
+    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), ...(hurt && side === 0 ? { rep: 50, mend: workers.map((_, i) => 500 + i), r: [40, 40, 60, 20, 12, 20, 0, 0, 0] } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
     k++; t += 0.1;
   };
   if (feedUntil > 0) (window as any).__fangLogAnim?.(70);

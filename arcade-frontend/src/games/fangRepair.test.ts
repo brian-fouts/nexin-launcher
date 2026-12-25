@@ -191,7 +191,7 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
     g.updateMatrixWorld(true);
     return g;
   };
-  const kinds: [Kind, Partial<BuildingRow>][] = [["wall", { hp: 60 }], ["wall", { hp: 60, stone: true }], ["gate", { sab: true }], ["gate", { sab: true, stone: true }], ["gate", { hp: 60 }],
+  const kinds: [Kind, Partial<BuildingRow>][] = [["wall", { hp: 30 }], ["wall", { hp: 30, stone: true }], ["gate", { hp: 30 }], ["tower", { hp: 30 }], ["tower", { hp: 30, stone: true }], ["storehouse", { hp: 30 }], ["bell", { hp: 30 }], ["torch", { hp: 30 }], ["wall", { hp: 60 }], ["wall", { hp: 60, stone: true }], ["gate", { sab: true }], ["gate", { sab: true, stone: true }], ["gate", { hp: 60 }],
     ["tower", { hp: 60 }], ["tower", { hp: 60, stone: true }], ["storehouse", { hp: 60 }], ["torch", { hp: 60 }], ["bell", { hp: 60 }]];
   /** Distance from the point struck to the nearest solid along the blow, over the mallet's 12 cm face. */
   const gap = (g: THREE.Group, b: BuildingRow, o: { x: number; y: number; a: number }, reach: { ahead: number; side: number; up: number }) => {
@@ -205,7 +205,7 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
     return best;
   };
   for (const model of ["fang-worker", "fang-worker-girl"]) it(`${model}: from every cell round every building and facing, the mallet meets it within 0.2 m, or he stays on his spot turned to it`, () => {
-    let contact = 0, face = 0;
+    let contact = 0, face = 0; const bad: string[] = [];
     for (const [kind, o] of kinds) for (const f of [0, 1, 2, 3]) {
       const b = row(kind, 300, 200, { ...o, f }), g = drawn(b, false), out = { x: 0, y: 0, a: 0 };
       let here = 0;
@@ -217,10 +217,12 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
         expect(how).toBe(WORK_CONTACT);
         contact++; here++;
         expect(Math.hypot(out.x - px, out.y - py)).toBeLessThanOrEqual(WORK_DRAW_MAX);
-        expect(gap(g, b, out, WORK_REACH[model]), `${kind}${b.stone ? " stone" : ""} f${f} from ${x - 300},${y - 200}`).toBeLessThanOrEqual(0.2);
+        const miss = gap(g, b, out, WORK_REACH[model]);
+        if (miss > 0.2) bad.push(`${kind}${b.stone ? " stone" : ""} hp ${b.hp} f${f} from ${x - 300},${y - 200}: ${miss.toFixed(2)}`);
       }
       expect(here, `${kind} f${f}`).toBeGreaterThan(0);
     }
+    expect(bad.join("\n")).toBe("");
     console.log(`${model}: ${contact} stands with contact, ${face} on the server spot`);
   });
   it("the vampire's hands close on the shut leaves of a gate, from either side", () => {

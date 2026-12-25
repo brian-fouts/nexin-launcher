@@ -150,7 +150,7 @@ export const WORK_AT = 0.12;
  *  (measured on the models, fangRepair.test.ts). `inside`: the worker stands on the leaves' side (+z) of a gate. */
 const S = (x: number, z: number, hx: number, hz: number): readonly number[] => [x, z, hx, hz];
 const SOLID = {
-  wall: [S(0, 0, 1.87, 0.1)], wallStone: [S(0, 0, 1.9, 0.3)],
+  wall: [S(0, -0.12, 1.87, 0.14)], wallWrecked: [S(-1.385, -0.12, 0.485, 0.14), S(0.785, -0.12, 1.085, 0.14)], /* two logs knocked out */ wallStone: [S(0, 0, 1.9, 0.3)],
   gate: [S(-1.85, 0, 0.12, 0.2), S(1.85, 0, 0.12, 0.2)], gateStone: [S(-1.65, 0, 0.3, 0.3), S(1.65, 0, 0.3, 0.3)],
   gateShut: [S(0, 0, 1.3, 0.04)], gateShutStone: [S(0, 0, 0.95, 0.04)],
   tower: [S(-1.32, -1.32, 0.12, 0.17), S(1.32, -1.32, 0.12, 0.17), S(1.32, 1.32, 0.12, 0.17), S(-1.32, 1.32, 0.12, 0.17)], towerStone: [S(0, 0, 1.45, 1.5)],
@@ -159,7 +159,7 @@ const SOLID = {
 } as const;
 function solidsOf(b: BuildingRow, tearing: boolean): readonly (readonly number[])[] {
   switch (b.kind) {
-    case "wall": return b.stone ? SOLID.wallStone : SOLID.wall;
+    case "wall": return b.stone ? SOLID.wallStone : b.hp < 50 ? SOLID.wallWrecked : SOLID.wall;
     case "gate": return tearing ? (b.stone ? SOLID.gateShutStone : SOLID.gateShut) : b.stone ? SOLID.gateStone : SOLID.gate; // it stands open for a villager: the posts
     case "tower": return b.stone ? SOLID.towerStone : SOLID.tower;
     default: return SOLID[b.kind];

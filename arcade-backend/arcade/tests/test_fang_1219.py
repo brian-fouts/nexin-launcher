@@ -15,6 +15,7 @@ import pytest
 
 from arcade.games import fang
 from arcade.games import fang_village as fv
+from arcade.games.fang_sabotage import SAB_NO
 from arcade.tests.test_fang_village import at, game, lead, open_spot, run, unit, villagers
 
 FIXTURE = Path(__file__).resolve().parents[3] / "arcade-frontend" / "src" / "games" / "fangRefusals.fixture.json"
@@ -27,7 +28,8 @@ def to(g, pid="h0", kinds=("refused", "noorder", "armno")):
 
 
 def fixture_rows():
-    return {c: t.format(**SAMPLE) for c, t in fv.REFUSALS.items()}
+    return {**{c: t.format(**SAMPLE) for c, t in fv.REFUSALS.items()},
+            **{f"sab_{c}": t for c, t in SAB_NO.items()}}  # RP: a vampire's refused sabotage (fx sabno)
 
 
 # ------------------------------------------------------------------------------------------- FC5: one refusal list

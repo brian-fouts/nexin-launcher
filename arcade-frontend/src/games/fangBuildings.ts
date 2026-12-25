@@ -191,6 +191,7 @@ export class VillageView {
   private ringing = new Set<number>();
   private shaking = new Map<number, number>(); // bid -> hit at (s)
   private fell = new Map<number, number>(); // bid -> its bar broke / it was torn down before our eyes at (s)
+  private held = new Map<number, number>(); // bid -> a vampire tears at it, last seen at (s): it stays shut
   private mending = new Set<number>(); // gates just mended: the hanging leaves swing shut, coming level
   private proxies = new Map<FangBuild, THREE.BufferGeometry>();
   private bush: ReturnType<typeof berryBush> | null = null;
@@ -310,7 +311,7 @@ export class VillageView {
   private unplace(bid: number, p: Placed, gone = false) {
     for (const [bk, key] of this.slots(bid, p)) this.batches.get(bk)?.remove(key);
     this.placed.delete(bid);
-    if (gone) { this.gates.delete(bid); this.bells.delete(bid); this.ringing.delete(bid); this.shaking.delete(bid); this.fell.delete(bid); this.mending.delete(bid); }
+    if (gone) { this.gates.delete(bid); this.bells.delete(bid); this.ringing.delete(bid); this.shaking.delete(bid); this.fell.delete(bid); this.mending.delete(bid); this.held.delete(bid); }
   }
 
   /** The hidden shadow box of a proxy-casting kind (SH7: the gate and watchtower cast their server box). */
@@ -350,6 +351,9 @@ export class VillageView {
       for (let k = 0; k < mv.into.length; k++) mv.into[k].batch.set(mv.key, mv.into[k].geo, mv.w);
     }
   }
+
+  /** A vampire tears at gate `bid` this frame: it is drawn shut, though a villager stands by it (hands on the leaves). */
+  hold(bid: number, now: number) { this.held.set(bid, now / 1000); }
 
   /** fx "sab" (only to those who see it): the bar breaks and the leaves fly open, or the bowl falls, from now on. A
    *  client that never got it shows the resting look at once. */
@@ -464,7 +468,7 @@ export class VillageView {
     for (const [bid, open] of this.gates) {
       const p = this.placed.get(bid);
       if (!p) continue;
-      const next = gateStep(open, near(p.cx, p.cy, GATE_OPEN_R), dt);
+      const next = gateStep(open, !(t - (this.held.get(bid) ?? -Infinity) < 0.3) && near(p.cx, p.cy, GATE_OPEN_R), dt);
       if (next !== open) { this.gates.set(bid, next); this.pose(bid, p); this.casters++; }
       if (next <= 0 && this.mending.size) this.mending.delete(bid);
     }

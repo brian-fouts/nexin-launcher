@@ -10,6 +10,7 @@
 // Usage: node scripts/fang-bench.mjs [--url http://localhost:5300/of-fire-and-fang?bench=1] [--secs 10] [--warm 25]
 //        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png [--frames n --every ms [--half]]] [--json] [--day] (noon instead of night: SH9 by day)
 //        [--probe pairs|seq] [--pairs n] (SH9 shadow probe mode, see probeMode)
+//        [--size WxH] (the page, default 1280x800; phone landscape 844x390)
 //        [--film dir] (the load at 15 fps until the textures are in) [--no-tex-wait]
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -31,6 +32,8 @@ const dpr = Number(arg("dpr", 1)), shot = arg("shot", null), pools = flag("pools
 // SH9 probe: "pairs" (default; alternating with/without frames, median difference + IQR, load-proof) or "seq" (the old
 // 30 with, then 30 without, mean minus mean); --pairs n frames of each (default 60 pairs, seq 30).
 const probeMode = arg("probe", "pairs") === "seq" ? "seq" : "pairs", probeN = Number(arg("pairs", probeMode === "seq" ? 30 : 60));
+
+const [vw, vh] = arg("size", "1280x800").split("x").map(Number);
 
 /** Art-director 6a firelight targets: [label, d / R rings, min, max] of the median sRGB luma on the meadow. */
 export const POOL_TARGETS = [["hot spot (d <= 1.5 m)", [0.1, 0.15], 0.62, 0.70], ["0.5 R", [0.5], 0.40, 0.46], ["0.9 R", [0.9], 0.17, 0.21],
@@ -139,7 +142,7 @@ async function main() {
   const evalJs = async (expr) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
   await s("Page.enable");
   await s("Runtime.enable");
-  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: dpr, mobile: false });
+  await s("Emulation.setDeviceMetricsOverride", { width: vw, height: vh, deviceScaleFactor: dpr, mobile: false });
   await s("Page.navigate", { url });
   const t0 = Date.now();
   const texIn = async () => { const t = await evalJs("window.__fangTex ? window.__fangTex() : null").catch(() => null); return !!t && t.asked > 0 && t.pending === 0; };
@@ -176,7 +179,7 @@ async function main() {
   // --frames n (with --shot): n more shots every --every ms (default 500) after it, out-01.png ... (art-motion strips of
   // the burn smoke, step 11 task 4; unthrottled, so the motion is the game's own)
   // --half: the frames at half size, encoded for speed (walk-through GIFs, art 13.10 round 2: about 10 a second)
-  const fopt = flag("half") ? { format: "png", optimizeForSpeed: true, clip: { x: 0, y: 0, width: 1280, height: 800, scale: 0.5 } } : { format: "png" };
+  const fopt = flag("half") ? { format: "png", optimizeForSpeed: true, clip: { x: 0, y: 0, width: vw, height: vh, scale: 0.5 } } : { format: "png" };
   for (let f = 1; shot && f <= Number(arg("frames", 0)); f++) {
     await sleep(Number(arg("every", 500)));
     writeFileSync(shot.replace(/\.png$/, "") + `-${String(f).padStart(Number(arg("frames", 0)) > 99 ? 3 : 2, "0")}.png`, Buffer.from((await s("Page.captureScreenshot", fopt)).data, "base64"));

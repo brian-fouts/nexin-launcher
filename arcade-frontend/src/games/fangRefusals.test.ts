@@ -8,6 +8,7 @@ import { FangHud, REFUSAL_KINDS } from "./fangHud";
 import { NO_GROUND, buildHint, tileAction, tileRefusal } from "./fangBuildMode";
 import { HintSlot } from "./fangHintSlot";
 import { buildItems, followLine, villageOf, villageRows } from "./fangVillage";
+import { sabotageTile } from "./fangRepair";
 import refusals from "./fangRefusals.fixture.json";
 
 describe("step 7: every refusal says why in the HUD hint slot", () => {
@@ -33,7 +34,7 @@ describe("step 7: every refusal says why in the HUD hint slot", () => {
     const ui = new FangHud(hud);
     for (const [c, why] of codes) {
       expect(why.length, c).toBeGreaterThan(0);
-      for (const k of ["refused", "noorder", "armno"]) {
+      for (const k of ["refused", "noorder", "armno", "sabno"]) {
         const t = ui.answer({ k, c, why });
         expect(t, `${k} ${c}`).toBeTruthy();
         ui.hint(buildHint(t, "wall", null)); // fang.ts: say(t) holds it 4 s, even while a piece is picked
@@ -45,6 +46,12 @@ describe("step 7: every refusal says why in the HUD hint slot", () => {
     hud.fit();
     expect(dom.hud.all("hud-msg-text").map((e) => e.textContent).join("")).toBe(""); // not the top bar's short line
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+  });
+
+  it("RP: the greyed sabotage tile says it in the server's words", () => {
+    const g = { bid: 1, kind: "gate", x0: 298, y0: 229, x1: 302, y1: 231, stone: false, stage: 3, hp: 100 } as any;
+    expect(sabotageTile([g], { x: 300, y: 232 }, false).why).toBe(refusals.sab_day);
+    expect(sabotageTile([g], { x: 300, y: 237 }, true).why).toBe(refusals.sab_far);
   });
 
   it("client side: a greyed Build tile and a click off the ground say why in the hint slot", () => {
