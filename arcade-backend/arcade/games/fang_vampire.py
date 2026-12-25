@@ -1293,12 +1293,17 @@ class VampireCore:
 
     def _flee_spot(self, u, humans):
         """The nearest dark (outside every lit pool its side knows, VB-R1) or shaded (by day) walkable spot >=
-        FLEE_CLEAR from every human the bot sees; failing that, 20 m straight away from them."""
+        FLEE_CLEAR from every human the bot sees; failing that, 20 m straight away from them. Never past the edge
+        of the map (VB2a: no way leads there, and the bot stood at the edge for the rest of its night)."""
         best = None
+        x0, y0, x1, y1 = self.m["play"]
+
+        def spot(x, y):
+            return self._walkable(min(max(x, x0 + 3), x1 - 3), min(max(y, y0 + 3), y1 - 3))
         for r in (10.0, 15.0, 20.0, 25.0, 30.0):
             for i in range(12):
                 a = i * math.pi / 6
-                x, y = self._walkable(u.x + r * math.cos(a), u.y + r * math.sin(a))
+                x, y = spot(u.x + r * math.cos(a), u.y + r * math.sin(a))
                 if self.bot_light(x, y) >= self.T_DETECT or (not self.night() and not self.shaded(x, y)):
                     continue
                 if any(math.hypot(h.x - x, h.y - y) < FLEE_CLEAR for h in humans):
@@ -1313,7 +1318,7 @@ class VampireCore:
         cx = sum(h.x for h in humans) / len(humans)
         cy = sum(h.y for h in humans) / len(humans)
         d = math.hypot(u.x - cx, u.y - cy) or 1.0
-        return self._walkable(u.x + 20 * (u.x - cx) / d, u.y + 20 * (u.y - cy) / d)
+        return spot(u.x + 20 * (u.x - cx) / d, u.y + 20 * (u.y - cy) / d)
 
     def bot_drag_spot(self, u, b, humans):
         """N16 bot: a nav-walkable spot 3-10 m from the fall spot, unlit by the lights its side knows (< T_DETECT,
@@ -1573,7 +1578,8 @@ class VampireCore:
         # straight out to the ring on its own bearing, the shortest way out of the light, and round from there; before,
         # its first leg was never dark, so it fell back to the straight way home through the lit village
         out = None
-        if math.hypot(u.x - vx, u.y - vy) < r - 1.0:
+        # (VB2a: "inside" is further in than a leg itself cuts the ring, or it steps in, back out and in again till dawn)
+        if math.hypot(u.x - vx, u.y - vy) < r * math.cos(HOME_STEP / 2) - 1.0:
             out = self._walkable(min(max(vx + r * math.cos(a0), x0 + 2), x1 - 2),
                                  min(max(vy + r * math.sin(a0), y0 + 2), y1 - 2))
             if self._dark_way(out[0], out[1], nx, ny):

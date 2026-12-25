@@ -599,7 +599,8 @@ class Game(Teach, BotPlans, BotDay, BotNight, BotBrains, CreatureRules, Percepti
             nx, ny = self._round_rocks(u.x, u.y, nx, ny, u.slide if u.pid is not None and u.pid not in self.bots else 0)
         s = u.side
         young = self.young(u)  # SH5: a young vampire's step into the sun is refused like a wall
-        free = self._free_nav if u.kind == CREATURE else self._free
+        # a creature stays on cells a path can start from, and so does a vampire bot (VB2a: it wedged in its Hollow)
+        free = self._free_nav if u.kind == CREATURE or u.kind == VAMPIRE and u.pid in self.bots else self._free
         player = u.pid is not None and u.pid not in self.bots  # #9: a player's own WASD (bots and AI keep their moves)
         if free(nx, ny, s) and (not young or self.step_ok(u, nx, ny)):
             u.x, u.y = nx, ny
