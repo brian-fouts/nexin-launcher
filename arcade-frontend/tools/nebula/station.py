@@ -17,11 +17,12 @@ Z_WELL, Z_TRENCH, Z_DECK, Z_COWL = 1, 5, 14, 22
 
 def pol(r, a): return r * math.cos(a), r * math.sin(a)
 
-def greeble(p, rng, r, a, w, h, z, n=4):
+def greeble(p, rng, r, a, w, h, z, n=4, solid=True):
     """A cluster of small machinery on the plate at radius r, angle a: hatches, vents, pipes, tanks. w = along the
-    circle, h = along the radius."""
+    circle, h = along the radius. Not solid = only drawn on the texture:
+    it lies inside a plate's outline, so from straight above nothing else changes."""
     ox, oy = pol(r, a)
-    def put(bm, mat, **k): p.add(turned(bm, a), mat, **k)
+    def put(bm, mat, **k): p.add(turned(bm, a), mat, **{**k, **({} if solid else {"lod": "hi"})})
     kind = rng.choice(("vent", "hatch", "pipes", "boxes", "tank", "plate"))
     if kind == "vent":
         put(box(r, 0, z, h, w, 1.0, inset=0.4), DARK, bevel=0.3)
@@ -99,33 +100,33 @@ def deck(p):
             if odd: special(p, rng, odd, s0, s1, mid)
             else: p.add(sector(123, 147.5, s0, s1, 3, 12 + dz, 1.0, z1in=Z_DECK + dz), DARK, 0.7, cuts=cut, gap=0.7, tint=0.22)
             p.add(sector(148.6, 154.6, s0, s1, 3, 10.5, 0.5), DARK, 0.5, tint=0.18)
-            if not odd: greeble(p, rng, 134.5 + rng.uniform(-3, 3), mid + (D(3.1) if i % 2 else 0), 9 + (0 if i % 2 else 5), 11, 12.9 + dz)
-            if i % 2: greeble(p, rng, 134.5, mid - D(3.1), 9, 11, 12.9 + dz)
+            if not odd: greeble(p, rng, 134.5 + rng.uniform(-3, 3), mid + (D(3.1) if i % 2 else 0), 9 + (0 if i % 2 else 5), 11, 12.9 + dz, solid=False)
+            if i % 2: greeble(p, rng, 134.5, mid - D(3.1), 9, 11, 12.9 + dz, solid=False)
             # the broad lamp band near the edge, in armoured frames
             for k in range(2):
                 m0 = s0 + (s1 - s0) * (k * 0.5 + 0.05); m1 = s0 + (s1 - s0) * (k * 0.5 + 0.45)
-                p.add(sector(149.6, 153.6, m0, m1, 10, 11.6, 0.5), LAMP, 0.3, tint=0)
+                p.add(sector(149.6, 153.6, m0, m1, 10, 11.6, 0.5), LAMP, 0.3, tint=0, lod="hi")
         # trench: floor, pipes, lit windows in its walls, bridges
         for i in range(8):
             c = base - D(45) + D(90) * (i + 0.5) / 8
             if i % 2 == 0:  # the inner lamp band: long panes behind armour ribs, a bridge between each two
                 m = c + D(90) / 16
                 p.add(sector(108.2, 115.2, m - D(9.6), m + D(9.6), Z_TRENCH, 7.0, 0.6), DARK, 0.4, tint=0)
-                p.add(sector(110.4, 113.0, m - D(9.2), m + D(9.2), 6.8, 7.6, 0.2), GLOW, 0, tint=0)
+                p.add(sector(110.4, 113.0, m - D(9.2), m + D(9.2), 6.8, 7.6, 0.2), GLOW, 0, tint=0, lod="hi")
                 for k in range(-2, 3): p.add(turned(box(111.7, 0, 6.8, 8.6, 0.9, 1.6), m + k * D(3.8)), DARK, 0.15, lod="hi")
                 p.add(turned(box(112.4, 0, 4, 21, 3.4, 9.6, inset=0.6), m + D(90) / 8), STEEL if i % 4 else DARK, 0.4)
             for w in range(3):
-                x, y = pol(121.6, c + D((w - 1) * 2.2)); p.add(box(x, y, 6, 1.1, 2.6, 5.5, rot=c), WINDOW, 0, tint=0)
+                x, y = pol(121.6, c + D((w - 1) * 2.2)); p.add(box(x, y, 6, 1.1, 2.6, 5.5, rot=c), WINDOW, 0, tint=0, lod="hi")
         # inner armour: four big plates a quarter, rising to the collar
         for i in range(4):
             s0, s1 = base - D(45) + D(90) * i / 4 + D(0.4), base - D(45) + D(90) * (i + 1) / 4 - D(0.4)
             mid = (s0 + s1) / 2; dz = rng.choice((0, 0.8, -0.5, 0))
             p.add(sector(84.6, 103, s0, s1, 3, Z_DECK - 1 + dz, 1.0, z1in=Z_DECK + 1 + dz), DARK, 0.7, tint=0.2, cuts=[((0, 0), (-math.sin(mid), math.cos(mid)))] if i % 3 == 0 else [], gap=0.7)
             p.add(sector(68, 83.4, s0, s1, 3, Z_DECK + 1.6, 1.0, z1in=Z_DECK + 3.4), DARK, 0.7, tint=0.2)
-            greeble(p, rng, 94, mid + D(4), 9, 11, Z_DECK + dz); greeble(p, rng, 94, mid - D(5), 9, 11, Z_DECK + dz)
-            greeble(p, rng, 76, mid, 13, 8.5, Z_DECK + 2.3)
+            greeble(p, rng, 94, mid + D(4), 9, 11, Z_DECK + dz, solid=False); greeble(p, rng, 94, mid - D(5), 9, 11, Z_DECK + dz, solid=False)
+            greeble(p, rng, 76, mid, 13, 8.5, Z_DECK + 2.3, solid=False)
             for w in range(4):
-                x, y = pol(101.2, s0 + (s1 - s0) * (w + 1) / 5); p.add(box(x, y, Z_DECK - 1.2 + dz, 1.0, 2.2, 0.8, rot=mid), WINDOW, 0, tint=0)
+                x, y = pol(101.2, s0 + (s1 - s0) * (w + 1) / 5); p.add(box(x, y, Z_DECK - 1.2 + dz, 1.0, 2.2, 0.8, rot=mid), WINDOW, 0, tint=0, lod="hi")
         # hinge blocks on the collar (the petals open over the four sides, between the arms)
         for t in (-1, 1): p.add(turned(box(HINGE_R + 3.5, t * 11, 14, 8, 6, 8.5, inset=0.8), base), STEEL, 0.6)
         p.add(turned(rod((HINGE_R + 1.5, -16, 20), (HINGE_R + 1.5, 16, 20), 1.5, 12), base), DARK, 0)
@@ -133,12 +134,12 @@ def deck(p):
         c = base + D(45)
         w = ARM_W / 2 + 3.2
         cow = [(126, -w * 0.72), (133, -w), (DECK_R - 1.2, -w), (DECK_R - 1.2, w), (133, w), (126, w * 0.72)]
-        p.add(turned(prism(cow, 3, 20, 2.0), c), DARK, 0.9, tint=0.05)
+        p.add(turned(prism(cow, 3, 20, 2.0), c), DARK, 0.9, tint=0.05, lobevel=0.9)  # the arm slides out from under this edge
         p.add(turned(prism([(131, -w * 0.62), (DECK_R - 6, -w * 0.62), (DECK_R - 6, w * 0.62), (131, w * 0.62)], 20, Z_COWL, 1.0), c), STEEL, 0.6)
         p.add(turned(box(143, 0, Z_COWL, 14, 15, 1.4, inset=0.5), c), DARK, 0.4)
         for i in range(6): p.add(turned(box(138 + i * 2.0, 0, Z_COWL + 1.2, 0.8, 13, 0.7), c), STEEL, 0.1, lod="hi")
         for t in (-1, 1):
-            p.add(turned(box(147, t * (w - 4.6), 19.6, 16, 3.0, 1.2, inset=0.4), c), LAMP, 0.3, tint=0)
+            p.add(turned(box(147, t * (w - 4.6), 19.6, 16, 3.0, 1.2, inset=0.4), c), LAMP, 0.3, tint=0, lod="hi")
             for x in (136, 143, 150, 156): p.add(turned(dome(x, t * (w - 1.6), 19.3, 0.6, 0.5, 10, 3), c), STEEL, lod="hi")
         p.add(turned(box(DECK_R - 3.4, 0, 1.5, 3.2, 2 * w - 5, 15.5), c), HOLE, 0)
     for r, z, t in ((105.4, 6.6, 1.0), (118.4, 6.4, 1.1), (120.2, 9.2, 0.7)):
@@ -323,7 +324,7 @@ def shade(x, y, part):
 
 def build(out_models, out_tex):
     dk = Sheet("station_deck", 2 * DECK_R + 6, 1280, scorch=scorch, shade=shade, keep=1024)
-    c = DECK_R + 3; d = dk.part("deck", (c, c), (c, c)); deck(d); bake(dk, out_tex, 3)
+    c = DECK_R + 3; d = dk.part("deck", (c, c), (c, c)); d.only = "hi"; deck(d); d.only = "lo"; LITE[0] = True; deck(d); LITE[0] = False; bake(dk, out_tex, 3)
     pr = Sheet("station_parts", 230, 1024, scorch=scorch, shade=shade)
     a = pr.part("arm", (38, 27), (82, 25)); arm(a, False)
     h = pr.part("arm_hurt", (38, 79), (82, 25)); arm(h, True)
