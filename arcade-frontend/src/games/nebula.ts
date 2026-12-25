@@ -59,6 +59,9 @@ export default function nebula(c: GameCtx): GameClient {
     if (!l) { if (!want || !clips) return; const voice = loopVoice(NEBULA_LOOPS[k].clip); if (!voice) return; l = loops[k] = { voice, vol: 0 }; }
     if (l.vol !== want) { l.vol = Math.abs(want - l.vol) < 0.01 ? want : l.vol + (want - l.vol) * Math.min(1, dt * 9); l.voice.set(l.vol * NEBULA_LOOPS[k].vol); }
   };
+  /** A hidden page draws no frames, so nothing would fade its running sounds: they stop at once. hum() brings them back. */
+  const hide = () => { if (document.hidden) for (const l of Object.values(loops)) { l.vol = 0; l.voice.set(0); } };
+  document.addEventListener("visibilitychange", hide);
   const spark = (x: number, y: number, a: number, team: number, size = 19, ship = -1) => {
     let q = sparks[0]; for (const s of sparks) { if (!s.on) { q = s; break; } if (s.t < q.t) q = s; }
     q.on = true; q.x = x; q.y = y; q.a = a; q.team = team; q.t = frame.now; q.size = size; q.seed = (q.seed + 31) % 97; q.ship = ship;
@@ -268,7 +271,9 @@ export default function nebula(c: GameCtx): GameClient {
         q.docked = (flags[i] & 2) > 0 && !(i === mine && own.flying);
         q.hurt = level[i] <= levels / 3 ? 2 : level[i] <= (levels * 2) / 3 ? 1 : 0; q.struck.k = Math.min(1, (frame.now - struckAt[i]) / SHIMMER_S); q.shield = (flags[i] & 1) > 0; q.flash = frame.now - flashAt[i] < 0.05 ? flashOf[i] : 0;
       }
-      hum("engine", alive && own.flying && !me.auto ? (thrust.x || thrust.y ? 1 : 0.35) : 0, dt); hum("weld", alive && ships[mine].mend ? 1 : 0, dt);
+      // results or a lost connection: nothing moves any more, so both are silent within a second of the last view
+      const runs = now - grewAt < FRESH && !document.hidden, pace = runs ? dt : dt * 2;
+      hum("engine", runs && alive && own.flying && !me.auto ? (thrust.x || thrust.y ? 1 : 0.35) : 0, pace); hum("weld", runs && alive && ships[mine].mend ? 1 : 0, pace);
       // your gun
       const wpn = me ? stat.weapons[me.gun] : null;
       if (wpn && alive && !me.auto && own.flying && now - grewAt < FRESH) {
@@ -294,7 +299,7 @@ export default function nebula(c: GameCtx): GameClient {
       misses < 2 ? "" : "The game's files aren't loading. It keeps trying."),
     notice: hud.shell.notice,
     destroy() {
-      gone = true; for (const l of Object.values(loops)) l.voice.stop(); scene?.destroy(); garage?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
+      gone = true; for (const l of Object.values(loops)) l.voice.stop(); document.removeEventListener("visibilitychange", hide); scene?.destroy(); garage?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
       window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
       window.removeEventListener("pointerup", pu); window.removeEventListener("pointermove", pm); c.canvas.removeEventListener("pointerdown", pd); c.canvas.removeEventListener("contextmenu", cm);
     },

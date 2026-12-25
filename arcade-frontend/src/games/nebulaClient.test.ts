@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 import rules from "./nebulaRules.json";
 import { diff } from "./nebulaWrap";
 
-const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any }));
+const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any, sound: false, voices: [] as { clip: string; vol: number }[] }));
 vi.mock("./nebulaHud", async (real) => { const m = await real<typeof import("./nebulaHud")>(); return { ...m, NebulaHud: class extends m.NebulaHud { view(...a: Parameters<InstanceType<typeof m.NebulaHud>["view"]>) { S.map = { ...a[4], ships: a[4].ships.map((x: any) => ({ ...x })) }; return super.view(...a); } } }; });
-vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => null, loopVoice: () => null, loadClips: async () => {} }));
+vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => (S.sound ? {} : null), loopVoice: (clip: string) => { const v = { clip, vol: 0, set(x: number) { v.vol = x; }, stop() { v.vol = 0; } }; S.voices.push(v); return v; }, loadClips: async () => {} }));
 vi.mock("./nebulaScene", () => ({
   NebulaScene: { load: async () => {
     S.loads++; if (S.fail-- > 0) throw new Error("missing file");
@@ -36,7 +36,7 @@ async function start(role = "player") {
 }
 beforeEach(async () => {
   dom = miniDom(); vi.stubGlobal("document", dom.document); vi.stubGlobal("window", dom.window); vi.useFakeTimers();
-  sent = []; now = 1000; t = 0; S.fail = 0; S.loads = 0; S.drawn.length = 0; S.played.length = 0; await start();
+  sent = []; now = 1000; t = 0; S.fail = 0; S.loads = 0; S.drawn.length = 0; S.played.length = 0; S.sound = false; S.voices.length = 0; await start();
   vi.stubGlobal("performance", { now: () => now });
 });
 afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -56,6 +56,16 @@ describe("Nexin Nebula client", () => {
       if (loads < 6) expect(client.loadNote()).toMatch(/files aren't loading.*keeps trying/);
     }
     expect(client.loadNote()).not.toBeNull(); step(view()); expect(client.loadNote()).toBeNull(); expect(said).toHaveBeenCalledTimes(1); said.mockRestore();
+  });
+  it("the engine and the repair bot fall silent when the match stops moving or the page is hidden, and come back with it", async () => {
+    S.sound = true; await begin(); const fly = () => step(view({ ships: [row(0, 3000, 1000, 0, 0, 4)] })), heard = () => S.voices.filter((v) => v.vol > 0.0005).map((v) => v.clip).sort(), both = ["neb_engine", "neb_weld"];
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); const play = () => { for (let i = 0; i < 20; i++) fly(); }; play(); expect(heard()).toEqual(both);
+    for (const stop of ["results", "lost connection"]) { // the results screen still gets the last view again and again; a lost connection gets nothing
+      const last = view({ ships: [row(0, 3000, 1000, 0, 0, 4)] }), end = now; last.t = t - 4 / 60; while (now - end < 1000) { if (stop === "results") client.state(last, [], undefined, now); client.frame(now); now += 1000 / 60; }
+      expect(heard(), stop).toEqual([]); play(); expect(heard(), stop).toEqual(both);
+    }
+    const page = dom.document as any; page.hidden = true; dom.dispatch(page, "visibilitychange"); expect(heard()).toEqual([]); // at once: a hidden page draws no frames
+    fly(); expect(heard()).toEqual([]); page.hidden = false; dom.dispatch(page, "visibilitychange"); play(); expect(heard()).toEqual(both);
   });
   it("keys and clicks send nothing until you can see your ship", async () => {
     S.fail = 1; await begin();
