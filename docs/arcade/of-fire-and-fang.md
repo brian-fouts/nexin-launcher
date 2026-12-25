@@ -6376,7 +6376,11 @@ Each ships alone; where a design needs a later one, it ships without that part a
         **Why 0.17:** all three towers of a bot village reach its gate, so all three must be silent, and one stand in the light is within 28 m of two of them as a rule: of 372 looks the towers
         blocked, 191 had two of the three silent, none had an arrow. A player's village with one or two towers by the gate is found out sooner.
         **Deaths:** the two more come from item 6c alone (with the old exception back, all 20 matches are as before step 11: 22 and 18; with sabotage off instead: 26 and 15). Skips fell, so
-        by item 6c's guard the exception stays out. For the game-designer: is 24 all right?
+        by item 6c's guard the exception stays out.
+        **Accepted by the coordinator (2026-12-25):** 24 deaths and the later 6v6 Easy contact stand, and item 6c stays. It keeps the hunters'
+        food (owner: never cut the economy) and gives fewer skipped nights (15, was 18; owner: a visit every night). Two deaths more over 20
+        matches is one count on fixed seeds, under the 25 the game-designer allowed in the earlier version of 6b. 0.17 stands too: no more tuning
+        in this slice. Both go into the follow-up on later nights and skipped nights that the owner shipped VB with.
         **Herds:** siege pacing seeds 2 and 5 and the 1v1 three nights pass again, assertions unchanged.
         The known failing 6v6 Easy sim fails at the same bot and night, but later: first contact at second 138 instead of 122 (limit 120), from item 6c.
         **Cost:** the light clock is 0.001 ms a tick for 6 lit bots by 8 towers, and at most 0.06 ms on the two ticks of an exposure that look at the towers.
