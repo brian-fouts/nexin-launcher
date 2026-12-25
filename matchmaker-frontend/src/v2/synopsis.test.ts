@@ -38,10 +38,10 @@ describe('synopsis map', () => {
     expect(synopsis('Skimmer Skirmish')).toMatch(/two to four teams/) // step 9: 3-4 team matches
   })
 
-  it('Nexin Nebula names the station and the gold, and no ship you cannot fly yet', () => {
+  it('Nexin Nebula names the station, the gold and the ships and guns it buys', () => {
     expect(synopsis('Nexin Nebula')).toMatch(/station/)
     expect(synopsis('Nexin Nebula')).toMatch(/gold/)
-    expect(synopsis('Nexin Nebula')).not.toMatch(/fighter|frigate|gunship|dreadnought|interceptor/i)
+    expect(synopsis('Nexin Nebula')).toMatch(/buy bigger ships and better guns/)
   })
 
   it('returns undefined for prototype keys and unknown names', () => {

@@ -150,6 +150,8 @@ describe("Nexin Nebula's options", () => {
     const dock = { st: "docked", shop: true }; await begin(dock); press("KeyB"); expect([shop(), open()]).toEqual([true, false]); press("KeyO"); expect([shop(), open()]).toEqual([false, true]);
     press("KeyB"); expect([shop(), open()]).toEqual([true, false]); press("Escape"); expect([shop(), open()]).toEqual([false, false]);
     dom.dispatch(dom.hud.all("neb-shop-hint")[0], "pointerdown", {}); dom.dispatch(dom.hud.all("neb-shop-hint")[0], "click", {}); expect(shop()).toBe(true); dom.dispatch(button(), "click", { detail: 1 }); expect([shop(), open()]).toEqual([false, true]);
+    dom.dispatch(dom.hud.all("neb-shop-hint")[0], "click", { detail: 0 }); expect([shop(), open()]).toEqual([true, false]); // from the keyboard: no press outside came first
+    dom.dispatch(button(), "click", { detail: 0 }); expect([shop(), open()]).toEqual([false, true]);
     step(view()); press("KeyB"); expect([shop(), open()]).toEqual([false, true]);
   });
   it("works from the keyboard: arrows choose, the names are said, and the keyboard returns to the button it came from", async () => {

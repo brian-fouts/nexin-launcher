@@ -195,6 +195,8 @@ export const CREDITS: Section[] = [
         url: 'https://freesound.org/people/Yacob_l/sounds/397690/', ...CC0, usedIn: 'Castle Squabble, Menagerie' },
       { what: 'Versilian Community Sample Library (Skimmer Skirmish and Ice Shenanigans sounds: recorded hand chimes, vibraphone, marimba, kalimba, wine glass, pipe organ, ocean drum, bass and frame drum notes, cut, tuned to each game\'s pentatonic scale, low-passed, faded and levelled by arcade-frontend/tools/sfx/soft_set.py)', by: 'Versilian Studios',
         url: 'https://github.com/sgossner/VCSL', ...CC0, usedIn: 'Skimmer Skirmish, Ice Shenanigans' },
+      { what: '"G32-12-Arc Welding" (Nexin Nebula: the repair bot, the beams and the railgun charging: cut, filtered, levelled by arcade-frontend/tools/sfx/nebula_set.py)', by: 'craigsmith (Freesound)',
+        url: 'https://freesound.org/people/craigsmith/sounds/438496/', ...CC0, usedIn: 'Nexin Nebula' },
       { what: '"bec low bell solo.wav" (Of Fire and Fang sound ff_bell: cut, filtered, levelled by arcade-frontend/tools/sfx/ff_set.py)', by: 'HMTSCCSound (Freesound)',
         url: 'https://freesound.org/people/HMTSCCSound/sounds/554655/', ...CC0, usedIn: 'Of Fire and Fang' },
       { what: '"Arrow Loose and Flyby" (Of Fire and Fang sound ff_bow_loose: cut, filtered, levelled by arcade-frontend/tools/sfx/ff_set.py)', by: 'saturdaysoundguy (Freesound)',

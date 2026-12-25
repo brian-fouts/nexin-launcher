@@ -73,6 +73,13 @@ N7 **Names of the hulls, guns and blasts** (Release 3). Ids are the keys of `CLA
    - *Events* (`fx`): `{k: "blast", x, y, w, r, tm}`: the middle, the gun, the true radius (smaller for a small charge) and the shooter's team. It comes for every burst: on a ship,
      on the station, at the aimed distance of a shell without a hit, and when a click sets off the warhead. A missile that reaches its range without a hit ends without
      one, and so does a shot a dock's ring stops (`ward`). `{k: "hit", x, y, w, sh?}` is for shots without a blast only. No time: it happened in the view it comes with.
+   - *Which hulls are on*: `SWITCHES["hulls"]` is False, True (all five, from Release 3) or a list such as `("dreadnought",)`. The server sells, sends and gives bots only those;
+     the `class` in a ship's row counts the classes in this match's `stat`, not all six.
+   - *Testing with hulls on*: `arcade-frontend/scripts/nebula-hulls.mjs`, on this machine only. Its server (`arcade/tools/nebula_rehearsal.py`, which nothing live
+     loads) turns the hulls on, pays more gold a second and keeps a ledger of what each person's ship should hold; `nebula-garage.mjs` checks the gold against it.
+   - *Paying in*: `{act: "pay", item}` puts all whole gold you carry towards a hull or its better gun (parts can't be paid in parts), only where you may shop and
+     only with the hulls on. `me.paid = {id: gold}` when there is any; what is left to pay is `price - paid`. Enough gold buys the item. `{act: "buy", item}` stays all
+     or nothing, and takes the paid gold into account. News to you: `{k: "bought", item, paid}`; without `paid` the item is yours. It is part of the ship's saved record.
    - *Shove*: no event of its own. Pushed ships show it in their next `vx, vy`; draw the wave from the blast (`weapons.shock.shove`).
 
 ## V: what a client may know (server side, never hidden by the client)
@@ -189,6 +196,29 @@ P8 Draw everything at `camera + shortest difference`. Background tile sizes divi
    moves no drawn object or background pixel more than one frame of flight.
 P9 Your own shot appears at once at the predicted muzzle and adopts the server's shot with the same `seq`: one shot drawn,
    no jump above 4 px.
+P11 **The big hulls' guns** (Release 3; `nebulaPredict.ts`, `nebulaGuns.ts`). Your own shots follow the server's rules without waiting
+   for it: a shell bursts at the distance you aimed, a missile speeds up, a charge fires what it has when you let go (a railgun
+   only full), a click sets off a warhead under way, a beam burns while you hold. Beams, yours and others', are cut on this
+   screen by what they meet on it. A blast shown early is moved to the server's place and radius when its `blast` event comes;
+   the event never starts a second one. The aim's distance is sent when only that changes, for shells alone.
+P12 **No art, no hull.** `HULL_ART` (nebulaModels.ts) lists the finished hulls. Another hull is never drawn, nor its shots, blasts,
+   beams or wreck. The shop's row offers a hull only when `NEBULA_SHOP_KEYS` also holds its picture and its better gun's.
+   The server doesn't read this list: a server that sells or flies an unfinished hull has invisible ships, so `SWITCHES["hulls"]`
+   may name finished hulls only (N7).
+   All five hulls are finished, so release 3 switches them all on.
+P13 **Sounds that last** (Release 3; `nebula.ts`). Each kind of beam has one running sound (`NEBULA_LOOPS`), as loud as the loudest beam of
+   that kind on your screen: yours in full, another's softer the further off it is; the focusing one goes from half to all of its level with its heat.
+   A charge (plasma gun or railgun) is one sound of the group `neb_charge`, cut (`stopGroup` in `audio.ts`) when the charge ends early. All of them are quiet within a second of
+   the results or a lost connection, and at once in a hidden tab; yours also when your ship dies. A charge held while the tab is hidden is dropped on the page:
+   the server fires or loses it by its own rules.
+P15 **Hits and the gun tile.** `Spark.w` is the gun: a cannon shell knocks chips off, a rail shot leaves its hole in each ship it went through. A hit
+   the page only hears of from the server has no direction, so a rail shot's is then an ordinary spark. While your warhead can be set off the gun tile
+   shows the blast (`burst`).
+P16 **The shop at every window size.** From 1024 x 600 to 1920 x 1080 every tile is in sight without scrolling: where a row a group has no room
+   (windows up to about 700 px high) the groups stand beside each other (`besideWhenLow`, `shopDefLayout`). Any game's popover that still finds no room
+   scrolls inside; none ever has no width (`shopSizes.test.ts`). In a browser: `node scripts/nebula-shop-sizes.mjs <out>`, about 20 s.
+P14 **Both steerings are one thrust.** `point()` turns the held keys into the thrust on the map for this moment's aim before it is sent, predicted or
+   drawn, so hulls, guns, charges and beams know nothing of the option. Tested for all hulls, bare and with the best engine.
 P10 Prediction and drawing positions: ≤ 1 ms per frame at 4x CPU slowdown, no per-frame allocation.
 
 ## F: frame budget and art limits
@@ -214,10 +244,10 @@ F2 Triangles on screen ≤ 150k (Release 2's artificial maximum: 145.8k), statio
      and twelve shield studs: about 3.1k once slimmed, so about 6.0k in all);
    - break-up pieces ≤ 4k per ship, all together;
    - no far version: the zoom is fixed. For more detail, cut the station deck from 20.8k to 14k: about 550 more per ship.
-F3 Textures: Scout and parts ≤ 512² each, the five other hulls together one shared 1024² set of 5 maps (≤ 460 KB), station
-   ≤ 2048², dock ≤ 1024², effects atlas ≤ 1024² plus, in Release 3, a second of ≤ 1024 x 512, background ≤ 3 layers of
-   ≤ 2048². GPU texture memory ≤ 128 MiB with mipmaps (counted from the file sizes in pixels: about 94 in Release 2, about 123
-   with the shared set and the second effects atlas). Team colour is a material tint or one mask, not four texture sets.
+F3 Textures: Scout and parts ≤ 512² each, the five other hulls together one shared 1024² set of 5 maps (≤ 700 KB), station
+   ≤ 2048², dock ≤ 1024², effects atlas ≤ 1024² plus, in Release 3, a second of ≤ 1024 x 1024, background ≤ 3 layers of
+   ≤ 2048². GPU texture memory ≤ 128 MiB with mipmaps (counted from the file sizes in pixels: about 94 in Release 2, about 82
+   with the lighter art, about 114 with the shared set and the second effects atlas at full size). Team colour is a material tint or one mask, not four texture sets.
 F4 Lights: one directional and one ambient. No shadow maps, no point lights; blasts and engines are emissive or additive.
 F5 Particles pooled: at most 600 quads in play; at most 900 per batch in the artificial maximum. Heap growth ≤ 2 MB over the 10 s fight.
 F6 Pixel ratio capped at 2. All materials and blast effects are warmed up before "loaded" is sent: no hitch at the first
@@ -225,11 +255,14 @@ F6 Pixel ratio capped at 2. All materials and blast effects are warmed up before
 F7 First visit ≤ 6 MB, sounds included; the five other hulls count. Arcade image growth ≤ 12 MB.
    - Models and textures together ≤ 4.4 MB from Release 3 (3 MB before). The limit in `nebulaArt.test.ts` moves when the first
      hull needs it.
-   - New in Release 3: model ≤ 100 KB per hull, all effects ≤ 150 KB (second atlas included), all sounds ≤ 300 KB, and pictures
-     ≤ 150 KB for what one player loads: the shared ones plus their own team's sheet, not all four teams'.
+   - New in Release 3: model ≤ 100 KB per hull, all effects ≤ 250 KB (second atlas included), all sounds ≤ 300 KB, and pictures
+     ≤ 150 KB. That counts only what Release 3 adds to what one player loads: the shared pictures plus their own team's sheet,
+     not all four teams' and not what Release 2 already had.
    - The 4.4 MB test counts every file in `art-textures/nebula` and `models/nebula`, so shared pictures there count. The team
      sheets in `sprites/nexin-nebula-<team>` don't: all four count towards the 12 MB image growth.
-   - First place to save: the station deck's textures (974 KB).
+   - The page loads the big hulls' models, textures and effects (366 KB with the Dreadnought) even with `hulls` off. That is fine
+     while this art first ships as Release 3; an earlier release must load it only when the server's `classes` include a big hull.
+   - First place to save: the station deck's textures (634 KB).
 F8 The HUD writes to the DOM only when a value changes: 0 writes over 100 steady views. The minimap redraws at ≤ 15 Hz.
 
 ## L: life records

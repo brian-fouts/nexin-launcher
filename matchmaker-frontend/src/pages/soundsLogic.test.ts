@@ -10,9 +10,9 @@ const mk = (id: string, games: string[], extra: Partial<Sound> = {}): Sound => {
 }
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 144 incl. 4 Fang repairs, 19 Nexin Nebula neb_*, 4 owner-recorded skimmer_* recordings and chonk_headshot, Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 40, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
+  it('lists every host file from the inventory (arcade 163 incl. 4 Fang repairs, 38 Nexin Nebula neb_*, 4 owner-recorded skimmer_* recordings and chonk_headshot, Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 40, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([144, 40, 31]) // + Fang's 4 repair sounds; + 19 neb_*; + chonk_headshot (the owner's announcer, 12-25); + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa); - thud1 and thud2 on both hosts (deleted, 9826b80d)
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([163, 40, 31]) // + Fang's 4 repair sounds; + 38 neb_*; + chonk_headshot (the owner's announcer, 12-25); + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa); - thud1 and thud2 on both hosts (deleted, 9826b80d)
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)
@@ -89,7 +89,7 @@ describe('sound catalogue', () => {
   // (now a Dutch "één", 7a98f1dd) and Fang's loon (added after the pass), Fang's repair, sabotage and new feeding clips (12-25), and Nexin Nebula's first set (12-25). An OK removes the id here.
   it('pinned: the sounds waiting for review', () => {
     expect(flaggedSounds().map((s) => s.id).sort()).toEqual(['arcade.een_call', 'arcade.ff_bar_break', 'arcade.ff_brazier_fall', 'arcade.ff_feed', 'arcade.ff_loon', 'arcade.ff_repair', 'arcade.ff_repair_stone',
-      ...['arm_break', 'buy', 'capture', 'dock', 'engine', 'gold', 'gun', 'hit1', 'hit2', 'launch', 'needle1', 'needle2', 'orb_down', 'ship_down', 'shot1', 'shot2', 'shot3', 'start', 'weld'].map((f) => `arcade.neb_${f}`)])
+      ...['arm_break', 'big_down', 'blast_charged', 'blast_missile', 'blast_plasma', 'blast_remote', 'blast_shock', 'blast_siege', 'buy', 'cannon', 'capture', 'charge', 'charged', 'dock', 'engine', 'focus', 'gold', 'gun', 'hit1', 'hit2', 'laser', 'launch', 'missile', 'needle1', 'needle2', 'orb_down', 'plasma', 'rail', 'rail_charge', 'remote', 'ship_down', 'shock', 'shot1', 'shot2', 'shot3', 'siege', 'start', 'weld'].map((f) => `arcade.neb_${f}`)])
     for (const s of flaggedSounds()) for (const b of s.review!) expect(b.trim()).not.toBe('')
   })
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import rules from "./nebulaRules.json";
+import full from "./nebulaFullRules.json";
 import { thrustFor } from "./nebulaOptions";
-import { Clock, fly, meetsArm, meetsCircle, Other, Own, Shots, TICK, Trigger, type Flight } from "./nebulaPredict";
+import { Clock, flight, flown, fly, meetsArm, meetsCircle, Other, Own, Shots, TICK, Trigger, type Flight } from "./nebulaPredict";
 import { diff, dist, norm } from "./nebulaWrap";
 
 const SC = rules.classes.scout, G = rules.weapons.light;
@@ -14,7 +15,7 @@ class World {
   hits: { t: number; x: number; y: number; fx: number; fy: number }[] = [];
   fire = false; cd = 0; id = 0; foeFires = false;
   up: { at: number; m: any }[] = []; down: { at: number; v: any }[] = [];
-  constructor(readonly lat: number, readonly jitter = 0) {
+  constructor(readonly lat: number, readonly jitter = 0, readonly mine: Flight = F) {
     this.me = { x: 1000, y: 1000, vx: 0, vy: 0, mx: 0, my: 0, aim: 0, st: "flying", seq: 0, at: 0 };
     this.foe = { x: 1300, y: 1000, vx: 0, vy: 0, mx: 0, my: 0, aim: 0, st: "flying", seq: 0, at: 0 };
   }
@@ -26,7 +27,7 @@ class World {
     const was = { x: this.foe.x, y: this.foe.y };
     for (const b of [this.me, this.foe]) {
       if (b.st === "docked") { if (!b.mx && !b.my) continue; b.st = "flying"; b.vx = F.top * Math.cos(b.aim); b.vy = F.top * Math.sin(b.aim); }
-      else fly(b, b.mx, b.my, F.thrust, F.top, F.friction, TICK);
+      else { const f = b === this.me ? this.mine : F; fly(b, b.mx, b.my, f.thrust, f.top, f.friction, TICK); }
       b.x = norm(b.x + b.vx * TICK); b.y = norm(b.y + b.vy * TICK);
     }
     this.shots = this.shots.filter((s) => {
@@ -43,7 +44,7 @@ class World {
   view(now: number) {
     const r = (v: number) => Math.round(v * 10) / 10, f = this.foe;
     this.down.push({ at: now + this.delay(now * 1.7), v: { t: Math.round(this.t * 100) / 100,
-      me: { st: this.me.st, x: this.me.x, y: this.me.y, vx: this.me.vx, vy: this.me.vy, th: F.thrust, top: F.top, life: 1, seq: this.me.seq, at: this.me.at },
+      me: { st: this.me.st, x: this.me.x, y: this.me.y, vx: this.me.vx, vy: this.me.vy, th: this.mine.thrust, top: this.mine.top, life: 1, seq: this.me.seq, at: this.me.at },
       foe: [r(f.x), r(f.y), Math.round(f.vx), Math.round(f.vy), f.mx || f.my ? Math.round((Math.atan2(f.my, f.mx) * 180) / Math.PI) : null],
       shots: this.shots.map((s) => [s.id, "light", 0, r(s.x), r(s.y), Math.round(s.a * 1000) / 1000, G.speed, 0, s.seq]) } });
   }
@@ -65,7 +66,7 @@ class Page {
       const s = this.clock.at(now);
       this.own.view(v.me, null, v.t, before, s, F.friction);
       this.foe.view(v.foe[0], v.foe[1], v.foe[2], v.foe[3], v.foe[4], 1, v.t, before, s, F);
-      this.shots.view(v.shots, v.t, s, () => G.range, () => false);
+      this.shots.view(v.shots, v.t, s, () => G, () => false);
     }
     const s = this.clock.at(now);
     this.shots.step(s, () => null, () => {});
@@ -122,15 +123,16 @@ describe("your own ship (P3, P5)", () => {
     expect(worst).toBeLessThan((F.top / 60) * 1.8); // about one frame of flight, corrections included
     expect(gap).toBeLessThan(12);
   });
-  for (const [lat, jitter] of [[20, 0], [100, 0], [100, 30]]) it(`steered with the nose, W held and the mouse going round: never jumps at ${2 * lat} ms (jitter ${jitter})`, () => {
-    const w = new World(lat, jitter), p = new Page(w), push = { x: 0, y: 0 };
+  const HULLS: [string, Flight][] = Object.entries(full.classes).flatMap(([id, c]) => [[id, { ...F, thrust: c.thrust, top: c.top }], [`${id} with the best engine`, { ...F, thrust: c.thrust * 1.6, top: c.top * 1.3 }]] as [string, Flight][]);
+  for (const [hull, H] of HULLS) for (const [lat, jitter] of [[20, 0], [100, 0], [100, 30]]) it(`steered with the nose, W held and the mouse going round: a ${hull} never jumps at ${2 * lat} ms (jitter ${jitter})`, () => {
+    const w = new World(lat, jitter, H), p = new Page(w), push = { x: 0, y: 0 };
     let lx = -1, ly = -1, worst = 0, gap = 0;
     play(w, p, 6, (now) => { // the thrust turns with every aim that is sent (each 50 ms), as in nebula.ts
       p.aim = now / 500; thrustFor("ship", { x: 0, y: -1 }, p.aim, push); p.mx = push.x; p.my = push.y; const o = p.own.pos;
       if (lx >= 0 && now > 1000) { worst = Math.max(worst, Math.hypot(diff(lx, o.x), diff(ly, o.y))); gap = Math.max(gap, p.own.gap); }
       if (o.on) { lx = o.x; ly = o.y; }
     });
-    expect(worst).toBeLessThan((F.top / 60) * 1.8); expect(gap).toBeLessThan(12); // the same limits as keys on the screen's axes
+    expect(worst).toBeLessThan((H.top / 60) * 1.8); expect(gap).toBeLessThan(12 * Math.max(1, H.thrust / F.thrust)); // the same limits as keys on the screen's axes
   });
   it("answers a key at once, before any view says so", () => {
     const w = new World(150), p = new Page(w); play(w, p, 1.5);
@@ -188,7 +190,7 @@ describe("your shots (P9)", () => {
     expect(adopted).toBeGreaterThan(50); expect(jump).toBeLessThanOrEqual(4); expect(doubles).toBe(0);
   });
   it("one the server never fired goes away", () => {
-    const s = new Shots(); s.fire(1, "light", 0, 0, 0, 0, 0, 0, 800, 2000, 1); s.view([], 1.7, 1.8, () => 420, () => false); expect(s.list.length).toBe(0);
+    const s = new Shots(); s.fire(1, "light", 0, 0, 0, 0, 0, 0, 800, 2000, 1); s.view([], 1.7, 1.8, () => G, () => false); expect(s.list.length).toBe(0);
   });
   it("the gun fires at its rate, and a click while it reloads still counts", () => {
     const g = new Trigger(); let n = 0; for (let s = 0; s < 2; s += 1 / 60) if (g.fires(s, true, true, 0.125)) n++;
@@ -202,4 +204,58 @@ it("an arm stops a shot at its edge", () => {
   const a = Math.PI / 4, at = (u: number) => [Math.cos(a) * u, Math.sin(a) * u];
   const [x, y] = at(300); expect(meetsArm(x, y, -Math.cos(a) * 80, -Math.sin(a) * 80, a, 160, 217, 26)).toBeGreaterThan(0.6);
   expect(meetsArm(0, 300, 10, 0, a, 160, 217, 26)).toBeNull();
+});
+
+describe("the big hulls' guns", () => {
+  const W = full.weapons, open = () => null, none = () => false;
+  it("a missile speeds up as on the server, and the time to a distance is the way back", () => {
+    const m = W.missile; let v: number = m.speed, d = 0;
+    for (let t = TICK; t < 1.3; t += TICK) { const f = Math.min(m.top, v + m.accel * TICK); d += ((v + f) / 2) * TICK; v = f; expect(Math.abs(flown(m.speed, m.accel, m.top, t) - d)).toBeLessThan(1); } // nebula.py _move_shot
+    for (const px of [10, 300, 600, 900]) expect(flown(m.speed, m.accel, m.top, flight(m.speed, m.accel, m.top, px))).toBeCloseTo(px, 6);
+    expect(flown(400, 700, 1000, -0.05)).toBeCloseTo(-20, 9); expect(flight(800, 0, 0, 400)).toBe(0.5);
+  });
+  it("your missile becomes the server's without a jump, however fast it is by then", () => {
+    const s = new Shots(), m = W.missile; s.fire(1, "missile", 0, 1000, 1000, 1000, 1000, 0, m.speed, m.range, 10, m);
+    s.step(10.4, open, () => {}); const at = s.list[0].px, id = s.list[0], t = 10.35, d = flown(m.speed, m.accel, m.top, t - 10.05);
+    s.view([[7, "missile", 0, 1000 + d, 1000, 0, Math.round(m.speed + m.accel * 0.3), 0, 1]], t, 10.4, () => m, none);
+    expect(s.list).toHaveLength(1); expect(s.list[0]).toBe(id); expect(id.id).toBe(7); expect(Math.abs(id.px - at)).toBeLessThan(2);
+    s.step(10.7, open, () => {}); expect(Math.abs(id.px - 1000 - flown(m.speed, m.accel, m.top, 0.65))).toBeLessThan(4);
+  });
+  it("another gun's shot is never taken for yours", () => {
+    const s = new Shots(); s.fire(1, "siege", 0, 0, 0, 0, 0, 0, 360, 300, 10, W.siege);
+    s.view([[7, "light", 0, 5, 0, 0, 800, 0, 1]], 10.05, 10.1, () => G, none); expect(s.list).toHaveLength(2);
+  });
+  it("a shell bursts once, where you aimed; a slug at its range just ends", () => {
+    const s = new Shots(), at: number[] = []; s.fire(1, "siege", 0, 1000, 1000, 1000, 1000, 0, W.siege.speed, 200, 10, W.siege); s.fire(2, "cannon", 0, 1000, 1000, 1000, 1000, 1, W.cannon.speed, 200, 10, W.cannon);
+    for (let t = 10; t < 11.4; t += 1 / 60) s.step(t, open, () => { throw new Error("met nothing"); }, (o) => at.push(o.px));
+    expect(at).toHaveLength(1); expect(at[0]).toBeCloseTo(1200, 6); expect(s.list).toHaveLength(0);
+  });
+  it("the server's blast ends your shell even when no view ever showed it, and nobody else's", () => {
+    const s = new Shots(), a = s.fire(1, "siege", 0, 0, 0, 0, 0, 0, 360, 500, 10, W.siege), b = s.fire(1, "siege", 1, 0, 0, 0, 0, 0, 360, 500, 10, W.siege);
+    s.burst("shock", 0, 10, 0, 10.1); expect(a.done).toBe(0); s.burst("siege", 0, 10, 0, 10.1); expect(a.done).toBe(10.1); expect(b.done).toBe(0);
+  });
+  it("a railgun's shot goes on through a ship and meets the next in the same frame, each once", () => {
+    const s = new Shots(), hit: number[] = [], foes = [1060, 1020]; let who = -1;
+    s.fire(1, "rail", 0, 1000, 1000, 1000, 1000, 0, W.rail.speed, W.rail.range, 10, W.rail);
+    const meets = (o: any, x: number, y: number, dx: number, dy: number) => { let best: number | null = null; foes.forEach((fx, i) => { if (o.past & (1 << i)) return; const k = meetsCircle(x, y, dx, dy, fx, 1000, 20); if (k !== null && (best === null || k < best)) { best = k; who = i; } }); return best; };
+    for (let t = 10; t < 10.2; t += 0.05) s.step(t, meets, (o) => { hit.push(who); o.past |= 1 << who; return true; });
+    expect(hit).toEqual([1, 0]); expect(s.list[0].done).toBe(0);
+  });
+  it("a charge grows while you hold and leaves when you let go; a railgun only full", () => {
+    const g = new Trigger(); g.press(5); expect(g.release(5, true, true, 1.2, false, 0.8)).toBeNull(); expect(g.charge(5.6, 1.2)).toBeCloseTo(0.5, 5); expect(g.charge(9, 1.2)).toBe(1);
+    expect(g.release(5.6, false, true, 1.2, false, 0.8)).toBeCloseTo(0.5, 5); expect(g.charge(5.7, 1.2)).toBe(0);
+    expect(g.release(5.8, true, true, 1.2, false, 0.8)).toBeNull(); expect(g.charge(6.2, 1.2)).toBe(0); // it reloads first
+    g.release(6.5, true, true, 1.2, false, 0.8); expect(g.charge(7.1, 1.2)).toBeCloseTo(0.5, 5);
+    const r = new Trigger(); r.press(1); r.release(1, true, true, 1, true, 0.5); expect(r.release(1.9, false, true, 1, true, 0.5)).toBeNull(); expect(r.charge(1.9, 1)).toBe(0); // let go too early: lost
+    r.press(3); r.release(3, true, true, 1, true, 0.5); expect(r.release(4.3, false, true, 1, true, 0.5)).toBe(1); // full waits for you
+  });
+  it("a click alone fires the smallest charge, and a dock or a swap loses one", () => {
+    const g = new Trigger(); g.press(5); expect(g.release(5.01, false, true, 1.2, false, 0.8)).toBe(0); expect(g.release(5.9, false, true, 1.2, false, 0.8)).toBeNull();
+    g.release(7, true, true, 1.2, false, 0.8); g.swap(); expect(g.charge(8, 1.2)).toBe(0); g.release(8, true, true, 1.2, false, 0.8); g.release(8.5, true, false, 1.2, false, 0.8); expect(g.charge(8.6, 1.2)).toBe(0);
+  });
+  it("a beam burns while you hold, a mere click a moment, and never out of a dock", () => {
+    const g = new Trigger(); expect(g.burns(1, true, true)).toBe(true); expect(g.burns(1.1, false, true)).toBe(false); g.press(2); expect(g.burns(2.03, false, true)).toBe(true); expect(g.burns(2.1, false, true)).toBe(false);
+    expect(g.burns(3, true, false)).toBe(false); g.sync(4); expect(g.burns(3.9, true, true)).toBe(false); // another gun's reload still runs
+    g.press(5); expect(g.clicked(5.1)).toBe(true); expect(g.clicked(5.1)).toBe(false);
+  });
 });

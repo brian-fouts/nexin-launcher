@@ -9,9 +9,9 @@ import re
 
 import pytest
 
-from arcade.games import nebula_data as D
+from arcade.games import nebula_bots as bots, nebula_data as D
 from arcade.games import nebula_math as M
-from arcade.tests.nebula_kit import OFF, ON
+from arcade.tests.nebula_kit import OFF, ON, game, run
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 DOC = ROOT / "docs" / "arcade" / "nexin-nebula.md"
@@ -74,7 +74,7 @@ def test_the_other_numbers():
     assert D.ARM_GUN["dmg"] * D.ARM_GUN["rate"] == 12 and (D.ARM_GUN["speed"], D.ARM_GUN["r"], D.ARM_GUN["range"]) == (500, 4, 320)
     assert (D.QUIET, D.REGEN, D.ARM_RETURN, D.ARM_RETURN_HP, D.REBUILD_EVERY, D.CAPTURE) == (12, .015, 45, .5, 5, 15)
     assert (D.GOLD_START, D.INCOME, D.HOLD_INCOME, D.ASSIST, D.BREAK_ARM, D.BREAK_ORB) == (150, 4, 3, 50, 25, 100)
-    assert (D.BEHIND_KILLS, D.BEHIND_MAX) == (4, 3)
+    assert (D.BEHIND_KILLS, D.BEHIND_MAX, D.BEHIND_KILLS_HULLS, D.BEHIND_MAX_HULLS) == (4, 3, 2, 5)
     assert (D.RESPAWN, D.IDLE, D.PROTECTION, D.DOCK_R, D.VIEW_AREA) == (5, 60, 2, 250, 800000)
 
 
@@ -91,7 +91,7 @@ def test_charging_guns_fire_at_the_rate_in_the_table():
     base = D.WEAPONS["plasma"]
     assert {k: tap[k] for k in ("dmg", "speed", "range", "r", "blast")} == {k: base[k] for k in ("dmg", "speed", "range", "r", "blast")}
     assert M.reload_of("charged") == pytest.approx(1 / base["rate"])
-    assert M.shot_at("charged", 0.5)["dmg"] == (46 + 170) / 2 and M.shot_at("charged")["r"] == 16
+    assert M.shot_at("charged", 0.5)["dmg"] == (40 + 145) / 2 and M.shot_at("charged")["r"] == 16
 
 
 # ------------------------------------------------------------------------------- 2: the model gives the doc's tables
@@ -246,20 +246,23 @@ def test_a_saver_has_the_dreadnoughts_price_after_seven_to_nine_minutes():
 
 
 # ------------------------------------------------------------------------------- the browser's copy, and the switches
+GARAGE = {"garage": True, "hulls": False}
+
+
 def test_the_browser_has_the_same_numbers():
     if not RULES.parent.is_dir():
         pytest.skip("arcade-frontend not in this checkout (container run)")
-    for path, switches in ((RULES, OFF), (RULES.with_name("nebulaGarageRules.json"), None), (RULES.with_name("nebulaFullRules.json"), ON)):
-        # a match begun on release 1; what is live; with all hulls and guns
+    for path, switches in ((RULES, OFF), (RULES.with_name("nebulaGarageRules.json"), GARAGE), (RULES.with_name("nebulaFullRules.json"), None)):
+        # a match begun on release 1, on release 2; what is live: all ships and guns
         want = json.loads(json.dumps(D.front(switches)))
         if os.environ.get("NEBULA_WRITE_FIXTURES"):
             path.write_text(json.dumps(want, indent=1) + "\n")
         assert json.loads(path.read_text()) == want
 
 
-def test_this_release_is_the_garage_without_the_other_hulls():
-    assert D.SWITCHES == {"garage": True, "hulls": False}
-    assert list(D.front()["classes"]) == ["scout"] and set(D.front()["weapons"]) == {"light", "needle"}
+def test_this_release_has_all_six_ships_and_their_guns():
+    assert D.SWITCHES == {"garage": True, "hulls": True}
+    assert list(D.front()["classes"]) == C and D.front() == D.front(ON)
 
 
 def test_a_release_names_only_what_it_contains():
@@ -272,3 +275,33 @@ def test_a_release_names_only_what_it_contains():
     assert list(on["classes"]) == C and list(on["weapons"]) == list(D.WEAPONS)
     assert list(D.front({"garage": False, "hulls": True})["classes"]) == ["scout"]  # hulls need the garage
     assert math.isclose(on["dock"]["at"]["2"][0][0], 1500)
+
+
+def test_a_list_of_hulls_turns_on_just_those():
+    some = D.front({"garage": True, "hulls": ("dreadnought",)})
+    assert list(some["classes"]) == ["scout", "dreadnought"] and list(some["weapons"]) == ["light", "needle", "siege", "shock"]
+    assert list(D.front({"garage": True, "hulls": ()})["classes"]) == ["scout"]
+    assert D.front({"garage": True, "hulls": tuple(C[1:])}) == D.front(ON)
+    g = game(on={"garage": True, "hulls": ("dreadnought",)}, begin=False)
+    g.add_player("p1", "x")
+    g.begin()
+    s = g.ship_of("p1")
+    s.gold = 1e6
+    for item in [c for c in C if c != "dreadnought"] + ["laser", "remote", "charged"]:
+        assert not g.buy(s, item) and not g.pay(s, item), item
+    assert g.buy(s, "dreadnought") and g.buy(s, "shock")
+    # the page counts the classes it was told of
+    assert next(r for r in g.view("p1")["ships"] if r[0] == s.i)[9] == list(g.static()["classes"]).index("dreadnought") == 1
+
+
+def test_bots_only_fly_the_hulls_that_are_on():
+    g = game(on={"garage": True, "hulls": ("dreadnought",)}, idle_bots=False)
+    for _ in range(40):
+        for s in g.ships:
+            s.gold = 2500.0
+            if s.state == "docked":
+                bots.shop(g, s)
+        run(g, 1)
+    assert {c for s in g.ships for c in s.owned} == {"scout", "dreadnought"}
+    for t in (0, 1):
+        assert sum("dreadnought" in s.owned for s in g.ships if s.team == t) >= 1
