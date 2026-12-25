@@ -40,6 +40,7 @@ Skimmer Skirmish is already a top-down space ship team game, so this one must pl
 | Ship | everyone has the same kit, no shop | you build your ship from parts |
 | Money | none | credits, earned all match |
 | Space | walled arenas | open space, stations are the landmarks |
+| Flight | stops when you let go | keeps its momentum |
 | Skill | dodging and bank shots | what to buy, where to fight, dodging |
 
 Test for every new rule: if it would fit Skimmer just as well, it probably isn't what makes this game worth making.
@@ -57,8 +58,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 
 1. ~~Stations~~ answered 2026-12-25 (see Rules: stations).
 2. ~~Winning and match length~~ answered 2026-12-25 (see Rules: winning).
-3. **Flight:** drift with momentum, or stop when you let go (as in Skimmer)?
-   *Proposal:* light drift, so engine upgrades can be felt.
+3. ~~Flight~~ answered 2026-12-25 (see Rules: flight).
 4. **Upgrades:** start fresh each match, or keep your ship between matches?
    *Proposal:* fresh each match, so a new player and a regular start even.
 5. **Credits and dying:** *Proposal:* everybody earns a steady base income plus bonuses. Dying costs time, never parts
@@ -85,6 +85,20 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 - 2026-12-25, Q2/10 winning and match length:
   > "the original game had no end - you accumulate gold over multiple play sessions. for our version, i think we want
   > it to cap out at like 30 minutes or first team to a certain number of kills (100?)"
+- 2026-12-25, Q3/10 flight:
+  > "its space. you keep most of your momentum. there might be a slight amount of friction, but generally you keep
+  > going until you thrust another way"
+
+## Rules: flight
+
+From the owner's Q3 answer:
+- Ships keep most of their momentum: you keep going until you thrust another way. At most a slight friction.
+
+Filled in by us, until the owner says otherwise:
+- *default* WASD thrusts up, left, down and right on the screen; the mouse aims. You can fly one way and shoot another.
+- *default* Every ship has a top speed. Engines raise it and the thrust; heavier hulls take longer to turn around.
+- *default* "Sitting on" a station means being anywhere over it, not standing still. Slowing down to stay on it is part
+  of the skill.
 
 ## Rules: winning
 
