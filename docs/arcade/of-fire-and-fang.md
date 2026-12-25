@@ -6049,14 +6049,24 @@ Each ships alone; where a design needs a later one, it ships without that part a
      - **Tests:** every cell of table 1b, the deep kill's limits, the building lunge's melee, two bots on one person, the
        leak case (VB-R6), a visit reaching the human player, and table 7. Table 7 comes out within one night of the
        brief's in every cell (no settlers bought: equal); the brief doesn't say how it rounds half an aim or a part settler.
-     - **Measured** (seeds 1-3 x 5 set-ups x bot and idle human seats, nights 1-3, Fast): 6v6 Easy night 1 killed 1, 0,
-       0, 1, 0, 0 people (aim 1; it was 0-6). Contact on 201 of 216 bot-nights; 5
-       skipped for blood, 10 already dead, none unexplained. Two late, at 124 and 133 s, both under their entry blood at
-       second 40 (limit 155): one struck on its first way in, one gave its first way in up (the walk took too long). Bots killed on
-       nights 1/2/3: 2, 6 and 2 of 72 each (limit 1/6 = 12), so the 0.35 reserve stays.
+     - **Fix round 1 (local verifier).** A bot steered at, and struck at, a prey a wall or rock hid from it. Now, out of its
+       view, it goes to where it last saw it (range, threat and blood sums use that spot too) and leaves if it isn't
+       there. The pick-offs in the dark had the same fault and the same fix.
+     - A claim is not a kill: the coven's other bots ended their night while one bot only held the last claim, so when
+       that way in failed nobody was left to try. They now prowl on until the aim is really met.
+     - **Measured after the fix** (seeds 1-3 x 5 set-ups x bot and idle human seats, nights 1-3, Fast): contact on 197 of 216
+       bot-nights; 8 skipped for blood, 11 already dead, none unexplained. Three late, at 124, 129 and 133 s, all under
+       their entry blood at second 40 (limit 155). Bots killed on nights 1/2/3: 2, 7 and 1 of 72 each (limit 12), so the
+       0.35 reserve stays.
+     - **6v6 Easy night 1 kills nobody in most matches (open: game-designer).** 0 in all 12 (seeds 1-3 and 11-13, both
+       seats), by these numbers: bots have ~0.88 blood, and the village 4-5 bows in reach. Takes: 6-7 workers stand within 8 m (18-21
+       dps) against a cap of ~15 (item 3, Easy share 0.5), and 5 bows ask 0.94 blood (item 4). Deep kills: 4 bows x 2
+       volleys cost 51 of the ~47 HP the reserve leaves (item 5). In the same 12 matches a share of 0.7 gives one kill in
+       6, and half the arrow cost one in 7; both together 7, and a reserve of 0.2 none.
      - **Cost of a look** (6v6, everybody known, same Mac, best of 20): the last resort 0.88 -> 0.63 ms, a
        search that finds nobody 0.66 -> 0.53, a pick 0.62 as before, the deep kill 0.51 at most (limit 1.0). A tick at full load
-       costs the same as on main.
+       costs the same as on main. The seeded 6v6 night 1 test takes longer (3.0 s against 1.8) only because it runs until every
+       bot has made contact: that is now a blow, at 68 s instead of a sighting at 39 s. A tick costs ~2.3 ms in both.
 7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
    **Done means:** real contact every night unless the bot was at risk of death (the log says which), and the
    human players notice it the same night; it retreats around
