@@ -8,7 +8,7 @@ import { KIT_KIND, lookOf, placeOf } from "./fangBuildings";
 import { HintSlot, HINT_TIERS } from "./fangHintSlot";
 import { ACT_KEYS, CLIP_FALLBACK, KIND, STATE, clipFor, phaseLine } from "./fangLogic";
 import {
-  Channel, OnceTips, REPAIR_BLOWS, SABOTAGE_S, TIP, TIP_SEEN_MS, WORK_CONTACT, WORK_DRAW_MAX, WORK_FACE, WORK_REACH, barDuskLine, blowIn, blowStep, hurtAt, isHurt, mendingLine, placeName, repairTile, sabotageTarget,
+  Channel, OnceTips, REPAIR_BLOWS, SABOTAGE_S, TIP, TIP_SEEN_MS, WORK_CONTACT, WORK_DRAW_MAX, WORK_FACE, WORK_REACH, barDuskLine, blowIn, blowStep, LOW_REACH, mendClip, hurtAt, isHurt, mendingLine, placeName, repairTile, sabotageTarget,
   sabotageTile, workBuilding, workStand,
 } from "./fangRepair";
 import { CMD_KEYS, FangSelection, orderLine } from "./fangSelect";
@@ -179,20 +179,30 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
     expect(blowStep(w, "repair", 0.51)).toBe(true);
   });
 
+  it("a torn-down brazier is hammered low, with the build clip and its own blows; every other building with repair", () => {
+    expect(mendClip(row("brazier", 0, 0, { sab: true }))).toBe("build");
+    for (const b of [row("brazier", 0, 0, { hp: 40 }), row("gate", 0, 0, { sab: true }), row("wall", 0, 0, { hp: 40 }), null]) expect(mendClip(b)).toBe("repair");
+    const w = { clipT: 0 }, hits: number[] = [];
+    for (let i = 0; i <= 366; i++) if (blowStep(w, "build", (i / 100) % (55 / 30))) hits.push(i / 100);
+    expect(hits).toEqual([0.47, 1.37, 2.31, 3.21]);
+    expect(blowStep(w, "repair", 0.02)).toBe(false); // set up again: the ordinary hammering starts at its own first blow
+    expect(blowStep(w, "repair", 0.51)).toBe(true);
+  });
+
   /** The building as drawn, in map-aligned scene axes (x east, z south), its centre at the origin. */
   const drawn = (b: BuildingRow, tearing: boolean) => {
     const lk = lookOf(b), m = buildingModel(KIT_KIND[b.kind], lk.tier as FangTier, lk.state, lk.sabotaged), g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     for (const p of Object.values(m.parts)) g.add(new THREE.Mesh(p, mat));
     if (tearing) for (const mv of m.moving) for (const p of Object.values(mv.parts)) { // shut: the vampire is at the closed leaves
       const o = new THREE.Mesh(p, mat); o.position.set(...mv.pivot); g.add(o);
-      if (lk.sabotaged) { o.matrixAutoUpdate = false; sabotagePose(mv.name, lk.tier as FangTier, b.f ?? 0, Infinity, o.matrix); }
+      if (lk.sabotaged) { o.matrixAutoUpdate = false; sabotagePose(mv.name, lk.tier as FangTier, b.f ?? 0, Infinity, o.matrix, m.wreck); }
     }
     g.rotation.y = placeOf(b).yaw;
     g.updateMatrixWorld(true);
     return g;
   };
   const kinds: [Kind, Partial<BuildingRow>][] = [["wall", { hp: 30 }], ["wall", { hp: 30, stone: true }], ["gate", { hp: 30 }], ["tower", { hp: 30 }], ["tower", { hp: 30, stone: true }], ["storehouse", { hp: 30 }], ["bell", { hp: 30 }], ["torch", { hp: 30 }], ["wall", { hp: 60 }], ["wall", { hp: 60, stone: true }], ["gate", { sab: true }], ["gate", { sab: true, stone: true }], ["gate", { hp: 60 }],
-    ["tower", { hp: 60 }], ["tower", { hp: 60, stone: true }], ["storehouse", { hp: 60 }], ["torch", { hp: 60 }], ["bell", { hp: 60 }]];
+    ["tower", { hp: 60 }], ["tower", { hp: 60, stone: true }], ["storehouse", { hp: 60 }], ["torch", { hp: 60 }], ["bell", { hp: 60 }], ...[100, 60, 30].map((hp): [Kind, Partial<BuildingRow>] => ["brazier", { sab: true, hp }])];
   /** Distance from the point struck to the nearest solid along the blow, over the mallet's 12 cm face. */
   const gap = (g: THREE.Group, b: BuildingRow, o: { x: number; y: number; a: number }, reach: { ahead: number; side: number; up: number }) => {
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, r = (o.a * Math.PI) / 180, hx = Math.cos(r), hy = Math.sin(r);
@@ -217,7 +227,7 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
         expect(how).toBe(WORK_CONTACT);
         contact++; here++;
         expect(Math.hypot(out.x - px, out.y - py)).toBeLessThanOrEqual(WORK_DRAW_MAX);
-        const miss = gap(g, b, out, WORK_REACH[model]);
+        const miss = gap(g, b, out, (mendClip(b) === "build" ? LOW_REACH : WORK_REACH)[model]);
         if (miss > 0.2) bad.push(`${kind}${b.stone ? " stone" : ""} hp ${b.hp} f${f} from ${x - 300},${y - 200}: ${miss.toFixed(2)}`);
       }
       expect(here, `${kind} f${f}`).toBeGreaterThan(0);
@@ -246,6 +256,7 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
     const s = src("./fangScene.ts");
     expect(s).toContain("if (u.state === STATE.repairing && a.work) this.blows(a, u.uid);");
     expect(s).toContain('now - w.torn < 1500 && a.clips.has("tear-end") ? 0 : 1');
-    expect(s).toContain('clip === "repair" && this.nightWork ? REPAIR_NIGHT : 1');
+    expect(s).toContain('(clip === "repair" || clip === "build") && this.nightWork ? REPAIR_NIGHT : 1');
+    expect(s).toContain("u.state === STATE.repairing && a.work ? mendClip(a.work.b) : clipFor(u.kind, u.state)");
   });
 });

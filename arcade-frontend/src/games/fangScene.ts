@@ -35,7 +35,7 @@ import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScen
 import { groundLayers } from "../art/fangGroundLayers";
 import { FangBuildingKit, berryMaterials, buildingPools } from "../art/fangBuildings";
 import { buildingRows, type BuildingRow } from "./fangVillage";
-import { REPAIR_NIGHT, WORK_AT, WORK_NONE, blowStep, workBuilding, workStand } from "./fangRepair";
+import { REPAIR_NIGHT, WORK_AT, WORK_NONE, blowStep, mendClip, workBuilding, workStand } from "./fangRepair";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
 import { BITE_GROUND, BODY, biteGround, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
@@ -201,7 +201,7 @@ interface Actor {
   ox: number; oy: number;
   /** RP: the building it mends or tears at (chosen again when its heading or the rows change), when it last worked and
    *  when its building gave way (ms), and the repair clip's time last frame (the blows) */
-  work?: { b: BuildingRow | null; a: number; v: number; at: number; torn: number; clipT: number };
+  work?: { b: BuildingRow | null; a: number; v: number; at: number; torn: number; clipT: number; low?: boolean };
   /** the clip actually playing (a fallback when the model lacks the asked one); the drawn position last frame and the
    *  smoothed drawn speed (m/s), which sets a moving clip's rate (strideRate) */
   have: string; px: number; py: number; spd: number;
@@ -1143,7 +1143,7 @@ export class FangScene {
       a.root.position.set(sx, ground(ux, uy), sz);
       const tf = viewer.timeFactor ?? 1;
       const spd = trackSpeed(a, ux, uy, dt);
-      let want = step ? "run" : clipFor(u.kind, u.state);
+      let want = step ? "run" : u.state === STATE.repairing && a.work ? mendClip(a.work.b) : clipFor(u.kind, u.state);
       if ((u.kind === KIND.stag || u.kind === KIND.hind) && want === "walk") want = a.gait = deerGait(a.gait, spd / tf); // AS4: deer gait by speed
       if (u.kind === KIND.soldier) { // F2b: a sword soldier in a fight holds guard_sword between slashes
         if (u.state === STATE.attacking) a.atk = now;
@@ -1160,7 +1160,7 @@ export class FangScene {
       const lie = u.kind === KIND.vampire && (u.state === STATE.sleeping || clip === "get-up" || clip === "lie-down") ? sleepFacing(u.x, u.y, this.nests) : null;
       a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : step ? stepA : work ? WORK_OUT.a : u.a)) + (a.lie?.dyaw ?? 0); // asleep at its nest: head to the back of the mouth (art 6.5)
       if (dr && clip === dr.clip) this.play(a, clip, dr.rate * fsmRate, -1, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1);
-      else this.play(a, clip, clipRate(a.model, clip) / clipTf(clip, tf) * fsmRate * (clip === "repair" && this.nightWork ? REPAIR_NIGHT : 1), spd, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1); // stride follows the drawn speed
+      else this.play(a, clip, clipRate(a.model, clip) / clipTf(clip, tf) * fsmRate * (u.state === STATE.repairing && (clip === "repair" || clip === "build") && this.nightWork ? REPAIR_NIGHT : 1), spd, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1); // stride follows the drawn speed
       if (u.uid === this.logUid) this.logFrame(a, now);
       if (u.uid === viewer.uid && !a.own) { applyOwnFloor(a.root, this.ownU, a.mats); a.own = true; } // art 17 B: your unit only
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);

@@ -77,7 +77,7 @@ export type Parts = Partial<Record<PartKey, THREE.BufferGeometry>>
 export type MovingName = 'leafL' | 'leafR' | 'bar' | 'bell' | 'clapper' | 'barL' | 'barR' | 'bowl' | 'coals'
 /** A part that turns about `axis` through `pivot` (gate leaves on their hinges, the swing bar, bell and clapper). */
 export type Moving = { name: MovingName; pivot: [number, number, number]; axis: 'x' | 'y' | 'z'; parts: Parts; parent?: MovingName }
-export type FangModel = { parts: Parts; moving: Moving[]; tris: number }
+export type FangModel = { parts: Parts; moving: Moving[]; tris: number; /** a torn-down wreck (sabotagePose) */ wreck?: boolean }
 
 // ----------------------------------------------------------------------------------------------------- geometry kit
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -655,6 +655,12 @@ function bittenBowl(): THREE.BufferGeometry {
   return g
 }
 
+/** A wrecked brazier's two stones out of the stand: 0.5 m long, on a diagonal, so each lies beside the stand whichever way
+ *  it faces. Torn down it keeps them, same place, size and turn (repairs brief 13.2). */
+function bigStones(b: Builder) {
+  for (const [k, a] of [[0, Math.PI / 4], [1, Math.PI * 5 / 4]]) b.add('stone', rockGeometry(120 + k, 1, 0.2).scale(0.27, 0.2, 0.2).rotateY(-a).translate(Math.cos(a) * 0.8, 0.15, Math.sin(a) * 0.8), FRESH_STONE)
+}
+
 /** Brazier: an iron bowl at 1.1 m, 0.8 m wide, on a dry-stone stand, coals and a flame. Battered: two bites out of the
  *  rim, the bowl tilted 15 degrees, the stand chipped pale on all four sides; wrecked: tilted 28, two big stones out of
  *  the stand on the ground, one on each side. `sabotaged` (torn down): the stand still
@@ -672,7 +678,8 @@ function brazier(b: Builder, state: FangState, sabotaged = false): Moving[] {
     stand.computeVertexNormals()
     b.add('stone', stand)
     b.parts.stone[0].setAttribute('color', new THREE.BufferAttribute(c, 3))
-    for (const [k, a] of [[0, 1.97], [1, 5.1]]) b.add('stone', rockGeometry(120 + k, 1, 0.2).scale(0.17, 0.14, 0.13).rotateY(a).translate(Math.cos(a) * 0.62, 0.1, Math.sin(a) * 0.62), k ? PLAIN : FRESH_STONE)
+    if (wrecked) bigStones(b) // a wreck's own two stay where they lay
+    else for (const [k, a] of [[0, 1.97], [1, 5.1]]) b.add('stone', rockGeometry(120 + k, 1, 0.2).scale(0.17, 0.14, 0.13).rotateY(a).translate(Math.cos(a) * 0.62, 0.1, Math.sin(a) * 0.62), k ? PLAIN : FRESH_STONE)
   } else if (hurt) { // a pale patch 0.31 x 0.43 m on each of the four sides, hard-edged; wrecked: two of them knocked in
     const p = stand.attributes.position as THREE.BufferAttribute
     if (wrecked) {
@@ -687,8 +694,7 @@ function brazier(b: Builder, state: FangState, sabotaged = false): Moving[] {
     }
     stand.dispose(); b.add('stone', g)
     b.parts.stone[0].setAttribute('color', new THREE.BufferAttribute(c, 3))
-    // the two stones: 0.5 m long, on a diagonal, so each lies beside the stand whichever way it faces
-    if (wrecked) for (const [k, a] of [[0, Math.PI / 4], [1, Math.PI * 5 / 4]]) b.add('stone', rockGeometry(120 + k, 1, 0.2).scale(0.27, 0.2, 0.2).rotateY(-a).translate(Math.cos(a) * 0.8, 0.15, Math.sin(a) * 0.8), FRESH_STONE)
+    if (wrecked) bigStones(b)
   } else b.add('stone', stand)
   for (let k = 0; k < 6; k++) { // a ring of rough stones round the stand's foot (dry stone)
     const a = k / 6 * Math.PI * 2
@@ -788,7 +794,7 @@ export function buildingModel(kind: FangBuild, tier: FangTier = 'wood', state: F
   else if (kind === 'bell') moving = bellFrame(b, state)
   const parts = b.geo()
   const tris = partsTris(parts) + moving.reduce((n, m) => n + partsTris(m.parts), 0)
-  return { parts, moving, tris }
+  return { parts, moving, tris, wreck: kind === 'brazier' && sabotaged && state === 'damaged' }
 }
 
 // ------------------------------------------------------------------------------------------------------- animation
@@ -833,12 +839,14 @@ function bowlDrop(a: number): number {
   return lo
 }
 /** The scene direction the torn-down bowl lies in: toward the game camera (south, +z), to one side by the building's
- *  facing, so the stand never hides it. Radians from +z toward +x, in the model's own frame. */
-export const bowlSide = (facing: number) => (facing % 2 ? -1 : 1) * 40 * D2R - facing * Math.PI / 2
-const COALS_FAR = 0.77, BOWL_FAR = 0.6, BOWL_LEAN = 74 * D2R, BOWL_ROLL = 50 * D2R
+ *  facing, so the stand never hides it. Radians from +z toward +x, in the model's own frame. `wreck`: to the other side,
+ *  where no big stone of the wreck lies (they are on the model's +x+z and -x-z diagonal: bigStones). */
+export const bowlSide = (facing: number, wreck = false) => (facing % 2 !== 0 === wreck ? 1 : -1) * (wreck ? BOWL_SIDE_WRECK : 40) * D2R - facing * Math.PI / 2
+const COALS_FAR = 0.77, BOWL_FAR = 0.6, BOWL_LEAN = 74 * D2R, BOWL_ROLL = 50 * D2R, BOWL_SIDE_WRECK = 40, BOWL_ROLL_WRECK = 40 * D2R
 /** A sabotaged building's moving part `t` seconds after it happened (Infinity: the resting look) as a matrix in the
- *  building's frame, written into `out` (no allocation while something falls). `facing`: the row's f 0..3. */
-export function sabotagePose(name: MovingName, tier: FangTier, facing: number, t: number, out: THREE.Matrix4): THREE.Matrix4 {
+ *  building's frame, written into `out` (no allocation while something falls). `facing`: the row's f 0..3; `wreck`: a
+ *  wrecked brazier, whose bowl falls clear of its two big stones. */
+export function sabotagePose(name: MovingName, tier: FangTier, facing: number, t: number, out: THREE.Matrix4, wreck = false): THREE.Matrix4 {
   const { inner, barLen } = GATE_DIMS[tier], k = inner / GATE_DIMS.wood.inner
   if (name === 'leafL') return leafMatrix(-1, inner, flungOpen(t, BROKEN_GATE.left), 0, out)
   if (name === 'leafR') return leafMatrix(1, inner, flungOpen(t, BROKEN_GATE.right), ease((t - 0.05) / 0.35), out)
@@ -857,8 +865,8 @@ export function sabotagePose(name: MovingName, tier: FangTier, facing: number, t
   }
   // the bowl: tips over the stand's edge (0-0.3 s), drops to the ground (0.45), rolls a quarter turn round the stand on
   // its rim and settles leaning on a loose stone (0.8); its coals slide out as it lands
-  const end = bowlSide(facing), dir = facing % 2 ? 1 : -1
-  const u = Math.max(0, Math.min(1, t / 0.45)), roll = ease((t - 0.42) / 0.38), a0 = end + dir * BOWL_ROLL
+  const end = bowlSide(facing, wreck), dir = facing % 2 !== 0 === wreck ? -1 : 1
+  const u = Math.max(0, Math.min(1, t / 0.45)), roll = ease((t - 0.42) / 0.38), a0 = end + dir * (wreck ? BOWL_ROLL_WRECK : BOWL_ROLL)
   const lean = t < 0.45 ? 1.75 * u * u * (1.4 - 0.4 * u) : mix(1.75, BOWL_LEAN, ease((t - 0.45) / 0.3)), ang = mix(a0, end, roll)
   const far = BOWL_FAR * Math.min(1, 0.25 * u + 0.75 * u * u), ground = -bowlDrop(lean)
   const hop = t > 0.45 && t < 0.6 ? 0.035 * Math.sin(Math.PI * (t - 0.45) / 0.15) : 0
@@ -949,8 +957,9 @@ export class FangBuildingObject {
   /** Its flame's mesh, when it burns. */
   readonly flame: THREE.Mesh | null
   private m4 = new THREE.Matrix4()
+  private wreck?: boolean
   constructor(readonly kind: FangBuild, model: FangModel, mats: BuildingMaterials, casts: boolean, readonly tier: FangTier = 'wood', readonly sabotaged = false) {
-    this.lit = !!model.parts.flame
+    this.lit = !!model.parts.flame; this.wreck = model.wreck
     const meshes = (parts: Parts, into: THREE.Object3D) => {
       for (const [k, g] of Object.entries(parts)) {
         const m = new THREE.Mesh(g, mats[k as PartKey])
@@ -980,7 +989,7 @@ export class FangBuildingObject {
   setSabotage(t = Infinity, facing = 0) {
     if (!this.sabotaged) return
     for (const [name, p] of this.pivots) {
-      sabotagePose(name, this.tier, facing, t, this.m4)
+      sabotagePose(name, this.tier, facing, t, this.m4, this.wreck)
       this.m4.decompose(p.position, p.quaternion, p.scale)
     }
   }
@@ -1127,7 +1136,7 @@ export function modelBounds(m: FangModel, sab?: { tier: FangTier; facing: number
   const at = new Map<MovingName, THREE.Vector3>()
   for (const mv of m.moving) {
     if (sab) { // a sabotaged building at rest
-      const M = sabotagePose(mv.name, sab.tier, sab.facing, Infinity, new THREE.Matrix4())
+      const M = sabotagePose(mv.name, sab.tier, sab.facing, Infinity, new THREE.Matrix4(), m.wreck)
       for (const g of Object.values(mv.parts)) { const c = g.clone().applyMatrix4(M); c.computeBoundingBox(); box.union(c.boundingBox!); c.dispose() }
       continue
     }

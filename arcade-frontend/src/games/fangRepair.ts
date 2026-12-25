@@ -123,20 +123,29 @@ export const WORK_REACH: Record<string, { ahead: number; side: number; up: numbe
   "fang-worker": { ahead: 0.65, side: 0.13, up: 1.18 }, "fang-worker-girl": { ahead: 0.66, side: 0.12, up: 1.12 },
   "fang-vampire": { ahead: 0.73, side: 0, up: 1.24 }, "fang-vampire-s3": { ahead: 0.73, side: 0, up: 1.24 },
 };
-/** The repair clip's blows (s, clip time) and its night rate (fang_repair MEND_NIGHT: the work goes half as fast). */
-export const REPAIR_BLOWS = [0.5, 1.2333] as const, REPAIR_NIGHT = 0.5;
+/** A torn-down brazier is only its stand, 0.86 m high: the repair blow (1.15 m) would pass over it. It is mended with the
+ *  `build` clip, whose mallet comes down lower; its contact points. */
+export const LOW_REACH: typeof WORK_REACH = { "fang-worker": { ahead: 0.6, side: 0.13, up: 0.7 }, "fang-worker-girl": { ahead: 0.64, side: 0.14, up: 0.46 } };
+const isLow = (b: BuildingRow | null | undefined) => b?.kind === "brazier" && !!b.sab;
+/** The clip a body mends `b` with. */
+export const mendClip = (b: BuildingRow | null | undefined) => (isLow(b) ? "build" : "repair");
+/** The mending clips' blows (s, clip time) and their night rate (fang_repair MEND_NIGHT: the work goes half as fast). */
+export const REPAIR_BLOWS = [0.5, 1.2333] as const, LOW_BLOWS = [0.4667, 1.3667] as const, REPAIR_NIGHT = 0.5;
 /** Whether the clip's time passed a blow between two frames (`was` > `t`: it looped). */
-export function blowIn(was: number, t: number): boolean {
-  for (let i = 0; i < REPAIR_BLOWS.length; i++) {
-    const b = REPAIR_BLOWS[i];
+export function blowIn(was: number, t: number, at: readonly number[] = REPAIR_BLOWS): boolean {
+  for (let i = 0; i < at.length; i++) {
+    const b = at[i];
     if (t >= was ? was < b && b <= t : was < b || b <= t) return true;
   }
   return false;
 }
 /** One frame of a body's hammering: `have` the clip playing, `t` its time. The blows are timed from the start of the
- *  `repair` loop alone, never from when the unit's state changed: any way in (a walk-up, a lead-in clip) is silent. */
-export function blowStep(w: { clipT: number }, have: string, t: number): boolean {
-  const now = have === "repair" ? t : 0, hit = have === "repair" && blowIn(w.clipT, now);
+ *  hammering loop alone (`repair`, or `build` at a torn-down brazier), never from when the unit's state changed: any way
+ *  in (a walk-up, a lead-in clip) is silent. */
+export function blowStep(w: { clipT: number; low?: boolean }, have: string, t: number): boolean {
+  const low = have === "build", at = low || have === "repair";
+  if (low !== !!w.low) { w.low = low; w.clipT = 0; } // from one hammering to the other
+  const now = at ? t : 0, hit = at && blowIn(w.clipT, now, low ? LOW_BLOWS : REPAIR_BLOWS);
   w.clipT = now;
   return hit;
 }
@@ -154,7 +163,7 @@ const SOLID = {
   gate: [S(-1.85, 0, 0.12, 0.2), S(1.85, 0, 0.12, 0.2)], gateStone: [S(-1.65, 0, 0.3, 0.3), S(1.65, 0, 0.3, 0.3)],
   gateShut: [S(0, 0, 1.3, 0.04)], gateShutStone: [S(0, 0, 0.95, 0.04)],
   tower: [S(-1.32, -1.32, 0.12, 0.17), S(1.32, -1.32, 0.12, 0.17), S(1.32, 1.32, 0.12, 0.17), S(-1.32, 1.32, 0.12, 0.17)], towerStone: [S(0, 0, 1.45, 1.5)],
-  torch: [S(0, 0, 0.06, 0.06)], brazier: [S(0, 0, 0.24, 0.24)],
+  torch: [S(0, 0, 0.06, 0.06)], brazier: [S(0, 0, 0.24, 0.24)], brazierDown: [S(0, 0, 0.22, 0.22)],
   bell: [S(-0.72, 0, 0.1, 0.1), S(0.72, 0, 0.1, 0.1)], storehouse: [S(-0.5, 0, 2.6, 1.8)],
 } as const;
 function solidsOf(b: BuildingRow, tearing: boolean): readonly (readonly number[])[] {
@@ -162,6 +171,7 @@ function solidsOf(b: BuildingRow, tearing: boolean): readonly (readonly number[]
     case "wall": return b.stone ? SOLID.wallStone : b.hp < 50 ? SOLID.wallWrecked : SOLID.wall;
     case "gate": return tearing ? (b.stone ? SOLID.gateShutStone : SOLID.gateShut) : b.stone ? SOLID.gateStone : SOLID.gate; // it stands open for a villager: the posts
     case "tower": return b.stone ? SOLID.towerStone : SOLID.tower;
+    case "brazier": return b.sab ? SOLID.brazierDown : SOLID.brazier;
     default: return SOLID[b.kind];
   }
 }
@@ -170,7 +180,7 @@ export const WORK_NONE = 0, WORK_FACE = 1, WORK_CONTACT = 2;
 /** Where a body of `model` at server spot (x, y) is drawn so that its blow (or grip) meets building `b`: into `out`,
  *  `a` degrees (ccw from east). No allocation. */
 export function workStand(x: number, y: number, model: string, b: BuildingRow, tearing: boolean, out: { x: number; y: number; a: number }): number {
-  const reach = WORK_REACH[model];
+  const reach = (!tearing && isLow(b) ? LOW_REACH : WORK_REACH)[model];
   if (!reach) return WORK_NONE;
   // into the model's frame: yaw f x 90 deg (map x = east, y = north; the model's +z faces south at f 0)
   const f = facingOf(b), c = f === 0 ? 1 : f === 2 ? -1 : 0, s = f === 1 ? 1 : f === 3 ? -1 : 0;

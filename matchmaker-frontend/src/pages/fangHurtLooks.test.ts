@@ -2,7 +2,7 @@
 // game camera sees them (17 up, 15 back), on a 2.5 cm grid, in each of the four facings.
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { BOX_SLACK, BUILD_BUDGET, FANG_BOXES, FLAME_AT, buildingModel, modelBounds, type FangBuild, type FangState, type PartKey } from './fangBuildings'
+import { BOX_SLACK, BUILD_BUDGET, FANG_BOXES, FLAME_AT, buildingModel, modelBounds, sabotagePose, type FangBuild, type FangState, type PartKey } from './fangBuildings'
 
 type Tri = { p: THREE.Vector3[]; pale: boolean; part: string }
 /** every triangle but the fire's, with whether it is freshly broken (tinted pale) */
@@ -127,4 +127,40 @@ describe('hurt looks told apart end-on (repairs brief 12)', () => {
     const b = modelBounds(buildingModel('wall', 'wood', 'damaged')), box = FANG_BOXES.wall!
     expect(Math.max(-b.min.z, b.max.z)).toBeLessThanOrEqual(box.d / 2 + BOX_SLACK + 1e-3)
   })
+})
+
+describe('a wrecked brazier torn down (repairs brief 13.2)', () => {
+  const V = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number) => new THREE.Vector3().fromBufferAttribute(a, i)
+  const soup = (g: THREE.BufferGeometry) => { const q = g.index ? g.toNonIndexed() : g, a = q.getAttribute('position'); return Array.from({ length: a.count }, (_, i) => V(a, i)) }
+  /** the triangles of the stones lying on the ground clear of the stand's foot */
+  const loose = (sab: boolean, st: FangState) => { const p = soup(buildingModel('brazier', 'wood', st, sab).parts.stone!), out: THREE.Vector3[] = []; for (let k = 0; k < p.length; k += 3) if (p.slice(k, k + 3).every((v) => Math.hypot(v.x, v.z) > 0.53)) out.push(...p.slice(k, k + 3)); return out }
+  it('keeps its own two big stones where they lay, triangle for triangle; whole and battered keep the small ones', () => {
+    const was = loose(false, 'damaged'), now = loose(true, 'damaged')
+    expect(now.length).toBeGreaterThan(100); expect(now.length).toBe(was.length)
+    now.forEach((v, i) => expect(v.distanceTo(was[i])).toBeLessThan(1e-6))
+    for (const st of ['built', 'battered'] as const) { const s = new THREE.Box3().setFromPoints(loose(true, st).filter((v) => v.z > 0)).getSize(new THREE.Vector3()); expect(Math.max(s.x, s.z)).toBeLessThan(0.4) }
+    for (const st of LOOKS) expect(buildingModel('brazier', 'wood', st, true).tris).toBeLessThanOrEqual(1348)
+  })
+  it('the bowl and its coals clear both stones all the way down, and rest 0.5-0.8 m out on the camera side, inside the square', () => {
+    const m = buildingModel('brazier', 'wood', 'damaged', true), M = new THREE.Matrix4(), T = new THREE.Triangle(), Q = new THREE.Vector3()
+    const stones = loose(true, 'damaged')
+    for (const f of [0, 1, 2, 3]) {
+      let gap = Infinity
+      for (const mv of m.moving) {
+        const pts = Object.values(mv.parts).flatMap((g) => soup(g!)).filter((_, i) => i % 2 === 0)
+        for (let t = 0; t <= 0.85; t += 1 / 30) {
+          sabotagePose(mv.name, 'wood', f, t, M, m.wreck)
+          for (const p0 of pts) { const p = p0.clone().applyMatrix4(M); if (p.y > 0.7) continue; for (let k = 0; k < stones.length; k += 3) { T.set(stones[k], stones[k + 1], stones[k + 2]); gap = Math.min(gap, T.closestPointToPoint(p, Q).distanceTo(p)) } }
+        }
+      }
+      console.log(`wrecked brazier facing ${f}: bowl and coals stay ${(gap * 100).toFixed(1)} cm from the big stones`)
+      expect(gap).toBeGreaterThan(0.05)
+      sabotagePose('bowl', 'wood', f, Infinity, M, m.wreck)
+      const at = new THREE.Vector3().setFromMatrixPosition(M), d = Math.hypot(at.x, at.z)
+      expect(d).toBeGreaterThanOrEqual(0.5); expect(d).toBeLessThanOrEqual(0.8)
+      expect(at.applyAxisAngle(new THREE.Vector3(0, 1, 0), (f * Math.PI) / 2).z).toBeGreaterThan(0.35)
+      const b = modelBounds(m, { tier: 'wood', facing: f }), w = modelBounds(buildingModel('brazier', 'wood', 'damaged'))
+      for (const [v, x] of [[-b.min.x, -w.min.x], [b.max.x, w.max.x], [-b.min.z, -w.min.z], [b.max.z, w.max.z]]) expect(v).toBeLessThanOrEqual(Math.max(1.02, x + 1e-6))
+    }
+  }, 60_000)
 })

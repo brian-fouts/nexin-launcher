@@ -337,7 +337,7 @@ export class VillageView {
     const hang = gate && this.mending.has(bid) ? smooth(((this.gates.get(bid) ?? 0) - 0.4) / 0.6) : 0;
     for (let i = 0; i < n; i++) { // parents come first (the kit's order)
       const mv = p.moves[i];
-      if (p.sab) sabotagePose(mv.name, p.tier, p.f, t, M0);
+      if (p.sab) sabotagePose(mv.name, p.tier, p.f, t, M0, p.model.wreck);
       else {
         E0.set(0, 0, 0);
         E0[mv.axis] = mv.name === "leafL" ? -gate!.leaf : mv.name === "leafR" ? gate!.leaf : mv.name === "bar" ? gate!.bar : mv.name === "bell" ? bell!.bell : mv.name === "clapper" ? bell!.clapper : 0;

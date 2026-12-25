@@ -49,7 +49,7 @@ describe("RP step 13: a broken gate and a torn-down brazier in the village", () 
   const resting = (r: BuildingRow, t = Infinity) => {
     const { cx, cy, yaw } = placeOf(r), base = new THREE.Matrix4().compose(new THREE.Vector3(cx, 0, -cy), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1));
     const lk = lookOf(r), m = buildingModel(lk.kind, lk.tier, lk.state, true);
-    return m.moving.flatMap((mv) => Object.keys(mv.parts).filter((k) => k !== "flame").map(() => base.clone().multiply(sabotagePose(mv.name, lk.tier, r.f ?? 0, t, new THREE.Matrix4()))));
+    return m.moving.flatMap((mv) => Object.keys(mv.parts).filter((k) => k !== "flame").map(() => base.clone().multiply(sabotagePose(mv.name, lk.tier, r.f ?? 0, t, new THREE.Matrix4(), m.wreck))));
   };
   const movers = (v: VillageView, r: BuildingRow) => { // after the still parts, before the shadow proxy
     const lk = lookOf(r), still = Object.keys(buildingModel(lk.kind, lk.tier, lk.state, true).parts).filter((k) => k !== "flame").length;
