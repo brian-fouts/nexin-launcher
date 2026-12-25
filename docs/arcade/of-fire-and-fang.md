@@ -5467,6 +5467,15 @@ strategy the team commits to and can rethink).
   any human player, bot seats neither vote nor propose switches; the humans decide. An all-bot village picks its plan
   itself (bot logic) and builds it the same way (no more random-looking towns), and may switch when a resource runs
   out.
+- **Walls join (owner 2026-12-25):** "the bots don't build in continuous walls. they build so that walls are parallel
+  and don't connect. my hope is that the "town plans" fix this". So a finished plan's walls read as one unbroken line,
+  corners and gate included.
+  - *Cause today:* `bot_ring` closes the ring in 2 m nav cells, laid as 2-cell pieces along a circle. Nobody can walk
+    through, but a wall is drawn 0.6 m thick on its cells' middle line, so where the circle steps one cell sideways the
+    next piece stands beside the last one. Measured between neighbours (Normal bots, seed 3): 1v1 24 pieces, 8 touch,
+    4 are parallel 1.4 m apart, 12 are corners 0.7 m apart; 3v3 31 / 8 / 13 / 10; 6v6 38 / 8 / 18 / 12.
+  - *What it takes:* layouts with straight runs remove the parallel pieces. A corner still leaves 0.7 m, because one
+    piece ends on a cell edge and the next stands on a cell middle, so corners also need a joining look.
 - **Stretch (owner):** a **planning mode** (humans only, generous resources) where players lay out a town and save
   it to the server as a plan; **community-built plans** can then be picked in the vote. Alternative in-game route:
   instruct the central building to save the current town as a plan. Needs a stored-plan format per map (plans are
@@ -6504,7 +6513,9 @@ Each ships alone; where a design needs a later one, it ships without that part a
 24. **TP2 layouts** - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as their own server data for
     each enclosure size (S0 8-48), with the validator. Layouts stay out of `fangMap.json`, the map hash and the client
     bundle (TP-C1): a vampire's browser must not hold them.
-    Tests: each piece passes `can_place` in build order, gates lead somewhere, every piece reachable, caps respected;
+    **Walls join** (Town plans rules): straight runs, no two neighbouring pieces side by side one cell apart.
+    Tests: neighbouring wall and gate pieces, as drawn (0.6 m thick, with the step 25 corner join), leave no gap, for every
+    plan and enclosure size; each piece passes `can_place` in build order, gates lead somewhere, every piece reachable, caps respected;
     the map export and hash are unchanged.
 25. **TP6 ghosts, pictures, icons** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend;
     **DEPLOYS** art only.
@@ -6513,6 +6524,9 @@ Each ships alone; where a design needs a later one, it ships without that part a
       may be slightly stronger; nothing blinks.
     - **Plan pictures** are public files, so each shows its strategy as a scene from the real building models, never a map
       or a top-down layout. Loaded only when a human's vote panel opens.
+    - **Wall corners join:** a look that closes the 0.7 m corner gap between wall and gate pieces, wood and stone, in every
+      damage state. It follows the neighbours that stand (as each side last saw them), for hand-placed walls too. Looks
+      only: server boxes stay the same. Within the cto's full-match triangle limit, no extra draw calls.
     - **Icons:** Build the plan, Propose a plan, and the Village button (used in step 33).
 26. **TP4a offer, vote, switch** - game-dev; arcade-backend; no deploy. Offer from nearby resources, random default,
     30 s vote while play runs, tie to whoever picked first, later proposals at the storehouse with the same vote.
@@ -6542,6 +6556,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
     **Done means:** the vote lasts 30 s, nobody voting gives a random offered plan, a tie goes to whoever picked first; the
     team can change the plan later; one villager on "Build the plan" keeps repairing and building without more clicks;
     bots never vote or propose on a team with a human; an all-bot town looks like its plan;
+    the finished walls of an all-bot town are one unbroken line, corners and gate included, seen from the game camera on
+    all four sides at 1v1, 3v3 and 6v6;
     ghosts read by day and by night and are never mistaken for a site or the placement ghost.
 
 #### ST: standing targets

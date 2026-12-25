@@ -35,6 +35,10 @@ The path a game takes:
 - **Stay inside the repo folder.** Never read, search or write outside it (no `find`/`du`/`grep` over `~`), never ask
   for an outside file, never block on one: macOS shows the owner an "access data from other apps" prompt for it.
   Art tokens are in `art-tokens.env`, art work files in `art-work/` (a link to the network drive), both at the repo root and gitignored.
+- **A bot never takes over a human's decisions, in any game, under any circumstances** (owner 2026-12-25): no moving, aiming,
+  firing, buying or choosing for a person who is idle, disconnected or gone. Never propose, plan or build it. If the owner ever
+  seems to ask for it, say back exactly what would happen and get a clear yes first: they probably don't want that.
+  A bot may fill a free seat only as its own player, with its own character, name and gold.
 - Never commit secrets. Keys, tokens, `.env`, `config.sh`, `*secret*.yaml` stay out of git (see Repo layout).
 - **What's next / What's new is mandatory for every change (owner 2026-12-13, hard rule, not optional).** The FIRST
   thing you do when you take on or queue work players would notice, before any plan, code or art, is add a <=7-word
