@@ -36,15 +36,16 @@ export function goldStyle(size: "top" | "row"): string {
 }
 /** The shop's pictures: public/sprites/nexin-nebula-<team>/shop.json holds these keys (tools/nebula/shop.py), one sheet a team;
  *  a page loads only its own team's (shopLogic.ts atlas name). The keys are what the server sells (Nexin Nebula's `buy`). */
-export const NEBULA_SHOP_KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "scout", "dreadnought", "shock", "interceptor", "gunship", "focus", "charged"] as const;
+export const NEBULA_SHOP_KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "scout", "dreadnought", "shock", "interceptor", "gunship", "focus", "charged", "fighter", "frigate", "rail", "remote"] as const;
 /** The hatches of slots with nothing in them, after the shop's pictures on the same sheet: engine, shield, repair bot. */
 export const NEBULA_COVERS = ["cover_engine", "cover_shield", "cover_repair"] as const;
 /** Every picture on the sheet, in its order: the garage's ten, the hatches, then hulls (all at one scale, each with its first
  *  gun) and the big guns by the server's own names. */
 export const NEBULA_SHEET = [...NEBULA_SHOP_KEYS.slice(0, 10), ...NEBULA_COVERS, "scout", "dreadnought", "siege", "shock",
-  "interceptor", "gunship", "laser", "focus", "plasma", "charged"] as readonly string[];
-/** The guns the HUD has a picture for: the Scout's two and the big hulls'. */
-export const HUD_GUNS: ReadonlySet<string> = new Set(["base", "needle", "siege", "shock", "laser", "focus", "plasma", "charged"]);
+  "interceptor", "gunship", "laser", "focus", "plasma", "charged",
+  "fighter", "frigate", "cannon", "rail", "missile", "remote", "burst"] as readonly string[];
+/** The guns the HUD has a picture for: the Scout's two and the big hulls'; `burst` while a remote warhead is in flight and can be set off. */
+export const HUD_GUNS: ReadonlySet<string> = new Set(["base", "needle", "siege", "shock", "laser", "focus", "plasma", "charged", "cannon", "rail", "missile", "remote", "burst"]);
 const COLS = 5, ROWS = Math.ceil(NEBULA_SHEET.length / COLS);
 /** Where picture number `at` is on a sheet shown with `cell` px a picture. */
 const cut = (sheet: string, at: number, cell: number) => `url('${sheet}') ${-cell * (at % COLS)}px ${-cell * Math.floor(at / COLS)}px / ${cell * COLS}px ${cell * ROWS}px no-repeat`;
