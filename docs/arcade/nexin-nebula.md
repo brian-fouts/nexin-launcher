@@ -366,15 +366,13 @@ Filled in by us, until the owner says otherwise:
 
 | Class | Hull | Armor | Effective health | Thrust (px/s²) | Top speed (px/s) | Reverse course | Radius | Price |
 |---|---|---|---|---|---|---|---|---|
-| Scout | 200 | 0% | 200 | 420 | 340 | 1.6 s | 15 | start |
-| Interceptor | 240 | 5% | 253 | 370 | 325 | 1.8 s | 17 | 400 |
-| Fighter | 320 | 10% | 356 | 310 | 295 | 1.9 s | 19 | 800 |
-| Gunship | 415 | 15% | 488 | 240 | 260 | 2.2 s | 23 | 1,200 |
-| Missile frigate | 465 | 15% | 547 | 190 | 235 | 2.5 s | 26 | 1,500 |
-| Dreadnought | 745 | 25% | 993 | 140 | 205 | 2.9 s | 32 | 2,600 |
+| Scout | 150 | 0% | 150 | 420 | 340 | 1.6 s | 15 | start |
+| Interceptor | 180 | 5% | 189 | 370 | 325 | 1.8 s | 17 | 400 |
+| Fighter | 240 | 10% | 267 | 310 | 295 | 1.9 s | 19 | 800 |
+| Gunship | 310 | 15% | 365 | 240 | 260 | 2.2 s | 23 | 1,200 |
+| Missile frigate | 350 | 15% | 412 | 190 | 235 | 2.5 s | 26 | 1,500 |
+| Dreadnought | 560 | 25% | 747 | 140 | 205 | 2.9 s | 32 | 2,600 |
 
-- **Hulls grew by a third after the first playable match** (from 150, 180, 240, 310, 350, 560): ships died too fast there (section 5).
-  All classes alike, so duels, prices and parts keep their proportions. Weapon damage is unchanged.
 - `effective health = hull / (1 - armor)`; armor cuts every hit by that share, except needles and railgun shots.
 - `time to reverse = 2 x top speed / thrust`.
 - **Radius** is the hit circle, in world px. All ships grew at plan review (from 12, 14, 16, 20, 23, 30): a Scout is now 25 px
@@ -453,23 +451,23 @@ Base weapons, no parts (seconds; row shoots column):
 
 | | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| Scout | 7.9 | 8.9 | 11.4 | 13.9 | 14.8 | 25.5 |
-| Interceptor | 5.2 | 6.5 | 9.0 | 12.3 | 13.7 | 24.8 |
-| Fighter | 6.7 | 7.4 | 9.2 | 10.9 | 11.3 | 19.0 |
-| Gunship | 5.4 | 6.1 | 7.7 | 9.4 | 10.0 | 17.5 |
-| Frigate | 7.1 | 7.4 | 8.3 | 8.6 | 8.3 | 12.9 |
-| Dreadnought | 7.9 | 8.6 | 10.2 | 11.5 | 11.1 | 16.8 |
+| Scout | 5.9 | 6.7 | 8.5 | 10.4 | 11.1 | 19.2 |
+| Interceptor | 3.9 | 4.9 | 6.8 | 9.2 | 10.3 | 18.7 |
+| Fighter | 5.1 | 5.6 | 6.9 | 8.1 | 8.5 | 14.3 |
+| Gunship | 4.0 | 4.6 | 5.8 | 7.0 | 7.5 | 13.2 |
+| Frigate | 5.3 | 5.5 | 6.2 | 6.5 | 6.2 | 9.7 |
+| Dreadnought | 5.9 | 6.4 | 7.7 | 8.6 | 8.3 | 12.7 |
 
 Upgraded weapons, full engine and shield on both sides:
 
 | | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| Scout | 9.4 | 9.0 | 9.5 | 8.7 | 7.9 | 9.9 |
-| Interceptor | 5.0 | 5.8 | 7.5 | 9.6 | 10.6 | 18.3 |
-| Fighter | 7.2 | 8.0 | 10.0 | 11.5 | 12.1 | 17.5 |
-| Gunship | 8.8 | 9.6 | 11.5 | 12.9 | 12.6 | 19.9 |
-| Frigate | 8.3 | 9.3 | 11.5 | 13.3 | 13.1 | 20.5 |
-| Dreadnought | 12.3 | 13.6 | 15.9 | 16.8 | 15.8 | 23.2 |
+| Scout | 7.0 | 6.8 | 7.1 | 6.5 | 5.9 | 7.4 |
+| Interceptor | 4.0 | 4.6 | 5.9 | 7.5 | 8.2 | 14.0 |
+| Fighter | 5.4 | 6.0 | 7.5 | 8.6 | 9.1 | 13.2 |
+| Gunship | 6.6 | 7.2 | 8.6 | 9.7 | 9.5 | 15.0 |
+| Frigate | 6.2 | 7.0 | 8.6 | 9.9 | 9.8 | 15.4 |
+| Dreadnought | 9.2 | 10.2 | 11.9 | 12.5 | 11.9 | 17.5 |
 
 **Each class's job and counter**
 
@@ -480,19 +478,19 @@ Upgraded weapons, full engine and shield on both sides:
 | Fighter | long range; lines up ships crossing the station | Dreadnought in a straight trade; an Interceptor that gets close |
 | Gunship | all-rounder; blast reaches sheltering ships | Dreadnought |
 | Missile frigate | hits the station from outside its guns; catches dodgers with Remote warhead | light ships that get close early on |
-| Dreadnought | breaks the station, clears its deck | a full needle Scout (9.9 s against 12.3 s); being outrun |
+| Dreadnought | breaks the station, clears its deck | a full needle Scout (7.4 s against 9.2 s); being outrun |
 
 **Same gold, who wins?** Average duel ratio against the best build of every class at that budget. Above 1 wins more (repair bots left out):
 
 | Gold | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| 1,000 | 1.12 | 1.11 | 0.80 | - | - | - |
-| 2,000 | 1.19 | 1.23 | 1.01 | 0.92 | 0.73 | - |
-| 3,500 | 1.06 | 1.11 | 1.03 | 1.01 | 0.97 | 0.85 |
-| 5,500 | 0.94 | 1.06 | 1.03 | 0.98 | 0.98 | 1.01 |
-| 9,400 | 0.91 | 1.04 | 1.01 | 0.98 | 0.97 | 1.11 |
+| 1,000 | 1.14 | 1.07 | 0.82 | - | - | - |
+| 2,000 | 1.21 | 1.18 | 1.02 | 0.92 | 0.74 | - |
+| 3,500 | 1.07 | 1.07 | 1.04 | 1.01 | 0.97 | 0.85 |
+| 5,500 | 0.95 | 1.03 | 1.04 | 0.98 | 0.99 | 1.01 |
+| 9,400 | 0.92 | 1.00 | 1.02 | 0.98 | 0.98 | 1.11 |
 
-**Changed at plan review** (duel ratios before -> after, from all changes together; the larger hulls since then moved them by 0.05 at most):
+**Changed at plan review** (duel ratios before -> after, from all changes together):
 
 | Problem | Change | Result |
 |---|---|---|
@@ -556,30 +554,30 @@ Upgraded weapons, full engine and shield on both sides:
 
 | Attackers and defenders alike | 1 on 1 | 3 on 1 | 3 on 3 | 6 on 1 | 6 on 3 | 6 on 6 |
 |---|---|---|---|---|---|---|
-| Base Scouts, start | 12 | 1.3 | 3.3 | 7 s, lose 1 | 9 s, lose 4 | 1.6 |
-| Gunships with step 1 parts, 5 min | 6 | 12 s, lose 1 | 1.7 | 5 s, lose 0 | 6 s, lose 1 | 7 s, lose 4 |
-| Railgun Fighters with step 1 parts, 10 min | 8 | 14 s, lose 2 | 2.5 | 5 s, lose 1 | 6 s, lose 2 | 1.2 |
-| Full Scouts, late | 14 | 1.6 | 4.3 | 11 s, lose 1 | 1.1 | 2.1 |
-| Full Interceptors, late | 20 | 2.2 | 6.4 | 11 s, lose 2 | 1.6 | 3.1 |
-| Full Gunships, late | 6 | 16 s, lose 1 | 2.0 | 7 s, lose 1 | 7 s, lose 2 | 11 s, lose 5 |
-| Full Dreadnoughts, late | 2.5 | 10 s, lose 0 | 12 s, lose 2 | 5 s, lose 0 | 5 s, lose 1 | 5 s, lose 1 |
+| Base Scouts, start | 15 | 1.7 | 4.5 | 7 s, lose 2 | 1.1 | 2.1 |
+| Gunships with step 1 parts, 5 min | 8 | 14 s, lose 2 | 2.3 | 5 s, lose 1 | 6 s, lose 2 | 1.1 |
+| Railgun Fighters with step 1 parts, 10 min | 11 | 1.2 | 3.4 | 5 s, lose 1 | 7 s, lose 4 | 1.7 |
+| Full Scouts, late | 19 | 2.1 | 5.7 | 11 s, lose 2 | 1.4 | 2.8 |
+| Full Interceptors, late | 25 | 2.8 | 8.0 | 12 s, lose 3 | 2.0 | 3.9 |
+| Full Gunships, late | 9 | 20 s, lose 2 | 2.7 | 7 s, lose 1 | 8 s, lose 3 | 1.3 |
+| Full Dreadnoughts, late | 3 | 10 s, lose 1 | 1.1 | 5 s, lose 0 | 5 s, lose 1 | 5 s, lose 2 |
 
 Smaller teams, one team attacking alone:
 
 | | 1 defender | 2 defenders | Full team sheltering | All rivals against a full team |
 |---|---|---|---|---|
-| 4 base Scouts (3 x 4) | 7 s, lose 1 | 9 s, lose 3 | 1.6 | 3 s, lose 2 |
-| 3 base Scouts (4 x 3) | 8 s, lose 1 | 1.2 | 1.7 | 2 s, lose 1 |
-| 4 full Gunships (3 x 4) | 7 s, lose 1 | 7 s, lose 1 | 11 s, lose 3 | 3 s, lose 1 |
-| 3 full Gunships (4 x 3) | 7 s, lose 1 | 8 s, lose 1 | 11 s, lose 3 | 2 s, lose 1 |
+| 4 base Scouts (3 x 4) | 8 s, lose 2 | 1.2 | 2.2 | 4 s, lose 3 |
+| 3 base Scouts (4 x 3) | 9 s, lose 2 | 1.5 | 2.2 | 2 s, lose 1 |
+| 4 full Gunships (3 x 4) | 7 s, lose 1 | 8 s, lose 2 | 1.3 | 3 s, lose 1 |
+| 3 full Gunships (4 x 3) | 7 s, lose 1 | 9 s, lose 2 | 1.3 | 3 s, lose 1 |
 
 - **Can a team of 4 or 3 do it alone? Yes:** 10 s if nobody is home, about two assaults against a whole sheltering team.
 - **With 3 or 4 teams the holder faces 8 or 9 enemies** and can't hold for long if they all come. They also shoot each
   other, so the real figure sits between the last two columns.
 - **Can a team without heavy ships move a sheltered defender? Yes,** by breaking the station under them. Full Scouts need
-  about 1.2 assaults against six sheltering Dreadnoughts. All-Interceptor teams are worst at it (3.1).
-- **Without the double damage rule** six Scouts would need 2.6 assaults instead of 1.6, and hiding would beat fighting.
-- **Heavy ships do it directly:** the blast kills a sheltering Scout in 5 to 7 s and a Dreadnought in 22 to 24 s (upgraded
+  1.6 assaults against six sheltering Dreadnoughts. All-Interceptor teams are worst at it (3.9).
+- **Without the double damage rule** six Scouts would need 3.5 assaults instead of 2.1, and hiding would beat fighting.
+- **Heavy ships do it directly:** the blast kills a sheltering Scout in 4 to 5 s and a Dreadnought in 17 to 18 s (upgraded
   weapon, no parts), roughly 1.3 to 2 times as long as in the open.
 
 ### 4. Economy
@@ -642,14 +640,14 @@ Frigate 4, Dreadnought 7 to 8. So the first 10 minutes bring a new choice every 
 
 | | 5 min | 10 min | 15 min | 20 min |
 |---|---|---|---|---|
-| Leading / trailing | 1.10 | 1.08 | 1.24 | 1.16 |
-| Lopsided | 1.23 | 1.19 | 1.38 | 1.20 |
+| Leading / trailing | 1.10 | 1.08 | 1.25 | 1.16 |
+| Lopsided | 1.23 | 1.17 | 1.39 | 1.20 |
 
 - 1.5 times the gold gives about 1.2 times the power, because prices climb faster than strength. The gap peaks at 15 minutes
   and then closes as leaders run out of things to buy.
-- **3 and 4 teams:** kills per player stay the same; station gold is shared by more teams, so an even match nets 5.2 (3 teams)
-  and 5.0 (4 teams) per second instead of 5.6. With 4 teams, one that holds half the time reaches 5,830 at 15 minutes
-  against 4,310 for the others: a power gap of at most 1.16 at any time, no worse than with 2 teams, and it has 9 enemies instead of 6.
+- **3 and 4 teams:** kills per player are a little rarer (one death per 151 and 164 s, section 5); station gold is shared by more teams, so an even match nets 5.4 (3 teams)
+  and 5.2 (4 teams) per second instead of 5.6. With 4 teams, one that holds half the time reaches 5,960 at 15 minutes
+  against 4,480 for the others: a power gap of at most 1.16 at any time, no worse than with 2 teams, and it has 9 enemies instead of 6.
 - **Joining late:** `150 + 4 x seconds played`: 1,350 at 5 minutes, 2,550 at 10, 3,750 at 15. That is about 75% of an average
   player's total, so a newcomer can compete but staying is still better. They arrive at the dock with the shop available,
   so they can spend it before risking it.
@@ -659,7 +657,7 @@ Frigate 4, Dreadnought 7 to 8. So the first 10 minutes bring a new choice every 
 **Owner target:** a ship survives 90 s as the median, and most lives last between 30 s and 3 minutes.
 
 **Corrected 2026-12-25 after the first playable match.** 10-minute bot matches with Scouts only gave a median of 44, 45 and 68 s (2, 3 and
-4 teams), with 47 to 57% of lives inside 30 s to 3 min.
+4 teams), with 47 to 57% of lives inside 30 s to 3 min (ended lives only).
 
 Why the first version said 90 s: it added up the parts of a life and took a fight to be one against one, 12 s long. One observed
 match per team count shows what really happens:
@@ -678,44 +676,57 @@ one by one into the enemies waiting at the station.
 
 **Formula.** A life is a row of fights, and each fight ends in death with chance `q = e^(-x)`, where `x = hull left when breaking off /
 damage taken while getting away`. The number of fights in a life is about `1 / q`. The seen `q` of .41 (2 teams) and .43 (3 teams) gives `x` = 0.90 and
-0.83. A third more hull and fewer guns on one target raise `x` by 1.2 to 1.6 times.
+0.83. More hull, fewer guns on one target or an earlier break-off all raise `x`, and a small rise makes lives much longer.
 
-**Changes**
-1. Every hull +33% (section 1). One against one a Scout now falls in 7.9 s to a bot's aim and in 5 s to perfect aim; four Scouts still do it
-   in 2 s, so fights stay decisive.
-2. **Bots spread their fire:** when choosing a target, each teammate beyond the first already shooting that ship, and visible on the bot's own
+**Changes: two bot rules, nothing else.** Hulls, the break-off point (66% hull, 40% with nobody near), aim, arm guns, station health and all
+weapons stay as they were.
+1. **Bots spread their fire:** when choosing a target, each teammate beyond the first already shooting that ship, and visible on the bot's own
    screen, makes it look 150 px farther away.
-3. **Bots don't come back one by one:** after the first 12 s of the match, a bot more than 220 px from the station's center that remembers more enemies
+2. **Bots don't come back one by one:** after the first 12 s of the match, a bot more than 220 px from the station's center that remembers more enemies
    within 620 px of it (seen in the last 3 s) than it has friends there, itself included, goes to its team's rally point,
    900 px out. This holds for an open station and for its own; attacking an enemy station already gathers first.
 
-The break-off point (66% hull, 40% with nobody near), aim, arm guns, station health and all weapons stay as they were.
+**Tried and taken back: hulls +33%** (Scout 200). They were recommended together with the two rules, but the check that was reported for all
+three had run with the old hulls by mistake. Built and measured, the larger hulls were too much.
 
-**Check:** one run of two seeds per team count with these three changes, Scouts only, 10 minutes. Nothing was adjusted afterwards.
+**How lives are counted.** A 10-minute match ends with about 12 ships still flying, some for the whole match. A median over ended lives
+only leaves those out and comes out too short. Below, running lives count as "at least this long" (Kaplan-Meier). Scouts and bots only,
+seeds 1 to 3, 10 minutes each:
 
-| Teams | Median life, seed 1 / 2 | 30 s to 3 min | Under 30 s | Captures | Changes of hands |
-|---|---|---|---|---|---|
-| 2 | 93 / 94 s | 61 / 64% | 20 / 16% | 12 / 10 | 9 / 7 |
-| 3 | 80 / 67 s | 73 / 58% | 12 / 27% | 9 / 13 | 7 / 10 |
-| 4 | 82 / 110 s | 65 / 59% | 12 / 20% | 11 / 8 | 8 / 4 |
+| | Teams | Median life | Under 30 s | 30 s to 3 min | Over 3 min | One death per ship | Kills in 10 min, all teams |
+|---|---|---|---|---|---|---|---|
+| **Two bot rules, Scout hull 150** | 2 | **95 s** | 18% | 59% | 24% | 134 s | 51, 50, 60 |
+| | 3 | **91 s** | 15% | 59% | 26% | 151 s | 48, 45, 50 |
+| | 4 | **113 s** | 13% | 55% | 31% | 164 s | 40, 46, 46 |
+| Same with Scout hull 200 | 2 | 165 s | 10% | 43% | 47% | 254 s | 31, 34, 20 |
+| | 3 | 151 s | 13% | 45% | 42% | 204 s | 33, 30, 43 |
+| | 4 | 205 s | 4% | 44% | 52% | 288 s | 26, 20, 29 |
 
-**Spread.** Lives vary more than first assumed, because each fight is a new throw of the dice. The model is still a bell curve on the
-logarithm of life length, median 90 s, now with sigma 0.8 instead of 0.6: 8% under 30 s, **72% between 30 s and 3 min**, 19% over. The bot
-matches have somewhat more very short lives than that.
+- **Why the larger hulls did so much:** by the formula above the number of fights in a life grows with `e^x`, not in step with hull. A third more
+  hull nearly doubled the time between deaths with 2 teams. It also made matches dull: each player got a kill about every 4 minutes, and there were
+  gaps of 70 to 100 s without a single kill.
+- **Long lives are healthy, not hiding:** ships that live over 3 minutes spend the same share of time in a fight as the others (about a third with 2
+  teams) and go home to repair about as often. They win their escapes.
+- **4 teams** run longer because a team of 3 faces 9 enemies and gathers more (over 40% of the time, against under 20% with 2 teams). 113 s is close
+  enough to the target; nothing changes for it now.
 
-`mean = 90 x e^(0.8² / 2) = 124 s`; with the 5 s respawn each ship dies once per **129 s** (was 113).
-`team kills per minute = ships per team x 60 / 129`
+**Spread.** Each fight is a new throw of the dice, so lives vary a lot. The model is a bell curve on the logarithm of life length with median
+90 s and sigma 0.8: 8% under 30 s, 72% between 30 s and 3 min, 19% over. The matches spread wider than that, with about 58% inside.
+
+`mean = 90 x e^(0.8² / 2) = 124 s`; with the 5 s respawn one death per ship every **129 s**. Seen with 2 teams: 134 s, so the income table (2 x 6) holds
+within 4%. With 3 and 4 teams the seen 151 and 164 s are used.
+
+`team kills in a match = ships per team x 1,800 / seconds per death`
 
 | | Kills per team per min | Even teams at 30 min | Best team 20% above average |
 |---|---|---|---|
-| 2 x 6 | 2.8 | about 84 kills | 100 kills at about 30 min |
-| 3 x 4 | 1.9 | about 56 kills | about 67 kills |
-| 4 x 3 | 1.4 | about 42 kills | about 50 kills |
+| 2 x 6 | 2.7 | about 80 kills | about 97: on the clock, or 100 just before it |
+| 3 x 4 | 1.6 | about 48 kills | about 57 kills |
+| 4 x 3 | 1.1 | about 33 kills | about 40 kills |
 
-- Most matches now end on the clock, and the most kills wins. The two-seed check points to slightly fewer kills with 2 teams, about 76.
-  Only a team well ahead reaches 100 first.
+- Most matches end on the clock, and the most kills wins. A 2 x 6 team has to be well ahead to reach 100 first.
 - Both settings stay at the owner's defaults. Someone who wants a kill race sets a lower limit when creating the match.
-- With more classes and upgraded guns fights change again, so the life check is repeated in releases 2 and 3.
+- With more classes and upgraded guns fights change again, so the life check is repeated in releases 2 and 3, counting running lives too.
 
 ### 6. Map
 
