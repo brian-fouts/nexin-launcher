@@ -7,9 +7,11 @@ import { stack, underHarness } from "./nebula-stack.mjs";
 underHarness("10m");
 const args = process.argv.slice(2), out = args.shift(), opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const errors = [], passed = [], check = (what, ok, more = "") => { passed.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"} ${what}${more !== "" ? `: ${more}` : ""}`); };
-const { P, open, send, home, SEE, until, button, fill, field, signIn, inGame, board, status } = await stack({ out, teams: "2", tag: "garage", opt, errors });
+let say = null; // leaving asks "Leave site?": yes
+const onEvent = (m) => { if (m.method === "Page.javascriptDialogOpening") void say?.("Page.handleJavaScriptDialog", { accept: true }, m.sessionId); };
+const { P, open, send, home, SEE, until, button, fill, field, signIn, inGame, board, status } = await stack({ out, teams: "2", tag: "garage", opt, errors, onEvent }); say = send;
 // what the page shows: gold, hull, each part's step, whether you are out, the shop, the hint
-const HUD = `(() => { const t = (s) => document.querySelector(s)?.textContent ?? ""; return { gold: Number(t(".hud-res-gold b")), hull: Number(t(".neb-meter.hull > span").split("/")[0]), parts: [...document.querySelectorAll(".neb-part")].map((e) => Number((e.title.match(/\\d/) ?? [0])[0])), back: /^Back in/.test(t(".sk-pen")), pen: t(".sk-pen"), shop: !document.querySelector(".shop")?.hidden, hint: getComputedStyle(document.querySelector(".neb-shop-hint")).display !== "none" }; })()`;
+const HUD = `(() => { const t = (s) => document.querySelector(s)?.textContent ?? ""; return { gold: Number(t(".hud-res-gold b")), hull: Number(t(".neb-meter.hull > span").split("/")[0]), parts: [...document.querySelectorAll(".neb-part")].map((e) => Number((e.title.match(/\\d/) ?? [0])[0])), back: /Back in \\d/.test(t(".sk-pen")), pen: t(".sk-pen"), shop: !document.querySelector(".shop")?.hidden, hint: getComputedStyle(document.querySelector(".neb-shop-hint")).display !== "none" }; })()`;
 const cell = (i) => `(() => { const r = document.querySelectorAll(".shop-cell")[${i}].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`;
 let bad = null;
 try {
