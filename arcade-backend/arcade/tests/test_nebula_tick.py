@@ -2,6 +2,8 @@
 station, twelve ships with every gun in use and never dead, under 20 s of game time."""
 import json
 
+import pytest
+
 from arcade.games import nebula_data as D
 from arcade.tests.nebula_kit import C, DT, fit, game, own_station, put, team
 from arcade.tests.timing import cpu_ms, perf_scale, tickwise_min
@@ -61,11 +63,14 @@ def test_bots_decide_five_times_a_second_two_at_a_time(monkeypatch):
     assert max(per_tick) == 2 and len(seen) == 12 * 10
 
 
-def test_bots_launch_fight_and_leave_the_dock():
-    """The least a match against bots needs: they fly to the station, shoot and score. (Most seeds need a minute for
-    two kills, ships live 90 s; this one is quick.)"""
-    g = game(idle_bots=False, seed=6)
-    for _ in range(30 * 40):
+@pytest.mark.parametrize("seed", [1, 2, 3, 4, 5, 6])
+def test_bots_launch_fight_and_leave_the_dock(seed):
+    """The least a match against bots needs, whatever the seed: all fly out, their shots land, and somebody scores within
+    two minutes (it stops at the first kill)."""
+    g = game(idle_bots=False, seed=seed)
+    hits = 0
+    while not sum(g.score) and g.t < 120:
         g.step(DT)
+        hits += sum(e["k"] == "hit" for e in g.fx)
         g.fx.clear()
-    assert sum(g.score) >= 2 and all(s.life > 0 for s in g.ships)
+    assert sum(g.score) >= 1 and hits > 5 and all(s.life > 0 for s in g.ships)
