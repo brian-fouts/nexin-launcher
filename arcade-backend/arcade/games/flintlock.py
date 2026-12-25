@@ -435,7 +435,6 @@ class Game(BaseGame):
     TEAM_NAMES = ("Red", "Green")
     # owner 2026-12-12: "ctf should always have balanced teams": uneven teams start through "Fill with bots" (room.py)
     FILL_BOTS = True
-    STAND_INS = True
     _seat_team = None
 
     def __init__(self, settings, rng=None):
@@ -498,14 +497,9 @@ class Game(BaseGame):
             self._set_gun(g, BOT_GUN[g.ai["role"]], lock=False)
         return pid
 
-    def stand_in_changed(self, pid, on):
+    def let_go(self, pid):
         g = self.gunners[pid]
         g.goal, g.mx, g.my, g.fire, g.tap = None, 0.0, 0.0, False, False
-        if on:
-            n = sum(1 for b in self.bots if self.gunners[b].team == g.team)
-            g.ai = {"role": BOT_ROLES[(n - 1) % len(BOT_ROLES)], "t": 0.0, "goal": None, "throw": 0.0}
-        else:
-            g.ai = {"role": None, "t": 0.0, "goal": None, "throw": 0.0}
 
     def begin(self):
         for p in self.power:

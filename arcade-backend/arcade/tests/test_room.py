@@ -345,79 +345,47 @@ async def test_bling_lineup_bots_count():
     assert r.phase == "playing" and len(r.game.p) == 5 and len(r.game.bots) == 3
 
 
-# ------------------------------------------------------------------------------- no-show seats in team games
-async def _no_show(slug, settings, line, clock):
-    r = make_room(slug, settings, line, clock=clock)
+# ------------------------------------------------------------------------------- no-show seats
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slug,record", [("capture-the-flag", "gunners"), ("castle-squabble", "players"),
+                                         ("skimmer-skirmish", "skiffs"), ("chonk-sticks", "chonks")])
+async def test_a_no_show_seat_stays_theirs_and_unplayed_until_they_connect(slug, record):
+    """Owner's hard rule 2026-12-25: a bot never plays for a person (test_no_takeover.py checks their choices)."""
+    clock = Clock()
+    r = make_room(slug, {}, lineup(["a", BOT], ["b", BOT]), clock=clock)
     await r.connect(Sock(), seat("a"))
     clock.t += room_mod.STARTING_SECONDS
     r.housekeep()
     assert r.phase == "playing"
-    return r
-
-
-@pytest.mark.asyncio
-async def test_ctf_no_show_seat_is_played_by_a_bot_until_they_connect():
-    clock = Clock()
-    r = await _no_show("capture-the-flag", {}, lineup(["a", BOT], ["b", BOT]), clock)
-    g = r.game.gunners["p2"]
-    assert "p2" in r.game.bots and "p2" in r.game.standins and g.ai["role"] is not None
+    seats = getattr(r.game, record)
+    mine = seats["p2"]
+    assert "p2" not in r.game.bots and len(seats) == 4 and len(r.game.bots) == 2  # and no substitute bot either
     for _ in range(60):
         r.tick(1 / 30)
-    assert g.mx or g.my or g.fire or g.ai["goal"] is not None  # the bot brain is driving it
     assert await r.connect(Sock(), seat("b")) == "player"
-    assert "p2" not in r.game.bots and not r.game.standins and g.ai["role"] is None and g.goal is None
-    assert r.game.names["p2"] == "B" and len(r.game.gunners) == 4  # same seat, same team, no new bot
+    assert seats["p2"] is mine and "p2" not in r.game.bots and len(seats) == 4
+    assert r.game.names["p2"] == "B"
 
 
 @pytest.mark.asyncio
-async def test_castle_no_show_seat_is_played_by_a_bot_until_they_connect():
+@pytest.mark.parametrize("slug", sorted(s for s, spec in catalog.GAMES.items() if spec.roster_locked))
+async def test_a_room_everybody_left_still_ends(slug):
+    """Nobody plays on for the people who left, so the match can't end by itself: the room must."""
     clock = Clock()
-    r = await _no_show("castle-squabble", {"seats": 4}, lineup(["a", BOT], ["b", BOT]), clock)
-    assert "p2" in r.game.bots and r.game.players["p2"]["team"] == 1
-    assert len(r.game.players) == 4  # begin() kept the stand-in's seat (no extra bot for it)
-    r.game.players["p2"]["gold"] = 5000
-    for _ in range(200):
-        r.tick(1 / 20)
-    assert r.game.players["p2"]["spent"] > 0  # the bot spends the seat's gold
-    await r.connect(Sock(), seat("b"))
-    assert "p2" not in r.game.bots and len(r.game.players) == 4
-
-
-@pytest.mark.asyncio
-async def test_skimmer_no_show_seat_is_played_by_a_bot_until_they_connect():
-    clock = Clock()
-    r = await _no_show("skimmer-skirmish", {"mode": "capture the flag"}, lineup(["a", BOT], ["b", BOT]), clock)
-    s = r.game.skiffs["p2"]
-    assert s.ai is not None and "p2" in r.game.bot_order
-    for _ in range(40):
-        r.tick(1 / 30)
-    await r.connect(Sock(), seat("b"))
-    assert s.ai is None and "p2" not in r.game.bot_order and "p2" not in r.game.bots
-    for _ in range(10):
-        r.tick(1 / 30)
-
-
-@pytest.mark.asyncio
-async def test_chonk_no_show_seat_is_bot_driven_until_they_connect():
-    clock = Clock()
-    r = await _no_show("chonk-sticks", {}, lineup(["a"], ["b"]), clock)
-    b = r.game.chonks["p2"]
-    assert b in r.game.driven() and "p2" not in r.game.bots  # Chonk: disconnected people are bot-driven (C22)
-    await r.connect(Sock(), seat("b"))
-    assert b not in r.game.driven()
-
-
-@pytest.mark.asyncio
-async def test_no_stand_ins_outside_team_games():
-    clock = Clock()
-    r = await _no_show("bling-my-grunt", {"bots": 0}, lineup(["a", "b"]), clock)
-    assert "p2" not in r.game.bots and not r.game.standins
-
-
-def test_stand_in_games_are_the_team_games():
-    games = {slug for slug, spec in catalog.GAMES.items() if spec.game_class().STAND_INS}
-    assert games == {"capture-the-flag", "castle-squabble", "skimmer-skirmish"}  # + Chonk via set_connected
-    assert base.BaseGame.STAND_INS is False
+    r = make_room(slug, {}, lineup(["a"], ["b"]) if len(catalog.GAMES[slug].lobby["teams"]) == 2 else
+                  lineup(["a", "b", BOT]), clock=clock)
+    socks = [Sock(), Sock()]
+    for who, sock in zip("ab", socks):
+        await r.connect(sock, seat(who))
+    for sock in socks:
+        await r.disconnect(sock)
+    r.tick(1 / 30)
+    assert r.housekeep() is False and r.phase == "playing"
+    clock.t += room_mod.ABANDON_SECONDS + 1
+    r.housekeep()
+    assert r.phase == "ended" and r.result == "game abandoned"
+    clock.t += room_mod.STOP_AFTER_END_SECONDS + 1
+    assert r.housekeep() is True
 
 
 # ------------------------------------------------------------------------------- end, rematch

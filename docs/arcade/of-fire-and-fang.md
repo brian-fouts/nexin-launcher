@@ -409,7 +409,8 @@ outside is a choice with a price (matches "consequence of choice").
   Levels 1-2: pathing treats sunlit ground as a wall.
 - *default (nest raids):* by day a vampire sleeps in its nest (a hidden spot it picks: cave, cellar, crypt, deep
   woods). Humans who find it (blood trail, dog, carcass, scouting) can attack it there. A sleeping vampire wakes when
-  attacked and fights, but only inside the nest's shade. Burning the nest or breaking its roof lets the sun in.
+  attacked; a bot's fights, but only inside the nest's shade, a player's fights only when its player says so (owner's
+  hard rule 2026-12-25). Burning the nest or breaking its roof lets the sun in.
 - *default (upkeep):* every villager eats 1 food and drinks 1 water per day; short of either, they slow down and
   then fall sick (natural sickness, which muddies the possession hunt).
 - *default (where):* food = hunting the shared herds, berries, later a farm plot; water = river/pond outside, later a
@@ -1036,7 +1037,7 @@ bucket. Level-designer: re-check SH10 and A's day_split with the roofed doorways
 HUD's Sun row (`fang_sunrules.sunlit`) and the warning, and bots use the same exact query; so the dark floor stays at
 the lip (no art change). The live case (L3, 0.2 m inside the lip) does not burn on the server through a full day
 (test); the gap found was the warning: "Shade ends in" was for young vampires only, so an L3 burned with none. Every
-vampire now gets it; only young ones auto-retreat (SH5).
+vampire now gets it, and since 2026-12-25 it is a warning only for all of them (SH5).
 
 **Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
 not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what
@@ -1090,10 +1091,19 @@ takes a herd's last animal and that herd never regrows: 3 animal feeds end the h
 - **L1-2 vampires and moving shade** (SH5):
   - **Window W = 3 buckets** (12.5 s at Normal, 2.5° azimuth each; x speed factor). L1-2 path only on cells shaded
     for the next W; `shade_ends_in` shows in the HUD status slot from 12.5 s down.
-  - **Auto-retreat starts at shade_ends_in ≤ 2 s** (before the sun arrives), not after. **Grace 2 s** of no sun
+  - **Nothing steers a person** (owner's hard rule 2026-12-25: "under no circumstances, in any game, should a bot ever
+    automatically take control of a human's decisions"). The auto-retreat below is for vampire **bots** only; until then
+    it also walked a player's L1-2 vampire and ignored their keys. A player reads "The sun is coming: get to shade (N s)"
+    in the HUD status slot for the whole countdown and has their keys throughout, also while burning. A step from shade
+    into the sun is still refused for L1-2 (owner Q6). Is it enough? By formula at Normal: 12.5 s x 4.5 m/s = 56 m of
+    walking (the same at Slow and Fast: both scale); the nearest spot shaded for the next 12.5 s is 2 m away for 9 in 10
+    spots that lose their shade and at most 6 m, and one shaded for 29 s at most 13 m (2.9 s of walking). 1-2 % of those
+    spots are islands with sun all round: there L1-2 must wait for the sun, then has the 2 s grace (9 m). Today every
+    vampire starts at L3, so no player is L1-2.
+  - **Auto-retreat (bots) starts at shade_ends_in ≤ 2 s** (before the sun arrives), not after. **Grace 2 s** of no sun
     damage after sudden shade loss (a shading building destroyed): covers a 9 m retreat. Why: L1 dies in 2.9 s of sun
     (75 HP), L2 in 4.5 s; with the default formula a caught L1 is dead before a player can react. Owner rule "won't
-    let them path into daylight": an L1-2 never burns from shade motion alone.
+    let them path into daylight": an L1-2 bot never burns from shade motion alone.
 - **Shade gaps per nest tier vs the L3 hop** (worst of the 72 buckets, SH10): A ≤ 13 m (= the L3 safe hop, 23% of
   max blood), B ≤ 10 m (15%), C ≤ 5 m (5.5%). Built under the fixed sun: A 10, B 8, C 0; the noon widening above can
   push A/B to ~12/~10 m, so re-check at every bucket. Every nest spot shaded all 72 buckets (roofed covers pass).
@@ -2067,7 +2077,7 @@ the dark spot or the shadow.
    T_detect 0.4; pool(d) = 1 - 0.6(d/R)^2: light at d = R is 0.40 ± 0.01 (torch and brazier).
 2. Shadow length of a single box at E 10° / 50° = h cot E ± 1 cell (2.8 m wall: 15.9 / 2.3 m).
 3. Touch 1.5 m, touch reveal +3 s, attack reveal +5 s, per character only (CL2 leak test: teammate beside gets nothing).
-4. L1-2: W = 3 buckets; auto-retreat at shade_ends_in ≤ 2 s; grace 2 s; 0 sun damage to an L1-2 from moving shade
+4. L1-2: W = 3 buckets; auto-retreat (bots only since 2026-12-25) at shade_ends_in ≤ 2 s; grace 2 s; 0 sun damage to an L1-2 from moving shade
    over a full day (test across all 72 buckets).
 5. Level-designer, all 72 buckets: every nest spot shaded; worst sunlit gap A ≤ 13 m, B ≤ 10 m, C ≤ 5 m; L1-2
    shade-only path or "night exit only" per spot; table of worst gap + bucket per area in the tuning record.
@@ -3012,7 +3022,8 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    lifetime ends (fog rule: kept even if hidden later), view `ev` = [id, x10, y10, body 0 / carcass 1, degrees], fx
    `evidence` to the finder only -> "Evidence found: a body near the Hollow, the trail points north-east" in the hint
    slot. **Nest raid:** in its own nest (<= 8 m of the spot and shaded by day) a vampire takes x0.5; struck asleep it
-   wakes, targets the attacker, its player gets "Woken in your nest" (fx `raid`), and an AI vampire never closes in on
+   wakes (and stays awake while the attacker is within 8 m and seen), a bot's targets the attacker (never a player's, owner's
+   hard rule 2026-12-25), its player gets "Woken in your nest" (fx `raid`), and an AI vampire never closes in on
    a foe outside the nest's shade by day; the 2-at-a-time entrance is the 6b geometry. **K2:** view `en` = enchanted
    ids, a human's only within 10 m of one of its eyes (the vampires: their side's). **Day 2 hints:** humans "look for
    bodies" / "the evidence points <dir>: raid the nest by day ..."; vampires "hide them (H) or pick a new nest (N)",
@@ -4130,7 +4141,7 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
     - **Built (game-dev 2026-12-19).** Reproduced first: only an unfinished site could go (the N4 cancel); a built
       wall, tower or torch stood for good. Now select workers, K (Tear down, a command-row tile), click the building:
       `cmd teardown {id}`. FT1 in `tear_refusal`: only what you placed, or what a player who left placed
-      (disconnected or a bot stands in); map buildings (no placer) and the last storehouse stay (checked again when
+      (disconnected); map buildings (no placer) and the last storehouse stay (checked again when
       it comes down, so two torn at once leave one). Workers take it down in half its build time (`TEAR_SHARE`),
       together, with the build clip; floor(half) of what was paid (a stone upgrade's stone included) is paid when it
       comes down; called off, the progress stays and nothing is paid. An unfinished site of yours is cancelled at
@@ -6459,6 +6470,11 @@ Each ships alone; where a design needs a later one, it ships without that part a
         run clip. At a torn-down brazier nobody stands within 62 degrees of the bowl; a standing one is struck on a circle that follows
         its tilt (0.33 / 0.06 m battered, 0.27 / 0.14 m wrecked: raised / low side), so the mallet meets it from every side.
       - *Limits (cto):* 320k triangles a frame and 125k in the shadow pass for a full match; the views above are inside both.
+      - **Nobody plays for a person (2026-12-26, the owner's rule for every game).** Repairs and sabotage already kept it; now tests
+        hold it (`test_no_takeover.py`). A person who is idle or disconnected keeps the seat, so with one in the village no bot orders a
+        repair, by day or night: what is damaged stays so until a person says "Repair". An order they gave stands while they are away
+        and only for the villagers they gave it to. Their vampire never starts a sabotage, not even when struck; one they began runs
+        its 3 s like a feed, or ends at a blow, and nothing follows it.
 14. **RP7 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
     **DEPLOYS**.

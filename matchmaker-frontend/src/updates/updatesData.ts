@@ -64,24 +64,25 @@ export const UPDATES: Record<string, Updates> = {
   Een: {
     // Known issues the owner chose to ship with (2026-12-20); move to `new` as "Fixed: ..." when fixed.
     next: [
-      'Bots never play for you', 'Known issue: played card slides under others',
+      'Known issue: played card slides under others',
       'Known issue: phone hint text cut off',
       'Known issue: deal starts face-up on deck',
     ],
     new: [
-      { date: '2026-12-25', items: ['Een! called out in Dutch'] },
+      { date: '2026-12-25', items: ['Een! called out in Dutch', 'Bots never play for you'] },
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
       { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
     ],
   },
   'Nexin Nebula': {
-    next: ['Bots never fly your ship'],
-    new: [{ date: '2026-12-25', items: ['New game! Fight for the space station', 'Matches wait until you are ready', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
+    next: ['Your first key press always counts'],
+    new: [{ date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Of Fire and Fang': {
     next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights, shadows, sounds; vampires lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights', 'Town plans, joined walls, villager skills, targets'],
     new: [
-      { date: '2026-12-25', items: ['Buildings show damage; order villagers to repair', 'Vampires break gates, tear down braziers', 'Heavier axe swings; new vampire feeding sound', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night'] },
+      { date: '2026-12-26', items: ['Buildings show damage; order villagers to repair', 'Vampires break gates, tear down braziers'] },
+      { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night', 'Wrecked-looking damaged buildings; new vampire feeding sound', 'Clear warning when the sun is coming'] },
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
       { date: '2026-12-18', items: ['Beast allies, nest raids, smarter bots', 'End-of-match recap; balanced fights', 'Vampires hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
@@ -118,8 +119,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: ['Bots never play for you'],
+    next: [],
     new: [
+      { date: '2026-12-25', items: ['Bots never play for you'] },
       { date: '2026-12-20', items: ['Fuller swap, splinter and coin sounds', 'Wrench sound removed'] },
       { date: '2026-12-19', items: ['New flag-taken sound', 'New flag-returned sound', 'Cork sound gone: fiery power-up', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Kill log, team board, 6 gadget slots'] },
@@ -142,9 +144,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Bots never play for you'],
+    next: [],
     new: [
-      { date: '2026-12-25', items: ['E also fires your special', 'Sounds for weapon picks', 'Armor critical warning below 25% hull'] },
+      { date: '2026-12-25', items: ['E also fires your special', 'Sounds for weapon picks', 'Armor critical warning below 25% hull', 'Bots never play for you'] },
       { date: '2026-12-20', items: ['Deeper laser pews and ship sounds'] },
       { date: '2026-12-19', items: ['New missile, grenade and bouncy laser sounds', 'New hit, score and respawn sounds'] },
       { date: '2026-12-17', items: ['Softer sounds; every special weapon heard'] },
@@ -171,8 +173,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Bots never play for you', 'Stronger single-shot castle gun'],
+    next: ['Stronger single-shot castle gun'],
     new: [
+      { date: '2026-12-25', items: ['Bots never play for you'] },
       { date: '2026-12-20', items: ['Fuller build, coin, swing, harpy sounds', 'Wrench sound removed'] },
       { date: '2026-12-19', items: ['Seat bots yourself, up to 10 players', 'Sell buildings for half (not Banks)', 'No circles under units', 'Deeper magic sound, no zap'] },
       { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Smoother play with big armies'] },
@@ -199,9 +202,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Meaty catch, snack and shop sounds', 'Bots never play for you'],
+    next: ['Meaty catch, snack and shop sounds'],
     new: [
-      { date: '2026-12-25', items: ['Announcer voice says HEADSHOT', 'Gold for one maxed upgrade, choose wisely'] },
+      { date: '2026-12-25', items: ['Announcer voice says HEADSHOT', 'Gold for one maxed upgrade, choose wisely', 'Bots never play for you'] },
       { date: '2026-12-20', items: ['Hooked ally denied; catches hang at tip', 'Bounces stay put; tangles smooth out gently', 'Fuller chomp and snag; shop always loads', 'Every hit hooks you; mutual hooks meet', 'Return cooldown; hooks pass hooks; Bloodletter drains'] },
       { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },

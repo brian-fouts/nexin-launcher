@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from arcade.games import nebula_data as D
+from arcade.games import nebula, nebula_data as D
 from arcade.games.nebula import DEAD, DOCKED, FLYING
 from arcade.games.nebula_wrap import diff
 
@@ -164,30 +164,36 @@ def test_a_page_that_reloads_finds_its_ship_still_in_the_dock(dead):
     if dead:
         die(g, s)
     g.set_connected("p", False)
-    run(g, D.BOT_WAITS - 0.5)
-    assert s.bot and s.state == DOCKED and all(o.state != DOCKED for o in g.ships if o is not s and o.life == 1)
+    run(g, D.RELOAD - 0.5)
+    assert not s.bot and s.state == DOCKED and all(o.state != DOCKED for o in g.ships if o is not s and o.life == 1)
     g.set_connected("p", True)
     me = g.view("p")["me"]
     assert (me["st"], me["shop"], me.get("auto")) == ("docked", True, None)
     run(g, 20)
     assert s.state == DOCKED  # theirs again: it waits for them
     g.set_connected("p", False)
-    run(g, D.BOT_WAITS + 0.3)
-    assert s.state == FLYING  # not coming back: the bot flies on
+    run(g, D.RELOAD + 0.3)
+    assert s.bot and s.state == FLYING and g.ship_of("p") is None  # not coming back: a bot of its own
 
 
-def test_a_ship_left_in_flight_flies_on():
-    g = game(begin=False, idle_bots=False)
+def test_a_ship_left_in_flight_coasts_until_its_person_is_back():
+    g = game(begin=False)
     g.add_player("p", "x")
     g.set_connected("p", True)
     g.begin()
+    g._bot = nebula.Game._bot.__get__(g)
     s, page = g.ship_of("p"), Page(g)
+    life = s.life
     page.keys()
     page.keys(mx=1.0)
     g.step(DT)
     g.set_connected("p", False)
+    x, v, aim = s.x, math.hypot(s.vx, s.vy), s.aim
     run(g, 1)
-    assert s.state == FLYING and (s.mx or s.my)
+    assert s.state == FLYING and not (s.mx or s.my or s.fire) and s.x != x and s.aim == aim
+    assert math.hypot(s.vx, s.vy) < v
+    g.set_connected("p", True)
+    assert g.ship_of("p") is s and s.state == FLYING and s.life == life
 
 
 def test_bots_launch_as_ever():
@@ -245,15 +251,13 @@ def test_until_the_mouse_moves_the_ship_launches_towards_the_station(teams, how)
         assert (s.aim, s.dist) == (2.5, 90)
 
 
-def test_a_bot_turning_your_ship_is_no_touch_of_yours():
+def test_nothing_turns_your_ship_while_you_are_idle():
     g, s, _ = flight()
-    no_mouse(g, 1)
-    s.state, s.ring = FLYING, None
-    g._pilot(s, True)
-    for n in range(2, 6):
-        s.aim += 0.4
+    g._bot = nebula.Game._bot.__get__(g)
+    s.state, s.ring, s.aim = FLYING, None, 0.7
+    for n in range(1, 60):
         no_mouse(g, n)
-        assert s.bot
-    aim = s.aim
-    no_mouse(g, 9, mx=1)
-    assert not s.bot and s.aim == aim  # yours, on the heading the bot had
+        run(g, 0.5)
+        if s.state != FLYING:  # shot by a bot: allowed
+            break
+        assert s.aim == 0.7

@@ -1088,21 +1088,10 @@ class Game(BaseGame):
             self._assign_roles(s.team)
         return pid
 
-    STAND_INS = True
-
-    def stand_in_changed(self, pid, on):
+    def let_go(self, pid):
         s = self.skiffs[pid]
         s.mx = s.my = 0.0
-        s.fire = s.fire2 = False
-        if on:
-            self.bot_order.append(pid)
-            s.ai = {"role": "runner", "i": len(self.bots), "goal": None,
-                    "mem": Sightings(BOT_MEMORY), "first": {}, "target": None}
-            s.aspect = BOT_ASPECT  # its view box and grenade clamp = its perception box (BOT_SCREEN)
-        else:
-            self.bot_order = [b for b in self.bot_order if b != pid]
-            s.ai = None
-        self._assign_roles(s.team)
+        s.fire = s.fire2 = s.drop = False
 
     def cap_teams(self):
         """Step 9 (OW11): at Start the team count is capped by the seated ships (teams = min(teams, ships), at least

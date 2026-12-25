@@ -844,22 +844,22 @@ def test_a_silent_line_lets_go_of_everything():
     assert (s.mx, s.my, s.fire, s.charge) == (0, 0, False, 0) and g.shots == []
 
 
-def test_a_minute_without_input_gives_the_ship_to_a_bot_until_the_next_touch():
+def test_an_idle_ship_stays_yours_and_nobody_flies_it():
     g, s = person()
-    put(g, s, 3000, 1000)
-    s.streak = 3
+    g._bot = nebula.Game._bot.__get__(g)
+    for o in g.ships:
+        if o is not s:
+            o.state, o.respawn_at = nebula.DEAD, 1e9
+    put(g, s, 3000, 1000, vx=100)
+    s.gold = 5000.0
     msg = {"mx": 0, "my": 0, "aim": 0.4, "dist": 100, "fire": False, "press": 0}
-    g.command("p1", {"seq": 0, **msg, "aim": 0.5})
-    for k in range(1, 122):
+    for k in range(300):
         g.command("p1", {"seq": k, **msg})  # the page is open and sends, but nothing moves
         run(g, 0.5)
-    assert s.bot and s.here and g.view("p1")["me"]["auto"] == 1 and s.streak == 3
-    clock = s.survived
-    g.command("p1", {"seq": 200, **msg})
-    assert s.bot
-    g.command("p1", {"seq": 201, **msg, "aim": 0.41})
-    assert not s.bot and s.survived == clock and "auto" not in g.view("p1")["me"]
-    assert g.cuts["pilot_change"] == 1  # one life, counted apart once
+        assert (s.bot, s.state, s.mx, s.my, s.fire, s.aim) == (False, "flying", 0, 0, False, 0.4)
+    me = g.view("p1")["me"]
+    assert not g.shots and s.x > 3000 and s.y == pytest.approx(1000) and math.hypot(s.vx, s.vy) < 1
+    assert "auto" not in me and s.gold > 5000 and not any(s.parts.values()) and g.cuts["pilot_change"] == 0
 
 
 # ================================================================================================ the end

@@ -82,7 +82,7 @@ def test_seat_and_bot_land_on_their_team():
 
 
 
-# ------------------------------------------------------------------------------- C21/C22: disconnects in play
+# ------------------------------------------------------------------------------- C21: disconnects in play
 def seated_game(seed=4):
     g = ch.Game({"kill_limit": 99}, random.Random(seed))
     g.seat("a", "A", 0)
@@ -95,20 +95,24 @@ def seated_game(seed=4):
     return g
 
 
-def test_a_disconnected_chonk_is_bot_driven_and_drops_its_shield_like_a_bot():
+def test_a_disconnected_chonk_stands_still_and_buys_nothing():
+    """Owner's hard rule 2026-12-25: no bot plays for a person (was G5 / C22: bot-driven until they came back)."""
     g = seated_game()
     a = g.chonks["a"]
-    assert a not in g.driven()
-    calls = []
-    real = g._break_shield
-    g._break_shield = lambda c: (calls.append(c.pid), real(c))
+    a.gold = 5000
+    ran = []
+    real = g._bot
+    g._bot = lambda c, dt: (ran.append(c.pid), real(c, dt))
+    g.command("a", {"mx": 0, "my": 0, "gx": 400, "gy": 100, "ax": 900, "ay": 300})
     g.set_connected("a", False)
-    assert a in g.driven()
-    x0, y0 = a.x, a.y
     for _ in range(30 * 6):
+        x0, y0 = a.x, a.y
         g.step(DT)
-    assert (a.x, a.y) != (x0, y0) or a.deaths  # the bot code moved it
-    assert "a" in calls  # through _break_shield (C22)
+        # only a hook, a push or a respawn moves it: never its own feet
+        assert (a.mx, a.my, a.want_hook) == (0, 0, False) and a.route == []
+        assert (a.x, a.y) == (x0, y0) or a.dragged_by or a.deaths
+    assert set(ran) == g.bots and not any(h["o"] == "a" for h in g.hooks)
+    assert a.spent == 0 and a.gold >= 5000 and sum(a.up.values()) == 0
     assert "a" not in g.bots and g.summary() is None
     g.score[0] = g.limit = 1
     g.step(DT)
@@ -120,22 +124,20 @@ def test_a_disconnected_chonk_is_bot_driven_and_drops_its_shield_like_a_bot():
 def test_reconnect_returns_control_with_no_inherited_order_or_hook():
     g = seated_game()
     a = g.chonks["a"]
-    g.set_connected("a", False)
-    for _ in range(30 * 3):
-        g.step(DT)
     a.route.append((10.0, 10.0))
     a.mx = a.my = a.kx = a.ky = 1.0
     a.want_hook = True
-    a.ai["goal"] = (5.0, 5.0)
-    g.set_connected("a", True)
-    assert a not in g.driven()
+    g.set_connected("a", False)
     assert a.route == [] and (a.mx, a.my, a.kx, a.ky) == (0, 0, 0, 0) and a.want_hook is False
-    assert a.ai["goal"] is None and a.ai["path"] == [] and "mem" not in a.ai
-    hooks = len([h for h in g.hooks if h["o"] == "a"])
+    for _ in range(30 * 3):
+        g.step(DT)
+    g.set_connected("a", True)
     x, y = a.x, a.y
     g.step(DT)
-    assert len([h for h in g.hooks if h["o"] == "a"]) <= hooks  # no hook thrown for them
-    assert (a.x, a.y) == (x, y) or a.dragged_by or not a.alive  # and no walking on a bot's order
+    assert not any(h["o"] == "a" for h in g.hooks)  # no hook thrown for them
+    assert (a.x, a.y) == (x, y) or a.dragged_by or not a.alive  # and no walking
+    g.command("a", {"mx": 1 if a.team == 0 else -1, "my": 0, "ax": 900, "ay": 300})  # theirs again at once
+    assert a.mx
 
 
 def test_team_counts_never_change_over_a_match_with_disconnects():

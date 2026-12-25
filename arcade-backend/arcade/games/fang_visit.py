@@ -21,7 +21,7 @@ it may stand in on one entry (`VISIT`), its blood (`visit_line`) and the threat 
 
 Fair perception (VB-R1): prey, bows and threats come from its own K1 store, lights and buildings from what its side
 remembers. Its own light (`u.lit`), its own body in its hands and its own way being blocked are its own truth.
-Vampire bots only (a bot standing in for a player too): a player's vampire has none of this."""
+Vampire bots only: a player's vampire has none of this."""
 import functools
 import math
 

@@ -181,14 +181,11 @@ describe("every hull in both steerings", () => {
   });
 });
 
-describe("a bot flies your idle ship", () => {
+describe("nobody but you flies your ship", () => {
   const ray = (a: number) => ({ beams: [[0, 3000, 1000, 3000 + Math.cos(a) * 260, 1000 + Math.sin(a) * 260, "laser", 0, 0]] });
-  it("its beam is drawn from your ship, whose nose follows it; once you fly yourself only your own mouse draws one", async () => {
-    await begin("interceptor", 0, { auto: 1 }); for (let i = 0; i < 12; i++) step(ray(1), [], { auto: 1 });
-    const b = last().beams[0]; expect(last().beams).toHaveLength(1); expect(b).toMatchObject({ i: 0, w: "laser", team: 0 }); expect(Math.atan2(b.y2 - b.y, b.x2 - b.x)).toBeCloseTo(1, 1); expect(last().ships[0].a).toBeCloseTo(1, 1);
-    step({}, [], { auto: 1 }); expect(last().beams).toEqual([]); // it stopped
-    step(ray(1), [], { auto: 1 }); step(ray(1)); expect(last().beams).toEqual([]); // you are back: the server's word on your beam isn't drawn
-    aimAt(300, 0); down(); step(ray(1)); expect(last().beams).toHaveLength(1); expect(last().beams[0].y2).toBeCloseTo(last().beams[0].y, 0);
+  it("your nose and your beam follow your own mouse only, whatever a server says", async () => {
+    await begin("interceptor"); step(ray(1)); step(ray(1)); expect(last().beams).toEqual([]);
+    aimAt(300, 0); down(); step(ray(1)); expect(last().beams).toHaveLength(1); expect(last().beams[0].y2).toBeCloseTo(last().beams[0].y, 0); expect(last().ships[0].a).toBeCloseTo(0, 5);
   });
 });
 

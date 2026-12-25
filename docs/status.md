@@ -480,3 +480,14 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-25: **Chonk Sticks gold** (owner: at most one maxed stat a match; docs/arcade/chonk-sticks.md, last section): a stat's levels cost
   250 rising by 18 (8,420 to max, was 2,000), permanent items 700-2,500, income unchanged. By formula no player earns two maxed stats (16,840)
   at a default kill limit.
+- 2026-12-25: **Bots never play for a person** (owner's hard rule), all arcade games, Nexin Nebula too: no-show and
+  disconnected seats stay theirs and stand still (no stand-ins in Capture the Flag, Castle, Skimmer; no bot-driven chonks), Een passes a late
+  or away turn by a clock rule that chooses nothing, a player's vampire in Of Fire and Fang is warned of the sun but never walked to shade.
+  `test_no_takeover.py` runs every game with an idle, an absent and a dropped-out player and fails if anything is chosen for them.
+- 2026-12-25: **Bots never decide for people, in every arcade game** (owner's hard rule, CLAUDE.md). Live 21:51 (7f04b9e2: Chonk Sticks, Een,
+  Castle Squabble, Capture the Flag, Skimmer Skirmish, Of Fire and Fang) and 22:09 (a9410809: Nexin Nebula). Idle, late or absent people's
+  characters stay theirs, unplayed; `test_no_takeover.py` guards every game. Een: a turn that runs out draws and passes, and 5 minutes
+  without a card ends the match. Nebula: a leaver takes ship and gold along, a bot fills the seat as its own pilot.
+  Also live (a9c23dd0, 20:08): Nebula's docks open together at the start, bots count their own crew (2 and 3 teams), a break-off hint.
+  Open: whether a person's enchanted wolf (Fang) hunts by itself by day (asked the owner); Een's "Nobody won" results heading reads oddly;
+  long Nebula death tips may be cut off at 1024 wide; test_fang_night11's seeded night-1 contact test (sim) fails, also before this change.

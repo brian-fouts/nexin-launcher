@@ -107,7 +107,7 @@ def test_attackers_wait_for_bots_not_for_people(people, needed):
         own_station(g, 1)
         mine = team(g, 0)
         for m in mine[:people]:
-            m.bot = False
+            m.pid = "someone"
         bots = (mine[people:] + mine[:people])[:there]
         for m in bots:
             put(g, m, *B._rally(g, m))
@@ -120,7 +120,7 @@ def test_in_teams_of_three_a_person_counts_like_a_bot():
     """Two bots alone only feed the threes they would meet."""
     g = scene(4)
     mine = team(g, 0)
-    mine[0].bot = False
+    mine[0].pid = "someone"
     assert B._crew(g, mine[1]) == mine and len(B._crew(scene(3), scene(3).ships[0])) == 4
 
 
@@ -130,7 +130,7 @@ def test_half_of_a_teams_bots_hold_the_station_whoever_else_flies_there():
         own_station(g, 0)
         mine = team(g, 0)
         for i in people:
-            mine[i].bot = False
+            mine[i].pid = "someone"
         knows(g, *mine)
         for m in mine:
             put(g, m, SX - 500, SY)
@@ -331,24 +331,24 @@ def test_a_full_ship_and_a_huge_purse_end_the_shopping():
     assert set(s.parts.values()) == {3} and s.gun == "needle" and s.gold == 1e6 - 500 - 3 * 1700
 
 
-def test_a_bot_leaves_a_persons_gold_alone_until_they_are_gone_for_good():
+def test_a_bot_never_spends_a_persons_gold_however_long_they_are_gone():
     g = game(on=GARAGE, begin=False, idle_bots=False)
     g.add_player("p", "Ann")
+    g.set_connected("p", True)
     g.begin()
     s = g.ship_of("p")
     s.gold = 5000.0
-    g._pilot(s, True)  # idle for a minute: a bot flies, she is still here
-    B.think(g, s)
-    assert not any(s.parts.values()) and s.gold == 5000
+    run(g, 200)  # idle in the dock
+    had = s.gold
+    assert not any(s.parts.values()) and had > 5000 and s.state == "docked"
     g.set_connected("p", False)
-    g.t += D.BOT_SPENDS_AFTER - 1
-    B.think(g, s)
-    assert not any(s.parts.values()) and s.gold == 5000
-    g.t += 2
-    B.think(g, s)
-    assert all(s.parts.values()) and s.gold < 5000
-    g.set_connected("p", True)  # back after all: the same ship, with what was bought for it
-    assert g.ship_of("p") is s and all(s.parts.values())
+    run(g, D.RELOAD + 0.1)
+    assert s.bot and s.gold < had  # another pilot, with gold of its own
+    had = g.saved["p"]["gold"]
+    run(g, 200)
+    g.add_player("p", "Ann")
+    s = g.ship_of("p")
+    assert s.gold == had and not any(s.parts.values())
 
 
 # ================================================================================================ hulls (Balance v1, "Bots and hulls")

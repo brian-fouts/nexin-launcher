@@ -441,8 +441,9 @@ SH5 Moving shade and level 1-2 vampires (owner Q6: "the game won't even let them
    - movement (WASD and path steps) of an L1-2 vampire into a point where `shaded()` is false is refused at the
      shade edge, like a wall
    - shade vanishing under it: the server warns (`shade_ends_in` seconds, own vampire only, HUD status slot) when its
-     cell leaves the window; if it is still caught in sun, it auto-retreats to the nearest cell shaded for W (BFS on the
-     layer inside the I2 expansion budget, player move input ignored until in shade) and takes sun damage per the
+     cell leaves the window. A vampire **bot** still caught in sun auto-retreats (never a person's vampire: owner's hard
+     rule 2026-12-25; it is only warned and keeps its keys) to the nearest cell shaded for W (BFS on the
+     layer inside the I2 expansion budget) and takes sun damage per the
      formula meanwhile (game-designer may set a grace time; number goes in N-table)
    - L3+ move freely; sun damage uses `shaded()` only
    - bots plan on the static layer + buildings in their K1 store; they sense the sun on their own position
@@ -1109,8 +1110,8 @@ VB-R7 Cost: `vampire_bot` stays on its think slot (4 Hz). A think ≤ 1.0 ms Mac
     think while `u.lit`. Paths only through `PathQueue`. Max-load median ≤ baseline + 0.2 ms.
 VB-R8 No wire change: no new act, view field, fx or tile; `ACTS` pin unchanged. The skip or contact reason goes to
     `match_log` / test state only, and reaches players at most after the result.
-VB-R9 Player vampires and stand-in bots: a player's vampire keeps every rule it has (light never blocks it); a bot standing
-    in for a player follows the bot rules. The feed-or-enchant function uses `self.rng` only and returns "feed".
+VB-R9 Player vampires: a player's vampire keeps every rule it has (light never blocks it), and no bot ever plays it
+    (owner's hard rule 2026-12-25). The feed-or-enchant function uses `self.rng` only and returns "feed".
 VB-R10 Old pins are changed, not deleted: each edited assertion in `test_fang_night11.py`, `test_fang_bots.py`,
     `test_fang_siege_pacing.py` names the VB1 line that replaces it. `test_a_bot_vampire_never_stands_2_s_in_the_light...`
     becomes the VB1 light-seconds bound, still per night and per skill.
@@ -1162,6 +1163,8 @@ RP-R5 **State:** `Unit.mend` (bool, the standing order) and `Unit.mend_base` (th
     reach and rate checks; `tgt` optional: a building id, any finished one whose remembered row is under 100% or sabotaged,
     mended first). Cleared by any other order, follow, arming, death. `_job_ok(("repair", bid))` = still remembered as damaged.
     Tests: WB4 table for the act; each clearing event.
+RP-R5b **Never for a person (owner, 2026-12-26).** `order_mend` and `start_sabotage` run only from a person's own message or for a bot's pid;
+    `bot_mend` runs only while every human seat is a bot (an idle or away person's seat is not). Tests: `test_no_takeover.py`.
 RP-R6 **`by_hand` stays in VS (VS-C4).** RP needs only that nobody takes a repairer away, and `mend` says that: `bot_build`, `_arm_workers`, `_bot_man_towers`
     and `raid_axes` skip units with `mend` set by a player. Landing `by_hand` now, without the "Free" command that clears it, would leave bots
     beside a player without workers. In step 17a a player's `mend` also counts as `by_hand`. Test: a mixed team, each of the four, the

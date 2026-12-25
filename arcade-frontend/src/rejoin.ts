@@ -7,7 +7,7 @@
 /** The arcade games with a fixed roster (catalog.py roster_locked): a leaver keeps the seat and can rejoin it. */
 export const ROSTER_LOCKED = new Set(["castle-squabble", "chonk-sticks", "capture-the-flag", "skimmer-skirmish", "bling-my-grunt", "of-fire-and-fang"]);
 /** Games a page without a ticket goes back into through the launcher's /rejoin: those, and Nexin Nebula, whose roster is
- *  open: a leaver's seat frees at once, and the matchmaker gives them a new ticket while a seat is free. */
+ *  open: a leaver's seat frees in seconds, and the matchmaker gives them a new ticket while a seat is free. */
 export const REJOINS = new Set([...ROSTER_LOCKED, "nexin-nebula"]);
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const HOP_GUARD_MS = 30_000;
@@ -39,7 +39,7 @@ export function hopUrl(launcher: string, sessionId: string): string | null {
   return new URL(`/rejoin/${sessionId}`, launcher).toString();
 }
 
-/** Leaving the page by any way gives the seat back at once: Chrome keeps the socket of a page it may show again (the back
+/** Leaving the page by any way closes its line at once: Chrome keeps the socket of a page it may show again (the back
  *  button) open, and the server would wait for its timeout. A page shown again like that is dead, so it loads anew, which
  *  goes back in like a reload. */
 export function freeSeatOnLeave(win: Pick<Window, "addEventListener">, close: () => void, reload: () => void) {

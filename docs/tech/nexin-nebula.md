@@ -142,19 +142,24 @@ J7 `room.py`, unlocked games only, while loading or playing: when a person's las
    `Room.order`; add them back on return. `room_view()["players"]` never has more than 12 names. After the end the list
    stays, for results and rematch.
 J7a Leaving the page by any way (another address, the Launcher link, the back button, a closed tab) closes the socket on
-   `pagehide`, so a bot has the ship at once; Chrome would keep it open for a page it may show again. Shown again by the back
-   button, the page loads anew. A load without a ticket goes through the launcher's `/rejoin/<id>` like a fixed-roster game
-   (rejoin.md R1, `may_return`) and gets the same ship back while a bot flies it.
+   `pagehide`; Chrome would keep it open for a page it may show again. The Launcher link first sends `{"act": "leave"}`: then the
+   seat is free at once, otherwise after `D.RELOAD` (10 s; the server can't tell a closed tab from a reload). Shown again by the
+   back button, the page loads anew. A load without a ticket goes through the launcher's `/rejoin/<id>` like a fixed-roster game
+   (rejoin.md R1, `may_return`) and gets the same ship back, or its saved one.
 J8 Lobby layout: `{"teams": ["Players"], "seats": 12, "bots": "none"}`. The lineup then holds people only, and `begin()` fills
    the ships with bots.
-J9 Ships are 12 fixed slots, separate from player ids. A joiner takes, in order: a slot no person has flown, then the one
-   whose person left longest ago. This picks the slot **inside** the team; the team itself comes only from the owner's rule
-   (fewest people, then fewest kills, then random), however recently its free ships were left.
+J9 Ships are 12 fixed slots, separate from player ids. A slot is a seat: `Ship.pid` is its person, None = a bot. **No bot code
+   ever runs for a seat with a person in it or for a person's record** (owner, a hard rule; `test_nebula_people.py`). A joiner
+   takes a bot's seat and never its ship. Only when no bot has a seat, that of whoever's line broke longest ago (the SDK hands
+   that seat out at once, J2), whose ship then leaves with them. The team comes only from the owner's rule (fewest people, then
+   fewest kills, then random). `_leave` saves a person's record, `_sit` puts the next pilot with a ship of their own in the dock.
 J10 Lobby people who haven't arrived are bots for every rule ("fewest players" counts connected people only).
-J11 Someone taking back a ship in flight gets it at their first input; until then the bot flies it, so nobody dies on the
-   loading screen. Leaving clears held thrust, fire and charge.
+J11 Whoever is idle or loading has a ship nobody flies: no thrust, aim, shot, purchase or launch. Leaving clears held thrust, fire
+   and charge; what was already done (a shell in the air, gold paid in) just finishes. A record saved within `KILL_CREDIT` of a hit
+   counts as a death (gold, streak, deaths; no kill, score or bounty for anyone). `Ship.wait` keeps what is left of a respawn, or 5 s for whoever left in
+   flight; `_sit` starts them `dead` for that long, so the page counts down as after a death.
 J11a **The start** (`_shut` in `nebula.py`): while the docks are shut `Game.t` stays 0 and only people are stepped (input age,
-   reloads, swaps, view shape; not idling), so an all-bot match is the same to the last digit as before. The view's `t` is the page's clock and does run
+   reloads, swaps, view shape), so an all-bot match is the same to the last digit as before. The view's `t` is the page's clock and does run
    (`t` + `held`); `held` is how much of it wasn't the match, `docks` = [seconds left, pilots not ready, are you ready]. `me.wait`
    is 1 unless your own press would open the docks, so no page, a release 3 one included, shows a launch that isn't
    allowed; such an older page counts a held key as let go and must press again once they are open. Browser check:
