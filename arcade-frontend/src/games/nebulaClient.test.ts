@@ -5,6 +5,7 @@ import { miniDom, MiniEl, type MiniDom } from "./miniDom.fixture";
 import { readFileSync } from "node:fs";
 import rules from "./nebulaRules.json";
 import { diff } from "./nebulaWrap";
+import { STORE_KEY } from "./nebulaOptions";
 
 const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], docks: [] as any[], played: [] as string[], map: null as any, sound: false, voices: [] as { clip: string; vol: number }[] }));
 vi.mock("./nebulaHud", async (real) => { const m = await real<typeof import("./nebulaHud")>(); return { ...m, NebulaHud: class extends m.NebulaHud { view(...a: Parameters<InstanceType<typeof m.NebulaHud>["view"]>) { S.map = { ...a[4], ships: a[4].ships.map((x: any) => ({ ...x })) }; return super.view(...a); } } }; });
@@ -36,6 +37,7 @@ async function start(role = "player") {
 }
 beforeEach(async () => {
   dom = miniDom(); vi.stubGlobal("document", dom.document); vi.stubGlobal("window", dom.window); vi.useFakeTimers();
+  (dom.window as any).localStorage = { getItem: (k: string) => (k === STORE_KEY ? '{"steering":"screen"}' : null), setItem() {} }; // with the ship: nebulaOptions.test.ts
   sent = []; now = 1000; t = 0; S.fail = 0; S.loads = 0; S.drawn.length = 0; S.played.length = 0; S.sound = false; S.voices.length = 0; await start();
   vi.stubGlobal("performance", { now: () => now });
 });

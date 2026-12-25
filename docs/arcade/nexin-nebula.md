@@ -267,7 +267,13 @@ From the owner's Q3 answer:
 - Ships keep most of their momentum: you keep going until you thrust another way. At most a slight friction.
 
 Filled in by us, until the owner says otherwise:
-- *default* WASD thrusts up, left, down and right on the screen; the mouse aims. You can fly one way and shoot another.
+- The mouse aims, WASD thrusts. Two ways to steer, each player's own choice under **Options** (the owner, 2026-12-25: > "the
+  controls don't seem quite right. i think forward should engage forward thrust, back should engage backward thrust. but lets
+  make an options screen that changes it so people can use either what exists now or this other version"):
+  - **Follow the ship** (everybody starts with this): W thrusts the way the ship faces, S straight backwards, A and D to its left
+    and right. The ship faces the mouse, so while a key is held the thrust turns with the aim.
+  - **Follow the screen** (the only one until then): W, A, S and D thrust up, left, down and right on the screen, so you can
+    fly one way and shoot another.
 - *default* Every ship has a top speed. Engines raise it and the thrust; heavier hulls take longer to turn around.
 - *default* "Sitting on" a station means being anywhere over it, not standing still. Slowing down to stay on it is part
   of the skill.
@@ -995,7 +1001,15 @@ What the code needs that it doesn't have (checked 2026-12-25):
   for the other hulls. While one is off, the server refuses the act, and nothing about it is sent, shown or mentioned.
 - **Rendering:** three.js, orthographic, straight down, filling the canvas, 800,000 px² of world on every screen shape (aspect
   clamped as in Skimmer). The camera never clamps.
-- **Keys:** WASD thrust, mouse aim, left button fire (hold to charge, click again to set off a missile), B shop while docked.
+- **Keys:** WASD thrust (with the ship or with the screen: Options), mouse aim, left button fire (hold to charge, click again to
+  set off a missile), B shop while docked, O options.
+- **Options** (`nebulaOptions.ts`): a popover like the shop, opened by O or the small button in the bottom panel's lowest row,
+  above that button so your ship stays in sight. Closes with O, Esc, its cross or a click elsewhere; one popover at a time; the
+  match goes on. The browser remembers the choice (`nexin-nebula-options`). One more option is one more entry in `OPTIONS`.
+  - The page turns the keys into a thrust on the map; the server only ever gets that vector, so it knows nothing of the two ways.
+    The thrust is worked out with the aim it is sent with (N3), so prediction and server agree, and no extra messages go out.
+  - Until the mouse has moved, "forward" is the heading the server gave the ship.
+  - After a change of steering, a key that is still down rests until it is pressed again, as after docking.
 - **What you see:** V1 to V7. Ships and shots only inside your own view box. The minimap shows you, teammates, docks and the
   station as you last saw it; enemies only while they are on your screen.
 - **Messages:** score and clock in the top bar; capture progress, respawn, kills and hints in the bottom panel. Only the shop

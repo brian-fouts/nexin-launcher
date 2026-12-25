@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import rules from "./nebulaRules.json";
+import { thrustFor } from "./nebulaOptions";
 import { Clock, fly, meetsArm, meetsCircle, Other, Own, Shots, TICK, Trigger, type Flight } from "./nebulaPredict";
 import { diff, dist, norm } from "./nebulaWrap";
 
@@ -120,6 +121,16 @@ describe("your own ship (P3, P5)", () => {
     });
     expect(worst).toBeLessThan((F.top / 60) * 1.8); // about one frame of flight, corrections included
     expect(gap).toBeLessThan(12);
+  });
+  for (const [lat, jitter] of [[20, 0], [100, 0], [100, 30]]) it(`steered with the nose, W held and the mouse going round: never jumps at ${2 * lat} ms (jitter ${jitter})`, () => {
+    const w = new World(lat, jitter), p = new Page(w), push = { x: 0, y: 0 };
+    let lx = -1, ly = -1, worst = 0, gap = 0;
+    play(w, p, 6, (now) => { // the thrust turns with every aim that is sent (each 50 ms), as in nebula.ts
+      p.aim = now / 500; thrustFor("ship", { x: 0, y: -1 }, p.aim, push); p.mx = push.x; p.my = push.y; const o = p.own.pos;
+      if (lx >= 0 && now > 1000) { worst = Math.max(worst, Math.hypot(diff(lx, o.x), diff(ly, o.y))); gap = Math.max(gap, p.own.gap); }
+      if (o.on) { lx = o.x; ly = o.y; }
+    });
+    expect(worst).toBeLessThan((F.top / 60) * 1.8); expect(gap).toBeLessThan(12); // the same limits as keys on the screen's axes
   });
   it("answers a key at once, before any view says so", () => {
     const w = new World(150), p = new Page(w); play(w, p, 1.5);
