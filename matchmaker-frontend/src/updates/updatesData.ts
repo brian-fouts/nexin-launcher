@@ -76,7 +76,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Nexin Nebula': {
-    next: ['Scout garage: gold and ship upgrades', 'Five more ships, each with its own guns'],
+    next: ['Scout garage: gold and ship upgrades', 'Five more ships with their own guns'],
     new: [],
   },
   'Of Fire and Fang': {
