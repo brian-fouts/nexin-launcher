@@ -1,32 +1,43 @@
 #!/usr/bin/env node
 // Nexin Nebula with other hulls on, through the real launcher on this machine only (nebula-stack.mjs, whose server has the hulls
 // on and pays more gold a second: arcade/tools/nebula_rehearsal.py). Ann pays in for a Dreadnought over several docks, dies with
-// gold paid in, reloads, buys and flies it, fires both guns, is caught in a blast, and swaps back to the Scout.
+// gold paid in, reloads, buys and flies it, fires both guns, is caught in a blast, and swaps back to the Scout. Then she buys the
+// Interceptor and the Gunship with their better guns: every hull and gun in both steerings, and the sounds that run on.
 //   POSTGRES_HOST=... POSTGRES_PORT=... node scripts/nebula-hulls.mjs <out dir> --python <arcade python> --mm-python <matchmaker python>
-// Only hulls with finished art are on (--hulls, default "dreadnought"), so the bots fly nothing the page can't show.
+// Only hulls with finished art are on (--hulls, default all three), so the bots fly nothing the page can't show.
 // --guard: all five are on and the bots fly them: the page must neither offer nor draw the ones without finished art.
 import { sleep, steer } from "./nebula-browser.mjs";
 import { stack, standIn, underHarness } from "./nebula-stack.mjs";
-underHarness("18m");
+underHarness("28m");
 const args = process.argv.slice(2), out = args.shift(), opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, guard = args.includes("--guard");
 const errors = [], passed = [], check = (what, ok, more = "") => { passed.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"} ${what}${more !== "" ? `: ${more}` : ""}`); };
 let say = null, ports = null; const { paused, intercept } = standIn(() => ({ send: say, P: ports }), errors);
 const onEvent = (m) => { if (m.method === "Fetch.requestPaused") void paused(m); else if (m.method === "Page.javascriptDialogOpening") void say?.("Page.handleJavaScriptDialog", { accept: true }, m.sessionId); };
-const DONE = ["scout", "dreadnought"], GUNS = ["light", "needle", "siege", "shock", "arm"];
-const { P, open, send, home, SEE, until, button, fill, field, signIn, inGame, ledger } = await stack({ out, teams: "2", tag: "hulls", opt, errors, onEvent, rehearse: { NEBULA_HULLS: guard ? "all" : opt("hulls", "dreadnought"), NEBULA_RICH: guard ? "20" : "6" } }); say = send; ports = P;
+const NAMES = { scout: "Scout", interceptor: "Interceptor", fighter: "Fighter", gunship: "Gunship", frigate: "Missile frigate", dreadnought: "Dreadnought" };
+const ON = opt("hulls", "interceptor,gunship,dreadnought"), DONE = ["scout", "interceptor", "gunship", "dreadnought"], FLY = guard ? DONE : ["scout", ...ON.split(",")], ROW = [...FLY.map((c) => NAMES[c]), "Needle gun"].join(), CELLS = FLY.length + 4, GUNS = ["light", "needle", "laser", "focus", "plasma", "charged", "siege", "shock", "arm"];
+const { P, open, send, home, SEE, until, button, fill, field, signIn, inGame, ledger } = await stack({ out, teams: "2", tag: "hulls", opt, errors, onEvent, rehearse: { NEBULA_HULLS: guard ? "all" : ON, NEBULA_RICH: guard ? "20" : "6" } }); say = send; ports = P;
 // every drawn frame: which hulls and guns are on it, which hulls the server told of, and every blast near her with her health
 const WATCH = `(() => { if (window.__seen) return; const S = window.__seen = { drawn: {}, told: {}, guns: {}, mine: {}, bursts: {}, hits: [] }; const M = 6000, d = (a, b) => ((b - a + 3000) % M + M) % M - 3000; const done = new Set();
   const go = () => { const n = window.__nebula, f = n.frame, me = f.ships[f.me];
     f.ships.forEach((s, i) => { S.told[s.cls] = 1; if (s.on) S.drawn[s.cls] = (S.drawn[s.cls] ?? 0) + 1; });
-    for (const o of f.shots) if (!o.done) { S.guns[o.w] = 1; if (o.mine) S.mine[o.w] = 1; } for (const b of f.beams) if (b.on) S.guns[b.w] = 1;
+    for (const o of f.shots) if (!o.done) { S.guns[o.w] = 1; if (o.mine) S.mine[o.w] = 1; } for (const b of f.beams) if (b.on) { S.guns[b.w] = 1; if (b.i === f.me) S.mine[b.w] = 1; }
     for (const b of f.bursts) if (b.on && f.now - b.t < 1) { const k = b.t + b.w; S.bursts[b.w] = 1; if (me?.on && f.me >= 0 && !done.has(k) && b.team !== Math.floor(f.me / 6) && Math.hypot(d(b.x, me.x), d(b.y, me.y)) < b.r + 40) { done.add(k); S.hits.push({ w: b.w, hud: document.querySelector(".neb-meter.hull > span").textContent, sh: document.querySelector(".neb-meter.shield > span")?.textContent, cls: me.cls }); } }
     requestAnimationFrame(go); }; go(); })()`;
 const SHOP = `(() => { const open = !document.querySelector(".shop").hidden; return { open, cells: [...document.querySelectorAll(".shop-cell")].map((e) => { const r = e.getBoundingClientRect(); return { say: e.getAttribute("aria-label") ?? "", x: r.left + r.width / 2, y: r.top + r.height / 2 }; }), tip: document.querySelector(".shop-tip")?.innerText ?? "" }; })()`;
 const ME = `(() => { const n = window.__nebula, f = n.frame, s = f.ships[f.me]; return { cls: s.cls, on: s.on, a: s.a, x: n.me.x, y: n.me.y, docked: s.docked, back: /Back in \\d/.test(document.querySelector(".sk-pen")?.textContent ?? "") }; })()`;
+// what sounds: every running loop's level and every sound started or cut, by its file (the page itself is muted)
+const LISTEN = `(() => { const S = window.__snd = { on: [], began: {}, cut: {} }, A = window.AudioContext; if (!A) return; const name = new WeakMap(), buf = Response.prototype.arrayBuffer;
+  Response.prototype.arrayBuffer = async function () { const b = await buf.call(this), m = /sfx\\/(\\w+)\\.mp3/.exec(this.url); if (m) name.set(b, m[1]); return b; };
+  const dec = BaseAudioContext.prototype.decodeAudioData; BaseAudioContext.prototype.decodeAudioData = function (b, ...x) { const n = name.get(b), p = dec.call(this, b, ...x); return p.then((o) => { if (n) name.set(o, n); return o; }); };
+  const N = AudioBufferSourceNode.prototype, start = N.start, stop = N.stop, join = AudioNode.prototype.connect;
+  N.connect = function (to, ...x) { this.__to = to; return join.call(this, to, ...x); };
+  N.start = function (...x) { const n = name.get(this.buffer) ?? "?"; this.__n = n; S.began[n] = (S.began[n] ?? 0) + 1; if (this.loop) S.on.push(this); return start.apply(this, x); };
+  N.stop = function (...x) { S.cut[this.__n] = (S.cut[this.__n] ?? 0) + 1; const i = S.on.indexOf(this); if (i >= 0) S.on.splice(i, 1); return stop.apply(this, x); };
+  window.__level = (n) => Math.max(0, ...S.on.filter((q) => q.__n === n).map((q) => q.__to.gain.value)); })()`;
 const turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b)), d = (a, b) => ((((b - a + 3000) % 6000) + 6000) % 6000) - 3000;
 let bad = null;
 try {
-  const ann = await open("ann", "about:blank"); await intercept(ann); await ann.S("Page.navigate", { url: home + "/games/nexin-nebula" }); await signIn(ann, "Ann"); await until(ann, button("Create game"), "create"); await until(ann, `!!(${field("Teams")})`, "the form");
+  const ann = await open("ann", "about:blank"); await intercept(ann); await ann.S("Page.addScriptToEvaluateOnNewDocument", { source: LISTEN }); await ann.S("Page.navigate", { url: home + "/games/nexin-nebula" }); await signIn(ann, "Ann"); await until(ann, button("Create game"), "create"); await until(ann, `!!(${field("Teams")})`, "the form");
   await ann.ev(fill(field("Team kills"), "300")); await sleep(300); await until(ann, button("Create"), "create button");
   await until(ann, `(() => { const b = document.querySelector("[data-testid=start]"); if (location.port === "${P.game}") return true; if (b && !b.disabled) b.click(); return false; })()`, "start alone"); await inGame(ann); await until(ann, `window.__nebula.frame.me >= 0`, "her ship"); await ann.ev(WATCH);
   const keysUp = async () => { for (const k of "wasd") await ann.key(k, false); await ann.fire(false, 640, 300); }, held = () => ledger("Ann");
@@ -39,13 +50,13 @@ try {
   const inDock = async () => (await ann.ev(ME)).docked, gold = (n, s = 240) => (async () => { for (let i = 0; i < s * 5; i++) { if ((held()?.gold ?? 0) >= n) return; await sleep(200); } throw new Error(`no ${n} gold`); })();
   const die = (s) => { const was = held().deaths; return play(async () => held().deaths > was, s, "a death"); }, respawn = async () => { await until(ann, `!(${ME}).back && (${ME}).docked`, "her new ship", 20); await sleep(400); };
   if (guard) {
-    const first = await shop(true); check("the shop offers the finished ships only, though the server has all six", offers(first).slice(0, 3).join() === "Scout,Dreadnought,Needle gun" && first.cells.length === 6, offers(first).join(", ")); await ann.shot("hulls-guard-shop.png"); await shop(false);
+    const first = await shop(true); check("the shop offers the finished ships only, though the server has all six", offers(first).slice(0, FLY.length + 1).join() === ROW && first.cells.length === CELLS, offers(first).join(", ")); await ann.shot("hulls-guard-shop.png"); await shop(false);
     await play(async () => { await keep(); const others = ledger("fleet").filter((c) => !DONE.includes(c)).length; if ((await ann.ev(ME)).back) { await keysUp(); await respawn(); } return others >= 6 && Object.keys(seen.told).filter((c) => !DONE.includes(c)).length >= 3; }, 420, "ships without finished art in sight");
     await play(async () => { await keep(); if ((await ann.ev(ME)).back) { await keysUp(); await respawn(); } return false; }, 60);
     await ann.shot("hulls-guard.png"); console.log(`the server's ships: ${ledger("fleet").join(" ")}`);
     check("the server told of ships without finished art", Object.keys(seen.told).some((c) => !DONE.includes(c)), Object.keys(seen.told).join(", "));
   } else {
-    const s0 = await shop(true); check("the shop offers the Scout and the Dreadnought, no other ship", offers(s0).slice(0, 3).join() === "Scout,Dreadnought,Needle gun" && s0.cells.length === 6, s0.cells.map((c) => c.say).join(" | ")); await shop(false);
+    const s0 = await shop(true); check("the shop offers the Scout and the ships that are on, no other", offers(s0).slice(0, FLY.length + 1).join() === ROW && s0.cells.length === CELLS, s0.cells.map((c) => c.say).join(" | ")); await shop(false);
     await gold(300); let t = await tile("Dreadnought", "hulls-shop.png"), p1 = held().in.dreadnought ?? 0;
     check("first dock: a click pays in what she carries", p1 >= 300 && p1 < 2200 && t.after === `Dreadnought, ${2200 - p1}g`, `${p1} paid in, tile "${t.after}", tip "${t.tip.replace(/\n/g, " / ")}"`); await shop(false);
     // out of the dock's ring and back into it
@@ -71,7 +82,36 @@ try {
     check("a new life is a Dreadnought again", (await ann.ev(ME)).cls === "dreadnought"); await gold(400); t = await tile("Shockwave shell"); const g1 = held().in.shock ?? 0; check("its better gun is paid in the same way", g1 >= 400 && t.after === `Shockwave shell, level 0 of 1, ${1500 - g1}g`, t.after); await shop(false);
     await gold(1500 - g1 + 20); await tile("Shockwave shell"); check("and bought", held().gun === "shock"); await shop(false); check("the shockwave shell fires and bursts", await fires("shock", "hulls-shock"));
     if (!(await ann.ev(ME)).back) await die(300); await respawn(); await sleep(800); t = await tile("Scout", "hulls-swap.png"); const sc = await ann.ev(ME); check("she swaps back to the Scout", held().cls === "scout" && sc.cls === "scout" && sc.on && t.after === "Scout, flying", `tip "${t.tip.replace(/\n/g, " / ")}", then "${t.after}"`); await shop(false); await ann.shot("hulls-scout.png");
-    const end = held(); check("the ledger agrees to the end", Math.abs(end.gold - end.should) < 1 && end.payments === end.earned, `${Math.round(end.gold)} gold, ${end.payments} payments for ${end.earned} deeds`);
+    const end = held(); check("the ledger agrees with one hull", Math.abs(end.gold - end.should) < 1 && end.payments === end.earned, `${Math.round(end.gold)} gold, ${end.payments} payments for ${end.earned} deeds`);
+    const popovers = `[!document.querySelector(".neb-shop").hidden, !!document.querySelector(".neb-options")].join()`, press = async (k) => { await ann.key(k, true); await ann.key(k, false); await sleep(200); };
+    /** The options' other steering, by a click like anybody's. */
+    const choose = async (n) => { if (!(await ann.ev(`!!document.querySelector(".neb-options")`))) await press("o"); const at = await ann.ev(`(() => { const r = document.querySelectorAll(".neb-choice")[${n}].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await ann.aim(...at); await ann.fire(true, ...at); await ann.fire(false, ...at); await sleep(150); await press("o"); };
+    const velocity = `(async () => { const n = window.__nebula, d = (a, b) => ((b - a + 3000) % 6000 + 6000) % 6000 - 3000, x = n.me.x, y = n.me.y, t = performance.now(); await new Promise((r) => setTimeout(r, 200)); const s = (performance.now() - t) / 1000; return [d(x, n.me.x) / s, d(y, n.me.y) / s]; })()`;
+    const away = async () => { if ((await ann.ev(ME)).back) await respawn(); if ((await ann.ev(ME)).docked) { await ann.aim(640, 120); const side = d((await ann.ev(ME)).x, 3000) > 0 ? "d" : "a"; await fly(side, 1900); } return !(await ann.ev(ME)).back; };
+    /** W for a moment, the mouse at `deg`: which way the speed changed, and where the nose points. */
+    const pushes = async (deg) => { const a = (deg * Math.PI) / 180; await ann.aim(640 + 200 * Math.cos(a), 300 + 200 * Math.sin(a)); await sleep(100); const v = await ann.ev(velocity); await ann.key("w", true); await sleep(900); const w = await ann.ev(velocity); await ann.key("w", false); const m = await ann.ev(ME); return m.back ? null : { push: (Math.atan2(w[1] - v[1], w[0] - v[0]) * 180) / Math.PI, nose: (m.a * 180) / Math.PI, gap: await ann.ev("window.__nebula.me.gap") }; };
+    const both = async (hull) => { for (const [n, mode] of [[0, "ship"], [1, "screen"]]) { let r = null, ok = false; await choose(n); for (let i = 0; i < 6 && !ok; i++) { if (!(await away())) continue; const deg = [35, 145, -35, -145][i % 4]; r = await pushes(deg); if (!r) continue; const nose = Math.abs(turn((r.nose * Math.PI) / 180, Math.atan2(200 * Math.sin((deg * Math.PI) / 180) + 300 - (await middle())[1], 200 * Math.cos((deg * Math.PI) / 180)))) * 57.3; ok = Math.abs(turn((r.push * Math.PI) / 180, mode === "ship" ? (r.nose * Math.PI) / 180 : -Math.PI / 2)) * 57.3 < 15 && nose < 3; }
+      check(`${NAMES[hull]}, steering with the ${mode}: W pushes ${mode === "ship" ? "where the nose points" : "up"}`, ok, r && `pushed ${Math.round(r.push)}, nose ${Math.round(r.nose)} degrees, ${r.gap.toFixed(1)} px corrected`); } };
+    const middle = () => ann.ev(`(() => { const r = document.querySelector("canvas").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    const buy = async (name, price, own) => { for (let i = 0; i < 4; i++) { if (own()) return; await gold(price + 20); if (!(await ann.ev(ME)).docked) { if (!(await ann.ev(ME)).back) await die(300); await respawn(); } await tile(name); await shop(false); } if (!own()) throw new Error(`no ${name}`); };
+    const level = (n) => ann.ev(`window.__level(${JSON.stringify(n)})`), sounds = (k, n) => ann.ev(`window.__snd.${k}[${JSON.stringify(n)}] ?? 0`);
+    if ((await ann.ev(ME)).docked) { await shop(true); await press("o"); const a = await ann.ev(popovers); await press("b"); const b = await ann.ev(popovers); await shop(false); check("the options and the shop are never open together", a === "false,true" && b === "true,false", `${a} then ${b}`); }
+    for (const [hull, price, guns] of [["interceptor", 400, [["laser", "Laser beam", 0], ["focus", "Focusing beam", 600]]], ["gunship", 1200, [["plasma", "Plasma cannon", 0], ["charged", "Charged plasma", 1000]]]].filter(([h]) => FLY.includes(h))) {
+      await keysUp(); if (!(await ann.ev(ME)).docked) { if (!(await ann.ev(ME)).back) await die(300); await respawn(); }
+      await buy(NAMES[hull], price, () => held().cls === hull); const m = await ann.ev(ME); check(`she buys the ${NAMES[hull]}, and it is drawn`, m.cls === hull && m.on, `gun ${held().gun}`); await ann.shot(`hulls-${hull}-dock.png`);
+      for (const [gun, name, more] of guns) {
+        if (more) { if (!(await ann.ev(ME)).docked) { if (!(await ann.ev(ME)).back) await die(300); await respawn(); } await buy(name, more, () => held().gun === gun); }
+        let ok = false, heard = 0, quiet = 1; const beam = hull === "interceptor", began = gun === "charged" ? await sounds("began", "neb_charge") : 0;
+        for (let i = 0; i < 8 && !ok; i++) { if (!(await away())) continue; await ann.aim(640, 180); await sleep(100); await ann.fire(true, 640, 180); await sleep(gun === "charged" ? 1500 : 700); if (beam) heard = await level(`neb_${gun}`); await ann.shot(`hulls-${gun}-fires.png`); await ann.fire(false, 640, 180); await sleep(beam ? 700 : 350); if (beam) quiet = await level(`neb_${gun}`); else await ann.shot(`hulls-${gun}-shot.png`); await sleep(900); await keep(); ok = !!seen.mine[gun] && (beam ? heard > 0.05 && quiet < 0.01 : !!seen.bursts[gun]); }
+        check(`its ${gun} gun ${beam ? "burns and hums, and is quiet once let go" : "fires and bursts"}`, ok, beam ? `${heard.toFixed(2)} then ${quiet.toFixed(2)}` : `sound started ${await sounds("began", `neb_${gun}`)} times`);
+        if (gun === "charged") check("the charge is heard", (await sounds("began", "neb_charge")) > began, `${(await sounds("began", "neb_charge")) - began} times`);
+        if (beam) { // while it burns, she dies or the tab goes: both are quiet at once
+          let q = null; for (let i = 0; i < 5 && !q; i++) { if (!(await away())) continue; await ann.aim(640, 180); await ann.fire(true, 640, 180); await sleep(600); const was = await level(`neb_${gun}`); const now = await ann.ev(`(() => { Object.defineProperty(document, "hidden", { get: () => true, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); const v = window.__level("neb_${gun}"); delete document.hidden; document.dispatchEvent(new Event("visibilitychange")); return v; })()`); await ann.fire(false, 640, 180); if (was > 0.05) q = [was, now]; }
+          check(`a hidden tab silences the ${gun} beam at once`, !!q && q[1] === 0, String(q)); }
+      }
+      await both(hull);
+    }
+    const last = held(); check("the ledger agrees after the other two hulls", Math.abs(last.gold - last.should) < 1 && last.payments === last.earned, `${Math.round(last.gold)} gold, ${last.payments} payments for ${last.earned} deeds`);
     check("the bots flew only finished ships", ledger("fleet").every((c) => DONE.includes(c)) && Object.keys(seen.told).every((c) => DONE.includes(c)), ledger("fleet").join(" "));
   }
   await keep(); check("no ship without finished art was drawn, nor what its guns fire", Object.keys(seen.drawn).every((c) => DONE.includes(c)) && [...Object.keys(seen.guns), ...Object.keys(seen.bursts)].every((w) => GUNS.includes(w)), `drawn ${Object.keys(seen.drawn)}; guns ${Object.keys(seen.guns)}; blasts ${Object.keys(seen.bursts)}`);
