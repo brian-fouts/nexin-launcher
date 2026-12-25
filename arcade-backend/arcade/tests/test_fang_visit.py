@@ -307,6 +307,25 @@ def test_two_bots_share_one_aim_and_never_claim_past_it():  # Done means 2
     assert all((1, v.uid) in g.night_contacts for v in vs if v.alive)  # the other one still came: a lunge
 
 
+def test_a_claim_that_comes_to_nothing_leaves_the_kill_to_the_others():  # VB1 item 1: the aim is people killed
+    g, (a, b), _ = stage(4.0, skill="easy", coven=2, people=3, at=60.0)
+    vis, other = g.visit_of(b), g.visit_of(a)
+    other.update(stage="out", claim=True, next=math.inf, exit=None)  # a is on its way with the only claim
+    g.visit_tick = lambda u, dt, tick=g.visit_tick: u is a or tick(u, dt)
+    think = g.visit_think
+    g.visit_think = lambda u, *x: u is a or think(u, *x)
+    vis.update(stage="approach", contact=True, shown=True)  # b has had its contact
+    g.night_contacts[(1, b.uid)] = g.t
+    go(g, 5, lambda: False)
+    assert vis["stage"] == "approach" and not vis["claim"]  # it neither goes in nor calls it a night
+    other["claim"] = False  # a found too many round its prey
+    assert go(g, 60, lambda: vis["claim"])
+    g.night_kills[1] = 1
+    vis.update(kind=None, prey=None, claim=False, stage="approach", look=-math.inf)
+    b.prey = None
+    assert go(g, 3, lambda: vis["stage"] == "done")  # now there is enough for tonight
+
+
 def test_a_players_kill_and_a_day_kill_stay_out_of_the_covens_count():
     g, (v,), (w,) = stage(4.0)
     g.bots.discard(v.pid)
@@ -889,6 +908,87 @@ def test_what_a_visit_aims_at_is_something_it_saw():  # VB-R1
     hide_from_vampires(g, uid=hidden.uid)
     g.knowledge(v.pid).seen.pop(hidden.uid, None)
     assert all(h.uid != hidden.uid for h in g._seen_humans(g.bot_live(v)))
+
+
+def slips_behind_a_rock(g, v, w):
+    """w, 5 m to the side of where it stood, with something in between: near enough to `sees`, but in no vampire's
+    view. (where v last saw it, where it is)."""
+    los = g.unit_los
+    g.unit_los = lambda eye, t: False if t is w and eye.side == fang.VAMPIRES else los(eye, t)
+    e = g.knowledge(v.pid).seen[w.uid]
+    a = math.atan2(w.y - v.y, w.x - v.x) + math.pi / 2
+    w.x, w.y = w.x + 5.0 * math.cos(a), w.y + 5.0 * math.sin(a)
+    w.job = ("hold", w.x, w.y)
+    g.knowledge(v.pid).live.discard(w.uid)
+    return e["x"], e["y"]
+
+
+@pytest.mark.parametrize("engaged", [False, True])
+@pytest.mark.parametrize("depth,kind", [(6.0, "take"), (None, "deep")])
+def test_a_prey_that_slips_out_of_view_is_sought_where_it_was_last_seen(depth, kind, engaged):  # VB-R1
+    if kind == "deep":
+        g, v, w = deep_stage()
+    else:
+        g, (v,), (w,) = stage(depth, at=45.0)
+    vis = g.visit_of(v)
+    assert go(g, 60, lambda: vis["stage"] == "contact" and (vis["engaged"] is not None) is engaged)
+    assert vis["kind"] == kind and not vis["blows"]
+    was = slips_behind_a_rock(g, v, w)
+    outs = watch_outs(g, lambda vis, why: (why, v.x, v.y))
+    off = 0
+    for _ in range(int(6 / 0.05)):
+        x, y = v.x, v.y
+        g.step(0.05)
+        if outs:
+            break
+        off = max(off, abs(math.degrees(math.remainder(
+            math.atan2(v.my, v.mx) - math.atan2(was[1] - y, was[0] - x), 2 * math.pi)))) if v.mx or v.my else off
+        assert v.target is None and vis["engaged"] is None
+    assert off < 5.0  # straight to where it last saw it, never after it
+    why, x, y = outs[0]
+    assert why == "lost" and math.hypot(x - was[0], y - was[1]) <= 1.0  # it isn't there: out
+    assert w.alive and w.hp == w.max and not vis["claim"]
+    # and it is free to try somebody else, so the night's contact still comes
+    put_human(g, fang.VILLAGER, *was)
+    assert go(g, 60, lambda: (1, v.uid) in g.night_contacts) and w.hp == w.max
+
+
+def test_the_sums_for_a_prey_out_of_view_go_by_where_it_was_last_seen():  # VB-R1
+    g, v, w = deep_stage()
+    vis = g.visit_of(v)
+    assert go(g, 60, lambda: vis["stage"] == "contact" and vis["engaged"] is None)
+    was = slips_behind_a_rock(g, v, w)
+    w.hp = 500  # nor is its HP read
+    asked = []
+    deep = g.deep_affords
+    g.deep_affords = lambda u, x, px, py, *a: (asked.append((x, px, py)), deep(u, x, px, py, *a))[1]
+    assert go(g, 6, lambda: vis["stage"] == "out") and vis["reason"] == "lost"
+    assert asked and all(x is None and (px, py) == was for x, px, py in asked)
+
+
+def test_a_prey_that_dies_out_of_view_is_not_known_to_be_dead():  # VB-R1
+    g, (v,), (w,) = stage(6.0, at=45.0)
+    vis = g.visit_of(v)
+    assert go(g, 60, lambda: vis["stage"] == "contact")
+    was = slips_behind_a_rock(g, v, w)
+    g.kill(w.uid, cause="starved")
+    g.step(0.05)
+    assert vis["stage"] == "contact"
+    assert go(g, 6, lambda: vis["stage"] == "out") and vis["reason"] == "lost"
+    assert math.hypot(v.x - was[0], v.y - was[1]) <= 1.0 and w.uid not in vis["dropped"]
+
+
+def test_a_pick_off_in_the_dark_follows_nobody_it_cannot_see():  # VB-R1
+    g, (v,), (w,) = stage(4.0, at=5.0)
+    g.units.pop(w.uid)
+    w = in_the_dark(g, v)
+    w.hp = w.max = 500.0
+    assert go(g, 20, lambda: v.target == w.uid)
+    was = slips_behind_a_rock(g, v, w)
+    for _ in range(40):
+        g.step(0.05)
+        assert v.target is None
+    assert math.hypot(v.x - was[0], v.y - was[1]) < math.hypot(v.x - w.x, v.y - w.y)
 
 
 def test_a_players_vampire_has_no_visit():

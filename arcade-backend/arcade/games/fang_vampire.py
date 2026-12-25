@@ -1056,8 +1056,9 @@ class VampireCore:
         ai = u.pid is None or u.pid in self.bots or u.kind == self.CREATURE  # creatures close in by themselves
         hero_bot = ai and u.kind == self.HERO  # step 5 (game-designer): keeps its target till it dies or is unseen
         if t is None or not t.alive or (not hero_bot and math.hypot(t.x - u.x, t.y - u.y) > LEASH_R) or \
-                not (self.sees(u, t) or self.revealed(u, t)):
-            u.target = None
+                not (self.sees(u, t) or self.revealed(u, t)) or \
+                (ai and u.kind == self.VAMPIRE and tg not in self.bot_live(u)):  # VB-R1: a bot never follows what a
+            u.target = None                                                     # wall or a rock hides from it
             u.detour = None
             if u.state == ATTACKING:
                 u.state = 0
@@ -1431,6 +1432,8 @@ class VampireCore:
             return  # VB (fang_visit): on its nightly visit, by the visit's own rules
         self.aim_let_go(u)
         # break off: 2 strikes from soldiers / heroes (fresh ones), or blood under 50% in a fight with a human
+        if isinstance(u.target, int) and u.target not in seen:
+            u.target = None  # VB-R1: out of its view; `_bot_prey` goes on from where it last saw it
         tg = self.units.get(u.target) if isinstance(u.target, int) else None
         hunting = u.prey is not None or u.target is not None or (u.act is not None and u.act[0] == "feed")
         if u.hits_taken and self.t - u.last_hit > HIT_FORGET_S * f:

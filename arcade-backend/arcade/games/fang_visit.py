@@ -52,6 +52,7 @@ WOUND_STAY_S = 1.0  # the last-resort lunge (one blow and out): it is beside the
 VISIT_SHARE = {"easy": 0.5, "normal": 0.6, "hard": 0.7}
 ENTER_BLOOD, ENTER_MARGIN = 0.6, 0.15
 WEAK_BLOOD = 0.67  # item 6: at this blood no bot skips for blood
+LOST_M = 0.5  # this near to where it last saw its prey, and it still doesn't see it: gone
 DEEP_RESERVE = 0.35  # item 5, the deep kill: with this left after it. More bot deaths than 1/6 a night: raise this
 DEEP_STAY_S = 2.0  # x f: its two blows, beside everybody it sees within WOUND_R
 PICK_FROM_S = 120.0  # x f, item 1b: on Easy night 1 nobody is picked off in the dark before this night second
@@ -393,8 +394,9 @@ class BotVisit:
 
     def deep_affords(self, u, x, px, py, humans, seconds):
         """Item 5: a deep kill of x (two blows) with `seconds` of light walk still ahead leaves DEEP_RESERVE of its
-        blood: two seconds beside everybody it sees within 5 m, the volleys and a hero's blow."""
-        if x.hp > DEEP_STAY_S * self.blow_dmg(u, x):
+        blood: two seconds beside everybody it sees within 5 m, the volleys and a hero's blow. x None: it is out of
+        u's view, so its HP isn't read."""
+        if x is not None and x.hp > DEEP_STAY_S * self.blow_dmg(u, x):
             return False
         lost = self._melee_at(u, x, px, py, humans) * DEEP_STAY_S + BLOW_COST + \
             ARROW_COST * self.bows_near(u, px, py) * deep_volleys(seconds)
@@ -700,30 +702,46 @@ class BotVisit:
         if v["bid"] is not None:
             return self._contact_building(u, v, f)
         x = self.units.get(v["prey"])
-        if x is None or not x.alive:
-            if lunge or x is None or v["blows"] == 0 or math.hypot(x.x - u.x, x.y - u.y) > 2.5:
-                return self._visit_out(u, v, "prey gone", clean=lunge and v["blows"] > 0)
+        if lunge and v["blows"]:
+            return self._visit_out(u, v, "lunge", clean=True)
+        if x is not None and not x.alive and v["blows"] and math.hypot(x.x - u.x, x.y - u.y) <= 2.5:  # dead at its feet
             if deep:
                 return self._visit_out(u, v, "killed")  # the body stays where it fell
             return self._visit_grip(u, v, x)
-        if lunge and v["blows"] or v["wound"] and not v["claim"] and not self._only_wounds(u, x):
+        seen = x is not None and x.uid in self.bot_live(u)
+        if seen and not x.alive:
+            return self._visit_out(u, v, "prey gone")
+        if seen and v["wound"] and not v["claim"] and not self._only_wounds(u, x):
             return self._visit_out(u, v, "lunge", clean=True)
         if v["engaged"] is not None:
-            if u.target != x.uid:
-                self._visit_out(u, v, "lost")  # out of sight, or a wall between: `_strike` let it go
-            return None
-        if math.hypot(x.x - u.x, x.y - u.y) <= 7.5:
+            if seen:
+                if u.target != x.uid:
+                    self._visit_out(u, v, "lost")  # a wall between: `_strike` let it go
+                return None
+            u.target, v["engaged"] = None, None
+        # VB-R1: out of its view, only where it last saw it (nothing else of x is read), and out if it isn't there
+        px, py = (x.x, x.y) if seen else self._last_seen(u, v)
+        d = math.hypot(px - u.x, py - u.y)
+        if not seen and d <= LOST_M:
+            return self._visit_out(u, v, "lost")
+        if d <= 7.5 and (seen or self.thinks(u)):
             humans = self._seen_humans(self.bot_live(u))
-            if not (self.wound_affords(u, x, x.x, x.y, humans, v["depth"]) if v["wound"] else
-                    self.deep_affords(u, x, x.x, x.y, humans, 2.0 * v["depth"] / VISIT_SPEED - v["lit"] / self._f())
+            if not (self.wound_affords(u, x, px, py, humans, v["depth"]) if v["wound"] else
+                    self.deep_affords(u, x if seen else None, px, py, humans,
+                                      2.0 * v["depth"] / VISIT_SPEED - v["lit"] / self._f())
                     if deep else
-                    self.visit_affords(u, self.bot_threat(x, humans=humans, bot=u))):
+                    self.visit_affords(u, self.bot_threat(x, px, py, humans, bot=u))):
                 return self._visit_out(u, v, "threat")
-            if self.engage(u, x.uid):
+            if seen and self.engage(u, x.uid):
                 v["engaged"] = self.t  # from here `_strike` closes in, straight
                 return None
-        self._steer(u, x.x, x.y)
+        self._steer(u, px, py)
         return None
+
+    def _last_seen(self, u, v):
+        """Where u last saw its visit's prey (its own K1 store)."""
+        e = self.knowledge(u.pid).seen.get(v["prey"])
+        return (e["x"], e["y"]) if e is not None else v["at"]
 
     def _contact_building(self, u, v, f):
         b = self.buildings.get(v["bid"])
@@ -870,10 +888,12 @@ class BotVisit:
         room = self.aim_room(u)
         first = not v["contact"]
         v["last"] = v["last"] and first
-        show = not first and not v["shown"] and (not room or left <= SHOW_LEFT_S * f)
+        full = self.night_kills.get(self.day, 0) >= self.aim_tonight()
+        show = not first and not v["shown"] and (full or left <= SHOW_LEFT_S * f)
         if not room and not first and not show:
-            self._visit_end(u, v, blood)  # the coven has enough for tonight, and the town saw it
-            return False
+            if full:
+                self._visit_end(u, v, blood)  # the coven has enough for tonight, and the town saw it
+            return False  # another bot only claims the last one: it prowls on, and goes in if that one fails
         lunge = show or first and (not room or v["tries"] >= 2 or self.night_t() >=
                                    (LUNGE_AGAIN_S if v["tries"] else LUNGE_BY_S) * f)
         pick, kind, wound = None, "take", False
@@ -1037,7 +1057,7 @@ class BotVisit:
                 v["dropped"].add(u.act[1])
             self.cancel_act(u)
         b = self.units.get(v["prey"])
-        if b is not None and not b.alive and not b.drained:
+        if b is not None and not b.alive and not b.drained and (v["blows"] or b.uid in self.bot_live(u)):
             v["dropped"].add(b.uid)  # what it had to leave stays left: no walk back into the light for it
         u.target, u.prey = None, None
         if u.state == ATTACKING:
