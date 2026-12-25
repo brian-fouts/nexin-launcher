@@ -56,8 +56,7 @@ Test for every new rule: if it would fit Skimmer just as well, it probably isn't
 The list does not grow; follow-ups get a default written here (marked *default*) unless they block the build.
 
 1. ~~Stations~~ answered 2026-12-25 (see Rules: stations).
-2. **Winning and match length:** *Proposal:* 5 stations in a match of about 12 minutes; hold all 5 to win at once,
-   otherwise the team that held the most station time wins.
+2. ~~Winning and match length~~ answered 2026-12-25 (see Rules: winning).
 3. **Flight:** drift with momentum, or stop when you let go (as in Skimmer)?
    *Proposal:* light drift, so engine upgrades can be felt.
 4. **Upgrades:** start fresh each match, or keep your ship between matches?
@@ -83,6 +82,20 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > "if you are sitting on your space station, then most weapons will not hit you - it will hit your space station.
   > your own weapons do not hit your own space station - so it is effectively a shield as long as you can hold it. it
   > does regenerate over time, but not while it's being attacked"
+- 2026-12-25, Q2/10 winning and match length:
+  > "the original game had no end - you accumulate gold over multiple play sessions. for our version, i think we want
+  > it to cap out at like 30 minutes or first team to a certain number of kills (100?)"
+
+## Rules: winning
+
+From the owner's Q2 answer:
+- A match ends when a team reaches the kill limit (about 100) or after 30 minutes.
+
+Filled in by us, until the owner says otherwise:
+- *default* At 30 minutes the team with more kills wins; equal kills is a draw.
+- *default* Both numbers are lobby settings. The game-designer checks by formula whether 100 kills suits small teams.
+- *default* Stations don't win the match directly: they pay for the ships that get the kills.
+- *default* 5 stations on the first map.
 
 ## Rules: stations
 
