@@ -154,6 +154,51 @@ def test_an_enemy_past_the_edge_of_its_screen_is_not_there():
         assert (s.brain.foe == foe.i) is seen and bool(s.brain.memory.seen) is seen
 
 
+def test_at_most_two_of_a_team_go_for_one_ship_when_there_is_another():
+    """And a bot counts only the teammates on its own screen: it can't know what one far away is shooting at."""
+    for far, crowded in ((False, True), (True, False)):
+        g = scene()
+        s, *mates = team(g, 0)
+        near, other = put(g, team(g, 1)[0], 3000, 900), put(g, team(g, 1)[1], 3000, 580)
+        put(g, s, 3000, 800)
+        g.near()
+        for k, m in enumerate(mates[:2]):
+            put(g, m, 3000 + 40 * k, 800 + (1500 if far else 40))
+            m.brain.foe = near.i
+        assert B._shooting(g, s, near) == (0 if far else 2)
+        B.think(g, s)
+        assert (s.brain.foe == other.i) is crowded and s.brain.foe in (near.i, other.i)
+        mates[0].state = "dead"  # one teammate on it is company, not a crowd
+        s.brain.foe = None
+        B.think(g, s)
+        assert s.brain.foe == near.i
+
+
+@pytest.mark.parametrize("owner", [0, -1])
+def test_a_bot_does_not_fly_alone_into_a_fight_it_sees_is_lost(owner):
+    def at_station(seen=True, friends=0, x=SX - 420.0, t=100.0):
+        g = scene(3)
+        g.t = t
+        if owner >= 0:
+            own_station(g, owner)
+        s = put(g, team(g, 0)[0], x, SY)
+        for m in team(g, 0)[1:1 + friends]:
+            put(g, m, SX, SY - 60)
+        for k, e in enumerate((team(g, 1)[0], team(g, 2)[0])):  # one of each enemy team: they count together
+            put(g, e, SX - 40 - 30 * k, SY + (0 if seen else 1400))
+        knows(g, s)
+        B.think(g, s)
+        return s
+    s = at_station()
+    b = s.brain
+    assert b.job == "regroup" and not b.push and off(s) == pytest.approx(B.OPEN_RALLY)
+    assert at_station(seen=False).brain.job != "regroup"  # enemies it never saw don't count
+    assert at_station(friends=1).brain.job != "regroup"  # two against two
+    assert at_station(t=5.0).brain.job != "regroup"  # the opening race
+    if owner == 0:
+        assert at_station(x=SX - 200.0).brain.job == "hold"  # already there
+
+
 def test_a_bot_acts_on_the_station_it_last_saw_not_on_the_real_one():
     g = scene()
     s = put(g, team(g, 0)[0], 1500, 3000)

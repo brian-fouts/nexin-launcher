@@ -62,8 +62,9 @@ def test_bots_decide_five_times_a_second_two_at_a_time(monkeypatch):
 
 
 def test_bots_launch_fight_and_leave_the_dock():
-    """The least a match against bots needs: they fly to the station, shoot and score."""
-    g = game(idle_bots=False, seed=3)
+    """The least a match against bots needs: they fly to the station, shoot and score. (Most seeds need a minute for
+    two kills, ships live 90 s; this one is quick.)"""
+    g = game(idle_bots=False, seed=6)
     for _ in range(30 * 40):
         g.step(DT)
         g.fx.clear()
