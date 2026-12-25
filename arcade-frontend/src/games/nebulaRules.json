@@ -81,7 +81,7 @@
  "classes": {
   "scout": {
    "name": "Scout",
-   "hull": 150,
+   "hull": 165,
    "armor": 0.0,
    "thrust": 420,
    "top": 340,

@@ -64,9 +64,9 @@ def test_an_unseen_enemy_changes_no_byte(px, py):
 def test_what_a_seen_enemy_shows_and_hides():
     g, me, foe = scene()
     put(g, foe, 3200, 1000, 100.4, -50.6, aim=1.234)
-    foe.mx, foe.my, foe.hull = 0.0, 1.0, 80
+    foe.mx, foe.my, foe.hull = 0.0, 1.0, 85
     row = shown(g, foe.i)
-    assert row[:9] == [foe.i, 3200, 1000, 100, -51, 90, math.ceil(6 * 80 / foe.hull_max), foe.life, 0]
+    assert row[:9] == [foe.i, 3200, 1000, 100, -51, 90, math.ceil(6 * 85 / foe.hull_max), foe.life, 0]
     was = seen(g)
     foe.aim, foe.gold, foe.cd, foe.hit_at, foe.hull, foe.shield, foe.dist, foe.active_at = -2, 1e5, 9, g.t, 90, 5, 3, 7
     assert seen(g) == was  # aim, gold, reload, timers and exact health aren't there

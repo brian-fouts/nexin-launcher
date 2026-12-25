@@ -106,18 +106,18 @@ describe("Nexin Nebula's shop", () => {
   it("the tooltip compares what you have with what you would get", () => {
     const items = garageItems(me({ parts: [1, 0, 2], up: [] }), stat()), line = (i: number) => tooltip(items[i], 9999).lines.join(" | ");
     expect(line(0)).toContain("40 damage/s → 48, up to 163 on one ship"); expect(line(1)).toContain("374 speed, 504 thrust → 408 speed, 588 thrust");
-    expect(line(2)).toContain("no shield → 30 shield, refills when not hit"); expect(line(3)).toContain("3 hull/s → 4.5 hull/s when not hit");
+    expect(line(2)).toContain("no shield → 33 shield, refills when not hit"); expect(line(3)).toContain("3.3 hull/s → 5 hull/s when not hit");
     expect(items.map((i) => i.cost)).toEqual([500, 500, 200, 1000]); expect(tooltip(garageItems(me({ parts: [3, 3, 3], up: ["scout"] }), stat())[0], 0).lines[0]).toBe("MAX");
     expect(["needle", "engine", "shield", "repair"].map((k) => itemId(k, { parts: [1, 0, 2] }))).toEqual(["needle", "engine2", "shield1", "repair3"]);
   });
   it("each comparison says what it means, in the server's numbers, at every step, on one line of the popover at 1024 px", () => {
     const at = (parts: number[], up: string[], s = stat()) => garageItems(me({ parts, up }), s).map((i) => { const l = tooltip(i, 9999).lines; return l.find((x) => /^(Next level|Now): /.test(x))!.replace(/^[^:]*: /, ""); });
-    expect(at([0, 0, 0], [])).toEqual(["40 damage/s → 48, up to 163 on one ship", "340 speed, 420 thrust → 374 speed, 504 thrust", "no shield → 30 shield, refills when not hit", "no repairs → 1.5 hull/s when not hit"]);
-    expect(at([1, 1, 1], []).slice(2)).toEqual(["30 shield → 60 shield, refills when not hit", "1.5 hull/s → 3 hull/s when not hit"]);
-    expect(at([2, 2, 2], []).slice(2)).toEqual(["60 shield → 90 shield, refills when not hit", "3 hull/s → 4.5 hull/s when not hit"]);
-    expect(at([3, 3, 3], ["scout"])).toEqual(["48 damage/s, up to 163 on one ship", "442 speed, 672 thrust", "90 shield, refills when not hit", "4.5 hull/s when not hit"]);
+    expect(at([0, 0, 0], [])).toEqual(["40 damage/s → 48, up to 163 on one ship", "340 speed, 420 thrust → 374 speed, 504 thrust", "no shield → 33 shield, refills when not hit", "no repairs → 1.7 hull/s when not hit"]);
+    expect(at([1, 1, 1], []).slice(2)).toEqual(["33 shield → 66 shield, refills when not hit", "1.7 hull/s → 3.3 hull/s when not hit"]);
+    expect(at([2, 2, 2], []).slice(2)).toEqual(["66 shield → 99 shield, refills when not hit", "3.3 hull/s → 5 hull/s when not hit"]);
+    expect(at([3, 3, 3], ["scout"])).toEqual(["48 damage/s, up to 163 on one ship", "442 speed, 672 thrust", "99 shield, refills when not hit", "5 hull/s when not hit"]);
     const other = JSON.parse(JSON.stringify(stat())); other.weapons.needle.dmg = 10; other.weapons.needle.streak_max = 2; other.parts.shield[1] = 0.5; other.parts.repair[1] = 0.1; // the balance changes: so do the lines
-    expect([0, 2, 3].map((i) => at([0, 0, 0], [], other)[i])).toEqual(["40 damage/s → 80, up to 160 on one ship", "no shield → 75 shield, refills when not hit", "no repairs → 15 hull/s when not hit"]);
+    expect([0, 2, 3].map((i) => at([0, 0, 0], [], other)[i])).toEqual(["40 damage/s → 80, up to 160 on one ship", "no shield → 83 shield, refills when not hit", "no repairs → 16.5 hull/s when not hit"]);
     // 392 px of text at 1024 x 640 (measured in a browser); the longest line takes 5.9 px a letter there
     const room = shopDefLayout(DEF, 1024, 358).width - 48;
     for (const p of [0, 1, 2, 3]) for (const i of garageItems(me({ parts: [p, p, p], up: p === 3 ? ["scout"] : [] }), stat())) for (const l of tooltip(i, 0).lines) expect(l.length * 6.5, l).toBeLessThanOrEqual(room);
