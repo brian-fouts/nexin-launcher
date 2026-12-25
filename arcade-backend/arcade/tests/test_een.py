@@ -403,7 +403,8 @@ def test_a_table_where_nobody_plays_ends_without_a_winner():
     run(g, 2)
     assert g.result == "Nobody won: no card was played for 5 minutes" and g.winner is None
     assert g.view(a)["over"] and g.view(a)["winner"] is None
-    assert [t["name"] for t in g.summary()["teams"]] == ["Nobody", "The rest"]
+    (table,) = g.summary()["teams"]  # one table, headed by why nobody won
+    assert table["heading"] == g.result and not table["won"] and len(table["players"]) == 2
     json.dumps(g.view(a))
 
 
