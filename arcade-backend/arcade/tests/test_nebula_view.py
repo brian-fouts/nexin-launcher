@@ -57,7 +57,7 @@ def test_an_unseen_enemy_changes_no_byte(px, py):
     foe.gold, foe.fire, foe.mx, foe.hull = 9999, True, 1.0, 40
     assert seen(g) == was
     g._new_shot(D.WEAPONS["light"], "light", foe.team, foe.x, foe.y, 0.0)
-    foe.beam = (30, 1.0, 0.0, g.tick)
+    foe.beam = (30, 1.0, 0.0, g.tick, "laser", False)
     assert seen(g) == was
 
 
@@ -97,12 +97,13 @@ def test_shots_and_beams_only_where_they_are_on_screen(px, py):
     put(g, foe, px + HW + 100, py)
     g._new_shot(D.WEAPONS["light"], "light", foe.team, norm(px + HW - 3), norm(py), math.pi)
     g._new_shot(D.WEAPONS["light"], "light", foe.team, norm(px + HW + 3), norm(py), math.pi)
-    foe.beam = (380, -1.0, 0.0, g.tick)
+    foe.beam = (380, -1.0, 0.0, g.tick, "focus", True)
     v = g.view("p1")
     assert len(v["shots"]) == 1 and v["shots"][0][3:5] == [round(norm(px + HW - 3)) % 6000, round(py)]
-    (who, x, y, x2, y2), = v["beams"]
+    (who, x, y, x2, y2, gun, side, stopped), = v["beams"]
+    assert (gun, side, stopped) == ("focus", foe.team, 1)
     assert who == -1 and diff(px, x) == pytest.approx(HW, abs=1) and diff(px, x2) == pytest.approx(HW - 280, abs=1)
-    foe.beam = (90, -1.0, 0.0, g.tick)
+    foe.beam = (90, -1.0, 0.0, g.tick, "focus", True)
     assert "beams" not in g.view("p1")
 
 
@@ -334,3 +335,23 @@ def test_the_static_part_is_json_and_small(switches):
     g = game(3, switches)
     text = json.dumps(g.static(), allow_nan=False)
     assert len(text) < 8000 and g.static()["perTeam"] == 4
+
+
+def test_charge_heat_and_blasts_as_the_page_reads_them():
+    """docs/tech/nexin-nebula.md N7: the last field of a ship's row, and a blast's middle, radius, gun and team."""
+    g, me, foe = scene()
+    put(g, me, 3000, 1000)
+    put(g, fit(g, foe, "gunship", True), 3200, 1000)
+    row = lambda: next(r for r in g.view("p1")["ships"] if r[0] == foe.i)  # noqa: E731
+    assert row()[9] == D.CLASS_IDS.index("gunship") and row()[13:] == [1, 0]
+    foe.charge = 0.7
+    assert row()[14] == 3
+    fit(g, foe, "interceptor", True)
+    for seconds, level in ((0.0, 0), (0.9, 1), (2.0, 2), (4.0, 4), (9.0, 4)):
+        foe.heat = (me.i, me.life, seconds)
+        assert row()[14] == level
+    g.fx.clear()
+    put(g, fit(g, foe, "dreadnought", True), 3300, 1000, aim=math.pi / 2, dist=150)
+    foe.click_at = g.t
+    run(g, 1)
+    assert [e for e in g.fx if e["k"] == "blast"] == [{"k": "blast", "x": 3300, "y": 1150, "w": "shock", "r": 125, "tm": foe.team}]

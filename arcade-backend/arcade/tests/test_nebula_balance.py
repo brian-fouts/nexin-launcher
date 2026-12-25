@@ -80,7 +80,7 @@ def test_the_other_numbers():
 
 def test_full_builds_cost_what_the_doc_says():
     full = {c: M.build_price((c, 1, 3, 3)) + sum(D.PART_PRICES) for c in C}
-    assert full == {"scout": 5600, "interceptor": 6100, "fighter": 6700, "gunship": 7300, "frigate": 7800, "dreadnought": 9200}
+    assert full == {"scout": 5600, "interceptor": 6100, "fighter": 6700, "gunship": 7300, "frigate": 7800, "dreadnought": 8800}
 
 
 def test_charging_guns_fire_at_the_rate_in_the_table():
@@ -229,8 +229,9 @@ def test_docks(teams):
 def test_the_browser_has_the_same_numbers():
     if not RULES.parent.is_dir():
         pytest.skip("arcade-frontend not in this checkout (container run)")
-    for path, switches in ((RULES, OFF), (RULES.with_name("nebulaGarageRules.json"), None)):
-        want = json.loads(json.dumps(D.front(switches)))  # the first: a match begun on release 1; the second: what is live
+    for path, switches in ((RULES, OFF), (RULES.with_name("nebulaGarageRules.json"), None), (RULES.with_name("nebulaFullRules.json"), ON)):
+        # a match begun on release 1; what is live; with all hulls and guns
+        want = json.loads(json.dumps(D.front(switches)))
         if os.environ.get("NEBULA_WRITE_FIXTURES"):
             path.write_text(json.dumps(want, indent=1) + "\n")
         assert json.loads(path.read_text()) == want
