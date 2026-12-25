@@ -6310,6 +6310,17 @@ Each ships alone; where a design needs a later one, it ships without that part a
     HP travels in 5% steps (0 and 100 exact) and repairs cause at most 1 static resend a second per player (RP-R2).
     Tests: resend count during a long repair; order; total cost <= half of new for every kind and stone tier; short
     stock sends the villager back to its old job and says what is short; damage nobody saw isn't listed; refused in the dark; night slower than day; resumes at dawn; a Carpenter factor hook of 1.
+    - **Built (game-dev 2026-12-25, branch `work/fang-rp`).** `fang_repair.py` (mixin `Repairs`), tests in `test_fang_repair.py`:
+      RP-R1, R2, R5 to R13, R21 (repairs) and R22. For step 13: `cmd` with `c: "repair"` (`tgt: {id}` optional); the human view's `rep`
+      (count) and `mend` (ids with the order, on change and once a second); refusals `mend_none`, `mend_dark`, `mend_short`, `mend_lamps`.
+      - **Differs from the brief:** each "Repairs wait" and "Too dark" notice comes once a day per player, not once an order.
+        A piece of the 3v3 ring stands behind two others and touches no inner cell: it is mended from one cell farther in. Where a
+        torch post fills the only inner cell, the repairer stands 0.8 m beside it. A match watcher sees finished
+        buildings whole in the static, so repairs can't be read off a watcher's screen. An all-bot village places nothing new while it
+        has something to mend that it can work on.
+      - **Ready but unused until step 11:** time, fee, order and the 8 m / 10 s wait for a bar and a brazier (`Building.broken`, `row[12]`); nothing
+        sets the flag yet. **Left for step 11:** RP-R3's sighting by the breaker, R4, R13's fallen brazier (no charge once known, `burn_day`), R14 to R20,
+        the sabotage cases of `assert_human_blind`, the 10 sabotaged buildings in the load test. **For step 13:** the Repair button and all HUD text.
 11. **RP3b sabotage** - game-dev; arcade-backend; no deploy. Break the gate bar (gate stays open to all until repaired)
     and tear down a brazier: channels a hit interrupts. Add both to the VB ramp hook,
     with the limits, conditions and brazier wait of "Numbers (RP)" items 4 to 6 (aims and lights don't change). Dawn lines through `nightsum`.
