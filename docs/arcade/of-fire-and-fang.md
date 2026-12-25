@@ -5420,7 +5420,7 @@ fast the villager did it. Walking, waiting, water, teardown, following and stand
 |---|---|---|
 | Cost | **25 wood + 10 stone** | about one day-1 tower; stone leaves 10 of the start 20 |
 | HP / build time | **400 / 10 s** | as the storehouse, a little quicker |
-| Cells / shade box | **2 x 2 (4 x 4 m) / 3.5 x 3.5 x 3.0 m** | tower's plot, lower; the art-director may lower the box, not grow it past 4 x 4 |
+| Cells / shade box | **2 x 2 (4 x 4 m) / 3.5 x 3.5 x 2.5 m** | tower's plot, lower; the art-director may lower the box, not grow it past 4 x 4 |
 | Light | **none**: not in `LIGHT_R`, not counted in the 60% or the 32 lights, burns no wood | embers only; it must not replace a torch |
 | How many | no limit; **one smith each**; the rack is shared by the village | a second forge is rarely right, never forbidden |
 | Vampires | can claw it like any building; no sabotage; repair as RP (12 wood + 5 stone at most, 20 s) | nothing new to learn |
