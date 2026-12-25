@@ -397,7 +397,7 @@ Parts, one slot each, same price on every hull:
 | Weapon | Price | Damage | Shots/s | Damage/s | Shot speed | Range | Shot radius | Blast radius | Extra |
 |---|---|---|---|---|---|---|---|---|---|
 | Light projectiles | - | 5 | 8 | 40 | 800 | 420 | 3 | - | |
-| Needle gun | 500 | 7 | 8 | 56 | 900 | 460 | 3 | - | ignores armor; +20% per hit in a row on one ship, up to 2.6x |
+| Needle gun | 500 | 6 | 8 | 48 | 900 | 460 | 3 | - | ignores armor; +20% per hit in a row on one ship, up to 3.4x (the 13th hit) |
 | Laser beam | - | 40/s | held | 40 | instant | 260 | 4 | - | |
 | Focusing beam | 600 | 46/s | held | 46 | instant | 300 | 4 | - | +25% per second on one ship, up to 2x; cools off target |
 | Cannon | - | 35 | 1.6 | 56 | 800 | 520 | 5 | - | |
@@ -462,7 +462,7 @@ Upgraded weapons, full engine and shield on both sides:
 
 | | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| Scout | 7.0 | 6.8 | 7.1 | 6.5 | 5.9 | 7.4 |
+| Scout | 8.2 | 7.9 | 8.2 | 7.2 | 6.2 | 7.2 |
 | Interceptor | 4.0 | 4.6 | 5.9 | 7.5 | 8.2 | 14.0 |
 | Fighter | 5.4 | 6.0 | 7.5 | 8.6 | 9.1 | 13.2 |
 | Gunship | 6.6 | 7.2 | 8.6 | 9.7 | 9.5 | 15.0 |
@@ -478,17 +478,17 @@ Upgraded weapons, full engine and shield on both sides:
 | Fighter | long range; lines up ships crossing the station | Dreadnought in a straight trade; an Interceptor that gets close |
 | Gunship | all-rounder; blast reaches sheltering ships | Dreadnought |
 | Missile frigate | hits the station from outside its guns; catches dodgers with Remote warhead | light ships that get close early on |
-| Dreadnought | breaks the station, clears its deck | a full needle Scout (7.4 s against 9.2 s); being outrun |
+| Dreadnought | breaks the station, clears its deck | a full needle Scout (7.2 s against 9.2 s); being outrun |
 
 **Same gold, who wins?** Average duel ratio against the best build of every class at that budget. Above 1 wins more (repair bots left out):
 
 | Gold | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| 1,000 | 1.14 | 1.07 | 0.82 | - | - | - |
-| 2,000 | 1.21 | 1.18 | 1.02 | 0.92 | 0.74 | - |
-| 3,500 | 1.07 | 1.07 | 1.04 | 1.01 | 0.97 | 0.85 |
-| 5,500 | 0.95 | 1.03 | 1.04 | 0.98 | 0.99 | 1.01 |
-| 9,400 | 0.92 | 1.00 | 1.02 | 0.98 | 0.98 | 1.11 |
+| 1,000 | 1.04 | 1.12 | 0.85 | - | - | - |
+| 2,000 | 1.12 | 1.22 | 1.05 | 0.94 | 0.75 | - |
+| 3,500 | 1.01 | 1.10 | 1.06 | 1.02 | 0.98 | 0.85 |
+| 5,500 | 0.89 | 1.05 | 1.06 | 1.00 | 0.99 | 1.01 |
+| 9,400 | 0.86 | 1.03 | 1.04 | 1.00 | 0.99 | 1.11 |
 
 **Changed at plan review** (duel ratios before -> after, from all changes together):
 
@@ -499,6 +499,7 @@ Upgraded weapons, full engine and shield on both sides:
 | Interceptor strong at 2,000 | none of its own: bigger ships and stronger rivals | 1.37 -> 1.18 |
 | Scout strong at 2,000, so no reason to buy a hull | needle bonus 25% -> 20% per hit (3x -> 2.6x at most) | 1.34 -> 1.21; full build 0.90 -> 0.92 |
 | Dreadnought strongest at full build | Shockwave blast 150 -> 125 | 1.20 -> 1.11 |
+| Needle gun too deadly in the garage check (section 5) | 7 damage, up to 2.6x -> 6 damage, up to 3.4x | Scout 1.21 -> 1.12 at 2,000; full build 0.92 -> 0.86 |
 | Heavy hulls came late | Gunship 1,400 -> 1,200, Dreadnought 2,800 -> 2,600 | each is reached sooner |
 
 - **Light ships last:** a full Scout beats the Dreadnought and matches the Gunship and Frigate, for 61% of the Dreadnought's
@@ -557,7 +558,7 @@ Upgraded weapons, full engine and shield on both sides:
 | Base Scouts, start | 15 | 1.7 | 4.5 | 7 s, lose 2 | 1.1 | 2.1 |
 | Gunships with step 1 parts, 5 min | 8 | 14 s, lose 2 | 2.3 | 5 s, lose 1 | 6 s, lose 2 | 1.1 |
 | Railgun Fighters with step 1 parts, 10 min | 11 | 1.2 | 3.4 | 5 s, lose 1 | 7 s, lose 4 | 1.7 |
-| Full Scouts, late | 19 | 2.1 | 5.7 | 11 s, lose 2 | 1.4 | 2.8 |
+| Full Scouts, late | 19.5 | 2.2 | 5.8 | 13 s, lose 2 | 1.4 | 2.8 |
 | Full Interceptors, late | 25 | 2.8 | 8.0 | 12 s, lose 3 | 2.0 | 3.9 |
 | Full Gunships, late | 9 | 20 s, lose 2 | 2.7 | 7 s, lose 1 | 8 s, lose 3 | 1.3 |
 | Full Dreadnoughts, late | 3 | 10 s, lose 1 | 1.1 | 5 s, lose 0 | 5 s, lose 1 | 5 s, lose 2 |
@@ -575,7 +576,7 @@ Smaller teams, one team attacking alone:
 - **With 3 or 4 teams the holder faces 8 or 9 enemies** and can't hold for long if they all come. They also shoot each
   other, so the real figure sits between the last two columns.
 - **Can a team without heavy ships move a sheltered defender? Yes,** by breaking the station under them. Full Scouts need
-  1.6 assaults against six sheltering Dreadnoughts. All-Interceptor teams are worst at it (3.9).
+  1.9 assaults against six sheltering Dreadnoughts. All-Interceptor teams are worst at it (3.9).
 - **Without the double damage rule** six Scouts would need 3.5 assaults instead of 2.1, and hiding would beat fighting.
 - **Heavy ships do it directly:** the blast kills a sheltering Scout in 4 to 5 s and a Dreadnought in 17 to 18 s (upgraded
   weapon, no parts), roughly 1.3 to 2 times as long as in the open.
@@ -640,14 +641,14 @@ Frigate 4, Dreadnought 7 to 8. So the first 10 minutes bring a new choice every 
 
 | | 5 min | 10 min | 15 min | 20 min |
 |---|---|---|---|---|
-| Leading / trailing | 1.10 | 1.08 | 1.25 | 1.16 |
-| Lopsided | 1.23 | 1.17 | 1.39 | 1.20 |
+| Leading / trailing | 1.10 | 1.13 | 1.22 | 1.16 |
+| Lopsided | 1.23 | 1.27 | 1.36 | 1.20 |
 
 - 1.5 times the gold gives about 1.2 times the power, because prices climb faster than strength. The gap peaks at 15 minutes
   and then closes as leaders run out of things to buy.
-- **3 and 4 teams:** kills per player are a little rarer (one death per 151 and 164 s, section 5); station gold is shared by more teams, so an even match nets 5.4 (3 teams)
-  and 5.2 (4 teams) per second instead of 5.6. With 4 teams, one that holds half the time reaches 5,960 at 15 minutes
-  against 4,480 for the others: a power gap of at most 1.16 at any time, no worse than with 2 teams, and it has 9 enemies instead of 6.
+- **3 and 4 teams:** one death per 114 and 117 s (section 5, with the garage); station gold is shared by more teams, so an even match nets 5.1 (3 teams)
+  and 4.9 (4 teams) per second instead of 5.6. With 4 teams, one that holds half the time reaches 5,750 at 15 minutes
+  against 4,210 for the others: a power gap of at most 1.16 at any time, no worse than with 2 teams, and it has 9 enemies instead of 6.
 - **Joining late:** `150 + 4 x seconds played`: 1,350 at 5 minutes, 2,550 at 10, 3,750 at 15. That is about 75% of an average
   player's total, so a newcomer can compete but staying is still better. They arrive at the dock with the shop available,
   so they can spend it before risking it.
@@ -710,11 +711,49 @@ seeds 1 to 3, 10 minutes each:
 - **4 teams** run longer because a team of 3 faces 9 enemies and gathers more (over 40% of the time, against under 20% with 2 teams). 113 s is close
   enough to the target; nothing changes for it now.
 
+**With the garage on (release 2).** Gold, parts and the needle gun, Scouts only, checked on the code as built. Everybody owns a
+needle gun after 5 to 10 minutes and nearly every ship is full after 20. Without the needle gun, engine, shield and repair bot together
+stretched the median to 219, 136 and 180 s; with it, it fell to 59, 57 and 88 s.
+- **Why:** seen over whole matches, a needle did 3.6 damage per shot fired against 2.2 for the light gun, 1.6 times as much.
+  In the formula `x` above, parts raise the health side and the gun the damage side; the runs give `x` = 2.7 for bare Scouts and 2.3 with
+  the garage. To get back, a needle shot has to do about 1.35 to 1.4 times a light one: 6 damage instead of 7.
+- **Change: needle damage 7 -> 6, longest streak bonus 2.6x -> 3.4x.** Still +20% per hit and still 500 gold. Almost half of all needle hits by bots
+  are the first of a row, so they lose a seventh; someone who keeps hitting gets past the old gun's best hit (18.2) from the 12th hit
+  on, up to 20.4. The gun now pays for aim, not for owning it. The longer streak also keeps the Scout useful against big hulls in release 3.
+- Engine, shield, repair bot, all prices and all income stay as they were.
+
+One confirming run, nothing adjusted afterwards, running lives counted, seeds 1 to 3 for 10 minutes and seed 1 for 30:
+
+| Teams | Median, 10 min (needle 7) | Under 30 s | 30 s to 3 min | Over 3 min | Median, 30 min | Kills per team in 30 min |
+|---|---|---|---|---|---|---|
+| 2 | **81 s** (59) | 24% | 54% | 22% | 75 s | 88 |
+| 3 | **92 s** (57) | 17% | 65% | 18% | 77 s | 63 |
+| 4 | **74 s** (88) | 26% | 51% | 22% | 82 s | 46 |
+
+- Seeds differ a lot, so read this as "80 s, give or take 10", for every team count and at every stage of the match.
+- One death per ship every 123, 114 and 117 s in the 30-minute matches. The income table uses 129 s, so it still holds for 2 x 6; the 3 and 4 team incomes in
+  section 4 use the seen values.
+- **Still noted:** the repair bot heals little: about a fourteenth of what docks heal. It saves some flights home and is the weakest of the three
+  parts. Making it stronger would lengthen lives again, so it stays until people have played with it.
+
+**Dropping in late.** Against a full Scout, by formula (1 = even):
+
+| Newcomer | Duel ratio |
+|---|---|
+| Bare Scout, nothing bought | 0.32: falls in 3.8 s, needs 12 s |
+| 5 minutes in, 1,350 gold: needle gun, shield 2 | 0.66 |
+| 10 minutes in, 2,550 gold: needle gun, engine 2, shield 2 | 0.79 |
+| 15 minutes in, 3,750 gold: needle gun, engine 3, shield 2, repair bot 2 | 0.88 |
+
+- A newcomer starts in the dock with this gold, so the bare Scout exists only for someone who doesn't open the shop. The dock hint must
+  say so on a first launch with gold to spend.
+- Two bare Scouts together beat one full one (`2² x 0.32 = 1.3`), and a full ship's bounty is usually bigger.
+
 **Spread.** Each fight is a new throw of the dice, so lives vary a lot. The model is a bell curve on the logarithm of life length with median
 90 s and sigma 0.8: 8% under 30 s, 72% between 30 s and 3 min, 19% over. The matches spread wider than that, with about 58% inside.
 
 `mean = 90 x e^(0.8² / 2) = 124 s`; with the 5 s respawn one death per ship every **129 s**. Seen with 2 teams: 134 s, so the income table (2 x 6) holds
-within 4%. With 3 and 4 teams the seen 151 and 164 s are used.
+within 4%. With 3 and 4 teams the seen 151 and 164 s are used here (no garage).
 
 `team kills in a match = ships per team x 1,800 / seconds per death`
 
