@@ -109,7 +109,7 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
           if (uCrack > 0.0 && r > 40.0) { // each crack wanders outwards and thins to nothing; no two are the same length
             float a = atan(vObj.z, vObj.x) * 1.7507 + 0.35, id = floor(a), len = 66.0 + uCrack * (20.0 + 60.0 * nHash(vec2(id, 4.0)));
             float bend = (nEmb1(vec2(r * 0.09, id * 7.0)) - 0.5) * 0.55 + (nEmb1(vec2(r * 0.33, id * 3.0)) - 0.5) * 0.14, off = abs(fract(a) - 0.5 + bend) * r / 1.7507;
-            float wide = 1.7 * (1.0 - r / len); nVein = smoothstep(wide + 0.7, wide * 0.4, off) * step(r, len) * min(1.0, uCrack * 1.6); nChar = max(nChar, 0.75 * smoothstep(wide * 3.0 + 2.0, wide, off) * step(r, len)); }
+            float wide = 1.7 * (1.0 - r / len); nVein = smoothstep(wide + 0.7, wide * 0.4, off) * smoothstep(len * 0.97, len * 0.72, r) * min(1.0, uCrack * 1.6); nChar = max(nChar, 0.75 * smoothstep(wide * 3.0 + 2.0, wide, off) * step(r, len)); }
         }`}
         if (uBurn > 0.0) {                                                                  // embers that go on glowing in and round the hollow
           float r = length(vObj.xz), k = nEmber(vObj.xz * 0.34), g2 = nEmber(vObj.xz * 0.034 + 7.0);
