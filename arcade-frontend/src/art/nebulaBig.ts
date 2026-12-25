@@ -102,9 +102,10 @@ export class NebulaBig {
     }
     const f = 1 - k / 0.4; if (f <= 0) return;
     fx.add(x + c * 10, y + s * 10, 74, 74, 0, CELLS.glow, TINT, 1, 0.5 + r * 0.5, 0.35 + g * 0.5, 0.2 + b * 0.5, 0.85 * f * f);
-    fx.add(x + c * 17, y + s * 17, 56, 44, a, CELLS.muzzle + (seed & 1), FIRE, 0.7, 1.25 * f + 0.2, 0, 0, Math.min(1, f * 1.6));
-    fx.add(x + c * 11, y + s * 11, 34, 22, a, CELLS.muzzle + 1 - (seed & 1), TINT, 1, 1, 0.9, 0.75, f);
-    for (const i of [-1, 1]) fx.add(x - s * i * 9 - c, y + c * i * 9 - s, 26, 17, a + i * 1.35, CELLS.muzzle, FIRE, 0.8, 1.1 * f + 0.2, 0, 0, Math.min(1, f * 1.4));
+    const e = Math.sqrt(1 - f), cell = CELLS.blast + 3 + Math.min(8, Math.floor((1 - f) * 9)); // fire rolls out ahead and from the vents, and burns off
+    for (const [ahead, side, z] of [[8 + 20 * e, 0, 34 + 22 * e], [2 + 7 * e, 9 + 13 * e, 20 + 15 * e], [2 + 7 * e, -9 - 13 * e, 20 + 15 * e]])
+      fx.add(x + c * ahead - s * side, y + s * ahead + c * side, z, z, seed * 1.7 + side, cell, FIRE, 0.6, 0.35 + 1.05 * f, 0, 0, Math.min(1, f * 1.8));
+    fx.add(x + c * 13, y + s * 13, 44, 30, a, CELLS.muzzle + (seed & 1), TINT, 1, 1, 0.9, 0.75, f * f);
   }
   /** A shell bursts at (x, y): `r` = the true radius from the server, `age` in seconds. Everything bright stays inside it. */
   burst(kind: BlastKind, x: number, y: number, r: number, age: number, seed: number) {
