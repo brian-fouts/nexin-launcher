@@ -60,8 +60,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 2. ~~Winning and match length~~ answered 2026-12-25 (see Rules: winning).
 3. ~~Flight~~ answered 2026-12-25 (see Rules: flight).
 4. ~~Upgrades~~ answered 2026-12-25 (see Rules: upgrades).
-5. **Credits and dying:** *Proposal:* everybody earns a steady base income plus bonuses. Dying costs time, never parts
-   or credits, so a losing team can always keep building.
+5. ~~Gold and dying~~ answered 2026-12-25 (see Rules: gold and dying).
 6. **Ship building:** *Proposal:* 3 hulls (light, medium, heavy) that differ in speed, toughness and weapon slots, plus
    engine, shield and repair bot slots.
 7. **Weapons:** *Proposal:* 5 to start, each with a job: pulse laser, spread cannon, homing missile, heavy torpedo
@@ -93,6 +92,24 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > "this game will not have a fixed roster. people can drop in and play for a few minutes and then leave. they will be
   > assigned to a team that has the fewest players. ties will be broken by the number of kills (fewest). after that,
   > random"
+- 2026-12-25, Q5/10 gold and dying:
+  > "when you die you lose (half?) of your unspent gold. when you get a kill, you get an amount that scales depending
+  > on the kill streak the person that died has."
+
+## Rules: gold and dying
+
+From the owner's Q5 answer:
+- Dying costs you about half of your unspent gold (the owner's "half?": a number to tune).
+- A kill pays gold that grows with the victim's kill streak: the longer their streak, the bigger the reward.
+
+Filled in by us, until the owner says otherwise:
+- *default* You keep your ship's parts when you die. Only unspent gold is at risk, so flying home to spend it is a real
+  choice.
+- *default* The lost gold disappears; the killer is paid the kill reward only.
+- *default* A streak is kills since your last death. A victim with no streak still pays a decent base reward.
+- *default* Assists pay a share, and capturing a station pays everyone who sat on it.
+- *default* Everyone also gets a small steady income, so a team with no stations can still build up.
+- *default* You launch again a few seconds after dying.
 
 ## Rules: joining
 
