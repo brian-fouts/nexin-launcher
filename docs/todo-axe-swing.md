@@ -1,4 +1,16 @@
-# TODO: finish the Fang soldier axe swing (paused 2026-12-20)
+# Fang soldier axe swing (finished 2026-12-25)
+
+**Done.** Art-director round 2: PASS on 2026-12-25 (feedback 13bef1b6). Nothing below the line is open any more.
+Minor leftovers for a later soldier pass (none blocked):
+- Heading 045: his body hides the axe head from 1.33 to 1.53 s, just after the hit.
+- The low hold at 1.33-1.53 s could bounce a little more.
+- In direct sun the blade faces go almost white (headings 180, 225, 270).
+- Before the next portrait bake, pick a new time for the soldier-axe portrait (`arcade-frontend/tools/fang-portrait-bake/bake.ts`
+  uses `attack_axe` at 0.47 s, and that pose changed).
+
+---
+
+Paused note from 2026-12-20, kept for history:
 
 Paused by the owner (out of tokens). Everything else from "do all the feedback" (2026-12-19) is shipped:
 12 of 13 items live and marked with `scripts/feedback.sh ship`.
