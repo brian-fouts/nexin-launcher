@@ -15,6 +15,10 @@ export function overlayFor(phase: string): Overlay {
   return "connecting";
 }
 
+/** The same, for a page whose game may still be fetching its files while the match runs (GameClient.loadNote). */
+export const overlayNow = (phase: string, loadNote: string | null | undefined): Overlay =>
+  phase === "playing" && typeof loadNote === "string" ? "loading" : overlayFor(phase);
+
 export const STARTING_TEXT = "Starting...";
 export const STARTING_NOTE = "Waiting for everyone in the lineup to connect.";
 export const LOADING_TEXT = "Loading...";

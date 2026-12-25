@@ -53,17 +53,17 @@ HP_LEVELS = 4
 FRICTION = 0.08  # of the speed, per second, while not thrusting
 # hull, armor, thrust px/s2, top speed px/s, radius px, price, the base and the upgraded gun
 CLASSES = {
-    "scout": {"name": "Scout", "hull": 150, "armor": 0.0, "thrust": 420, "top": 340, "r": 15, "price": 0,
+    "scout": {"name": "Scout", "hull": 200, "armor": 0.0, "thrust": 420, "top": 340, "r": 15, "price": 0,
               "guns": ("light", "needle")},
-    "interceptor": {"name": "Interceptor", "hull": 180, "armor": 0.05, "thrust": 370, "top": 325, "r": 17, "price": 400,
+    "interceptor": {"name": "Interceptor", "hull": 240, "armor": 0.05, "thrust": 370, "top": 325, "r": 17, "price": 400,
                     "guns": ("laser", "focus")},
-    "fighter": {"name": "Fighter", "hull": 240, "armor": 0.10, "thrust": 310, "top": 295, "r": 19, "price": 800,
+    "fighter": {"name": "Fighter", "hull": 320, "armor": 0.10, "thrust": 310, "top": 295, "r": 19, "price": 800,
                 "guns": ("cannon", "rail")},
-    "gunship": {"name": "Gunship", "hull": 310, "armor": 0.15, "thrust": 240, "top": 260, "r": 23, "price": 1200,
+    "gunship": {"name": "Gunship", "hull": 415, "armor": 0.15, "thrust": 240, "top": 260, "r": 23, "price": 1200,
                 "guns": ("plasma", "charged")},
-    "frigate": {"name": "Missile frigate", "hull": 350, "armor": 0.15, "thrust": 190, "top": 235, "r": 26, "price": 1500,
+    "frigate": {"name": "Missile frigate", "hull": 465, "armor": 0.15, "thrust": 190, "top": 235, "r": 26, "price": 1500,
                 "guns": ("missile", "remote")},
-    "dreadnought": {"name": "Dreadnought", "hull": 560, "armor": 0.25, "thrust": 140, "top": 205, "r": 32, "price": 2600,
+    "dreadnought": {"name": "Dreadnought", "hull": 745, "armor": 0.25, "thrust": 140, "top": 205, "r": 32, "price": 2600,
                     "guns": ("siege", "shock")},
 }
 CLASS_IDS = tuple(CLASSES)

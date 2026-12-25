@@ -52,7 +52,14 @@ export class QuadBatch {
   }
 }
 
-const srgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] as const; };
+type Rgb = readonly [number, number, number];
+const known = new Map<string, Rgb>(), EMBER: Rgb = [1, 0.6, 0.3];
+/** A colour's parts, worked out once: every shot asks for its team's, every frame. */
+export function srgb(hex: string): Rgb {
+  let c = known.get(hex);
+  if (!c) { const n = parseInt(hex.slice(1), 16); known.set(hex, c = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]); }
+  return c;
+}
 
 export class NebulaFx {
   readonly under: QuadBatch; readonly over: QuadBatch;
@@ -132,7 +139,7 @@ export class NebulaFx {
   /** Bits thrown out to at most `reach`, `k` 0..1: glowing metal, or in a colour (glass from a broken orb). */
   shards(x: number, y: number, reach: number, k: number, seed: number, color: string | null, many = 10) {
     if (k < 0 || k >= 1) return;
-    const f = 1 - k, [r, g, b] = color ? srgb(color) : [1, 0.6, 0.3];
+    const f = 1 - k, [r, g, b] = color ? srgb(color) : EMBER;
     for (let i = 0; i < many; i++) {
       const h = Math.sin(seed * 12.9 + i * 78.2) * 43758.5, q = h - Math.floor(h), d = (i + q) / many * Math.PI * 2, go = reach * (0.45 + 0.55 * ((q * 7.3) % 1)) * (1 - f * f), len = reach * 0.20 * f + 7, wide = color ? 24 : 17;
       if (color) this.over.add(x + Math.cos(d) * go, y + Math.sin(d) * go, len + 4, wide, d, CELLS.spark, TINT, 0.7, r, g, b, Math.min(1, f * 1.5));

@@ -1,6 +1,6 @@
 import { Texture } from "three";
 import { describe, expect, it } from "vitest";
-import { MAX_QUADS, NebulaFx } from "./nebulaFx";
+import { MAX_QUADS, NebulaFx, srgb } from "./nebulaFx";
 
 const count = (draw: (fx: NebulaFx) => void) => { const fx = new NebulaFx(new Texture()); fx.begin(); draw(fx); return fx.over.count + fx.under.count; };
 
@@ -13,6 +13,9 @@ describe("Nexin Nebula effects", () => {
       for (let i = 0; i < 8; i++) { fx.shell(i, 0, 0, "#3d86ff"); fx.burn(i, 0, 19, 1, i); }
     });
     expect(n).toBeLessThan(600); expect(n).toBeLessThan(MAX_QUADS);
+  });
+  it("a colour's parts are worked out once, not anew every frame", () => {
+    expect(srgb("#3d86ff")).toBe(srgb("#3d86ff")); expect(srgb("#ff0080")).toEqual([1, 0, 128 / 255]);
   });
   it("a hit has gone when its life ends", () => {
     expect(count((fx) => fx.impact(0, 0, 0, "#3d86ff", 19, 1, 3))).toBe(0);
