@@ -1,3 +1,4 @@
+// @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { emblemStyle, MiniMap, NEBULA_CROSSHAIR, nebulaCrosshair } from "./nebulaHudArt";

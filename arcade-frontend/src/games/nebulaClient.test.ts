@@ -8,7 +8,6 @@ import { diff } from "./nebulaWrap";
 
 const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[] }));
 vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => null, loadClips: async () => {} }));
-vi.mock("./skimmerShip", () => ({ crosshairCursor: (hot: boolean) => (hot ? "hot" : "idle") }));
 vi.mock("./nebulaScene", () => ({
   NebulaScene: { load: async () => {
     S.loads++; if (S.fail-- > 0) throw new Error("missing file");
@@ -18,6 +17,7 @@ vi.mock("./nebulaScene", () => ({
 }));
 
 Object.defineProperty(MiniEl.prototype, "parentElement", { get(this: MiniEl) { return this.parent; }, configurable: true });
+Object.defineProperty(MiniEl.prototype, "dataset", { get(this: any) { return (this.data ??= {}); }, configurable: true });
 
 const stat = (n = 2) => ({ ...rules, nteams: n, perTeam: 12 / n, killLimit: 100, minutes: 30 }) as any;
 let dom: MiniDom, client: any, sent: any[], now: number, t: number;

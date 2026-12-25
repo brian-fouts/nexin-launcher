@@ -20,11 +20,11 @@ describe("Nexin Nebula, worked out without drawing", () => {
   });
   it("the station's line says who has it, who is taking it, and when it is contested", () => {
     expect(stationLine(null, 15)).toMatchObject({ kind: "open", share: 0 });
-    expect(stationLine(st(-1, [0, 0, 0, 0], 0), 15).text).toBe("The station is open");
-    expect(stationLine(st(-1, [0, 0, 0, 0], 0, [0, 7.5, 0]), 15)).toEqual({ text: "Blue capturing 7 / 15 s", share: 0.5, kind: "taking" });
+    expect(stationLine(st(-1, [0, 0, 0, 0], 0), 15).text).toBe("Open");
+    expect(stationLine(st(-1, [0, 0, 0, 0], 0, [0, 7.5, 0]), 15)).toEqual({ text: "Blue capturing 7 / 15 s", share: 0.5, kind: "taking", team: 0 });
     expect(stationLine(st(-1, [0, 0, 0, 0], 0, [0, 7.5, 1]), 15).kind).toBe("contested");
-    expect(stationLine(st(1, [10, 10, 0, 0], 10), 15)).toEqual({ text: "Orange holds it: 2 arms", share: 0.5, kind: "held" });
-    expect(stationLine(st(1, [0, 0, 0, 0], 4), 15)).toMatchObject({ text: "Orange holds it: the orb is open", share: 0.4 });
+    expect(stationLine(st(1, [10, 10, 0, 0], 10), 15)).toEqual({ text: "Orange holds it", share: 0.5, kind: "held", team: 1 });
+    expect(stationLine(st(1, [0, 0, 0, 0], 4), 15)).toMatchObject({ text: "Orange's orb is bare", share: 0.4 });
   });
   it("the log keeps six rows, newest first, and marks your kills and deaths", () => {
     const l = new Log(), name = (i: number) => `n${i}`;
