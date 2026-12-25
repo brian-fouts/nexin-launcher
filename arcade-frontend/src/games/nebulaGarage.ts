@@ -69,7 +69,7 @@ export const itemId = (key: string, me: any) => { const i = PARTS.indexOf(key as
 
 export class Garage {
   private shop: Shop | null = null; private me: any = null; private stat: any = null; private still = true; private hint = false; private team = -1; private def: ShopDef = SHOPS[GAME];
-  constructor(private stage: HTMLElement, private hud: NebulaHud, private send: (m: any) => void, private letGo: () => void = () => {}) { hud.shopHint.addEventListener("click", this.click); }
+  constructor(private stage: HTMLElement, private hud: NebulaHud, private send: (m: any) => void, private letGo: () => void = () => {}, private opens: () => void = () => {}) { hud.shopHint.addEventListener("click", this.click); }
   private click = () => { if (this.hint) this.toggle(); };
   private get may() { return !!this.shop?.ready && !!this.me?.shop && this.still; }
   get isOpen() { return !!this.shop?.isOpen; }
@@ -100,7 +100,7 @@ export class Garage {
     if (this.isOpen) { this.shop!.close(); return false; }
     if (!this.still && this.shop?.ready && this.me?.shop && this.me.st === "flying") this.letGo(); // flown home with a key still down: it rests until you press it again
     if (!this.may) return false;
-    this.shop!.open(); this.settle(); return true;
+    this.opens(); this.shop!.open(); this.settle(); return true;
   }
   close() { this.shop?.close(); }
   /** Is this click the popover's: on it, where it just was, or beside it to put it away? Then your guns stay quiet. */

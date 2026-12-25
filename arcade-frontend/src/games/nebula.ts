@@ -2,7 +2,7 @@
 // WASD thrusts (with the ship's nose or the screen: nebulaOptions.ts), the mouse aims, the left button fires. The server
 // decides everything; this sends what you press and draws its views, all on one timeline (nebulaPredict.ts), so shots land
 // where enemies appear. Messages go only into the HUD's fixed places (nebulaHud.ts).
-import { audioCtx, loadClips, loopVoice, play, type LoopVoice } from "../audio";
+import { audioCtx, loadClips, loopVoice, play, stopGroup, type LoopVoice } from "../audio";
 import { ARM_ANGLES, BARE, STATION, type StationLook } from "../art/nebulaModels";
 import { nebulaCrosshair, type MapMark, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
 import { blastOf, reloadOf, shellFlight, shotAt, showable } from "./nebulaGuns";
@@ -24,7 +24,7 @@ const FRESH = 500; // ms without the match moving on, after which your gun stops
 export interface NebulaPerf { ready: boolean; frames: number; ms: number[]; calls: number; triangles: number; clears: number; me: { x: number; y: number; gap: number }; cam: { x: number; y: number }; view: { w: number; h: number }; writes: number; views: number; frame: Frame }
 
 export default function nebula(c: GameCtx): GameClient {
-  const hud = new NebulaHud(c), player = c.role === "player", garage = player ? new Garage(c.hud, hud, c.send, () => letGo()) : null;
+  const hud = new NebulaHud(c), player = c.role === "player", garage = player ? new Garage(c.hud, hud, c.send, () => letGo(), () => { options?.close(); release(); }) : null; // however it opens: never both popovers, and your guns rest
   const options = player ? new Options(c.hud, hud.shell.bar.el, () => { garage?.close(); release(); }, () => letGo()) : null; // another steering starts with the keys at rest
   const time = new Clock(), own = new Own(time), shots = new Shots(), gun = new Trigger(), sender = new Sender();
   const others = Array.from({ length: SHIPS }, () => new Other());
@@ -63,6 +63,7 @@ export default function nebula(c: GameCtx): GameClient {
   };
   /** A gun's own sound, once there is one: nothing stands in for it. */
   const bang = (k: string, x: number, y: number) => { if (k in NEBULA_SOUNDS) sfx(k as keyof typeof NEBULA_SOUNDS, x, y); };
+  const heard = { laser: 0, focus: 0 }; // how loud the beams are, this frame
   const gunSound = (w: string) => (w === "light" ? "shot" : w);
   const loops: { -readonly [k in keyof typeof NEBULA_LOOPS]?: { voice: LoopVoice; vol: number } } = {};
   /** Lets a running sound swell to `want` (0..1) of its level, or die away, within a quarter of a second. */
@@ -72,7 +73,12 @@ export default function nebula(c: GameCtx): GameClient {
     if (l.vol !== want) { l.vol = Math.abs(want - l.vol) < 0.01 ? want : l.vol + (want - l.vol) * Math.min(1, dt * 9); l.voice.set(l.vol * NEBULA_LOOPS[k].vol); }
   };
   /** A hidden page draws no frames, so nothing would fade its running sounds: they stop at once. hum() brings them back. */
-  const hide = () => { if (document.hidden) for (const l of Object.values(loops)) { l.vol = 0; l.voice.set(0); } };
+  const hide = () => { if (!document.hidden) return; for (const l of Object.values(loops)) { l.vol = 0; l.voice.set(0); } swells(false); gun.swap(); }; // (what it was charged with went off, or is lost, while nobody looked)
+  /** The plasma gun's charge: one long swell, cut short when the charge ends before it does. */
+  let swell = false; const swells = (on: boolean) => {
+    if (on === swell) return;
+    const k = NEBULA_SOUNDS.charge; swell = on; if (on) play(k.clip, { vol: k.vol, gap: k.gap, exact: true, group: k.clip }); else stopGroup(k.clip);
+  };
   document.addEventListener("visibilitychange", hide);
   const spark = (x: number, y: number, a: number, team: number, size = 19, ship = -1) => {
     let q = sparks[0]; for (const s of sparks) { if (!s.on) { q = s; break; } if (s.t < q.t) q = s; }
@@ -134,7 +140,7 @@ export default function nebula(c: GameCtx): GameClient {
   let pending = false, talked = false, going = false, pushed = 0; // pushed: the message this press went out with
   const kd = (e: KeyboardEvent) => {
     if (typing(e)) return;
-    if (!e.repeat && e.code === "KeyB") { if (garage?.toggle()) { options?.close(); release(); } return; }
+    if (!e.repeat && e.code === "KeyB") { garage?.toggle(); return; }
     if (!e.repeat && e.code === "KeyO") { options?.toggle(); return; }
     if (e.code === "Escape") { garage?.close(); options?.close(); }
     if (!/^Key[WASD]$/.test(e.code)) return;
@@ -260,7 +266,7 @@ export default function nebula(c: GameCtx): GameClient {
         if (me.st === "dead" && was && was.st !== "dead" && was.id === me.id) died(now);
         cover.see(view.st?.o === teamOf(me.id) && view.st.b > 0, dist(me.x, me.y, stat.station.x, stat.station.y) <= stat.station.deck, me.st === "flying", now / 1000);
         let mine = false; for (const q of shots.list) if (q.mine && q.id < 0) { mine = true; break; }
-        if (!mine) gun.sync(view.t + me.cd);
+        if (!mine) gun.sync(me.cd > 0 ? view.t + me.cd : 0); // ready is ready, also when this view came a moment early: a beam doesn't blink
         if (me.gun !== myGun) { myGun = me.gun; gun.swap(); }
       } else own.drop();
       shots.view(view.shots, view.t, s2, ballistics, muzzleOf);
@@ -320,7 +326,7 @@ export default function nebula(c: GameCtx): GameClient {
       const runs = now - grewAt < FRESH && !document.hidden, pace = runs ? dt : dt * 2;
       hum("engine", runs && alive && own.flying && !me.auto ? (thrust.x || thrust.y ? 1 : 0.35) : 0, pace); hum("weld", runs && alive && ships[mine].mend ? 1 : 0, pace);
       // your gun
-      const wpn = me && can.guns.has(me.gun) ? stat.weapons[me.gun] : null; let burning = false;
+      const wpn = me && can.guns.has(me.gun) ? stat.weapons[me.gun] : null; let burning = false, filling = false;
       if (wpn && alive && !me.auto && own.flying && now - grewAt < FRESH) {
         let ring = false; for (const [x, y] of stat.dock.at[stat.nteams]) if (dist(x, y, own.pos.x, own.pos.y) <= stat.dock.r) ring = true;
         const warhead = wpn.remote && !ring ? shots.list.find((o) => o.mine && !o.done && o.w === me.gun) : undefined;
@@ -334,10 +340,10 @@ export default function nebula(c: GameCtx): GameClient {
             if (share < 1) o.r = L.r;
             flash(mine, -1, aim, k); bang(gunSound(me.gun), own.pos.x, own.pos.y);
           }
-          if (wpn.charge) ships[mine].charge = gun.charge(s, wpn.charge); // yours to the frame
+          if (wpn.charge) { const f = ships[mine].charge = gun.charge(s, wpn.charge); filling = me.gun === "charged" && f > 0 && (swell || f < 0.25); } // yours to the frame
         }
       }
-      shots.step(s, meets, met, spent);
+      swells(filling && !document.hidden); shots.step(s, meets, met, spent);
       let lines = 0; const team = me ? teamOf(mine) : -1;
       if (burning) cast(beams[lines++], mine, aim, me.gun, team);
       if (now - grewAt < FRESH) {
@@ -345,6 +351,13 @@ export default function nebula(c: GameCtx): GameClient {
         for (const b of loose) if (lines < SHIPS) { const q = beams[lines++]; q.on = true; q.i = q.hit = -1; [, q.x, q.y, q.x2, q.y2, q.w, q.team] = b; q.stopped = !!b[7]; }
       }
       while (lines < SHIPS) beams[lines++].on = false;
+      heard.laser = heard.focus = 0; // of each kind of beam the loudest is heard: yours, or one near you
+      for (const b of beams) {
+        if (!b.on || !(b.w in heard)) continue;
+        const k = b.w as keyof typeof heard, far = me && b.i === mine ? 0 : Math.min(dist(frame.cx, frame.cy, b.x, b.y), dist(frame.cx, frame.cy, b.x2, b.y2)) / box.w;
+        if (far < 1) heard[k] = Math.max(heard[k], (1 - 0.6 * far) * (k === "focus" ? 0.5 + 0.5 * (ships[b.i]?.charge ?? 0) : 1));
+      }
+      hum("laser", runs ? heard.laser : 0, pace); hum("focus", runs ? heard.focus : 0, pace);
       if (can.all) frame.shots = shots.list; else { inSight.length = 0; for (const o of shots.list) if (can.guns.has(o.w)) inSight.push(o); frame.shots = inSight; }
       station(dt);
       cross();
@@ -360,7 +373,7 @@ export default function nebula(c: GameCtx): GameClient {
       misses < 2 ? "" : "The game's files aren't loading. It keeps trying."),
     notice: hud.shell.notice,
     destroy() {
-      gone = true; for (const l of Object.values(loops)) l.voice.stop(); document.removeEventListener("visibilitychange", hide); scene?.destroy(); garage?.destroy(); options?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
+      gone = true; swells(false); for (const l of Object.values(loops)) l.voice.stop(); document.removeEventListener("visibilitychange", hide); scene?.destroy(); garage?.destroy(); options?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
       window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
       window.removeEventListener("pointerup", pu); window.removeEventListener("pointermove", pm); c.canvas.removeEventListener("pointerdown", pd); c.canvas.removeEventListener("contextmenu", cm);
     },

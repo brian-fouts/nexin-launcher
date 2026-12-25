@@ -4,10 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, MiniEl, type MiniDom } from "./miniDom.fixture";
 import full from "./nebulaFullRules.json";
 import { garageDef } from "./nebulaGarage";
+import { STORE_KEY } from "./nebulaOptions";
+import { NEBULA_LOOPS } from "./nebulaSounds";
 import { groupFrames } from "./shopLogic";
 
-const S = vi.hoisted(() => ({ art: new Set<string>(), pics: [] as string[], drawn: [] as any[], played: [] as string[] }));
-vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => null, loopVoice: () => null, loadClips: async () => {} }));
+const S = vi.hoisted(() => ({ art: new Set<string>(), pics: [] as string[], drawn: [] as any[], played: [] as string[], cut: [] as string[], voices: [] as { clip: string; vol: number }[], sound: false }));
+vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, stopGroup: (g: string) => { S.cut.push(g); }, audioCtx: () => (S.sound ? {} : null), loadClips: async () => {},
+  loopVoice: (clip: string) => { const v = { clip, vol: 0, set(x: number) { v.vol = x; }, stop() { v.vol = 0; } }; S.voices.push(v); return v; } }));
 vi.mock("../art/nebulaModels", async (real) => ({ ...(await real<object>()), HULL_ART: S.art }));
 vi.mock("../art/nebulaHudArt", async (real) => ({ ...(await real<object>()), NEBULA_SHOP_KEYS: S.pics }));
 vi.mock("./nebulaScene", () => ({ NebulaScene: { load: async () => ({ calls: { draw: 0, triangles: 0 }, size() {}, follow() {}, destroy() {},
@@ -38,7 +41,7 @@ async function begin(hull: string, big = 0, m: any = {}) {
   client.state(view({}, m), [], stat, now); await settle(); step({}, [], m); step({}, [], m); S.drawn.length = 0; S.played.length = 0; sent.length = 0;
 }
 beforeEach(() => {
-  dom = miniDom(); vi.stubGlobal("document", dom.document); vi.stubGlobal("window", dom.window); vi.useFakeTimers(); sent = []; now = 1000; t = 0; S.drawn.length = 0;
+  dom = miniDom(); vi.stubGlobal("document", dom.document); vi.stubGlobal("window", dom.window); vi.useFakeTimers(); sent = []; now = 1000; t = 0; S.drawn.length = 0; S.cut.length = 0; S.voices.length = 0; S.sound = false;
   S.art.clear(); for (const c of IDS) S.art.add(c); S.pics.length = 0; S.pics.push(...IDS, ...IDS.map((c) => F.classes[c].guns[1]), ...["engine", "shield", "repair"].flatMap((k) => [1, 2, 3].map((n) => k + n)));
   vi.stubGlobal("performance", { now: () => now });
   const keys = garageDef(stat).groups!.flatMap(groupFrames), frames = Object.fromEntries(keys.map((k, i) => [k, { x: (i % 6) * 160, y: Math.floor(i / 6) * 160, w: 160, h: 160 }]));
@@ -100,6 +103,10 @@ describe("beams", () => {
     step({ ships: [row(6, 3150, 1000, "frigate")] }); b = last().beams[0]; expect(b).toMatchObject({ stopped: true, hit: 6 }); expect(b.x2).toBeCloseTo(3150 - 26 - W.laser.r, 3); expect(last().shots).toEqual([]); expect(last().flashes).toBe(0);
     up(); step(); expect(last().beams).toEqual([]);
   });
+  it("yours doesn't blink when the server's views come early or late", async () => {
+    await begin("interceptor"); aimAt(300, 0); down(); step(); S.drawn.length = 0; let lit = 0;
+    for (let i = 0; i < 40; i++) { client.state(view(), [], undefined, now); for (let k = 0; k < 3 + (i % 3); k++) { client.frame(now); now += 1000 / 60; } t += 4 / 60; } for (const d of S.drawn) if (d.beams.length) lit++; expect(lit).toBe(S.drawn.length);
+  });
   it("another's follows its ship and turns evenly, its nose with it; one from off the view is as sent", async () => {
     await begin("scout"); const o = (a: number) => ({ ships: [row(6, 3200, 1100, "interceptor")], beams: [[6, 3200, 1100, 3200 + Math.cos(a) * 260, 1100 + Math.sin(a) * 260, "laser", 1, 0], [-1, 3400, 700, 3300, 750, "focus", 1, 1]] });
     step(o(0)); expect(last().beams[1]).toMatchObject({ i: -1, x: 3400, x2: 3300, stopped: true }); S.drawn.length = 0; step(o(0.5));
@@ -135,4 +142,57 @@ it("the gun tile shows this gun, or nothing while it has no picture: never anoth
   const tile = () => dom.hud.all("neb-gun")[0] as any;
   await begin("dreadnought"); expect(tile().children[0].dataset.gun).toBe("0|siege"); expect(tile().style.visibility).not.toBe("hidden"); client.destroy(); dom.hud.children.length = 0;
   await begin("frigate"); expect(tile().style.visibility).toBe("hidden"); // hidden, not gone: nothing beside it moves
+});
+
+const key = (code: string, type = "keydown") => dom.dispatch(dom.canvas, type, { code, key: code.replace("Key", "").toLowerCase() });
+const steerBy = (mode: string) => { (dom.window as any).localStorage = { getItem: (k: string) => (k === STORE_KEY ? JSON.stringify({ steering: mode }) : null), setItem() {} }; };
+describe("every hull in both steerings", () => {
+  const AIM = 2.2, at200 = () => aimAt(200 * Math.cos(AIM), 200 * Math.sin(AIM)), hulls = IDS.flatMap((c) => [[c, 0], [c, 1]] as const);
+  for (const mode of ["ship", "screen"]) it(`${mode}: W pushes it the way it should, at its own thrust, and its gun follows the mouse`, async () => {
+    const to = mode === "ship" ? AIM : -Math.PI / 2;
+    for (const [hull, big] of hulls) {
+      const w = F.classes[hull].guns[big], what = `${hull} ${w}`; steerBy(mode); await begin(hull, big, { th: F.classes[hull].thrust, top: F.classes[hull].top }); at200(); client.frame(now);
+      const seen = () => ({ x: last().ships[0].x, y: last().ships[0].y }), from = seen(), n = 8; key("KeyW"); down();
+      expect(sent[sent.length - 1], what).toMatchObject({ fire: 1 }); const m = sent[sent.length - 1]; expect(m.mx, what).toBeCloseTo(Math.cos(to), 2); expect(m.my, what).toBeCloseTo(Math.sin(to), 2); expect(m.aim, what).toBeCloseTo(AIM, 3);
+      for (let i = 0; i < n * 3; i++) { client.frame(now); now += 1000 / 60; } // this page alone, before the server says anything of it
+      const p = seen(), far = Math.hypot(p.x - from.x, p.y - from.y), T = F.classes[hull].thrust; expect(Math.atan2(p.y - from.y, p.x - from.x), what).toBeCloseTo(to, 1); expect(far, what).toBeGreaterThan(T * 0.03); expect(far, what).toBeLessThan((T * 0.45 ** 2) / 2);
+      if (F.weapons[w].kind === "beam") { const b = last().beams[0]; expect(Math.atan2(b.y2 - b.y, b.x2 - b.x), what).toBeCloseTo(AIM, 2); }
+      up(); client.frame(now); if (F.weapons[w].kind !== "beam" && !F.weapons[w].full_only) { const o = (globalThis as any).window.__nebula.frame.shots.find((q: any) => q.mine); expect(o, what).toBeTruthy(); expect(o.a, what).toBeCloseTo(AIM, 2); }
+      client.destroy(); dom.hud.children.length = 0;
+    }
+  });
+});
+
+describe("the beams' and the charge's sounds", () => {
+  const vol = (k: "laser" | "focus") => { const v = S.voices.filter((q) => q.clip === NEBULA_LOOPS[k].clip); return v.length ? v[v.length - 1].vol / NEBULA_LOOPS[k].vol : 0; };
+  const run = (n: number, o: any = {}, m: any = {}) => { for (let i = 0; i < n; i++) step(typeof o === "function" ? o() : o, [], m); };
+  const still = (ms: number, again: boolean) => { const v = view(); v.t = t - 4 / 60; for (const end = now + ms; now < end; now += 1000 / 60) { if (again) client.state(v, [], undefined, now); client.frame(now); } };
+  const hidden = (on: boolean) => { (dom.document as any).hidden = on; dom.dispatch(dom.document as any, "visibilitychange"); };
+  const charges = () => S.played.filter((c) => c === "neb_charge").length;
+  it("your laser hums while it burns: not at the results, on a lost connection, in a hidden tab or once you are dead", async () => {
+    S.sound = true; await begin("interceptor"); aimAt(300, 0); run(10); expect(vol("laser")).toBe(0); down(); run(10); expect(vol("laser")).toBe(1); expect(vol("focus")).toBe(0);
+    for (const again of [true, false]) { still(1000, again); expect(vol("laser")).toBe(0); t += 1; run(10); expect(vol("laser")).toBe(1); }
+    hidden(true); expect(vol("laser")).toBe(0); step(); expect(vol("laser")).toBe(0); hidden(false); run(10); expect(vol("laser")).toBe(1);
+    run(10, () => ({ ships: [] }), { st: "dead", back: 5 }); expect(vol("laser")).toBe(0); client.destroy(); expect(S.voices.every((v) => !v.vol)).toBe(true);
+    await begin("interceptor"); aimAt(300, 0); down(); run(10); up(); run(10); expect(vol("laser")).toBe(0);
+  });
+  it("the focusing beam swells with its heat, and another's is softer the further off it is", async () => {
+    S.sound = true; await begin("interceptor", 1); aimAt(300, 0); down(); run(10); expect(vol("focus")).toBeCloseTo(0.5, 2);
+    client.destroy(); await begin("scout"); const foe = (x: number, ch: number) => () => ({ ships: [row(6, x, 1000, "interceptor", { up: 1, ch })], beams: [[6, x, 1000, x + 200, 1000, "focus", 1, 0]] });
+    run(20, foe(3050, 4)); const near = vol("focus"); expect(near).toBeGreaterThan(0.9); expect(near).toBeLessThan(1); run(20, foe(3500, 4)); expect(vol("focus")).toBeLessThan(near - 0.1); run(20, foe(3050, 0)); expect(vol("focus")).toBeLessThan(0.55); run(10); expect(vol("focus")).toBe(0);
+  });
+  it("the plasma gun's charge swells once, is cut when let go early, and runs out by itself when full", async () => {
+    await begin("gunship", 1); aimAt(300, 0); down(); run(6); expect(charges()).toBe(1); expect(S.cut).toEqual([]); up(); step(); expect(S.cut).toEqual(["neb_charge"]); expect(S.played).toContain("neb_charged"); run(30);
+    down(); run(40); expect(charges()).toBe(2); expect(S.cut).toHaveLength(1); up(); step(); expect(S.cut).toHaveLength(2); run(5); expect(charges()).toBe(2);
+    client.destroy(); await begin("fighter", 1); aimAt(300, 0); down(); run(6); expect(charges()).toBe(0); // the railgun has its own
+  });
+  it("the charge falls silent at the results, on a lost connection, in a hidden tab, when you die and when you leave", async () => {
+    const ends: Record<string, () => void> = { results: () => still(700, true), lost: () => still(700, false), hidden: () => hidden(true), dead: () => step({ ships: [] }, [], { st: "dead", back: 5 }), left: () => client.destroy() };
+    for (const [how, end] of Object.entries(ends)) {
+      await begin("gunship", 1); aimAt(300, 0); down(); run(3); S.cut.length = 0; expect(charges(), how).toBe(1); end(); expect(S.cut, how).toEqual(["neb_charge"]); expect(charges(), how).toBe(1); hidden(false); up(); client.destroy(); dom.hud.children.length = 0;
+    }
+  });
+  it("what you charged when the tab was hidden doesn't go off again on the way back", async () => {
+    await begin("gunship", 1); aimAt(300, 0); down(); run(6); hidden(true); dom.dispatch(dom.window, "blur", {}); now += 3000; t += 3; hidden(false); S.drawn.length = 0; run(5); expect(S.drawn.every((d) => !d.shots.length)).toBe(true);
+  });
 });

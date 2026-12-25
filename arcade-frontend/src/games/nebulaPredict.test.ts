@@ -15,7 +15,7 @@ class World {
   hits: { t: number; x: number; y: number; fx: number; fy: number }[] = [];
   fire = false; cd = 0; id = 0; foeFires = false;
   up: { at: number; m: any }[] = []; down: { at: number; v: any }[] = [];
-  constructor(readonly lat: number, readonly jitter = 0) {
+  constructor(readonly lat: number, readonly jitter = 0, readonly mine: Flight = F) {
     this.me = { x: 1000, y: 1000, vx: 0, vy: 0, mx: 0, my: 0, aim: 0, st: "flying", seq: 0, at: 0 };
     this.foe = { x: 1300, y: 1000, vx: 0, vy: 0, mx: 0, my: 0, aim: 0, st: "flying", seq: 0, at: 0 };
   }
@@ -27,7 +27,7 @@ class World {
     const was = { x: this.foe.x, y: this.foe.y };
     for (const b of [this.me, this.foe]) {
       if (b.st === "docked") { if (!b.mx && !b.my) continue; b.st = "flying"; b.vx = F.top * Math.cos(b.aim); b.vy = F.top * Math.sin(b.aim); }
-      else fly(b, b.mx, b.my, F.thrust, F.top, F.friction, TICK);
+      else { const f = b === this.me ? this.mine : F; fly(b, b.mx, b.my, f.thrust, f.top, f.friction, TICK); }
       b.x = norm(b.x + b.vx * TICK); b.y = norm(b.y + b.vy * TICK);
     }
     this.shots = this.shots.filter((s) => {
@@ -44,7 +44,7 @@ class World {
   view(now: number) {
     const r = (v: number) => Math.round(v * 10) / 10, f = this.foe;
     this.down.push({ at: now + this.delay(now * 1.7), v: { t: Math.round(this.t * 100) / 100,
-      me: { st: this.me.st, x: this.me.x, y: this.me.y, vx: this.me.vx, vy: this.me.vy, th: F.thrust, top: F.top, life: 1, seq: this.me.seq, at: this.me.at },
+      me: { st: this.me.st, x: this.me.x, y: this.me.y, vx: this.me.vx, vy: this.me.vy, th: this.mine.thrust, top: this.mine.top, life: 1, seq: this.me.seq, at: this.me.at },
       foe: [r(f.x), r(f.y), Math.round(f.vx), Math.round(f.vy), f.mx || f.my ? Math.round((Math.atan2(f.my, f.mx) * 180) / Math.PI) : null],
       shots: this.shots.map((s) => [s.id, "light", 0, r(s.x), r(s.y), Math.round(s.a * 1000) / 1000, G.speed, 0, s.seq]) } });
   }
@@ -123,15 +123,16 @@ describe("your own ship (P3, P5)", () => {
     expect(worst).toBeLessThan((F.top / 60) * 1.8); // about one frame of flight, corrections included
     expect(gap).toBeLessThan(12);
   });
-  for (const [lat, jitter] of [[20, 0], [100, 0], [100, 30]]) it(`steered with the nose, W held and the mouse going round: never jumps at ${2 * lat} ms (jitter ${jitter})`, () => {
-    const w = new World(lat, jitter), p = new Page(w), push = { x: 0, y: 0 };
+  const HULLS: [string, Flight][] = Object.entries(full.classes).flatMap(([id, c]) => [[id, { ...F, thrust: c.thrust, top: c.top }], [`${id} with the best engine`, { ...F, thrust: c.thrust * 1.6, top: c.top * 1.3 }]] as [string, Flight][]);
+  for (const [hull, H] of HULLS) for (const [lat, jitter] of [[20, 0], [100, 0], [100, 30]]) it(`steered with the nose, W held and the mouse going round: a ${hull} never jumps at ${2 * lat} ms (jitter ${jitter})`, () => {
+    const w = new World(lat, jitter, H), p = new Page(w), push = { x: 0, y: 0 };
     let lx = -1, ly = -1, worst = 0, gap = 0;
     play(w, p, 6, (now) => { // the thrust turns with every aim that is sent (each 50 ms), as in nebula.ts
       p.aim = now / 500; thrustFor("ship", { x: 0, y: -1 }, p.aim, push); p.mx = push.x; p.my = push.y; const o = p.own.pos;
       if (lx >= 0 && now > 1000) { worst = Math.max(worst, Math.hypot(diff(lx, o.x), diff(ly, o.y))); gap = Math.max(gap, p.own.gap); }
       if (o.on) { lx = o.x; ly = o.y; }
     });
-    expect(worst).toBeLessThan((F.top / 60) * 1.8); expect(gap).toBeLessThan(12); // the same limits as keys on the screen's axes
+    expect(worst).toBeLessThan((H.top / 60) * 1.8); expect(gap).toBeLessThan(12 * Math.max(1, H.thrust / F.thrust)); // the same limits as keys on the screen's axes
   });
   it("answers a key at once, before any view says so", () => {
     const w = new World(150), p = new Page(w); play(w, p, 1.5);
