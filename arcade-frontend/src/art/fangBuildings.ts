@@ -263,6 +263,12 @@ function wallWood(b: Builder, state: FangState) {
     b.log(v3(-2, 2.05, 0.13), v3(-0.8, 1.98, 0.17), 0.065, 5); b.log(v3(-0.15, 1.93, 0.2), v3(2, 2.05, 0.13), 0.065, 5)
 b.log(v3(-0.98, 1.99, 0.17), v3(-0.62, 1.95, 0.19), 0.068, 4, false, 'bark', 2, FRESH_BARK); b.log(v3(-0.3, 1.9, 0.22), v3(0.06, 1.94, 0.19), 0.068, 4, false, 'bark', 2, FRESH_BARK)
   } else b.log(v3(-2, 2.05, 0.13), v3(2, 2.05, 0.13), 0.065, 5)
+  if (damaged) for (const s of [-1, 1]) { // the two logs knocked out of the row lie at its foot, one on each side, between the struts
+    const z = s * 0.37, y = 0.145, a = v3(s * 0.62, y, z - 0.015), e = v3(-s * 0.63, y, z + 0.015), d = e.clone().sub(a).normalize()
+    b.log(a, e, 0.15, 6); b.add('bark', disc(a, d.clone().negate(), 0.15, 6))
+    const torn = new THREE.ConeGeometry(0.148, 0.26, 5, 1, true).translate(0, 0.13, 0) // the snapped end, pale
+    b.add('bark', torn.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), d)).translate(e.x, e.y, e.z), FRESH_BARK)
+  }
   for (const bx of [-1.15, 1.15]) b.log(v3(bx, -0.05, 0.28), v3(bx, 2.0, 0.17), 0.06, 5)
   if (b.site) sitePile(b, 0, 1.3, 3, 3.2)
 }
@@ -593,31 +599,33 @@ function storehouse(b: Builder, state: FangState) {
 }
 
 /** Torch (4b): post, iron cresset, pitch rag; the flame is its own part. Battered: the cresset bent 20 degrees over and
- *  a long splint of the post split off; wrecked: the post snapped at 1.5 m and lashed upright beside its stump, leaning
- *  10 degrees, the cresset crooked. The flame stays within 0.1 m of FLAME_AT in every look. */
+ *  a long splint of the post split off, reaching 0.45 m out; wrecked: the post snapped at 1.5 m and lashed upright beside
+ *  its stump, leaning 15 degrees, the cresset crooked. The damage lies 45 degrees round the post: no facing sees it edge-on. The flame stays within 0.1 m of FLAME_AT in every look. */
 function torch(b: Builder, state: FangState) {
   const t = torchParts(), top = TORCH.post - 0.12
   if (state === 'battered') {
     const bend = (g: THREE.BufferGeometry) => g.translate(0, -top, 0).rotateZ(-0.35).translate(0, top, 0)
     b.add('bark', t.post); b.add('iron', bend(t.iron)); b.add('pitch', bend(t.rag)); b.add('flame', t.flame.translate(0.06, 0, 0)) // fire stands up from the bent cresset
     b.box('plank', [0.02, 1.32, 0], [0.12, 0.8, 0.155], { grain: 'y', texM: 1.3, tint: FRESH }) // the bare wood where it split
-    b.log(v3(0.075, 0.95, 0.02), v3(0.4, 1.62, 0.06), 0.045, 4, false, 'plank', 1.3, FRESH) // the splint, still held at its foot
+    b.log(v3(0.075, 0.95, 0.02), v3(0.53, 1.62, 0.06), 0.05, 4, false, 'plank', 1.3, FRESH) // the splint, still held at its foot
+    b.log(v3(0.115, 0.93, 0.02), v3(0.575, 1.57, 0.06), 0.045, 4) // the bark on its back: its dark edge shows by moon
   } else if (state === 'damaged') {
-    const lean = (g: THREE.BufferGeometry) => g.translate(0, -1.2, 0).rotateZ(-0.175).translate(-0.09, 1.2, 0)
+    const lean = (g: THREE.BufferGeometry) => g.translate(0, -1.2, 0).rotateZ(-LEAN).translate(-0.15, 1.2, 0), LEAN = 15 * D2R, at = (y: number) => -0.15 + Math.tan(LEAN) * (y - 1.2)
     t.post.dispose()
     b.log(v3(0.07, -0.3, 0), v3(0.07, 1.5, 0), 0.075, 6)
-    b.add('bark', new THREE.ConeGeometry(0.075, 0.26, 5, 1, true).rotateZ(-0.25).translate(0.1, 1.6, 0), FRESH_BARK)
-    b.log(v3(-0.2, 1.02, 0.02), v3(-0.09 + 0.175 * (top - 1.2), top, 0), 0.07, 6)
-    b.add('bark', new THREE.ConeGeometry(0.07, 0.24, 5, 1, true).rotateZ(Math.PI - 0.2).translate(-0.215, 0.92, 0.02), FRESH_BARK)
+    b.add('bark', new THREE.ConeGeometry(0.08, 0.3, 5, 1, true).rotateZ(-0.25).translate(0.105, 1.62, 0), FRESH_BARK)
+    b.log(v3(at(1.06), 1.06, 0.02), v3(at(top), top, 0), 0.07, 6)
+    b.add('bark', new THREE.ConeGeometry(0.075, 0.3, 5, 1, true).rotateZ(Math.PI - LEAN).translate(at(0.93), 0.93, 0.02), FRESH_BARK)
     for (const y of [1.14, 1.4]) b.add('pitch', new THREE.CylinderGeometry(0.17, 0.17, 0.07, 6, 1, true).scale(1, 1, 0.62).rotateZ(-0.06).translate(-0.035, y, 0.01)) // the lashing
     const crook = (g: THREE.BufferGeometry) => lean(g.translate(0, -top, 0).rotateX(0.3).translate(0, top, 0))
-    b.add('iron', crook(t.iron)); b.add('pitch', crook(t.rag)); b.add('flame', t.flame.translate(0.04, 0, 0.05))
-  } else { b.add('bark', t.post); b.add('iron', t.iron); b.add('pitch', t.rag); b.add('flame', t.flame) }
+    b.add('iron', crook(t.iron)); b.add('pitch', crook(t.rag)); b.add('flame', t.flame.translate(0.05, 0, 0.05))
+  } else { b.add('bark', t.post); b.add('iron', t.iron); b.add('pitch', t.rag); b.add('flame', t.flame); return }
+  for (const list of Object.values(b.parts)) for (const g of list) g.rotateY(Math.PI / 4)
 }
 
 /** The brazier bowl's half profile (radius, height above its foot): the lathe and its rest on the ground. */
 const BOWL: [number, number][] = [[0.12, 0], [0.2, 0.04], [0.33, 0.14], [0.4, 0.24], [0.42, 0.26], [0.38, 0.24], [0.3, 0.14], [0.16, 0.07]]
-const BOWL_FOOT = 0.86
+const BOWL_FOOT = 0.86, BITE = Math.PI / 4 - 0.6
 /** The iron bowl about its foot; `dent` pushes two stretches of the rim in and down. */
 function bowlGeometry(dent: boolean): THREE.BufferGeometry {
   const g = new THREE.LatheGeometry(BOWL.map(([r, y]) => new THREE.Vector2(r, y)), dent ? 16 : 12)
@@ -633,23 +641,54 @@ function bowlGeometry(dent: boolean): THREE.BufferGeometry {
   return g
 }
 
-/** Brazier: an iron bowl at 1.1 m, 0.8 m wide, on a dry-stone stand, coals and a flame. Battered: the rim dented, the
- *  bowl tilted 10 degrees; wrecked: tilted 20, two stones out of the stand. `sabotaged` (torn down): the stand still
+/** The bowl with a bite out of its rim on two opposite sides: 0.3 m wide, the wall broken off 0.19 m under the rim. */
+function bittenBowl(): THREE.BufferGeometry {
+  const seg = 24, g = new THREE.LatheGeometry(BOWL.map(([r, y]) => new THREE.Vector2(r, y)), seg), p = g.attributes.position as THREE.BufferAttribute, n = BOWL.length
+  const low: Record<number, [number, number]> = { 2: [0.225, 0.055], 3: [0.235, 0.065], 4: [0.24, 0.07], 5: [0.23, 0.08], 6: [0.21, 0.08] } // the rim's points, down the wall
+  for (let i = 0; i < p.count; i++) {
+    const col = Math.floor(i / n) % (seg / 2), to = low[i % n]
+    if (!to || (col > 1 && col < seg / 2 - 1)) continue
+    const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z)
+    p.setXYZ(i, x / r * to[0], to[1], z / r * to[0])
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+/** Brazier: an iron bowl at 1.1 m, 0.8 m wide, on a dry-stone stand, coals and a flame. Battered: two bites out of the
+ *  rim, the bowl tilted 15 degrees, the stand chipped pale on all four sides; wrecked: tilted 28, two big stones out of
+ *  the stand on the ground, one on each side. `sabotaged` (torn down): the stand still
  *  up with two stones out, the bowl and its dead coals on the ground (moving parts, sabotagePose), no flame. */
 function brazier(b: Builder, state: FangState, sabotaged = false): Moving[] {
   const wrecked = state === 'damaged', hurt = wrecked || state === 'battered', open = wrecked || sabotaged
-  const stand = new THREE.CylinderGeometry(0.27, 0.36, 0.86, open || hurt ? 12 : 8, open || hurt ? 4 : 2).translate(0, 0.43, 0)
-  if (open || hurt) { // chipped pale on two opposite sides (one shows whichever way it faces); open: the stones gone there
+  const stand = new THREE.CylinderGeometry(0.27, 0.36, 0.86, sabotaged ? 12 : hurt ? 24 : 8, open || hurt ? 4 : 2).translate(0, 0.43, 0)
+  if (sabotaged) { // chipped pale on two opposite sides (one shows whichever way it faces), the stones gone there
     const p = stand.attributes.position as THREE.BufferAttribute, c = new Float32Array(p.count * 3)
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i), bare = y > 0.4 && Math.abs(Math.sin(Math.atan2(z, x) - 0.4)) > 0.8
       c.set(bare ? FRESH_STONE : PLAIN, i * 3)
-      if (bare && open) p.setXYZ(i, x * 0.45, y > 0.8 ? y - 0.12 : y, z * 0.45)
+      if (bare) p.setXYZ(i, x * 0.45, y > 0.8 ? y - 0.12 : y, z * 0.45)
     }
     stand.computeVertexNormals()
     b.add('stone', stand)
     b.parts.stone[0].setAttribute('color', new THREE.BufferAttribute(c, 3))
-    if (open) for (const [k, a] of [[0, 1.97], [1, 5.1]]) b.add('stone', rockGeometry(120 + k, 1, 0.2).scale(0.17, 0.14, 0.13).rotateY(a).translate(Math.cos(a) * 0.62, 0.1, Math.sin(a) * 0.62), k ? PLAIN : FRESH_STONE)
+    for (const [k, a] of [[0, 1.97], [1, 5.1]]) b.add('stone', rockGeometry(120 + k, 1, 0.2).scale(0.17, 0.14, 0.13).rotateY(a).translate(Math.cos(a) * 0.62, 0.1, Math.sin(a) * 0.62), k ? PLAIN : FRESH_STONE)
+  } else if (hurt) { // a pale patch 0.31 x 0.43 m on each of the four sides, hard-edged; wrecked: two of them knocked in
+    const p = stand.attributes.position as THREE.BufferAttribute
+    if (wrecked) {
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.4 && Math.abs(p.getX(i)) / Math.hypot(p.getX(i), p.getZ(i), 1e-6) > 0.9) p.setXYZ(i, p.getX(i) * 0.55, p.getY(i) > 0.8 ? p.getY(i) - 0.12 : p.getY(i), p.getZ(i) * 0.7)
+      stand.computeVertexNormals()
+    }
+    const g = stand.toNonIndexed(), q = g.attributes.position as THREE.BufferAttribute, c = new Float32Array(q.count * 3)
+    for (let i = 0; i < q.count; i += 3) {
+      const x = (q.getX(i) + q.getX(i + 1) + q.getX(i + 2)) / 3, y = (q.getY(i) + q.getY(i + 1) + q.getY(i + 2)) / 3, z = (q.getZ(i) + q.getZ(i + 1) + q.getZ(i + 2)) / 3
+      const side = Math.max(Math.abs(x), Math.abs(z)) / Math.max(1e-6, Math.hypot(x, z)), bare = y > 0.42 && side > Math.cos(0.5)
+      for (let k = 0; k < 3; k++) c.set(bare ? FRESH_STONE : PLAIN, (i + k) * 3)
+    }
+    stand.dispose(); b.add('stone', g)
+    b.parts.stone[0].setAttribute('color', new THREE.BufferAttribute(c, 3))
+    // the two stones: 0.5 m long, on a diagonal, so each lies beside the stand whichever way it faces
+    if (wrecked) for (const [k, a] of [[0, Math.PI / 4], [1, Math.PI * 5 / 4]]) b.add('stone', rockGeometry(120 + k, 1, 0.2).scale(0.27, 0.2, 0.2).rotateY(-a).translate(Math.cos(a) * 0.8, 0.15, Math.sin(a) * 0.8), FRESH_STONE)
   } else b.add('stone', stand)
   for (let k = 0; k < 6; k++) { // a ring of rough stones round the stand's foot (dry stone)
     const a = k / 6 * Math.PI * 2
@@ -668,11 +707,11 @@ function brazier(b: Builder, state: FangState, sabotaged = false): Moving[] {
     }
     return [{ name: 'bowl', pivot: [0, 0, 0], axis: 'y', parts: bowl.geo() }, { name: 'coals', pivot: [0, 0, 0], axis: 'y', parts: spill.geo() }]
   }
-  const tilt = wrecked ? 0.35 : hurt ? 0.175 : 0
+  const tilt = (wrecked ? 28 : hurt ? 15 : 0) * D2R
   const seat = (g: THREE.BufferGeometry) => (tilt ? g.rotateZ(tilt).rotateY(0.6) : g).translate(0, BOWL_FOOT + tilt * 0.12, 0)
-  if (hurt) b.add('iron', seat(bowlGeometry(true)))
+  if (hurt) b.add('iron', seat(bittenBowl().rotateY(BITE)))
   else b.add('iron', new THREE.LatheGeometry(BOWL.map(([r, y]) => new THREE.Vector2(r, y + BOWL_FOOT)), 12))
-  b.add('pitch', seat(coals)) // coals
+  b.add('pitch', seat(hurt ? coals.scale(0.72, 0.8, 0.72) : coals)) // coals (hurt: fewer, or they would fill the bites)
   const quads = [0, Math.PI / 3, -Math.PI / 3].map((a) => new THREE.PlaneGeometry(0.85, 1.15).translate(0, 1.04 + 0.575, 0).rotateY(a + 0.3))
   b.add('flame', mergeGeometries(quads)!); quads.forEach((g) => g.dispose())
   return []
