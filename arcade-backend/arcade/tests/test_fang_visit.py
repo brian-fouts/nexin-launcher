@@ -1,5 +1,6 @@
 """Of Fire and Fang, the vampire bot's nightly visit ("The vampire bot visits every night", Numbers (VB1) in
 docs/arcade/of-fire-and-fang.md; VB-R1 to VB-R11 in docs/tech/of-fire-and-fang.md)."""
+import copy
 import math
 import random
 
@@ -115,7 +116,7 @@ def test_every_place_a_bot_judges_goes_by_the_lights_its_side_remembers():
 
 # ------------------------------------------------------------------------------------------- 5b: the numbers (VB1)
 def test_the_ramp_equals_table_1_and_rises_every_night_until_its_last_row():  # Done means 1
-    table = {"easy": [(None, 8), (0.5, 9), (1.5, 10), (3, 11), (4, 12), (5, 13)],
+    table = {"easy": [(None, 10), (0.5, 10.5), (1.5, 11), (3, 11.5), (4, 12), (5, 13)],
              "normal": [(1, 10), (2, 11), (3, 12), (4, 13), (5, 14)],
              "hard": [(2, 12), (3, 13), (4, 14), (5, 14)]}
     for skill, rows in table.items():
@@ -254,12 +255,12 @@ def test_a_visit_takes_somebody_drags_the_body_into_the_dark_and_feeds_only_ther
 def test_the_easy_night_1_light_drops_a_body_that_is_too_deep_and_the_kill_still_counts():  # Done means 6
     g, (v,), (w,) = stage(8.4, skill="easy")
     ev = watch_outs(g, lambda vis, why: (vis["stage"], why, vis["lit"]))
-    xp = v.xp  # night 1: 8 s of light; a full take from 8.4 m needs 12
+    xp = v.xp  # night 1: 10 s of light; a full take from 8.4 m needs 12
     assert fvi.take_s(8.4) > fvi.visit_row("easy", 1)["light"]
     assert go(g, 60, lambda: g.visit_of(v)["stage"] == "drag")
     assert go(g, 12, lambda: g.visit_of(v)["stage"] != "drag")
     stage_, why, lit = ev[-1]
-    assert (stage_, why) == ("drag", "drag") and lit >= 8.0 - 1e-6
+    assert (stage_, why) == ("drag", "drag") and lit >= 10.0 - 1e-6
     assert not w.alive and g.torch_light(w.x, w.y) >= g.T_DETECT  # dropped where it lay, in the light
     go(g, 20, lambda: False)
     assert not w.drained and v.xp == xp  # no feed, no XP, and no way back in for it
@@ -548,7 +549,7 @@ def test_a_crowd_over_the_cap_still_gets_one_blow_that_only_wounds():
     # contact every night is the owner's rule, so: one blow, a second beside them, only if its blood outlasts it
     g, (v,), (w,) = stage(5.0, at=60.0)
     w.hp = w.max = 200
-    for i in range(8):
+    for i in range(10):  # item 1c: over the opener's cap too (24.5)
         put_human(g, fang.VILLAGER, w.x + 1.0 + 0.4 * i, w.y + 1.0)
     go(g, 1.0, lambda: False)
     humans = g._seen_humans(g.bot_live(v))
@@ -629,6 +630,94 @@ def test_easy_night_1_nobody_is_picked_off_before_second_120_and_then_only_the_a
     go(g, 60, lambda: False)
     assert a.alive or b.alive
     assert g.night_kills == {1: 1}
+
+
+def test_easy_night_1_in_an_all_bot_village_picks_off_from_nightfall_with_a_claim():  # item 1b: nobody to show it to
+    g, (a, b), _ = stage(4.0, skill="easy", coven=2, at=2.0)
+    g.visit_of(a), g.visit_of(b)
+    assert not g.pick_ok(a)  # somebody real plays the humans: not before second 120
+    g.bots.add("h0")
+    assert g.bot_village() and g.pick_ok(a) and g.pick_ok(b)
+    a.prey = in_the_dark(g, a).uid
+    assert g.pick_ok(a) and not g.pick_ok(b)  # its claim
+    a.prey, g.night_kills[1] = None, 1
+    assert not g.pick_ok(a)
+
+
+# ------------------------------------------------------------------------------------------- 6: the opening take (1c)
+def test_one_bot_the_one_with_the_most_blood_opens_until_the_covens_first_kill():
+    g, vs, _ = stage(4.0, skill="easy", coven=3, at=45.0)
+    a, b, c = vs
+    vis = [g.visit_of(v) for v in vs]
+    for v, x in zip(vs, vis):
+        x.update(stage="approach", next=-math.inf, kind=None, claim=False, open=False)
+        v.act = v.target = v.flee = v.prey = None
+    a.hp, b.hp, c.hp = 90, 95, 92
+    assert [g._opens(v) for v in vs] == [False, True, False]
+    vis[1].update(open=True, kind="take", stage="approach", claim=False)  # b is on its way in
+    assert not g._opens(a) and not g._opens(c)
+    vis[1].update(open=False, kind=None, next=g.t + 30.0)  # it failed: its calm; the next one opens
+    assert [g._opens(v) for v in vs] == [False, False, True]
+    c.act = ("feed", 0, 0.0)  # busy with an animal
+    assert [g._opens(v) for v in vs][0]
+    c.act = None
+    vis[2]["claim"] = True  # no room in the aim (1 at Easy)
+    assert not g._opens(a)
+    vis[2]["claim"] = False
+    g.night_t = lambda: 92.0  # from second 92 the lunge comes first, for one still without its contact
+    vis[0]["contact"] = True
+    assert [g._opens(v) for v in vs] == [True, False, False]
+    g.bot_skill = "normal"
+    g.night_kills[1] = 1  # room is left, but the first kill is made
+    assert g.aim_room(a) and not any(g._opens(v) for v in vs)
+
+
+@pytest.mark.parametrize("skill,own", [("easy", 0.5), ("normal", 0.6), ("hard", 0.7)])
+def test_the_openers_share_is_07_until_the_first_kill_and_the_others_keep_theirs(skill, own):
+    g, (a, b), _ = stage(4.0, skill=skill, coven=2)
+    a.hp = b.hp = 0.88 * 105
+    g.visit_of(a)["open"], g.visit_of(b)["open"] = True, False
+    assert g.visit_affords(a, 21.0) and not g.visit_affords(a, 24.0)  # 7 workers pass, one soldier more doesn't
+    cap = own * b.hp / 3.0
+    assert g.visit_affords(b, cap - 0.01) and not g.visit_affords(b, cap + 0.01)
+    g.night_kills[1] = 1
+    assert g.visit_affords(a, cap - 0.01) and not g.visit_affords(a, cap + 0.01)
+
+
+def test_the_opener_takes_somebody_among_seven_whom_no_other_easy_bot_may():
+    g, (v,), (w,) = stage(5.0, skill="easy")
+    for i in range(7):
+        put_human(g, fang.VILLAGER, w.x + 0.5 * math.cos(i), w.y + 0.5 * math.sin(i)).hp = fv.WORKER_HP
+    v.hp = 0.93 * v.max
+    go(g, 0.3, lambda: False)
+    humans = g._seen_humans(g.bot_live(v))
+    assert g.bot_threat(w, humans=humans, bot=v) == 21.0
+    vis = g.visit_of(v)
+    vis["open"] = False
+    assert g._visit_prey(v, humans) is None
+    vis["open"] = True
+    assert g._visit_prey(v, humans) is not None
+    assert go(g, 10, lambda: vis["kind"] == "take") and vis["open"]
+    assert go(g, 60, lambda: g.night_kills == {1: 1})
+
+
+def test_the_opener_makes_no_wounding_lunge_before_second_92_and_its_contact_by_120():
+    g, (v,), (w,) = stage(5.0, skill="easy")
+    w.hp = w.max = 200
+    go(g, 0.3, lambda: False)
+    outs, gave = watch_outs(g, lambda vis, why: vis["kind"]), g.visit_of(v)["gave"]
+    ready = g._visit_ready
+
+    def crowded(*a):  # it saw one worker from afar; at the entry it sees a crowd round him
+        return ready(*a[:2], a[2] + [copy.copy(w) for _ in range(10)], a[3])
+
+    g._visit_ready = crowded
+    assert go(g, 40, lambda: gave)
+    assert gave[0][1:] == ("take", "threat, blood or aim") and not outs, (gave, outs)
+    go(g, 91.0 - g.night_t(), lambda: False)
+    assert not outs and (1, v.uid) not in g.night_contacts
+    assert go(g, 29, lambda: (1, v.uid) in g.night_contacts) and 92.0 <= g.night_t() <= 120.0
+    assert g.visit_of(v)["kind"] == "lunge" and g.night_kills == {}
 
 
 def test_easy_later_nights_a_pick_off_needs_room_and_holds_a_claim():  # item 1b, column 2
@@ -764,9 +853,74 @@ def test_two_bots_never_lunge_at_one_person_at_the_same_time():  # two wounding 
     assert g._visit_prey(a, humans, lunge=True, wound=True) is None
 
 
+# ------------------------------------------------------------------------------------------- 6: the bows (item 4)
+def test_the_bows_it_counts_are_those_it_saw_within_25_m_or_30_m_on_a_tower():
+    g, (v,), _ = stage(4.0)
+    x, y = v.x, v.y
+    k = g.knowledge(v.pid)
+
+    def archer(d, tower=False):
+        s = put_human(g, fang.SOLDIER, x, y)
+        s.w, s.post, s.x, s.y = "bow", 77 if tower else None, x + d, y
+        k.note(g.t, s, "sight")
+        return s
+
+    k.seen.clear()
+    near, far = archer(24.9), archer(25.1)
+    assert g.bows_near(v, x, y) == 1
+    up, out = archer(29.9, tower=True), archer(30.1, tower=True)
+    assert g.bows_near(v, x, y) == 2
+    # what it hasn't seen since doesn't change the count: they went elsewhere, one came down, another went up
+    near.x, far.x, up.post, up.x, out.x, far.post = x + 90, x + 1, None, x + 90, x + 1, 77
+    assert g.bows_near(v, x, y) == 2
+    k.note(g.t, up, "sight")  # seen again, on the ground, far off
+    assert g.bows_near(v, x, y) == 1
+    k.seen[near.uid]["t"] = g.t - 60.1 * g._f()
+    assert g.bows_near(v, x, y) == 0
+
+
+# ------------------------------------------------------------------------------------------- 6: recover (item 6)
+@pytest.mark.parametrize("skill", ["easy", "normal", "hard"])
+def test_under_60_it_feeds_up_to_80_by_day_and_once_its_visits_are_over(skill):
+    g, (v,), _ = stage(4.0, skill=skill, night=2, at=60.0)
+    vis = g.visit_of(v)
+
+    def at(blood):
+        v.hp = blood * v.max
+        return g.recover_hunger(v)
+
+    vis["stage"] = "approach"
+    assert at(0.3) == 0.0  # still visiting: `visit_hunger`'s matter
+    for stage_ in ("done", "skipped"):
+        vis["stage"] = stage_
+        assert [at(b) for b in (0.79, 0.61, 0.59, 0.61, 0.79, 0.8, 0.79)] == [0, 0, 0.8, 0.8, 0.8, 0, 0]
+    g.night = lambda: False
+    assert [at(b) for b in (0.79, 0.59, 0.79, 0.8, 0.79)] == [0, 0.8, 0.8, 0, 0]
+    herd = [g.spawn(fang.HIND, fang.WILD, *g._walkable(v.x + 3 + i, v.y)) for i in range(2)]
+    for h in herd:
+        h.herd = 1
+    live = {h.uid for h in herd}
+    assert g._bot_may_take_animal(herd[0], 0.7, live, 0.8) and not g._bot_may_take_animal(herd[0], 0.7, live)
+    assert not g._bot_may_take_animal(herd[0], 0.7, {herd[0].uid}, 0.8)  # a herd's last one: only under 25%, as built
+    g.bots.discard(v.pid)
+    assert at(0.3) == 0.0  # a player's vampire: its own matter
+
+
+def test_after_its_visits_it_hunts_animals_from_under_60_to_80():
+    g, (v,), (w,) = stage(4.0, night=2, at=60.0)
+    g.units.pop(w.uid)
+    g.visit_of(v)["stage"] = "done"
+    v.hp = 0.3 * v.max
+    herd = [g.spawn(fang.HIND, fang.WILD, *g._walkable(v.x + 5.0 + 2 * i, v.y)) for i in range(4)]
+    for h in herd:
+        h.herd = 1
+    assert go(g, 90, lambda: v.hp >= 0.8 * v.max), v.hp / v.max
+    assert sum(1 for h in herd if not h.alive) == 2
+
+
 # ------------------------------------------------------------------------------------------- 6: the deep kill (item 5)
 def test_a_deep_kill_is_allowed_and_refused_exactly_at_the_briefs_limits():  # Done means 2b
-    assert fvi.deep_kill_m("easy", 1) == 13.5 and fvi.deep_kill_m("normal", 1) == 18.0
+    assert fvi.deep_kill_m("easy", 1) == 18.0 and fvi.deep_kill_m("normal", 1) == 18.0
     for skill, rows in fvi.VISIT.items():
         reach = [fvi.deep_kill_m(skill, n + 1) for n in range(len(rows))]
         assert reach == sorted(reach)
@@ -989,6 +1143,31 @@ def test_a_pick_off_in_the_dark_follows_nobody_it_cannot_see():  # VB-R1
         g.step(0.05)
         assert v.target is None
     assert math.hypot(v.x - was[0], v.y - was[1]) < math.hypot(v.x - w.x, v.y - w.y)
+
+
+def test_somebody_it_remembers_who_died_out_of_its_view_stays_on_its_mind():  # VB-R1, `_bot_prey`
+    def run(dies):
+        g, (v,), (w,) = stage(4.0, at=5.0)
+        g.units.pop(w.uid)
+        w = in_the_dark(g, v)
+        assert go(g, 10, lambda: v.prey == w.uid and v.target is None)
+        slips_behind_a_rock(g, v, w)
+        if dies:
+            g.kill(w.uid, cause="starved")
+        out = []
+        for _ in range(60):
+            g.step(0.05)
+            out.append((v.prey, round(v.x, 3), round(v.y, 3)))
+        return g, v, w, out
+
+    _, _, w, lives = run(False)
+    g, v, w, dies = run(True)
+    assert lives == dies and dies[20][0] == w.uid  # it can't tell
+    g._mem(v).saw(w.uid, g.t, w.x, w.y, lit=False)
+    del g.unit_los
+    v.x, v.y = g._walkable(w.x + 6.0, w.y)
+    go(g, 0.5, lambda: False)
+    assert w.uid not in g._mem(v).seen  # now it sees the body
 
 
 def test_a_players_vampire_has_no_visit():

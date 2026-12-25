@@ -1424,6 +1424,10 @@ class VampireCore:
             x = self.units.get(uid)
             if x is not None and x.alive and (x.side == self.HUMANS_SIDE or x.kind in (self.STAG, self.HIND)):
                 mem.saw(uid, self.t, x.x, x.y, lit=x.lit, c=x.code())  # N17: the weapon it sees him carry
+        for uid in list(mem.seen):  # VB-R1: a body it can see takes somebody off its mind, an unseen death doesn't
+            x = self.units.get(uid)
+            if x is not None and not x.alive and self.sees(u, x) and self.unit_los(u, x):
+                del mem.seen[uid]
         mem.prune(self.t)
         if u.calm is not None and self.t >= u.calm[2]:
             u.calm = None
@@ -1480,7 +1484,8 @@ class VampireCore:
             self._halt(u)
         # a body it sees in reach: feed, then (skill) hide
         # siege pacing fix 2: 60%, or the ritual gate while it wants a batterer; VB1 item 6: or what its visit needs
-        hunger = max(self.bot_hunger(u), self.visit_hunger(u))
+        # (VB1 item 6 again: its visits over, a bot that fell under 60% feeds on to 80%)
+        hunger = max(self.bot_hunger(u), self.visit_hunger(u), self.recover_hunger(u))
         left = self.visit_of(u)["dropped"]  # what it had to leave on a visit stays left
         b = self._body_in_reach(u)
         if b is not None and b.uid in left:
@@ -1729,9 +1734,10 @@ class VampireCore:
         people = self.pick_ok(u)  # VB1 item 1b
         for key, e in mem.fresh(self.t):
             x = self.units.get(key)
-            if x is None or not x.alive or e.get("lit") or not people and x.side == self.HUMANS_SIDE:
+            # VB-R1: one that died out of its view is still where it last saw it, as far as it knows
+            if x is None or key in live and not x.alive or e.get("lit") or not people and x.side == self.HUMANS_SIDE:
                 continue
-            px, py = (x.x, x.y) if x.uid in live else (e["x"], e["y"])
+            px, py = (x.x, x.y) if key in live else (e["x"], e["y"])
             if u.calm is not None and math.hypot(px - u.calm[0], py - u.calm[1]) <= CALM_R:
                 continue
             others = [h for h in humans if h is not x and math.hypot(h.x - px, h.y - py) <= THREAT_R]
