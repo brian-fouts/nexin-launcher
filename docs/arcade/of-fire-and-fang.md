@@ -6080,7 +6080,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
        bot-nights; 8 skipped for blood, 11 already dead, none unexplained. Three late, at 124, 129 and 133 s, all under
        their entry blood at second 40 (limit 155). Bots killed on nights 1/2/3: 2, 7 and 1 of 72 each (limit 12), so the
        0.35 reserve stays.
-     - **6v6 Easy night 1 kills nobody in most matches (open: game-designer).** 0 in all 12 (seeds 1-3 and 11-13, both
+     - **6v6 Easy night 1 killed nobody in most matches (solved in fix round 2).** 0 in all 12 (seeds 1-3 and 11-13, both
        seats), by these numbers: bots have ~0.88 blood, and the village 4-5 bows in reach. Takes: 6-7 workers stand within 8 m (18-21
        dps) against a cap of ~15 (item 3, Easy share 0.5), and 5 bows ask 0.94 blood (item 4). Deep kills: 4 bows x 2
        volleys cost 51 of the ~47 HP the reserve leaves (item 5). In the same 12 matches a share of 0.7 gives one kill in
@@ -6099,6 +6099,21 @@ Each ships alone; where a design needs a later one, it ships without that part a
      >= 0.65 blood, no soldier or hero within 8 m of it and at most 1 worker within 2 m, dragged on under the night's light and item 4's
      line, then fed on; it is no kill and needs no claim; (c) skips: no entry in the last 60 s before the walk home (not 35) for a bot
      under 0.6, so it has time to hunt; (d) deaths over 1/6: raise item 4's 0.1 to 0.15. Never lower the aims or the entry line.
+     - **Built (game-dev 2026-12-25).** All five rules, plus: a bot in the dark goes on looking for somebody who died out of its view,
+       until it sees the body or the memory fades. "On a tower" is kept with each sighting in the bot's own memory, never sent.
+     - **Measured: the opening take works.** 6v6 Easy night 1: 1 kill in 12 of 12, never 2; all 6 with a human seat fed on in the dark
+       (second 67-113). All-bot villages lose theirs to a pick-off at second 13-14. 1v1 and 3v3 Easy night 1: 1 each. Bots killed
+       on nights 1/2/3 (seeds 1-3, five set-ups): 4 of 72, 4 of 68, 0 of 64.
+     - **Measured: 3v3 Hard and Normal miss (open: game-designer).** Seeds 11-13: 17 of 94 bot-nights skipped (limit 1 in 6 = 15.7).
+       With seeds 1-3 too, by night 1/2/3: Hard 0 of 36, 11 of 33, 8 of 26; Normal 0 of 36, 4 of 31, 11 of 28. Whole covens of
+       two skipped Normal night 3 twice (seeds 3 and 12); covens down to one bot did twice on Hard night 3. Deaths on 3v3 Hard night 2:
+       7 of 33 (limit 5.5); every other set-up is within 1 in 6.
+     - **Fallbacks tried, neither kept:** (c) alone: 18 of 96 skipped, two covens of two, deaths over 1/6 in four set-up nights (3v3 Normal
+       night 1: 8 of 36). (c) + (d): 19 of 94, three covens of two or more, 3v3 deaths on night 1 still 7 of 36 at both.
+     - **Why: there is no food to recover on.** By every dusk the village's hunters have shot each of the three herds down to one animal,
+       and a bot leaves a herd's last one alone above 0.25 blood. So under 0.6 it hunts all night and finds nothing it may take. Letting
+       it take last ones under 0.6 (tried on 3v3 only) is worse: herds die out and whole covens skip eight times.
+     - Also seen: 3v3 kills fall after night 1 (Normal 51 / 19 / 15, Hard 64 / 14 / 13 over 12 matches). The table still rises every night.
 7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
    **Done means:** real contact every night unless the bot was at risk of death (the log says which), and the
    human players notice it the same night; it retreats around
