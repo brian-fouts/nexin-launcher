@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARM_ANGLES, type StationLook, type StationModel } from "./nebulaModels";
+import { ARM_ANGLES, ARM_OFF_S, type StationLook, type StationModel } from "./nebulaModels";
 import type { NebulaFx } from "./nebulaFx";
 import { ORB_S, StationShow } from "./nebulaShow";
 
@@ -7,7 +7,7 @@ type Seen = { team: number; open: number; burnt: number; scar: number; power: nu
 /** Plays a station's story at 30 frames a second and keeps what was shown: the look, effects by name, arms flying off. */
 function play(at: (t: number) => Partial<StationLook>, seconds: number, from = 0) {
   const looks: Seen[] = [], fx: Record<string, number>[] = [], off: number[] = [], show = new StationShow();
-  const st = { look: (l: Seen) => looks.push({ ...l, out: [...l.out] }), breakOff: (i: number, age: number, _t: number, o: { x: number; y: number }) => { if (age >= 0 && age < 2) off.push(i); o.x = o.y = 0; } } as unknown as StationModel;
+  const st = { look: (l: Seen) => looks.push({ ...l, out: [...l.out] }), breakOff: (i: number, age: number, _t: number, o: { x: number; y: number }[]) => { if (age >= 0 && age < ARM_OFF_S) off.push(i); for (const q of o) q.x = q.y = 0; } } as unknown as StationModel;
   for (let n = 0; n <= seconds * 30; n++) {
     const calls: Record<string, number> = {}, t = from + n / 30;
     const rec = new Proxy({}, { get: (_, k: string) => () => { calls[k] = (calls[k] ?? 0) + 1; } }) as NebulaFx;
@@ -20,7 +20,7 @@ const GONE = ["gone", "gone", "gone", "gone"] as const, DEAD: Partial<StationLoo
 describe("the station between its states", () => {
   it("an arm that breaks off blows, flies and then leaves only a smoking stump", () => {
     const r = play((t) => ({ arms: [t < 0.5 ? "hurt" : "gone", "whole", "whole", "whole"] }), 3.5);
-    expect(new Set(r.off)).toEqual(new Set([0])); expect(r.off.length).toBeGreaterThan(55); expect(r.off.length).toBeLessThan(63);
+    expect(new Set(r.off)).toEqual(new Set([0])); expect(r.off.length).toBeGreaterThan(70); expect(r.off.length).toBeLessThan(78);
     expect(r.fx[5].blast).toBeUndefined(); expect(r.fx[17].blast).toBeGreaterThan(0); expect(r.fx[100]).toEqual({ smoulder: 1 });
   });
   it("the orb blows up once, and the deck chars outwards instead of switching", () => {
@@ -36,6 +36,12 @@ describe("the station between its states", () => {
   it("a capture brings the lamps up on a whole deck", () => {
     const r = play((t) => t < 0.5 ? DEAD : { arms: [...GONE], orb: "hurt", open: 1 }, 2);
     expect(r.looks[17].power).toBeLessThan(1); expect(r.looks[17].scar).toBeGreaterThan(0.5); expect(r.looks[40]).toMatchObject({ power: 1, burnt: 0, team: 1 });
+  });
+  it("the station's fires and blasts are drawn under the ships, and nothing else is", () => {
+    let under = false; const at: boolean[] = [], show = new StationShow(), st = { look() {}, breakOff() {} } as unknown as StationModel;
+    const rec = new Proxy({}, { get: () => () => { at.push(under); }, set: (_, k, v) => { if (k === "below") under = v; return true; } }) as NebulaFx;
+    for (let n = 0; n < 60; n++) { const t = n / 30; show.draw(st, { team: 1, arms: t < 0.5 ? ["hurt", "gone", "gone", "gone"] : [...GONE], orb: t < 1 ? "hurt" : "none", open: 1, burnt: t < 1 ? 0 : 1, aim: ARM_ANGLES }, 0, 0, t, rec); expect(under).toBe(false); }
+    expect(at.length).toBeGreaterThan(100); expect(at.every((x) => x)).toBe(true);
   });
   it("what happened while it was off the screen isn't played", () => {
     const show = play(() => DEAD, 0.2, 50); expect(show.looks[0].burnt).toBe(1); expect(show.fx[0].flash).toBeUndefined();

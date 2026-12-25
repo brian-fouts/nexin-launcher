@@ -4,7 +4,7 @@
 import { NoToneMapping, Scene, SRGBColorSpace, WebGLRenderer } from "three";
 import { NebulaFx } from "../art/nebulaFx";
 import { teamColor } from "../art/nebulaMaterial";
-import { ARM_ANGLES, DOCK, DockModel, lightScene, loadModels, ScoutModel, StationModel, STATION, topCamera, WRECK_S, WreckModel, type StationLook } from "../art/nebulaModels";
+import { ARM_ANGLES, ARM_SPLIT_S, DOCK, DockModel, lightScene, loadModels, ScoutModel, StationModel, STATION, topCamera, WRECK_S, WreckModel, type StationLook } from "../art/nebulaModels";
 import { StationShow } from "../art/nebulaShow";
 import { loadHudArt } from "../art/nebulaHudArt";
 import { NebulaSpace } from "../art/nebulaSpace";
@@ -52,11 +52,11 @@ export class NebulaScene {
     for (const hurt of [false, true]) {
       ships.forEach((m, i) => { m.place(i * 40 - 220, 0, i, i); m.look({ hurt, shield: 1 }); });
       const p = hurt ? "hurt" as const : "whole" as const;
-      station.place(0, 0); station.look({ team: 0, arms: [p, p, p, "gone"], orb: p, open: hurt ? 1 : 0, burnt: 0, aim: ARM_ANGLES }, 0); station.breakOff(3, 0.1, 0);
+      station.place(0, 0); station.look({ team: 0, arms: [p, p, p, "gone"], orb: p, open: hurt ? 1 : 0, burnt: 0, aim: ARM_ANGLES }, 0); for (let i = 0; i < 4; i++) station.breakOff(i, hurt ? ARM_SPLIT_S + 0.1 : 0.1, 0); // whole, then in pieces
       fx.begin(); fx.burn(0, 0, 9, 0, 1); fx.slug(9, 9, 0, teamColor(0)); fx.jet(0, 0, 0, 20, 9, 1, 0); wrecks[0].draw(fx, 0, 0, 0, 0, 0.1, 1, 0); fx.end();
       s.box(1192, 671); space.update(0, 0, 596, 335, 1); renderer.render(scene, cam);
     }
-    station.breakOff(3, -1, 0); wrecks[0].hide();
+    for (let i = 0; i < 4; i++) station.breakOff(i, -1, 0); wrecks[0].hide();
     under.after(canvas);
     return s;
   }
@@ -98,7 +98,8 @@ export class NebulaScene {
       m.group.visible = on;
       if (!on) continue;
       m.place(x, y, o.a, i === f.me ? 50 : i); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, t: now }); m.thrust(fx, o.px, o.py, now);
-      if ((s && sees && StationModel.covers(diff(s.x, o.x), diff(s.y, o.y), s.look.arms)) || this.overDock(o.x, o.y)) fx.shipShadow(x, y, o.a, 60, 9);
+      if (s && sees && StationModel.covers(diff(s.x, o.x), diff(s.y, o.y), s.look.arms)) fx.shipShadow(x, y, o.a, 60, 9, 1 - 0.8 * this.show.glare);
+      else if (this.overDock(o.x, o.y)) fx.shipShadow(x, y, o.a, 60, 9);
       if (o.hurt) { const p = m.point("mount_shield_2", P); fx.burn(p.x, p.y, 9, now, i); }
     }
     for (const b of f.shots) {

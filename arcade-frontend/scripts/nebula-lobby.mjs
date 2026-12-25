@@ -55,7 +55,7 @@ try {
   await until(ann, `(() => { const b = document.querySelector("[data-testid=start]"); if (location.port === "${P.game}") return true; if (b && !b.disabled) b.click(); return false; })()`, "start alone"); await inGame(ann);
   const first = await ann.ev(`new URLSearchParams(location.search).get("session_id")`), cols = Number(teams);
   check("a lobby starts with one person", (await ann.ev(status)) === "playing as Ann", await ann.ev(status));
-  check(`${teams} teams, 12 ships`, (await ann.ev(`document.querySelectorAll(".neb-head .neb-team").length`)) === cols && (await ann.ev(board)).filter(Boolean).length === 12, (await ann.ev(board)).join(" "));
+  check(`${teams} teams, 12 ships`, (await ann.ev(`document.querySelectorAll(".neb-team").length`)) === cols && (await ann.ev(board)).filter(Boolean).length === 12, (await ann.ev(board)).join(" "));
   const t0 = Date.now(), T = () => (Date.now() - t0) / 1000; let bob = null, cat = null, ended = false, bobTeam = -1, annTeam = -1, catOut = false;
   while (T() < 330) {
     const e = await ann.ev(SEE).catch(() => null); if (!e) { await sleep(100); continue; } if (e.end) { ended = true; break; }
@@ -75,9 +75,10 @@ try {
   const again = (p) => until(p, `location.port === "${P.game}" && new URLSearchParams(location.search).get("session_id") !== "${first}" && !!window.__nebula?.ready && document.querySelector(".overlay").classList.contains("hidden")`, "in the rematch", 60);
   await sleep(1500); how = await ann.ev("location.href.replace(/ticket=[^&]+/, 'ticket=...')"); if (await bob.ev(`document.querySelector(".overlay") && !document.querySelector(".overlay").classList.contains("hidden")`).catch(() => false)) await bob.ev(`[...document.querySelectorAll("button")].find((b) => /ematch/.test(b.textContent) && !b.disabled)?.click()`).catch(() => {});
   await again(ann); await again(bob); await sleep(1200); await ann.shot(`${tag}-rematch.png`); const names = await ann.ev(board);
-  check("rematch: both are in a new match with the same teams", names.includes("Ann") && names.includes("Bob") && (await ann.ev(`document.querySelectorAll(".neb-head .neb-team").length`)) === cols, `${names.join(" ")} (${how})`);
+  check("rematch: both are in a new match with the same teams", names.includes("Ann") && names.includes("Bob") && (await ann.ev(`document.querySelectorAll(".neb-team").length`)) === cols, `${names.join(" ")} (${how})`);
 } catch (e) { bad = e; }
 if (bad) check("the walk through", false, String(bad.message ?? bad).slice(0, 900));
 check("no emoji or system glyph on the game's screens", ![...glyphs].some(Boolean), [...glyphs].filter(Boolean).join(" | "));
-check("no console or server errors", !errors.length, [...new Set(errors)].join("\n").slice(0, 3000));
+const real = errors.filter((e) => !/React Router Future Flag/.test(e)); // the library's own notice about its next version
+check("no console or server errors", !real.length, [...new Set(real)].join("\n").slice(0, 3000));
 await send("Browser.close").catch(() => {}); process.exit(passed.every(Boolean) ? 0 : 1);

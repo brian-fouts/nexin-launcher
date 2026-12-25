@@ -339,6 +339,7 @@ def _rematch_accept_lobby(offer, who, wid, names, now):
     goes to the lobby, their old seat kept for them."""
     from . import lobby as lobby_api  # lobby imports views
     lid = offer.lobby_id
+    REGISTRY.rematch_lobby_name(lid, wid, names[wid], now)
     if set(offer.eligible) <= set(offer.accepted):
         token = REGISTRY.rematch_lobby_start(lid, now)
         if token and lobby_api._launch(lid, token, now) is None:

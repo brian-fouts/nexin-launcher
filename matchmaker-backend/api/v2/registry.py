@@ -1038,6 +1038,15 @@ class Registry:
                 self.lobbies[lobby.lobby_id] = lobby
             return lobby
 
+    def rematch_lobby_name(self, lobby_id: str, identity_id: str, name, now: float) -> None:
+        """Someone who dropped in mid-game accepts: only now is their name known, and without it they would play the
+        rematch as "Player". Only for games with an unlocked roster (Nexin Nebula): the others stay as they were."""
+        with self._lock:
+            lobby = self.lobbies.get(lobby_id)
+            server = next(iter(self.serving_servers(lobby.game_id, now)), None) if lobby else None
+            if server is not None and server.roster == "unlocked" and lobby.names.get(identity_id, "Player") == "Player":
+                lobby.names[identity_id] = _name({"name": name})
+
     def rematch_lobby_start(self, lobby_id: str, now: float) -> str | None:
         """Everyone accepted: the roster is already full, so the rematch lobby starts without waiting for the host
         (no grace, no host check). None if it isn't open or its start rule fails (the host starts it then)."""
