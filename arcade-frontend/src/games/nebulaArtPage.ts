@@ -49,6 +49,13 @@ const ownDeck = (): Made => {
   const spots: [number, number, number][] = [[-111, 6, 0.4], [79, 79, 2.2], [-42, -42, 0.9], [58, 6, 3.9], [2, 24, 5.2], [-60, 72, 5.6], [134, -20, 1.3], [-20, -134, 2.8], [-92, -10, 1.6], [132, 137, 0.8]];
   return { me: -1, cam: [0, 0], station: look({}), actors: spots.map(([x, y, a]) => ({ team: 1, own: true, at: () => ({ x, y, a, px: Math.cos(a), py: Math.sin(a) }) })) };
 };
+/** The art-director's test: a Scout of each team inside each blast (and three that overlap); &t = the blast's age. */
+function blastSheet(deck: boolean, which: string): Made {
+  const spots: [number, number, number][] = [[-55, -48, 0.4], [60, -40, 2.2], [-50, 58, 4], [62, 52, 5.4]], r = { siege: HEAVY.siege.blast, shock: HEAVY.shock.blast }, at = deck ? [-5] : [-520, -215, 250];
+  return { me: -1, cam: [0, 0], quiet: true, station: deck ? look({}) : undefined, actors: at.flatMap((cx, k) => spots.map(([x, y, a], team) => ({ team, at: still(cx + x * (k === 2 || deck ? 1.05 : 1), y, a, 0) }))),
+    extra: (fx, t) => { const one = (w: BlastKind, x: number, y: number, late: number, seed: number) => fx.big.burst(w, x, y, r[w], t + late, seed), three = (x: number) => { one("siege", x - 45, -20, 0, 3); one("shock", x + 45, -15, -0.02, 4); one("shock", x, 45, 0.05, 5); };
+      if (which === "all") { one("siege", -520, 0, 0, 3); one("shock", -215, 0, 0, 4); three(250); } else if (which === "three") three(0); else one(which as BlastKind, 0, 0, 0, 3); } };
+}
 /** Both shots in the four colours, two headings each, still. */
 const shotSheet = (): Made => ({ me: -1, cam: [0, 0], actors: [], extra: (fx) => {
   for (let i = 0; i < 4; i++) for (const [k, a] of [0, -0.6].entries()) {
@@ -129,6 +136,7 @@ export const VIEWS: Record<string, View> = {
   siege: { name: "Siege gun", make: () => range(["base"]) }, shock: { name: "Shockwave shell", make: () => range(["shock"]) },
   heavyshots: { name: "Heavy shells beside the Scout's shot", make: () => ({ me: -1, cam: [0, 0], actors: [], extra: (fx, t) => { for (let i = 0; i < 4; i++) { const y = (i - 1.5) * 66, c = NEBULA_TEAMS[i].color; fx.slug(-190, y, 0, c); fx.shell(-120, y, 0, c); fx.big.shell("siege", -30, y, 0, c, t); fx.big.shell("shock", 80, y, 0, c, t); fx.big.shell("siege", 180, y, -0.7, c, t); fx.big.shell("shock", 260, y, 2.4, c, t); } } }) },
   dreadcrowd: { name: "A shockwave among ships", make: () => ({ me: -1, cam: [60, 0], station: look({ team: 3 }), actors: [{ team: 0, fit: { ...DREAD_FULL }, fires: { from: 0.2, to: 9, every: 2.5, aim: 330 }, at: still(-330, 40, 0, 0) }, { team: 1, fit: DREAD_FULL, at: still(60, -30, 2.4, 1) }, { team: 2, fit: { engine: 2 }, at: still(-50, 90, 4, 1) }, { team: 3, at: still(40, 95, 1, 0) }] }) },
+  blastspace: { name: "Ships in blasts, space", make: () => blastSheet(false, "all") }, blastsiege: { name: "Ships in siege fire, deck", make: () => blastSheet(true, "siege") }, blastshock: { name: "Ships in a shockwave, deck", make: () => blastSheet(true, "shock") }, blastthree: { name: "Ships in three blasts, deck", make: () => blastSheet(true, "three") },
   dreadwreck: { name: "Dreadnoughts breaking up", make: () => ({ me: -1, cam: [0, 0], actors: [], wrecks: [0, 1, 2, 3].map((team) => ({ cls: "dreadnought" as const, team, x: (team - 1.5) * 190, y: team % 2 ? 30 : -30, vx: 60 * Math.cos(team * 1.7), vy: 60 * Math.sin(team * 1.7), a: team * 1.7, at: 0.3 + team * 0.12, seed: team * 7 + 2 })) }) },
   dreaddock: { name: "Dreadnoughts in their docks", make: () => ({ me: -1, cam: [0, 0], docks: [0, 1, 2, 3].map((team) => ({ team, x: (team - 1.5) * 235, y: 0, a: team * Math.PI / 2 + 0.35 })), actors: [0, 1, 2, 3].map((team) => ({ team, fit: team % 2 ? DREAD_FULL : DREAD, at: still((team - 1.5) * 235, 0, team * Math.PI / 2 + 0.35, 0) })) }) },
   dreadlaunch: { name: "A Dreadnought launches", make: () => { const at = (t0: number): Pose => { const t = Math.max(0, (t0 % 4) - 0.6), d = Math.min(205 * t, 70 * t * t + 20 * t); return { x: d, y: -d * 0.06, a: -0.06, px: t > 0 ? 1 : 0, py: 0 }; };
@@ -275,7 +283,7 @@ export async function nebulaArtPage(app: HTMLElement) {
         for (let k = n; k >= 0 && k > n - 4; k--) {
           const born = k * every + o.fires.from, age = t - born, was = o.at(born), d = 41 + age * g.speed, wx = near(was.x - cx), wy = near(was.y - cy), c = Math.cos(was.a), z = Math.sin(was.a);
           if (age < BIG_MUZZLE_S) { const m = s.muzzle(0, p); fx.big.muzzle(m.x, m.y, m.a, color, age / BIG_MUZZLE_S, i + k); }
-          if (d < aim) fx.big.shell(w, wx + c * d, wy + z * d, was.a, color, t);
+          if (d < aim) fx.big.shell(w, wx + c * d, wy + z * d, was.a, color, t, age);
           else { const b = age - (aim - 41) / g.speed; if (b < BLAST_S) { const bx = wx + c * aim, by = wy + z * aim; fx.big.burst(w, bx, by, g.blast, b, i * 7 + k);
             if (w === "shock") v.actors.forEach((_, j) => { const e = poses[j], ex = near(e.x - cx), ey = near(e.y - cy), far = Math.hypot(ex - bx, ey - by); if (far < g.blast + ships[j].r) fx.big.blown(ex, ey, Math.atan2(ey - by, ex - bx), ships[j].r, (b - 0.10 - 0.12 * Math.min(1, far / g.blast)) / 0.45, j + k); }); } }
         }

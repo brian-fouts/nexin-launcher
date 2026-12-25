@@ -77,6 +77,8 @@ export class NebulaScene {
     if (a.top !== b.top) a.top = b.top;
     if (a.height !== b.height) a.height = b.height;
   }
+  /** When each heavy shell was first drawn: it leaves as wide as the bore. */
+  private flown = new WeakMap<Shot, { born: number; t: number }>();
   /** The place of a ship's muzzle on the map's axes, relative to the camera, as it stands now. */
   muzzle(i: number, side: number, x: number, y: number, a: number, out: { x: number; y: number; a: number }) {
     const m = this.models[i]; m.place(x, y, a, i); return m.muzzle(side, out);
@@ -125,9 +127,10 @@ export class NebulaScene {
     }
     for (const b of f.shots) {
       if (b.done) continue;
+      let left = this.flown.get(b); if (b.w in HEAVY && (!left || left.born !== b.born)) this.flown.set(b, left = { born: b.born, t: now }); // the slots are used again: a new birth is a new shot
       const x = diff(cx, b.px), y = diff(cy, b.py);
       if (Math.abs(x) > hw || Math.abs(y) > hh) continue;
-      if (b.w in HEAVY) fx.big.shell(b.w as BlastKind, x, y, b.a, teamColor(b.team), now); else if (b.w === "arm") fx.shell(x, y, b.a, teamColor(b.team)); else if (b.w === "needle") fx.needle(x, y, b.a, teamColor(b.team)); else fx.slug(x, y, b.a, teamColor(b.team));
+      if (b.w in HEAVY) fx.big.shell(b.w as BlastKind, x, y, b.a, teamColor(b.team), now, now - left!.t); else if (b.w === "arm") fx.shell(x, y, b.a, teamColor(b.team)); else if (b.w === "needle") fx.needle(x, y, b.a, teamColor(b.team)); else fx.slug(x, y, b.a, teamColor(b.team));
     }
     for (const q of f.flashes) {
       if (!q.on) continue;

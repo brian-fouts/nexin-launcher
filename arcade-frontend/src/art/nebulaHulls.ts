@@ -112,7 +112,7 @@ export class HullModel {
   fire(t: number) { this.shot = t; }
   look(o: { hurt?: number; flash?: number; shield?: number; t?: number; struck?: { a: number; k: number } | null }) {
     const h = o.hurt ?? 0, u = this.mat.u, s = this.spec; this.now = o.t ?? 0;
-    u.uHurt.value = h ? 1 : 0; this.kitMat.u.uHurt.value = h * 0.45; u.uTorn.value = h >= 2 ? 1 : 0; u.uFlash.value = o.flash ?? 0; u.uShield.value = o.shield ?? 0; u.uTime.value = this.now;
+    u.uHurt.value = h ? 1 : 0; this.kitMat.u.uHurt.value = h * 0.45; u.uTorn.value = h >= 2 ? 1 : 0; u.uFlash.value = o.flash ?? 0; u.uShield.value = (o.shield ?? 0) * 0.5; u.uTime.value = this.now;
     this.gun.position.x = -KICK * kick(this.now - this.shot);
     const q = o.struck; if (q && q.k < 1) { const a = q.a - this.a; u.uPatch.value.set(Math.cos(a) * s.r * 0.85, Math.sin(a) * s.half * 0.78, 1 - q.k, 5); } else u.uPatch.value.z = 0;
   }
