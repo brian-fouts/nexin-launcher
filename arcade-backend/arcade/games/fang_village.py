@@ -1268,9 +1268,9 @@ class Village:
 
     def tear_refusal(self, pid, b):
         """FT1: why player pid may not tear building b down, else None. Only what pid placed, or what a player who
-        has left placed (disconnected, or a bot stands in); never the village's last storehouse."""
+        has left placed (disconnected); never the village's last storehouse."""
         owner = b.owner
-        left = owner is not None and owner != pid and (self.connected.get(owner) is False or owner in self.standins)
+        left = owner is not None and owner != pid and self.connected.get(owner) is False
         if owner != pid and not left or owner is None:
             return why_("not_yours")
         if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:

@@ -1036,7 +1036,7 @@ bucket. Level-designer: re-check SH10 and A's day_split with the roofed doorways
 HUD's Sun row (`fang_sunrules.sunlit`) and the warning, and bots use the same exact query; so the dark floor stays at
 the lip (no art change). The live case (L3, 0.2 m inside the lip) does not burn on the server through a full day
 (test); the gap found was the warning: "Shade ends in" was for young vampires only, so an L3 burned with none. Every
-vampire now gets it; only young ones auto-retreat (SH5).
+vampire now gets it, and since 2026-12-25 it is a warning only for all of them (SH5).
 
 **Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
 not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what
@@ -1090,10 +1090,19 @@ takes a herd's last animal and that herd never regrows: 3 animal feeds end the h
 - **L1-2 vampires and moving shade** (SH5):
   - **Window W = 3 buckets** (12.5 s at Normal, 2.5° azimuth each; x speed factor). L1-2 path only on cells shaded
     for the next W; `shade_ends_in` shows in the HUD status slot from 12.5 s down.
-  - **Auto-retreat starts at shade_ends_in ≤ 2 s** (before the sun arrives), not after. **Grace 2 s** of no sun
+  - **Nothing steers a person** (owner's hard rule 2026-12-25: "under no circumstances, in any game, should a bot ever
+    automatically take control of a human's decisions"). The auto-retreat below is for vampire **bots** only; until then
+    it also walked a player's L1-2 vampire and ignored their keys. A player reads "The sun is coming: get to shade (N s)"
+    in the HUD status slot for the whole countdown and has their keys throughout, also while burning. A step from shade
+    into the sun is still refused for L1-2 (owner Q6). Is it enough? By formula at Normal: 12.5 s x 4.5 m/s = 56 m of
+    walking (the same at Slow and Fast: both scale); the nearest spot shaded for the next 12.5 s is 2 m away for 9 in 10
+    spots that lose their shade and at most 6 m, and one shaded for 29 s at most 13 m (2.9 s of walking). 1-2 % of those
+    spots are islands with sun all round: there L1-2 must wait for the sun, then has the 2 s grace (9 m). Today every
+    vampire starts at L3, so no player is L1-2.
+  - **Auto-retreat (bots) starts at shade_ends_in ≤ 2 s** (before the sun arrives), not after. **Grace 2 s** of no sun
     damage after sudden shade loss (a shading building destroyed): covers a 9 m retreat. Why: L1 dies in 2.9 s of sun
     (75 HP), L2 in 4.5 s; with the default formula a caught L1 is dead before a player can react. Owner rule "won't
-    let them path into daylight": an L1-2 never burns from shade motion alone.
+    let them path into daylight": an L1-2 bot never burns from shade motion alone.
 - **Shade gaps per nest tier vs the L3 hop** (worst of the 72 buckets, SH10): A ≤ 13 m (= the L3 safe hop, 23% of
   max blood), B ≤ 10 m (15%), C ≤ 5 m (5.5%). Built under the fixed sun: A 10, B 8, C 0; the noon widening above can
   push A/B to ~12/~10 m, so re-check at every bucket. Every nest spot shaded all 72 buckets (roofed covers pass).
@@ -2067,7 +2076,7 @@ the dark spot or the shadow.
    T_detect 0.4; pool(d) = 1 - 0.6(d/R)^2: light at d = R is 0.40 ± 0.01 (torch and brazier).
 2. Shadow length of a single box at E 10° / 50° = h cot E ± 1 cell (2.8 m wall: 15.9 / 2.3 m).
 3. Touch 1.5 m, touch reveal +3 s, attack reveal +5 s, per character only (CL2 leak test: teammate beside gets nothing).
-4. L1-2: W = 3 buckets; auto-retreat at shade_ends_in ≤ 2 s; grace 2 s; 0 sun damage to an L1-2 from moving shade
+4. L1-2: W = 3 buckets; auto-retreat (bots only since 2026-12-25) at shade_ends_in ≤ 2 s; grace 2 s; 0 sun damage to an L1-2 from moving shade
    over a full day (test across all 72 buckets).
 5. Level-designer, all 72 buckets: every nest spot shaded; worst sunlit gap A ≤ 13 m, B ≤ 10 m, C ≤ 5 m; L1-2
    shade-only path or "night exit only" per spot; table of worst gap + bucket per area in the tuning record.

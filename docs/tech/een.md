@@ -40,7 +40,8 @@ limit); live use 5-6m CPU, 69-90 Mi. Room forwards `input` only from seated play
 - **S2** `command()` never raises: test `{}`, `{"type":"input"}`, `{"play": 5}`, `{"play":"zz"}`, `{"color":[]}`,
   a play out of turn, a play of a card not held, a second Catch, a huge string (ignored, no echo).
 - **S3** Timers use the server clock (`self.t`); the view sends remaining seconds (rounded to 0.1 s), never a
-  client-set deadline. Timeout and disconnect hand the turn to the same bot function (B1).
+  client-set deadline. Timeout and disconnect pass the turn by a fixed clock rule (`_time_up`): never the bot function (owner's hard rule
+  2026-12-25: a bot never decides for a person).
 - **S4** Rematch builds a fresh game: new shuffle from `random.Random()` (OS entropy), new card state; tests inject
   a seeded rng.
 - **S5** App credentials only through `apply.sh` / `ensure_game_app` (secret stays out of git). No share/invite UI.

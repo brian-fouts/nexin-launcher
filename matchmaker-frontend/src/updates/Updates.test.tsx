@@ -64,7 +64,7 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(UPDATES[LAUNCHER].next).not.toContain('New game: Een')
     expect(UPDATES[LAUNCHER].new.find((e) => e.date === '2026-12-19')?.items).toContain('New game: Een')
     // the Een! call in Dutch shipped (owner feedback 7a98f1dd): only the known issues are open
-    expect(UPDATES.Een.next.filter((b) => !b.startsWith('Known issue:') && b !== 'Bots never play for you')).toEqual([])
+    expect(UPDATES.Een.next.filter((b) => !b.startsWith('Known issue:'))).toEqual([])
     expect(UPDATES.Een.new.find((e) => e.date === '2026-12-25')?.items).toContain('Een! called out in Dutch')
     expect(UPDATES.Een.new.find((e) => e.date === '2026-12-19')?.items).toEqual(['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'])
   })

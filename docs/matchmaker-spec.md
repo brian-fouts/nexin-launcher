@@ -790,9 +790,9 @@ No singleton games are live; singletons stay as they are (always open, never a l
   if the last one expired unused; a poll never carries another viewer's ticket. A human who closes the page gets Resume
   on the game page. Lobby watchers get Watch once it runs.
 - **In the game:** no lobby, no waiting, no Invite. Until every rostered human has connected (max 10 s) the game shows
-  "Starting..." (a loading state: no roster changes, no buttons), then plays. Absent rostered players: in team games
-  (Chonk, CTF, Castle, Skimmer) a bot plays their seat until they connect, then hands it back (game-designer 3);
-  elsewhere they are disconnected seats, as today.
+  "Starting..." (a loading state: no roster changes, no buttons), then plays. Absent rostered players: in every
+  game their seat stays theirs and unplayed until they connect. No bot ever plays it and no substitute joins (owner's
+  hard rule 2026-12-25; until then a bot played no-show seats in Chonk, CTF, Castle and Skimmer).
   If no rostered human connects within 60 s the game ends "game abandoned" and **stops its sim loop** (CTO F3).
 - **Launcher pages:** Create -> lobby page (`/join/<id>`, the §10 invite page grows into the lobby: seats, Sit here,
   host bot controls, Start, and Invite = the §10 share link, which is fine outside the game). Match rows: "Lobby n/m" +
@@ -876,7 +876,7 @@ rematch, Done means).
    teams + "Waiting for a rival" HUD. Frontend: `renderLobby`,
    `lobby.ts` lobby screen and `share.ts` removed, "Starting...". Tests: `test_room.py` (lineup start, no-show stops
    the loop), `test_games.py`, per-game lineup tests (castle sides, chonk/CTF/skimmer grids, skimmer deathmatch list,
-   bling bots), no-show bot per team game (Chonk, CTF, Castle, Skimmer: bot plays, hands back on connect), Bounty
+   bling bots), no-show seats (since 2026-12-25: unplayed until they connect), Bounty
    drop-in at 8 removes a bot + joiner score 0, Ice 2-teams joiner to the empty team + no scoring until a rival,
    rematch keeps seats; frontend tests (Ice "Waiting for a rival" HUD).
    *Built 2026-12-13:* `GameSpec.lobby/layout_by_setting/roster_locked` (Chonk/CTF/Skimmer CTF grids `bots: seat`,
@@ -885,8 +885,8 @@ rematch, Done means).
    `room.py`: game built at creation from the lineup (bots `add_bot(team)`, humans `seat(pid, name, team)`, marked
    disconnected); "Starting..." (no `g`) until every lineup human connects or 10 s after the first one; only
    watchers never start a bot-only match; 60 s with nobody -> `complete("game abandoned")` + loop stops (also on the
-   SDK's own abandon close). No-show seats: `BaseGame.stand_in()` (CTF, Castle, Skimmer brains take the seat; Chonk
-   already drives disconnected people), handed back on connect. Non-roster-locked: form bots, plays on the first
+   SDK's own abandon close). No-show seats: unplayed (the bot stand-ins built
+   here, `BaseGame.stand_in()`, were removed 2026-12-25). Non-roster-locked: form bots, plays on the first
    human, drop-ins via `add_player`. Rematch: tickets -> redirect all; `lobby_url` -> that player to the launcher
    lobby. Ice racing alone: exit/wipe sends the team back to the start ("practice"), unscored. Frontend: `lobby.ts`,
    `renderLobby` removed; `roomState.ts` + a static "Starting..." card.
@@ -950,7 +950,8 @@ rematch, Done means).
   with bots" and the game starts 3v3. Skimmer with Mode deathmatch: the lobby is one list of 12.
 - Bling with 3 bots set and 7 humans seated: an 8th human can sit (one bot leaves). Bounty with 7 bots: B joins -> a
   bot leaves, B starts at 0. Ice "2 teams": A plays alone ("Waiting for a rival"), B lands on the empty team.
-- CTF with B rostered but not opening the game: after ~10 s a bot plays B's seat; when B arrives B takes it over.
+- CTF with B rostered but not opening the game: after ~10 s the match starts, B's gunner stands still; when B arrives
+  B plays it.
 - Closing A's lobby tab while B waits: within ~30 s B becomes host; an expired lobby offers Create again.
 - What's new (Nexin) shows "Fill your team in the launcher lobby" under the deploy date.
 
@@ -1078,7 +1079,7 @@ Tower Defense. Out: the non-roster-locked games (§13 Q1: Bounty Hunters, Ice Sh
 which take you back with a plain Join anyway. No singleton games are registered.
 
 **Today.** Seat resume works server-side: SDK `join()` re-seats a rostered identity (`Seat.resumed`); arcade rooms
-re-attach the entity (`set_connected`; in team games §13's stand-in bot hands the seat back); Hold'em check-folds an
+re-attach the entity (`set_connected`; nobody plays it meanwhile); Hold'em check-folds an
 absent player and sits them back in; Checkers keeps colour; TD pauses. Gaps: (1) tickets are single use and stay in
 the game URL, so a reload re-sends a used ticket ("Ticket already used."); TD strips the ticket but also `session_id`.
 (2) The launcher shows "Resume" only on the game page, only after the 5 s heartbeat notices the disconnect, with no
@@ -1127,7 +1128,7 @@ cost ~60 ms CPU each (new DB connection + `App` lookup per request): matchmaker-
    hop URL from the compile-time launcher origin + UUID-checked `session_id`, sessionStorage guard `rejoin:<id>` (1 hop
    per 30 s per tab), second failure -> HUD status slot notice + launcher link (R3, R5, P5); nginx
    `Referrer-Policy: strict-origin-when-cross-origin`. Backend `arcade/tests/test_rejoin.py` over the 5 roster games:
-   the full state-restore standard (items 1-8: same entity/team/host/score/gold, stand-in bot hands back, fog-hidden
+   the full state-restore standard (items 1-8: same entity/team/host/score/gold, nobody plays the seat meanwhile, fog-hidden
    info never reaches B or watchers, C can't take the seat, late ticket after abandon refused and no session
    re-created, two sockets), full snapshot <= 64 KB in <= 2 ms (P4). Fix any game that fails.
 6. **game-dev · holdem-frontend + holdem-backend: Hold'em.** Same frontend pattern + nginx header. Backend standard:

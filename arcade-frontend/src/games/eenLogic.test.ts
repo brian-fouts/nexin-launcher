@@ -169,9 +169,11 @@ describe("HUD text", () => {
     expect(hudModel(view({ pick: true }, { pick: true, can: [] }), "p1", "").picking).toBe(true);
     expect(hudModel(view({ turn: "p2" }), "p1", "Rusty played amber 7").status).toEqual(
       { title: "Rusty's turn", banner: undefined, text: "Rusty played amber 7", watching: false });
-    const m = hudModel(view({}, { msg: "Time's up: played for you" }), "p1", "Rusty played amber 7");
-    expect(m.status.text).toBe("Time's up: played for you");
+    const m = hudModel(view({}, { msg: "Time's up: you drew a card" }), "p1", "Rusty played amber 7");
+    expect(m.status.text).toBe("Time's up: you drew a card");
     expect(hudModel(view({ over: true, winner: "p3" }), "p1", "").turnLabel).toBe("Mira won");
+    expect(hudModel(view({ over: true, winner: null }), "p1", "").turnLabel).toBe("Nobody won");
+    expect(fxText({ k: "kept", who: "p2", color: "g" }, view(), "p1")).toBe("The colour stays garnet"); // time ran out on a Wild
   });
 
   it("tile states: Een! live while it may be called, Catch while a window is open, Draw on your turn", () => {

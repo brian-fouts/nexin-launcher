@@ -156,16 +156,12 @@ class Room:
         return max(0, min(n, getattr(self.game, "MAX_BOTS", 7)))
 
     def _play(self):
-        """Starting -> loading (-> playing once everyone has loaded: _go). Lineup seats whose player never came are played by a bot until they connect (team
-        games, game-designer 3: Game.stand_in); elsewhere they are disconnected seats."""
+        """Starting -> loading (-> playing once everyone has loaded: _go). A lineup
+        seat whose player hasn't come stays theirs, disconnected and unplayed: a bot never plays for a person (owner's
+        hard rule, 2026-12-25)."""
         if not self.lineup:
             for _ in range(self._open_bots()):
                 self.game.add_bot()
-        else:
-            for e in self.server.absent_seats(self.session.session_id):  # lineup humans not connected now
-                pid = self.ords.get(e["identity_id"])
-                if pid in self.game.names and pid not in self.humans_connected():
-                    self.game.stand_in(pid, True)
         self.game.begin()
         if self.unlocked():  # J7: a lobby player who hasn't come holds no place in the room's list
             here = set(self.humans_connected())
@@ -227,7 +223,6 @@ class Room:
         if role == "player":
             pid = self.ords.get(seat.identity_id) or f"p{len(self.ords) + 1}"
             if pid in self.game.names:
-                self.game.stand_in(pid, False)  # a bot played the seat until now: it's theirs again
                 self.game.set_connected(pid, True)
             elif self.drop_ins() and self.game.add_player(pid, seat.name):  # drop in (non-roster-locked)
                 self.ords[seat.identity_id] = pid
