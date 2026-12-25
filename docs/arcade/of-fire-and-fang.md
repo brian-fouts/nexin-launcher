@@ -6330,7 +6330,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
     Sabotage state is appended to `Building.row` and follows the same resend limit.
     - **Built** (2026-12-25, branch work/fang-rp, not deployed; `fang_sabotage.py`, tests `test_fang_sabotage.py`). Message `{t: "sabotage", b}`;
       effects `sab` (kind and building id, to who sees it), `sabno` (`why`, to the player who asked), `sabseen` (`c` bar / brazier, `line`, to the humans).
-      - **Differs or added:** (1) A bot also leaves alone what stands within 30 m of a **tower** its side remembers, manned or not (`_tower_near`). Item 6
+      - **Differs or added:** (1) A bot also leaves alone what stands within 30 m of a **tower** its side remembers, manned or not (`_known_tower_reaches`). Item 6
         knows only remembered bows, and a tower's archer shoots from farther than he is seen: without this rule 14 of 18 trips in 3v3 bot
         nights ended on a hit, none was finished, and vampire deaths over 20 seeds went from 22 to 24. With it every night is as in step 10. So
         **against a bot village that has a tower, bots don't sabotage at all**; the game-designer may prefer the brief's rule.

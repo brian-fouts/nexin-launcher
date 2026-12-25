@@ -843,11 +843,11 @@ def test_a_tower_blocks_it_only_when_remembered_finished_and_in_reach():
     at = pick(g, v)["at"]
     t = build(g, "tower", look=False)
     g.vrows.pop(t.bid, None)
-    assert not g._tower_near(*at)  # nobody of the coven saw it
+    assert not g._known_tower_reaches(*at)  # nobody of the coven saw it
     know(g, t)
-    assert g._tower_near(*at) and not g._tower_near(t.cx + fv.TOWER_R + 0.1, t.cy) and g._tower_near(t.cx + 29.9, t.cy)
+    assert g._known_tower_reaches(*at) and not g._known_tower_reaches(t.cx + fv.TOWER_R + 0.1, t.cy) and g._known_tower_reaches(t.cx + 29.9, t.cy)
     g.vrows[t.bid][0][7] = 2
-    assert not g._tower_near(*at)  # a site
+    assert not g._known_tower_reaches(*at)  # a site
 
 
 def test_the_light_must_last_for_the_way_in_the_channel_and_out():

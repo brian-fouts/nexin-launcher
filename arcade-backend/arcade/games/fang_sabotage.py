@@ -273,13 +273,13 @@ class Sabotage:
         (never the opener's share), the light, and the building as its side last saw it."""
         from .fang_visit import THREAT_VISIT_S, VISIT_SHARE, VISIT_SPEED, visit_row
         if self._sab_row(bid) is None or u.hp < SAB_BLOOD * u.max or self.bows_near(u, *at) or \
-                self._tower_near(*at):
+                self._known_tower_reaches(*at):
             return False
         if self.bot_threat(None, *at, humans, bot=u) * THREAT_VISIT_S > VISIT_SHARE[self.bot_skill] * u.hp:
             return False
         return 2.0 * depth / VISIT_SPEED + SABOTAGE_S + 1.0 <= visit_row(self.bot_skill, self.day)["light"]
 
-    def _tower_near(self, x, y):
+    def _known_tower_reaches(self, x, y):
         """A finished tower the vampires' side remembers has x, y in its archer's reach."""
         return any(KINDS[row[1]] == "tower" and row[7] == 3 and
                    math.hypot((row[2] + row[4]) / 2 - x, (row[3] + row[5]) / 2 - y) <= TOWER_R
