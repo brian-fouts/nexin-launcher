@@ -45,7 +45,12 @@
 .neb-grid { row-gap: 1px; }
 .neb-grid .sk-brow { font-size: 12px; line-height: inherit; padding: 0 4px; border-radius: 2px; background: rgba(20,19,18,.55); }
 .neb-team { white-space: nowrap; overflow: hidden; text-shadow: var(--hud-text-shadow); }
-.neb-grid .neb-worth { color: var(--hud-gold); }
+.neb-grid .sk-bs { min-width: 31px; text-align: right; }
+.neb-grid .sk-bs.neb-worth { min-width: 22px; color: var(--hud-gold); }
+/* the bounty column: a gold pile as its heading; gone where a whole name wouldn't fit beside it (nebulaHud.ts showsBounty) */
+.neb-team > .neb-bounty { margin: 0 44px 0 auto; }
+.neb-board.tight .neb-worth, .neb-board.tight .neb-bounty { display: none !important; }
+.neb-board.tight .sk-brow { padding: 0 2px; }
 .neb-grid .neb-me { color: var(--hud-brass-hi); }
 .sk-feed-row.neb-news > .sk-fn { max-width: 100%; }
 
@@ -79,6 +84,9 @@
    What they need with names: 573 px with gold and 4 teams, 452 with 3, 477 without gold; the bar has the window less 592 */
 @media (max-width: 1180px) { .hud-res:has(.hud-res-gold):has(.hud-res-team3) .hud-res-slot[class*="hud-res-team"] small { display: none; } }
 @media (max-width: 1080px) { .hud-res:has(.hud-res-team3) .hud-res-slot[class*="hud-res-team"] small, .hud-res:has(.hud-res-gold):has(.hud-res-team2) .hud-res-slot[class*="hud-res-team"] small { display: none; } }
+/* the shop, in this game only: gold frame = the tile you are on; what you have to the MAX rests in iron like the others */
+.shop.neb-shop .shop-cell.max { border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); }
+.shop.neb-shop .shop-cell.max:hover { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); }
 /* a key in a hint: a small iron cap */
 .neb-key { display: inline-block; min-width: 9px; margin: 2px 2px 0; padding: 0 4px; height: 15px; vertical-align: top; text-align: center; border-radius: 3px; font: 700 11px/15px system-ui, sans-serif; color: var(--hud-text);
   background: linear-gradient(#6b6e73, #45484c 45%, #333539); box-shadow: 0 1px 0 #0d0d0e, 0 2px 2px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.25); }

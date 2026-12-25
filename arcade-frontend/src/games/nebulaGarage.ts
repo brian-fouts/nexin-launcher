@@ -9,25 +9,26 @@ import { shopDefLayout, SHOPS, type ShopItem } from "./shopLogic";
 const GAME = "nexin-nebula", PARTS = ["engine", "shield", "repair"] as const;
 const whole = (v: number) => String(Math.round(v)), tenth = (v: number) => String(Math.round(v * 10) / 10);
 
-/** The tiles for the ship you fly: what you have now and what the next step gives, from the server's own numbers. */
+/** The tiles for the ship you fly: what you have now and what the next step gives, from the server's own numbers. Each
+ *  comparison stays on one line of the popover, so the condition is said once, at its end. "When not hit": the server starts
+ *  both only some seconds after the last hit (nebula.py _mend). */
 export function garageItems(me: any, stat: any): ShopItem[] {
-  const c = stat.classes[me.cls], [base, better] = c.guns as string[], out: ShopItem[] = [];
+  const c = stat.classes[me.cls], [base, better] = c.guns as string[], P = stat.parts, out: ShopItem[] = [];
   if (better) {
-    const a = stat.weapons[base], b = stat.weapons[better], dps = b.dmg * b.rate;
-    out.push({ key: better, label: b.name, level: me.up.includes(me.cls) ? 1 : 0, max: 1, cost: b.price, now: me.up.includes(me.cls) ? say(dps, b.streak_max) : say(a.dmg * a.rate), next: say(dps, b.streak_max) });
+    const a = stat.weapons[base], b = stat.weapons[better], have = me.up.includes(me.cls), dps = b.dmg * b.rate, most = b.streak_max > 1 ? `, up to ${whole(dps * b.streak_max)} on one ship` : "";
+    out.push({ key: better, label: b.name, level: have ? 1 : 0, max: 1, cost: b.price, now: have ? `${whole(dps)} damage/s${most}` : `${whole(a.dmg * a.rate)} damage/s`, next: `${whole(dps)}${most}` });
   }
-  const P = stat.parts, give: Record<(typeof PARTS)[number], (n: number) => string> = {
-    engine: (n) => `${whole(c.top * (1 + P.top[n]))} speed, ${whole(c.thrust * (1 + P.thrust[n]))} thrust`,
-    shield: (n) => (n ? `${whole(c.hull * P.shield[n])} shield` : "no shield"),
-    repair: (n) => (n ? `${tenth(c.hull * P.repair[n])} hull a second` : "no repairs"),
+  const give: Record<(typeof PARTS)[number], [(n: number) => string, string]> = {
+    engine: [(n) => `${whole(c.top * (1 + P.top[n]))} speed, ${whole(c.thrust * (1 + P.thrust[n]))} thrust`, ""],
+    shield: [(n) => (n ? `${whole(c.hull * P.shield[n])} shield` : "no shield"), ", refills when not hit"],
+    repair: [(n) => (n ? `${tenth(c.hull * P.repair[n])} hull/s` : "no repairs"), " when not hit"],
   };
   PARTS.forEach((k, i) => {
-    const n: number = me.parts[i], max: number = P.prices.length;
-    out.push({ key: k, label: P.names[k], level: n, max, cost: P.prices[n] ?? 0, now: give[k](n), next: n < max ? give[k](n + 1) : undefined, frame: `${k}${Math.min(max, n + 1)}` });
+    const n: number = me.parts[i], max: number = P.prices.length, [what, when] = give[k];
+    out.push({ key: k, label: P.names[k], level: n, max, cost: P.prices[n] ?? 0, now: what(n) + (n < max ? "" : when), next: n < max ? what(n + 1) + when : undefined, frame: `${k}${Math.min(max, n + 1)}` });
   });
   return out;
 }
-const say = (dps: number, most = 1) => (most > 1 ? `${whole(dps)} damage a second, up to ${whole(dps * most)}` : `${whole(dps)} damage a second`);
 
 /** What the server calls the thing on a tile. */
 export const itemId = (key: string, me: any) => { const i = PARTS.indexOf(key as (typeof PARTS)[number]); return i < 0 ? key : `${key}${me.parts[i] + 1}`; };
@@ -49,7 +50,8 @@ export class Garage {
   }
   /** The popover with your team's own pictures. */
   private stall(sheet: string) {
-    return new Shop(this.stage, SHOPS[GAME], sheet, (k) => { if (this.may) this.send({ act: "buy", item: itemId(k, this.me) }); });
+    const shop = new Shop(this.stage, SHOPS[GAME], sheet, (k) => { if (this.may) this.send({ act: "buy", item: itemId(k, this.me) }); });
+    shop.el.classList.add("neb-shop"); return shop; // here the gold frame means the tile you are on, never MAX (nebulaHud.css)
   }
   /** `still`: you aren't thrusting. */
   steer(still: boolean) { this.still = still; this.settle(); }

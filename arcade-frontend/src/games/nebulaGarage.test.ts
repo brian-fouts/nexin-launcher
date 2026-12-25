@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, MiniEl, type MiniDom } from "./miniDom.fixture";
 import rules from "./nebulaGarageRules.json";
 import { garageItems, itemId } from "./nebulaGarage";
-import { boardWidth } from "./nebulaHud";
+import { boardWidth, showsBounty } from "./nebulaHud";
 import { MiniMap, nebulaShopAtlas } from "../art/nebulaHudArt";
 import { garageLine } from "./nebulaLogic";
-import { groupFrames, SHOPS, tooltip } from "./shopLogic";
+import { groupFrames, shopDefLayout, SHOPS, tooltip } from "./shopLogic";
 import { SK_CENTRE_W, SK_GAP, SK_PAD } from "./skimmerLogic";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
@@ -90,14 +90,30 @@ describe("Nexin Nebula's shop", () => {
   });
   it("is no tile of the bottom panel, and names nothing that isn't for sale", async () => {
     await begin(); expect(dom.hud.all("cmdtile")).toHaveLength(0); key("KeyB"); step(view()); expect(dom.hud.all("shop-cell")).toHaveLength(4);
-    expect(words(pop())).not.toMatch(/hull(?! a second)|coming soon|locked|fighter|frigate/i); expect(dom.hud.all("cmdbar")[0].all("shop")).toHaveLength(0);
+    expect(words(pop())).not.toMatch(/hull(?!\/s)|coming soon|locked|fighter|frigate/i); expect(dom.hud.all("cmdbar")[0].all("shop")).toHaveLength(0);
   });
   it("the tooltip compares what you have with what you would get", () => {
     const items = garageItems(me({ parts: [1, 0, 2], up: [] }), stat()), line = (i: number) => tooltip(items[i], 9999).lines.join(" | ");
-    expect(line(0)).toContain("40 damage a second → 48 damage a second, up to 163"); expect(line(1)).toContain("374 speed, 504 thrust → 408 speed, 588 thrust");
-    expect(line(2)).toContain("no shield → 30 shield"); expect(line(3)).toContain("3 hull a second → 4.5 hull a second");
+    expect(line(0)).toContain("40 damage/s → 48, up to 163 on one ship"); expect(line(1)).toContain("374 speed, 504 thrust → 408 speed, 588 thrust");
+    expect(line(2)).toContain("no shield → 30 shield, refills when not hit"); expect(line(3)).toContain("3 hull/s → 4.5 hull/s when not hit");
     expect(items.map((i) => i.cost)).toEqual([500, 500, 200, 1000]); expect(tooltip(garageItems(me({ parts: [3, 3, 3], up: ["scout"] }), stat())[0], 0).lines[0]).toBe("MAX");
     expect(["needle", "engine", "shield", "repair"].map((k) => itemId(k, { parts: [1, 0, 2] }))).toEqual(["needle", "engine2", "shield1", "repair3"]);
+  });
+  it("each comparison says what it means, in the server's numbers, at every step, on one line of the popover at 1024 px", () => {
+    const at = (parts: number[], up: string[], s = stat()) => garageItems(me({ parts, up }), s).map((i) => { const l = tooltip(i, 9999).lines; return l.find((x) => /^(Next level|Now): /.test(x))!.replace(/^[^:]*: /, ""); });
+    expect(at([0, 0, 0], [])).toEqual(["40 damage/s → 48, up to 163 on one ship", "340 speed, 420 thrust → 374 speed, 504 thrust", "no shield → 30 shield, refills when not hit", "no repairs → 1.5 hull/s when not hit"]);
+    expect(at([1, 1, 1], []).slice(2)).toEqual(["30 shield → 60 shield, refills when not hit", "1.5 hull/s → 3 hull/s when not hit"]);
+    expect(at([2, 2, 2], []).slice(2)).toEqual(["60 shield → 90 shield, refills when not hit", "3 hull/s → 4.5 hull/s when not hit"]);
+    expect(at([3, 3, 3], ["scout"])).toEqual(["48 damage/s, up to 163 on one ship", "442 speed, 672 thrust", "90 shield, refills when not hit", "4.5 hull/s when not hit"]);
+    const other = JSON.parse(JSON.stringify(stat())); other.weapons.needle.dmg = 10; other.weapons.needle.streak_max = 2; other.parts.shield[1] = 0.5; other.parts.repair[1] = 0.1; // the balance changes: so do the lines
+    expect([0, 2, 3].map((i) => at([0, 0, 0], [], other)[i])).toEqual(["40 damage/s → 80, up to 160 on one ship", "no shield → 75 shield, refills when not hit", "no repairs → 15 hull/s when not hit"]);
+    // 392 px of text at 1024 x 640 (measured in a browser); the longest line takes 5.9 px a letter there
+    const room = shopDefLayout(DEF, 1024, 358).width - 48;
+    for (const p of [0, 1, 2, 3]) for (const i of garageItems(me({ parts: [p, p, p], up: p === 3 ? ["scout"] : [] }), stat())) for (const l of tooltip(i, 0).lines) expect(l.length * 6.5, l).toBeLessThanOrEqual(room);
+  });
+  it("gold round a tile means you are on it, in this game's shop only", async () => {
+    await begin(); expect(pop().classList.contains("neb-shop")).toBe(true); const css = readFileSync("src/art/nebulaHud.css", "utf8");
+    expect(css).toMatch(/\.shop\.neb-shop \.shop-cell\.max \{ border-color: var\(--hud-iron-hi\)/); expect(css).toMatch(/\.shop\.neb-shop \.shop-cell\.max:hover \{ border-color: var\(--hud-brass-hi\)/); expect(css).not.toMatch(/(^|\n)\.shop-cell/);
   });
   it("every team's sheet has every picture, and none too many", () => {
     for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).filter((k) => !k.startsWith("cover_")).sort()).toEqual([...FRAMES].sort()); }
@@ -109,6 +125,13 @@ describe("with gold on", () => {
     await begin(); step(view({}, { bv: 2, board: board(400) }), [{ k: "kill", v: 3, by: 0, tm: 0, w: "needle", g: 165 }, { k: "kill", v: 4, by: -1, tm: 1, w: "arm" }]);
     const bar = dom.hud.all("cmdbar")[0]; expect(dom.hud.all("neb-worth").map((e: any) => e.textContent)).toContain("411"); expect(words(bar)).toContain("(needle gun) +165g"); expect(words(bar)).toMatch(/\(arm guns\)(?! \+)/);
     for (const e of dom.hud.children) if (e !== bar) expect(words(e)).not.toMatch(/165|411/);
+  });
+  it("the bounty column has a gold heading, and leaves before a name is cut (1024 px); three teams stand two by two", async () => {
+    await begin(); expect(dom.hud.all("neb-bounty")).toHaveLength(2); expect((dom.hud.all("neb-bounty")[0] as any).title).toMatch(/^Bounty/); client.destroy();
+    expect(showsBounty(boardWidth(1024))).toBe(false); for (const w of [1152, 1280, 1920]) expect(showsBounty(boardWidth(w)), `${w}`).toBe(true);
+    dom.hud.children.length = 0; const make = (await import("./nebula")).default, st = { ...stat(), nteams: 3, perTeam: 4 };
+    client = make({ canvas: dom.canvas, g2: null, hud: dom.hud, send: () => {}, meId: "ann", role: "player", toast: () => {} } as any); const v = view({}, { sc: [0, 0, 0] }); client.state(v, [], st, now); await settle(); step(v);
+    expect((dom.hud.all("neb-grid")[0] as any).style).toMatchObject({ gridTemplateColumns: "repeat(2,minmax(0,1fr))", gridAutoRows: "15px 13px 13px 13px 13px" }); expect(dom.hud.all("neb-bounty")).toHaveLength(3);
   });
   it("another ship with a better engine is drawn where that engine takes it", async () => {
     const far = async (engine: number) => {

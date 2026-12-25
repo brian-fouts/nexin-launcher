@@ -16,12 +16,16 @@ const span = (cls: string) => { const d = document.createElement("span"); d.clas
 export const boardWidth = (width: number) =>
   Math.max(0, Math.min(skBarLayout(width).board.w, Math.floor((width - 2 * SK_PAD - 2 * SK_GAP - SK_CENTRE_W) / 2) - SK_GAP - MiniMap.SIZE));
 
+/** Is a column of the board wide enough for the bounty beside a whole name? "Bellatrix" 50, bounty 22, kills 31, gaps and edges 20. */
+export const showsBounty = (board: number) => (board - 10) / 2 >= 123;
+
 /** One bar of the pair at the top of the middle column: a name plate, the enamel, a number plate. */
 interface Meter { el: HTMLElement; num: HTMLElement; fill: HTMLElement }
 const meter = (kind: string, name: string): Meter => {
   const el = div(`neb-meter ${kind}`), b = document.createElement("b"), well = div("neb-well"), fill = div("neb-fill"), num = span(""); b.textContent = name; well.append(fill); el.append(b, well, num); return { el, num, fill };
 };
 
+const BOUNTY = "Bounty: the gold for destroying this ship";
 export class NebulaHud {
   readonly shell: Hud;
   readonly log = new Log();
@@ -117,17 +121,17 @@ export class NebulaHud {
     const id = me ? me.id : -1;
     if (g.board && (g.bv !== this.boardV || id !== this.meShown)) { this.boardV = g.bv; this.meShown = id; this.paintBoard(g.board, stat, id); }
   }
-  /** A block of rows per team under its emblem and name: side by side, four teams two by two, so names stay readable. */
+  /** A block of rows per team under its emblem and name: side by side, three and four teams two by two, so names stay readable. */
   private paintBoard(board: any[], stat: any, id: number) {
-    const rows = boardRows(board, stat.perTeam, stat.nteams), teams: number = stat.nteams, across = teams === 4 ? 2 : teams, per: number = stat.perTeam, key = `${teams}x${per}`;
+    const rows = boardRows(board, stat.perTeam, stat.nteams), teams: number = stat.nteams, across = Math.min(2, teams), per: number = stat.perTeam, worth = rows.some((r) => r.b !== undefined), key = `${teams}x${per}${worth}`;
     if (this.styled.get(this.grid) !== key) {
       this.styled.set(this.grid, key); this.writes++;
-      const high = across < teams ? 17 : Math.min(24, Math.floor(125 / per) - 1);
-      this.grid.style.gridTemplateColumns = `repeat(${across},minmax(0,1fr))`; this.grid.style.gridAutoRows = `${high}px`; this.grid.style.lineHeight = `${high}px`;
+      const high = across < teams ? Math.floor(144 / (Math.ceil(teams / across) * (per + 1))) - 1 : Math.min(24, Math.floor(125 / per) - 1);
+      this.grid.style.gridTemplateColumns = `repeat(${across},minmax(0,1fr))`; this.grid.style.gridAutoRows = teams === 3 ? `${high + 2}px ${`${high}px `.repeat(per).trim()}` : `${high}px`; this.grid.style.lineHeight = `${high}px`;
       this.heads.forEach((h) => h.remove());
-      this.heads = Array.from({ length: teams }, (_, t) => { const h = span("neb-team"); h.append(emblem(t, "row"), TEAM(t)); h.style.gridColumn = String((t % across) + 1); h.style.gridRow = String(Math.floor(t / across) * (per + 1) + 1); this.grid.append(h); return h; });
+      this.heads = Array.from({ length: teams }, (_, t) => { const h = span("neb-team"); h.append(emblem(t, "row"), TEAM(t)); if (worth) { const i = document.createElement("i"); i.className = "neb-bounty"; i.style.cssText = goldStyle("row"); i.title = BOUNTY; h.append(i); } h.style.gridColumn = String((t % across) + 1); h.style.gridRow = String(Math.floor(t / across) * (per + 1) + 1); this.grid.append(h); return h; });
     }
-    while (this.cells.length < rows.length) { const d = div("sk-brow"), n = span("sk-bn"), b = span("sk-bs neb-worth"), s = span("sk-bs"); b.title = "Bounty: the gold for destroying this ship"; d.append(n, b, s); this.grid.append(d); this.cells.push({ d, n, b, s }); }
+    while (this.cells.length < rows.length) { const d = div("sk-brow"), n = span("sk-bn"), b = span("sk-bs neb-worth"), s = span("sk-bs"); b.title = BOUNTY; d.append(n, b, s); this.grid.append(d); this.cells.push({ d, n, b, s }); }
     const nth = new Array(teams).fill(0);
     this.cells.forEach(({ d, n, b, s }, i) => {
       const r = rows[i];
@@ -140,7 +144,8 @@ export class NebulaHud {
   frame() {
     if (this.dirty) {
       this.dirty = false;
-      this.board.style.width = `${boardWidth(Number(this.c.canvas.parentElement?.clientWidth) || Number(window.innerWidth) || 1280)}px`;
+      const wide = boardWidth(Number(this.c.canvas.parentElement?.clientWidth) || Number(window.innerWidth) || 1280);
+      this.board.style.width = `${wide}px`; this.board.classList.toggle("tight", !showsBounty(wide));
     }
     this.shell.fit();
   }
