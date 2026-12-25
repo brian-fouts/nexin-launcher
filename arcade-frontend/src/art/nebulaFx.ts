@@ -117,7 +117,7 @@ export class NebulaFx {
       this.over.add(x + Math.cos(a) * d + k * size * 0.14, y + Math.sin(a) * d - k * size * 0.10, z, z, a + k * 0.6, CELLS.smoke + Math.min(15, Math.floor(k * 16)), SMOKE, 0, 0.27, 0.255, 0.26, 0.60 * f ** 1.2 * Math.min(1, (k - 0.10) * 6));
     }
     if (k < 0.75) for (let i = 0; i < 4; i++) {
-      const q = Math.min(1, Math.max(0, k / 0.75 - i * 0.05)), a = rnd(i) * 6.28, d = size * (i ? 0.24 : 0) * (0.5 + q), z = size * (0.55 + 0.5 * Math.sqrt(q)) * (i ? 0.60 + 0.2 * rnd(i + 3) : 1);
+      const q = Math.min(1, Math.max(0, (k / 0.75 - i * 0.05) / (1 - i * 0.05))), a = rnd(i) * 6.28, d = size * (i ? 0.24 : 0) * (0.5 + q), z = size * (0.55 + 0.5 * Math.sqrt(q)) * (i ? 0.60 + 0.2 * rnd(i + 3) : 1);
       this.over.add(x + Math.cos(a) * d, y + Math.sin(a) * d, z, z, rnd(i + 5) * 6.28, CELLS.blast + 1 + Math.min(12, Math.floor(q * 13)), FIRE, 0.25, 1.05 - 0.55 * q, 0, 0, Math.min(1, (1 - q) * 1.9));
     }
     if (k < 0.8) { const w = 1 - k / 0.8; this.over.add(x, y, size * 1.9, size * 1.9, 0, CELLS.glow, TINT, 1, 1, 0.34, 0.08, 0.42 * w); }
