@@ -22,6 +22,7 @@ TEAM_NAMES = ("Blue", "Orange", "Yellow", "Green")  # art guide, "Team colors"
 KILL_LIMIT = {"min": 20, "max": 300, "default": 100}
 MINUTES = {"min": 5, "max": 60, "default": 30}
 RESPAWN = 5.0
+DOCKS_MOST, DOCKS_AFTER_FIRST = 60.0, 15.0  # s the docks stay shut at the start at most: in all, and after the first ready pilot
 IDLE = 60.0  # s without a key or the mouse: a bot flies until the next input
 KILL_CREDIT = 10.0  # s: a hit this recent counts for the kill or the assist
 SAVED_MAX = 64  # saved ships of people who left (T9)

@@ -132,7 +132,7 @@ def think(g, s) -> None:
         b.job, b.push, b.wait, b.goal = "hunt", False, None, _circle(g, s, b, reach)  # a blast on the deck would be its end
     elif ours:
         b.push, b.wait = False, None
-        if s.place >= max(2, math.ceil(g.per_team / 2)):  # the others go out to meet whoever comes
+        if sum(m.place < s.place for m in _crew(g, s)) >= max(2, math.ceil(len(_crew(g, s)) / 2)):  # the others go out to meet whoever comes
             b.job, b.goal = "hunt", _circle(g, s, b, reach) if b.foe is not None else _outpost(g, s)
         else:
             b.job, b.goal = "hold", _on_deck(s, b, t)
@@ -378,6 +378,12 @@ def _skirmishes(g, s) -> bool:
     return bool(g.on["hulls"]) and s.cls in D.BOT_LIGHT and any(c in D.BOT_HEAVY for c, _ in s.brain.foes.values())
 
 
+def _crew(g, s) -> list:
+    """Who a bot counts on: its team's bots. Someone who flies for themselves may never come to a meeting place, so nobody waits
+    for them. In teams of three everybody counts: two on their own only feed the threes they meet (measured)."""
+    return [m for m in g.ships[s.team * g.per_team:(s.team + 1) * g.per_team] if m.bot or g.per_team <= 3]
+
+
 def _outnumbered(g, s, b, near: int) -> bool:
     """On its way to the station, and it remembers more enemies there than friends, itself included: of all teams, or with
     the other hulls on of the largest one (they fight each other too)."""
@@ -433,7 +439,7 @@ def _take(g, s, b, mates: list, reach: float) -> None:
             b.wait = g.t
         gathered = 1 + sum(_off(m, rx, ry) < 330 or _off(m, SX, SY) < OPEN_RALLY for m in mates)
         waited = g.t - b.wait if b.wait is not None else 0.0
-        if g.t < 12.0 or ours or hurry or b.wait is not None and gathered >= max(2, math.ceil(0.67 * g.per_team)) or \
+        if g.t < 12.0 or ours or hurry or b.wait is not None and gathered >= max(2, math.ceil(0.67 * len(_crew(g, s)))) or \
                 waited > 12.0 or here < 520 and friends > foes:
             if g.t < b.rest and not (ours or hurry):
                 b.job, b.goal = "regroup", (rx, ry)
@@ -478,11 +484,11 @@ def _attack(g, s, b, look: dict, mates: list, near: int, reach: float) -> None:
         if b.wait is None and _off(s, rx, ry) < 200:
             b.wait = g.t
         waited = g.t - b.wait if b.wait is not None else 0.0
-        enough = max(2, math.ceil(0.8 * g.per_team))
+        enough = max(2, math.ceil(0.8 * len(_crew(g, s))))
         rested = g.t >= b.rest
         weak = sum(1 for a in look["a"] if a) <= 1  # nearly broken: now or never
         if here < NEAR_STATION + 150 and (weak or rested and gathered >= enough) or \
-                waited > 9.0 and gathered * 2 >= g.per_team:
+                waited > 9.0 and gathered * 2 >= max(2, len(_crew(g, s))):
             b.push = True
         else:
             b.job = "gather"

@@ -311,6 +311,12 @@ Filled in by us, until the owner says otherwise:
 - *default* No enemy shot gets inside a dock's ring (250 px), and nobody can fire out of it. Leaving gives 2 s of
   protection that ends when you shoot.
 - *default* The station starts neutral with no arms or orb, so the match opens with a race to sit on it.
+- **The docks open together, once, at the start** (decided 2026-12-25). No ship launches until everyone present has pressed
+  W, A, S or D, or 15 s after the first of them did, or after 60 s, whichever is first. Alone, your own first press opens them
+  at once, and with nobody but bots they open at once. The shop is open meanwhile. Whoever joins during the wait is waited
+  for too, but the limits stand; whoever leaves isn't (a reload gets 10 s). Waiting isn't idling: the
+  minute after which a bot takes an idle ship starts when the docks open. Nothing of the match has begun
+  yet: no clock, gold, bounty growth or bots. The HUD's message box counts down and says when your press registered.
 
 ## Rules: stations
 
@@ -1116,6 +1122,16 @@ What the code needs that it doesn't have (checked 2026-12-25):
 - **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you. A thrust key
   that was down when the ship docked doesn't: it must come up and be pressed again, so whoever steers on while dead still gets to shop.
   The server decides this (`Ship.loose`), and holds the page to it with `me.wait`.
+- **Late starters and lone pilots** (2026-12-25; measured with a scripted pilot who dives in alone, 6 minutes, two teams, one
+  person; "rout" = the pilot's team got 30% of the kills or less). Before, the bots flew off at once while people were still
+  reading, and took the station six against five. Launching 0.5 / 4.5 / 28 s after the start gave routs in 38 / 51 / 64% of 200
+  matches each. **With the docks opening together: 34 / 31 / 41%.** Then the bots stopped waiting for people at their meeting
+  places (`_crew` in `nebula_bots.py`): **37% to 29%** over 1,000 matches. With three teams (300 matches) 43% to 38%; in teams of
+  three the same change made it 62% to 67%, so there a person still counts as one of the group. Matches of bots only are identical,
+  and with an equally good pilot on each side the kills stay 50:50 even when one launches 8 s later.
+  Diving in alone still loses: about 16 deaths in 6 minutes. That is a question for the owner, not a number to tune here.
+- **Two deaths within 30 s:** the message box says to break off and fly home when the hull is low, until you have flown for a minute
+  (`Careful` in `nebulaLogic.ts`). Nothing else changes: same gold, score, bounties and 5 s respawn.
 - **Release switches:** the server has all rules from step 1, with switches in `nebula_data.py` for gold with shop and parts, and
   for the other hulls. While one is off, the server refuses the act, and nothing about it is sent, shown or mentioned.
 - **Rendering:** three.js, orthographic, straight down, filling the canvas, 800,000 px² of world on every screen shape (aspect

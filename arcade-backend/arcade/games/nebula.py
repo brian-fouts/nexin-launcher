@@ -77,6 +77,7 @@ class Ship:
         self.left_at = NEVER
         self.waits = NEVER  # until then the bot stays docked
         self.bot = True
+        self.ready = False  # its pilot pressed thrust while the docks were still shut at the start
         self.life = 0  # changes with every new ship (N5)
         self.x = self.y = self.vx = self.vy = 0.0
         self.px = self.py = self.dx = self.dy = 0.0  # this tick: where it was and how it moved
@@ -185,6 +186,9 @@ class Game(BaseGame):
         self.saved: dict = {}  # pid -> record of someone whose ship went to another person
         self.repeats: dict = {}  # (killer, victim) -> times of those kills
         self.begun = False
+        self.opened = False  # the docks: shut until every pilot is ready (_shut)
+        self.held = 0.0  # s they were, or are, shut. The match itself (`t`) starts when they open
+        self.first: float | None = None  # of those seconds: when the first pilot was ready
         self.tick = 0
         self.winner: int | None = None
         self.lives_ended: list = []  # for the metrics (metrics.observe_lives)
@@ -282,7 +286,7 @@ class Game(BaseGame):
             # they haven't seen the station: known at the start, or if it is their own team's
             known = self.t == 0 or self.station.owner == s.team
             s.station = self.station.look() if known else None
-        s.here = True
+        s.here, s.ready = True, False
         s.new_page(self.t)
         s.let_go()
         self._dock(s)
@@ -380,6 +384,8 @@ class Game(BaseGame):
         if s.bot:
             return
         s.mx, s.my, s.aim, s.dist, s.fire = mx, my, aim, dist, fire
+        if not self.opened and (mx or my) and s.loose:
+            s.ready = True
         if clicked:
             s.click_at = self.t
 
@@ -476,7 +482,7 @@ class Game(BaseGame):
 
     # ================================================================================================ the tick
     def step(self, dt: float) -> None:
-        if self.result:
+        if self.result or not self.opened and self._shut(dt):
             return
         self.t += dt
         self.tick += 1
@@ -500,7 +506,40 @@ class Game(BaseGame):
         self._see_station()
         self._over()
 
+    def _missing(self) -> list:
+        """The people the shut docks wait for: here, or gone a moment ago (a reload), and not ready yet."""
+        return [s for s in self.ships if s.pid is not None and not s.ready and
+                (not s.bot if s.here else self.t - s.left_at < D.BOT_WAITS)]
+
+    def _opens_in(self) -> float:
+        most = D.DOCKS_MOST if self.first is None else min(D.DOCKS_MOST, self.first + D.DOCKS_AFTER_FIRST)
+        return max(0.0, most - self.held)
+
+    def _shut(self, dt: float) -> bool:
+        """The docks open together, once: when everybody is ready, some seconds after the first one is, or after a minute. With
+        nobody to wait for they open at once. Until then the match hasn't begun: no clock, no gold, no bot moves, and
+        nothing of the station changes; only what people do is timed (a quiet line, a reload, a swap). Waiting here isn't
+        idling: that time starts when they open."""
+        missing = self._missing()
+        if self.first is None and any(s.ready for s in self.ships):
+            self.first = self.held
+        if not missing or self._opens_in() <= 1e-9:
+            self.opened = True
+            return False
+        self.held += dt
+        for s in self.ships:
+            s.msg_at, s.left_at, s.waits = s.msg_at - dt, s.left_at - dt, s.waits - dt
+            s.swap_at, s.aspect_at = s.swap_at - dt, s.aspect_at - dt
+            self._person(s)
+        self._near = None
+        return True
+
     def _controls(self, s: Ship) -> None:
+        self._person(s)
+        if s.bot:
+            self._bot(s)
+
+    def _person(self, s: Ship) -> None:
         s.at += 1
         if s.here and not s.bot:
             if self.t - s.active_at >= D.IDLE:
@@ -508,8 +547,6 @@ class Game(BaseGame):
             elif self.t - s.msg_at > D.INPUT_STALE:  # the line went quiet: nothing is held, nothing goes off
                 s.mx = s.my = s.charge = 0.0
                 s.fire = False
-        if s.bot:
-            self._bot(s)
 
     def _bot(self, s: Ship) -> None:
         """T5: a bot decides every 6 ticks, two bots a tick at most; in between it only steers and aims. (metrics.BotTimer
@@ -1083,8 +1120,8 @@ class Game(BaseGame):
               "aim": round(s.aim, 4), "life": s.life, "gun": s.gun, "seq": s.seq, "at": s.at, "cd": round(max(0.0, s.cd), 2)}
         if s.bot:
             me["auto"] = 1  # a bot has the controls until you touch one
-        if s.state == DOCKED and not (s.bot or s.loose):
-            me["wait"] = 1  # let the thrust keys go first
+        if s.state == DOCKED and not s.bot and (not s.loose or not self.opened and any(o is not s for o in self._missing())):
+            me["wait"] = 1  # let the thrust keys go first, or the docks stay shut whatever you press
         if "charge" in w:
             me["ch"] = round(s.charge / w["charge"], 2)
         if self.protected(s):
@@ -1145,12 +1182,17 @@ class Game(BaseGame):
                 if s is not None and b.who == s.who:  # your own: which of your inputs fired it (P9)
                     row.append(b.seq)
                 shots.append(row)
-        v = {"t": round(self.t, 2), "sc": list(self.score), "ships": ships, "shots": shots,
+        # `t`: the page's clock, which also runs while the docks are shut; `held`: how much of it wasn't the match
+        v = {"t": round(self.t + self.held, 2), "sc": list(self.score), "ships": ships, "shots": shots,
              "st": self.station.look() if s is None else s.station}
         beams = [r for o in self.ships if o.beam and self.tick - o.beam[3] < self.SEND_EVERY and o.state == FLYING
                  for r in self._beam_row(o, bx, by, hw, hh)]
         if beams:
             v["beams"] = beams
+        if self.held:
+            v["held"] = round(self.held, 2)
+        if not self.opened and (missing := self._missing()):  # seconds to go, how many pilots aren't ready, and whether you are
+            v["docks"] = [math.ceil(self._opens_in()), len(missing), int(s is not None and s.ready)]
         if s is not None:
             v["me"] = self._me(s)
             v["mates"] = mates

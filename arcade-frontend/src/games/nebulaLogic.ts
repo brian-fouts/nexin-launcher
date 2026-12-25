@@ -98,17 +98,38 @@ export function deathHint(f: DeathFacts): string {
   return "Aim ahead of a moving ship, and fly across its line of fire, never straight at it.";
 }
 
+/** Two deaths this close together (s): from then on the message box says when to go home, until you live this long (s). */
+export const DEATHS_IN = 30, LIVES_FOR = 60;
+export const BREAK_OFF = "Low hull? Break off and dock to repair.";
+export class Careful {
+  private last = -Infinity;
+  on = false;
+  /** All in seconds of the page's clock. */
+  died(now: number) { if (now - this.last <= DEATHS_IN) this.on = true; this.last = now; }
+  /** `flown`: how long this ship has been out of its dock so far. */
+  lives(flown: number) { if (flown >= LIVES_FOR) this.on = false; }
+}
+
+/** The shut docks at the start: seconds left, how many pilots aren't ready, whether you are. */
+export type Docks = [number, number, number];
+const docksLine = ([left, missing, ready]: Docks): string =>
+  ready ? `You're ready, waiting for ${missing} more. Docks open in ${left} s`
+    : missing > 1 ? `Docks open in ${left} s. Ready? Press W, A, S or D` : `Docks open in ${left} s. Press W, A, S or D to start now`;
+
 /** The line under the log. */
-export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number; gold?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>, spend = 0): string {
-  if (!me) return "You are watching this match";
+export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number; gold?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>, spend = 0, docks?: Docks, careful = false): string {
+  if (!me) return docks ? `You are watching this match. Docks open in ${docks[0]} s` : "You are watching this match";
   if (me.st === "dead") {
-    const back = Math.ceil(me.back ?? 0), who = me.by ? (me.by[0] >= 0 ? `${name(me.by[0])}'s ${gunName(me.by[1], guns)}` : "The station's arm guns") : "";
+    const back = Math.ceil(me.back ?? 0);
+    if (careful) return `Back in ${back} s. ${BREAK_OFF}`; // who it was is in the log above: with a long name both wouldn't fit
+    const who = me.by ? (me.by[0] >= 0 ? `${name(me.by[0])}'s ${gunName(me.by[1], guns)}` : "The station's arm guns") : "";
     return `Back in ${back} s.${who ? ` ${who} got you.` : ""} ${hint}`;
   }
   if (me.auto) return "A bot flies your ship until you press a key or click";
+  if (docks) return docksLine(docks);
   if (me.st === "docked" && spend > 0) return `${spend} gold to spend first. W, A, S or D launches you`; // a bare Scout is no match for a full one
   if (me.st === "docked") return "In your dock: W, A, S or D launches you where you aim";
-  return "";
+  return careful ? BREAK_OFF : "";
 }
 
 /** The message box while you fly and nothing else needs saying: what your gold is for. */

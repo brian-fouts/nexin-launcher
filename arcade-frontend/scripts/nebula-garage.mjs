@@ -19,8 +19,11 @@ try {
   const ann = await open("ann", home + "/games/nexin-nebula"); await signIn(ann, "Ann"); await until(ann, button("Create game"), "create"); await until(ann, `!!(${field("Teams")})`, "the form");
   await ann.ev(fill(field("Team kills"), "200")); await sleep(300); await until(ann, button("Create"), "create button");
   await until(ann, `(() => { const b = document.querySelector("[data-testid=start]"); if (location.port === "${P.game}") return true; if (b && !b.disabled) b.click(); return false; })()`, "start alone"); await inGame(ann);
-  const sid = await ann.ev(`new URLSearchParams(location.search).get("session_id")`), slot = (await until(ann, SEE, "ann's ship")).me, start = await ann.ev(HUD), t0 = Date.now();
+  const sid = await ann.ev(`new URLSearchParams(location.search).get("session_id")`), slot = (await until(ann, SEE, "ann's ship")).me, start = await ann.ev(HUD);
   check("the shop stays shut by itself, its hint shows in the dock", !start.shop && start.hint, `${start.gold} gold`);
+  const came = Date.now(); let shut = start; // she only shops, so the docks open by themselves after a minute; the mouse says she is there
+  while (/Docks open/.test(shut.pen) && Date.now() - came < 90000) { await ann.aim(700 + ((Date.now() - came) % 90), 300); await sleep(500); shut = await ann.ev(HUD); }
+  const t0 = Date.now(); check("nobody pressed: the docks open after a minute, with no gold paid until then", t0 - came > 50000 && t0 - came < 63000 && shut.gold - start.gold < 5 && /launches you/.test(shut.pen), `${Math.round((t0 - came) / 1000)} s, ${start.gold} -> ${shut.gold} gold`);
   await until(ann, `(${HUD}).gold >= 200`, "200 gold", 40); const secs = (Date.now() - t0) / 1000, rich = await ann.ev(HUD);
   check("gold comes in: the first part within a minute", rich.gold >= 200 && secs < 60, `${start.gold} -> ${rich.gold} in ${secs.toFixed(0)} s`);
   await ann.key("b", true); await ann.key("b", false); await sleep(300); check("B opens the shop", (await ann.ev(HUD)).shop); const [x, y] = await ann.ev(cell("Engine")); await ann.aim(x, y); await sleep(200); await ann.shot("garage-shop.png");
