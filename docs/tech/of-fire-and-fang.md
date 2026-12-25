@@ -1254,7 +1254,7 @@ RP-R22 **Tick.** SD: O(1), about 0. VB: not measured on a quiet Mac; from CPU in
     dispatcher ≤ 0.3 ms, tick of a gate change or a brazier's fall ≤ 5 ms over the median (path tables; `lit_spots`). Step 14 also times
     the max-load median, base against candidate, at night second 55 on a quiet Mac; if VB alone is over 0.2 ms, its looks move to separate ticks before VS starts.
 
-#### WB-VS: skills and forge (constraints; details at step 16)
+#### WB-VS: skills and forge (constraints; the full requirements VS-R1.. below win where they differ)
 VS-C1 60 x (id + 10 values) is 2.1 KB, half of today's human view, 10 times a second. Send skills as 0-100 ints at most once a
     second (or on change), titles as `[uid, code]` on change. The view stays ≤ 6 KB at max load. Never in `Unit.row`.
 VS-C2 Growth is a closed-form update while working, O(1) per working villager. Weapon skill never shows to vampires as a
@@ -1264,6 +1264,137 @@ VS-C4 `by_hand` (a job the player gave) is a field on `Unit`, set by `_command`,
     fleeing, a fight and dawn. It lands **here, not in ST**: on a mixed team `bot_build`, `_arm_workers` and
     `_bot_man_towers` pull any leaderless worker today, which breaks "the villager the player picked keeps the job".
 VS-C5 Weapon stock: counts are clamped ints ≥ 0; reserve at the click, one refund path (weapon or price, never both).
+
+#### VS requirements (cto, step 16, mode=plan 2026-12-25; code read at c698dfb3)
+
+For steps 17a, 17b, 18, 19, 20, 21. The numbers are the brief's ("Numbers (VS)" in the plan doc) and the size note's
+([art](../art/of-fire-and-fang-skills.md)); where a line here differs, this wins until the game-designer changes it. Every R names a
+unit test: CI never runs the sims (VS-R22). Times are x f. WB1 to WB7 hold.
+
+**Skill data and growth (17a, 17b)**
+VS-R1 **State on `Unit`:** `sk_w` (base work W, floats) and `sk` (values 0..1), **nine** each, in this fixed order: lumberjack, mason, hunter (berries
+    and meat), carpenter, blacksmith, bow, sword, axe, pike. The brief says "ten", but its table lists these nine. One constant `SKILLS`,
+    mirrored by a fixture the vitest reads. Only `W` is written; `sk[i] = 1 - exp(-W / T)` is
+    recomputed there and nowhere else, in one function `credit(u, i, w)`. Heroes, creatures, vampires: `sk` is None.
+VS-R2 **Credited on work done, never per tick for everyone.** A load: once, when it is picked up (5 s, whatever the skill or hunger).
+    Building, upgrade, repair, forging: the step adds `dt / f x hungry` to one float on the worker, credited when it reaches 1 s and
+    when it leaves the job. Not multiplied by (1 + s) or by the night x 0.5 of a repair: it is the worker's own time. An arrow: as it is loosed; a blow: as it lands, with the
+    **base** interval. Tests: 100 ticks of 60 idle or walking villagers = 0 `credit` calls; one second of work = at most 1 a worker;
+    the brief's item 1 tests.
+VS-R3 **No skill out of nothing.** Work that costs nothing trains nothing: no credit for a teardown, for a repair step the stock couldn't pay (RP-R12), for a smith
+    waiting, for arrows and blows at anything but a vampire or beast. Tests: place, work and cancel a wall 20 times, and build and tear down a torch
+    20 times: wood falls every round by at least the share of the price worked; 20 x teardown alone: skills unchanged.
+VS-R4 **Where speed enters**, each a read of `u.sk` at one place, no second copy of the formula:
+    - load time in `_gather` and in `_hunt`'s butchering: `LOAD_S x f / (1 + s)`;
+    - `u.mult` in `_villager`: carrying is `0.7 + 0.3 s` of the skill of the **load carried**, water 0.7. The same helper serves `fang_night.py`
+      ("home by dusk"), `_hunt_home` and `gather_trip_s`. It never passes the normal walk;
+    - `b.work` and the upgrade: rate x (1 + s), each builder by its own s. Repair: `Repairs.carpenter(u)` returns it (the hook is there);
+    - `strike_every(u)` x (1 - 0.2 s) for sword, axe, pike. `strike_first` stays.
+VS-R5 **Bow.** `WEAPONS["bow"]["every"]` and `BOW_CD` stay 2.0 (tests, sums and bots read them). Per archer: foe uid, arrows at it, time of the
+    last. The wait after arrow n is 2.0 for n <= 4 and `2.0 - 0.4 s` from n = 5; another foe or 6 s without an arrow at this one starts at 0.
+    **Trap: archers shoot only in their think slot (every 5th tick, 0.25 s), so 1.6 s would become 1.75 s.** Once five arrows have gone at a foe, the archer is also
+    looked at on the tick its wait ends; at most one extra target scan an arrow. A new target is still picked in the think slot only.
+    Second trap: the draw is 1.43 s and `SHOOT_S` 2.07 s, so at 1.6 s the state never ends between arrows (it already doesn't at 2.0): nothing may wait for it to end.
+    Test on the real tick, not on the formula: arrows loosed at 0, 2, 4, 6, 8, 9.6, 11.2 s (+-0.05) at Normal, and x f at Fast and Slow.
+VS-R6 **Titles** are computed only in `credit`: the code changes there or not at all (0 none; 1-9 title, 11-19 Master). The 0.05 lead rule needs
+    the title held now: one int on the unit. Shown percent = `floor(100 s + 1e-9)`, so 30 and 80 on the bar are exactly the thresholds.
+
+**Who gets to know (17a, 17b, 18, 20)**
+VS-R7 **Wire, humans only, all in `village_view`** (WB2). Nothing in `Unit.row`, `Building.row`, a static, `_static_all`, `map_hash` or a global fx.
+    - `ti`: flat `[uid, code, ...]`, titled villagers only, on change (0.5 s) and once every 2 s;
+    - `sk`: once a second, flat `[uid, mask, percent, ...]`: bit i of `mask` = skill i above 0, then their percents in that order; units with none are left out;
+    - `bh`: the uids given by hand, on change and once every 2 s (the Free tile dims by it);
+    - `fo`: `[choice, bow, sword, axe, pike, cap, begun weapon or -1, begun percent in steps of 10, smith uid or 0]`, once a second and on change, only while a forge was ever finished.
+    The client keeps the last one of each; a missing field changes nothing (WB5). Only uids whose row is in that same view: no list may tell of a death before the rows do.
+    Size: human view <= 6 KB in the second that carries all of them at max load, <= 1.5 KB a second more on average.
+VS-R8 **A vampire must not get, in any form:** a skill, title or W, `by_hand`, the choice, the stock, a begun weapon, who the smith is, who is a Master. Also:
+    - **Building row:** the forge's row is any building's row. No field, no `sab`, no new state for "working", "full" or "idle";
+    - **Arrow event:** `lo` stays 1430 x f ms and `fl` depends on distance alone; no arrow count, no interval. No event for a blow's interval, a finished or begun weapon, or a title;
+    - **Unit row:** the weapon code as today (the weapon is in the hand). A new state for the smith at the anvil only says what is seen;
+    - **HUD of a vampire:** no title label, bar, tooltip, name with a title, forge tile or refusal text. The client never draws them from missing data: no "0%" either;
+    - **After the match:** story, scoreboard and coach lines name no skill or title (both sides read them);
+    - **Watchers** of a running match: as a vampire (they get the clock alone today: keep it).
+VS-R9 **Unavoidable, accepted** (owner: a faster blow may be seen): the time between two visible blows or arrows, a worker's walking speed with a load, how fast
+    a site rises or a wall is mended, a villager standing at the anvil, and the weapon in a soldier's hand. A client could time these; they are what
+    a player sees. Nothing beyond them. Only to who sees that unit now (`live_ids`), as built.
+VS-R10 **Bots are fair:** no code of the vampire side reads `sk`, `title`, `by_hand` or the rack. Their sums keep 2.0 s and the base intervals.
+    Test: a `sk` that raises when read, on every human, for 200 ticks of the vampire bots' own think and visit functions.
+    `strike_every` of the soldier itself is the only reader in `fang_vampire.py`.
+VS-R11 **Missing notices** ("Anna the carpenter hasn't come back"): the title is the one held when the player last saw it in `ti`; who gets the event, when and with which
+    direction stays as built (K). `taken` and `missing` carry the code as a new last field, `to=pid`.
+
+**`by_hand` (17a)**
+VS-R12 One bool on `Unit`.
+    - **Set** by an act of a **player** (`pid not in self.bots`): `_command`, `_assign`, G / T / E (`order`), Arm, Repair, forge order, and guard. Setting it from inside `_command` alone would mark the hero bots' own orders.
+    - **Kept** through recall, night, fleeing, a fight, dawn, hunger, becoming a soldier, a finished job (site done, bush bare), Follow and Unfollow, and the player's disconnect.
+    - **Cleared** only by Free and by death. Free: `cmd` with `c: "free"`, no target, up to `MAX_PICK` ids, `_pickable`; clears the mark, `mend`, the forge
+      order and queued errands; an arm order under way ends and its goods come back once. The villager takes the same default work a settler gets at dawn (one function for both). Free on an unmarked one: a no-op.
+VS-R13 **Bots ask one function**, `bot_may(v)`: alive, own side, no leader, no errand, not arming, not `by_hand`, not `player_mender`. It replaces the
+    conditions in `bot_build`, `_arm_workers`, `_bot_man_towers` (`mine`: soldiers too), `raid_axes` and the raid's `free`, `bot_mend`, the forge's staffing, and
+    `_clear_spot` / `_aside_spot` (a marked guard isn't shifted off its post: the plan takes another spot). `_recall` runs in all-bot villages only, where nobody is marked.
+    `bot_mend` with a player in the village: `ceil(workers / 12)` in all, the player's own counted; `_mend_pass`'s "a player is here: the bots' repairers go back" rule goes, and with it its RP test
+    (`test_with_a_player_in_the_village_no_bot_orders_a_repair` becomes "never a marked one, never above the share").
+    Test: all of these with one marked villager as the only candidate: 100 looks each, its job object unchanged.
+
+**The forge (18)**
+VS-R14 `KINDS` gets `forge` **last**. The client live today drops rows of a kind it doesn't know, so an old tab draws nothing there; it doesn't break. `COST`, `HP`, `BUILD_S`, `FOOT` (2, 2), `BOX`
+    (3.5, 3.5, 2.5), `REFUSALS` and `FANG_BOXES` / `SHADOW_MODE "proxy"` are one change with the parity tests. Not in `LIGHT_R`, `UPGRADE`, `SABOTAGE_KINDS`.
+VS-R15 **The stand cell.** One function `forge_stand(x, y, f)` -> the point (the size note's table) and its nav cell; server and client share a fixture of all four facings.
+    - `can_place` takes only `along_x` today. **It needs the facing** (`f`) for a forge; all callers pass it or default to 0, and a bot tries all four.
+    - At placement: the cell is inside the play area, walkable, no gate, no water, and under no building, site (also a ghost site) or post. Else `forge_front`.
+    - Later: nothing may be placed on it: `can_place` refuses any footprint that covers the stand cell of a forge or forge site, posts included. Else `forge_yard`. The bots' plan, `_plan_spot` and town plans (TP) go through `can_place`, so they obey it. O(forges) a call.
+    - Texts, at most 40 characters: `forge_front` "The smith needs free ground in front", `forge_yard` "Keep the ground before the forge free". A blocked cell a vampire or an unseen beast stands in answers as free ground (CL3).
+    - The stand is a fixed point, not `b.door`, not a slot: `_door` may fall back to another side. Reaching it is `_arrive(..., near=0.2)`. No way there (walled in): the smith goes back to its old job and tries again after 10 s; no work from anywhere else.
+    Tests: four facings x blocked by a rock, wall, ghost site, torch, the map's edge; then each of these placed after the forge; a wall ring around it: the smith is at its old job, not standing.
+VS-R16 **When the forge breaks or is torn down.** `destroy_building` frees its cells (one `nav_version` bump, as any building). The smith stands outside the footprint, so nobody is inside and
+    nobody is pushed. The begun weapon and its material are gone; the rack stays the village's. The smith goes back to its old job.
+    - **What nobody saw isn't told:** a forge broken out of every human's sight stays in `hrows`; until a human sees the spot, the smith walks there at dawn, `fo` keeps its last begun weapon, and the choice still answers as usual (RP-R1's rule). Case in `assert_human_blind`.
+    - The first finished forge sets `rack_on` for the match; breaking it never clears it.
+VS-R17 **The job.** `cmd` with `c: "forge"`, `tgt: {id}`: a finished forge the humans remember; workers only; the nearest of the picked gets it, the rest keep their
+    jobs. An earlier smith of that forge goes back to its old job: the last order wins. It is a standing order like Repair: use the same base-job code, not a copy (`mend_base` becomes the base of whichever order stands; Repair and Forge clear each other).
+    `job = ("forge", bid)` exists only while there is something to do: by day, stock for the next weapon above the lamp reserve (`_mend_stock`), fewer than the cap ready of the chosen kind, or a begun weapon. It is looked at once a second a forge, never per tick.
+    No flapping: once sent home for stock or a full rack, not again for 10 s, and at least one whole weapon's material must be there.
+VS-R18 **Begun weapon:** on the building, `begun = [kind, worker-seconds]`. Material is paid in whole units at that moment, once. Kept through night, death and a change of choice or smith.
+    Choice act `{t: "forge", w}`: WB4 order; `w` a str in `WEAPONS`; any living player hero of the village; a forge ever finished; the same choice again changes nothing.
+
+**Arming: nothing out of nothing (18)**
+VS-R19 `_arming[uid]` gets a fourth value, the **source**: `"rack"` or `"paid"`. Everything given back goes by it, through **one** function `_arm_back(entry)`, called from exactly three places (replaced
+    order, let go, fallen), each of which removes the entry first. `arm_unit` (bots) and `arm_act` share the taking: rack first, else the price.
+    - **Replaced order:** put the old one back, then take the new one, in one call; if the new one can't be paid even then, the old order stands with the same source and nothing moved.
+    - **A re-armed soldier's old weapon** (in `_arm_step`): `rack_on` **at the moment it takes up the new one**: to the rack, no price. Else its price, as built.
+    - Fallen walkers: back once the player learns of it (`_refund_known`), as built; the rack count must not tell it earlier.
+    - A dead soldier's weapon is lost. There is no disarming.
+    - Torn-down forge: half its price as any building; nothing for the begun weapon; the rack untouched.
+    - Counts are ints >= 0; `take` and `put` are the only writers.
+    **Invariant, one test:** value = stock + rack and begun weapons at the forge price + paid orders at their price + weapons in soldiers' hands (the instant price before `rack_on`, the forge price after). 300 random acts (arm, switch, let go, kill, choose, build, finish, tear down and rebuild the forge, Free; fixed seed, no tick sim): value never rises except by a gather load.
+    Also: re-arming in a circle 10 times; an order paid before the first forge is finished and carried out after it (old weapon to the rack, its price not back).
+VS-R20 **Rates:** Free, Repair, forge order and choice share `_follow_rate_ok`; Arm as built. Refused ones count. Every act gets its WB4 row (wrong side, dead hero, bot seat, malformed, unknown id, too far), state unchanged.
+
+**Cost**
+VS-R21 **Tick <= 0.04 ms** Mac at max load (60 villagers skilled, 12 repairing, 20 gathering, 6 soldiers striking, 1 smith): own functions timed as RP's (`perf_scale`).
+    Allowed per tick: one lookup in `u.mult` for whoever carries, one float a worker at work. `village_view` <= 0.05 ms more in the second that carries `sk`. The forge box is one more caster: no shade work beyond any building's. `max_load()` gains the state above.
+
+**Tests (all steps)**
+VS-R22 **What each step brings** (unit tests on set-up states; none runs a match):
+    - **17a:** R1-R4 rows of the brief at 0, 0.3, 1; R3; R12 each keep and clear event; R13; `assert_vampire_blind` with every skill 1 against 0 and with / without marks **out of their sight** (in sight speed differs, R9), and with everybody standing still **in** sight: byte-equal; view size; R21.
+    - **17b:** R5 on the real tick; the window table; R6; the three notices; R10; `VISIT` equal to a frozen copy; `assert_vampire_blind` on arrow and `missing` events with a master and a beginner archer on the same first five arrows: byte-equal; balance tables of item 4 at skill 1.
+    - **18:** R14-R20; `assert_vampire_blind` with rack, choice and begun weapon full against empty, **with a vampire in sight of the forge**, by day and night; `assert_human_blind` with a forge broken unseen; bots' forge rule at S0 23 / 24.
+    - **20:** a vampire viewer and a watcher get no label, bar, tile or text even when a human view's fields are fed to them; fixtures for `SKILLS`, `forge_stand`, refusals; R23-R25.
+    - Sims by hand at step 21 only (WB7 and item 4's 20 matches).
+
+**Client (18-20)**
+VS-R23 **Title labels:** one instanced mesh, **1 draw call**, <= 60 quads, one atlas <= 512 x 256 made once at load (18 texts, no names in it), no shadow, no DOM per villager. Billboard in the shader; per frame only positions of
+    labels in view are written into a fixed array: no allocation, <= 0.2 ms at 4x throttle for 48. The huddle rule is a pure function run at <= 5 Hz. The label sits where the body is **drawn** (`drawnOffset`).
+VS-R24 **Panel:** five fixed bar rows and one text line in the bottom panel, written only when a value changes (once a second). No tooltip or bar over the play view.
+VS-R25 **Draw budget (R5, R6):** the forge adds **0 calls** (existing materials and proxy boxes) and <= 2.5k triangles a look; labels add 1 call. Today's worst view is 83 of 85 calls, so **`CAST_MAX` 12 ships with or before step 19** and one `&hurt=1` run per side shows <= 82 calls, which leaves labels and the plan's ghosts (2) their room.
+VS-R26 **Clip room:** caps stay 680,000 B. Man 55,052 B free. Girl 10,104 B free: **first** drop her other ~308 still tracks (constant and within 0.001 of rest: about 35 KB) with the pose test of repairs brief 13.4, then add `smith`. A loop costs 15-20 KB.
+    Other clips stay as they are. The smith's blow is on the clip's own time, no server contact frame.
+
+**Left over from RP (do them here)**
+VS-R27 In **step 17**: (a) the "from afar" test of `sabotage_no` also for a brazier (parametrise kind).
+    In **step 18's** frontend part or, if that has none, at the start of **step 20**: (b) `fangScene.draw`: where `drag.holds(uid)` skips a body, clear its rest state (`rest.on = false`, `ox = oy = 0`); test: killed at its work, dragged, let go: heading constant after the let-go;
+    (c) at a brazier with a tilted bowl (battered, wrecked) the worker's free hand rests on the coals: move the stand 0.10-0.15 m out in `brazierR` (raised and low side both), the mallet still meeting the rim within 3 cm; art-director looks.
+    **Before step 19 deploys:** (d) `CAST_MAX` 16 -> 12 (R6).
 
 #### WB-TP: town plans (constraints; details at step 23)
 TP-C1 Plan layouts never enter `fang_maps.export_json`, `map_hash` or the client bundle. The chosen plan's ghosts go in the
