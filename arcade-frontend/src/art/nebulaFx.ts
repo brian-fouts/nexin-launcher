@@ -2,7 +2,8 @@
 // under the ships, one over them) drawn from one sheet (tools/nebula/fx.py), so any amount costs two draw calls. The
 // arrays are made once; a frame only refills them (tech F5).
 import { artUrl } from "../artVersion";
-import { BufferAttribute, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, TextureLoader, type Texture } from "three";
+import { NebulaBig } from "./nebulaBig";
+import { BufferAttribute, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, RepeatWrapping, ShaderMaterial, TextureLoader, type Texture } from "three";
 
 export const CELLS = { slug: 0, shell: 1, muzzle: 2, impact: 4, spark: 6, glow: 7, jet: 8, scoutShadow: 12, softShadow: 13, scorch: 14, ripple: 15, smoke: 16, blast: 32, flame: 48 } as const;
 /** How a quad is coloured: team tint with a white core, fire by heat, smoke by light, a steel shell with a glowing
@@ -15,18 +16,18 @@ export class QuadBatch {
   count = 0;
   private a = new Float32Array(MAX_QUADS * 4); private b = new Float32Array(MAX_QUADS * 4); private c = new Float32Array(MAX_QUADS * 4);
   private attrs: InstancedBufferAttribute[];
-  constructor(tex: Texture, height: number, order: number) {
+  constructor(tex: Texture, height: number, order: number, rows = 8) {
     const g = new InstancedBufferGeometry();
     g.setAttribute("position", new BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3));
     g.setIndex([0, 2, 1, 0, 3, 2]);
     this.attrs = [this.a, this.b, this.c].map((x, i) => { const at = new InstancedBufferAttribute(x, 4); at.setUsage(DynamicDrawUsage); g.setAttribute(["iA", "iB", "iC"][i], at); return at; });
     const m = new ShaderMaterial({ transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-      uniforms: { t: { value: tex }, uY: { value: height } },
-      vertexShader: `attribute vec4 iA, iB, iC; uniform float uY; varying vec2 vUv; varying vec4 vC; varying vec2 vK;
+      uniforms: { t: { value: tex }, uY: { value: height }, uRows: { value: rows } },
+      vertexShader: `attribute vec4 iA, iB, iC; uniform float uY, uRows; varying vec2 vUv; varying vec4 vC; varying vec2 vK;
         void main() {
           float c = cos(iB.x), s = sin(iB.x); vec2 p = position.xz * iA.zw;
           vec2 w = vec2(p.x * c - p.y * s, p.x * s + p.y * c) + iA.xy;
-          float cell = iB.y; vUv = (vec2(mod(cell, 8.0), floor(cell / 8.0)) + 0.5 + position.xz * 0.484) / 8.0;
+          float cell = iB.y; vUv = (vec2(mod(cell, 8.0), floor(cell / 8.0)) + 0.5 + position.xz * 0.484) / vec2(8.0, uRows);
           vC = iC; vK = iB.zw; gl_Position = projectionMatrix * viewMatrix * vec4(w.x, uY, w.y, 1.0);
         }`,
       fragmentShader: `uniform sampler2D t; varying vec2 vUv; varying vec4 vC; varying vec2 vK;
@@ -66,15 +67,24 @@ export function srgb(hex: string): Rgb {
 
 export class NebulaFx {
   readonly under: QuadBatch; readonly over: QuadBatch;
-  constructor(tex: Texture) { this.under = new QuadBatch(tex, 40, 5); this.over = new QuadBatch(tex, 80, 10); this.top = this.over; }
+  /** The big hulls' shells, blasts and shadows. */
+  readonly big: NebulaBig;
+  constructor(tex: Texture, big: Texture = tex) { this.under = new QuadBatch(tex, 40, 5); this.over = new QuadBatch(tex, 80, 10); this.top = this.over; this.big = new NebulaBig(big, this); }
+  /** Everything to put into the scene. */
+  get meshes() { return [this.under.mesh, this.over.mesh, ...this.big.meshes]; }
+  /** Quads drawn this frame, in all batches. */
+  get quads() { return this.under.count + this.over.count + this.big.under.count + this.big.over.count + this.big.fronts.count; }
   private top: QuadBatch;
   /** Set while drawing what lies under the ships: the station's own fires and blasts hurt nobody and must hide nobody. */
   set below(on: boolean) { this.top = on ? this.under : this.over; }
-  static async load() { return new NebulaFx(await new TextureLoader().loadAsync(artUrl("/art-textures/nebula/fx.webp")).then((t) => { t.flipY = false; return t; })); }
+  static async load() {
+    const [a, b] = await Promise.all(["fx", "fx_big"].map((n) => new TextureLoader().loadAsync(artUrl(`/art-textures/nebula/${n}.webp`))));
+    for (const t of [a, b]) t.flipY = false; b.wrapS = RepeatWrapping; return new NebulaFx(a, b);
+  }
   /** How much of the smoke is hidden this frame, 0 none .. 1 all: a great flash outshines what was smoking before it. */
   clear = 0;
-  begin() { this.under.begin(); this.over.begin(); this.clear = 0; }
-  end() { this.under.end(); this.over.end(); }
+  begin() { this.under.begin(); this.over.begin(); this.big.begin(); this.clear = 0; }
+  end() { this.under.end(); this.over.end(); this.big.end(); }
 
   /** Exhaust from a nozzle at (x, y) blowing towards `a`; `power` 0..1; `t` in seconds; `heat` above 1 = a brighter core. */
   jet(x: number, y: number, a: number, len: number, wide: number, power: number, t: number, heat = 1) {
