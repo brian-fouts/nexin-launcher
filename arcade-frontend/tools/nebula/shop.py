@@ -1,0 +1,118 @@
+"""The shop's ten pictures (docs/art/nexin-nebula.md, docs/art/arcade-shop.md): renders of the pieces the Scout carries, from the
+same high models loadout.py makes the game's meshes from, in each team's paint, under one set of lights. Shield studs sit
+on a bare cut-out of the hull they are bolted to. Usage (from arcade-frontend/), as build.py:
+  NEBULA_SRC=<ambientCG folder> blender -b --factory-startup -P tools/nebula/build.py -- shop
+Out: public/sprites/nexin-nebula-<team>/shop-<hash>.webp and shop.json (5 x 2 cells of 160 px; the page loads only its own team's)."""
+import glob, hashlib, json, math, os
+import bpy
+from mathutils import Matrix, Vector
+from kit import *
+from loadout import bot, cradle, engine, needles, shield
+from scout import hull
+
+TEAMS = ["#3d86ff", "#ff7a1a", "#fff39a", "#2fbf71"]
+CELL, COLS, SS = 160, 5, 2
+KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3"]
+# the way each kind is turned (seen from above) and the camera's height, in degrees; how much of its cell each step fills
+VIEW = {"needle": (38, 40), "engine": (142, 34), "shield": (40, 46), "repair": (-38, 38)}
+FILL = {"needle": 0.92, "engine1": 0.68, "engine2": 0.85, "engine3": 0.92, "shield1": 0.92, "shield2": 0.92, "shield3": 0.92, "repair1": 0.70, "repair2": 0.85, "repair3": 0.92}
+
+def material(team):
+    m = bpy.data.materials.new("shop"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N, L = nt.nodes.new, nt.links.new
+    def at(name):
+        a = N("ShaderNodeAttribute"); a.attribute_name = name; s = N("ShaderNodeSeparateColor"); L(a.outputs["Color"], s.inputs[0]); return s.outputs
+    def val(op, a, b, c=None, clamp=False):
+        n = N("ShaderNodeMath"); n.operation = op; n.use_clamp = clamp
+        for i, v in enumerate((a, b) if c is None else (a, b, c)):
+            if isinstance(v, (int, float)): n.inputs[i].default_value = v
+            else: L(v, n.inputs[i])
+        return n.outputs[0]
+    def mix(f, a, b):
+        n = N("ShaderNodeMix"); n.data_type = "RGBA"; ins = [i for i in n.inputs if i.type == "RGBA"]
+        for i, v in zip((n.inputs[0], ins[0], ins[1]), (f, a, b)):
+            if isinstance(v, (int, float)): i.default_value = v
+            elif isinstance(v, tuple): i.default_value = (*v, 1)
+            else: L(v, i)
+        return [o for o in n.outputs if o.type == "RGBA"][0]
+    lin = lambda h: tuple(float(c) ** 2.2 for c in rgb(h))
+    w1, w2, w3 = at("w1"), at("w2"), at("w3"); geo = N("ShaderNodeNewGeometry"); bv = N("ShaderNodeBevel"); bv.samples = 8; bv.inputs["Radius"].default_value = 0.16
+    dot = N("ShaderNodeVectorMath"); dot.operation = "DOT_PRODUCT"; L(geo.outputs["Normal"], dot.inputs[0]); L(bv.outputs[0], dot.inputs[1])
+    def noise_(scale, detail=5): n = N("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = scale; n.inputs["Detail"].default_value = detail; c = N("ShaderNodeTexCoord"); L(c.outputs["Object"], n.inputs["Vector"]); return n.outputs["Fac"] if "Fac" in n.outputs else n.outputs[0]
+    big, fine = noise_(0.35), noise_(3.2)
+    ao = N("ShaderNodeAmbientOcclusion"); ao.inputs["Distance"].default_value = 1.4; ao.samples = 8
+    dirt = val("MULTIPLY_ADD", ao.outputs["AO"], 0.75, 0.25)
+    wear = val("MULTIPLY", val("SUBTRACT", 0.985, dot.outputs["Value"], clamp=True), val("MULTIPLY", fine, 16.0), clamp=True)
+    chip = val("MULTIPLY", val("SUBTRACT", val("MULTIPLY_ADD", fine, 0.35, val("MULTIPLY", big, 0.75)), 0.655, clamp=True), 30.0, clamp=True)
+    paint = val("MULTIPLY", w1[1], val("SUBTRACT", 1.0, val("MAXIMUM", wear, chip)), clamp=True)
+    shade = val("MULTIPLY", dirt, val("MULTIPLY", val("MULTIPLY_ADD", big, 0.7, 0.62), val("MULTIPLY", w3[2], 2.0)))
+    c = mix(w1[2], lin("#aeb5be"), lin("#4a505a")); c = mix(w2[0], c, lin("#27506e")); c = mix(w3[0], c, lin("#08090b")); c = mix(paint, c, lin(TEAMS[team]))
+    sh = N("ShaderNodeCombineColor"); [L(shade, i) for i in sh.inputs]
+    mu = N("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs[0].default_value = 1; ins = [i for i in mu.inputs if i.type == "RGBA"]; L(c, ins[0]); L(sh.outputs[0], ins[1])
+    b = N("ShaderNodeBsdfPrincipled"); L([o for o in mu.outputs if o.type == "RGBA"][0], b.inputs["Base Color"])
+    L(val("MULTIPLY", val("SUBTRACT", val("ADD", w1[0], val("ADD", w1[1], val("MULTIPLY", w1[2], 0.75))), paint, clamp=True), 0.85), b.inputs["Metallic"])
+    L(val("SUBTRACT", val("MULTIPLY_ADD", fine, 0.22, val("MULTIPLY_ADD", paint, 0.10, 0.34)), val("MULTIPLY", w2[0], 0.32), clamp=True), b.inputs["Roughness"]); L(bv.outputs[0], b.inputs["Normal"])
+    b.inputs["Emission Color"].default_value = (0.30, 0.66, 1, 1); L(val("MULTIPLY", w2[2], 1.1), b.inputs["Emission Strength"])
+    o = N("ShaderNodeOutputMaterial"); L(b.outputs[0], o.inputs[0]); return m
+
+def piece(key):
+    """The high model of one picture, as objects in a collection of its own."""
+    sh = Sheet("shop_" + key, 60, 64); p = sh.part(key, (0, 0), (30, 30)); p.only = "hi"; kind, n = key.rstrip("123"), int(key[-1]) if key[-1].isdigit() else 0
+    if kind == "shield":  # the stretch of hull it sits on, unpainted
+        hull(p, False)
+        for o in list(sh.hi.objects):
+            b = bmesh.new(); b.from_mesh(o.data)
+            for at, way in (((-12.2, 0, 0), (1, 0.12, 0)), ((7.4, 0, 0), (-1, 0.1, 0))):
+                c = clip(b, at, way) if b.faces else None; b.free(); b = c or bmesh.new()
+            if not b.faces: bpy.data.objects.remove(o); b.free(); continue
+            old = o.data; get = lambda nm, d: tuple(old.attributes[nm].data[0].color) if nm in old.attributes else d
+            w = {k: get(k, (0, 0, 0, 1)) for k in ("w1", "w2", "w3")}; me = bpy.data.meshes.new("h"); b.to_mesh(me); b.free()
+            if w["w1"][1] > 0.5: w["w1"] = (0.5, 0, 0.5, 1)
+            for k, v in w.items():
+                if k in me.attributes: me.attributes.remove(me.attributes[k])
+                a = me.attributes.new(k, "FLOAT_COLOR", "POINT"); a.data.foreach_set("color", np.tile(np.array(v, np.float32), len(me.vertices)))
+            o.data = me
+        shield(p, n)
+    elif kind == "engine": engine(p, n)
+    elif kind == "needle": needles(p)
+    else:
+        bot(p, n)
+        if n == 3:
+            k = len(sh.hi.objects); cradle(p)
+            for o in list(sh.hi.objects)[k:]: o.location.x += 10.0; o.location.z -= 6.2
+    return sh.hi
+
+def rig():
+    sc = bpy.context.scene; w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (0.45, 0.52, 0.72, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.55
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); cam.data.type = "ORTHO"; cam.data.clip_end = 500; sc.collection.objects.link(cam); sc.camera = cam
+    lamps = []
+    for name, way, size, power, col in (("key", (-0.75, 0.95, 0.75), 26, 62000, (1, 0.95, 0.87)), ("fill", (1.0, 0.1, 0.7), 40, 9000, (0.65, 0.78, 1)), ("rim", (0.75, 0.75, -0.9), 14, 34000, (0.75, 0.87, 1))):
+        d = bpy.data.lights.new(name, "AREA"); d.size = size; d.energy = power; d.color = col; o = bpy.data.objects.new(name, d); sc.collection.objects.link(o); lamps.append((o, Vector(way).normalized()))
+    return cam, lamps  # `way` in the camera's own axes: right, up, towards the viewer
+
+def build(out_models, out_tex):
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o)  # what an earlier build left behind
+    sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.samples = 96; sc.cycles.use_denoising = True; sc.render.film_transparent = True
+    sc.render.resolution_x = sc.render.resolution_y = CELL * SS; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = 0.35
+    sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"; sc.render.image_settings.color_depth = "16"
+    cam, lamps = rig(); cols = {k: piece(k) for k in KEYS}; W, H = COLS * CELL, -(-len(KEYS) // COLS) * CELL
+    frames = {k: {"x": i % COLS * CELL, "y": i // COLS * CELL, "w": CELL, "h": CELL} for i, k in enumerate(KEYS)}
+    for team in range(4) if not os.environ.get("ONE") else [int(os.environ["ONE"])]:
+        mat = material(team); out = np.zeros((H, W, 4), np.float32)
+        for k in KEYS:
+            for q, c in cols.items():
+                c.hide_render = q != k
+                for o in c.objects: o.data.materials.clear(); o.data.materials.append(mat)
+            turn, up = VIEW[k.rstrip("123")]; a, e = math.radians(turn - 90), math.radians(up)
+            back = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))); cam.rotation_euler = back.to_track_quat("Z", "Y").to_euler(); R = cam.rotation_euler.to_matrix()
+            seen = np.concatenate([np.array([v.co for v in o.data.vertices]) + np.array(o.location) for o in cols[k].objects]) @ np.array(R); lo, hi = seen.min(0), seen.max(0)  # right, up, towards the viewer
+            M = R @ Vector((lo + hi) / 2); cam.location = M + back * 100; cam.data.ortho_scale = float((hi - lo)[:2].max()) / FILL[k]
+            for o, way in lamps: d = R @ way; o.location = M + d * 60; o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+            f = os.path.join(bpy.app.tempdir, f"{k}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True)
+            im = bpy.data.images.load(f); im.colorspace_settings.name = "Non-Color"; n = CELL * SS; p = np.empty(n * n * 4, np.float32); im.pixels.foreach_get(p); bpy.data.images.remove(im)
+            p = p.reshape(n, n, 4)[::-1].copy(); p[..., :3] = p[..., :3] ** 2.2 * p[..., 3:]; p = p.reshape(CELL, SS, CELL, SS, 4).mean((1, 3)); c = np.where(p[..., 3:] > 1e-3, p[..., :3] / np.maximum(p[..., 3:], 1e-3), 0) ** (1 / 2.2)
+            c = np.clip(c + 0.35 * (c - np.stack([blur(c[..., i], 0.7) for i in range(3)], -1)) * (p[..., 3:] > 0.98), 0, 1); x, y = frames[k]["x"], frames[k]["y"]; out[y:y + CELL, x:x + CELL] = np.concatenate([c, p[..., 3:]], -1)
+            edge = max(p[0, :, 3].max(), p[-1, :, 3].max(), p[:, 0, 3].max(), p[:, -1, 3].max())
+            if edge > 0.02: print(f"  WARNING {k} touches its cell's edge")
+        d = os.path.join(out_tex, f"../../sprites/nexin-nebula-{team}"); os.makedirs(d, exist_ok=True); f = d + "/shop.webp"; save(f, out[::-1, :, :3], 90, alpha=out[::-1, :, 3]); name = f"shop-{hashlib.sha1(open(f, 'rb').read()).hexdigest()[:8]}.webp"
+        for old in glob.glob(d + "/shop-*.webp"): os.remove(old)
+        os.rename(f, f"{d}/{name}"); json.dump({"image": name, "width": W, "height": H, "frames": frames}, open(d + "/shop.json", "w"), indent=1); print(f"  shop {team}: {W} x {H}, {os.path.getsize(f"{d}/{name}")} bytes")

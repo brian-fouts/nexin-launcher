@@ -4,12 +4,18 @@
 import { Hud } from "./hud";
 import { skBarLayout } from "./skimmerLogic";
 import { teamColor } from "../art/nebulaMaterial";
-import { emblem, emblemStyle, gunPicture, MiniMap, StationPicture, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
+import { emblem, emblemStyle, goldStyle, gunPicture, MiniMap, PartsRack, StationPicture, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
 import { boardRows, clock, Log, LOG_ROWS, penLine, stationLine, TEAM, type StationRow } from "./nebulaLogic";
 import type { GameCtx } from "./types";
 
 const div = (cls: string) => { const d = document.createElement("div"); d.className = cls; return d; };
 const span = (cls: string) => { const d = document.createElement("span"); d.className = cls; return d; };
+
+/** One bar of the pair at the top of the middle column: a name plate, the enamel, a number plate. */
+interface Meter { el: HTMLElement; num: HTMLElement; fill: HTMLElement }
+const meter = (kind: string, name: string): Meter => {
+  const el = div(`neb-meter ${kind}`), b = document.createElement("b"), well = div("neb-well"), fill = div("neb-fill"), num = span(""); b.textContent = name; well.append(fill); el.append(b, well, num); return { el, num, fill };
+};
 
 export class NebulaHud {
   readonly shell: Hud;
@@ -20,6 +26,7 @@ export class NebulaHud {
   private rows: { row: HTMLElement; parts: HTMLElement[] }[] = [];
   private hull = div("sk-hp neb-hull"); private hullFill = div("neb-fill"); private hullText = span("neb-num"); private hullWell = div("neb-well");
   private gun = div("neb-gun"); private gunPic = document.createElement("i"); private gunTeam = -1;
+  private hull2 = meter("hull", "Hull"); private shield = meter("shield", "Shield"); private rack = new PartsRack(); private foot = div("neb-foot"); private garage = false; private gunKind = "";
   readonly picture = new StationPicture(); readonly map = new MiniMap();
   private st = div("neb-station"); private stText = div("neb-station-text"); private stBar = div("neb-station-bar"); private stFill = div("neb-fill");
   private right = div("sk-right"); private board = div("sk-board neb-board"); private heads: HTMLElement[] = []; private grid = div("neb-grid");
@@ -39,7 +46,7 @@ export class NebulaHud {
       const row = div("sk-feed-row"), parts = ["sk-fn", "sk-fa", "sk-fn", "sk-ft"].map(span);
       row.append(...parts); this.logEl.append(row); this.rows.push({ row, parts });
     }
-    box.append(this.logEl, this.pen);
+    this.rack.el.style.display = "none"; this.foot.append(this.rack.el, this.pen); box.append(this.logEl, this.foot);
     this.shell.bar.status.style.display = "none";
     this.shell.bar.status.parentElement?.append(box);
     const label = span("neb-label"), track = div("neb-track"); label.textContent = "Hull";
@@ -59,14 +66,19 @@ export class NebulaHud {
   private name = new Map<number, string>();
   nameOf = (i: number) => this.name.get(i) ?? "";
 
+  /** Gold and parts are in this match: the pair of bars takes the hull's place, and the rack stands beside the messages. */
+  private openGarage() { this.garage = true; this.hull.style.display = "none"; this.rack.el.style.display = ""; this.shell.bar.el.append(this.hull2.el, this.shield.el); this.writes++; }
   /** One view of the server. `station`: what the page knows it looks like; `map`: what the minimap shows. */
   view(g: any, stat: any, hint: string, station: PlaqueLook, map: MapView) {
     const me = g.me ?? null, teams: number = stat.nteams;
     if (g.board) this.name = new Map(g.board.map((r: any) => [r[0], String(r[1]).replace(/\s*\(bot\)$/i, "")]));
     // top bar: a score per team, the kill limit once, the clock
-    this.shell.resources(Array.from({ length: teams }, (_, t) => ({ key: `team${t}`, icon: TEAM(t), svg: `<i class="neb-emblem" style="${emblemStyle(t, "score")}"></i>`, rate: TEAM(t), value: g.sc[t], title: `${TEAM(t)}: ${g.sc[t]} kills` })));
+    const gold = typeof me?.gold === "number" ? [{ key: "gold", icon: "Gold", svg: `<i style="${goldStyle("top")}"></i>`, value: me.gold, title: `Your gold: ${me.gold}` }] : [];
+    if (gold.length && !this.garage) this.openGarage();
+    this.shell.resources([...gold, ...Array.from({ length: teams }, (_, t) => ({ key: `team${t}`, icon: TEAM(t), svg: `<i class="neb-emblem" style="${emblemStyle(t, "score")}"></i>`, rate: TEAM(t), value: g.sc[t], title: `${TEAM(t)}: ${g.sc[t]} kills` }))]);
     const mine = me ? Math.floor(me.id / stat.perTeam) : -1;
-    if (mine !== this.gunTeam) { this.gunTeam = mine; this.gun.style.visibility = mine < 0 ? "hidden" : ""; this.shell.top.dataset.mine = String(mine); if (mine >= 0) gunPicture(this.gunPic, mine); this.writes++; }
+    const kind = me?.gun === "needle" ? "needle" as const : "base" as const;
+    if (mine !== this.gunTeam || kind !== this.gunKind) { this.gunTeam = mine; this.gunKind = kind; this.gun.style.visibility = mine < 0 ? "hidden" : ""; this.shell.top.dataset.mine = String(mine); if (mine >= 0) gunPicture(this.gunPic, mine, kind); this.writes++; }
     this.shell.goal(clock(stat.minutes * 60 - g.t), `First to ${stat.killLimit}`);
     if (this.log.version !== this.logV) {
       this.logV = this.log.version;
@@ -79,6 +91,12 @@ export class NebulaHud {
     this.text(this.pen, penLine(me, this.nameOf, hint, stat.weapons));
     this.text(this.hullText, me ? `${me.st === "dead" ? 0 : me.hp} / ${me.max}` : "");
     this.width(this.hullFill, me && me.st !== "dead" ? me.hp / me.max : 0);
+    if (this.garage && me) {
+      const alive = me.st !== "dead", sh = Math.round(me.sh ?? 0), most = me.shMax ?? 0;
+      this.text(this.hull2.num, `${alive ? me.hp : 0} / ${me.max}`); this.width(this.hull2.fill, alive ? me.hp / me.max : 0);
+      this.cls(this.shield.el, most ? "neb-meter shield" : "neb-meter shield none"); this.text(this.shield.num, most ? `${alive ? sh : 0} / ${most}` : "none"); this.width(this.shield.fill, alive && most ? sh / most : 0);
+      if (this.rack.draw(Math.max(0, mine), me.parts ?? [0, 0, 0])) this.writes++;
+    }
     const line = stationLine(g.st as StationRow | null, stat.station.capture);
     this.text(this.stText, line.text); this.width(this.stFill, line.share); this.cls(this.st, `neb-station ${line.kind}${station.seen ? "" : " unseen"}`);
     const paint = line.team < 0 ? "" : teamColor(line.team);

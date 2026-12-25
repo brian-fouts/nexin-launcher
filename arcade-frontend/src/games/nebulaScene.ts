@@ -12,7 +12,7 @@ import { diff } from "./nebulaWrap";
 import type { Shot } from "./nebulaPredict";
 
 /** One of the 12 ships, as drawn this frame. */
-export interface ShipDraw { on: boolean; x: number; y: number; a: number; px: number; py: number; hurt: boolean; shield: boolean; flash: number }
+export interface ShipDraw { on: boolean; x: number; y: number; a: number; px: number; py: number; /** 0 whole, 1 scorched (below two thirds), 2 torn open (below one third) */ hurt: number; shield: boolean; flash: number }
 export interface Spark { on: boolean; x: number; y: number; a: number; team: number; t: number; size: number; seed: number }
 /** A shot stopped by a dock's protected ring: `a` = the way out from the dock, `team` = whose dock. */
 export interface Ripple { on: boolean; x: number; y: number; a: number; team: number; t: number }
@@ -50,7 +50,7 @@ export class NebulaScene {
     const s = new NebulaScene(canvas, renderer, scene, cam, space, fx, ships, station, docks, at, wrecks);
     s.size(64, 64, 1);
     for (const hurt of [false, true]) {
-      ships.forEach((m, i) => { m.place(i * 40 - 220, 0, i, i); m.look({ hurt, shield: 1 }); });
+      ships.forEach((m, i) => { m.place(i * 40 - 220, 0, i, i); m.look({ hurt: hurt ? 2 : 1, shield: 1 }); });
       const p = hurt ? "hurt" as const : "whole" as const;
       station.place(0, 0); station.look({ team: 0, arms: [p, p, p, "gone"], orb: p, open: hurt ? 1 : 0, burnt: 0, aim: ARM_ANGLES }, 0); for (let i = 0; i < 4; i++) station.breakOff(i, hurt ? ARM_SPLIT_S + 0.1 : 0.1, 0); // whole, then in pieces
       fx.begin(); fx.burn(0, 0, 9, 0, 1); fx.slug(9, 9, 0, teamColor(0)); fx.jet(0, 0, 0, 20, 9, 1, 0); wrecks[0].draw(fx, 0, 0, 0, 0, 0.1, 1, 0); fx.end();
@@ -100,7 +100,7 @@ export class NebulaScene {
       m.place(x, y, o.a, i === f.me ? 50 : i); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, t: now }); m.thrust(fx, o.px, o.py, now);
       if (s && sees && StationModel.covers(diff(s.x, o.x), diff(s.y, o.y), s.look.arms)) fx.shipShadow(x, y, o.a, 60, 9, 1 - 0.8 * this.show.glare);
       else if (this.overDock(o.x, o.y)) fx.shipShadow(x, y, o.a, 60, 9);
-      if (o.hurt) { const p = m.point("mount_shield_2", P); fx.burn(p.x, p.y, 9, now, i); }
+      if (o.hurt === 2) { const p = m.point("mount_shield_2", P); fx.burn(p.x, p.y, 9, now, i); }
     }
     for (const b of f.shots) {
       if (b.done) continue;

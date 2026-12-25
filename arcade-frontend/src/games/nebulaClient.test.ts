@@ -22,7 +22,7 @@ Object.defineProperty(MiniEl.prototype, "dataset", { get(this: any) { return (th
 
 const stat = (n = 2) => ({ ...rules, nteams: n, perTeam: 12 / n, killLimit: 100, minutes: 30 }) as any;
 let dom: MiniDom, client: any, sent: any[], now: number, t: number;
-const row = (i: number, x: number, y: number, vx = 0, vy = 0, f = 0) => [i, x, y, vx, vy, null, 4, 1, f];
+const row = (i: number, x: number, y: number, vx = 0, vy = 0, f = 0) => [i, x, y, vx, vy, null, 6, 1, f];
 const me = (o: any = {}) => ({ id: 0, st: "flying", x: 3000, y: 1000, vx: 0, vy: 0, th: 400, top: 300, hp: 150, max: 150, life: 1, gun: "light", seq: 0, at: 0, cd: 0, ...o });
 const board = Array.from({ length: 12 }, (_, i) => [i, i ? `B${i}` : "Ann", i ? 1 : 0, 0, 0]);
 const view = (o: any = {}, m: any = {}) => ({ t, sc: [0, 0], ships: [row(0, m.x ?? 3000, m.y ?? 1000)], shots: [], st: { o: -1, a: [0, 0, 0, 0], b: 0, c: [-1, 0, 0] }, me: me(m), mates: [], bv: 1, ...o });
@@ -124,11 +124,21 @@ describe("Nexin Nebula client", () => {
     const t0 = t; for (let i = 0; i < 100; i++) { const v = view(); v.t = t0 + i / 1000; step(v); }
     expect(__nebula.writes - before).toBe(0); step(view({ ships: [] }, { st: "dead", back: 5, by: [7, "light"] })); expect(bar.style.height).toBe(css);
   });
-  it("nothing of what comes later is named or drawn: no gold, shop, bounty or other ships", async () => {
+  it("a match without the garage names nothing of it: no gold, shop, bounty or other ships", async () => {
     for (const n of [2, 3, 4]) { await begin(n); step(view({ sc: new Array(n).fill(0) }), [{ k: "kill", v: 0, by: 7, tm: 1, w: "light" }]); }
     step(view({ ships: [] }, { st: "dead", back: 5, by: [7, "light"] }));
     expect(words(dom.hud)).not.toMatch(/gold|shop|buy|bount|upgrade|garage/i);
-    for (const f of ["nebula.ts", "nebulaHud.ts"]) expect(readFileSync(`src/games/${f}`, "utf8").replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")).not.toMatch(/gold|\bshop|bount/i);
+    expect(dom.hud.all("neb-meter")).toHaveLength(0); expect(dom.hud.all("neb-rack")[0].style.display).toBe("none");
+  });
+  it("with the garage: gold, hull and shield, the parts you carry; the panel keeps its size and is left alone while nothing changes", async () => {
+    const has = (o: any = {}) => ({ gold: 150, sh: 0, shMax: 0, parts: [0, 0, 0], ...o });
+    await begin(); step(view()); const { __nebula } = dom.window as any, bar = dom.hud.all("cmdbar")[0], css = bar.style.height;
+    step(view({}, has())); expect(words(dom.hud)).toMatch(/150/); expect(dom.hud.all("neb-meter")).toHaveLength(2); expect(words(dom.hud.all("shield")[0])).toMatch(/none/);
+    expect(dom.hud.all("neb-part").map((e) => e.title)).toEqual(["Engine: none yet", "Shield: none yet", "Repair bot: none yet"]);
+    step(view({}, has({ gold: 40, hp: 90, sh: 31, shMax: 45, gun: "needle", parts: [2, 1, 0] }))); expect(words(dom.hud.all("shield")[0])).toMatch(/31 \/ 45/); expect(words(dom.hud.all("neb-meter")[0])).toMatch(/90 \/ 150/);
+    expect(dom.hud.all("neb-part").map((e) => e.title)).toEqual(["Engine: step 2 of 3", "Shield: step 1 of 3", "Repair bot: none yet"]);
+    await settle(); step(view({}, has({ gold: 40, hp: 90, sh: 31, shMax: 45, gun: "needle", parts: [2, 1, 0] }))); const before = __nebula.writes;
+    step(view({}, has({ gold: 40, hp: 90, sh: 31, shMax: 45, gun: "needle", parts: [2, 1, 0] }))); expect(__nebula.writes).toBe(before); expect(bar.style.height).toBe(css);
   });
   it("a ship that leaves the view is gone, one that comes back is not slid across the map", async () => {
     await begin(); step(view({ ships: [row(0, 3000, 1000), row(7, 3200, 1000)] })); step(view({ ships: [row(0, 3000, 1000), row(7, 3200, 1000)] })); expect(S.drawn[S.drawn.length - 1].ships[7].on).toBe(true);

@@ -2,6 +2,7 @@
 // one key light. The textures are top views of high models (tools/nebula/kit.py), so the normals are stored in the
 // model's own space and the light stays at the upper left of the screen at every heading. Team paint is a mask, not a
 // texture set: one ship model serves four teams.
+import { artUrl } from "../artVersion";
 import { Color, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector4, type Texture } from "three";
 
 /** Team colours and emblems (guide "Team colors"): paint, lamps, shots and minimap all read these. */
@@ -21,7 +22,7 @@ export interface SheetMaps { a: Texture; n: Texture; d: Texture; e: Texture; m?:
 export async function loadSheet(name: string, painted: boolean): Promise<SheetMaps> {
   const loader = new TextureLoader();
   const one = async (k: string) => {
-    const t = await loader.loadAsync(`/art-textures/nebula/${name}_${k}.webp`);
+    const t = await loader.loadAsync(artUrl(`/art-textures/nebula/${name}_${k}.webp`));
     t.flipY = false; t.anisotropy = 4;
     if (k === "a") t.colorSpace = SRGBColorSpace;
     return t;
@@ -42,6 +43,9 @@ export interface NebulaUniforms {
   uFlash: { value: number }; // hit flash, 0..1
   uShield: { value: number };// skin-tight shimmer (launch protection), 0..1
   uTime: { value: number };
+  uPane: { value: Color };   // what shines through a lit pane: warm windows, the ice-blue heads of a ship's shield studs
+  uPatch: { value: Vector4 };// the shield where a shot just landed: x, z on the ship, strength 0..1, unused
+  uHurt: { value: number };  // a painted hull's scorched plates and dark seam, 0..1
   uClip: { value: number };  // model x below this isn't drawn (an arm still inside its cowl)
 }
 export type NebulaMaterial = MeshStandardMaterial & { u: NebulaUniforms };
@@ -54,7 +58,7 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
   const mat = new MeshStandardMaterial({ map: maps.a, roughness: 1, metalness: 1 }) as NebulaMaterial;
   mat.envMapIntensity = 1;
   const u: NebulaUniforms = { uTeam: { value: new Color(NEUTRAL) }, uSel: { value: new Vector4(1, 0, 0, 0) }, uLamp: { value: 0 },
-    uPower: { value: 0 }, uBurn: { value: 0 }, uScar: { value: 1 }, uGone: { value: 0 }, uPiece: { value: -1 }, uFlash: { value: 0 }, uShield: { value: 0 }, uTime: { value: 0 }, uClip: { value: -1e4 } };
+    uPower: { value: 0 }, uBurn: { value: 0 }, uScar: { value: 1 }, uGone: { value: 0 }, uPiece: { value: -1 }, uFlash: { value: 0 }, uShield: { value: 0 }, uTime: { value: 0 }, uPane: { value: new Color(1, 0.82, 0.55) }, uPatch: { value: new Vector4() }, uHurt: { value: 0 }, uClip: { value: -1e4 } };
   mat.u = u;
   mat.customProgramCacheKey = () => `nebula${painted ? "P" : ""}`;
   mat.onBeforeCompile = (sh) => {
@@ -67,7 +71,7 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
         uniform mat3 normalMatrix;
         uniform sampler2D tN, tD, tE; ${painted ? "uniform sampler2D tM;" : ""}
         uniform vec3 uTeam; uniform vec4 uSel;
-        uniform float uPiece; float nGlow, nSoot = 0.0, nTorn = 0.0; uniform float uLamp, uPower, uBurn, uScar, uGone, uFlash, uShield, uTime, uClip;
+        uniform vec3 uPane; uniform vec4 uPatch; uniform float uHurt, uPiece; float nGlow, nSoot = 0.0, nTorn = 0.0; uniform float uLamp, uPower, uBurn, uScar, uGone, uFlash, uShield, uTime, uClip;
         vec3 nN; vec4 nD, nE; float nPaint, nChar, nHot, nCoal = 0.0;
         float nHash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
         float nEmb1(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
@@ -93,7 +97,7 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
           float r = length(vObj.xz) + 34.0 * (nEmber(vObj.xz * 0.028 + 5.0) - 0.5), w = (r - uBurn * 200.0) / 24.0;
           nHot = exp(-w * w) * (0.45 + 0.55 * nEmber(vObj.xz * 0.07)) * smoothstep(0.0, 0.15, uBurn) * (1.0 - smoothstep(0.45, 0.9, uBurn));
         }
-        nChar *= uScar;
+        nChar *= uScar; ${painted ? "nChar = max(nChar, nE.b * uHurt);" : ""}
         if (uBurn > 0.0) {                                                                  // embers that go on glowing in and round the hollow
           float r = length(vObj.xz), k = nEmber(vObj.xz * 0.34), g2 = nEmber(vObj.xz * 0.034 + 7.0);
           nCoal = nChar * smoothstep(0.70, 0.94, k) * smoothstep(0.42, 0.72, g2 + 0.42 * smoothstep(80.0, 20.0, r)) * smoothstep(150.0, 60.0, r) * (0.75 + 0.25 * sin(uTime * 1.7 + g2 * 40.0));
@@ -111,13 +115,18 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
       .replace("#include <emissivemap_fragment>", `
         totalEmissiveRadiance += (uTeam * nE.r + (uTeam * 0.35 + 0.06) * pow(nE.r, 5.0)) * uLamp * (1.0 - nChar);
         totalEmissiveRadiance += uTeam * nGlow * uLamp * (1.0 - nChar);
-        totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * nE.g * uPower * 0.9 * (1.0 - nChar);
+        totalEmissiveRadiance += uPane * nE.g * uPower * 0.9 * (1.0 - nChar);
         totalEmissiveRadiance += vec3(1.0, 0.20, 0.03) * nHot * 0.13;
         totalEmissiveRadiance += mix(vec3(0.85, 0.05, 0.01), vec3(0.95, 0.15, 0.02), nCoal) * nCoal * 1.5;
         totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * uFlash * (0.35 + 0.4 * nD.r);
         if (uGone > 0.0 || uPiece >= 0.0) { // what still glows on a loose piece: its torn sides and a few deep patches, dying down
           float heat = nTorn * 0.34 + smoothstep(0.5, 0.95, nEmber(vObj.xz * 0.11 + 2.0)) * 0.10 * smoothstep(0.0, 0.2, uGone);
           totalEmissiveRadiance += vec3(0.80, 0.10, 0.015) * heat * (1.0 - smoothstep(0.15, 0.6, uGone));
+        }
+        if (uPatch.z > 0.0) { // a shot stopped by the shield: a patch of light tight on the skin, brightest on its edges, spreading as it fades
+          float r = distance(vObj.xz, uPatch.xy), on = exp(-pow(r / (6.0 + 6.0 * (1.0 - uPatch.z)), 2.0)) * uPatch.z;
+          float slope = 1.0 - nObj.y, run = 0.5 + 0.5 * sin(r * 1.6 - (1.0 - uPatch.z) * 9.0);
+          totalEmissiveRadiance += vec3(0.50, 0.80, 1.0) * on * (0.55 + 1.4 * slope + 0.45 * run);
         }
         if (uShield > 0.0) {
           // skin-tight: brightest where the hull turns away, with slow bands of light sliding over it

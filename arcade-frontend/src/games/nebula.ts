@@ -24,8 +24,8 @@ export default function nebula(c: GameCtx): GameClient {
   const time = new Clock(), own = new Own(time), shots = new Shots(), gun = new Trigger(), sender = new Sender();
   const others = Array.from({ length: SHIPS }, () => new Other());
   const flights: Flight[] = Array.from({ length: SHIPS }, () => ({ thrust: 0, top: 0, friction: 0 }));
-  const ships: ShipDraw[] = Array.from({ length: SHIPS }, () => ({ on: false, x: 0, y: 0, a: 0, px: 0, py: 0, hurt: false, shield: false, flash: 0 }));
-  const level = new Array(SHIPS).fill(4), flags = new Array(SHIPS).fill(0), deg: (number | null)[] = new Array(SHIPS).fill(null);
+  const ships: ShipDraw[] = Array.from({ length: SHIPS }, () => ({ on: false, x: 0, y: 0, a: 0, px: 0, py: 0, hurt: 0, shield: false, flash: 0 }));
+  const level = new Array(SHIPS).fill(6), flags = new Array(SHIPS).fill(0), deg: (number | null)[] = new Array(SHIPS).fill(null);
   const flashAt = new Array(SHIPS).fill(-1e9), aimed = new Array(SHIPS).fill(0), aimedAt = new Array(SHIPS).fill(-1e9), fresh = new Array(SHIPS).fill(true);
   const sparks: Spark[] = Array.from({ length: 48 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0, size: 19, seed: 0 }));
   const flashes: Flash[] = Array.from({ length: 24 }, () => ({ on: false, ship: 0, gun: -1, side: 0, a: 0, t: 0 }));
@@ -235,7 +235,7 @@ export default function nebula(c: GameCtx): GameClient {
           const to = frame.now - aimedAt[i] < 1.2 ? aimed[i] : flags[i] & 2 ? Math.atan2(diff(p.y, stat.station.y), diff(p.x, stat.station.x)) : Math.hypot(p.vx, p.vy) > 25 ? Math.atan2(p.vy, p.vx) : q.a;
           q.a = fresh[i] ? to : turn(q.a, to, 9 * dt); fresh[i] = false;
         }
-        q.hurt = level[i] <= 2; q.shield = (flags[i] & 1) > 0; q.flash = frame.now - flashAt[i] < 0.05 ? 0.35 : 0;
+        q.hurt = level[i] <= 2 ? 2 : level[i] <= 4 ? 1 : 0; q.shield = (flags[i] & 1) > 0; q.flash = frame.now - flashAt[i] < 0.05 ? 0.35 : 0;
       }
       // your gun
       const wpn = me ? stat.weapons[me.gun] : null;

@@ -47,7 +47,7 @@ ASPECT_LATCH = 5.0  # s between two changes of a view's shape
 VIEW_MARGIN = 128.0
 INPUT_STALE = 1.5  # s without a message: thrust and fire stop
 PRESS_BUFFER = 0.25  # (build) s a click made while the gun reloads still counts
-HP_LEVELS = 4
+HP_LEVELS = 6  # how a hull looks from outside: scorched up to 4 (two thirds), torn open up to 2 (one third)
 
 # ------------------------------------------------------------------------------------------------ ships
 FRICTION = 0.08  # of the speed, per second, while not thrusting
