@@ -38,6 +38,7 @@ const lastPlayed = new Map<string, number>();
 export const MIN_GAP = 0.06;
 export const MAX_VOICES = 8;
 const groups = new Map<string, AudioBufferSourceNode>(); // the last sound of each `group`
+const volumes = new WeakMap<AudioBufferSourceNode, GainNode>(); // of those, to let one die away
 const live: AudioBufferSourceNode[] = []; // one-shots sounding (or scheduled) now, oldest first
 /** Loops sounding now (Fang's ambience, torches, burn, fire): together they take one voice slot (A2 "loops count once"). */
 let loopsOn = 0;
@@ -112,7 +113,7 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
       old!.onended = null;
       try { old!.stop(); } catch { /* already ended */ }
     }
-    groups.set(opts.group, src);
+    groups.set(opts.group, src); volumes.set(src, g);
   }
   while (live.length && live.length + (loopsOn > 0 ? 1 : 0) >= MAX_VOICES) { // full: the oldest makes room
     const old = live.shift()!;
@@ -128,6 +129,15 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
 /** A seamless loop (the whole buffer, its seam cross-faded by the artist) at volume 0 until `set`: made once, then
  *  only its gain and pan move (no allocation a frame). Every loop goes through the master gain, so mute silences it.
  *  All loops that are audible together take one voice slot of MAX_VOICES. null until the clip is decoded. */
+/** Lets a group's sound die away at once (0.08 s, so it doesn't click), when what it belongs to is over early. */
+export function stopGroup(group: string) {
+  const src = groups.get(group);
+  if (!ctx || !src || !live.includes(src)) return;
+  groups.delete(group);
+  volumes.get(src)!.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+  try { src.stop(ctx.currentTime + 0.08); } catch { /* already ended */ }
+}
+
 export interface LoopVoice { set(vol: number, pan?: number): void; stop(): void; readonly vol: number }
 export function loopVoice(name: string): LoopVoice | null {
   const buf = buffers.get(name);

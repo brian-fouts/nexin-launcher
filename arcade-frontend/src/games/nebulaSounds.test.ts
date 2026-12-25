@@ -30,7 +30,8 @@ describe("Nexin Nebula sounds", () => {
     const vols = Object.values(NEBULA_SOUNDS).map((s) => s.vol);
     expect(NEBULA_SOUNDS.orbDown.vol).toBe(Math.max(...vols));
     expect(NEBULA_SOUNDS.needle.vol).toBe(Math.min(...vols)); expect(NEBULA_SOUNDS.shot.vol).toBeLessThan(NEBULA_SOUNDS.hit.vol);
-    for (const l of Object.values(NEBULA_LOOPS)) expect(l.vol).toBeLessThan(0.2); // what runs on stays far below
+    for (const k of ["weld", "engine"] as const) expect(NEBULA_LOOPS[k].vol).toBeLessThan(0.2); // what runs on stays far below
+    for (const k of ["laser", "focus"] as const) expect(NEBULA_LOOPS[k].vol).toBeLessThan(NEBULA_SOUNDS.armGun.vol); // a beam is a gun, but it never stops for breath
     for (const s of Object.values(NEBULA_SOUNDS)) expect(s.gap).toBeGreaterThanOrEqual(MIN_GAP);
     expect(NEBULA_SOUNDS.shot.gap).toBeLessThan(1 / 8);
   });

@@ -172,6 +172,13 @@ describe("loops and pan (CTO SW8, Of Fire and Fang step 11 task 3)", () => {
 });
 
 describe("audio.ts groups (Skimmer weapon picks)", () => {
+  it("stopGroup lets the group's sound die away, and nothing else; without one it does nothing", async () => {
+    const a = await ready(), faded: number[][] = [];
+    a.play("skimmer_missile", { group: "swell", vol: 0.4 }); const gain = fake.gains[fake.gains.length - 1]; gain.gain.setTargetAtTime = (...x: number[]) => { faded.push(x); }; a.play("harpy_shriek");
+    a.stopGroup("another"); expect(sources.map((s) => s.stopped)).toEqual([0, 0]);
+    a.stopGroup("swell"); a.stopGroup("swell"); expect(sources.map((s) => s.stopped)).toEqual([1, 0]); expect(faded).toEqual([[0, fake.currentTime, 0.02]]);
+    sources[0].onended(); fake.currentTime += 1; a.play("skimmer_missile", { group: "swell" }); sources[2].onended(); a.stopGroup("swell"); expect(sources[2].stopped).toBe(0); // over by itself
+  });
   it("a new sound of a group stops the one still playing, and nothing else", async () => {
     const a = await ready();
     a.play("skimmer_armor_critical");

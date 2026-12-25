@@ -174,6 +174,23 @@ export interface Shot {
   born: number; done: number; // done: the moment it met something on your screen (0 = still flying)
   px: number; py: number; // where it was drawn last
   seen: boolean;
+  accel: number; top: number; // a missile speeds up to `top`; 0 = always the same speed
+  r: number; // its own hit radius, where it differs from the gun's (charged plasma); 0 = the gun's
+  shell: boolean; // it bursts where its flight ends, not only on what it meets
+  past: number; // the ships it has gone through, a bit each
+}
+/** How a gun's shots fly (stat.weapons): missiles have `accel` and `top`, shells burst where they end. */
+export interface Ballistics { speed: number; range: number; kind?: string; accel?: number; top?: number }
+/** How far a shot gets in `dt` s from speed `v`, and how long `d` px take it. Before its start (dt < 0) it is drawn at `v`. */
+export function flown(v: number, accel: number, top: number, dt: number): number {
+  if (!accel || dt <= 0 || v >= top) return v * dt;
+  const up = Math.min(dt, (top - v) / accel);
+  return v * up + (accel * up * up) / 2 + top * (dt - up);
+}
+export function flight(v: number, accel: number, top: number, d: number): number {
+  if (!accel || d <= 0 || v >= top) return d / v;
+  const up = (top - v) / accel, far = v * up + (accel * up * up) / 2;
+  return d <= far ? (Math.sqrt(v * v + 2 * accel * d) - v) / accel : up + (d - far) / top;
 }
 /** What a shot can meet this frame. `hits` returns how far along (0..1) or null; positions are the shot's, on the map. */
 export type Meets = (s: Shot, x: number, y: number, dx: number, dy: number) => number | null;
@@ -192,7 +209,7 @@ export class Shots {
 
   private take(): Shot {
     const s = this.pool.pop() ?? ({} as Shot);
-    s.on = true; s.id = -1; s.mine = false; s.seq = -1; s.ox = s.oy = 0; s.ot = -1e9; s.done = 0; s.seen = true;
+    s.on = true; s.id = -1; s.mine = false; s.seq = -1; s.ox = s.oy = 0; s.ot = -1e9; s.done = 0; s.seen = true; s.accel = s.top = s.r = s.past = 0; s.shell = false;
     this.list.push(s);
     return s;
   }
@@ -204,14 +221,16 @@ export class Shots {
   private slide(s: Shot, x: number, y: number, at: number) { s.ox = x; s.oy = y; s.ot = at; }
   /** Its place at server time `t`, into px / py. */
   private put(s: Shot, t: number) {
-    const d = s.speed * (t - s.t0), k = Math.max(0, Math.min(1, 1 - (t - s.ot) / SHOT_FADE));
+    const d = flown(s.speed, s.accel, s.top, t - s.t0), k = Math.max(0, Math.min(1, 1 - (t - s.ot) / SHOT_FADE));
     s.px = norm(s.x + s.ux * d + s.ox * k); s.py = norm(s.y + s.uy * d + s.oy * k);
   }
 
-  /** You fired: it leaves the drawn muzzle at once (P9). (x, y): your ship's middle, where the server starts it. */
-  fire(seq: number, w: string, team: number, x: number, y: number, mx: number, my: number, a: number, speed: number, range: number, t: number): Shot {
-    const s = this.take();
-    s.seq = seq; s.w = w; s.team = team; s.mine = true; s.born = t; s.until = t + this.lag + range / speed;
+  private gun(s: Shot, g: Ballistics | undefined) { s.accel = g?.accel ?? 0; s.top = g?.top ?? 0; s.shell = g?.kind === "shell"; }
+  /** You fired: it leaves the drawn muzzle at once (P9). (x, y): your ship's middle, where the server starts it. `range`: how
+   *  far this shot goes (a shell: as far as you aim). */
+  fire(seq: number, w: string, team: number, x: number, y: number, mx: number, my: number, a: number, speed: number, range: number, t: number, g?: Ballistics): Shot {
+    const s = this.take(); this.gun(s, g);
+    s.seq = seq; s.w = w; s.team = team; s.mine = true; s.born = t; s.until = t + this.lag + flight(speed, s.accel, s.top, range);
     this.line(s, x, y, a, speed, t + this.lag);
     this.slide(s, diff(x, mx) + s.ux * speed * this.lag, diff(y, my) + s.uy * speed * this.lag, t);
     s.px = mx; s.py = my;
@@ -220,14 +239,15 @@ export class Shots {
 
   /** The newest view's shots. `muzzle(row, out)`: a shot seen for the first time: the drawn muzzle it left (out.x, out.y)
    *  and how far it has flown since (out.d), or false. `s`: the moment being drawn. */
-  view(rows: readonly any[], t: number, s: number, range: (w: string) => number, muzzle: (r: any, out: { x: number; y: number; d: number }) => boolean) {
+  view(rows: readonly any[], t: number, s: number, gun: (w: string) => Ballistics | undefined, muzzle: (r: any, out: { x: number; y: number; d: number }) => boolean) {
     for (const o of this.list) o.seen = o.id < 0;
     for (const r of rows) {
       const id = r[0], x = r[3], y = r[4], a = r[5], speed = r[6], mine = r.length > 8;
       let o: Shot | undefined;
       for (const q of this.list) if (q.id === id) { o = q; break; }
-      if (!o && mine) o = this.adopt(r[8], x, y, a, t);
+      if (!o && mine) o = this.adopt(r[8], r[1], x, y, a, t);
       if (o) {
+        if (r[7]) o.r = r[7];
         this.put(o, s);
         const wx = o.px, wy = o.py;
         o.id = id; o.seen = true;
@@ -238,11 +258,12 @@ export class Shots {
         if (o.done && t > o.done + 0.1) o.done = 0;
         continue;
       }
-      o = this.take(); o.id = id; o.w = r[1]; o.team = r[2]; o.mine = mine; o.born = s;
+      o = this.take(); o.id = id; o.w = r[1]; o.team = r[2]; o.mine = mine; o.born = s; o.r = r[7] || 0;
+      const g = gun(o.w); this.gun(o, g);
       this.line(o, x, y, a, speed, t);
       const m = SCRATCH; m.d = speed * TICK;
       const from = muzzle(r, m);
-      o.until = t + Math.max(0, range(o.w) - m.d) / speed;
+      o.until = t + flight(speed, o.accel, o.top, Math.max(0, (g?.range ?? 420) - m.d));
       if (from) { this.put(o, s); this.slide(o, diff(o.px, m.x), diff(o.py, m.y), s); }
       // what it may have met between the view and the moment drawn is checked from where the server saw it
       o.px = x; o.py = y; o.ot = from ? o.ot : -1e9;
@@ -253,32 +274,45 @@ export class Shots {
     }
   }
   /** Which of your predicted shots is this one? The same input's first, then the nearest on the line. */
-  private adopt(seq: number, x: number, y: number, a: number, t: number): Shot | undefined {
+  private adopt(seq: number, w: string, x: number, y: number, a: number, t: number): Shot | undefined {
     let best: Shot | undefined, bd = 1e9;
     for (const q of this.list) {
-      if (q.id >= 0 || !q.mine) continue;
-      const d = q.speed * (t - q.t0), gap = Math.hypot(diff(x, q.x + q.ux * d), diff(y, q.y + q.uy * d));
+      if (q.id >= 0 || !q.mine || q.w !== w) continue;
+      const d = flown(q.speed, q.accel, q.top, t - q.t0), gap = Math.hypot(diff(x, q.x + q.ux * d), diff(y, q.y + q.uy * d));
       const off = Math.abs(Math.atan2(Math.sin(a - q.a), Math.cos(a - q.a)));
-      if (gap > 110 || off > 0.5) continue;
+      if (gap > Math.max(110, q.speed * 0.12) || off > 0.5) continue;
       const v = gap + (q.seq === seq ? 0 : 60);
       if (v < bd) { bd = v; best = q; }
     }
     if (best) {
-      const late = t - best.t0 - (diff(best.x, x) * best.ux + diff(best.y, y) * best.uy) / best.speed;
+      const late = t - best.t0 - flight(best.speed, best.accel, best.top, diff(best.x, x) * best.ux + diff(best.y, y) * best.uy);
       this.lag = Math.max(0, Math.min(3 * TICK, this.lag + 0.15 * late));
     }
     return best;
   }
 
-  /** Moves every shot to moment `s`. `met(shot, x, y)`: it reached something on your screen, there. */
-  step(s: number, meets: Meets, met: (o: Shot, x: number, y: number) => void) {
+  /** The server says a shot of this kind burst here: one of yours that it never got to show is over too. */
+  burst(w: string, team: number, x: number, y: number, s: number) {
+    let best: Shot | null = null, bd = 150;
+    for (const o of this.list) { if (o.done || o.id >= 0 || !o.mine || o.w !== w || o.team !== team) continue; const d = Math.hypot(diff(x, o.px), diff(y, o.py)); if (d < bd) { bd = d; best = o; } }
+    if (best) best.done = s;
+  }
+  /** Moves every shot to moment `s`. `met(shot, x, y)`: it reached something on your screen, there; true = it flies on
+   *  through it. `spent(shot)`: a shell got to the end of its flight and bursts. */
+  step(s: number, meets: Meets, met: (o: Shot, x: number, y: number) => unknown, spent?: (o: Shot) => void) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const o = this.list[i], x = o.px, y = o.py;
-      this.put(o, s);
-      if (o.done) { if (s - o.done > ORPHAN) this.drop(i); continue; }
-      const dx = diff(x, o.px), dy = diff(y, o.py), k = meets(o, x, y, dx, dy);
-      if (k !== null) { o.done = s; o.px = norm(x + dx * k); o.py = norm(y + dy * k); met(o, o.px, o.py); continue; }
-      if (s >= o.until) { if (o.id < 0) this.drop(i); else o.done = s; }
+      if (o.done) { this.put(o, s); if (s - o.done > ORPHAN) this.drop(i); continue; }
+      const over = s >= o.until; this.put(o, o.shell && over ? o.until : s); // a shell stops where it bursts
+      const dx = diff(x, o.px), dy = diff(y, o.py);
+      for (let n = 0; n < 12; n++) {
+        const k = meets(o, x, y, dx, dy); if (k === null) break;
+        const hx = norm(x + dx * k), hy = norm(y + dy * k);
+        if (met(o, hx, hy) === true) continue; // `past` says what it went through, so the next is another
+        o.done = s; o.px = hx; o.py = hy; break;
+      }
+      if (o.done || !over) continue;
+      if (o.shell) { o.done = s; spent?.(o); } else if (o.id < 0) this.drop(i); else o.done = s;
     }
   }
 }
@@ -297,19 +331,50 @@ export function meetsArm(rx: number, ry: number, dx: number, dy: number, a: numb
   return null;
 }
 
+/** A beam on screen: from the muzzle of ship `i` (-1: its ship is off the view) to where it ends. `hit`: the ship it burns, or
+ *  -1; `stopped`: something stands in its way, so it ends in light there, else it thins out at its range. */
+export interface Beam { on: boolean; i: number; x: number; y: number; x2: number; y2: number; w: string; team: number; stopped: boolean; hit: number }
+
+/** How long a click still counts while the gun isn't ready (nebula_data.PRESS_BUFFER). */
+const PRESS = 0.25;
 /** When your gun goes off, as the server will: at once when it is ready, then at its rate while you hold the button. */
 export class Trigger {
   private next = 0;
   private click = -1e9;
+  private from = -1; // since when it charges; -1: it doesn't
   press(s: number) { this.click = s; }
   /** The server's word on the reload, used when no shot of yours is under way. */
   sync(ready: number) { this.next = ready; }
+  /** Another gun: a charge is lost, the reload goes on. */
+  swap() { this.from = -1; }
+  private get idle() { this.click = -1e9; this.from = -1; return false; }
+  /** A click nothing has answered yet: taken, it does nothing else (a warhead under way goes off by it). */
+  clicked(s: number): boolean { if (s - this.click > PRESS) return false; this.click = -1e9; return true; }
   /** True when a shot leaves at moment `s`. */
   fires(s: number, held: boolean, can: boolean, reload: number): boolean {
-    if (!can) { this.click = -1e9; return false; }
-    if (s < this.next || !(held || s - this.click <= 0.25)) return false;
+    if (!can) return this.idle;
+    if (s < this.next || !(held || s - this.click <= PRESS)) return false;
     this.click = -1e9;
     this.next = Math.max(this.next, s - TICK) + reload;
     return true;
+  }
+  /** A gun that charges for `full` s while you hold and fires when you let go: how full it is (0..1) when a shot leaves, else
+   *  null. `whole`: only a full charge fires, less is lost. `reload`: from the shot until it can charge again. */
+  release(s: number, held: boolean, can: boolean, full: number, whole: boolean, reload: number): number | null {
+    if (!can) { this.idle; return null; }
+    if (s < this.next) return null;
+    if (held) { if (this.from < 0) this.from = Math.max(this.next, this.click <= s && s - this.click <= PRESS ? this.click : s); this.click = -1e9; return null; }
+    const share = this.charge(s, full), go = (this.from >= 0 || s - this.click <= PRESS) && (!whole || share >= 1);
+    this.from = -1;
+    if (!go) return null;
+    this.click = -1e9; this.next = Math.max(this.next, s - TICK) + reload;
+    return share;
+  }
+  /** How far it is charged, 0..1. */
+  charge(s: number, full: number): number { return this.from < 0 ? 0 : Math.max(0, Math.min(1, (s - this.from) / full + 1e-9)); }
+  /** A beam burns while you hold the button; a mere click is one tick of it, shown long enough to see. */
+  burns(s: number, held: boolean, can: boolean): boolean {
+    if (!can) return this.idle;
+    return s >= this.next && (held || s - this.click <= 2 * TICK);
   }
 }
