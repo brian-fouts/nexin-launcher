@@ -79,6 +79,10 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > "the game is split into teams. having a space station gives the team gold for every second. its held by the team.
   > you take it by killing the arm things, and then killing the orb. once the orb is killed, it can be captured. you
   > capture it by having your team sit on it for some amount of time (lets say 15 seconds)"
+- 2026-12-25, more on Q1/10 (stations as cover):
+  > "if you are sitting on your space station, then most weapons will not hit you - it will hit your space station.
+  > your own weapons do not hit your own space station - so it is effectively a shield as long as you can hold it. it
+  > does regenerate over time, but not while it's being attacked"
 
 ## Rules: stations
 
@@ -86,8 +90,16 @@ From the owner's Q1 answer:
 - A station belongs to a team and pays that team gold every second it is held.
 - Taking one has three stages: destroy the arms, then the orb (it can't be hurt while an arm stands), then your team
   sits on the station for 15 seconds.
+- Sitting on your own station shields you: most enemy weapons hit the station instead of you. Your own team's shots
+  pass through it, so you can fire out.
+- A station regenerates over time, but not while it is being attacked.
 
 Filled in by us, until the owner says otherwise:
+- *default* "Most weapons": one or two weapons are the exception and reach a ship sitting on its station. Which ones is
+  settled with the weapons (Q7).
+- *default* The cover ends when the orb dies, so nobody is shielded during the 15 second capture.
+- *default* Regeneration starts a few seconds after the last hit. Damaged arms and the orb heal; a destroyed arm
+  comes back only after a longer quiet spell.
 - *default* Each player on the team gets the station's gold in full, so nobody competes with teammates for it.
 - *default* An enemy on the station pauses the 15 seconds; leaving it lets the progress drain, not reset.
 - *default* More teammates on it don't make it faster.
