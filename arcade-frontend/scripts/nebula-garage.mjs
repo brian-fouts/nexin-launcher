@@ -13,7 +13,7 @@ const onEvent = (m) => { if (m.method === "Page.javascriptDialogOpening") void s
 const { P, open, send, home, SEE, until, button, fill, field, signIn, inGame, board, status, ledger } = await stack({ out, teams: "2", tag: "garage", opt, errors, onEvent, rehearse: args.includes("--pay-twice") ? { NEBULA_PAY_TWICE: "1" } : {} }); say = send;
 // what the page shows: gold, hull, each part's step, whether you are out, the shop, the hint
 const HUD = `(() => { const t = (s) => document.querySelector(s)?.textContent ?? ""; return { gold: Number(t(".hud-res-gold b")), hull: Number(t(".neb-meter.hull > span").split("/")[0]), parts: [...document.querySelectorAll(".neb-part")].map((e) => Number((e.title.match(/\\d/) ?? [0])[0])), back: /Back in \\d/.test(t(".sk-pen")), pen: t(".sk-pen"), shop: !document.querySelector(".shop")?.hidden, hint: getComputedStyle(document.querySelector(".neb-shop-hint")).display !== "none" }; })()`;
-const cell = (i) => `(() => { const r = document.querySelectorAll(".shop-cell")[${i}].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`;
+const cell = (name) => `(() => { const r = [...document.querySelectorAll(".shop-cell")].find((e) => e.getAttribute("aria-label")?.startsWith(${JSON.stringify(name)})).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`;
 let bad = null;
 try {
   const ann = await open("ann", home + "/games/nexin-nebula"); await signIn(ann, "Ann"); await until(ann, button("Create game"), "create"); await until(ann, `!!(${field("Teams")})`, "the form");
@@ -23,7 +23,7 @@ try {
   check("the shop stays shut by itself, its hint shows in the dock", !start.shop && start.hint, `${start.gold} gold`);
   await until(ann, `(${HUD}).gold >= 200`, "200 gold", 40); const secs = (Date.now() - t0) / 1000, rich = await ann.ev(HUD);
   check("gold comes in: the first part within a minute", rich.gold >= 200 && secs < 60, `${start.gold} -> ${rich.gold} in ${secs.toFixed(0)} s`);
-  await ann.key("b", true); await ann.key("b", false); await sleep(300); check("B opens the shop", (await ann.ev(HUD)).shop); const [x, y] = await ann.ev(cell(1)); await ann.aim(x, y); await sleep(200); await ann.shot("garage-shop.png");
+  await ann.key("b", true); await ann.key("b", false); await sleep(300); check("B opens the shop", (await ann.ev(HUD)).shop); const [x, y] = await ann.ev(cell("Engine")); await ann.aim(x, y); await sleep(200); await ann.shot("garage-shop.png");
   await ann.fire(true, x, y); await ann.fire(false, x, y); await sleep(500); const got = await ann.ev(HUD);
   check("a click buys engine step 1 for 200 gold", got.parts[0] === 1 && Math.abs(got.gold - (rich.gold - 200)) < 12, `${rich.gold} -> ${got.gold}, parts ${got.parts}`); await ann.key("b", true); await ann.key("b", false); await sleep(200);
   const pose = `(() => { const m = window.__nebula.me; return [m.x, m.y]; })()`, moved = (a, b) => Math.round(Math.hypot(a[0] - b[0], a[1] - b[1])), was = await ann.ev(pose);
