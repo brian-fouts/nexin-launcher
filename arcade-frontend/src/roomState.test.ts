@@ -35,5 +35,8 @@ describe("game page phases (no in-game lobby, matchmaker-spec §13)", () => {
     expect(loadingNote(room, true)).toBe("You're ready. Waiting for B, C to finish loading.");
     expect(loadingNote({ players: [{ name: "A" }] }, true)).toBe("Everyone has loaded. Starting...");
     expect(loadingNote(null, false)).toBe("");
+    const two = { players: [{ id: "p1", name: "Ann", loading: true }, { id: "p2", name: "Bob", loading: true }] };
+    expect(loadingNote(two, true, "p1")).toBe("You're ready. Waiting for Bob to finish loading."); // never your own name
+    expect(loadingNote({ players: [two.players[0]] }, false, "p1")).toBe("");
   });
 });

@@ -3,13 +3,35 @@ often the station changes hands. Run by hand, never in CI:
 
     cd arcade-backend && python -m arcade.tools.nebula_life [--minutes 10] [--seeds 1 2] [--teams 2 3 4]
 
-The owner expects ships to live 30 s to 3 min, 90 s in the middle. It measures; it changes nothing."""
+The owner expects ships to live 30 s to 3 min, 90 s in the middle. Ships still flying at the end count too, as lives of at
+least that long (`survival`): without them the long lives go missing and the middle comes out too short. It measures; it
+changes nothing."""
 import argparse
 import random
-import statistics
 import time
 
 from arcade.games import nebula, nebula_data as D
+
+
+def survival(ended: list, running: list) -> list:
+    """[(seconds, share of the lives still going after them)], by Kaplan and Meier: a life still `running` counts among the
+    others for as long as it has lasted, and its end is left open."""
+    left, share, out = len(ended) + len(running), 1.0, [(0.0, 1.0)]
+    for x, over in sorted([(x, 0) for x in ended] + [(x, 1) for x in running]):  # of equal ones, the ended first
+        if not over:
+            share *= 1 - 1 / left
+            out.append((x, share))
+        left -= 1
+    return out
+
+
+def share_after(curve: list, seconds: float) -> float:
+    return [share for x, share in curve if x <= seconds][-1]
+
+
+def median(curve: list) -> float | None:
+    """None: more than half outlived everything that was seen."""
+    return next((x for x, share in curve if share <= 0.5 + 1e-9), None)
 
 
 def play(teams: int, minutes: float, seed: int, skill: str = "normal") -> dict:
@@ -33,7 +55,7 @@ def play(teams: int, minutes: float, seed: int, skill: str = "normal") -> dict:
     hands = sum(a[1] != b[1] for a, b in zip(takes, takes[1:]))
     return {"teams": teams, "seed": seed, "minutes": round(g.t / 60, 1), "score": g.score, "captures": len(takes),
             "orbs": broke, "changes": hands, "takes": takes, "held": [round(h / g.TICK / g.t, 2) for h in held],
-            "lives": lives, "jobs": {k: round(v / sum(jobs.values()), 2) for k, v in sorted(jobs.items())}}
+            "lives": lives, "running": [s.clock for s in g.ships if s.alive], "jobs": {k: round(v / sum(jobs.values()), 2) for k, v in sorted(jobs.items())}}
 
 
 def main():
@@ -46,17 +68,21 @@ def main():
     a = p.parse_args()
     t0 = time.time()
     for teams in a.teams:
-        every = []
+        every, running, kills = [], [], []
         for seed in a.seeds:
             r = play(teams, a.minutes, seed, a.skill)
             every += r["lives"]
-            print(f"{teams} teams, seed {seed}: {r['minutes']} min, kills {r['score']}, station taken {r['captures']}x "
+            running += r["running"]
+            kills.append(sum(r["score"]))
+            print(f"{teams} teams, seed {seed}: {r['minutes']} min, kills per team {r['score']}, total {sum(r['score'])}, station taken {r['captures']}x "
                   f"({r['changes']} changes of hands), orb broken {r['orbs']}x, held {r['held']}")
             if a.v:
                 print("   ", r["takes"], r["jobs"])
-        ok = sum(30 <= x <= 180 for x in every) / len(every)
-        print(f"{teams} teams: {len(every)} lives, median {statistics.median(every):.0f} s, {ok:.0%} between 30 s and 3 min, "
-              f"{sum(x < 30 for x in every) / len(every):.0%} shorter")
+        curve = survival(every, running)
+        mid, early, late = median(curve), 1 - share_after(curve, 29.99), share_after(curve, 180)
+        print(f"{teams} teams: {len(every)} lives ended, {len(running)} still running, median "
+              f"{f'{mid:.0f} s' if mid is not None else 'not reached'}, {1 - early - late:.0%} between 30 s and 3 min, "
+              f"{early:.0%} shorter, {late:.0%} longer, {sum(kills) / len(kills):.0f} kills a match in total")
     print(f"({time.time() - t0:.0f} s)")
 
 

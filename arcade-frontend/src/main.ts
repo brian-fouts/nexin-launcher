@@ -58,7 +58,7 @@ function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any
     const head = el("tr", {}, el("th", {}, "Player"), ...sum.cols.map(([, label]) => el("th", {}, label)));
     const best = Object.fromEntries(sum.cols.map(([k]) => [k, Math.max(...sum.teams.flatMap((x) => x.players.map((p) => Number(p[k]) || 0)))]));
     const rows = t.players.map((p) => el("tr", { class: rowClass(p) }, el("td", {}, ...nameCell(p)),
-      ...sum.cols.map(([k]) => el("td", { class: cellClass(k, p, best) }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
+      ...sum.cols.map(([k]) => el("td", { class: worded && k === "d" ? "" : cellClass(k, p, best) }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
     const h = teamHeading(t);
     wrap.append(el("h2", { class: h.cls }, h.text),
       el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
@@ -235,12 +235,12 @@ function playPage(gi: GameInfo) {
       el("p", { style: "color:#9aa0b8" }, STARTING_NOTE),
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
-    dress?.(overlay);
+    dress?.(overlay, true);
   }
 
   /** The game is built and drawing under this card, its clock frozen, until every player's page has loaded it. */
   function renderLoading(room: any) {
-    const text = client?.loadNote?.() || loadingNote(room, loadedSent);
+    const text = client?.loadNote?.() || loadingNote(room, loadedSent, worded ? me.id : "");
     if (loadingCard) {
       if (loadingCard.last !== text) loadingCard.note.textContent = loadingCard.last = text;
       return;
@@ -252,7 +252,7 @@ function playPage(gi: GameInfo) {
       el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, LOADING_TEXT), note,
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
-    dress?.(overlay);
+    dress?.(overlay, true);
   }
 
   function renderEnd(room: any) {
@@ -267,7 +267,7 @@ function playPage(gi: GameInfo) {
       row.append(b);
     }
     row.append(el("a", { class: "btn ghost", href: LAUNCHER, style: "text-decoration:none" }, "Back to the launcher"));
-    const watch = el("button", { class: "btn ghost" }, "Look at the board");
+    const watch = el("button", { class: "btn ghost" }, worded ? "Look at the map" : "Look at the board");
     watch.onclick = () => overlay.classList.add("hidden");
     row.append(watch);
     overlay.replaceChildren(el("div", { class: room.summary ? (room.summary.track_cols ? "card wide dense" : "card wide") : "card" },

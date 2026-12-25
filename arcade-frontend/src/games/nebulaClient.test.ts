@@ -55,7 +55,7 @@ describe("Nexin Nebula client", () => {
       await vi.advanceTimersByTimeAsync(1); await settle(); expect(S.loads).toBe(loads);
       if (loads < 6) expect(client.loadNote()).toMatch(/files aren't loading.*keeps trying/);
     }
-    expect(client.loadNote()).toBeNull(); expect(said).toHaveBeenCalledTimes(1); said.mockRestore();
+    expect(client.loadNote()).not.toBeNull(); step(view()); expect(client.loadNote()).toBeNull(); expect(said).toHaveBeenCalledTimes(1); said.mockRestore();
   });
   it("keys and clicks send nothing until you can see your ship", async () => {
     S.fail = 1; await begin();

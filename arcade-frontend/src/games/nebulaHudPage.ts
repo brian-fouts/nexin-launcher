@@ -9,11 +9,11 @@ type Arms = PlaqueLook["arms"];
 interface State { teams: number; me: number; hp: number; st: StationRow | null; arms: Arms; open: boolean; hurt?: boolean; burnt?: boolean; seen?: boolean; dead?: boolean; at: [number, number]; aim: number }
 const all = (a: Arms[number]): Arms => [a, a, a, a], row = (o: number, a: number[], b: number, c: [number, number, number] = [-1, 0, 0]): StationRow => ({ o, a, b, c });
 const STATES: Record<string, State> = {
-  start: { teams: 2, me: 0, hp: 200, st: null, arms: all("none"), open: true, seen: false, at: [1900, 3000], aim: 0 },
-  neutral: { teams: 2, me: 0, hp: 200, st: row(-1, [0, 0, 0, 0], 0), arms: all("none"), open: true, seen: true, at: [2620, 3080], aim: 0.2 },
+  start: { teams: 2, me: 0, hp: 150, st: null, arms: all("none"), open: true, seen: false, at: [1900, 3000], aim: 0 },
+  neutral: { teams: 2, me: 0, hp: 150, st: row(-1, [0, 0, 0, 0], 0), arms: all("none"), open: true, seen: true, at: [2620, 3080], aim: 0.2 },
   taking: { teams: 3, me: 7, hp: 118, st: row(-1, [0, 0, 0, 0], 0, [1, 9, 0]), arms: all("none"), open: true, seen: true, at: [3060, 2950], aim: 2 },
   contested: { teams: 4, me: 10, hp: 74, st: row(-1, [0, 0, 0, 0], 0, [3, 9, 1]), arms: all("gone"), open: true, burnt: true, seen: true, at: [3100, 3200], aim: 4 },
-  held: { teams: 2, me: 1, hp: 200, st: row(0, [10, 10, 10, 10], 10), arms: all("whole"), open: false, seen: true, at: [2900, 3050], aim: 5 },
+  held: { teams: 2, me: 1, hp: 150, st: row(0, [10, 10, 10, 10], 10), arms: all("whole"), open: false, seen: true, at: [2900, 3050], aim: 5 },
   fought: { teams: 2, me: 1, hp: 41, st: row(1, [10, 4, 0, 3], 10), arms: ["whole", "hurt", "gone", "hurt"], open: false, seen: true, at: [2600, 2900], aim: 0.4 },
   bare: { teams: 3, me: 2, hp: 96, st: row(2, [0, 0, 0, 0], 9), arms: all("gone"), open: true, seen: true, at: [2700, 3300], aim: 5.4 },
   cracked: { teams: 4, me: 2, hp: 12, st: row(3, [0, 0, 0, 0], 4), arms: all("gone"), open: true, hurt: true, seen: true, at: [3300, 2800], aim: 2.6 },
@@ -30,7 +30,7 @@ export async function nebulaHudPage(app: HTMLElement, name: string) {
   const map: MapView = { size: 6000, x: s.at[0], y: s.at[1], me: s.dead ? null : s.aim, docks, station: { x: 3000, y: 3000, team: s.st && s.st.b > 0 ? s.st.o : -1, arms: s.arms, burnt: !!s.burnt },
     ships: board.filter(([i]) => i !== s.me).map(([i]) => ({ x: 3000 + 900 * Math.cos(Number(i) * 2.4), y: 3000 + 500 * Math.sin(Number(i) * 1.7), team: Math.floor(Number(i) / per) })) };
   const stat = { nteams: s.teams, perTeam: per, killLimit: 100, minutes: 30, weapons: { light: { name: "Light guns" } }, station: { capture: 15 } };
-  const g = { t: 336, sc: [41, 37, 8, 100].slice(0, s.teams), bv: 1, board, st: s.st, me: { id: s.me, hp: s.hp, max: 200, st: s.dead ? "dead" : "flying", back: 3.4, by: [7, "light"] } };
+  const g = { t: 336, sc: [41, 37, 8, 100].slice(0, s.teams), bv: 1, board, st: s.st, me: { id: s.me, hp: s.hp, max: 150, st: s.dead ? "dead" : "flying", back: 3.4, by: [7, "light"] } };
   ui.view(g, stat, "", { team: map.station!.team, arms: s.arms, open: s.open, orbHurt: !!s.hurt, burnt: !!s.burnt, seen: s.seen !== false }, map);
   const kill = (v: number, by: number, w = "light", tm = -1) => ui.log.kill({ v, by, tm, w }, s.me, ui.nameOf, stat.weapons);
   kill(3, 8); ui.log.news(stationNews({ k: "take", o: 1 }), false); kill(9, s.me); kill(5, -1, "arm", 0); kill(s.me, 7); ui.log.news(stationNews({ k: "orb", o: 0, tm: 1 }), true);

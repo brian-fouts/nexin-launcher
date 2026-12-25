@@ -225,6 +225,17 @@ def test_aim_is_human_and_takes_a_moment():
     assert D.AIM_SPREAD * 0.8 < spread < D.AIM_SPREAD * 1.2
 
 
+def test_the_life_check_counts_ships_still_flying_by_hand():
+    """Five lives: ended after 10, 40 and 90 s, still running after 40 and 120 s. After 10 s 4 of 5 are left; at 40 s one
+    of the 4 ends (4/5 x 3/4 = 0.6) and one leaves unfinished; at 90 s one of the 2 left ends (0.6 x 1/2 = 0.3)."""
+    curve = nebula_life.survival([90, 10, 40], [120, 40])
+    assert curve == [(0.0, 1.0), (10, pytest.approx(0.8)), (40, pytest.approx(0.6)), (90, pytest.approx(0.3))]
+    assert nebula_life.median(curve) == 90  # the ended ones alone would say 40
+    assert nebula_life.share_after(curve, 39) == pytest.approx(0.8) and nebula_life.share_after(curve, 500) == pytest.approx(0.3)
+    assert nebula_life.median(nebula_life.survival([10], [50, 60])) is None
+    assert nebula_life.median(nebula_life.survival([1, 2, 3, 4], [])) == 2
+
+
 @pytest.mark.parametrize("teams", D.TEAM_COUNTS)
 def test_the_station_changes_hands_in_a_bot_match(teams):
     r = nebula_life.play(teams, 5, 7)
