@@ -39,8 +39,8 @@ export async function loadModels(): Promise<NebulaModels> {
 
 /** One cold key light fixed at the upper left of the screen, a violet-blue fill, a thin cool rim from the lower right. */
 export function lightScene(scene: Scene, renderer: WebGLRenderer) {
-  const key = new DirectionalLight("#f3f6ff", 3.1); key.position.set(-1, 1.55, -0.95);
-  scene.add(key, new AmbientLight("#8f93c8", 0.75));
+  const key = new DirectionalLight("#f3f6ff", 3.7); key.position.set(-1, 1.55, -0.95);
+  scene.add(key, new AmbientLight("#8f93c8", 0.5));
   // what bare steel reflects: a soft white panel at the upper left, violet above, a dim cool strip at the lower right
   const room = new Scene(), sky = new Mesh(new SphereGeometry(10, 48, 24), new ShaderMaterial({ side: BackSide, depthWrite: false,
     vertexShader: "varying vec3 p; void main() { p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
@@ -51,7 +51,7 @@ export function lightScene(scene: Scene, renderer: WebGLRenderer) {
       gl_FragColor = vec4(c, 1.0); }` }));
   room.add(sky);
   const pm = new PMREMGenerator(renderer); const env: Texture = pm.fromScene(room, 0.02).texture; pm.dispose();
-  scene.environment = env; scene.environmentIntensity = 0.9;
+  scene.environment = env; scene.environmentIntensity = 0.75;
 }
 
 export function topCamera() { const c = new OrthographicCamera(-1, 1, 1, -1, 1, 400); c.position.set(0, 200, 0); c.up.set(0, 0, -1); c.lookAt(0, 0, 0); return c; }
@@ -84,7 +84,7 @@ export class ScoutModel {
     if (px * px + py * py < 0.01) return;
     for (const n of JETS) {
       const q = this.point(n, this.tmp), p = Math.max(0, -(Math.cos(q.a) * px + Math.sin(q.a) * py) - 0.25) / 0.75;
-      const main = n === "jet_main"; fx.jet(q.x, q.y, q.a, (main ? 25 : 12) * plume, main ? 8.5 : 4.2, Math.min(1, p * 1.25), t);
+      const main = n === "jet_main"; fx.jet(q.x, q.y, q.a, (main ? 24 : 12) * plume, main ? 9 : 4.6, Math.min(1, p * 1.25), t);
     }
   }
 }

@@ -10,23 +10,24 @@ from outlines import HULLS, closed
 def masks(x, y, part):
     if part not in ("hull", "hull_hurt"): return (0, 0, 0, 0)
     a = np.abs(y); s = lambda v: smooth(-0.12, 0.12, v)
-    return (s(x + 1.55), s(a - np.clip(3.1 - 0.10 * (x + 2), 1.0, 3.6)), s(np.clip(4.9 + 0.10 * (x - 2), 3.4, 5.4) - a), s(-2.6 - x))
+    return (s(x + 4.0), s(a - np.clip(3.1 - 0.10 * (x + 2), 1.0, 3.6)), s(np.clip(4.9 + 0.10 * (x - 2), 3.4, 5.4) - a), s(-2.6 - x))
 
 HIT = [(-5.5, 5.2, 4.6), (7.5, -2.6, 4.0), (-14.0, -9.0, 3.4)]  # where the damaged hull was struck: x, y, radius
 
 def scorch(x, y, n, part):
-    if part != "hull_hurt": return np.zeros_like(x), np.zeros_like(x)
-    b = np.zeros_like(x)
+    # every Scout is sooty round its muzzles and its engine
+    b = 0.55 * smooth(-13.5, -20, x + (n - 0.5) * 5) + 0.6 * smooth(4.2, 1.0, np.hypot((x - 16.5) * 0.7, np.abs(y) - 4.7) + (n - 0.5) * 3)
+    if part != "hull_hurt": return b, np.zeros_like(x)
     for hx, hy, r in HIT:
         d = np.hypot(x - hx, (y - hy) * 1.15) / r + (n - 0.5) * 1.5
         b = np.maximum(b, smooth(1.75, 0.75, d))
-    return b * 0.95, b
+    return b * 0.95, np.zeros_like(x)
 
 def hull(p, hurt):
     O = closed("scout")
     lost = (lambda c: any(math.hypot(c.x - hx, c.y - hy) < r * 0.92 for hx, hy, r in HIT[:2])) if hurt else None
     # 1: belly slab with the full outline, the widest step
-    p.add(prism(O, 0, 2.4, 0.5), PAINT, 0.35, cuts=[((-1.6, 0), (1, 0))], gap=0.2, tint=0.05)
+    p.add(prism(O, 0, 2.4, 0.5), PAINT, 0.35, cuts=[((-4, 0), (1, 0))], gap=0.2, tint=0.05)
     # inner frame: seen only where plates are gone
     inner = [(14, 0), (9, 3.0), (3, 5.0), (-4, 6.6), (-11, 6.2), (-13.5, 4), (-13.5, 0)]
     p.add(prism(mirror(inner), 2.2, 3.0, 0.2), HOLE if not hurt else BURNT, 0)
@@ -35,7 +36,7 @@ def hull(p, hurt):
         for y in (-3.1, 0.2, 3.3): p.add(rod((9 - abs(y), y, 3.7), (-12, y * 1.5, 3.7), 0.28, 6), DARK, 0)
     # 2: armour plates over it, in real separate pieces
     arm = [(18.4, 0), (17.2, 1.1), (10.8, 3.7), (3.8, 6.1), (-3.1, 7.9), (-7.2, 8.4), (-12.8, 7.3), (-15.2, 4.9), (-15.2, 0)]
-    cuts = [((11.8, 0), (1, 0)), ((6.2, 0), (1, 0)), ((-1.6, 0), (1, 0)), ((-6.4, 0), (1, 0)), ((-10.4, 0), (1, 0)),
+    cuts = [((11.8, 0), (1, 0)), ((6.2, 0), (1, 0)), ((-4, 0), (1, 0)), ((-7.4, 0), (1, 0)), ((-10.4, 0), (1, 0)),
             ((3, 2.6), (0.13, 1)), ((3, -2.6), (0.13, -1)), ((-4, 4.9), (0.10, 1)), ((-4, -4.9), (0.10, -1))]
     p.add(prism(mirror(arm), 3.0, 4.5, 0.55), PAINT, 0.32, cuts=cuts, gap=0.24, tint=0.13, drop=lost)
     # fins: raised, separate, with a dark hinge line and a wing-tip block
@@ -53,7 +54,7 @@ def hull(p, hurt):
             p.add(box(-13.6, 11.9 * s, 2.2, 5.0, 0.9, 1.9, inset=0.2), STEEL, 0.15)
     # 3: spine from cockpit to engine
     sp = [(6.4, 0), (5.2, 1.5), (-1, 2.5), (-8.5, 2.7), (-13.6, 2.2), (-13.6, 0)]
-    p.add(prism(mirror(sp), 4.4, 6.0, 0.5), PAINT, 0.3, cuts=[((-1.6, 0), (1, 0)), ((-7.2, 0), (1, 0))], gap=0.24)
+    p.add(prism(mirror(sp), 4.4, 6.0, 0.5), PAINT, 0.3, cuts=[((-4, 0), (1, 0)), ((-8.6, 0), (1, 0))], gap=0.24)
     p.add(dome(6.1, 0, 4.2, 1.9, 2.0, 20, 6, (2.15, 0.95)), GLASS, 0)
     for a in (-1, 1): p.add(rod((9.6, 0.5 * a, 5.0), (2.6, 1.5 * a, 5.2), 0.24, 6), STEEL, 0)
     p.add(box(5.2, 0, 5.0, 0.35, 3.4, 1.3), STEEL, 0.08)

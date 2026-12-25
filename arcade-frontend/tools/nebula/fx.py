@@ -41,7 +41,8 @@ def build(out_models, out_tex):
     # 0 light slug, 1 arm-gun shell (both fly to +x)
     e = lambda cx, rx, ry: np.hypot((x - cx) / rx, y / ry)
     tail = smooth(0.95, -0.9, -x) * smooth(0.95, 0.5, x)
-    put(0, smooth(1.0, 0.45, e(0.30, 0.52, 0.30)), np.maximum(smooth(1.0, 0.55, e(0.18, 0.72, 0.46)), 0.55 * smooth(1, 0.1, np.abs(y) / (0.10 + 0.32 * tail)) * tail) * smooth(1, 0.9, r))
+    drop = lambda x0, x1, w: np.where((x > x0) & (x < x1), np.abs(y) / np.maximum(w * np.sqrt(np.clip((x - x0) / (x1 - x0), 0, 1)) * np.sqrt(np.clip((x1 - x) / (0.28 * (x1 - x0)), 0, 1)), 1e-3), 9.0)
+    put(0, smooth(1.0, 0.55, drop(-0.42, 0.80, 0.30)), np.maximum(smooth(1.0, 0.5, drop(-0.90, 0.92, 0.50)), 0))
     put(1, smooth(1.0, 0.5, e(0.34, 0.40, 0.34)) , np.maximum.reduce([smooth(1.0, 0.7, e(0.28, 0.56, 0.52)), 0.6 * smooth(1, 0.05, np.abs(y) / (0.06 + 0.40 * tail)) * tail * (0.6 + 0.6 * n2)]) * smooth(1, 0.9, r))
     # 2, 3 muzzle flash (leaves to +x from the cell's left third); 4, 5 impact burst; 6 spark streak; 7 soft glow
     for k, s in ((2, 3), (3, 8)):
@@ -56,8 +57,8 @@ def build(out_models, out_tex):
     # 8-11 exhaust, four flickering steps: leaves the nozzle at the left edge towards +x
     for k in range(4):
         N = up(np.roll(v2, (k * 23, -k * 31), (0, 1))[:, :, 20 + k * 9]); X = (x + 1) / 2
-        w = (0.42 * (1 - X) ** 0.8 + 0.03) * (0.88 + 0.35 * (N - 0.5)); b = np.abs(y) / np.maximum(w, 0.02)
-        body = smooth(1.0, 0.25, b) * smooth(1.0, 0.42 + 0.3 * N, X)
+        w = (0.60 * (1 - X ** 1.5) * (1 - 0.35 * X) + 0.03) * (0.88 + 0.45 * (N - 0.5)); b = np.abs(y) / np.maximum(w, 0.02)
+        body = smooth(1.0, 0.25, b) * smooth(1.0, 0.25 + 0.35 * N, X)
         cells = 0.75 + 0.25 * np.cos(X * 26 - k)  # faint standing waves in the jet
         put(8 + k, smooth(0.75, 0.0, b * (0.6 + 1.7 * X)) * cells, body * (0.55 + 0.45 * smooth(0.9, 0, X)))
     # 12 the Scout's soft shadow, 13 round soft shadow

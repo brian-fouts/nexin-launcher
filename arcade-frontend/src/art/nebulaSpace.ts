@@ -10,7 +10,7 @@ export const SPACE_LAYERS = {
   near: { f: 1 / 2, tile: 3000, stars: 230, seed: 97 },
 } as const;
 /** How much brighter the nebula file is than the sky (tools/nebula/space.py GAIN). */
-export const NEBULA_GAIN = 4;
+export const NEBULA_GAIN = 2.5;
 
 /** A layer's offset inside its tile for a camera position: the same on both sides of the wrap line. */
 export const layerShift = (cam: number, f: number, tile: number) => { const s = (cam * f) % tile; return s < 0 ? s + tile : s; };
@@ -23,7 +23,7 @@ export function starField(layer: "far" | "near"): Star[] {
   const L = SPACE_LAYERS[layer], r = rng(L.seed), out: Star[] = [];
   for (let i = 0; i < L.stars; i++) {
     const x = r() * L.tile, y = r() * L.tile, b = r(), c = r();
-    if (layer === "far") out.push({ x, y, size: 1.15 + 0.5 * b, bright: 0.10 + 0.42 * b ** 5, tint: c, flare: 0 });
+    if (layer === "far") out.push({ x, y, size: 1.15 + 0.5 * b, bright: 0.16 + 0.55 * b ** 4, tint: c, flare: 0 });
     else { const big = b > 0.93; out.push({ x, y, size: big ? 7 + 4 * r() : 1.6 + 1.1 * b, bright: big ? 0.85 : 0.35 + 0.5 * b * b, tint: c, flare: big ? 1 : 0 }); }
   }
   return out;

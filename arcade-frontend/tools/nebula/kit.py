@@ -13,7 +13,7 @@ import bpy, bmesh, math, os, random
 import numpy as np
 from mathutils import Vector, Matrix
 
-SRC = os.environ.get("NEBULA_SRC", "")  # folder with the ambientCG downloads (README.md)
+SRC = os.environ.get("NEBULA_SRC", "")  # folder with the ambientCG downloads (public/art-textures/nebula/CREDITS.txt)
 STEEL, PAINT, DARK, GLASS, LAMP, WINDOW, HOLE, BURNT = range(8)
 
 # ---------------------------------------------------------------------------------------------- shapes (bmesh makers)
@@ -292,6 +292,9 @@ def bake(sheet, outdir, k=1.0):
     steel, grime, rough13 = steel / steel.mean(), grime / grime.mean(), rough13 / rough13.mean()
     fine, big = noise(R, R // 8, 3, 2), noise(R, 8, 5, 4)
     tint = w3[..., 2:3] * 2
+    streak = np.random.default_rng(4).random((R, R)).astype(np.float32); fq = np.fft.fftfreq(R)[:, None], np.fft.rfftfreq(R)[None]
+    streak = np.fft.irfft2(np.fft.rfft2(streak) * np.exp(-2 * (np.pi * 0.8 * fq[0]) ** 2 * R / R - 2 * (np.pi * 9 * fq[1]) ** 2), s=(R, R)).astype(np.float32)  # stains drawn out along the hull
+    streak = np.clip((streak - streak.mean()) / streak.std() * 0.22 + 0.55, 0, 1)
     wear = np.clip(edge * (0.55 + 0.9 * fine), 0, 1)
     dirt = np.clip(0.35 + 0.65 * smooth(0.15, 0.95, ao1), 0, 1) * (0.62 + 0.38 * ao2)
     g = (0.55 + 0.45 * grime)[..., None]
@@ -308,7 +311,7 @@ def bake(sheet, outdir, k=1.0):
     rough = np.clip(rough * (0.8 + 0.2 * rough13) * (1 - 0.25 * wear) + (1 - ao1) * 0.2, 0.08, 1)
     yy, xx = np.mgrid[0:R, 0:R].astype(np.float32); xx = (xx + 0.5) / px; yy = (yy + 0.5) / px
     # paint: chipped to steel at worn edges and in a few flakes
-    keep = f(pa) * (1 - smooth(0.32, 0.6, wear)) * (1 - 0.92 * smooth(0.5, 0.8, chip) * smooth(0.45, 0.6, big))
+    keep = f(pa) * (1 - smooth(0.28, 0.55, wear)) * (1 - 0.94 * smooth(0.35, 0.7, chip) * smooth(0.38, 0.55, big)) * (1 - 0.8 * smooth(0.86, 0.98, streak))
     masks = np.zeros((R, R, 4), np.float32); burnt = np.zeros((R, R), np.float32); order = np.zeros((R, R), np.float32)
     area = lambda p: (np.abs(xx - p.at.x) <= p.half[0]) & (np.abs(yy - p.at.y) <= p.half[1])
     for p in sheet.parts:
@@ -320,13 +323,13 @@ def bake(sheet, outdir, k=1.0):
     masks = np.clip(masks, 0, 1) * (keep * (1 - smooth(0.5, 0.95, burnt * (0.7 + 0.5 * fine))))[..., None]
     base = base * (dirt * soot)[..., None]
     rough = np.clip(rough + burnt * 0.35, 0, 1); metal = metal * (1 - 0.6 * burnt)
-    plight = np.clip(dirt * f(tint) * (0.86 + 0.14 * grime) * (0.93 + 0.14 * big) * soot, 0, 1)
+    plight = np.clip(dirt * f(tint) * (0.76 + 0.24 * grime) * (0.84 + 0.3 * big) * (0.72 + 0.42 * streak) * soot, 0, 1)
     n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-3)
     # fine scratches and dents from the photo, so flat plates are never perfectly flat
     h = blur(grime * 0.5 + fine * 0.12, 0.7); kk = f(1 - la - wi - gl) * 0.55
     n[..., 0] -= (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * kk; n[..., 1] -= (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * kk
     n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-3)
-    lamp = f(la) * (1 - 0.9 * burnt); win = f(wi) * (1 - burnt)
+    core = smooth(0.45, 0.97, blur(f(la), 3.2)); lamp = f(la) * (0.34 + 0.66 * core) * (0.82 + 0.3 * fine) * (0.7 + 0.3 * dirt) * (1 - 0.9 * burnt); win = f(wi) * (1 - burnt)
     out = {"a": base, "n": np.stack([n[..., 0] * 0.5 + 0.5, -n[..., 1] * 0.5 + 0.5, masks[..., 3]], -1),
            "d": np.stack([plight, rough, metal], -1), "e": np.stack([lamp, win, np.clip(order, 0, 1)], -1)}
     if sheet.painted: out["m"] = masks[..., :3]

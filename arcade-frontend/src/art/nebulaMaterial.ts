@@ -70,7 +70,7 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
         nPaint = ${painted ? "dot(vec4(texture2D(tM, vMapUv).rgb, nN.b), uSel)" : "0.0"};
         nChar = smoothstep(1.0 - uBurn, 1.25 - uBurn, nE.b + 0.0001) * step(0.001, uBurn);
         nHot = nChar * (1.0 - smoothstep(0.0, 0.25, nE.b - 1.0 + uBurn));
-        diffuseColor.rgb = mix(bare, uTeam * nD.r * 1.12, nPaint) * (1.0 - 0.86 * nChar);`)
+        diffuseColor.rgb = mix(bare, uTeam * nD.r * 1.12, nPaint) * (1.0 - 0.86 * nChar) * (1.0 - 0.9 * nE.r * uLamp);`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(nD.g, max(nD.g, 0.52), nPaint) + 0.3 * nChar;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = nD.b * (1.0 - nPaint) * (1.0 - nChar);")
       .replace("#include <normal_fragment_begin>", `
@@ -81,7 +81,7 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
         vec3 nonPerturbedNormal = normal;`)
       .replace("#include <normal_fragment_maps>", "")
       .replace("#include <emissivemap_fragment>", `
-        totalEmissiveRadiance += mix(uTeam, vec3(1.0), 0.18) * nE.r * uLamp * (1.0 - nChar);
+        totalEmissiveRadiance += (uTeam * nE.r + (uTeam * 0.35 + 0.06) * pow(nE.r, 5.0)) * uLamp * (1.0 - nChar);
         totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * nE.g * uPower * 0.9 * (1.0 - nChar);
         totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * nHot * 0.35 * uBurn;
         totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * uFlash * (0.35 + 0.4 * nD.r);

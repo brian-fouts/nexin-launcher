@@ -16,7 +16,7 @@ const wave = (t: number, period: number, k = 0) => Math.sin((t / period + k) * M
 /** A small attack on a station Orange holds: Blue's two Scouts come in from the left, two defenders sit on the deck. */
 function fight(): { actors: Actor[]; me: number; station: StationLook } {
   const face = (x: number, y: number, tx: number, ty: number) => Math.atan2(ty - y, tx - x);
-  const me = (t: number): Pose => { const x = -262 + 26 * wave(t, 7), y = 62 + 60 * wave(t, 9, 0.1); return { x, y, a: face(x, y, -60, -20 + 40 * wave(t, 5)), px: 0.85, py: 0.5 * wave(t, 9, 0.35) }; };
+  const me = (t: number): Pose => { const x = -262 + 26 * wave(t, 7), y = 34 + 52 * wave(t, 9, 0.1); return { x, y, a: face(x, y, -60, -20 + 40 * wave(t, 5)), px: 0.85, py: 0.5 * wave(t, 9, 0.35) }; };
   const mate = (t: number): Pose => { const x = -120 + 90 * wave(t, 11, 0.3), y = -196 + 16 * wave(t, 6); return { x, y, a: face(x, y, 40, -40), px: wave(t, 11, 0.55), py: 0 }; };
   const def1 = (t: number): Pose => { const x = -64 + 42 * wave(t, 8, 0.2), y = -34 + 46 * wave(t, 10, 0.4), m = me(t); return { x, y, a: face(x, y, m.x, m.y), px: 0, py: wave(t, 10, 0.65) }; };
   const def2 = (t: number): Pose => { const x = 78 + 30 * wave(t, 9, 0.7), y = 66 + 26 * wave(t, 7, 0.3), m = mate(t); return { x, y, a: face(x, y, m.x, m.y), px: wave(t, 9, 0.95), py: 0 }; };
@@ -84,7 +84,7 @@ export async function nebulaArtPage(app: HTMLElement) {
         for (let k = 0; k < 3; k++) { // its shots in flight (aimed where the target is now: a review loop, not the game)
           const age = (t + i * 0.17) % ARM_SHOT.every + k * ARM_SHOT.every, d = 24 + age * ARM_SHOT.speed; if (d > ARM_SHOT.range) continue;
           const side = k % 2 ? 5 : -5, x = g.gx + Math.cos(g.a) * d - Math.sin(g.a) * side - cx, y = g.gy + Math.sin(g.a) * d + Math.cos(g.a) * side - cy;
-          fx.shell(x, y, g.a, teamColor(s.team)); if (age < 0.06) fx.muzzle(g.gx + Math.cos(g.a) * 23 - Math.sin(g.a) * side - cx, g.gy + Math.sin(g.a) * 23 + Math.cos(g.a) * side - cy, g.a, teamColor(s.team), 26, age / 0.06);
+          fx.shell(x, y, g.a, teamColor(s.team)); if (age < 0.06) fx.muzzle(g.gx + Math.cos(g.a) * 23 - Math.sin(g.a) * side - cx, g.gy + Math.sin(g.a) * 23 + Math.cos(g.a) * side - cy, g.a, teamColor(s.team), 24, age / 0.06);
         }
       });
     }
@@ -98,7 +98,7 @@ export async function nebulaArtPage(app: HTMLElement) {
       for (let k = 0; k < 8; k++) {
         const born = (first - k) * every, age = t - born, d = age * SHOT.speed, was = o.at(born); s.place(was.x - cx, was.y - cy, was.a, i === v.me ? 50 : i);
         const m = s.point((first - k) % 2 ? "muzzle_l" : "muzzle_r", p), ex = m.x + Math.cos(was.a) * d, ey = m.y + Math.sin(was.a) * d;
-        if (age < 0.05) fx.muzzle(m.x, m.y, was.a, color, 17, age / 0.05);
+        if (age < 0.05) fx.muzzle(m.x, m.y, was.a, color, 14, age / 0.05);
         // Blue's shots end on the deck's edge or an arm; Orange's fly through its own station and out to their range
         const stop = v.station && o.team !== v.station.team ? hitAt(m.x + cx, m.y + cy, was.a, v.station.arms) : SHOT.range;
         if (d < Math.min(stop, SHOT.range)) fx.slug(ex, ey, was.a, color);

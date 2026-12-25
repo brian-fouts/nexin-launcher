@@ -70,13 +70,13 @@ export class NebulaFx {
   /** A light projectile: hit radius 3 (the white core is 6 across), about 10 long. */
   slug(x: number, y: number, a: number, color: string) {
     const [r, g, b] = srgb(color);
-    this.over.add(x, y, 26, 26, 0, CELLS.glow, TINT, 1, r, g, b, 0.28);
-    this.over.add(x, y, 19, 20, a, CELLS.slug, TINT, 0.35, r, g, b, 1);
+    this.over.add(x, y, 30, 18, a, CELLS.glow, TINT, 1, r, g, b, 0.30);
+    this.over.add(x, y, 17, 20, a, CELLS.slug, TINT, 0.45, r, g, b, 1);
   }
   /** An arm gun's shot: hit radius 4, rounder and heavier than a ship's. */
   shell(x: number, y: number, a: number, color: string) {
     const [r, g, b] = srgb(color);
-    this.over.add(x, y, 36, 36, 0, CELLS.glow, TINT, 1, r, g, b, 0.34);
+    this.over.add(x, y, 34, 34, 0, CELLS.glow, TINT, 1, r, g, b, 0.26);
     this.over.add(x, y, 30, 26, a, CELLS.shell, TINT, 0.3, r, g, b, 1);
   }
   /** The flash at a muzzle, `k` 0..1 through its 0.06 s. */

@@ -41,9 +41,10 @@ def greeble(p, rng, r, a, w, h, z, n=4):
             put(rod((r - h * 0.36, y, z + 0.6), (r + h * 0.36, y, z + 0.6), w / 5.6, 16), STEEL)
             for x in (-0.36, 0, 0.36): put(tube((r + x * h - 0.5, y, z + 0.6), (r + x * h + 0.5, y, z + 0.6), w / 5.2, w / 6, 16), DARK, lod="hi")
     elif kind == "plate":
-        put(box(r, 0, z, h, w, 1.1, inset=0.5), STEEL, bevel=0.35)
+        put(box(r, 0, z, h, w, 1.1, inset=0.5), DARK, bevel=0.35)
         for x in (-1, 1):
-            for y in (-1, 1): put(dome(r + x * (h / 2 - 1.2), y * (w / 2 - 1.2), z + 1.1, 0.42, 0.35, 8, 3), DARK, lod="hi")
+            for y in (-1, 1): put(dome(r + x * (h / 2 - 1.2), y * (w / 2 - 1.2), z + 1.1, 0.42, 0.35, 8, 3), STEEL, lod="hi")
+        put(box(r, 0, z + 1.1, h * 0.5, w * 0.16, 0.6, inset=0.1), STEEL, bevel=0.15, lod="hi")
     else:
         for _ in range(n + 2):
             sx, sy = rng.uniform(1.6, h * 0.42), rng.uniform(1.6, w * 0.42)
@@ -73,8 +74,11 @@ def deck(p):
         # trench: floor, pipes, lit windows in its walls, bridges
         for i in range(8):
             c = base - D(45) + D(90) * (i + 0.5) / 8
-            p.add(sector(107.5, 115.5, c - D(4.3), c + D(4.3), Z_TRENCH, 7.6, 0.6), LAMP, 0.4, tint=0)      # the inner lamp band
-            p.add(turned(box(112.4, 0, 4, 21, 2.6, 9.6, inset=0.5), c + D(90) / 16), STEEL if i % 2 else DARK, 0.4)
+            if i % 2 == 0:  # the inner lamp band: long panes behind armour ribs, a bridge between each two
+                m = c + D(90) / 16
+                p.add(sector(108.2, 115.2, m - D(9.6), m + D(9.6), Z_TRENCH, 7.6, 0.6), LAMP, 0.4, tint=0)
+                for k in range(-2, 3): p.add(turned(box(111.7, 0, 6.8, 8.6, 0.9, 1.6), m + k * D(3.8)), DARK, 0.15, lod="hi")
+                p.add(turned(box(112.4, 0, 4, 21, 3.4, 9.6, inset=0.6), m + D(90) / 8), STEEL if i % 4 else DARK, 0.4)
             for w in range(3):
                 x, y = pol(121.6, c + D((w - 1) * 2.2)); p.add(box(x, y, 6, 1.1, 2.6, 5.5, rot=c), WINDOW, 0, tint=0)
         # inner armour: four big plates a quarter, rising to the collar
