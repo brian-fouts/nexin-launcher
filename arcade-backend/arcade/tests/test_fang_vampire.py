@@ -640,9 +640,10 @@ def test_a_young_vampire_bot_walks_on_the_shade_window_layer():
     assert v.preq.layer == "o"
 
 
-def _watched_body_run(with_vampire):
+def _watched_body_run(with_vampire, drag_first=False):
     """A worker dies (by the vampire, or by a no-vampire stand-in kill) at night 6 m from a watching hero; with the
-    vampire, it feeds on the body and hides it, concealed in the dark the whole time. The hero's view per tick."""
+    vampire, it feeds on the body and hides it, concealed in the dark the whole time (`drag_first`, VB-R6: as on a visit, it drags the
+    undrained body off, drops it and only then feeds on it). The hero's view per tick."""
     g = game()
     night(g)
     v = unit(g, "v0")
@@ -663,13 +664,21 @@ def _watched_body_run(with_vampire):
     views = []
     if with_vampire:
         assert v.uid not in g.seen[fang.HUMANS]
-        g.command("v0", {"t": "feed"})
-        assert v.act
+        g.command("v0", {"t": "hide" if drag_first else "feed"})
+        assert v.act and v.act[0] == ("drag" if drag_first else "feed")
     for k in range(int(12 / 0.05)):
-        if with_vampire and v.act is None and w.drained and w.uid in g.units and not w.hidden:
+        if with_vampire and drag_first:
+            g.command("v0", {"t": "move", "dx": 1, "dy": 0} if v.act and v.act[0] == "drag" else {"t": "stop"})
+            if v.act and v.act[0] == "drag" and g.drag_dist(w) >= 4.0:
+                g.command("v0", {"t": "drop"})
+                assert v.act is None and not w.drained and not w.hidden
+                g.command("v0", {"t": "stop"})
+                g.command("v0", {"t": "feed"})
+                assert v.act and v.act[0] == "feed"
+        if with_vampire and not drag_first and v.act is None and w.drained and w.uid in g.units and not w.hidden:
             g.command("v0", {"t": "hide"})
             g.command("v0", {"t": "move", "dx": 1, "dy": 0})  # N16: drags it east, away from the hero
-        if with_vampire and v.act and v.act[0] == "drag" and g.drag_dist(w) >= 3.2:
+        if with_vampire and not drag_first and v.act and v.act[0] == "drag" and g.drag_dist(w) >= 3.2:
             g.command("v0", {"t": "hide"})  # N16: H again covers
         h.mx = h.my = 0.0
         g.step(0.05)
@@ -688,6 +697,18 @@ def test_a_concealed_vampire_feeding_on_then_hiding_a_watched_body_leaks_nothing
     plain, _ = _watched_body_run(False)
     assert [r[0][2:4] + r[0][5:6] for r in hid if r] == [r[0][2:4] + r[0][5:6] for r in plain if r]
     assert len([r for r in hid if r]) == len(plain)  # never dropped from his view
+
+
+def test_a_concealed_vampire_dragging_an_undrained_body_off_to_feed_leaks_nothing():
+    """VB-R6 (the visit): kill, drag the undrained body through the dark, feed there; the human who watches the spot sees
+    what he sees with no vampire at all."""
+    fed, w = _watched_body_run(True, drag_first=True)
+    assert w.drained and not w.hidden and math.hypot(w.x - SX, w.y - SY) >= 3.5  # it was dragged, then fed on
+    plain, _ = _watched_body_run(False)
+    assert len([r for r in fed if r]) == len(plain)  # never dropped from his view
+    # place and state as in the plain run; the way he lies (turned toward his killer as he died) never changes after
+    assert [r[0][2:4] + r[0][5:] for r in fed] == [r[0][2:4] + r[0][5:] for r in plain]
+    assert len({r[0][4] for r in fed}) == 1
 
 
 def test_a_hero_bot_struck_by_a_concealed_vampire_strikes_back():
@@ -790,6 +811,12 @@ def test_the_threat_is_the_dps_of_the_seen_humans_near_the_prey_and_caps_engagin
     assert g.bot_affords(v, 9.0)  # 54 <= 54
     v.hp = 100.0
     assert not g.bot_affords(v, 9.0)
+    # VB1 item 3 (item 10): that rule stays in the dark; a visit's prey costs 3 s x a share per difficulty
+    assert v.max == 105
+    v.hp = 105.0
+    for skill, most in (("easy", 17.5), ("normal", 21.0), ("hard", 24.5)):
+        g.bot_skill = skill
+        assert g.visit_affords(v, most) and not g.visit_affords(v, most + 0.1), skill
 
 
 def test_a_bot_takes_a_soldier_only_alone_and_at_three_quarters_blood():
@@ -875,7 +902,13 @@ def _bot_match(n, nights, seed, skill="normal", watch=False):
             # step 5 FM5: trunks and props block sight, so the coven's sight and this bot's own eyes (step 9 K1) differ
             # more; the cap is on what the bot itself sees (bots perceive fairly), not on what its side sees
             threat = g.bot_threat(t, humans=g._seen_humans(g.bot_live(u)), bot=u)
-            if threat * fvp.THREAT_S > fvp.THREAT_SHARE * u.hp:
+            if g.on_visit(u):  # VB1 item 3 (item 10): on a visit its rule; elsewhere, and by day, today's
+                vis = g.visit_of(u)  # `wound`: the last-resort lunge, one blow and out, has its own rule
+                ok = g.wound_affords(u, t, t.x, t.y, g._seen_humans(g.bot_live(u)), vis["depth"]) if vis["wound"] \
+                    else g.visit_affords(u, threat)
+            else:
+                ok = threat * fvp.THREAT_S <= fvp.THREAT_SHARE * u.hp
+            if not ok:
                 over.append((g.t, u.uid, threat, u.hp))
         return engage(u, tg, bid)
     g.engage = checked

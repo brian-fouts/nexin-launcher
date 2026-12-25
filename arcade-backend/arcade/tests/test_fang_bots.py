@@ -160,6 +160,8 @@ def test_a_normal_bot_takes_a_bear_or_boar_it_sees_before_a_nearer_wolf():
     g.spawn(fang.CREATURE, fang.VAMPIRES, v.x, v.y, owner=v.pid, sub="bear")
     assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid  # it holds a batterer: the nearest again
     g, v, wolf, boar = enchant_setup("easy")
+    assert not g.bot_enchant(v, {wolf.uid, boar.uid}, 1.0)  # VB1 item 1b: no ritual on Easy night 1
+    g.day = 2
     assert goes_for(g, v, [wolf.uid, boar.uid]) == wolf.uid  # Easy keeps the nearest
 
 

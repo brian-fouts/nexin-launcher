@@ -79,9 +79,9 @@ export const UPDATES: Record<string, Updates> = {
     new: [{ date: '2026-12-25', items: ['New game! Fight for the space station', 'Scout garage: gold and ship upgrades', 'Fairer three-team matches', 'Losing teams earn extra gold', 'Tougher ships that launch towards the station'] }],
   },
   'Of Fire and Fang': {
-    next: ['Earth-tone villagers; closer camera', 'Night lights, shadows, sounds; vampires lurk nightly', 'Natural motion, wolf polish; crimson hero cloak', 'Attack moves: pikes, vampire; bear paws', 'Town plans, skills, repairs, sabotage, targets'],
+    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights, shadows, sounds; vampires lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights', 'Town plans, skills, repairs, sabotage, targets'],
     new: [
-      { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks'] },
+      { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night'] },
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
       { date: '2026-12-18', items: ['Beast allies, nest raids, smarter bots', 'End-of-match recap; balanced fights', 'Vampires hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
