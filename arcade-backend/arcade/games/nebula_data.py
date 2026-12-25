@@ -11,7 +11,8 @@ from .nebula_wrap import MAP
 # ------------------------------------------------------------------------------------------------ release switches
 # All rules are built; what a release doesn't contain is off: the server refuses it and never sends a word about it.
 #   garage: gold, bounties, the shop, engine, shield, repair bot and the upgraded guns of the hulls that are on
-#   hulls: the five other hulls and their guns (only with the garage)
+#   hulls: the other hulls and their guns (only with the garage): False, True for all five, or a list of the ones that are
+#          on, e.g. ("dreadnought",)
 SWITCHES = {"garage": True, "hulls": False}  # release 2 (2026-12-25)
 
 # ------------------------------------------------------------------------------------------------ match
@@ -175,7 +176,8 @@ BOT_FORGET = 6.0
 
 
 def class_on(cls: str, switches: dict) -> bool:
-    return cls == START_CLASS or bool(switches["garage"] and switches["hulls"] and cls in CLASSES)
+    hulls = switches["hulls"]
+    return cls == START_CLASS or bool(switches["garage"] and hulls and cls in CLASSES and (hulls is True or cls in hulls))
 
 
 def weapon_on(w: str, switches: dict) -> bool:

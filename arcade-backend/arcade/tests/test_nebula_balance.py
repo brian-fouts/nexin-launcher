@@ -9,9 +9,9 @@ import re
 
 import pytest
 
-from arcade.games import nebula_data as D
+from arcade.games import nebula_bots as bots, nebula_data as D
 from arcade.games import nebula_math as M
-from arcade.tests.nebula_kit import OFF, ON
+from arcade.tests.nebula_kit import OFF, ON, game, run
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 DOC = ROOT / "docs" / "arcade" / "nexin-nebula.md"
@@ -272,3 +272,33 @@ def test_a_release_names_only_what_it_contains():
     assert list(on["classes"]) == C and list(on["weapons"]) == list(D.WEAPONS)
     assert list(D.front({"garage": False, "hulls": True})["classes"]) == ["scout"]  # hulls need the garage
     assert math.isclose(on["dock"]["at"]["2"][0][0], 1500)
+
+
+def test_a_list_of_hulls_turns_on_just_those():
+    some = D.front({"garage": True, "hulls": ("dreadnought",)})
+    assert list(some["classes"]) == ["scout", "dreadnought"] and list(some["weapons"]) == ["light", "needle", "siege", "shock"]
+    assert list(D.front({"garage": True, "hulls": ()})["classes"]) == ["scout"]
+    assert D.front({"garage": True, "hulls": tuple(C[1:])}) == D.front(ON)
+    g = game(on={"garage": True, "hulls": ("dreadnought",)}, begin=False)
+    g.add_player("p1", "x")
+    g.begin()
+    s = g.ship_of("p1")
+    s.gold = 1e6
+    for item in [c for c in C if c != "dreadnought"] + ["laser", "remote", "charged"]:
+        assert not g.buy(s, item) and not g.pay(s, item), item
+    assert g.buy(s, "dreadnought") and g.buy(s, "shock")
+    # the page counts the classes it was told of
+    assert next(r for r in g.view("p1")["ships"] if r[0] == s.i)[9] == list(g.static()["classes"]).index("dreadnought") == 1
+
+
+def test_bots_only_fly_the_hulls_that_are_on():
+    g = game(on={"garage": True, "hulls": ("dreadnought",)}, idle_bots=False)
+    for _ in range(40):
+        for s in g.ships:
+            s.gold = 2500.0
+            if s.state == "docked":
+                bots.shop(g, s)
+        run(g, 1)
+    assert {c for s in g.ships for c in s.owned} == {"scout", "dreadnought"}
+    for t in (0, 1):
+        assert sum("dreadnought" in s.owned for s in g.ships if s.team == t) >= 1
