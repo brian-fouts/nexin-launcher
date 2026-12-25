@@ -472,4 +472,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   replayed only one usual round trip of your inputs, so a turn stalled after ~22 px; it now replays all of them (up to 1 s). Input packets
   stay under the server's rate limit, lost key and mouse releases no longer stick, and E fires the special too (Opera's gestures use the
   right button; a page can't turn them off). Lag measured the same day: the arcade loop is on time (99% within 2.3 ms), the home network
-  answers in ~4 ms, but the public path Amsterdam -> us-east-1 -> home is ~200 ms. Moving the proxy to Europe is the real fix: owner to decide.
+  answers in ~4 ms, but the public path Amsterdam -> us-east-1 -> home is ~200 ms. Moving the proxy to
+  Europe is NOT the fix (owner): the other player is in Canada, near Virginia, and crosses the Atlantic to the Pis either way.
