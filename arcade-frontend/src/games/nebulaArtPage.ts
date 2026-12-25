@@ -70,6 +70,10 @@ export const VIEWS: Record<string, View> = {
   hits: { name: "Hits on the station", make: hits },
   twelve: { name: "Twelve ships", make: twelve },
   wrap: { name: "Across the map's edge", make: wrapLine },
+  neutral: { name: "Station, match start", make: () => ({ me: -1, cam: [0, 0], actors: [], station: look({ team: -1, arms: ["none", "none", "none", "none"], orb: "none", open: 1 }) }) },
+  open: { name: "Station, orb bare", make: () => ({ me: -1, cam: [0, 0], actors: [], station: look({ arms: ["gone", "gone", "gone", "gone"], open: 1 }) }) },
+  cracked: { name: "Station, orb cracked", make: () => ({ me: -1, cam: [0, 0], actors: [], station: look({ arms: ["gone", "gone", "gone", "gone"], open: 1, orb: "hurt" }) }) },
+  dead: { name: "Station, burnt out", make: () => ({ me: -1, cam: [0, 0], actors: [], station: look({ team: -1, arms: ["gone", "gone", "gone", "gone"], open: 1, orb: "none", burnt: 1 }) }) },
   held: { name: "Station, whole", make: () => ({ me: -1, cam: [0, 0], actors: [], station: look({}) }) },
 };
 
