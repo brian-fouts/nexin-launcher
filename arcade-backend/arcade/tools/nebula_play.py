@@ -1,7 +1,7 @@
 """One local Nexin Nebula room without a matchmaker, for scripts/nebula-play.mjs and for playing on this machine (never
 part of a deploy: nothing imports it). Any ticket is a seat with that name; a ticket starting with "watch" watches.
 
-    cd arcade-backend && PYTHONPATH=../sdk/python python -m arcade.tools.nebula_play [--port 8041] [--teams 2] [--kills 20]
+    cd arcade-backend && PYTHONPATH=../sdk/python python -m arcade.tools.nebula_play [--port 8041] [--teams 2] [--kills 20] [--garage]
 
 then, with the dev server's proxy on it (ARCADE_BACKEND_URL=http://127.0.0.1:8041), open
 /nexin-nebula?ticket=ann&session_id=s1"""
@@ -57,10 +57,13 @@ def main():
     p.add_argument("--kills", type=int, default=20)
     p.add_argument("--minutes", type=int, default=10)
     p.add_argument("--first", default="ann")
+    p.add_argument("--garage", action="store_true", help="with gold, the shop and the Scout's upgrades, in this process only")
     a = p.parse_args()
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
     from config.asgi import application
     from arcade import nexin
+    from arcade.games import nebula_data
+    nebula_data.SWITCHES["garage"] |= a.garage
     local = LocalServer({"teams": a.teams, "kill_limit": a.kills, "time_limit": a.minutes}, a.first)
     nexin.server = lambda slug: local if slug == "nexin-nebula" else None
     from daphne.endpoints import build_endpoint_description_strings

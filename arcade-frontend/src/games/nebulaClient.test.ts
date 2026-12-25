@@ -128,7 +128,7 @@ describe("Nexin Nebula client", () => {
     for (const n of [2, 3, 4]) { await begin(n); step(view({ sc: new Array(n).fill(0) }), [{ k: "kill", v: 0, by: 7, tm: 1, w: "light" }]); }
     step(view({ ships: [] }, { st: "dead", back: 5, by: [7, "light"] }));
     expect(words(dom.hud)).not.toMatch(/gold|shop|buy|bount|upgrade|garage/i);
-    for (const f of ["nebula.ts", "nebulaHud.ts"]) expect(readFileSync(`src/games/${f}`, "utf8").replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")).not.toMatch(/gold|\bshop|bount/i);
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyB", key: "b" }); expect(dom.hud.all("shop")).toHaveLength(0);
   });
   it("a ship that leaves the view is gone, one that comes back is not slid across the map", async () => {
     await begin(); step(view({ ships: [row(0, 3000, 1000), row(7, 3200, 1000)] })); step(view({ ships: [row(0, 3000, 1000), row(7, 3200, 1000)] })); expect(S.drawn[S.drawn.length - 1].ships[7].on).toBe(true);

@@ -45,5 +45,6 @@
 .neb-grid { row-gap: 1px; }
 .neb-grid .sk-brow { font-size: 12px; line-height: inherit; padding: 0 4px; border-radius: 2px; background: rgba(20,19,18,.55); }
 .neb-team { white-space: nowrap; overflow: hidden; text-shadow: var(--hud-text-shadow); }
+.neb-grid .neb-worth { color: var(--hud-gold); }
 .neb-grid .neb-me { color: var(--hud-brass-hi); }
 .sk-feed-row.neb-news > .sk-fn { max-width: 100%; }

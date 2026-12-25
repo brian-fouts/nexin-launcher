@@ -1,0 +1,163 @@
+{
+ "map": 6000.0,
+ "friction": 0.08,
+ "teams": [
+  "Blue",
+  "Orange",
+  "Yellow",
+  "Green"
+ ],
+ "respawn": 5.0,
+ "protection": 2.0,
+ "viewArea": 800000.0,
+ "aspect": [
+  0.5,
+  3.0
+ ],
+ "dock": {
+  "r": 250.0,
+  "at": {
+   "2": [
+    [
+     1500.0,
+     3000.0
+    ],
+    [
+     4500.0,
+     3000.0
+    ]
+   ],
+   "3": [
+    [
+     3000.0,
+     4500.0
+    ],
+    [
+     1700.96,
+     2250.0
+    ],
+    [
+     4299.04,
+     2250.0
+    ]
+   ],
+   "4": [
+    [
+     1939.34,
+     1939.34
+    ],
+    [
+     4060.66,
+     1939.34
+    ],
+    [
+     4060.66,
+     4060.66
+    ],
+    [
+     1939.34,
+     4060.66
+    ]
+   ]
+  }
+ },
+ "station": {
+  "x": 3000.0,
+  "y": 3000.0,
+  "deck": 160.0,
+  "orb": 44.0,
+  "arms": [
+   45.0,
+   135.0,
+   225.0,
+   315.0
+  ],
+  "armFrom": 160.0,
+  "armTo": 217.0,
+  "armHalf": 23.0,
+  "capture": 15.0
+ },
+ "classes": {
+  "scout": {
+   "name": "Scout",
+   "hull": 150,
+   "armor": 0.0,
+   "thrust": 420,
+   "top": 340,
+   "r": 15,
+   "guns": [
+    "light",
+    "needle"
+   ],
+   "price": 0
+  }
+ },
+ "weapons": {
+  "light": {
+   "name": "Light guns",
+   "kind": "bolt",
+   "dmg": 5,
+   "rate": 8,
+   "speed": 800,
+   "range": 420,
+   "r": 3,
+   "price": 0
+  },
+  "needle": {
+   "name": "Needle gun",
+   "kind": "bolt",
+   "dmg": 7,
+   "rate": 8,
+   "speed": 900,
+   "range": 460,
+   "r": 3,
+   "pierce": true,
+   "streak": 0.2,
+   "streak_max": 2.6,
+   "price": 500
+  }
+ },
+ "armGun": {
+  "dmg": 6,
+  "rate": 2,
+  "speed": 500,
+  "range": 320,
+  "r": 4
+ },
+ "parts": {
+  "names": {
+   "engine": "Engine",
+   "shield": "Shield",
+   "repair": "Repair bot"
+  },
+  "prices": [
+   200,
+   500,
+   1000
+  ],
+  "thrust": [
+   0.0,
+   0.2,
+   0.4,
+   0.6
+  ],
+  "top": [
+   0.0,
+   0.1,
+   0.2,
+   0.3
+  ],
+  "shield": [
+   0.0,
+   0.2,
+   0.4,
+   0.6
+  ],
+  "repair": [
+   0.0,
+   0.01,
+   0.02,
+   0.03
+  ]
+ }
+}
