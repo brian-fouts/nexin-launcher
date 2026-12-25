@@ -113,6 +113,12 @@ describe("Nexin Nebula client", () => {
     expect(dom.stage.children).toHaveLength(kids);
     for (const e of dom.hud.children) if (e !== bar) expect(words(e)).not.toMatch(/Back in|took the|lost a/);
   });
+  it("the death tip says you left the station only when you flew off it while it was yours", async () => {
+    await begin(); const C = rules.station, bar = dom.hud.all("cmdbar")[0], TIP = /You left the station/, ours = { o: 0, a: [10, 10, 10, 10], b: 10, c: [-1, 0, 0] }, open = { o: -1, a: [0, 0, 0, 0], b: 0, c: [-1, 0, 0] };
+    const on = { x: C.x + 40, y: C.y }, off = { x: C.x + C.deck + 60, y: C.y }, dead = { ...on, st: "dead", back: 5, by: [7, "light"] };
+    step(view({ st: ours }, on)); step(view({ st: open }, on)); now += 2800; step(view({ st: open }, on)); step(view({ st: open, ships: [] }, dead)); expect(words(bar)).toMatch(/Back in 5 s/); expect(words(bar)).not.toMatch(TIP);
+    now += 5000; step(view({ st: ours }, { ...on, life: 2 })); step(view({ st: ours }, { ...off, life: 2 })); now += 1000; step(view({ st: ours, ships: [] }, { ...dead, ...off, life: 2 })); expect(words(bar)).toMatch(TIP);
+  });
   it("the HUD keeps its size and is left alone while nothing changes (F8)", async () => {
     await begin(); step(view()); step(view()); const { __nebula } = dom.window as any, before = __nebula.writes, bar = dom.hud.all("cmdbar")[0], css = bar.style.height;
     const t0 = t; for (let i = 0; i < 100; i++) { const v = view(); v.t = t0 + i / 1000; step(v); }

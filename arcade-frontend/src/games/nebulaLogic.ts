@@ -71,6 +71,18 @@ export class Log {
 export const stationNews = (e: { k: string; o: number; tm?: number }) =>
   e.k === "take" ? `${TEAM(e.o)} took the station` : e.k === "orb" ? ((e.tm ?? -1) >= 0 ? `${TEAM(e.tm!)} broke ${TEAM(e.o)}'s orb` : `${TEAM(e.o)}'s orb is gone`) : `${TEAM(e.o)} lost a station arm`;
 
+/** When you last flew off your team's station while it was still theirs. Losing the station under you, or going down on it,
+ *  isn't leaving it. */
+export class Cover {
+  private on = false;
+  left = -1e9;
+  /** `held`: your team has the station now. `onDeck`: you fly over its deck. */
+  see(held: boolean, onDeck: boolean, flying: boolean, now: number) {
+    if (this.on && held && flying && !onDeck) this.left = now;
+    this.on = held && flying && onDeck;
+  }
+}
+
 /** What the page saw before a death, for the one line under it. */
 export interface DeathFacts { gun: string; nearStation: boolean; theirStation: boolean; leftStation: number; foes: number; friends: number; life: number; fromDock: number }
 /** One plain line about what just happened: only what the player could know, only what this release has. */

@@ -6,7 +6,7 @@ import { audioCtx, loadClips, play } from "../audio";
 import { ARM_ANGLES, STATION, type StationLook } from "../art/nebulaModels";
 import { nebulaCrosshair, type MapMark, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
 import { NebulaHud } from "./nebulaHud";
-import { deathHint, gunOf, Sender, stationNews, stationParts, thrustOf, turn, viewBox, type Part, type StationRow } from "./nebulaLogic";
+import { Cover, deathHint, gunOf, Sender, stationNews, stationParts, thrustOf, turn, viewBox, type Part, type StationRow } from "./nebulaLogic";
 import { Clock, meetsArm, meetsCircle, Other, Own, Shots, Trigger, type Flight, type Shot } from "./nebulaPredict";
 import { NebulaScene, type Boom, type DockAt, type Flash, type Frame, type Ripple, type ShipDraw, type Spark } from "./nebulaScene";
 import { NEBULA_CLIPS, NEBULA_SOUNDS } from "./nebulaSounds";
@@ -40,7 +40,8 @@ export default function nebula(c: GameCtx): GameClient {
   (window as unknown as { __nebula: NebulaPerf }).__nebula = perf;
   let stat: any = null, g: any = null, me: any = null, scene: NebulaScene | null = null, loading = false, gone = false, misses = 0, grewAt = -1e9;
   let seq = 0, press = 0, aim = 0, reach = 0, ever = false, wasOwner = -1, side = 0, last = 0, aspect = 16 / 9;
-  let hint = "", life = -1, born = 0, sheltered = -1e9, camSet = false, launched = false, clips = false, started = false, cursor = "";
+  const cover = new Cover();
+  let hint = "", life = -1, born = 0, camSet = false, launched = false, clips = false, started = false, cursor = "";
   const P = { x: 0, y: 0, a: 0 };
 
   const sfx = (k: keyof typeof NEBULA_SOUNDS, x?: number, y?: number) => {
@@ -161,7 +162,7 @@ export default function nebula(c: GameCtx): GameClient {
     const t = teamOf(me.id); let foes = 0, friends = 0;
     for (const r of g.ships) { if (r[0] === me.id) continue; if (teamOf(r[0]) !== t) { if (!(r[8] & 2) && onScreen(r[1], r[2])) foes++; } else if (dist(r[1], r[2], me.x, me.y) <= 650) friends++; }
     const st = g.st as StationRow | null, near = dist(me.x, me.y, stat.station.x, stat.station.y) < 420;
-    hint = deathHint({ gun: me.by?.[1] ?? "", nearStation: near, theirStation: near && !!st && st.o >= 0 && st.o !== t && st.b > 0, leftStation: now / 1000 - sheltered, foes, friends, life: now / 1000 - born, fromDock: 0 });
+    hint = deathHint({ gun: me.by?.[1] ?? "", nearStation: near, theirStation: near && !!st && st.o >= 0 && st.o !== t && st.b > 0, leftStation: now / 1000 - cover.left, foes, friends, life: now / 1000 - born, fromDock: 0 });
   };
 
   const client: GameClient = {
@@ -191,7 +192,7 @@ export default function nebula(c: GameCtx): GameClient {
         own.view(me, me.auto ? deg[me.id] : null, view.t, old, s2, stat.friction);
         if (me.life !== life) { life = me.life; born = now / 1000; launched = false; camSet = false; }
         if (me.st === "dead" && was && was.st !== "dead" && was.id === me.id) died(now);
-        if (me.st === "flying" && stat && view.st?.o === teamOf(me.id) && view.st.b > 0 && dist(me.x, me.y, stat.station.x, stat.station.y) <= stat.station.deck) sheltered = now / 1000;
+        cover.see(view.st?.o === teamOf(me.id) && view.st.b > 0, dist(me.x, me.y, stat.station.x, stat.station.y) <= stat.station.deck, me.st === "flying", now / 1000);
         let mine = false; for (const q of shots.list) if (q.mine && q.id < 0) { mine = true; break; }
         if (!mine) gun.sync(view.t + me.cd);
       } else own.drop();

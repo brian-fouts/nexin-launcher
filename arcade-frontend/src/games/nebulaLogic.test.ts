@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardRows, clock, deathHint, gunOf, Log, LOG_ROWS, penLine, Sender, stationLine, stationNews, stationParts, thrustOf, turn, viewBox, type Part } from "./nebulaLogic";
+import { boardRows, clock, Cover, deathHint, gunOf, Log, LOG_ROWS, penLine, Sender, stationLine, stationNews, stationParts, thrustOf, turn, viewBox, type Part } from "./nebulaLogic";
 
 const st = (o: number, a: number[], b: number, c: [number, number, number] = [-1, 0, 0]) => ({ o, a, b, c });
 const facts = { gun: "light", nearStation: false, theirStation: false, leftStation: 99, foes: 1, friends: 0, life: 10, fromDock: 0 };
@@ -25,6 +25,14 @@ describe("Nexin Nebula, worked out without drawing", () => {
     expect(stationLine(st(-1, [0, 0, 0, 0], 0, [0, 7.5, 1]), 15).kind).toBe("contested");
     expect(stationLine(st(1, [10, 10, 0, 0], 10), 15)).toEqual({ text: "Orange holds it", share: 0.5, kind: "held", team: 1 });
     expect(stationLine(st(1, [0, 0, 0, 0], 4), 15)).toMatchObject({ text: "Orange's orb is bare", share: 0.4 });
+  });
+  it("leaving the station's cover: only by flying off it while your team still has it", () => {
+    const c = new Cover(); c.see(true, false, true, 1); expect(c.left).toBeLessThan(-1e8); // flying past
+    c.see(true, true, true, 2); c.see(true, true, true, 3); expect(c.left).toBeLessThan(-1e8); // still on it
+    c.see(false, true, true, 4); c.see(false, false, true, 5); expect(c.left).toBeLessThan(-1e8); // the orb broke first, then you left
+    c.see(true, true, true, 6); c.see(false, false, true, 7); expect(c.left).toBeLessThan(-1e8); // both in one message
+    c.see(true, true, true, 8); c.see(true, false, false, 9); c.see(true, false, true, 14); expect(c.left).toBeLessThan(-1e8); // down on the deck, then out of the dock
+    c.see(true, true, true, 20); c.see(true, false, true, 21); c.see(false, false, true, 22); expect(c.left).toBe(21); // left, and it fell later
   });
   it("the log keeps six rows, newest first, and marks your kills and deaths", () => {
     const l = new Log(), name = (i: number) => `n${i}`;
