@@ -67,7 +67,8 @@ def play(teams: int, minutes: float, seed: int, skill: str = "normal", garage: b
         if g.garage and k % 30 == 0:
             for s in g.ships:
                 worth = sum(sum(D.PART_PRICES[:n]) for n in s.parts.values()) + \
-                    sum(D.WEAPONS[D.CLASSES[c]["guns"][1]]["price"] for c in s.upgraded) + sum(D.CLASSES[c]["price"] for c in s.owned)
+                    sum(D.WEAPONS[D.CLASSES[c]["guns"][1]]["price"] for c in s.upgraded) + sum(D.CLASSES[c]["price"] for c in s.owned) + \
+                    sum(s.paid.values())
                 if worth:
                     first.setdefault(s.i, g.t)
                 if k % 1800 == 0:

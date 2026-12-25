@@ -133,9 +133,9 @@ def capture_gold(held: float) -> int:
     return min(D.CAPTURE_MAX, int(D.CAPTURE_GOLD + D.CAPTURE_PER_MIN * held / 60))
 
 
-def behind_gold(score: list, team: int) -> int:
-    """Gold a second more for everyone on a team that is behind on kills."""
-    return min(D.BEHIND_MAX, (max(score) - score[team]) // D.BEHIND_KILLS)
+def behind_gold(score: list, team: int, hulls: bool = False) -> int:
+    """Gold a second more for everyone on a team that is behind on kills; sooner with all hulls on."""
+    return min(D.BEHIND_MAX, (max(score) - score[team]) // (D.BEHIND_KILLS_HULLS if hulls else D.BEHIND_KILLS))
 
 
 def catch_up(seconds: float) -> float:

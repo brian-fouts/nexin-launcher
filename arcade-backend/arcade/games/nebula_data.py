@@ -57,15 +57,15 @@ FRICTION = 0.08  # of the speed, per second, while not thrusting
 CLASSES = {
     "scout": {"name": "Scout", "hull": 165, "armor": 0.0, "thrust": 420, "top": 340, "r": 15, "price": 0,
               "guns": ("light", "needle")},
-    "interceptor": {"name": "Interceptor", "hull": 198, "armor": 0.05, "thrust": 370, "top": 325, "r": 17, "price": 400,
+    "interceptor": {"name": "Interceptor", "hull": 230, "armor": 0.05, "thrust": 370, "top": 325, "r": 17, "price": 400,
                     "guns": ("laser", "focus")},
-    "fighter": {"name": "Fighter", "hull": 264, "armor": 0.10, "thrust": 310, "top": 295, "r": 19, "price": 800,
+    "fighter": {"name": "Fighter", "hull": 304, "armor": 0.10, "thrust": 310, "top": 295, "r": 19, "price": 800,
                 "guns": ("cannon", "rail")},
-    "gunship": {"name": "Gunship", "hull": 341, "armor": 0.15, "thrust": 240, "top": 260, "r": 23, "price": 1200,
+    "gunship": {"name": "Gunship", "hull": 392, "armor": 0.15, "thrust": 240, "top": 260, "r": 23, "price": 1200,
                 "guns": ("plasma", "charged")},
-    "frigate": {"name": "Missile frigate", "hull": 385, "armor": 0.15, "thrust": 190, "top": 235, "r": 26, "price": 1500,
+    "frigate": {"name": "Missile frigate", "hull": 443, "armor": 0.15, "thrust": 190, "top": 235, "r": 26, "price": 1500,
                 "guns": ("missile", "remote")},
-    "dreadnought": {"name": "Dreadnought", "hull": 616, "armor": 0.25, "thrust": 140, "top": 205, "r": 32, "price": 2200,
+    "dreadnought": {"name": "Dreadnought", "hull": 708, "armor": 0.25, "thrust": 140, "top": 205, "r": 32, "price": 2200,
                     "guns": ("siege", "shock")},
 }
 CLASS_IDS = tuple(CLASSES)
@@ -92,23 +92,23 @@ WEAPONS = {
     "light": {"name": "Light guns", "kind": "bolt", "price": 0, "dmg": 5, "rate": 8, "speed": 800, "range": 420, "r": 3},
     "needle": {"name": "Needle gun", "kind": "bolt", "price": 500, "dmg": 6, "rate": 8, "speed": 900, "range": 460, "r": 3,
                "pierce": True, "streak": 0.20, "streak_max": 3.4},
-    "laser": {"name": "Laser beam", "kind": "beam", "price": 0, "dmg": 40, "rate": 1, "speed": 0, "range": 260, "r": 4},
-    "focus": {"name": "Focusing beam", "kind": "beam", "price": 600, "dmg": 46, "rate": 1, "speed": 0, "range": 300, "r": 4,
+    "laser": {"name": "Laser beam", "kind": "beam", "price": 0, "dmg": 34, "rate": 1, "speed": 0, "range": 260, "r": 4},
+    "focus": {"name": "Focusing beam", "kind": "beam", "price": 600, "dmg": 38, "rate": 1, "speed": 0, "range": 300, "r": 4,
               "heat": 0.25, "heat_max": 2.0},
-    "cannon": {"name": "Cannon", "kind": "bolt", "price": 0, "dmg": 35, "rate": 1.6, "speed": 800, "range": 520, "r": 5},
-    "rail": {"name": "Railgun", "kind": "bolt", "price": 800, "dmg": 120, "rate": 1 / 1.5, "speed": 2400, "range": 700, "r": 5,
+    "cannon": {"name": "Cannon", "kind": "bolt", "price": 0, "dmg": 31, "rate": 1.6, "speed": 800, "range": 520, "r": 5},
+    "rail": {"name": "Railgun", "kind": "bolt", "price": 800, "dmg": 100, "rate": 1 / 1.5, "speed": 2400, "range": 700, "r": 5,
              "pierce": True, "through": True, "charge": 1.0, "full_only": True},
-    "plasma": {"name": "Plasma cannon", "kind": "shell", "price": 0, "dmg": 46, "rate": 1.25, "speed": 520, "range": 420,
+    "plasma": {"name": "Plasma cannon", "kind": "shell", "price": 0, "dmg": 40, "rate": 1.25, "speed": 520, "range": 420,
                "r": 8, "blast": 50},
-    "charged": {"name": "Charged plasma", "kind": "shell", "price": 1000, "dmg": 170, "rate": 0.5, "speed": 440,
+    "charged": {"name": "Charged plasma", "kind": "shell", "price": 1000, "dmg": 145, "rate": 0.5, "speed": 440,
                 "range": 460, "r": 16, "blast": 95, "charge": 1.2, "from": "plasma"},
-    "missile": {"name": "Ballistic missiles", "kind": "missile", "price": 0, "dmg": 145, "rate": 0.6, "speed": 400,
+    "missile": {"name": "Ballistic missiles", "kind": "missile", "price": 0, "dmg": 128, "rate": 0.6, "speed": 400,
                 "top": 1000, "accel": 700, "range": 600, "r": 9, "blast": 75},
-    "remote": {"name": "Remote warhead", "kind": "missile", "price": 1200, "dmg": 150, "rate": 0.6, "speed": 400,
+    "remote": {"name": "Remote warhead", "kind": "missile", "price": 1200, "dmg": 135, "rate": 0.6, "speed": 400,
                "top": 1000, "accel": 700, "range": 650, "r": 9, "blast": 115, "remote": True},
-    "siege": {"name": "Siege gun", "kind": "shell", "price": 0, "dmg": 170, "rate": 0.4, "speed": 360, "range": 520, "r": 12,
+    "siege": {"name": "Siege gun", "kind": "shell", "price": 0, "dmg": 150, "rate": 0.4, "speed": 360, "range": 520, "r": 12,
               "blast": 110, "station": 1.25},
-    "shock": {"name": "Shockwave shell", "kind": "shell", "price": 1500, "dmg": 230, "rate": 0.4, "speed": 400, "range": 560,
+    "shock": {"name": "Shockwave shell", "kind": "shell", "price": 1500, "dmg": 195, "rate": 0.4, "speed": 400, "range": 560,
               "r": 12, "blast": 125, "station": 1.25, "shove": (320.0, 100.0)},
 }
 WEAPON_IDS = tuple(WEAPONS) + ("arm",)  # "arm": the station's guns
@@ -140,7 +140,7 @@ DRAIN_EMPTY, DRAIN_ENEMY = 1.0, 2.0  # s of progress lost per second
 GOLD_START = 150
 INCOME = 4.0  # a second
 HOLD_INCOME = 3.0  # a second, to each player of the holding team
-BEHIND_KILLS, BEHIND_MAX = 4, 3  # a second more for every so many kills a team is behind the leaders, and the most of it
+BEHIND_KILLS, BEHIND_KILLS_HULLS, BEHIND_MAX = 4, 3, 3  # (the second with all hulls on) a second more for every so many kills a team is behind the leaders, and the most of it
 KILL_BASE, KILL_BASE_REPEAT = 100, 25
 REPEAT_AFTER, REPEAT_WINDOW = 2, 180.0  # from the third kill of the same victim in 3 minutes
 KILL_STREAK, KILL_STREAK_MAX = 25, 300
@@ -159,9 +159,9 @@ BOT_SPENDS_AFTER = 180.0  # s after a person left before a bot spends the gold o
 # bots with the other hulls on (Balance v1, section 4, "Bots and hulls")
 BOT_MOST = {"scout": 3, "dreadnought": 1}  # of a hull in a team, flown or saved for; two of any other
 BOT_LIGHT = ("scout", "interceptor")  # one of these always stays
-BOT_GIVES_UP, BOT_GIVES_UP_BIG = 2, 4  # deaths while saving for a hull or gun; for the Dreadnought
 BOT_INCOME, BOT_FLIES = 7.7, 300.0  # gold a second it reckons with; s it wants to fly a hull it saved for
 BOT_SETTLES = ("gunship", "fighter", "interceptor")  # the next goal when it can pay nothing
+BOT_LIGHT_BREAKS_OFF = 0.85  # the Interceptor's share of hull left at which it goes home from a fight; the others 0.66
 BOT_LATE = 180.0  # s before the end: no more saving
 BOT_NEXT_GOAL = 300.0  # s after buying a hull before it thinks of another
 # what its team needs, on the scale of the duel model's logarithms, 0.7 = twice as good (build):

@@ -87,7 +87,7 @@ class Ship:
         self.brain = bots.Brain()
 
     # -------------------------------------------------------------------- the pilot's record
-    RECORD = ("who", "gold", "cls", "owned", "upgraded", "parts", "kills", "deaths", "assists", "captures", "streak", "station")
+    RECORD = ("who", "gold", "cls", "owned", "upgraded", "paid", "parts", "kills", "deaths", "assists", "captures", "streak", "station")
 
     def fresh(self, who: int = 0, gold: float = 0.0) -> None:
         self.who = who  # names the pilot's record in kills, assists and the station's damage
@@ -95,6 +95,7 @@ class Ship:
         self.cls = D.START_CLASS
         self.owned = {D.START_CLASS}
         self.upgraded: set = set()  # classes whose upgraded gun is bought
+        self.paid: dict = {}  # hull or better gun -> gold paid in towards it, never given back
         self.parts = {p: 0 for p in D.PARTS}
         self.kills = self.deaths = self.assists = self.captures = self.streak = 0
         self.refit()
@@ -329,6 +330,8 @@ class Game(BaseGame):
                 self._pilot(s, False)
             if act == "buy":
                 self.buy(s, msg.get("item"))
+            elif act == "pay":
+                self.pay(s, msg.get("item"))
             elif act == "swap":
                 self.swap(s, msg.get("cls"))
             return
@@ -388,15 +391,15 @@ class Game(BaseGame):
             self.station.quiet(self.t)
 
     def offer(self, s: Ship, item) -> int | None:
-        """The price if this ship may buy this item now, else None."""
+        """What is left to pay for this item if this ship may buy it now, else None."""
         if not isinstance(item, str) or not self.can_shop(s):
             return None
         if item in D.CLASSES:
-            return D.CLASSES[item]["price"] if D.class_on(item, self.on) and item not in s.owned else None
+            return D.CLASSES[item]["price"] - s.paid.get(item, 0) if D.class_on(item, self.on) and item not in s.owned else None
         if item in D.WEAPONS:
             for cls in s.owned:
                 if item == D.CLASSES[cls]["guns"][1] and cls not in s.upgraded:
-                    return D.WEAPONS[item]["price"]
+                    return D.WEAPONS[item]["price"] - s.paid.get(item, 0)
             return None
         part = item[:-1]
         if part in D.PARTS and s.parts[part] < D.PART_STEPS and item == f"{part}{s.parts[part] + 1}":
@@ -408,6 +411,7 @@ class Game(BaseGame):
         if price is None or s.gold < price:
             return False
         s.gold -= price
+        s.paid.pop(item, None)
         if item in D.CLASSES:
             s.owned.add(item)
             self._fit(s, item)
@@ -421,6 +425,23 @@ class Game(BaseGame):
             s.shield += s.shield_max - had
         if s.here and not s.bot:
             self.emit("bought", to=s.pid, item=item)
+        return True
+
+    def pay(self, s: Ship, item) -> bool:
+        """Release 3: all the gold it carries towards a hull or its better gun. It is spent: death doesn't halve it, and it
+        stays with that item. With enough of it, the item is bought."""
+        left = self.offer(s, item) if self.on["hulls"] else None
+        if left is None or item not in D.CLASSES and item not in D.WEAPONS:
+            return False
+        if s.gold >= left:
+            return self.buy(s, item)
+        gold = int(s.gold)
+        if gold < 1:
+            return False
+        s.gold -= gold
+        s.paid[item] = s.paid.get(item, 0) + gold
+        if s.here and not s.bot:
+            self.emit("bought", to=s.pid, item=item, paid=gold)
         return True
 
     def bot_may_spend(self, s: Ship) -> bool:
@@ -467,7 +488,7 @@ class Game(BaseGame):
         self._arm_guns(dt)
         self._station(dt)
         if self.garage:
-            pay = [D.INCOME + (D.HOLD_INCOME if self.station.holder == t else 0.0) + M.behind_gold(self.score, t)
+            pay = [D.INCOME + (D.HOLD_INCOME if self.station.holder == t else 0.0) + M.behind_gold(self.score, t, self.on["hulls"])
                    for t in range(self.nteams)]
             for s in self.ships:
                 s.gold += pay[s.team] * dt
@@ -1066,6 +1087,8 @@ class Game(BaseGame):
             me.update(gold=int(s.gold), sh=math.ceil(s.shield), shMax=round(s.shield_max), cls=s.cls,
                       own=[c for c in D.CLASS_IDS if c in s.owned], up=[c for c in D.CLASS_IDS if c in s.upgraded],
                       parts=[s.parts[p] for p in D.PARTS], shop=self.can_shop(s))
+            if s.paid:
+                me["paid"] = dict(s.paid)
         return me
 
     def _scoreboard(self) -> list:

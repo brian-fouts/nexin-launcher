@@ -308,6 +308,26 @@ def test_a_bot_leaves_a_persons_gold_alone_until_they_are_gone_for_good():
 
 
 # ================================================================================================ hulls (Balance v1, "Bots and hulls")
+def test_an_interceptor_breaks_off_early_and_hunts_while_two_enemy_arms_stand():
+    for cls, share, home in (("interceptor", 0.84, True), ("interceptor", 0.86, False), ("fighter", 0.84, False)):
+        g = game()
+        s = put(g, fit(g, g.ships[0], cls), 3000, 1000)
+        put(g, team(g, 1)[0], 3200, 1000)
+        s.hull = share * s.hull_max
+        B.think(g, s)
+        assert s.brain.home is home, (cls, share)
+    for arms, jobs in ((4, {"hunt"}), (2, {"hunt"}), (1, {"gather", "break"})):
+        g = game()
+        st = own_station(g, 1)
+        st.arms[arms:] = [0.0] * (4 - arms)
+        s = put(g, fit(g, g.ships[0], "interceptor"), SX - 1000, SY)
+        s.station = st.look()
+        g.t = 60.0
+        B.think(g, s)
+        assert s.brain.job in jobs and s.brain.aim_at is None or arms == 1, arms
+        assert math.hypot(B.diff(SX, s.brain.goal[0]), B.diff(SY, s.brain.goal[1])) >= D.STATION_R + D.ARM_GUN["range"] or arms == 1
+
+
 def looks(g, s, seconds=1.0):
     """One look into the shop, a second later."""
     g.t += seconds
@@ -350,29 +370,40 @@ def test_a_team_keeps_to_its_mix_of_hulls_whatever_it_needs(teams):
     assert len(flown) >= 5
 
 
-def test_a_bot_with_a_goal_buys_two_cheap_parts_and_then_only_saves():
+def test_a_bot_with_a_goal_buys_two_cheap_parts_and_then_pays_in():
     g = game()
     s = goals(g, "frigate", "scout")
-    for gold, engine, shield in ((199, 0, 0), (200, 1, 0), (200, 1, 1), (1499, 1, 1)):
+    for gold, engine, shield, left in ((199, 0, 0, 199), (200, 1, 0, 0), (200, 1, 1, 0), (900.5, 1, 1, 0.5)):
         s.gold = gold
         looks(g, s)
-        assert (s.parts, s.cls, s.gun) == ({"engine": engine, "shield": shield, "repair": 0}, "scout", "light")
-    assert s.gold == 1499 and s.brain.saves == "frigate"
-    s.gold = 1500
+        assert (s.parts, s.cls, s.gun) == ({"engine": engine, "shield": shield, "repair": 0}, "scout", "light") and s.gold == left
+    assert s.paid == {"frigate": 900} and s.brain.saves == "frigate"
+    s.gold = 600
     looks(g, s)
-    assert s.cls == "frigate" and s.gold == 0
+    assert s.cls == "frigate" and s.gold == 0 and s.paid == {}
     s.gold = 199
     looks(g, s)
     assert s.gold == 199
-    s.gold = 1300  # the repair bot first, then it saves again
+    s.gold = 1300  # the repair bot first, then the gun, in the same way
     looks(g, s)
-    assert s.parts["repair"] == 1 and s.gold == 1100 and s.gun == "missile" and s.brain.saves == "remote"
-    s.gold = 1200
+    assert s.parts["repair"] == 1 and s.gold == 0 and s.gun == "missile" and s.brain.saves == "remote" and s.paid == {"remote": 1100}
+    s.gold = 100
     looks(g, s)
-    assert s.gun == "remote" and s.gold == 0 and s.brain.saves is None
+    assert s.gun == "remote" and s.gold == 0 and s.brain.saves is None and s.paid == {}
     s.gold = 500
     looks(g, s)
     assert sum(s.parts.values()) == 4 and s.gold == 0  # parts again, as soon as it can pay
+
+
+def test_an_interceptor_buys_its_second_shield_before_its_gun():
+    g = game()
+    s = fit(g, goals(g, "interceptor", "scout"), "interceptor", parts=1)
+    s.brain.since, s.gold = g.t, 499.0
+    looks(g, s)
+    assert s.gold == 499 and s.parts["shield"] == 1 and s.brain.saves is None
+    s.gold = 600.0
+    looks(g, s)
+    assert s.parts["shield"] == 2 and s.paid == {"focus": 100}
 
 
 def test_a_scout_by_choice_buys_as_with_the_scout_alone():
@@ -383,30 +414,34 @@ def test_a_scout_by_choice_buys_as_with_the_scout_alone():
     assert s.gun == "needle" and s.gold == 0
 
 
-@pytest.mark.parametrize("hull,deaths", [("frigate", 2), ("dreadnought", 4)])
-def test_a_saver_settles_after_so_many_deaths(hull, deaths):
-    for gold, want, flies in ((900, "fighter", True), (100, "gunship", False)):
-        g = game()
-        s = goals(g, hull, "scout")
-        s.parts.update(engine=1, shield=1)
+def test_a_bot_keeps_its_goal_however_often_it_dies_and_what_it_paid():
+    g = game()
+    s = goals(g, "dreadnought", "scout")
+    s.parts.update(engine=1, shield=1)
+    for n in range(1, 8):
+        s.gold = 300
         looks(g, s)
-        assert s.brain.saves == hull
-        for n in range(deaths):
-            assert s.brain.hull == hull
-            die(g, s)
-            assert s.brain.deaths == n + 1
-            s.gold = gold
-            looks(g, s)
-        assert s.brain.hull == want and (s.cls == want) is flies and s.brain.deaths == 0
+        die(g, s)
+        assert s.brain.hull == s.brain.saves == "dreadnought" and s.paid == {"dreadnought": 300 * n} and s.gold == 0
 
 
 def test_the_next_goal_is_the_first_one_below_with_room():
-    g = game()
+    g = game(time_limit=30)
     s = goals(g, "frigate", "scout", "gunship", "gunship", "fighter", "fighter")
     s.parts.update(engine=1, shield=1)
-    s.gold, s.brain.deaths = 10.0, 2
+    s.gold, g.t = 10.0, 1500 - 700 / 7.7  # too late for the frigate, not for the 400 of an interceptor
     looks(g, s)
-    assert s.brain.hull == s.brain.saves == "interceptor"
+    assert s.brain.hull == s.brain.saves == "interceptor" and s.paid == {"interceptor": 10}
+
+
+def test_a_bot_that_takes_over_goes_on_with_what_is_partly_paid():
+    g = game()
+    s = g.ships[0]
+    s.parts.update(engine=1, shield=1)
+    s.paid, s.gold = {"gunship": 500}, 100.0
+    s.brain = B.Brain()
+    looks(g, s)
+    assert s.brain.hull == "gunship" and s.paid == {"gunship": 600}
 
 
 def test_it_never_saves_for_a_hull_it_would_fly_less_than_five_minutes():
@@ -416,7 +451,12 @@ def test_it_never_saves_for_a_hull_it_would_fly_less_than_five_minutes():
     s.gold = 1000.0
     g.t = 1500 - 1200 / 7.7 - 3  # just enough time for the missing 1,200
     looks(g, s)
-    assert s.brain.saves == "dreadnought"
+    assert s.brain.saves == "dreadnought" and s.paid == {"dreadnought": 1000}
+    s.gold = 900.0
+    looks(g, s, 60)  # what it paid in counts: 300 more are in time
+    assert s.brain.saves == "dreadnought" and s.paid == {"dreadnought": 1900}
+    s = goals(g, "dreadnought", "scout")
+    s.paid, s.gold = {}, 1000.0
     looks(g, s, 4)
     assert s.cls == "fighter"  # what it can pay now
 
@@ -433,30 +473,28 @@ def test_nobody_saves_in_the_last_three_minutes():
     assert s.gold == 250 and all(s.parts.values())  # no waiting for the railgun
 
 
-def test_it_gives_up_on_the_gun_after_two_deaths_and_then_buys_parts():
-    g = game()
+def test_it_pays_in_for_the_gun_and_buys_parts_once_there_is_no_time_for_it():
+    g = game(time_limit=30)
     s = fit(g, goals(g, "gunship", "scout"), "gunship", parts=1)
     s.brain.foes = {99: ("scout", 0)}
     s.gold = 600.0
     looks(g, s)
-    assert s.brain.saves == "charged" and s.gold == 600
-    for _ in range(2):
-        die(g, s)
-        s.gold = 600.0
-        looks(g, s)
+    assert s.brain.saves == "charged" and s.gold == 0 and s.paid == {"charged": 600}
+    die(g, s)
+    s.gold, g.t = 100.0, 1470.0  # 300 more can't be there in time
+    looks(g, s)
     assert s.brain.saves is None and s.gold == 100 and s.gun == "plasma" and s.cls == "gunship"
 
 
 def test_no_second_goal_within_five_minutes_and_one_swap_a_life():
     g = game()
-    s = fit(g, goals(g, "fighter", "scout"), "fighter", parts=3)
-    s.brain.no_gun.add("fighter")
-    s.brain.foes = {99: ("scout", 0)}
+    s = fit(g, goals(g, "fighter", "scout"), "fighter", True, parts=3)
+    s.brain.foes = {99: ("interceptor", 0)}
     s.gold = 5000.0
     looks(g, s, D.BOT_NEXT_GOAL - 1)
     assert s.owned == {"scout", "fighter"} and s.gold == 5000
     looks(g, s, 2)
-    assert s.cls == "dreadnought"  # nobody has one, and it crushes Scouts
+    assert s.cls == "dreadnought"  # nobody has one, and it crushes Interceptors
     for m in team(g, 0)[2:]:
         m.brain.hull = "gunship"
     s.upgraded, s.gold = {"scout"}, 0.0
@@ -483,10 +521,10 @@ def test_with_the_price_aboard_it_flies_home_unless_somebody_is_near_or_it_sits_
     looks(g, s)
     assert s.brain.saves == "interceptor"
     put(g, s, SX - 900, SY)
-    s.gold = 399.0
+    s.paid, s.gold = {"interceptor": 100}, 299.0
     looks(g, s)
     assert s.brain.job != "shop"
-    s.gold = 400.0
+    s.gold = 300.0
     looks(g, s)
     assert s.brain.job == "shop" and s.brain.goal == g.docks[0]
     foe = put(g, team(g, 1)[0], SX - 700, SY)
@@ -540,7 +578,11 @@ def test_a_bot_hits_with_every_gun_a_ship_and_the_station(cls, up):
         g.step(DT)
     assert foe.deaths or foe.hull < 0.7 * foe.hull_max
     g = game()
-    own_station(g, 1)
+    st = own_station(g, 1)
+    if cls == "interceptor":  # while more arms stand it hunts ships
+        for i in (0, 2, 3):
+            g._hurt_station(i, 1e5, g.ships[0])
+    before = sum(st.arms) + st.orb
     s = put(g, fit(g, g.ships[0], cls, up, 3), SX - 520, SY)
     s.brain.hull = cls
     flies_alone(g, s)
@@ -548,7 +590,7 @@ def test_a_bot_hits_with_every_gun_a_ship_and_the_station(cls, up):
     for _ in range(300):
         s.brain.push = True
         g.step(DT)
-    assert sum(g.station.arms) + g.station.orb < 4.9
+    assert sum(st.arms) + st.orb < before - 0.1
 
 
 def test_a_match_with_every_hull():
