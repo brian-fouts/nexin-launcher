@@ -5317,14 +5317,168 @@ Owner's words: "Owner answers", 2026-12-21. Fun test: whom you set to which job 
   the same job); the vampire bot gets no skill info (fair perception).
 - *Later:* a possessed specialist keeps the skill (possession is post-v1).
 
-### Numbers (game-designer fills in, math only, step VS1)
-Growth per second of work per skill, the speed curve (suggestion: rate x (1 + skill), so master = 2x, growth slowing
-as skill rises: e.g. skill = 1 - e^(-t/T), T sized so a villager on one job every day is "Carpenter" by day 2 and
-"Master" by about day 5), title thresholds, forge make time and weapon prices, weapon-skill attack interval bound, and
-the check that a fully skilled village does not break N-table balance (night TTK, siege pacing, first 10 minutes).
+### Numbers (VS) (game-designer, 2026-12-25; math only)
+
+For game-dev (steps 17a, 17b, 18, 20), with VS-C1 to VS-C5 (tech doc, WB-VS). Seconds x f, metres not. Skills change **speed only**:
+yield, prices, HP, damage, hit chance and herd rules stay as built. Where the Rules above say *default* and this says a number, this wins.
+
+**1. Growth: s = 1 - e^(-W / T)**, W = the **base** work done in that skill, in seconds at skill 0. A load counts 5 s, a wall 4 s, however
+fast the villager did it. Walking, waiting, water, teardown, following and standing guard count nothing. Never falls. Settlers and starters begin at 0.
+
+| Skill | What counts (W) | T | Title at 0.30 | Master at 0.80 |
+|---|---|---|---|---|
+| Lumberjack | each wood load, 5 s | 120 | 9 loads: day 1, second 195-235 (trees at 22-28 m) | 39 loads: day 3-4 |
+| Mason | each stone load, 5 s | 90 | 7 loads: late day 1 (quarry at 42 m) | 29 loads: day 4 |
+| Hunter | each berry or meat load, 5 s | 90 | 7 loads: late day 1 or early day 2 | 29 loads: day 4-5 (berries sooner) |
+| Carpenter | own worker-seconds on sites, stone upgrades and repairs | 80 | 29 s: 8 walls, or 2 towers | 129 s: 33 walls |
+| Blacksmith | worker-seconds at the anvil | 60 | 2 weapons | 7 weapons |
+| Bow, sword, axe, pike | base interval of each arrow loosed at, or blow landed on, a vampire or beast | 40 | 8 arrows; 15 sword or pike blows; 8 axe blows | 33; 65; 33 |
+
+- Each villager's own work counts for itself; two on one site split it. Missed arrows count. Hungry villagers work, and so learn, at x 0.75.
+- An untitled value is still a real gain: there are no steps, the thresholds change only the label.
+- *Tests:* s after 9 and 39 wood loads = 0.31 and 0.80; the same W in one go or 100 pieces gives the same s (+-0.01); water and
+  5 idle days leave all ten values unchanged; a master's load counts 5 s, not 2.5.
+
+**2. What a skill speeds up**
+
+| Work | Rule | At 0 / 0.3 / 0.8 / 1 |
+|---|---|---|
+| Time at the node (chop, quarry, pick, butcher) | 5 s / (1 + s) | 5 / 3.8 / 2.8 / 2.5 s |
+| Walking home with that load | x (0.7 + 0.3 s) instead of x 0.7; never over the normal 3 m/s | 2.1 / 2.37 / 2.82 / 3.0 m/s |
+| Building, stone upgrade | rate x (1 + s) | wall 4 / 3.1 / 2.2 / 2 s |
+| Repair | rate x (1 + s), the RP hook; night x 0.5, one worker a building and the 10 s after a blow stay | wall 0 -> 100% by day 8 / 6.2 / 4.4 / 4 s |
+| Forging | rate x (1 + s) | 15 / 11.5 / 8.3 / 7.5 s |
+
+- **Why the walk home too:** 23 of the 28 s of a wood trip are walking, so the chop alone would make a master only 10% faster. With it:
+  wood (28 m) **x 1.31**, stone (42 m) x 1.28, berries (17 m) x 1.36, and x 1.1 at the first title. Water always walks at x 0.7.
+- The chop and hammer clips keep their speed and simply stop sooner. Fleeing, following and all other walking: as built.
+- `CARRY_MULT` is also read by the "home by dusk" estimate (`fang_night.py`) and `gather_trip_s`: both must take the skill, or masters go home too early.
+- **Food doesn't grow:** bushes and spared herds cap it (SD1), so a skilled hunter finishes sooner. Default hunters keep the herd floors.
+- *Tests:* each row at 0, 0.3 and 1; a load is 12 at any skill; cost and finished HP equal at 0 and 1; water at x 0.7 with every skill at 1.
+
+**3. Weapon skill: up to 20% less time between blows, x (1 - 0.2 s)**
+- **Sword, axe, pike:** 1.0 / 2.0 / 1.0 s -> **0.8 / 1.6 / 0.8 s** at 1. The first blow of a fight comes as today (1 / 2 / 1 s).
+- **Bow: the first five arrows at one foe always come 2.0 s apart; only from the sixth on x (1 - 0.2 s)**, so 1.6 s at 1. The count starts again
+  at another foe, or after 6 s without an arrow at this one. Draw (1.43 s), flight and hit chance: as built.
+- **Why:** three archers kill a vampire at 90 blood with their fifth volley, 8 s after the first hit. Any faster start breaks the 8 s
+  escape window. This way it can't break, at any level, skill or number of nights; a master archer pays off against whoever **stays**:
+  a vampire at the wall, a bear.
+
+| Seconds from first to last hit, skill 0 -> 1 | 1 bow | 2 | 3 | 4 |
+|---|---|---|---|---|
+| 90 blood | 24 -> 20.8 | 12 -> 11.2 | **8 -> 8** | 6 -> 6 |
+| 105 (L3) | 28 -> 24 | 14 -> 12.8 | **8 -> 8** | 6 -> 6 |
+| 135 (L5) | 34 -> 28.8 | 16 -> 14.4 | 10 -> 9.6 | 8 -> 8 |
+| 180 (L8) | 48 -> 40 | 24 -> 20.8 | 16 -> 14.4 | 12 -> 11.2 |
+
+- One skill per weapon; changing weapon keeps the old one's value. Heroes, creatures and vampires have none.
+- No number, label or changed field goes to a vampire: `lo` in the arrow event stays 1430 ms (VS-C2). It can see the faster blows.
+- *Tests:* this table; five arrows at skill 1 land at 0, 2, 4, 6, 8 s, the sixth at 9.6; new foe or 6 s pause: 2.0 s again.
+
+**4. Night balance with every soldier a master** (all by the formulas in `test_fang_balance.py`)
+
+| Check | Skill 0 | Skill 1 | Limit |
+|---|---|---|---|
+| N8, 1v1: L3 wood / L8 wood / L8 stone | 4.02 / 1.39 / 4.09 | 4.34 / 1.58 / 4.66 | >= 1.2 |
+| V2 against a turtle (2 bears, 2 archers) | 1.86 | 1.62 | vampires still win, >= 1.2 |
+| Nest storm, hero + 1: axe / sword / pike / bow | 1.04 / 1.00 / 0.93 / 0.82 | 1.17 / 1.09 / 1.00 / <= 0.90 | < 1.2: still even |
+| Bear at a breach, lowest pick | 4.09 | 5.0 | humans win already |
+| 4 swords against L5 / L6 | W 7 s -2 / W 8 s -2 | W 5.8 s -1 / W 6.6 s -2 | - |
+| 4 of any one weapon against L7, L8 | all lose (best 85% / 78% dealt) | **all still lose** (85% / 78%) | nobody wins from L7 |
+| 4 swords against L7 / L8 with wings | 51% / 47% | 58% / 53% | under 60% |
+
+- **No N10 cell changes winner, and the best weapon in all ten N17 situations stays the same.** So skilled soldiers win sooner and lose
+  one fewer up to L6, and the L7 vampire still beats a squad. 30% would turn the axe storm into an outright win (1.24): 20% is the cap.
+  One squad changes at L5: one of each weapon now wins, but its last man falls with the vampire (W 9 s -4, was 89% dealt).
+- **One tower archer** (the "under 4 dps" test): 3.8 at skill 0 as today; at skill 1 it is 3.8 for five arrows, then 4.75. That test keeps its limit at skill 0.
+- **The vampire bot's ramp does not change:** `VISIT` (VB1 item 1) stays cell for cell, and so do its entry sums, which use the 2.0 s it can know
+  about. In the longest entry (14 s of light) a master looses 7 arrows instead of 6. A vampire gains 15 HP, two arrows, with every level.
+  The way back to the dark (<= 14 m) still takes at most 2 arrows a bow, as VB1 item 4 counts. Step 17b therefore applies no ramp change.
+- **Bots ease off on later nights (known):** skill isn't the cause and mustn't hide it. Fix it in the VB follow-up by the bots' blood,
+  never by slowing villagers down. **Guard:** the 20 comparison matches after 17b, run once by hand, not in CI: bot deaths <= 22, skips <= 18
+  as before. If not, set the 0.2 to 0.15; nothing else moves.
+
+**5. Titles**
+- **0.30: Lumberjack, Mason, Hunter, Carpenter, Blacksmith, Archer, Swordfighter, Axe fighter, Pike fighter. 0.80: "Master " in front.**
+- One title: the highest of the ten. It changes to another skill only when that one leads by **0.05**, so it never flickers. Kept on arming:
+  a former carpenter with a bow stays "Carpenter" until the bow passes it.
+- **Panel:** one villager picked: a bar for each skill above 0, highest first, at most 5, with a mark at 0.30 and 0.80. Several picked: the
+  titles counted ("2 Carpenters, 1 Mason"). Fixed panel size.
+- *Tests:* 0.29 none, 0.30 title, 0.80 Master; lead 0.04 keeps, 0.05 changes.
+
+**6. Losing one hurts**
+- Over the next 5 days a new lumberjack brings 59 wood less than the master did, a new mason 41 stone less, **on top of** the missing
+  day until the settler comes (~120 wood) and its price. So a master costs about half again as much as a beginner.
+- A lost master carpenter or smith: every wall, repair and weapon takes twice as long again.
+- The comeback discount saves at most 10 food + 5 water: letting a master die never pays (SD1 item 4).
+- **Missing notice:** titled: "Anna the carpenter hasn't come back (last seen <place>)", untitled as built. "Taken" and "found dead" name the title the
+  same way. Same delays and directions as built, only to humans who learn of it. *Test:* the three texts with and without a title; none in a vampire's events.
+
+**7. The forge**
+
+| | Number | Why |
+|---|---|---|
+| Cost | **25 wood + 10 stone** | about one day-1 tower; stone leaves 10 of the start 20 |
+| HP / build time | **400 / 10 s** | as the storehouse, a little quicker |
+| Cells / shade box | **2 x 2 (4 x 4 m) / 3.5 x 3.5 x 3.0 m** | tower's plot, lower; the art-director may lower the box, not grow it past 4 x 4 |
+| Light | **none**: not in `LIGHT_R`, not counted in the 60% or the 32 lights, burns no wood | embers only; it must not replace a torch |
+| How many | no limit; **one smith each**; the rack is shared by the village | a second forge is rarely right, never forbidden |
+| Vampires | can claw it like any building; no sabotage; repair as RP (12 wood + 5 stone at most, 20 s) | nothing new to learn |
+
+- **The job "Work the forge":** a standing order like Repair. The smith stands at the anvil by day, and goes home at dusk like everyone. While the rack
+  is full or the stock is short it does the job it had before, and comes back when there is work: the forge never costs an idle villager.
+- **What it makes: one choice for the village**, bow (at first), sword, axe or pike, until **2 / 2 / 4 of that kind** (1v1 / 3v3 / 6v6:
+  max(2, ceil(S0 / 12))) lie ready. A new choice starts with the next weapon.
+- **15 s each.** Material is paid when a weapon is begun: **bow, pike 8 wood; sword, axe 4 wood + 2 stone** (40% of the instant price). Never from
+  tonight's lamp wood (RP rule). A begun weapon waits on the anvil through night, a death or a new smith; it is lost only with the forge.
+- **Arming takes from the rack first, free; none of that kind ready: today's instant price**, forge or not. So a forge never blocks arming.
+  Time and place as built (5 s at a storehouse door). Reserved at the click; if the walker falls or is let go, what it took comes back once: weapon or price.
+- **Old weapons:** from the first finished forge on, a re-armed soldier's old weapon goes to the rack instead of paying its price back, for good, even if the
+  forge falls. Otherwise a bow made for 8 wood could be turned in for 20. Before that: as built. These may pass the 2 / 2 / 4.
+- **Is it worth it?** A bow saves 12 wood for 15 s of work, worth ~7 wood from a beginner, half that from a master. With the building it pays for
+  itself after **about 6 weapons**. So: right for a village that arms or re-arms (3v3 and up, long matches), optional at 1v1, required nowhere. The real price of a
+  soldier stays the worker.
+- *Tests:* cost, HP, times, box; 2 / 2 / 4; short stock and full rack send the smith to its old job and back; rack arming leaves wood and stone
+  unchanged; empty rack pays 20 wood; refund once; 10 re-arms in a circle never raise wood or stone; no forge ever: arming exactly as today; rack never below 0.
+
+**8. Jobs given by hand, and the bots**
+- **By hand** (VS-C4): any command, Assign, Arm, Repair or forge order from a player. Kept until the next order or **Free**. Follow and Unfollow don't
+  change it. Free: clears the mark and any standing order; the villager takes the village's default work, and keeps all skills.
+- **Hero bots** never take, arm, or re-order a marked villager, in any village. Of those left, they pick a builder and a repairer by the highest Carpenter
+  value in steps of 0.1, then by today's order. So the same one builds each time.
+- **Repairers beside a player (from 17a):** at most ceil(workers / 12), the player's own counted in, unmarked only, by RP item 3's rules. If the player has
+  that many, bots add none. The four RP notices stay; the dawn one shows only while nobody mends.
+- **Forge:** only all-bot villages build one: 24 or more starting people (S0), from day 2, when the day's plan is done and the stock after paying keeps
+  `SPARE` + 20 wood. One smith, the best free one; it makes bows, on Hard pikes too after a beast alarm. Easy doesn't. Beside a player no bot builds or staffs one, but its
+  tower bows come from the rack first.
+- *Tests:* one per line above, by set-up state; a marked villager survives 100 bot looks; S0 23 / 24; day's plan not done: no forge.
+
+**9. First meeting: one new thing at a time, one line each, hint slot only, once a match**
+
+| When | What | Line |
+|---|---|---|
+| Day 1, ~second 200-260 | first title in the village | "Anna is a lumberjack now. The longer one job, the faster." |
+| Day 1, evening or later | first Carpenter, if not the first title | no line; the title shows it |
+| Night 1 or 2 | first Archer | no line |
+| Day 2, 60 s after dawn, no forge, >= 25 wood and 10 stone | the forge | "Build a forge (B): a smith makes weapons for less." |
+| First finished forge with no smith | the job | "Pick a villager, then click the forge to work it." |
+
+- **The first 10 minutes** hold one new idea, the title, and it comes by itself. Day-1 income rises by 4-7%, by day 5 by ~25%: more walls, never fewer.
+- RP's damage line (dawn of day 2) goes first; the forge line waits until nothing else was said for 20 s.
+- *Test:* each line once, in this order, never two in 20 s, none to a vampire.
+
+**Done means (VS)** - all by formula or a set-up state, no sims in CI
+1. Items 1 and 2 at 0, 0.3, 0.8, 1; no skill ever falls; nothing but time changes.
+2. Item 3's window table; for every blood 90-180 and 1-4 bows, time at skill 1 >= min(time at skill 0, 8 s).
+3. Item 4's table at skill 1; all nine N10 cells and all ten N17 best weapons as before; `VISIT` unchanged.
+4. A villager on the nearest wood (28 m) from the start has a title before the first dusk; a 1v1 player building 8 walls with one villager has a Carpenter.
+5. Titles, notices and lines as items 5, 6 and 9; nothing of skill, title, rack or forge choice in any vampire view or event.
+6. Item 7's tests: the forge never blocks, starves or multiplies anything.
+7. Item 8: no bot touches a marked villager; Free clears; repairers beside a player within the limit.
+8. VS stays within 0.04 ms a tick: work credited per load, else at most once a second per worker.
 
 ### Steps (VS)
-VS1. **Numbers brief** (game-designer; math only): the "Numbers" list above; recheck N17 (arming cost), the siege
+VS1. **Numbers brief** (done 2026-12-25, "Numbers (VS)" above; game-designer; math only): recheck N17 (arming cost), the siege
      pacing and first-10-minutes briefs with skilled villagers; "never starve the economy" holds.
 VS2. **cto requirements**: skill data per villager (6 + 4 floats) inside the tick and snapshot budgets; skill and
      title only in human views; tests named.
@@ -6468,7 +6622,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
     damaged building are told apart by day and by night; tools stay in the hands.
 
 #### VS: villager skills and the forge
-15. **VS1 numbers** - game-designer; no deploy. Do VS1, including repair speed and the forge's cost, HP and size,
+15. **VS1 numbers** (done 2026-12-25, "Numbers (VS)") - game-designer; no deploy. Do VS1, including repair speed and the forge's cost, HP and size,
     and whether the forge is a real server light (*default* no). The art-director adds a short size note: footprint, shade
     box, the smith's stand point and facing at the anvil. The model must fill its shade box.
     Skilled archers must keep the vampire's 8 s escape window from torchlight (first-10-minutes audit, item 2): 3 archers
@@ -6489,7 +6643,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
       takes that villager; Free clears the mark for the picked own-side villagers only, with the usual act checks (WB4).
     - **17b weapon skill, titles, missing notice:** strike and shot intervals; titles sent on change, skills at most once a
       second (VS-C1); the titled missing notice.
-      Applies step 15's ramp changes.
+      Step 15 changes nothing in the vampire bot's ramp ("Numbers (VS)" item 4): test that `VISIT` is unchanged.
       Tests: the escape window holds with master archers; the shared leak test for skills and titles; skills kept when a worker becomes a soldier; view size at max
       load.
 18. **VS3b forge** - game-dev; arcade-backend; no deploy. `forge` building (`KINDS`, `COST`, `HP`, `BUILD_S`, `FOOT`,
