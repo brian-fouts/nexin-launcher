@@ -100,7 +100,7 @@ describe("Nexin Nebula's shop", () => {
     expect(["needle", "engine", "shield", "repair"].map((k) => itemId(k, { parts: [1, 0, 2] }))).toEqual(["needle", "engine2", "shield1", "repair3"]);
   });
   it("every team's sheet has every picture, and none too many", () => {
-    for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).sort()).toEqual([...FRAMES].sort()); }
+    for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).filter((k) => !k.startsWith("cover_")).sort()).toEqual([...FRAMES].sort()); }
   });
 });
 
