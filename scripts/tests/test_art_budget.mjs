@@ -22,9 +22,9 @@ try {
   check('fang-hero: 1 primitive, 1 material, <= 4 influences, <= 65 joints', hero.primitives === 1 && hero.materials === 1 && hero.influences <= 4 && hero.joints <= 65)
   check('fang-hero: <= 1024 px images, <= 30 keys/s', hero.imagePx <= 1024 && hero.keysPerSec <= 30)
   check('fang-hero bytes cap is 1.5x the replaced file (326,204 B)', hero.maxBytes === Math.floor(326204 * 1.5), hero.maxBytes)
-  // F3: both villagers have a line, within art-check's GAME caps (3,500 tris, 256 px, 600 KiB; the girl's file
-  // GAME_OVER's 680,000 B since step 15)
-  for (const [id, bytes] of [['fang-worker', 600 * 1024], ['fang-worker-girl', 680000]]) {
+  // F3: both villagers have a line, within art-check's GAME caps (3,500 tris, 256 px; both files GAME_OVER's
+  // 680,000 B: hers since step 15, his since the repairs)
+  for (const [id, bytes] of [['fang-worker', 680000], ['fang-worker-girl', 680000]]) {
     const c = CAPS[id]
     check(`CAPS has ${id} within art-check GAME caps`, !!c && c.tris <= 3500 && c.imagePx <= 256 && c.maxBytes <= bytes && c.primitives === 1 && c.materials === 1 && c.keysPerSec <= 30, JSON.stringify(c))
   }
@@ -36,7 +36,7 @@ try {
   // F11: the F9 body moved onto fang-worker; the look checkpoint's line is gone
   check('CAPS has no fang-worker-recast (F11 deleted the F9 look checkpoint)', !('fang-worker-recast' in CAPS))
   const worker = CAPS['fang-worker']
-  check('CAPS has fang-worker within art-check GAME caps (3,500 tris, 600 KB, 1 primitive and material)', !!worker && worker.tris === 3500 && worker.maxBytes === 600 * 1024 && worker.primitives === 1 && worker.materials === 1 && worker.joints <= 65 && worker.influences <= 4 && worker.keysPerSec <= 30, JSON.stringify(worker))
+  check('CAPS has fang-worker within art-check GAME caps (3,500 tris, 680,000 bytes, 1 primitive and material)', !!worker && worker.tris === 3500 && worker.maxBytes === 680000 && worker.primitives === 1 && worker.materials === 1 && worker.joints <= 65 && worker.influences <= 4 && worker.keysPerSec <= 30, JSON.stringify(worker))
 
   // under the caps: passes and prints the numbers
   put('ok', 'fang-hero', glb({ tris: 2700, joints: 34, clips: [['walk', 1]], images: [png(256, 256)] }))

@@ -17,8 +17,9 @@ export const CAPS = {
   // F1 (726ee76b): Beast Hunter, arms clear the coat. Replaced file 326,204 bytes (sha 1fbaf622, art.lock 2026-12-17).
   'fang-hero': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: Math.floor(326204 * 1.5), keysPerSec: 30 },
   // F3 (cd20dd7d): villagers re-keyed as townsfolk (walk, run, idle; same keys, same bytes). Game LODs already sit near
-  // art-check's GAME file cap (600 KiB), which is stricter than 1.5x here, so the cap is GAME's.
-  'fang-worker': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
+  // art-check's GAME file cap (600 KiB). Repairs (docs/art/of-fire-and-fang-repairs.md 13.4): two more clips, the cap
+  // raised once to 680,000 B, the girl's (same as art-check GAME_OVER).
+  'fang-worker': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 680000, keysPerSec: 30 },
   // step 15: her butcher, build and mine get their own grip keys instead of sharing chop's: capped just above the
   // 659,556-byte game file (same cap as art-check GAME_OVER)
   'fang-worker-girl': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 680000, keysPerSec: 30 },

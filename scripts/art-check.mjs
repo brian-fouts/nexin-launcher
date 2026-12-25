@@ -64,6 +64,8 @@ export const GAME_OVER = {
   // of her chop; each now has its own grip keys (659,556 B > 600 KB). Cap just above that file (art-director round 2),
   // not 1.5x: tris, joints and textures unchanged (tech G15).
   'fang-worker-girl': { fileBytes: 680000 },
+  // Of Fire and Fang repairs (docs/art/of-fire-and-fang-repairs.md 13.4): the man's repair clips; raised once, to the girl's
+  'fang-worker': { fileBytes: 680000 },
 }
 /** G1: full guns, characters/guns/*.glb (no skin, joints or clips: G3) */
 export const GUN_FULL = { tris: 3000, imagePx: 1024, textureBytes: 6 * MB, primitives: 2, materials: 2, fileBytes: 512 * 1024 }
