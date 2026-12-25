@@ -484,8 +484,35 @@ def asleep_at_nest():
     return g, v
 
 
-def test_in_its_nest_a_vampire_takes_half_damage_and_wakes_to_fight():
+@pytest.mark.parametrize("here", [True, False])
+def test_a_players_woken_vampire_never_strikes_back_by_itself(here):
+    """Owner's hard rule 2026-12-25: a hit wakes a person's vampire (raid event), and fighting is up to them."""
     g, v = asleep_at_nest()
+    if not here:
+        g.set_connected("v0", False)
+    h = unit(g, "h0")
+    at(g, h, v.x + 1.5, v.y)
+    h.a = 180.0
+    g.hurt(v, 10, h)
+    for _ in range(80):
+        g.step(0.05)
+        assert v.state == 0 and v.target is None and (v.mx, v.my) == (0, 0)  # awake while the raider stands there
+    g.hurt(v, 10, h)
+    assert h.hp == h.max and [e["to"] for e in g.fx if e["k"] == "raid"] == ["v0"]  # told once a waking
+    if here:
+        g.command("v0", {"t": "attack", "tg": h.uid})
+        run(g, 3)
+        assert h.hp < h.max  # their own order still works
+    g.command("v0", {"t": "stop"})
+    v.target = None
+    at(g, h, v.x + 60, v.y)
+    run(g, 0.5)
+    assert v.state == fvp.SLEEPING  # the raider is gone
+
+
+def test_in_its_nest_a_vampire_takes_half_damage_and_a_bots_wakes_to_fight():
+    g, v = asleep_at_nest()
+    g.bots.add("v0")
     h = unit(g, "h0")
     at(g, h, v.x + 1.5, v.y)
     hp = v.hp

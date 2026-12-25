@@ -12,10 +12,9 @@ class BaseGame:
     # a player who arrives after the start joins the match (while add_player has room); False = they watch. Only
     # non-roster-locked games (no launcher-lobby lineup) take anyone after the start (room.py connect).
     LATE_JOIN = True
-    # team games (Capture the Flag, Castle Squabble, Skimmer; game-designer 3): a bot plays a launcher-lobby seat whose
-    # player hasn't connected yet, and hands it back when they do (room.py _play / connect). Chonk Sticks does the
-    # same through set_connected (its disconnected people are bot-driven). Elsewhere an absent player's seat waits.
-    STAND_INS = False
+    # Owner's hard rule (2026-12-25): a bot never decides anything for a person. An idle, disconnected, late or gone
+    # person's character stands still and stays theirs (`let_go`); bot code runs only the pids in `bots`, which are
+    # players of their own (tests/test_no_takeover.py checks every game).
 
     def __init__(self, settings: dict, rng: random.Random | None = None):
         self.settings = dict(settings or {})
@@ -26,7 +25,6 @@ class BaseGame:
         self.t = 0.0
         self.result: str | None = None  # set when the game is over: "<name> won", ...
         self.fx: list = []  # events since the last send (sounds, flashes); the room clears it
-        self.standins: set = set()  # human seats a bot plays for now (in `bots` while it does)
 
     # ------------------------------------------------------------ lifecycle (called by the room)
     def add_player(self, pid: str, name: str) -> bool:
@@ -49,27 +47,17 @@ class BaseGame:
     BOT_NAMES = ["Rusty", "Pickles", "Noodle", "Biscuit", "Gizmo", "Waffles", "Turbo", "Muffin", "Sprocket", "Dumpling"]
 
     def set_connected(self, pid: str, connected: bool) -> None:
+        was = self.connected.get(pid, True)
         self.connected[pid] = connected
+        if was and not connected and pid in self.names and pid not in self.bots:
+            self.let_go(pid)
+
+    def let_go(self, pid: str) -> None:
+        """Game hook: `pid` just disconnected. Drop what they were holding down and their move orders, so the character
+        stands still and nothing is left over when they come back. Never choose anything for them."""
 
     def begin(self) -> None:
         """Everyone is seated: the game starts now."""
-
-    def stand_in(self, pid: str, on: bool) -> None:
-        """A bot takes over `pid`'s seat (on) or gives it back (off). While it plays the seat, pid is in `bots`, so
-        every bot code path drives it; its stats stay the seat's. No-op for games without STAND_INS."""
-        if not self.STAND_INS or pid not in self.names:
-            return
-        if on and pid not in self.bots:
-            self.bots.add(pid)
-            self.standins.add(pid)
-            self.stand_in_changed(pid, True)
-        elif not on and pid in self.standins:
-            self.standins.discard(pid)
-            self.bots.discard(pid)
-            self.stand_in_changed(pid, False)
-
-    def stand_in_changed(self, pid: str, on: bool) -> None:
-        """Game hook: give `pid`'s seat a bot brain (on), or clear it so the player inherits no orders (off)."""
 
     # input acts the room passes on while the game is still loading: data requests only, never moves (room.command)
     LOADING_ACTS: tuple = ()

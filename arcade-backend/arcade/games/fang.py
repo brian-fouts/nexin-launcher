@@ -130,7 +130,7 @@ class Unit:
         self.sun_since = None  # young vampires: when it found itself in sun (the grace)
         self.burn = 0.0  # vampires: burnable sun seconds (step 6 turns them into damage)
         self.shade_end = None  # young vampires: seconds until the sun reaches its spot (None = not within the window)
-        self.retreat = None  # young vampires: auto-retreat waypoints (player input ignored meanwhile)
+        self.retreat = None  # a vampire bot's way to shade (waypoints); always None for a person's vampire
         self.sunmemo = None  # young vampires: the look-ahead memo
         self.mult = 1.0  # speed multiplier (hungry x0.75, carrying x0.7: fang_village)
         # villagers (fang_village): order, load, path, work timer, hunger, watchtower post, bow cooldown
@@ -164,6 +164,7 @@ class Unit:
         self.burn_seen = 0.0
         self.act = None
         self.target = None
+        self.waker = None  # a person's vampire: who woke it in its nest (uid); it stays awake while they are near
         self.next_strike = 0.0
         self.strike_end = 0.0
         self.nest = None
@@ -499,8 +500,6 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             if c is not None:
                 self.creature_command(c, t, msg)
             return
-        if u.retreat is not None and t in ("move", "stop"):
-            return  # SH5: a young vampire's auto-retreat ignores the player's moves until it stands in shade
         if t == "stop":
             u.mx = u.my = 0.0
             return
@@ -535,6 +534,16 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             else:
                 self.cancel_act(u)  # walking away breaks a feed (or a ritual, a burn)
         u.mx, u.my = dx, dy
+
+    def let_go(self, pid):
+        """An away player's hero or vampire stands still: no held keys, no attack order, for it or for the creatures it
+        was steering. What it was doing on the spot (a feed, a ritual, a burn) runs its course."""
+        u = self.units.get(self.by_pid.get(pid))
+        if u is None:
+            return
+        for o in [u] + self.my_creatures(pid):
+            o.mx = o.my = 0.0
+            o.target = None
 
     # ------------------------------------------------------------ simulation
     def step(self, dt):
@@ -1124,8 +1133,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         return side == HUMANS and any(self._rect_dist(b, t.cx, t.cy) <= r + TOWER_ADD for t in self.towers())
 
     def bots_only(self) -> bool:
-        """No human holds a seat (a bot standing in for one still counts as that human's)."""
-        return bool(self.names) and all(p in self.bots and p not in self.standins for p in self.names)
+        """No human holds a seat (an away player still holds theirs)."""
+        return bool(self.names) and all(p in self.bots for p in self.names)
 
     def view(self, pid):
         uid = self.by_pid.get(pid)
@@ -1182,8 +1191,6 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 out["me"]["cap"] = self.creature_cap(me)
                 if me.shade_end is not None:
                     out["me"]["shade_end"] = round(me.shade_end, 1)  # every vampire in shade, within the window
-                if me.retreat is not None:
-                    out["me"]["retreat"] = True
         if me is not None:
             sun = self.sun_rows(live | {me.uid} | ({u.uid for u in self.units.values() if u.side == me.side}))
             if sun:

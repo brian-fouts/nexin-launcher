@@ -1122,17 +1122,15 @@ def test_match_ends_while_down():
 
 
 def test_rejoin_while_down():
-    """FB2: a player who drops and rejoins during the down pause: a bot stands in (dead: it does nothing), the seat
-    comes back still down, then goes to the pen at 2 s and spawns at the wait."""
+    """FB2: a player who drops and rejoins during the down pause: still down when they come back, then the pen at 2 s
+    and the spawn at the wait."""
     g, a, b = duel()
     put(a, 10, 10)
     spot = (a.x, a.y)
     g._kill(a, b, "bolt")
     g.set_connected("a", False)
-    g.stand_in("a", True)
     for _ in range(15):
         g.step(DT)
-    g.stand_in("a", False)
     g.set_connected("a", True)
     v = g.view("a")
     assert v["me"]["dn"] == 1 and (a.x, a.y) == spot and a.mx == 0 and not a.fire
@@ -3327,12 +3325,6 @@ def test_bot_screen_is_the_players_screen_area():
     assert 0 < f["ty"] - b.y <= hh + 1e-6 and hh < 156  # pulled in to its screen's bottom edge, ~155 px down
 
 
-def test_stand_in_takes_the_bot_aspect():
-    g, a, b = duel()
-    g.stand_in_changed("a", True)
-    assert a.aspect == sk.BOT_ASPECT
-
-
 # ---------------------------------------------------------------- CTO build review, fix round 1
 def test_cto1_aspect_latched_so_flipping_never_widens_the_view():
     """Flipping the reported aspect every tick for 2 s: the box keeps the last accepted (latched) value, and no entity
@@ -3672,11 +3664,21 @@ def test_through_slit_only_its_way_and_only_across_the_bar():
     assert not g._through_slit(10.1 * TILE, y, 10.3 * TILE, y)  # in the tile, short of the bar
 
 
+def make_bot(g, pid):
+    """`pid`'s ship is a bot's from now on, set up as add_bot does."""
+    s = g.skiffs[pid]
+    g.bots.add(pid)
+    g.bot_order.append(pid)
+    s.ai = {"role": "runner", "i": len(g.bots), "goal": None, "mem": sk.Sightings(sk.BOT_MEMORY), "first": {},
+            "target": None}
+    s.aspect = sk.BOT_ASPECT
+    g._assign_roles(s.team)
+
+
 def bot_duel(grid, bot_x, foe_x):
-    """Ann as a bot (stand-in) at bot_x on row 5, Bob (human, idle) at foe_x; 2 s; the bolts Ann fired."""
+    """A bot (Ann's place) at bot_x on row 5, Bob (human, idle) at foe_x; 2 s; the bolts Ann fired."""
     g, a, b = boxed(grid)
-    g.bots.add("a")
-    g.stand_in_changed("a", True)
+    make_bot(g, "a")
     y = 5.5 * TILE
     for _ in range(int(2.0 / DT)):
         at(a, bot_x * TILE, y)

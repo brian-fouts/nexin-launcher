@@ -115,6 +115,12 @@ class Game(BaseGame):
         if connected and h:
             h.seq, h.seq_t = -1, self.t
 
+    def let_go(self, pid):
+        h = self.hunters[pid]
+        h.route.clear()
+        h.kx = h.ky = h.mx = h.my = 0.0
+        h.want.clear()
+
     def _bot_leaves(self) -> bool:
         """The newest bot goes home (its decoys with it). False if there is no bot to send."""
         bots = [pid for pid in self.hunters if pid in self.bots]

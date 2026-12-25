@@ -329,6 +329,12 @@ class EscapeGame(BaseGame):
                 p.tx = p.ty = None
                 p.route.clear()
 
+    def let_go(self, pid):
+        p = self.players[pid]
+        p.tx = p.ty = None
+        p.route.clear()
+        p.kx = p.ky = 0.0
+
     def _eat(self, p, slot):
         """Shroom World: eat the shroom in inventory slot `slot` (an int 0-5 that holds one, from a living player);
         anything else is ignored. Shrooms are all alike, so slot k holds one while k < inv."""

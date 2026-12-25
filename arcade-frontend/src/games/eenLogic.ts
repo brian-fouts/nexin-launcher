@@ -219,7 +219,7 @@ export function hudModel(v: EenView, meId: string, last: string): HudModel {
   const me = v.me && v.seats.some((s) => s.id === meId) ? v.me : undefined;
   const mine = !!me && v.turn === meId && !v.over;
   const who = nameOf(v, v.turn);
-  const turnLabel = v.over ? (v.winner === meId ? "You won" : `${nameOf(v, v.winner)} won`) : mine ? "Your turn" : `${who}'s turn`;
+  const turnLabel = v.over ? (!v.winner ? "Nobody won" : v.winner === meId ? "You won" : `${nameOf(v, v.winner)} won`) : mine ? "Your turn" : `${who}'s turn`;
   let banner: string | undefined;
   if (mine && me) {
     if (me.pick) banner = "Pick a colour: 1-4";
@@ -249,6 +249,7 @@ export function fxText(f: any, v: EenView, meId: string): string | null {
     case "een": return `${n(f.who)} called Een!`;
     case "caught": return `${n(f.by)} caught ${f.who === meId ? "you" : n(f.who)}: +${f.n}`;
     case "color": return `${n(f.who)} picked ${COLOUR_NAMES[f.color as Colour] ?? "a colour"}`;
+    case "kept": return `The colour stays ${COLOUR_NAMES[f.color as Colour] ?? "as it was"}`; // time ran out on a Wild
     case "skip": return `${n(f.who)} ${f.who === meId ? "are" : "is"} skipped`;
     case "reverse": return "Reverse: play turns around";
     case "shuffle": return "The discards were shuffled into a new pile";

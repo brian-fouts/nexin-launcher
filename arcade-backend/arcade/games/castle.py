@@ -442,7 +442,6 @@ class Game(BaseGame):
         return True
 
     SIDES = 2  # two sides (West, East): the launcher lobby's teams
-    STAND_INS = True
 
     def add_bot(self, team=None):
         """A bot on `team` (the launcher lobby's seat), else on the smaller side."""
@@ -451,10 +450,6 @@ class Game(BaseGame):
             return super().add_bot()
         finally:
             self._seat_team = None
-
-    def stand_in_changed(self, pid, on):
-        self.ai_t.pop(pid, None)  # a fresh think timer either way
-        self.eyes.pop(pid, None)  # ... and a stand-in starts with no memory of its own
 
     def summary(self):
         """The game-over screen (owner: "should show a summary. the players on the winning team, the players on the
@@ -1255,7 +1250,7 @@ class Game(BaseGame):
         eye.hp = self.castle[team]
         if t >= eye.scan_t - 1e-6:
             eye.scan_t += BOT_SCAN_EVERY
-            if eye.scan_t <= t:  # a long dt (or a stand-in seated late): never catch up by scanning twice
+            if eye.scan_t <= t:  # a long dt: never catch up by scanning twice
                 eye.scan_t = t + BOT_SCAN_EVERY
             self._bot_scan(pid, eye)
         return eye
