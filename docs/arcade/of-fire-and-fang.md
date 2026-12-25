@@ -6378,6 +6378,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
         **Deaths:** the two more come from item 6c alone (with the old exception back, all 20 matches are as before step 11: 22 and 18; with sabotage off instead: 26 and 15). Skips fell, so
         by item 6c's guard the exception stays out. For the game-designer: is 24 all right?
         **Herds:** siege pacing seeds 2 and 5 and the 1v1 three nights pass again, assertions unchanged.
+        The known failing 6v6 Easy sim fails at the same bot and night, but later: first contact at second 138 instead of 122 (limit 120), from item 6c.
         **Cost:** the light clock is 0.001 ms a tick for 6 lit bots by 8 towers, and at most 0.06 ms on the two ticks of an exposure that look at the towers.
       - **Unit states for the art:** `REPAIRING` 5 and `TEARING` 6 in the unit row, to who sees the unit. The client live today knows neither and shows
         its `idle` clip for both, without the hammer sound: nothing breaks, but a repairer seems to stand still. So step 13's client (or two lines in
