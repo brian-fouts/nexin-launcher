@@ -684,6 +684,25 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
 6. **After the hull:** repair bot 1, the hull's upgraded gun, then steps 2 and 3 in the order of its taste list. For the gun it saves too, with the same 2 deaths; parts it buys as soon as it can pay.
 7. It swaps to another hull it owns when the need changes, only when docked, at most once per life. No second goal within 5 minutes of buying a hull.
 
+**Built 2026-12-25** (switch `hulls` off, so not live). What the rules leave open is set in `nebula_data.py` under `BOT_`: which hull "the team needs" comes from the duel model against the enemy
+hulls the bot has seen, half as much weight for breaking an enemy station or holding its own, and less for a hull a teammate already has.
+
+**Measured with bots, hulls on, first 10 minutes of a 30-minute match. "Done means" 13 fails with the hulls on:**
+
+| | Matches | One team at 70% or more | Median life | Lives under 30 s |
+|---|---|---|---|---|
+| 2 teams, Scouts and garage (live) | 50 | 0 | 88 s | 17% |
+| **2 teams, all hulls** | 50 | **38** | **35 s** | 46% |
+| 2 teams, all hulls, nobody buys a Dreadnought (test) | 50 | 32 | 38 s | 43% |
+| 2 teams, all hulls, blasts hurt only the ship they hit (test) | 50 | 30 | 58 s | 33% |
+| 3 teams, all hulls | 270 | 35 | 64 s | 28% |
+
+- **The side that gets its heavy hulls first keeps winning:** the others die in bare Scouts and Interceptors (22 to 23 s median over 30 minutes, 2 teams), lose half of the savings each time and never catch up.
+  Median lives of the big ones: Fighter 59 s, Gunship 48 s, Frigate 117 s, Dreadnought 356 s. Neither the Dreadnought nor the blasts alone explain it.
+- First Dreadnought after 4.8 minutes with 2 teams (median of 50; earliest 3.9), 5.5 with 3, 6.2 with 4. Never two in a team. All six hulls flown in 50 of 50, 49 of 50 and 7 of 25 matches (2, 3, 4 teams).
+- 2 teams are fair by side (27 and 23). With 3 teams the upper right dock wins 50 of 270, the lower right 115 and the upper left 105.
+- No number was changed for this; it is step 12's work.
+
 **Snowball check.** Best build each side can afford, compared by average duel ratio:
 
 | | 5 min | 10 min | 15 min | 20 min |
@@ -1043,7 +1062,7 @@ What the code needs that it doesn't have (checked 2026-12-25):
    - The art guide's "Release 1" list, except the launcher picture (step 4). Its first gate comes first: one real view with the
      Scout, the held station and the background, reviewed before the rest is made.
    - Sizes come from Balance v1, sections 1 to 3: a Scout's hit circle is now 15 px, the station's deck 160 and arms 240.
-   - Files: `src/art/nebula*.ts`, `public/models/nebula/`, `public/art-textures/nebula/`, `public/sprites/nexin-nebula/`, sounds,
+   - Files: `src/art/nebula*.ts`, `public/art-textures/nebula/` (models too), `public/sprites/nexin-nebula/`, sounds,
      credits and `sounds.json`. An art page at `/nexin-nebula?art` shows each piece at game size.
    - **Limits:** F2 triangles, F3 textures, F4 lights, F5 particles, F6 warm-up and pixel ratio, F7 download size.
    - **Tests:** every named piece and state exists; F2, F3 and F7 as file checks; draw calls per piece within F1; background tiles

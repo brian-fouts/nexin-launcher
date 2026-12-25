@@ -37,15 +37,17 @@ def median(curve: list) -> float | None:
 
 
 def play(teams: int, minutes: float, seed: int, skill: str = "normal", garage: bool = False,
-         hulls: bool = False) -> dict:
+         hulls: bool = False, limit: int = 60) -> dict:
+    """`limit`: how long the match would last, which the bots know; it is watched for `minutes`."""
     was = dict(D.SWITCHES)
     D.SWITCHES.update(garage=garage or hulls or was["garage"], hulls=hulls or was["hulls"])
     try:
-        g = nebula.Game({"teams": teams, "time_limit": 60, "kill_limit": 300, "bot_skill": skill}, random.Random(seed))
+        g = nebula.Game({"teams": teams, "time_limit": limit, "kill_limit": 300, "bot_skill": skill}, random.Random(seed))
     finally:
         D.SWITCHES.update(was)
     g.begin()
     held, takes, broke, jobs, first, spent = [0] * teams, [], 0, {}, {}, {}
+    flew, big = set(), 0  # the hulls in flight at any time, the most Dreadnoughts in a team at once
     flown, bought, used = {}, {}, {}  # with the other hulls: ships by class at every full 5 minutes, first times, hits by gun
     for k in range(round(minutes * 60 * g.TICK)):
         g.step(1 / g.TICK)
@@ -54,6 +56,8 @@ def play(teams: int, minutes: float, seed: int, skill: str = "normal", garage: b
             if e["k"] in ("hit", "blast"):
                 used[e["w"]] = used.get(e["w"], 0) + 1
         if g.on["hulls"] and k % 30 == 0:
+            flew |= {s.cls for s in g.ships if s.alive}
+            big = max([big] + [sum(s.cls == "dreadnought" for s in g.ships if s.team == t) for t in range(teams)])
             for s in g.ships:
                 for c in s.owned:
                     bought.setdefault((s.i, c), g.t)
@@ -84,7 +88,7 @@ def play(teams: int, minutes: float, seed: int, skill: str = "normal", garage: b
             "lives": lives, "first": sorted(first.values()), "spent": {m: round(sum(v) / len(v)) for m, v in spent.items()}, "running": [s.clock for s in g.ships if s.alive],
             "by_class": {c: (sorted(x for (k, _), v in g.lives.items() if k == c for x in v),
                              [s.clock for s in g.ships if s.alive and s.cls == c]) for c in D.CLASSES},
-            "flown": flown, "bought": bought, "used": used, "jobs": {k: round(v / sum(jobs.values()), 2) for k, v in sorted(jobs.items())}}
+            "docks": g.docks, "flew": flew, "big": big, "flown": flown, "bought": bought, "used": used, "jobs": {k: round(v / sum(jobs.values()), 2) for k, v in sorted(jobs.items())}}
 
 
 def by_class(results: list) -> None:
@@ -97,6 +101,9 @@ def by_class(results: list) -> None:
               + (f", half of those by {first[len(first) // 2] / 60:.1f} min" if first and D.CLASSES[c]["price"] else "")
               + "; flown " + ", ".join(f"{m} min {sum(r['flown'].get(m, []).count(c) for r in results) / n:.0%}"
                                        for m in sorted(results[0]["flown"])))
+    big = sorted(min((t / 60 for (_, c), t in r["bought"].items() if c == "dreadnought"), default=99) for r in results)
+    print(f"    first Dreadnought: median {big[len(big) // 2]:.1f} min, from {big[0]:.1f} to {big[-1]:.1f} (99 = none); at most "
+          f"{max(r['big'] for r in results)} in a team; all six hulls flown in {sum(len(r['flew']) == len(D.CLASSES) for r in results)} of {len(results)}")
     print("    hits and blasts by gun:", {w: sum(r["used"].get(w, 0) for r in results) for w in D.WEAPONS})
 
 
@@ -104,6 +111,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--minutes", type=float, default=10)
     p.add_argument("--seeds", type=int, nargs="+", default=[1])
+    p.add_argument("--limit", type=int, default=30, help="the match's length, minutes; no shorter than --minutes")
     p.add_argument("--teams", type=int, nargs="+", default=[2, 3, 4])
     p.add_argument("--skill", default="normal")
     p.add_argument("--garage", action="store_true")
@@ -114,7 +122,7 @@ def main():
     for teams in a.teams:
         every, running, kills, results = [], [], [], []
         for seed in a.seeds:
-            r = play(teams, a.minutes, seed, a.skill, a.garage, a.hulls)
+            r = play(teams, a.minutes, seed, a.skill, a.garage, a.hulls, a.limit)
             results.append(r)
             every += r["lives"]
             running += r["running"]

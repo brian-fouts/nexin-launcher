@@ -1,4 +1,4 @@
-Nexin Nebula: models (public/models/nebula) and textures (public/art-textures/nebula). Brief: docs/art/nexin-nebula.md.
+Nexin Nebula: models and textures (public/art-textures/nebula). Brief: docs/art/nexin-nebula.md.
 
 Models: our own, built by script in Blender (arcade-frontend/tools/nebula: kit.py, scout.py, loadout.py, station.py, dock.py, dreadnought.py; fleet.py
 lays the big hulls out). No kit parts,
