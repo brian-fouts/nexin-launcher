@@ -401,3 +401,12 @@ reuse it there in a Castle step.
   Gunslinger's arm counter-rotation raised (0.45 to 0.65) after the front view showed her arms flaring on the in-breath.
 - Gate: the 8 files keep their old ALLOW rules under a new IDLE_LAYER reason with new shas (Knight's full file now
   passes file-size). Build script and review sheets live outside the repo (art-work/hero-breath).
+
+## Natural path edges (2026-12-25, feedback 116b1cba "the edges of the maze are too box")
+
+- The paths' outline is smooth: corners rounded (radius up to 18 units, varied), straight edges wobble gently, the same
+  every time for a level (`shroomOutline.ts`). Paving, checkpoint bands, ground marks and the glowing edge all end on it.
+- Only the picture changed: the server tests the player's centre against the square tiles. So the outline stays within
+  3 units over the deadly void and 8 units short of the ground (player radius 9), enforced in `shroomOutline.test.ts`.
+  Keep the first the smaller: paving drawn over the void kills whoever trusts it.
+- The start and exit markers are round.

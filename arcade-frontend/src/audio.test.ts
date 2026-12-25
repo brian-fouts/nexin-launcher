@@ -105,7 +105,7 @@ describe("the throttle and the voice cap (CTO A2)", () => {
   it("exact plays at rate 1; without it the old +-6% variety stays (non-tonal clips)", async () => {
     const a = await ready();
     a.play("sk2_capture", { exact: true });
-    a.play("thud1");
+    a.play("groan1");
     expect(started[0].rate).toBe(1);
     expect(started[1].rate).toBeGreaterThanOrEqual(0.94);
     expect(started[1].rate).toBeLessThanOrEqual(1.06);
@@ -168,5 +168,17 @@ describe("loops and pan (CTO SW8, Of Fire and Fang step 11 task 3)", () => {
     loop.set(0.3); // a stopped loop stays silent and holds no slot
     expect(a.loopSlots()).toBe(0);
     endAll();
+  });
+});
+
+describe("audio.ts groups (Skimmer weapon picks)", () => {
+  it("a new sound of a group stops the one still playing, and nothing else", async () => {
+    const a = await ready();
+    a.play("skimmer_armor_critical");
+    a.play("skimmer_missile", { group: "g" });
+    fake.currentTime += 0.2;
+    a.play("skimmer_grenade", { group: "g" });
+    expect(sources.map((s) => s.stopped)).toEqual([0, 1, 0]);
+    expect(a.playing()).toBe(2);
   });
 });

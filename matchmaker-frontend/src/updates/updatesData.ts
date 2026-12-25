@@ -21,6 +21,7 @@ export const UPDATES: Record<string, Updates> = {
       'Terrain: Fang woods, day to night',
     ],
     new: [
+      { date: '2026-12-25', items: ['Old death sound gone from every game'] },
       { date: '2026-12-20', items: ['See the feedback queue; forms tidied up', 'Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: review first; Approve button', 'About page: our story, Discord, Facebook'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
@@ -66,9 +67,9 @@ export const UPDATES: Record<string, Updates> = {
       'Known issue: played card slides under others',
       'Known issue: phone hint text cut off',
       'Known issue: deal starts face-up on deck',
-      'Een! called out in Dutch',
     ],
     new: [
+      { date: '2026-12-25', items: ['Een! called out in Dutch'] },
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
       { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
     ],
@@ -138,6 +139,7 @@ export const UPDATES: Record<string, Updates> = {
   'Skimmer Skirmish': {
     next: [],
     new: [
+      { date: '2026-12-25', items: ['Sounds for weapon picks', 'Armor critical warning below 25% hull'] },
       { date: '2026-12-20', items: ['Deeper laser pews and ship sounds'] },
       { date: '2026-12-19', items: ['New missile, grenade and bouncy laser sounds', 'New hit, score and respawn sounds'] },
       { date: '2026-12-17', items: ['Softer sounds; every special weapon heard'] },
@@ -192,8 +194,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Announcer voice says HEADSHOT', 'Meaty catch, snack and shop sounds'],
+    next: ['Meaty catch, snack and shop sounds'],
     new: [
+      { date: '2026-12-25', items: ['Announcer voice says HEADSHOT'] },
       { date: '2026-12-20', items: ['Hooked ally denied; catches hang at tip', 'Bounces stay put; tangles smooth out gently', 'Fuller chomp and snag; shop always loads', 'Every hit hooks you; mutual hooks meet', 'Return cooldown; hooks pass hooks; Bloodletter drains'] },
       { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
@@ -228,8 +231,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: ['Softer maze edges', 'Hear only what is near you', 'Death sound gone everywhere'],
+    next: [],
     new: [
+      { date: '2026-12-25', items: ['Softer, natural maze edges', 'Hear only what is near you'] },
       { date: '2026-12-20', items: ['Fuller checkpoint, revive and treasure sounds', 'Archers stand still between shots', 'Arrows thud into the ground'] },
       { date: '2026-12-19', items: ['Deeper teleport sound'] },
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'] },

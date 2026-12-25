@@ -811,18 +811,40 @@ describe("holding pen countdown (owner 2026-12-13)", () => {
   });
 });
 
-import { SFX, beltEntered } from "./skimmerLogic";
+import { SFX, armorCritical, beltEntered, pickSfx, sfxOpts } from "./skimmerLogic";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { existsSync, readFileSync } from "node:fs";
 describe("space sounds (owner What's next, 2026-12-13)", () => {
-  it("every event's clip is a loaded sk2_ file that exists in public/sfx (step 18: soft harmonic set)", () => {
+  it("every event's clip is a loaded sk2_ file (or the owner's skimmer_ recording) that exists in public/sfx (step 18: soft harmonic set)", () => {
     for (const v of Object.values(SFX)) for (const n of v.split("|")) {
-      expect(n.startsWith("sk2_")).toBe(true);
+      expect(n).toMatch(/^(sk2|skimmer)_/);
       expect(readFileSync(new URL("../audio.ts", import.meta.url), "utf8")).toContain(`"${n}"`); // loaded by audio.ts
       // or an Epidemic Sound file (never in git; deploy.sh copies it in, the catalogue check makes sure it is there)
       const epi = readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8").includes(`\n  ${n}.mp3: Epidemic Sound (subscription)\n`);
       expect(existsSync(new URL(`../../public/sfx/${n}.mp3`, import.meta.url)) || epi, n).toBe(true);
     }
+  });
+  it("a special's own sound plays only when the selection changes, and a new pick cuts off the last", () => {
+    expect(SFX[pickSfx("ricochet", "seeker")!]).toBe("skimmer_missile");
+    expect(SFX[pickSfx("seeker", "grenade")!]).toBe("skimmer_grenade");
+    expect(SFX[pickSfx("grenade", "ricochet")!]).toBe("skimmer_bouncy");
+    expect(pickSfx("grenade", "grenade")).toBeNull();
+    expect(pickSfx("grenade", "unknown")).toBeNull();
+    for (const k of ["pickRicochet", "pickSeeker", "pickGrenade"] as const) expect(sfxOpts(k, true).group).toBe("sk-pick");
+    const src = readFileSync(new URL("./skimmer.ts", import.meta.url), "utf8");
+    expect(src).toMatch(/const cue = pickSfx\(held\(\), id\);\n\s+if \(cue\) sfx\(cue, true\);/);
+    expect(src).toMatch(/armorCritical\(lastMe, g\.me, st\?\.hp \?\? 100\)\) sfx\("armor", true\);[^\n]*\n\s+lastMe = g\.me;/);
+  });
+  it("armor critical plays once as the hull falls below 25%, never on death, respawn or joining", () => {
+    const at = (hp: number, alive = true) => ({ hp, alive });
+    expect(armorCritical(at(130), at(124), 500)).toBe(true);
+    expect(armorCritical(at(130), at(125), 500)).toBe(false); // exactly 25% is not below
+    expect(armorCritical(at(124), at(60), 500)).toBe(false); // already critical
+    expect(armorCritical(at(130), at(500, false), 500)).toBe(false); // killed (the pen shows a full hull)
+    expect(armorCritical(at(130), at(0, false), 500)).toBe(false);
+    expect(armorCritical(at(500, false), at(500), 500)).toBe(false);
+    expect(armorCritical(null, at(50), 500)).toBe(false);
+    expect(armorCritical(at(50), null, 500)).toBe(false);
   });
   it("the belt hum plays once, as you get on", () => {
     expect(beltEntered(false, true)).toBe(true);

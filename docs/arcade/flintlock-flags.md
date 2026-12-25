@@ -834,7 +834,7 @@ onto the far tile). Flat, that allows gaps up to 176 u: 2 tiles (128) pass, 3 ti
    - Client: `jumpVerb` replaces `rollVerb`, a "Jump" tile (Space) with "Leap off a ledge or across a gap", and
      Space sends `jump`. G4: the Jump tile shows the 2 s cooldown, and the first jump blocked by a higher cliff
      shows the toast "Too high to jump up: take a ramp" (once per life). The scene lifts the Gunner by `jz` (hips height comes only from `jz`, A2). Until step 5
-     lands, it holds the last `run` frame while `jz > 0` (A1, temporary). The `roll` clip is no longer used. Takeoff whoosh and a landing thud come from the existing set.
+     lands, it holds the last `run` frame while `jz > 0` (A1, temporary). The `roll` clip is no longer used. Takeoff whoosh and a landing sound come from existing clips.
    - Docs: Rules, Controls and "What makes it fun" say jump.
    - CTO (docs/tech/flintlock-flags.md J1-J3, J7-J9):
      - J1: one height source `feet_z(g)` = ground + jz, used by the shot hit test, the muzzle and lob origins and
@@ -958,7 +958,7 @@ onto the far tile). Flat, that allows gaps up to 176 u: 2 tiles (128) pass, 3 ti
   right over a gap too. It is sent only while it is above 0 (a missing `jz` is 0, J8), which makes the 12-Gunner
   state no bigger than the old one with `rl`.
 - The view's `me.jump` is the full 2 s while in the air, then counts down from landing.
-- Events: `jump` (whoosh), `land` (thud), `cliff` (G4 toast "Too high to jump up: take a ramp", sent once per life).
+- Events: `jump` (whoosh), `land` (`ff_arrow_ground`), `cliff` (G4 toast "Too high to jump up: take a ramp", sent once per life).
 - **G3 tuning record:** the dodge window, the time per jump with the feet above 32 u, is `dodge_window(32)` =
   0.318 s of the 0.55 s airtime. The test caps it at 0.35 s.
 

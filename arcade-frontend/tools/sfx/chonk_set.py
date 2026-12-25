@@ -20,6 +20,10 @@ chonk_bite are LAYERED from the Epidemic recordings in SOURCES (titles and ids t
 pitch, more weight), filtered, levelled and placed in time; the mix is low-passed at 6-7.5 kHz, high-passed at 70-80 Hz,
 tilted (EQ), trimmed to the end of its natural decay and
 capped (catch 1.6 s, the rest 1.2 s), then shaped as above. No synthesis: every sample comes from a recording.
+
+chonk_headshot (owner 2026-12-25): the announcer, from the headshot.mp3 the owner supplied (a GarageBand export, one take
+looped 12 times over 65 s). HEADSHOT_CUT keeps the first take whole, "HEAD" to the released T; high-passed at 70 Hz (the
+recording's rumble), then shaped as above. No pitch or speed change. The built clip is committed in public/sfx.
 """
 import os
 import sys
@@ -42,6 +46,7 @@ CLIPS = {
 }
 BOUNCE = "ES_Metal, Impact, Impact, Metal, Ladder, New - Epidemic Sound.wav"
 BOUNCES = 3
+HEADSHOT, HEADSHOT_CUT = "headshot.mp3", (0.55, 2.70)  # s of the owner's file: its first take
 GAP_S, SPLIT_GATE_DB = 0.15, -40.0  # a split needs this much quiet (below the gate, relative to the peak) between hits
 
 
@@ -247,9 +252,15 @@ def thin(x, fs=SR):
             "tone": 100 * p[(f > f[k] * 0.97) & (f < f[k] * 1.03)].sum() / tot}
 
 
+def headshot(x):
+    """The first take of the owner's looped announcer file, without the rumble under the voice."""
+    a, b = HEADSHOT_CUT
+    return butter(x, HP_HZ, "high")[int(a * SR):int(b * SR)]
+
+
 def wanted(only):
     """The clip names to build: all of them, or just `only` (unknown names raise)."""
-    every = list(CLIPS) + [f"chonk_bounce{i}" for i in range(1, BOUNCES + 1)] + list(LAYERED)
+    every = list(CLIPS) + [f"chonk_bounce{i}" for i in range(1, BOUNCES + 1)] + list(LAYERED) + ["chonk_headshot"]
     bad = [n for n in only if n not in every]
     if bad:
         raise ValueError(f"unknown clips: {bad}")
@@ -264,6 +275,8 @@ def main(raw, out, only=()):
         for i, part in enumerate(split(decode(os.path.join(raw, BOUNCE)), BOUNCES), 1):
             if f"chonk_bounce{i}" in names:
                 clips[f"chonk_bounce{i}"] = part
+    if "chonk_headshot" in names:
+        clips["chonk_headshot"] = headshot(decode(os.path.join(raw, HEADSHOT)))
     for name, x in clips.items():
         x = shape(trim(x))
         encode(x, os.path.join(out, name + ".mp3"), 64)

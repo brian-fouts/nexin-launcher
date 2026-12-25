@@ -15,12 +15,14 @@ describe('credits', () => {
     const clips = new Set(ff.flatMap((c) => c.what.match(/ff_[a-z_]+/g) ?? []))
     for (const n of ['ff_bell', 'ff_bow_loose', 'ff_hiss', 'ff_burn', 'ff_amb_night', 'ff_dusk', 'ff_torch', 'ff_wolf']) expect(clips).toContain(n)
   })
-  it('credits every Een source: Cinzel, the oak table, the card art and both Epidemic voices (docs/art/een.md step 2)', () => {
+  it('credits every Een source: Cinzel, the oak table, the card art and both voices (docs/art/een.md step 2)', () => {
     const een = all.filter((c) => c.usedIn.includes('Een'))
     expect(een.some((c) => c.what.includes('Cinzel') && c.license.includes('Open Font'))).toBe(true)
     expect(een.some((c) => c.url === 'https://polyhaven.com/a/dark_wooden_planks' && c.license.startsWith('CC0'))).toBe(true)
     expect(een.some((c) => c.what.startsWith('Een cards'))).toBe(true)
-    for (const v of ['Says One', 'Aha, Surprised']) expect(een.some((c) => c.what.includes(v) && c.license === 'Epidemic Sound (subscription)'), v).toBe(true)
+    expect(een.some((c) => c.what.includes('Aha, Surprised') && c.license === 'Epidemic Sound (subscription)')).toBe(true)
+    expect(een.some((c) => c.what.includes('een_call') && c.url.endsWith('File:Nl-een-tweecombinatie.ogg') && c.license.startsWith('CC0'))).toBe(true)
+    expect(all.some((c) => c.what.includes('Says One'))).toBe(false) // the English "one" (owner 7a98f1dd)
   })
   it('every entry says what, who, where from, license and where it is used', () => {
     for (const c of all) {

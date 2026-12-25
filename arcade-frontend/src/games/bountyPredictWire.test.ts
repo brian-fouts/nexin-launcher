@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
 
 const hudOpts: any[] = [];
-vi.mock("../audio", () => ({ play: () => {} }));
+vi.mock("../audio", () => ({ play: () => {}, loadClips: () => {} }));
 vi.mock("./hud", () => ({
   Hud: class {
     bar = { update: () => {} };

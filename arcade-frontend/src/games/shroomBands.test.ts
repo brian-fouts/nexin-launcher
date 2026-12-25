@@ -185,7 +185,7 @@ describe("escape.ts bakes the bands for Shroom World (the real client, L1)", () 
     vi.stubGlobal("document", { createElement: () => { const e = el(); made.push(e); return e; } });
     vi.stubGlobal("window", { devicePixelRatio: 1, addEventListener() {}, removeEventListener() {}, setInterval: () => 0 });
     vi.stubGlobal("requestAnimationFrame", () => 0);
-    vi.stubGlobal("Path2D", class { rect() {} });
+    vi.stubGlobal("Path2D", class { rect() {} moveTo() {} lineTo() {} closePath() {} });
     vi.stubGlobal("DOMMatrix", class {});
     const escape = (await import("./escape")).default;
     const canvas: any = Object.assign(el(), { clientWidth: 1280, clientHeight: 720, addEventListener() {}, removeEventListener() {},

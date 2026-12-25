@@ -89,10 +89,16 @@ describe("recorded sounds", () => {
   });
 
   it("monsters die with a gasp, not water; the laser sounds sci-fi, not like a buzzing transformer (owner)", async () => {
-    const { RECIPES, LOOPS } = await import("./recipes");
+    const { RECIPES, LOOPS, voicesFor, soundLength } = await import("./recipes");
     const die = RECIPES.die.flatMap((l) => l.clips);
     expect(die).toEqual(expect.arrayContaining(["groan1", "groan2", "sigh"]));
-    for (const c of die) expect(c).not.toMatch(/slime|splash|bubbles/);
+    for (const c of die) expect(c).not.toMatch(/slime|splash|bubbles|thud/);
+    // owner 9826b80d: the thud layer is gone; one voice carries the whole death, a little louder than the 0.5 it had over the thud
+    expect(RECIPES.die).toHaveLength(1);
+    expect(RECIPES.die[0].gain).toBeCloseTo(0.55);
+    const v = voicesFor("die", () => 0.99);
+    expect(v.map((x) => x.clip)).toEqual(["sigh"]);
+    expect(soundLength(v)).toBeGreaterThan(1);
     const laser = LOOPS.laser.flatMap((l) => l.clips);
     expect(laser).toContain("saucer");
     for (const c of ["hum", "drone"]) expect(laser).not.toContain(c); // buzzing, vacuum-cleaner rumble

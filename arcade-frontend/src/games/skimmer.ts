@@ -18,7 +18,7 @@ import {
   manaFrac, scoreText, dmScoreText, PEN_CHARS, penLive, teamFlagLine, teamScoreParts, goalPlaque, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, grenadeAt, penText, penTitle, predicts, ownCamera, SLIT_NOTE,
-  KillFeed, FEED_ROWS, BOARD_HEAD_H, BOARD_ROW_H, skBarLayout, SFX, sfxOpts, type SfxKey, beltEntered, type SpecialInfo,
+  KillFeed, FEED_ROWS, BOARD_HEAD_H, BOARD_ROW_H, skBarLayout, SFX, sfxOpts, type SfxKey, beltEntered, armorCritical, pickSfx, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
   SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText, WalkingDead,
 } from "./skimmerLogic";
@@ -94,6 +94,8 @@ export default function skimmer(c: GameCtx): GameClient {
   let picked: string | null = null; // the selection sent, shown at once (the server's me.sp confirms it)
   const pick = (id: string | null) => {
     if (!id || !isPlayer) return;
+    const cue = pickSfx(held(), id);
+    if (cue) sfx(cue, true); // the toggle itself, not the shot
     picked = id;
     send({ special: id });
     const row = specialRows(st?.special_ids, st?.specials, id).find((r) => r.id === id);
@@ -1018,6 +1020,7 @@ export default function skimmer(c: GameCtx): GameClient {
       names.clear();
       for (const r of g.board) names.set(r.id, r.n);
       if (st) reconcile(g);
+      if (isPlayer && armorCritical(lastMe, g.me, st?.hp ?? 100)) sfx("armor", true);
       lastMe = g.me;
       if (wd.on) heldG = g; // walking dead: the HUD still shows you alive until the shot lands
       else hudPaint(g); // the HUD changes only with a snapshot (15 Hz), never per frame (C4)

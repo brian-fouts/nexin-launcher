@@ -342,6 +342,7 @@ S2 Per-act checks run on the server before any effect. Each act gets a pytest th
 | order (follow/gather/build/hold) | human side only; villager on the human side; target known to the player |
 | build | human side; cost paid; cap; in bounds; on free nav cells; not on a nest spot, water or unit; within the hero's command radius |
 | gate | passes own side only |
+| settler | human side; living hero; under the cap (living + coming); price computed by the server, client price ignored (SD-R3) |
 | attack | in range; target visible to the attacker |
 | feed / hide | vampire; night (or nest raid); body within reach; not already drained/hidden |
 | ritual | vampire; night; creature tier ≤ level; blood ≥ cost; creature in reach; cooldown |
@@ -1026,3 +1027,154 @@ The per-version cache is gone: `_lit_field` reads walkability live off a neighbo
 size only (built once per map size, ~3 ms, at the first recompute). Mac, idle: warm 2.1-2.4 ms, after a nav change
 2.3 ms (was 4.65); the test times both (cold <= 3 ms x perf_scale, warm <= 5). FB-10 (next bench run): record day/shadow calls and tris with the
 building pools on in the Built note.
+
+### WB: workshop build, SD / VB / RP / VS / TP / ST / LS (cto, mode=plan 2026-12-25, plan at a1042042)
+
+Plan: [Workshop build plan](../arcade/of-fire-and-fang.md#workshop-build-plan-planned-2026-12-25). SD and VB are full
+requirements; the rest are the constraints that shape the plan, detailed at the cto steps 9, 16, 23, 31, 36. T, N, K,
+S, F, R above still hold. "Mac ms" = a quiet Mac; tests assert 2x (I2b rule) through `tests/timing.py`.
+
+Baseline at a1042042 (`max_load()`, 80 ticks, Mac busy with other jobs at load 5, so read it as an upper bound):
+tick median 3.7 ms, p99 5.5 (budget 3.0). Views: human 2.1 KB, vampire 1.8 KB, 0.16 ms each. Statics: vampire 10.9 KB,
+human 2.5 KB (that test state puts buildings where no human looks; a real human static is the larger one). Whole bot
+matches at Fast: 3 day/night cycles take about 5 s (1v1), 13 s (3v3), 28 s (6v6).
+
+#### WB-A: all slices
+WB1 Tick: all seven slices together add ≤ 0.5 ms Mac to the max-load median. `max_load()` gains each slice's worst
+    state as it lands (12 repairers and 40 damaged buildings, 60 skilled villagers, a full plan with 10 builders, all
+    targets short, 32 occluded lights). Every ship note prints the median next to the baseline from the same machine.
+WB2 Human-only data has three allowed channels: `village_view` / the human branch of `view`, the HUMANS payload of
+    `_side_static`, and fx with `side=HUMANS` (or `to`). **Never `_static_all`**: it is the base of both sides' statics
+    and all a watcher (no seat) gets. Never `fangMap.json`, `map_hash` or a frontend constant either, if it is match state.
+WB3 One leak helper, `assert_vampire_blind(setup_a, setup_b)`, built in step 2 and reused by every slice: two games with
+    the same seed that differ only in hidden human state must give every vampire player, and a watcher, byte-equal
+    `view`, `static`, `static_key` and filtered fx (`fx_visible` + `fx_strip`). Cases: price / head count (SD), skills,
+    titles and forge stock (VS), plan, votes, ghosts, claims (TP), targets (ST).
+WB4 New client acts go in `Game.ACTS` / `CMDS` and get an S2 row. The check order is fixed: type and enum, side, alive,
+    rate limit (`_follow_rate_ok`), phase, ownership / reach, cap, cost; then pay and act in the same call. bool is not
+    int, NaN / list / huge / missing fields are silent no-ops, every other refusal goes to that player's hint slot only.
+    One parametrised test per act: wrong side, dead hero, bot seat, wrong phase, unaffordable, malformed; state unchanged.
+WB5 Wire changes are additive (backend and frontend roll out separately, open tabs keep old code): append to lists and
+    rows, client falls back when a field is missing, unknown kinds / states never throw. New `KINDS` last.
+WB6 Player names in messages are drawn with `textContent`, never HTML.
+WB7 From RP on, every ship step also runs the VB sims: each later slice (repairs, faster soldiers, plan towns, targets,
+    shadows) can silently break "contact every night". CI never runs sims, so each rule also has a non-sim unit test.
+
+#### WB-SD: settler price (steps 1-3)
+SD-R1 One pure function `settler_price(strength, s0)` in `fang_village.py` returning ints: food 1-20, water 1-10, rounded
+    up, never above `SETTLER`, monotone in strength, s0 = 0 safe. O(1). Constants next to `SETTLER`.
+SD-R2 Strength = the head count the act already uses for the cap: living villagers + soldiers + `self.settlers`. The
+    human view already sends both (`r[4]`, `r[6]`), so the price tells humans nothing new. One helper gives it to the cap
+    check, the price, the view and the bot. Counted at most once per call; no per-tick work.
+SD-R3 The act computes the price once, checks and pays that same dict, and names the shortfall from it. The client sends no
+    price; a `price`, `n` or any extra field in the message is ignored. The charge equals the price of the state at the
+    act: a teammate's purchase in the same 100 ms may raise it (accepted, no reservation). Test: two buys in one tick
+    pay the first and then the second price; the second is refused if the stock no longer covers it.
+SD-R4 Wire: append price food, price water to `village_view()["r"]` (indices 9, 10). The static `settler` stays the constant
+    base price for both sides (a rule, not state) and is the client's fallback. `villageOf` accepts 9 or 11 entries.
+    `buildItems`, the shortfall strip, `tileRefusal` and the tooltip read one client helper.
+SD-R5 Leak test (WB3): the same match with 0 and with 5 villagers killed out of vampire sight, plus 2 settlers bought.
+SD-R6 Bot purchase: only in `bot_village()` (a bot seat beside a human never spends on settlers), in the hero bot's think
+    slot, at most one a second per village, through the same function that serves the act (cap, price, pay).
+    **`_spare_ok` does not protect food or water** (`SPARE` holds wood and stone only): the bot also keeps
+    `upkeep_need(people)` for the next dawn after paying, by day and by night. Test: stock = upkeep + price - 1 buys
+    nothing; + price buys one; a village at the cap or at full strength with thin stock buys none.
+SD-R7 Tests run in under 5 s, no sims. `settlers_a_day` in `test_fang_balance.py` states which price it uses.
+SD-R8 Frontend: the tile's DOM changes only when price or stock changes (F2).
+
+#### WB-VB: nightly visit (steps 4-7)
+VB-R1 Fair perception. Four bot helpers read the real `self.lights` today, not what the vampires remember: `_dark_way`,
+    `village_lit_r` (bot callers), `_flee_spot`, `bot_drag_spot`. VB rewrites how the bot weighs light, so step 5 first
+    moves them to `bn_lights()` (`_contact_r`, a server metric, keeps the real ones). Its own unit's `u.light` / `u.lit`
+    stays true. Targets come from its own store (`_mem`, `bot_live`), with `lit` as last seen; the huddle's place, head
+    count, stock and jobs are never read. Test: one unseen torch and one unseen villager added inside the village leave
+    the bot's decisions byte-equal for 200 ticks; `bn_targets` also lists the visit's prey and entry point.
+VB-R2 The visit is one state in `bn(u)`: approach -> contact -> (drag -> feed) -> out -> done | skipped(reason). Every stage
+    has a time limit x f and a next stage, so a blocked path, a dead or vanished prey, dawn, or a lost drag never leaves
+    the bot standing. The walk-home rule (`home_need_s`) beats every stage. Test: each stage's timeout.
+VB-R3 The numbers live in one table `VISIT[skill][night]` (aim, light seconds allowed, blood limits, tools); nights past the
+    last row use the last row. "Harder every night" is asserted on the table and on the aim function, not on simulated
+    kill counts (noise). `sabotage` is a tool name the table carries and nothing executes until RP.
+VB-R4 The brief says whether an aim is per bot or for the coven. At 6v6 Easy, one kill per bot is six on night 1. "Exactly
+    one kill" is tested at the level the brief picks, and the counter is server state, not a count of bodies.
+VB-R5 Drag geometry: a drag is ≤ 10 m (`BOT_DRAG_MAX`) at 1 m/s and stops after 10 s x f; when no dark spot lies in reach
+    `bot_drag_spot` falls back to 6 m toward the nest, which can be lit, and a human within 8 m makes the bot drop the
+    body. A brazier's pool is 18 m. So either prey is picked only with a known dark spot within drag reach of it, or the
+    brief sets a longer drag for this case. The bot checks this before the kill. Ends in the dark = `torch_light` under
+    `T_DETECT` at the body when it is dropped or covered.
+VB-R6 An undrained body dragged by a concealed vampire is a new case for CL3 / `_mask`: extend the concealed-body leak test
+    (kill, drag undrained, feed in the dark) so a human watching the spot gets the same view as in the no-vampire run.
+VB-R7 Cost: `vampire_bot` stays on its think slot (4 Hz). A think ≤ 1.0 ms Mac worst case at max load (non-sim timing test).
+    `_flee_spot` and the visit's entry search run at most once a second per bot (retry timer as `wait_next`), never every
+    think while `u.lit`. Paths only through `PathQueue`. Max-load median ≤ baseline + 0.2 ms.
+VB-R8 No wire change: no new act, view field, fx or tile; `ACTS` pin unchanged. The skip or contact reason goes to
+    `match_log` / test state only, and reaches players at most after the result.
+VB-R9 Player vampires and stand-in bots: a player's vampire keeps every rule it has (light never blocks it); a bot standing
+    in for a player follows the bot rules. The feed-or-enchant function uses `self.rng` only and returns "feed".
+VB-R10 Old pins are changed, not deleted: each edited assertion in `test_fang_night11.py`, `test_fang_bots.py`,
+    `test_fang_siege_pacing.py` names the VB1 line that replaces it. `test_a_bot_vampire_never_stands_2_s_in_the_light...`
+    becomes the VB1 light-seconds bound, still per night and per skill.
+VB-R11 Sims: the full 3 sizes x 3 skills x 3 nights is ~140 s a seed. Use 1v1 at all three skills, 3v3 Normal, 6v6 Easy, one
+    seed each, Fast, one run per config that asserts everything (contact, aim, retreat, skips, no wipe): ~55 s. Each prints
+    its contact time, blood lost and kills per night.
+
+#### WB-RP: repairs and sabotage (constraints; details at step 9)
+RP-C1 A village-level list of damaged buildings, updated by events only (a blow, sabotage, repair done, build, destroy), sorted
+    worst first on change. A repairer picks in its think slot, O(list), and claims through one `uid -> bid` map (cleared by
+    death, a new order, recall). No scan of 200 buildings per worker per think.
+RP-C2 HP already sits in `Building.row`, so a repair in progress changes the static each sight pass and resends the whole
+    side static (≤ 16 KB) twice a second. Rows carry HP in 5% steps (0 and 100 exact) and repair adds ≤ 1 static/s a player.
+RP-C3 Sabotage state is appended to `Building.row` (index 12) and so follows the remembered rows of both sides. `_vrow` still
+    blanks the owner.
+RP-C4 A broken gate clears only its footprint's `nav.gate` cells with one `nav_version` bump, and reverses on repair; `_free`,
+    `_gate_open`, `reach_blocked` and both path layers read that one state. A bot uses it only once its side has seen it.
+RP-C5 Sabotage acts are vampire acts: side, night, in reach, building known to that player (S3: unknown and missing ids look the
+    same), channel, broken by a hit. Payment as work goes uses whole units from an accumulator: never negative stock, never
+    more than half in total across interruptions.
+
+#### WB-VS: skills and forge (constraints; details at step 16)
+VS-C1 60 x (id + 10 values) is 2.1 KB, half of today's human view, 10 times a second. Send skills as 0-100 ints at most once a
+    second (or on change), titles as `[uid, code]` on change. The view stays ≤ 6 KB at max load. Never in `Unit.row`.
+VS-C2 Growth is a closed-form update while working, O(1) per working villager. Weapon skill never shows to vampires as a
+    number, label, code or event; a faster blow is visible by watching, which the owner allows.
+VS-C3 Title labels: one texture atlas and one instanced draw call, only for own-side villagers, no DOM per villager.
+VS-C4 `by_hand` (a job the player gave) is a field on `Unit`, set by `_command`, `_assign` and arming, and kept through recall,
+    fleeing, a fight and dawn. It lands **here, not in ST**: on a mixed team `bot_build`, `_arm_workers` and
+    `_bot_man_towers` pull any leaderless worker today, which breaks "the villager the player picked keeps the job".
+VS-C5 Weapon stock: counts are clamped ints ≥ 0; reserve at the click, one refund path (weapon or price, never both).
+
+#### WB-TP: town plans (constraints; details at step 23)
+TP-C1 Plan layouts never enter `fang_maps.export_json`, `map_hash` or the client bundle. The chosen plan's ghosts go in the
+    HUMANS payload of `_side_static` only: ≤ 120 pieces, `[piece, kind, x, y, f]`, ≤ 3 KB. Offers and votes in the human view.
+TP-C2 `ring_n` sits in `_static_all` today, so every vampire and watcher gets it. Harmless while it is a formula of S0; once it
+    reads the chosen plan it leaks the plan. Move it to the HUMANS payload in step 26, before plans exist.
+TP-C3 "Next missing piece" is computed once per change of the building set, damage list or plan, plus a 1 s retry for blocked or
+    unaffordable pieces; builders only take from it and claim. A counter test: 10 builders, no change, 0 recomputes in 100
+    ticks. ≤ 1 ms Mac per recompute (`can_place` runs per candidate, stop at the first that fits).
+TP-C4 Vote act: `{t, p}` with p an int index into the current offer and a vote id (a late vote for an old round is a no-op); one
+    vote per living human seat, changeable; proposals limited to one open at a time with a cooldown.
+TP-C5 Ghosts on the client: ≤ 2 draw calls, ≤ 10k triangles, no shadow casting, rebuilt only when the list changes, ≤ 2 ms.
+
+#### WB-ST: standing targets (constraints; details at step 31)
+ST-C1 One fill pass per village on a change, at most once a second, ≤ 0.5 ms Mac; it assigns ≤ 4 villagers a pass and only
+    through the existing arm, settler, gather and repair paths. No per-villager target logic.
+ST-C2 A target edit is an absolute int, clamped to the kind's cap; 6 editors cannot spam the message column (one line per
+    player and target per 2 s, latest value).
+
+#### WB-LS: torch shadows (constraints; details at step 36)
+LS-C1 One geometry, two mirrors: per light, 512 angle bins -> distance to the first blocker, nearest bin, no interpolation. A
+    point is lit by a light if d ≤ R and d ≤ table[bin] + 0.05 m; pool brightness is unchanged. Python prototype: 0.3 ms (torch)
+    to 0.8 ms (brazier) Mac per light with a 27-wall ring and 12 buildings.
+LS-C2 Rebuilt only when a solid light-blocking building within R appears or goes, or the light itself does; never for lit /
+    unlit, HP, stage, stone, a gate that opens for a walker, or units. ≤ 4 lights a tick; a point query is O(lights in its
+    `LCELL` cell). `lit_spots`, `_lit_key` and `_vlit_key` must key on a new `light_version`: today they key on the lights
+    alone, so a fallen wall would leave stale answers. `lit_spots` (3 ms, up to 10 on a busy Mac) at most twice a second.
+LS-C3 Three sets of inputs, one function: the server's truth (sight, status slot), a side's remembered buildings and lights
+    (vampire bots), the viewer's static (drawing). The server never sends tables or shadow shapes: they would show a building
+    the viewer has not seen. The status slot always tells the truth.
+LS-C4 L1 / L2 stay: 4 point lights, no point-light shadows. The pools on ground, buildings and actors are already one shader
+    function (`fangPoolLight`); it samples one R16F / R32F texture (512 x 32, NEAREST, updated in place) only for pools with
+    x < 1. No new draw call or light, ≤ 1.0 ms at 4x throttle, compiled at load (R4). Building faces need a bias ≤ 0.3 m.
+LS-C5 `GROUND_POOLS` is 24 and the server cap is 32: every lit pool that reaches the visible ground must be drawn. Test with 32.
+LS-C6 Agreement pair: pytest writes 2 000 points (≥ 500 within 1 m of a shadow edge) x 3 layouts; vitest agrees on lit /
+    unlit for 100% of them (same bins) and on light within 0.02. Softening the drawn edge stays within 0.25 m of it.

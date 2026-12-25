@@ -208,7 +208,7 @@ doubling every 5 levels) stay.
   src/audio/recipes.ts layers them per sound with random pitch and filters: e.g. the cannon is a shotgun at 0.6x
   speed over a low boom, the rocket a slowed whoosh over a blowtorch, the scream the classic movie scream.
   Lasers hum and flamethrowers roar with looping clips. (Replaces the C-major synth.)
-  Monsters die with a last gasp (a dying groan or an exhale over a soft thud, not a squelch); the laser loop is
+  Monsters die with a last gasp (a dying groan or an exhale, no thud under it (owner 9826b80d), not a squelch); the laser loop is
   a flying-saucer warble with a thin, high energy-beam shimmer (the transformer hum sounded like hair clippers, a
   drone + noisy beam like a vacuum cleaner). A wave starts with
   one war drum hit (a recorded bass tom; the bugle call was too busy, the gong is banned, owner 2026-12-19).

@@ -7,7 +7,7 @@
 // Server-authoritative: this only sends intent and draws what the server lets you see.
 import { wrapLog, type LogKind } from "./hudLogic";
 import "./flintlock.css";
-import { play } from "../audio";
+import { loadClips, play } from "../audio";
 import { Snapshots, lerp, moveVector } from "../util";
 import { moveInput } from "./flintlockAnim";
 import { Hud } from "./hud";
@@ -28,8 +28,11 @@ import { InputPacer, type Action } from "./flintlockNet";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
 
 const GUN_SOUND: Record<string, [string, number]> = {
-  musket: ["boom2", 0.3], blunderbuss: ["boom3", 0.35], volley: ["thud2", 0.22], mortar: ["lowboom1", 0.4],
+  musket: ["boom2", 0.3], blunderbuss: ["boom3", 0.35], volley: ["turret", 0.25], mortar: ["lowboom1", 0.4],
 };
+
+/** The recorded clips Capture the Flag loads beyond the shared set (audio.ts FILES): a ball hits a body, boots land. */
+export const FLINTLOCK_CLIPS = ["ff_arrow_body", "ff_arrow_ground"] as const;
 
 export default function flintlock(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(110);
@@ -235,17 +238,18 @@ export default function flintlock(c: GameCtx): GameClient {
         logRows(`${st.arena}: ${st.blurb}`); // the arena's name and hint at the start: the log (AD9)
       }
       snaps.push(g, now);
+      void loadClips(FLINTLOCK_CLIPS); // once the sound is unlocked (loaded clips are skipped)
       lastG = g;
       const me = g.me;
       const myId = me?.id;
       if (me) tooHigh.alive(!!me.alive);
       for (const e of events) {
         if (e.k === "shot") {
-          const [snd, vol] = GUN_SOUND[e.gun] ?? ["thud1", 0.2];
+          const [snd, vol] = GUN_SOUND[e.gun] ?? GUN_SOUND.musket;
           play(snd, { vol: e.pid === myId ? vol : vol * 0.6, gap: 0.04 });
           scene.shot(e.pid, now, e.x, e.y);
         } else if (e.k === "boom") { play("boom1|lowboom2", { vol: 0.55, gap: 0.05 }); scene.boom(e.x, e.y, e.r, now); }
-        else if (e.k === "hit") { play("thud1", { vol: 0.35, gap: 0.05 }); scene.hit(e.pid, now); }
+        else if (e.k === "hit") { play("ff_arrow_body", { vol: 0.35, gap: 0.05 }); scene.hit(e.pid, now); }
         else if (e.k === "puff") scene.puff(e.x, e.y);
         else if (e.k === "tar") { play("slime1", { vol: 0.5 }); scene.splat(e.x, e.y, e.r, now); }
         else if (e.k === "spawn") scene.spawned(e.pid); // FD4: the body snaps to the living Gunner at the spawn
@@ -264,7 +268,7 @@ export default function flintlock(c: GameCtx): GameClient {
         else if (e.k === "full") c.toast(`All ${SLOT_COUNT} gadget slots are full: use one up first`, "#ffd43b"); // only ever sent to you (FS1)
         else if (e.k === "swap" && e.pid === myId) play("ratchet", { vol: 0.5 });
         else if (e.k === "jump") play("whoosh1|whoosh2", { vol: 0.3, gap: 0.1 });
-        else if (e.k === "land") play("thud2", { vol: e.pid === myId ? 0.3 : 0.15, gap: 0.08 });
+        else if (e.k === "land") play("ff_arrow_ground", { vol: e.pid === myId ? 0.3 : 0.15, gap: 0.08 });
         else if (e.k === "cliff" && e.pid === myId) { const t = tooHigh.cliff(); if (t) c.toast(t, "#ffd43b"); }
         // splinter: silent (owner 2026-12-20 rejected the wrench sound)
         else if (e.k === "block") play("anvil", { vol: 0.15, gap: 0.15 });

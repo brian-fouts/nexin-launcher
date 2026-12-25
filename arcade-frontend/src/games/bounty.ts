@@ -1,4 +1,4 @@
-import { play } from "../audio";
+import { loadClips, play } from "../audio";
 import { blendById, color, Snapshots, type Fit } from "../util";
 import { drawFloor, drawPotion, drawSurround, drawWall } from "./bountyArt";
 import { bountyView } from "./bountyView";
@@ -16,6 +16,9 @@ import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient 
 
 /** Bounty's Stop hotkey: S walks down (WASD), so Stop is X (owner 2026-12-12). */
 export const BOUNTY_STOP_KEY = "x";
+
+/** The recorded clip Bounty Hunters loads beyond the shared set (audio.ts FILES): a stab that lands. */
+export const BOUNTY_CLIPS = ["ff_claw"] as const;
 
 export default function bounty(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(100);
@@ -51,6 +54,7 @@ export default function bounty(c: GameCtx): GameClient {
   return {
     state(g, events, _s, now) {
       snaps.push(g, now);
+      void loadClips(BOUNTY_CLIPS); // once the sound is unlocked (loaded clips are skipped)
       const myId = g.me?.id;
       if (pred) {
         const mine = g.me ? g.hunters?.find((hu: any) => hu.id === myId) : undefined;
@@ -64,7 +68,7 @@ export default function bounty(c: GameCtx): GameClient {
           for (const [x, y, x2, y2] of slashSegments(e.x, e.y, e.a)) fx.push({ kind: "line", x, y, x2, y2, t0: now, life: 180, color: "rgba(235,240,255,.85)" });
         }
         else if (e.k === "hit") {
-          play("thud1|thud2", { vol: 0.6 });
+          play("ff_claw", { vol: 0.6 }); // the blade rips through cloth (owner 9826b80d: never the old thud)
           // notes go to the HUD message line, never over the arena (play area stays clear, owner 2026-12-13)
           if (e.back && (e.by === myId || e.v === myId)) shell.message(e.by === myId ? "Backstab!" : "Backstabbed!", e.by === myId ? "good" : "warn");
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 350, color: "#ff6b6b" });

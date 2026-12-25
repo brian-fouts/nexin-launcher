@@ -65,15 +65,15 @@ describe("Een card atlas", () => {
   it("all Een art (atlas, table, json, een_ sounds) downloads in <= 2 MB; no stale atlas files are left", () => {
     const dir = `${PUB}sprites/een/`;
     expect(readdirSync(dir).sort()).toEqual(["cards.json", atlas.image, atlas.table.image].sort());
-    // the CC0 clips are committed; the two Epidemic voice clips (<= 40 KB together) come from private-sfx at deploy
+    // the CC0 clips are committed; the Epidemic voice clip een_catch (<= 40 KB) comes from private-sfx at deploy
     const sfx = readdirSync(`${PUB}sfx/`).filter((f: string) => f.startsWith("een_")).map((f: string) => `${PUB}sfx/${f}`);
-    expect(sfx.length).toBeGreaterThanOrEqual(5);
+    expect(sfx.length).toBeGreaterThanOrEqual(6);
     const total = [...readdirSync(dir).map((f: string) => dir + f), ...sfx].reduce((n: number, f: string) => n + statSync(f).size, 0);
     expect(total).toBeLessThanOrEqual(2 * 1024 * 1024);
   });
 
   it("every een_ sound has its own line in the per-file credits of CREDITS.txt (CC0 or exactly Epidemic Sound (subscription))", () => {
-    const CC0 = ["een_shuffle", "een_deal1", "een_deal2", "een_play", "een_turn"]; // committed; the Epidemic ones are private-sfx
+    const CC0 = ["een_shuffle", "een_deal1", "een_deal2", "een_play", "een_turn", "een_call"]; // committed; een_catch (Epidemic) is private-sfx
     const credits = readFileSync(`${PUB}sfx/CREDITS.txt`, "utf8").split("Per-file credits")[1]; // the one-line-per-file list
     for (const f of ["een_shuffle", "een_deal1", "een_deal2", "een_play", "een_turn", "een_call", "een_catch"]) {
       if (CC0.includes(f)) expect(existsSync(`${PUB}sfx/${f}.mp3`), f).toBe(true);
