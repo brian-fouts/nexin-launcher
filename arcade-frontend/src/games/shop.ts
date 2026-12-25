@@ -1,12 +1,12 @@
 // The shared shop popover (plan 2026-12-08 step 2): a stone/iron grid of item sprites over the play area, opened by a
 // hotkey or by touching the game's shop building; hover = tooltip (cost + the next level's effect, or MAX), a left
-// (or right) click buys. Never scrolls (shopLogic.shopLayout). Pictures come from the game's sprite atlas (public/sprites/<game>/
+// (or right) click buys. Scrolls only where even the smallest tiles have no room (shopLogic.scrolled). Pictures come from the game's sprite atlas (public/sprites/<game>/
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
   ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, groupFrames, hasAtlas, TILE, picBox, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopGroup, type ShopItem,
-  isPoor,
+  besideSpans, BESIDE_GAP, FRAME, HEAD_H, isPoor, TIP_H,
 } from "./shopLogic";
 import { cropToContent } from "./commandBar";
 import { SPRITE_VER, spriteJsonUrl } from "../spriteVersion";
@@ -78,6 +78,9 @@ export class Shop {
   private gold = 0;
   private cell = 0;
   private cols = 0;
+  private wide = 0; // the popover's width, and its height while the grid scrolls
+  private tall = 0;
+  private groupEls: { head: HTMLElement; keys: string[] }[] = [];
   private stateKey = "";
   private guard = new ClosedGuard();
   private pics = new Map<string, string>(); // a game's own picture per item (Castle Squabble's baked buildings)
@@ -131,6 +134,7 @@ export class Shop {
       const head = document.createElement("div");
       head.className = "shop-group"; head.textContent = g.title;
       this.grid.append(head);
+      this.groupEls.push({ head, keys: g.items.map((i) => i.key) });
       for (const it of g.items) { cell(it); this.atlasOf.set(it.key, gi); }
       this.groupAtlas.push(null);
       const load = (wait: number) => { loadGroupAtlas(game, g, def.artOnly).then((a) => { this.groupAtlas[gi] = a; this.cell = 0; })
@@ -166,12 +170,19 @@ export class Shop {
   fit(w: number, h: number, bottom: number) {
     const L = shopDefLayout(this.def, w, h);
     this.el.style.bottom = `${bottom + 8}px`;
-    if (L.cell === this.cell && L.cols === this.cols) return;
-    this.cols = L.cols;
+    const tall = L.fits ? 0 : L.height;
+    if (L.cell === this.cell && L.cols === this.cols && L.width === this.wide && tall === this.tall) return;
+    this.cols = L.cols; this.wide = L.width; this.tall = tall;
+    this.grid.style.maxHeight = tall ? `${tall - HEAD_H - TIP_H - 2 * FRAME}px` : ""; this.grid.style.overflowY = tall ? "auto" : "";
     this.el.style.width = `${L.width}px`;
     this.cell = L.cell;
     this.el.style.setProperty("--shop-cell", `${L.cell}px`);
-    this.grid.style.gridTemplateColumns = `repeat(${L.cols}, var(--shop-cell))`;
+    const spans = L.beside ? besideSpans(this.groupEls.map((g) => g.keys.length)) : null;
+    this.grid.style.gridTemplateColumns = spans ? spans.map(([, n]) => `repeat(${n}, var(--shop-cell))`).join(` ${BESIDE_GAP}px `) : `repeat(${L.cols}, var(--shop-cell))`;
+    this.groupEls.forEach(({ head, keys }, i) => { // beside each other: headings on the first row, tiles under them
+      head.style.gridArea = spans ? `1 / ${spans[i][0]} / 2 / span ${spans[i][1]}` : "";
+      keys.forEach((k, j) => { this.cells.get(k)!.el.style.gridArea = spans ? `2 / ${spans[i][0] + j}` : ""; });
+    });
     for (const k of this.cells.keys()) this.paintCell(k);
   }
 
@@ -214,7 +225,7 @@ export class Shop {
   /** The items' levels and prices and your gold (DOM only touched when something changed, tech 1.1). */
   update(items: ShopItem[], gold: number, disabled = false) {
     const g = Math.floor(gold);
-    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra, i.price, i.poor, i.parts, i.frame, i.mark, i.head, i.foot]), g, disabled, !!this.atlas]);
+    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra, i.price, i.poor, i.parts, i.frame, i.mark, i.head, i.foot, i.use]), g, disabled, !!this.atlas]);
     if (key === this.stateKey) return;
     this.stateKey = key;
     this.gold = g;

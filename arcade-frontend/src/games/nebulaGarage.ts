@@ -19,7 +19,8 @@ export function garageItems(me: any, stat: any, hulls: readonly string[] = offer
   const c = stat.classes[me.cls], [base, better] = c.guns as string[], P = stat.parts, out: ShopItem[] = hulls.map((k) => hullItem(k, me, stat));
   if (better) {
     const a = stat.weapons[base], b = stat.weapons[better], have = me.up.includes(me.cls), dps = b.dmg * b.rate, most = b.streak_max > 1 ? `, up to ${whole(dps * b.streak_max)} on one ship` : "";
-    out.push({ ...(hulls.length ? { key: "gun", frame: better } : { key: better }), label: b.name, level: have ? 1 : 0, max: 1, cost: hulls.length ? leftToPay(better, me, stat) : b.price, ...(hulls.length && !have ? part(better, me, stat) : {}), now: have ? `${whole(dps)} damage/s${most}` : `${whole(a.dmg * a.rate)} damage/s`, next: `${whole(dps)}${most}` });
+    const how = usage(b);
+    out.push({ ...(how ? { use: how } : {}), ...(hulls.length ? { key: "gun", frame: better } : { key: better }), label: b.name, level: have ? 1 : 0, max: 1, cost: hulls.length ? leftToPay(better, me, stat) : b.price, ...(hulls.length && !have ? part(better, me, stat) : {}), now: have ? `${whole(dps)} damage/s${most}` : `${whole(a.dmg * a.rate)} damage/s`, next: `${whole(dps)}${most}` });
   }
   const give: Record<(typeof PARTS)[number], [(n: number) => string, string]> = {
     engine: [(n) => `${whole(c.top * (1 + P.top[n]))} speed, ${whole(c.thrust * (1 + P.thrust[n]))} thrust`, ""],
@@ -31,6 +32,15 @@ export function garageItems(me: any, stat: any, hulls: readonly string[] = offer
     out.push({ key: k, label: P.names[k], level: n, max, cost: P.prices[n] ?? 0, now: what(n) + (n < max ? "" : when), next: n < max ? what(n + 1) + when : undefined, frame: `${k}${Math.min(max, n + 1)}` });
   });
   return out;
+}
+
+/** How to use a gun that wants more than a held button, in the server's own numbers. */
+export function usage(w: any): string {
+  if (w.full_only) return `Hold ${tenth(w.charge)} s until full, then let go: sooner, it won't fire`;
+  if (w.charge) return `Hold up to ${tenth(w.charge)} s to charge, let go to fire`;
+  if (w.remote) return "Click again while it flies to set it off";
+  if (w.heat) return `Hold it on one target: up to ${tenth(w.heat_max)}x as strong after ${tenth((w.heat_max - 1) / w.heat)} s`;
+  return "";
 }
 
 /** A ship as a whole: its hull with your parts on it and the gun you have for it. */

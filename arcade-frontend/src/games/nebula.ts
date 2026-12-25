@@ -279,7 +279,7 @@ export default function nebula(c: GameCtx): GameClient {
       shots.view(view.shots, view.t, s2, ballistics, muzzleOf);
       const lit = new Set<number>(); loose = [];
       for (const b of view.beams ?? []) {
-        const i = b[0]; if (!can.guns.has(b[5]) || (me && i === me.id)) continue;
+        const i = b[0]; if (!can.guns.has(b[5]) || (me && !me.auto && i === me.id)) continue; // yours is drawn from your own mouse, unless a bot flies your ship
         if (i < 0) { loose.push(b); continue; }
         const q = rays[i]; q.a = Math.atan2(diff(b[2], b[4]), diff(b[1], b[3])); if (!q.on || q.w !== b[5]) q.now = q.a; q.on = true; q.w = b[5]; lit.add(i);
       }
@@ -314,7 +314,7 @@ export default function nebula(c: GameCtx): GameClient {
         if (i === mine) {
           q.on = alive && can.hulls.has(q.cls!); if (!alive) continue;
           q.x = own.pos.x; q.y = own.pos.y;
-          if (me.auto) { const a = deg[i] === null ? q.a : (deg[i]! * Math.PI) / 180; q.a = turn(q.a, a, 8 * dt); } else { aimNow(); point(); q.a = aim; }
+          if (me.auto) { const a = deg[i] === null ? q.a : (deg[i]! * Math.PI) / 180; q.a = rays[i].on ? rays[i].now = turn(rays[i].now, rays[i].a, 14 * dt) : turn(q.a, a, 8 * dt); } else { aimNow(); point(); q.a = aim; }
           const push = own.flying && !me.auto; q.px = push ? thrust.x : 0; q.py = push ? thrust.y : 0;
         } else {
           q.on = others[i].pos.on && can.hulls.has(q.cls!); if (!q.on) continue;
@@ -355,7 +355,7 @@ export default function nebula(c: GameCtx): GameClient {
       let lines = 0; const team = me ? teamOf(mine) : -1;
       if (burning) cast(beams[lines++], mine, aim, me.gun, team);
       if (now - grewAt < FRESH) {
-        for (let i = 0; i < SHIPS; i++) if (rays[i].on && ships[i].on && i !== mine) cast(beams[lines++], i, ships[i].a, rays[i].w, teamOf(i));
+        for (let i = 0; i < SHIPS; i++) if (rays[i].on && ships[i].on && (i !== mine || me!.auto)) cast(beams[lines++], i, ships[i].a, rays[i].w, teamOf(i));
         for (const b of loose) if (lines < SHIPS) { const q = beams[lines++]; q.on = true; q.i = q.hit = -1; [, q.x, q.y, q.x2, q.y2, q.w, q.team] = b; q.stopped = !!b[7]; }
       }
       while (lines < SHIPS) beams[lines++].on = false;

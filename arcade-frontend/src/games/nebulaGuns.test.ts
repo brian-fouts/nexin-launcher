@@ -65,5 +65,13 @@ describe("the row of ships in the shop", () => {
     for (const r of [row, ALL]) for (const [w, h] of [[1024, 520], [1280, 540]]) { const d = garageDef(F, r); expect(shopDefLayout(d, w, h).fits, `${r.length} at ${w}`).toBe(true); expect(garageItems(me(), F, r).map((i) => i.key)).toEqual(d.groups!.flatMap((g) => g.items.map((i) => i.key))); }
     expect(garageDef(F, row).groups!.flatMap(groupFrames).slice(0, 4)).toEqual(["scout", "dreadnought", "needle", "shock"]);
   });
+  it("a better gun that wants more than a held button says how to use it, before and after you buy it, in the server's numbers", () => {
+    const gun = (cls: string, o: any = {}, rules = F) => tooltip(garageItems(me({ cls, own: ["scout", cls], ...o }), rules, ALL).find((i) => i.key === "gun")!, o.gold ?? 9000), last = (...a: Parameters<typeof gun>) => gun(...a).lines.at(-1);
+    const want: Record<string, string> = { gunship: "Hold up to 1.2 s to charge, let go to fire", fighter: "Hold 1 s until full, then let go: sooner, it won't fire", frigate: "Click again while it flies to set it off", interceptor: "Hold it on one target: up to 2x as strong after 4 s" };
+    for (const [cls, line] of Object.entries(want)) { expect(last(cls)).toBe(line); expect(last(cls, { up: [cls] })).toBe(line); expect(last(cls, { gold: 100 })).toBe(line); expect(gun(cls, { gold: 100 }).lines[0]).toContain("Click to pay in your 100g"); expect(gun(cls, { gold: 0 }).can).toBe(false); }
+    for (const cls of ["scout", "dreadnought"]) expect(last(cls)).toBe("Click to buy"); // nothing to learn: hold and fire
+    const other = JSON.parse(JSON.stringify(F)), w = other.weapons; w.charged.charge = 0.8; w.rail.charge = 1.5; w.focus.heat = 0.5; w.focus.heat_max = 2.5;
+    expect([last("gunship", {}, other), last("fighter", {}, other), last("interceptor", {}, other)]).toEqual(["Hold up to 0.8 s to charge, let go to fire", "Hold 1.5 s until full, then let go: sooner, it won't fire", "Hold it on one target: up to 2.5x as strong after 3 s"]);
+  });
   it("the message box names only what is on offer", () => expect(toSpend(me({ gold: 1e4, parts: [3, 3, 3], up: ["scout"] }), live)).toBe(0));
 });

@@ -214,6 +214,9 @@ P13 **Sounds that last** (Release 3; `nebula.ts`). Each kind of beam has one run
 P15 **Hits and the gun tile.** `Spark.w` is the gun: a cannon shell knocks chips off, a rail shot leaves its hole in each ship it went through. A hit
    the page only hears of from the server has no direction, so a rail shot's is then an ordinary spark. While your warhead can be set off the gun tile
    shows the blast (`burst`).
+P16 **The shop at every window size.** From 1024 x 600 to 1920 x 1080 every tile is in sight without scrolling: where a row a group has no room
+   (windows up to about 700 px high) the groups stand beside each other (`besideWhenLow`, `shopDefLayout`). Any game's popover that still finds no room
+   scrolls inside; none ever has no width (`shopSizes.test.ts`). In a browser: `node scripts/nebula-shop-sizes.mjs <out>`, about 20 s.
 P14 **Both steerings are one thrust.** `point()` turns the held keys into the thrust on the map for this moment's aim before it is sent, predicted or
    drawn, so hulls, guns, charges and beams know nothing of the option. Tested for all hulls, bare and with the best engine.
 P10 Prediction and drawing positions: ≤ 1 ms per frame at 4x CPU slowdown, no per-frame allocation.
