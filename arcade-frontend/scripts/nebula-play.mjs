@@ -24,9 +24,10 @@ spawn(process.execPath, [join(here, "node_modules/vite/bin/vite.js"), "--port", 
 for (const u of [`http://127.0.0.1:${port}/`, `http://127.0.0.1:${back}/api/health/`]) for (let i = 0; i < 80; i++) { try { if ((await fetch(u)).ok) break; } catch { /* not up yet */ } await sleep(250); }
 const chrome = spawn(process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
   "--use-angle=metal", "--hide-scrollbars", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", `--user-data-dir=${mkdtempSync(join(tmpdir(), "nebula-"))}`, "about:blank"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
-let id = 1, buf = ""; const wait = new Map(), who = new Map();
+let id = 1, buf = "", cast = [], reel = [], castEnd = 0; const wait = new Map(), who = new Map();
 chrome.stdio[4].on("data", (d) => { buf += d.toString("utf8"); let i; while ((i = buf.indexOf("\0")) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
   if (m.id) { const [ok, ko] = wait.get(m.id); wait.delete(m.id); m.error ? ko(new Error(JSON.stringify(m.error))) : ok(m.result); }
+  else if (m.method === "Page.screencastFrame") { cast.push([m.params.data, m.params.metadata.timestamp]); void send("Page.screencastFrameAck", { sessionId: m.params.sessionId }, m.sessionId); }
   else if (m.method === "Runtime.exceptionThrown") errors.push(`${who.get(m.sessionId)}: ${m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text}`);
   else if (m.method === "Runtime.consoleAPICalled" && /error|warning/.test(m.params.type)) errors.push(`${who.get(m.sessionId)}: ` + m.params.args.map((a) => a.value ?? a.description).join(" ").slice(0, 800));
   else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") errors.push(`${who.get(m.sessionId)}: ${m.params.entry.text} ${m.params.entry.url ?? ""}`); } });
@@ -88,7 +89,8 @@ while ((Date.now() - t0) / 1000 < most) {
   if (e.st) { const h = e.st.team; if (was !== null && h >= 0 && was !== h) { seen.captures++; } was = h; if (h >= 0) seen.held.add(h); }
   const name = e.hud[0]?.startsWith("Back in") ? "dead" : e.st && Math.hypot(e.st.x, e.st.y) < 420 ? (e.st.team < 0 ? (e.st.orb === "none" && seen.captures ? "burnt" : "open") : e.st.arms.some((a) => /whole|hurt/.test(a)) ? "held" : "orb") : null;
   if (name && !shots.has(name)) { await sleep(name === "dead" ? 120 : 500); shots.add(name); await ann.shot(`${tag}-${name}.png`); }
-  if (!filmed && t > 12 && e.s.length > 5 && e.st && Math.hypot(e.st.x, e.st.y) < 380) { filmed = true; const n0 = Date.now(); for (let i = 0; Date.now() - n0 < film * 1000; i++) { await ann.shot(`film-${tag}-${String(i).padStart(3, "0")}.png`); await steer(ann, await ann.ev(SEE), (Date.now() - t0) / 1000); if (Date.now() - n0 >= film * 1000) console.log(`film: ${i + 1} frames, ${((i + 1) / film).toFixed(1)} a second`); } }
+  if (!filmed && t > 12 && e.s.length > 5 && e.st && Math.hypot(e.st.x, e.st.y) < 380) { filmed = true; cast = []; await ann.S("Page.startScreencast", { format: "jpeg", quality: 88, everyNthFrame: 2 }); castEnd = Date.now() + film * 1000; }
+  if (castEnd && Date.now() > castEnd) { castEnd = 0; await ann.S("Page.stopScreencast"); cast.forEach((f, n) => writeFileSync(join(out, `film-${tag}-${String(n).padStart(3, "0")}.jpg`), Buffer.from(f[0], "base64"))); console.log(`film: ${cast.length} frames, ${(cast.length / film).toFixed(1)} a second`); reel = cast; cast = []; }
   if (has("second") && !joined && t > 25) { joined = true; bob = await open("bob"); }
   if (bob && !left) { const b = await bob.ev(SEE).catch(() => null); if (b) { if (!shots.has("bob")) { shots.add("bob"); await sleep(600); await bob.shot(`${tag}-second.png`); console.log("second browser in, ship", b.me, b.hud[0]); } await steer(bob, b, t + 2); } if (t > 55) { left = true; await bob.close(); console.log("second browser out"); } }
   await steer(ann, e, t); await sleep(45);
@@ -99,4 +101,14 @@ const f = (await ann.ev("window.__frames")).slice(30).sort((a, b) => a - b), q =
 console.log(JSON.stringify({ teams, size: `${W}x${H}`, slow, ended, seconds: Math.round((Date.now() - t0) / 1000), stationHolders: [...seen.held], frameMs: { median: q(f, 0.5), p95: q(f, 0.95) }, jsMs: { median: q(js, 0.5), p95: q(js, 0.95) }, drawCalls: seen.calls, gap: Math.round(seen.gap), hud: e?.hud, views: e?.views, hudWrites: e?.writes }));
 console.log("log lines", JSON.stringify([...seen.lines].filter((l) => /station|orb|arm/.test(l)).slice(0, 14)));
 console.log(errors.length ? "ERRORS\n" + [...new Set(errors)].join("\n") : "no console errors");
+if (reel.length) { // the frames as one film, at the speed they were taken, recorded by Chrome itself
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  const ev = async (e) => { const r = await send("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true }, sessionId); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
+  await ev("window.reel = []; 0"); for (const [d, at] of reel) await ev(`(async () => { const i = new Image(); i.src = "data:image/jpeg;base64,${d}"; await i.decode(); reel.push([i, ${at - reel[0][1]}]); return 0; })()`);
+  const film64 = await ev(`(async () => { const c = document.createElement("canvas"); c.width = reel[0][0].naturalWidth; c.height = reel[0][0].naturalHeight; const g = c.getContext("2d"); document.body.append(c); g.drawImage(reel[0][0], 0, 0);
+    const r = new MediaRecorder(c.captureStream(30), { mimeType: "video/webm", videoBitsPerSecond: 9e6 }), parts = []; r.ondataavailable = (e) => parts.push(e.data); r.start(500); const t0 = performance.now();
+    for (const [i, at] of reel) { const w = at * 1000 - (performance.now() - t0); if (w > 0) await new Promise((k) => setTimeout(k, w)); g.drawImage(i, 0, 0); }
+    await new Promise((k) => { r.onstop = k; r.stop(); }); const b = new Uint8Array(await new Blob(parts).arrayBuffer()); let s = ""; for (let k = 0; k < b.length; k += 32768) s += String.fromCharCode(...b.subarray(k, k + 32768)); return btoa(s); })()`);
+  writeFileSync(join(out, `film-${tag}.webm`), Buffer.from(film64, "base64")); console.log(`film-${tag}.webm`);
+}
 await send("Browser.close").catch(() => {}); srv.kill(); process.exit(0);
