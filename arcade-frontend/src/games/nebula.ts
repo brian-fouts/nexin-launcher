@@ -27,11 +27,11 @@ export default function nebula(c: GameCtx): GameClient {
   const flashAt = new Array(SHIPS).fill(-1e9), aimed = new Array(SHIPS).fill(0), aimedAt = new Array(SHIPS).fill(-1e9), fresh = new Array(SHIPS).fill(true);
   const sparks: Spark[] = Array.from({ length: 48 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0, size: 19, seed: 0 }));
   const flashes: Flash[] = Array.from({ length: 24 }, () => ({ on: false, ship: 0, gun: -1, side: 0, a: 0, t: 0 }));
-  const booms: Boom[] = Array.from({ length: 12 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, team: 0, seed: 0 }));
+  const booms: Boom[] = Array.from({ length: 12 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, a: 0, team: 0, seed: 0 }));
   const ripples: Ripple[] = Array.from({ length: 16 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0 }));
   const box = { w: 1192, h: 671, k: 1 }, held = new Set<string>(), thrust = { x: 0, y: 0 }, mouse = { x: 0, y: 0, down: false, in: false };
-  const arms: Part[] = ["none", "none", "none", "none"], built = [false, false, false, false], out = [0, 0, 0, 0], gunAim: number[] = [...ARM_ANGLES], gunSeen = [-1e9, -1e9, -1e9, -1e9];
-  const look: StationLook = { team: -1, arms, orb: "none", open: 0, burnt: 0, aim: gunAim, out };
+  const arms: Part[] = ["none", "none", "none", "none"], built = [false, false, false, false], gunAim: number[] = [...ARM_ANGLES], gunSeen = [-1e9, -1e9, -1e9, -1e9];
+  const look: StationLook = { team: -1, arms, orb: "none", open: 0, burnt: 0, aim: gunAim };
   const frame: Frame = { now: 0, cx: 0, cy: 0, w: 1192, h: 671, me: -1, ships, shots: shots.list, sparks, flashes, booms, ripples, station: null };
   const place = { x: 0, y: 0, look };
   const perf: NebulaPerf = { ready: false, frames: 0, ms: [], calls: 0, triangles: 0, clears: 0, me: { x: 0, y: 0, gap: 0 }, cam: { x: 0, y: 0 }, view: box, writes: 0, views: 0, frame };
@@ -137,12 +137,12 @@ export default function nebula(c: GameCtx): GameClient {
         hud.log.kill(e, me ? me.id : -1, hud.nameOf, stat.weapons);
       } else if (e.k === "boom") {
         const o = e.i === me?.id ? own.pos : others[e.i]?.pos; let b = booms[0]; for (const q of booms) { if (!q.on) { b = q; break; } if (q.t < b.t) b = q; }
-        b.on = true; b.x = o?.on ? o.x : e.x; b.y = o?.on ? o.y : e.y; b.vx = o?.on ? o.vx : 0; b.vy = o?.on ? o.vy : 0; b.t = frame.now; b.team = teamOf(e.i); b.seed = (b.seed + 17) % 89;
+        b.on = true; b.x = o?.on ? o.x : e.x; b.y = o?.on ? o.y : e.y; b.vx = o?.on ? o.vx : 0; b.vy = o?.on ? o.vy : 0; b.a = ships[e.i]?.a ?? 0; b.t = frame.now; b.team = teamOf(e.i); b.seed = (b.seed + 17) % 89;
         sfx("shipDown", b.x, b.y);
       } else if (e.k === "arm" || e.k === "orb" || e.k === "take") {
         const mine = !!me && (e.o === teamOf(me.id) || e.tm === teamOf(me.id));
         hud.log.news(stationNews(e), mine);
-        if (e.k === "take") { ever = true; built.fill(false); sfx("capture"); } else if (e.k === "orb") { ever = true; spark(e.x, e.y, 0, e.o, 120); sfx("orbDown"); } else { spark(e.x, e.y, 0, e.o, 60); sfx("armBreak", e.x, e.y); }
+        if (e.k === "take") { ever = true; built.fill(false); sfx("capture"); } else if (e.k === "orb") { ever = true; sfx("orbDown"); } else sfx("armBreak", e.x, e.y);
       }
     }
   };
@@ -314,12 +314,10 @@ export default function nebula(c: GameCtx): GameClient {
   };
   const station = (dt: number) => {
     const st = g.st as StationRow | null; if (!st) return;
-    const p = stationParts(st, ever, built, arms), ease = Math.min(1, dt / 0.5);
+    const p = stationParts(st, ever, built, arms);
     place.x = stat.station.x; place.y = stat.station.y;
-    look.team = st.o >= 0 && st.b > 0 ? st.o : -1; look.orb = p.orb; look.burnt = p.burnt ? 1 : 0;
-    look.open += Math.max(-ease, Math.min(ease, (p.open ? 1 : 0) - look.open));
+    look.team = st.o >= 0 && st.b > 0 ? st.o : -1; look.orb = p.orb; look.burnt = p.burnt ? 1 : 0; look.open = p.open ? 1 : 0; // where it is heading: nebulaShow.ts plays the way there
     for (let i = 0; i < 4; i++) {
-      const up = arms[i] === "whole" || arms[i] === "hurt"; out[i] = up ? Math.min(1, out[i] + dt / 0.8) : 0;
       let to = ARM_ANGLES[i] + 0.5 * Math.sin(frame.now * 0.7 + i * 1.6);
       if (frame.now - gunSeen[i] < 1) continue; // it points where it last fired
       const gx = stat.station.x + Math.cos(ARM_ANGLES[i]) * STATION.gunAt, gy = stat.station.y + Math.sin(ARM_ANGLES[i]) * STATION.gunAt; let near = 380;
