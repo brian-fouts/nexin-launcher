@@ -27,7 +27,7 @@ export interface HudOptions {
   camera?: CameraMode; // the starting camera mode, for games whose world can be bigger than the screen
   onCamera?: (m: CameraMode) => void;
   onStop?: () => void; // games with move orders: the Stop hotkey (stopKey) and the Stop tile
-  stopKey?: string; // Stop's hotkey (default STOP_KEY, S); a game whose S walks picks another (Chonk: X)
+  stopKey?: string; // Stop's hotkey (default STOP_KEY, S); a game whose S walks picks another (Chonk: R)
   cameraKey?: string; // the camera toggle's hotkey (default CAMERA_KEY, C); Skimmer Skirmish uses V
   /** Opt-in: camera jump buttons right of the camera toggle, all on one carved plate (Castle Squabble H / M / E). The
    *  game handles the hotkeys; a button's click calls onClick. */

@@ -20,8 +20,8 @@ def test_bouncy_reach_steps_and_cap_at_every_level():
     for lv in range(ch.SHOP_MAX_LEVEL + 1):
         r = ch.hook_range_at(lv)
         assert [ch.bouncy_range(BZ, r, nb) for nb in range(7)] == pytest.approx([r, 1.3 * r, 1.5 * r] + [1.6 * r] * 4)
-    assert ch.bouncy_cap(BZ, ch.hook_range_at(0)) == pytest.approx(1568, abs=1)  # the 2800 floor is gone
-    assert ch.bouncy_cap(BZ, ch.hook_range_at(20)) >= 10090  # L20 Bouncy out-reaches the plain L20 hook
+    assert ch.bouncy_cap(BZ, ch.hook_range_at(0)) == pytest.approx(1411, abs=1)  # the 2800 floor is gone
+    assert ch.bouncy_cap(BZ, ch.hook_range_at(20)) >= ch.HOOK_LENGTH[-1]  # L20 Bouncy out-reaches the plain L20 hook
 
 
 def test_k5_1000_random_bouncy_throws_never_pass_the_cap_or_6_bounces():

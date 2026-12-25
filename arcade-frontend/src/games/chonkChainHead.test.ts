@@ -180,3 +180,38 @@ describe("art review round 1: the thrower's hand", () => {
   });
   it(`the cubic into the eye spans at least HEAD_JOIN (${HEAD_JOIN} u)`, () => { expect(HEAD_JOIN).toBeGreaterThanOrEqual(3 * PITCH); });
 });
+
+// Feedback 94dd9664 (owner): "on the return, the hook should be pointed in the same direction as it went when it went
+// out. so for no bounces, there is no hook rotation. when it bounces, the hook turns to be oriented like it was first
+// thrown from the bounce point". The server sends each hook's thrown direction (row `ha`, degrees).
+describe("feedback 94dd9664: the head points as thrown along its leg, out and home", () => {
+  const deg = (f: Frame) => (f.a * 180) / Math.PI;
+  const LEG0 = (Math.atan2(BOUNCE[1] - T0[1], BOUNCE[0] - T0[0]) * 180) / Math.PI, LEG1 = (Math.atan2(FAR[1] - BOUNCE[1], FAR[0] - BOUNCE[0]) * 180) / Math.PI;
+  const D = Math.hypot(BOUNCE[0] - T0[0], BOUNCE[1] - T0[1]);
+  const there = Array.from({ length: 24 }, (_, k) => 120 + SPEED * TICK * k), ds = [...there, ...there.slice(0, -1).reverse()];
+  const off = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+
+  it("no bounce: no rotation at all, however the thrower walks meanwhile", () => {
+    const P = [T0, BOUNCE], short = ds.filter((d) => d < D - 60);
+    const snaps = short.map((d, k) => ({ chonks: [{ id: "a", x: T0[0] - 6 * k, y: T0[1] + 4 * k, r: 20 }], hooks: [{ ...rowAt(P, d), b: k ? T0 : [], hw: 1, ha: LEG0 }] }));
+    for (const f of play(snaps)) expect(off(deg(f), LEG0)).toBeLessThan(1e-6);
+  });
+  it("a bounce: turns there going out, turns back there coming home, and holds each leg's thrown direction between", () => {
+    const snaps = ds.map((d) => ({ chonks: [{ id: "a", x: T0[0], y: T0[1], r: 20 }], hooks: [{ ...rowAt(OUT_PATH, d), ...(d >= D ? { bn: [0, 1] } : {}), bg: undefined, ha: d >= D ? LEG1 : LEG0 }] }));
+    const frames = play(snaps);
+    const turns = frames.filter((f, k) => k > 0 && off(deg(f), deg(frames[k - 1])) > 1e-6);
+    expect(turns.length).toBeGreaterThan(0);
+    expect(turns.length).toBeLessThanOrEqual(2 * Math.ceil(off(LEG0, LEG1) / 30)); // (TURN_MAX a frame, twice)
+    for (const f of turns) expect(Math.hypot(f.hx - BOUNCE[0], f.hy - BOUNCE[1])).toBeLessThan(150);
+    for (const f of frames) if (Math.hypot(f.hx - BOUNCE[0], f.hy - BOUNCE[1]) > 150) expect(off(deg(f), f.hx > BOUNCE[0] ? LEG1 : LEG0)).toBeLessThan(1e-6);
+    expect(off(deg(frames.at(-1)!), LEG0)).toBeLessThan(1e-6);
+  });
+  it("the chain still ends at the hook's eye", () => {
+    const lx = (HOOK_EYE.x - HOOK_CURVE.cx) * SC, ly = -HOOK_CURVE.cy * SC;
+    for (const f of play(outSnaps.map((s) => ({ ...s, hooks: [{ ...s.hooks[0], ha: LEG0 }] })))) {
+      const c = Math.cos(f.a), n = Math.sin(f.a);
+      expect(Math.hypot(f.dx + c * lx - n * ly - f.ex, f.dy + n * lx + c * ly - f.ey)).toBeLessThan(1e-6);
+      expect(Math.hypot(f.dx - f.hx, f.dy - f.hy)).toBeLessThan(2 * R);
+    }
+  });
+});

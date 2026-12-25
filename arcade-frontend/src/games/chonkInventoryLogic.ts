@@ -1,11 +1,14 @@
 // Chonk Sticks' inventory bar, the DOM-free part (plan step 8, docs/arcade/chonk-sticks.md; tech C33, C36, C42): the
-// six slot keys, each slot tile's look from `me.inv` and the item catalog, and Giant's Arm's two targets. The server
+// items' keys (feedback 94dd9664), each slot tile's look from `me.inv` and the item catalog, and Giant's Arm's two targets. The server
 // decides every use (range, side, cooldown, charges: tech X2); this only picks the slot and the cursor.
 import type { InvRow, ItemCatalog } from "./chonkShopLogic";
 
-/** The slots' keys by physical position (e.code): Q E R F G C on QWERTY. */
-export const SLOT_CODES = ["KeyQ", "KeyE", "KeyR", "KeyF", "KeyG", "KeyC"] as const;
-export const SLOT_HOT = ["Q", "E", "R", "F", "G", "C"] as const;
+export const SLOTS = 6;
+/** Every item you activate has its own key, whatever slot it is in (owner, feedback 94dd9664: "the same hotkey every
+ *  time instead of dependent on inventory slot": flare F, throw Q, wall C, mine E, grapple X, "if i forgot about
+ *  something, its z": the totem). Always-on items (PASSIVE) have none. */
+export const ITEM_HOT: Readonly<Record<string, string>> = { flare: "F", arm: "Q", wall: "C", mines: "E", grapple: "X", totem: "Z" };
+const BY_KEY = new Map(Object.entries(ITEM_HOT).map(([item, hot]) => [hot.toLowerCase(), item]));
 /** The bottom panel's tiles: a 5 x 2 grid of 70 px tiles at every width, so the board fits beside the log (art ruling
  *  2026-12-17, docs/art/arcade-hud.md "Chonk Sticks"); Stop opens the second row. */
 export const CHONK_GRID = { cols: 5, rows: 2, tile: 70 }, CHONK_STOP_AT = 5;
@@ -13,34 +16,34 @@ export const CHONK_GRID = { cols: 5, rows: 2, tile: 70 }, CHONK_STOP_AT = 5;
  *  the details). */
 export const SHORT_LABEL: Record<string, string> = { "Grappling hook": "Grapple", Bloodletter: "Bleed" };
 export const tileLabel = (name: string) => SHORT_LABEL[name] ?? name;
-/** Keys a slot never takes, whatever the layout: walking (WASD, arrows), Space (hook), U (shop), X (Stop), Esc. The
- *  game's walking reads e.key, so on AZERTY the physical Q key ("a") walks left and must not also cast slot 1. */
-const RESERVED = new Set(["w", "a", "s", "d", "u", "x", " ", "escape", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
 
 export interface KeyLike { code?: string; key?: string; repeat?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean }
 
-/** Which slot (0-5) a keydown casts, or null. By physical key (e.code), else by the letter on the key (e.key, so the key
- *  labelled Q casts slot 1 on AZERTY too); never a reserved key, never a held key's repeat, never with a modifier. */
-export function slotKey(e: KeyLike): number | null {
+/** The item a keydown casts, or null: by the letter on the key (e.key, as walking reads it, so a key does what its label
+ *  says on AZERTY and QWERTZ too); a layout without Latin letters goes by the key's place (e.code). Never a held key's
+ *  repeat, never with a modifier. */
+export function itemKey(e: KeyLike): string | null {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return null;
   const k = (e.key ?? "").toLowerCase();
-  if (RESERVED.has(k)) return null;
-  const i = SLOT_CODES.indexOf((e.code ?? "") as (typeof SLOT_CODES)[number]);
-  if (i >= 0) return i;
-  const j = SLOT_HOT.findIndex((h) => h.toLowerCase() === k);
-  return j >= 0 ? j : null;
+  const own = BY_KEY.get(k);
+  if (own) return own;
+  if (k.length !== 1 || k.charCodeAt(0) < 0x250) return null; // (a Latin letter, a digit, Space, a named key)
+  return /^Key[A-Z]$/.test(e.code ?? "") ? BY_KEY.get(e.code!.slice(3).toLowerCase()) ?? null : null;
 }
-/** The same slot for a keyup (Giant's Arm casts on release): repeat and modifiers don't matter there. */
-export const slotKeyUp = (e: KeyLike) => slotKey({ code: e.code, key: e.key });
+/** The same item for a keyup (Giant's Arm casts on release): repeat and modifiers don't matter there. */
+export const itemKeyUp = (e: KeyLike) => itemKey({ code: e.code, key: e.key });
+/** The slot holding `item`, or -1. */
+export const slotOf = (inv: InvRow[], item: string) => inv.findIndex((r) => r !== 0 && r[0] === item);
 
 /** Items with nothing to cast: always on (aged-brass rim, no glow, no cooldown). */
-export const PASSIVE = new Set(["backhook", "bouncy"]);
+export const PASSIVE = new Set(["backhook", "bouncy", "bloodletter"]);
 /** Items cast in two steps while the key is held: grab, then the landing target (released = thrown). */
 export const HOLD_CAST = new Set(["arm"]);
 
 /** One slot tile's look: written to the bar only when it changes (C42). */
 export interface SlotLook {
   item: string | null;
+  hot: string; // the item's key ("" for an empty slot or an always-on item)
   label: string; desc: string;
   cost: string; // top-right: charges (11 px tabular-nums), mines left 0-3, or ""
   cool: number; // 0..1 the dark radial sweep (cooldown / recast)
@@ -54,13 +57,14 @@ export class SlotLooks {
   private coolMax: number[] = [];
   private fillMax: number[] = [];
   looks(inv: InvRow[], cat: ItemCatalog | null): SlotLook[] {
-    return SLOT_HOT.map((hot, i) => {
+    return Array.from({ length: SLOTS }, (_, i): SlotLook => {
       const r = inv[i] ?? 0;
       if (r === 0) {
         this.coolMax[i] = 0; this.fillMax[i] = 0;
-        return { item: null, label: "Empty", desc: `Empty slot (${hot}): buy items in the shop`, cost: "", cool: 0, dim: false, passive: false, empty: true };
+        return { item: null, hot: "", label: "Empty", desc: "Empty slot: buy items in the shop", cost: "", cool: 0, dim: false, passive: false, empty: true };
       }
       const [item, n, cdT] = r;
+      const hot = ITEM_HOT[item] ?? "";
       const it = cat?.[item];
       const name = it?.name ?? item;
       const passive = PASSIVE.has(item);
@@ -72,9 +76,9 @@ export class SlotLooks {
       const mines = item === "mines";
       const counted = mines || it?.kind === "consumable";
       const how = passive ? "always on" : HOLD_CAST.has(item) ? `hold ${hot}: grab the chonk nearest the mouse, release over where it lands`
-        : `${hot} or click: at the mouse`;
+        : hot ? `${hot} or click: at the mouse` : "click: at the mouse";
       return {
-        item, label: tileLabel(name), desc: `${it?.text ?? name} (${how})`,
+        item, hot, label: tileLabel(name), desc: `${it?.text ?? name} (${how})`,
         cost: counted ? String(n) : "", cool: passive ? 0 : cool,
         fill: mines && refill > 0 ? 1 - refill / this.fillMax[i] : undefined,
         dim: mines && n <= 0, passive, empty: false,

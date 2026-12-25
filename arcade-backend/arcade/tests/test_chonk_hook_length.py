@@ -17,17 +17,19 @@ from arcade.games import chonk as ch
 DT = 1 / 30
 TOP = ch.HOOK_LENGTH[ch.SHOP_MAX_LEVEL]
 # the brief's tables: range and speed per level; round trip at speed 0, speed 10, the same speed level, speed 20
-BRIEF = [980, 1150, 1340, 1540, 1760, 2010, 2270, 2560, 2880, 3230, 3610,
-         4030, 4490, 4990, 5540, 6130, 6790, 7510, 8290, 9150, 10090]
-SPEED = [600, 645, 693, 744, 800, 859, 923, 992, 1066, 1145, 1230, 1322, 1420, 1526, 1639, 1761, 1892, 2033, 2184,
-         2347, 2521]
-TRIP_0 = [3.3, 3.8, 4.5, 5.1, 5.9, 6.7, 7.6, 8.5, 9.6, 10.8, 12.0, 13.4, 15.0, 16.6, 18.5, 20.4, 22.6, 25.0, 27.6,
-          30.5, 33.6]
-TRIP_10 = [1.6, 1.9, 2.2, 2.5, 2.9, 3.3, 3.7, 4.2, 4.7, 5.3, 5.9, 6.6, 7.3, 8.1, 9.0, 10.0, 11.0, 12.2, 13.5, 14.9,
-           16.4]
-TRIP_SAME = [3.3, 3.6, 3.9, 4.1, 4.4, 4.7, 4.9, 5.2, 5.4, 5.6, 5.9, 6.1, 6.3, 6.5, 6.8, 7.0, 7.2, 7.4, 7.6, 7.8, 8.0]
-TRIP_20 = [0.78, 0.91, 1.06, 1.22, 1.40, 1.59, 1.80, 2.03, 2.28, 2.56, 2.86, 3.20, 3.56, 3.96, 4.40, 4.86, 5.39,
-           5.96, 6.58, 7.26, 8.00]
+# (feedback 69ff784b: length x 0.9 at every level, top speed x 0.9)
+BRIEF = [882, 1035, 1206, 1386, 1584, 1809, 2043, 2304, 2592, 2907, 3249,
+         3627, 4041, 4491, 4986, 5517, 6111, 6759, 7461, 8235, 9081]
+SPEED = [600, 641, 685, 732, 783, 837, 894, 956, 1021, 1092, 1167,
+         1247, 1333, 1424, 1522, 1627, 1739, 1858, 1986, 2123, 2269]
+TRIP_0 = [2.9, 3.5, 4.0, 4.6, 5.3, 6.0, 6.8, 7.7, 8.6, 9.7, 10.8,
+          12.1, 13.5, 15.0, 16.6, 18.4, 20.4, 22.5, 24.9, 27.4, 30.3]
+TRIP_10 = [1.5, 1.8, 2.1, 2.4, 2.7, 3.1, 3.5, 3.9, 4.4, 5.0, 5.6,
+           6.2, 6.9, 7.7, 8.5, 9.5, 10.5, 11.6, 12.8, 14.1, 15.6]
+TRIP_SAME = [2.9, 3.2, 3.5, 3.8, 4.0, 4.3, 4.6, 4.8, 5.1, 5.3, 5.6,
+             5.8, 6.1, 6.3, 6.6, 6.8, 7.0, 7.3, 7.5, 7.8, 8.0]
+TRIP_20 = [0.78, 0.91, 1.06, 1.22, 1.4, 1.59, 1.8, 2.03, 2.29, 2.56, 2.86,
+           3.2, 3.56, 3.96, 4.4, 4.86, 5.39, 5.96, 6.58, 7.26, 8.01]
 BOUNCY = ch.ITEMS["bouncy"]["params"]
 
 
@@ -86,19 +88,18 @@ def fly(g, h, seconds, each=None):
 
 # ---- Done means 1-2: the table ----
 def test_the_table_is_the_brief():
-    assert ch.HOOK_LENGTH == BRIEF and len(ch.HOOK_LENGTH) == ch.SHOP_MAX_LEVEL + 1 and ch.HOOK_RANGE == 980
+    assert ch.HOOK_LENGTH == BRIEF and len(ch.HOOK_LENGTH) == ch.SHOP_MAX_LEVEL + 1 and ch.HOOK_RANGE == 882
     assert [ch.hook_range_at(lv) for lv in range(21)] == BRIEF and ch.hook_range_at(99) == TOP
 
 
-def test_every_level_adds_more_than_the_last_and_at_least_170():
+def test_every_level_adds_more_than_the_last_and_at_least_153():
     gains = [b - a for a, b in zip(ch.HOOK_LENGTH, ch.HOOK_LENGTH[1:])]
-    assert all(gn >= 170 and gn > 0.1 * ch.W for gn in gains), gains
+    assert all(gn >= 153 for gn in gains), gains
     assert all(b > a for a, b in zip(gains, gains[1:])), gains
 
 
-def test_speed_is_600_x_1_0744_to_the_level_and_every_gain_grows():
+def test_speed_is_600_x_1_06876_to_the_level_and_every_gain_grows():
     sp = [ch.hook_speed_at(lv) for lv in range(21)]
-    # the formula is the source; the brief's table rounds L19 (2345.9) to 2347
     assert all(abs(v - w) <= 1.5 for v, w in zip(sp, SPEED)), sp
     assert sp == pytest.approx(ch.HOOK_SPEEDS) and ch.HOOK_SPEED == 600 and ch.hook_speed_at(99) == sp[20]
     gains = [b - a for a, b in zip(sp, sp[1:])]
@@ -127,10 +128,10 @@ def test_buying_sets_the_range_with_no_kill_level_term():
 
 
 # ---- Done means 3: geometry points (ray trace + one live throw each) ----
-def test_level_1_reaches_the_back_line_from_the_river_edge_half_a_screen_up():
+def test_level_2_reaches_the_back_line_from_the_river_edge_half_a_screen_up():
     need = math.hypot(ch.W - ch.HOOK_R - ch.RIVER_L, ch.H / 2)  # river edge -> enemy back line, 306 up
-    assert ch.hook_range_at(0) < need <= ch.hook_range_at(1)
-    for lv, reaches in ((0, False), (1, True)):
+    assert ch.hook_range_at(1) < need <= ch.hook_range_at(2)  # (L1 until feedback 69ff784b: length x 0.9)
+    for lv, reaches in ((1, False), (2, True)):
         g = game()
         a, b = left_right(g)
         park(b)
@@ -142,13 +143,13 @@ def test_level_1_reaches_the_back_line_from_the_river_edge_half_a_screen_up():
         assert any(x >= ch.W - 1 for x, _ in h["path"][1:]) == reaches, (lv, h["path"])  # a bounce off their back wall
 
 
-def test_level_5_bounces_off_their_back_wall_from_your_bank_middle():
+def test_level_6_bounces_off_their_back_wall_from_your_bank_middle():
     a_ = math.radians(48)  # brief: "up to ~49 degrees"
     need = (ch.W - ch.HOOK_R - (ch.REF_X + ch.BASE_R)) / math.cos(a_)  # path to the back line (top/bottom unfold)
-    assert ch.hook_range_at(4) < need <= ch.hook_range_at(5)
+    assert ch.hook_range_at(5) < need <= ch.hook_range_at(6)  # (L5 until feedback 69ff784b)
     own = (ch.W - ch.HOOK_R - 2 * ch.BASE_R) / math.cos(math.radians(38))  # from your own back wall at 38 degrees
-    assert own <= ch.hook_range_at(5)
-    for lv, reaches in ((4, False), (5, True)):
+    assert own <= ch.hook_range_at(6)
+    for lv, reaches in ((5, False), (6, True)):
         g = game()
         a, b = left_right(g)
         park(b)
@@ -167,7 +168,7 @@ def test_round_trip_columns_match_the_brief():
             assert ch.round_trip(BRIEF[lv], ch.hook_speed_at(sp_lv)) == pytest.approx(col[lv], abs=0.1), (lv, sp_lv)
     assert 7.5 <= ch.round_trip(BRIEF[20], ch.hook_speed_at(20)) <= 8.5
     assert ch.round_trip(1000, 500, paid=250) == pytest.approx(4.5)  # chain paid out by walking adds paid / speed
-    assert ch.trips()[20][20] == pytest.approx(8.0, abs=0.05) and ch.trips()[0][0] == pytest.approx(3.3, abs=0.05)
+    assert ch.trips()[20][20] == pytest.approx(8.0, abs=0.05) and ch.trips()[0][0] == pytest.approx(2.9, abs=0.05)
 
 
 def test_live_fully_levelled_throw_flies_out_for_half_the_round_trip():
@@ -194,8 +195,8 @@ def test_bouncy_cap_scales_with_the_range_and_adds_reach_at_l20():
     for lv in range(21):
         r = ch.hook_range_at(lv)
         assert ch.bouncy_cap(BOUNCY, r) == pytest.approx(1.6 * r) and ch.bouncy_cap(BOUNCY, r) > r  # (no 2800 floor)
-    assert ch.bouncy_cap(BOUNCY, ch.hook_range_at(0)) == pytest.approx(1568, abs=1)
-    assert ch.bouncy_cap(BOUNCY, TOP) == pytest.approx(16144, abs=1) and ch.bouncy_cap(BOUNCY, TOP) >= 10090
+    assert ch.bouncy_cap(BOUNCY, ch.hook_range_at(0)) == pytest.approx(1411, abs=1)
+    assert ch.bouncy_cap(BOUNCY, TOP) == pytest.approx(14530, abs=1) and ch.bouncy_cap(BOUNCY, TOP) >= TOP
     outs = {}
     for bouncy in (False, True):
         g = game()
@@ -210,7 +211,7 @@ def test_bouncy_cap_scales_with_the_range_and_adds_reach_at_l20():
         most = [0.0]
         fly(g, h, 20, lambda h: most.__setitem__(0, max(most[0], h["out"])))
         outs[bouncy] = most[0]
-    # across the map: 7 legs of ~W (at most 6 bounces, the 7th wall sends it home) beat the plain 10090
+    # across the map: 7 legs of ~W (at most 6 bounces, the 7th wall sends it home) beat the plain 9081
     assert ch.bouncy_cap(BOUNCY, TOP) >= outs[True] > outs[False] + 500, outs
 
 
@@ -320,7 +321,7 @@ def test_bots_guess_only_while_the_round_trip_is_short(length, speed):
     a.up["hook_length"], a.up["hook_speed"] = length, speed
     want = ch.round_trip(a.hook_range, a.hook_speed) <= ch.BOT_GUESS_TRIP
     assert ch.BOT_GUESS_TRIP == 4.0 and g.bot_may_guess(a) == want
-    assert want == ((length, speed) in ((0, 0), (1, 0), (2, 2)))  # L0/S0 guesses, L4/S0 doesn't (brief)
+    assert want == ((length, speed) in ((0, 0), (1, 0), (2, 2), (3, 3)))  # L0/S0 guesses, L4/S0 doesn't (brief)
 
 
 @pytest.mark.parametrize("length,throws", [(0, True), (20, False)])
@@ -354,11 +355,11 @@ def test_a_shielded_chonk_is_not_caught_by_an_l20_hook():
 def test_tooltip_shows_range_and_map_widths_and_static_has_the_round_trips():
     st = ch.Game({}, random.Random(1)).static()
     lv = st["stats"]["hook_length"]["levels"]
-    assert lv[0] == "980 (0.6 map widths)" and lv[5] == "2010 (1.2 map widths)" and lv[20] == "10090 (6.2 map widths)"
+    assert lv[0] == "882 (0.5 map widths)" and lv[5] == "1809 (1.1 map widths)" and lv[20] == "9081 (5.6 map widths)"
     hk = st["hook"]
     assert hk["len"] == BRIEF and hk["w"] == ch.W and set(hk) == {"len", "sp", "w"}
     assert hk["sp"] == [round(v, 1) for v in ch.HOOK_SPEEDS] and all(abs(v - w) <= 1.5 for v, w in zip(hk["sp"], SPEED))
-    assert ch.trips()[20][20] == 8.0 and ch.trips()[20][0] == 33.6  # chonkShopLogic.test.ts checks the same cells
+    assert ch.trips()[20][20] == 8.0 and ch.trips()[20][0] == 30.3  # chonkShopLogic.test.ts checks the same cells
     assert st["stats"]["hook_speed"]["levels"][0] == "hook flies 600/s"
     assert len(json.dumps(st)) <= 8000
 

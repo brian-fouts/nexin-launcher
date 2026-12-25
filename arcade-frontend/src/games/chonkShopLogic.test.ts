@@ -35,22 +35,21 @@ describe("Chonk shop (plan 2026-12-08 step 5)", () => {
     expect(t.lines).toContain("Next level: 818 → 824");
   });
   // chonk.py static "hook" (speed and length brief, step 3b); test_chonk_hook_length.py checks the same cells server side
-  const HOOK = { len: [980, 1150, 1340, 1540, 1760, 2010, 2270, 2560, 2880, 3230, 3610, 4030, 4490, 4990, 5540, 6130,
-    6790, 7510, 8290, 9150, 10090], sp: Array.from({ length: 21 }, (_, lv) => Math.round(6000 * 1.0744 ** lv) / 10), w: 1628 };
+  const HOOK = { len: [882, 1035, 1206, 1386, 1584, 1809, 2043, 2304, 2592, 2907, 3249, 3627, 4041, 4491, 4986, 5517, 6111, 6759, 7461, 8235, 9081], sp: Array.from({ length: 21 }, (_, lv) => Math.round(6000 * 1.06876 ** lv) / 10), w: 1628 };
   it("round trip mirrors chonk.py round_trip (2 x range / speed): the brief's columns", () => {
-    const at0 = [3.3, 3.8, 4.5, 5.1, 5.9, 6.7, 7.6, 8.5, 9.6, 10.8, 12.0, 13.4, 15.0, 16.6, 18.5, 20.4, 22.6, 25.0, 27.6, 30.5, 33.6];
-    const at20 = [0.78, 0.91, 1.06, 1.22, 1.40, 1.59, 1.80, 2.03, 2.28, 2.56, 2.86, 3.20, 3.56, 3.96, 4.40, 4.86, 5.39, 5.96, 6.58, 7.26, 8.00];
+    const at0 = [2.9, 3.5, 4.0, 4.6, 5.3, 6.0, 6.8, 7.7, 8.6, 9.7, 10.8, 12.1, 13.5, 15.0, 16.6, 18.4, 20.4, 22.5, 24.9, 27.4, 30.3];
+    const at20 = [0.78, 0.91, 1.06, 1.22, 1.4, 1.59, 1.8, 2.03, 2.29, 2.56, 2.86, 3.2, 3.56, 3.96, 4.4, 4.86, 5.39, 5.96, 6.58, 7.26, 8.01];
     at0.forEach((t, lv) => expect(Math.abs(roundTrip(HOOK, lv, 0) - t)).toBeLessThanOrEqual(0.1));
     at20.forEach((t, lv) => expect(Math.abs(roundTrip(HOOK, lv, 20) - t)).toBeLessThanOrEqual(0.1));
-    expect(roundTrip(HOOK, 10, 10)).toBeCloseTo(5.9, 1);
+    expect(roundTrip(HOOK, 10, 10)).toBeCloseTo(5.57, 1);
   });
   it("hook length and hook speed tooltips show the round trip at your other level", () => {
     const st: ChonkStatic = { ...STAT, hook: HOOK, stats: { ...STAT.stats,
-      hook_length: { label: "Hook length", levels: ["980 (0.6 map widths)", ...Array.from({ length: 19 }, (_, i) => `L${i + 1}`), "10090 (6.2 map widths)"] } } };
+      hook_length: { label: "Hook length", levels: ["882 (0.5 map widths)", ...Array.from({ length: 19 }, (_, i) => `L${i + 1}`), "9081 (5.6 map widths)"] } } };
     let it = chonkShopItems(st, { hook_length: 19, hook_speed: 20 }).find((i) => i.key === "hook_length")!;
-    expect(it.next).toBe("10090 (6.2 map widths), 8.0 s out and back + chain you walk");
+    expect(it.next).toBe("9081 (5.6 map widths), 8.0 s out and back + chain you walk");
     it = chonkShopItems(st, { hook_length: 19, hook_speed: 0 }).find((i) => i.key === "hook_length")!;
-    expect(it.next).toBe("10090 (6.2 map widths), 33.6 s out and back + chain you walk");
+    expect(it.next).toBe("9081 (5.6 map widths), 30.3 s out and back + chain you walk");
     const sp = chonkShopItems(st, { hook_length: 20, hook_speed: 19 }).find((i) => i.key === "hook_speed")!;
     expect(sp.next).toBe("hook_speed 20, 8.0 s out and back + chain you walk");
     expect(chonkShopItems(STAT, {}).find((i) => i.key === "hook_length")!.now).toBe("hook_length 0"); // no hook block: as before

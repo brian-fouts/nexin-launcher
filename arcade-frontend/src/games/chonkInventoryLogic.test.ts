@@ -1,8 +1,8 @@
-// Chonk Sticks inventory step 8 (docs/arcade/chonk-sticks.md step 8; tech C42): slot keys by e.code (Q E R F G C),
-// nothing on w a s d u space x, a held key's repeat ignored, AZERTY; each slot tile's look; Giant's Arm's two targets;
+// Chonk Sticks inventory step 8 (docs/arcade/chonk-sticks.md step 8; tech C42): each item on its own key (feedback 94dd9664),
+// nothing on w a s d u space r, a held key's repeat ignored, AZERTY; each slot tile's look; Giant's Arm's two targets;
 // the bar's layout (BAR_H unchanged); the shop with the Items group fits with no scrollbar; the Items group's cells.
 import { describe, expect, it } from "vitest";
-import { ARM_GRAB, ARM_THROW, PASSIVE, SLOT_CODES, SLOT_HOT, SlotLooks, tileLabel, CHONK_GRID, armGrab, armLanding, flareText, slotKey, slotKeyUp } from "./chonkInventoryLogic";
+import { ARM_GRAB, ARM_THROW, ITEM_HOT, PASSIVE, SlotLooks, tileLabel, CHONK_GRID, armGrab, armLanding, flareText, itemKey, itemKeyUp, slotOf } from "./chonkInventoryLogic";
 import { ITEM_KEYS, chonkItemShopItems, sellValue, type ItemCatalog, type InvRow } from "./chonkShopLogic";
 import { BAR_H, GAP, PAD, ROW_H, TILE_W, barLayout, freeWidthGrid, gridLayout, leftWidth, nameFits, nameW } from "./commandBarLogic";
 import { boardLayout } from "./hudLogic";
@@ -21,24 +21,35 @@ const CAT: ItemCatalog = {
 };
 const key = (code: string, k: string, o: Record<string, boolean> = {}) => ({ code, key: k, ...o });
 
-describe("slot keys (by e.code; WASD is movement only)", () => {
-  it("Q E R F G C cast slots 1-6", () => {
-    expect(SLOT_CODES.map((c, i) => slotKey(key(c, SLOT_HOT[i].toLowerCase())))).toEqual([0, 1, 2, 3, 4, 5]);
+describe("item keys (feedback 94dd9664; WASD is movement only)", () => {
+  it("the owner's keys: flare F, throw Q, wall C, mine E, grapple X, the forgotten one Z", () => {
+    expect(ITEM_HOT).toEqual({ flare: "F", arm: "Q", wall: "C", mines: "E", grapple: "X", totem: "Z" });
+    for (const [item, hot] of Object.entries(ITEM_HOT)) expect(itemKey(key(`Key${hot}`, hot.toLowerCase()))).toBe(item);
   });
-  it("nothing on w a s d u space x (or arrows, Esc), whatever the code", () => {
-    for (const [c, k] of [["KeyW", "w"], ["KeyA", "a"], ["KeyS", "s"], ["KeyD", "d"], ["KeyU", "u"], ["Space", " "], ["KeyX", "x"],
-      ["ArrowUp", "ArrowUp"], ["Escape", "Escape"], ["Digit1", "1"]]) expect(slotKey(key(c, k))).toBe(null);
+  it("every item of the catalog has a key or is always on, never both", () => {
+    for (const item of Object.keys(CAT)) expect(item in ITEM_HOT, item).toBe(!PASSIVE.has(item));
+  });
+  it("the key finds its item in whatever slot it is", () => {
+    expect(slotOf([["flare", 1, 0], 0, ["wall", 1, 0], 0, 0, 0], "wall")).toBe(2);
+    expect(slotOf([["wall", 1, 0], ["flare", 1, 0], 0, 0, 0, 0], "wall")).toBe(0);
+    expect(slotOf([0, 0, 0, 0, 0, 0], "wall")).toBe(-1);
+  });
+  it("nothing on w a s d u space r (or arrows, Esc, digits)", () => {
+    for (const [c, k] of [["KeyW", "w"], ["KeyA", "a"], ["KeyS", "s"], ["KeyD", "d"], ["KeyU", "u"], ["Space", " "], ["KeyR", "r"],
+      ["ArrowUp", "ArrowUp"], ["Escape", "Escape"], ["Digit1", "1"]]) expect(itemKey(key(c, k))).toBe(null);
   });
   it("a held key's repeat and modified keys are ignored", () => {
-    expect(slotKey(key("KeyQ", "q", { repeat: true }))).toBe(null);
-    for (const m of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) expect(slotKey(key("KeyE", "e", { [m]: true }))).toBe(null);
-    expect(slotKeyUp(key("KeyQ", "q", { repeat: true }))).toBe(0); // a release still ends the Arm's hold
+    expect(itemKey(key("KeyQ", "q", { repeat: true }))).toBe(null);
+    for (const m of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) expect(itemKey(key("KeyE", "e", { [m]: true }))).toBe(null);
+    expect(itemKeyUp(key("KeyQ", "q", { repeat: true }))).toBe("arm"); // a release still ends the Arm's hold
   });
-  it("AZERTY: the physical Q key types 'a' and walks left (never a slot); the key labelled Q casts slot 1", () => {
-    expect(slotKey(key("KeyQ", "a"))).toBe(null);
-    expect(slotKey(key("KeyA", "q"))).toBe(0);
-    expect(slotKey(key("KeyW", "z"))).toBe(null); // AZERTY's walk-up key is no slot
-    expect(slotKey(key("KeyE", "e"))).toBe(1);
+  it("by the key's label on AZERTY and QWERTZ, by its place on a layout without Latin letters", () => {
+    expect(itemKey(key("KeyQ", "a"))).toBe(null); // AZERTY: walks left
+    expect(itemKey(key("KeyA", "q"))).toBe("arm");
+    expect(itemKey(key("KeyZ", "w"))).toBe(null); // AZERTY: walks up
+    expect(itemKey(key("KeyW", "z"))).toBe("totem");
+    expect(itemKey(key("KeyZ", "y"))).toBe(null); // QWERTZ
+    expect(itemKey(key("KeyF", "\u0430"))).toBe("flare"); // Russian
   });
 });
 
@@ -48,7 +59,8 @@ describe("slot tiles (A6, C42)", () => {
     const inv: InvRow[] = [0, ["flare", 2, 0], ["grapple", 1, 125], ["backhook", 1, 0], ["mines", 1, 0, 150], ["mines", 0, 0, 50]];
     const [e, fl, gr, bh, m1, m0] = L.looks(inv, CAT);
     expect(e).toMatchObject({ item: null, empty: true, cost: "", cool: 0 });
-    expect(e.desc).toContain("Q");
+    expect(e.hot).toBe("");
+    expect([fl.hot, gr.hot, bh.hot, m1.hot]).toEqual(["F", "X", "", "E"]);
     expect(fl).toMatchObject({ item: "flare", label: "Flare", cost: "2", cool: 0, passive: false, empty: false });
     expect(gr.cool).toBeCloseTo(12.5 / 25); // a 25 s cooldown half run
     expect(gr.cost).toBe("");
