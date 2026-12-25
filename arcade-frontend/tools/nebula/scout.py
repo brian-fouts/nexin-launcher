@@ -110,7 +110,7 @@ def build(out_models, out_tex):
     bake(sh, out_tex)
     objs = [h.mesh(), d.mesh()]
     # break-up: the damaged hull once more, closed below and with few faces; the shader cuts it into pieces (SCOUT_PIECES)
-    w = sh.part("wreck", (22, 16), (0, 0)); w.only = "lo"; w.least = 14; LITE[0] = True; hull(w, True); LITE[0] = False
+    w = sh.part("wreck", (22, 16), (0, 0)); w.only = "lo"; w.least = 16; DETAIL[0] = 0.34; hull(w, True); DETAIL[0] = 1.0  # round parts stay closed: it turns over
     objs.append(w.mesh(bottom=True))
     for n, (x, y, z, a) in MOUNTS.items():
         e = bpy.data.objects.new(n, None); e.location = (x, y, z); e.rotation_euler[2] = a; objs.append(e)

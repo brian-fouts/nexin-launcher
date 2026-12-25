@@ -193,7 +193,7 @@ class Part:
             if w * h < self.least: return
         if lod != "hi":
             for b in (plates if drop else [bm]):
-                c = b.copy(); lb = lobevel if lobevel is not None else bevel if bevel >= 0.55 and not LITE[0] else 0
+                c = b.copy(); lb = lobevel if lobevel is not None else bevel if bevel >= 0.55 and not (LITE[0] or self.least) else 0
                 if lb > 0: bev(c, lb, 1)
                 me = bpy.data.meshes.new("t"); c.to_mesh(me); self.lo.from_mesh(me); bpy.data.meshes.remove(me); c.free()
     def _hi(self, b, mat, bevel, tint):

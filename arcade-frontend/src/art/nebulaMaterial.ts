@@ -96,7 +96,7 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
         if (uPiece >= 0.0) { // a broken arm or ship: every point belongs to its nearest piece, along a ragged break
           vec2 at = vObj.xz + (vec2(nEmb1(vObj.xz * uRag.y), nEmb1(vObj.xz * uRag.y + 9.0)) - 0.5) * uRag.x; float mine = 1e6, other = 1e6;
           for (int i = 0; i < ${MOST_PIECES}; i++) { if (i >= uMids) break; float d = distance(at, uMid[i]); if (i == int(uPiece + 0.5)) mine = d; else other = min(other, d); }
-          float in1 = other - mine; if (in1 < 0.0) discard; diffuseColor.a *= min(1.0, in1 / max(0.001, fwidth(in1))); nTorn = exp(-in1 * 4.5 / uRag.x);
+          float in1 = other - mine; if (in1 < 0.0) discard; ${painted ? "" : "diffuseColor.a *= min(1.0, in1 / max(0.001, fwidth(in1)));"} /* a ship's pieces are layered: a soft edge would hide the layer behind it */ nTorn = exp(-in1 * 4.5 / uRag.x);
         }
         if (uGone > 0.0) { nSoot = smoothstep(0.0, 0.5, uGone + 0.25 * (nEmber(vObj.xz * 0.09) - 0.5)); diffuseColor.a *= 1.0 - smoothstep(0.52, 1.0, uGone); }
         nN = texture2D(tN, vMapUv).rgb; nD = texture2D(tD, vMapUv); nE = texture2D(tE, vMapUv);
