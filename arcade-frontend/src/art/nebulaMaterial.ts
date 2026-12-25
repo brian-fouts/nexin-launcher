@@ -3,7 +3,7 @@
 // model's own space and the light stays at the upper left of the screen at every heading. Team paint is a mask, not a
 // texture set: one ship model serves four teams.
 import { artUrl } from "../artVersion";
-import { Color, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector4, type Texture } from "three";
+import { Color, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector2, Vector4, type Texture } from "three";
 
 /** Team colours and emblems (guide "Team colors"): paint, lamps, shots and minimap all read these. */
 export const NEBULA_TEAMS = [
@@ -39,7 +39,10 @@ export interface NebulaUniforms {
   uBurn: { value: number };  // 0 clean .. 1 charred, in the order the sheet gives
   uScar: { value: number };  // how much of the charring shows, 1 = all of it (a captured station is made whole)
   uGone: { value: number };  // a loose piece burning out, 0 whole .. 1 gone: it chars black, its last glow dies, then it fades (needs `transparent`)
-  uPiece: { value: number }; // which of a broken station arm's PIECES this mesh shows, -1 = all of it
+  uPiece: { value: number }; // which piece of a broken thing this mesh shows (it is cut in the shader), -1 = all of it
+  uMid: { value: Vector2[] };// the middles of those pieces on the model (x, z): every point belongs to the nearest
+  uMids: { value: number };  // how many there are, at most MOST_PIECES
+  uRag: { value: Vector2 };  // how far the breaks wander off a straight line (px), and how finely
   uFlash: { value: number }; // hit flash, 0..1
   uShield: { value: number };// skin-tight shimmer (launch protection), 0..1
   uTime: { value: number };
@@ -56,13 +59,19 @@ export type NebulaMaterial = MeshStandardMaterial & { u: NebulaUniforms };
 
 /** The middles of the pieces a station arm breaks into, on the arm (x out from its root, z across). */
 export const PIECES: readonly (readonly [number, number])[] = [[20, -8], [35, 13], [54, -8], [70, 9]];
+/** The same for a Scout that breaks up (x forward, z right). */
+export const SCOUT_PIECES: readonly (readonly [number, number])[] = [[10.3, -0.6], [2.9, -2.4], [-6.1, -5.6], [-2.2, 4.0], [-13.4, -4.3], [-14.6, 1.4]];
+const MOST_PIECES = 9;
+const middles = (at: readonly (readonly [number, number])[]) => Array.from({ length: MOST_PIECES }, (_, i) => new Vector2(...(at[i] ?? [1e4, 1e4])));
+/** Which pieces a material's mesh breaks into. `rag` = how far a break wanders (px), and how finely. */
+export function breakInto(mat: NebulaMaterial, at: readonly (readonly [number, number])[], rag: readonly [number, number]) { mat.u.uMid.value = middles(at); mat.u.uMids.value = at.length; mat.u.uRag.value.set(...rag); }
 
 export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
   const painted = !!maps.m;
   const mat = new MeshStandardMaterial({ map: maps.a, roughness: 1, metalness: 1 }) as NebulaMaterial;
   mat.envMapIntensity = 1;
   const u: NebulaUniforms = { uTeam: { value: new Color(NEUTRAL) }, uSel: { value: new Vector4(1, 0, 0, 0) }, uLamp: { value: 0 },
-    uPower: { value: 0 }, uBurn: { value: 0 }, uScar: { value: 1 }, uGone: { value: 0 }, uPiece: { value: -1 }, uFlash: { value: 0 }, uShield: { value: 0 }, uTime: { value: 0 }, uPane: { value: new Color(1, 0.82, 0.55) }, uPatch: { value: new Vector4() }, uHurt: { value: 0 }, uSweep: { value: 1e4 }, uCrack: { value: 0 }, uWeak: { value: 0 }, uHole: { value: new Vector4(0, 0, 0, 0) }, uClip: { value: -1e4 } };
+    uPower: { value: 0 }, uBurn: { value: 0 }, uScar: { value: 1 }, uGone: { value: 0 }, uPiece: { value: -1 }, uMid: { value: middles(PIECES) }, uMids: { value: PIECES.length }, uRag: { value: new Vector2(15, 0.13) }, uFlash: { value: 0 }, uShield: { value: 0 }, uTime: { value: 0 }, uPane: { value: new Color(1, 0.82, 0.55) }, uPatch: { value: new Vector4() }, uHurt: { value: 0 }, uSweep: { value: 1e4 }, uCrack: { value: 0 }, uWeak: { value: 0 }, uHole: { value: new Vector4(0, 0, 0, 0) }, uClip: { value: -1e4 } };
   mat.u = u;
   mat.customProgramCacheKey = () => `nebula${painted ? "P" : ""}`;
   mat.onBeforeCompile = (sh) => {
@@ -75,7 +84,7 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
         uniform mat3 normalMatrix;
         uniform sampler2D tN, tD, tE; ${painted ? "uniform sampler2D tM;" : ""}
         uniform vec3 uTeam; uniform vec4 uSel;
-        uniform vec3 uPane; uniform vec4 uPatch; uniform vec4 uHole; uniform float uHurt, uPiece, uSweep, uCrack, uWeak; float nLit = 1.0, nFront = 0.0, nVein = 0.0; float nGlow, nSoot = 0.0, nTorn = 0.0; uniform float uLamp, uPower, uBurn, uScar, uGone, uFlash, uShield, uTime, uClip;
+        uniform vec3 uPane; uniform vec4 uPatch; uniform vec4 uHole; uniform vec2 uMid[${MOST_PIECES}], uRag; uniform int uMids; uniform float uHurt, uPiece, uSweep, uCrack, uWeak; float nLit = 1.0, nFront = 0.0, nVein = 0.0; float nGlow, nSoot = 0.0, nTorn = 0.0; uniform float uLamp, uPower, uBurn, uScar, uGone, uFlash, uShield, uTime, uClip;
         vec3 nN; vec4 nD, nE; float nPaint, nChar, nHot, nCoal = 0.0;
         float nHash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
         float nEmb1(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
@@ -84,10 +93,10 @@ export function nebulaMaterial(maps: SheetMaps): NebulaMaterial {
       .replace("#include <map_fragment>", `
         if (vObj.x < uClip) discard;
         if (uHole.w != 0.0) { float r = distance(vObj.xz, uHole.xy) + 7.0 * (nEmb1(vObj.xz * 0.30) - 0.5); if ((uHole.z - r) * uHole.w > 0.0) discard; }
-        if (uPiece >= 0.0) { // a broken arm: every point belongs to its nearest piece, along a ragged break
-          vec2 at = vObj.xz + (vec2(nEmb1(vObj.xz * 0.13), nEmb1(vObj.xz * 0.13 + 9.0)) - 0.5) * 15.0; float mine = 1e6, other = 1e6;
-          ${PIECES.map((p, i) => `{ float d = distance(at, vec2(${p[0].toFixed(1)}, ${p[1].toFixed(1)})); if (abs(uPiece - ${i}.0) < 0.5) mine = d; else other = min(other, d); }`).join("\n          ")}
-          float in1 = other - mine; if (in1 < 0.0) discard; diffuseColor.a *= min(1.0, in1 / max(0.001, fwidth(in1))); nTorn = exp(-in1 * 0.30);
+        if (uPiece >= 0.0) { // a broken arm or ship: every point belongs to its nearest piece, along a ragged break
+          vec2 at = vObj.xz + (vec2(nEmb1(vObj.xz * uRag.y), nEmb1(vObj.xz * uRag.y + 9.0)) - 0.5) * uRag.x; float mine = 1e6, other = 1e6;
+          for (int i = 0; i < ${MOST_PIECES}; i++) { if (i >= uMids) break; float d = distance(at, uMid[i]); if (i == int(uPiece + 0.5)) mine = d; else other = min(other, d); }
+          float in1 = other - mine; if (in1 < 0.0) discard; diffuseColor.a *= min(1.0, in1 / max(0.001, fwidth(in1))); nTorn = exp(-in1 * 4.5 / uRag.x);
         }
         if (uGone > 0.0) { nSoot = smoothstep(0.0, 0.5, uGone + 0.25 * (nEmber(vObj.xz * 0.09) - 0.5)); diffuseColor.a *= 1.0 - smoothstep(0.52, 1.0, uGone); }
         nN = texture2D(tN, vMapUv).rgb; nD = texture2D(tD, vMapUv); nE = texture2D(tE, vMapUv);

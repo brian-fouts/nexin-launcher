@@ -171,6 +171,7 @@ class Part:
     def __init__(self, sheet, name, at, half):
         self.sheet, self.name, self.at, self.half, self.lo = sheet, name, Vector((*at, 0)), half, bmesh.new()
         self.only = None  # "hi" or "lo": build one of the two from now on
+        self.least = 0  # shapes smaller than this from above (px x px) stay out of the game mesh
         self.mid = (0, 0)  # the middle of its clear area, from its origin
     def add(self, bm, mat, bevel=0.0, lod="both", cuts=(), gap=0.0, tint=0.10, drop=None, lobevel=None):
         """Adds a shape. cuts = [(point, normal)] splits the high model into separate plates with real gaps between;
@@ -187,6 +188,9 @@ class Part:
         if drop: plates = [b for b in plates if not drop(sum((v.co for v in b.verts), Vector()) / len(b.verts))]
         if lod != "lo":
             for b in plates: self._hi(b.copy(), mat, bevel, 1 + (self.sheet.rng.random() * 2 - 1) * tint)
+        if lod != "hi" and self.least:
+            q = [v.co for v in bm.verts]; w, h = (max(c[i] for c in q) - min(c[i] for c in q) for i in (0, 1))
+            if w * h < self.least: return
         if lod != "hi":
             for b in (plates if drop else [bm]):
                 c = b.copy(); lb = lobevel if lobevel is not None else bevel if bevel >= 0.55 and not LITE[0] else 0
