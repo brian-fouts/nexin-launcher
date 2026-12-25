@@ -59,8 +59,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 1. ~~Stations~~ answered 2026-12-25 (see Rules: stations).
 2. ~~Winning and match length~~ answered 2026-12-25 (see Rules: winning).
 3. ~~Flight~~ answered 2026-12-25 (see Rules: flight).
-4. **Upgrades:** start fresh each match, or keep your ship between matches?
-   *Proposal:* fresh each match, so a new player and a regular start even.
+4. ~~Upgrades~~ answered 2026-12-25 (see Rules: upgrades).
 5. **Credits and dying:** *Proposal:* everybody earns a steady base income plus bonuses. Dying costs time, never parts
    or credits, so a losing team can always keep building.
 6. **Ship building:** *Proposal:* 3 hulls (light, medium, heavy) that differ in speed, toughness and weapon slots, plus
@@ -88,6 +87,16 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 - 2026-12-25, Q3/10 flight:
   > "its space. you keep most of your momentum. there might be a slight amount of friction, but generally you keep
   > going until you thrust another way"
+- 2026-12-25, Q4/10 upgrades (keep gold between matches, or start fresh?): > "Start fresh"
+
+## Rules: upgrades
+
+From the owner's Q4 answer:
+- Every match starts fresh: no gold or ship parts carry over from earlier matches.
+
+Filled in by us, until the owner says otherwise:
+- *default* Everyone starts with the same basic ship.
+- *default* The first upgrade is affordable within the first minute or two, so the early game is already fun.
 
 ## Rules: flight
 
