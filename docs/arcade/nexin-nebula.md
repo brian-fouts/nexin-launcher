@@ -815,6 +815,9 @@ and keep drifting. At a 2.4 wide canvas that is 693 px to each side and 289 px u
 
 - With 3 teams a square map can't be perfectly even: the routes through the wrap differ (3,402 against 3,969 px), and the
   team straight above or below the station sees it a little later. The route that matters, dock to station, is equal.
+- **Measured (2026-12-25, bot matches with the garage on):** 2 docks are even: right 100, left 95 of 200, half of them with the teams
+  swapped. 4 docks are even within chance: 20, 10, 15 and 10 of 60. **3 docks are not:** Blue, straight below the station, wins 5 of 60, and
+  that was so before the arms' order was fixed. The wide view does it: with square views the same bots win 10, 14 and 15 of 40. Open.
 - With 4 teams the diagonals beat up, down, left and right, because the view is wider than it is tall.
 
 **Is the flight in empty? No.** With 2 teams the station comes into view after about 645 px: 1.9 s in a Scout, 3.1 s in a
