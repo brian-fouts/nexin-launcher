@@ -542,7 +542,9 @@ verify_art_step() { # entry...
     s=${entry%% *}
     [[ -f "$s/art.lock" ]] || continue
     lock_check "verify art $s"
-    if ! run verify_art --since "$(awk -v s="$s" '$1 == s { print $2; exit }' "$ART_PREV")" "$s"; then failed+=("$s"); fi
+    # --at: the art.lock the image was built with. This tree is at the newest main, whose art.lock may already list art
+    # that only the next build has (2026-12-25: an art push during a deploy rolled back two good frontends).
+    if ! run verify_art --at "${entry##*:}" --since "$(awk -v s="$s" '$1 == s { print $2; exit }' "$ART_PREV")" "$s"; then failed+=("$s"); fi
   done
   (( ${#failed[@]} )) || return 0
   echo "art check failed for: ${failed[*]}" >&2
@@ -685,7 +687,7 @@ main() {
   LOCK_HELD_S=$(( $(date +%s) - LOCK_T0 )); release_lock  # the lock is done; the EXIT trap only logs the timing
   DEPLOY_RESULT=ok
   echo "deployed: $* ($built), pushed to GitHub"
-  mark_deployed "$full"
+  mark_deployed "$(git rev-parse "$built")"
 }
 
 # The CircleCI deploy job (scripts/ci/deploy.sh, a pod in the cluster): the images were built and tested by the build

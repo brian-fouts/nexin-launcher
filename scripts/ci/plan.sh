@@ -32,15 +32,20 @@ pinned_tag() { # service head -> the image tag (a commit, 12 hex) the cluster ru
     awk '$1 == "newTag:" { gsub(/"/, "", $2); print $2; exit }'
 }
 
-service_base() { # service head fallback -> the commit to diff this service from: what the cluster runs, when known
+pinned_image() { # service head -> the full image (newName:newTag) pinned for it
+  git grep -h -A2 -e "^  - name: $1\$" "$2" -- 'infra/k8s/*/kustomization.yaml' 2> /dev/null |
+    awk '$1 == "newName:" { n = $2 } $1 == "newTag:" { gsub(/"/, "", $2); print n ":" $2; exit }'
+}
+
+pin_commit() { # service head -> the full commit of its pinned image; nothing when the pin isn't a commit on head
   local t
   t=$(pinned_tag "$1" "$2")
-  if [[ "$t" =~ ^[0-9a-f]{7,40}$ ]] && t=$(git rev-parse -q --verify "$t^{commit}" 2> /dev/null) &&
-    git merge-base --is-ancestor "$t" "$2" 2> /dev/null; then
-    echo "$t"
-  else
-    echo "$3"
-  fi
+  [[ "$t" =~ ^[0-9a-f]{7,40}$ ]] && t=$(git rev-parse -q --verify "$t^{commit}" 2> /dev/null) &&
+    git merge-base --is-ancestor "$t" "$2" 2> /dev/null && echo "$t"
+}
+
+service_base() { # service head fallback -> the commit to diff this service from: what the cluster runs, when known
+  pin_commit "$1" "$2" || echo "$3"
 }
 
 uses() { # service file -> 0 if the file is an input of that service's image (tests and docs change no image's behaviour)
@@ -51,17 +56,25 @@ uses() { # service file -> 0 if the file is an input of that service's image (te
   return 1
 }
 
+changes() { # service base head -> 0 if an input of the service differs between the two commits
+  local f
+  while IFS= read -r f; do uses "$1" "$f" && return 0; done < <(changed_files "$2" "$3")
+  return 1
+}
+
+has_changes_of() { # service image-commit commit -> 0 if that image has every change to the service that commit has
+  git merge-base --is-ancestor "$3" "$2" 2> /dev/null && return 0
+  git merge-base --is-ancestor "$2" "$3" 2> /dev/null && ! changes "$1" "$2" "$3"
+}
+
 # base head -> "apply" and/or service names, one per line, services in SERVICES order.
 # Each service is diffed from the commit its running image was built from (its pinned newTag; owner 2026-12-19:
 # "only rebuild services that actually change"), so a service rebuilds only when its own inputs changed since.
 # A service whose pin is unknown falls back to base. infra/k8s changes (an apply) are diffed from base.
 plan() {
-  local f s b
+  local s
   for s in $SERVICES; do
-    b=$(service_base "$s" "$2" "$1")
-    while IFS= read -r f; do
-      if uses "$s" "$f"; then echo "$s"; break; fi
-    done < <(changed_files "$b" "$2")
+    if changes "$s" "$(service_base "$s" "$2" "$1")" "$2"; then echo "$s"; fi
   done
   changed_files "$1" "$2" | grep -q '^infra/k8s/' && echo apply
   return 0
@@ -77,7 +90,8 @@ deploy_steps() { # number of services -> the deploy job's last steps
   cat <<'STEPS'
           command: |
             built=$(cat /tmp/ws/built-* 2> /dev/null | xargs)
-            if [ -z "$built" ]; then echo "nothing was built (failed, or superseded by a newer push); nothing to deploy"; exit 0; fi
+            echo "== this pipeline's builds (a skipped build job shows green in CircleCI)"; cat /tmp/ws/outcome-* 2> /dev/null || true
+            if [ -z "$built" ]; then echo "nothing was built (failed or skipped, see above); nothing to deploy"; exit 0; fi
             scripts/ci/deploy.sh $built
 STEPS
 }
@@ -101,9 +115,11 @@ build_job() { # service -> its build job: a pod on a Pi (container runner) using
           name: test, build and push $s
           command: |
             mkdir -p /tmp/ws && : > /tmp/ws/built-$s
-            if scripts/ci/superseded.sh; then exit 0; fi
+            echo "FAILED $s: see its build job" > /tmp/ws/outcome-$s
+            if why=\$(scripts/ci/superseded.sh $s); then echo "\$why" | tee /tmp/ws/outcome-$s; exit 0; fi
             NEXIN_NM_DIR=/var/lib/nexin-build/nm/$s scripts/ci/build.sh $s
             echo $s > /tmp/ws/built-$s
+            echo "built $s" > /tmp/ws/outcome-$s
       - run:
           name: clean up
           when: always
@@ -113,6 +129,7 @@ build_job() { # service -> its build job: a pod on a Pi (container runner) using
           root: /tmp/ws
           paths:
             - built-$s
+            - outcome-$s
 YAML
 }
 
@@ -167,7 +184,7 @@ YAML
   fi
   printf 'workflows:\n  deploy:\n    jobs:\n'
   if (( ${#svcs[@]} == 0 && apply == 0 )); then echo "      - noop"; return 0; fi
-  # One build and one deploy at a time across pipelines (owner 2026-12-19); a superseded pipeline's jobs skip.
+  # One build and one deploy at a time across pipelines (owner 2026-12-19); a build that a newer push replaces skips (superseded.sh).
   if (( ${#svcs[@]} )); then
     printf '      - builds:\n          serial-group: %s\n' "$BUILD_GROUP"
   fi
