@@ -699,6 +699,24 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
 **Built 2026-12-25** (switch `hulls` off, so not live). What the rules leave open is set in `nebula_data.py` under `BOT_`: which hull "the team needs" comes from the duel model against the enemy
 hulls the bot has seen, half as much weight for breaking an enemy station or holding its own, and less for a hull a teammate already has.
 
+**Checked on fresh seeds, 2026-12-25** (rules 1, 2, 8 and 9 as built; 200 matches of 10 minutes and 25 of 30 with 2 teams, 60 each with 3 and 4; seeds 710001 and up, used by nobody before).
+**Both early targets are missed.** The right column is the same matches with the reserve: +1 gold a second per 2 kills behind, at most +5. **The reserve is measured only, not built.**
+
+| | As built | With the reserve | Target |
+|---|---|---|---|
+| 2 teams, one side at 70% or more after 10 minutes | **34 of 200** (17%) | 13 of 200 (6.5%) | 10% |
+| The same in the first 10 minutes of the 25 long matches | 7 | 2 | |
+| One side at 70% or more in minutes 1 to 6, all 225 | **24%** | **24%** | 20% |
+| One-sided at the end of 30 minutes | 0 of 25 | 0 of 25 | |
+| Median life, 10 / 30 minutes; 30 s to 3 min | 86 / 78 s; 55 / 55% | 86 / 79 s; 55 / 55% | near 90 s |
+| 3 teams: median life; 30 s to 3 min; one-sided | 80 s; 58%; 0 of 60 | 81 s; 59%; 0 of 60 | |
+| 4 teams: median life; 30 s to 3 min; one-sided | 103 s; 49%; 0 of 60 | 107 s; 48%; 0 of 60 | |
+| 3 teams, wins: upper left, lower right, upper right (draws) | 22, 19, 15 (4) | 22, 14, 23 (1) | |
+
+- Hulls flown with 2 teams: at 5 minutes 36% Scouts, 17% Interceptors, 17% Fighters, 15% Gunships, 13% Frigates, 2% Dreadnoughts; from minute 10 on a sixth of each.
+- What kills Dreadnoughts in the 30-minute matches (132): Scouts 38, Fighters 25, Gunships 23, Dreadnoughts 21, Frigates 14, Interceptors 11.
+- In those matches Scouts are 40% of the deaths (median life 49 s), Interceptors 23% (67 s).
+
 **Measured 2026-12-25 with everything above built** (paying in, softer guns, hulls +15%, 1 gold per 3 kills behind, Interceptor rule). First 10 minutes of a
 30-minute match unless said otherwise. **The target of at most 10 one-sided matches in 100 is missed at 10 minutes; whole matches are even.** Nothing was tuned after it.
 
