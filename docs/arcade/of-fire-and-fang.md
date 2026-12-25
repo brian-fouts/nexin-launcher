@@ -6417,6 +6417,23 @@ Each ships alone; where a design needs a later one, it ships without that part a
       from 45 s) never reached the bottom panel, because a tip outranked it; the player's first warning was the death at
       47 s. A sighting or attack report must replace a tip at once (test the order). Two texts: "Dawn: the vampires go to
       gro..." is cut off in the top bar; the dusk line still says workers head for the light "at 45 s" 1 s before night.
+    - **Built (2026-12-25, game-dev; not deployed).** Pure logic in `fangRepair.ts`, tests in `fangRepair.test.ts`.
+      - *Repair:* V or its tile (the 12th) sends the picked villagers; V over a damaged building sends them there first. The tile
+        shows the count, brass while a bar is broken; the Villagers row says "3 to repair, 1 on it"; the status box names the work.
+        A bar's or brazier's mending progress isn't sent, so those show no percentage.
+      - *Sabotage:* one tile on B (Build is the humans' key only), "Break bar" or "Tear down" by what the vampire stands at, always
+        with a reason when grey. Channel: seconds in the status box, a fill along the tile's bottom edge.
+      - *Hint order:* command, answer, danger, **report** (sightings), **news** (bar, brazier, night's lines), dusk, tip, knowledge.
+        Tips count their 8 s only while on screen. Phase lines are at most 24 characters.
+      - *Bodies:* drawn at the contact points of the art doc, at most 2.7 m from the server's spot (else on it, turned to the work),
+        running the last steps in and out. Blows are timed from the start of the `repair` loop, so a lead-in clip doesn't shift them;
+        at night clip and blows go at half pace. `tear-end` plays only when the bar gave way. A gate being torn at is drawn shut.
+      - *Measured* (`fang-bench.mjs`, `&hurt=1`: 40 damaged, 10 sabotaged, 10 villagers mending, 7 vampires, night): the damage adds 0
+        draw calls and 3-4k triangles. South, east and west of the village 69-80 calls, 252-271k. **North of it 81-83 calls but
+        304-310k triangles, over the 300k limit; with every building whole (`&hurt=0`) the same views are 301-307k.** The shadow pass is over its 110k
+        there too (118-122k; whole 115-119k), and 112k on the east side.
+      - *Open:* a wrecked brazier that is torn down still swaps its two big stones (geometry, artist). At phone size (844 x 390) the
+        message column is about 90 px wide and cuts long lines off, old ones too.
 14. **RP7 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
     **DEPLOYS**.
