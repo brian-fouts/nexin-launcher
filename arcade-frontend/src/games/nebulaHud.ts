@@ -86,8 +86,9 @@ export class NebulaHud {
     if (on && !this.shopHint.children.length) this.shopHint.append(...[["", "Press "], ["neb-key", "B"], ["", " to shop"]].map(([k, t]) => { const e = span(k); e.textContent = t; return e; }));
     this.shopHint.style.display = on ? "" : "none"; this.writes++;
   }
-  /** One view of the server. `station`: what the page knows it looks like; `map`: what the minimap shows. */
-  view(g: any, stat: any, hint: string, station: PlaqueLook, map: MapView) {
+  /** One view of the server. `station`: what the page knows it looks like; `map`: what the minimap shows.
+   *  `careful`: they die fast, so the message box says when to go home. */
+  view(g: any, stat: any, hint: string, station: PlaqueLook, map: MapView, careful = false) {
     const me = g.me ?? null, teams: number = stat.nteams;
     if (g.board) this.name = new Map(g.board.map((r: any) => [r[0], String(r[1]).replace(/\s*\(bot\)$/i, "")]));
     // top bar: a score per team, the kill limit once, the clock
@@ -97,7 +98,7 @@ export class NebulaHud {
     const mine = me ? Math.floor(me.id / stat.perTeam) : -1;
     const kind: string = !me || me.gun === "light" ? "base" : this.burst && HUD_GUNS.has("burst") ? "burst" : HUD_GUNS.has(me.gun) ? me.gun : ""; // "": no picture of this gun yet, so none
     if (mine !== this.gunTeam || kind !== this.gunKind) { this.gunTeam = mine; this.gunKind = kind; this.gun.style.visibility = mine < 0 || !kind ? "hidden" : ""; this.shell.top.dataset.mine = String(mine); if (mine >= 0 && kind) gunPicture(this.gunPic, mine, kind); this.writes++; }
-    this.shell.goal(clock(stat.minutes * 60 - g.t), `First to ${stat.killLimit}`);
+    this.shell.goal(clock(stat.minutes * 60 - g.t + (g.held ?? 0)), `First to ${stat.killLimit}`);
     if (this.log.version !== this.logV) {
       this.logV = this.log.version;
       this.rows.forEach(({ row, parts }, i) => {
@@ -106,7 +107,7 @@ export class NebulaHud {
         this.cls(row, r ? `sk-feed-row sk-k-${r.kind}${r.v ? "" : " neb-news"}` : "sk-feed-row");
       });
     }
-    this.text(this.say, penLine(me, this.nameOf, hint, stat.weapons, toSpend(me, stat)) || garageLine(me, stat));
+    this.text(this.say, penLine(me, this.nameOf, hint, stat.weapons, toSpend(me, stat), g.docks, careful) || garageLine(me, stat));
     this.text(this.hullText, me ? `${me.st === "dead" ? 0 : me.hp} / ${me.max}` : "");
     this.width(this.hullFill, me && me.st !== "dead" ? me.hp / me.max : 0);
     if (this.garage && me) {

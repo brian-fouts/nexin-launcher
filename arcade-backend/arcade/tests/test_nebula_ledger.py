@@ -21,6 +21,18 @@ def test_it_agrees_with_a_real_match(teams):
     assert any(len(s.owned) > 1 or s.paid or any(s.parts.values()) for s in g.ships) and agrees(book, g)
 
 
+def test_it_knows_nobody_is_paid_while_the_docks_are_shut():
+    g = game(begin=False, shut=True)
+    g.add_player("p", "p")
+    g.set_connected("p", True)
+    g.begin()
+    book = Ledger(g)
+    run(g, 5)
+    assert not g.opened and agrees(book, g)
+    run(g, 60)
+    assert g.opened and g.ship_of("p").gold > 150 and agrees(book, g)
+
+
 def test_gold_that_comes_in_twice_shows():
     g = game()
     book, s = Ledger(g), g.ships[0]

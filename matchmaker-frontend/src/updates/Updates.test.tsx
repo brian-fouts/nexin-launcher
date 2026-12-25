@@ -86,8 +86,8 @@ describe('update data (for humans: a few words per bullet)', () => {
   it('ships the Nexin Nebula steering option, and keeps what the shortened lines said (2026-12-25)', () => {
     const u = UPDATES['Nexin Nebula'], items = u.new.find((e) => e.date === '2026-12-25')?.items
     expect(u.next.join()).not.toMatch(/Options|ships/)
-    expect(items).toContain('Five new ships with their own guns')
-    expect(items).toContain('Tougher ships; earn gold for upgrades')
+    expect(items).toContain('Five ships with own guns; gold upgrades')
+    expect(items).toContain('Matches wait until you are ready') // was in What's next; the two lines above became one
     expect(items).toContain('Options: choose how your ship steers')
     expect(items).toContain('Fairer three-team matches; losers earn extra gold')
   })

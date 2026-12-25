@@ -99,6 +99,50 @@ def test_attackers_gather_out_of_reach_and_go_in_together():
     assert s.brain.job == "break"
 
 
+@pytest.mark.parametrize("people, needed", [(0, 5), (1, 4), (2, 4), (3, 3), (5, 2)])
+def test_attackers_wait_for_bots_not_for_people(people, needed):
+    """Of six, 80% go in together; who flies for themselves may never come, so they aren't counted on."""
+    for there in (needed - 1, needed):
+        g = scene()
+        own_station(g, 1)
+        mine = team(g, 0)
+        for m in mine[:people]:
+            m.bot = False
+        bots = (mine[people:] + mine[:people])[:there]
+        for m in bots:
+            put(g, m, *B._rally(g, m))
+        knows(g, *mine)
+        B.think(g, bots[0])
+        assert (bots[0].brain.job == "break") == (there == needed)
+
+
+def test_in_teams_of_three_a_person_counts_like_a_bot():
+    """Two bots alone only feed the threes they would meet."""
+    g = scene(4)
+    mine = team(g, 0)
+    mine[0].bot = False
+    assert B._crew(g, mine[1]) == mine and len(B._crew(scene(3), scene(3).ships[0])) == 4
+
+
+def test_half_of_a_teams_bots_hold_the_station_whoever_else_flies_there():
+    def jobs(*people):
+        g = scene()
+        own_station(g, 0)
+        mine = team(g, 0)
+        for i in people:
+            mine[i].bot = False
+        knows(g, *mine)
+        for m in mine:
+            put(g, m, SX - 500, SY)
+        for m in mine:
+            if m.bot:
+                B.think(g, m)
+        return [m.brain.job for m in mine if m.bot]
+    assert jobs() == ["hold"] * 3 + ["hunt"] * 3
+    assert jobs(0) == jobs(5) == ["hold"] * 3 + ["hunt"] * 2
+    assert jobs(0, 1, 2) == ["hold"] * 2 + ["hunt"]
+
+
 def test_they_break_the_nearest_arm_first_then_the_orb():
     g = scene()
     st = own_station(g, 1)

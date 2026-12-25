@@ -160,6 +160,25 @@ describe("Nexin Nebula client", () => {
     step(view({}, { st: "docked", seq: last().seq - 1, wait: 1 })); expect(last()).toMatchObject({ my: -1 }); // it hasn't seen the press yet
     step(view({}, { st: "docked", seq: last().seq, wait: 1 })); expect(last()).toMatchObject({ mx: 0, my: 0 });
   });
+  it("while the docks are shut the HUD says so, nothing launches, and a key you hold launches you when they open", async () => {
+    await begin(); const wait = { st: "docked", wait: 1 }, says = () => words((dom.hud as any)), my = () => S.drawn[S.drawn.length - 1];
+    const pane = words(dom.canvas as any); step(view({ docks: [60, 2, 0] }, wait)); step(view({ docks: [60, 2, 0] }, wait)); expect(says()).toMatch(/Docks open in 60 s\. Ready\?/);
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); const n = sent[sent.length - 1].seq; expect(sent[sent.length - 1]).toMatchObject({ mx: 1 });
+    for (let i = 1; i < 60; i++) { step(view({ docks: [15, 1, 1], held: t }, { ...wait, seq: Math.max(n, sent[sent.length - 1].seq - 1), at: i })); expect(my().cx).toBeCloseTo(3000); }
+    expect(says()).toMatch(/You're ready, waiting for 1 more\. Docks open in 15 s/); expect(sent[sent.length - 1]).toMatchObject({ mx: 1 }); expect(S.played).not.toContain("neb_launch"); expect(words(dom.canvas as any)).toBe(pane);
+    const held = t; expect(says()).toMatch(/30:00/); // the match's clock hasn't started
+    for (let i = 0; i < 10; i++) step(view({ held }, { st: "flying", x: 3000 + i * 20, vx: 300, seq: sent[sent.length - 1].seq, at: 60 + i * 2 })); expect(my().cx).toBeGreaterThan(3100); expect(says()).not.toMatch(/Docks/); expect(says()).toMatch(/29:59|30:00/);
+  });
+  it("alone your press launches you at once, and one the server doesn't count is let go", async () => {
+    await begin(); const alone = { docks: [60, 1, 0] }; step(view(alone, { st: "docked" })); step(view(alone, { st: "docked" }));
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); const seq = sent[sent.length - 1].seq; step(view(alone, { st: "docked", seq: seq - 1 })); step(view(alone, { st: "docked", seq: seq - 1 })); expect((dom.window as any).__nebula).toBeTruthy(); expect(S.drawn[S.drawn.length - 1].cx).toBeGreaterThan(3000);
+    step(view(alone, { st: "docked", wait: 1, seq })); expect(sent[sent.length - 1]).toMatchObject({ mx: 0 });
+  });
+  it("two quick deaths put when to go home in the message box, and a minute's flight takes it away", async () => {
+    await begin(); const says = () => words(dom.hud as any), die = (life: number) => { step(view({}, { life })); step(view({ ships: [] }, { st: "dead", back: 5, life })); };
+    die(2); expect(says()).not.toMatch(/break off/); now += 10000; die(3); expect(says()).toMatch(/Back in 5 s\. When your hull is low, break off and fly home/);
+    step(view({}, { life: 4 })); step(view({}, { life: 4 })); expect(says()).toMatch(/break off/); now += 61000; t += 61; step(view({}, { life: 4 })); step(view({}, { life: 4 })); expect(says()).not.toMatch(/break off/);
+  });
   it("aims at the mouse from the middle of the view, and a click fires at once on this screen", async () => {
     await begin(); step(view()); step(view());
     dom.dispatch(dom.window as any, "pointermove", { clientX: 640, clientY: 600 }); now += 60; dom.dispatch(dom.canvas, "pointerdown", { clientX: 640, clientY: 600 });
@@ -178,7 +197,7 @@ describe("Nexin Nebula client", () => {
     await begin(); const C = rules.station, bar = dom.hud.all("cmdbar")[0], TIP = /You left the station/, ours = { o: 0, a: [10, 10, 10, 10], b: 10, c: [-1, 0, 0] }, open = { o: -1, a: [0, 0, 0, 0], b: 0, c: [-1, 0, 0] };
     const on = { x: C.x + 40, y: C.y }, off = { x: C.x + C.deck + 60, y: C.y }, dead = { ...on, st: "dead", back: 5, by: [7, "light"] };
     step(view({ st: ours }, on)); step(view({ st: open }, on)); now += 2800; step(view({ st: open }, on)); step(view({ st: open, ships: [] }, dead)); expect(words(bar)).toMatch(/Back in 5 s/); expect(words(bar)).not.toMatch(TIP);
-    now += 5000; step(view({ st: ours }, { ...on, life: 2 })); step(view({ st: ours }, { ...off, life: 2 })); now += 1000; step(view({ st: ours, ships: [] }, { ...dead, ...off, life: 2 })); expect(words(bar)).toMatch(TIP);
+    now += 31000; step(view({ st: ours }, { ...on, life: 2 })); step(view({ st: ours }, { ...off, life: 2 })); now += 1000; step(view({ st: ours, ships: [] }, { ...dead, ...off, life: 2 })); expect(words(bar)).toMatch(TIP);
   });
   it("the HUD keeps its size and is left alone while nothing changes (F8)", async () => {
     await begin(); step(view()); step(view()); const { __nebula } = dom.window as any, before = __nebula.writes, bar = dom.hud.all("cmdbar")[0], css = bar.style.height;

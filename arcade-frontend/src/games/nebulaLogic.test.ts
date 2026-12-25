@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardRows, clock, Cover, deathHint, gunOf, Log, LOG_ROWS, penLine, Sender, stationLine, stationNews, stationParts, thrustOf, turn, viewBox, type Part } from "./nebulaLogic";
+import { boardRows, BREAK_OFF, Careful, clock, Cover, deathHint, gunOf, Log, LOG_ROWS, penLine, Sender, stationLine, stationNews, stationParts, thrustOf, turn, viewBox, type Part } from "./nebulaLogic";
 
 const st = (o: number, a: number[], b: number, c: [number, number, number] = [-1, 0, 0]) => ({ o, a, b, c });
 const facts = { gun: "light", nearStation: false, theirStation: false, leftStation: 99, foes: 1, friends: 0, life: 10, fromDock: 0 };
@@ -53,6 +53,20 @@ describe("Nexin Nebula, worked out without drawing", () => {
     expect(penLine(null, n, "")).toMatch(/watching/); expect(penLine({ st: "docked" }, n, "")).toMatch(/launches/); expect(penLine({ st: "flying" }, n, "old hint")).toBe("");
     expect(penLine({ st: "dead", back: 3.2, by: [2, "light"] }, n, "H.")).toBe("Back in 4 s. n2's light guns got you. H.");
     expect(penLine({ st: "dead", back: 1, by: [-1, "arm"] }, n, "")).toMatch(/The station's arm guns got you/); expect(penLine({ st: "flying", auto: 1 }, n, "")).toMatch(/bot/);
+  });
+  it("while the docks are shut: how long, what to press, and that your press counted", () => {
+    const say = (d: [number, number, number], m: any = { st: "docked", gold: 900 }) => penLine(m, () => "", "", undefined, 900, d);
+    expect(say([52, 1, 0])).toBe("Docks open in 52 s. Press W, A, S or D to start now"); // alone, or the others are ready
+    expect(say([12, 3, 0])).toBe("Docks open in 12 s. Ready? Press W, A, S or D");
+    expect(say([12, 1, 1])).toBe("You're ready, waiting for 1 more. Docks open in 12 s"); expect(say([9, 2, 1])).toMatch(/waiting for 2 more/);
+    expect(say([9, 2, 0], null)).toBe("You are watching this match. Docks open in 9 s");
+  });
+  it("two deaths within 30 s: when to go home, until you have flown for a minute", () => {
+    const c = new Careful(); c.died(100); expect(c.on).toBe(false); c.died(131); expect(c.on).toBe(false); c.died(160); expect(c.on).toBe(true);
+    c.lives(59); expect(c.on).toBe(true); c.lives(60); expect(c.on).toBe(false); c.died(300); expect(c.on).toBe(false);
+    const say = (m: any, spend = 0) => penLine(m, () => "n", "Old hint.", undefined, spend, undefined, true);
+    expect(say({ st: "flying" })).toBe(BREAK_OFF); expect(say({ st: "dead", back: 3, by: [1, "light"] })).toBe(`Back in 3 s. n's light guns got you. ${BREAK_OFF}`);
+    expect(say({ st: "docked" })).toMatch(/launches you/); expect(say({ st: "docked" }, 500)).toMatch(/500 gold/); expect(BREAK_OFF.length).toBeLessThan(80);
   });
   it("the board: a column per team, best first", () => {
     const rows = boardRows([[0, "a", 0, 1, 0], [1, "b", 1, 5, 2], [2, "c", 1, 0, 0], [3, "d", 1, 0, 3]], 2, 2);
