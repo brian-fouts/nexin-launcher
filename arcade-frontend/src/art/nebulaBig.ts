@@ -42,7 +42,7 @@ class Fronts {
         void main() {
           float R = vA.x, age = vA.y, seed = vA.z, kind = vA.w, gas = step(0.5, kind) * step(kind, 1.5), hit = step(3.5, kind) * step(kind, 4.5), white = step(4.5, kind), d = length(vP), u = atan(vP.y, vP.x) / 6.2831853 + seed;
           float k = min(1.0, age / ${BLAST_FRONT.toFixed(2)}), go = 1.0 - (1.0 - k) * (1.0 - k);
-          float fall = strip(u, 0.5, 0.0).b, front = R * go * (1.0 - (kind > 1.5 && kind < 2.5 ? 0.125 : mix(0.095, 0.055, white)) * fall), inside = front - d, q = d / max(front, 1.0); // the torn edge falls short here and there, and never stands outside
+          float fall = strip(u, 0.5, 0.0).b, front = R * go * (1.0 - (kind > 1.5 && kind < 2.5 ? 0.11 : mix(0.095, 0.055, white)) * fall), inside = front - d, q = d / max(front, 1.0); // the torn edge falls short here and there, and never stands outside
           if (inside < -1.5) discard;
           float grown = 0.45 + 0.55 * go + 0.30 * age, life = 1.0 - smoothstep(0.20, ${BLAST_GONE.toFixed(2)}, age), early = 1.0 - smoothstep(0.045, 0.10, age), calm = smoothstep(0.055, 0.115, age);
           // billows of fire or gas that swell as they run out with the front, stirred by a slower cloud
@@ -79,10 +79,11 @@ class Fronts {
             float skin3 = smoothstep(-0.9, 0.9, inside), hold3 = 1.0 - smoothstep(0.20, 0.44, age), wide3 = mix(3.4, 6.0, slow.b), u3 = u * 7.0 + 0.10 * slow.x, fineT = strip(u3, q * 0.7 - age * 2.2, 0.0).g, broadT = strip(u * 3.0 + 0.3, q * 1.0 - age * 1.4, 0.0).g;
             float near3 = exp(-inside / (0.16 * R)), tongue = 0.25 * near3 + smoothstep(0.25, 1.05, 0.45 * fineT + 0.25 * broadT + 0.30 * near3 + 0.25 * small.r), part3 = 0.6 * slow.b + 0.4 * broadT, away3 = 1.1 * smoothstep(0.11, 0.38, age), gone3 = smoothstep(away3 - 0.18, away3 + 0.05, part3 + 0.05);
             float rim3 = skin3 * exp(-pow(max(0.0, inside - 0.8) / wide3, 2.0)) * mix(0.35, 1.0, smoothstep(0.25, 0.65, 0.5 * fineT + 0.5 * small.r)) * gone3 * hold3, body3 = tongue * (mix(0.95, 0.5, smoothstep(0.10, 0.28, age)) * near3 ) * skin3 * gone3 * hold3 * mix(1.0, 0.72, calm);
+            float open3 = 1.2 * smoothstep(0.12, 0.27, age), part4 = 0.75 * smoothstep(0.25, 0.75, slow.b) + 0.25 * broadT; rim3 *= smoothstep(open3 - 0.25, open3 + 0.05, part4 + 0.04) * mix(1.0, 0.38, smoothstep(0.13, 0.23, age)); // the wall breaks up before the fire behind it: never a thin circle left over
             body3 = max(body3, (0.10 + 0.22 * smoothstep(0.30, 0.75, 0.6 * lump + 0.4 * broadT)) * smoothstep(-0.1, 0.75, q) * skin3 * gone3 * hold3);
             float ball = clamp(0.35 + 0.8 * lump + 0.3 * (1.0 - q), 0.0, 1.2) * early * skin3, h3 = max(max(rim3 * 1.15, body3), ball), warm = max(smoothstep(0.08, 0.26, age), 0.8 * smoothstep(0.12, 0.4, inside / R));
             vec3 c3 = mix(vec3(0.52, 0.60, 0.78), mix(vec3(0.98, 0.50, 0.20), vec3(0.88, 0.66, 0.46), smoothstep(0.3, 0.8, h3)), warm * 0.9) * smoothstep(0.02, 0.55, h3) + vec3(0.46, 0.40, 0.26) * smoothstep(0.35, 0.95, h3) + vec3(0.030, 0.032, 0.040) * skin3 * hold3; float heart3 = exp(-pow(d / (R * 0.42 * (0.35 + 0.65 * go)), 2.0)) * (1.0 - smoothstep(0.03, 0.12, age));
-            gl_FragColor = vec4(max(c3, vec3(1.0, 0.98, 0.94) * heart3), 1.0); return;
+            gl_FragColor = vec4(max(c3, mix(vec3(1.0, 0.52, 0.18) * (0.3 + 1.3 * lump), vec3(1.0, 0.98, 0.94), smoothstep(0.35, 0.8, heart3)) * heart3), 1.0); return; // it cools through amber, never through gray
           }
           float again = gas * exp(-pow((age - 0.27) / 0.05, 2.0)), thick = mix(5.0, 9.0, slow.b);
           // the front: the outermost skin of the same billows, white-hot, uneven, thin where the creases are

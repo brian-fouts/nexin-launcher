@@ -1,5 +1,5 @@
 // Nexin Nebula in the Menagerie (docs/art/nexin-nebula.md): the Scout, the big hulls, the station and the home docks as the game draws
-// them, with a button per state. No server; nebulaArtPage.ts draws them (?preview=scout|interceptor|gunship|dreadnought|station|dock) and the Menagerie
+// them, with a button per state. No server; nebulaArtPage.ts draws them (?preview=scout|interceptor|fighter|gunship|frigate|dreadnought|station|dock) and the Menagerie
 // shows the page in a frame (matchmaker-frontend terrainFrames.ts).
 import { ARM_ANGLES, BARE, type ArmState, type Loadout, type StationLook } from "../art/nebulaModels";
 import type { Actor, Made as View } from "./nebulaArtPage";
@@ -35,11 +35,13 @@ function scout(): Live {
 
 /** What differs between the big hulls' pages: `gap` between the four ships, the picture's zoom, where the one that fires
  *  stands and how far it aims, and its two guns by their buttons. A charging gun swells first; a beam burns on and heats. */
-interface Big { name: string; gap: number; zoom: number; stand: number; aim: number; every: number; big: "shock" | "focus" | "charged"; bigLabel: string; fires: readonly [string, string]; charge?: number; beam?: readonly [number, number]; heat?: number }
-const BIG: Record<"dreadnought" | "interceptor" | "gunship", Big> = {
+interface Big { name: string; gap: number; zoom: number; stand: number; aim: number; every: number; big: "shock" | "focus" | "charged" | "rail" | "remote"; bigLabel: string; fires: readonly [string, string]; charge?: number; beam?: readonly [number, number]; heat?: number }
+const BIG: Record<"dreadnought" | "interceptor" | "gunship" | "fighter" | "frigate", Big> = {
   dreadnought: { name: "Dreadnought", gap: 104, zoom: 1.75, stand: -165, aim: 290, every: 2.5, big: "shock", bigLabel: "Shockwave gun", fires: ["Siege gun fires", "Shockwave gun fires"] },
   interceptor: { name: "Interceptor", gap: 84, zoom: 2.3, stand: -150, aim: 0, every: 0, big: "focus", bigLabel: "Focusing laser", fires: ["Laser burns", "Focusing laser heats up"], beam: [RULES.weapons.laser.range, RULES.weapons.focus.range], heat: 1 / RULES.weapons.focus.heat },
   gunship: { name: "Gunship", gap: 96, zoom: 2, stand: -165, aim: 330, every: 2, big: "charged", bigLabel: "Charged plasma gun", fires: ["Plasma gun fires", "Charged plasma fires"], charge: RULES.weapons.charged.charge },
+  fighter: { name: "Fighter", gap: 88, zoom: 2.2, stand: -260, aim: 520, every: 1.5, big: "rail", bigLabel: "Railgun", fires: ["Cannon fires", "Railgun charges and fires"], charge: RULES.weapons.rail.charge },
+  frigate: { name: "Missile frigate", gap: 104, zoom: 1.75, stand: -230, aim: 430, every: 1 / RULES.weapons.missile.rate, big: "remote", bigLabel: "Remote warheads", fires: ["Missiles fire", "Remote warheads fire"] },
 };
 /** One big ship of each team, turning; the buttons that fire show one ship and the full size of what it does. */
 function bigHull(cls: keyof typeof BIG): Live {
@@ -112,4 +114,4 @@ function dock(): Live {
   };
 }
 
-export const LIVE: Record<string, () => Live> = { scout, interceptor: () => bigHull("interceptor"), gunship: () => bigHull("gunship"), dreadnought: () => bigHull("dreadnought"), station, dock };
+export const LIVE: Record<string, () => Live> = { scout, interceptor: () => bigHull("interceptor"), fighter: () => bigHull("fighter"), gunship: () => bigHull("gunship"), frigate: () => bigHull("frigate"), dreadnought: () => bigHull("dreadnought"), station, dock };

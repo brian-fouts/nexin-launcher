@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ARM_ANGLES, DOCK, DockModel, STATION, StationModel, VIEW_AREA, viewSize } from "./nebulaModels";
 import { NEBULA_TEAMS, SCOUT_PIECES } from "./nebulaMaterial";
 import FITTINGS from "./nebulaFittings.json";
-import { HULLS } from "./nebulaHulls";
+import { HULLS, tubeAt } from "./nebulaHulls";
 import { HULL_ART } from "./nebulaModels";
 import { HULL_OUTLINES } from "./nebulaOutlines";
 import { layerShift, NEBULA_MAP, SPACE_LAYERS, starField } from "./nebulaSpace";
@@ -57,20 +57,27 @@ describe("the models", () => {
     const hull = g.hull + g.ribs_0 + g.ribs_1 + g.ribs_2 + Math.max(g.siege + g.siege_bed, g.shock + g.shock_bed), parts = 4 * kit.engine_3 + f.studs.length * 2 * Math.ceil(kit.shield_1 / 2) + kit.bot_3 + kit.cradle;
     expect(hull).toBeLessThanOrEqual(2900); expect(parts).toBeLessThanOrEqual(3100); expect(HULLS.dreadnought.pieces.length * g.wreck).toBeLessThanOrEqual(4000);
   });
-  it("the Interceptor and the Gunship: two guns each in their own beds, muzzles, plumes and holes, within their triangles bare, full and in pieces", () => {
+  it("the Interceptor, the Fighter and the Gunship: two guns each in their own beds, muzzles, plumes and holes, within their triangles bare, full and in pieces", () => {
     const kit = glb("art-textures/nebula/loadout.glb");
-    for (const [id, most, parts, guns] of [["interceptor", 2500, 3400, ["laser", "focus"]], ["gunship", 2900, 3400, ["plasma", "charged"]]] as const) {
+    for (const [id, most, parts, guns] of [["interceptor", 2500, 3400, ["laser", "focus"]], ["fighter", 2500, 3400, ["cannon", "rail"]], ["gunship", 2900, 3400, ["plasma", "charged"]]] as const) {
       const g = glb(`art-textures/nebula/${id}.glb`), f = FITTINGS[id], jets = HULLS[id].jets, mesh = [...guns, ...guns.map((n) => n + "_bed"), "hull", "wreck", "ribs_0", "ribs_1", "ribs_2"];
       for (const n of mesh) expect(g[n], `${id} ${n}`).toBeGreaterThan(15); for (const n of ["muzzle", "muzzle_big", ...jets, "tear_0", "tear_1", "tear_2"]) expect(g, `${id} ${n}`).toHaveProperty(n);
-      expect(jets).toHaveLength(id === "gunship" ? 3 : 2); expect(HULLS[id].pieces).toHaveLength(id === "gunship" ? 7 : 5);
+      expect(jets).toHaveLength(id === "gunship" ? 3 : 2); expect(HULLS[id].pieces).toHaveLength({ interceptor: 5, fighter: 6, gunship: 7 }[id]);
       const hull = g.hull + g.ribs_0 + g.ribs_1 + g.ribs_2 + Math.max(...guns.map((n) => g[n] + g[n + "_bed"])); expect(hull, id).toBeLessThanOrEqual(most);
       expect(f.engines.length * kit.engine_3 + f.studs.length * 2 * Math.ceil(kit.shield_1 / 2) + kit.bot_3 + kit.cradle, id).toBeLessThanOrEqual(parts); expect(HULLS[id].pieces.length * g.wreck, id).toBeLessThanOrEqual(4000);
     }
   });
+  it("the Missile frigate: a row of tubes on both beams, a missile in each of six, a mast with the better ones; both slots stay open", () => {
+    const kit = glb("art-textures/nebula/loadout.glb"), g = glb("art-textures/nebula/frigate.glb"), f = FITTINGS.frigate, H = HULLS.frigate, t = H.tubes!;
+    for (const n of ["hull", "wreck", "missile", "remote", "missile_bed", "remote_bed", "mast", "ribs_0", "ribs_1", "ribs_2"]) expect(g[n], n).toBeGreaterThan(8); for (const n of ["muzzle", "muzzle_big", ...H.jets, "tear_0", "tear_1", "tear_2"]) expect(g, n).toHaveProperty(n);
+    expect(g.hull + g.ribs_0 + g.ribs_1 + g.ribs_2 + Math.max(2 * g.missile_bed + 6 * g.missile, 2 * g.remote_bed + 6 * g.remote + g.mast)).toBeLessThanOrEqual(2900); expect(H.pieces.length * g.wreck).toBeLessThanOrEqual(4000);
+    expect(2 * kit.engine_3 + f.studs.length * 2 * Math.ceil(kit.shield_1 / 2) + kit.bot_3 + kit.cradle).toBeLessThanOrEqual(3400);
+    for (const up of [0, 1]) { const at = [0, 1, 2, 3, 4, 5].map((n) => tubeAt(H, up, n)); expect(new Set(at.map(String)).size).toBe(6); expect(at.reduce((s, p) => s + p[1], 0)).toBeCloseTo(0); for (const p of at) expect(Math.abs(p[1]) - t.pitch[up] / 2).toBeGreaterThan(8); } // clear of the slots (5.3 half)
+  });
   it("each hull whose art is done is as large as the rules say, and stands on the outline the models are built from", () => {
     const rules = JSON.parse(fs.readFileSync(new URL("../src/games/nebulaFullRules.json", pub), "utf8")), py: string = fs.readFileSync(new URL("../tools/nebula/outlines.py", pub), "utf8");
     for (const [id, h] of Object.entries(HULL_OUTLINES)) {
-      expect(h.r, id).toBe(rules.classes[id].r); expect(HULL_ART.has(id), id).toBe(["scout", "interceptor", "gunship", "dreadnought"].includes(id));
+      expect(h.r, id).toBe(rules.classes[id].r); expect(HULL_ART.has(id), id).toBe(true);
       const body = py.slice(py.indexOf(`"${id}": dict(`)), half = body.slice(body.indexOf("half=["), body.search(/\],\s*holes/)); expect([...half.matchAll(/\((-?[\d.]+), (-?[\d.]+)\)/g)].map((m) => [+m[1], +m[2]]), id).toEqual(h.half);
     }
     for (const [id, h] of Object.entries(HULLS)) { expect(h.r, id).toBe(rules.classes[id].r); expect([...h.guns], id).toEqual(rules.classes[id].guns); }

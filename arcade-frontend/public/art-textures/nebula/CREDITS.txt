@@ -1,7 +1,7 @@
 Nexin Nebula: models and textures (public/art-textures/nebula). Brief: docs/art/nexin-nebula.md.
 
 Models: our own, built by script in Blender (arcade-frontend/tools/nebula: kit.py, scout.py, loadout.py, station.py, dock.py, dreadnought.py,
-interceptor.py, gunship.py; fleet.py lays the big hulls out). No kit parts, no downloaded models.
+interceptor.py, gunship.py, fighter.py, frigate.py; fleet.py lays the big hulls out). No kit parts, no downloaded models.
 
 Textures *_a, *_n, *_d, *_e, *_m (scout, loadout, fleet, station_deck, station_parts, dock): baked from our own models, with metal grain,
 scratches, grime and paint chips from these photo textures by ambientCG, all CC0 1.0
@@ -14,7 +14,7 @@ scratches, grime and paint chips from these photo textures by ambientCG, all CC0
 space_nebula.webp: painted by script for Nexin (tools/nebula/space.py), own work, no outside source.
 fx.webp (shots, flashes, sparks, exhaust, smoke, fire, soft shadows): painted by script for Nexin (tools/nebula/fx.py),
 own work, no outside source.
-fx_big.webp (the big guns' shells and blasts, the big hulls' shadows, torn plates): painted by script for Nexin
+fx_big.webp (the big guns' shells and blasts, the big hulls' shadows, torn plates, missiles): painted by script for Nexin
 (tools/nebula/fxbig.py), own work, no outside source.
 Stars, the station's orb, the beams, the plasma and its splashes: drawn in code (src/art/nebulaSpace.ts, nebulaModels.ts, nebulaEnergy.ts,
 nebulaBig.ts), own work.
@@ -22,4 +22,4 @@ hud_marks.webp, hud_marks2.webp (emblems, gold, minimap marks), hud_map.webp (th
 (tools/nebula/hud.py), own work, no outside source. hud_pics.webp (station and gun pictures): renders of our own models above.
 screens.webp (the banner of the loading and results screens): a render of our own models above (tools/nebula/pictures.py).
 The shop's pictures (public/sprites/nexin-nebula-0 to -3): renders of the same high models the parts on the ship are made
-from (tools/nebula/shop.py), own work, no outside source.
+from (tools/nebula/shop.py); the warhead's burst is the game's own blast (burst.webp beside it). Own work, no outside source.

@@ -37,6 +37,11 @@ describe("Nexin Nebula in the Menagerie", () => {
     g.press("fire", 5); expect(b.charge).toBeUndefined(); expect(b.fires!.from).toBeCloseTo(5.4);
     g.press("fireBig", 5); expect(b.fires!.from).toBeCloseTo(6.6); expect(b.charge!(6.5)).toBeGreaterThan(0.85); expect(b.charge!(6.7)).toBe(0); expect(b.charge!(7.5)).toBeGreaterThan(0);
   });
+  it("the Fighter's railgun charges, then fires; the frigate empties a tube at a time, with nothing to charge", () => {
+    const f = LIVE.fighter(), m = LIVE.frigate(), [a] = f.view.actors, [b] = m.view.actors;
+    f.press("fireBig", 5); expect(a.fit!.gun).toBe("rail"); expect(a.fires!.from).toBeCloseTo(6.4); expect(a.charge!(6.3)).toBeGreaterThan(0.85); expect(a.charge!(6.5)).toBe(0);
+    f.press("fire", 5); expect(a.charge).toBeUndefined(); m.press("fireBig", 5); expect(b.fit).toMatchObject({ cls: "frigate", gun: "remote" }); expect(b.charge).toBeUndefined(); expect(b.fires!.every).toBeCloseTo(1 / 0.6);
+  });
   it("the station burns out after its orb goes, and a capture brings it back scarred", () => {
     const l = LIVE.station(); l.press("blast", 3); expect(l.view.story!(3.1).orb).toBe("hurt"); expect(l.view.story!(4).burnt).toBe(1);
     l.press("taken", 8); expect(l.view.story!(8.1).burnt).toBe(1); expect(l.view.story!(9)).toMatchObject({ burnt: 0, orb: "worn", team: 1 }); expect(l.view.story!(15).arms).toEqual(["worn", "worn", "worn", "worn"]);

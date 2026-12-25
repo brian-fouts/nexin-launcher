@@ -56,6 +56,21 @@ describe("Nexin Nebula effects", () => {
     }
     expect(most).toBeGreaterThan(80); expect(most).toBeLessThan(600);
   });
+  it("six Fighters and six Missile frigates with every gun, their smoke, streaks, holes and blasts at a burning station stay under 600 quads", () => {
+    const fx = new NebulaFx(new Texture()); let most = 0;
+    for (let f = 0; f < 40; f++) {
+      const t = f * 0.05; fx.begin();
+      for (let i = 0; i < 12; i++) {
+        for (let k = 0; k < 2; k++) fx.jet(i, 0, 0, 26, 9, 1, t); fx.burn(i, 0, 9, t, i); fx.burn(i, 9, 7, t, i); fx.big.shadow(i % 2 ? "frigate" : "fighter", i, 0, 0, 13); const big = i % 4 > 1;
+        if (i % 2) { const age = (t + i * 0.13) % 1.67; if (age < 0.4) fx.big.launch(i, 0, 0, c, age / 0.4, i); if (age < 1) { fx.big.missile(big, i, 0, 0, c, t, age, i); fx.big.trail(i, 0, 0, 300, age, c, big, i); } else fx.big.burst(big ? "remote" : "missile", i, 0, big ? 115 : 75, age - 1, i, c); continue; }
+        const age = (t + i * 0.13) % (big ? 1.5 : 0.62); if (age < 0.16) fx.big[big ? "snap" : "bark"](i, 0, 0, c, age / 0.16, i);
+        if (big) { if (age < 0.25) { fx.big.rail(i, 0, 0, 600, age, c, false, i); for (let k = 0; k < 3; k++) fx.big.pierced(i, k, 0, 40, c, age / 0.25, i); } } else { fx.big.slug(i, 0, 0, c, t); fx.big.chips(i, 0, 0, c, Math.min(1, age / 0.5), i); }
+      }
+      for (let i = 0; i < 4; i++) { fx.shell(i, 0, 0, c); fx.shell(i, 9, 0, c); fx.burn(i, 0, 19, t, i); fx.burn(i, 0, 14, t, i); }
+      fx.end(); most = Math.max(most, fx.quads);
+    }
+    expect(most).toBeGreaterThan(80); expect(most).toBeLessThan(600);
+  });
   it("a heavy shell leaves as wide as the bore, about half, and is full size after 0.12 s", () => {
     const wide = (out?: number) => { const fx = new NebulaFx(new Texture()); fx.begin(); fx.big.shell("siege", 0, 0, 0, c, 0, out); return (fx.big.over as unknown as { a: Float32Array }).a[2] * 2; };
     expect(wide(0) / wide()).toBeLessThan(0.5); expect(wide(0.06)).toBeGreaterThan(wide(0)); expect(wide(0.12)).toBeCloseTo(wide()); expect(wide(3)).toBeCloseTo(wide());
