@@ -2,6 +2,7 @@
 // Nexin Nebula review pictures: starts a dev server, opens /nexin-nebula?art in headless Chrome (muted) at the size of
 // the game's play view, and saves PNGs and frame strips. No dependencies: CDP over a pipe.
 //   node scripts/nebula-shots.mjs <out dir> "<name>|<query>|<w>x<h>[@dpr][|<seconds of film>]" ...
+// A size ending in "!" saves the canvas of a &sprite page with its clear ground.
 // The play view (header, top bar and bottom panel taken off): 1280 x 720 -> 1280x430, 1920 x 1080 -> 1920x790.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -27,11 +28,12 @@ const S = (m, p) => send(m, p, sessionId); await S("Page.enable"); await S("Runt
 const ev = async (e) => (await S("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true })).result.value;
 const shot = async (file) => writeFileSync(join(out, file), Buffer.from((await S("Page.captureScreenshot", { format: "png" })).data, "base64"));
 for (const j of jobs) {
-  const [name, query, size, film] = j.split("|"), [, w, h, dpr] = size.match(/^(\d+)x(\d+)(?:@(\d))?$/);
+  const [name, query, size, film] = j.split("|"), [, w, h, dpr] = size.match(/^(\d+)x(\d+)(?:@(\d))?!?$/);
   await S("Emulation.setDeviceMetricsOverride", { width: +w, height: +h, deviceScaleFactor: +(dpr || 1), mobile: false });
   await S("Page.navigate", { url: `http://127.0.0.1:${port}/nexin-nebula?art&bare&${query}` });
   let ok = false; for (let i = 0; i < 120 && !ok; i++) { await sleep(250); ok = await ev("!!window.__nebula?.ready").catch(() => false); }
   await sleep(300); if (!ok) console.log(`${name}: NOT READY`);
+  if (size.endsWith("!")) { writeFileSync(join(out, `${name}.png`), Buffer.from((await ev("window.__nebula.png")).split(",")[1], "base64")); console.log(name); continue; }
   if (film) { const n = Math.round(+film * 10); for (let i = 0; i < n; i++) { await shot(`${name}-${String(i).padStart(3, "0")}.png`); await sleep(40); } }
   else await shot(`${name}.png`);
   console.log(name, JSON.stringify(await ev("window.__nebula")));

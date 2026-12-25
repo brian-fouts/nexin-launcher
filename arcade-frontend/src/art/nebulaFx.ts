@@ -33,7 +33,7 @@ export class QuadBatch {
           if (vK.x < 0.5) col = mix(vC.rgb, vec3(1.0), h * 0.92);
           else if (vK.x < 1.5) { h *= vC.r; col = vec3(1.0, 0.18, 0.03) * smoothstep(0.02, 0.4, h) + vec3(0.25, 0.50, 0.06) * smoothstep(0.3, 0.7, h) + vec3(0.15, 0.3, 0.55) * smoothstep(0.65, 1.0, h) + vec3(0.035, 0.03, 0.035); }
           else if (vK.x < 2.5) col = vC.rgb * (0.25 + 0.95 * h);
-          else col = h < 0.5 ? vec3(0.80, 0.84, 0.92) * h * 1.5 : mix(vC.rgb, vec3(1.0), smoothstep(0.62, 1.0, h) * 0.9);
+          else col = h < 0.5 ? vec3(0.80, 0.84, 0.92) * (0.13 + h * 1.75) : mix(vC.rgb, vec3(1.0), smoothstep(0.62, 1.0, h) * 0.9);
           gl_FragColor = vec4(col * a, a * (1.0 - vK.y));   // vK.y: 1 = pure light, 0 = solid
         }` });
     this.mesh = new Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; g.instanceCount = 0;
@@ -89,8 +89,8 @@ export class NebulaFx {
    *  surface; `seed` fixes the spray. */
   impact(x: number, y: number, a: number, color: string, size: number, k: number, seed: number) {
     const [r, g, b] = srgb(color), f = 1 - k;
-    this.over.add(x, y, size * 3.4, size * 3.4, 0, CELLS.glow, TINT, 1, r * 0.6 + 0.4, g * 0.6 + 0.3, b * 0.6 + 0.2, 0.85 * f * f * f);
-    if (k < 0.4) this.over.add(x, y, size * (1.5 + 1.2 * k), size * (1.5 + 1.2 * k), seed, CELLS.impact + (seed & 1), TINT, 0.95, r * 0.35 + 0.65, g * 0.35 + 0.6, b * 0.35 + 0.5, 1 - k / 0.4);
+    this.over.add(x, y, size * 2.8, size * 2.8, 0, CELLS.glow, TINT, 1, r, g, b, 0.95 * f * f * f);
+    if (k < 0.33) this.over.add(x, y, size * (1.3 + 0.9 * k), size * (1.3 + 0.9 * k), seed, CELLS.impact + (seed & 1), TINT, 0.95, r * 0.82 + 0.12, g * 0.82 + 0.12, b * 0.82 + 0.12, 1 - k / 0.33);
     this.over.add(x + Math.cos(a) * size * 0.5 * k, y + Math.sin(a) * size * 0.5 * k, size * (0.7 + 0.9 * k), size * (0.7 + 0.9 * k), seed, CELLS.smoke + Math.min(15, Math.floor(k * 16)), SMOKE, 0, 0.23, 0.23, 0.25, 0.5 * f * Math.min(1, k * 6));
     for (let i = 0; i < 6; i++) {
       const h = Math.sin(seed * 12.9 + i * 78.2) * 43758.5, q = h - Math.floor(h), d = a + (q - 0.5) * 2.7, go = size * (0.5 + 1.7 * ((q * 7.3) % 1)) * (1 - f * f), len = size * 0.85 * f + 2;
