@@ -30,6 +30,16 @@ export const NEBULA_SOUNDS = {
   blast_plasma: { clip: "neb_blast_plasma", vol: 0.5, gap: 0.1 },
   blast_charged: { clip: "neb_blast_charged", vol: 0.62, gap: 0.1 },
   down_gunship: { clip: "neb_big_down", vol: 0.68, gap: 0.15 },
+  // the Fighter: its cannon; the railgun's hum swelling for the 1 s a charge takes (stop it if the shot goes early), its shot.
+  // It ends as the Scout does. The Missile frigate: both launches and both blasts; it ends as the big hulls do
+  cannon: { clip: "neb_cannon", vol: 0.45, gap: 0.08 },
+  charge_rail: { clip: "neb_rail_charge", vol: 0.42, gap: 0.3 },
+  rail: { clip: "neb_rail", vol: 0.6, gap: 0.1 },
+  missile: { clip: "neb_missile", vol: 0.48, gap: 0.1 },
+  remote: { clip: "neb_remote", vol: 0.54, gap: 0.1 },
+  blast_missile: { clip: "neb_blast_missile", vol: 0.56, gap: 0.1 },
+  blast_remote: { clip: "neb_blast_remote", vol: 0.66, gap: 0.1 },
+  down_frigate: { clip: "neb_big_down", vol: 0.7, gap: 0.15 },
   start: { clip: "neb_start", vol: 0.6, gap: 1 },
 } as const;
 
