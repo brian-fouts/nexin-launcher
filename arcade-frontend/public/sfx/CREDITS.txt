@@ -337,3 +337,17 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
   whoosh3.mp3: BigSoundBank #0573, CC0 (sword/arrow whoosh)
   wrench.mp3: Epidemic Sound (subscription)
     "Tools, Hand, Hammer, Hit Wood, Fixed Beam 01" (17b96f25-b39b-4f29-adfe-9ea63da6d6b5): 3.15-3.95 s; mixed, -23 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+  neb_plasma.mp3: BigSoundBank #1340 (gasoline fire catching) + #0930 (blowtorch), Joseph Sardin, CC0
+    the fire catching at 0.85, the torch at 0.7 under it; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_charge.mp3: BigSoundBank #0930 (blowtorch) + #1340 (gasoline fire catching), Joseph Sardin, CC0
+    the torch winds up from 0.6 to 1.25 and swells for 1.2 s; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_charged.mp3: BigSoundBank #1340 (gasoline fire catching) + #0930 (blowtorch) + #1023, Joseph Sardin, CC0
+    the fire catching at 0.58, the torch at 0.55, a blast far under it; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_blast_plasma.mp3: BigSoundBank #1023 + #1340 (gasoline fire catching), Joseph Sardin, CC0
+    the blast at 1.0, the fire catching at 0.72; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_blast_charged.mp3: BigSoundBank #1023 + #1340 (gasoline fire catching) + #0930 (blowtorch), Joseph Sardin, CC0
+    the blast at 0.7, the fire catching at 0.45, the torch at 0.5 dying down; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_laser.mp3: "G32-12-Arc Welding" by craigsmith, https://freesound.org/people/craigsmith/sounds/438496/, CC0 + BigSoundBank #0930 (blowtorch), Joseph Sardin, CC0
+    40-43 s, its mains hum turned down, over the torch at 0.8, looped; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_focus.mp3: "G32-12-Arc Welding" by craigsmith, https://freesound.org/people/craigsmith/sounds/438496/, CC0 + BigSoundBank #0930 (blowtorch), Joseph Sardin, CC0
+    52-54 s at 0.66 and 40-43 s at 0.9, over the torch at 0.55, looped; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)

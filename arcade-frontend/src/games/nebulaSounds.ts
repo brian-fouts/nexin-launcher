@@ -22,10 +22,19 @@ export const NEBULA_SOUNDS = {
   blast_siege: { clip: "neb_blast_siege", vol: 0.6, gap: 0.1 },
   blast_shock: { clip: "neb_blast_shock", vol: 0.66, gap: 0.1 },
   down_dreadnought: { clip: "neb_big_down", vol: 0.78, gap: 0.15 },
+  // the Gunship: its plasma cannon, the charge swelling in the other gun (it lasts the 1.2 s a charge takes: stop it if the
+  // shot goes early) and that shot, and their splashes. It ends like the Dreadnought does
+  plasma: { clip: "neb_plasma", vol: 0.5, gap: 0.1 },
+  charge: { clip: "neb_charge", vol: 0.42, gap: 0.3 },
+  charged: { clip: "neb_charged", vol: 0.6, gap: 0.1 },
+  blast_plasma: { clip: "neb_blast_plasma", vol: 0.5, gap: 0.1 },
+  blast_charged: { clip: "neb_blast_charged", vol: 0.62, gap: 0.1 },
+  down_gunship: { clip: "neb_big_down", vol: 0.68, gap: 0.15 },
   start: { clip: "neb_start", vol: 0.6, gap: 1 },
 } as const;
 
-/** Sounds that run on while something lasts: your repair bot welding, your engine far below everything else. */
-export const NEBULA_LOOPS = { weld: { clip: "neb_weld", vol: 0.16 }, engine: { clip: "neb_engine", vol: 0.07 } } as const;
+/** Sounds that run on while something lasts: your repair bot welding, your engine far below everything else, and a beam while
+ *  it burns, by its gun's id (the focusing one: from half its volume cold to all of it hot). */
+export const NEBULA_LOOPS = { laser: { clip: "neb_laser", vol: 0.26 }, focus: { clip: "neb_focus", vol: 0.34 }, weld: { clip: "neb_weld", vol: 0.16 }, engine: { clip: "neb_engine", vol: 0.07 } } as const;
 
-export const NEBULA_CLIPS: readonly string[] = [...Object.values(NEBULA_LOOPS).map((s) => s.clip), ...Object.values(NEBULA_SOUNDS).flatMap((s) => s.clip.split("|"))];
+export const NEBULA_CLIPS: readonly string[] = [...new Set([...Object.values(NEBULA_LOOPS).map((s) => s.clip), ...Object.values(NEBULA_SOUNDS).flatMap((s) => s.clip.split("|"))])];

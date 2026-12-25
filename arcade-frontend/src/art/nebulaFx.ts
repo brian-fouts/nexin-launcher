@@ -73,7 +73,7 @@ export class NebulaFx {
   /** Everything to put into the scene. */
   get meshes() { return [this.under.mesh, this.over.mesh, ...this.big.meshes]; }
   /** Quads drawn this frame, in all batches. */
-  get quads() { return this.under.count + this.over.count + this.big.under.count + this.big.over.count + this.big.fronts.count; }
+  get quads() { return this.under.count + this.over.count + this.big.under.count + this.big.over.count + this.big.fronts.count + this.big.energy.count; }
   private top: QuadBatch;
   /** Set while drawing what lies under the ships: the station's own fires and blasts hurt nobody and must hide nobody. */
   set below(on: boolean) { this.top = on ? this.under : this.over; }

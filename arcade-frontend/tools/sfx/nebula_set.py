@@ -31,6 +31,7 @@ SOURCES = {  # key: title, id (Epidemic Sound (subscription)) or the CC0 recordi
     "purse": "Objects, Coin, Pouch, Leather, Drop, Full (9aee28ac-1ed7-4f12-8ec6-7e36d3b2739e)",
     "weld": "G32-12-Arc Welding by craigsmith (Freesound 438496), CC0",
     "roar": "BigSoundBank #0930, CC0 (this repo's roar.mp3)",
+    "whoomp": "BigSoundBank #1340, CC0 (Tower Defense's whoomp.mp3)",
 }
 # clip: layers, eq [(from Hz, to Hz or None, dB)], longest s, fade out s, LUFS
 CLIPS = {
@@ -95,6 +96,22 @@ CLIPS = {
     # gold: a full leather purse dropped, its coins only a dull shift inside
     "neb_gold": dict(layers=[("purse", 0.98, 1.2, 0.8, (90, 1500), 4, 0.02), ("purse", 0.22, 0.55, 0.7, (90, 1700), 6, 0), ("slam", 3.6, 4.0, 1.1, (90, 500), -10, 0)],
                      eq=[(1200, None, -7), (180, 450, 4)], max=0.55, fade=0.25, lufs=-21),
+    # the plasma cannon: gas catching fire in a wide barrel, and the flame it leaves with
+    "neb_plasma": dict(layers=[("whoomp", 0.17, 1.0, 0.85, (70, 2200), 0, 0), ("roar", 0.1, 1.2, 0.7, (80, 900), -8, 0.02)],
+                       eq=[(1500, None, -5), (180, 500, 3)], max=0.75, fade=0.4, rate=64000, lufs=-18),
+    # charged plasma: the fire swells in the barrel for as long as the charge takes (1.2 s), then a deeper, longer whoomp
+    "neb_charge": dict(layers=[("roar", 0.02, 1.3, (0.6, 1.25), (70, 1500), 0, 0), ("whoomp", 0.2, 1.2, 0.8, (70, 900), -8, 0)],
+                       eq=[(1200, None, -4), (180, 500, 3)], max=1.25, fade=0.08, swell=1.6, rate=64000, lufs=-20),
+    "neb_charged": dict(layers=[("whoomp", 0.19, 1.0, 0.58, (50, 1800), 0, 0), ("roar", 0.1, 1.8, 0.55, (55, 800), -6, 0.03), ("boom3", 0, 1.2, 0.8, (50, 900), -8, 0)],
+                        eq=[(1300, None, -5), (180, 450, 3)], max=1.4, fade=0.7, rate=64000, lufs=-16),
+    # plasma bursts: a soft blast, then burning gas dies down. The charged one is lower and longer
+    "neb_blast_plasma": dict(layers=[("boom3", 0, 1.4, 1.0, (70, 2600), 0, 0), ("whoomp", 0.0, 1.0, 0.72, (70, 1800), 0, 0.02)],
+                             eq=[(1700, None, -5), (180, 500, 3)], max=1.2, fade=0.7, rate=64000, lufs=-18),
+    "neb_blast_charged": dict(layers=[("boom3", 0, 1.65, 0.7, (50, 2400), 0, 0), ("whoomp", 0.0, 1.0, 0.45, (50, 1500), 2, 0.03), ("roar", 0.1, 2.0, 0.5, (55, 700), -6, 0.15)],
+                              eq=[(1500, None, -6), (180, 450, 3)], max=2.1, fade=1.1, rate=64000, lufs=-16),
+    # loops, the beams: a real welding arc over a flame's rumble. The focusing beam's is slower and thicker
+    "neb_laser": dict(layers=[("weld", 40.0, 43.0, 1.0, (90, 2600), 0, 0), ("roar", 0.02, 2.5, 0.8, (90, 700), -5, 0)], eq=[(190, 370, -8), (1600, None, -4), (80, 170, 3)], max=9, fade=0, loop=0.5, rate=64000, lufs=-21),
+    "neb_focus": dict(layers=[("weld", 52.0, 54.2, 0.66, (60, 2200), 0, 0), ("weld", 40.0, 43.0, 0.9, (100, 1800), -5, 0), ("roar", 0.02, 2.5, 0.55, (60, 600), -3, 0)], eq=[(125, 245, -8), (1500, None, -4), (60, 120, 3)], max=9, fade=0, loop=0.6, rate=64000, lufs=-20),
     # loops: the repair bot's arc, and the engine's rumble far below it
     "neb_weld": dict(layers=[("weld", 28.0, 32.0, 0.72, (45, 2000), 0, 0)], eq=[(190, 370, -13), (1400, None, -4), (40, 130, 5)], max=9, fade=0, loop=0.5, lufs=-24),
     "neb_engine": dict(layers=[("roar", 0.02, 2.5, 0.55, (60, 420), 0, 0)], eq=[(90, 260, 3)], max=9, fade=0, loop=0.6, lufs=-24),
@@ -189,6 +206,8 @@ def build(spec, src):
     for at, x in parts:
         mix[at: at + len(x)] += x
     mix = equalise(mix, spec["eq"])[: int(spec["max"] * SR)]
+    if spec.get("swell"):
+        mix *= np.linspace(0.02, 1, len(mix)) ** spec["swell"]
     if spec.get("loop"):  # its end is laid over its start, so it runs on without a seam
         n = int(spec["loop"] * SR)
         up = np.sin(np.linspace(0, np.pi / 2, n))
@@ -242,7 +261,7 @@ def main(args):
         x = build(CLIPS[name], src)
         path = os.path.join(out, f"{name}.mp3")
         aud.Sound.buffer(x.astype(np.float32).reshape(-1, 1), SR).write(
-            path, aud.RATE_44100, aud.CHANNELS_MONO, aud.FORMAT_S16, aud.CONTAINER_MP3, aud.CODEC_MP3, 96000)
+            path, aud.RATE_44100, aud.CHANNELS_MONO, aud.FORMAT_S16, aud.CONTAINER_MP3, aud.CODEC_MP3, CLIPS[name].get("rate", 96000))
         m = measure(x)
         print("PASS" if passes(m) else "FAIL", name, " ".join(f"{k}={float(v):.2f}" for k, v in m.items()), flush=True)
 

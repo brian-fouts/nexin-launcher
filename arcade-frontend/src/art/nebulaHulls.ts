@@ -3,12 +3,12 @@
 // the hull with its gun's bed, what recoils, everything bolted on, and the bot.
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { breakInto, nebulaMaterial, setTeam, type NebulaMaterial, type SheetMaps } from "./nebulaMaterial";
+import { breakInto, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps } from "./nebulaMaterial";
 import type { NebulaFx } from "./nebulaFx";
 import FITTINGS from "./nebulaFittings.json";
 import type { Glb, Loadout } from "./nebulaModels";
 
-export type HullId = "dreadnought";
+export type HullId = "interceptor" | "gunship" | "dreadnought";
 type Spot = readonly [number, number];
 interface HullSpec {
   r: number; half: number;                         // hit radius; half its width, where a dock's clamps hold it
@@ -17,7 +17,11 @@ interface HullSpec {
   muzzles: readonly [string, string];
   jets: readonly string[];                         // the bare hull's own main nozzles
   plume: readonly [number, number];                // their length and width
-  studs: number;                                   // pairs of studs a shield step
+  studs: number; first?: number; studUp: number;   // pairs of studs a shield step (and more in the first), and how high they stand
+  kick: readonly [number, number]; back: number; rock: number; // how far each gun runs back (px), how long until it stands again (s), and how far the hull rocks
+  block?: boolean;                                 // its engines stand shoulder to shoulder: each keeps its outer pod
+  /** What is lit in its hull and gun: warm windows, or its team's own fire, which churns by itself and swells with the charge. */
+  fire?: { rest: number; full: number; churn: number };
   home: Spot; welds: readonly Spot[]; bot: number; // the repair bot: where it lives, where it works, how much bigger than the Scout's
   floor: number;                                   // the ribs in a hole lie below this (tools/nebula: TEAR_Z)
   pieces: readonly Spot[]; rag: readonly [number, number];
@@ -26,7 +30,15 @@ interface HullSpec {
   engines: readonly (0 | 1)[];                     // which engines stand in Yellow's band
 }
 export const HULLS: Record<HullId, HullSpec> = {
-  dreadnought: { r: 32, half: 29, clampX: -14, guns: ["siege", "shock"], muzzles: ["muzzle", "muzzle_big"], jets: ["jet_main_0", "jet_main_1", "jet_main_2", "jet_main_3"], plume: [30, 9], studs: 2,
+  interceptor: { r: 17, half: 16.2, clampX: -3.6, guns: ["laser", "focus"], muzzles: ["muzzle", "muzzle_big"], jets: ["jet_main_0", "jet_main_1"], plume: [24, 6.5], studs: 1, studUp: 9.4, kick: [0, 0], back: 0.5, rock: 0,
+    home: [-10.6, 0], welds: [[-9, 8], [8, -9], [-5, -11], [10, 8.5]], bot: 1, floor: 5, fire: { rest: 1.3, full: 2.4, churn: 0.25 },
+    pieces: [[13, 8.6], [13, -8.6], [-1, 0], [-9, 11], [-12, -8]], rag: [5, 0.22],
+    paint: (x, y) => { const a = Math.abs(y); return [+(x > 0.9), +(x <= 0.9 && a > 8.4), +(x <= 0.9 && a <= 8.4), +(x < -5.4)]; }, engines: [1, 1] },
+  gunship: { r: 23, half: 24, clampX: -6, guns: ["plasma", "charged"], muzzles: ["muzzle", "muzzle_big"], jets: ["jet_main_0", "jet_main_1", "jet_main_2"], plume: [26, 9], studs: 1, first: 1, studUp: 10.4, kick: [3.6, 5.6], back: 0.62, rock: 1.2,
+    home: [-8, 0], welds: [[-9, 11], [7, -13], [-13, -9], [3, 5]], bot: 1.25, floor: 6, fire: { rest: 1.15, full: 1.9, churn: 1 },
+    pieces: [[23, 0], [9, 12], [8, -13], [-1, 0], [-8, 17], [-9, -17], [-16, 1]], rag: [6, 0.2],
+    paint: (x, y) => { const a = Math.abs(y); return [+(x > 6.4), +(a > 12.6 + 0.016 * (x + 3) ** 2), +(a < 8.6), +(x < -4.6)]; }, engines: [1, 0, 0] },
+  dreadnought: { r: 32, half: 29, clampX: -14, guns: ["siege", "shock"], muzzles: ["muzzle", "muzzle_big"], jets: ["jet_main_0", "jet_main_1", "jet_main_2", "jet_main_3"], plume: [30, 9], studs: 2, studUp: 10, kick: [7.5, 7.5], back: 0.95, rock: 2.2, block: true,
     home: [-12.6, 0], welds: [[-12, 9.5], [16, -9], [-21, -11], [4, 7], [-9, -16]], bot: 1.4, floor: 6,
     pieces: [[34, 0], [21, 13], [20, -12], [6, 1], [-9, 19], [-10, -20], [-13, 0], [-27, 12], [-28, -10]], rag: [6.5, 0.2],
     paint: (x, y) => { const a = Math.abs(y); return [+(x > 9), +(x > 4 ? a > 11 : x > -21 && a > 15.4), +(a < 9.3), +(x < -3.6)]; }, engines: [1, 1, 0, 0] },
@@ -66,8 +78,8 @@ const barrel = (m: FleetModels, id: HullId, big: number) => once(m, `${id}/barre
 /** Everything bolted on: more of the Scout's parts, not bigger ones, each painted by where it sits on this hull. */
 const kit = (m: FleetModels, id: HullId, l: Loadout) => once(m, `${id}/kit${l.engine}${l.shield}${l.bot === 3 ? 1 : 0}`, () => {
   const f = FITTINGS[id], s = HULLS[id], out: BufferGeometry[] = [], stud = once(m, "stud", () => oneStud(m.loadout.geo.shield_1));
-  if (l.engine) f.engines.forEach(([x, y, k, up], i) => out.push(moved(outward(m.loadout.geo[`engine_${l.engine}`], y < 0 ? -1 : 1), x, y, k, up, [0, 0, s.engines[i], 1])));
-  for (const [x, y] of f.studs.slice(0, l.shield * s.studs)) for (const side of [1, -1]) out.push(moved(stud, x, y * side, 1.12, x > 9 ? 8.6 : 10, s.paint(x, y)));
+  if (l.engine) f.engines.forEach(([x, y, k, up], i) => { const g = m.loadout.geo[`engine_${l.engine}`]; out.push(moved(s.block || id === "interceptor" ? outward(g, y < 0 ? -1 : 1) : g, x, y, k, up, [0, 0, s.engines[i], 1])); });
+  for (const [x, y] of f.studs.slice(0, l.shield ? l.shield * s.studs + (s.first ?? 0) : 0)) for (const side of [1, -1]) out.push(moved(stud, x, y * side, 1.12, x > 9 ? 8.6 : s.studUp, s.paint(x, y)));
   if (l.bot === 3) out.push(moved(m.loadout.geo.cradle, s.home[0] + 10 * 1.15, s.home[1], 1.15, 2.6, s.paint(...s.home)));
   return mergeGeometries(out)!;
 });
@@ -75,9 +87,10 @@ const bot = (m: FleetModels, id: HullId, step: number) => once(m, `${id}/bot${st
 
 /** Length, width and heat of each big engine's plume at steps 1 to 3 (the bare hull's own are in the table). */
 const PLUME = [[0, 0, 1], [37, 11, 1], [45, 13, 1.05], [55, 14, 1.12]] as const;
-/** The gun runs back `KICK` px in KICK_S and returns slowly; the hull rocks back with it. */
-const KICK = 7.5, KICK_S = 0.06, KICK_BACK = 0.95, ROCK = 2.2;
-export const kick = (age: number) => age < 0 ? 0 : age < KICK_S ? Math.sin(age / KICK_S * Math.PI / 2) : age < KICK_BACK ? 0.5 + 0.5 * Math.cos(Math.PI * Math.max(0, (age - KICK_S - 0.07) / (KICK_BACK - KICK_S - 0.07))) : 0;
+/** A gun runs back in KICK_S and returns slowly, all the way by `back`; the hull rocks back with it. 0..1 of its way. */
+const KICK_S = 0.06;
+export const kick = (age: number, back = 0.95) => age < 0 ? 0 : age < KICK_S ? Math.sin(age / KICK_S * Math.PI / 2) : age < back ? 0.5 + 0.5 * Math.cos(Math.PI * Math.max(0, (age - KICK_S - 0.07) / (back - KICK_S - 0.07))) : 0;
+const WARM = new Color(1, 0.82, 0.55), WHITE = new Color(1, 1, 1);
 const WELD_S = 1.6, CRAWL = 13, SIDE_JETS = ["jet_left", "jet_right", "jet_nose_l", "jet_nose_r"] as const;
 const smoothly = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 
@@ -88,13 +101,14 @@ export class HullModel {
   private x = 0; private y = 0; private a = 0; private shot = -1e9; private now = 0;
   constructor(private m: FleetModels, readonly team: number) {
     this.mat = nebulaMaterial(m.maps); setTeam(this.mat, team); this.kitMat = nebulaMaterial(m.loadoutMaps, true);
-    Object.assign(this.kitMat.u, this.mat.u, { uPane: { value: new Color(0.30, 0.70, 1.0) }, uPower: { value: 1.1 }, uHurt: { value: 0 }, uTorn: { value: 0 } });
+    Object.assign(this.kitMat.u, this.mat.u, { uPane: { value: new Color(0.30, 0.70, 1.0) }, uPower: { value: 1.1 }, uHurt: { value: 0 }, uTorn: { value: 0 }, uChurn: { value: 0 } }); this.warm = this.mat.u.uPower.value;
     const g = new BufferGeometry(); this.hull = new Mesh(g, this.mat); this.gun = new Mesh(g, this.mat); this.kit = new Mesh(g, this.kitMat); this.bot = new Mesh(g, this.kitMat);
     for (const o of [this.hull, this.gun, this.kit, this.bot]) o.frustumCulled = false;
     this.group.add(this.hull, this.gun, this.kit, this.bot); this.fit("dreadnought", { engine: 0, shield: 0, bot: 0, gun: "base" });
   }
   get spec() { return HULLS[this.id]; }
-  private big = 0;
+  get better() { return this.big > 0; }
+  private big = 0; private warm = 0;
   /** Bolts on what the ship carries now (cheap when nothing changed). */
   fit(id: HullId, l: Loadout, big = l.gun === "base" ? 0 : 1) {
     const o = this.load; if (this.id === id && o.engine === l.engine && o.shield === l.shield && o.bot === l.bot && this.big === big) return;
@@ -102,18 +116,21 @@ export class HullModel {
     this.hull.geometry = body(m, id, big); this.gun.geometry = barrel(m, id, big);
     this.kit.visible = l.engine + l.shield > 0 || l.bot === 3; if (this.kit.visible) this.kit.geometry = kit(m, id, l);
     this.bot.visible = l.bot > 0; if (l.bot) this.bot.geometry = bot(m, id, l.bot); if (home) { [this.bx, this.by] = s.home; this.ba = 0; }
+    if (s.fire) this.mat.u.uPane.value.set(teamColor(this.team)).lerp(WHITE, 0.04); else this.mat.u.uPane.value.copy(WARM);
     this.mat.u.uFloor.value = s.floor * FLAT; this.mat.u.uTear.value.forEach((v, i) => { const t = m.hulls[id].mounts[`tear_${i}`]; v.set(t.x, t.y, t.z); });
   }
   place(x: number, y: number, a: number, order = 0, high = 48) {
-    const k = ROCK * kick(this.now - this.shot); this.x = x - Math.cos(a) * k; this.y = y - Math.sin(a) * k; this.a = a;
+    const s = this.spec, k = s.rock * kick(this.now - this.shot, s.back); this.x = x - Math.cos(a) * k; this.y = y - Math.sin(a) * k; this.a = a;
     this.group.position.set(this.x, high + order * 2.4, this.y); this.group.rotation.y = -a;
   }
   /** The gun went off at `t` (the page's clock). */
   fire(t: number) { this.shot = t; }
-  look(o: { hurt?: number; flash?: number; shield?: number; t?: number; struck?: { a: number; k: number } | null }) {
+  look(o: { hurt?: number; flash?: number; shield?: number; t?: number; struck?: { a: number; k: number } | null; charge?: number }) {
     const h = o.hurt ?? 0, u = this.mat.u, s = this.spec; this.now = o.t ?? 0;
     u.uHurt.value = h ? 1 : 0; this.kitMat.u.uHurt.value = h * 0.45; u.uTorn.value = h >= 2 ? 1 : 0; u.uFlash.value = o.flash ?? 0; u.uShield.value = (o.shield ?? 0) * 0.5; u.uTime.value = this.now;
-    this.gun.position.x = -KICK * kick(this.now - this.shot);
+    const age = this.now - this.shot, c = o.charge ?? 0, lit = s.fire; this.gun.position.x = -s.kick[this.big] * kick(age, s.back);
+    if (lit) { u.uPower.value = (lit.rest + (lit.full - lit.rest) * c) * (1 - 0.55 * kick(age, s.back) * +(age < s.back)); u.uChurn.value = lit.churn * (1 + c); } // a shot drains the chambers
+    else { u.uPower.value = this.warm; u.uChurn.value = 0; }
     const q = o.struck; if (q && q.k < 1) { const a = q.a - this.a; u.uPatch.value.set(Math.cos(a) * s.r * 0.85, Math.sin(a) * s.half * 0.78, 1 - q.k, 5); } else u.uPatch.value.z = 0;
   }
   private bx = 0; private by = 0; private ba = 0; private stay = 0; private spot = 0; private last = 0;

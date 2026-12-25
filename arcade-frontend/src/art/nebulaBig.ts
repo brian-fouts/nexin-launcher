@@ -2,6 +2,7 @@
 // whose bright front is the rule made visible (docs/art/nexin-nebula.md, Release 3 brief, F). They come from a second sheet
 // (tools/nebula/fxbig.py); all of it costs three draw calls however much there is.
 import { BufferAttribute, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, MaxEquation, Mesh, OneFactor, ShaderMaterial, type Texture } from "three";
+import { Energy, FOCUS, LASER } from "./nebulaEnergy";
 import { CELLS, DEEP, FIRE, QuadBatch, SHELL, SMOKE, srgb, TINT, type NebulaFx } from "./nebulaFx";
 
 export const BIG_CELLS = { siege: 16, shock: 20, shadow: 24, plate: 29 } as const;
@@ -15,25 +16,30 @@ export const blastFront = (age: number) => { const k = Math.min(1, Math.max(0, a
 /** A heavy shell grows from its gun's bore to its full size in this long (s). */
 export const SHELL_GROWS = 0.12;
 const MAX_BLASTS = 48;
-/** What burst: heavy fire, or a wall of glowing gas with a second push behind it. */
-export type BlastKind = "siege" | "shock";
+/** What burst: heavy fire, a wall of glowing gas with a second push behind it, or plasma in its team's colour torn into drops
+ *  (the charged one thicker, with arcs crawling inward from its edge). */
+export type BlastKind = "siege" | "shock" | "plasma" | "charged";
+const SPLASH = { siege: 0, shock: 1, plasma: 2, charged: 3 } as const;
+/** Plasma's hit radius: straight from the gun, and fully charged (the rules'; a half-charged one lies between). */
+export const PLASMA_R = 8, CHARGED_R = 16;
 
 /** The fronts of all blasts: one square each, drawn in the shader so that the edge is exact at every size. */
 class Fronts {
   readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>; count = 0;
-  private a = new Float32Array(MAX_BLASTS * 4); private b = new Float32Array(MAX_BLASTS * 2); private at: InstancedBufferAttribute[];
+  private a = new Float32Array(MAX_BLASTS * 4); private b = new Float32Array(MAX_BLASTS * 2); private c = new Float32Array(MAX_BLASTS * 3); private at: InstancedBufferAttribute[];
   constructor(tex: Texture) {
     const g = new InstancedBufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3)); g.setIndex([0, 2, 1, 0, 3, 2]);
-    this.at = [new InstancedBufferAttribute(this.a, 4), new InstancedBufferAttribute(this.b, 2)]; this.at.forEach((x, i) => { x.setUsage(DynamicDrawUsage); g.setAttribute(i ? "iB" : "iA", x); });
+    this.at = [new InstancedBufferAttribute(this.a, 4), new InstancedBufferAttribute(this.b, 2), new InstancedBufferAttribute(this.c, 3)]; this.at.forEach((x, i) => { x.setUsage(DynamicDrawUsage); g.setAttribute(["iA", "iB", "iC"][i], x); });
     const m = new ShaderMaterial({ transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: MaxEquation, blendSrc: OneFactor, blendDst: OneFactor, // the brightest wins: blasts that overlap never add up, and nothing under them is covered
       uniforms: { t: { value: tex } },
-      vertexShader: `attribute vec4 iA; attribute vec2 iB; varying vec2 vP; varying vec4 vA;
-        void main() { vP = position.xz * (iA.z + 3.0); vA = vec4(iA.zw, iB); gl_Position = projectionMatrix * viewMatrix * vec4(iA.x + vP.x, 41.0, iA.y + vP.y, 1.0); }`,
-      fragmentShader: `uniform sampler2D t; varying vec2 vP; varying vec4 vA;
+      vertexShader: `attribute vec4 iA; attribute vec2 iB; attribute vec3 iC; varying vec2 vP; varying vec4 vA; varying vec3 vC;
+        void main() { vC = iC; vP = position.xz * (iA.z + 3.0); vA = vec4(iA.zw, iB); gl_Position = projectionMatrix * viewMatrix * vec4(iA.x + vP.x, 41.0, iA.y + vP.y, 1.0); }`,
+      fragmentShader: `uniform sampler2D t; varying vec2 vP; varying vec4 vA; varying vec3 vC;
         vec3 strip(float u, float v, float row) { return textureLod(t, vec2(u, (mix(0.02, 0.98, abs(fract(v * 0.5) * 2.0 - 1.0)) + row) * 0.125), 0.0).rgb; }
         vec3 cloud(vec2 p) { return textureLod(t, vec2(p.x * 0.125, (mix(0.01, 0.99, abs(fract(p.y * 0.5) * 2.0 - 1.0)) + 1.0) * 0.25), 0.0).rgb; } // the tile of billows; 1 = its height
+        float zig(float x) { return abs(fract(x) - 0.5) * 4.0 - 1.0; }
         void main() {
-          float R = vA.x, age = vA.y, seed = vA.z, gas = vA.w, d = length(vP), u = atan(vP.y, vP.x) / 6.2831853 + seed;
+          float R = vA.x, age = vA.y, seed = vA.z, kind = vA.w, gas = step(0.5, kind) * step(kind, 1.5), d = length(vP), u = atan(vP.y, vP.x) / 6.2831853 + seed;
           float k = min(1.0, age / ${BLAST_FRONT.toFixed(2)}), go = 1.0 - (1.0 - k) * (1.0 - k);
           float fall = strip(u, 0.5, 0.0).b, front = R * go * (1.0 - 0.095 * fall), inside = front - d, q = d / max(front, 1.0); // the torn edge falls short here and there, and never stands outside
           if (inside < -1.5) discard;
@@ -44,6 +50,30 @@ class Fronts {
           vec3 blown = strip(u * 2.0 + 0.4, q * 1.1 - age * 1.9, gas);                                                  // gas is drawn out along its way, fire curls
           float lump = mix(0.62 * big.r + 0.38 * small.r, 0.42 * slow.b + 0.40 * blown.g + 0.18 * big.r, gas), thread = 0.6 * big.g + 0.4 * small.g;
           float eaten = smoothstep(0.14, 0.44, age), left = smoothstep(eaten * 1.15 - 0.20, eaten * 1.15 + 0.05, 0.6 * slow.b + 0.4 * lump);  // it doesn't fade as one: it burns through in places, and the holes grow
+          if (kind > 1.5) { // plasma: a wall of its team's light, then drops of it that thin out behind; dark between them, so ships are read against it
+            float big2 = step(2.5, kind), wide = mix(0.58, 0.85, big2) * mix(4.6, 7.0, slow.b), skin2 = smoothstep(-0.9, 0.9, inside), torn = smoothstep(0.30, 0.62, 0.6 * small.r + 0.4 * strip(u * 2.0, 0.3, 0.0).g + 0.25 * early);
+            float hold = 1.0 - smoothstep(0.22, 0.45, age), rim = skin2 * exp(-pow(max(0.0, inside - 0.8) / wide, 2.0)) * mix(0.45, 1.0, torn) * hold;
+            float open = 1.15 * smoothstep(0.17, 0.38, age), part = 0.7 * smoothstep(0.25, 0.75, slow.b) + 0.3 * smoothstep(0.2, 0.7, big.r); rim *= smoothstep(open - 0.22, open + 0.04, part + 0.02) * mix(1.0, 0.62, smoothstep(0.17, 0.27, age)); // and the wall comes apart in stretches: never a thin circle left over
+            float out1 = q - 0.10 * smoothstep(0.1, 0.45, age); 
+            float cold = smoothstep(0.10, 0.42, age), drops = 0.0;
+            for (int i = 0; i < 2; i++) { // two rows of them; a drop is a bead with a tail that points back to the burst
+              float fi = float(i), n = floor(mix(15.0, 24.0, big2) - fi * 5.0), uu = u * n + fi * 0.37, id = floor(uu), h = fract(sin((id - n * floor(id / n)) * 91.7 + seed * 311.0 + fi * 37.0) * 4373.5), h2 = fract(h * 57.3), h3 = fract(h * 173.1);
+              float at2 = R * go * (0.94 - 0.22 * fi - 0.42 * h2 * h2) + 6.0 * age / 0.3, back2 = at2 - d, fat = mix(1.5, 3.6, h3 * h3) * mix(0.85, 1.25, big2) * (1.0 - 0.75 * cold), tail = fat * (3.0 + 5.0 * h) * (1.0 + 0.5 * early);
+              float side = (fract(uu) - 0.5 + 0.34 * (h3 - 0.5) + 0.10 * (slow.r - 0.5) * back2 / 10.0) / n * 6.2831853 * d, w3 = back2 < 0.0 ? sqrt(max(0.0, 1.0 - back2 * back2 / (fat * fat))) : max(0.0, 1.0 - back2 / tail) * (0.75 + 0.5 * small.r);
+              drops = max(drops, smoothstep(fat * w3 + 0.5, fat * w3 - 1.4, abs(side)) * step(0.02, w3) * pow(1.0 - clamp(back2 / tail, 0.0, 1.0), 1.6) * smoothstep(0.10, 0.45, slow.g * 0.5 + small.r * 0.5 + 0.25 - 0.3 * clamp(back2 / tail, 0.0, 1.0))); }
+            drops *= skin2 * hold * smoothstep(0.03, 0.08, age);
+            float near2 = exp(-inside / (0.30 * R)), thr = strip(u * mix(5.0, 8.0, big2) + 0.06 * slow.x, q * 0.8 - age * 1.5, 0.0).g, brd = strip(u * 3.0 + 0.6, q * 1.1 - age * 1.2, 0.0).g;
+            float mist = pow(clamp(0.18 + 1.3 * thr * (0.35 + brd), 0.0, 1.0), 1.8) * smoothstep(0.10, 0.55, q + 0.25 * (big.r - 0.5)) * (0.30 + 1.15 * near2) * (0.45 + 0.75 * lump) * skin2 * hold * (1.0 - 0.6 * cold); // ribbons drawn out behind the wall, thickest just behind the wall
+            float boil = clamp(0.25 + 0.9 * lump + 0.4 * (1.0 - q), 0.0, 1.3) * early * skin2, arcs = 0.0;
+            if (big2 > 0.5) for (int i = 0; i < 2; i++) { // arcs that start at the edge and crawl inward, jumping from place to place
+              float n = floor(age * 26.0 + float(i) * 0.5) + float(i) * 13.0, deep2 = 0.30 + 0.45 * smoothstep(0.08, 0.32, age), uu = u * 9.0 + n * 0.37, cell = floor(uu), pick = fract(sin(cell * 91.7 + n * 17.3) * 4373.5);
+              float bend2 = 0.13 * zig(q * 4.2 + pick * 9.0) + 0.05 * zig(q * 11.0 + cell * 0.37), w2 = abs(fract(uu) - 0.5 + bend2) / 9.0 * 6.2831853 * d;
+              arcs = max(arcs, smoothstep(1.6, 0.4, w2) * step(0.45, pick) * smoothstep(1.0 - deep2 * (0.4 + pick * 0.6), 1.0, q) * skin2 * hold * smoothstep(0.05, 0.10, age)); }
+            vec3 hot2 = mix(vC, vec3(1.0), 0.70), c2 = vC * (0.055 + 0.05 * lump) * skin2 * hold; // what lies behind the wall stays dark
+            c2 = max(c2, mix(vC * 0.95, hot2, smoothstep(0.55, 1.1, boil)) * boil); c2 = max(c2, vC * min(1.0, mist) * mix(0.9, 0.56, calm)); c2 = max(c2, mix(vC, vec3(1.0), 0.55 * drops * drops * drops) * drops * mix(1.0, 0.72, calm)); c2 = max(c2, mix(vC, vec3(1.0), 0.45) * arcs * 0.85);
+            c2 = max(c2, mix(vC, hot2, smoothstep(0.55, 1.0, rim)) * rim * 1.05); float heart2 = exp(-pow(d / (R * 0.40 * (0.35 + 0.65 * go)), 2.0)) * (1.0 - smoothstep(0.02, 0.10, age));
+            gl_FragColor = vec4(max(c2, mix(vC, vec3(1.0), 0.85) * heart2), 1.0); return;
+          }
           float again = gas * exp(-pow((age - 0.27) / 0.05, 2.0)), thick = mix(5.0, 9.0, slow.b);
           // the front: the outermost skin of the same billows, white-hot, uneven, thin where the creases are
           float skin = smoothstep(-0.9, 0.9, inside), wall = skin * exp(-pow(max(0.0, inside - 0.8) / (thick * 0.60), 2.0));
@@ -61,12 +91,12 @@ class Fronts {
           #define GAS_AT(h) (vec3(0.78, 0.40, 0.26) * smoothstep(0.02, 0.42, h) + vec3(0.22, 0.42, 0.26) * smoothstep(0.24, 0.70, h) + vec3(0.0, 0.16, 0.42) * smoothstep(0.60, 1.0, h) + vec3(0.030, 0.026, 0.036))
           vec3 col = mix(FIRE_AT(heat), GAS_AT(heat), gas); float a = clamp(lit * 1.7, 0.0, 1.0); back *= 1.0 - a;
           // once the front stands, what is behind it is embers: dark red-brown, or thin bright threads of gas; ships are read against it
-          float cool = (1.0 - mix(0.75, 0.88, gas) * smoothstep(0.11, 0.34, age)) * left * skin, body = lump * 0.65 + thread * 0.35;
+          float cool = (1.0 - mix(0.75, 0.80, gas) * smoothstep(mix(0.11, 0.15, gas), mix(0.34, 0.40, gas), age)) * left * skin, body = lump * 0.65 + thread * 0.35;
           float ember = smoothstep(0.26, 0.72, body * (0.62 + 0.38 * smoothstep(0.1, 0.8, q)) + 0.34 * near) * cool;
           float fine = strip(u * 9.0 + 0.2 + 0.05 * slow.x, q * 0.9 - age * 1.7, 0.0).g, broad = strip(u * 4.0 + 0.6, q * 1.2 - age * 1.3, 0.0).g;
-          float wisp = pow(clamp(0.15 + 1.25 * fine * (0.35 + broad), 0.0, 1.0), 2.2) * smoothstep(0.12, 0.62, q + 0.25 * (big.r - 0.5)) * (0.25 + 0.55 * big.r + 0.75 * smoothstep(0.35, 0.65, slow.b)) * clamp(0.34 + 0.38 * swell + 0.70 * near, 0.0, 1.0) * cool;
+          float wisp = pow(clamp(0.15 + 1.25 * fine * (0.35 + broad), 0.0, 1.0), 2.2) * smoothstep(0.12, 0.62, q + 0.25 * (big.r - 0.5)) * (0.25 + 0.55 * big.r + 0.75 * smoothstep(0.35, 0.65, slow.b)) * clamp(0.30 + 0.34 * swell + 1.25 * near, 0.0, 1.35) * cool;
           vec3 fire = mix(FIRE_AT(hot) * back, vec3(0.115, 0.026, 0.020) * cool + vec3(0.46, 0.115, 0.055) * ember, calm);
-          vec3 smoke = mix(GAS_AT(hot + (big.r - 0.5) * 0.6 * early) * back, vec3(0.075, 0.058, 0.060) * cool * smoothstep(0.0, 0.6, q) + vec3(0.60, 0.48, 0.40) * wisp, calm);
+          vec3 smoke = mix(GAS_AT(hot + (big.r - 0.5) * 0.6 * early) * back, vec3(0.075, 0.058, 0.060) * cool * smoothstep(0.0, 0.6, q) + vec3(0.55, 0.47, 0.42) * min(1.0, wisp), calm);
           col = max(col * a, mix(fire, smoke, gas));
           float heart = exp(-pow(d / (R * 0.34 * (0.35 + 0.65 * go)), 2.0)) * (1.0 - smoothstep(0.02, 0.11, age)); // the flash
           col = max(col, vec3(1.0, 0.86, 0.52) * heart * (0.8 + 0.4 * small.r));
@@ -74,21 +104,24 @@ class Fronts {
         }` });
     this.mesh = new Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5.5; g.instanceCount = 0;
   }
-  add(x: number, y: number, r: number, age: number, seed: number, gas: number) {
+  add(x: number, y: number, r: number, age: number, seed: number, kind: number, c: readonly [number, number, number]) {
     if (this.count >= MAX_BLASTS) return;
-    const i = this.count++; this.a.set([x, y, r, age], i * 4); this.b.set([seed * 0.381966 % 1, gas], i * 2);
+    const i = this.count++; this.a.set([x, y, r, age], i * 4); this.b.set([seed * 0.381966 % 1, kind], i * 2); this.c.set(c, i * 3);
   }
   end() { this.mesh.geometry.instanceCount = this.count; for (const x of this.at) { x.clearUpdateRanges(); x.addUpdateRange(0, this.count * x.itemSize); x.needsUpdate = true; } }
 }
 
+const WHITE = [1, 1, 1] as const;
 const rnd = (seed: number, i: number) => { const h = Math.sin(seed * 9.17 + i * 41.3) * 24634.63; return h - Math.floor(h); };
 export class NebulaBig {
   /** Shadows and thrown plates (under the ships), shells (over them), and the blasts' fronts. */
   readonly under: QuadBatch; readonly over: QuadBatch; readonly fronts: Fronts;
-  constructor(tex: Texture, private fx: NebulaFx) { this.under = new QuadBatch(tex, 40.5, 5.2, 4); this.over = new QuadBatch(tex, 79, 9.5, 4); this.fronts = new Fronts(tex); }
-  get meshes() { return [this.under.mesh, this.over.mesh, this.fronts.mesh]; }
-  begin() { this.under.begin(); this.over.begin(); this.fronts.count = 0; }
-  end() { this.under.end(); this.over.end(); this.fronts.end(); }
+  /** Beams and balls of plasma. */
+  readonly energy: Energy;
+  constructor(tex: Texture, private fx: NebulaFx) { this.under = new QuadBatch(tex, 40.5, 5.2, 4); this.over = new QuadBatch(tex, 79, 9.5, 4); this.fronts = new Fronts(tex); this.energy = new Energy(tex); }
+  get meshes() { return [this.under.mesh, this.over.mesh, this.fronts.mesh, this.energy.mesh]; }
+  begin() { this.under.begin(); this.over.begin(); this.fronts.count = 0; this.energy.begin(); }
+  end() { this.under.end(); this.over.end(); this.fronts.end(); this.energy.end(); }
 
   /** A big hull's shadow on the steel `drop` px below it, and the dark halo right round it (as NebulaFx.shipShadow). */
   shadow(hull: BigHull, x: number, y: number, a: number, drop: number, strength = 1) {
@@ -98,7 +131,7 @@ export class NebulaBig {
   /** A heavy shell in flight (hit radius 12, its middle at x, y): dark steel, slowly rolling, on a white-hot base with a
    *  burning tail in its team's colour. The Shockwave shell has a wide band of light round its waist. `out` = seconds since it
    *  left: as wide as the bore, then full size by SHELL_GROWS, under the muzzle's fire. Four quads. */
-  shell(kind: BlastKind, x: number, y: number, a: number, color: string, t: number, out = 1) {
+  shell(kind: "siege" | "shock", x: number, y: number, a: number, color: string, t: number, out = 1) {
     const [r, g, b] = srgb(color), c = Math.cos(a), s = Math.sin(a), n = 0.48 + 0.52 * Math.min(1, Math.max(0, out / SHELL_GROWS)), z = 58 * n, f = Math.floor(t * 9 + x * 0.01) & 3, w = 1 + 0.08 * Math.sin(t * 47 + y), fx = this.fx.under;
     fx.add(x - c * 9 * n, y - s * 9 * n, 62 * n, 62 * n, 0, CELLS.glow, DEEP, 1, r, g, b, 0.62);
     fx.add(x - c * 34 * n, y - s * 34 * n, 66 * w * n, 26 * n, a, CELLS.slug, TINT, 0.7, r, g, b, 1);                 // the tail: white at the base, its team's colour behind
@@ -121,8 +154,8 @@ export class NebulaBig {
     fx.add(x + c * 13, y + s * 13, 44, 30, a, CELLS.muzzle + (seed & 1), TINT, 1, 1, 0.9, 0.75, f * f);
   }
   /** A shell bursts at (x, y): `r` = the true radius from the server, `age` in seconds. Everything bright stays inside it. */
-  burst(kind: BlastKind, x: number, y: number, r: number, age: number, seed: number) {
-    if (age < 0 || age >= BLAST_S) return;
+  burst(kind: BlastKind, x: number, y: number, r: number, age: number, seed: number, color = "#ffffff") {
+    if (age < 0 || age >= BLAST_S) return; if (kind === "plasma" || kind === "charged") return this.splash(kind, x, y, r, age, seed, color);
     const fx = this.fx.under, life = 1 - age / BLAST_GONE, k = age / BLAST_S, shock = kind === "shock";
     // smoke that stays behind, inside 60%
     if (age > 0.10) for (let i = 0; i < 5; i++) {
@@ -131,7 +164,7 @@ export class NebulaBig {
     }
     if (life > 0) {
       if (age < 0.08) fx.add(x, y, r * 0.8, r * 0.8, seed, CELLS.impact, TINT, 1, 1, 0.94, 0.85, 0.6 * (1 - age / 0.08));
-      this.fronts.add(x, y, r, age, seed, shock ? 1 : 0);
+      this.fronts.add(x, y, r, age, seed, SPLASH[kind], WHITE);
     }
     if (!shock) for (let i = 0; i < 8; i++) {                                                            // chunks of plate, turning over as they fly
       const a = i / 8 * 6.28 + rnd(seed, i + 100) * 0.8, e = age / 0.62, out = r * (0.20 + (0.42 + 0.22 * rnd(seed, i + 110)) * (1 - Math.exp(-5.5 * age))), z = 11 + 10 * rnd(seed, i + 120), turn = Math.cos(age * (9 + 12 * rnd(seed, i + 130)) + i);
@@ -144,6 +177,46 @@ export class NebulaBig {
       const out = r * (0.22 + 0.62 * (1 - (1 - e) ** 2.2) * (0.72 + 0.28 * rnd(seed, i + 110))), len = 12 + 26 * (1 - e) * rnd(seed, i + 120);
       fx.add(x + Math.cos(a) * out, y + Math.sin(a) * out, len, 4 + 3 * rnd(seed, i + 130), a, CELLS.spark, i % 3 ? SMOKE : FIRE, 0.3, i % 3 ? 0.85 : 1.1, i % 3 ? 0.74 : 0, i % 3 ? 0.68 : 0, 0.75 * (1 - e) ** 0.7);
     }
+  }
+  /** Plasma lands: the true radius `r` in its team's colour, drops of it thrown outward inside that. */
+  private splash(kind: "plasma" | "charged", x: number, y: number, r: number, age: number, seed: number, color: string) {
+    if (age >= BLAST_GONE) return; const c = srgb(color), fx = this.fx.under, n = kind === "plasma" ? 6 : 10; this.fronts.add(x, y, r, age, seed, SPLASH[kind], c);
+    if (age < 0.07) fx.add(x, y, r * 0.9, r * 0.9, seed, CELLS.impact, TINT, 1, c[0] * 0.4 + 0.6, c[1] * 0.4 + 0.6, c[2] * 0.4 + 0.6, 0.7 * (1 - age / 0.07));
+    for (let i = 0; i < n; i++) {
+      const a = (i + 0.7 * rnd(seed, i)) / n * 6.283, e = age / (0.26 + 0.18 * rnd(seed, i + 20)); if (e >= 1) continue;
+      const len = (kind === "plasma" ? 9 : 14) * (1 - 0.6 * e) + 3, out = Math.min(r - len / 2 - 1, r * (0.25 + (0.45 + 0.25 * rnd(seed, i + 40)) * (1 - (1 - e) ** 2)));
+      fx.add(x + Math.cos(a) * out, y + Math.sin(a) * out, len, 5.5 * (1 - 0.5 * e), a, CELLS.slug, TINT, 0.7, c[0], c[1], c[2], Math.min(1, 1.8 * (1 - e)));
+    }
+  }
+  /** A ball of plasma of hit radius `r`, `out` = seconds since it left: as wide as the bore, then its full size by SHELL_GROWS.
+   *  A charged one (`whole`) was already that big at the nozzle. */
+  plasma(x: number, y: number, a: number, r: number, color: string, t: number, out = 1, whole = false) { this.energy.ball(x, y, a, r * (whole ? 1 : 0.55 + 0.45 * Math.min(1, Math.max(0, out / SHELL_GROWS))), t, srgb(color)); }
+  /** The charge at the nozzle (x, y): `k` 0..1 swells from a plain shot to a full one, drawn in where the lip still holds it. */
+  charging(x: number, y: number, a: number, color: string, k: number, t: number) {
+    if (k <= 0.01) return; const grow = Math.min(1, k * 12), r = (PLASMA_R + (CHARGED_R - PLASMA_R) * k) * (0.35 + 0.65 * grow), q = k > 0.97 ? 0.4 : 0.18, c = srgb(color);
+    const ahead = r * 0.62 + q * Math.sin(t * 53), side = q * Math.sin(t * 47 + 1), n = Math.cos(a), s = Math.sin(a); this.energy.ball(x + n * ahead - s * side, y + s * ahead + n * side, a, r, t, c, 6);
+    this.fx.over.add(x - n * 2, y - s * 2, 26 + 16 * k, 26 + 16 * k, 0, CELLS.glow, DEEP, 1, c[0], c[1], c[2], 0.35 + 0.35 * k);                         // it lights the lip and the snout
+  }
+  /** The plasma gun's muzzle, `k` 0..1: a breath of its own fire and two tongues out of the sides. Five quads. */
+  spit(x: number, y: number, a: number, color: string, k: number, seed: number, size = 1) {
+    if (k < 0 || k >= 1) return; const [r, g, b] = srgb(color), f = 1 - k, c = Math.cos(a), s = Math.sin(a), e = Math.sqrt(k), fx = this.fx.over;
+    fx.add(x + c * 6, y + s * 6, 46 * size, 46 * size, 0, CELLS.glow, DEEP, 1, r, g, b, 0.9 * f * f);
+    for (const [ahead, side, z] of [[7 + 15 * e, 0, 17 + 13 * e], [1 + 6 * e, 7 + 8 * e, 11 + 9 * e], [1 + 6 * e, -7 - 8 * e, 11 + 9 * e]])
+      fx.add(x + (c * ahead - s * side) * size, y + (s * ahead + c * side) * size, z * size, z * size, seed * 1.7 + side, CELLS.blast + 2 + Math.min(8, Math.floor(k * 9)), TINT, 0.7, r * 0.85 + 0.15, g * 0.85 + 0.15, b * 0.85 + 0.15, Math.min(1, f * 1.7));
+    fx.add(x + c * 9 * size, y + s * 9 * size, 30 * size, 20 * size, a, CELLS.muzzle + (seed & 1), TINT, 1, r * 0.4 + 0.6, g * 0.4 + 0.6, b * 0.4 + 0.6, f * f);
+  }
+  /** A beam from the lens to where it ends; `heat` 0..1. Where something stops it there is light, metal sparks, and with heat
+   *  the plate runs like wax. At its own range it only thins out. */
+  beam(focus: boolean, x: number, y: number, x2: number, y2: number, color: string, heat: number, t: number, stopped: boolean, seed: number) {
+    const c = srgb(color), [r, g, b] = c; this.energy.beam(focus ? FOCUS : LASER, x, y, x2, y2, heat, t, c, !stopped); if (!stopped) return;
+    const fx = this.fx.over, back = Math.atan2(y - y2, x - x2), n = Math.floor(t * 30), j = rnd(seed + n % 97, 3), big = focus ? 1 + 0.45 * heat : 0.9;
+    fx.add(x2, y2, 34 * big, 34 * big, 0, CELLS.glow, DEEP, 1, r, g, b, 0.75 + 0.2 * j);
+    if (focus && heat > 0.08) { // the plate glows and runs: a molten patch that creeps, and drops that let go of it
+      fx.add(x2, y2, 14 + 13 * heat, 12 + 11 * heat, seed + Math.floor(t * 9) * 0.6, CELLS.blast + 5 + (Math.floor(t * 9) & 1), FIRE, 0.35, 0.55 + 0.65 * heat, 0, 0, Math.min(1, heat * 2.2));
+      for (let i = 0; i < 3; i++) { const k = (t * 1.5 + i / 3) % 1, m = Math.floor(t * 1.5 + i / 3) * 3 + i, w = back + (rnd(seed, m) - 0.5) * 2.4, d = 3 + 13 * k * k, z = (6.5 + 3 * rnd(seed, m + 9)) * (1 - 0.55 * k); fx.add(x2 + Math.cos(w) * d, y2 + Math.sin(w) * d, z * 1.5, z, w, CELLS.slug, FIRE, 0.5, 1.15 - 0.6 * k, 0, 0, Math.min(1, heat * 2) * Math.min(1, 2.2 * (1 - k))); }
+    }
+    fx.add(x2, y2, (13 + 5 * j) * big, (13 + 5 * j) * big, j * 6.28, CELLS.impact + (n & 1), TINT, 1, r * 0.35 + 0.65, g * 0.35 + 0.65, b * 0.35 + 0.65, 1);
+    for (let i = 0; i < 5; i++) { const k = (t * 4.2 + i / 5) % 1, m = Math.floor(t * 4.2 + i / 5) * 5 + i, w = back + (rnd(seed, m % 991) - 0.5) * 2.5, d = 4 + (15 + 14 * rnd(seed, m % 983 + 7)) * (1 - (1 - k) ** 2); fx.add(x2 + Math.cos(w) * d, y2 + Math.sin(w) * d, 9 * (1 - k) + 3, 3.4, w, CELLS.spark, FIRE, 0.9, 1.3 - 0.6 * k, 0, 0, Math.min(1, 1.7 * (1 - k))); }
   }
   /** What the wave does to a ship it catches: its exhaust and the dust on it stream away from the burst; `k` 0..1, `a` = away from it. */
   blown(x: number, y: number, a: number, size: number, k: number, seed: number) {
