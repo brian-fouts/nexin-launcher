@@ -44,6 +44,13 @@ describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
     expect(frameUrl(f, toggleState(f), LIVE)).toBe('https://arcade.loki-console.com/chonk-sticks?preview=wall&zoom=0&follow=0&embed=1')
     expect(initialFrame('?pick=chonk-wall')?.id).toBe('chonk-wall')
   })
+  it('the Nexin Nebula Scout, station and dock are listed and flagged for review', () => {
+    for (const kind of ['scout', 'station', 'dock']) {
+      const f = FRAMES.find((x) => x.id === `nebula-${kind}`)!
+      expect(f.review).toBeTruthy()
+      expect(frameUrl(f, toggleState(f), LIVE)).toBe(`https://arcade.loki-console.com/nexin-nebula?preview=${kind}&embed=1`)
+    }
+  })
   it('points at the arcade sibling host on the live site, the local arcade dev server otherwise', () => {
     expect(gameOrigin('arcade', LIVE)).toBe('https://arcade.loki-console.com')
     expect(gameOrigin('arcade', { protocol: 'http:', hostname: 'localhost' })).toBe('http://localhost:5300')
