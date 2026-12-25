@@ -1,6 +1,8 @@
 // Of Fire and Fang repairs brief 12, fixes 4 and 5 (ART_DIR: characters/fang-worker[-girl].glb and characters/game/...):
 // the mallet's head stays 8 cm clear of the villager's head and neck in every frame, and from anywhere in the loop he
-// steps back to idle without a foot sliding on the ground. Played by a real mixer on the graph's own route and fades.
+// steps back to idle without a foot sliding on the ground. Brief 13: he steps up to it as cleanly, from standing or a gait,
+// and the mallet comes from behind the hip and goes back there full size, through no cloth. A real mixer plays the graph's
+// own routes and fades.
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -97,7 +99,7 @@ describe.skipIf(!ART)('repair on the real art (ART_DIR)', () => {
       const way = route(graph, 'repair', 'idle')
       expect(way).toEqual(['repair', 'repair~idle', 'idle'])
       const end = clipOf(g, 'repair-end'), loop = clipOf(g, 'repair')
-      expect(end.duration).toBeGreaterThanOrEqual(0.3 - 1e-3); expect(end.duration).toBeLessThanOrEqual(0.4 + 1e-3)
+      expect(end.duration).toBeGreaterThanOrEqual(0.3 - 1e-3); expect(end.duration).toBeLessThanOrEqual(0.5 + 1e-3)
       const fade = (a: number, b: number) => graph.fade[graph.ids[way[a]] * graph.n + graph.ids[way[b]]]
       const feet = ['Left', 'Right'].map((s) => ({ s, ankle: bone(g, `${s}Foot`), ball: bone(g, `${s}ToeBase`) })), v = new THREE.Vector3()
       let slide = 0, step = 0; const lift: Record<string, number> = { Left: Infinity, Right: Infinity }
@@ -129,5 +131,82 @@ describe.skipIf(!ART)('repair on the real art (ART_DIR)', () => {
       expect(lift.Left).toBeGreaterThanOrEqual(0.04)
       expect(step).toBeLessThan(0.06) // nothing pops (3.6 m/s)
     }, 60000)
+
+    it(`${file}: he steps up to the work from idle, a walk and a run: a foot on the ground stays put from idle, nothing pops, it ends on the loop's first pose`, async () => {
+      const g = await load(file), names = g.animations.map((a) => a.name), graph = compile(bodyGraphDef('human', (c) => names.includes(c)))
+      const into = clipOf(g, 'repair-in'), loop = clipOf(g, 'repair'), DT = 1 / 60
+      expect(into.duration).toBeGreaterThanOrEqual(0.3 - 1e-3); expect(into.duration).toBeLessThanOrEqual(0.4 + 1e-3)
+      const foot = ['Left', 'Right'].map((s) => ({ ankle: bone(g, `${s}Foot`), ball: bone(g, `${s}ToeBase`) })), joints = ['Head', 'Hips', 'RightHand', 'LeftHand', 'LeftFoot', 'RightFoot'].map((n) => bone(g, n))
+      const spots = () => { g.scene.updateMatrixWorld(true); return joints.map((b) => b.getWorldPosition(new THREE.Vector3())) }
+      { // the last pose of the way in is the first of the loop
+        const mx = new THREE.AnimationMixer(g.scene), a = mx.clipAction(into); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.play(); a.time = into.duration; mx.update(0)
+        const end = spots(); mx.stopAllAction(); mx.clipAction(loop).play(); mx.update(0)
+        spots().forEach((p, i) => expect(p.distanceTo(end[i])).toBeLessThan(0.003)); mx.stopAllAction()
+      }
+      for (const from of ['idle', 'walk', 'run']) {
+        const way = route(graph, from, 'repair'), src = clipOf(g, from); expect(way).toEqual([from, `${from}~repair`, 'repair'])
+        const fade = (a: number, b: number) => graph.fade[graph.ids[way[a]] * graph.n + graph.ids[way[b]]]
+        let slide = 0, lift = Infinity, step = 0, own = 0, who = ''
+        for (let at = 0; at < src.duration; at += src.duration / 10) {
+          const mx = new THREE.AnimationMixer(g.scene), A = mx.clipAction(src), B = mx.clipAction(into), C = mx.clipAction(loop)
+          const I = mx.clipAction(clipOf(g, 'idle')); I.play(); mx.update(0); g.scene.updateMatrixWorld(true)
+          const rest = foot.map((f) => [f.ankle.getWorldPosition(new THREE.Vector3()).y, f.ball.getWorldPosition(new THREE.Vector3()).y])
+          I.stop(); A.play(); let last: THREE.Vector3[] | null = null
+          for (let t = 0; t < src.duration; t += DT) { A.time = t; mx.update(0); const p = spots(); if (last) p.forEach((q, i) => { own = Math.max(own, q.distanceTo(last![i])) }); last = p }
+          A.time = at; mx.update(0); last = null
+          const down: (THREE.Vector3 | null)[] = [null, null]; let top = 0, k = 0
+          for (let t = 0; t < into.duration + 0.2; t += DT, k++) {
+            if (k === 1) { B.reset().setLoop(THREE.LoopOnce, 1).play(); B.clampWhenFinished = true; A.crossFadeTo(B, fade(0, 1), false) }
+            if (t - DT >= into.duration && !C.isRunning()) { C.reset().play(); B.crossFadeTo(C, fade(1, 2), false) }
+            mx.update(DT); const p = spots()
+            if (last) p.forEach((q, i) => { const d = q.distanceTo(last![i]); if (d > step) { step = d; who = `${joints[i].name.replace(/.*rig:?/, '')} at ${t.toFixed(2)} s` } })
+            last = p; top = Math.max(top, p[4].y - rest[0][0])
+            foot.forEach((f, i) => {
+              if (p[4 + i].y - rest[i][0] > 0.012 || f.ball.getWorldPosition(new THREE.Vector3()).y - rest[i][1] > 0.012) { down[i] = null; return }
+              down[i] ??= p[4 + i].clone(); slide = Math.max(slide, Math.hypot(p[4 + i].x - down[i]!.x, p[4 + i].z - down[i]!.z))
+            })
+          }
+          lift = Math.min(lift, top); mx.stopAllAction()
+        }
+        console.log(`${file} from ${from}: slide ${(slide * 100).toFixed(2)} cm, front foot lifts ${(lift * 100).toFixed(1)} cm, fastest joint ${(step * 100).toFixed(1)} cm a frame, ${who} (${from} alone ${(own * 100).toFixed(1)})`)
+        if (from === 'idle') { expect(slide).toBeLessThan(0.02); expect(lift).toBeGreaterThanOrEqual(0.04) }
+        expect(step).toBeLessThan(Math.max(0.11, own * 1.25)) // the hand's own reach is the fastest thing: 6 m/s
+      }
+    }, 60000)
+
+    it(`${file}: the mallet is there full size or not at all, on every frame in and out, and passes through no leg or cloth`, async () => {
+      const g = await load(file), mal = bone(g, 'prop_mallet'), DT = 1 / 60, v = new THREE.Vector3(), DEEP = 0.01
+      const mx = new THREE.AnimationMixer(g.scene), A = (n: string) => mx.clipAction(clipOf(g, n))
+      A('repair').play(); mx.update(0); g.scene.updateMatrixWorld(true); const size1 = () => v.setFromMatrixColumn(mal.matrixWorld, 0).length(), full = size1(); mx.stopAllAction()
+      const held = heldBy(g, /prop_mallet$/), body = heldBy(g, /^(?!.*(prop_|Right(Arm|ForeArm|Hand|Shoulder))).*$/)
+      let deep = 0, where = ''
+      for (const [way, len] of [[['idle', 'repair-in', 'repair'], 0], [['repair', 'repair-end', 'idle'], 0]] as [string[], number][]) {
+        const [a, b, c] = way.map(A), dur = clipOf(g, way[1]).duration, size: number[] = []
+        a.reset().play(); mx.update(len)
+        let k = 0
+        for (let t = 0; t < dur + 0.3; t += DT, k++) {
+          if (k === 1) { b.reset().setLoop(THREE.LoopOnce, 1).play(); b.clampWhenFinished = true; a.crossFadeTo(b, 0.15, false) }
+          if (t - DT >= dur && !c.isRunning()) { c.reset().play(); b.crossFadeTo(c, 0.15, false) }
+          mx.update(DT); g.scene.updateMatrixWorld(true)
+          const s = size1() / full; size.push(s)
+          if (s < 0.5 || t > dur) continue
+          const box = new THREE.Box3(), pts = held.flatMap((h) => h.verts.map((i) => world(h.mesh, i))); pts.forEach((p) => box.expandByPoint(p)); box.expandByScalar(0.03)
+          const near: [THREE.Vector3, THREE.Vector3, THREE.Vector3][] = []
+          for (const f of body) { const w = new Map(f.verts.map((i) => [i, world(f.mesh, i)])); for (let j = 0; j < f.tris.length; j += 3) { const q = [w.get(f.tris[j])!, w.get(f.tris[j + 1])!, w.get(f.tris[j + 2])!] as [THREE.Vector3, THREE.Vector3, THREE.Vector3]; if (box.intersectsTriangle(new THREE.Triangle(...q))) near.push(q) } }
+          for (const p of pts) { // behind the nearest skin or cloth: how deep
+            let best = 0.12, side = 1
+            for (const q of near) { T.set(...q); const d = T.closestPointToPoint(p, Q).distanceTo(p); if (d < best) { best = d; side = T.getNormal(new THREE.Vector3()).dot(p.clone().sub(Q).divideScalar(Math.max(d, 1e-6))) } }
+            // from inside, the nearest skin is met square on; at an open hem or a cut sleeve the sideways look says nothing
+            if (best < 0.12 && side < -0.98) { if (best > deep) where = `${way[1]} ${t.toFixed(2)} s at ${p.toArray().map((x) => x.toFixed(2)).join(', ')}`; deep = Math.max(deep, best) }
+          }
+        }
+        mx.stopAllAction()
+        const between = size.filter((s) => s > 0.005 && s < 0.995).length
+        expect(between, `${way.join(' > ')}: ${size.map((s) => s.toFixed(2)).join(' ')}`).toBeLessThanOrEqual(1)
+        expect(size.slice(0, 5).concat(size.slice(-5)).map((s) => Math.round(s))).toEqual(way[0] === 'idle' ? [0, 0, 0, 0, 0, 1, 1, 1, 1, 1] : [1, 1, 1, 1, 1, 0, 0, 0, 0, 0])
+      }
+      console.log(`${file}: the mallet at most ${(deep * 100).toFixed(1)} cm into the body or clothes (${where})`)
+      expect(deep).toBeLessThanOrEqual(DEEP)
+    }, 120000)
   }
 })

@@ -280,13 +280,13 @@ export class AnimFsm {
 // a spider no standup. Transition clips still being made (AS5) stay `via` edges: where a body lacks the clip, the caller
 // plays its stand-in (a beast: the library's posture fade; T3-T6: a 0.3 s fade) for VIA_FALLBACK_S seconds.
 
-/** The AS5 transition clips (T1-T6), the ways into and out of the tear and out of a repair: via names a body may not have. */
-export const PENDING_VIA: readonly string[] = ['drop', 'getup', 'graze-up', 'feed-kneel', 'feed-rise', 'tear-in', 'tear-end', 'repair-end']
+/** The AS5 transition clips (T1-T6), the ways into and out of the tear and a repair: via names a body may not have. */
+export const PENDING_VIA: readonly string[] = ['drop', 'getup', 'graze-up', 'feed-kneel', 'feed-rise', 'tear-in', 'tear-end', 'repair-in', 'repair-end']
 /** A missing via clip's stand-in time (s): T1 drop and T2 getup hold the library's posture fade (the gait waits for
  *  it); T3-T6 are a plain fade into the next state. */
-export const VIA_FALLBACK_S: Readonly<Record<string, number>> = { drop: 0.9, getup: 1.4, 'graze-up': 0, 'feed-kneel': 0, 'feed-rise': 0, 'tear-in': 0, 'tear-end': 0, 'repair-end': 0 }
+export const VIA_FALLBACK_S: Readonly<Record<string, number>> = { drop: 0.9, getup: 1.4, 'graze-up': 0, 'feed-kneel': 0, 'feed-rise': 0, 'tear-in': 0, 'tear-end': 0, 'repair-in': 0, 'repair-end': 0 }
 
-/** Villager work loops (from and back to idle; repair steps back through repair-end, or walks straight off; fill / butcher leave at their rise, brief exit windows). */
+/** Villager work loops (from and back to idle; repair is stepped into through repair-in, also from a gait, and steps back through repair-end, or walks straight off; fill / butcher leave at their rise, brief exit windows). */
 export const WORK_CLIPS: readonly string[] = ['chop', 'mine', 'pick', 'build', 'fill', 'butcher', 'repair']
 export const CARRY_CLIPS: readonly string[] = ['carry_wood', 'carry_stone', 'carry_water', 'carry_berries', 'carry_meat']
 const WORK_EXIT: Record<string, [number, number]> = { fill: [3.6, 3.9], butcher: [1.6, 1.83] }
@@ -304,8 +304,9 @@ function humanBase(): AnimGraphDef {
     { name: 'attack', mode: 'once' as const }, { name: 'shoot', mode: 'once' as const }, { name: 'guard' }, { name: 'hit', ret: true }, { name: 'die', mode: 'once' as const }]
   const edges: AnimEdgeDef[] = [...two('idle', 'walk'), ...two('walk', 'run'), ...two('idle', 'run'),
     ...WORK_CLIPS.filter((w) => w !== 'repair').flatMap((w) => two('idle', w, w === 'butcher' ? 0.35 : undefined)),
-    // t under the clip's 0.4 s: the way to idle must stay shorter than repair -> walk -> idle
-    { from: 'idle', to: 'repair' }, { from: 'repair', to: 'idle', via: 'repair-end', t: 0.1, fade: 0.15 }, { from: 'repair', to: 'walk', fade: 0.2 }, { from: 'repair', to: 'run', fade: 0.2 },
+    ...['idle', 'walk', 'run'].map((from) => ({ from, to: 'repair', via: 'repair-in', t: 0.3, fade: 0.15 })),
+    // t under the clip's 0.47 s: the way to idle must stay shorter than repair -> walk -> idle
+    { from: 'repair', to: 'idle', via: 'repair-end', t: 0.1, fade: 0.15 }, { from: 'repair', to: 'walk', fade: 0.2 }, { from: 'repair', to: 'run', fade: 0.2 },
     ...CARRY_CLIPS.flatMap((c) => [...two('idle', c), ...two('walk', c)]),
     { from: 'idle', to: 'attack', fade: 0.3 }, { from: 'attack', to: 'idle' }, { from: 'idle', to: 'shoot', fade: 0.3 }, { from: 'shoot', to: 'idle' },
     ...two('idle', 'guard'), { from: 'guard', to: 'attack', fade: 0.15 },

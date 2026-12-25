@@ -142,9 +142,8 @@ gong, gasp, zap1, voice, breath, ring, ping or click; nothing thin.
 - **Draw calls: +0.** Only the kit's existing materials (one batch per material). Frame target stays <= 85 calls and <= 300k triangles, checked
   with 40 damaged buildings, 10 of them sabotaged. No allocation per frame while something falls.
 - **Textures: +0.** The buildings use what is loaded; the icon atlas stays one image, at most 1024 x 1024.
-- **Files:** game bodies stay under today's caps: man 614,400 B, girl 680,000 B (she had about 20 KB left at step 15: key only joints
+- **Files:** game bodies stay under today's caps: man 680,000 B (13.4; 624,948 used), girl 680,000 B (669,896 used; she had about 20 KB left at step 15: key only joints
   that move, <= 30 keys/s), vampire 913,248 B. If one doesn't fit, send the number to the cto; don't raise the cap.
-  Approved since: the man's cap goes once to 680,000 B (section 13.4).
 - **Download:** buildings 0 KB (code), new sounds together <= 100 KB and the `ff_*` set <= 700 KB, atlas +60 KB at most. First visit stays <= 15 MB.
 - Every other clip stays bit-identical. One exception, for the girl's file only: section 13.4.
 
@@ -169,11 +168,15 @@ gong, gasp, zap1, voice, breath, ring, ping or click; nothing thin.
 **What the artist made (2026-12-25), for step 13:**
 - Clips: `repair` (man and girl) loops in 2.1 s, mallet meets the work at 0.50 and 1.233 s; the contact point (fix round 1) is 0.65 m ahead,
   1.18 m up and 0.13 m to his right for the man, 0.66 m, 1.12 m and 0.12 m for the girl. The mallet stays 8.8 cm (man) and 8.9 cm (girl) clear
-  of head and neck. `repair-end` 0.4 s, both: the way to idle, the front foot steps back; to walk, run, hit or die they leave at once.
+  of head and neck. The ways in and out, both (section 13): `repair-in` 0.4 s from idle, walk and run, the mallet there from 0.2 s;
+  `repair-end` 0.47 s to idle, the mallet gone at 0.333 s; to walk, run, hit or die they leave at once.
   `tear-in` 0.3 s -> `tear` loop 1.1 s -> `tear-end` 0.6 s (vampire), hands 0.70 to 0.76 m ahead,
   1.24 m up, 0.44 m apart. The routes are in `animGraph.ts`.
 - Buildings: `buildLook(kind, stage, hpPct, sabotaged)` in `fangBuildings.ts`; the falls take `SABOTAGE_SECONDS`. The bar's halves land at 0.30 and
   0.48 s, the bowl at 0.45 s: start the sound with the fall.
+- A wrecked brazier torn down keeps its two big stones; its bowl falls to the other side (`sabotagePose(..., wreck)`, from `FangModel.wreck`)
+  and stays 14 cm or more clear of them. A torn-down brazier is only a 0.86 m stand, so it is mended with the `build` clip (`mendClip`,
+  `LOW_REACH`, `LOW_BLOWS` in `fangRepair.ts`: blows at 0.467 and 1.367 s, 0.70 m up for the man, 0.46 m for the girl).
 - Sounds (made, not loaded by `fangSound.ts` yet): `ff_repair` (wood), `ff_repair_stone`, `ff_bar_break`, `ff_brazier_fall`. `ff_feed` is live.
 - Icons in the Build atlas: `ord-repair`, `act-bar`, `act-brazier` (`REPAIR_FRAME`; SVG fallbacks `FANG_ICON.repair`, `.breakbar`, `.spill`).
 
@@ -291,3 +294,8 @@ Fix round 1 is live. Four small things are left, no new looks. The `repair` loop
 Send: `repair-in` and `repair-end` of both from the side, the front and the game camera at 8 headings, from idle and from walk; the brazier sheets and fall
 strip if item 2 was done; the measured numbers. In the Menagerie the review notes stay short: "Steps up to the work.", "Puts the mallet away."
 Verdict at best `RESULT: PASS (pending owner motion check)`.
+
+**Measured (2026-12-25), full and game bodies, by `fangRepair.test.ts` with ART_DIR:** from idle a foot on the ground moves 1.35 cm at most
+(man; girl 0.75) until the loop starts, the front foot lifts 7.3 cm; the mallet is full size or not there on every frame, at most 0.8 cm into the
+clothes (man; girl 0). The girl's file: 288 tracks dropped, only those constant and exactly at rest (33 KB, enough); 1,656 poses, a
+quarter, half and three quarters through every cross-fade included, differ by less than 0.000001.

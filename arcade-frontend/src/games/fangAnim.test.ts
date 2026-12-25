@@ -97,17 +97,20 @@ describe("vampire: sleep turns are graph edges (was sleepTurn)", () => {
 });
 
 describe("repairs and sabotage clips (step 12 art, sent by the server from step 13)", () => {
-  const len = { "tear-in": 0.3, tear: 1.1, "tear-end": 0.6, repair: 2.1, "repair-end": 0.4 }, has = (c: string) => c in DUR || c in len;
+  const len = { "tear-in": 0.3, tear: 1.1, "tear-end": 0.6, "repair-in": 0.4, repair: 2.1, "repair-end": 0.4667 }, has = (c: string) => c in DUR || c in len;
   it("tear: steps in from the run, loops, and lets go through tear-end; broken off it runs at once", () => {
     const o = { len, has, dt: 0.05 };
     expect(names(sim(KIND.vampire, [...rep("run", 4), ...rep("tear", 40), ...rep("idle", 20)], o))).toEqual(["run", "run~tear", "tear", "tear~idle", "idle"]);
     expect(names(sim(KIND.vampire, [...rep("tear", 30), ...rep("run", 5)], o)).slice(-2)).toEqual(["tear", "run"]);
     expect(names(sim(KIND.vampire, [...rep("tear", 30), ...rep("die", 5)], o)).slice(-2)).toEqual(["tear", "die"]);
   });
-  it("repair: a villager's work loop, from the walk; back to idle by a step (repair-end), straight into a walk, a hit or a death", () => {
+  it("repair: a villager's work loop, stepped into from the walk (repair-in); back to idle by a step (repair-end), straight into a walk, a hit or a death", () => {
     const o = { len, has, dt: 0.05 };
     const fr = names(sim(KIND.villager, [...rep("walk", 4), ...rep("repair", 40), ...rep("idle", 20)], o));
-    expect(fr[0]).toBe("walk"); expect(fr.slice(-3)).toEqual(["repair", "repair~idle", "idle"]);
+    expect(fr).toEqual(["walk", "walk~repair", "repair", "repair~idle", "idle"]);
+    expect(names(sim(KIND.villager, [...rep("idle", 4), ...rep("repair", 40)], o))).toEqual(["idle", "idle~repair", "repair"]);
+    expect(names(sim(KIND.villager, [...rep("idle", 4), ...rep("repair", 4), ...rep("die", 5)], o))).toEqual(["idle", "idle~repair", "die"]);
+    expect(names(sim(KIND.villager, [...rep("idle", 4), ...rep("repair", 10)], { ...o, has: (c) => has(c) && c !== "repair-in" }))).toEqual(["idle", "repair"]);
     for (const to of ["walk", "run", "die"]) expect(names(sim(KIND.villager, [...rep("repair", 30), ...rep(to, 5)], o)).slice(-2)).toEqual(["repair", to]);
   });
 });
