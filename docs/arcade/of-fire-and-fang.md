@@ -5518,8 +5518,138 @@ consequences to fix by morning ("consequence of choice"), handled by a standing 
   the hint slot says what's short). A sabotage repair (gate bar, brazier) is a small fixed share. A destroyed
   building is rebuilt at full price (as built).
 
+### Numbers (RP) (game-designer, 2026-12-25; math only)
+
+For the cto (step 9) and game-dev (steps 10, 11). Metres, and seconds x f. Nobody's income, prices, building HP, claws
+or beasts change. "Night" = nightfall to dawn. Where the Rules above say *default* and this says a number, this wins.
+
+**0. Is claw damage worth repairing? No, and it stays that way.** One lunge (3 blows at L3) takes 14 HP: 4.8% of a wall,
+3.6% of a gate; one blow on a tower or storehouse is about 1%. Mending that wall is a quarter of a wood. The work comes from
+**beasts** (a bear needs 30 s for a wall, so a driven-off one leaves it half wrecked), **sabotage**, and a player's vampire
+that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires replace the beasts, so it isn't raised.
+
+**1. Repair**
+
+| Rule | Number | Why | Unit test |
+|---|---|---|---|
+| On the list | HP <= **90%**, or sabotaged; finished buildings only; repaired to 100% | one claw lunge makes no chore | wall at 91% not listed, 90% listed |
+| Ordered by hand | any building under 100% | the player decides | order on a 95% wall is accepted |
+| Work, HP damage | **2 x `BUILD_S` x damage share** worker-seconds | half the price, twice the time: rebuilding stays a choice | wall 0 -> 100% by day: 8 s; gate 12, tower 30, storehouse 24 |
+| Work, sabotage | **1 x `BUILD_S`**: bar 6 s, brazier 3 s | a short, urgent job | both times, day |
+| Night | rate **x 0.5** (bar 12 s, brazier 6 s) | owner: slower | night time = 2 x day time |
+| Skill | rate **x (1 + Carpenter)**, Carpenter 0 to 1; **the hook returns 0 until VS**, so factor 1 | a master is twice as fast; no other rule changes when skills land | hook at 0 and 1: times 8 s and 4 s |
+| Hungry | x 0.75, as for building | same rule everywhere | as the build test |
+| Struck | **no repair within 10 s of a blow** on that building | one night repairer mends a wall at 18.8 HP/s, a bear breaks 10: without this, one villager stops any siege | blow at t: HP flat until t + 10; every beast's time to break a wall is unchanged with a repairer beside it |
+| Gate bar | also not while the humans see a vampire within 8 m of it | see item 4, no bot is shut in | set-up state, vampire at 7.9 and 8.1 m |
+| Workers | **one per building** | small jobs, spread out; claims stay simple | two repairers, two walls: one each |
+
+**2. Cost**
+- **HP damage: 0.5 x what was paid (its cost, plus the upgrade's stone) x damage share. Bar: 5 wood. Brazier: 2 wood + 1 stone.**
+- Paid in whole units **as each falls due**; the fraction stays on the building for its next repair. This replaces "rounded up":
+  half a gate is 12.5 wood, and 13 would break the owner's "at most half".
+- **Cap:** a bar or brazier and the HP damage on the same building together never cost over the numbers below; past the cap the work is free.
+- Most one repair can cost, from ~0% and sabotaged (wood / stone): wall 5, gate 12, tower 15 / 5, torch 1, brazier 4 / 2, bell 7 / 2,
+  storehouse 10, stone wall 5 / 7, stone gate 12 / 15. *Test:* every kind and tier, in one go and in ten interruptions: total <= half.
+- **Never starves the village.** By day a repair leaves tonight's lamp wood in stock (the sum of `BURN` over finished lights).
+  At night that wood is already paid, so it may use everything. Short: work pauses, the job stays, and the hint slot says once
+  "Repairs wait: not enough wood" (or stone), or "Repairs wait: the wood is for tonight's lights". *Test:* 5 torches, 10 wood: no wood spent by day.
+- **The bill** (estimate, a bad night): 1v1, one wall and one bar = 10 wood; 6v6, six walls, a bar and a brazier = 37 wood + 1 stone.
+  One worker gathers ~142 wood a day, so it is 7% of one worker's day at 1v1 and 26% at 6v6, where ~36 work.
+
+**3. The standing job: one order, then forget it**
+- **Order:** broken bar, then fallen brazier, then the lowest HP share; ties to the lower building id. *Test:* a mixed list comes out in that order.
+- **Nothing on the list:** by day the villager goes back to the job it had before "Repair" (none: it stands by the storehouse), and
+  returns when something is listed, after bringing its load home. So an order costs the economy only the mending. *Test:* wood cutter
+  ordered to repair, empty list: it cuts; a wall drops to 50%: it repairs, then cuts again.
+- **Well lit = light >= 0.55 (`LIT_SPOT`) where the repairer stands**: 8.7 m from a torch, 15.6 m from a brazier. For walls and gates
+  that is the **village side**, never outside. From the starter lights every ring piece passes at 1v1, 3v3 and 6v6 (computed), so
+  a village that keeps its lights can mend its whole ring at night. *Test:* 0.54 refused, 0.56 accepted; "Too dark to repair. It waits for dawn."
+- **Dusk:** a repairer with a listed, well-lit building stays at work; every other one goes home with the rest, and repairs again at dawn.
+  It leaves for its lit spot when the last such building is done or its light goes out.
+- **Only known damage is listed:** a bar or brazier goes on the list when a human has seen it broken (RP-C3).
+- **Bots repair:** ceil(workers / 12) of them (1v1 1, 3v3 2, 6v6 3), the nearest, from dawn until the list is empty, before building anything
+  new. At night Normal and Hard send one, for a bar or a brazier only; Easy waits for dawn. They read the village's own list, nothing else.
+
+**4. Sabotage: the same act for players and bots**
+
+| | Break the bar | Tear down the brazier |
+|---|---|---|
+| Who, when | a vampire, any level, at night, standing still, its own claws | same |
+| Reach | 2 m from the footprint (`MELEE_R`), from either side | 2 m |
+| Channel | **3 s** | **3 s** |
+| Stopped by | any hit that does damage, moving, a grip, daybreak. Starts over; no cost, no wait | same |
+| Result | leaves hang open: anyone walks through, blows pass; HP unchanged | no light, no lamp wood due; HP unchanged |
+| Until | repaired | repaired: burns at once if tonight's wood was paid, else from next dusk |
+
+- **Why 3 s:** a bow's first arrow lands 1.5 to 2.6 s after the light and hits a still vampire 95% of the time. So **one bow within 25 m
+  that sees it nearly always saves the gate**; nobody watching loses it. The way round is teamwork: archers shoot the nearest
+  vampire or beast, so a partner draws the arrows. Clawing the same gate down takes 84 s, but costs 25 wood instead of 5.
+- *Test:* 2.9 s nothing, 3.0 s broken; a hit at 2.9 s: unbroken, and the next try needs the full 3 s; a missed arrow doesn't stop it; by day refused.
+- **Nobody is shut in by a repair:** the bar waits for 10 s without a vampire seen within 8 m, then takes 12 s = 22 s; the longest bot
+  visit is 14 s lit. *Test:* the sum stays above every `VISIT` light.
+
+**5. When a brazier falls** (settled first, as step 8 asks)
+- **What stays lit:** every torch, the hearth's included. The brazier's own spot keeps 0.40 / 0.90 / 0.81 light at 1v1 / 3v3 / 6v6 (computed).
+- **The bot village's huddle moves to the hearth.** Left where it is, its nearest spot is 0 / 1 / 6 m from the dark; round the
+  hearth 10.8 / 11.8 / 14.3 m, against 12.3 / 10.3 / 10.3 m round the brazier, and all of it at 0.61 light or more. It is 13.5 m, 4.5 s. Bot soldiers move too.
+  When the brazier burns again the huddle stays at the hearth until dawn. Player villages: `_respot`, as built.
+- **Villagers it may cost: none by itself.** For **10 s** after a brazier falls no bot of the coven starts an entry (walk 4.5 s, the rest is
+  time to notice). After that the night's aim holds as before, so the total never rises. A player's vampire has no such wait.
+- *Test:* after the fall, no entry before 10 s; every huddle spot >= 0.55 light by then; kills + claims <= aim.
+- So a brazier is a blow to order, not a way to more kills: at 3v3 and 6v6 the hearth huddle stands deeper than the brazier's.
+
+**6. The ramp with sabotage**
+
+| Night | Easy | Normal | Hard |
+|---|---|---|---|
+| 1 | 0 | 0 | 0 |
+| 2 | 0 | 1, bar only | 1, bar only |
+| 3 | 1, bar only | 1 | 2 |
+| 4 | 1, bar only | 1; 2 if V >= 3 | 2 |
+| 5 and later | 1 | 1; 2 if V >= 3 | 2 |
+
+- The number is **successes per coven per night, by its bots**; tries: at most one more than that. At most **one brazier** a night on
+  every row. A player's own sabotage isn't limited or counted. *Test:* the table; the counter with two bots in one tick.
+- **A bot sabotages only when all hold:** it has had its first contact tonight; no take and no deep kill passes; blood >= 0.6; it remembers
+  no bow within 25 m (30 on a tower) of the spot; the threat rule (VB1 item 3.1, no opener's share); 2 D / 4.5 + 4 s <= the row's light;
+  the target and its state as its side last saw them; the last-entry time. A hit: out, 30 s calm, and that building is left alone tonight.
+  Done: the next entry may follow at once. *Test:* one set-up per condition, each alone blocks it.
+- **Contact and skips can't get worse:** it comes after the first contact and is never a reason to wait.
+- **Bot deaths:** if a bow it didn't know about shoots, the longest try (12 s on night 3) is broken off by the first hit; from 0.6 blood
+  at L3 (63 HP) the way out from 15 m costs at most 3 arrows, 24 HP, and leaves 0.37.
+- **A broken gate is a way in:** once its side has seen it broken, a bot's entry may run through it. D is then the **walked** distance from the
+  dark, in and out, under the same light, blood and threat rules. Siege beasts don't pick a broken gate.
+- **Ramp re-check:** aims and light seconds are VB1's, unchanged, and still never fall. Sabotage takes no entry from a take, so VB1 item 7's
+  nights hold as the ceiling. The night grid stays 7.0 of 15: row "walls + light" is already even, and if sabotage tips it to V
+  the sum is 6.5, inside 6.0-8.25. Beast times (N8, N12, S1) can't move, by the 10 s rule.
+- **What to expect (estimate):** bots will do it seldom in bot villages. There the gate stands 3.6 to 5.4 m from the huddle, bows and all. It
+  is for players' villages with an unwatched gate, and for vampire players.
+- **For the later-nights follow-up:** the broken bar is what helps there. A closed ring costs no lives today; through an open gate a take is
+  possible again. The brazier doesn't help. Bot villages keeping their ring mended pulls slightly the other way. Not solved here.
+
+**7. When a player first meets it: one line each, hint slot only, once a match**
+
+| Moment | Line |
+|---|---|
+| Humans: the first building of theirs on the list (usually dawn of day 2) | "Something is damaged. Pick a villager, then Repair: at most half the price of new." |
+| Humans: the first broken bar seen (Normal, Hard night 2; Easy night 3) | "The gate's bar is broken: anyone can walk in. Repair it, and keep a bow near it." |
+| Vampires: first within 10 m of a known gate, from night 2 | "Break the gate's bar: 3 s at the gate. One arrow stops you." |
+
+- One new thing at a time: repairs on day 2, the bar next, the brazier a night or more later. No line for the brazier: it reads by itself.
+- **Dawn lines** (`nightsum`, only what the humans have seen): "the north gate's bar was broken", "a brazier was torn down", "2 walls were damaged".
+
+**Done means (RP)** - all by formula or a set-up state, no sims
+1. Item 1's times and the struck rule: each beast breaks a wall in the same time with and without a repairer.
+2. No repair of any kind or stone tier costs over half, however often interrupted; stock never goes below 0, nor by day below the lamp wood.
+3. 0.54 light refused, 0.56 accepted; a wall's repairer stands on the village side; a repairer with nothing to do is back at its old job.
+4. One hit resets the 3 s; vampires path through a broken gate and not through a repaired one, in both path layers.
+5. A fallen brazier: huddle at the hearth, every spot >= 0.55 light, no bot entry for 10 s, kills + claims <= aim.
+6. Limits as item 6's table; none on night 1; each bot condition blocks alone; `VISIT` aims and lights equal VB1's.
+7. N8 margins and N10 cells unchanged; night grid between 6.0 and 8.25.
+8. Each hint line shows once, in the hint slot, never over the play view.
+
 ### Steps (RP)
-RP1. **Brief** (game-designer; math only): sabotage times and ranges, repair rates (day, night x factor, Carpenter
+RP1. **Brief** (done 2026-12-25, "Numbers (RP)" above; game-designer; math only): sabotage times and ranges, repair rates (day, night x factor, Carpenter
      curve), "well lit" threshold, cost share, worst-first order, vampire bot "enter the light" rule; recheck the
      night pacing (N8/N12, steps 10-11, siege S1) with repairs at night; "never starve the economy".
 RP2. **cto requirements:** repair target pick (cached per damage event, not per tick), sabotage state in views.
@@ -5629,7 +5759,8 @@ player's vampire keeps every rule it has. All seconds x f, all blood as a share 
 - **Aim = per coven**: people killed by the coven's bots that night, one shared server counter. A player's kills don't count
   toward it. A bot claims a kill before it enters: kills + open claims never exceed the aim.
 - **At the aim:** no more takes or deep kills. What else stops, and for whom: item 1b.
-- **Light** = the longest one entry may last, counted while `u.lit`. *Sabotage* = **from RP**: a name nothing executes.
+- **Light** = the longest one entry may last, counted while `u.lit`. *Sabotage* = from RP step 11; how
+  many and which: "Numbers (RP)" item 6. Until then a name nothing executes.
 - **Harder without sabotage:** on every row the light rises, or the aim does (Hard 3 -> 4), and neither ever falls. At 1v1 Easy
   nights 1 and 2 both aim for 1; night 2 is harder by light, and the night 1 "nothing more" limit is gone.
 - **What the light buys:** a full take from D metres deep needs D / 4.5 + 2 + D seconds. 10 s reaches 6.5 m, 11 s 7.4 m,
@@ -6131,7 +6262,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
    and are noticed there, never blocked. Live: one Easy night 1.
 
 #### RP: damage, sabotage and repairs
-8. **RP1 brief** - game-designer; no deploy. Do RP1 for gate bar and brazier (no Snuff). Check whether claws at x0.25
+8. **RP1 brief** (done 2026-12-25: "Numbers (RP)") - game-designer; no deploy. Do RP1 for gate bar and brazier (no Snuff). Check whether claws at x0.25
    leave damage worth repairing. Say which ramp nights use sabotage.
    Settle first: what stays lit when a brazier falls (it lights the Normal and Hard huddle), the most villagers that may
    cost in one night, and a sabotage limit per coven per night for bots. Then re-check the ramp with sabotage on.
@@ -6148,7 +6279,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
     short; refused in the dark; night slower than day; resumes at dawn; a Carpenter factor hook of 1.
 11. **RP3b sabotage** - game-dev; arcade-backend; no deploy. Break the gate bar (gate stays open to all until repaired)
     and tear down a brazier: channels a hit interrupts. Add both to the VB ramp hook,
-    with step 8's limit per coven per night and its ramp changes. Dawn lines through `nightsum`.
+    with the limits, conditions and brazier wait of "Numbers (RP)" items 4 to 6 (aims and lights don't change). Dawn lines through `nightsum`.
     Tests: interrupt; vampires path through a broken gate and not a repaired one; the light goes out and
     `lit_spots` moves the huddle; humans see sabotage only once seen; bots sabotage only what they
     remember and never past the nightly limit.
