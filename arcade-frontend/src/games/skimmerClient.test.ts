@@ -116,6 +116,40 @@ describe("Skimmer Skirmish client", () => {
     expect(sent[sent.length - 1]).toMatchObject({ mx: 1, my: 0, seq: 4 });
   });
 
+  it("feedback bb7292bd: mashing keys and clicks stays under the server's 30/s, 60 burst limit; the last turn always goes", () => {
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => Date.now()); // the faked clock
+    const at: number[] = [];
+    const key = (t: string, k: string) => dom.dispatch(dom.document.body, t, { key: k, code: `Key${k.toUpperCase()}` });
+    for (let i = 0; i < 600; i++) { // 12 s, a change every 20 ms (50 a second)
+      if (i % 2) key(i % 4 === 1 ? "keydown" : "keyup", "w");
+      else dom.dispatch(dom.canvas, i % 4 ? "pointerup" : "pointerdown", { button: 0, buttons: i % 4 ? 0 : 1 });
+      const before = sent.length;
+      vi.advanceTimersByTime(20);
+      for (let j = before; j < sent.length; j++) at.push(i * 20);
+    }
+    expect(at.length).toBeGreaterThan(200);
+    let tokens = 60, was = 0; // the server's limiter (ratelimit.py), with the page's ping on top
+    for (const t of at) { tokens = Math.min(60, tokens + ((t - was) / 1000) * 29); was = t; expect(tokens).toBeGreaterThanOrEqual(1); tokens--; }
+    key("keyup", "w"); key("keydown", "a");
+    vi.advanceTimersByTime(60);
+    expect(sent[sent.length - 1]).toMatchObject({ mx: -1, my: 0 });
+    clock.mockRestore();
+  });
+
+  it("feedback bb7292bd: E fires the special (Opera's gestures take the right button); a short tap still fires", () => {
+    dom.dispatch(dom.document.body, "keydown", { key: "e", code: "KeyE" });
+    expect(sent[sent.length - 1]).toMatchObject({ fire2: 1, fire: 0, mx: 0, my: 0 });
+    dom.dispatch(dom.document.body, "keyup", { key: "e", code: "KeyE" });
+    expect(sent[sent.length - 1]).toMatchObject({ fire2: 0 });
+  });
+
+  it("feedback bb7292bd: a turn counts with Ctrl or Option down; losing the window lets go at once", () => {
+    dom.dispatch(dom.document.body, "keydown", { key: "∂", code: "KeyD", altKey: true });
+    expect(sent[sent.length - 1]).toMatchObject({ mx: 1 });
+    dom.dispatch(dom.window as any, "blur");
+    expect(sent[sent.length - 1]).toMatchObject({ mx: 0, my: 0, fire: 0, fire2: 0 });
+  });
+
   it("FB3: the first snapshot after the pen replays no tick from before your death (D held at death, released in the pen)", () => {
     const perf = () => (globalThis as any).window.__skimPerf;
     const at = (m: any, x: number, y: number, pn = 0) => { const v: any = view({ ...m, x, y }); v.s = [{ ...v.s[0], x, y, pn }, v.s[1]]; return v; };

@@ -468,3 +468,8 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   two-team matches one-sided at 10 minutes. Pi 5 step at most 1.15 ms with all six ships. Off switch: `hulls` False in a new commit.
   Open: one team runs away with minutes 1 to 6 in 24% of two-team matches (target 20%), look at the first 40 matches between people;
   nobody has listened to the 19 new sounds; S as the first key in the dock launches forward first (asked the owner).
+- 2026-12-25: **Skimmer Skirmish steering fix** (feedback bb7292bd; docs/tech/skimmer-skirmish.md C6): during a network hiccup the client
+  replayed only one usual round trip of your inputs, so a turn stalled after ~22 px; it now replays all of them (up to 1 s). Input packets
+  stay under the server's rate limit, lost key and mouse releases no longer stick, and E fires the special too (Opera's gestures use the
+  right button; a page can't turn them off). Lag measured the same day: the arcade loop is on time (99% within 2.3 ms), the home network
+  answers in ~4 ms, but the public path Amsterdam -> us-east-1 -> home is ~200 ms. Moving the proxy to Europe is the real fix: owner to decide.

@@ -498,8 +498,8 @@ export function tileHash(x: number, y: number, k = 0): number {
 // Own-skiff prediction (tech N4, T7, C4, C6): the client moves your skiff at once with the server's own formulas and
 // fixed tick, then on each snapshot restarts from the server's state and replays the inputs it hasn't applied yet.
 export const DT = 1 / PHYS.tick;
-/** C6: at most 10 replayed ticks; a gap under 64 px is smoothed out (gone in ~100 ms), 64 px or more snaps. */
-export const PREDICT = { maxReplay: 10, smoothMs: 100, snapPx: 64, history: 64, rttSamples: 16 } as const;
+/** C6: at most 30 replayed ticks (1 s: a network hiccup on top of the round trip; feedback bb7292bd); a gap under 64 px is smoothed out (gone in ~100 ms), 64 px or more snaps. */
+export const PREDICT = { maxReplay: 30, frameTicks: 10, smoothMs: 100, snapPx: 64, history: 64, rttSamples: 16 } as const;
 /** A release's held offset settles onto the server at this speed (px/s, a quarter of full speed): once the server has
  *  stopped too, and on the next start, so the drawn ship never lurches (v2 step 7, the verifier's release gap). */
 export const SETTLE_PXS = 60;
@@ -781,7 +781,7 @@ const TURN = 10; // rad/s, the server's hull turn rate toward the input
  *    offset that holds while you stand still (fading once you move again, unseen while moving).
  *  - `advance()` runs fixed 1/30 s ticks from frame time with the last sent input, keeping the last 64 in a ring.
  *  - `reconcile()` restarts from the server's state and replays the ticks it hasn't applied: the last round trip's
- *    worth (the server state is RTT behind what you pressed), at most 10 (C6). The drawn position stays continuous:
+ *    worth (the server state is RTT behind what you pressed) and any newer input (C6). The drawn position stays continuous:
  *    the gap becomes an offset that fades in ~100 ms, unless it is 64 px or more (then it snaps: a teleporter jump). */
 export class OwnPredictor implements Body {
   active = false;
@@ -856,7 +856,7 @@ export class OwnPredictor implements Body {
       this.ox *= k; this.oy *= k;
     }
     this.acc += dtSec;
-    for (let n = 0; this.acc >= DT && n < PREDICT.maxReplay; n++) {
+    for (let n = 0; this.acc >= DT && n < PREDICT.frameTicks; n++) {
       const i = this.ticks % PREDICT.history;
       this.hmx[i] = this.inMx; this.hmy[i] = this.inMy; this.hseq[i] = this.inSeq;
       this.ticks++;
@@ -870,16 +870,22 @@ export class OwnPredictor implements Body {
     if (this.acc >= DT) this.acc = 0;
   }
 
-  /** Ticks to replay (FB3): one round trip's worth, but only ticks the server may not have applied yet (run with the
-   *  echoed input or a newer one: the echoed seq's own ticks started half a round trip before the server's) and none
-   *  from before the last stop(), at most 10 (C6). */
+  /** Ticks to replay (FB3): every tick run with an input newer than the echoed one (the server has not applied those,
+   *  however late they are: capping them at the usual round trip undid your turn during a hiccup, feedback bb7292bd),
+   *  plus the echoed input's own ticks up to one round trip's worth (they started half a round trip before the
+   *  server's). None from before the last stop(), at most `maxReplay` (C6). */
   private replayCount(ack: number): number {
-    let unacked = 0;
+    let unacked = 0, newer = 0;
     const lo = Math.max(this.from, this.ticks - PREDICT.history);
-    for (let i = this.ticks - 1; i >= lo; i--) { if (this.hseq[i % PREDICT.history] < ack) break; unacked++; }
+    for (let i = this.ticks - 1; i >= lo; i--) {
+      const q = this.hseq[i % PREDICT.history];
+      if (q < ack) break;
+      unacked++;
+      if (q > ack) newer = unacked;
+    }
     const rtt = this.rttMs();
-    const n = rtt >= 0 ? Math.min(Math.round((rtt / 1000) * PHYS.tick), unacked) : unacked;
-    return Math.max(0, Math.min(n, PREDICT.maxReplay));
+    const n = rtt >= 0 ? Math.max(newer, Math.min(Math.round((rtt / 1000) * PHYS.tick), unacked)) : unacked;
+    return Math.min(n, PREDICT.maxReplay);
   }
 
   /** A snapshot of your skiff: the server's position/velocity (N4: `seq` = the last input it processed). */
@@ -958,7 +964,7 @@ export const BOLT_HULL_R = 12;
 export const BOLT_FADE_MS = 100;
 /** A predicted bolt the server never confirms (it refused the shot) goes after this long. */
 export const BOLT_ORPHAN_MS = 700;
-const SEQ_MATCH = 8; // inputs (50 ms each) between the predicted and the server's firing seq
+const SEQ_MATCH = 8; // inputs (at most 50 ms each) between the predicted and the server's firing seq
 
 /** Does the segment (x0, y0)-(x1, y1) pass within r of (cx, cy)? */
 export function segCircle(x0: number, y0: number, x1: number, y1: number, cx: number, cy: number, r: number): boolean {

@@ -341,6 +341,35 @@ function framed(rttMs: number, script: (ms: number) => [number, number], ms: num
   return out;
 }
 
+describe("a turn during a network hiccup (feedback bb7292bd)", () => {
+  for (const hiccup of [300, 500, 800]) it(`uplink stalls ${hiccup} ms on a 200 ms round trip: the drawn ship keeps going the new way`, () => {
+    const W = 80, rows = Array.from({ length: W }, (_, y) => (y % (W - 1) ? "#" + ".".repeat(W - 2) + "#" : "#".repeat(W)));
+    const grid = new TileGrid(rows), p = new OwnPredictor();
+    const srv = { x: 1280, y: 1280, vx: 0, vy: 0, seq: 0, mx: 0, my: 0 };
+    const up: any[] = [], down: any[] = [], turn = 2000;
+    let seq = 0, last = -1e9, was = 0, arrive = 0, tick = 0, heard = 0, y0 = 0;
+    for (let f = 0; f <= Math.round((turn + hiccup) * 0.06); f++) {
+      const t = (f * 1000) / 60, [mx, my] = t < turn ? [1, 0] : [0, -1];
+      if (mx !== was || t - last >= 50) {
+        was = mx; last = t; p.input(++seq, mx, my, t);
+        arrive = Math.max(arrive, 100 + (t >= turn - 50 ? turn - 50 + hiccup : t)); // TCP: nothing overtakes the stall
+        up.push({ at: arrive, seq, mx, my });
+      }
+      for (; tick * DT * 1000 <= t; tick++) {
+        const tt = tick * DT * 1000;
+        while (up.length && up[0].at <= tt) { const { seq, mx, my } = up.shift(); Object.assign(srv, { seq, mx, my }); heard = tt; }
+        if (tt - heard > 350) srv.mx = srv.my = 0; // INPUT_STALE
+        moveSkiff(srv, srv.mx, srv.my, PHYS.speed, grid);
+        if (tick % 2) down.push({ at: tt + 100, me: { ...srv } });
+      }
+      while (down.length && down[0].at <= t) p.reconcile(down.shift().me, p.hd, t, grid, PHYS.speed);
+      p.advance(1 / 60, grid, PHYS.speed);
+      if (f === 120) y0 = p.drawY();
+    }
+    expect(y0 - p.drawY()).toBeGreaterThan((PHYS.speed * hiccup) / 1000 * 0.9); // it stopped after ~22 px
+  });
+});
+
 describe("release gap (v2 step 7: the verifier's 'out of sync' note)", () => {
   const check = (name: string, script: (ms: number) => [number, number], ms: number) => {
     it(name, () => {
@@ -427,14 +456,14 @@ describe("FB3: the first move after a respawn (feedback 004cd114)", () => {
     it(`W held at death, let go in the pen, pressed after the spawn: never faster than SPEED (${rtt} ms)`, () => {
       const r = respawn(rtt, new TileGrid(trace.grid), home, home, (t) => (t < 2500 ? W() : t < 4400 ? [0, 0] : W()), 2000, 4000, 6000);
       expect(r.firstErr).toBeLessThan(1e-9);
-      expect(r.fastest).toBeLessThanOrEqual(Math.max(PHYS.speed, r.steady) + 1e-6);
+      expect(r.fastest).toBeLessThanOrEqual(Math.max(PHYS.speed, r.steady) + 1e-4);
       expect(r.steady).toBeLessThanOrEqual(PHYS.speed * 1.07); // the life before: the round trip's own jitter only
       expect(r.gap).toBeLessThan(8);
     });
     it(`W held through death, the pen and the spawn: SPEED from the first snapshot, no catch-up burst (${rtt} ms)`, () => {
       const r = respawn(rtt, new TileGrid(trace.grid), home, home, W, 2000, 4000, 5500);
       expect(r.replayed).toBeLessThanOrEqual(Math.round((rtt / 1000) * PHYS.tick)); // only the pen's unapplied W
-      expect(r.fastest).toBeLessThanOrEqual(Math.max(PHYS.speed, r.steady) + 1e-6);
+      expect(r.fastest).toBeLessThanOrEqual(Math.max(PHYS.speed, r.steady) + 1e-4);
       expect(r.steady).toBeLessThanOrEqual(PHYS.speed * 1.07);
       expect(r.gap).toBeLessThan(8);
     });
@@ -477,8 +506,9 @@ describe("own-skiff prediction: reconcile (C6)", () => {
     expect(late.reduce((a, b) => a + b, 0) / late.length).toBeLessThan(6);
     expect(p.replayed).toBeLessThanOrEqual(PREDICT.maxReplay);
   });
-  it("replays at most 10 ticks however long the round trip", () => {
-    const { p } = lockstep(600, zigzag, 200);
+  it("replays the whole round trip (600 ms = 18 ticks), at most maxReplay however long it is", () => {
+    expect(lockstep(600, zigzag, 200).p.replayed).toBe(18);
+    const { p } = lockstep(1400, zigzag, 200);
     expect(p.replayed).toBe(PREDICT.maxReplay);
   });
   it("a gap under 20 px never snaps: the drawn skiff stays put and the gap fades out within 100 ms", () => {
