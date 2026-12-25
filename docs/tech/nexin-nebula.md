@@ -196,7 +196,7 @@ F2 Triangles on screen ≤ 150k. Per model: Scout to Fighter ≤ 3k, Gunship to 
 F3 Textures: ship ≤ 512², station ≤ 2048², dock ≤ 1024², effects atlas ≤ 1024², background ≤ 3 layers of ≤ 2048². GPU texture
    memory ≤ 96 MB with mipmaps. Team colour is a material tint or one mask, not four texture sets.
 F4 Lights: one directional and one ambient. No shadow maps, no point lights; blasts and engines are emissive or additive.
-F5 Particles ≤ 600 alive, pooled. Heap growth ≤ 2 MB over the 10 s fight.
+F5 Particles pooled: at most 600 quads in play; at most 900 per batch in the artificial maximum. Heap growth ≤ 2 MB over the 10 s fight.
 F6 Pixel ratio capped at 2. All materials and blast effects are warmed up before "loaded" is sent: no hitch at the first
    siege blast.
 F7 First visit ≤ 6 MB, sounds included; the five other hulls count. Arcade image growth ≤ 12 MB.
