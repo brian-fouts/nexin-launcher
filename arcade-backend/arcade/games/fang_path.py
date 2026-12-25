@@ -13,7 +13,8 @@
 - Paths are cached by (start cell, goal cell, layer, nav_version): a hit costs 0 expansions.
 - An in-flight request is not restarted on a `nav_version` bump; a stale path is repaired lazily by its follower
   (fang_village._goto: the cells along its legs are re-checked once per nav_version, plus a stuck check).
-- `layer` names the passability: "h" = humans (gates open), "o" = others (gates shut). The young vampires' sun layer
+- `layer` names the passability: "h" = humans (gates open), "o" = others (gates shut, but those the vampires' side saw
+  broken: `nav.vgate`, RP-R15). The young vampires' sun layer
   (SH5) plugs in with its own key ("y", window buckets, shade version) and a cell mask (`masks[layer]`, 1 = shaded for
   the whole window) ANDed onto "o": the cache key thus carries the shade bucket (I2).
 """
@@ -63,7 +64,7 @@ class PathQueue:
 
     def ok(self, k, layer):
         nav = self.nav
-        return nav.walk[k] and (layer == "h" or not nav.gate[k]) and (layer not in self.masks or self.masks[layer][k])
+        return nav.walk[k] and (layer == "h" or not nav.vgate[k]) and (layer not in self.masks or self.masks[layer][k])
 
     def add_mask(self, layer, mask):
         """Register an extra layer (SH5); older extra layers and their caches are dropped (one live at a time)."""
@@ -85,7 +86,7 @@ class PathQueue:
         src = nav.walk
         if layer != "h":  # walk and not gate, as one big-int op
             n = len(nav.walk)
-            wi, gi = int.from_bytes(nav.walk, "big"), int.from_bytes(nav.gate, "big")
+            wi, gi = int.from_bytes(nav.walk, "big"), int.from_bytes(nav.vgate, "big")
             v = wi ^ (wi & gi)
             if layer in self.masks:
                 v &= int.from_bytes(self.masks[layer], "big")

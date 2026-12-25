@@ -650,7 +650,9 @@ class NavGrid:
         self.walk = bytearray(b"\x01") * size
         self.water = bytearray(size)
         self.canopy = bytearray(size)
-        self.gate = bytearray(size)  # 1 = a gate: humans pass, nobody else (cto S2 gate)
+        self.gate = bytearray(size)  # 1 = a gate's footprint (cto S2 gate)
+        self.barred = bytearray(size)  # 1 = a gate with its bar: humans pass, nobody else (0: broken, RP-R15)
+        self.vgate = bytearray(size)  # 1 = shut as far as the vampires' side knows: their paths (fang_sabotage)
         self.nav_version = 0
         self.buildings = {}
         for wtr in m["water"]:
@@ -767,12 +769,17 @@ class NavGrid:
         self.buildings[bid] = (foot, gate)
         for k in foot:
             if gate:
-                self.gate[k] = 1
+                self.gate[k] = self.barred[k] = self.vgate[k] = 1
             else:
                 self.walk[k] = 0
         if bump:
             self.nav_version += 1
         return foot
+
+    def set_barred(self, bid, on):
+        """A gate's bar broken or mended: who may step through (the paths follow `vgate`, so no nav bump)."""
+        for k in self.buildings[bid][0]:
+            self.barred[k] = int(on)
 
     def remove_building(self, bid):
         foot, gate = self.buildings.pop(bid)
@@ -781,7 +788,7 @@ class NavGrid:
             (gated if gt else blocked).update(f)
         for k in foot:
             self.walk[k] = self.static_walk[k] if k not in blocked else 0
-            self.gate[k] = 1 if k in gated else 0
+            self.gate[k] = self.barred[k] = self.vgate[k] = 1 if k in gated else 0
         self.nav_version += 1
         return foot
 

@@ -6328,6 +6328,18 @@ Each ships alone; where a design needs a later one, it ships without that part a
     the huddle moves to the hearth (Normal, Hard; Easy stays); humans see sabotage only once seen; bots sabotage only what they
     remember and never past the nightly limit.
     Sabotage state is appended to `Building.row` and follows the same resend limit.
+    - **Built** (2026-12-25, branch work/fang-rp, not deployed; `fang_sabotage.py`, tests `test_fang_sabotage.py`). Message `{t: "sabotage", b}`;
+      effects `sab` (kind and building id, to who sees it), `sabno` (`why`, to the player who asked), `sabseen` (`c` bar / brazier, `line`, to the humans).
+      - **Differs or added:** (1) A bot also leaves alone what stands within 30 m of a **tower** its side remembers, manned or not (`_tower_near`). Item 6
+        knows only remembered bows, and a tower's archer shoots from farther than he is seen: without this rule 14 of 18 trips in 3v3 bot
+        nights ended on a hit, none was finished, and vampire deaths over 20 seeds went from 22 to 24. With it every night is as in step 10. So
+        **against a bot village that has a tower, bots don't sabotage at all**; the game-designer may prefer the brief's rule.
+        (2) A look weighs the 6 nearest targets, outer side first (budget 1.0 ms). (3) Humans who could see the brazier's light see it go out,
+        from as far as the light was seen. (4) A bot whose coven has its aim full ends its night as built and doesn't sabotage.
+      - **Two gate masks:** `nav.barred` is what is so (who can step through), `nav.vgate` what the vampires' side last saw (their paths, beasts included);
+        `nav.gate` stays the footprints. A mended gate puts vampires and beasts standing in it out on the far side.
+      - **Watchers** of a running match see gates whole and fallen braziers burning, like HP.
+      - **Left for step 13:** the act's tile and channel bar, texts of the notices, the tip line for the first broken bar, the 60 s warning.
 12. **RP5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
     only.
     - **Buildings** (`fangBuildings.ts`): "bar broken" and "brazier fallen" are their own flags, separate from

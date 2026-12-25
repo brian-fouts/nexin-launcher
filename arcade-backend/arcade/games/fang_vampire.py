@@ -109,7 +109,7 @@ GUARD_REAR = 120.0  # rear arc: bearing to the attacker more than this off the f
 WING_SHOW_S = 0.6  # the row shows the wing clip state this long (x f)
 WING_STRIKE, WING_SWEEP, WING_GUARD_L, WING_GUARD_R = 40, 41, 42, 43  # view states (wing clips; the guard turns L / R)
 WING_STATES = (WING_STRIKE, WING_SWEEP, WING_GUARD_L, WING_GUARD_R)
-CHANNELS = ("ritual", "cover", "feed")  # owner 2026-12-19: channelling, no wings and no guard
+CHANNELS = ("ritual", "cover", "feed", "sabotage")  # owner 2026-12-19: channelling, no wings and no guard
 WING_NO = {"level": "Your wings grow at level 7", "channel": "Channelling: no wings (a move stops it)",
            "busy": "Drop the body to use your wings (coming)", "reach": "Nothing in wing reach (2.2 m)"}
 
@@ -198,10 +198,11 @@ class VampireCore:
                 u.nest = (u.home[0], u.home[1], self._spot_area(u.home[0], u.home[1]))
         sx, sy = self.m["village"]["storehouse"]
         self.huddle_at = (sx, sy - 4.0)  # Easy: before the storehouse door, unlit
+        self.huddle_bid = None  # the brazier they huddle at (fang_sabotage: it may fall)
         if self.bot_village() and VILLAGE_BRAZIER[self.bot_skill]:
             b = self._starter_brazier()
             if b is not None:
-                self.huddle_at = (b.cx, b.cy)
+                self.huddle_at, self.huddle_bid = (b.cx, b.cy), b.bid
 
     def _starter_brazier(self):
         """N12 (step 6 review): a Normal / Hard bot village gets a brazier by its storehouse (R 18 m) to huddle in."""
@@ -522,6 +523,8 @@ class VampireCore:
         return out
 
     def _gate_open(self, b) -> bool:
+        if b.broken:
+            return True  # its bar is broken: the leaves hang open
         for h in self.near(b.cx, b.cy, max(b.x1 - b.x0, b.y1 - b.y0)):
             if h.alive and h.side == self.HUMANS_SIDE and b.x0 <= h.x <= b.x1 and b.y0 <= h.y <= b.y1:
                 return True
@@ -725,6 +728,9 @@ class VampireCore:
             return
         if u.act is not None and u.act[0] == "burn":
             u.act = None  # step 9: walking off or a blow breaks the burn (the wood is spent)
+            return
+        if u.act is not None and u.act[0] == "sabotage":
+            self.sabotage_stop(u)
             return
         if u.act is not None and u.act[0] in ("drag", "cover"):
             self.drop_body(u)  # N16: a break-off drops the body where it lies
@@ -981,6 +987,9 @@ class VampireCore:
         if u.act[0] == "ritual":
             self.ritual_tick(u)  # step 8
             return
+        if u.act[0] == "sabotage":
+            self.sabotage_tick(u)
+            return
         kind, buid = u.act[0], u.act[1]
         b = self.units.get(buid)
         if b is None or b.hidden or b.alive:
@@ -1134,6 +1143,8 @@ class VampireCore:
         if t.act is not None and t.act[0] == "burn":
             t.act = None  # step 9: a blow breaks a nest burn
         dmg = self.on_hurt(t, by, dmg)  # step 8: nest raids (x0.5, wake), a broken ritual, beasts answer a blow
+        if dmg > 0 and t.act is not None and t.act[0] == "sabotage":
+            self.sabotage_stop(t)  # RP-R14: any hit that does damage; the next try starts over
         t.hp -= dmg
         if t.kind == self.VAMPIRE:
             self.feint_hurt(t, dmg)  # step 11: blood lost to a feint (the test reads it; the brief says 0)
@@ -1818,7 +1829,7 @@ class VampireCore:
     def _recall(self):
         if self.night_jobs:
             return
-        hx, hy = self.huddle_at
+        hx, hy = self.huddle_spot()
         crew = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and
                 v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt", "repair")]
         spots = self._slots(hx, hy, len(crew), ring0=False) if crew else []

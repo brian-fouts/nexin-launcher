@@ -360,7 +360,7 @@ class CreatureRules:
                 ni, nj = i + di, j + dj
                 if 0 <= ni < nav.w and 0 <= nj < nav.h:
                     nk = nj * nav.w + ni
-                    if nk not in seen and nav.walk[nk] and not nav.gate[nk]:
+                    if nk not in seen and nav.walk[nk] and not nav.vgate[nk]:
                         seen.add(nk)
                         q.append(nk)
         pick = best[1] if best is not None else (far[1] if far is not None and far[1] != start else None)

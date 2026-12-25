@@ -280,7 +280,7 @@ class _Shooter:
 class Building:
     __slots__ = ("bid", "kind", "x0", "y0", "x1", "y1", "cx", "cy", "along_x", "stone", "hp", "max", "work", "done",
                  "light", "bell_at", "post", "door", "box", "f", "owner", "owner_uid", "solid", "tear", "struck_t", "broken",
-                 "fix", "owe", "mend_paid", "risen", "unshown")
+                 "fix", "owe", "mend_paid", "risen", "unshown", "lit_if")
 
     def __init__(self, bid, kind, x0, y0, x1, y1, f=0, owner=None, owner_uid=0):
         self.bid, self.kind = bid, kind
@@ -301,6 +301,7 @@ class Building:
         self.owe, self.mend_paid = {}, {}
         self.risen = 0.0
         self.unshown = False
+        self.lit_if = 1  # would its light burn now if it hadn't fallen (paid at dusk)
         self.hp = self.max = HP.get(kind, 300)
         self.work = 0.0
         self.done = False
@@ -842,6 +843,8 @@ class Village:
         self.bucket_remove(b)
         if self.posts.pop(bid, None) is None and bid in self.nav.buildings:
             self.nav.remove_building(bid)
+            if b.kind == "gate":
+                self._vgate_dirty = True  # RP-R15: shut on their paths until they see it gone
         if b.box:
             self.shade.remove(("b", bid))
         if b.light is not None and b.light in self.lights:
@@ -1565,12 +1568,17 @@ class Village:
         dark = 0
         for b in sorted(self.buildings.values(), key=lambda b: b.bid):
             if b.kind in BURN and b.done and b.light is not None:
-                if self.res["wood"] >= BURN[b.kind]:
+                if b.broken and b.bid in self.hrows and self.hrows[b.bid][0][12]:
+                    b.lit_if = 0  # RP-R13: the humans know it is down: no wood, and not one of the unlit
+                    continue
+                # one that fell unseen is charged and counted as if it stood, else the stock would tell them
+                paid = self.res["wood"] >= BURN[b.kind]
+                b.lit_if = int(paid)
+                if paid:
                     self.res["wood"] -= BURN[b.kind]
-                    b.light[3] = 1
                 else:
-                    b.light[3] = 0
                     dark += 1
+                b.light[3] = 0 if b.broken else b.lit_if
         self.static_version += 1
         self.emit("burn", dark=dark, side=HUMANS)
 
@@ -2200,7 +2208,7 @@ class Village:
             return
         if u.navv != self.nav.nav_version:  # I2b lazy repair, once per nav_version: a leg built across
             u.navv = self.nav.nav_version
-            if not self._legs_clear(u):
+            if not self._legs_clear(u, layer):
                 u.path, u.dest = [], None
                 return
         wx, wy = u.path[0]
@@ -2219,14 +2227,16 @@ class Village:
         if u.state < CARRYING or u.state >= WORKING:
             u.state = 1
 
-    def _legs_clear(self, u):
-        """Every cell along the remaining legs (from u through its waypoints) is still walkable. The last leg stops
+    def _legs_clear(self, u, layer="h"):
+        """Every cell along the remaining legs (from u through its waypoints) is still walkable, on the walker's `layer`
+        (RP-R16: anything but "h" stops at a gate its side doesn't know to be broken). The last leg stops
         short of its end: the target itself (a door, a bush) may stand in a blocked cell next to the walk cell."""
         nav = self.nav
         pts = [(u.x, u.y)] + u.path
         c = nav.cell
         step = c / 2
         x0, y0, w, h, walk = nav.x0, nav.y0, nav.w, nav.h, nav.walk
+        shut = nav.vgate if layer != "h" else None
         for n, ((ax, ay), (bx, by)) in enumerate(zip(pts, pts[1:])):
             full = math.hypot(bx - ax, by - ay)
             d = full - c * 0.75 if n == len(pts) - 2 else full
@@ -2236,7 +2246,7 @@ class Village:
             sx, sy = (bx - ax) * step / max(1e-9, full), (by - ay) * step / max(1e-9, full)
             for i in range(1, m + 1):  # nav.cell_of inlined (step 5: the tick after a nav bump, RV6)
                 ci, cj = int((ax + sx * i - x0) // c), int((ay + sy * i - y0) // c)
-                if 0 <= ci < w and 0 <= cj < h and not walk[cj * w + ci]:
+                if 0 <= ci < w and 0 <= cj < h and (not walk[cj * w + ci] or shut is not None and shut[cj * w + ci]):
                     return False
         return True
 

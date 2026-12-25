@@ -208,7 +208,7 @@ class SunRules:
                         if not (0 <= ni < nav.w and 0 <= nj < nav.h):
                             continue
                         nk = nj * nav.w + ni
-                        if nk in prev or not nav.walk[nk] or nav.gate[nk]:
+                        if nk in prev or not nav.walk[nk] or nav.vgate[nk]:
                             continue
                         if dx and dy and not (nav.walk[j * nav.w + ni] and nav.walk[nj * nav.w + i]):
                             continue

@@ -21,6 +21,7 @@ from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
 from .fang_night import DuskReturn
 from .fang_repair import Repairs
+from .fang_sabotage import Sabotage
 from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_teach import Teach
 from .fang_vampire import VampireCore
@@ -225,7 +226,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Repairs, Village, BaseGame):
+class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Repairs, Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -294,6 +295,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self._vampire_init()
         self._night_init()  # step 10: dusk return (fang_night)
         self._repair_init()  # the villagers' Repair job (fang_repair)
+        self._sabotage_init()  # step 11 (RP): a gate's bar, a brazier
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
         self._botnight_init()  # step 11 (fang_botnight)
@@ -487,7 +489,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
     ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest",
-            "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow", "cmd")
+            "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow", "cmd", "sabotage")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -515,6 +517,10 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 why = self.burn_refusal(u, fang_bots.BURN_W)
                 if why:
                     self.refuse(pid, why)
+            return
+        if t == "sabotage":  # RP-R14: break a gate's bar, tear down a brazier
+            if u.kind == VAMPIRE:
+                self.sabotage_act(pid, u, msg)
             return
         if t in ("attack",) + fang_vampire.VAMPIRE_ACTS:
             self.vampire_act(pid, u, t, msg)  # step 6; every bad case a no-op (S2/S3)
@@ -581,6 +587,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             self.vampire_step(dt)
         spent = self.shade.spent
         self._sight()
+        if self._vgate_dirty:
+            self._gates_known()  # RP-R15: once a tick at most
         if self.started:
             self.teach_tick()  # first 10 minutes item 2: player vampires' light exposure, the torchlight telegraph
         self.perceive()  # step 7: one slice of the players' eyes, towers, reports, notices (K1/K4/K5, CL6)
@@ -729,7 +737,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             return False
         if k in self.nav.rock_cells:  # a boulder's cell: walkable wherever outside its ellipse
             return True
-        return self.nav.walk[k] == 1 and (side == HUMANS or not self.nav.gate[k])
+        return self.nav.walk[k] == 1 and (side == HUMANS or not self.nav.barred[k])
 
     def _free_nav(self, x, y, side=HUMANS):
         """As _free, and on a nav-walkable cell: a creature (wild or a vampire's) never steps onto a boulder's cell
@@ -994,12 +1002,13 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
     def _vampires_see_buildings(self, only=None):
         self._side_sees_buildings(VAMPIRES, only)
 
-    def _side_sees_buildings(self, side, only=None, force=False):
+    def _side_sees_buildings(self, side, only=None, force=False, burning=False):
         """The fog rule (K2, owner 2026-12-18): a building (or site) is in a side's static as that side last saw it.
         One of its units sees it within its sight radius (a lit light reaches the lit radius at night): its row (and
         light) is snapshotted, refreshed on every re-sight; unseen, stage, HP, solid and stone changes don't show. A
         building gone since stays until one of that side's units sees its spot. Checked every 5th sight pass for every
-        building, and once for a new one as it is placed (`only`; `force`: the placer's own site, always in sight)."""
+        building, and once for a new one as it is placed (`only`; `force`: the placer's own site, always in sight;
+        `burning`: a light that goes out now is seen from as far as it was)."""
         mem = self.vrows if side == VAMPIRES else self.hrows
         check = only if only is not None else list(self.buildings.values())
         r = SIGHT[side]["night" if self.night() else "day"]
@@ -1029,7 +1038,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 return any(math.hypot(u.x - x, u.y - y) <= reach for u in eyes)
         changed = False
         for b in check:
-            reach = r["lit"] if b.light is not None and b.light[3] and self.phase != "day" else r["see"]
+            reach = r["lit"] if burning or b.light is not None and b.light[3] and self.phase != "day" else r["see"]
             reach += math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2
             if force or eyes_near(b.cx, b.cy, reach):
                 snap = (self._vrow(b) if side == VAMPIRES else b.row(), self._light_of(b))
@@ -1048,6 +1057,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             if side == VAMPIRES:
                 self.vknown = set(mem)
                 self.vknown_ver += 1
+                self._vgate_dirty = True
             else:
                 self.hknown_ver += 1
                 self.mend_rebuild()  # RP-R1: the repair list follows the humans' memory
@@ -1098,7 +1108,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             return e["to"] == pid
         if k in ("arrow", "arrowmiss"):  # fix 1b: a dodge goes to the arrow's own audience
             return me.side == HUMANS or e.get("a") in self.live_ids(pid) or e.get("tg") == me.uid
-        if k == "bhit":
+        if k in ("bhit", "sab"):
             return self.bhit_seen(pid, e)
         if "side" in e:
             return e["side"] == me.side
@@ -1109,6 +1119,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         stays on the server (bhit_seen reads it before the strip)."""
         if e.get("k") == "bhit":
             return {"k": "bhit", "b": e["b"]}
+        if e.get("k") == "sab":
+            return {"k": "sab", "b": e["b"], "kd": e["kd"]}
         return e
 
     def bhit_seen(self, pid, e) -> bool:
@@ -1209,7 +1221,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         remembered buildings, so a change nobody on that side saw never even triggers a resend (K2, fog rule)."""
         side = self._side_of(pid)
         if side not in (HUMANS, VAMPIRES):
-            return self.static_version
+            open_ = self.result or self.bots_only()  # (else a watcher gets no damage, repairs or sabotage)
+            return (self.static_version, self.sab_ver) if open_ and self.sab_ver else self.static_version
         return self._side_static(side)[0]
 
     def _vampire_static(self):
@@ -1220,12 +1233,14 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         a remembered building still standing shows its light live (it is the map's lit pool, cto ruling), a gone one
         the light it had; lights without a building (tests, max load) are live."""
         mem = self.vrows if side == VAMPIRES else self.hrows
-        ver = (self.static_version, self.vknown_ver if side == VAMPIRES else self.hknown_ver, len(self.lights))
+        ver = (self.static_version, self.sab_ver, self.vknown_ver if side == VAMPIRES else self.hknown_ver, len(self.lights))
         hit = self._mstatic.get(side)
         if hit is None or hit[0] != ver:
             owned = {id(b.light) for b in self.buildings.values() if b.light is not None}
-            mine = {id(self.buildings[bid].light) for bid in mem if bid in self.buildings and self.buildings[bid].light is not None}
-            lights = [list(lt) for lt in self.lights if id(lt) not in owned or id(lt) in mine]
+            mine = {id(b.light): (b, row) for bid, (row, _) in mem.items()
+                    if (b := self.buildings.get(bid)) is not None and b.light is not None}
+            lights = [self._seen_light(*mine[id(lt)]) if id(lt) in mine else list(lt)
+                      for lt in self.lights if id(lt) not in owned or id(lt) in mine]
             lights += [list(light) for bid, (_, light) in mem.items() if bid not in self.buildings and light is not None]
             payload = {"buildings": [list(row) for row, _ in mem.values()], "lights": lights}
             hit = (ver, ("v" if side == VAMPIRES else "h", hash(repr(payload))), payload)
@@ -1242,6 +1257,9 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         elif not (self.result or self.bots_only()):  # RP-R21: a watcher of a running match gets no damage or repairs
             for row in out["buildings"]:
                 row[8], row[12] = 100, 0
+            fell = {id(b.light): b for b in self.buildings.values() if b.broken and b.light is not None}
+            if fell:
+                out["lights"] = [[*lt[:3], fell[id(lt)].lit_if] if id(lt) in fell else lt for lt in self.lights]
         return out
 
     def _static_all(self):

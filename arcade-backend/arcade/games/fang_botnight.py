@@ -66,7 +66,7 @@ class BotNight:
     """Mixin on fang.Game (needs VampireCore, CreatureRules, BotBrains, Village, DuskReturn)."""
 
     def _botnight_init(self):
-        self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}}  # tonight's lines for the dawn summary
+        self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}, "sab": [], "hurt": set()}  # tonight's lines for the dawn summary
         self.night_contacts: dict = {}  # (day, vampire uid) -> first contact, seconds into the night (tests)
 
     # ------------------------------------------------------------------------------------------- clock and state
@@ -223,7 +223,7 @@ class BotNight:
             return None
         row = snap[0]
         kind = fang_village.KINDS[row[1]] if 0 <= row[1] < len(fang_village.KINDS) else None
-        if kind not in ("wall", "gate") or not row[11]:
+        if kind not in ("wall", "gate") or not row[11] or row[12]:  # (a broken gate is no way for a siege: it is open)
             return None
         return (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
 
@@ -257,7 +257,9 @@ class BotNight:
             c.siege = None
             return False
         b = self.buildings.get(bid)
-        if b is None or not b.solid or not self.batters(c, b):
+        if b is None or not b.solid or not self.batters(c, b) or self._known_segment(bid) is None:
+            if c.siege is not None and c.target == ("b", bid):
+                c.target = None
             c.siege = None
             return False
         if c.target is not None:
@@ -506,7 +508,7 @@ class BotNight:
     # ------------------------------------------------------------------------------------------- 7. the night's lines
     def night_summary_phase(self, was, now):
         if now == "night" and was != "night":
-            self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}}
+            self.nsum = {"sent": {}, "chase": [], "broke": [], "lost": {}, "sab": [], "hurt": set()}
         elif now == "dawn" and was == "night":
             self._send_night_summary()
 
@@ -567,7 +569,9 @@ class BotNight:
             return list(self.nsum["lost"].get(pid, []))
         out = [f"{n} sent {to} at night {'was' if n == 1 else 'were'} killed"
                for to, n in sorted(self.nsum["sent"].get(pid, {}).items(), key=lambda kv: (-kv[1], kv[0]))]
-        return out + list(self.nsum["chase"]) + list(self.nsum["broke"])
+        n = len(self.nsum["hurt"] & {bid for _, _, bid in self.mend_list})
+        hurt = [f"{n} wall{'s were' if n != 1 else ' was'} damaged"] if n else []
+        return out + list(self.nsum["chase"]) + list(self.nsum["broke"]) + list(self.nsum["sab"]) + hurt
 
     def _send_night_summary(self):
         for pid, uid in self.by_pid.items():

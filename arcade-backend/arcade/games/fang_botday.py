@@ -81,7 +81,7 @@ class BotDay:
             self._open_inner = int.from_bytes(inner, "big")
             self._open_n = (nav.w, nav.h)
         walk = int.from_bytes(nav.walk, "big")
-        gate = int.from_bytes(nav.gate, "big")
+        gate = int.from_bytes(nav.vgate, "big")
         ok = (walk & ~gate & self._open_inner).to_bytes(n, "big")
         return ok + bytes(nav.w)
 

@@ -92,6 +92,10 @@ class Repairs:
                 continue
             seen[bid] = (hp, broken)
             old = was.get(bid, (100, 0))
+            if broken > old[1]:
+                self.sabotage_seen(row)
+            elif hp < old[0] and hp <= LISTED and self.night() and KINDS[row[1]] in ("wall", "gate"):
+                self.nsum["hurt"].add(bid)
             if hp < old[0] or broken > old[1]:  # they see it freshly struck: nobody is sent under the blows
                 b = self.buildings.get(bid)
                 until = b.struck_t + STRUCK_S * self._f() if b is not None else 0.0
@@ -573,8 +577,9 @@ class Repairs:
         self._mend_leave(u, bid)
 
     def _unbroken(self, b):
-        """The bar or the brazier is mended. Step 11 shuts the gate and lights the brazier here."""
+        """The bar or the brazier is mended."""
         b.broken, b.fix = False, 0.0
+        self.unsabotaged(b)
         b.unshown = True  # shown on the beat, as the HP
         self._risen.add(b)
 

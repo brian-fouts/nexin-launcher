@@ -1090,8 +1090,8 @@ def test_a_repairer_killed_at_night_is_named_as_sent_to_repair():
 
 # ------------------------------------------------------------------------------------------------ RP-R22 the tick
 def mend_load():
-    """RP's worst state on `max_load`: 40 damaged buildings, 12 repairers at work and 42 idle ones, a player's village
-    (an all-bot one sends one repairer at night), at night in the light. The 10 sabotaged ones come with step 11."""
+    """RP's worst state on `max_load`: 40 damaged buildings, 10 of them gates with a broken bar, 12 repairers at work and
+    42 idle ones, a player's village (an all-bot one sends one repairer at night), at night in the light."""
     from arcade.tests.test_fang import max_load
     g = max_load()
     g.bot_village = lambda: False
@@ -1102,6 +1102,11 @@ def mend_load():
         b.hp = b.max * (0.1 + 0.01 * i)
         b.max *= 50  # they stay at it
         b.hp *= 50
+        if i % 4 == 3:  # sabotaged
+            g.nav.remove_building(b.bid)
+            b.kind, b.broken = "gate", True
+            g.nav.add_building(b.bid, b.x0, b.y0, b.x1, b.y1, gate=True)
+            g.nav.set_barred(b.bid, False)
     for k, lt in enumerate(g.lights[-12:]):
         lt[0], lt[1] = round(walls[k].cx, 1), round(walls[k].cy, 1)
     g.static_version += 1
@@ -1129,6 +1134,7 @@ def test_the_mending_of_one_tick_is_within_its_share():
         g, vs = mend_load()
         on = [v for v in vs if v.job[0] == "repair"]
         hp = {v.job[1]: g.buildings[v.job[1]].hp for v in on}
+        assert sum(b.broken for b in g.buildings.values()) == 10 and any(g.buildings[bid].broken for bid in hp)
         g.mend_hold = {bid: math.inf for _, _, bid in g.mend_list if bid not in hp}  # the other 42 stay idle
         spent = [0.0]
 
@@ -1146,7 +1152,7 @@ def test_the_mending_of_one_tick_is_within_its_share():
             g.villagers_step(DT)
             ticks.append(1000 * spent[0])
         assert len(on) == 12 and all(v.job == ("repair", bid) for v, bid in zip(on, hp))
-        assert all(g.buildings[bid].hp > h for bid, h in hp.items())
+        assert all(g.buildings[bid].hp > h or g.buildings[bid].fix > 0 for bid, h in hp.items())
         return ticks
     ticks = tickwise_min(run)
     med = statistics.median(ticks)

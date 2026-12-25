@@ -134,7 +134,7 @@ class BotBrains:
         best = None
         for bid in self.vknown:
             b = self.buildings.get(bid)
-            if b is None or not self.batters(c, b):
+            if b is None or not self.batters(c, b) or bid in self.vrows and self.vrows[bid][0][12]:
                 continue
             d = math.hypot(b.cx - c.x, b.cy - c.y)
             if d <= BATTER_LOOK and (best is None or d < best[0]):
