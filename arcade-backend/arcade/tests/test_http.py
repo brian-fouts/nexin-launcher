@@ -86,9 +86,9 @@ class _Client:
         return {"server_id": "srv-1", "heartbeat_seconds": 5}
 
 
-# owner: Ice Shenanigans, Polar Pickup, Shroom World and Bounty Hunters are non-roster-locked; every other game waits
+# owner: Ice Shenanigans, Polar Pickup, Shroom World, Bounty Hunters and Nexin Nebula are non-roster-locked; every other game waits
 # for its full roster in the launcher lobby
-NON_ROSTER_LOCKED = {"bounty-hunters", "ice-shenanigans", "polar-pickup", "sugar-rush"}
+NON_ROSTER_LOCKED = {"bounty-hunters", "ice-shenanigans", "polar-pickup", "sugar-rush", "nexin-nebula"}
 
 
 @pytest.mark.parametrize("slug", sorted(catalog.GAMES))
@@ -101,6 +101,8 @@ def test_registration_declares_the_lobby_layout_and_roster_flag(slug):
     assert body["roster_locked"] is (slug not in NON_ROSTER_LOCKED)
     assert body["lobby"] == spec.lobby and body["lobby"]["teams"]
     assert body.get("layout_by_setting") == spec.layout_by_setting
+    # Nebula tech doc J1: only Nexin Nebula frees a leaver's seat during a match
+    assert body["roster"] == ("unlocked" if slug == "nexin-nebula" else "locked")
 
 
 def _matchmaker_layouts():

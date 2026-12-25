@@ -120,8 +120,8 @@ J7 `room.py`, unlocked games only, while loading or playing: when a person's las
 J8 Lobby layout: `{"teams": ["Players"], "seats": 12, "bots": "none"}`. The lineup then holds people only, and `begin()` fills
    the ships with bots.
 J9 Ships are 12 fixed slots, separate from player ids. A joiner takes, in order: a slot no person has flown, then the one
-   whose person left longest ago. A slot whose person left under 30 s ago is used only if nothing else is free, so a page
-   reload keeps your ship.
+   whose person left longest ago. This picks the slot **inside** the team; the team itself comes only from the owner's rule
+   (fewest people, then fewest kills, then random), however recently its free ships were left.
 J10 Lobby people who haven't arrived are bots for every rule ("fewest players" counts connected people only).
 J11 Someone taking back a ship in flight gets it at their first input; until then the bot flies it, so nobody dies on the
    loading screen. Leaving clears held thrust, fire and charge.

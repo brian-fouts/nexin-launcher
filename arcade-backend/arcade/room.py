@@ -167,6 +167,9 @@ class Room:
                 if pid in self.game.names and pid not in self.humans_connected():
                     self.game.stand_in(pid, True)
         self.game.begin()
+        if self.unlocked():  # J7: a lobby player who hasn't come holds no place in the room's list
+            here = set(self.humans_connected())
+            self.order = [p for p in self.order if p in here]
         self.phase = "loading"
         self.loading_since = self.clock()
         self.dirty = True
@@ -197,10 +200,14 @@ class Room:
         any game launched without one (the pre-lobby flow)."""
         return not self.lineup or not self.spec.roster_locked
 
+    def unlocked(self) -> bool:
+        """People come and go all match and a leaver's place frees up (GameSpec.roster; Nexin Nebula)."""
+        return self.spec.roster == "unlocked"
+
     def watch_bots(self) -> bool:
         """A lineup of bots only (the lobby's "Watch bots", Castle balance round 2): a watcher stands in for the humans
         who must come (F3: still no bot match ticks with nobody there)."""
-        return bool(self.lineup) and not self.order
+        return bool(self.lineup) and not self.order and all(e.get("bot") for e in self.lineup)
 
     def _ready(self) -> bool:
         """Everyone of the lineup is here, or STARTING_SECONDS passed and someone is (no bot-only match: F3). A bot-only
@@ -224,11 +231,14 @@ class Room:
                 self.game.set_connected(pid, True)
             elif self.drop_ins() and self.game.add_player(pid, seat.name):  # drop in (non-roster-locked)
                 self.ords[seat.identity_id] = pid
-                self.order.append(pid)
+                if pid not in self.order:
+                    self.order.append(pid)
                 self.game.set_connected(pid, True)
             else:
                 role, pid = "watcher", ""
             if role == "player":
+                if self.unlocked() and pid not in self.order:  # they left and came back (J7)
+                    self.order.append(pid)
                 self.names.setdefault(pid, seat.name)
                 self.ever.add(pid)
                 if self.phase == "starting" and self._ready():
@@ -255,6 +265,10 @@ class Room:
         pid = self.ords.get(seat.identity_id)
         if seat.role == "player" and pid not in self.humans_connected() and pid in self.game.names:
             self.game.set_connected(pid, False)
+            # J7: `order` never outgrows the seats, however many people take turns. After the end it stays, for the
+            # results and the rematch
+            if self.unlocked() and self.phase in ("loading", "playing") and pid in self.order:
+                self.order.remove(pid)
         self.dirty = True
 
     def closed_by_matchmaker(self, reason):
@@ -421,6 +435,7 @@ class Room:
             self.game.step(dt)
             metrics.TICK.labels(self.spec.slug).observe(time.perf_counter() - t0)
             metrics.BOT.labels(self.spec.slug).observe(self.bot_timer.take())
+            metrics.observe_lives(self.spec.slug, self.game)
             if self.game.result and self.phase != "ended":
                 self.phase, self.result = "ended", self.game.result
                 self.ended_at = self.clock()
@@ -430,14 +445,15 @@ class Room:
                     self.completed = True
                     self._later(self.server.complete, self.session.session_id, self.result)
 
-    def _log_match(self):
+    def _log_match(self, end: str | None = None):
         """A game's per-match record (Chonk Sticks' economy, plan 2026-12-08 step 5b) as one JSON log line:
-        `kubectl logs -n arcade deploy/arcade-backend | grep MATCHLOG`. No names, no ids."""
+        `kubectl logs -n arcade deploy/arcade-backend | grep MATCHLOG`. No names, no ids. `end`: why it stopped, for a
+        match nobody won (only games with LOG_ABANDONED log those)."""
         fn = getattr(self.game, "match_log", None)
         if fn is None:
             return
         try:
-            match_log.info("MATCHLOG %s", json.dumps(fn(), separators=(",", ":")))
+            match_log.info("MATCHLOG %s", json.dumps({**fn(), "end": end} if end else fn(), separators=(",", ":")))
         except Exception as e:  # noqa: BLE001 - a log line never breaks a game
             log.warning("match log failed: %s", e)
 
@@ -446,6 +462,10 @@ class Room:
             self.completed = True
             self._later(self.server.complete, self.session.session_id, ABANDONED)
         if self.phase != "ended":
+            if self.phase == "playing" and getattr(self.game, "LOG_ABANDONED", False):  # opt-in: other games' logs stay
+                self.game.abandon()
+                metrics.observe_lives(self.spec.slug, self.game)
+                self._log_match("abandoned")
             self.phase, self.result, self.ended_at = "ended", ABANDONED, self.clock()
         self.dirty = True
 

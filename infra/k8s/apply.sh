@@ -49,7 +49,8 @@ secret_yaml() { # namespace name KEY=VALUE...  -> Secret manifest on stdout
 ARCADE_GAMES=("BOUNTY_HUNTERS:Bounty Hunters" "CHONK_STICKS:Chonk Sticks" "CASTLE_SQUABBLE:Castle Squabble"
   "BLING_MY_GRUNT:Bling My Grunt" "ICE_SHENANIGANS:Ice Shenanigans" "POLAR_PICKUP:Polar Pickup"
   "SUGAR_RUSH:Sugar Rush Funhouse" "FLINTLOCK_FLAGS:Capture the Flag"  # renamed 2026-12-11: same App, new name
-  "SKIMMER_SKIRMISH:Skimmer Skirmish" "OF_FIRE_AND_FANG:Of Fire and Fang" "EEN:Een")
+  "SKIMMER_SKIRMISH:Skimmer Skirmish" "OF_FIRE_AND_FANG:Of Fire and Fang" "EEN:Een"
+  "NEXIN_NEBULA:Nexin Nebula")
 
 ensure_arcade_env() { # file: DJANGO_SECRET_KEY + an app id and secret per game
   local f=$1 g p

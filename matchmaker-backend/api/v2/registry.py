@@ -21,6 +21,9 @@ HEARTBEAT_SECONDS = 5
 SERVER_TTL_SECONDS = 3 * HEARTBEAT_SECONDS  # missed 3 heartbeats -> gone
 GRACE_SECONDS = 15 * 60  # creatable session with no connected players for this long -> complete
 PENDING_TICKET_SECONDS = 60  # issued, unused player tickets hold a seat this long
+# unlocked roster (Nexin Nebula): a lobby player who hasn't connected keeps their seat this long after the launch (or
+# after the first heartbeat a restarted matchmaker sees); then it is free for anyone (docs/tech/nexin-nebula.md J3)
+LINEUP_HOLD_SECONDS = 60
 PLAYER_TICKET_SECONDS = 60  # = tickets.TICKET_SECONDS: a lobby `go` URL is re-minted after this
 REMATCH_OFFER_SECONDS = 60
 REMATCH_RESERVE_SECONDS = 60  # >2-player rematch: seats reserved for previous players this long
@@ -536,7 +539,10 @@ class Registry:
         """Identities holding a seat: rostered players (locked roster) or connected players (unlocked), plus anyone
         holding an unused player ticket."""
         held = set(session.roster) if session.roster_locked else set(session.connected_players)
-        held |= set(lineup_humans(session.lineup))  # a lobby's players keep their seats (non-roster-locked: L3)
+        if server.roster != "unlocked":
+            held |= set(lineup_humans(session.lineup))  # a lobby's players keep their seats (non-roster-locked: L3)
+        elif now - session.created_at < LINEUP_HOLD_SECONDS:  # J3: a no-show's seat frees up, a leaver's at once
+            held |= set(lineup_humans(session.lineup)) & set(session.roster)
         held |= {i for i, exp in session.pending.items() if exp > now}
         return held
 
@@ -591,8 +597,10 @@ class Registry:
         own_hold = bool(identity_id) and session.pending.get(identity_id, 0) > now
         free = free or own_hold
         # a non-roster-locked game keeps a leaver's seat but offers no Rejoin: they take it back with a plain Join
+        # ... if one is left: an unlocked roster gives their seat away (J4)
         drop_in_leaver = (is_rostered and not server.roster_locked
-                          and identity_id not in session.connected_players)
+                          and identity_id not in session.connected_players
+                          and (server.roster != "unlocked" or free or identity_id in taken))
         can_join = drop_in_leaver or (
             free and bool(identity_id) and not is_rostered and (identity_id not in taken or own_hold)
             and (not session.lineup or not server.roster_locked)
@@ -610,10 +618,14 @@ class Registry:
         """Raise RuleError unless this identity may take (or resume) a player seat now; then hold the seat."""
         with self._lock:
             server = self.server(session.server_id)
-            if identity_id in session.roster:
+            # an unlocked roster keeps no seat for someone who isn't there: they go through the seat count (J5)
+            if identity_id in session.roster and (server.roster != "unlocked" or session.roster_locked
+                                                  or self.is_connected(session, identity_id)):
                 return  # resume (or another tab of the same player): the game decides
             taken = self.seats_taken(session, server, now)
             if identity_id in taken:
+                if server.roster == "unlocked" and not self.is_connected(session, identity_id):
+                    session.pending[identity_id] = now + PENDING_TICKET_SECONDS  # the lobby's hold may end first
                 return
             if session.lineup and server.roster_locked:  # the lobby filled every seat: nobody else plays (T3)
                 raise RuleError("This game's seats are all taken.")
