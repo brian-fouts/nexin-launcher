@@ -17,7 +17,7 @@ from .conftest import BOT, Clock, Sock, lineup, make_room, seat
 
 # Nexin Nebula: its own branch removes its takeover and tests this rule there
 SLUGS = [s for s in sorted(catalog.GAMES) if s != "nexin-nebula"]
-SECONDS = 40
+SECONDS = 20  # of play; Een 40, so everybody's 25 s turn runs out
 CONTAINERS = ("players", "chonks", "gunners", "skiffs", "hunters", "p", "seats")  # pid -> that player's record
 # what a person decides: held keys, aim, orders, triggers, picks, spending (present keys only)
 CHOICES = ("mx", "my", "ax", "ay", "tx", "ty", "goal", "route", "fire", "fire2", "tap", "drop", "want", "want_hook",
@@ -25,6 +25,8 @@ CHOICES = ("mx", "my", "ax", "ay", "tx", "ty", "goal", "route", "fire", "fire2",
            "sw", "strike", "target", "prey", "retreat", "act", "nest", "called", "shots", "items_used", "item_spent",
            "grapple", "jdir", "job", "leader", "rally", "carry")
 BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
+ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
+                     r"play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat)(_|$)")
 HELD = {  # what the one who drops out was holding or had ordered when the line went dead
     "bounty-hunters": [{"mx": 0, "my": 0, "gx": 800, "gy": 60, "ax": 800, "ay": 500}],
     "chonk-sticks": [{"mx": 0, "my": 0, "gx": 300, "gy": 80, "ax": 800, "ay": 300}],
@@ -115,6 +117,40 @@ def spy_on_damage(g, people):
     return dealt
 
 
+def spy_on_actions(g, people):
+    """Every action started in a person's name, landed or not: a throw, shot, strike, item, purchase, build, card or
+    order. Two ways: the game's action methods called for them, and anything new on the field that they own."""
+    begun = []
+
+    def wrap(name, fn):
+        def call(*args, **kw):
+            who = args[0] if args else None
+            pid = who if isinstance(who, str) else getattr(who, "pid", None)
+            # a person's enchanted creatures are left out until the owner has decided about the day-hunting wolf
+            if pid in people and (isinstance(who, str) or not hasattr(g, "by_pid") or g.by_pid[pid] == who.uid):
+                begun.append((name, pid))
+            return fn(*args, **kw)
+        return call
+    for name in dir(type(g)):
+        if name == "_strike" and hasattr(g, "skiffs"):
+            continue  # Skimmer's names the ship that was hit first
+        if ACTIONS.match(name) and callable(getattr(g, name)):
+            setattr(g, name, wrap(name, getattr(g, name)))
+    known = {}
+
+    def look():
+        for field, box in list(vars(g).items()):
+            if field.startswith("_") or field in ("fx", "units") or not isinstance(box, (list, dict)):
+                continue  # `units`: what a person's buildings and Garage turn out by themselves, by design
+            for e in (box.values() if isinstance(box, dict) else box):
+                pid = (e.get("o") or e.get("owner")) if isinstance(e, dict) else getattr(e, "owner", None)
+                if isinstance(pid, str) and pid in people and id(e) not in known:
+                    known[id(e)] = e  # (held, so its id is never used again)
+                    begun.append((field, pid))
+    look()
+    return begun, look
+
+
 def provoke(g, p):
     """A bot's blow on person p's character, for real, wherever p is. Kept alive, so it could answer."""
     foe = next((b for b in sorted(g.bots) if b != p), None)
@@ -169,24 +205,28 @@ async def test_nobody_ever_plays_for_a_person(slug, swap):
         for m in HELD.get(slug, []):
             await r.command(c, {"type": "input", **m})
     gone = r.ords["c"]
+    begun, look = spy_on_actions(g, people)
     caught.clear()  # (a right-click walk of their own uses the shared path steering while they are here)
     await r.disconnect(c)
     left = record(g, gone)
     held = {k: left[k] for k in MOVING if left.get(k) and not (slug == "capture-the-flag" and k in ("kx", "ky"))}
     assert held == {}  # let go of everything (Capture the Flag's kx, ky are a knockback, not keys)
     before = {p: choices(g, p) for p in people}
+    begun.clear()
     fx = []
-    for i in range(SECONDS * g.TICK):
+    for i in range((40 if slug == "een" else SECONDS) * g.TICK):
         if i == 3 * g.TICK:
             dealt.clear()  # whatever C had in the air when the line went dead has landed
+        spots = {p: (spot(g, p), pushed(g, p)) for p in people}  # before the blow: no sidestep from it either
         if i >= 3 * g.TICK and i % g.TICK == 0:
             for p in people:
                 provoke(g, p)
-        spots = {p: (spot(g, p), pushed(g, p)) for p in people}
         r.tick(dt)
         for p in people:
             was, push = spots[p]
             assert spot(g, p) == was or push or pushed(g, p) or i < 3 * g.TICK, (slug, people[p], was, spot(g, p))
+        look()
+        assert begun == [], (slug, [(what, people[p]) for what, p in begun])
         fx += g.fx
         g.fx = []
         assert not people.keys() & g.bots
