@@ -9,6 +9,8 @@ import type { NebulaFx } from "./nebulaFx";
 /** Station sizes (Balance v1; tools/nebula/station.py builds to them). */
 export const STATION = { deckR: 160, armTip: 240, armW: 46, gunAt: 217, orbR: 44 } as const;
 export const ARM_ANGLES = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4] as const;
+/** How long a broken-off arm tumbles and burns (s), and how long a wreck does. */
+export const ARM_OFF_S = 2, WRECK_S = 1.2;
 const HINGE_R = STATION.orbR + 11;
 /** The view: 800,000 px² of world on every screen shape. */
 export const VIEW_AREA = 800_000;
@@ -88,6 +90,31 @@ export class ScoutModel {
     }
   }
 }
+/** A Scout breaking up: its own six pieces keep its momentum, spread, turn over, burn and are gone in WRECK_S. */
+export class WreckModel {
+  readonly group = new Group();
+  private mat: NebulaMaterial; private bits: Mesh[]; private at: [number, number, number][];
+  constructor(m: NebulaModels) {
+    this.mat = nebulaMaterial(m.scoutMaps); this.group.visible = false;
+    this.bits = [0, 1, 2, 3, 4, 5].map((i) => new Mesh(m.scout.geo[`piece_${i}`], this.mat)); this.at = [0, 1, 2, 3, 4, 5].map((i) => m.scout.at[`piece_${i}`]); this.group.add(...this.bits);
+  }
+  hide() { this.group.visible = false; }
+  /** The ship died at (x, y) heading `a`, `age` seconds ago (positions already moved on with its momentum). */
+  draw(fx: NebulaFx, x: number, y: number, a: number, team: number, age: number, seed: number, t: number) {
+    const on = age >= 0 && age < WRECK_S; this.group.visible = on; if (!on) return;
+    const k = age / WRECK_S, go = (1 - Math.exp(-2.6 * age)) / 2.6; setTeam(this.mat, team);
+    this.group.position.set(x, SHIP_Y - 4, y); this.group.rotation.y = -a;
+    this.mat.u.uFlash.value = Math.max(0, 1 - age / 0.12); this.mat.u.uGone.value = Math.max(0, (k - 0.40) / 0.60);
+    const c = Math.cos(a), s = Math.sin(a);
+    this.bits.forEach((b, i) => {
+      const p = this.at[i], h = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453, q = h - Math.floor(h), n = Math.hypot(p[0], p[2]) || 1, v = 62 + 78 * q;
+      const px = p[0] + (p[0] / n) * v * go + (q - 0.5) * 30 * go, pz = p[2] + (p[2] / n) * v * go * 1.25 + (((q * 7) % 1) - 0.5) * 40 * go;
+      b.position.set(px, p[1], pz); b.rotation.set((q - 0.5) * 3.4 * age, (((q * 13) % 1) - 0.5) * 7 * age, (((q * 5) % 1) - 0.5) * 3.0 * age);
+      if (i < 4 && k < 0.92) fx.burn(x + px * c - pz * s, y + px * s + pz * c, (15 - i * 1.6) * (1 - 0.75 * k), t, seed + i * 3);
+    });
+    fx.blast(x, y, 46, age / 0.5, seed); fx.shards(x, y, 34, age / 0.55, seed, null);
+  }
+}
 const JETS = ["jet_main", "jet_left", "jet_right", "jet_nose_l", "jet_nose_r"];
 
 export type ArmState = "whole" | "hurt" | "gone" | "none";
@@ -99,6 +126,9 @@ export interface StationLook {
   burnt: number;                // 0 clean .. 1 burnt out
   aim: readonly number[];       // where each arm's guns point (map angle)
   out?: readonly number[];      // how far each arm has slid out, 0..1 (1 when left out)
+  power?: number;               // the holder's lamps and the windows, 0 off .. 1 (1 when left out)
+  rise?: number;                // how far a new holder's orb has come up out of the hollow, 0..1 (1 when left out)
+  scar?: number;                // how much of the charring shows, 0..1 (1 when left out)
   flash?: number;
 }
 
@@ -144,6 +174,7 @@ export class StationModel {
   private arms: { root: Group; whole: Mesh; hurt: Mesh; stump: Mesh; pod: Group; gun: Mesh; gunHurt: Mesh }[] = [];
   private petals: { pivot: Group; out: Mesh; inn: Mesh }[] = [];
   private orb: Mesh<SphereGeometry, ShaderMaterial>;
+  private offs: { root: Group; mat: NebulaMaterial }[] = [];
   constructor(m: NebulaModels) {
     const g = m.station.geo;
     this.deckMat = nebulaMaterial(m.deckMaps); this.parts = nebulaMaterial(m.partMaps);
@@ -157,6 +188,10 @@ export class StationModel {
       root.position.set(Math.cos(a) * STATION.deckR, 0, Math.sin(a) * STATION.deckR); root.add(slide, stump);
       this.group.add(root); this.arms.push({ root: slide, whole, hurt, stump, pod, gun, gunHurt });
     }
+    for (let i = 0; i < 4; i++) { // the pieces that break away: the arm outside its torn root, with the pod's lamps dead
+      const mat = nebulaMaterial(m.partMaps), root = new Group(); mat.u.uGrain.value = 0.12; root.visible = false;
+      root.add(new Mesh(g.arm_off, mat)); this.group.add(root); this.offs.push({ root, mat });
+    }
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2, side = new Group(), pivot = new Group(), out = new Mesh(g.petal, this.parts), inn = new Mesh(g.petal_in, this.parts);
       side.rotation.y = -a; side.position.set(Math.cos(a) * HINGE_R, 21, Math.sin(a) * HINGE_R);
@@ -167,6 +202,17 @@ export class StationModel {
     this.orb.scale.y = 0.34; this.orb.position.y = 6; this.group.add(this.orb);
   }
   place(x: number, y: number) { this.group.position.set(x, 0, y); }
+  /** An arm that broke off, `age` seconds ago: it swings out from its root, turns over slowly, burns and is gone at ARM_OFF_S.
+   *  A negative or later age hides it. Its middle (from the station's) goes to `out`. */
+  breakOff(i: number, age: number, team: number, out?: { x: number; y: number }) {
+    const { root, mat } = this.offs[i]; root.visible = age >= 0 && age < ARM_OFF_S; if (!root.visible) return;
+    const a = ARM_ANGLES[i], k = age / ARM_OFF_S, way = 78 * age - 9 * age * age, turnTo = a + (i % 2 ? -1 : 1) * (0.16 * age + 0.30 * age * age), r = STATION.deckR + way * 0.75;
+    // the mesh turns about its own middle, 42 px out from the root
+    const mx = Math.cos(a) * (r + 42) - Math.sin(a) * 10 * age, my = Math.sin(a) * (r + 42) + Math.cos(a) * 10 * age;
+    root.position.set(mx - Math.cos(turnTo) * 42, 6, my - Math.sin(turnTo) * 42); root.rotation.set(0, -turnTo, 0); root.rotateX((i % 2 ? 1 : -1) * 0.42 * age); root.scale.setScalar(1 - 0.10 * k);
+    setTeam(mat, team); mat.u.uLamp.value = age < 0.3 ? 0.5 * (Math.sin(age * 90) > 0 ? 1 : 0.2) : 0; mat.u.uGone.value = Math.max(0, (k - 0.42) / 0.58); mat.u.uFlash.value = Math.max(0, 0.5 - age * 6);
+    if (out) { out.x = mx; out.y = my; }
+  }
   /** Whether a point (from the station's middle) is over the deck or an arm: ships there drop a shadow. */
   static covers(dx: number, dy: number, arms: readonly ArmState[]) {
     if (dx * dx + dy * dy < STATION.deckR ** 2) return true;
@@ -178,11 +224,11 @@ export class StationModel {
     return false;
   }
   look(s: StationLook, t: number) {
-    const held = s.team >= 0 && s.burnt < 0.5, lamp = held ? 0.9 : s.burnt > 0 ? 0 : 0.10, power = held ? 1 : 0;
+    const held = s.team >= 0 && (s.burnt < 0.5 || s.scar !== undefined), on = s.power ?? 1, lamp = held ? 0.9 * on : s.burnt > 0 ? 0 : 0.10, power = held ? on : 0;
     for (const m of [this.deckMat, this.parts, ...this.armMats]) {
       setTeam(m, s.team); m.u.uLamp.value = lamp; m.u.uPower.value = power; m.u.uTime.value = t; m.u.uFlash.value = s.flash ?? 0;
     }
-    this.deckMat.u.uBurn.value = s.burnt;
+    this.deckMat.u.uBurn.value = s.burnt; this.deckMat.u.uScar.value = s.scar ?? 1;
     this.arms.forEach((a, i) => {
       const st = s.arms[i], on = st === "whole" || st === "hurt", out = s.out?.[i] ?? 1, back = (1 - out) * 82;
       a.root.visible = on && out > 0.01; a.root.position.x = -back; this.armMats[i].u.uClip.value = back > 0 ? back - 12 : -1e4;
@@ -195,6 +241,7 @@ export class StationModel {
       p.out.visible = lid && s.open < 0.5; p.inn.visible = lid && s.open > 0.45;
     }
     const u = this.orb.material.uniforms;
+    const up = Math.max(0.05, s.rise ?? 1); this.orb.scale.set(up, 0.34 * up, up);
     this.orb.visible = s.orb !== "none" && s.open > 0; u.uTeam.value.set(teamColor(s.team)); u.uTime.value = t; u.uCrack.value = s.orb === "hurt" ? 1 : 0; u.uFlash.value = s.flash ?? 0;
   }
 }

@@ -31,7 +31,7 @@ export class QuadBatch {
         void main() {
           vec4 s = texture2D(t, vUv); float a = s.g * vC.a; vec3 col; float h = s.r;
           if (vK.x < 0.5) col = mix(vC.rgb, vec3(1.0), h * 0.92);
-          else if (vK.x < 1.5) { h *= vC.r; col = vec3(1.0, 0.18, 0.03) * smoothstep(0.02, 0.4, h) + vec3(0.25, 0.50, 0.06) * smoothstep(0.3, 0.7, h) + vec3(0.15, 0.3, 0.55) * smoothstep(0.65, 1.0, h) + vec3(0.035, 0.03, 0.035); }
+          else if (vK.x < 1.5) { h *= vC.r; col = vec3(1.0, 0.18, 0.03) * smoothstep(0.02, 0.4, h) + vec3(0.25, 0.36, 0.05) * smoothstep(0.25, 0.75, h) + vec3(0.15, 0.36, 0.62) * smoothstep(0.7, 1.0, h) + vec3(0.035, 0.03, 0.035); }
           else if (vK.x < 2.5) col = vC.rgb * (0.25 + 0.95 * h);
           else col = h < 0.5 ? vec3(0.80, 0.84, 0.92) * (0.13 + h * 1.75) : mix(vC.rgb, vec3(1.0), smoothstep(0.62, 1.0, h) * 0.9);
           gl_FragColor = vec4(col * a, a * (1.0 - vK.y));   // vK.y: 1 = pure light, 0 = solid
@@ -106,6 +106,46 @@ export class NebulaFx {
       this.over.add(x + c * back, y + s * back, w, h, a, CELLS.ripple, TINT, 0.9, r * 0.92 + 0.08, g * 0.92 + 0.08, b * 0.92 + 0.08, (i ? 0.55 : 1) * f * (0.4 + 0.6 * f));
     }
     this.over.add(x, y, 30, 30, 0, CELLS.glow, TINT, 1, r, g, b, 0.6 * f * f * f);
+  }
+  /** A fireball about `size` wide at its biggest, `k` 0..1 through its life: a white flash, then burning clouds that thin
+   *  out into smoke. It has no edge and no ring: rings mean damage. */
+  blast(x: number, y: number, size: number, k: number, seed: number) {
+    if (k < 0 || k >= 1) return;
+    const f = 1 - k, rnd = (i: number) => { const h = Math.sin(seed * 9.17 + i * 41.3) * 24634.63; return h - Math.floor(h); };
+    if (k > 0.10) for (let i = 0; i < 4; i++) { // smoke first, so the fire burns through it and leaves it behind
+      const a = rnd(i + 9) * 6.28, z = size * (0.55 + 0.75 * k), d = size * (0.10 + 0.30 * k);
+      this.over.add(x + Math.cos(a) * d + k * size * 0.14, y + Math.sin(a) * d - k * size * 0.10, z, z, a + k * 0.6, CELLS.smoke + Math.min(15, Math.floor(k * 16)), SMOKE, 0, 0.27, 0.255, 0.26, 0.60 * f ** 1.2 * Math.min(1, (k - 0.10) * 6));
+    }
+    if (k < 0.75) for (let i = 0; i < 4; i++) {
+      const q = Math.min(1, Math.max(0, k / 0.75 - i * 0.05)), a = rnd(i) * 6.28, d = size * (i ? 0.24 : 0) * (0.5 + q), z = size * (0.55 + 0.5 * Math.sqrt(q)) * (i ? 0.60 + 0.2 * rnd(i + 3) : 1);
+      this.over.add(x + Math.cos(a) * d, y + Math.sin(a) * d, z, z, rnd(i + 5) * 6.28, CELLS.blast + 1 + Math.min(12, Math.floor(q * 13)), FIRE, 0.25, 1.05 - 0.55 * q, 0, 0, Math.min(1, (1 - q) * 1.9));
+    }
+    if (k < 0.8) { const w = 1 - k / 0.8; this.over.add(x, y, size * 1.9, size * 1.9, 0, CELLS.glow, TINT, 1, 1, 0.34, 0.08, 0.42 * w); }
+    if (k < 0.25) { const w = 1 - k / 0.25; this.over.add(x, y, size * 2.0, size * 2.0, 0, CELLS.glow, TINT, 1, 1, 0.80, 0.55, 0.95 * w * w); this.over.add(x, y, size * 1.15, size * 1.15, seed, CELLS.impact, TINT, 1, 1, 0.92, 0.8, w); }
+  }
+  /** The flash of something big going: white, then a breath of its colour, `k` 0..1. Soft to its edge, never a ring. */
+  flash(x: number, y: number, size: number, k: number, color: string) {
+    if (k < 0 || k >= 1) return;
+    const [r, g, b] = srgb(color), f = 1 - k;
+    this.over.add(x, y, size, size, 0, CELLS.glow, TINT, 1, r, g, b, f * f); this.over.add(x, y, size * 0.62, size * 0.62, 0, CELLS.glow, TINT, 1, 1, 1, 1, f * f * f);
+  }
+  /** Bits thrown out to at most `reach`, `k` 0..1: glowing metal, or in a colour (glass from a broken orb). */
+  shards(x: number, y: number, reach: number, k: number, seed: number, color: string | null, many = 10) {
+    if (k < 0 || k >= 1) return;
+    const f = 1 - k, [r, g, b] = color ? srgb(color) : [1, 0.6, 0.3];
+    for (let i = 0; i < many; i++) {
+      const h = Math.sin(seed * 12.9 + i * 78.2) * 43758.5, q = h - Math.floor(h), d = (i + q) / many * Math.PI * 2, go = reach * (0.45 + 0.55 * ((q * 7.3) % 1)) * (1 - f * f), len = reach * 0.20 * f + 7, wide = color ? 24 : 17;
+      if (color) this.over.add(x + Math.cos(d) * go, y + Math.sin(d) * go, len + 4, wide, d, CELLS.spark, TINT, 0.7, r, g, b, Math.min(1, f * 1.5));
+      else this.over.add(x + Math.cos(d) * go, y + Math.sin(d) * go, len, wide, d, CELLS.spark, FIRE, 0.9, 0.7 + 0.6 * f, 0, 0, Math.min(1, f * 1.5));
+    }
+  }
+  /** Smoke with a dull glow under it: a stump, or the burnt-out hollow. */
+  smoulder(x: number, y: number, size: number, t: number, seed: number, strength = 1) {
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.30 + i / 4 + seed * 0.37) % 1, z = size * (0.7 + 1.7 * k);
+      this.over.add(x + k * size * 1.2 + Math.sin(seed + i * 2.1) * size * 0.12, y - k * size * 0.8 + Math.cos(seed + i * 1.7) * size * 0.12, z, z, seed + i * 1.3 + k * 0.4, CELLS.smoke + Math.min(15, Math.floor(k * 16)), SMOKE, 0, 0.27, 0.26, 0.275, 0.60 * strength * Math.min(1, k * 4) * (1 - k) ** 1.2);
+    }
+    this.over.add(x, y, size * 1.5, size * 1.5, 0, CELLS.glow, TINT, 1, 0.9, 0.16, 0.03, 0.30 * strength * (0.8 + 0.2 * Math.sin(t * 7 + seed)));
   }
   /** A burning spot: a deep red-orange flame under a thin column of smoke that drifts down and to the right. */
   burn(x: number, y: number, size: number, t: number, seed: number) {
