@@ -205,6 +205,13 @@ P12 **No art, no hull.** `HULL_ART` (nebulaModels.ts) lists the finished hulls. 
    beams or wreck. The shop's row offers a hull only when `NEBULA_SHOP_KEYS` also holds its picture and its better gun's.
    The server doesn't read this list: a server that sells or flies an unfinished hull has invisible ships, so `SWITCHES["hulls"]`
    may name finished hulls only (N7).
+P13 **Sounds that last** (Release 3; `nebula.ts`). Each kind of beam has one running sound (`NEBULA_LOOPS`), as loud as the loudest beam of
+   that kind on your screen: yours in full, another's softer the further off it is; the focusing one goes from half to all of its level with its heat.
+   The charge is one sound of the group `neb_charge`, cut (`stopGroup` in `audio.ts`) when the charge ends early. All of them are quiet within a second of
+   the results or a lost connection, and at once in a hidden tab; yours also when your ship dies. A charge held while the tab is hidden is dropped on the page:
+   the server fires or loses it by its own rules.
+P14 **Both steerings are one thrust.** `point()` turns the held keys into the thrust on the map for this moment's aim before it is sent, predicted or
+   drawn, so hulls, guns, charges and beams know nothing of the option. Tested for all hulls, bare and with the best engine.
 P10 Prediction and drawing positions: ≤ 1 ms per frame at 4x CPU slowdown, no per-frame allocation.
 
 ## F: frame budget and art limits
