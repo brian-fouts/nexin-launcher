@@ -711,7 +711,7 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
 hulls the bot has seen, half as much weight for breaking an enemy station or holding its own, and less for a hull a teammate already has.
 
 **Checked on fresh seeds, 2026-12-25** (rules 1, 2, 8 and 9 as built; 200 matches of 10 minutes and 25 of 30 with 2 teams, 60 each with 3 and 4; seeds 710001 and up, used by nobody before).
-**Both early targets are missed.** The right column is the same matches with the reserve: +1 gold a second per 2 kills behind, at most +5. **The reserve is measured only, not built.**
+**Both early targets are missed.** The right column is the same matches with the reserve: +1 gold a second per 2 kills behind, at most +5. The reserve has been built since, behind `hulls`, and is the rule (section 4).
 
 | | As built | With the reserve | Target |
 |---|---|---|---|
