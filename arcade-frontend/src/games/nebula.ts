@@ -13,7 +13,9 @@ import { NEBULA_CLIPS, NEBULA_SOUNDS } from "./nebulaSounds";
 import { diff, dist, norm } from "./nebulaWrap";
 import { canvasSize, type GameClient, type GameCtx } from "./types";
 
-const SHIPS = 12;
+const SHIPS = 12, RETRY = [2, 4, 8, 15]; // s between two tries at loading the files
+const SEEN_PAST = 12; // px past the screen's edge at which part of a ship still shows
+const FRESH = 500; // ms without the match moving on, after which your gun stops answering
 /** For scripts/nebula-play.mjs and the tests: what the page has drawn and measured. */
 export interface NebulaPerf { ready: boolean; frames: number; ms: number[]; calls: number; triangles: number; clears: number; me: { x: number; y: number; gap: number }; cam: { x: number; y: number }; view: { w: number; h: number }; writes: number; views: number; frame: Frame }
 
@@ -36,7 +38,7 @@ export default function nebula(c: GameCtx): GameClient {
   const place = { x: 0, y: 0, look };
   const perf: NebulaPerf = { ready: false, frames: 0, ms: [], calls: 0, triangles: 0, clears: 0, me: { x: 0, y: 0, gap: 0 }, cam: { x: 0, y: 0 }, view: box, writes: 0, views: 0, frame };
   (window as unknown as { __nebula: NebulaPerf }).__nebula = perf;
-  let stat: any = null, g: any = null, me: any = null, scene: NebulaScene | null = null, loading = false, gone = false;
+  let stat: any = null, g: any = null, me: any = null, scene: NebulaScene | null = null, loading = false, gone = false, misses = 0, grewAt = -1e9;
   let seq = 0, press = 0, aim = 0, reach = 0, ever = false, wasOwner = -1, side = 0, last = 0, aspect = 16 / 9;
   let hint = "", life = -1, born = 0, sheltered = -1e9, camSet = false, launched = false, clips = false, started = false, cursor = "";
   const P = { x: 0, y: 0, a: 0 };
@@ -64,7 +66,10 @@ export default function nebula(c: GameCtx): GameClient {
     if (loading || scene || gone || !stat) return;
     loading = true;
     NebulaScene.load(c.canvas, Array.from({ length: SHIPS }, (_, i) => teamOf(i)), docks()).then((s) => { if (gone) s.destroy(); else { scene = s; perf.ready = true; } })
-      .catch(() => { setTimeout(load, 2000); }) // a file is missing: the loading screen stays, and it is asked for again
+      .catch((e) => { // the loading card stays, and the files are asked for again
+        if (++misses === 2) console.error("Nexin Nebula: its files won't load", e);
+        setTimeout(load, RETRY[Math.min(misses, RETRY.length) - 1] * 1000);
+      })
       .finally(() => { loading = false; });
   };
 
@@ -74,7 +79,7 @@ export default function nebula(c: GameCtx): GameClient {
     if (mouse.in) { aim = Math.atan2(y, x); reach = Math.min(1000, Math.hypot(x, y)); }
   };
   const send = (now: number, hard: boolean) => {
-    if (!player || !me) return;
+    if (!player || !me || !scene) return; // a bot flies your ship until you can see it
     aimNow();
     if (!sender.due(now, hard, aim)) return;
     sender.sent(now, aim);
@@ -87,7 +92,7 @@ export default function nebula(c: GameCtx): GameClient {
   const kd = (e: KeyboardEvent) => { if (typing(e) || !/^Key[WASD]$/.test(e.code)) return; held.add(e.code); steer(); if (pending) { pending = false; send(performance.now(), true); } };
   const ku = (e: KeyboardEvent) => { if (!held.delete(e.code)) return; steer(); if (pending) { pending = false; send(performance.now(), true); } };
   const pm = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.in = true; };
-  const pd = (e: PointerEvent) => { if (e.button !== 0) return; pm(e); mouse.down = true; press++; gun.press(time.at(performance.now())); send(performance.now(), true); };
+  const pd = (e: PointerEvent) => { if (e.button !== 0 || !scene) return; pm(e); mouse.down = true; press++; gun.press(time.at(performance.now())); send(performance.now(), true); };
   const pu = (e: PointerEvent) => { if (e.button !== 0 || !mouse.down) return; mouse.down = false; send(performance.now(), true); };
   const blur = () => { held.clear(); mouse.down = false; steer(); send(performance.now(), true); };
   const cm = (e: Event) => e.preventDefault();
@@ -147,9 +152,14 @@ export default function nebula(c: GameCtx): GameClient {
     }
   };
 
+  /** Is a ship there on this screen? The server sends a margin around it too, to have ships in place as they come in. */
+  const onScreen = (x: number, y: number) => {
+    const S = stat.station;
+    return Math.abs(diff(me ? me.x : S.x, x)) <= box.w / 2 + SEEN_PAST && Math.abs(diff(me ? me.y : S.y, y)) <= box.h / 2 + SEEN_PAST;
+  };
   const died = (now: number) => {
     const t = teamOf(me.id); let foes = 0, friends = 0;
-    for (const r of g.ships) { if (r[0] === me.id || dist(r[1], r[2], me.x, me.y) > 650) continue; if (teamOf(r[0]) === t) friends++; else if (!(r[8] & 2)) foes++; }
+    for (const r of g.ships) { if (r[0] === me.id) continue; if (teamOf(r[0]) !== t) { if (!(r[8] & 2) && onScreen(r[1], r[2])) foes++; } else if (dist(r[1], r[2], me.x, me.y) <= 650) friends++; }
     const st = g.st as StationRow | null, near = dist(me.x, me.y, stat.station.x, stat.station.y) < 420;
     hint = deathHint({ gun: me.by?.[1] ?? "", nearStation: near, theirStation: near && !!st && st.o >= 0 && st.o !== t && st.b > 0, leftStation: now / 1000 - sheltered, foes, friends, life: now / 1000 - born, fromDock: 0 });
   };
@@ -159,6 +169,7 @@ export default function nebula(c: GameCtx): GameClient {
       if (s) { stat = s; load(); }
       if (!stat || !view.ships) return;
       const board = view.board ?? g?.board;
+      if (!g || view.t > g.t) grewAt = now;
       g = view; g.board = board; perf.views++;
       frame.now = now / 1000;
       const old = time.at(now), was = me;
@@ -227,7 +238,7 @@ export default function nebula(c: GameCtx): GameClient {
       }
       // your gun
       const wpn = me ? stat.weapons[me.gun] : null;
-      if (wpn && alive && !me.auto && own.flying) {
+      if (wpn && alive && !me.auto && own.flying && now - grewAt < FRESH) {
         let ring = false; for (const [x, y] of stat.dock.at[stat.nteams]) if (dist(x, y, own.pos.x, own.pos.y) <= stat.dock.r) ring = true;
         if (gun.fires(s, mouse.down, !ring, 1 / wpn.rate)) {
           const k = side++ & 1; scene.muzzle(mine, k, 0, 0, aim, P);
@@ -246,6 +257,7 @@ export default function nebula(c: GameCtx): GameClient {
       if (perf.ms.length >= 600) perf.ms.length = 0; perf.ms.push(performance.now() - t0);
     },
     busy: () => !scene,
+    loadNote: () => (scene ? null : misses < 2 ? "" : "The game's files aren't loading. It keeps trying."),
     notice: hud.shell.notice,
     destroy() {
       gone = true; scene?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
@@ -270,7 +282,7 @@ export default function nebula(c: GameCtx): GameClient {
   const minimap = (st: StationRow | null): MapView => {
     const S = stat.station; let n = 0; shown.length = 0;
     const add = (i: number, x: number, y: number) => { if (me && i === me.id) return; const m = marks[n++]; m.x = x; m.y = y; m.team = teamOf(i); shown.push(m); };
-    for (const r of g.ships) add(r[0], r[1], r[2]);
+    for (const r of g.ships) if ((me && teamOf(r[0]) === teamOf(me.id)) || onScreen(r[1], r[2])) add(r[0], r[1], r[2]);
     for (const r of g.mates ?? []) add(r[0], r[1], r[2]);
     map.size = stat.map; map.x = me ? me.x : S.x; map.y = me ? me.y : S.y; map.me = me && me.st !== "dead" ? (me.auto && deg[me.id] !== null ? (deg[me.id]! * Math.PI) / 180 : aim) : null;
     if (!map.docks.length) map.docks = stat.dock.at[stat.nteams].map(([x, y]: [number, number], team: number) => ({ x, y, team }));

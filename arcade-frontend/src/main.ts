@@ -16,7 +16,7 @@ import { isMuted, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import { canvasSize, watchCanvasSize, type GameClient, type GameFactory } from "./games/types";
-import { LOADING_TEXT, STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor } from "./roomState";
+import { LOADING_TEXT, STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor, overlayNow } from "./roomState";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import { upgradesBlock } from "./summaryUpgrades";
 import { storyBlock } from "./summaryStory";
@@ -215,7 +215,7 @@ function playPage(gi: GameInfo) {
     // no game-start sound: the owner rejected the start drum (2026-12-20)
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
     if (shows === "ended") renderEnd(m.room);
-    else if (shows === "loading") renderLoading(m.room);
+    else if (overlayNow(phase, client?.loadNote?.()) === "loading") renderLoading(m.room);
     else { overlay.classList.add("hidden"); loadingCard = null; }
   }
 
@@ -240,7 +240,7 @@ function playPage(gi: GameInfo) {
 
   /** The game is built and drawing under this card, its clock frozen, until every player's page has loaded it. */
   function renderLoading(room: any) {
-    const text = loadingNote(room, loadedSent);
+    const text = client?.loadNote?.() || loadingNote(room, loadedSent);
     if (loadingCard) {
       if (loadingCard.last !== text) loadingCard.note.textContent = loadingCard.last = text;
       return;

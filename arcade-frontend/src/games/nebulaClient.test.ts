@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import rules from "./nebulaRules.json";
 import { diff } from "./nebulaWrap";
 
-const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[] }));
+const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any }));
+vi.mock("./nebulaHud", async (real) => { const m = await real<typeof import("./nebulaHud")>(); return { ...m, NebulaHud: class extends m.NebulaHud { view(...a: Parameters<InstanceType<typeof m.NebulaHud>["view"]>) { S.map = { ...a[4], ships: a[4].ships.map((x: any) => ({ ...x })) }; return super.view(...a); } } }; });
 vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => null, loadClips: async () => {} }));
 vi.mock("./nebulaScene", () => ({
   NebulaScene: { load: async () => {
@@ -45,6 +46,44 @@ describe("Nexin Nebula client", () => {
   it("a file that fails to load keeps the loading screen, and is asked for again", async () => {
     S.fail = 1; await begin(); expect(client.busy()).toBe(true); client.frame(now); expect(S.drawn).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(2100); await settle(); expect(S.loads).toBe(2); expect(client.busy()).toBe(false);
+  });
+  it("dropping in: the loading card stays until the files are in, and says so when they won't come", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {}); S.fail = 5;
+    expect(client.loadNote()).toBe(""); await begin(); expect(client.loadNote()).toBe(""); expect(said).not.toHaveBeenCalled();
+    for (const [wait, loads] of [[2000, 2], [4000, 3], [8000, 4], [15000, 5], [15000, 6]]) {
+      expect(client.loadNote()).not.toBeNull(); await vi.advanceTimersByTimeAsync(wait - 1); expect(S.loads).toBe(loads - 1);
+      await vi.advanceTimersByTimeAsync(1); await settle(); expect(S.loads).toBe(loads);
+      if (loads < 6) expect(client.loadNote()).toMatch(/files aren't loading.*keeps trying/);
+    }
+    expect(client.loadNote()).toBeNull(); expect(said).toHaveBeenCalledTimes(1); said.mockRestore();
+  });
+  it("keys and clicks send nothing until you can see your ship", async () => {
+    S.fail = 1; await begin();
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); dom.dispatch(dom.canvas, "pointerdown", { clientX: 640, clientY: 600 }); client.frame(now += 500); expect(sent).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(2100); await settle(); step(view()); expect(sent[0]).toMatchObject({ mx: 1, fire: 0 });
+  });
+  it("the minimap shows an enemy only while it is on your screen, teammates always (V3)", async () => {
+    await begin();
+    const half = () => (dom.window as any).__nebula.view.h / 2, on = () => S.map.ships.map((m: any) => m.team).sort(); step(view());
+    for (const [x, y] of [[3000, 1000], [0, 3], [5998, 5990]]) for (const s of [1, -1]) {
+      const at = (off: number) => { const d = (half() + off) * s; return ((y + d) % 6000 + 6000) % 6000; }, m = { x, y, life: x + 2 };
+      step(view({ ships: [row(0, x, y), row(7, x, at(60))] }, m)); expect(on()).toEqual([]);
+      step(view({ ships: [row(0, x, y), row(7, x, at(-10))] }, m)); expect(on()).toEqual([1]);
+      step(view({ ships: [row(0, x, y), row(1, x, at(60))], mates: [[2, 100, 4000]] }, m)); expect(on()).toEqual([0, 0]);
+    }
+  });
+  it("a watcher's minimap shows the ships on the screen, whoever they are", async () => {
+    client.destroy(); await start("watcher"); const C = rules.station.y, v = (ships: any[]) => ({ ...view({ ships }), me: undefined });
+    client.state({ ...v([]), board }, [], stat(), now); await settle(); client.frame(now); const h = (dom.window as any).__nebula.view.h / 2;
+    step(v([row(0, 3000, C + h + 60), row(7, 3000, C - h - 60), row(1, 3000, C + h - 10)])); expect(S.map.ships.map((m: any) => m.team)).toEqual([0]);
+  });
+  it("your gun is silent when the match stands still: the connection is gone, or it is over", async () => {
+    await begin(); step(view()); step(view()); dom.dispatch(dom.window as any, "pointermove", { clientX: 640, clientY: 600 }); dom.dispatch(dom.canvas, "pointerdown", { clientX: 640, clientY: 600 });
+    const shots = () => S.played.filter((c) => /shot|gun|light/i.test(c)).length, played = () => S.played.length;
+    for (let i = 0; i < 20; i++) client.frame(now += 16); expect(shots()).toBeGreaterThan(0);
+    for (let i = 0; i < 20; i++) client.frame(now += 16); const n = played();
+    for (let i = 0; i < 120; i++) client.frame(now += 16); expect(played()).toBe(n);
+    t += 2.2; for (let i = 0; i < 20; i++) step(view()); expect(played()).toBeGreaterThan(n);
   });
   it("your ship is in the middle everywhere, also over the map's edges", async () => {
     await begin();
