@@ -360,20 +360,21 @@ Filled in by us, until the owner says otherwise:
   (Dreadnought) in an even match.
 - Holding the station the whole match is worth about 1.4 times the power of the other team at worst, not a runaway.
 - A kill pays 100, more for the victim's streak and more for how long they survived: 200 on average, 700 at most.
-- At the owner's 100 kills and 30 minutes, 2 teams end at about 26 minutes with one team ahead, and between 100 kills and the
-  clock when even; 3 and 4 teams end on the clock.
+- At the owner's 100 kills and 30 minutes, most matches end on the clock; with 2 teams, one that is well ahead reaches 100 just before it.
 
 ### 1. Ship classes
 
 | Class | Hull | Armor | Effective health | Thrust (px/s²) | Top speed (px/s) | Reverse course | Radius | Price |
 |---|---|---|---|---|---|---|---|---|
-| Scout | 150 | 0% | 150 | 420 | 340 | 1.6 s | 15 | start |
-| Interceptor | 180 | 5% | 189 | 370 | 325 | 1.8 s | 17 | 400 |
-| Fighter | 240 | 10% | 267 | 310 | 295 | 1.9 s | 19 | 800 |
-| Gunship | 310 | 15% | 365 | 240 | 260 | 2.2 s | 23 | 1,200 |
-| Missile frigate | 350 | 15% | 412 | 190 | 235 | 2.5 s | 26 | 1,500 |
-| Dreadnought | 560 | 25% | 747 | 140 | 205 | 2.9 s | 32 | 2,600 |
+| Scout | 200 | 0% | 200 | 420 | 340 | 1.6 s | 15 | start |
+| Interceptor | 240 | 5% | 253 | 370 | 325 | 1.8 s | 17 | 400 |
+| Fighter | 320 | 10% | 356 | 310 | 295 | 1.9 s | 19 | 800 |
+| Gunship | 415 | 15% | 488 | 240 | 260 | 2.2 s | 23 | 1,200 |
+| Missile frigate | 465 | 15% | 547 | 190 | 235 | 2.5 s | 26 | 1,500 |
+| Dreadnought | 745 | 25% | 993 | 140 | 205 | 2.9 s | 32 | 2,600 |
 
+- **Hulls grew by a third after the first playable match** (from 150, 180, 240, 310, 350, 560): ships died too fast there (section 5).
+  All classes alike, so duels, prices and parts keep their proportions. Weapon damage is unchanged.
 - `effective health = hull / (1 - armor)`; armor cuts every hit by that share, except needles and railgun shots.
 - `time to reverse = 2 x top speed / thrust`.
 - **Radius** is the hit circle, in world px. All ships grew at plan review (from 12, 14, 16, 20, 23, 30): a Scout is now 25 px
@@ -452,23 +453,23 @@ Base weapons, no parts (seconds; row shoots column):
 
 | | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| Scout | 5.9 | 6.7 | 8.5 | 10.4 | 11.1 | 19.2 |
-| Interceptor | 3.9 | 4.9 | 6.8 | 9.2 | 10.3 | 18.7 |
-| Fighter | 5.1 | 5.6 | 6.9 | 8.1 | 8.5 | 14.3 |
-| Gunship | 4.0 | 4.6 | 5.8 | 7.0 | 7.5 | 13.2 |
-| Frigate | 5.3 | 5.5 | 6.2 | 6.5 | 6.2 | 9.7 |
-| Dreadnought | 5.9 | 6.4 | 7.7 | 8.6 | 8.3 | 12.7 |
+| Scout | 7.9 | 8.9 | 11.4 | 13.9 | 14.8 | 25.5 |
+| Interceptor | 5.2 | 6.5 | 9.0 | 12.3 | 13.7 | 24.8 |
+| Fighter | 6.7 | 7.4 | 9.2 | 10.9 | 11.3 | 19.0 |
+| Gunship | 5.4 | 6.1 | 7.7 | 9.4 | 10.0 | 17.5 |
+| Frigate | 7.1 | 7.4 | 8.3 | 8.6 | 8.3 | 12.9 |
+| Dreadnought | 7.9 | 8.6 | 10.2 | 11.5 | 11.1 | 16.8 |
 
 Upgraded weapons, full engine and shield on both sides:
 
 | | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| Scout | 7.0 | 6.8 | 7.1 | 6.5 | 5.9 | 7.4 |
-| Interceptor | 4.0 | 4.6 | 5.9 | 7.5 | 8.2 | 14.0 |
-| Fighter | 5.4 | 6.0 | 7.5 | 8.6 | 9.1 | 13.2 |
-| Gunship | 6.6 | 7.2 | 8.6 | 9.7 | 9.5 | 15.0 |
-| Frigate | 6.2 | 7.0 | 8.6 | 9.9 | 9.8 | 15.4 |
-| Dreadnought | 9.2 | 10.2 | 11.9 | 12.5 | 11.9 | 17.5 |
+| Scout | 9.4 | 9.0 | 9.5 | 8.7 | 7.9 | 9.9 |
+| Interceptor | 5.0 | 5.8 | 7.5 | 9.6 | 10.6 | 18.3 |
+| Fighter | 7.2 | 8.0 | 10.0 | 11.5 | 12.1 | 17.5 |
+| Gunship | 8.8 | 9.6 | 11.5 | 12.9 | 12.6 | 19.9 |
+| Frigate | 8.3 | 9.3 | 11.5 | 13.3 | 13.1 | 20.5 |
+| Dreadnought | 12.3 | 13.6 | 15.9 | 16.8 | 15.8 | 23.2 |
 
 **Each class's job and counter**
 
@@ -479,19 +480,19 @@ Upgraded weapons, full engine and shield on both sides:
 | Fighter | long range; lines up ships crossing the station | Dreadnought in a straight trade; an Interceptor that gets close |
 | Gunship | all-rounder; blast reaches sheltering ships | Dreadnought |
 | Missile frigate | hits the station from outside its guns; catches dodgers with Remote warhead | light ships that get close early on |
-| Dreadnought | breaks the station, clears its deck | a full needle Scout (7.4 s against 9.2 s); being outrun |
+| Dreadnought | breaks the station, clears its deck | a full needle Scout (9.9 s against 12.3 s); being outrun |
 
 **Same gold, who wins?** Average duel ratio against the best build of every class at that budget. Above 1 wins more (repair bots left out):
 
 | Gold | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| 1,000 | 1.14 | 1.07 | 0.82 | - | - | - |
-| 2,000 | 1.21 | 1.18 | 1.02 | 0.92 | 0.74 | - |
-| 3,500 | 1.07 | 1.07 | 1.04 | 1.01 | 0.97 | 0.85 |
-| 5,500 | 0.95 | 1.03 | 1.04 | 0.98 | 0.99 | 1.01 |
-| 9,400 | 0.92 | 1.00 | 1.02 | 0.98 | 0.98 | 1.11 |
+| 1,000 | 1.12 | 1.11 | 0.80 | - | - | - |
+| 2,000 | 1.19 | 1.23 | 1.01 | 0.92 | 0.73 | - |
+| 3,500 | 1.06 | 1.11 | 1.03 | 1.01 | 0.97 | 0.85 |
+| 5,500 | 0.94 | 1.06 | 1.03 | 0.98 | 0.98 | 1.01 |
+| 9,400 | 0.91 | 1.04 | 1.01 | 0.98 | 0.97 | 1.11 |
 
-**Changed at plan review** (duel ratios before -> after, from all changes together):
+**Changed at plan review** (duel ratios before -> after, from all changes together; the larger hulls since then moved them by 0.05 at most):
 
 | Problem | Change | Result |
 |---|---|---|
@@ -555,30 +556,30 @@ Upgraded weapons, full engine and shield on both sides:
 
 | Attackers and defenders alike | 1 on 1 | 3 on 1 | 3 on 3 | 6 on 1 | 6 on 3 | 6 on 6 |
 |---|---|---|---|---|---|---|
-| Base Scouts, start | 15 | 1.7 | 4.5 | 7 s, lose 2 | 1.1 | 2.1 |
-| Gunships with step 1 parts, 5 min | 8 | 14 s, lose 2 | 2.3 | 5 s, lose 1 | 6 s, lose 2 | 1.1 |
-| Railgun Fighters with step 1 parts, 10 min | 11 | 1.2 | 3.4 | 5 s, lose 1 | 7 s, lose 4 | 1.7 |
-| Full Scouts, late | 19 | 2.1 | 5.7 | 11 s, lose 2 | 1.4 | 2.8 |
-| Full Interceptors, late | 25 | 2.8 | 8.0 | 12 s, lose 3 | 2.0 | 3.9 |
-| Full Gunships, late | 9 | 20 s, lose 2 | 2.7 | 7 s, lose 1 | 8 s, lose 3 | 1.3 |
-| Full Dreadnoughts, late | 3 | 10 s, lose 1 | 1.1 | 5 s, lose 0 | 5 s, lose 1 | 5 s, lose 2 |
+| Base Scouts, start | 12 | 1.3 | 3.3 | 7 s, lose 1 | 9 s, lose 4 | 1.6 |
+| Gunships with step 1 parts, 5 min | 6 | 12 s, lose 1 | 1.7 | 5 s, lose 0 | 6 s, lose 1 | 7 s, lose 4 |
+| Railgun Fighters with step 1 parts, 10 min | 8 | 14 s, lose 2 | 2.5 | 5 s, lose 1 | 6 s, lose 2 | 1.2 |
+| Full Scouts, late | 14 | 1.6 | 4.3 | 11 s, lose 1 | 1.1 | 2.1 |
+| Full Interceptors, late | 20 | 2.2 | 6.4 | 11 s, lose 2 | 1.6 | 3.1 |
+| Full Gunships, late | 6 | 16 s, lose 1 | 2.0 | 7 s, lose 1 | 7 s, lose 2 | 11 s, lose 5 |
+| Full Dreadnoughts, late | 2.5 | 10 s, lose 0 | 12 s, lose 2 | 5 s, lose 0 | 5 s, lose 1 | 5 s, lose 1 |
 
 Smaller teams, one team attacking alone:
 
 | | 1 defender | 2 defenders | Full team sheltering | All rivals against a full team |
 |---|---|---|---|---|
-| 4 base Scouts (3 x 4) | 8 s, lose 2 | 1.2 | 2.2 | 4 s, lose 3 |
-| 3 base Scouts (4 x 3) | 9 s, lose 2 | 1.5 | 2.2 | 2 s, lose 1 |
-| 4 full Gunships (3 x 4) | 7 s, lose 1 | 8 s, lose 2 | 1.3 | 3 s, lose 1 |
-| 3 full Gunships (4 x 3) | 7 s, lose 1 | 9 s, lose 2 | 1.3 | 3 s, lose 1 |
+| 4 base Scouts (3 x 4) | 7 s, lose 1 | 9 s, lose 3 | 1.6 | 3 s, lose 2 |
+| 3 base Scouts (4 x 3) | 8 s, lose 1 | 1.2 | 1.7 | 2 s, lose 1 |
+| 4 full Gunships (3 x 4) | 7 s, lose 1 | 7 s, lose 1 | 11 s, lose 3 | 3 s, lose 1 |
+| 3 full Gunships (4 x 3) | 7 s, lose 1 | 8 s, lose 1 | 11 s, lose 3 | 2 s, lose 1 |
 
 - **Can a team of 4 or 3 do it alone? Yes:** 10 s if nobody is home, about two assaults against a whole sheltering team.
 - **With 3 or 4 teams the holder faces 8 or 9 enemies** and can't hold for long if they all come. They also shoot each
   other, so the real figure sits between the last two columns.
 - **Can a team without heavy ships move a sheltered defender? Yes,** by breaking the station under them. Full Scouts need
-  1.6 assaults against six sheltering Dreadnoughts. All-Interceptor teams are worst at it (3.9).
-- **Without the double damage rule** six Scouts would need 3.5 assaults instead of 2.1, and hiding would beat fighting.
-- **Heavy ships do it directly:** the blast kills a sheltering Scout in 4 to 5 s and a Dreadnought in 17 to 18 s (upgraded
+  about 1.2 assaults against six sheltering Dreadnoughts. All-Interceptor teams are worst at it (3.1).
+- **Without the double damage rule** six Scouts would need 2.6 assaults instead of 1.6, and hiding would beat fighting.
+- **Heavy ships do it directly:** the blast kills a sheltering Scout in 5 to 7 s and a Dreadnought in 22 to 24 s (upgraded
   weapon, no parts), roughly 1.3 to 2 times as long as in the open.
 
 ### 4. Economy
@@ -619,18 +620,17 @@ Smaller teams, one team attacking alone:
   get steady income and no kills, and their team fights one ship short. No extra rule needed.
 
 `net per second = 4 + 3 x hold share + kills x (100 + 25 x victim's streak + survival part) + assists x 50 + captures - deaths x
-half of unspent gold`. Uses one death per 113 s (section 5), unspent gold worth 70 s of income at death (65% of a life, as
-before), one assist per kill, and an average victim's streak equal to deaths / kills. The average survival part is 77 gold in an even match;
-it is 59 for the leaders and 102 for the trailing team, whose victims live longer: a built-in comeback. It counts dock time as
+half of unspent gold`. Uses one death per 129 s (section 5), unspent gold worth 70 s of income at death, one assist per kill, and an average victim's streak equal to deaths / kills. The average survival part is 87 gold in an even match;
+it is 69 for the leaders and 110 for the trailing team, whose victims live longer: a built-in comeback. It counts dock time as
 survived, which overstates income by less than 0.1 per second.
 
 | 2 x 6, per player | Hold share | Kills / deaths per min | Average kill | Net gold/s (was) | 1 min | 5 min | 10 min | 15 min | 20 min | 30 min |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Even match | 40% | .53 / .53 | 202 | 5.4 (5.3) | 480 | 1,780 | 3,410 | 5,040 | 6,670 | 9,930 |
-| Leading | 60% | .64 / .43 | 176 | 6.5 (6.3) | 540 | 2,090 | 4,030 | 5,970 | 7,910 | 11,790 |
-| Trailing | 20% | .43 / .64 | 240 | 4.5 (4.3) | 420 | 1,490 | 2,830 | 4,160 | 5,500 | 8,180 |
-| Lopsided, leading | 80% | .69 / .37 | 165 | 7.2 (7.1) | 580 | 2,290 | 4,440 | 6,580 | 8,730 | 13,020 |
-| Lopsided, trailing | 5% | .37 / .69 | 266 | 3.8 (3.6) | 380 | 1,300 | 2,440 | 3,590 | 4,740 | 7,030 |
+| Even match | 40% | .47 / .47 | 212 | 5.6 (5.4) | 490 | 1,830 | 3,510 | 5,180 | 6,860 | 10,220 |
+| Leading | 60% | .56 / .37 | 186 | 6.6 (6.5) | 540 | 2,120 | 4,090 | 6,060 | 8,040 | 11,980 |
+| Trailing | 20% | .37 / .56 | 248 | 4.7 (4.5) | 430 | 1,550 | 2,940 | 4,340 | 5,730 | 8,520 |
+| Lopsided, leading | 80% | .60 / .33 | 176 | 7.2 (7.2) | 580 | 2,320 | 4,490 | 6,660 | 8,830 | 13,160 |
+| Lopsided, trailing | 5% | .33 / .60 | 272 | 4.0 (3.8) | 390 | 1,350 | 2,560 | 3,760 | 4,960 | 7,370 |
 
 (Totals include the 150 start. In an even match the station is broken or contested the other 20% of the time.)
 Lives are longer than first assumed, so there are fewer kills, but each pays more: nobody's income went down.
@@ -642,14 +642,14 @@ Frigate 4, Dreadnought 7 to 8. So the first 10 minutes bring a new choice every 
 
 | | 5 min | 10 min | 15 min | 20 min |
 |---|---|---|---|---|
-| Leading / trailing | 1.10 | 1.16 | 1.23 | 1.16 |
-| Lopsided | 1.23 | 1.17 | 1.39 | 1.24 |
+| Leading / trailing | 1.10 | 1.08 | 1.24 | 1.16 |
+| Lopsided | 1.23 | 1.19 | 1.38 | 1.20 |
 
 - 1.5 times the gold gives about 1.2 times the power, because prices climb faster than strength. The gap peaks at 15 minutes
   and then closes as leaders run out of things to buy.
-- **3 and 4 teams:** kills per player stay the same; station gold is shared by more teams, so an even match nets 5.1 (3 teams)
-  and 4.9 (4 teams) per second instead of 5.4. With 4 teams, one that holds half the time reaches 5,720 at 15 minutes
-  against 4,190 for the others: a power gap of at most 1.16 at any time, no worse than with 2 teams, and it has 9 enemies instead of 6.
+- **3 and 4 teams:** kills per player stay the same; station gold is shared by more teams, so an even match nets 5.2 (3 teams)
+  and 5.0 (4 teams) per second instead of 5.6. With 4 teams, one that holds half the time reaches 5,830 at 15 minutes
+  against 4,310 for the others: a power gap of at most 1.16 at any time, no worse than with 2 teams, and it has 9 enemies instead of 6.
 - **Joining late:** `150 + 4 x seconds played`: 1,350 at 5 minutes, 2,550 at 10, 3,750 at 15. That is about 75% of an average
   player's total, so a newcomer can compete but staying is still better. They arrive at the dock with the shop available,
   so they can spend it before risking it.
@@ -658,33 +658,64 @@ Frigate 4, Dreadnought 7 to 8. So the first 10 minutes bring a new choice every 
 
 **Owner target:** a ship survives 90 s as the median, and most lives last between 30 s and 3 minutes.
 
-**Spread of lives.** A bell curve on the logarithm of life length: median 90 s, spread (sigma) 0.6. It fits because lives can't go
-below zero and a few run very long.
+**Corrected 2026-12-25 after the first playable match.** 10-minute bot matches with Scouts only gave a median of 44, 45 and 68 s (2, 3 and
+4 teams), with 47 to 57% of lives inside 30 s to 3 min.
 
-| | Share of lives |
-|---|---|
-| Under 30 s | 3% |
-| **30 s to 3 min** | **84%** |
-| Over 3 min | 12% |
+Why the first version said 90 s: it added up the parts of a life and took a fight to be one against one, 12 s long. One observed
+match per team count shows what really happens:
 
-`mean = 90 x e^(0.6² / 2) = 108 s`, and with the 5 s respawn each ship dies once per **113 s**, or 0.53 times a minute. (The first version
-used 90 s including the respawn, which was too short.) A median life: 6 s flight + two fights of 22 s (10 s approach, 12 s
-fight) + 15 s for a dock trip + 25 s around the station.
+| | Assumed | Seen (2 / 3 / 4 teams) |
+|---|---|---|
+| Enemies hitting a ship in its last second | 1 | 4.1 / 3.2 / 3.2 |
+| Last burst of hits before death | 12 s | 2 to 3 s |
+| Deaths while already breaking off to repair | - | 93 / 73 / 90% |
+| Lives over within 13 s of launching | almost none | 24 / 39 / 12%, all match long |
+| Damage from arm guns | - | 1% at most: they are not the cause |
 
-`team kills per minute = ships per team x 60 / 113`
+The deck is 320 px across, so everybody is in range of everybody. Four Scouts do `4 x 25 = 100` damage per second. A bot that broke off at
+66% of 150 hull had one second left and needed 1 to 1.5 s to get out of range. And ships that had just respawned flew
+one by one into the enemies waiting at the station.
 
-| | Kills per team per min | Even teams | Best team 20% above average |
+**Formula.** A life is a row of fights, and each fight ends in death with chance `q = e^(-x)`, where `x = hull left when breaking off /
+damage taken while getting away`. The number of fights in a life is about `1 / q`. The seen `q` of .41 (2 teams) and .43 (3 teams) gives `x` = 0.90 and
+0.83. A third more hull and fewer guns on one target raise `x` by 1.2 to 1.6 times.
+
+**Changes**
+1. Every hull +33% (section 1). One against one a Scout now falls in 7.9 s to a bot's aim and in 5 s to perfect aim; four Scouts still do it
+   in 2 s, so fights stay decisive.
+2. **Bots spread their fire:** when choosing a target, each teammate beyond the first already shooting that ship, and visible on the bot's own
+   screen, makes it look 150 px farther away.
+3. **Bots don't come back one by one:** after the first 12 s of the match, a bot more than 220 px from the station's center that remembers more enemies
+   within 620 px of it (seen in the last 3 s) than it has friends there, itself included, goes to its team's rally point,
+   900 px out. This holds for an open station and for its own; attacking an enemy station already gathers first.
+
+The break-off point (66% hull, 40% with nobody near), aim, arm guns, station health and all weapons stay as they were.
+
+**Check:** one run of two seeds per team count with these three changes, Scouts only, 10 minutes. Nothing was adjusted afterwards.
+
+| Teams | Median life, seed 1 / 2 | 30 s to 3 min | Under 30 s | Captures | Changes of hands |
+|---|---|---|---|---|---|
+| 2 | 93 / 94 s | 61 / 64% | 20 / 16% | 12 / 10 | 9 / 7 |
+| 3 | 80 / 67 s | 73 / 58% | 12 / 27% | 9 / 13 | 7 / 10 |
+| 4 | 82 / 110 s | 65 / 59% | 12 / 20% | 11 / 8 | 8 / 4 |
+
+**Spread.** Lives vary more than first assumed, because each fight is a new throw of the dice. The model is still a bell curve on the
+logarithm of life length, median 90 s, now with sigma 0.8 instead of 0.6: 8% under 30 s, **72% between 30 s and 3 min**, 19% over. The bot
+matches have somewhat more very short lives than that.
+
+`mean = 90 x e^(0.8² / 2) = 124 s`; with the 5 s respawn each ship dies once per **129 s** (was 113).
+`team kills per minute = ships per team x 60 / 129`
+
+| | Kills per team per min | Even teams at 30 min | Best team 20% above average |
 |---|---|---|---|
-| 2 x 6 | 3.2 | 100 kills would take 31 min: clock at about 96, or 100 just before it | 100 kills at 26 min |
-| 3 x 4 | 2.1 | clock, about 64 kills | clock, about 77 kills |
-| 4 x 3 | 1.6 | clock, about 48 kills | clock, about 57 kills |
+| 2 x 6 | 2.8 | about 84 kills | 100 kills at about 30 min |
+| 3 x 4 | 1.9 | about 56 kills | about 67 kills |
+| 4 x 3 | 1.4 | about 42 kills | about 50 kills |
 
-- With normal luck one of two even teams still reaches 100 before the clock in a bit over half of matches. A match where both
-  the clock and the limit are close at the end is a good finish.
-- The median is the owner's target; the spread is our guess. With sigma 0.5 (90% inside, mean 102 s) even teams reach 100 at 30
-  minutes; with 0.7 (78% inside, mean 115 s) at 33. A median of 75 s gives 26 minutes, 120 s gives about 73 kills on the clock.
-- Both settings stay at the owner's defaults for every team count; the owner is fine with somewhat longer matches. The clock
-  ending a 3 or 4 team match is fine too: the most kills wins.
+- Most matches now end on the clock, and the most kills wins. The two-seed check points to slightly fewer kills with 2 teams, about 76.
+  Only a team well ahead reaches 100 first.
+- Both settings stay at the owner's defaults. Someone who wants a kill race sets a lower limit when creating the match.
+- With more classes and upgraded guns fights change again, so the life check is repeated in releases 2 and 3.
 
 ### 6. Map
 
@@ -737,8 +768,8 @@ reward come at once.
 7. Power gap at 15 minutes: at most 1.25 for leading / trailing, 1.5 for lopsided.
 8. The first part is affordable within 60 s with no kills and no captures.
 9. No weapon range is above 1,000 px, and shots, blasts and sight work the same across the seam.
-10. In live play: 2 x 6 matches end between 22 and 30 minutes, and the station changes hands 5 to 15 times. If not, first
-    compare real lives with the owner's 90 s median (and 84% between 30 s and 3 min) and correct what makes them differ, then the prices.
+10. In live play: 2 x 6 matches end between 25 and 30 minutes, and the station changes hands at least 5 times. If not, first
+    compare real lives with the owner's 90 s median (and most lives between 30 s and 3 min) and correct what makes them differ, then the prices.
 11. The kill gold table is asserted cell by cell, plus: survival pauses in the home dock ring, runs on the station, and the third
     kill of the same victim in 3 minutes pays a base of 25 with streak and survival in full.
 
