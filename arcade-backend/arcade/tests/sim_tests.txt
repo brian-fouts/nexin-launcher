@@ -395,5 +395,8 @@ arcade/tests/test_nebula_bots.py::test_a_match_with_every_hull
 arcade/tests/test_nebula_ledger.py::test_it_agrees_with_a_real_match[2]
 arcade/tests/test_nebula_ledger.py::test_it_agrees_with_a_real_match[3]
 arcade/tests/test_nebula_start.py::test_bot_matches_don_t_know_the_docks_were_ever_shut
-arcade/tests/test_nebula_people.py::test_no_bot_ever_touches_a_person_or_their_things
+arcade/tests/test_nebula_people.py::test_no_bot_ever_touches_a_person_or_their_things[0]
+arcade/tests/test_nebula_people.py::test_no_bot_ever_touches_a_person_or_their_things[1]
+arcade/tests/test_nebula_people.py::test_no_bot_ever_touches_a_person_or_their_things[2]
+arcade/tests/test_nebula_people.py::test_no_bot_ever_touches_a_person_or_their_things[3]
 arcade/tests/test_nebula_bots.py::test_a_bot_never_spends_a_persons_gold_however_long_they_are_gone
