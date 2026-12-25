@@ -165,6 +165,15 @@ gong, gasp, zap1, voice, breath, ring, ping or click; nothing thin.
   nearest point of the building, eased; the server position stays.
 - Hammer sounds play on the contact frames sent with the clip, also at the slower night rate.
 
+**What the artist made (2026-12-25), for step 13:**
+- Clips: `repair` (man and girl) loops in 2.1 s, mallet meets the work at 0.50 and 1.233 s; the man's contact point is 0.60 m ahead and
+  1.23 m up, the girl's 0.57 m and 1.17 m. `tear-in` 0.3 s -> `tear` loop 1.1 s -> `tear-end` 0.6 s (vampire), hands 0.70 to 0.76 m ahead,
+  1.24 m up, 0.44 m apart. The routes are in `animGraph.ts`.
+- Buildings: `buildLook(kind, stage, hpPct, sabotaged)` in `fangBuildings.ts`; the falls take `SABOTAGE_SECONDS`. The bar's halves land at 0.30 and
+  0.48 s, the bowl at 0.45 s: start the sound with the fall.
+- Sounds (made, not loaded by `fangSound.ts` yet): `ff_repair` (wood), `ff_repair_stone`, `ff_bar_break`, `ff_brazier_fall`. `ff_feed` is live.
+- Icons in the Build atlas: `ord-repair`, `act-bar`, `act-brazier` (`REPAIR_FRAME`; SVG fallbacks `FANG_ICON.repair`, `.breakbar`, `.spill`).
+
 ## 10. Where the owner sees it
 
 - **Stronghold**, group "Of Fire and Fang": a Battered button for every kind; on the gate "Break the bar", on the brazier "Tear down" (each
