@@ -25,6 +25,10 @@ try {
   await ann.key("b", true); await ann.key("b", false); await sleep(300); check("B opens the shop", (await ann.ev(HUD)).shop); const [x, y] = await ann.ev(cell(1)); await ann.aim(x, y); await sleep(200); await ann.shot("garage-shop.png");
   await ann.fire(true, x, y); await ann.fire(false, x, y); await sleep(500); const got = await ann.ev(HUD);
   check("a click buys engine step 1 for 200 gold", got.parts[0] === 1 && Math.abs(got.gold - (rich.gold - 200)) < 12, `${rich.gold} -> ${got.gold}, parts ${got.parts}`); await ann.key("b", true); await ann.key("b", false); await sleep(200);
+  const pose = `(() => { const m = window.__nebula.me; return [m.x, m.y]; })()`, moved = (a, b) => Math.round(Math.hypot(a[0] - b[0], a[1] - b[1])), was = await ann.ev(pose);
+  await ann.S("Page.reload"); await sleep(1500); await inGame(ann); await sleep(700); const re = await ann.ev(HUD); check("a reload in the dock comes back to the dock and its shop", moved(was, await ann.ev(pose)) < 1 && re.hint && re.parts[0] === 1, `${moved(was, await ann.ev(pose))} px, ${re.pen}`);
+  const again = () => ann.S("Input.dispatchKeyEvent", { type: "keyDown", autoRepeat: true, code: "KeyW", key: "w", windowsVirtualKeyCode: 87 });
+  await ann.ev(`window.dispatchEvent(new Event("blur"))`); for (let i = 0; i < 10; i++) { await again(); await sleep(60); } await sleep(300); check("a key still down on the way back to the window doesn't launch", moved(was, await ann.ev(pose)) < 1); await ann.S("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyW", key: "w", windowsVirtualKeyCode: 87 });
   await until(ann, `(${HUD}).gold >= 120`, "gold to lose", 60); // so half of it is plain to see
   let last = await ann.ev(HUD), dead = null; const t1 = Date.now();
   while (!dead && Date.now() - t1 < 240000) { const e = await ann.ev(SEE).catch(() => null); if (e?.end) break; await steer(ann, e, (Date.now() - t1) / 1000, "2"); const h = await ann.ev(HUD); if (h.back) dead = h; else last = h; }
