@@ -30,14 +30,16 @@ STATION_X = STATION_Y = MAP / 2
 DOCK_DIST = 1500.0
 DOCK_R = 250.0  # nothing is shot into or out of a dock's ring
 DOCK_PARK_R = 116.0  # (build) docked ships stand on this circle, just outside the cradle (radius 90), one place per seat
-# directions from the station, y down: 2 = left and right, 3 = 120 degrees apart, 4 = the diagonals
-DOCK_ANGLES = {2: (180.0, 0.0), 3: (90.0, 210.0, 330.0), 4: (225.0, 315.0, 45.0, 135.0)}
+# directions from the station, y down: 2 = left and right; 3 = upper left, upper right and lower right, all as far off the
+# horizontal, because a wide view sees less up and down; 4 = the diagonals
+DOCK_ANGLES = {2: (180.0, 0.0), 3: (210.0, 330.0, 30.0), 4: (225.0, 315.0, 45.0, 135.0)}
 PROTECTION = 2.0  # s after leaving a dock's ring; ends when you shoot
 
 
-def docks(teams: int) -> list:
+def docks(teams: int, angles=None) -> list:
+    """One place per team. `angles`: as this match dealt them, else in the order of the table."""
     return [((STATION_X + DOCK_DIST * math.cos(math.radians(a))) % MAP,
-             (STATION_Y + DOCK_DIST * math.sin(math.radians(a))) % MAP) for a in DOCK_ANGLES[teams]]
+             (STATION_Y + DOCK_DIST * math.sin(math.radians(a))) % MAP) for a in angles or DOCK_ANGLES[teams]]
 
 
 # ------------------------------------------------------------------------------------------------ view (V1, N2, N3)
@@ -120,6 +122,8 @@ STATION_GROWTH, STATION_GROWTH_MAX = 0.05, 2.0  # a minute, up to double
 DECK_R = 160.0  # shelter and capture: the ship's center
 ORB_R = 44.0
 ARM_ANGLES = (45.0, 135.0, 225.0, 315.0)
+# with 3 teams, by the owner's dock: the order the arms come back in (2 and 4 teams: clockwise from the dock)
+ARM_ORDER_3 = {210.0: (225.0, 135.0, 315.0, 45.0), 330.0: (315.0, 135.0, 45.0, 225.0), 30.0: (45.0, 135.0, 225.0, 315.0)}
 ARM_FROM, ARM_TO, ARM_HALF = 160.0, 217.0, 23.0  # a capsule along its center line, tip at 240
 STATION_R = ARM_TO + ARM_HALF
 # 12 damage a second, as two shots of 6 (build)

@@ -170,8 +170,11 @@ class Game(BaseGame):
         self.on = dict(D.SWITCHES)
         self.garage = bool(self.on["garage"])
         self.per_team = D.SHIPS // self.nteams
-        self.docks = D.docks(self.nteams)
-        self.station = Station(self.nteams)
+        angles = list(D.DOCK_ANGLES[self.nteams])
+        if self.nteams == 3:  # no place for three docks is quite as good as the others: chance deals them
+            self.rng.shuffle(angles)
+        self.docks = D.docks(self.nteams, angles)  # one per team: whatever needs a team's dock takes it from here
+        self.station = Station(self.nteams, angles)
         self.ships = [Ship(i, i // self.per_team, i % self.per_team, self.BOT_NAMES[i], random.Random(self.rng.random()))
                       for i in range(D.SHIPS)]
         self.shots: list = []
@@ -1136,7 +1139,9 @@ class Game(BaseGame):
 
     def static(self) -> dict:
         """Everything that never changes in a match, once per browser. Only what this release contains (nebula_data.front)."""
-        return {**D.front(self.on), "nteams": self.nteams, "perTeam": self.per_team, "killLimit": self.kill_limit,
+        front = D.front(self.on)
+        front["dock"]["at"][str(self.nteams)] = [[round(x, 2), round(y, 2)] for x, y in self.docks]  # as dealt
+        return {**front, "nteams": self.nteams, "perTeam": self.per_team, "killLimit": self.kill_limit,
                 "minutes": self.minutes}
 
     def fx_visible(self, pid: str | None, e: dict) -> bool:

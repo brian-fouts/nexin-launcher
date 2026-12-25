@@ -222,7 +222,7 @@ def test_docks(teams):
     from arcade.games.nebula_wrap import dist
     assert all(dist(*p, D.STATION_X, D.STATION_Y) == pytest.approx(1500) for p in d)
     rivals = sorted(round(dist(*d[0], *p)) for p in d[1:])
-    assert rivals == {2: [3000], 3: [2598, 2598], 4: [2121, 2121, 3000]}[teams]
+    assert rivals == {2: [3000], 3: [2598, 3000], 4: [2121, 2121, 3000]}[teams]
 
 
 # ------------------------------------------------------------------------------- the browser's copy, and the switches

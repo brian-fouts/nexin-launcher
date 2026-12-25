@@ -6,12 +6,12 @@ import { readFileSync } from "node:fs";
 import rules from "./nebulaRules.json";
 import { diff } from "./nebulaWrap";
 
-const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any, sound: false, voices: [] as { clip: string; vol: number }[] }));
+const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], docks: [] as any[], played: [] as string[], map: null as any, sound: false, voices: [] as { clip: string; vol: number }[] }));
 vi.mock("./nebulaHud", async (real) => { const m = await real<typeof import("./nebulaHud")>(); return { ...m, NebulaHud: class extends m.NebulaHud { view(...a: Parameters<InstanceType<typeof m.NebulaHud>["view"]>) { S.map = { ...a[4], ships: a[4].ships.map((x: any) => ({ ...x })) }; return super.view(...a); } } }; });
 vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => (S.sound ? {} : null), loopVoice: (clip: string) => { const v = { clip, vol: 0, set(x: number) { v.vol = x; }, stop() { v.vol = 0; } }; S.voices.push(v); return v; }, loadClips: async () => {} }));
 vi.mock("./nebulaScene", () => ({
-  NebulaScene: { load: async () => {
-    S.loads++; if (S.fail-- > 0) throw new Error("missing file");
+  NebulaScene: { load: async (_c: any, _t: any, docks: any[]) => {
+    S.loads++; S.docks = docks; if (S.fail-- > 0) throw new Error("missing file");
     return { calls: { draw: 0, triangles: 0 }, size() {}, follow() {}, destroy() {}, muzzle: (_i: number, _s: number, x: number, y: number, a: number, o: any) => { o.x = x + Math.cos(a) * 20; o.y = y + Math.sin(a) * 20; o.a = a; return o; },
       draw: (f: any) => { S.drawn.push({ cx: f.cx, cy: f.cy, w: f.w, h: f.h, me: f.me, ships: f.ships.map((s: any) => ({ ...s })), shots: f.shots.length }); } };
   } },
@@ -81,6 +81,12 @@ describe("Nexin Nebula client", () => {
       step(view({ ships: [row(0, x, y), row(7, x, at(-10))] }, m)); expect(on()).toEqual([1]);
       step(view({ ships: [row(0, x, y), row(1, x, at(60))], mates: [[2, 100, 4000]] }, m)); expect(on()).toEqual([0, 0]);
     }
+  });
+  it("with three teams the docks and the minimap show each team where this match put it", async () => {
+    const st = stat(3), dealt = [st.dock.at[3][2], st.dock.at[3][0], st.dock.at[3][1]]; st.dock = { ...st.dock, at: { ...st.dock.at, 3: dealt } };
+    client.state(view({ board }), [], st, now); await settle(); step(view());
+    expect(S.map.docks).toEqual(dealt.map(([x, y]: number[], team: number) => ({ x, y, team })));
+    S.docks.forEach((d, i) => { expect([d.x, d.y]).toEqual(dealt[i]); expect(d.a).toBeCloseTo(Math.atan2(diff(d.y, 3000), diff(d.x, 3000)), 6); }); // each open towards the station
   });
   it("a watcher's minimap shows the ships on the screen, whoever they are", async () => {
     client.destroy(); await start("watcher"); const C = rules.station.y, v = (ships: any[]) => ({ ...view({ ships }), me: undefined });

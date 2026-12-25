@@ -1,4 +1,5 @@
 """No dock is better than another: whatever the rules do for one team, they do for the others, turned with their dock."""
+import itertools
 import math
 import random
 
@@ -9,9 +10,9 @@ from arcade.games.nebula_station import ARMS, Station, rebuild_order
 from arcade.games.nebula_wrap import diff, norm
 
 
-def rebuilt(teams, team):
+def rebuilt(teams, team, angles=None):
     """[(seconds after the capture, arm)] by playing one."""
-    st, t, dt = Station(teams), 0.0, 1 / 30
+    st, t, dt = Station(teams, angles), 0.0, 1 / 30
     while st.owner is None:
         t += dt
         st.step(t, dt, {team: [1]})
@@ -23,17 +24,46 @@ def rebuilt(teams, team):
     return out
 
 
-@pytest.mark.parametrize("teams", D.TEAM_COUNTS)
+@pytest.mark.parametrize("teams", [2, 4])
 def test_the_arms_come_back_clockwise_from_the_owners_dock(teams):
     turned = []
     for team in range(teams):
         back = rebuilt(teams, team)
-        assert [t for t, _ in back] == [0, 5, 10, 15] and [i for _, i in back] == rebuild_order(teams, team)
+        assert [t for t, _ in back] == [0, 5, 10, 15] and [i for _, i in back] == rebuild_order(teams, D.DOCK_ANGLES[teams][team])
         away = [(D.ARM_ANGLES[i] - D.DOCK_ANGLES[teams][team]) % 360 for _, i in back]
         assert away == sorted(away)
         turned.append(away)
-    if teams != 3:  # three docks can't lie the same way to four arms
-        assert all(a == turned[0] for a in turned)
+    assert all(a == turned[0] for a in turned)
+
+
+@pytest.mark.parametrize("angles", list(itertools.permutations(D.DOCK_ANGLES[3])))
+def test_with_three_teams_the_arms_follow_the_dock_that_was_dealt(angles):
+    for team, dock in enumerate(angles):
+        back = rebuilt(3, team, angles)
+        assert [t for t, _ in back] == [0, 5, 10, 15]
+        assert tuple(D.ARM_ANGLES[i] for _, i in back) == D.ARM_ORDER_3[dock]
+    assert D.ARM_ORDER_3 == {210: (225, 135, 315, 45), 330: (315, 135, 45, 225), 30: (45, 135, 225, 315)}
+
+
+def test_each_match_deals_three_docks_by_chance_and_everything_follows():
+    places, dealt = sorted((round(x), round(y)) for x, y in D.docks(3)), []
+    assert places == [(1701, 2250), (4299, 2250), (4299, 3750)]  # the lower left stays empty
+    for seed in range(300):
+        g = nebula.Game({"teams": 3}, random.Random(seed))
+        at = [(round(x), round(y)) for x, y in g.docks]
+        assert sorted(at) == places
+        dealt.append(tuple(at))
+        assert [(round(x), round(y)) for x, y in g.static()["dock"]["at"]["3"]] == at  # what the page draws
+        assert [(round(x), round(y)) for x, y in D.docks(3, g.station.docks)] == at
+        for s in g.ships:
+            x, y = g.docks[s.team]
+            assert g.ring_at(s.x, s.y) == s.team and s.ring == s.team
+            assert s.aim == math.atan2(diff(y, D.STATION_Y), diff(x, D.STATION_X))
+    counts = [dealt.count(d) for d in set(dealt)]
+    assert len(counts) == 6 and min(counts) > 25
+    for teams in (2, 4):
+        g = nebula.Game({"teams": teams}, random.Random(3))
+        assert g.docks == D.docks(teams) and g.static() == nebula.Game({"teams": teams}, random.Random(4)).static()
 
 
 def pair(seed):
