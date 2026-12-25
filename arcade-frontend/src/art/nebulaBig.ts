@@ -61,12 +61,12 @@ class Fronts {
           #define GAS_AT(h) (vec3(0.78, 0.40, 0.26) * smoothstep(0.02, 0.42, h) + vec3(0.22, 0.42, 0.26) * smoothstep(0.24, 0.70, h) + vec3(0.0, 0.16, 0.42) * smoothstep(0.60, 1.0, h) + vec3(0.030, 0.026, 0.036))
           vec3 col = mix(FIRE_AT(heat), GAS_AT(heat), gas); float a = clamp(lit * 1.7, 0.0, 1.0); back *= 1.0 - a;
           // once the front stands, what is behind it is embers: dark red-brown, or thin bright threads of gas; ships are read against it
-          float cool = (1.0 - mix(0.75, 0.88, gas) * smoothstep(0.11, 0.34, age)) * left * skin, body = lump * 0.65 + thread * 0.35;
+          float cool = (1.0 - mix(0.75, 0.80, gas) * smoothstep(mix(0.11, 0.15, gas), mix(0.34, 0.40, gas), age)) * left * skin, body = lump * 0.65 + thread * 0.35;
           float ember = smoothstep(0.26, 0.72, body * (0.62 + 0.38 * smoothstep(0.1, 0.8, q)) + 0.34 * near) * cool;
           float fine = strip(u * 9.0 + 0.2 + 0.05 * slow.x, q * 0.9 - age * 1.7, 0.0).g, broad = strip(u * 4.0 + 0.6, q * 1.2 - age * 1.3, 0.0).g;
-          float wisp = pow(clamp(0.15 + 1.25 * fine * (0.35 + broad), 0.0, 1.0), 2.2) * smoothstep(0.12, 0.62, q + 0.25 * (big.r - 0.5)) * (0.25 + 0.55 * big.r + 0.75 * smoothstep(0.35, 0.65, slow.b)) * clamp(0.34 + 0.38 * swell + 0.70 * near, 0.0, 1.0) * cool;
+          float wisp = pow(clamp(0.15 + 1.25 * fine * (0.35 + broad), 0.0, 1.0), 2.2) * smoothstep(0.12, 0.62, q + 0.25 * (big.r - 0.5)) * (0.25 + 0.55 * big.r + 0.75 * smoothstep(0.35, 0.65, slow.b)) * clamp(0.30 + 0.34 * swell + 1.25 * near, 0.0, 1.35) * cool;
           vec3 fire = mix(FIRE_AT(hot) * back, vec3(0.115, 0.026, 0.020) * cool + vec3(0.46, 0.115, 0.055) * ember, calm);
-          vec3 smoke = mix(GAS_AT(hot + (big.r - 0.5) * 0.6 * early) * back, vec3(0.075, 0.058, 0.060) * cool * smoothstep(0.0, 0.6, q) + vec3(0.60, 0.48, 0.40) * wisp, calm);
+          vec3 smoke = mix(GAS_AT(hot + (big.r - 0.5) * 0.6 * early) * back, vec3(0.075, 0.058, 0.060) * cool * smoothstep(0.0, 0.6, q) + vec3(0.55, 0.47, 0.42) * min(1.0, wisp), calm);
           col = max(col * a, mix(fire, smoke, gas));
           float heart = exp(-pow(d / (R * 0.34 * (0.35 + 0.65 * go)), 2.0)) * (1.0 - smoothstep(0.02, 0.11, age)); // the flash
           col = max(col, vec3(1.0, 0.86, 0.52) * heart * (0.8 + 0.4 * small.r));
