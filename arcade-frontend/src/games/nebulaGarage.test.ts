@@ -3,19 +3,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, MiniEl, type MiniDom } from "./miniDom.fixture";
 import rules from "./nebulaGarageRules.json";
-import { garageItems, itemId, SHOP_HINT } from "./nebulaGarage";
+import { garageItems, itemId } from "./nebulaGarage";
 import { boardWidth } from "./nebulaHud";
-import { MiniMap } from "../art/nebulaHudArt";
+import { MiniMap, nebulaShopAtlas } from "../art/nebulaHudArt";
+import { garageLine } from "./nebulaLogic";
 import { groupFrames, SHOPS, tooltip } from "./shopLogic";
 import { SK_CENTRE_W, SK_GAP, SK_PAD } from "./skimmerLogic";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
 const S = vi.hoisted(() => ({ art: true, drawn: [] as any[] }));
 vi.mock("../audio", () => ({ play: () => {}, audioCtx: () => null, loadClips: async () => {} }));
-vi.mock("./shopLogic", async (real) => { const m = await real<typeof import("./shopLogic")>(); return { ...m, hasAtlas: (g: string) => (g === "nexin-nebula" ? S.art : m.hasAtlas(g)) }; });
+vi.mock("./shopLogic", async (real) => { const m = await real<typeof import("./shopLogic")>(); return { ...m, hasAtlas: (g: string) => (g.startsWith("nexin-nebula") ? S.art : m.hasAtlas(g)) }; });
 vi.mock("./nebulaScene", () => ({ NebulaScene: { load: async () => ({ calls: { draw: 0, triangles: 0 }, size() {}, follow() {}, destroy() {}, muzzle: (_i: number, _s: number, x: number, y: number, a: number, o: any) => Object.assign(o, { x, y, a }),
-  draw: (f: any) => { S.drawn.push(f.ships.map((s: any) => ({ x: s.x, y: s.y }))); } }) } }));
+  draw: (f: any) => { S.drawn.push(f.ships.map((s: any) => ({ x: s.x, y: s.y, hurt: s.hurt, fit: { ...s.fit }, mend: s.mend, struck: { ...s.struck } }))); } }) } }));
 Object.defineProperty(MiniEl.prototype, "parentElement", { get(this: MiniEl) { return this.parent; }, configurable: true });
 Object.defineProperty(MiniEl.prototype, "dataset", { get(this: any) { return (this.data ??= {}); }, configurable: true });
 
@@ -32,7 +33,7 @@ const step = (v: any, fx: any[] = []) => { client.state(v, fx, undefined, now); 
 const words = (e: any): string => [e.textContent, ...e.children.map(words)].filter(Boolean).join(" ");
 const key = (code: string, o: any = {}) => dom.dispatch(dom.canvas, "keydown", { code, key: code.replace("Key", "").toLowerCase(), ...o }), up = (code: string) => dom.dispatch(dom.canvas, "keyup", { code });
 const pop = () => dom.hud.all("shop")[0] as any, open = () => !!pop() && !pop().hidden;
-const cell = (i: number) => dom.hud.all("shop-cell")[i] as any, hint = () => dom.hud.all("hud-hint")[0] as any;
+const cell = (i: number) => dom.hud.all("shop-cell")[i] as any, hint = () => dom.hud.all("neb-shop-hint")[0] as any, hinted = () => hint().style.display !== "none";
 
 async function begin(m: any = {}) {
   const make = (await import("./nebula")).default;
@@ -49,7 +50,7 @@ afterEach(() => { client?.destroy(); client = null; vi.useRealTimers(); vi.unstu
 
 describe("Nexin Nebula's shop", () => {
   it("opens by B or a click on the hint while you may shop, and never by itself", async () => {
-    await begin(); expect(open()).toBe(false); expect(words(hint())).toContain(SHOP_HINT);
+    await begin(); expect(open()).toBe(false); expect(hinted()).toBe(true); expect(words(hint()).replace(/\s+/g, " ")).toBe("Press B to shop"); expect(dom.hud.all("sk-pen")[0].all("neb-shop-hint")).toHaveLength(1);
     for (let i = 0; i < 60; i++) step(view()); expect(open()).toBe(false);
     for (const k of ["KeyQ", "KeyE", "KeyU", "Space", "Digit1", "Enter", "Escape"]) key(k); expect(open()).toBe(false);
     key("KeyB", { repeat: true }); expect(open()).toBe(false); key("KeyB", { ctrlKey: true }); expect(open()).toBe(false);
@@ -57,7 +58,7 @@ describe("Nexin Nebula's shop", () => {
     dom.dispatch(hint(), "click", {}); expect(open()).toBe(true); key("Escape"); expect(open()).toBe(false);
   });
   it("stays shut away from the dock and the quiet station, and shows no hint there", async () => {
-    await begin({ st: "flying", shop: false }); expect(words(hint())).not.toContain("shop"); key("KeyB"); dom.dispatch(hint(), "click", {}); expect(open()).toBe(false);
+    await begin({ st: "flying", shop: false }); expect(hinted()).toBe(false); key("KeyB"); dom.dispatch(hint(), "click", {}); expect(open()).toBe(false);
     step(view({ st: "flying", x: 3000, y: 3000, shop: true })); key("KeyB"); expect(open()).toBe(true); // on your quiet station
   });
   it("closes when you launch, when the station is hit under you and when you die, and doesn't come back by itself", async () => {
@@ -83,7 +84,7 @@ describe("Nexin Nebula's shop", () => {
     press(); expect(open()).toBe(false); expect(sent.filter((m) => m.fire)).toHaveLength(0); now += 1000; step(view()); step(view()); press(); expect(sent.filter((m) => m.fire).length).toBeGreaterThan(0);
   });
   it("without its pictures it never opens and nothing stands in for them", async () => {
-    S.art = false; await begin(); key("KeyB"); expect(open()).toBe(false); expect(asked).toBe(0); expect(words(hint())).not.toContain("shop"); expect(words(dom.hud)).not.toMatch(/\p{Extended_Pictographic}/u);
+    S.art = false; await begin(); key("KeyB"); expect(open()).toBe(false); expect(hinted()).toBe(false); expect(words(dom.hud)).not.toMatch(/\p{Extended_Pictographic}/u);
     client.destroy(); S.art = true; files = "gone"; await begin(); key("KeyB"); expect(open()).toBe(false); const n = asked;
     files = "ok"; await vi.advanceTimersByTimeAsync(2100); await settle(); expect(asked).toBeGreaterThan(n); step(view()); key("KeyB"); expect(open()).toBe(true);
   });
@@ -98,9 +99,8 @@ describe("Nexin Nebula's shop", () => {
     expect(items.map((i) => i.cost)).toEqual([500, 500, 200, 1000]); expect(tooltip(garageItems(me({ parts: [3, 3, 3], up: ["scout"] }), stat())[0], 0).lines[0]).toBe("MAX");
     expect(["needle", "engine", "shield", "repair"].map((k) => itemId(k, { parts: [1, 0, 2] }))).toEqual(["needle", "engine2", "shield1", "repair3"]);
   });
-  it("its sheet, once the artist's is there, has every picture", () => {
-    const f = "public/sprites/nexin-nebula/shop.json"; if (!existsSync(f)) return;
-    const a = JSON.parse(readFileSync(f, "utf8")); for (const k of FRAMES) expect(a.frames[k], k).toBeTruthy();
+  it("every team's sheet has every picture, and none too many", () => {
+    for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).sort()).toEqual([...FRAMES].sort()); }
   });
 });
 
@@ -117,6 +117,38 @@ describe("with gold on", () => {
     };
     expect(await far(3)).toBeGreaterThan((await far(0)) + 1); client = null;
   });
+});
+
+describe("what is bolted on shows", () => {
+  const foe = (level: number, flag = 0, fit = [0, 0, 0, 0]) => [7, 1700, 3000, 0, 0, null, level, 1, flag, 0, ...fit, 0], last = () => S.drawn[S.drawn.length - 1];
+  it("parts, the gun and a welding repair bot, on every ship", async () => {
+    await begin(); step(view({}, { ships: [row(0, 1500, 3000), foe(6, 4, [2, 1, 3, 1])] }));
+    expect(last()[7]).toMatchObject({ fit: { engine: 2, shield: 1, bot: 3, gun: "needle" }, mend: true, hurt: 0 }); expect(last()[0]).toMatchObject({ fit: { engine: 0, shield: 0, bot: 0, gun: "base" }, mend: false });
+  });
+  it("a shield shimmers for a moment where a shot landed", async () => {
+    await begin(); const v = () => view({}, { ships: [row(0, 1500, 3000), foe(6, 0, [0, 1, 0, 0])] }); step(v()); expect(last()[7].struck.k).toBe(1);
+    step(v(), [{ k: "hit", x: 1700, y: 3012, w: "light", sh: 1 }]); expect(last()[7].struck.a).toBeCloseTo(Math.PI / 2, 1); expect(last()[7].struck.k).toBeLessThan(0.5); expect(last()[0].struck.k).toBe(1);
+    now += 300; step(v()); expect(last()[7].struck.k).toBe(1); step(v(), [{ k: "hit", x: 1700, y: 3012, w: "light" }]); expect(last()[7].struck.k).toBe(1);
+  });
+  it("damage is told apart in six levels, and in four from a match begun on the release before", async () => {
+    for (const [levels, looks] of [[6, [2, 2, 1, 1, 0, 0]], [undefined, [2, 1, 0, 0]]] as const) {
+      const make = (await import("./nebula")).default; client?.destroy();
+      client = make({ canvas: dom.canvas, g2: null, hud: dom.hud, send: () => {}, meId: "ann", role: "player", toast: () => {} } as any);
+      const st = stat(); if (levels) expect(st.hpLevels).toBe(levels); else delete st.hpLevels;
+      client.state(view(), [], st, now); await settle();
+      looks.forEach((h, i) => { step(view({}, { ships: [row(0, 1500, 3000), foe(i + 1)] })); expect(last()[7].hurt, `${levels} ${i + 1}`).toBe(h); });
+    }
+  });
+});
+
+describe("the message box while you fly", () => {
+  const line = (o: any) => garageLine(me({ st: "flying", shop: false, ...o }), stat());
+  it("names what your gold is for, and nothing without the garage", () => {
+    expect(line({ gold: 100 })).toBe("Next: Engine step 1, 200 gold"); expect(line({ gold: 260 })).toMatch(/^Engine step 1 is within reach: shop in your dock/); expect(line({ gold: 260, shop: true })).toBe("");
+    expect(line({ gold: 0, parts: [1, 1, 1] })).toBe("Next: Engine step 2, 500 gold"); expect(line({ gold: 0, parts: [2, 2, 2] })).toBe("Next: Needle gun, 500 gold");
+    expect(line({ parts: [3, 3, 3], up: ["scout"] })).toBe("Your ship carries everything there is"); expect(garageLine({ st: "flying" }, {})).toBe("");
+  });
+  it("shows in the box beside the parts", async () => { await begin({ st: "flying", shop: false, gold: 100 }); expect(words(dom.hud.all("sk-pen")[0])).toContain("Next: Engine step 1"); });
 });
 
 describe("the bottom panel in narrow windows", () => {

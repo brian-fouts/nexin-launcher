@@ -48,3 +48,36 @@
 .neb-grid .neb-worth { color: var(--hud-gold); }
 .neb-grid .neb-me { color: var(--hud-brass-hi); }
 .sk-feed-row.neb-news > .sk-fn { max-width: 100%; }
+
+/* ---- Release 2: hull and shield side by side in one frame each, 16 px high: a name plate, the enamel, a number plate */
+.cmdbar.neb-bar > .neb-meter { grid-column: 2; display: flex; align-items: stretch; height: 16px; box-sizing: border-box; border-radius: 2px; overflow: hidden; position: relative;
+  background: linear-gradient(#5d6065, #3b3d41 30%, #2a2c2f 75%, #17181a); box-shadow: 0 1px 2px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.14); }
+.cmdbar.neb-bar > .neb-meter.hull { grid-row: 2; }
+.cmdbar.neb-bar > .neb-meter.shield { grid-row: 4; }
+.neb-meter > b { flex: none; width: 46px; padding-left: 7px; box-sizing: border-box; font: 600 11px/16px system-ui, sans-serif; color: var(--hud-text); text-shadow: 0 1px 1px #000; }
+.neb-meter > span { flex: none; width: 64px; padding-right: 7px; box-sizing: border-box; text-align: right; font: 600 11px/16px system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--hud-text); text-shadow: 0 1px 1px #000; }
+.neb-meter > .neb-well { flex: 1; height: 12px; margin: 2px 0; }
+.neb-meter .neb-fill { border-radius: 0; background: linear-gradient(#ff8a7d 0 1px, #e8453f 2px, #d8282a 45%, #a51a1d 78%, #6d0f12); box-shadow: 1px 0 0 #3a0708, inset -1px 0 0 rgba(255,190,180,.55); }
+.neb-meter.shield .neb-fill { background: linear-gradient(#f4fbff 0 1px, #cdebfa 2px, #a9dcf5 45%, #6fb0d2 78%, #3c7390); box-shadow: 1px 0 0 #14303f, inset -1px 0 0 rgba(255,255,255,.7); }
+/* no shield fitted: the track is a blank steel cover on two rivets */
+.neb-meter.none > b, .neb-meter.none > span { color: var(--hud-dim); }
+.neb-meter.none > .neb-well { background: var(--hud-rivet) left 4px center / 6px 6px no-repeat, var(--hud-rivet) right 4px center / 6px 6px no-repeat, linear-gradient(#4a4d52, #3a3c40 40%, #2d2f32); box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 -1px rgba(255,255,255,.12); }
+.neb-meter.none > .neb-well::after { display: none; }
+/* the parts your ship carries, left of the message box */
+.neb-foot { flex: none; display: flex; gap: 6px; height: 50px; }
+.neb-foot > .sk-pen { flex: 1; min-width: 0; }
+.neb-rack { flex: none; display: flex; gap: 4px; }
+.neb-part { width: 50px; height: 50px; box-sizing: border-box; border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: 3px; position: relative; overflow: hidden;
+  background: var(--hud-rivet) 3px 3px / 6px 6px no-repeat, var(--hud-rivet) right 3px top 3px / 6px 6px no-repeat, var(--hud-rivet) left 3px bottom 3px / 6px 6px no-repeat, var(--hud-rivet) right 3px bottom 3px / 6px 6px no-repeat,
+    linear-gradient(135deg, transparent 49%, rgba(0,0,0,.45) 49.5% 50.5%, rgba(255,255,255,.08) 51% 52%, transparent 52.5%), linear-gradient(#4a4d52, #383a3e 45%, #2a2c2f); box-shadow: inset 0 0 0 1px rgba(0,0,0,.5), 0 1px 2px rgba(0,0,0,.6); }
+.neb-part.on { background: radial-gradient(circle at 40% 38%, #3a3d43, #17181b 80%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.8), inset 0 2px 4px rgba(0,0,0,.6), 0 1px 2px rgba(0,0,0,.6); }
+.neb-part > i { display: block; width: 46px; height: 46px; }
+/* gold in the top bar */
+.hud-res-slot.hud-res-gold { align-items: center; padding: 3px 10px 3px 6px; gap: 6px; }
+.hud-res-slot.hud-res-gold .ic.svg { width: 24px; height: 24px; }
+.hud-res-slot.hud-res-gold b { min-width: 38px; text-align: right; font-size: 16px; color: var(--hud-brass-hi); }
+/* a key in a hint: a small iron cap */
+.neb-key { display: inline-block; min-width: 9px; margin: 2px 2px 0; padding: 0 4px; height: 15px; vertical-align: top; text-align: center; border-radius: 3px; font: 700 11px/15px system-ui, sans-serif; color: var(--hud-text);
+  background: linear-gradient(#6b6e73, #45484c 45%, #333539); box-shadow: 0 1px 0 #0d0d0e, 0 2px 2px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.25); }
+.neb-shop-hint { height: 18px; font-weight: 700; color: var(--hud-brass-hi); cursor: pointer; }
+.cmdbar.neb-bar .neb-foot > .sk-pen { display: block; }

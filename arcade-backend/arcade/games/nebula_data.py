@@ -47,7 +47,7 @@ ASPECT_LATCH = 5.0  # s between two changes of a view's shape
 VIEW_MARGIN = 128.0
 INPUT_STALE = 1.5  # s without a message: thrust and fire stop
 PRESS_BUFFER = 0.25  # (build) s a click made while the gun reloads still counts
-HP_LEVELS = 4
+HP_LEVELS = 6  # how a hull looks from outside: scorched up to 4 (two thirds), torn open up to 2 (one third)
 
 # ------------------------------------------------------------------------------------------------ ships
 FRICTION = 0.08  # of the speed, per second, while not thrusting
@@ -186,7 +186,7 @@ def front(switches: dict | None = None) -> dict:
                 row["price"] = c["price"]
             classes[cls] = row
     out = {"map": MAP, "friction": FRICTION, "teams": list(TEAM_NAMES), "respawn": RESPAWN,
-           "protection": PROTECTION, "viewArea": VIEW_AREA, "aspect": [ASPECT_MIN, ASPECT_MAX],
+           "protection": PROTECTION, "hpLevels": HP_LEVELS, "viewArea": VIEW_AREA, "aspect": [ASPECT_MIN, ASPECT_MAX],
            "dock": {"r": DOCK_R, "at": {str(n): [[round(x, 2), round(y, 2)] for x, y in docks(n)] for n in TEAM_COUNTS}},
            "station": {"x": STATION_X, "y": STATION_Y, "deck": DECK_R, "orb": ORB_R, "arms": list(ARM_ANGLES),
                        "armFrom": ARM_FROM, "armTo": ARM_TO, "armHalf": ARM_HALF, "capture": CAPTURE},

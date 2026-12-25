@@ -145,7 +145,7 @@ def _off(s, x: float, y: float) -> float:
 
 def _level(o) -> int:
     """How damaged a ship looks, 1..4: all a player can see of its health."""
-    return math.ceil(D.HP_LEVELS * o.hull / o.hull_max)
+    return math.ceil(4 * o.hull / o.hull_max)
 
 
 def _nearly_theirs(s) -> bool:

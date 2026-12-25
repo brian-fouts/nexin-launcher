@@ -275,7 +275,7 @@ numbers or station pointer. The only exceptions are the shop while docked and th
 - **Station plaque:** a small rendered picture of the station with four arms and the orb, each shown whole, damaged or gone, lit
   in the holder's color. Under it one line and one bar: "Blue holds it", "Open", "Orange capturing 9 / 15 s", "Contested 9 / 15 s"
   (bar stops, hatched). Same size in every state. When you can't see the station it goes dim and shows the last state you saw.
-- "Press B to shop" (*default* key, not on WASD) goes in the hint row when docked.
+- "Press B to shop" (*default* key, not on WASD) goes in the message box beside the parts when docked.
 - **Cursor:** the same kind of crosshair as Skimmer, which the owner asked for there: it changes color over an enemy. It
   carries nothing else.
 - Hull and shield fills are enamel in a recessed track, not flat rectangles. Hull `#d8282a`, shield ice `#a9dcf5`; no team colors.
@@ -298,9 +298,9 @@ numbers or station pointer. The only exceptions are the shop while docked and th
 - The tooltip compares what you have with what you'd get: health, speed, damage, and price of a full build. Not enough gold, owned
   and top step look like the house shop.
 - It closes when you undock, or when the station you're docked on gets hit.
-- **For the artist (built, step 8):** `arcade-frontend/public/sprites/nexin-nebula/shop.json` in the house format (`image`, `width`,
-  `height`, `frames`), frames `needle`, `engine1` to `engine3`, `shield1` to `shield3`, `repair1` to `repair3`, and the game's name in
-  `shopLogic.ts` `SHIPPED_ATLASES`. Until all ten are there the shop stays shut and its hint hidden; nothing stands in for them.
+- **Built (step 8):** one sheet a team, `public/sprites/nexin-nebula-<team>/shop.json`, frames `needle`, `engine1` to `engine3`, `shield1` to
+  `shield3`, `repair1` to `repair3`. Until your team's sheet is loaded the shop stays shut and its hint hidden; nothing stands in for it.
+- **Message box** beside the parts: "Press B to shop" (a click does the same) while you may shop; in flight what your gold is for next.
 
 ## Sounds
 

@@ -9,6 +9,7 @@
  ],
  "respawn": 5.0,
  "protection": 2.0,
+ "hpLevels": 6,
  "viewArea": 800000.0,
  "aspect": [
   0.5,

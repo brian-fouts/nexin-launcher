@@ -16,6 +16,9 @@ from mathutils import Vector, Matrix
 SRC = os.environ.get("NEBULA_SRC", "")  # folder with the ambientCG downloads (public/art-textures/nebula/CREDITS.txt)
 STEEL, PAINT, DARK, GLASS, LAMP, WINDOW, HOLE, BURNT, GLOW = range(9)
 
+DETAIL = [1.0]  # how many sides round shapes get: turned down while a game mesh is built apart from its high model
+_n = lambda seg: seg if DETAIL[0] == 1 else max(6, round(seg * DETAIL[0] / 2) * 2)
+
 # ---------------------------------------------------------------------------------------------- shapes (bmesh makers)
 def prism(pts, z0, z1, inset=0.0, top=None):
     """An extruded outline (counter-clockwise x,y points); the top may be pulled in by `inset` or given as `top`."""
@@ -52,6 +55,7 @@ def box(cx, cy, z0, sx, sy, sz, rot=0.0, inset=0.0):
     return prism(f(q), z0, z0 + sz, top=f(t))
 
 def disc(cx, cy, z0, r, h, seg=16, r2=None, phase=0.0):
+    seg = _n(seg)
     f = lambda R: [(cx + R * math.cos(phase + 2 * math.pi * i / seg), cy + R * math.sin(phase + 2 * math.pi * i / seg)) for i in range(seg)]
     return prism(f(r), z0, z0 + h, top=f(r if r2 is None else r2))
 
@@ -61,7 +65,7 @@ def _along(bm, p, q):
 
 def rod(p, q, r, seg=8, r2=None):
     """A round bar from p to q (3D points)."""
-    p, q = Vector(p), Vector(q); bm = bmesh.new()
+    p, q = Vector(p), Vector(q); bm = bmesh.new(); seg = _n(seg)
     bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=(q - p).length)
     return _along(bm, p, q)
 
@@ -75,7 +79,7 @@ def _lathe(bm, rings, seg):
 
 def tube(p, q, r, ri, seg=16, r2=None):
     """A hollow bar you can see into from both ends; r2 = outer radius at q."""
-    p, q = Vector(p), Vector(q); L = (q - p).length; R2 = r if r2 is None else r2
+    p, q = Vector(p), Vector(q); L = (q - p).length; R2 = r if r2 is None else r2; seg = _n(seg)
     return _along(_lathe(bmesh.new(), ((r, -L / 2), (R2, L / 2), (ri * R2 / r, L / 2), (ri, -L / 2)), seg), p, q)
 
 def ring(r0, r1, z0, z1, seg=64, z1in=None):
@@ -97,7 +101,7 @@ def sector(r0, r1, a0, a1, z0, z1, inset=0.0, seg=None, z1in=None):
 
 def dome(cx, cy, z0, r, h, seg=16, rings=6, stretch=(1, 1), rot=0.0):
     """The upper half of an ellipsoid (canopies, orbs, rivet heads)."""
-    bm = bmesh.new(); prev = None
+    bm = bmesh.new(); prev = None; seg = _n(seg); rings = rings if DETAIL[0] == 1 else max(2, rings // 2)
     for k in range(rings):
         t = k / rings * math.pi / 2
         cur = [bm.verts.new((r * math.cos(t) * math.cos(2 * math.pi * i / seg) * stretch[0], r * math.cos(t) * math.sin(2 * math.pi * i / seg) * stretch[1], h * math.sin(t))) for i in range(seg)]
@@ -146,10 +150,13 @@ class Sheet:
 class Part:
     def __init__(self, sheet, name, at, half):
         self.sheet, self.name, self.at, self.half, self.lo = sheet, name, Vector((*at, 0)), half, bmesh.new()
+        self.only = None  # "hi" or "lo": build one of the two from now on
+        self.mid = (0, 0)  # the middle of its clear area, from its origin
     def add(self, bm, mat, bevel=0.0, lod="both", cuts=(), gap=0.0, tint=0.10, drop=None, lobevel=None):
         """Adds a shape. cuts = [(point, normal)] splits the high model into separate plates with real gaps between;
         drop(centre) leaves a plate out in both models (damage). lod: both | hi | lo."""
-        plates = [bm]
+        if lod == "hi" and self.only == "lo" or lod == "lo" and self.only == "hi": return
+        lod = self.only or lod; plates = [bm]
         for p, n in cuts:
             nxt, q, m = [], Vector((*p, 0)), Vector((*n, 0)).normalized()
             for b in plates:
@@ -317,7 +324,7 @@ def bake(sheet, outdir, k=1.0):
     # paint: chipped to steel at worn edges and in a few flakes
     keep = f(pa) * (1 - smooth(0.28, 0.55, wear)) * (1 - 0.94 * smooth(0.35, 0.7, chip) * smooth(0.38 - 0.14 * sheet.chips, 0.55 - 0.14 * sheet.chips, big)) * (1 - 0.8 * sheet.streaks * smooth(0.86, 0.98, streak))
     masks = np.zeros((R, R, 4), np.float32); burnt = np.zeros((R, R), np.float32); order = np.zeros((R, R), np.float32); shade = np.ones((R, R), np.float32)
-    area = lambda p: (np.abs(xx - p.at.x) <= p.half[0]) & (np.abs(yy - p.at.y) <= p.half[1])
+    area = lambda p: (np.abs(xx - p.at.x - p.mid[0]) <= p.half[0]) & (np.abs(yy - p.at.y - p.mid[1]) <= p.half[1])
     for p in sheet.parts:
         b = area(p); x, y = xx - p.at.x, yy - p.at.y
         if sheet.masks: masks += np.stack([np.broadcast_to(m, x.shape) for m in sheet.masks(x, y, p.name)], -1) * b[..., None]
@@ -352,5 +359,6 @@ def export(path, objs):
         o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_materials="NONE", export_yup=True,
                               export_normals=False, export_animations=False, export_extras=True)
+    import slim; slim.slim(path)
     for o in objs:
         if o.type == "MESH": print(f"  {o.name}: {len(o.data.polygons)} triangles")

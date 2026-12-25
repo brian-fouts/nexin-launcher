@@ -1,7 +1,8 @@
 // Nexin Nebula's models on screen (docs/art/nexin-nebula.md): the Scout and the station, built by tools/nebula from our
 // own meshes. World px, x right, y down the map; three.js y is height above the map. Positions given to `place` are
 // relative to the camera (the shortest way round the map), so numbers stay small everywhere.
-import { AmbientLight, Color, DirectionalLight, Group, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, type BufferGeometry, type Texture, type WebGLRenderer } from "three";
+import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, type Texture, type WebGLRenderer } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadSheet, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps, PIECES } from "./nebulaMaterial";
 import type { NebulaFx } from "./nebulaFx";
@@ -22,21 +23,34 @@ export function viewSize(w: number, h: number) {
 
 export interface Mount { x: number; y: number; z: number; a: number }
 interface Glb { geo: Record<string, BufferGeometry>; at: Record<string, [number, number, number]>; mounts: Record<string, Mount> }
+/** The files hold 16-bit positions and mostly no UVs (tools/nebula/slim.py): a texture is a top view, so u and v follow from x and z. */
+function unpack(g: BufferGeometry, scale: number): BufferGeometry {
+  const p = g.attributes.position, own = g.attributes.uv, uv = g.userData.uv as number[];
+  const at = new Float32Array(p.count * 3), to = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) * scale, z = p.getZ(i) * scale; at.set([x, p.getY(i) * scale, z], i * 3);
+    to.set(own ? [own.getX(i), own.getY(i)] : [uv[0] * x + uv[1] * z + uv[2], uv[3] * x + uv[4] * z + uv[5]], i * 2);
+  }
+  const out = new BufferGeometry(); out.setIndex(g.index); out.setAttribute("position", new BufferAttribute(at, 3)); out.setAttribute("uv", new BufferAttribute(to, 2)); return out;
+}
 async function loadGlb(url: string): Promise<Glb> {
   const g = await new GLTFLoader().loadAsync(url), out: Glb = { geo: {}, at: {}, mounts: {} };
   for (const o of g.scene.children) {
     const mesh = o as Mesh;
-    if (mesh.isMesh) { out.geo[o.name] = mesh.geometry; out.at[o.name] = [o.position.x, o.position.y, o.position.z]; }
+    if (mesh.isMesh) { out.geo[o.name] = unpack(mesh.geometry, o.scale.x); out.at[o.name] = [o.position.x, o.position.y, o.position.z]; }
     else out.mounts[o.name] = { x: o.position.x, y: o.position.z, z: o.position.y, a: -2 * Math.atan2(o.quaternion.y, o.quaternion.w) };
   }
   return out;
 }
 
-export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps }
+/** What a ship carries: the step of each part (0 = none .. 3), and which gun. */
+export interface Loadout { engine: number; shield: number; bot: number; gun: "base" | "needle" }
+export const BARE: Loadout = { engine: 0, shield: 0, bot: 0, gun: "base" };
+export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; loadout: Glb; loadoutMaps: SheetMaps; kits: Map<string, BufferGeometry>; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps }
 export async function loadModels(): Promise<NebulaModels> {
-  const [scout, scoutMaps, station, deckMaps, partMaps, dock, dockMaps] = await Promise.all([loadGlb("/models/nebula/scout.glb"), loadSheet("scout", true),
+  const [scout, scoutMaps, loadout, loadoutMaps, station, deckMaps, partMaps, dock, dockMaps] = await Promise.all([loadGlb("/models/nebula/scout.glb"), loadSheet("scout", true), loadGlb("/models/nebula/loadout.glb"), loadSheet("loadout", true),
     loadGlb("/models/nebula/station.glb"), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb("/models/nebula/dock.glb"), loadSheet("dock", true)]);
-  return { scout, scoutMaps, station, deckMaps, partMaps, dock, dockMaps };
+  return { scout, scoutMaps, loadout, loadoutMaps, kits: new Map(), station, deckMaps, partMaps, dock, dockMaps };
 }
 
 /** One cold key light fixed at the upper left of the screen, a violet-blue fill, a thin cool rim from the lower right. */
@@ -59,37 +73,76 @@ export function lightScene(scene: Scene, renderer: WebGLRenderer) {
 export function topCamera() { const c = new OrthographicCamera(-1, 1, 1, -1, 1, 400); c.position.set(0, 200, 0); c.up.set(0, 0, -1); c.lookAt(0, 0, 0); return c; }
 
 const SHIP_Y = 48; // height ships fly at, above everything on the station
+/** Everything bolted on, as one mesh, so a full build costs the same draw call as the bare guns. */
+function kit(m: NebulaModels, l: Loadout): BufferGeometry {
+  const names = [l.gun === "needle" ? "needles" : "guns", l.engine && `engine_${l.engine}`, l.shield && `shield_${l.shield}`, l.bot === 3 && "cradle"].filter(Boolean) as string[], key = names.join();
+  let g = m.kits.get(key); if (!g) m.kits.set(key, g = mergeGeometries(names.map((n) => m.loadout.geo[n]))!);
+  return g;
+}
+/** Length, width and heat of the main plume at each engine step. */
+const PLUME = [[24, 9, 1], [31, 11, 1], [38, 13, 1.04], [48, 15, 1.12]] as const;
+/** Where the repair bot welds, on the ship (x forward, y right): the plates that get hit. Then home, onto its clamp. */
+const WELDS = [[-1.5, 4.6], [6.4, -2.2], [-9.5, -5.6], [2.5, 3.8]] as const, HOME = [-10, 0] as const, WELD_S = 1.6, CRAWL = 11;
 export class ScoutModel {
   readonly group = new Group();
-  readonly mat: NebulaMaterial;
-  private hull: Mesh; private hurt: Mesh; private guns: Mesh;
+  readonly mat: NebulaMaterial; private kitMat: NebulaMaterial;
+  private hull: Mesh; private hurt: Mesh; private kit: Mesh; private bot: Mesh; private load: Loadout = { ...BARE };
   private x = 0; private y = 0; private a = 0;
   constructor(private m: NebulaModels, readonly team: number) {
-    this.mat = nebulaMaterial(m.scoutMaps); setTeam(this.mat, team);
-    [this.hull, this.hurt, this.guns] = ["hull", "hull_hurt", "guns"].map((n) => new Mesh(m.scout.geo[n], this.mat));
-    this.hurt.visible = false; this.group.add(this.hull, this.hurt, this.guns);
+    this.mat = nebulaMaterial(m.scoutMaps); setTeam(this.mat, team); this.kitMat = nebulaMaterial(m.loadoutMaps);
+    Object.assign(this.kitMat.u, this.mat.u, { uPane: { value: new Color(0.55, 0.80, 1.0) }, uPower: { value: 0.75 }, uHurt: { value: 0 } }); // its plates scorch with the hull's, but it is never torn open
+    [this.hull, this.hurt] = ["hull", "hull_hurt"].map((n) => new Mesh(m.scout.geo[n], this.mat));
+    this.kit = new Mesh(kit(m, BARE), this.kitMat); this.bot = new Mesh(m.loadout.geo.bot_1, this.kitMat);
+    this.hurt.visible = this.bot.visible = false; this.group.add(this.hull, this.hurt, this.kit, this.bot);
+  }
+  /** Bolts on what the ship carries now (cheap when nothing changed). */
+  fit(l: Loadout) {
+    const o = this.load; if (o.engine === l.engine && o.shield === l.shield && o.bot === l.bot && o.gun === l.gun) return;
+    this.load = { ...l }; this.kit.geometry = kit(this.m, l); if (l.bot) this.bot.geometry = this.m.loadout.geo[`bot_${l.bot}`]; if (l.bot !== o.bot) { [this.bx, this.by] = HOME; this.ba = 0; }
   }
   /** `order` 0.. = drawing order among stacked ships (your own last). */
   place(x: number, y: number, a: number, order = 0) { this.x = x; this.y = y; this.a = a; this.group.position.set(x, SHIP_Y + order * 0.01, y); this.group.rotation.y = -a; }
-  look(o: { hurt?: boolean; flash?: number; shield?: number; t?: number }) {
-    this.hurt.visible = !!o.hurt; this.hull.visible = !o.hurt;
-    this.mat.u.uFlash.value = o.flash ?? 0; this.mat.u.uShield.value = o.shield ?? 0; this.mat.u.uTime.value = o.t ?? 0;
+  /** `hurt`: 1 below two thirds of its hull, 2 below one third. `struck`: a shot the shield stopped, `k` 0..1 through its
+   *  0.25 s, from the map direction `a`. */
+  look(o: { hurt?: number; flash?: number; shield?: number; t?: number; struck?: { a: number; k: number } | null }) {
+    const h = o.hurt ?? 0, u = this.mat.u; this.hurt.visible = h >= 2; this.hull.visible = h < 2; u.uHurt.value = h === 1 ? 1 : 0; this.kitMat.u.uHurt.value = h * 0.5;
+    u.uFlash.value = o.flash ?? 0; u.uShield.value = o.shield ?? 0; u.uTime.value = o.t ?? 0; this.bot.visible = this.load.bot > 0;
+    const s = o.struck; if (s && s.k < 1) { const a = s.a - this.a; u.uPatch.value.set(Math.cos(a) * 12, Math.sin(a) * 7.5, 1 - s.k, 0); } else u.uPatch.value.z = 0;
+  }
+  private bx = HOME[0] as number; private by = HOME[1] as number; private ba = 0; private stay = 0; private spot = 0; private last = 0;
+  /** The repair bot: while `on` it crawls from one damaged plate to the next and welds; otherwise it walks home and clamps on. */
+  mend(fx: NebulaFx, on: boolean, t: number) {
+    const dt = Math.min(0.1, Math.max(0, t - this.last)), n = this.load.bot; this.last = t; if (!n) return;
+    const [gx, gy] = on ? WELDS[this.spot % WELDS.length] : HOME, dx = gx - this.bx, dy = gy - this.by, d = Math.hypot(dx, dy), walk = d > 0.05; let to = this.ba, sway = 0, lift = 0;
+    if (walk) {
+      const go = Math.min(d, CRAWL * dt); this.bx += dx / d * go; this.by += dy / d * go; to = Math.atan2(dy, dx); this.stay = 0;
+      sway = 0.16 * Math.sin(t * 26); lift = 0.25 * Math.abs(Math.sin(t * 26)); if (!on && d < 3) to = 0;
+    } else if (on) { this.stay += dt; sway = 0.05 * Math.sin(t * 17) + 0.03 * Math.sin(t * 41); if (this.stay > WELD_S) { this.spot++; this.stay = 0; } } else to = 0;
+    this.ba += Math.atan2(Math.sin(to - this.ba), Math.cos(to - this.ba)) * Math.min(1, dt * 12);
+    // it climbs over the spine and the collar, and stands lower out on the plates
+    const z = 4.6 + 1.6 * Math.max(0, 1 - Math.abs(this.by) / 4), b = this.ba + sway, near = HOME[0] - this.bx; this.bot.position.set(this.bx, z + lift + (n === 3 && Math.abs(near) < 1 ? 0.5 : 0), this.by); this.bot.rotation.y = -b;
+    if (!on || walk || this.stay < 0.15) return;
+    const r = 3.4 + 0.7 * n, hx = this.bx + Math.cos(b + 0.3) * r, hy = this.by + Math.sin(b + 0.3) * r, c = Math.cos(this.a), s = Math.sin(this.a); fx.weld(this.x + hx * c - hy * s, this.y + hx * s + hy * c, t, this.team);
   }
   /** A mounting point on the map (relative to the camera). */
   point(name: string, out: { x: number; y: number; a: number }) {
-    const p = this.m.scout.mounts[name], c = Math.cos(this.a), s = Math.sin(this.a);
+    const p = this.m.scout.mounts[name] ?? this.m.loadout.mounts[name], c = Math.cos(this.a), s = Math.sin(this.a);
     out.x = this.x + p.x * c - p.y * s; out.y = this.y + p.x * s + p.y * c; out.a = this.a + p.a; return out;
   }
+  /** The muzzle that fires shot number `n`: two barrels in turn, or the needle gun's four. */
+  muzzle(n: number, out: { x: number; y: number; a: number }) { return this.point(this.load.gun === "needle" ? NEEDLES[n & 3] : n & 1 ? "muzzle_l" : "muzzle_r", out); }
   private tmp = { x: 0, y: 0, a: 0 };
   /** Exhaust from the nozzles on the side opposite the push (px, py: the way you thrust, length 0..1). */
-  thrust(fx: NebulaFx, px: number, py: number, t: number, plume = 1) {
+  thrust(fx: NebulaFx, px: number, py: number, t: number) {
     if (px * px + py * py < 0.01) return;
+    const e = this.load.engine, [len, wide, heat] = PLUME[e];
     for (const n of JETS) {
-      const q = this.point(n, this.tmp), p = Math.max(0, -(Math.cos(q.a) * px + Math.sin(q.a) * py) - 0.25) / 0.75;
-      const main = n === "jet_main"; fx.jet(q.x, q.y, q.a, (main ? 24 : 12) * plume, main ? 9 : 4.6, Math.min(1, p * 1.25), t);
+      const main = n === "jet_main", q = this.point(main && e ? `plume_${e}` : n, this.tmp), p = Math.max(0, -(Math.cos(q.a) * px + Math.sin(q.a) * py) - 0.25) / 0.75;
+      fx.jet(q.x, q.y, q.a, main ? len : 12, main ? wide : 4.6, Math.min(1, p * 1.25), t, main ? heat : 1);
     }
   }
 }
+const NEEDLES = ["muzzle_n0", "muzzle_n1", "muzzle_n2", "muzzle_n3"] as const;
 /** A Scout breaking up: its own six pieces keep its momentum, spread, turn over, burn and are gone in WRECK_S. */
 export class WreckModel {
   readonly group = new Group();

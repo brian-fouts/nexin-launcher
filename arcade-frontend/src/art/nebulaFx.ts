@@ -1,6 +1,7 @@
 // Nexin Nebula's shots, exhaust, sparks, smoke, fire and soft shadows: two instanced batches of textured quads (one
 // under the ships, one over them) drawn from one sheet (tools/nebula/fx.py), so any amount costs two draw calls. The
 // arrays are made once; a frame only refills them (tech F5).
+import { artUrl } from "../artVersion";
 import { BufferAttribute, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, TextureLoader, type Texture } from "three";
 
 export const CELLS = { slug: 0, shell: 1, muzzle: 2, impact: 4, spark: 6, glow: 7, jet: 8, scoutShadow: 12, softShadow: 13, scorch: 14, ripple: 15, smoke: 16, blast: 32, flame: 48 } as const;
@@ -67,22 +68,44 @@ export class NebulaFx {
   private top: QuadBatch;
   /** Set while drawing what lies under the ships: the station's own fires and blasts hurt nobody and must hide nobody. */
   set below(on: boolean) { this.top = on ? this.under : this.over; }
-  static async load() { return new NebulaFx(await new TextureLoader().loadAsync("/art-textures/nebula/fx.webp").then((t) => { t.flipY = false; return t; })); }
+  static async load() { return new NebulaFx(await new TextureLoader().loadAsync(artUrl("/art-textures/nebula/fx.webp")).then((t) => { t.flipY = false; return t; })); }
   begin() { this.under.begin(); this.over.begin(); }
   end() { this.under.end(); this.over.end(); }
 
-  /** Exhaust from a nozzle at (x, y) blowing towards `a`; `power` 0..1; `t` in seconds. */
-  jet(x: number, y: number, a: number, len: number, wide: number, power: number, t: number) {
+  /** Exhaust from a nozzle at (x, y) blowing towards `a`; `power` 0..1; `t` in seconds; `heat` above 1 = a brighter core. */
+  jet(x: number, y: number, a: number, len: number, wide: number, power: number, t: number, heat = 1) {
     if (power <= 0.02) return;
     const f = CELLS.jet + (Math.floor(t * 24 + x * 0.1) & 3), l = len * (0.55 + 0.45 * power) * (0.94 + 0.06 * Math.sin(t * 61 + x)), c = Math.cos(a), s = Math.sin(a);
-    this.under.add(x + c * l * 0.47, y + s * l * 0.47, l, wide, a, f, TINT, 0.85, 0.56, 0.78, 1.0, 0.95 * power);
-    this.under.add(x + c * wide * 0.2, y + s * wide * 0.2, wide * 2.1, wide * 2.1, 0, CELLS.glow, TINT, 1, 0.35, 0.55, 0.9, 0.35 * power);
+    this.under.add(x + c * l * 0.47, y + s * l * 0.47, l, wide, a, f, TINT, Math.min(1, 0.85 * heat), 0.56 + 0.9 * (heat - 1), 0.78 + 0.5 * (heat - 1), 1.0, 0.95 * power * heat);
+    this.under.add(x + c * wide * 0.2, y + s * wide * 0.2, wide * 2.1, wide * 2.1, 0, CELLS.glow, TINT, 1, 0.35, 0.55, 0.9, 0.35 * power * heat);
   }
   /** A light projectile: a slim slug, hot at the head (hit radius 3, at x, y), cooling into a thin tail. */
   slug(x: number, y: number, a: number, color: string) {
     const [r, g, b] = srgb(color), c = Math.cos(a), s = Math.sin(a);
     this.top.add(x, y, 20, 20, 0, CELLS.glow, TINT, 1, r, g, b, 0.30);
     this.top.add(x - c * 11, y - s * 11, 34, 11, a, CELLS.slug, TINT, 0.6, r, g, b, 1);
+  }
+  /** A needle in flight: hair-thin, 22 long, its point (hit radius 3) at x, y. One quad. */
+  needle(x: number, y: number, a: number, color: string) {
+    const [r, g, b] = srgb(color); this.top.add(x - Math.cos(a) * 9, y - Math.sin(a) * 9, 26, 6.5, a, CELLS.slug, TINT, 0.5, r * 0.8 + 0.2, g * 0.8 + 0.2, b * 0.8 + 0.2, 1);
+  }
+  /** Needles stuck in a ship, `k` 0..1 through their 0.4 s: steel standing out of the hull at (x, y) towards `a`, glowing
+   *  where it went in, fading. `streak` = hits in a row on this ship: more of them stand there as it grows. */
+  stuck(x: number, y: number, a: number, color: string, k: number, streak: number, seed: number) {
+    if (k >= 1) return;
+    const [r, g, b] = srgb(color), f = 1 - k, n = Math.min(5, 1 + Math.floor(streak / 2));
+    this.top.add(x, y, 13 + n * 1.5, 13 + n * 1.5, 0, CELLS.glow, TINT, 1, r, g, b, 0.75 * f);
+    if (k < 0.3) this.top.add(x, y, 10, 10, seed, CELLS.impact + (seed & 1), TINT, 0.9, r * 0.6 + 0.4, g * 0.6 + 0.4, b * 0.6 + 0.4, 1 - k / 0.3);
+    for (let i = 0; i < n; i++) {
+      const h = Math.sin(seed * 12.9 + i * 78.2) * 43758.5, q = h - Math.floor(h), d = a + (q - 0.5) * 0.7, off = (i - (n - 1) / 2) * 3.1, px = x - Math.sin(a) * off, py = y + Math.cos(a) * off;
+      this.top.add(px + Math.cos(d) * 5, py + Math.sin(d) * 5, 13, 3.6, d + Math.PI, CELLS.slug, TINT, 0.35, r * 0.5 + 0.5, g * 0.5 + 0.5, b * 0.5 + 0.5, Math.min(1, f * 1.7));
+    }
+  }
+  /** The repair bot's torch: a white-hot point that stutters, and warm sparks dropping off it. */
+  weld(x: number, y: number, t: number, seed: number) {
+    const n = Math.floor(t * 22), h = Math.sin(n * 12.9 + seed * 78.2) * 43758.5, q = h - Math.floor(h); if (q < 0.12) return;
+    this.top.add(x, y, 13 + 6 * q, 13 + 6 * q, 0, CELLS.glow, TINT, 1, 1, 0.66, 0.34, 0.55 + 0.4 * q); this.top.add(x, y, 5 + 3 * q, 5 + 3 * q, q * 6, CELLS.impact + (n & 1), TINT, 1, 1, 0.95, 0.85, 1);
+    for (let i = 0; i < 2; i++) { const k = (t * 3.1 + i * 0.5 + seed * 0.3) % 1, d = Math.floor(t * 3.1 + i * 0.5 + seed * 0.3) * 2.4 + i, go = 2 + 9 * k; this.top.add(x + Math.cos(d) * go, y + Math.sin(d) * go, 5.5 * (1 - k) + 1.5, 2.6, d, CELLS.spark, FIRE, 0.9, 1.25 - 0.5 * k, 0, 0, Math.min(1, 1.6 * (1 - k))); }
   }
   /** An arm gun's shot: a heavy steel shell (hit radius 4, at x, y) with a glowing base and a short flame behind it. */
   shell(x: number, y: number, a: number, color: string) {

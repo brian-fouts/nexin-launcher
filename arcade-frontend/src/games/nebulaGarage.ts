@@ -1,11 +1,11 @@
 // Nexin Nebula's shop (docs/arcade/nexin-nebula.md step 8, docs/art/nexin-nebula.md "Shop popover"): the next step of every
 // part and the better gun, in the shared popover. It exists only when the server sells something (`stat.parts`), opens only
 // by B or a click on the hint, only while you may shop, and never without its pictures. It is gone as soon as you fly.
-import type { Hud } from "./hud";
+import { nebulaShopAtlas } from "../art/nebulaHudArt";
+import type { NebulaHud } from "./nebulaHud";
 import { Shop } from "./shop";
 import { shopDefLayout, SHOPS, type ShopItem } from "./shopLogic";
 
-export const SHOP_HINT = "Press B to shop";
 const GAME = "nexin-nebula", PARTS = ["engine", "shield", "repair"] as const;
 const whole = (v: number) => String(Math.round(v)), tenth = (v: number) => String(Math.round(v * 10) / 10);
 
@@ -33,17 +33,23 @@ const say = (dps: number, most = 1) => (most > 1 ? `${whole(dps)} damage a secon
 export const itemId = (key: string, me: any) => { const i = PARTS.indexOf(key as (typeof PARTS)[number]); return i < 0 ? key : `${key}${me.parts[i] + 1}`; };
 
 export class Garage {
-  private shop: Shop | null = null; private me: any = null; private stat: any = null; private still = true; private hint = "";
-  constructor(private hud: HTMLElement, private shell: Hud, private send: (m: any) => void) { shell.bar.hint.addEventListener("click", this.click); }
+  private shop: Shop | null = null; private me: any = null; private stat: any = null; private still = true; private hint = false; private team = -1;
+  constructor(private stage: HTMLElement, private hud: NebulaHud, private send: (m: any) => void) { hud.shopHint.addEventListener("click", this.click); }
   private click = () => { if (this.hint) this.toggle(); };
   private get may() { return !!this.shop?.ready && !!this.me?.shop && this.still; }
   get isOpen() { return !!this.shop?.isOpen; }
   /** One view of the server. */
   view(me: any, stat: any) {
-    if (!stat.parts) return;
     this.me = me; this.stat = stat;
-    this.shop ??= new Shop(this.hud, SHOPS[GAME], GAME, (k) => { if (this.may) this.send({ act: "buy", item: itemId(k, this.me) }); });
+    if (stat.parts && me) {
+      const team = Math.floor(me.id / stat.perTeam);
+      if (team !== this.team) { this.shop?.destroy(); this.team = team; this.shop = this.stall(nebulaShopAtlas(team)); }
+    }
     this.settle();
+  }
+  /** The popover with your team's own pictures. */
+  private stall(sheet: string) {
+    return new Shop(this.stage, SHOPS[GAME], sheet, (k) => { if (this.may) this.send({ act: "buy", item: itemId(k, this.me) }); });
   }
   /** `still`: you aren't thrusting. */
   steer(still: boolean) { this.still = still; this.settle(); }
@@ -51,8 +57,7 @@ export class Garage {
     if (!this.shop) return;
     if (this.isOpen && !this.may) this.shop.close();
     if (this.isOpen) this.shop.update(garageItems(this.me, this.stat), this.me.gold);
-    const hint = this.may ? SHOP_HINT : "";
-    if (hint !== this.hint) { this.hint = hint; this.shell.hint(hint); this.shell.bar.hint.style.cursor = hint ? "pointer" : ""; }
+    if (this.may !== this.hint) { this.hint = this.may; this.hud.canShop(this.hint); }
   }
   /** B, or a click on the hint: never anything else. True when it opened. */
   toggle(): boolean {
@@ -71,7 +76,7 @@ export class Garage {
   frame(w: number, h: number) {
     if (!this.shop) return;
     this.shop.frame(); this.settle();
-    if (this.isOpen) this.shop.fit(w, h, this.shell.bottomH + Math.max(0, Math.round((h - shopDefLayout(SHOPS[GAME], w, h).height) / 2) - 8));
+    if (this.isOpen) this.shop.fit(w, h, this.hud.shell.bottomH + Math.max(0, Math.round((h - shopDefLayout(SHOPS[GAME], w, h).height) / 2) - 8));
   }
-  destroy() { this.shell.bar.hint.removeEventListener("click", this.click); this.shop?.destroy(); }
+  destroy() { this.hud.shopHint.removeEventListener("click", this.click); this.shop?.destroy(); }
 }
