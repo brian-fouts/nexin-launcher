@@ -8,7 +8,8 @@
 # /art/characters/game/gunner.glb still answered the old bake (1620a2a7) from CloudFront's hour cache, and nothing
 # noticed. The frontends now send unversioned art with no-cache; this check makes any stale copy fail the deploy.
 #
-# Usage: scripts/verify-art.sh [--since <commit>] <service>...
+# Usage: scripts/verify-art.sh [--at <commit>] [--since <commit>] <service>...
+#   --at:    the art.lock of that commit (the one the image was built from) instead of this checkout's, which may be newer.
 #   --since: check only the files whose hash changed since that commit's art.lock (deploy.sh passes the tag it replaces);
 #            all files when the commit or its art.lock is unknown.
 #   A service without an art.lock is skipped.
@@ -37,9 +38,13 @@ host_for() {
 
 lock_files() { sed -n 's/^#   \([0-9a-f]\{64\}\)  \(.*\)$/\1  \2/p'; }  # art.lock on stdin -> "sha  path"
 
+lock_now() { # service -> its art.lock at commit $AT (--at), else the tree's
+  if [[ -n "$AT" ]]; then git -C "$ROOT" show "$AT:$1/art.lock"; else cat "$ROOT/$1/art.lock"; fi
+}
+
 wanted() { # service since -> "sha  path" lines to check
   local now old
-  now=$(lock_files < "$ROOT/$1/art.lock")
+  now=$(lock_now "$1" | lock_files)
   if [[ -n "$2" ]] && old=$(git -C "$ROOT" show "$2:$1/art.lock" 2>/dev/null); then
     comm -23 <(sort <<< "$now") <(lock_files <<< "$old" | sort)
   else
@@ -68,10 +73,15 @@ cdn_note() { # url -> "x-cache ..., age ..." when the answer came through a cach
 
 main() {
   local since="" s base url sha path got todo stale n=0 bad=0 deadline
-  while [[ "${1:-}" == --since ]]; do since="${2:-}"; shift 2; done
-  (( $# )) || { echo "usage: $0 [--since <commit>] <service>..." >&2; exit 2; }
+  AT=""
+  while [[ "${1:-}" == --since || "${1:-}" == --at ]]; do
+    if [[ "$1" == --at ]]; then AT="${2:-}"; else since="${2:-}"; fi
+    shift 2
+  done
+  (( $# )) || { echo "usage: $0 [--at <image commit>] [--since <commit>] <service>..." >&2; exit 2; }
+  [[ -z "$AT" ]] || git -C "$ROOT" cat-file -e "$AT^{commit}" 2> /dev/null || { echo "verify-art: unknown commit $AT" >&2; exit 2; }
   for s in "$@"; do
-    [[ -f "$ROOT/$s/art.lock" ]] || { echo "verify-art: $s has no art.lock, skipped"; continue; }
+    lock_now "$s" > /dev/null 2>&1 || { echo "verify-art: $s has no art.lock, skipped"; continue; }
     if [[ -n "${VERIFY_ART_BASE:-}" ]]; then base="${VERIFY_ART_BASE%/}"
     else base="https://$(host_for "$s")" || { echo "verify-art: no public host known for $s" >&2; exit 2; }; fi
     todo=$(wanted "$s" "$since")

@@ -72,8 +72,8 @@ check "config: every job but the plan runs on the runner (free CircleCI tier)" '
 check "config: deploy runs on the cluster's runner" '"brian-fouts/nexin-deploy"' "$(q .jobs.deploy.resource_class)"
 check "config: the checkout is under the build engine's shared host path, one folder per pipeline and service" \
   '"/var/lib/nexin-build/work/<< pipeline.number >>-holdem-backend"' "$(q '.jobs."build-holdem-backend".working_directory')"
-check "config: the build skips when a newer push superseded it; the deploy never does" "1 0" \
-  "$(q -r '.jobs."build-holdem-backend".steps[2].run.command' | grep -c 'if scripts/ci/superseded.sh; then exit 0; fi') $(q -r '.jobs.deploy.steps[3].run.command' | grep -c superseded.sh)"
+check "config: each build asks superseded.sh about its own service; the deploy never skips" "1 0" \
+  "$(q -r '.jobs."build-holdem-backend".steps[2].run.command' | grep -c 'if why=$(scripts/ci/superseded.sh holdem-backend); then') $(q -r '.jobs.deploy.steps[3].run.command' | grep -c superseded.sh)"
 check "config: the checkout is removed and the result saved even when the build fails" '"always" "always"' \
   "$(q '.jobs."build-holdem-backend".steps[3].run.when') $(q '.jobs."build-holdem-backend".steps[4].persist_to_workspace.when')"
 # run the generated build and deploy commands with stand-ins: one failing service doesn't hold back the others
@@ -86,10 +86,19 @@ for s in game-backend holdem-backend arcade-frontend; do (cd "$R" && bash -eo pi
 check "build: each service builds in its own job; a failing one fails only its job" "0 1 0" "$(xargs < "$T/rc")"
 check "build: records the services that built" "arcade-frontend game-backend" "$(cat "$WS"/built-* | xargs)"
 check "build: node_modules kept per frontend on the Pi" 1 "$(gen build-arcade-frontend 2 | grep -c 'NEXIN_NM_DIR=/var/lib/nexin-build/nm/arcade-frontend scripts/ci/build.sh arcade-frontend')"
-check "deploy: ships what built" "deploy:arcade-frontend game-backend" "$(cd "$R" && bash -c "$(gen deploy 3)")"
-rm -f "$WS"/built-*
+out=$(cd "$R" && bash -c "$(gen deploy 3)")
+check "deploy: ships what built" "deploy:arcade-frontend game-backend" "$(tail -1 <<< "$out")"
+check "deploy: its log lists every build's outcome" "built arcade-frontend|built game-backend|FAILED holdem-backend: see its build job" \
+  "$(grep -E '^(built|FAILED|SKIPPED) ' <<< "$out" | paste -sd'|' -)"
+printf '#!/bin/sh\necho "SKIPPED $1: why"\n' > "$R/scripts/ci/superseded.sh"
+(cd "$R" && bash -eo pipefail -c "$(gen build-game-backend 2)" > /dev/null 2>&1); rc1=$?
+check "build: a skipped build passes, is not deployed and is recorded as skipped" "0 [] SKIPPED game-backend: why" \
+  "$rc1 [$(cat "$WS/built-game-backend")] $(cat "$WS/outcome-game-backend")"
+check "config: the outcome is saved for the deploy job" '["built-holdem-backend","outcome-holdem-backend"]' \
+  "$(q '.jobs."build-holdem-backend".steps[4].persist_to_workspace.paths')"
+rm -f "${WS:?}"/built-*
 check "deploy: nothing built (failed or superseded): deploys nothing, passes" "0 nothing" \
-  "$(cd "$R" && out=$(bash -c "$(gen deploy 3)"); echo "$? $(echo "$out" | cut -d' ' -f1)")"
+  "$(cd "$R" && out=$(bash -c "$(gen deploy 3)"); echo "$? $(echo "$out" | tail -1 | cut -d' ' -f1)")"
 check "config: plan.sh runs under set -u with no s in the environment" 0 "$(cd "$W" && env -u s PLAN_NO_FETCH=1 bash scripts/ci/plan.sh "$h1" "$h2" > /dev/null 2>&1; echo $?)"
 check "config: the deploy job attaches the build's workspace" '"/tmp/ws"' "$(q '.jobs.deploy.steps[2].attach_workspace.at')"
 b=$(g rev-parse HEAD); cfg "$b" "$(commit infra/k8s/a.yaml)" | yaml2json > "$T/c.json"
@@ -106,15 +115,68 @@ check "mark_deployed: first deploy sets the tag" "$f3" "$(md "$f3")"
 check "mark_deployed: a newer deploy moves it" "$f4" "$(md "$f4")"
 check "mark_deployed: an older deploy finishing late leaves it" "$f4" "$(md "$f2")"
 
-# --- superseded.sh: skip when a newer (non-[skip ci]) push is on main
-SP="$DIR/ci/superseded.sh"
-sup() { (cd "$W" && git fetch -q origin && SUPERSEDED_NO_FETCH=1 "$SP" "$1" > /dev/null); echo $?; }
-g push -q -f origin "$f4:refs/heads/main"
-check "superseded: the newest commit on main is not" 1 "$(sup "$f4")"
-check "superseded: an older commit is" 0 "$(sup "$f3")"
-g checkout -q "$f4"; g -c user.email=ci@x -c user.name=ci commit -q --allow-empty -m "Deploy x 1234 [skip ci]"; g push -q -f origin HEAD:refs/heads/main
-check "superseded: the deploy job's [skip ci] commits don't count" 1 "$(sup "$f4")"
-check "superseded: a commit not on main (unknown) is not" 1 "$(sup deadbeef)"
+# --- superseded.sh <service>: a build skips only when the service is live already or a newer push replaces its build
+L="$T/land"; git init -q -b main "$L"; mkdir -p "$L/scripts/ci"; cp "$DIR/ci/plan.sh" "$DIR/ci/superseded.sh" "$DIR/ci/live.sh" "$L/scripts/ci/"
+git init -q --bare "$T/land.git"; git -C "$L" remote add origin "$T/land.git"
+T0=1700000000; at=$T0  # a fixed clock: `now` minutes after T0
+lg() { GIT_AUTHOR_DATE="$at +0000" GIT_COMMITTER_DATE="$at +0000" git -C "$L" -c user.email=t@t -c user.name=t "$@"; }
+now() { at=$(( T0 + $1 * 60 )); }
+edit() { local f; for f; do mkdir -p "$L/$(dirname "$f")"; echo "$RANDOM$RANDOM" >> "$L/$f"; done; lg add -A; }
+land() { # message file...: commit at `at` and push to main; prints the sha
+  local m=$1; shift; edit "$@"; lg commit -q --allow-empty -m "$m"; lg push -q -f origin HEAD:refs/heads/main; lg rev-parse HEAD; }
+pinl() { # service sha: what the deploy job pushes
+  mkdir -p "$L/infra/k8s/$1"; printf 'images:\n  - name: %s\n    newName: reg/%s\n    newTag: "%s"\n' "$1" "$1" "${2:0:12}" > "$L/infra/k8s/$1/kustomization.yaml"
+  land "Deploy $1 ${2:0:12} [skip ci]" > /dev/null; }
+sup() { (cd "$L" && git fetch -q origin && SUPERSEDED_NO_FETCH=1 SUPERSEDE_NOW=$at scripts/ci/superseded.sh "$@" 2>&1); echo "rc=$?"; }
+rc() { sup "$@" | sed -n 's/^rc=//p'; }
+now 0; l0=$(land init arcade-frontend/a matchmaker-frontend/a arcade-backend/a)
+for s in arcade-frontend matchmaker-frontend arcade-backend; do pinl "$s" "$l0"; done
+now 1; l1=$(land axe arcade-frontend/art.lock matchmaker-frontend/art.lock)
+check "superseded: the newest commit on main builds" "1 1" "$(rc arcade-frontend "$l1") $(rc matchmaker-frontend "$l1")"
+now 2; land "docs" docs/d.md > /dev/null; now 3; land "docs and What's next" docs/d.md matchmaker-frontend/src/u.ts > /dev/null
+check "superseded: newer pushes that don't touch the service never cancel its build (2026-12-25)" 1 "$(rc arcade-frontend "$l1")"
+check "superseded: a newer push to the same service does" "SKIPPED matchmaker-frontend: a newer push to main 0" \
+  "$(sup matchmaker-frontend "$l1" | sed -n '1s/ (.*//p') $(rc matchmaker-frontend "$l1")"
+now 4; land tests arcade-frontend/src/a.test.ts arcade-frontend/README.md > /dev/null
+check "superseded: a newer push of the service's tests and docs doesn't" 1 "$(rc arcade-frontend "$l1")"
+now 10; check "superseded: replaced, waiting 9 min: still skips" 0 "$(rc matchmaker-frontend "$l1")"
+now 11; check "superseded: replaced again and again for 10 min: builds (no starvation)" 1 "$(rc matchmaker-frontend "$l1")"
+# a service pushed twice a minute, each build taking 5 min and always already replaced when it starts: it still ships
+now 20; pinl matchmaker-frontend "$(lg rev-parse HEAD)"; built=0; free=21
+for m in $(seq 21 45); do
+  now "$m"; c=$(land "push $m" matchmaker-frontend/src/u.ts); land "and one more" matchmaker-frontend/src/u.ts > /dev/null
+  if (( m >= free )) && [[ "$(rc matchmaker-frontend "$c")" == 1 ]]; then built=$((built + 1)); free=$((m + 5)); pinl matchmaker-frontend "$c"; fi
+done
+check "superseded: a service pushed all the time is built every 10 min or so (2 times in 25 min)" 2 "$built"
+now 50; pinl arcade-frontend "$l1"
+check "superseded: an earlier pipeline shipped the change meanwhile: skips as live" "SKIPPED arcade-frontend: already live, ${l1:0:12} 0" \
+  "$(sup arcade-frontend HEAD | sed -n '1s/ has every.*//p') $(rc arcade-frontend HEAD)"
+check "superseded: main pins a newer build than this commit: skips" 0 "$(rc arcade-frontend "$l0")"
+now 51; l2=$(land base arcade-backend/b); pinl arcade-backend "$l2"
+now 1; lg checkout -q -b side; edit arcade-backend/z; lg commit -q -m "written long ago"; lg checkout -q main
+now 52; lg merge -q --no-ff -m merge side; lg push -q origin HEAD:refs/heads/main; mg=$(lg rev-parse HEAD)
+now 53; land more arcade-backend/c > /dev/null
+check "superseded: the wait counts from landing on main, not from the branch commit's date" 0 "$(rc arcade-backend "$mg")"
+check "superseded: unknown commit, or a service with no pin and no newer push: builds" "1 1" "$(rc arcade-frontend deadbeef) $(rc holdem-frontend HEAD)"
+
+# --- live.sh: is a commit live? (a skipped build shows green in CircleCI)
+KB="$T/kbin"; mkdir -p "$KB"; printf '#!/bin/sh\ncat "%s/pods"\n' "$T" > "$KB/kubectl"; chmod +x "$KB/kubectl"
+ALL=$(PLAN_LIB_ONLY=1 . "$L/scripts/ci/plan.sh"; echo "$SERVICES")
+now 60; la=$(land base arcade-frontend/b); for s in $ALL; do pinl "$s" "$la"; done
+pods() { local s; for s in $ALL; do echo "reg/$s:${la:0:12} 5 5 1 1 1"; done > "$T/pods"; }
+live() { (cd "$L" && git fetch -q origin && PATH="$KB:$PATH" LIVE_NO_FETCH=1 LIVE_POLL=1 scripts/ci/live.sh "$@" 2>&1); echo "rc=$?"; }
+row() { sed -i.bak "s|^reg/arcade-frontend:.*|reg/arcade-frontend:$1|" "$T/pods"; }
+pods; check "live: pinned and running: live" "live: every service has the changes of ${la:0:12} rc=0" "$(live "$la" | xargs)"
+lb=$(land next arcade-frontend/c docs/z.md)
+check "live: a pushed change that isn't deployed is named, however green its pipeline" \
+  "arcade-frontend: NOT live (main pins ${la:0:12}, without this commit's changes)|rc=1" "$(live "$lb" | paste -sd'|' -)"
+check "live: the commit before it still is" "rc=0" "$(live "$la" | tail -1)"
+row "${la:0:12} 6 6 1 1 0"; check "live: a rollout that isn't done is not live" 1 "$(live "$la" | grep -c 'arcade-frontend: NOT live yet .* is rolling out')"
+row "${la:0:12} 7 6 1 1 1"; check "live: a rollout the cluster hasn't started is not live" "rc=1" "$(live "$la" | tail -1)"
+row "000000000000 7 7 1 1 1"; check "live: a rolled-back service is not live, though main pins its tag" 1 "$(live "$la" | grep -c "arcade-frontend: NOT live .*cluster doesn't run it")"
+(sleep 2; pods) & check "live: --wait returns as soon as it is live" "rc=0" "$(live --wait 1 "$la" | tail -1)"; wait
+: > "$T/pods"; check "live: no cluster access: goes by the pins and says so" 1 "$(live "$la" | grep -c 'the cluster was not checked')"
+check "live: unknown commit or option: usage error" "rc=2 rc=2" "$(live nosuch | tail -1) $(live --bogus | tail -1)"
 
 check "build: CI runs backend tests without the simulations (scripts/test-sims.sh runs them before merge)" 1 \
   "$(grep -c 'test-backend.sh "\$svc" -q -m "not slow and not sim"' "$DIR/ci/build.sh")"
