@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardRows, clock, deathHint, gunOf, Log, LOG_ROWS, mapSpot, penLine, Sender, stationLine, stationNews, stationParts, thrustOf, turn, viewBox, type Part } from "./nebulaLogic";
+import { boardRows, clock, deathHint, gunOf, Log, LOG_ROWS, penLine, Sender, stationLine, stationNews, stationParts, thrustOf, turn, viewBox, type Part } from "./nebulaLogic";
 
 const st = (o: number, a: number[], b: number, c: [number, number, number] = [-1, 0, 0]) => ({ o, a, b, c });
 const facts = { gun: "light", nearStation: false, theirStation: false, leftStation: 99, foes: 1, friends: 0, life: 10, fromDock: 0 };
@@ -67,9 +67,5 @@ describe("Nexin Nebula, worked out without drawing", () => {
     expect(turn(3, -3, 0.1)).toBeCloseTo(3.1); expect(turn(0, 0.05, 0.1)).toBe(0.05);
     expect(gunOf(150, 150, [Math.PI / 4, -Math.PI / 4], 212)).toBe(0); expect(gunOf(0, 0, [0], 212)).toBe(-1);
     expect(clock(61)).toBe("1:01"); expect(clock(0.2)).toBe("0:01"); expect(clock(-4)).toBe("0:00");
-  });
-  it("the minimap: you in the middle, and what is just over the map's edge is next to you", () => {
-    const o = { x: 0, y: 0 };
-    expect(mapSpot(10, 10, 10, 10, 6000, o)).toEqual({ x: 0.5, y: 0.5 }); mapSpot(30, 3000, 5970, 3000, 6000, o); expect(o.x).toBeCloseTo(0.49); expect(o.y).toBe(0.5);
   });
 });

@@ -137,8 +137,3 @@ export function gunOf(rx: number, ry: number, angles: readonly number[], at: num
   return best;
 }
 export const offDeck = (sx: number, sy: number, x: number, y: number) => Math.hypot(diff(sx, x), diff(sy, y));
-
-/** A place on the minimap (0..1 both ways): the whole map once, you in the middle, so the joined edges run right round it. */
-export function mapSpot(cx: number, cy: number, x: number, y: number, size: number, out: { x: number; y: number }) {
-  out.x = 0.5 + diff(cx, x) / size; out.y = 0.5 + diff(cy, y) / size; return out;
-}

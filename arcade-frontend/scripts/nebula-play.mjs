@@ -2,7 +2,7 @@
 // Plays Nexin Nebula in real headless Chrome (muted) against the local room of arcade/tools/nebula_play.py: one player
 // (real key and mouse events) with 11 bots, from the launch to the results. Saves stills and a frame strip, and prints
 // what it measured. No dependencies: CDP over a pipe.
-//   node scripts/nebula-play.mjs <out dir> [--teams 2] [--kills 20] [--size 1280x720] [--film 4] [--second] [--slow 4]
+//   node scripts/nebula-play.mjs <out dir> [--teams 2] [--kills 20] [--minutes 10] [--size 1280x720] [--film 4] [--second] [--slow 4]
 //     [--seconds 400] [--seam] [--python <python>]
 // --second: another browser joins as a player after 25 s and leaves after 45 s. --slow: CPU slowdown. --seam: first a trip
 // over the map's edge. --film: that many seconds of frames, taken in the middle of a fight.
@@ -18,7 +18,7 @@ mkdirSync(out, { recursive: true });
 const teams = opt("teams", "2"), kills = opt("kills", "20"), [W, H] = opt("size", "1280x720").split("x").map(Number), slow = Number(opt("slow", 1)), most = Number(opt("seconds", 400)), film = Number(opt("film", 0));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), port = 5400 + Math.floor(Math.random() * 80), back = port + 100, tag = `t${teams}-${W}`;
 const errors = [];
-const srv = spawn(opt("python", "python3"), ["-m", "arcade.tools.nebula_play", "--port", String(back), "--teams", teams, "--kills", kills], { cwd: join(here, "../arcade-backend"), env: { ...process.env, PYTHONPATH: "../sdk/python", PYTHONDONTWRITEBYTECODE: "1" }, stdio: ["ignore", "ignore", "pipe"] });
+const srv = spawn(opt("python", "python3"), ["-m", "arcade.tools.nebula_play", "--port", String(back), "--teams", teams, "--kills", kills, "--minutes", opt("minutes", "10")], { cwd: join(here, "../arcade-backend"), env: { ...process.env, PYTHONPATH: "../sdk/python", PYTHONDONTWRITEBYTECODE: "1" }, stdio: ["ignore", "ignore", "pipe"] });
 srv.stderr.on("data", (d) => { const t = String(d); if (/Traceback|Error/.test(t)) errors.push("SERVER " + t.slice(-1500)); });
 spawn(process.execPath, [join(here, "node_modules/vite/bin/vite.js"), "--port", String(port), "--strictPort", "--host", "127.0.0.1"], { cwd: here, stdio: "ignore", env: { ...process.env, ARCADE_BACKEND_URL: `http://127.0.0.1:${back}` } });
 for (const u of [`http://127.0.0.1:${port}/`, `http://127.0.0.1:${back}/api/health/`]) for (let i = 0; i < 80; i++) { try { if ((await fetch(u)).ok) break; } catch { /* not up yet */ } await sleep(250); }
@@ -88,7 +88,7 @@ while ((Date.now() - t0) / 1000 < most) {
   if (e.st) { const h = e.st.team; if (was !== null && h >= 0 && was !== h) { seen.captures++; } was = h; if (h >= 0) seen.held.add(h); }
   const name = e.hud[0]?.startsWith("Back in") ? "dead" : e.st && Math.hypot(e.st.x, e.st.y) < 420 ? (e.st.team < 0 ? (e.st.orb === "none" && seen.captures ? "burnt" : "open") : e.st.arms.some((a) => /whole|hurt/.test(a)) ? "held" : "orb") : null;
   if (name && !shots.has(name)) { await sleep(name === "dead" ? 120 : 500); shots.add(name); await ann.shot(`${tag}-${name}.png`); }
-  if (!filmed && t > 12 && e.s.length > 5 && e.st && Math.hypot(e.st.x, e.st.y) < 380) { filmed = true; const n0 = Date.now(); for (let i = 0; Date.now() - n0 < film * 1000; i++) { await ann.shot(`film-${tag}-${String(i).padStart(3, "0")}.png`); await steer(ann, await ann.ev(SEE), (Date.now() - t0) / 1000); } }
+  if (!filmed && t > 12 && e.s.length > 5 && e.st && Math.hypot(e.st.x, e.st.y) < 380) { filmed = true; const n0 = Date.now(); for (let i = 0; Date.now() - n0 < film * 1000; i++) { await ann.shot(`film-${tag}-${String(i).padStart(3, "0")}.png`); await steer(ann, await ann.ev(SEE), (Date.now() - t0) / 1000); if (Date.now() - n0 >= film * 1000) console.log(`film: ${i + 1} frames, ${((i + 1) / film).toFixed(1)} a second`); } }
   if (has("second") && !joined && t > 25) { joined = true; bob = await open("bob"); }
   if (bob && !left) { const b = await bob.ev(SEE).catch(() => null); if (b) { if (!shots.has("bob")) { shots.add("bob"); await sleep(600); await bob.shot(`${tag}-second.png`); console.log("second browser in, ship", b.me, b.hud[0]); } await steer(bob, b, t + 2); } if (t > 55) { left = true; await bob.close(); console.log("second browser out"); } }
   await steer(ann, e, t); await sleep(45);
