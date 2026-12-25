@@ -5627,11 +5627,11 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
 
 - The number is **successes per coven per night, by its bots**; tries: at most one more than that. At most **one brazier** a night on
   every row. A player's own sabotage isn't limited or counted. *Test:* the table; the counter with two bots in one tick.
-- **A bot sabotages only when all hold:** it has had its first contact tonight; no take and no deep kill passes; blood >= 0.6; it remembers
-  no bow within 25 m (30 on a tower) of the spot; the threat rule (VB1 item 3.1, no opener's share); 2 D / 4.5 + 4 s <= the row's light;
+- **A bot sabotages only when all hold:** it has had its first contact tonight, or item 6b's early start applies; no take and no deep kill
+  passes; blood >= 0.6; it remembers no bow on the ground within 25 m of the spot; **every tower within 30 m of it is held or silent (item 6b)**; the threat rule (VB1 item 3.1, no opener's share); 2 D / 4.5 + 4 s <= the row's light;
   the target and its state as its side last saw them; the last-entry time. A hit: out, 30 s calm, and that building is left alone tonight.
   Done: the next entry may follow at once. *Test:* one set-up per condition, each alone blocks it.
-- **Contact and skips can't get worse:** it comes after the first contact and is never a reason to wait.
+- **Contact and skips can't get worse:** a finished sabotage is a blow on a building and counts as contact; a failed one leaves the edge lunge its time (item 6b).
 - **Bot deaths:** if a bow it didn't know about shoots, the longest try (12 s on night 3) is broken off by the first hit; from 0.6 blood
   at L3 (63 HP) the way out from 15 m costs at most 3 arrows, 24 HP, and leaves 0.37.
 - **A broken gate is a way in:** once its side has seen it broken, a bot's entry may run through it. D is then the **walked** distance from the
@@ -5639,10 +5639,41 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
 - **Ramp re-check:** aims and light seconds are VB1's, unchanged, and still never fall. Sabotage takes no entry from a take, so VB1 item 7's
   nights hold as the ceiling. The night grid stays 7.0 of 15: row "walls + light" is already even, and if sabotage tips it to V
   the sum is 6.5, inside 6.0-8.25. Beast times (N8, N12, S1) can't move, by the 10 s rule.
-- **What to expect (estimate):** bots will do it seldom in bot villages. There the gate stands 3.6 to 5.4 m from the huddle, bows and all. It
-  is for players' villages with an unwatched gate, and for vampire players.
+- **What to expect:** item 6b's targets.
 - **For the later-nights follow-up:** the broken bar is what helps there. A closed ring costs no lives today; through an open gate a take is
   possible again. The brazier doesn't help. Bot villages keeping their ring mended pulls slightly the other way. Not solved here.
+
+**6b. The towers: go in while they shoot at something else** (2026-12-25; replaces the built "never within 30 m of a known tower")
+
+The built rule meant never; without it 14 of 18 trips ended on an arrow. Two facts from the code: an archer shoots the **nearest**
+vampire or beast he sees, and an arrow takes 1.43 s to loose and then flies. So he must look elsewhere only from the bot's first step
+into the light until **1.4 s before the bar breaks**: D / 4.5 + 1.6 s, 2.2 to 3.2 s at the start villages' gates. A posted archer can't be seen from the
+ground (his tower hides him), so "seen manned" can't be the rule; his arrows show him.
+
+| Rule | Number | Unit test |
+|---|---|---|
+| **Held** tower | a decoy is lit by the pools the side knows (>= 0.4), within 30 m of the tower and **at least 2 m nearer to it** than the bot's spot. Decoy = any other living vampire or bear / boar of the side. Several towers may have different decoys | decoy 2.1 m nearer: goes; 1.9 m: doesn't; dark: doesn't; two towers, one held: doesn't |
+| It lasts | a bear or boar needs HP >= 8 x known towers within 30 m of it x 3; a bot on a visit counts while (2 x its depth / 4.5 + 2 s) - the time it has been lit covers what the bot still needs; a player's vampire counts while it is lit | bear with 24 HP and one tower: goes; 23: doesn't; partner with 1 s left: doesn't |
+| **Silent** tower | tonight a vampire or beast of the side stood lit for **4 s on end** within 28 m of it, and no arrow came from it (a manned one looses within 2 s). Its next arrow ends that for the night | 4.0 s: silent; 3.9: not; one arrow: not silent again until next night |
+| Learned | an arrow at any unit of the side marks the tower it came from as manned and remembered, known or not; from the ground: a remembered bow there for 60 s. **For sabotage only**, so takes and lunges (VB1) don't change | arrow from a tower never seen: blocks unless held; `bows_near` for a take is unchanged |
+| Waits at the edge | in the dark at its entry, up to **20 s** for the towers to be held; a take or deep kill that passes meanwhile goes first; then it gives up and looks again after 30 s | held at 19 s: goes; 21 s: has left; prey appears: takes it |
+| Decoy lost on the way | out at once, unless the channel has **<= 1.4 s** left: then it finishes | lost at 1.5 s left: out; at 1.3 s: broken bar |
+| The beast's wall | `_siege_pick`, on a night with sabotage room: after "dark face" and "fewest archers", **before distance**, the wall that holds the most known towers not yet held for the nearest unbroken gate | two equal walls: the holding one, though farther; no room: as built |
+| Early start | before its first contact too, if the towers are held or silent, it is before night second **60** and the walk to the entry is <= 10 s; no 20 s wait then. If it fails, the 8 s calm and the lunge follow (by ~second 90, under the 120) | second 59: goes; 61: doesn't; after a failed try the first blow is <= 120 s |
+
+- **Why it looks right:** the bear is at the north wall, the archers shoot the bear, the vampire slips to the gate. The answer is readable too: a bow on
+  the ground by the gate, or a second tower on the gate's side. A tower nobody mans gives itself away by its silence.
+- **Reachable (computed from the ring and the planned tower spots, all threat sides):** one wall that holds every tower exists in 89 to 92% of layouts with one
+  tower, 0 / 57 / 69% with two (1v1 / 3v3 / 6v6), none once all planned towers stand; with two decoys 78 / 83 / 78% with two towers and 75% with
+  three at 3v3. A random wall does it in 43 to 51% and 0 to 30%, so the choice of wall matters.
+- **The siege doesn't get weaker:** at 1v1 and 3v3 every tower already reaches every wall (26.7 m at most), so another wall costs the beast steps,
+  not blood. Break times (N8, S1) are the same.
+- **Easy** bots don't siege, so they get in only past silent towers, with a partner's help, or where there is no tower.
+- **Sim targets (estimates; the same 12 3v3 matches, nights 2 and 3, 24 coven nights):** finished sabotages **>= 0.15 a night (4 of 24)**, I expect about 0.2;
+  at most **half** of the entered tries end on a hit (was 14 of 18). Same matches with the towers left empty, for a player's village: **>= 0.5 a night**.
+- **Accepted price:** bot deaths up to **25** over the 20 matches that gave 22 (24 without a tower rule); skips no more than the 18. Over that, blood goes from 0.6 to 0.7.
+- **One fallback, if under 0.15:** the beast waits for the vampire. On a night with sabotage room it stands in the dark by its wall until a bot of the coven stands at
+  its sabotage entry, at most 20 s, then both go. Never a shorter channel, and never a try into an unheld tower.
 
 **7. When a player first meets it: one line each, hint slot only, once a match**
 
@@ -5675,7 +5706,7 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
 4. One hit resets the 3 s; vampires path through a broken gate and not through a repaired one, in both path layers.
 5. A fallen brazier: on Normal and Hard the huddle is at the hearth, every spot >= 0.55 light, on Easy it doesn't move; no bot entry for
    10 s, kills + claims <= aim. A bar is never whole within 22 s of its break at night.
-6. Limits as item 6's table; none on night 1; each bot condition blocks alone; `VISIT` aims and lights equal VB1's.
+6. Limits as item 6's table; none on night 1; each bot condition blocks alone; item 6b's unit tests and sim targets; `VISIT` aims and lights equal VB1's.
 7. N8 margins and N10 cells unchanged; night grid between 6.0 and 8.25.
 8. Each tip line shows once, in the hint slot; item 7's four notices come each time, from known damage only; nothing over the play view.
 9. With a player in the village no bot orders a repair, and none takes the player's repairer; an all-bot village repairs by item 3.
@@ -6334,7 +6365,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
         knows only remembered bows, and a tower's archer shoots from farther than he is seen: without this rule 14 of 18 trips in
         twelve 3v3 bot matches (nights 1-3) ended on a hit and none was finished; over 20 matches vampire deaths went from 22 to 24, skips from 18
         to 15 (small numbers). With it all 132 nights compared are as in step 10. No bot has finished a sabotage in a whole match yet, only in set-up tests. So
-        **against a bot village that has a tower, bots don't sabotage at all**; the game-designer may prefer the brief's rule.
+        **against a bot village that has a tower, bots don't sabotage at all**.
+        **Decided (game-designer, 2026-12-25): replace this rule by "Numbers (RP)" item 6b** (held or silent towers, the beast's wall, the early start). Still to build here, before step 14.
         (2) A look weighs the 6 nearest targets, outer side first (budget 1.0 ms). (3) Humans who could see the brazier's light see it go out,
         from as far as the light was seen. (4) A bot whose coven has its aim full ends its night as built and doesn't sabotage.
       - **Two gate masks:** `nav.barred` is what is so (who can step through), `nav.vgate` what the vampires' side last saw (their paths, beasts included);
