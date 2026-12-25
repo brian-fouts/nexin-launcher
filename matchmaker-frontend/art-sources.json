@@ -466,6 +466,9 @@
     },
     "repair": {
       "chain": "keyed by hand 2026-12-25 (repairs brief 4): upright, left foot forward, build's mallet in the hammer grip, two blows at chest height (contacts at 0.50 and 1.233 s), hips and chest turning into each, left palm flat on the work; art-work fang/rp12/tools/clips_repair.py"
+    },
+    "repair-end": {
+      "chain": "keyed by hand 2026-12-25 (repairs brief 12) from repair frame 0 to idle frame 0: the front foot lifts and steps back beside the other, the mallet comes down; art-work fang/rp12/tools/clips_repair.py"
     }
   },
   "fang-worker-girl": {
@@ -566,6 +569,9 @@
     },
     "repair": {
       "chain": "keyed by hand 2026-12-25 (repairs brief 4): upright, left foot forward, build's mallet in the hammer grip, two blows at chest height (contacts at 0.50 and 1.233 s), hips and chest turning into each, left palm flat on the work; art-work fang/rp12/tools/clips_repair.py"
+    },
+    "repair-end": {
+      "chain": "keyed by hand 2026-12-25 (repairs brief 12) from repair frame 0 to idle frame 0: the front foot lifts and steps back beside the other, the mallet comes down; art-work fang/rp12/tools/clips_repair.py"
     }
   },
   "fang-soldier": {

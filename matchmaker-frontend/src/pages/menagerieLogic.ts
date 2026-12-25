@@ -132,7 +132,7 @@ export const CREATURES: Creature[] = [
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 /** Of Fire and Fang villagers' work clips (brief 5.7 names) */
 const FANG_WORK: Record<string, string> = { run: 'Jog', carry_wood: 'Carry wood', carry_stone: 'Carry stone', carry_water: 'Carry water', carry_berries: 'Carry berries', carry_meat: 'Carry meat',
-  chop: 'Chop wood', mine: 'Mine stone', fill: 'Fill bucket', pick: 'Pick berries', build: 'Build', repair: 'Repair', butcher: 'Butcher', attack: 'Axe swing' }
+  chop: 'Chop wood', mine: 'Mine stone', fill: 'Fill bucket', pick: 'Pick berries', build: 'Build', repair: 'Repair', 'repair-end': 'Repair: steps back', butcher: 'Butcher', attack: 'Axe swing' }
 
 /** F2b soldier: what the owner checks per weapon (feedback f589127a, 10c7f47a). */
 const SOLDIER_REVIEW: Partial<Record<SoldierWeapon, string[]>> = {
@@ -214,10 +214,10 @@ export const CHARACTERS: Creature[] = [
   // F11 (brief docs/art/of-fire-and-fang.md "## 11. F11"): the F9 body (Mixamo "Adam", bald, white beard, homespun
   // tunic) with the man's full clip set, working boots and a tufted beard hem.
   { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
-    review: ['legs keep their shape when building, butchering, mining and swinging the axe', 'walks forward while carrying, no stepping in place', 'axe stays in hand, arm clear of head', 'butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down', 'earth tones: oat tunic instead of blue (art C2)', 'Mends at chest height with a mallet.'], labels: FANG_WORK },
+    review: ['legs keep their shape when building, butchering, mining and swinging the axe', 'walks forward while carrying, no stepping in place', 'axe stays in hand, arm clear of head', 'butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down', 'earth tones: oat tunic instead of blue (art C2)', 'Mends at chest height with a mallet.', 'Steps back when the repair is done.'], labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
     // owner OK 2026-12-19 (29cf3f5d); step 15 (feedback 2026-12-19-b) re-made butcher, mine and build: re-flagged for those
-    review: ['butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down', 'earth tones: brown skirt and shawl, linen headband (art C2)', 'Mends at chest height with a mallet.'], labels: FANG_WORK },
+    review: ['butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down', 'earth tones: brown skirt and shawl, linen headband (art C2)', 'Mends at chest height with a mallet.', 'Steps back when the repair is done.'], labels: FANG_WORK },
   // F2b (brief docs/art/of-fire-and-fang.md "### F2b", feedback f589127a + 10c7f47a): the owner-approved F2a-R body (Mixamo
   // "Adam" broadened, in Castle Guard 01's gambeson, coif and kettle helmet) with bow, sword, axe and pike on prop bones
   // in one fang-soldier.glb; one entry per weapon (soldierWeapon.ts shows its prop and plays its clips by plain name).
