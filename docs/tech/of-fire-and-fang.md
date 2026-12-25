@@ -275,6 +275,22 @@ R3 Textures:
    - first-visit download for a match ≤ 15 MB (record it at step 4 and step 11)
 R4 Materials are compiled at the load gate (`renderer.compile`), so nightfall, the first torch, burn or blood causes
    no hitch. No `material.clone()` per actor; team/enchanted looks swap shared material references.
+R5 Full-match limits (cto, 2026-12-25, RP review). Scene: `fang-bench.mjs` with `&hurt=1` at night (40 damaged, 10
+   sabotaged, 10 repairers, 7 vampires), hero north, east, south and west of the village; the worst view counts.
+   - Frame (main + shadow): <= 85 draw calls, <= 320k triangles.
+   - Shadow pass: <= 35 draw calls, <= 125k triangles.
+   - These include everything still to come (forge, town plan ghosts, light shadows).
+   - The standard bench view keeps FB's limits: 85 calls / 300k, shadow 35 / 110k. R2 (400k) and SH9 (60 calls / 150k)
+     stay the hard limits.
+   - Measured at step 13: north 81-83 calls / 304-310k, shadow 118-122k; other sides 69-80 calls / 252-271k.
+     Damage itself adds 0 calls and 3-4k triangles.
+R6 Cuts that make room (R5 has 10k triangles and 2 calls left; ghosts may take 10k and 2 calls, the forge 2.5k):
+   - Before the forge or the town plan ghosts ship, whichever is first (game-dev): `CAST_MAX` 16 -> 12 in
+     `fangShadowCast.ts`. Expected 14-18k triangles less in frame and shadow pass when all 16 slots are in use (north
+     about 295k / 106k; an estimate, confirm with one R5 run per side). The art-director checks one night view.
+   - Only if that falls short: `NEAR_M` 60 -> 50 (trees 22 m north of the village 47k -> 42k, in the north corners
+     65k -> 51k). Not 35: far trees looked flat.
+   - The forge adds 0 draw calls: it uses the building kit's existing materials.
 
 ### L: night lighting
 
