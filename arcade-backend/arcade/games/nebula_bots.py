@@ -7,6 +7,7 @@ How a team of them plays, without anyone giving orders:
 - an enemy station: gather out of its guns' reach until most of the team is there, then go in together, break the nearest
   arm first, all four, then the orb, then dive for the deck;
 - the own station: half sit on it, where it takes the hits; the others wait on the enemies' way to it;
+- a fight: at most two on one ship while there are others to shoot; nobody flies into a lost fight alone, it regroups;
 - badly hurt: break off and repair, on the own quiet station if there is one, else at home; outnumbered: fall back to
   the others.
 
@@ -23,6 +24,7 @@ from .nebula_wrap import diff, norm
 SX, SY = D.STATION_X, D.STATION_Y
 OPEN_RALLY = 900.0  # px from it: where a team gathers before it goes for an open station
 NEAR_STATION = 620.0  # px from the station's center: at the fight
+CROWDED = 150.0  # px a target counts as farther away for each teammate on it beyond the first
 
 
 class Brain:
@@ -88,6 +90,8 @@ def think(g, s) -> None:
             b.goal = _on_deck(s, b, t)
         else:
             b.goal = g.docks[s.team]
+    elif t > 12.0 and (ours or open_) and _outnumbered(g, s, b, near):
+        b.job, b.push, b.goal = "regroup", False, _rally(g, s, OPEN_RALLY)  # not in one by one: with the others
     elif ours:
         b.push, b.wait = False, None
         if s.place >= max(2, math.ceil(g.per_team / 2)):  # the others go out to meet whoever comes
@@ -160,10 +164,26 @@ def _pick_foe(g, s, b, seen: list, reach: float, ours: bool, open_: bool) -> Non
             v -= 150  # whoever sits on the open station
         if b.foe == o.i:
             v -= 60
+        v += CROWDED * max(0, _shooting(g, s, o) - 1)  # two on one is enough: the rest take somebody else
         if v < score:
             best, score = o.i, v
     if best != b.foe:
         b.foe, b.spotted = best, g.t
+
+
+def _shooting(g, s, o) -> int:
+    """How many of its bot teammates are on that ship already, of those it has on its own screen."""
+    _, _, hw, hh = g.box_of(s)
+    first = s.team * g.per_team
+    return sum(1 for m in g.ships[first:first + g.per_team] if m is not s and m.state == "flying" and m.brain.foe == o.i
+               and abs(diff(s.x, m.x)) <= hw and abs(diff(s.y, m.y)) <= hh)
+
+
+def _outnumbered(g, s, b, near: int) -> bool:
+    """On its way to the station, and it remembers more enemies there (of all teams) than friends, itself included."""
+    foes = sum(1 for m in b.memory.seen.values()
+               if g.t - m["t"] < 3.0 and math.hypot(diff(m["x"], SX), diff(m["y"], SY)) < NEAR_STATION)
+    return _off(s, SX, SY) > D.DECK_R + 60 and foes > near
 
 
 def _on_deck(s, b, t: float) -> tuple:

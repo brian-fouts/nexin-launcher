@@ -140,7 +140,7 @@ def catch_up(seconds: float) -> float:
 # ================================================================================================ Balance v1's model
 WORKING = 0.6  # of the range
 ERR = math.tan(math.radians(D.AIM_SPREAD))
-RESPAWN_PLUS_LIFE = 113.0  # s, section 5
+RESPAWN_PLUS_LIFE = 129.0  # s, section 5
 
 
 def _phi(x: float) -> float:
@@ -272,7 +272,7 @@ def assaults(cls: str, attackers: int, defenders: int, teams: int, *, upgraded: 
 # match, and gold a second from captures and from breaking the station
 INCOME_ROWS = {"even": (0.40, 1.0, 1.0, 0.45), "leading": (0.60, 1.2, 0.8, 0.40), "trailing": (0.20, 0.8, 1.2, 0.45),
                "lopsided, leading": (0.80, 1.3, 0.7, 0.25), "lopsided, trailing": (0.05, 0.7, 1.3, 0.30)}
-LIFE_MEDIAN, LIFE_SIGMA = 90.0, 0.6
+LIFE_MEDIAN, LIFE_SIGMA = 90.0, 0.8
 
 
 def average_survival(median: float) -> float:

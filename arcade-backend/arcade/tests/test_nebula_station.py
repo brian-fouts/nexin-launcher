@@ -265,4 +265,4 @@ def test_docked_repair_on_the_own_station_waits_for_quiet():
     run(g, 11.9)
     assert b.hull == 15
     run(g, 5.1)
-    assert b.hull == pytest.approx(15 + 5 * 15, abs=3)
+    assert b.hull == pytest.approx(15 + 5 * D.DOCK_REPAIR * b.hull_max, abs=4)

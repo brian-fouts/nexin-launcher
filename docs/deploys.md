@@ -17,10 +17,18 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   the base above.
 - **One at a time** (owner 2026-12-19: "only 1 deploy at a time", "block a second build"): build jobs share one
   CircleCI `serial-group` and deploy jobs another, so only one build and one deploy run at once. CircleCI skips an
-  older pipeline's waiting job once a newer one joins the group (by design, not configurable), and jobs whose commit
-  a newer push (not a `[skip ci]` Deploy commit) replaced skip themselves (`scripts/ci/superseded.sh`): the newest
-  pipeline plans from each service's running image, so it ships those changes too. (One shared group for build and
+  older pipeline's waiting job once a newer one joins the group (by design, not configurable); the newest pipeline
+  plans from each service's running image, so it ships those changes too. (One shared group for build and
   deploy starved deploys: each finished build's deploy was skipped for the next pipeline's build.)
+- **When a build skips itself** (`scripts/ci/superseded.sh <service>`, owner 2026-12-25 "Fix the deploy system"): only
+  if its changes are live already, or a newer push changes *the same service*. A push that doesn't touch the service
+  never cancels its build (one docs push a minute had kept arcade-frontend from being built at all), and a service that
+  is itself pushed all the time is built anyway once its oldest change has waited 10 minutes on `main`.
+- **Is my commit live? Green doesn't say so.** CircleCI has no "skipped" result for a job that skips itself, so a
+  skipped build shows as success. Ask `scripts/ci/live.sh [--wait <minutes>] <commit>`: it names every service that
+  doesn't have the commit's changes yet, from the tags `main` pins and what the cluster runs (so it also sees a
+  rollback), and uses no API quota. Use it before `scripts/feedback.sh ship`. The deploy job's log lists each build as
+  built, SKIPPED (and why) or FAILED.
 - **A failing service doesn't hold back the rest**: the build job tries every service and records the ones that
   passed (workspace file `built`); the deploy runs after the build passed *or* failed and ships what built. The failed
   one keeps its old pin, so the next push retries it; the pipeline still shows red. The deploy job never skips as
@@ -39,7 +47,7 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   user `nexin-ecr-ci` (CircleCI project env AWS_ACCESS_KEY_ID/SECRET).
 - **deploy** (one job, CircleCI container runner inside k3s, resource class `brian-fouts/nexin-deploy`,
   `infra/k8s/circleci`): `scripts/ci/deploy.sh <services>` runs `DEPLOY_CI=1 scripts/deploy.sh`: pin tags, commit
-  "Deploy ... [skip ci]", apply, rollout, releases/drain/gc, verify-art, move `stable`, push main with a GitHub deploy
+  "Deploy ... [skip ci]", apply, rollout, releases/drain/gc, verify-art (against the `art.lock` of the image's own commit: `main` may already list newer art), move `stable`, push main with a GitHub deploy
   key. The runner only dials out (no inbound to the home network). The runner takes 12 tasks at once
   (the build pods share it); the deploy serial group keeps deploys one at a time. The job pod's ServiceAccount (`circleci/default`) is cluster-admin: apply.sh manages
   namespaces, CRDs and cluster roles. `scripts/ci/bin/ssh` turns deploy.sh's `ssh <server> sudo k3s kubectl ...`

@@ -64,7 +64,7 @@ export class Log {
   private push(r: LogRow) { this.rows.unshift(r); if (this.rows.length > LOG_ROWS) this.rows.pop(); this.version++; }
   kill(e: { v: number; by: number; tm: number; w: string }, me: number, name: (i: number) => string, guns?: Record<string, { name: string }>) {
     const by = e.by >= 0 ? name(e.by) : e.tm >= 0 ? `${TEAM(e.tm)} station` : "";
-    this.push({ by, tail: by ? " \u2192 " : "", v: name(e.v), end: by ? ` (${gunName(e.w, guns)})` : " was destroyed", kind: e.v === me ? "death" : e.by === me && me >= 0 ? "mine" : "other" });
+    this.push({ by, tail: by ? " destroyed " : "", v: name(e.v), end: by ? ` (${gunName(e.w, guns)})` : " was destroyed", kind: e.v === me ? "death" : e.by === me && me >= 0 ? "mine" : "other" });
   }
   news(text: string, mine: boolean) { this.push({ by: text, tail: "", v: "", end: "", kind: mine ? "mine" : "other" }); }
 }

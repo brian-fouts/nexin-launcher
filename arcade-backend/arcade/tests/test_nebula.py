@@ -65,6 +65,10 @@ def test_everyone_starts_docked_and_the_first_thrust_launches_at_full_speed(team
     assert all(o.state == DOCKED and at(o, *g.docks[o.team]) < D.DOCK_R - o.r and (o.vx, o.vy) == (0, 0) for o in g.ships)
     spots = {(round(o.x), round(o.y)) for o in g.ships}
     assert len(spots) == 12
+    for t, (x, y) in enumerate(g.docks):  # the seats fill from the dock's open side, the one towards the station
+        out = math.atan2(diff(y, D.STATION_Y), diff(x, D.STATION_X))
+        turned = [abs(math.remainder(math.atan2(diff(y, o.y), diff(x, o.x)) - out, math.tau)) for o in team(g, t)]
+        assert turned[0] == pytest.approx(0, abs=1e-6) and turned == pytest.approx(sorted(turned), abs=1e-6)
     s.aim, s.mx, s.my = 0.5, 0, 1.0
     g.step(DT)
     assert s.state == FLYING and math.hypot(s.vx, s.vy) == pytest.approx(s.top) and math.atan2(s.vy, s.vx) == pytest.approx(0.5)
@@ -307,7 +311,7 @@ def test_a_click_sets_off_the_remote_warhead_and_never_fires_a_second():
     assert b.hull == b.hull_max and d < 115 + 15
     a.click_at = g.t
     g.step(DT)
-    assert g.shots == [] and 0 < b.hull_max - b.hull < 0.5 * 150
+    assert g.shots == [] and 0 < b.hull_max - b.hull < 0.5 * b.hull_max
     n = g._shot_id
     a.fire = True  # the button still down from that click: the next one comes when it has reloaded
     run(g, 0.5)
@@ -349,17 +353,18 @@ def test_the_shockwave_shoves_and_the_ship_keeps_drifting():
 def test_shield_first_then_hull_and_when_they_come_back():
     g, a, b = duel()
     fit(g, b, "scout", parts=3)
-    assert b.shield_max == 90
-    g._hurt(b, 100, "cannon", 0, a)
-    assert (b.shield, b.hull) == (0, 140)
+    hull, shield = D.CLASSES["scout"]["hull"], D.SHIELD[3] * D.CLASSES["scout"]["hull"]
+    assert b.shield_max == shield
+    g._hurt(b, shield + 10, "cannon", 0, a)
+    assert (b.shield, b.hull) == (0, hull - 10)
     run(g, 4.9)
-    assert (b.shield, b.hull) == (0, 140)
+    assert (b.shield, b.hull) == (0, hull - 10)
     run(g, 1.05)
-    assert b.shield == 0 and b.hull == pytest.approx(140 + 0.03 * 150, abs=0.4)  # the repair bot after 5 s
+    assert b.shield == 0 and b.hull == pytest.approx(hull - 10 + 0.03 * hull, abs=0.4)  # the repair bot after 5 s
     run(g, 3)
-    assert b.shield == pytest.approx(45, abs=3)  # the shield after 6 s, over 6 s
+    assert b.shield == pytest.approx(shield / 2, abs=4)  # the shield after 6 s, over 6 s
     run(g, 5)
-    assert (b.shield, b.hull) == (90, 150)
+    assert (b.shield, b.hull) == (shield, hull)
 
 
 def test_docked_repair():
@@ -367,7 +372,7 @@ def test_docked_repair():
     s = g.ships[0]
     s.hull = 15
     run(g, 5)
-    assert s.hull == pytest.approx(15 + 5 * 15, abs=1)
+    assert s.hull == pytest.approx(15 + 5 * D.DOCK_REPAIR * s.hull_max, abs=1)
 
 
 # ================================================================================================ kills and gold
@@ -563,10 +568,11 @@ def test_swapping_hulls_keeps_health_share_reload_and_timers():
     was = s.hit_at
     assert not g.swap(s, "fighter") and not g.swap(s, "nope") and not g.swap(s, None) and not g.swap(s, "gunship")
     assert g.swap(s, "dreadnought")
-    assert (s.hull, s.shield, s.cd, s.hit_at, s.charge) == (280, 0.2 * 560 / 4, 2.0, was, 0)
+    assert (s.hull, s.shield, s.cd, s.hit_at, s.charge) == \
+        (D.CLASSES["dreadnought"]["hull"] / 2, 0.2 * D.CLASSES["dreadnought"]["hull"] / 4, 2.0, was, 0)
     assert not g.swap(s, "scout")  # at most one per half second
     g.t += 0.5
-    assert g.swap(s, "scout") and s.gun == "light" and s.hull == 75
+    assert g.swap(s, "scout") and s.gun == "light" and s.hull == D.CLASSES["scout"]["hull"] / 2
 
 
 def test_holding_a_beam_hull_does_not_reload_the_siege_gun():

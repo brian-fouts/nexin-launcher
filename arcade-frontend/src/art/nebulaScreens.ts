@@ -10,8 +10,13 @@ import "./nebulaScreens.css";
 export const headingTeam = (text: string) => NEBULA_TEAMS.findIndex((t) => text.includes(`${t.name} (`));
 export const plainHeading = (text: string) => text.replace(/^[^A-Za-z]+/, "");
 
-/** Dresses the card that was just put into the overlay. Safe to call again on the same nodes (the score table is kept). */
-export function dressNebula(overlay: HTMLElement) {
+/** Beside a bot's name in the results: the word, in the HUD's own type (no emoji anywhere in this game). */
+export function botWord(): HTMLElement { const e = document.createElement("small"); e.className = "neb-bot"; e.textContent = "bot"; return e; }
+export const soundWord = (muted: boolean) => (muted ? "Sound off" : "Sound on");
+
+/** Dresses the card that was just put into the overlay. While `loading`, nothing of the half-built game shows round it. Safe to call again on the same nodes (the score table is kept). */
+export function dressNebula(overlay: HTMLElement, loading = false) {
+  overlay.classList.toggle("neb-wait", loading);
   const card = overlay.querySelector<HTMLElement>(".card"); overlay.classList.add("neb-screen");
   if (!card || card.querySelector(".neb-banner")) return;
   const banner = document.createElement("div"); banner.className = "neb-banner";

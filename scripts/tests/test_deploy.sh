@@ -260,7 +260,7 @@ check "verify-art fail: step fails" 1 "$rc"
 check "verify-art fail: exactly one rollout undo, for that service" "1 1" \
   "$(grep -c 'rollout undo' "$SSH_LOG") $(grep -c 'kubectl -n matchmaker rollout undo deploy/matchmaker-frontend && .*rollout status deploy/matchmaker-frontend' "$SSH_LOG")"
 check "verify-art fail: says it rolled back" 1 "$(grep -c 'ROLLED BACK matchmaker-frontend' <<< "$out")"
-check "verify-art: passes --since the replaced tag; services without art.lock skipped" "--since 111111111111 matchmaker-frontend|--since  arcade-frontend" "$(paste -sd'|' - < "$T/verify.log")"
+check "verify-art: passes --since the replaced tag and --at the image's own; services without art.lock skipped" "--at a --since 111111111111 matchmaker-frontend|--at b --since  arcade-frontend" "$(paste -sd'|' - < "$T/verify.log")"
 : > "$SSH_LOG"; (cd "$V" && verify_art_step "arcade-frontend x/r:b" > /dev/null 2>&1); check "verify-art pass: step passes" 0 $?
 check "verify-art pass: nothing rolled back" 0 "$(grep -c 'rollout undo' "$SSH_LOG")"
 ssh() { return 1; }

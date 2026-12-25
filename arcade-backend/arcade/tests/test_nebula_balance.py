@@ -144,7 +144,7 @@ def test_without_the_strain_rule_hiding_would_win():
 
 # ------------------------------------------------------------------------------- 7-8, 11: gold
 def test_income_and_the_power_gap():
-    for row, net in zip(M.INCOME_ROWS, (5.4, 6.5, 4.5, 7.2, 3.8)):
+    for row, net in zip(M.INCOME_ROWS, (5.6, 6.6, 4.7, 7.2, 4.0)):
         assert M.net_income(row) == pytest.approx(net, abs=0.06), row
     assert M.power_gap("leading", "trailing", 15) <= 1.25
     assert M.power_gap("lopsided, leading", "lopsided, trailing", 15) <= 1.5
