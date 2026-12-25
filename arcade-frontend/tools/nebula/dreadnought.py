@@ -4,7 +4,7 @@ the places of its engines, studs and repair bot in src/art/nebulaFittings.json."
 import math
 import bpy
 from kit import *
-from outlines import closed
+from outlines import HULLS, closed
 
 R = 32
 line = lambda v: smooth(-0.15, 0.15, v)
@@ -156,7 +156,7 @@ def ribs(p, k, tears=None, name="dreadnought"):
     """What shows through hole number k: a dark floor, the hull's frames bent and broken, a pipe, torn cables."""
     x, y, r = (tears or TEARS)[k]; w = r + 3.2
     if p.only == "lo":  # one flat plate, kept inside the hull's own outline: what is on it is in the picture
-        O = offset(closed(name), -1.2); inside = lambda u, v: sum(((a[1] > v) != (b[1] > v)) and u < (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]) + a[0] for a, b in zip(O, O[1:] + O[:1])) % 2 == 1
+        O = offset(closed(name), -1.2); inside = lambda u, v: sum(((a[1] > v) != (b[1] > v)) and u < (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]) + a[0] for a, b in zip(O, O[1:] + O[:1])) % 2 == 1 and not any(min(q[0] for q in H) - 0.4 < u < max(q[0] for q in H) + 0.4 and abs(v) < max(q[1] for q in H) + 0.4 for H in HULLS[name]["holes"])
         P = []
         for i in range(14):
             a = i / 14 * 2 * math.pi; d = w

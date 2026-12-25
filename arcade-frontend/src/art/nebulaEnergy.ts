@@ -2,7 +2,11 @@
 // beam stays sharp at every length and a ball of plasma really boils. One draw call however many there are.
 import { BufferAttribute, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, type Texture } from "three";
 
-export const LASER = 0, FOCUS = 1, BALL = 2, HELD = 3;
+export const LASER = 0, FOCUS = 1, BALL = 2, HELD = 3, RAIL = 4, SMOKE_THIN = 5, SMOKE_FAT = 6;
+/** How long the railgun's line hangs in space at any one place, and a missile's smoke (s). */
+export const RAIL_S = 0.25, SMOKE_S = 0.42;
+/** The speeds they fly at (the rules'): when the shot passed a place on its line decides how old the line is there. */
+export const RAIL_V = 2400, MISSILE_V = 400, MISSILE_A = 700;
 /** Half the room round a beam's middle, and round a ball in its radii. */
 const BEAM_ROOM = 13, BALL_ROOM = 2.1;
 const MOST = 128;
@@ -21,7 +25,7 @@ export class Energy {
           gl_Position = projectionMatrix * viewMatrix * vec4(iA.x + p.x * c - p.y * s, 79.2, iA.y + p.x * s + p.y * c, 1.0); }`,
       // vP: px along and across; for a beam x runs from 0 at the muzzle to vD.z. vK: kind, heat or charge, time, radius
       fragmentShader: `uniform sampler2D t; varying vec2 vP; varying vec4 vK; varying vec4 vC; varying vec4 vD;
-        vec3 cloud(vec2 p) { return textureLod(t, vec2(p.x * 0.125, (mix(0.01, 0.99, abs(fract(p.y * 0.5) * 2.0 - 1.0)) + 1.0) * 0.25), 0.0).rgb; }
+        vec3 cloud(vec2 p) { return textureLod(t, vec2(p.x * 0.125, (mix(0.01, 0.99, abs(fract(p.y * 0.5) * 2.0 - 1.0)) + 1.0) * 0.2), 0.0).rgb; }
         float zig(float x) { return abs(fract(x) - 0.5) * 4.0 - 1.0; } // -1..1, straight between its corners, as a spark runs
         void main() {
           float kind = vK.x, heat = vK.y, T = vK.z, R = vK.w; vec3 team = vC.rgb, col = vec3(0.0); float cover = 0.0;
@@ -37,15 +41,31 @@ export class Energy {
               float skin = body * (0.74 + 0.36 * run.g);
               col = team * (skin * 0.95 + halo) + vec3(1.0) * core * 0.95 + team * team * 0.0; col = mix(col, vec3(1.0), core * 0.85); cover = max(body * 0.92, halo * 0.3);
             } else {
-              float core = (1.5 + 2.0 * heat), k = 0.23, w = x * k - T * (16.0 + 10.0 * heat), amp = 2.7 * smoothstep(0.0, 14.0, x) * thin; float lit = 0.0, dark = 0.0;
+              float core = (1.5 + 2.0 * heat), k = 0.23, w = x * k - T * (16.0 + 10.0 * heat) + 1.9 * sin(x * 0.037 - T * 2.3) + 5.0 * (slow.b - 0.5) + 1.1 * sin(x * 0.083 + T * 3.1), amp = (2.0 + 1.5 * slow.g) * smoothstep(0.0, 14.0, x) * thin; float lit = 0.0, dark = 0.0;
               for (int i = 0; i < 2; i++) { // two strands wound round each other; the one in front is brighter and covers the other
                 float ph = w + float(i) * 3.14159, off = abs(y - amp * sin(ph)) / sqrt(1.0 + pow(amp * k * cos(ph), 2.0)), front = 0.5 + 0.5 * cos(ph), half_ = 1.35 * thin * (0.8 + 0.35 * front);
-                float on = smoothstep(half_ + soft, half_ - 0.6, off); lit = max(lit, on * (0.55 + 0.6 * front)); dark = max(dark, on); }
+                float on = smoothstep(half_ + soft + 0.5, half_ - 1.2, off); lit = max(lit, on * (0.42 + 0.6 * front) * (0.45 + 0.8 * run.g)); dark = max(dark, on); }
               float d = abs(y), hot = smoothstep(core * thin + soft, core * thin - 1.0 - soft, d), body = smoothstep(4.0 * thin + soft, 3.0 * thin, d);
               vec3 coreCol = mix(mix(team, vec3(1.0), 0.45), vec3(1.0, 0.985, 0.94), smoothstep(0.1, 0.9, heat));
-              col = team * (body * 0.42 + halo * (1.0 + 0.7 * heat)); col = mix(col, coreCol, hot * mix(0.55, 1.0, heat) * (0.85 + 0.15 * run.r)); col = mix(col, mix(team, vec3(1.0), 0.30 + 0.45 * lit * lit), lit * mix(0.95, 0.55, heat)); cover = max(max(body * 0.85, dark * 0.95), halo * 0.3);
+              col = team * (body * 0.42 + halo * (1.0 + 0.7 * heat)); col = mix(col, coreCol, hot * mix(0.55, 1.0, heat) * (0.85 + 0.15 * run.r)); col = mix(col, mix(team, vec3(1.0), 0.14 + 0.44 * lit * lit), lit * mix(0.95, 0.42, heat)); cover = max(max(body * 0.85, dark * 0.95), halo * 0.3);
             }
             float bulb = exp(-dot(vP, vP) / mix(9.0, 15.0, heat)); col += (team * 0.8 + 0.4) * bulb; cover = max(cover, bulb * 0.8); // where it leaves the lens
+          } else if (kind > 3.5) {
+            float x = vP.x, y = abs(vP.y), len = vD.z, open = vD.w, seed = vD.y, soft = max(0.35, fwidth(vP.y)); if (x < -2.0 || x > len + 3.0) discard;
+            if (kind < 4.5) { // the railgun: a white line that is there at once, a sheath of its team's light round it, then threads of gas that come apart where they are
+              float p = (heat - x / ${RAIL_V.toFixed(1)}) / ${RAIL_S.toFixed(2)}; if (p >= 1.0) discard; p = max(p, 0.0);
+              vec3 a1 = cloud(vec2(x / 130.0 + seed, 0.3 + vP.y / 70.0)), a2 = cloud(vec2(x / 46.0 - seed, 0.7 + vP.y / 40.0 - 0.25 * p)); float thin = smoothstep(-1.0, mix(9.0, 16.0, open), len - x) * smoothstep(-2.0, 5.0, x), fade = 1.0 - p;
+              float wide = (1.7 - 1.1 * p) * thin, core = smoothstep(wide + soft, wide - soft, y) * smoothstep(0.62, 0.10, p), sheath = exp(-pow(y / ((2.9 + 1.6 * p) * thin + 0.01), 2.0));
+              float eat = smoothstep(p * 1.25 - 0.30, p * 1.25, 0.55 * a1.b + 0.45 * a2.r), thread = 0.35 + 0.9 * a2.g; float gas = sheath * mix(1.0, eat * thread, smoothstep(0.05, 0.35, p)) * fade;
+              float head = exp(-pow((len - x) / 16.0, 2.0)) * exp(-pow(y / 4.2, 2.0)) * smoothstep(0.35, 0.0, p); // the dart itself, at the front end
+              col = team * gas * 1.05 + mix(team, vec3(1.0), 0.4) * gas * gas * 0.35 + (vec3(1.0) * core + mix(team, vec3(1.0), 0.6) * head) * thin; cover = max(core * 0.9, gas * 0.35);
+            } else { // a missile's smoke: thin at its tail, a little wider and paler as it ages, torn at its edges, never bent
+              float big = step(5.5, kind), t0 = (sqrt(${(MISSILE_V * MISSILE_V).toFixed(1)} + ${(2 * MISSILE_A).toFixed(1)} * max(x, 0.0)) - ${MISSILE_V.toFixed(1)}) / ${MISSILE_A.toFixed(1)}, p = (heat - t0) / ${SMOKE_S.toFixed(2)}; if (p >= 1.0) discard; p = max(p, 0.0);
+              vec3 a1 = cloud(vec2(x / 60.0 + seed, 0.4 + vP.y / 50.0)), a2 = cloud(vec2(x / 24.0 - seed, 0.6 + vP.y / 26.0)); float half_ = mix(1.5, 2.1, big) + 2.6 * sqrt(p), puff = 0.55 * a1.r + 0.45 * a2.r;
+              float body = smoothstep(half_ + 0.4, half_ * 0.35, y + 1.6 * (0.5 - a2.r) * (0.4 + p)) * smoothstep(p * 1.15 - 0.35, p * 1.15 + 0.10, puff + 0.12) * smoothstep(-1.0, 5.0, x) * smoothstep(len + 1.0, len - 3.0, x);
+              float fresh = 1.0 - smoothstep(0.0, 0.16, p), side = 0.78 - 0.22 * smoothstep(-half_, half_, vP.y); cover = body * mix(0.62, 0.30, p) * (1.0 - p * p);
+              col = (mix(vec3(0.40, 0.39, 0.41), vec3(0.62, 0.61, 0.64), puff) * side + team * 0.18) * cover + (team * 0.55 + vec3(0.30, 0.16, 0.06)) * fresh * body;
+            }
           } else {
             float held = step(2.5, kind), full = smoothstep(8.5, 16.0, R); vec2 p = vP; float shake = mix(0.05, 0.10, full);
             if (held > 0.5) { float neck = smoothstep(-0.30 * R, -0.80 * R, p.x); p.y /= mix(1.0, min(1.0, vD.z / R * 1.25), neck); } // still held: drawn in to the width of the nozzle behind
@@ -80,6 +100,10 @@ export class Energy {
   beam(kind: number, x: number, y: number, x2: number, y2: number, heat: number, t: number, c: readonly [number, number, number], open: boolean) {
     const dx = x2 - x, dy = y2 - y, len = Math.hypot(dx, dy); if (len < 2) return; const half = (len + 9) / 2, mid = len / 2 - 3.5, u = mid / len;
     this.put(x + dx * u, y + dy * u, half, BEAM_ROOM, Math.atan2(dy, dx), kind, heat, t, c, 1, mid, 0, len, open ? 1 : 0);
+  }
+  /** What a railgun's shot or a missile leaves behind: a straight line from (x, y), `len` px along `a`, `age` s after it began. */
+  line(kind: number, x: number, y: number, a: number, len: number, age: number, c: readonly [number, number, number], open: boolean, seed: number) {
+    if (len < 2) return; const half = (len + 5) / 2, mid = len / 2 + 0.5; this.put(x + Math.cos(a) * mid, y + Math.sin(a) * mid, half, kind === RAIL ? 9 : 7, a, kind, age, 0, c, 1, mid, seed * 0.618 % 1, len, open ? 1 : 0);
   }
   /** A ball of plasma of hit radius `r` round (x, y), flying towards `a`; `neck`: still held by a nozzle that is this wide (half). */
   ball(x: number, y: number, a: number, r: number, t: number, c: readonly [number, number, number], neck = 0) { this.put(x, y, r * BALL_ROOM, r * BALL_ROOM, a, neck ? HELD : BALL, 0, t, c, 1, 0, r, neck, 0); }

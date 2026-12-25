@@ -57,6 +57,8 @@ export interface NebulaUniforms {
   uTear: { value: Vector3[] }; // holes shot into a big hull: x, z, radius (0 = none)
   uTorn: { value: number };  // how open those holes are, 0 closed .. 1
   uFloor: { value: number }; // what lies below this height stays in the holes: the ribs
+  uHeat: { value: Vector4 }; // a railgun's slot: x of its rear and front end, how far the heat has run forward (0..1), how hot; hot < 0 = no such slot
+  uTube: { value: Vector4 }; // one missile of a rack: nothing of it is drawn behind this x; its middle z and half width; how far it is still back in its tube
   uClip: { value: number };  // model x below this isn't drawn (an arm still inside its cowl)
 }
 export type NebulaMaterial = MeshStandardMaterial & { u: NebulaUniforms };
@@ -77,17 +79,17 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
   const mat = new MeshStandardMaterial({ map: maps.a, roughness: 1, metalness: 1 }) as NebulaMaterial;
   mat.envMapIntensity = 1;
   const u: NebulaUniforms = { uTeam: { value: new Color(NEUTRAL) }, uSel: { value: new Vector4(1, 0, 0, 0) }, uLamp: { value: 0 },
-    uPower: { value: 0 }, uBurn: { value: 0 }, uScar: { value: 1 }, uGone: { value: 0 }, uPiece: { value: -1 }, uMid: { value: middles(PIECES) }, uMids: { value: PIECES.length }, uRag: { value: new Vector2(15, 0.13) }, uFlash: { value: 0 }, uShield: { value: 0 }, uTime: { value: 0 }, uChurn: { value: 0 }, uPane: { value: new Color(1, 0.82, 0.55) }, uPatch: { value: new Vector4() }, uHurt: { value: 0 }, uSweep: { value: 1e4 }, uCrack: { value: 0 }, uWeak: { value: 0 }, uHole: { value: new Vector4(0, 0, 0, 0) }, uClip: { value: -1e4 },
+    uPower: { value: 0 }, uBurn: { value: 0 }, uScar: { value: 1 }, uGone: { value: 0 }, uPiece: { value: -1 }, uMid: { value: middles(PIECES) }, uMids: { value: PIECES.length }, uRag: { value: new Vector2(15, 0.13) }, uFlash: { value: 0 }, uShield: { value: 0 }, uTime: { value: 0 }, uChurn: { value: 0 }, uPane: { value: new Color(1, 0.82, 0.55) }, uPatch: { value: new Vector4() }, uHurt: { value: 0 }, uSweep: { value: 1e4 }, uCrack: { value: 0 }, uWeak: { value: 0 }, uHole: { value: new Vector4(0, 0, 0, 0) }, uClip: { value: -1e4 }, uHeat: { value: new Vector4(0, 1, 0, -1) }, uTube: { value: new Vector4() },
     uTear: { value: [new Vector3(), new Vector3(), new Vector3()] }, uTorn: { value: 0 }, uFloor: { value: 0 } };
   mat.u = u;
   mat.customProgramCacheKey = () => `nebula${painted ? "P" : ""}${placed ? "L" : ""}`;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { tN: { value: maps.n }, tD: { value: maps.d }, tE: { value: maps.e } }, painted ? { tM: { value: maps.m } } : {});
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vObj; varying vec2 vTurn;${placed ? " attribute vec4 paint; varying vec4 vPaint;" : ""}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvObj = position; vTurn = vec2(1.0, 0.0);${placed ? " vPaint = paint;" : ""}\n#ifdef USE_INSTANCING\nvTurn = normalize(instanceMatrix[0].xz);\n#endif`);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vObj; varying vec2 vTurn; uniform vec4 uTube;${placed ? " attribute vec4 paint; varying vec4 vPaint;" : ""}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvObj = position; vTurn = vec2(1.0, 0.0); if (abs(position.z - uTube.y) < uTube.z) transformed.x -= uTube.w;${placed ? " vPaint = paint;" : ""}\n#ifdef USE_INSTANCING\nvTurn = normalize(instanceMatrix[0].xz);\n#endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
-        varying vec3 vObj; varying vec2 vTurn; ${placed ? "varying vec4 vPaint;" : ""} uniform vec3 uTear[3]; uniform float uTorn, uFloor;
+        varying vec3 vObj; varying vec2 vTurn; ${placed ? "varying vec4 vPaint;" : ""} uniform vec3 uTear[3]; uniform float uTorn, uFloor; uniform vec4 uHeat, uTube;
         uniform mat3 normalMatrix;
         uniform sampler2D tN, tD, tE; ${painted ? "uniform sampler2D tM;" : ""}
         uniform vec3 uTeam; uniform vec4 uSel;
@@ -98,7 +100,7 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
           return mix(mix(nHash(i), nHash(i + vec2(1, 0)), f.x), mix(nHash(i + vec2(0, 1)), nHash(i + vec2(1, 1)), f.x), f.y); }
         float nEmber(vec2 q) { return nEmb1(q) * 0.6 + nEmb1(q * 2.3 + 3.1) * 0.4; }`)
       .replace("#include <map_fragment>", `
-        if (vObj.x < uClip) discard;
+        if (vObj.x < uClip || (abs(vObj.z - uTube.y) < uTube.z && vObj.x - uTube.w < uTube.x)) discard;
         if (uHole.w != 0.0) { float r = distance(vObj.xz, uHole.xy) + 7.0 * (nEmb1(vObj.xz * 0.30) - 0.5); if ((uHole.z - r) * uHole.w > 0.0) discard; }
         float nRim = 0.0, rag2 = 0.0;
         if (uTorn > 0.0) { // holes shot into a big hull: ragged, the ribs under the plates showing in them
@@ -157,6 +159,9 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
         totalEmissiveRadiance += uTeam * nFront * (0.05 + 1.6 * nE.r + 1.2 * nDim) + mix(uTeam, vec3(1.0), 0.5) * nVein * (0.75 + 0.25 * sin(uTime * 11.0));`}
         float boil = 0.0; if (uChurn > 0.0 && nE.g > 0.01) { // plasma turning over behind its glass: bright knots on dark folds, stirred as they go
           vec2 q = vObj.xz * 0.52, w = vec2(nEmb1(q * 0.7 + vec2(uTime * 0.9, 3.0)), nEmb1(q * 0.7 + vec2(7.0, -uTime * 1.1))) * 2.6; float f = nEmb1(q + w + uTime * 0.7) * 0.6 + nEmb1(q * 2.1 - w + 5.0) * 0.4; boil = smoothstep(0.34, 0.72, f); pane = mix(1.0, 0.30 + 1.5 * boil, min(1.0, uChurn)); }
+        if (uHeat.w >= 0.0) { // it heats from the rear to the front, whitest where it has been hot the longest
+          float len = uHeat.y - uHeat.x, at = (vObj.x - uHeat.x) / len, run = uHeat.z * 1.08, on = smoothstep(run, run - 0.10, at), deep = clamp((run - at) * 1.6, 0.0, 1.0); pane = 0.02 + uHeat.w * on * (0.7 + 1.1 * deep);
+          totalEmissiveRadiance += vec3(0.75) * nE.g * uHeat.w * on * deep * deep; }
         totalEmissiveRadiance += (uPane + boil * boil * boil * min(1.0, uChurn) * 0.40) * nE.g * uPower * nLit * pane * 0.9 * (1.0 - dead);
         totalEmissiveRadiance += vec3(1.0, 0.20, 0.03) * nHot * 0.13;
         totalEmissiveRadiance += mix(vec3(0.85, 0.05, 0.01), vec3(0.95, 0.15, 0.02), nCoal) * nCoal * 1.5;
