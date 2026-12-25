@@ -13,7 +13,7 @@ import { diff } from "./nebulaWrap";
 import type { Shot } from "./nebulaPredict";
 
 /** One of the 12 ships, as drawn this frame. */
-export interface ShipDraw { on: boolean; x: number; y: number; a: number; px: number; py: number; /** 0 whole, 1 scorched (below two thirds), 2 torn open (below one third) */ hurt: number; shield: boolean; flash: number; /** its hull (`cls`) and what is bolted on */ fit: Loadout; /** standing in its dock */ docked: boolean; /** its repair bot is welding */ mend: boolean; /** a shot its shield stopped: from the map direction `a`, `k` 0..1 through the shimmer (1: none) */ struck: { a: number; k: number } }
+export interface ShipDraw { on: boolean; x: number; y: number; a: number; px: number; py: number; /** 0 whole, 1 scorched (below two thirds), 2 torn open (below one third) */ hurt: number; shield: boolean; flash: number; /** what is bolted on */ fit: Loadout; /** its hull (a Scout when left out), its better gun (0 / 1) and how far that is charged or heated (0..1) */ cls?: string; up?: number; charge?: number; /** standing in its dock */ docked: boolean; /** its repair bot is welding */ mend: boolean; /** a shot its shield stopped: from the map direction `a`, `k` 0..1 through the shimmer (1: none) */ struck: { a: number; k: number } }
 export interface Spark { on: boolean; x: number; y: number; a: number; team: number; t: number; size: number; seed: number; /** a needle that stays in this ship: which one, where on it (its own axes; `a` too), and how many in a row (-1: an ordinary spark) */ ship: number; ox: number; oy: number; streak: number }
 /** A shot stopped by a dock's protected ring: `a` = the way out from the dock, `team` = whose dock. */
 export interface Ripple { on: boolean; x: number; y: number; a: number; team: number; t: number }
@@ -21,7 +21,7 @@ export interface DockAt { x: number; y: number; a: number }
 export interface Flash { on: boolean; ship: number; gun: number; side: number; a: number; t: number }
 export interface Boom { on: boolean; x: number; y: number; vx: number; vy: number; t: number; a: number; team: number; seed: number; /** the class of the ship, a Scout when left out */ cls?: string }
 /** A shell burst at (x, y): the server's "blast" event. `r` = its true radius from there, `w` = the gun, `t` = when it is first drawn. */
-export interface Burst { on: boolean; x: number; y: number; r: number; w: string; team: number; t: number; seed: number }
+export interface Burst { on: boolean; x: number; y: number; r: number; w: string; team: number; t: number; seed?: number }
 export interface Frame {
   now: number; // s, the page's clock
   cx: number; cy: number; w: number; h: number; // camera and the world box on screen
@@ -54,7 +54,7 @@ export class NebulaScene {
     const s = new NebulaScene(canvas, renderer, scene, cam, space, fx, ships, station, docks, at, wrecks, clamps);
     s.size(64, 64, 1);
     for (const hurt of [false, true]) for (const cls of ["scout", "dreadnought"] as const) {
-      ships.forEach((m, i) => { m.fit({ ...(hurt ? FULL : BARE), cls }); m.place(i * 40 - 220, 0, i, i); m.look({ hurt: hurt ? 2 : 1, shield: 1 }); m.mend(fx, false, 0); });
+      ships.forEach((m, i) => { m.fit(hurt ? FULL : BARE, cls, +hurt); m.place(i * 40 - 220, 0, i, i); m.look({ hurt: hurt ? 2 : 1, shield: 1 }); m.mend(fx, false, 0); });
       const p = hurt ? "hurt" as const : "whole" as const;
       station.place(0, 0); station.look({ team: 0, arms: [p, p, p, "gone"], orb: p, open: hurt ? 1 : 0, burnt: 0, aim: ARM_ANGLES }, 0); for (let i = 0; i < 4; i++) station.breakOff(i, hurt ? ARM_SPLIT_S + 0.1 : 0.1, 0); // whole, then in pieces
       fx.begin(); fx.burn(0, 0, 9, 0, 1); fx.slug(9, 9, 0, teamColor(0)); fx.jet(0, 0, 0, 20, 9, 1, 0); wrecks[0].draw(fx, 0, 0, 0, 0, 0.1, 1, 0, cls); fx.big.shell("siege", 0, 0, 0, teamColor(0), 0); fx.big.shadow("dreadnought", 0, 0, 0, 9); fx.big.burst("shock", 0, 0, 100, 0.1, 1); fx.end();
@@ -98,7 +98,7 @@ export class NebulaScene {
       const d = this.at[i], x = diff(cx, d.x), y = diff(cy, d.y), on = Math.abs(x) < hw + DOCK.ring && Math.abs(y) < hh + DOCK.ring;
       this.docks[i].group.visible = on; if (on) this.docks[i].place(x, y, d.a);
       let nose: number | null = null, cls: string | undefined; // of the ship on top
-      for (let k = i * per; k < (i + 1) * per; k++) if (f.ships[k].on && f.ships[k].docked && (nose === null || k === f.me)) { nose = f.ships[k].a; cls = f.ships[k].fit.cls; }
+      for (let k = i * per; k < (i + 1) * per; k++) if (f.ships[k].on && f.ships[k].docked && (nose === null || k === f.me)) { nose = f.ships[k].a; cls = f.ships[k].cls; }
       near ||= on; this.clamps.place(i, x, y, nose, now, cls);
     }
     this.clamps.done(now); this.clamps.mesh.visible = near;
@@ -107,7 +107,7 @@ export class NebulaScene {
       const m = this.models[i], x = diff(cx, o.x), y = diff(cy, o.y), on = o.on && Math.abs(x) < hw && Math.abs(y) < hh;
       m.group.visible = on;
       if (!on) continue;
-      m.fit(o.fit); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, struck: o.struck, t: now }); m.place(x, y, o.a, i === f.me ? 12 : i);
+      m.fit(o.fit, o.cls, o.up); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, struck: o.struck, t: now }); m.place(x, y, o.a, i === f.me ? 12 : i);
       if (s && sees && StationModel.covers(diff(s.x, o.x), diff(s.y, o.y), s.look.arms)) m.shadow(fx, x, y, o.a, 1 - 0.8 * this.show.glare);
       else if (this.overDock(o.x, o.y)) m.shadow(fx, x, y, o.a);
       m.thrust(fx, o.px, o.py, now); m.mend(fx, o.mend, now); if (this.left[i] !== undefined) m.flare(fx, (now - this.left[i]) / FLARE_S, now);
@@ -116,11 +116,11 @@ export class NebulaScene {
     if (f.bursts) for (const q of f.bursts) {
       if (!q.on) continue;
       const age = now - q.t; if (age >= BLAST_S || age < 0) { q.on = false; continue; }
-      const x = diff(cx, q.x), y = diff(cy, q.y); if (Math.abs(x) > hw + q.r || Math.abs(y) > hh + q.r || !(q.w in HEAVY)) continue;
-      fx.big.burst(q.w as BlastKind, x, y, q.r, age, q.seed);
+      const seed = q.seed ?? Math.floor(q.t * 60) % 997, x = diff(cx, q.x), y = diff(cy, q.y); if (Math.abs(x) > hw + q.r || Math.abs(y) > hh + q.r || !(q.w in HEAVY)) continue;
+      fx.big.burst(q.w as BlastKind, x, y, q.r, age, seed);
       if (q.w === "shock") for (let i = 0; i < f.ships.length; i++) { // the wave takes the exhaust and dust of every ship in it along
         const o = f.ships[i]; if (!o.on || !this.models[i].group.visible) continue; const dx = diff(q.x, o.x), dy = diff(q.y, o.y), d = Math.hypot(dx, dy), r = this.models[i].r;
-        if (d < q.r + r) fx.big.blown(x + dx, y + dy, Math.atan2(dy, dx), r, (age - 0.10 - 0.12 * Math.min(1, d / q.r)) / 0.45, i + q.seed);
+        if (d < q.r + r) fx.big.blown(x + dx, y + dy, Math.atan2(dy, dx), r, (age - 0.10 - 0.12 * Math.min(1, d / q.r)) / 0.45, i + seed);
       }
     }
     for (const b of f.shots) {
