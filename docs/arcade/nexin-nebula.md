@@ -1,6 +1,6 @@
 # Nexin Nebula (DRAFT)
 
-Status: **owner Q&A done (10/10), Balance v1 written (by formula), nothing planned or built.** Started 2026-12-25.
+Status: **owner Q&A done (10/10), Balance v1 written (by formula), Plan v1 written, nothing built.** Started 2026-12-25.
 "Owner answers" are fixed. Lines marked *default* or *proposal* are ours and stand until the owner says otherwise.
 
 ## Owner's brief (verbatim, 2026-12-25)
@@ -121,6 +121,13 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > "lets say the max players is 12. 2 teams of 6, 3 teams of 4, 4 teams of 3"
 - 2026-12-25, match end:
   > "lets say the kill limit is configurable. it defaults to 100. same for game length. defaults to 30"
+- 2026-12-25, art (hard rule):
+  > "just so you know.. dev graphics are not allowed"
+- 2026-12-25, how long a ship survives:
+  > "30 seconds to 3 minutes is about how long i would expect. 90 being median"
+- 2026-12-25, bounty (after our note that 2-team matches may run a bit longer than 21 to 25 minutes):
+  > "that's fine. if everyone sits still and doesn't play then the game times out after 30 minutes or whatever. maybe we
+  > say that the bounty on the ship scales with survival time in addition to number of kills"
 
 ## Look
 
@@ -194,12 +201,16 @@ Filled in by us, until the owner says otherwise:
 From the owner's Q5 answer:
 - Dying costs you about half of your unspent gold (the owner's "half?": a number to tune).
 - A kill pays gold that grows with the victim's kill streak: the longer their streak, the bigger the reward.
+- It also grows with how long the victim has survived since launching (owner, 2026-12-25). Survival time adds to the streak
+  reward and never lowers it.
 
 Filled in by us, until the owner says otherwise:
 - *default* You keep your ship's parts when you die. Only unspent gold is at risk, so flying home to spend it is a real
   choice.
 - *default* The lost gold disappears; the killer is paid the kill reward only.
 - *default* A streak is kills since your last death. A victim with no streak still pays a decent base reward.
+- *default* Survival runs from launch to death. Docking to repair or shop doesn't restart it.
+- *default* Bots carry and earn bounties exactly like people. No bounty markers over the play view.
 - *default* Assists pay a share, and capturing the station pays everyone who sat on it.
 - *default* Everyone also gets a small steady income, so a team without the station can still build up.
 - *default* Hits alone pay nothing (dropped from the loop: it would reward spraying the station).
@@ -313,7 +324,10 @@ Filled in by us, until the owner says otherwise:
 - Income is never cut to fix balance. Upgrades must feel big.
 - Out of sight, the station shows as you last saw it. Bots know only what a player in their seat would.
 - Never a long flight with nothing to do: the home docks are close to the station for this reason.
-- Tuning by formula, not simulation. Finished CC0 art and real recorded sounds from the first playable.
+- Tuning by formula, not simulation. Real recorded sounds from the first playable.
+- **No dev graphics, ever** (owner, 2026-12-25: "dev graphics are not allowed"). Only finished CC0 art goes on screen: ships,
+  station, docks, shots, blasts, background, HUD icons, shop pictures and minimap. If an asset isn't ready, its feature
+  waits; it never ships with a stand-in.
 
 ## Balance v1 (game-designer)
 
@@ -530,7 +544,7 @@ Smaller teams, one team attacking alone:
 | Start | 150 |
 | Steady income, everyone | 4 per second |
 | Holding the station | +3 per second to each player on the team |
-| Kill | `100 + 25 x victim's streak`, at most 400 |
+| Kill | `100 + 25 x victim's streak`, at most 400. **To be updated at plan review:** add the victim's survival time, recheck the cap |
 | Assist (damage in the last 10 s) | 50 |
 | Breaking the station | 25 per arm and 100 for the orb, split by damage done |
 | Capture | `150 + 50 x minutes the last owner held it`, at most 500, to everyone who sat on it |
@@ -542,8 +556,9 @@ Smaller teams, one team attacking alone:
   well inside a minute. An Interceptor (400) takes 63 s on steady income alone.
 
 `net per second = 4 + 3 x hold share + kills x (100 + 25 x victim's streak) + assists x 50 + captures - deaths x half of
-unspent gold`. Assumes one death per 90 s, unspent gold worth 55 s of income at death, one assist per kill, and an average
-victim's streak equal to deaths / kills.
+unspent gold`. Uses one death per 90 s (the owner's target, see section 5), unspent gold worth 55 s of income at death, one
+assist per kill, and an average victim's streak equal to deaths / kills. **To be updated at plan review:** the kill term, and the
+tables below that use it, don't include survival time yet.
 
 | 2 x 6, per player | Hold share | Kills / deaths per min | Net gold/s | 1 min | 5 min | 10 min | 15 min | 20 min | 30 min |
 |---|---|---|---|---|---|---|---|---|---|
@@ -573,8 +588,10 @@ victim's streak equal to deaths / kills.
 
 ### 5. How matches end
 
-`team kills per minute = ships per team x 60 / seconds per life`. One life is about 90 s: 5 s respawn + 6 s flight + two
-fights of 22 s (10 s approach, 12 s fight) + 15 s for a dock trip + 20 s around the station.
+**Owner target:** a ship survives 90 s as the median, and most lives last between 30 s and 3 minutes.
+
+`team kills per minute = ships per team x 60 / seconds per life`. The formula uses that 90 s, built up as:
+5 s respawn + 6 s flight + two fights of 22 s (10 s approach, 12 s fight) + 15 s for a dock trip + 20 s around the station.
 
 | | Kills per team per min | Even teams | Best team 20% above average |
 |---|---|---|---|
@@ -582,7 +599,8 @@ fights of 22 s (10 s approach, 12 s fight) + 15 s for a dock trip + 20 s around 
 | 3 x 4 | 2.7 | clock, about 80 kills | clock, about 96 kills |
 | 4 x 3 | 2.0 | clock, about 60 kills | clock, about 72 kills |
 
-- The life length is the biggest guess. At 75 s, 2 x 6 ends at 20 minutes; at 120 s it ends on the clock with 90 kills.
+- The 90 s life is the owner's target, not a guess; whether real matches reach it is measured (see Plan v1).
+  At 75 s, 2 x 6 ends at 20 minutes; at 120 s it ends on the clock with 90 kills.
 - Both settings stay at the owner's defaults for every team count. The clock ending a 3 or 4 team match is fine: the most
   kills wins.
 
@@ -637,5 +655,200 @@ reward come at once.
 7. Power gap at 15 minutes: at most 1.25 for leading / trailing, 1.5 for lopsided.
 8. The first part is affordable within 60 s with no kills and no captures.
 9. No weapon range is above 1,000 px, and shots, blasts and sight work the same across the seam.
-10. In live play: 2 x 6 matches end between 18 and 30 minutes, and the station changes hands 5 to 15 times. If not, correct
-    the 90 s life first, then the prices.
+10. In live play: 2 x 6 matches end between 18 and 30 minutes, and the station changes hands 5 to 15 times. If not, first
+    compare real lives with the owner's 90 s target and correct what makes them differ, then the prices.
+
+## Plan v1 (planned 2026-12-25)
+
+**Goal:** a play-testable Nexin Nebula in the launcher: 2 to 4 teams, always 12 ships, one station on a wrapping map, in
+finished styled art. Everything above is the spec; Balance v1 is the only source of numbers. Art and sound:
+[docs/art/nexin-nebula.md](../art/nexin-nebula.md) (art-director, written alongside this plan).
+Owner go-ahead: "when the balance is done, start building it".
+
+### Where it lives: the existing arcade service
+
+A new entry in `arcade-backend` and `arcade-frontend`, like Skimmer and Of Fire and Fang. The Room already has the server
+clock, sockets, lobby launch, loading gate, rematch, releases and metrics, and the same host serves every arcade game. So
+no new pod, image, DNS record, CloudFront or Terraform change, and no extra AWS cost.
+
+Reused: `room.py`, `Sightings` (`games/base.py`), `Hud`, `Shop`, `Snapshots`, the summary table, and Skimmer's methods for a
+fixed view area and prediction. Not reused: Skimmer's arenas, stop-when-you-let-go physics, special charges and 2D ships.
+
+What the code needs that it doesn't have (checked 2026-12-25):
+
+| Gap | Where | Fix |
+|---|---|---|
+| Leavers keep their seat, so after 12 different people a match is full forever | `arcade/nexin.py` registers every game with `roster="locked"`; `registry.seats_taken` also holds every lobby seat | step 1: a per-game `roster` in `GameSpec`, "unlocked" here only; for those games a lobby seat is held only until its player has connected and left |
+| Bounty's drop-in removes a bot but never a leaver's ship | `games/bounty.py` | step 1: Nebula's own seat rules |
+| Nothing wraps: `Snapshots` blending, `Sightings.guess`, `seg_circle_hit` use plain coordinates | `util.ts`, `games/base.py` | step 1: the wrap helper; shared code stays unchanged |
+| A shop without a picture sheet falls back to emoji | `shopLogic.ts` `SHIPPED_ATLASES` | step 5: the sheet ships in step 4, and a test forbids the fallback |
+| A match only logs its record when it is won, not when everyone leaves | `room.py` `_log_match` | step 1: also log on abandon |
+
+### Decisions for the build (all *default*)
+
+- **Lobby:** one list of 12, no team picking and no bot count: the owner's rule assigns teams. Start needs one person; the
+  server fills up to 12 with bots. `roster_locked=False`, so people keep joining after the start.
+- **Settings:** teams (choice 2/3/4), kill limit (20 to 300), length in minutes (5 to 60), bot skill (easy/normal/hard,
+  default normal). The server rounds to steps of 10 and 5, and replaces bad values with the defaults.
+- **Coming and going:** a joiner takes a bot's ship slot and starts in a Scout at the home dock with the catch-up gold. When
+  someone leaves, a bot flies their ship on. If they return while that ship is still a bot's, they take it back as it is;
+  otherwise they get their saved ship and gold on their old team. If people now fill that team, they join by the normal
+  rule and keep ship and gold.
+- **Rendering:** three.js, orthographic, straight down, filling the canvas, 800,000 px² of world on every screen shape (aspect
+  clamped as in Skimmer). The camera never clamps.
+- **Keys:** WASD thrust, mouse aim, left button fire (hold to charge, click again to set off a missile), B shop while docked.
+- **What you see:** ships and shots only inside your own view box. The minimap shows you, teammates, docks and the station
+  as you last saw it; enemies only while they are on your screen. Station changes are news only for the team that gains
+  or loses it and for people who can see it.
+- **Messages:** score and clock in the top bar; capture progress, respawn, kills and hints in the bottom panel. Only the shop
+  and the final results may cover the view.
+
+### Rules for every step
+
+- **Finished art first (owner, 2026-12-25: "dev graphics are not allowed").** No placeholder shapes, flat boxes, debug circles,
+  untextured models, emoji icons or stand-ins, not even for a moment or on a bench page. If an asset isn't ready, its
+  feature waits. A model still downloading keeps the game on "Loading..."; it is never replaced by a shape.
+- **Art check on every step with something on screen (steps 2 to 7):** the verifier compares screenshots with
+  docs/art/nexin-nebula.md: ships, station, docks, shots, blasts, background, HUD icons, shop pictures and minimap. Any
+  placeholder is a FAIL.
+- Artist steps run art-director brief -> artist -> art-director review. The artist adds a source, licence and credit line for
+  every file (CC0 or clearly compatible); sounds are real recordings from the approved sources.
+- **Tests run natively, no Docker:** pytest for `arcade-backend` with `sdk/python` on the path; `npx vitest run` and
+  `npx tsc -b` for the frontends. The matchmaker's database tests need Postgres, so here only its registry tests run; the
+  full suite runs in CI before the deploy. Tests of 0.3 s or more go in `sim_tests.txt`. Browser runs go through `scripts/harness.sh`,
+  muted.
+- **Branch only:** every step commits to `work/nexin-nebula`. Nothing goes to main and nothing deploys before step 8.
+- **Tuning by formula.** Bot matches are run to measure or to find faults, at most one minute of computing per run.
+- Budgets, unless the cto sets others: 12 bots with full shots average at most 2 ms per tick and 5 ms at the 95th
+  percentile (Mac); a view message at most 4 KB; at most 150 draw calls; 60 fps on a laptop.
+
+### Steps
+
+1. **Rules core and wrap helper** (game-dev; nothing on screen).
+   - **Wrap helper first:** `games/nebula_wrap.py` and `src/games/nebulaWrap.ts`: normalize a position, shortest difference,
+     distance, segment against circle, in-view test, blend, and nearest copy to the camera. A shared fixture proves both
+     give the same answers.
+   - **Numbers:** `games/nebula_data.py` holds all of Balance v1; pytest writes and checks the frontend's copy, as Bounty does.
+     `games/nebula_math.py` holds the formulas.
+   - **Game:** `games/nebula.py` (plus `nebula_station.py`): flight, all 6 classes and 12 weapons, blasts, shelter, station
+     stages, docks, gold, buying, streaks, teams, drop-in, match end, summary, and a view per player.
+   - **Wiring:** `catalog.py`, `nexin.py`, `room.py` and `registry.py` (the gaps above), `NEXIN_NEBULA:Nexin Nebula` in
+     `infra/k8s/apply.sh`, `infra/k8s/tests/test_k8s.sh`.
+   - **Kill rewards:** streak plus survival time, with the game-designer's formula and cap. Survival comes from the same
+     launch-to-death timer as the life records. If a bot takes over a ship, or a person takes it back, the ship's bounty goes on.
+   - **Life records:** the server records each life from launch to death: length, class, person or bot. They go into the
+     match's `MATCHLOG` line and a Prometheus histogram (`game`, class, person/bot; bounds include 30, 90 and 180 s). Lives cut
+     short by the match end or by a swap between person and bot are counted apart. Never shown to players.
+   - **Bounty tests:** at equal streaks a longer life never pays less, and pays more until the cap; at equal survival a longer
+     streak never pays less; survival never lowers the streak reward; death resets both, docking resets neither; bots and
+     people pay and earn the same; the reward and the life record read the same timer.
+   - **Tests:** `test_nebula_wrap.py`, `test_nebula_balance.py` (Balance v1 "Done means" 1 to 9), `test_nebula.py`,
+     `test_nebula_station.py`, `test_nebula_join.py`, `nebulaWrap.test.ts`, plus registry, room and catalog tests. Bad input
+     never raises.
+   - **Done means:**
+     - Flight, every weapon, blast, sight and sitting on the station give the same result across each seam and corner as in
+       the middle.
+     - No shot turns after launch, nothing enters or leaves a dock's ring, and only blasts reach a sheltering ship.
+     - The capture rules pass for 2, 3 and 4 teams: arms, orb, 15 s, pause, drain, retake, 12 s regeneration.
+     - 30 people can join and leave one match in turn; there are always 12 ships; ties go to fewest people, then kills, then
+       random. Bounty Hunters and the maze games behave as before.
+     - A kill pays by streak and survival time, the same for bots and people.
+     - A match ends at the kill limit and at the clock, with a draw on equal kills.
+2. **Art set A: the first playable match** (artist, with art-director brief and review).
+   - Background layers (tile size divides the map width times the layer's parallax, so no join shows), home dock, the
+     station in every state (bare, 1 to 4 arms, damaged, cracked, orb dead, rebuilding; neutral and 4 team colours), arm
+     guns.
+   - Scout in 4 team colours with thrust, damage and explosion; light projectiles, arm-gun shots, impacts, hits on the
+     station; dock and launch protection; crosshair; every HUD icon and minimap mark step 3 uses; the sounds for all of it.
+   - Files: `src/art/nebula*.ts`, `public/models/nebula/`, `public/art-textures/nebula/`, `public/sprites/nexin-nebula/`,
+     `public/sfx/`, credits and `sounds.json`. An art page at `/nexin-nebula?art` shows each piece at game size and camera.
+   - **Tests:** every named piece and state exists, file and triangle budgets, credits for every file, background tile sizes,
+     sound checks.
+   - **Done means:** art-director PASS from the game camera, with ships at all headings, still and moving; teams tell apart at
+     game size and for colour-blind players; station states read without text.
+3. **First playable match: Scouts and the station** (game-dev; needs step 2).
+   - `src/games/nebula.ts`, `nebulaScene.ts`, `nebulaLogic.ts`, `nebulaPredict.ts`, `nebulaHud.ts`; `main.ts`, `info.ts`.
+     Your own ship is predicted with the server's formulas; others are blended the short way round.
+   - Bots in `games/nebula_bots.py`: fly, fight, attack, sit and capture, retreat to repair. They use only their own view box,
+     `Sightings` and public scores, and aim with human-like error.
+   - The shop, other hulls and the upgraded gun stay switched off, with no tile or hint for them: their art comes in step 4.
+   - **Tests:** prediction matches the server trace, also across the seam; camera centred everywhere; view and minimap across
+     the seam; every message lands in a HUD element; HUD size constant; WASD only moves; a bot ignores what it can't see
+     (`test_bot_perception.py`); no loading fallback shape; no bounty marker over the play view.
+   - **Life check:** one seeded 10-minute bot match reports its median life and the share of lives between 30 s and 3 min,
+     against the owner's target. It only measures and doesn't fail the step; the numbers go to the game-designer. With Scouts
+     alone it is a first reading; step 5 repeats it with every class.
+   - **Done means:** in a local browser, one person plays a full match with 11 bots for each team count, from launch to results.
+     The station is broken and captured, crossing the seam shows no jump, a second browser drops in and out, and there are
+     no console errors.
+4. **Art set B: classes, weapons, upgrades, shop** (artist, with art-director brief and review).
+   - Five more hulls in 4 colours, each with its own outline; the visible look of engine, shield and repair bot steps 1 to 3
+     and of each upgraded weapon; shots, beams, charge-up, blasts and shockwave for the other 11 weapons, each blast drawn at
+     its real radius.
+   - The shop's picture sheet (real renders of hulls, weapons and parts), remaining HUD icons and sounds, and the
+     launcher picture (`matchmaker-frontend/src/v2/listing/nexin-nebula.webp`).
+   - **Tests:** as step 2, plus a picture for every shop item, and the launcher picture's size.
+   - **Done means:** art-director PASS; all 6 classes tell apart by outline alone at game size; an upgraded ship is clearly
+     different from a base one; the art page shows every piece.
+5. **Classes, weapons, gold and shop** (game-dev; needs step 4).
+   - Switch on all hulls, weapons and parts in the client. The shop popover opens only by key or click, while docked or on
+     your quiet station; free hull swaps; totals compared before buying.
+   - Bots buy, pick a class for the team's needs, use every weapon, shelter, break and defend the station.
+   - **Tests:** buying rules on both sides, shop closed when undocking or when the station is hit, no buy tile in the action
+     bar, no emoji fallback for this game, blast drawn = blast radius, bots buy within their gold and only from what they know.
+   - **Life check again** with every class: median, share between 30 s and 3 min, and the same split by class.
+   - **Done means:** in a local browser every hull, part and weapon can be bought and used; the first part is affordable
+     within a minute; each upgrade shows on the ship; the 95th percentile tick and draw-call budgets hold in a 12-ship fight.
+6. **Balance check** (level-designer, with game-designer brief and review).
+   - Compare the built rules with Balance v1 for 2x6, 3x4 and 4x3 and correct numbers in `nebula_data.py` by formula only.
+     Read the life checks of steps 3 and 5 as evidence, then record results in this doc.
+   - **Tests:** `test_nebula_balance.py` still passes, or changes together with the Balance text and a reason.
+   - **Done means:** Balance v1 "Done means" 1 to 9 pass; the game-designer confirms the median life target in the formulas; no
+     income was cut.
+7. **Launcher and full rehearsal** (game-dev).
+   - `listingData.ts`, `synopsisData.ts`, the arcade README row, controls and "why it's fun" text, Credits and Sounds pages, and
+     the "Watch" and rematch paths.
+   - Merge origin/main into the branch, run every fast suite and the arcade tests marked `sim` natively, and rehearse a
+     release with two browsers.
+   - **Tests:** listing, synopsis and sounds tests; `scripts/tests/test_no_share_in_games.sh`; `infra/k8s/tests/test_k8s.sh`.
+   - **Done means:** the launcher shows the finished picture and text; a lobby starts with one person; a second account joins
+     a running match; a full match ends in results and rematch; the art check passes on every screen.
+8. **Ship: one deploy** (deployer; arcade-backend arcade-frontend matchmaker-backend matchmaker-frontend).
+   - Credentials first (next section), then move "New game: Nexin Nebula" from `next` to `new`, merge to main and let CircleCI
+     deploy. Before merging, compare the matchmaker's change with games in progress: old sessions must keep their seats.
+   - **Done means:** see "Done means (live)".
+
+### Credentials (step 8, before the merge)
+
+`apply.sh` generates `NEXIN_NEBULA_APP_ID` and `NEXIN_NEBULA_SECRET` into the gitignored `infra/secrets/arcade.env`, puts them in
+the cluster and registers the game with the matchmaker (`ensure_game_app`). CI refuses to generate secrets: merging first
+would fail the apply **for every service**. Of Fire and Fang and Een used this same route; Een's record says its credentials
+were already in the cluster when it shipped. No owner step is needed:
+
+1. Update the branch from origin/main and check that no deploy is running, so older image versions aren't applied.
+2. From the Mac, run the branch's `apply.sh` with `SECRETS_DIR` and `TF_DIR` pointing at the main checkout's
+   `infra/secrets` and `infra/terraform/proxy` (both hold gitignored files): first with `DRY_RUN=1`, then for real. Never print or commit a value.
+3. Check that `arcade-backend-secret` and `circleci/nexin-deploy` both have the two new names (names only).
+4. Merge. If the run is refused, stop before the merge and report it; don't work around it.
+
+### Done means (live)
+
+One short pass on the live site, two accounts, muted:
+
+- Nexin Nebula is listed with its picture; a match with 2, 3 and 4 teams starts with 12 ships.
+- A second person drops into a running match on the team with the fewest people, leaves, and a bot takes over.
+- WASD keeps momentum; the ship stays centred across the seam; the minimap doesn't jump; nothing covers the play view.
+- The station can be broken, captured, sheltered on and shopped at; the shop opens only on request.
+- Kill limit and length follow the settings; results and rematch work.
+- The art check passes on every screen, and there are no console errors.
+- The life histogram and `MATCHLOG` line hold the match's lives. After about 10 real matches, compare the median with 90 s
+  and the share between 30 s and 3 min, people and bots apart; Balance v1 "Done means" 10 is read at the same time.
+- Other arcade games still start, and arcade tick time and memory stay within their usual range in Grafana.
+
+### Open points for plan review
+
+- **game-designer:** set the survival part of the kill reward and the cap (now 400), then update the income and snowball tables.
+- **game-designer:** the owner's 90 s is a median of survival. Balance v1 uses a mean, and counts the 5 s respawn inside it.
+  A few very long lives raise the mean above the median, so kills per minute may be lower than section 5 says.
+- **cto:** the budgets above, the seat change in the matchmaker, and 12 full bot brains next to other rooms on one thread.
+- **art-director:** match the asset lists of steps 2 and 4 to docs/art/nexin-nebula.md; the split between them must hold.
