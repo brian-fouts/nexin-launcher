@@ -564,7 +564,11 @@ class VampireCore:
         return None
 
     def start_hide(self, u, b):
-        """N16 start (H): vampire; night; a body within reach; not hidden; hands free. It takes the body and stands
+        """N16 start (H): the body is taken to be hidden (`start_grip`)."""
+        return self.start_grip(u, b)
+
+    def start_grip(self, u, b):
+        """Takes a body by the grip: vampire; night; a body within reach; not hidden; hands free. It takes the body and stands
         facing it at the grip (GRIP_M from the body, the facing nearest its own bearing to the body whose spot is
         nav-walkable); the body stays where it fell (a body on a cell no path leaves first moves to the nearest
         walkable one). No walkable stand round it: no-op."""
@@ -1028,6 +1032,9 @@ class VampireCore:
             if self._rect_dist(b, u.x, u.y) > MELEE_R:
                 return
             if self.t >= u.next_strike:
+                if self.aim_stops_blow(u, None):  # VB1 item 1b
+                    u.target = None
+                    return
                 u.next_strike = self.t + self.strike_every(u) * f
                 u.strike_end = self.t + 0.6 * f
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
@@ -1049,8 +1056,9 @@ class VampireCore:
         ai = u.pid is None or u.pid in self.bots or u.kind == self.CREATURE  # creatures close in by themselves
         hero_bot = ai and u.kind == self.HERO  # step 5 (game-designer): keeps its target till it dies or is unseen
         if t is None or not t.alive or (not hero_bot and math.hypot(t.x - u.x, t.y - u.y) > LEASH_R) or \
-                not (self.sees(u, t) or self.revealed(u, t)):
-            u.target = None
+                not (self.sees(u, t) or self.revealed(u, t)) or \
+                (ai and u.kind == self.VAMPIRE and tg not in self.bot_live(u)):  # VB-R1: a bot never follows what a
+            u.target = None                                                     # wall or a rock hides from it
             u.detour = None
             if u.state == ATTACKING:
                 u.state = 0
@@ -1087,6 +1095,12 @@ class VampireCore:
                     if u.state == ATTACKING:
                         u.state = 0
                 return
+            if self.aim_stops_blow(u, t):  # VB1 item 1b: the coven's bots have enough for tonight
+                u.target = u.prey = None
+                u.mx = u.my = 0.0
+                if u.state == ATTACKING:
+                    u.state = 0
+                return
             if getattr(u, "detour", None) is not None:
                 u.detour, u.path, u.dest = None, [], None
             u.strike_end = self.t + self.strike_window(u) * f
@@ -1114,7 +1128,7 @@ class VampireCore:
         if t.kind == self.VAMPIRE and by is not None and by.uid in self.guards and by.w == "sword":
             self.huddle_hits += 1  # N17 summary: the swords held the huddle
         if t.kind == self.VAMPIRE and by is not None and by.kind in (self.SOLDIER, self.HERO):
-            self.count_hit(t)
+            self.count_hit(t, ranged)
         if t.act is not None and t.act[0] == "burn":
             t.act = None  # step 9: a blow breaks a nest burn
         dmg = self.on_hurt(t, by, dmg)  # step 8: nest raids (x0.5, wake), a broken ritual, beasts answer a blow
@@ -1132,11 +1146,13 @@ class VampireCore:
             if t.kind == self.VAMPIRE:
                 self.emit("vdeath", side=self.VAMPIRES_SIDE, c="slain")
 
-    def count_hit(self, v):
-        """A strike (blow or arrow) from a soldier or hero on vampire v: N12 bots break off after 2 recent ones."""
+    def count_hit(self, v, ranged=False):
+        """A strike (blow or arrow) from a soldier or hero on vampire v: N12 bots break off after 2 recent ones; on a
+        visit (VB1 item 4) only the blows count, arrows already cost blood."""
         if self.t - v.last_hit > HIT_FORGET_S * self._f():
-            v.hits_taken = 0
+            v.hits_taken = v.blows_taken = 0
         v.hits_taken, v.last_hit = v.hits_taken + 1, self.t
+        v.blows_taken += not ranged
 
     def _villager_melee(self, u):
         """An AI worker or soldier strikes a vampire it sees (or that struck it) within reach (N5 melee); a soldier
@@ -1292,14 +1308,19 @@ class VampireCore:
         return threat * THREAT_S <= THREAT_SHARE * max(0.0, u.hp)
 
     def _flee_spot(self, u, humans):
-        """The nearest dark (outside every lit pool) or shaded (by day) walkable spot >= FLEE_CLEAR from every human
-        the bot sees; failing that, 20 m straight away from them."""
+        """The nearest dark (outside every lit pool its side knows, VB-R1) or shaded (by day) walkable spot >=
+        FLEE_CLEAR from every human the bot sees; failing that, 20 m straight away from them. Never past the edge
+        of the map (VB2a: no way leads there, and the bot stood at the edge for the rest of its night)."""
         best = None
+        x0, y0, x1, y1 = self.m["play"]
+
+        def spot(x, y):
+            return self._walkable(min(max(x, x0 + 3), x1 - 3), min(max(y, y0 + 3), y1 - 3))
         for r in (10.0, 15.0, 20.0, 25.0, 30.0):
             for i in range(12):
                 a = i * math.pi / 6
-                x, y = self._walkable(u.x + r * math.cos(a), u.y + r * math.sin(a))
-                if self.torch_light(x, y) >= self.T_DETECT or (not self.night() and not self.shaded(x, y)):
+                x, y = spot(u.x + r * math.cos(a), u.y + r * math.sin(a))
+                if self.bot_light(x, y) >= self.T_DETECT or (not self.night() and not self.shaded(x, y)):
                     continue
                 if any(math.hypot(h.x - x, h.y - y) < FLEE_CLEAR for h in humans):
                     continue
@@ -1313,11 +1334,12 @@ class VampireCore:
         cx = sum(h.x for h in humans) / len(humans)
         cy = sum(h.y for h in humans) / len(humans)
         d = math.hypot(u.x - cx, u.y - cy) or 1.0
-        return self._walkable(u.x + 20 * (u.x - cx) / d, u.y + 20 * (u.y - cy) / d)
+        return spot(u.x + 20 * (u.x - cx) / d, u.y + 20 * (u.y - cy) / d)
 
     def bot_drag_spot(self, u, b, humans):
-        """N16 bot: a nav-walkable spot 3-10 m from the fall spot, unlit (torch light < T_DETECT), >= 8 m from every
-        human it sees, the farthest from them (no humans: the one toward its nest); none: 6 m toward its nest."""
+        """N16 bot: a nav-walkable spot 3-10 m from the fall spot, unlit by the lights its side knows (< T_DETECT,
+        VB-R1), >= 8 m from every human it sees, the farthest from them (no humans: the one toward its nest); none:
+        6 m toward its nest."""
         fx, fy = b.body if b.body else (b.x, b.y)
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         toward = math.atan2(ny - fy, nx - fx)
@@ -1326,7 +1348,7 @@ class VampireCore:
             for i in range(16):
                 a = toward + i * math.pi / 8
                 x, y = fx + r * math.cos(a), fy + r * math.sin(a)
-                if not self._free_nav(x, y, u.side) or self.torch_light(x, y) >= self.T_DETECT:
+                if not self._free_nav(x, y, u.side) or self.bot_light(x, y) >= self.T_DETECT:
                     continue
                 d = min((math.hypot(h.x - x, h.y - y) for h in humans), default=math.inf)
                 if d < BOT_DRAG_HUMAN_R:
@@ -1364,7 +1386,7 @@ class VampireCore:
     def _break_off(self, u, humans):
         if u.act is not None:
             self.cancel_act(u)
-        u.target, u.prey, u.hits_taken = None, None, 0
+        u.target, u.prey, u.hits_taken, u.blows_taken = None, None, 0, 0
         u.flee = self._flee_spot(u, humans)
         u.calm = (u.flee[0], u.flee[1], self.t + CALM_S * self._f())
         if u.state == ATTACKING:
@@ -1388,9 +1410,10 @@ class VampireCore:
         f = self._f()
         mem = self._mem(u)
         if self.night():
-            self.seen_contact(u)  # step 11: the contact metric (seen by a human near the village), every tick
             if self.feint_step(u):
                 return  # step 11: stepping into the rim light and back, every tick (never waits on a think slot)
+            if self.visit_tick(u, dt) and not self.thinks(u):
+                return  # VB: in and out of the village light, every tick
         if not self.thinks(u):  # cto I3: its own slot
             if u.path and u.dest is not None and (u.act is None or u.act[0] == "drag") and u.target is None:
                 self._goto(u, *u.dest, repath=math.inf, layer="o")  # steers every tick, never re-plans (no overshoot ping-pong)
@@ -1401,15 +1424,24 @@ class VampireCore:
             x = self.units.get(uid)
             if x is not None and x.alive and (x.side == self.HUMANS_SIDE or x.kind in (self.STAG, self.HIND)):
                 mem.saw(uid, self.t, x.x, x.y, lit=x.lit, c=x.code())  # N17: the weapon it sees him carry
+        for uid in list(mem.seen):  # VB-R1: a body it can see takes somebody off its mind, an unseen death doesn't
+            x = self.units.get(uid)
+            if x is not None and not x.alive and self.sees(u, x) and self.unit_los(u, x):
+                del mem.seen[uid]
         mem.prune(self.t)
         if u.calm is not None and self.t >= u.calm[2]:
             u.calm = None
-        # break off: 2 strikes from soldiers / heroes (fresh ones), or blood under 50% in a fight with a human
         blood = u.hp / u.max if u.max else 0.0
+        if self.visit_think(u, humans, blood):
+            return  # VB (fang_visit): on its nightly visit, by the visit's own rules
+        self.aim_let_go(u)
+        # break off: 2 strikes from soldiers / heroes (fresh ones), or blood under 50% in a fight with a human
+        if isinstance(u.target, int) and u.target not in seen:
+            u.target = None  # VB-R1: out of its view; `_bot_prey` goes on from where it last saw it
         tg = self.units.get(u.target) if isinstance(u.target, int) else None
         hunting = u.prey is not None or u.target is not None or (u.act is not None and u.act[0] == "feed")
         if u.hits_taken and self.t - u.last_hit > HIT_FORGET_S * f:
-            u.hits_taken = 0
+            u.hits_taken = u.blows_taken = 0
         if not hunting:
             u.engage_blood = blood
         elif u.hits_taken >= BREAK_HITS or blood < BREAK_BLOOD <= u.engage_blood or (u.lit and self.lights_on()):
@@ -1418,7 +1450,7 @@ class VampireCore:
             # step 5: shot at while prowling (an archer it can't see): straight out past the prowl ring, then on
             vx, vy = self.m["village"]["x"], self.m["village"]["y"]
             a = math.atan2(u.y - vy, u.x - vx)
-            d = self.village_lit_r() + PROWL_OUT_M
+            d = self.known_lit_r() + PROWL_OUT_M
             x0, y0, x1, y1 = self.m["play"]
             u.flee = self._walkable(min(max(vx + d * math.cos(a), x0 + 3), x1 - 3),
                                     min(max(vy + d * math.sin(a), y0 + 3), y1 - 3))
@@ -1433,7 +1465,7 @@ class VampireCore:
             return
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         speed = fang_maps.unit_speed(u.base, self.speed)
-        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.village_lit_r() + HOME_OUT_M)  # >= any way home
+        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.known_lit_r() + HOME_OUT_M)  # >= any way home
         wx, wy, home_d = self._home_way(u, nx, ny) if self.left <= self.home_need_s(u) else \
             (nx, ny, far)  # cto: the way round is only worked out once dawn is near
         if self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
@@ -1451,8 +1483,13 @@ class VampireCore:
             u.flee = None
             self._halt(u)
         # a body it sees in reach: feed, then (skill) hide
-        hunger = self.bot_hunger(u)  # siege pacing fix 2: 60%, or the ritual gate while it wants a batterer
+        # siege pacing fix 2: 60%, or the ritual gate while it wants a batterer; VB1 item 6: or what its visit needs
+        # (VB1 item 6 again: its visits over, a bot that fell under 60% feeds on to 80%)
+        hunger = max(self.bot_hunger(u), self.visit_hunger(u), self.recover_hunger(u))
+        left = self.visit_of(u)["dropped"]  # what it had to leave on a visit stays left
         b = self._body_in_reach(u)
+        if b is not None and b.uid in left:
+            b = None
         if b is not None and self.body_kind(b) == "animal" and blood >= hunger:
             b = None  # N12 round 3: animals only below 60% blood
         if b is not None:
@@ -1479,7 +1516,8 @@ class VampireCore:
         if prey is not None:
             self.feint_cancel(u)  # step 11: picking off comes first
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
-                        self.is_body(self.units[b]) and not self.units[b].drained and
+                        self.is_body(self.units[b]) and not self.units[b].drained and b not in left and
+                        self.bot_light(self.units[b].x, self.units[b].y) < self.T_DETECT and  # never back into the light
                         (blood < hunger or self.body_kind(self.units[b]) != "animal")]
         if fresh_bodies:
             fb = min(fresh_bodies, key=lambda b: math.hypot(b.x - u.x, b.y - u.y))
@@ -1506,7 +1544,7 @@ class VampireCore:
                 not self._dark_way(u.x, u.y, *u.goal):
             u.goal = None  # step 11 fix round 1: picked before the lights came on (dusk), its way now crosses a pool
         if u.goal is None or getattr(u, "prowl_goal", None) != u.goal:  # a goal from something else: pick a ring one
-            lo = self.village_lit_r()
+            lo = self.known_lit_r()
             hi = lo + PROWL_OUT_M
             x0, y0, x1, y1 = self.m["play"]
             a0 = math.atan2(u.y - vy, u.x - vx)
@@ -1552,7 +1590,7 @@ class VampireCore:
         way round the village and out again) + 10 s, x f. Below it, the way home is worked out (and taken)."""
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         speed = fang_maps.unit_speed(u.base, self.speed)
-        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.village_lit_r() + HOME_OUT_M)
+        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.known_lit_r() + HOME_OUT_M)
         return far / speed * BOT_HOME_MARGIN + 10 * fang_maps.time_factor(self.speed)
 
     def _home_way(self, u, nx, ny):
@@ -1564,7 +1602,7 @@ class VampireCore:
         if self._dark_way(u.x, u.y, nx, ny):
             return nx, ny, d
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        r = self.village_lit_r() + HOME_OUT_M
+        r = self.known_lit_r() + HOME_OUT_M
         x0, y0, x1, y1 = self.m["play"]
         a0 = math.atan2(u.y - vy, u.x - vx)
         turn = math.remainder(math.atan2(ny - vy, nx - vx) - a0, 2 * math.pi)
@@ -1573,7 +1611,8 @@ class VampireCore:
         # straight out to the ring on its own bearing, the shortest way out of the light, and round from there; before,
         # its first leg was never dark, so it fell back to the straight way home through the lit village
         out = None
-        if math.hypot(u.x - vx, u.y - vy) < r - 1.0:
+        # (VB2a: "inside" is further in than a leg itself cuts the ring, or it steps in, back out and in again till dawn)
+        if math.hypot(u.x - vx, u.y - vy) < r * math.cos(HOME_STEP / 2) - 1.0:
             out = self._walkable(min(max(vx + r * math.cos(a0), x0 + 2), x1 - 2),
                                  min(max(vy + r * math.sin(a0), y0 + 2), y1 - 2))
             if self._dark_way(out[0], out[1], nx, ny):
@@ -1613,17 +1652,14 @@ class VampireCore:
         return herd >= HERD_MIN
 
     def _dark_way(self, x0, y0, x1, y1):
-        """The straight way from x0, y0 to x1, y1 stays out of every lit pool (sampled every 2 m): a bot never walks
-        through the light to its prey (archers see a lit vampire at range)."""
+        """The straight way from x0, y0 to x1, y1 stays out of every lit pool the vampires remember (sampled every 2 m;
+        VB-R1: `bn_lights`, never the real ones): archers see a lit vampire at range."""
         if not self.lights_on():
             return True
         # cto T1 (6b round 3): only the lit pools that reach the segment can light a sample (a pool is 0 past its R),
         # so the same samples are tested against those few with the same formula; the far end (the prey) first
-        key = (self.t, len(self.lights))
-        if getattr(self, "_lit_key", None) != key:  # the lit pools, listed once a tick
-            self._lit_key, self._lit = key, [(lx, ly, r) for lx, ly, r, lit in self.lights if lit]
         bx0, bx1, by0, by1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
-        near = [(lx, ly, r) for lx, ly, r in self._lit
+        near = [(lx, ly, r) for lx, ly, r in self.known_pools()
                 if bx0 - r <= lx <= bx1 + r and by0 - r <= ly <= by1 + r
                 and (fang_maps._seg_dist(lx, ly, x0, y0, x1, y1) if (x0, y0) != (x1, y1) else math.hypot(lx - x0, ly - y0)) <= r + 1e-6]
         if not near:
@@ -1663,6 +1699,31 @@ class VampireCore:
             self._vlit_key, self._vlit = key, (max(far) if far else fang_maps.LIT_R_MAX)
         return self._vlit
 
+    def known_pools(self):
+        """The lit pools the vampire side remembers, [(x, y, r)] (VB-R1), listed once per version of its static."""
+        known = self._side_static(self.VAMPIRES_SIDE)[1]
+        if getattr(self, "_kpool_key", None) is not known:
+            self._kpool_key, self._klit_r = known, None
+            self._kpools = [(lx, ly, r) for lx, ly, r, lit in known["lights"] if lit]
+        return self._kpools
+
+    def bot_light(self, x, y) -> float:
+        """The torch light at x, y as the vampire side knows it (dusk to dawn): what a bot goes by for any place but its
+        own (its own light is what it stands in: `u.lit`)."""
+        if not self.lights_on():
+            return 0.0
+        return max((fang_sun.pool(math.hypot(lx - x, ly - y), r) for lx, ly, r in self.known_pools()), default=0.0)
+
+    def known_lit_r(self):
+        """`village_lit_r` by the lights the vampire side remembers: every bot's idea of how far the village's light
+        reaches (VB-R1)."""
+        pools = self.known_pools()
+        if self._klit_r is None:
+            vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+            far = [math.hypot(lx - vx, ly - vy) + r for lx, ly, r in pools]
+            self._klit_r = max((d for d in far if d <= 2 * fang_maps.LIT_R_MAX), default=fang_maps.LIT_R_MAX)
+        return self._klit_r
+
     def _bot_prey(self, u, mem, humans, blood, hunger=ANIMAL_BLOOD):
         """N12 prey choice from what it sees or remembers: never lit prey (a kill in a pool is seen at once), never a
         soldier / hero unless alone and blood >= 75%, only prey it can afford, none another bot hunts or near it, none
@@ -1670,11 +1731,13 @@ class VampireCore:
         Returns ((tier, crowded, distance), unit, sighting) or None."""
         live = self.bot_live(u)  # step 9 (K1)
         best = None
+        people = self.pick_ok(u)  # VB1 item 1b
         for key, e in mem.fresh(self.t):
             x = self.units.get(key)
-            if x is None or not x.alive or e.get("lit"):
+            # VB-R1: one that died out of its view is still where it last saw it, as far as it knows
+            if x is None or key in live and not x.alive or e.get("lit") or not people and x.side == self.HUMANS_SIDE:
                 continue
-            px, py = (x.x, x.y) if x.uid in live else (e["x"], e["y"])
+            px, py = (x.x, x.y) if key in live else (e["x"], e["y"])
             if u.calm is not None and math.hypot(px - u.calm[0], py - u.calm[1]) <= CALM_R:
                 continue
             others = [h for h in humans if h is not x and math.hypot(h.x - px, h.y - py) <= THREAT_R]

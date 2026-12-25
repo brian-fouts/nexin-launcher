@@ -456,3 +456,6 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   behind on kills, new 3-team docks dealt at random, a held key no longer launches a docked ship. Bot matches: median ship life 88 / 85 /
   87 s for 2 / 3 / 4 teams; 19 of 200 two-team matches one-sided at 10 minutes. Known: with 3 teams the lower right dock wins about half.
   Next: Release 3, five bigger ships, on work/nexin-nebula, work/nexin-nebula-game and work/nexin-nebula-art, behind the `hulls` switch.
+- 2026-12-25: **Nexin Nebula small update live** (9f0d6e09, about 13:04): a ship launches towards the station before the mouse has moved,
+  station and ship art at about half the triangles, the Scout breaks up along ragged edges, models load from versioned addresses. The
+  server rules for the five bigger ships are in, switched off (`hulls` False). Next release: `public/models/nebula` can be deleted.

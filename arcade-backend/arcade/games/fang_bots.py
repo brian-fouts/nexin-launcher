@@ -80,7 +80,7 @@ class BotBrains:
     def bot_enchant(self, u, live, blood) -> bool:
         """Night: walk to a wild creature it sees and enchant it (room under the cap, blood, a dark way). True while
         it is busy with that."""
-        if not self.night() or self.t < u.ritual_cd or blood < ENCHANT_BLOOD:
+        if not self.night() or self.t < u.ritual_cd or blood < ENCHANT_BLOOD or self.easy_first_night():
             return False
         if len(self.my_creatures(u.pid)) >= self.creature_cap(u):
             return False
@@ -105,6 +105,8 @@ class BotBrains:
                 continue
             if c.sub in FIGHTS_BACK and (u.hp - sp["cost"] < FIGHT_BACK_BLOOD * u.max or late):
                 continue  # step 5: a failed bear / boar ritual is a fight it can't strike back in: only with blood to spare
+            if self.visit_first(u, u.hp - sp["cost"]):
+                continue  # VB1 item 9: the visit comes first, the ritual's blood would keep it out tonight
             d = math.hypot(c.x - u.x, c.y - u.y)
             rank = (not (first and c.sub in FIGHTS_BACK), d)
             if d <= ENCHANT_LOOK and (best is None or rank < best[0]) and self._dark_way(u.x, u.y, c.x, c.y):
