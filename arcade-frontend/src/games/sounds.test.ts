@@ -24,6 +24,9 @@ describe("Skimmer Skirmish: the brief's table", () => {
     captured: ["sk2_capture", 0.63, 0.63, true], taken: ["sk2_taken", 0.4, 0.4, true], returned: ["sk2_return", 0.32, 0.32, true],
     portal: ["sk2_portal", 0.25, 0.13, true], pen: ["sk2_pen", 0.25, 0.25, true], belt: ["sk2_belt", 0.13, 0.13, true],
     obelisk: ["sk2_obelisk", 0.4, 0.4, true],
+    // the owner's own recordings (2026-12-25), heard only by the player they are about, never detuned
+    pickRicochet: ["skimmer_bouncy", 0.35, 0, true], pickSeeker: ["skimmer_missile", 0.35, 0, true],
+    pickGrenade: ["skimmer_grenade", 0.35, 0, true], armor: ["skimmer_armor_critical", 0.5, 0, true],
   };
   it("every event key: its clip(s), loaded and on disk; vol own/others <= the table; tonal clips exact", () => {
     expect(Object.keys(SFX).sort()).toEqual(Object.keys(TABLE).sort());
@@ -72,7 +75,7 @@ describe("Ice Shenanigans: the brief's table (Ice only)", () => {
   it("escape.ts plays Ice's clips only on Ice; the shared e_*/turn/zap/whoosh/wrench/thud clips are muted there", () => {
     const src = readFileSync(new URL("./escape.ts", import.meta.url), "utf8");
     expect(src).toMatch(/const ice = tk === "ice" \? iceSound\(/);
-    expect(src).toMatch(/const play = ice \? noSfx : playSfx;/);
+    expect(src).toMatch(/const play = ice \? noSfx : sound;/);
   });
 });
 

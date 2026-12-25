@@ -383,7 +383,7 @@ export default function bling(c: GameCtx): GameClient {
         else if (e.k === "swing") play("ratchet", { vol: 0.03, gap: 0.2 });
         else if (e.k === "splash") fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r * 0.5, t0: now, life: 180, color: "rgba(255,146,43,.45)" });
         else if (e.k === "build") { fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#ffd166" }); }
-        else if (e.k === "rubble") { play("thud1|thud2", { vol: 0.4 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: "#b08968" }); }
+        else if (e.k === "rubble") { play("boom3", { vol: 0.5 }); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: "#b08968" }); }
         else if (e.k === "bling") { if (e.pid === g.me?.id) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) c.toast(`${e.who} maxed ${stat?.tracks[e.slot]?.label ?? e.slot}!`, "#ffd166"); }
         else if (e.k === "garage_down") {
           play("boom3", { vol: 0.9 }); c.toast(`💥 ${e.who}'s Garage fell to ${e.by}`, "#ff8787");

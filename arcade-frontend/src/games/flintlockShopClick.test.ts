@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
 import { SHOPS } from "./shopLogic";
 
-vi.mock("../audio", () => ({ play: () => {} }));
+vi.mock("../audio", () => ({ play: () => {}, loadClips: () => {} }));
 vi.mock("./flintlock.css", () => ({}));
 vi.mock("./hud", () => ({
   Hud: class {

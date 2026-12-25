@@ -64,7 +64,7 @@ function spyWorld() {
   vi.stubGlobal("document", { createElement: (tag: string) => canvas(tag) });
   vi.stubGlobal("window", { devicePixelRatio: 1, addEventListener() {}, removeEventListener() {}, setInterval: () => 0 });
   vi.stubGlobal("requestAnimationFrame", () => 0);
-  vi.stubGlobal("Path2D", class { rect() {} moveTo() {} lineTo() {} }); // (Ice bank lip: moveTo/lineTo)
+  vi.stubGlobal("Path2D", class { rect() {} moveTo() {} lineTo() {} closePath() {} }); // (Ice bank lip: moveTo/lineTo)
   return { ctx, canvas };
 }
 

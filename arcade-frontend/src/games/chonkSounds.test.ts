@@ -16,7 +16,7 @@ const TABLE: [any, string[]][] = [
   [{ k: "hit", x: 500, y: 500 }, [CHONK_SFX.hooked]],
   [{ k: "kill", how: "deny" }, [CHONK_SFX.catch, CHONK_SFX.death]],
   [{ k: "kill", how: "hook" }, [CHONK_SFX.death]],
-  [{ k: "headshot" }, []], // owner 2026-12-20: the rifle-shot headshot is rejected for Chonk; silent
+  [{ k: "headshot" }, [CHONK_SFX.headshot]], // the announcer (owner's file, 2026-12-25)
   [{ k: "boing" }, [CHONK_SFX.bounce]],
   [{ k: "thunk" }, [CHONK_SFX.bounce]],
   [{ k: "spark" }, ["anvil"]],
@@ -35,6 +35,7 @@ describe("Chonk Sticks sounds (docs/art/chonk-sounds.md, step 10)", () => {
       throw: "chonk_throw", hooked: "chonk_hooked", catch: "chonk_catch2", death: "chonk_death",
       bounce: "chonk_bounce1", revive: "chonk_revive",
       bite: "chonk_bite", snag: "chonk_snag", snack: "chonk_snack", buy: "chonk_buy", save: "chonk_save",
+      headshot: "chonk_headshot",
     });
   });
 
@@ -62,7 +63,7 @@ describe("Chonk Sticks sounds (docs/art/chonk-sounds.md, step 10)", () => {
 
   it("only my own purchase sounds; silent events stay silent", () => {
     expect(chonkSounds({ k: "buy", pid: "them" }, [], "me")).toEqual([]);
-    for (const k of ["headshot", "arm", "grapple", "wall_down", "mine", "totem_down", "disarm", "nouse", "flare", "hooktip"])
+    for (const k of ["arm", "grapple", "wall_down", "mine", "totem_down", "disarm", "nouse", "flare", "hooktip"])
       expect(chonkSounds({ k }, [], "me")).toEqual([]);
   });
 
@@ -72,11 +73,18 @@ describe("Chonk Sticks sounds (docs/art/chonk-sounds.md, step 10)", () => {
     expect(vol({ k: "thunk" })).toEqual([0.3]);
     expect(vol({ k: "bite" })).toEqual([0.35]);
     expect(vol({ k: "save" })).toEqual([0.55]);
+    expect(vol({ k: "headshot" })).toEqual([0.8]);
+  });
+
+  it("HEADSHOT is the announcer's voice at its own pitch, never the old rifle clip", () => {
+    const [p] = chonkSounds({ k: "headshot" }, []);
+    expect([p.name, p.exact]).toEqual(["chonk_headshot", true]);
+    expect(FILES).not.toContain("headshot");
   });
 
   it("never plays the old shared clips, the old headshot or a banned sound", () => {
     const names = TABLE.flatMap(([e]) => chonkSounds(e, [], "me")).flatMap((p) => p.name.split("|"));
-    for (const n of ["slime1", "thud1", "thud2", "ratchet", "chips1", "chips2", "e_boing"]) // banned ones: bannedSounds.test.ts
+    for (const n of ["slime1", "ratchet", "chips1", "chips2", "e_boing"]) // banned ones: bannedSounds.test.ts
       expect(names).not.toContain(n);
     for (const n of names) expect(CHONK_CLIPS).toContain(n);
   });

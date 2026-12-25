@@ -1,6 +1,6 @@
 // CC0 sound clips (public/sfx, see CREDITS.txt), played with Web Audio. Rate-limited per sound so a big
 // fight doesn't turn into noise. Browsers block audio until the first click; mute is remembered.
-export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1", "groan2", "splash1", "anvil",
+export const FILES = ["whoosh1", "whoosh2", "whoosh3", "groan1", "groan2", "splash1", "anvil",
   "bubbles", "beam", "boom1", "boom2", "boom3", "lowboom1", "lowboom2", "roar",
   "slime1", "ratchet", "e_boing", "e_cheer", "e_trombone",
   "chips1", "chips2", "heal", "flag_return", "turn",
@@ -9,11 +9,14 @@ export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1
   // owner 2026-12-20: wrench, start_drum and e_moneyrain rejected, no longer loaded or played; headshot rejected for
   // Chonk; of approved takes only one is kept (splash1, chonk_bounce1, chonk_catch2), the others are not loaded
   // owner 2026-12-19: the gong and zap1 are gone for good (start, flag taken, shots, teleport, power-up)
+  // owner 9826b80d: the two old death thuds are gone for good, deleted from every game (bannedSounds.test.ts)
   // 2026-12-19 pass A (docs/art/sounds-game-start.md): a war drum starts the round, a powder flare for CtF power-ups
   "flag", "powder_flare", "turret", "magic", "teleport",
   // Skimmer Skirmish: Epidemic laser shots in the ricochet's family (pass B; private-sfx/arcade)
   "sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric1", "sk2_ric2", "sk2_seeker", "sk2_seeker_hit", "sk2_toss", "sk2_burst", "sk2_hit",
   "sk2_kill", "sk2_capture", "sk2_taken", "sk2_return", "sk2_portal", "sk2_pen", "sk2_belt", "sk2_obelisk",
+  // ... and the owner's own recordings (2026-12-25): special picks and the low-hull warning
+  "skimmer_bouncy", "skimmer_missile", "skimmer_grenade", "skimmer_armor_critical",
   // Ice Shenanigans only: wood and glass in C major pentatonic (same brief)
   "ice_die", "ice_revive", "ice_checkpoint", "ice_milestone", "ice_teleport", "ice_boost", "ice_pickup", "ice_finish",
   "ice_level", "ice_out", "ice_gameover",
@@ -22,7 +25,9 @@ export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1
   // Chonk Sticks: the owner's Epidemic picks (2026-12-19; tools/sfx/chonk_set.py, files in private-sfx/arcade)
   "chonk_throw", "chonk_hooked", "chonk_death", "chonk_bounce1", "chonk_revive",
   // Chonk step 10 (docs/art/chonk-sounds.md): the layered catch, save, snag, snack, buy, bite
-  "chonk_catch2", "chonk_save", "chonk_snag", "chonk_snack", "chonk_buy", "chonk_bite"];
+  "chonk_catch2", "chonk_save", "chonk_snag", "chonk_snack", "chonk_buy", "chonk_bite",
+  // the HEADSHOT announcer (the owner's own recording, 2026-12-25)
+  "chonk_headshot"];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -32,6 +37,7 @@ const lastPlayed = new Map<string, number>();
  *  MAX_VOICES sounds at once: when full, the oldest sound is stopped so the newest is heard (CTO G10, 2026-12-20). */
 export const MIN_GAP = 0.06;
 export const MAX_VOICES = 8;
+const groups = new Map<string, AudioBufferSourceNode>(); // the last sound of each `group`
 const live: AudioBufferSourceNode[] = []; // one-shots sounding (or scheduled) now, oldest first
 /** Loops sounding now (Fang's ambience, torches, burn, fire): together they take one voice slot (A2 "loops count once"). */
 let loopsOn = 0;
@@ -79,8 +85,9 @@ export const hasClip = (name: string) => buffers.has(name);
 
 /** Play a clip; `name` may be "a|b|c" to pick one at random. `delay` (s) starts it later (one decoded buffer, no fetch);
  *  `exact` plays it at `rate` without the random +-6% (a creature voice is never pitched up; a tonal clip stays on its
- *  game's scale). `gap` (s, at least MIN_GAP) is the least time between two plays of `name`. */
-export function play(name: string, opts: { vol?: number; rate?: number; gap?: number; delay?: number; exact?: boolean; pan?: number } = {}) {
+ *  game's scale). `gap` (s, at least MIN_GAP) is the least time between two plays of `name`.
+ *  `group`: a new sound of a group stops the one still playing (quick weapon switches never talk over each other). */
+export function play(name: string, opts: { vol?: number; rate?: number; gap?: number; delay?: number; exact?: boolean; pan?: number; group?: string } = {}) {
   if (!ctx || !master || muted) return;
   const pick = name.split("|");
   const n = pick[Math.floor(Math.random() * pick.length)];
@@ -98,6 +105,15 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
   const pan = opts.pan && ctx.createStereoPanner ? ctx.createStereoPanner() : null; // stereo position (Fang: screen x)
   if (pan) { pan.pan.value = Math.max(-1, Math.min(1, opts.pan!)); src.connect(g).connect(pan).connect(master); }
   else src.connect(g).connect(master);
+  if (opts.group) {
+    const old = groups.get(opts.group), i = old ? live.indexOf(old) : -1;
+    if (i >= 0) {
+      live.splice(i, 1);
+      old!.onended = null;
+      try { old!.stop(); } catch { /* already ended */ }
+    }
+    groups.set(opts.group, src);
+  }
   while (live.length && live.length + (loopsOn > 0 ? 1 : 0) >= MAX_VOICES) { // full: the oldest makes room
     const old = live.shift()!;
     old.onended = null;

@@ -59,9 +59,9 @@ export const RECIPES: Record<string, Layer[]> = {
     { clips: ["arc1"], gain: 0.4, rate: [0.95, 1.05] },
   ],
   die: [
-    // a last gasp: a dying groan or an exhale, over a soft body thud
-    { clips: ["groan1", "groan2", "sigh"], gain: 0.5, rate: [0.85, 1.15] },
-    { clips: ["thud2"], gain: 0.25, rate: [0.9, 1.1], lowpass: 1500 },
+    // a last gasp: a dying groan or an exhale, alone (owner 9826b80d: the body thud under it is gone for good; the
+    // voice is 0.8 dB up so a death is as loud as before)
+    { clips: ["groan1", "groan2", "sigh"], gain: 0.55, rate: [0.85, 1.15] },
   ],
   build: [
     // owner 2026-12-20: the wrench is rejected; ratchet + anvil carry the build

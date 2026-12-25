@@ -11,7 +11,7 @@
 //     Defense; every entry's games are in it
 //   - every `replace` has a reason; every `review` is a list of plain bullets
 //   - every file has one line in its folder's CREDITS.txt "Per-file credits" block. Allowed sound credits: CC0, or
-//     exactly `Epidemic Sound (subscription)` (owner 2026-12-19). A CC BY credit passes only on an entry marked
+//     exactly `Epidemic Sound (subscription)` (owner 2026-12-19), or exactly `Owner's own recording` (2026-12-25). A CC BY credit passes only on an entry marked
 //     "To be replaced" (replace); anything else fails.
 //   - Epidemic files are never in git (the repo is public; docs/art/README.md "Epidemic files: private-sfx"): a file
 //     credited `Epidemic Sound (subscription)` (or whose sounds.json source names Epidemic) lives in the gitignored
@@ -35,6 +35,7 @@ export const PRIVATE_SFX = 'private-sfx' // at the repo root, gitignored: privat
 const LAUNCHER_SFX = 'matchmaker-frontend/public/sfx'
 const LAUNCHER_COPIES = ['harpy_shriek'] // byte copies of arcade files (the Menagerie plays it)
 export const EPIDEMIC = 'Epidemic Sound (subscription)'
+export const OWN = "Owner's own recording"
 const CREDIT_HEAD = /^Per-file credits\b/
 const CREDIT_LINE = /^ {2}([A-Za-z0-9_-]+)\.mp3: (.+)$/
 
@@ -42,9 +43,10 @@ const replaced = (s) => typeof s?.replace === 'string' && s.replace.trim() !== '
 const sha8 = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 8)
 const mp3s = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4)).sort() : [])
 
-/** 'cc0' | 'epidemic' | 'ccby' | null for one credit line's text. */
+/** 'cc0' | 'epidemic' | 'own' | 'ccby' | null for one credit line's text. */
 export function licenceOf(credit) {
   if (credit.trim() === EPIDEMIC) return 'epidemic'
+  if (credit.trim() === OWN) return 'own'
   if (/\bCC BY-(NC|ND|SA)\b/.test(credit)) return null
   if (/\bCC0\b/.test(credit)) return 'cc0'
   if (/\bCC BY \d/.test(credit)) return 'ccby'
@@ -195,7 +197,7 @@ function checkCredits(p, sfx, files, entryOf) {
     if (!lines.length) { bad.push(`${sfx}/CREDITS.txt names no ${f}.mp3 (add "  ${f}.mp3: <source>, CC0" under Per-file credits)`); continue }
     if (lines.length > 1) bad.push(`${sfx}/CREDITS.txt names ${f}.mp3 ${lines.length} times`)
     const lic = licenceOf(lines[0])
-    if (!lic) bad.push(`${sfx}/CREDITS.txt ${f}.mp3: not an allowed sound credit (CC0 or exactly "${EPIDEMIC}"): ${lines[0]}`)
+    if (!lic) bad.push(`${sfx}/CREDITS.txt ${f}.mp3: not an allowed sound credit (CC0, or exactly "${EPIDEMIC}" or "${OWN}"): ${lines[0]}`)
     else if (lic === 'ccby' && !replaced(entryOf(f))) bad.push(`${sfx}/CREDITS.txt ${f}.mp3: CC BY is not an allowed sound licence (only on a sound marked "To be replaced")`)
   }
   for (const f of credits.keys()) if (!files.includes(f)) bad.push(`${sfx}/CREDITS.txt credits ${f}.mp3, which is not in the folder`)
@@ -277,6 +279,7 @@ function selfTest() {
   expect('a file not named in CREDITS', { arcadeCredits: ARCADE_CREDITS }, ['names no harpy_shriek.mp3'])
   expect('a credit that is neither CC0 nor the exact Epidemic text', { holdemCredits: 'H.\n\nPer-file credits:\n  e1.mp3: Epidemic Sound\n' },
     ['e1.mp3: not an allowed sound credit'])
+  expect("the owner's own recording passes with its exact credit", { arcadeCredits: ARCADE_CREDITS.replace('BigSoundBank #1, CC0 (thing)', OWN) + '  harpy_shriek.mp3: Owl, CC0\n' }, [])
   expect('a CC BY-NC credit fails even when replaced', { arcadeCredits: ARCADE_CREDITS.replace('CC BY 3.0', 'CC BY-NC 3.0') + '  harpy_shriek.mp3: Owl, CC0\n' },
     ['sad.mp3: not an allowed sound credit'])
   expect('the launcher copy must be byte-identical', { files: { 'matchmaker-frontend/public/sfx/harpy_shriek.mp3': 'OTHER' } },

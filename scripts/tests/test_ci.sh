@@ -174,6 +174,11 @@ printf '#!/bin/sh\necho "$*" >> "%s/docker.log"; if [ "$1" = build ]; then for a
 PATH="$F/bin:$PATH" NEXIN_QUEUE=off SFX_NO_LOGIN=1 PRIVATE_SFX_SRC="$F/src" "$F/root/scripts/private-sfx.sh" push > /dev/null 2>&1
 check "sfx push: builds from a full context and pushes" "0 1" "$? $(grep -c '^push' "$F/docker.log")"
 check "sfx push: the lock names the content-hash tag" "1" "$(grep -c "nexin/private-sfx:$(sfx_hash "$F/src")\$" "$F/root/private-sfx.ref")"
+git init -q "$F/root"; mkdir -p "$F/root/arcade-frontend/public/sfx"; echo cc0 > "$F/root/arcade-frontend/public/sfx/b.mp3"; git -C "$F/root" add arcade-frontend
+echo old > "$F/src/arcade/b.mp3"
+PATH="$F/bin:$PATH" NEXIN_QUEUE=off SFX_NO_LOGIN=1 PRIVATE_SFX_SRC="$F/src" "$F/root/scripts/private-sfx.sh" push > "$F/out" 2>&1
+check "sfx push: a private file never ships over a committed one of the same name, and stays on disk" "0 1 1 old" \
+  "$? $(grep -c '^skipped arcade/b.mp3' "$F/out") $(sed -n 's/.*files: //p' "$F/root/private-sfx.ref") $(cat "$F/src/arcade/b.mp3")"
 
 # --- infra/k8s/circleci: the runner
 kubectl kustomize "$TOP/infra/k8s/circleci" | ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(STDIN.read).compact)' > "$T/k.json"

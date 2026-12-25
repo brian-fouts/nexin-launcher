@@ -64,7 +64,7 @@ function spyWorld() {
   vi.stubGlobal("document", { createElement: (tag: string) => { made.push(tag); return canvas(tag); } });
   vi.stubGlobal("window", { devicePixelRatio: 2, addEventListener() {}, removeEventListener() {}, setInterval: () => 0 });
   vi.stubGlobal("requestAnimationFrame", () => 0);
-  vi.stubGlobal("Path2D", class { rect() {} });
+  vi.stubGlobal("Path2D", class { rect() {} moveTo() {} lineTo() {} closePath() {} });
   return { calls, ctx, ctxs, made, sources, canvas, reset: () => { for (const k of Object.keys(calls)) delete calls[k]; made.length = 0; sources.length = 0; for (const c of ctxs) c.log.length = 0; } };
 }
 

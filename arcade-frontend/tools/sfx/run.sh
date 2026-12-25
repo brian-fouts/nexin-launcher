@@ -7,7 +7,7 @@
 #   tools/sfx/run.sh ff-check [DIR]        # check_ff.py DIR (default public/sfx): Of Fire and Fang ff_* table
 #   RAW_DIR=... tools/sfx/run.sh ff-build OUT_DIR [clip...] # ff_set.py /raw OUT_DIR (RAW_DIR = Freesound HQ previews,
 #                                          # <id>.mp3, list: python3 tools/sfx/ff_set.py --sources), mounted read-only
-#   RAW_DIR=... tools/sfx/run.sh een-build OUT_DIR       # een_set.py /raw OUT_DIR (RAW_DIR = the Epidemic WAVs)
+#   RAW_DIR=... tools/sfx/run.sh een-build OUT_DIR [clip...]  # een_set.py /raw OUT_DIR (RAW_DIR = the raw downloads)
 #   RAW_DIR=... tools/sfx/run.sh chonk-build OUT_DIR     # chonk_set.py /raw OUT_DIR (RAW_DIR = the Epidemic WAVs)
 set -euo pipefail
 FE="$(cd "$(dirname "$0")/../.." && pwd)"

@@ -774,7 +774,7 @@ the owner checks it live in a Castle Squabble match (the battle LODs are not in 
 - **Not** a human scream (no vowel, no words, no woman's voice, no horror-film shriek), **not** cartoony (no
   chipmunk pitch-up, no slide whistle, no comic squawk, no "caw"), **not** a synth/sci-fi sweep or a ring-mod "magic"
   sound, not a dinosaur roar (low and boomy is the Dragon's register, `roar.mp3`).
-- **Clearly different from every other Castle sound** (castle.ts today: whoosh1-3 arrows, thud1/2 boulders, zap1/2
+- **Clearly different from every other Castle sound** (castle.ts today: whoosh1-3 arrows, zap1/2
   magic, ratchet, groan1/2 deaths, wrench builds, e_gasp strike call, boom1-3, lowboom1/2, chips1/2): it is the only
   high, tonal, sustained voice in the game. Energy mostly 1.5-6 kHz with a raspy noise band; nothing dominant under
   300 Hz. It must not be mistaken for e_gasp (human) or groan (death).

@@ -1265,6 +1265,8 @@ export const SFX = {
   shot: "sk2_laser1|sk2_laser2|sk2_laser3", ric: "sk2_ric1|sk2_ric2", wisp: "sk2_seeker", toss: "sk2_toss", blast: "sk2_seeker_hit",
   burst: "sk2_burst", kill: "sk2_kill", hit: "sk2_hit", portal: "sk2_portal", pen: "sk2_pen", taken: "sk2_taken",
   returned: "sk2_return", captured: "sk2_capture", belt: "sk2_belt", obelisk: "sk2_obelisk",
+  // the owner's own recordings (2026-12-25): the special you switch to, and your hull falling below 25%
+  pickRicochet: "skimmer_bouncy", pickSeeker: "skimmer_missile", pickGrenade: "skimmer_grenade", armor: "skimmer_armor_critical",
 } as const;
 export type SfxKey = keyof typeof SFX;
 
@@ -1273,14 +1275,29 @@ export const SFX_VOL: Record<SfxKey, readonly [number, number]> = {
   shot: [0.13, 0.06], ric: [0.25, 0.13], wisp: [0.32, 0.16], blast: [0.32, 0.16], toss: [0.25, 0.13], burst: [0.4, 0.2],
   hit: [0.2, 0.1], kill: [0.4, 0.2], captured: [0.63, 0.63], taken: [0.4, 0.4], returned: [0.32, 0.32],
   portal: [0.25, 0.13], pen: [0.25, 0.25], belt: [0.13, 0.13], obelisk: [0.4, 0.4],
+  pickRicochet: [0.35, 0], pickSeeker: [0.35, 0], pickGrenade: [0.35, 0], armor: [0.5, 0], // only you hear yours
 };
 /** Recorded, non-tonal clips: they play with the small random rate spread (the rest are tonal and play exact: a
  *  random detune would move them off the scale). The owner's weapon picks (A9-A11, A14, A15) vary a little each time. */
 const SFX_NOISE = new Set<SfxKey>(["blast", "burst", "ric", "wisp", "hit"]);
 /** The play() options for an event: its vol (own or others'), exact unless noise-based, rapid fire >= 60 ms apart. */
-export function sfxOpts(key: SfxKey, own: boolean): { vol: number; exact: boolean; gap?: number } {
+export function sfxOpts(key: SfxKey, own: boolean): { vol: number; exact: boolean; gap?: number; group?: string } {
   const o = { vol: SFX_VOL[key][own ? 0 : 1], exact: !SFX_NOISE.has(key) };
+  if (key.startsWith("pick")) return { ...o, group: "sk-pick" }; // quick toggles: the newest pick cuts off the last one
   return key === "belt" ? { ...o, gap: 0.5 } : o;
+}
+
+/** The sound for switching to special `to` (null: it was selected already, or it has no sound). */
+export function pickSfx(from: string | null | undefined, to: string): SfxKey | null {
+  if (from === to) return null;
+  return to === "ricochet" ? "pickRicochet" : to === "seeker" ? "pickSeeker" : to === "grenade" ? "pickGrenade" : null;
+}
+
+/** "Armor critical" plays as your own living ship's hull falls below this part of full, once per fall. */
+export const ARMOR_CRITICAL = 0.25;
+export function armorCritical(was: { hp: number; alive: boolean } | null | undefined, now: { hp: number; alive: boolean } | null | undefined, max: number): boolean {
+  const line = max * ARMOR_CRITICAL;
+  return !!was?.alive && !!now?.alive && was.hp >= line && now.hp < line;
 }
 
 /** The belt sound plays as your own ship gets onto a conveyor (not every frame it rides one). */
