@@ -55,9 +55,7 @@ Test for every new rule: if it would fit Skimmer just as well, it probably isn't
 
 The list does not grow; follow-ups get a default written here (marked *default*) unless they block the build.
 
-1. **Stations:** how is one taken, and what does holding it give you?
-   *Proposal:* shoot its shield down, then stay close until it flips. It gives a launch point, repairs, refits and a
-   steady credit bonus for the whole team.
+1. ~~Stations~~ answered 2026-12-25 (see Rules: stations).
 2. **Winning and match length:** *Proposal:* 5 stations in a match of about 12 minutes; hold all 5 to win at once,
    otherwise the team that held the most station time wins.
 3. **Flight:** drift with momentum, or stop when you let go (as in Skimmer)?
@@ -77,7 +75,26 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 
 ## Owner answers
 
-(none yet)
+- 2026-12-25, Q1/10 stations:
+  > "the game is split into teams. having a space station gives the team gold for every second. its held by the team.
+  > you take it by killing the arm things, and then killing the orb. once the orb is killed, it can be captured. you
+  > capture it by having your team sit on it for some amount of time (lets say 15 seconds)"
+
+## Rules: stations
+
+From the owner's Q1 answer:
+- A station belongs to a team and pays that team gold every second it is held.
+- Taking one has three stages: destroy the arms, then the orb (it can't be hurt while an arm stands), then your team
+  sits on the station for 15 seconds.
+
+Filled in by us, until the owner says otherwise:
+- *default* Each player on the team gets the station's gold in full, so nobody competes with teammates for it.
+- *default* An enemy on the station pauses the 15 seconds; leaving it lets the progress drain, not reset.
+- *default* More teammates on it don't make it faster.
+- *default* Once the orb is dead the station pays nobody until it is captured. The old owner can sit on it to retake it.
+- *default* On capture the orb and arms rebuild for the new owner over a short time.
+- *default* Arms carry guns, so killing them also makes the station safer to approach.
+- *Proposal, not answered:* a held station is also where the team launches, repairs and buys parts.
 
 ## House rules that already apply
 
