@@ -6114,8 +6114,12 @@ Each ships alone; where a design needs a later one, it ships without that part a
        and a bot leaves a herd's last one alone above 0.25 blood. So under 0.6 it hunts all night and finds nothing it may take. Letting
        it take last ones under 0.6 (tried on 3v3 only) is worse: herds die out and whole covens skip eight times.
      - In those 60 matches (496 bot-nights): contact on 450, 45 skipped for blood; three living bots had no contact and no blood
-       reason (one fed too late, two lunges came to nothing). Four first contacts were over their limit: 122, 123, 128 and 157 s (120), and
+       reason (one fed too late, two lunges came to nothing). Five first contacts were over their limit: 122, 123, 128, 157 and 214 s (120), and
        one low-blood bot's at 157 (155).
+     - **Three seeded sim tests fail and are left as they are (open: game-designer).** 1v1 Normal, a siege on night 2 in 4 of 6 seeds
+       (asked: 5): with the opening take switched off it is 5. 6v6 Normal night 1: one bot of six has no contact by second 120, its lunge's
+       prey walked off five times. 6v6 Easy night 3: one first contact at 126 s (limit 120), a failed take at 83, then the lunge.
+     - Cost of a look: 0.54 ms at most (limit 1.0). A tick at 6v6 night load is no slower than on main (3.2 against 3.6 ms, busy Mac).
      - Also seen: 3v3 kills fall after night 1 (Normal 51 / 19 / 15, Hard 64 / 14 / 13 over 12 matches). The table still rises every night.
 7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
    **Done means:** real contact every night unless the bot was at risk of death (the log says which), and the
