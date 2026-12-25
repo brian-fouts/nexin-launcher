@@ -6,6 +6,8 @@ Per game (label `game` = catalog slug):
   arcade_broadcast_seconds   building and sending every socket's view once
   arcade_loop_lag_seconds    how late a room's loop turn woke up. All rooms of a release share one Python thread, so
                              a slow tick anywhere makes every room in that pod late: this is the lag players feel.
+  arcade_life_seconds        how long a ship lived, launch to death, by class and pilot (Nexin Nebula, tech doc L1-L4)
+  arcade_life_cut_total      lives that ended some other way: the match ended, or a person and a bot swapped seats
   arcade_rooms / arcade_bots / arcade_humans_connected   live counts, read from room.ROOMS at scrape time
 
 Served on METRICS_PORT (set only in the cluster; no Ingress routes it, Prometheus scrapes the pod directly)."""
@@ -14,7 +16,7 @@ import logging
 import os
 import time
 
-from prometheus_client import REGISTRY, Histogram, start_http_server
+from prometheus_client import REGISTRY, Counter, Histogram, start_http_server
 from prometheus_client.core import GaugeMetricFamily
 
 log = logging.getLogger(__name__)
@@ -29,6 +31,9 @@ SEND = Histogram("arcade_broadcast_seconds", "Wall time to build and send every 
                  buckets=BUCKETS)
 LAG = Histogram("arcade_loop_lag_seconds", "How late a room's loop turn started after its scheduled time", ["game"],
                 buckets=BUCKETS)
+LIFE = Histogram("arcade_life_seconds", "How long a ship lived, from launch to death", ["game", "ship_class", "pilot"],
+                 buckets=(10, 20, 30, 45, 60, 90, 120, 180, 300, 600))
+LIFE_CUT = Counter("arcade_life_cut", "Lives cut short by the match end or a change of pilot", ["game", "reason"])
 
 # the methods games run their bots through (bounty, castle, bling, chonk, flintlock, skimmer, fang: _bot; een: _brain;
 # fang's wild creatures: creature_ai)
@@ -64,6 +69,20 @@ class BotTimer:
     def take(self) -> float:
         s, self.spent = self.spent, 0.0
         return s
+
+
+def observe_lives(slug: str, game) -> None:
+    """Record the lives that ended since the last call. A game with `lives_ended` lists them as (class, pilot, seconds)
+    or, for a life cut short, (reason,): words from the game's own tables, never client text (L2)."""
+    ended = getattr(game, "lives_ended", None)
+    if not ended:
+        return
+    game.lives_ended = []
+    for e in ended:
+        if len(e) == 1:
+            LIFE_CUT.labels(slug, e[0]).inc()
+        else:
+            LIFE.labels(slug, e[0], e[1]).observe(e[2])
 
 
 class LiveCollector:
