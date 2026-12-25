@@ -1,6 +1,7 @@
 // Real headless Chrome (muted, no way to the live site) over a CDP pipe, and a plain person at the controls of Nexin Nebula:
 // shared by nebula-play.mjs and nebula-lobby.mjs. Run through scripts/harness.sh.
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,6 +37,13 @@ return { open, send };
 }
 /** System glyphs and emoji in a page's visible text (none allowed in this game). */
 export const GLYPHS = `(document.body.innerText.match(/[\\u2190-\\u21ff\\u2300-\\u27bf\\u2b00-\\u2bff]|\\p{Extended_Pictographic}/gu) ?? []).join(" ")`;
+/** `n` ports nobody uses: every run has its own, so two at once never end up in each other's match. */
+export async function freePorts(n) {
+  const held = await Promise.all(Array.from({ length: n }, () => new Promise((ok, ko) => { const s = createServer(); s.once("error", ko); s.listen(0, "127.0.0.1", () => ok(s)); })));
+  const ports = held.map((s) => s.address().port); await Promise.all(held.map((s) => new Promise((ok) => s.close(ok)))); return ports;
+}
+/** Stops the run, saying so, when one of its servers ends by itself. */
+export const mustStay = (child, what) => { child.on("exit", (code) => { console.log(`STOPPED: the ${what} ended by itself (exit ${code})`); process.exit(1); }); return child; };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // what the person at this page sees, in px on its screen (nothing the page doesn't have)
 export const see = (teams) => `(() => { const n = window.__nebula; if (!n || !n.ready || !n.frame) return null; const f = n.frame, M = 6000, d = (a, b) => ((b - a + 3000) % M + M) % M - 3000;

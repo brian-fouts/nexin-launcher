@@ -11,11 +11,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browser, GLYPHS, see, sleep, steer } from "./nebula-browser.mjs";
+import { browser, freePorts, GLYPHS, mustStay, see, sleep, steer } from "./nebula-browser.mjs";
 const here = fileURLToPath(new URL("..", import.meta.url)), root = join(here, "..");
 if (!process.env.NEXIN_HARNESS) process.exit(spawnSync(join(root, "scripts/harness.sh"), ["--max", "15m", "--", process.execPath, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
 const args = process.argv.slice(2), out = args.shift(), opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
-const teams = opt("teams", "2"), W = 1280, H = 720, tag = `lobby-t${teams}`, base = 5600 + Math.floor(Math.random() * 60) * 4, P = { mm: base, arcade: base + 1, launcher: base + 2, game: base + 3 };
+const teams = opt("teams", "2"), W = 1280, H = 720, tag = `lobby-t${teams}`, [mmPort, arcadePort, launcherPort, gamePort] = await freePorts(4), P = { mm: mmPort, arcade: arcadePort, launcher: launcherPort, game: gamePort };
 if (!/^(127\.0\.0\.1|localhost)$/.test(process.env.POSTGRES_HOST ?? "")) { console.log("POSTGRES_HOST must be this machine"); process.exit(1); }
 mkdirSync(out, { recursive: true });
 const errors = [], passed = [], check = (what, ok, more = "") => { passed.push(!!ok); console.log(`${ok ? "PASS" : "FAIL"} ${what}${more !== "" ? `: ${more}` : ""}`); };
@@ -25,7 +25,7 @@ writeFileSync(join(conf, "rehearsal_settings.py"), `from config.settings import 
 const mm = { ...process.env, DJANGO_SETTINGS_MODULE: "rehearsal_settings", PYTHONPATH: `${conf}:${join(root, "matchmaker-backend")}`, PYTHONDONTWRITEBYTECODE: "1", MATCHMAKER_FRONTEND_URL: `http://localhost:${P.launcher}`, NUM_PROXIES: "0" };
 const app = { app_id: randomUUID(), secret: randomBytes(32).toString("hex"), name: "Nexin Nebula" }, py = opt("mm-python", "python3"), mmDir = join(root, "matchmaker-backend");
 for (const [cmd, input] of [[["migrate", "--noinput"], ""], [["ensure_game_app"], JSON.stringify(app)]]) { const r = spawnSync(py, ["manage.py", ...cmd], { cwd: mmDir, env: mm, input }); if (r.status) { console.log(String(r.stderr).slice(-1500)); process.exit(1); } }
-const run = (cmd, a, cwd, env) => { const p = spawn(cmd, a, { cwd, env, stdio: ["ignore", "ignore", "pipe"] }); p.stderr.on("data", (d) => { const t = String(d); if (/Traceback|Error/.test(t)) errors.push("SERVER " + t.slice(-1500)); }); return p; };
+const run = (cmd, a, cwd, env) => { const p = mustStay(spawn(cmd, a, { cwd, env, stdio: ["ignore", "ignore", "pipe"] }), a.find((x) => /vite|daphne/.test(x)) + " in " + cwd); p.stderr.on("data", (d) => { const t = String(d); if (/Traceback|Error/.test(t)) errors.push("SERVER " + t.slice(-1500)); }); return p; };
 run(py, ["-m", "daphne", "-b", "127.0.0.1", "-p", String(P.mm), "config.asgi:application"], mmDir, mm);
 const vite = (dir, port, env) => run(process.execPath, [join(dir, "node_modules/vite/bin/vite.js"), "--port", String(port), "--strictPort", "--host", "localhost"], dir, { ...process.env, ...env });
 vite(join(root, "matchmaker-frontend"), P.launcher, { BACKEND_URL: `http://127.0.0.1:${P.mm}` }); vite(here, P.game, { ARCADE_BACKEND_URL: `http://127.0.0.1:${P.arcade}` });
