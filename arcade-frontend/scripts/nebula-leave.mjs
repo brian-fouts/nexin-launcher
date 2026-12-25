@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// How fast Nexin Nebula gives a leaver's seat back to a bot, and how people get back in, in a real browser through the real
+// How soon a leaver's ship leaves Nexin Nebula with them and a bot sits down in the seat, and how people get back in, in a real browser through the real
 // launcher (nebula-stack.mjs). Ann plays, Bob plays on and watches the scoreboard. Ann goes to the launcher in the same tab,
 // comes back with the back button, leaves by the game's Launcher link, comes back again, and reloads.
 //   POSTGRES_HOST=... POSTGRES_PORT=... node scripts/nebula-leave.mjs <out dir> --python <arcade python> --mm-python <matchmaker python>
@@ -32,31 +32,31 @@ try {
   const count = async () => { const d = await (await fetch(`${home}/api/v2/games/nexin-nebula`)).json(); return d.sessions.find((x) => x.session_id === sid)?.players.count; };
   for (let i = 0; i < 60 && (await count()) !== 2; i++) await sleep(200);
   check("the launcher counts both", (await count()) === 2, await count());
-  const leave = async (how, go) => { // seconds until Bob's scoreboard and the launcher's count say so
+  const leave = async (how, go, from, to) => { // seconds until Bob's scoreboard and the launcher's count say so
     const t0 = Date.now(); let seat = null, seen = null; await go();
     while (Date.now() - t0 < 70000 && (seat === null || seen === null)) { if (seat === null && !(await bob.ev(board)).includes("Ann")) seat = (Date.now() - t0) / 1000; if (seen === null && (await count()) === 1) seen = (Date.now() - t0) / 1000; await sleep(40); }
-    const names = await bob.ev(board); check(`${how}: a bot has the seat within 2 s`, seat !== null && seat < 2 && names.filter(Boolean).length === 12, `${seat?.toFixed(2)} s`);
+    const names = await bob.ev(board); check(`${how}: a bot has the seat after ${from} to ${to} s`, seat !== null && seat >= from && seat < to && names.filter(Boolean).length === 12, `${seat?.toFixed(2)} s`);
     check(`${how}: the launcher counts one less at its next status report`, seen !== null && seen < 8, `${seen?.toFixed(1)} s`);
     await until(ann, `location.port === "${P.launcher}" && document.body.innerText.includes("Nexin Nebula")`, "the launcher");
   };
-  const back = async (how, go, was = async () => {}) => { // in the same match, at the same ship, able to play
+  const back = async (how, go, was = async () => {}) => { // in the same match, in the same team, able to play
     const t0 = Date.now(); await go(); await sleep(150); await was(); await inGame(ann); const s2 = (Date.now() - t0) / 1000, e = await until(ann, SEE, "ann's ship");
     await until(bob, `${board}.includes("Ann")`, "Ann back on the scoreboard");
     const at = await ann.ev(`new URLSearchParams(location.search).get("session_id")`), word = await ann.ev(status), views = await ann.ev("window.__nebula.views"); await sleep(1000);
-    check(`${how}: back in the same match, team and ship`, at === sid && e.me === slot && word === "playing as Ann" && (await ann.ev("window.__nebula.views")) > views + 5, `${s2.toFixed(1)} s, ship ${slot} -> ${e.me}, ${word}`);
+    check(`${how}: back in the same match, team`, at === sid && Math.floor(e.me / 6) === Math.floor(slot / 6) && word === "playing as Ann" && (await ann.ev("window.__nebula.views")) > views + 5, `${s2.toFixed(1)} s, ship ${slot} -> ${e.me}, ${word}`);
   };
   const guard = () => sleep(31000), kept = () => ann.ev(`sessionStorage.kept || "0"`); // one automatic way back per 30 s and tab
   await ann.fire(true, 700, 300); await ann.fire(false, 700, 300); await sleep(500);
-  await leave("another address in the same tab", () => ann.S("Page.navigate", { url: home + "/" }));
+  await leave("another address in the same tab", () => ann.S("Page.navigate", { url: home + "/" }), 9, 13);
   await back("the back button", () => ann.ev("void history.back()")); check("the back button showed the kept page (bfcache)", (await kept()) !== "0", await kept());
   await guard(); await ann.shot("leave-back.png");
   const at = await ann.ev(`(() => { const r = [...document.querySelectorAll(".top a")].find((a) => /Launcher/.test(a.textContent)).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-  await leave("the Launcher button", async () => { await ann.aim(...at); await ann.fire(true, ...at); await ann.fire(false, ...at); });
+  await leave("the Launcher button", async () => { await ann.aim(...at); await ann.fire(true, ...at); await ann.fire(false, ...at); }, 0, 2);
   await back("the back button again", () => ann.ev("void history.back()"));
   await guard(); const docked = `/launches you/.test(document.querySelector(".sk-pen").textContent)`, pose = `(() => { const m = window.__nebula.me; return [m.x, m.y].map(Math.round).join(); })()`;
   await until(ann, docked, "her ship in the dock", 200); await sleep(500); const berth = await ann.ev(pose); await back("a reload", () => ann.S("Page.reload"));
   check("a reload in the dock finds the ship still in the dock, with its shop", (await ann.ev(docked)) && (await ann.ev(pose)) === berth && (await ann.ev(`getComputedStyle(document.querySelector(".neb-shop-hint")).display !== "none"`)), `${berth} -> ${await ann.ev(pose)}`);
-  const off = await ann.ev(`(() => { const n = window.__nebula, a = n.frame.ships[n.frame.me].a - (n.me.x < 3000 ? 0 : Math.PI); return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 180 / Math.PI; })()`); // the bot had turned it
+  const off = await ann.ev(`(() => { const n = window.__nebula, a = n.frame.ships[n.frame.me].a - (n.me.x < 3000 ? 0 : Math.PI); return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 180 / Math.PI; })()`);
   check("and it faces the station again", off < 1, `${off.toFixed(1)} degrees off`);
 } catch (e) { bad = e; }
 if (bad) check("the walk through", false, String(bad.message ?? bad).slice(0, 900));

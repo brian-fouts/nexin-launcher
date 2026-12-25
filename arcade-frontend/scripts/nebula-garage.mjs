@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Nexin Nebula's garage through the real launcher (nebula-stack.mjs): Ann signs in, starts a match, earns gold, buys an engine
-// step in her dock, dies (half of the unspent gold goes) with a key still down, shops with it, launches with a new press, leaves, and comes back to the same ship with its gold and parts.
+// step in her dock, dies (half of the unspent gold goes) with a key still down, shops with it, launches with a new press, leaves, and comes back to her own ship with its gold and parts.
 //   POSTGRES_HOST=... POSTGRES_PORT=... node scripts/nebula-garage.mjs <out dir> --python <arcade python> --mm-python <matchmaker python>
 // --pay-twice: the server gives your gold again when you come back: "nothing came in twice" must then fail.
 import { sleep, steer } from "./nebula-browser.mjs";
@@ -46,7 +46,7 @@ try {
   await ann.S("Page.navigate", { url: home + "/games/nexin-nebula" }); await sleep(12000);
   await until(ann, `(() => { const b = [...document.querySelectorAll("button, a")].find((x) => /^(Join|Rejoin|Back to your game|Rejoin game)$/i.test(x.textContent.trim()) && !x.disabled); if (!b) return false; b.click(); return true; })()`, "a way back in"); await inGame(ann); await sleep(700);
   const back = await ann.ev(HUD), gone = (Date.now() - away) / 1000, e = await until(ann, SEE, "ann's ship");
-  check("comes back to the same ship, with its gold and parts", (await ann.ev(`new URLSearchParams(location.search).get("session_id")`)) === sid && e.me === slot && back.parts[0] === 1 && back.gold >= left.gold / 2 && (await ann.ev(status)) === "playing as Ann" && (await ann.ev(board)).includes("Ann"), `ship ${slot} -> ${e.me}, ${left.gold} -> ${back.gold} gold after ${gone.toFixed(0)} s, parts ${back.parts}`);
+  check("comes back to her own ship in the dock, with its gold and parts", (await ann.ev(`new URLSearchParams(location.search).get("session_id")`)) === sid && Math.floor(e.me / 6) === Math.floor(slot / 6) && back.parts[0] === 1 && back.gold >= left.gold / 2 && (await ann.ev(status)) === "playing as Ann" && (await ann.ev(board)).includes("Ann"), `ship ${slot} -> ${e.me}, ${left.gold} -> ${back.gold} gold after ${gone.toFixed(0)} s, parts ${back.parts}`);
   // the server's ledger: her income, every payment and every death, and one payment for each kill, assist, capture and broken part
   const a = ledger("Ann"); await sleep(400); const page = (await ann.ev(HUD)).gold; await sleep(400); const b = ledger("Ann"), fair = (l) => Math.abs(l.gold - l.should) < 1 && l.payments === l.earned;
   check("nothing came in twice while away", had && fair(had) && fair(a) && fair(b) && (b.deaths > a.deaths || (page >= a.gold - 1 && page <= b.gold + 1)), `the page says ${page}, the server ${Math.round(b.gold)}, by its ledger ${Math.round(b.should)}; ${b.payments - had.payments} payments for ${b.earned - had.earned} deeds while away`); await ann.shot("garage-back.png");

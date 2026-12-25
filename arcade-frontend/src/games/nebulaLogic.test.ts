@@ -48,11 +48,11 @@ describe("Nexin Nebula, worked out without drawing", () => {
     expect(new Set(said).size).toBe(cases.length);
     for (const h of said) { expect(h.length).toBeLessThan(120); expect(h).not.toMatch(/gold|shop|buy|upgrade|bount|hull class|cruiser|laser|rocket/i); }
   });
-  it("the line under the log: watching, dock, death with who and how long, a bot flying for you", () => {
+  it("the line under the log: watching, dock, death with who and how long", () => {
     const n = (i: number) => `n${i}`;
     expect(penLine(null, n, "")).toMatch(/watching/); expect(penLine({ st: "docked" }, n, "")).toMatch(/launches/); expect(penLine({ st: "flying" }, n, "old hint")).toBe("");
     expect(penLine({ st: "dead", back: 3.2, by: [2, "light"] }, n, "H.")).toBe("Back in 4 s. n2's light guns got you. H.");
-    expect(penLine({ st: "dead", back: 1, by: [-1, "arm"] }, n, "")).toMatch(/The station's arm guns got you/); expect(penLine({ st: "flying", auto: 1 }, n, "")).toMatch(/bot/);
+    expect(penLine({ st: "dead", back: 1, by: [-1, "arm"] }, n, "")).toMatch(/The station's arm guns got you/);
   });
   it("while the docks are shut: how long, what to press, and that your press counted", () => {
     const say = (d: [number, number, number], m: any = { st: "docked", gold: 900 }) => penLine(m, () => "", "", undefined, 900, d);

@@ -126,24 +126,23 @@ export class Other extends Drawn {
   }
 }
 
-export interface MeRow { st: string; x: number; y: number; vx: number; vy: number; th: number; top: number; life: number; seq: number; at: number; auto?: number }
+export interface MeRow { st: string; x: number; y: number; vx: number; vy: number; th: number; top: number; life: number; seq: number; at: number }
 
 /** Your own ship (P3, P5): the server's state plus the inputs it hadn't used yet. */
 export class Own extends Drawn {
   protected fade = OWN_FADE;
   private f: Flight = { thrust: 0, top: 0, friction: 0 };
-  private st = "docked"; private seq = -1; private auto: number | null = null; private isAuto = false;
+  private st = "docked"; private seq = -1;
   /** What it is doing at the moment drawn: a launch shows at once. */
   flying = false;
   /** Thrust in inputs up to this one doesn't launch it: the key was down when the ship docked. */
   block = -1;
   constructor(private clock: Clock) { super(); }
-  /** `auto`: the thrust direction (degrees) while a bot still flies it. */
-  view(me: MeRow, auto: number | null, t: number, before: number, after: number, friction: number) {
+  view(me: MeRow, t: number, before: number, after: number, friction: number) {
     this.take(me.life, before, after, () => {
       const b = this.b; b.x = me.x; b.y = me.y; b.vx = me.vx; b.vy = me.vy; this.t = t;
       this.f.thrust = me.th; this.f.top = me.top; this.f.friction = friction;
-      this.st = me.st; this.seq = me.seq; this.isAuto = !!me.auto; this.auto = auto;
+      this.st = me.st; this.seq = me.seq;
     });
   }
   protected predict(s: number) {
@@ -154,10 +153,9 @@ export class Own extends Drawn {
     for (let k = 0; left > 1e-9; k++) {
       const dt = Math.min(TICK, left); left -= dt;
       let mx = 0, my = 0, aim = 0;
-      if (this.isAuto) { if (this.auto !== null) { mx = Math.cos((this.auto * Math.PI) / 180); my = Math.sin((this.auto * Math.PI) / 180); } }
-      else { const e = this.clock.used(this.t + k * TICK, this.seq); if (e && (this.flying || e.seq > this.block)) { mx = e.mx; my = e.my; aim = e.aim; } }
+      const e = this.clock.used(this.t + k * TICK, this.seq); if (e && (this.flying || e.seq > this.block)) { mx = e.mx; my = e.my; aim = e.aim; }
       if (!this.flying) {
-        if (this.isAuto || (mx === 0 && my === 0)) continue;
+        if (mx === 0 && my === 0) continue;
         this.flying = true; p.vx = f.top * Math.cos(aim); p.vy = f.top * Math.sin(aim); // the first thrust launches you
       } else fly(p, mx, my, f.thrust, f.top, f.friction, dt);
       move(p, dt);

@@ -93,7 +93,7 @@ describe("steering with the ship, on the page", () => {
     const along = (a: number) => { expect(last()).not.toHaveProperty("aim"); expect(last().mx).toBeCloseTo(Math.cos(a), 2); expect(last().my).toBeCloseTo(Math.sin(a), 2); };
     await begin({ st: "docked", aim: 2.5 }); press("KeyW"); along(2.5); lift("KeyW");
     step(view({ st: "dead", back: 5, aim: 2.5 })); for (const [life, aim] of [[2, -1.1], [3, Math.PI]]) { step(view({ st: "docked", life, aim })); now += 60; press("KeyW"); along(aim); lift("KeyW"); press("KeyS"); along(aim + Math.PI); lift("KeyS"); }
-    client.destroy(); await begin({ life: 7, aim: 0.9, auto: 1, seq: 40 }); press("KeyW"); along(0.9); expect(last().seq).toBeGreaterThan(40); lift("KeyW"); // into a ship a bot flew for you
+    client.destroy(); await begin({ life: 7, aim: 0.9, seq: 40 }); press("KeyW"); along(0.9); expect(last().seq).toBeGreaterThan(40); lift("KeyW"); // into a ship left in flight
     press("KeyD"); along(0.9 + Math.PI / 2); mouse(-0.4); now += 60; client.frame(now); expect(last().aim).toBeCloseTo(-0.4, 3); expect(last().mx).toBeCloseTo(Math.cos(-0.4 + Math.PI / 2), 2);
   });
   it("a key held through death stays at rest while the mouse moves, until it is pressed again", async () => {
