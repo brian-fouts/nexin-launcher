@@ -8,7 +8,7 @@ import { nebulaCrosshair, type MapMark, type MapView, type PlaqueLook } from "..
 import { NebulaHud } from "./nebulaHud";
 import { deathHint, gunOf, Sender, stationNews, stationParts, thrustOf, turn, viewBox, type Part, type StationRow } from "./nebulaLogic";
 import { Clock, meetsArm, meetsCircle, Other, Own, Shots, Trigger, type Flight, type Shot } from "./nebulaPredict";
-import { NebulaScene, type Boom, type Flash, type Frame, type ShipDraw, type Spark } from "./nebulaScene";
+import { NebulaScene, type Boom, type DockAt, type Flash, type Frame, type Ripple, type ShipDraw, type Spark } from "./nebulaScene";
 import { NEBULA_CLIPS, NEBULA_SOUNDS } from "./nebulaSounds";
 import { diff, dist, norm } from "./nebulaWrap";
 import { canvasSize, type GameClient, type GameCtx } from "./types";
@@ -28,10 +28,11 @@ export default function nebula(c: GameCtx): GameClient {
   const sparks: Spark[] = Array.from({ length: 48 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0, size: 19, seed: 0 }));
   const flashes: Flash[] = Array.from({ length: 24 }, () => ({ on: false, ship: 0, gun: -1, side: 0, a: 0, t: 0 }));
   const booms: Boom[] = Array.from({ length: 12 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, team: 0, seed: 0 }));
+  const ripples: Ripple[] = Array.from({ length: 16 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0 }));
   const box = { w: 1192, h: 671, k: 1 }, held = new Set<string>(), thrust = { x: 0, y: 0 }, mouse = { x: 0, y: 0, down: false, in: false };
   const arms: Part[] = ["none", "none", "none", "none"], built = [false, false, false, false], out = [0, 0, 0, 0], gunAim: number[] = [...ARM_ANGLES], gunSeen = [-1e9, -1e9, -1e9, -1e9];
   const look: StationLook = { team: -1, arms, orb: "none", open: 0, burnt: 0, aim: gunAim, out };
-  const frame: Frame = { now: 0, cx: 0, cy: 0, w: 1192, h: 671, me: -1, ships, shots: shots.list, sparks, flashes, booms, station: null };
+  const frame: Frame = { now: 0, cx: 0, cy: 0, w: 1192, h: 671, me: -1, ships, shots: shots.list, sparks, flashes, booms, ripples, station: null };
   const place = { x: 0, y: 0, look };
   const perf: NebulaPerf = { ready: false, frames: 0, ms: [], calls: 0, triangles: 0, clears: 0, me: { x: 0, y: 0, gap: 0 }, cam: { x: 0, y: 0 }, view: box, writes: 0, views: 0, frame };
   (window as unknown as { __nebula: NebulaPerf }).__nebula = perf;
@@ -54,13 +55,15 @@ export default function nebula(c: GameCtx): GameClient {
     let q = flashes[0]; for (const f of flashes) { if (!f.on) { q = f; break; } if (f.t < q.t) q = f; }
     q.on = true; q.ship = ship; q.gun = gunNo; q.a = a; q.side = s; q.t = frame.now;
   };
+  /** The docks, each open towards the station. */
+  const docks = (): DockAt[] => stat.dock.at[stat.nteams].map(([x, y]: [number, number]) => ({ x, y, a: Math.atan2(diff(y, stat.station.y), diff(x, stat.station.x)) }));
   const teamOf = (i: number) => Math.floor(i / stat.perTeam);
 
   // -------------------------------------------------------------------------------------------- loading
   const load = () => {
     if (loading || scene || gone || !stat) return;
     loading = true;
-    NebulaScene.load(c.canvas, Array.from({ length: SHIPS }, (_, i) => teamOf(i))).then((s) => { if (gone) s.destroy(); else { scene = s; perf.ready = true; } })
+    NebulaScene.load(c.canvas, Array.from({ length: SHIPS }, (_, i) => teamOf(i)), docks()).then((s) => { if (gone) s.destroy(); else { scene = s; perf.ready = true; } })
       .catch(() => { setTimeout(load, 2000); }) // a file is missing: the loading screen stays, and it is asked for again
       .finally(() => { loading = false; });
   };
@@ -298,7 +301,14 @@ export default function nebula(c: GameCtx): GameClient {
     return best;
   };
   const met = (o: Shot, x: number, y: number) => {
-    if (struck === -2) return; // a dock's ring stops it (its ripple comes with the dock's art)
+    if (struck === -2) { // a dock's ring stops it: a spark and a short local ripple
+      stat.dock.at[stat.nteams].forEach(([dx, dy]: [number, number], team: number) => {
+        const ox = diff(dx, x), oy = diff(dy, y); if (Math.abs(Math.hypot(ox, oy) - stat.dock.r) > 30) return;
+        let q = ripples[0]; for (const r of ripples) { if (!r.on) { q = r; break; } if (r.t < q.t) q = r; }
+        q.on = true; q.x = x; q.y = y; q.a = Math.atan2(oy, ox); q.team = team; q.t = frame.now;
+      });
+      spark(x, y, o.a + Math.PI, o.team, 11); return;
+    }
     if (struck >= 0) flashAt[struck] = frame.now;
     spark(x, y, o.a + Math.PI, o.team, o.w === "arm" ? 24 : 19); sfx("hit", x, y);
   };
