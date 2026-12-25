@@ -22,6 +22,7 @@ import {
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
   SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText, WalkingDead,
 } from "./skimmerLogic";
+import { FireButtons, HeldKeys, SPECIAL_KEY, SendBudget, isMove, keyName } from "./skimmerInput";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
 import { crosshairCursor, drawShip, muzzle, overEnemy, type ShipState } from "./skimmerShip";
 import { MUZZLE_S, installShipArt, setShipExtras } from "./skimmerShipArt";
@@ -69,8 +70,9 @@ export default function skimmer(c: GameCtx): GameClient {
   const shell = new Hud(c, { game: "skimmer-skirmish" });
   const blender = new SkiffBlender();
   const input = new InputSeq();
-  const keys = new Set<string>();
-  const mouse = { x: 0, y: 0, down: false, right: false };
+  const heldKeys = new HeldKeys(), keys = heldKeys.keys;
+  const mouse = { x: 0, y: 0 };
+  const fire = new FireButtons(), sendBudget = new SendBudget();
   const aim = { x: 0, y: 0 };
   const parts: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({ x: 0, y: 0, vx: 0, vy: 0, t0: 0, life: 0, c: "", r: 0, key: "", on: false }));
   const perf: SkimPerf = { ms: { net: 0, ships: 0, fx: 0, arena: 0, hud: 0, total: 0 }, frames: [],
@@ -387,13 +389,24 @@ export default function skimmer(c: GameCtx): GameClient {
   };
 
   // ------------------------------------------------------------------------------- input
+  const LET_GO = ["pointerup", "pointercancel", "pointermove", "pointerdown"];
+  // Every packet restarts the 50 ms beat, so a change that went at once is not followed by a needless repeat: the
+  // stream stays under the server's limit however fast you mash (feedback bb7292bd: over it, turns were dropped).
+  let beat: ReturnType<typeof setTimeout> | null = null, waiting = false, gone = false;
+  let tapL = false, tapR = false; // pressed since the last packet: a click shorter than a wait still fires
+  const rebeat = (ms: number) => { if (beat) clearTimeout(beat); beat = gone ? null : setTimeout(() => send(), ms); };
   const send = (extra?: Record<string, unknown>) => {
-    if (!isPlayer) return;
-    const cmd = input.command(keys, aim.x, aim.y, mouse.down, mouse.right);
+    if (!isPlayer || gone) return;
     const t = performance.now();
+    sendBudget.spend(t);
+    waiting = false;
+    rebeat(50);
+    const shoot = fire.down || tapL, special = fire.right || keys.has(SPECIAL_KEY) || tapR;
+    tapL = tapR = false;
+    const cmd = input.command(keys, aim.x, aim.y, shoot, special);
     pred.input(cmd.seq, cmd.mx, cmd.my, t); // predict with exactly what the server gets
     // V4: your laser leaves the drawn hull rim toward the mouse the moment you fire; the server's bolt (same seq) adopts it
-    if (mouse.down && drawnMe.on && lastMe?.alive && st &&
+    if (shoot && drawnMe.on && lastMe?.alive && st &&
         bolts.ready(t, (st.bolt_cd ?? 0.2) * 1000 + 5, lastMe.mana ?? 0, st.bolt_mana ?? 10)) {
       muzzle(drawnMe.x, drawnMe.y, aim.x, aim.y, mz);
       bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 400, lastMe.tm, t, drawnMe.x, drawnMe.y);
@@ -402,31 +415,38 @@ export default function skimmer(c: GameCtx): GameClient {
     const out = { ...cmd, aspect, ...extra };
     c.send(out as unknown as Record<string, unknown>);
   };
+  /** The held input changed: tell the server now, or the moment the budget allows. */
+  const changed = () => {
+    if (waiting) return;
+    const ms = sendBudget.wait(performance.now());
+    if (ms <= 0) send(); else { waiting = true; rebeat(ms); }
+  };
   const kd = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.toLowerCase();
+    if ((e.target as HTMLElement)?.tagName === "INPUT" || e.metaKey) return;
+    const k = keyName(e);
+    // Ctrl and Alt leave the commands to the browser, but never swallow a turn
+    if ((e.ctrlKey || e.altKey) && !isMove(k)) return;
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
     if (!e.repeat && k === SELECT_KEY) { pick(nextSpecial(st?.special_ids, held())); return; }
     if (k === DROP_KEY) { if (!e.repeat) send({ drop: 1 }); return; } // FB5: never a held key (no fire, no move)
-    const had = keys.has(k);
-    keys.add(k);
-    if (!had && "wasd".includes(k) && k.length === 1) send();
+    if (!heldKeys.press(e)) return;
+    if (k === SPECIAL_KEY) tapR = true;
+    if (isMove(k) || k === SPECIAL_KEY) changed();
   };
-  const ku = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); send(); };
-  const pm = (e: PointerEvent) => {
+  const ku = (e: KeyboardEvent) => { if (heldKeys.release(e)) changed(); };
+  const buttons = (e: PointerEvent, onCanvas: boolean) => {
+    if (!fire.sync(e, onCanvas)) return;
+    if (fire.down) tapL = true;
+    if (fire.right) tapR = true;
+    changed();
+  };
+  const pm = (e: PointerEvent) => { // on the canvas: the aim, then the buttons (a press aims where it lands)
     const r = c.canvas.getBoundingClientRect();
     mouse.x = e.clientX - r.left;
     mouse.y = e.clientY - r.top;
+    buttons(e, true);
   };
-  const pd = (e: PointerEvent) => {
-    pm(e);
-    if (e.button === 0) { mouse.down = true; send(); }
-    if (e.button === 2) { mouse.right = true; send(); }
-  };
-  const pu = (e: PointerEvent) => {
-    if (e.button === 0) { mouse.down = false; send(); }
-    if (e.button === 2) { mouse.right = false; send(); }
-  };
+  const pu = (e: PointerEvent) => buttons(e, false); // anywhere: only ever lets go
   const cm = (e: Event) => e.preventDefault();
   // the mouse wheel cycles the special (down = next, one per notch); never scrolls or zooms the page over the canvas
   const wh = (e: WheelEvent) => {
@@ -434,14 +454,14 @@ export default function skimmer(c: GameCtx): GameClient {
     const n = wheel.feed(e.deltaY, e.deltaMode);
     if (n) pick(nextSpecial(st?.special_ids, held(), n));
   };
-  const blur = () => { keys.clear(); mouse.down = false; mouse.right = false; };
+  const blur = () => { heldKeys.clear(); fire.clear(); tapL = tapR = false; send(); }; // at once: a hidden tab's timers crawl
   if (isPlayer) {
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
     window.addEventListener("blur", blur);
-    window.addEventListener("pointerup", pu);
+    for (const t of LET_GO) window.addEventListener(t, pu as EventListener);
     c.canvas.addEventListener("pointermove", pm);
-    c.canvas.addEventListener("pointerdown", pd);
+    c.canvas.addEventListener("pointerdown", pm);
     c.canvas.addEventListener("wheel", wh as EventListener, { passive: false });
   }
   c.canvas.addEventListener("contextmenu", cm);
@@ -482,7 +502,7 @@ export default function skimmer(c: GameCtx): GameClient {
   c.canvas.addEventListener("pointerdown", wpd);
   c.canvas.addEventListener("wheel", wwh as EventListener, { passive: false });
   mini.addEventListener("pointerdown", wmini);
-  const timer = setInterval(send, 50);
+  if (isPlayer) rebeat(50);
   const heapTimer = setInterval(() => {
     const m = (performance as any).memory;
     if (!m) return;
@@ -1184,14 +1204,15 @@ export default function skimmer(c: GameCtx): GameClient {
     destroy() {
       window.removeEventListener("resize", onResize);
       c.canvas.style.cursor = "";
-      clearInterval(timer);
+      gone = true;
+      if (beat) clearTimeout(beat);
       clearInterval(heapTimer);
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
       window.removeEventListener("blur", blur);
-      window.removeEventListener("pointerup", pu);
+      for (const t of LET_GO) window.removeEventListener(t, pu as EventListener);
       c.canvas.removeEventListener("pointermove", pm);
-      c.canvas.removeEventListener("pointerdown", pd);
+      c.canvas.removeEventListener("pointerdown", pm);
       c.canvas.removeEventListener("contextmenu", cm);
       c.canvas.removeEventListener("wheel", wh as EventListener);
       window.removeEventListener("keydown", wkd);

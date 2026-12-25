@@ -73,7 +73,7 @@ export const GAMES: GameInfo[] = [
   {
     slug: "skimmer-skirmish", name: "Skimmer Skirmish", accent: "#43c85a",
     tagline: "Small round ships fight over platforms floating in space. Steal the enemy flag and fly it home.",
-    controls: ["WASD moves (let go to stop) · the mouse crosshair aims · hold left click: laser (costs energy) · right click: your picked special (when it has a charge)",
+    controls: ["WASD moves (let go to stop) · the mouse crosshair aims · hold left click: laser (costs energy) · right click or E: your picked special (when it has a charge)",
       "Mouse wheel or Q picks the special: bouncing laser, missile or grenade; charges refill while you live",
       "The camera follows your ship; the minimap shows what is around you",
       "You start in your holding pen. Matches last 10 minutes: most captures wins, a tie is a draw",
