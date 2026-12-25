@@ -225,6 +225,26 @@ def test_docks(teams):
     assert rivals == {2: [3000], 3: [2598, 3000], 4: [2121, 2121, 3000]}[teams]
 
 
+def test_a_saver_has_the_dreadnoughts_price_after_seven_to_nine_minutes():
+    """"Done means" 15, as a chain of lives: gold grows by the gross of an even match, every death halves it, one death per
+    129 s. The share of savers at each amount of gold, moved on second by second; no match is played."""
+    gross, dies, price = D.BOT_INCOME, 1 / M.RESPAWN_PLUS_LIFE, D.CLASSES["dreadnought"]["price"]
+    at = {float(D.GOLD_START): 1.0}
+    have, t = 0.0, 0
+    while have < 0.5:
+        t += 1
+        now: dict = {}
+        for gold, share in at.items():
+            up, down = round(gold + gross, 1), round((gold + gross) / 2 / gross) * gross + 0.0
+            if up >= price:
+                have += share
+                continue
+            now[up] = now.get(up, 0.0) + share * (1 - dies)
+            now[round(down, 1)] = now.get(round(down, 1), 0.0) + share * dies
+        at = now
+    assert 7 <= t / 60 <= 9
+
+
 # ------------------------------------------------------------------------------- the browser's copy, and the switches
 def test_the_browser_has_the_same_numbers():
     if not RULES.parent.is_dir():
