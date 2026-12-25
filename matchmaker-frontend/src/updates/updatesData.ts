@@ -75,7 +75,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Nexin Nebula': {
-    next: [],
+    next: ['Bots never fly your ship'],
     new: [{ date: '2026-12-25', items: ['New game! Fight for the space station', 'Matches wait until you are ready', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Of Fire and Fang': {
