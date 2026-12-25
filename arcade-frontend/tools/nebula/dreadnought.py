@@ -27,12 +27,12 @@ def shade(x, y, part):
 
 def scorch(x, y, n, part):
     a = np.abs(y)
-    if part.startswith("ribs"): return 0.42 + 0.5 * smooth(0.45, 0.75, n), 0 * x
+    if part.startswith("ribs"): return 0.05 + 0.5 * smooth(0.5, 0.8, n), 0 * x
     b = 0.9 * smooth(-30.5, -37, x + (n - 0.5) * 7) * (a < 21)                                      # soot of the engines
     b = np.maximum(b, 0.88 * smooth(29, 39, x + (n - 0.5) * 8) * (a < 9)); b = np.maximum(b, 0.45 * smooth(9.5, 5.5, a + (n - 0.5) * 5) * smooth(24, 32, x))  # and of the gun
     if part != "hull": return np.minimum(b, 0.8) * (part in ("siege", "shock")), 0 * x
     o = 0 * x
-    for hx, hy, r in [(hx, hy, r + 1.6) for hx, hy, r in TEARS] + [(16.5, 15.5, 4.6), (-4.6, -15.0, 4.0), (3.6, 7.6, 3.6)]:
+    for hx, hy, r in [(hx, hy, r + 2.6) for hx, hy, r in TEARS] + [(17.5, 14.5, 5.4), (-7.0, -14.0, 5.2), (3.6, 7.6, 3.6)]:
         o = np.maximum(o, smooth(1.35, 0.7, np.hypot(x - hx, y - hy) / r + (n - 0.5) * 1.3))
     crack = np.maximum(smooth(0.8, 0.25, np.abs(x + 3.2 + 0.25 * y + (n - 0.5) * 6)) * (a < 17), smooth(0.7, 0.2, np.abs(y - 13 + 0.5 * (x - 20) + (n - 0.5) * 6)) * (x > 11))
     return np.minimum(b, 0.8), np.clip(np.maximum(o * 0.94, crack), 0, 1)

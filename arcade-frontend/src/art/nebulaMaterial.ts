@@ -99,11 +99,11 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
       .replace("#include <map_fragment>", `
         if (vObj.x < uClip) discard;
         if (uHole.w != 0.0) { float r = distance(vObj.xz, uHole.xy) + 7.0 * (nEmb1(vObj.xz * 0.30) - 0.5); if ((uHole.z - r) * uHole.w > 0.0) discard; }
-        float nRim = 0.0;
+        float nRim = 0.0, rag2 = 0.0;
         if (uTorn > 0.0) { // holes shot into a big hull: ragged, the ribs under the plates showing in them
-          float off = 1e3; vec2 rag = vec2(nEmb1(vObj.xz * 0.42), nEmb1(vObj.xz * 1.1 + 7.0));
+          float off = 1e3; vec2 rag = vec2(nEmb1(vObj.xz * 0.42), nEmb1(vObj.xz * 1.1 + 7.0)); rag2 = rag.y;
           for (int i = 0; i < 3; i++) if (uTear[i].z > 0.0) off = min(off, distance(vObj.xz, uTear[i].xy) - uTear[i].z * uTorn + 5.2 * (rag.x - 0.5) + 2.2 * (rag.y - 0.5));
-          if (vObj.y > uFloor) { if (off < 0.0) discard; nRim = exp(-off * 1.5); nTorn = 0.0; } else nRim = -1.0;
+          if (vObj.y > uFloor) { if (off < 0.0) discard; nRim = exp(-off * 0.55); nTorn = 0.0; } else nRim = -1.0;
         }
         if (uPiece >= 0.0) { // a broken arm or ship: every point belongs to its nearest piece, along a ragged break
           vec2 at = vObj.xz + (vec2(nEmb1(vObj.xz * uRag.y), nEmb1(vObj.xz * uRag.y + 9.0)) - 0.5) * uRag.x; float mine = 1e6, other = 1e6;
@@ -136,8 +136,8 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
           float r = length(vObj.xz), k = nEmber(vObj.xz * 0.34), g2 = nEmber(vObj.xz * 0.034 + 7.0);
           nCoal = nChar * smoothstep(0.55, 1.0, uScar) * smoothstep(0.70, 0.94, k) * smoothstep(0.42, 0.72, g2 + 0.42 * smoothstep(80.0, 20.0, r)) * smoothstep(150.0, 60.0, r) * (0.75 + 0.25 * sin(uTime * 1.7 + g2 * 40.0));
         }
-        diffuseColor.rgb = mix(bare, uTeam * nD.r * 1.12, nPaint) * (1.0 - 0.86 * nChar) * (1.0 - 0.9 * nE.r * uLamp) * (1.0 - 0.88 * nSoot) * (1.0 - 0.6 * nTorn);
-        if (nRim > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.42), vec3(0.03), smoothstep(0.85, 0.45, nRim)), smoothstep(0.12, 0.6, nRim)); // a bright bent lip, soot behind it`)
+        diffuseColor.rgb = mix(bare, uTeam * nD.r * 1.12, nPaint) * (1.0 - (uTear[0].z > 0.0 ? 0.96 : 0.86) * nChar) * (1.0 - 0.9 * nE.r * uLamp) * (1.0 - 0.88 * nSoot) * (1.0 - 0.6 * nTorn);
+        if (nRim > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.24, 0.225, 0.21) * (0.35 + 0.9 * rag2), vec3(0.010), smoothstep(0.80, 0.62, nRim)), smoothstep(0.14, 0.50, nRim)); // a bright bent lip, soot behind it`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(nD.g, max(nD.g, 0.52), nPaint) + 0.3 * max(nChar, nSoot);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = nD.b * (1.0 - nPaint) * (1.0 - nChar) * (1.0 - nSoot);")
       .replace("#include <normal_fragment_begin>", `
@@ -173,7 +173,8 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
           float band = sin(vObj.x * 0.42 + vObj.z * 0.3 + uTime * 5.0) * sin(vObj.x * 0.23 - vObj.z * 0.47 - uTime * 3.4);
           totalEmissiveRadiance += vec3(0.55, 0.80, 1.0) * uShield * (0.16 + 0.95 * slope + 0.30 * smoothstep(0.1, 0.9, band));
         }`)
-      .replace("#include <opaque_fragment>", `if (uBurn > 0.0) { // soot swallows the light: darkest in the hollow, blotched outside it
+      .replace("#include <opaque_fragment>", `if (uTear[0].z > 0.0) outgoingLight *= 1.0 - 0.62 * nChar * (0.6 + 0.8 * nEmb1(vObj.xz * 0.5)); // a big hull's scorched plates are matt black, blotched
+        if (uBurn > 0.0) { // soot swallows the light: darkest in the hollow, blotched outside it
           float hollow = smoothstep(62.0, 44.0, length(vObj.xz));
           outgoingLight = mix(outgoingLight, totalEmissiveRadiance + (outgoingLight - totalEmissiveRadiance) * mix(0.30 + 0.45 * nEmber(vObj.xz * 0.05 + 3.0), 0.22, hollow), nChar);
         }

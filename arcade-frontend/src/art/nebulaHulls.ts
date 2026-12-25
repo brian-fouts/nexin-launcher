@@ -148,7 +148,7 @@ export class HullModel {
     const q = this.on(-58, 0, Math.PI, this.tmp); fx.backwash(q.x, q.y, q.a, 170, k);
   }
   /** Fire and smoke out of the holes of a badly hurt hull. */
-  smoulder(fx: NebulaFx, t: number, seed: number) { for (let i = 0; i < 2; i++) { const p = this.m.hulls[this.id].mounts[`tear_${i}`], q = this.on(p.x, p.y, 0, this.tmp); fx.burn(q.x, q.y, i ? 11 : 15, t, seed + i * 5); } }
+  smoulder(fx: NebulaFx, t: number, seed: number) { for (let i = 0; i < 2; i++) { const p = this.m.hulls[this.id].mounts[`tear_${i}`], q = this.on(p.x - p.z * 0.35, p.y + p.z * (i ? -0.3 : 0.35), 0, this.tmp); fx.burn(q.x, q.y, i ? 8.5 : 11, t, seed + i * 5); } }
 }
 
 export const HULL_WRECK_S = 1.7;
