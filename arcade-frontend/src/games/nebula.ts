@@ -93,6 +93,7 @@ export default function nebula(c: GameCtx): GameClient {
   const aimNow = () => {
     const [w, h] = canvasSize(c.canvas), x = (mouse.x - w / 2) / box.k, y = (mouse.y - h / 2) / box.k;
     if (mouse.in) { aim = Math.atan2(y, x); reach = Math.min(1000, Math.hypot(x, y)); }
+    else if (me) aim = me.aim ?? aim; // the mouse hasn't said anything yet: the heading the ship has
   };
   const send = (now: number, hard: boolean) => {
     if (!player || !me || !scene) return; // a bot flies your ship until you can see it
@@ -102,7 +103,7 @@ export default function nebula(c: GameCtx): GameClient {
     sender.sent(now, aim);
     if (thrust.x || thrust.y) { if (!going) { going = true; pushed = seq + 1; } } else going = false;
     time.input(++seq, thrust.x, thrust.y, aim, now);
-    c.send({ seq, mx: thrust.x, my: thrust.y, aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach), fire: mouse.down ? 1 : 0, press, aspect, life: me.life });
+    c.send({ seq, mx: thrust.x, my: thrust.y, ...(mouse.in ? { aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach) } : {}), fire: mouse.down ? 1 : 0, press, aspect, life: me.life });
   };
   const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey;
   /** The keys down now count as let go until they are pressed again: a new ship waits in its dock, whatever you still hold. */

@@ -65,7 +65,7 @@ CLASSES = {
                 "guns": ("plasma", "charged")},
     "frigate": {"name": "Missile frigate", "hull": 385, "armor": 0.15, "thrust": 190, "top": 235, "r": 26, "price": 1500,
                 "guns": ("missile", "remote")},
-    "dreadnought": {"name": "Dreadnought", "hull": 616, "armor": 0.25, "thrust": 140, "top": 205, "r": 32, "price": 2600,
+    "dreadnought": {"name": "Dreadnought", "hull": 616, "armor": 0.25, "thrust": 140, "top": 205, "r": 32, "price": 2200,
                     "guns": ("siege", "shock")},
 }
 CLASS_IDS = tuple(CLASSES)
@@ -156,6 +156,18 @@ BOT_SKILL = {"easy": {"err": 7.0, "lead": 0.7, "react": 0.6}, "normal": {"err": 
              "hard": {"err": 2.0, "lead": 1.0, "react": 0.2}}  # Skimmer's skills
 BOT_SHOPS_EVERY = 1.0  # s between two looks into the shop (T5)
 BOT_SPENDS_AFTER = 180.0  # s after a person left before a bot spends the gold on their ship
+# bots with the other hulls on (Balance v1, section 4, "Bots and hulls")
+BOT_MOST = {"scout": 3, "dreadnought": 1}  # of a hull in a team, flown or saved for; two of any other
+BOT_LIGHT = ("scout", "interceptor")  # one of these always stays
+BOT_GIVES_UP, BOT_GIVES_UP_BIG = 2, 4  # deaths while saving for a hull or gun; for the Dreadnought
+BOT_INCOME, BOT_FLIES = 7.7, 300.0  # gold a second it reckons with; s it wants to fly a hull it saved for
+BOT_SETTLES = ("gunship", "fighter", "interceptor")  # the next goal when it can pay nothing
+BOT_LATE = 180.0  # s before the end: no more saving
+BOT_NEXT_GOAL = 300.0  # s after buying a hull before it thinks of another
+# what its team needs, on the scale of the duel model's logarithms, 0.7 = twice as good (build):
+BOT_NEEDS = 0.5  # how much the station counts against fighting ships
+BOT_SAME_HULL = 0.5  # less for each teammate in the same hull
+BOT_SWAPS = 0.15  # so much better another hull must be before it changes
 BOT_WAITS = 10.0  # s a bot leaves the ship in its dock when the person left it there (a reload), so they can still shop
 BOT_THINK = 6  # ticks between two decisions (T5)
 BOT_ASPECT = 2.4  # the canvas a bot "sees": Balance v1, section 6

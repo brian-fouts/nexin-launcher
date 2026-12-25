@@ -638,6 +638,28 @@ def test_swapping_hulls_keeps_health_share_reload_and_timers():
     assert g.swap(s, "scout") and s.gun == "light" and s.hull == D.CLASSES["scout"]["hull"] / 2
 
 
+@pytest.mark.parametrize("cls", list(D.CLASSES))
+def test_dying_takes_nothing_you_bought(cls):
+    """You are back whole in the hull you died in, with every hull, gun and part, and may swap before launch."""
+    g = game()
+    s = g.ships[0]
+    s.gold = 1e5
+    for item in ("engine1", "shield1", "shield2", "repair1", "fighter", "rail"):
+        assert g.buy(s, item)
+    if cls not in s.owned:
+        assert g.buy(s, cls)
+    fit_parts, owned, up = dict(s.parts), set(s.owned), set(s.upgraded)
+    if s.cls != cls:
+        assert g.swap(s, cls)
+    put(g, s, 3000, 1000)
+    g._hurt(s, 1e6, "light", 1, team(g, 1)[0])
+    assert s.state == DEAD and not g.can_shop(s)
+    run(g, D.RESPAWN + 0.1)
+    assert (s.state, s.cls, s.parts, s.owned, s.upgraded) == (DOCKED, cls, fit_parts, owned, up)
+    assert s.hull == s.hull_max == D.CLASSES[cls]["hull"] and s.shield == s.shield_max > 0
+    assert g.swap(s, "scout" if cls != "scout" else "fighter") and s.state == DOCKED
+
+
 def test_holding_a_beam_hull_does_not_reload_the_siege_gun():
     g = game()
     own_station(g, 0)

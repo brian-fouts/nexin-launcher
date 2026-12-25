@@ -113,7 +113,21 @@ describe("Nexin Nebula client", () => {
     for (const code of ["KeyQ", "KeyE", "KeyB", "Space", "Digit1", "ArrowUp"]) { dom.dispatch(dom.canvas, "keydown", { code, key: code }); now += 60; }
     expect(sent.filter((m) => m.mx || m.my || m.fire)).toHaveLength(0);
     dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); expect(sent[sent.length - 1]).toMatchObject({ mx: 1, my: 0, fire: 0 });
-    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aim", "aspect", "dist", "fire", "life", "mx", "my", "press", "seq"]);
+    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aspect", "fire", "life", "mx", "my", "press", "seq"]);
+    dom.dispatch(dom.window as any, "pointermove", { clientX: 640, clientY: 600 }); now += 60; client.frame(now); expect(Object.keys(sent[sent.length - 1]).sort()).toEqual(["aim", "aspect", "dist", "fire", "life", "mx", "my", "press", "seq"]);
+  });
+  it("until the mouse first moves the ship keeps the server's heading: docked, launched, after a respawn and on a page that came back", async () => {
+    const last = () => sent[sent.length - 1], mine = () => { const f = S.drawn[S.drawn.length - 1]; return { a: f.ships[0].a, x: f.cx, y: f.cy }; }, key = (type: string) => dom.dispatch(dom.canvas, type, { code: "KeyW", key: "w" });
+    await begin(); let life = 1;
+    for (const aim of [Math.PI, -2.4, 1.2]) { // a dock on the right, one below, one above
+      life++; const dock = { st: "docked", life, aim }; step(view({}, dock)); now += 500; step(view({}, dock)); expect(mine().a).toBe(aim); expect(last()).not.toHaveProperty("aim"); expect(last()).not.toHaveProperty("dist");
+      key("keydown"); const n = last().seq, from = now; expect(last()).toMatchObject({ my: -1 }); expect(last()).not.toHaveProperty("aim");
+      const at = mine(); for (let i = 0; i < 3; i++) step(view({}, { ...dock, seq: n - 1, at: Math.round(((now - from) / 1000) * 30) + 1 }));
+      const to = Math.atan2(diff(at.y, mine().y), diff(at.x, mine().x)); expect(Math.abs(Math.atan2(Math.sin(to - aim), Math.cos(to - aim)))).toBeLessThan(0.15); // off the way it points
+      key("keyup"); step(view({ ships: [] }, { st: "dead", back: 5, life, aim })); now += 60;
+    }
+    step(view({}, { life: 9, aim: 0.7 })); expect(mine().a).toBe(0.7); // in flight, on a page that came back
+    dom.dispatch(dom.window as any, "pointermove", { clientX: 640, clientY: 600 }); now += 60; step(view({}, { life: 9, aim: 0.7 })); expect(last()).toMatchObject({ aim: 1.5708 }); expect(mine().a).toBeCloseTo(1.5708, 4);
   });
   it("a key you still hold when your new ship docks doesn't launch it: let go and press again", async () => {
     await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string) => dom.dispatch(dom.canvas, type, { code, key: code }), dock = { st: "docked", life: 2 }; let from = 0; const at = () => Math.round(((now - from) / 1000) * 30) + 1;

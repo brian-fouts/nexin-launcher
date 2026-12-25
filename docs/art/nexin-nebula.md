@@ -71,11 +71,11 @@ nozzles on the side opposite the push, so aim, thrust and drift read as three se
 | Class | Outline from above | Length x width | Engines at the back | Its weapon, visible on the hull |
 |---|---|---|---|---|
 | Scout | **dart**: slim, pointed, two small swept tail fins | 40 x 25 | 1 | two thin barrels beside the nose |
-| Interceptor | **fork**: two forward prongs with a deep gap between | 45 x 33 | 2, close together | glass emitter at the root of the gap |
-| Fighter | **cross**: narrow body, straight wings at mid-length | 50 x 40 | 2, at the wing roots | one long barrel along the spine |
-| Gunship | **beetle**: round and wide, two big shoulders | 51 x 48 | 3 in a row | a glowing plasma chamber in each shoulder |
-| Missile frigate | **ladder**: long, square-ended, open slots down the middle | 70 x 43 | 2, wide apart | two rows of three open tubes with real missiles in them |
-| Dreadnought | **hammer**: broad armored head, thick neck, stepped shoulders | 86 x 60 | 4 in a block | one huge gun bore through the middle of the head |
+| Interceptor | **fork**: two forward prongs with a deep gap between | 40 x 32 | 2, close together | glass emitter at the root of the gap |
+| Fighter | **cross**: narrow body, straight wings at mid-length | 45 x 41 | 2, at the wing roots | one long barrel along the spine |
+| Gunship | **beetle**: round and wide, two big shoulders | 49 x 48 | 3 in a row | a glowing plasma chamber in each shoulder |
+| Missile frigate | **ladder**: long, square-ended, open slots down the middle | 62 x 38 | 2, wide apart | two rows of three open tubes with real missiles in them |
+| Dreadnought | **hammer**: broad armored head, thick neck, stepped shoulders | 77 x 58 | 4 in a block | one huge gun bore through the middle of the head |
 
 **Telling them apart at any heading:**
 - Each outline differs in two ways that survive rotation: its length-to-width ratio and where its gaps are (none, front gap, four
@@ -423,6 +423,8 @@ engine, repair and low-hull sounds.
 
 ### Release 3: the other five hulls (the full game)
 
+How, in what order and what counts as done: "Release 3 brief" below.
+
 1. Interceptor, Fighter, Gunship, Missile frigate and Dreadnought in 4 team paints, with exhaust, both damage steps, hit, launch
    shimmer and break-up. Engine, shield and repair bot at all 3 steps on each.
 2. Their 10 guns, base and upgraded, on the hulls: muzzle flash, shot or beam, charge, hit. All 6 blasts at their true radius.
@@ -440,22 +442,228 @@ paint choices, art for new objectives.
 2. The station is built with its sizes as parameters. Final sizes from the balance data go in before it is reviewed as finished.
 3. The checklist below applies to each release for what that release contains.
 
+## Release 3 brief: five hulls and ten guns
+
+> Written 2026-12-25 (art-director), after Releases 1 and 2 went live. This is what the artist works from. Where it differs from an earlier
+> section, this one counts. Limits come from the cto ([F1 to F8](../tech/nexin-nebula.md)); estimates of ours are marked *(est.)*.
+
+**The goal:** a player names any ship by its outline, its team by its paint and its gun by its shot, at 1280 x 720, in a 12-ship fight.
+Look, light, materials and sources stay as in Releases 1 and 2: our own Blender meshes, ambientCG CC0 grain, no downloaded models.
+
+### A. Room
+
+| Limit (cto) | |
+|---|---|
+| One ship, everything on and damaged | 6,300 triangles, 4 draw calls |
+| of that: engine, shield and bot parts, reused | 3,400 |
+| of that: hull with damage and guns | 2,500 for Interceptor and Fighter; 2,900 for Gunship, Missile frigate and Dreadnought |
+| Break-up pieces | 4,000 per ship |
+| Textures | one shared 1024² set of 5 maps for all five hulls and their guns, at most 460 KB |
+| Files, new in this release | model 100 KB per hull; effects 150 KB, pictures 150 KB, sounds 300 KB in all. Models and textures together 4.4 MB |
+| All new shots, beams and blasts | 4 more draw calls |
+
+**This is enough detail.** The camera looks straight down, and `unpack()` keeps only positions: every bump, seam and rivet comes from the baked
+normal sheet. A triangle shows only where it makes an **edge**, a **hole**, or a part that **moves or covers** something. Bake the high
+model as now, then ship a flat, stepped mesh with a clean outline.
+
+**Slim these, in this order.** Item 1 is needed; the rest is a reserve to use when a limit gets tight:
+
+| # | What | Now | To *(est.)* | What must not change |
+|---|---|---|---|---|
+| 1 | Engine step 3, shield step 3 | 1,973 and 774 triangles | 450 a nozzle, 40 a stud | outline and fins. **Four engines and twelve studs don't fit in 3,400 as they are; slimmed they take about 3,100 with the bot** |
+| 2 | Station deck textures | 1280², 974 KB | 1024², about 620 KB | lamp dashes and windows crisp at 1920 x 1080 with pixel density 2 |
+| 3 | Station deck mesh | 20,814 | 5,000 to 14,000 | round rim (96 sides or more), orb well, arm sockets, edges under the petals |
+| 4 | Dock mesh | 10,288 | 4,000 | open trusses and gaps, pylons, the C outline |
+| 5 | Needle gun | 904 | 450 | four separate barrels |
+| 6 | Scout break-up pieces | 3,513, more than twice the hull | 0 | cut them from the hull in the shader, as the station's arm does (`uPiece`). Do the same for the new hulls |
+| 7 | Station arms, whole, hurt and loose | about 2,000 each | 900 | torn edge, bent gun, hit shape |
+
+- **Never cut for room:** outlines, team paint, the second damage step, the blast's true edge.
+- **Proof for each cut:** before and after stills at 1920 x 1080, pixel density 2, plus their difference. Allowed: edges moving by less than 1 px on
+  screen. Anything else is a visible loss.
+- "Torn open" is a hole cut in the shader plus a small rib mesh, not a second hull.
+
+**Two questions for the cto before gate 1:**
+1. The effects sheet (1024²) is nearly full: smoke, blast and flame use 48 of its 64 cells. Splashes, arcs and gas fronts need a second sheet, at most
+   1024 x 512. F3 names only one.
+2. 150 KB of pictures holds one team's set (about 22 new ones, 130 KB *(est.)*), not four. A player loads only their own team's. Does the limit count
+   what one player loads?
+
+### B. Outlines
+
+The first drawings don't work for this release. They already use the whole 35% on the bare hull, so a longer nozzle or barrel would break the
+limit, and the front corners of the frigate and the Dreadnought reach a third past the circle. These replace them in
+`tools/nebula/outlines.py` (left half, nose to tail, world px, mirrored). I measured them and drew them at game size and at one equal size.
+
+```
+interceptor r17  (-1,0) (-1,3.6) (4,4.8) (20.2,4.6) (21,5.8) (19.5,8.4) (10,12.4) (2,16.2) (-6,16.2) (-11,12) (-15,10.6) (-16.5,6.2)
+                 (-19.2,4.8) (-19.2,1.2) (-17,0.9) (-17,0)
+fighter     r19  (23.5,0) (23.5,1.8) (15,2.6) (10,5.4) (4.5,6.2) (3.5,20.5) (-6,20.5) (-7.5,8) (-14,7.6) (-18,6.6) (-21.4,4.6) (-21.4,0)
+gunship     r23  (25,0) (25,4.4) (21,6.4) (20.5,14.5) (15,21.5) (6,24) (-4.5,23) (-13,19.6) (-19,14.6) (-21,12.6) (-24,11.4) (-24,0)
+frigate     r26  (32,0) (32,4.2) (27,5.4) (27,14) (24,19) (-15,19) (-20,17.5) (-25,16.5) (-28,12) (-30,8) (-30,3) (-27,3) (-27,0)
+                 open slots, 10.4 wide: x 21 to 6, and x 1 to -15
+dreadnought r32  (39.5,0) (39.5,5) (35,5) (34,15) (30,23) (17,25) (12,13) (0,12) (-4,18) (-8,29) (-22,29) (-26,23) (-33,20) (-35,12)
+                 (-37,9) (-37,0)
+```
+
+| Hull | On screen at 1280 x 720, bare | Read it by | Protect this | Farthest any part may reach (1.35 r) |
+|---|---|---|---|---|
+| Scout | 33 x 21 px | thin dart | built | 20.2 |
+| Interceptor | 33 x 27 | **the deep gap**: half its length, 6 to 8 px wide | nothing may fill the gap; a beam's glow stays at its root | 22.9 |
+| Fighter | 37 x 34 | **thin straight wings**, a cross | wings no deeper than 10 px, no pods at their tips | 25.6 |
+| Gunship | 41 x 40 | **round and solid** | no gap, no waist; bumps under 2 px | 31.0 |
+| Missile frigate | 51 x 32 | **two holes** you see space or deck through | the slots stay open with every part on | 35.1 |
+| Dreadnought | 63 x 48 | **the waist** between head and shoulders | waist about half the head's width; no parts on it | 43.2 |
+
+- Bare hulls reach at most 1.25 r at the nose and 1.16 r at the tail. The rest is kept for the engine and the upgraded gun. Broad corners stay
+  within 1.2 r, with every part on.
+- Points may move by 1 px to fit plates. More than that goes back to the art-director with the black sheet.
+- Clamps open to each hull's width, not the Scout's. The big hulls' tails stand over the dock's rim: draw them above it with a shadow.
+
+### C. Team paint on every hull
+
+One solid patch in the team's own place, 35 to 45% of the hull. For red-blind and green-blind players Orange and Green both turn tan, and in gray
+Blue is as light as steel, so **the place must tell the team by itself**. A dark seam 1.5 px wide parts paint from steel all round.
+
+| Hull | Blue: front | Orange: sides | Yellow: center | Green: rear |
+|---|---|---|---|---|
+| Interceptor | both prongs, whole | outer flanks behind the prongs | the round body between the flanks, up to the gap's root | everything behind the widest point |
+| Fighter | nose and cockpit up to the wings, **wings bare** | both whole wings, body bare | the whole body, nose to tail, wings bare | tail and the wings' rear third |
+| Gunship | front 40%, across both shoulders | both shoulders as two half-moons | a broad band, nose to tail | rear 40%, round the engines |
+| Missile frigate | everything ahead of the first slot's middle | the two long side beams | the frame round both slots and the bridge between them | everything behind the second slot's middle |
+| Dreadnought | the whole head | head tips and shoulder tips: four blocks | a broad band from bore to engines, waist included | the whole shoulder block |
+
+- The Fighter's nose alone is under 35%: its Blue may go down to 25%, but must run unbroken to the wings.
+- **A reused part is painted by where it sits on this hull.** Its own sheet holds the Scout's layout, which is wrong elsewhere: an engine on an
+  Orange ship is steel, on a Green ship green.
+- Damage never hides more than a third of the paint.
+
+### D. Reused parts, and what makes each hull its own
+
+**Does reusing the Scout's engine, shield and bot parts still give the big hulls a character of their own? Yes, on two conditions:** a bigger ship carries
+**more** of them, not enlarged ones (at most 1.5x), and each hull has its own housing for them. The same nozzle on six ships reads as one fleet's
+workshop. One big Scout nozzle on a Dreadnought's tail would read as a toy.
+
+| Reused | Must be unique to each hull |
+|---|---|
+| nozzle, stud and bot models at steps 1 to 3, with their texture | outline, plates, cockpit or bridge glass |
+| the 9 part pictures in the shop | the engine bay built into the tail, and where the plumes come out |
+| the shield shimmer, the welding, hit sparks | the places for studs, bot and weld spots |
+| fire, soot and smoke | both guns: model, muzzle, how they move when fired |
+| | paint layout, where the hull is hit and torn, how it breaks up |
+
+| Hull | Engines | Shield studs at step 1 / 2 / 3 | Repair bot's home | Upgraded gun: what grows |
+|---|---|---|---|---|
+| Interceptor | 2, close | 2 / 4 / 6 round the body | behind the cockpit | big faceted lens at the gap's root, one cooling fin outside each prong |
+| Fighter | 2 at the wing roots | 2 / 4 / 6 along the body, none on the wings | on the tail | one barrel becomes two square rails with an open slot |
+| Gunship | 3 in a row | 4 / 6 / 8 on the shoulders | center of the back | two chambers join into one wide nozzle at the nose |
+| Missile frigate | 2, wide apart | 4 / 6 / 8 on the side beams | on the bridge between the slots | six fat banded warheads in the tubes, an antenna mast lying flat |
+| Dreadnought | 4 in a block | 4 / 8 / 12 on head and shoulders, none on the waist | between the shoulders | wider bore with a heavy ring, three recoil braces |
+
+- Bare and full must differ **with the engine off**, in the outline: wider stern, fuller shoulders, another gun.
+- **Life:** the Siege gun's barrel slides back and returns; an empty missile tube stays empty until reloaded; the light in the chambers churns; plumes
+  flicker. No ship is rigid while it fires.
+- Break-up: 5 pieces for the Interceptor up to 9 for the Dreadnought, the heavy ones tumbling more slowly. A ship's own explosion hurts nobody, so
+  it never looks like a weapon's blast: ragged, no front, inside 1.3 r.
+
+### E. Shots
+
+- **Bright enough to dodge.** Release 2's needles first failed at 1280 x 720 with about a tenth of the base shot's lit pixels. Every shot must be at
+  least as easy to spot as the Scout's base shot, over space, bright nebula and the deck, in all four colors. **Dark shells** (cannon, siege,
+  shockwave) need a glowing base and a hot tail, because a dark body disappears against space.
+- The table under "Weapons" stands. Each shot has its own shape: slug, dart, steady beam, twisted beam, short shell, long straight streak, small blob, big
+  blob, thin missile, fat banded missile, rolling shell, shell with a bright waist.
+- An upgraded shot never looks weaker than the one it replaces.
+
+### F. Blasts at their true size
+
+Players aim with these, so **the bright front is the rule made visible**.
+
+| Blast | Radius | Across at 1280 x 720 | What it is |
+|---|---|---|---|
+| Plasma cannon | 50 | 83 px | hot splash in the team's color, torn into drops |
+| Ballistic missile | 75 | 125 px | quick orange fireball, thrown splinters |
+| Charged plasma | 95 | 158 px | slower, thicker splash, arcs crawling inward from its edge |
+| Siege gun | 110 | 183 px | heavy fireball, dark in the middle, chunks of plate |
+| Remote warhead | 115 | 191 px | the most even one: a clean round burst of white fire |
+| Shockwave shell | 125 | 208 px | fireball, then a wall of glowing gas; loose debris and exhaust are pushed outward |
+
+- The front reaches the true radius in 0.12 s and stops. **Measured in 36 directions:** the outermost bright pixel lies on average within 3% of the
+  radius, nowhere more than 1 px outside it, nowhere more than 8% inside it.
+- **Real size without a marker:** the edge is a torn, uneven wall of fire or gas, 5 to 9 px thick, brightest on the outside, with flecks and thin
+  spots. Never an even line, a dashed line, a flat filled disc or a circle that waits. The Shockwave's second push follows the first; it is not a
+  second ring drawn beside it.
+- After 0.1 s the fill is at most 35% opaque, and everything bright is gone at 0.45 s. Ships are drawn above it. Smoke stays inside 60%.
+
+### G. Nothing may look like a marker
+
+Every light sits on the thing that makes it. FAIL on sight: a ring round a ship or cursor, a line showing where a shot will go, a glow in empty
+space.
+
+| Risk | Do |
+|---|---|
+| Railgun charging | the slot between the rails heats from rear to front. No line ahead of the ship until it fires; the streak is gone in 0.25 s |
+| Charged plasma growing | the blob fills the nozzle and strains against its lip. No ring round it, no fill bar |
+| Focusing beam heating | the beam's own core thickens and whitens; the hit plate glows and drips |
+| Remote warhead | a steady lamp on the nose. No blinking, no circle showing its reach |
+| Beam at the end of its range | it thins out over the last 12 px. No dot where it ends in space |
+
+### H. Pictures
+
+- **Shop, 21 a team:** 6 hulls, 6 upgraded guns, and the 9 part steps as they are, for every hull. Hulls share one scale. All are rendered from
+  the game's models.
+- **Gray test:** all 21 in gray at the tile's real size, 76 px. No two may be mixed up. Guns differ in kind (barrels, lens, rails, nozzle, tubes, bore),
+  not only in size.
+- HUD: a base and an upgraded gun picture for each class, plus the warhead's burst picture, in the team's own sheet.
+
+### I. Gates
+
+No hull from a later gate starts before the earlier gate has passed. Each is reviewed from real game views and film, never from the model tool.
+
+0. **Room and outlines.** The slimmed parts and any other cut from section A, with proof. The black sheet from the new outlines: six hulls at 8 headings, at
+   game size and all at 32 px, all named correctly.
+1. **The Dreadnought, finished:** 4 paints, all parts, both guns, shots, both blasts, damage, launch, clamps, break-up, its pictures and sounds.
+   **It goes first because it is the hardest on everything:** four engines and twelve studs in the same 6,300 triangles, the worst scene (12 of them over
+   the station), two of the three largest blasts, the only pushing one, and the broadest corners. If it fits, the others fit.
+2. **Interceptor and Gunship:** the smallest new hull and the roundest. They bring the beams, the splashes and the charge.
+3. **Fighter and Missile frigate:** the railgun and the missiles, on what gates 1 and 2 settled.
+4. **All six together:** the 12-ship fight, all pictures, HUD, sounds, credits and Menagerie entries.
+
+### J. Done means
+
+1. Cuts show no difference beyond 1 px at edges, and the cto's limits hold with 12 full Dreadnoughts over the station.
+2. All six hulls named by black outline alone at 8 headings, at 1280 x 720 and at one equal size, bare and full.
+3. Each hull in 4 paints, bare and full, over space, over the deck and inside a blast: team named at a glance, also in gray, protan, deutan and tritan.
+4. No part reaches past 1.35 r and no broad corner past 1.2 r. A test checks every hull with every part.
+5. The frigate's slots, the Interceptor's gap and the Dreadnought's waist are open with everything bolted on.
+6. A full ship looks plainly stronger than a bare one of its class with the engine off, and no hull looks like an enlarged Scout.
+7. Every shot next to the Scout's base shot at 1280 x 720: as easy to spot, and named from one still.
+8. Every blast passes the 36-direction measure at both screen sizes, on film, without looking like a drawn circle.
+9. Film of charge, beam, missile, recoil, repair, damage and break-up: nothing from section G, nothing rigid, no pops.
+10. 21 shop pictures told apart in gray at 76 px.
+11. Every file has a credit; every new sound is a real recording, flagged for review on /sounds.
+12. Each hull is in the Menagerie with a button per state, in the Nexin Nebula group, flagged with short plain notes.
+
+**Stays out:** everything under "Can follow later". The owner's motion check happens on the live site and holds nothing up.
+
 ## Performance limits
 
-*Default* targets for the worst scene: 12 fully upgraded Dreadnoughts over the station, all firing. The CTO sets the final numbers.
+Set by the cto in [docs/tech/nexin-nebula.md](../tech/nexin-nebula.md), F1 to F8; that file counts if the two differ. Worst scene: 12 fully
+upgraded Dreadnoughts over the station, all firing.
 
 | | Limit |
 |---|---|
-| Frame rate | 60 fps on a normal laptop; at 4x CPU slowdown at least 30 fps median |
-| Draw calls / triangles in view | 150 / 250,000 |
-| One ship with all parts | Scout 4,000 triangles to Dreadnought 10,000; at most 3 draw calls |
-| Station / dock | 30,000 / 10,000 triangles |
-| Textures | ships share one 2048² set; station and docks share one 2048² set; compressed, 96 MB of GPU memory in all |
-| Shots / particles alive | 80 / 600, in instanced batches; no memory allocated per frame |
-| Lights | one directional light and one small environment map. No light per shot, no live shadow maps: shadows are soft sprites |
+| Frame rate | 60 fps on a normal laptop; at 4x CPU slowdown at least 30 fps median, 95% of frames within 33 ms |
+| Draw calls (F1) | 120: ship 4, station 16, dock 4, background 4, all shots and particles 12. New in Release 3: at most 4 |
+| Triangles on screen (F2) | 150,000 |
+| One ship, everything on and damaged (F2) | 6,300 for every hull; break-up pieces 4,000 |
+| Station / dock (F2) | 40,000 in any state / 12,000 |
+| Textures (F3) | Scout and its parts 512² each; the five other hulls share one 1024² set of 5 maps (460 KB); station 2048², dock 1024², effects 1024², background 3 layers of 2048². 128 MiB of GPU memory with mipmaps |
+| Particles (F5) | 600 quads in play, in instanced batches; no memory allocated per frame |
+| Lights (F4) | one directional and one ambient, plus the small baked surroundings steel reflects. No light per shot, no shadow maps: shadows are soft sprites |
 | Glow | in the textures. No full-screen bloom |
-| Pixel density | capped at 2 |
-| First download | 8 MB of art, 1.5 MB of sound |
+| Pixel density (F6) | capped at 2 |
+| First visit (F7) | 6 MB, sounds included; models and textures 4.4 MB of that (3 MB before Release 3) |
 
 If it's too slow, cut particles, then smoke, then distant part detail. Never outlines, team paint, true blast size or station states.
 
