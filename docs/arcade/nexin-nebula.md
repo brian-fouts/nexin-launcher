@@ -205,6 +205,9 @@ From the owner's Q5 answer:
   reward and never lowers it.
 
 Filled in by us, until the owner says otherwise:
+- *default* **Dying never takes anything you bought.** Every hull you own, its upgraded gun and your engine, shield and repair bot steps stay
+  yours. You are back in your home dock in the hull you died in, whole again, and may swap to another one you own before launching. Leaving
+  and coming back keeps them too, as in Rules: joining.
 - *default* You keep your ship's parts when you die. Only unspent gold is at risk, so flying home to spend it is a real
   choice.
 - *default* The lost gold disappears; the killer is paid the kill reward only.
@@ -219,7 +222,8 @@ Filled in by us, until the owner says otherwise:
   Streak and survival parts are always paid in full.
 - *default* No key or mouse input for 60 s: a bot flies your ship until you touch a control. Its bounty goes on.
 - *default* A docked bot buys the first thing on its list that it can pay, all it can pay at once; three lists, so a team isn't all the
-  same. It doesn't save up, because dying takes half. It leaves a person's gold alone while they are here (idle or loading) and for
+  same. With only the Scout on (release 2) it doesn't save up, because dying takes half; with the other hulls on it saves for one
+  hull (Balance v1, section 4, "Bots and hulls"). It leaves a person's gold alone while they are here (idle or loading) and for
   3 minutes after they left.
 - *default* Bots carry and earn bounties exactly like people. No bounty markers over the play view.
 - *default* Assists pay a share, and capturing the station pays everyone who sat on it.
@@ -359,7 +363,7 @@ Filled in by us, until the owner says otherwise:
   but the full Scout beats it, and it is the slowest.
 - A lone attacker needs about 60 s to break an empty station, a full team 10 s. A full light team needs about two assaults
   to break one with as many defenders sheltering on it.
-- First purchase within a minute, first new hull at about 1 minute, a full build at about 17 (Scout) to 28 minutes
+- First purchase within a minute, first new hull at about 1 minute, a full build at about 17 (Scout) to 26 minutes
   (Dreadnought) in an even match.
 - Holding the station the whole match is worth about 1.4 times the power of the other team at worst, not a runaway.
 - A kill pays 100, more for the victim's streak and more for how long they survived: 200 on average, 700 at most.
@@ -374,7 +378,7 @@ Filled in by us, until the owner says otherwise:
 | Fighter | 264 | 10% | 293 | 310 | 295 | 1.9 s | 19 | 800 |
 | Gunship | 341 | 15% | 401 | 240 | 260 | 2.2 s | 23 | 1,200 |
 | Missile frigate | 385 | 15% | 453 | 190 | 235 | 2.5 s | 26 | 1,500 |
-| Dreadnought | 616 | 25% | 821 | 140 | 205 | 2.9 s | 32 | 2,600 |
+| Dreadnought | 616 | 25% | 821 | 140 | 205 | 2.9 s | 32 | 2,200 |
 
 - **Changed 2026-12-25 (after release 2): every hull +10%** (from 150, 180, 240, 310, 350, 560), for the 90 s median life; see section 5. All
   hulls together, so who beats whom stays the same.
@@ -395,7 +399,7 @@ Parts, one slot each, same price on every hull:
 - The shield refills over 6 s once you haven't been hit for 6 s; the repair bot starts after 5 s without a hit.
 - Docked repair: 10% of hull per second.
 - Full build (hull, upgraded weapon, all parts): Scout 5,600, Interceptor 6,100, Fighter 6,700, Gunship 7,300, Frigate
-  7,800, Dreadnought 9,200.
+  7,800, Dreadnought 8,800.
 
 ### 2. Weapons
 
@@ -492,7 +496,7 @@ Upgraded weapons, full engine and shield on both sides:
 | 1,000 | 1.04 | 1.14 | 0.85 | - | - | - |
 | 2,000 | 1.11 | 1.23 | 1.05 | 0.93 | 0.75 | - |
 | 3,500 | 1.00 | 1.11 | 1.06 | 1.02 | 0.98 | 0.85 |
-| 5,500 | 0.89 | 1.06 | 1.06 | 1.00 | 0.99 | 1.00 |
+| 5,500 | 0.87 | 1.04 | 1.04 | 0.98 | 0.98 | 1.10 |
 | 9,400 | 0.85 | 1.04 | 1.04 | 1.00 | 0.98 | 1.10 |
 
 **Changed at plan review** (duel ratios before -> after, from all changes together):
@@ -506,9 +510,10 @@ Upgraded weapons, full engine and shield on both sides:
 | Dreadnought strongest at full build | Shockwave blast 150 -> 125 | 1.20 -> 1.11 |
 | Ships die a little fast with the garage on (section 5) | every hull +10% | duel table above moves by at most 0.02 |
 | Needle gun too deadly in the garage check (section 5) | 7 damage, up to 2.6x -> 6 damage, up to 3.4x | Scout 1.21 -> 1.12 at 2,000; full build 0.92 -> 0.86 |
+| Dreadnought out of reach: saved gold is halved at each death (section 4) | Dreadnought 2,600 -> 2,200 | about 8 minutes of saving instead of 11; full build unchanged at 1.10 |
 | Heavy hulls came late | Gunship 1,400 -> 1,200, Dreadnought 2,800 -> 2,600 | each is reached sooner |
 
-- **Light ships last:** a full Scout beats the Dreadnought and matches the Gunship and Frigate, for 61% of the Dreadnought's
+- **Light ships last:** a full Scout beats the Dreadnought and matches the Gunship and Frigate, for 64% of the Dreadnought's
   gold, and it can leave a fight it is losing.
 - **Still noted:** a Frigate right at 2,000 gold loses to kitted light ships (0.74); it pays off from about 3,000. The shop's
   comparison of totals should make that plain.
@@ -609,7 +614,7 @@ Smaller teams, one team attacking alone:
   team, bots too, whoever holds the station. It stops as soon as the team catches up. Nobody else's income changes, and the most it can pay is what
   holding the station pays, so losing on purpose never beats playing. The gold log and HUD need no new element.
   Why: with even sides, 15 of 100 bot matches had one team at 70% or more of the kills after 10 minutes, against 2 of 100 without gold. In a 70 / 30 match
-  this starts after 1.6 minutes and is full after 4.8; the trailing team's total at 10 minutes goes from 2,560 to 3,350 (power gap 1.27 to 1.14) against 4,490 for the leaders.
+  this starts after 1.6 minutes and is full after 4.8; the trailing team's total at 10 minutes goes from 2,560 to 3,350 (power gap 1.34 to 1.20) against 4,490 for the leaders.
   By formula 1 per 10 kills leaves about 13 in 100, 1 per 5 about 9.5, 1 per 4 about 8.
 - **First purchase:** 150 + 4 per second reaches 200 (engine or shield step 1) in 13 s, so it waits at your first dock visit,
   well inside a minute. An Interceptor (400) takes 63 s on steady income alone.
@@ -649,15 +654,42 @@ survived, which overstates income by less than 0.1 per second.
 (Totals include the 150 start. In an even match the station is broken or contested the other 20% of the time.)
 Lives are longer than first assumed, so there are fewer kills, but each pays more: nobody's income went down.
 
-**When each hull comes within reach** in an even match, saving for nothing else: Interceptor under 1 minute, Fighter 2, Gunship 3,
-Frigate 4, Dreadnought 7 to 8. So the first 10 minutes bring a new choice every minute or two.
+**When each hull comes within reach** (corrected 2026-12-25). The first version divided the price by net income. That net already counts half of the gold unspent
+at death, but only about 70 s worth of it; someone who saves carries much more and loses much more. Now worked out as a chain of lives: gold grows by
+the gross 7.7 per second of an even match, every death halves it, lives have the lengths in section 5 (one death per 129 s). No matches are run.
+
+| Saving for nothing else, even match | A quarter have it by | Half | Three quarters |
+|---|---|---|---|
+| Gunship, 1,200 | 2.3 min | 3.1 | 4.1 |
+| Frigate, 1,500 | 3.0 | 4.3 | 6.0 |
+| Dreadnought at the old 2,600 | 7 to 8 | 10 to 12 | 15 to 19 |
+| **Dreadnought at 2,200** | 5.5 to 6 | **7.6 to 8.4** | 11 to 13 |
+
+- Interceptor under 1 minute, Fighter under 2. Buying 400 gold of parts first adds about half a minute to each.
+- **Dreadnought 2,600 -> 2,200.** At 2,600 a quarter of players would wait over 15 minutes, half the match. A price cut lowers nobody's income and keeps the rule that
+  dying costs half. A decent player on a leading team has it in about 6 minutes, one on a trailing team in about 8 with the behind-on-kills gold.
+- Someone who drops in at 8:33 or later has 2,200 in catch-up gold and can fly one at once. Bare it is a poor ship for the money (0.77 at 2,200 gold), so an early one is
+  a choice for breaking the station and not a must.
+
+**Bots and hulls** (release 3). Bots save like people do, so every hull is seen in play:
+1. **Goal.** At the start of a life without a goal, a bot picks a hull its team needs, from its teammates' hulls, the enemies it has seen and the station as last seen. At most
+   one Dreadnought per team (flown or saved for), at most two of any hull (three Scouts), and one ship per team always stays a Scout or an Interceptor.
+2. **First 400 gold:** engine step 1, then shield step 1. Both move to the new hull. No needle gun for a bot that has a hull as its goal: that gun stays behind on the Scout. A bot whose goal is
+   the Scout buys as in release 2.
+3. **Then it saves,** and buys nothing else. As soon as it has the price it flies home (or to its own quiet station), unless an enemy is on its screen or it is sitting out
+   a capture. Carrying the full price into another fight risks half of it.
+4. **It settles** after 2 deaths while saving (4 for a Dreadnought), or when `gold + 7.7 x (seconds left - 300)` is below the price, so it would fly the hull for less than 5 minutes. Then, at its next dock visit, it buys the dearest hull it can pay
+   that keeps to rule 1. If it can pay none, it takes Gunship as its goal, then Fighter, then Interceptor, whichever is first below its old goal and allowed.
+5. **In the last 3 minutes** nobody saves: it buys whatever it can pay from its list.
+6. **After the hull:** repair bot 1, the hull's upgraded gun, then steps 2 and 3 in the order of its taste list. For the gun it saves too, with the same 2 deaths; parts it buys as soon as it can pay.
+7. It swaps to another hull it owns when the need changes, only when docked, at most once per life. No second goal within 5 minutes of buying a hull.
 
 **Snowball check.** Best build each side can afford, compared by average duel ratio:
 
 | | 5 min | 10 min | 15 min | 20 min |
 |---|---|---|---|---|
-| Leading / trailing | 1.10 | 1.13 | 1.22 | 1.16 |
-| Lopsided | 1.23 | 1.27 | 1.36 | 1.20 |
+| Leading / trailing | 1.10 | 1.13 | 1.22 | 1.04 |
+| Lopsided | 1.23 | 1.34 | 1.36 | 1.18 |
 
 - 1.5 times the gold gives about 1.2 times the power, because prices climb faster than strength. The gap peaks at 15 minutes
   and then closes as leaders run out of things to buy.
@@ -880,6 +912,9 @@ reward come at once.
 12. Behind on kills: 0 extra at 3 kills behind, 1 at 4, 2 at 8, 3 at 12 and at 40; nobody's income is ever below what it was without the rule.
 13. 100 bot matches with 2 teams: at most 10 with 70% or more of the kills on one side after 10 minutes. Median life 80 to 100 s over 25 or more matches.
 14. 100 bot matches with 3 teams and the docks dealt at random: each team wins 23 to 43.
+15. A saver in an even match has the Dreadnought's price after 7 to 9 minutes in the median, by the chain of lives in section 4.
+16. In a 30-minute bot match with the hulls on, every hull is flown by somebody, and no team flies two Dreadnoughts by the bots' own choice.
+17. Dying changes no owned hull, gun or part; the ship is back in the hull it died in.
 
 ## Plan v1 (planned 2026-12-25)
 
