@@ -95,9 +95,11 @@ export class NebulaFx {
     this.top.add(x, y, 20, 20, 0, CELLS.glow, TINT, 1, r, g, b, 0.30);
     this.top.add(x - c * 11, y - s * 11, 34, 11, a, CELLS.slug, TINT, 0.6, r, g, b, 1);
   }
-  /** A needle in flight: hair-thin, 22 long, its point (hit radius 3) at x, y. One quad. */
+  /** A needle in flight: hair-thin, 22 long, its point (hit radius 3) at x, y, white-hot in a small glow of its team, so it is seen as well as a slug. Two quads. */
   needle(x: number, y: number, a: number, color: string) {
-    const [r, g, b] = srgb(color); this.top.add(x - Math.cos(a) * 9, y - Math.sin(a) * 9, 26, 6.5, a, CELLS.slug, TINT, 0.5, r * 0.8 + 0.2, g * 0.8 + 0.2, b * 0.8 + 0.2, 1);
+    const [r, g, b] = srgb(color), c = Math.cos(a), s = Math.sin(a);
+    this.top.add(x - c * 2, y - s * 2, 21, 11, a, CELLS.glow, TINT, 1, r, g, b, 0.75);
+    this.top.add(x - c * 11, y - s * 11, 34, 7.5, a, CELLS.slug, TINT, 0.8, r, g, b, 1);
   }
   /** Needles stuck in a ship, `k` 0..1 through their 0.4 s: steel standing out of the hull at (x, y) towards `a`, glowing
    *  where it went in, fading. `streak` = hits in a row on this ship: more of them stand there as it grows. */

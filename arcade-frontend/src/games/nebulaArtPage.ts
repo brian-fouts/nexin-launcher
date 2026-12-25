@@ -105,6 +105,8 @@ export const VIEWS: Record<string, View> = {
         if (d < reach - 25) fx.needle(x + d, y, 0, color); else { const h = age - (reach - 25) / speed; if (h < 0.4) fx.stuck(110 + (y > 0 ? 3 : -2), y, Math.PI, color, h / 0.4, k % 12, k); }
       }
     } }) },
+  guns: { name: "Base gun above, needle gun below, 4 teams", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team) => [0, 1].map((n) => ({ team, fit: n ? { gun: "needle" as const } : {}, at: still(-250, team * 88 - 154 + n * 40, 0, 0) }))),
+    extra: (fx, t) => { for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) { const go = (t * 0.2 + k * 0.125) % 0.75, y = i * 88 - 154; fx.slug(-222 + go * 620, y + (k & 1 ? 5 : -5), 0, NEBULA_TEAMS[i].color); fx.needle(-222 + go * 900 * 0.7, y + 40 + [4, -6.3, 6.3, -4][k & 3], 0, NEBULA_TEAMS[i].color); } } }) },
   turning: { name: "Scout turning", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].map((team) => ({ team, at: (t: number) => ({ x: (team - 1.5) * 90, y: 0, a: t * 0.9, px: Math.cos(t * 0.5), py: Math.sin(t * 0.5) }) })) }) },
   own: { name: "Ships on their own deck", make: ownDeck },
   shots: { name: "Shots", make: shotSheet },
