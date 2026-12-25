@@ -535,13 +535,14 @@ def test_a_team_behind_on_kills_earns_more_and_nobody_less(behind, more):
     assert [round(s.gold) for s in g.ships] == [190] * 4 + [220 + 10 * more] * 4 + [190] * 4
 
 
-def test_the_extra_gold_stops_once_the_team_has_caught_up():
-    g = game()
+@pytest.mark.parametrize("hulls,more", [(True, 50), (False, 30)])  # until the hulls are on: the live game's 3 a second
+def test_the_extra_gold_stops_once_the_team_has_caught_up(hulls, more):
+    g = game(on={"garage": True, "hulls": hulls})
     g.score = [12, 0]
     run(g, 10)
-    g.score = [12, 10]
+    g.score = [12, 11]
     run(g, 10)
-    assert [round(s.gold) for s in g.ships] == [230] * 6 + [260] * 6
+    assert [round(s.gold) for s in g.ships] == [230] * 6 + [230 + more] * 6
 
 
 # ================================================================================================ the shop (S2-S4)
