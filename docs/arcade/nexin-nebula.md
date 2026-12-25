@@ -1,6 +1,6 @@
-# Space stations game (DRAFT, no name yet)
+# Nexin Nebula (DRAFT)
 
-Status: **design Q&A open, nothing planned or built.** Started 2026-12-25. Owner input comes first: every rule marked
+Status: **owner Q&A done (10/10), balance numbers next, nothing planned or built.** Started 2026-12-25. Owner input comes first: every rule marked
 *Proposal* is a suggestion until the owner answers the matching open question. No building before the Q&A is done.
 
 ## Owner's brief (verbatim, 2026-12-25)
@@ -65,7 +65,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 7. ~~Weapons~~ answered 2026-12-25 (see Rules: weapons).
 8. ~~Players~~ answered 2026-12-25 (see Rules: joining).
 9. ~~Look~~ answered 2026-12-25 (see Look).
-10. **Name.**
+10. ~~Name~~ answered 2026-12-25: **Nexin Nebula** (slug `nexin-nebula`).
 
 ## Owner answers
 
@@ -112,6 +112,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > come up with some others that are interesting for game play. lets say there are 6 ship classes and each class has a
   > base weapon and an upgraded weapon"
 - 2026-12-25, Q9/10 look (to the proposal under Look): > "Yes, that look"
+- 2026-12-25, Q10/10 name: > "how about nexin nebula"
 
 ## Look
 
