@@ -2,14 +2,19 @@
 // bottom panel. Fixed size, never over the play view, text only through textContent, and the page is written only when
 // something changed (F8). The pictures and the look: src/art/nebulaHudArt.ts and nebulaHud.css.
 import { Hud } from "./hud";
-import { skBarLayout } from "./skimmerLogic";
+import { SK_CENTRE_W, SK_GAP, SK_PAD, skBarLayout } from "./skimmerLogic";
 import { teamColor } from "../art/nebulaMaterial";
 import { emblem, emblemStyle, goldStyle, gunPicture, MiniMap, PartsRack, StationPicture, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
-import { boardRows, clock, Log, LOG_ROWS, penLine, stationLine, TEAM, type StationRow } from "./nebulaLogic";
+import { boardRows, clock, garageLine, Log, LOG_ROWS, penLine, stationLine, TEAM, type StationRow } from "./nebulaLogic";
 import type { GameCtx } from "./types";
 
 const div = (cls: string) => { const d = document.createElement("div"); d.className = cls; return d; };
 const span = (cls: string) => { const d = document.createElement("span"); d.className = cls; return d; };
+
+/** The scoreboard's width: what the shared layout gives it, less in a narrow window, so the minimap beside it (one size)
+ *  never reaches into the middle column. */
+export const boardWidth = (width: number) =>
+  Math.max(0, Math.min(skBarLayout(width).board.w, Math.floor((width - 2 * SK_PAD - 2 * SK_GAP - SK_CENTRE_W) / 2) - SK_GAP - MiniMap.SIZE));
 
 /** One bar of the pair at the top of the middle column: a name plate, the enamel, a number plate. */
 interface Meter { el: HTMLElement; num: HTMLElement; fill: HTMLElement }
@@ -22,7 +27,9 @@ export class NebulaHud {
   readonly log = new Log();
   /** Writes to the page, counted (F8: none while nothing changes). */
   writes = 0;
-  private logEl = div("sk-feed"); private pen = div("sk-pen");
+  private logEl = div("sk-feed"); private pen = div("sk-pen"); private say = div("neb-say");
+  /** "Press B to shop", in the message box beside the parts; a click on it does the same. */
+  readonly shopHint = div("neb-shop-hint");
   private rows: { row: HTMLElement; parts: HTMLElement[] }[] = [];
   private hull = div("sk-hp neb-hull"); private hullFill = div("neb-fill"); private hullText = span("neb-num"); private hullWell = div("neb-well");
   private gun = div("neb-gun"); private gunPic = document.createElement("i"); private gunTeam = -1;
@@ -30,7 +37,7 @@ export class NebulaHud {
   readonly picture = new StationPicture(); readonly map = new MiniMap();
   private st = div("neb-station"); private stText = div("neb-station-text"); private stBar = div("neb-station-bar"); private stFill = div("neb-fill");
   private right = div("sk-right"); private board = div("sk-board neb-board"); private heads: HTMLElement[] = []; private grid = div("neb-grid");
-  private cells: { d: HTMLElement; n: HTMLElement; s: HTMLElement }[] = [];
+  private cells: { d: HTMLElement; n: HTMLElement; b: HTMLElement; s: HTMLElement }[] = [];
   private shown = new Map<HTMLElement, string>();
   private styled = new Map<HTMLElement, string>();
   private logV = -1; private boardV = -1; private meShown = -2;
@@ -46,7 +53,8 @@ export class NebulaHud {
       const row = div("sk-feed-row"), parts = ["sk-fn", "sk-fa", "sk-fn", "sk-ft"].map(span);
       row.append(...parts); this.logEl.append(row); this.rows.push({ row, parts });
     }
-    this.rack.el.style.display = "none"; this.foot.append(this.rack.el, this.pen); box.append(this.logEl, this.foot);
+    this.rack.el.style.display = "none"; this.foot.append(this.rack.el, this.pen); this.pen.append(this.shopHint, this.say);
+    this.shopHint.style.display = "none"; box.append(this.logEl, this.foot);
     this.shell.bar.status.style.display = "none";
     this.shell.bar.status.parentElement?.append(box);
     const label = span("neb-label"), track = div("neb-track"); label.textContent = "Hull";
@@ -68,6 +76,10 @@ export class NebulaHud {
 
   /** Gold and parts are in this match: the pair of bars takes the hull's place, and the rack stands beside the messages. */
   private openGarage() { this.garage = true; this.hull.style.display = "none"; this.rack.el.style.display = ""; this.shell.bar.el.append(this.hull2.el, this.shield.el); this.writes++; }
+  canShop(on: boolean) {
+    if (on && !this.shopHint.children.length) this.shopHint.append(...[["", "Press "], ["neb-key", "B"], ["", " to shop"]].map(([k, t]) => { const e = span(k); e.textContent = t; return e; }));
+    this.shopHint.style.display = on ? "" : "none"; this.writes++;
+  }
   /** One view of the server. `station`: what the page knows it looks like; `map`: what the minimap shows. */
   view(g: any, stat: any, hint: string, station: PlaqueLook, map: MapView) {
     const me = g.me ?? null, teams: number = stat.nteams;
@@ -88,7 +100,7 @@ export class NebulaHud {
         this.cls(row, r ? `sk-feed-row sk-k-${r.kind}${r.v ? "" : " neb-news"}` : "sk-feed-row");
       });
     }
-    this.text(this.pen, penLine(me, this.nameOf, hint, stat.weapons));
+    this.text(this.say, penLine(me, this.nameOf, hint, stat.weapons) || garageLine(me, stat));
     this.text(this.hullText, me ? `${me.st === "dead" ? 0 : me.hp} / ${me.max}` : "");
     this.width(this.hullFill, me && me.st !== "dead" ? me.hp / me.max : 0);
     if (this.garage && me) {
@@ -115,11 +127,11 @@ export class NebulaHud {
       this.heads.forEach((h) => h.remove());
       this.heads = Array.from({ length: teams }, (_, t) => { const h = span("neb-team"); h.append(emblem(t, "row"), TEAM(t)); h.style.gridColumn = String((t % across) + 1); h.style.gridRow = String(Math.floor(t / across) * (per + 1) + 1); this.grid.append(h); return h; });
     }
-    while (this.cells.length < rows.length) { const d = div("sk-brow"), n = span("sk-bn"), s = span("sk-bs"); d.append(n, s); this.grid.append(d); this.cells.push({ d, n, s }); }
+    while (this.cells.length < rows.length) { const d = div("sk-brow"), n = span("sk-bn"), b = span("sk-bs neb-worth"), s = span("sk-bs"); b.title = "Bounty: the gold for destroying this ship"; d.append(n, b, s); this.grid.append(d); this.cells.push({ d, n, b, s }); }
     const nth = new Array(teams).fill(0);
-    this.cells.forEach(({ d, n, s }, i) => {
+    this.cells.forEach(({ d, n, b, s }, i) => {
       const r = rows[i];
-      this.text(n, r ? r.n.replace(/\s*\(bot\)$/i, "") : ""); this.text(s, r ? `${r.k}/${r.d}` : "");
+      this.text(n, r ? r.n.replace(/\s*\(bot\)$/i, "") : ""); this.text(s, r ? `${r.k}/${r.d}` : ""); this.text(b, r?.b === undefined ? "" : String(r.b));
       this.cls(d, r && r.i === id ? "sk-brow neb-me" : "sk-brow");
       if (r) { const c = String((r.team % across) + 1), at = String(Math.floor(r.team / across) * (per + 1) + 2 + nth[r.team]++); if (d.style.gridColumn !== c || d.style.gridRow !== at) { d.style.gridColumn = c; d.style.gridRow = at; this.writes++; } }
     });
@@ -128,8 +140,7 @@ export class NebulaHud {
   frame() {
     if (this.dirty) {
       this.dirty = false;
-      const l = skBarLayout(Number(this.c.canvas.parentElement?.clientWidth) || Number(window.innerWidth) || 1280);
-      this.board.style.width = `${l.board.w}px`;
+      this.board.style.width = `${boardWidth(Number(this.c.canvas.parentElement?.clientWidth) || Number(window.innerWidth) || 1280)}px`;
     }
     this.shell.fit();
   }

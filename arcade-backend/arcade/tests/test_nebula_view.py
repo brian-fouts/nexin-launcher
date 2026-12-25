@@ -284,8 +284,50 @@ def test_bounties_are_in_the_scoreboard_only():
     put(g, foe, 3200, 1000)
     was = shown(g, foe.i)
     foe.streak, foe.survived = 7, 200.0
+    g.t += 1
     assert shown(g, foe.i) == was
     assert next(r for r in g.view("p1")["board"] if r[0] == foe.i)[5] == g.bounty(foe) == 100 + 175 + 170
+
+
+def test_bounties_grow_once_a_second_not_with_every_message():
+    g, me, foe = scene()
+    for i, s in enumerate(g.ships):  # each grows at a moment of its own
+        if s is not me:
+            put(g, s, 3200 + 5 * i, 1000)
+        s.survived = 40.0 + i / 12
+    changes, v = 0, g.view("p1")["bv"]
+    for _ in range(60):
+        g.step(DT)
+        bv = g.view("p1")["bv"]
+        changes, v = changes + (bv != v), bv
+    assert 1 <= changes <= 3
+    g._hurt(foe, 1e5, "light", me.team, me)
+    row = next(r for r in g.view("p1")["board"] if r[0] == foe.i)
+    assert row[4:] == [1, 100]  # a death ends the bounty at once
+
+
+def test_a_hit_says_when_a_shield_took_it():
+    for shield in (30.0, 0.0):
+        g, me, foe = scene()
+        put(g, foe, 3150, 1000)
+        fit(g, foe, parts=1 if shield else 0)
+        g.fx.clear()
+        shoot(g, me, then=0.4)
+        hit = [e for e in g.fx if e["k"] == "hit"]
+        assert len(hit) == 1 and hit[0].get("sh", 0) == (1 if shield else 0)
+
+
+def test_a_working_repair_bot_shows_and_only_while_it_works():
+    g, me, foe = scene()
+    put(g, foe, 3200, 1000)
+    fit(g, foe, parts=2)
+    assert not shown(g, foe.i)[8] & 4
+    foe.hull, foe.hit_at = 50.0, g.t
+    assert not shown(g, foe.i)[8] & 4  # it was just hit
+    g.t += D.REPAIR_WAIT
+    assert shown(g, foe.i)[8] & 4
+    foe.parts["repair"] = 0
+    assert not shown(g, foe.i)[8] & 4
 
 
 def test_the_static_part_is_json_and_small(switches):

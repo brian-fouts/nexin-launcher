@@ -3,7 +3,7 @@
 // (real key and mouse events) with 11 bots, from the launch to the results. Saves stills and a frame strip, and prints
 // what it measured. No dependencies: CDP over a pipe.
 //   node scripts/nebula-play.mjs <out dir> [--teams 2] [--kills 20] [--minutes 10] [--size 1280x720] [--film 4] [--second] [--slow 4]
-//     [--seconds 400] [--seam] [--events] [--python <python>]
+//     [--seconds 400] [--seam] [--events] [--garage] [--python <python>]
 // --second: another browser joins as a player after 25 s and leaves after 45 s. --slow: CPU slowdown. --seam: first a trip
 // over the map's edge. --events: films the first station arm breaking off and the first orb blown up under one or more
 // ships, 60 frames a second as pictures named by event and time (ms), with the station's place on the screen beside them. --film: that many seconds of frames, taken in the middle of a fight.
@@ -19,7 +19,7 @@ mkdirSync(out, { recursive: true });
 const teams = opt("teams", "2"), kills = opt("kills", "20"), [W, H] = opt("size", "1280x720").split("x").map(Number), slow = Number(opt("slow", 1)), most = Number(opt("seconds", 400)), film = Number(opt("film", 0));
 const [port, back] = await freePorts(2), tag = `t${teams}-${W}`;
 const errors = [];
-const srv = mustStay(spawn(opt("python", "python3"), ["-m", "arcade.tools.nebula_play", "--port", String(back), "--teams", teams, "--kills", kills, "--minutes", opt("minutes", "10")], { cwd: join(here, "../arcade-backend"), env: { ...process.env, PYTHONPATH: "../sdk/python", PYTHONDONTWRITEBYTECODE: "1" }, stdio: ["ignore", "ignore", "pipe"] }), "match server");
+const srv = mustStay(spawn(opt("python", "python3"), ["-m", "arcade.tools.nebula_play", "--port", String(back), "--teams", teams, "--kills", kills, "--minutes", opt("minutes", "10"), ...(has("garage") ? ["--garage"] : [])], { cwd: join(here, "../arcade-backend"), env: { ...process.env, PYTHONPATH: "../sdk/python", PYTHONDONTWRITEBYTECODE: "1" }, stdio: ["ignore", "ignore", "pipe"] }), "match server");
 srv.stderr.on("data", (d) => { const t = String(d); if (/Traceback|Error/.test(t)) errors.push("SERVER " + t.slice(-1500)); });
 mustStay(spawn(process.execPath, [join(here, "node_modules/vite/bin/vite.js"), "--port", String(port), "--strictPort", "--host", "127.0.0.1"], { cwd: here, stdio: "ignore", env: { ...process.env, ARCADE_BACKEND_URL: `http://127.0.0.1:${back}` } }), "page server");
 for (const u of [`http://127.0.0.1:${port}/`, `http://127.0.0.1:${back}/api/health/`]) for (let i = 0; i < 80; i++) { try { if ((await fetch(u)).ok) break; } catch { /* not up yet */ } await sleep(250); }

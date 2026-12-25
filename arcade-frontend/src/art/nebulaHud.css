@@ -45,6 +45,7 @@
 .neb-grid { row-gap: 1px; }
 .neb-grid .sk-brow { font-size: 12px; line-height: inherit; padding: 0 4px; border-radius: 2px; background: rgba(20,19,18,.55); }
 .neb-team { white-space: nowrap; overflow: hidden; text-shadow: var(--hud-text-shadow); }
+.neb-grid .neb-worth { color: var(--hud-gold); }
 .neb-grid .neb-me { color: var(--hud-brass-hi); }
 .sk-feed-row.neb-news > .sk-fn { max-width: 100%; }
 
@@ -77,3 +78,5 @@
 /* a key in a hint: a small iron cap */
 .neb-key { display: inline-block; min-width: 9px; margin: 2px 2px 0; padding: 0 4px; height: 15px; vertical-align: top; text-align: center; border-radius: 3px; font: 700 11px/15px system-ui, sans-serif; color: var(--hud-text);
   background: linear-gradient(#6b6e73, #45484c 45%, #333539); box-shadow: 0 1px 0 #0d0d0e, 0 2px 2px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.25); }
+.neb-shop-hint { height: 18px; font-weight: 700; color: var(--hud-brass-hi); cursor: pointer; }
+.cmdbar.neb-bar .neb-foot > .sk-pen { display: block; }

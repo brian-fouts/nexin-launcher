@@ -12,7 +12,7 @@ How a team of them plays, without anyone giving orders:
   the others.
 
 `think` decides, 5 times a second (T5); `drive` steers and aims every tick from what `think` left in the Brain. Both run
-inside Game._bot. They don't shop yet (plan step 8)."""
+inside Game._bot. A docked bot buys the first thing on its own list that it can pay (`shop`)."""
 import math
 
 from . import nebula_data as D
@@ -23,13 +23,17 @@ from .nebula_wrap import diff, norm
 
 SX, SY = D.STATION_X, D.STATION_Y
 OPEN_RALLY = 900.0  # px from it: where a team gathers before it goes for an open station
+# what a bot buys, in its order; three tastes, so a team doesn't look and fly all the same
+TASTES = (("needle", "shield1", "engine1", "repair1", "shield2", "engine2", "repair2", "shield3", "engine3", "repair3"),
+          ("engine1", "shield1", "needle", "engine2", "repair1", "shield2", "engine3", "repair2", "shield3", "repair3"),
+          ("shield1", "repair1", "engine1", "needle", "shield2", "repair2", "engine2", "shield3", "repair3", "engine3"))
 NEAR_STATION = 620.0  # px from the station's center: at the fight
 CROWDED = 150.0  # px a target counts as farther away for each teammate on it beyond the first
 
 
 class Brain:
     __slots__ = ("memory", "goal", "stop", "foe", "aim_at", "err", "home", "spotted", "side", "turn_at", "push", "wait",
-                 "spot", "spot_at", "job", "rest", "commit", "held")
+                 "spot", "spot_at", "job", "rest", "commit", "held", "shop_at")
 
     def __init__(self):
         self.memory = Sightings(D.BOT_FORGET)
@@ -49,6 +53,7 @@ class Brain:
         self.rest = 0.0  # beaten back: with more teams about, it lets the others have a go until then
         self.commit = 0.0  # it just helped break the station: in, whatever waits there, until then
         self.held: int | None = None  # who held the station when it last looked (None: it never has)
+        self.shop_at = 0.0
         self.job = ""  # what it is doing (tests and tools/nebula_life.py only)
 
 
@@ -65,6 +70,9 @@ def think(g, s) -> None:
         b.foe = b.goal = b.aim_at = b.wait = None
         b.push = b.home = False
         return
+    if t >= b.shop_at and g.can_shop(s) and g.bot_may_spend(s):
+        b.shop_at = t + D.BOT_SHOPS_EVERY
+        shop(g, s)
     seen, mates = _look(g, s, b), _mates(g, s)
     look = s.station
     held = look["o"] if look and look["b"] else -1
@@ -102,6 +110,12 @@ def think(g, s) -> None:
         _take(g, s, b, mates, reach)
     else:
         _attack(g, s, b, look, mates, near, reach)
+
+
+def shop(g, s) -> None:
+    """Everything it can pay, the first on its list first. Death takes half of what isn't spent, so it never saves up."""
+    while any(g.buy(s, item) for item in TASTES[s.place % len(TASTES)]):
+        pass
 
 
 def _look(g, s, b) -> list:

@@ -62,9 +62,9 @@ export class Log {
   readonly rows: LogRow[] = [];
   version = 0;
   private push(r: LogRow) { this.rows.unshift(r); if (this.rows.length > LOG_ROWS) this.rows.pop(); this.version++; }
-  kill(e: { v: number; by: number; tm: number; w: string }, me: number, name: (i: number) => string, guns?: Record<string, { name: string }>) {
+  kill(e: { v: number; by: number; tm: number; w: string; g?: number }, me: number, name: (i: number) => string, guns?: Record<string, { name: string }>) {
     const by = e.by >= 0 ? name(e.by) : e.tm >= 0 ? `${TEAM(e.tm)} station` : "";
-    this.push({ by, tail: by ? " destroyed " : "", v: name(e.v), end: by ? ` (${gunName(e.w, guns)})` : " was destroyed", kind: e.v === me ? "death" : e.by === me && me >= 0 ? "mine" : "other" });
+    this.push({ by, tail: by ? " destroyed " : "", v: name(e.v), end: (by ? ` (${gunName(e.w, guns)})` : " was destroyed") + (e.g ? ` +${e.g}g` : ""), kind: e.v === me ? "death" : e.by === me && me >= 0 ? "mine" : "other" });
   }
   news(text: string, mine: boolean) { this.push({ by: text, tail: "", v: "", end: "", kind: mine ? "mine" : "other" }); }
 }
@@ -108,11 +108,23 @@ export function penLine(me: { st: string; back?: number; by?: [number, string]; 
   return "";
 }
 
-export interface BoardRow { i: number; n: string; bot: number; k: number; d: number; team: number }
+/** The message box while you fly and nothing else needs saying: what your gold is for. */
+export function garageLine(me: any, stat: any): string {
+  const P = stat.parts; if (!P || !me || typeof me.gold !== "number") return "";
+  let name = "", cost = Infinity;
+  ["engine", "shield", "repair"].forEach((k, i) => { const n: number = me.parts[i], c: number = P.prices[n] ?? Infinity; if (c < cost) { cost = c; name = `${P.names[k]} step ${n + 1}`; } });
+  const gun = stat.classes[me.cls]?.guns[1], price = stat.weapons[gun]?.price ?? Infinity;
+  if (!me.up.includes(me.cls) && price < cost) { cost = price; name = stat.weapons[gun].name; }
+  if (cost === Infinity) return "Your ship carries everything there is";
+  if (me.gold < cost) return `Next: ${name}, ${cost} gold`;
+  return me.shop ? "" : `${name} is within reach: shop in your dock, or on your station while it is quiet`;
+}
+
+export interface BoardRow { i: number; n: string; bot: number; k: number; d: number; team: number; /** what destroying this ship pays, once it pays anything */ b?: number }
 /** The scoreboard: a column per team, best first inside it. */
 export function boardRows(board: readonly any[], perTeam: number, teams: number): BoardRow[] {
   const cols: BoardRow[][] = Array.from({ length: teams }, () => []);
-  for (const [i, n, bot, k, d] of board) cols[Math.floor(i / perTeam)]?.push({ i, n, bot, k, d, team: Math.floor(i / perTeam) });
+  for (const [i, n, bot, k, d, b] of board) cols[Math.floor(i / perTeam)]?.push({ i, n, bot, k, d, b, team: Math.floor(i / perTeam) });
   for (const c of cols) c.sort((a, b) => b.k - a.k || a.d - b.d || a.i - b.i);
   const out: BoardRow[] = [];
   for (let r = 0; r < perTeam; r++) for (const c of cols) if (c[r]) out.push(c[r]);

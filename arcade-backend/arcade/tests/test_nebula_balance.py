@@ -228,10 +228,11 @@ def test_docks(teams):
 def test_the_browser_has_the_same_numbers():
     if not RULES.parent.is_dir():
         pytest.skip("arcade-frontend not in this checkout (container run)")
-    want = json.loads(json.dumps(D.front()))
-    if os.environ.get("NEBULA_WRITE_FIXTURES"):
-        RULES.write_text(json.dumps(want, indent=1) + "\n")
-    assert json.loads(RULES.read_text()) == want
+    for path, switches in ((RULES, None), (RULES.with_name("nebulaGarageRules.json"), {"garage": True, "hulls": False})):
+        want = json.loads(json.dumps(D.front(switches)))  # the second one is for the shop's tests
+        if os.environ.get("NEBULA_WRITE_FIXTURES"):
+            path.write_text(json.dumps(want, indent=1) + "\n")
+        assert json.loads(path.read_text()) == want
 
 
 def test_a_release_names_only_what_it_contains():

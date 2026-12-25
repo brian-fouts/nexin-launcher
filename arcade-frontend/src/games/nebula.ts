@@ -3,9 +3,10 @@
 // its views, all on one timeline (nebulaPredict.ts), so shots land where enemies appear. Messages go only into the HUD's
 // fixed places (nebulaHud.ts).
 import { audioCtx, loadClips, play } from "../audio";
-import { ARM_ANGLES, STATION, type StationLook } from "../art/nebulaModels";
+import { ARM_ANGLES, BARE, STATION, type StationLook } from "../art/nebulaModels";
 import { nebulaCrosshair, type MapMark, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
 import { NebulaHud } from "./nebulaHud";
+import { Garage } from "./nebulaGarage";
 import { Cover, deathHint, gunOf, Sender, stationNews, stationParts, thrustOf, turn, viewBox, type Part, type StationRow } from "./nebulaLogic";
 import { Clock, meetsArm, meetsCircle, Other, Own, Shots, Trigger, type Flight, type Shot } from "./nebulaPredict";
 import { NebulaScene, type Boom, type DockAt, type Flash, type Frame, type Ripple, type ShipDraw, type Spark } from "./nebulaScene";
@@ -14,20 +15,21 @@ import { diff, dist, norm } from "./nebulaWrap";
 import { canvasSize, type GameClient, type GameCtx } from "./types";
 
 const SHIPS = 12, RETRY = [2, 4, 8, 15]; // s between two tries at loading the files
+const SHIMMER_S = 0.25; // how long a shield shimmers where it stopped a shot
 const SEEN_PAST = 12; // px past the screen's edge at which part of a ship still shows
 const FRESH = 500; // ms without the match moving on, after which your gun stops answering
 /** For scripts/nebula-play.mjs and the tests: what the page has drawn and measured. */
 export interface NebulaPerf { ready: boolean; frames: number; ms: number[]; calls: number; triangles: number; clears: number; me: { x: number; y: number; gap: number }; cam: { x: number; y: number }; view: { w: number; h: number }; writes: number; views: number; frame: Frame }
 
 export default function nebula(c: GameCtx): GameClient {
-  const hud = new NebulaHud(c), player = c.role === "player";
+  const hud = new NebulaHud(c), player = c.role === "player", garage = player ? new Garage(c.hud, hud, c.send) : null;
   const time = new Clock(), own = new Own(time), shots = new Shots(), gun = new Trigger(), sender = new Sender();
   const others = Array.from({ length: SHIPS }, () => new Other());
   const flights: Flight[] = Array.from({ length: SHIPS }, () => ({ thrust: 0, top: 0, friction: 0 }));
-  const ships: ShipDraw[] = Array.from({ length: SHIPS }, () => ({ on: false, x: 0, y: 0, a: 0, px: 0, py: 0, hurt: 0, shield: false, flash: 0 }));
+  const ships: ShipDraw[] = Array.from({ length: SHIPS }, () => ({ on: false, x: 0, y: 0, a: 0, px: 0, py: 0, hurt: 0, shield: false, flash: 0, fit: { ...BARE }, mend: false, struck: { a: 0, k: 1 } }));
   const level = new Array(SHIPS).fill(6), flags = new Array(SHIPS).fill(0), deg: (number | null)[] = new Array(SHIPS).fill(null);
-  const flashAt = new Array(SHIPS).fill(-1e9), aimed = new Array(SHIPS).fill(0), aimedAt = new Array(SHIPS).fill(-1e9), fresh = new Array(SHIPS).fill(true);
-  const sparks: Spark[] = Array.from({ length: 48 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0, size: 19, seed: 0 }));
+  const flashAt = new Array(SHIPS).fill(-1e9), aimed = new Array(SHIPS).fill(0), aimedAt = new Array(SHIPS).fill(-1e9), fresh = new Array(SHIPS).fill(true), struckAt = new Array(SHIPS).fill(-1e9), stuckAt = new Array(SHIPS).fill(-1e9), stuckN = new Array(SHIPS).fill(0);
+  const sparks: Spark[] = Array.from({ length: 48 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0, size: 19, seed: 0, ship: -1, ox: 0, oy: 0, streak: 0 }));
   const flashes: Flash[] = Array.from({ length: 24 }, () => ({ on: false, ship: 0, gun: -1, side: 0, a: 0, t: 0 }));
   const booms: Boom[] = Array.from({ length: 12 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, a: 0, team: 0, seed: 0 }));
   const ripples: Ripple[] = Array.from({ length: 16 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0 }));
@@ -50,9 +52,10 @@ export default function nebula(c: GameCtx): GameClient {
     const dx = diff(frame.cx, x), far = Math.hypot(dx, diff(frame.cy, y!)) / box.w; // softer towards the screen's edge
     if (far < 1) play(s.clip, { vol: s.vol * (1 - 0.6 * far), gap: s.gap, pan: (dx / box.w) * 0.8 });
   };
-  const spark = (x: number, y: number, a: number, team: number, size = 19) => {
+  const spark = (x: number, y: number, a: number, team: number, size = 19, ship = -1) => {
     let q = sparks[0]; for (const s of sparks) { if (!s.on) { q = s; break; } if (s.t < q.t) q = s; }
-    q.on = true; q.x = x; q.y = y; q.a = a; q.team = team; q.t = frame.now; q.size = size; q.seed = (q.seed + 31) % 97;
+    q.on = true; q.x = x; q.y = y; q.a = a; q.team = team; q.t = frame.now; q.size = size; q.seed = (q.seed + 31) % 97; q.ship = ship;
+    if (ship >= 0) { q.ox = diff(ships[ship].x, x); q.oy = diff(ships[ship].y, y); q.streak = stuckN[ship] = frame.now - stuckAt[ship] < 1 ? stuckN[ship] + 1 : 1; stuckAt[ship] = frame.now; }
   };
   const flash = (ship: number, gunNo: number, a: number, s: number) => {
     let q = flashes[0]; for (const f of flashes) { if (!f.on) { q = f; break; } if (f.t < q.t) q = f; }
@@ -88,12 +91,18 @@ export default function nebula(c: GameCtx): GameClient {
     c.send({ seq, mx: thrust.x, my: thrust.y, aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach), fire: mouse.down ? 1 : 0, press, aspect });
   };
   const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey;
-  const steer = () => { const { x, y } = thrust; thrustOf(held, thrust); if (x !== thrust.x || y !== thrust.y) pending = true; };
+  const steer = () => { const { x, y } = thrust; thrustOf(held, thrust); if (x !== thrust.x || y !== thrust.y) { pending = true; garage?.steer(!thrust.x && !thrust.y); } };
   let pending = false;
-  const kd = (e: KeyboardEvent) => { if (typing(e) || !/^Key[WASD]$/.test(e.code)) return; held.add(e.code); steer(); if (pending) { pending = false; send(performance.now(), true); } };
+  const kd = (e: KeyboardEvent) => {
+    if (typing(e)) return;
+    if (!e.repeat && e.code === "KeyB") { if (garage?.toggle() && mouse.down) { mouse.down = false; send(performance.now(), true); } return; }
+    if (e.code === "Escape") garage?.close();
+    if (!/^Key[WASD]$/.test(e.code)) return;
+    held.add(e.code); steer(); if (pending) { pending = false; send(performance.now(), true); }
+  };
   const ku = (e: KeyboardEvent) => { if (!held.delete(e.code)) return; steer(); if (pending) { pending = false; send(performance.now(), true); } };
   const pm = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.in = true; };
-  const pd = (e: PointerEvent) => { if (e.button !== 0 || !scene) return; pm(e); mouse.down = true; press++; gun.press(time.at(performance.now())); send(performance.now(), true); };
+  const pd = (e: PointerEvent) => { if (e.button !== 0 || !scene) return; pm(e); if (garage?.takes(e.clientX, e.clientY)) return; mouse.down = true; press++; gun.press(time.at(performance.now())); send(performance.now(), true); };
   const pu = (e: PointerEvent) => { if (e.button !== 0 || !mouse.down) return; mouse.down = false; send(performance.now(), true); };
   const blur = () => { held.clear(); mouse.down = false; steer(); send(performance.now(), true); };
   const cm = (e: Event) => e.preventDefault();
@@ -123,7 +132,7 @@ export default function nebula(c: GameCtx): GameClient {
       if (back > -20 && back < r[6] * 0.1 + 20 && off < bd) { bd = off; best = row[0]; along = back; }
     }
     if (best < 0) return false;
-    const s = side++ & 1, sh = ships[best];
+    const s = side++ & 3, sh = ships[best];
     aimed[best] = r[5]; aimedAt[best] = frame.now; o.d = Math.max(0, along);
     if (!sh.on || !scene) return false;
     sh.a = r[5]; flash(best, -1, r[5], s);
@@ -133,9 +142,15 @@ export default function nebula(c: GameCtx): GameClient {
   };
   const range = (w: string) => (w === "arm" ? stat.armGun.range : stat.weapons[w]?.range ?? 420);
 
+  /** A shield stopped a shot here: the ship under it shimmers on that side. */
+  const shimmer = (x: number, y: number) => {
+    let best = -1, bd = 60; for (let i = 0; i < SHIPS; i++) if (ships[i].on && ships[i].fit.shield) { const d = dist(ships[i].x, ships[i].y, x, y); if (d < bd) { bd = d; best = i; } }
+    if (best >= 0) { struckAt[best] = frame.now; ships[best].struck.a = Math.atan2(diff(ships[best].y, y), diff(ships[best].x, x)); }
+  };
   const news = (fx: any[]) => {
     for (const e of fx) {
       if (e.k === "hit") {
+        if (e.sh) shimmer(e.x, e.y);
         let known = false; // the spark shown when it touched on this screen
         for (const q of sparks) if (frame.now - q.t < 0.5 && dist(q.x, q.y, e.x, e.y) < 70) { known = true; break; }
         if (!known) { spark(e.x, e.y, 0, -1); sfx("hit", e.x, e.y); }
@@ -182,8 +197,10 @@ export default function nebula(c: GameCtx): GameClient {
       const inView = new Set<number>();
       for (const r of view.ships) {
         const i = r[0], cls = stat.classes[Object.keys(stat.classes)[r[9] ?? 0]] ?? stat.classes.scout, f = flights[i];
-        f.thrust = cls.thrust; f.top = cls.top; f.friction = stat.friction;
+        const n = r[10] ?? 0, P = stat.parts; // the engine on its hull
+        f.thrust = cls.thrust * (1 + (P?.thrust[n] ?? 0)); f.top = cls.top * (1 + (P?.top[n] ?? 0)); f.friction = stat.friction;
         inView.add(i); level[i] = r[6]; flags[i] = r[8]; deg[i] = r[5];
+        const q = ships[i], fit = q.fit; fit.engine = n; fit.shield = r[11] ?? 0; fit.bot = r[12] ?? 0; fit.gun = r[13] ? "needle" : "base"; q.mend = (r[8] & 4) > 0;
         if (me && i === me.id) continue;
         others[i].view(r[1], r[2], r[3], r[4], r[5], r[7], view.t, old, s2, f);
       }
@@ -204,7 +221,7 @@ export default function nebula(c: GameCtx): GameClient {
       }
       news(fx);
       if (!started && view.t < 3) { started = true; sfx("start"); }
-      hud.view(view, stat, hint, plaque(st), minimap(st));
+      hud.view(view, stat, hint, plaque(st), minimap(st)); garage?.view(me, stat);
     },
 
     frame(now: number) {
@@ -213,7 +230,8 @@ export default function nebula(c: GameCtx): GameClient {
       if (!stat || !g || !scene) return;
       const t0 = performance.now(), dt = Math.min(0.1, Math.max(0, now / 1000 - last)); last = now / 1000; frame.now = last;
       if (!clips && audioCtx()) { clips = true; void loadClips(NEBULA_CLIPS); }
-      const [w, h] = canvasSize(c.canvas);
+      const levels = stat.hpLevels ?? 4; // a match begun before this release tells hulls apart in four steps
+      const [w, h] = canvasSize(c.canvas); garage?.frame(w, h);
       viewBox(w, h, stat.viewArea, stat.aspect[0], stat.aspect[1], box); aspect = Math.round((w / Math.max(1, h)) * 100) / 100;
       send(now, false);
       const s = time.at(now), mine = me ? me.id : -1, alive = !!me && me.st !== "dead";
@@ -235,14 +253,14 @@ export default function nebula(c: GameCtx): GameClient {
           const to = frame.now - aimedAt[i] < 1.2 ? aimed[i] : flags[i] & 2 ? Math.atan2(diff(p.y, stat.station.y), diff(p.x, stat.station.x)) : Math.hypot(p.vx, p.vy) > 25 ? Math.atan2(p.vy, p.vx) : q.a;
           q.a = fresh[i] ? to : turn(q.a, to, 9 * dt); fresh[i] = false;
         }
-        q.hurt = level[i] <= 2 ? 2 : level[i] <= 4 ? 1 : 0; q.shield = (flags[i] & 1) > 0; q.flash = frame.now - flashAt[i] < 0.05 ? 0.35 : 0;
+        q.hurt = level[i] <= levels / 3 ? 2 : level[i] <= (levels * 2) / 3 ? 1 : 0; q.struck.k = Math.min(1, (frame.now - struckAt[i]) / SHIMMER_S); q.shield = (flags[i] & 1) > 0; q.flash = frame.now - flashAt[i] < 0.05 ? 0.35 : 0;
       }
       // your gun
       const wpn = me ? stat.weapons[me.gun] : null;
       if (wpn && alive && !me.auto && own.flying && now - grewAt < FRESH) {
         let ring = false; for (const [x, y] of stat.dock.at[stat.nteams]) if (dist(x, y, own.pos.x, own.pos.y) <= stat.dock.r) ring = true;
         if (gun.fires(s, mouse.down, !ring, 1 / wpn.rate)) {
-          const k = side++ & 1; scene.muzzle(mine, k, 0, 0, aim, P);
+          const k = side++ & 3; scene.muzzle(mine, k, 0, 0, aim, P);
           shots.fire(seq, me.gun, teamOf(mine), own.pos.x, own.pos.y, norm(frame.cx + P.x), norm(frame.cy + P.y), aim, wpn.speed, wpn.range, s);
           flash(mine, -1, aim, k); sfx("shot", own.pos.x, own.pos.y);
         }
@@ -262,7 +280,7 @@ export default function nebula(c: GameCtx): GameClient {
       misses < 2 ? "" : "The game's files aren't loading. It keeps trying."),
     notice: hud.shell.notice,
     destroy() {
-      gone = true; scene?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
+      gone = true; scene?.destroy(); garage?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
       window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
       window.removeEventListener("pointerup", pu); window.removeEventListener("pointermove", pm); c.canvas.removeEventListener("pointerdown", pd); c.canvas.removeEventListener("contextmenu", cm);
     },
@@ -324,7 +342,7 @@ export default function nebula(c: GameCtx): GameClient {
       spark(x, y, o.a + Math.PI, o.team, 11); return;
     }
     if (struck >= 0) flashAt[struck] = frame.now;
-    spark(x, y, o.a + Math.PI, o.team, o.w === "arm" ? 24 : 19); sfx("hit", x, y);
+    spark(x, y, o.a + Math.PI, o.team, o.w === "arm" ? 24 : 19, o.w === "needle" ? struck : -1); sfx("hit", x, y);
   };
   const station = (dt: number) => {
     const st = g.st as StationRow | null; if (!st) return;

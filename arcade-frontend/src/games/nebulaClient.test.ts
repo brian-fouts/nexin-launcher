@@ -128,6 +128,7 @@ describe("Nexin Nebula client", () => {
     for (const n of [2, 3, 4]) { await begin(n); step(view({ sc: new Array(n).fill(0) }), [{ k: "kill", v: 0, by: 7, tm: 1, w: "light" }]); }
     step(view({ ships: [] }, { st: "dead", back: 5, by: [7, "light"] }));
     expect(words(dom.hud)).not.toMatch(/gold|shop|buy|bount|upgrade|garage/i);
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyB", key: "b" }); expect(dom.hud.all("shop")).toHaveLength(0);
     expect(dom.hud.all("neb-meter")).toHaveLength(0); expect(dom.hud.all("neb-rack")[0].style.display).toBe("none");
   });
   it("with the garage: gold, hull and shield, the parts you carry; the panel keeps its size and is left alone while nothing changes", async () => {

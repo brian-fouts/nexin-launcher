@@ -38,7 +38,7 @@ export async function nebulaHudPage(app: HTMLElement, name: string) {
   const kill = (v: number, by: number, w = "light", tm = -1) => ui.log.kill({ v, by, tm, w }, s.me, ui.nameOf, stat.weapons);
   kill(3, 8); ui.log.news(stationNews({ k: "take", o: 1 }), false); kill(9, s.me); kill(5, -1, "arm", 0); kill(s.me, 7); ui.log.news(stationNews({ k: "orb", o: 0, tm: 1 }), true);
   ui.view(g, stat, s.dead ? "Fly home when your hull is low: your dock repairs it." : "", { team: map.station!.team, arms: s.arms, open: s.open, orbHurt: !!s.hurt, burnt: !!s.burnt, seen: s.seen !== false }, map);
-  if (s.hint) { const h = ui.shell.bar.hint, [a, b] = s.hint.split(" B "), key = document.createElement("span"); key.className = "neb-key"; key.textContent = "B"; h.replaceChildren(`${a} `, key, ` ${b}`); }
+  if (s.hint) ui.canShop(true);
   ui.frame();
   (window as unknown as { __nebula: unknown }).__nebula = { ready: true, state: name };
 }

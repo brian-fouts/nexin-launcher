@@ -65,7 +65,8 @@ V1 Enemy ships, shots, blasts and sounds go to a viewer only inside their own vi
    (clamped 0.5 to 3.0, changed at most once every 5 s, as in Skimmer), centred on their ship, plus a 128 px margin that
    covers prediction (442 px/s x 250 ms). All tests measure the shortest way round.
 V2 Enemy rows never hold: exact health, gold, bounty, aim angle, cooldown, repair timers or anything about a ship outside the
-   box. Health is a 0-4 level. Charge shows only as the visible effect.
+   box. Health is a 0-6 level (0-4 in release 1; the page scales by `hpLevels`). Bots still judge it in four steps. Charge shows only as the visible effect. Also visible, once gold is on: the parts on the hull, a working
+   repair bot (flag 4) and that a shield took a shot (`sh` on its spark). Bounties in the scoreboard are read once a second.
 V3 Teammates and your team's docks: always. No minimap entry for an enemy that is not on screen.
 V4 The station is sent from a per-viewer last-seen copy (owner, arms, orb, health level, capture progress), never from live
    state. Exceptions: the gaining and losing team's news, and what your own team earns.
