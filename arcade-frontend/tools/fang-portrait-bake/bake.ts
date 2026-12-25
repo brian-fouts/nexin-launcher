@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { PROP_BONES, PROP_KIT, WEAPONS, type Weapon } from "../../src/games/fangLogic";
+import { REPAIR_FRAME } from "../../src/games/fangIcons";
 
 export const PORTRAIT = 128;
 const SS = 4; // rendered at 4x, downsampled into the frame
@@ -245,13 +246,15 @@ async function shoot(spec: (typeof PORTRAITS)[number]): Promise<HTMLCanvasElemen
   return c;
 }
 
+const REPAIRS = new Set<string>(Object.values(REPAIR_FRAME)); // their column is right of the portraits: add them again after (fang-icon-bake/save.py --add=repair)
+
 /** The Build atlas with the portraits in a 128 px column on its right (any earlier portrait-* frames dropped): the
  *  Build bake keeps its own cells and the atlas stays <= 1024 on both sides (6 x 128 fits beside its 960 px). */
 async function main() {
   const json = await (await fetch("/sprites/of-fire-and-fang-build/shop.json")).json();
   const img = new Image(); img.src = `/sprites/of-fire-and-fang-build/${json.image}`; await img.decode();
   const frames: Record<string, { x: number; y: number; w: number; h: number }> = {};
-  for (const [k, f] of Object.entries(json.frames as typeof frames)) if (!k.startsWith("portrait-")) frames[k] = f;
+  for (const [k, f] of Object.entries(json.frames as typeof frames)) if (!k.startsWith("portrait-") && !REPAIRS.has(k)) frames[k] = f;
   const w0 = Math.max(...Object.values(frames).map((f) => f.x + f.w)), h0 = Math.max(...Object.values(frames).map((f) => f.y + f.h));
   const rows = Math.max(1, Math.floor(h0 / PORTRAIT)), cols = Math.ceil(PORTRAITS.length / rows);
   const atlas = document.createElement("canvas");

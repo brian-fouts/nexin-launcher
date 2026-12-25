@@ -10,3 +10,5 @@ Portraits (portrait-worker, portrait-worker-girl, portrait-soldier-<weapon>): he
 own fang-worker, fang-worker-girl and fang-soldier (each weapon's prop shown), baked by
 arcade-frontend/tools/fang-portrait-bake (Nexin). Adobe Mixamo "Peasant Man" and "Peasant Girl" (Mixamo terms: rendered
 output in games); props and helmet made in Blender with Poly Haven CC0 textures (see the models' credits on /credits).
+Repairs and sabotage (ord-repair, act-bar, act-brazier): drawn in code (src/games/fangIcons.ts, bake.ts --add=repair),
+bone relief, the two act-* ones on the iron disc with the rusty_metal_02 texture above (Nexin).

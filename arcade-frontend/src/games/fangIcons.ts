@@ -16,6 +16,8 @@ const disc = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r
 const path = (d: string) => `<path d="${d}"/>`;
 const oval = (x: number, y: number, rx: number, ry: number, a = 0) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${a} ${x} ${y})"/>`;
 
+const cut = (d: string) => `<path d="${d}" fill="${DARK}"/>`;
+
 /** The shapes (fill inherited from the group), 18 x 18. */
 const SHAPES = {
   // two footprints, left one lower: a sole and three toes each
@@ -75,6 +77,20 @@ const SHAPES = {
   // N15 W4: the wing guard, a folded wing closed over a curved back
   guard: path("M9.4 1C14.4 2.8 16.6 7 16.4 11.6C14.6 10.6 12.8 11.2 11.8 13C10.8 11.6 9.2 11.6 8.2 13.2C7.2 11.8 5.4 11.4 3.8 12.4C4 7 5.8 3.2 9.4 1Z")
     + bar(2.4, 16.6, 15.6, 16.6, 1.4),
+  // step 12 repairs (art brief "repairs" 6). A shape with its own dark fill is a gap: it cuts what lies over from what
+  // lies under. Repair: a split log, a board nailed across the split, a mallet over it (the top right stays empty: the
+  // tile's count goes there)
+  repair: path("M1.6 9.6H8.4L9.3 11.6L8.2 13.6L9.4 15.4L8.6 17.2H1.6L0.6 13.4Z") + path("M10 9.6H16.4L17.4 13.4L16.4 17.2H10.2L11 15.4L9.8 13.6L10.9 11.6Z")
+    + cut("M2.6 12.7L14.9 10.1L15.7 14.1L3.4 16.7Z") + path("M3.5 13.4L14.3 11.1L14.8 13.4L4 15.7Z")
+    + cut("M4.6 13.7L6 13.4L6.3 14.8L4.9 15.1Z") + cut("M12 12.1L13.4 11.8L13.7 13.2L12.3 13.5Z")
+    + bar(0.6, 3.4, 6.6, 4.6, 1.7) + path("M6.6 0.8L10.4 1.6L9 8.4L5.2 7.6Z"),
+  // break the bar: two gate leaves ajar, the bar across them snapped in two
+  breakbar: path("M0.8 0.8L5.4 2.8V15.2L0.8 17.2Z") + path("M17.2 0.8L12.6 2.8V15.2L17.2 17.2Z")
+    + cut("M0 3.6L6.2 5.6V11.8L0 8.6Z") + cut("M18 3.6L11.8 5.6V11.8L18 8.6Z")
+    + path("M0.6 4.7L6.2 6.7L8.6 9.2L7.3 9.6L7.7 11.6L5.4 10.2L0.6 7.8Z") + path("M17.4 4.7L11.8 6.7L9.9 8.4L10.9 9.4L9.7 11.4L12.4 10.4L17.4 7.8Z"),
+  // tear down a brazier: the bowl tipping off its stand, the coals falling out
+  spill: path("M1 10.8H8.4V12.4H7.2L8.2 17.2H1.2L2.2 12.4H1Z") + path("M8.3 1.4L12.7 9A4.4 4.4 0 0 1 8.3 1.4Z") + bar(7.7, 0.4, 13.3, 10, 1.4)
+    + disc(15.8, 8.8, 1.3) + disc(12.7, 12.7, 1.3) + disc(16.4, 12.4, 1.15) + disc(14.6, 15.9, 1.35) + disc(10.9, 16, 1.1),
   // step 9: burn a nest, a flame
   burn: path("M9 0.8C10.6 4 14.6 6.4 14.6 11.2A5.6 5.6 0 0 1 3.4 11.2C3.4 8.6 4.8 7 6.2 5.6C6.2 8 7.2 9.4 8.4 9.8C8 6.6 8.4 3.4 9 0.8Z"),
 } as const;
@@ -106,6 +122,8 @@ export const VAMPIRE_FRAME = { strike: "act-strike", feed: "act-feed", hide: "ac
 /** Step 8 tiles (Enchant, Creatures) and the N15 wing tiles: their atlas frames once the artist bakes them (then they move into VAMPIRE_FRAME,
  *  whose test holds every frame to the atlas); until then the bone SVG. */
 export const PENDING_FRAME = { ritual: "act-ritual", beasts: "act-beasts", wing: "act-wing", sweep: "act-sweep", guard: "act-guard" } as const;
+/** Repairs and sabotage (step 12 art, wired in step 13): the glyph and its atlas frame. Not used by a match yet. */
+export const REPAIR_FRAME = { repair: "ord-repair", breakbar: "act-bar", spill: "act-brazier" } as const;
 export const ACT_FRAME = { ...VAMPIRE_FRAME, ...PENDING_FRAME } as const;
 
 /** The blood meter (art 6.4): a forged-iron tube, dried-blood fill to `frac` (quantised to 1/16 so the top bar
