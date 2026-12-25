@@ -30,7 +30,7 @@ function fight(): { actors: Actor[]; me: number; station: StationLook } {
 }
 
 const look = (o: Partial<StationLook>): StationLook => ({ team: 1, arms: ["whole", "whole", "whole", "whole"], orb: "whole", open: 0, burnt: 0, aim: [...ARM_ANGLES], ...o });
-interface Made { actors: Actor[]; me: number; station?: StationLook; story?: (t: number) => StationLook; wrecks?: { team: number; x: number; y: number; vx: number; vy: number; a: number; at: number; seed: number }[]; cam?: [number, number]; extra?: (fx: NebulaFx, t: number) => void; docks?: { x: number; y: number; a: number; team: number }[] }
+interface Made { actors: Actor[]; me: number; station?: StationLook; story?: (t: number) => StationLook; wrecks?: { team: number; x: number; y: number; vx: number; vy: number; a: number; at: number; seed: number }[]; cam?: [number, number]; quiet?: boolean; sky?: [number, number]; extra?: (fx: NebulaFx, t: number) => void; docks?: { x: number; y: number; a: number; team: number }[] }
 interface View { name: string; make: () => Made }
 /** The map is a 6000 px square whose edges join: the shortest way round, and a place back on the map. */
 const MAP = 6000, near = (d: number) => d - MAP * Math.round(d / MAP);
@@ -61,6 +61,7 @@ const wrapLine = (): Made => {
   const still = (team: number, x: number, y: number, a: number): Actor => ({ team, at: () => ({ x, y, a, px: 0, py: 0 }) });
   return { me: 0, actors: [{ team: 0, at }, still(1, 2940, 2720, 2), still(2, -2930, 2760, 1), still(3, 2790, -2920, 4), still(1, -2900, -2890, 5)] };
 };
+const still = (x: number, y: number, a: number, px: number) => (): Pose => ({ x, y, a, px, py: 0 });
 const DEAD = look({ team: -1, arms: ["gone", "gone", "gone", "gone"], open: 1, orb: "none", burnt: 1 });
 const story = (at: (t: number) => StationLook): Made => ({ me: -1, cam: [0, 0], actors: [], station: at(0), story: at });
 /** One dock with its pylons; an enemy off the ring fires at the ship inside, and every shot stops at the ring. */
@@ -93,6 +94,14 @@ export const VIEWS: Record<string, View> = {
   wreck: { name: "Scouts breaking up", make: () => ({ me: -1, cam: [0, 0], actors: [], wrecks: [0, 1, 2, 3].map((team) => ({ team, x: (team - 1.5) * 150, y: team % 2 ? 40 : -40, vx: 90 * Math.cos(team * 1.7), vy: 90 * Math.sin(team * 1.7), a: team * 1.7, at: 0.3 + team * 0.12, seed: team * 7 + 2 })) }) },
   launch: { name: "Launch from the dock", make: () => { const at = (t0: number): Pose => { const t = Math.max(0, (t0 % 4) - 0.4), d = 170 * t * t / (1 + 0.45 * t); return { x: -118 + d, y: -34 - d * 0.06, a: -0.06, px: t > 0 ? 1 : 0, py: 0 }; };
     return { me: -1, cam: [120, 0], docks: [{ x: 0, y: 0, a: 0, team: 0 }], actors: [{ team: 0, at, shield: true }, { team: 0, at: (t: number): Pose => { const p = at(Math.max(0, t - 0.35)); return { ...p, y: p.y + 68 }; }, shield: true }] }; } },
+  // the two pictures tools/nebula/pictures.py cuts: the banner of the loading and results screens, and the launcher's
+  banner: { name: "Banner", make: () => ({ me: -1, cam: [-30, 4], station: look({ team: 1, orb: "hurt", open: 1, arms: ["hurt", "gone", "gone", "whole"] }), actors: [
+    { team: 0, at: still(-290, -62, 0.42, 1), fires: { from: 0, to: 9, every: 0.125 } }, { team: 0, at: still(-345, 28, 0.05, 1), fires: { from: 0, to: 9, every: 0.125 } }, { team: 0, at: still(-262, 92, -0.42, 1), fires: { from: 0, to: 9, every: 0.125 } },
+    { team: 1, at: still(-108, 48, 2.7, 0), fires: { from: 0, to: 9, every: 0.125 } }, { team: 1, at: still(-98, -78, 3.5, 0), fires: { from: 0, to: 9, every: 0.125 } }, { team: 1, at: still(262, 28, 3.3, 1) }, { team: 1, at: still(330, -52, 3.0, 1) }],
+    wrecks: [{ team: 1, x: -205, y: -8, vx: 0, vy: 0, a: 2.9, at: 0.72, seed: 5 }] }) },
+  picture: { name: "Launcher picture", make: () => { const a = -0.80, x = -193, y = 191, c = Math.cos(a), n = Math.sin(a), at = (f: number, side: number): [number, number] => [x + 179 + c * f - n * side, y - 179 + n * f + c * side];
+    return { me: -1, quiet: true, sky: [700, 0], cam: [-179, 179], station: look({ team: 1 }), actors: [{ team: 0, at: still(x, y, a, 1) }],
+      extra: (fx) => { fx.slug(...at(31, 4.7), a, NEBULA_TEAMS[0].color); fx.muzzle(...at(16, -4.7), a, NEBULA_TEAMS[0].color, 13, 0.25); } }; } },
   docks: { name: "Home docks", make: () => ({ me: -1, cam: [0, 0], docks: [0, 1, 2, 3].map((team) => ({ team, x: (team - 1.5) * 235, y: 0, a: team * Math.PI / 2 + 0.35 })),
     actors: [0, 1, 2, 3].map((team) => ({ team, at: () => ({ x: (team - 1.5) * 235, y: 0, a: team * Math.PI / 2 + 0.35, px: 0, py: 0 }) })) }) },
   dock: { name: "Home dock and its ring", make: ringed },
@@ -162,7 +171,7 @@ export async function nebulaArtPage(app: HTMLElement) {
     const vs = viewSize(w, h), hw = vs.w / 2 / zoom, hh = vs.h / 2 / zoom;
     cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; cam.updateProjectionMatrix();
     const poses = v.actors.map((o) => o.at(t)), c = v.cam ?? [poses[v.me].x, poses[v.me].y], cx = near(c[0]), cy = near(c[1]); // the camera stays on the map, so it jumps from one edge to the other
-    space.update(cx, cy, hw, hh, dpr); fx.begin();
+    const sky = q.has("sky") ? q.get("sky")!.split(",").map(Number) : v.sky ?? [0, 0]; space.update(cx + sky[0], cy + sky[1], hw, hh, dpr); fx.begin();
     v.docks?.forEach((d, i) => docks[i].place(near(d.x - cx), near(d.y - cy), d.a));
     v.wrecks?.forEach((w, i) => { const age = t - w.at; if (age < 0) wrecks[i].hide(); else wrecks[i].draw(fx, w.x + w.vx * age - cx, w.y + w.vy * age - cy, w.a, w.team, age, w.seed, t); });
     if (v.story) { station!.place(-cx, -cy); show.draw(station!, v.story(t), -cx, -cy, t, fx); }
@@ -178,7 +187,7 @@ export async function nebulaArtPage(app: HTMLElement) {
       s.arms.forEach((st: ArmState, i) => {
         const g = aim[i];
         if (st === "hurt") { const u = STATION.deckR + 22, ca = Math.cos(ARM_ANGLES[i]), sa = Math.sin(ARM_ANGLES[i]); fx.burn(ca * u - sa * 11 - cx, sa * u + ca * 11 - cy, 19, t, 2); }
-        if (!g.live || (st !== "whole" && st !== "hurt")) return;
+        if (!g.live || v.quiet || (st !== "whole" && st !== "hurt")) return;
         for (let k = 0; k < 3; k++) { // its shots in flight (aimed where the target is now: a review loop, not the game)
           const age = (t + i * 0.17) % ARM_SHOT.every + k * ARM_SHOT.every, d = 24 + age * ARM_SHOT.speed; if (d > ARM_SHOT.range) continue;
           if (d > g.far - 9) { const h = (d - g.far + 9) / ARM_SHOT.speed / HIT_S; if (h < 1) fx.impact(g.gx + Math.cos(g.a) * (g.far - 9) - cx, g.gy + Math.sin(g.a) * (g.far - 9) - cy, g.a + Math.PI, teamColor(s.team), 21, h, i * 7 + k); continue; }
