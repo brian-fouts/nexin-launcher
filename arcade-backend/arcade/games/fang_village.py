@@ -265,6 +265,7 @@ BELL_CD = 10.0
 CARRYING = 10  # + the LOADS index of the load: walking home with it
 WORKING = 20  # + the LOADS index: chopping, mining, filling, picking, butchering
 BUILDING, SHOOTING = 7, 8
+REPAIRING = 5  # at a damaged building (6: fang_vampire.TEARING)
 
 
 
@@ -2286,6 +2287,7 @@ class Village:
         u.shoot_end = self.t + SHOOT_S * f
         tx, ty = (t.x, t.y) if hit else (t.x + self.rng.uniform(-2, 2), t.y + self.rng.uniform(-2, 2))
         lo = LOOSE_S * f
+        self.shot_heard(u, t, self.t + lo)
         self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind, u.uid, u.post is not None, u.x, u.y,
                             t.x, t.y])
         self.emit("arrow", a=u.uid, x0=u.x, y0=u.y, x1=tx, y1=ty, tg=t.uid, fl=fly, h=int(hit),

@@ -18,7 +18,7 @@ import functools
 import math
 
 from .fang_night import LIT_SPOT
-from .fang_village import BUILD_S, BUILDING, BURN, HUNGRY_MULT, KINDS, paid_cost, why_
+from .fang_village import BUILD_S, BURN, HUNGRY_MULT, KINDS, REPAIRING, paid_cost, why_
 
 LISTED = 90  # a building is on the list at this HP % or less (the wire's 5% steps: 91% shows as 95)
 MEND_HP_X = 2.0  # x BUILD_S worker-seconds for 0 -> 100% HP (half the price, twice the time)
@@ -543,7 +543,7 @@ class Repairs:
         if self.t < b.struck_t + STRUCK_S * f or self._bar_watched(bid, snap[0]):
             self._mend_leave(u, bid)
             return
-        u.state = BUILDING
+        u.state = REPAIRING
         u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
         ws = dt / f * (HUNGRY_MULT if u.hungry else 1.0) * (1.0 + self.carpenter(u)) * (MEND_NIGHT if night else 1.0)
         if b.broken:

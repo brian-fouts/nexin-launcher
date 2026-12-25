@@ -172,7 +172,7 @@ class BotVisit:
                 "stage": "wait", "t": self.t, "reason": None, "since": None, "next": -math.inf, "look": -math.inf,
                 # the entry it is on: a take or a lunge at somebody (`prey`) or a building (`bid`)
                 "kind": None, "prey": None, "bid": None, "claim": False, "wound": False, "at": None, "stand": None,
-                "depth": 0.0, "sum": 0.0, "via": None, "thru": False, "exit2": None, "sab": None, "walk": 0.0, "way": None, "way_t": -math.inf, "lit": 0.0, "lit_t": None, "blows": 0,
+                "depth": 0.0, "sum": 0.0, "via": None, "thru": False, "exit2": None, "sab": None, "wait_t": None, "sab_next": -math.inf, "walk": 0.0, "way": None, "way_t": -math.inf, "lit": 0.0, "lit_t": None, "blows": 0,
                 "engaged": None, "spot": None, "exit": None, "clean": False, "hide": False, "point_t": -math.inf,
                 # the whole night
                 "contact": False, "shown": False, "tries": 0, "entries": 0, "off": 0, "last": False, "weak": False,
@@ -1013,7 +1013,7 @@ class BotVisit:
             u.prey = None
         v["walk"] = self._walk_s(u, *pick["stand"])
         v["open"] = opens and kind not in ("lunge", "sabotage")
-        v.update(sum=pick.get("sum", pick["depth"]), via=pick.get("via"), thru=False, exit2=None, sab=None)
+        v.update(sum=pick.get("sum", pick["depth"]), via=pick.get("via"), thru=False, exit2=None, sab=None, wait_t=None)
         v.update(kind=kind, prey=pick.get("uid"), bid=pick.get("bid"),
                  claim="uid" in pick and not (wound and self._only_wounds(u, self.units[pick["uid"]])),
                  wound=wound, at=pick["at"], depth=pick["depth"], stand=pick["stand"], lit=0.0, lit_t=None,
@@ -1036,7 +1036,7 @@ class BotVisit:
         f = self._f()
         late = not v["contact"] and v["kind"] == "take" and self.night_t() > (LUNGE_BY_S + 20.0) * f
         limit = min(APPROACH_S, v["walk"] * 1.3 + 6.0) if v["kind"] == "lunge" and v["bid"] is None else APPROACH_S
-        if self.t - v["t"] > limit * f or late:
+        if self.t - v["t"] > limit * f and v["wait_t"] is None or late:
             self._visit_give_up(u, v, "late" if late else "walk")
             return False
         if v["prey"] is not None and self.t >= v["look"]:
@@ -1055,6 +1055,8 @@ class BotVisit:
                         not self.sab_ok(u, humans, v["at"], v["depth"], v["bid"]):
                     self._visit_give_up(u, v, "threat, blood or limit")
                     return False
+                if not self.towers_ok(u, v["at"], self._sab_need(u, v["at"], v["depth"])):
+                    return self._sab_wait(u, v)
             if v["prey"] is not None and not self._visit_ready(u, v, humans, blood):
                 self._visit_give_up(u, v, "threat, blood or aim")
                 return False
@@ -1150,6 +1152,8 @@ class BotVisit:
     def _visit_out(self, u, v, why, clean=False):
         """Leaves: whatever it holds is dropped, and straight back to the nearest dark."""
         from .fang_vampire import ATTACKING
+        if v["stage"] == "sabotage":
+            self.sab_tries.append((self.day, u.uid, why, u.hits_taken > 0))
         if u.act is not None:
             if v["stage"] in ("drag", "feed"):
                 v["dropped"].add(u.act[1])

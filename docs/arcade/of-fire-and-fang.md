@@ -6361,13 +6361,26 @@ Each ships alone; where a design needs a later one, it ships without that part a
     Sabotage state is appended to `Building.row` and follows the same resend limit.
     - **Built** (2026-12-25, branch work/fang-rp, not deployed; `fang_sabotage.py`, tests `test_fang_sabotage.py`). Message `{t: "sabotage", b}`;
       effects `sab` (kind and building id, to who sees it), `sabno` (`why`, to the player who asked), `sabseen` (`c` bar / brazier, `line`, to the humans).
-      - **Differs or added:** (1) A bot also leaves alone what stands within 30 m of a **tower** its side remembers, manned or not (`_known_tower_reaches`). Item 6
-        knows only remembered bows, and a tower's archer shoots from farther than he is seen: without this rule 14 of 18 trips in
-        twelve 3v3 bot matches (nights 1-3) ended on a hit and none was finished; over 20 matches vampire deaths went from 22 to 24, skips from 18
-        to 15 (small numbers). With it all 132 nights compared are as in step 10. No bot has finished a sabotage in a whole match yet, only in set-up tests. So
-        **against a bot village that has a tower, bots don't sabotage at all**.
-        **Decided (game-designer, 2026-12-25): replace this rule by "Numbers (RP)" item 6b** (held or silent towers, the beast's wall, the early start). Still to build here, before step 14.
-        (2) A look weighs the 6 nearest targets, outer side first (budget 1.0 ms). (3) Humans who could see the brazier's light see it go out,
+      - **Item 6b is built** (it replaced a "never within 30 m of a known tower" rule), with its fallback: a siege beast waits in the dark by its wall, up to 20 s, for a
+        bot at its sabotage entry (`beast_waits`). Both miss the targets against manned towers. Twelve 3v3 matches (seeds 11-16), nights 2 and 3, 24 coven nights:
+
+        | | Target | 6b | 6b + fallback |
+        |---|---|---|---|
+        | finished a night, bot village | >= 0.15 | 0 | 0 |
+        | tries that end on a hit | <= half | 0 of 6 | 0 of 3 |
+        | bot deaths, skips over 20 matches | <= 25, <= 18 | 19, 20 | 22, 16 |
+        | finished a night, towers empty, archers on the ground by the hearth | >= 0.5 | 0 | see the report of the step |
+        | finished a night, nobody with a bow in reach | >= 0.5 | 0.58 | see the report of the step |
+
+        **Why:** a gate stands 15.8 m out, in the 18 m pool of the bot village's own brazier, so the dark is 11 to 14 m away (not 2.7 to 7 m): the towers must look elsewhere
+        for 4.1 to 4.8 s. From night 2 all three planned towers stand and all three reach the gate, in each of 42 waits at the edge (20 matches);
+        in 39 none of them was held, in 30 the coven had no bear or boar left alive. Posted archers who stay on the ground
+        block it as well: the hearth is within 25 m of every gate. **For the game-designer to decide;** no other rule was added.
+      - **Unit states for the art:** `REPAIRING` 5 and `TEARING` 6 in the unit row, to who sees the unit. The client live today knows neither and shows
+        its `idle` clip for both, without the hammer sound: nothing breaks, but a repairer seems to stand still. So step 13's client (or two lines in
+        `clipFor` and `workSound`) should go live before or with the server.
+      - **Differs or added:** (1) Among targets, one whose towers are held or silent comes first, then the shallowest.
+        (2) A look weighs the 6 nearest targets, every side (0.4 to 0.5 ms of 1.0). (3) Humans who could see the brazier's light see it go out,
         from as far as the light was seen. (4) A bot whose coven has its aim full ends its night as built and doesn't sabotage.
       - **Two gate masks:** `nav.barred` is what is so (who can step through), `nav.vgate` what the vampires' side last saw (their paths, beasts included);
         `nav.gate` stays the footprints. A mended gate puts vampires and beasts standing in it out on the far side.

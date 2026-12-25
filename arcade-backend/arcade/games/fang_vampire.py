@@ -93,6 +93,7 @@ FEEDING, DRAGGING, COVERING, SLEEPING = 30, 31, 32, 33
 DRAINED, SINKING = 35, 36  # a body: drained (the pale look), sinking under the cover
 SINKING_DRAINED = 37  # a drained body sinking (verifier round 3: only a drained body wears the pale look)
 ATTACKING = 9
+TEARING = 6  # breaking a gate's bar or tearing down a brazier (under CARRYING: a step turns it into a walk)
 
 # --- N15 wings (one stage, owner 2026-12-19: S1 L3-6 `fang-vampire`, S3 L7-8 `fang-vampire-s3` with strike, sweep, guard)
 WINGS_LIVE = False  # W4: real matches keep the wings off until the W3b clips land; the `wings` dev scenario turns them on
