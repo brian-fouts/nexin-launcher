@@ -1700,6 +1700,7 @@ class VampireCore:
             if u.path and u.dest is not None and u.target is None:
                 self._goto(u, *u.dest, repath=math.inf)  # steer along the path it has, never re-plan
             return
+        self.bot_settle()  # SD-R6: day and night
         if u.target is not None or u.act is not None:
             return
         for v in self.near(u.x, u.y, HERO_BOT_AGGRO):

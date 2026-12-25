@@ -5432,6 +5432,9 @@ SD1. **Numbers** (done 2026-12-25, section above; game-designer; math only): dis
 SD2. **Server** (game-dev; arcade-backend `fang_village`): discounted settler price in the `settler` act and in the
      view's price; human bot uses it. Tests: price at S0, 3/4, 1/2, 1/4 strength; floor; cap unchanged; bot buys.
 SD3. **Frontend** (game-dev): the Settler tile shows the current price (greyed when short, as built).
+     *SD2 and SD3 built 2026-12-25* (branch `work/fang-sd`; shipped 2026-12-25): `settler_price`, `buy_settler` and `townsfolk` in
+     `fang_village.py`, `bot_settle` in `fang_bots.py`, `settlerCost` in `fangVillage.ts`; tests in
+     `test_fang_settlers.py`, the leak helper for the later slices in `tests/fang_leaks.py`.
 SD4. **Verify and ship** (verifier local -> push to main / CircleCI -> verifier live, one short pass); "What's next"
      -> "What's new". Small enough to ship before the VS steps.
 
@@ -5939,6 +5942,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
    starting size and, in the whole match, at most 1 settler per vampire seat (Easy, Normal) or 2 (Hard); humans have
    no such limit ("Numbers (SD1)", item 4);
    the stock drops by exactly the shown price; vampires get no comeback bonus of any kind.
+   *Shipped 2026-12-25* (SD): the settler comeback discount.
 
 #### VB: the vampire bot visits every night
 4. **VB1 brief** - game-designer; no deploy. Do VB1. Also: when the bot may enter light, how long it stays, how it gets

@@ -23,7 +23,7 @@ is gone until dusk: a vampire sleeping there is in the sun (the one sun test, `s
 import math
 
 from . import fang_maps
-from .fang_village import WEAPONS
+from .fang_village import BOT_SETTLER_S, BOT_SETTLERS, WEAPONS, upkeep_need
 
 
 def WEAPONS_COST(w):  # noqa: N802
@@ -229,6 +229,22 @@ class BotBrains:
             if self._spare_ok(WEAPONS_COST("axe")) and self.arm_unit(v, "axe", None):
                 made += 1
         return made > 0
+
+    def bot_settle(self):
+        """SD-R6: a village only bots run buys back what it lost, in a hero bot's think slot, at most one a second and
+        BOT_SETTLERS a vampire seat a match, never past its starting size, and only while the stock still covers the
+        next dawn's upkeep after paying (`_spare_ok` guards wood and stone only)."""
+        if self.t < self._settler_next or self.bot_settlers >= BOT_SETTLERS[self.bot_skill] * self.vseats:
+            return
+        self._settler_next = self.t + BOT_SETTLER_S
+        if not self.bot_village():
+            return
+        strength = self.townsfolk() + self.settlers
+        if strength >= self.s0:
+            return
+        people = sum(1 for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE)
+        if self.buy_settler(strength, keep=upkeep_need(people)) is None:
+            self.bot_settlers += 1
 
     def _plan_ready(self, u):
         it = self.plan_next(u)
