@@ -4,7 +4,7 @@ the bots stand at 0, 0 because they walk. shop.py makes the shop's pictures from
 import math
 import bpy
 from kit import *
-from scout import guns
+from scout import guns, masks as scout_paint
 
 def fin(p, x0, x1, y0, y1, z, back=0.0, t=0.9, mat=PAINT):
     """A swept blade standing out sideways from (x0..x1, y0) to y1."""
@@ -20,41 +20,46 @@ def nozzle(p, x0, x1, y, z, r, r2, ribs):
         p.add(tube((x + 0.28, y, z), (x - 0.28, y, z), R + 0.42, R - 0.1, 24), DARK if i % 2 else STEEL, 0)
 
 def engine(p, step):
+    """Nothing reaches further from the middle than the bare hull does (REACH): each step is broader and fuller, not longer."""
     Z = 3.8
     # 1: a wider ring round the old nozzle, on four straps
-    r = (4.9, 5.2, 5.0)[step - 1]
-    p.add(tube((-12.6, 0, Z), (-16.8, 0, Z), r - 0.3, r - 1.2, 28, r + 0.25), PAINT, 0)
-    for x in (-12.7, -14.7, -16.7): p.add(tube((x, 0, Z), (x - 0.7, 0, Z), r + 0.42, r - 0.7, 28), STEEL, 0)
-    for y in (-3.0, 3.0): p.add(box(-11.4, y, Z + 1.9, 3.4, 0.9, 0.7, inset=0.1), DARK, 0.1)
-    if step == 1: nozzle(p, -17.0, -21.4, 0, Z, 4.1, 4.9, 3)
-    if step == 2: nozzle(p, -17.0, -22.2, 0, Z, 4.2, 5.2, 4)
-    if step >= 2:  # side intakes: a scoop with a dark slatted mouth, a duct back to the ring
+    r = (5.3, 5.3, 5.0)[step - 1]
+    p.add(tube((-10.4, 0, Z), (-14.0, 0, Z), r - 0.3, r - 1.2, 28, r + 0.25), PAINT, 0)
+    for x in (-10.5, -12.2, -13.9): p.add(tube((x, 0, Z), (x - 0.7, 0, Z), r + 0.42, r - 0.7, 28), STEEL, 0)
+    for y in (-3.0, 3.0): p.add(box(-9.3, y, Z + 1.9, 3.4, 0.9, 0.7, inset=0.1), DARK, 0.1)
+    if step == 1: nozzle(p, -14.2, -19.3, 0, Z, 4.6, 5.3, 3)
+    if step == 2: nozzle(p, -14.2, -19.3, 0, Z, 4.6, 5.4, 4)
+    if step == 2:  # side intakes: a scoop with a dark slatted mouth, a duct back to the ring
         for s in (1, -1):
-            Q = [(-1.8, 6.3 * s), (-3.2, 9.6 * s), (-10.2, 10.0 * s), (-15.2, 7.0 * s), (-15.2, 4.6 * s), (-9.0, 5.6 * s)]
-            p.add(prism(Q if s > 0 else Q[::-1], 3.6, 6.7, 0.75), PAINT, 0.4, cuts=[((-8.2, 0), (1, 0))], gap=0.3, tint=0.08)
-            p.add(box(-2.9, 7.9 * s, 3.7, 1.5, 3.1, 2.4, rot=0.42 * s, inset=0.2), HOLE, 0)
-            for i in range(3): p.add(box(-2.4 - i * 0.18, (6.95 + i * 0.95) * s, 4.0, 1.9, 0.32, 2.5, rot=0.1 * s), STEEL, 0.05)
-            for i in range(3): p.add(box(-5.3 - i * 1.1, 8.0 * s, 6.5, 0.5, 2.0, 0.35), DARK, 0.05, lod="hi")
-            p.add(rod((-11.0, 7.6 * s, 6.2), (-15.4, 4.4 * s, 6.0), 0.8, 10), STEEL, 0)
-    if step == 3:  # three long finned nozzles
-        nozzle(p, -17.0, -26.6, 0, Z + 0.4, 3.9, 4.6, 7)
+            Q = [(0.6, 6.3 * s), (-0.8, 9.8 * s), (-9.4, 11.4 * s), (-14.6, 9.6 * s), (-15.2, 5.2 * s), (-7.6, 5.4 * s)]
+            p.add(prism(Q if s > 0 else Q[::-1], 3.6, 7.0, 0.8), PAINT, 0.4, cuts=[((-6.4, 0), (1, 0)), ((-11.6, 0), (1, 0))], gap=0.3, tint=0.08)
+            p.add(box(-0.5, 8.0 * s, 3.7, 1.5, 3.3, 2.7, rot=0.38 * s, inset=0.2), HOLE, 0)
+            for i in range(3): p.add(box(0.1 - i * 0.2, (6.95 + i * 1.0) * s, 4.0, 1.9, 0.32, 2.8, rot=0.1 * s), STEEL, 0.05)
+            for i in range(3): p.add(box(-3.2 - i * 1.1, 8.4 * s, 6.8, 0.5, 2.3, 0.35), DARK, 0.05, lod="hi")
+            p.add(rod((-9.0, 8.4 * s, 6.6), (-14.4, 4.6 * s, 6.2), 0.9, 10), STEEL, 0)
+    if step == 3:  # a long finned nozzle between two broad engine pods, each with its own scoop, nozzle and fin
+        nozzle(p, -14.2, -19.4, 0, Z + 0.4, 4.2, 4.6, 6)
         for s in (1, -1):
-            p.add(rod((-13.4, 6.6 * s, Z), (-17.0, 6.9 * s, Z), 2.3, 18, 2.6), PAINT, 0)
-            nozzle(p, -17.0, -24.0, 6.9 * s, Z, 2.3, 2.8, 5)
-            fin(p, -23.6, -16.4, 9.0 * s, 12.6 * s, Z, 3.0)
-            p.add(box(-23.0, 12.5 * s, Z - 0.7, 7.0, 0.8, 1.4, inset=0.12), STEEL, 0.12)
-        p.add(prism([(-13.0, -0.55), (-13.0, 0.55), (-25.8, 0.55), (-27.6, 0), (-25.8, -0.55)][::-1], Z + 4.2, Z + 7.0, 0.22), PAINT, 0.12)
+            Q = [(1.4, 5.6 * s), (0.2, 8.9 * s), (-6.0, 10.6 * s), (-12.6, 10.6 * s), (-13.4, 5.0 * s), (-7.6, 4.9 * s)]
+            p.add(prism(Q if s > 0 else Q[::-1], 3.6, 7.6, 0.9), PAINT, 0.4, cuts=[((-5.2, 0), (1, 0)), ((-9.8, 0), (1, 0))], gap=0.3, tint=0.08)
+            p.add(box(0.5, 7.2 * s, 3.7, 1.5, 3.2, 3.0, rot=0.35 * s, inset=0.2), HOLE, 0)
+            for i in range(3): p.add(box(1.0 - i * 0.2, (6.2 + i * 0.95) * s, 4.0, 1.9, 0.32, 3.1, rot=0.1 * s), STEEL, 0.05)
+            for i in range(3): p.add(box(-6.6 - i * 1.0, 7.8 * s, 7.4, 0.5, 2.6, 0.35), DARK, 0.05, lod="hi")
+            nozzle(p, -13.4, -16.7, 7.7 * s, Z + 0.4, 2.5, 2.9, 4)
+            fin(p, -12.2, -4.4, 10.0 * s, 13.2 * s, Z + 1.0, 2.6)
+            p.add(box(-10.8, 13.1 * s, Z + 0.2, 7.2, 0.8, 1.5, inset=0.12), STEEL, 0.12)
+        p.add(prism([(-10.2, -0.55), (-10.2, 0.55), (-17.8, 0.55), (-19.2, 0), (-17.8, -0.55)][::-1], Z + 4.2, Z + 7.0, 0.22), PAINT, 0.12)
 
 STUDS = [(-1.4, 6.0), (-8.4, 6.5), (5.4, 4.1)]
 def stud(p, x, y, z, r):
     """An emitter: a dark socket bolted to the plate, a steel collar and a rounded glass head."""
     p.add(disc(x, y, z, r * 1.5, 0.7, 8, r * 1.36, math.pi / 8), DARK, 0.12)
     p.add(tube((x, y, z + 0.5), (x, y, z + 1.4), r * 1.16, r * 0.72, 18, r * 1.05), STEEL, 0)
-    p.add(dome(x, y, z + 1.0, r * 0.88, r * 0.9, 18, 6), GLASS, 0); p.add(dome(x - r * 0.08, y, z + 1.0 + r * 0.36, r * 0.66, r * 0.62, 14, 4), WINDOW, 0)
+    p.add(dome(x, y, z + 1.0, r * 0.94, r * 0.95, 18, 6), WINDOW, 0)
     for k in range(4): a = k * math.pi / 2 + math.pi / 4; p.add(dome(x + math.cos(a) * r * 1.22, y + math.sin(a) * r * 1.22, z + 0.65, 0.2, 0.2, 8, 3), STEEL, lod="hi")
 
 def shield(p, step):
-    r = (1.55, 1.6, 1.7)[step - 1]; on = STUDS[:step]
+    r = (1.8, 1.8, 1.8)[step - 1]; on = STUDS[:step]
     for s in (1, -1):
         for x, y in on: stud(p, x, y * s, 4.4, r)
         if step >= 2:  # a raised rib from stud to stud
@@ -68,33 +73,58 @@ def shield(p, step):
         p.add(prism(C, 4.4, 7.3, 0.55), PAINT, 0.35, cuts=[((0, 1.9), (0, 1)), ((0, -1.9), (0, 1))], gap=0.25, tint=0.06)
         for i in range(7): p.add(box(2.85, (i - 3) * 1.35, 6.9, 2.0, 0.42, 0.9, inset=0.08), STEEL, 0.08)
 
-def arm(p, x, y, a, reach, z=1.6, tool="torch"):
-    """A jointed tool arm: shoulder, elbow, wrist, and what it holds."""
+def emitters(p, step):
+    """The shop's picture of a shield: its glowing heads at full size, a pair a step, on a small dark base with the rib and the collar."""
+    n, gap, w = step, 7.6, 4.7; L = (n - 1) * gap / 2
+    p.add(prism([(L + 4.3, -w - 1.6), (L + 4.3, w + 1.6), (L + 2.6, w + 3.4), (-L - 2.6, w + 3.4), (-L - 4.3, w + 1.6), (-L - 4.3, -w - 1.6), (-L - 2.6, -w - 3.4), (L + 2.6, -w - 3.4)], 0, 1.5, 0.45), DARK, 0.3)
+    for i in range(n):
+        x = L - i * gap
+        for s in (1, -1):
+            p.add(tube((x, w * s, 1.2), (x, w * s, 2.7), 3.9, 3.0, 32, 3.55), STEEL, 0); p.add(dome(x, w * s, 1.9, 3.15, 3.7, 32, 12), WINDOW, 0)
+            for k in range(6): a = k * math.pi / 3 + 0.5; p.add(dome(x + math.cos(a) * 3.62, w * s + math.sin(a) * 3.62, 2.2, 0.34, 0.5, 8, 3), DARK, lod="hi")
+            if i and step >= 2:  # the rib from head to head
+                p.add(rod((x + 3.0, w * s, 2.5), (x + gap - 3.0, w * s, 2.5), 1.35, 14), PAINT, 0)
+                p.add(tube((x + gap / 2 - 0.35, w * s, 2.5), (x + gap / 2 + 0.35, w * s, 2.5), 1.7, 1.2, 14), STEEL, 0)
+        p.add(box(x, 0, 1.3, 1.6, 2 * w - 6.6, 1.0, inset=0.2), STEEL, 0.15)
+    if step == 3:  # the ribbed collar: a heavy band round the whole base
+        A = [(L + 4.6, -w - 1.9), (L + 4.6, w + 1.9), (L + 2.8, w + 3.9), (-L - 2.8, w + 3.9), (-L - 4.6, w + 1.9), (-L - 4.6, -w - 1.9), (-L - 2.8, -w - 3.9), (L + 2.8, -w - 3.9)]
+        for (x0, y0), (x1, y1) in zip(A, A[1:] + A[:1]):
+            p.add(rod((x0, y0, 1.6), (x1, y1, 1.6), 1.15, 14), PAINT, 0); p.add(dome(x0, y0, 0.6, 1.5, 2.3, 14, 6), STEEL, 0); m = int(math.hypot(x1 - x0, y1 - y0) / 3)
+            for i in range(m): t = (i + 0.5) / m; e = 0.3 / math.hypot(x1 - x0, y1 - y0); p.add(tube((x0 + (x1 - x0) * (t - e), y0 + (y1 - y0) * (t - e), 1.6), (x0 + (x1 - x0) * (t + e), y0 + (y1 - y0) * (t + e), 1.6), 1.42, 1.0, 14), STEEL, 0)
+
+def arm(p, x, y, a, reach, z=1.6, tool="torch", up=0.0):
+    """A jointed tool arm: shoulder, elbow, wrist, and what it holds. `up` raises the elbow and the hand."""
+    ez, hz = z + 0.7 + up, z - 0.2 + up * 0.85; k = 1.0 + 0.45 * min(1.0, up)
     ex, ey = x + math.cos(a + 0.55) * reach * 0.55, y + math.sin(a + 0.55) * reach * 0.55; hx, hy = x + math.cos(a) * reach, y + math.sin(a) * reach
-    p.add(rod((x, y, z), (ex, ey, z + 0.7), 0.36, 8), STEEL, 0); p.add(rod((ex, ey, z + 0.7), (hx, hy, z - 0.2), 0.3, 8), STEEL, 0)
-    p.add(dome(ex, ey, z + 0.35, 0.52, 0.7, 10, 4), DARK, 0); p.add(dome(x, y, z - 0.1, 0.6, 0.75, 10, 4), DARK, 0)
+    p.add(rod((x, y, z), (ex, ey, ez), 0.36 * k, 8), STEEL, 0); p.add(rod((ex, ey, ez), (hx, hy, hz), 0.3 * k, 8), STEEL, 0)
+    p.add(dome(ex, ey, ez - 0.35, 0.52 * k, 0.7 * k, 10, 4), DARK, 0); p.add(dome(x, y, z - 0.1, 0.6 * k, 0.75 * k, 10, 4), DARK, 0)
     c, s = math.cos(a), math.sin(a)
     if tool == "torch":
-        p.add(rod((hx, hy, z - 0.2), (hx + c * 1.3, hy + s * 1.3, z - 0.5), 0.38, 8, 0.16), DARK, 0); p.add(dome(hx + c * 1.3, hy + s * 1.3, z - 0.6, 0.24, 0.3, 8, 3), WINDOW, 0)
+        p.add(rod((hx, hy, hz), (hx + c * 1.5 * k, hy + s * 1.5 * k, hz - 0.3), 0.42 * k, 8, 0.18 * k), DARK, 0); p.add(dome(hx + c * 1.5 * k, hy + s * 1.5 * k, hz - 0.5, 0.3 * k, 0.4 * k, 8, 3), WINDOW, 0)
     else:
-        for k in (-1, 1): p.add(box(hx + c * 0.6 - s * 0.42 * k, hy + s * 0.6 + c * 0.42 * k, z - 0.55, 1.4, 0.3, 0.55, rot=a - 0.25 * k), STEEL, 0.06)
+        for j in (-1, 1): p.add(box(hx + (c * 0.7 - s * 0.5 * j) * k, hy + (s * 0.7 + c * 0.5 * j) * k, hz - 0.4, 1.7 * k, 0.4 * k, 0.65 * k, rot=a - 0.25 * j), STEEL, 0.06)
 
 def bot(p, step):
-    """A crab-like welder: an armoured shell, bent legs with clamping feet, a lit eye, tool arms at the front."""
-    k = (1.0, 1.28, 1.42)[step - 1]; n = (2, 2, 3)[step - 1]
+    """A crab-like welder: an armoured shell, bent legs with clamping feet, a lit eye. 1: small, its legs folded against the shell,
+    no arms; 2: half as big again, standing, with a torch and a claw raised in front; 3: six legs and four arms."""
+    k = (0.95, 1.4, 1.5)[step - 1]; n = (2, 2, 3)[step - 1]
     for s in (1, -1):
         for i in range(n):
-            t = (i - (n - 1) / 2) / max(1, n - 1) * 1.9 * k; kx, ky = t * 1.35, 2.15 * k * s; fx, fy = t * 1.75, 2.95 * k * s
+            t = (i - (n - 1) / 2) / max(1, n - 1) * 1.9 * k
+            if step == 1:  # folded: the knee against the shell, the foot tucked under it
+                p.add(rod((t * 1.1, 1.3 * k * s, 1.0 * k), (t * 0.35, 2.05 * k * s, 1.7 * k), 0.42 * k, 8), DARK, 0); p.add(rod((t * 0.35, 2.05 * k * s, 1.7 * k), (t * 1.5, 1.95 * k * s, 0.35 * k), 0.36 * k, 8), STEEL, 0)
+                p.add(disc(t * 1.5, 1.95 * k * s, 0, 0.6 * k, 0.45, 10, 0.45 * k), DARK, 0.06); continue
+            kx, ky = t * 1.35, 2.15 * k * s; fx, fy = t * 1.75, 2.95 * k * s
             p.add(rod((t, 1.0 * k * s, 1.3 * k), (kx, ky, 2.0 * k), 0.34 * k, 8), DARK, 0); p.add(rod((kx, ky, 2.0 * k), (fx, fy, 0.3), 0.28 * k, 8), STEEL, 0)
             p.add(disc(fx, fy, 0, 0.55 * k, 0.45, 10, 0.4 * k), DARK, 0.06)
     shell = [(2.0, 0.75), (1.0, 1.5), (-1.3, 1.6), (-2.2, 0.9)]
     p.add(prism([(x * k, y * k) for x, y in shell] + [(x * k, -y * k) for x, y in shell[::-1]], 0.9 * k, 2.2 * k, 0.2), DARK, 0.2)
     top = [(1.2, 0.95), (-1.0, 1.25), (-1.9, 0.7)]
     p.add(prism([(x * k, y * k) for x, y in top] + [(x * k, -y * k) for x, y in top[::-1]], 2.1 * k, 2.9 * k, 0.28 * k), PAINT, 0.2, cuts=[((-0.4 * k, 0), (1, 0))], gap=0.16)
-    p.add(disc(1.45 * k, 0, 1.9 * k, 0.55 * k, 0.45 * k, 14), STEEL, 0.05); p.add(dome(1.45 * k, 0, 2.3 * k, 0.4 * k, 0.4 * k, 14, 4), WINDOW, 0)
-    if step == 1: arm(p, 1.9, 0.9, 0.2, 2.0)
-    else:
-        arm(p, 2.2 * k, 1.0 * k, 0.35, 2.7 * k); arm(p, 2.2 * k, -1.0 * k, -0.35, 2.5 * k, tool="claw")
+    e = 0.55 if step == 1 else 0.4
+    p.add(disc(1.45 * k, 0, 1.9 * k, (e + 0.15) * k, 0.45 * k, 14), STEEL, 0.05); p.add(dome(1.45 * k, 0, 2.3 * k, e * k, 0.45 * k, 14, 4), WINDOW, 0)
+    if step >= 2:
+        arm(p, 1.5 * k, 1.35 * k, 0.55, 2.7 * k, z=2.0 * k, up=1.9 * k); arm(p, 1.5 * k, -1.35 * k, -0.55, 2.6 * k, z=2.0 * k, tool="claw", up=1.9 * k)
         p.add(rod((-2.0 * k, 0, 2.2 * k), (-3.0 * k, 0, 1.7 * k), 0.55 * k, 12), STEEL, 0)  # its gas bottle
     if step == 3: arm(p, -1.6 * k, 1.3 * k, 2.5, 2.0 * k, tool="claw"); arm(p, -1.6 * k, -1.3 * k, -2.5, 2.0 * k)
 
@@ -107,41 +137,51 @@ def cradle(p):
     for x in (-13.6, -6.4): p.add(box(x, 0, 5.8, 0.9, 6.2, 0.7), DARK, 0.1)
 
 def needles(p):
-    """The needle gun: a longer armoured nose and four long barrels, two a side."""
-    nose = [(24.6, 0), (23.0, 0.62), (17.0, 1.7), (10.4, 2.7), (7.8, 2.2), (7.8, 0)]
-    p.add(prism(mirror(nose), 4.3, 6.4, 0.55), PAINT, 0.32, cuts=[((12.4, 0), (1, 0)), ((17.6, 0), (1, 0))], gap=0.26, tint=0.08)
-    for x in (12.4, 17.6): p.add(box(x, 0, 6.1, 0.6, 2.4 if x < 15 else 1.5, 0.5), DARK, 0.08, lod="hi")
+    """The needle gun: a heavier armoured nose over the old one and four slim barrels, two a side, their tips level with it."""
+    nose = [(20.1, 0), (18.9, 0.9), (14.6, 2.3), (9.6, 3.0), (6.6, 2.5), (6.6, 0)]
+    p.add(prism(mirror(nose), 4.3, 6.6, 0.55), PAINT, 0.32, cuts=[((10.6, 0), (1, 0)), ((14.8, 0), (1, 0))], gap=0.26, tint=0.08)
+    for x in (10.6, 14.8): p.add(box(x, 0, 6.3, 0.6, 2.8 if x < 12 else 1.9, 0.5), DARK, 0.08, lod="hi")
     for s in (1, -1):
-        p.add(box(5.0, 4.6 * s, 4.2, 6.8, 3.9, 2.0, inset=0.35), DARK, 0.25); p.add(box(4.0, 4.6 * s, 6.0, 3.2, 2.6, 0.9, inset=0.25), PAINT, 0.2)
-        for i in range(4): p.add(box(6.3 + i * 0.6, 4.6 * s, 6.1, 0.3, 3.1, 0.4), STEEL, 0.05, lod="hi")
-        for y in (3.55, 5.65):
-            p.add(rod((8.0, y * s, 5.3), (11.0, y * s, 5.3), 0.72, 12), STEEL, 0)
-            p.add(tube((10.6, y * s, 5.3), (25.0, y * s, 5.3), 0.44, 0.2, 10, 0.34), STEEL, 0)
-            for x in (13.2, 14.6, 16.0): p.add(tube((x, y * s, 5.3), (x + 0.5, y * s, 5.3), 0.7, 0.4, 10), DARK, 0)
-            p.add(tube((23.6, y * s, 5.3), (25.4, y * s, 5.3), 0.62, 0.26, 12, 0.5), DARK, 0)
-        p.add(box(18.2, 4.6 * s, 4.9, 0.8, 2.9, 0.8), STEEL, 0.1)
-        p.add(rod((12.6, 2.0 * s, 5.4), (18.2, 3.9 * s, 5.2), 0.3, 8), DARK, 0)
+        p.add(box(3.4, 5.2 * s, 4.2, 7.6, 4.6, 2.2, inset=0.35), DARK, 0.25); p.add(box(1.9, 5.2 * s, 6.2, 3.6, 3.2, 1.0, inset=0.25), PAINT, 0.2)
+        for i in range(4): p.add(box(4.5 + i * 0.6, 5.2 * s, 6.3, 0.3, 3.6, 0.4), STEEL, 0.05, lod="hi")
+        for y in (4.0, 6.3):
+            e = 19.3 if y < 5 else 18.6
+            p.add(rod((6.8, y * s, 5.3), (9.8, y * s, 5.3), 0.8, 12), STEEL, 0)
+            p.add(tube((9.4, y * s, 5.3), (e, y * s, 5.3), 0.5, 0.2, 10, 0.4), STEEL, 0)
+            for x in (11.0, 12.4, 13.8): p.add(tube((x, y * s, 5.3), (x + 0.5, y * s, 5.3), 0.78, 0.4, 10), DARK, 0)
+            p.add(tube((e - 1.4, y * s, 5.3), (e + 0.4, y * s, 5.3), 0.68, 0.26, 12, 0.56), DARK, 0)
+        p.add(box(15.4, 5.15 * s, 4.9, 0.8, 3.2, 0.8), STEEL, 0.1)
+        p.add(rod((10.8, 2.4 * s, 5.4), (15.4, 4.3 * s, 5.2), 0.3, 8), DARK, 0)
 
-MOUNTS = {"muzzle_n0": (25.6, 3.55, 5.3, 0), "muzzle_n1": (25.6, -5.65, 5.3, 0), "muzzle_n2": (25.6, 5.65, 5.3, 0), "muzzle_n3": (25.6, -3.55, 5.3, 0),
-    "plume_1": (-21.2, 0, 3.8, math.pi), "plume_2": (-22.0, 0, 3.8, math.pi), "plume_3": (-26.4, 0, 4.2, math.pi),
-    "plume_3l": (-23.8, 6.9, 3.8, math.pi), "plume_3r": (-23.8, -6.9, 3.8, math.pi)}
+# the hit circle is 15; only thin tips may reach past it, by at most 35% (guide "The model follows the hit circle")
+REACH = 20.25
+MOUNTS = {"muzzle_n0": (19.7, 4.0, 5.3, 0), "muzzle_n1": (19.0, -6.3, 5.3, 0), "muzzle_n2": (19.0, 6.3, 5.3, 0), "muzzle_n3": (19.7, -4.0, 5.3, 0),
+    "plume_1": (-19.1, 0, 3.8, math.pi), "plume_2": (-19.1, 0, 3.8, math.pi), "plume_3": (-19.5, 0, 4.2, math.pi),
+    "plume_3l": (-16.5, 7.7, 4.2, math.pi), "plume_3r": (-16.5, -7.7, 4.2, math.pi)}
 # name: (builder, where its middle (cx, cy of the hull) sits on the SIZE x SIZE sheet, half size, hull point at the middle)
 SIZE = 64
 PIECES = {
     "shield_3": (lambda p: shield(p, 3), (10.6, 9.4), (9.6, 9.0), (-1.6, 0)), "shield_2": (lambda p: shield(p, 2), (27.4, 9.4), (6.4, 9.0), (-4.9, 0)),
-    "shield_1": (lambda p: shield(p, 1), (37.4, 9.4), (2.9, 9.0), (-1.4, 0)), "engine_1": (lambda p: engine(p, 1), (47.0, 6.6), (6.2, 6.0), (-15.8, 0)),
-    "engine_2": (lambda p: engine(p, 2), (11.4, 29.8), (10.8, 10.6), (-12.0, 0)), "engine_3": (lambda p: engine(p, 3), (36.4, 33.6), (13.6, 13.6), (-14.8, 0)),
-    "guns": (guns, (54.2, 18.2), (8.6, 6.0), (8.0, 0)), "needles": (needles, (12.6, 48.6), (12.2, 7.4), (13.4, 0)),
-    "bot_1": (lambda p: bot(p, 1), (57.0, 29.0), (4.8, 3.6), (0.6, 0)), "bot_2": (lambda p: bot(p, 2), (57.0, 37.6), (6.2, 4.6), (0.9, 0)),
-    "bot_3": (lambda p: bot(p, 3), (55.6, 49.6), (7.2, 5.4), (0, 0)), "cradle": (cradle, (34.0, 53.0), (6.2, 5.0), (-10.0, 0)),
+    "shield_1": (lambda p: shield(p, 1), (37.4, 9.4), (2.9, 9.0), (-1.4, 0)), "engine_1": (lambda p: engine(p, 1), (47.0, 6.8), (6.5, 6.2), (-13.6, 0)),
+    "engine_2": (lambda p: engine(p, 2), (11.4, 31.4), (10.7, 12.2), (-9.4, 0)), "engine_3": (lambda p: engine(p, 3), (34.6, 33.4), (11.9, 14.4), (-9.0, 0)),
+    "guns": (guns, (54.2, 18.2), (8.6, 6.0), (8.0, 0)), "needles": (needles, (11.6, 52.4), (11.2, 8.3), (10.0, 0)),
+    "bot_1": (lambda p: bot(p, 1), (54.0, 28.0), (3.0, 3.0), (0.1, 0)), "bot_2": (lambda p: bot(p, 2), (55.4, 37.2), (7.0, 5.4), (1.4, 0)),
+    "bot_3": (lambda p: bot(p, 3), (55.4, 49.2), (7.8, 5.9), (1.0, 0)), "cradle": (cradle, (34.0, 53.6), (6.2, 5.0), (-10.0, 0)),
 }
 
+def paint(x, y, part):
+    """Painted where that team's hull is painted, bare steel where it is steel; a bot as the spot it rests on."""
+    return scout_paint(x - 10.0 if part.startswith("bot") else x, y, "hull")
+
 def build(out_models, out_tex, name="loadout", res=512):
-    sh = Sheet(name, SIZE, res, painted=True, chips=0.1, masks=lambda x, y, part: (1, 1, 1, 1),
-               scorch=lambda x, y, n, part: ((0.75 * smooth(-19.5, -25, x + (n - 0.5) * 6 - 0.9 * np.abs(y) * (part == "engine_3")) if part.startswith("engine") else 0 * x), 0.95 * smooth(0.50, 0.62, n) * (not part.startswith("bot"))))
+    sh = Sheet(name, SIZE, res, painted=True, chips=0.1, masks=paint,
+               scorch=lambda x, y, n, part: ((0.75 * smooth(-15.5, -20.5, x + (n - 0.5) * 6 - 0.9 * np.abs(y) * (part == "engine_3")) if part.startswith("engine") else 0 * x), 0.95 * smooth(0.50, 0.62, n) * (not part.startswith("bot"))))
     objs = []
     for n, (make, at, half, mid) in PIECES.items():
         p = sh.part(n, (at[0] - mid[0], at[1] - mid[1]), half); p.mid = mid; p.only = "hi"; make(p); p.only = "lo"; DETAIL[0] = 0.5; make(p); DETAIL[0] = 1.0; objs.append(p.mesh())
+        if not n.startswith(("bot", "cradle")):
+            far = max(math.hypot(v.co.x, v.co.y) for v in objs[-1].data.vertices); print(f"  {n}: reaches {far:.2f} from the middle, {far / 15 * 100 - 100:.0f}% past the hit circle")
+            assert far <= REACH, (n, max(((math.hypot(v.co.x, v.co.y), tuple(v.co)) for v in objs[-1].data.vertices)))
     bake(sh, out_tex)
     for n, (x, y, z, a) in MOUNTS.items():
         e = bpy.data.objects.new(n, None); e.location = (x, y, z); e.rotation_euler[2] = a; objs.append(e)

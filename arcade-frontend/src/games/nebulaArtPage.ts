@@ -95,7 +95,7 @@ export const VIEWS: Record<string, View> = {
   shimmer: { name: "The shield stops a shot", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].map((team) => ({ team, patch: 0.6, fit: { shield: 3 }, at: still((team - 1.5) * 80, 0, 0.5 + team, 0) })) }) },
   needles: { name: "Needle gun", make: () => ({ me: -1, cam: [0, 0], actors: [{ team: 0, fit: { gun: "needle" as const }, at: still(-150, 0, 0, 0) }, { team: 1, fit: FULL, at: still(120, 0, 2.2, 0) }],
     extra: (fx, t) => {
-      const every = 0.125, speed = 900, reach = 245, color = NEBULA_TEAMS[0].color, side = [3.55, -5.65, 5.65, -3.55]; // the server's needle: 8 a second, 900 px/s
+      const every = 0.125, speed = 900, reach = 245, color = NEBULA_TEAMS[0].color, side = [4, -6.3, 6.3, -4]; // the server's needle: 8 a second, 900 px/s
       for (let n = Math.floor(t / every), i = 0; i < 6; i++) {
         const k = n - i, age = t - k * every, d = age * speed, y = side[((k % 4) + 4) % 4], x = -150 + 25.6; if (k < 0) continue;
         if (age < 0.04) fx.muzzle(x, y, 0, color, 9, age / 0.04);
@@ -146,7 +146,7 @@ const SPRITES: Record<string, { station?: Partial<StationLook>; ship?: { a: numb
   neutral: { station: { team: -1, arms: NONE, orb: "none", open: 1 }, up: 35, at: [0, 0], wide: 416 },
   dead: { station: { team: -1, arms: GONE, orb: "none", open: 1, burnt: 1 }, up: 35, at: [0, 0], wide: 416 },
   gun: { ship: { a: -0.62 }, up: 48, at: [9, -7], wide: 27 },
-  needle: { ship: { a: -0.62, fit: { gun: "needle" } }, up: 48, at: [12.5, -9], wide: 31 },
+  needle: { ship: { a: -0.62, fit: { gun: "needle" } }, up: 48, at: [9.6, -7], wide: 29 },
 };
 async function spritePage(app: HTMLElement, key: string, team: number) {
   const s = SPRITES[key], canvas = document.createElement("canvas"); app.append(canvas); canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%";

@@ -45,6 +45,16 @@ describe("the models", () => {
     for (const p of ["engine", "shield", "bot"]) { expect(g[`${p}_2`]).toBeGreaterThan(g[`${p}_1`]); expect(g[`${p}_3`]).toBeGreaterThan(g[`${p}_2`]); }
     expect(12 * (Math.max(hull.hull, hull.hull_hurt) + g.engine_3 + g.shield_3 + g.bot_3 + g.cradle + g.needles)).toBeLessThanOrEqual(90_000);
   });
+  it("nothing a Scout carries reaches further past its hit circle (15) than 35%: shots never seem to pass through it", () => {
+    const b: Uint8Array = fs.readFileSync(new URL("models/nebula/loadout.glb", pub)), v = new DataView(b.buffer, b.byteOffset, b.byteLength), n = v.getUint32(12, true);
+    const j = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + n)));
+    for (const node of j.nodes) {
+      if (node.mesh === undefined || node.name.startsWith("bot")) continue; // bots walk on the hull
+      const a = j.accessors[j.meshes[node.mesh].primitives[0].attributes.POSITION], s = (a.normalized ? 1 / 32767 : 1) * (node.scale?.[0] ?? 1), o = node.translation ?? [0, 0, 0];
+      const far = Math.max(...[a.min, a.max].flatMap((p: number[]) => [Math.abs(p[0] * s + o[0]), Math.abs(p[2] * s + o[2])]));
+      expect(far, node.name).toBeGreaterThan(4); expect(far, node.name).toBeLessThanOrEqual(15 * 1.35 + 0.05);
+    }
+  });
   it("the station has every part, within the triangle limit in its heaviest state", () => {
     const g = glb("models/nebula/station.glb");
     for (const n of ["deck", "arm", "arm_hurt", "arm_off", "stump", "gun", "gun_hurt", "petal", "petal_in"]) expect(g[n], n).toBeGreaterThan(50);

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { atlasProblems, hasAtlas } from "../games/shopLogic";
-import { emblemStyle, MiniMap, NEBULA_SHOP_KEYS, nebulaShopAtlas, NEBULA_CROSSHAIR, nebulaCrosshair } from "./nebulaHudArt";
+import { emblemStyle, MiniMap, NEBULA_SHOP_KEYS, nebulaShopAtlas, NEBULA_COVERS, NEBULA_CROSSHAIR, nebulaCrosshair } from "./nebulaHudArt";
 import { NEBULA_TEAMS } from "./nebulaMaterial";
 
 const DIR = "public/art-textures/nebula/";
@@ -25,6 +25,7 @@ describe("Nexin Nebula HUD pictures", () => {
       expect([...NEBULA_SHOP_KEYS].sort()).toEqual([...items].sort()); expect(atlasProblems(a, items), game).toEqual([]); expect(hasAtlas(game)).toBe(true);
       expect(a.image).toMatch(/^shop-[0-9a-f]{8}\.webp$/); expect(existsSync(dir + a.image)).toBe(true); expect(readFileSync(dir + a.image).length).toBeLessThan(200_000);
       NEBULA_SHOP_KEYS.forEach((k, i) => expect(a.frames[k]).toEqual({ x: (i % 5) * 160, y: Math.floor(i / 5) * 160, w: 160, h: 160 })); // the rack cuts it by these places
+      NEBULA_COVERS.forEach((k, i) => expect(a.frames[k]).toEqual({ x: i * 160, y: 320, w: 160, h: 160 })); expect(a).toMatchObject({ width: 800, height: 480 });
     }
   });
   it("four different emblems, each its own place on the sheet", () => {
