@@ -61,7 +61,8 @@ The view is 800,000 px² of world. With the site header and the fixed HUD, that 
 ## The six ships
 
 **The model follows the hit circle.** The body fills about two thirds of the collision circle or more. Only thin tips (nose, prongs, fins)
-may reach past it, by at most 35% of the radius. Otherwise shots appear to miss a ship they touched. No class is scaled up
+may reach past it, by at most 35% of the radius. Broad corners, like the front corners of the
+Missile frigate and the Dreadnought, stay within 20%. Otherwise shots appear to miss a ship they touched. No class is scaled up
 to look better.
 
 **The nose points at the mouse** (*default*): guns are fixed to the hull and shots leave the visible muzzle. Thrust comes from
@@ -153,8 +154,11 @@ four heavy gun arms. Not a sphere with docking arms, which is what the old game 
 
 - **Deck:** radius 160, exactly the shelter and capture area, so its edge *is* the boundary and nothing needs drawing. Layered dark
   plates, trenches, pipes, hatches, small lit windows.
-- **Deck is dark** (`#2a2e35` to `#3d434c`): ships over it must stand out. Each ship over the deck drops a soft shadow down and
-  to the right, so you see it is above the station.
+- **Deck is dark, so ships stand out.** Brightest allowed, measured on the game view as an average over each part: deck plates
+  L* 28, the collar round the orb and the petals L* 34, the inner lamp ring L* 38 and at most 40% as wide as at the
+  first gate (about 3 px, was 8). The strong team color belongs on the rim and the arms. A ship's steel is L* 52 or more.
+- Each ship over the deck has a soft dark shadow all round it, and drops a longer one down and to the right. Every team's Scout
+  must read over ring, collar and plate on its own deck, in color and in greyscale, at 1280 x 720.
 - **Orb:** radius 44, in a well at the center, under four armor petals. A slow, deep glow in the holder's color, never above 60%
   brightness, so a ship over it still reads.
 - **Arms:** four, on the diagonals, 46 wide, from the deck edge to a rounded tip 240 from the center. The twin-gun pod sits in the
@@ -197,7 +201,7 @@ color. Smoke and fire keep natural colors. The visible core is as wide as the sh
 
 | Weapon | In flight | Hit |
 |---|---|---|
-| Light projectiles | short bright slugs, 10 long, alternating from the two barrels | small spark |
+| Light projectiles | a slim slug, 10 long, with a hot head and a thin fading tail, alternating from the two barrels | team-colored sparks and a brief glow |
 | Needle gun | hair-thin needles, 22 long, four in quick turn | needle sticks, glows, fades in 0.4 s; more stuck needles as the streak grows |
 | Laser beam | one steady beam, 8 wide with a 3 wide hot core, from the lens to what it touches; stops dead at 260 | glowing spot, metal sparks |
 | Focusing beam | a twisted double beam, 8 wide, its hot core growing from 3 to 7 and whitening as it heats; stops at 300 | the spot turns molten, plates drip |
@@ -210,6 +214,9 @@ color. Smoke and fire keep natural colors. The visible core is as wide as the sh
 | Siege gun | a huge dark shell, 24 across, slowly rolling, glowing base | heavy fireball and thrown debris, blast 110 |
 | Shockwave shell | the same size with a bright ring round its waist | fireball, then a hard double pressure ring, blast 125; shoved ships' exhaust and debris stream outward |
 
+- **The station's arm guns** fire a heavier shell: dark body, glowing base in the team's color, short tail.
+- **No shot is a plain egg or petal**, and none has an even colored rim. Hits on the station show team-colored sparks and a glow that
+  read at 1280 x 720.
 - **No homing look:** nothing curves, wobbles off its line, swivels its nose or locks on. Missile smoke is dead straight.
 - **No mines:** nothing sits still and waits, and nothing blinks like a bomb.
 - Shots stop exactly where the server says: beams never draw past their range, and railgun streaks end at the station.
@@ -317,10 +324,10 @@ that first. Anything titled "Design" or "Designed" is out. Existing files marked
 | Orb destroyed | the biggest one: `lowboom2` (u), a metal groan, falling scrap |
 | Station captured | new: Epidemic "Machines, Fan, Large, Industrial, Farm, Power Up ..." winding up with heavy clamps |
 | Engine | a very quiet low rumble from existing `roar`, lower for heavy hulls |
-| Dock, launch, buy | new: heavy clamp and latch; launch adds `torch`; buy = existing `chips1` |
+| Dock, launch, buy | new: heavy clamp and latch; launch adds `torch`; buy = the heavy clamp and latch, not `chips1` (the owner rejected a sound cut from the same recordings) |
 | Repair | quiet welding from the arc recording |
 | Own hull below 25% | existing `skimmer_armor_critical` (owner's own voice recording), if the words fit; otherwise nothing |
-| Match start | existing `start_drum`, as in every arcade game |
+| Match start | the launch sound, existing `torch`, lowered: every ship launches at that moment. Not `start_drum` (the owner rejected it) |
 
 One moment, one mixed file: a kill never stacks separate clips. The Scout's 8 shots a second must sound like a weapon, not ticking.
 
