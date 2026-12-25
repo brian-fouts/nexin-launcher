@@ -97,6 +97,16 @@ export class NebulaFx {
       this.over.add(x + Math.cos(d) * go, y + Math.sin(d) * go, len, 4.2, d, CELLS.spark, FIRE, 0.9, 0.7 + 0.6 * f, 0, 0, Math.min(1, f * 1.6));
     }
   }
+  /** The short local ripple where a shot meets a dock's protected ring, about 40 wide, `k` 0..1 through its 0.4 s; `a` = the way
+   *  out from the dock. Never the whole ring: only the spot that was hit shows. */
+  ripple(x: number, y: number, a: number, color: string, k: number) {
+    const [r, g, b] = srgb(color), f = 1 - k, c = Math.cos(a), s = Math.sin(a);
+    for (let i = 0; i < 2; i++) {
+      const q = Math.max(0, k - i * 0.16), w = 24 + 8 * q, h = 46 + 16 * q, back = 5 * q - 5; if (q <= 0 && i) continue;
+      this.over.add(x + c * back, y + s * back, w, h, a, CELLS.ripple, TINT, 0.9, r * 0.92 + 0.08, g * 0.92 + 0.08, b * 0.92 + 0.08, (i ? 0.55 : 1) * f * (0.4 + 0.6 * f));
+    }
+    this.over.add(x, y, 30, 30, 0, CELLS.glow, TINT, 1, r, g, b, 0.6 * f * f * f);
+  }
   /** A burning spot: a deep red-orange flame under a thin column of smoke that drifts down and to the right. */
   burn(x: number, y: number, size: number, t: number, seed: number) {
     for (let i = 0; i < 5; i++) {

@@ -1,12 +1,16 @@
-import { existsSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { emblemStyle, MiniMap, NEBULA_CROSSHAIR, nebulaCrosshair } from "./nebulaHudArt";
 import { NEBULA_TEAMS } from "./nebulaMaterial";
 
+let fs: any;
+beforeAll(async () => {
+  // @ts-ignore: no @types/node here; vitest runs in node
+  fs = await import("node:fs");
+});
 const DIR = "public/art-textures/nebula/";
 /** A WebP's size in px (VP8X, VP8L or VP8 header). */
 function webp(name: string): [number, number] {
-  const b = readFileSync(DIR + name), kind = b.toString("latin1", 12, 16);
+  const b = fs.readFileSync(DIR + name), kind = b.toString("latin1", 12, 16);
   if (kind === "VP8X") return [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)];
   if (kind === "VP8L") { const n = b.readUInt32LE(21); return [1 + (n & 0x3fff), 1 + ((n >> 14) & 0x3fff)]; }
   return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
@@ -14,7 +18,7 @@ function webp(name: string): [number, number] {
 
 describe("Nexin Nebula HUD pictures", () => {
   it("every sheet is there, at the size the code cuts it by", () => {
-    for (const [f, w, h] of [["hud_marks.webp", 512, 176], ["hud_marks2.webp", 1024, 352], ["hud_pics.webp", 832, 616], ["hud_map.webp", 292, 292]] as const) { expect(existsSync(DIR + f), f).toBe(true); expect(webp(f), f).toEqual([w, h]); }
+    for (const [f, w, h] of [["hud_marks.webp", 512, 176], ["hud_marks2.webp", 1024, 352], ["hud_pics.webp", 832, 616], ["hud_map.webp", 292, 292]] as const) { expect(fs.existsSync(DIR + f), f).toBe(true); expect(webp(f), f).toEqual([w, h]); }
   });
   it("four different emblems, each its own place on the sheet", () => {
     for (const size of ["score", "row", "big"] as const) expect(new Set(NEBULA_TEAMS.map((_, t) => emblemStyle(t, size))).size).toBe(4);
