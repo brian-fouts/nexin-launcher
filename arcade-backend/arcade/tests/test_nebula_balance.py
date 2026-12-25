@@ -62,7 +62,7 @@ def test_guns_match_the_doc(gun):
 def test_the_other_numbers():
     assert D.CLASSES["scout"]["guns"] == ("light", "needle") and [c["guns"][1] for c in D.CLASSES.values()] == \
         ["needle", "focus", "rail", "charged", "remote", "shock"]
-    assert (D.WEAPONS["needle"]["streak"], D.WEAPONS["needle"]["streak_max"]) == (0.2, 2.6)
+    assert (D.WEAPONS["needle"]["streak"], D.WEAPONS["needle"]["streak_max"]) == (0.2, 3.4)
     assert (D.WEAPONS["focus"]["heat"], D.WEAPONS["focus"]["heat_max"]) == (0.25, 2.0)
     assert (D.WEAPONS["remote"]["top"], D.WEAPONS["remote"]["accel"]) == (1000, 700)
     assert D.WEAPONS["shock"]["shove"] == (320, 100) and D.WEAPONS["siege"]["station"] == D.WEAPONS["shock"]["station"] == 1.25

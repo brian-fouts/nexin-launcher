@@ -88,8 +88,8 @@ SWAP_GAP = 0.5  # s between two hull swaps
 # up: its reload is the plasma cannon's, so 1.2 s of charge gives the design's 0.5 shots a second (build).
 WEAPONS = {
     "light": {"name": "Light guns", "kind": "bolt", "price": 0, "dmg": 5, "rate": 8, "speed": 800, "range": 420, "r": 3},
-    "needle": {"name": "Needle gun", "kind": "bolt", "price": 500, "dmg": 7, "rate": 8, "speed": 900, "range": 460, "r": 3,
-               "pierce": True, "streak": 0.20, "streak_max": 2.6},
+    "needle": {"name": "Needle gun", "kind": "bolt", "price": 500, "dmg": 6, "rate": 8, "speed": 900, "range": 460, "r": 3,
+               "pierce": True, "streak": 0.20, "streak_max": 3.4},
     "laser": {"name": "Laser beam", "kind": "beam", "price": 0, "dmg": 40, "rate": 1, "speed": 0, "range": 260, "r": 4},
     "focus": {"name": "Focusing beam", "kind": "beam", "price": 600, "dmg": 46, "rate": 1, "speed": 0, "range": 300, "r": 4,
               "heat": 0.25, "heat_max": 2.0},

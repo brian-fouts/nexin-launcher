@@ -95,7 +95,7 @@ describe("Nexin Nebula's shop", () => {
   });
   it("the tooltip compares what you have with what you would get", () => {
     const items = garageItems(me({ parts: [1, 0, 2], up: [] }), stat()), line = (i: number) => tooltip(items[i], 9999).lines.join(" | ");
-    expect(line(0)).toContain("40 damage a second → 56 damage a second, up to 146"); expect(line(1)).toContain("374 speed, 504 thrust → 408 speed, 588 thrust");
+    expect(line(0)).toContain("40 damage a second → 48 damage a second, up to 163"); expect(line(1)).toContain("374 speed, 504 thrust → 408 speed, 588 thrust");
     expect(line(2)).toContain("no shield → 30 shield"); expect(line(3)).toContain("3 hull a second → 4.5 hull a second");
     expect(items.map((i) => i.cost)).toEqual([500, 500, 200, 1000]); expect(tooltip(garageItems(me({ parts: [3, 3, 3], up: ["scout"] }), stat())[0], 0).lines[0]).toBe("MAX");
     expect(["needle", "engine", "shield", "repair"].map((k) => itemId(k, { parts: [1, 0, 2] }))).toEqual(["needle", "engine2", "shield1", "repair3"]);
@@ -155,6 +155,16 @@ describe("the message box while you fly", () => {
     expect(line({ gold: 100 })).toBe("Next: Engine step 1, 200 gold"); expect(line({ gold: 260 })).toMatch(/^Engine step 1 is within reach: shop in your dock/); expect(line({ gold: 260, shop: true })).toBe("");
     expect(line({ gold: 0, parts: [1, 1, 1] })).toBe("Next: Engine step 2, 500 gold"); expect(line({ gold: 0, parts: [2, 2, 2] })).toBe("Next: Needle gun, 500 gold");
     expect(line({ parts: [3, 3, 3], up: ["scout"] })).toBe("Your ship carries everything there is"); expect(garageLine({ st: "flying" }, {})).toBe("");
+  });
+  it("tells a newcomer with catch-up gold to spend it before the first launch, and they can", async () => {
+    await begin({ gold: 1350 }); const pen = () => words(dom.hud.all("sk-pen")[0]).replace(/\s+/g, " ");
+    expect(hinted()).toBe(true); expect(pen()).toContain("Press B to shop"); expect(pen()).toContain("1350 gold to spend first");
+    key("KeyB"); expect(open()).toBe(true); step(view({ gold: 1350 })); dom.dispatch(cell(0), "pointerdown", { button: 0 }); expect(sent.filter((m) => m.act)).toEqual([{ act: "buy", item: "needle" }]); expect(sent.some((m) => m.mx || m.my)).toBe(false);
+    step(view({ gold: 50, up: ["scout"] })); expect(pen()).not.toContain("to spend"); expect(pen()).toContain("launches you where you aim");
+  });
+  it("in a narrow window the plaques drop the teams' names before a score is cut off (measured in a browser: 573 px with 4 teams, 452 with 3)", () => {
+    const css = readFileSync("src/art/nebulaHud.css", "utf8"), from = (sel: string) => Number(css.match(new RegExp(`@media \\(max-width: (\\d+)px\\) \\{[^@]*${sel.replace(/[.()]/g, "\\$&")} \\.hud-res-slot\\[class\\*="hud-res-team"\\] small[^@]*display: none`))?.[1]);
+    expect(from(".hud-res:has(.hud-res-gold):has(.hud-res-team3)")).toBeGreaterThanOrEqual(573 + 592); expect(from(".hud-res:has(.hud-res-gold):has(.hud-res-team2)")).toBeGreaterThanOrEqual(452 + 592); expect(from(".hud-res:has(.hud-res-team3)")).toBeGreaterThanOrEqual(477 + 592);
   });
   it("shows in the box beside the parts", async () => { await begin({ st: "flying", shop: false, gold: 100 }); expect(words(dom.hud.all("sk-pen")[0])).toContain("Next: Engine step 1"); });
 });

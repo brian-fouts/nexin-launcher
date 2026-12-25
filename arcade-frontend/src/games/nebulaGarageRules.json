@@ -107,14 +107,14 @@
   "needle": {
    "name": "Needle gun",
    "kind": "bolt",
-   "dmg": 7,
+   "dmg": 6,
    "rate": 8,
    "speed": 900,
    "range": 460,
    "r": 3,
    "pierce": true,
    "streak": 0.2,
-   "streak_max": 2.6,
+   "streak_max": 3.4,
    "price": 500
   }
  },
