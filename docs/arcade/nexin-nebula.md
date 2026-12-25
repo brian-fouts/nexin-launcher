@@ -697,7 +697,22 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
 **Built 2026-12-25** (switch `hulls` off, so not live). What the rules leave open is set in `nebula_data.py` under `BOT_`: which hull "the team needs" comes from the duel model against the enemy
 hulls the bot has seen, half as much weight for breaking an enemy station or holding its own, and less for a hull a teammate already has.
 
-**Measured with bots, hulls on, first 10 minutes of a 30-minute match. "Done means" 13 fails with the hulls on:**
+**Measured 2026-12-25 with everything above built** (paying in, softer guns, hulls +15%, 1 gold per 3 kills behind, Interceptor rule). First 10 minutes of a
+30-minute match unless said otherwise. **The target of at most 10 one-sided matches in 100 is missed at 10 minutes; whole matches are even.** Nothing was tuned after it.
+
+| | Matches | One team at 70% or more | Median life | 30 s to 3 min | Under 30 s |
+|---|---|---|---|---|---|
+| 2 teams | 100 | **21** | 92 s | 47% | 21% |
+| 2 teams, whole 30 minutes | 25 | 0 (largest share 60%) | 74 s | 52% | 23% |
+| 3 teams | 90 | 0 (largest 62%) | 108 s | 48% | 18% |
+| 4 teams | 60 | 0 (largest 53%) | 146 s | 40% | 17% |
+
+- 3 teams, matches won by dock: left 29, lower right 37, upper right 24 of 90; kill shares 32, 35 and 33%.
+- Scouts are gone from minute 10 on in full matches: every team then flies 2 Gunships and one of each other hull. At 5 minutes 10% of ships are Scouts with 2 teams, 24% with 3, 33% with 4.
+- Interceptors are a sixth of the ships and 42% of the deaths in full matches (median life 40 s); Dreadnoughts 2% (over 11 minutes).
+- With 2 teams the left dock won 60 of 100 and 15 of 25, with 52 and 50.5% of the kills.
+
+**Before that: measured with the first hulls and guns, without paying in, first 10 minutes of a 30-minute match. "Done means" 13 fails with the hulls on:**
 
 | | Matches | One team at 70% or more | Median life | Lives under 30 s |
 |---|---|---|---|---|
@@ -856,7 +871,7 @@ Measured with paying in, the guns at -10 to -17% (beams 36 and 40) and rule 8 in
 | 4 teams, both runs | 60 | 0 | 124 and 145 s | 45 and 39% |
 
 - After the fifth minute lives settle at 60 to 64 s with 2 teams. By `median grows with hull ^ 1.9`, **+15% on the five hulls** gives 1.3 times that, about 80 s. The Scout stays at 165: it is flown early, when lives are long
-  enough. This last step, the beams at 34 and 38 and the higher behind-on-kills gold are by formula and **not yet measured**.
+  enough. This last step, the beams at 34 and 38 and the higher behind-on-kills gold are by formula; measured afterwards in section 4, "Bots and hulls".
 - Early lead: the leaders' share peaks in minutes 4 to 6, when the first hulls arrive, and is back near 55% by minute 10.
 
 **Dropping in late.** Against a full Scout, by formula (1 = even):

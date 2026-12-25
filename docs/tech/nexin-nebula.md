@@ -73,6 +73,9 @@ N7 **Names of the hulls, guns and blasts** (Release 3). Ids are the keys of `CLA
    - *Events* (`fx`): `{k: "blast", x, y, w, r, tm}`: the middle, the gun, the true radius (smaller for a small charge) and the shooter's team. It comes for every burst: on a ship,
      on the station, at the aimed distance of a shell without a hit, and when a click sets off the warhead. A missile that reaches its range without a hit ends without
      one, and so does a shot a dock's ring stops (`ward`). `{k: "hit", x, y, w, sh?}` is for shots without a blast only. No time: it happened in the view it comes with.
+   - *Paying in*: `{act: "pay", item}` puts all whole gold you carry towards a hull or its better gun (parts can't be paid in parts), only where you may shop and
+     only with the hulls on. `me.paid = {id: gold}` when there is any; what is left to pay is `price - paid`. Enough gold buys the item. `{act: "buy", item}` stays all
+     or nothing, and takes the paid gold into account. News to you: `{k: "bought", item, paid}`; without `paid` the item is yours. It is part of the ship's saved record.
    - *Shove*: no event of its own. Pushed ships show it in their next `vx, vy`; draw the wave from the blast (`weapons.shock.shove`).
 
 ## V: what a client may know (server side, never hidden by the client)
