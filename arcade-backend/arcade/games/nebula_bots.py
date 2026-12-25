@@ -12,7 +12,9 @@ How a team of them plays, without anyone giving orders:
   the others.
 
 `think` decides, 5 times a second (T5); `drive` steers and aims every tick from what `think` left in the Brain. Both run
-inside Game._bot. A docked bot buys the first thing on its own list that it can pay (`shop`)."""
+inside Game._bot. A docked bot buys the first thing on its own list that it can pay (`shop`). With the other hulls on, it
+saves for the one its team needs and flies home with the price (`_garage`; Balance v1, "Bots and hulls")."""
+import functools
 import math
 
 from . import nebula_data as D
@@ -27,13 +29,37 @@ OPEN_RALLY = 900.0  # px from it: where a team gathers before it goes for an ope
 TASTES = (("needle", "shield1", "engine1", "repair1", "shield2", "engine2", "repair2", "shield3", "engine3", "repair3"),
           ("engine1", "shield1", "needle", "engine2", "repair1", "shield2", "engine3", "repair2", "shield3", "repair3"),
           ("shield1", "repair1", "engine1", "needle", "shield2", "repair2", "engine2", "shield3", "repair3", "engine3"))
+FIRST_PARTS = ("engine1", "shield1")  # they move along to the hull it saves for
 NEAR_STATION = 620.0  # px from the station's center: at the fight
 CROWDED = 150.0  # px a target counts as farther away for each teammate on it beyond the first
 
 
+@functools.lru_cache(None)
+def _duel(cls: str, up: int, other: str, other_up: int) -> float:
+    """How well one hull does against another with the same few parts: Balance v1's model, above 0 = better."""
+    return math.log(M.duel((cls, up, 1, 1), (other, other_up, 1, 1)))
+
+
+def _middle(value) -> dict:
+    """Of every class with its base and its upgraded gun: how far above the average of all, as a logarithm."""
+    v = {(c, up): math.log(value(c, up)) for c in D.CLASSES for up in (0, 1)}
+    mean = sum(v.values()) / len(v)
+    return {k: x - mean for k, x in v.items()}
+
+
+BREAKING = _middle(lambda c, up: M.station_dps(M.gun(c, up)))  # against the station
+HOLDING = _middle(lambda c, up: D.CLASSES[c]["hull"] / (1 - D.CLASSES[c]["armor"]))  # on it
+if D.SWITCHES["hulls"]:  # worked out when the server starts, not in a running match
+    for _c in D.CLASSES:
+        for _o in D.CLASSES:
+            for _k in range(4):
+                _duel(_c, _k & 1, _o, _k >> 1)
+
+
 class Brain:
     __slots__ = ("memory", "goal", "stop", "foe", "aim_at", "err", "home", "spotted", "side", "turn_at", "push", "wait",
-                 "spot", "spot_at", "job", "rest", "commit", "held", "shop_at")
+                 "spot", "spot_at", "job", "rest", "commit", "held", "shop_at", "foes", "hull", "since", "saves", "deaths",
+                 "no_gun", "died", "swapped")
 
     def __init__(self):
         self.memory = Sightings(D.BOT_FORGET)
@@ -54,6 +80,14 @@ class Brain:
         self.commit = 0.0  # it just helped break the station: in, whatever waits there, until then
         self.held: int | None = None  # who held the station when it last looked (None: it never has)
         self.shop_at = 0.0
+        # with the other hulls on
+        self.foes: dict = {}  # enemy ship -> (class, upgraded gun), as it last saw it
+        self.hull: str | None = None  # the hull it chose, bought or not
+        self.since = 0.0  # when it bought it (or chose one it had)
+        self.saves: str | None = None  # the hull or gun it saves for
+        self.deaths = 0  # since it began to
+        self.no_gun: set = set()  # the hulls whose better gun it gave up on
+        self.died = self.swapped = -1  # the life it last died in, and the one it last changed hulls in
         self.job = ""  # what it is doing (tests and tools/nebula_life.py only)
 
 
@@ -65,6 +99,9 @@ def think(g, s) -> None:
         b.side = -b.side if s.rng.random() < 0.7 else b.side
         b.turn_at = t + s.rng.uniform(0.5, 1.3)
     if s.state == "dead":
+        if b.died != s.life:
+            b.died = s.life
+            b.deaths += b.saves is not None
         if b.push:
             _beaten(g, s, b)
         b.foe = b.goal = b.aim_at = b.wait = None
@@ -98,6 +135,10 @@ def think(g, s) -> None:
             b.goal = _on_deck(s, b, t)
         else:
             b.goal = g.docks[s.team]
+    elif b.saves is not None and not seen and s.gold >= _price(b.saves) and g.bot_may_spend(s) and not _capturing(s, on_deck):
+        b.job, b.push, b.wait = "shop", False, None  # no more fights with the full price aboard
+        dock = g.docks[s.team]
+        b.goal = _on_deck(s, b, t) if ours and here < _off(s, *dock) else dock
     elif t > 12.0 and (ours or open_) and _outnumbered(g, s, b, near):
         b.job, b.push, b.goal = "regroup", False, _rally(g, s, OPEN_RALLY)  # not in one by one: with the others
     elif ours:
@@ -113,9 +154,138 @@ def think(g, s) -> None:
 
 
 def shop(g, s) -> None:
-    """Everything it can pay, the first on its list first. Death takes half of what isn't spent, so it never saves up."""
-    while any(g.buy(s, item) for item in TASTES[s.place % len(TASTES)]):
+    """Everything it can pay, the first on its list first. Death takes half of what isn't spent, so for parts it never saves."""
+    taste = TASTES[s.place % len(TASTES)]
+    if g.on["hulls"]:
+        taste = _garage(g, s, taste)
+    while any(g.buy(s, item) for item in taste):
         pass
+
+
+def _garage(g, s, taste: tuple) -> tuple:
+    """Hulls and their guns. Back comes what it may buy as soon as it can pay: nothing while it saves."""
+    b, left = s.brain, g.minutes * 60 - g.t
+    late = left < D.BOT_LATE
+    b.saves = None
+    _swap(g, s)
+    if b.hull is None or b.hull not in s.owned and not _allowed(g, s, b.hull) or \
+            b.hull in s.owned and g.t - b.since >= D.BOT_NEXT_GOAL and not _wants_gun(s):
+        _choose(g, s, _need(g, s, left))
+    if b.hull not in s.owned:  # the first parts, then the hull and nothing else
+        for item in FIRST_PARTS:
+            g.buy(s, item)
+        if any(g.offer(s, item) is not None for item in FIRST_PARTS) and not late:
+            return ()
+        tired = b.deaths >= (D.BOT_GIVES_UP_BIG if b.hull == "dreadnought" else D.BOT_GIVES_UP)
+        if not late and (tired or not _in_time(s, b.hull, left)):
+            _settle(g, s, left)
+        if g.buy(s, b.hull):
+            b.since, b.deaths, b.swapped = g.t, 0, s.life
+        elif b.hull not in s.owned and not late:
+            b.saves = b.hull
+            return ()
+    if s.cls == D.START_CLASS:  # as with the Scout alone
+        return taste
+    gun = M.gun(s.cls, 1)
+    parts = tuple(item for item in taste if item[:-1] in D.PARTS)
+    if late or not _wants_gun(s):
+        return ("repair1", gun) + parts if late else parts
+    if not g.buy(s, "repair1") and g.offer(s, "repair1") is not None:
+        return ()
+    if g.buy(s, gun):
+        b.deaths = 0
+    elif b.deaths >= D.BOT_GIVES_UP:
+        b.deaths = 0
+        b.no_gun.add(s.cls)
+    else:
+        b.saves = gun
+        return ()
+    return parts
+
+
+def _swap(g, s) -> None:
+    """Into another of its hulls when the team needs that one more, once a life at most."""
+    b = s.brain
+    if b.swapped == s.life or len(s.owned) < 2:
+        return
+    best = max((c for c in D.CLASSES if c in s.owned and (c == s.cls or _allowed(g, s, c))), key=lambda c: _worth(g, s, c))
+    if _worth(g, s, best) > _worth(g, s, s.cls) + D.BOT_SWAPS and g.swap(s, best):
+        b.swapped = s.life
+        if b.hull in s.owned:
+            b.hull = best
+
+
+def _choose(g, s, hull: str) -> None:
+    b = s.brain
+    b.hull, b.deaths = hull, 0
+    if hull in s.owned:
+        b.since = g.t
+
+
+def _need(g, s, left: float) -> str:
+    """The hull its team needs most now, of those that keep to the rules and that it can still pay in time."""
+    best, score = s.cls, _worth(g, s, s.cls) + D.BOT_SWAPS if s.brain.hull else -math.inf
+    for c in D.CLASSES:
+        if D.class_on(c, g.on) and _allowed(g, s, c) and (c in s.owned or _in_time(s, c, left)):
+            v = _worth(g, s, c)
+            if v > score:
+                best, score = c, v
+    return best
+
+
+def _settle(g, s, left: float) -> None:
+    """It waited long enough: the dearest hull it can pay now, else a cheaper goal."""
+    b = s.brain
+    new = [c for c in D.CLASSES if g.offer(s, c) is not None and _allowed(g, s, c)]
+    can = [c for c in new if _price(c) <= s.gold]
+    if can:
+        hull = max(can, key=_price)
+    else:
+        hull = next((c for c in D.BOT_SETTLES if c in new and _price(c) < _price(b.hull) and _in_time(s, c, left)), s.cls)
+    _choose(g, s, hull)
+
+
+def _price(item: str) -> int:
+    return (D.CLASSES.get(item) or D.WEAPONS[item])["price"]
+
+
+def _in_time(s, cls: str, left: float) -> bool:
+    """It could still save up for this hull and then fly it for five minutes."""
+    return s.gold + D.BOT_INCOME * max(0.0, left - D.BOT_FLIES) >= _price(cls)
+
+
+def _wants_gun(s) -> bool:
+    return s.cls != D.START_CLASS and s.cls not in s.upgraded and s.cls not in s.brain.no_gun
+
+
+def _capturing(s, on_deck: bool) -> bool:
+    c = s.station["c"] if s.station else None
+    return bool(on_deck and c and c[0] == s.team and c[1] > 0)
+
+
+def _allowed(g, s, cls: str) -> bool:
+    """Room for one more of this hull in the team: teammates tell each other what they fly and what they save for."""
+    first, same, light = s.team * g.per_team, 0, cls in D.BOT_LIGHT
+    for m in g.ships[first:first + g.per_team]:
+        if m is s:
+            continue
+        goal = m.brain.hull if m.bot else m.cls
+        same += goal == cls or cls != D.START_CLASS and m.cls == cls
+        light = light or (goal or m.cls) in D.BOT_LIGHT
+    return light and same < D.BOT_MOST.get(cls, 2)
+
+
+def _worth(g, s, cls: str) -> float:
+    """What a hull is worth to its team now, from what this seat has seen: against the enemy ships it met, against or on the
+    station, and less for every teammate with the same one."""
+    b, up = s.brain, int(cls in s.upgraded)
+    v = sum(_duel(cls, up, *o) for o in b.foes.values()) / len(b.foes) if b.foes else _duel(cls, up, D.START_CLASS, 0)
+    look = s.station
+    if look and look["b"]:
+        v += D.BOT_NEEDS * (HOLDING if look["o"] == s.team else BREAKING)[cls, up]
+    first = s.team * g.per_team
+    return v - D.BOT_SAME_HULL * sum(m is not s and (m.brain.hull if m.bot and m.brain.hull else m.cls) == cls
+                                     for m in g.ships[first:first + g.per_team])
 
 
 def _look(g, s, b) -> list:
@@ -127,6 +297,7 @@ def _look(g, s, b) -> list:
         if abs(dx) <= hw and abs(dy) <= hh:
             o = g.ships[i]
             b.memory.saw((i, o.life), g.t, o.x, o.y, o.vx, o.vy)
+            b.foes[i] = o.cls, int(o.cls in o.upgraded)
             if g.target_ok(o, s.team) and not g.protected(o):
                 out.append((math.hypot(dx, dy), o))
     b.memory.prune(g.t)

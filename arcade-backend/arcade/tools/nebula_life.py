@@ -41,7 +41,7 @@ def play(teams: int, minutes: float, seed: int, skill: str = "normal", garage: b
     was = dict(D.SWITCHES)
     D.SWITCHES.update(garage=garage or hulls or was["garage"], hulls=hulls or was["hulls"])
     try:
-        g = nebula.Game({"teams": teams, "time_limit": 60, "kill_limit": 300, "bot_skill": skill}, random.Random(seed))
+        g = nebula.Game({"teams": teams, "time_limit": max(5, round(minutes)) if hulls else 60, "kill_limit": 300, "bot_skill": skill}, random.Random(seed))
     finally:
         D.SWITCHES.update(was)
     g.begin()
