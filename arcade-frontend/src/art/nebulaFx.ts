@@ -155,9 +155,9 @@ export class NebulaFx {
   blast(x: number, y: number, size: number, k: number, seed: number) {
     if (k < 0 || k >= 1) return;
     const f = 1 - k, rnd = (i: number) => { const h = Math.sin(seed * 9.17 + i * 41.3) * 24634.63; return h - Math.floor(h); };
-    if (k > 0.10) for (let i = 0; i < 4; i++) { // smoke first, so the fire burns through it and leaves it behind
+    if (k > 0.32) for (let i = 0; i < 4; i++) { // smoke once the fire reddens, drawn first so the fire burns through it and leaves it behind
       const a = rnd(i + 9) * 6.28, z = size * (0.55 + 0.75 * k), d = size * (0.10 + 0.30 * k);
-      this.top.add(x + Math.cos(a) * d + k * size * 0.14, y + Math.sin(a) * d - k * size * 0.10, z, z, a + k * 0.6, CELLS.smoke + Math.min(15, Math.floor(k * 16)), SMOKE, 0, 0.27, 0.255, 0.26, 0.60 * f ** 1.2 * Math.min(1, (k - 0.10) * 6));
+      this.top.add(x + Math.cos(a) * d + k * size * 0.14, y + Math.sin(a) * d - k * size * 0.10, z, z, a + k * 0.6, CELLS.smoke + Math.min(15, Math.floor(k * 16)), SMOKE, 0, 0.27, 0.255, 0.26, 0.60 * f ** 1.2 * Math.min(1, (k - 0.32) * 4));
     }
     if (k < 0.75) for (let i = 0; i < 4; i++) {
       const q = Math.min(1, Math.max(0, (k / 0.75 - i * 0.05) / (1 - i * 0.05))), a = rnd(i) * 6.28, d = size * (i ? 0.24 : 0) * (0.5 + q), z = size * (0.55 + 0.5 * Math.sqrt(q)) * (i ? 0.60 + 0.2 * rnd(i + 3) : 1);
