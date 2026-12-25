@@ -840,7 +840,7 @@ def test_session_info_waiting_match_anonymous(checkers, uuid_game_api):
     assert (body["game_id"], body["game_name"], body["mode"]) == (checkers["game_id"], "Checkers", "creatable")
     assert body["game_slug"] == "checkers"
     s = body["session"]
-    assert set(s) == SESSION_KEYS
+    assert set(s) == SESSION_KEYS | {"may_return"}
     assert s["session_id"] == sid and s["state"] == "waiting"
     assert s["roster"] == [{"name": "A", "host": True}] and s["players"] == {"count": 1, "max": 2}
     assert s["actions"] == {"rejoin": False, "resume": False, "join": False, "watch": True, "full": False}  # no identity: no join
@@ -852,7 +852,7 @@ def test_session_info_same_row_as_game_page(checkers, uuid_game_api):
     a, b = browser("A"), browser("B")
     sid = _session(checkers, uuid_game_api, a)
     row = b.get(f"/api/v2/games/{checkers['game_id']}").json()["sessions"][0]
-    assert _info(b, sid).json()["session"] == row
+    assert _info(b, sid).json()["session"] == {**row, "may_return": False}
     assert row["actions"]["join"] is True
 
 
@@ -877,7 +877,7 @@ def test_session_info_rostered_viewer_can_resume(checkers, uuid_game_api):
     beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia, ib], connected=[ib], state="in_progress"))
     r = _info(a, sid)
     assert set(r.json()) == {"game_id", "game_slug", "game_name", "mode", "session"}
-    assert set(r.json()["session"]) == SESSION_KEYS
+    assert set(r.json()["session"]) == SESSION_KEYS | {"may_return"}
     assert r.json()["session"]["actions"]["resume"] is True
 
 
@@ -1014,21 +1014,77 @@ def test_rejoin_complete_unknown_non_uuid_or_server_gone_is_ended(checkers, uuid
     assert _rejoin(a, other).status_code == 404
 
 
+@pytest.fixture
+def drop_in(uuid_game_api):
+    """A running match of a game whose roster is unlocked (Nexin Nebula, 2 seats): A came as a player and has left."""
+    app = make_app("Drop In")
+    c = app_client(app)
+    server_id = register(c, roster="unlocked", players={"min": 1, "max": 2}).json()["server_id"]
+    a = browser("A")
+    sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+
+    def on(*ids, **kw):
+        beat(c, server_id, snap(sid, roster=list(ids), connected=list(ids), locked=False, state="in_progress", **kw))
+    on(a.me["identity_id"])
+    on()
+    return {"a": a, "sid": sid, "on": on, "c": c, "game_id": app.app_id}
+
+
 @pytest.mark.django_db
-def test_rejoin_refuses_an_unlocked_roster_leaver(uuid_game_api):
+def test_a_reload_brings_a_player_of_an_unlocked_roster_back(drop_in):
+    """The seat freed as the page closed; the person who had it comes straight back while one is free."""
+    a, sid = drop_in["a"], drop_in["sid"]
+    row = _info(a, sid).json()["session"]
+    assert row["may_return"] is True and row["you_are_in"] is False and row["actions"]["rejoin"] is False  # no chip
+    assert _mine(a).json()["sessions"] == []  # nor a row in "Your games"
+    r = _rejoin(a, sid)
+    assert r.status_code == 200
+    t = tickets.redeem(ticket_of(r.json()["url"]), game_id=str(drop_in["game_id"]))
+    assert t["identity_id"] == a.me["identity_id"] and t["role"] == "player" and t["session_id"] == sid
+    drop_in["on"]("x", "y")  # both seats went to others meanwhile: the seat count decides, as for everyone
+    REGISTRY.sessions[sid].pending.clear()
+    assert _rejoin(a, sid).status_code == 409
+
+
+@pytest.mark.django_db
+def test_nobody_else_gets_into_an_unlocked_roster_by_rejoin(drop_in):
+    sid = drop_in["sid"]
+    b = browser("B")  # has only the link
+    assert _info(b, sid).json()["session"]["may_return"] is False
+    r = _rejoin(b, sid)
+    assert r.status_code == 409 and r.json() == NOT_IN and b.me["identity_id"] not in REGISTRY.sessions[sid].pending
+    assert _info(browser(), sid).json()["session"]["may_return"] is False and _rejoin(browser(), sid).status_code == 401
+    a = drop_in["a"]  # A came back to watch: a reload never makes a watcher a player
+    assert a.post(f"/api/v2/sessions/{sid}/tickets", {"role": "watcher"}, format="json").status_code == 200
+    assert _info(a, sid).json()["session"]["may_return"] is False and _rejoin(a, sid).status_code == 409
+
+
+@pytest.mark.django_db
+def test_an_unlocked_roster_over_or_gone_brings_nobody_back(drop_in, clock):
+    a, sid = drop_in["a"], drop_in["sid"]
+    clock.t += reg.SERVER_TTL_SECONDS + 1
+    assert _rejoin(a, sid).status_code == 404
+    clock.t -= reg.SERVER_TTL_SECONDS + 1
+
+
+@pytest.mark.django_db
+def test_a_fixed_rosters_seat_is_all_that_counts_there(checkers, uuid_game_api):
+    """may_return is for unlocked rosters only: elsewhere a ticket once given means nothing without the seat."""
+    a = browser("A")
+    sid = _session(checkers, uuid_game_api, a)
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=["x", "y"], connected=["x", "y"], state="in_progress"))
+    assert _info(a, sid).json()["session"]["may_return"] is False and _rejoin(a, sid).json() == NOT_IN
+
+
+@pytest.mark.django_db
+def test_an_unlocked_roster_the_game_locked_keeps_the_seat(uuid_game_api):
     app = make_app("Drop In")
     c = app_client(app)
     server_id = register(c, roster="unlocked", players={"min": 1, "max": 4}).json()["server_id"]
     a = browser("A")
     sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
-    ia = a.me["identity_id"]
-    beat(c, server_id, snap(sid, roster=[], connected=[], locked=False, state="in_progress"))  # left: seat freed
-    assert _rejoin(a, sid).json() == NOT_IN
-    # even a stale roster entry on an unlocked session holds no seat to come back to
-    beat(c, server_id, snap(sid, roster=[ia], connected=[], locked=False, state="in_progress"))
-    assert _rejoin(a, sid).status_code == 409
-    beat(c, server_id, snap(sid, roster=[ia], connected=[], locked=True, state="in_progress"))  # game locked it
-    assert _rejoin(a, sid).status_code == 200
+    beat(c, server_id, snap(sid, roster=[a.me["identity_id"]], connected=[], locked=True, state="in_progress"))
+    assert _info(a, sid).json()["session"]["you_are_in"] is True and _rejoin(a, sid).status_code == 200
 
 
 @pytest.mark.django_db

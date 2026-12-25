@@ -33,6 +33,10 @@ Facts checked (2026-12-15):
   `me/sessions` and this check use one predicate (`REGISTRY.is_rostered_live(session, identity_id, now)`).
   Tests: rostered connected + disconnected -> 200; non-member with free seats + intent=rejoin -> 409; no identity ->
   401; complete/unknown -> 404 `ENDED`; unlocked-roster lobby leaver -> 409.
+  **Added 2026-12-25 (Nexin Nebula, unlocked roster):** its leaver's seat frees at once, so a reload would find nobody "in".
+  `REGISTRY.may_return` lets an identity whose last ticket for this live session was a player's use `intent=rejoin` too,
+  through the normal seat count (full -> 409). A watcher, or someone with only the link, still gets 409. It adds no chip, no
+  "Your games" row and changes no fixed-roster game. `GET sessions/<id>` says `may_return` so `/rejoin/<id>` knows.
 - **R2 Nothing new leaks.** `me/sessions` returns exactly `game_id, game_name, session_id, state` per row (plus the
   row's `you_are_in`), only for the caller's identity, `Cache-Control: no-store`, `401` without identity. Never
   identity ids, server ids, frontend/control URLs, IPs, ports or tickets. Session ids stay uuid4; they are not

@@ -33,7 +33,7 @@ import nebula from "./games/nebula";
 import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
-import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
+import { LOST_TEXT, afterNoTicket, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
 import { installNavGuard } from "./navGuard";
 
 const FACTORIES: Record<string, GameFactory> = {
@@ -158,6 +158,8 @@ function playPage(gi: GameInfo) {
   bar.querySelector("a")?.addEventListener("click", () => guard.leave());
 
   const ws = new WebSocket(wsUrl(location, launch));
+  // Nexin Nebula: people come and go all match, so a leaver's seat goes back to a bot at once
+  if (gi.slug === "nexin-nebula") freeSeatOnLeave(window, () => ws.close(), () => { guard.leave(); location.reload(); });
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
   // ping every second (also keeps the seat alive); the server answers with a pong at once. The round trip shows next
   // to the framerate (fpsMeter.ts; owner 2026-12-13: "just put ping next to framerate on the hud", no lag messages)

@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { miniDom } from "./games/miniDom.fixture";
 import {
+  REJOINS, freeSeatOnLeave,
   ENDED_TEXT, HOP_FAILED_TEXT, HOP_GUARD_MS, LAUNCHER_LINK, LOST_TEXT, ROSTER_LOCKED, afterNoTicket, dropTicket, hopAllowed,
   hopUrl, isEnded, stripTicket, statusNotice,
 } from "./rejoin";
@@ -102,8 +103,35 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
     expect(s.m.size).toBe(0);
   });
 
+  it("Nexin Nebula hops too, though a leaver's seat frees up", () => {
+    const s = new Store();
+    expect(ROSTER_LOCKED.has("nexin-nebula")).toBe(false);
+    expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 5)).toEqual({ kind: "hop", url: hopUrl(LAUNCHER, SID) });
+    expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT });
+    expect([...REJOINS].filter((g) => !ROSTER_LOCKED.has(g))).toEqual(["nexin-nebula"]);
+  });
+
   it("the roster-locked games are the ones that hop", () => {
     expect([...ROSTER_LOCKED].sort()).toEqual(["bling-my-grunt", "capture-the-flag", "castle-squabble", "chonk-sticks", "of-fire-and-fang", "skimmer-skirmish"]);
+  });
+});
+
+describe("leaving the page frees the seat (Nexin Nebula)", () => {
+  it("closes the socket on the way out, and loads anew when the back button shows the kept page again", () => {
+    const on: Record<string, (e: any) => void> = {}, did: string[] = [];
+    freeSeatOnLeave({ addEventListener: (k: string, f: any) => { on[k] = f; } } as any, () => did.push("close"), () => did.push("reload"));
+    on.pageshow({ persisted: false }); // the page's first showing
+    expect(did).toEqual([]);
+    on.pagehide({ persisted: true });
+    expect(did).toEqual(["close"]);
+    on.pageshow({ persisted: true });
+    expect(did).toEqual(["close", "reload"]);
+  });
+
+  it("only that game's page does it, and the reload asks nothing", () => {
+    const lines = read("./main.ts").split("\n").filter((l: string) => l.includes("freeSeatOnLeave("));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/if \(gi\.slug === "nexin-nebula"\).*ws\.close\(\).*guard\.leave\(\); location\.reload\(\)/);
   });
 });
 

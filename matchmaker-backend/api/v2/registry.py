@@ -124,6 +124,7 @@ class Session:
     pending: dict = field(default_factory=dict)  # identity_id -> expiry of an unused player ticket
     connect: dict = field(default_factory=dict)  # {"path", "params"} from the game's create answer
     names: dict = field(default_factory=dict)  # identity_id -> display name (from their player ticket), for the roster
+    played: set = field(default_factory=set)  # identities whose last ticket here was a player's (may_return)
     lineup: list = field(default_factory=list)  # launched from a lobby: the roster is exactly its humans (§13)
 
 
@@ -485,6 +486,7 @@ class Registry:
                 session.lineup = _clean_lineup(lineup)
                 session.roster = lineup_humans(session.lineup)
                 session.roster_locked, session.state = server.roster_locked, "in_progress"
+                session.played.update(session.roster)
                 session.names.update({e["identity_id"]: e["name"] for e in session.lineup if not e.get("bot")})
             self.sessions[session.session_id] = session
             return session
@@ -569,6 +571,15 @@ class Registry:
         if not self._alive(server, now) or identity_id not in session.roster or not server.roster_locked:
             return False
         return session.roster_locked or server.roster == "locked"
+
+    def may_return(self, session: Session, identity_id: str | None, now: float) -> bool:
+        """A reload of an unlocked-roster game (Nexin Nebula): leaving frees the seat at once, so nobody is "in" the match,
+        but someone who came here as a player may come straight back while a seat is free (check_player_ticket still
+        decides). Only for `/rejoin/<id>`: no chip, no "Your games". Never for someone who only has the link."""
+        if not identity_id or self.sessions.get(session.session_id) is not session or session.state == "complete":
+            return False
+        server = self.servers.get(session.server_id)
+        return self._alive(server, now) and server.roster == "unlocked" and identity_id in session.played
 
     def my_sessions(self, identity_id: str, now: float) -> list[tuple[Session, GameServer]]:
         """The live sessions this identity is rostered in: one pass over the live sessions, no prune (rejoin.md P2)."""

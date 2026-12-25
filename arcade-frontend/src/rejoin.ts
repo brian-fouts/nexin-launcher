@@ -6,6 +6,9 @@
 
 /** The arcade games with a fixed roster (catalog.py roster_locked): a leaver keeps the seat and can rejoin it. */
 export const ROSTER_LOCKED = new Set(["castle-squabble", "chonk-sticks", "capture-the-flag", "skimmer-skirmish", "bling-my-grunt", "of-fire-and-fang"]);
+/** Games a page without a ticket goes back into through the launcher's /rejoin: those, and Nexin Nebula, whose roster is
+ *  open: a leaver's seat frees at once, and the matchmaker gives them a new ticket while a seat is free. */
+export const REJOINS = new Set([...ROSTER_LOCKED, "nexin-nebula"]);
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const HOP_GUARD_MS = 30_000;
 export const ENDED_TEXT = "This game has ended.";
@@ -36,6 +39,14 @@ export function hopUrl(launcher: string, sessionId: string): string | null {
   return new URL(`/rejoin/${sessionId}`, launcher).toString();
 }
 
+/** Leaving the page by any way gives the seat back at once: Chrome keeps the socket of a page it may show again (the back
+ *  button) open, and the server would wait for its timeout. A page shown again like that is dead, so it loads anew, which
+ *  goes back in like a reload. */
+export function freeSeatOnLeave(win: Pick<Window, "addEventListener">, close: () => void, reload: () => void) {
+  win.addEventListener("pagehide", close);
+  win.addEventListener("pageshow", (e) => { if (e.persisted) reload(); });
+}
+
 type Store = Pick<Storage, "getItem" | "setItem">;
 const key = (sessionId: string) => `rejoin:${sessionId}`;
 
@@ -60,7 +71,7 @@ export type Next = { kind: "hop"; url: string } | { kind: "notice"; text: string
 export function afterNoTicket(slug: string, sessionId: string, refusal: string, launcher: string, store: Store,
   now: number): Next {
   if (refusal && isEnded(refusal)) return { kind: "notice", text: ENDED_TEXT };
-  const url = ROSTER_LOCKED.has(slug) ? hopUrl(launcher, sessionId) : null;
+  const url = REJOINS.has(slug) ? hopUrl(launcher, sessionId) : null;
   if (!url) return refusal ? { kind: "notice", text: refusal } : { kind: "none" };
   if (!hopAllowed(store, sessionId, now)) return { kind: "notice", text: HOP_FAILED_TEXT };
   recordHop(store, sessionId, now);

@@ -117,6 +117,10 @@ J6 The final check stays in the SDK's `join` (connected people < 12), so two peo
 J7 `room.py`, unlocked games only, while loading or playing: when a person's last socket closes, remove them from
    `Room.order`; add them back on return. `room_view()["players"]` never has more than 12 names. After the end the list
    stays, for results and rematch.
+J7a Leaving the page by any way (another address, the Launcher link, the back button, a closed tab) closes the socket on
+   `pagehide`, so a bot has the ship at once; Chrome would keep it open for a page it may show again. Shown again by the back
+   button, the page loads anew. A load without a ticket goes through the launcher's `/rejoin/<id>` like a fixed-roster game
+   (rejoin.md R1, `may_return`) and gets the same ship back while a bot flies it.
 J8 Lobby layout: `{"teams": ["Players"], "seats": 12, "bots": "none"}`. The lineup then holds people only, and `begin()` fills
    the ships with bots.
 J9 Ships are 12 fixed slots, separate from player ids. A joiner takes, in order: a slot no person has flown, then the one

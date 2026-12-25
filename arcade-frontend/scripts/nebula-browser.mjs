@@ -1,5 +1,5 @@
 // Real headless Chrome (muted, no way to the live site) over a CDP pipe, and a plain person at the controls of Nexin Nebula:
-// shared by nebula-play.mjs and nebula-lobby.mjs. Run through scripts/harness.sh.
+// shared by nebula-play.mjs, nebula-lobby.mjs and nebula-leave.mjs. Run through scripts/harness.sh.
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ const QUADS = `(() => { const q = window.__quads = { now: 0, most: 0 }, P = WebG
   for (const [f, at] of [["drawElementsInstanced", 4], ["drawArraysInstanced", 3]]) { const was = P[f]; P[f] = function (...a) { q.now += a[at]; return was.apply(this, a); }; }
   const go = () => { q.most = Math.max(q.most, q.now); q.now = 0; requestAnimationFrame(go); }; requestAnimationFrame(go); })()`;
 /** `errors` collects everything a page's console or the browser complains about. */
-export function browser({ out, W, H, errors, onFrame = () => {} }) {
+export function browser({ out, W, H, errors, onFrame = () => {}, onEvent = () => {} }) {
 const chrome = spawn(process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
   "--use-angle=metal", "--hide-scrollbars", "--host-resolver-rules=MAP *.loki-console.com ~NOTFOUND", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", `--user-data-dir=${mkdtempSync(join(tmpdir(), "nebula-"))}`, "about:blank"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
 let id = 1, buf = ""; const wait = new Map(), who = new Map();
@@ -20,7 +20,7 @@ chrome.stdio[4].on("data", (d) => { buf += d.toString("utf8"); let i; while ((i 
   else if (m.method === "Page.screencastFrame") { onFrame([m.params.data, m.params.metadata.timestamp]); void send("Page.screencastFrameAck", { sessionId: m.params.sessionId }, m.sessionId); }
   else if (m.method === "Runtime.exceptionThrown") errors.push(`${who.get(m.sessionId)}: ${m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text}`);
   else if (m.method === "Runtime.consoleAPICalled" && /error|warning/.test(m.params.type)) errors.push(`${who.get(m.sessionId)}: ` + m.params.args.map((a) => a.value ?? a.description).join(" ").slice(0, 800));
-  else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") errors.push(`${who.get(m.sessionId)}: ${m.params.entry.text} ${m.params.entry.url ?? ""}`); } });
+  else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") errors.push(`${who.get(m.sessionId)}: ${m.params.entry.text} ${m.params.entry.url ?? ""}`); else if (m.method) onEvent(m); } });
 const send = (method, params = {}, sessionId) => new Promise((ok, ko) => { wait.set(id, [ok, ko]); chrome.stdio[3].write(JSON.stringify({ id: id++, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0"); });
 async function open(name, url) {
   const { browserContextId } = await send("Target.createBrowserContext"), { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -33,7 +33,7 @@ async function open(name, url) {
   const down = new Set();
   const key = async (k, on) => { if (down.has(k) === on) return; on ? down.add(k) : down.delete(k); await S("Input.dispatchKeyEvent", { type: on ? "keyDown" : "keyUp", code: `Key${k.toUpperCase()}`, key: k, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0) }); };
   let btn = false;
-  return { S, ev, key, shot: async (f) => writeFileSync(join(out, f), Buffer.from((await S("Page.captureScreenshot", { format: "png" })).data, "base64")),
+  return { id: sessionId, S, ev, key, shot: async (f) => writeFileSync(join(out, f), Buffer.from((await S("Page.captureScreenshot", { format: "png" })).data, "base64")),
     aim: (x, y) => S("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: btn ? "left" : "none", buttons: btn ? 1 : 0 }),
     fire: async (on, x, y) => { if (on === btn) return; btn = on; await S("Input.dispatchMouseEvent", { type: on ? "mousePressed" : "mouseReleased", x, y, button: "left", clickCount: 1, buttons: on ? 1 : 0 }); },
     close: () => send("Target.closeTarget", { targetId }) };

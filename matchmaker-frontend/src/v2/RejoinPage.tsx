@@ -11,8 +11,8 @@ import { gamePath } from './share'
 
 /**
  * `/rejoin/:sessionId` (docs/matchmaker-spec.md §15, docs/tech/rejoin.md R5/R7): where a game page sends a reload or a
- * refused ticket. One GET (the match) and, only if you hold a seat, one POST `intent=rejoin`; then `location.replace`
- * to the ticket URL, only on an allowlisted game origin and at most once per 30 s per tab. Anything else shows the
+ * refused ticket. One GET (the match) and, only if you hold a seat (or were playing in a game that frees a leaver's
+ * seat, `may_return`), one POST `intent=rejoin`; then `location.replace` to the ticket URL, only on an allowlisted game origin and at most once per 30 s per tab. Anything else shows the
  * match row with its normal buttons (never an automatic join), or "This game has ended" (also after a rematch: the
  * old id never leads into the new match).
  */
@@ -32,7 +32,7 @@ export default function RejoinPage() {
   const [hopping, setHopping] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const live = !ended && info.data && !info.data.ended ? info.data : null
-  const mine = !!live && isMine(live.session)
+  const mine = !!live && (isMine(live.session) || !!live.session.may_return)
 
   useEffect(() => {
     if (!mine || hopping || note) return
