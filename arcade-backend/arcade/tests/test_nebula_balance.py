@@ -139,7 +139,7 @@ def test_breaking_the_station(teams):
 
 
 def test_without_the_strain_rule_hiding_would_win():
-    assert M.assaults("scout", 6, 6, 2, shelter=False) > 2.5
+    assert M.assaults("scout", 6, 6, 2, shelter=False) > 3.3
 
 
 # ------------------------------------------------------------------------------- 7-8, 11: gold
