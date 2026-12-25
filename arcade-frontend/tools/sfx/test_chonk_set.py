@@ -45,10 +45,20 @@ def test_every_clip_names_an_epidemic_download():
 
 def test_wanted_builds_everything_by_default_and_only_named_clips_otherwise():
     assert cs.wanted([])[:3] == ["chonk_throw", "chonk_hooked", "chonk_death"]
-    assert len(cs.wanted([])) == len(cs.CLIPS) + cs.BOUNCES + len(cs.LAYERED)
+    assert len(cs.wanted([])) == len(cs.CLIPS) + cs.BOUNCES + len(cs.LAYERED) + 1  # + chonk_headshot
     assert cs.wanted(["chonk_death", "chonk_hooked"]) == ["chonk_hooked", "chonk_death"]
     with pytest.raises(ValueError):
         cs.wanted(["chonk_nope"])
+
+
+def test_headshot_keeps_one_whole_take_and_drops_the_rumble():
+    t = np.arange(12 * SR) / SR
+    say = lambda at: ((t >= at) & (t < at + 1.9)) * 0.5 * np.sin(2 * np.pi * 130 * t)
+    x = cs.headshot(say(0.7) + say(5.9) + 0.2 * np.sin(2 * np.pi * 20 * t))
+    assert len(x) == int(2.70 * SR) - int(0.55 * SR)
+    lead, voice, tail = x[:int(0.1 * SR)], x[int(0.3 * SR):int(1.8 * SR)], x[-int(0.05 * SR):]
+    assert np.sqrt((voice ** 2).mean()) > 0.3  # the take is all there ...
+    assert max(np.abs(lead).max(), np.abs(tail).max()) < 0.05  # ... quiet around it, no second take, no rumble
 
 
 # step 10 (docs/art/chonk-sounds.md): the layered set

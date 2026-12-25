@@ -38,7 +38,7 @@ suggested `play` volume; the game-dev may move it ±3 dB at the owner's listen.
 | `hit` alone | a hook hit with no catch (K1 hit on your dragger, second hook) | gore squelch | keep `chonk_hooked` | 0.7 |
 | `kill` (`how` = `deny`) | Backhook deny of a teammate (step 13) | the catch, then the death 0.15 s later | `chonk_catch*` + keep `chonk_death` | 0.8 / 0.6 |
 | `kill` (any other) | a chonk dies | deep monster breath | keep `chonk_death` | 0.6 |
-| `headshot` | two hooks, instant kill | **one deep male voice saying exactly "HEADSHOT"** (announcer; nothing else, no gun, no radio filter, no other words) | new `chonk_headshot` (replaces `headshot`) | 0.8 |
+| `headshot` | two hooks, instant kill | **one deep male voice saying exactly "HEADSHOT"** (announcer; nothing else, no gun, no radio filter, no other words) | `chonk_headshot`: the owner's own recording (2026-12-25, committed) | 0.8 |
 | `boing` | hook bounces off a Wall, a rock or an edge | the kept wall clang | keep `chonk_bounce1-3` | 0.45 |
 | `thunk` | hook hits a wall with no bounces left and comes home | the same wall clang, quieter (it is a wall hit too) | keep `chonk_bounce1-3` (drops `thud2`) | 0.3 |
 | `spark` | hook bounces off the fountain | anvil | keep `anvil` | 0.55 |
@@ -82,7 +82,7 @@ event batch as a `chomp` is silent (no double squelch); `hit` alone keeps `chonk
 ## Acceptance checks (artist report gives one row per new file; the art-director re-measures)
 
 1. **Format and size (CTO G10):** mono mp3, <= 128 kbps (the set today is 64), each <= 120 KB and <= 2.5 s (catch
-   <= 1.6 s, headshot <= 1.2 s, the rest <= 1.2 s). All Chonk SFX together (kept + new) <= 1.5 MB.
+   <= 1.6 s, headshot <= 2.2 s (the owner's take, T included), the rest <= 1.2 s). All Chonk SFX together (kept + new) <= 1.5 MB.
 2. **Loudness:** mastered like the owner's picks (chonk_set.py): -20 LUFS momentary max (400 ms window) ±1.5;
    sample peak <= -3 dBFS; **no clipping** (no run of 3+ samples at the same max, no flat tops).
 3. **Edges:** fade in >= 6 ms (first sample 0, no click), last 10 ms <= -60 dBFS, trimmed silence (<= 30 ms of lead).

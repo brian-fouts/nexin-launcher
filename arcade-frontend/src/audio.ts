@@ -25,7 +25,9 @@ export const FILES = ["whoosh1", "whoosh2", "whoosh3", "groan1", "groan2", "spla
   // Chonk Sticks: the owner's Epidemic picks (2026-12-19; tools/sfx/chonk_set.py, files in private-sfx/arcade)
   "chonk_throw", "chonk_hooked", "chonk_death", "chonk_bounce1", "chonk_revive",
   // Chonk step 10 (docs/art/chonk-sounds.md): the layered catch, save, snag, snack, buy, bite
-  "chonk_catch2", "chonk_save", "chonk_snag", "chonk_snack", "chonk_buy", "chonk_bite"];
+  "chonk_catch2", "chonk_save", "chonk_snag", "chonk_snack", "chonk_buy", "chonk_bite",
+  // the HEADSHOT announcer (the owner's own recording, 2026-12-25)
+  "chonk_headshot"];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

@@ -120,7 +120,7 @@ pitched down and filtered by hand (no synthesis), mono 96 kbps; each file's sour
 The old CC0 sources named above for those files are no longer used.
 
 Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
-only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
+only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY file must be marked "To be replaced" on /sounds):
   anvil.mp3: "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem (Freesound), CC0
   beam.mp3: Epidemic Sound (subscription)
     "Swooshes, Whoosh, Airy, Cloth, Movement 02" (e8991406-c5c6-4c43-8e79-db1dc451a94b): 0.00-1.50 s; mixed, -18 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
@@ -145,6 +145,8 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   chonk_catch2.mp3: Epidemic Sound (subscription)
     "Metal, Impact, Steel, Whack" (be344037-f477-4e32-a104-f0d533f315f9); "Gore, Stab, Impact, Bones, Flesh, Dry, Short 01" (32a87387-9c65-4718-b8f0-a2073daa592f); "Objects, Bag, Backpack, Small, Full, Heavy, Down On Ground" (cfca70c3-9a77-435d-afc4-563f84f9b78b); "Wood, Impact, Thump, With Metal Rattle 01" (73f460e0-d93f-414f-b870-f0c205ecc611); "Gore, Splat, Horror, Guts, Flesh, Blood, Squelch, Splat" (6a1d0802-48ae-4ad2-9778-906da9f3fb6e); "Gore, Bone, Break, Crush" (98849284-7bd6-4013-b427-b1f170571bd0); "Gore, Splat, Dripping, Splatter, Long, Bloody Flesh, Guts 07" (0c5866b2-f4e1-4034-8de1-787cde2a9772); layered, filtered, -20 LUFS, mono 64 kbps (Chonk step 10)
   chonk_death.mp3: Epidemic Sound (subscription)
+  chonk_headshot.mp3: Owner's own recording
+    GarageBand, 2026-12-25: the first of its looped takes, 0.55-2.70 s, high-passed at 70 Hz, -20 LUFS, mono 64 kbps
   chonk_hooked.mp3: Epidemic Sound (subscription)
   chonk_revive.mp3: Epidemic Sound (subscription)
   chonk_save.mp3: Epidemic Sound (subscription)

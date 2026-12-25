@@ -12,6 +12,7 @@ export const CHONK_SFX = {
   snack: "chonk_snack", // a chonk grabs a power-up (a big creature's bite)
   buy: "chonk_buy", // you buy or upgrade (a heavy coin purse on a counter)
   save: "chonk_save", // a caught chonk dropped off the enemy's chain (heavy chain going slack)
+  headshot: "chonk_headshot", // the announcer: a deep voice says "HEADSHOT" (the owner's file, 2026-12-25)
 } as const;
 
 /** Shared clips Chonk still plays: the anvil (fountain spark, shield block). */
@@ -23,7 +24,7 @@ export const CHONK_CLIPS: readonly string[] = [...Object.values(CHONK_SFX).flatM
 export interface ChonkPlay { name: string; vol: number; gap?: number; delay?: number; exact?: boolean }
 
 /** Events that stay silent in this step (later briefs may give them sounds). */
-const SILENT = new Set(["headshot", "arm", "grapple", "wall_down", "mine", "totem_down", "disarm"]);
+const SILENT = new Set(["arm", "grapple", "wall_down", "mine", "totem_down", "disarm"]);
 
 /** How near (world units) a `hit` must be to a `chomp` in the same batch to be that catch's hit. */
 const SAME_SPOT = 3;
@@ -43,6 +44,7 @@ export function chonkSounds(e: any, batch: readonly any[], myId?: string): Chonk
       return e.how === "deny"
         ? [{ name: CHONK_SFX.catch, vol: 0.8 }, { name: CHONK_SFX.death, vol: 0.6, exact: true, delay: 0.15 }]
         : [{ name: CHONK_SFX.death, vol: 0.6, exact: true }];
+    case "headshot": return [{ name: CHONK_SFX.headshot, vol: 0.8, exact: true }]; // a voice: never detuned
     case "boing": return [{ name: CHONK_SFX.bounce, vol: 0.45, gap: 0.2 }];
     case "thunk": return [{ name: CHONK_SFX.bounce, vol: 0.3, gap: 0.15 }];
     case "spark": return [{ name: "anvil", vol: 0.55, gap: 0.1 }];
