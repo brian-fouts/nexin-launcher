@@ -30,7 +30,7 @@ import skimmer from "./games/skimmer";
 import fang from "./games/fang";
 import een from "./games/een";
 import nebula from "./games/nebula";
-import { dressNebula } from "./art/nebulaScreens";
+import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
 import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
@@ -46,6 +46,7 @@ const app = document.getElementById("app")!;
 const launch = parseLaunch(location.pathname, location.search);
 const info = infoFor(launch.slug);
 const LAUNCHER = launcherUrl(location.host);
+const worded = launch.slug === "nexin-nebula"; // words in the HUD's type instead of system glyphs, all over this game's page
 
 /** A game's end-of-game stats (owner, Castle Squabble: "the players on the winning team, the players on the losing
  *  team. how much damage they did, basic stats"): one table per team, winners first. */
@@ -72,6 +73,7 @@ let summaryCache: { key: string; node: HTMLElement } | null = null;
 
 /** The name cell: a small colour swatch where the game sends one (`sw`, Bling My Grunt), the name, a bot mark. */
 function nameCell(p: Record<string, any>): (Node | string)[] {
+  if (worded) return p.bot ? [String(p.n), botWord()] : [String(p.n)];
   const name = p.n + (p.bot ? " 🤖" : "");
   return typeof p.sw === "number" ? [el("i", { class: "sw", style: `background:${color(p.sw)}` }), name] : [name];
 }
@@ -89,13 +91,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 
 function topBar(title: string, accent: string) {
   document.documentElement.style.setProperty("--accent", accent);
-  const mute = el("button", { title: "Sound on/off" }, isMuted() ? "🔇" : "🔊");
-  mute.onclick = () => { setMuted(!isMuted()); mute.textContent = isMuted() ? "🔇" : "🔊"; unlock(); };
+  const sound = () => (worded ? soundWord(isMuted()) : isMuted() ? "🔇" : "🔊");
+  const mute = el("button", { title: "Sound on/off" }, sound());
+  mute.onclick = () => { setMuted(!isMuted()); mute.textContent = sound(); unlock(); };
   const status = el("span", { class: "status" });
   const bar = el("div", { class: "top" },
     el("div", { class: "brand" }, "Nexin ", el("span", {}, "Arcade")),
     el("div", {}, title), status, el("div", { class: "spacer" }), mute,
-    el("a", { href: LAUNCHER }, "← Launcher"));
+    el("a", { href: LAUNCHER }, worded ? "Launcher" : "← Launcher"));
   return { bar, status };
 }
 
