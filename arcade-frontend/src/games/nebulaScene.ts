@@ -10,7 +10,7 @@ import { loadHudArt } from "../art/nebulaHudArt";
 import { BLAST_S, type BlastKind } from "../art/nebulaBig";
 import { NebulaSpace } from "../art/nebulaSpace";
 import { diff } from "./nebulaWrap";
-import type { Shot } from "./nebulaPredict";
+import type { Beam, Shot } from "./nebulaPredict";
 
 /** One of the 12 ships, as drawn this frame. */
 export interface ShipDraw { on: boolean; x: number; y: number; a: number; px: number; py: number; /** 0 whole, 1 scorched (below two thirds), 2 torn open (below one third) */ hurt: number; shield: boolean; flash: number; /** what is bolted on */ fit: Loadout; /** its hull (a Scout when left out), its better gun (0 / 1) and how far that is charged or heated (0..1) */ cls?: string; up?: number; charge?: number; /** standing in its dock */ docked: boolean; /** its repair bot is welding */ mend: boolean; /** a shot its shield stopped: from the map direction `a`, `k` 0..1 through the shimmer (1: none) */ struck: { a: number; k: number } }
@@ -25,7 +25,7 @@ export interface Burst { on: boolean; x: number; y: number; r: number; w: string
 export interface Frame {
   now: number; // s, the page's clock
   cx: number; cy: number; w: number; h: number; // camera and the world box on screen
-  me: number; ships: ShipDraw[]; shots: readonly Shot[]; sparks: Spark[]; flashes: Flash[]; booms: Boom[]; ripples: Ripple[]; bursts?: Burst[];
+  me: number; ships: ShipDraw[]; shots: readonly Shot[]; sparks: Spark[]; flashes: Flash[]; booms: Boom[]; ripples: Ripple[]; bursts?: Burst[]; beams?: readonly Beam[];
   station: { x: number; y: number; look: StationLook } | null;
 }
 export const FLARE_S = 0.55, MUZZLE_S = 0.05, BIG_MUZZLE_S = 0.34, SPARK_S = 0.35, STUCK_S = 0.4, RIPPLE_S = 0.4;

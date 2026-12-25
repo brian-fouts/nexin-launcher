@@ -1,10 +1,12 @@
 // Nexin Nebula's shop (docs/arcade/nexin-nebula.md step 8, docs/art/nexin-nebula.md "Shop popover"): the next step of every
 // part and the better gun, in the shared popover. It exists only when the server sells something (`stat.parts`), opens only
 // by B or a click on the hint, only while you may shop, and never without its pictures. It is gone as soon as you fly.
+// With more than one finished hull there is a row of hulls too: a click buys one, or swaps to one you own.
 import { nebulaShopAtlas } from "../art/nebulaHudArt";
 import type { NebulaHud } from "./nebulaHud";
+import { offered } from "./nebulaGuns";
 import { Shop } from "./shop";
-import { shopDefLayout, SHOPS, type ShopItem } from "./shopLogic";
+import { shopDefLayout, SHOPS, type ShopDef, type ShopItem } from "./shopLogic";
 
 const GAME = "nexin-nebula", PARTS = ["engine", "shield", "repair"] as const;
 const whole = (v: number) => String(Math.round(v)), tenth = (v: number) => String(Math.round(v * 10) / 10);
@@ -12,11 +14,11 @@ const whole = (v: number) => String(Math.round(v)), tenth = (v: number) => Strin
 /** The tiles for the ship you fly: what you have now and what the next step gives, from the server's own numbers. Each
  *  comparison stays on one line of the popover, so the condition is said once, at its end. "When not hit": the server starts
  *  both only some seconds after the last hit (nebula.py _mend). */
-export function garageItems(me: any, stat: any): ShopItem[] {
-  const c = stat.classes[me.cls], [base, better] = c.guns as string[], P = stat.parts, out: ShopItem[] = [];
+export function garageItems(me: any, stat: any, hulls: readonly string[] = offered(stat)): ShopItem[] {
+  const c = stat.classes[me.cls], [base, better] = c.guns as string[], P = stat.parts, out: ShopItem[] = hulls.map((k) => hullItem(k, me, stat));
   if (better) {
     const a = stat.weapons[base], b = stat.weapons[better], have = me.up.includes(me.cls), dps = b.dmg * b.rate, most = b.streak_max > 1 ? `, up to ${whole(dps * b.streak_max)} on one ship` : "";
-    out.push({ key: better, label: b.name, level: have ? 1 : 0, max: 1, cost: b.price, now: have ? `${whole(dps)} damage/s${most}` : `${whole(a.dmg * a.rate)} damage/s`, next: `${whole(dps)}${most}` });
+    out.push({ ...(hulls.length ? { key: "gun", frame: better } : { key: better }), label: b.name, level: have ? 1 : 0, max: 1, cost: b.price, now: have ? `${whole(dps)} damage/s${most}` : `${whole(a.dmg * a.rate)} damage/s`, next: `${whole(dps)}${most}` });
   }
   const give: Record<(typeof PARTS)[number], [(n: number) => string, string]> = {
     engine: [(n) => `${whole(c.top * (1 + P.top[n]))} speed, ${whole(c.thrust * (1 + P.thrust[n]))} thrust`, ""],
@@ -30,11 +32,35 @@ export function garageItems(me: any, stat: any): ShopItem[] {
   return out;
 }
 
+/** A ship as a whole: its hull with your parts on it and the gun you have for it. */
+export function totals(cls: string, me: any, stat: any) {
+  const c = stat.classes[cls], P = stat.parts, w = stat.weapons[c.guns[me.up.includes(cls) && c.guns[1] ? 1 : 0]];
+  return { life: c.hull * (1 + (P.shield[me.parts[1]] ?? 0)), armor: c.armor * 100, speed: c.top * (1 + (P.top[me.parts[0]] ?? 0)), dps: w.dmg * w.rate };
+}
+/** One tile of the hull row. The whole ship is compared with the one you fly, your parts on both, before you pay. */
+function hullItem(k: string, me: any, stat: any): ShopItem {
+  const c = stat.classes[k], here = k === me.cls, own = me.own.includes(k), a = totals(me.cls, me, stat), b = totals(k, me, stat);
+  const say = (x: number, y: number, unit = "") => (here || whole(x) === whole(y) ? whole(y) : `${whole(x)} to ${whole(y)}`) + unit;
+  return { key: k, label: c.name, level: 0, max: 1, cost: own ? 0 : c.price, item: true, badge: "", ...(here ? { full: true, mark: "flying", head: "You fly this ship" } : own ? { mark: "yours", head: "Yours: click to swap to it" } : {}),
+    about: `Hull and shield ${say(a.life, b.life)}, armor ${say(a.armor, b.armor, "%")}, speed ${say(a.speed, b.speed)}, damage/s ${say(a.dps, b.dps)}` };
+}
+/** The popover: the hulls on offer first, if there are any, then the gun of the hull you fly and the parts. */
+export function garageDef(stat: any, hulls: readonly string[] = offered(stat)): ShopDef {
+  const d = SHOPS[GAME]; if (!hulls.length) return d;
+  const guns = hulls.map((k) => stat.classes[k].guns[1] as string).filter(Boolean);
+  return { ...d, hint: "Click to buy, or to swap to a ship you own", groups: [{ title: "Ships", atlas: "shop", items: hulls.map((key) => ({ key, placeholder: "" })) },
+    { title: "Weapon", atlas: "shop", items: [{ key: "gun", placeholder: "", frames: guns }] }, d.groups![1]] };
+}
+/** What a click on a tile asks the server for. */
+export function order(key: string, me: any, stat: any): { act: string; item?: string; cls?: string } | null {
+  if (stat.classes[key]) return key === me.cls ? null : me.own.includes(key) ? { act: "swap", cls: key } : { act: "buy", item: key };
+  return { act: "buy", item: key === "gun" ? stat.classes[me.cls].guns[1] : itemId(key, me) };
+}
 /** What the server calls the thing on a tile. */
 export const itemId = (key: string, me: any) => { const i = PARTS.indexOf(key as (typeof PARTS)[number]); return i < 0 ? key : `${key}${me.parts[i] + 1}`; };
 
 export class Garage {
-  private shop: Shop | null = null; private me: any = null; private stat: any = null; private still = true; private hint = false; private team = -1;
+  private shop: Shop | null = null; private me: any = null; private stat: any = null; private still = true; private hint = false; private team = -1; private def: ShopDef = SHOPS[GAME];
   constructor(private stage: HTMLElement, private hud: NebulaHud, private send: (m: any) => void, private letGo: () => void = () => {}) { hud.shopHint.addEventListener("click", this.click); }
   private click = () => { if (this.hint) this.toggle(); };
   private get may() { return !!this.shop?.ready && !!this.me?.shop && this.still; }
@@ -50,7 +76,7 @@ export class Garage {
   }
   /** The popover with your team's own pictures. */
   private stall(sheet: string) {
-    const shop = new Shop(this.stage, SHOPS[GAME], sheet, (k) => { if (this.may) this.send({ act: "buy", item: itemId(k, this.me) }); });
+    const shop = new Shop(this.stage, this.def = garageDef(this.stat), sheet, (k) => { const m = this.may ? order(k, this.me, this.stat) : null; if (m) this.send(m); });
     shop.el.classList.add("neb-shop"); return shop; // here the gold frame means the tile you are on, never MAX (nebulaHud.css)
   }
   /** `still`: you aren't thrusting. */
@@ -79,7 +105,7 @@ export class Garage {
   frame(w: number, h: number) {
     if (!this.shop) return;
     this.shop.frame(); this.settle();
-    if (this.isOpen) this.shop.fit(w, h, this.hud.shell.bottomH + Math.max(0, Math.round((h - shopDefLayout(SHOPS[GAME], w, h).height) / 2) - 8));
+    if (this.isOpen) this.shop.fit(w, h, this.hud.shell.bottomH + Math.max(0, Math.round((h - shopDefLayout(this.def, w, h).height) / 2) - 8));
   }
   destroy() { this.hud.shopHint.removeEventListener("click", this.click); this.shop?.destroy(); }
 }

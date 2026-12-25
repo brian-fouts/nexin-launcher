@@ -2,6 +2,8 @@
 // box, the station's states, noses, the log, the hint after a death and every line of the HUD. Only what this release
 // contains is ever named.
 import { NEBULA_TEAMS } from "../art/nebulaMaterial";
+import { HULL_OUTLINES } from "../art/nebulaOutlines";
+import { offered } from "./nebulaGuns";
 import { diff } from "./nebulaWrap";
 
 /** The world box on screen: as much as the server sends, never stretched, filling any canvas (V1). */
@@ -125,6 +127,7 @@ function nextStep(me: any, stat: any): { name: string; cost: number } | null {
   ["engine", "shield", "repair"].forEach((k, i) => { const n: number = me.parts[i], c: number = P.prices[n] ?? Infinity; if (c < cost) { cost = c; name = `${P.names[k]} step ${n + 1}`; } });
   const gun = stat.classes[me.cls]?.guns[1], price = stat.weapons[gun]?.price ?? Infinity;
   if (!me.up.includes(me.cls) && price < cost) { cost = price; name = stat.weapons[gun].name; }
+  for (const c of offered(stat)) if (!me.own.includes(c) && stat.classes[c].price < cost) { cost = stat.classes[c].price; name = stat.classes[c].name; }
   return { name, cost };
 }
 
@@ -174,11 +177,12 @@ export const offDeck = (sx: number, sy: number, x: number, y: number) => Math.hy
 /** The Scout's outline, nose to tail, one side (tools/nebula/outlines.py). */
 const SCOUT = [[20, 0], [11, 4.3], [4, 6.7], [-3, 8.5], [-7, 9.1], [-11.6, 12.5], [-16, 12.5], [-19.9, 4], [-19.9, 0]] as const;
 /** How far its hull reaches from the middle in a direction (radians from the nose): where a hit shows, inside the hit circle. */
-export function hullEdge(a: number): number {
+export function hullEdge(a: number, cls = "scout"): number {
+  const big = cls === "scout" ? undefined : HULL_OUTLINES[cls], half = big?.half ?? SCOUT;
   const c = Math.cos(a), s = Math.abs(Math.sin(a)); let far = 0;
-  for (let i = 1; i < SCOUT.length; i++) {
-    const [x0, y0] = SCOUT[i - 1], dx = SCOUT[i][0] - x0, dy = SCOUT[i][1] - y0, d = c * dy - s * dx; if (Math.abs(d) < 1e-9) continue;
+  for (let i = 1; i < half.length; i++) {
+    const [x0, y0] = half[i - 1], dx = half[i][0] - x0, dy = half[i][1] - y0, d = c * dy - s * dx; if (Math.abs(d) < 1e-9) continue;
     const r = (x0 * dy - y0 * dx) / d, u = (x0 * s - y0 * c) / d; if (u >= -1e-6 && u <= 1 + 1e-6) far = Math.max(far, r);
   }
-  return Math.min(15, far);
+  return Math.min(big?.r ?? 15, far);
 }

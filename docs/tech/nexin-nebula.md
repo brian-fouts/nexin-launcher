@@ -189,6 +189,15 @@ P8 Draw everything at `camera + shortest difference`. Background tile sizes divi
    moves no drawn object or background pixel more than one frame of flight.
 P9 Your own shot appears at once at the predicted muzzle and adopts the server's shot with the same `seq`: one shot drawn,
    no jump above 4 px.
+P11 **The big hulls' guns** (Release 3; `nebulaPredict.ts`, `nebulaGuns.ts`). Your own shots follow the server's rules without waiting
+   for it: a shell bursts at the distance you aimed, a missile speeds up, a charge fires what it has when you let go (a railgun
+   only full), a click sets off a warhead under way, a beam burns while you hold. Beams, yours and others', are cut on this
+   screen by what they meet on it. A blast shown early is moved to the server's place and radius when its `blast` event comes;
+   the event never starts a second one. The aim's distance is sent when only that changes, for shells alone.
+P12 **No art, no hull.** `HULL_ART` (nebulaModels.ts) lists the finished hulls. Another hull is never drawn, nor its shots, blasts,
+   beams or wreck. The shop's row offers a hull only when `NEBULA_SHOP_KEYS` also holds its picture and its better gun's.
+   The server doesn't know this list: a server that sells or flies an unfinished hull has invisible ships, so the `hulls`
+   switch stays off until every hull it covers is finished.
 P10 Prediction and drawing positions: ≤ 1 ms per frame at 4x CPU slowdown, no per-frame allocation.
 
 ## F: frame budget and art limits

@@ -93,8 +93,8 @@ export class NebulaHud {
     if (gold.length && !this.garage) this.openGarage();
     this.shell.resources([...gold, ...Array.from({ length: teams }, (_, t) => ({ key: `team${t}`, icon: TEAM(t), svg: `<i class="neb-emblem" style="${emblemStyle(t, "score")}"></i>`, rate: TEAM(t), value: g.sc[t], title: `${TEAM(t)}: ${g.sc[t]} kills` }))]);
     const mine = me ? Math.floor(me.id / stat.perTeam) : -1;
-    const kind = me?.gun === "needle" ? "needle" as const : "base" as const;
-    if (mine !== this.gunTeam || kind !== this.gunKind) { this.gunTeam = mine; this.gunKind = kind; this.gun.style.visibility = mine < 0 ? "hidden" : ""; this.shell.top.dataset.mine = String(mine); if (mine >= 0) gunPicture(this.gunPic, mine, kind); this.writes++; }
+    const kind = me?.gun === "needle" ? "needle" as const : !me || me.gun === "light" ? "base" as const : ""; // "": no picture of this gun yet, so none
+    if (mine !== this.gunTeam || kind !== this.gunKind) { this.gunTeam = mine; this.gunKind = kind; this.gun.style.visibility = mine < 0 || !kind ? "hidden" : ""; this.shell.top.dataset.mine = String(mine); if (mine >= 0 && kind) gunPicture(this.gunPic, mine, kind); this.writes++; }
     this.shell.goal(clock(stat.minutes * 60 - g.t), `First to ${stat.killLimit}`);
     if (this.log.version !== this.logV) {
       this.logV = this.log.version;
