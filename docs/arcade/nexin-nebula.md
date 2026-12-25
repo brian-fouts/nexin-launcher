@@ -706,7 +706,7 @@ hulls the bot has seen, half as much weight for breaking an enemy station or hol
 |---|---|---|---|
 | 2 teams, one side at 70% or more after 10 minutes | **34 of 200** (17%) | 13 of 200 (6.5%) | 10% |
 | The same in the first 10 minutes of the 25 long matches | 7 | 2 | |
-| One side at 70% or more in minutes 1 to 6, all 225 | **24%** | **24%** | 20% |
+| One side at 70% or more in minutes 1 to 6, all 225 | **25%** (56) | **24%** (54) | 20% |
 | One-sided at the end of 30 minutes | 0 of 25 | 0 of 25 | |
 | Median life, 10 / 30 minutes; 30 s to 3 min | 86 / 78 s; 55 / 55% | 86 / 79 s; 55 / 55% | near 90 s |
 | 3 teams: median life; 30 s to 3 min; one-sided | 80 s; 58%; 0 of 60 | 81 s; 59%; 0 of 60 | |
