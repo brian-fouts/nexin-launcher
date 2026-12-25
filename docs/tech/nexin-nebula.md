@@ -203,8 +203,8 @@ P11 **The big hulls' guns** (Release 3; `nebulaPredict.ts`, `nebulaGuns.ts`). Yo
    the event never starts a second one. The aim's distance is sent when only that changes, for shells alone.
 P12 **No art, no hull.** `HULL_ART` (nebulaModels.ts) lists the finished hulls. Another hull is never drawn, nor its shots, blasts,
    beams or wreck. The shop's row offers a hull only when `NEBULA_SHOP_KEYS` also holds its picture and its better gun's.
-   The server doesn't know this list: a server that sells or flies an unfinished hull has invisible ships, so the `hulls`
-   switch stays off until every hull it covers is finished.
+   The server doesn't read this list: a server that sells or flies an unfinished hull has invisible ships, so `SWITCHES["hulls"]`
+   may name finished hulls only (N7).
 P10 Prediction and drawing positions: ≤ 1 ms per frame at 4x CPU slowdown, no per-frame allocation.
 
 ## F: frame budget and art limits
@@ -230,10 +230,10 @@ F2 Triangles on screen ≤ 150k (Release 2's artificial maximum: 145.8k), statio
      and twelve shield studs: about 3.1k once slimmed, so about 6.0k in all);
    - break-up pieces ≤ 4k per ship, all together;
    - no far version: the zoom is fixed. For more detail, cut the station deck from 20.8k to 14k: about 550 more per ship.
-F3 Textures: Scout and parts ≤ 512² each, the five other hulls together one shared 1024² set of 5 maps (≤ 460 KB), station
-   ≤ 2048², dock ≤ 1024², effects atlas ≤ 1024² plus, in Release 3, a second of ≤ 1024 x 512, background ≤ 3 layers of
-   ≤ 2048². GPU texture memory ≤ 128 MiB with mipmaps (counted from the file sizes in pixels: about 94 in Release 2, about 123
-   with the shared set and the second effects atlas). Team colour is a material tint or one mask, not four texture sets.
+F3 Textures: Scout and parts ≤ 512² each, the five other hulls together one shared 1024² set of 5 maps (≤ 700 KB), station
+   ≤ 2048², dock ≤ 1024², effects atlas ≤ 1024² plus, in Release 3, a second of ≤ 1024 x 1024, background ≤ 3 layers of
+   ≤ 2048². GPU texture memory ≤ 128 MiB with mipmaps (counted from the file sizes in pixels: about 94 in Release 2, about 82
+   with the lighter art, about 114 with the shared set and the second effects atlas at full size). Team colour is a material tint or one mask, not four texture sets.
 F4 Lights: one directional and one ambient. No shadow maps, no point lights; blasts and engines are emissive or additive.
 F5 Particles pooled: at most 600 quads in play; at most 900 per batch in the artificial maximum. Heap growth ≤ 2 MB over the 10 s fight.
 F6 Pixel ratio capped at 2. All materials and blast effects are warmed up before "loaded" is sent: no hitch at the first
@@ -241,11 +241,14 @@ F6 Pixel ratio capped at 2. All materials and blast effects are warmed up before
 F7 First visit ≤ 6 MB, sounds included; the five other hulls count. Arcade image growth ≤ 12 MB.
    - Models and textures together ≤ 4.4 MB from Release 3 (3 MB before). The limit in `nebulaArt.test.ts` moves when the first
      hull needs it.
-   - New in Release 3: model ≤ 100 KB per hull, all effects ≤ 150 KB (second atlas included), all sounds ≤ 300 KB, and pictures
-     ≤ 150 KB for what one player loads: the shared ones plus their own team's sheet, not all four teams'.
+   - New in Release 3: model ≤ 100 KB per hull, all effects ≤ 250 KB (second atlas included), all sounds ≤ 300 KB, and pictures
+     ≤ 150 KB. That counts only what Release 3 adds to what one player loads: the shared pictures plus their own team's sheet,
+     not all four teams' and not what Release 2 already had.
    - The 4.4 MB test counts every file in `art-textures/nebula` and `models/nebula`, so shared pictures there count. The team
      sheets in `sprites/nexin-nebula-<team>` don't: all four count towards the 12 MB image growth.
-   - First place to save: the station deck's textures (974 KB).
+   - The page loads the big hulls' models, textures and effects (366 KB with the Dreadnought) even with `hulls` off. That is fine
+     while this art first ships as Release 3; an earlier release must load it only when the server's `classes` include a big hull.
+   - First place to save: the station deck's textures (634 KB).
 F8 The HUD writes to the DOM only when a value changes: 0 writes over 100 steady views. The minimap redraws at ≤ 15 Hz.
 
 ## L: life records

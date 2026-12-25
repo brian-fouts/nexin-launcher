@@ -485,7 +485,7 @@ Upgraded weapons, full engine and shield on both sides:
 
 | Class | Job | Beaten by |
 |---|---|---|
-| Scout | first to the station; kills the heaviest ships late (needles ignore armor and rarely miss a big hull) | Interceptor |
+| Scout | first to the station; hunts Dreadnoughts late (needles ignore armor and rarely miss a big hull) | Interceptor |
 | Interceptor | hunts light ships; finishes damaged ones | anything that keeps it past 300 px; heavy ships |
 | Fighter | long range; lines up ships crossing the station | Dreadnought in a straight trade; an Interceptor that gets close |
 | Gunship | all-rounder; blast reaches sheltering ships | Dreadnought |
@@ -681,9 +681,9 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
 
 **Bots and hulls** (release 3). Bots save like people do, so every hull is seen in play:
 1. **Goal.** At the start of a life without a goal, a bot picks a hull its team needs, from its teammates' hulls, the enemies it has seen and the station as last seen. At most
-   one Dreadnought per team (flown or saved for), at most two of any hull (three Scouts), and one ship per team always stays a Scout or an Interceptor.
-2. **First 400 gold:** engine step 1, then shield step 1. Both move to the new hull. No needle gun for a bot that has a hull as its goal: that gun stays behind on the Scout. A bot whose goal is
-   the Scout buys as in release 2.
+   one Dreadnought per team (flown or saved for). A team of six flies one of each hull, the Scout too; in smaller teams at most two of any hull (three Scouts), and one ship per team always stays a Scout or an Interceptor.
+2. **First 400 gold:** engine step 1, then shield step 1. Both move to the new hull. **A bot saving for a Gunship, Frigate or Dreadnought then buys the needle gun (500)** before it pays anything in: a bare Scout
+   takes 13.2 s to kill a Gunship that kills it in 5.1. For an Interceptor or Fighter it goes straight on. A bot whose goal is the Scout buys as in release 2.
 3. **Then it pays in** everything it carries towards that hull, every time it is docked, and buys nothing else. As soon as it carries what is left to pay it flies home (or to its own quiet
    station), unless an enemy is on its screen or it is sitting out a capture.
 4. **It keeps its goal** however often it dies: what it paid in is safe. Only when `gold + paid in + 7.7 x (seconds left - 300)` is below the price does it settle for the dearest allowed hull it can pay,
@@ -691,8 +691,10 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
 5. **In the last 3 minutes** nobody saves: it buys whatever it can pay from its list.
 6. **After the hull:** repair bot 1, the hull's upgraded gun, then steps 2 and 3 in the order of its taste list. It pays the gun in the same way. An Interceptor buys shield step 2 before its gun. Parts it buys as soon as it can pay.
 7. It swaps to another hull it owns when the need changes, only when docked, at most once per life. No second goal within 5 minutes of buying a hull.
-8. **Interceptor:** breaks off at 85% hull instead of 66% when enemies are near and it isn't sheltered. While 2 or more arms of an enemy station stand it hunts ships instead of the station, because its beam (260) is
-   shorter than the arm guns' reach (320).
+8. **Light ships (Scout, Interceptor)** once they have seen a Gunship, Frigate or Dreadnought: they break off at 85% hull instead of 66% (the Interceptor always), go home to repair instead of to their own station's deck,
+   and with a teammate near the station they circle an enemy from outside instead of sitting on the deck, unless they are capturing. A sheltered ship still takes the blast, and theirs is the thinnest hull.
+   With a beam they circle at 90% of its range, not 62%: a beam needs no lead. The Interceptor still hunts ships while 2 or more arms of an enemy station stand (beam 260, arm guns 320).
+9. **3 and 4 teams:** outnumbered means by the largest single enemy team near the station, not by all enemies together. Otherwise a team of 3 waits out half the match.
 
 **Built 2026-12-25** (switch `hulls` off, so not live). What the rules leave open is set in `nebula_data.py` under `BOT_`: which hull "the team needs" comes from the duel model against the enemy
 hulls the bot has seen, half as much weight for breaking an enemy station or holding its own, and less for a hull a teammate already has.
@@ -871,8 +873,40 @@ Measured with paying in, the guns at -10 to -17% (beams 36 and 40) and rule 8 in
 | 4 teams, both runs | 60 | 0 | 124 and 145 s | 45 and 39% |
 
 - After the fifth minute lives settle at 60 to 64 s with 2 teams. By `median grows with hull ^ 1.9`, **+15% on the five hulls** gives 1.3 times that, about 80 s. The Scout stays at 165: it is flown early, when lives are long
-  enough. This last step, the beams at 34 and 38 and the higher behind-on-kills gold are by formula; measured afterwards in section 4, "Bots and hulls".
+  enough. This last step, the beams at 34 and 38 and the higher behind-on-kills gold are by formula; the next part has the measurements.
 - Early lead: the leaders' share peaks in minutes 4 to 6, when the first hulls arrive, and is back near 55% by minute 10.
+
+**The minutes when the first hulls arrive (2026-12-25).** The build with all of this had 21 of 100 bot matches one-sided at 10 minutes and none after 30. Replaying them shows what a player on the losing side goes through:
+
+| 2 teams | Losers' deaths per ship per minute, minutes 3 to 6 | Winners' | Losers' median life | Winners own |
+|---|---|---|---|---|
+| The 21 one-sided matches | 0.80 | 0.10 | 43 s | 1.5 times as much |
+| The other 79 | 0.51 | 0.26 | 87 s | 1.2 times |
+
+- **So yes, a player feels it:** the unluckiest pilot dies 4 times in those 3 minutes and hardly anyone on the other side does. By minute 6 to 10 it is 0.54 against 0.29, after minute 10 it is even. The 10-minute test stays, and a second one
+  measures the feeling itself: **matches in which one team gets 70% or more of the kills of any five minutes.**
+- **Cause:** savers flew a Scout without needle gun for 5 minutes and met the first hulls in it.
+- **The Interceptor** was mostly badly flown: it sat on the deck under blasts, sheltered there when hurt, and circled at 161 px. It is also weak at killing (below).
+
+Rules 1, 2, 8 and 9 above, measured. Same seeds; no hull, gun, price or income changed:
+
+| | Release 2, no hulls | Before | **Now** |
+|---|---|---|---|
+| 2 teams, one-sided at 10 minutes | 2 of 50 | 21 of 100 | **9 of 100**, and 5 of the 25 full matches |
+| 2 teams, one-sided at the end of 30 minutes | - | 0 of 25 | **0 of 25** (85 to 69 kills) |
+| One team at 70% in minutes 0-5 / 1-6 / 2-7 / 5-10 | 18 / 16 / 8 / 10% | 46 / 50 / 45 / 13% | **28 / 29 / 22 / 10%** |
+| Median life, 10 / 30 minutes; 30 s to 3 min | 89 s / -; 58% | 92 / 74 s; 47 / 52% | **84 / 81 s; 55 / 57%** |
+| 3 teams, 10 minutes (40 matches now) | - | 108 s, 48% | **81 s, 59%**, 0 one-sided |
+| 4 teams, 10 minutes (40 matches now) | - | 146 s, 40% | **111 s, 47%**, 0 one-sided |
+| Interceptor's share of deaths, median life, full matches | - | 42%, 40 s | **26% after minute 10, 67 s** |
+
+- **Not solved yet:** minutes 0 to 7 are still less even than in release 2. All matches together 14 of 125 are one-sided at 10 minutes, so "at most 10 in 100" is close but not proven. The same rules without the Scout's earlier break-off gave 20 of 100, so part of the drop to 9 is probably luck.
+  If the next check misses it, the next lever is more gold behind: +1 per 2 kills, at most +5, with the hulls on. Not measured.
+- **A Scout after minute 10:** it is the Dreadnought hunter. It is 17% of the ships and gets 10% of all kills but 30 of the 91 Dreadnoughts killed, more than any other hull, for 500 gold. It dies a lot (32% of deaths, median life 58 s), so it is a choice for people who can dodge.
+- **The Interceptor still kills little:** 5% of kills with 17% of the ships after minute 10, because there are few light ships left to hunt. Its strength is early: the best buy at 2,000 gold (1.25). More beam damage would mostly
+  kill Scouts, so its numbers wait until people have flown it.
+- **Left and right are even:** over 500 matches in five versions left won 241 and right 244. The 60 of 100 counted two draws for the left; 58 to 40 is chance.
+- **3 teams:** over the last five checks the upper right dock won 61 of 224, the upper left 78 and the lower right 85. It lies between the other two. The random deal shares it out; still open.
 
 **Dropping in late.** Against a full Scout, by formula (1 = even):
 
@@ -985,10 +1019,10 @@ reward come at once.
 11. The kill gold table is asserted cell by cell, plus: survival pauses in the home dock ring, runs on the station, and the third
     kill of the same victim in 3 minutes pays a base of 25 with streak and survival in full.
 12. Behind on kills: 0 extra at 2 kills behind, 1 at 3, 2 at 6, 3 at 9 and at 40; nobody's income is ever below what it was without the rule.
-13. 100 bot matches with 2 teams: at most 10 with 70% or more of the kills on one side after 10 minutes. Median life 80 to 100 s over 25 or more matches.
+13. 100 bot matches with 2 teams: at most 10 with 70% or more of the kills on one side after 10 minutes, and at most 20 with that in minutes 1 to 6 (release 2 has 16; the hulls have 29, so **not met yet**). Median life 80 to 100 s over 25 or more matches.
 14. 100 bot matches with 3 teams and the docks dealt at random: each team wins 23 to 43.
 15. A saver in an even match has the Dreadnought's price after 7 to 9 minutes in the median, by the chain of lives in section 4.
-16. In a 30-minute bot match with 2 teams and the hulls on, every hull but the Scout is flown at 15 minutes (teams of 3 and 4 have too few ships for that), and no team flies two Dreadnoughts by the bots' own choice.
+16. In a 30-minute bot match with 2 teams and the hulls on, every hull, the Scout included, is flown at 15 minutes (teams of 3 and 4 have too few ships for that), and no team flies two Dreadnoughts by the bots' own choice.
 17. Dying changes no owned hull, gun or part; the ship is back in the hull it died in.
 
 ## Plan v1 (planned 2026-12-25)

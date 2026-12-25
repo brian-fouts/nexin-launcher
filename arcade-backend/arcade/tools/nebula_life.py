@@ -48,11 +48,14 @@ def play(teams: int, minutes: float, seed: int, skill: str = "normal", garage: b
     g.begin()
     held, takes, broke, jobs, first, spent = [0] * teams, [], 0, {}, {}, {}
     flew, big = set(), 0  # the hulls in flight at any time, the most Dreadnoughts in a team at once
+    kills: list = []  # (second, the team it counts for, the killer's hull or None, the victim's hull, the gun)
     flown, bought, used = {}, {}, {}  # with the other hulls: ships by class at every full 5 minutes, first times, hits by gun
     for k in range(round(minutes * 60 * g.TICK)):
         g.step(1 / g.TICK)
         broke += sum(e["k"] == "orb" for e in g.fx)
         for e in g.fx:
+            if e["k"] == "kill":
+                kills.append((round(g.t, 1), e["tm"], g.ships[e["by"]].cls if e["by"] >= 0 else None, g.ships[e["v"]].cls, e["w"]))
             if e["k"] in ("hit", "blast"):
                 used[e["w"]] = used.get(e["w"], 0) + 1
         if g.on["hulls"] and k % 30 == 0:
@@ -82,6 +85,8 @@ def play(teams: int, minutes: float, seed: int, skill: str = "normal", garage: b
                 jobs[s.brain.job if s.alive else "dead"] = jobs.get(s.brain.job if s.alive else "dead", 0) + 1
         if g.result:
             break
+    if g.on["hulls"]:
+        flown.setdefault(round(g.t / 60), [s.cls for s in g.ships])  # as it ended
     lives = sorted(x for v in g.lives.values() for x in v)
     hands = sum(a[1] != b[1] for a, b in zip(takes, takes[1:]))
     return {"teams": teams, "seed": seed, "minutes": round(g.t / 60, 1), "score": g.score, "captures": len(takes),
@@ -89,7 +94,7 @@ def play(teams: int, minutes: float, seed: int, skill: str = "normal", garage: b
             "lives": lives, "first": sorted(first.values()), "spent": {m: round(sum(v) / len(v)) for m, v in spent.items()}, "running": [s.clock for s in g.ships if s.alive],
             "by_class": {c: (sorted(x for (k, _), v in g.lives.items() if k == c for x in v),
                              [s.clock for s in g.ships if s.alive and s.cls == c]) for c in D.CLASSES},
-            "docks": g.docks, "flew": flew, "big": big, "flown": flown, "bought": bought, "used": used, "jobs": {k: round(v / sum(jobs.values()), 2) for k, v in sorted(jobs.items())}}
+            "docks": g.docks, "flew": flew, "big": big, "flown": flown, "bought": bought, "used": used, "kills": kills, "jobs": {k: round(v / sum(jobs.values()), 2) for k, v in sorted(jobs.items())}}
 
 
 def by_class(results: list) -> None:

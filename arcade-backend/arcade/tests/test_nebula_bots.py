@@ -328,6 +328,79 @@ def test_an_interceptor_breaks_off_early_and_hunts_while_two_enemy_arms_stand():
         assert math.hypot(B.diff(SX, s.brain.goal[0]), B.diff(SY, s.brain.goal[1])) >= D.STATION_R + D.ARM_GUN["range"] or arms == 1
 
 
+def met(g, cls, big="gunship", place=0, at_=(SX, SY)):
+    """A ship of team 0 that has a foe on its screen, and has seen this hull before."""
+    s = put(g, fit(g, g.ships[place], cls), *at_)
+    put(g, team(g, 1)[0], at_[0] + 200, at_[1])
+    s.brain.foes = {99: (big, 0)}
+    s.station = g.station.look()
+    g.t = 60.0
+    return s
+
+
+def test_light_ships_that_met_a_big_one_break_off_early_and_repair_at_home():
+    for cls, big, careful in (("scout", "gunship", True), ("scout", "dreadnought", True), ("interceptor", "frigate", True),
+                              ("scout", "fighter", False), ("fighter", "gunship", False)):
+        g = game()
+        own_station(g, 0)
+        s = met(g, cls, big)
+        s.hull = 0.84 * s.hull_max
+        B.think(g, s)
+        assert s.brain.home is careful, (cls, big)
+        if careful:
+            assert s.brain.goal == g.docks[0]  # not on its own deck, under the blasts
+    g = game(on={"garage": True, "hulls": False})
+    own_station(g, 0)
+    s = met(g, "scout")
+    s.hull = 0.84 * s.hull_max
+    B.think(g, s)
+    assert not s.brain.home  # as live
+
+
+def test_with_a_friend_near_the_station_a_light_ship_circles_instead_of_sitting_on_the_deck():
+    def job(cls="scout", big="gunship", friend=True, capture=0.0, owner=0):
+        g = game()
+        if owner is not None:
+            own_station(g, owner)
+        s = met(g, cls, big)
+        if friend:
+            put(g, g.ships[1], SX, SY + 200)
+        if capture:
+            s.station = {"o": -1, "a": [0] * 4, "b": 0, "c": [0, capture, 0]}
+        B.think(g, s)
+        return s.brain.job
+    assert job() == job(cls="interceptor") == job(owner=None) == "hunt"
+    assert job(friend=False) == job(big="fighter") == job(cls="fighter") == "hold"
+    assert job(owner=None, capture=5.0) != "hunt"
+
+
+def test_a_beam_ship_circles_at_the_end_of_its_reach():
+    for cls, up, want in (("interceptor", False, 0.9 * 260), ("interceptor", True, 0.9 * 300), ("fighter", False, None)):
+        g = game()
+        s = met(g, cls, at_=(3000, 1000))
+        s.upgraded = {cls} if up else set()
+        s.refit()
+        s.brain.foe = team(g, 1)[0].i
+        reach = D.WEAPONS[s.gun]["range"]
+        for scale in (1.0, 1.25):  # asked to keep farther away it still has to reach
+            x, y = B._circle(g, s, s.brain, reach * scale)
+            assert math.hypot(B.diff(g.ships[6].x, x), B.diff(g.ships[6].y, y)) == pytest.approx(want or 0.62 * reach * scale)
+
+
+@pytest.mark.parametrize("hulls,back", [(True, False), (False, True)])
+def test_outnumbered_is_counted_by_the_largest_enemy_team(hulls, back):
+    g = game(3, on={"garage": True, "hulls": hulls})
+    s = put(g, g.ships[0], SX - 500, SY)
+    put(g, g.ships[1], SX - 400, SY)
+    g.t = 60.0
+    for o in (*team(g, 1)[:2], *team(g, 2)[:2]):  # two against two and two
+        s.brain.memory.saw((o.i, o.life), g.t, SX + 100, SY, 0, 0)
+    assert B._outnumbered(g, s, s.brain, 2) is back
+    o = team(g, 1)[2]
+    s.brain.memory.saw((o.i, o.life), g.t, SX + 100, SY, 0, 0)
+    assert B._outnumbered(g, s, s.brain, 2)
+
+
 def looks(g, s, seconds=1.0):
     """One look into the shop, a second later."""
     g.t += seconds
@@ -366,17 +439,19 @@ def test_a_team_keeps_to_its_mix_of_hulls_whatever_it_needs(teams):
             flown.update(fly)
             assert any(c in D.BOT_LIGHT for c in goal) and any(c in D.BOT_LIGHT for c in fly)
             for c in D.CLASSES:
-                assert max(goal.count(c), 0 if c == "scout" else fly.count(c)) <= {"dreadnought": 1, "scout": 3}.get(c, 2), (c, goal, fly)
+                most = 1 if teams == 2 else {"dreadnought": 1, "scout": 3}.get(c, 2)  # six ships: one of each
+                assert max(goal.count(c), 0 if c == "scout" else fly.count(c)) <= most, (c, goal, fly)
     assert len(flown) >= 5
 
 
 def test_a_bot_with_a_goal_buys_two_cheap_parts_and_then_pays_in():
     g = game()
     s = goals(g, "frigate", "scout")
-    for gold, engine, shield, left in ((199, 0, 0, 199), (200, 1, 0, 0), (200, 1, 1, 0), (900.5, 1, 1, 0.5)):
+    for gold, engine, shield, gun, left in ((199, 0, 0, "light", 199), (200, 1, 0, "light", 0), (200, 1, 1, "light", 0),
+                                            (499, 1, 1, "light", 499), (1400.5, 1, 1, "needle", 0.5)):
         s.gold = gold
         looks(g, s)
-        assert (s.parts, s.cls, s.gun) == ({"engine": engine, "shield": shield, "repair": 0}, "scout", "light") and s.gold == left
+        assert (s.parts, s.cls, s.gun) == ({"engine": engine, "shield": shield, "repair": 0}, "scout", gun) and s.gold == left
     assert s.paid == {"frigate": 900} and s.brain.saves == "frigate"
     s.gold = 600
     looks(g, s)
@@ -393,6 +468,25 @@ def test_a_bot_with_a_goal_buys_two_cheap_parts_and_then_pays_in():
     s.gold = 500
     looks(g, s)
     assert sum(s.parts.values()) == 4 and s.gold == 0  # parts again, as soon as it can pay
+
+
+@pytest.mark.parametrize("hull", ["interceptor", "fighter"])
+def test_for_a_light_or_middling_hull_no_needle_gun_first(hull):
+    g = game()
+    s = goals(g, hull, "scout")
+    s.parts.update(engine=1, shield=1)
+    s.gold = 300.0
+    looks(g, s)
+    assert s.gun == "light" and s.paid == {hull: 300}
+
+
+def test_with_the_whole_price_aboard_it_buys_the_hull_at_once():
+    g = game()
+    s = goals(g, "gunship", "scout")
+    s.parts.update(engine=1, shield=1)
+    s.gold = 1200.0
+    looks(g, s)
+    assert s.cls == "gunship" and s.gold == 0 and "scout" not in s.upgraded
 
 
 def test_an_interceptor_buys_its_second_shield_before_its_gun():
@@ -416,8 +510,7 @@ def test_a_scout_by_choice_buys_as_with_the_scout_alone():
 
 def test_a_bot_keeps_its_goal_however_often_it_dies_and_what_it_paid():
     g = game()
-    s = goals(g, "dreadnought", "scout")
-    s.parts.update(engine=1, shield=1)
+    s = fit(g, goals(g, "dreadnought", "scout"), up=True, parts=1)
     for n in range(1, 8):
         s.gold = 300
         looks(g, s)
@@ -436,8 +529,7 @@ def test_the_next_goal_is_the_first_one_below_with_room():
 
 def test_a_bot_that_takes_over_goes_on_with_what_is_partly_paid():
     g = game()
-    s = g.ships[0]
-    s.parts.update(engine=1, shield=1)
+    s = fit(g, g.ships[0], up=True, parts=1)
     s.paid, s.gold = {"gunship": 500}, 100.0
     s.brain = B.Brain()
     looks(g, s)
@@ -446,8 +538,7 @@ def test_a_bot_that_takes_over_goes_on_with_what_is_partly_paid():
 
 def test_it_never_saves_for_a_hull_it_would_fly_less_than_five_minutes():
     g = game(time_limit=30)
-    s = goals(g, "dreadnought", "scout")
-    s.parts.update(engine=1, shield=1)
+    s = fit(g, goals(g, "dreadnought", "scout"), up=True, parts=1)
     s.gold = 1000.0
     g.t = 1500 - 1200 / 7.7 - 3  # just enough time for the missing 1,200
     looks(g, s)
@@ -597,3 +688,5 @@ def test_a_match_with_every_hull():
     """Half an hour, watched: every hull is flown, and no team flies two Dreadnoughts ("Done means" 16)."""
     r = nebula_life.play(2, 30, 3, hulls=True, limit=30)
     assert r["flew"] == set(D.CLASSES) and r["big"] == 1
+    assert set(r["flown"][15]) == set(D.CLASSES)
+    assert [sum(k[1] == t for k in r["kills"]) for t in (0, 1)] == r["score"]

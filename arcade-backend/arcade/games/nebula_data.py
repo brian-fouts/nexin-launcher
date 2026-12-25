@@ -160,9 +160,12 @@ BOT_SPENDS_AFTER = 180.0  # s after a person left before a bot spends the gold o
 # bots with the other hulls on (Balance v1, section 4, "Bots and hulls")
 BOT_MOST = {"scout": 3, "dreadnought": 1}  # of a hull in a team, flown or saved for; two of any other
 BOT_LIGHT = ("scout", "interceptor")  # one of these always stays
+BOT_HEAVY = ("gunship", "frigate", "dreadnought")  # whoever saves for one flies a needle Scout first; light ships that met one skirmish
+BOT_ONE_OF_EACH = 6  # a team of this many flies one of each hull
+BOT_BEAM_RING = 0.9  # of its range: how far from its target a beam ship circles
 BOT_INCOME, BOT_FLIES = 7.7, 300.0  # gold a second it reckons with; s it wants to fly a hull it saved for
 BOT_SETTLES = ("gunship", "fighter", "interceptor")  # the next goal when it can pay nothing
-BOT_LIGHT_BREAKS_OFF = 0.85  # the Interceptor's share of hull left at which it goes home from a fight; the others 0.66
+BOT_LIGHT_BREAKS_OFF = 0.85  # the share of hull left at which an Interceptor, or a light ship that met a big one, goes home from a fight; the others 0.66
 BOT_LATE = 180.0  # s before the end: no more saving
 BOT_NEXT_GOAL = 300.0  # s after buying a hull before it thinks of another
 # what its team needs, on the scale of the duel model's logarithms, 0.7 = twice as good (build):

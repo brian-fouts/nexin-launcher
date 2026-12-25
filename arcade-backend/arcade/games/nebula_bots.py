@@ -118,7 +118,7 @@ def think(g, s) -> None:
         if b.push:
             _beaten(g, s, b)
         b.job, b.push, b.wait = "home", False, None
-        if ours and g.station.on_deck(s.x, s.y):
+        if ours and g.station.on_deck(s.x, s.y) and not _skirmishes(g, s):
             b.goal = _on_deck(s, b, t)
         else:
             b.goal = g.docks[s.team]
@@ -128,6 +128,8 @@ def think(g, s) -> None:
         b.goal = _on_deck(s, b, t) if ours and here < _off(s, *dock) else dock
     elif t > 12.0 and (ours or open_) and _outnumbered(g, s, b, near):
         b.job, b.push, b.goal = "regroup", False, _rally(g, s, OPEN_RALLY)  # not in one by one: with the others
+    elif (ours or open_) and near > 1 and b.foe is not None and _skirmishes(g, s) and not _capturing(s, on_deck):
+        b.job, b.push, b.wait, b.goal = "hunt", False, None, _circle(g, s, b, reach)  # a blast on the deck would be its end
     elif ours:
         b.push, b.wait = False, None
         if s.place >= max(2, math.ceil(g.per_team / 2)):  # the others go out to meet whoever comes
@@ -171,6 +173,9 @@ def _garage(g, s, taste: tuple) -> tuple:
             return ()
         if not late and not _in_time(s, b.hull, left):
             _settle(g, s, left)
+        if not late and s.cls == D.START_CLASS and b.hull in D.BOT_HEAVY and _wants_needle(s) and s.gold < _left(s, b.hull) and \
+                not g.buy(s, "needle"):
+            return ()  # minutes to go in the Scout: not with its light guns
         if g.buy(s, b.hull):
             b.since, b.swapped = g.t, s.life
         elif b.hull not in s.owned and not late:
@@ -253,6 +258,10 @@ def _in_time(s, item: str, left: float) -> bool:
     return s.gold + D.BOT_INCOME * max(0.0, left - D.BOT_FLIES) >= _left(s, item)
 
 
+def _wants_needle(s) -> bool:
+    return D.START_CLASS not in s.upgraded
+
+
 def _wants_gun(s) -> bool:
     return s.cls != D.START_CLASS and s.cls not in s.upgraded
 
@@ -271,7 +280,7 @@ def _allowed(g, s, cls: str) -> bool:
         goal = m.brain.hull if m.bot else m.cls
         same += goal == cls or cls != D.START_CLASS and m.cls == cls
         light = light or (goal or m.cls) in D.BOT_LIGHT
-    return light and same < D.BOT_MOST.get(cls, 2)
+    return light and same < (1 if g.per_team >= D.BOT_ONE_OF_EACH else D.BOT_MOST.get(cls, 2))
 
 
 def _worth(g, s, cls: str) -> float:
@@ -328,8 +337,9 @@ def _retreat(g, s, b, ours: bool, on_deck: bool, foes: int) -> None:
     if b.home:
         b.home = share < 0.9
         return
-    sheltered = ours and on_deck
-    limit = (D.BOT_LIGHT_BREAKS_OFF if s.cls == "interceptor" else 0.66) if foes and not sheltered else 0.4
+    careful = _skirmishes(g, s)
+    sheltered = ours and on_deck and not careful
+    limit = (D.BOT_LIGHT_BREAKS_OFF if careful or s.cls == "interceptor" else 0.66) if foes and not sheltered else 0.4
     c = s.station["c"] if s.station else (-1, 0.0, 0)
     if on_deck and c[0] == s.team and c[1] > 3.0:  # it is coming their way: worth more than one ship
         limit = 0.35 if c[1] < D.CAPTURE * 0.6 else 0.12
@@ -363,10 +373,19 @@ def _shooting(g, s, o) -> int:
                and abs(diff(s.x, m.x)) <= hw and abs(diff(s.y, m.y)) <= hh)
 
 
+def _skirmishes(g, s) -> bool:
+    """A light ship that has met a big one: their blasts reach whoever sits still, on a deck too."""
+    return bool(g.on["hulls"]) and s.cls in D.BOT_LIGHT and any(c in D.BOT_HEAVY for c, _ in s.brain.foes.values())
+
+
 def _outnumbered(g, s, b, near: int) -> bool:
-    """On its way to the station, and it remembers more enemies there (of all teams) than friends, itself included."""
-    foes = sum(1 for m in b.memory.seen.values()
-               if g.t - m["t"] < 3.0 and math.hypot(diff(m["x"], SX), diff(m["y"], SY)) < NEAR_STATION)
+    """On its way to the station, and it remembers more enemies there than friends, itself included: of all teams, or with
+    the other hulls on of the largest one (they fight each other too)."""
+    there = [0] * g.nteams
+    for (i, _), m in b.memory.seen.items():
+        if g.t - m["t"] < 3.0 and math.hypot(diff(m["x"], SX), diff(m["y"], SY)) < NEAR_STATION:
+            there[g.ships[i].team] += 1
+    foes = max(there) if g.on["hulls"] else sum(there)
     return _off(s, SX, SY) > D.DECK_R + 60 and foes > near
 
 
@@ -380,10 +399,11 @@ def _on_deck(s, b, t: float) -> tuple:
 
 
 def _circle(g, s, b, reach: float) -> tuple:
-    """Round the ship it fights, at a good distance for its gun."""
-    o = g.ships[b.foe]
+    """Round the ship it fights, at a good distance for its gun. A beam needs no lead: from nearly as far as it reaches."""
+    o, w = g.ships[b.foe], D.WEAPONS[s.gun]
+    r, part = (min(reach, w["range"]), D.BOT_BEAM_RING) if w["kind"] == "beam" else (reach, 0.62)
     a = math.atan2(diff(o.y, s.y), diff(o.x, s.x)) + 0.7 * b.side
-    return norm(o.x + math.cos(a) * reach * 0.62), norm(o.y + math.sin(a) * reach * 0.62)
+    return norm(o.x + math.cos(a) * r * part), norm(o.y + math.sin(a) * r * part)
 
 
 def _take(g, s, b, mates: list, reach: float) -> None:
