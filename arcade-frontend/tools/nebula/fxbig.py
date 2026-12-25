@@ -34,7 +34,7 @@ def shell(x, y, n2, roll, bright):
             if c > 0.04: bars = np.minimum(bars, smooth(0.45, 1.0, np.abs(y - np.sin(a) * w) * 28 / (0.4 + 0.9 * c)))
         s = np.where(z > 0.35, 0.56 + 0.44 * z * (1 - 0.5 * np.abs(u) ** 3) * (0.35 + 0.65 * bars), s)
     fb = np.clip((tail - x) / 0.70, 0, 1); fw = R * 0.98 * (1 - fb) ** 0.7 * (0.80 + 0.5 * (n2 - 0.5)) + 0.004
-    fire = np.exp(-(y / fw) ** 2 * 1.5) * (x <= tail) * (1 - fb) ** 0.6; base = (x > tail - 0.02) & (x < tail + 0.075) & (np.abs(y) < w * 0.93)
+    fire = np.exp(-(y / fw) ** 2 * 1.5) * (x <= tail) * (1 - fb) ** 0.6; fire = np.clip((fire - 0.07) / 0.93, 0, 1); base = (x > tail - 0.02) & (x < tail + 0.075) & (np.abs(y) < w * 0.93)
     r = np.where(body, s, 0.60 + 0.40 * fire * (1 - smooth(0.05, 0.62, fb))); r = np.where(base & body, 0.98 - 0.25 * np.abs(u) ** 2, r)
     return r, np.where(body, 1.0, fire)
 
@@ -62,7 +62,7 @@ def build(out_models, out_tex):
     down = lambda q: q.reshape(C, S, C, S).mean((1, 3))
     for b in (0, 1):
         for f in range(4):
-            r, g = shell(X, Y, n2, f * np.pi / 16 + 0.1, b); put(16 + b * 4 + f, down(r * g) / np.maximum(down(g), 1e-3), down(g))
+            r, g = shell(X, Y, n2, f * np.pi / 16 + 0.1, b); put(16 + b * 4 + f, np.where(down(g) > 0.03, down(r * g) / np.maximum(down(g), 1e-3), np.where(down(X) < 0, 0.62, 0.3)), down(g))
     y, x = (np.mgrid[0:C, 0:C] + 0.5) / C * 2 - 1
     for i, n in enumerate(("dreadnought", "frigate", "gunship", "fighter", "interceptor")):   # soft shadows; the quad is SHADOW2 px wide
         P = np.array(closed(n)) / 60.0; q = np.zeros((C, C), bool)

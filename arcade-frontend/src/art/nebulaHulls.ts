@@ -94,11 +94,11 @@ export class HullModel {
     this.group.add(this.hull, this.gun, this.kit, this.bot); this.fit("dreadnought", { engine: 0, shield: 0, bot: 0, gun: "base" });
   }
   get spec() { return HULLS[this.id]; }
-  private get big() { return this.load.gun === "base" ? 0 : 1; }
+  private big = 0;
   /** Bolts on what the ship carries now (cheap when nothing changed). */
-  fit(id: HullId, l: Loadout) {
-    const o = this.load; if (this.id === id && o.engine === l.engine && o.shield === l.shield && o.bot === l.bot && o.gun === l.gun) return;
-    const m = this.m, home = this.id !== id || o.bot !== l.bot; this.id = id; this.load = { ...l }; const big = this.big, s = this.spec;
+  fit(id: HullId, l: Loadout, big = l.gun === "base" ? 0 : 1) {
+    const o = this.load; if (this.id === id && o.engine === l.engine && o.shield === l.shield && o.bot === l.bot && this.big === big) return;
+    const m = this.m, home = this.id !== id || o.bot !== l.bot; this.id = id; this.load = { ...l }; this.big = big; const s = this.spec;
     this.hull.geometry = body(m, id, big); this.gun.geometry = barrel(m, id, big);
     this.kit.visible = l.engine + l.shield > 0 || l.bot === 3; if (this.kit.visible) this.kit.geometry = kit(m, id, l);
     this.bot.visible = l.bot > 0; if (l.bot) this.bot.geometry = bot(m, id, l.bot); if (home) { [this.bx, this.by] = s.home; this.ba = 0; }

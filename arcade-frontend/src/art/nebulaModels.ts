@@ -47,6 +47,8 @@ async function loadGlb(url: string): Promise<Glb> {
 /** What a ship carries: the step of each part (0 = none .. 3), and which gun ("base", or the upgraded one's id); `cls` = the
  *  hull, a Scout when left out. */
 export interface Loadout { engine: number; shield: number; bot: number; gun: "base" | "needle" | "shock"; cls?: "scout" | HullId }
+/** The hulls whose art is finished. One that isn't here is never sold, shown or drawn. */
+export const HULL_ART: ReadonlySet<string> = new Set(["scout", ...Object.keys(HULLS)]);
 export const BARE: Loadout = { engine: 0, shield: 0, bot: 0, gun: "base" };
 export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; loadout: Glb; loadoutMaps: SheetMaps; kits: Map<string, BufferGeometry>; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps; fleet: FleetModels }
 export async function loadModels(): Promise<NebulaModels> {
@@ -158,7 +160,8 @@ export class ShipModel {
   /** Its hit radius. */
   get r() { return this.now === this.hull ? HULLS[this.hull.id].r : 15; }
   get big(): HullId | null { return this.now === this.hull ? this.hull.id : null; }
-  fit(l: Loadout) { const big = isHull(l.cls); this.now = big ? this.hull : this.scout; this.hull.group.visible = big; this.scout.group.visible = !big; if (big) this.hull.fit(l.cls as HullId, l); else this.scout.fit(l); }
+  /** `up` 1: with its better gun (a Scout's gun is named in the loadout). */
+  fit(l: Loadout, cls: string | undefined = l.cls, up = l.gun === "base" ? 0 : 1) { const big = isHull(cls); this.now = big ? this.hull : this.scout; this.hull.group.visible = big; this.scout.group.visible = !big; if (big) this.hull.fit(cls, l, up); else this.scout.fit(l); }
   place(x: number, y: number, a: number, order = 0) { this.now.place(x, y, a, order); }
   look(o: Parameters<ScoutModel["look"]>[0]) { this.now.look(o); }
   mend(fx: NebulaFx, on: boolean, t: number) { this.now.mend(fx, on, t); }
