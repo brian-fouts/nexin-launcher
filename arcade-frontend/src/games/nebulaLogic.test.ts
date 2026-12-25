@@ -65,8 +65,8 @@ describe("Nexin Nebula, worked out without drawing", () => {
     const c = new Careful(); c.died(100); expect(c.on).toBe(false); c.died(131); expect(c.on).toBe(false); c.died(160); expect(c.on).toBe(true);
     c.lives(59); expect(c.on).toBe(true); c.lives(60); expect(c.on).toBe(false); c.died(300); expect(c.on).toBe(false);
     const say = (m: any, spend = 0) => penLine(m, () => "n", "Old hint.", undefined, spend, undefined, true);
-    expect(say({ st: "flying" })).toBe(BREAK_OFF); expect(say({ st: "dead", back: 3, by: [1, "light"] })).toBe(`Back in 3 s. n's light guns got you. ${BREAK_OFF}`);
-    expect(say({ st: "docked" })).toMatch(/launches you/); expect(say({ st: "docked" }, 500)).toMatch(/500 gold/); expect(BREAK_OFF.length).toBeLessThan(80);
+    expect(say({ st: "flying" })).toBe(BREAK_OFF); expect(say({ st: "dead", back: 3, by: [1, "light"] })).toBe(`Back in 3 s. ${BREAK_OFF}`);
+    expect(say({ st: "docked" })).toMatch(/launches you/); expect(say({ st: "docked" }, 500)).toMatch(/500 gold/); expect(BREAK_OFF.length).toBeLessThanOrEqual(40);
   });
   it("the board: a column per team, best first", () => {
     const rows = boardRows([[0, "a", 0, 1, 0], [1, "b", 1, 5, 2], [2, "c", 1, 0, 0], [3, "d", 1, 0, 3]], 2, 2);

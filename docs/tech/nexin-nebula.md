@@ -153,8 +153,8 @@ J9 Ships are 12 fixed slots, separate from player ids. A joiner takes, in order:
 J10 Lobby people who haven't arrived are bots for every rule ("fewest players" counts connected people only).
 J11 Someone taking back a ship in flight gets it at their first input; until then the bot flies it, so nobody dies on the
    loading screen. Leaving clears held thrust, fire and charge.
-J11a **The start** (`_shut` in `nebula.py`): while the docks are shut `Game.t` stays 0 and only people are stepped (input age, idle,
-   reloads), so an all-bot match is the same to the last digit as before. The view's `t` is the page's clock and does run
+J11a **The start** (`_shut` in `nebula.py`): while the docks are shut `Game.t` stays 0 and only people are stepped (input age,
+   reloads, swaps, view shape; not idling), so an all-bot match is the same to the last digit as before. The view's `t` is the page's clock and does run
    (`t` + `held`); `held` is how much of it wasn't the match, `docks` = [seconds left, pilots not ready, are you ready]. `me.wait`
    is 1 unless your own press would open the docks, so no page, a release 3 one included, shows a launch that isn't
    allowed; such an older page counts a held key as let go and must press again once they are open. Browser check:

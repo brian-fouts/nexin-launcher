@@ -314,7 +314,8 @@ Filled in by us, until the owner says otherwise:
 - **The docks open together, once, at the start** (decided 2026-12-25). No ship launches until everyone present has pressed
   W, A, S or D, or 15 s after the first of them did, or after 60 s, whichever is first. Alone, your own first press opens them
   at once, and with nobody but bots they open at once. The shop is open meanwhile. Whoever joins during the wait is waited
-  for too, but the limits stand; whoever leaves or goes idle isn't (a reload gets 10 s). Nothing of the match has begun
+  for too, but the limits stand; whoever leaves isn't (a reload gets 10 s). Waiting isn't idling: the
+  minute after which a bot takes an idle ship starts when the docks open. Nothing of the match has begun
   yet: no clock, gold, bounty growth or bots. The HUD's message box counts down and says when your press registered.
 
 ## Rules: stations

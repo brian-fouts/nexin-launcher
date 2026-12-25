@@ -176,8 +176,8 @@ describe("Nexin Nebula client", () => {
   });
   it("two quick deaths put when to go home in the message box, and a minute's flight takes it away", async () => {
     await begin(); const says = () => words(dom.hud as any), die = (life: number) => { step(view({}, { life })); step(view({ ships: [] }, { st: "dead", back: 5, life })); };
-    die(2); expect(says()).not.toMatch(/break off/); now += 10000; die(3); expect(says()).toMatch(/Back in 5 s\. When your hull is low, break off and fly home/);
-    step(view({}, { life: 4 })); step(view({}, { life: 4 })); expect(says()).toMatch(/break off/); now += 61000; t += 61; step(view({}, { life: 4 })); step(view({}, { life: 4 })); expect(says()).not.toMatch(/break off/);
+    die(2); expect(says()).not.toMatch(/Break off/); now += 10000; die(3); expect(says()).toMatch(/Back in 5 s\. Low hull\? Break off and dock to repair\./);
+    step(view({}, { life: 4 })); step(view({}, { life: 4 })); expect(says()).toMatch(/Break off/); now += 61000; t += 61; step(view({}, { life: 4 })); step(view({}, { life: 4 })); expect(says()).not.toMatch(/Break off/);
   });
   it("aims at the mouse from the middle of the view, and a click fires at once on this screen", async () => {
     await begin(); step(view()); step(view());

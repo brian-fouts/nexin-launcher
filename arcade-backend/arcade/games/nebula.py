@@ -507,7 +507,7 @@ class Game(BaseGame):
         self._over()
 
     def _missing(self) -> list:
-        """The people the shut docks wait for: here and not idle, or gone a moment ago (a reload), and not ready yet."""
+        """The people the shut docks wait for: here, or gone a moment ago (a reload), and not ready yet."""
         return [s for s in self.ships if s.pid is not None and not s.ready and
                 (not s.bot if s.here else self.t - s.left_at < D.BOT_WAITS)]
 
@@ -518,7 +518,8 @@ class Game(BaseGame):
     def _shut(self, dt: float) -> bool:
         """The docks open together, once: when everybody is ready, some seconds after the first one is, or after a minute. With
         nobody to wait for they open at once. Until then the match hasn't begun: no clock, no gold, no bot moves, and
-        nothing of the station changes; only what people do is timed (idle, a quiet line, a reload)."""
+        nothing of the station changes; only what people do is timed (a quiet line, a reload, a swap). Waiting here isn't
+        idling: that time starts when they open."""
         missing = self._missing()
         if self.first is None and any(s.ready for s in self.ships):
             self.first = self.held
@@ -527,8 +528,8 @@ class Game(BaseGame):
             return False
         self.held += dt
         for s in self.ships:
-            s.msg_at, s.active_at, s.left_at, s.waits = s.msg_at - dt, s.active_at - dt, s.left_at - dt, s.waits - dt
-            s.swap_at -= dt
+            s.msg_at, s.left_at, s.waits = s.msg_at - dt, s.left_at - dt, s.waits - dt
+            s.swap_at, s.aspect_at = s.swap_at - dt, s.aspect_at - dt
             self._person(s)
         self._near = None
         return True

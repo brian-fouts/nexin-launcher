@@ -197,12 +197,27 @@ def test_a_ready_pilot_who_reloads_stays_ready():
     assert g.opened
 
 
-def test_everyone_gone_or_idle_opens_them_and_bots_fly():
-    g, (a, b), (pa, pb) = match("a", "b")
-    wait(g, 60.5, pa, pb)  # both pages are there, nobody touches a key
-    assert g.opened and a.bot and b.bot
-    run(g, 3)
-    assert a.state == b.state == FLYING
+def test_waiting_in_the_dock_is_not_idling():
+    g, (a, b), (pa, pb) = match("a", "b", idle_bots=True)
+    wait(g, D.DOCKS_MOST + 1, pa, pb)  # both pages are there, nobody touches a key
+    assert g.opened and g.held == pytest.approx(D.DOCKS_MOST) and not (a.bot or b.bot) and a.state == DOCKED
+    wait(g, D.IDLE - 2, pa, pb)
+    assert not (a.bot or b.bot)
+    wait(g, 2, pa, pb)
+    assert a.bot and b.bot  # a full minute after the docks opened
+
+
+def test_a_window_resized_meanwhile_gets_its_view():
+    g, (a, _), _ = match("a", "b")
+    assert a.aspect == 1.7
+    g.command("a", {"aspect": 1.5})
+    assert a.aspect == 1.7  # one change every few seconds, here too
+    run(g, D.ASPECT_LATCH + 0.1)
+    g.command("a", {"aspect": 1.5})
+    assert a.aspect == 1.5 and not g.opened
+
+
+def test_everyone_gone_opens_them():
     g, _, _ = match("a", "b")
     for p in "ab":
         g.set_connected(p, False)

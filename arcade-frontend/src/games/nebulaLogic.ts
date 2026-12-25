@@ -100,7 +100,7 @@ export function deathHint(f: DeathFacts): string {
 
 /** Two deaths this close together (s): from then on the message box says when to go home, until you live this long (s). */
 export const DEATHS_IN = 30, LIVES_FOR = 60;
-export const BREAK_OFF = "When your hull is low, break off and fly home: your dock repairs it.";
+export const BREAK_OFF = "Low hull? Break off and dock to repair.";
 export class Careful {
   private last = -Infinity;
   on = false;
@@ -120,8 +120,10 @@ const docksLine = ([left, missing, ready]: Docks): string =>
 export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number; gold?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>, spend = 0, docks?: Docks, careful = false): string {
   if (!me) return docks ? `You are watching this match. Docks open in ${docks[0]} s` : "You are watching this match";
   if (me.st === "dead") {
-    const back = Math.ceil(me.back ?? 0), who = me.by ? (me.by[0] >= 0 ? `${name(me.by[0])}'s ${gunName(me.by[1], guns)}` : "The station's arm guns") : "";
-    return `Back in ${back} s.${who ? ` ${who} got you.` : ""} ${careful ? BREAK_OFF : hint}`;
+    const back = Math.ceil(me.back ?? 0);
+    if (careful) return `Back in ${back} s. ${BREAK_OFF}`; // who it was is in the log above: with a long name both wouldn't fit
+    const who = me.by ? (me.by[0] >= 0 ? `${name(me.by[0])}'s ${gunName(me.by[1], guns)}` : "The station's arm guns") : "";
+    return `Back in ${back} s.${who ? ` ${who} got you.` : ""} ${hint}`;
   }
   if (me.auto) return "A bot flies your ship until you press a key or click";
   if (docks) return docksLine(docks);
