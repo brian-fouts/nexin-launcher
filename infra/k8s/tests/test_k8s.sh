@@ -183,7 +183,7 @@ grep -q "td_db_sql \"\$(env_get" "$K/apply.sh" && ! grep -q "psql.*TOWERDEFENSE_
 check "analytics DB: password goes over stdin, never in a command line" 0 $?
 ! grep -A2 "^ensure_td_db" "$K/apply.sh" | grep -q "sh -c"
 check "analytics DB: no 'sh -c' through ssh (ssh drops the quotes)" 0 $?
-check "arcade: every game gets an app id + secret" "11 11" \
+check "arcade: every game gets an app id + secret" "12 12" \
   "$(grep -c '_APP_ID=' "$ARC_ENV") $(grep -c '_SECRET=' "$ARC_ENV")"
 check "arcade: secret carries the chonk credentials" "$(env_get "$ARC_ENV" CHONK_STICKS_APP_ID)" "$(dec arcade-backend-secret CHONK_STICKS_APP_ID)"
 check "arcade: secret carries the flintlock credentials" "$(env_get "$ARC_ENV" FLINTLOCK_FLAGS_APP_ID)" "$(dec arcade-backend-secret FLINTLOCK_FLAGS_APP_ID)"

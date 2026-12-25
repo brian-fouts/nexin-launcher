@@ -1,3 +1,4 @@
+// @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import cases from "./nebulaWrap.fixture.json";
@@ -47,7 +48,7 @@ describe("the wrapping map (P7)", () => {
 
 describe("nebula* code keeps to the wrap helper (P7)", () => {
   const dir = new URL(".", import.meta.url).pathname;
-  const files = readdirSync(dir).filter((f) => /^nebula.*\.ts$/.test(f) && !f.endsWith(".test.ts") && f !== "nebulaWrap.ts");
+  const files = readdirSync(dir).filter((f: string) => /^nebula.*\.ts$/.test(f) && !f.endsWith(".test.ts") && f !== "nebulaWrap.ts");
   it("never imports the plain blending helpers", () => {
     for (const f of files) {
       const src = readFileSync(dir + f, "utf8");
