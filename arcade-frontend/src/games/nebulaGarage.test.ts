@@ -154,6 +154,10 @@ describe("the message box while you fly", () => {
     key("KeyB"); expect(open()).toBe(true); step(view({ gold: 1350 })); dom.dispatch(cell(0), "pointerdown", { button: 0 }); expect(sent.filter((m) => m.act)).toEqual([{ act: "buy", item: "needle" }]); expect(sent.some((m) => m.mx || m.my)).toBe(false);
     step(view({ gold: 50, up: ["scout"] })); expect(pen()).not.toContain("to spend"); expect(pen()).toContain("launches you where you aim");
   });
+  it("in a narrow window the plaques drop the teams' names before a score is cut off (measured in a browser: 573 px with 4 teams, 452 with 3)", () => {
+    const css = readFileSync("src/art/nebulaHud.css", "utf8"), from = (sel: string) => Number(css.match(new RegExp(`@media \\(max-width: (\\d+)px\\) \\{[^@]*${sel.replace(/[.()]/g, "\\$&")} \\.hud-res-slot\\[class\\*="hud-res-team"\\] small[^@]*display: none`))?.[1]);
+    expect(from(".hud-res:has(.hud-res-gold):has(.hud-res-team3)")).toBeGreaterThanOrEqual(573 + 592); expect(from(".hud-res:has(.hud-res-gold):has(.hud-res-team2)")).toBeGreaterThanOrEqual(452 + 592); expect(from(".hud-res:has(.hud-res-team3)")).toBeGreaterThanOrEqual(477 + 592);
+  });
   it("shows in the box beside the parts", async () => { await begin({ st: "flying", shop: false, gold: 100 }); expect(words(dom.hud.all("sk-pen")[0])).toContain("Next: Engine step 1"); });
 });
 

@@ -75,6 +75,10 @@
 .hud-res-slot.hud-res-gold { align-items: center; padding: 3px 10px 3px 6px; gap: 6px; }
 .hud-res-slot.hud-res-gold .ic.svg { width: 24px; height: 24px; }
 .hud-res-slot.hud-res-gold b { min-width: 38px; text-align: right; font-size: 16px; color: var(--hud-brass-hi); }
+/* a narrow window: the plaques keep emblem and score and drop the team's name (it is on the scoreboard), so no score is ever cut off.
+   What they need with names: 573 px with gold and 4 teams, 452 with 3, 477 without gold; the bar has the window less 592 */
+@media (max-width: 1180px) { .hud-res:has(.hud-res-gold):has(.hud-res-team3) .hud-res-slot[class*="hud-res-team"] small { display: none; } }
+@media (max-width: 1080px) { .hud-res:has(.hud-res-team3) .hud-res-slot[class*="hud-res-team"] small, .hud-res:has(.hud-res-gold):has(.hud-res-team2) .hud-res-slot[class*="hud-res-team"] small { display: none; } }
 /* a key in a hint: a small iron cap */
 .neb-key { display: inline-block; min-width: 9px; margin: 2px 2px 0; padding: 0 4px; height: 15px; vertical-align: top; text-align: center; border-radius: 3px; font: 700 11px/15px system-ui, sans-serif; color: var(--hud-text);
   background: linear-gradient(#6b6e73, #45484c 45%, #333539); box-shadow: 0 1px 0 #0d0d0e, 0 2px 2px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.25); }
