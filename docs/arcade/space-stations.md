@@ -66,7 +66,8 @@ The list does not grow; follow-ups get a default written here (marked *default*)
    engine, shield and repair bot slots.
 7. **Weapons:** *Proposal:* 5 to start, each with a job: pulse laser, spread cannon, homing missile, heavy torpedo
    (best against stations), mines.
-8. **Players:** *Proposal:* 2 teams, up to 6 a side, bots in any seat.
+8. **Players:** drop-in and team assignment answered 2026-12-25 (see Rules: joining). Still open: how many teams, how
+   big, and bots. *Proposal:* 2 teams, up to 6 a side, bots fill empty seats and leave as people join.
 9. **Look:** *Proposal:* realistic 3D ships and stations seen from above, in the family of Skimmer's space art, with
    bought parts visible on the ship.
 10. **Name.**
@@ -88,6 +89,24 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > "its space. you keep most of your momentum. there might be a slight amount of friction, but generally you keep
   > going until you thrust another way"
 - 2026-12-25, Q4/10 upgrades (keep gold between matches, or start fresh?): > "Start fresh"
+- 2026-12-25, part of Q8/10 (drop-in play):
+  > "this game will not have a fixed roster. people can drop in and play for a few minutes and then leave. they will be
+  > assigned to a team that has the fewest players. ties will be broken by the number of kills (fewest). after that,
+  > random"
+
+## Rules: joining
+
+From the owner's answer:
+- No fixed roster: people drop in, play a few minutes and leave whenever they like.
+- A new player goes to the team with the fewest players; if tied, the team with the fewest kills; if still tied, random.
+
+Filled in by us, until the owner says otherwise:
+- *default* "Fewest players" counts people, not bots.
+- *default* Someone joining mid-match gets extra starting gold for the time already played, so they aren't stuck in a
+  basic ship against built-up ones.
+- *default* Someone who leaves and comes back to the same match gets their old team, gold and ship back, so leaving is
+  no way to switch teams.
+- *default* A team's kills stay when the player who made them leaves.
 
 ## Rules: upgrades
 
