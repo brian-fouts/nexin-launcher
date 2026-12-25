@@ -6376,6 +6376,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
         for 4.1 to 4.8 s. From night 2 all three planned towers stand and all three reach the gate, in each of 42 waits at the edge (20 matches);
         in 39 none of them was held, in 30 the coven had no bear or boar left alive. Posted archers who stay on the ground
         block it as well: the hearth is within 25 m of every gate. **For the game-designer to decide;** no other rule was added.
+        **Side effect, open:** three seeded 1v1 Normal sims that passed before now fail, because a herd is emptied on night 2 (siege pacing seeds 2 and 5, and the three-night
+        "no herd emptied by feeding" run, seed 2): a bot at about 25% blood eats the last deer of a herd. Without the fallback only seed 5 still fails, without bot sabotage none.
       - **Unit states for the art:** `REPAIRING` 5 and `TEARING` 6 in the unit row, to who sees the unit. The client live today knows neither and shows
         its `idle` clip for both, without the hammer sound: nothing breaks, but a repairer seems to stand still. So step 13's client (or two lines in
         `clipFor` and `workSound`) should go live before or with the server.
