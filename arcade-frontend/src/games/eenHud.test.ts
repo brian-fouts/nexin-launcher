@@ -47,11 +47,11 @@ describe("Een's HUD (eenHud.ts)", () => {
   afterEach(() => { ui.destroy(); vi.unstubAllGlobals(); vi.resetModules(); });
 
   it("the status line (server line, teaching, last action) is in the bottom panel; the turn clock in the top bar", () => {
-    ui.update(view({}, { msg: "Time's up: played for you" }), "p1", "Rusty played amber 7");
+    ui.update(view({}, { msg: "Time's up: you drew a card" }), "p1", "Rusty played amber 7");
     ui.frame(view(), 300);
     const status = dom.hud.all("cmdbar-status")[0];
     expect(within(status, "hud-bottom")).toBe(true);
-    expect(status.innerHTML).toMatch(/Time(&#39;|&#x27;|')s up: played for you/);
+    expect(status.innerHTML).toMatch(/Time(&#39;|&#x27;|')s up: you drew a card/);
     ui.update(view({ turn: "p2" }, { msg: "Rusty caught you: +2. Press Een! (E) before you play your second-to-last card." }), "p1", "");
     expect(status.innerHTML).toContain("Press Een! (E) before you play your second-to-last card.");
     const goal = dom.hud.all("hud-goal")[0];

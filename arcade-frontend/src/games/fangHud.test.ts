@@ -110,9 +110,9 @@ describe("Of Fire and Fang's HUD slots", () => {
     ui.status("ready", "ready", { ...v, shade: true, hidden: true, shade_end: 7.4 }, teams);
     ui.status("ready", "ready", { ...v, shade: true, hidden: true, shade_end: 7.1 }, teams);
     expect(spy.mock.calls.length).toBe(calls + 1);
-    expect((hud.bar as any).statusHtml).toContain("Shade ends in 8 s");
-    ui.status("ready", "ready", { ...v, shade: true, hidden: true, shade_end: 1.6, retreat: true }, teams);
-    expect((hud.bar as any).statusHtml).toContain("moving you to shade (2 s)");
+    expect((hud.bar as any).statusHtml).toContain("The sun is coming: get to shade (8 s)");
+    ui.status("ready", "ready", { ...v, shade: true, hidden: true, shade_end: 1.6 }, teams);
+    expect((hud.bar as any).statusHtml).toContain("The sun is coming: get to shade (2 s)");
     ui.status("ready", "ready", { ...v, shade: null, hidden: true }, teams);
     expect((hud.bar as any).statusHtml).toContain("Night: no sun");
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view

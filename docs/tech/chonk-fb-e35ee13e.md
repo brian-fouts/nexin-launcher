@@ -34,7 +34,7 @@ dependency or AWS cost: pod resources unchanged (C1). Every item below is checka
   chain is re-laid from P between the two current positions (no stale chain from B's old walk), so it can't cut
   through a Wall. Cases, one test each: thrower A or B dies (bleed, headshot by a third chonk, mine), save by an
   ally of A or of B (`_second_hook` SAVE), enemy Wall cut across P (both halves end, both put down; G3 semantics),
-  owner leaves/disconnects (bot takeover keeps the pair; removal = death path), match end, Giant's Arm/grapple
+  owner leaves/disconnects (the pair stays; removal = death path), match end, Giant's Arm/grapple
   cannot start on a paired chonk. After each: `carriers_ok` holds the next tick.
 - **M5 Deeper loop.** The release of the closing drag (plan "Deeper loops") runs in the same call as the catch, before
   any `dragged_by` is written, so no tick ever holds a cycle other than M2's pair. Test with 3 chonks + `carriers_ok`.

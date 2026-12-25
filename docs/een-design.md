@@ -48,8 +48,14 @@ arcade service (no new pod, host, DNS or CloudFront change: `arcade.loki-console
 - **End (owner):** one round; first empty hand wins; results panel with, per player, the hand size left plus cards
   drawn from stacks and from catches; Rematch through the SDK.
 - **Turn timer (default, owner can override):** 60 s per turn when only one human is seated (solo vs bots), 25 s with
-  two or more humans; 10 s for the colour pick. On timeout the bot logic plays that turn and the HUD status line says
-  "Time's up: played for you". Disconnected humans are played by the bot logic until they return.
+  two or more humans; 10 s for the colour pick. **Out of time or away (owner's hard rule 2026-12-25: a bot never
+  decides for a person; was: the bot logic played the turn):** the clock rule passes the turn and chooses nothing. You
+  draw what you must (1, or the whole pending stack; nothing more if you had drawn already) and the turn passes; no card
+  is played, no "Een!" is called, nobody is caught for you. An unpicked Wild keeps the colour that was in play before it.
+  The HUD status line says what happened: "Time's up: you drew a card", "Time's up: the colour stays amber". A
+  disconnected player's turn passes after 5 s (`AWAY_SECONDS`; a page reload fits inside) instead of the whole turn; it
+  is theirs again the moment they are back. If nobody plays a card for 5 minutes (`NO_PLAY_SECONDS`) the match ends:
+  "Nobody won: no card was played for 5 minutes".
 - **Seats:** launcher lobby `_list(4, "Players")` with a bots count (default 3); Start needs 2+ seats filled (humans +
   bots). Roster locked: late arrivals watch (up to 10 watchers). No share/invite in the game.
 - **Bots (fair perception, owner):** a bot decides from exactly the per-player view a human gets (own hand, top card,
@@ -123,7 +129,7 @@ Technical requirements: [docs/tech/een.md](tech/een.md) (CTO, 748fae14); IDs bel
      the "Time's up" status; caught message text; results carry stack and catch draws; a seeded bot-only game ends
      with one winner.
    - **Numbers (formula tests, no simulation):** round-length estimate in 1.5-5 min at 4 seats (at least 1 min with 2-3) from the constants; call rate 0.9;
-     P(caught) in 0.40-0.60 for 1-3 other bots; bots and the timeout autoplay share one strategy function.
+     P(caught) in 0.40-0.60 for 1-3 other bots; the strategy function runs for bots only.
    - **Hidden info (H1-H5):** card ids are face codes (`r7`, `bD2`, `w`), never deck positions; drawn faces only in
      fx with `"to": pid`, others get `{who, n}` (also stack and Catch penalties); a seeded 4-seat game played to the
      end asserts no send to seat B or a watcher (view, fx, static) holds A's non-public card codes and no key
@@ -132,7 +138,7 @@ Technical requirements: [docs/tech/een.md](tech/een.md) (CTO, 748fae14); IDs bel
      Catch wins); `command()` never raises on `{}`, `{"type":"input"}`, `{"play": 5}`, `{"play":"zz"}`,
      `{"color":[]}`, out-of-turn play, card not held, a second Catch, a huge string.
    - **Timers (S3):** turn and colour-pick deadlines on `self.t`; the view sends remaining seconds (0.1 s); timeout
-     and disconnect call the same bot function.
+     and disconnect pass the turn by the clock rule (`_time_up`), never through the bot function (owner 2026-12-25).
    - **Bots (B1-B3):** one pure `bot_decide(view, rng)` fed only `view(bot_id)`; test: shuffling other hands and the
      draw pile leaves the decision unchanged; decide only when an action is due, think/reaction times are `self.t`
      timestamps, stale decisions dropped; O(hand), no search.

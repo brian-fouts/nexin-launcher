@@ -444,7 +444,7 @@ class CreatureRules:
 
     # ------------------------------------------------------------------------------------------- hits
     def on_hurt(self, t, by, dmg):
-        """Before a hit lands: nest raids (x0.5, wake and fight), a broken ritual, creatures answering a blow.
+        """Before a hit lands: nest raids (x0.5, wake; bots fight), a broken ritual, creatures answering a blow.
         Returns the damage to apply."""
         if t.kind == self.VAMPIRE:
             if self.in_own_nest(t):
@@ -452,9 +452,11 @@ class CreatureRules:
             if t.act is not None and t.act[0] == "ritual":
                 self.break_ritual(t)
             if t.state == SLEEPING and by is not None and by.alive:
-                t.state = 0  # N9 default: it wakes and fights, only inside its nest's shade (`_strike`)
+                t.state = 0  # N9 default: it wakes; a bot's fights, only inside its nest's shade (`_strike`)
                 t.raided = self.day  # step 9: it knows its nest was found (bot day plans)
-                if t.target is None:
+                if t.pid is not None and t.pid not in self.bots:
+                    t.waker = by.uid  # owner's hard rule 2026-12-25: a person's is only woken; striking back is their choice
+                elif t.target is None:
                     t.target = by.uid
                     t.next_strike = self.t + 1.0 * self._f()
                 if t.pid is not None:
@@ -468,6 +470,15 @@ class CreatureRules:
                 t.target = by.uid
                 t.next_strike = self.t + 1.0 * self._f()
         return dmg
+
+    def raider_near(self, v):
+        """The one who woke v is still near and seen: v stays awake (the terms on which `_strike` keeps a target)."""
+        by = self.units.get(v.waker)
+        if by is not None and by.alive and math.hypot(by.x - v.x, by.y - v.y) <= LEASH_R and \
+                (self.sees(v, by) or self.revealed(v, by)):
+            return True
+        v.waker = None
+        return False
 
     def in_own_nest(self, v):
         """N9: inside its own nest = within NEST_HOLD_R of its spot and in shade (by day; any time at night)."""

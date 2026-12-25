@@ -1861,7 +1861,7 @@ even matches reach 20.
 one. A one-sided match should end in 5-8 min.
 
 **3. The fair test is bot vs bot.** Both sides run the same policy, so r is near 1 with only counter-pick variance.
-It cannot be run live today: the lobby needs a seated human, and a seat left mid-match gets no stand-in. Headless
+It cannot be run live today: the lobby needs a seated human, and a seat left mid-match is played by nobody. Headless
 or sped-up full matches are off the table (math-only rule).
 
 Game-dev change: **"Watch bots"**. A lobby creator who stands up (a watcher) may Start, and every seat becomes a bot.

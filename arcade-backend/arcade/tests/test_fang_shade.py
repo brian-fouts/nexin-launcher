@@ -167,10 +167,11 @@ def test_a_watcher_of_a_match_with_people_never_receives_a_unit():
     assert g.result and uids(g.view(None))  # over: the watcher may see the board
 
 
-def test_a_watcher_still_gets_nothing_while_a_bot_stands_in_for_a_player():
+def test_a_watcher_still_gets_nothing_while_the_players_are_away():
     g = game(humans=1, vampires=1)
-    g.stand_in("v0", True)
-    g.stand_in("h0", True)
+    g.set_connected("v0", False)
+    g.set_connected("h0", False)
+    assert not g.bots_only()
     g.step(1 / g.TICK)
     assert g.view(None)["u"] == []
 

@@ -8,8 +8,9 @@ Young vampires (levels 1-2; owner Q6: "the game won't even let them path to the 
     like a wall (slides along it as along a wall)
   - `shade_ends_in` (own vampire only, HUD status slot) counts down from 12.5 s when the sun will reach its spot: the
     exact query sampled ahead along the sun's path (0.5 s steps x the speed factor, then bisected to 0.06 s)
-  - at shade_ends_in <= RETREAT_S it auto-retreats (player input ignored) to the nearest cell shaded for the whole
-    window, along cells shaded now (a bounded search inside the I2 expansion budget)
+  - at shade_ends_in <= RETREAT_S a bot's vampire walks to the nearest cell shaded for the whole window, along cells
+    shaded now (a bounded search inside the I2 expansion budget). A person's never does: they get the warning and keep
+    their keys, in the shade and in the sun (owner's hard rule 2026-12-25: nothing steers for a person)
   - GRACE_S of no sun damage after it finds itself in sun (a shading building destroyed, or a sun fleck through a gap
     between crowns shorter than the look-ahead step): covers a 9 m retreat
   - sun damage itself lands in step 6: here every vampire's burnable sun seconds add up in `u.burn` (young ones only
@@ -26,7 +27,7 @@ import math
 from . import fang_maps, fang_sun
 
 W_BUCKETS = 3  # N13: the young vampire's shade window
-RETREAT_S = 2.0  # auto-retreat starts at shade_ends_in <= this (before the sun arrives)
+RETREAT_S = 2.0  # a bot's retreat starts at shade_ends_in <= this (before the sun arrives)
 GRACE_S = 2.0  # no sun damage this long after sudden shade loss
 YOUNG = 2  # levels 1-2 follow SH5
 SAMPLE_S = 0.5  # shade_ends_in look-ahead step (x speed factor), bisected 3 times. Sun through a gap between two
@@ -220,7 +221,7 @@ class SunRules:
         return None
 
     def _steer_retreat(self, u):
-        """Walk the retreat path; the player's input is ignored until the vampire stands in window shade."""
+        """Walk a bot's retreat path until it stands in window shade (never a person's vampire)."""
         while u.retreat and math.hypot(u.retreat[0][0] - u.x, u.retreat[0][1] - u.y) < 0.3:
             u.retreat.pop(0)
         if not u.retreat:
@@ -230,7 +231,7 @@ class SunRules:
         wx, wy = u.retreat[0]
         d = math.hypot(wx - u.x, wy - u.y)
         # step 5: no progress on the waypoint for RETREAT_STUCK_S (a wall or post the small map put on the way): the
-        # retreat ends, so a bot thinks again and a player has the keys back
+        # retreat ends, so the bot thinks again
         prog = getattr(u, "rprog", None)
         if prog is None or prog[0] != (wx, wy) or d < prog[1] - 0.2:
             u.rprog = ((wx, wy), d, self.t)
@@ -259,7 +260,8 @@ class SunRules:
                         u.burn += dt
                 else:
                     u.sun_since = None
-                if u.retreat is None and u.shade_end is not None and u.shade_end <= RETREAT_S:
+                # owner's hard rule 2026-12-25: only a bot's vampire is walked to shade; a person has the keys throughout
+                if u.pid in self.bots and u.retreat is None and u.shade_end is not None and u.shade_end <= RETREAT_S:
                     cells = self._retreat_target(u)
                     if cells:
                         u.retreat = [self.nav.center(c) for c in cells[1:]]

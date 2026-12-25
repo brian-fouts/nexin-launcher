@@ -1420,29 +1420,13 @@ class Game(BaseGame):
         finally:
             self._seat_team = None
 
-    def set_connected(self, pid, connected):
-        """In play the seats never change (C21): a disconnected person's chonk is bot-driven (`driven`) until they come
-        back (G5). Coming back clears whatever the bot was doing, so the person inherits no order, held move or hook
-        (C22). The chonk stays a person in the summary and MATCHLOG."""
-        was = self.connected.get(pid, True)
-        super().set_connected(pid, connected)
-        c = self.chonks.get(pid)
-        if c is None or pid in self.bots:
-            return
-        if connected and not was:
-            c.ai = {"t": 0.0, "goal": None, "path": [], "idle": None}
-            c.route.clear()
-            c.mx = c.my = c.kx = c.ky = 0.0
-            c.want_hook = False
-        elif not connected and was:
-            c.route.clear()
-            c.mx = c.my = c.kx = c.ky = 0.0
-            c.want_hook = False
-            c.ai["idle"] = 0.0  # a seat taken over mid-life doesn't stand still for the spawn idle (G4 is for spawns)
-
-    def driven(self) -> list:
-        """Chonks the bot code steers: the bots, plus people who are disconnected (C22)."""
-        return [c for pid, c in self.chonks.items() if pid in self.bots or not self.connected.get(pid, True)]
+    def let_go(self, pid):
+        """In play the seats never change (C21): a disconnected person's chonk stands where it is, run by nobody, and is
+        theirs again the moment they come back, with no order, held move or hook waiting (C22)."""
+        c = self.chonks[pid]
+        c.route.clear()
+        c.mx = c.my = c.kx = c.ky = 0.0
+        c.want_hook = False
 
     def command(self, pid, msg):
         c = self.chonks.get(pid)
@@ -1897,11 +1881,11 @@ class Game(BaseGame):
             return
         self.t += dt
         self.ticks += 1
-        driven = self.driven()
-        for c in driven:  # bots, and disconnected people's chonks (C22: through _bot, so through _break_shield)
-            self._bot(c, dt)
+        for c in self.chonks.values():
+            if c.pid in self.bots:  # never a person's chonk, here or away
+                self._bot(c, dt)
         for c in self.chonks.values():  # people's move orders (bots steer themselves)
-            if c not in driven and not (c.kx or c.ky):
+            if c.pid not in self.bots and not (c.kx or c.ky):
                 d = route.steer(c.route, c.x, c.y, 8)
                 c.mx, c.my = d if d else (0.0, 0.0)
                 if d and c.alive:  # following a move order is moving (an order given while down walks you on spawn)
