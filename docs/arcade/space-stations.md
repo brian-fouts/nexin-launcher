@@ -62,8 +62,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 4. ~~Upgrades~~ answered 2026-12-25 (see Rules: upgrades).
 5. ~~Gold and dying~~ answered 2026-12-25 (see Rules: gold and dying).
 6. ~~Ship building~~ answered 2026-12-25 (see Rules: ships).
-7. **Weapons:** *Proposal:* 5 to start, each with a job: pulse laser, spread cannon, homing missile, heavy torpedo
-   (best against stations), mines.
+7. ~~Weapons~~ answered 2026-12-25 (see Rules: weapons).
 8. **Players:** drop-in and team assignment answered 2026-12-25 (see Rules: joining). Still open: how many teams, how
    big, and bots. *Proposal:* 2 teams, up to 6 a side, bots fill empty seats and leave as people join.
 9. **Look:** *Proposal:* realistic 3D ships and stations seen from above, in the family of Skimmer's space art, with
@@ -100,6 +99,24 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > "heavier ships accelerate slow, lighter ships accelerate faster
   > heavy ships have more armor and shoot bigger weapons. light ships have less armor and shoot smaller weapons
   > the game designer is going to have to help balance this"
+- 2026-12-25, Q7/10 weapons:
+  > "heavy weapons have a blast radius which can damage ships that are close to the impact area.
+  > there are absolutely no homing missiles. everything must be shot with precision. there are no mines either. these
+  > are ships"
+
+## Rules: weapons
+
+From the owner's Q7 answer:
+- **No homing weapons of any kind.** Every shot goes where it was aimed; hitting is the player's skill.
+- **No mines.**
+- Heavy weapons have a blast radius that also damages ships close to the impact.
+
+Filled in by us, until the owner says otherwise:
+- *default* No aim assist, and no spread weapon that hits without careful aim.
+- *default* First set, one job each: pulse laser (small, fast shots), cannon (medium, harder hits), torpedo (large,
+  slow, flies straight, has the blast; best against station arms and orbs).
+- *default* A blast doesn't hurt your own team or your own ship.
+- *default* Bots aim the same way, with human-like error.
 
 ## Rules: ships
 
@@ -191,8 +208,8 @@ From the owner's Q1 answer:
 - A station regenerates over time, but not while it is being attacked.
 
 Filled in by us, until the owner says otherwise:
-- *default* "Most weapons": one or two weapons are the exception and reach a ship sitting on its station. Which ones is
-  settled with the weapons (Q7).
+- *default* "Most weapons": the exception is the blast of heavy weapons, which reaches ships sitting on their station
+  near the impact. Direct hits still land on the station.
 - *default* The cover ends when the orb dies, so nobody is shielded during the 15 second capture.
 - *default* Regeneration starts a few seconds after the last hit. Damaged arms and the orb heal; a destroyed arm
   comes back only after a longer quiet spell.
