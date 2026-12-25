@@ -36,14 +36,15 @@ export function goldStyle(size: "top" | "row"): string {
 }
 /** The shop's pictures: public/sprites/nexin-nebula-<team>/shop.json holds these keys (tools/nebula/shop.py), one sheet a team;
  *  a page loads only its own team's (shopLogic.ts atlas name). The keys are what the server sells (Nexin Nebula's `buy`). */
-export const NEBULA_SHOP_KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "scout", "dreadnought", "shock"] as const;
+export const NEBULA_SHOP_KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "scout", "dreadnought", "shock", "interceptor", "gunship", "focus", "charged"] as const;
 /** The hatches of slots with nothing in them, after the shop's pictures on the same sheet: engine, shield, repair bot. */
 export const NEBULA_COVERS = ["cover_engine", "cover_shield", "cover_repair"] as const;
 /** Every picture on the sheet, in its order: the garage's ten, the hatches, then hulls (all at one scale, each with its first
  *  gun) and the big guns by the server's own names. */
-export const NEBULA_SHEET = [...NEBULA_SHOP_KEYS.slice(0, 10), ...NEBULA_COVERS, "scout", "dreadnought", "siege", "shock"] as readonly string[];
+export const NEBULA_SHEET = [...NEBULA_SHOP_KEYS.slice(0, 10), ...NEBULA_COVERS, "scout", "dreadnought", "siege", "shock",
+  "interceptor", "gunship", "laser", "focus", "plasma", "charged"] as readonly string[];
 /** The guns the HUD has a picture for: the Scout's two and the big hulls'. */
-export const HUD_GUNS: ReadonlySet<string> = new Set(["base", "needle", "siege", "shock"]);
+export const HUD_GUNS: ReadonlySet<string> = new Set(["base", "needle", "siege", "shock", "laser", "focus", "plasma", "charged"]);
 const COLS = 5, ROWS = Math.ceil(NEBULA_SHEET.length / COLS);
 /** Where picture number `at` is on a sheet shown with `cell` px a picture. */
 const cut = (sheet: string, at: number, cell: number) => `url('${sheet}') ${-cell * (at % COLS)}px ${-cell * Math.floor(at / COLS)}px / ${cell * COLS}px ${cell * ROWS}px no-repeat`;
@@ -81,7 +82,7 @@ export class PartsRack {
   }
 }
 /** The gun tile's picture (84 x 84) in your team's paint: the Scout's two barrels ("base") or its needle gun, or a big hull's
- *  gun by its own name ("siege", "shock"), which comes from the team's shop sheet. */
+ *  gun by its own name ("siege", "laser"), which comes from the team's shop sheet. */
 export function gunPicture(el: HTMLElement, team: number, gun = "base") {
   const big = gun !== "base" && gun !== "needle"; el.dataset.gun = `${team}|${gun}`;
   if (!big || !HUD_GUNS.has(gun)) { el.style.background = ""; el.style.backgroundImage = `url('${artUrl(DIR + "hud_pics.webp")}')`; el.style.backgroundSize = "416px 392px"; el.style.backgroundPosition = `${-84 * team - 2}px ${gun === "needle" ? -310 : -226}px`; return; }

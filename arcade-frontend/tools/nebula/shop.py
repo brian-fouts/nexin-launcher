@@ -2,24 +2,26 @@
 same high models loadout.py makes the game's meshes from, in each team's paint, under one set of lights. A shield is shown by
 its glowing heads; an empty slot has a bolted hatch with its part's outline stamped in. Usage (from arcade-frontend/), as build.py:
   NEBULA_SRC=<ambientCG folder> blender -b --factory-startup -P tools/nebula/build.py -- shop
-Out: public/sprites/nexin-nebula-<team>/shop-<hash>.webp and shop.json (5 x 4 cells of 160 px; the page loads only its own team's)."""
+Out: public/sprites/nexin-nebula-<team>/shop-<hash>.webp and shop.json (5 x 5 cells of 160 px; the page loads only its own team's)."""
 import glob, hashlib, json, math, os
 import bpy
 from mathutils import Matrix, Vector
 from kit import *
-import dreadnought, scout
+import dreadnought, gunship, interceptor, scout
 from loadout import bot, cradle, emitters, engine, needles
 
 TEAMS = ["#3d86ff", "#ff7a1a", "#fff39a", "#2fbf71"]
 CELL, COLS, SS = 160, 5, 2
 KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "cover_engine", "cover_shield", "cover_repair",
-        "scout", "dreadnought", "siege", "shock"]
-HULLS = {"scout": (scout, "guns"), "dreadnought": (dreadnought, "siege")}; GUNS = {"siege": (dreadnought, False), "shock": (dreadnought, True)}  # which module draws it
+        "scout", "dreadnought", "siege", "shock",
+        "interceptor", "gunship", "laser", "focus", "plasma", "charged"]
+HULLS = {"scout": (scout, "guns"), "dreadnought": (dreadnought, "siege"), "interceptor": (interceptor, "laser"), "gunship": (gunship, "plasma")}
+GUNS = {"siege": (dreadnought, False), "shock": (dreadnought, True), "laser": (interceptor, False), "focus": (interceptor, True), "plasma": (gunship, False), "charged": (gunship, True)}  # which module draws it
 LONGEST = 84.0  # world px: all hulls are shown at one scale
 STAMP = {"cover_engine": "engine3", "cover_shield": "shield2", "cover_repair": "repair2"}  # whose outline is on the hatch
 # the way each kind is turned (seen from above) and the camera's height, in degrees; how much of its cell each step fills
 VIEW = {"needle": (38, 40), "engine": (142, 34), "shield": (38, 44), "repair": (-38, 38), "cover": (90, 89.9), "hull": (52, 52), "gun": (52, 40)}
-FILL = {"siege": 0.80, "shock": 0.94, "cover_engine": 1.0, "cover_shield": 1.0, "cover_repair": 1.0, "needle": 0.92, "engine1": 0.68, "engine2": 0.85, "engine3": 0.92, "shield1": 0.74, "shield2": 0.88, "shield3": 0.95, "repair1": 0.52, "repair2": 0.88, "repair3": 0.92}
+FILL = {"siege": 0.80, "shock": 0.94, "laser": 0.80, "focus": 0.94, "plasma": 0.80, "charged": 0.94, "cover_engine": 1.0, "cover_shield": 1.0, "cover_repair": 1.0, "needle": 0.92, "engine1": 0.68, "engine2": 0.85, "engine3": 0.92, "shield1": 0.74, "shield2": 0.88, "shield3": 0.95, "repair1": 0.52, "repair2": 0.88, "repair3": 0.92}
 
 def mask(team, D, part):
     """Where a hull carries this team's paint, seen from above: 1024 x 1024 on 100 world px."""
@@ -66,6 +68,20 @@ def material(team, where=None):
     b.inputs["Emission Color"].default_value = (0.10, 0.50, 1, 1); fw = N("ShaderNodeLayerWeight"); fw.inputs[0].default_value = 0.5; L(val("MULTIPLY", w2[2], val("ADD", 0.15, val("MULTIPLY", 5.0, val("POWER", val("SUBTRACT", 1.0, fw.outputs["Facing"]), 5.0)))), b.inputs["Emission Strength"])
     o = N("ShaderNodeOutputMaterial"); L(b.outputs[0], o.inputs[0]); return m
 
+def carriage(p, sh, big):
+    """A lens alone is a small thing: its picture shows it on the block it is bolted to, with its fins drawn in beside it."""
+    k = 1.35 if big else 1.0
+    for o in list(sh.hi.objects):
+        y = float(np.mean([v.co.y for v in o.data.vertices])) + o.location.y
+        if abs(y) > 8: s = math.copysign(1, y); o.location.x -= 11.4; o.location.y -= 6.9 * s; o.location.z += 4.2
+    sq = lambda x0, x1, h, c: [(x1, -h + c), (x1, h - c), (x1 - c, h), (x0 + c, h), (x0, h - c), (x0, -h + c), (x0 + c, -h), (x1 - c, -h)]
+    p.add(prism(sq(-10.6 * k, 1.2 * k, 3.4 * k, 1.1 * k), 5.4, 7.6, 0.3), DARK, 0.2)
+    p.add(prism(sq(-10.0 * k, -4.0 * k, 2.9 * k, 0.9 * k), 7.4, 10.2 + 0.6 * k, 0.5), PAINT, 0.25)
+    p.add(box(-7.0 * k, 0, 10.4 + 0.6 * k, 2.6 * k, 2.4 * k, 0.5, inset=0.15), DARK, 0.1)
+    for s in (1, -1):
+        p.add(rod((-4.6 * k, 1.7 * k * s, 9.4), (-2.6 * k, 2.2 * k * s, 9.2), 0.42 * k, 16), DARK, 0)
+        for i in range(3): p.add(box((-9.2 + 1.5 * i) * k, 3.1 * k * s, 8.0, 0.7 * k, 0.9 * k, 1.7, inset=0.1), STEEL, 0.1)
+
 def piece(key):
     """The high model of one picture, as objects in a collection of its own."""
     if key in HULLS or key in GUNS:  # the hull with its first gun, or a gun with its bed, painted where the game paints it
@@ -74,6 +90,7 @@ def piece(key):
         else:
             if key in HULLS: D.hull(p)
             big = key in GUNS and GUNS[key][1]; D.bed(p, big); D.barrel(p, big)
+            if D is interceptor and key in GUNS: carriage(p, sh, big)
         return sh.hi
     sh = Sheet("shop_" + key, 60, 64); p = sh.part(key, (0, 0), (30, 30)); p.only = "hi"; kind, n = key.rstrip("123"), int(key[-1]) if key[-1].isdigit() else 0
     if kind.startswith("cover"):  # a hatch: a frame, a sunk door on two hinges, a latch, four bolts
@@ -111,7 +128,7 @@ def build(out_models, out_tex):
     cam, lamps = rig(); cols = {k: piece(k) for k in KEYS}; W, H = COLS * CELL, -(-len(KEYS) // COLS) * CELL
     frames = {k: {"x": i % COLS * CELL, "y": i // COLS * CELL, "w": CELL, "h": CELL} for i, k in enumerate(KEYS)}
     for team in range(4) if not os.environ.get("ONE") else [int(os.environ["ONE"])]:
-        mat = material(team); own = {k: material(team, mask(team, (HULLS.get(k) or GUNS[k])[0], "hull" if k in HULLS else k)) for k in KEYS if k in HULLS or k in GUNS}; alone = {}; out = np.zeros((H, W, 4), np.float32)
+        mat = material(team); own = {k: material(team, mask(team, (HULLS.get(k) or GUNS[k])[0], "hull" if k in HULLS else k)) for k in KEYS if (k in HULLS or k in GUNS) and k not in ("laser", "focus")}; alone = {}; out = np.zeros((H, W, 4), np.float32)
         for k in KEYS:
             for q, c in cols.items():
                 c.hide_render = q != k

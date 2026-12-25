@@ -57,13 +57,23 @@ describe("the models", () => {
     const hull = g.hull + g.ribs_0 + g.ribs_1 + g.ribs_2 + Math.max(g.siege + g.siege_bed, g.shock + g.shock_bed), parts = 4 * kit.engine_3 + f.studs.length * 2 * Math.ceil(kit.shield_1 / 2) + kit.bot_3 + kit.cradle;
     expect(hull).toBeLessThanOrEqual(2900); expect(parts).toBeLessThanOrEqual(3100); expect(HULLS.dreadnought.pieces.length * g.wreck).toBeLessThanOrEqual(4000);
   });
+  it("the Interceptor and the Gunship: two guns each in their own beds, muzzles, plumes and holes, within their triangles bare, full and in pieces", () => {
+    const kit = glb("art-textures/nebula/loadout.glb");
+    for (const [id, most, parts, guns] of [["interceptor", 2500, 3400, ["laser", "focus"]], ["gunship", 2900, 3400, ["plasma", "charged"]]] as const) {
+      const g = glb(`art-textures/nebula/${id}.glb`), f = FITTINGS[id], jets = HULLS[id].jets, mesh = [...guns, ...guns.map((n) => n + "_bed"), "hull", "wreck", "ribs_0", "ribs_1", "ribs_2"];
+      for (const n of mesh) expect(g[n], `${id} ${n}`).toBeGreaterThan(15); for (const n of ["muzzle", "muzzle_big", ...jets, "tear_0", "tear_1", "tear_2"]) expect(g, `${id} ${n}`).toHaveProperty(n);
+      expect(jets).toHaveLength(id === "gunship" ? 3 : 2); expect(HULLS[id].pieces).toHaveLength(id === "gunship" ? 7 : 5);
+      const hull = g.hull + g.ribs_0 + g.ribs_1 + g.ribs_2 + Math.max(...guns.map((n) => g[n] + g[n + "_bed"])); expect(hull, id).toBeLessThanOrEqual(most);
+      expect(f.engines.length * kit.engine_3 + f.studs.length * 2 * Math.ceil(kit.shield_1 / 2) + kit.bot_3 + kit.cradle, id).toBeLessThanOrEqual(parts); expect(HULLS[id].pieces.length * g.wreck, id).toBeLessThanOrEqual(4000);
+    }
+  });
   it("each hull whose art is done is as large as the rules say, and stands on the outline the models are built from", () => {
     const rules = JSON.parse(fs.readFileSync(new URL("../src/games/nebulaFullRules.json", pub), "utf8")), py: string = fs.readFileSync(new URL("../tools/nebula/outlines.py", pub), "utf8");
     for (const [id, h] of Object.entries(HULL_OUTLINES)) {
-      expect(h.r, id).toBe(rules.classes[id].r); expect(HULL_ART.has(id) || id !== "dreadnought").toBe(true);
+      expect(h.r, id).toBe(rules.classes[id].r); expect(HULL_ART.has(id), id).toBe(["scout", "interceptor", "gunship", "dreadnought"].includes(id));
       const body = py.slice(py.indexOf(`"${id}": dict(`)), half = body.slice(body.indexOf("half=["), body.search(/\],\s*holes/)); expect([...half.matchAll(/\((-?[\d.]+), (-?[\d.]+)\)/g)].map((m) => [+m[1], +m[2]]), id).toEqual(h.half);
     }
-    expect(HULLS.dreadnought.r).toBe(rules.classes.dreadnought.r); expect([...HULLS.dreadnought.guns]).toEqual(rules.classes.dreadnought.guns);
+    for (const [id, h] of Object.entries(HULLS)) { expect(h.r, id).toBe(rules.classes[id].r); expect([...h.guns], id).toEqual(rules.classes[id].guns); }
   });
   it("turned half round, the hulls whose ends looked alike overlap themselves by 65% at most: the outline shows which way they face", () => {
     for (const id of ["gunship", "dreadnought"]) { // (the frigate's slots count too; tools/nebula/outlines.py)
@@ -109,7 +119,7 @@ describe("files", () => {
   it("models and textures stay under 4.4 MB (F7), a big hull's model under 100 KB, the hulls' textures under 700 KB, the big effects under 250 KB, and every file has a credit", () => {
     const files = list("art-textures/nebula/"), credits: string = fs.readFileSync(new URL("art-textures/nebula/CREDITS.txt", pub), "utf8");
     expect(files.reduce((s, x) => s + x.bytes, 0)).toBeLessThan(4_400_000); const kb = (at: RegExp) => list("art-textures/nebula/").filter((x) => at.test(x.f)).reduce((s, x) => s + x.bytes, 0) / 1000;
-    expect(kb(/^dreadnought\.glb$/)).toBeLessThan(100); expect(kb(/^fleet_/)).toBeLessThan(700); expect(kb(/^fx_big\.webp$/)).toBeLessThan(250);
+    for (const id of Object.keys(HULLS)) { const n = kb(new RegExp(`^${id}\\.glb$`)); expect(n, id).toBeGreaterThan(1); expect(n, id).toBeLessThan(100); } expect(kb(/^fleet_/)).toBeLessThan(700); expect(kb(/^fx_big\.webp$/)).toBeLessThan(250);
     for (const { f } of list("art-textures/nebula/")) if (f !== "CREDITS.txt") expect(credits, f).toContain(f.endsWith(".glb") ? f.replace(".glb", ".py") : /^(scout|loadout|fleet|station_deck|station_parts|dock)_/.test(f) ? f.replace(/_[andem]\.webp$/, "") : f);
   });
   it("every model's address carries the art version, so a page never mixes its models with another release's", () => {
