@@ -713,6 +713,7 @@ hulls the bot has seen, half as much weight for breaking an enemy station or hol
 | 4 teams: median life; 30 s to 3 min; one-sided | 103 s; 49%; 0 of 60 | 107 s; 48%; 0 of 60 | |
 | 3 teams, wins: upper left, lower right, upper right (draws) | 22, 19, 15 (4) | 22, 14, 23 (1) | |
 
+- The designer's own working version of the bots had 30 of 200 on the same seeds: the 9 of 100 measured earlier was partly luck.
 - Hulls flown with 2 teams: at 5 minutes 36% Scouts, 17% Interceptors, 17% Fighters, 15% Gunships, 13% Frigates, 2% Dreadnoughts; from minute 10 on a sixth of each.
 - What kills Dreadnoughts in the 30-minute matches (132): Scouts 38, Fighters 25, Gunships 23, Dreadnoughts 21, Frigates 14, Interceptors 11.
 - In those matches Scouts are 40% of the deaths (median life 49 s), Interceptors 23% (67 s).
