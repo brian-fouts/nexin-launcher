@@ -89,7 +89,7 @@ class Ship:
 
     # -------------------------------------------------------------------- the pilot's record
     RECORD = ("who", "gold", "cls", "owned", "upgraded", "paid", "parts", "kills", "deaths", "assists", "captures", "streak",
-              "survived", "station")
+              "survived", "station", "wait")
 
     def fresh(self, who: int = 0, gold: float = 0.0) -> None:
         self.who = who  # names the pilot's record in kills, assists and the station's damage
@@ -100,7 +100,8 @@ class Ship:
         self.paid: dict = {}  # hull or better gun -> gold paid in towards it, never given back
         self.parts = {p: 0 for p in D.PARTS}
         self.kills = self.deaths = self.assists = self.captures = self.streak = 0
-        self.survived = 0.0
+        self.survived = 0.0  # since launch, without the time inside the home ring; until a death
+        self.wait = 0.0  # s they stay out after coming back
         self.refit()
 
     @property
@@ -148,7 +149,7 @@ class Ship:
         self.px, self.py, self.dx, self.dy = x, y, 0.0, 0.0
         self.hull, self.shield = self.hull_max, self.shield_max
         self.ring: int | None = self.team
-        self.clock = self.survived = 0.0  # since launch; the second leaves out the time inside the home ring
+        self.clock = 0.0  # since launch
         self.cut = False  # its pilot changed: not a life to measure (L1)
         self.hit_at = self.protected_until = self.swap_at = NEVER
         self.hits: dict = {}  # who -> (when, slot, team, gun): the ships that hit it
@@ -286,10 +287,10 @@ class Game(BaseGame):
 
     def _leave(self, s: Ship) -> None:
         """This person is gone, and their ship with them: no kill, no bounty, nothing for anyone. What they have waits for
-        them, and nobody touches it. Gone within seconds of a hit counts as a death, so nobody saves gold by leaving."""
-        if s.state != FLYING:
-            s.survived = 0.0
-        elif s.hit_at >= s.left_at - D.KILL_CREDIT:
+        them, and nobody touches it. Gone within seconds of a hit counts as a death, so nobody saves gold by leaving. No time
+        either: a respawn goes on when they are back, and whoever left in flight waits as long as after a death."""
+        s.wait = {DEAD: max(0.0, s.respawn_at - self.t), FLYING: D.RESPAWN}.get(s.state, 0.0)
+        if s.state == FLYING and s.hit_at >= s.left_at - D.KILL_CREDIT:
             s.deaths, s.streak, s.survived = s.deaths + 1, 0, 0.0
             s.gold *= D.DEATH_KEEP
         self.saved[s.pid] = s.saved()
@@ -314,8 +315,9 @@ class Game(BaseGame):
         s.let_go()
         s.brain = bots.Brain()
         self._dock(s)
-        if rec:
-            s.survived = rec["survived"]  # leaving lowers no bounty
+        if s.wait > 0:  # as after a death: the page counts it down, then their ship is in the dock
+            s.state, s.respawn_at, s.wait = DEAD, self.t + s.wait, 0.0
+            s.hull = s.shield = 0.0
         self._bounties_at = -1
         (self.bots.add if pid is None else self.bots.discard)(self._bot_id(s))
 
@@ -916,7 +918,7 @@ class Game(BaseGame):
             self.lives.setdefault((s.cls, pilot), []).append(s.clock)
         s.killer = (killer.i if killer else -1, gun)
         s.deaths += 1
-        s.streak = 0
+        s.streak, s.survived = 0, 0.0
         s.gold *= D.DEATH_KEEP
         self._bounties_at = -1
         s.state, s.respawn_at = DEAD, self.t + D.RESPAWN

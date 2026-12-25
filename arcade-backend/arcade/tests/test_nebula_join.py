@@ -140,7 +140,9 @@ def test_really_gone_their_ship_leaves_with_them_and_comes_back_with_them(how):
     run(g, 300)
     g.add_player("p", "Ann")
     s = g.ship_of("p")
-    assert s.team == t and s.state == DOCKED and what(s) == {**had, "gold": pytest.approx(had["gold"], abs=1),
+    assert s.state == DEAD and g.view("p")["me"]["back"] == D.RESPAWN and "by" not in g.view("p")["me"]  # as after a death
+    run(g, D.RESPAWN + 0.1)
+    assert s.team == t and s.state == DOCKED and what(s) == {**had, "gold": pytest.approx(had["gold"], abs=60),
                                                               "survived": pytest.approx(had["survived"], abs=0.2)}
     put(g, s, 3000, 1000)
     assert g.bounty(s) >= bounty  # going away lowers no bounty
@@ -179,6 +181,52 @@ def test_a_death_isnt_paid_twice_by_leaving_while_dead():
     g.command("p", {"act": "leave"})
     run(g, D.RELOAD + 0.1)
     assert g.saved["p"]["deaths"] == 3 and g.saved["p"]["survived"] == 0 and g.saved["p"]["gold"] == pytest.approx(320, abs=60)
+
+
+def test_leaving_saves_no_time():
+    """Hull 5 and the last hit 11 s ago, or a respawn just begun: gone and back isn't quicker than staying."""
+    def match():
+        g = game(begin=False)
+        g.add_player("p", "Ann")
+        g.set_connected("p", True)
+        g.begin()
+        return g, rich(g, "p")
+
+    def there_and_back(g):
+        g.command("p", {"act": "leave"})
+        g.set_connected("p", False)
+        run(g, 60)
+        g.add_player("p", "Ann")
+        g.set_connected("p", True)
+        return g.ship_of("p")
+    g, s = match()
+    g._hurt(s, 1e5, "light", 1 - s.team, None)
+    run(g, 1)
+    s = there_and_back(g)
+    assert s.state == DEAD and s.respawn_at - g.t == pytest.approx(D.RESPAWN - 1, abs=0.05) and s.deaths == 3
+    run(g, 2)
+    s = there_and_back(g)  # again: it goes on where it was
+    assert s.state == DEAD and s.respawn_at - g.t == pytest.approx(D.RESPAWN - 3, abs=0.05) and s.deaths == 3
+    run(g, D.RESPAWN - 2.9)
+    assert s.state == DOCKED and s.hull == s.hull_max
+    s = there_and_back(g)
+    assert s.state == DOCKED  # left in the dock: nothing to wait for
+
+    g, s = match()
+    s.hull = 5.0
+    s = there_and_back(g)
+    g.command("p", {"seq": 1, "mx": 0, "my": 0, "life": s.life})
+    for i in range(round((D.RESPAWN - 0.1) / DT)):
+        g.command("p", {"seq": 2 + i, "mx": 1, "my": 0, "life": s.life})
+        assert s.state == DEAD and not g.can_shop(s)
+        g.step(DT)
+
+    g, s = match()
+    s.hull = 5.0
+    g.set_connected("p", False)  # a reload: the same ship, as it was
+    run(g, D.RELOAD - 1)
+    g.set_connected("p", True)
+    assert s.state == FLYING and s.hull < 20 and g.ship_of("p") is s
 
 
 def test_staying_after_all_forgets_the_goodbye():

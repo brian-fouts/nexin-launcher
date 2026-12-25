@@ -15,23 +15,23 @@ from arcade.games import fang, fang_vampire
 
 from .conftest import BOT, Clock, Sock, lineup, make_room, seat
 
-# Nexin Nebula: its own branch removes its takeover and tests this rule there
-SLUGS = [s for s in sorted(catalog.GAMES) if s != "nexin-nebula"]
+SLUGS = sorted(catalog.GAMES)
 SECONDS = 20  # of play; Een 40, so everybody's 25 s turn runs out
 CONTAINERS = ("players", "chonks", "gunners", "skiffs", "hunters", "p", "seats")  # pid -> that player's record
 # what a person decides: held keys, aim, orders, triggers, picks, spending (present keys only)
 CHOICES = ("mx", "my", "ax", "ay", "tx", "ty", "goal", "route", "fire", "fire2", "tap", "drop", "want", "want_hook",
            "special", "gun", "spent", "built", "acts", "bought", "items_bought", "up", "inv", "lv", "upgrades",
            "sw", "strike", "target", "prey", "retreat", "act", "nest", "called", "shots", "items_used", "item_spent",
-           "grapple", "jdir", "job", "leader", "rally", "carry")
+           "grapple", "jdir", "job", "leader", "rally", "carry", "cls", "owned", "upgraded", "paid", "parts")
 BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
 ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
-                     r"play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat)(_|$)")
+                     r"pay|beam|play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat)(_|$)")
 HELD = {  # what the one who drops out was holding or had ordered when the line went dead
     "bounty-hunters": [{"mx": 0, "my": 0, "gx": 800, "gy": 60, "ax": 800, "ay": 500}],
     "chonk-sticks": [{"mx": 0, "my": 0, "gx": 300, "gy": 80, "ax": 800, "ay": 300}],
     "capture-the-flag": [{"mx": 0, "my": 0, "go": [900, 500], "ax": 900, "ay": 500, "fire": True}],
     "skimmer-skirmish": [{"mx": 1, "my": 0, "ax": 900, "ay": 500, "fire": True, "fire2": True}],
+    "nexin-nebula": [{"mx": 0, "my": 0}, {"mx": 1, "my": 0, "aim": 0.5, "fire": True}],
     "of-fire-and-fang": [{"t": "move", "dx": 1, "dy": 0}],
     "ice-shenanigans": [{"kx": 1, "ky": 0}],
     "polar-pickup": [{"kx": 1, "ky": 0}],
@@ -53,6 +53,9 @@ def table(slug, swap=False):
 def record(g, pid):
     if hasattr(g, "by_pid"):  # Of Fire and Fang: the hero or vampire itself
         return vars(g.units[g.by_pid[pid]])
+    if hasattr(g, "ship_of"):  # Nexin Nebula: their ship, or what is kept of it once they left the match
+        s = g.ship_of(pid)
+        return vars(s) if s else g.saved[pid]
     r = next(getattr(g, c) for c in CONTAINERS if isinstance(getattr(g, c, None), dict))[pid]
     return r if isinstance(r, dict) else vars(r)
 
@@ -66,6 +69,8 @@ def spot(g, pid):
 def pushed(g, pid):
     """Something outside moves this character: a knockback, a hook's drag, or a death and respawn."""
     r = record(g, pid)
+    if hasattr(g, "ship_of"):  # it coasts after they let go, and leaves with them; a docked one never moves
+        return r.get("state") != "docked"
     knock = bool(hasattr(g, "gunners") and (r["kx"] or r["ky"] or r["air"]))
     return knock or bool(r.get("dragged_by")) or r.get("alive") is False or bool(r.get("pen"))
 
@@ -104,7 +109,7 @@ def spy_on_damage(g, people):
             return
 
         def call(*args, **kw):
-            by = args[by_i]
+            by = args[by_i] if len(args) > by_i else None
             pid = getattr(by, "pid", None)
             if pid in people and by is not args[who_i] and (not hasattr(g, "by_pid") or g.by_pid.get(pid) == by.uid):
                 dealt.append((pid, getattr(args[who_i], "pid", None)))
@@ -113,6 +118,7 @@ def spy_on_damage(g, people):
     watch("damage", 2, 0)  # Capture the Flag, Skimmer
     watch("_damage", 0, 1)  # Chonk Sticks (Bling's hits come from grunts, which have no pid)
     watch("_hit", 0, 1)  # Bounty Hunters
+    watch("_hurt", 4, 0)  # Nexin Nebula
     watch("hurt", 2, 0)  # Of Fire and Fang
     return dealt
 
@@ -134,6 +140,8 @@ def spy_on_actions(g, people):
     for name in dir(type(g)):
         if name == "_strike" and hasattr(g, "skiffs"):
             continue  # Skimmer's names the ship that was hit first
+        if name in ("_shoot", "_pay") and hasattr(g, "ship_of"):
+            continue  # Nexin Nebula: every ship's guns each tick (`_fire`, `_beam` shoot), and income
         if ACTIONS.match(name) and callable(getattr(g, name)):
             setattr(g, name, wrap(name, getattr(g, name)))
     known = {}
@@ -163,6 +171,13 @@ def provoke(g, p):
             by.x, by.y = me.x + 1.0, me.y
             me.hp = me.max
             g.hurt(me, 1.0, by)
+        return
+    if hasattr(g, "ship_of"):
+        me = g.ship_of(p)
+        by = me and next(s for s in g.ships if s.bot and s.team != me.team)
+        if me and me.state != "dead":
+            me.hull = me.hull_max
+            g._hurt(me, 1.0, "light", by.team, by)
         return
     pool = next((getattr(g, c) for c in ("chonks", "gunners", "skiffs", "hunters") if hasattr(g, c)), None)
     if pool is None:
@@ -195,6 +210,11 @@ async def test_nobody_ever_plays_for_a_person(slug, swap):
     g = r.game
     assert r.phase == "playing"
     people = {r.ords[w]: w for w in "abc"}
+    nebula = slug == "nexin-nebula"
+    if nebula:  # no roster: who never came has no seat, and who is gone for good leaves it to a bot of its own
+        assert g.names.keys() == {r.ords[w] for w in "ac"}
+        people.pop(r.ords["b"])
+        g.opened = True
     n_bots = len(g.bots)
     assert people.keys() <= g.names.keys() and not people.keys() & g.bots
     assert n_bots or catalog.GAMES[slug].lobby["bots"] == "none"
@@ -232,22 +252,26 @@ async def test_nobody_ever_plays_for_a_person(slug, swap):
         assert not people.keys() & g.bots
         for p in people:
             now = choices(g, p)
+            if nebula and p == gone and g.ship_of(p) is None:
+                now = {k: v for k, v in now.items() if k in before[p]}
+                assert now == {k: before[p][k] for k in now} and now, now
+                continue
             assert now == before[p], (slug, people[p], {k: (before[p][k], now[k]) for k in now if now[k] != before[p][k]})
         if r.phase == "ended":
             break
     assert caught == [] and dealt == []
-    assert len(g.bots) == n_bots  # no substitute was invented either
+    assert len(g.bots) == n_bots + nebula  # no substitute was invented either
     if slug == "een":  # no card, colour, call or catch in a person's name
         assert not [e for e in fx if e["k"] in ("play", "color", "een") and e["who"] in people]
         assert not [e for e in fx if e["k"] == "caught" and e["by"] in people]
     # ... and it is theirs again at once, with nothing left over to undo
     kept = choices(g, gone)
     assert await r.connect(Sock(), seat("c")) == "player"
-    assert g.connected[gone] is True and choices(g, gone) == kept
+    assert g.connected[gone] is True and {k: v for k, v in choices(g, gone).items() if k in kept} == kept
 
 
 def test_the_guard_covers_every_game():
-    assert set(SLUGS) == set(catalog.GAMES) - {"nexin-nebula"}
+    assert set(SLUGS) == set(catalog.GAMES)
 
 
 @pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])

@@ -31,7 +31,8 @@ try {
   const left = ledger("Ann"); await ann.S("Page.navigate", { url: home + "/games/nexin-nebula" }); await sleep(3000); check("a moment later her seat is still hers", (await bob.ev(board)).includes("Ann"));
   await sleep(10000); const names = await bob.ev(board); check("then a bot of its own has the seat", !names.includes("Ann") && names.filter(Boolean).length === 12);
   await until(ann, `(() => { const b = [...document.querySelectorAll("button, a")].find((x) => /^(Join|Rejoin|Back to your game|Rejoin game)$/i.test(x.textContent.trim()) && !x.disabled); if (!b) return false; b.click(); return true; })()`, "a way back in"); await inGame(ann); await sleep(700);
-  const back = await look(ann, "Ann"), g2 = ledger("Ann"); check("she comes back in the dock, with her own gold", back.st === "docked" && Math.abs(g2.gold - g2.should) < 1 && g2.gold >= left.gold / 2 - 1 && g2.gold < left.gold + 120, `${Math.round(left.gold)} -> ${Math.round(g2.gold)} gold`);
+  const out5 = await look(ann, "Ann"); check("she left in flight, so the HUD counts down as after a death", out5.st === "dead" && /^Back in [1-5] s\./.test(out5.line), out5.line); await ann.shot("idle-back.png"); await sleep(5500);
+  const back = await look(ann, "Ann"), g2 = ledger("Ann"); check("then she is in the dock, with her own gold", back.st === "docked" && /launches you/.test(back.line) && Math.abs(g2.gold - g2.should) < 1 && g2.gold >= left.gold / 2 - 1 && g2.gold < left.gold + 120, `${Math.round(left.gold)} -> ${Math.round(g2.gold)} gold`);
 } catch (e) { bad = e; }
 if (bad) check("the walk through", false, String(bad.message ?? bad).slice(0, 900));
 const real = errors.filter((e) => !/React Router Future Flag|\/\?token=\S+' failed: Page entered Back-Forward Cache/.test(e)); check("no console or server errors", !real.length, [...new Set(real)].join("\n").slice(0, 3000));

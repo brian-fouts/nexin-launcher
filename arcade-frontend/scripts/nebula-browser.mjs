@@ -16,12 +16,15 @@ const chrome = spawn(process.env.CHROME || "/Applications/Google Chrome.app/Cont
   "--use-angle=metal", "--hide-scrollbars", "--host-resolver-rules=MAP *.loki-console.com ~NOTFOUND", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", `--user-data-dir=${mkdtempSync(join(tmpdir(), "nebula-"))}`, "about:blank"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
 let id = 1, buf = ""; const wait = new Map(), who = new Map();
 chrome.stdio[4].on("data", (d) => { buf += d.toString("utf8"); let i; while ((i = buf.indexOf("\0")) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
-  if (m.id) { const [ok, ko] = wait.get(m.id); wait.delete(m.id); m.error ? ko(new Error(JSON.stringify(m.error))) : ok(m.result); }
+  if (m.id) { const [ok, ko] = wait.get(m.id) ?? [() => {}, () => {}]; wait.delete(m.id); // (none: it came too late)
+    m.error ? ko(new Error(JSON.stringify(m.error))) : ok(m.result); }
   else if (m.method === "Page.screencastFrame") { onFrame([m.params.data, m.params.metadata.timestamp]); void send("Page.screencastFrameAck", { sessionId: m.params.sessionId }, m.sessionId); }
   else if (m.method === "Runtime.exceptionThrown") errors.push(`${who.get(m.sessionId)}: ${m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text}`);
   else if (m.method === "Runtime.consoleAPICalled" && /error|warning/.test(m.params.type)) errors.push(`${who.get(m.sessionId)}: ` + m.params.args.map((a) => a.value ?? a.description).join(" ").slice(0, 800));
   else if (m.method === "Log.entryAdded" && m.params.entry.level === "error") errors.push(`${who.get(m.sessionId)}: ${m.params.entry.text} ${m.params.entry.url ?? ""}`); else if (m.method) onEvent(m); } });
-const send = (method, params = {}, sessionId) => new Promise((ok, ko) => { wait.set(id, [ok, ko]); chrome.stdio[3].write(JSON.stringify({ id: id++, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0"); });
+/** Every call answers within 30 s or fails: one lost answer would hang the whole script. */
+const send = (method, params = {}, sessionId) => new Promise((ok, ko) => { const my = id, late = setTimeout(() => { wait.delete(my); ko(new Error(`${method} on ${who.get(sessionId) ?? "the browser"}: no answer in 30 s`)); }, 30000);
+  wait.set(my, [(v) => { clearTimeout(late); ok(v); }, (e) => { clearTimeout(late); ko(e); }]); chrome.stdio[3].write(JSON.stringify({ id: id++, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0"); });
 /** `steering`: the person below steers by the screen's axes, so that is the page's option too; null leaves the game's own. */
 async function open(name, url, steering = "screen") {
   const { browserContextId } = await send("Target.createBrowserContext"), { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId }), { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });

@@ -156,7 +156,8 @@ J9 Ships are 12 fixed slots, separate from player ids. A slot is a seat: `Ship.p
 J10 Lobby people who haven't arrived are bots for every rule ("fewest players" counts connected people only).
 J11 Whoever is idle or loading has a ship nobody flies: no thrust, aim, shot, purchase or launch. Leaving clears held thrust, fire
    and charge; what was already done (a shell in the air, gold paid in) just finishes. A record saved within `KILL_CREDIT` of a hit
-   counts as a death (gold, streak, deaths; no kill, score or bounty for anyone).
+   counts as a death (gold, streak, deaths; no kill, score or bounty for anyone). `Ship.wait` keeps what is left of a respawn, or 5 s for whoever left in
+   flight; `_sit` starts them `dead` for that long, so the page counts down as after a death.
 J11a **The start** (`_shut` in `nebula.py`): while the docks are shut `Game.t` stays 0 and only people are stepped (input age,
    reloads, swaps, view shape), so an all-bot match is the same to the last digit as before. The view's `t` is the page's clock and does run
    (`t` + `held`); `held` is how much of it wasn't the match, `docks` = [seconds left, pilots not ready, are you ready]. `me.wait`

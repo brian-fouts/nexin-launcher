@@ -1122,8 +1122,8 @@ What the code needs that it doesn't have (checked 2026-12-25):
   once with the Launcher link, the ship leaves the match with them: no kill, no bounty and no score for anyone, and a new bot
   with its own Scout sits down in the free seat. Coming back in the same match gives them their own ship, gold, parts, paid-in
   amounts, score and streak, in the dock of their old team; if people fill that team, by the normal rule. Leaving saves nothing:
-  within 10 s of a hit it counts as a death (half of the unspent gold and the streak go, nobody is paid), and no gold comes in
-  while away.
+  within 10 s of a hit it counts as a death (half of the unspent gold and the streak go, nobody is paid), no gold comes in
+  while away, and no time is won: a respawn goes on when they are back, and whoever left in flight waits 5 s, as after a death.
 - **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you. A thrust key
   that was down when the ship docked doesn't: it must come up and be pressed again, so whoever steers on while dead still gets to shop.
   The server decides this (`Ship.loose`), and holds the page to it with `me.wait`.
