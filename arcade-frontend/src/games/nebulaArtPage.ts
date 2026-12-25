@@ -1,6 +1,6 @@
 // Nexin Nebula's art page (/nexin-nebula?art, no server): every finished piece at game size through the game camera, for
 // the art-director's review and scripts/nebula-shots.mjs. Pieces are listed in VIEWS; ?view=<name> picks one, &bare
-// hides the picker, ?preview=scout|station|dock is the Menagerie's page with a button per state (nebulaPreview.ts), &sprite renders one of SPRITES on a clear ground for the HUD sheet (tools/nebula/hud.py), &t=<seconds> holds a moment still, &zoom=<n> looks closer (review only).
+// hides the picker, ?preview=scout|dreadnought|station|dock is the Menagerie's page with a button per state (nebulaPreview.ts), &sprite renders one of SPRITES on a clear ground for the HUD sheet (tools/nebula/hud.py), &t=<seconds> holds a moment still, &zoom=<n> looks closer (review only).
 import { NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, WebGLRenderer } from "three";
 import { canvasSize, watchCanvasSize } from "./types";
 import { NebulaFx } from "../art/nebulaFx";

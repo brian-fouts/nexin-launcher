@@ -21,6 +21,14 @@ describe("Nexin Nebula in the Menagerie", () => {
     l.press("down", 5); expect(o.at(5).x).toBe(3000); expect(l.view.wrecks![0].at).toBe(5);
     l.press("bare", 9); expect(o.hurt).toBe(0); expect(Math.abs(o.at(9).x)).toBeLessThan(200); expect(l.view.wrecks![0].at).toBeLessThan(0);
   });
+  it("the Dreadnought carries what its button says, fires one ship at a time and breaks up", () => {
+    const l = LIVE.dreadnought(), on = () => l.view.actors.filter((o) => Math.abs(o.at(20).x) < 400).map((o) => o.team);
+    l.press("full", 0); for (const o of l.view.actors) expect(o.fit).toEqual({ cls: "dreadnought", engine: 3, shield: 3, bot: 3, gun: "shock" });
+    l.press("fireSiege", 20); expect(on()).toEqual([0]); expect(l.view.actors[0].fires!.from).toBeCloseTo(20.4); expect(l.view.actors[0].fit!.gun).toBe("base");
+    l.press("team", 21); expect(on()).toEqual([1]); l.press("fireShock", 22); expect(l.view.actors[1].fit!.gun).toBe("shock");
+    l.press("down", 30); expect(l.view.wrecks!.map((w) => w.cls)).toEqual(Array(4).fill("dreadnought")); expect(l.view.wrecks![0].at).toBe(30); expect(on()).toEqual([]);
+    l.press("bare", 40); expect(l.view.actors[0].fires).toBeUndefined(); expect(on()).toEqual([0, 1, 2, 3]);
+  });
   it("the station burns out after its orb goes, and a capture brings it back scarred", () => {
     const l = LIVE.station(); l.press("blast", 3); expect(l.view.story!(3.1).orb).toBe("hurt"); expect(l.view.story!(4).burnt).toBe(1);
     l.press("taken", 8); expect(l.view.story!(8.1).burnt).toBe(1); expect(l.view.story!(9)).toMatchObject({ burnt: 0, orb: "worn", team: 1 }); expect(l.view.story!(15).arms).toEqual(["worn", "worn", "worn", "worn"]);

@@ -1,5 +1,5 @@
-// Nexin Nebula in the Menagerie (docs/art/nexin-nebula.md): the Scout, the station and the home docks as the game draws
-// them, with a button per state. No server; nebulaArtPage.ts draws them (?preview=scout|station|dock) and the Menagerie
+// Nexin Nebula in the Menagerie (docs/art/nexin-nebula.md): the Scout, the Dreadnought, the station and the home docks as the game draws
+// them, with a button per state. No server; nebulaArtPage.ts draws them (?preview=scout|dreadnought|station|dock) and the Menagerie
 // shows the page in a frame (matchmaker-frontend terrainFrames.ts).
 import { ARM_ANGLES, BARE, type ArmState, type Loadout, type StationLook } from "../art/nebulaModels";
 import type { Actor, Made as View } from "./nebulaArtPage";
@@ -28,6 +28,36 @@ function scout(): Live {
       away.on = id === "down"; thrust.on = !s.idle;
       for (const w of wrecks) w.at = away.on ? t + 0.15 * w.team : -1e9;
       for (const o of actors) { o.fit = { ...BARE, ...s.fit }; o.hurt = s.hurt ?? 0; o.patch = s.patch; o.mend = s.mend; }
+    },
+  };
+}
+
+/** One Dreadnought of each team, turning; the buttons that fire show one ship and the full size of its blast. */
+function dreadnought(): Live {
+  const X = [-1.5, -0.5, 0.5, 1.5], cls = "dreadnought" as const, DREAD_FULL: Loadout = { cls, engine: 3, shield: 3, bot: 3, gun: "shock" }; let id = "bare", one = 0;
+  const wrecks = X.map((x, team) => ({ cls, team, x: x * 104, y: 0, vx: 8, vy: 0, a: 0, at: -1e9, seed: team * 7 + 2 }));
+  const actors: Actor[] = X.map((x, team) => ({ team, fit: { cls }, at: (t: number) => {
+    const s = states[id], w = wrecks[team]; if (s.down) { if (t - w.at > 3) w.at = t; return { x: 3000, y: 0, a: 0, px: 0, py: 0 }; }
+    if (s.fires) return { x: team === one ? -165 : 3000, y: 0, a: 0, px: 0, py: 0 };
+    const a = t * 0.35 + team * 1.6, p = s.idle ? 0 : 1; return { x: x * 104, y: 0, a, px: p * Math.cos(a), py: p * Math.sin(a) };
+  } }));
+  const states: Record<string, { label: string; fit?: Partial<Loadout>; hurt?: number; idle?: boolean; patch?: number; mend?: boolean; fires?: boolean; down?: boolean }> = {
+    bare: { label: "Bare" }, engine1: { label: "Engine 1", fit: { engine: 1 } }, engine2: { label: "Engine 2", fit: { engine: 2 } }, engine3: { label: "Engine 3", fit: { engine: 3 } },
+    shield1: { label: "Shield 1", fit: { shield: 1 } }, shield2: { label: "Shield 2", fit: { shield: 2 } }, shield3: { label: "Shield 3", fit: { shield: 3 } },
+    bot1: { label: "Repair bot 1", fit: { bot: 1 } }, bot2: { label: "Repair bot 2", fit: { bot: 2 } }, bot3: { label: "Repair bot 3", fit: { bot: 3 } },
+    shock: { label: "Shockwave gun", fit: { gun: "shock" } }, full: { label: "Everything", fit: DREAD_FULL }, idle: { label: "Everything, engine off", fit: DREAD_FULL, idle: true },
+    fireSiege: { label: "Siege gun fires", fires: true }, fireShock: { label: "Shockwave gun fires", fit: { gun: "shock" }, fires: true },
+    scorched: { label: "Scorched", hurt: 1 }, torn: { label: "Torn open", hurt: 2 }, shimmer: { label: "Shield stops a shot", fit: { shield: 3 }, patch: 0.8 },
+    welding: { label: "Bot welding", fit: { bot: 3 }, hurt: 1, mend: true, idle: true }, down: { label: "Destroyed", down: true },
+  };
+  return {
+    view: { me: -1, cam: [0, 0], actors, wrecks }, zoom: 1.75, caption: "The Dreadnought in each team's colours",
+    buttons: [...Object.entries(states).map(([k, s]) => ({ id: k, label: s.label })), { id: "team", label: "Next team" }],
+    press(k, t) {
+      if (k === "team") one = (one + 1) % 4; else if (states[k]) id = k;
+      const s = states[id];
+      for (const w of wrecks) w.at = s.down ? t + 0.2 * w.team : -1e9;
+      for (const o of actors) { o.fit = { ...BARE, ...s.fit, cls }; o.hurt = s.hurt ?? 0; o.patch = s.patch; o.mend = s.mend; o.fires = s.fires ? { from: t + 0.4, to: 1e9, every: 2.5, aim: 290 } : undefined; }
     },
   };
 }
@@ -67,4 +97,4 @@ function dock(): Live {
   };
 }
 
-export const LIVE: Record<string, () => Live> = { scout, station, dock };
+export const LIVE: Record<string, () => Live> = { scout, dreadnought, station, dock };

@@ -5,7 +5,7 @@ import { miniDom, MiniEl, type MiniDom } from "./miniDom.fixture";
 import rules from "./nebulaGarageRules.json";
 import { garageItems, itemId } from "./nebulaGarage";
 import { boardWidth, showsBounty } from "./nebulaHud";
-import { MiniMap, NEBULA_COVERS, nebulaShopAtlas } from "../art/nebulaHudArt";
+import { MiniMap, NEBULA_SHEET, nebulaShopAtlas } from "../art/nebulaHudArt";
 import { infoFor } from "../info";
 import { garageLine } from "./nebulaLogic";
 import { groupFrames, shopDefLayout, SHOPS, tooltip } from "./shopLogic";
@@ -127,7 +127,7 @@ describe("Nexin Nebula's shop", () => {
     expect(css).toMatch(/\.shop\.neb-shop \.shop-cell\.max \{ border-color: var\(--hud-iron-hi\)/); expect(css).toMatch(/\.shop\.neb-shop \.shop-cell\.max:hover \{ border-color: var\(--hud-brass-hi\)/); expect(css).not.toMatch(/(^|\n)\.shop-cell/);
   });
   it("every team's sheet has every picture, and none too many", () => {
-    for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).sort()).toEqual([...FRAMES, ...NEBULA_COVERS].sort()); }
+    for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).sort()).toEqual([...NEBULA_SHEET].sort()); for (const k of FRAMES) expect(a.frames, k).toHaveProperty(k); }
   });
 });
 
