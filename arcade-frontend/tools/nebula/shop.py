@@ -7,21 +7,22 @@ import glob, hashlib, json, math, os
 import bpy
 from mathutils import Matrix, Vector
 from kit import *
-import dreadnought, gunship, interceptor, scout
+import dreadnought, fighter, frigate, gunship, interceptor, scout
 from loadout import bot, cradle, emitters, engine, needles
 
 TEAMS = ["#3d86ff", "#ff7a1a", "#fff39a", "#2fbf71"]
 CELL, COLS, SS = 160, 5, 2
 KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "cover_engine", "cover_shield", "cover_repair",
         "scout", "dreadnought", "siege", "shock",
-        "interceptor", "gunship", "laser", "focus", "plasma", "charged"]
-HULLS = {"scout": (scout, "guns"), "dreadnought": (dreadnought, "siege"), "interceptor": (interceptor, "laser"), "gunship": (gunship, "plasma")}
-GUNS = {"siege": (dreadnought, False), "shock": (dreadnought, True), "laser": (interceptor, False), "focus": (interceptor, True), "plasma": (gunship, False), "charged": (gunship, True)}  # which module draws it
+        "interceptor", "gunship", "laser", "focus", "plasma", "charged",
+        "fighter", "frigate", "cannon", "rail", "missile", "remote", "burst"]  # burst: what the HUD shows while a warhead can be set off
+HULLS = {"scout": (scout, "guns"), "dreadnought": (dreadnought, "siege"), "interceptor": (interceptor, "laser"), "gunship": (gunship, "plasma"), "fighter": (fighter, "cannon"), "frigate": (frigate, "missile")}
+GUNS = {"siege": (dreadnought, False), "shock": (dreadnought, True), "laser": (interceptor, False), "focus": (interceptor, True), "plasma": (gunship, False), "charged": (gunship, True), "cannon": (fighter, False), "rail": (fighter, True), "missile": (frigate, False), "remote": (frigate, True)}  # which module draws it
 LONGEST = 84.0  # world px: all hulls are shown at one scale
 STAMP = {"cover_engine": "engine3", "cover_shield": "shield2", "cover_repair": "repair2"}  # whose outline is on the hatch
 # the way each kind is turned (seen from above) and the camera's height, in degrees; how much of its cell each step fills
 VIEW = {"needle": (38, 40), "engine": (142, 34), "shield": (38, 44), "repair": (-38, 38), "cover": (90, 89.9), "hull": (52, 52), "gun": (52, 40)}
-FILL = {"siege": 0.80, "shock": 0.94, "laser": 0.80, "focus": 0.94, "plasma": 0.80, "charged": 0.94, "cover_engine": 1.0, "cover_shield": 1.0, "cover_repair": 1.0, "needle": 0.92, "engine1": 0.68, "engine2": 0.85, "engine3": 0.92, "shield1": 0.74, "shield2": 0.88, "shield3": 0.95, "repair1": 0.52, "repair2": 0.88, "repair3": 0.92}
+FILL = {"siege": 0.80, "shock": 0.94, "laser": 0.80, "focus": 0.94, "plasma": 0.80, "charged": 0.94, "cannon": 0.80, "rail": 0.94, "missile": 0.82, "remote": 0.95, "cover_engine": 1.0, "cover_shield": 1.0, "cover_repair": 1.0, "needle": 0.92, "engine1": 0.68, "engine2": 0.85, "engine3": 0.92, "shield1": 0.74, "shield2": 0.88, "shield3": 0.95, "repair1": 0.52, "repair2": 0.88, "repair3": 0.92}
 
 def mask(team, D, part):
     """Where a hull carries this team's paint, seen from above: 1024 x 1024 on 100 world px."""
@@ -82,11 +83,23 @@ def carriage(p, sh, big):
         p.add(rod((-4.6 * k, 1.7 * k * s, 9.4), (-2.6 * k, 2.2 * k * s, 9.2), 0.42 * k, 16), DARK, 0)
         for i in range(3): p.add(box((-9.2 + 1.5 * i) * k, 3.1 * k * s, 8.0, 0.7 * k, 0.9 * k, 1.7, inset=0.1), STEEL, 0.1)
 
+def racks(p, sh, rows, big):
+    """The frigate's tubes with their missiles, set down where the game sets them; each knows by whose places it is painted."""
+    for y in rows:
+        k = len(sh.hi.objects); frigate.bed(p, big)
+        for o in list(sh.hi.objects)[k:]: o.location.y += y; o["mask"] = "missile_bed"
+        for i in (-1, 0, 1):
+            k = len(sh.hi.objects); frigate.missile(p, big)
+            for o in list(sh.hi.objects)[k:]: o.location.x += 0.5 + (0.2 if len(rows) > 1 or not big else 4.6); o.location.y += y + i * frigate.PITCH[big]; o["mask"] = "remote" if big else "missile"
+
 def piece(key):
     """The high model of one picture, as objects in a collection of its own."""
     if key in HULLS or key in GUNS:  # the hull with its first gun, or a gun with its bed, painted where the game paints it
         D = (HULLS.get(key) or GUNS[key])[0]; sh = Sheet("shop_" + key, 100, 64); p = sh.part(key, (0, 0), (50, 50)); p.only = "hi"
         if D is scout: scout.hull(p, False); scout.guns(p)
+        elif D is frigate:
+            if key in HULLS: D.hull(p); racks(p, sh, (frigate.ROW[False], -frigate.ROW[False]), False)
+            else: racks(p, sh, (0,), GUNS[key][1])
         else:
             if key in HULLS: D.hull(p)
             big = key in GUNS and GUNS[key][1]; D.bed(p, big); D.barrel(p, big)
@@ -112,6 +125,12 @@ def piece(key):
             for o in list(sh.hi.objects)[k:]: o.location.x += 10.0; o.location.z -= 6.2
     return sh.hi
 
+def burst():
+    """The warhead's blast as the game draws it (nebulaart.html?view=burst, kept beside this file), cut out by its own light."""
+    im = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "burst.webp")); im.colorspace_settings.name = "Non-Color"; n = im.size[0]; p = np.empty(n * n * 4, np.float32); im.pixels.foreach_get(p)
+    c = p.reshape(n, n, 4)[::-1, :, :3]; s = n // CELL; c = c.reshape(CELL, s, CELL, s, 3).mean((1, 3)); y, x = np.mgrid[0:CELL, 0:CELL] - CELL / 2 + 0.5; d = np.hypot(x, y) / (CELL / 2)
+    a = np.clip((c.max(-1) - 0.10) * 2.2, 0, 1) * np.clip((0.985 - d) * 60, 0, 1); return np.concatenate([np.clip(c / np.maximum(a, 0.05)[..., None], 0, 1), a[..., None]], -1)
+
 def rig():
     sc = bpy.context.scene; w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (0.45, 0.52, 0.72, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 0.55
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); cam.data.type = "ORTHO"; cam.data.clip_end = 500; sc.collection.objects.link(cam); sc.camera = cam
@@ -125,14 +144,15 @@ def build(out_models, out_tex):
     sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.samples = 96; sc.cycles.use_denoising = True; sc.render.film_transparent = True
     sc.render.resolution_x = sc.render.resolution_y = CELL * SS; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = 0.35
     sc.render.image_settings.file_format = "PNG"; sc.render.image_settings.color_mode = "RGBA"; sc.render.image_settings.color_depth = "16"
-    cam, lamps = rig(); cols = {k: piece(k) for k in KEYS}; W, H = COLS * CELL, -(-len(KEYS) // COLS) * CELL
+    cam, lamps = rig(); cols = {k: piece(k) for k in KEYS if k != "burst"}; W, H = COLS * CELL, -(-len(KEYS) // COLS) * CELL
     frames = {k: {"x": i % COLS * CELL, "y": i // COLS * CELL, "w": CELL, "h": CELL} for i, k in enumerate(KEYS)}
     for team in range(4) if not os.environ.get("ONE") else [int(os.environ["ONE"])]:
-        mat = material(team); own = {k: material(team, mask(team, (HULLS.get(k) or GUNS[k])[0], "hull" if k in HULLS else k)) for k in KEYS if (k in HULLS or k in GUNS) and k not in ("laser", "focus")}; alone = {}; out = np.zeros((H, W, 4), np.float32)
+        mat = material(team); own = {k: material(team, mask(team, (HULLS.get(k) or GUNS[k])[0], "hull" if k in HULLS else k)) for k in KEYS if (k in HULLS or k in GUNS) and k not in ("laser", "focus", "missile", "remote")}; own.update({m: material(team, mask(team, frigate, m)) for m in ("missile", "remote", "missile_bed")} if {"frigate", "missile", "remote"} & set(KEYS) else {}); alone = {}; out = np.zeros((H, W, 4), np.float32)
         for k in KEYS:
+            if k == "burst": x, y = frames[k]["x"], frames[k]["y"]; out[y:y + CELL, x:x + CELL] = burst(); continue
             for q, c in cols.items():
                 c.hide_render = q != k
-                for o in c.objects: o.data.materials.clear(); o.data.materials.append(own.get(q, mat))
+                for o in c.objects: o.data.materials.clear(); o.data.materials.append(own.get(o.get("mask"), own.get(q, mat)))
             turn, up = VIEW["cover" if k in STAMP else "hull" if k in HULLS else "gun" if k in GUNS else k.rstrip("123")]; a, e = math.radians(turn - 90), math.radians(up)
             back = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))); cam.rotation_euler = back.to_track_quat("Z", "Y").to_euler(); R = cam.rotation_euler.to_matrix()
             seen = np.concatenate([np.array([v.co for v in o.data.vertices]) + np.array(o.location) for o in cols[k].objects]) @ np.array(R); lo, hi = seen.min(0), seen.max(0)  # right, up, towards the viewer

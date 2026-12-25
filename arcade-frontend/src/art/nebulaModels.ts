@@ -47,15 +47,15 @@ async function loadGlb(url: string): Promise<Glb> {
 
 /** What a ship carries: the step of each part (0 = none .. 3), and which gun ("base", or the upgraded one's id); `cls` = the
  *  hull, a Scout when left out. */
-export interface Loadout { engine: number; shield: number; bot: number; gun: "base" | "needle" | "focus" | "charged" | "shock"; cls?: "scout" | HullId }
+export interface Loadout { engine: number; shield: number; bot: number; gun: "base" | "needle" | "focus" | "rail" | "charged" | "remote" | "shock"; cls?: "scout" | HullId }
 /** The hulls whose art is finished. One that isn't here is never sold, shown or drawn. */
 export const HULL_ART: ReadonlySet<string> = new Set(["scout", ...Object.keys(HULLS)]);
 export const BARE: Loadout = { engine: 0, shield: 0, bot: 0, gun: "base" };
 export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; loadout: Glb; loadoutMaps: SheetMaps; kits: Map<string, BufferGeometry>; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps; fleet: FleetModels }
 export async function loadModels(): Promise<NebulaModels> {
   const [scout, scoutMaps, loadout, loadoutMaps, station, deckMaps, partMaps, dock, dockMaps, maps, ...big] = await Promise.all([loadGlb(artUrl("/art-textures/nebula/scout.glb")), loadSheet("scout", true), loadGlb(artUrl("/art-textures/nebula/loadout.glb")), loadSheet("loadout", true),
-    loadGlb(artUrl("/art-textures/nebula/station.glb")), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb(artUrl("/art-textures/nebula/dock.glb")), loadSheet("dock", true), loadSheet("fleet", true), loadGlb(artUrl("/art-textures/nebula/interceptor.glb")), loadGlb(artUrl("/art-textures/nebula/gunship.glb")), loadGlb(artUrl("/art-textures/nebula/dreadnought.glb"))]);
-  return { scout, scoutMaps, loadout, loadoutMaps, kits: new Map(), station, deckMaps, partMaps, dock, dockMaps, fleet: { maps, hulls: { interceptor: big[0], gunship: big[1], dreadnought: big[2] }, loadout, loadoutMaps, made: new Map() } };
+    loadGlb(artUrl("/art-textures/nebula/station.glb")), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb(artUrl("/art-textures/nebula/dock.glb")), loadSheet("dock", true), loadSheet("fleet", true), loadGlb(artUrl("/art-textures/nebula/interceptor.glb")), loadGlb(artUrl("/art-textures/nebula/fighter.glb")), loadGlb(artUrl("/art-textures/nebula/gunship.glb")), loadGlb(artUrl("/art-textures/nebula/frigate.glb")), loadGlb(artUrl("/art-textures/nebula/dreadnought.glb"))]);
+  return { scout, scoutMaps, loadout, loadoutMaps, kits: new Map(), station, deckMaps, partMaps, dock, dockMaps, fleet: { maps, hulls: { interceptor: big[0], fighter: big[1], gunship: big[2], frigate: big[3], dreadnought: big[4] }, loadout, loadoutMaps, made: new Map() } };
 }
 
 /** One cold key light fixed at the upper left of the screen, a violet-blue fill, a thin cool rim from the lower right. */
@@ -172,7 +172,9 @@ export class ShipModel {
   thrust(fx: NebulaFx, px: number, py: number, t: number) { this.now.thrust(fx, px, py, t); }
   flare(fx: NebulaFx, k: number, t: number) { this.now.flare(fx, k, t); }
   /** Its gun went off at `t`: a big one runs back. */
-  fire(t: number) { if (this.now === this.hull) this.hull.fire(t); }
+  fire(t: number, n?: number) { if (this.now === this.hull) this.hull.fire(t, n); }
+  /** Where the missile it fired last stood in its tube; null: it has no tubes. */
+  launched(out: { x: number; y: number; a: number }) { return this.now === this.hull && this.hull.tubes ? this.hull.launched(out) : null; }
   /** What burns on a hull that is torn open. */
   burn(fx: NebulaFx, t: number, seed: number) { if (this.now === this.hull) return this.hull.smoulder(fx, t, seed); const p = this.scout.point("mount_shield_2", TMP); fx.burn(p.x, p.y, 9, t, seed); }
   /** Its shadow on the steel under it. */

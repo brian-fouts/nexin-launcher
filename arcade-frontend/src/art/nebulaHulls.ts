@@ -8,7 +8,7 @@ import type { NebulaFx } from "./nebulaFx";
 import FITTINGS from "./nebulaFittings.json";
 import type { Glb, Loadout } from "./nebulaModels";
 
-export type HullId = "interceptor" | "gunship" | "dreadnought";
+export type HullId = "interceptor" | "fighter" | "gunship" | "frigate" | "dreadnought";
 type Spot = readonly [number, number];
 interface HullSpec {
   r: number; half: number;                         // hit radius; half its width, where a dock's clamps hold it
@@ -22,6 +22,10 @@ interface HullSpec {
   block?: boolean;                                 // its engines stand shoulder to shoulder: each keeps its outer pod
   /** What is lit in its hull and gun: warm windows, or its team's own fire, which churns by itself and swells with the charge. */
   fire?: { rest: number; full: number; churn: number };
+  /** Its guns are rows of open tubes (tools/nebula/frigate.py: ROW, PITCH): how far out each row's middle stands, how far apart
+   *  its tubes are, the middle of a missile and the plate behind it, and how long a tube stays empty (s). Base, heavy. */
+  tubes?: { row: Spot; pitch: Spot; mid: Spot; back: Spot; empty: number; mast: number };
+  slot?: Spot;                                     // the better gun charges: the rear and front end of the slot that heats
   home: Spot; welds: readonly Spot[]; bot: number; // the repair bot: where it lives, where it works, how much bigger than the Scout's
   floor: number;                                   // the ribs in a hole lie below this (tools/nebula: TEAR_Z)
   pieces: readonly Spot[]; rag: readonly [number, number];
@@ -34,10 +38,20 @@ export const HULLS: Record<HullId, HullSpec> = {
     home: [-10.6, 0], welds: [[-9, 8], [8, -9], [-5, -11], [10, 8.5]], bot: 1, floor: 5, fire: { rest: 1.3, full: 2.4, churn: 0.25 },
     pieces: [[13, 8.6], [13, -8.6], [-1, 0], [-9, 11], [-12, -8]], rag: [5, 0.22],
     paint: (x, y) => { const a = Math.abs(y); return [+(x > 0.9), +(x <= 0.9 && a > 8.4), +(x <= 0.9 && a <= 8.4), +(x < -5.4)]; }, engines: [1, 1] },
+  fighter: { r: 19, half: 20.5, clampX: -1.2, guns: ["cannon", "rail"], muzzles: ["muzzle", "muzzle_big"], jets: ["jet_main_0", "jet_main_1"], plume: [25, 7], studs: 1, studUp: 9.4, kick: [3.4, 4.6], back: 0.42, rock: 0.9, block: true,
+    fire: { rest: 1, full: 1, churn: 0 }, slot: [8.6, 24.2],
+    home: [-10.4, 0], welds: [[-9, 4.5], [-1.5, -11], [-1, 13], [9, 3.4]], bot: 0.9, floor: 5.4,
+    pieces: [[17, 0], [4.6, 0], [-1.5, 14], [-1, -14], [-9, 1], [-17.5, -1]], rag: [5, 0.22],
+    paint: (x, y) => { const a = Math.abs(y); return [+(x > -0.6 && a < 6.7), +(a > 7.2 && x > -6.9), +(a < 6.7), +(x < -2.9)]; }, engines: [1, 1] },
   gunship: { r: 23, half: 24, clampX: -6, guns: ["plasma", "charged"], muzzles: ["muzzle", "muzzle_big"], jets: ["jet_main_0", "jet_main_1", "jet_main_2"], plume: [26, 9], studs: 1, first: 1, studUp: 10.4, kick: [3.6, 5.6], back: 0.62, rock: 1.2,
     home: [-8, 0], welds: [[-9, 11], [7, -13], [-13, -9], [3, 5]], bot: 1.25, floor: 6, fire: { rest: 1.15, full: 1.9, churn: 1 },
     pieces: [[23, 0], [9, 12], [8, -13], [-1, 0], [-8, 17], [-9, -17], [-16, 1]], rag: [6, 0.2],
     paint: (x, y) => { const a = Math.abs(y); return [+(x > 6.4), +(a > 12.6 + 0.016 * (x + 3) ** 2), +(a < 8.6), +(x < -4.6)]; }, engines: [1, 0, 0] },
+  frigate: { r: 26, half: 19, clampX: -4, guns: ["missile", "remote"], muzzles: ["muzzle", "muzzle_big"], jets: ["jet_main_0", "jet_main_1"], plume: [28, 9.5], studs: 1, first: 1, studUp: 8.6, kick: [0, 0], back: 0.5, rock: 0.8,
+    tubes: { row: [13.6, 14.6], pitch: [3.45, 4.0], mid: [0.5, 0.7], back: [-9.6, -12.4], empty: 1.5, mast: 6.8 },
+    home: [3.5, 0], welds: [[14, 7], [-16.5, -7], [3.5, 5], [-17, 9], [24, -4]], bot: 0.8, floor: 5.2,
+    pieces: [[28, 0], [18, 10.5], [17, -11], [3, 13.5], [2, -13.5], [3.5, 0], [-15, 13], [-16, -11]], rag: [6, 0.2],
+    paint: (x, y) => { const a = Math.abs(y); return [+(x > 5.6), +(a > 8.2 && x > -22.2 && x < 20.5), +(a <= 8.2 && x > -19.4), +(x < -6.5)]; }, engines: [0, 0] },
   dreadnought: { r: 32, half: 29, clampX: -14, guns: ["siege", "shock"], muzzles: ["muzzle", "muzzle_big"], jets: ["jet_main_0", "jet_main_1", "jet_main_2", "jet_main_3"], plume: [30, 9], studs: 2, studUp: 10, kick: [7.5, 7.5], back: 0.95, rock: 2.2, block: true,
     home: [-12.6, 0], welds: [[-12, 9.5], [16, -9], [-21, -11], [4, 7], [-9, -16]], bot: 1.4, floor: 6,
     pieces: [[34, 0], [21, 13], [20, -12], [6, 1], [-9, 19], [-10, -20], [-13, 0], [-27, 12], [-28, -10]], rag: [6.5, 0.2],
@@ -72,15 +86,21 @@ function outward(g: BufferGeometry, out: number): BufferGeometry {
 const once = (m: FleetModels, key: string, make: () => BufferGeometry) => { let g = m.made.get(key); if (!g) m.made.set(key, g = make()); return g; };
 /** The hull with what shows through its holes and the bed of its gun. */
 const body = (m: FleetModels, id: HullId, big: number) => once(m, `${id}/body${big}`, () => {
-  const g = m.hulls[id].geo; return mergeGeometries(["hull", "ribs_0", "ribs_1", "ribs_2", `${HULLS[id].guns[big]}_bed`].map((n) => moved(g[n], 0, 0, 1, 0)))!;
+  const g = m.hulls[id].geo, tb = HULLS[id].tubes, bed = g[`${HULLS[id].guns[big]}_bed`], parts = ["hull", "ribs_0", "ribs_1", "ribs_2"].map((n) => moved(g[n], 0, 0, 1, 0));
+  if (tb) { for (const side of [1, -1]) parts.push(moved(bed, 0, side * tb.row[big], 1, 0)); if (big) parts.push(moved(g.mast, 0, tb.mast, 1, 0)); } else parts.push(moved(bed, 0, 0, 1, 0));
+  return mergeGeometries(parts)!;
 });
-const barrel = (m: FleetModels, id: HullId, big: number) => once(m, `${id}/barrel${big}`, () => moved(m.hulls[id].geo[HULLS[id].guns[big]], 0, 0, 1, 0));
+/** The middle of tube number `n`: first the inner one of each side, then the middle ones, then the outer. */
+export const tubeAt = (s: HullSpec, big: number, n: number): Spot => { const t = s.tubes!, k = n % 6, side = k & 1 ? -1 : 1; return [t.mid[big], side * (t.row[big] + ((k >> 1) - 1) * t.pitch[big])]; };
+const barrel = (m: FleetModels, id: HullId, big: number) => once(m, `${id}/barrel${big}`, () => {
+  const g = m.hulls[id].geo[HULLS[id].guns[big]], s = HULLS[id]; return s.tubes ? mergeGeometries([0, 1, 2, 3, 4, 5].map((n) => moved(g, 0, tubeAt(s, big, n)[1], 1, 0)))! : moved(g, 0, 0, 1, 0);
+});
 /** Everything bolted on: more of the Scout's parts, not bigger ones, each painted by where it sits on this hull. */
 const kit = (m: FleetModels, id: HullId, l: Loadout) => once(m, `${id}/kit${l.engine}${l.shield}${l.bot === 3 ? 1 : 0}`, () => {
   const f = FITTINGS[id], s = HULLS[id], out: BufferGeometry[] = [], stud = once(m, "stud", () => oneStud(m.loadout.geo.shield_1));
   if (l.engine) f.engines.forEach(([x, y, k, up], i) => { const g = m.loadout.geo[`engine_${l.engine}`]; out.push(moved(s.block || id === "interceptor" ? outward(g, y < 0 ? -1 : 1) : g, x, y, k, up, [0, 0, s.engines[i], 1])); });
   for (const [x, y] of f.studs.slice(0, l.shield ? l.shield * s.studs + (s.first ?? 0) : 0)) for (const side of [1, -1]) out.push(moved(stud, x, y * side, 1.12, x > 9 ? 8.6 : s.studUp, s.paint(x, y)));
-  if (l.bot === 3) out.push(moved(m.loadout.geo.cradle, s.home[0] + 10 * 1.15, s.home[1], 1.15, 2.6, s.paint(...s.home)));
+  if (l.bot === 3) out.push(moved(m.loadout.geo.cradle, s.home[0] + 10 * Math.min(1.15, s.bot), s.home[1], Math.min(1.15, s.bot), 2.6, s.paint(...s.home)));
   return mergeGeometries(out)!;
 });
 const bot = (m: FleetModels, id: HullId, step: number) => once(m, `${id}/bot${step}`, () => moved(m.loadout.geo[`bot_${step}`], 0, 0, HULLS[id].bot, 0, HULLS[id].paint(...HULLS[id].home)));
@@ -95,14 +115,15 @@ const WELD_S = 1.6, CRAWL = 13, SIDE_JETS = ["jet_left", "jet_right", "jet_nose_
 const smoothly = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 
 export class HullModel {
-  readonly group = new Group(); readonly mat: NebulaMaterial; private kitMat: NebulaMaterial;
+  readonly group = new Group(); readonly mat: NebulaMaterial; private kitMat: NebulaMaterial; private gunMat: NebulaMaterial;
   private hull: Mesh; private gun: Mesh; private kit: Mesh; private bot: Mesh;
   id: HullId = "dreadnought"; private load: Loadout = { engine: -1, shield: 0, bot: 0, gun: "base" };
   private x = 0; private y = 0; private a = 0; private shot = -1e9; private now = 0;
   constructor(private m: FleetModels, readonly team: number) {
-    this.mat = nebulaMaterial(m.maps); setTeam(this.mat, team); this.kitMat = nebulaMaterial(m.loadoutMaps, true);
+    this.mat = nebulaMaterial(m.maps); setTeam(this.mat, team); this.kitMat = nebulaMaterial(m.loadoutMaps, true); this.gunMat = nebulaMaterial(m.maps);
+    Object.assign(this.gunMat.u, this.mat.u, { uHeat: this.gunMat.u.uHeat, uTube: this.gunMat.u.uTube });
     Object.assign(this.kitMat.u, this.mat.u, { uPane: { value: new Color(0.30, 0.70, 1.0) }, uPower: { value: 1.1 }, uHurt: { value: 0 }, uTorn: { value: 0 }, uChurn: { value: 0 } }); this.warm = this.mat.u.uPower.value;
-    const g = new BufferGeometry(); this.hull = new Mesh(g, this.mat); this.gun = new Mesh(g, this.mat); this.kit = new Mesh(g, this.kitMat); this.bot = new Mesh(g, this.kitMat);
+    const g = new BufferGeometry(); this.hull = new Mesh(g, this.mat); this.gun = new Mesh(g, this.gunMat); this.kit = new Mesh(g, this.kitMat); this.bot = new Mesh(g, this.kitMat);
     for (const o of [this.hull, this.gun, this.kit, this.bot]) o.frustumCulled = false;
     this.group.add(this.hull, this.gun, this.kit, this.bot); this.fit("dreadnought", { engine: 0, shield: 0, bot: 0, gun: "base" });
   }
@@ -124,13 +145,20 @@ export class HullModel {
     this.group.position.set(this.x, high + order * 2.4, this.y); this.group.rotation.y = -a;
   }
   /** The gun went off at `t` (the page's clock). */
-  fire(t: number) { this.shot = t; }
+  fire(t: number, n?: number) { if (n !== undefined) this.tube = n; else if (t !== this.shot) this.tube++; this.shot = t; }
+  private tube = 0;
+  /** Where the missile that left last stood in its tube, on the map (relative to the camera). */
+  launched(out: { x: number; y: number; a: number }) { const [x, y] = tubeAt(this.spec, this.big, this.tube); return this.on(x, y, 0, out); }
+  get tubes() { return !!this.spec.tubes; }
   look(o: { hurt?: number; flash?: number; shield?: number; t?: number; struck?: { a: number; k: number } | null; charge?: number }) {
     const h = o.hurt ?? 0, u = this.mat.u, s = this.spec; this.now = o.t ?? 0;
     u.uHurt.value = h ? 1 : 0; this.kitMat.u.uHurt.value = h * 0.45; u.uTorn.value = h >= 2 ? 1 : 0; u.uFlash.value = o.flash ?? 0; u.uShield.value = (o.shield ?? 0) * 0.5; u.uTime.value = this.now;
     const age = this.now - this.shot, c = o.charge ?? 0, lit = s.fire; this.gun.position.x = -s.kick[this.big] * kick(age, s.back);
     if (lit) { u.uPower.value = (lit.rest + (lit.full - lit.rest) * c) * (1 - 0.55 * kick(age, s.back) * +(age < s.back)); u.uChurn.value = lit.churn * (1 + c); } // a shot drains the chambers
     else { u.uPower.value = this.warm; u.uChurn.value = 0; }
+    const heat = this.gunMat.u.uHeat.value, tb = s.tubes, tube = this.gunMat.u.uTube.value;
+    if (s.slot && this.big) { const cools = Math.max(0, 1 - Math.max(0, age) / 0.55) * +(age >= 0); heat.set(s.slot[0], s.slot[1], c > 0 ? c : 1, c > 0 ? 0.55 + 0.75 * c : 1.1 * cools * cools); } else heat.w = -1;
+    if (tb && age >= 0 && age < tb.empty) { const [, y] = tubeAt(s, this.big, this.tube), in_ = smoothly((age - tb.empty + 0.32) / 0.32); tube.set(tb.back[this.big], y, tb.pitch[this.big] / 2, 30 * (1 - in_)); } else tube.z = 0; // the empty tube, then the next missile slides in from behind
     const q = o.struck; if (q && q.k < 1) { const a = q.a - this.a; u.uPatch.value.set(Math.cos(a) * s.r * 0.85, Math.sin(a) * s.half * 0.78, 1 - q.k, 5); } else u.uPatch.value.z = 0;
   }
   private bx = 0; private by = 0; private ba = 0; private stay = 0; private spot = 0; private last = 0;
@@ -188,8 +216,8 @@ export class HullWreck {
     const k = age / HULL_WRECK_S, go = (1 - Math.exp(-2.2 * age)) / 2.2, c = Math.cos(a), n = Math.sin(a); setTeam(this.mat, team);
     this.group.position.set(x, 44, y); this.group.rotation.y = -a; this.mat.u.uFlash.value = Math.max(0, 1 - age / 0.14); this.mat.u.uGone.value = Math.max(0, (k - 0.42) / 0.58); this.mat.u.uHurt.value = 1;
     s.pieces.forEach(([ax, az], i) => {
-      const h = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453, q = h - Math.floor(h), far = Math.hypot(ax, az) || 1, slow = 0.55 + 0.45 * Math.min(1, far / s.r), v = (34 + 46 * q) * slow;
-      const px = ax + ax / far * v * go + (q - 0.5) * 16 * go, pz = az + az / far * v * go * 1.2 + (((q * 7) % 1) - 0.5) * 22 * go, turn = slow * (1 - 0.35 * smoothly(age));
+      const h = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453, q = h - Math.floor(h), far = Math.hypot(ax, az) || 1, e = (i * 0.618 + seed * 0.377) % 1, v = 26 + 84 * e ** 1.6, off = (q - 0.5) * (e < 0.5 ? 5 : 1.6), dx = (ax * Math.cos(off) - az * Math.sin(off)) / far, dz = (ax * Math.sin(off) + az * Math.cos(off)) / far; // some drift across the middle, some are flung away, none straight out: no ring of pieces
+      const px = ax + dx * v * go, pz = az + dz * v * go, turn = (0.35 + 1.5 * ((e * 3.7 + q) % 1)) * (1 - 0.35 * smoothly(age));
       this.bits[i].group.position.set(px, WRECK_MID, pz); this.bits[i].group.rotation.set((q - 0.5) * 2.4 * age * turn, (((q * 13) % 1) - 0.5) * 3.6 * age * turn, (((q * 5) % 1) - 0.5) * 2.2 * age * turn);
       if (i % 2 === 0 && k < 0.9) fx.burn(x + px * c - pz * n, y + px * n + pz * c, (21 - i * 1.2) * (1 - 0.75 * k), t, seed + i * 3);
     });

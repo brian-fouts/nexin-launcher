@@ -45,7 +45,7 @@ describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
     expect(initialFrame('?pick=chonk-wall')?.id).toBe('chonk-wall')
   })
   it('the Nexin Nebula Scout, big hulls, station and dock are listed and flagged for review', () => {
-    for (const kind of ['scout', 'dreadnought', 'interceptor', 'gunship', 'station', 'dock']) {
+    for (const kind of ['scout', 'dreadnought', 'interceptor', 'gunship', 'fighter', 'frigate', 'station', 'dock']) {
       const f = FRAMES.find((x) => x.id === `nebula-${kind}`)!
       expect(f.review).toBeTruthy()
       expect(frameUrl(f, toggleState(f), LIVE)).toBe(`https://arcade.loki-console.com/nexin-nebula?preview=${kind}&embed=1`)

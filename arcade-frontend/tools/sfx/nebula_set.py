@@ -31,6 +31,7 @@ SOURCES = {  # key: title, id (Epidemic Sound (subscription)) or the CC0 recordi
     "purse": "Objects, Coin, Pouch, Leather, Drop, Full (9aee28ac-1ed7-4f12-8ec6-7e36d3b2739e)",
     "weld": "G32-12-Arc Welding by craigsmith (Freesound 438496), CC0",
     "roar": "BigSoundBank #0930, CC0 (this repo's roar.mp3)",
+    "turret": "BigSoundBank #2853 Rifle: Shot #1, Joseph Sardin, CC0 (this repo's turret.mp3)",
     "whoomp": "BigSoundBank #1340, CC0 (Tower Defense's whoomp.mp3)",
 }
 # clip: layers, eq [(from Hz, to Hz or None, dB)], longest s, fade out s, LUFS
@@ -109,6 +110,24 @@ CLIPS = {
                              eq=[(1700, None, -5), (180, 500, 3)], max=1.2, fade=0.7, rate=64000, lufs=-18),
     "neb_blast_charged": dict(layers=[("boom3", 0, 1.65, 0.7, (50, 2400), 0, 0), ("whoomp", 0.0, 1.0, 0.45, (50, 1500), 2, 0.03), ("roar", 0.1, 2.0, 0.5, (55, 700), -6, 0.15)],
                               eq=[(1500, None, -6), (180, 450, 3)], max=2.1, fade=1.1, rate=64000, lufs=-16),
+    # the Fighter's cannon: the rifle shot the owner likes, lowered, on a small blast
+    "neb_cannon": dict(layers=[("turret", 0, 0.7, 0.72, (70, 3200), 0, 0), ("boom3", 0, 0.8, 1.15, (60, 900), -6, 0)],
+                       eq=[(1600, None, -4), (180, 500, 3)], max=0.7, fade=0.35, rate=48000, lufs=-18),
+    # the railgun: its transformer's hum swells for the 1 s a charge takes; then one hard shot cut short over a deep push
+    "neb_rail_charge": dict(layers=[("weld", 40.0, 42.0, (0.62, 1.15), (55, 900), 0, 0), ("roar", 0.02, 1.2, (0.5, 1.0), (60, 500), -7, 0)],
+                            eq=[(900, None, -6), (90, 260, 3)], max=1.05, fade=0.05, swell=1.8, rate=48000, lufs=-21),
+    "neb_rail": dict(layers=[("turret", 0, 0.5, 0.92, (90, 3600), 0, 0), ("turret", 0, 0.7, 0.5, (55, 1600), 2, 0), ("boom3", 0, 1.0, 0.75, (45, 700), -3, 0.01)],
+                     eq=[(1800, None, -4), (180, 450, 3)], max=0.85, fade=0.45, rate=48000, lufs=-16),
+    # a missile leaves its tube: the motor catches and its rush falls away. The warhead's is lower and longer
+    "neb_missile": dict(layers=[("whoomp", 0.17, 0.9, 1.0, (80, 1800), 0, 0), ("roar", 0.1, 1.7, (1.15, 0.7), (110, 2200), 2, 0.05)],
+                        eq=[(1700, None, -5), (100, 300, 5)], max=1.0, fade=0.7, rate=48000, lufs=-19),
+    "neb_remote": dict(layers=[("whoomp", 0.17, 1.0, 0.7, (60, 1500), 0, 0), ("roar", 0.1, 2.0, (0.85, 0.5), (70, 1600), 3, 0.06)],
+                       eq=[(1400, None, -5), (180, 450, 3)], max=1.4, fade=0.9, rate=48000, lufs=-18),
+    # their blasts: a quick crack of fire; and the warhead's, one deep round push with fire dying after it
+    "neb_blast_missile": dict(layers=[("boom3", 0, 1.4, 0.95, (60, 3400), 0, 0), ("turret", 0, 0.5, 0.6, (70, 1500), -4, 0)],
+                              eq=[(2000, None, -5), (180, 500, 3)], max=1.3, fade=0.7, rate=48000, lufs=-17),
+    "neb_blast_remote": dict(layers=[("boom3", 0, 1.65, 0.6, (45, 2600), 0, 0), ("boom3", 0, 1.65, 0.85, (60, 1200), -4, 0.05), ("roar", 0.1, 2.4, 0.5, (55, 800), -7, 0.12)],
+                             eq=[(1600, None, -6), (180, 450, 3)], max=2.4, fade=1.2, rate=48000, lufs=-15),
     # loops, the beams: a real welding arc over a flame's rumble. The focusing beam's is slower and thicker
     "neb_laser": dict(layers=[("weld", 40.0, 43.0, 1.0, (90, 2600), 0, 0), ("roar", 0.02, 2.5, 0.8, (90, 700), -5, 0)], eq=[(190, 370, -8), (1600, None, -4), (80, 170, 3)], max=9, fade=0, loop=0.5, rate=64000, lufs=-21),
     "neb_focus": dict(layers=[("weld", 52.0, 54.2, 0.66, (60, 2200), 0, 0), ("weld", 40.0, 43.0, 0.9, (100, 1800), -5, 0), ("roar", 0.02, 2.5, 0.55, (60, 600), -3, 0)], eq=[(125, 245, -8), (1500, None, -4), (60, 120, 3)], max=9, fade=0, loop=0.6, rate=64000, lufs=-20),

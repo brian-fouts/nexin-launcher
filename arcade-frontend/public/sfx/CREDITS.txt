@@ -347,6 +347,20 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
     the blast at 1.0, the fire catching at 0.72; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
   neb_blast_charged.mp3: BigSoundBank #1023 + #1340 (gasoline fire catching) + #0930 (blowtorch), Joseph Sardin, CC0
     the blast at 0.7, the fire catching at 0.45, the torch at 0.5 dying down; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_cannon.mp3: BigSoundBank #2853 (rifle shot) + #1023 (explosion), Joseph Sardin, CC0
+    the rifle shot at 0.72 over a small blast; filtered, levelled, mono 48 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_rail_charge.mp3: "G32-12-Arc Welding" by craigsmith, https://freesound.org/people/craigsmith/sounds/438496/, CC0 + BigSoundBank #0930 (blowtorch), Joseph Sardin, CC0
+    the welder's hum winds up from 0.62 to 1.15 and swells for 1 s over the torch; filtered, levelled, mono 48 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_rail.mp3: BigSoundBank #2853 (rifle shot) + #1023 (explosion), Joseph Sardin, CC0
+    the rifle shot at 0.92 and at 0.5 together, a blast far under them; filtered, levelled, mono 48 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_missile.mp3: BigSoundBank #1340 (gasoline fire catching) + #0930 (blowtorch), Joseph Sardin, CC0
+    the fire catching, then the torch falling from 1.15 to 0.7; filtered, levelled, mono 48 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_remote.mp3: BigSoundBank #1340 (gasoline fire catching) + #0930 (blowtorch), Joseph Sardin, CC0
+    the fire catching at 0.7, then the torch falling from 0.85 to 0.5; filtered, levelled, mono 48 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_blast_missile.mp3: BigSoundBank #1023 (explosion) + #2853 (rifle shot), Joseph Sardin, CC0
+    the blast at 0.95 with the rifle shot at 0.6 in it; filtered, levelled, mono 48 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
+  neb_blast_remote.mp3: BigSoundBank #1023 (explosion) + #0930 (blowtorch), Joseph Sardin, CC0
+    the blast twice, at 0.6 and 0.85, the torch at 0.5 dying down; filtered, levelled, mono 48 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
   neb_laser.mp3: "G32-12-Arc Welding" by craigsmith, https://freesound.org/people/craigsmith/sounds/438496/, CC0 + BigSoundBank #0930 (blowtorch), Joseph Sardin, CC0
     40-43 s, its mains hum turned down, over the torch at 0.8, looped; filtered, levelled, mono 64 kbps (Nexin Nebula, tools/sfx/nebula_set.py)
   neb_focus.mp3: "G32-12-Arc Welding" by craigsmith, https://freesound.org/people/craigsmith/sounds/438496/, CC0 + BigSoundBank #0930 (blowtorch), Joseph Sardin, CC0
