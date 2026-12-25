@@ -86,9 +86,9 @@ def test_s10_miss_counts_down_the_rest_of_the_cycle():
     a.up["hook_speed"] = 10
     t0 = throw(g, a, ch.W, 60.0)
     out = until_home(g, a, t0)
-    assert out == pytest.approx(ch.round_trip(ch.HOOK_RANGE, ch.hook_speed_at(10)), abs=2 * DT)  # 1.59 s
+    assert out == pytest.approx(ch.round_trip(ch.HOOK_RANGE, ch.hook_speed_at(10)), abs=2 * DT)  # 1.51 s
     cd = ch.cooldown_after(out)
-    assert cd == pytest.approx(ch.HOOK_CYCLE - out) and cd == pytest.approx(1.71, abs=DT)
+    assert cd == pytest.approx(ch.HOOK_CYCLE - out) and cd == pytest.approx(1.79, abs=DT)
 
 
 def test_a_fast_short_trip_never_waits_more_than_2_6():

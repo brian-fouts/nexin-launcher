@@ -177,9 +177,9 @@ def test_range_speed_and_snack():
     c.level = ch.MAX_CHONK
     assert c.hook_range == ch.HOOK_RANGE == ch.HOOK_LENGTH[0] >= rng  # no kill-level term
     # speed and length brief (step 3b): L0 600, about half the old 1230 start (typical flight 0.56 s -> 1.14 s); L10 is
-    # the old 1230 and L20 2521
+    # 1167 and L20 2269 (feedback 69ff784b: top speed x 0.9)
     assert ch.HOOK_SPEED == 600 and 1.1 <= flight <= 1.2
-    assert ch.hook_speed_at(10) == pytest.approx(1230, abs=1) and ch.hook_speed_at(ch.SHOP_MAX_LEVEL) >= 4 * ch.HOOK_SPEED
+    assert ch.hook_speed_at(10) == pytest.approx(1167, abs=1) and ch.hook_speed_at(ch.SHOP_MAX_LEVEL) >= 3.75 * ch.HOOK_SPEED
     assert ch.MID - ch.RIVER_L <= rng and ch.RIVER_R - ch.MID <= rng  # the snack lane, from both river edges
     assert ch.FAR_HOOK == pytest.approx(0.8 * ch.HOOK_RANGE)
     note(f"7  base range {rng} (river + bank/2 = {ch.RIVER_W + ch.BANK / 2:.0f}), hook speed {ch.HOOK_SPEED}, "

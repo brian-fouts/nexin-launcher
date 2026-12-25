@@ -474,3 +474,6 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   right button; a page can't turn them off). Lag measured the same day: the arcade loop is on time (99% within 2.3 ms), the home network
   answers in ~4 ms, but the public path Amsterdam -> us-east-1 -> home is ~200 ms. Moving the proxy to
   Europe is NOT the fix (owner): the other player is in Canada, near Virginia, and crosses the Atlantic to the Pis either way.
+- 2026-12-25: **Chonk Sticks feedback 69ff784b + 94dd9664** (docs/arcade/chonk-sticks.md, last section): hook length and top hook speed 10%
+  down, the hook head points as thrown along each leg (turns only at bounces, out and home), one fixed key per item (F Q C E X Z, Stop on R),
+  and a game over screen that fits without scrolling. By formula gold/min rises 7-11%; length + speed builds now beat pure speed by up to 1.32.

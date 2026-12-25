@@ -49,9 +49,10 @@ export function onStall(x: number, y: number, r: [number, number, number, number
 }
 
 /** The number keys buy while you're at the stall (1-7, the items' hot keys). */
-/** Chonk's Stop hotkey (owner 2026-12-12: "s wont work because s is bound to wasd down"): X, which no Chonk control
- *  uses (WASD/arrows walk, Space hooks, U shop, Esc closes it, 1-7 buy). */
-export const CHONK_STOP_KEY = "x";
+/** Chonk's Stop hotkey (owner 2026-12-12: "s wont work because s is bound to wasd down"): R, which no Chonk control
+ *  uses (WASD/arrows walk, Space hooks, U shop, Esc closes it, 1-7 buy, Q E F C X Z items). It was X until feedback
+ *  94dd9664 gave X to the Grappling hook. */
+export const CHONK_STOP_KEY = "r";
 
 export function hotkeySlot(key: string, near: boolean): string | null {
   if (!near) return null;

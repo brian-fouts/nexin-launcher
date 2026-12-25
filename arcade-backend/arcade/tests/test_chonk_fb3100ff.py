@@ -132,4 +132,4 @@ def test_a_cut_tangle_flags_the_row_with_its_iron_time():
 def test_iron_time_is_two_seconds_at_the_base_hook_speed_and_shorter_when_faster():
     assert ch.iron_s(ch.HOOK_SPEED_BASE) == 2.0
     assert ch.iron_s(2 * ch.HOOK_SPEED_BASE) == 1.0
-    assert ch.iron_s(ch.HOOK_SPEED_BASE * 1.0744 ** 10) < ch.iron_s(ch.HOOK_SPEED_BASE * 1.0744 ** 5) < 2.0
+    assert ch.iron_s(ch.HOOK_SPEED_BASE * ch.HOOK_SPEED_GROWTH ** 10) < ch.iron_s(ch.HOOK_SPEED_BASE * ch.HOOK_SPEED_GROWTH ** 5) < 2.0

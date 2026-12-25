@@ -453,7 +453,7 @@ def approach_game():
     g.snack = None
     side = 1 if bot.team == 1 else -1
     bot.x, bot.y = ch.MID + side * (ch.RIVER_W / 2 + 80), 60  # its own bank, top of its strip
-    a.x, a.y = ch.MID - side * (ch.RIVER_W / 2 + 340), ch.H - 60  # deep in the far bank's bottom: beyond its reach
+    a.x, a.y = ch.MID - side * (ch.RIVER_W / 2 + 300), ch.H - 60  # deep in the far bank's bottom: beyond its reach
     a.mx = a.my = 0.0
     return g, bot, a, side
 

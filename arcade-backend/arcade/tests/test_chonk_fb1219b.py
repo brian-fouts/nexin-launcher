@@ -315,10 +315,10 @@ def one_catch_table():
 
 def test_one_catch_kill_table_matches_the_brief():
     want = {  # lv: hook + chomp, + D_TYP bleed, (base, rival) from length, double snack (base, rival), rival HP
-        0: (65.0, 81.4, (3, 8), (0, 2), 128),
-        5: (73.1, 89.5, (1, 9), (0, 3), 148),
+        0: (65.0, 81.4, (4, 9), (0, 2), 128),
+        5: (73.1, 89.5, (2, 10), (0, 4), 148),
         10: (81.2, 97.6, (0, 11), (0, 5), 168),
-        20: (97.5, 113.9, (0, 10), (0, 2), 180),
+        20: (97.5, 113.9, (0, 11), (0, 3), 180),
     }
     got = one_catch_table()
     print("\ndamage lv  hook+chomp  +D_TYP bleed  one-catch kill base/rival from length  double snack  rival HP")
@@ -328,7 +328,7 @@ def test_one_catch_kill_table_matches_the_brief():
         g = got[lv]
         assert g[0] == pytest.approx(w[0], abs=0.1) and g[1] == pytest.approx(w[1], abs=0.1), lv
         assert (g[2], g[3], g[4]) == (w[2], w[3], w[4]), (lv, g)
-    assert got[0][2][0] == 3  # Done 10 (re-stated): L3 at damage 0 kills a base chonk in one catch, L2 doesn't
+    assert got[0][2][0] == 4  # Done 10 (re-stated; L3 until feedback 69ff784b: length x 0.9): the first length level that does at damage 0
 
 
 def test_a_double_snack_catch_kill_names_the_snack_and_a_headshot_tip_names_the_save():

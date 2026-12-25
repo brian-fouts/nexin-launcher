@@ -21,7 +21,7 @@ export const GAMES: GameInfo[] = [
   {
     slug: "chonk-sticks", name: "Chonk Sticks", accent: "#5bc0eb",
     tagline: "Two banks, one river, hooks on sticks. Drag enemies over and chomp them. Kills make you chonkier.",
-    controls: ["WASD move (or right-click to walk, shift+right-click to queue, X stops) · mouse aim · click (or Space) throw hook", "Two hooks in one chonk = HEADSHOT (instant kill) · your hook on a teammate an enemy drags = DENIED (they die, nobody scores)",
+    controls: ["WASD move (or right-click to walk, shift+right-click to queue, R stops) · mouse aim · click (or Space) throw hook", "Two hooks in one chonk = HEADSHOT (instant kill) · your hook on a teammate an enemy drags = DENIED (they die, nobody scores)",
       "Hook a teammate to rescue them · hook river snacks for power-ups · hooks bounce off every wall (Bouncy makes each bounce reach further)"],
     fun: "Pure skill shots with huge payoffs: a bank-shot drag across the river is the best feeling in the arcade. Getting chonkier makes you deadlier but slower, so the leader is always the juiciest target.",
   },
