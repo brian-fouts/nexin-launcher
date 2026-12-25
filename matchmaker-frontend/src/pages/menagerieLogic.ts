@@ -139,7 +139,7 @@ const SOLDIER_REVIEW: Partial<Record<SoldierWeapon, string[]>> = {
   // bow: owner OK 2026-12-19
   // sword: owner OK 2026-12-19
   // feedback 2026-12-19 13bef1b6 "Fang soldier gets a real battle axe" (brief 12.4): double-bladed, held in both fists
-  axe: ['double-bladed battle axe', 'holds it the right way'],
+  axe: ['double-bladed battle axe', 'holds it the right way', 'winds up over his shoulder, then chops', 'two chops in a row flow together', 'axe head looks like steel, also in shade'],
   // pike: owner OK 2026-12-19 ("pike thrust is really good now")
 }
 const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {

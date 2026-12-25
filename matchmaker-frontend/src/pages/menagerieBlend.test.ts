@@ -171,3 +171,39 @@ describe('weightNow: the weight at the mixer time now, fresh after a fade begun 
     expect(Math.max(...steps.slice(10))).toBeLessThanOrEqual(0.06)
   })
 })
+
+// Feedback 2026-12-19 13bef1b6, art-director: "a pose flash about 0.07 s into a second swing": the Axe chop pressed again
+// just after it ended restarted the clip that was still fading out, so its weight dropped to 0 while the idle had barely
+// begun to fade in, and the bind pose filled the rest (the axe down at his side for two frames).
+describe('the same one-shot again straight after it ends (two chops in a row)', () => {
+  const at = (name: string, d: number, a: number, b = a) => new THREE.AnimationClip(name, d,
+    [new THREE.QuaternionKeyframeTrack('mixamorigHips.quaternion', [0, d], [a, b].flatMap((x) => new THREE.Quaternion().setFromAxisAngle(X, x).toArray()))])
+  const HELD = Math.PI / 2 // the idle and the chop's ends hold the hips 90 deg off the rest pose
+  function chops(gap: number, times: number) {
+    const actor = CharacterActor.fromModel(model(), [at('idle', 2, HELD), at('attack', 0.5, HELD)], new THREE.Vector3())
+    const scene = new THREE.Scene(); scene.add(actor.object)
+    let hips!: THREE.Object3D
+    actor.object.traverse((o) => { if (o.name === 'mixamorigHips') hips = o })
+    let low = Infinity
+    const frame = () => { actor.update(1 / 60); low = Math.min(low, THREE.MathUtils.radToDeg(2 * Math.acos(Math.min(1, Math.abs(hips.quaternion.w))))) }
+    for (let i = 0; i < 30; i++) actor.update(1 / 60)
+    for (let k = 0; k < times; k++) { void actor.play('attack'); for (let i = 0; i < 30 + gap; i++) frame() }
+    for (let i = 0; i < 40; i++) frame()
+    return { low, name: actor.nowPlaying()?.name }
+  }
+  it('the rest pose never shows, whatever the gap between the presses', () => {
+    for (const gap of [-20, -5, 0, 1, 2, 4, 6, 9, 12]) expect(chops(gap, 3).low, `gap ${gap} frames`).toBeGreaterThan(89)
+  })
+  it('walking off straight after a chop never shows the rest pose either', () => {
+    for (const gap of [0, 1, 3, 6, 10, 14]) {
+      const actor = CharacterActor.fromModel(model(), [at('idle', 2, HELD), at('walk', 1, HELD), at('attack', 0.5, HELD)], new THREE.Vector3())
+      new THREE.Scene().add(actor.object)
+      let hips!: THREE.Object3D, low = Infinity
+      actor.object.traverse((o) => { if (o.name === 'mixamorigHips') hips = o })
+      const run = (n: number) => { for (let i = 0; i < n; i++) { actor.update(1 / 60); low = Math.min(low, THREE.MathUtils.radToDeg(2 * Math.acos(Math.min(1, Math.abs(hips.quaternion.w))))) } }
+      run(30); low = Infinity; void actor.play('attack'); run(31 + gap); actor.move({ speed: 1, heading: 0 }); run(30)
+      expect(low, `gap ${gap} frames`).toBeGreaterThan(89)
+    }
+  })
+  it('ends back in the idle', () => { expect(chops(2, 3).name).toBe('idle') })
+})

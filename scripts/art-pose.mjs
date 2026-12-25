@@ -44,6 +44,8 @@ export const PLANT_HEIGHT = 0.03
  * out along its prop node's +Y (the grip axis), measured in model space (+Z forward): it travels at least minTravel m
  * from its rearmost point before the contact to the contact (its foremost point), the foremost (the contact) lies in reach [min, max] m at a time in
  * contact [t0, t1] s, and it stays at or below maxY m (shoulder height) on every frame.
+ * still { seconds, min } (feedback 13bef1b6, the axe chop's wind-up stood like a statue for 0.6 s): in every window of
+ * `seconds` up to the contact the head covers at least `min` m, so a short hang at the top passes and a freeze fails.
  * handOpen (feedback 2026-12-19 e81c8f1a, brief 12.2: the claw rake is an open, hooked claw, never a fist): on every
  * frame in window [t0, t1] s, the `side` hand's four fingers (Index, Middle, Ring, Pinky) bend between min and max deg at
  * each of their three joints (the angle between consecutive bones: metacarpal -> proximal, proximal -> middle, middle ->
@@ -140,7 +142,7 @@ export const POSE = {
       walk_axe: { propGrip: AXE_GRIP, propClear: { ...AXE_HEAD, min: { head: 0.15, torso: 0.02, legs: 0.02, ground: 0.02 } } },
       run_axe: { propGrip: AXE_GRIP, propClear: { ...AXE_HEAD, min: { head: 0.15, torso: 0.02, legs: 0.02, ground: 0.02 } } },
       attack_axe: { seconds: [1.95, 2.05], propGrip: AXE_GRIP, propClear: { ...AXE_HEAD, min: { head: 0.05, torso: 0.02, legs: 0.02, ground: 0.02 } },
-        propTravel: { node: 'prop_axe', along: 0.955, minTravel: 1.0, reach: [1.1, 1.5], contact: [1.2, 1.6] } },
+        propTravel: { node: 'prop_axe', along: 0.955, minTravel: 1.0, reach: [1.1, 1.5], contact: [1.2, 1.6], still: { seconds: 0.3, min: 0.15 } } },
     },
   },
   gunner: {
@@ -520,6 +522,18 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
         if (front.z < P.reach[0] || front.z > P.reach[1]) why.push(`reaches ${f2(front.z)} m, want ${P.reach[0]}-${P.reach[1]}`)
         if (front.t < P.contact[0] - 1e-6 || front.t > P.contact[1] + 1e-6) why.push(`contact at t ${f2(front.t)} s, want ${P.contact[0]}-${P.contact[1]} s`)
         if (P.maxY !== undefined && high.y > P.maxY) why.push(`the head rises to ${f2(high.y)} m (t ${f2(high.t)} s), want <= ${P.maxY} (below the shoulder)`)
+        // no statue before the blow (still): in every `seconds` window up to the contact the head covers at least `min` m
+        if (P.still) {
+          const before = tips.filter(({ t }) => t <= front.t + 1e-6), run = [0]
+          for (let i = 1; i < before.length; i++) run.push(run[i - 1] + vlen(vsub(before[i].p, before[i - 1].p)))
+          let worst = { d: Infinity }
+          for (let i = 0, j = 0; i < before.length; i++) {
+            while (j < before.length && before[j].t - before[i].t < P.still.seconds - 1e-6) j++
+            if (j === before.length) break
+            if (run[j] - run[i] < worst.d) worst = { d: run[j] - run[i], t0: before[i].t, t1: before[j].t }
+          }
+          if (worst.d < P.still.min) why.push(`the head stands still before the blow: ${(worst.d * 100).toFixed(1)} cm from t ${f2(worst.t0)} to ${f2(worst.t1)} s, want >= ${P.still.min * 100} cm in any ${P.still.seconds} s`)
+        }
         for (const w of why) fail('pose-prop-travel', clip.name, w)
       }
     }

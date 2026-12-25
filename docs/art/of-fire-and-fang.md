@@ -5800,6 +5800,22 @@ walk and run are unchanged. All 54 joints and the pelvis translation are keyed p
 - **File.** The game file is 908,792 B (budget 932,112). Fix in the build: replaced animation samplers were left in
   the file, and are now dropped.
 
+**Round 2 (artist, 2026-12-25, branch work/fb-axe-1225), the art-director's five points.** Hips and legs, the axe's
+shape, size and grip are unchanged; the axe path, arms, clavicles and spine of `attack_axe` are new.
+- **Wind-up.** The head travels back over the right shoulder all through 0-0.77 s (8-12 cm a key, less on the first and last), hangs 0.80-0.93
+  (1-2 cm a key) and drives 0.97-1.23, speeding up on every key but the last (6 to 53 cm). Contact stays at 1.233 s.
+- **From behind.** The cut goes left and out, so the head shows left of his body from 1.27 to 1.53 at heading 000. At
+  heading 045 that direction is straight away from the camera, so his body covers the head there from 1.33 to 1.53.
+- **Second chop.** The flash was the Menagerie page, not the clip: pressing the chop again restarted the clip that was
+  still fading out and the rest pose filled the gap. The new run now plays on a copy, and older fades end with the new
+  one (`menagerieCharacter.ts` play and refade); walking off right after a chop had the same dip.
+- **Steel.** Material, texels and vertex colours were right. In the port-arms carry the visible face points at the
+  ground, so it only got the dark ground light. The blade faces' shading normals now lean a little toward the head's
+  top, and the blade adds 3.5 % of its own colour as light (a second UV set keeps every other part at the dark texel).
+- **Gate.** `propTravel.still` in `scripts/art-pose.mjs`: up to the contact the head covers at least 15 cm in any
+  0.3 s. The old clip covers 2.9 cm and fails; the new one covers 38 cm.
+- **File.** The game file is 915,420 B (budget 932,112), still 3,999 tris, 1 material, 2 images.
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing

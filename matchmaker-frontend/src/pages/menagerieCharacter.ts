@@ -424,7 +424,7 @@ export class CharacterActor {
    */
   seek(name: string, t: number): boolean {
     const action = this.clips.get(name)
-    if (!action || name.endsWith('#once')) return false
+    if (!action || name.includes('#')) return false
     this.oneShot = null
     this.loop = null
     this.mixer.stopAllAction()
@@ -515,8 +515,22 @@ export class CharacterActor {
     const next = key ? this.clips.get(key) : undefined
     if (!next || next === this.loop) return
     next.reset().setEffectiveWeight(1).setLoop(THREE.LoopRepeat, Infinity).fadeIn(FADE).play()
+    this.refade(next, FADE)
     fadeOutFrom(this.loop, FADE)
     this.loop = next
+  }
+
+  /** Clips still fading out of an earlier change take the new cross-fade's time: left on their own schedule they were
+   *  gone before `next` was in, and the rest pose filled the gap (walking off straight after a chop dipped the axe,
+   *  feedback 13bef1b6). Layers keep their own fades. */
+  private refade(next: THREE.AnimationAction, d: number) {
+    for (const [key, a] of this.clips) {
+      if (a === next || a === this.loop || a === this.oneShot?.action || a === this.held || !a.isScheduled()) continue
+      const f = (a as unknown as { _weightInterpolant: { sampleValues: ArrayLike<number> } | null })._weightInterpolant
+      if (!f || f.sampleValues[1] !== 0 || weightNow(a) <= 0) continue
+      if (Object.entries(this.moves).some(([b, m]) => m.layer && (m.clip === key || b === key))) continue
+      fadeOutFrom(a, d)
+    }
   }
 
   /** Locomotion: speed in m/s along heading (0 faces +z); picks walk or run. */
@@ -645,6 +659,20 @@ export class CharacterActor {
       if (!this.clips.has(key)) this.clips.set(key, this.mixer.clipAction(action.getClip().clone()))
       action = this.clips.get(key)!
     }
+    // the same one-shot again while its last run still shows (a second chop straight after the first): a copy plays it, so
+    // the old run fades out as the new one fades in. Restarting the one action took its weight away in one frame and the
+    // rest pose showed through (the axe level and low, 0.07 s into the second chop; art-director 2026-12-20)
+    const showing = (a: THREE.AnimationAction) => (a.isScheduled() ? weightNow(a) : 0) // one that never ran reads weight 1
+    if (!sameAsLoop && !loop && name !== 'die' && action !== this.held) {
+      const own = action
+      for (let k = 1; k <= 3 && showing(action) > 0.001; k++) { // 3 copies: a press every 0.05 s
+        const key = `${name}#again${k}`
+        if (!this.clips.has(key)) this.clips.set(key, this.mixer.clipAction(own.getClip().clone()))
+        const copy = this.clips.get(key)!
+        if (showing(copy) < showing(action)) action = copy
+      }
+    }
+    this.refade(action, blend)
     if (this.oneShot) {
       // a cut (blendIn given: the let-go crouch into the drink) holds the clip it leaves where it is as it fades,
       // or it carries on (the release rose 35 cm under the kneel)

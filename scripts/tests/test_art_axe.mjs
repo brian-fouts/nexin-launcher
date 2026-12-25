@@ -16,10 +16,11 @@ import { checkKeyStep, checkPose, loadModel, POSE } from '../art-pose.mjs'
 let fails = 0
 const check = (name, ok, got = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `  (got: ${got})`}`); if (!ok) fails++ }
 const qz = (deg) => { const h = (deg * Math.PI) / 360; return [0, 0, Math.sin(h), Math.cos(h)] }
+const qy = (deg) => { const h = (deg * Math.PI) / 360; return [0, -Math.sin(h), 0, Math.cos(h)] } // the axe lies on +X at 0, foremost (+Z) at 90
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky']
 
 /** hands: { left: [x, y, z], right: [x, y, z] } offsets from the Spine (m); haftUp: the v51 grip. */
-function axeGlb({ left = [0.25, 0.1, 0.3], right = [-0.25, 0.1, 0.3], haftUp = false, twist = null } = {}) {
+function axeGlb({ left = [0.25, 0.1, 0.3], right = [-0.25, 0.1, 0.3], haftUp = false, twist = null, handYaw = false } = {}) {
   const nodes = [], parts = [], bufferViews = [], accessors = []
   let at = 0
   const add = (name, translation, parent, extra = {}) => { nodes.push({ name, translation, ...extra }); const i = nodes.length - 1; if (parent !== undefined) (nodes[parent].children ??= []).push(i); return i }
@@ -50,7 +51,7 @@ function axeGlb({ left = [0.25, 0.1, 0.3], right = [-0.25, 0.1, 0.3], haftUp = f
   const animations = [{ name: 'idle_axe', samplers: [{ input: t, output: still, interpolation: 'LINEAR' }], channels: [{ sampler: 0, target: { node: hips, path: 'translation' } }] }]
   // twist: the right hand's roll per key (deg, 30 keys/s), a clip attack_axe
   if (twist) {
-    const tt = acc(twist.map((_, i) => i / 30), 'SCALAR'), q = acc(twist.flatMap((d) => qz(d)), 'VEC4')
+    const tt = acc(twist.map((_, i) => i / 30), 'SCALAR'), q = acc(twist.flatMap((d) => (handYaw ? qy(d) : qz(d))), 'VEC4') // handYaw: the level axe sweeps round to the front
     animations.push({ name: 'attack_axe', samplers: [{ input: tt, output: q, interpolation: 'LINEAR' }], channels: [{ sampler: 0, target: { node: hand.Right, path: 'rotation' } }] })
   }
   nodes.push({ name: 'body', mesh: 0, skin: 0 })
@@ -73,7 +74,8 @@ try {
   const R = POSE['fang-soldier'].clips
   check('rules: the four axe clips have propGrip (2 cm, both fists) and propClear; the carry 15 cm from his head, the chop 5 cm; contact 1.2-1.6 s',
     ['idle_axe', 'walk_axe', 'run_axe', 'attack_axe'].every((c) => R[c].propGrip.max === 0.02 && R[c].propGrip.fists.join() === 'Right,Left' && R[c].propClear.min.torso === 0.02 && R[c].propClear.min.ground === 0.02)
-      && R.idle_axe.propClear.min.head === 0.15 && R.run_axe.propClear.min.head === 0.15 && R.attack_axe.propClear.min.head === 0.05 && R.attack_axe.propTravel.contact.join() === '1.2,1.6')
+      && R.idle_axe.propClear.min.head === 0.15 && R.run_axe.propClear.min.head === 0.15 && R.attack_axe.propClear.min.head === 0.05 && R.attack_axe.propTravel.contact.join() === '1.2,1.6'
+      && R.attack_axe.propTravel.still.seconds === 0.3 && R.attack_axe.propTravel.still.min === 0.15)
   let f = run('pass')
   check('port arms in front of the body passes', f.length === 0, f.join(' | '))
   f = run('one-hand', { haftUp: true })
@@ -89,6 +91,18 @@ try {
   check('a hand turning 20 deg a key passes keyStep', f.length === 0, JSON.stringify(f))
   f = ks('snap', [0, 10, 20, 198, 208])
   check('a hand snapping 178 deg between two keys fails keyStep', f.length === 1 && /RightHand turns 178 deg between keys 0\.067 and 0\.100 s, want <= 30/.test(f[0].msg), JSON.stringify(f))
+  // the chop's wind-up (art-director 2026-12-20: "a statue" for 0.6 s, the head moved 3 cm in 0.3 s): the axe swings on its
+  // hand's roll, the head 1 m out; a hang of 0.15 s is fine, 0.5 s is not
+  const T = POSE['fang-soldier'].clips.attack_axe.propTravel
+  const still = (name, twist) => {
+    const f = path.join(dir, `${name}.glb`); fs.writeFileSync(f, axeGlb({ twist, handYaw: true }))
+    return checkPose(loadModel(f), { floor: -1, idle: 'idle_axe', clips: { attack_axe: { propTravel: { ...T, minTravel: 0, reach: [-9, 9], contact: [0, 9] } } } }).map((x) => x.msg)
+  }
+  const wind = [0, -8, -16, -24, -32, -40, -48, -56, -64, -72], drive = [-50, -25, 0, 30, 60, 90]
+  f = still('hang', [...wind, ...Array(4).fill(-72), ...drive])
+  check('a wind-up that hangs 0.15 s passes', f.length === 0, f.join(' | '))
+  f = still('statue', [...wind, ...Array(15).fill(-72), ...drive])
+  check('a wind-up that stands still for 0.5 s fails', f.length === 1 && /stands still before the blow: 0\.0 cm from t 0\.3\d to 0\.6\d s, want >= 15 cm in any 0\.3 s/.test(f[0]), f.join(' | '))
 } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 console.log(fails ? `${fails} failing` : 'all passed')
 process.exit(fails ? 1 : 0)
