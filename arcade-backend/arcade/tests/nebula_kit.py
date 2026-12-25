@@ -16,14 +16,16 @@ PLACES = [(3000.0, 1000.0), (0.0, 700.0), (700.0, 0.0), (0.0, 0.0)]
 switches = pytest.fixture(params=[OFF, ON], ids=["release1", "all"])(lambda request: request.param)
 
 
-def game(teams=2, on=ON, begin=True, idle_bots=True, seed=1, **settings) -> nebula.Game:
-    """`idle_bots`: every bot stays docked, so only what the test does happens."""
+def game(teams=2, on=ON, begin=True, idle_bots=True, seed=1, shut=False, **settings) -> nebula.Game:
+    """`idle_bots`: every bot stays docked, so only what the test does happens. `shut`: with the wait for
+    everybody at the start (test_nebula_start.py); without it the docks are open from the first tick."""
     was = dict(D.SWITCHES)
     D.SWITCHES.update(on)
     try:
         g = nebula.Game({"teams": str(teams), **settings}, random.Random(seed))
     finally:
         D.SWITCHES.update(was)
+    g.opened = not shut
     if idle_bots:
         g._bot = lambda s: None
     if begin:
