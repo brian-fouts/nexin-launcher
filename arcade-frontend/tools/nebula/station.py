@@ -322,7 +322,7 @@ def shade(x, y, part):
     return np.ones_like(x)
 
 def build(out_models, out_tex):
-    dk = Sheet("station_deck", 2 * DECK_R + 6, 1280, scorch=scorch, shade=shade)
+    dk = Sheet("station_deck", 2 * DECK_R + 6, 1280, scorch=scorch, shade=shade, keep=1024)
     c = DECK_R + 3; d = dk.part("deck", (c, c), (c, c)); deck(d); bake(dk, out_tex, 3)
     pr = Sheet("station_parts", 230, 1024, scorch=scorch, shade=shade)
     a = pr.part("arm", (38, 27), (82, 25)); arm(a, False)

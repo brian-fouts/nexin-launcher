@@ -153,13 +153,14 @@ W3 = {HOLE: (1, 0), GLOW: (1, 0), BURNT: (0, 1)}  # GLOW: dim team light (both L
 
 class Sheet:
     """One texture set: parts laid out side by side in a `size` x `size` square of world px, drawn at `res` texels."""
-    def __init__(self, name, size, res, painted=False, masks=None, scorch=None, shade=None, chips=0.0, wash=1.0, streaks=1.0):
+    def __init__(self, name, size, res, painted=False, masks=None, scorch=None, shade=None, chips=0.0, wash=1.0, streaks=1.0, keep=0):
         self.name, self.size, self.res, self.painted = name, size, res, painted
         self.masks = masks    # fn(x, y, part name) -> 4 paint masks (0..1)
         self.scorch = scorch  # fn(x, y, noise, part name) -> (already burnt 0..1, order in which the rest burns 0..1)
         self.shade = shade    # fn(x, y, part name) -> how bright the bare metal is there (1 = as made)
         self.chips = chips    # how much more paint has flaked off, 0..1
         self.wash, self.streaks = wash, streaks  # how bright the paint is; how many bare streaks run through it
+        self.keep = keep  # save the sheet at this many texels (0 = as drawn)
         self.parts, self.rng = [], random.Random(7)
         self.hi = bpy.data.collections.new(name + "_hi"); bpy.context.scene.collection.children.link(self.hi)
     def part(self, name, at, half):
@@ -301,6 +302,14 @@ def dilate(a, cover, n=6):
 smooth = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 rgb = lambda h: np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)], np.float32)
 
+def shrink(a, n):
+    """The same picture at n x n: each new texel is the exact area average of what it covers."""
+    R = len(a); e = np.linspace(0, R, n + 1); i = np.floor(e).astype(int); f = (e - i).astype(np.float32)
+    def one(a):
+        c = np.concatenate([np.zeros((1, *a.shape[1:]), np.float64), np.cumsum(a, 0, np.float64)]); w = f.reshape(-1, *[1] * (a.ndim - 1))
+        t = c[i] + w * np.concatenate([a, a[-1:] * 0])[i]; return ((t[1:] - t[:-1]) * n / R).astype(np.float32)
+    return one(one(a).swapaxes(0, 1)).swapaxes(0, 1)
+
 def bake(sheet, outdir, k=1.0):
     """k = how coarse the details are (world px per detail): 1 for ships, 3 for the station."""
     R = sheet.res; px = R / sheet.size
@@ -365,7 +374,7 @@ def bake(sheet, outdir, k=1.0):
     out = {"a": base, "n": np.stack([n[..., 0] * 0.5 + 0.5, -n[..., 1] * 0.5 + 0.5, masks[..., 3]], -1),
            "d": np.stack([plight, rough, metal], -1), "e": np.stack([lamp, win, np.clip(order, 0, 1)], -1)}
     if sheet.painted: out["m"] = masks[..., :3]
-    for c, v in out.items(): save(os.path.join(outdir, f"{sheet.name}_{c}.webp"), dilate(v, cov), (88 if sheet.name == "dock" else 94) if c == "n" else 90)
+    for c, v in out.items(): save(os.path.join(outdir, f"{sheet.name}_{c}.webp"), shrink(dilate(v, cov), sheet.keep) if sheet.keep else dilate(v, cov), (88 if sheet.name == "dock" else 94) if c == "n" else 90)
     for p in sheet.parts:
         b = area(p) & (cov > 0.5)
         if b.any(): print(f"  {sheet.name}/{p.name}: paint " + " ".join(f"{masks[..., i][b].mean() * 100:.0f}%" for i in range(4)) + f" lamp {lamp[b].mean() * 100:.0f}%")
