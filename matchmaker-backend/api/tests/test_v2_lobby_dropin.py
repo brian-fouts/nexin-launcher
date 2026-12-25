@@ -206,6 +206,24 @@ def test_non_roster_locked_rematch_goes_back_to_the_lobby_with_the_drop_ins(game
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("roster,cys", [("unlocked", "Cy"), ("locked", "Player")])
+def test_a_drop_in_keeps_their_name_in_the_rematch_of_an_unlocked_game(game_api, roster, cys):
+    """Nexin Nebula: whoever joined a running match was "Player" on everybody's scoreboard in the rematch. The other
+    games stay as they were."""
+    a, cy = person("Ann"), person("Cy")
+    g = bounty(roster=roster)
+    sid = start(a, open_lobby(a, g))
+    ids = [a.me["identity_id"], cy.me["identity_id"]]
+    beat(g, {"session_id": sid, "state": "in_progress", "roster": ids, "roster_locked": False,
+             "connected_players": ids, "active_players": ids, "watchers": 0,
+             "lineup": game_api["calls"][0]["lineup"]})
+    _finish(g, sid)
+    ok(_accept(g, ok(_propose(g, sid, a), 201), cy), 201)
+    names = {e["identity_id"]: e["name"] for e in game_api["calls"][-1]["lineup"] if not e.get("bot")}
+    assert names == {ids[0]: "Ann", ids[1]: cys}
+
+
+@pytest.mark.django_db
 def test_roster_locked_rematch_still_goes_to_the_lobby(game_api):
     from api.tests.test_v2_lobby_launch import CHECKERS_SWAP, launched
     a, b = person("Ann"), person("Bob")
