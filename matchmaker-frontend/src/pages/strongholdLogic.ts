@@ -97,14 +97,16 @@ export const SHOP_STALL: Building = {
 }
 
 /** Of Fire and Fang's village (art brief 5.3-5.4): code-built, shared with the game (src/pages/fangBuildings.ts). */
-const R = ['sized right next to a person', 'wood and stone versions', 'build stages, damage and rubble', 'looks right by day and night']
+/** The repairs brief's notes (6), as short as it wants them. */
+const DAMAGE = 'Damage now shows in two steps.'
+const R = [DAMAGE, 'sized right next to a person', 'wood and stone versions', 'build stages, damage and rubble', 'looks right by day and night']
 export const FANG_BUILDINGS: Building[] = ([
   ['wall', 'Wall', 'Pointed logs on a bark-stripped rail, or dry-laid stone with a squared coping; 4 m long, 2.8 m high.', R],
-  ['gate', 'Gate', 'Two plank leaves on iron strap hinges, barred inside; they swing inward in a second. Press Open/Close.', [...R, 'the gate swings open and shut']],
+  ['gate', 'Gate', 'Two plank leaves on iron strap hinges, barred inside; they swing inward in a second. Press Open/Close.', ['The bar is broken: the gate hangs open.', ...R, 'the gate swings open and shut']],
   ['watchtower', 'Watchtower', 'Four posts with cross braces, a ladder, a plank platform at 5.8 m and a shingled roof; the stone tier stands on a 3 m plinth.', R],
   ['storehouse', 'Storehouse', 'A log store with a shingled roof and a lean-to over the log pile, barrels and sacks. Wood only.', R],
   ['torch', 'Torch', 'A 2 m pitch-headed post; it burns at dusk and night (one of the four pooled lights).', R],
-  ['brazier', 'Brazier', 'An iron bowl on a dry-stone stand, burning bright at night; lights a wider circle than a torch.', R],
+  ['brazier', 'Brazier', 'An iron bowl on a dry-stone stand, burning bright at night; lights a wider circle than a torch.', ['The brazier is torn down.', ...R]],
   ['bell', 'Alarm bell', 'A bronze bell in a 3 m timber frame; press Ring: it swings, the clapper lags, it settles.', [...R, 'the bell swings and settles']],
   ['run', 'Wall run', 'Wood and stone wall sections side by side with the gate, a watchtower and a torch, as a village grows.', ['wood and stone sections join neatly']],
   ['bush', 'Berry bush', 'Dark berries on a low shrub, full to picked (left to right); picking takes the berries one cluster at a time.', ['berries easy to see from the game camera', 'bush empties as berries are picked']],
@@ -144,11 +146,11 @@ export const STAGES: [number, string][] = [[0, 'Intact'], [1, 'Scratched'], [2, 
 /** What the Stronghold shows, for art feedback (§12b): only the controls this building has, and only changed ones. */
 export function artRef(s: {
   b: Pick<Building, 'id' | 'kind'>; level: number; stage: number; burning: boolean; firing: boolean; gameCam: boolean
-  fang: { tier: string; state: string; time: string; gameCam: boolean }; fill: number
+  fang: { tier: string; state: string; sabotaged?: boolean; time: string; gameCam: boolean }; fill: number
 }): ArtRef {
   const k = s.b.kind
   const pairs: Parameters<typeof artView>[0] = k === 'fang'
-    ? [['tier', s.fang.tier, 'wood'], ['state', s.fang.state, 'built'], ['light', s.fang.time, 'noon'], ['cam', s.fang.gameCam ? 'game' : null], ['fill', s.fill, -1]]
+    ? [['tier', s.fang.tier, 'wood'], ['state', s.fang.state, 'built'], ['broken', !!s.fang.sabotaged, false], ['light', s.fang.time, 'noon'], ['cam', s.fang.gameCam ? 'game' : null], ['fill', s.fill, -1]]
     : k === 'squabble' || k === 'shop' ? [['cam', s.gameCam ? 'game' : null], ['level', k === 'squabble' ? s.level : null, 1]]
       : k === 'tower' ? [['level', s.level, 1], ['fire', s.firing, false]]
         : k === 'model' ? [] : [['stage', s.stage, 0], ['fire', s.burning, false]]

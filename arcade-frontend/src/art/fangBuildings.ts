@@ -1,7 +1,8 @@
 // Of Fire and Fang buildings (art brief docs/art/of-fire-and-fang.md, step 5.3-5.4): wall, gate, watchtower,
 // storehouse, torch, brazier, alarm bell in the wood tier (sharpened logs, planks, bark roofs) and the stone tier
-// (castle-style grey stone), each in its build stages (footing, half, full), damaged (< 50% HP) and destroyed
-// (a low rubble pile), plus the berry bush with its picked state. Code-built low-poly geometry wearing the 4a/4b CC0
+// (castle-style grey stone), each in its build stages (footing, half, full), battered (90-50% HP), damaged (< 50%) and
+// destroyed (a low rubble pile), a gate with its bar broken and a brazier torn down (brief of-fire-and-fang-repairs.md),
+// plus the berry bush with its picked state. Code-built low-poly geometry wearing the 4a/4b CC0
 // photo textures (credits: public/art-textures/fang/CREDITS.txt). The Stronghold shows them; the game instances
 // them per kind, tier and state (cto R1/R4: one geometry per look, one material per material key).
 //
@@ -21,9 +22,10 @@ import { rand, rockGeometry, torchParts } from './fangLand'
 export type FangBuild = 'wall' | 'gate' | 'watchtower' | 'storehouse' | 'torch' | 'brazier' | 'bell'
 export const FANG_BUILDS: FangBuild[] = ['wall', 'gate', 'watchtower', 'storehouse', 'torch', 'brazier', 'bell']
 export type FangTier = 'wood' | 'stone'
-/** site1/site2 = a site being built (footing, half height), built, damaged (< 50% HP), rubble (destroyed). */
-export type FangState = 'site1' | 'site2' | 'built' | 'damaged' | 'rubble'
-export const FANG_STATES: FangState[] = ['site1', 'site2', 'built', 'damaged', 'rubble']
+/** site1/site2 = a site being built (footing, half height), built, battered (90-50% HP), damaged = wrecked (< 50%),
+ *  rubble (destroyed). */
+export type FangState = 'site1' | 'site2' | 'built' | 'battered' | 'damaged' | 'rubble'
+export const FANG_STATES: FangState[] = ['site1', 'site2', 'built', 'battered', 'damaged', 'rubble']
 /** The server's building kind codes (arcade-backend fang_village KINDS: wall, gate, tower, torch, brazier, bell,
  *  storehouse) as kit kinds: SERVER_KINDS[code]. */
 export const SERVER_KINDS: FangBuild[] = ['wall', 'gate', 'watchtower', 'torch', 'brazier', 'bell', 'storehouse']
@@ -33,6 +35,18 @@ export function buildState(stage: number, hpPct: number): FangState {
   if (stage <= 0) return 'site1'
   if (stage === 1) return 'site2'
   return hpPct < 50 ? 'damaged' : 'built'
+}
+/** The HP (percent, 5% steps) at and under which a finished building looks battered: the repair list's own line. */
+export const BATTERED_HP = 90
+/** What a building's row shows: its HP look and whether it is sabotaged (row[12]: a gate's bar broken, a brazier torn
+ *  down). The two are separate: any HP look goes with either. */
+export type FangLook = { state: FangState; sabotaged: boolean }
+export const SABOTAGE_KINDS: FangBuild[] = ['gate', 'brazier']
+/** A building row's full look, battered and sabotage included: a pure function of the row. The game still draws
+ *  buildState's looks; build plan step 13 moves it to this one. */
+export function buildLook(kind: FangBuild, stage: number, hpPct: number, sabotaged = false): FangLook {
+  const s = buildState(stage, hpPct), done = stage >= 3 && s !== 'rubble'
+  return { state: done && s === 'built' && hpPct <= BATTERED_HP ? 'battered' : s, sabotaged: done && sabotaged && SABOTAGE_KINDS.includes(kind) }
 }
 /** Which kinds have a stone tier (N4 upgrades; the watchtower's stone plinth is the brief's 5.3 look). */
 export const STONE_TIER: Record<FangBuild, boolean> = { wall: true, gate: true, watchtower: true, storehouse: false, torch: false, brazier: false, bell: false }
@@ -60,7 +74,7 @@ export const FLAME_AT: Partial<Record<FangBuild, [number, number, number]>> = { 
 
 export type PartKey = 'bark' | 'plank' | 'stone' | 'roof' | 'iron' | 'bronze' | 'pitch' | 'flame'
 export type Parts = Partial<Record<PartKey, THREE.BufferGeometry>>
-export type MovingName = 'leafL' | 'leafR' | 'bar' | 'bell' | 'clapper'
+export type MovingName = 'leafL' | 'leafR' | 'bar' | 'bell' | 'clapper' | 'barL' | 'barR' | 'bowl' | 'coals'
 /** A part that turns about `axis` through `pivot` (gate leaves on their hinges, the swing bar, bell and clapper). */
 export type Moving = { name: MovingName; pivot: [number, number, number]; axis: 'x' | 'y' | 'z'; parts: Parts; parent?: MovingName }
 export type FangModel = { parts: Parts; moving: Moving[]; tris: number }
@@ -70,6 +84,9 @@ const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 type RGB = [number, number, number]
 /** Vertex colours multiply the photo textures: fresh-cut log ends read as pale wood on the bark (as the 4a palisade). */
 const CUT: RGB = [2.1, 1.75, 1.35], PLAIN: RGB = [1, 1, 1], SPLIT: RGB = [1.85, 1.5, 1.15]
+/** Fresh breaks (repairs brief 2): wood #a38a64 on the bark's and the planks' mean colour, stone a lighter clean grey. */
+const COAL: RGB = [0.75, 0.75, 0.78]
+const FRESH_BARK: RGB = [4.7, 4.4, 3.05], FRESH: RGB = [2.6, 2.2, 1.45], FRESH_STONE: RGB = [2.1, 2.1, 2.1]
 
 function paint(g: THREE.BufferGeometry, c: RGB): THREE.BufferGeometry {
   const n = g.attributes.position.count, a = new Float32Array(n * 3)
@@ -103,13 +120,13 @@ class Builder {
   get site() { return this.lim < Infinity }
   add(key: PartKey, g: THREE.BufferGeometry, c: RGB = PLAIN) { (this.parts[key] ??= []).push(paint(g, c)) }
   /** A log from a to b (bark), skipped when it starts above the cut; capped with pale cut ends when `ends`. */
-  log(a: THREE.Vector3, b: THREE.Vector3, r: number, sides = 6, ends = false, key: PartKey = 'bark', texM = 2.0) {
+  log(a: THREE.Vector3, b: THREE.Vector3, r: number, sides = 6, ends = false, key: PartKey = 'bark', texM = 2.0, tint: RGB = PLAIN) {
     if (Math.min(a.y, b.y) - r > this.lim) return
-    this.add(key, limb(a, b, r, r * 0.97, sides, texM))
+    this.add(key, limb(a, b, r, r * 0.97, sides, texM), tint)
     if (ends) for (const [p, q] of [[a, b], [b, a]] as const) this.add(key, disc(p, p.clone().sub(q).normalize(), r, sides), CUT)
   }
   /** An upright log from `y0` to `top`, a sharpened tip of `tip` m on top; cut flat (fresh end) at the site height. */
-  post(x: number, z: number, r: number, y0: number, top: number, tip = 0, lean = 0, sides = 6) {
+  post(x: number, z: number, r: number, y0: number, top: number, tip = 0, lean = 0, sides = 6, tipTint: RGB = CUT) {
     if (y0 > this.lim) return
     const cut = top > this.lim
     const neck = cut ? this.lim : top - tip
@@ -119,23 +136,44 @@ class Builder {
     const point = v3(x + lean * (top - y0), top, z)
     const cone = new THREE.ConeGeometry(r * 0.97, tip, sides - 1, 1, true).translate(0, tip / 2, 0)
     cone.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), point.clone().sub(b).normalize())).translate(b.x, b.y, b.z)
-    this.add('bark', cone, CUT)
+    this.add('bark', cone, tipTint)
   }
   /** A split / snapped log top (damage): the shaft ends in a ragged slanted point of pale splintered wood. */
-  snapped(x: number, z: number, r: number, top: number, seed: number, tip = 0.25) {
+  snapped(x: number, z: number, r: number, top: number, seed: number, tip = 0.25, tint: RGB = SPLIT) {
     const rr = rand(seed), len = tip * (1 + rr())
     this.add('bark', limb(v3(x, -0.3, z), v3(x, top, z), r, r * 0.97, 6, 2.0))
     const cone = new THREE.ConeGeometry(r * 0.97, len, 5, 1, true).translate(0, len / 2, 0)
     cone.rotateZ((rr() - 0.5) * 0.9).rotateY(rr() * 6).translate(x + (rr() - 0.5) * 0.08, top, z)
-    this.add('bark', cone, SPLIT)
+    this.add('bark', cone, tint)
   }
   /** A box (planks, stone, iron): skipped when its bottom is above the cut. */
-  box(key: PartKey, c: [number, number, number], s: [number, number, number], o: { rot?: [number, number, number]; grain?: 'x' | 'y' | 'z'; texM?: number; tint?: RGB } = {}) {
+  box(key: PartKey, c: [number, number, number], s: [number, number, number], o: { rot?: [number, number, number]; grain?: 'x' | 'y' | 'z'; texM?: number; tint?: RGB; uv?: [number, number] } = {}) {
     const bottom = c[1] - s[1] / 2
     if (bottom > this.lim) return
     const g = boxGeo(s[0], s[1], s[2], o.texM ?? 1.6, o.grain ?? 'x')
+    if (o.uv) (g.attributes.uv as THREE.BufferAttribute).applyMatrix3(new THREE.Matrix3().makeTranslation(...o.uv)) // one piece of a bigger board: its photo carries on
     if (o.rot) g.rotateX(o.rot[0]).rotateY(o.rot[1]).rotateZ(o.rot[2])
     this.add(key, g.translate(c[0], c[1], c[2]), o.tint ?? PLAIN)
+  }
+  /** A square iron stud on a leaf's outside face (its front at `z`, looking -z): a low pyramid, 4 triangles. */
+  stud(x: number, y: number, z: number) {
+    this.add('iron', new THREE.ConeGeometry(0.045, 0.045, 4, 1, true).rotateY(Math.PI / 4).rotateX(-Math.PI / 2).translate(x, y, z + 0.02))
+  }
+  /** A snapped board's end: pale torn wood `h` high from `y`, its edge ragged (three splinters). */
+  torn(x: number, y: number, z: number, w: number, t: number, h: number, up = 1, ry = 0) {
+    const p: number[] = [], n = 3, top = [0.45, 1, 0.65]
+    for (let k = 0; k < n; k++) {
+      const x0 = -w / 2 + (w * k) / n, x1 = x0 + w / n, m = x0 + (w / n) * 0.4, y1 = up * h * top[k]
+      for (const s of [1, -1]) {
+        const zz = s * t / 2, a = [x0, 0, zz], b = [x1, 0, zz], c = [m, y1, zz]
+        p.push(...a, ...(s * up > 0 ? [...b, ...c] : [...c, ...b]))
+      }
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(p.filter((_, i) => i % 3 !== 2).map((v) => v / 1.3), 2))
+    g.computeVertexNormals()
+    this.add('plank', g.rotateY(ry).translate(x, y, z), FRESH)
   }
   geo(): Parts {
     const out: Parts = {}
@@ -212,37 +250,50 @@ function wallWood(b: Builder, state: FangState) {
     i++
   }
   const spread = 4 / (x + 0.012 - -2) // the row spans exactly 4 m
-  const damaged = state === 'damaged'
+  const damaged = state === 'damaged', battered = state === 'battered'
   logs.forEach((l, k) => {
     const lx = -2 + (l.x + 2) * spread
     if (damaged && (k === 4 || k === 9)) return // knocked out
-    if (damaged && (k === 3 || k === 5 || k === 10)) { b.snapped(lx, -0.12, l.r, 1.1 + 0.5 * ((k * 7) % 3) / 2, 40 + k); return }
-    b.post(lx, -0.12, l.r, -0.3, l.h, 0.32, l.lean)
+    if (damaged && (k === 3 || k === 5 || k === 10)) { b.snapped(lx, -0.12, l.r, 1.1 + 0.5 * ((k * 7) % 3) / 2, 40 + k, 0.25, FRESH_BARK); return }
+    if (battered && (k === 4 || k === 5)) { b.snapped(lx, -0.12, l.r, l.h - 1.0, 44 + k, 0.17, FRESH_BARK); return } // two neighbours, snapped 0.6-0.8 m under their tips
+    b.post(lx, -0.12, l.r, -0.3, l.h, 0.32, l.lean, 6, (battered && (k === 3 || k === 6)) || (damaged && (k === 2 || k === 8 || k === 11)) ? FRESH_BARK : undefined) // the logs beside the break: tips split pale
   })
-  for (const y of [0.85, 2.05]) b.log(v3(-2, y, 0.13), v3(2, y, 0.13), 0.065, 5)
+  b.log(v3(-2, 0.85, 0.13), v3(2, 0.85, 0.13), 0.065, 5)
+  if (battered || damaged) { // the upper rail split where the logs went, its pale ends apart
+    b.log(v3(-2, 2.05, 0.13), v3(-0.8, 1.98, 0.17), 0.065, 5); b.log(v3(-0.15, 1.93, 0.2), v3(2, 2.05, 0.13), 0.065, 5)
+b.log(v3(-0.98, 1.99, 0.17), v3(-0.62, 1.95, 0.19), 0.068, 4, false, 'bark', 2, FRESH_BARK); b.log(v3(-0.3, 1.9, 0.22), v3(0.06, 1.94, 0.19), 0.068, 4, false, 'bark', 2, FRESH_BARK)
+  } else b.log(v3(-2, 2.05, 0.13), v3(2, 2.05, 0.13), 0.065, 5)
   for (const bx of [-1.15, 1.15]) b.log(v3(bx, -0.05, 0.28), v3(bx, 2.0, 0.17), 0.06, 5)
   if (b.site) sitePile(b, 0, 1.3, 3, 3.2)
 }
 
 /** Wall segment, stone: coursed grey stone 0.6 thick, flat coping, two low merlons to 3.1 (squared and capped). */
 function wallStone(b: Builder, state: FangState) {
-  const damaged = state === 'damaged'
+  const damaged = state === 'damaged', battered = state === 'battered'
   // two halves so damage can chip one; a plinth course a touch proud
   b.box('stone', [0, 0.2, 0], [4.0, 0.4, 0.64], { texM: 2.2 })
   for (const hx of [-1, 1]) {
-    const broken = damaged && hx === 1
-    b.box('stone', [hx, 0.4 + 1.125, 0], [2.0, 2.25, 0.6], { texM: 2.2 })
-    if (broken) {
-      // chipped: the coping gone over this half, the top course broken down in steps, cracked darker
-      b.box('stone', [hx - 0.45, 2.75, 0], [1.1, 0.2, 0.6], { texM: 2.2, tint: [0.78, 0.78, 0.8] })
-      b.box('stone', [hx + 0.35, 2.7, 0.03], [0.5, 0.1, 0.5], { texM: 2.2, tint: [0.7, 0.7, 0.72] })
+    if (damaged && hx === 1) {
+      // the coping gone over this half and the courses under it broken down in two steps, pale where they broke
+      b.box('stone', [1, 0.4 + 0.8, 0], [2.0, 1.6, 0.6], { texM: 2.2 })
+      b.box('stone', [0.4, 2.2, 0], [0.8, 0.4, 0.6], { texM: 2.2 })
+      b.box('stone', [0.42, 2.42, 0], [0.78, 0.08, 0.54], { texM: 2.2, tint: FRESH_STONE, rot: [0, 0, -0.05] })
+      b.box('stone', [1.38, 2.02, 0], [1.16, 0.08, 0.54], { texM: 2.2, tint: FRESH_STONE, rot: [0, 0, -0.03] })
+      b.box('stone', [0.82, 2.2, 0], [0.05, 0.36, 0.56], { texM: 2.2, tint: FRESH_STONE })
+      b.box('stone', [0.02, 2.64, 0], [0.05, 0.38, 0.56], { texM: 2.2, tint: FRESH_STONE })
       continue
     }
+    b.box('stone', [hx, 0.4 + 1.125, 0], [2.0, 2.25, 0.6], { texM: 2.2 })
     b.box('stone', [hx, 2.65 + 0.075, 0], [2.0, 0.15, 0.66], { texM: 2.2, tint: [1.08, 1.08, 1.08] })
-    if (!(damaged && hx === -1)) b.box('stone', [hx, 2.8 + 0.15, 0], [1.0, 0.3, 0.52], { texM: 2.2 })
+    if (battered && hx === 1) { // the merlon knocked off: a pale scar on the coping, the stone at the wall's foot
+      b.box('stone', [0.98, 2.82, 0], [1.06, 0.06, 0.56], { texM: 2.2, tint: FRESH_STONE })
+      b.box('stone', [0.72, 2.87, 0.05], [0.34, 0.1, 0.4], { texM: 2.2, tint: FRESH_STONE, rot: [0, 0.2, 0.12] })
+      b.box('stone', [0.95, 0.27, 0.45], [1.0, 0.5, 0.25], { texM: 2.2, rot: [0, 0.03, 0.07] })
+      b.box('stone', [1.36, 0.42, 0.46], [0.22, 0.26, 0.26], { texM: 2.2, tint: FRESH_STONE, rot: [0, 0.03, 0.07] })
+    } else if (!damaged) b.box('stone', [hx, 2.8 + 0.15, 0], [1.0, 0.3, 0.52], { texM: 2.2 })
     else b.box('stone', [hx - 0.2, 2.8 + 0.09, 0], [0.55, 0.18, 0.5], { texM: 2.2, tint: [0.8, 0.8, 0.82] })
   }
-  if (damaged) rubbleChips(b, 0.9, 0.45, 61)
+  if (damaged) rubbleChips(b, 0.9, 0.38, 61)
   if (b.site) stonePile(b, 0, 1.3)
 }
 
@@ -251,7 +302,7 @@ function rubbleChips(b: Builder, x: number, z: number, seed: number) {
   const r = rand(seed)
   for (let i = 0; i < 4; i++) {
     const s = 0.1 + r() * 0.1
-    b.add('stone', rockGeometry(seed + i, 0, 0.25).scale(s * 1.3, s * 0.8, s).translate(x + (r() - 0.5) * 0.9, s * 0.5, z + r() * 0.4))
+    b.add('stone', rockGeometry(seed + i, 0, 0.25).scale(s * 1.3, s * 0.8, s).translate(x + (r() - 0.5) * 0.9, s * 0.5, z + r() * 0.04), i % 2 ? PLAIN : FRESH_STONE)
   }
 }
 /** Dressed stones waiting by a stone site. */
@@ -261,21 +312,41 @@ function stonePile(b: Builder, x: number, z: number) {
   b.lim = lim
 }
 
+/** The gate's frame: post width, the hinge's x (= a leaf's width) and the bar's length per tier; the shut bar's middle
+ *  (gate space) and how much of a broken half is splinters. */
+const GATE_DIMS: Record<FangTier, { pw: number; inner: number; barLen: number }> = { wood: { pw: 0.4, inner: 1.6, barLen: 2.7 }, stone: { pw: 0.8, inner: 1.2, barLen: 2.0 } }
+const BAR_AT = { x: -0.22, y: 1.42, z: 0.24 }, BAR_SPLINTER = 0.32
+
 /** Gate: two posts (wood: squared 0.4 m timbers and a lintel log; stone: 0.8 m piers with capstones), two plank
  *  leaves with Z-braces and iron strap hinges swinging inward, and a swing bar pivoting on the left leaf. */
-function gate(b: Builder, tier: FangTier, state: FangState): Moving[] {
-  const stone = tier === 'stone', damaged = state === 'damaged'
-  const pw = stone ? 0.8 : 0.4, px = 2 - pw / 2, inner = 2 - pw
+function gate(b: Builder, tier: FangTier, state: FangState, sabotaged = false): Moving[] {
+  const stone = tier === 'stone', damaged = state === 'damaged', battered = state === 'battered'
+  const { pw, inner } = GATE_DIMS[tier], px = 2 - pw / 2
   if (stone) {
     for (const s of [-1, 1]) {
       b.box('stone', [s * px, 1.45, 0], [pw, 2.9, 0.6], { texM: 2.2 })
-      const chip = damaged && s === 1
-      b.box('stone', [s * px, 3.0, 0], [pw + 0.08, 0.2, 0.68], { texM: 2.2, tint: chip ? [0.75, 0.75, 0.78] : [1.08, 1.08, 1.08], rot: chip ? [0.08, 0, 0.12] : undefined })
+      if (s === 1 && damaged) { // the capstone lies at the pier's foot, the pier's top broken pale
+        b.box('stone', [s * px, 2.93, 0], [pw - 0.06, 0.07, 0.54], { texM: 2.2, tint: FRESH_STONE, rot: [0, 0, 0.05] })
+        b.box('stone', [1.8, 0.34, 0.45], [0.86, 0.66, 0.2], { texM: 2.2, tint: [1.08, 1.08, 1.08], rot: [0, 0, 0.08] })
+        b.box('stone', [1.5, 0.55, 0.455], [0.26, 0.28, 0.22], { texM: 2.2, tint: FRESH_STONE, rot: [0, 0, 0.08] })
+      } else if (s === 1 && battered) { // the capstone shoved off its bed and chipped
+        b.box('stone', [s * px - 0.05, 2.925, 0], [pw - 0.1, 0.06, 0.56], { texM: 2.2, tint: FRESH_STONE })
+        b.box('stone', [s * px + 0.14, 2.965, 0.03], [pw - 0.14, 0.2, 0.62], { texM: 2.2, tint: [1.08, 1.08, 1.08], rot: [0, 0.14, 0.09] })
+        b.box('stone', [s * px - 0.16, 2.95, 0], [0.2, 0.17, 0.5], { texM: 2.2, tint: FRESH_STONE, rot: [0, 0.3, 0.35] })
+      } else b.box('stone', [s * px, 3.0, 0], [pw + 0.08, 0.2, 0.68], { texM: 2.2, tint: [1.08, 1.08, 1.08] })
     }
-    if (damaged) rubbleChips(b, 1.5, 0.5, 71)
+    if (damaged) rubbleChips(b, 1.5, 0.38, 71)
   } else {
     for (const s of [-1, 1]) b.box('plank', [s * px, 1.3, 0], [pw, 3.5, pw], { grain: 'y', texM: 1.4 })
-    b.log(v3(-2.0, 2.95, 0), v3(2.0, 2.95, 0), 0.15, 7, true)
+    if (damaged) { // cracked through: both halves sag 0.15 m to the middle, their pale ends apart
+      b.log(v3(-2.0, 2.95, 0), v3(-0.02, 2.8, 0.02), 0.15, 7); b.log(v3(2.0, 2.95, 0), v3(0.2, 2.82, -0.02), 0.15, 7)
+      b.log(v3(-0.42, 2.85, 0.02), v3(0.12, 2.79, 0.03), 0.155, 5, false, 'plank', 1.3, FRESH); b.log(v3(0.62, 2.88, -0.02), v3(0.08, 2.85, -0.05), 0.152, 5, false, 'plank', 1.3, FRESH)
+      for (const x of [-2.0, 2.0]) b.add('bark', disc(v3(x, 2.95, 0), v3(x, 0, 0), 0.15, 7), CUT)
+    } else if (battered) { // split along the grain: a metre of bark and wood torn off, pale on both faces
+      b.log(v3(-2.0, 2.95, 0), v3(-0.35, 2.95, 0), 0.15, 7); b.log(v3(2.0, 2.95, 0), v3(0.75, 2.95, 0), 0.15, 7)
+      for (const [x, e] of [[-0.35, 0.22], [0.75, 0.18]]) b.add('plank', limb(v3(x, 2.95, 0), v3(e, 2.92, 0), 0.149, 0.1, 7, 1.3), FRESH)
+      for (const x of [-2.0, 2.0]) b.add('bark', disc(v3(x, 2.95, 0), v3(x, 0, 0), 0.15, 7), CUT)
+    } else b.log(v3(-2.0, 2.95, 0), v3(2.0, 2.95, 0), 0.15, 7, true)
   }
   if (b.site) { (stone ? stonePile : (bb: Builder, x: number, z: number) => sitePile(bb, x, z, 4, 2.6))(b, 0, 1.4); return [] }
   // leaves: hinged at the posts' inner faces; closed they meet at x = 0 in the middle of the depth
@@ -283,48 +354,70 @@ function gate(b: Builder, tier: FangTier, state: FangState): Moving[] {
   const leaf = (side: -1 | 1): Parts => {
     const L = new Builder(Infinity)
     const cx = -side * lw / 2 // leaf space: hinge at x = 0, the leaf runs toward the middle (-side)
-    const boards = Math.round(lw / 0.27)
+    const boards = Math.round(lw / 0.27), hurt = side === 1
     for (let k = 0; k < boards; k++) {
-      const bx = -side * (k + 0.5) * (lw / boards)
-      const sag = damaged && side === 1 && k >= boards - 2 ? -0.35 - 0.2 * (k - boards + 2) : 0 // two boards split short
-      L.box('plank', [bx, y0 + (lh + sag) / 2, 0], [lw / boards - 0.012, lh + sag, lt], { grain: 'y', texM: 1.3, tint: [0.92 + 0.08 * ((k * 5) % 3) / 2, 0.92, 0.9] })
+      const bx = -side * (k + 0.5) * (lw / boards), bw = lw / boards - 0.012
+      // battered: the two boards at the free edge snapped 0.5 m short; wrecked: those 0.9 m, and two more gone at the foot
+      const high = hurt && k >= boards - 2 ? (damaged ? 0.85 + 0.15 * (k - boards + 2) : battered ? 0.68 - 0.06 * (k - boards + 2) : 0) : 0
+      const low = hurt && damaged && (k === 1 || k === 2) ? 0.75 - 0.2 * (k - 1) : 0
+      const cap = damaged && !stone && k >= boards - 2 && !hurt ? 0.08 : 0 // under the sagging lintel
+      const h = lh - high - low - cap
+      L.box('plank', [bx, y0 + low + h / 2, 0], [bw, h, lt], { grain: 'y', texM: 1.3, tint: [0.92 + 0.08 * ((k * 5) % 3) / 2, 0.92, 0.9] })
+      if (high) L.torn(bx, y0 + low + h, 0, bw, lt, 0.26)
+      if (low) L.torn(bx, y0 + low, 0, bw, lt, 0.22, -1)
     }
-    // Z-brace on the inside face (+z): two ledgers and a diagonal between them
-    for (const y of [0.55, 2.2]) L.box('plank', [cx, y, lt / 2 + 0.035], [lw - 0.06, 0.2, 0.07], { texM: 1.3 })
+    // Z-brace on the inside face (+z): two ledgers and a diagonal between them (wrecked: it hangs from its upper end)
+    for (const y of [0.55, 2.2]) if (!(hurt && damaged && y < 1)) L.box('plank', [cx, y, lt / 2 + 0.035], [lw - 0.06, 0.2, 0.07], { texM: 1.3 })
     const dl = Math.hypot(lw - 0.3, 1.65), ang = Math.atan2(1.65, lw - 0.3) * side
-    L.box('plank', [cx, 1.375, lt / 2 + 0.035], [dl, 0.17, 0.065], { rot: [0, 0, ang], texM: 1.3 })
+    if (hurt && damaged) {
+      L.box('plank', [cx + lw * 0.17, 0.55, lt / 2 + 0.035], [lw * 0.6, 0.2, 0.07], { texM: 1.3 })
+      const hl = 1.45, ha = 1.2 // hanging nearly straight down off the upper ledger
+      L.box('plank', [-side * 0.32 - Math.cos(ha) * hl / 2, 2.15 - Math.sin(ha) * hl / 2, lt / 2 + 0.1], [hl, 0.17, 0.06], { rot: [0, 0, ha], texM: 1.3 })
+    } else L.box('plank', [cx, 1.375, lt / 2 + 0.035], [dl, 0.17, 0.065], { rot: [0, 0, ang], texM: 1.3 })
     // iron strap hinges on the outside face (-z), studs on the stone tier
     const strap = stone ? 0.14 : 0.09
-    for (const y of [0.55, 2.2]) L.box('iron', [-side * lw * 0.36, y, -lt / 2 - 0.012], [lw * 0.72, strap, 0.022], { texM: 0.6 })
-    if (stone) for (const y of [1.0, 1.4, 1.8]) for (let k = 0; k < 3; k++) L.box('iron', [-side * (0.3 + k * (lw - 0.5) / 2), y, -lt / 2 - 0.015], [0.05, 0.05, 0.03], { texM: 0.3 })
+    for (const y of [0.55, 2.2]) if (!(hurt && damaged && y < 1)) L.box('iron', [-side * lw * 0.36, y, -lt / 2 - 0.012], [lw * 0.72, strap, 0.022], { texM: 0.6 })
+    if (stone) for (const y of [1.0, 1.4, 1.8]) for (let k = 0; k < 3; k++) L.stud(-side * (0.3 + k * (lw - 0.5) / 2), y, -lt / 2 - 0.03)
     // drop-bar brackets on the inside
     L.box('iron', [-side * (lw - 0.25), 1.4, lt / 2 + 0.1], [0.08, 0.2, 0.12], { texM: 0.3 })
     return L.geo()
   }
-  const bar = new Builder(Infinity)
-  const barLen = Math.min(2.7, lw * 2 - 0.4)
-  bar.box('plank', [0, 0, 0], [barLen, 0.14, 0.11], { texM: 1.3 }) // pivot at its middle
-  const pivotX = -0.22 // on the left leaf, near its free edge
-  return [
+  const { barLen } = GATE_DIMS[tier]
+  const leaves: Moving[] = [
     { name: 'leafL', pivot: [-inner, 0, 0], axis: 'y', parts: leaf(-1) },
     { name: 'leafR', pivot: [inner, 0, 0], axis: 'y', parts: leaf(1) },
-    // the swing bar rides the left leaf: its pivot is given in the left leaf's space (hinge at x = 0)
-    { name: 'bar', pivot: [inner + pivotX, 1.42, lt / 2 + 0.2], axis: 'z', parts: bar.geo(), parent: 'leafL' },
   ]
+  if (sabotaged) { // the bar in two halves, each with one sawn end and one long splintered pale end (toward +x of its own frame)
+    return [...leaves, ...(['barL', 'barR'] as const).map((name, i): Moving => {
+      const h = new Builder(Infinity), len = barLen / 2, solid = len - BAR_SPLINTER
+      h.box('plank', [-len / 2 + solid / 2, 0, 0], [solid, 0.14, 0.11], { texM: 1.3 })
+      for (let k = 0; k < 4; k++) { // long splinters, uneven
+        const l = BAR_SPLINTER * [1, 0.7, 0.85, 0.55][(k + i) % 4] + 0.06, y = [0.035, -0.035][k % 2], z = [0.028, -0.028][k >> 1]
+        const g = new THREE.ConeGeometry(0.052, l, 4, 1, true).rotateY(Math.PI / 4).rotateZ(-Math.PI / 2).translate(-len / 2 + solid - 0.05 + l / 2, y, z)
+        h.add('plank', g, FRESH)
+      }
+      h.box('plank', [-len / 2 + solid - 0.07, 0, 0], [0.16, 0.146, 0.116], { texM: 1.3, tint: FRESH })
+      return { name, pivot: [0, 0, 0], axis: 'y', parts: h.geo() }
+    })]
+  }
+  const bar = new Builder(Infinity)
+  bar.box('plank', [0, 0, 0], [barLen, 0.14, 0.11], { texM: 1.3 }) // pivot at its middle
+  // the swing bar rides the left leaf: its pivot is given in the left leaf's space (hinge at x = 0)
+  return [...leaves, { name: 'bar', pivot: [inner + BAR_AT.x, BAR_AT.y, BAR_AT.z], axis: 'z', parts: bar.geo(), parent: 'leafL' }]
 }
 
 /** Watchtower: log-crib legs with X braces to a plank platform at 5.8 m, a solid parapet to 6.9 m, an open band and a
  *  bark hip roof (eaves 8.0, apex 8.45); ladder on the inside face. Stone tier: the lowest 3 m a stone plinth-tower. */
 function watchtower(b: Builder, tier: FangTier, state: FangState) {
-  const stone = tier === 'stone', damaged = state === 'damaged', c = 1.32
+  const stone = tier === 'stone', damaged = state === 'damaged', hurt = damaged || state === 'battered', c = 1.32
   const base = stone ? 3.0 : -0.3
   if (stone) {
     b.box('stone', [0, 1.5, 0], [3.0, 3.0, 3.0], { texM: 2.2 })
     b.box('stone', [0, 3.04, 0], [3.1, 0.12, 3.1], { texM: 2.2, tint: [1.08, 1.08, 1.08] })
-    if (damaged) rubbleChips(b, 1.0, 1.5, 81)
+    if (damaged) rubbleChips(b, 1.0, 1.58, 81)
   }
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    if (damaged && sx === 1 && sz === -1 && !stone) { b.snapped(sx * c, sz * c, 0.17, 3.2, 90); b.log(v3(sx * c, 3.4, sz * c), v3(sx * c, 8.0, sz * c), 0.15, 6); continue }
+    if (damaged && sx === 1 && sz === -1 && !stone) { b.snapped(sx * c, sz * c, 0.17, 3.2, 90, 0.25, FRESH_BARK); b.log(v3(sx * c, 3.4, sz * c), v3(sx * c, 8.0, sz * c), 0.15, 6); continue }
     b.log(v3(sx * c, base, sz * c), v3(sx * c, 6.9, sz * c), 0.17, 7)
     b.log(v3(sx * c, 6.9, sz * c), v3(sx * c * 0.98, 8.0, sz * c * 0.98), 0.1, 5)
   }
@@ -348,8 +441,23 @@ function watchtower(b: Builder, tier: FangTier, state: FangState) {
     const rot = f * Math.PI / 2
     const g = (u: number, len: number) => {
       const cx = Math.cos(rot) * 1.47 - Math.sin(rot) * u, cz = Math.sin(rot) * 1.47 + Math.cos(rot) * u
-      const broken = damaged && f === 3
+      const broken = damaged && f === 3 // wrecked: this side's boards knocked down as well
       b.box('plank', [cx, 6.35 - (broken ? 0.2 : 0), cz], [0.06, broken ? 0.7 : 1.1, len], { rot: [0, -rot, 0], grain: 'z', texM: 1.4 })
+    }
+    // hurt: two opposite corners of the parapet broken out, so each of its four sides shows one gap (0.8 m)
+    const out = f % 2 ? -1 : 1, cut = 0.8
+    if (hurt) {
+      const at = (u: number, r = 1.47) => [Math.cos(rot) * r - Math.sin(rot) * u, Math.sin(rot) * r + Math.cos(rot) * u] as const
+      if (f === 1) { g(-0.42, 0.4); g(0.85, 1.25) } else if (f === 3) g(0.42 * 0.96, 2.04); else g(-0.42 * 0.96, 2.04)
+      for (const [k, h] of [[0, 0.42], [1, 0.2], [2, 0.3]]) { // the boards' stumps, pale where they snapped
+        const [x, z] = at(out * (0.78 + k * 0.25))
+        b.box('plank', [x, 5.8 + h / 2, z], [0.06, h, 0.22], { rot: [0, -rot, 0], grain: 'z', texM: 1.4 })
+        b.torn(x, 5.8 + h, z, 0.22, 0.06, 0.3, 1, Math.PI / 2 - rot)
+      }
+      const [rx, rz] = at(-out * cut / 2), [ex, ez] = at(out * 0.66)
+      b.box('plank', [rx, 6.93, rz], [0.12, 0.08, 3.0 - cut], { rot: [0, -rot, 0], grain: 'z' })
+      b.box('plank', [ex, 6.6, ez], [0.075, 0.62, 0.09], { rot: [0.12, -rot, 0], texM: 1.4, tint: FRESH }) // the torn edge of the boards that stand
+      continue
     }
     if (f === 1) { g(-0.85, 1.25); g(0.85, 1.25) } else g(0, 2.88)
     // top rail
@@ -371,6 +479,17 @@ function watchtower(b: Builder, tier: FangTier, state: FangState) {
   const corners = [[-e, -e], [e, -e], [e, e], [-e, e]]
   for (let k = 0; k < 4; k++) {
     const [ax, az] = corners[k], [bx, bz] = corners[(k + 1) % 4]
+    if (damaged && k === 1) { // one slab torn open from the eaves to near the apex, two bare rafters left across it
+      const at = (sx: number, up: number) => { // sx along the eaves 0..1, up 0 (eaves) .. 1 (apex)
+        const x = ax + (bx - ax) * sx, z = az + (bz - az) * sx
+        return [x * (1 - up), ey + (ay - ey) * up, z * (1 - up)] as const
+      }
+      const A = at(0, 0), P = at(0, 1), B = at(1, 0), q1 = at(0.2, 0), q2 = at(0.34, 0.72), q3 = at(0.7, 0.66), q4 = at(0.84, 0)
+      for (const t of [[A, q1, q2], [A, q2, P], [q2, q3, P], [q3, B, P], [q4, B, q3]]) for (const c of t) { pos.push(...c); uv.push((c[0] + c[2]) / 1.2, (c[0] - c[2]) / 1.2) }
+      for (const [sx, top] of [[0.38, 0.75], [0.62, 0.7]]) b.log(v3(...at(sx, 0)).add(v3(0, -0.03, 0)), v3(...at(sx, top)).add(v3(0, -0.03, 0)), 0.05, 4, false, 'plank', 1.3, FRESH)
+      const lip = at(0.2, 0), lip2 = at(0.34, 0.72); b.log(v3(...lip).add(v3(0, 0.02, 0)), v3(...lip2).add(v3(0, 0.02, 0)), 0.045, 4, false, 'plank', 1.3, FRESH)
+      continue
+    }
     pos.push(ax, ey, az, bx, ey, bz, 0, ay, 0)
     uv.push(0, 0, 2 * e / 1.2, 0, e / 1.2, Math.hypot(e, ay - ey) / 1.2)
   }
@@ -437,10 +556,21 @@ function storehouse(b: Builder, state: FangState) {
   // the roof: two slabs from the eaves (z = ±2.25 at 3.2) to the ridge (3.78), x from -3.25 to 3.25
   const run = Math.hypot(rz, ridge - eave), pitch = Math.atan2(ridge - eave, rz)
   for (const s of [-1, 1]) {
-    const cut = damaged && s === 1 // the front slope (the side the game camera sees) torn open
+    const cut = damaged && s === 1 // the front slope torn open
+    if (state === 'battered' || (damaged && s === -1)) { // a 0.8 x 0.6 m hole through the bark, bare boards in it (one a slope: any facing shows one)
+      const mid = (eave + ridge) / 2 + 0.05, hx = s * 0.9, hw = 0.84, hd = 0.64, W = run + 0.05, strip = (W - hd) / 2
+      const slab = (key: PartKey, x: number, d: number, w: number, l: number, o: { t?: number; tint?: RGB; dy?: number } = {}) =>
+        b.box(key, [x, mid - d * Math.sin(pitch) + (o.dy ?? 0), s * (rz / 2 + d * Math.cos(pitch))], [w, o.t ?? 0.09, l], { rot: [s * pitch, 0, 0], texM: 1.5, tint: o.tint, uv: [(x - w / 2 + 3.25) / 1.5, (W / 2 - s * d - l / 2) / 1.5] })
+      slab('roof', (-3.25 + hx - hw / 2) / 2, 0, hx - hw / 2 + 3.25, W); slab('roof', (3.25 + hx + hw / 2) / 2, 0, 3.25 - hx - hw / 2, W)
+      slab('roof', hx, -(hd + strip) / 2, hw, strip); slab('roof', hx, (hd + strip) / 2, hw, strip)
+      for (const [k, w] of [[-1, 0.25], [0, 0.27], [1, 0.24]]) slab('plank', hx + k * 0.285, 0, w, hd + 0.06, { t: 0.04, tint: FRESH, dy: k ? -0.015 : -0.03 })
+      for (const [cx, d, yaw] of [[-0.4, -0.3, 0.7], [0.42, -0.22, -0.5], [0.3, 0.31, 0.5], [-0.38, 0.25, -0.9]]) // the bark's torn edge: loose flaps over the corners
+        b.box('roof', [hx + cx, mid - d * Math.sin(pitch) + 0.03, s * (rz / 2 + d * Math.cos(pitch))], [0.3, 0.05, 0.2], { rot: [s * pitch, yaw, 0], texM: 1.5 })
+      continue
+    }
     const len = cut ? 4.2 : 6.5, cx = cut ? -1.1 : 0
     b.box('roof', [cx, (eave + ridge) / 2 + 0.05, s * rz / 2], [len, 0.09, run + 0.05], { rot: [s * pitch, 0, 0], texM: 1.5 })
-    if (cut) b.box('plank', [2.2, (eave + ridge) / 2 + 0.05, s * rz / 2], [1.8, 0.04, run], { rot: [s * pitch, 0, 0], texM: 1.5, tint: [0.75, 0.72, 0.7] }) // bare boards where the bark is torn off
+    if (cut) b.box('plank', [2.2, (eave + ridge) / 2 + 0.05, s * rz / 2], [1.8, 0.04, run], { rot: [s * pitch, 0, 0], texM: 1.5, tint: [1.6, 1.4, 1.1] }) // bare boards where the bark is torn off
   }
   b.log(v3(-3.25, ridge + 0.03, 0), v3(3.25, ridge + 0.03, 0), 0.085, 6, true) // ridge log
   // lean-to end: two posts under the roof, a log pile and barrels (inside the footprint)
@@ -462,45 +592,125 @@ function storehouse(b: Builder, state: FangState) {
   for (const [sx, sz] of [[0.9, 1.95], [1.35, 1.92]]) b.add('plank', rockGeometry(sx * 10, 1, 0.12).scale(0.26, 0.36, 0.22).translate(sx, 0.32, sz), [1.25, 1.12, 0.92])
 }
 
-/** Torch (4b): post, iron cresset, pitch rag; the flame is its own part. */
-function torch(b: Builder) {
-  const t = torchParts()
-  b.add('bark', t.post); b.add('iron', t.iron); b.add('pitch', t.rag); b.add('flame', t.flame)
+/** Torch (4b): post, iron cresset, pitch rag; the flame is its own part. Battered: the cresset bent 20 degrees over and
+ *  a long splint of the post split off; wrecked: the post snapped at 1.5 m and lashed upright beside its stump, leaning
+ *  10 degrees, the cresset crooked. The flame stays within 0.1 m of FLAME_AT in every look. */
+function torch(b: Builder, state: FangState) {
+  const t = torchParts(), top = TORCH.post - 0.12
+  if (state === 'battered') {
+    const bend = (g: THREE.BufferGeometry) => g.translate(0, -top, 0).rotateZ(-0.35).translate(0, top, 0)
+    b.add('bark', t.post); b.add('iron', bend(t.iron)); b.add('pitch', bend(t.rag)); b.add('flame', t.flame.translate(0.06, 0, 0)) // fire stands up from the bent cresset
+    b.box('plank', [0.02, 1.32, 0], [0.12, 0.8, 0.155], { grain: 'y', texM: 1.3, tint: FRESH }) // the bare wood where it split
+    b.log(v3(0.075, 0.95, 0.02), v3(0.4, 1.62, 0.06), 0.045, 4, false, 'plank', 1.3, FRESH) // the splint, still held at its foot
+  } else if (state === 'damaged') {
+    const lean = (g: THREE.BufferGeometry) => g.translate(0, -1.2, 0).rotateZ(-0.175).translate(-0.09, 1.2, 0)
+    t.post.dispose()
+    b.log(v3(0.07, -0.3, 0), v3(0.07, 1.5, 0), 0.075, 6)
+    b.add('bark', new THREE.ConeGeometry(0.075, 0.26, 5, 1, true).rotateZ(-0.25).translate(0.1, 1.6, 0), FRESH_BARK)
+    b.log(v3(-0.2, 1.02, 0.02), v3(-0.09 + 0.175 * (top - 1.2), top, 0), 0.07, 6)
+    b.add('bark', new THREE.ConeGeometry(0.07, 0.24, 5, 1, true).rotateZ(Math.PI - 0.2).translate(-0.215, 0.92, 0.02), FRESH_BARK)
+    for (const y of [1.14, 1.4]) b.add('pitch', new THREE.CylinderGeometry(0.17, 0.17, 0.07, 6, 1, true).scale(1, 1, 0.62).rotateZ(-0.06).translate(-0.035, y, 0.01)) // the lashing
+    const crook = (g: THREE.BufferGeometry) => lean(g.translate(0, -top, 0).rotateX(0.3).translate(0, top, 0))
+    b.add('iron', crook(t.iron)); b.add('pitch', crook(t.rag)); b.add('flame', t.flame.translate(0.04, 0, 0.05))
+  } else { b.add('bark', t.post); b.add('iron', t.iron); b.add('pitch', t.rag); b.add('flame', t.flame) }
 }
 
-/** Brazier: an iron bowl at 1.1 m, 0.8 m wide, on a dry-stone stand, coals and a flame. */
-function brazier(b: Builder, state: FangState) {
-  const stand = new THREE.CylinderGeometry(0.27, 0.36, 0.86, 8, 2).translate(0, 0.43, 0)
-  b.add('stone', stand)
+/** The brazier bowl's half profile (radius, height above its foot): the lathe and its rest on the ground. */
+const BOWL: [number, number][] = [[0.12, 0], [0.2, 0.04], [0.33, 0.14], [0.4, 0.24], [0.42, 0.26], [0.38, 0.24], [0.3, 0.14], [0.16, 0.07]]
+const BOWL_FOOT = 0.86
+/** The iron bowl about its foot; `dent` pushes two stretches of the rim in and down. */
+function bowlGeometry(dent: boolean): THREE.BufferGeometry {
+  const g = new THREE.LatheGeometry(BOWL.map(([r, y]) => new THREE.Vector2(r, y)), dent ? 16 : 12)
+  if (!dent) return g
+  const p = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z)
+    if (r < 0.28) continue
+    const a = Math.atan2(z, x), k = Math.max(Math.max(0, Math.cos(a - 1.2)) ** 4, Math.max(0, Math.cos(a + 2.1)) ** 4) * (r - 0.28) / 0.14
+    p.setXYZ(i, x * (1 - 0.42 * k), y - 0.12 * k, z * (1 - 0.42 * k))
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+/** Brazier: an iron bowl at 1.1 m, 0.8 m wide, on a dry-stone stand, coals and a flame. Battered: the rim dented, the
+ *  bowl tilted 10 degrees; wrecked: tilted 20, two stones out of the stand. `sabotaged` (torn down): the stand still
+ *  up with two stones out, the bowl and its dead coals on the ground (moving parts, sabotagePose), no flame. */
+function brazier(b: Builder, state: FangState, sabotaged = false): Moving[] {
+  const wrecked = state === 'damaged', hurt = wrecked || state === 'battered', open = wrecked || sabotaged
+  const stand = new THREE.CylinderGeometry(0.27, 0.36, 0.86, open || hurt ? 12 : 8, open || hurt ? 4 : 2).translate(0, 0.43, 0)
+  if (open || hurt) { // chipped pale on two opposite sides (one shows whichever way it faces); open: the stones gone there
+    const p = stand.attributes.position as THREE.BufferAttribute, c = new Float32Array(p.count * 3)
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), bare = y > 0.4 && Math.abs(Math.sin(Math.atan2(z, x) - 0.4)) > 0.8
+      c.set(bare ? FRESH_STONE : PLAIN, i * 3)
+      if (bare && open) p.setXYZ(i, x * 0.45, y > 0.8 ? y - 0.12 : y, z * 0.45)
+    }
+    stand.computeVertexNormals()
+    b.add('stone', stand)
+    b.parts.stone[0].setAttribute('color', new THREE.BufferAttribute(c, 3))
+    if (open) for (const [k, a] of [[0, 1.97], [1, 5.1]]) b.add('stone', rockGeometry(120 + k, 1, 0.2).scale(0.17, 0.14, 0.13).rotateY(a).translate(Math.cos(a) * 0.62, 0.1, Math.sin(a) * 0.62), k ? PLAIN : FRESH_STONE)
+  } else b.add('stone', stand)
   for (let k = 0; k < 6; k++) { // a ring of rough stones round the stand's foot (dry stone)
     const a = k / 6 * Math.PI * 2
     b.add('stone', rockGeometry(100 + k, 1, 0.2).scale(0.17, 0.12, 0.14).rotateY(a).translate(Math.cos(a) * 0.36, 0.09, Math.sin(a) * 0.36))
   }
-  const prof = [[0.12, 0.86], [0.2, 0.9], [0.33, 1.0], [0.4, 1.1], [0.42, 1.12], [0.38, 1.1], [0.3, 1.0], [0.16, 0.93]].map(([r, y]) => new THREE.Vector2(r, y))
-  if (state !== 'damaged') b.add('iron', new THREE.LatheGeometry(prof, 12))
-  else b.add('iron', new THREE.LatheGeometry(prof, 12).rotateZ(0.2).translate(0.15, -0.05, 0))
-  for (let k = 0; k < 3; k++) b.add('iron', new THREE.BoxGeometry(0.04, 0.3, 0.04).translate(0.3, 0.95, 0).rotateY(k * 2.09))
-  b.add('pitch', rockGeometry(7, 1, 0.3).scale(0.33, 0.1, 0.33).translate(0, 1.03, 0)) // coals
+  for (let k = 0; k < 3; k++) if (!(sabotaged && k === 0)) b.add('iron', new THREE.BoxGeometry(0.04, 0.3, 0.04).translate(sabotaged ? 0.24 : 0.3, sabotaged ? 0.78 : 0.95, 0).rotateY(k * 2.09))
+  const coals = rockGeometry(7, 1, 0.3).scale(0.33, 0.1, 0.33).translate(0, 0.17, 0)
+  if (sabotaged) {
+    const bowl = new Builder(Infinity), spill = new Builder(Infinity)
+    bowl.add('iron', bowlGeometry(hurt))
+    bowl.add('pitch', coals.scale(0.8, 0.5, 0.8), COAL)
+    const r = rand(77)
+    for (let k = 0; k < 13; k++) { // dead coals in a loose fan, thinner away from the bowl
+      const d = 0.34 * Math.sqrt(r()), a = r() * Math.PI * 2, s = 0.05 + 0.05 * r() * (1 - d)
+      spill.add('pitch', rockGeometry(200 + k, 0, 0.3).scale(s * 1.2, s * 0.8, s).rotateY(a).translate(Math.cos(a) * d * 1.15, s * 0.35, Math.sin(a) * d * 0.8), COAL)
+    }
+    return [{ name: 'bowl', pivot: [0, 0, 0], axis: 'y', parts: bowl.geo() }, { name: 'coals', pivot: [0, 0, 0], axis: 'y', parts: spill.geo() }]
+  }
+  const tilt = wrecked ? 0.35 : hurt ? 0.175 : 0
+  const seat = (g: THREE.BufferGeometry) => (tilt ? g.rotateZ(tilt).rotateY(0.6) : g).translate(0, BOWL_FOOT + tilt * 0.12, 0)
+  if (hurt) b.add('iron', seat(bowlGeometry(true)))
+  else b.add('iron', new THREE.LatheGeometry(BOWL.map(([r, y]) => new THREE.Vector2(r, y + BOWL_FOOT)), 12))
+  b.add('pitch', seat(coals)) // coals
   const quads = [0, Math.PI / 3, -Math.PI / 3].map((a) => new THREE.PlaneGeometry(0.85, 1.15).translate(0, 1.04 + 0.575, 0).rotateY(a + 0.3))
   b.add('flame', mergeGeometries(quads)!); quads.forEach((g) => g.dispose())
+  return []
 }
 
 /** Alarm bell: a 3 m two-post frame with raking struts, a crossbeam under a small gable roof; the dark bronze bell
- *  (~0.6 m) swings on its axle with the clapper inside; the rope hangs from the yoke lever. */
+ *  (~0.6 m) swings on its axle with the clapper inside; the rope hangs from the yoke lever. Hurt: a strut broken off on
+ *  each side of the frame (so both faces show one); wrecked: a post knocked askew and half the little roof gone too. */
 function bellFrame(b: Builder, state: FangState): Moving[] {
-  const damaged = state === 'damaged'
+  const damaged = state === 'damaged', hurt = damaged || state === 'battered'
   for (const s of [-1, 1]) {
     b.box('plank', [s * 0.72, 1.3, 0], [0.2, 2.9, 0.2], { grain: 'y', texM: 1.4, rot: damaged && s === 1 ? [0, 0, 0.04] : undefined })
     for (const dz of [-1, 1]) {
       const len = Math.hypot(0.34, 1.0), ang = Math.atan2(0.34, 1.0)
+      if (hurt && dz === s) { // a pale scar on the post, a splintered stub, the strut on the ground
+        b.box('plank', [s * 0.72, 0.92, dz * 0.1], [0.21, 0.5, 0.03], { grain: 'y', texM: 1.4, tint: FRESH })
+        b.box('plank', [s * 0.72, 0.1, dz * 0.31], [0.1, 0.26, 0.1], { grain: 'y', texM: 1.4, rot: [dz * ang, 0, 0] })
+        b.box('plank', [s * 0.72, 0.27, dz * 0.255], [0.085, 0.16, 0.085], { grain: 'y', texM: 1.4, rot: [dz * ang, 0.3, 0], tint: FRESH })
+        b.box('plank', [s * 0.12, 0.06, dz * 0.5], [0.74, 0.1, 0.1], { texM: 1.4, rot: [0, s * 0.22, 0] })
+        b.box('plank', [-s * 0.33, 0.06, dz * 0.42], [0.24, 0.085, 0.085], { texM: 1.4, rot: [0, s * 0.3, 0], tint: FRESH })
+        continue
+      }
       b.box('plank', [s * 0.72, 0.5, dz * 0.17], [0.1, len, 0.1], { grain: 'y', texM: 1.4, rot: [dz * ang, 0, 0] })
     }
   }
   b.box('plank', [0, 2.62, 0], [1.75, 0.22, 0.24], { texM: 1.4 })
   if (b.site) { sitePile(b, 0, 0.9, 3, 1.6); return [] }
   const pitch = 0.45
-  for (const s of [-1, 1]) b.box('roof', [0, 2.86, s * 0.2], [1.9, 0.05, 0.5], { rot: [s * pitch, 0, 0], texM: 1.2 })
-  b.box('plank', [0, 2.97, 0], [1.9, 0.06, 0.06], {})
+  if (damaged) { // the right half of the roof torn off, bare pale boards left at the break
+    for (const s of [-1, 1]) {
+      b.box('roof', [-0.52, 2.86, s * 0.2], [0.86, 0.05, 0.5], { rot: [s * pitch, 0, 0], texM: 1.2 })
+      b.box('plank', [0.02, 2.85, s * 0.19], [0.26, 0.035, 0.44], { rot: [s * pitch, s * 0.12, 0], texM: 1.2, tint: FRESH })
+    }
+    b.box('plank', [-0.4, 2.97, 0], [1.1, 0.06, 0.06], {})
+  } else {
+    for (const s of [-1, 1]) b.box('roof', [0, 2.86, s * 0.2], [1.9, 0.05, 0.5], { rot: [s * pitch, 0, 0], texM: 1.2 })
+    b.box('plank', [0, 2.97, 0], [1.9, 0.06, 0.06], {})
+  }
   // the bell, its yoke and lever (they swing together), the clapper and the rope
   const bell = new Builder(Infinity)
   const prof = [[0.0, 0.0], [0.07, -0.01], [0.11, -0.05], [0.13, -0.16], [0.15, -0.3], [0.2, -0.44], [0.28, -0.55], [0.3, -0.6], [0.27, -0.6], [0.19, -0.5], [0.13, -0.32], [0.1, -0.14], [0.07, -0.06], [0.0, -0.05]]
@@ -519,8 +729,9 @@ function bellFrame(b: Builder, state: FangState): Moving[] {
   ]
 }
 
-/** One building's geometry for a tier and state (new geometries every call: FangBuildingKit caches them). */
-export function buildingModel(kind: FangBuild, tier: FangTier = 'wood', state: FangState = 'built'): FangModel {
+/** One building's geometry for a tier and state (new geometries every call: FangBuildingKit caches them). `sabotaged`
+ *  (a finished gate or brazier): the broken bar's halves / the bowl and coals as moving parts, placed by sabotagePose. */
+export function buildingModel(kind: FangBuild, tier: FangTier = 'wood', state: FangState = 'built', sabotaged = false): FangModel {
   const stone = tier === 'stone' && STONE_TIER[kind]
   const box = FANG_BOXES[kind], h = box?.h ?? (kind === 'bell' ? 3.0 : kind === 'brazier' ? 1.1 : 2.1)
   const b = new Builder(stageLimit(state, h), FANG_BUILDS.indexOf(kind) + 1)
@@ -530,11 +741,11 @@ export function buildingModel(kind: FangBuild, tier: FangTier = 'wood', state: F
     if (kind === 'torch') { b.snapped(0, 0, 0.075, 0.3, 5, 0.1); b.log(v3(0.1, 0.07, 0.05), v3(1.6, 0.07, 0.4), 0.065, 6, true); b.add('iron', torchParts().iron.translate(0, -TORCH.post + 0.12, 0.6)) }
     else rubble(b, w, d, stone || kind === 'brazier', FANG_BUILDS.indexOf(kind) * 13 + (stone ? 5 : 0))
   } else if (kind === 'wall') (stone ? wallStone : wallWood)(b, state)
-  else if (kind === 'gate') moving = gate(b, stone ? 'stone' : 'wood', state)
+  else if (kind === 'gate') moving = gate(b, stone ? 'stone' : 'wood', state, sabotaged)
   else if (kind === 'watchtower') watchtower(b, stone ? 'stone' : 'wood', state)
   else if (kind === 'storehouse') storehouse(b, state)
-  else if (kind === 'torch') { if (b.site) b.post(0, 0, 0.075, -0.3, TORCH.post - 0.12); else torch(b) }
-  else if (kind === 'brazier') { if (b.site) { b.add('stone', new THREE.CylinderGeometry(0.3, 0.36, 0.45, 8, 1).translate(0, 0.22, 0)); stonePile(b, 0, 0.9) } else brazier(b, state) }
+  else if (kind === 'torch') { if (b.site) b.post(0, 0, 0.075, -0.3, TORCH.post - 0.12); else torch(b, state) }
+  else if (kind === 'brazier') { if (b.site) { b.add('stone', new THREE.CylinderGeometry(0.3, 0.36, 0.45, 8, 1).translate(0, 0.22, 0)); stonePile(b, 0, 0.9) } else moving = brazier(b, state, sabotaged) }
   else if (kind === 'bell') moving = bellFrame(b, state)
   const parts = b.geo()
   const tris = partsTris(parts) + moving.reduce((n, m) => n + partsTris(m.parts), 0)
@@ -548,6 +759,84 @@ const ease = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * 
 export function gatePose(open: number): { leaf: number; bar: number } {
   return { bar: ease(open / 0.3) * Math.PI / 2, leaf: ease((open - 0.22) / 0.78) * Math.PI / 2 }
 }
+/** Sabotage (repairs brief 3): the moment's length per kind (the bar breaks and the leaves fly open; the bowl falls)
+ *  and how fast a torn-down brazier's fire dies. From the moment's end on, the pose is the building's resting look. */
+export const SABOTAGE_SECONDS: Partial<Record<FangBuild, number>> = { gate: 0.7, brazier: 0.8 }
+export const SABOTAGE_DARK_S = 0.3
+/** A broken gate's leaves: the left one short of open, the right one past it, torn off its top hinge (tilted about its
+ *  foot so its free corner stands on the ground) and pulled clear of its post. Degrees, metres. */
+export const BROKEN_GATE = { left: 75, right: 105, over: 8, tilt: 4.2, lift: 0.037, inX: 0.1, inZ: 0.15 }
+/** Where the bar's halves come to rest (wood; the stone gate's are nearer by its leaf width): middle x, z and yaw. In
+ *  the passage between the hanging leaves, where neither leaf sweeps over them; one reaches past the leaves' ends. */
+const HALVES: Record<'barL' | 'barR', { x: number; z: number; yaw: number }> = { barL: { x: -0.27, z: 1.34, yaw: 1.234 }, barR: { x: 0.74, z: 1.755, yaw: 2.498 } }
+const HALF_R = 0.07
+const P3 = new THREE.Vector3(), Q3 = new THREE.Quaternion(), Q4 = new THREE.Quaternion(), S3 = new THREE.Vector3()
+const AX = v3(1, 0, 0), AY = v3(0, 1, 0), AZ = v3(0, 0, 1)
+const D2R = Math.PI / 180
+const mix = (a: number, b: number, k: number) => a + (b - a) * k
+/** One gate leaf's matrix: `yaw` radians open, `torn` 0..1 how far it hangs off its top hinge (the right leaf). */
+function leafMatrix(side: -1 | 1, inner: number, yaw: number, torn: number, out: THREE.Matrix4): THREE.Matrix4 {
+  const g = BROKEN_GATE
+  P3.set(side * (inner - g.inX * torn), g.lift * torn, g.inZ * torn)
+  Q3.setFromAxisAngle(AY, side * yaw).multiply(Q4.setFromAxisAngle(AZ, side * g.tilt * D2R * torn))
+  return out.compose(P3, Q3, S3.set(1, 1, 1))
+}
+/** The leaves' swing in the moment: held for 0.05 s, slow to start, past the end by `over` at 0.55 s, settled at 0.7. */
+function flungOpen(t: number, end: number): number {
+  const peak = end + BROKEN_GATE.over, k = Math.max(0, Math.min(1, (t - 0.05) / 0.5))
+  if (k < 1) return peak * (0.35 * k * k + 0.65 * ease(k)) * D2R
+  return mix(peak, end, ease((t - 0.55) / 0.15)) * D2R
+}
+/** The height of the bowl's lowest point over its foot when its mouth leans `a` radians from straight up. */
+function bowlDrop(a: number): number {
+  let lo = Infinity
+  for (const [r, y] of BOWL) lo = Math.min(lo, y * Math.cos(a) - r * Math.sin(Math.abs(a)))
+  return lo
+}
+/** The scene direction the torn-down bowl lies in: toward the game camera (south, +z), to one side by the building's
+ *  facing, so the stand never hides it. Radians from +z toward +x, in the model's own frame. */
+export const bowlSide = (facing: number) => (facing % 2 ? -1 : 1) * 40 * D2R - facing * Math.PI / 2
+const COALS_FAR = 0.77, BOWL_FAR = 0.6, BOWL_LEAN = 74 * D2R, BOWL_ROLL = 50 * D2R
+/** A sabotaged building's moving part `t` seconds after it happened (Infinity: the resting look) as a matrix in the
+ *  building's frame, written into `out` (no allocation while something falls). `facing`: the row's f 0..3. */
+export function sabotagePose(name: MovingName, tier: FangTier, facing: number, t: number, out: THREE.Matrix4): THREE.Matrix4 {
+  const { inner, barLen } = GATE_DIMS[tier], k = inner / GATE_DIMS.wood.inner
+  if (name === 'leafL') return leafMatrix(-1, inner, flungOpen(t, BROKEN_GATE.left), 0, out)
+  if (name === 'leafR') return leafMatrix(1, inner, flungOpen(t, BROKEN_GATE.right), ease((t - 0.05) / 0.35), out)
+  if (name === 'barL' || name === 'barR') {
+    // each half's own frame: its middle at the origin, the splintered end toward +x (barR is turned round)
+    const h = HALVES[name], s = name === 'barL' ? -1 : 1, x0 = BAR_AT.x + s * barLen / 4, y0 = s > 0 ? Math.PI : 0
+    const u = Math.max(0, Math.min(1, t / 0.3)), go = 1 - (1 - u) ** 2, fall = u * u // knocked inward at once, then it drops
+    const hop = t > 0.3 && t < 0.48 ? 0.05 * Math.sin(Math.PI * (t - 0.3) / 0.18) : 0, slide = ease((t - 0.3) / 0.3)
+    const far = go * 0.9 + slide * 0.1
+    const y1 = HALF_R + 0.002
+    P3.set(mix(x0, h.x * k, far), mix(BAR_AT.y, y1, fall) + hop, mix(BAR_AT.z, h.z * k + (tier === 'stone' ? 0.14 : 0), far))
+    // the break dips first: the halves fold at the crack, then land flat
+    const dip = Math.sin(Math.PI * Math.min(1, u)) * 0.45 + (hop ? hop * 1.2 : 0)
+    Q3.setFromAxisAngle(AY, mix(y0, h.yaw, far)).multiply(Q4.setFromAxisAngle(AZ, -dip))
+    return out.compose(P3, Q3, S3.set(1, 1, 1))
+  }
+  // the bowl: tips over the stand's edge (0-0.3 s), drops to the ground (0.45), rolls a quarter turn round the stand on
+  // its rim and settles leaning on a loose stone (0.8); its coals slide out as it lands
+  const end = bowlSide(facing), dir = facing % 2 ? 1 : -1
+  const u = Math.max(0, Math.min(1, t / 0.45)), roll = ease((t - 0.42) / 0.38), a0 = end + dir * BOWL_ROLL
+  const lean = t < 0.45 ? 1.75 * u * u * (1.4 - 0.4 * u) : mix(1.75, BOWL_LEAN, ease((t - 0.45) / 0.3)), ang = mix(a0, end, roll)
+  const far = BOWL_FAR * Math.min(1, 0.25 * u + 0.75 * u * u), ground = -bowlDrop(lean)
+  const hop = t > 0.45 && t < 0.6 ? 0.035 * Math.sin(Math.PI * (t - 0.45) / 0.15) : 0
+  const y = Math.max(ground, mix(BOWL_FOOT + 0.1 * Math.sin(Math.PI * Math.min(1, u * 1.6)), ground, Math.max(0, (u - 0.45) / 0.55) ** 2)) + hop
+  if (name === 'bowl') {
+    P3.set(Math.sin(ang) * far, y, Math.cos(ang) * far)
+    Q3.setFromAxisAngle(AY, ang).multiply(Q4.setFromAxisAngle(AX, lean)).multiply(Q4.setFromAxisAngle(AY, dir * mix(Math.PI / 2, 0, roll)))
+    return out.compose(P3, Q3, S3.set(1, 1, 1))
+  }
+  // coals: in the bowl until it lands, then out of its mouth into a fan on the ground
+  const o = ease((t - 0.4) / 0.32), at = end + dir * 0.12, mouth = 0.2 * Math.sin(lean)
+  P3.set(mix(Math.sin(ang) * (far + mouth), Math.sin(at) * COALS_FAR, o), mix(y + 0.2 * Math.cos(lean), 0, o), mix(Math.cos(ang) * (far + mouth), Math.cos(at) * COALS_FAR, o))
+  Q3.setFromAxisAngle(AY, end)
+  const sc = mix(0.55, 1, o)
+  return out.compose(P3, Q3, S3.set(sc, sc, sc))
+}
+
 /** Bell swing `t` seconds after it was rung (brief 5.3: ±25 deg, 2-3 decaying swings, the clapper lagging): radians
  *  of the bell about its axle and of the clapper relative to the bell. Rest (0, 0) after BELL.seconds. */
 export function bellPose(t: number): { bell: number; clapper: number } {
@@ -618,7 +907,10 @@ export class FangBuildingObject {
   private axes = new Map<MovingName, 'x' | 'y' | 'z'>()
   /** Whether it burns (a built torch or brazier): the game gives it a pooled light. */
   readonly lit: boolean
-  constructor(readonly kind: FangBuild, model: FangModel, mats: BuildingMaterials, casts: boolean) {
+  /** Its flame's mesh, when it burns. */
+  readonly flame: THREE.Mesh | null
+  private m4 = new THREE.Matrix4()
+  constructor(readonly kind: FangBuild, model: FangModel, mats: BuildingMaterials, casts: boolean, readonly tier: FangTier = 'wood', readonly sabotaged = false) {
     this.lit = !!model.parts.flame
     const meshes = (parts: Parts, into: THREE.Object3D) => {
       for (const [k, g] of Object.entries(parts)) {
@@ -628,6 +920,7 @@ export class FangBuildingObject {
       }
     }
     meshes(model.parts, this.group)
+    this.flame = (this.group.children.find((o) => (o as THREE.Mesh).material === mats.flame) as THREE.Mesh | undefined) ?? null
     for (const mv of model.moving) { // moving parts are built in their pivot's frame (hinge / axle at the origin)
       const parent = mv.parent ? this.pivots.get(mv.parent)! : this.group
       const pv = new THREE.Group()
@@ -644,11 +937,31 @@ export class FangBuildingObject {
     p.rotation.set(0, 0, 0)
     p.rotation[this.axes.get(name)!] = a
   }
-  /** Gate opening fraction 0..1 (leaves swing inward, +z). */
+  /** A broken gate or torn-down brazier `t` seconds after it happened (from SABOTAGE_SECONDS on: its resting look). */
+  setSabotage(t = Infinity, facing = 0) {
+    if (!this.sabotaged) return
+    for (const [name, p] of this.pivots) {
+      sabotagePose(name, this.tier, facing, t, this.m4)
+      this.m4.decompose(p.position, p.quaternion, p.scale)
+    }
+  }
+  /** Gate opening fraction 0..1 (leaves swing inward, +z); a broken gate never swings. */
   setGate(open: number) {
+    if (this.sabotaged) return
     const g = gatePose(open)
     this.turn('leafL', -g.leaf)
     this.turn('leafR', g.leaf)
+    this.turn('bar', g.bar)
+  }
+  /** A mended gate shutting (`open` 1 to 0 over GATE_SECONDS, eased as setGate): it starts from the broken gate's
+   *  uneven leaves, which come level as they swing, and ends shut with the bar down. */
+  setMending(open: number) {
+    if (this.sabotaged) return
+    const g = gatePose(open), w = ease((open - 0.4) / 0.6), n = GATE_DIMS[this.tier].inner
+    for (const [name, side, end] of [['leafL', -1, BROKEN_GATE.left], ['leafR', 1, BROKEN_GATE.right]] as const) {
+      const p = this.pivots.get(name)
+      if (p) leafMatrix(side, n, g.leaf * mix(1, end / 90, w), side > 0 ? w : 0, this.m4).decompose(p.position, p.quaternion, p.scale)
+    }
     this.turn('bar', g.bar)
   }
   /** Bell `t` seconds after it was rung. */
@@ -664,17 +977,19 @@ export class FangBuildingKit {
   readonly mats: BuildingMaterials
   private cache = new Map<string, FangModel>()
   constructor(readonly tex: TexCache) { this.mats = buildingMaterials(tex) }
-  model(kind: FangBuild, tier: FangTier = 'wood', state: FangState = 'built'): FangModel {
-    const key = `${kind}:${tier === 'stone' && STONE_TIER[kind] ? 'stone' : 'wood'}:${state}`
+  model(kind: FangBuild, tier: FangTier = 'wood', state: FangState = 'built', sabotaged = false): FangModel {
+    const key = `${kind}:${tier === 'stone' && STONE_TIER[kind] ? 'stone' : 'wood'}:${state}${sabotaged ? ':sab' : ''}`
     let m = this.cache.get(key)
-    if (!m) { m = buildingModel(kind, tier, state); this.cache.set(key, m) }
+    if (!m) { m = buildingModel(kind, tier, state, sabotaged); this.cache.set(key, m) }
     return m
   }
   /** A scene object for one building; `casts` = the model casts its own shadow (SHADOW_MODE 'model'/'cosmetic',
    *  or any rubble); a 'proxy' building casts through a hidden box instead (proxyBox). */
-  make(kind: FangBuild, tier: FangTier = 'wood', state: FangState = 'built'): FangBuildingObject {
-    const casts = SHADOW_MODE[kind] !== 'proxy' || state === 'rubble'
-    return new FangBuildingObject(kind, this.model(kind, tier, state), this.mats, casts)
+  make(kind: FangBuild, tier: FangTier = 'wood', state: FangState = 'built', sabotaged = false, facing = 0): FangBuildingObject {
+    const casts = SHADOW_MODE[kind] !== 'proxy' || state === 'rubble', sab = sabotaged && SABOTAGE_KINDS.includes(kind) && (state === 'built' || state === 'battered' || state === 'damaged')
+    const o = new FangBuildingObject(kind, this.model(kind, tier, state, sab), this.mats, casts, tier === 'stone' && STONE_TIER[kind] ? 'stone' : 'wood', sab)
+    o.setSabotage(Infinity, facing)
+    return o
   }
   dispose() {
     for (const m of this.cache.values()) {
@@ -764,7 +1079,7 @@ export function berryMaterials(tex: TexCache, instanced = false): { leaves: THRE
 }
 
 /** The model's bounds with every moving part in its rest pose (gate shut, bell still): the box-fit check. */
-export function modelBounds(m: FangModel): THREE.Box3 {
+export function modelBounds(m: FangModel, sab?: { tier: FangTier; facing: number }): THREE.Box3 {
   const box = new THREE.Box3(), tmp = new THREE.Box3()
   const grow = (parts: Parts, off: THREE.Vector3) => {
     for (const g of Object.values(parts)) { g.computeBoundingBox(); tmp.copy(g.boundingBox!).translate(off); box.union(tmp) }
@@ -772,6 +1087,11 @@ export function modelBounds(m: FangModel): THREE.Box3 {
   grow(m.parts, v3(0, 0, 0))
   const at = new Map<MovingName, THREE.Vector3>()
   for (const mv of m.moving) {
+    if (sab) { // a sabotaged building at rest
+      const M = sabotagePose(mv.name, sab.tier, sab.facing, Infinity, new THREE.Matrix4())
+      for (const g of Object.values(mv.parts)) { const c = g.clone().applyMatrix4(M); c.computeBoundingBox(); box.union(c.boundingBox!); c.dispose() }
+      continue
+    }
     const o = v3(...mv.pivot).add(mv.parent ? at.get(mv.parent)! : v3(0, 0, 0))
     at.set(mv.name, o)
     grow(mv.parts, o)
