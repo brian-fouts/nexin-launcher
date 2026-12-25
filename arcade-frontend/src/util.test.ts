@@ -29,7 +29,7 @@ describe("launch + urls", () => {
     expect(launcherUrl("localhost:5300")).toBe("https://matchmaker.loki-console.com/");
   });
   it("every game has fun text", () => {
-    expect(GAMES).toHaveLength(11); // + Een (2026-12-19)
+    expect(GAMES).toHaveLength(12); // + Nexin Nebula (2026-12-25)
     for (const g of GAMES) expect(g.fun.length).toBeGreaterThan(40);
   });
 });
