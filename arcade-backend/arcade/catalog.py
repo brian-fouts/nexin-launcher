@@ -19,6 +19,9 @@ class GameSpec:
     lobby: dict | None = None
     layout_by_setting: dict | None = None
     roster_locked: bool = True
+    # "unlocked" (Nexin Nebula only): a leaver's seat frees up, for the whole match (SDK, matchmaker registry.py and
+    # room.py `order`). "locked": whoever joined keeps their seat until the end, as every other game does.
+    roster: str = "locked"
 
     def game_class(self):
         return importlib.import_module(f"arcade.games.{self.module}").Game
@@ -155,6 +158,18 @@ GAMES = {g.slug: g for g in [
     # 2026-12-19 (docs/een-design.md, Plan v1 step 4): a colour-and-number shedding card game for 2-4 seats; bots take
     # the empty seats (the lobby's bots count, default 3); roster locked, late arrivals watch
     GameSpec("een", "Een", "een", (1, 4), [_bots(3, 3)], lobby=_list(4)),
+    # 2026-12-25 (docs/arcade/nexin-nebula.md): 2-4 teams, always 12 ships over one station on a wrapping map. The lobby is
+    # one list of people: the game itself puts each on the team with the fewest people and bots fly the other ships.
+    # People come and go all match, so its roster is unlocked. Bad values fall back to these defaults (nebula.py, S8)
+    GameSpec("nexin-nebula", "Nexin Nebula", "nebula", (1, 12), [
+        {"key": "teams", "type": "choice", "label": "Teams (always 12 ships: 2 x 6, 3 x 4 or 4 x 3)",
+         "choices": ["2", "3", "4"], "default": "2"},
+        {"key": "kill_limit", "type": "number", "label": "Team kills to win", "min": 20, "max": 300, "default": 100},
+        {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then most kills wins)", "min": 5,
+         "max": 60, "default": 30},
+        {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
+         "default": "normal"},
+    ], lobby={"teams": ["Players"], "seats": 12, "bots": "none"}, roster_locked=False, roster="unlocked"),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),
