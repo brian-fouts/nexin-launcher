@@ -1032,6 +1032,9 @@ class VampireCore:
             if self._rect_dist(b, u.x, u.y) > MELEE_R:
                 return
             if self.t >= u.next_strike:
+                if self.aim_stops_blow(u, None):  # VB1 item 1b
+                    u.target = None
+                    return
                 u.next_strike = self.t + self.strike_every(u) * f
                 u.strike_end = self.t + 0.6 * f
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
@@ -1090,6 +1093,12 @@ class VampireCore:
                     u.mx = u.my = 0.0
                     if u.state == ATTACKING:
                         u.state = 0
+                return
+            if self.aim_stops_blow(u, t):  # VB1 item 1b: the coven's bots have enough for tonight
+                u.target = u.prey = None
+                u.mx = u.my = 0.0
+                if u.state == ATTACKING:
+                    u.state = 0
                 return
             if getattr(u, "detour", None) is not None:
                 u.detour, u.path, u.dest = None, [], None
@@ -1420,6 +1429,7 @@ class VampireCore:
         blood = u.hp / u.max if u.max else 0.0
         if self.visit_think(u, humans, blood):
             return  # VB (fang_visit): on its nightly visit, by the visit's own rules
+        self.aim_let_go(u)
         # break off: 2 strikes from soldiers / heroes (fresh ones), or blood under 50% in a fight with a human
         tg = self.units.get(u.target) if isinstance(u.target, int) else None
         hunting = u.prey is not None or u.target is not None or (u.act is not None and u.act[0] == "feed")
@@ -1713,9 +1723,10 @@ class VampireCore:
         Returns ((tier, crowded, distance), unit, sighting) or None."""
         live = self.bot_live(u)  # step 9 (K1)
         best = None
+        people = self.pick_ok(u)  # VB1 item 1b
         for key, e in mem.fresh(self.t):
             x = self.units.get(key)
-            if x is None or not x.alive or e.get("lit"):
+            if x is None or not x.alive or e.get("lit") or not people and x.side == self.HUMANS_SIDE:
                 continue
             px, py = (x.x, x.y) if x.uid in live else (e["x"], e["y"])
             if u.calm is not None and math.hypot(px - u.calm[0], py - u.calm[1]) <= CALM_R:

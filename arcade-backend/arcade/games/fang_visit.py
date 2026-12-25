@@ -9,7 +9,8 @@ One state per bot and night, `bn(u)["visit"]`:
 - `wait`: the first 40 s of the night it prowls as built (and may pick off somebody alone in the dark).
 - `approach`: looks once a second for prey (or, with none, a target for the edge lunge); until it has one it goes on
   prowling, feeding on animals, sieging. With one, it walks in the dark to its entry, the dark point nearest it.
-- `contact`: straight in and strike. A take strikes until the prey dies; a lunge strikes once.
+- `contact`: straight in and strike. A take strikes until the prey dies; a lunge strikes once; a deep kill (nobody a
+  take can reach) strikes until the prey dies and leaves the body.
 - `drag`, `feed`: the body to a dark spot it knows (picked before it enters), and only there it feeds.
 - `out`: straight back to the dark, then on to a dark point away from everybody it sees.
 
@@ -19,6 +20,7 @@ it may stand in on one entry (`VISIT`), its blood (`visit_line`) and the threat 
 Fair perception (VB-R1): prey, bows and threats come from its own K1 store, lights and buildings from what its side
 remembers. Its own light (`u.lit`), its own body in its hands and its own way being blocked are its own truth.
 Vampire bots only (a bot standing in for a player too): a player's vampire has none of this."""
+import functools
 import math
 
 from . import fang_maps, fang_village
@@ -50,6 +52,9 @@ WOUND_STAY_S = 1.0  # the last-resort lunge (one blow and out): it is beside the
 VISIT_SHARE = {"easy": 0.5, "normal": 0.6, "hard": 0.7}
 ENTER_BLOOD, ENTER_MARGIN = 0.6, 0.15
 WEAK_BLOOD = 0.67  # item 6: at this blood no bot skips for blood
+DEEP_RESERVE = 0.35  # item 5, the deep kill: with this left after it. More bot deaths than 1/6 a night: raise this
+DEEP_STAY_S = 2.0  # x f: its two blows, beside everybody it sees within WOUND_R
+PICK_FROM_S = 120.0  # x f, item 1b: on Easy night 1 nobody is picked off in the dark before this night second
 LINE_MIN = 0.5  # item 4: retreats at about half (owner)
 LINE_RESERVE = 0.1  # ... with this left after the way out. More bot deaths than 1/6 a night: raise this, never the aims
 ARROW_COST, BLOW_COST = 6.4, 8.0  # one arrow x 0.8 hit; one hero blow
@@ -123,6 +128,21 @@ def lunge_line(bows, depth, max_blood):
     return lunge_blood(bows, max_blood, depth) - (ARROW_COST * bows + BLOW_COST) / max_blood
 
 
+def deep_volleys(seconds):
+    """Volleys a deep kill takes in `seconds` of light: the first at 0.6 s, then one every 2 s."""
+    return max(0, 1 + math.floor((seconds - 0.6) / 2.0))
+
+
+def deep_kill_m(skill, night):
+    """Item 5: how deep a deep kill goes, in, two blows (2 s) and out again within the night's light."""
+    return (visit_row(skill, night)["light"] - DEEP_STAY_S) * VISIT_SPEED / 2.0
+
+
+@functools.lru_cache(maxsize=4)
+def _bearings(n):
+    return [(math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+
 def take_s(depth):
     """Seconds of light a full take needs from `depth` m deep: in, two blows, the drag out at 1 m/s."""
     return depth / VISIT_SPEED + CONTACT_S + depth
@@ -150,7 +170,7 @@ class BotVisit:
                 "engaged": None, "spot": None, "exit": None, "clean": False, "hide": False, "point_t": -math.inf,
                 # the whole night
                 "contact": False, "shown": False, "tries": 0, "entries": 0, "off": 0, "last": False, "weak": False,
-                "hungry": False, "dropped": set()}
+                "deep": False, "low": False, "gave": [], "hungry": False, "dropped": set()}
         return v
 
     def _visit_now(self, u):
@@ -184,10 +204,69 @@ class BotVisit:
                 if v is not None:
                     yield o, v
 
+    def aim_binds(self):
+        """Item 1b: on Easy the aim also stops the pick-offs in the dark and the bots' creatures."""
+        return self.bot_skill == "easy"
+
+    def easy_first_night(self):
+        """Item 1b's Easy night 1 column (nightfall to dawn)."""
+        return self.aim_binds() and self.day == 1 and self.night()
+
+    def _hunting(self, u):
+        """The person u is picking off in the dark (outside a visit), or None."""
+        for uid in (u.target, u.prey):
+            x = self.units.get(uid) if isinstance(uid, int) else None
+            if x is not None and x.alive and x.side == self.HUMANS_SIDE:
+                return x
+        return None
+
+    def _claims(self, but=None):
+        """Open claims of the coven's bots (without `but`'s): their visits', and on Easy their pick-offs'."""
+        return sum(1 for o, v in self._visits() if o is not but and (
+            v["claim"] or self.aim_binds() and not self.on_visit(o) and self._hunting(o) is not None))
+
     def aim_room(self, u):
         """Kills tonight + the other bots' open claims leave room for one of u's (the coven's plan, no perception)."""
-        claims = sum(1 for o, v in self._visits() if o is not u and v["claim"])
-        return self.night_kills.get(self.day, 0) + claims < self.aim_tonight()
+        return self.night_kills.get(self.day, 0) + self._claims(u) < self.aim_tonight()
+
+    def pick_ok(self, u):
+        """Item 1b: may bot u pick somebody off in the dark now? Normal and Hard: always."""
+        if not self.night() or not self.aim_binds():
+            return True
+        return not (self.day == 1 and self.night_t() < PICK_FROM_S * self._f()) and self.aim_room(u)
+
+    def aim_let_go(self, u):
+        """A bot that may not pick anybody off (any more) lets go of the person it hunts."""
+        if self._hunting(u) is None or self.pick_ok(u):
+            return
+        u.target = u.prey = None
+        self._halt(u)
+
+    def aim_stops_blow(self, by, t):
+        """Item 1b at the blow itself: True when `by` (a coven's bot or its creature) must not land it on t (a person;
+        None: a building). So no order of thinks, nightfall or blows in one tick ever takes the coven past its aim."""
+        if not self.night() or by.side != self.VAMPIRES_SIDE or by.pid not in self.bots:
+            return False
+        beast = by.kind == self.CREATURE
+        if beast and self.easy_first_night() and (t is None or t.side == self.HUMANS_SIDE):
+            return True
+        if t is None or t.side != self.HUMANS_SIDE:
+            return False
+        kills, aim = self.night_kills.get(self.day, 0), self.aim_tonight()
+        owner = self.creature_owner(by) if beast else by
+        v = self._visit_now(owner) if owner is not None else None
+        visit = not beast and v is not None and self.on_visit(by)
+        if not visit:
+            if not self.aim_binds():
+                return False  # Normal, Hard: pick-offs and creatures go on
+            if kills >= aim or not beast and not self.pick_ok(by):
+                return True
+        if t.hp > self.blow_dmg(by, t) + 0.5:
+            return False  # it only wounds
+        if v is not None and v["claim"] and v["prey"] == t.uid:
+            return kills >= aim
+        mine = owner if not beast or self._hunting(owner) is t else None  # its own pick-off is the kill it claims
+        return kills + self._claims(mine) >= aim
 
     def visit_death(self, dead, killer):
         """A death at night: one of the people killed by a bot of the coven (or its creature) counts toward the aim."""
@@ -237,21 +316,24 @@ class BotVisit:
         reach = ENTRY_MAX_M if reach is None else reach
         pools = [(lx - x, ly - y, r) for lx, ly, r in self.known_pools()
                  if math.hypot(lx - x, ly - y) <= r + reach + STAND_M] if self.lights_on() else []
+        pools = [(px, py, r * r - (px * px + py * py)) for px, py, r in pools]
         out = []
-        for i in range(n):
-            a = 2 * math.pi * i / n
-            c, s = math.cos(a), math.sin(a)
-            d, moved = 0.0, True
-            while moved and d <= reach:
-                moved = False
-                for px, py, r in pools:
-                    along = px * c + py * s
-                    h2 = r * r - (px * px + py * py - along * along)
-                    if h2 <= 0:
-                        continue
+        for c, s in _bearings(n):
+            lit = []  # the stretches of this bearing that lie in a pool, from the nearest on
+            for px, py, k in pools:
+                along = px * c + py * s
+                h2 = k + along * along
+                if h2 > 0:
                     h = math.sqrt(h2)
-                    if along - h <= d + STAND_M and d < along + h:  # d, or the stand past it, lies in this pool
-                        d, moved = along + h + 1e-6, True
+                    if along + h > 0:
+                        lit.append((along - h, along + h))
+            lit.sort()
+            d = 0.0
+            for a, b in lit:
+                if a > d + STAND_M:
+                    break  # dark from d, the stand past it as well
+                if b > d:
+                    d = b + 1e-6
             if d <= reach:
                 out.append((d, c, s))
         out.sort(key=lambda e: e[0])
@@ -303,18 +385,73 @@ class BotVisit:
         """How deep the last-resort lunge goes: in, its one blow and out again within the light of the night's row."""
         return (visit_row(self.bot_skill, self.day)["light"] - 1.0) * VISIT_SPEED / 2.0
 
-    def wound_affords(self, u, x, px, py, humans, depth):
-        """The last-resort lunge at x (seen at px, py): one second beside everybody it sees close enough to reach it
-        there, the volleys of the way in and out, and a hero's blow still leave it the reserve. That is the owner's only
-        bar, the risk of death."""
+    def _melee_at(self, u, x, px, py, humans):
+        """dps of everybody it sees within WOUND_R of px, py, x left out; the bows are the volleys."""
         close = [h for h in humans if math.hypot(h.x - px, h.y - py) <= WOUND_R and not (
-            h.kind == self.SOLDIER and (h.w or "bow") == "bow")]  # the bows are the volleys
-        lost = self.bot_threat(x, px, py, close, bot=u) * WOUND_STAY_S + BLOW_COST + \
+            h.kind == self.SOLDIER and (h.w or "bow") == "bow")]
+        return self.bot_threat(x, px, py, close, bot=u)
+
+    def deep_affords(self, u, x, px, py, humans, seconds):
+        """Item 5: a deep kill of x (two blows) with `seconds` of light walk still ahead leaves DEEP_RESERVE of its
+        blood: two seconds beside everybody it sees within 5 m, the volleys and a hero's blow."""
+        if x.hp > DEEP_STAY_S * self.blow_dmg(u, x):
+            return False
+        lost = self._melee_at(u, x, px, py, humans) * DEEP_STAY_S + BLOW_COST + \
+            ARROW_COST * self.bows_near(u, px, py) * deep_volleys(seconds)
+        return lost <= u.hp - DEEP_RESERVE * u.max
+
+    def wound_affords(self, u, x, px, py, humans, depth):
+        """The last-resort lunge at x (seen at px, py; None: a building struck from there): one second beside
+        everybody it sees close enough to reach it there, the volleys of the way in and out, and a hero's blow still
+        leave it the reserve. That is the owner's only bar, the risk of death."""
+        lost = self._melee_at(u, x, px, py, humans) * WOUND_STAY_S + BLOW_COST + \
             ARROW_COST * self.bows_near(u, px, py) * lunge_volleys(depth)
         return lost <= u.hp - LINE_RESERVE * u.max
 
     def _in_lit_village(self, x, y):
         return math.hypot(x - self.m["village"]["x"], y - self.m["village"]["y"]) <= self.known_lit_r()
+
+    def _reach(self, kind, wound):
+        """How far from the dark the prey of such an entry may stand."""
+        from .fang_vampire import BOT_DRAG_MAX
+        if kind == "deep":
+            return deep_kill_m(self.bot_skill, self.day)
+        if kind == "lunge":
+            return self.deep_reach() if wound else LUNGE_MAX_M
+        return min(ENTRY_MAX_M, BOT_DRAG_MAX - STAND_M)
+
+    def _visit_deep(self, u, humans):
+        """Item 5's deep kill: a worker it sees in the lit village, too deep for a take, that `deep_affords` allows; the
+        lowest threat first, then the nearest. As `_visit_prey`, or None."""
+        reach = self._reach("deep", False)
+        v, cands = self.visit_of(u), []
+        if u.hp < LINE_MIN * u.max:
+            return None
+        vx, vy, lit_r = self.m["village"]["x"], self.m["village"]["y"], self.known_lit_r()
+        known = self._mem(u).seen
+        dps = [(h, h.x, h.y, self._dps_of(h, known)) for h in humans if not (
+            h.kind == self.SOLDIER and (h.w or "bow") == "bow")]  # `_melee_at`, reckoned once a look
+        most = (u.hp - DEEP_RESERVE * u.max - BLOW_COST) / DEEP_STAY_S  # the threat it can pay with no bow in reach
+        for uid in self.bot_live(u):
+            x = self.units.get(uid)
+            if x is None or not x.alive or x.kind != self.VILLAGER or math.hypot(x.x - vx, x.y - vy) > lit_r:
+                continue
+            threat = sum(p for h, hx, hy, p in dps if h is not x and math.hypot(hx - x.x, hy - x.y) <= WOUND_R)
+            if threat <= most and not self._claimed(u, uid, x.x, x.y):
+                cands.append((threat, math.hypot(x.x - u.x, x.y - u.y), uid, x))
+        cands.sort(key=lambda e: e[:3])
+        far = None
+        for _t, _d, uid, x in cands[:DEEP_TRIES]:
+            ent = self._visit_entry(u, x.x, x.y, reach)
+            if ent is None or not self.deep_affords(u, x, x.x, x.y, humans, 2.0 * ent[0] / VISIT_SPEED):
+                continue
+            out = {"uid": uid, "at": (x.x, x.y), "depth": ent[0], "stand": ent[1]}
+            walk, soon = self._in_time(u, v, *ent[1])
+            if soon:
+                return out
+            if walk * WALK_SLACK < APPROACH_S:
+                far = min(far, (walk, uid, out)) if far else (walk, uid, out)
+        return far and far[2]
 
     def _visit_prey(self, u, humans, lunge=False, wound=False):
         """Item 2's prey, or None: {"uid", "at", "depth", "stand"}. Workers it sees or saw <= 10 s ago inside the lit
@@ -322,31 +459,36 @@ class BotVisit:
         a soldier or hero only by today's rule (alone, blood >= 0.75). A full take that fits tonight's light first, then
         the lowest threat, then the nearest. `wound`: the last-resort lunge's
         (`wound_affords`, `_may_strike`; the HP it reads is what a player sees too)."""
-        from .fang_vampire import BIG_PREY_BLOOD, BOT_DRAG_MAX, THREAT_R
+        from .fang_vampire import BIG_PREY_BLOOD, THREAT_R
         since = self.t - PREY_SEEN_S * self._f()
         live = self.bot_live(u)
         blood = u.hp / u.max if u.max else 0.0
         light = visit_row(self.bot_skill, self.day)["light"]
         cands = []
+        vx, vy, lit_r = self.m["village"]["x"], self.m["village"]["y"], self.known_lit_r()
+        known = self._mem(u).seen
+        dps = [(h, h.x, h.y, self._dps_of(h, known)) for h in humans]  # `bot_threat`, summed once a look
+        hunted = {o.prey for o, _ in self._visits() if o is not u} if wound else ()  # never two lunges at one person
         for uid, e in self.knowledge(u.pid).seen.items():
             kind = e.get("kind")
             if e["t"] < since or kind not in (self.VILLAGER, self.SOLDIER, self.HERO):
                 continue
             x = self.units.get(uid)
             if uid in live:
-                if x is None or not x.alive or x.post is not None or wound and not self._may_strike(u, x):
+                if x is None or not x.alive or x.post is not None or \
+                        wound and (uid in hunted or not self._may_strike(u, x)):
                     continue
                 px, py = x.x, x.y
             elif wound:
                 continue
             else:
                 px, py = e["x"], e["y"]
-            if not self._in_lit_village(px, py):
+            if math.hypot(px - vx, py - vy) > lit_r:
                 continue  # out in the dark today's rule holds (`_bot_prey`)
             if kind != self.VILLAGER and (blood < BIG_PREY_BLOOD or any(
                     h is not x and math.hypot(h.x - px, h.y - py) <= THREAT_R for h in humans)):
                 continue
-            threat = self.bot_threat(x, px, py, humans, bot=u)
+            threat = sum(p for h, hx, hy, p in dps if h is not x and math.hypot(hx - px, hy - py) <= THREAT_R)
             if not wound and (not self.visit_affords(u, threat) or self._claimed(u, uid, px, py)):
                 continue
             cands.append((threat, math.hypot(px - u.x, py - u.y), uid, px, py))
@@ -356,7 +498,7 @@ class BotVisit:
             cands.sort(key=lambda e: (abs(math.remainder(math.atan2(e[4] - vy, e[3] - vx) - a0, 2 * math.pi)), e[2]))
         else:
             cands.sort()
-        reach = self.deep_reach() if wound else LUNGE_MAX_M if lunge else min(ENTRY_MAX_M, BOT_DRAG_MAX - STAND_M)
+        reach = self._reach("lunge" if lunge else "take", wound)
         deep, far, routes = None, None, 0
         v = self.visit_of(u)
         for _t, _d, uid, px, py in cands[:DEEP_TRIES if wound else PREY_TRIES]:
@@ -417,6 +559,7 @@ class BotVisit:
         dim = far = beside = None
         others = [o["stand"] for x, o in self._visits() if x is not u and o["stand"] is not None]
         gap = ENTRY_GAP_M if v["contact"] else ENTRY_SHARE_M
+        wound = reach > LUNGE_MAX_M  # the last resort's: its sum counts who stands there, as for a person
         for _t, _d, bid, row in rows[off:off + BUILDING_TRIES]:
             x0, y0, x1, y1 = row[2:6]
             cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -425,8 +568,10 @@ class BotVisit:
                 if not self._known_free(px, py):
                     continue
                 ent = self._visit_entry(u, px, py, reach, n=12, start=0.0, gap=gap,
-                                        cost=self._deep_cost(u) if reach > LUNGE_MAX_M else None)
+                                        cost=self._deep_cost(u) if wound else None)
                 if ent is None or blood < lunge_blood(self.bows_near(u, px, py), u.max, ent[0]):
+                    continue
+                if wound and not self.wound_affords(u, None, px, py, humans, ent[0]):
                     continue
                 if best is None or ent[0] < best["depth"]:
                     best = {"bid": bid, "at": (px, py), "depth": ent[0], "stand": ent[1]}
@@ -543,9 +688,9 @@ class BotVisit:
     def _contact_tick(self, u, v):
         f = self._f()
         back = v["depth"] / VISIT_SPEED * f
-        lunge = v["kind"] == "lunge"
+        lunge, deep = v["kind"] == "lunge", v["kind"] == "deep"
         # a lunge must be out again within its 5 s of light, so it leaves with the way back still in hand
-        if self._light_left(v) <= (back if lunge else 0.0):
+        if self._light_left(v) <= (back if lunge else back - 0.5 * f if deep else 0.0):
             return self._visit_out(u, v, "light", clean=lunge and v["blows"] > 0)
         start = v["lit_t"] if v["lit_t"] is not None else v["t"] + STAND_M / VISIT_SPEED * f
         if not v["blows"] and self.t - start > back + CONTACT_S * f:
@@ -558,6 +703,8 @@ class BotVisit:
         if x is None or not x.alive:
             if lunge or x is None or v["blows"] == 0 or math.hypot(x.x - u.x, x.y - u.y) > 2.5:
                 return self._visit_out(u, v, "prey gone", clean=lunge and v["blows"] > 0)
+            if deep:
+                return self._visit_out(u, v, "killed")  # the body stays where it fell
             return self._visit_grip(u, v, x)
         if lunge and v["blows"] or v["wound"] and not v["claim"] and not self._only_wounds(u, x):
             return self._visit_out(u, v, "lunge", clean=True)
@@ -568,6 +715,8 @@ class BotVisit:
         if math.hypot(x.x - u.x, x.y - u.y) <= 7.5:
             humans = self._seen_humans(self.bot_live(u))
             if not (self.wound_affords(u, x, x.x, x.y, humans, v["depth"]) if v["wound"] else
+                    self.deep_affords(u, x, x.x, x.y, humans, 2.0 * v["depth"] / VISIT_SPEED - v["lit"] / self._f())
+                    if deep else
                     self.visit_affords(u, self.bot_threat(x, humans=humans, bot=u))):
                 return self._visit_out(u, v, "threat")
             if self.engage(u, x.uid):
@@ -583,7 +732,10 @@ class BotVisit:
             if u.target is None or v["blows"] and (not claw or self.t - v["engaged"] >= LUNGE_CLAW_S * f):
                 self._visit_out(u, v, "lunge", clean=v["blows"] > 0)
             return
-        if self.engage(u, None, v["bid"]):  # within the 2 m reach
+        if v["wound"] and math.hypot(v["at"][0] - u.x, v["at"][1] - u.y) <= 7.5 and not self.wound_affords(
+                u, None, *v["at"], self._seen_humans(self.bot_live(u)), v["depth"]):
+            self._visit_out(u, v, "threat")
+        elif self.engage(u, None, v["bid"]):  # within the 2 m reach
             v["engaged"] = self.t
             self._halt(u)
         elif math.hypot(v["at"][0] - u.x, v["at"][1] - u.y) <= 0.3:
@@ -667,6 +819,8 @@ class BotVisit:
             if self.night_t() < WAIT_S * f:
                 return False
             self._visit_stage(v, "approach")
+            bows = self.bows_near(u, self.m["village"]["x"], self.m["village"]["y"])
+            v["low"] = blood < min(1.0, visit_enter(bows, 0.0, u.max))  # item 2: this one may come by second 155
         if v["stage"] == "approach":
             if v["kind"] is None:
                 return self._visit_look(u, v, humans, blood, need)
@@ -688,8 +842,8 @@ class BotVisit:
         elif v["stage"] == "feed":
             if b is not None and not self._feed_clear(b, humans):
                 why = "seen"
-        elif blood < (lunge_line if v["kind"] == "lunge" else visit_line)(
-                self.bows_near(u, u.x, u.y), v["depth"], u.max):
+        elif blood < (LINE_MIN if v["kind"] == "deep" else (lunge_line if v["kind"] == "lunge" else visit_line)(
+                self.bows_near(u, u.x, u.y), v["depth"], u.max)):
             why = "blood"
         elif v["stage"] == "drag" and any(h.kind in (self.SOLDIER, self.HERO) and
                                           math.hypot(h.x - u.x, h.y - u.y) <= DRAG_ARMED_R for h in humans):
@@ -724,7 +878,12 @@ class BotVisit:
                                    (LUNGE_AGAIN_S if v["tries"] else LUNGE_BY_S) * f)
         pick, kind, wound = None, "take", False
         if room and not lunge and not v["last"]:
-            pick = self._visit_prey(u, humans)
+            if v["deep"]:  # VB-R7: one search a look, so the deep kill's comes a look after the take's found nobody
+                pick = self._visit_deep(u, humans)
+                kind = "deep" if pick is not None else kind
+            else:
+                pick = self._visit_prey(u, humans)
+            v["deep"] = pick is None and not v["deep"]
         if pick is None and v["last"]:
             # nobody it may take, no building near the dark either (a village round its brazier stands 12-17 m deep):
             # contact every night is the owner's rule, so the last resort: the night's whole light for one blow and
@@ -759,8 +918,9 @@ class BotVisit:
         self._visit_stage(v, "approach")
         return self._visit_approach(u, v, humans, blood)
 
-    def _visit_give_up(self, u, v, tried=True):
-        """The way in came to nothing: drop the entry (and the claim) and look again."""
+    def _visit_give_up(self, u, v, why, tried=True):
+        """The way in came to nothing (`why`, for the tests' log): drop the entry (and the claim) and look again."""
+        v["gave"].append((round(self.night_t() / self._f()), v["kind"], why))
         v.update(kind=None, prey=None, bid=None, claim=False, stand=None, since=self.t)
         v["tries"] += tried
         u.prey = None
@@ -771,20 +931,22 @@ class BotVisit:
         late = not v["contact"] and v["kind"] == "take" and self.night_t() > (LUNGE_BY_S + 20.0) * f
         limit = min(APPROACH_S, v["walk"] * 1.3 + 6.0) if v["kind"] == "lunge" and v["bid"] is None else APPROACH_S
         if self.t - v["t"] > limit * f or late:
-            self._visit_give_up(u, v)
+            self._visit_give_up(u, v, "late" if late else "walk")
             return False
         if v["prey"] is not None and self.t >= v["look"]:
             v["look"] = self.t + LOOK_S
             if not self._visit_follow(u, v):
-                self._visit_give_up(u, v, tried=False)
+                self._visit_give_up(u, v, "moved off", tried=False)
                 return False
         sx, sy = v["stand"]
         if math.hypot(sx - u.x, sy - u.y) <= 1.0:
             if v["prey"] is not None and not self._visit_ready(u, v, humans, blood):
-                self._visit_give_up(u, v)
+                self._visit_give_up(u, v, "threat, blood or aim")
                 return False
-            if v["bid"] is not None and blood < lunge_blood(self.bows_near(u, *v["at"]), u.max, v["depth"]):
-                self._visit_give_up(u, v)
+            if v["bid"] is not None and (
+                    blood < lunge_blood(self.bows_near(u, *v["at"]), u.max, v["depth"]) or
+                    v["wound"] and not self.wound_affords(u, None, *v["at"], humans, v["depth"])):
+                self._visit_give_up(u, v, "threat or blood")
                 return False
             v["entries"] += 1
             u.hits_taken = u.blows_taken = 0
@@ -836,8 +998,7 @@ class BotVisit:
             return False
         if math.hypot(e["x"] - v["at"][0], e["y"] - v["at"][1]) <= 1.0:
             return True
-        from .fang_vampire import BOT_DRAG_MAX
-        reach = self.deep_reach() if v["wound"] else LUNGE_MAX_M if v["kind"] == "lunge" else BOT_DRAG_MAX - STAND_M
+        reach = self._reach(v["kind"], v["wound"])
         ox, oy = v["stand"]  # it moves along, never to the other side of the village
         ent = self._visit_entry(u, e["x"], e["y"], reach, cost=lambda d, x, y: math.hypot(x - ox, y - oy))
         if ent is None:
@@ -851,7 +1012,11 @@ class BotVisit:
         if x is None or not x.alive or x.uid not in self.bot_live(u):
             return False
         threat, bows = self.bot_threat(x, humans=humans, bot=u), self.bows_near(u, x.x, x.y)
-        if not v["wound"] and not (self.visit_affords(u, threat) and self.aim_room(u)):
+        if v["kind"] == "deep":
+            ok = self.deep_affords(u, x, x.x, x.y, humans, 2.0 * v["depth"] / VISIT_SPEED)
+        else:
+            ok = v["wound"] or self.visit_affords(u, threat)
+        if not v["wound"] and not (ok and self.aim_room(u)):
             # more of them round it than it saw from afar: before tonight's first contact it still strikes once
             if v["contact"] or not self._may_strike(u, x):
                 return False
@@ -859,7 +1024,8 @@ class BotVisit:
         if v["wound"] and not self.wound_affords(u, x, x.x, x.y, humans, v["depth"]):
             v["weak"] = blood < WEAK_BLOOD
             return False
-        need = lunge_blood(bows, u.max, v["depth"]) if v["kind"] == "lunge" else visit_enter(bows, v["depth"], u.max)
+        need = lunge_blood(bows, u.max, v["depth"]) if v["kind"] == "lunge" else LINE_MIN if v["kind"] == "deep" else \
+            visit_enter(bows, v["depth"], u.max)
         return blood >= need
 
     # ------------------------------------------------------------------------------------------- out
@@ -876,6 +1042,8 @@ class BotVisit:
         u.target, u.prey = None, None
         if u.state == ATTACKING:
             u.state = 0
+        if not clean and v["kind"] is not None:
+            v["gave"].append((round((self.night_t() or 0.0) / self._f()), v["kind"], why))
         v.update(claim=False, clean=clean, reason=why, exit=None, point_t=-math.inf)
         if u.lit:
             v["exit"] = v["stand"]

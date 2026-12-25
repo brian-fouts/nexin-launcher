@@ -498,6 +498,9 @@ class BotNight:
         t = self.units.get(tg) if isinstance(tg, int) else None
         if t is None or t.side != self.HUMANS_SIDE:
             return True
+        if c.pid in self.bots and self.aim_binds() and (self.day == 1 or self.night_kills.get(self.day, 0) >=
+                                                        self.aim_tonight()):
+            return False  # VB1 item 1b: Easy, nobody at all on night 1, nobody new once the aim is met
         return self.lone(t)
 
     # ------------------------------------------------------------------------------------------- 7. the night's lines

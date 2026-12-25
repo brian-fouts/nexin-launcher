@@ -80,7 +80,7 @@ class BotBrains:
     def bot_enchant(self, u, live, blood) -> bool:
         """Night: walk to a wild creature it sees and enchant it (room under the cap, blood, a dark way). True while
         it is busy with that."""
-        if not self.night() or self.t < u.ritual_cd or blood < ENCHANT_BLOOD:
+        if not self.night() or self.t < u.ritual_cd or blood < ENCHANT_BLOOD or self.easy_first_night():
             return False
         if len(self.my_creatures(u.pid)) >= self.creature_cap(u):
             return False
