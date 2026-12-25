@@ -707,7 +707,7 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
    With a beam they circle at 90% of its range, not 62%: a beam needs no lead. The Interceptor still hunts ships while 2 or more arms of an enemy station stand (beam 260, arm guns 320).
 9. **3 and 4 teams:** outnumbered means by the largest single enemy team near the station, not by all enemies together. Otherwise a team of 3 waits out half the match.
 
-**Built 2026-12-25** (switch `hulls` off, so not live). What the rules leave open is set in `nebula_data.py` under `BOT_`: which hull "the team needs" comes from the duel model against the enemy
+**Built 2026-12-25** (switch `hulls`, on from release 3). What the rules leave open is set in `nebula_data.py` under `BOT_`: which hull "the team needs" comes from the duel model against the enemy
 hulls the bot has seen, half as much weight for breaking an enemy station or holding its own, and less for a hull a teammate already has.
 
 **Checked on fresh seeds, 2026-12-25** (rules 1, 2, 8 and 9 as built; 200 matches of 10 minutes and 25 of 30 with 2 teams, 60 each with 3 and 4; seeds 710001 and up, used by nobody before).

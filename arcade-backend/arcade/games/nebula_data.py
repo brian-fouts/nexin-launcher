@@ -13,7 +13,7 @@ from .nebula_wrap import MAP
 #   garage: gold, bounties, the shop, engine, shield, repair bot and the upgraded guns of the hulls that are on
 #   hulls: the other hulls and their guns (only with the garage): False, True for all five, or a list of the ones that are
 #          on, e.g. ("dreadnought",)
-SWITCHES = {"garage": True, "hulls": False}  # release 2 (2026-12-25)
+SWITCHES = {"garage": True, "hulls": True}  # release 3 (2026-12-25)
 
 # ------------------------------------------------------------------------------------------------ match
 SHIPS = 12

@@ -257,9 +257,9 @@ def test_the_browser_has_the_same_numbers():
         assert json.loads(path.read_text()) == want
 
 
-def test_this_release_is_the_garage_without_the_other_hulls():
-    assert D.SWITCHES == {"garage": True, "hulls": False}
-    assert list(D.front()["classes"]) == ["scout"] and set(D.front()["weapons"]) == {"light", "needle"}
+def test_this_release_has_all_six_ships_and_their_guns():
+    assert D.SWITCHES == {"garage": True, "hulls": True}
+    assert list(D.front()["classes"]) == C and D.front() == D.front(ON)
 
 
 def test_a_release_names_only_what_it_contains():

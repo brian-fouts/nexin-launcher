@@ -123,6 +123,24 @@ it("the crosshair turns hot over all of a big hull", async () => {
   await begin("scout"); const big = { ships: [row(6, 3200, 1000, "dreadnought")] }, small = { ships: [row(6, 3200, 1000)] }; aimAt(200, 30); step(small); const idle = dom.canvas.style.cursor; step(big); expect(dom.canvas.style.cursor).not.toBe(idle); step(small); expect(dom.canvas.style.cursor).toBe(idle);
 });
 
+describe("the Fighter's and the Missile frigate's shots", () => {
+  const sparks = () => (globalThis as any).window.__nebula.frame.sparks.filter((q: any) => q.on), foe = { ships: [row(6, 3150, 1000, "dreadnought")] };
+  it("a cannon shell knocks chips off, a rail shot leaves its hole in each ship it went through, and others leave the ordinary spark", async () => {
+    for (const [hull, big, gun, ship] of [["fighter", 0, "cannon", -1], ["fighter", 1, "rail", 6], ["scout", 0, "light", -1], ["scout", 1, "needle", 6]] as const) {
+      await begin(hull, big); aimAt(300, 0); down(); for (let i = 0; i < (gun === "rail" ? 17 : 1); i++) step(foe); up(); for (let i = 0; i < 6 && !sparks().length; i++) step(foe);
+      const [q] = sparks(); expect(q, gun).toMatchObject({ w: gun, ship }); if (gun === "cannon") expect(Math.cos(q.a)).toBeCloseTo(-1, 5); client.destroy(); dom.hud.children.length = 0;
+    }
+  });
+  it("a cannon hit seen only through the server's word points away from the ship; a small gun's leaves the ordinary spark", async () => {
+    await begin("scout"); step(foe); step(foe, [{ k: "hit", x: 3118, y: 1000, w: "cannon" }]); expect(sparks()).toMatchObject([{ w: "cannon", ship: -1 }]); expect(Math.abs(sparks()[0].a)).toBeCloseTo(Math.PI, 2);
+    for (let i = 0; i < 60; i++) step(foe, i % 2 ? [{ k: "hit", x: 3118, y: 1000 + (i % 7) * 40, w: "light" }] : []); expect(sparks().length).toBeGreaterThan(3); expect(sparks().filter((q: any) => q.w !== "")).toHaveLength(1); // (the stand-in scene never puts a spark out)
+  });
+  it("the gun tile shows the blast while your warhead can be set off, and the gun again after", async () => {
+    const tile = () => (dom.hud.all("neb-gun")[0] as any).children[0].dataset.gun; await begin("frigate", 1); aimAt(600, 0); expect(tile()).toBe("0|remote");
+    down(); step(); up(); for (let i = 0; i < 4; i++) step(); expect(tile()).toBe("0|burst"); down(); up(); step(); step(); expect(tile()).toBe("0|remote");
+  });
+});
+
 describe("the shop's row of ships", () => {
   const cells = () => dom.hud.all("shop-cell") as any[], click = (i: number) => dom.dispatch(cells()[i], "pointerdown", { button: 0 });
   const shop = async (m: any) => { await begin("scout", 0, m); await vi.advanceTimersByTimeAsync(10); await settle(); step({}, [], m); dom.dispatch(dom.canvas, "keydown", { code: "KeyB", key: "b" }); step({}, [], m); sent.length = 0; };
@@ -184,7 +202,7 @@ describe("the beams' and the charge's sounds", () => {
   it("the plasma gun's charge swells once, is cut when let go early, and runs out by itself when full", async () => {
     await begin("gunship", 1); aimAt(300, 0); down(); run(6); expect(charges()).toBe(1); expect(S.cut).toEqual([]); up(); step(); expect(S.cut).toEqual(["neb_charge"]); expect(S.played).toContain("neb_charged"); run(30);
     down(); run(40); expect(charges()).toBe(2); expect(S.cut).toHaveLength(1); up(); step(); expect(S.cut).toHaveLength(2); run(5); expect(charges()).toBe(2);
-    client.destroy(); await begin("fighter", 1); aimAt(300, 0); down(); run(6); expect(charges()).toBe(0); // the railgun has its own
+    client.destroy(); await begin("fighter", 1); aimAt(300, 0); down(); run(6); expect(charges()).toBe(0); expect(S.played.filter((c) => c === "neb_rail_charge")).toHaveLength(1); S.cut.length = 0; up(); step(); expect(S.cut).toEqual(["neb_charge"]); // the railgun has its own swell
   });
   it("the charge falls silent at the results, on a lost connection, in a hidden tab, when you die and when you leave", async () => {
     const ends: Record<string, () => void> = { results: () => still(700, true), lost: () => still(700, false), hidden: () => hidden(true), dead: () => step({ ships: [] }, [], { st: "dead", back: 5 }), left: () => client.destroy() };

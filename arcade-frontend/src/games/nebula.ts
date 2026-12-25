@@ -73,16 +73,18 @@ export default function nebula(c: GameCtx): GameClient {
     if (l.vol !== want) { l.vol = Math.abs(want - l.vol) < 0.01 ? want : l.vol + (want - l.vol) * Math.min(1, dt * 9); l.voice.set(l.vol * NEBULA_LOOPS[k].vol); }
   };
   /** A hidden page draws no frames, so nothing would fade its running sounds: they stop at once. hum() brings them back. */
-  const hide = () => { if (!document.hidden) return; for (const l of Object.values(loops)) { l.vol = 0; l.voice.set(0); } swells(false); gun.swap(); }; // (what it was charged with went off, or is lost, while nobody looked)
-  /** The plasma gun's charge: one long swell, cut short when the charge ends before it does. */
-  let swell = false; const swells = (on: boolean) => {
-    if (on === swell) return;
-    const k = NEBULA_SOUNDS.charge; swell = on; if (on) play(k.clip, { vol: k.vol, gap: k.gap, exact: true, group: k.clip }); else stopGroup(k.clip);
+  const hide = () => { if (!document.hidden) return; for (const l of Object.values(loops)) { l.vol = 0; l.voice.set(0); } swells(""); gun.swap(); }; // (what it was charged with went off, or is lost, while nobody looked)
+  /** Your gun's charge, "" for none: one long swell, cut short when the charge ends before it does. */
+  type Swell = "" | "charge" | "charge_rail"; const CHARGES: Record<string, Swell> = { charged: "charge", rail: "charge_rail" };
+  let swell: Swell = ""; const swells = (to: Swell) => {
+    if (to === swell) return;
+    if (swell) stopGroup("neb_charge");
+    swell = to; if (to) { const k = NEBULA_SOUNDS[to]; play(k.clip, { vol: k.vol, gap: k.gap, exact: true, group: "neb_charge" }); }
   };
   document.addEventListener("visibilitychange", hide);
-  const spark = (x: number, y: number, a: number, team: number, size = 19, ship = -1) => {
+  const spark = (x: number, y: number, a: number, team: number, size = 19, ship = -1, w = "") => {
     let q = sparks[0]; for (const s of sparks) { if (!s.on) { q = s; break; } if (s.t < q.t) q = s; }
-    q.on = true; q.x = x; q.y = y; q.a = a; q.team = team; q.t = frame.now; q.size = size; q.seed = (q.seed + 31) % 97; q.ship = ship;
+    q.on = true; q.x = x; q.y = y; q.a = a; q.team = team; q.t = frame.now; q.size = size; q.seed = (q.seed + 31) % 97; q.ship = ship; q.w = w;
     if (ship >= 0) { // it stands in the hull and turns with it
       const s = ships[ship], on = Math.atan2(diff(s.y, y), diff(s.x, x)) - s.a, r = hullEdge(on, s.cls) * 0.86; q.a = a - s.a; q.ox = Math.cos(on) * r; q.oy = Math.sin(on) * r; q.streak = stuckN[ship] = frame.now - stuckAt[ship] < 1 ? stuckN[ship] + 1 : 1; stuckAt[ship] = frame.now;
     }
@@ -190,9 +192,14 @@ export default function nebula(c: GameCtx): GameClient {
   const ballistics = (w: string) => (w === "arm" ? stat.armGun : stat.weapons[w]);
   const hulls = () => Object.keys(stat.classes).length > 1;
 
+  /** The ship a hit here belongs to, or -1. */
+  const nearest = (x: number, y: number, shielded = false) => {
+    let best = -1, bd = 60; for (let i = 0; i < SHIPS; i++) if (ships[i].on && (!shielded || ships[i].fit.shield)) { const d = dist(ships[i].x, ships[i].y, x, y); if (d < bd) { bd = d; best = i; } }
+    return best;
+  };
   /** A shield stopped a shot here: the ship under it shimmers on that side. */
   const shimmer = (x: number, y: number) => {
-    let best = -1, bd = 60; for (let i = 0; i < SHIPS; i++) if (ships[i].on && ships[i].fit.shield) { const d = dist(ships[i].x, ships[i].y, x, y); if (d < bd) { bd = d; best = i; } }
+    const best = nearest(x, y, true);
     if (best >= 0) { struckAt[best] = frame.now; ships[best].struck.a = Math.atan2(diff(ships[best].y, y), diff(ships[best].x, x)); }
   };
   const news = (fx: any[]) => {
@@ -201,7 +208,7 @@ export default function nebula(c: GameCtx): GameClient {
         if (e.sh) shimmer(e.x, e.y);
         let known = false; // the spark shown when it touched on this screen
         for (const q of sparks) if (frame.now - q.t < 0.5 && dist(q.x, q.y, e.x, e.y) < 70) { known = true; break; }
-        if (!known) { if (!e.sh && can.guns.has(e.w ?? "light")) spark(e.x, e.y, 0, -1); sfx("hit", e.x, e.y); } // on a shield the shimmer is all there is to see
+        if (!known) { if (!e.sh && can.guns.has(e.w ?? "light")) { const w = e.w === "cannon" ? e.w : "", i = w ? nearest(e.x, e.y) : -1; spark(e.x, e.y, i < 0 ? 0 : Math.atan2(diff(ships[i].y, e.y), diff(ships[i].x, e.x)), -1, 19, -1, w); } sfx("hit", e.x, e.y); } // on a shield the shimmer is all there is to see
       } else if (e.k === "blast") { // the one this page showed already moves to where it was
         shots.burst(e.w, e.tm, e.x, e.y, time.at(frame.now * 1000)); let mine: (typeof bursts)[number] | null = null;
         for (const q of bursts) if (!q.told && q.w === e.w && q.team === e.tm && frame.now - q.t < 0.8 && dist(q.x, q.y, e.x, e.y) < 150) { mine = q; break; }
@@ -326,10 +333,11 @@ export default function nebula(c: GameCtx): GameClient {
       const runs = now - grewAt < FRESH && !document.hidden, pace = runs ? dt : dt * 2;
       hum("engine", runs && alive && own.flying && !me.auto ? (thrust.x || thrust.y ? 1 : 0.35) : 0, pace); hum("weld", runs && alive && ships[mine].mend ? 1 : 0, pace);
       // your gun
-      const wpn = me && can.guns.has(me.gun) ? stat.weapons[me.gun] : null; let burning = false, filling = false;
+      const wpn = me && can.guns.has(me.gun) ? stat.weapons[me.gun] : null; let burning = false, filling: Swell = ""; hud.burst = false;
       if (wpn && alive && !me.auto && own.flying && now - grewAt < FRESH) {
         let ring = false; for (const [x, y] of stat.dock.at[stat.nteams]) if (dist(x, y, own.pos.x, own.pos.y) <= stat.dock.r) ring = true;
         const warhead = wpn.remote && !ring ? shots.list.find((o) => o.mine && !o.done && o.w === me.gun) : undefined;
+        hud.burst = !!warhead;
         if (wpn.kind === "beam") burning = gun.burns(s, mouse.down, !ring);
         else if (warhead && gun.clicked(s)) { warhead.done = s; spent(warhead); } // this click sets it off where it is
         else {
@@ -340,10 +348,10 @@ export default function nebula(c: GameCtx): GameClient {
             if (share < 1) o.r = L.r;
             flash(mine, -1, aim, k); bang(gunSound(me.gun), own.pos.x, own.pos.y);
           }
-          if (wpn.charge) { const f = ships[mine].charge = gun.charge(s, wpn.charge); filling = me.gun === "charged" && f > 0 && (swell || f < 0.25); } // yours to the frame
+          if (wpn.charge) { const f = ships[mine].charge = gun.charge(s, wpn.charge); if (f > 0 && (swell || f < 0.25)) filling = CHARGES[me.gun] ?? ""; } // yours to the frame
         }
       }
-      swells(filling && !document.hidden); shots.step(s, meets, met, spent);
+      swells(document.hidden ? "" : filling); shots.step(s, meets, met, spent);
       let lines = 0; const team = me ? teamOf(mine) : -1;
       if (burning) cast(beams[lines++], mine, aim, me.gun, team);
       if (now - grewAt < FRESH) {
@@ -373,7 +381,7 @@ export default function nebula(c: GameCtx): GameClient {
       misses < 2 ? "" : "The game's files aren't loading. It keeps trying."),
     notice: hud.shell.notice,
     destroy() {
-      gone = true; swells(false); for (const l of Object.values(loops)) l.voice.stop(); document.removeEventListener("visibilitychange", hide); scene?.destroy(); garage?.destroy(); options?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
+      gone = true; swells(""); for (const l of Object.values(loops)) l.voice.stop(); document.removeEventListener("visibilitychange", hide); scene?.destroy(); garage?.destroy(); options?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
       window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
       window.removeEventListener("pointerup", pu); window.removeEventListener("pointermove", pm); c.canvas.removeEventListener("pointerdown", pd); c.canvas.removeEventListener("contextmenu", cm);
     },
@@ -452,7 +460,7 @@ export default function nebula(c: GameCtx): GameClient {
       const s = ships[struck], on = Math.atan2(diff(s.y, y), diff(s.x, x)), r = hullEdge(on - s.a, s.cls) * 0.9; x = norm(s.x + Math.cos(on) * r); y = norm(s.y + Math.sin(on) * r);
       flashAt[struck] = frame.now; flashOf[struck] = o.w === "needle" ? 0.14 : 0.35;
     }
-    if (!blast) { spark(x, y, o.a + Math.PI, o.team, o.w === "arm" ? 24 : 19, o.w === "needle" ? struck : -1); sfx("hit", x, y); }
+    if (!blast) { spark(x, y, o.a + Math.PI, o.team, o.w === "arm" ? 24 : 19, o.w === "needle" || o.w === "rail" ? struck : -1, o.w); sfx("hit", x, y); } // chips off a cannon's, a hole through what a rail shot pierced
     return through;
   };
   const station = (dt: number) => {
