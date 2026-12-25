@@ -6,7 +6,7 @@ import { canvasSize, watchCanvasSize } from "./types";
 import { NebulaFx } from "../art/nebulaFx";
 import { NEBULA_TEAMS, teamColor } from "../art/nebulaMaterial";
 import { ARM_ANGLES, armUp, ClampModel, DOCK, DockModel, lightScene, loadModels, ShipModel, BARE, type Loadout, StationModel, STATION, topCamera, viewSize, ShipWreck, type ArmState, type StationLook } from "../art/nebulaModels";
-import { BIG_MUZZLE_S, FLARE_S } from "./nebulaScene";
+import { BIG_MUZZLE_S, FLARE_S, SPIT_S } from "./nebulaScene";
 import { LIVE } from "./nebulaPreview";
 import RULES from "./nebulaFullRules.json";
 import { BLAST_S, type BlastKind } from "../art/nebulaBig";
@@ -14,10 +14,10 @@ import { previewButtons, previewCaption } from "../previewEmbed";
 import { StationShow } from "../art/nebulaShow";
 import { NebulaSpace } from "../art/nebulaSpace";
 
-/** The two guns that burst, with the numbers the game plays by. */
-const HEAVY = { siege: RULES.weapons.siege, shock: RULES.weapons.shock } as const;
+/** The guns that burst, with the numbers the game plays by. */
+const HEAVY = { siege: RULES.weapons.siege, shock: RULES.weapons.shock, plasma: RULES.weapons.plasma, charged: RULES.weapons.charged } as const;
 interface Pose { x: number; y: number; a: number; px: number; py: number }
-export interface Actor { fit?: Partial<Loadout>; mend?: boolean; leaves?: { from: number; every: number }; patch?: number; team: number; at: (t: number) => Pose; hurt?: number; own?: boolean; fires?: { from: number; to: number; every: number; aim?: number }; shield?: boolean; struck?: number }
+export interface Actor { fit?: Partial<Loadout>; mend?: boolean; leaves?: { from: number; every: number }; patch?: number; team: number; at: (t: number) => Pose; hurt?: number; own?: boolean; fires?: { from: number; to: number; every: number; aim?: number }; shield?: boolean; struck?: number; /** its beam: how far it reaches, what stops it, 0..1 how hot; or the charge at its nozzle */ beam?: (t: number) => { len: number; stopped: boolean; heat: number } | null; charge?: (t: number) => number }
 const SHOT = { speed: 620, range: 420 }, ARM_SHOT = { speed: 500, range: 320, every: 0.62 };
 /** How far a heavy shot flies here before it bursts, when the view doesn't say. */
 const AIM = 300;
@@ -39,7 +39,7 @@ function fight(): { actors: Actor[]; me: number; station: StationLook } {
 }
 
 const look = (o: Partial<StationLook>): StationLook => ({ team: 1, arms: ["whole", "whole", "whole", "whole"], orb: "whole", open: 0, burnt: 0, aim: [...ARM_ANGLES], ...o });
-export interface Made { actors: Actor[]; me: number; station?: StationLook; story?: (t: number) => StationLook; wrecks?: { cls?: "dreadnought"; team: number; x: number; y: number; vx: number; vy: number; a: number; at: number; seed: number }[]; cam?: [number, number]; quiet?: boolean; sky?: [number, number]; extra?: (fx: NebulaFx, t: number) => void; docks?: { x: number; y: number; a: number; team: number }[] }
+export interface Made { actors: Actor[]; me: number; station?: StationLook; story?: (t: number) => StationLook; wrecks?: { cls?: "dreadnought" | "interceptor" | "gunship"; team: number; x: number; y: number; vx: number; vy: number; a: number; at: number; seed: number }[]; cam?: [number, number]; quiet?: boolean; sky?: [number, number]; extra?: (fx: NebulaFx, t: number) => void; docks?: { x: number; y: number; a: number; team: number }[] }
 interface View { name: string; make: () => Made }
 /** The map is a 6000 px square whose edges join: the shortest way round, and a place back on the map. */
 const MAP = 6000, near = (d: number) => d - MAP * Math.round(d / MAP);
@@ -50,12 +50,44 @@ const ownDeck = (): Made => {
   return { me: -1, cam: [0, 0], station: look({}), actors: spots.map(([x, y, a]) => ({ team: 1, own: true, at: () => ({ x, y, a, px: Math.cos(a), py: Math.sin(a) }) })) };
 };
 /** The art-director's test: a Scout of each team inside each blast (and three that overlap); &t = the blast's age. */
-function blastSheet(deck: boolean, which: string): Made {
-  const spots: [number, number, number][] = [[-55, -48, 0.4], [60, -40, 2.2], [-50, 58, 4], [62, 52, 5.4]], r = { siege: HEAVY.siege.blast, shock: HEAVY.shock.blast }, at = deck ? [-5] : [-520, -215, 250];
+function blastSheet(deck: boolean, which: string, tint = 0): Made {
+  const spots: [number, number, number][] = [[-55, -48, 0.4], [60, -40, 2.2], [-50, 58, 4], [62, 52, 5.4]], at = deck ? [-5] : [-520, -215, 250];
   return { me: -1, cam: [0, 0], quiet: true, station: deck ? look({}) : undefined, actors: at.flatMap((cx, k) => spots.map(([x, y, a], team) => ({ team, at: still(cx + x * (k === 2 || deck ? 1.05 : 1), y, a, 0) }))),
-    extra: (fx, t) => { const one = (w: BlastKind, x: number, y: number, late: number, seed: number) => fx.big.burst(w, x, y, r[w], t + late, seed), three = (x: number) => { one("siege", x - 45, -20, 0, 3); one("shock", x + 45, -15, -0.02, 4); one("shock", x, 45, 0.05, 5); };
+    extra: (fx, t) => { const one = (w: BlastKind, x: number, y: number, late: number, seed: number) => fx.big.burst(w, x, y, HEAVY[w].blast, t + late, seed, teamColor(tint)), three = (x: number) => { one("siege", x - 45, -20, 0, 3); one("shock", x + 45, -15, -0.02, 4); one("shock", x, 45, 0.05, 5); };
       if (which === "all") { one("siege", -520, 0, 0, 3); one("shock", -215, 0, 0, 4); three(250); } else if (which === "three") three(0); else one(which as BlastKind, 0, 0, 0, 3); } };
 }
+/** The same test for plasma: a full splash and a plain one in every colour with a Scout of each team in it, and three that overlap. */
+function splashSheet(deck: boolean): Made {
+  const big: [number, number, number][] = [[-40, -38, 0.4], [44, -32, 2.2], [-36, 42, 4], [44, 40, 5.4]], small: [number, number, number][] = [[-20, -14, 0.4], [22, -12, 2.2], [-16, 22, 4], [22, 20, 5.4]];
+  const at = deck ? [[-75, -20, 0], [90, 20, 2]] : [0, 1, 2, 3].map((c) => [(c - 2.6) * 205, -110, c]), little = deck ? [] : [0, 1, 2, 3].map((c) => [(c - 2.6) * 205, 85, c]), three = 470;
+  const inside = (list: number[][], spots: [number, number, number][]) => list.flatMap(([cx, cy]) => spots.map(([x, y, a], team) => ({ team, at: still(cx + x, cy + y, a, 0) })));
+  return { me: -1, cam: [0, 0], quiet: true, station: deck ? look({}) : undefined, actors: [...inside(at, big), ...inside(little, small), ...(deck ? [] : inside([[three, 0]], big))],
+    extra: (fx, t) => { const one = (w: BlastKind, x: number, y: number, c: number, late = 0) => fx.big.burst(w, x, y, HEAVY[w].blast, t + late, c * 3 + 1, NEBULA_TEAMS[c].color); for (const [x, y, c] of at) one("charged", x, y, c); for (const [x, y, c] of little) one("plasma", x, y, c);
+      if (!deck) { one("charged", three - 35, -25, 0); one("charged", three + 40, -10, 1, 0.02); one("charged", three, 40, 3, -0.02); } } };
+}
+/** Every view a big hull has: its prefix, its class, its better gun, how far apart they stand. */
+function hullViews(k: string, name: string, cls: "interceptor" | "gunship", gun: "focus" | "charged", d: number): Record<string, View> {
+  const bare = { cls }, full: Partial<Loadout> = { cls, engine: 3, shield: 3, bot: 3, gun }, steps: Partial<Loadout>[] = [{}, { gun }, full, { engine: 1 }, { engine: 2 }, { engine: 3 }, { shield: 1 }, { shield: 2 }, { shield: 3 }, { bot: 1 }, { bot: 2 }, { bot: 3 }];
+  return {
+    [k]: { name: `${name}, 4 teams, 8 headings`, make: () => headings(bare, 0, d) }, [k + "full"]: { name: `${name} with everything`, make: () => headings(full, 0, d) },
+    [k + "big"]: { name: `${name}, bare and full`, make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team) => [bare, full].map((fit, i) => ({ team, fit, at: still((team - 1.5) * d, (i - 0.5) * d * 0.8, -0.5, 0) }))) }) },
+    [k + "steps"]: { name: `Everything a ${name} can carry`, make: () => ({ me: -1, cam: [0, 0], actors: steps.map((f, i) => ({ team: 0, fit: { ...bare, ...f }, at: still((i % 6 - 2.5) * d, (i > 5 ? 0.45 : -0.45) * d, 0, i % 6 > 2 && i < 6 ? 1 : 0) })) }) },
+    [k + "damage"]: { name: `${name} damaged`, make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team) => [0, 1, 2].map((hurt) => ({ team, hurt, fit: team % 2 ? full : bare, at: still((hurt - 1) * d * 0.95 + (team % 2 ? 1.55 : -1.55) * d, (team > 1 ? 0.5 : -0.5) * d, 0.35, 1) }))) }) },
+    [k + "mend"]: { name: `${name} under repair`, make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2].map((i) => ({ team: i, hurt: 1, mend: true, fit: { ...bare, bot: i + 1 }, at: still((i - 1) * d * 1.1, 0, 0.35, 0) })) }) },
+    [k + "wreck"]: { name: `${name}s breaking up`, make: () => ({ me: -1, cam: [0, 0], actors: [], wrecks: [0, 1, 2, 3].map((team) => ({ cls, team, x: (team - 1.5) * 170, y: team % 2 ? 30 : -30, vx: 60 * Math.cos(team * 1.7), vy: 60 * Math.sin(team * 1.7), a: team * 1.7, at: 0.3 + team * 0.12, seed: team * 7 + 2 })) }) },
+    [k + "dock"]: { name: `${name}s in their docks`, make: () => ({ me: -1, cam: [0, 0], docks: [0, 1, 2, 3].map((team) => ({ team, x: (team - 1.5) * 235, y: 0, a: team * Math.PI / 2 + 0.35 })), actors: [0, 1, 2, 3].map((team) => ({ team, fit: team % 2 ? full : bare, at: still((team - 1.5) * 235, 0, team * Math.PI / 2 + 0.35, 0) })) }) },
+    [k + "launch"]: { name: `${name} launches`, make: () => { const at = (t0: number): Pose => { const t = Math.max(0, (t0 % 4) - 0.6), v = 300 * t - 60 * (1 - Math.exp(-4 * t)); return { x: v, y: -v * 0.06, a: -0.06, px: t > 0 ? 1 : 0, py: 0 }; };
+      return { me: -1, cam: [120, 0], docks: [{ x: 0, y: 0, a: 0, team: 0 }], actors: [{ team: 0, fit: { ...bare, engine: 2 }, at, shield: true, leaves: { from: 0.6, every: 4 } }] }; } },
+  };
+}
+/** Beams of both kinds: what they burn on the right, and at their own range on the left; the focused one heats up in 2 s. */
+const heatUp = (t: number) => Math.min(1, (t % 4) / 2.4);
+const beams = (gun: "base" | "focus"): Made => { const len = gun === "focus" ? RULES.weapons.focus.range : RULES.weapons.laser.range;
+  return { me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team): Actor[] => { const y = (team - 1.5) * 92, heat = (t: number) => gun === "focus" ? heatUp(t) : 0; return [
+    { team, fit: { cls: "interceptor", gun }, at: still(-430, y, 0, 0), beam: (t) => ({ len, stopped: false, heat: heat(t) }) },
+    { team, fit: { cls: "interceptor", gun, engine: 2 }, at: (t) => ({ x: 60, y, a: 0.04 * wave(t, 3, team / 4), px: 0, py: 0 }), beam: (t) => ({ len: 214, stopped: true, heat: heat(t) }) }, { team: (team + 1) % 4, fit: { cls: "gunship" }, at: still(299, y, 2.6, 0) }]; }) }; };
+/** The charge swelling at the nozzle of each colour's Gunship, `&t` through its 1.2 s; then it goes. */
+const CHARGE_S = RULES.weapons.charged.charge, charging = (): Made => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].map((team): Actor => ({ team, fit: { cls: "gunship", gun: "charged", engine: team }, at: still((team - 1.5) * 175, (team % 2 - 0.5) * 60, -0.35, 0), charge: (t) => Math.min(1, (t % 2) / CHARGE_S) })) });
 /** Both shots in the four colours, two headings each, still. */
 const shotSheet = (): Made => ({ me: -1, cam: [0, 0], actors: [], extra: (fx) => {
   for (let i = 0; i < 4; i++) for (const [k, a] of [0, -0.6].entries()) {
@@ -96,7 +128,7 @@ const ringed = (): Made => {
 const FULL: Loadout = { engine: 3, shield: 3, bot: 3, gun: "needle" };
 const DREAD = { cls: "dreadnought" as const }, DREAD_FULL: Loadout = { ...DREAD, engine: 3, shield: 3, bot: 3, gun: "shock" };
 /** Eight headings of each team, their engines on or off. */
-const headings = (fit: Partial<Loadout>, burn: number): Made => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team) => Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4 + 0.12; return { team, fit, at: () => ({ x: (i - 3.5) * 128, y: (team - 1.5) * 128, a, px: Math.cos(a) * burn, py: Math.sin(a) * burn }) }; })) });
+const headings = (fit: Partial<Loadout>, burn: number, d = 128): Made => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].flatMap((team) => Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4 + 0.12; return { team, fit, at: () => ({ x: (i - 3.5) * d, y: (team - 1.5) * d, a, px: Math.cos(a) * burn, py: Math.sin(a) * burn }) }; })) });
 /** One gun fired at a spot in the middle of the view, over and over: siege on the left, shockwave on the right. */
 const range = (guns: ("base" | "shock")[]): Made => ({ me: -1, cam: [0, 0], actors: guns.map((gun, i) => ({ team: (i * 2) % 4, fit: { ...DREAD, engine: i, gun }, fires: { from: 0.2, to: 9, every: 2.5, aim: 330 }, at: still((i - (guns.length - 1) / 2) * 520 - 200, 0, 0, 0) })) });
 /** Bare, then each part at its three steps, the needle gun, and everything at once. */
@@ -142,6 +174,11 @@ export const VIEWS: Record<string, View> = {
   dreadlaunch: { name: "A Dreadnought launches", make: () => { const at = (t0: number): Pose => { const t = Math.max(0, (t0 % 4) - 0.6), d = Math.min(205 * t, 70 * t * t + 20 * t); return { x: d, y: -d * 0.06, a: -0.06, px: t > 0 ? 1 : 0, py: 0 }; };
     return { me: -1, cam: [120, 0], docks: [{ x: 0, y: 0, a: 0, team: 0 }], actors: [{ team: 0, fit: { ...DREAD, engine: 2 }, at, shield: true, leaves: { from: 0.6, every: 4 } }] }; } },
   twelvedread: { name: "Twelve Dreadnoughts at the station", make: () => { const m = twelve(DREAD_FULL); m.actors.forEach((o, i) => { if (o.fires) { o.fires.every = 2.5; o.fires.from = -2.5 + (i * 0.21) % 2.5; o.fires.aim = 260 + 30 * (i % 3); } if (i % 2) o.fit = { ...DREAD_FULL, gun: "base" }; }); return m; } },
+  ...hullViews("inter", "Interceptor", "interceptor", "focus", 84), ...hullViews("gun", "Gunship", "gunship", "charged", 100),
+  laser: { name: "Laser beam", make: () => beams("base") }, focus: { name: "Focusing beam", make: () => beams("focus") }, charging: { name: "Plasma charging", make: charging },
+  plasma: { name: "Plasma cannon and charged plasma", make: () => ({ me: -1, cam: [0, 0], actors: ([["base", 0.8, -150], ["charged", 2, 90]] as const).map(([gun, every, y], i): Actor => ({ team: i * 2, fit: { cls: "gunship", gun }, at: still(-230, y, 0, 0), fires: { from: gun === "base" ? 0.2 : CHARGE_S, to: 9, every, aim: 390 }, charge: gun === "base" ? undefined : (t) => t % every < CHARGE_S ? (t % every) / CHARGE_S : 0 })) }) },
+  splashspace: { name: "Ships in plasma, space", make: () => splashSheet(false) }, splashdeck: { name: "Ships in plasma, deck", make: () => splashSheet(true) },
+  plasmashots: { name: "Plasma beside the Scout's shot", make: () => ({ me: -1, cam: [0, 0], actors: [], extra: (fx, t) => { for (let i = 0; i < 4; i++) { const y = (i - 1.5) * 66, c = NEBULA_TEAMS[i].color; fx.slug(-190, y, 0, c); fx.big.plasma(-110, y, 0, 8, c, t); fx.big.plasma(-20, y, 0, 12, c, t, 1, true); fx.big.plasma(80, y, 0, 16, c, t, 1, true); fx.big.plasma(170, y, -0.7, 8, c, t + 1); fx.big.plasma(260, y, 2.4, 16, c, t + 1, 1, true); } } }) },
   own: { name: "Ships on their own deck", make: ownDeck },
   shots: { name: "Shots", make: shotSheet },
   hits: { name: "Hits on the station", make: hits },
@@ -274,17 +311,19 @@ export async function nebulaArtPage(app: HTMLElement) {
     v.actors.forEach((o, i) => {
       const q0 = poses[i], s = ships[i], x = near(q0.x - cx), y = near(q0.y - cy);
       s.fit({ ...BARE, ...o.fit }); if (o.fires && s.big) { const every = o.fires.every, n = Math.floor((t - o.fires.from) / every); s.fire(n < 0 ? -1e9 : n * every + o.fires.from); }
-      s.look({ hurt: o.hurt, struck: o.patch ? { a: 2.2 + 1.9 * Math.floor(t / o.patch), k: (t % o.patch) / 0.25 } : null, shield: o.shield ? 1 : 0, flash: o.struck && t % o.struck < 0.05 ? 0.35 : 0, t }); s.place(x, y, q0.a, i === v.me ? 12 : i);
+      s.look({ hurt: o.hurt, struck: o.patch ? { a: 2.2 + 1.9 * Math.floor(t / o.patch), k: (t % o.patch) / 0.25 } : null, shield: o.shield ? 1 : 0, flash: o.struck && t % o.struck < 0.05 ? 0.35 : 0, t, charge: o.charge?.(t) ?? o.beam?.(t)?.heat ?? 0 }); s.place(x, y, q0.a, i === v.me ? 12 : i);
       if ((v.station && StationModel.covers(q0.x, q0.y, v.station.arms)) || v.docks?.some((d) => DockModel.covers(q0.x - d.x, q0.y - d.y, d.a))) s.shadow(fx, x, y, q0.a);
       s.thrust(fx, q0.px, q0.py, t); if (o.leaves && t >= o.leaves.from) s.flare(fx, ((t - o.leaves.from) % o.leaves.every) / FLARE_S, t); s.mend(fx, !!o.mend, t);
       if (o.hurt === 2) s.burn(fx, t, i);
+      const ray = o.beam?.(t); if (ray) { const m = s.muzzle(0, p); fx.big.beam(s.up, m.x, m.y, m.x + Math.cos(m.a) * ray.len, m.y + Math.sin(m.a) * ray.len, NEBULA_TEAMS[o.team].color, ray.heat, t + i, ray.stopped, i + 1); }
+      const load = o.charge?.(t) ?? 0; if (load) { const m = s.muzzle(0, p); fx.big.charging(m.x, m.y, m.a, NEBULA_TEAMS[o.team].color, load, t + i); }
       if (o.fires && s.big) { // a heavy shell a time, each bursting where it was aimed
-        const w = (o.fit?.gun === "shock" ? "shock" : "siege") as BlastKind, g = HEAVY[w], every = o.fires.every, aim = o.fires.aim ?? AIM, n = Math.floor((t - o.fires.from) / every), color = NEBULA_TEAMS[o.team].color;
+        const plasma = s.big === "gunship", w = (plasma ? (s.up ? "charged" : "plasma") : o.fit?.gun === "shock" ? "shock" : "siege") as BlastKind, nose = plasma ? 31 : 41, flash = plasma ? SPIT_S : BIG_MUZZLE_S, g = HEAVY[w], every = o.fires.every, aim = o.fires.aim ?? AIM, n = Math.floor((t - o.fires.from) / every), color = NEBULA_TEAMS[o.team].color;
         for (let k = n; k >= 0 && k > n - 4; k--) {
-          const born = k * every + o.fires.from, age = t - born, was = o.at(born), d = 41 + age * g.speed, wx = near(was.x - cx), wy = near(was.y - cy), c = Math.cos(was.a), z = Math.sin(was.a);
-          if (age < BIG_MUZZLE_S) { const m = s.muzzle(0, p); fx.big.muzzle(m.x, m.y, m.a, color, age / BIG_MUZZLE_S, i + k); }
-          if (d < aim) fx.big.shell(w, wx + c * d, wy + z * d, was.a, color, t, age);
-          else { const b = age - (aim - 41) / g.speed; if (b < BLAST_S) { const bx = wx + c * aim, by = wy + z * aim; fx.big.burst(w, bx, by, g.blast, b, i * 7 + k);
+          const born = k * every + o.fires.from, age = t - born, was = o.at(born), d = nose + age * g.speed, wx = near(was.x - cx), wy = near(was.y - cy), c = Math.cos(was.a), z = Math.sin(was.a);
+          if (age < flash) { const m = s.muzzle(0, p); if (plasma) fx.big.spit(m.x, m.y, m.a, color, age / flash, i + k, s.up ? 1.35 : 1); else fx.big.muzzle(m.x, m.y, m.a, color, age / flash, i + k); }
+          if (d < aim) if (w === "plasma" || w === "charged") fx.big.plasma(wx + c * d, wy + z * d, was.a, g.r, color, t, age, s.up); else fx.big.shell(w, wx + c * d, wy + z * d, was.a, color, t, age);
+          else { const b = age - (aim - nose) / g.speed; if (b < BLAST_S) { const bx = wx + c * aim, by = wy + z * aim; fx.big.burst(w, bx, by, g.blast, b, i * 7 + k, color);
             if (w === "shock") v.actors.forEach((_, j) => { const e = poses[j], ex = near(e.x - cx), ey = near(e.y - cy), far = Math.hypot(ex - bx, ey - by); if (far < g.blast + ships[j].r) fx.big.blown(ex, ey, Math.atan2(ey - by, ex - bx), ships[j].r, (b - 0.10 - 0.12 * Math.min(1, far / g.blast)) / 0.45, j + k); }); } }
         }
         return;

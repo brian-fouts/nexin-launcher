@@ -46,6 +46,7 @@ export interface NebulaUniforms {
   uFlash: { value: number }; // hit flash, 0..1
   uShield: { value: number };// skin-tight shimmer (launch protection), 0..1
   uTime: { value: number };
+  uChurn: { value: number }; // how much what shines there boils
   uPane: { value: Color };   // what shines through a lit pane: warm windows, the ice-blue heads of a ship's shield studs
   uPatch: { value: Vector4 };// the shield where a shot just landed: x, z on the ship, strength 0..1, how much wider it is (px)
   uHurt: { value: number };  // a painted hull's scorched plates and dark seam, 0..1
@@ -76,7 +77,7 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
   const mat = new MeshStandardMaterial({ map: maps.a, roughness: 1, metalness: 1 }) as NebulaMaterial;
   mat.envMapIntensity = 1;
   const u: NebulaUniforms = { uTeam: { value: new Color(NEUTRAL) }, uSel: { value: new Vector4(1, 0, 0, 0) }, uLamp: { value: 0 },
-    uPower: { value: 0 }, uBurn: { value: 0 }, uScar: { value: 1 }, uGone: { value: 0 }, uPiece: { value: -1 }, uMid: { value: middles(PIECES) }, uMids: { value: PIECES.length }, uRag: { value: new Vector2(15, 0.13) }, uFlash: { value: 0 }, uShield: { value: 0 }, uTime: { value: 0 }, uPane: { value: new Color(1, 0.82, 0.55) }, uPatch: { value: new Vector4() }, uHurt: { value: 0 }, uSweep: { value: 1e4 }, uCrack: { value: 0 }, uWeak: { value: 0 }, uHole: { value: new Vector4(0, 0, 0, 0) }, uClip: { value: -1e4 },
+    uPower: { value: 0 }, uBurn: { value: 0 }, uScar: { value: 1 }, uGone: { value: 0 }, uPiece: { value: -1 }, uMid: { value: middles(PIECES) }, uMids: { value: PIECES.length }, uRag: { value: new Vector2(15, 0.13) }, uFlash: { value: 0 }, uShield: { value: 0 }, uTime: { value: 0 }, uChurn: { value: 0 }, uPane: { value: new Color(1, 0.82, 0.55) }, uPatch: { value: new Vector4() }, uHurt: { value: 0 }, uSweep: { value: 1e4 }, uCrack: { value: 0 }, uWeak: { value: 0 }, uHole: { value: new Vector4(0, 0, 0, 0) }, uClip: { value: -1e4 },
     uTear: { value: [new Vector3(), new Vector3(), new Vector3()] }, uTorn: { value: 0 }, uFloor: { value: 0 } };
   mat.u = u;
   mat.customProgramCacheKey = () => `nebula${painted ? "P" : ""}${placed ? "L" : ""}`;
@@ -90,7 +91,7 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
         uniform mat3 normalMatrix;
         uniform sampler2D tN, tD, tE; ${painted ? "uniform sampler2D tM;" : ""}
         uniform vec3 uTeam; uniform vec4 uSel;
-        uniform vec3 uPane; uniform vec4 uPatch; uniform vec4 uHole; uniform vec2 uMid[${MOST_PIECES}], uRag; uniform int uMids; uniform float uHurt, uPiece, uSweep, uCrack, uWeak; float nLit = 1.0, nFront = 0.0, nVein = 0.0; float nGlow, nSoot = 0.0, nTorn = 0.0; uniform float uLamp, uPower, uBurn, uScar, uGone, uFlash, uShield, uTime, uClip;
+        uniform vec3 uPane; uniform vec4 uPatch; uniform vec4 uHole; uniform vec2 uMid[${MOST_PIECES}], uRag; uniform int uMids; uniform float uHurt, uPiece, uSweep, uCrack, uWeak; float nLit = 1.0, nFront = 0.0, nVein = 0.0; float nGlow, nSoot = 0.0, nTorn = 0.0; uniform float uLamp, uPower, uBurn, uScar, uGone, uFlash, uShield, uTime, uClip, uChurn;
         vec3 nN; vec4 nD, nE; float nPaint, nChar, nHot, nCoal = 0.0;
         float nHash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
         float nEmb1(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
@@ -136,7 +137,7 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
           float r = length(vObj.xz), k = nEmber(vObj.xz * 0.34), g2 = nEmber(vObj.xz * 0.034 + 7.0);
           nCoal = nChar * smoothstep(0.55, 1.0, uScar) * smoothstep(0.70, 0.94, k) * smoothstep(0.42, 0.72, g2 + 0.42 * smoothstep(80.0, 20.0, r)) * smoothstep(150.0, 60.0, r) * (0.75 + 0.25 * sin(uTime * 1.7 + g2 * 40.0));
         }
-        diffuseColor.rgb = mix(bare, uTeam * nD.r * 1.12, nPaint) * (1.0 - (uTear[0].z > 0.0 ? 0.96 : 0.86) * nChar) * (1.0 - 0.9 * nE.r * uLamp) * (1.0 - 0.88 * nSoot) * (1.0 - 0.6 * nTorn);
+        diffuseColor.rgb = mix(bare, uTeam * nD.r * 1.12, nPaint) * (1.0 - (uTear[0].z > 0.0 ? 0.96 : 0.86) * nChar) * (1.0 - 0.9 * nE.r * uLamp) * (1.0 - 0.9 * nE.g * step(0.001, uChurn)) * (1.0 - 0.88 * nSoot) * (1.0 - 0.6 * nTorn);
         if (nRim > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.24, 0.225, 0.21) * (0.35 + 0.9 * rag2), vec3(0.010), smoothstep(0.80, 0.62, nRim)), smoothstep(0.14, 0.50, nRim)); // a bright bent lip, soot behind it`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(nD.g, max(nD.g, 0.52), nPaint) + 0.3 * max(nChar, nSoot);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = nD.b * (1.0 - nPaint) * (1.0 - nChar) * (1.0 - nSoot);")
@@ -154,7 +155,9 @@ export function nebulaMaterial(maps: SheetMaps, placed = false): NebulaMaterial 
         ${painted ? "" : `{ vec2 q = floor(vObj.xz / 7.0); float c = nHash(q), few = 0.94 - 0.5 * uWeak; // some panes blink, some go dark for a while
           if (c > few) pane = 0.2 + 0.8 * step(0.35, nHash(vec2(c * 91.0, floor(uTime * 7.0 + c * 9.0)))); if (nHash(q + floor(uTime * 0.13 + c * 5.0)) > 0.9 - 0.3 * uWeak) pane = 0.08; }
         totalEmissiveRadiance += uTeam * nFront * (0.05 + 1.6 * nE.r + 1.2 * nDim) + mix(uTeam, vec3(1.0), 0.5) * nVein * (0.75 + 0.25 * sin(uTime * 11.0));`}
-        totalEmissiveRadiance += uPane * nE.g * uPower * nLit * pane * 0.9 * (1.0 - dead);
+        float boil = 0.0; if (uChurn > 0.0 && nE.g > 0.01) { // plasma turning over behind its glass: bright knots on dark folds, stirred as they go
+          vec2 q = vObj.xz * 0.52, w = vec2(nEmb1(q * 0.7 + vec2(uTime * 0.9, 3.0)), nEmb1(q * 0.7 + vec2(7.0, -uTime * 1.1))) * 2.6; float f = nEmb1(q + w + uTime * 0.7) * 0.6 + nEmb1(q * 2.1 - w + 5.0) * 0.4; boil = smoothstep(0.34, 0.72, f); pane = mix(1.0, 0.30 + 1.5 * boil, min(1.0, uChurn)); }
+        totalEmissiveRadiance += (uPane + boil * boil * boil * min(1.0, uChurn) * 0.40) * nE.g * uPower * nLit * pane * 0.9 * (1.0 - dead);
         totalEmissiveRadiance += vec3(1.0, 0.20, 0.03) * nHot * 0.13;
         totalEmissiveRadiance += mix(vec3(0.85, 0.05, 0.01), vec3(0.95, 0.15, 0.02), nCoal) * nCoal * 1.5;
         totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * uFlash * (0.35 + 0.4 * nD.r);

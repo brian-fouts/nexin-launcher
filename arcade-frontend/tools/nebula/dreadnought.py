@@ -152,11 +152,11 @@ def barrel(p, big):
     p.add(box(9.1, 0, 12.5, 1.5, 6.4, 0.8, inset=0.12), DARK, 0.12)
     for s in (1, -1): p.add(box(8.0, 3.2 * s, 12.5, 1.0, 1.0, 1.0), STEEL, 0.1); p.add(box(9.4, 5.2 * s, 7.8, 2.6, 1.4, 1.0), DARK, 0.12)
 
-def ribs(p, k):
+def ribs(p, k, tears=None, name="dreadnought"):
     """What shows through hole number k: a dark floor, the hull's frames bent and broken, a pipe, torn cables."""
-    x, y, r = TEARS[k]; w = r + 3.2
+    x, y, r = (tears or TEARS)[k]; w = r + 3.2
     if p.only == "lo":  # one flat plate, kept inside the hull's own outline: what is on it is in the picture
-        O = offset(closed("dreadnought"), -1.2); inside = lambda u, v: sum(((a[1] > v) != (b[1] > v)) and u < (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]) + a[0] for a, b in zip(O, O[1:] + O[:1])) % 2 == 1
+        O = offset(closed(name), -1.2); inside = lambda u, v: sum(((a[1] > v) != (b[1] > v)) and u < (b[0] - a[0]) * (v - a[1]) / (b[1] - a[1]) + a[0] for a, b in zip(O, O[1:] + O[:1])) % 2 == 1
         P = []
         for i in range(14):
             a = i / 14 * 2 * math.pi; d = w

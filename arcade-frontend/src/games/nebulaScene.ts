@@ -7,7 +7,7 @@ import { teamColor } from "../art/nebulaMaterial";
 import { ARM_ANGLES, ARM_SPLIT_S, DOCK, ClampModel, DockModel, lightScene, loadModels, ShipModel, StationModel, STATION, topCamera, ShipWreck, BARE, type Loadout, type StationLook } from "../art/nebulaModels";
 import { StationShow } from "../art/nebulaShow";
 import { loadHudArt } from "../art/nebulaHudArt";
-import { BLAST_S, type BlastKind } from "../art/nebulaBig";
+import { BLAST_S, CHARGED_R, PLASMA_R, type BlastKind } from "../art/nebulaBig";
 import { NebulaSpace } from "../art/nebulaSpace";
 import { diff } from "./nebulaWrap";
 import type { Beam, Shot } from "./nebulaPredict";
@@ -28,7 +28,7 @@ export interface Frame {
   me: number; ships: ShipDraw[]; shots: readonly Shot[]; sparks: Spark[]; flashes: Flash[]; booms: Boom[]; ripples: Ripple[]; bursts?: Burst[]; beams?: readonly Beam[];
   station: { x: number; y: number; look: StationLook } | null;
 }
-export const FLARE_S = 0.55, MUZZLE_S = 0.05, BIG_MUZZLE_S = 0.34, SPARK_S = 0.35, STUCK_S = 0.4, RIPPLE_S = 0.4;
+export const FLARE_S = 0.55, MUZZLE_S = 0.05, BIG_MUZZLE_S = 0.34, SPIT_S = 0.2, SPARK_S = 0.35, STUCK_S = 0.4, RIPPLE_S = 0.4;
 
 /** How many ships can be breaking up at once (as many as there are ships). */
 const BOOMS = 12;
@@ -53,11 +53,11 @@ export class NebulaScene {
     scene.add(space.group, ...fx.meshes, station.group, clamps.mesh, ...docks.map((d) => d.group), ...ships.map((s) => s.group));
     const s = new NebulaScene(canvas, renderer, scene, cam, space, fx, ships, station, docks, at, wrecks, clamps);
     s.size(64, 64, 1);
-    for (const hurt of [false, true]) for (const cls of ["scout", "dreadnought"] as const) {
+    for (const hurt of [false, true]) for (const cls of ["scout", "interceptor", "gunship", "dreadnought"] as const) {
       ships.forEach((m, i) => { m.fit(hurt ? FULL : BARE, cls, +hurt); m.place(i * 40 - 220, 0, i, i); m.look({ hurt: hurt ? 2 : 1, shield: 1 }); m.mend(fx, false, 0); });
       const p = hurt ? "hurt" as const : "whole" as const;
       station.place(0, 0); station.look({ team: 0, arms: [p, p, p, "gone"], orb: p, open: hurt ? 1 : 0, burnt: 0, aim: ARM_ANGLES }, 0); for (let i = 0; i < 4; i++) station.breakOff(i, hurt ? ARM_SPLIT_S + 0.1 : 0.1, 0); // whole, then in pieces
-      fx.begin(); fx.burn(0, 0, 9, 0, 1); fx.slug(9, 9, 0, teamColor(0)); fx.jet(0, 0, 0, 20, 9, 1, 0); wrecks[0].draw(fx, 0, 0, 0, 0, 0.1, 1, 0, cls); fx.big.shell("siege", 0, 0, 0, teamColor(0), 0); fx.big.shadow("dreadnought", 0, 0, 0, 9); fx.big.burst("shock", 0, 0, 100, 0.1, 1); fx.end();
+      fx.begin(); fx.burn(0, 0, 9, 0, 1); fx.slug(9, 9, 0, teamColor(0)); fx.jet(0, 0, 0, 20, 9, 1, 0); wrecks[0].draw(fx, 0, 0, 0, 0, 0.1, 1, 0, cls); fx.big.shell("siege", 0, 0, 0, teamColor(0), 0); fx.big.shadow("dreadnought", 0, 0, 0, 9); fx.big.burst("shock", 0, 0, 100, 0.1, 1); fx.big.burst("charged", 0, 0, 95, 0.1, 1); fx.big.beam(true, 0, 0, 200, 0, teamColor(0), 1, 0, true, 1); fx.big.charging(0, 0, 0, teamColor(0), 1, 0); fx.end();
       s.box(1192, 671); space.update(0, 0, 596, 335, 1); renderer.render(scene, cam);
     }
     for (let i = 0; i < 4; i++) station.breakOff(i, -1, 0); wrecks[0].hide(); for (const m of ships) m.fit(BARE);
@@ -109,17 +109,24 @@ export class NebulaScene {
       const m = this.models[i], x = diff(cx, o.x), y = diff(cy, o.y), on = o.on && Math.abs(x) < hw && Math.abs(y) < hh;
       m.group.visible = on;
       if (!on) continue;
-      m.fit(o.fit, o.cls, o.up); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, struck: o.struck, t: now }); m.place(x, y, o.a, i === f.me ? 12 : i);
+      m.fit(o.fit, o.cls, o.up); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, struck: o.struck, t: now, charge: o.charge ?? 0 }); m.place(x, y, o.a, i === f.me ? 12 : i);
       if (s && sees && StationModel.covers(diff(s.x, o.x), diff(s.y, o.y), s.look.arms)) m.shadow(fx, x, y, o.a, 1 - 0.8 * this.show.glare);
       else if (this.overDock(o.x, o.y)) m.shadow(fx, x, y, o.a);
       m.thrust(fx, o.px, o.py, now); m.mend(fx, o.mend, now); if (this.left[i] !== undefined) m.flare(fx, (now - this.left[i]) / FLARE_S, now);
       if (o.hurt === 2) m.burn(fx, now, i);
+      if (o.charge && m.big === "gunship" && m.up) { const p = m.muzzle(0, P); fx.big.charging(p.x, p.y, p.a, teamColor(m.team), o.charge, now + i); }
+    }
+    if (f.beams) for (const b of f.beams) {
+      if (!b.on || (b.w !== "laser" && b.w !== "focus")) continue; const x2 = diff(cx, b.x2), y2 = diff(cy, b.y2); let x = diff(cx, b.x), y = diff(cy, b.y);
+      if (Math.max(x, x2) < -hw || Math.min(x, x2) > hw || Math.max(y, y2) < -hh || Math.min(y, y2) > hh) continue;
+      const m = b.i >= 0 && this.models[b.i].group.visible ? this.models[b.i] : null; if (m) { const p = m.muzzle(0, P); x = p.x; y = p.y; } // from its lens as it stands now
+      fx.big.beam(b.w === "focus", x, y, x2, y2, teamColor(b.team), b.i >= 0 ? f.ships[b.i].charge ?? 0 : 0, now + Math.max(0, b.i), b.stopped, Math.max(0, b.i) + 1);
     }
     if (f.bursts) for (const q of f.bursts) {
       if (!q.on) continue;
       const age = now - q.t; if (age >= BLAST_S || age < 0) { q.on = false; continue; }
       const seed = q.seed ?? Math.floor(q.t * 60) % 997, x = diff(cx, q.x), y = diff(cy, q.y); if (Math.abs(x) > hw + q.r || Math.abs(y) > hh + q.r || !(q.w in HEAVY)) continue;
-      fx.big.burst(q.w as BlastKind, x, y, q.r, age, seed);
+      fx.big.burst(q.w as BlastKind, x, y, q.r, age, seed, teamColor(q.team));
       if (q.w === "shock") for (let i = 0; i < f.ships.length; i++) { // the wave takes the exhaust and dust of every ship in it along
         const o = f.ships[i]; if (!o.on || !this.models[i].group.visible) continue; const dx = diff(q.x, o.x), dy = diff(q.y, o.y), d = Math.hypot(dx, dy), r = this.models[i].r;
         if (d < q.r + r) fx.big.blown(x + dx, y + dy, Math.atan2(dy, dx), r, (age - 0.10 - 0.12 * Math.min(1, d / q.r)) / 0.45, i + seed);
@@ -130,17 +137,17 @@ export class NebulaScene {
       let left = this.flown.get(b); if (b.w in HEAVY && (!left || left.born !== b.born)) this.flown.set(b, left = { born: b.born, t: now }); // the slots are used again: a new birth is a new shot
       const x = diff(cx, b.px), y = diff(cy, b.py);
       if (Math.abs(x) > hw || Math.abs(y) > hh) continue;
-      if (b.w in HEAVY) fx.big.shell(b.w as BlastKind, x, y, b.a, teamColor(b.team), now, now - left!.t); else if (b.w === "arm") fx.shell(x, y, b.a, teamColor(b.team)); else if (b.w === "needle") fx.needle(x, y, b.a, teamColor(b.team)); else fx.slug(x, y, b.a, teamColor(b.team));
+      if (b.w === "siege" || b.w === "shock") fx.big.shell(b.w, x, y, b.a, teamColor(b.team), now, now - left!.t); else if (b.w === "plasma" || b.w === "charged") fx.big.plasma(x, y, b.a, b.r || (b.w === "charged" ? CHARGED_R : PLASMA_R), teamColor(b.team), now, now - left!.t, b.w === "charged"); else if (b.w === "arm") fx.shell(x, y, b.a, teamColor(b.team)); else if (b.w === "needle") fx.needle(x, y, b.a, teamColor(b.team)); else fx.slug(x, y, b.a, teamColor(b.team));
     }
     for (const q of f.flashes) {
       if (!q.on) continue;
-      const heavy = q.gun < 0 && this.models[q.ship].big !== null, k = (now - q.t) / (heavy ? BIG_MUZZLE_S : MUZZLE_S);
+      const heavy = q.gun < 0 && this.models[q.ship].big !== null, k = (now - q.t) / (heavy ? this.models[q.ship].big === "gunship" ? SPIT_S : BIG_MUZZLE_S : MUZZLE_S);
       if (k >= 1 || k < 0) { q.on = false; continue; }
       if (q.gun >= 0) {
         if (!s || !sees) continue;
         const gx = sx + Math.cos(ARM_ANGLES[q.gun]) * STATION.gunAt, gy = sy + Math.sin(ARM_ANGLES[q.gun]) * STATION.gunAt, side = q.side ? 5 : -5;
         fx.muzzle(gx + Math.cos(q.a) * 23 - Math.sin(q.a) * side, gy + Math.sin(q.a) * 23 + Math.cos(q.a) * side, q.a, teamColor(s.look.team), 24, k);
-      } else if (heavy) { const m = this.models[q.ship]; m.fire(q.t); if (m.group.visible) { const p = m.muzzle(0, P); fx.big.muzzle(p.x, p.y, p.a, teamColor(m.team), k, q.ship + Math.floor(q.t * 10)); } }
+      } else if (heavy) { const m = this.models[q.ship]; m.fire(q.t); if (m.group.visible) { const p = m.muzzle(0, P), seed = q.ship + Math.floor(q.t * 10); if (m.big === "gunship") fx.big.spit(p.x, p.y, p.a, teamColor(m.team), k, seed, m.up ? 1.35 : 1); else fx.big.muzzle(p.x, p.y, p.a, teamColor(m.team), k, seed); } }
       else if (this.models[q.ship].group.visible) { const p = this.models[q.ship].muzzle(q.side, P); fx.muzzle(p.x, p.y, p.a, teamColor(this.models[q.ship].team), 14, k); }
     }
     for (const q of f.sparks) {
@@ -172,5 +179,5 @@ export class NebulaScene {
   destroy() { this.renderer.dispose(); this.canvas.remove(); }
 }
 /** Guns whose shells burst with a blast. */
-const HEAVY = { siege: 1, shock: 1 } as const;
+const HEAVY = { siege: 1, shock: 1, plasma: 1, charged: 1 } as const;
 const P = { x: 0, y: 0, a: 0 }, FULL: Loadout = { engine: 3, shield: 3, bot: 3, gun: "needle" };
