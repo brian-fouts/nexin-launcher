@@ -338,8 +338,10 @@ class Game(BaseGame):
         if s is None:
             return
         if connected:
-            was, s.here = s.here, True
+            was, go, s.here = s.here, s.go, True
             s.new_page(self.t)
+            if was:
+                s.go = go  # a second tab: the first one still sends its count, which is no new press
             if not was and s.state == DOCKED:
                 self._face_station(s)  # a page without a mouse launches where it points
         elif s.here:

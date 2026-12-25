@@ -137,6 +137,23 @@ def test_a_tap_counts_after_a_reload_too():
     assert s.state == FLYING
 
 
+def test_a_second_tab_launches_nobody():
+    """The first tab keeps sending the press it counted long ago: only a key held in either tab, or a new press, launches."""
+    g = game(begin=False)
+    g.add_player("p", "x")
+    g.set_connected("p", True)
+    g.begin()
+    s = g.ship_of("p")
+    s.go = 1  # a tap while the docks were shut
+    g.set_connected("p", True)
+    g.command("p", {"seq": 9, "mx": 0, "my": 0, "go": 1, "life": s.life})
+    run(g, D.PRESS_BUFFER)
+    assert s.state == DOCKED
+    g.command("p", {"seq": 10, "mx": 0, "my": 0, "go": 2, "life": s.life})
+    g.step(DT)
+    assert s.state == FLYING
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tap", [False, True])
 async def test_a_press_on_the_loading_screen_starts_the_match(tap):
