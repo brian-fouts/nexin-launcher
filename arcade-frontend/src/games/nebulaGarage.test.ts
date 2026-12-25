@@ -13,7 +13,7 @@ import { SK_CENTRE_W, SK_GAP, SK_PAD } from "./skimmerLogic";
 import { readFileSync } from "node:fs";
 
 const S = vi.hoisted(() => ({ art: true, drawn: [] as any[] }));
-vi.mock("../audio", () => ({ play: () => {}, audioCtx: () => null, loadClips: async () => {} }));
+vi.mock("../audio", () => ({ play: () => {}, prepare: () => {}, loadClips: async () => {} }));
 vi.mock("./shopLogic", async (real) => { const m = await real<typeof import("./shopLogic")>(); return { ...m, hasAtlas: (g: string) => (g.startsWith("nexin-nebula") ? S.art : m.hasAtlas(g)) }; });
 vi.mock("./nebulaScene", () => ({ NebulaScene: { load: async () => ({ calls: { draw: 0, triangles: 0 }, size() {}, follow() {}, destroy() {}, muzzle: (_i: number, _s: number, x: number, y: number, a: number, o: any) => Object.assign(o, { x, y, a }),
   draw: (f: any) => { S.drawn.push(f.ships.map((s: any) => ({ x: s.x, y: s.y, hurt: s.hurt, fit: { ...s.fit }, mend: s.mend, struck: { ...s.struck } }))); } }) } }));

@@ -57,15 +57,20 @@ export function setMuted(m: boolean) {
   if (master) master.gain.value = m ? 0 : 0.6;
 }
 
+let unlocked = false;
+/** Builds the sound output, silent until unlock(). That takes about 0.1 s of the page's time, so a game may do it behind
+ *  its loading screen (Nexin Nebula) and not on the player's first key; without it, unlock() does it. */
+export function prepare() {
+  if (ctx) return;
+  ctx = new AudioContext();
+  master = ctx.createGain();
+  master.gain.value = muted ? 0 : 0.6;
+  master.connect(ctx.destination);
+}
 export function unlock() {
-  if (!ctx) {
-    ctx = new AudioContext();
-    master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.6;
-    master.connect(ctx.destination);
-    void loadClips(FILES);
-  }
-  if (ctx.state === "suspended") ctx.resume();
+  prepare();
+  if (!unlocked) { unlocked = true; void loadClips(FILES); }
+  if (ctx!.state === "suspended") ctx!.resume();
 }
 
 /** Fetches and decodes clips not yet in (each once per page, even when asked again while in flight). FILES load at
@@ -88,7 +93,7 @@ export const hasClip = (name: string) => buffers.has(name);
  *  game's scale). `gap` (s, at least MIN_GAP) is the least time between two plays of `name`.
  *  `group`: a new sound of a group stops the one still playing (quick weapon switches never talk over each other). */
 export function play(name: string, opts: { vol?: number; rate?: number; gap?: number; delay?: number; exact?: boolean; pan?: number; group?: string } = {}) {
-  if (!ctx || !master || muted) return;
+  if (!ctx || !master || muted || !unlocked) return;
   const pick = name.split("|");
   const n = pick[Math.floor(Math.random() * pick.length)];
   const buf = buffers.get(n);
