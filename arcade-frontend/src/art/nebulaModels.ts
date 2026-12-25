@@ -3,14 +3,14 @@
 // relative to the camera (the shortest way round the map), so numbers stay small everywhere.
 import { AmbientLight, Color, DirectionalLight, Group, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, type BufferGeometry, type Texture, type WebGLRenderer } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { loadSheet, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps } from "./nebulaMaterial";
+import { loadSheet, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps, PIECES } from "./nebulaMaterial";
 import type { NebulaFx } from "./nebulaFx";
 
 /** Station sizes (Balance v1; tools/nebula/station.py builds to them). */
 export const STATION = { deckR: 160, armTip: 240, armW: 46, gunAt: 217, orbR: 44 } as const;
 export const ARM_ANGLES = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4] as const;
 /** How long a broken-off arm tumbles and burns (s), and how long a wreck does. */
-export const ARM_OFF_S = 2, WRECK_S = 1.2;
+export const ARM_SPLIT_S = 1.05, ARM_OFF_S = 2.5, WRECK_S = 1.2;
 const HINGE_R = STATION.orbR + 11;
 /** The view: 800,000 px² of world on every screen shape. */
 export const VIEW_AREA = 800_000;
@@ -95,8 +95,9 @@ export class WreckModel {
   readonly group = new Group();
   private mat: NebulaMaterial; private bits: Mesh[]; private at: [number, number, number][];
   constructor(m: NebulaModels) {
-    this.mat = nebulaMaterial(m.scoutMaps); this.group.visible = false;
+    this.mat = nebulaMaterial(m.scoutMaps); this.mat.transparent = true; this.group.visible = false;
     this.bits = [0, 1, 2, 3, 4, 5].map((i) => new Mesh(m.scout.geo[`piece_${i}`], this.mat)); this.at = [0, 1, 2, 3, 4, 5].map((i) => m.scout.at[`piece_${i}`]); this.group.add(...this.bits);
+    for (const b of this.bits) b.renderOrder = 6; // see-through when it fades: after what lies under the ships
   }
   hide() { this.group.visible = false; }
   /** The ship died at (x, y) heading `a`, `age` seconds ago (positions already moved on with its momentum). */
@@ -174,7 +175,7 @@ export class StationModel {
   private arms: { root: Group; whole: Mesh; hurt: Mesh; stump: Mesh; pod: Group; gun: Mesh; gunHurt: Mesh }[] = [];
   private petals: { pivot: Group; out: Mesh; inn: Mesh }[] = [];
   private orb: Mesh<SphereGeometry, ShaderMaterial>;
-  private offs: { root: Group; mat: NebulaMaterial }[] = [];
+  private offs: { root: Group; mat: NebulaMaterial; whole: Mesh; bits: Group[] }[] = [];
   constructor(m: NebulaModels) {
     const g = m.station.geo;
     this.deckMat = nebulaMaterial(m.deckMaps); this.parts = nebulaMaterial(m.partMaps);
@@ -189,8 +190,12 @@ export class StationModel {
       this.group.add(root); this.arms.push({ root: slide, whole, hurt, stump, pod, gun, gunHurt });
     }
     for (let i = 0; i < 4; i++) { // the pieces that break away: the arm outside its torn root, with the pod's lamps dead
-      const mat = nebulaMaterial(m.partMaps), root = new Group(); mat.u.uGrain.value = 0.12; root.visible = false;
-      root.add(new Mesh(g.arm_off, mat)); this.group.add(root); this.offs.push({ root, mat });
+      const mat = nebulaMaterial(m.partMaps), root = new Group(), whole = new Mesh(g.arm_off, mat); mat.transparent = true; root.visible = false;
+      const bits = PIECES.map(([px, pz], n) => { // the same arm again, each showing one piece of it, turning about that piece's middle
+        const own = nebulaMaterial(m.partMaps); own.transparent = true; const mine = own.u.uPiece; Object.assign(own.u, mat.u, { uPiece: mine }); mine.value = n;
+        const bit = new Group(), mesh = new Mesh(g.arm_off, own); mesh.position.set(-px, -8, -pz); mesh.renderOrder = 4; bit.add(mesh); bit.visible = false; return bit;
+      });
+      whole.renderOrder = 4; root.add(whole, ...bits); this.group.add(root); this.offs.push({ root, mat, whole, bits });
     }
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2, side = new Group(), pivot = new Group(), out = new Mesh(g.petal, this.parts), inn = new Mesh(g.petal_in, this.parts);
@@ -202,16 +207,22 @@ export class StationModel {
     this.orb.scale.y = 0.34; this.orb.position.y = 6; this.group.add(this.orb);
   }
   place(x: number, y: number) { this.group.position.set(x, 0, y); }
-  /** An arm that broke off, `age` seconds ago: it swings out from its root, turns over slowly, burns and is gone at ARM_OFF_S.
-   *  A negative or later age hides it. Its middle (from the station's) goes to `out`. */
-  breakOff(i: number, age: number, team: number, out?: { x: number; y: number }) {
-    const { root, mat } = this.offs[i]; root.visible = age >= 0 && age < ARM_OFF_S; if (!root.visible) return;
+  /** An arm that broke off, `age` seconds ago: it swings out from its root, turns over slowly and burns
+   *  black; at ARM_SPLIT_S it comes apart, and the pieces fade in their smoke by ARM_OFF_S. A negative or later age hides
+   *  it. The middles of its pieces (from the station's) go to `out`. */
+  breakOff(i: number, age: number, team: number, out?: { x: number; y: number }[]) {
+    const { root, mat, whole, bits } = this.offs[i]; root.visible = age >= 0 && age < ARM_OFF_S; if (!root.visible) return;
     const a = ARM_ANGLES[i], k = age / ARM_OFF_S, way = 78 * age - 9 * age * age, turnTo = a + (i % 2 ? -1 : 1) * (0.16 * age + 0.30 * age * age), r = STATION.deckR + way * 0.75;
     // the mesh turns about its own middle, 42 px out from the root
     const mx = Math.cos(a) * (r + 42) - Math.sin(a) * 10 * age, my = Math.sin(a) * (r + 42) + Math.cos(a) * 10 * age;
     root.position.set(mx - Math.cos(turnTo) * 42, 6, my - Math.sin(turnTo) * 42); root.rotation.set(0, -turnTo, 0); root.rotateX((i % 2 ? 1 : -1) * 0.42 * age); root.scale.setScalar(1 - 0.10 * k);
-    setTeam(mat, team); mat.u.uLamp.value = age < 0.3 ? 0.5 * (Math.sin(age * 90) > 0 ? 1 : 0.2) : 0; mat.u.uGone.value = Math.max(0, (k - 0.42) / 0.58); mat.u.uFlash.value = Math.max(0, 0.5 - age * 6);
-    if (out) { out.x = mx; out.y = my; }
+    setTeam(mat, team); mat.u.uLamp.value = age < 0.3 ? 0.5 * (Math.sin(age * 90) > 0 ? 1 : 0.2) : 0; mat.u.uGone.value = Math.max(0, (age - 0.55) / (ARM_OFF_S - 0.55)); mat.u.uFlash.value = Math.max(0, 0.5 - age * 6);
+    const apart = Math.max(0, age - ARM_SPLIT_S), go = (1 - Math.exp(-1.6 * apart)) / 1.6, c = Math.cos(turnTo), s = Math.sin(turnTo); whole.visible = apart <= 0;
+    bits.forEach((b, n) => {
+      const [px, pz] = PIECES[n], x = px + (px - 44) * 0.9 * go + (n % 2 ? 5 : -4) * go, z = pz + pz * 2.4 * go;
+      b.visible = apart > 0; b.position.set(x, 8, z); b.rotation.set((n % 2 ? 0.5 : -0.6) * go, [0.9, -1.2, 1.1, -0.8][n] * go, (n > 1 ? -0.5 : 0.4) * go);
+      if (out) { out[n].x = root.position.x + x * c - z * s; out[n].y = root.position.z + x * s + z * c; }
+    });
   }
   /** Whether a point (from the station's middle) is over the deck or an arm: ships there drop a shadow. */
   static covers(dx: number, dy: number, arms: readonly ArmState[]) {
