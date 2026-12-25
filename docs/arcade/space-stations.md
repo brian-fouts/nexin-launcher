@@ -95,6 +95,13 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 - 2026-12-25, Q5/10 gold and dying:
   > "when you die you lose (half?) of your unspent gold. when you get a kill, you get an amount that scales depending
   > on the kill streak the person that died has."
+- 2026-12-25, objectives:
+  > "the space stations are the objectives we will start with, but maybe there will be other objectives later"
+
+## Scope: objectives
+
+- The first version has one kind of objective: space stations. Others may come later; none are designed yet.
+- *default* Stations are built as one type of objective, so another type can be added without reworking the match.
 
 ## Rules: gold and dying
 
