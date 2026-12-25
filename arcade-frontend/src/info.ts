@@ -101,13 +101,15 @@ export const GAMES: GameInfo[] = [
   },
   {
     slug: "nexin-nebula", name: "Nexin Nebula", accent: "#3d86ff",
-    tagline: "Small fast ships fight over one great space station. Break it, take it, and hide behind its guns.",
+    tagline: "Small fast ships fight over one great space station. Break it, take it, and spend its gold on your ship.",
     controls: ["W, A, S and D thrust up, left, down and right: you keep drifting when you let go · the mouse aims · hold the left button to fire",
+      "Gold comes in all match, more for kills, for breaking a station and for taking it. Dying costs half of what you haven't spent",
+      "B opens the shop, in your dock or on your own quiet station: engine, shield and repair bot in three steps each, and the needle gun",
       "You start in your dock, and it repairs you: the first thrust launches you where you aim",
-      "Sit on the open station for 15 seconds without an enemy on it, and it is your team's: it covers your ships and shoots at theirs",
+      "Sit on the open station for 15 seconds without an enemy on it, and it is your team's: it covers your ships, shoots at theirs, and pays everyone on your team extra gold for as long as you hold it",
       "To break an enemy station, shoot off its four arms, then the orb in the middle",
       "Fly off one side of the map and you come in on the other. First team to the kill limit wins"],
-    fun: "Everything drifts, so every shot is a guess about where someone will be. And the station keeps changing hands: get together, break it open, and hold it until the next wave comes.",
+    fun: "Everything drifts, so every shot is a guess about where someone will be. And the station keeps changing hands: get together, break it open, and hold it until the next wave comes: every second it is yours, it pays for your next upgrade.",
   },
 ];
 

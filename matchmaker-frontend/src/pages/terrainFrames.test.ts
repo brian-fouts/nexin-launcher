@@ -51,6 +51,10 @@ describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
       expect(frameUrl(f, toggleState(f), LIVE)).toBe(`https://arcade.loki-console.com/nexin-nebula?preview=${kind}&embed=1`)
     }
   })
+  it('Nexin Nebula stands at the top of the page while it waits for review, and the page opens on it', () => {
+    expect(FRAMES.slice(0, 3).map((f) => f.group)).toEqual(['Nexin Nebula', 'Nexin Nebula', 'Nexin Nebula'])
+    expect(initialFrame('')?.id).toBe('nebula-scout')
+  })
   it('points at the arcade sibling host on the live site, the local arcade dev server otherwise', () => {
     expect(gameOrigin('arcade', LIVE)).toBe('https://arcade.loki-console.com')
     expect(gameOrigin('arcade', { protocol: 'http:', hostname: 'localhost' })).toBe('http://localhost:5300')

@@ -38,6 +38,12 @@ describe('synopsis map', () => {
     expect(synopsis('Skimmer Skirmish')).toMatch(/two to four teams/) // step 9: 3-4 team matches
   })
 
+  it('Nexin Nebula names the station and the gold, and no ship you cannot fly yet', () => {
+    expect(synopsis('Nexin Nebula')).toMatch(/station/)
+    expect(synopsis('Nexin Nebula')).toMatch(/gold/)
+    expect(synopsis('Nexin Nebula')).not.toMatch(/fighter|frigate|gunship|dreadnought|interceptor/i)
+  })
+
   it('returns undefined for prototype keys and unknown names', () => {
     for (const k of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'Nope', '']) expect(synopsis(k)).toBeUndefined()
   })

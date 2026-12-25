@@ -228,11 +228,16 @@ def test_docks(teams):
 def test_the_browser_has_the_same_numbers():
     if not RULES.parent.is_dir():
         pytest.skip("arcade-frontend not in this checkout (container run)")
-    for path, switches in ((RULES, None), (RULES.with_name("nebulaGarageRules.json"), {"garage": True, "hulls": False})):
-        want = json.loads(json.dumps(D.front(switches)))  # the second one is for the shop's tests
+    for path, switches in ((RULES, OFF), (RULES.with_name("nebulaGarageRules.json"), None)):
+        want = json.loads(json.dumps(D.front(switches)))  # the first: a match begun on release 1; the second: what is live
         if os.environ.get("NEBULA_WRITE_FIXTURES"):
             path.write_text(json.dumps(want, indent=1) + "\n")
         assert json.loads(path.read_text()) == want
+
+
+def test_this_release_is_the_garage_without_the_other_hulls():
+    assert D.SWITCHES == {"garage": True, "hulls": False}
+    assert list(D.front()["classes"]) == ["scout"] and set(D.front()["weapons"]) == {"light", "needle"}
 
 
 def test_a_release_names_only_what_it_contains():

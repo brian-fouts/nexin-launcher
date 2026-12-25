@@ -6,6 +6,7 @@ import rules from "./nebulaGarageRules.json";
 import { garageItems, itemId } from "./nebulaGarage";
 import { boardWidth, showsBounty } from "./nebulaHud";
 import { MiniMap, NEBULA_COVERS, nebulaShopAtlas } from "../art/nebulaHudArt";
+import { infoFor } from "../info";
 import { garageLine } from "./nebulaLogic";
 import { groupFrames, shopDefLayout, SHOPS, tooltip } from "./shopLogic";
 import { SK_CENTRE_W, SK_GAP, SK_PAD } from "./skimmerLogic";
@@ -169,6 +170,14 @@ describe("what is bolted on shows", () => {
       client.state(view(), [], st, now); await settle();
       looks.forEach((h, i) => { step(view({}, { ships: [row(0, 1500, 3000), foe(i + 1)] })); expect(last()[7].hurt, `${levels} ${i + 1}`).toBe(h); });
     }
+  });
+});
+
+describe("the loading card", () => {
+  it("tells of gold, the shop's key and what the station pays, and of nothing that isn't in this release", () => {
+    const g = infoFor("nexin-nebula")!, all = [g.tagline, g.fun, ...g.controls].join(" ");
+    for (const w of [/B opens the shop/, /engine, shield and repair bot/, /needle gun/, /half of what you haven't spent/, /pays everyone on your team extra gold/]) expect(all).toMatch(w);
+    expect(all).not.toMatch(/fighter|frigate|gunship|dreadnought|interceptor|other ships? to buy|new hull/i);
   });
 });
 

@@ -12,7 +12,7 @@ from .nebula_wrap import MAP
 # All rules are built; what a release doesn't contain is off: the server refuses it and never sends a word about it.
 #   garage: gold, bounties, the shop, engine, shield, repair bot and the upgraded guns of the hulls that are on
 #   hulls: the five other hulls and their guns (only with the garage)
-SWITCHES = {"garage": False, "hulls": False}
+SWITCHES = {"garage": True, "hulls": False}  # release 2 (2026-12-25)
 
 # ------------------------------------------------------------------------------------------------ match
 SHIPS = 12
