@@ -108,7 +108,7 @@ export const CREDITS: Section[] = [
       { what: 'Castle Kit', by: 'Kenney', url: 'https://kenney.nl/assets/castle-kit', ...CC0, usedIn: 'Tower Defense, Stronghold, Castle Squabble (castle, every building incl. the Archery Range roof tower-slant-roof and the Siege Workshop siege-trebuchet, the Catapult Wagon: siege-catapult + flag + rocks, changed: battle LOD (merged into one mesh); the building level pieces (stone blocks, iron bands, pennants, shields, gilt finials) are made in code with the kit stone), Menagerie (Buildings group), Bling My Grunt (Garage, tower, barricade), Chonk Sticks (shop stall base, baked by arcade-frontend/tools/stall-bake), Capture the Flag (Old Fort walls, stairs and parapets; base flags and banners)' },
       { what: 'Ice Skates (one skate, on the goblin in the Ice Shenanigans listing picture: its ice left out)', by: 'IsaacTheMaverick (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/ice-skates-623771273fd44848bd3e4e55dc358190', ...CCBY4, usedIn: 'Launcher game listing pictures' },
-      { what: 'three.js (3D engine)', by: 'three.js authors', url: 'https://threejs.org', ...MIT, usedIn: 'Tower Defense, Menagerie, Terrain, Ice Shenanigans, Polar Pickup' },
+      { what: 'three.js (3D engine)', by: 'three.js authors', url: 'https://threejs.org', ...MIT, usedIn: 'Tower Defense, Menagerie, Terrain, Ice Shenanigans, Polar Pickup, Nexin Nebula' },
     ],
   },
   {
