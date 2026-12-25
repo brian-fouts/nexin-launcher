@@ -700,7 +700,7 @@ hulls the bot has seen, half as much weight for breaking an enemy station or hol
 - **The side that gets its heavy hulls first keeps winning:** the others die in bare Scouts and Interceptors (22 to 23 s median over 30 minutes, 2 teams), lose half of the savings each time and never catch up.
   Median lives of the big ones: Fighter 59 s, Gunship 48 s, Frigate 117 s, Dreadnought 356 s. Neither the Dreadnought nor the blasts alone explain it.
 - First Dreadnought after 4.8 minutes with 2 teams (median of 50; earliest 3.9), 5.5 with 3, 6.2 with 4. Never two in a team. All six hulls flown in 50 of 50, 49 of 50 and 7 of 25 matches (2, 3, 4 teams).
-- 2 teams are fair by side (27 and 23). With 3 teams the upper right dock wins 50 of 270, the lower right 117 and the upper left 103.
+- 2 teams are fair by side (27 and 23). With 3 teams the upper right dock wins 50 of 270, the lower right 115 and the upper left 105.
 - No number was changed for this; it is step 12's work.
 
 **Snowball check.** Best build each side can afford, compared by average duel ratio:
