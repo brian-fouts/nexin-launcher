@@ -35,7 +35,7 @@ import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScen
 import { groundLayers } from "../art/fangGroundLayers";
 import { FangBuildingKit, berryMaterials, buildingPools } from "../art/fangBuildings";
 import { buildingRows, type BuildingRow } from "./fangVillage";
-import { REPAIR_NIGHT, WORK_AT, WORK_NONE, blowStep, mendClip, workBuilding, workStand } from "./fangRepair";
+import { POSE, REPAIR_NIGHT, WORK_NONE, newRest, workPose, type Rest, blowStep, mendClip, workBuilding, workStand } from "./fangRepair";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
 import { BITE_GROUND, BODY, biteGround, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
@@ -180,8 +180,6 @@ const CHOP_CLAIMS = new ChopClaims(); // F4: this frame's chop stands (one chopp
 /** RP: workStand's scratch, and the via state after a tearing (tear-end: only once the bar has given way). */
 const WORK_OUT = { x: 0, y: 0, a: 0 };
 const TEAR_END = graphOf(KIND.vampire).names.indexOf("tear~idle");
-/** How long a body stays at its work when it is done (s: the length of tear-end) before it walks back to its spot. */
-const WORK_LINGER = 0.6;
 
 interface Actor {
   /** cto FB3: casting now (undefined: as loaded, casting) and its meshes (collected at the first pick) */
@@ -201,7 +199,7 @@ interface Actor {
   ox: number; oy: number;
   /** RP: the building it mends or tears at (chosen again when its heading or the rows change), when it last worked and
    *  when its building gave way (ms), and the repair clip's time last frame (the blows) */
-  work?: { b: BuildingRow | null; a: number; v: number; at: number; torn: number; clipT: number; low?: boolean };
+  work?: { b: BuildingRow | null; a: number; v: number; at: number; torn: number; clipT: number; low?: boolean; rest: Rest };
   /** the clip actually playing (a fallback when the model lacks the asked one); the drawn position last frame and the
    *  smoothed drawn speed (m/s), which sets a moving clip's rate (strideRate) */
   have: string; px: number; py: number; spd: number;
@@ -396,7 +394,7 @@ export class FangScene {
   private logFrame(a: Actor, now: number) {
     const cur = a.have ? a.mixer.existingAction(a.clips.get(a.have)!) : null;
     this.animLog.push([Math.round(now), a.fsm.g.names[a.fsm.s], a.clip, a.have, cur ? +cur.time.toFixed(3) : -1,
-      cur ? +cur.timeScale.toFixed(3) : -1, cur ? +cur.getEffectiveWeight().toFixed(2) : -1, a.model, a.gaps[a.fsm.s]]);
+      cur ? +cur.timeScale.toFixed(3) : -1, cur ? +cur.getEffectiveWeight().toFixed(2) : -1, a.model, a.gaps[a.fsm.s], +a.root.rotation.y.toFixed(3), +a.x.toFixed(3), +a.z.toFixed(3)]);
     if (this.animLog.length > 3000) this.animLog.shift();
   }
 
@@ -956,7 +954,7 @@ export class FangScene {
   /** The stand of a mending or tearing body into WORK_OUT: workStand's result. */
   private workAt(a: Actor, u: UnitRow, now: number): number {
     const tearing = u.state === STATE.tearing;
-    const w = (a.work ??= { b: null, a: NaN, v: -1, at: 0, torn: -Infinity, clipT: 0 });
+    const w = (a.work ??= { b: null, a: NaN, v: -1, at: 0, torn: -Infinity, clipT: 0, rest: newRest() });
     if (w.v !== this.rowsV || !(Math.abs(w.a - u.a) < 1)) { w.b = workBuilding(this.rows, u.x, u.y, u.a, tearing); w.v = this.rowsV; w.a = u.a; }
     w.at = now;
     if (tearing && w.b?.kind === "gate") this.village.hold(w.b.bid, now);
@@ -1129,13 +1127,12 @@ export class FangScene {
       if (this.actors.show(a, this.frameNo)) this.casters++;
       // F4: a chopper is drawn at its stand by the nearest trunk, facing it, so the axe bit meets the bark (CA6)
       const chop = u.state === WORKING ? chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT, CHOP_CLAIMS) : CHOP_NONE;
-      // RP: a body mending or tearing stands where its blow or grip meets the building; done, it lets go there first
+      // RP: a body mending or tearing stands where its blow or grip meets the building; done, it stays there till it moves (workPose)
       const onWork = u.state === STATE.repairing || u.state === STATE.tearing, work = onWork ? this.workAt(a, u, now) : WORK_NONE;
-      const linger = !onWork && !!a.work && u.state === STATE.idle && now - a.work.at < WORK_LINGER * 1000;
-      const tox = chop ? CHOP_OUT.x - u.x : work ? WORK_OUT.x - u.x : linger ? a.ox : 0, toy = chop ? CHOP_OUT.y - u.y : work ? WORK_OUT.y - u.y : linger ? a.oy : 0;
-      const step = a.work && !chop && (work || u.state === STATE.idle) && Math.hypot(tox - a.ox, toy - a.oy) > WORK_AT; // on its last steps in or out
-      const stepA = step ? (Math.atan2(toy - a.oy, tox - a.ox) * 180) / Math.PI : 0;
-      chopEase(a, tox, toy, dt);
+      const rest = a.work?.rest, posed = !chop && !!rest && (!!work || rest.on);
+      if (posed) workPose(a, rest, u.x, u.y, u.a, work, WORK_OUT, dt);
+      else { if (rest) rest.on = false; chopEase(a, chop ? CHOP_OUT.x - u.x : 0, chop ? CHOP_OUT.y - u.y : 0, dt); }
+      const step = posed && POSE.run, face = POSE.a; // on its last steps in
       if (a.lie && (Math.abs(u.x - a.lie.x) > 0.05 || Math.abs(u.y - a.lie.y) > 0.05)) a.lie = undefined; // moved again
       const ux = u.x + a.ox + (a.lie?.ox ?? 0), uy = u.y + a.oy + (a.lie?.oy ?? 0);
       const sp = toScene(ux, uy, SCENE_XZ), sx = sp[0], sz = sp[1]; // A1: the scratch pair, no [x, y] per actor
@@ -1158,7 +1155,7 @@ export class FangScene {
       const clip = g.clips[g.clip[s]], fsmRate = a.fsm.rate, changed = a.fsm.changed;
       const fade = changed ? a.fsm.fade : dr ? DRAG_FADE : 0.25;
       const lie = u.kind === KIND.vampire && (u.state === STATE.sleeping || clip === "get-up" || clip === "lie-down") ? sleepFacing(u.x, u.y, this.nests) : null;
-      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : step ? stepA : work ? WORK_OUT.a : u.a)) + (a.lie?.dyaw ?? 0); // asleep at its nest: head to the back of the mouth (art 6.5)
+      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : posed ? face : u.a)) + (a.lie?.dyaw ?? 0); // asleep at its nest: head to the back of the mouth (art 6.5)
       if (dr && clip === dr.clip) this.play(a, clip, dr.rate * fsmRate, -1, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1);
       else this.play(a, clip, clipRate(a.model, clip) / clipTf(clip, tf) * fsmRate * (u.state === STATE.repairing && (clip === "repair" || clip === "build") && this.nightWork ? REPAIR_NIGHT : 1), spd, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1); // stride follows the drawn speed
       if (u.uid === this.logUid) this.logFrame(a, now);
@@ -1178,7 +1175,7 @@ export class FangScene {
     this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
     this.burnFx.update(dt);
     this.village.update(now, dt, (x, y, r) => units.some((u) => (u.kind === KIND.hero || u.kind === KIND.villager || u.kind === KIND.soldier) && u.state !== 4 && Math.hypot(u.x - x, u.y - y) <= r),
-      (uid) => { const u = units.find((w) => w.uid === uid); return u ? { x: u.x, y: u.y, z: ground(u.x, u.y) - (this.actors.all.get(uid)?.body?.sunk ?? 0), a: u.a } : null; }); // DM7: arrows stay in the bodies they hit (and sink with them)
+      (uid) => { const u = units.find((w) => w.uid === uid); if (!u) return null; const d = this.actors.all.get(uid), x = u.x + (d?.ox ?? 0), y = u.y + (d?.oy ?? 0); return { x, y, z: ground(x, y) - (d?.body?.sunk ?? 0), a: u.a }; }); // DM7: arrows stay in the bodies they hit, where they are drawn (and sink with them)
     this.applyLook(look);
     this.forest?.update(this.camera, this.look); // crowns between the camera and your hero are cut (5-local #6)
     this.propCut.update(this.camera.position, this.look); // and tall rocks, ruins and props (art 13.10)

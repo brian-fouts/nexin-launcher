@@ -138,6 +138,18 @@ export function benchPage(app: HTMLElement) {
       dragUid, dragKind, Math.round(bx * 10), Math.round(by * 10), Math.round(a + 180) % 360, !held && st === 32 ? 36 : 4, 0];
     return { u, dr: held ? [[90, dragUid, sp]] : [] };
   };
+  // &done=1: the end of a job, every 10 s: the man and the girl at a battered brazier and a vampire tearing at another
+  // for 3 s, 3.5 s standing, then each walks off its own way.
+  const done = q.get("done") !== null, D0 = [Math.round(vx + ox) - 3, Math.round(vy + oy) + 4];
+  if (done) buildings.push([90, 4, D0[0] - 1, D0[1] - 1, D0[0] + 1, D0[1] + 1, 0, 3, 60, 0, 0, 1, 0], [91, 4, D0[0] + 6, D0[1] - 1, D0[0] + 8, D0[1] + 1, 0, 3, 100, 0, 0, 1, 0]);
+  const doneRows = (sec: number): number[] => {
+    const c = sec % 10, out: number[] = [], go = Math.max(0, c - 6.5) * 3;
+    for (const [uid, kind, x, y, cx, to, st] of [[600, 2, D0[0] - 1.5, D0[1] - 0.5, D0[0], 200, 5], [601, 2, D0[0] + 1.5, D0[1] - 1.5, D0[0], 0, 5], [602, 1, D0[0] + 6.5, D0[1] - 1.5, D0[0] + 7, 270, 6]]) {
+      const r = (to * Math.PI) / 180, a = go ? to : (Math.atan2(D0[1] - y, cx - x) * 180) / Math.PI + 360;
+      out.push(uid, kind, Math.round((x + Math.cos(r) * go) * 10), Math.round((y + Math.sin(r) * go) * 10), Math.round(a) % 360, c < 3 ? st : go ? 1 : 0, 100);
+    }
+    return out;
+  };
   let k = 0;
   const push = () => {
     const w = walkPos(k / 10, walkLen);
@@ -173,6 +185,7 @@ export function benchPage(app: HTMLElement) {
       if (!whole && (c === 40 || c === 90)) { buildings.find((b) => b[0] === 70)![12] = c === 40 ? 1 : 0; newStat = true; }
       if (!whole && c === 40) hurtFx.push({ k: "sab", b: 70, kd: "gate" });
     }
+    if (done) u.push(...doneRows(k / 10));
     const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
     if (dragged) u.push(...dragged.u);
     const fx = sfx ? sfxRound(k, mx, my, u) : hurtFx;

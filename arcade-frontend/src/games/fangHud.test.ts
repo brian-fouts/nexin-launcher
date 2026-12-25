@@ -178,13 +178,15 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect(ui.dark({ k: "dark", n: 0, o: 0 })).toBeNull();
     const sum = ui.nightSummary({ k: "nightsum", lines: ["2 sent to the quarry at night were killed", "bear broke the east wall at night (wood)", 5] },
       "Last night: 2 villagers lost, 2 at the quarry");
-    expect(sum).toBe("Last night: 2 villagers lost, 2 at the quarry. 2 sent to the quarry at night were killed. bear broke the east wall at night (wood)");
-    expect(ui.nightSummary({ k: "nightsum", lines: ["bear lost at the south wall"] })).toBe("bear lost at the south wall");
+    expect(sum).toBe("Last night: 2 villagers lost, 2 at the quarry. 2 sent to the quarry at night were killed. Bear broke the east wall at night (wood)");
+    expect(ui.nightSummary({ k: "nightsum", lines: ["bear lost at the south wall"] })).toBe("Bear lost at the south wall");
+    expect(ui.nightSummary({ k: "nightsum", lines: ["2 walls were damaged", "3 to repair, nobody on it. Pick a villager, Repair (V)."] }, "Last night: 1 villager lost, 1 at the quarry"))
+      .toBe("3 to repair, nobody on it. Pick a villager, Repair (V). Last night: 1 villager lost, 1 at the quarry. 2 walls were damaged"); // what to do first
     expect(ui.nightSummary({ k: "nightsum", lines: "x" })).toBeNull();
     expect(ui.nightSummary({ k: "other", lines: ["a"] })).toBeNull();
     ui.hint(sum, { tone: "danger" });
     hint = dom.hud.all("hud-hint")[0];
-    expect(hint.textContent).toContain("bear broke the east wall at night (wood)");
+    expect(hint.textContent).toContain("Bear broke the east wall at night (wood)");
     expect(within(hint, "hud-bottom")).toBe(true);
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
     expect(dom.stage.children.filter((c: MiniEl) => c !== dom.canvas && /wall|night/i.test(c.textContent ?? "")).length).toBe(0);

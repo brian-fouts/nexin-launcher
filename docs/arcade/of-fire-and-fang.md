@@ -5564,7 +5564,7 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
 - **Lamp wood for a fallen brazier:** none once the humans know it fell. One that fell unseen is charged its 4 wood, else the stock tells them.
 - **Short:** the villager goes back to its old job and keeps the order (a woodcutter called off wood because wood is short would
   never end it). Nobody is sent until the stock above the lamp wood covers, for each good, **min(rest of the bill, 5 units)**. The hint slot says
-  once "Repairs wait: not enough wood" (or stone), or "Repairs wait: the wood is for tonight's lights". *Test:* 5 torches,
+  once "Repairs wait: not enough wood" (or stone), or "Repairs wait: wood kept for the lights". *Test:* 5 torches,
   10 wood, before dusk: nobody sent, no wood spent; a 5 wood bar: sent at 15, not at 14.
 - **The bill** (estimate, a bad night): 1v1, one wall and one bar = 10 wood; 6v6, six walls, a bar and a brazier = 37 wood + 1 stone.
   One worker gathers ~142 wood a day, so it is 7% of one worker's day at 1v1 and 26% at 6v6, where ~36 work.
@@ -5576,7 +5576,7 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
   ordered to repair, empty list: it cuts; a wall drops to 50%: it repairs, then cuts again.
 - **Well lit = light >= 0.55 (`LIT_SPOT`) where the repairer stands**: 8.7 m from a torch, 15.6 m from a brazier. For walls and gates
   that is the **village side**, never outside. From the starter lights every ring piece passes at 1v1, 3v3 and 6v6 (computed), so
-  a village that keeps its lights can mend its whole ring at night. *Test:* 0.54 refused, 0.56 accepted; "Too dark to repair. It waits for dawn."
+  a village that keeps its lights can mend its whole ring at night. *Test:* 0.54 refused, 0.56 accepted; "Too dark to repair until dawn."
 - **Dusk:** a repairer with a listed, well-lit building stays at work; every other one goes home with the rest, and repairs again at dawn.
   It leaves for its lit spot when the last such building is done or its light goes out.
 - **Only known damage is listed**, HP and sabotage alike: when a human has seen it (RP-R1). A villager walking to a wall nobody
@@ -5689,9 +5689,9 @@ two rules): the village's own brazier puts the dark 11 to 14 m from its gate, an
 
 | Moment | Line |
 |---|---|
-| Humans: the first building of theirs on the list (usually dawn of day 2) | "Something is damaged. Pick a villager, then Repair: at most half the price of new." |
-| Humans: the first broken bar seen (Normal, Hard night 2; Easy night 3) | "The gate's bar is broken: anyone can walk in. Repair it, and keep a bow near it." |
-| Vampires: first within 10 m of a known gate, from night 2 | "Break the gate's bar: 3 s at the gate. One arrow stops you." |
+| Humans: the first building of theirs on the list (usually dawn of day 2) | "Damage! Pick a villager, then Repair (V)." |
+| Humans: the first broken bar seen (Normal, Hard night 2; Easy night 3) | "The gate can't shut: vampires can walk in. Repair it (V)." |
+| Vampires: first within 10 m of a known gate, from night 2 | "Break the gate (B): stand still 3 s. A hit stops you." |
 
 - **Notices that repeat**, for players in the village, because no bot mends for them. Known damage only, never over the play view:
 
@@ -5699,8 +5699,8 @@ two rules): the village's own brazier puts the dark 11 to 14 m from its gate, an
 |---|---|---|
 | While the list isn't empty | the Repair button's count: "Repair 3"; it stands out while a bar is broken. Gone at 0 | on the button, fixed size |
 | Each time a human first sees a bar broken or a brazier down | "The north gate's bar is broken." / "A brazier is down." (the first bar: the tip line above instead) | hint slot |
-| Every dawn, list not empty, nobody has the Repair order | "3 to repair, and nobody is on it. Pick a villager, then Repair." | last dawn line, never cut by the limit of 4 |
-| 60 s before nightfall, a bar still broken | "Night in 60 s: the north gate can't be shut." instead of the plain warning | hint slot, as the warning today |
+| Every dawn, list not empty, nobody has the Repair order | "3 to repair, nobody on it. Pick a villager, Repair (V)." | first in the joined dawn message, never cut by the limit of 4 |
+| 60 s before nightfall, a bar still broken | "Night in 60 s. North gate is broken: Repair (V)!" instead of the plain warning | hint slot, as the warning today |
 
 - The count needs a place when no villager is picked: the villager row of the bottom panel, not a new box. Sightings and attack
   reports still outrank all of these (step 13).
@@ -6442,7 +6442,23 @@ Each ships alone; where a design needs a later one, it ships without that part a
         304-310k triangles, over the 300k limit; with every building whole (`&hurt=0`) the same views are 301-307k.** The shadow pass is over its 110k
         there too (118-122k; whole 115-119k), and 112k on the east side.
       - *Open:* a wrecked brazier that is torn down still swaps its two big stones (geometry, artist). At phone size (844 x 390) the
-        message column is about 90 px wide and cuts long lines off, old ones too.
+        message column is about 90 px wide and cut long lines off, old ones too (fix round 1 below).
+      - **Fix round 1 (2026-12-25, reviews of the game-designer, cto and art-director).** *Texts:* windows up to 900 px wide show the
+        message column at 12 px / 1.3 from the top (padding 6 / 7 px; the panel keeps its size); every line of this step is short
+        enough for it. In the joined dawn message the repair line comes first, because a narrow column cuts the end off; each part
+        starts with a capital. The Sabotage tile says the real seconds (3, Slow 4.5, Fast 1.8). New lines: "Nothing to repair now. {n}
+        villagers stand by." (V, nothing damaged; the order stands all the same), "You moved: it stopped. Start again (B)." / "A hit
+        stopped you. Start again (B)." and "The way in is open.". The repair tip is not shown once the dawn line has said it or the
+        order is given. At an already broken gate or brazier the client asks the server nothing.
+      - *Refusals:* `sabotage_no` measures to the **remembered** footprint first and answers "far" before it looks at the real building,
+        so from afar a gate destroyed unseen and one that stands answer the same.
+      - *Job done:* the body stays where it worked, facing the work, in any state (idle, hit, dead), until its server spot moves or
+        turns; then the offset goes with half of each step it takes and its heading comes round at 540 degrees a second
+        (`workPose` in fangRepair.ts). It used to run back to its server spot, turning twice. Clicks and arrows stuck in the body use the
+        drawn spot. *Measured in Chrome* (`&done=1` on the bench page): man, girl and vampire 0.0 degrees and 0.000 m over 2 s, no
+        run clip. At a torn-down brazier nobody stands within 62 degrees of the bowl; a standing one is struck on a circle that follows
+        its tilt (0.33 / 0.06 m battered, 0.27 / 0.14 m wrecked: raised / low side), so the mallet meets it from every side.
+      - *Limits (cto):* 320k triangles a frame and 125k in the shadow pass for a full match; the views above are inside both.
 14. **RP7 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
     **DEPLOYS**.

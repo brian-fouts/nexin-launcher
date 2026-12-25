@@ -4,6 +4,7 @@
 // and its channel, and where a mending or tearing body is drawn so that its blow or grip meets the building.
 import { facingOf, type BuildingRow, type Kind } from "./fangVillage";
 import { compass } from "./fangTeach";
+import { chopEase } from "./fangLogic";
 
 interface Pt { x: number; y: number }
 type Rect = Pick<BuildingRow, "x0" | "y0" | "x1" | "y1">;
@@ -28,15 +29,19 @@ export function placeName(r: BuildingRow, village: Pt): string {
 export const brokenBars = (rows: readonly BuildingRow[]) => rows.filter((r) => r.kind === "gate" && r.sab && standing(r));
 
 // ------------------------------------------------------------------------------------------------- the humans' lines
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The dusk warning while a bar is broken, instead of the plain one (item 7, `n` = seconds to nightfall), or null. */
 export function barDuskLine(n: number, rows: readonly BuildingRow[], village: Pt): string | null {
   const at = [...new Set(brokenBars(rows).map((r) => compass(village.x, village.y, mid(r).x, mid(r).y)))];
   if (!at.length) return null;
-  return `Night in ${n} s: the ${at.length === 1 ? `${at[0]} gate` : `${at.slice(0, -1).join(", ")} and ${at[at.length - 1]} gates`} can't be shut.`;
+  const which = at.length === 1 ? `${at[0]} gate is` : `${at.slice(0, -1).join(", ")} and ${at[at.length - 1]} gates are`;
+  return `Night in ${n} s. ${capital(which)} broken: Repair (V)!`;
 }
 /** The Repair tile: its count ("" at 0), dimmed with nothing to do, and whether it stands out (a bar is broken). */
 export const repairTile = (n: number, rows: readonly BuildingRow[]) => ({ cost: n > 0 ? `${n}` : "", dim: n <= 0, alert: n > 0 && brokenBars(rows).length > 0 });
-export const REPAIR_FIRST = "Pick a villager first: click one or drag a box round them, then Repair";
+export const REPAIR_FIRST = "Pick a villager first, then Repair (V).";
+/** V with nothing on the list: the order stands all the same (they mend what gets damaged later). */
+export const standBy = (n: number) => `Nothing to repair now. ${n === 1 ? "1 villager stands" : `${n} villagers stand`} by.`;
 /** What the picked villagers are mending (status box), from the building the first one at work stands at. */
 export function mendingLine(r: BuildingRow | null, village: Pt): string | null {
   if (!r) return null;
@@ -45,10 +50,12 @@ export function mendingLine(r: BuildingRow | null, village: Pt): string | null {
 }
 
 // ------------------------------------------------------------------------------------------- one-time tips (item 7)
+/** Seconds as shown: 3, 4.5, 1.8 (Normal, Slow, Fast). */
+const secs = (s: number) => Math.round(s * 10) / 10;
 export const TIP = {
-  hurt: "Something is damaged. Pick a villager, then Repair: at most half the price of new.",
-  bar: "The gate's bar is broken: anyone can walk in. Repair it, and keep a bow near it.",
-  sabotage: (s: number) => `Break the gate's bar: ${Math.round(s * 10) / 10} s at the gate. One arrow stops you.`,
+  hurt: "Damage! Pick a villager, then Repair (V).",
+  bar: "The gate can't shut: vampires can walk in. Repair it (V).",
+  sabotage: (s: number) => `Break the gate (B): stand still ${secs(s)} s. A hit stops you.`,
 } as const;
 /** How long a tip must have been on screen before it is done (ms): one hidden by a sighting comes back after it. */
 export const TIP_SEEN_MS = 8000;
@@ -63,6 +70,13 @@ export class OnceTips {
     this.said.add(key);
     if (first) { this.queue.unshift(text); this.seen = 0; } else this.queue.push(text);
     return true;
+  }
+  /** `key`'s line is no longer needed (another line has said it): never shown, or gone at once. */
+  skip(key: string, text: string) {
+    this.said.add(key);
+    const i = this.queue.indexOf(text);
+    if (i >= 0) this.queue.splice(i, 1);
+    if (i === 0) this.seen = 0;
   }
   get line(): string | null { return this.queue[0] ?? null; }
   /** Once a frame: `shown` = the text the hint slot shows now, `ms` since the last frame. */
@@ -89,23 +103,36 @@ export function sabotageTarget(rows: readonly BuildingRow[], x: number, y: numbe
   return best;
 }
 export interface SabTile { icon: "breakbar" | "spill"; label: string; why: string | null; bid: number | null }
-export const SAB_DESC = "night: at a gate, break its bar so it can't be shut; at a brazier, tear it down. Stand still 3 s: a hit or a step stops it";
-/** The one sabotage tile: Break bar by a gate, Tear down by a brazier; `why` it can't act now (the server's words). */
+/** The tile's details, `s` = the channel at this match's speed. */
+export const sabDesc = (s: number) => `night: at a gate, break its bar so it can't be shut; at a brazier, tear it down. Stand still ${secs(s)} s: a hit or a step stops it`;
+/** The one sabotage tile: Break bar by a gate, Tear down by a brazier; `why` it can't act now (the server's words); `bid`
+ *  null: nothing to ask the server for (nothing there, or already broken). */
 export function sabotageTile(rows: readonly BuildingRow[], self: Pt | null, night: boolean): SabTile {
   const t = self ? sabotageTarget(rows, self.x, self.y) : null, brazier = t?.kind === "brazier";
   const why = !night ? "Only at night" : !t ? "Stand at a gate or a brazier" : t.sab ? (brazier ? "It is down already" : "Its bar is broken already")
     : self && rectDist(t, self.x, self.y) > SABOTAGE_R ? "Get closer to break it" : null;
-  return { icon: brazier ? "spill" : "breakbar", label: brazier ? "Tear down" : "Break bar", why, bid: t?.bid ?? null };
+  return { icon: brazier ? "spill" : "breakbar", label: brazier ? "Tear down" : "Break bar", why, bid: t && !t.sab ? t.bid : null };
 }
+/** Your own work is done: the gate stands open. */
+export const WAY_IN = "The way in is open.";
 /** The channel as the own vampire's view shows it (act "sabotage"): the client times it from the first view on. */
 export class Channel {
   private at = -1;
+  private hp = 0;
+  private hit = false;
   kind: Kind = "gate";
-  /** Per view: `on` while the act runs, `kind` of the building it stands at, `now` (s). */
-  set(on: boolean, kind: Kind | undefined, now: number) {
+  /** Per view: `on` while the act runs, `kind` of the building it stands at, `now` (s), `hp` its blood. Returns
+   *  whether a channel ended with this view. */
+  set(on: boolean, kind: Kind | undefined, now: number, hp = 0): boolean {
+    const ran = this.at >= 0;
+    this.hit = ran && hp < this.hp;
+    this.hp = hp;
     if (!on) this.at = -1;
-    else if (this.at < 0) { this.at = now; this.kind = kind ?? "gate"; }
+    else if (!ran) { this.at = now; this.kind = kind ?? "gate"; }
+    return ran && !on;
   }
+  /** Why it ended, when the building didn't give way: a blow (blood lost in the same view) or a step. */
+  get stopped(): string { return this.hit ? "A hit stopped you. Start again (B)." : "You moved: it stopped. Start again (B)."; }
   /** 0..1 of the channel (`len` = SABOTAGE_S x the time factor), or null when none runs. */
   frac(now: number, len: number): number | null { return this.at < 0 ? null : Math.max(0, Math.min(1, (now - this.at) / len)); }
   /** The status box's line, whole seconds: "Breaking the bar: 2 s. Stand still, one hit stops you." */
@@ -175,6 +202,18 @@ function solidsOf(b: BuildingRow, tearing: boolean): readonly (readonly number[]
     default: return SOLID[b.kind];
   }
 }
+/** Where the bowl of a torn-down brazier lies (radians from the model's +z toward +x; art/fangBuildings bowlSide, kept
+ *  equal by a test), and how far round from it a body has to stand clear of the bowl and its coals. */
+const bowlAt = (f: number, wreck: boolean) => ((f % 2 !== 0) === wreck ? 1 : -1) * (40 * Math.PI) / 180 - (f * Math.PI) / 2;
+export const BOWL_CLEAR = (62 * Math.PI) / 180;
+/** A brazier is round, so it is struck on a circle, `r` m from its middle: the torn-down stand, or the bowl by its tilt
+ *  (measured at mallet height): the raised side of the rim, and the low one the mallet comes in over. */
+function brazierR(b: BuildingRow, nx: number, nz: number): number {
+  if (b.sab) return 0.24;
+  if (b.hp >= 100) return 0.4;
+  const high = (nx - nz) * Math.SQRT1_2 > 0.13, wreck = b.hp < 50;
+  return high ? (wreck ? 0.27 : 0.33) : wreck ? 0.14 : 0.06;
+}
 /** workStand's results: no reach known for the model, too far (its own spot, facing the work), at the work. */
 export const WORK_NONE = 0, WORK_FACE = 1, WORK_CONTACT = 2;
 /** Where a body of `model` at server spot (x, y) is drawn so that its blow (or grip) meets building `b`: into `out`,
@@ -197,6 +236,16 @@ export function workStand(x: number, y: number, model: string, b: BuildingRow, t
     best = d; tx = px; tz = pz;
     if (d > 1e-6) { nx = dx / d; nz = dz / d; }
   }
+  if (b.kind === "brazier" && !tearing) {
+    const d = Math.hypot(lx, lz) || 1;
+    nx = lx / d; nz = lz / d;
+    if (b.sab) { // on the bowl's side: beside it, not in it
+      const at = bowlAt(f, b.hp < 50), off = Math.atan2(nx, nz) - at, q = Math.atan2(Math.sin(off), Math.cos(off));
+      if (Math.abs(q) < BOWL_CLEAR) { const to = at + (q < 0 ? -BOWL_CLEAR : BOWL_CLEAR); nx = Math.sin(to); nz = Math.cos(to); }
+    }
+    const r = brazierR(b, nx, nz);
+    tx = nx * r; tz = nz * r;
+  }
   const ox = nx * c + nz * s, oz = -nx * s + nz * c; // outward from the work, back in map axes: (ox, -oz)
   const hx = -ox, hy = oz; // the heading, toward the work
   const mx = cx + tx * c + tz * s, my = cy - (-tx * s + tz * c); // the point struck
@@ -205,6 +254,35 @@ export function workStand(x: number, y: number, model: string, b: BuildingRow, t
   if (Math.hypot(sx - x, sy - y) > WORK_DRAW_MAX) { out.x = x; out.y = y; return WORK_FACE; }
   out.x = sx; out.y = sy;
   return WORK_CONTACT;
+}
+/** What a body carries over from its work: its server spot at the last frame, its server heading as it worked, how far its
+ *  drawn heading is off that (degrees), and whether it has moved or turned since. */
+export interface Rest { on: boolean; x: number; y: number; a: number; off: number; free: boolean }
+export const newRest = (): Rest => ({ on: false, x: 0, y: 0, a: 0, off: 0, free: false });
+const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+/** The drawn heading comes round to the server's at this rate (degrees a second) once the body moves or turns. */
+export const REST_TURN = 540;
+/** workPose's answer: the drawn heading, and whether the body is on its last steps in. */
+export const POSE = { a: 0, run: false };
+/** One frame of a body at its work (`work`: workStand put its stand in `at`), or after it: work done, it stays where it
+ *  worked, facing it, whatever its state (idle, hit, dead), while its server spot stays put. Once that moves, the offset
+ *  goes with half of each step, so the body never slides on the spot or back. Moves `o`, sets POSE; no allocation. */
+export function workPose(o: { ox: number; oy: number }, r: Rest, x: number, y: number, a: number, work: number, at: { x: number; y: number; a: number }, dt: number): void {
+  if (work) {
+    const tx = at.x - x, ty = at.y - y, dx = tx - o.ox, dy = ty - o.oy;
+    POSE.run = Math.hypot(dx, dy) > WORK_AT;
+    POSE.a = POSE.run ? (Math.atan2(dy, dx) * 180) / Math.PI : at.a;
+    chopEase(o, tx, ty, dt);
+    r.on = true; r.free = false; r.a = a; r.off = wrap(POSE.a - a);
+  } else {
+    const m = Math.hypot(x - r.x, y - r.y), len = Math.hypot(o.ox, o.oy), k = len <= m / 2 ? 0 : 1 - m / 2 / len;
+    o.ox *= k; o.oy *= k;
+    if (m > 1e-3 || Math.abs(wrap(a - r.a)) > 1) r.free = true;
+    if (r.free) { const t = REST_TURN * dt; r.off = Math.abs(r.off) <= t ? 0 : r.off - Math.sign(r.off) * t; }
+    POSE.run = false; POSE.a = a + r.off;
+    if (!k && !r.off) r.on = false;
+  }
+  r.x = x; r.y = y;
 }
 /** The building a mending or tearing unit works on: the server turns it to the building's centre, so among those near
  *  enough the one its heading `a` points at (ties: the nearer). `tearing`: whole gates and braziers only. */

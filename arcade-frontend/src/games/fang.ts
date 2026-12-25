@@ -13,12 +13,12 @@ import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
-import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, dragKey, parryLine, vampireInfo, wingInfo, wingTiles, type FangMe } from "./fangHud";
+import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, isRepairLine, dragKey, parryLine, vampireInfo, wingInfo, wingTiles, type FangMe } from "./fangHud";
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, STATE, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { NIGHT_S, clockAt, factor } from "./fangSun";
 import { FangScene, MAP, ground } from "./fangScene";
 import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, gatherWord, orderLine, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
-import { Channel, OnceTips, REPAIR_FIRST, SABOTAGE_R, SABOTAGE_S, SABOTAGE_TIP_R, SAB_DESC, TIP, barDuskLine, hurtAt, mendingLine, rectDist, repairTile, sabotageTarget, sabotageTile, workBuilding } from "./fangRepair";
+import { Channel, OnceTips, REPAIR_FIRST, SABOTAGE_R, SABOTAGE_S, SABOTAGE_TIP_R, TIP, WAY_IN, barDuskLine, hurtAt, mendingLine, rectDist, repairTile, sabDesc, sabotageTarget, sabotageTile, standBy, workBuilding } from "./fangRepair";
 import { SelectMarks } from "./fangSelectMarks";
 import { EdgeArrows, drawArrow } from "./fangArrows";
 import { FangSound } from "./fangSound";
@@ -44,7 +44,7 @@ const ACTS = [
   { key: "nest", hot: "N", label: "Nest", desc: "make the shaded nest spot here your nest (you sleep there by day)" },
   { key: "ritual", hot: "E", label: "Enchant", desc: "night: enchant the bear, boar (25 blood) or wolf (20, level 2+) by you; stand still 3 s, moving or a hit spoils the odds" },
   { key: "beasts", hot: "C", label: "Creatures", desc: "day: steer your enchanted creatures in turn (C again: the next, then back to you); at night they follow you" },
-  { key: "sabotage", hot: "B", label: "Break bar", desc: SAB_DESC }, // RP: one tile, its name and icon follow what you stand by
+  { key: "sabotage", hot: "B", label: "Break bar", desc: sabDesc(SABOTAGE_S) }, // RP: one tile, its name and icon follow what you stand by
 ] as const;
 
 export default function fang(c: GameCtx): GameClient {
@@ -105,6 +105,7 @@ export default function fang(c: GameCtx): GameClient {
   let menders: number[] = [];
   const channel = new Channel();
   let sab = sabotageTile([], null, false);
+  let chanEnd = false; // the own channel ended with this view
   let plaqueSaid = false; // audit #6: the plaque's meaning, once a match
   let known: KnowRow[] = []; // step 7: this player's last-known entries (the view's "k")
   let ctl: number | null = null; // step 8: the creature you steer by day (null: your vampire / hero)
@@ -141,7 +142,8 @@ export default function fang(c: GameCtx): GameClient {
     const m = sel.repair(bid);
     if (!m) { say(REPAIR_FIRST); return; }
     c.send(m);
-    say(orderLine("repair", m.v.length));
+    if (village?.rep) { tips.skip("hurt", TIP.hurt); if (rows.some((r) => r.kind === "gate" && r.sab)) tips.skip("bar", TIP.bar); } // they know how, and it is under way
+    say(bid === null && !(village?.rep ?? 0) ? standBy(m.v.length) : orderLine("repair", m.v.length));
   };
   /** The damaged building under the cursor, or null. */
   const hurtHere = () => {
@@ -304,9 +306,9 @@ export default function fang(c: GameCtx): GameClient {
     }
     const self = seen.find((u) => u.uid === me?.u) ?? null, len = SABOTAGE_S * factor(speed);
     sab = sabotageTile(rows, self, phaseNow === "night");
-    channel.set(!!me.alive && me.act === "sabotage", self ? sabotageTarget(rows, self.x, self.y, SABOTAGE_R + 0.6)?.kind : undefined, now / 1000);
+    chanEnd = channel.set(!!me.alive && me.act === "sabotage", self ? sabotageTarget(rows, self.x, self.y, SABOTAGE_R + 0.6)?.kind : undefined, now / 1000, me.hp);
     const f = channel.frac(now / 1000, len);
-    shell.bar.relabel("sabotage", { icon: actIcon(sab.icon === "spill" ? "spill" : "sabotage", ui.atlas), label: sab.label, desc: sab.why ?? SAB_DESC, svg: true });
+    shell.bar.relabel("sabotage", { icon: actIcon(sab.icon === "spill" ? "spill" : "sabotage", ui.atlas), label: sab.label, desc: sab.why ?? sabDesc(len), svg: true });
     shell.bar.update("sabotage", { dim: f === null && !!sab.why, ...(f === null ? {} : { fill: f }) });
   }
   /** What goes on under your hand, for the status box: the picked villagers' repair, or your own channel. */
@@ -500,6 +502,7 @@ export default function fang(c: GameCtx): GameClient {
         }
         else if (e.k === "nightsum") { // step 11 item 7: the night's lines, own side, joined to the dawn line (hint slot)
           const t = ui.nightSummary(e, dawnText);
+          if (Array.isArray(e.lines) && e.lines.some((l: any) => typeof l === "string" && isRepairLine(l))) tips.skip("hurt", TIP.hurt); // this line says it
           if (t && dawnText) slot.clear("danger"); // the losses alone, just posted: this line holds them too
           dawnText = null;
           if (t) say(t, "news", { tone: "danger" }, 12000); // under a sighting (step 13)
@@ -539,6 +542,12 @@ export default function fang(c: GameCtx): GameClient {
           const bad = e.starved ? `${e.starved} starved` : e.hungry ? `${e.hungry} hungry` : "";
           ui.note(bad ? `Dawn: ${e.fed} fed, ${bad}` : `Dawn: all ${e.fed} fed${e.came ? `, ${e.came} settler${e.came === 1 ? "" : "s"} arrived` : ""}`, bad ? "warn" : "good", "dawn");
         }
+      }
+      if (chanEnd) { // your own sabotage ended: the building gave way (fx "sab" of the same view), else a step or a blow
+        chanEnd = false;
+        const gave = (fx ?? []).find((e: any) => e.k === "sab");
+        if (gave?.kd === "gate") say(WAY_IN);
+        else if (!gave && me?.alive && phaseNow === "night") say(channel.stopped);
       }
       if (side !== HUMANS && me?.alive) {
         const again = seenWatch.step(me.seen_by, me.hidden); // item 2: out of the light and hidden

@@ -152,6 +152,10 @@
 .hud-news { position: relative; flex: 1 1 0; min-width: 0; align-self: stretch; }
 .cmdbar.news .hud-news .hud-hint { position: absolute; inset: 0; height: auto; padding: 10px 14px; white-space: normal;
   font: 15px/1.45 system-ui, sans-serif; display: flex; align-items: center; contain: strict; }
+/* phones and narrow windows: the message column is about 90 px, so its text is smaller and starts at the top */
+@media (max-width: 900px) {
+  .cmdbar.news .hud-news .hud-hint { padding: 6px 7px; font: 12px/1.3 system-ui, sans-serif; align-items: flex-start; }
+}
 .hud-hint.show { color: var(--hud-text); cursor: pointer; box-shadow: inset 2px 0 0 var(--hud-brass), inset 1px 1px 2px rgba(0,0,0,.75);
   animation: hud-hint-in .18s ease-out 1; }
 .hud-hint[data-tone="danger"] { color: var(--hud-danger-text); }
