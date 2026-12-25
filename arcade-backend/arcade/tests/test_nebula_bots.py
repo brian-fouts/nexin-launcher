@@ -115,6 +115,27 @@ def test_they_break_the_nearest_arm_first_then_the_orb():
     assert abs(math.remainder(s.aim - math.atan2(SY - s.y, SX - s.x), math.tau)) < math.radians(25)
 
 
+def test_after_losing_their_orb_the_owners_regroup_first():
+    g = scene()
+    st = own_station(g, 0)
+    s = put(g, team(g, 0)[0], SX, SY)
+    knows(g, s)
+    B.think(g, s)
+    st.owner = -1
+    knows(g, s)
+    B.think(g, s)
+    assert s.brain.job == "regroup" and s.brain.rest > g.t and off(s) > 500
+
+
+def test_a_first_look_at_an_enemy_station_is_no_defeat():
+    g = scene()
+    own_station(g, 1)
+    s = put(g, team(g, 0)[0], SX - 700, SY)
+    knows(g, s)
+    B.think(g, s)
+    assert s.brain.rest == 0
+
+
 def test_a_beaten_bot_lets_the_others_have_a_go():
     g = scene(4)
     s = put(g, team(g, 0)[0], SX - 200, SY)

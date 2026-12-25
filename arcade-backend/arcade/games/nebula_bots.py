@@ -6,7 +6,7 @@ How a team of them plays, without anyone giving orders:
 - an open station: race for the deck, stay on it, clear out whoever else is on it, sit out the capture;
 - an enemy station: gather out of its guns' reach until most of the team is there, then go in together, break the nearest
   arm first, all four, then the orb, then dive for the deck;
-- the own station: sit on it, where it takes the hits, and shoot whoever comes; one of four hunts nearby;
+- the own station: half sit on it, where it takes the hits; the others wait on the enemies' way to it;
 - badly hurt: break off and repair, on the own quiet station if there is one, else at home; outnumbered: fall back to
   the others.
 
@@ -27,7 +27,7 @@ NEAR_STATION = 620.0  # px from the station's center: at the fight
 
 class Brain:
     __slots__ = ("memory", "goal", "stop", "foe", "aim_at", "err", "home", "spotted", "side", "turn_at", "push", "wait",
-                 "spot", "spot_at", "job", "rest", "commit")
+                 "spot", "spot_at", "job", "rest", "commit", "held")
 
     def __init__(self):
         self.memory = Sightings(D.BOT_FORGET)
@@ -46,6 +46,7 @@ class Brain:
         self.spot_at = 0.0
         self.rest = 0.0  # beaten back: with more teams about, it lets the others have a go until then
         self.commit = 0.0  # it just helped break the station: in, whatever waits there, until then
+        self.held: int | None = None  # who held the station when it last looked (None: it never has)
         self.job = ""  # what it is doing (tests and tools/nebula_life.py only)
 
 
@@ -66,6 +67,12 @@ def think(g, s) -> None:
     look = s.station
     held = look["o"] if look and look["b"] else -1
     ours, open_ = held == s.team, held == -1
+    if held != b.held:
+        was, b.held = b.held, held
+        if was is not None and not ours and not open_:  # others took it: repair and gather, the next attack needs everybody
+            b.push, b.wait, b.rest = False, None, max(b.rest, t + s.rng.uniform(12.0, 20.0))
+        elif was == s.team and open_:  # its own orb just broke: back to the others first, then in again together
+            b.push, b.wait, b.rest = False, None, max(b.rest, t + s.rng.uniform(6.0, 11.0))
     here = _off(s, SX, SY)
     on_deck = here <= D.DECK_R
     _retreat(g, s, b, ours, on_deck, sum(d < 480 for d, _ in seen))
@@ -83,8 +90,8 @@ def think(g, s) -> None:
             b.goal = g.docks[s.team]
     elif ours:
         b.push, b.wait = False, None
-        if s.place % 4 == 3 and b.foe is not None and s.hull > 0.6 * s.hull_max:
-            b.job, b.goal = "hunt", _circle(g, s, b, reach)
+        if s.place >= max(2, math.ceil(g.per_team / 2)):  # the others go out to meet whoever comes
+            b.job, b.goal = "hunt", _circle(g, s, b, reach) if b.foe is not None else _outpost(g, s)
         else:
             b.job, b.goal = "hold", _on_deck(s, b, t)
     elif open_:
@@ -134,10 +141,10 @@ def _retreat(g, s, b, ours: bool, on_deck: bool, foes: int) -> None:
         b.home = share < 0.9
         return
     sheltered = ours and on_deck
-    limit = 0.5 if foes and not sheltered else 0.33
+    limit = 0.66 if foes and not sheltered else 0.4
     c = s.station["c"] if s.station else (-1, 0.0, 0)
     if on_deck and c[0] == s.team and c[1] > 3.0:  # it is coming their way: worth more than one ship
-        limit = 0.22 if c[1] < D.CAPTURE * 0.6 else 0.12
+        limit = 0.35 if c[1] < D.CAPTURE * 0.6 else 0.12
     if on_deck and not foes:  # nobody left to fight on it: sit out the capture first, repair after
         limit = 0.0 if ours or s.station and s.station["o"] == -1 else limit
     b.home = share < limit and not (sheltered and foes)  # under the station's cover the way home is the worse place
@@ -220,8 +227,16 @@ def _take(g, s, b, mates: list, reach: float) -> None:
     b.goal = _circle(g, s, b, reach * 1.3) if b.foe is not None and _off(s, rx, ry) < 260 else (rx, ry)
 
 
+def _outpost(g, s) -> tuple:
+    """On the way from the station to an enemy's dock, one spot each."""
+    foes = [d for t, d in enumerate(g.docks) if t != s.team]
+    x, y = foes[s.place % len(foes)]
+    a = math.atan2(diff(SY, y), diff(SX, x)) + (s.place - g.per_team + 1) * 0.35
+    return norm(SX + 520 * math.cos(a)), norm(SY + 520 * math.sin(a))
+
+
 def _beaten(g, s, b) -> None:
-    b.rest = max(b.rest, g.t + s.rng.uniform(4.0, 7.0) * (g.nteams - 1))
+    b.rest = max(b.rest, g.t + s.rng.uniform(6.0, 11.0) * min(2, g.nteams - 1))
 
 
 def _rally(g, s, r: float = D.STATION_R + D.ARM_GUN["range"] + 40) -> tuple:
