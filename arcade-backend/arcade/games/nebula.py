@@ -355,7 +355,8 @@ class Game(BaseGame):
                 self._near = None
         s.msg_at = self.t
         now = (mx, my, aim, dist, fire, s.press)
-        touched = bool(mx or my or fire or clicked) or (s.last_input is not None and now != s.last_input)
+        # a page whose mouse never moved sends no aim: the ship keeps its heading, and a bot turning it is no touch
+        touched = bool(mx or my or fire or clicked) or ("aim" in msg and s.last_input is not None and now != s.last_input)
         s.last_input = now
         # a key that was down when the ship docked doesn't launch it: it must come up first. `life`: the ship on the page's
         # screen, so a key pressed for the last one, its message still on the way, is no fresh press either. (A page of
@@ -1047,7 +1048,7 @@ class Game(BaseGame):
         w = D.WEAPONS[s.gun]
         me = {"id": s.i, "st": s.state, "x": wire(s.x, 2), "y": wire(s.y, 2), "vx": round(s.vx, 2), "vy": round(s.vy, 2),
               "th": round(s.thrust, 2), "top": round(s.top, 2), "hp": math.ceil(s.hull), "max": round(s.hull_max),
-              "life": s.life, "gun": s.gun, "seq": s.seq, "at": s.at, "cd": round(max(0.0, s.cd), 2)}
+              "aim": round(s.aim, 4), "life": s.life, "gun": s.gun, "seq": s.seq, "at": s.at, "cd": round(max(0.0, s.cd), 2)}
         if s.bot:
             me["auto"] = 1  # a bot has the controls until you touch one
         if s.state == DOCKED and not (s.bot or s.loose):
