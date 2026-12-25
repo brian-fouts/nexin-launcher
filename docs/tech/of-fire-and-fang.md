@@ -1118,7 +1118,7 @@ VB-R11 Sims: the full 3 sizes x 3 skills x 3 nights is ~140 s a seed. Use 1v1 at
     seed each, Fast, one run per config that asserts everything (contact, aim, retreat, skips, no wipe): ~55 s. Each prints
     its contact time, blood lost and kills per night.
 
-#### WB-RP: repairs and sabotage (constraints; details at step 9)
+#### WB-RP: repairs and sabotage (constraints; the full requirements RP-R1.. below win where they differ)
 RP-C1 A village-level list of damaged buildings, updated by events only (a blow, sabotage, repair done, build, destroy), sorted
     worst first on change. A repairer picks in its think slot, O(list), and claims through one `uid -> bid` map (cleared by
     death, a new order, recall). No scan of 200 buildings per worker per think.
@@ -1131,6 +1131,109 @@ RP-C4 A broken gate clears only its footprint's `nav.gate` cells with one `nav_v
 RP-C5 Sabotage acts are vampire acts: side, night, in reach, building known to that player (S3: unknown and missing ids look the
     same), channel, broken by a hit. Payment as work goes uses whole units from an accumulator: never negative stock, never
     more than half in total across interruptions.
+
+#### RP requirements (cto, step 9, mode=plan 2026-12-25; code read at fe88493b)
+
+For steps 10, 11 and 13. The numbers are the brief's ("Numbers (RP)" in the plan doc); where a line here differs, this wins
+until the game-designer changes it. Every R names a check without a sim. Times are x f.
+
+**Known damage and the list**
+RP-R1 **One source: what the humans last saw.** The repair list is built from `hrows`, never from `self.buildings`, for HP damage
+    **as well as** sabotage (the brief says so only for bar and brazier; a villager walking off to a wall nobody saw struck tells the
+    player the same thing). It is rebuilt only when `_side_sees_buildings(HUMANS)` changes a row (replaces RP-C1's "a blow,
+    sabotage"), O(remembered rows), with `mend_rev += 1` when its content changed. Tests: a wall struck out of human sight isn't
+    listed until a human sees it; 100 ticks without a change = 0 rebuilds.
+RP-R2 **HP on the wire:** `row[8]` = 100 only at full HP, else `min(95, 5 * ceil(pct / 5))`, never 0. Listed = `row[8] <= 90`, which is exactly
+    "HP <= 90%" (91% shows 95). A drop shows at the next sight pass, as built. A **rise** from repair is published on one
+    village-wide 1 s beat, so any number of repairs together causes at most 1 static resend a second per player. Test: 12
+    repairs at different phases for 10 s: `static_key` changes at most 10 times for a human, and 0 times for a vampire who sees none of them.
+RP-R3 **Sabotage flag** `row[12]` (0 / 1; the kind says bar or brazier), appended (WB5), in the remembered rows of both sides. The breaker's
+    act calls `_side_sees_buildings(side, only=[b])` for both sides at once. Shade box, `static` shade buckets and line of
+    sight don't change with it (no shade rebuild).
+RP-R4 **Lights are live in the static today** (`_side_static`: a remembered building shows its light as it is now). A torn brazier would go
+    dark on every human's screen at once, seen or not, and an unseen repair would light up for vampires. When the live
+    sabotage flag differs from the remembered row's, the static uses the remembered light; else live, as built (dusk burn). The bots'
+    `known_pools` read the same payload, so they follow. The server's own light tests (`u.light`, the status slot) keep the truth.
+    Test: brazier torn with every human out of sight: human static byte-equal until one sees it; and the mirror for vampires.
+
+**The job**
+RP-R5 **State:** `Unit.mend` (bool, the standing order) and `Unit.mend_base` (the job before it). `job = ("repair", bid)` exists only while there is a
+    building to mend, so gather, hunt and hold code is untouched. Set by `cmd` with `c: "repair"` (`CMDS`, workers only, existing id,
+    reach and rate checks; `tgt` optional: a building id, any finished one whose remembered row is under 100% or sabotaged,
+    mended first). Cleared by any other order, follow, arming, death. `_job_ok(("repair", bid))` = still remembered as damaged.
+    Tests: WB4 table for the act; each clearing event.
+RP-R6 **`by_hand` stays in VS (VS-C4).** RP needs only that nobody takes a repairer away, and `mend` says that: `bot_build`, `_arm_workers`, `_bot_man_towers`
+    and `raid_axes` skip units with `mend` set by a player. Landing `by_hand` now, without the "Free" command that clears it, would leave bots
+    beside a player without workers. In step 17a a player's `mend` also counts as `by_hand`. Test: a mixed team, each of the four, the
+    repairer is never picked.
+RP-R7 **One dispatcher, no picking per villager.** One pass per village, run when `mend_rev` changed or 1 s after the last pass, never
+    more than 4 a second: walks the list in order, gives each unclaimed, workable building to the nearest free `mend`
+    villager with empty hands, at most 8 a pass. ≤ 0.3 ms Mac with 40 listed and 54 repairers. A claim is
+    valid only while its unit lives with that very `job`, so nothing needs to clear it. Tests: two repairers and two walls: one each; killed
+    or re-ordered repairer: the building is free at the next pass; pass count over 100 quiet ticks <= 5.
+RP-R8 **No flapping.** A repairer changes job only at: (a) a dispatcher pass, hands empty; (b) its building whole, gone or no longer
+    workable, then straight to the next one, else back to `mend_base` (validated by `_job_ok`; none: stand by the storehouse).
+    A building it left unfinished (short, dark, no path) isn't workable again for 10 s, **and** short stock must cover
+    min(the rest of the bill, 5 units) above the reserve before anybody is sent. While short, the villager **works its old job**, it
+    doesn't stand at the wall (the brief's "work pauses" would take a woodcutter off wood because wood is short). Test: wood arriving 1 at
+    a time for 60 s: at most 2 job changes a repairer in any 10 s.
+RP-R9 **Stand point:** not `b.door` (the model's +z side, which may face out). Of the walkable cells touching the footprint, for a wall or gate
+    only those nearer the village centre than the building, the one with the most light; found once when the building is listed and again when a
+    light or `nav_version` changes, at most 2 buildings a tick. The light test and the walk use this point. I computed the ring from the
+    starter lights: 24, 31 and 38 pieces at 1v1, 3v3 and 6v6, all >= 0.55 there even with the brazier down. Tests: that
+    computation; a gate with its door outward is mended from inside.
+RP-R10 **Light, dusk, dawn:** at night (`self.night()`) `spot_light(stand) >= LIT_SPOT` at the pass and once a second while working. `_dusk_candidate`
+    skips a repairer holding a workable claim; one without a claim is always a candidate, also when ordered after the recall
+    window opened. `dusk_jobs` saves `mend_base`, not `repair`. In a bot village `_recall` takes repairers too, except Normal and Hard's one at
+    night. Fleeing and fighting keep `mend`. Tests: 0.54 and 0.56; light lost mid-work: leaves for a lit spot within 1 s x f.
+RP-R11 **Struck:** `b.struck_t` is set by every blow **and by the sabotage itself**; no work before `struck_t` + 10 s. The bar also needs 10 s since a
+    vampire was last in `seen[HUMANS]` within 8 m of it (the brief says two different things: item 1 "while", item 4 "10 s
+    without"; item 4 is the one that gives 22 s). No refusal text names the reason: it would report an unseen blow. Test: each beast's time to break a wall equal
+    with and without a repairer; the bar never whole before 22 s at night.
+
+**Payment**
+RP-R12 Per building a carried fraction per good. Each work step adds 0.5 x paid cost x share mended (a sabotage: its fee x share of the
+    work); a whole unit is paid when due and the step doesn't count when it can't be. Paid this episode (since the
+    building was last whole and unsabotaged) never exceeds floor(0.5 x paid cost); past that the work is free. The fraction is kept over
+    interruptions and an upgrade, and dies with the building. A teardown refund stays as built. Tests: every kind and tier, in one go and in 10 stops: total <= half; stock never < 0;
+    two repairers and one last wood: paid once.
+RP-R13 Lamp reserve: the sum of `BURN` over finished lights, fallen ones included, held until **tonight's `_burn` has run** (a flag with
+    the day, not the phase name). At `_burn` a brazier the humans know is fallen costs nothing and doesn't count in `dark`; one that fell unseen is charged as if it stood (else the
+    count and the stock tell them). `burn_day` on the light says whether a repaired brazier burns at once. Test: 5 torches, 10 wood; torn before and after `_burn`.
+
+**Sabotage and the gate**
+RP-R14 **Act** `{t: "sabotage", b}`, one act, the kind decides. Checks: int id (no bool), vampire, alive, not gripped or in another act, rate limit, night,
+    building in `vrows` and there finished, gate or brazier, unsabotaged; within `MELEE_R` of the footprint. Unknown, missing and wrong-kind ids get the
+    same answer. A channel in `u.act`; the server ends it on: any `hurt` with damage > 0 after `on_hurt` (today only `burn` breaks there), a
+    move, a grip, not night, the building gone or already broken. Bots use the same function. Tests: WB4; 2.9 / 3.0 s; two
+    vampires at one gate: one success counted.
+RP-R15 **Gate, two readings of one flag.** Movement is the truth: `_free` and `reach_blocked` / `_gate_open` read `b.broken`. Planning for vampires and
+    beasts is what their side remembers: a second mask, `nav.vgate`, set from `vrows`, read by `PathQueue.ok` / `passable` for every layer but "h", by
+    `fang_botday._open_cells`, `fang_sunrules` and the flight search in `fang_creatures`. Else a player's own path runs through a gate nobody on
+    their side saw broken. `nav.gate` changes only when the flag does, `nav.vgate` only when `vrows` does; one `nav_version` bump a tick for all of them. No bump when nothing in either mask changed.
+    `lit_spots` and human layers are unchanged. Tests: broken unseen: vampire path goes round, a step through it works;
+    seen: path goes through; mended unseen: the unit reaches it, sees it, re-plans within 2 s; every layer.
+RP-R16 `_legs_clear` tests only `nav.walk`: a vampire's old path through a mended gate is never re-checked. It must use the walker's layer. When the bar is mended, vampires and beasts in the
+    footprint are put out on the side **away from the village** (`_push_out` takes the nearest free cell, which can be inside). Test: both.
+RP-R17 `_known_free` (fang_visit.py) asks the real grid first, so it knows a remembered building is gone. With RP it reads footprints from
+    `vrows` (gate: `row[12]`), and the ground alone from nav. Test: a remembered wall destroyed unseen still blocks the bot's entry line; a gate mended unseen still counts as open.
+RP-R18 **fx:** a new event for the break goes only to who sees the building now (`bhit_seen`'s rule) and is stripped to kind + building id. No fx for the start of a channel.
+    `nightsum` and the tip lines read `hrows` and human sight only. Test: with R4's set-ups.
+RP-R19 **Bots:** successes and tries are per coven and night, in server state; a try is counted when the channel starts, and a slot is held while one
+    runs, so two bots in one tick can't pass the limit. Conditions read `vrows`, `bows_near`, `bot_threat`. The test for a way in is part of the visit's one look a second (VB-R7: still
+    <= 1.0 ms). The new stage has a time limit (walk in + 3 s + 2 s) and next stage `out` (VB-R2). After a brazier falls: `no_entry_until = t + 10 s` for all bots of the coven.
+RP-R20 **Huddle:** moves once, in the tick the starter brazier falls, for units in `night_jobs`, only if the huddle was in its light: **Easy never moves** (it waits in the dark
+    by the storehouse). `_slots` round the hearth, each checked >= `LIT_SPOT`; ≤ 1 ms, paths through `PathQueue`. Test: all three skills.
+
+**Leaks and budget**
+RP-R21 `assert_vampire_blind` cases: repairers, claims, list, lamp reserve and "Repairs wait" (stock 0 / 100); a wall mended out of vampire sight; the huddle's move out of sight. Add its mirror
+    `assert_human_blind` (same helper, side as a parameter): a channel, a broken bar, a torn brazier, out of every human's sight; view, static,
+    `static_key`, fx, hint lines and dawn lines byte-equal. Who has the standing order goes in `village_view` (humans only), as a list of ids sent on change.
+RP-R22 **Tick.** SD: O(1), about 0. VB: not measured on a quiet Mac; from CPU instructions about +0.04 ms before visits start and **+0.24 ms** while six
+    bots look for prey (3.7 ms baseline). That leaves **0.26 of 0.5 ms** for five slices: **RP ≤ 0.08**, VS 0.04, TP 0.03, ST 0.03, LS 0.08.
+    `max_load()` gains 40 damaged buildings (10 sabotaged), 12 repairers at work and 42 idle ones. Test: `mend` work in one tick at max load ≤ 0.08 ms Mac median (its own functions timed, `perf_scale`),
+    dispatcher ≤ 0.3 ms, tick of a gate change or a brazier's fall ≤ 5 ms over the median (path tables; `lit_spots`). Step 14 also times
+    the max-load median, base against candidate, at night second 55 on a quiet Mac; if VB alone is over 0.2 ms, its looks move to separate ticks before VS starts.
 
 #### WB-VS: skills and forge (constraints; details at step 16)
 VS-C1 60 x (id + 10 values) is 2.1 KB, half of today's human view, 10 times a second. Send skills as 0-100 ints at most once a
