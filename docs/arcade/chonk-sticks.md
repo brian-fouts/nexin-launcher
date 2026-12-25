@@ -3349,3 +3349,17 @@ These replace the numbers and keys written above.
   Wall counts as thrown along its straight line. Rows without `ha` keep the old chain heading.
 - **Each item has its own key, in any slot** (`ITEM_HOT`): Flare F, Giant's Arm Q, Wall C, Land mines E, Grappling hook X,
   Healing totem Z ("if i forgot about something, its z"). Always-on items have none. Stop moved from X to R.
+
+## Gold: one maxed stat a match (owner, 2026-12-25)
+
+"No one should have more than 1 thing maxed by the end of the game." Live matches paid 7,000-13,200 gold a player while 20
+levels cost 2,000, so three stats at 20 was normal. Income is unchanged; prices moved (replaces the numbers above):
+
+- **Levels:** 250 for the first, +18 for each next level of that stat (level 20: 592). One stat maxed 8,420, two 16,840 (a star player in the
+  closest 5v5 earns 16,400 by formula).
+  A 5v5 maxes one if you go all in; a shorter match gets close. Static data sends `prices` (per level).
+- **Permanent items** cost what they are worth in levels (KD at equal gold 0.97-1.08): Land mines 700, Bouncy hook 900,
+  Backhook 1200, Giant's Arm 1200, Grappling hook 1500, Bloodletter 2500. Flare, Wall and Healing totem are unchanged.
+- **Bounty:** 28 + 3 per 100 gold the victim put into levels (was 3 per level at 100 each), so dearer levels don't cut it.
+- **Bots** buy two Flares, one level of each stat, then save for their permanent.
+- A host's own kill limit far above the default pays more gold, so there two maxed stats are possible.

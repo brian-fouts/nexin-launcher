@@ -469,6 +469,8 @@ def test_5v5_bot_soak_pairs_keep_the_invariant(seed):
     for _ in range(10):
         g.add_bot()
     g.begin()
+    for c in g.chonks.values():  # hooks good enough to meet mid-drag (levels got dearer on 2026-12-25)
+        c.gold = 3000.0
     bot = g._bot
 
     def hooks_back(c, dt):  # a dragged bot aims at its dragger and throws (players do: the tip says so)

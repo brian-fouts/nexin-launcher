@@ -7,11 +7,11 @@ import { stallPlace } from "./chonkStallLogic";
 
 export const SHOP = SHOPS["chonk-sticks"];
 
-/** What the server sends once (Game.static): the stalls, the flat price, the cap and every level's text per stat. */
+/** What the server sends once (Game.static): the stalls, the price of each level, the cap and every level's text per stat. */
 export interface ChonkStatic {
   shops: [number, number, number, number][];
   slots?: number; items_v?: string | number; // inventory (C36): the slot count and the item catalog's version
-  price: number; max: number;
+  price: number; max: number; prices?: number[]; // prices[lv]: gold for the next level at level lv
   stats: Record<string, { label: string; levels: string[] }>;
   hook?: { len: number[]; sp: number[]; w: number }; // hook length and speed per level (round_trip's inputs)
 }
@@ -37,7 +37,7 @@ export function chonkShopItems(st: ChonkStatic, up: Record<string, number>): Sho
       if (now !== undefined) now = `${now}, ${tripText(trip(lv))}`;
       if (next !== undefined) next = `${next}, ${tripText(trip(lv + 1))}`;
     }
-    return { key, hot, label: t?.label ?? key, level: lv, max: st.max, cost: st.price, now, next };
+    return { key, hot, label: t?.label ?? key, level: lv, max: st.max, cost: st.prices?.[lv] ?? st.price, now, next };
   });
 }
 

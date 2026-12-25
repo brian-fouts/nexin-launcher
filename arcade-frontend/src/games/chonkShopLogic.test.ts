@@ -34,6 +34,13 @@ describe("Chonk shop (plan 2026-12-08 step 5)", () => {
     expect(t.title).toBe("Hook length · level 0/20");
     expect(t.lines).toContain("Next level: 818 → 824");
   });
+  it("a level's price rises with the stat's own level (owner 2026-12-25); a server without `prices`: the flat one", () => {
+    const st: ChonkStatic = { ...STAT, price: 250, prices: Array.from({ length: 20 }, (_, lv) => 250 + 18 * lv) };
+    const cost = (s: ChonkStatic, up: Record<string, number>, k: string) => chonkShopItems(s, up).find((i) => i.key === k)!.cost;
+    expect(cost(st, { armor: 19 }, "armor")).toBe(592);
+    expect(cost(st, { armor: 19 }, "damage")).toBe(250);
+    expect(cost(STAT, { armor: 19 }, "armor")).toBe(100);
+  });
   // chonk.py static "hook" (speed and length brief, step 3b); test_chonk_hook_length.py checks the same cells server side
   const HOOK = { len: [882, 1035, 1206, 1386, 1584, 1809, 2043, 2304, 2592, 2907, 3249, 3627, 4041, 4491, 4986, 5517, 6111, 6759, 7461, 8235, 9081], sp: Array.from({ length: 21 }, (_, lv) => Math.round(6000 * 1.06876 ** lv) / 10), w: 1628 };
   it("round trip mirrors chonk.py round_trip (2 x range / speed): the brief's columns", () => {

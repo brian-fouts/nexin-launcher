@@ -199,9 +199,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Meaty catch, snack and shop sounds', 'Gold for one maxed upgrade, choose wisely'],
+    next: ['Meaty catch, snack and shop sounds'],
     new: [
-      { date: '2026-12-25', items: ['Announcer voice says HEADSHOT'] },
+      { date: '2026-12-25', items: ['Announcer voice says HEADSHOT', 'Gold for one maxed upgrade, choose wisely'] },
       { date: '2026-12-20', items: ['Hooked ally denied; catches hang at tip', 'Bounces stay put; tangles smooth out gently', 'Fuller chomp and snag; shop always loads', 'Every hit hooks you; mutual hooks meet', 'Return cooldown; hooks pass hooks; Bloodletter drains'] },
       { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
