@@ -29,6 +29,8 @@ import flintlock from "./games/flintlock";
 import skimmer from "./games/skimmer";
 import fang from "./games/fang";
 import een from "./games/een";
+import nebula from "./games/nebula";
+import { dressNebula } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
 import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
@@ -37,7 +39,7 @@ import { installNavGuard } from "./navGuard";
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
   "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape, "capture-the-flag": flintlock,
-  "skimmer-skirmish": skimmer, "of-fire-and-fang": fang, een,
+  "skimmer-skirmish": skimmer, "of-fire-and-fang": fang, een, "nexin-nebula": nebula,
 };
 
 const app = document.getElementById("app")!;
@@ -123,7 +125,7 @@ function playPage(gi: GameInfo) {
   const { bar, status } = topBar(gi.name, gi.accent);
   const canvas = el("canvas");
   const hud = el("div", { class: "hud" });
-  const overlay = el("div", { class: "overlay" });
+  const overlay = el("div", { class: "overlay" }), dress = gi.slug === "nexin-nebula" ? dressNebula : null; // a game's own look for these cards
   // no toast stack or lag banner over the play view (owner 2026-12-13): every notice goes to the game's HUD message line
   const stage = el("div", { class: "stage" }, canvas, hud, overlay);
   app.append(bar, stage);
@@ -230,6 +232,7 @@ function playPage(gi: GameInfo) {
       el("p", { style: "color:#9aa0b8" }, STARTING_NOTE),
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
+    dress?.(overlay);
   }
 
   /** The game is built and drawing under this card, its clock frozen, until every player's page has loaded it. */
@@ -246,6 +249,7 @@ function playPage(gi: GameInfo) {
       el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, LOADING_TEXT), note,
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
+    dress?.(overlay);
   }
 
   function renderEnd(room: any) {
@@ -269,6 +273,7 @@ function playPage(gi: GameInfo) {
       typeof room.summary?.coach === "string" ? el("p", { class: "coach", style: "color:#f0c987" }, room.summary.coach) : "", // Of Fire and Fang: your coach line (the loser's own)
       room.summary ? summaryTable(room.summary) : "",
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
+    dress?.(overlay);
   }
 
   function frame(now: number) {
@@ -295,6 +300,9 @@ if (launch.slug === "een" && new URLSearchParams(location.search).has("cards")) 
 } else if (launch.slug === "een" && new URLSearchParams(location.search).has("bench")) {
   // Een's bench / motion-review table (no server: eenBenchPage.ts), for scripts/een-bench.mjs (tech F6)
   import("./games/eenBenchPage").then(({ benchPage }) => benchPage(app));
+} else if (launch.slug === "nexin-nebula" && new URLSearchParams(location.search).has("art")) {
+  // Nexin Nebula's art page (no server: nebulaArtPage.ts): every finished piece through the game camera (docs/art/nexin-nebula.md)
+  import("./games/nebulaArtPage").then(({ nebulaArtPage }) => nebulaArtPage(app));
 } else if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("shademask")) {
   // Of Fire and Fang's SH7 shadow-mask check (no server: fangShadeMaskPage.ts), for scripts/fang-shade-mask.mjs
   import("./games/fangShadeMaskPage").then(({ shadeMaskPage }) => shadeMaskPage(app));

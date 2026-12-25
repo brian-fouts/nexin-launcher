@@ -1,0 +1,139 @@
+// Nexin Nebula: what the page works out without drawing (docs/arcade/nexin-nebula.md, docs/art/nexin-nebula.md): the view
+// box, the station's states, noses, the log, the hint after a death and every line of the HUD. Only what this release
+// contains is ever named.
+import { NEBULA_TEAMS } from "../art/nebulaMaterial";
+import { diff } from "./nebulaWrap";
+
+/** The world box on screen: as much as the server sends, never stretched, filling any canvas (V1). */
+export function viewBox(w: number, h: number, area: number, min: number, max: number, out: { w: number; h: number; k: number }) {
+  const r = Math.max(1, w) / Math.max(1, h), a = Math.max(min, Math.min(max, r));
+  out.w = Math.sqrt(area * a); out.h = Math.sqrt(area / a);
+  if (r > max) out.h = out.w / r; else if (r < min) out.w = out.h * r; // past the limits: less, never stretched
+  out.k = Math.max(1, w) / out.w;
+  return out;
+}
+
+export interface StationRow { o: number; a: number[]; b: number; c: [number, number, number] }
+export type Part = "whole" | "hurt" | "gone" | "none";
+/** What the station looks like, from the last view of it. `ever`: it has been held in this match, as far as this page
+ *  knows; `built`: arms that have stood since the last capture. */
+export function stationParts(st: StationRow, ever: boolean, built: readonly boolean[], out: Part[]): { orb: "whole" | "hurt" | "none"; burnt: boolean; open: boolean } {
+  const held = st.o >= 0 && st.b > 0;
+  let up = 0;
+  for (let i = 0; i < 4; i++) {
+    const v = st.a[i];
+    if (held && v > 0) up++;
+    out[i] = held && v > 0 ? (v > 6 ? "whole" : "hurt") : (held && built[i]) || (!held && ever) ? "gone" : "none";
+  }
+  return { orb: !held ? "none" : st.b > 6 ? "whole" : "hurt", burnt: !held && ever, open: held ? up === 0 : ever };
+}
+
+/** Turns `from` towards `to` (radians) by at most `step`. */
+export function turn(from: number, to: number, step: number) {
+  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return Math.abs(d) <= step ? to : from + Math.sign(d) * step;
+}
+
+export const TEAM = (i: number) => NEBULA_TEAMS[i]?.name ?? "";
+export const clock = (left: number) => { const s = Math.max(0, Math.ceil(left)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+export interface StationLine { text: string; share: number; kind: "open" | "held" | "taking" | "contested"; team: number }
+/** The station's line and bar in the bottom panel. */
+export function stationLine(st: StationRow | null | undefined, capture: number): StationLine {
+  if (!st) return { text: "Not seen yet", share: 0, kind: "open", team: -1 };
+  const [by, done, contested] = st.c, of = `${Math.floor(done)} / ${capture} s`;
+  if (st.o >= 0 && st.b > 0) {
+    const arms = st.a.filter((v) => v > 0).length;
+    return { text: arms ? `${TEAM(st.o)} holds it` : `${TEAM(st.o)}'s orb is bare`, kind: "held", team: st.o, // the picture shows the arms
+      share: arms ? st.a.reduce((n, v) => n + v, 0) / 40 : st.b / 10 };
+  }
+  if (contested) return { text: by >= 0 ? `Contested ${of}` : "Contested", share: done / capture, kind: "contested", team: by };
+  if (by >= 0 && done > 0) return { text: `${TEAM(by)} capturing ${of}`, share: done / capture, kind: "taking", team: by };
+  return { text: "Open", share: 0, kind: "open", team: -1 };
+}
+
+export type LineKind = "mine" | "death" | "other";
+export interface LogRow { by: string; tail: string; v: string; end: string; kind: LineKind }
+export const LOG_ROWS = 6;
+const GUN: Record<string, string> = { arm: "arm guns", light: "light guns" };
+export const gunName = (w: string, names?: Record<string, { name: string }>) => (names?.[w]?.name ?? GUN[w] ?? w).toLowerCase();
+/** The log: newest on top, six rows, station news among the kills. */
+export class Log {
+  readonly rows: LogRow[] = [];
+  version = 0;
+  private push(r: LogRow) { this.rows.unshift(r); if (this.rows.length > LOG_ROWS) this.rows.pop(); this.version++; }
+  kill(e: { v: number; by: number; tm: number; w: string }, me: number, name: (i: number) => string, guns?: Record<string, { name: string }>) {
+    const by = e.by >= 0 ? name(e.by) : e.tm >= 0 ? `${TEAM(e.tm)} station` : "";
+    this.push({ by, tail: by ? " \u2192 " : "", v: name(e.v), end: by ? ` (${gunName(e.w, guns)})` : " was destroyed", kind: e.v === me ? "death" : e.by === me && me >= 0 ? "mine" : "other" });
+  }
+  news(text: string, mine: boolean) { this.push({ by: text, tail: "", v: "", end: "", kind: mine ? "mine" : "other" }); }
+}
+export const stationNews = (e: { k: string; o: number; tm?: number }) =>
+  e.k === "take" ? `${TEAM(e.o)} took the station` : e.k === "orb" ? ((e.tm ?? -1) >= 0 ? `${TEAM(e.tm!)} broke ${TEAM(e.o)}'s orb` : `${TEAM(e.o)}'s orb is gone`) : `${TEAM(e.o)} lost a station arm`;
+
+/** What the page saw before a death, for the one line under it. */
+export interface DeathFacts { gun: string; nearStation: boolean; theirStation: boolean; leftStation: number; foes: number; friends: number; life: number; fromDock: number }
+/** One plain line about what just happened: only what the player could know, only what this release has. */
+export function deathHint(f: DeathFacts): string {
+  if (f.gun === "arm") return "Arm guns got you: your guns reach further than theirs, so break the arms from a distance.";
+  if (f.leftStation < 4) return "You left the station while enemies were near: under its cover their shots hurt the station, not you.";
+  if (f.foes > f.friends + 1) return `${f.foes} against ${f.friends + 1}: go in with your team.`;
+  if (f.theirStation) return "Ships on their own station are covered: break the arms first, then the orb.";
+  if (f.nearStation) return "Hold the open station alone for 15 seconds and it is yours: shoot the others off it first.";
+  if (f.life > 45) return "Fly home when your hull is low: your dock repairs it.";
+  return "Aim ahead of a moving ship, and fly across its line of fire, never straight at it.";
+}
+
+/** The line under the log. */
+export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>): string {
+  if (!me) return "You are watching this match";
+  if (me.st === "dead") {
+    const back = Math.ceil(me.back ?? 0), who = me.by ? (me.by[0] >= 0 ? `${name(me.by[0])}'s ${gunName(me.by[1], guns)}` : "The station's arm guns") : "";
+    return `Back in ${back} s.${who ? ` ${who} got you.` : ""} ${hint}`;
+  }
+  if (me.auto) return "A bot flies your ship until you press a key or click";
+  if (me.st === "docked") return "In your dock: W, A, S or D launches you where you aim";
+  return "";
+}
+
+export interface BoardRow { i: number; n: string; bot: number; k: number; d: number; team: number }
+/** The scoreboard: a column per team, best first inside it. */
+export function boardRows(board: readonly any[], perTeam: number, teams: number): BoardRow[] {
+  const cols: BoardRow[][] = Array.from({ length: teams }, () => []);
+  for (const [i, n, bot, k, d] of board) cols[Math.floor(i / perTeam)]?.push({ i, n, bot, k, d, team: Math.floor(i / perTeam) });
+  for (const c of cols) c.sort((a, b) => b.k - a.k || a.d - b.d || a.i - b.i);
+  const out: BoardRow[] = [];
+  for (let r = 0; r < perTeam; r++) for (const c of cols) if (c[r]) out.push(c[r]);
+  return out;
+}
+
+/** WASD (and nothing else) thrusts. Other layouts' letters come through `code`. */
+export const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0] };
+export function thrustOf(held: ReadonlySet<string>, out: { x: number; y: number }) {
+  let x = 0, y = 0;
+  for (const k of held) { const m = MOVE[k]; if (m) { x += m[0]; y += m[1]; } }
+  const n = Math.hypot(x, y) || 1;
+  out.x = Math.round((x / n) * 1000) / 1000; out.y = Math.round((y / n) * 1000) / 1000;
+  return out;
+}
+
+/** When to send (N2): a change of keys or buttons at once, aim at most 20 a second, 2 a second when nothing changes. */
+export class Sender {
+  private last = -1e9; private lastAim = 0; private count: number[] = [];
+  /** 0 = not now. `hard`: keys or buttons changed. */
+  due(now: number, hard: boolean, aim: number): boolean {
+    while (this.count.length && now - this.count[0] >= 1000) this.count.shift();
+    if (this.count.length >= 25) return false;
+    const since = now - this.last;
+    return hard ? this.count.length < 25 : since >= 50 && this.count.length < 20 && (Math.abs(aim - this.lastAim) > 1e-4 || since >= 400);
+  }
+  sent(now: number, aim: number) { this.last = now; this.lastAim = aim; this.count.push(now); }
+}
+
+/** Which arm's gun fired a shot seen at (x, y) from the station's middle, or -1. */
+export function gunOf(rx: number, ry: number, angles: readonly number[], at: number): number {
+  let best = -1, bd = 60 * 60;
+  for (let i = 0; i < angles.length; i++) { const dx = rx - Math.cos(angles[i]) * at, dy = ry - Math.sin(angles[i]) * at, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+export const offDeck = (sx: number, sy: number, x: number, y: number) => Math.hypot(diff(sx, x), diff(sy, y));

@@ -1,0 +1,186 @@
+"""How Nexin Nebula's bots play (docs/arcade/nexin-nebula.md, plan step 3): they race for an open station, attack in
+groups, finish it, sit out the capture, defend it and go home to repair, knowing only what a player in their seat would."""
+import math
+
+import pytest
+
+from arcade.games import nebula_bots as B
+from arcade.games import nebula_data as D
+from arcade.tests.nebula_kit import DT, OFF, game, own_station, put, run, team
+from arcade.tools import nebula_life
+
+SX, SY = D.STATION_X, D.STATION_Y
+
+
+def scene(teams=2, **kw):
+    g = game(teams, on=OFF, **kw)
+    g.t = 100.0  # the opening race is over
+    return g
+
+
+def knows(g, *ships):
+    for s in ships:
+        s.station = g.station.look()
+
+
+def off(s, x=SX, y=SY):
+    return math.hypot(s.brain.goal[0] - x, s.brain.goal[1] - y)
+
+
+@pytest.mark.parametrize("teams", D.TEAM_COUNTS)
+def test_at_the_start_everybody_races_for_the_open_station(teams):
+    g = game(teams, on=OFF, idle_bots=False)
+    run(g, 3)
+    assert all(s.brain.job == "sit" and off(s) <= D.DECK_R for s in g.ships)
+    run(g, 1.5)
+    assert all(math.hypot(s.x - SX, s.y - SY) < 700 for s in g.ships if s.alive)
+
+
+def test_a_capturing_team_stays_on_the_deck_until_it_is_theirs():
+    g = scene(idle_bots=False)
+    for k, s in enumerate(team(g, 0)[:2]):
+        put(g, s, SX + 40 * k, SY)
+        s.hull = 40  # hurt, but nobody is there to fight: sit it out first
+    for s in g.ships:
+        if s not in team(g, 0)[:2]:
+            s.state, s.respawn_at = "dead", 1e9
+    run(g, D.CAPTURE + 1)
+    assert g.station.owner == 0
+
+
+def test_a_badly_hurt_ship_goes_home_and_comes_back_repaired():
+    g = scene()
+    s, foe = put(g, team(g, 0)[0], SX - 500, SY), put(g, team(g, 1)[0], SX - 300, SY)
+    s.hull = 0.45 * s.hull_max
+    B.think(g, s)
+    assert s.brain.job == "home" and s.brain.goal == g.docks[0]
+    s.hull = 0.8 * s.hull_max
+    B.think(g, s)
+    assert s.brain.home  # not before it is worth it
+    s.hull = s.hull_max
+    foe.state = "docked"
+    B.think(g, s)
+    assert not s.brain.home
+
+
+def test_a_hurt_ship_near_its_own_station_repairs_and_shelters_there():
+    g = scene()
+    own_station(g, 0)
+    s = put(g, team(g, 0)[0], SX, SY + 60)
+    s.hull = 0.2 * s.hull_max
+    knows(g, s)
+    B.think(g, s)
+    assert off(s) <= D.DECK_R
+
+
+def test_the_owners_hold_their_station():
+    g = scene()
+    own_station(g, 0)
+    s = put(g, team(g, 0)[0], SX - 500, SY)
+    knows(g, s)
+    B.think(g, s)
+    assert s.brain.job == "hold" and off(s) <= D.DECK_R
+
+
+def test_attackers_gather_out_of_reach_and_go_in_together():
+    g = scene()
+    own_station(g, 1)
+    mine = team(g, 0)
+    rally = [B._rally(g, s) for s in mine]
+    assert all(math.hypot(x - SX, y - SY) > D.STATION_R + D.ARM_GUN["range"] for x, y in rally)
+    s = put(g, mine[0], *rally[0])
+    knows(g, *mine)
+    B.think(g, s)
+    assert s.brain.job == "gather" and s.brain.aim_at is None
+    for m, spot in zip(mine[1:5], rally[1:5]):
+        put(g, m, *spot)
+    B.think(g, s)
+    assert s.brain.job == "break"
+
+
+def test_they_break_the_nearest_arm_first_then_the_orb():
+    g = scene()
+    st = own_station(g, 1)
+    s = put(g, team(g, 0)[0], SX - 350, SY + 350)  # lower left: arm 1
+    s.brain.push = True
+    knows(g, s)
+    B.think(g, s)
+    x, y = s.brain.aim_at
+    assert x < SX and y > SY
+    st.arms = [0.0] * 4
+    knows(g, s)
+    B.think(g, s)
+    assert s.brain.aim_at == (SX, SY)
+    B.drive(g, s)
+    assert abs(math.remainder(s.aim - math.atan2(SY - s.y, SX - s.x), math.tau)) < math.radians(25)
+
+
+def test_after_losing_their_orb_the_owners_regroup_first():
+    g = scene()
+    st = own_station(g, 0)
+    s = put(g, team(g, 0)[0], SX, SY)
+    knows(g, s)
+    B.think(g, s)
+    st.owner = -1
+    knows(g, s)
+    B.think(g, s)
+    assert s.brain.job == "regroup" and s.brain.rest > g.t and off(s) > 500
+
+
+def test_a_first_look_at_an_enemy_station_is_no_defeat():
+    g = scene()
+    own_station(g, 1)
+    s = put(g, team(g, 0)[0], SX - 700, SY)
+    knows(g, s)
+    B.think(g, s)
+    assert s.brain.rest == 0
+
+
+def test_a_beaten_bot_lets_the_others_have_a_go():
+    g = scene(4)
+    s = put(g, team(g, 0)[0], SX - 200, SY)
+    s.brain.push = True
+    for e in team(g, 1):
+        put(g, e, SX, SY + 20 * e.place)
+    B.think(g, s)
+    assert s.brain.job == "regroup" and s.brain.rest > g.t and off(s) > 500
+
+
+def test_an_enemy_past_the_edge_of_its_screen_is_not_there():
+    for dy, seen in ((250, True), (420, False)):
+        g = scene()
+        s, foe = put(g, team(g, 0)[0], 3000, 800), put(g, team(g, 1)[0], 3000, 800 + dy)
+        B.think(g, s)
+        assert (s.brain.foe == foe.i) is seen and bool(s.brain.memory.seen) is seen
+
+
+def test_a_bot_acts_on_the_station_it_last_saw_not_on_the_real_one():
+    g = scene()
+    s = put(g, team(g, 0)[0], 1500, 3000)
+    knows(g, s)  # open, when it saw it
+    own_station(g, 1)
+    B.think(g, s)
+    assert s.brain.job in ("sit", "regroup")
+
+
+def test_aim_is_human_and_takes_a_moment():
+    g = scene()
+    s, foe = put(g, team(g, 0)[0], 3000, 800), put(g, team(g, 1)[0], 3200, 800)
+    B.think(g, s)
+    B.drive(g, s)
+    assert not s.fire  # it has only just come into view
+    g.t += D.BOT_SKILL["normal"]["react"] + DT
+    errs = []
+    for _ in range(300):
+        B.think(g, s)
+        B.drive(g, s)
+        assert s.fire
+        errs.append(math.degrees(s.aim))
+    spread = math.sqrt(sum(e * e for e in errs) / len(errs))
+    assert D.AIM_SPREAD * 0.8 < spread < D.AIM_SPREAD * 1.2
+
+
+@pytest.mark.parametrize("teams", D.TEAM_COUNTS)
+def test_the_station_changes_hands_in_a_bot_match(teams):
+    r = nebula_life.play(teams, 5, 7)
+    assert r["captures"] >= 3 and r["changes"] >= 1

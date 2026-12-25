@@ -248,9 +248,7 @@ class Game(BaseGame):
         if old and free[old["team"]]:
             team = old["team"]
         else:
-            # (on equal people, a team whose only free ships were left seconds ago comes last: they may be page reloads)
-            rank = {t: (self.per_team - len(free[t]),
-                        all(self.t - s.left_at < D.RELOAD_HOLD for s in free[t]), self.score[t]) for t in open_}
+            rank = {t: (self.per_team - len(free[t]), self.score[t]) for t in open_}
             best = min(rank.values())
             team = self.rng.choice([t for t in open_ if rank[t] == best])
         return min(free[team], key=lambda s: (s.pid is not None, s.left_at, s.place))
@@ -543,8 +541,8 @@ class Game(BaseGame):
                 s.cd = max(s.cd, 0.0)
                 return
         if w["kind"] == "beam":
-            s.cd = 0.0
-            if s.fire or clicked:
+            s.cd = max(s.cd, 0.0)  # another gun's reload still runs after a hull swap (S4)
+            if s.cd <= 1e-9 and (s.fire or clicked):
                 s.click_at = NEVER
                 s.protected_until = NEVER
                 self._beam(s, w, dt)
