@@ -81,15 +81,19 @@ class Sabotage:
             self.emit("sabno", side=self.VAMPIRES_SIDE, to=pid, why=SAB_NO[why])
 
     def sabotage_no(self, u, bid):
-        """Why u can't start on building `bid` now (a SAB_NO key or "busy"), or None. By what its side remembers."""
+        """Why u can't start on building `bid` now (a SAB_NO key or "busy"), or None. By what its side remembers: from
+        out of reach the real building is never looked at, so the answer can't tell whether it still stands."""
         if u.kind != self.VAMPIRE or not u.alive or u.act is not None:
             return "busy"
         if not self.night():
             return "day"
-        b = self.buildings.get(bid)
-        if self._sab_row(bid) is None or b is None or b.broken:
+        row = self._sab_row(bid)
+        if row is None:
             return "none"
-        return None if self._rect_dist(b, u.x, u.y) <= MELEE_R else "far"
+        if math.hypot(max(row[2] - u.x, 0.0, u.x - row[4]), max(row[3] - u.y, 0.0, u.y - row[5])) > MELEE_R:
+            return "far"
+        b = self.buildings.get(bid)
+        return "none" if b is None or b.broken else None
 
     def _sab_row(self, bid):
         """The row the vampires remember of a finished, unbroken gate or brazier, else None."""

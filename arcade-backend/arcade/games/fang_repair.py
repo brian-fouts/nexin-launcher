@@ -633,4 +633,4 @@ class Repairs:
         n = len(self.mend_list)
         if not n or self._mend_units():
             return None
-        return f"{n} to repair, and nobody is on it. Pick a villager, then Repair."
+        return f"{n} to repair, nobody on it. Pick a villager, Repair (V)."

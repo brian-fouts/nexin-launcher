@@ -150,9 +150,9 @@ REFUSALS = {
     "last_storehouse": "The village's last storehouse stays standing",
     "no_building": "Click one of your buildings to tear down",
     "mend_none": "That building needs no repair",
-    "mend_dark": "Too dark to repair. It waits for dawn.",
+    "mend_dark": "Too dark to repair until dawn.",
     "mend_short": "Repairs wait: not enough {what}",
-    "mend_lamps": "Repairs wait: the wood is for tonight's lights",
+    "mend_lamps": "Repairs wait: wood kept for the lights",
 }
 
 

@@ -125,6 +125,28 @@ def test_every_id_that_wont_do_gets_the_same_answer():
     assert out == [[fs.SAB_NO["none"]]] * 3
 
 
+def test_from_afar_a_gate_destroyed_unseen_answers_as_one_that_stands():
+    g, b, u = night_with()
+    gone = build(g, "gate", i=3)
+    know(g, gone)
+    snap = g.vrows[gone.bid]
+    g.destroy_building(gone.bid)
+    g.vrows[gone.bid] = snap  # nobody on their side saw it fall
+    assert gone.bid not in g.buildings
+    out = []
+    for r in (b, gone):
+        for d in (30.0, 2.05):
+            beside(g, u, r, d)
+            g._follow_t = {}
+            act(g, r)
+            out.append(answer(g))
+    assert out == [[fs.SAB_NO["far"]]] * 4
+    beside(g, u, gone)  # there, it sees for itself
+    g._follow_t = {}
+    act(g, gone)
+    assert u.act is None and answer(g) == [fs.SAB_NO["none"]]
+
+
 @pytest.mark.parametrize("bad", [None, "7", 7.0, True, [1], {"id": 1}])
 def test_a_malformed_act_is_a_silent_no_op(bad):
     g, b, u = night_with()

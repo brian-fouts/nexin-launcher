@@ -1067,7 +1067,7 @@ def test_the_dawn_line_says_nobody_is_on_it_and_is_never_cut():
     g = game()
     for _ in range(3):
         build(g, hp=0.5)
-    line = "3 to repair, and nobody is on it. Pick a villager, then Repair."
+    line = "3 to repair, nobody on it. Pick a villager, Repair (V)."
 
     def lines():
         g.fx = []
