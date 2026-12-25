@@ -6301,6 +6301,10 @@ Each ships alone; where a design needs a later one, it ships without that part a
     sabotaged looks, sabotage tiles in the vampire command bar, dawn summary in the bottom panel.
     Repair and sabotage progress shows in the bottom panel; no progress or HP bar over the view.
     Tests: vitest for command, tiles, flags -> model, and that lines, progress and step 8's tip land in the HUD.
+    - **Also here, from the live check of the vampire visits (2026-12-25, 1v1 Easy night 1):** a sighting ("in the village",
+      from 45 s) never reached the bottom panel, because a tip outranked it; the player's first warning was the death at
+      47 s. A sighting or attack report must replace a tip at once (test the order). Two texts: "Dawn: the vampires go to
+      gro..." is cut off in the top bar; the dusk line still says workers head for the light "at 45 s" 1 s before night.
 14. **RP7 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
     **DEPLOYS**.
