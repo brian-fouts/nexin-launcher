@@ -1,6 +1,6 @@
 # Nexin Arcade
 
-Nine multiplayer games on one host, https://arcade.loki-console.com, each listed separately in the launcher.
+Multiplayer games on one host, https://arcade.loki-console.com, each listed separately in the launcher.
 Original names, art (drawn on a 2D canvas) and levels. The mechanics follow genres popularised by classic Warcraft III
 custom maps (research in the older docs: castle-fight, pimp-my-peon, ice-escape, polar-escape, shroom-world,
 assassins and pudge-wars design docs).
@@ -16,6 +16,7 @@ assassins and pudge-wars design docs).
 | Sugar Rush Funhouse | co-op walking maze | 1-8 | [sugar-rush.md](sugar-rush.md) |
 | Capture the Flag | team capture the flag, 3D shots and heights (three.js) | 1-12 + bots | [flintlock-flags.md](flintlock-flags.md) |
 | Skimmer Skirmish | team hover-skiff capture the flag, top-down 2D | 1-12 + bots | [skimmer-skirmish.md](skimmer-skirmish.md) |
+| Nexin Nebula | team space combat over one capturable station, top-down (three.js) | 1-12 + bots, always 12 ships | [nexin-nebula.md](nexin-nebula.md) |
 
 The three maze games share one engine: [escape-games.md](escape-games.md).
 

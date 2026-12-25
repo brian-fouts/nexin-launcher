@@ -58,6 +58,15 @@ out=$(run --since deadbeef arcade-frontend); code=$?
 check "--since an unknown commit checks every file" 1 $code
 cp "$T/v1-mask.png" "$served/art/characters/game/mask.png"
 
+# --at: another push bumped art.lock while this image was deploying (2026-12-25: two good frontends were rolled back)
+v2=$(git -C "$repo" rev-parse HEAD); echo newest-gunner > "$T/v3-gunner.glb"; lock v3-gunner.glb v1-mask.png
+out=$(run --since "$v1" arcade-frontend); check "a newer art.lock in the tree fails the older image (the check is real)" 1 $?
+out=$(run --at "$v2" --since "$v1" arcade-frontend); check "--at the image's commit: its own art is served, passes" 0 $?
+echo wrong > "$served/art/characters/game/gunner.glb"
+out=$(run --at "$v2" --since "$v1" arcade-frontend); check "--at: art the image should have but isn't served still fails" 1 $?
+out=$(run --at deadbeef arcade-frontend); check "--at an unknown commit: an error, not a pass" 2 $?
+cp "$T/v2-gunner.glb" "$served/art/characters/game/gunner.glb"; lock v2-gunner.glb v1-mask.png
+
 rm "$served/art/characters/game/gunner.glb"
 out=$(run arcade-frontend); code=$?
 check "a missing file fails" 1 $code
