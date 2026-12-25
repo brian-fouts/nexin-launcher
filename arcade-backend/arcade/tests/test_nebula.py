@@ -523,6 +523,26 @@ def test_steady_income_for_everyone_and_station_gold_for_its_team():
     assert [round(s.gold) for s in g.ships] == [190] * 6 + [220] * 6
 
 
+@pytest.mark.parametrize("behind,more", [(0, 0), (3, 0), (4, 1), (7, 1), (8, 2), (12, 3), (40, 3)])
+def test_a_team_behind_on_kills_earns_more_and_nobody_less(behind, more):
+    from arcade.games import nebula_math as M
+    assert M.behind_gold([50, 50 - behind], 1) == more and M.behind_gold([50, 50 - behind], 0) == 0
+    g = game(3)
+    g.station.owner, g.station.orb = 1, 1.0
+    g.score = [50, 50 - behind, 50]  # behind the best team, whichever that is; on top of the station's gold
+    run(g, 10)
+    assert [round(s.gold) for s in g.ships] == [190] * 4 + [220 + 10 * more] * 4 + [190] * 4
+
+
+def test_the_extra_gold_stops_once_the_team_has_caught_up():
+    g = game()
+    g.score = [12, 0]
+    run(g, 10)
+    g.score = [12, 9]
+    run(g, 10)
+    assert [round(s.gold) for s in g.ships] == [230] * 6 + [260] * 6
+
+
 # ================================================================================================ the shop (S2-S4)
 def test_buying_checks_everything_on_the_server():
     g = game()

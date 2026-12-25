@@ -136,6 +136,7 @@ DRAIN_EMPTY, DRAIN_ENEMY = 1.0, 2.0  # s of progress lost per second
 GOLD_START = 150
 INCOME = 4.0  # a second
 HOLD_INCOME = 3.0  # a second, to each player of the holding team
+BEHIND_KILLS, BEHIND_MAX = 4, 3  # a second more for every so many kills a team is behind the leaders, and the most of it
 KILL_BASE, KILL_BASE_REPEAT = 100, 25
 REPEAT_AFTER, REPEAT_WINDOW = 2, 180.0  # from the third kill of the same victim in 3 minutes
 KILL_STREAK, KILL_STREAK_MAX = 25, 300

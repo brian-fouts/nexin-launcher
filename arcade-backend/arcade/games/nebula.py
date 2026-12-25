@@ -460,8 +460,10 @@ class Game(BaseGame):
         self._arm_guns(dt)
         self._station(dt)
         if self.garage:
+            pay = [D.INCOME + (D.HOLD_INCOME if self.station.holder == t else 0.0) + M.behind_gold(self.score, t)
+                   for t in range(self.nteams)]
             for s in self.ships:
-                s.gold += (D.INCOME + (D.HOLD_INCOME if self.station.holder == s.team else 0.0)) * dt
+                s.gold += pay[s.team] * dt
         self._see_station()
         self._over()
 
