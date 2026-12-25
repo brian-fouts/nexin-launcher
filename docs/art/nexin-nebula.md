@@ -374,29 +374,55 @@ is used as a reference image. Specifically avoided: ring-shaped trails, a hex-gr
 station with docking arms, kill messages across the top of the view, "credits" as the money's name. The artist lists the source of every
 part in CREDITS.txt and on /credits. "Silent Death" never appears in the game or its listing.
 
-## Must have for the first playable
+## Must have, by release
 
-Everything here is finished before anyone, the owner included, sees a build. A feature whose art isn't ready is left out, not stubbed.
+Everything listed for a release is finished and reviewed before anyone, the owner included, sees that build. A feature whose
+art isn't ready is left out, not stubbed. If one piece of release 1 is missing, release 1 waits.
 
-1. All 6 hulls in 4 team paints, with exhaust, damage steps, hit, launch shimmer and break-up.
-2. All 12 guns on their hulls. Engine, shield and repair bot at all 3 steps, on every hull.
-3. The station in every state of its table, with turning guns, breaking arms, petals, orb, and the capture light in 4 colors.
-4. The home dock in 4 colors, with its 8 pylons, clamps and the ripple where shots stop.
-5. All 12 weapons: muzzle flash, shot or beam, hit; all 6 blasts at their true size. Arm gun shots too.
-6. The three-layer wrapping background.
-7. HUD: score plates, gold, clock, log, hull and shield bars, 12 weapon pictures, the burst picture, station plaque in every state,
-   results screen, crosshair.
-8. Minimap plate and all symbols: you, 4 team shapes, station states, docks.
-9. Shop popover with its 21 pictures.
-10. Every sound in the table except the ones listed below.
-11. Loading screen, launcher picture (256 x 256) and favicon, from renders of our own models.
-12. Credits for everything, and Menagerie entries (Vehicles for ships, buildings for station and dock) with a button per state.
+### Release 1: Scouts and the station (plan steps 2 and 3)
 
-**Can follow later** (absent until then, never stubbed): idle life on the docks (small service craft), extra break-up variants, repair
-and engine sounds, own-hull warning voice, distant planets, paint choices, art for new objectives.
+1. **Scout** in 4 team paints, base gun visible: exhaust, one damaged look, hit, launch shimmer, break-up. Mounting points for
+   engine, shield, repair bot and needle gun are already on the model.
+2. **Shots:** light projectiles and arm-gun shots, each with muzzle flash and impact.
+3. **Station:** clean and unpowered (match start); held in 4 colors with turning guns; each arm whole, damaged or gone, with the
+   piece that breaks off and the stump; petals closed and open; orb whole, cracked, exploding and burnt out; an arm unfolding;
+   ship shadows on the deck.
+4. **Home dock** in 4 colors with its emblem plate, 8 pylons, and the ripple where shots stop.
+5. **The three-layer wrapping background.**
+6. **HUD:** score plates with 4 emblems, clock, log, respawn line, hull bar, Scout gun picture, station plaque in every state,
+   crosshair. Minimap plate and all its symbols.
+7. **Screens:** loading, results, and the launcher picture (256 x 256) from renders of our own models. The listing text promises
+   only what is in this release.
+8. **Sounds:** shot, hit, ship destroyed, arm breaks, orb destroyed, capture, launch, match start.
+9. **Credits** for every file.
 
-**Suggested order:** Scout, Dreadnought and the held station first, together in one real game view on the finished background. That
-picture proves scale, color and readability before the other four hulls are made. Then hulls, guns, damage, dock, effects, HUD and shop.
+**Not shown at all in release 1:** gold, shield bar, "+gold", the shop and its hint, other hulls and guns. Nothing can be bought yet.
+
+**Simply absent until release 2:** the second damage step on ship, arms and orb; the capture light sweeping outward (the lamps
+switch on together); slowly fading scars; docking clamps; the orb's turning inner ring; flickering windows; Menagerie entries;
+engine, repair and low-hull sounds.
+
+### Release 2: the full game (plan steps 4 and 5)
+
+1. Everything marked absent above, except the low-hull voice, which stays optional.
+2. The five other hulls in 4 team paints, with exhaust, both damage steps, hit, launch shimmer and break-up.
+3. All 12 guns on their hulls, the Scout's needle gun included. Engine, shield and repair bot at all 3 steps on **every** hull,
+   the Scout included, with the shield shimmer and the bot crawling and welding.
+4. The other 11 weapons: muzzle flash, shot or beam, charge, hit. All 6 blasts at their true radius.
+5. HUD: gold, shield bar, the other 11 gun pictures, the remote warhead's burst picture.
+6. The shop popover with its 21 pictures (6 hulls, 6 upgraded guns, 9 part steps).
+7. The remaining sounds in the table, and credits.
+8. Menagerie entries (Vehicles for ships, buildings for station and dock) with a button per state.
+
+**Can follow later:** idle life on the docks (small service craft), extra break-up variants, the low-hull voice, distant planets,
+paint choices, art for new objectives.
+
+### Order of work
+
+1. **First gate:** one real game view with the Scout, the held station and the finished background, reviewed before the rest is
+   made. It proves scale, color and readability. With it, all six outlines on one internal sheet, so the Scout fits the family.
+2. The station is built with its sizes as parameters. Final sizes from the balance data go in before it is reviewed as finished.
+3. The checklist below applies to each release for what that release contains.
 
 ## Performance limits
 
