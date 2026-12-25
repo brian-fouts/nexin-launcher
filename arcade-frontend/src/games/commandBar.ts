@@ -27,6 +27,7 @@ export class CommandBar {
   /** DOM writes per tile by update() (tests: steady state = 0, a 10 s cooldown <= 21). */
   readonly tileWrites = new Map<string, number>();
   private looks = new Map<string, TileLook>();
+  private icons = new Map<string, string>(); // relabel's markup per tile
   private dirty = true;
   private boardFilled = false;
   private onResize = () => { this.dirty = true; };
@@ -99,6 +100,7 @@ export class CommandBar {
     this.tiles.clear();
     this.layers.clear();
     this.looks.clear();
+    this.icons.clear();
     tiles.forEach((t, i) => {
       const into = i < lead ? this.leadGrid! : this.grid;
       const b = document.createElement("button");
@@ -212,13 +214,14 @@ export class CommandBar {
     if (wrote) this.tileWrites.set(key, (this.tileWrites.get(key) ?? 0) + 1);
   }
 
-  /** A tile's icon, name and details changed in place (textContent: no HTML from the caller; the bar never re-lays
-   *  out, so its size stays put). */
-  relabel(key: string, s: { icon: string; label: string; desc: string }) {
+  /** A tile's icon, name and details changed in place (textContent; the bar never re-lays out, so its size stays put).
+   *  `svg`: the icon is the game's own markup (an inline SVG or an atlas span), written only when it changes. */
+  relabel(key: string, s: { icon: string; label: string; desc: string; svg?: boolean }) {
     const b = this.tiles.get(key);
     if (!b) return;
     const ic = b.querySelector(".ic"), nm = b.querySelector(".nm");
-    if (ic && ic.textContent !== s.icon) ic.textContent = s.icon;
+    if (ic && s.svg) { if (this.icons.get(key) !== s.icon) { this.icons.set(key, s.icon); ic.innerHTML = s.icon; } }
+    else if (ic && ic.textContent !== s.icon) ic.textContent = s.icon;
     if (nm && nm.textContent !== s.label) nm.textContent = s.label;
     const d = document.createElement("div");
     const t = document.createElement("div"), x = document.createElement("div");

@@ -109,6 +109,7 @@ export const ORDER_ICON: Readonly<Record<string, string>> = {
   build: FANG_ICON.build, follow: FANG_ICON.follow, gather: FANG_ICON.gather, hunt: FANG_ICON.hunt, hold: FANG_ICON.hold, ring: FANG_ICON.ring, burn: FANG_ICON.burn,
   guard: FANG_ICON.guard, // step 9: the shield the wing guard uses (bone on iron)
   teardown: FANG_ICON.teardown, // step 12
+  repair: FANG_ICON.repair, // RP: the glyph, as its neighbours' (the atlas frame ord-repair is the same picture)
 };
 // the "Build sites" order (key "build" in ORDERS) and the Build popover tile (key "build" too) share the hammer
 
@@ -116,15 +117,16 @@ export const ORDER_ICON: Readonly<Record<string, string>> = {
  *  once they land (VAMPIRE_FRAME); never emoji. */
 export const VAMPIRE_ICON: Readonly<Record<string, string>> = {
   strike: FANG_ICON.strike, feed: FANG_ICON.feed, hide: FANG_ICON.hide, nest: FANG_ICON.nest,
-  ritual: FANG_ICON.ritual, beasts: FANG_ICON.beasts, wing: FANG_ICON.wing, sweep: FANG_ICON.sweep, guard: FANG_ICON.guard,
+  ritual: FANG_ICON.ritual, beasts: FANG_ICON.beasts, wing: FANG_ICON.wing, sweep: FANG_ICON.sweep, guard: FANG_ICON.guard, sabotage: FANG_ICON.breakbar, spill: FANG_ICON.spill,
 };
 export const VAMPIRE_FRAME = { strike: "act-strike", feed: "act-feed", hide: "act-hide", nest: "act-nest" } as const;
 /** Step 8 tiles (Enchant, Creatures) and the N15 wing tiles: their atlas frames once the artist bakes them (then they move into VAMPIRE_FRAME,
  *  whose test holds every frame to the atlas); until then the bone SVG. */
 export const PENDING_FRAME = { ritual: "act-ritual", beasts: "act-beasts", wing: "act-wing", sweep: "act-sweep", guard: "act-guard" } as const;
-/** Repairs and sabotage (step 12 art, wired in step 13): the glyph and its atlas frame. Not used by a match yet. */
+/** Repairs and sabotage (step 12 art, wired in step 13): the glyph and its atlas frame. The vampire's one sabotage tile shows the bar or the
+ *  brazier, whichever it stands by (ACT_FRAME). */
 export const REPAIR_FRAME = { repair: "ord-repair", breakbar: "act-bar", spill: "act-brazier" } as const;
-export const ACT_FRAME = { ...VAMPIRE_FRAME, ...PENDING_FRAME } as const;
+export const ACT_FRAME = { ...VAMPIRE_FRAME, ...PENDING_FRAME, sabotage: REPAIR_FRAME.breakbar, spill: REPAIR_FRAME.spill } as const;
 
 /** The blood meter (art 6.4): a forged-iron tube, dried-blood fill to `frac` (quantised to 1/16 so the top bar
  *  rebuilds at most 16 times over a full meter), a thin iron tick at 25% (the starving warning). No glow, no sheen. */

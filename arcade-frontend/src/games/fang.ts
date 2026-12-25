@@ -14,10 +14,11 @@ import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
 import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, dragKey, parryLine, vampireInfo, wingInfo, wingTiles, type FangMe } from "./fangHud";
-import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
+import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, STATE, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { NIGHT_S, clockAt, factor } from "./fangSun";
 import { FangScene, MAP, ground } from "./fangScene";
 import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, gatherWord, orderLine, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
+import { Channel, OnceTips, REPAIR_FIRST, SABOTAGE_R, SABOTAGE_S, SABOTAGE_TIP_R, SAB_DESC, TIP, barDuskLine, hurtAt, mendingLine, rectDist, repairTile, sabotageTarget, sabotageTile, workBuilding } from "./fangRepair";
 import { SelectMarks } from "./fangSelectMarks";
 import { EdgeArrows, drawArrow } from "./fangArrows";
 import { FangSound } from "./fangSound";
@@ -43,6 +44,7 @@ const ACTS = [
   { key: "nest", hot: "N", label: "Nest", desc: "make the shaded nest spot here your nest (you sleep there by day)" },
   { key: "ritual", hot: "E", label: "Enchant", desc: "night: enchant the bear, boar (25 blood) or wolf (20, level 2+) by you; stand still 3 s, moving or a hit spoils the odds" },
   { key: "beasts", hot: "C", label: "Creatures", desc: "day: steer your enchanted creatures in turn (C again: the next, then back to you); at night they follow you" },
+  { key: "sabotage", hot: "B", label: "Break bar", desc: SAB_DESC }, // RP: one tile, its name and icon follow what you stand by
 ] as const;
 
 export default function fang(c: GameCtx): GameClient {
@@ -61,6 +63,7 @@ export default function fang(c: GameCtx): GameClient {
     if (tiles && me && me.side !== HUMANS) { tiles = ""; dimmed = ""; setTiles(); } // swap the SVG fallbacks for the frames
   });
   const isPlayer = c.role === "player";
+  scene.onBlow = (uid, x, y, stone) => sound.blow(uid, x, y, stone, performance.now() / 1000); // RP: the hammer, on its contact frame
   const keys = new Set<string>();
   let st: any = null;
   let me: FangMe & { u?: number } | null = null;
@@ -88,14 +91,20 @@ export default function fang(c: GameCtx): GameClient {
   let coverSaid = false; // item 1: the first cover says a covered body can't be fed on
   let torch0: number | null = null; // H5: the torches the village started with
   let levelSeen: number | undefined;
-  // audit #4 + the first-10-minutes brief: the hint slot by priority (answer > command > danger > dusk > tip >
-  // knowledge), one line at a time, in the bottom panel only. `say`: a reply to what you just did (the answer tier).
+  // audit #4 + the first-10-minutes brief: the hint slot by priority (command > answer > danger > report > news >
+  // dusk > tip > knowledge), one line at a time, in the bottom panel only. `say`: a reply to what you just did (the answer tier).
   const slot = new HintSlot();
   const say = (t: string, tier: HintTier = "answer", look: HintLook | null = null, hold?: number, key?: string) =>
     slot.post(tier, t, performance.now(), look, hold, key);
   const sayLine = (l: InfoLine, tier: HintTier, key?: string) => say(l.text, tier, l.look, undefined, key);
   const losses = new NightLosses(); // audit #1: the night's losses you learned of, for the dawn line
   let dawnText: string | null = null; // step 11: the dawn losses line, joined by the night summary that follows it
+  // step 13 (RP): the once-a-match lines, who has the Repair order (sent on change and once a second: the last stays),
+  // and the own vampire's channel and tile
+  const tips = new OnceTips();
+  let menders: number[] = [];
+  const channel = new Channel();
+  let sab = sabotageTile([], null, false);
   let plaqueSaid = false; // audit #6: the plaque's meaning, once a match
   let known: KnowRow[] = []; // step 7: this player's last-known entries (the view's "k")
   let ctl: number | null = null; // step 8: the creature you steer by day (null: your vampire / hero)
@@ -119,11 +128,26 @@ export default function fang(c: GameCtx): GameClient {
   boxEl.style.cssText = "position:absolute;display:none;pointer-events:none;border:1px solid rgba(216,203,168,.9);background:rgba(216,203,168,.08)";
   c.canvas.parentElement?.append(boxEl);
   /** A selection command: F / H on the selected, or G / T / E / Y waiting for its target click (the hint slot asks). */
-  const selCmd = (k: "follow" | "unfollow" | Cmd) => {
+  const selCmd = (k: "follow" | "unfollow" | "repair" | Cmd) => {
+    if (k === "repair") { repair(null); return; }
     if (k === "follow" || k === "unfollow") { const m = sel.act(k); if (m) { c.send(m); say(orderLine(k, m.v.length)); } return; }
     slot.clear("answer"); // the waiting command's prompt shows at once
     sel.pending = k;
     sel.version++;
+  };
+
+  /** RP-R5: the selected villagers mend what is damaged, building `bid` first when one is named (V over it). */
+  const repair = (bid: number | null) => {
+    const m = sel.repair(bid);
+    if (!m) { say(REPAIR_FIRST); return; }
+    c.send(m);
+    say(orderLine("repair", m.v.length));
+  };
+  /** The damaged building under the cursor, or null. */
+  const hurtHere = () => {
+    if (!mouse) return null;
+    const [w, h] = canvasSize(c.canvas), p = scene.pick(mouse.x, mouse.y, w, h);
+    return p ? hurtAt(rows, p[0], p[1]) : null;
   };
 
   const send = (now: number) => {
@@ -177,6 +201,7 @@ export default function fang(c: GameCtx): GameClient {
   const paintBuild = () => { if (build?.isOpen && st) build.update(buildItems(st, village, pendingArm()), 0); };
   const order = (o: string, shift = false) => {
     if (!human()) return;
+    if (o === "repair") { repair(null); return; }
     const sk = o === "hold" ? "unfollow" : o;
     if (sel.ids.size && (sk === "follow" || sk === "unfollow" || sk === "gather" || sk === "hunt" || sk === "build" || sk === "guard" || sk === "teardown")) {
       selCmd(sk as "follow" | "unfollow" | Cmd); // step 9: the tile or key acts on the selected villagers
@@ -204,7 +229,12 @@ export default function fang(c: GameCtx): GameClient {
     if (!isPlayer || !me?.alive || k === "guard") return; // the wing guard is passive: its tile does nothing
     const r = me.side !== HUMANS && ctl === null ? why[k as VampireTile] : null;
     if (r && me.act !== "drag" && me.act !== "cover") say(r, "answer", null, 2500); // item 1: a greyed tile says why (still sent: the server decides)
-    if (k === "strike") c.send(ctl === null ? { t: "attack" } : { t: "attack", u: ctl });
+    if (k === "sabotage") { // RP: the building it stands by; the server checks night, reach and what is known
+      const d = dragKey(me, k);
+      if (d.hint || sab.why) say(d.hint ?? sab.why!, "answer", null, 2500);
+      if (d.send && sab.bid !== null) c.send({ t: "sabotage", b: sab.bid });
+    }
+    else if (k === "strike") c.send(ctl === null ? { t: "attack" } : { t: "attack", u: ctl });
     else if (k === "beasts") steer();
     else if (me.side !== HUMANS) {
       const d = dragKey(me, k); // N16: E / N do nothing while dragging; H under 3 m says so (the hint slot)
@@ -252,7 +282,7 @@ export default function fang(c: GameCtx): GameClient {
     const key = JSON.stringify(why);
     if (key === dimmed) return;
     dimmed = key;
-    for (const a of ACTS) shell.bar.update(a.key, { dim: !on[a.key], desc: why[a.key] ?? a.desc });
+    for (const a of ACTS) if (a.key !== "sabotage") shell.bar.update(a.key, { dim: !on[a.key], desc: why[a.key] ?? a.desc });
   }
   /** N15 W4: the wing tiles' looks (Level 7 tooltip, cooling, guard up), per server view (not per frame). */
   function dimWings() {
@@ -262,6 +292,31 @@ export default function fang(c: GameCtx): GameClient {
     const w = wingTiles(me, foe, factor(speed));
     for (const t of WING_TILES) shell.bar.update(t.key, w[t.key]);
   }
+
+  /** RP: the Repair tile (its count, brass while a bar is broken), or the vampire's sabotage tile (its name and icon by
+   *  what it stands at, why it can't act, the channel along its bottom edge); per server view, written on change. */
+  function repairTiles(now: number) {
+    if (!tiles || !me) return;
+    if (me.side === HUMANS) {
+      const r = repairTile(village?.rep ?? 0, rows);
+      shell.bar.update("repair", { cost: r.cost, dim: r.dim, on: r.alert });
+      return;
+    }
+    const self = seen.find((u) => u.uid === me?.u) ?? null, len = SABOTAGE_S * factor(speed);
+    sab = sabotageTile(rows, self, phaseNow === "night");
+    channel.set(!!me.alive && me.act === "sabotage", self ? sabotageTarget(rows, self.x, self.y, SABOTAGE_R + 0.6)?.kind : undefined, now / 1000);
+    const f = channel.frac(now / 1000, len);
+    shell.bar.relabel("sabotage", { icon: actIcon(sab.icon === "spill" ? "spill" : "sabotage", ui.atlas), label: sab.label, desc: sab.why ?? SAB_DESC, svg: true });
+    shell.bar.update("sabotage", { dim: f === null && !!sab.why, ...(f === null ? {} : { fill: f }) });
+  }
+  /** What goes on under your hand, for the status box: the picked villagers' repair, or your own channel. */
+  const workLine = (now: number): string | null => {
+    if (!me?.alive) return null;
+    if (me.side !== HUMANS) return channel.line(now / 1000, SABOTAGE_S * factor(speed));
+    if (!sel.ids.size) return null;
+    for (const u of seen) if (u.state === STATE.repairing && sel.ids.has(u.uid)) return mendingLine(workBuilding(rows, u.x, u.y, u.a, false), MAP.village);
+    return null;
+  };
 
   /** Where the picked building would stand (the server's own snap), or null. */
   const site = () => {
@@ -282,6 +337,7 @@ export default function fang(c: GameCtx): GameClient {
       if (k === "escape") { drop(); build?.close(); sel.clear(); return; }
       if (k === "r" && bm.turn()) return;
       if (build?.isOpen && PICK_KEYS[k]) { buy(PICK_KEYS[k]); return; }
+      if (CMD_KEYS[k] === "repair") { repair(hurtHere()); return; } // RP: V over a damaged building: that one first
       if (sel.ids.size && CMD_KEYS[k]) { selCmd(CMD_KEYS[k]); return; } // step 9: keys act on the selection
       if (ORDER_KEYS[k]) { order(ORDER_KEYS[k], e.shiftKey); return; }
     }
@@ -404,6 +460,10 @@ export default function fang(c: GameCtx): GameClient {
       if (was !== ctl) { sent = ""; }
       found = evidenceRows(g.ev).map((r) => dirWord(r.dir));
       village = villageOf(g.r);
+      if (Array.isArray(g.mend)) menders = g.mend;
+      if (village) { village.rep = g.rep ?? 0; village.mend = menders.length; }
+      if ((g.rep ?? 0) > 0) tips.add("hurt", TIP.hurt); // RP item 7: the first building listed
+      scene.nightWork = phaseNow === "night";
       if (g.bush) { const k = g.bush.join(","); if (k !== bushKey) { bushKey = k; scene.village.setBerries(g.bush); } }
       const ur = unitRows(g.u);
       snaps.push({ u: ur, me: g.me, dr: Array.isArray(g.dr) ? g.dr : [] }, now); // F6 dr: with the rows it names
@@ -417,6 +477,7 @@ export default function fang(c: GameCtx): GameClient {
       sun = g.sun;
       setTiles();
       dimWings();
+      repairTiles(now);
       paintBuild();
       const side = me?.side ?? HUMANS;
       const prevLevel = levelSeen;
@@ -438,14 +499,20 @@ export default function fang(c: GameCtx): GameClient {
           else if (side === HUMANS) { const l = losses.dawnLine(); dawnText = l?.text ?? null; if (l) say(l.text, "danger", l.look, 10000); losses.clear(); }
         }
         else if (e.k === "nightsum") { // step 11 item 7: the night's lines, own side, joined to the dawn line (hint slot)
-          const t = ui.nightSummary(e, dawnText); dawnText = null;
-          if (t) say(t, "danger", { tone: "danger" }, 12000);
+          const t = ui.nightSummary(e, dawnText);
+          if (t && dawnText) slot.clear("danger"); // the losses alone, just posted: this line holds them too
+          dawnText = null;
+          if (t) say(t, "news", { tone: "danger" }, 12000); // under a sighting (step 13)
         }
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
         else if (e.k === "arrowmiss") scene.village.miss(e); // fix 1b: a dodged arrow sticks in the ground, not the body
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) sayLine(bellLine(e), "danger"); } // K4: a direction only
+        else if (e.k === "sab") scene.sabotaged(e.b, now); // RP: the bar breaks, the brazier falls (only to who sees it)
+        else if (e.k === "sabseen" && e.line) { // RP item 7: each one a line; the first bar its tip instead
+          if (e.c !== "bar" || !tips.add("bar", TIP.bar, true)) say(e.line, "news", { tone: "danger" });
+        }
         else if (e.k === "bhit") scene.village.shake(e.b, now); // step 8: a beast's blow shakes the wall (no debris, no text)
-        else if (e.k === "report") sayLine(reportLine(e), "knowledge", reportKey(e)); // audit #4: once per creature, refreshed in place, then it ages
+        else if (e.k === "report") sayLine(reportLine(e), "report", reportKey(e)); // step 13: over any tip at once; audit #4: once per creature, refreshed in place, then it ages
         else if (e.k === "missing" || e.k === "back") {
           const l = noticeLine(e);
           if (e.k === "missing") losses.add(e.n, e.at); // audit #1: counted at dawn
@@ -453,7 +520,7 @@ export default function fang(c: GameCtx): GameClient {
         }
         // step 7 (FC5): why a build, an order or an Arm click did nothing (the hint slot, to you only)
         else if (e.k === "refused" || e.k === "noorder" || e.k === "armno") { const t = ui.answer(e); if (t) say(t); }
-        else if ((e.k === "wingno" || e.k === "feedno") && e.why) say(e.why); // N15: why a Q / G press did nothing (hint slot, to you only)
+        else if ((e.k === "wingno" || e.k === "feedno" || e.k === "sabno") && e.why) say(e.why); // N15: why a Q / G press did nothing (hint slot, to you only)
         else if (e.k === "torchwarn" && e.n) say(torchLine(e.n), "danger", null, 5000); // item 2: the telegraph (hint slot, to you only)
         else if (e.k === "shot") say(shotLine(e.d ?? 0, e.dir ?? ""), "danger", null, 3000); // item 2: the arrow read
         else if (e.k === "named" && e.n) preyNames.set(e.uid, { n: e.n, at: e.at ?? "" }); // review V4 (no line of its own)
@@ -496,7 +563,7 @@ export default function fang(c: GameCtx): GameClient {
       const teams: string[] = st?.teams ?? ["Humans", "Vampires"];
       ui.top(t, speed, me, teams, village);
       if (bm.picked && !human()) drop(); // the hero died: nothing to place
-      ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen));
+      ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen), workLine(now));
       const [phase, left, day] = clockAt(t, speed);
       if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; try { window.localStorage?.setItem(HINTS_DONE, "1"); } catch { /* private mode */ } }
       if (human() && village) {
@@ -504,12 +571,13 @@ export default function fang(c: GameCtx): GameClient {
         for (const r of rows) if (r.stage >= 3) built[r.kind] = (built[r.kind] ?? 0) + 1;
         const lit = lights.filter((l) => l[3] !== 0).length;
         if (torch0 === null && rows.length) torch0 = built.torch ?? 0; // H5: the start's torches
-        const dusk = duskLine(t, speed, HUMANS, null); // item 4: every night, not only the first match
+        const dusk = duskLine(t, speed, HUMANS, null, (n) => barDuskLine(n, rows, MAP.village)); // item 4: every night, not only the first match
         const first = hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit, torch0: torch0 ?? 0, ringN: st?.ring_n, dusk60: !!dusk })
           ?? dayTwoHint("humans", day, phase, found) : null;
         // brief step 9: command prompt > danger > dusk > goal tip > knowledge (fangHintSlot); a waiting G/E/T prompt is never hidden
-        const line = slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? TURN_HINT : null, dusk, tip: first });
+        const line = slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? TURN_HINT : null, dusk, tip: tips.line ?? first });
         ui.hint(line?.text ?? null, line?.look ?? null);
+        tips.step(line?.text ?? null, dt * 1000);
       } else if (isPlayer && me && me.side !== HUMANS) { // the vampire's info slot: news, then the creature you steer, then hints
         const steered = ctl === null ? undefined : seen.find((u) => u.uid === ctl)?.kind;
         const nightIn = toNightfall(t, speed);
@@ -520,8 +588,10 @@ export default function fang(c: GameCtx): GameClient {
         const dusk = duskLine(t, speed, me.side, me);
         const tip = hintsOn ? goal ?? night1 ?? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
         const odds = ritualOddsLine(seen.find((u) => u.uid === me?.u), me.level, me.act, seen, en, phaseNow === "night", me.hp, me.max); // N7 odds + the failed fight
-        const line = slot.pick(now, { command: dragHint(me) ?? odds ?? controlLine(steered), dusk, tip });
+        if (day >= 2 && phase === "night" && hero && rows.some((r) => r.kind === "gate" && r.stage >= 3 && r.hp > 0 && !r.sab && rectDist(r, hero!.x, hero!.y) <= SABOTAGE_TIP_R)) tips.add("sabotage", TIP.sabotage(SABOTAGE_S * factor(speed)));
+        const line = slot.pick(now, { command: dragHint(me) ?? odds ?? controlLine(steered), dusk, tip: tips.line ?? tip });
         ui.hint(line?.text ?? null, line?.look ?? null);
+        tips.step(line?.text ?? null, dt * 1000);
       } else ui.hint(null, null);
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }

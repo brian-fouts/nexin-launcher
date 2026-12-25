@@ -75,6 +75,7 @@ export const ORDERS = [
   { key: "build", hot: "E", label: "Build sites", desc: "the selected workers build the site you click next, then the next one near it; none selected: a worker who follows you builds the nearest site" },
   { key: "hunt", hot: "T", label: "Hunt", desc: "the selected workers hunt the deer herd you click next (12 food an animal; a herd hunted out never comes back)" },
   { key: "guard", hot: "Y", label: "Guard", desc: "the selected villagers guard the spot you click next (a bowman by a watchtower climbs it)" },
+  { key: "repair", hot: "V", label: "Repair", desc: "the selected workers mend what is damaged, the worst first, until told otherwise, at most half the price of new; V with the cursor over a building: that one first. At night only in good light, and slower" },
   { key: "teardown", hot: "K", label: "Tear down", desc: "the selected workers take down the building you click next: one you placed (or a player who left placed), never the last storehouse; half its build time, half its materials back" },
   { key: "hold", hot: "H", label: "Unfollow", desc: "the selected followers leave you (none selected: all of them), back to their work or standing where they are" },
   { key: "ring", hot: "Q", label: "Ring bell", desc: "ring the alarm bell you stand by: every villager hears it" },
@@ -83,9 +84,10 @@ export const ORDERS = [
 export const ORDER_KEYS: Record<string, string> = Object.fromEntries(ORDERS.map((o) => [o.hot.toLowerCase(), o.key]));
 
 export type Stock = Record<"food" | "water" | "wood" | "stone", number>;
-/** The human view's "r": [food, water, wood, stone, villagers alive, cap, settlers, hungry, people, a settler's price
+/** `rep`: how many damaged buildings the village knows of, `mend`: how many villagers have the Repair order (RP).
+ *  The human view's "r": [food, water, wood, stone, villagers alive, cap, settlers, hungry, people, a settler's price
  *  now in food, in water]. An older server sends the first 9: no `price`. */
-export interface Village { stock: Stock; alive: number; cap: number; settlers: number; hungry: number; people: number; price?: { food: number; water: number } }
+export interface Village { stock: Stock; alive: number; cap: number; settlers: number; hungry: number; people: number; rep?: number; mend?: number; price?: { food: number; water: number } }
 export function villageOf(r: readonly number[] | undefined): Village | null {
   if (!r || r.length < 9) return null;
   return { stock: { food: r[0], water: r[1], wood: r[2], stone: r[3] }, alive: r[4], cap: r[5], settlers: r[6], hungry: r[7], people: r[8],
@@ -177,9 +179,12 @@ export function followLine(n: number, workers?: number): string {
   return w && s ? `${part(w, "worker")}, ${part(s, "soldier")}` : w ? part(w, "worker") : part(s, "soldier");
 }
 
+/** The villager row's extra while something is known to be damaged: ", 3 to repair, 1 on it" (RP item 7: the count
+ *  has a place with no villager picked). */
+export const repairCount = (n: number, on: number) => (n > 0 ? `, ${n} to repair${on ? `, ${on} on it` : ""}` : "");
 /** One line for the bottom panel's status rows: villagers, the cap, settlers coming, your followers (6c), hungry. */
 export function villageRows(v: Village, followers?: number, workers?: number): [string, string][] {
-  const rows: [string, string][] = [["Villagers", `${v.alive}/${v.cap}${v.settlers ? ` (+${v.settlers} at dawn)` : ""}`]];
+  const rows: [string, string][] = [["Villagers", `${v.alive}/${v.cap}${v.settlers ? ` (+${v.settlers} at dawn)` : ""}${repairCount(v.rep ?? 0, v.mend ?? 0)}`]];
   if (followers !== undefined) rows.push(["Following you", followLine(followers, workers)]);
   if (v.hungry) rows.push(["Hungry", `${v.hungry}: feed them by dawn or they starve`]);
   return rows;
@@ -218,16 +223,17 @@ export function firstHint(h: HintState): string | null {
   return null;
 }
 
-/** A building row from the static: [bid, kind, x0, y0, x1, y1, stone, stage 0..3, hp%, f, owner's hero uid, solid]
- *  (step 6b: f 0-3 the facing, owner 0 = nobody's, solid 0 = a ghost site: no nav block, no shade). */
+/** A building row from the static: [bid, kind, x0, y0, x1, y1, stone, stage 0..3, hp%, f, owner's hero uid, solid, sabotaged]
+ *  (step 6b: f 0-3 the facing, owner 0 = nobody's, solid 0 = a ghost site: no nav block, no shade; RP: sabotaged 1 = a
+ *  gate's bar broken or a brazier torn down). */
 export interface BuildingRow {
   bid: number; kind: Kind; x0: number; y0: number; x1: number; y1: number; stone: boolean; stage: number; hp: number;
-  f?: number; owner?: number; solid?: boolean;
+  f?: number; owner?: number; solid?: boolean; sab?: boolean;
 }
 export function buildingRows(list: readonly (readonly number[])[] | undefined): BuildingRow[] {
   return (list ?? []).filter((r) => r.length >= 9 && KINDS[r[1]]).map((r) => ({
     bid: r[0], kind: KINDS[r[1]], x0: r[2], y0: r[3], x1: r[4], y1: r[5], stone: !!r[6], stage: r[7], hp: r[8],
-    f: r.length > 9 ? r[9] : r[4] - r[2] >= r[5] - r[3] ? 0 : 1, owner: r[10] ?? 0, solid: r.length > 11 ? !!r[11] : true,
+    f: r.length > 9 ? r[9] : r[4] - r[2] >= r[5] - r[3] ? 0 : 1, owner: r[10] ?? 0, solid: r.length > 11 ? !!r[11] : true, ...(r[12] ? { sab: true } : {}),
   }));
 }
 /** The facing of a row (f, or from its footprint for an old row). */

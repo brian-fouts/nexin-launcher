@@ -16,7 +16,8 @@ import { HUMANS, KIND, ROW, STATE, WORKING, isBody, kindOf } from "./fangLogic";
 export const FF_CLIPS = ["ff_bell", "ff_bow_loose", "ff_arrow_wood", "ff_arrow_body", "ff_arrow_ground", "ff_swing", "ff_hit_body",
   "ff_claw", "ff_hiss", "ff_feed", "ff_hurt", "ff_fall", "ff_burn", "ff_fire_catch", "ff_fire_loop", "ff_chop", "ff_stone",
   "ff_water", "ff_build", "ff_batter", "ff_wall_break", "ff_bear", "ff_boar", "ff_wolf", "ff_deer", "ff_amb_day",
-  "ff_amb_night", "ff_dawn", "ff_dusk", "ff_torch", "ff_loon"] as const;
+  "ff_amb_night", "ff_dawn", "ff_dusk", "ff_torch", "ff_loon",
+  "ff_repair", "ff_repair_stone", "ff_bar_break", "ff_brazier_fall"] as const;
 export type FfClip = typeof FF_CLIPS[number];
 
 /** One sound event: its clip, heard dB for your own / others' (brief "Heard levels", never above -22), the least time
@@ -42,6 +43,10 @@ export const SFX = {
   water: { clip: "ff_water", own: -36, other: -36, gap: 3, per: true },
   build: { clip: "ff_build", own: -36, other: -36, gap: 1, per: true },
   batter: { clip: "ff_batter", own: -32, other: -32, gap: 0.5 },
+  repair: { clip: "ff_repair", own: -36, other: -36, gap: 0.3, per: true }, // RP: each mallet blow, on its contact frame (scene)
+  repairStone: { clip: "ff_repair_stone", own: -36, other: -36, gap: 0.3, per: true },
+  barBreak: { clip: "ff_bar_break", own: -30, other: -30, gap: 0.5 }, // from the first frame of the fall
+  brazierFall: { clip: "ff_brazier_fall", own: -30, other: -30, gap: 0.5 },
   wallBreak: { clip: "ff_wall_break", own: -30, other: -30, gap: 0.5 },
   bear: { clip: "ff_bear", own: -30, other: -30, gap: 3, per: true, exact: true },
   boar: { clip: "ff_boar", own: -30, other: -30, gap: 3, per: true, exact: true },
@@ -98,8 +103,9 @@ export function rowSound(kind: number, prev: { s: number; hp: number } | null, s
     if (kind === KIND.hero || kind === KIND.villager || kind === KIND.soldier) return "swing";
     return null;
   }
-  if (hp < prev.hp) return kind === KIND.stag || kind === KIND.hind ? "deer" : "hit";
+  // before the HP check: a vampire that starts to feed and loses blood in the same view still sounds (step 13)
   if (s === STATE.feeding && was !== STATE.feeding) return "feed";
+  if (hp < prev.hp) return kind === KIND.stag || kind === KIND.hind ? "deer" : "hit";
   return null;
 }
 /** A worker at node k (state WORKING + k) or building: its work sound (repeats at the event's gap while it works). */
@@ -316,6 +322,7 @@ export class FangSound {
       }
       case "bell": { const p = bld(e.b); if (p) this.emit("bell", p[0], p[1], now, true); return; }
       case "bhit": { const p = bld(e.b); if (p) this.emit("batter", p[0], p[1], now, false); return; }
+      case "sab": { const p = bld(e.b); if (p) this.emit(e.kd === "brazier" ? "brazierFall" : "barBreak", p[0], p[1], now, false); return; } // only to who sees it
       case "phase": // not positional: nightfall's far howl, dawn's rooster
         if (e.p === "night") this.phaseCue("dusk", now);
         else if (e.p === "dawn") this.phaseCue("dawn", now);
@@ -323,6 +330,10 @@ export class FangSound {
       default:
     }
   }
+
+  /** A mallet blow at (x, y) by unit `uid`, the frame its clip meets the work (FangScene.onBlow); `stone`: a stone wall
+   *  or gate, or a brazier. */
+  blow(uid: number, x: number, y: number, stone: boolean, now: number) { this.emit(stone ? "repairStone" : "repair", x, y, now, uid === this.me, uid); }
 
   /** Dawn's rooster / nightfall's far howl: not positional, not tied to any real wolf (brief). */
   private phaseCue(key: "dawn" | "dusk", now: number) {

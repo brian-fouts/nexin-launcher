@@ -50,7 +50,7 @@ export function dragHint(me: FangMe | null | undefined): string | null {
 export function dragKey(me: FangMe | null | undefined, act: string): { send: boolean; hint: string | null } {
   const busy = me?.act === "drag" || me?.act === "cover";
   if (!busy) return { send: act !== "drop", hint: null };
-  if (act === "nest" || act === "ritual") return { send: false, hint: "Drop the body first (V)" };
+  if (act === "nest" || act === "ritual" || act === "sabotage") return { send: false, hint: "Drop the body first (V)" };
   if (act === "hide" && me?.act === "drag") return { send: true, hint: dragHint(me) };
   return { send: true, hint: null };
 }
@@ -136,10 +136,10 @@ export function shadeLine(me: FangMe): string | null {
 }
 
 /** Step 9: the status box's line while villagers are selected (the keys of the command row). */
-export const SELECTED_TEXT = "F follow, H unfollow, G gather, T hunt, E build, Y guard, then click the target. Esc clears.";
+export const SELECTED_TEXT = "F follow, H unfollow, V repair, or G gather, T hunt, E build, Y guard and a click on the target. Esc clears.";
 
 /** The fx kinds that carry a refused act's reason (step 7, FC5). */
-export const REFUSAL_KINDS = ["refused", "noorder", "armno", "wingno", "feedno"]; // feedno: a day feed refused (first 10 minutes item 1)
+export const REFUSAL_KINDS = ["refused", "noorder", "armno", "wingno", "feedno", "sabno"]; // feedno: a day feed refused (first 10 minutes item 1); sabno: a sabotage
 
 export class FangHud {
   private statusKey = "";
@@ -209,15 +209,16 @@ export class FangHud {
   }
 
   /** The bottom panel's status box: the world loading, then the hero model wait (the `fang-hero` hook), else you. */
-  status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[], village?: Village | null, picking?: string | null, selected?: string | null) {
+  status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[], village?: Village | null, picking?: string | null, selected?: string | null,
+    work?: string | null) { // `work`: what goes on under your hand (a repair by the picked villagers, your own sabotage)
     let s: { title: string; text?: string } | null;
     if (world === "loading") s = { title: "Loading Fang Vale", text: "Trees, river and torches are on their way" };
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
     else if (picking) s = { title: `Placing: ${picking}`, text: "Click the ground near your hero. R turns it, Esc cancels." };
-    else if (selected && me?.side === HUMANS && me.alive) s = { title: `Selected: ${selected}`, text: SELECTED_TEXT,
+    else if (selected && me?.side === HUMANS && me.alive) s = { title: `Selected: ${selected}`, text: work ?? SELECTED_TEXT,
       ...(village ? { rows: villageRows(village, me.fol, me.fw) } : {}) }; // step 9: what you selected (52e4abcd)
     else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
-      text: (me.alive && (burnLine(me) ?? dragStatus(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
+      text: (me.alive && (burnLine(me) ?? work ?? dragStatus(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
       ...(village ? { rows: villageRows(village, me.fol, me.fw) } : {}) };
     else s = { title: "Watching" };

@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
-  BELL, BERRY_STEPS, FANG_BOXES, GATE_SECONDS, SHADOW_MODE, bellPose, berryBush, buildState, gatePose,
+  BELL, BERRY_STEPS, FANG_BOXES, GATE_SECONDS, SABOTAGE_SECONDS, SHADOW_MODE, bellPose, berryBush, buildLook, gatePose, sabotagePose,
   type FangBuild, type FangModel, type FangState, type FangTier, type MovingName, type PartKey,
 } from "../art/fangBuildings";
 import { toScene } from "./fangLogic";
@@ -40,9 +40,11 @@ export function shakeOffset(age: number): number {
 /** Instances an InstancedMesh starts with (it doubles when full). */
 const CAP0 = 8;
 
-/** A building row's look: kit kind, tier, state (buildState of its stage and HP). */
-export function lookOf(b: Pick<BuildingRow, "kind" | "stone" | "stage" | "hp">): { kind: FangBuild; tier: FangTier; state: FangState } {
-  return { kind: KIT_KIND[b.kind], tier: b.stone ? "stone" : "wood", state: buildState(b.stage, b.hp) };
+/** A building row's look: kit kind, tier, state (battered 90-50% HP, damaged under it) and whether it is sabotaged
+ *  (RP: the bar broken, the brazier torn down): the kit's buildLook. */
+export function lookOf(b: Pick<BuildingRow, "kind" | "stone" | "stage" | "hp" | "sab">): { kind: FangBuild; tier: FangTier; state: FangState; sabotaged: boolean } {
+  const kind = KIT_KIND[b.kind];
+  return { kind, tier: b.stone ? "stone" : "wood", ...buildLook(kind, b.stage, b.hp, !!b.sab) };
 }
 
 /** The building's placement on the map: centre and yaw f x 90 deg (RO1: the model's +z door / ladder face turns from
@@ -91,7 +93,7 @@ export function berryFill(amount: number): number {
 
 /** What VillageView needs of the kit: cached models per look and one material per part key (FangBuildingKit). */
 export interface Kit {
-  model(kind: FangBuild, tier: FangTier, state: FangState): FangModel;
+  model(kind: FangBuild, tier: FangTier, state: FangState, sabotaged?: boolean): FangModel;
   readonly mats: Record<PartKey, THREE.Material>;
 }
 
@@ -164,7 +166,16 @@ export class Batch {
   dispose() { this.mesh.removeFromParent(); this.mesh.dispose(); }
 }
 
-interface Placed { sig: string; model: FangModel; m: THREE.Matrix4; done: boolean; kind: FangBuild; cx: number; cy: number; casts: boolean; proxy: boolean }
+/** One moving part of a placed building: its batches and instance keys, and its frame matrix (made once: posing a
+ *  gate, a bell or a fall allocates nothing). */
+interface Part { name: MovingName; axis: "x" | "y" | "z"; pivot: THREE.Vector3; parent: Part | null; w: THREE.Matrix4; key: string; into: { batch: Batch; geo: THREE.BufferGeometry }[] }
+/** How long after its sabotage was seen a building's row may still arrive and play the fall (s). */
+export const FALL_LATE_S = 1.5;
+/** Scratch for posing (module scope: no allocation a frame). */
+const E0 = new THREE.Euler(), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), M0 = new THREE.Matrix4(), S0 = new THREE.Vector3();
+const smooth = (k: number) => { const t = Math.max(0, Math.min(1, k)); return t * t * (3 - 2 * t); };
+
+interface Placed { tier: FangTier; f: number; sab: boolean; moves: Part[]; sig: string; model: FangModel; m: THREE.Matrix4; done: boolean; kind: FangBuild; cx: number; cy: number; casts: boolean; proxy: boolean }
 
 type Ground = (x: number, y: number) => number;
 
@@ -179,6 +190,8 @@ export class VillageView {
   private bells = new Map<number, number>(); // bid -> rung at (s)
   private ringing = new Set<number>();
   private shaking = new Map<number, number>(); // bid -> hit at (s)
+  private fell = new Map<number, number>(); // bid -> its bar broke / it was torn down before our eyes at (s)
+  private mending = new Set<number>(); // gates just mended: the hanging leaves swing shut, coming level
   private proxies = new Map<FangBuild, THREE.BufferGeometry>();
   private bush: ReturnType<typeof berryBush> | null = null;
   private leaves: THREE.InstancedMesh | null = null;
@@ -249,7 +262,7 @@ export class VillageView {
     let changed = false;
     for (const r of rows) {
       seen.add(r.bid);
-      const lk = lookOf(r), look = `${lk.kind}:${lk.tier}:${lk.state}`;
+      const lk = lookOf(r), look = `${lk.kind}:${lk.tier}:${lk.state}${lk.sabotaged ? ":sab" : ""}`;
       const solid = r.solid ?? true;
       const sig = `${look}:${r.x0},${r.y0},${r.x1},${r.y1}:${r.stage}:${facingOf(r)}:${solid ? 1 : 0}`;
       const was = this.placed.get(r.bid);
@@ -260,8 +273,9 @@ export class VillageView {
       // hidden proxy: the site model is lower than the box); a built one its model, or the proxy for gate / tower (SH7)
       const site = r.stage < 3 && lk.state !== "rubble";
       const proxy = solid && lk.state !== "rubble" && !!FANG_BOXES[lk.kind] && (SHADOW_MODE[lk.kind] === "proxy" || site);
-      const p: Placed = { sig, model: this.kit.model(lk.kind, lk.tier, lk.state), m: this.matrix(r, STAGE_H[Math.max(0, Math.min(3, r.stage))]),
+      const p: Placed = { tier: lk.tier, f: facingOf(r), sab: lk.sabotaged, moves: [], sig, model: this.kit.model(lk.kind, lk.tier, lk.state, lk.sabotaged), m: this.matrix(r, STAGE_H[Math.max(0, Math.min(3, r.stage))]),
         done: r.stage >= 3 && lk.state !== "rubble", kind: lk.kind, cx, cy, casts: solid && !proxy, proxy };
+      if (was?.sab && !p.sab && p.done && lk.kind === "gate") { this.gates.set(r.bid, 1); this.mending.add(r.bid); } // mended: it swings shut
       this.place(r.bid, p);
       changed = true;
     }
@@ -278,9 +292,15 @@ export class VillageView {
       const px = this.proxy(p.kind);
       if (px) this.batch("proxy", this.proxyMat, true).set(`${bid}|`, px, p.m);
     }
+    for (const mv of p.model.moving) {
+      const into = (Object.entries(mv.parts) as [PartKey, THREE.BufferGeometry][]).filter(([k]) => k !== "flame")
+        .map(([k, geo]) => ({ batch: this.batch(`${k}:${p.casts ? 1 : 0}`, this.kit.mats[k], p.casts), geo }));
+      p.moves.push({ name: mv.name, axis: mv.axis, pivot: v3(...mv.pivot), parent: p.moves.find((o) => o.name === mv.parent) ?? null, w: new THREE.Matrix4(), key: `${bid}|${mv.name}`, into });
+    }
     this.placed.set(bid, p);
-    if (p.kind === "gate" && !this.gates.has(bid) && p.done) this.gates.set(bid, 0);
-    if (p.kind === "gate" && !p.done) this.gates.delete(bid); // a site or rubble never swings
+    if (p.kind === "gate" && !this.gates.has(bid) && p.done && !p.sab) this.gates.set(bid, 0);
+    if (p.kind === "gate" && (!p.done || p.sab)) { this.gates.delete(bid); this.mending.delete(bid); } // a site, rubble or a broken gate never swings
+    if (!p.sab) this.fell.delete(bid);
     if (p.kind === "bell" && !this.bells.has(bid) && p.done) this.bells.set(bid, -1e9);
     if (p.kind === "bell" && !p.done) { this.bells.delete(bid); this.ringing.delete(bid); }
     this.pose(bid, p);
@@ -290,7 +310,7 @@ export class VillageView {
   private unplace(bid: number, p: Placed, gone = false) {
     for (const [bk, key] of this.slots(bid, p)) this.batches.get(bk)?.remove(key);
     this.placed.delete(bid);
-    if (gone) { this.gates.delete(bid); this.bells.delete(bid); this.ringing.delete(bid); this.shaking.delete(bid); }
+    if (gone) { this.gates.delete(bid); this.bells.delete(bid); this.ringing.delete(bid); this.shaking.delete(bid); this.fell.delete(bid); this.mending.delete(bid); }
   }
 
   /** The hidden shadow box of a proxy-casting kind (SH7: the gate and watchtower cast their server box). */
@@ -305,24 +325,38 @@ export class VillageView {
     return px;
   }
 
-  /** The moving parts' instances (gate leaves and bar, bell and clapper) for the building's current angles. */
+  /** The moving parts' instances for the building's state now: gate leaves and bar, bell and clapper, or a sabotaged
+   *  one's hanging leaves, bar halves, bowl and coals (sabotagePose). No allocation but the poses' two numbers. */
   private pose(bid: number, p: Placed) {
-    if (!p.model.moving.length) return;
-    const ang = new Map<MovingName, number>();
-    if (p.kind === "gate") { const g = gatePose(this.gates.get(bid) ?? 0); ang.set("leafL", -g.leaf).set("leafR", g.leaf).set("bar", g.bar); }
-    if (p.kind === "bell") { const b = bellPose(this.time - (this.bells.get(bid) ?? -1e9)); ang.set("bell", b.bell).set("clapper", b.clapper); }
-    const world = new Map<MovingName, THREE.Matrix4>();
-    const e = new THREE.Euler();
-    for (const mv of p.model.moving) { // parents come first (the kit's order)
-      const parent = mv.parent ? world.get(mv.parent)! : p.m;
-      e.set(0, 0, 0); e[mv.axis] = ang.get(mv.name) ?? 0;
-      const local = new THREE.Matrix4().compose(v3(...mv.pivot), this.q.setFromEuler(e), v3(1, 1, 1));
-      const w = parent.clone().multiply(local);
-      world.set(mv.name, w);
-      for (const [k, g] of Object.entries(mv.parts) as [PartKey, THREE.BufferGeometry][]) {
-        if (k !== "flame") this.batch(`${k}:${p.casts ? 1 : 0}`, this.kit.mats[k], p.casts).set(`${bid}|${mv.name}`, g, w);
+    const n = p.moves.length;
+    if (!n) return;
+    const gate = !p.sab && p.kind === "gate" ? gatePose(this.gates.get(bid) ?? 0) : null;
+    const bell = p.kind === "bell" ? bellPose(this.time - (this.bells.get(bid) ?? -1e9)) : null;
+    const at = p.sab ? this.fell.get(bid) : undefined, t = at === undefined ? Infinity : this.time - at;
+    const hang = gate && this.mending.has(bid) ? smooth(((this.gates.get(bid) ?? 0) - 0.4) / 0.6) : 0;
+    for (let i = 0; i < n; i++) { // parents come first (the kit's order)
+      const mv = p.moves[i];
+      if (p.sab) sabotagePose(mv.name, p.tier, p.f, t, M0);
+      else {
+        E0.set(0, 0, 0);
+        E0[mv.axis] = mv.name === "leafL" ? -gate!.leaf : mv.name === "leafR" ? gate!.leaf : mv.name === "bar" ? gate!.bar : mv.name === "bell" ? bell!.bell : mv.name === "clapper" ? bell!.clapper : 0;
+        M0.compose(mv.pivot, Q0.setFromEuler(E0), ONE);
+        if (hang > 0 && (mv.name === "leafL" || mv.name === "leafR")) { // mended: from where it hung, coming level as it swings
+          sabotagePose(mv.name, p.tier, p.f, Infinity, this.m4).decompose(P1, Q1, S0);
+          M0.compose(P0.copy(mv.pivot).lerp(P1, hang), Q0.slerp(Q1, hang), ONE);
+        }
       }
+      mv.w.multiplyMatrices(mv.parent ? mv.parent.w : p.m, M0);
+      for (let k = 0; k < mv.into.length; k++) mv.into[k].batch.set(mv.key, mv.into[k].geo, mv.w);
     }
+  }
+
+  /** fx "sab" (only to those who see it): the bar breaks and the leaves fly open, or the bowl falls, from now on. A
+   *  client that never got it shows the resting look at once. */
+  sabotage(bid: number, now: number) {
+    this.fell.set(bid, now / 1000);
+    const p = this.placed.get(bid);
+    if (p?.sab) { this.time = now / 1000; this.pose(bid, p); }
   }
 
   /** The bushes' spots (static nodes "b", in the view's "bush" order): one leaf mesh and one berry mesh for all. */
@@ -432,6 +466,12 @@ export class VillageView {
       if (!p) continue;
       const next = gateStep(open, near(p.cx, p.cy, GATE_OPEN_R), dt);
       if (next !== open) { this.gates.set(bid, next); this.pose(bid, p); this.casters++; }
+      if (next <= 0 && this.mending.size) this.mending.delete(bid);
+    }
+    for (const [bid, at] of this.fell) { // the moment itself, then at rest for good
+      const p = this.placed.get(bid), len = SABOTAGE_SECONDS[p?.kind ?? "gate"] ?? 0;
+      if (p?.sab) { this.pose(bid, p); this.casters++; }
+      if (t - at > (p?.sab ? len : FALL_LATE_S)) this.fell.delete(bid); // its last pose was the resting look
     }
     for (const [bid, at] of this.shaking) {
       const p = this.placed.get(bid);

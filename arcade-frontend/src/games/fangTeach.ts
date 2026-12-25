@@ -189,13 +189,15 @@ export function toNightfall(t: number, speed: string): number | null {
   return p < DAY_S * f ? DAY_S * f - p : null; // dawn, day and dusk count down to the next nightfall
 }
 /** The dusk warning for the hint slot from nightfall - 60 s x f to nightfall, or null. Every night (it is the clock,
- *  not a tutorial). */
-export function duskLine(t: number, speed: string, side: number, me: { hp: number; max: number; shade?: boolean | null } | null): string | null {
+ *  not a tutorial). `bar`: the humans' line while a gate's bar is broken (fangRepair.barDuskLine), instead of it. */
+export function duskLine(t: number, speed: string, side: number, me: { hp: number; max: number; shade?: boolean | null } | null,
+  bar: (n: number) => string | null = () => null): string | null {
   const s = toNightfall(t, speed);
   const f = factor(speed);
   if (s === null || s <= 0 || s > DUSK_WARN_S * f) return null;
   const n = Math.ceil(s);
-  if (side === HUMANS) return `Night in ${n} s: your workers head for the light at ${Math.round(45 * f)} s. Bring your hero and anyone you sent out.`;
+  // the workers leave 45 s x f before nightfall: "at 45 s" only while that is still ahead
+  if (side === HUMANS) return bar(n) ?? `Night in ${n} s: your workers ${s > 45 * f ? `head for the light at ${Math.round(45 * f)} s` : "are heading for the light"}. Bring your hero and anyone you sent out.`;
   const blood = me ? ` Blood ${Math.round(me.hp)}/${me.max}.` : "";
   return `Night in ${n} s.${blood} Pick tonight's target${me?.shade === false ? ". Get to shade" : ""}`;
 }

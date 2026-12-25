@@ -12,7 +12,7 @@ export const MAX_PICK = 20;
 /** A press that moves less than this (px) is a click; more is a box. */
 export const DRAG_PX = 6;
 
-/** Step 9 (FC7): the command tiles as a fixed 6 x 2 grid of 70 px (Chonk's size; both sides have 11 tiles), so the
+/** Step 9 (FC7): the command tiles as a fixed 6 x 2 grid of 70 px (Chonk's size; both sides have at most 12 tiles), so the
  *  board slot beside them holds the Ready tiles at every width from 1024 px; the panel's height never changes. */
 export const FANG_GRID = { cols: 6, rows: 2, tile: 70 };
 
@@ -21,8 +21,9 @@ export const SITE_WAITS = "The site waits for a builder: select a worker, E (Bui
 
 export type Cmd = "gather" | "hunt" | "build" | "guard" | "teardown";
 
-/** The command keys while villagers are selected. Never W/A/S/D (movement), B (Build), R (turn), Q / I / X, Esc. */
-export const CMD_KEYS: Record<string, "follow" | "unfollow" | Cmd> = { f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown" };
+/** The command keys while villagers are selected. Never W/A/S/D (movement), B (Build), R (turn), Q / I / X, Esc.
+ *  V (repair) waits for no click: the order stands at once. */
+export const CMD_KEYS: Record<string, "follow" | "unfollow" | "repair" | Cmd> = { f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown", v: "repair" };
 
 /** What a picked command asks you to click (the hint slot while it waits). */
 export const CMD_TARGET: Record<Cmd, string> = {
@@ -102,6 +103,12 @@ export class FangSelection {
   /** {t:"follow"|"unfollow", v:[ids]}: one act for the whole selection (FC1). */
   act(t: "follow" | "unfollow"): { t: string; v: number[] } | null {
     return this.ids.size ? { t, v: [...this.ids].slice(0, MAX_PICK) } : null;
+  }
+
+  /** RP-R5: the standing Repair order for the selection, building `bid` first when one is named. */
+  repair(bid: number | null): { t: "cmd"; v: number[]; c: "repair"; tgt?: { id: number } } | null {
+    if (!this.ids.size) return null;
+    return { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c: "repair", ...(bid === null ? {} : { tgt: { id: bid } }) };
   }
 
   /** The waiting command's act for a click at map point p (FC1): build names the site there, the rest a point (the
@@ -196,7 +203,7 @@ export function gatherWord(map: GatherMap, x: number, y: number): string | null 
 
 /** The one line a given order gets (the hint slot's answer tier, briefly): "Gathering wood: 2 workers". A refusal
  *  from the server (fx noorder) replaces it a tick later. `what`: gatherWord's answer for a gather. */
-export function orderLine(c: "follow" | "unfollow" | Cmd, n: number, what: string | null = null): string {
+export function orderLine(c: "follow" | "unfollow" | "repair" | Cmd, n: number, what: string | null = null): string {
   const who = `${n} ${n === 1 ? "villager" : "villagers"}`;
   switch (c) {
     case "follow": return `Following you: ${who}`;
@@ -205,6 +212,7 @@ export function orderLine(c: "follow" | "unfollow" | Cmd, n: number, what: strin
     case "hunt": return `Hunting the herd: ${who}`;
     case "build": return `Building the site: ${who}`;
     case "guard": return `Guarding that spot: ${who}`;
+    case "repair": return `Repairing what is damaged: ${who}`;
     case "teardown": return `Tearing it down: ${who}`;
   }
 }

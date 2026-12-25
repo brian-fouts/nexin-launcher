@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
-import { BOX_SLACK, BELL, BERRY_STEPS, FANG_BOXES, buildingModel, modelBounds, type FangBuild, type FangState, type FangTier, type PartKey } from "../art/fangBuildings";
+import { BOX_SLACK, BELL, SABOTAGE_SECONDS, sabotagePose, BERRY_STEPS, FANG_BOXES, buildingModel, modelBounds, type FangBuild, type FangState, type FangTier, type PartKey } from "../art/fangBuildings";
 import { Batch, KIT_KIND, MAX_ARROWS, SHAKE_M, SHAKE_S, STICK_S, shakeOffset, batchable, STAGE_H, VillageView, arrowAt, stuckIn, arrowGeometry, berryFill, gateStep, ghostGeometry, lookOf, placeOf, type Kit } from "./fangBuildings";
 import { BOX, BUILD_SHOP, KINDS, type BuildingRow, type Kind } from "./fangVillage";
 
@@ -16,9 +16,9 @@ function testKit(): Kit {
   const cache = new Map<string, ReturnType<typeof buildingModel>>();
   return {
     mats: Object.fromEntries(PARTS.map((k) => [k, new THREE.MeshBasicMaterial()])) as unknown as Record<PartKey, THREE.Material>,
-    model(kind: FangBuild, tier: FangTier, state: FangState) {
-      const key = `${kind}:${tier}:${state}`;
-      if (!cache.has(key)) cache.set(key, buildingModel(kind, tier, state));
+    model(kind: FangBuild, tier: FangTier, state: FangState, sabotaged = false) {
+      const key = `${kind}:${tier}:${state}:${sabotaged}`;
+      if (!cache.has(key)) cache.set(key, buildingModel(kind, tier, state, sabotaged));
       return cache.get(key)!;
     },
   };
@@ -42,6 +42,73 @@ function b1Village(): BuildingRow[] {
   out.push(row("brazier", 320, 270), row("brazier", 330, 270), row("bell", 345, 230));
   return out;
 }
+
+describe("RP step 13: a broken gate and a torn-down brazier in the village", () => {
+  const near = (a: THREE.Matrix4, b: THREE.Matrix4, eps = 1e-3) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) <= eps);
+  /** The moving parts' matrices the resting sabotaged look should show, in slot order. */
+  const resting = (r: BuildingRow, t = Infinity) => {
+    const { cx, cy, yaw } = placeOf(r), base = new THREE.Matrix4().compose(new THREE.Vector3(cx, 0, -cy), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(1, 1, 1));
+    const lk = lookOf(r), m = buildingModel(lk.kind, lk.tier, lk.state, true);
+    return m.moving.flatMap((mv) => Object.keys(mv.parts).filter((k) => k !== "flame").map(() => base.clone().multiply(sabotagePose(mv.name, lk.tier, r.f ?? 0, t, new THREE.Matrix4()))));
+  };
+  const movers = (v: VillageView, r: BuildingRow) => { // after the still parts, before the shadow proxy
+    const lk = lookOf(r), still = Object.keys(buildingModel(lk.kind, lk.tier, lk.state, true).parts).filter((k) => k !== "flame").length;
+    return v.matrices(r.bid).slice(still, still + resting(r).length);
+  };
+  for (const kind of ["gate", "brazier"] as Kind[]) for (const stone of [false, true]) {
+    if (kind === "brazier" && stone) continue;
+    it(`a ${stone ? "stone " : ""}${kind} seen already sabotaged rests in its broken pose at once, and stays there with a walker beside it`, () => {
+      const v = new VillageView(testKit(), () => 0), r = row(kind, 300, 200, { sab: true, stone, f: 1 });
+      v.setBuildings([r]);
+      const want = resting(r);
+      expect(want.length).toBeGreaterThan(1);
+      movers(v, r).forEach((m, i) => expect(near(m, want[i]), `${kind} ${i}`).toBe(true));
+      for (let i = 0; i < 20; i++) v.update(1000 + i * 100, 0.1, () => true, () => null); // a villager walks through: it never swings
+      movers(v, r).forEach((m, i) => expect(near(m, want[i])).toBe(true));
+    });
+    it(`a ${stone ? "stone " : ""}${kind} sabotaged before our eyes falls from the fx on, whichever of fx and row comes first, casting on the way`, () => {
+      for (const fxFirst of [true, false]) {
+        const v = new VillageView(testKit(), () => 0), r = row(kind, 300, 200, { stone }), broken = { ...r, sab: true };
+        v.setBuildings([r]);
+        v.update(5000, 0.016, () => false, () => null);
+        if (fxFirst) { v.sabotage(r.bid, 5000); v.setBuildings([broken]); } else { v.setBuildings([broken]); v.sabotage(r.bid, 5000); }
+        const len = SABOTAGE_SECONDS[kind as "gate" | "brazier"]!, was = v.casters;
+        v.update(5000 + len * 400, 0.016, () => false, () => null);
+        const mid = resting(broken, len * 0.4);
+        movers(v, broken).forEach((m, i) => expect(near(m, mid[i])).toBe(true));
+        expect(v.casters).toBeGreaterThan(was);
+        v.update(5000 + len * 1000 + 50, 0.016, () => false, () => null);
+        const end = resting(broken);
+        movers(v, broken).forEach((m, i) => expect(near(m, end[i])).toBe(true));
+        const still = v.casters;
+        v.update(9000, 0.016, () => false, () => null);
+        expect(v.casters).toBe(still); // at rest: no shadow redraws
+      }
+    });
+  }
+  it("mended, the gate's leaves swing shut from where they hung to a whole shut gate (no jump)", () => {
+    const v = new VillageView(testKit(), () => 0), whole = row("gate", 300, 200), r = { ...whole, sab: true };
+    const ref = new VillageView(testKit(), () => 0); ref.setBuildings([whole]); ref.update(0, 0.016, () => false, () => null);
+    v.setBuildings([r]); v.update(1000, 0.016, () => false, () => null);
+    v.setBuildings([whole]);
+    let prev = v.matrices(r.bid), worst = 0;
+    for (let i = 1; i <= 90; i++) {
+      v.update(1000 + i * 16, 0.016, () => false, () => null);
+      const now = v.matrices(r.bid);
+      now.forEach((m, j) => { worst = Math.max(worst, ...m.elements.map((e, k) => Math.abs(e - prev[j].elements[k]))); });
+      prev = now;
+    }
+    expect(worst).toBeLessThan(0.2);
+    const shut = ref.matrices(r.bid);
+    prev.forEach((m, j) => expect(near(m, shut[j]), `part ${j}`).toBe(true));
+  });
+  it("posing allocates nothing a frame: the moving parts are resolved once, on placing", () => {
+    const src: string = readFileSync(new URL("./fangBuildings.ts", import.meta.url), "utf8");
+    const body = src.slice(src.indexOf("  private pose("), src.indexOf("  /** fx \"sab\""));
+    expect(body).toContain("sabotagePose(");
+    expect(body).not.toMatch(/new |\.clone\(|Object\.|=> /);
+  });
+});
 
 describe("the artist's kit in the game (cto I1b): box fit and triangle caps", () => {
   for (const kind of ["wall", "gate", "tower", "storehouse"] as const) for (const tier of ["wood", "stone"] as FangTier[]) {
@@ -74,10 +141,12 @@ describe("the artist's kit in the game (cto I1b): box fit and triangle caps", ()
       expect(m.tris).toBeLessThanOrEqual(600); // frame + both leaves + bar (cto I1b)
     }
   });
-  it("rows map to the kit's looks: tower = watchtower, stages 0-1 are sites, HP < 50% damaged, 0 rubble", () => {
+  it("rows map to the kit's looks: tower = watchtower, stages 0-1 are sites, HP < 90% battered, < 50% damaged, 0 rubble, sabotaged a flag (RP)", () => {
     expect(KINDS.map((k) => KIT_KIND[k])).toEqual(["wall", "gate", "watchtower", "torch", "brazier", "bell", "storehouse"]);
     const r = row("tower", 300, 200, { stone: true });
-    expect(lookOf({ ...r, stage: 0 })).toEqual({ kind: "watchtower", tier: "stone", state: "site1" });
+    expect(lookOf({ ...r, stage: 0 })).toEqual({ kind: "watchtower", tier: "stone", state: "site1", sabotaged: false });
+    expect(lookOf({ ...r, stage: 3, hp: 70 }).state).toBe("battered");
+    expect(lookOf({ ...row("gate", 300, 200), sab: true })).toEqual({ kind: "gate", tier: "wood", state: "built", sabotaged: true });
     expect(lookOf({ ...r, stage: 1 }).state).toBe("site2");
     expect(lookOf({ ...r, stage: 3, hp: 40 }).state).toBe("damaged");
     expect(lookOf({ ...r, stage: 3, hp: 0 }).state).toBe("rubble");

@@ -65,7 +65,7 @@ describe("Of Fire and Fang's HUD slots", () => {
     hud.fit(); // the message line shows on the next frame
     const text = dom.hud.all("hud-msg-text")[0];
     expect(within(text, "hud-top")).toBe(true);
-    expect(text.textContent).toContain("Night falls");
+    expect(text.textContent).toContain("Night: stay in the light");
     ui.phase("dawn", 0); // day 2 morning: the night line goes at once (verifier 6a)
     hud.fit();
     const dawn = dom.hud.all("hud-msg-text")[0];
@@ -384,12 +384,13 @@ describe("the vampire's action tiles wear the Build atlas frames (art 6.4)", () 
 });
 
 describe("N16 steerable drag keys", () => {
-  it("vampire keys X F H N E C Q G V: no duplicates, none of WASD, arrows, B, R, Esc or 1-9", () => {
+  it("vampire keys X F H N E C Q G V B: no duplicates, none of WASD, arrows, R, Esc or 1-9 (B is Build for humans only: free here, RP)", () => {
     const vamp = Object.keys(ACT_KEYS); // Q / G: the N15 wings (W4)
     expect([ACT_KEYS.q, ACT_KEYS.g]).toEqual(["wing", "sweep"]);
-    expect(vamp.sort()).toEqual(["c", "e", "f", "g", "h", "n", "q", "v", "x"]);
+    expect(vamp.sort()).toEqual(["b", "c", "e", "f", "g", "h", "n", "q", "v", "x"]);
+    expect(ACT_KEYS.b).toBe("sabotage");
     expect(new Set(vamp).size).toBe(vamp.length);
-    const banned = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "b", "r", "escape", ..."123456789"];
+    const banned = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "r", "escape", ..."123456789"];
     for (const k of vamp) expect(banned).not.toContain(k);
     expect(ACT_KEYS.v).toBe("drop");
   });

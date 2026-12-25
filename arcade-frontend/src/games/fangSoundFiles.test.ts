@@ -39,10 +39,10 @@ describe("Fang sound files", () => {
     for (const t of [credits, recipe]) expect(t).not.toMatch(/male gasp|344417/i);
     for (const line of credits.split("\n").filter((l: string) => l.startsWith("  ff_feed.mp3"))) expect(line).toMatch(/Clothes Rustling 1.*Dog drinking water/);
   });
-  it("the repair sounds are new, small (100 KB together) and wait for step 13: no Fang match loads them yet", () => {
+  it("the repair sounds are small (100 KB together) and a Fang match loads them (step 13)", () => {
     const neu = ["ff_repair", "ff_repair_stone", "ff_bar_break", "ff_brazier_fall"];
     expect(neu.reduce((s, c) => s + statSync(new URL(c + ".mp3", DIR)).size, 0)).toBeLessThanOrEqual(100 * 1024);
-    for (const c of neu) expect(FF_CLIPS as readonly string[]).not.toContain(c);
+    for (const c of neu) expect(FF_CLIPS as readonly string[]).toContain(c);
   });
   it("is not fetched by every game (not in the global FILES)", () => {
     expect(filesList).toMatch(/"whoosh1"/);

@@ -1,0 +1,215 @@
+// Of Fire and Fang, repairs and sabotage on the client (docs/arcade/of-fire-and-fang.md "Numbers (RP)", step 13). Pure
+// logic, no DOM and no three.js: which building is hurt (from this side's remembered rows only), the Repair count, the
+// lines and tips (all for the HUD's hint slot and status box, never over the play view), the vampire's sabotage tile
+// and its channel, and where a mending or tearing body is drawn so that its blow or grip meets the building.
+import { facingOf, type BuildingRow, type Kind } from "./fangVillage";
+import { compass } from "./fangTeach";
+
+interface Pt { x: number; y: number }
+type Rect = Pick<BuildingRow, "x0" | "y0" | "x1" | "y1">;
+/** Metres from a point to a footprint (0 inside). */
+export const rectDist = (r: Rect, x: number, y: number) =>
+  Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1));
+const standing = (r: BuildingRow) => r.stage >= 3 && r.hp > 0;
+/** A finished building a repairer can be pointed at (the server's `_row_hurt`): under 100% or sabotaged. */
+export const isHurt = (r: BuildingRow) => r.stage >= 3 && (!!r.sab || r.hp < 100) && r.hp > 0;
+/** The hurt building under a map point (0.5 m slack), or null: V over it sends the villagers there first. */
+export function hurtAt(rows: readonly BuildingRow[], x: number, y: number): number | null {
+  for (const r of rows) if (isHurt(r) && rectDist(r, x, y) <= 0.5) return r.bid;
+  return null;
+}
+const mid = (r: Rect): Pt => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
+const NAME: Record<Kind, string> = { wall: "wall", gate: "gate", tower: "watchtower", torch: "torch", brazier: "brazier", bell: "alarm bell", storehouse: "storehouse" };
+/** "north gate" (walls and gates by their side of the village, as the server's lines), else the building's name. */
+export function placeName(r: BuildingRow, village: Pt): string {
+  const c = mid(r);
+  return r.kind === "wall" || r.kind === "gate" ? `${compass(village.x, village.y, c.x, c.y)} ${NAME[r.kind]}` : NAME[r.kind];
+}
+export const brokenBars = (rows: readonly BuildingRow[]) => rows.filter((r) => r.kind === "gate" && r.sab && standing(r));
+
+// ------------------------------------------------------------------------------------------------- the humans' lines
+/** The dusk warning while a bar is broken, instead of the plain one (item 7, `n` = seconds to nightfall), or null. */
+export function barDuskLine(n: number, rows: readonly BuildingRow[], village: Pt): string | null {
+  const at = [...new Set(brokenBars(rows).map((r) => compass(village.x, village.y, mid(r).x, mid(r).y)))];
+  if (!at.length) return null;
+  return `Night in ${n} s: the ${at.length === 1 ? `${at[0]} gate` : `${at.slice(0, -1).join(", ")} and ${at[at.length - 1]} gates`} can't be shut.`;
+}
+/** The Repair tile: its count ("" at 0), dimmed with nothing to do, and whether it stands out (a bar is broken). */
+export const repairTile = (n: number, rows: readonly BuildingRow[]) => ({ cost: n > 0 ? `${n}` : "", dim: n <= 0, alert: n > 0 && brokenBars(rows).length > 0 });
+export const REPAIR_FIRST = "Pick a villager first: click one or drag a box round them, then Repair";
+/** What the picked villagers are mending (status box), from the building the first one at work stands at. */
+export function mendingLine(r: BuildingRow | null, village: Pt): string | null {
+  if (!r) return null;
+  if (r.sab) return r.kind === "gate" ? `Mending the ${placeName(r, village)}'s bar` : "Setting the brazier up again";
+  return `Mending the ${placeName(r, village)}: ${r.hp}%`;
+}
+
+// ------------------------------------------------------------------------------------------- one-time tips (item 7)
+export const TIP = {
+  hurt: "Something is damaged. Pick a villager, then Repair: at most half the price of new.",
+  bar: "The gate's bar is broken: anyone can walk in. Repair it, and keep a bow near it.",
+  sabotage: (s: number) => `Break the gate's bar: ${Math.round(s * 10) / 10} s at the gate. One arrow stops you.`,
+} as const;
+/** How long a tip must have been on screen before it is done (ms): one hidden by a sighting comes back after it. */
+export const TIP_SEEN_MS = 8000;
+/** Lines each shown once a match, one at a time, until each has been on screen TIP_SEEN_MS. */
+export class OnceTips {
+  private said = new Set<string>();
+  private queue: string[] = [];
+  private seen = 0;
+  /** Queues `text` once a match under `key`; `first`: ahead of those waiting. Returns whether it is new. */
+  add(key: string, text: string, first = false): boolean {
+    if (this.said.has(key)) return false;
+    this.said.add(key);
+    if (first) { this.queue.unshift(text); this.seen = 0; } else this.queue.push(text);
+    return true;
+  }
+  get line(): string | null { return this.queue[0] ?? null; }
+  /** Once a frame: `shown` = the text the hint slot shows now, `ms` since the last frame. */
+  step(shown: string | null, ms: number) {
+    if (!this.queue.length || shown !== this.queue[0]) return;
+    this.seen += ms;
+    if (this.seen >= TIP_SEEN_MS) { this.queue.shift(); this.seen = 0; }
+  }
+}
+
+// ------------------------------------------------------------------------------------------ the vampire's sabotage
+/** fang_sabotage SABOTAGE_S (x the time factor) and its reach from the footprint (MELEE_R); the tip's distance. */
+export const SABOTAGE_S = 3, SABOTAGE_R = 2, SABOTAGE_TIP_R = 10;
+/** The nearest finished gate or brazier this side remembers within `r` m (whole ones first), or null. */
+export function sabotageTarget(rows: readonly BuildingRow[], x: number, y: number, r = SABOTAGE_TIP_R): BuildingRow | null {
+  let best: BuildingRow | null = null, bd = Infinity;
+  for (const b of rows) {
+    if ((b.kind !== "gate" && b.kind !== "brazier") || !standing(b)) continue;
+    const d = rectDist(b, x, y);
+    if (d > r) continue;
+    const rank = d + (b.sab ? 100 : 0);
+    if (rank < bd) { bd = rank; best = b; }
+  }
+  return best;
+}
+export interface SabTile { icon: "breakbar" | "spill"; label: string; why: string | null; bid: number | null }
+export const SAB_DESC = "night: at a gate, break its bar so it can't be shut; at a brazier, tear it down. Stand still 3 s: a hit or a step stops it";
+/** The one sabotage tile: Break bar by a gate, Tear down by a brazier; `why` it can't act now (the server's words). */
+export function sabotageTile(rows: readonly BuildingRow[], self: Pt | null, night: boolean): SabTile {
+  const t = self ? sabotageTarget(rows, self.x, self.y) : null, brazier = t?.kind === "brazier";
+  const why = !night ? "Only at night" : !t ? "Stand at a gate or a brazier" : t.sab ? (brazier ? "It is down already" : "Its bar is broken already")
+    : self && rectDist(t, self.x, self.y) > SABOTAGE_R ? "Get closer to break it" : null;
+  return { icon: brazier ? "spill" : "breakbar", label: brazier ? "Tear down" : "Break bar", why, bid: t?.bid ?? null };
+}
+/** The channel as the own vampire's view shows it (act "sabotage"): the client times it from the first view on. */
+export class Channel {
+  private at = -1;
+  kind: Kind = "gate";
+  /** Per view: `on` while the act runs, `kind` of the building it stands at, `now` (s). */
+  set(on: boolean, kind: Kind | undefined, now: number) {
+    if (!on) this.at = -1;
+    else if (this.at < 0) { this.at = now; this.kind = kind ?? "gate"; }
+  }
+  /** 0..1 of the channel (`len` = SABOTAGE_S x the time factor), or null when none runs. */
+  frac(now: number, len: number): number | null { return this.at < 0 ? null : Math.max(0, Math.min(1, (now - this.at) / len)); }
+  /** The status box's line, whole seconds: "Breaking the bar: 2 s. Stand still, one hit stops you." */
+  line(now: number, len: number): string | null {
+    if (this.at < 0) return null;
+    const s = Math.max(1, Math.ceil(len - (now - this.at)));
+    return `${this.kind === "brazier" ? "Tearing the brazier down" : "Breaking the bar"}: ${s} s. Stand still, one hit stops you.`;
+  }
+}
+
+// ------------------------------------------------------------------------------- where the body is drawn at its work
+/** Contact points of the clips (docs/art/of-fire-and-fang-repairs.md, step 13): the mallet meets the work `ahead` m in
+ *  front and `side` m to the right; the vampire's hands close on it straight ahead. `up`: that height. */
+export const WORK_REACH: Record<string, { ahead: number; side: number; up: number }> = {
+  "fang-worker": { ahead: 0.65, side: 0.13, up: 1.18 }, "fang-worker-girl": { ahead: 0.66, side: 0.12, up: 1.12 },
+  "fang-vampire": { ahead: 0.73, side: 0, up: 1.24 }, "fang-vampire-s3": { ahead: 0.73, side: 0, up: 1.24 },
+};
+/** The repair clip's blows (s, clip time) and its night rate (fang_repair MEND_NIGHT: the work goes half as fast). */
+export const REPAIR_BLOWS = [0.5, 1.2333] as const, REPAIR_NIGHT = 0.5;
+/** Whether the clip's time passed a blow between two frames (`was` > `t`: it looped). */
+export function blowIn(was: number, t: number): boolean {
+  for (let i = 0; i < REPAIR_BLOWS.length; i++) {
+    const b = REPAIR_BLOWS[i];
+    if (t >= was ? was < b && b <= t : was < b || b <= t) return true;
+  }
+  return false;
+}
+/** One frame of a body's hammering: `have` the clip playing, `t` its time. The blows are timed from the start of the
+ *  `repair` loop alone, never from when the unit's state changed: any way in (a walk-up, a lead-in clip) is silent. */
+export function blowStep(w: { clipT: number }, have: string, t: number): boolean {
+  const now = have === "repair" ? t : 0, hit = have === "repair" && blowIn(w.clipT, now);
+  w.clipT = now;
+  return hit;
+}
+/** A body is drawn at most this far from its server spot (m), walking the last step in at its own pace; farther off
+ *  (a ring piece with no cell beside it) it stays on its spot, turned to the work. */
+export const WORK_DRAW_MAX = 2.7;
+/** Closer to its stand than this (m) the body stops walking and works. */
+export const WORK_AT = 0.12;
+
+/** The solid parts of a building at mallet height in the model's own frame, [centre x, centre z, half x, half z]
+ *  (measured on the models, fangRepair.test.ts). `inside`: the worker stands on the leaves' side (+z) of a gate. */
+const S = (x: number, z: number, hx: number, hz: number): readonly number[] => [x, z, hx, hz];
+const SOLID = {
+  wall: [S(0, 0, 1.87, 0.1)], wallStone: [S(0, 0, 1.9, 0.3)],
+  gate: [S(-1.85, 0, 0.12, 0.2), S(1.85, 0, 0.12, 0.2)], gateStone: [S(-1.65, 0, 0.3, 0.3), S(1.65, 0, 0.3, 0.3)],
+  gateShut: [S(0, 0, 1.3, 0.04)], gateShutStone: [S(0, 0, 0.95, 0.04)],
+  tower: [S(-1.32, -1.32, 0.12, 0.17), S(1.32, -1.32, 0.12, 0.17), S(1.32, 1.32, 0.12, 0.17), S(-1.32, 1.32, 0.12, 0.17)], towerStone: [S(0, 0, 1.45, 1.5)],
+  torch: [S(0, 0, 0.06, 0.06)], brazier: [S(0, 0, 0.24, 0.24)],
+  bell: [S(-0.72, 0, 0.1, 0.1), S(0.72, 0, 0.1, 0.1)], storehouse: [S(-0.5, 0, 2.6, 1.8)],
+} as const;
+function solidsOf(b: BuildingRow, tearing: boolean): readonly (readonly number[])[] {
+  switch (b.kind) {
+    case "wall": return b.stone ? SOLID.wallStone : SOLID.wall;
+    case "gate": return tearing ? (b.stone ? SOLID.gateShutStone : SOLID.gateShut) : b.stone ? SOLID.gateStone : SOLID.gate; // it stands open for a villager: the posts
+    case "tower": return b.stone ? SOLID.towerStone : SOLID.tower;
+    default: return SOLID[b.kind];
+  }
+}
+/** workStand's results: no reach known for the model, too far (its own spot, facing the work), at the work. */
+export const WORK_NONE = 0, WORK_FACE = 1, WORK_CONTACT = 2;
+/** Where a body of `model` at server spot (x, y) is drawn so that its blow (or grip) meets building `b`: into `out`,
+ *  `a` degrees (ccw from east). No allocation. */
+export function workStand(x: number, y: number, model: string, b: BuildingRow, tearing: boolean, out: { x: number; y: number; a: number }): number {
+  const reach = WORK_REACH[model];
+  if (!reach) return WORK_NONE;
+  // into the model's frame: yaw f x 90 deg (map x = east, y = north; the model's +z faces south at f 0)
+  const f = facingOf(b), c = f === 0 ? 1 : f === 2 ? -1 : 0, s = f === 1 ? 1 : f === 3 ? -1 : 0;
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, wx = x - cx, wz = -(y - cy);
+  const lx = wx * c - wz * s, lz = wx * s + wz * c;
+  const list = solidsOf(b, tearing);
+  let best = Infinity, tx = 0, tz = 0, nx = 0, nz = 1;
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    if (b.kind === "gate" && b.sab && !tearing && lz > 0 && r[0] > 0) continue; // the torn right leaf hangs before that post
+    const px = Math.max(r[0] - r[2], Math.min(r[0] + r[2], lx)), pz = Math.max(r[1] - r[3], Math.min(r[1] + r[3], lz));
+    const dx = lx - px, dz = lz - pz, d = Math.hypot(dx, dz);
+    if (d >= best) continue;
+    best = d; tx = px; tz = pz;
+    if (d > 1e-6) { nx = dx / d; nz = dz / d; }
+  }
+  const ox = nx * c + nz * s, oz = -nx * s + nz * c; // outward from the work, back in map axes: (ox, -oz)
+  const hx = -ox, hy = oz; // the heading, toward the work
+  const mx = cx + tx * c + tz * s, my = cy - (-tx * s + tz * c); // the point struck
+  out.a = (Math.atan2(hy, hx) * 180) / Math.PI;
+  const sx = mx - hx * reach.ahead - hy * reach.side, sy = my - hy * reach.ahead + hx * reach.side; // his right is (hy, -hx)
+  if (Math.hypot(sx - x, sy - y) > WORK_DRAW_MAX) { out.x = x; out.y = y; return WORK_FACE; }
+  out.x = sx; out.y = sy;
+  return WORK_CONTACT;
+}
+/** The building a mending or tearing unit works on: the server turns it to the building's centre, so among those near
+ *  enough the one its heading `a` points at (ties: the nearer). `tearing`: whole gates and braziers only. */
+export function workBuilding(rows: readonly BuildingRow[], x: number, y: number, a: number, tearing: boolean): BuildingRow | null {
+  let best: BuildingRow | null = null, bs = 40;
+  for (let i = 0; i < rows.length; i++) {
+    const b = rows[i];
+    if (b.stage < 3 || b.hp <= 0) continue;
+    if (tearing ? b.kind !== "gate" && b.kind !== "brazier" : false) continue;
+    const d = rectDist(b, x, y);
+    if (d > (tearing ? SABOTAGE_R + 0.6 : 4)) continue;
+    let da = Math.abs((Math.atan2((b.y0 + b.y1) / 2 - y, (b.x0 + b.x1) / 2 - x) * 180) / Math.PI - a) % 360;
+    if (da > 180) da = 360 - da;
+    const score = da + 3 * d + (!tearing && !isHurt(b) ? 10 : 0);
+    if (score < bs) { bs = score; best = b; }
+  }
+  return best;
+}

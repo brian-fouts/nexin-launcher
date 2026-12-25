@@ -10,7 +10,8 @@ export const FANG_MAP_HASH = "61189a72f1fd1c75";
 
 export const HUMANS = 0, VAMPIRES = 1;
 export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6, bear: 7, boar: 8, wolf: 9 } as const;
-export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8, attacking: 9,
+export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4,
+  repairing: 5, tearing: 6 /* RP: a villager mending; a vampire breaking a gate's bar or a brazier */, building: 7, shooting: 8, attacking: 9,
   // step 6 (fang_vampire): a vampire feeding / dragging a body / covering it / asleep in its nest; a body drained, sinking
   feeding: 30, dragging: 31, covering: 32, sleeping: 33, drained: 35, sinking: 36, sinkingDrained: 37,
   ritual: 34 /* step 8: a vampire channelling the ritual */,
@@ -79,8 +80,8 @@ export function unitRows(flat: readonly number[] | undefined): UnitRow[] {
 /** The vampire's act keys (art 6.4, never on WASD): X strikes (both sides), F feeds, H takes a body then covers it
  *  (N16), V drops it, N picks the nest here; step 8: E the ritual (night), C steers your creatures (day); N15 W4: Q the
  *  wing strike, G the wing sweep (L7+; a human's Q / G are Ring / Gather, handled first for a living human). */
-export const ACT_KEYS: Record<string, "strike" | "feed" | "hide" | "nest" | "ritual" | "beasts" | "drop" | "wing" | "sweep"> = {
-  x: "strike", f: "feed", h: "hide", n: "nest", e: "ritual", c: "beasts", v: "drop", q: "wing", g: "sweep",
+export const ACT_KEYS: Record<string, "strike" | "feed" | "hide" | "nest" | "ritual" | "beasts" | "drop" | "wing" | "sweep" | "sabotage"> = {
+  x: "strike", f: "feed", h: "hide", n: "nest", e: "ritual", c: "beasts", v: "drop", q: "wing", g: "sweep", b: "sabotage",
 };
 
 /** Units between two views: the same uid glides (the angle the short way round); a new one stands where it appeared. */
@@ -155,9 +156,10 @@ export function hudClock(t: number, speed: string) {
 
 /** The one game-wide message when the light turns (fx "phase"): the HUD message line, never over the play view. Night
  *  and dawn each say theirs; dawn's replaces the night line the moment the sky turns (verifier 6a). */
+/** fx "phase" in the top bar's message slot, 200 px wide at 1280: at most 24 characters or it is cut off. */
 export function phaseLine(p: string, side: number): { text: string; kind: "warn" | "good" | "normal" } | null {
-  if (p === "night") return side === VAMPIRES ? { text: "Night: hunt", kind: "good" } : { text: "Night falls: stay in the light", kind: "warn" };
-  if (p === "dawn") return side === VAMPIRES ? { text: "Dawn: get back to your nest", kind: "warn" } : { text: "Dawn: the vampires go to ground", kind: "good" };
+  if (p === "night") return side === VAMPIRES ? { text: "Night: hunt", kind: "good" } : { text: "Night: stay in the light", kind: "warn" };
+  if (p === "dawn") return side === VAMPIRES ? { text: "Dawn: back to your nest", kind: "warn" } : { text: "Dawn: the vampires hide", kind: "good" };
   return null;
 }
 
@@ -475,6 +477,8 @@ export function clipFor(kind: number, state: number): string {
   if (state >= STATE.wingStrike && state <= STATE.wingGuardR) return WING_CLIP[state - STATE.wingStrike];
   if (state === STATE.grazing) return "graze";
   if (state === STATE.building) return "build";
+  if (state === STATE.repairing) return "repair";
+  if (state === STATE.tearing) return "tear";
   if (state === STATE.shooting) return "shoot";
   if (state === STATE.attacking) return "attack";
   if (state >= WORKING && state < WORKING + 5) return (["chop", "mine", "fill", "pick", "butcher"] as const)[state - WORKING];
@@ -487,6 +491,7 @@ export const CLIP_FALLBACK: Record<string, string[]> = {
   graze: ["idle"], run: ["walk", "idle"], chop: ["strike", "attack", "idle"], mine: ["strike", "attack", "idle"],
   build: ["strike", "attack", "idle"], butcher: ["chop", "strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["strike", "attack", "idle"],
   attack: ["strike", "idle"], hit: ["idle"], guard: ["idle"],
+  repair: ["build", "idle"], tear: ["idle"], // RP: a body without the clip (never the claw strike)
   // step 6 vampire clips (art 6.1), wired by name: until the files land the existing fang-vampire clips stand in
   feed: ["idle"], "hide-drag": ["walk", "idle"], "hide-cover": ["idle"], sleep: ["idle"], burn: [],
   "hide-drag-hold": ["hide-drag", "idle"], "hide-release": ["idle"], // F6: until the art lands

@@ -122,7 +122,8 @@ describe("the Settler tile shows the price now (SD: cheaper below the starting s
 
 describe("orders on the command bar (WASD is movement only)", () => {
   it("follow, gather, build sites, hunt, hold, ring: keys clear of WASD, B (Build), R (turn), C and the build digits", () => {
-    expect(ORDERS.map((o) => o.key)).toEqual(["follow", "gather", "build", "hunt", "guard", "teardown", "hold", "ring", "burn"]); // step 9: Guard
+    expect(ORDERS.map((o) => o.key)).toEqual(["follow", "gather", "build", "hunt", "guard", "repair", "teardown", "hold", "ring", "burn"]); // step 9: Guard; RP: Repair
+    expect(ORDER_KEYS.v).toBe("repair");
     expect(ORDER_KEYS.i).toBe("burn"); // step 9 (N9)
     expect(ORDER_KEYS.t).toBe("hunt");
     const taken = ["w", "a", "s", "d", "b", "r", "c", "escape", ...Object.keys(PICK_KEYS)];
@@ -136,6 +137,8 @@ describe("stock in the top bar, villagers in the status box", () => {
     const v = V(12, 34, 56, 7, 8, 20, 2, 3);
     expect(stockCounters(v).map((r) => r.value)).toEqual([12, 34, 56, 7]);
     expect(villageRows(v)).toEqual([["Villagers", "8/20 (+2 at dawn)"], ["Hungry", "3: feed them by dawn or they starve"]]);
+    expect(villageRows({ ...v, rep: 3 })[0]).toEqual(["Villagers", "8/20 (+2 at dawn), 3 to repair"]); // RP item 7
+    expect(villageRows({ ...v, rep: 3, mend: 1 })[0][1]).toBe("8/20 (+2 at dawn), 3 to repair, 1 on it");
     expect(villageOf([1, 2, 3])).toBe(null);
   });
 });

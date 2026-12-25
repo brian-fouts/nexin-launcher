@@ -5,17 +5,20 @@
 //               nothing ever hides it (game-designer review 2026-12-20)
 //   answer    : the reply to what you just did (a refusal, an order given: "Gathering wood"), held briefly
 //   danger    : a death or a danger line (a villager taken, missing, the bell, a raid), held 5 s
+//   report    : a sighting or an attack report (a villager saw the vampire): it replaces a tip, a notice or the dusk
+//               warning at once (step 13: under a tip it was never read before the first death)
+//   news      : the village's own news (a bar broken, a brazier down, the night's lines at dawn)
 //   dusk      : the dusk warning (followers outside the light; steps 2-8 add the timed one)
 //   tip       : the goal tip (first-match teaching chain)
-//   knowledge : what you learned (a villager saw a creature), shown once per thing, then it ages out
+//   knowledge : what you learned (evidence, a plaque's meaning), shown once per thing, then it ages out
 // Timed lines are posted; standing lines (the waiting command, the tip) are passed each frame. Pure and DOM-free.
 import type { HintLook } from "./hud";
 
-export const HINT_TIERS = ["command", "answer", "danger", "dusk", "tip", "knowledge"] as const;
+export const HINT_TIERS = ["command", "answer", "danger", "report", "news", "dusk", "tip", "knowledge"] as const;
 export type HintTier = (typeof HINT_TIERS)[number];
 
 /** How long a posted line holds the slot (ms) unless a higher tier takes it. */
-export const HOLD_MS: Record<HintTier, number> = { answer: 4000, command: 4000, danger: 5000, dusk: 8000, tip: 8000, knowledge: 8000 };
+export const HOLD_MS: Record<HintTier, number> = { answer: 4000, command: 4000, danger: 5000, report: 8000, news: 8000, dusk: 8000, tip: 8000, knowledge: 8000 };
 /** A knowledge line with the same key is not posted again within this (ms): it shows once, then ages (audit #4). */
 export const REPOST_MS = 30000;
 

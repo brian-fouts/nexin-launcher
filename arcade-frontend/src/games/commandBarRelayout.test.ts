@@ -197,3 +197,18 @@ describe("Ice top bar at 1280 (verifier 2026-12-14: '1/6 Bunn', 'warm-up: wip' c
     expect(rule(".hud-res-slot")).toMatch(/flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis/); // shrink only when full
   });
 });
+
+describe("relabel with the game's own icon markup (Fang's sabotage tile, RP step 13)", () => {
+  it("writes the markup only when it changes, again after setTiles; without svg it stays plain text", async () => {
+    const { CommandBar } = await import("./commandBar");
+    const bar = new CommandBar(dom.canvas as any, dom.hud as any);
+    bar.setTiles(tiles(2));
+    const ic = { textContent: "x", writes: 0, html: "", set innerHTML(v: string) { this.writes++; this.html = v; }, get innerHTML() { return this.html; } };
+    (bar.tileEl("t0") as any).querySelector = (q: string) => (q === ".ic" ? ic : { textContent: "" });
+    bar.relabel("t0", { icon: "<svg>a</svg>", label: "Break bar", desc: "", svg: true });
+    bar.relabel("t0", { icon: "<svg>a</svg>", label: "Break bar", desc: "", svg: true });
+    expect([ic.writes, ic.html]).toEqual([1, "<svg>a</svg>"]);
+    bar.relabel("t0", { icon: "<b>", label: "x", desc: "" });
+    expect([ic.writes, ic.textContent]).toEqual([1, "<b>"]);
+  });
+});

@@ -109,7 +109,7 @@ describe("N15 W4: keys and tiles", () => {
     const src = await read("./fang.ts");
     expect(src).toContain("...(st?.wings ? WING_TILES : [])");
     expect(src).toContain('k === "guard") return;');
-    expect(src).toContain('(e.k === "wingno" || e.k === "feedno") && e.why) say(e.why)');
+    expect(src).toContain('(e.k === "wingno" || e.k === "feedno" || e.k === "sabno") && e.why) say(e.why)');
     expect(src).toContain('e.k === "parry") say(parryLine(e.n))');
     expect(src).toContain('e.k === "parried") say(PARRIED_HINT)');
   });

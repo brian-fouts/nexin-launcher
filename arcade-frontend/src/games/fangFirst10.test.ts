@@ -16,8 +16,8 @@ import { FangSound, QUIET_S } from "./fangSound";
 import MAP from "./fangMap.json";
 
 describe("audit #4: the hint slot by priority", () => {
-  it("the brief's order: command prompt, your own replies, danger, dusk, goal tip, knowledge", () => {
-    expect(HINT_TIERS).toEqual(["command", "answer", "danger", "dusk", "tip", "knowledge"]);
+  it("the brief's order: command prompt, your own replies, danger, sightings, news, dusk, goal tip, knowledge", () => {
+    expect(HINT_TIERS).toEqual(["command", "answer", "danger", "report", "news", "dusk", "tip", "knowledge"]);
     expect(HOLD_MS.danger).toBe(5000);
   });
   it("a waiting command prompt is never replaced by a reply, a tip, a knowledge, dusk or danger line", () => {
@@ -63,7 +63,7 @@ describe("audit #4: the hint slot by priority", () => {
   it("fang.ts routes every hint through the slot: no line is drawn over the play view", () => {
     const src = readFileSync(new URL("./fang.ts", import.meta.url), "utf8");
     expect(src).toContain("slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending]");
-    expect(src).toMatch(/sayLine\(reportLine\(e\), "knowledge", reportKey\(e\)\)/);
+    expect(src).toMatch(/sayLine\(reportLine\(e\), "report", reportKey\(e\)\)/);
     expect(src).toMatch(/sayLine\(takenLine\(e\), "danger"\)/);
     expect(src).not.toMatch(/buildHint\(note/);
   });

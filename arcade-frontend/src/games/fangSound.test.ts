@@ -43,7 +43,7 @@ describe("Fang sound mapping (brief step 11 task 3)", () => {
     const credits = readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8");
     const epidemic = (c: string) => credits.includes(`\n  ${c}.mp3: Epidemic Sound (subscription)\n`);
     for (const c of FF_CLIPS) expect(existsSync(new URL(`../../public/sfx/${c}.mp3`, import.meta.url)) || epidemic(c), c).toBe(true);
-    expect(new Set(FF_CLIPS).size).toBe(31);
+    expect(new Set(FF_CLIPS).size).toBe(35);
     // every one-shot clip of the brief has an event; the rest are the loops
     const used = new Set<string>(Object.values(SFX).map((d) => d.clip));
     expect(FF_CLIPS.filter((c) => !used.has(c)).sort()).toEqual(["ff_amb_day", "ff_amb_night", "ff_burn", "ff_fire_loop", "ff_loon", "ff_torch"]); // + the loon, played by frame
@@ -314,5 +314,35 @@ describe("Fang sound: no allocation a frame (A1)", () => {
       expect(b.length).toBeGreaterThan(50);
       expect(b).not.toMatch(/\bnew |\.\.\.|\.map\(|\.filter\(|\.slice\(|=>|\[[^\]]*,[^\]]*\] ?[;)]/);
     }
+  });
+});
+
+describe("RP step 13: the hammer, the bar, the brazier", () => {
+  it("a mallet blow is a tap on wood or on stone, at its own level, once a blow per worker", async () => {
+    const { s, calls } = rig(); await loaded(s);
+    s.listen(1, 0, 50, 30, W, H); s.frame(T0, 0, undefined, [], false);
+    const t = T0 + QUIET_S + 1;
+    s.blow(40, 50, 30, false, t); s.blow(41, 52, 30, true, t);
+    expect(calls.map((c) => c.clip)).toEqual(["ff_repair", "ff_repair_stone"]);
+    s.blow(40, 50, 30, false, t + 0.1); // the same blow, not a second one
+    expect(calls.length).toBe(2);
+    s.blow(40, 500, 30, false, t + 2); // off this screen: silent (K1)
+    expect(calls.length).toBe(2);
+  });
+  it("fx sab: the bar's break or the brazier's fall, at the building", async () => {
+    const { s, calls } = rig(); await loaded(s);
+    s.listen(1, 0, 50, 30, W, H); s.frame(T0, 0, undefined, [], false);
+    const t = T0 + QUIET_S + 1, at = (b: number): [number, number] | null => (b === 7 ? [50, 30] : b === 8 ? [52, 30] : null);
+    s.fx({ k: "sab", b: 7, kd: "gate" }, t, at, () => false);
+    s.fx({ k: "sab", b: 8, kd: "brazier" }, t + 1, at, () => false);
+    s.fx({ k: "sab", b: 9, kd: "gate" }, t + 2, at, () => false); // a building this view doesn't hold
+    expect(calls.map((c) => c.clip)).toEqual(["ff_bar_break", "ff_brazier_fall"]);
+  });
+  it("a vampire that starts to feed as it loses blood still sounds its feeding; tearing is no claw and no hiss", () => {
+    const p = (s: number, hp = 100) => ({ s, hp } as any);
+    expect(rowSound(KIND.vampire, p(STATE.idle, 100), STATE.feeding, 80)).toBe("feed");
+    expect(rowSound(KIND.vampire, p(STATE.feeding, 100), STATE.feeding, 80)).toBe("hit"); // hit while it feeds
+    expect(rowSound(KIND.vampire, p(STATE.idle), STATE.tearing, 100)).toBeNull();
+    expect(rowSound(KIND.villager, p(STATE.idle), STATE.repairing, 100)).toBeNull();
   });
 });

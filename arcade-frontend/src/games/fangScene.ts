@@ -34,7 +34,8 @@ import { VillageView } from "./fangBuildings";
 import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScenery";
 import { groundLayers } from "../art/fangGroundLayers";
 import { FangBuildingKit, berryMaterials, buildingPools } from "../art/fangBuildings";
-import { buildingRows } from "./fangVillage";
+import { buildingRows, type BuildingRow } from "./fangVillage";
+import { REPAIR_NIGHT, WORK_AT, WORK_NONE, blowStep, workBuilding, workStand } from "./fangRepair";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
 import { BITE_GROUND, BODY, biteGround, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
@@ -176,6 +177,12 @@ const SIZE = new THREE.Vector2();
 const CHOP_OUT = { x: 0, y: 0, a: 0 }; // F4: chopStand's scratch (no allocation a frame)
 const CHOP_CLAIMS = new ChopClaims(); // F4: this frame's chop stands (one chopper per side of a trunk)
 
+/** RP: workStand's scratch, and the via state after a tearing (tear-end: only once the bar has given way). */
+const WORK_OUT = { x: 0, y: 0, a: 0 };
+const TEAR_END = graphOf(KIND.vampire).names.indexOf("tear~idle");
+/** How long a body stays at its work when it is done (s: the length of tear-end) before it walks back to its spot. */
+const WORK_LINGER = 0.6;
+
 interface Actor {
   /** cto FB3: casting now (undefined: as loaded, casting) and its meshes (collected at the first pick) */
   cast?: boolean; casters?: THREE.Mesh[];
@@ -192,6 +199,9 @@ interface Actor {
   own?: boolean;
   /** F4: the chopper's draw offset from its server spot to its stand at a trunk (game metres, eased) */
   ox: number; oy: number;
+  /** RP: the building it mends or tears at (chosen again when its heading or the rows change), when it last worked and
+   *  when its building gave way (ms), and the repair clip's time last frame (the blows) */
+  work?: { b: BuildingRow | null; a: number; v: number; at: number; torn: number; clipT: number };
   /** the clip actually playing (a fallback when the model lacks the asked one); the drawn position last frame and the
    *  smoothed drawn speed (m/s), which sets a moving clip's rate (strideRate) */
   have: string; px: number; py: number; spd: number;
@@ -675,7 +685,9 @@ export class FangScene {
   /** Buildings from the static rows ([bid, kind, x0, y0, x1, y1, stone, stage, hp%]): the artist's kit, instanced
    *  and updated incrementally (VillageView), casting the server's box (art 5.3, SH7). */
   setBuildings(list: number[][]) {
-    this.village.setBuildings(buildingRows(list));
+    this.rows = buildingRows(list);
+    this.rowsV++;
+    this.village.setBuildings(this.rows);
     this.casters++;
   }
 
@@ -927,7 +939,38 @@ export class FangScene {
   /** 12.7: this frame's feeding vampires (game x, y pairs), reused every frame */
   private feeders = new Float32Array(64);
 
-  /** F4: how far a unit is drawn from its server spot (a chopper at its trunk, <= CHOP_DRAW_MAX), so a click picks
+  /** RP: the buildings as last sent (what a mending or tearing body stands at), and their version. */
+  private rows: BuildingRow[] = [];
+  private rowsV = 0;
+  /** RP: whether it is night on the server (mending goes at REPAIR_NIGHT of the pace: so does its clip). */
+  nightWork = false;
+  /** RP: a mallet blow meets the building this frame: (uid, map x, y, struck on stone). */
+  onBlow: ((uid: number, x: number, y: number, stone: boolean) => void) | null = null;
+
+  /** fx "sab": building `bid` gives way now, in front of whoever tears at it (they let go through tear-end). */
+  sabotaged(bid: number, now: number) {
+    this.village.sabotage(bid, now);
+    for (const a of this.actors.all.values()) if (a.work?.b?.bid === bid) a.work.torn = now;
+  }
+
+  /** The stand of a mending or tearing body into WORK_OUT: workStand's result. */
+  private workAt(a: Actor, u: UnitRow, now: number): number {
+    const tearing = u.state === STATE.tearing;
+    const w = (a.work ??= { b: null, a: NaN, v: -1, at: 0, torn: -Infinity, clipT: 0 });
+    if (w.v !== this.rowsV || !(Math.abs(w.a - u.a) < 1)) { w.b = workBuilding(this.rows, u.x, u.y, u.a, tearing); w.v = this.rowsV; w.a = u.a; }
+    w.at = now;
+    if (tearing && TEAR_END >= 0) a.gaps[TEAR_END] = now - w.torn < 1500 && a.clips.has("tear-end") ? 0 : 1; // broken off: a plain fade
+    return w.b ? workStand(u.x, u.y, a.model, w.b, tearing, WORK_OUT) : WORK_NONE;
+  }
+
+  /** RP: the mallet's blows, on the frames the playing clip passes them; none while he walks up. */
+  private blows(a: Actor, uid: number) {
+    const w = a.work!, clip = a.clips.get(a.have), act = clip ? a.mixer.existingAction(clip) : null;
+    if (blowStep(w, a.have, act ? act.time : 0) && w.b) this.onBlow?.(uid, (w.b.x0 + w.b.x1) / 2, (w.b.y0 + w.b.y1) / 2, w.b.kind === "brazier" || (w.b.stone && w.b.kind !== "storehouse"));
+  }
+
+  /** F4: how far a unit is drawn from its server spot (a chopper at its trunk, <= CHOP_DRAW_MAX; a body at its repair or
+   *  sabotage, <= WORK_DRAW_MAX), so a click picks
    *  it where it is seen (cto); null for a unit with no actor. */
   drawnOffset(uid: number): { ox: number; oy: number } | null {
     return this.actors.all.get(uid) ?? null;
@@ -1085,7 +1128,13 @@ export class FangScene {
       if (this.actors.show(a, this.frameNo)) this.casters++;
       // F4: a chopper is drawn at its stand by the nearest trunk, facing it, so the axe bit meets the bark (CA6)
       const chop = u.state === WORKING ? chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT, CHOP_CLAIMS) : CHOP_NONE;
-      chopEase(a, chop ? CHOP_OUT.x - u.x : 0, chop ? CHOP_OUT.y - u.y : 0, dt);
+      // RP: a body mending or tearing stands where its blow or grip meets the building; done, it lets go there first
+      const onWork = u.state === STATE.repairing || u.state === STATE.tearing, work = onWork ? this.workAt(a, u, now) : WORK_NONE;
+      const linger = !onWork && !!a.work && u.state === STATE.idle && now - a.work.at < WORK_LINGER * 1000;
+      const tox = chop ? CHOP_OUT.x - u.x : work ? WORK_OUT.x - u.x : linger ? a.ox : 0, toy = chop ? CHOP_OUT.y - u.y : work ? WORK_OUT.y - u.y : linger ? a.oy : 0;
+      const step = a.work && !chop && (work || u.state === STATE.idle) && Math.hypot(tox - a.ox, toy - a.oy) > WORK_AT; // on its last steps in or out
+      const stepA = step ? (Math.atan2(toy - a.oy, tox - a.ox) * 180) / Math.PI : 0;
+      chopEase(a, tox, toy, dt);
       if (a.lie && (Math.abs(u.x - a.lie.x) > 0.05 || Math.abs(u.y - a.lie.y) > 0.05)) a.lie = undefined; // moved again
       const ux = u.x + a.ox + (a.lie?.ox ?? 0), uy = u.y + a.oy + (a.lie?.oy ?? 0);
       const sp = toScene(ux, uy, SCENE_XZ), sx = sp[0], sz = sp[1]; // A1: the scratch pair, no [x, y] per actor
@@ -1093,7 +1142,7 @@ export class FangScene {
       a.root.position.set(sx, ground(ux, uy), sz);
       const tf = viewer.timeFactor ?? 1;
       const spd = trackSpeed(a, ux, uy, dt);
-      let want = clipFor(u.kind, u.state);
+      let want = step ? "run" : clipFor(u.kind, u.state);
       if ((u.kind === KIND.stag || u.kind === KIND.hind) && want === "walk") want = a.gait = deerGait(a.gait, spd / tf); // AS4: deer gait by speed
       if (u.kind === KIND.soldier) { // F2b: a sword soldier in a fight holds guard_sword between slashes
         if (u.state === STATE.attacking) a.atk = now;
@@ -1108,9 +1157,9 @@ export class FangScene {
       const clip = g.clips[g.clip[s]], fsmRate = a.fsm.rate, changed = a.fsm.changed;
       const fade = changed ? a.fsm.fade : dr ? DRAG_FADE : 0.25;
       const lie = u.kind === KIND.vampire && (u.state === STATE.sleeping || clip === "get-up" || clip === "lie-down") ? sleepFacing(u.x, u.y, this.nests) : null;
-      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)) + (a.lie?.dyaw ?? 0); // asleep at its nest: head to the back of the mouth (art 6.5)
+      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : step ? stepA : work ? WORK_OUT.a : u.a)) + (a.lie?.dyaw ?? 0); // asleep at its nest: head to the back of the mouth (art 6.5)
       if (dr && clip === dr.clip) this.play(a, clip, dr.rate * fsmRate, -1, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1);
-      else this.play(a, clip, clipRate(a.model, clip) / clipTf(clip, tf) * fsmRate, spd, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1); // stride follows the drawn speed
+      else this.play(a, clip, clipRate(a.model, clip) / clipTf(clip, tf) * fsmRate * (clip === "repair" && this.nightWork ? REPAIR_NIGHT : 1), spd, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1); // stride follows the drawn speed
       if (u.uid === this.logUid) this.logFrame(a, now);
       if (u.uid === viewer.uid && !a.own) { applyOwnFloor(a.root, this.ownU, a.mats); a.own = true; } // art 17 B: your unit only
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
@@ -1118,6 +1167,7 @@ export class FangScene {
       const fed = nFeed > 0 && isBody(u.state) && fedAt(this.feeders, nFeed, u.x, u.y);
       if (fed || isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt, fed);
       a.mixer.update(dt);
+      if (u.state === STATE.repairing && a.work) this.blows(a, u.uid);
       const gone = this.drag.takeDone(u.uid);
       if (gone) this.layWhereDragged(a, u, gone, clip);
     }
