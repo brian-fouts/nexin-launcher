@@ -6040,6 +6040,22 @@ Each ships alone; where a design needs a later one, it ships without that part a
    body and feeding gives a watching human the same view as no vampire (VB-R6). Sims (VB-R11, ~55 s in all): 1v1 at
    all three difficulties, 3v3 Normal, 6v6 Easy; one seed each, nights 1-3, Fast speed. They
    print the first vampire death.
+   - **Built (game-dev 2026-12-25, branch `work/fang-vb`).**
+     - **What stops at the aim** is checked where a bot picks somebody, and once more at the blow itself, so no order of
+       thinks, nightfall in mid-hunt or two blows in one tick takes the coven past it. On Easy a pick-off holds a claim
+       for as long as the bot hunts that person. A player's vampire and its creatures are never stopped or counted.
+     - **Deep kill:** searched a look after the take's search found nobody, so the two never add up in one think. It only
+       takes a worker its two blows kill, because its blood sum counts two blows.
+     - **Tests:** every cell of table 1b, the deep kill's limits, the building lunge's melee, two bots on one person, the
+       leak case (VB-R6), a visit reaching the human player, and table 7. Table 7 comes out within one night of the
+       brief's in every cell (no settlers bought: equal); the brief doesn't say how it rounds half an aim or a part settler.
+     - **Measured** (seeds 1-3 x 5 set-ups x bot and idle human seats, nights 1-3, Fast): 6v6 Easy night 1 killed 1, 0,
+       0, 1, 0, 0 people (aim 1; it was 0-6). Contact on 201 of 216 bot-nights; 5
+       skipped for blood, 10 already dead, none unexplained. Two late, at 124 and 133 s, both under their entry blood at
+       second 40 (limit 155): one had fed first, one gave its first way in up (the walk took too long). Bots killed on
+       nights 1/2/3: 2, 6 and 2 of 72 each (limit 1/6 = 12), so the 0.35 reserve stays.
+     - **Cost of a look** (6v6, everybody known, same Mac, best of 20): the last resort 0.88 -> 0.63 ms, a
+       search that finds nobody 0.66 -> 0.53, a pick 0.62 as before, the deep kill 0.51 at most (limit 1.0).
 7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
    **Done means:** real contact every night unless the bot was at risk of death (the log says which), and the
    human players notice it the same night; it retreats around
