@@ -1062,7 +1062,7 @@ What the code needs that it doesn't have (checked 2026-12-25):
    - The art guide's "Release 1" list, except the launcher picture (step 4). Its first gate comes first: one real view with the
      Scout, the held station and the background, reviewed before the rest is made.
    - Sizes come from Balance v1, sections 1 to 3: a Scout's hit circle is now 15 px, the station's deck 160 and arms 240.
-   - Files: `src/art/nebula*.ts`, `public/models/nebula/`, `public/art-textures/nebula/`, `public/sprites/nexin-nebula/`, sounds,
+   - Files: `src/art/nebula*.ts`, `public/art-textures/nebula/` (models too), `public/sprites/nexin-nebula/`, sounds,
      credits and `sounds.json`. An art page at `/nexin-nebula?art` shows each piece at game size.
    - **Limits:** F2 triangles, F3 textures, F4 lights, F5 particles, F6 warm-up and pixel ratio, F7 download size.
    - **Tests:** every named piece and state exists; F2, F3 and F7 as file checks; draw calls per piece within F1; background tiles

@@ -4,6 +4,7 @@
 import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, InstancedMesh, Matrix4, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, DoubleSide, type Texture, type WebGLRenderer } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { artUrl } from "../artVersion";
 import { loadSheet, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps, breakInto, PIECES, SCOUT_PIECES } from "./nebulaMaterial";
 import type { NebulaFx } from "./nebulaFx";
 import { HULLS, HULL_WRECK_S, HullModel, HullWreck, isHull, type FleetModels, type HullId } from "./nebulaHulls";
@@ -52,8 +53,8 @@ export const HULL_ART: ReadonlySet<string> = new Set(["scout", ...Object.keys(HU
 export const BARE: Loadout = { engine: 0, shield: 0, bot: 0, gun: "base" };
 export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; loadout: Glb; loadoutMaps: SheetMaps; kits: Map<string, BufferGeometry>; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps; fleet: FleetModels }
 export async function loadModels(): Promise<NebulaModels> {
-  const [scout, scoutMaps, loadout, loadoutMaps, station, deckMaps, partMaps, dock, dockMaps, dreadnought, maps] = await Promise.all([loadGlb("/models/nebula/scout.glb"), loadSheet("scout", true), loadGlb("/models/nebula/loadout.glb"), loadSheet("loadout", true),
-    loadGlb("/models/nebula/station.glb"), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb("/models/nebula/dock.glb"), loadSheet("dock", true), loadGlb("/models/nebula/dreadnought.glb"), loadSheet("fleet", true)]);
+  const [scout, scoutMaps, loadout, loadoutMaps, station, deckMaps, partMaps, dock, dockMaps, dreadnought, maps] = await Promise.all([loadGlb(artUrl("/art-textures/nebula/scout.glb")), loadSheet("scout", true), loadGlb(artUrl("/art-textures/nebula/loadout.glb")), loadSheet("loadout", true),
+    loadGlb(artUrl("/art-textures/nebula/station.glb")), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb(artUrl("/art-textures/nebula/dock.glb")), loadSheet("dock", true), loadGlb(artUrl("/art-textures/nebula/dreadnought.glb")), loadSheet("fleet", true)]);
   return { scout, scoutMaps, loadout, loadoutMaps, kits: new Map(), station, deckMaps, partMaps, dock, dockMaps, fleet: { maps, hulls: { dreadnought }, loadout, loadoutMaps, made: new Map() } };
 }
 
