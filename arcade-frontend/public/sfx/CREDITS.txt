@@ -262,6 +262,14 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
     "Scifi, Misc, Power Up Short" (5c660ca7-d23a-4978-9403-a8e410f23873): 0.29-1.90 s, low shelf +14 dB at 200 Hz; mixed, trimmed so the hit lands at the start, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   sk2_toss.mp3: Epidemic Sound (subscription)
     "Scifi, Weapon, Grenade" (b74edc11-5e54-4f19-85d8-c6df134fe271): 0.00-1.50 s; mixed, trimmed so the hit lands at the start, low-passed at 5372 Hz, levelled to -25 dB on laptop speakers, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
+  skimmer_armor_critical.mp3: Owner's own recording
+    GarageBand, 2026-12-25: 0.46-2.05 s, cut on mp3 frames by tools/sfx/trim_mp3.py (not re-encoded)
+  skimmer_bouncy.mp3: Owner's own recording
+    GarageBand, 2026-12-25: 0.28-1.15 s, cut on mp3 frames by tools/sfx/trim_mp3.py (not re-encoded)
+  skimmer_grenade.mp3: Owner's own recording
+    GarageBand, 2026-12-25: 0.13-1.60 s, cut on mp3 frames by tools/sfx/trim_mp3.py (not re-encoded)
+  skimmer_missile.mp3: Owner's own recording
+    GarageBand, 2026-12-25: 0.34-1.65 s, cut on mp3 frames by tools/sfx/trim_mp3.py (not re-encoded)
   slime1.mp3: Epidemic Sound (subscription)
     "Cartoon, Splat, Squelch, Sloppy" (2e6bf127-032a-40b5-9722-0d912514189b): 0.10-0.90 s, pitched down 7 semitones, low-passed at 1800 Hz, low shelf +12 dB at 150 Hz; mixed, trimmed so the hit lands at the start, the earlier low body kept under it, loudness matched to the old sound, mono 96 kbps (pass B, owner: replace anything high-pitched; art review 1)
   splash1.mp3: Epidemic Sound (subscription)

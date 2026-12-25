@@ -170,3 +170,15 @@ describe("loops and pan (CTO SW8, Of Fire and Fang step 11 task 3)", () => {
     endAll();
   });
 });
+
+describe("audio.ts groups (Skimmer weapon picks)", () => {
+  it("a new sound of a group stops the one still playing, and nothing else", async () => {
+    const a = await ready();
+    a.play("skimmer_armor_critical");
+    a.play("skimmer_missile", { group: "g" });
+    fake.currentTime += 0.2;
+    a.play("skimmer_grenade", { group: "g" });
+    expect(sources.map((s) => s.stopped)).toEqual([0, 1, 0]);
+    expect(a.playing()).toBe(2);
+  });
+});

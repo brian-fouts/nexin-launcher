@@ -10,9 +10,9 @@ const mk = (id: string, games: string[], extra: Partial<Sound> = {}): Sound => {
 }
 
 describe('sound catalogue', () => {
-  it('lists every host file from the inventory (arcade 116 incl. Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 40, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
+  it('lists every host file from the inventory (arcade 120 incl. 4 owner-recorded skimmer_* recordings, Fang ff_* (+ff_loon), Een een_* and Chonk chonk_* (+7 Chonk step 10), Tower Defense 40, Hold\'em 31; pass B removed 6 unplayed; e_gasp removed from arcade and Hold\'em, owner e762df8a)', () => {
     const count = (h: string) => SOUNDS.filter((s) => s.host === h).length
-    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([116, 40, 31]) // + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa); - thud1 and thud2 on both hosts (deleted, 9826b80d)
+    expect([count('arcade'), count('towerdefense'), count('holdem')]).toEqual([120, 40, 31]) // + Fang's ff_loon; - the rifle headshot (removed for good, 83119caa); - thud1 and thud2 on both hosts (deleted, 9826b80d)
     expect(new Set(SOUNDS.map((s) => s.id)).size).toBe(SOUNDS.length)
     for (const s of SOUNDS) {
       expect(s.id).toBe(`${s.host}.${s.file}`)

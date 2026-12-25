@@ -18,7 +18,8 @@
 - **keep / replace**: `keep`, or `To be replaced: <reason>` (the `replace` text for sounds.json; step 3 may shorten
   the reason, but keep its meaning).
 - **Credit types** step 3's check accepts in CREDITS.txt: a CC0 source line or exactly
-  `Epidemic Sound (subscription)` for Epidemic Sound files (owner 2026-12-19; none ship yet).
+  `Epidemic Sound (subscription)` for Epidemic Sound files (owner 2026-12-19), or exactly `Owner's own recording`
+  for what the owner recorded (2026-12-25).
 - Tower Defense files are judged by what the player hears after `src/audio/recipes.ts` (layers, rate, filters):
   no recipe tunes a clip to a note; the wave start is a recorded bass tom, slowed a little (the gong was banned by the owner 2026-12-19).
 
@@ -135,6 +136,10 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 | `arcade.sk2_seeker_hit` | `private-sfx/arcade (Epidemic, never in git)/sk2_seeker_hit.mp3` | Skimmer Skirmish | missile impact | Epidemic Sound (subscription): "Explosions, Real, Small, Short 02" | recorded | owner's Epidemic pick 2026-12-19 (docs/art/sounds-game-start.md) |
 | `arcade.sk2_taken` | `private-sfx/arcade (Epidemic, never in git)/sk2_taken.mp3` | Skimmer Skirmish | flag taken | Epidemic Sound (subscription): "Scifi, Misc, Power Up Short" | recorded | replaced in pass B 2026-12-19 (docs/art/sounds-game-start.md): a sci-fi power-up surge; rises as the flag is grabbed; replaces the tuned note |
 | `arcade.sk2_toss` | `private-sfx/arcade (Epidemic, never in git)/sk2_toss.mp3` | Skimmer Skirmish | grenade lob | Epidemic Sound (subscription): "Scifi, Weapon, Grenade" | recorded | replaced in pass B 2026-12-19 (docs/art/sounds-game-start.md): a sci-fi grenade launched; one heavy thump with a tail; replaces the tuned note |
+| `arcade.skimmer_armor_critical` | `arcade-frontend/public/sfx/skimmer_armor_critical.mp3` | Skimmer Skirmish | own hull falls below 25% | Owner's own recording (GarageBand) | recorded | new 2026-12-25, supplied by the owner |
+| `arcade.skimmer_bouncy` | `arcade-frontend/public/sfx/skimmer_bouncy.mp3` | Skimmer Skirmish | bouncy laser selected | Owner's own recording (GarageBand) | recorded | new 2026-12-25, supplied by the owner |
+| `arcade.skimmer_grenade` | `arcade-frontend/public/sfx/skimmer_grenade.mp3` | Skimmer Skirmish | grenade selected | Owner's own recording (GarageBand) | recorded | new 2026-12-25, supplied by the owner |
+| `arcade.skimmer_missile` | `arcade-frontend/public/sfx/skimmer_missile.mp3` | Skimmer Skirmish | missile selected | Owner's own recording (GarageBand) | recorded | new 2026-12-25, supplied by the owner |
 | `arcade.slime1` | `private-sfx/arcade (Epidemic, never in git)/slime1.mp3` | Capture the Flag | tar pot (CtF) | Epidemic Sound (subscription): "Cartoon, Splat, Squelch, Sloppy" | recorded | replaced in pass B 2026-12-19 (docs/art/sounds-game-start.md): a sloppy wet squelch, slowed down; thick and low; replaces the high squelch |
 | `arcade.splash1` | `private-sfx/arcade (Epidemic, never in git)/splash1.mp3` | Shroom World | player down | Epidemic Sound (subscription): "Water, Splash, Deep, Splosh, Lake" | recorded | replaced in pass B 2026-12-19 (docs/art/sounds-game-start.md): a deep splosh into a lake; big and heavy; replaces the small plop |
 | `arcade.splash2` | `private-sfx/arcade (Epidemic, never in git)/splash2.mp3` | Shroom World | player down | Epidemic Sound (subscription): "Water, Splash, Bodyfall, Dive, Big" | recorded | replaced in pass B 2026-12-19 (docs/art/sounds-game-start.md): a body diving into water, slowed down; big and heavy; replaces the small plop |

@@ -137,8 +137,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Voice calls: weapon picks, armor critical'],
+    next: [],
     new: [
+      { date: '2026-12-25', items: ['Sounds for weapon picks', 'Armor critical warning below 25% hull'] },
       { date: '2026-12-20', items: ['Deeper laser pews and ship sounds'] },
       { date: '2026-12-19', items: ['New missile, grenade and bouncy laser sounds', 'New hit, score and respawn sounds'] },
       { date: '2026-12-17', items: ['Softer sounds; every special weapon heard'] },
