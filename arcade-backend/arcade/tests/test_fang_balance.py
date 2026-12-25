@@ -12,7 +12,7 @@ import random
 import pytest
 
 from arcade.games import fang, fang_botplan as bp, fang_maps, fang_night
-from arcade.games import fang_village as fv
+from arcade.games import fang_village as fv, fang_visit as fvi
 from arcade.games.fang_vampire import BUILDING_MULT, WING_LEVEL, k_v, vampire_damage
 
 FLIGHT_S = 0.5  # ~15 m at ARROW_SPEED 30 m/s
@@ -287,6 +287,42 @@ def test_five_exposed_kills_a_night_still_beat_the_comeback_price():
     a_day = settlers_bought(surplus, 3, 8)
     assert a_day == pytest.approx(3.67, abs=0.01) and 5 / a_day >= 1.2
     assert counter_matrix()[("V1", "H3")][1] == pytest.approx(3.03, abs=0.01)  # the matrix keeps the full price
+
+
+def village_falls(mix, skill, share, buy):
+    """VB1 table 7: the night a village is empty when the vampire bots take `share` of every aim; every spare food goes
+    to settlers at the comeback price, who arrive at the next dawn. None: it stands past night 12."""
+    h, s0, berries, hunt = SETTLER_MIXES[mix]
+    n, coming = float(s0), 0.0
+    for night in range(1, 13):
+        n -= math.ceil(fvi.visit_aim(skill, night, h) * share)
+        if n <= 0:
+            return night
+        n = min(s0 + 12, n + coming)
+        spare = berries + hunt - fv.UPKEEP["food"] * (n + h)
+        coming = settlers_bought(spare, n, s0) if buy and spare > 0 else 0.0
+    return None
+
+
+def test_vb1_table_7_a_village_that_stops_half_outlives_one_that_stops_nothing():  # VB1 Done means 9
+    brief = {(1, True): {"1v1": (7, 5, 4), "3v3": (6, 5, 4), "6v6": (6, 5, 4)},
+             (0.5, True): {"1v1": (None, None, None), "3v3": (8, 7, 6), "6v6": (9, 7, 7)},
+             (1, False): {"1v1": (5, 4, 3), "3v3": (5, 4, 3), "6v6": (5, 4, 3)}}
+    got = {k: {mix: tuple(village_falls(mix, s, *k) for s in ("easy", "normal", "hard")) for mix in SETTLER_MIXES}
+           for k in brief}
+    for (share, buy), rows in got.items():
+        print(f"\naims met {share}, settlers {buy}: {rows}")
+    assert got[(1, False)] == brief[(1, False)]
+    for k, rows in brief.items():  # the brief doesn't say how it rounds a half aim or a part settler: within a night
+        for mix, want in rows.items():
+            for a, b in zip(got[k][mix], want):
+                assert a == b if b is None else abs(a - b) <= 1, (k, mix, got[k][mix], want)
+    for mix, (h, s0, _b, _h) in SETTLER_MIXES.items():
+        nights = got[(1, True)][mix]
+        assert list(nights) == sorted(nights, reverse=True) and min(nights) >= 3  # harder, sooner
+        assert all(b is None or b > a for a, b in zip(nights, got[(0.5, True)][mix]))
+        first = [fvi.visit_aim(s, 1, h) for s in ("easy", "normal", "hard")]  # night 1 wipes nobody
+        assert first[0] == 1 and first[1] < s0 / 4 and first[2] < s0 / 2
 
 
 # ------------------------------------------------------------------------------- B1 / Done means 5: verify8 log

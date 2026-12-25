@@ -580,6 +580,304 @@ def test_the_ritual_waits_when_its_blood_would_keep_the_bot_out_of_tonights_visi
     assert not g.visit_first(v, 0.6 * v.max)
 
 
+# ------------------------------------------------------------------------------------------- 6: what stops at the aim
+def in_the_dark(g, v, i=0):
+    """A worker alone in the dark 6 m from v (item 1b's pick-off), further round the village with i."""
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    r = g.known_lit_r() + 8.0
+    a = math.atan2(v.y - vy, v.x - vx) + 0.25 + 1.2 * i
+    x, y = g._walkable(vx + r * math.cos(a), vy + r * math.sin(a))
+    w = g._unit(fang.VILLAGER, fang.HUMANS, x, y, fv.WORKER_HP, 3.0)
+    w.job, w.ordered_t = ("hold", x, y), 1e9
+    assert g.bot_light(x, y) < g.T_DETECT
+    return w
+
+
+def killed_at(g, w, seconds):
+    return g.night_t() if go(g, seconds, lambda: not w.alive) else None
+
+
+def test_easy_night_1_nobody_is_picked_off_before_second_120_and_then_only_the_aims_one():  # item 1b, column 1
+    g, (v,), (w,) = stage(4.0, skill="easy", at=41.0)
+    g._visit_prey = g._visit_deep = lambda *a, **k: None  # no visit gets the one kill
+    a, b = in_the_dark(g, v), in_the_dark(g, v, 1)
+    g.units.pop(w.uid)
+    assert not g.pick_ok(v)
+    go(g, 78.0, lambda: False)
+    assert a.alive and b.alive and g.night_t() < 120.0
+    assert go(g, 60, lambda: not (a.alive and b.alive))
+    assert g.night_kills == {1: 1} and not g.pick_ok(v)
+    go(g, 60, lambda: False)
+    assert a.alive or b.alive
+    assert g.night_kills == {1: 1}
+
+
+def test_easy_later_nights_a_pick_off_needs_room_and_holds_a_claim():  # item 1b, column 2
+    g, (a, b), _ = stage(4.0, skill="easy", coven=2, night=2, at=5.0)
+    assert g.aim_tonight() == 1
+    g.visit_of(a), g.visit_of(b)
+    assert g.pick_ok(a) and g.pick_ok(b)  # from nightfall on: the 120 s are night 1's
+    w = in_the_dark(g, a)
+    a.prey = w.uid
+    assert g.pick_ok(a) and not g.pick_ok(b) and not g.aim_room(b)  # its claim
+    a.prey, g.night_kills[2] = None, 1
+    assert not g.pick_ok(a) and not g.pick_ok(b)
+
+
+@pytest.mark.parametrize("skill,killed", [("easy", False), ("normal", True), ("hard", True)])
+def test_a_pick_off_with_the_aim_full_happens_on_normal_and_hard_only(skill, killed):  # Done means 2
+    g, (v,), (w,) = stage(4.0, skill=skill, night=2, at=5.0)
+    g.units.pop(w.uid)
+    g.night_kills[2] = aim = g.aim_tonight()
+    w = in_the_dark(g, v)
+    assert (killed_at(g, w, 30) is not None) is killed
+    assert g.night_kills[2] == aim + killed  # it does count
+
+
+def test_when_the_aim_fills_a_bot_on_easy_lets_go_of_the_person_it_hunts_at_once():
+    g, (v,), (w,) = stage(4.0, skill="easy", night=2, at=5.0)
+    g.units.pop(w.uid)
+    w = in_the_dark(g, v)
+    assert go(g, 10, lambda: v.prey == w.uid)
+    g.night_kills[2] = g.aim_tonight()
+    assert go(g, 0.3, lambda: v.prey is None and v.target is None) and w.alive
+
+
+def test_no_blow_takes_the_coven_past_its_aim_whatever_led_to_it():
+    # the last line of defence, at the blow: nightfall in mid-hunt, or two blows in one tick
+    g, (a, b), (w,) = stage(4.0, skill="easy", coven=2, night=2, at=5.0)
+    for v in (a, b):
+        g.visit_of(v)
+    w.hp = 1.0
+    a.prey = w.uid
+    assert not g.aim_stops_blow(a, w)
+    assert g.aim_stops_blow(b, w)  # a holds the only claim
+    g.night_kills[2] = 1
+    assert g.aim_stops_blow(a, w)
+    for v, x in ((a, 0.8), (b, -0.8)):  # both strike in the same tick
+        v.x, v.y, v.target, v.next_strike = w.x + x, w.y, w.uid, g.t
+    g._strike(a, 1.0), g._strike(b, 1.0)
+    assert w.alive and a.target is None and b.target is None
+    g.bots.discard(a.pid)
+    assert not g.aim_stops_blow(a, w)  # a player's vampire is never stopped
+
+
+def beast_of(g, v, sub, x, y):
+    c = g._unit(fang.CREATURE, fang.VAMPIRES, x, y, 100, 4.0)
+    c.sub, c.pid = sub, v.pid
+    return c
+
+
+def test_easy_night_1_the_bots_creatures_strike_nobody_and_no_building():  # item 1b, column 1
+    for skill, night, strikes in (("easy", 1, False), ("easy", 2, True), ("normal", 1, True)):
+        g, (v,), (w,) = stage(4.0, skill=skill, night=night, at=130.0)
+        c = beast_of(g, v, "bear", w.x + 1.0, w.y)
+        wall = g.place_building("wall", w.x + 6.0, w.y, done=True)
+        g.step(0.0)
+        assert g.lone(w) and g.night_creature_may_join(c, w.uid) is strikes
+        assert g.aim_stops_blow(c, None) is not strikes  # a wall
+        w.hp, hp = 200, wall.hp
+        c.target, c.next_strike = w.uid, g.t  # struck by it, say: it would answer
+        g._strike(c, 1.0)
+        assert (w.hp < 200) is strikes
+        c.x, c.y, c.target, c.next_strike = w.x + 5.0, w.y, ("b", wall.bid), g.t
+        g._strike(c, 1.0)
+        assert (wall.hp < hp) is strikes
+        g.bots.discard(v.pid)  # a player's creature is never stopped
+        assert g.night_creature_may_join(c, w.uid) and not g.aim_stops_blow(c, None)
+
+
+def test_the_bots_creatures_pick_nobody_new_once_easys_aim_is_met_and_go_on_at_normal():  # item 1b, columns 2 and 3
+    for skill, goes_on in (("easy", False), ("normal", True)):
+        g, (v,), (w,) = stage(4.0, skill=skill, night=2, at=60.0)
+        c = beast_of(g, v, "wolf", w.x + 1.0, w.y)
+        g.step(0.0)
+        w.hp = 1.0
+        g.visit_of(v)
+        assert g.night_creature_may_join(c, w.uid) and not g.aim_stops_blow(c, w)
+        g.night_kills[2] = g.aim_tonight()
+        assert g.night_creature_may_join(c, w.uid) is goes_on
+        assert g.aim_stops_blow(c, w) is not goes_on
+
+
+def test_a_creature_kill_takes_no_room_that_a_bots_claim_holds():
+    g, (a, b), (w,) = stage(4.0, skill="easy", coven=2, night=2, at=60.0)
+    g.visit_of(a)["claim"] = True
+    g.visit_of(b)
+    c = beast_of(g, b, "wolf", w.x + 1.0, w.y)
+    w.hp = 1.0
+    assert g.aim_stops_blow(c, w)  # a's entry has tonight's one
+    g.visit_of(a)["claim"] = False
+    assert not g.aim_stops_blow(c, w)
+
+
+def test_easy_night_1_has_no_ritual_and_later_nights_do():
+    for skill, night, tries in (("easy", 1, False), ("easy", 2, True), ("normal", 1, True)):
+        g, (v,), _ = stage(4.0, skill=skill, night=night, at=5.0)
+        c = g._unit(fang.CREATURE, fang.WILD, v.x + 1.5, v.y, 60, 4.0)
+        c.sub = "boar" if skill == "normal" else "wolf"
+        g.step(0.0)
+        g.start_ritual = lambda u, uid: True
+        assert g.bot_enchant(v, {c.uid}, 1.0) is tries, (skill, night)
+
+
+def test_a_coven_of_six_and_its_beasts_kill_one_person_on_easy_night_1():  # Done means 2, pick-offs included
+    g, vs, ws = stage(4.0, skill="easy", coven=6, people=4, at=39.0)
+    ws += [in_the_dark(g, vs[0], i) for i in range(3)]
+    for v in vs[:3]:
+        beast_of(g, v, "wolf", v.x + 1.0, v.y)
+    most = 0
+    for _ in range(int(125 / 0.05)):
+        g.step(0.05)
+        most = max(most, g.night_kills.get(1, 0) + g._claims())
+    assert sum(1 for w in ws if not w.alive) == 1 and g.night_kills == {1: 1} and most == 1
+    assert all((1, v.uid) in g.night_contacts for v in vs if v.alive)
+
+
+def test_two_bots_never_lunge_at_one_person_at_the_same_time():  # two wounding blows in one tick would kill
+    g, (a, b), (w,) = stage(5.0, coven=2, at=60.0)
+    w.hp = w.max = 25  # one L3 blow (19) wounds it, two would kill
+    g.visit_of(a)["next"] = g.visit_of(b)["next"] = math.inf  # neither goes in by itself
+    go(g, 1.0, lambda: False)
+    humans = g._seen_humans(g.bot_live(a))
+    assert w.uid in g.bot_live(a) and g._visit_prey(a, humans, lunge=True, wound=True)["uid"] == w.uid
+    b.prey = w.uid
+    assert g._visit_prey(a, humans, lunge=True, wound=True) is None
+
+
+# ------------------------------------------------------------------------------------------- 6: the deep kill (item 5)
+def test_a_deep_kill_is_allowed_and_refused_exactly_at_the_briefs_limits():  # Done means 2b
+    assert fvi.deep_kill_m("easy", 1) == 13.5 and fvi.deep_kill_m("normal", 1) == 18.0
+    for skill, rows in fvi.VISIT.items():
+        reach = [fvi.deep_kill_m(skill, n + 1) for n in range(len(rows))]
+        assert reach == sorted(reach)
+    assert [fvi.deep_volleys(2 * d / 4.5) for d in (0.0, 1.0, 1.4, 5.9, 15.0)] == [0, 0, 1, 2, 4]
+    g, (v,), (w,) = stage(4.0)
+    for full, level, bows, threat in ((105, 3, 0, 28.0), (105, 3, 1, 15.0), (105, 3, 2, 2.9), (135, 5, 2, 12.0),
+                                      (135, 5, 3, None)):
+        v.max, v.level, v.hp = full, level, 0.97 * full
+        g.bows_near = lambda u, x, y, n=bows: n
+        for t in (threat, threat + 1.0) if threat is not None else (0.0,):
+            g._melee_at = lambda *a, dps=t, **k: dps
+            assert g.deep_affords(v, w, w.x, w.y, [], 2 * 15.0 / 4.5) is (t == threat), (full, bows, t)
+    v.hp, v.max, v.level = 105, 105, 3
+    g.bows_near, g._melee_at = lambda *a: 0, lambda *a: 0.0
+    w.hp = 200.0  # more than its two blows: not reckoned for
+    assert not g.deep_affords(v, w, w.x, w.y, [], 1.0)
+
+
+def deep_stage(**kw):
+    """One worker 12 m or so deep in the light, out of reach of a take."""
+    g, (v,), (w,) = stage(8.0, **kw)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    for i in range(200):
+        a, r = i * 0.7, 0.1 * i
+        x, y = g._walkable(vx + r * math.cos(a), vy + r * math.sin(a))
+        rays = g.dark_rays(x, y, reach=20.0)
+        if rays and 10.0 <= rays[0][0] <= 13.0 and g._visit_entry(v, x, y, 13.5):
+            w.x, w.y = x, y
+            w.job = ("hold", x, y)
+            return g, v, w
+    raise AssertionError("no deep spot")
+
+
+@pytest.mark.parametrize("contact", [False, True])
+def test_a_deep_kill_strikes_a_worker_dead_and_leaves_the_body(contact):  # Done means 2b
+    g, v, w = deep_stage()
+    vis, xp = g.visit_of(v), v.xp
+    vis.update(contact=contact, shown=contact)  # before and after the night's first contact
+    outs = watch_outs(g, lambda vis, why: (vis["kind"], why, vis["lit"], vis["depth"]))
+    assert go(g, 30, lambda: vis["kind"] is not None)
+    assert vis["kind"] == "deep" and vis["claim"] and vis["depth"] > fvi.ENTRY_MAX_M
+    assert go(g, 60, lambda: outs)
+    kind, why, lit, depth = outs[0]
+    assert (kind, why) == ("deep", "killed") and not w.alive and g.night_kills == {1: 1}
+    assert go(g, 10, lambda: not v.lit) and vis["lit"] <= fvi.visit_row("normal", 1)["light"] + 0.5
+    x, y = w.x, w.y
+    assert go(g, 30, lambda: vis["stage"] in ("approach", "done")) and v.calm is not None
+    go(g, 30, lambda: False)
+    assert not w.drained and v.xp == xp and (w.x, w.y) == (x, y)  # no drag, no feed, no XP, no way back in for it
+
+
+def test_a_deep_kill_needs_room_in_the_aim_and_stops_below_half_blood():
+    g, v, w = deep_stage()
+    vis = g.visit_of(v)
+    go(g, 1.0, lambda: False)
+    assert g._visit_deep(v, [])["uid"] == w.uid
+    v.hp = 0.49 * v.max
+    assert g._visit_deep(v, []) is None
+    v.hp = v.max
+    on_way(g, v, "contact")
+    assert vis["kind"] == "deep"
+    v.hp = 0.49 * v.max
+    assert go(g, 0.4, lambda: vis["stage"] == "out") and vis["reason"] == "blood" and w.alive
+    g, v, w = deep_stage()
+    g.night_kills[1] = g.aim_tonight()
+    go(g, 70, lambda: False)
+    assert w.alive and g.night_kills == {1: 1}  # a wound at most
+
+
+def test_a_deep_lunge_at_a_building_counts_who_stands_within_5_m():  # step 5 review
+    g, (v,), (w,) = stage(8.0, at=60.0)
+    b = g.place_building("storehouse", *g._walkable(w.x, w.y - 4.0), done=True)
+    assert b is not None
+    go(g, 1, lambda: False)
+    g.vrows.clear()
+    learn(g, b)
+    vis = g.visit_of(v)
+    pick = g._visit_building(v, [], vis, False, g.deep_reach())
+    assert pick and pick["bid"] == b.bid
+    x, y = pick["at"]
+    crowd = [put_human(g, fang.HERO, x + 0.2 * i, y) for i in range(-6, 7)]
+    assert not g.wound_affords(v, None, x, y, crowd, pick["depth"])
+    again = g._visit_building(v, crowd, vis, False, g.deep_reach())
+    assert again is None or math.hypot(again["at"][0] - x, again["at"][1] - y) > 1.0
+
+
+# ------------------------------------------------------------------------------------------- 6: the town knows
+def heard(g, v, seconds, until=None):
+    """What the human player h0 is told or shown for `seconds`: the kinds of event sent to it, and "seen" once the
+    vampire stands in its view."""
+    told = set()
+    for _ in range(int(seconds / 0.05)):
+        g.fx = []
+        g.step(0.05)
+        told |= {e["k"] for e in g.fx if g.fx_visible("h0", e)}
+        if v.uid in g.live_ids("h0"):
+            told.add("seen")
+        if until and until(told):
+            break
+    return told
+
+
+def test_a_visit_reaches_the_human_player_the_same_night():  # item 5 "the humans know the same night"
+    g, (v,), (w,) = stage(4.0)  # the player's hero stands by the victim: sees it come
+    hero = g.units[g.by_pid["h0"]]
+    hero.x, hero.y = g._walkable(w.x + 6.0, w.y)
+    assert "seen" in heard(g, v, 40, lambda told: "seen" in told)
+    # a townsperson who saw it carries the news to a player further off, in the village
+    g, (v,), (w,) = stage(4.0)
+    hero = g.units[g.by_pid["h0"]]
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    hero.x, hero.y = g._walkable(2 * vx - w.x, 2 * vy - w.y)
+    put_human(g, fang.VILLAGER, w.x + 5.0, w.y)
+    told = heard(g, v, 90, lambda told: told & {"report", "taken", "bell", "seen"})
+    assert g.night() and told & {"report", "taken", "bell", "seen"}, told
+
+
+def test_a_lunge_at_a_building_shakes_it_for_a_player_who_sees_it():
+    g, (v,), (w,) = stage(8.0, at=60.0)
+    b = g.place_building("storehouse", *g._walkable(w.x, w.y - 4.0), done=True)
+    hero = g.units[g.by_pid["h0"]]
+    hero.x, hero.y = g._walkable(b.cx, b.cy + 5.0)
+    v.x, v.y, v.target, v.next_strike = b.x0 - 1.0, b.cy, ("b", b.bid), g.t
+    g.step(0.05)
+    g.fx = []
+    v.target, v.next_strike = ("b", b.bid), g.t
+    g._strike(v, 1.0)
+    assert [e["k"] for e in g.fx if g.fx_visible("h0", e)] == ["bhit"]
+
+
 # ------------------------------------------------------------------------------------------- 5b: fair and cheap
 def test_what_a_visit_aims_at_is_something_it_saw():  # VB-R1
     g, (v,), (w,) = stage(5.0)
@@ -641,7 +939,19 @@ def test_a_visit_look_is_cheap_and_runs_once_a_second():  # VB-R7: <= 1.0 ms Mac
         del g._visit_entry
 
     entry = g._visit_entry
-    def deep():  # the last resort's own look
+
+    def deep():  # the deep kill's own look, nobody in reach
+        vis.update(stage="approach", kind=None, contact=True, shown=True, tries=0, look=-math.inf, next=-math.inf,
+                   since=g.t, last=False, deep=True)
+        v.act = v.target = v.flee = v.prey = None
+        g.knowledge(v.pid).live.update(u.uid for u in g.units.values() if u.side == fang.HUMANS and u.alive)
+        g._visit_entry = lambda *a, **k: (tried.append(1), entry(*a, **k), None)[2]
+        g._visit_look(v, vis, humans, 1.0, 0.0)
+        del g._visit_entry
+
+    tried = []
+
+    def resort():  # the last resort's own look
         vis.update(stage="approach", kind=None, contact=False, tries=2, look=-math.inf, next=-math.inf, off=0,
                    since=g.t, last=True)
         v.act = v.target = v.flee = v.prey = None
@@ -649,10 +959,11 @@ def test_a_visit_look_is_cheap_and_runs_once_a_second():  # VB-R7: <= 1.0 ms Mac
         g._visit_look(v, vis, humans, 1.0, 0.0)
         del g._visit_entry
 
-    found, none, last = (best_of(f, n=20) for f in (look, nothing, deep))
-    print(f"\nvisit look: {found:.2f} ms with a pick, {none:.2f} ms with none, {last:.2f} ms the last resort")
-    assert max(found, none, last) <= 1.0 * perf_scale()
-    g._visit_give_up(v, vis)
+    found, none, last, dark = (best_of(f, n=20) for f in (look, nothing, resort, deep))
+    print(f"\nvisit look: {found:.2f} ms with a pick, {none:.2f} ms with none, {last:.2f} ms the last resort, "
+          f"{dark:.2f} ms the deep kill")
+    assert tried and max(found, none, last, dark) <= 1.0 * perf_scale()
+    g._visit_give_up(v, vis, "test")
     seen = []
     prey = g._visit_prey
     g._visit_prey = lambda *a, **k: (seen.append((a[0].uid, g.t)), prey(*a, **k))[1]
@@ -700,3 +1011,39 @@ def test_a_vampire_bot_stays_on_cells_a_path_can_start_from():
         for _ in range(4):
             g._move(v, 0.05)
         assert g._free_nav(v.x, v.y, fang.VAMPIRES) if bot else v.x >= x - 0.1
+
+
+# ------------------------------------------------------------------------------------------- 6: sims (VB-R11)
+@pytest.mark.sim
+@pytest.mark.parametrize("h,v,skill", [(1, 1, "easy"), (1, 1, "normal"), (1, 1, "hard"), (3, 3, "normal"),
+                                       (6, 6, "easy")])
+def test_sims_nights_1_to_3_have_contact_every_night_and_keep_to_the_aim(h, v, skill):  # Done means 10
+    g = bots(h, v, seed=1, speed="fast", skill=skill)
+    f = fang_maps.time_factor("fast")
+    st, vs, blood, first_death = g.static(), vampires(g), {}, None
+    for n in (1, 2, 3):
+        fall = (n - 1) * (st["day_s"] + st["night_s"]) + st["day_s"]
+        while g.t < fall + st["night_s"] - 0.1 and not g.result:
+            g.step(0.05)
+            if n not in blood and g.night():
+                blood[n] = {u.uid: u.hp / u.max for u in vs if u.alive}
+            dead = [u.uid for u in vs if not u.alive]
+            if dead and first_death is None:
+                first_death = (dead[0], n, round(g.t - fall) if g.night() else g.phase, g.vdeaths.get(dead[0]))
+        for u in (u for u in vs if u.alive):
+            at, vis = g.night_contacts.get((n, u.uid)), g.visit_of(u)
+            print(f"\n{h}v{v} {skill} night {n} bot {u.uid}: contact {at and round(at / f)} s, blood "
+                  f"{blood[n].get(u.uid, 0):.2f} -> {u.hp / u.max:.2f}, {vis['stage']} {vis['reason']}", end="")
+            if at is None or at > fvi.FIRST_BLOW_S * f:
+                print(f" LATE: {'low blood at second 40, ' if vis['low'] else ''}gave up {vis['gave']}", end="")
+            if at is None:
+                assert (vis["stage"], vis["reason"]) == ("skipped", "blood")
+            else:
+                assert at <= (155.0 if vis["low"] else fvi.FIRST_BLOW_S) * f + 1.0
+        kills = g.night_kills.get(n, 0)
+        print(f"\n{h}v{v} {skill} night {n}: kills {kills} of {fvi.visit_aim(skill, n, v)}")
+        if skill == "easy":
+            assert kills <= fvi.visit_aim(skill, n, v)
+        if n == 1:
+            assert sum(1 for u in g.units.values() if u.alive and u.side == fang.HUMANS) > (h + v) and not g.result
+    print(f"first vampire death: {first_death}")
