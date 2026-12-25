@@ -5628,13 +5628,29 @@ player's vampire keeps every rule it has. All seconds x f, all blood as a share 
 
 - **Aim = per coven**: people killed by the coven's bots that night, one shared server counter. A player's kills don't count
   toward it. A bot claims a kill before it enters: kills + open claims never exceed the aim.
-- **At the aim:** no more visits. **Easy night 1: no more human kills of any kind**, and creatures are not used. Other nights
-  a bot may still take a person it finds outside in the dark, by today's rules.
+- **At the aim:** no more takes or deep kills. What else stops, and for whom: item 1b.
 - **Light** = the longest one entry may last, counted while `u.lit`. *Sabotage* = **from RP**: a name nothing executes.
 - **Harder without sabotage:** on every row the light rises, or the aim does (Hard 3 -> 4), and neither ever falls. At 1v1 Easy
   nights 1 and 2 both aim for 1; night 2 is harder by light, and the night 1 "nothing more" limit is gone.
 - **What the light buys:** a full take from D metres deep needs D / 4.5 + 2 + D seconds. 8 s reaches 4.9 m, 10 s 6.5 m,
   12 s 8.2 m, 14 s 9.8 m. So each night it can carry people off from deeper in the village.
+
+**1b. What stops at the aim** (review of step 5, 2026-12-25; built in step 6). Bots only: a player's vampire, its creatures and wild
+beasts are never stopped and never counted.
+
+| | Easy night 1 | Easy, later nights | Normal, Hard |
+|---|---|---|---|
+| Takes, deep kills | stop at the aim | stop at the aim | stop at the aim |
+| Pick-offs of people in the dark | none before night second 120, then only with room, and each needs a claim | only with room, each needs a claim | never stop (they do count) |
+| The bots' creatures | no ritual, and no person or building struck, nightfall to dawn | pick no new person once the aim is met | never stop (they do count) |
+| Wounding lunge for first contact | stays, never kills with the aim full | same | same |
+| Animals, prowl, walk home | stay | stay | stay |
+
+- Easy therefore takes at most 1 / ceil(0.5 V) / ceil(1.5 V) ... people a night by bots, so each night really is harder than the last
+  (1 / 3 / 9 at 6v6). On Normal and Hard, someone sent out into the dark is the village's own risk (grid row D).
+- The first 120 s are the visit's on Easy night 1, so the one kill is a visit the village can see, not a quiet one outside.
+- When the aim fills, a bot hunting a person with no claim lets go at once. Two bots never lunge at one person at the same time (two
+  wounding blows in one tick would kill).
 
 **2. The visit.** One state, `approach -> contact -> (drag -> feed) -> out -> done | skipped(reason)`. The walk home beats all.
 
@@ -5648,7 +5664,8 @@ player's vampire keeps every rule it has. All seconds x f, all blood as a share 
 | out | nearest dark, then on to a dark point >= 10 m from every human it sees | 10 s -> pick another point, once a second |
 
 - After a clean take the next entry may follow at once (~33 s a take); after a break-off, today's 30 s calm comes first.
-- Last entry: `left` > `home_need_s` + 35 s. First blow of the night: **<= 120 s at every difficulty**.
+- Last entry: `left` > `home_need_s` + 35 s. First blow of the night: **<= 120 s at every difficulty**, or
+  <= 155 s for a bot under its entry blood at second 40 (it fed on animals first).
 - **Prey:** a living worker it sees, or saw <= 10 s ago, at most 9 m from the dark, passing item 3. Order: a full take fits
   tonight's light; then lowest threat; then nearest. Soldiers and heroes only by today's rule (alone, blood >= 0.75).
 - **The drag really ends in the dark:** before entering it must know a dark, walkable spot <= 10 m from the prey
@@ -5687,6 +5704,20 @@ it has seen <= 60 s ago within 30 m, D = metres back to the dark. 6.4 = one arro
   Target: a worker under the item 3 cap; else a wall, gate, tower or the storehouse with the least threat near it.
   Never a light. It needs blood >= max(0.5, 0.1 + (6.4 n + 8) / max); n = 8 at L3: 0.67.
   A lunge at a person claims a kill like any entry; with the aim full it strikes a building.
+- **Edge lunge as built: 8.4 m** (9 m overruns the 5 s), due from second 72, or 55 after a failed entry. Before the first
+  contact the calm is 8 s, not 30, and two bots may strike one building >= 2 m apart. A ritual waits if its blood would keep the
+  bot out of its first contact.
+- **Last-resort lunge** (only before the night's first contact, when nothing above has a target): one blow and out, as deep as
+  the row's light allows, (light - 1) x 2.25 m. Not under item 3's cap. Its blood must cover, with 0.1 of max left: 1 s of everyone
+  seen within 5 m, 6.4 per bow x max(1, floor(D / 4.5)) volleys, and one hero blow (8). It wounds, or kills only with a claim. The
+  same sum, melee included, decides for a building this deep. A lunge's retreat is its one blow, so item 4's line isn't used.
+- **Deep kill (step 6):** without it one brazier (8 wood, 4 stone; 18 m pool) would end all takes, and the ramp with them. When the
+  aim has room and no take passes, on any night, after the first contact too: a worker up to **(light - 2) x 2.25 m** deep (Easy
+  night 1 13.5 m, Normal 18 m), struck until dead, body left: no drag, no feed, no XP. It needs a claim, and blood that leaves
+  **0.35 of max** after: 2 s of everyone seen within 5 m + 6.4 x bows x (1 + floor((2 D / 4.5 - 0.6) / 2)) + 8. It breaks off
+  below 0.5 blood before the kill, and the usual 30 s calm follows. At 15 m and 0.97 blood: L3 passes with 0 bows up to threat 28,
+  1 bow up to 15, 2 bows up to 2.9; L5 passes with 2 bows up to 12, never with 3. **A brazier alone doesn't hold; a brazier with
+  bows does.**
 - **Closed ring:** the lunge claws a wall or gate from outside for <= 3 s (~14 HP of 300 at L3). A shut ring costs no lives.
 - **The humans know the same night.** If every blow so far fell in the dark, the bot makes one edge lunge before going home,
   so the town sees it. Channels, all built: the death line ("taken"), the vampire in a hero's sight, a townsperson's
@@ -5738,7 +5769,7 @@ N10's 9 cells and every N8 margin are unchanged (no combat number moved).
 
 | Test | New value |
 |---|---|
-| night11 `..1v1_normal_nights_make_contact_by_mid_night_with_short_safe_feints`, `..6v6_normal_night_1_makes_contact..` | still <= 120 s x f, but contact is a blow (item 5), not a sighting; feint checks (<= 1.5 s, 0 blood) stay |
+| night11 `..1v1_normal_nights_make_contact_by_mid_night_with_short_safe_feints`, `..6v6_normal_night_1_makes_contact..` | still <= 120 s x f, but contact is a blow (item 5), not a sighting; a run cut at mid-night may lack it only for a bot under 0.67 blood that is still trying; feint checks (<= 1.5 s, 0 blood) stay |
 | night11 `..never_stands_2_s_in_the_light_on_nights_1_and_2` | longest lit run on a visit <= the row's light + 2 s to get out; off a visit still < 2 s |
 | night11 `test_item_5_grid_humans_9_of_15..` | total 7.0, band 6.0-8.25; dark caps stay 8.75 / 11.25; add visit caps 21 / 27 |
 | vampire `..threat_is_the_dps_of_the_seen_humans..caps_engaging` | 9.0 rule kept in the dark; add visit: L3 full 105 affords 17.5 / 21 / 24.5, not 0.1 more |
@@ -5754,7 +5785,9 @@ test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the vi
 **Done means (steps 5-6; formulas and set-up states; the sims only prove contact)**
 1. `VISIT` equals table 1; for V 1-6 and every difficulty, from each night to the next neither aim nor light falls and at least
    one rises until the last row, with `sabotage` ignored.
-2. Easy night 1: a coven of 6 bots kills at most 1 person in all; two bots can't both claim it.
+2. Easy night 1: a coven of 6 bots and their creatures kills at most 1 person in all, pick-offs included; two bots can't both
+   claim it. Every cell of table 1b has a test on a set-up state; on Normal a pick-off with the aim full still happens.
+2b. Deep kill: allowed and refused exactly at the limits of item 5 (15 m, 0 / 1 / 2 bows at L3, 2 / 3 at L5); body left, no XP.
 3. Entry rule: the caps of item 3 at L3 and L5 per difficulty; retreat and entry blood equal table 4 (within 0.01).
 4. Prey with no known dark spot within 10 m is refused before any blow. With one, a finished drag ends at
    `torch_light` < 0.4, and the feed starts only there.
@@ -5764,7 +5797,7 @@ test, the feint-before-the-arrow test, N8 and N10. If one of these fails, the vi
 8. A bot at 0.4 at dusk feeds on an animal, then visits; with no animal it is `skipped(blood)`. No bot skips at >= 0.67 with
    <= 8 bows known.
 9. `test_fang_balance.py` prints table 7 and grid 8 (total 7.0); N8 and N10 unchanged.
-10. Sims (VB-R11): a blow every night or `skipped(blood)`, first blow <= 120 s x f, a human player told the same night, the aim
+10. Sims (VB-R11): a blow every night or `skipped(blood)`, first blow by item 2's limits, a human player told the same night, the aim
     never passed on Easy night 1, no village wiped on night 1, first vampire death printed.
 
 ### Steps (VB)
@@ -5997,6 +6030,10 @@ Each ships alone; where a design needs a later one, it ships without that part a
    one villager killed (per bot or coven as the brief says), dragged undrained into the dark, fed on there, then done for the night. The ramp is one
    table by difficulty and night (VB-R3). One decision function for feed or enchant that always feeds for now
    (enchanting humans is out of scope).
+   **From the step 5 review (game-designer 2026-12-25), build here:** VB1 item 1b (what stops at the aim, for whom: Easy every night,
+   pick-offs and bot creatures included; Normal and Hard only the visits); VB1 item 5's **deep kill**; the last-resort lunge at a
+   building counts the melee within 5 m as it does for a person; two bots never lunge at one person at once.
+   The late first contact limit (155 s) is in VB1 item 2.
    Tests: "harder each night" is checked on the table and the aim function at every difficulty, not on simulated kills,
    counting only tools that work before RP; never more than the aim on Easy night 1; contact reaches a human player;
    the drag ends where the light is under `T_DETECT`; new leak case: a hidden vampire killing, dragging an undrained
