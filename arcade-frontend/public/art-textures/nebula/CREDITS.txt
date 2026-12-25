@@ -15,3 +15,5 @@ space_nebula.webp: painted by script for Nexin (tools/nebula/space.py), own work
 fx.webp (shots, flashes, sparks, exhaust, smoke, fire, soft shadows): painted by script for Nexin (tools/nebula/fx.py),
 own work, no outside source.
 Stars and the station's orb: drawn in code (src/art/nebulaSpace.ts, src/art/nebulaModels.ts), own work.
+hud_marks.webp, hud_marks2.webp (emblems, minimap marks), hud_map.webp (the minimap's plate): drawn by script for Nexin
+(tools/nebula/hud.py), own work, no outside source. hud_pics.webp (station and gun pictures): renders of our own models above.
