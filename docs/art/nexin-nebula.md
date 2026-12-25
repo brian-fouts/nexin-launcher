@@ -49,14 +49,14 @@ The view is 800,000 px² of world. With the site header and the fixed HUD, that 
 
 | Class | Collision diameter | At 1280 x 720 (0.83x) | At 1920 x 1080 (1.38x) |
 |---|---|---|---|
-| Scout | 24 | 20 px | 33 px |
-| Interceptor | 28 | 23 px | 39 px |
-| Fighter | 32 | 27 px | 44 px |
-| Gunship | 40 | 33 px | 55 px |
-| Missile frigate | 46 | 38 px | 63 px |
-| Dreadnought | 60 | 50 px | 83 px |
+| Scout | 30 | 25 px | 41 px |
+| Interceptor | 34 | 28 px | 47 px |
+| Fighter | 38 | 32 px | 52 px |
+| Gunship | 46 | 38 px | 63 px |
+| Missile frigate | 52 | 43 px | 72 px |
+| Dreadnought | 64 | 53 px | 88 px |
 
-**So the outline and the paint must do the work at 20 px.** Detail is for the big ships, the shop and the Menagerie.
+**So the outline and the paint must do the work at 25 px.** Detail is for the big ships, the shop and the Menagerie.
 
 ## The six ships
 
@@ -69,19 +69,19 @@ nozzles on the side opposite the push, so aim, thrust and drift read as three se
 
 | Class | Outline from above | Length x width | Engines at the back | Its weapon, visible on the hull |
 |---|---|---|---|---|
-| Scout | **dart**: slim, pointed, two small swept tail fins | 32 x 20 | 1 | two thin barrels beside the nose |
-| Interceptor | **fork**: two forward prongs with a deep gap between | 37 x 27 | 2, close together | glass emitter at the root of the gap |
-| Fighter | **cross**: narrow body, straight wings at mid-length | 42 x 34 | 2, at the wing roots | one long barrel along the spine |
-| Gunship | **beetle**: round and wide, two big shoulders | 44 x 42 | 3 in a row | a glowing plasma chamber in each shoulder |
-| Missile frigate | **ladder**: long, square-ended, open slots down the middle | 62 x 38 | 2, wide apart | two rows of three open tubes with real missiles in them |
-| Dreadnought | **hammer**: broad armored head, thick neck, stepped shoulders | 80 x 56 | 4 in a block | one huge gun bore through the middle of the head |
+| Scout | **dart**: slim, pointed, two small swept tail fins | 40 x 25 | 1 | two thin barrels beside the nose |
+| Interceptor | **fork**: two forward prongs with a deep gap between | 45 x 33 | 2, close together | glass emitter at the root of the gap |
+| Fighter | **cross**: narrow body, straight wings at mid-length | 50 x 40 | 2, at the wing roots | one long barrel along the spine |
+| Gunship | **beetle**: round and wide, two big shoulders | 51 x 48 | 3 in a row | a glowing plasma chamber in each shoulder |
+| Missile frigate | **ladder**: long, square-ended, open slots down the middle | 70 x 43 | 2, wide apart | two rows of three open tubes with real missiles in them |
+| Dreadnought | **hammer**: broad armored head, thick neck, stepped shoulders | 86 x 60 | 4 in a block | one huge gun bore through the middle of the head |
 
 **Telling them apart at any heading:**
 - Each outline differs in two ways that survive rotation: its length-to-width ratio and where its gaps are (none, front gap, four
   corner gaps, none but round, slots inside, waist).
 - Each also has its own engine count, so its exhaust reads even when the hull is dark.
-- **Black shape test:** the six filled outlines at 20, 23, 27, 33, 38 and 50 px, each at 8 headings, in black on grey. All 48
-  must be named correctly without color. Then repeat with all six scaled to 27 px, so size gives nothing away.
+- **Black shape test:** the six filled outlines at 25, 28, 32, 38, 43 and 53 px, each at 8 headings, in black on grey. All 48
+  must be named correctly without color. Then repeat with all six scaled to 32 px, so size gives nothing away.
 - The shapes are ours. No X-shaped wings, no saucer on a neck, no flat wedge with a bridge tower: famous ships own those.
 
 **Construction, every class:** a beveled hull in at least three height steps, panel seams, vents, hatches, rivets, cockpit or
@@ -108,7 +108,7 @@ Parts move between hulls, so each class has mounting points for all of them. Eac
 | Dreadnought | round bore | wider bore with a heavy ring and three recoil braces |
 
 - A fully upgraded ship must look plainly stronger beside a bare one of the same class, also at 1280 x 720.
-- On a 20 px Scout a single step can't be read alone. There, engine shows by plume length and weapon by its shots; the shop
+- On a 25 px Scout a single step can't be read alone. There, engine shows by plume length and weapon by its shots; the shop
   picture shows the part itself.
 - No level numbers, stars, bars, names or rings on or round ships.
 
@@ -141,7 +141,7 @@ A ship's health reads from its hull, never from a bar over it.
 - **Paint area:** 35 to 45% of the hull seen from above, in one or two large connected patches, never thin stripes. The rest is
   steel `#6d747d` to `#959ca5`. Paint is semi-matte and doesn't glow.
 - **Second cue on the hull:** Blue is painted on the front half, Orange on the wings and sides, Yellow on the whole center, Green on
-  the back half. This works in greyscale, and at 20 px where an emblem would not.
+  the back half. This works in greyscale, and at 25 px where an emblem would not.
 - **Your own ship** needs no marker: it is always in the middle of the view.
 - Team names always stand next to team colors in the HUD. Paint, lamps, shots and minimap all use one set of values.
 - No fifth meaning for these colors: neutral is dim steel-white `#8f979c`; fire is deep red-orange and only appears with smoke.
@@ -157,9 +157,8 @@ four heavy gun arms. Not a sphere with docking arms, which is what the old game 
   to the right, so you see it is above the station.
 - **Orb:** radius 44, in a well at the center, under four armor petals. A slow, deep glow in the holder's color, never above 60%
   brightness, so a ship over it still reads.
-- **Arms:** four, on the diagonals, from the deck edge to 240 from the center, 46 wide, each with a twin-gun pod at the tip that
-  turns toward its target. (*default* sizes: the spec gives no hit shape for arms or orb. The planner must set them in the
-  data file, and the model must match.)
+- **Arms:** four, on the diagonals, 46 wide, from the deck edge to a rounded tip 240 from the center. The twin-gun pod sits in the
+  tip, at 217, and turns toward its target. The model fills this hit shape and doesn't reach past it; so does the orb.
 - **Holder's color:** broad lamp bands round the deck, stripes on the arms, and the orb. About 15% of the surface.
 - The station doesn't rotate. Life comes from the orb's inner ring, turning guns and window lights.
 
@@ -193,23 +192,23 @@ four heavy gun arms. Not a sphere with docking arms, which is what the old game 
 ## Weapons
 
 **Shape and motion tell you the weapon; color tells you the team.** Every shot has a near-white core and a body in the team's
-color. Smoke and fire keep natural colors. The visible core is as wide as the shot's hit size (the planner adds that size to the
-data file; today it is missing).
+color. Smoke and fire keep natural colors. The visible core is as wide as the shot's hit circle
+(shot radius in the balance data); only needles look finer than theirs.
 
 | Weapon | In flight | Hit |
 |---|---|---|
 | Light projectiles | short bright slugs, 10 long, alternating from the two barrels | small spark |
 | Needle gun | hair-thin needles, 22 long, four in quick turn | needle sticks, glows, fades in 0.4 s; more stuck needles as the streak grows |
-| Laser beam | one steady thin beam, 3 wide, from the lens to what it touches; stops dead at 260 | glowing spot, metal sparks |
-| Focusing beam | a twisted double beam, 4 wide, thickening to 8 and whitening as it heats; stops at 300 | the spot turns molten, plates drip |
+| Laser beam | one steady beam, 8 wide with a 3 wide hot core, from the lens to what it touches; stops dead at 260 | glowing spot, metal sparks |
+| Focusing beam | a twisted double beam, 8 wide, its hot core growing from 3 to 7 and whitening as it heats; stops at 300 | the spot turns molten, plates drip |
 | Cannon | one heavy dark shell with a glowing tail, 14 long | hard flash, plate chips |
 | Railgun | rails glow through the 1 s charge, then a dead-straight streak with a fading line of ionized gas, 0.25 s | a clean hole on both sides; the streak visibly goes on through each ship |
-| Plasma cannon | a slow churning blob, 14 across, with small arcs crawling over it | splash, blast 50 |
-| Charged plasma | grows at the nozzle while held, 14 to 30 across; heavy, wobbling, dragging arcs | big splash, blast 95 |
+| Plasma cannon | a slow churning blob, 16 across, with small arcs crawling over it | splash, blast 50 |
+| Charged plasma | grows at the nozzle while held, 16 to 32 across; heavy, wobbling, dragging arcs | big splash, blast 95 |
 | Ballistic missiles | a steel missile, 20 long, team band, fire and a thin straight smoke line that lengthens as it speeds up | fireball, blast 75 |
 | Remote warhead | a fatter missile, 26 long, banded nose with a steady lamp | round, even air burst, blast 115 |
 | Siege gun | a huge dark shell, 24 across, slowly rolling, glowing base | heavy fireball and thrown debris, blast 110 |
-| Shockwave shell | the same size with a bright ring round its waist | fireball, then a hard double pressure ring, blast 150; shoved ships' exhaust and debris stream outward |
+| Shockwave shell | the same size with a bright ring round its waist | fireball, then a hard double pressure ring, blast 125; shoved ships' exhaust and debris stream outward |
 
 - **No homing look:** nothing curves, wobbles off its line, swivels its nose or locks on. Missile smoke is dead straight.
 - **No mines:** nothing sits still and waits, and nothing blinks like a bomb.
@@ -220,7 +219,7 @@ data file; today it is missing).
 - The bright leading edge reaches the blast radius in 0.12 s and **stops there**. Tolerance: 3%, at both screen sizes.
 - The fill fades from the center outward and is at most 35% opaque after 0.1 s, all gone in 0.45 s. Smoke stays within the
   inner 60%. No light, smoke or debris crosses the edge brightly enough to look like damage.
-- A blast is the biggest thing on screen: the Shockwave's is 300 across, 57% of the view's height at 1280 x 720. That is why it
+- A blast is the biggest thing on screen: the Shockwave's is 250 across, 48% of the view's height at 1280 x 720. That is why it
   must be brief and thin. Ships are drawn above the fill, so you can always see who is in it.
 
 ## The wrapping background
@@ -288,7 +287,7 @@ numbers or station pointer. The only exceptions are the shop while docked and th
   6 hulls + 6 upgraded guns + 9 part steps = 21. One sheet of 960 x 640, at most 400 KB. The 6 base guns, for the HUD tile, and the
   burst picture sit in a second sheet with the plaque and symbols, 1024² at most.
 - One render set per team color, or one with a paint mask; load only your own.
-- Hull pictures share one scale, so a Dreadnought looks 2.5 times a Scout.
+- Hull pictures share one scale, so a Dreadnought looks about twice the size of a Scout.
 - The tooltip compares what you have with what you'd get: health, speed, damage, and price of a full build. Not enough gold, owned
   and top step look like the house shop.
 - It closes when you undock, or when the station you're docked on gets hit.
@@ -374,29 +373,62 @@ is used as a reference image. Specifically avoided: ring-shaped trails, a hex-gr
 station with docking arms, kill messages across the top of the view, "credits" as the money's name. The artist lists the source of every
 part in CREDITS.txt and on /credits. "Silent Death" never appears in the game or its listing.
 
-## Must have for the first playable
+## Must have, by release
 
-Everything here is finished before anyone, the owner included, sees a build. A feature whose art isn't ready is left out, not stubbed.
+Everything listed for a release is finished and reviewed before anyone, the owner included, sees that build. A feature whose
+art isn't ready is left out, not stubbed. If one piece of release 1 is missing, release 1 waits.
 
-1. All 6 hulls in 4 team paints, with exhaust, damage steps, hit, launch shimmer and break-up.
-2. All 12 guns on their hulls. Engine, shield and repair bot at all 3 steps, on every hull.
-3. The station in every state of its table, with turning guns, breaking arms, petals, orb, and the capture light in 4 colors.
-4. The home dock in 4 colors, with its 8 pylons, clamps and the ripple where shots stop.
-5. All 12 weapons: muzzle flash, shot or beam, hit; all 6 blasts at their true size. Arm gun shots too.
-6. The three-layer wrapping background.
-7. HUD: score plates, gold, clock, log, hull and shield bars, 12 weapon pictures, the burst picture, station plaque in every state,
-   results screen, crosshair.
-8. Minimap plate and all symbols: you, 4 team shapes, station states, docks.
-9. Shop popover with its 21 pictures.
-10. Every sound in the table except the ones listed below.
-11. Loading screen, launcher picture (256 x 256) and favicon, from renders of our own models.
-12. Credits for everything, and Menagerie entries (Vehicles for ships, buildings for station and dock) with a button per state.
+### Release 1: Scouts and the station
 
-**Can follow later** (absent until then, never stubbed): idle life on the docks (small service craft), extra break-up variants, repair
-and engine sounds, own-hull warning voice, distant planets, paint choices, art for new objectives.
+1. **Scout** in 4 team paints, base gun visible: exhaust, one damaged look, hit, launch shimmer, break-up. Mounting points for
+   engine, shield, repair bot and needle gun are already on the model.
+2. **Shots:** light projectiles and arm-gun shots, each with muzzle flash and impact.
+3. **Station:** clean and unpowered (match start); held in 4 colors with turning guns; each arm whole, damaged or gone, with the
+   piece that breaks off and the stump; petals closed and open; orb whole, cracked, exploding and burnt out; an arm unfolding;
+   ship shadows on the deck.
+4. **Home dock** in 4 colors with its emblem plate, 8 pylons, and the ripple where shots stop.
+5. **The three-layer wrapping background.**
+6. **HUD:** score plates with 4 emblems, clock, log, respawn line, hull bar, Scout gun picture, station plaque in every state,
+   crosshair. Minimap plate and all its symbols.
+7. **Screens:** loading, results, and the launcher picture (256 x 256) from renders of our own models. The listing text promises
+   only what is in this release.
+8. **Sounds:** shot, hit, ship destroyed, arm breaks, orb destroyed, capture, launch, match start.
+9. **Credits** for every file.
 
-**Suggested order:** Scout, Dreadnought and the held station first, together in one real game view on the finished background. That
-picture proves scale, color and readability before the other four hulls are made. Then hulls, guns, damage, dock, effects, HUD and shop.
+**Not shown at all in release 1:** gold, shield bar, "+gold", the shop and its hint, other hulls and guns. Nothing can be bought yet.
+
+**Simply absent until release 2:** the second damage step on ship, arms and orb; the capture light sweeping outward (the lamps
+switch on together); slowly fading scars; docking clamps; the orb's turning inner ring; flickering windows; Menagerie entries;
+engine, repair and low-hull sounds.
+
+### Release 2: the Scout garage
+
+1. Everything marked absent above, except the low-hull voice, which stays optional.
+2. **On the Scout:** engine, shield and repair bot at all 3 steps, the shield shimmer, the bot crawling and welding.
+3. **Needle gun:** on the hull, muzzle flash, needles in flight, hit and stuck needles.
+4. **HUD:** gold, shield bar, needle gun picture, the shop hint while docked.
+5. **Shop popover** with 10 pictures: the needle gun and 9 part steps. No hull row and no locked or "coming soon" tiles.
+6. Gold, buying, docking and repair sounds, the needle gun's sound, and credits.
+7. Menagerie entries (Vehicles for the Scout, buildings for station and dock) with a button per state.
+
+### Release 3: the other five hulls (the full game)
+
+1. Interceptor, Fighter, Gunship, Missile frigate and Dreadnought in 4 team paints, with exhaust, both damage steps, hit, launch
+   shimmer and break-up. Engine, shield and repair bot at all 3 steps on each.
+2. Their 10 guns, base and upgraded, on the hulls: muzzle flash, shot or beam, charge, hit. All 6 blasts at their true radius.
+3. HUD: the other 10 gun pictures and the remote warhead's burst picture.
+4. Shop: the hull row (6 pictures, the Scout included) and 5 more gun pictures, 21 in all.
+5. Their sounds, credits and Menagerie entries.
+
+**Can follow later:** idle life on the docks (small service craft), extra break-up variants, the low-hull voice, distant planets,
+paint choices, art for new objectives.
+
+### Order of work
+
+1. **First gate:** one real game view with the Scout, the held station and the finished background, reviewed before the rest is
+   made. It proves scale, color and readability. With it, all six outlines on one internal sheet, so the Scout fits the family.
+2. The station is built with its sizes as parameters. Final sizes from the balance data go in before it is reviewed as finished.
+3. The checklist below applies to each release for what that release contains.
 
 ## Performance limits
 
@@ -419,11 +451,11 @@ If it's too slow, cut particles, then smoke, then distant part detail. Never out
 
 ## Notes for the planner
 
-1. **Missing sizes:** hit shapes for arms and orb, and a hit size for each shot. The art follows the data file.
+1. **Sizes are settled** in Balance v1: ships, shots, blasts, arms and orb. The models follow that data; if it changes, they change.
 2. **Aim is visible to others.** In Skimmer the owner wanted no aim cues on ships. Here six directional hulls need a front, and shots
    must leave a gun, so the nose follows the mouse (*default*). The other choice, noses that follow flight, makes shots leave sideways.
-3. **The station fills the view:** the deck is 61% of its height at 1280 x 720, and arm tips at 240 come within about 20 px of the
-   top and bottom edges when you're at the center. Keep arms at 240 or less.
+3. **The station fits the view:** the deck is 61% of its height at 1280 x 720. The arms are on the diagonals, so they reach only 176 up
+   and down, which leaves about 85 spare above and below when you're at the center.
 4. **Stacked ships:** six ships can shelter in 160 px. Draw order must be stable (big below, small above, your own on top).
 5. **Station news you couldn't see:** "as you last saw it" also covers the log and plaque. *Default:* station lines appear only if
    you saw the event, or if your team held the station.
