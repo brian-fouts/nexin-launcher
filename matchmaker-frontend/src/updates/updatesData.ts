@@ -199,7 +199,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Meaty catch, snack and shop sounds'],
+    next: ['Meaty catch, snack and shop sounds', 'Gold for one maxed upgrade, choose wisely'],
     new: [
       { date: '2026-12-25', items: ['Announcer voice says HEADSHOT'] },
       { date: '2026-12-20', items: ['Hooked ally denied; catches hang at tip', 'Bounces stay put; tangles smooth out gently', 'Fuller chomp and snag; shop always loads', 'Every hit hooks you; mutual hooks meet', 'Return cooldown; hooks pass hooks; Bloodletter drains'] },
