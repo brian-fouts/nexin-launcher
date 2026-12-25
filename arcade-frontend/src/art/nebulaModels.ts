@@ -1,7 +1,7 @@
 // Nexin Nebula's models on screen (docs/art/nexin-nebula.md): the Scout and the station, built by tools/nebula from our
 // own meshes. World px, x right, y down the map; three.js y is height above the map. Positions given to `place` are
 // relative to the camera (the shortest way round the map), so numbers stay small everywhere.
-import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, type Texture, type WebGLRenderer } from "three";
+import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, InstancedMesh, Matrix4, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, type Texture, type WebGLRenderer } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadSheet, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps, PIECES } from "./nebulaMaterial";
@@ -131,6 +131,12 @@ export class ScoutModel {
   }
   /** The muzzle that fires shot number `n`: two barrels in turn, or the needle gun's four. */
   muzzle(n: number, out: { x: number; y: number; a: number }) { return this.point(this.load.gun === "needle" ? NEEDLES[n & 3] : n & 1 ? "muzzle_l" : "muzzle_r", out); }
+  /** The engine catching as the ship leaves its dock, `k` 0..1: a long white-hot burst with a glow on the floor behind it. */
+  flare(fx: NebulaFx, k: number, t: number) {
+    if (k < 0 || k >= 1) return;
+    const e = this.load.engine, q = this.point(e ? `plume_${e}` : "jet_main", this.tmp), f = 1 - k, l = PLUME[e][0];
+    fx.jet(q.x, q.y, q.a, l * (1.4 + 2.2 * f), PLUME[e][1] * (1.3 + 1.1 * f), Math.min(1, f * 2), t, 1.25); fx.backwash(q.x + Math.cos(q.a) * 16, q.y + Math.sin(q.a) * 16, q.a, 92, k);
+  }
   private tmp = { x: 0, y: 0, a: 0 };
   /** Exhaust from the nozzles on the side opposite the push (px, py: the way you thrust, length 0..1). */
   thrust(fx: NebulaFx, px: number, py: number, t: number) {
@@ -171,11 +177,13 @@ export class WreckModel {
 }
 const JETS = ["jet_main", "jet_left", "jet_right", "jet_nose_l", "jet_nose_r"];
 
-export type ArmState = "whole" | "hurt" | "gone" | "none";
+/** `worn`: below two thirds of its health; `hurt`: below one third. */
+export type ArmState = "whole" | "worn" | "hurt" | "gone" | "none";
+export const armUp = (a: ArmState) => a === "whole" || a === "worn" || a === "hurt";
 export interface StationLook {
   team: number;                 // the holder, -1 = nobody
   arms: readonly ArmState[];    // four, on the diagonals from the lower right, clockwise on screen
-  orb: "whole" | "hurt" | "none";
+  orb: "whole" | "worn" | "hurt" | "none";
   open: number;                 // petals 0 closed .. 1 open
   burnt: number;                // 0 clean .. 1 burnt out
   aim: readonly number[];       // where each arm's guns point (map angle)
@@ -184,6 +192,7 @@ export interface StationLook {
   rise?: number;                // how far a new holder's orb has come up out of the hollow, 0..1 (1 when left out)
   scar?: number;                // how much of the charring shows, 0..1 (1 when left out)
   flash?: number;
+  sweep?: number;               // how far a new holder's light has run out from the well, px (everywhere when left out)
 }
 
 /** The orb: a dark glass ball with slow light turning deep inside it, in the holder's colour. */
@@ -203,16 +212,20 @@ function orbMaterial() {
         vec3 d = normalize(p); float up = d.y, rim = 1.0 - up;
         float t = uTime * 0.10; vec3 q = vec3(d.x * cos(t) - d.z * sin(t), d.y, d.x * sin(t) + d.z * cos(t));
         float w = fb(q * 2.2 + vec3(0.0, uTime * 0.05, 0.0)); float v = fb(q * 3.4 + w * 2.4 + vec3(uTime * 0.04));
-        float vein = smoothstep(0.50, 0.72, v), deep = smoothstep(0.28, 0.75, w);
-        vec3 c = uTeam * (0.05 + 0.26 * deep * up + 0.36 * vein * (0.35 + 0.65 * up));
-        c = mix(c, vec3(0.75, 0.85, 1.0) * dot(uTeam, vec3(0.4)), vein * vein * 0.25);
+        float vein = pow(1.0 - abs(2.0 * v - 1.0), 9.0) * smoothstep(0.25, 0.65, w), deep = smoothstep(0.28, 0.75, w); // thin threads of light, never patches: patches look like land
+        vec3 c = uTeam * (0.05 + 0.17 * deep * up + 0.34 * vein * (0.35 + 0.65 * up));
+        { // the inner ring: a toothed wheel of light deep in the ball, tilting slowly as it turns
+          vec3 ax = normalize(vec3(0.24 * sin(uTime * 0.23), 1.0, 0.24 * cos(uTime * 0.31))); float hgt = dot(d, ax), r = length(d - ax * hgt), an = atan(d.z, d.x) + uTime * 0.35;
+          float tooth = smoothstep(0.10, 0.16, abs(fract(an * 2.8648) - 0.5)); c += uTeam * (0.42 * smoothstep(0.045, 0.02, abs(r - 0.60)) * tooth + 0.22 * smoothstep(0.022, 0.008, abs(r - 0.69)));
+          c *= 1.0 - 0.45 * smoothstep(0.05, 0.03, abs(r - 0.645)); }
         c += uTeam * 0.20 * pow(rim, 2.2);                                             // light caught in the glass edge
         c *= smoothstep(0.0, 0.30, up) * 0.75 + 0.25;
         vec3 l = normalize(vec3(-1.0, 1.55, -0.95)); float sp = max(0.0, dot(d, normalize(l + vec3(0.0, 1.0, 0.0))));
         c += vec3(0.9, 0.95, 1.0) * (0.55 * pow(sp, 260.0) + 0.10 * pow(sp, 18.0));     // the key light on the glass
         if (uCrack > 0.0) {
           vec2 k = cell(d.xz * 3.1 + n(vec3(d.xz * 6.0, 2.0)) * 0.35); float e = k.y - k.x;
-          float r = length(d.xz - vec2(0.25, -0.15)); float on = uCrack * smoothstep(1.05, 0.25, r);
+          float r = length(d.xz - vec2(0.25, -0.15)); float on = min(1.0, uCrack * 2.5) * smoothstep(mix(0.42, 1.05, uCrack), mix(0.20, 0.25, uCrack), r); // a few at first, then a web
+          if (uCrack > 0.8) c *= 0.55 + 0.45 * step(0.3, h(vec3(floor(uTime * 12.0), 1.0, 3.0))) ; // and its light stutters
           c = mix(c, c * 0.35, on * 0.6 * smoothstep(0.35, 0.0, e));
           c += mix(uTeam, vec3(1.0), 0.65) * on * smoothstep(0.07, 0.0, e) * (0.8 + 0.2 * sin(uTime * 9.0 + r * 9.0));
         }
@@ -222,9 +235,11 @@ function orbMaterial() {
       }` });
 }
 
+/** Where a worn arm is torn open first (x out from its root, z across; tools/nebula/station.py ARM_HIT), and how wide. */
+const HOLE = [21, 14, 16] as const;
 export class StationModel {
   readonly group = new Group();
-  private deckMat: NebulaMaterial; private parts: NebulaMaterial; private armMats: NebulaMaterial[] = [];
+  private deckMat: NebulaMaterial; private parts: NebulaMaterial; private armMats: NebulaMaterial[] = []; private holeMats: NebulaMaterial[] = [];
   private arms: { root: Group; whole: Mesh; hurt: Mesh; stump: Mesh; pod: Group; gun: Mesh; gunHurt: Mesh }[] = [];
   private petals: { pivot: Group; out: Mesh; inn: Mesh }[] = [];
   private orb: Mesh<SphereGeometry, ShaderMaterial>;
@@ -236,7 +251,8 @@ export class StationModel {
     for (const a of ARM_ANGLES) {
       const mat = nebulaMaterial(m.partMaps); this.armMats.push(mat);
       const root = new Group(), slide = new Group(), pod = new Group(); root.rotation.y = -a;
-      const [whole, hurt] = ["arm", "arm_hurt"].map((n) => new Mesh(g[n], mat)), stump = new Mesh(g.stump, this.parts);
+      const hole = nebulaMaterial(m.partMaps); this.holeMats.push(hole); // the torn arm, seen through the first hole in the whole one
+      const [whole, hurt] = ["arm", "arm_hurt"].map((n) => new Mesh(g[n], n === "arm" ? mat : hole)), stump = new Mesh(g.stump, this.parts);
       const [gun, gunHurt] = ["gun", "gun_hurt"].map((n) => new Mesh(g[n], this.parts));
       pod.position.set(STATION.gunAt - STATION.deckR, 0, 0); pod.add(gun, gunHurt); slide.add(whole, hurt, pod); slide.name = "slide";
       root.position.set(Math.cos(a) * STATION.deckR, 0, Math.sin(a) * STATION.deckR); root.add(slide, stump);
@@ -281,7 +297,7 @@ export class StationModel {
   static covers(dx: number, dy: number, arms: readonly ArmState[]) {
     if (dx * dx + dy * dy < STATION.deckR ** 2) return true;
     for (let i = 0; i < 4; i++) {
-      if (arms[i] !== "whole" && arms[i] !== "hurt") continue;
+      if (!armUp(arms[i])) continue;
       const c = Math.cos(ARM_ANGLES[i]), s = Math.sin(ARM_ANGLES[i]), u = Math.min(STATION.gunAt, Math.max(STATION.deckR, dx * c + dy * s));
       if ((dx - c * u) ** 2 + (dy - s * u) ** 2 < (STATION.armW / 2) ** 2) return true;
     }
@@ -289,15 +305,18 @@ export class StationModel {
   }
   look(s: StationLook, t: number) {
     const held = s.team >= 0 && (s.burnt < 0.5 || s.scar !== undefined), on = s.power ?? 1, lamp = held ? 0.9 * on : s.burnt > 0 ? 0 : 0.10, power = held ? on : 0;
-    for (const m of [this.deckMat, this.parts, ...this.armMats]) {
-      setTeam(m, s.team); m.u.uLamp.value = lamp; m.u.uPower.value = power; m.u.uTime.value = t; m.u.uFlash.value = s.flash ?? 0;
+    const weak = s.orb === "hurt" ? 1 : s.orb === "worn" ? 0.35 : 0;
+    for (const m of [this.deckMat, this.parts, ...this.armMats, ...this.holeMats]) {
+      setTeam(m, s.team); m.u.uLamp.value = lamp; m.u.uPower.value = power; m.u.uTime.value = t; m.u.uFlash.value = s.flash ?? 0; m.u.uWeak.value = weak;
     }
-    this.deckMat.u.uBurn.value = s.burnt; this.deckMat.u.uScar.value = s.scar ?? 1;
+    this.deckMat.u.uBurn.value = s.burnt; this.deckMat.u.uScar.value = s.scar ?? 1; this.deckMat.u.uSweep.value = s.sweep ?? 1e4; this.deckMat.u.uCrack.value = s.orb === "hurt" && s.open > 0.5 ? s.rise ?? 1 : 0;
     this.arms.forEach((a, i) => {
-      const st = s.arms[i], on = st === "whole" || st === "hurt", out = s.out?.[i] ?? 1, back = (1 - out) * 82;
+      const st = s.arms[i], on = armUp(st), out = s.out?.[i] ?? 1, back = (1 - out) * 82;
       a.root.visible = on && out > 0.01; a.root.position.x = -back; this.armMats[i].u.uClip.value = back > 0 ? back - 12 : -1e4;
-      a.whole.visible = st === "whole"; a.hurt.visible = st === "hurt"; a.stump.visible = st === "gone";
-      a.pod.visible = back < 40; a.gun.visible = st === "whole"; a.gunHurt.visible = st === "hurt";
+      a.whole.visible = st === "whole" || st === "worn"; this.armMats[i].u.uHurt.value = st === "worn" ? 1 : 0; a.hurt.visible = st === "hurt" || st === "worn"; a.root.rotation.y = st === "hurt" ? (i % 2 ? 0.055 : -0.055) : 0; // bent on its root
+      const w = st === "worn"; this.armMats[i].u.uHole.value.set(HOLE[0], HOLE[1], HOLE[2], w ? 1 : 0); this.holeMats[i].u.uHole.value.set(HOLE[0], HOLE[1], HOLE[2], w ? -1 : 0); this.holeMats[i].u.uClip.value = this.armMats[i].u.uClip.value;
+      a.stump.visible = st === "gone";
+      a.pod.visible = back < 40; a.gun.visible = st === "whole" || st === "worn"; a.gunHurt.visible = st === "hurt";
       a.pod.rotation.y = -((s.aim[i] ?? ARM_ANGLES[i]) - ARM_ANGLES[i]);
     });
     for (const p of this.petals) {
@@ -306,12 +325,35 @@ export class StationModel {
     }
     const u = this.orb.material.uniforms;
     const up = Math.max(0.05, s.rise ?? 1); this.orb.scale.set(up, 0.34 * up, up);
-    this.orb.visible = s.orb !== "none" && s.open > 0; u.uTeam.value.set(teamColor(s.team)); u.uTime.value = t; u.uCrack.value = s.orb === "hurt" ? 1 : 0; u.uFlash.value = s.flash ?? 0;
+    this.orb.visible = s.orb !== "none" && s.open > 0; u.uTeam.value.set(teamColor(s.team)); u.uTime.value = t; u.uCrack.value = s.orb === "hurt" ? 1 : s.orb === "worn" ? 0.4 : 0; u.uFlash.value = s.flash ?? 0;
   }
 }
 
 /** Home dock sizes (tools/nebula/dock.py builds to them): the cradle, and the protected ring its eight pylons stand on. */
 export const DOCK = { r: 90, ring: 250 } as const;
+/** The clamps in every dock's floor: two jaws hold what stands there by its sides, slide off when it launches and close on the
+ *  next. One draw call for all docks. */
+export class ClampModel {
+  readonly mesh: InstancedMesh; private docks: { k: number; a: number; open: number }[]; private m = new Matrix4(); private last = 0;
+  constructor(m: NebulaModels, many: number) {
+    const mat = nebulaMaterial(m.loadoutMaps); this.mesh = new InstancedMesh(m.loadout.geo.jaw, mat, many * 2); this.mesh.frustumCulled = false;
+    this.docks = Array.from({ length: many }, () => ({ k: 0, a: 0, open: -1e9 }));
+  }
+  /** Someone launched from dock `i`: the jaws let go. */
+  release(i: number, t: number) { this.docks[i].open = t; }
+  /** Dock `i` at (x, y) from the camera; `a` = the nose of the ship standing in it, null = nobody. */
+  place(i: number, x: number, y: number, a: number | null, t: number) {
+    const d = this.docks[i], shut = a !== null && t - d.open > 0.7, dt = Math.min(0.1, Math.max(0, t - this.last)); if (a !== null && (d.k <= 0 || shut)) d.a = a;
+    d.k = Math.min(1, Math.max(0, d.k + (shut ? dt / 0.4 : -dt / 0.25))); const e = d.k * d.k * (3 - 2 * d.k), off = 31 - 12.5 * e, c = Math.cos(d.a), s = Math.sin(d.a);
+    for (const side of [0, 1]) { // each jaw points at the ship from its side: down into the floor when open
+      const f = side ? 1 : -1, nx = -s * f, ny = c * f; // out from the ship
+      this.m.set(-nx, 0, ny, x + nx * off - c * 2, 0, 1, 0, 4 + 5 * e, -ny, 0, -nx, y + ny * off - s * 2, 0, 0, 0, 1); this.mesh.setMatrixAt(i * 2 + side, this.m);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  /** After every dock has been placed. */
+  done(t: number) { this.last = t; }
+}
 /** A team's home dock: the cradle with the emblem plate and the eight shield pylons. One draw call. */
 export class DockModel {
   readonly group = new Group();

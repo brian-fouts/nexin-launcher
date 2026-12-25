@@ -297,6 +297,11 @@ def scorch(x, y, n, part):
     if part == "arm_hurt":
         for hx, hy, r in ARM_HIT: z = np.maximum(z, smooth(1.75, 0.7, np.hypot(x - hx, y - hy) / r + (n - 0.5) * 1.5))
         return z * 0.92, z
+    if part == "arm":  # shown when it is below two thirds of its health: scorched plates, a split along the spine, one lamp dead
+        o = z
+        for hx, hy, r in [(14, 13, 11), (46, -15, 13), (62, 9, 10), (24, -4, 8)]: o = np.maximum(o, smooth(1.6, 0.65, np.hypot(x - hx, y - hy) / r + (n - 0.5) * 1.6))
+        o = np.maximum(o, smooth(1.3, 0.4, np.abs(y - 3.5 + (n - 0.5) * 9)) * (x > 10) * (x < 60)); lamp = (np.abs(x - 36.7) < 6) * (y < -16)
+        return z, np.maximum(o * 0.88, lamp * 1.0)
     if part == "stump": return smooth(-12, 2, x + (n - 0.5) * 14) * 0.85, z
     if part == "gun_hurt": return smooth(1.6, 0.6, np.hypot(x - 8, y + 6) / 8 + (n - 0.5)) * 0.9, z
     if part == "deck":  # the order in which the deck chars when the orb blows: out from the well in tongues

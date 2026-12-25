@@ -79,7 +79,7 @@ function sized(c: HTMLCanvasElement, w: number, h: number) {
 
 export interface PlaqueLook {
   team: number;                                                // who holds it, -1 = nobody
-  arms: readonly ("whole" | "hurt" | "gone" | "none")[];       // four, clockwise from the lower right, as in StationLook
+  arms: readonly ("whole" | "worn" | "hurt" | "gone" | "none")[];       // four, clockwise from the lower right, as in StationLook
   open: boolean; orbHurt: boolean; burnt: boolean;
   seen: boolean;                                               // on your screen now; false: dim, as you last saw it
 }
@@ -103,7 +103,7 @@ export class StationPicture {
     else {
       for (let i = 0; i < 4; i++) { // the four corners of the picture each hold one arm
         const a = s.arms[i]; g.save(); g.beginPath(); g.rect(i === 1 || i === 2 ? 0 : W / 2, i < 2 ? H / 2 : 0, W / 2, H / 2); g.clip();
-        put(a === "whole" ? 0 : a === "hurt" ? 1 : 2, s.team); g.restore();
+        put(a === "whole" ? 0 : a === "gone" ? 2 : 1, s.team); g.restore();
       }
       g.save(); g.beginPath(); g.ellipse(W / 2, H / 2 - 3, 27, 15.5, 0, 0, TAU); g.clip(); put(s.open ? (s.orbHurt ? 2 : 1) : 0, s.team); g.restore();
     }
@@ -118,7 +118,7 @@ export interface MapView {
   me: number | null;                                    // where your nose points, null = no ship (a watcher, or dead)
   ships: readonly MapMark[];                            // only what you may know, without yourself
   docks: readonly MapMark[];
-  station: { x: number; y: number; team: number; arms: readonly ("whole" | "hurt" | "gone" | "none")[]; burnt: boolean } | null;
+  station: { x: number; y: number; team: number; arms: readonly ("whole" | "worn" | "hurt" | "gone" | "none")[]; burnt: boolean } | null;
 }
 /** The minimap: an engraved plate with a faint print of the nebula and small enamel marks. You are always in the middle,
  *  and marks go round the map's edge the short way, so nothing jumps at the seam. */
@@ -152,7 +152,7 @@ export class MiniMap {
     if (v.station) {
       const t = v.station, [x, y] = MiniMap.at(v, t.x, t.y), c = t.team < 0 ? 4 : t.team;
       cell(c * 32, 176, 32, x, y); // wide enough to stand round the ships over it, so who holds it always shows
-      for (let i = 0; i < 4; i++) if (t.arms[i] === "whole" || t.arms[i] === "hurt") { const a = Math.PI / 4 + i * Math.PI / 2; cell(160 + (c * 4 + i) * 12, 176, 12, x + Math.cos(a) * 14, y + Math.sin(a) * 14); }
+      for (let i = 0; i < 4; i++) if (t.arms[i] !== "gone" && t.arms[i] !== "none") { const a = Math.PI / 4 + i * Math.PI / 2; cell(160 + (c * 4 + i) * 12, 176, 12, x + Math.cos(a) * 14, y + Math.sin(a) * 14); }
       cell(t.team < 0 ? 292 : 192 + c * 20, 128, 20, x, y);
     }
     for (const o of v.ships) { const [x, y] = MiniMap.at(v, o.x, o.y); cell(160 + o.team * 12, 0, 12, x, y); }

@@ -8,7 +8,7 @@ import { diff } from "./nebulaWrap";
 
 const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any }));
 vi.mock("./nebulaHud", async (real) => { const m = await real<typeof import("./nebulaHud")>(); return { ...m, NebulaHud: class extends m.NebulaHud { view(...a: Parameters<InstanceType<typeof m.NebulaHud>["view"]>) { S.map = { ...a[4], ships: a[4].ships.map((x: any) => ({ ...x })) }; return super.view(...a); } } }; });
-vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => null, loadClips: async () => {} }));
+vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => null, loopVoice: () => null, loadClips: async () => {} }));
 vi.mock("./nebulaScene", () => ({
   NebulaScene: { load: async () => {
     S.loads++; if (S.fail-- > 0) throw new Error("missing file");

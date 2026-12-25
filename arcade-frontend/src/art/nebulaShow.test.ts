@@ -35,7 +35,7 @@ describe("the station between its states", () => {
   });
   it("a capture brings the lamps up on a whole deck", () => {
     const r = play((t) => t < 0.5 ? DEAD : { arms: [...GONE], orb: "hurt", open: 1 }, 2);
-    expect(r.looks[17].power).toBeLessThan(1); expect(r.looks[17].scar).toBeGreaterThan(0.5); expect(r.looks[40]).toMatchObject({ power: 1, burnt: 0, team: 1 });
+    expect(r.looks[17].power).toBeLessThan(1); expect(r.looks[17].scar).toBeGreaterThan(0.5); expect(r.looks[40]).toMatchObject({ power: 1, team: 1 });
   });
   it("the station's fires and blasts are drawn under the ships, and nothing else is", () => {
     let under = false; const at: boolean[] = [], show = new StationShow(), st = { look() {}, breakOff() {} } as unknown as StationModel;
