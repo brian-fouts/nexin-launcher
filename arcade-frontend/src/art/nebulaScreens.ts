@@ -9,6 +9,8 @@ import "./nebulaScreens.css";
  *  in front, because the emblem stands there. */
 export const headingTeam = (text: string) => NEBULA_TEAMS.findIndex((t) => text.includes(`${t.name} (`));
 export const plainHeading = (text: string) => text.replace(/^[^A-Za-z]+/, "");
+/** A player's name in the shared table, which marks a bot with a picture letter: the name, and whether it is a bot. */
+export const plainName = (text: string): [string, boolean] => { const who = text.replace(/ \u{1F916}$/u, ""); return [who, who !== text]; };
 
 /** Dresses the card that was just put into the overlay. Safe to call again on the same nodes (the score table is kept). */
 export function dressNebula(overlay: HTMLElement) {
@@ -25,5 +27,13 @@ export function dressNebula(overlay: HTMLElement) {
     h.textContent = plainHeading(h.textContent ?? "");
     if (team >= 0) h.prepend(emblem(team, "big"));
     box.className = h.className; h.before(box); box.append(h); if (table) box.append(table);
+  }
+  for (const table of sum.querySelectorAll("table")) {
+    const deaths = [...table.querySelectorAll("th")].findIndex((x) => x.textContent === "Deaths");
+    for (const row of table.querySelectorAll("tbody tr")) {
+      const cells = row.querySelectorAll("td"), name = cells[0]; cells[deaths]?.classList.remove("best"); // the most deaths are nothing to be proud of
+      const [who, bot] = plainName(name?.textContent ?? "");
+      if (name && bot) { const tag = document.createElement("small"); tag.textContent = "bot"; name.replaceChildren(who, tag); }
+    }
   }
 }

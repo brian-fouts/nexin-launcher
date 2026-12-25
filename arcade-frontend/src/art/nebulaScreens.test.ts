@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { teamHeading } from "../summaryLogic";
 import { NEBULA_TEAMS } from "./nebulaMaterial";
-import { headingTeam, plainHeading } from "./nebulaScreens";
+import { headingTeam, plainHeading, plainName } from "./nebulaScreens";
 
 describe("Nexin Nebula results", () => {
   it("each team's heading finds its emblem, and the shared trophy is left out", () => {
@@ -13,4 +13,5 @@ describe("Nexin Nebula results", () => {
     });
     expect(headingTeam("Defeated: The rest")).toBe(-1);
   });
+  it("bots are named in words", () => { expect(plainName("Vega \u{1F916}")).toEqual(["Vega", true]); expect(plainName("Ann")).toEqual(["Ann", false]); });
 });
