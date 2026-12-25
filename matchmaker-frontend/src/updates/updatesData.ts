@@ -76,7 +76,7 @@ export const UPDATES: Record<string, Updates> = {
   },
   'Nexin Nebula': {
     next: ['Five more ships with their own guns'],
-    new: [{ date: '2026-12-25', items: ['New game! Fight for the space station', 'Scout garage: gold and ship upgrades', 'Fairer three-team matches', 'Losing teams earn extra gold', 'Tougher ships'] }],
+    new: [{ date: '2026-12-25', items: ['New game! Fight for the space station', 'Scout garage: gold and ship upgrades', 'Fairer three-team matches', 'Losing teams earn extra gold', 'Tougher ships that launch towards the station'] }],
   },
   'Of Fire and Fang': {
     next: ['Earth-tone villagers; closer camera', 'Night lights, shadows, sounds; vampires lurk nightly', 'Natural motion, wolf polish; crimson hero cloak', 'Attack moves: pikes, vampire; bear paws', 'Town plans, skills, repairs, sabotage, targets'],
