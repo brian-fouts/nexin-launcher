@@ -2,6 +2,7 @@
 GameServer (docs/tech/nexin-nebula.md J1, J6-J13); and the life records (L1-L5)."""
 import collections
 import json
+import math
 import random
 
 import pytest
@@ -103,6 +104,40 @@ def test_a_page_reload_keeps_the_ship():
     assert g.ship_of("p3") is s
     g.set_connected("p3", True)
     assert s.kills == 4 and s.here and g.ship_of("p3") is s
+
+
+@pytest.mark.parametrize("seconds", [1, 5, 9])
+def test_back_in_the_dock_the_ship_faces_the_station_again(seconds):
+    """A reload: the bot that stands in turns the ship, and the new page's mouse hasn't said anything yet."""
+    for teams in (2, 3, 4):
+        g = game(teams, begin=False, idle_bots=False)
+        g.add_player("p", "x")
+        g.begin()
+        s = g.ship_of("p")
+        start = s.aim
+        g.set_connected("p", False)
+        run(g, seconds)
+        s.aim = start + 0.5  # wherever the bot looked
+        g.set_connected("p", True)
+        assert s.state == DOCKED and s.aim == start and g._me(s)["aim"] == round(start, 4)
+        g.command("p", {"seq": 1, "mx": 0, "my": 0})
+        g.step(DT)
+        g.command("p", {"seq": 2, "mx": 1, "my": 0, "life": s.life})
+        g.step(DT)
+        assert s.state == FLYING and math.atan2(s.vy, s.vx) == pytest.approx(start)
+
+
+def test_back_at_the_keys_in_the_dock_it_faces_the_station_or_the_mouse():
+    for msg, want in (({}, 0.0), ({"aim": 1.0}, 1.0)):
+        g = game(begin=False)
+        g.add_player("p", "x")
+        g.begin()
+        s = g.ship_of("p")
+        start = s.aim
+        g._pilot(s, True)  # a minute without a key
+        s.aim, s.loose = start + 0.5, True
+        g.command("p", {"seq": 1, "mx": 1, "my": 0, "life": s.life, **msg})
+        assert not s.bot and s.aim == pytest.approx(want if msg else start)
 
 
 def test_someone_evicted_comes_back_to_their_team_with_their_record():

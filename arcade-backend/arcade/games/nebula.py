@@ -296,6 +296,7 @@ class Game(BaseGame):
             s.new_page(self.t)
             if not was and s.state != FLYING:  # nothing to lose: it is theirs at once. In flight: at their first input
                 self._pilot(s, False)
+                self._face_station(s)  # the bot had turned it, and a page without a mouse launches where it points
         elif s.here:
             s.here, s.left_at = False, self.t
             if s.state != FLYING:
@@ -369,6 +370,9 @@ class Game(BaseGame):
             s.active_at = self.t
             if s.bot:
                 self._pilot(s, False)
+                if s.state == DOCKED and "aim" not in msg:
+                    self._face_station(s)
+                    aim = s.aim
         if s.bot:
             return
         s.mx, s.my, s.aim, s.dist, s.fire = mx, my, aim, dist, fire
@@ -498,9 +502,14 @@ class Game(BaseGame):
         side = (s.place + 1) // 2 * (1 if s.place % 2 else -1)  # the first in front of the open side, the next beside it
         a = math.atan2(diff(y, D.STATION_Y), diff(x, D.STATION_X)) + math.tau * side / self.per_team
         s.place_at(norm(x + D.DOCK_PARK_R * math.cos(a)), norm(y + D.DOCK_PARK_R * math.sin(a)))
-        s.aim = math.atan2(diff(y, D.STATION_Y), diff(x, D.STATION_X))
+        self._face_station(s)
         s.dist = D.RANGE_MAX
         self._near = None
+
+    def _face_station(self, s: Ship) -> None:
+        """As every ship in its dock starts."""
+        x, y = self.docks[s.team]
+        s.aim = math.atan2(diff(y, D.STATION_Y), diff(x, D.STATION_X))
 
     def ring_at(self, x: float, y: float) -> int | None:
         for t, (dx, dy) in enumerate(self.docks):
