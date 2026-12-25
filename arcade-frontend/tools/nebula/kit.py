@@ -17,6 +17,10 @@ SRC = os.environ.get("NEBULA_SRC", "")  # folder with the ambientCG downloads (p
 STEEL, PAINT, DARK, GLASS, LAMP, WINDOW, HOLE, BURNT, GLOW = range(9)
 
 DETAIL = [1.0]  # how many sides round shapes get: turned down while a game mesh is built apart from its high model
+# Game meshes seen only from straight above need no more than an outline and rough heights: u and v follow from x and y, so what
+# lies inside an outline looks the same however few triangles it has. While LITE is on, a lying bar is an open half pipe of
+# three faces (its outline exact), and a dome a low cone.
+LITE = [False]
 _n = lambda seg: seg if DETAIL[0] == 1 else max(6, round(seg * DETAIL[0] / 2) * 2)
 
 # ---------------------------------------------------------------------------------------------- shapes (bmesh makers)
@@ -63,8 +67,20 @@ def _along(bm, p, q):
     bmesh.ops.transform(bm, matrix=Matrix.Translation((p + q) / 2) @ (q - p).to_track_quat("Z", "Y").to_matrix().to_4x4(), verts=bm.verts)
     return bm
 
+def shell(p, q, r, r2):
+    """The upper half of a round bar, in three faces, or None when it stands too steep for that."""
+    p, q = Vector(p), Vector(q); d = q - p; side = Vector((-d.y, d.x, 0))
+    if side.length < 0.8 * d.length: return None
+    side.normalize(); up = d.normalized().cross(side); bm = bmesh.new()
+    a, b = ([bm.verts.new(c + R * (side * math.cos(t) + up * math.sin(t))) for t in (0, math.pi / 3, 2 * math.pi / 3, math.pi)] for c, R in ((p, r), (q, r2)))
+    for i in range(3): bm.faces.new((a[i + 1], a[i], b[i], b[i + 1]))
+    bm.normal_update()
+    if bm.faces[:][1].normal.z < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    return bm
+
 def rod(p, q, r, seg=8, r2=None):
     """A round bar from p to q (3D points)."""
+    if LITE[0] and (s := shell(p, q, r, r if r2 is None else r2)): return s
     p, q = Vector(p), Vector(q); bm = bmesh.new(); seg = _n(seg)
     bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r, radius2=r if r2 is None else r2, depth=(q - p).length)
     return _along(bm, p, q)
@@ -79,6 +95,7 @@ def _lathe(bm, rings, seg):
 
 def tube(p, q, r, ri, seg=16, r2=None):
     """A hollow bar you can see into from both ends; r2 = outer radius at q."""
+    if LITE[0] and (s := shell(p, q, r, r if r2 is None else r2)): return s
     p, q = Vector(p), Vector(q); L = (q - p).length; R2 = r if r2 is None else r2; seg = _n(seg)
     return _along(_lathe(bmesh.new(), ((r, -L / 2), (R2, L / 2), (ri * R2 / r, L / 2), (ri, -L / 2)), seg), p, q)
 
@@ -101,7 +118,9 @@ def sector(r0, r1, a0, a1, z0, z1, inset=0.0, seg=None, z1in=None):
 
 def dome(cx, cy, z0, r, h, seg=16, rings=6, stretch=(1, 1), rot=0.0):
     """The upper half of an ellipsoid (canopies, orbs, rivet heads)."""
-    bm = bmesh.new(); prev = None; seg = _n(seg); rings = rings if DETAIL[0] == 1 else max(2, rings // 2)
+    bm = bmesh.new(); prev = None; seg = _n(seg)
+    if LITE[0]: seg, rings = min(seg, 8), 1
+    rings = rings if DETAIL[0] == 1 or LITE[0] else max(2, rings // 2)
     for k in range(rings):
         t = k / rings * math.pi / 2
         cur = [bm.verts.new((r * math.cos(t) * math.cos(2 * math.pi * i / seg) * stretch[0], r * math.cos(t) * math.sin(2 * math.pi * i / seg) * stretch[1], h * math.sin(t))) for i in range(seg)]
