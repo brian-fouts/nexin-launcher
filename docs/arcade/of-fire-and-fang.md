@@ -5323,7 +5323,8 @@ For game-dev (steps 17a, 17b, 18, 20), with VS-C1 to VS-C5 (tech doc, WB-VS). Se
 yield, prices, HP, damage, hit chance and herd rules stay as built. Where the Rules above say *default* and this says a number, this wins.
 
 **1. Growth: s = 1 - e^(-W / T)**, W = the **base** work done in that skill, in seconds at skill 0. A load counts 5 s, a wall 4 s, however
-fast the villager did it. Walking, waiting, water, teardown, following and standing guard count nothing. Never falls. Settlers and starters begin at 0.
+fast the villager did it, so building, repair and forging credit the progress made: own time x (1 + s), and x 0.5 for a repair at
+night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stays). Walking, waiting, water, teardown, following and standing guard count nothing. Never falls. Settlers and starters begin at 0.
 
 | Skill | What counts (W) | T | Title at 0.30 | Master at 0.80 |
 |---|---|---|---|---|
@@ -5337,7 +5338,7 @@ fast the villager did it. Walking, waiting, water, teardown, following and stand
 - Each villager's own work counts for itself; two on one site split it. Missed arrows count. Hungry villagers work, and so learn, at x 0.75.
 - An untitled value is still a real gain: there are no steps, the thresholds change only the label.
 - *Tests:* s after 9 and 39 wood loads = 0.31 and 0.80; the same W in one go or 100 pieces gives the same s (+-0.01); water and
-  5 idle days leave all ten values unchanged; a master's load counts 5 s, not 2.5.
+  5 idle days leave all nine values unchanged; a master's load counts 5 s, not 2.5.
 
 **2. What a skill speeds up**
 
@@ -5371,9 +5372,13 @@ fast the villager did it. Walking, waiting, water, teardown, following and stand
 | 135 (L5) | 34 -> 28.8 | 16 -> 14.4 | 10 -> 9.6 | 8 -> 8 |
 | 180 (L8) | 48 -> 40 | 24 -> 20.8 | 16 -> 14.4 | 12 -> 11.2 |
 
+- **On the real tick** (VS-R5): archers look every 0.25 s, which would turn 1.6 s into 1.75 s. **Kept at 1.6 s:** from the sixth arrow on, the archer is
+  also looked at on the tick its wait ends. The balance holds either way: 1.75 s lies between the two columns of item 4 (N8 4.22 / 1.50 / 4.43, turtle
+  1.71), so no number changes. The first five arrows keep the 0.25 s look: 2.0 s apart at Normal, 1.25 s instead of 1.2 s at Fast, as today; never sooner.
 - One skill per weapon; changing weapon keeps the old one's value. Heroes, creatures and vampires have none.
 - No number, label or changed field goes to a vampire: `lo` in the arrow event stays 1430 ms (VS-C2). It can see the faster blows.
-- *Tests:* this table; five arrows at skill 1 land at 0, 2, 4, 6, 8 s, the sixth at 9.6; new foe or 6 s pause: 2.0 s again.
+- *Tests:* this table; on the real tick at Normal, arrows at skill 1 leave at 0, 2, 4, 6, 8, 9.6, 11.2 s (+-0.05); at Fast
+  and Slow the first five as a beginner's, then 1.6 s x f (+-0.05) apart; new foe or 6 s pause: 2.0 s again.
 
 **4. Night balance with every soldier a master** (all by the formulas in `test_fang_balance.py`)
 
@@ -5400,7 +5405,7 @@ fast the villager did it. Walking, waiting, water, teardown, following and stand
 
 **5. Titles**
 - **0.30: Lumberjack, Mason, Hunter, Carpenter, Blacksmith, Archer, Swordfighter, Axe fighter, Pike fighter. 0.80: "Master " in front.**
-- One title: the highest of the ten. It changes to another skill only when that one leads by **0.05**, so it never flickers. Kept on arming:
+- One title: the highest of the nine (five work, four weapon skills; order as VS-R1). It changes to another skill only when that one leads by **0.05**, so it never flickers. Kept on arming:
   a former carpenter with a bow stays "Carpenter" until the bow passes it.
 - **Panel:** one villager picked: a bar for each skill above 0, highest first, at most 5, with a mark at 0.30 and 0.80. Several picked: the
   titles counted ("2 Carpenters, 1 Mason"). Fixed panel size.
@@ -5427,6 +5432,13 @@ fast the villager did it. Walking, waiting, water, teardown, following and stand
 
 - **The job "Work the forge":** a standing order like Repair. The smith stands at the anvil by day, and goes home at dusk like everyone. While the rack
   is full or the stock is short it does the job it had before, and comes back when there is work: the forge never costs an idle villager.
+- **A new smith replaces the old one** (VS-R17): the player's last order wins, and the old smith goes back to the job it had before, still marked as given
+  by hand. That is the owner's rule: the player's new order is what tells the old smith otherwise.
+  **Only a player's order replaces a smith.** A bot staffs a forge only when it has no living smith; one sent home by night, a full rack or short stock
+  is still the smith, also after the player left. The player who ordered it reads once: "Anna takes the forge from Ben."
+  *Tests:* the old smith is back at its old job, mark kept; 100 bot looks at a forge with a smith at rest: same smith; smith dead: a bot may name one (all-bot village).
+- **The smith's spot** (VS-R15), refusals: `forge_front` **"No room for the smith: turn the forge"**; `forge_yard` **"The smith works here: build elsewhere"**.
+  37 characters each: three lines in the phone's 94 px message column. They replace the two texts in VS-R15.
 - **What it makes: one choice for the village**, bow (at first), sword, axe or pike, until **2 / 2 / 4 of that kind** (1v1 / 3v3 / 6v6:
   max(2, ceil(S0 / 12))) lie ready. A new choice starts with the next weapon.
 - **15 s each.** Material is paid when a weapon is begun: **bow, pike 8 wood; sword, axe 4 wood + 2 stone** (40% of the instant price). Never from
@@ -5442,9 +5454,9 @@ fast the villager did it. Walking, waiting, water, teardown, following and stand
   unchanged; empty rack pays 20 wood; refund once; 10 re-arms in a circle never raise wood or stone; no forge ever: arming exactly as today; rack never below 0.
 
 **8. Jobs given by hand, and the bots**
-- **By hand** (VS-C4): any command, Assign, Arm, Repair or forge order from a player. Kept until the next order or **Free**. Follow and Unfollow don't
+- **By hand** (VS-C4, VS-R12): any command, Assign, Arm, Guard, Repair or forge order from a **player**, never one from a bot. Kept until the next order or **Free**. Follow and Unfollow don't
   change it. Free: clears the mark and any standing order; the villager takes the village's default work, and keeps all skills.
-- **Hero bots** never take, arm, or re-order a marked villager, in any village. Of those left, they pick a builder and a repairer by the highest Carpenter
+- **Hero bots** never take, arm, or re-order a marked villager, in any village: every bot pick asks `bot_may(v)` (VS-R13). Of those left, they pick a builder and a repairer by the highest Carpenter
   value in steps of 0.1, then by today's order. So the same one builds each time.
 - **Repairers beside a player (from 17a):** at most ceil(workers / 12), the player's own counted in, unmarked only, by RP item 3's rules. If the player has
   that many, bots add none. The four RP notices stay; the dawn one shows only while nobody mends.
@@ -5480,7 +5492,7 @@ fast the villager did it. Walking, waiting, water, teardown, following and stand
 ### Steps (VS)
 VS1. **Numbers brief** (done 2026-12-25, "Numbers (VS)" above; game-designer; math only): recheck N17 (arming cost), the siege
      pacing and first-10-minutes briefs with skilled villagers; "never starve the economy" holds.
-VS2. **cto requirements**: skill data per villager (6 + 4 floats) inside the tick and snapshot budgets; skill and
+VS2. **cto requirements**: skill data per villager (nine skills: 5 work + 4 weapon) inside the tick and snapshot budgets; skill and
      title only in human views; tests named.
 VS3. **Server** (game-dev; arcade-backend): skill values, growth while working, speed scaling in gather / build /
      strike timing, forge building + blacksmith job + weapon stock, arming from stock (instant fallback), titles in
@@ -5873,7 +5885,7 @@ two rules): the village's own brazier puts the dark 11 to 14 m from its gate, an
 6. Limits as item 6's table; none on night 1; each bot condition blocks alone; items 6b's and 6c's tests and targets; `VISIT` aims and lights equal VB1's.
 7. N8 margins and N10 cells unchanged; night grid between 6.0 and 8.25.
 8. Each tip line shows once, in the hint slot; item 7's four notices come each time, from known damage only; nothing over the play view.
-9. With a player in the village no bot orders a repair, and none takes the player's repairer; an all-bot village repairs by item 3.
+9. With a player in the village no bot orders a repair (until VS step 17a; then "Numbers (VS)" item 8), and none takes the player's repairer; an all-bot village repairs by item 3.
 
 ### Steps (RP)
 RP1. **Brief** (done 2026-12-25, "Numbers (RP)" above; game-designer; math only): sabotage times and ranges, repair rates (day, night x factor, Carpenter
@@ -6627,48 +6639,62 @@ Each ships alone; where a design needs a later one, it ships without that part a
     box, the smith's stand point and facing at the anvil. The model must fill its shade box.
     Skilled archers must keep the vampire's 8 s escape window from torchlight (first-10-minutes audit, item 2): 3 archers
     are already at the limit.
-16. **VS2 requirements** - cto; no deploy. Do VS2. Skills and titles go only in human views; soldiers' weapon skill must
-    not show to vampires as a number or label.
-17. **VS3a skills** - game-dev; arcade-backend; no deploy. Two parts:
-    - **17a work skills and "given by hand":** values on `Unit`; growth and speed in `_gather`, `_hunt`, the build branch and
-      repair (step 10's hook). A `by_hand` mark set by `_command`, `_assign` and arming, kept through recall, fleeing, a
-      fight and dawn (VS-C4). It lands here, not in ST: on mixed teams bot heroes already pull leaderless workers
-      (`bot_build`, `_arm_workers`, `_bot_man_towers`), and they must leave hand-given jobs alone. The bot keeps the same
-      worker on the same job (`_builder_rank` takes the best builder among those free). From here bots beside a player
-      repair too ("Numbers (RP)" item 3), only with villagers not marked `by_hand`.
-      A **"Free" command** clears the mark: nothing else does, so without it a player who has given everyone a job could
-      never fill a target later. The villager goes back to default work.
-      Tests: growth only while working; no decay after days of other work; every effect is speed (yield, cost and HP
-      unchanged); water trains nothing; a hand-given job survives night, fleeing and a fight; no bot beside a human
-      takes that villager; Free clears the mark for the picked own-side villagers only, with the usual act checks (WB4).
-    - **17b weapon skill, titles, missing notice:** strike and shot intervals; titles sent on change, skills at most once a
-      second (VS-C1); the titled missing notice.
-      Step 15 changes nothing in the vampire bot's ramp ("Numbers (VS)" item 4): test that `VISIT` is unchanged.
-      Tests: the escape window holds with master archers; the shared leak test for skills and titles; skills kept when a worker becomes a soldier; view size at max
-      load.
-18. **VS3b forge** - game-dev; arcade-backend; no deploy. `forge` building (`KINDS`, `COST`, `HP`, `BUILD_S`, `FOOT`,
-    `BOX`, the last two from step 15's size note), the blacksmith standing job, weapon stock, arming from stock,
-    instant paid arming when there is no forge.
-    Tests: make -> stock -> arm; refunds in `_arm_refunds` return the right thing (weapon or price) once; no-forge arming
-    unchanged; stock only in human views (shared leak test); bots build and staff a forge only from spare stock.
+16. **VS2 requirements** (done 2026-12-25: VS-R1 to VS-R27 in the tech doc, "VS requirements") - cto; no deploy. Skills and titles go only in human
+    views; soldiers' weapon skill must not show to vampires as a number or label.
+17. **VS3a skills** - game-dev; arcade-backend; no deploy. "Numbers (VS)" items 1-6, 8 and 9; VS-R1 to R13, R20 to R22, R27a. Two parts:
+    - **17a work skills and "given by hand"** (R1-R4, R7, R8, R12, R13):
+      - Nine values on `Unit`, growth by work done, speed in `_gather`, `_hunt`, carrying, building, upgrade and repair (`Repairs.carpenter`).
+        Building, repair and forging credit progress made (item 1), not own time.
+      - **`by_hand` is set only by a player's order** (`pid not in self.bots`), kept through recall, fleeing, a fight, dawn and the player's leaving.
+        Only **Free** (or death) clears it; the villager then takes the default work a settler gets. It lands here, not in ST.
+      - **Every bot pick goes through one `bot_may(v)`** (R13): `bot_build`, `_arm_workers`, `_bot_man_towers`, `raid_axes` and the raid's `free`,
+        `bot_mend`, `_clear_spot` / `_aside_spot`, and from step 18 the forge's staffing. `_builder_rank` prefers the best Carpenter among those.
+      - **Bots beside a player repair from here on**, at most ceil(workers / 12) with the player's own counted, unmarked only. "A player is here: the
+        bots' repairers go back" goes, and its RP test becomes "never a marked one, never above the share" (R13).
+      - *Tests:* R22's 17a list; growth only while working, none for water, no decay; yield, cost and HP unchanged; each keep and clear event of the mark;
+        100 looks of every bot pick at one marked villager; Free with the usual act checks (WB4); `sabotage_no` "from afar" also for a **brazier** (R27a).
+    - **17b weapon skill, titles, missing notice** (R5, R6, R9-R11): strike and shot intervals; titles on change, skills once a second; the titled notices.
+      Step 15 changes nothing in the vampire bot's ramp ("Numbers (VS)" item 4).
+      *Tests:* R22's 17b list; **the bow on the real tick**, not by formula: 0, 2, 4, 6, 8, 9.6, 11.2 s (+-0.05) at Normal, Fast and Slow as item 3; the
+      escape window with master archers; `VISIT` unchanged; the leak tests; skills kept when a worker becomes a soldier; view size at max load.
+18. **VS3b forge** - game-dev; arcade-backend; no deploy. "Numbers (VS)" items 7 and 8; VS-R7, R8, R14 to R22.
+    - `forge` last in `KINDS`, with `COST`, `HP`, `BUILD_S`, `FOOT`, `BOX` (size note) and the client's parity data in one change (R14).
+    - **`can_place` takes the facing for a forge** (R15): the smith's stand cell must be free at placement and stays free afterwards. Two refusals,
+      `forge_front` and `forge_yard`, with item 7's texts. Bots try all four facings.
+    - The standing job; a player's new smith replaces the old one, a bot never does (R17, item 7); the choice and the begun weapon (R18).
+    - **Arm orders remember their source, rack or paid** (R19): one way back, never both; instant paid arming when the rack has none of that kind.
+    - **A forge that breaks unseen isn't revealed to the humans** (R16): it stays in their memory, with its last state, until someone sees the spot.
+    - *Tests:* R22's 18 list; make -> rack -> arm; the smith-replacement tests of item 7; **300 random acts, fixed seed: total value never rises except by a gathered load** (R19);
+      four facings x each blocker; no-forge arming unchanged; rack only in human views; `assert_human_blind` with a forge broken unseen; bots
+      build and staff one only from spare stock.
 19. **VS5 art and sound** - artist (art-director brief and review); arcade-frontend, matchmaker-frontend; **DEPLOYS** art
     only.
+    - **Before or with this step:** `CAST_MAX` 16 -> 12 (game-dev, R25, R27d), shown by one `&hurt=1` run per side at <= 82 draw calls.
+      The forge itself adds 0 calls and <= 2.5k triangles a look.
+    - **Girl first:** drop her still tracks (~35 KB, pose test) **before** the `smith` clip is added; caps stay (R26).
     - **Forge** (built, sites, damaged) to step 15's size note. The hearth is embers only, with no light pool unless VS1
       makes the forge a real server light. Weapons on the model are fixed dressing and never follow the stock. No
-      sparks or smoke.
-    - **Smith work** clip; the recorded anvil is a low heavy strike, not a ring, on the contact frame.
+      sparks or smoke, and nothing that tells working, full or idle apart (R8).
+    - **Smith work** clip; the recorded anvil is a low heavy strike, not a ring, on the clip's own contact time
+      (no server contact frame, R26).
     - **Title label:** small bone text with a dark edge, no plate or icon, only on titled villagers. The brief sets the rule
       for the night huddle, where up to 60 villagers overlap.
-    - **Icons:** Forge tile, Work the forge, Free, one per skill. No skill gear on characters.
+    - **Icons:** Forge tile, Work the forge, Free, one per skill (nine). No skill gear on characters.
 20. **VS4 frontend** - game-dev; arcade-frontend; no deploy. Title over the head (owner-asked), skill bars in the
     selection panel, forge in the Build popover, forge command and stock in the HUD,
-    and the Free tile (key not on W, A, S or D).
-    Tests: vitest for the huddle label rule at 60 villagers, title thresholds, bars, shortfalls, the notice text, the Free tile and
-    step 15's tip;
-    none of it for a vampire viewer.
+    and the Free tile (key not on W, A, S or D). VS-R7, R8, R15, R23 to R25, R27.
+    - **Labels take 1 draw call**, one atlas, no DOM per villager (R23); the forge 0.
+    - Left from RP, unless step 18 did them (R27): **(b)** a dragged body's **rest state** is cleared while it is held; **(c)** at a **tilted brazier** the worker
+      stands 0.10-0.15 m further out, the mallet still within 3 cm of the rim (art-director looks).
+    - "Anna takes the forge from Ben" and the two forge refusals read whole in the phone's message column (94 px, 3 lines).
+    Tests: vitest for the huddle label rule at 60 villagers, title thresholds, bars, shortfalls, the notice text, the Free tile,
+    step 15's lines, the shared fixtures (skills, stand cell, refusals), heading constant after a body is let go;
+    none of it for a vampire viewer or a watcher, even when fed a human view's fields.
 21. **VS7 ship** - verifier, after game-designer (VS6), cto and art-director reviews; all three services; **DEPLOYS**.
+    **By hand, before the deploy, never in CI:** the balance sims (WB7 and item 4's 20 matches: bot deaths <= 22, skips <= 18), and one `&hurt=1`
+    draw run **per side** (humans, vampires) with labels on: <= 83 draw calls (82 + the labels' 1).
     **Done means:** a villager kept on one job gets faster and earns a title; skills never drop; there is no water skill;
-    the villager the player picked keeps the job until told otherwise or interrupted, and returns to it; a skilled builder
+    the villager the player picked keeps the job until told otherwise or interrupted, and returns to it; no bot replaces the player's smith; a skilled builder
     also repairs faster; "The carpenter hasn't come back" reads right; a vampire player sees no title or skill;
     titles are readable in the huddle; the hammer meets the anvil.
 
