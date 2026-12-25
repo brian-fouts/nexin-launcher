@@ -615,19 +615,24 @@ Smaller teams, one team attacking alone:
 | Assist (damage in the last 10 s) | 50 |
 | Breaking the station | 25 per arm and 100 for the orb, split by damage done |
 | Capture | `150 + 50 x minutes the last owner held it`, at most 500, to everyone who sat on it |
-| Behind on kills | +1 per second for every 3 full kills your team is behind the leading team, at most +3 |
+| Behind on kills | with all hulls on: +1 per second for every 2 full kills your team is behind the leading team, at most +5. Release 2: every 4 kills, at most +3 |
 | Paying in | gold put towards a hull or its better gun while docked is spent: death doesn't touch it |
 | Dying | lose half of unspent gold |
 
 - The growing capture reward is the comeback rule. It works like the kill streak: the longer a team holds, the more
   it is worth taking. Nobody's income is cut.
-- **Behind on kills** (added 2026-12-25): `extra per second = min(3, floor((most kills of any team - your team's kills) / 3))`, to every player of the
-  team, bots too, whoever holds the station. It stops as soon as the team catches up. Nobody else's income changes, and the most it can pay is what
-  holding the station pays, so losing on purpose never beats playing. The gold log and HUD need no new element.
+- **Behind on kills** (added 2026-12-25): `extra per second = min(5, floor((most kills of any team - your team's kills) / 2))` with all hulls on (release 2: `/ 4`, at most 3), to every player of the
+  team, bots too, whoever holds the station. It stops as soon as the team catches up. Nobody else's income changes, and losing on purpose doesn't
+  pay (below). The gold log and HUD need no new element.
   Why: with even sides, 15 of 100 bot matches had one team at 70% or more of the kills after 10 minutes, against 2 of 100 without gold. In a 70 / 30 match
   this starts after 1.6 minutes and is full after 4.8; the trailing team's total at 10 minutes goes from 2,560 to 3,350 (power gap 1.34 to 1.20) against 4,490 for the leaders.
   By formula 1 per 10 kills leaves about 13 in 100, 1 per 5 about 9.5, 1 per 4 about 8.
-  **Quicker for release 3:** 1 per 3 kills instead of 1 per 4, still at most 3: by formula it leaves about 7 in 100 where the old rule left 8; in a 70 / 30 match it starts after 1.2 minutes and is full after 3.6.
+  **Release 3, decided 2026-12-25: 1 per 2 kills, at most 5.** On the same 200 fresh matches it cut one-sided matches at 10 minutes from 34 to 13. It changes minutes 6 to 10 most: after a one-sided start the side ahead then gets
+  54% of the kills instead of 63%.
+- **Falling behind on purpose doesn't pay.** The full +5 needs 10 kills behind. With the largest power gap in the snowball check (1.34) a team gets `1.34 / 2.34` = 57% of about 5.5 kills a minute, so winning 10 kills back takes over 12 minutes,
+  and that gap first has to be earned while the extra shrinks with every kill won back. In the 25 long matches the side behind at 10 minutes won 8. For one pilot, every deliberate death costs half of the unspent gold and 10 to 15 s of flying,
+  and gives an enemy 100 gold or more; two of them add 1 gold a second.
+- **Leading isn't punished:** nothing is taken from the leaders and their bounty rules stay the same. The side ahead at 10 minutes went on to lose 8 of 25 (3 of 25 with the old rule), and the median final score is 85 to 71 (82 to 72). It keeps the game open, it doesn't turn it round.
 - **First purchase:** 150 + 4 per second reaches 200 (engine or shield step 1) in 13 s, so it waits at your first dock visit,
   well inside a minute. An Interceptor (400) takes 63 s on steady income alone.
 
@@ -925,9 +930,14 @@ Rules 1, 2, 8 and 9 above, measured. Same seeds; no hull, gun, price or income c
 | 4 teams, 10 minutes (40 matches now) | - | 146 s, 40% | **111 s, 47%**, 0 one-sided |
 | Interceptor's share of deaths, median life, full matches | - | 42%, 40 s | **26% after minute 10, 67 s** |
 
-- **Not solved yet:** minutes 0 to 7 are still less even than in release 2. All matches together 14 of 125 are one-sided at 10 minutes, so "at most 10 in 100" is close but not proven. The same rules without the Scout's earlier break-off gave 20 of 100, so part of the drop to 9 is probably luck.
-  If the next check misses it, the next lever is more gold behind: +1 per 2 kills, at most +5, with the hulls on. Not measured.
-- **A Scout after minute 10:** it is the Dreadnought hunter. It is 17% of the ships and gets 10% of all kills but 30 of the 91 Dreadnoughts killed, more than any other hull, for 500 gold. It dies a lot (32% of deaths, median life 58 s), so it is a choice for people who can dodge.
+- **Checked on fresh seeds by the game-dev** (200 matches of 10 minutes, 25 of 30, 2 teams): 34 of 200 one-sided at 10 minutes with these rules, **13 of 200 (6.5%) with 1 gold per 2 kills behind, at most +5**, which is now the rule. The 9 of 100 above was partly
+  luck. Median life 86 s (10 minutes) and 79 s (30), 55% of lives between 30 s and 3 min. 3 and 4 teams: 81 and 107 s, none one-sided. No long match ended one-sided.
+- **Minutes 1 to 6: 24% (54 of 225) against the target of 20%. Missed, and accepted for the release** (decided 2026-12-25), for these reasons:
+  - 225 matches put it between 18 and 30%. Release 2's 16% is 8 of 50, so anywhere from 7 to 29%. The two can't be told apart yet; pure luck alone would give 4%.
+  - It is a bad spell, not a lost match: the worst quarter goes about 22 to 7 in those 5 minutes, but the side behind gets 46% of the kills in minutes 6 to 10, and none of the 10 long matches that began like this ended one-sided.
+  - The lead starts in minute 1, before most hulls and before any gold for being behind can work (7 kills behind at minute 3). No single small number moves it by formula, and showing a 4 point gain would take some 1,700 matches per version.
+  - **It stays an open target.** First look at real matches: bots all buy in the same order and people don't. If more than 30% of the first 40 matches with people on both sides are like this, it comes before any new content.
+- **A Scout after minute 10:** it is the Dreadnought hunter. It is 17% of the ships and gets 10% of all kills but the most Dreadnoughts of any hull: 30 of 91, and 38 of 132 on fresh seeds. All it needs is the needle gun. It dies a lot (32% of deaths, median life 58 s), so it is a choice for people who can dodge.
 - **The Interceptor still kills little:** 5% of kills with 17% of the ships after minute 10, because there are few light ships left to hunt. Its strength is early: the best buy at 2,000 gold (1.25). More beam damage would mostly
   kill Scouts, so its numbers wait until people have flown it.
 - **Left and right are even:** over 500 matches in five versions left won 241 and right 244. The 60 of 100 counted two draws for the left; 58 to 40 is chance.
@@ -1043,8 +1053,8 @@ reward come at once.
     compare real lives with the owner's 90 s median (and most lives between 30 s and 3 min) and correct what makes them differ, then the prices.
 11. The kill gold table is asserted cell by cell, plus: survival pauses in the home dock ring, runs on the station, and the third
     kill of the same victim in 3 minutes pays a base of 25 with streak and survival in full.
-12. Behind on kills: 0 extra at 2 kills behind, 1 at 3, 2 at 6, 3 at 9 and at 40; nobody's income is ever below what it was without the rule.
-13. 100 bot matches with 2 teams: at most 10 with 70% or more of the kills on one side after 10 minutes, and at most 20 with that in minutes 1 to 6 (release 2 has 16; the hulls have 29, so **not met yet**). Median life 80 to 100 s over 25 or more matches.
+12. Behind on kills: with all hulls on 0 extra at 1 kill behind, 1 at 2, 4 at 9, 5 at 10 and at 40; with the Scout alone 0 at 3, 1 at 4, 3 at 12 and at 40; nobody's income is ever below what it was without the rule.
+13. 100 bot matches with 2 teams: at most 10 with 70% or more of the kills on one side after 10 minutes, and at most 20 with that in minutes 1 to 6 (measured 6.5 and 24, so the second is **not met**; accepted for release 3, see section 5). Median life 80 to 100 s over 25 or more matches.
 14. 100 bot matches with 3 teams and the docks dealt at random: each team wins 23 to 43.
 15. A saver in an even match has the Dreadnought's price after 7 to 9 minutes in the median, by the chain of lives in section 4.
 16. In a 30-minute bot match with 2 teams and the hulls on, every hull, the Scout included, is flown at 15 minutes (teams of 3 and 4 have too few ships for that), and no team flies two Dreadnoughts by the bots' own choice.
