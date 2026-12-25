@@ -6052,10 +6052,11 @@ Each ships alone; where a design needs a later one, it ships without that part a
      - **Measured** (seeds 1-3 x 5 set-ups x bot and idle human seats, nights 1-3, Fast): 6v6 Easy night 1 killed 1, 0,
        0, 1, 0, 0 people (aim 1; it was 0-6). Contact on 201 of 216 bot-nights; 5
        skipped for blood, 10 already dead, none unexplained. Two late, at 124 and 133 s, both under their entry blood at
-       second 40 (limit 155): one had fed first, one gave its first way in up (the walk took too long). Bots killed on
+       second 40 (limit 155): one struck on its first way in, one gave its first way in up (the walk took too long). Bots killed on
        nights 1/2/3: 2, 6 and 2 of 72 each (limit 1/6 = 12), so the 0.35 reserve stays.
      - **Cost of a look** (6v6, everybody known, same Mac, best of 20): the last resort 0.88 -> 0.63 ms, a
-       search that finds nobody 0.66 -> 0.53, a pick 0.62 as before, the deep kill 0.51 at most (limit 1.0).
+       search that finds nobody 0.66 -> 0.53, a pick 0.62 as before, the deep kill 0.51 at most (limit 1.0). A tick at full load
+       costs the same as on main.
 7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
    **Done means:** real contact every night unless the bot was at risk of death (the log says which), and the
    human players notice it the same night; it retreats around
