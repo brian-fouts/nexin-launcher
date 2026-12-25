@@ -1,0 +1,49 @@
+/* Nexin Nebula's own HUD parts (docs/art/nexin-nebula.md "HUD, minimap and shop"), on the shared stone and iron bars.
+   Fixed sizes: the content row is 146 px high (9 | 38 hull | 6 | 84 gun and station | 9 in the middle column). */
+.cmdbar.neb-bar > .neb-hull { position: relative; grid-column: 2; grid-row: 2 / 5; height: 38px; background: none; box-shadow: none; overflow: visible; }
+.neb-hull > .neb-label, .neb-hull > .neb-num { position: absolute; top: 0; font: 600 12px/16px system-ui, sans-serif; color: var(--hud-text); text-shadow: var(--hud-text-shadow); }
+.neb-hull > .neb-label { left: 1px; color: var(--hud-dim); }
+.neb-hull > .neb-num { left: auto; right: 1px; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* the track: carved into the stone between two riveted iron caps; the fill is enamel, notched every quarter */
+.neb-track { position: absolute; left: 0; right: 0; bottom: 0; height: 19px; box-sizing: border-box; padding: 3px 11px; border-radius: 2px;
+  background: var(--hud-rivet) left 3px center / 6px 6px no-repeat, var(--hud-rivet) right 3px center / 6px 6px no-repeat, linear-gradient(#5d6065, #3b3d41 30%, #2a2c2f 75%, #17181a);
+  box-shadow: 0 1px 2px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.14); }
+.neb-well { position: relative; height: 13px; overflow: hidden; border-radius: 1px; background: linear-gradient(#090a0b, #1b1a19); box-shadow: inset 0 2px 3px #000, inset 0 -1px 0 rgba(228,218,196,.10); }
+.neb-well::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 2px 2px rgba(0,0,0,.6); background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 2px), rgba(0,0,0,.75) calc(25% - 2px) calc(25% - 1px), rgba(255,255,255,.12) calc(25% - 1px) 25%); }
+.neb-hull .neb-fill { border-radius: 0; background: linear-gradient(#ff8a7d 0 1px, #e8453f 2px, #d8282a 45%, #a51a1d 78%, #6d0f12); box-shadow: 1px 0 0 #3a0708, inset -1px 0 0 rgba(255,190,180,.55); }
+/* your gun: a picture set in an iron rim, like the house tiles */
+.cmdbar.neb-bar > .neb-gun { grid-column: 2; grid-row: 6; justify-self: start; width: 84px; height: 84px; box-sizing: border-box; border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron);
+  border-radius: 3px; background: radial-gradient(circle at 40% 40%, #34363b, #141416 78%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.8), 0 1px 3px rgba(0,0,0,.7); position: relative; overflow: hidden; }
+.neb-gun > i { position: absolute; left: -2px; top: -2px; width: 84px; height: 84px; background-repeat: no-repeat; }
+.neb-gun::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 2px 5px rgba(0,0,0,.75), inset 0 0 0 1px rgba(0,0,0,.6); }
+/* the station plaque: one size in every state */
+.cmdbar.neb-bar > .neb-station { grid-column: 2; grid-row: 6; justify-self: end; align-self: start; width: 174px; height: 84px; padding: 2px 8px 0; box-sizing: border-box; border-radius: 2px; overflow: hidden; contain: strict;
+  background: var(--hud-rivet) left 3px top 3px / 6px 6px no-repeat, var(--hud-rivet) right 3px top 3px / 6px 6px no-repeat, var(--hud-rivet) left 3px bottom 3px / 6px 6px no-repeat, var(--hud-rivet) right 3px bottom 3px / 6px 6px no-repeat, var(--hud-recess);
+  box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55); }
+.neb-picture { position: static; display: block; width: 104px; height: 56px; margin: 0 auto; cursor: inherit; }
+.neb-station > .neb-station-text { height: 15px; font: 600 11.5px/14px system-ui, sans-serif; text-align: center; padding: 0 4px; }
+.neb-station > .neb-station-bar { height: 7px; margin: 0 5px; border-radius: 1px; background: linear-gradient(#090a0b, #1b1a19); box-shadow: inset 0 1px 2px #000, 0 0 0 1px #3d3f42, 0 -1px 0 1px rgba(0,0,0,.7); }
+.neb-station .neb-fill { --c: var(--neb-team, #8f979c); border-radius: 0; background: linear-gradient(rgba(255,255,255,.55) 0 1px, rgba(255,255,255,.14) 2px, transparent 55%, rgba(0,0,0,.38)), var(--c); box-shadow: 1px 0 0 rgba(0,0,0,.8); }
+.neb-station.contested .neb-fill { background: linear-gradient(rgba(255,255,255,.4) 0 1px, transparent 50%, rgba(0,0,0,.35)), repeating-linear-gradient(135deg, var(--c) 0 5px, #22201d 5px 10px); }
+.neb-station.unseen > .neb-station-text { color: var(--hud-dim); }
+.neb-station.unseen .neb-fill { filter: brightness(.6); }
+/* the minimap: the whole height of the row, square */
+.neb-map { position: static; flex: none; display: block; width: 146px; height: 146px; cursor: inherit; border-radius: 2px; box-shadow: 0 0 0 1px #07080a, 0 1px 3px rgba(0,0,0,.7); }
+/* a score per team: emblem, name, kills; your own team's name in brass */
+.neb-emblem { vertical-align: middle; }
+.hud-res-slot[class*="hud-res-team"] { align-items: center; padding: 3px 10px 3px 5px; gap: 5px; }
+.hud-res-slot[class*="hud-res-team"] .ic.svg { width: 24px; height: 24px; order: 0; }
+.hud-res-slot[class*="hud-res-team"] small { order: 1; font: 600 13px/18px system-ui, sans-serif; color: var(--hud-text); }
+.hud-res-slot[class*="hud-res-team"] b { order: 2; min-width: 26px; text-align: right; font-size: 16px; }
+.hud-top[data-mine="0"] .hud-res-team0 small, .hud-top[data-mine="1"] .hud-res-team1 small, .hud-top[data-mine="2"] .hud-res-team2 small, .hud-top[data-mine="3"] .hud-res-team3 small { color: var(--hud-brass-hi); }
+.neb-grid > .neb-team { font-size: 12px; line-height: 17px; display: flex; align-items: center; gap: 3px; color: var(--hud-text); }
+.neb-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
+.neb-station-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--hud-text); text-shadow: var(--hud-text-shadow); }
+.neb-station-bar { position: relative; overflow: hidden; }
+.neb-board { flex: none; display: flex; flex-direction: column; overflow: hidden; font: 600 11px system-ui, sans-serif; color: var(--hud-text); }
+.neb-grid { display: grid; column-gap: 10px; }
+.neb-grid { row-gap: 1px; }
+.neb-grid .sk-brow { font-size: 12px; line-height: inherit; padding: 0 4px; border-radius: 2px; background: rgba(20,19,18,.55); }
+.neb-team { white-space: nowrap; overflow: hidden; text-shadow: var(--hud-text-shadow); }
+.neb-grid .neb-me { color: var(--hud-brass-hi); }
+.sk-feed-row.neb-news > .sk-fn { max-width: 100%; }

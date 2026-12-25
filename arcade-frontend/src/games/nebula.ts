@@ -4,12 +4,12 @@
 // fixed places (nebulaHud.ts).
 import { audioCtx, loadClips, play } from "../audio";
 import { ARM_ANGLES, STATION, type StationLook } from "../art/nebulaModels";
+import { nebulaCrosshair, type MapMark, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
 import { NebulaHud } from "./nebulaHud";
 import { deathHint, gunOf, Sender, stationNews, stationParts, thrustOf, turn, viewBox, type Part, type StationRow } from "./nebulaLogic";
 import { Clock, meetsArm, meetsCircle, Other, Own, Shots, Trigger, type Flight, type Shot } from "./nebulaPredict";
 import { NebulaScene, type Boom, type Flash, type Frame, type ShipDraw, type Spark } from "./nebulaScene";
 import { NEBULA_CLIPS, NEBULA_SOUNDS } from "./nebulaSounds";
-import { crosshairCursor } from "./skimmerShip";
 import { diff, dist, norm } from "./nebulaWrap";
 import { canvasSize, type GameClient, type GameCtx } from "./types";
 
@@ -189,7 +189,7 @@ export default function nebula(c: GameCtx): GameClient {
       }
       news(fx);
       if (!started && view.t < 3) { started = true; sfx("start"); }
-      hud.view(view, stat, hint);
+      hud.view(view, stat, hint, plaque(st), minimap(st));
     },
 
     frame(now: number) {
@@ -251,6 +251,30 @@ export default function nebula(c: GameCtx): GameClient {
     },
   };
 
+  // -------------------------------------------------------------------------------------------- what the HUD's pictures show
+  const known: Part[] = ["none", "none", "none", "none"], face: PlaqueLook = { team: -1, arms: known, open: true, orbHurt: false, burnt: false, seen: false };
+  const plaque = (st: StationRow | null): PlaqueLook => {
+    const S = stat.station, x = me ? me.x : S.x, y = me ? me.y : S.y;
+    if (!st) { known.fill("none"); face.team = -1; face.open = true; face.burnt = false; face.seen = false; return face; }
+    const p = stationParts(st, ever, built, known);
+    face.team = st.o >= 0 && st.b > 0 ? st.o : -1; face.open = p.open; face.orbHurt = p.orb === "hurt"; face.burnt = p.burnt;
+    face.seen = Math.abs(diff(x, S.x)) < box.w / 2 + STATION.deckR && Math.abs(diff(y, S.y)) < box.h / 2 + STATION.deckR;
+    return face;
+  };
+  const marks: MapMark[] = Array.from({ length: SHIPS }, () => ({ x: 0, y: 0, team: 0 })), shown: MapMark[] = [];
+  const spot = { x: 0, y: 0, team: -1, arms: known, burnt: false }, map: MapView = { size: 6000, x: 0, y: 0, me: null, ships: shown, docks: [], station: spot };
+  /** The minimap: you, your team, the enemies on your screen, the docks and the station as you last saw it. */
+  const minimap = (st: StationRow | null): MapView => {
+    const S = stat.station; let n = 0; shown.length = 0;
+    const add = (i: number, x: number, y: number) => { if (me && i === me.id) return; const m = marks[n++]; m.x = x; m.y = y; m.team = teamOf(i); shown.push(m); };
+    for (const r of g.ships) add(r[0], r[1], r[2]);
+    for (const r of g.mates ?? []) add(r[0], r[1], r[2]);
+    map.size = stat.map; map.x = me ? me.x : S.x; map.y = me ? me.y : S.y; map.me = me && me.st !== "dead" ? (me.auto && deg[me.id] !== null ? (deg[me.id]! * Math.PI) / 180 : aim) : null;
+    if (!map.docks.length) map.docks = stat.dock.at[stat.nteams].map(([x, y]: [number, number], team: number) => ({ x, y, team }));
+    spot.x = S.x; spot.y = S.y; spot.team = face.team; spot.burnt = !!st && face.burnt;
+    return map;
+  };
+
   let struck = -1;
   /** What a shot reaches on this screen: an enemy ship, the held station, a dock's ring. */
   const meets = (o: Shot, x: number, y: number, dx: number, dy: number): number | null => {
@@ -298,7 +322,7 @@ export default function nebula(c: GameCtx): GameClient {
     if (!player) return;
     const x = norm(frame.cx + Math.cos(aim) * reach), y = norm(frame.cy + Math.sin(aim) * reach); let hot = false;
     if (me) for (let i = 0; i < SHIPS; i++) if (ships[i].on && teamOf(i) !== teamOf(me.id) && dist(x, y, ships[i].x, ships[i].y) <= 20) { hot = true; break; }
-    const k = hot ? "hot" : "idle"; if (k !== cursor) { cursor = k; c.canvas.style.cursor = crosshairCursor(hot); }
+    const k = hot ? "hot" : "idle"; if (k !== cursor) { cursor = k; c.canvas.style.cursor = nebulaCrosshair(hot); }
   };
   return client;
 }

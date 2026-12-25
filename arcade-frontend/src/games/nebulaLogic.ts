@@ -37,19 +37,19 @@ export function turn(from: number, to: number, step: number) {
 export const TEAM = (i: number) => NEBULA_TEAMS[i]?.name ?? "";
 export const clock = (left: number) => { const s = Math.max(0, Math.ceil(left)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
-export interface StationLine { text: string; share: number; kind: "open" | "held" | "taking" | "contested" }
+export interface StationLine { text: string; share: number; kind: "open" | "held" | "taking" | "contested"; team: number }
 /** The station's line and bar in the bottom panel. */
 export function stationLine(st: StationRow | null | undefined, capture: number): StationLine {
-  if (!st) return { text: "Station: not seen yet", share: 0, kind: "open" };
+  if (!st) return { text: "Not seen yet", share: 0, kind: "open", team: -1 };
   const [by, done, contested] = st.c, of = `${Math.floor(done)} / ${capture} s`;
   if (st.o >= 0 && st.b > 0) {
     const arms = st.a.filter((v) => v > 0).length;
-    return { text: `${TEAM(st.o)} holds it: ${arms ? `${arms} arm${arms > 1 ? "s" : ""}` : "the orb is open"}`, kind: "held",
+    return { text: arms ? `${TEAM(st.o)} holds it` : `${TEAM(st.o)}'s orb is bare`, kind: "held", team: st.o, // the picture shows the arms
       share: arms ? st.a.reduce((n, v) => n + v, 0) / 40 : st.b / 10 };
   }
-  if (contested) return { text: by >= 0 ? `Contested ${of}` : "Contested", share: done / capture, kind: "contested" };
-  if (by >= 0 && done > 0) return { text: `${TEAM(by)} capturing ${of}`, share: done / capture, kind: "taking" };
-  return { text: "The station is open", share: 0, kind: "open" };
+  if (contested) return { text: by >= 0 ? `Contested ${of}` : "Contested", share: done / capture, kind: "contested", team: by };
+  if (by >= 0 && done > 0) return { text: `${TEAM(by)} capturing ${of}`, share: done / capture, kind: "taking", team: by };
+  return { text: "Open", share: 0, kind: "open", team: -1 };
 }
 
 export type LineKind = "mine" | "death" | "other";

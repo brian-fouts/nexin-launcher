@@ -104,6 +104,7 @@ export async function nebulaArtPage(app: HTMLElement) {
   document.title = "Nexin Nebula art";
   const q = new URLSearchParams(location.search), name = q.get("view") && VIEWS[q.get("view")!] ? q.get("view")! : "fight";
   const bare = q.has("bare"), hold = q.has("t") ? Number(q.get("t")) : null, zoom = Math.max(1, Number(q.get("zoom")) || 1), team = q.has("team") ? Number(q.get("team")) : null;
+  if (q.has("hud")) return (await import("./nebulaHudPage")).nebulaHudPage(app, q.get("hud")!);
   if (SPRITES[q.get("sprite") ?? ""]) return spritePage(app, q.get("sprite")!, team ?? 1);
   const stage = document.createElement("div"), canvas = document.createElement("canvas"); stage.className = "stage"; stage.append(canvas);
   if (!bare) {

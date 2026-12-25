@@ -5,6 +5,7 @@ import { NoToneMapping, Scene, SRGBColorSpace, WebGLRenderer } from "three";
 import { NebulaFx } from "../art/nebulaFx";
 import { teamColor } from "../art/nebulaMaterial";
 import { ARM_ANGLES, lightScene, loadModels, ScoutModel, StationModel, STATION, topCamera, type StationLook } from "../art/nebulaModels";
+import { loadHudArt } from "../art/nebulaHudArt";
 import { NebulaSpace } from "../art/nebulaSpace";
 import { diff } from "./nebulaWrap";
 import type { Shot } from "./nebulaPredict";
@@ -29,7 +30,7 @@ export class NebulaScene {
 
   /** Loads everything, then draws one frame with all of it, so nothing is built or uploaded mid-match (F6). */
   static async load(under: HTMLCanvasElement, teamOf: readonly number[]): Promise<NebulaScene> {
-    const [models, space, fx] = await Promise.all([loadModels(), NebulaSpace.load(), NebulaFx.load()]);
+    const [models, space, fx] = await Promise.all([loadModels(), NebulaSpace.load(), NebulaFx.load(), loadHudArt()]);
     const canvas = document.createElement("canvas");
     canvas.style.pointerEvents = "none"; // the page's own canvas under it takes the mouse
     const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
