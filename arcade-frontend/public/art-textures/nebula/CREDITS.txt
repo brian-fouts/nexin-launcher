@@ -1,8 +1,7 @@
 Nexin Nebula: models and textures (public/art-textures/nebula). Brief: docs/art/nexin-nebula.md.
 
-Models: our own, built by script in Blender (arcade-frontend/tools/nebula: kit.py, scout.py, loadout.py, station.py, dock.py, dreadnought.py; fleet.py
-lays the big hulls out). No kit parts,
-no downloaded models.
+Models: our own, built by script in Blender (arcade-frontend/tools/nebula: kit.py, scout.py, loadout.py, station.py, dock.py, dreadnought.py,
+interceptor.py, gunship.py; fleet.py lays the big hulls out). No kit parts, no downloaded models.
 
 Textures *_a, *_n, *_d, *_e, *_m (scout, loadout, fleet, station_deck, station_parts, dock): baked from our own models, with metal grain,
 scratches, grime and paint chips from these photo textures by ambientCG, all CC0 1.0
@@ -17,7 +16,8 @@ fx.webp (shots, flashes, sparks, exhaust, smoke, fire, soft shadows): painted by
 own work, no outside source.
 fx_big.webp (the big guns' shells and blasts, the big hulls' shadows, torn plates): painted by script for Nexin
 (tools/nebula/fxbig.py), own work, no outside source.
-Stars and the station's orb: drawn in code (src/art/nebulaSpace.ts, src/art/nebulaModels.ts), own work.
+Stars, the station's orb, the beams, the plasma and its splashes: drawn in code (src/art/nebulaSpace.ts, nebulaModels.ts, nebulaEnergy.ts,
+nebulaBig.ts), own work.
 hud_marks.webp, hud_marks2.webp (emblems, gold, minimap marks), hud_map.webp (the minimap's plate): drawn by script for Nexin
 (tools/nebula/hud.py), own work, no outside source. hud_pics.webp (station and gun pictures): renders of our own models above.
 screens.webp (the banner of the loading and results screens): a render of our own models above (tools/nebula/pictures.py).

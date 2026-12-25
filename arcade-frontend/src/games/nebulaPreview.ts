@@ -1,8 +1,9 @@
-// Nexin Nebula in the Menagerie (docs/art/nexin-nebula.md): the Scout, the Dreadnought, the station and the home docks as the game draws
-// them, with a button per state. No server; nebulaArtPage.ts draws them (?preview=scout|dreadnought|station|dock) and the Menagerie
+// Nexin Nebula in the Menagerie (docs/art/nexin-nebula.md): the Scout, the big hulls, the station and the home docks as the game draws
+// them, with a button per state. No server; nebulaArtPage.ts draws them (?preview=scout|interceptor|gunship|dreadnought|station|dock) and the Menagerie
 // shows the page in a frame (matchmaker-frontend terrainFrames.ts).
 import { ARM_ANGLES, BARE, type ArmState, type Loadout, type StationLook } from "../art/nebulaModels";
 import type { Actor, Made as View } from "./nebulaArtPage";
+import RULES from "./nebulaFullRules.json";
 
 export interface Live { view: View; zoom: number; caption: string; buttons: { id: string; label: string }[]; press(id: string, t: number): void }
 const FULL: Loadout = { engine: 3, shield: 3, bot: 3, gun: "needle" };
@@ -32,32 +33,46 @@ function scout(): Live {
   };
 }
 
-/** One Dreadnought of each team, turning; the buttons that fire show one ship and the full size of its blast. */
-function dreadnought(): Live {
-  const X = [-1.5, -0.5, 0.5, 1.5], cls = "dreadnought" as const, DREAD_FULL: Loadout = { cls, engine: 3, shield: 3, bot: 3, gun: "shock" }; let id = "bare", one = 0;
-  const wrecks = X.map((x, team) => ({ cls, team, x: x * 104, y: 0, vx: 8, vy: 0, a: 0, at: -1e9, seed: team * 7 + 2 }));
+/** What differs between the big hulls' pages: `gap` between the four ships, the picture's zoom, where the one that fires
+ *  stands and how far it aims, and its two guns by their buttons. A charging gun swells first; a beam burns on and heats. */
+interface Big { name: string; gap: number; zoom: number; stand: number; aim: number; every: number; big: "shock" | "focus" | "charged"; bigLabel: string; fires: readonly [string, string]; charge?: number; beam?: readonly [number, number]; heat?: number }
+const BIG: Record<"dreadnought" | "interceptor" | "gunship", Big> = {
+  dreadnought: { name: "Dreadnought", gap: 104, zoom: 1.75, stand: -165, aim: 290, every: 2.5, big: "shock", bigLabel: "Shockwave gun", fires: ["Siege gun fires", "Shockwave gun fires"] },
+  interceptor: { name: "Interceptor", gap: 84, zoom: 2.3, stand: -150, aim: 0, every: 0, big: "focus", bigLabel: "Focusing laser", fires: ["Laser burns", "Focusing laser heats up"], beam: [RULES.weapons.laser.range, RULES.weapons.focus.range], heat: 1 / RULES.weapons.focus.heat },
+  gunship: { name: "Gunship", gap: 96, zoom: 2, stand: -165, aim: 330, every: 2, big: "charged", bigLabel: "Charged plasma gun", fires: ["Plasma gun fires", "Charged plasma fires"], charge: RULES.weapons.charged.charge },
+};
+/** One big ship of each team, turning; the buttons that fire show one ship and the full size of what it does. */
+function bigHull(cls: keyof typeof BIG): Live {
+  const X = [-1.5, -0.5, 0.5, 1.5], B = BIG[cls], ALL: Loadout = { cls, engine: 3, shield: 3, bot: 3, gun: B.big }; let id = "bare", one = 0, since = 0;
+  const wrecks = X.map((x, team) => ({ cls, team, x: x * B.gap, y: 0, vx: 8, vy: 0, a: 0, at: -1e9, seed: team * 7 + 2 }));
   const actors: Actor[] = X.map((x, team) => ({ team, fit: { cls }, at: (t: number) => {
     const s = states[id], w = wrecks[team]; if (s.down) { if (t - w.at > 3) w.at = t; return { x: 3000, y: 0, a: 0, px: 0, py: 0 }; }
-    if (s.fires) return { x: team === one ? -165 : 3000, y: 0, a: 0, px: 0, py: 0 };
-    const a = t * 0.35 + team * 1.6, p = s.idle ? 0 : 1; return { x: x * 104, y: 0, a, px: p * Math.cos(a), py: p * Math.sin(a) };
+    if (s.fires) return { x: team === one ? B.stand : 3000, y: 0, a: 0, px: 0, py: 0 };
+    const a = t * 0.35 + team * 1.6, p = s.idle ? 0 : 1; return { x: x * B.gap, y: 0, a, px: p * Math.cos(a), py: p * Math.sin(a) };
   } }));
   const states: Record<string, { label: string; fit?: Partial<Loadout>; hurt?: number; idle?: boolean; patch?: number; mend?: boolean; fires?: boolean; down?: boolean }> = {
     bare: { label: "Bare" }, engine1: { label: "Engine 1", fit: { engine: 1 } }, engine2: { label: "Engine 2", fit: { engine: 2 } }, engine3: { label: "Engine 3", fit: { engine: 3 } },
     shield1: { label: "Shield 1", fit: { shield: 1 } }, shield2: { label: "Shield 2", fit: { shield: 2 } }, shield3: { label: "Shield 3", fit: { shield: 3 } },
     bot1: { label: "Repair bot 1", fit: { bot: 1 } }, bot2: { label: "Repair bot 2", fit: { bot: 2 } }, bot3: { label: "Repair bot 3", fit: { bot: 3 } },
-    shock: { label: "Shockwave gun", fit: { gun: "shock" } }, full: { label: "Everything", fit: DREAD_FULL }, idle: { label: "Everything, engine off", fit: DREAD_FULL, idle: true },
-    fireSiege: { label: "Siege gun fires", fires: true }, fireShock: { label: "Shockwave gun fires", fit: { gun: "shock" }, fires: true },
+    big: { label: B.bigLabel, fit: { gun: B.big } }, full: { label: "Everything", fit: ALL }, idle: { label: "Everything, engine off", fit: ALL, idle: true },
+    fire: { label: B.fires[0], fires: true }, fireBig: { label: B.fires[1], fit: { gun: B.big }, fires: true },
     scorched: { label: "Scorched", hurt: 1 }, torn: { label: "Torn open", hurt: 2 }, shimmer: { label: "Shield stops a shot", fit: { shield: 3 }, patch: 0.8 },
     welding: { label: "Bot welding", fit: { bot: 3 }, hurt: 1, mend: true, idle: true }, down: { label: "Destroyed", down: true },
   };
   return {
-    view: { me: -1, cam: [0, 0], actors, wrecks }, zoom: 1.75, caption: "The Dreadnought in each team's colours",
+    view: { me: -1, cam: [0, 0], actors, wrecks }, zoom: B.zoom, caption: `The ${B.name} in each team's colours`,
     buttons: [...Object.entries(states).map(([k, s]) => ({ id: k, label: s.label })), { id: "team", label: "Next team" }],
     press(k, t) {
       if (k === "team") one = (one + 1) % 4; else if (states[k]) id = k;
-      const s = states[id];
+      const s = states[id], up = s.fit?.gun === B.big; since = t;
+      const into = (now: number) => Math.max(0, now - since - 0.4) % B.every;
       for (const w of wrecks) w.at = s.down ? t + 0.2 * w.team : -1e9;
-      for (const o of actors) { o.fit = { ...BARE, ...s.fit, cls }; o.hurt = s.hurt ?? 0; o.patch = s.patch; o.mend = s.mend; o.fires = s.fires ? { from: t + 0.4, to: 1e9, every: 2.5, aim: 290 } : undefined; }
+      for (const o of actors) {
+        o.fit = { ...BARE, ...s.fit, cls }; o.hurt = s.hurt ?? 0; o.patch = s.patch; o.mend = s.mend; o.charge = undefined; o.beam = undefined;
+        o.fires = s.fires && !B.beam ? { from: t + 0.4 + (up ? B.charge ?? 0 : 0), to: 1e9, every: B.every, aim: B.aim } : undefined;
+        if (s.fires && up && B.charge) o.charge = (now) => { const u = into(now); return u < B.charge! ? u / B.charge! : 0; };
+        if (s.fires && B.beam) o.beam = (now) => { const u = (now - t - 0.4) % 7; return u > 0 && u < 5.5 ? { len: B.beam![up ? 1 : 0], stopped: false, heat: up ? Math.min(1, u / B.heat!) : 0 } : null; };
+      }
     },
   };
 }
@@ -97,4 +112,4 @@ function dock(): Live {
   };
 }
 
-export const LIVE: Record<string, () => Live> = { scout, dreadnought, station, dock };
+export const LIVE: Record<string, () => Live> = { scout, interceptor: () => bigHull("interceptor"), gunship: () => bigHull("gunship"), dreadnought: () => bigHull("dreadnought"), station, dock };
