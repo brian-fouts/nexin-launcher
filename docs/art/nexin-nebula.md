@@ -298,6 +298,9 @@ numbers or station pointer. The only exceptions are the shop while docked and th
 - The tooltip compares what you have with what you'd get: health, speed, damage, and price of a full build. Not enough gold, owned
   and top step look like the house shop.
 - It closes when you undock, or when the station you're docked on gets hit.
+- **For the artist (built, step 8):** `arcade-frontend/public/sprites/nexin-nebula/shop.json` in the house format (`image`, `width`,
+  `height`, `frames`), frames `needle`, `engine1` to `engine3`, `shield1` to `shield3`, `repair1` to `repair3`, and the game's name in
+  `shopLogic.ts` `SHIPPED_ATLASES`. Until all ten are there the shop stays shut and its hint hidden; nothing stands in for them.
 
 ## Sounds
 

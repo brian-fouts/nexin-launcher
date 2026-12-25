@@ -291,8 +291,10 @@ def test_bounties_are_in_the_scoreboard_only():
 
 def test_bounties_grow_once_a_second_not_with_every_message():
     g, me, foe = scene()
-    put(g, foe, 3200, 1000)
-    foe.survived = 40.0
+    for i, s in enumerate(g.ships):  # each grows at a moment of its own
+        if s is not me:
+            put(g, s, 3200 + 5 * i, 1000)
+        s.survived = 40.0 + i / 12
     changes, v = 0, g.view("p1")["bv"]
     for _ in range(60):
         g.step(DT)
