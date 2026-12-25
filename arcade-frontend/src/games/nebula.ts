@@ -2,7 +2,7 @@
 // WASD thrusts, the mouse aims, the left button fires. The server decides everything; this sends what you press and draws
 // its views, all on one timeline (nebulaPredict.ts), so shots land where enemies appear. Messages go only into the HUD's
 // fixed places (nebulaHud.ts).
-import { loadClips, play, prepare } from "../audio";
+import { audioCtx, loadClips, play } from "../audio";
 import { ARM_ANGLES, BARE, STATION, type StationLook } from "../art/nebulaModels";
 import { nebulaCrosshair, type MapMark, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
 import { NebulaHud } from "./nebulaHud";
@@ -69,7 +69,6 @@ export default function nebula(c: GameCtx): GameClient {
   const load = () => {
     if (loading || scene || gone || !stat) return;
     loading = true;
-    if (!clips) { clips = true; try { prepare(); } catch { /* no sound on this machine */ } void loadClips(NEBULA_CLIPS); } // behind the loading card: it stalls the page
     NebulaScene.load(c.canvas, Array.from({ length: SHIPS }, (_, i) => teamOf(i)), docks()).then((s) => { if (gone) s.destroy(); else { scene = s; perf.ready = true; } })
       .catch((e) => { // the loading card stays, and the files are asked for again
         if (++misses === 2) console.error("Nexin Nebula: its files won't load", e);
@@ -230,6 +229,7 @@ export default function nebula(c: GameCtx): GameClient {
       hud.frame();
       if (!stat || !g || !scene) return;
       const t0 = performance.now(), dt = Math.min(0.1, Math.max(0, now / 1000 - last)); last = now / 1000; frame.now = last;
+      if (!clips && audioCtx()) { clips = true; void loadClips(NEBULA_CLIPS); }
       const levels = stat.hpLevels ?? 4; // a match begun before this release tells hulls apart in four steps
       const [w, h] = canvasSize(c.canvas); garage?.frame(w, h);
       viewBox(w, h, stat.viewArea, stat.aspect[0], stat.aspect[1], box); aspect = Math.round((w / Math.max(1, h)) * 100) / 100;

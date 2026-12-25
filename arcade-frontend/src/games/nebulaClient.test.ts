@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 import rules from "./nebulaRules.json";
 import { diff } from "./nebulaWrap";
 
-const S = vi.hoisted(() => ({ prepared: 0, fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any }));
+const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any }));
 vi.mock("./nebulaHud", async (real) => { const m = await real<typeof import("./nebulaHud")>(); return { ...m, NebulaHud: class extends m.NebulaHud { view(...a: Parameters<InstanceType<typeof m.NebulaHud>["view"]>) { S.map = { ...a[4], ships: a[4].ships.map((x: any) => ({ ...x })) }; return super.view(...a); } } }; });
-vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, prepare: () => { S.prepared++; }, loadClips: async () => {} }));
+vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => null, loadClips: async () => {} }));
 vi.mock("./nebulaScene", () => ({
   NebulaScene: { load: async () => {
     S.loads++; if (S.fail-- > 0) throw new Error("missing file");
@@ -56,10 +56,6 @@ describe("Nexin Nebula client", () => {
       if (loads < 6) expect(client.loadNote()).toMatch(/files aren't loading.*keeps trying/);
     }
     expect(client.loadNote()).not.toBeNull(); step(view()); expect(client.loadNote()).toBeNull(); expect(said).toHaveBeenCalledTimes(1); said.mockRestore();
-  });
-  it("the sound output is built behind the loading card, not on your first key (it stalls the page for 0.1 s)", async () => {
-    S.prepared = 0; S.fail = 1; await begin(); expect(client.busy()).toBe(true); expect(S.prepared).toBe(1);
-    await vi.advanceTimersByTimeAsync(2100); await settle(); step(view()); dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); expect(S.prepared).toBe(1);
   });
   it("keys and clicks send nothing until you can see your ship", async () => {
     S.fail = 1; await begin();

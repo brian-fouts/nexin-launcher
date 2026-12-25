@@ -182,13 +182,3 @@ describe("audio.ts groups (Skimmer weapon picks)", () => {
     expect(a.playing()).toBe(2);
   });
 });
-
-describe("prepare(): the sound output built behind a loading screen (Nexin Nebula)", () => {
-  it("costs the first key nothing, stays silent until unlock(), and changes nothing for a game that never asks", async () => {
-    vi.resetModules(); const a = await import("./audio"), n = fetched.length;
-    expect(a.audioCtx()).toBeNull(); a.prepare(); const built = fake; expect(a.audioCtx()).toBe(built); a.prepare(); expect(a.audioCtx()).toBe(built);
-    expect(fetched.length).toBe(n); await a.loadClips(["neb_shot1"]); a.play("neb_shot1"); expect(started).toHaveLength(0); // the shared set waits for unlock
-    a.unlock(); expect(a.audioCtx()).toBe(built); expect(fetched.length).toBeGreaterThan(n + 1); a.play("neb_shot1"); expect(started).toHaveLength(1);
-    vi.resetModules(); const b = await import("./audio"), m = fetched.length; b.unlock(); expect(b.audioCtx()).not.toBeNull(); expect(fetched.length).toBeGreaterThan(m);
-  });
-});
