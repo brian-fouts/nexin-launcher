@@ -190,16 +190,26 @@ On an unthrottled laptop: 60 fps.
 
 F1 Draw calls ≤ 120 in that fight (plan: 150): ships ≤ 4 each, station ≤ 16, docks ≤ 4 each, background ≤ 4, all shots and
    particles instanced in ≤ 12.
-F2 Triangles on screen ≤ 150k. Per model: Scout to Fighter ≤ 3k, Gunship to Dreadnought ≤ 6k, all parts of one ship ≤ 2k
-   more, station ≤ 40k in any state, dock ≤ 12k. No LOD needed: the zoom is fixed. A Scout is about 33 px wide at 1080p,
-   so detail beyond this can't be seen.
-F3 Textures: ship ≤ 512², station ≤ 2048², dock ≤ 1024², effects atlas ≤ 1024², background ≤ 3 layers of ≤ 2048². GPU texture
-   memory ≤ 96 MB with mipmaps. Team colour is a material tint or one mask, not four texture sets.
+   Release 3: all new shots, beams and blasts add ≤ 4 calls (Release 2's maximum: 64).
+F2 Triangles on screen ≤ 150k (Release 2's artificial maximum: 145.8k), station ≤ 40k in any state, dock ≤ 12k. Release 3:
+   - every hull ≤ 6.3k with everything on: damaged, gun, engine, shield and bots at step 3 (the Scout today: about 6.3k);
+   - the engine, shield and bot parts are reused (3.4k), which leaves for the hull with its damage and guns: Interceptor and
+     Fighter ≤ 2.5k, Gunship, Missile frigate and Dreadnought ≤ 2.9k;
+   - break-up pieces ≤ 4k per ship, all together;
+   - no far version: the zoom is fixed. For more detail, cut the station deck from 20.8k to 14k: about 550 more per ship.
+F3 Textures: Scout and parts ≤ 512² each, the five other hulls together one shared 1024² set of 5 maps (≤ 460 KB), station
+   ≤ 2048², dock ≤ 1024², effects atlas ≤ 1024², background ≤ 3 layers of ≤ 2048². GPU texture memory ≤ 128 MiB with mipmaps
+   (counted from the file sizes in pixels: about 94 in Release 2, about 120 with the shared set). Team colour is a material
+   tint or one mask, not four texture sets.
 F4 Lights: one directional and one ambient. No shadow maps, no point lights; blasts and engines are emissive or additive.
 F5 Particles pooled: at most 600 quads in play; at most 900 per batch in the artificial maximum. Heap growth ≤ 2 MB over the 10 s fight.
 F6 Pixel ratio capped at 2. All materials and blast effects are warmed up before "loaded" is sent: no hitch at the first
    siege blast.
 F7 First visit ≤ 6 MB, sounds included; the five other hulls count. Arcade image growth ≤ 12 MB.
+   - Models and textures together ≤ 4.4 MB from Release 3 (3 MB before). The limit in `nebulaArt.test.ts` moves when the first
+     hull needs it.
+   - New in Release 3: model ≤ 100 KB per hull, all effects ≤ 150 KB, all pictures ≤ 150 KB, all sounds ≤ 300 KB.
+   - First place to save: the station deck's textures (974 KB).
 F8 The HUD writes to the DOM only when a value changes: 0 writes over 100 steady views. The minimap redraws at ≤ 15 Hz.
 
 ## L: life records
