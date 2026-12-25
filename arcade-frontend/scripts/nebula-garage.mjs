@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Nexin Nebula's garage through the real launcher (nebula-stack.mjs): Ann signs in, starts a match, earns gold, buys an engine
-// step in her dock, dies (half of the unspent gold goes), leaves, and comes back to the same ship with its gold and parts.
+// step in her dock, dies (half of the unspent gold goes) with a key still down, shops with it, launches with a new press, leaves, and comes back to the same ship with its gold and parts.
 //   POSTGRES_HOST=... POSTGRES_PORT=... node scripts/nebula-garage.mjs <out dir> --python <arcade python> --mm-python <matchmaker python>
 import { sleep, steer } from "./nebula-browser.mjs";
 import { stack, underHarness } from "./nebula-stack.mjs";
@@ -28,14 +28,19 @@ try {
   await until(ann, `(${HUD}).gold >= 120`, "gold to lose", 60); // so half of it is plain to see
   let last = await ann.ev(HUD), dead = null; const t1 = Date.now();
   while (!dead && Date.now() - t1 < 240000) { const e = await ann.ev(SEE).catch(() => null); if (e?.end) break; await steer(ann, e, (Date.now() - t1) / 1000, "2"); const h = await ann.ev(HUD); if (h.back) dead = h; else last = h; }
-  for (const k of "wasd") await ann.key(k, false); await ann.fire(false, 640, 300);
+  for (const k of "wasd") await ann.key(k, false); await ann.key("w", true); await ann.fire(false, 640, 300); // she goes on steering
   check("dying costs half of the unspent gold, and no part", dead && Math.abs(dead.gold - last.gold / 2) <= Math.max(3, last.gold * 0.02) && dead.parts[0] === 1, dead ? `${last.gold} -> ${dead.gold}, parts ${dead.parts}; "${dead.pen}"` : "never died"); await ann.shot("garage-dead.png");
-  await until(ann, `!(${HUD}).back`, "the respawn"); await sleep(500); const left = await ann.ev(HUD), away = Date.now();
+  await until(ann, `!(${HUD}).back`, "the respawn"); await sleep(2500);
+  const spot = `(() => { const m = window.__nebula.me; return [m.x, m.y]; })()`, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), s0 = await ann.ev(spot), kept = await ann.ev(HUD); await sleep(1500);
+  check("a key held through death doesn't launch the new ship, and the hint says B", far(s0, await ann.ev(spot)) < 1 && kept.hint, kept.pen); await ann.shot("garage-held.png");
+  await ann.key("b", true); await ann.key("b", false); await sleep(400); check("B opens the shop with the key still down", (await ann.ev(HUD)).shop); await ann.key("b", true); await ann.key("b", false);
+  await ann.key("w", false); await sleep(600); const s1 = await ann.ev(spot); await ann.key("w", true); await sleep(700); const s2 = await ann.ev(spot); await ann.key("w", false);
+  check("let go and pressed again, it launches", far(s0, s1) < 1 && far(s1, s2) > 60, `${Math.round(far(s1, s2))} px in 0.7 s`); const kills = `Number([...document.querySelectorAll(".sk-brow")].find((e) => /Ann/.test(e.textContent)).lastChild.textContent.split("/")[0])`, had = await ann.ev(kills), left = await ann.ev(HUD), away = Date.now();
   await ann.S("Page.navigate", { url: home + "/games/nexin-nebula" }); await sleep(12000);
   await until(ann, `(() => { const b = [...document.querySelectorAll("button, a")].find((x) => /^(Join|Rejoin|Back to your game|Rejoin game)$/i.test(x.textContent.trim()) && !x.disabled); if (!b) return false; b.click(); return true; })()`, "a way back in"); await inGame(ann); await sleep(700);
-  const back = await ann.ev(HUD), gone = (Date.now() - away) / 1000, e = await until(ann, SEE, "ann's ship"), most = left.gold + 4 * gone + 3 * gone + 5;
+  const back = await ann.ev(HUD), gone = (Date.now() - away) / 1000, e = await until(ann, SEE, "ann's ship"), won = (await ann.ev(kills)) - had, most = left.gold + 4 * gone + 3 * gone + 5 + won * 250 + 150; // the bot at her controls kills and captures too
   check("comes back to the same ship, with its gold and parts", (await ann.ev(`new URLSearchParams(location.search).get("session_id")`)) === sid && e.me === slot && back.parts[0] === 1 && back.gold >= left.gold / 2 && (await ann.ev(status)) === "playing as Ann" && (await ann.ev(board)).includes("Ann"), `ship ${slot} -> ${e.me}, ${left.gold} -> ${back.gold} gold after ${gone.toFixed(0)} s, parts ${back.parts}`);
-  check("nothing came in twice while away", back.gold <= most, `${back.gold} of at most ${Math.round(most)}`); await ann.shot("garage-back.png");
+  check("nothing came in twice while away", back.gold <= most, `${back.gold} of at most ${Math.round(most)}, ${won} kills`); await ann.shot("garage-back.png");
 } catch (e) { bad = e; }
 if (bad) check("the walk through", false, String(bad.message ?? bad).slice(0, 900));
 const real = errors.filter((e) => !/React Router Future Flag|\/\?token=\S+' failed: Page entered Back-Forward Cache/.test(e)); // the library's notice; Vite's own socket (not in a build)

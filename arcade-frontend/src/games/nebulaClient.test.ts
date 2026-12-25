@@ -107,7 +107,28 @@ describe("Nexin Nebula client", () => {
     for (const code of ["KeyQ", "KeyE", "KeyB", "Space", "Digit1", "ArrowUp"]) { dom.dispatch(dom.canvas, "keydown", { code, key: code }); now += 60; }
     expect(sent.filter((m) => m.mx || m.my || m.fire)).toHaveLength(0);
     dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); expect(sent[sent.length - 1]).toMatchObject({ mx: 1, my: 0, fire: 0 });
-    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aim", "aspect", "dist", "fire", "mx", "my", "press", "seq"]);
+    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aim", "aspect", "dist", "fire", "life", "mx", "my", "press", "seq"]);
+  });
+  it("a key you still hold when your new ship docks doesn't launch it: let go and press again", async () => {
+    await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string) => dom.dispatch(dom.canvas, type, { code, key: code }), dock = { st: "docked", life: 2 }; let from = 0; const at = () => Math.round(((now - from) / 1000) * 30) + 1;
+    key("keydown", "KeyW"); from = now; expect(last()).toMatchObject({ my: -1, life: 1 }); const held = last().seq;
+    step(view({ ships: [] }, { st: "dead", back: 5, seq: held, at: at() }));
+    for (let i = 0; i < 40; i++) { step(view({}, { ...dock, seq: held, at: at(), wait: 1 })); key("keydown", "KeyW"); expect(S.played).not.toContain("neb_launch"); }
+    expect(S.drawn[S.drawn.length - 1].cy).toBe(1000); expect(last()).toMatchObject({ mx: 0, my: 0, life: 2 }); // it says so to the server too
+    key("keyup", "KeyW"); now += 60; key("keydown", "KeyW"); expect(last()).toMatchObject({ my: -1, life: 2 }); step(view({}, { ...dock, seq: held, at: at() })); step(view({}, { ...dock, seq: held, at: at() }));
+    expect(S.drawn[S.drawn.length - 1].cy).not.toBe(1000); // away at once on this screen
+  });
+  it("another key launches while the old one is still down, and in flight both count", async () => {
+    await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string) => dom.dispatch(dom.canvas, type, { code, key: code });
+    key("keydown", "KeyW"); step(view({}, { st: "docked", life: 2 })); expect(last()).toMatchObject({ mx: 0, my: 0 }); now += 60;
+    key("keydown", "KeyD"); expect(last()).toMatchObject({ mx: 1, my: 0 }); const n = last().seq, from = now; for (let i = 0; i < 4; i++) step(view({}, { st: "docked", life: 2, seq: n, at: Math.round(((now - from) / 1000) * 30) + 1 }));
+    expect(last()).toMatchObject({ mx: 0.707, my: -0.707 });
+  });
+  it("a press the server takes for an old one counts as let go here too", async () => {
+    await begin(); step(view({}, { st: "docked" })); const last = () => sent[sent.length - 1]; now += 60;
+    dom.dispatch(dom.canvas, "keydown", { code: "KeyW", key: "w" }); expect(last()).toMatchObject({ my: -1 });
+    step(view({}, { st: "docked", seq: last().seq - 1, wait: 1 })); expect(last()).toMatchObject({ my: -1 }); // it hasn't seen the press yet
+    step(view({}, { st: "docked", seq: last().seq, wait: 1 })); expect(last()).toMatchObject({ mx: 0, my: 0 });
   });
   it("aims at the mouse from the middle of the view, and a click fires at once on this screen", async () => {
     await begin(); step(view()); step(view());

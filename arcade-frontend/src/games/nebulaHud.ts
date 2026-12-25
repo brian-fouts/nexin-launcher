@@ -25,7 +25,7 @@ const meter = (kind: string, name: string): Meter => {
   const el = div(`neb-meter ${kind}`), b = document.createElement("b"), well = div("neb-well"), fill = div("neb-fill"), num = span(""); b.textContent = name; well.append(fill); el.append(b, well, num); return { el, num, fill };
 };
 
-const BOUNTY = "Bounty: the gold for destroying this ship";
+const BOUNTY = "Bounty: the gold for destroying this ship. It pays less from your third time in 3 minutes";
 export class NebulaHud {
   readonly shell: Hud;
   readonly log = new Log();

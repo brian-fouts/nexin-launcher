@@ -70,6 +70,15 @@ describe("Nexin Nebula's shop", () => {
     step(view(deck)); key("KeyB"); expect(open()).toBe(true); step(view({ ...deck, shop: false })); expect(open()).toBe(false); step(view(deck)); expect(open()).toBe(false);
     key("KeyB"); step(view({ st: "dead", shop: false, back: 5 }, { ships: [] })); expect(open()).toBe(false); step(view({ life: 2 })); expect(open()).toBe(false);
   });
+  it("a key still down from your last flight doesn't keep the shop shut: the hint and B work until you press it again", async () => {
+    await begin({ st: "flying", shop: false }); key("KeyW"); step(view({ st: "dead", shop: false, back: 5 }, { ships: [] })); expect(hinted()).toBe(false);
+    step(view({ life: 2 })); expect(hinted()).toBe(true); key("KeyW", { repeat: true }); key("KeyB"); expect(open()).toBe(true); for (let i = 0; i < 30; i++) step(view({ life: 2 })); expect(open()).toBe(true);
+    up("KeyW"); expect(open()).toBe(true); key("KeyW"); expect(open()).toBe(false); // a new press: off it goes
+  });
+  it("flown home with the key still down, B lets go of it and opens", async () => {
+    await begin({ st: "flying", shop: true }); key("KeyD"); expect(hinted()).toBe(false); key("KeyB"); expect(open()).toBe(true); expect(sent[sent.length - 1]).toMatchObject({ mx: 0, my: 0 });
+    step(view({ st: "flying" })); expect(open()).toBe(true); key("KeyD", { repeat: true }); expect(open()).toBe(true); up("KeyD"); key("KeyD"); expect(open()).toBe(false);
+  });
   it("a click buys the next step by the name the server knows, and nothing you have already", async () => {
     await begin({ gold: 5000, parts: [1, 0, 3] }); key("KeyB"); step(view({ gold: 5000, parts: [1, 0, 3] }));
     const buys = () => sent.filter((m) => m.act).map((m) => m.item);
@@ -129,7 +138,7 @@ describe("with gold on", () => {
     for (const e of dom.hud.children) if (e !== bar) expect(words(e)).not.toMatch(/165|411/);
   });
   it("the bounty column has a gold heading, and leaves before a name is cut (1024 px); three teams stand two by two", async () => {
-    await begin(); expect(dom.hud.all("neb-bounty")).toHaveLength(2); expect((dom.hud.all("neb-bounty")[0] as any).title).toMatch(/^Bounty/); client.destroy();
+    await begin(); expect(dom.hud.all("neb-bounty")).toHaveLength(2); expect((dom.hud.all("neb-bounty")[0] as any).title).toMatch(/^Bounty.*pays less from your third time in 3 minutes/); client.destroy();
     expect(showsBounty(boardWidth(1024))).toBe(false); for (const w of [1152, 1280, 1920]) expect(showsBounty(boardWidth(w)), `${w}`).toBe(true);
     dom.hud.children.length = 0; const make = (await import("./nebula")).default, st = { ...stat(), nteams: 3, perTeam: 4 };
     client = make({ canvas: dom.canvas, g2: null, hud: dom.hud, send: () => {}, meId: "ann", role: "player", toast: () => {} } as any); const v = view({}, { sc: [0, 0, 0] }); client.state(v, [], st, now); await settle(); step(v);

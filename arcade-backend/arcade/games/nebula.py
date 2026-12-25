@@ -126,11 +126,13 @@ class Ship:
         """A browser connected: its numbers start again."""
         self.seq, self.at, self.press = -1, 0, 0
         self.last_input: tuple | None = None
+        self.loose = False  # its thrust keys have been up since the ship docked: only then does thrust launch it
         self.msg_at = self.active_at = t
 
     # -------------------------------------------------------------------- one life
     def place_at(self, x: float, y: float) -> None:
         self.life += 1
+        self.loose = self.last_input is not None and not (self.last_input[0] or self.last_input[1])
         self.state, self.x, self.y, self.vx, self.vy = DOCKED, x, y, 0.0, 0.0
         self.px, self.py, self.dx, self.dy = x, y, 0.0, 0.0
         self.hull, self.shield = self.hull_max, self.shield_max
@@ -349,6 +351,13 @@ class Game(BaseGame):
         now = (mx, my, aim, dist, fire, s.press)
         touched = bool(mx or my or fire or clicked) or (s.last_input is not None and now != s.last_input)
         s.last_input = now
+        # a key that was down when the ship docked doesn't launch it: it must come up first. `life`: the ship on the page's
+        # screen, so a key pressed for the last one, its message still on the way, is no fresh press either. (A page of
+        # release 1 doesn't say; the other half holds for it too.)
+        if not (mx or my):
+            s.loose = True
+        elif "life" in msg and msg["life"] != s.life:
+            s.loose = False
         if touched:
             s.active_at = self.t
             if s.bot:
@@ -497,7 +506,7 @@ class Game(BaseGame):
                 self._dock(s)
             return
         if s.state == DOCKED:
-            if s.mx == 0 and s.my == 0:
+            if s.mx == 0 and s.my == 0 or not (s.bot or s.loose):
                 self._mend(s, dt)
                 return
             s.state = FLYING  # the first thrust launches you, at full speed where you aim
@@ -1030,6 +1039,8 @@ class Game(BaseGame):
               "life": s.life, "gun": s.gun, "seq": s.seq, "at": s.at, "cd": round(max(0.0, s.cd), 2)}
         if s.bot:
             me["auto"] = 1  # a bot has the controls until you touch one
+        if s.state == DOCKED and not (s.bot or s.loose):
+            me["wait"] = 1  # let the thrust keys go first
         if "charge" in w:
             me["ch"] = round(s.charge / w["charge"], 2)
         if self.protected(s):

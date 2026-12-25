@@ -141,9 +141,10 @@ export function boardRows(board: readonly any[], perTeam: number, teams: number)
 
 /** WASD (and nothing else) thrusts. Other layouts' letters come through `code`. */
 export const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0] };
-export function thrustOf(held: ReadonlySet<string>, out: { x: number; y: number }) {
+/** `stuck`: keys that count only when they are pressed again (they were down when the ship docked). */
+export function thrustOf(held: ReadonlySet<string>, out: { x: number; y: number }, stuck?: ReadonlySet<string>) {
   let x = 0, y = 0;
-  for (const k of held) { const m = MOVE[k]; if (m) { x += m[0]; y += m[1]; } }
+  for (const k of held) { const m = stuck?.has(k) ? undefined : MOVE[k]; if (m) { x += m[0]; y += m[1]; } }
   const n = Math.hypot(x, y) || 1;
   out.x = Math.round((x / n) * 1000) / 1000; out.y = Math.round((y / n) * 1000) / 1000;
   return out;

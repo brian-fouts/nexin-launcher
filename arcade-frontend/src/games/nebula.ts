@@ -22,7 +22,7 @@ const FRESH = 500; // ms without the match moving on, after which your gun stops
 export interface NebulaPerf { ready: boolean; frames: number; ms: number[]; calls: number; triangles: number; clears: number; me: { x: number; y: number; gap: number }; cam: { x: number; y: number }; view: { w: number; h: number }; writes: number; views: number; frame: Frame }
 
 export default function nebula(c: GameCtx): GameClient {
-  const hud = new NebulaHud(c), player = c.role === "player", garage = player ? new Garage(c.hud, hud, c.send) : null;
+  const hud = new NebulaHud(c), player = c.role === "player", garage = player ? new Garage(c.hud, hud, c.send, () => letGo()) : null;
   const time = new Clock(), own = new Own(time), shots = new Shots(), gun = new Trigger(), sender = new Sender();
   const others = Array.from({ length: SHIPS }, () => new Other());
   const flights: Flight[] = Array.from({ length: SHIPS }, () => ({ thrust: 0, top: 0, friction: 0 }));
@@ -33,7 +33,7 @@ export default function nebula(c: GameCtx): GameClient {
   const flashes: Flash[] = Array.from({ length: 24 }, () => ({ on: false, ship: 0, gun: -1, side: 0, a: 0, t: 0 }));
   const booms: Boom[] = Array.from({ length: 12 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, a: 0, team: 0, seed: 0 }));
   const ripples: Ripple[] = Array.from({ length: 16 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0 }));
-  const box = { w: 1192, h: 671, k: 1 }, held = new Set<string>(), thrust = { x: 0, y: 0 }, mouse = { x: 0, y: 0, down: false, in: false };
+  const box = { w: 1192, h: 671, k: 1 }, held = new Set<string>(), stuck = new Set<string>(), thrust = { x: 0, y: 0 }, mouse = { x: 0, y: 0, down: false, in: false };
   const arms: Part[] = ["none", "none", "none", "none"], built = [false, false, false, false], gunAim: number[] = [...ARM_ANGLES], gunSeen = [-1e9, -1e9, -1e9, -1e9];
   const look: StationLook = { team: -1, arms, orb: "none", open: 0, burnt: 0, aim: gunAim };
   const frame: Frame = { now: 0, cx: 0, cy: 0, w: 1192, h: 671, me: -1, ships, shots: shots.list, sparks, flashes, booms, ripples, station: null };
@@ -97,26 +97,31 @@ export default function nebula(c: GameCtx): GameClient {
   const send = (now: number, hard: boolean) => {
     if (!player || !me || !scene) return; // a bot flies your ship until you can see it
     aimNow();
+    if (!talked) { talked = true; if (me.st === "docked") letGo(); }
     if (!sender.due(now, hard, aim)) return;
     sender.sent(now, aim);
+    if (thrust.x || thrust.y) { if (!going) { going = true; pushed = seq + 1; } } else going = false;
     time.input(++seq, thrust.x, thrust.y, aim, now);
-    c.send({ seq, mx: thrust.x, my: thrust.y, aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach), fire: mouse.down ? 1 : 0, press, aspect });
+    c.send({ seq, mx: thrust.x, my: thrust.y, aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach), fire: mouse.down ? 1 : 0, press, aspect, life: me.life });
   };
   const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey;
-  const steer = () => { const { x, y } = thrust; thrustOf(held, thrust); if (x !== thrust.x || y !== thrust.y) { pending = true; garage?.steer(!thrust.x && !thrust.y); } };
-  let pending = false;
+  /** The keys down now count as let go until they are pressed again: a new ship waits in its dock, whatever you still hold. */
+  const letGo = () => { for (const k of held) stuck.add(k); keys(); };
+  const steer = () => { const { x, y } = thrust; thrustOf(held, thrust, stuck); if (x !== thrust.x || y !== thrust.y) { pending = true; garage?.steer(!thrust.x && !thrust.y); } };
+  const keys = () => { steer(); if (pending) { pending = false; send(performance.now(), true); } };
+  let pending = false, talked = false, going = false, pushed = 0; // pushed: the message this press went out with
   const kd = (e: KeyboardEvent) => {
     if (typing(e)) return;
     if (!e.repeat && e.code === "KeyB") { if (garage?.toggle() && mouse.down) { mouse.down = false; send(performance.now(), true); } return; }
     if (e.code === "Escape") garage?.close();
     if (!/^Key[WASD]$/.test(e.code)) return;
-    held.add(e.code); steer(); if (pending) { pending = false; send(performance.now(), true); }
+    held.add(e.code); keys();
   };
-  const ku = (e: KeyboardEvent) => { if (!held.delete(e.code)) return; steer(); if (pending) { pending = false; send(performance.now(), true); } };
+  const ku = (e: KeyboardEvent) => { stuck.delete(e.code); if (!held.delete(e.code)) return; keys(); };
   const pm = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.in = true; };
   const pd = (e: PointerEvent) => { if (e.button !== 0 || !scene) return; pm(e); if (garage?.takes(e.clientX, e.clientY)) return; mouse.down = true; press++; gun.press(time.at(performance.now())); send(performance.now(), true); };
   const pu = (e: PointerEvent) => { if (e.button !== 0 || !mouse.down) return; mouse.down = false; send(performance.now(), true); };
-  const blur = () => { held.clear(); mouse.down = false; steer(); send(performance.now(), true); };
+  const blur = () => { held.clear(); stuck.clear(); mouse.down = false; steer(); send(performance.now(), true); };
   const cm = (e: Event) => e.preventDefault();
   if (player) {
     window.addEventListener("keydown", kd); window.addEventListener("keyup", ku); window.addEventListener("blur", blur);
@@ -221,7 +226,8 @@ export default function nebula(c: GameCtx): GameClient {
       for (let i = 0; i < SHIPS; i++) if (!inView.has(i) || (me && i === me.id)) { others[i].drop(); fresh[i] = true; }
       if (me) {
         own.view(me, me.auto ? deg[me.id] : null, view.t, old, s2, stat.friction);
-        if (me.life !== life) { life = me.life; born = now / 1000; launched = false; camSet = false; }
+        if (me.life !== life) { life = me.life; born = now / 1000; launched = false; camSet = false; if (me.st === "docked") { own.block = seq; letGo(); } }
+        else if (me.wait && (thrust.x || thrust.y) && me.seq >= pushed) { own.block = seq; letGo(); } // the server saw this press and says it isn't a fresh one
         if (me.st === "dead" && was && was.st !== "dead" && was.id === me.id) died(now);
         cover.see(view.st?.o === teamOf(me.id) && view.st.b > 0, dist(me.x, me.y, stat.station.x, stat.station.y) <= stat.station.deck, me.st === "flying", now / 1000);
         let mine = false; for (const q of shots.list) if (q.mine && q.id < 0) { mine = true; break; }
@@ -251,7 +257,7 @@ export default function nebula(c: GameCtx): GameClient {
       const s = time.at(now), mine = me ? me.id : -1, alive = !!me && me.st !== "dead";
       if (me) { const p = own.draw(s); frame.cx = p.x; frame.cy = p.y; } else if (!camSet) { frame.cx = stat.station.x; frame.cy = stat.station.y; }
       camSet = true;
-      if (me && own.flying && !launched && !me.auto) { launched = true; if (me.st === "docked") sfx("launch"); }
+      if (me && own.flying && !launched && !me.auto) { launched = true; if (me.st === "docked") sfx("launch"); if (stuck.size) { stuck.clear(); keys(); } }
       const home = !!me && alive && me.st === "docked" && !own.flying; if (home && out) sfx("dock"); out = alive && !home;
       for (let i = 0; i < SHIPS; i++) {
         const q = ships[i];

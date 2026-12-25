@@ -893,7 +893,9 @@ What the code needs that it doesn't have (checked 2026-12-25):
   once gold is on. When someone leaves, a bot flies their ship on. If they return while that ship is still a bot's, they take
   it back as it is at their first input (J11); otherwise they get their saved ship and gold on their old team. If people
   now fill that team, they join by the normal rule and keep ship and gold.
-- **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you.
+- **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you. A thrust key
+  that was down when the ship docked doesn't: it must come up and be pressed again, so whoever steers on while dead still gets to shop.
+  The server decides this (`Ship.loose`), and holds the page to it with `me.wait`.
 - **Release switches:** the server has all rules from step 1, with switches in `nebula_data.py` for gold with shop and parts, and
   for the other hulls. While one is off, the server refuses the act, and nothing about it is sent, shown or mentioned.
 - **Rendering:** three.js, orthographic, straight down, filling the canvas, 800,000 px² of world on every screen shape (aspect
