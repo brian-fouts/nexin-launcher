@@ -416,7 +416,7 @@ def test_bots_buy_the_seven_stat_even_spread(monkeypatch):
     c.gold = 7 * ch.SHOP_PRICE
     g._bot_buy(c)
     assert all(c.up[s] == 1 for s in ch.SHOP_STATS)
-    c.gold = 3 * ch.SHOP_PRICE
+    c.gold = 3 * ch.shop_price(1)
     g._bot_buy(c)
     lv = sorted(c.up.values())
     assert lv[-1] - lv[0] <= 1 and c.bought == 10

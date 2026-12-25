@@ -302,7 +302,7 @@ def one_catch_table():
     rows = {}
     for lv in (0, 5, 10, 20):
         m = 1 + ch.DAMAGE_GAIN * lv
-        rival = ch.HP + ch.HEALTH_GAIN * min(ch.SHOP_MAX_LEVEL, ch.ITEMS["bloodletter"]["price"] // ch.SHOP_PRICE + lv)
+        rival = ch.HP + ch.HEALTH_GAIN * min(ch.SHOP_MAX_LEVEL, next(k for k in range(20, -1, -1) if ch.shop_cost(k) <= ch.ITEMS["bloodletter"]["price"]) + lv)
         out = [ch.HOOK_DMG * m + ch.CHOMP_DMG * m]
         out.append(out[0] + bl["per_100"] * ch.D_TYP / 100)
         for dbl in (1, 2):

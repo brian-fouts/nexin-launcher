@@ -156,25 +156,44 @@ def comeback(deficit):
     return min(ch.COMEBACK_CAP, 1 + ch.COMEBACK_STEP * deficit) if deficit >= ch.COMEBACK_FROM else 1.0
 
 
-def match_levels(n, win, lose, e, stretch=1.0):
-    """Levels bought per player (winner, loser) for n per team. Kills interleaved evenly; every player spends all gold
-    as soon as they can, so a victim's bought levels = floor(earned / price). `stretch` x the match length (the fog
-    model in test_chonk_items.py: more passive gold per match)."""
-    total = win + lose
-    length = stretch * KILLS * ttk(even(12), even(12), e) / n
-    gold = [float(ch.START_GOLD)] * 2  # per player, earned so far (team members are alike)
+def scores(n):
+    """Final scores of an n v n match to its default kill limit, from a clear win to a one-kill one."""
+    win = ch.KILL_LIMIT_BASE + ch.KILL_LIMIT_PER_SEAT * n
+    return [(win, round(win * r)) for r in (0.55, 0.7, 0.85)] + [(win, win - 1)]
+
+
+def match_gold(n, win, lose, e, stretch=1.0, star=None):
+    """Gold earned per player (winner, loser) for n per team. Kills interleaved evenly; every player puts all gold into
+    levels as soon as they can, so the bounty is at its highest. `star`: this player's share of the team's kills (even:
+    1/n). `stretch` x the match length (the fog model in test_chonk_items.py: more passive gold per match)."""
+    total, star = win + lose, star or 1 / n
+    length = stretch * win * ttk(even(12), even(12), e) / n
+    gold = [float(ch.START_GOLD)] * 2  # per player, earned so far
+    mean = list(gold)  # the team's average player: what a victim has spent
     score = [0, 0]
     for k in range(1, total + 1):
-        for t in (0, 1):
-            gold[t] += ch.PASSIVE_GOLD * length / total
+        for g in (gold, mean):
+            for t in (0, 1):
+                g[t] += ch.PASSIVE_GOLD * length / total
         team = 0 if round(k * win / total) > score[0] else 1
-        victim_levels = min(len(STATS) * ch.SHOP_MAX_LEVEL, math.floor(gold[1 - team] / ch.SHOP_PRICE))
-        gold[team] += ch.TEAM_SHARE * comeback(score[1 - team] - score[team])
-        gold[team] += (ch.BOUNTY_BASE + ch.BOUNTY_PER_LEVEL * victim_levels) / n
+        bounty = ch.BOUNTY_BASE + ch.BOUNTY_PER_100 * mean[1 - team] / 100
+        for g, share in ((gold, star), (mean, 1 / n)):
+            g[team] += ch.TEAM_SHARE * comeback(score[1 - team] - score[team]) + bounty * share
         score[team] += 1
     assert score == [win, lose]
-    cap = len(STATS) * ch.SHOP_MAX_LEVEL
-    return min(cap, gold[0] / ch.SHOP_PRICE), min(cap, gold[1] / ch.SHOP_PRICE)
+    return tuple(gold)
+
+
+def levels_for(gold):
+    """Levels of ONE stat that `gold` buys (fractions allowed; at most the cap)."""
+    a, b = ch.SHOP_PRICE_STEP / 2, ch.SHOP_PRICE - ch.SHOP_PRICE_STEP / 2
+    return min(float(ch.SHOP_MAX_LEVEL), (math.sqrt(b * b + 4 * a * max(0.0, gold)) - b) / (2 * a))
+
+
+def even_gold(gold, stats=None):
+    """The build that spreads `gold` evenly over the stats."""
+    stats = stats or STATS
+    return build(**{s: levels_for(gold / len(stats)) for s in stats})
 
 
 def note(line):
@@ -184,7 +203,7 @@ def note(line):
 # ---- Done means 1: constants ----
 def test_constants():
     assert ch.SHOP_MAX_LEVEL == 20 and len(STATS) == 7 and STATS[-1] == "hook_length" and ch.SHOP_PRICE > 0
-    for name in ("START_GOLD", "PASSIVE_GOLD", "TEAM_SHARE", "BOUNTY_BASE", "BOUNTY_PER_LEVEL", "COMEBACK_STEP",
+    for name in ("START_GOLD", "PASSIVE_GOLD", "TEAM_SHARE", "BOUNTY_BASE", "BOUNTY_PER_100", "COMEBACK_STEP",
                  "COMEBACK_CAP", "COMEBACK_FROM", "HOOK_SPEED_GROWTH", "HITBOX_GAIN", "RUN_SPEED_GAIN", "HEALTH_GAIN", "DAMAGE_GAIN",
                  "ARMOR_GAIN", "HOOK_R_CAP", "BIG_SNACK_R"):
         assert getattr(ch, name) > 0, name
@@ -277,20 +296,37 @@ def test_the_big_runner_row_without_instant_kills():
         assert 0.70 <= v <= 1.0
 
 
-# ---- Done means 7 ----
+# ---- Done means 7 (owner 2026-12-25: "no one should have more than 1 thing maxed by the end of the game") ----
+def test_level_prices():
+    top = ch.shop_cost(ch.SHOP_MAX_LEVEL)
+    assert top == sum(ch.shop_price(lv) for lv in range(ch.SHOP_MAX_LEVEL)) == 8420
+    assert ch.shop_price(0) == 250 <= ch.START_GOLD and ch.shop_price(19) == 592  # the first level is there at the start
+    for g in (0, 250, 3000, top):
+        assert ch.shop_cost(levels_for(g)) == pytest.approx(g)
+
+
 @pytest.mark.parametrize("e", AIMS)
-def test_levels_per_match(e):
+def test_a_match_pays_for_one_maxed_stat_never_two(e):
+    top = ch.shop_cost(ch.SHOP_MAX_LEVEL)
     for n in TEAM_SIZES:
-        rows = [match_levels(n, w, lose, e) for w, lose in SCORES]
-        levels = [x for row in rows for x in row]
-        blow_w, blow_l = match_levels(n, *BLOWOUT, e)
-        note(f"7  e={e} {n}v{n}: {min(levels):.1f}-{max(levels):.1f} levels (15-8..15-14), "
-             f"blowout 15-5 {blow_w:.1f}/{blow_l:.1f}")
-        # e35ee13e brief: matches ~1.3x longer, so more levels a match (the owner's "more building"): 20-50
-        assert all(20 <= x <= 50 for x in levels), (n, levels)
-        assert all(w >= lose for w, lose in rows) and blow_w >= blow_l
-        assert blow_l >= 13
+        mean = [g for w, lo in scores(n) for g in match_gold(n, w, lo, e)]
+        star = [g for w, lo in scores(n) for g in match_gold(n, w, lo, e, star=min(1.0, 1.7 / n))]
+        note(f"7  e={e} {n}v{n}: gold {min(mean):.0f}-{max(mean):.0f} (star {max(star):.0f}); one stat maxed {top:.0f}; "
+             f"all seven even: level {levels_for(min(mean) / 7):.1f}-{levels_for(max(mean) / 7):.1f}")
+        assert max(star) < 2 * top, (n, star)  # not even the top killer (1.7 x his share of the kills, as seen live)
+    assert max(mean) > top  # ... and going all in on one does max it in a 5v5
+    assert 13_238 < 2 * top  # the richest player in the live records of 2026-12-25
     assert comeback(100) <= 2 and comeback(ch.COMEBACK_FROM - 1) == 1
+
+
+@pytest.mark.parametrize("e", AIMS)
+def test_specialist_and_spread_are_both_viable_at_equal_gold(e):
+    """Rising prices favour spreading out; not so much that going deep is a trap (hook length: the chaos stat, apart)."""
+    for gold in (3000, 5500, 8420):
+        ref = even_gold(gold, BALANCED)
+        kds = {s: kd(build(**{s: levels_for(gold)}), ref, e) for s in FIVE_PLUS_SPEED}
+        note(f"7  e={e} {gold} gold in one stat vs an even five: " + " ".join(f"{s} {v:.2f}" for s, v in kds.items()))
+        assert all(0.70 <= v <= 1.45 for v in kds.values()), (gold, kds)
 
 
 # ---- Done means 8 ----
@@ -340,21 +376,23 @@ def test_reach_model_keeps_base_ttk_and_spawns_stay_out_of_the_old_reach():
 
 
 # e35ee13e step 2 brief: the new TODAY = before the countdown-from-return (cycle max(2.6, trip), 100/20/2 gold)
-OLD_GOLD = (100, 20, 2)  # TEAM_SHARE, BOUNTY_BASE, BOUNTY_PER_LEVEL
+OLD_GOLD = (100, 20, 2)  # TEAM_SHARE, BOUNTY_BASE, BOUNTY_PER_100
 LEVELS = (0, 10, 20)
 
 
 def gold_min(n, e, lv, today=False):
-    """Per player, mirror n v n at even(lv): 60 x (PASSIVE + n x TEAM_SHARE / TTK + (BOUNTY_BASE + BOUNTY_PER_LEVEL x
-    lv) / TTK); TTK = one player's seconds per kill."""
-    share, base, per = OLD_GOLD if today else (ch.TEAM_SHARE, ch.BOUNTY_BASE, ch.BOUNTY_PER_LEVEL)
+    """Per player, mirror n v n at even(lv): 60 x (PASSIVE + n x TEAM_SHARE / TTK + (BOUNTY_BASE + BOUNTY_PER_100 x
+    the gold in lv levels / 100) / TTK); TTK = one player's seconds per kill."""
+    share, base, per = OLD_GOLD if today else (ch.TEAM_SHARE, ch.BOUNTY_BASE, ch.BOUNTY_PER_100)
     t = ttk(even(lv), even(lv), e, today=today)
+    if not today:
+        lv = len(STATS) * ch.shop_cost(lv / len(STATS)) / 100  # 100 gold a level then, dearer now: the same gold pays the same
     return 60 * (ch.PASSIVE_GOLD + n * share / t + (base + per * lv) / t)
 
 
 def test_cooldown_constants():
     assert (ch.HOOK_CD, ch.HOOK_CYCLE, ch.HOOK_CD_MAX) == (1.0, 3.3, 2.6)
-    assert (ch.TEAM_SHARE, ch.BOUNTY_BASE, ch.BOUNTY_PER_LEVEL) == (140, 28, 3)
+    assert (ch.TEAM_SHARE, ch.BOUNTY_BASE, ch.BOUNTY_PER_100) == (140, 28, 3)
     # brief examples: L0/S0 miss (out 3.27 s) 1.0; S10 miss (1.59) 1.71; S20 miss (0.78) 2.52; L20/S20 (8.0) 1.0
     for out, cd in ((3.27, 1.0), (1.59, 1.71), (0.78, 2.52), (8.0, 1.0), (0.1, 2.6)):
         assert ch.cooldown_after(out) == pytest.approx(cd, abs=0.005)

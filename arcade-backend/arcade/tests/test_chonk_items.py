@@ -27,7 +27,7 @@ STRIP_A = (ch.FIGHT_RANGE - ch.RIVER_W) * ch.H  # fight strip area (165k; the ma
 TIP_DEPTH = 146  # mean hook-tip depth into the enemy bank (half the reach budget 292)
 AGE_ERR, AGE_SHARE, FOG_ERR_CAP = 125, 0.5, 150  # fog aim error = min(cap, run speed x share x info age)
 HITS_PER_KILL = 1.8
-G_K = ch.TEAM_SHARE + ch.BOUNTY_BASE + ch.BOUNTY_PER_LEVEL * 8  # kill gold to the killer (e35ee13e: 192, was 136)
+G_K = ch.TEAM_SHARE + ch.BOUNTY_BASE + ch.BOUNTY_PER_100 * 8  # kill gold to the killer (e35ee13e: 192, was 136)
 F_IN = 0.5  # Flare: share of the lit enemies that stay in the light
 WALL_COVER, WALL_OWN_BOUNCE = 0.5, 0.25  # Wall: incoming throws it stops / own throws it bounces, behind it
 TOTEM_IN, TOTEM_WOUNDED, TOTEM_USEFUL = 0.5, 1.5, 0.5  # time in radius, wounded allies, heal not wasted
@@ -62,18 +62,18 @@ def fog_factor(n, e):
 
 # ---- match context ----
 def match_progress(n, e, spend):
-    """(share of the match gone, match length s, deaths per player per match) when a player has spent `spend` levels."""
+    """(share of the match gone, match length s, deaths per player per match) when a player has spent `spend` gold."""
     stretch = ec.ttk(ec.even(12), ec.even(12), e + fog_err(n)) / ec.ttk(ec.even(12), ec.even(12), e)
-    rows = [ec.match_levels(n, w, lo, e, stretch) for w, lo in ec.SCORES]
-    levels = sum(x for r in rows for x in r) / (2 * len(rows))
-    deaths = sum(w + lo for w, lo in ec.SCORES) / (2 * len(ec.SCORES)) / n  # per player per match
-    start = ch.START_GOLD / ch.SHOP_PRICE
-    length = stretch * ec.KILLS * ec.ttk(ec.even(12), ec.even(12), e) / n
-    return min(1.0, max(0.0, (spend - start) / (levels - start))), length, deaths
+    scores = ec.scores(n)
+    gold = sum(x for w, lo in scores for x in ec.match_gold(n, w, lo, e, stretch)) / (2 * len(scores))
+    deaths = sum(w + lo for w, lo in scores) / (2 * len(scores)) / n  # per player per match
+    start = ch.START_GOLD
+    length = stretch * scores[0][0] * ec.ttk(ec.even(12), ec.even(12), e) / n
+    return min(1.0, max(0.0, (spend - start) / (gold - start))), length, deaths
 
 
 def lives_used(n, e, spend):
-    """Uses of a once-per-life consumable by the time a player has spent `spend` levels of gold: 1 + deaths so far."""
+    """Uses of a once-per-life consumable by the time a player has spent `spend` gold: 1 + deaths so far."""
     frac, _, deaths = match_progress(n, e, spend)
     return 1 + deaths * frac
 
@@ -90,7 +90,7 @@ def uses_so_far(item, n, e, spend):
 
 def ctx(n, e, spend):
     ef = fog_err(n)
-    ref = ec.even(spend, ec.BALANCED)
+    ref = ec.even_gold(spend, ec.BALANCED)
     return {"n": n, "e": e, "E": e + ef, "P": p_point(e), "Pf": p_point(e, ef),
             "life": ec.ttk(ref, ref, e + ef), "S": spend}
 
@@ -126,7 +126,7 @@ def fx_bouncy(c):
     path also scouts for the team (credited per holder)."""
     p_long = C0 / (C0 + c["E"] + ch.BASE_SPEED * BOUNCE_PATH * T_TYP)
     reach = F_BOUNCE * p_long / c["Pf"] * ITEMS["bouncy"]["params"]["falloff"] ** BOUNCE_HITS_AT
-    base = ec.even(c["S"], ec.BALANCED)
+    base = ec.even_gold(c["S"], ec.BALANCED)
     e_scout = c["e"] + fog_err(c["n"], 1 + F_BOUNCE / c["n"])
     scout = ec.rate(base, base, e_scout) / ec.rate(base, base, c["E"]) - 1
     return {"off": reach + scout}
@@ -171,7 +171,7 @@ def bleed_per_drag(d):
 def fx_bloodletter(c):
     """Every enemy hit is a drag (the chain home, about D_TYP): it bleeds bleed_per_drag(D_TYP) on top of the hook and
     the chomp (flat: armor and the damage stat don't change it), so kills come that much sooner."""
-    b = ec.even(c["S"], ec.BALANCED)
+    b = ec.even_gold(c["S"], ec.BALANCED)
     per_hit = ec.hit(ch.HOOK_DMG, b, b) + ec.hit(ch.CHOMP_DMG, b, b)
     return {"off": bleed_per_drag(ch.D_TYP) / per_hit}
 
@@ -180,9 +180,9 @@ FX = {"flare": fx_flare, "wall": fx_wall, "totem": fx_totem, "backhook": fx_back
       "grapple": fx_grapple, "arm": fx_arm, "mines": fx_mines, "bloodletter": fx_bloodletter}
 
 
-def cost_levels(items, c):
-    """Price in levels: a permanent once, a consumable once per life so far (bought again after each death)."""
-    return sum(ITEMS[i]["price"] / ch.SHOP_PRICE
+def cost(items, c):
+    """Gold: a permanent once, a consumable once per life so far (bought again after each death)."""
+    return sum(ITEMS[i]["price"]
                * (uses_so_far(i, c["n"], c["e"], c["S"]) if ITEMS[i]["kind"] == "consumable" else 1) for i in items)
 
 
@@ -201,8 +201,8 @@ def kd_items(items_a, items_b, n, e, spend, style=None):
     build `style`'s stats) with what is left after its items; fog as extra aim error; items as off/dfn/hp factors."""
     c = ctx(n, e, spend)
     style = style or ec.BALANCED
-    a = ec.even(max(0.0, spend - cost_levels(items_a, c)), style)
-    b = ec.even(max(0.0, spend - cost_levels(items_b, c)), style)
+    a = ec.even_gold(max(0.0, spend - cost(items_a, c)), style)
+    b = ec.even_gold(max(0.0, spend - cost(items_b, c)), style)
     off_a, keep_a, hp_a = mods(items_a, c)
     off_b, keep_b, hp_b = mods(items_b, c)
     a_on_b = ec.ttk(a, b, c["E"]) / (1 + off_a) / keep_b * (1 + hp_b / ec.max_hp(b))
@@ -291,16 +291,17 @@ def test_consumable_payback(item):
 
 
 # ==== Done means 4: no uber item, no trap ====
+SPENDS = (4000, 8000)  # gold: the middle and the end of a match
 COMBOS = [(i,) for i in ITEMS] + list(itertools.combinations(ITEMS, 2))
 _KD: dict = {}
 
 
 def kd_table(e):
-    """Lowest and highest KD vs the even spread per item and pair, over 3v3-5v5 and spend 12 / 18."""
+    """Lowest and highest KD vs the even spread per item and pair, over 3v3-5v5 and SPENDS."""
     if e not in _KD:
         worst = {}
         for n in BANDED:
-            for spend in (12, 18):
+            for spend in SPENDS:
                 for combo in COMBOS:
                     v = kd_items(list(combo), [], n, e, spend)
                     lo, hi = worst.get(combo, (9.0, 0.0))
@@ -313,7 +314,7 @@ def kd_table(e):
 def test_items_kd_at_equal_spend(e):
     assert len(COMBOS) == 9 + 36
     worst = kd_table(e)
-    note(f"4  e={e}: singles KD vs even (3v3-5v5, S 12/18): "
+    note(f"4  e={e}: singles KD vs even (3v3-5v5, gold 4000/8000): "
          + " ".join(f"{k} {worst[(k,)][0]:.2f}-{worst[(k,)][1]:.2f}" for k in ITEMS))
     pairs = {k: v for k, v in worst.items() if len(k) == 2 and "wall" not in k}
     lo_k, hi_k = min(pairs, key=lambda k: pairs[k][0]), max(pairs, key=lambda k: pairs[k][1])
@@ -344,11 +345,10 @@ def test_1217_items_in_kd_band(item):
     note(f"D  {item} {ITEMS[item]['price']}g: alone KD {rows[(item,)][0]:.2f}-{rows[(item,)][1]:.2f}, with each other "
          f"item {rows[lo_k][0]:.2f} ({'+'.join(lo_k)}) - {rows[hi_k][1]:.2f} ({'+'.join(hi_k)}) (band {lo_b}-{hi_b})")
     assert all(lo_b <= v[0] and v[1] <= hi_b for v in rows.values()), rows
-    assert 350 <= ITEMS[item]["price"]
 
 
 def bloodletter_gaps(price=None):
-    """Bloodletter alone minus the best other permanent, per build style (spend 18, 3v3-5v5, both aims)."""
+    """Bloodletter alone minus the best other permanent, per build style (8000 gold, 3v3-5v5, both aims)."""
     old = ITEMS["bloodletter"]["price"]
     if price is not None:
         ITEMS["bloodletter"]["price"] = price
@@ -357,7 +357,7 @@ def bloodletter_gaps(price=None):
         for style, stats in BUILD_STYLES.items():
             for n in BANDED:
                 for e in AIMS:
-                    kd = {i: kd_items([i], [], n, e, 18, stats) for i in PERMANENTS}
+                    kd = {i: kd_items([i], [], n, e, SPENDS[-1], stats) for i in PERMANENTS}
                     g = kd["bloodletter"] - max(v for i, v in kd.items() if i != "bloodletter")
                     lo, hi = gaps.get(style, (9.0, -9.0))
                     gaps[style] = (min(lo, g), max(hi, g))
@@ -374,24 +374,20 @@ def test_bloodletter_is_the_e35ee13e_step_5_drain():
     assert bleed_per_drag(ch.D_TYP) == pytest.approx(16.4, abs=0.1) and bleed_per_drag(2000) == pytest.approx(48.0)
 
 
-def test_bloodletter_price_is_closest_to_parity_in_400_700():
-    """Orchestrator override: parity by price only, the price in 400-700 (25 g steps) whose worst build-style gap is
-    smallest; 700 if none reaches the +0.05 rule."""
-    worst = {p: max(hi for _, hi in bloodletter_gaps(p).values()) for p in range(400, 725, 25)}
-    best = min(worst, key=lambda p: (worst[p], -p))
-    note("D  Bloodletter worst gap over the best other permanent by price: "
-         + ", ".join(f"{p} {g:+.3f}" for p, g in worst.items() if p % 100 == 0 or p == best))
-    assert ITEMS["bloodletter"]["price"] == ch.BLOODLETTER_PRICE == 700
-    fits = [p for p, g in worst.items() if g <= 0.05]
-    assert fits or best == 700
-    assert worst[700] <= worst[best] + 0.002  # (700 is the closest, up to the model's flat top)
+def test_permanents_cost_what_they_are_worth():
+    """Owner 2026-12-25: dearer levels made the old 350-700 g permanents automatic buys. Each now trades about evenly
+    with the levels its gold would buy (balanced build): never a trap, never a must."""
+    for item in PERMANENTS:
+        v = [kd_items([item], [], n, e, g) for n in BANDED for e in AIMS for g in SPENDS]
+        note(f"D  {item} {ITEMS[item]['price']}g: KD at equal gold {min(v):.2f}-{max(v):.2f} (band 0.97-1.08)")
+        assert 0.97 <= min(v) and max(v) <= 1.08, (item, v)
 
 
 def test_bloodletter_parity_in_every_build_style():
     """e35ee13e step 5: minus the best other permanent <= +0.05 in every build style but the runner, whose drags are
     the longest for its damage (+0.11 at most: the owner wants the Bloodletter to hit hard)."""
     gaps = bloodletter_gaps()
-    note("D  Bloodletter minus best other permanent (spend 18): " + ", ".join(f"{s} {lo:+.2f}..{hi:+.2f}" for s, (lo, hi) in gaps.items()))
+    note("D  Bloodletter minus best other permanent (8000 gold): " + ", ".join(f"{s} {lo:+.2f}..{hi:+.2f}" for s, (lo, hi) in gaps.items()))
     assert all(hi <= (0.11 if s == "runner" else 0.05) for s, (_, hi) in gaps.items()), gaps
 
 
@@ -409,14 +405,14 @@ def test_no_item_vs_35_percent_items(e):
     """The no-item build vs a build with about 35% of its gold in items (one permanent, then consumables): both ways."""
     out = []
     for n in BANDED:
-        for spend in (12, 18):
+        for spend in SPENDS:
             for perm in PERMANENTS:
                 kit = [perm]
                 c = ctx(n, e, spend)
                 for extra in ("flare", "totem", "wall"):
-                    if cost_levels(kit + [extra], c) <= 0.35 * spend:
+                    if cost(kit + [extra], c) <= 0.35 * spend:
                         kit.append(extra)
-                share = cost_levels(kit, c) / spend
+                share = cost(kit, c) / spend
                 v = kd_items(kit, [], n, e, spend)
                 out.append(v)
                 lo, hi = KD_BAND_1217 if perm == "bloodletter" else (0.85, 1.15)  # (balance brief 2026-12-17)
@@ -458,18 +454,17 @@ def test_item_gold_share(e):
     for n in (3, 5):
         stretch = ec.ttk(ec.even(12), ec.even(12), e + fog_err(n)) / ec.ttk(ec.even(12), ec.even(12), e)
         shares, golds = [], []
-        for w, lo in ec.SCORES:
-            for lv, deaths in zip(ec.match_levels(n, w, lo, e, stretch), (lo / n, w / n)):
-                gold = lv * ch.SHOP_PRICE
+        for w, lo in ec.scores(n):
+            for gold, deaths in zip(ec.match_gold(n, w, lo, e, stretch), (lo / n, w / n)):
                 shares.append(bot_items_gold(deaths + 1, gold) / gold)
                 golds.append(gold)
         avg = sum(golds) / len(golds)
-        afford = math.floor(0.35 * avg / min(ITEMS[p]["price"] for p in PERMANENTS))
+        both = ch.shop_cost(ch.SHOP_MAX_LEVEL) + sum(ITEMS[p]["price"] for p in PERMANENTS)
         note(f"6  e={e} {n}v{n}: bot item gold share {100 * min(shares):.0f}-{100 * max(shares):.0f}% "
-             f"(avg gold {avg:.0f}); permanents in a 35% item budget: {afford}")
-        assert all(0.15 <= s <= 0.35 for s in shares), shares
+             f"(avg gold {avg:.0f}); one maxed stat and all permanents {both:.0f}")
+        assert all(0.12 <= s <= 0.35 for s in shares), shares  # (0.15 until 2026-12-25: real match lengths, more gold)
         if n == 5:
-            assert afford <= 2
+            assert max(golds) < both  # owner 2026-12-25: a maxed stat leaves a choice of items, never all of them
 
 
 # ==== Done means 7: Flare area ====
@@ -582,16 +577,6 @@ def test_bouncy_back_wall_shot(fountain_r):
          f"bounces {sorted(bounces)}")
     assert worst <= ch.bouncy_cap(p, rng0) and max(bounces) < p["max_bounces"]
     assert ch.HOOK_RANGE < ch.W  # without Bouncy a base hook can't even cross the map
-
-
-# ==== Done means 9: levels per match, fog-stretched ====
-@pytest.mark.parametrize("e", AIMS)
-def test_levels_per_match_with_fog(e):
-    for n in BANDED:
-        stretch = ec.ttk(ec.even(12), ec.even(12), e + fog_err(n)) / ec.ttk(ec.even(12), ec.even(12), e)
-        levels = [x for w, lo in ec.SCORES for x in ec.match_levels(n, w, lo, e, stretch)]
-        note(f"9  e={e} {n}v{n}: match x{stretch:.2f} (fog), {min(levels):.1f}-{max(levels):.1f} levels")
-        assert all(20 <= x <= 35 for x in levels), (n, levels)  # e35ee13e brief: longer matches, 20-35
 
 
 # ==== Done means 10: the rockless map ====

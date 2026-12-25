@@ -111,13 +111,15 @@ SNACKS = ["speed", "double", "big", "heal"]
 
 # Economy + shop (docs/arcade/chonk-sticks.md "Economy + shop numbers"; unused until plan 2026-12-08 step 5).
 # Bands checked by math in tests/test_chonk_economy.py.
-SHOP_PRICE = 100  # gold per level, flat
+# owner 2026-12-25: "no one should have more than 1 thing maxed by the end of the game". Prices do it, income stays: a match
+# pays 7,000-13,200 gold (live 3v3 / 5v5), one stat to 20 costs 8,420 and two 16,840 (was a flat 100: 2,000 a stat).
+SHOP_PRICE, SHOP_PRICE_STEP = 250, 18  # gold for level 1, and how much more each next level of that stat costs
 SHOP_MAX_LEVEL = 20  # per stat
 SHOP_STATS = ["hook_speed", "hitbox", "run_speed", "health", "damage", "armor", "hook_length"]
 START_GOLD = 300
 PASSIVE_GOLD = 1.0  # per second
 TEAM_SHARE = 140  # each member of the killing team (e35ee13e brief: 100 -> 140, the longer cycle never starves gold)
-BOUNTY_BASE, BOUNTY_PER_LEVEL = 28, 3  # killer: base + per level the victim bought (e35ee13e: 20/2 -> 28/3)
+BOUNTY_BASE, BOUNTY_PER_100 = 28, 3  # killer: base + per 100 gold the victim put into levels (was per level, at 100 each)
 COMEBACK_STEP, COMEBACK_CAP = 0.15, 2.0  # trailing team's share x (1 + step x deficit), at most cap
 COMEBACK_FROM = 2  # ... when trailing by at least this many kills ("Trailing by 2+")
 # per bought level: hook speed and run speed are fractions of the base (run speed multiplies the chonk-level speed),
@@ -148,7 +150,8 @@ SHOP_REACH = 24
 STAT_LABELS = {"hook_speed": "Hook speed", "hitbox": "Hook size", "run_speed": "Run speed", "health": "Health",
                "damage": "Damage", "armor": "Armor", "hook_length": "Hook length"}
 GOLD_SOURCES = ["start", "team", "comeback", "bounty", "passive"]
-BOT_SHOP_AT = 3  # a bot walks to its shop once it can afford this many levels
+BOT_PERM_AFTER = len(SHOP_STATS)  # a bot starts saving for its permanent once it has bought this many levels
+BOT_SHOP_AT = 1  # a bot walks to its shop once it can afford this many levels (about 300 gold a trip, as before)
 FAR_HOOK = 0.8 * HOOK_RANGE  # a hit from farther than this counts as "hooked from far" (death tip)
 
 # ---- Inventory items (inventory step 1: docs/arcade/chonk-sticks.md "Inventory items brief"). Step 2 wires them in
@@ -172,7 +175,7 @@ BOT_ITEM_SHARE = 0.30
 # effect params. Placement ranges are from the user's centre; sides: "own" = own bank, "river", "enemy" = enemy bank.
 # e35ee13e step 5 (orchestrator override: parity by price only): the price in 400-700 closest to parity. No price
 # reaches the +0.05 rule in the runner style (+0.105 at 700), so 700 (tests/test_chonk_items.py)
-BLOODLETTER_PRICE = 700
+BLOODLETTER_PRICE = 2500
 ITEMS = {
     "flare": {
         "name": "Flare", "kind": "consumable", "price": 50, "charges": 1, "cap": 3, "cd": 1.0, "effect": "flare",  # 3c: was 80
@@ -199,12 +202,12 @@ ITEMS = {
                    "own_hooks_pass": True},
     },
     "backhook": {
-        "name": "Backhook", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
+        "name": "Backhook", "kind": "permanent", "price": 1200, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
         "text": "Your empty hook grabs the first chonk on its way back: an enemy is chomped and dragged, a teammate is rescued, or denied if an enemy just hit them and they're nearly dead.",
         "params": {"hook_dmg": 0.0, "headshot": False, "rescues": True, "per_throw": 1},
     },
     "bouncy": {
-        "name": "Bouncy hook", "kind": "permanent", "price": 350, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bouncy",
+        "name": "Bouncy hook", "kind": "permanent", "price": 900, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bouncy",
         "text": "Bounces add reach (+30/20/10%), up to 1.6x your range; each bounce hits 25% softer.",
         # balance brief 2026-12-17 (D7, f810388e "max length and lose effectiveness after each bounce"): bounce b adds
         # adds[b-1] x the throw's own range R (bounces 4-6 add nothing), the whole path <= cap_x x R (the 2800 floor is
@@ -226,18 +229,18 @@ ITEMS = {
         "params": {"per_100": 2.4},
     },
     "grapple": {
-        "name": "Grappling hook", "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
+        "name": "Grappling hook", "kind": "permanent", "price": 1500, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
         "text": "Cast at the cursor (range 600): grabs a Wall or the fountain and pulls you to it. Ignores chonks.",
         "params": {"range": 600, "speed": 1600, "pull": 600, "reveals": True, "hook_while_pulled": False,
                    "ends_shield": True},
     },
     "arm": {
-        "name": "Giant's Arm", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 28.0, "effect": "arm",
+        "name": "Giant's Arm", "kind": "permanent", "price": 1200, "charges": 1, "cap": 1, "cd": 28.0, "effect": "arm",
         "text": "Grab a chonk within 100 and lob it onto a chonk within 650: 15 damage to each enemy (allies 0).",
         "params": {"grab": 100, "throw": 650, "flight": 0.6, "dmg_thrown": 15, "dmg_landed": 15, "ally_dmg": 0},
     },
     "mines": {
-        "name": "Land mines", "kind": "permanent", "price": 400, "charges": 3, "cap": 3, "cd": 1.0, "effect": "mines",
+        "name": "Land mines", "kind": "permanent", "price": 700, "charges": 3, "cap": 3, "cd": 1.0, "effect": "mines",
         "text": "Up to 3 hidden mines within 250 on your side: 15 damage to enemies within 70. Each comes back in 20 s.",
         "params": {"range": 250, "sides": ("own", "river"), "body_r": 8, "live": 3, "apart": 44, "arm": 1.5, "trigger": 40,
                    "blast": 70, "dmg": 15, "refill": 20.0, "body_r": 14, "drags_trigger": True, "hooked": "disarmed",
@@ -312,6 +315,16 @@ def item_spot_ok(item, team, cx, cy, x, y, walls=(), mines=()):
     if item == "mines":
         return all(math.hypot(x - mx, y - my) >= p["apart"] for mx, my in mines)
     return True
+
+
+def shop_price(lv):
+    """Gold for the next level of a stat that is at level lv."""
+    return SHOP_PRICE + SHOP_PRICE_STEP * lv
+
+
+def shop_cost(lv):
+    """Gold for levels 1..lv of one stat (any real lv: the balance formulas buy fractions)."""
+    return SHOP_PRICE * lv + SHOP_PRICE_STEP * lv * (lv - 1) / 2
 
 
 def comeback(deficit):
@@ -1495,14 +1508,15 @@ class Game(BaseGame):
         return not c.alive or cls.near_shop(c)
 
     def buy(self, pid, slot) -> bool:
-        """One level of `slot`. Every check is the server's (tech X2): slot whitelist, shop range, flat price, cap."""
+        """One level of `slot`. Every check is the server's (tech X2): slot whitelist, shop range, price, cap."""
         c = self.chonks.get(pid)
         if c is None or self.result or not isinstance(slot, str) or slot not in SHOP_STATS:
             return False
-        if c.up[slot] >= SHOP_MAX_LEVEL or c.gold < SHOP_PRICE or not self.can_shop(c):
+        price = shop_price(c.up[slot])
+        if c.up[slot] >= SHOP_MAX_LEVEL or c.gold < price or not self.can_shop(c):
             return False
-        c.gold -= SHOP_PRICE
-        c.spent += SHOP_PRICE
+        c.gold -= price
+        c.spent += price
         c.up[slot] += 1
         if slot == "health":
             c.hp += HEALTH_GAIN  # the new max HP comes with the HP to fill it
@@ -3234,14 +3248,14 @@ class Game(BaseGame):
 
     def _pay_kill(self, att, v):
         """Decision 6: every member of the killing team gets the team share (x comeback when trailing by 2+), the killer
-        the bounty (base + per level the victim bought). Returns the popup numbers."""
+        the bounty (base + per 100 gold the victim put into levels). Returns the popup numbers."""
         mult = comeback(self.score[1 - att.team] - self.score[att.team])  # before this kill counts
         for m in self.chonks.values():
             if m.team == att.team:
                 self._earn(m, "team", TEAM_SHARE)
                 if mult > 1:
                     self._earn(m, "comeback", TEAM_SHARE * (mult - 1))
-        bounty = BOUNTY_BASE + BOUNTY_PER_LEVEL * v.bought
+        bounty = BOUNTY_BASE + int(BOUNTY_PER_100 * sum(map(shop_cost, v.up.values())) // 100)
         self._earn(att, "bounty", bounty)
         return {"tm": att.team, "share": round(TEAM_SHARE * mult), "cb": round(mult, 2), "bounty": bounty}
 
@@ -3309,7 +3323,7 @@ class Game(BaseGame):
 
     # ---------------------------------------------------------------- bots
     def _bot_shop(self, c):
-        """Bots shop by the same rules as people (walk into range, flat price; Decision 7): once they can afford
+        """Bots shop by the same rules as people (walk into range, same prices; Decision 7): once they can afford
         BOT_SHOP_AT levels and stand on their own bank they walk to the shop and buy the even spread (lowest stat first).
         True while on the way (ai["path"] holds the waypoints)."""
         ai = c.ai
@@ -3318,9 +3332,9 @@ class Game(BaseGame):
             ai["path"] = []
             return False
         if not ai["path"]:
-            room = len(SHOP_STATS) * SHOP_MAX_LEVEL - c.bought
+            low = min(c.up.values())
             want = self._bot_saving(c)  # saving for a permanent: go when it's affordable
-            need = ITEMS[want]["price"] if want else SHOP_PRICE * min(BOT_SHOP_AT, room) if room > 0 else 0
+            need = ITEMS[want]["price"] if want else BOT_SHOP_AT * shop_price(low) if low < SHOP_MAX_LEVEL else 0
             if c.surface != c.team or not need or c.gold < need:  # stranded (river / enemy bank): no trip
                 return False
             ai["path"] = self._path_to_shop(c)
@@ -3341,9 +3355,7 @@ class Game(BaseGame):
         and range allow. While saving for its permanent a bot buys no stats."""
         if BOT_ITEMS:
             self._bot_buy_items(c)
-            if self._bot_saving(c):
-                return
-        while self.buy(c.pid, min(SHOP_STATS, key=lambda s: (c.up[s], SHOP_STATS.index(s)))):
+        while not self._bot_saving(c) and self.buy(c.pid, min(SHOP_STATS, key=lambda s: (c.up[s], SHOP_STATS.index(s)))):
             pass
 
     @staticmethod
@@ -3352,8 +3364,8 @@ class Game(BaseGame):
         return PERMANENTS[c.color % len(PERMANENTS)]
 
     def _bot_saving(self, c):
-        """The permanent a bot still saves for (after its first two Flares), or None."""
-        if not BOT_ITEMS or not c.items_bought.get("flare"):
+        """The permanent a bot still saves for (after its first two Flares and BOT_PERM_AFTER levels), or None."""
+        if not BOT_ITEMS or not c.items_bought.get("flare") or c.bought < BOT_PERM_AFTER:
             return None
         perm = self._bot_perm(c)
         return None if c.items_bought.get(perm) else perm
@@ -3367,7 +3379,8 @@ class Game(BaseGame):
             return
         perm = self._bot_perm(c)
         if not c.items_bought.get(perm):
-            self.buy_item(c.pid, perm)
+            if c.bought >= BOT_PERM_AFTER:
+                self.buy_item(c.pid, perm)
             return
         for item in ("wall", "totem"):
             price = ITEMS[item]["price"]
@@ -4194,7 +4207,7 @@ class Game(BaseGame):
 
     def static(self):
         """Sent once per connection: the shops and every upgrade's text per level (tooltips come from the server)."""
-        return {"shops": [list(r) for r in SHOPS], "price": SHOP_PRICE, "max": SHOP_MAX_LEVEL,
+        return {"shops": [list(r) for r in SHOPS], "price": SHOP_PRICE, "prices": [shop_price(lv) for lv in range(SHOP_MAX_LEVEL)], "max": SHOP_MAX_LEVEL,
                 "stats": {s: {"label": STAT_LABELS[s], "levels": [stat_text(s, lv) for lv in range(SHOP_MAX_LEVEL + 1)]}
                           for s in SHOP_STATS},
                 # inventory (C36): the item catalog's version only; the client asks for the catalog ({act: "items"})

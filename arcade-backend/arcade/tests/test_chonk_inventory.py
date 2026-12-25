@@ -102,7 +102,7 @@ def test_buy_fills_slots_stacks_and_refuses_when_full():
         assert g.buy_item("a", item)
     gold = a.gold
     assert None not in a.inv and not g.buy_item("a", "mines") and a.gold == gold  # "Inventory full"
-    assert a.item_spent == 3 * 50 + 350 + 85 + 30 + 400 + 450 and a.items_bought["flare"] == 3
+    assert a.item_spent == 3 * 50 + 900 + 85 + 30 + 1200 + 1500 and a.items_bought["flare"] == 3
 
 
 def test_buy_needs_the_stall_gold_and_a_running_match():
@@ -145,7 +145,7 @@ def test_sell_refund_rule_and_where():
     assert g.sell_item("a", slot(a, "flare")) and a.gold == gold + math.floor(0.5 * ch.ITEMS["flare"]["price"] * 2)
     gold = a.gold
     a.inv[slot(a, "mines")]["n"] = 0  # all three out: still half price
-    assert g.sell_item("a", slot(a, "mines")) and a.gold == gold + 200
+    assert g.sell_item("a", slot(a, "mines")) and a.gold == gold + ch.ITEMS["mines"]["price"] // 2 == gold + 350
     for bad in (True, False, "0", 1.0, -1, 6, None, 0):  # 0 is now empty
         assert not g.sell_item("a", bad)
     g.result = "over"
@@ -1198,7 +1198,7 @@ def test_bots_carry_items_in_live_play():
     assert carried
 
 
-def test_bots_buy_two_flares_then_their_permanent(bot_items):
+def test_bots_buy_two_flares_then_a_level_of_each_then_their_permanent(bot_items):
     g = ch.Game({"kill_limit": 999}, random.Random(2))
     for _ in range(6):
         g.add_bot()
@@ -1209,8 +1209,12 @@ def test_bots_buy_two_flares_then_their_permanent(bot_items):
         assert ch.Game._bot_perm(c) in ch.PERMANENTS
     assert len({ch.Game._bot_perm(c) for c in g.chonks.values()}) == len(ch.PERMANENTS)
     c = next(iter(g.chonks.values()))
-    c.gold = 1000
+    perm = ch.ITEMS[ch.Game._bot_perm(c)]["price"]
+    c.gold = len(ch.SHOP_STATS) * ch.SHOP_PRICE + perm - 1
     at_shop(c)
+    g._bot_buy(c)
+    assert set(c.up.values()) == {1} and c.gold == perm - 1 and g._bot_saving(c)  # one of each, then it saves
+    c.gold += 1 + ch.shop_price(1)
     g._bot_buy(c)
     assert c.items_bought.get(ch.Game._bot_perm(c)) == 1 and c.bought > 0
 

@@ -477,3 +477,6 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-25: **Chonk Sticks feedback 69ff784b + 94dd9664** (docs/arcade/chonk-sticks.md, last section): hook length and top hook speed 10%
   down, the hook head points as thrown along each leg (turns only at bounces, out and home), one fixed key per item (F Q C E X Z, Stop on R),
   and a game over screen that fits without scrolling. By formula gold/min rises 7-11%; length + speed builds now beat pure speed by up to 1.32.
+- 2026-12-25: **Chonk Sticks gold** (owner: at most one maxed stat a match; docs/arcade/chonk-sticks.md, last section): a stat's levels cost
+  250 rising by 18 (8,420 to max, was 2,000), permanent items 700-2,500, income unchanged. By formula no player earns two maxed stats (16,840)
+  at a default kill limit.
