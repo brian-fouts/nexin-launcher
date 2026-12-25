@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ARM_ANGLES, DOCK, DockModel, STATION, StationModel, VIEW_AREA, viewSize } from "./nebulaModels";
-import { NEBULA_TEAMS } from "./nebulaMaterial";
+import { NEBULA_TEAMS, SCOUT_PIECES } from "./nebulaMaterial";
 import { layerShift, NEBULA_MAP, SPACE_LAYERS, starField } from "./nebulaSpace";
 
 let fs: any;
@@ -32,15 +32,16 @@ describe("the background has no join on the wrapping map", () => {
 });
 
 describe("the models", () => {
-  it("the Scout has every state, break-up pieces and mounting point, within the triangle limit", () => {
+  it("the Scout has every state, a hull that breaks up and every mounting point, within the triangle limit", () => {
     const g = glb("models/nebula/scout.glb");
-    for (const n of ["hull", "hull_hurt", ...[0, 1, 2, 3, 4, 5].map((i) => `piece_${i}`)]) expect(g[n], n).toBeGreaterThan(50);
+    for (const n of ["hull", "hull_hurt", "wreck"]) expect(g[n], n).toBeGreaterThan(50);
     for (const n of ["muzzle_l", "muzzle_r", "jet_main", "jet_left", "jet_right", "mount_engine", "mount_shield_1", "mount_shield_2", "mount_shield_3", "mount_bot", "mount_gun_l", "mount_gun_r"]) expect(g, n).toHaveProperty(n);
     expect(Math.max(g.hull, g.hull_hurt)).toBeLessThanOrEqual(2600);
+    expect(SCOUT_PIECES.length * g.wreck).toBeLessThanOrEqual(4000); // one mesh, drawn once for each piece
   });
   it("everything a Scout can carry: three steps of each part, both guns, their muzzles and plumes; twelve full ships fit the frame", () => {
     const g = glb("models/nebula/loadout.glb"), hull = glb("models/nebula/scout.glb");
-    for (const n of ["guns", "needles", "cradle", ...["engine", "shield", "bot"].flatMap((p) => [1, 2, 3].map((i) => `${p}_${i}`))]) expect(g[n], n).toBeGreaterThan(100);
+    for (const n of ["guns", "needles", "cradle", ...["engine", "shield", "bot"].flatMap((p) => [1, 2, 3].map((i) => `${p}_${i}`))]) expect(g[n], n).toBeGreaterThan(40);
     for (const n of ["muzzle_n0", "muzzle_n1", "muzzle_n2", "muzzle_n3", "plume_1", "plume_2", "plume_3"]) expect(g, n).toHaveProperty(n);
     for (const p of ["engine", "shield", "bot"]) { expect(g[`${p}_2`]).toBeGreaterThan(g[`${p}_1`]); expect(g[`${p}_3`]).toBeGreaterThan(g[`${p}_2`]); }
     expect(12 * (Math.max(hull.hull, hull.hull_hurt) + g.engine_3 + g.shield_3 + g.bot_3 + g.cradle + g.needles)).toBeLessThanOrEqual(90_000);
@@ -60,8 +61,8 @@ describe("the models", () => {
     for (const n of ["deck", "arm", "arm_hurt", "arm_off", "stump", "gun", "gun_hurt", "petal", "petal_in"]) expect(g[n], n).toBeGreaterThan(50);
     expect(g.deck + 4 * (Math.max(g.arm, g.arm_hurt) + Math.max(g.gun, g.gun_hurt) + Math.max(g.petal, g.petal_in))).toBeLessThanOrEqual(38_000);
   });
-  it("the home dock with its eight pylons is one mesh of at most 12,000 triangles, open towards the station", () => {
-    expect(glb("models/nebula/dock.glb").dock).toBeGreaterThan(4000); expect(glb("models/nebula/dock.glb").dock).toBeLessThanOrEqual(12_000);
+  it("the home dock with its eight pylons is one mesh of at most 4,000 triangles, open towards the station", () => {
+    expect(glb("models/nebula/dock.glb").dock).toBeGreaterThan(2000); expect(glb("models/nebula/dock.glb").dock).toBeLessThanOrEqual(4000);
     const at = (r: number, off: number, a = 2) => DockModel.covers(Math.cos(a + off) * r, Math.sin(a + off) * r, a);
     expect(at(70, Math.PI)).toBe(true); expect(at(70, 0)).toBe(false); expect(at(20, 0)).toBe(true); expect(at(DOCK.r + 1, Math.PI)).toBe(false);
   });

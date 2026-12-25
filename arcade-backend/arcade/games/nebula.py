@@ -355,7 +355,8 @@ class Game(BaseGame):
                 self._near = None
         s.msg_at = self.t
         now = (mx, my, aim, dist, fire, s.press)
-        touched = bool(mx or my or fire or clicked) or (s.last_input is not None and now != s.last_input)
+        # a page whose mouse never moved sends no aim: the ship keeps its heading, and a bot turning it is no touch
+        touched = bool(mx or my or fire or clicked) or ("aim" in msg and s.last_input is not None and now != s.last_input)
         s.last_input = now
         # a key that was down when the ship docked doesn't launch it: it must come up first. `life`: the ship on the page's
         # screen, so a key pressed for the last one, its message still on the way, is no fresh press either. (A page of
@@ -643,7 +644,7 @@ class Game(BaseGame):
             got = st.first_hit(*st.rel(s.x, s.y), dx, dy, w["r"])
             if got and got[0] < end:
                 end, ship, part = got[0], None, got[1]
-        s.beam = (reach * end, ux, uy, self.tick)
+        s.beam = (reach * end, ux, uy, self.tick, s.gun, end < 1)
         dmg = w["dmg"] * dt
         if ship is not None and self.sheltered(ship):
             part = st.exposed(*st.rel(ship.x, ship.y))
@@ -769,7 +770,7 @@ class Game(BaseGame):
         """The blast: every enemy ship near enough, sheltering or not, but the one hit directly; and, for a near miss, the
         nearest part of the station (one shot hurts one part, once)."""
         w, by = D.WEAPONS[b.w], self._shooter(b)
-        self.emit("blast", x=wire(x), y=wire(y), w=b.w, r=round(b.blast))
+        self.emit("blast", x=wire(x), y=wire(y), w=b.w, r=round(b.blast), tm=b.team)
         for s in self.ships:
             if not self.target_ok(s, b.team) or self.protected(s):
                 continue
@@ -1033,7 +1034,8 @@ class Game(BaseGame):
         thrust = round(math.degrees(math.atan2(s.my, s.mx))) if s.state == FLYING and (s.mx or s.my) else None
         flags = (1 if self.protected(s) else 0) | (2 if s.state == DOCKED else 0)
         w = D.WEAPONS[s.gun]
-        charge = math.ceil(4 * s.charge / w["charge"]) if "charge" in w else 0
+        charge = math.ceil(4 * s.charge / w["charge"]) if "charge" in w else \
+            math.ceil(4 * (M.heat_bonus(s.gun, s.heat[2]) - 1) / (w["heat_max"] - 1)) if "heat" in w and s.heat else 0
         row = [s.i, wire(s.x), wire(s.y), round(s.vx), round(s.vy), thrust,
                math.ceil(D.HP_LEVELS * s.hull / s.hull_max), s.life, flags]
         if self.garage:  # what is bolted to the hull shows
@@ -1047,7 +1049,7 @@ class Game(BaseGame):
         w = D.WEAPONS[s.gun]
         me = {"id": s.i, "st": s.state, "x": wire(s.x, 2), "y": wire(s.y, 2), "vx": round(s.vx, 2), "vy": round(s.vy, 2),
               "th": round(s.thrust, 2), "top": round(s.top, 2), "hp": math.ceil(s.hull), "max": round(s.hull_max),
-              "life": s.life, "gun": s.gun, "seq": s.seq, "at": s.at, "cd": round(max(0.0, s.cd), 2)}
+              "aim": round(s.aim, 4), "life": s.life, "gun": s.gun, "seq": s.seq, "at": s.at, "cd": round(max(0.0, s.cd), 2)}
         if s.bot:
             me["auto"] = 1  # a bot has the controls until you touch one
         if s.state == DOCKED and not (s.bot or s.loose):
@@ -1126,8 +1128,9 @@ class Game(BaseGame):
         return v
 
     def _beam_row(self, o: Ship, bx: float, by: float, hw: float, hh: float) -> list:
-        """The part of a beam inside this view: [shooter, x, y, x2, y2]; the shooter is -1 when off the view."""
-        length, ux, uy, _ = o.beam
+        """The part of a beam inside this view: [shooter, x, y, x2, y2, gun, team, 1 = something stopped it there]; the shooter
+        is -1 when off the view."""
+        length, ux, uy, _, gun, stopped = o.beam
         x, y = diff(bx, o.x), diff(by, o.y)
         dx, dy = ux * length, uy * length
         t0, t1 = 0.0, 1.0
@@ -1141,7 +1144,7 @@ class Game(BaseGame):
         if t0 >= t1:
             return []
         return [[o.i if t0 == 0 else -1, wire(o.x + dx * t0), wire(o.y + dy * t0), wire(o.x + dx * t1),
-                 wire(o.y + dy * t1)]]
+                 wire(o.y + dy * t1), gun, o.team, int(stopped and t1 == 1)]]
 
     def static(self) -> dict:
         """Everything that never changes in a match, once per browser. Only what this release contains (nebula_data.front)."""

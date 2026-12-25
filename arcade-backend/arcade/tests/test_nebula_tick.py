@@ -1,6 +1,7 @@
 """The cost of one Nexin Nebula tick and view (docs/tech/nexin-nebula.md T2, T3, T5): a scripted fight around an attacked
 station, twelve ships with every gun in use and never dead, under 20 s of game time."""
 import json
+import math
 
 import pytest
 
@@ -74,3 +75,50 @@ def test_bots_launch_fight_and_leave_the_dock(seed):
         hits += sum(e["k"] == "hit" for e in g.fx)
         g.fx.clear()
     assert sum(g.score) >= 1 and hits > 5 and all(s.life > 0 for s in g.ships)
+
+
+@pytest.mark.parametrize("cls", ["dreadnought", "gunship", "interceptor"])
+def test_twelve_of_a_kind_all_firing_over_the_station(cls, capsys):
+    """The worst fight of Release 3: twelve full ships of one class around the station, all in reach of each other, every bot
+    thinking, every gun going off as fast as it can, nobody ever dead."""
+    def start():
+        g = game(2, idle_bots=False, seed=4)
+        for s in g.ships:
+            fit(g, s, cls, True, 3)
+        own_station(g, 1)
+        return g
+
+    def tick(g, k):
+        for s in g.ships:
+            a = math.tau * s.i / 12 + 0.01 * k
+            s.hull, s.state = s.hull_max, "flying"
+            put(g, s, C + 190 * math.cos(a), C + 190 * math.sin(a), aim=s.aim, dist=s.dist)
+            s.fire = True
+            s.click_at = g.t
+        g.station.arms, g.station.orb = [1.0] * 4, 1.0
+        g.fx.clear()
+        g.step(DT)
+    blasts, most = 0, 0
+
+    def one():
+        nonlocal blasts, most
+        g, costs = start(), []
+        for k in range(300):
+            costs.append(cpu_ms(lambda: tick(g, k)))
+            blasts += sum(e["k"] == "blast" for e in g.fx)
+            most = max(most, len(g.shots))
+        return costs
+    costs = sorted(tickwise_min(one, 2))
+    g, sizes = start(), []
+    g.add_player("p", "x")
+    for k in range(120):
+        tick(g, k)
+        sizes.append(len(json.dumps({**g.view("p"), "fx": g.fx}, separators=(",", ":"))))
+    got = {"median": costs[150], "p95": costs[285], "p99": costs[297], "max": costs[-1]}
+    with capsys.disabled():
+        print(f"\n12 {cls}s firing, tick ms:", {k: round(v, 3) for k, v in got.items()}, "| view bytes:", sorted(sizes)[60], "to",
+              max(sizes), "| most shots:", most, "| blasts in 10 s:", blasts // 2)
+    assert most > 12 or blasts or cls == "interceptor"
+    for k, limit in LIMITS.items():
+        assert got[k] <= limit * perf_scale(), k
+    assert max(sizes) <= 6144

@@ -58,6 +58,22 @@ N3 Input is `{seq, mx, my, aim, dist, fire, press, aspect}`:
 N4 Positions and velocities of your own ship: 2 decimals. Others: whole px and px/s. Round first, then normalize:
    `round(5999.97, 1)` is 6000.0, which is not a valid position.
 N5 Ship rows carry a `life` number that changes at every launch, and the thrust direction (visible as the engine flame).
+N7 **Names of the hulls, guns and blasts** (Release 3). Ids are the keys of `CLASSES` and `WEAPONS` in `nebula_data.py`, the same everywhere:
+   `scout interceptor fighter gunship frigate dreadnought` and `light needle laser focus cannon rail plasma charged missile remote siege shock`,
+   plus `arm` for the station's guns.
+   - *Once, in `stat`* (`front()`): `classes[id] = {name, hull, armor, thrust, top, r, guns: [base, upgraded], price}` and `weapons[id] = {name, kind, dmg, rate,
+     speed, range, r, price}` plus, where it applies, `blast, charge, accel, top, remote, station, shove, heat, heat_max, streak, through`. `kind`: bolt, beam, shell,
+     missile. With the hulls off neither holds a new id. The page's copies: `nebulaGarageRules.json` = live, `nebulaFullRules.json` = all hulls and guns.
+   - *Ship row* (`ships`): `[id, x, y, vx, vy, thrust direction in degrees or null, hull level 0-6, life, flags, class, engine, shield, repair bot, upgraded gun 0/1,
+     charge 0-4]`. `class` is the place in `Object.keys(stat.classes)`; its gun is `guns[upgraded]`. `charge` is the railgun's or charged plasma's charge, and for the
+     focusing beam its heat. `me` has `cls` and `gun` as ids and `ch`, the exact charge 0..1.
+   - *Shot row* (`shots`): `[id, gun, team, x, y, direction in radians, speed]`, for `charged` then its hit radius (it grows with the charge), and for your own the `seq`
+     that fired it. The aimed distance is not sent. A missile's `speed` is its speed now; it speeds up by `accel` to `top`.
+   - *Beam* (`beams`): `[shooter or -1 when off the view, x, y, x2, y2, gun, team, 1 = something stopped it there]`. 0: it ended at its range or the view's edge.
+   - *Events* (`fx`): `{k: "blast", x, y, w, r, tm}`: the middle, the gun, the true radius (smaller for a small charge) and the shooter's team. It comes for every burst: on a ship,
+     on the station, at the aimed distance of a shell without a hit, and when a click sets off the warhead. A missile that reaches its range without a hit ends without
+     one, and so does a shot a dock's ring stops (`ward`). `{k: "hit", x, y, w, sh?}` is for shots without a blast only. No time: it happened in the view it comes with.
+   - *Shove*: no event of its own. Pushed ships show it in their next `vx, vy`; draw the wave from the blast (`weapons.shock.shove`).
 
 ## V: what a client may know (server side, never hidden by the client)
 
@@ -190,16 +206,30 @@ On an unthrottled laptop: 60 fps.
 
 F1 Draw calls ≤ 120 in that fight (plan: 150): ships ≤ 4 each, station ≤ 16, docks ≤ 4 each, background ≤ 4, all shots and
    particles instanced in ≤ 12.
-F2 Triangles on screen ≤ 150k. Per model: Scout to Fighter ≤ 3k, Gunship to Dreadnought ≤ 6k, all parts of one ship ≤ 2k
-   more, station ≤ 40k in any state, dock ≤ 12k. No LOD needed: the zoom is fixed. A Scout is about 33 px wide at 1080p,
-   so detail beyond this can't be seen.
-F3 Textures: ship ≤ 512², station ≤ 2048², dock ≤ 1024², effects atlas ≤ 1024², background ≤ 3 layers of ≤ 2048². GPU texture
-   memory ≤ 96 MB with mipmaps. Team colour is a material tint or one mask, not four texture sets.
+   Release 3: all new shots, beams and blasts add ≤ 4 calls, the second effects atlas included (Release 2's maximum: 64).
+F2 Triangles on screen ≤ 150k (Release 2's artificial maximum: 145.8k), station ≤ 40k in any state, dock ≤ 12k. Release 3:
+   - every hull ≤ 6.3k with everything on: damaged, gun, engine, shield and bots at step 3 (the Scout today: about 6.3k);
+   - the engine, shield and bot parts are reused (3.4k), which leaves for the hull with its damage and guns: Interceptor and
+     Fighter ≤ 2.5k, Gunship, Missile frigate and Dreadnought ≤ 2.9k. Every copy drawn counts (the Dreadnought's four engines
+     and twelve shield studs: about 3.1k once slimmed, so about 6.0k in all);
+   - break-up pieces ≤ 4k per ship, all together;
+   - no far version: the zoom is fixed. For more detail, cut the station deck from 20.8k to 14k: about 550 more per ship.
+F3 Textures: Scout and parts ≤ 512² each, the five other hulls together one shared 1024² set of 5 maps (≤ 460 KB), station
+   ≤ 2048², dock ≤ 1024², effects atlas ≤ 1024² plus, in Release 3, a second of ≤ 1024 x 512, background ≤ 3 layers of
+   ≤ 2048². GPU texture memory ≤ 128 MiB with mipmaps (counted from the file sizes in pixels: about 94 in Release 2, about 123
+   with the shared set and the second effects atlas). Team colour is a material tint or one mask, not four texture sets.
 F4 Lights: one directional and one ambient. No shadow maps, no point lights; blasts and engines are emissive or additive.
 F5 Particles pooled: at most 600 quads in play; at most 900 per batch in the artificial maximum. Heap growth ≤ 2 MB over the 10 s fight.
 F6 Pixel ratio capped at 2. All materials and blast effects are warmed up before "loaded" is sent: no hitch at the first
    siege blast.
 F7 First visit ≤ 6 MB, sounds included; the five other hulls count. Arcade image growth ≤ 12 MB.
+   - Models and textures together ≤ 4.4 MB from Release 3 (3 MB before). The limit in `nebulaArt.test.ts` moves when the first
+     hull needs it.
+   - New in Release 3: model ≤ 100 KB per hull, all effects ≤ 150 KB (second atlas included), all sounds ≤ 300 KB, and pictures
+     ≤ 150 KB for what one player loads: the shared ones plus their own team's sheet, not all four teams'.
+   - The 4.4 MB test counts every file in `art-textures/nebula` and `models/nebula`, so shared pictures there count. The team
+     sheets in `sprites/nexin-nebula-<team>` don't: all four count towards the 12 MB image growth.
+   - First place to save: the station deck's textures (974 KB).
 F8 The HUD writes to the DOM only when a value changes: 0 writes over 100 steady views. The minimap redraws at ≤ 15 Hz.
 
 ## L: life records

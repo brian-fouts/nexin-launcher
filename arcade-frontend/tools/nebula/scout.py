@@ -1,7 +1,6 @@
-"""The Scout: a dart. Hull whole and damaged, break-up pieces, and named mounting points. What it carries: loadout.py."""
+"""The Scout: a dart. Hull whole and damaged, the hull that breaks up, and named mounting points. What it carries: loadout.py."""
 import math
-import bpy, bmesh
-from mathutils import Vector
+import bpy
 from kit import *
 from outlines import HULLS, closed
 
@@ -110,19 +109,9 @@ def build(out_models, out_tex):
     d = sh.part("hull_hurt", (22, 16), (21.5, 13.6)); hull(d, True)
     bake(sh, out_tex)
     objs = [h.mesh(), d.mesh()]
-    # break-up: the damaged hull cut into six pieces with burnt ends, each about its own middle
-    whole = d.lo.copy(); parts = [(whole, [])]
-    planes = [((7, 0, 0), (1, 0.25, 0)), ((-9.5, 0, 0), (1, -0.18, 0)), ((0, 0.6, 0), (0.12, 1, 0)), ((-1.5, 0, 0), (1, 0.4, 0))]
-    cells = [[(0, 1)], [(0, 0), (1, 1), (2, 1), (3, 1)], [(0, 0), (1, 1), (2, 1), (3, 0)], [(0, 0), (1, 1), (2, 0)], [(1, 0), (2, 1)], [(1, 0), (2, 0)]]
-    for i, cell in enumerate(cells):
-        b = whole.copy()
-        for k, keep in cell:
-            c = clip(b, *planes[k], keep_pos=bool(keep)); b.free(); b = c
-        bmesh.ops.dissolve_degenerate(b, dist=1e-3, edges=b.edges)
-        o = d.mesh(f"piece_{i}", b, bottom=True)
-        c = sum((v.co for v in o.data.vertices), Vector()) / len(o.data.vertices); c.z = 3
-        for v in o.data.vertices: v.co -= c
-        o.location = c; objs.append(o)
+    # break-up: the damaged hull once more, closed below and with few faces; the shader cuts it into pieces (SCOUT_PIECES)
+    w = sh.part("wreck", (22, 16), (0, 0)); w.only = "lo"; w.least = 16; DETAIL[0] = 0.34; hull(w, True); DETAIL[0] = 1.0  # round parts stay closed: it turns over
+    objs.append(w.mesh(bottom=True))
     for n, (x, y, z, a) in MOUNTS.items():
         e = bpy.data.objects.new(n, None); e.location = (x, y, z); e.rotation_euler[2] = a; objs.append(e)
     export(out_models + "/scout.glb", objs)
