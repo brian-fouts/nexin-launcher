@@ -83,3 +83,9 @@ een.webp (Een: three Een cards fanned on the oak table, EEN!; baked by arcade-fr
   Table: Dark Wooden Planks, Amal Kumar, Poly Haven, CC0 1.0, https://polyhaven.com/a/dark_wooden_planks (graded)
   Caption and card glyphs: Cinzel Black / Bold, Natanael Gama / The Cinzel Project Authors, SIL Open Font License 1.1,
     https://github.com/NDISCOVER/Cinzel (baked into the picture; the font file is not shipped)
+
+nexin-nebula.webp (Nexin Nebula: a small space ship attacking a station gun; baked by arcade-frontend/tools/nebula/pictures.py,
+  not listing-bake)
+  Ship, station, shots and space: the game's own models and pictures (Nexin), seen through the game's camera
+  Steel grain, scratches and paint chips: Metal032, MetalPlates013, PaintedMetal006, ambientCG, CC0 1.0,
+    https://ambientcg.com/view?id=Metal032 (see arcade-frontend public/art-textures/nebula/CREDITS.txt)

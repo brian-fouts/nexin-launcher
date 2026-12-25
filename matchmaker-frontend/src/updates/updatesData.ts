@@ -75,6 +75,10 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
     ],
   },
+  'Nexin Nebula': {
+    next: ['Gold, a shop and bigger ships'],
+    new: [],
+  },
   'Of Fire and Fang': {
     next: ['Earth-tone villagers; closer camera', 'Night lights, shadows, sounds; vampires lurk nightly', 'Natural motion, wolf polish; crimson hero cloak', 'Attack moves: pikes, vampire; bear paws', 'Town plans, skills, repairs, sabotage, targets'],
     new: [

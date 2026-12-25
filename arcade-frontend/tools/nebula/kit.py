@@ -339,7 +339,7 @@ def bake(sheet, outdir, k=1.0):
     out = {"a": base, "n": np.stack([n[..., 0] * 0.5 + 0.5, -n[..., 1] * 0.5 + 0.5, masks[..., 3]], -1),
            "d": np.stack([plight, rough, metal], -1), "e": np.stack([lamp, win, np.clip(order, 0, 1)], -1)}
     if sheet.painted: out["m"] = masks[..., :3]
-    for c, v in out.items(): save(os.path.join(outdir, f"{sheet.name}_{c}.webp"), dilate(v, cov), 94 if c == "n" else 90)
+    for c, v in out.items(): save(os.path.join(outdir, f"{sheet.name}_{c}.webp"), dilate(v, cov), (88 if sheet.name == "dock" else 94) if c == "n" else 90)
     for p in sheet.parts:
         b = area(p) & (cov > 0.5)
         if b.any(): print(f"  {sheet.name}/{p.name}: paint " + " ".join(f"{masks[..., i][b].mean() * 100:.0f}%" for i in range(4)) + f" lamp {lamp[b].mean() * 100:.0f}%")

@@ -30,6 +30,7 @@ import skimmer from "./games/skimmer";
 import fang from "./games/fang";
 import een from "./games/een";
 import nebula from "./games/nebula";
+import { dressNebula } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
 import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
@@ -124,7 +125,7 @@ function playPage(gi: GameInfo) {
   const { bar, status } = topBar(gi.name, gi.accent);
   const canvas = el("canvas");
   const hud = el("div", { class: "hud" });
-  const overlay = el("div", { class: "overlay" });
+  const overlay = el("div", { class: "overlay" }), dress = gi.slug === "nexin-nebula" ? dressNebula : null; // a game's own look for these cards
   // no toast stack or lag banner over the play view (owner 2026-12-13): every notice goes to the game's HUD message line
   const stage = el("div", { class: "stage" }, canvas, hud, overlay);
   app.append(bar, stage);
@@ -231,6 +232,7 @@ function playPage(gi: GameInfo) {
       el("p", { style: "color:#9aa0b8" }, STARTING_NOTE),
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
+    dress?.(overlay);
   }
 
   /** The game is built and drawing under this card, its clock frozen, until every player's page has loaded it. */
@@ -247,6 +249,7 @@ function playPage(gi: GameInfo) {
       el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, LOADING_TEXT), note,
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
+    dress?.(overlay);
   }
 
   function renderEnd(room: any) {
@@ -270,6 +273,7 @@ function playPage(gi: GameInfo) {
       typeof room.summary?.coach === "string" ? el("p", { class: "coach", style: "color:#f0c987" }, room.summary.coach) : "", // Of Fire and Fang: your coach line (the loser's own)
       room.summary ? summaryTable(room.summary) : "",
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
+    dress?.(overlay);
   }
 
   function frame(now: number) {
