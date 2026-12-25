@@ -17,7 +17,9 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'New game: space station battles',
+      'New game: Nexin Nebula',
+      'Nexin Nebula: Scout upgrades and shop',
+      'Nexin Nebula: five more ships',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],

@@ -319,7 +319,7 @@ git -C "$T/src" add -A && git -C "$T/src" commit -q -m "art" && git -C "$T/src" 
 prev=$(origin_tag arcade arcade-frontend); export FAKE_VERIFY_LOG="$T/verify.log"; : > "$FAKE_VERIFY_LOG"
 deploy arcade-frontend matchmaker-frontend > "$T/rout" 2>&1
 check "art: deploy passes when the art is served" 0 $?
-check "art: verify-art runs for the service with an art.lock only, since the tag it replaced" "verify-art --since $prev arcade-frontend" "$(cat "$FAKE_VERIFY_LOG")"
+check "art: verify-art runs for the service with an art.lock only, since the tag it replaced, at the image's own commit" "verify-art --at $(origin_tag arcade arcade-frontend) --since $prev arcade-frontend" "$(cat "$FAKE_VERIFY_LOG")"
 check "art: stable moved for both" 2 "$(grep -c '^stable -> ' "$T/rout")"
 git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 10" && git -C "$T/src" push -q origin HEAD:main
 FAKE_ART_STALE=1 deploy arcade-frontend > "$T/rout" 2>&1

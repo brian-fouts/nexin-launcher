@@ -1,6 +1,6 @@
-# Space stations game (DRAFT, no name yet)
+# Nexin Nebula (DRAFT)
 
-Status: **design Q&A open, nothing planned or built.** Started 2026-12-25. Owner input comes first: every rule marked
+Status: **owner Q&A done (10/10), balance numbers next, nothing planned or built.** Started 2026-12-25. Owner input comes first: every rule marked
 *Proposal* is a suggestion until the owner answers the matching open question. No building before the Q&A is done.
 
 ## Owner's brief (verbatim, 2026-12-25)
@@ -61,15 +61,11 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 3. ~~Flight~~ answered 2026-12-25 (see Rules: flight).
 4. ~~Upgrades~~ answered 2026-12-25 (see Rules: upgrades).
 5. ~~Gold and dying~~ answered 2026-12-25 (see Rules: gold and dying).
-6. **Ship building:** *Proposal:* 3 hulls (light, medium, heavy) that differ in speed, toughness and weapon slots, plus
-   engine, shield and repair bot slots.
-7. **Weapons:** *Proposal:* 5 to start, each with a job: pulse laser, spread cannon, homing missile, heavy torpedo
-   (best against stations), mines.
-8. **Players:** drop-in and team assignment answered 2026-12-25 (see Rules: joining). Still open: how many teams, how
-   big, and bots. *Proposal:* 2 teams, up to 6 a side, bots fill empty seats and leave as people join.
-9. **Look:** *Proposal:* realistic 3D ships and stations seen from above, in the family of Skimmer's space art, with
-   bought parts visible on the ship.
-10. **Name.**
+6. ~~Ship building~~ answered 2026-12-25 (see Rules: ships).
+7. ~~Weapons~~ answered 2026-12-25 (see Rules: weapons).
+8. ~~Players~~ answered 2026-12-25 (see Rules: joining).
+9. ~~Look~~ answered 2026-12-25 (see Look).
+10. ~~Name~~ answered 2026-12-25: **Nexin Nebula** (slug `nexin-nebula`).
 
 ## Owner answers
 
@@ -97,6 +93,82 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > on the kill streak the person that died has."
 - 2026-12-25, objectives:
   > "the space stations are the objectives we will start with, but maybe there will be other objectives later"
+- 2026-12-25, Q6/10 ship building:
+  > "heavier ships accelerate slow, lighter ships accelerate faster
+  > heavy ships have more armor and shoot bigger weapons. light ships have less armor and shoot smaller weapons
+  > the game designer is going to have to help balance this"
+- 2026-12-25, Q7/10 weapons:
+  > "heavy weapons have a blast radius which can damage ships that are close to the impact area.
+  > there are absolutely no homing missiles. everything must be shot with precision. there are no mines either. these
+  > are ships"
+- 2026-12-25, Q8/10 teams: > "2 teams of 6, with bots"
+- 2026-12-25, more on Q6 and Q7 (classes and weapons):
+  > "the weapons will include:
+  > light projectiles
+  > ballistic missiles
+  > laser beam
+  > plasma cannon
+  >
+  > come up with some others that are interesting for game play. lets say there are 6 ship classes and each class has a
+  > base weapon and an upgraded weapon"
+- 2026-12-25, Q9/10 look (to the proposal under Look): > "Yes, that look"
+- 2026-12-25, Q10/10 name: > "how about nexin nebula"
+
+## Look
+
+Agreed by the owner (Q9):
+- Realistic 3D ships and stations seen from straight above, over a deep space background like Skimmer's.
+- Each class has its own outline, upgrades show on the ship, and each team has a color.
+- Stations visibly lose their arms, crack, and change color when captured.
+
+The art-director writes the style guide before any art or code step.
+
+## Rules: weapons
+
+From the owner's Q7 answer:
+- **No homing weapons of any kind.** Every shot goes where it was aimed; hitting is the player's skill.
+- **No mines.**
+- Heavy weapons have a blast radius that also damages ships close to the impact.
+
+Filled in by us, until the owner says otherwise:
+- *default* No aim assist, and no spread weapon that hits without careful aim.
+- *default* Shots fly exactly where aimed; your ship's own drift doesn't bend them.
+- *default* A blast doesn't hurt your own team or your own ship.
+- *default* Bots aim the same way, with human-like error.
+
+## Ship classes and weapons
+
+Owner: 6 classes, each with a base weapon and an upgraded weapon; light projectiles, ballistic missiles, laser beam and
+plasma cannon are in. The rest is *proposal* (class names, order, cannon, siege gun and every upgraded weapon). No
+numbers yet: the game-designer sets them. Lightest to heaviest:
+
+| Class | Base weapon | Upgraded weapon | What the upgrade adds |
+|---|---|---|---|
+| Scout | Light projectiles: fast stream of small shots | Needle gun | each hit in a row on one target hurts more; a miss resets it |
+| Interceptor | Laser beam: instant, short range, held on the target | Focusing beam | burns hotter the longer it stays on one target |
+| Fighter | Cannon: single hard shots | Railgun | charge up, then a long shot that goes through every ship in line |
+| Gunship | Plasma cannon: slow bolts, small blast | Charged plasma | hold to grow the bolt: bigger and stronger, but slower |
+| Missile frigate | Ballistic missiles: fly straight, speed up, blast | Remote warhead | click again to set it off in flight, next to a dodging ship |
+| Dreadnought | Siege gun: huge slow shell, large blast, best against stations | Shockwave shell | the blast also shoves ships away, even off a station they are holding |
+
+- All of them need aim: no homing, no mines, no spread.
+- *default* Only plasma, missiles and siege shells have a blast, so only the three heaviest classes can hurt a ship
+  sheltering on its own station. Beams and railgun shots stop at the station.
+- The shockwave uses the momentum rule: a shoved ship keeps drifting until it thrusts back.
+
+## Rules: ships
+
+From the owner's Q6 answer:
+- Heavier ships accelerate slowly, have more armor and carry bigger weapons.
+- Lighter ships accelerate quickly, have less armor and carry smaller weapons.
+- The game-designer balances this (by formula, before any building starts). Goal: light and heavy ships are both worth
+  flying all match, so buying a heavier ship is a choice and not simply the next step up.
+
+Filled in by us, until the owner says otherwise:
+- *default* Six classes (see Ship classes and weapons), bought with gold at a station your team holds.
+- *default* Every class also has a slot each for an engine, a shield and a repair bot, each upgraded in steps.
+- *default* The weapon belongs to the class: you start with its base weapon and buy its upgraded weapon.
+- *default* Everyone starts in a Scout.
 
 ## Scope: objectives
 
@@ -122,9 +194,12 @@ Filled in by us, until the owner says otherwise:
 
 From the owner's answer:
 - No fixed roster: people drop in, play a few minutes and leave whenever they like.
+- 2 teams of 6, with bots.
 - A new player goes to the team with the fewest players; if tied, the team with the fewest kills; if still tied, random.
 
 Filled in by us, until the owner says otherwise:
+- *default* Bots fill every empty seat, so it is always 6 against 6. A person joining replaces a bot on their team; when
+  they leave, a bot takes the seat.
 - *default* "Fewest players" counts people, not bots.
 - *default* Someone joining mid-match gets extra starting gold for the time already played, so they aren't stuck in a
   basic ship against built-up ones.
@@ -174,8 +249,8 @@ From the owner's Q1 answer:
 - A station regenerates over time, but not while it is being attacked.
 
 Filled in by us, until the owner says otherwise:
-- *default* "Most weapons": one or two weapons are the exception and reach a ship sitting on its station. Which ones is
-  settled with the weapons (Q7).
+- *default* "Most weapons": the exception is the blast of heavy weapons, which reaches ships sitting on their station
+  near the impact. Direct hits still land on the station.
 - *default* The cover ends when the orb dies, so nobody is shielded during the 15 second capture.
 - *default* Regeneration starts a few seconds after the last hit. Damaged arms and the orb heal; a destroyed arm
   comes back only after a longer quiet spell.
