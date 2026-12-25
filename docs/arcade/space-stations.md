@@ -103,6 +103,15 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > there are absolutely no homing missiles. everything must be shot with precision. there are no mines either. these
   > are ships"
 - 2026-12-25, Q8/10 teams: > "2 teams of 6, with bots"
+- 2026-12-25, more on Q6 and Q7 (classes and weapons):
+  > "the weapons will include:
+  > light projectiles
+  > ballistic missiles
+  > laser beam
+  > plasma cannon
+  >
+  > come up with some others that are interesting for game play. lets say there are 6 ship classes and each class has a
+  > base weapon and an upgraded weapon"
 
 ## Rules: weapons
 
@@ -113,10 +122,29 @@ From the owner's Q7 answer:
 
 Filled in by us, until the owner says otherwise:
 - *default* No aim assist, and no spread weapon that hits without careful aim.
-- *default* First set, one job each: pulse laser (small, fast shots), cannon (medium, harder hits), torpedo (large,
-  slow, flies straight, has the blast; best against station arms and orbs).
+- *default* Shots fly exactly where aimed; your ship's own drift doesn't bend them.
 - *default* A blast doesn't hurt your own team or your own ship.
 - *default* Bots aim the same way, with human-like error.
+
+## Ship classes and weapons
+
+Owner: 6 classes, each with a base weapon and an upgraded weapon; light projectiles, ballistic missiles, laser beam and
+plasma cannon are in. The rest is *proposal* (class names, order, cannon, siege gun and every upgraded weapon). No
+numbers yet: the game-designer sets them. Lightest to heaviest:
+
+| Class | Base weapon | Upgraded weapon | What the upgrade adds |
+|---|---|---|---|
+| Scout | Light projectiles: fast stream of small shots | Needle gun | each hit in a row on one target hurts more; a miss resets it |
+| Interceptor | Laser beam: instant, short range, held on the target | Focusing beam | burns hotter the longer it stays on one target |
+| Fighter | Cannon: single hard shots | Railgun | charge up, then a long shot that goes through every ship in line |
+| Gunship | Plasma cannon: slow bolts, small blast | Charged plasma | hold to grow the bolt: bigger and stronger, but slower |
+| Missile frigate | Ballistic missiles: fly straight, speed up, blast | Remote warhead | click again to set it off in flight, next to a dodging ship |
+| Dreadnought | Siege gun: huge slow shell, large blast, best against stations | Shockwave shell | the blast also shoves ships away, even off a station they are holding |
+
+- All of them need aim: no homing, no mines, no spread.
+- *default* Only plasma, missiles and siege shells have a blast, so only the three heaviest classes can hurt a ship
+  sheltering on its own station. Beams and railgun shots stop at the station.
+- The shockwave uses the momentum rule: a shoved ship keeps drifting until it thrusts back.
 
 ## Rules: ships
 
@@ -127,10 +155,10 @@ From the owner's Q6 answer:
   flying all match, so buying a heavier ship is a choice and not simply the next step up.
 
 Filled in by us, until the owner says otherwise:
-- *default* Three hulls to start: light, medium and heavy.
-- *default* Every hull also has a slot each for an engine, a shield and a repair bot, each upgraded in steps.
-- *default* Weapons come in sizes, and a hull only fits weapons up to its size.
-- *default* Everyone starts in a light ship.
+- *default* Six classes (see Ship classes and weapons), bought with gold at a station your team holds.
+- *default* Every class also has a slot each for an engine, a shield and a repair bot, each upgraded in steps.
+- *default* The weapon belongs to the class: you start with its base weapon and buy its upgraded weapon.
+- *default* Everyone starts in a Scout.
 
 ## Scope: objectives
 
