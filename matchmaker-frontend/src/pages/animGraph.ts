@@ -280,14 +280,14 @@ export class AnimFsm {
 // a spider no standup. Transition clips still being made (AS5) stay `via` edges: where a body lacks the clip, the caller
 // plays its stand-in (a beast: the library's posture fade; T3-T6: a 0.3 s fade) for VIA_FALLBACK_S seconds.
 
-/** The AS5 transition clips (T1-T6): via names a body may not have yet. */
-export const PENDING_VIA: readonly string[] = ['drop', 'getup', 'graze-up', 'feed-kneel', 'feed-rise']
+/** The AS5 transition clips (T1-T6) and the ways into and out of the tear: via names a body may not have. */
+export const PENDING_VIA: readonly string[] = ['drop', 'getup', 'graze-up', 'feed-kneel', 'feed-rise', 'tear-in', 'tear-end']
 /** A missing via clip's stand-in time (s): T1 drop and T2 getup hold the library's posture fade (the gait waits for
  *  it); T3-T6 are a plain fade into the next state. */
-export const VIA_FALLBACK_S: Readonly<Record<string, number>> = { drop: 0.9, getup: 1.4, 'graze-up': 0, 'feed-kneel': 0, 'feed-rise': 0 }
+export const VIA_FALLBACK_S: Readonly<Record<string, number>> = { drop: 0.9, getup: 1.4, 'graze-up': 0, 'feed-kneel': 0, 'feed-rise': 0, 'tear-in': 0, 'tear-end': 0 }
 
 /** Villager work loops (from and back to idle; fill / butcher leave at their rise, brief exit windows). */
-export const WORK_CLIPS: readonly string[] = ['chop', 'mine', 'pick', 'build', 'fill', 'butcher']
+export const WORK_CLIPS: readonly string[] = ['chop', 'mine', 'pick', 'build', 'fill', 'butcher', 'repair']
 export const CARRY_CLIPS: readonly string[] = ['carry_wood', 'carry_stone', 'carry_water', 'carry_berries', 'carry_meat']
 const WORK_EXIT: Record<string, [number, number]> = { fill: [3.6, 3.9], butcher: [1.6, 1.83] }
 /** The procedural beasts' resting postures (held until left). */
@@ -318,13 +318,14 @@ export const WING_CLIPS: readonly string[] = ['wing-strike', 'wing-sweep', 'wing
 
 /** Vampire = human base plus: idle -> lie-down -> sleep -> get-up -> idle (lie-down cut short -> get-up); feed (and the
  *  ritual: the game plays feed until its own clip lands) kneel / rise through T3 / T4; drag -> hold -> release -> idle (never
- *  drag -> run: let go first); cover from / to idle; the wing clips (WING_CLIPS). */
+ *  drag -> run: let go first); cover from / to idle; tear (a gate or brazier): stepped into from idle or a gait
+ *  (tear-in), out to idle as it gives (tear-end), broken off straight into a gait, a hit or a death; the wing clips. */
 function vampireDef(): AnimGraphDef {
   const b = humanBase()
   return { name: 'vampire', entry: 'idle', terminal: ['die'],
     states: [...b.states, { name: 'lie-down', mode: 'once' }, { name: 'sleep' }, { name: 'get-up', mode: 'once' },
       { name: 'feed' }, { name: 'ritual' }, { name: 'hide-drag' }, { name: 'hide-drag-hold' },
-      { name: 'hide-release', mode: 'once' }, { name: 'hide-cover' },
+      { name: 'hide-release', mode: 'once' }, { name: 'hide-cover' }, { name: 'tear' },
       { name: 'wing-strike', mode: 'once' }, { name: 'wing-sweep', mode: 'once' },
       { name: 'wing-guard-L', mode: 'once', ret: true }, { name: 'wing-guard-R', mode: 'once', ret: true }],
     edges: [...b.edges, { from: 'idle', to: 'lie-down' }, { from: 'lie-down', to: 'sleep' }, { from: 'lie-down', to: 'get-up' },
@@ -332,6 +333,9 @@ function vampireDef(): AnimGraphDef {
       ...['feed', 'ritual'].flatMap((f) => [{ from: 'idle', to: f, via: 'feed-kneel', t: 0.7, fade: 0.3 }, { from: f, to: 'idle', via: 'feed-rise', t: 0.8, fade: 0.3 }]),
       { from: 'idle', to: 'hide-drag' }, ...two('hide-drag', 'hide-drag-hold'), { from: 'hide-drag', to: 'hide-release' },
       { from: 'hide-drag-hold', to: 'hide-release' }, { from: 'hide-release', to: 'idle' }, ...two('idle', 'hide-cover'),
+      ...['idle', 'walk', 'run'].map((from) => ({ from, to: 'tear', via: 'tear-in', t: 0.3, fade: 0.15 })),
+      // t under the clip's 0.6 s: the way to idle must stay shorter than tear -> walk -> idle
+      { from: 'tear', to: 'idle', via: 'tear-end', t: 0.1, fade: 0.15 }, { from: 'tear', to: 'walk', fade: 0.2 }, { from: 'tear', to: 'run', fade: 0.2 },
       ...['wing-strike', 'wing-sweep'].flatMap((w) => [...['idle', 'walk', 'run'].map((from) => ({ from, to: w, fade: 0.15 })), { from: w, to: 'idle' }]),
       ...['wing-guard-L', 'wing-guard-R'].flatMap((w) => [{ from: '*', to: w, fade: 0.1 }, { from: w, to: 'idle' }])] }
 }

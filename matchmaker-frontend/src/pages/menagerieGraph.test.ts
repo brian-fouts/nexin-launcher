@@ -86,8 +86,8 @@ describe('graph per character kind (AS3)', () => {
   it('each kind keeps the states its design needs', () => {
     const has = (id: string, ...names: string[]) => expect(Object.keys(graphOf(byId(id)).ids)).toEqual(expect.arrayContaining(names))
     has('fang-vampire', 'idle', 'walk', 'run', 'lie-down', 'sleep', 'get-up', 'feed', 'idle~feed', 'feed~idle',
-      'hide-drag', 'hide-drag-hold', 'hide-release', 'hide-cover', 'attack', 'hit', 'die')
-    has('fang-worker', ...['chop', 'mine', 'pick', 'build', 'fill', 'butcher', 'carry_wood', 'carry_meat'])
+      'hide-drag', 'hide-drag-hold', 'hide-release', 'hide-cover', 'attack', 'hit', 'die', 'tear', 'idle~tear', 'walk~tear', 'run~tear', 'tear~idle')
+    has('fang-worker', ...['chop', 'mine', 'pick', 'build', 'repair', 'fill', 'butcher', 'carry_wood', 'carry_meat'])
     has('fang-soldier-sword', 'guard', 'attack')
     has('red-deer', 'graze', 'graze~idle', 'gallop', 'run')
     has('fang-bear', 'stand', 'standup', 'standup~stand', 'lie~stand', 'sleep', 'sit', 'gallop', 'death')
@@ -96,7 +96,19 @@ describe('graph per character kind (AS3)', () => {
       const g = graphOf(b)
       if ('lie' in g.ids) for (const to of g.names) if (to !== 'lie' && to !== 'sleep' && !g.ret[g.ids[to]] && !g.terminal[g.ids[to]]) expect(route(g, 'lie', to)[1], `${b.id} lie -> ${to}`).toBe('lie~stand')
     }
-    // the via edges wait for AS5's clips: drop, getup, graze-up, feed-kneel, feed-rise
+    // a tear is stepped into from standing or a gait, ends through tear-end, and breaks off straight into a gait, a hit or a death
+    const vg = graphOf(byId('fang-vampire'))
+    expect(route(vg, 'idle', 'tear')).toEqual(['idle', 'idle~tear', 'tear'])
+    for (const gait of ['walk', 'run']) {
+      expect(route(vg, gait, 'tear')).toEqual([gait, `${gait}~tear`, 'tear'])
+      expect(route(vg, 'tear', gait)).toEqual(['tear', gait])
+    }
+    expect(route(vg, 'tear', 'idle')).toEqual(['tear', 'tear~idle', 'idle'])
+    expect(route(vg, 'tear', 'hide-drag')).toEqual(['tear', 'tear~idle', 'idle', 'hide-drag'])
+    for (const end of ['hit', 'die']) expect(route(vg, 'tear', end)).toEqual(['tear', end])
+    for (const [to, max] of [['walk', 0.2], ['run', 0.2], ['hit', 0.2], ['die', 0.2]] as const) expect(vg.fade[vg.ids.tear * vg.n + vg.ids[to]]).toBeLessThanOrEqual(max + 1e-6)
+    expect(route(graphOf(byId('fang-worker')), 'walk', 'repair').slice(-1)).toEqual(['repair'])
+    // the via edges wait for AS5's clips: drop, getup, graze-up, feed-kneel, feed-rise; and the tear's ways in and out
     const viaClips = new Set([...glbBodies, ...beastBodies].flatMap((b) => { const g = graphOf(b); return g.names.filter((x) => x.includes('~')).map((x) => g.clips[g.clip[g.ids[x]]]) }))
     expect([...viaClips].sort()).toEqual([...PENDING_VIA].sort())
   })
@@ -459,7 +471,7 @@ describe('held states (feedback 2026-12-19 c11f1f2e / ce5f1713, cto FB6 / FB7)',
   for (const loops of [true, false]) {
     const how = loops ? 'a body that loops' : 'a body that replays'
     it(`${how}: Feed, Kneel to feed, Sleep, Drag body, Drag hold are still on 30 s later, with no via`, async () => {
-      for (const [verb, state] of [['feed', 'feed'], ['feed-kneel', 'feed'], ['sleep', 'sleep'], ['hide-drag', 'hide-drag'], ['hide-drag-hold', 'hide-drag-hold']]) {
+      for (const [verb, state] of [['feed', 'feed'], ['feed-kneel', 'feed'], ['sleep', 'sleep'], ['hide-drag', 'hide-drag'], ['hide-drag-hold', 'hide-drag-hold'], ['tear', 'tear']]) {
         const r = timed(byId('fang-vampire'), loops)
         await r.press(verb)
         expect(r.d.state, verb).toBe(state)

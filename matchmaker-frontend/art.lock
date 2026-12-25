@@ -30,9 +30,9 @@
 #   43e77650e268d8300eebaa1feea83dc819163cd70ae074c84ff29a8c9886f7b2  characters/fang-hero.glb
 #   ef77322f48d1e7de6a143eb3a5001ce26ac8d152b0a23db0c19ca97e1419c801  characters/fang-soldier.glb
 #   f93a85da06bdbf4dd627b7f3d447094092b8f0d8464be9b8196477881e863c89  characters/fang-vampire-s3.glb
-#   37ad190448d19ebf7413c217070cae8a6201986abc2ab8b43190921e45e60b25  characters/fang-vampire.glb
-#   f0b225cda511bf30b190e8117bdf1ad2adf7550400cf77bfc9b946cd85bdaa3c  characters/fang-worker-girl.glb
-#   af2898f2240df09d504174896efb52faaf9704118838332da2820490afa13450  characters/fang-worker.glb
+#   1401b196b76f2e48a714f998d41ba8516442ce8263d492224a32fc6f4adcceed  characters/fang-vampire.glb
+#   5d114c1eb06f8ace16928dbe2ede331ede7c989b7586cfdc33ad8a67c349d7d0  characters/fang-worker-girl.glb
+#   72a6476cba8577bda19d10a0b7dda896f9fb88680a8e94de966e8162370e574e  characters/fang-worker.glb
 #   66822bc38b2c55b7c8b06b08d593e3d78ec19e2711579c010d38255161dcf1fd  characters/fire-dragon.glb
 #   1dec2f7cdb07ce7afcbb013f4e9cfd034aad9bcae0f8cb668a8b53f9b07197a5  characters/flesh-golem.glb
 #   88f78467f2d12e8c554f1872890d6915bb3d98a25b859a5f246de92b419779a4  characters/frost-giant.glb
@@ -43,9 +43,9 @@
 #   be91697687e68b921c9c8ac8457a79e59b2ba3c36b7a3d66f5732ad9a1fd45a4  characters/game/fang-hero.glb
 #   867b6b9650ad316f85957fe2c98938d49e6de92dc08259d3d85ae9b5a625513b  characters/game/fang-soldier.glb
 #   5cce8a2b029603265d3291283bd13ebf0b35e9d44fc45559d1e2ce2c9860252a  characters/game/fang-vampire-s3.glb
-#   8e800ff7887bf60704f68239a1d6f1c6dd9b18eda1a52c71c2ed09b594a88de6  characters/game/fang-vampire.glb
-#   42568164561d0c7bdd895da0d4a4f6d1682c0d3293923bd8fdba54d6f18cb8fa  characters/game/fang-worker-girl.glb
-#   302f96b7c0907f5460580c9d34e5481f613dfc58153febf176ab6c16ec0f22b9  characters/game/fang-worker.glb
+#   dc06192f8a7a4a2f81b6a89d7e2bda854326239fa8990b131cd638690ba5730c  characters/game/fang-vampire.glb
+#   fcc7e70f81cad3a0164ad1f7159ad8a02a688a824327bf898a94c64ea46afd1a  characters/game/fang-worker-girl.glb
+#   26d1a568a9504c7821cbd51cbf0c9ee7639e24378a4f479deff3f459e9d2aaa8  characters/game/fang-worker.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   49665089c4dc402516638c269ca2181cee024ed950551b46f042fc475f024907  characters/game/flesh-golem.glb
 #   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
@@ -107,4 +107,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:577d196f9e695b230b06a4938a986bee4392249c3fee26a093fed0e7e14636fa
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:9be8a4529736400623ba99cbf95682a2acdada333177cb0fd10f20a2962f253e

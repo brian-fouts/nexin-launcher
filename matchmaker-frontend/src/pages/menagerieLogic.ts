@@ -132,7 +132,7 @@ export const CREATURES: Creature[] = [
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 /** Of Fire and Fang villagers' work clips (brief 5.7 names) */
 const FANG_WORK: Record<string, string> = { run: 'Jog', carry_wood: 'Carry wood', carry_stone: 'Carry stone', carry_water: 'Carry water', carry_berries: 'Carry berries', carry_meat: 'Carry meat',
-  chop: 'Chop wood', mine: 'Mine stone', fill: 'Fill bucket', pick: 'Pick berries', build: 'Build', butcher: 'Butcher', attack: 'Axe swing' }
+  chop: 'Chop wood', mine: 'Mine stone', fill: 'Fill bucket', pick: 'Pick berries', build: 'Build', repair: 'Repair', butcher: 'Butcher', attack: 'Axe swing' }
 
 /** F2b soldier: what the owner checks per weapon (feedback f589127a, 10c7f47a). */
 const SOLDIER_REVIEW: Partial<Record<SoldierWeapon, string[]>> = {
@@ -193,12 +193,12 @@ export const CHARACTERS: Creature[] = [
   // Of Fire and Fang (plan v1 step 4a, docs/art/of-fire-and-fang.md): the approved Vampire without its wings, the
   // back slits closed (the game's vampire is a land hunter); the red deer (WildMesh_3D's elk, CC-BY), stag and hind
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
-    review: ['claw rake: open claws', 'feeds steadily', 'gets up slowly from the feed, no snap', 'drags smoothly, feet don\'t slide'],
+    review: ['claw rake: open claws', 'feeds steadily', 'gets up slowly from the feed, no snap', 'drags smoothly, feet don\'t slide', 'Rips at a gate or brazier with both hands.'],
     victim: { model: 'fang-worker', height: 1.72, drag: FANG_DRAG_VICTIMS,
       buttons: { feed: 'feed', 'feed-kneel': 'feed', 'feed-rise': 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop',
         'hide-grab': 'drag' } }, // the grab (menagerieVictimLogic GRAB): the scene's, not a page button
     moves: { burn: { clip: 'burn', layer: true } },
-    labels: { attack: 'Claw rake', feed: 'Feed', 'feed-kneel': 'Kneel to feed', 'feed-rise': 'Rise from feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
+    labels: { attack: 'Claw rake', feed: 'Feed', 'feed-kneel': 'Kneel to feed', 'feed-rise': 'Rise from feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', 'tear-in': 'Tear: take hold', tear: 'Tear', 'tear-end': 'Tear: it gives', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
   // W3a (docs/art/of-fire-and-fang.md 8): the vampire at levels 7-8, S1 with vampire-demon's wings grafted on and folded;
   // the wing tracks are baked into the file; static, idle, walk and run only (LOOK_CHECKPOINTS) until W3b
   { id: 'fang-vampire-s3', species: 'human', name: 'Vampire, level 7-8 (Of Fire and Fang)', model: 'fang-vampire-s3', seed: 1, height: 1.9,
@@ -214,10 +214,10 @@ export const CHARACTERS: Creature[] = [
   // F11 (brief docs/art/of-fire-and-fang.md "## 11. F11"): the F9 body (Mixamo "Adam", bald, white beard, homespun
   // tunic) with the man's full clip set, working boots and a tufted beard hem.
   { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
-    review: ['legs keep their shape when building, butchering, mining and swinging the axe', 'walks forward while carrying, no stepping in place', 'axe stays in hand, arm clear of head', 'butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down', 'earth tones: oat tunic instead of blue (art C2)'], labels: FANG_WORK },
+    review: ['legs keep their shape when building, butchering, mining and swinging the axe', 'walks forward while carrying, no stepping in place', 'axe stays in hand, arm clear of head', 'butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down', 'earth tones: oat tunic instead of blue (art C2)', 'Mends at chest height with a mallet.'], labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
     // owner OK 2026-12-19 (29cf3f5d); step 15 (feedback 2026-12-19-b) re-made butcher, mine and build: re-flagged for those
-    review: ['butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down', 'earth tones: brown skirt and shawl, linen headband (art C2)'], labels: FANG_WORK },
+    review: ['butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down', 'earth tones: brown skirt and shawl, linen headband (art C2)', 'Mends at chest height with a mallet.'], labels: FANG_WORK },
   // F2b (brief docs/art/of-fire-and-fang.md "### F2b", feedback f589127a + 10c7f47a): the owner-approved F2a-R body (Mixamo
   // "Adam" broadened, in Castle Guard 01's gambeson, coif and kettle helmet) with bow, sword, axe and pike on prop bones
   // in one fang-soldier.glb; one entry per weapon (soldierWeapon.ts shows its prop and plays its clips by plain name).

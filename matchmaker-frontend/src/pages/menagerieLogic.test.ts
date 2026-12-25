@@ -481,6 +481,16 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     const v = CHARACTERS.find((c) => c.id === 'fang-vampire')!
     expect(v.labels).toMatchObject({ 'feed-kneel': 'Kneel to feed', 'feed-rise': 'Rise from feed' })
     expect(v.victim!.buttons).toMatchObject({ 'feed-kneel': 'feed', 'feed-rise': 'feed' })
+    // repairs (docs/art/of-fire-and-fang-repairs.md 10): the tear in its three parts, the villagers' repair, in plain notes
+    expect(clipsFang('fang-vampire')).toEqual(expect.arrayContaining(['tear-in', 'tear', 'tear-end']))
+    expect(clipsFang('fang-vampire-s3')).not.toContain('tear')
+    expect(v.labels).toMatchObject({ tear: 'Tear', 'tear-in': 'Tear: take hold', 'tear-end': 'Tear: it gives' })
+    expect(v.review).toContain('Rips at a gate or brazier with both hands.')
+    for (const id of ['fang-worker', 'fang-worker-girl']) {
+      expect(clipsFang(id), id).toContain('repair')
+      expect(CHARACTERS.find((c) => c.id === id), id).toMatchObject({ labels: { repair: 'Repair' } })
+      expect(CHARACTERS.find((c) => c.id === id)!.review, id).toContain('Mends at chest height with a mallet.')
+    }
     // the villagers (step 5): every work clip of brief 5.7; the soldier thrusts a spear and shoots a bow
     for (const id of ['fang-worker', 'fang-worker-girl']) expect(clipsFang(id), id).toEqual(expect.arrayContaining(['carry_wood', 'carry_stone', 'carry_water', 'carry_berries', 'carry_meat', 'chop', 'mine', 'fill', 'pick', 'build', 'butcher']))
     // F2b: one fang-soldier model, one flagged entry per weapon (feedback f589127a + 10c7f47a), its own clips and the shared hit/die
@@ -505,7 +515,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     // F8-H (owner 2026-12-19): the girl's review note names what changed, in plain bullets
     // step 15 (feedback 2026-12-19-b): re-flagged only for the three re-made clips, in plain notes; the man gets the same notes
     const grips = ['butcher: axe edge faces the work, off hand holds the carcass', 'mine stone: both hands on the pick haft', 'build: off hand holds the work, palm down']
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual([...grips, 'earth tones: brown skirt and shawl, linen headband (art C2)'])
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual([...grips, 'earth tones: brown skirt and shawl, linen headband (art C2)', 'Mends at chest height with a mallet.'])
     // art C2: both workers carry the earth-tone note until the owner OKs the new colours
     for (const id of ['fang-worker', 'fang-worker-girl']) expect(CHARACTERS.find((c) => c.id === id)!.review!.join(' '), id).toMatch(/earth tones/)
     expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review).toEqual(expect.arrayContaining(grips))
