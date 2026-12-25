@@ -469,7 +469,8 @@ class Game(BaseGame):
     # ------------------------------------------------------------------------------ flight and docks
     def _dock(self, s: Ship) -> None:
         x, y = self.docks[s.team]
-        a = math.tau * s.place / self.per_team
+        side = (s.place + 1) // 2 * (1 if s.place % 2 else -1)  # the first in front of the open side, the next beside it
+        a = math.atan2(diff(y, D.STATION_Y), diff(x, D.STATION_X)) + math.tau * side / self.per_team
         s.place_at(norm(x + D.DOCK_PARK_R * math.cos(a)), norm(y + D.DOCK_PARK_R * math.sin(a)))
         s.aim = math.atan2(diff(y, D.STATION_Y), diff(x, D.STATION_X))
         s.dist = D.RANGE_MAX

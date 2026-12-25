@@ -65,6 +65,10 @@ def test_everyone_starts_docked_and_the_first_thrust_launches_at_full_speed(team
     assert all(o.state == DOCKED and at(o, *g.docks[o.team]) < D.DOCK_R - o.r and (o.vx, o.vy) == (0, 0) for o in g.ships)
     spots = {(round(o.x), round(o.y)) for o in g.ships}
     assert len(spots) == 12
+    for t, (x, y) in enumerate(g.docks):  # the seats fill from the dock's open side, the one towards the station
+        out = math.atan2(diff(y, D.STATION_Y), diff(x, D.STATION_X))
+        turned = [abs(math.remainder(math.atan2(diff(y, o.y), diff(x, o.x)) - out, math.tau)) for o in team(g, t)]
+        assert turned[0] == pytest.approx(0, abs=1e-6) and turned == pytest.approx(sorted(turned), abs=1e-6)
     s.aim, s.mx, s.my = 0.5, 0, 1.0
     g.step(DT)
     assert s.state == FLYING and math.hypot(s.vx, s.vy) == pytest.approx(s.top) and math.atan2(s.vy, s.vx) == pytest.approx(0.5)
