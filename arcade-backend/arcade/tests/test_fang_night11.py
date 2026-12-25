@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from arcade.games import fang, fang_botnight as bn, fang_maps, fang_sun
+from arcade.games import fang, fang_botnight as bn, fang_maps, fang_sun, fang_visit as fvi
 from arcade.games import fang_village as fv
 from arcade.games.fang_creatures import SPECIES
 from arcade.games.fang_vampire import DPS, THREAT_S, THREAT_SHARE, THREAT_W, vampire_damage
@@ -261,7 +261,16 @@ def assert_night_plan(g, n, blood, full):
         st = v.bnight
         if blood.get(v.uid, 0) >= 0.25 and v.alive:
             nt = g.night_contacts.get((n, v.uid))
-            assert nt is not None and nt <= 120 * f, (n, v.uid, nt)  # first contact by mid-night
+            # VB1 item 5 (item 10): contact is a blow by the bot or its creature, no longer a sighting or a feint; still
+            # by second 120. Item 6: the only thing that keeps a bot away is its blood (`skipped(blood)` at the night's
+            # end; before that it feeds first)
+            visit = v.bnight["visit"]
+            if nt is None and visit["stage"] == "skipped":
+                assert visit["reason"] == "blood"
+            elif nt is None and not full:
+                assert visit["stage"] != "done" and v.hp < fvi.WEAK_BLOOD * v.max, (n, v.uid, visit)
+            else:
+                assert nt is not None and nt <= 120 * f, (n, v.uid, nt)
         feints = st["feints"]
         assert len(feints) <= bn.FEINT_MAX
         for fe in feints:
@@ -385,15 +394,17 @@ def test_a_bot_vampire_never_stands_2_s_in_the_light_on_nights_1_and_2(seed):
     f = F(g.speed)
     end = (CYCLE + fang_maps.DAY_S + fang_maps.NIGHT_S + 5) * f
     v = next(u for u in g.units.values() if u.kind == fang.VAMPIRE)
-    runs, r = [], 0.0
+    runs, r, visit = [], 0.0, False
     while g.t < end:
         g.step(0.05)
         if g.night() and v.alive and g.light_level(v.x, v.y) >= fang.T_DETECT:
             r += 0.05
+            visit = visit or g.on_visit(v)
         else:
-            if r >= 2.0:
-                runs.append((g.day, round(g.t), round(r, 1)))
-            r = 0.0
+            # VB1 item 1 (item 10): on a visit the night's light + 2 s to get out; off a visit still under 2 s
+            if r >= (fvi.visit_row("normal", g.day)["light"] * f + 2.0 if visit else 2.0):
+                runs.append((g.day, round(g.t), round(r, 1), visit))
+            r, visit = 0.0, False
     assert v.alive
     assert runs == []
 
@@ -500,9 +511,16 @@ def cap(level):
     return THREAT_SHARE * vamp_hp(level, 1) / THREAT_S
 
 
+def visit_cap(level):
+    """VB1 item 3: the threat a Normal bot at full blood takes on for a visit's prey."""
+    return fvi.VISIT_SHARE["normal"] * vamp_hp(level, 1) / fvi.THREAT_VISIT_S
+
+
 def night_grid():
     """Item 5: expected human losses a night per cell (1v1 Normal), from the built constants. H <= 1, even 1-2, V > 2.
-    A hero lost counts as its threat in average villagers (8 / ((3 + 6) / 2) = 1.78)."""
+    A hero lost counts as its threat in average villagers (8 / ((3 + 6) / 2) = 1.78). VB1 item 8 (item 10): the stay-in
+    village is visited, so A's last column and rows B and E lose the night's aim, at most the 1-2 deep kills its blood
+    pays."""
     bear = SPECIES["bear"]
     hero = DPS["hero"] / ((DPS["worker"] + DPS["soldier"]) / 2)
     tower = 2 * THREAT_W[6]  # 2 tower archers in reach, bow threat 4 each
@@ -511,15 +529,17 @@ def night_grid():
     kill_cycle = 22.0  # D: a kill cycle of 16-22 s, the slow end
     night_s = fang_maps.NIGHT_S
     cols = ("L3", "L3-4+bear", "L5+2")
+    deep = int((1.0 - fvi.LINE_MIN + fvi.LINE_RESERVE + 0.1) / 0.35)  # one deep kill costs ~0.35 blood: 2 a night
+    visit = tuple(float(min(fvi.visit_aim("normal", n, 1), deep)) if edge <= visit_cap(lv) else 0.0
+                  for n, lv in ((1, 3), (2, 4), (3, 5)))
     g = {
         "A": (0.0 if margin(3, 1, 2, WOOD) >= 1.2 else 1.0,
               0.0 if t_die(bear["hp"], 2) < WOOD / bear["dps"] else 1.0,
-              0.0 if edge + tower > cap(5) else 1.0),
-        "B": (0.0, 0.0, 1.0 if edge < cap(5) else 0.0),
+              visit[2] if edge + tower <= visit_cap(5) else 0.0),
+        "B": visit,
         "C": (hero, 2 * hero, 2 * hero),
         "D": (night_s / kill_cycle,) * 3,
-        "E": (0.0 if escort > cap(3) else 1.0, 0.0 if escort > cap(4) else 1.0,
-              hero if edge < cap(5) else 0.0),
+        "E": tuple((0.0 if escort > cap(lv) else 1.0) + x for lv, x in zip((3, 4, 5), visit)),
     }
     return cols, g
 
@@ -528,7 +548,7 @@ def verdict(x):
     return "H" if x <= 1.0 else "even" if x <= 2.0 else "V"
 
 
-def test_item_5_grid_humans_9_of_15_only_d_is_v_everywhere_and_n10_reprinted():
+def test_item_5_grid_humans_7_of_15_only_d_is_v_everywhere_and_n10_reprinted():
     cols, g = night_grid()
     pts = {"H": 1.0, "even": 0.5, "V": 0.0}
     total = sum(pts[verdict(x)] for row in g.values() for x in row)
@@ -536,7 +556,11 @@ def test_item_5_grid_humans_9_of_15_only_d_is_v_everywhere_and_n10_reprinted():
     m = counter_matrix()
     lines += [f"N10 {k}: {w or 'even'} {x:.2f}" for k, (w, x) in sorted(m.items())]
     print("\n" + "\n".join(lines) + f"\nhumans {total} of 15")
-    assert 8.25 <= total <= 10.5
+    # VB1 item 8 (item 10): 9 of 15 before the nightly visit, 7.0 now; the band 6.0-8.25 (was 8.25-10.5)
+    assert total == pytest.approx(7.0) and 6.0 <= total <= 8.25
+    assert [[verdict(x) for x in g[r]] for r in "ABCDE"] == [
+        ["H", "H", "even"], ["H", "even", "even"], ["even", "V", "V"], ["V", "V", "V"], ["H", "even", "even"]]
+    assert visit_cap(3) == pytest.approx(21.0) and visit_cap(5) == pytest.approx(27.0)
     all_v = [r for r, row in g.items() if all(verdict(x) == "V" for x in row)]
     assert all_v == ["D"]
     assert cap(5) == pytest.approx(11.25) and cap(3) == pytest.approx(8.75)

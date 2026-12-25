@@ -269,7 +269,13 @@ From the owner's Q3 answer:
 - Ships keep most of their momentum: you keep going until you thrust another way. At most a slight friction.
 
 Filled in by us, until the owner says otherwise:
-- *default* WASD thrusts up, left, down and right on the screen; the mouse aims. You can fly one way and shoot another.
+- The mouse aims, WASD thrusts. Two ways to steer, each player's own choice under **Options** (the owner, 2026-12-25: > "the
+  controls don't seem quite right. i think forward should engage forward thrust, back should engage backward thrust. but lets
+  make an options screen that changes it so people can use either what exists now or this other version"):
+  - **Follow the ship** (everybody starts with this): W thrusts the way the ship faces, S straight backwards, A and D to its left
+    and right. The ship faces the mouse, so while a key is held the thrust turns with the aim.
+  - **Follow the screen** (the only one until then): W, A, S and D thrust up, left, down and right on the screen, so you can
+    fly one way and shoot another.
 - *default* Every ship has a top speed. Engines raise it and the thrust; heavier hulls take longer to turn around.
 - *default* "Sitting on" a station means being anywhere over it, not standing still. Slowing down to stay on it is part
   of the skill.
@@ -701,6 +707,25 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
    With a beam they circle at 90% of its range, not 62%: a beam needs no lead. The Interceptor still hunts ships while 2 or more arms of an enemy station stand (beam 260, arm guns 320).
 9. **3 and 4 teams:** outnumbered means by the largest single enemy team near the station, not by all enemies together. Otherwise a team of 3 waits out half the match.
 
+**Built 2026-12-25** (switch `hulls` off, so not live). What the rules leave open is set in `nebula_data.py` under `BOT_`: which hull "the team needs" comes from the duel model against the enemy
+hulls the bot has seen, half as much weight for breaking an enemy station or holding its own, and less for a hull a teammate already has.
+
+**Measured with bots, hulls on, first 10 minutes of a 30-minute match. "Done means" 13 fails with the hulls on:**
+
+| | Matches | One team at 70% or more | Median life | Lives under 30 s |
+|---|---|---|---|---|
+| 2 teams, Scouts and garage (live) | 50 | 0 | 88 s | 17% |
+| **2 teams, all hulls** | 50 | **38** | **35 s** | 46% |
+| 2 teams, all hulls, nobody buys a Dreadnought (test) | 50 | 32 | 38 s | 43% |
+| 2 teams, all hulls, blasts hurt only the ship they hit (test) | 50 | 30 | 58 s | 33% |
+| 3 teams, all hulls | 270 | 35 | 64 s | 28% |
+
+- **The side that gets its heavy hulls first keeps winning:** the others die in bare Scouts and Interceptors (22 to 23 s median over 30 minutes, 2 teams), lose half of the savings each time and never catch up.
+  Median lives of the big ones: Fighter 59 s, Gunship 48 s, Frigate 117 s, Dreadnought 356 s. Neither the Dreadnought nor the blasts alone explain it.
+- First Dreadnought after 4.8 minutes with 2 teams (median of 50; earliest 3.9), 5.5 with 3, 6.2 with 4. Never two in a team. All six hulls flown in 50 of 50, 49 of 50 and 7 of 25 matches (2, 3, 4 teams).
+- 2 teams are fair by side (27 and 23). With 3 teams the upper right dock wins 50 of 270, the lower right 115 and the upper left 105.
+- No number was changed for this; it is step 12's work.
+
 **Snowball check.** Best build each side can afford, compared by average duel ratio:
 
 | | 5 min | 10 min | 15 min | 20 min |
@@ -1052,7 +1077,7 @@ What the code needs that it doesn't have (checked 2026-12-25):
   default normal). The match runs with exactly what was typed; the server replaces bad values with the defaults (S8).
 - **Coming and going:** a joiner takes a bot's slot on their team and starts in a Scout in the home dock, with the catch-up gold
   once gold is on. When someone leaves, a bot flies their ship on. If they return while that ship is still a bot's, they take
-  it back as it is at their first input (J11); otherwise they get their saved ship and gold on their old team. If people
+  it back as it is at their first input (J11); a ship left in its dock (or dead) waits there 10 s first, so a reload doesn't cost the shop; otherwise they get their saved ship and gold on their old team. If people
   now fill that team, they join by the normal rule and keep ship and gold.
 - **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you. A thrust key
   that was down when the ship docked doesn't: it must come up and be pressed again, so whoever steers on while dead still gets to shop.
@@ -1061,7 +1086,15 @@ What the code needs that it doesn't have (checked 2026-12-25):
   for the other hulls. While one is off, the server refuses the act, and nothing about it is sent, shown or mentioned.
 - **Rendering:** three.js, orthographic, straight down, filling the canvas, 800,000 px² of world on every screen shape (aspect
   clamped as in Skimmer). The camera never clamps.
-- **Keys:** WASD thrust, mouse aim, left button fire (hold to charge, click again to set off a missile), B shop while docked.
+- **Keys:** WASD thrust (with the ship or with the screen: Options), mouse aim, left button fire (hold to charge, click again to
+  set off a missile), B shop while docked, O options.
+- **Options** (`nebulaOptions.ts`): a popover like the shop, opened by O or the small button in the bottom panel's lowest row,
+  above that button so your ship stays in sight. Closes with O, Esc, its cross or a click elsewhere; one popover at a time; the
+  match goes on. The browser remembers the choice (`nexin-nebula-options`). One more option is one more entry in `OPTIONS`.
+  - The page turns the keys into a thrust on the map; the server only ever gets that vector, so it knows nothing of the two ways.
+    The thrust is worked out with the aim it is sent with (N3), so prediction and server agree, and no extra messages go out.
+  - Until the mouse has moved, "forward" is the heading the server gave the ship.
+  - After a change of steering, a key that is still down rests until it is pressed again, as after docking.
 - **What you see:** V1 to V7. Ships and shots only inside your own view box. The minimap shows you, teammates, docks and the
   station as you last saw it; enemies only while they are on your screen.
 - **Messages:** score and clock in the top bar; capture progress, respawn, kills and hints in the bottom panel. Only the shop
@@ -1128,7 +1161,7 @@ What the code needs that it doesn't have (checked 2026-12-25):
    - The art guide's "Release 1" list, except the launcher picture (step 4). Its first gate comes first: one real view with the
      Scout, the held station and the background, reviewed before the rest is made.
    - Sizes come from Balance v1, sections 1 to 3: a Scout's hit circle is now 15 px, the station's deck 160 and arms 240.
-   - Files: `src/art/nebula*.ts`, `public/models/nebula/`, `public/art-textures/nebula/`, `public/sprites/nexin-nebula/`, sounds,
+   - Files: `src/art/nebula*.ts`, `public/art-textures/nebula/` (models too), `public/sprites/nexin-nebula/`, sounds,
      credits and `sounds.json`. An art page at `/nexin-nebula?art` shows each piece at game size.
    - **Limits:** F2 triangles, F3 textures, F4 lights, F5 particles, F6 warm-up and pixel ratio, F7 download size.
    - **Tests:** every named piece and state exists; F2, F3 and F7 as file checks; draw calls per piece within F1; background tiles

@@ -523,6 +523,26 @@ def test_steady_income_for_everyone_and_station_gold_for_its_team():
     assert [round(s.gold) for s in g.ships] == [190] * 6 + [220] * 6
 
 
+@pytest.mark.parametrize("behind,more", [(0, 0), (3, 0), (4, 1), (7, 1), (8, 2), (12, 3), (40, 3)])
+def test_a_team_behind_on_kills_earns_more_and_nobody_less(behind, more):
+    from arcade.games import nebula_math as M
+    assert M.behind_gold([50, 50 - behind], 1) == more and M.behind_gold([50, 50 - behind], 0) == 0
+    g = game(3)
+    g.station.owner, g.station.orb = 1, 1.0
+    g.score = [50, 50 - behind, 50]  # behind the best team, whichever that is; on top of the station's gold
+    run(g, 10)
+    assert [round(s.gold) for s in g.ships] == [190] * 4 + [220 + 10 * more] * 4 + [190] * 4
+
+
+def test_the_extra_gold_stops_once_the_team_has_caught_up():
+    g = game()
+    g.score = [12, 0]
+    run(g, 10)
+    g.score = [12, 9]
+    run(g, 10)
+    assert [round(s.gold) for s in g.ships] == [230] * 6 + [260] * 6
+
+
 # ================================================================================================ the shop (S2-S4)
 def test_buying_checks_everything_on_the_server():
     g = game()
@@ -616,6 +636,28 @@ def test_swapping_hulls_keeps_health_share_reload_and_timers():
     assert not g.swap(s, "scout")  # at most one per half second
     g.t += 0.5
     assert g.swap(s, "scout") and s.gun == "light" and s.hull == D.CLASSES["scout"]["hull"] / 2
+
+
+@pytest.mark.parametrize("cls", list(D.CLASSES))
+def test_dying_takes_nothing_you_bought(cls):
+    """You are back whole in the hull you died in, with every hull, gun and part, and may swap before launch."""
+    g = game()
+    s = g.ships[0]
+    s.gold = 1e5
+    for item in ("engine1", "shield1", "shield2", "repair1", "fighter", "rail"):
+        assert g.buy(s, item)
+    if cls not in s.owned:
+        assert g.buy(s, cls)
+    fit_parts, owned, up = dict(s.parts), set(s.owned), set(s.upgraded)
+    if s.cls != cls:
+        assert g.swap(s, cls)
+    put(g, s, 3000, 1000)
+    g._hurt(s, 1e6, "light", 1, team(g, 1)[0])
+    assert s.state == DEAD and not g.can_shop(s)
+    run(g, D.RESPAWN + 0.1)
+    assert (s.state, s.cls, s.parts, s.owned, s.upgraded) == (DOCKED, cls, fit_parts, owned, up)
+    assert s.hull == s.hull_max == D.CLASSES[cls]["hull"] and s.shield == s.shield_max > 0
+    assert g.swap(s, "scout" if cls != "scout" else "fighter") and s.state == DOCKED
 
 
 def test_holding_a_beam_hull_does_not_reload_the_siege_gun():

@@ -1,13 +1,14 @@
 // Nexin Nebula (docs/arcade/nexin-nebula.md): teams of small ships fight over one station on a map that wraps round.
-// WASD thrusts, the mouse aims, the left button fires. The server decides everything; this sends what you press and draws
-// its views, all on one timeline (nebulaPredict.ts), so shots land where enemies appear. Messages go only into the HUD's
-// fixed places (nebulaHud.ts).
+// WASD thrusts (with the ship's nose or the screen: nebulaOptions.ts), the mouse aims, the left button fires. The server
+// decides everything; this sends what you press and draws its views, all on one timeline (nebulaPredict.ts), so shots land
+// where enemies appear. Messages go only into the HUD's fixed places (nebulaHud.ts).
 import { audioCtx, loadClips, loopVoice, play, type LoopVoice } from "../audio";
 import { ARM_ANGLES, BARE, STATION, type StationLook } from "../art/nebulaModels";
 import { nebulaCrosshair, type MapMark, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
 import { NebulaHud } from "./nebulaHud";
 import { Garage } from "./nebulaGarage";
 import { Cover, deathHint, gunOf, hullEdge, Sender, stationNews, stationParts, thrustOf, turn, viewBox, type Part, type StationRow } from "./nebulaLogic";
+import { Options, thrustFor } from "./nebulaOptions";
 import { Clock, meetsArm, meetsCircle, Other, Own, Shots, Trigger, type Flight, type Shot } from "./nebulaPredict";
 import { NebulaScene, type Boom, type DockAt, type Flash, type Frame, type Ripple, type ShipDraw, type Spark } from "./nebulaScene";
 import { NEBULA_CLIPS, NEBULA_LOOPS, NEBULA_SOUNDS } from "./nebulaSounds";
@@ -23,6 +24,7 @@ export interface NebulaPerf { ready: boolean; frames: number; ms: number[]; call
 
 export default function nebula(c: GameCtx): GameClient {
   const hud = new NebulaHud(c), player = c.role === "player", garage = player ? new Garage(c.hud, hud, c.send, () => letGo()) : null;
+  const options = player ? new Options(c.hud, hud.shell.bar.el, () => { garage?.close(); release(); }, () => letGo()) : null; // another steering starts with the keys at rest
   const time = new Clock(), own = new Own(time), shots = new Shots(), gun = new Trigger(), sender = new Sender();
   const others = Array.from({ length: SHIPS }, () => new Other());
   const flights: Flight[] = Array.from({ length: SHIPS }, () => ({ thrust: 0, top: 0, friction: 0 }));
@@ -33,7 +35,7 @@ export default function nebula(c: GameCtx): GameClient {
   const flashes: Flash[] = Array.from({ length: 24 }, () => ({ on: false, ship: 0, gun: -1, side: 0, a: 0, t: 0 }));
   const booms: Boom[] = Array.from({ length: 12 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, a: 0, team: 0, seed: 0 }));
   const ripples: Ripple[] = Array.from({ length: 16 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0 }));
-  const box = { w: 1192, h: 671, k: 1 }, held = new Set<string>(), stuck = new Set<string>(), thrust = { x: 0, y: 0 }, mouse = { x: 0, y: 0, down: false, in: false };
+  const box = { w: 1192, h: 671, k: 1 }, held = new Set<string>(), stuck = new Set<string>(), wish = { x: 0, y: 0 }, thrust = { x: 0, y: 0 }, mouse = { x: 0, y: 0, down: false, in: false };
   const arms: Part[] = ["none", "none", "none", "none"], built = [false, false, false, false], gunAim: number[] = [...ARM_ANGLES], gunSeen = [-1e9, -1e9, -1e9, -1e9];
   const look: StationLook = { team: -1, arms, orb: "none", open: 0, burnt: 0, aim: gunAim };
   const frame: Frame = { now: 0, cx: 0, cy: 0, w: 1192, h: 671, me: -1, ships, shots: shots.list, sparks, flashes, booms, ripples, station: null };
@@ -93,34 +95,40 @@ export default function nebula(c: GameCtx): GameClient {
   const aimNow = () => {
     const [w, h] = canvasSize(c.canvas), x = (mouse.x - w / 2) / box.k, y = (mouse.y - h / 2) / box.k;
     if (mouse.in) { aim = Math.atan2(y, x); reach = Math.min(1000, Math.hypot(x, y)); }
+    else if (me) aim = me.aim ?? aim; // the mouse hasn't said anything yet: the heading the ship has
   };
   const send = (now: number, hard: boolean) => {
     if (!player || !me || !scene) return; // a bot flies your ship until you can see it
-    aimNow();
+    aimNow(); point();
     if (!talked) { talked = true; if (me.st === "docked") letGo(); }
     if (!sender.due(now, hard, aim)) return;
     sender.sent(now, aim);
     if (thrust.x || thrust.y) { if (!going) { going = true; pushed = seq + 1; } } else going = false;
     time.input(++seq, thrust.x, thrust.y, aim, now);
-    c.send({ seq, mx: thrust.x, my: thrust.y, aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach), fire: mouse.down ? 1 : 0, press, aspect, life: me.life });
+    c.send({ seq, mx: thrust.x, my: thrust.y, ...(mouse.in ? { aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach) } : {}), fire: mouse.down ? 1 : 0, press, aspect, life: me.life });
   };
+  const release = () => { if (mouse.down) { mouse.down = false; send(performance.now(), true); } };
   const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey;
   /** The keys down now count as let go until they are pressed again: a new ship waits in its dock, whatever you still hold. */
   const letGo = () => { for (const k of held) stuck.add(k); keys(); };
-  const steer = () => { const { x, y } = thrust; thrustOf(held, thrust, stuck); if (x !== thrust.x || y !== thrust.y) { pending = true; garage?.steer(!thrust.x && !thrust.y); } };
+  const steer = () => { const { x, y } = wish; thrustOf(held, wish, stuck); if (x !== wish.x || y !== wish.y) { point(); pending = true; garage?.steer(!wish.x && !wish.y); } };
+  /** The keys' thrust for the aim of this moment: what is sent, predicted and drawn turn together. */
+  const point = () => { if (options) thrustFor(options.settings.steering, wish, aim, thrust); };
   const keys = () => { steer(); if (pending) { pending = false; send(performance.now(), true); } };
   let pending = false, talked = false, going = false, pushed = 0; // pushed: the message this press went out with
   const kd = (e: KeyboardEvent) => {
     if (typing(e)) return;
-    if (!e.repeat && e.code === "KeyB") { if (garage?.toggle() && mouse.down) { mouse.down = false; send(performance.now(), true); } return; }
-    if (e.code === "Escape") garage?.close();
+    if (!e.repeat && e.code === "KeyB") { if (garage?.toggle()) { options?.close(); release(); } return; }
+    if (!e.repeat && e.code === "KeyO") { options?.toggle(); return; }
+    if (e.code === "Escape") { garage?.close(); options?.close(); }
     if (!/^Key[WASD]$/.test(e.code)) return;
+    if (e.repeat && !held.has(e.code)) return; // still down from before the window lost the keyboard: no new press
     held.add(e.code); keys();
   };
   const ku = (e: KeyboardEvent) => { stuck.delete(e.code); if (!held.delete(e.code)) return; keys(); };
   const pm = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.in = true; };
-  const pd = (e: PointerEvent) => { if (e.button !== 0 || !scene) return; pm(e); if (garage?.takes(e.clientX, e.clientY)) return; mouse.down = true; press++; gun.press(time.at(performance.now())); send(performance.now(), true); };
-  const pu = (e: PointerEvent) => { if (e.button !== 0 || !mouse.down) return; mouse.down = false; send(performance.now(), true); };
+  const pd = (e: PointerEvent) => { if (e.button !== 0 || !scene) return; pm(e); if (options?.takes(e.clientX, e.clientY) || garage?.takes(e.clientX, e.clientY)) return; mouse.down = true; press++; gun.press(time.at(performance.now())); send(performance.now(), true); };
+  const pu = (e: PointerEvent) => { if (e.button === 0) release(); };
   const blur = () => { held.clear(); stuck.clear(); mouse.down = false; steer(); send(performance.now(), true); };
   const cm = (e: Event) => e.preventDefault();
   if (player) {
@@ -251,7 +259,7 @@ export default function nebula(c: GameCtx): GameClient {
       const t0 = performance.now(), dt = Math.min(0.1, Math.max(0, now / 1000 - last)); last = now / 1000; frame.now = last;
       if (!clips && audioCtx()) { clips = true; void loadClips(NEBULA_CLIPS); }
       const levels = stat.hpLevels ?? 4; // a match begun before this release tells hulls apart in four steps
-      const [w, h] = canvasSize(c.canvas); garage?.frame(w, h);
+      const [w, h] = canvasSize(c.canvas); garage?.frame(w, h); options?.frame(hud.shell.bottomH);
       viewBox(w, h, stat.viewArea, stat.aspect[0], stat.aspect[1], box); aspect = Math.round((w / Math.max(1, h)) * 100) / 100;
       send(now, false);
       const s = time.at(now), mine = me ? me.id : -1, alive = !!me && me.st !== "dead";
@@ -264,7 +272,7 @@ export default function nebula(c: GameCtx): GameClient {
         if (i === mine) {
           q.on = alive; if (!alive) continue;
           q.x = own.pos.x; q.y = own.pos.y;
-          if (me.auto) { const a = deg[i] === null ? q.a : (deg[i]! * Math.PI) / 180; q.a = turn(q.a, a, 8 * dt); } else { aimNow(); q.a = aim; }
+          if (me.auto) { const a = deg[i] === null ? q.a : (deg[i]! * Math.PI) / 180; q.a = turn(q.a, a, 8 * dt); } else { aimNow(); point(); q.a = aim; }
           const push = own.flying && !me.auto; q.px = push ? thrust.x : 0; q.py = push ? thrust.y : 0;
         } else {
           q.on = others[i].pos.on; if (!q.on) continue;
@@ -305,7 +313,7 @@ export default function nebula(c: GameCtx): GameClient {
       misses < 2 ? "" : "The game's files aren't loading. It keeps trying."),
     notice: hud.shell.notice,
     destroy() {
-      gone = true; for (const l of Object.values(loops)) l.voice.stop(); document.removeEventListener("visibilitychange", hide); scene?.destroy(); garage?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
+      gone = true; for (const l of Object.values(loops)) l.voice.stop(); document.removeEventListener("visibilitychange", hide); scene?.destroy(); garage?.destroy(); options?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
       window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
       window.removeEventListener("pointerup", pu); window.removeEventListener("pointermove", pm); c.canvas.removeEventListener("pointerdown", pd); c.canvas.removeEventListener("contextmenu", cm);
     },

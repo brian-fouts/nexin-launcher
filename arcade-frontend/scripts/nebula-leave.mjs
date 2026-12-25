@@ -61,7 +61,9 @@ try {
   const at = await ann.ev(`(() => { const r = [...document.querySelectorAll(".top a")].find((a) => /Launcher/.test(a.textContent)).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   await leave("the Launcher button", async () => { await ann.aim(...at); await ann.fire(true, ...at); await ann.fire(false, ...at); });
   await back("the back button again", () => ann.ev("void history.back()"));
-  await guard(); await back("a reload", () => ann.S("Page.reload"));
+  await guard(); const docked = `/launches you/.test(document.querySelector(".sk-pen").textContent)`, pose = `(() => { const m = window.__nebula.me; return [m.x, m.y].map(Math.round).join(); })()`;
+  await until(ann, docked, "her ship in the dock", 200); await sleep(500); const berth = await ann.ev(pose); await back("a reload", () => ann.S("Page.reload"));
+  check("a reload in the dock finds the ship still in the dock, with its shop", (await ann.ev(docked)) && (await ann.ev(pose)) === berth && (await ann.ev(`getComputedStyle(document.querySelector(".neb-shop-hint")).display !== "none"`)), `${berth} -> ${await ann.ev(pose)}`);
 } catch (e) { bad = e; }
 if (bad) check("the walk through", false, String(bad.message ?? bad).slice(0, 900));
 // the library's notice, Vite's own socket (not in a build), and the browser saying it asked nothing on a page nobody touched

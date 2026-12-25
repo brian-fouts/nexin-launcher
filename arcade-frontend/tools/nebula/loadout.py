@@ -2,7 +2,7 @@
 the base guns and the needle gun. Every piece is built in the hull's own place (scout.py), so it goes on without moving;
 the bots stand at 0, 0 because they walk. shop.py makes the shop's pictures from these same pieces."""
 import math
-import bpy
+import bpy, bmesh
 from kit import *
 from scout import guns, masks as scout_paint
 
@@ -11,8 +11,26 @@ def fin(p, x0, x1, y0, y1, z, back=0.0, t=0.9, mat=PAINT):
     s = 1 if y1 > y0 else -1; F = [(x1, y0), (x1 - back, y1), (x0 - back, y1), (x0, y0)]
     p.add(prism(F if s > 0 else F[::-1], z - t / 2, z + t / 2, 0.16), mat, 0.14, tint=0.05)
 
+def bell(p, x0, x1, y, z, r, r2, ribs):
+    """A nozzle's game mesh: the exact outline of the bell and its ribs, three faces high."""
+    E = [(x0, r)]
+    for i in range(ribs):
+        t = (i + 0.6) / (ribs + 0.3); x = x0 + (x1 - x0) * t; R = r + (r2 - r) * t; e = 0.28 * (r2 - r) / (x0 - x1)
+        E += [(x + 0.28, R - e), (x + 0.28, R + 0.42), (x - 0.28, R + 0.42), (x - 0.28, R + e)]
+    E.append((x1, r2)); bm = bmesh.new(); top = []
+    for s in (1, -1):
+        out = [bm.verts.new((u, y + s * v, z)) for u, v in E]; a, b = (bm.verts.new((u, y + s * v * 0.66, z + v * 0.75)) for u, v in (E[0], E[-1])); top.append((a, b)); m = len(out) // 2
+        for i in range(len(out) - 1): bm.faces.new((out[i], out[i + 1], a if i < m else b))
+        bm.faces.new((out[m], b, a))
+    (a, b), (c, d) = top; bm.faces.new((a, b, d, c))
+    for f in bm.faces:
+        f.normal_update()
+        if f.normal.z < 0: f.normal_flip()
+    p.add(bm, STEEL, 0, lod="lo")
+
 def nozzle(p, x0, x1, y, z, r, r2, ribs):
     """A bell you can see into, with cooling ribs."""
+    if p.only == "lo": return bell(p, x0, x1, y, z, r, r2, ribs)
     p.add(tube((x0, y, z), (x1, y, z), r, r * 0.8, 24, r2), STEEL, 0)
     p.add(rod((x0 - 0.6, y, z), (x0 - 1.4, y, z), r * 0.8, 16), HOLE, 0)
     for i in range(ribs):
@@ -26,7 +44,7 @@ def engine(p, step):
     r = (5.3, 5.3, 5.0)[step - 1]
     p.add(tube((-10.4, 0, Z), (-14.0, 0, Z), r - 0.3, r - 1.2, 28, r + 0.25), PAINT, 0)
     for x in (-10.5, -12.2, -13.9): p.add(tube((x, 0, Z), (x - 0.7, 0, Z), r + 0.42, r - 0.7, 28), STEEL, 0)
-    for y in (-3.0, 3.0): p.add(box(-9.3, y, Z + 1.9, 3.4, 0.9, 0.7, inset=0.1), DARK, 0.1)
+    for y in (-3.0, 3.0): p.add(box(-9.3, y, Z + 1.9, 3.4, 0.9, 0.7, inset=0.1), DARK, 0.1, lod="both" if step == 1 else "hi")
     if step == 1: nozzle(p, -14.2, -19.3, 0, Z, 4.6, 5.3, 3)
     if step == 2: nozzle(p, -14.2, -19.3, 0, Z, 4.6, 5.4, 4)
     if step == 2:  # side intakes: a scoop with a dark slatted mouth, a duct back to the ring
@@ -53,6 +71,13 @@ def engine(p, step):
 STUDS = [(-1.4, 6.0), (-8.4, 6.5), (5.4, 4.1)]
 def stud(p, x, y, z, r):
     """An emitter: a dark socket bolted to the plate, a steel collar and a rounded glass head."""
+    if p.only == "lo":  # the socket's outline, the collar's height, a point for the head
+        for q, R0, R1, h0, h1 in ((0, 1.5, 1.16, 0.05, 1.4), (1, 1.16, 0.02, 1.4, 1.0 + r * 0.95)):
+            bm = bmesh.new(); at = lambda R, h: [bm.verts.new((x + r * R * math.cos(a), y + r * R * math.sin(a), z + h)) for a in [math.pi / 8 + k * math.pi / 4 for k in range(8)]]
+            a, b = at(R0, h0), at(R1, h1) if not q else [bm.verts.new((x, y, z + h1))] * 8
+            for k in range(8): bm.faces.new((a[k], a[(k + 1) % 8], b[k]) if q else (a[k], a[(k + 1) % 8], b[(k + 1) % 8], b[k]))
+            p.add(bm, DARK)
+        return
     p.add(disc(x, y, z, r * 1.5, 0.7, 8, r * 1.36, math.pi / 8), DARK, 0.12)
     p.add(tube((x, y, z + 0.5), (x, y, z + 1.4), r * 1.16, r * 0.72, 18, r * 1.05), STEEL, 0)
     p.add(dome(x, y, z + 1.0, r * 0.94, r * 0.95, 18, 6), WINDOW, 0)
@@ -71,7 +96,7 @@ def shield(p, step):
     if step == 3:  # the ribbed collar: a heavy band over the back behind the cockpit
         C = [(1.9, 5.6), (1.9, -5.6), (3.7, -4.6), (3.9, -2.0), (3.9, 2.0), (3.7, 4.6)]
         p.add(prism(C, 4.4, 7.3, 0.55), PAINT, 0.35, cuts=[((0, 1.9), (0, 1)), ((0, -1.9), (0, 1))], gap=0.25, tint=0.06)
-        for i in range(7): p.add(box(2.85, (i - 3) * 1.35, 6.9, 2.0, 0.42, 0.9, inset=0.08), STEEL, 0.08)
+        for i in range(7): p.add(box(2.85, (i - 3) * 1.35, 6.9, 2.0, 0.42, 0.9, inset=0.08), STEEL, 0.08, lod="hi")
 
 def emitters(p, step):
     """The shop's picture of a shield: its glowing heads at full size, a pair a step, on a small dark base with the rib and the collar."""
@@ -190,7 +215,7 @@ def build(out_models, out_tex, name="loadout", res=512):
                scorch=lambda x, y, n, part: ((0.75 * smooth(-15.5, -20.5, x + (n - 0.5) * 6 - 0.9 * np.abs(y) * (part == "engine_3")) if part.startswith("engine") else 0 * x), 0.95 * smooth(0.50, 0.62, n) * (not part.startswith("bot"))))
     objs = []
     for n, (make, at, half, mid) in PIECES.items():
-        p = sh.part(n, (at[0] - mid[0], at[1] - mid[1]), half); p.mid = mid; p.only = "hi"; make(p); p.only = "lo"; DETAIL[0] = 0.5; make(p); DETAIL[0] = 1.0; objs.append(p.mesh())
+        p = sh.part(n, (at[0] - mid[0], at[1] - mid[1]), half); p.mid = mid; p.only = "hi"; make(p); p.only = "lo"; DETAIL[0] = 0.5; LITE[0] = n.startswith(("engine", "shield", "needles")); make(p); DETAIL[0] = 1.0; LITE[0] = False; objs.append(p.mesh())
         if not n.startswith(("bot", "cradle", "jaw")):
             far = max(math.hypot(v.co.x, v.co.y) for v in objs[-1].data.vertices); print(f"  {n}: reaches {far:.2f} from the middle, {far / 15 * 100 - 100:.0f}% past the hit circle")
             assert far <= REACH, (n, max(((math.hypot(v.co.x, v.co.y), tuple(v.co)) for v in objs[-1].data.vertices)))

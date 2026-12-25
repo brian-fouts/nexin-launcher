@@ -102,7 +102,8 @@ export const GAMES: GameInfo[] = [
   {
     slug: "nexin-nebula", name: "Nexin Nebula", accent: "#3d86ff",
     tagline: "Small fast ships fight over one great space station. Break it, take it, and spend its gold on your ship.",
-    controls: ["W, A, S and D thrust up, left, down and right: you keep drifting when you let go · the mouse aims · hold the left button to fire",
+    controls: ["W flies towards your crosshair, S brakes and backs up, A and D slide sideways: you keep drifting when you let go · the mouse aims · hold the left button to fire",
+      "O opens the options: there you can choose that W always flies up the screen instead",
       "Gold comes in all match, more for kills, for breaking a station and for taking it. Dying costs half of what you haven't spent",
       "B opens the shop, in your dock or on your own quiet station: engine, shield and repair bot in three steps each, and the needle gun",
       "You start in your dock, and it repairs you: the first thrust launches you where you aim",

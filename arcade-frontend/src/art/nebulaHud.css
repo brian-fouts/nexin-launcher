@@ -92,3 +92,23 @@
   background: linear-gradient(#6b6e73, #45484c 45%, #333539); box-shadow: 0 1px 0 #0d0d0e, 0 2px 2px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.25); }
 .neb-shop-hint { height: 18px; font-weight: 700; color: var(--hud-brass-hi); cursor: pointer; }
 .cmdbar.neb-bar .neb-foot > .sk-pen { display: block; }
+
+/* ---- the options: a small button in the empty groove under the panel (no bar changes size for it), and the shop's slab at the
+   panel's right end, so your ship in the middle stays in sight while you try a choice */
+.cmdbar.neb-bar > .hud-hint { right: 100px; }
+.cmdbar.neb-bar > .neb-options-btn { position: absolute; right: 10px; bottom: 10px; width: 84px; height: 22px; box-sizing: border-box; padding: 0; display: flex; align-items: center; justify-content: center; gap: 4px; line-height: 16px; }
+.neb-options-btn > .neb-key { margin: 0; box-sizing: border-box; height: 14px; line-height: 14px; }
+.shop.neb-options { left: auto; right: 10px; transform: none; width: 400px; max-width: calc(100% - 20px); }
+.neb-option { display: grid; gap: 6px; }
+.neb-choice { position: relative; display: block; width: 100%; min-height: 58px; box-sizing: border-box; padding: 7px 12px 8px 40px; text-align: left; cursor: pointer; font: 13px/17px system-ui, sans-serif; color: var(--hud-text); text-shadow: var(--hud-text-shadow);
+  background: var(--hud-block-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat; border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.09), inset 0 -3px 5px rgba(0,0,0,.45); transition: border-color .12s; }
+.neb-choice > b { display: block; font: 700 14px/19px var(--hud-serif); }
+.neb-choice > span { display: block; }
+.neb-choice:hover { background-image: var(--hud-block-tint-hover), var(--hud-stone-tex); }
+.neb-choice[aria-checked="true"] { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); }
+.neb-choice[aria-checked="true"] > b { color: var(--hud-brass-hi); }
+/* a carved socket on the left; the choice you have is the one with the brass stud in it */
+.neb-choice::before { content: ""; position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: #0d0d0e; box-shadow: inset 0 1px 3px #000, 0 0 0 1px var(--hud-iron-lo), 0 1px 0 1px rgba(255,255,255,.14); }
+.neb-choice[aria-checked="true"]::before { background: radial-gradient(circle at 40% 35%, #f3dca0 0 1px, var(--hud-brass-hi) 3px, var(--hud-brass-lo) 5px, #0d0d0e 5.5px); }
+.neb-options-btn:focus-visible, .neb-choice:focus-visible, .neb-options .shop-close:focus-visible { outline: 2px solid var(--hud-text); outline-offset: 1px; }

@@ -158,12 +158,13 @@ class BotDay:
         return all(self.shaded(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) for i in range(n + 1))
 
     def bot_day_feed(self, u, blood) -> bool:
-        """First 10 minutes item 1: the night's animal rule by day (below 60% blood, a herd it sees >= 2 of, its last
+        """First 10 minutes item 1: the night's animal rule by day (below 60% blood, then on to 80%, a herd it sees >= 2 of, its last
         one only below 25%), only on a 0-sun way: a fresh carcass in reach it feeds on (start_feed checks the shade),
         else the nearest carcass or animal it sees standing in shade with a shaded straight way to it (it walks there
         and strikes). Its own eyes only (bot_live, K1)."""
         from .fang_vampire import ANIMAL_BLOOD, MELEE_R
-        if blood >= ANIMAL_BLOOD or self.phase == "night":
+        hunger = max(ANIMAL_BLOOD, self.recover_hunger(u))  # VB1 item 6: from under 60% on to 80%
+        if blood >= hunger or self.phase == "night":
             return False
         b = self._body_in_reach(u, kinds="animal")
         if b is not None and not b.drained and self.start_feed(u, b):
@@ -175,7 +176,7 @@ class BotDay:
             if x is None or x.kind not in (self.STAG, self.HIND) or x.hidden:
                 continue
             fresh = not x.alive and self.is_body(x, "animal") and not x.drained
-            if not fresh and not (x.alive and self._bot_may_take_animal(x, blood, seen)):
+            if not fresh and not (x.alive and self._bot_may_take_animal(x, blood, seen, hunger)):
                 continue
             d = math.hypot(x.x - u.x, x.y - u.y)
             if best is not None and d >= best[0]:

@@ -30,14 +30,16 @@ STATION_X = STATION_Y = MAP / 2
 DOCK_DIST = 1500.0
 DOCK_R = 250.0  # nothing is shot into or out of a dock's ring
 DOCK_PARK_R = 116.0  # (build) docked ships stand on this circle, just outside the cradle (radius 90), one place per seat
-# directions from the station, y down: 2 = left and right, 3 = 120 degrees apart, 4 = the diagonals
-DOCK_ANGLES = {2: (180.0, 0.0), 3: (90.0, 210.0, 330.0), 4: (225.0, 315.0, 45.0, 135.0)}
+# directions from the station, y down: 2 = left and right; 3 = upper left, upper right and lower right, all as far off the
+# horizontal, because a wide view sees less up and down; 4 = the diagonals
+DOCK_ANGLES = {2: (180.0, 0.0), 3: (210.0, 330.0, 30.0), 4: (225.0, 315.0, 45.0, 135.0)}
 PROTECTION = 2.0  # s after leaving a dock's ring; ends when you shoot
 
 
-def docks(teams: int) -> list:
+def docks(teams: int, angles=None) -> list:
+    """One place per team. `angles`: as this match dealt them, else in the order of the table."""
     return [((STATION_X + DOCK_DIST * math.cos(math.radians(a))) % MAP,
-             (STATION_Y + DOCK_DIST * math.sin(math.radians(a))) % MAP) for a in DOCK_ANGLES[teams]]
+             (STATION_Y + DOCK_DIST * math.sin(math.radians(a))) % MAP) for a in angles or DOCK_ANGLES[teams]]
 
 
 # ------------------------------------------------------------------------------------------------ view (V1, N2, N3)
@@ -53,17 +55,17 @@ HP_LEVELS = 6  # how a hull looks from outside: scorched up to 4 (two thirds), t
 FRICTION = 0.08  # of the speed, per second, while not thrusting
 # hull, armor, thrust px/s2, top speed px/s, radius px, price, the base and the upgraded gun
 CLASSES = {
-    "scout": {"name": "Scout", "hull": 150, "armor": 0.0, "thrust": 420, "top": 340, "r": 15, "price": 0,
+    "scout": {"name": "Scout", "hull": 165, "armor": 0.0, "thrust": 420, "top": 340, "r": 15, "price": 0,
               "guns": ("light", "needle")},
-    "interceptor": {"name": "Interceptor", "hull": 180, "armor": 0.05, "thrust": 370, "top": 325, "r": 17, "price": 400,
+    "interceptor": {"name": "Interceptor", "hull": 198, "armor": 0.05, "thrust": 370, "top": 325, "r": 17, "price": 400,
                     "guns": ("laser", "focus")},
-    "fighter": {"name": "Fighter", "hull": 240, "armor": 0.10, "thrust": 310, "top": 295, "r": 19, "price": 800,
+    "fighter": {"name": "Fighter", "hull": 264, "armor": 0.10, "thrust": 310, "top": 295, "r": 19, "price": 800,
                 "guns": ("cannon", "rail")},
-    "gunship": {"name": "Gunship", "hull": 310, "armor": 0.15, "thrust": 240, "top": 260, "r": 23, "price": 1200,
+    "gunship": {"name": "Gunship", "hull": 341, "armor": 0.15, "thrust": 240, "top": 260, "r": 23, "price": 1200,
                 "guns": ("plasma", "charged")},
-    "frigate": {"name": "Missile frigate", "hull": 350, "armor": 0.15, "thrust": 190, "top": 235, "r": 26, "price": 1500,
+    "frigate": {"name": "Missile frigate", "hull": 385, "armor": 0.15, "thrust": 190, "top": 235, "r": 26, "price": 1500,
                 "guns": ("missile", "remote")},
-    "dreadnought": {"name": "Dreadnought", "hull": 560, "armor": 0.25, "thrust": 140, "top": 205, "r": 32, "price": 2600,
+    "dreadnought": {"name": "Dreadnought", "hull": 616, "armor": 0.25, "thrust": 140, "top": 205, "r": 32, "price": 2200,
                     "guns": ("siege", "shock")},
 }
 CLASS_IDS = tuple(CLASSES)
@@ -120,6 +122,8 @@ STATION_GROWTH, STATION_GROWTH_MAX = 0.05, 2.0  # a minute, up to double
 DECK_R = 160.0  # shelter and capture: the ship's center
 ORB_R = 44.0
 ARM_ANGLES = (45.0, 135.0, 225.0, 315.0)
+# with 3 teams, by the owner's dock: the order the arms come back in (2 and 4 teams: clockwise from the dock)
+ARM_ORDER_3 = {210.0: (225.0, 135.0, 315.0, 45.0), 330.0: (315.0, 135.0, 45.0, 225.0), 30.0: (45.0, 135.0, 225.0, 315.0)}
 ARM_FROM, ARM_TO, ARM_HALF = 160.0, 217.0, 23.0  # a capsule along its center line, tip at 240
 STATION_R = ARM_TO + ARM_HALF
 # 12 damage a second, as two shots of 6 (build)
@@ -136,6 +140,7 @@ DRAIN_EMPTY, DRAIN_ENEMY = 1.0, 2.0  # s of progress lost per second
 GOLD_START = 150
 INCOME = 4.0  # a second
 HOLD_INCOME = 3.0  # a second, to each player of the holding team
+BEHIND_KILLS, BEHIND_MAX = 4, 3  # a second more for every so many kills a team is behind the leaders, and the most of it
 KILL_BASE, KILL_BASE_REPEAT = 100, 25
 REPEAT_AFTER, REPEAT_WINDOW = 2, 180.0  # from the third kill of the same victim in 3 minutes
 KILL_STREAK, KILL_STREAK_MAX = 25, 300
@@ -151,6 +156,19 @@ BOT_SKILL = {"easy": {"err": 7.0, "lead": 0.7, "react": 0.6}, "normal": {"err": 
              "hard": {"err": 2.0, "lead": 1.0, "react": 0.2}}  # Skimmer's skills
 BOT_SHOPS_EVERY = 1.0  # s between two looks into the shop (T5)
 BOT_SPENDS_AFTER = 180.0  # s after a person left before a bot spends the gold on their ship
+# bots with the other hulls on (Balance v1, section 4, "Bots and hulls")
+BOT_MOST = {"scout": 3, "dreadnought": 1}  # of a hull in a team, flown or saved for; two of any other
+BOT_LIGHT = ("scout", "interceptor")  # one of these always stays
+BOT_GIVES_UP, BOT_GIVES_UP_BIG = 2, 4  # deaths while saving for a hull or gun; for the Dreadnought
+BOT_INCOME, BOT_FLIES = 7.7, 300.0  # gold a second it reckons with; s it wants to fly a hull it saved for
+BOT_SETTLES = ("gunship", "fighter", "interceptor")  # the next goal when it can pay nothing
+BOT_LATE = 180.0  # s before the end: no more saving
+BOT_NEXT_GOAL = 300.0  # s after buying a hull before it thinks of another
+# what its team needs, on the scale of the duel model's logarithms, 0.7 = twice as good (build):
+BOT_NEEDS = 0.5  # how much the station counts against fighting ships
+BOT_SAME_HULL = 0.5  # less for each teammate in the same hull
+BOT_SWAPS = 0.15  # so much better another hull must be before it changes
+BOT_WAITS = 10.0  # s a bot leaves the ship in its dock when the person left it there (a reload), so they can still shop
 BOT_THINK = 6  # ticks between two decisions (T5)
 BOT_ASPECT = 2.4  # the canvas a bot "sees": Balance v1, section 6
 BOT_FORGET = 6.0

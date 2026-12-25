@@ -1,10 +1,11 @@
 // Nexin Nebula's models on screen (docs/art/nexin-nebula.md): the Scout and the station, built by tools/nebula from our
 // own meshes. World px, x right, y down the map; three.js y is height above the map. Positions given to `place` are
 // relative to the camera (the shortest way round the map), so numbers stay small everywhere.
-import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, InstancedMesh, Matrix4, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, type Texture, type WebGLRenderer } from "three";
+import { AmbientLight, BufferAttribute, BufferGeometry, Color, DirectionalLight, Group, InstancedMesh, Matrix4, Mesh, OrthographicCamera, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, BackSide, DoubleSide, type Texture, type WebGLRenderer } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { loadSheet, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps, PIECES } from "./nebulaMaterial";
+import { artUrl } from "../artVersion";
+import { loadSheet, nebulaMaterial, setTeam, teamColor, type NebulaMaterial, type SheetMaps, breakInto, PIECES, SCOUT_PIECES } from "./nebulaMaterial";
 import type { NebulaFx } from "./nebulaFx";
 
 /** Station sizes (Balance v1; tools/nebula/station.py builds to them). */
@@ -48,8 +49,8 @@ export interface Loadout { engine: number; shield: number; bot: number; gun: "ba
 export const BARE: Loadout = { engine: 0, shield: 0, bot: 0, gun: "base" };
 export interface NebulaModels { scout: Glb; scoutMaps: SheetMaps; loadout: Glb; loadoutMaps: SheetMaps; kits: Map<string, BufferGeometry>; station: Glb; deckMaps: SheetMaps; partMaps: SheetMaps; dock: Glb; dockMaps: SheetMaps }
 export async function loadModels(): Promise<NebulaModels> {
-  const [scout, scoutMaps, loadout, loadoutMaps, station, deckMaps, partMaps, dock, dockMaps] = await Promise.all([loadGlb("/models/nebula/scout.glb"), loadSheet("scout", true), loadGlb("/models/nebula/loadout.glb"), loadSheet("loadout", true),
-    loadGlb("/models/nebula/station.glb"), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb("/models/nebula/dock.glb"), loadSheet("dock", true)]);
+  const [scout, scoutMaps, loadout, loadoutMaps, station, deckMaps, partMaps, dock, dockMaps] = await Promise.all([loadGlb(artUrl("/art-textures/nebula/scout.glb")), loadSheet("scout", true), loadGlb(artUrl("/art-textures/nebula/loadout.glb")), loadSheet("loadout", true),
+    loadGlb(artUrl("/art-textures/nebula/station.glb")), loadSheet("station_deck", false), loadSheet("station_parts", false), loadGlb(artUrl("/art-textures/nebula/dock.glb")), loadSheet("dock", true)]);
   return { scout, scoutMaps, loadout, loadoutMaps, kits: new Map(), station, deckMaps, partMaps, dock, dockMaps };
 }
 
@@ -148,15 +149,20 @@ export class ScoutModel {
     }
   }
 }
+const WRECK_MID = 3; // the height a piece turns about
 const NEEDLES = ["muzzle_n0", "muzzle_n1", "muzzle_n2", "muzzle_n3"] as const;
-/** A Scout breaking up: its own six pieces keep its momentum, spread, turn over, burn and are gone in WRECK_S. */
+/** A Scout breaking up: its own six pieces, one mesh cut in the shader, keep its momentum, spread, turn over, burn and are gone in WRECK_S. */
 export class WreckModel {
   readonly group = new Group();
-  private mat: NebulaMaterial; private bits: Mesh[]; private at: [number, number, number][];
+  private mat: NebulaMaterial; private bits: Group[];
   constructor(m: NebulaModels) {
-    this.mat = nebulaMaterial(m.scoutMaps); this.mat.transparent = true; this.group.visible = false;
-    this.bits = [0, 1, 2, 3, 4, 5].map((i) => new Mesh(m.scout.geo[`piece_${i}`], this.mat)); this.at = [0, 1, 2, 3, 4, 5].map((i) => m.scout.at[`piece_${i}`]); this.group.add(...this.bits);
-    for (const b of this.bits) b.renderOrder = 6; // see-through when it fades: after what lies under the ships
+    this.mat = nebulaMaterial(m.scoutMaps); breakInto(this.mat, SCOUT_PIECES, [3.4, 0.36]); this.group.visible = false;
+    this.bits = SCOUT_PIECES.map(([x, z], i) => { // each copy shows one piece and turns about that piece's middle
+      const own = nebulaMaterial(m.scoutMaps), mine = own.u.uPiece; Object.assign(own.u, this.mat.u, { uPiece: mine }); mine.value = i;
+      own.transparent = true; own.side = DoubleSide; own.forceSinglePass = true; // you look into a piece where it is torn
+      const bit = new Group(), mesh = new Mesh(m.scout.geo.wreck, own); mesh.position.set(-x, -WRECK_MID, -z); mesh.renderOrder = 6; bit.add(mesh); return bit; // see-through when it fades: after what lies under the ships
+    });
+    this.group.add(...this.bits);
   }
   hide() { this.group.visible = false; }
   /** The ship died at (x, y) heading `a`, `age` seconds ago (positions already moved on with its momentum). */
@@ -167,9 +173,9 @@ export class WreckModel {
     this.mat.u.uFlash.value = Math.max(0, 1 - age / 0.12); this.mat.u.uGone.value = Math.max(0, (k - 0.40) / 0.60);
     const c = Math.cos(a), s = Math.sin(a);
     this.bits.forEach((b, i) => {
-      const p = this.at[i], h = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453, q = h - Math.floor(h), n = Math.hypot(p[0], p[2]) || 1, v = 62 + 78 * q;
-      const px = p[0] + (p[0] / n) * v * go + (q - 0.5) * 30 * go, pz = p[2] + (p[2] / n) * v * go * 1.25 + (((q * 7) % 1) - 0.5) * 40 * go;
-      b.position.set(px, p[1], pz); b.rotation.set((q - 0.5) * 3.4 * age, (((q * 13) % 1) - 0.5) * 7 * age, (((q * 5) % 1) - 0.5) * 3.0 * age);
+      const [ax, az] = SCOUT_PIECES[i], h = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453, q = h - Math.floor(h), n = Math.hypot(ax, az) || 1, v = 62 + 78 * q;
+      const px = ax + (ax / n) * v * go + (q - 0.5) * 30 * go, pz = az + (az / n) * v * go * 1.25 + (((q * 7) % 1) - 0.5) * 40 * go;
+      b.position.set(px, WRECK_MID, pz); b.rotation.set((q - 0.5) * 3.4 * age, (((q * 13) % 1) - 0.5) * 7 * age, (((q * 5) % 1) - 0.5) * 3.0 * age);
       if (i < 4 && k < 0.92) fx.burn(x + px * c - pz * s, y + px * s + pz * c, (15 - i * 1.6) * (1 - 0.75 * k), t, seed + i * 3);
     });
     fx.blast(x, y, 46, age / 0.5, seed); fx.shards(x, y, 34, age / 0.55, seed, null);

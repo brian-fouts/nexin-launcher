@@ -13,15 +13,19 @@ AXES = [(math.cos(math.radians(a)), math.sin(math.radians(a))) for a in D.ARM_AN
 NEVER = -1e9
 
 
-def rebuild_order(nteams: int, team: int) -> list:
-    """The arms as they come back after `team` captured it: clockwise from the direction of its own dock, so every dock
-    gets the same station. (Always the same arm first gave the dock beside that arm the better station every time.)"""
-    return sorted(ARMS, key=lambda i: (D.ARM_ANGLES[i] - D.DOCK_ANGLES[nteams][team]) % 360)
+def rebuild_order(nteams: int, dock: float) -> list:
+    """The arms as they come back after the team whose dock lies at angle `dock` captured it: clockwise from there, so every
+    dock gets the same station. (Always the same arm first gave the dock beside that arm the better station every time.)
+    Three docks don't lie alike to four arms: their orders are in the table."""
+    if nteams == 3:
+        return [D.ARM_ANGLES.index(a) for a in D.ARM_ORDER_3[dock]]
+    return sorted(ARMS, key=lambda i: (D.ARM_ANGLES[i] - dock) % 360)
 
 
 class Station:
-    def __init__(self, teams: int):
+    def __init__(self, teams: int, docks=None):
         self.nteams = teams
+        self.docks = docks or D.DOCK_ANGLES[teams]  # each team's, as an angle
         self.x, self.y = D.STATION_X, D.STATION_Y
         self.owner: int | None = None  # whose arms and orb these are; None = open: anyone may capture it
         self.last: int | None = None  # who held it before that
@@ -176,7 +180,7 @@ class Station:
         got = {"team": team, "who": self.sitters, "held": self.held}
         self.owner, self.held_from, self.held = team, t, 0.0
         self.orb, self.hit_at = D.REBUILD_ORB, NEVER
-        order = rebuild_order(self.nteams, team)
+        order = rebuild_order(self.nteams, self.docks[team])
         self.arms = [D.ARM_RETURN_HP if i == order[0] else 0.0 for i in ARMS]
         self.builds = [(t + D.REBUILD_EVERY * n, i) for n, i in enumerate(order) if n]
         self.breakers = [{} for _ in range(ORB + 1)]

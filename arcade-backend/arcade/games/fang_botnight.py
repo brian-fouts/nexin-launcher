@@ -21,7 +21,9 @@ lit pools), lit-pool sight from SIGHT lit range (50 m); walls from `vknown`; arc
 (archers remembered <= SIEGE_ARCHER_S x f). `bn_targets` lists them for the leak test.
 
 Contact (the brief's metric): a vampire or its creature strikes a human or a building, or the vampire is seen by a
-human, within the village lit radius + CONTACT_PAD_M. Every vampire's night keeps its first contact time (tests)."""
+human, within the village lit radius + CONTACT_PAD_M. Every vampire's night keeps its first contact time (tests).
+VB1 item 5 replaces it: only a blow counts (being seen, or a feint, no longer does). The nightly visit itself is in
+fang_visit; it comes before 2-4, and the feints stop once a bot has gone in."""
 import math
 
 from . import fang_maps, fang_sun, fang_village
@@ -85,7 +87,7 @@ class BotNight:
 
     # ------------------------------------------------------------------------------------------- contact
     def _contact_r(self):
-        return self.village_lit_r() + CONTACT_PAD_M
+        return self.village_lit_r() + CONTACT_PAD_M  # the real lights: a server metric, no bot reads it (VB-R1)
 
     def _near_village(self, x, y):
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
@@ -96,9 +98,11 @@ class BotNight:
         if not self.night() or by is None:
             return
         v = by if by.kind == self.VAMPIRE else self.creature_owner(by) if by.kind == self.CREATURE else None
-        if v is None or not self._near_village(x, y):
+        if v is None:
             return
-        self._contact(v)
+        self.visit_blow(v, by)
+        if self._near_village(x, y):
+            self._contact(v)
 
     def _contact(self, v):
         nt = self.night_t()
@@ -106,11 +110,9 @@ class BotNight:
             return
         self.bn(v)["last"] = self.t
         self.night_contacts.setdefault((self.day, v.uid), nt)
-
-    def seen_contact(self, v):
-        """The vampire is seen by a human near the village (the humans' sight pass): contact."""
-        if v.uid in self.seen.get(self.HUMANS_SIDE, ()) and self._near_village(v.x, v.y):
-            self._contact(v)
+        vis = self._visit_now(v)
+        if vis is not None:
+            vis["contact"] = True
 
     # ------------------------------------------------------------------------------------------- what it knows
     def bn_lights(self):
@@ -121,9 +123,12 @@ class BotNight:
         return max((fang_sun.pool(math.hypot(lx - x, ly - y), r) for lx, ly, r, _ in lights), default=0.0)
 
     def bn_targets(self, u):
-        """FV1 leak test: what the bot's night plan used (lights, walls, archer uids)."""
+        """FV1 leak test: what the bot's night plan used (lights, walls, archer uids), and its visit's prey, building
+        and entry point (VB-R1)."""
         st = self.bn(u)
-        return {"lights": set(st["lights"]), "walls": set(st["walls"]), "archers": set(st["archers"])}
+        v = self.visit_of(u)
+        return {"lights": set(st["lights"]), "walls": set(st["walls"]), "archers": set(st["archers"]),
+                "prey": v["prey"], "building": v["bid"], "entry": v["stand"]}
 
     # ------------------------------------------------------------------------------------------- the plan
     def bot_night_plan(self, u, humans, blood):
@@ -145,7 +150,8 @@ class BotNight:
         if prowled and first is not None and self.day >= first and self.bot_siege(u, st, lights):
             return True
         quiet = self.t - st["last"] if st["last"] is not None else nt
-        if quiet >= FEINT_AFTER_S * f and len(st["feints"]) < FEINT_MAX and self.t >= st["next"] and \
+        if quiet >= FEINT_AFTER_S * f and not self.visit_entered(u) and \
+                len(st["feints"]) < FEINT_MAX and self.t >= st["next"] and \
                 self.left > self.home_need_s(u) + FEINT_HOME_S * f:  # fix round 1: none it can't walk home from
             return self._feint_start(u, st, lights, humans)
         return False
@@ -303,7 +309,7 @@ class BotNight:
             return None
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         from .fang_vampire import PROWL_OUT_M
-        ring = self.village_lit_r() + PROWL_OUT_M
+        ring = self.known_lit_r() + PROWL_OUT_M
         best = None
         for d in self.m.get("dens", ()):
             if d["kind"] not in SIEGE_SPECIES or math.hypot(d["x"] - vx, d["y"] - vy) - ring > DEN_RING_M:
@@ -492,6 +498,9 @@ class BotNight:
         t = self.units.get(tg) if isinstance(tg, int) else None
         if t is None or t.side != self.HUMANS_SIDE:
             return True
+        if c.pid in self.bots and self.aim_binds() and (self.day == 1 or self.night_kills.get(self.day, 0) >=
+                                                        self.aim_tonight()):
+            return False  # VB1 item 1b: Easy, nobody at all on night 1, nobody new once the aim is met
         return self.lone(t)
 
     # ------------------------------------------------------------------------------------------- 7. the night's lines
@@ -515,6 +524,7 @@ class BotNight:
         """A death at night worth a summary line (own side only, at dawn)."""
         if not self.night():
             return
+        self.visit_death(u, killer)  # VB1 item 1: the coven's count toward tonight's aim
         if u.side == self.HUMANS_SIDE:
             opens = self._night_times()[0]
             by = getattr(u, "ordered_by", None)

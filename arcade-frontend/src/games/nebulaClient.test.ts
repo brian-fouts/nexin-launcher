@@ -5,13 +5,14 @@ import { miniDom, MiniEl, type MiniDom } from "./miniDom.fixture";
 import { readFileSync } from "node:fs";
 import rules from "./nebulaRules.json";
 import { diff } from "./nebulaWrap";
+import { STORE_KEY } from "./nebulaOptions";
 
-const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], played: [] as string[], map: null as any, sound: false, voices: [] as { clip: string; vol: number }[] }));
+const S = vi.hoisted(() => ({ fail: 0, loads: 0, drawn: [] as any[], docks: [] as any[], played: [] as string[], map: null as any, sound: false, voices: [] as { clip: string; vol: number }[] }));
 vi.mock("./nebulaHud", async (real) => { const m = await real<typeof import("./nebulaHud")>(); return { ...m, NebulaHud: class extends m.NebulaHud { view(...a: Parameters<InstanceType<typeof m.NebulaHud>["view"]>) { S.map = { ...a[4], ships: a[4].ships.map((x: any) => ({ ...x })) }; return super.view(...a); } } }; });
 vi.mock("../audio", () => ({ play: (c: string) => { S.played.push(c); }, audioCtx: () => (S.sound ? {} : null), loopVoice: (clip: string) => { const v = { clip, vol: 0, set(x: number) { v.vol = x; }, stop() { v.vol = 0; } }; S.voices.push(v); return v; }, loadClips: async () => {} }));
 vi.mock("./nebulaScene", () => ({
-  NebulaScene: { load: async () => {
-    S.loads++; if (S.fail-- > 0) throw new Error("missing file");
+  NebulaScene: { load: async (_c: any, _t: any, docks: any[]) => {
+    S.loads++; S.docks = docks; if (S.fail-- > 0) throw new Error("missing file");
     return { calls: { draw: 0, triangles: 0 }, size() {}, follow() {}, destroy() {}, muzzle: (_i: number, _s: number, x: number, y: number, a: number, o: any) => { o.x = x + Math.cos(a) * 20; o.y = y + Math.sin(a) * 20; o.a = a; return o; },
       draw: (f: any) => { S.drawn.push({ cx: f.cx, cy: f.cy, w: f.w, h: f.h, me: f.me, ships: f.ships.map((s: any) => ({ ...s })), shots: f.shots.length }); } };
   } },
@@ -36,6 +37,7 @@ async function start(role = "player") {
 }
 beforeEach(async () => {
   dom = miniDom(); vi.stubGlobal("document", dom.document); vi.stubGlobal("window", dom.window); vi.useFakeTimers();
+  (dom.window as any).localStorage = { getItem: (k: string) => (k === STORE_KEY ? '{"steering":"screen"}' : null), setItem() {} }; // with the ship: nebulaOptions.test.ts
   sent = []; now = 1000; t = 0; S.fail = 0; S.loads = 0; S.drawn.length = 0; S.played.length = 0; S.sound = false; S.voices.length = 0; await start();
   vi.stubGlobal("performance", { now: () => now });
 });
@@ -82,6 +84,12 @@ describe("Nexin Nebula client", () => {
       step(view({ ships: [row(0, x, y), row(1, x, at(60))], mates: [[2, 100, 4000]] }, m)); expect(on()).toEqual([0, 0]);
     }
   });
+  it("with three teams the docks and the minimap show each team where this match put it", async () => {
+    const st = stat(3), dealt = [st.dock.at[3][2], st.dock.at[3][0], st.dock.at[3][1]]; st.dock = { ...st.dock, at: { ...st.dock.at, 3: dealt } };
+    client.state(view({ board }), [], st, now); await settle(); step(view());
+    expect(S.map.docks).toEqual(dealt.map(([x, y]: number[], team: number) => ({ x, y, team })));
+    S.docks.forEach((d, i) => { expect([d.x, d.y]).toEqual(dealt[i]); expect(d.a).toBeCloseTo(Math.atan2(diff(d.y, 3000), diff(d.x, 3000)), 6); }); // each open towards the station
+  });
   it("a watcher's minimap shows the ships on the screen, whoever they are", async () => {
     client.destroy(); await start("watcher"); const C = rules.station.y, v = (ships: any[]) => ({ ...view({ ships }), me: undefined });
     client.state({ ...v([]), board }, [], stat(), now); await settle(); client.frame(now); const h = (dom.window as any).__nebula.view.h / 2;
@@ -107,7 +115,21 @@ describe("Nexin Nebula client", () => {
     for (const code of ["KeyQ", "KeyE", "KeyB", "Space", "Digit1", "ArrowUp"]) { dom.dispatch(dom.canvas, "keydown", { code, key: code }); now += 60; }
     expect(sent.filter((m) => m.mx || m.my || m.fire)).toHaveLength(0);
     dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); expect(sent[sent.length - 1]).toMatchObject({ mx: 1, my: 0, fire: 0 });
-    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aim", "aspect", "dist", "fire", "life", "mx", "my", "press", "seq"]);
+    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aspect", "fire", "life", "mx", "my", "press", "seq"]);
+    dom.dispatch(dom.window as any, "pointermove", { clientX: 640, clientY: 600 }); now += 60; client.frame(now); expect(Object.keys(sent[sent.length - 1]).sort()).toEqual(["aim", "aspect", "dist", "fire", "life", "mx", "my", "press", "seq"]);
+  });
+  it("until the mouse first moves the ship keeps the server's heading: docked, launched, after a respawn and on a page that came back", async () => {
+    const last = () => sent[sent.length - 1], mine = () => { const f = S.drawn[S.drawn.length - 1]; return { a: f.ships[0].a, x: f.cx, y: f.cy }; }, key = (type: string) => dom.dispatch(dom.canvas, type, { code: "KeyW", key: "w" });
+    await begin(); let life = 1;
+    for (const aim of [Math.PI, -2.4, 1.2]) { // a dock on the right, one below, one above
+      life++; const dock = { st: "docked", life, aim }; step(view({}, dock)); now += 500; step(view({}, dock)); expect(mine().a).toBe(aim); expect(last()).not.toHaveProperty("aim"); expect(last()).not.toHaveProperty("dist");
+      key("keydown"); const n = last().seq, from = now; expect(last()).toMatchObject({ my: -1 }); expect(last()).not.toHaveProperty("aim");
+      const at = mine(); for (let i = 0; i < 3; i++) step(view({}, { ...dock, seq: n - 1, at: Math.round(((now - from) / 1000) * 30) + 1 }));
+      const to = Math.atan2(diff(at.y, mine().y), diff(at.x, mine().x)); expect(Math.abs(Math.atan2(Math.sin(to - aim), Math.cos(to - aim)))).toBeLessThan(0.15); // off the way it points
+      key("keyup"); step(view({ ships: [] }, { st: "dead", back: 5, life, aim })); now += 60;
+    }
+    step(view({}, { life: 9, aim: 0.7 })); expect(mine().a).toBe(0.7); // in flight, on a page that came back
+    dom.dispatch(dom.window as any, "pointermove", { clientX: 640, clientY: 600 }); now += 60; step(view({}, { life: 9, aim: 0.7 })); expect(last()).toMatchObject({ aim: 1.5708 }); expect(mine().a).toBeCloseTo(1.5708, 4);
   });
   it("a key you still hold when your new ship docks doesn't launch it: let go and press again", async () => {
     await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string) => dom.dispatch(dom.canvas, type, { code, key: code }), dock = { st: "docked", life: 2 }; let from = 0; const at = () => Math.round(((now - from) / 1000) * 30) + 1;
@@ -117,6 +139,14 @@ describe("Nexin Nebula client", () => {
     expect(S.drawn[S.drawn.length - 1].cy).toBe(1000); expect(last()).toMatchObject({ mx: 0, my: 0, life: 2 }); // it says so to the server too
     key("keyup", "KeyW"); now += 60; key("keydown", "KeyW"); expect(last()).toMatchObject({ my: -1, life: 2 }); step(view({}, { ...dock, seq: held, at: at() })); step(view({}, { ...dock, seq: held, at: at() }));
     expect(S.drawn[S.drawn.length - 1].cy).not.toBe(1000); // away at once on this screen
+  });
+  it("a key still down when you come back to the window is no new press, docked or in flight", async () => {
+    await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string, o = {}) => dom.dispatch(dom.canvas, type, { code, key: code, ...o });
+    for (const m of [{ st: "docked", life: 2 }, { st: "flying", life: 3 }]) {
+      key("keydown", "KeyW"); step(view({}, m)); dom.dispatch(dom.window as any, "blur", {}); now += 500; step(view({}, m)); expect(last()).toMatchObject({ mx: 0, my: 0 });
+      for (let i = 0; i < 20; i++) { key("keydown", "KeyW", { repeat: true }); now += 33; step(view({}, m)); expect(last()).toMatchObject({ mx: 0, my: 0 }); }
+      key("keyup", "KeyW"); now += 60; key("keydown", "KeyW"); expect(last()).toMatchObject({ my: -1 }); key("keydown", "KeyW", { repeat: true }); expect(last()).toMatchObject({ my: -1 }); key("keyup", "KeyW"); now += 60;
+    }
   });
   it("another key launches while the old one is still down, and in flight both count", async () => {
     await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, code: string) => dom.dispatch(dom.canvas, type, { code, key: code });

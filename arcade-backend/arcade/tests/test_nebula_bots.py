@@ -1,12 +1,13 @@
 """How Nexin Nebula's bots play (docs/arcade/nexin-nebula.md, plan step 3): they race for an open station, attack in
 groups, finish it, sit out the capture, defend it and go home to repair, knowing only what a player in their seat would."""
 import math
+import random
 
 import pytest
 
 from arcade.games import nebula_bots as B
 from arcade.games import nebula_data as D
-from arcade.tests.nebula_kit import DT, OFF, game, own_station, put, run, team
+from arcade.tests.nebula_kit import DT, OFF, at, fit, game, own_station, put, run, team
 from arcade.tools import nebula_life
 
 SX, SY = D.STATION_X, D.STATION_Y
@@ -304,3 +305,253 @@ def test_a_bot_leaves_a_persons_gold_alone_until_they_are_gone_for_good():
     assert all(s.parts.values()) and s.gold < 5000
     g.set_connected("p", True)  # back after all: the same ship, with what was bought for it
     assert g.ship_of("p") is s and all(s.parts.values())
+
+
+# ================================================================================================ hulls (Balance v1, "Bots and hulls")
+def looks(g, s, seconds=1.0):
+    """One look into the shop, a second later."""
+    g.t += seconds
+    s.brain.shop_at = 0.0
+    B.think(g, s)
+
+
+def goals(g, *hulls):
+    """What the bots of team 0 chose already, in the order of their seats."""
+    for s, hull in zip(team(g, 0), hulls):
+        s.brain.hull = hull
+    return g.ships[0]
+
+
+def die(g, s):
+    s.gold *= D.DEATH_KEEP
+    s.state = "dead"
+    B.think(g, s)
+    B.think(g, s)
+    g._dock(s)
+
+
+@pytest.mark.parametrize("teams", D.TEAM_COUNTS)
+def test_a_team_keeps_to_its_mix_of_hulls_whatever_it_needs(teams):
+    g = game(teams)
+    rng, flown = random.Random(teams), set()
+    for _ in range(40):
+        for s in g.ships:
+            s.gold = rng.choice([0, 300, 3000, 9000])
+            s.brain.foes = {99: (rng.choice(D.CLASS_IDS), rng.randrange(2))}
+            if rng.random() < 0.3:
+                die(g, s)
+            looks(g, s, 2.5)
+        for t in range(teams):
+            goal, fly = [s.brain.hull or s.cls for s in team(g, t)], [s.cls for s in team(g, t)]
+            flown.update(fly)
+            assert any(c in D.BOT_LIGHT for c in goal) and any(c in D.BOT_LIGHT for c in fly)
+            for c in D.CLASSES:
+                assert max(goal.count(c), 0 if c == "scout" else fly.count(c)) <= {"dreadnought": 1, "scout": 3}.get(c, 2), (c, goal, fly)
+    assert len(flown) >= 5
+
+
+def test_a_bot_with_a_goal_buys_two_cheap_parts_and_then_only_saves():
+    g = game()
+    s = goals(g, "frigate", "scout")
+    for gold, engine, shield in ((199, 0, 0), (200, 1, 0), (200, 1, 1), (1499, 1, 1)):
+        s.gold = gold
+        looks(g, s)
+        assert (s.parts, s.cls, s.gun) == ({"engine": engine, "shield": shield, "repair": 0}, "scout", "light")
+    assert s.gold == 1499 and s.brain.saves == "frigate"
+    s.gold = 1500
+    looks(g, s)
+    assert s.cls == "frigate" and s.gold == 0
+    s.gold = 199
+    looks(g, s)
+    assert s.gold == 199
+    s.gold = 1300  # the repair bot first, then it saves again
+    looks(g, s)
+    assert s.parts["repair"] == 1 and s.gold == 1100 and s.gun == "missile" and s.brain.saves == "remote"
+    s.gold = 1200
+    looks(g, s)
+    assert s.gun == "remote" and s.gold == 0 and s.brain.saves is None
+    s.gold = 500
+    looks(g, s)
+    assert sum(s.parts.values()) == 4 and s.gold == 0  # parts again, as soon as it can pay
+
+
+def test_a_scout_by_choice_buys_as_with_the_scout_alone():
+    g = game()
+    s = goals(g, "scout", "gunship")
+    s.gold = 500.0
+    looks(g, s)
+    assert s.gun == "needle" and s.gold == 0
+
+
+@pytest.mark.parametrize("hull,deaths", [("frigate", 2), ("dreadnought", 4)])
+def test_a_saver_settles_after_so_many_deaths(hull, deaths):
+    for gold, want, flies in ((900, "fighter", True), (100, "gunship", False)):
+        g = game()
+        s = goals(g, hull, "scout")
+        s.parts.update(engine=1, shield=1)
+        looks(g, s)
+        assert s.brain.saves == hull
+        for n in range(deaths):
+            assert s.brain.hull == hull
+            die(g, s)
+            assert s.brain.deaths == n + 1
+            s.gold = gold
+            looks(g, s)
+        assert s.brain.hull == want and (s.cls == want) is flies and s.brain.deaths == 0
+
+
+def test_the_next_goal_is_the_first_one_below_with_room():
+    g = game()
+    s = goals(g, "frigate", "scout", "gunship", "gunship", "fighter", "fighter")
+    s.parts.update(engine=1, shield=1)
+    s.gold, s.brain.deaths = 10.0, 2
+    looks(g, s)
+    assert s.brain.hull == s.brain.saves == "interceptor"
+
+
+def test_it_never_saves_for_a_hull_it_would_fly_less_than_five_minutes():
+    g = game(time_limit=30)
+    s = goals(g, "dreadnought", "scout")
+    s.parts.update(engine=1, shield=1)
+    s.gold = 1000.0
+    g.t = 1500 - 1200 / 7.7 - 3  # just enough time for the missing 1,200
+    looks(g, s)
+    assert s.brain.saves == "dreadnought"
+    looks(g, s, 4)
+    assert s.cls == "fighter"  # what it can pay now
+
+
+def test_nobody_saves_in_the_last_three_minutes():
+    g = game(time_limit=30)
+    s = goals(g, "gunship", "scout")
+    g.t, s.gold = 1625.0, 700.0
+    looks(g, s)
+    assert s.brain.saves is None and s.gold < 200
+    s = fit(g, g.ships[2], "fighter")
+    s.gold, s.brain.hull, s.brain.since = 850.0, "fighter", g.t
+    looks(g, s)
+    assert s.gold == 250 and all(s.parts.values())  # no waiting for the railgun
+
+
+def test_it_gives_up_on_the_gun_after_two_deaths_and_then_buys_parts():
+    g = game()
+    s = fit(g, goals(g, "gunship", "scout"), "gunship", parts=1)
+    s.brain.foes = {99: ("scout", 0)}
+    s.gold = 600.0
+    looks(g, s)
+    assert s.brain.saves == "charged" and s.gold == 600
+    for _ in range(2):
+        die(g, s)
+        s.gold = 600.0
+        looks(g, s)
+    assert s.brain.saves is None and s.gold == 100 and s.gun == "plasma" and s.cls == "gunship"
+
+
+def test_no_second_goal_within_five_minutes_and_one_swap_a_life():
+    g = game()
+    s = fit(g, goals(g, "fighter", "scout"), "fighter", parts=3)
+    s.brain.no_gun.add("fighter")
+    s.brain.foes = {99: ("scout", 0)}
+    s.gold = 5000.0
+    looks(g, s, D.BOT_NEXT_GOAL - 1)
+    assert s.owned == {"scout", "fighter"} and s.gold == 5000
+    looks(g, s, 2)
+    assert s.cls == "dreadnought"  # nobody has one, and it crushes Scouts
+    for m in team(g, 0)[2:]:
+        m.brain.hull = "gunship"
+    s.upgraded, s.gold = {"scout"}, 0.0
+    s.brain.foes = {99: ("dreadnought", 1)}  # a needle Scout is what beats it
+    g.ships[1].brain.hull = "interceptor"
+    want = "scout"
+    assert max(s.owned, key=lambda c: B._worth(g, s, c)) == want
+    looks(g, s)
+    assert s.cls == "dreadnought"  # bought it in this life: no change now
+    die(g, s)
+    looks(g, s)
+    assert s.cls == want and s.owned == {"scout", "fighter", "dreadnought"}
+    s.brain.foes = {}
+    for m in team(g, 0)[1:]:
+        m.brain.hull = want
+    looks(g, s)
+    assert s.cls == want
+
+
+def test_with_the_price_aboard_it_flies_home_unless_somebody_is_near_or_it_sits_out_a_capture():
+    g = game()
+    s = goals(g, "interceptor", "scout")
+    s.parts.update(engine=1, shield=1)
+    looks(g, s)
+    assert s.brain.saves == "interceptor"
+    put(g, s, SX - 900, SY)
+    s.gold = 399.0
+    looks(g, s)
+    assert s.brain.job != "shop"
+    s.gold = 400.0
+    looks(g, s)
+    assert s.brain.job == "shop" and s.brain.goal == g.docks[0]
+    foe = put(g, team(g, 1)[0], SX - 700, SY)
+    looks(g, s)
+    assert s.brain.job != "shop"
+    put(g, foe, SX, 5900)
+    put(g, s, SX, SY + 50)
+    s.station = {"o": -1, "a": [0] * 4, "b": 0, "c": [0, 9.0, 0]}
+    B.think(g, s)
+    assert s.brain.job != "shop"
+    s.station = {"o": 0, "a": [4] * 4, "b": 4, "c": [-1, 0.0, 0]}
+    B.think(g, s)
+    assert s.brain.job == "shop" and at(s, *s.brain.goal) < D.DECK_R * 2 and s.brain.goal != g.docks[0]  # its own station is nearer
+
+
+def test_a_bots_hull_follows_what_its_seat_saw_and_nothing_else():
+    """An enemy it never had on its screen changes no choice (V7); one it met is remembered as it looked."""
+    def choice(cls, x):
+        g = game()
+        s = g.ships[0]
+        put(g, fit(g, team(g, 1)[0], cls, True), x, g.docks[0][1])
+        looks(g, s)
+        return s.brain.hull, s.brain.foes
+    assert choice("scout", SX) == choice("dreadnought", SX) and choice("scout", SX)[1] == {}
+    assert choice("dreadnought", SX - 1500 + 400)[1] == {6: ("dreadnought", 1)}
+
+
+def test_with_the_other_hulls_off_bots_shop_as_in_release_2(monkeypatch):
+    monkeypatch.setattr(B, "_garage", lambda *a: 1 / 0)
+    g = game(on=GARAGE)
+    s = g.ships[0]
+    s.gold = 5000.0
+    looks(g, s)
+    assert s.gun == "needle" and s.brain.saves is None
+
+
+def flies_alone(g, s):
+    g._bot = lambda o, real=type(g)._bot: real(g, o) if o is s else None
+
+
+@pytest.mark.parametrize("cls,up", [(c, u) for c in D.CLASSES for u in (False, True)])
+def test_a_bot_hits_with_every_gun_a_ship_and_the_station(cls, up):
+    g = game()
+    foe = put(g, team(g, 1)[0], 3000, 1000)
+    s = put(g, fit(g, g.ships[0], cls, up), 2780, 1000)
+    s.brain.hull = cls
+    flies_alone(g, s)
+    for _ in range(300):
+        foe.vx, foe.vy = 40.0, 0.0
+        put(g, s, foe.x - 180, foe.y, aim=s.aim, dist=s.dist)
+        g.step(DT)
+    assert foe.deaths or foe.hull < 0.7 * foe.hull_max
+    g = game()
+    own_station(g, 1)
+    s = put(g, fit(g, g.ships[0], cls, up, 3), SX - 520, SY)
+    s.brain.hull = cls
+    flies_alone(g, s)
+    g._arm_guns = lambda dt: None
+    for _ in range(300):
+        s.brain.push = True
+        g.step(DT)
+    assert sum(g.station.arms) + g.station.orb < 4.9
+
+
+def test_a_match_with_every_hull():
+    """Half an hour, watched: every hull is flown, and no team flies two Dreadnoughts ("Done means" 16)."""
+    r = nebula_life.play(2, 30, 3, hulls=True, limit=30)
+    assert r["flew"] == set(D.CLASSES) and r["big"] == 1

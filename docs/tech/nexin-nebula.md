@@ -58,6 +58,22 @@ N3 Input is `{seq, mx, my, aim, dist, fire, press, aspect}`:
 N4 Positions and velocities of your own ship: 2 decimals. Others: whole px and px/s. Round first, then normalize:
    `round(5999.97, 1)` is 6000.0, which is not a valid position.
 N5 Ship rows carry a `life` number that changes at every launch, and the thrust direction (visible as the engine flame).
+N7 **Names of the hulls, guns and blasts** (Release 3). Ids are the keys of `CLASSES` and `WEAPONS` in `nebula_data.py`, the same everywhere:
+   `scout interceptor fighter gunship frigate dreadnought` and `light needle laser focus cannon rail plasma charged missile remote siege shock`,
+   plus `arm` for the station's guns.
+   - *Once, in `stat`* (`front()`): `classes[id] = {name, hull, armor, thrust, top, r, guns: [base, upgraded], price}` and `weapons[id] = {name, kind, dmg, rate,
+     speed, range, r, price}` plus, where it applies, `blast, charge, accel, top, remote, station, shove, heat, heat_max, streak, through`. `kind`: bolt, beam, shell,
+     missile. With the hulls off neither holds a new id. The page's copies: `nebulaGarageRules.json` = live, `nebulaFullRules.json` = all hulls and guns.
+   - *Ship row* (`ships`): `[id, x, y, vx, vy, thrust direction in degrees or null, hull level 0-6, life, flags, class, engine, shield, repair bot, upgraded gun 0/1,
+     charge 0-4]`. `class` is the place in `Object.keys(stat.classes)`; its gun is `guns[upgraded]`. `charge` is the railgun's or charged plasma's charge, and for the
+     focusing beam its heat. `me` has `cls` and `gun` as ids and `ch`, the exact charge 0..1.
+   - *Shot row* (`shots`): `[id, gun, team, x, y, direction in radians, speed]`, for `charged` then its hit radius (it grows with the charge), and for your own the `seq`
+     that fired it. The aimed distance is not sent. A missile's `speed` is its speed now; it speeds up by `accel` to `top`.
+   - *Beam* (`beams`): `[shooter or -1 when off the view, x, y, x2, y2, gun, team, 1 = something stopped it there]`. 0: it ended at its range or the view's edge.
+   - *Events* (`fx`): `{k: "blast", x, y, w, r, tm}`: the middle, the gun, the true radius (smaller for a small charge) and the shooter's team. It comes for every burst: on a ship,
+     on the station, at the aimed distance of a shell without a hit, and when a click sets off the warhead. A missile that reaches its range without a hit ends without
+     one, and so does a shot a dock's ring stops (`ward`). `{k: "hit", x, y, w, sh?}` is for shots without a blast only. No time: it happened in the view it comes with.
+   - *Shove*: no event of its own. Pushed ships show it in their next `vx, vy`; draw the wave from the blast (`weapons.shock.shove`).
 
 ## V: what a client may know (server side, never hidden by the client)
 

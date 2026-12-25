@@ -276,6 +276,8 @@ numbers or station pointer. The only exceptions are the shop while docked and th
   in the holder's color. Under it one line and one bar: "Blue holds it", "Open", "Orange capturing 9 / 15 s", "Contested 9 / 15 s"
   (bar stops, hatched). Same size in every state. When you can't see the station it goes dim and shows the last state you saw.
 - "Press B to shop" (*default* key, not on WASD) goes in the message box beside the parts when docked.
+- **Options button** (84 x 22): "Options" and an O key cap at the right end of the panel's lowest row. Its popover is the shop's slab
+  with one stone tile per choice; the chosen one has the brass frame and a brass stud in its socket. No new pictures or sounds.
 - **Cursor:** the same kind of crosshair as Skimmer, which the owner asked for there: it changes color over an enemy. It
   carries nothing else.
 - Hull and shield fills are enamel in a recessed track, not flat rectangles. Hull `#d8282a`, shield ice `#a9dcf5`; no team colors.
