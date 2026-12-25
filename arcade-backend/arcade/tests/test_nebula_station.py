@@ -29,7 +29,7 @@ def test_the_station_starts_open_and_fifteen_seconds_alone_take_it(teams):
     run(g, 0.1)
     st = g.station
     assert st.owner == teams - 1 and s.captures == 1 and s.gold - gold == pytest.approx(150, abs=1.5)
-    assert st.orb == 0.5 and st.arms == [0.5, 0, 0, 0]  # weak at first (owner)
+    assert st.orb == 0.5 and sorted(st.arms) == [0, 0, 0, 0.5]  # weak at first (owner); which one: test_nebula_fair.py
     run(g, 5.1)
     assert sum(a > 0 for a in st.arms) == 2
     run(g, 10)

@@ -526,7 +526,7 @@ Upgraded weapons, full engine and shield on both sides:
 | Arms | 4, on the diagonals (45°, 135°, 225°, 315°). Each is a capsule 46 px wide: center line from 160 to 217 px from the station's center, rounded tip at 240 |
 | Arm guns | at 217 px, in the tip. 12 damage/s each, shot speed 500, shot radius 4, range 320; they shoot the nearest enemy |
 | Regeneration | after 12 s without a hit: 1.5% of each part per second; a destroyed arm returns at half health after 45 s |
-| After a capture | orb at half health and one arm at once, then another arm every 5 s |
+| After a capture | orb at half health and one arm at once, then another arm every 5 s, clockwise from the direction of the owner's dock. (Until 2026-12-25 the lower right arm always came first, which gave the right-hand of two docks 3 of every 4 bot matches) |
 | Gold | 3 per second to every player on the holding team |
 
 - **240 px is confirmed.** On the diagonals the arms reach only `217 x 0.707 + 23 = 176` px up and down, against 263 px from the center to
