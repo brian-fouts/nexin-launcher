@@ -61,8 +61,7 @@ The list does not grow; follow-ups get a default written here (marked *default*)
 3. ~~Flight~~ answered 2026-12-25 (see Rules: flight).
 4. ~~Upgrades~~ answered 2026-12-25 (see Rules: upgrades).
 5. ~~Gold and dying~~ answered 2026-12-25 (see Rules: gold and dying).
-6. **Ship building:** *Proposal:* 3 hulls (light, medium, heavy) that differ in speed, toughness and weapon slots, plus
-   engine, shield and repair bot slots.
+6. ~~Ship building~~ answered 2026-12-25 (see Rules: ships).
 7. **Weapons:** *Proposal:* 5 to start, each with a job: pulse laser, spread cannon, homing missile, heavy torpedo
    (best against stations), mines.
 8. **Players:** drop-in and team assignment answered 2026-12-25 (see Rules: joining). Still open: how many teams, how
@@ -97,6 +96,24 @@ The list does not grow; follow-ups get a default written here (marked *default*)
   > on the kill streak the person that died has."
 - 2026-12-25, objectives:
   > "the space stations are the objectives we will start with, but maybe there will be other objectives later"
+- 2026-12-25, Q6/10 ship building:
+  > "heavier ships accelerate slow, lighter ships accelerate faster
+  > heavy ships have more armor and shoot bigger weapons. light ships have less armor and shoot smaller weapons
+  > the game designer is going to have to help balance this"
+
+## Rules: ships
+
+From the owner's Q6 answer:
+- Heavier ships accelerate slowly, have more armor and carry bigger weapons.
+- Lighter ships accelerate quickly, have less armor and carry smaller weapons.
+- The game-designer balances this (by formula, before any building starts). Goal: light and heavy ships are both worth
+  flying all match, so buying a heavier ship is a choice and not simply the next step up.
+
+Filled in by us, until the owner says otherwise:
+- *default* Three hulls to start: light, medium and heavy.
+- *default* Every hull also has a slot each for an engine, a shield and a repair bot, each upgraded in steps.
+- *default* Weapons come in sizes, and a hull only fits weapons up to its size.
+- *default* Everyone starts in a light ship.
 
 ## Scope: objectives
 
