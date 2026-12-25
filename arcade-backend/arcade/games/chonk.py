@@ -53,9 +53,12 @@ D_TYP = RIVER_W + BANK // 4
 # Length: L0 980, then gains x1.0941 a level from 170 (L1 1150 reaches the back line from the river edge, L5 2010
 # bounces off the enemy back wall) up to L20 10090 = 4 x S20, so the fully levelled empty throw is home in 8 s.
 # tests/test_chonk_hook_length.py checks both tables.
-HOOK_SPEED_BASE, HOOK_SPEED_GROWTH = 600, 1.0744
-HOOK_LENGTH = [980, 1150, 1340, 1540, 1760, 2010, 2270, 2560, 2880, 3230, 3610,
-               4030, 4490, 4990, 5540, 6130, 6790, 7510, 8290, 9150, 10090]
+# Feedback 69ff784b (owner 2026-12-25): "hook length should be reduced by 10%" (every level, the table above x 0.9) and
+# "max hook speed was a little much. lets reduce that by 10% also": L20 2521 -> 2269 with the start kept at 600, so
+# S(L) = 600 x 1.06876^L (L10 1167). The fully levelled empty throw is still home in 8 s.
+HOOK_SPEED_BASE, HOOK_SPEED_GROWTH = 600, 1.06876
+HOOK_LENGTH = [882, 1035, 1206, 1386, 1584, 1809, 2043, 2304, 2592, 2907, 3249,
+               3627, 4041, 4491, 4986, 5517, 6111, 6759, 7461, 8235, 9081]
 HOOK_SPEEDS = [HOOK_SPEED_BASE * HOOK_SPEED_GROWTH ** lv for lv in range(21)]
 # The fight strip's reach (map layout: from your river edge half way into the enemy bank). Bots hang around there and
 # the Flare throws that far; it was the base hook range before the curve brief and stays the map's geometry.
@@ -205,7 +208,7 @@ ITEMS = {
         "text": "Bounces add reach (+30/20/10%), up to 1.6x your range; each bounce hits 25% softer.",
         # balance brief 2026-12-17 (D7, f810388e "max length and lose effectiveness after each bounce"): bounce b adds
         # adds[b-1] x the throw's own range R (bounces 4-6 add nothing), the whole path <= cap_x x R (the 2800 floor is
-        # gone: L0 1568, L20 16144 >= the plain L20 reach 10090), home after max_bounces; after b bounces the hook's
+        # gone: L0 1411, L20 14530 >= the plain L20 reach 9081), home after max_bounces; after b bounces the hook's
         # damage is x falloff^b (chomp unchanged). Plain hooks still bounce with no extra length.
         # owner 2026-12-13: every hook bounces off every wall; only Bouncy makes the bounces go further
         "params": {"adds": (0.3, 0.2, 0.1), "cap_x": 1.6, "max_bounces": 6, "falloff": 0.75},
@@ -322,7 +325,7 @@ def hook_range_at(lv):
 
 
 def hook_speed_at(lv):
-    """S(L) = 600 x 1.0744^L (speed and length brief); fractional levels for the economy model."""
+    """S(L) = 600 x 1.06876^L (feedback 69ff784b); fractional levels for the economy model."""
     return HOOK_SPEED_BASE * HOOK_SPEED_GROWTH ** max(0.0, min(SHOP_MAX_LEVEL, lv))
 
 
@@ -2171,6 +2174,9 @@ class Game(BaseGame):
                            "r": c.hook_r, "back": False, "cargo": None, "bounced": False, "nb": 0, "bz": bz,
                            "r0": c.hook_range, "caught": False, "tiny": 0,
                            "dbl": bool(c.buffs.pop("double", None)),
+                           # feedback 94dd9664: the head's direction, as thrown, on the first leg (`la`) and on the leg
+                           # that starts at each bounce point (`legs`): head_angle
+                           "la": a, "legs": {},
                            # the chain (step 3d, HC1): `path` = the throw point (the thrower's centre) and every bounce,
                            # `walk` = the throw point and the paid-out points, each with running lengths from the throw
                            # point (`lp`, `lw`); `ri` = the chain point a returning tip heads for (chain_point)
@@ -2531,6 +2537,7 @@ class Game(BaseGame):
         it is; a carried chonk is released where it stands (the far side of the cut: it rides the tip), on a free spot."""
         cargo = h["cargo"]
         h["back"], h["st"] = True, True
+        self._aim_straight(h, o)
         h.pop("dsp", None)
         h.pop("arc", None)
         h.pop("_cv", None)  # this tick's built chain is stale
@@ -2609,6 +2616,7 @@ class Game(BaseGame):
             if arc is not None:
                 if mv >= ahead - 1e-9:  # at the arc's start: round it from here
                     h["arc"] = arc
+                    arc["half"] = arc["c"][3] / 2  # (the arc's middle, where it passes its bounce: head_angle)
                 continue
             if i >= n:
                 break
@@ -2683,6 +2691,29 @@ class Game(BaseGame):
             pts[-1] = (cx + wx + arc["u"][0] * k, cy + wy + arc["u"][1] * k)
         return pts
 
+    def head_angle(self, h, o):
+        """Feedback 94dd9664 (owner: "on the return, the hook should be pointed in the same direction as it went when it
+        went out ... when it bounces, the hook turns to be oriented like it was first thrown from the bounce point"):
+        the direction the hook flew out along the leg its tip is on now: the leg from the last bounce still between
+        the thrower and the tip, or the throw itself. Walking never turns it. O(points)."""
+        legs = h.get("legs")
+        if legs:
+            arc = h.get("arc")
+            if arc is not None and arc["c"][3] > arc.get("half", 0.0):  # rounding a bend home, not yet at its bounce
+                p = self.chain_point(h, h["ri"])
+                if p in legs:
+                    return legs[p]
+            for p in reversed(self.chain_pts(h)):
+                if p in legs:
+                    return legs[p]
+        a = h.get("la")
+        return a if a is not None else math.atan2(h.get("vy", 0.0), h.get("vx", 1.0))
+
+    @staticmethod
+    def _aim_straight(h, o):
+        """A cut chain is one straight line home: its head points as if thrown along it from the thrower."""
+        h["la"], h["legs"] = math.atan2(h["y"] - o.y, h["x"] - o.x), {}
+
     def _hook_out(self, h, o, stepd):
         """One tick of an outgoing hook. The step stops at the first wall, so nothing behind a rock or Wall is hit through
         it. Owner 2026-12-13: every hook bounces off every wall, always (no setting); the bounces add length only with
@@ -2736,6 +2767,7 @@ class Game(BaseGame):
                 px, py = h["path"][-1]
                 h["path"].append((h["x"], h["y"]))  # HC1: bounce points are exact and never merge
                 h.setdefault("bnc", set()).add((h["x"], h["y"]))  # 3100ff6d: fixed control points (cut_loops, _cap_path)
+                h.setdefault("legs", {})[(h["x"], h["y"])] = math.atan2(h["vy"], h["vx"])
                 h["lp"].append(h["lp"][-1] + dist(px, py, h["x"], h["y"]))
                 h["tiny"] = h.get("tiny", 0) + 1 if moved < STUCK_MOVE else 0
                 if h["tiny"] >= STUCK_BOUNCES:  # trapped (HL1): home
@@ -2988,6 +3020,10 @@ class Game(BaseGame):
                 h.pop(k, None)
         h1["x"], h1["y"] = b.x, b.y
         h2["x"], h2["y"] = a.x, a.y
+        # h2 now runs along h1's chain the other way: its legs start at b and at h1's bounces, pointing toward a
+        fixed = h1.get("bnc", ())
+        h2["la"] = math.atan2(P[-2][1] - P[-1][1], P[-2][0] - P[-1][0])
+        h2["legs"] = {p: math.atan2(q[1] - p[1], q[0] - p[0]) for q, p in zip(P, P[1:-1]) if p in fixed}
         if T - a.r - b.r <= 1.0:
             self._pair_end(pr)
 
@@ -3100,6 +3136,8 @@ class Game(BaseGame):
         for h in (h1, h2):
             v = self.chonks.get(h["cargo"]) if isinstance(h["cargo"], str) else None
             h.update({"cargo": None, "back": True, "st": True})
+            if (o := self.chonks.get(h["o"])) is not None:
+                self._aim_straight(h, o)
             for k in ("pair", "mate", "dsp", "arc", "_cv"):
                 h.pop(k, None)
             if v is not None:
@@ -3995,7 +4033,8 @@ class Game(BaseGame):
             hw = hw and o.dragged_by is None  # (a dragged thrower's row chain starts past its throw point: row_chain)
             bnc = {(round(x), round(y)) for x, y in h.get("bnc", ())}  # 3100ff6d: the bounces still on the chain
             c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {}, hw, self.rides_dragger(h, o, pts),
-                            [p for p in pts[1:-1] if p in bnc])
+                            [p for p in pts[1:-1] if p in bnc], round(math.degrees(self.head_angle(h, o))))
+        row["ha"] = c[7]  # feedback 94dd9664: the head's direction (deg), as thrown on this leg
         if me is not None and o.team != me.team:
             key = (me.team, me.alive)
             if key not in c[3]:
@@ -4176,12 +4215,12 @@ class Game(BaseGame):
             rows = [{"n": c.name, "bot": c.pid in self.bots, "k": c.kills, "d": c.deaths, "hs": c.headshots, "gold": round(sum(c.earned.values())),
                      **{f"g_{k}": round(c.earned[k]) for k in GOLD_SOURCES if k != "start"},
                      "spent": c.spent, **{f"u_{s}": c.up[s] for s in SHOP_STATS}}
-                    | {"items": item_list(c.items_bought)}
+                    | {"items": item_list(c.items_bought), "it": [[k, c.items_bought[k]] for k in ITEMS if c.items_bought.get(k)]}
                     for c in self.chonks.values() if c.team == t]
             rows.sort(key=lambda r: -r["k"])
             teams.append({"name": "Left bank" if t == 0 else "Right bank", "won": t == won, "note": f"{self.score[t]} kills",
                           "players": rows})
-        return {"teams": teams,
+        return {"teams": teams, "dense": 1,  # feedback 69ff784b: one line a player, so the card never scrolls
                 "cols": [["k", "Kills"], ["d", "Deaths"], ["hs", "Headshots"], ["gold", "Gold"], ["g_team", "Team share"], ["g_comeback", "Comeback"],
                          ["g_bounty", "Bounty"], ["g_passive", "Passive"], ["spent", "Spent"]]
                 + [[f"u_{s}", STAT_LABELS[s]] for s in SHOP_STATS] + [["items", "Items"]]}

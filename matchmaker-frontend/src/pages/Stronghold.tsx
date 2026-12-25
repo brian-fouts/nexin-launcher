@@ -12,15 +12,18 @@ import ArtFeedback from '../feedback/ArtFeedback'
 import ApproveButton from '../feedback/ApproveButton'
 
 const TIME_NAMES: Record<FangTime, string> = { dawn: 'Dawn', morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', dusk: 'Dusk', night: 'Night' }
-const STATE_NAMES: Record<FangState, string> = { site1: 'Site', site2: 'Half built', built: 'Built', damaged: 'Damaged', rubble: 'Rubble' }
+const STATE_NAMES: Record<FangState, string> = { site1: 'Site', site2: 'Half built', built: 'Built', battered: 'Battered', damaged: 'Damaged', rubble: 'Rubble' }
+/** The looks of a standing building: the ones whose bar can break or bowl come down. */
+const STANDS: FangState[] = ['built', 'battered', 'damaged']
 const hasStone = (b: Building) => b.yard === 'run' || (!!b.yard && b.yard !== 'bush' && STONE_TIER[b.yard])
 
-/** An Of Fire and Fang piece's opening settings: ?tier=stone&state=damaged&light=night&cam=game (review shots). */
+/** An Of Fire and Fang piece's opening settings: ?tier=stone&state=damaged&light=night&cam=game&broken=1 (review shots). */
 function fangStart(search: string): FangView {
   const q = new URLSearchParams(search)
   return {
     tier: q.get('tier') === 'stone' ? 'stone' : 'wood',
     state: FANG_STATES.find((st) => st === q.get('state')) ?? 'built',
+    sabotaged: q.get('broken') === '1',
     time: startTime(search), gameCam: q.get('cam') === 'game',
   }
 }
@@ -66,7 +69,7 @@ export default function Stronghold() {
   function pick(x: Building) {
     setB(x)
     showInAddress('stronghold', BUILDINGS, x)
-    const f = { ...fang, tier: hasStone(x) ? fang.tier : 'wood' as FangTier }
+    const f = { ...fang, sabotaged: false, tier: hasStone(x) ? fang.tier : 'wood' as FangTier }
     setFang(f); setFill(-1)
     rebuild(x, level, f)
   }
@@ -78,6 +81,7 @@ export default function Stronghold() {
     const s = sceneRef.current
     if (p.time) s?.setFangTime(p.time)
     if (p.gameCam !== undefined) s?.setFangCam(p.gameCam)
+    if (p.sabotaged !== undefined) s?.setFangSabotaged(p.sabotaged)
     if (p.tier || p.state) { setFill(-1); rebuild(b, level, f) }
   }
 
@@ -134,7 +138,8 @@ export default function Stronghold() {
               {b.yard === 'bush' && BERRY_STEPS.slice().reverse().map((v, i) => (
                 <button key={v} className={'mng-btn' + (fill === v ? ' on' : '')} onClick={() => { setFill(v); sceneRef.current?.setBushFill(v) }}>{['Full', '2/3', '1/3', 'Picked'][i] ?? v}</button>
               ))}
-              {(b.yard === 'gate' || b.yard === 'run') && <button className="mng-btn" onClick={() => sceneRef.current?.toggleGate()}>Open / close gate</button>}
+              {(b.yard === 'gate' || b.yard === 'run') && <button className="mng-btn" disabled={fang.sabotaged && b.yard === 'gate'} onClick={() => sceneRef.current?.toggleGate()}>Open / close gate</button>}
+              {(b.yard === 'gate' || b.yard === 'brazier') && <button className={'mng-btn' + (fang.sabotaged ? ' on' : '')} disabled={!!loading || !STANDS.includes(fang.state)} onClick={() => fangSet({ sabotaged: !fang.sabotaged })}>{b.yard === 'gate' ? 'Break the bar' : 'Tear down'}</button>}
               {b.yard === 'bell' && <button className="mng-btn" onClick={() => sceneRef.current?.ringBell()}>Ring</button>}
               {b.yard !== 'bush' && <button className={'mng-btn' + (boxes ? ' on' : '')} onClick={() => { setBoxes(!boxes); sceneRef.current?.setFangBoxes(!boxes) }}>Server shade box</button>}
             </>) : live ? (<>

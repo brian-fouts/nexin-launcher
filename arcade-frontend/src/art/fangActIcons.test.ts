@@ -3,7 +3,7 @@
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PHASE_FRAME, VAMPIRE_FRAME } from "../games/fangIcons";
+import { FANG_ICON, PHASE_FRAME, REPAIR_FRAME, VAMPIRE_FRAME } from "../games/fangIcons";
 
 describe("the Build atlas carries the vampire's action icons (art 6.4)", () => {
   const atlas = JSON.parse(readFileSync(new URL("../../public/sprites/of-fire-and-fang-build/shop.json", import.meta.url), "utf8") as string);
@@ -29,6 +29,21 @@ describe("the Build atlas carries the vampire's action icons (art 6.4)", () => {
       expect(f.x + f.w).toBeLessThanOrEqual(atlas.width);
       expect(f.y + f.h).toBeLessThanOrEqual(atlas.height);
       for (const [o, g] of all) if (o !== k) expect(f.x < g.x + g.w && g.x < f.x + f.w && f.y < g.y + g.h && g.y < f.y + f.h, `${k} overlaps ${o}`).toBe(false);
+    }
+  });
+  it("has the repair and sabotage icons: ord-repair, act-bar, act-brazier, full frames overlapping nothing, credited", () => {
+    const all = Object.entries(atlas.frames) as [string, { x: number; y: number; w: number; h: number }][];
+    const credits = readFileSync(new URL("../../public/sprites/of-fire-and-fang-build/CREDITS.txt", import.meta.url), "utf8") as string;
+    expect(Object.values(REPAIR_FRAME)).toEqual(["ord-repair", "act-bar", "act-brazier"]);
+    for (const [glyph, k] of Object.entries(REPAIR_FRAME)) {
+      expect(FANG_ICON[glyph as keyof typeof REPAIR_FRAME]).toContain("<svg");
+      const f = atlas.frames[k];
+      expect(f, k).toBeTruthy();
+      expect([f.w, f.h]).toEqual([160, 160]);
+      expect(f.x + f.w).toBeLessThanOrEqual(atlas.width);
+      expect(f.y + f.h).toBeLessThanOrEqual(atlas.height);
+      for (const [o, g] of all) if (o !== k) expect(f.x < g.x + g.w && g.x < f.x + f.w && f.y < g.y + g.h && g.y < f.y + f.h, `${k} overlaps ${o}`).toBe(false);
+      expect(credits).toContain(k);
     }
   });
   it("points at an image that exists (content-hashed name)", () => {

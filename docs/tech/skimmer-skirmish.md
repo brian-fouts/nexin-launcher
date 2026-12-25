@@ -94,7 +94,8 @@ C4 Zero per-frame allocation in the draw/predict path: pooled particles (≤ 300
    no array spread/map/filter per frame over entities. Heap flat over 2 min (no sawtooth > 2 MB).
 C5 Team colours: pre-tinted sprites or vector paths per team built once; no per-frame `filter`, `globalCompositeOperation`
    tinting or `getImageData`.
-C6 Prediction (step 6): reconcile replays ≤ 10 unacked inputs; error < 20 px is smoothed over ≤ 100 ms, ≥ 64 px snaps.
+C6 Prediction (step 6): reconcile replays every tick newer than the echoed input, ≤ 30 ticks (was 10 and capped at
+  the usual round trip: a network hiccup undid your turn, feedback bb7292bd); error < 20 px is smoothed over ≤ 100 ms, ≥ 64 px snaps.
    Reconcile ≤ 0.3 ms per snapshot.
 C7 HUD fixed (owner rule): shared `hud.ts`, canvas fills the viewport, no letterbox; vitest the canvas size at
    1280x720 / 1920x1080 equals the viewport.
@@ -147,7 +148,7 @@ V1 Movement (step 2): position += (input unit vector x speed x carrier factor + 
    no velocity state. speed x dt ≤ tile/2 (≤ 16 px a tick at TILE 32, i.e. speed + carry ≤ 480 px/s) so T5 holds
    without sub-steps. `SKIMMER_PHYS` = {tile, tick, speed, carrier, carry}; server, bots and `OwnPredictor` use one
    formula; JSON fixture + trace replay < 1e-6 px (T7).
-V2 Prediction: C6 limits stay (≤ 10 replayed ticks, < 20 px smoothed, ≥ 64 px snaps). A teleporter jump snaps (never
+V2 Prediction: C6 limits stay (≤ 30 replayed ticks, < 20 px smoothed, ≥ 64 px snaps). A teleporter jump snaps (never
    smoothed across). On release the drawn own ship stops the same frame (test: no residual motion after key up).
 V3 Two tile masks: `blocks_ship` (walls, low walls, platform edge, pen walls) and `blocks_shot` (walls only; bounce
    walls reflect). Every raycast (line of fire, ricochet, seeker line, bot aim, trap sight) reads `blocks_shot`; every

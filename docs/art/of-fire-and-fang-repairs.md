@@ -165,6 +165,17 @@ gong, gasp, zap1, voice, breath, ring, ping or click; nothing thin.
   nearest point of the building, eased; the server position stays.
 - Hammer sounds play on the contact frames sent with the clip, also at the slower night rate.
 
+**What the artist made (2026-12-25), for step 13:**
+- Clips: `repair` (man and girl) loops in 2.1 s, mallet meets the work at 0.50 and 1.233 s; the contact point (fix round 1) is 0.65 m ahead,
+  1.18 m up and 0.13 m to his right for the man, 0.66 m, 1.12 m and 0.12 m for the girl. The mallet stays 8.8 cm (man) and 8.9 cm (girl) clear
+  of head and neck. `repair-end` 0.4 s, both: the way to idle, the front foot steps back; to walk, run, hit or die they leave at once.
+  `tear-in` 0.3 s -> `tear` loop 1.1 s -> `tear-end` 0.6 s (vampire), hands 0.70 to 0.76 m ahead,
+  1.24 m up, 0.44 m apart. The routes are in `animGraph.ts`.
+- Buildings: `buildLook(kind, stage, hpPct, sabotaged)` in `fangBuildings.ts`; the falls take `SABOTAGE_SECONDS`. The bar's halves land at 0.30 and
+  0.48 s, the bowl at 0.45 s: start the sound with the fall.
+- Sounds (made, not loaded by `fangSound.ts` yet): `ff_repair` (wood), `ff_repair_stone`, `ff_bar_break`, `ff_brazier_fall`. `ff_feed` is live.
+- Icons in the Build atlas: `ord-repair`, `act-bar`, `act-brazier` (`REPAIR_FRAME`; SVG fallbacks `FANG_ICON.repair`, `.breakbar`, `.spill`).
+
 ## 10. Where the owner sees it
 
 - **Stronghold**, group "Of Fire and Fang": a Battered button for every kind; on the gate "Break the bar", on the brazier "Tear down" (each
@@ -196,3 +207,44 @@ both villagers' `repair` and the vampire's `tear` from side, front and the game 
 10. The five sounds are recordings with credits, pass the check and fit their moment. No gasp is left in the clip, the recipe or the credits.
 11. The limits of section 8 hold; other clips are bit-identical; only the three bodies' pins changed.
 12. No ring, particle, smoke, bar or marker anywhere. Verdict at best `RESULT: PASS (pending owner motion check)`.
+
+## 12. Fix list before step 13 (live review, 2026-12-25)
+
+Fixes to what exists, no new looks. The sheets are the ones step 12 used: game camera, four facings, noon, moon, night vision.
+The limits of section 8 stand (wall <= 300 triangles, torch <= 200, +0 draw calls and textures, body caps); if a fix doesn't fit, send the number.
+
+**Fix now**
+
+1. **Brazier: three steps, by day and by night.** Whole and battered look the same at noon; at night the flame draws the eye off the rest.
+   - Battered: bowl tilt 10° -> 15°; one bite out of the rim, 0.30 m wide and at least 0.12 m deep, on two opposite sides (the
+     dent alone doesn't show); the pale stone patch, at least 0.25 x 0.40 m, on all four sides of the stand (now two).
+   - Wrecked: tilt 20° -> 28°; the two stones on the ground about 1.6 times as big (0.5 m long), both pale, on opposite sides, each
+     seen beside the stand in every facing. Battered has no loose stone on the ground.
+   - The flame stays within 0.1 m of `FLAME_AT`; the torn-down brazier keeps its picture.
+   - Done when: in all 12 views the three are named right with the labels covered, also with the flame lit.
+2. **Torch: no facing where the damage is edge-on.** Turn the damage of both looks 45° about the post, so every facing shows it at an angle.
+   Battered: the pale splint reaches 0.45 m out from the post. Wrecked: the lean of the broken upper part 10° -> 15°, the pale break
+   0.25 m high on both pieces. The flame stays within 0.1 m of `FLAME_AT`.
+   - Done when: facings 1 and 3 by moon and in night vision give three different outlines, named right with the labels covered.
+3. **Wood wall, seen end-on at night.** Wrecked only: the two logs knocked out of the row lie at its foot, one on each side, along the wall,
+   about 1.5 m long, one pale snapped end each, clear of the struts and within the box + 0.3 m. Battered stays as it is.
+   - Done when: facings 1 and 3 by moon and in night vision show wrecked with a log beside the wall and battered without.
+4. **Girl's `repair`: the mallet clears her face.** At both blows the mallet head sits right under her chin (side view, from about
+   t = 0.4 s and again at the second blow). Contact point 0.57 -> 0.66 m ahead and 1.17 -> 1.12 m up, the off hand along with it, and
+   about 10° less neck and head bow at the blow; the hips and chest keep their work. The mallet comes back past the shoulder, not the cheek.
+   - Done when: mallet head to head and neck mesh is at least 8 cm in every frame of the loop, and the side view shows sky between mallet
+     and chin. Measure the man too; under 5 cm, fix him the same way. Contact times stay 0.50 and 1.233 s; send the new contact point.
+5. **Man's `repair` -> idle: he steps, he doesn't slide.** Both flat feet glide about 20 cm in 0.25 s. Add a `repair-end` of 0.3 to 0.4 s as
+   the way to idle (as `tear-end` is for the vampire): the front foot lifts at least 4 cm and steps back beside the other, the mallet
+   comes down with it. Repair -> walk is clean and stays direct. The girl's skirt hides her feet: she needs none.
+   - Done when: a foot on the ground moves under 2 cm from the last repair frame to idle, from any point in the loop, and nothing pops.
+
+**Accepted, no work**
+
+- **The bar halves' fast start:** a vampire wrenches the bar off; the path is unbroken and ends in a hop, and slower halves would risk being
+  caught by the leaves swinging open. On the live page it reads as a bar breaking.
+- **Tear broken off into run, hit and die:** filmed for this review from two points in the loop, from the side, and from one of them at the game
+  camera, front and behind. No pop, and the hands let go at once.
+- **The gates, bell, storehouse, watchtower, stone wall and the three icons:** as delivered.
+
+Step 13 measures the full match (section 8); it isn't part of this list. Send: the new sheets for 1 to 3; side, front and game-camera takes for 4 and 5.

@@ -462,3 +462,18 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-25: **Nexin Nebula steering options live** (1595522b, about 14:45; owner feedback): an options popover (O) with "Follow the ship"
   (new default: W flies towards the crosshair, S backwards, A and D sideways) and "Follow the screen" (as before), kept in the browser.
   Live check passed. Open with the owner: S as the first key in the dock launches forward first.
+- 2026-12-25: **Nexin Nebula Release 3 live** (337968000, about 16:55; docs/arcade/nexin-nebula.md): five bigger ships (Interceptor, Fighter,
+  Gunship, Missile frigate, Dreadnought) with two guns each, paid for in installments that survive death, bots that fly all six, up to 5
+  extra gold per second for a team behind on kills, a shop that fits low windows (Castle Squabble's Build menu too). Bot matches: 13 of 200
+  two-team matches one-sided at 10 minutes. Pi 5 step at most 1.15 ms with all six ships. Off switch: `hulls` False in a new commit.
+  Open: one team runs away with minutes 1 to 6 in 24% of two-team matches (target 20%), look at the first 40 matches between people;
+  nobody has listened to the 19 new sounds; S as the first key in the dock launches forward first (asked the owner).
+- 2026-12-25: **Skimmer Skirmish steering fix** (feedback bb7292bd; docs/tech/skimmer-skirmish.md C6): during a network hiccup the client
+  replayed only one usual round trip of your inputs, so a turn stalled after ~22 px; it now replays all of them (up to 1 s). Input packets
+  stay under the server's rate limit, lost key and mouse releases no longer stick, and E fires the special too (Opera's gestures use the
+  right button; a page can't turn them off). Lag measured the same day: the arcade loop is on time (99% within 2.3 ms), the home network
+  answers in ~4 ms, but the public path Amsterdam -> us-east-1 -> home is ~200 ms. Moving the proxy to
+  Europe is NOT the fix (owner): the other player is in Canada, near Virginia, and crosses the Atlantic to the Pis either way.
+- 2026-12-25: **Chonk Sticks feedback 69ff784b + 94dd9664** (docs/arcade/chonk-sticks.md, last section): hook length and top hook speed 10%
+  down, the hook head points as thrown along each leg (turns only at bounces, out and home), one fixed key per item (F Q C E X Z, Stop on R),
+  and a game over screen that fits without scrolling. By formula gold/min rises 7-11%; length + speed builds now beat pure speed by up to 1.32.

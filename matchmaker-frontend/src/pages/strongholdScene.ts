@@ -20,8 +20,8 @@ import type { FangYard } from './fangYard'
 import type { FangState, FangTier } from './fangBuildings'
 import type { FangTime } from './fangLogic'
 
-/** An Of Fire and Fang piece's settings: tier, build state, time of day, and the game camera instead of the orbit. */
-export type FangView = { tier: FangTier; state: FangState; time: FangTime; gameCam: boolean }
+/** An Of Fire and Fang piece's settings: tier, build state, sabotaged (bar broken / bowl down), time of day, and the game camera instead of the orbit. */
+export type FangView = { tier: FangTier; state: FangState; sabotaged: boolean; time: FangTime; gameCam: boolean }
 
 /** How far the practice dummy walks from the tower (Tower Defense units; tower ranges are ~28-45). */
 const RANGE = 30
@@ -95,7 +95,7 @@ export class StrongholdScene {
   private hemi = new THREE.HemisphereLight('#dfeaf7', '#5d6b3c', 1.2)
   private ground: THREE.Mesh
   private yard: FangYard | null = null
-  private fangView: FangView = { tier: 'wood', state: 'built', time: 'noon', gameCam: false }
+  private fangView: FangView = { tier: 'wood', state: 'built', sabotaged: false, time: 'noon', gameCam: false }
 
   get firing() { return this.firingOn }
   /** Fire at a practice dummy walking round the tower (each tower's real Tower Defense attack). */
@@ -198,7 +198,7 @@ export class StrongholdScene {
       this.ownLook(false)
       const v = this.fangView
       this.yard.setTime(v.time)
-      await this.yard.show(b.yard!, v.tier, v.state)
+      await this.yard.show(b.yard!, v.tier, v.state, v.sabotaged)
       if (token !== this.token) return
       this.frameYard()
       return
@@ -273,14 +273,14 @@ export class StrongholdScene {
     this.controls.maxDistance = dist * 3
   }
 
-  /** An Of Fire and Fang piece from its own focus: the orbit three-quarter view, or the game's follow camera (CAM:
-   *  17 m up, 15 m back, 42 degree field of view, looking north) on the piece. */
+  /** An Of Fire and Fang piece from its own focus: the orbit three-quarter view, or the game's follow camera
+   *  (GAME_CAM, looking north) on the piece. */
   private frameYard() {
     const y = this.yard!, f = y.focus
     if (this.fangView.gameCam) {
-      this.camera.fov = 42; this.camera.updateProjectionMatrix()
+      this.camera.fov = y.cam.fov; this.camera.updateProjectionMatrix()
       const look = new THREE.Vector3(f.x, 0, f.z)
-      this.camera.position.set(look.x, 17, look.z + 15)
+      this.camera.position.set(look.x, y.cam.up, look.z + y.cam.back)
       this.camera.lookAt(look)
       this.controls.target.copy(look)
       this.controls.enabled = false
@@ -296,6 +296,7 @@ export class StrongholdScene {
   }
 
   /** Of Fire and Fang controls: time of day, the camera, the server's shade box, the gate and the bell. */
+  setFangSabotaged(on: boolean) { this.fangView.sabotaged = on; this.yard?.setSabotaged(on) }
   setFangTime(t: FangTime) { this.fangView.time = t; this.yard?.setTime(t) }
   setFangCam(game: boolean) { this.fangView.gameCam = game; if (this.yard?.group.visible) this.frameYard() }
   setFangBoxes(on: boolean) { this.yard?.setBoxes(on) }

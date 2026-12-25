@@ -28,7 +28,7 @@ import { ItemFx } from "./chonkItems";
 import { surfaceLift, waterDepth } from "./chonkWadeLogic";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop, loadGroupAtlas } from "./shop";
-import { CHONK_GRID, CHONK_STOP_AT, HOLD_CAST, PASSIVE, SLOT_HOT, SlotLooks, armGrab, armLanding, flareText, slotKey, slotKeyUp, type Body } from "./chonkInventoryLogic";
+import { CHONK_GRID, CHONK_STOP_AT, HOLD_CAST, ITEM_HOT, PASSIVE, SLOTS, SlotLooks, armGrab, armLanding, flareText, itemKey, itemKeyUp, slotOf, tileLabel, type Body } from "./chonkInventoryLogic";
 import { keepX, labelStack, stallFrame, stallPlace, type Box, type Tag } from "./chonkStallLogic";
 import { CatalogAsk, ITEM_KEYS, SHOP, chonkItemShopItems, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic,
   type InvRow, type ItemCatalog } from "./chonkShopLogic";
@@ -58,8 +58,8 @@ export default function chonk(c: GameCtx): GameClient {
   const orcs = new ChonkOrcs(); // owner: real monsters (the orc); the old blobs only until the art has loaded
   let lastFrame = performance.now();
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "hook" }, "hook") : null;
-  // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (X: clears your move orders). Owner
-  // 2026-12-12: "s is bound to wasd down", so Chonk's Stop is X (free: WASD/arrows walk, Space hooks, U shop, 1-7 buy)
+  // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (R: clears your move orders). Owner
+  // 2026-12-12: "s is bound to wasd down", so Chonk's Stop is R (free: WASD/arrows walk, Space hooks, U shop, 1-7 buy, Q E F C X Z items)
   const shell = new Hud(c, { game: "chonk-sticks", log: true, grid: CHONK_GRID, stopAt: CHONK_STOP_AT, onStop: () => input?.act("stop"), stopKey: CHONK_STOP_KEY });
   const blood = new Blood();
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
@@ -121,7 +121,7 @@ export default function chonk(c: GameCtx): GameClient {
   const radiusOf = new Map<string, number>(); // display name -> last seen radius (<= 10 chonks)
   let lastG: any = null; // the last full state: the server sends board and map only when they change (tech C3)
   const avail = new ShopAvailability();
-  // inventory (plan step 8): six slots Q E R F G C. The catalog (names, prices, text) comes from the server once per
+  // inventory (plan step 8): six slots, each item on its own key (ITEM_HOT). The catalog (names, prices, text) comes from the server once per
   // version (C36, cached in localStorage); `me.inv` is my slots. The client sends intent only (buy, use at the cursor,
   // sell): range, side, cooldown, charges and the free slot are the server's checks (tech X2, C33).
   let catalog: ItemCatalog | null = null, catalogV: unknown = null;
@@ -137,11 +137,11 @@ export default function chonk(c: GameCtx): GameClient {
     (key) => c.send(ITEM_KEYS.includes(key) ? { act: "buy", item: key } : { act: "buy", slot: key }),
     (key) => { const i = inv.findIndex((r) => r !== 0 && r[0] === key); if (i >= 0) c.send({ act: "sell", slot: i }); }) : null;
   const cursor = (): [number, number] | null => (f && input ? [(input.mouse.x - f.ox) / f.s, (input.mouse.y - f.oy) / f.s] : null);
-  let armAim: { slot: number; grab: string } | null = null; // Giant's Arm held: its grab target, then the landing target
+  let armAim: { slot: number; item: string; grab: string } | null = null; // Giant's Arm held: its grab target, then the landing target
   const bodies = (): Body[] => ((lastG?.chonks ?? []) as any[]).map((ch) => ({ id: ch.id, x: ch.x, y: ch.y, r: ch.r, tm: ch.tm, sh: ch.sh }));
   const useSlot = (i: number, held = false) => {
     const r = inv[i], me = lastG?.me;
-    if (!r) { shell.message(`Slot ${SLOT_HOT[i]} is empty: buy items in the shop (U at your stall)`, "#ffd43b", "slot"); return; }
+    if (!r) { shell.message("That slot is empty: buy items in the shop (U at your stall)", "#ffd43b", "slot"); return; }
     const name = catalog?.[r[0]]?.name ?? r[0];
     if (PASSIVE.has(r[0])) { shell.message(`${name} is always on`, "#ffd43b", "slot"); return; }
     const p = cursor();
@@ -150,7 +150,7 @@ export default function chonk(c: GameCtx): GameClient {
       const mine = bodies().find((b) => b.id === me.id);
       const g = mine && armGrab(mine, bodies(), p[0], p[1]);
       if (!g) { shell.message(`${name}: no chonk close enough to grab`, "#ffd43b", "slot"); return; }
-      armAim = { slot: i, grab: g.id };
+      armAim = { slot: i, item: r[0], grab: g.id };
       return;
     }
     c.send({ act: "use", slot: i, tx: Math.round(p[0]), ty: Math.round(p[1]) });
@@ -170,13 +170,13 @@ export default function chonk(c: GameCtx): GameClient {
     else if (near) { shop.open(); askCatalog(performance.now(), true); }
     else shell.message("Walk up to your shop (the stall at your bank's outer edge) to buy, or shop while you're down", "#ffd43b", "shop");
   };
-  const slotTiles = SLOT_HOT.map((hot, i) => ({ key: `slot-${i}`, hot, label: "Empty", icon: hot, desc: `Empty slot (${hot}): buy items in the shop`,
+  const slotTiles = Array.from({ length: SLOTS }, (_, i) => ({ key: `slot-${i}`, hot: "", label: "Empty", icon: "", desc: "Empty slot: buy items in the shop",
     onClick: () => useSlot(i) }));
   // the Hook is a tile with its cooldown (owner 2026-12-13: nothing over the play area; it was a box over the river)
   if (c.role === "player") shell.setTiles([{ key: "hook", hot: "Space", label: "Hook", icon: "🪝",
     desc: "throw your hook at the mouse (Space or left click)", onClick: () => input?.act("hook") },
   // the six slots (a click uses the slot at the mouse; never buys: buying is the shop popover's alone), as a 5 x 2 grid
-  // (art ruling 2026-12-17): Hook Q E R Shop / Stop F G C blank; the Hud puts Stop at CHONK_STOP_AT
+  // (art ruling 2026-12-17): Hook, three slots, Shop / Stop, three slots, blank; the Hud puts Stop at CHONK_STOP_AT
   ...slotTiles.slice(0, 3),
   shop ? { key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
     desc: "the seven upgrades and the items: lit while you stand at your stall (or click the stall); click one to buy", onClick: toggleShop }
@@ -187,14 +187,19 @@ export default function chonk(c: GameCtx): GameClient {
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || c.role !== "player") return;
     const k = e.key.toLowerCase();
-    const si = slotKey(e);
-    if (si !== null) { useSlot(si, true); return; }
+    const item = itemKey(e);
+    if (item !== null) {
+      const si = slotOf(inv, item);
+      if (si >= 0) useSlot(si, true);
+      else shell.message(`${tileLabel(catalog?.[item]?.name ?? item)} (${ITEM_HOT[item]}): you don't have one, buy it in the shop (U at your stall)`, "#ffd43b", "slot");
+      return;
+    }
     if (k === SHOP.key) toggleShop();
     else if (k === "escape" && armAim) armAim = null;
     else if (k === "escape" && shop?.isOpen) shop.close();
     else { const slot = hotkeySlot(k, near); if (slot) c.send({ act: "buy", slot }); }
   };
-  const ku = (e: KeyboardEvent) => { if (armAim && slotKeyUp(e) === armAim.slot) releaseArm(); };
+  const ku = (e: KeyboardEvent) => { if (armAim && itemKeyUp(e) === armAim.item) releaseArm(); };
   window.addEventListener("keydown", kd);
   window.addEventListener("keyup", ku);
   /** The slot tiles: relabel + icon + classes only when a slot's item changes, the rest through bar.update (C42). */
@@ -205,8 +210,9 @@ export default function chonk(c: GameCtx): GameClient {
       const memo = `${l.item}|${l.label}|${itemAtlas ? 1 : 0}`;
       if (slotMemo[i] !== memo) {
         slotMemo[i] = memo;
-        shell.bar.relabel(key, { icon: l.item ? "" : SLOT_HOT[i], label: l.label, desc: l.desc });
-        const tile = shell.bar.tileEl(key), ic = tile?.querySelector(".ic") as HTMLElement | null;
+        shell.bar.relabel(key, { icon: "", label: l.label, desc: l.desc });
+        const tile = shell.bar.tileEl(key), hot = tile?.querySelector(".hot"), ic = tile?.querySelector(".ic") as HTMLElement | null;
+        if (hot) hot.textContent = l.hot;
         tile?.classList.toggle("empty", l.empty);
         tile?.classList.toggle("passive", l.passive);
         const fr = l.item && itemAtlas?.frames[l.item];

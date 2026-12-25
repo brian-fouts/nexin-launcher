@@ -1,6 +1,6 @@
 // Chonk Sticks inventory step 8 (docs/arcade/chonk-sticks.md step 8): the real chonk client with the real HUD and shop
-// in a tiny DOM. The bar has Hook, six slots Q E R F G C, Shop and Stop; a click on any bar tile never buys; a slot key
-// uses the slot at the mouse (world point); WASD never does; the item catalog is asked for once by version; the shop's
+// in a tiny DOM. The bar has Hook, six slots, Shop and Stop; a click on any bar tile never buys; an item's key
+// uses the slot it is in at the mouse (world point); WASD never does; the item catalog is asked for once by version; the shop's
 // Items group buys by item and its Sell chip sells by slot; "Flare: revealed N chonks" lands in the HUD message line
 // (never over the play view), for the thrower's team only.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,9 +90,9 @@ describe("Chonk inventory bar (plan step 8)", () => {
     expect(sent.filter((m) => m.act === "items")).toHaveLength(1);
   });
 
-  it("a 5 x 2 grid (art ruling 2026-12-17): Hook Q E R Shop / Stop F G C, then a blank recess", () => {
+  it("a 5 x 2 grid (art ruling 2026-12-17): Hook, three slots, Shop / Stop, three slots, a blank recess; each item's own key on its tile", () => {
     const hot = tiles().map((t) => /class="hot">([^<]*)</.exec(t.innerHTML)?.[1]);
-    expect(hot).toEqual(["Space", "Q", "E", "R", "U", "X", "F", "G", "C", undefined]);
+    expect(hot).toEqual(["Space", "", "", "", "U", "R", "", "", "", undefined]);
     const blank = tiles().at(-1)!;
     expect(blank.className).toBe("cmdtile empty blank");
     expect(blank.disabled).toBe(true);
@@ -101,30 +101,30 @@ describe("Chonk inventory bar (plan step 8)", () => {
   it("a click on any bar tile never buys", () => {
     step(view(), [], undefined);
     sent.length = 0;
-    for (const t of tiles()) if (!/>(U|X)</.test(t.innerHTML)) t.onclick?.({});
+    for (const t of tiles()) if (!/>(U|R)</.test(t.innerHTML)) t.onclick?.({});
     expect(sent.filter((m) => m.act === "buy")).toEqual([]);
   });
 
-  it("a slot key uses the slot at the mouse; WASD, U, Space and a repeat never use one", () => {
+  it("an item's key uses its slot at the mouse; WASD, U, Space and a repeat never use one", () => {
     step(view(), [], undefined);
     dom.dispatch(dom.canvas, "pointermove", { clientX: 640, clientY: 400 });
     sent.length = 0;
     for (const [c, k] of [["KeyW", "w"], ["KeyA", "a"], ["KeyS", "s"], ["KeyD", "d"], ["Space", " "]]) key("keydown", c, k);
-    key("keydown", "KeyQ", "q", { repeat: true });
+    key("keydown", "KeyF", "f", { repeat: true });
     expect(sent.filter((m) => m.act === "use")).toEqual([]);
-    key("keydown", "KeyQ", "q");
+    key("keydown", "KeyF", "f");
     const use = sent.filter((m) => m.act === "use");
     expect(use).toHaveLength(1);
     expect(use[0]).toMatchObject({ slot: 0 });
     expect(Number.isFinite(use[0].tx) && Number.isFinite(use[0].ty)).toBe(true);
   });
 
-  it("a passive slot and an empty slot send nothing and say why in the HUD message line", () => {
+  it("an item you don't have and a click on an always-on slot send nothing and say why in the HUD message line", () => {
     sent.length = 0;
-    key("keydown", "KeyE", "e"); // empty
-    key("keydown", "KeyF", "f"); // Backhook: always on
+    key("keydown", "KeyE", "e"); // no mines
+    (tiles()[6] as any).onclick?.({}); // Backhook: always on
     expect(sent.filter((m) => m.act === "use")).toEqual([]);
-    expect(messages.some((t) => /empty/.test(t))).toBe(true);
+    expect(messages.some((t) => /don't have one/.test(t))).toBe(true);
     expect(messages.some((t) => /always on/.test(t))).toBe(true);
   });
 
@@ -132,13 +132,24 @@ describe("Chonk inventory bar (plan step 8)", () => {
     step(view(), [], undefined);
     dom.dispatch(dom.canvas, "pointermove", { clientX: 360, clientY: 150 });
     sent.length = 0;
-    key("keydown", "KeyG", "g");
+    key("keydown", "KeyQ", "q");
     expect(sent.filter((m) => m.act === "use")).toEqual([]); // held: nothing yet
     step();
-    key("keyup", "KeyG", "g");
+    key("keyup", "KeyQ", "q");
     const use = sent.filter((m) => m.act === "use");
     expect(use).toHaveLength(1);
     expect(use[0]).toMatchObject({ slot: 4, px: 360, py: 150 }); // the ally next to me grabbed
+  });
+
+  it("an item keeps its key when it sits in another slot, and its tile shows that key (feedback 94dd9664)", () => {
+    for (const at of [0, 3, 5]) {
+      const inv: any[] = [0, 0, 0, 0, 0, 0]; inv[at] = ["wall", 1, 0];
+      step(view(inv), [], undefined);
+      dom.dispatch(dom.canvas, "pointermove", { clientX: 640, clientY: 400 });
+      sent.length = 0;
+      key("keydown", "KeyC", "c");
+      expect(sent.filter((m) => m.act === "use")).toMatchObject([{ slot: at }]);
+    }
   });
 
   it("the shop's Items group buys by item, its Sell chip sells the slot", () => {

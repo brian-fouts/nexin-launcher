@@ -6,15 +6,17 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HEMI_UNITS, LIGHT_KEYS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights, sunDirection, timeLight, type FangKey, type FangTime } from './fangLogic'
 import { TexCache, photoMaterial } from './fangMaterials'
-import { BERRY_STEPS, FANG_BOXES, FLAME_AT, FangBuildingKit, GATE_SECONDS, STONE_TIER, berryBush, berryMaterials, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from './fangBuildings'
+import { BERRY_STEPS, FANG_BOXES, FLAME_AT, FangBuildingKit, GATE_SECONDS, SABOTAGE_DARK_S, SABOTAGE_KINDS, SABOTAGE_SECONDS, STONE_TIER, berryBush, berryMaterials, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from './fangBuildings'
 import { showWeapon } from './soldierWeapon'
 
 /** What a Stronghold entry shows: one building kind, the mixed wall run, or the berry bushes. */
 export type YardScene = FangBuild | 'run' | 'bush'
 /** The game's follow camera (arcade fangScene CAM): metres up and back (south) of the player, field of view. */
-export const GAME_CAM = { up: 17, back: 15, fov: 42 }
+export const GAME_CAM = { up: 13.5, back: 11.9, fov: 42 }
 
 type Placed = { obj: FangBuildingObject; kind: FangBuild; at: THREE.Vector3 }
+/** Whether a yard piece can be sabotaged here: the gate's bar, the brazier's bowl. */
+export const canSabotage = (s: YardScene) => (SABOTAGE_KINDS as YardScene[]).includes(s)
 
 export class FangYard {
   readonly group = new THREE.Group()
@@ -32,12 +34,17 @@ export class FangYard {
   private open = 0
   private opening = false
   private ringAt = -1
+  private sabAt = -1 // when the bar broke / the bowl went over (yard seconds), -1: whole
+  private mendAt = -1 // when the broken gate was mended
+  private dying: THREE.Mesh | null = null // the torn-down brazier's flame, its last 0.3 s
   private t = 0
   private bushes: { fills: THREE.InstancedBufferAttribute; mats: THREE.Material[]; geos: THREE.BufferGeometry[] } | null = null
   private token = 0
   scene: YardScene = 'wall'
   tier: FangTier = 'wood'
   state: FangState = 'built'
+  sabotaged = false
+  readonly cam = GAME_CAM
   /** The target the orbit camera looks at and the view radius (the shadow box). */
   focus = new THREE.Vector3()
   radius = 10
@@ -60,14 +67,16 @@ export class FangYard {
   }
 
   /** Builds `scene` in `tier` and `state` (the gate shut, the bell still). Resolves when the textures are in. */
-  async show(scene: YardScene, tier: FangTier, state: FangState) {
+  async show(scene: YardScene, tier: FangTier, state: FangState, sabotaged = false) {
     const token = ++this.token
-    this.scene = scene; this.tier = tier; this.state = state
+    this.scene = scene; this.tier = tier; this.state = state; this.sabotaged = sabotaged && canSabotage(scene)
+    this.sabAt = this.mendAt = -1
+    this.dying?.removeFromParent(); this.dying = null
     for (const p of this.placed) p.obj.group.removeFromParent()
     this.placed = []
     this.clearExtra()
     const put = (kind: FangBuild, x: number, z: number, ry = 0, t = tier, st = state) => {
-      const obj = this.kit.make(kind, t, st)
+      const obj = this.kit.make(kind, t, st, this.sabotaged)
       obj.group.position.set(x, 0, z); obj.group.rotation.y = ry
       this.group.add(obj.group)
       this.placed.push({ obj, kind, at: new THREE.Vector3(x, 0, z) })
@@ -184,13 +193,33 @@ export class FangYard {
   /** Opens a shut gate, shuts an open one (eased over GATE_SECONDS). */
   toggleGate() { this.opening = !this.opening }
   ring() { this.ringAt = this.t }
+  /** Breaks the gate's bar / tears the brazier down (the moment plays), or mends it (the gate shuts; the brazier is
+   *  simply whole again). Any HP look, tier or light. */
+  setSabotaged(on: boolean) {
+    if (!canSabotage(this.scene) || on === this.sabotaged) return
+    const p = this.placed.find((x) => x.kind === this.scene)
+    if (!p) return
+    const old = p.obj, obj = this.kit.make(p.kind, this.tier, this.state, on)
+    if (on && !obj.sabotaged) return // a site or rubble has nothing to break
+    this.sabotaged = on
+    obj.group.position.copy(old.group.position); obj.group.rotation.copy(old.group.rotation)
+    old.group.removeFromParent(); this.group.add(obj.group)
+    p.obj = obj
+    this.dying?.removeFromParent(); this.dying = null
+    this.open = 0; this.opening = false
+    this.sabAt = on ? this.t : -1
+    this.mendAt = !on && p.kind === 'gate' ? this.t : -1
+    if (on && old.flame) { this.dying = old.flame; old.flame.position.copy(obj.group.position); this.group.add(old.flame) }
+  }
+  /** Fades out what burned: 1 while lit, 0 once it is down. */
+  private dark() { return this.sabAt < 0 ? 0 : Math.max(0, 1 - (this.t - this.sabAt) / SABOTAGE_DARK_S) }
 
   /** The flames of the lit kinds (the pool lights the 4 nearest the focus). */
   private flames(): THREE.Vector3[] {
     const out: THREE.Vector3[] = []
     for (const p of this.placed) {
       const f = FLAME_AT[p.kind]
-      if (f && p.obj.lit) out.push(p.at.clone().add(new THREE.Vector3(...f)))
+      if (f && (p.obj.lit || (this.dying && p.kind === this.scene))) out.push(p.at.clone().add(new THREE.Vector3(...f)))
     }
     return out
   }
@@ -201,10 +230,19 @@ export class FangYard {
     const target = this.opening ? 1 : 0
     this.open += Math.sign(target - this.open) * Math.min(Math.abs(target - this.open), dt / GATE_SECONDS)
     for (const p of this.placed) {
+      if (p.obj.sabotaged) { // the moment, then its resting look (a broken gate never swings)
+        const at = this.sabAt < 0 ? Infinity : this.t - this.sabAt
+        p.obj.setSabotage(at < SABOTAGE_SECONDS[p.kind]! ? at : Infinity)
+        continue
+      }
+      const mend = this.mendAt < 0 ? 0 : 1 - (this.t - this.mendAt) / GATE_SECONDS
+      if (p.kind === 'gate' && mend > 0) { p.obj.setMending(mend); continue }
       if (p.kind === 'gate') p.obj.setGate(this.open)
       if (p.kind === 'bell') p.obj.setBell(this.ringAt < 0 ? 99 : this.t - this.ringAt)
     }
     this.figures.forEach((f) => f.mixer.update(dt))
+    const left = this.dark()
+    if (this.dying) { this.dying.scale.setScalar(Math.max(left, 1e-3)); this.dying.position.y = 1.04 * (1 - left); if (left <= 0) { this.dying.removeFromParent(); this.dying = null } }
     const fires = LIGHT_KEYS[this.key].torches ? this.flames() : []
     const pick = poolLights(fires.map((v) => v.toArray() as [number, number, number]), this.focus.toArray() as [number, number, number])
     this.pool.forEach((l, i) => {
@@ -214,7 +252,7 @@ export class FangYard {
       const brazier = this.placed.some((p) => p.kind === 'brazier' && p.at.distanceTo(fires[k]) < 2)
       l.distance = brazier ? 18 : TORCH.range
       const fl = Math.sin(now * 0.011 + k) * 0.5 + Math.sin(now * 0.023 + k * 2) * 0.3 + Math.sin(now * 0.0047) * 0.2
-      l.intensity = TORCH.intensity * (brazier ? 2.2 : 1) * (1 + TORCH.flicker * fl)
+      l.intensity = TORCH.intensity * (brazier ? 2.2 : 1) * (1 + TORCH.flicker * fl) * (this.dying ? left : 1)
     })
   }
 

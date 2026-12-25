@@ -17,7 +17,7 @@ const c: any = { canvas, g2: canvas.getContext("2d"), hud: document.getElementBy
 const names = ["Ann", "Bartholomew12", "Cy", "Dorotheaxxxx", "Ed", "Flo", "Gus", "Hildegardexx", "Ivo", "Jo"];
 
 if (scene === "chonk") {
-  const hud = new Hud(c, { game: "review-chonk", log, onStop: () => {}, stopKey: "x", ...(log ? { grid: CHONK_GRID, stopAt: CHONK_STOP_AT } : {}) });
+  const hud = new Hud(c, { game: "review-chonk", log, onStop: () => {}, stopKey: "r", ...(log ? { grid: CHONK_GRID, stopAt: CHONK_STOP_AT } : {}) });
   const T = (key: string, hot: string, label: string, icon: string) => ({ key, hot, label, icon, desc: `${label || "Empty slot"}: what it does, in a sentence or two.`, onClick: () => {} });
   const slots = [T("s1", "Q", "Bouncy hook", "🏀"), T("s2", "E", "Wall", "🧱"), T("s3", "R", "Healing totem", "🗿"),
     T("s4", "F", "Land mines", "💣"), T("s5", "G", tileLabel("Grappling hook"), "🪝"), T("s6", "C", "Empty", "C")];
@@ -29,7 +29,7 @@ if (scene === "chonk") {
   hud.goal("15", "First to");
   hud.board(names.map((n, i) => ({ name: n, color: i % 2 ? "#4dabf7" : "#ff6b6b", score: `${9 - i}/${i}`, me: i === 0 })));
   hud.select({ title: "Ann (down)", respawn: "4.0 s", banner: "U: shop while you wait", rows: [["Bank", "Left"], ["Kills / deaths", "3/1"]],
-    hint: "right-click: walk · shift queues · X stops · U shop at your stall" });
+    hint: "right-click: walk · shift queues · R stops · U shop at your stall" });
   if (log) {
     hud.log("Ann BULLSEYED Bartholomew1…!", "good");
     hud.log("Cy grabbed speed");

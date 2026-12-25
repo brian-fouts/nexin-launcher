@@ -6,13 +6,14 @@
 // each subject framed tight on its own projected outline (not its bounding sphere), transparent background (the popover's dark stone shows through). Output: one atlas of 160 px frames ->
 // public/sprites/of-fire-and-fang-build/shop.json + shop-<hash>.png (save.py). Runs in a browser, never in the game.
 // Run: arcade-frontend dev server with the private art reachable at /art (the villager), open
-// /tools/fang-icon-bake/index.html, wait for window.__bake, save with tools/fang-icon-bake/save.py.
+// /tools/fang-icon-bake/index.html, wait for window.__bake, save with tools/fang-icon-bake/save.py. A full bake writes only
+// its own cells: afterwards run the portrait bake, then save.py with --add=repair (ord-repair, act-bar, act-brazier).
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { FangBuildingKit, berryMaterials, type FangBuild } from "../../src/art/fangBuildings";
 import { TexCache } from "../../src/art/fangMaterials";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
-import { VAMPIRE_FRAME, VAMPIRE_ICON } from "../../src/games/fangIcons";
+import { FANG_ICON, REPAIR_FRAME, VAMPIRE_FRAME, VAMPIRE_ICON } from "../../src/games/fangIcons";
 
 const FRAME = 160, COLS = 4;
 export const BUILD_ICONS: [string, FangBuild, "wood" | "stone"][] = [
@@ -90,9 +91,50 @@ const mesh = (g: THREE.BufferGeometry, m: THREE.Material, p: [number, number, nu
   const o = new THREE.Mesh(white(g), m); o.position.set(...p); o.rotation.set(...r); return o;
 };
 
+/** A forged iron disc with a raised rim (phase discs, action tiles). */
+const ironDisc = (ironM: THREE.Material) => {
+  const d = new THREE.Group();
+  d.add(mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 32), ironM, [0, 0, 0], [Math.PI / 2, 0, 0]));
+  d.add(mesh(new THREE.TorusGeometry(0.49, 0.035, 6, 40), ironM, [0, 0, 0.03]));
+  return d;
+};
+
+/** Repairs and sabotage (brief "repairs" 6): the glyph raised in bone, layer over layer (a dark-filled shape is a gap).
+ *  act-* sits on the iron disc like Strike and Feed; ord-repair stands free with a dark edge, like the order tiles. */
+async function repairFrames(ironM: THREE.Material): Promise<Record<string, HTMLCanvasElement>> {
+  const bone = new THREE.MeshStandardMaterial({ color: "#e4dac4", roughness: 0.6, metalness: 0.05 }), dark = new THREE.MeshStandardMaterial({ color: "#0d0c0c", roughness: 0.95 });
+  const out: Record<string, HTMLCanvasElement> = {};
+  for (const [k, frame] of Object.entries(REPAIR_FRAME) as [keyof typeof REPAIR_FRAME, string][]) {
+    const inner = FANG_ICON[k].replace(/^.*<g fill="#e4dac4"[^>]*>/, "").replace(/<\/g><\/svg>$/, "");
+    const paths = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><g fill="#fff">${inner}</g></svg>`).paths;
+    const free = frame.startsWith("ord-"), glyph = new THREE.Group(), rimG = new THREE.Group();
+    paths.forEach((path, i) => {
+      const gap = path.color.getHex() !== 0xffffff;
+      for (const sh of SVGLoader.createShapes(path)) {
+        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: true, bevelThickness: gap ? 0.01 : 0.2, bevelSize: gap ? 0.01 : 0.14, bevelSegments: 2, curveSegments: 16 });
+        const m = new THREE.Mesh(g, gap ? dark : bone); m.position.z = i * 0.12 + (gap ? 0.25 : 0); glyph.add(m);
+        if (free && !gap) rimG.add(new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.75, bevelSegments: 2, curveSegments: 16 }).translate(0, 0, -0.6), dark));
+      }
+    });
+    const bb = new THREE.Box3().setFromObject(glyph), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+    const s = (free ? 0.9 : 0.68) / Math.max(sz.x, sz.y, 1e-3), all = new THREE.Group();
+    all.add(glyph, rimG); all.scale.set(s, -s, s); all.position.set(-c.x * s, c.y * s, 0.04);
+    const d = free ? new THREE.Group() : ironDisc(ironM);
+    d.add(all); out[frame] = shoot(d, true);
+  }
+  return out;
+}
+
 async function main() {
   const tex = new TexCache(), kit = new FangBuildingKit(tex), M = kit.mats, out: Record<string, HTMLCanvasElement> = {};
   await tex.ready();
+  // ?add=repair: only the repair frames, side by side; save.py pastes them beside the atlas and leaves every other pixel
+  if (new URLSearchParams(location.search).get("add") === "repair") {
+    const made = await repairFrames(M.iron), keys = Object.keys(made), strip = document.createElement("canvas");
+    strip.width = FRAME * keys.length; strip.height = FRAME;
+    keys.forEach((k, i) => strip.getContext("2d")!.drawImage(made[k], i * FRAME, 0));
+    document.body.append(strip); (window as any).__bake = { png: strip.toDataURL("image/png"), add: keys, frame: FRAME }; return;
+  }
   for (const [k, kind, tier] of BUILD_ICONS) out[k] = shoot(kit.make(kind, tier, "built").group);
   // settler: the villager carrying firewood (the game's fang-worker, carry_wood, one stride in)
   const gltf = await new GLTFLoader().loadAsync("/art/characters/fang-worker.glb");
@@ -132,12 +174,7 @@ async function main() {
   // crescent on the darker iron (seen face on, lit by the same key)
   const ironM = M.iron, gold = new THREE.MeshStandardMaterial({ color: "#c8973f", roughness: 0.45, metalness: 0.6 });
   const bone = new THREE.MeshStandardMaterial({ color: "#ddd5bf", roughness: 0.6, metalness: 0.05 });
-  const disc = () => {
-    const d = new THREE.Group();
-    d.add(mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 32), ironM, [0, 0, 0], [Math.PI / 2, 0, 0]));
-    d.add(mesh(new THREE.TorusGeometry(0.49, 0.035, 6, 40), ironM, [0, 0, 0.03]));
-    return d;
-  };
+  const disc = () => ironDisc(ironM);
   const sun = disc();
   sun.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 12).scale(1, 1, 0.45).translate(0, 0, 0.04), gold));
   for (let k = 0; k < 8; k++) {

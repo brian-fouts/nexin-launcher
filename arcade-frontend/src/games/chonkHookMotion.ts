@@ -2,8 +2,9 @@
 // each hook, its chain and its catch are drawn between two snapshots.
 // - HC9: the tip moves along the chain, not straight: out, it runs on along the newer snapshot's chain past the
 //   bounces it made since; home, it retraces the older one (the chain behind it is gone: AD-A3, no tail).
-// - AD-A2: the head lies along the drawn chain's tangent, away from the thrower (eye toward the chain, never flipped on
-//   the way home), turning at most TURN_MAX a frame.
+// - Feedback 94dd9664 (owner): the head points the way it was thrown along the leg it is on (row `ha`), out and home
+//   alike, and turns only at a bounce, at most TURN_MAX a frame. Rows without `ha` (an older server, the art previews):
+//   along the drawn chain's tangent, away from the thrower (AD-A2).
 // - A dragged chonk rides the drawn head (HC9; feedback 330f12c7: the very end of the drawn hook, the head's curve
 //   centre, which is the server's tip and hitbox) and turns at most TURN_MAX a frame (AD-A4).
 // - A server correction (the path changed under the tip, a Wall cut, a release) is eased: the drawn spot slides to
@@ -346,6 +347,21 @@ export class HookTrack {
     return c === c ? c : this.tangent();
   }
 
+  /** Feedback 94dd9664: the head's direction as thrown on the leg the drawn tip is on, from the rows' `ha` (degrees):
+   *  the older row's until the drawn tip passes the bounce between them, then the newer's. NaN: no `ha` sent. */
+  thrown(ra: any, rb: any): number {
+    if (rb.ha == null) return NaN;
+    const to = (rb.ha * Math.PI) / 180;
+    if (!ra || ra.ha == null || ra.ha === rb.ha || !this.mode) return to;
+    const p = this.path!;
+    let i = p.n - 2;
+    while (i > 0 && !p.fix[i]) i--; // the bounce nearest the tip's end of the chain it runs on
+    if (i <= 0) return to;
+    const passed = this.mode === 1 ? this.s >= p.cum[i] : this.s <= p.cum[i];
+    return passed ? to : (ra.ha * Math.PI) / 180;
+  }
+  byLeg = false; // this frame's heading came from `ha`: the head pivots about its tip (seat)
+
   /** The chain the head rides this frame (the reshape's while it runs, else the one the tip runs on); none on a
    *  straight lerp (mode 0: the head is drawn at the tip, its eye tip-relative). */
   drawn(): ChainPath | null { return this.k < 1 ? this.pm : this.mode ? this.path : null; }
@@ -362,6 +378,9 @@ export class HookTrack {
     const sE = Math.max(0, this.tipOn(p) + lx); // (lx < 0: the eye is behind the curve)
     p.at(sE, this.t2);
     const c = Math.cos(this.a), sn = Math.sin(this.a);
+    // (thrown direction: the eye is lx behind the tip along the head, on the chain in straight flight; off it round a
+    // bend the chain's end bends into the shank: ChainPath.emit)
+    if (this.byLeg) { this.t2[0] = this.row.x + c * lx; this.t2[1] = this.row.y + sn * lx; }
     eye[0] = this.t2[0]; eye[1] = this.t2[1]; eye[2] = sE;
     this.row.hx = eye[0] - (c * lx - sn * ly); this.row.hy = eye[1] - (sn * lx + c * ly);
     return true;
@@ -411,7 +430,9 @@ export class HookMotion {
       else tr.born = Math.min(LINGER_S, tr.born + dt);
       tr.reshape(dt, p[0], p[1]);
       tr.ease.step(p[0], p[1], dt);
-      const target = tr.target = tr.heading(-(HOOK_EYE.x - HOOK_CURVE.cx) * hookScale(rb.r));
+      const leg = tr.thrown(ra, rb);
+      tr.byLeg = leg === leg;
+      const target = tr.target = tr.byLeg ? leg : tr.heading(-(HOOK_EYE.x - HOOK_CURVE.cx) * hookScale(rb.r));
       tr.a = fresh || tr.a !== tr.a ? target : turnToward(tr.a, target);
       tr.seen = f;
       if (!fresh && dt > 0) { tr.vx = (tr.ease.x - tr.row.x) / dt; tr.vy = (tr.ease.y - tr.row.y) / dt; } else if (fresh) tr.vx = tr.vy = 0;

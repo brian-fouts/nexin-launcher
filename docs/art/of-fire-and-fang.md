@@ -1456,7 +1456,7 @@ coordinator** (do not edit those files). The villagers need nothing in this step
    - **Melee** (`ff_swing`, `ff_hit_body`): an axe, sword or spear swish and a muffled impact; **claw rake**
      (`ff_claw`): a fast cloth-and-air rip; **vampire hiss** (`ff_hiss`, a real cat or owl hiss pitched down) on
      strike, at most once per 4 s per vampire.
-   - **Feed** (`ff_feed`): a short struggle in cloth and a stifled gasp, quiet. **Hit / fall** (`ff_hurt`, `ff_fall`):
+   - **Feed** (`ff_feed`): a short struggle in cloth and a low wet lapping, quiet (no gasp: repairs brief 7). **Hit / fall** (`ff_hurt`, `ff_fall`):
      a short human grunt; a body falling onto leaves and grass. No death scream.
    - **Sun burn** (`ff_burn`, loop while burning): sizzle and fire crackle, low-passed; **nest fire** (`ff_fire_catch`
      + `ff_fire_loop`): a whoosh as it catches, then crackle.

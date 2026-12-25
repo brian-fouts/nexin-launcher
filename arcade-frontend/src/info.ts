@@ -21,7 +21,7 @@ export const GAMES: GameInfo[] = [
   {
     slug: "chonk-sticks", name: "Chonk Sticks", accent: "#5bc0eb",
     tagline: "Two banks, one river, hooks on sticks. Drag enemies over and chomp them. Kills make you chonkier.",
-    controls: ["WASD move (or right-click to walk, shift+right-click to queue, X stops) · mouse aim · click (or Space) throw hook", "Two hooks in one chonk = HEADSHOT (instant kill) · your hook on a teammate an enemy drags = DENIED (they die, nobody scores)",
+    controls: ["WASD move (or right-click to walk, shift+right-click to queue, R stops) · mouse aim · click (or Space) throw hook", "Two hooks in one chonk = HEADSHOT (instant kill) · your hook on a teammate an enemy drags = DENIED (they die, nobody scores)",
       "Hook a teammate to rescue them · hook river snacks for power-ups · hooks bounce off every wall (Bouncy makes each bounce reach further)"],
     fun: "Pure skill shots with huge payoffs: a bank-shot drag across the river is the best feeling in the arcade. Getting chonkier makes you deadlier but slower, so the leader is always the juiciest target.",
   },
@@ -73,7 +73,7 @@ export const GAMES: GameInfo[] = [
   {
     slug: "skimmer-skirmish", name: "Skimmer Skirmish", accent: "#43c85a",
     tagline: "Small round ships fight over platforms floating in space. Steal the enemy flag and fly it home.",
-    controls: ["WASD moves (let go to stop) · the mouse crosshair aims · hold left click: laser (costs energy) · right click: your picked special (when it has a charge)",
+    controls: ["WASD moves (let go to stop) · the mouse crosshair aims · hold left click: laser (costs energy) · right click or E: your picked special (when it has a charge)",
       "Mouse wheel or Q picks the special: bouncing laser, missile or grenade; charges refill while you live",
       "The camera follows your ship; the minimap shows what is around you",
       "You start in your holding pen. Matches last 10 minutes: most captures wins, a tie is a draw",

@@ -3331,3 +3331,21 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
   u/s, was 1200). Tests: test_chonk_fb3100ff.py (bounces survive cut_loops, _cap_path and a circling thrower; the
   shared chonkChainCutFixed.fixture.json; iron time), chonkBounceFixed.test.ts (same fixture, bn marks, reshape bounded
   per frame and lasting ir, bounce never moves).
+
+## Player feedback 69ff784b and 94dd9664 (owner, 2026-12-25)
+
+These replace the numbers and keys written above.
+
+- **Hook length x 0.9 at every level** (`HOOK_LENGTH`): L0 882, L10 3249, L20 9081. Bouncy's 1.6x cap follows: L0 1411,
+  L20 14530.
+- **Top hook speed x 0.9** (`HOOK_SPEED_GROWTH` 1.06876, start still 600): L10 1167, L20 2269. The fully levelled empty
+  throw is still home in 8.0 s.
+- **The game over screen doesn't scroll.** One line a player: bought items are the shop's pictures with counts (names in
+  the tooltip; `it` rows from `summary()`), a wider card (1240 px) and tight rows (`dense`). On a very low window the
+  tables shrink just enough to fit (`summaryItems.ts` fitCard, never below 0.6).
+- **The hook head points as thrown along the leg it is on**, out and home alike. Without a bounce it never rotates, even
+  when the thrower walks; at a bounce it turns to the direction it flew off in, and on the way home turns back there.
+  Server: `head_angle`, row `ha` (degrees). Client: `HookTrack.thrown`; the head pivots about its tip. A chain cut by a
+  Wall counts as thrown along its straight line. Rows without `ha` keep the old chain heading.
+- **Each item has its own key, in any slot** (`ITEM_HOT`): Flare F, Giant's Arm Q, Wall C, Land mines E, Grappling hook X,
+  Healing totem Z ("if i forgot about something, its z"). Always-on items have none. Stop moved from X to R.

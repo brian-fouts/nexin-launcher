@@ -57,8 +57,8 @@ describe("the artist's kit in the game (cto I1b): box fit and triangle caps", ()
   }
   const CAP: Partial<Record<FangBuild, number>> = { wall: 300, gate: 600, watchtower: 2500, storehouse: 2500, torch: 200, brazier: 2500, bell: 2500 };
   it("triangle caps in every state and tier (cto I1b): wall <= 300, gate <= 600 (frame + both leaves), watchtower, storehouse, brazier, bell <= 2.5k, torch <= 200", () => {
-    for (const [kind, cap] of Object.entries(CAP) as [FangBuild, number][]) for (const tier of ["wood", "stone"] as FangTier[]) for (const st of STATES) {
-      const m = buildingModel(kind, tier, st);
+    for (const [kind, cap] of Object.entries(CAP) as [FangBuild, number][]) for (const tier of ["wood", "stone"] as FangTier[]) for (const st of [...STATES, "battered"] as FangState[]) for (const sab of [false, true]) { // + the repairs brief's looks
+      const m = buildingModel(kind, tier, st, sab);
       const n = Object.values(m.parts).reduce((s, g) => s + tris(g!), 0) + m.moving.reduce((s, mv) => s + Object.values(mv.parts).reduce((t, g) => t + tris(g!), 0), 0);
       expect(n, `${kind} ${tier} ${st}`).toBeLessThanOrEqual(cap);
       expect(m.tris).toBe(n);
