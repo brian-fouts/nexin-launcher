@@ -64,7 +64,7 @@ export const UPDATES: Record<string, Updates> = {
   Een: {
     // Known issues the owner chose to ship with (2026-12-20); move to `new` as "Fixed: ..." when fixed.
     next: [
-      'Known issue: played card slides under others',
+      'Bots never play for you', 'Known issue: played card slides under others',
       'Known issue: phone hint text cut off',
       'Known issue: deal starts face-up on deck',
     ],
@@ -118,7 +118,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: [],
+    next: ['Bots never play for you'],
     new: [
       { date: '2026-12-20', items: ['Fuller swap, splinter and coin sounds', 'Wrench sound removed'] },
       { date: '2026-12-19', items: ['New flag-taken sound', 'New flag-returned sound', 'Cork sound gone: fiery power-up', 'Even deeper anvil clang'] },
@@ -142,7 +142,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: ['Bots never play for you'],
     new: [
       { date: '2026-12-25', items: ['E also fires your special', 'Sounds for weapon picks', 'Armor critical warning below 25% hull'] },
       { date: '2026-12-20', items: ['Deeper laser pews and ship sounds'] },
@@ -171,7 +171,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Stronger single-shot castle gun'],
+    next: ['Bots never play for you', 'Stronger single-shot castle gun'],
     new: [
       { date: '2026-12-20', items: ['Fuller build, coin, swing, harpy sounds', 'Wrench sound removed'] },
       { date: '2026-12-19', items: ['Seat bots yourself, up to 10 players', 'Sell buildings for half (not Banks)', 'No circles under units', 'Deeper magic sound, no zap'] },
@@ -199,7 +199,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Meaty catch, snack and shop sounds'],
+    next: ['Meaty catch, snack and shop sounds', 'Bots never play for you'],
     new: [
       { date: '2026-12-25', items: ['Announcer voice says HEADSHOT', 'Gold for one maxed upgrade, choose wisely'] },
       { date: '2026-12-20', items: ['Hooked ally denied; catches hang at tip', 'Bounces stay put; tangles smooth out gently', 'Fuller chomp and snag; shop always loads', 'Every hit hooks you; mutual hooks meet', 'Return cooldown; hooks pass hooks; Bloodletter drains'] },
