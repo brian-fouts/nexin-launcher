@@ -14,7 +14,6 @@ How a team of them plays, without anyone giving orders:
 `think` decides, 5 times a second (T5); `drive` steers and aims every tick from what `think` left in the Brain. Both run
 inside Game._bot. A docked bot buys the first thing on its own list that it can pay (`shop`). With the other hulls on, it
 saves for the one its team needs and flies home with the price (`_garage`; Balance v1, "Bots and hulls")."""
-import functools
 import math
 
 from . import nebula_data as D
@@ -34,12 +33,6 @@ NEAR_STATION = 620.0  # px from the station's center: at the fight
 CROWDED = 150.0  # px a target counts as farther away for each teammate on it beyond the first
 
 
-@functools.lru_cache(None)
-def _duel(cls: str, up: int, other: str, other_up: int) -> float:
-    """How well one hull does against another with the same few parts: Balance v1's model, above 0 = better."""
-    return math.log(M.duel((cls, up, 1, 1), (other, other_up, 1, 1)))
-
-
 def _middle(value) -> dict:
     """Of every class with its base and its upgraded gun: how far above the average of all, as a logarithm."""
     v = {(c, up): math.log(value(c, up)) for c in D.CLASSES for up in (0, 1)}
@@ -49,11 +42,10 @@ def _middle(value) -> dict:
 
 BREAKING = _middle(lambda c, up: M.station_dps(M.gun(c, up)))  # against the station
 HOLDING = _middle(lambda c, up: D.CLASSES[c]["hull"] / (1 - D.CLASSES[c]["armor"]))  # on it
-if D.SWITCHES["hulls"]:  # worked out when the server starts, not in a running match
-    for _c in D.CLASSES:
-        for _o in D.CLASSES:
-            for _k in range(4):
-                _duel(_c, _k & 1, _o, _k >> 1)
+# How well one hull with its gun does against another, both with the same few parts: Balance v1's model, above 0 = better.
+# Worked out here, when the server starts: it costs tens of milliseconds, which no step of a match may (T2).
+DUELS = {(c, up, o, other): math.log(M.duel((c, up, 1, 1), (o, other, 1, 1)))
+         for c in D.CLASSES for up in (0, 1) for o in D.CLASSES for other in (0, 1)}
 
 
 class Brain:
@@ -279,7 +271,7 @@ def _worth(g, s, cls: str) -> float:
     """What a hull is worth to its team now, from what this seat has seen: against the enemy ships it met, against or on the
     station, and less for every teammate with the same one."""
     b, up = s.brain, int(cls in s.upgraded)
-    v = sum(_duel(cls, up, *o) for o in b.foes.values()) / len(b.foes) if b.foes else _duel(cls, up, D.START_CLASS, 0)
+    v = sum(DUELS[cls, up, *o] for o in b.foes.values()) / len(b.foes) if b.foes else DUELS[cls, up, D.START_CLASS, 0]
     look = s.station
     if look and look["b"]:
         v += D.BOT_NEEDS * (HOLDING if look["o"] == s.team else BREAKING)[cls, up]
