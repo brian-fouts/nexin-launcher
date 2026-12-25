@@ -1121,6 +1121,14 @@ What the code needs that it doesn't have (checked 2026-12-25):
 - **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you. A thrust key
   that was down when the ship docked doesn't: it must come up and be pressed again, so whoever steers on while dead still gets to shop.
   The server decides this (`Ship.loose`), and holds the page to it with `me.wait`.
+- **Late starters and lone pilots** (2026-12-25; measured with a scripted pilot who dives in alone, 6 minutes, two teams, one
+  person; "rout" = the pilot's team got 30% of the kills or less). Before, the bots flew off at once while people were still
+  reading, and took the station six against five. Launching 0.5 / 4.5 / 28 s after the start gave routs in 38 / 51 / 64% of 200
+  matches each. **With the docks opening together: 34 / 31 / 41%.** Then the bots stopped waiting for people at their meeting
+  places (`_crew` in `nebula_bots.py`): **37% to 29%** over 1,000 matches. With three teams (300 matches) 43% to 38%; in teams of
+  three the same change made it 62% to 67%, so there a person still counts as one of the group. Matches of bots only are identical,
+  and with an equally good pilot on each side the kills stay 50:50 even when one launches 8 s later.
+  Diving in alone still loses: about 16 deaths in 6 minutes. That is a question for the owner, not a number to tune here.
 - **Two deaths within 30 s:** the message box says to break off and fly home when the hull is low, until you have flown for a minute
   (`Careful` in `nebulaLogic.ts`). Nothing else changes: same gold, score, bounties and 5 s respawn.
 - **Release switches:** the server has all rules from step 1, with switches in `nebula_data.py` for gold with shop and parts, and
