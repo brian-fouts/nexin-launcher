@@ -1,6 +1,6 @@
 // Nexin Nebula's art page (/nexin-nebula?art, no server): every finished piece at game size through the game camera, for
 // the art-director's review and scripts/nebula-shots.mjs. Pieces are listed in VIEWS; ?view=<name> picks one, &bare
-// hides the picker, ?preview=scout|dreadnought|station|dock is the Menagerie's page with a button per state (nebulaPreview.ts), &sprite renders one of SPRITES on a clear ground for the HUD sheet (tools/nebula/hud.py), &t=<seconds> holds a moment still, &zoom=<n> looks closer (review only).
+// hides the picker, ?preview=scout|interceptor|gunship|dreadnought|station|dock is the Menagerie's page with a button per state (nebulaPreview.ts), &sprite renders one of SPRITES on a clear ground for the HUD sheet (tools/nebula/hud.py), &t=<seconds> holds a moment still, &zoom=<n> looks closer (review only).
 import { NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, WebGLRenderer } from "three";
 import { canvasSize, watchCanvasSize } from "./types";
 import { NebulaFx } from "../art/nebulaFx";
@@ -182,6 +182,11 @@ export const VIEWS: Record<string, View> = {
   own: { name: "Ships on their own deck", make: ownDeck },
   shots: { name: "Shots", make: shotSheet },
   hits: { name: "Hits on the station", make: hits },
+  twelvemix: { name: "Twelve big ships of three kinds at the station", make: () => { const m = twelve(DREAD_FULL); m.actors.forEach((o, i) => {
+    const up = i % 2 === 0, gun = Math.floor(i / 2) % 3, all = { engine: 3, shield: 3, bot: 3 }; if (gun === 0) { if (o.fires) Object.assign(o.fires, { every: 2.5, from: -2.5 + i * 0.21, aim: 290 }); return; }
+    if (gun === 1) { o.fit = { cls: "gunship", ...all, gun: up ? "charged" : "base" }; if (o.fires) { const every = up ? 2 : 0.8, from = i * 0.13 - every; Object.assign(o.fires, { every, from, aim: 330 }); if (up) o.charge = (t) => Math.max(0, 1 - (every - (((t - from) % every) + every) % every) / CHARGE_S); } return; }
+    o.fit = { cls: "interceptor", ...all, gun: up ? "focus" : "base" }; o.fires = undefined; o.beam = (t) => ({ len: up ? 200 : 180, stopped: true, heat: up ? heatUp(t + i) : 0 });
+  }); return m; } },
   twelve: { name: "Twelve ships", make: () => twelve() },
   twelvefull: { name: "Twelve full ships", make: () => twelve(FULL) },
   wrap: { name: "Across the map's edge", make: wrapLine },

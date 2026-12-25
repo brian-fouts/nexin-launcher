@@ -40,6 +40,22 @@ describe("Nexin Nebula effects", () => {
     }
     expect(most).toBeGreaterThan(200); expect(most).toBeLessThan(600);
   });
+  it("twelve big ships with beams, plasma, charges and splashes at a burning station stay under 600 quads", () => {
+    const fx = new NebulaFx(new Texture()); let most = 0;
+    for (let f = 0; f < 40; f++) { // six Interceptors burning on, six Gunships of both guns, each at its own moment
+      const t = f * 0.05; fx.begin();
+      for (let i = 0; i < 12; i++) {
+        for (let k = 0; k < 3; k++) fx.jet(i, 0, 0, 26, 9, 1, t); fx.burn(i, 0, 9, t, i); fx.burn(i, 9, 7, t, i); fx.big.shadow(i % 2 ? "gunship" : "interceptor", i, 0, 0, 13);
+        if (i % 2 === 0) { fx.big.beam(i % 4 > 0, 0, i, 260, i, c, i % 4 ? 1 : 0, t, true, i); continue; }
+        const up = i % 4 === 1, every = up ? 2 : 0.8, age = (t + i * 0.13) % every; if (up && age > 0.8) fx.big.charging(i, 0, 0, c, (age - 0.8) / 1.2, t);
+        if (age < 0.2) fx.big.spit(i, 0, 0, c, age / 0.2, i); fx.big.plasma(i, 0, 0, up ? 16 : 8, c, t, age, up);
+        fx.big.burst(up ? "charged" : "plasma", i, 0, up ? 95 : 50, age, i, c);
+      }
+      for (let i = 0; i < 4; i++) { fx.shell(i, 0, 0, c); fx.shell(i, 9, 0, c); fx.burn(i, 0, 19, t, i); fx.burn(i, 0, 14, t, i); }
+      fx.end(); most = Math.max(most, fx.quads);
+    }
+    expect(most).toBeGreaterThan(80); expect(most).toBeLessThan(600);
+  });
   it("a heavy shell leaves as wide as the bore, about half, and is full size after 0.12 s", () => {
     const wide = (out?: number) => { const fx = new NebulaFx(new Texture()); fx.begin(); fx.big.shell("siege", 0, 0, 0, c, 0, out); return (fx.big.over as unknown as { a: Float32Array }).a[2] * 2; };
     expect(wide(0) / wide()).toBeLessThan(0.5); expect(wide(0.06)).toBeGreaterThan(wide(0)); expect(wide(0.12)).toBeCloseTo(wide()); expect(wide(3)).toBeCloseTo(wide());

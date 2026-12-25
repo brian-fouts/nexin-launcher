@@ -53,6 +53,7 @@ class Fronts {
           if (kind > 1.5) { // plasma: a wall of its team's light, then drops of it that thin out behind; dark between them, so ships are read against it
             float big2 = step(2.5, kind), wide = mix(0.58, 0.85, big2) * mix(4.6, 7.0, slow.b), skin2 = smoothstep(-0.9, 0.9, inside), torn = smoothstep(0.30, 0.62, 0.6 * small.r + 0.4 * strip(u * 2.0, 0.3, 0.0).g + 0.25 * early);
             float hold = 1.0 - smoothstep(0.22, 0.45, age), rim = skin2 * exp(-pow(max(0.0, inside - 0.8) / wide, 2.0)) * mix(0.45, 1.0, torn) * hold;
+            float open = 1.15 * smoothstep(0.17, 0.38, age), part = 0.7 * smoothstep(0.25, 0.75, slow.b) + 0.3 * smoothstep(0.2, 0.7, big.r); rim *= smoothstep(open - 0.22, open + 0.04, part + 0.02) * mix(1.0, 0.62, smoothstep(0.17, 0.27, age)); // and the wall comes apart in stretches: never a thin circle left over
             float out1 = q - 0.10 * smoothstep(0.1, 0.45, age); 
             float cold = smoothstep(0.10, 0.42, age), drops = 0.0;
             for (int i = 0; i < 2; i++) { // two rows of them; a drop is a bead with a tail that points back to the burst
