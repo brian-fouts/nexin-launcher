@@ -67,6 +67,20 @@ CLIPS = {
     # the match starts: the launch's rocket (Tower Defense's torch is the same recording), lower and longer (art-director)
     "neb_start": dict(layers=[("rocket", 0.42, 2.1, 0.62, (65, 2000), 0, 0)], eq=[(1500, None, -5), (90, 300, 6)],
                       max=2.6, fade=0.9, lufs=-17),
+    # the Siege gun: one heavy round slowed to a cannon's weight, the breech slamming back after it
+    "neb_siege": dict(layers=[("boomreal", 0, 1.4, 1.15, (55, 2600), 2, 0), ("m2", 1.443, 2.2, 0.42, (60, 2600), 0, 0), ("slam", 3.6, 4.3, 0.8, (70, 1400), -5, 0.24)],
+                      eq=[(1800, None, -5), (180, 500, 3)], max=1.3, fade=0.6, lufs=-16),
+    # the Shockwave gun: the same action, deeper, and the air it throws forward
+    "neb_shock": dict(layers=[("boomreal", 0, 1.8, 0.92, (45, 2000), 2, 0), ("m2", 2.588, 3.4, 0.36, (50, 2200), -1, 0), ("rocket", 0.42, 1.5, 0.55, (60, 900), 4, 0.03), ("slam", 3.6, 4.3, 0.7, (65, 1200), -6, 0.3)],
+                      eq=[(1500, None, -6), (180, 450, 3)], max=1.7, fade=0.8, lufs=-16),
+    # their shells burst. The bigger blast is lower and longer, and its gas rolls out after it
+    "neb_blast_siege": dict(layers=[("boom3", 0, 1.65, 0.82, (55, 3600), 0, 0), ("boomreal", 0, 2.2, 0.9, (50, 2600), 0, 0)],
+                            eq=[(2000, None, -5), (180, 500, 2)], max=1.8, fade=0.9, lufs=-16),
+    "neb_blast_shock": dict(layers=[("boom3", 0, 1.65, 0.62, (45, 2800), 0, 0), ("boomreal", 0, 2.8, 0.7, (42, 2000), 2, 0), ("rocket", 0.42, 2.1, 0.5, (55, 800), 5, 0.12)],
+                            eq=[(1600, None, -6), (180, 450, 3)], max=2.5, fade=1.2, lufs=-15),
+    # a big ship destroyed: three blasts one after the other as on screen, then a lot of steel
+    "neb_big_down": dict(layers=[("boom3", 0, 1.65, 0.75, (55, 4000), 0, 0), ("boomreal", 0, 2.6, 0.8, (45, 2600), 1, 0.16), ("wreck", 5.03, 7.4, 0.7, (90, 2800), -4, 0.3), ("container", 0.35, 1.2, 0.9, (70, 1400), 0, 0.5)],
+                         eq=[(2000, None, -5), (180, 500, 2)], max=2.9, fade=1.3, lufs=-15),
     # the needle gun: one lighter round, its action's steel left ringing dully after it. Two takes
     "neb_needle1": dict(layers=[("burst2", 0.495, 0.95, 0.85, (100, 4200), 0, 0), ("trash3", 0.0, 0.4, 1.0, (250, 2600), -13, 0.03)],
                         eq=[(130, 260, 9), (2500, None, -3)], max=0.36, fade=0.2, lufs=-22),

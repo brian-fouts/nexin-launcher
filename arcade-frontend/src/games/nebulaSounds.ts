@@ -15,6 +15,13 @@ export const NEBULA_SOUNDS = {
   buy: { clip: "neb_buy", vol: 0.55, gap: 0.2 },
   dock: { clip: "neb_dock", vol: 0.5, gap: 1 },
   gold: { clip: "neb_gold", vol: 0.5, gap: 0.3 },
+  // the Dreadnought: its two guns, their blasts (one file a moment: the blast covers the hit), and its own end.
+  // Named by the server's ids: a gun, blast_<gun>, down_<hull>
+  siege: { clip: "neb_siege", vol: 0.6, gap: 0.1 },
+  shock: { clip: "neb_shock", vol: 0.62, gap: 0.1 },
+  blast_siege: { clip: "neb_blast_siege", vol: 0.6, gap: 0.1 },
+  blast_shock: { clip: "neb_blast_shock", vol: 0.66, gap: 0.1 },
+  down_dreadnought: { clip: "neb_big_down", vol: 0.78, gap: 0.15 },
   start: { clip: "neb_start", vol: 0.6, gap: 1 },
 } as const;
 

@@ -1,23 +1,32 @@
-"""The shop's ten pictures (docs/art/nexin-nebula.md, docs/art/arcade-shop.md): renders of the pieces the Scout carries, from the
+"""The shop's pictures (docs/art/nexin-nebula.md, docs/art/arcade-shop.md): renders of the pieces the Scout carries, from the
 same high models loadout.py makes the game's meshes from, in each team's paint, under one set of lights. A shield is shown by
 its glowing heads; an empty slot has a bolted hatch with its part's outline stamped in. Usage (from arcade-frontend/), as build.py:
   NEBULA_SRC=<ambientCG folder> blender -b --factory-startup -P tools/nebula/build.py -- shop
-Out: public/sprites/nexin-nebula-<team>/shop-<hash>.webp and shop.json (5 x 3 cells of 160 px; the page loads only its own team's)."""
+Out: public/sprites/nexin-nebula-<team>/shop-<hash>.webp and shop.json (5 x 4 cells of 160 px; the page loads only its own team's)."""
 import glob, hashlib, json, math, os
 import bpy
 from mathutils import Matrix, Vector
 from kit import *
+import dreadnought, scout
 from loadout import bot, cradle, emitters, engine, needles
 
 TEAMS = ["#3d86ff", "#ff7a1a", "#fff39a", "#2fbf71"]
 CELL, COLS, SS = 160, 5, 2
-KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "cover_engine", "cover_shield", "cover_repair"]
+KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3", "cover_engine", "cover_shield", "cover_repair",
+        "scout", "dreadnought", "siege", "shock"]
+HULLS = {"scout": (scout, "guns"), "dreadnought": (dreadnought, "siege")}; GUNS = {"siege": (dreadnought, False), "shock": (dreadnought, True)}  # which module draws it
+LONGEST = 84.0  # world px: all hulls are shown at one scale
 STAMP = {"cover_engine": "engine3", "cover_shield": "shield2", "cover_repair": "repair2"}  # whose outline is on the hatch
 # the way each kind is turned (seen from above) and the camera's height, in degrees; how much of its cell each step fills
-VIEW = {"needle": (38, 40), "engine": (142, 34), "shield": (38, 44), "repair": (-38, 38), "cover": (90, 89.9)}
-FILL = {"cover_engine": 1.0, "cover_shield": 1.0, "cover_repair": 1.0, "needle": 0.92, "engine1": 0.68, "engine2": 0.85, "engine3": 0.92, "shield1": 0.74, "shield2": 0.88, "shield3": 0.95, "repair1": 0.52, "repair2": 0.88, "repair3": 0.92}
+VIEW = {"needle": (38, 40), "engine": (142, 34), "shield": (38, 44), "repair": (-38, 38), "cover": (90, 89.9), "hull": (52, 52), "gun": (52, 40)}
+FILL = {"siege": 0.80, "shock": 0.94, "cover_engine": 1.0, "cover_shield": 1.0, "cover_repair": 1.0, "needle": 0.92, "engine1": 0.68, "engine2": 0.85, "engine3": 0.92, "shield1": 0.74, "shield2": 0.88, "shield3": 0.95, "repair1": 0.52, "repair2": 0.88, "repair3": 0.92}
 
-def material(team):
+def mask(team, D, part):
+    """Where a hull carries this team's paint, seen from above: 1024 x 1024 on 100 world px."""
+    g = (np.arange(1024) + 0.5) / 1024 * 100 - 50; x, y = np.meshgrid(g, g); v = np.broadcast_to(np.asarray(D.masks(x, y, part)[team], np.float32), x.shape) * (x < (31 if D is dreadnought else 99)); o = np.ones((1024, 1024, 4), np.float32); o[..., :3] = v[..., None]
+    im = bpy.data.images.new("mask", 1024, 1024, float_buffer=True); im.colorspace_settings.name = "Non-Color"; im.pixels.foreach_set(o.ravel()); im.pack(); return im
+
+def material(team, where=None):
     m = bpy.data.materials.new("shop"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N, L = nt.nodes.new, nt.links.new
     def at(name):
         a = N("ShaderNodeAttribute"); a.attribute_name = name; s = N("ShaderNodeSeparateColor"); L(a.outputs["Color"], s.inputs[0]); return s.outputs
@@ -44,8 +53,11 @@ def material(team):
     wear = val("MULTIPLY", val("SUBTRACT", 0.985, dot.outputs["Value"], clamp=True), val("MULTIPLY", fine, 16.0), clamp=True)
     chip = val("MULTIPLY", val("SUBTRACT", val("MULTIPLY_ADD", fine, 0.35, val("MULTIPLY", big, 0.75)), 0.655, clamp=True), 30.0, clamp=True)
     paint = val("MULTIPLY", w1[1], val("SUBTRACT", 1.0, val("MAXIMUM", wear, chip)), clamp=True)
+    if where:
+        co, mp, tx = N("ShaderNodeTexCoord"), N("ShaderNodeMapping"), N("ShaderNodeTexImage"); mp.inputs["Scale"].default_value = (0.01, 0.01, 0); mp.inputs["Location"].default_value = (0.5, 0.5, 0); tx.image = where
+        L(co.outputs["Object"], mp.inputs[0]); L(mp.outputs[0], tx.inputs[0]); paint = val("MULTIPLY", paint, tx.outputs[0])
     shade = val("MULTIPLY", dirt, val("MULTIPLY", val("MULTIPLY_ADD", big, 0.7, 0.62), val("MULTIPLY", w3[2], 2.0)))
-    c = mix(w1[2], lin("#aeb5be"), lin("#4a505a")); c = mix(w2[0], c, lin("#27506e")); c = mix(w3[0], c, lin("#08090b")); c = mix(paint, c, lin(TEAMS[team])); c = mix(w2[2], c, lin("#0d4f9e"))
+    c = mix(w1[2], lin("#858c96" if where else "#aeb5be"), lin("#3a3f48" if where else "#4a505a")); c = mix(w2[0], c, lin("#27506e")); c = mix(w3[0], c, lin("#08090b")); c = mix(paint, c, lin(TEAMS[team])); c = mix(w2[2], c, lin("#0d4f9e"))
     sh = N("ShaderNodeCombineColor"); [L(shade, i) for i in sh.inputs]
     mu = N("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs[0].default_value = 1; ins = [i for i in mu.inputs if i.type == "RGBA"]; L(c, ins[0]); L(sh.outputs[0], ins[1])
     b = N("ShaderNodeBsdfPrincipled"); L([o for o in mu.outputs if o.type == "RGBA"][0], b.inputs["Base Color"])
@@ -56,6 +68,13 @@ def material(team):
 
 def piece(key):
     """The high model of one picture, as objects in a collection of its own."""
+    if key in HULLS or key in GUNS:  # the hull with its first gun, or a gun with its bed, painted where the game paints it
+        D = (HULLS.get(key) or GUNS[key])[0]; sh = Sheet("shop_" + key, 100, 64); p = sh.part(key, (0, 0), (50, 50)); p.only = "hi"
+        if D is scout: scout.hull(p, False); scout.guns(p)
+        else:
+            if key in HULLS: D.hull(p)
+            big = key in GUNS and GUNS[key][1]; D.bed(p, big); D.barrel(p, big)
+        return sh.hi
     sh = Sheet("shop_" + key, 60, 64); p = sh.part(key, (0, 0), (30, 30)); p.only = "hi"; kind, n = key.rstrip("123"), int(key[-1]) if key[-1].isdigit() else 0
     if kind.startswith("cover"):  # a hatch: a frame, a sunk door on two hinges, a latch, four bolts
         F = 10.0; sq = lambda h, c: [(h, -h + c), (h, h - c), (h - c, h), (-h + c, h), (-h, h - c), (-h, -h + c), (-h + c, -h), (h - c, -h)]
@@ -92,15 +111,15 @@ def build(out_models, out_tex):
     cam, lamps = rig(); cols = {k: piece(k) for k in KEYS}; W, H = COLS * CELL, -(-len(KEYS) // COLS) * CELL
     frames = {k: {"x": i % COLS * CELL, "y": i // COLS * CELL, "w": CELL, "h": CELL} for i, k in enumerate(KEYS)}
     for team in range(4) if not os.environ.get("ONE") else [int(os.environ["ONE"])]:
-        mat = material(team); alone = {}; out = np.zeros((H, W, 4), np.float32)
+        mat = material(team); own = {k: material(team, mask(team, (HULLS.get(k) or GUNS[k])[0], "hull" if k in HULLS else k)) for k in KEYS if k in HULLS or k in GUNS}; alone = {}; out = np.zeros((H, W, 4), np.float32)
         for k in KEYS:
             for q, c in cols.items():
                 c.hide_render = q != k
-                for o in c.objects: o.data.materials.clear(); o.data.materials.append(mat)
-            turn, up = VIEW["cover" if k in STAMP else k.rstrip("123")]; a, e = math.radians(turn - 90), math.radians(up)
+                for o in c.objects: o.data.materials.clear(); o.data.materials.append(own.get(q, mat))
+            turn, up = VIEW["cover" if k in STAMP else "hull" if k in HULLS else "gun" if k in GUNS else k.rstrip("123")]; a, e = math.radians(turn - 90), math.radians(up)
             back = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))); cam.rotation_euler = back.to_track_quat("Z", "Y").to_euler(); R = cam.rotation_euler.to_matrix()
             seen = np.concatenate([np.array([v.co for v in o.data.vertices]) + np.array(o.location) for o in cols[k].objects]) @ np.array(R); lo, hi = seen.min(0), seen.max(0)  # right, up, towards the viewer
-            M = R @ Vector((lo + hi) / 2); cam.location = M + back * 100; cam.data.ortho_scale = float((hi - lo)[:2].max()) / FILL[k]
+            M = R @ Vector((lo + hi) / 2); cam.location = M + back * 100; cam.data.ortho_scale = LONGEST if k in HULLS else float((hi - lo)[:2].max()) / FILL[k]
             for o, way in lamps: d = R @ way; o.location = M + d * 60; o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
             f = os.path.join(bpy.app.tempdir, f"{k}.png"); sc.render.filepath = f; bpy.ops.render.render(write_still=True)
             im = bpy.data.images.load(f); im.colorspace_settings.name = "Non-Color"; n = CELL * SS; p = np.empty(n * n * 4, np.float32); im.pixels.foreach_get(p); bpy.data.images.remove(im)

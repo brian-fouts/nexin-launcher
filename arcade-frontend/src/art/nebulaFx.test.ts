@@ -1,5 +1,6 @@
 import { Texture } from "three";
 import { describe, expect, it } from "vitest";
+import { BLAST_FRONT, BLAST_GONE, BLAST_S, blastFront } from "./nebulaBig";
 import { MAX_QUADS, NebulaFx, srgb } from "./nebulaFx";
 
 const count = (draw: (fx: NebulaFx) => void) => { const fx = new NebulaFx(new Texture()); fx.begin(); draw(fx); return fx.over.count + fx.under.count; };
@@ -25,6 +26,24 @@ describe("Nexin Nebula effects", () => {
       fx.blast(0, 0, 46, 0.2, 1); fx.shards(0, 0, 34, 0.2, 1, null);
     });
     expect(n).toBeLessThan(600);
+  });
+  it("twelve full Dreadnoughts firing at a burning station: shells, muzzles, blasts, wave, plumes, fires and shadows stay under 600 quads", () => {
+    const fx = new NebulaFx(new Texture()); let most = 0;
+    for (let f = 0; f < 50; f++) { // a whole reload, each gun at its own moment
+      const t = f * 0.05; fx.begin();
+      for (let i = 0; i < 12; i++) {
+        const age = (t + i * 0.21) % 2.5, kind = i % 2 ? "siege" : "shock"; if (age < 0.34) fx.big.muzzle(i, 0, 0, c, age / 0.34, i); if (age < 0.8) fx.big.shell(kind, i, 0, 0, c, t); else fx.big.burst(kind, i, 0, 125, age - 0.8, i);
+        fx.big.shadow("dreadnought", i, 0, 0, 13); fx.big.blown(i, 0, 1, 32, (age - 0.9) / 0.45, i); for (let k = 0; k < 4; k++) fx.jet(i, 0, 0, 55, 14, 1, t); fx.burn(i, 0, 11, t, i); fx.burn(i, 9, 8, t, i);
+      }
+      for (let i = 0; i < 4; i++) { fx.shell(i, 0, 0, c); fx.shell(i, 9, 0, c); fx.burn(i, 0, 19, t, i); fx.burn(i, 0, 14, t, i); }
+      fx.end(); most = Math.max(most, fx.quads);
+    }
+    expect(most).toBeGreaterThan(200); expect(most).toBeLessThan(600);
+  });
+  it("a blast's front reaches the radius it is given in 0.12 s, stays there, never past it, and leaves nothing behind", () => {
+    expect(blastFront(0)).toBe(0); expect(blastFront(BLAST_FRONT)).toBe(1); expect(blastFront(0.4)).toBe(1); expect(BLAST_FRONT).toBeCloseTo(0.12); expect(BLAST_GONE).toBeCloseTo(0.45);
+    for (let a = 0; a < 0.2; a += 0.01) expect(blastFront(a + 0.01)).toBeGreaterThanOrEqual(blastFront(a));
+    expect(count((fx) => fx.big.burst("siege", 0, 0, 110, BLAST_S, 1))).toBe(0);
   });
   it("a repair bot needs twelve quiet seconds, so it never welds while its ship fights: twelve at once stay far under the limit", () => {
     expect(count((fx) => { for (let i = 0; i < 12; i++) fx.weld(i, 0, 1, i); })).toBeLessThan(80);
