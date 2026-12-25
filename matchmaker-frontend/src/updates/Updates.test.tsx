@@ -87,7 +87,7 @@ describe('update data (for humans: a few words per bullet)', () => {
     const u = UPDATES['Nexin Nebula'], items = u.new.find((e) => e.date === '2026-12-25')?.items
     expect(u.next.join()).not.toMatch(/Options|ships/)
     expect(items).toContain('Five ships with own guns; gold upgrades')
-    expect(items).toContain('Matches wait until you are ready') // was in What's next; the two lines above became one
+    expect(items).toContain('Bots never fly your ship; matches wait') // 'Matches wait until you are ready' and the new rule in one
     expect(items).toContain('Options: choose how your ship steers')
     expect(items).toContain('Fairer three-team matches; losers earn extra gold')
   })

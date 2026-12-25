@@ -64,7 +64,7 @@ class Page {
       const v = this.w.down.shift()!.v, before = this.clock.at(now);
       this.clock.view(v.t, v.me.seq, v.me.at, now);
       const s = this.clock.at(now);
-      this.own.view(v.me, null, v.t, before, s, F.friction);
+      this.own.view(v.me, v.t, before, s, F.friction);
       this.foe.view(v.foe[0], v.foe[1], v.foe[2], v.foe[3], v.foe[4], 1, v.t, before, s, F);
       this.shots.view(v.shots, v.t, s, () => G, () => false);
     }

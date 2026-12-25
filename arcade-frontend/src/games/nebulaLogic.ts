@@ -117,7 +117,7 @@ const docksLine = ([left, missing, ready]: Docks): string =>
     : missing > 1 ? `Docks open in ${left} s. Ready? Press W, A, S or D` : `Docks open in ${left} s. Press W, A, S or D to start now`;
 
 /** The line under the log. */
-export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number; gold?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>, spend = 0, docks?: Docks, careful = false): string {
+export function penLine(me: { st: string; back?: number; by?: [number, string]; gold?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>, spend = 0, docks?: Docks, careful = false): string {
   if (!me) return docks ? `You are watching this match. Docks open in ${docks[0]} s` : "You are watching this match";
   if (me.st === "dead") {
     const back = Math.ceil(me.back ?? 0);
@@ -125,7 +125,6 @@ export function penLine(me: { st: string; back?: number; by?: [number, string]; 
     const who = me.by ? (me.by[0] >= 0 ? `${name(me.by[0])}'s ${gunName(me.by[1], guns)}` : "The station's arm guns") : "";
     return `Back in ${back} s.${who ? ` ${who} got you.` : ""} ${hint}`;
   }
-  if (me.auto) return "A bot flies your ship until you press a key or click";
   if (docks) return docksLine(docks);
   if (me.st === "docked" && spend > 0) return `${spend} gold to spend first. W, A, S or D launches you`; // a bare Scout is no match for a full one
   if (me.st === "docked") return "In your dock: W, A, S or D launches you where you aim";

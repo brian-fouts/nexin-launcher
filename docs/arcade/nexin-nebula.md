@@ -222,11 +222,13 @@ Filled in by us, until the owner says otherwise:
   this a bounty can't tempt anyone.
 - *default* From the third kill of the same victim by the same killer within 3 minutes, the base part is 25 instead of 100.
   Streak and survival parts are always paid in full.
-- *default* No key or mouse input for 60 s: a bot flies your ship until you touch a control. Its bounty goes on.
+- **OWNER, a hard rule (2026-12-25): bots don't take control of human ships, ever**, and never decide anything for a person.
+  Idle, for any length of time: the ship stays yours and nobody flies it. In flight it coasts and can be shot; in the dock it
+  waits. Nothing is aimed, fired, bought, paid in, swapped or launched for you.
 - *default* A docked bot buys the first thing on its list that it can pay, all it can pay at once; three lists, so a team isn't all the
   same. With only the Scout on (release 2) it doesn't save up, because dying takes half; with the other hulls on it saves for one
-  hull (Balance v1, section 4, "Bots and hulls"). It leaves a person's gold alone while they are here (idle or loading) and for
-  3 minutes after they left.
+  hull (Balance v1, section 4, "Bots and hulls"). It only ever spends its own gold,
+  never a person's.
 - *default* Bots carry and earn bounties exactly like people. No bounty markers over the play view.
 - *default* Assists pay a share, and capturing the station pays everyone who sat on it.
 - *default* Everyone also gets a small steady income, so a team without the station can still build up.
@@ -245,8 +247,8 @@ From the owner's answer:
 - A new player goes to the team with the fewest players; if tied, the team with the fewest kills; if still tied, random.
 
 Filled in by us, until the owner says otherwise:
-- *default* Bots fill every empty seat, so there are always 12 ships. A person joining replaces a bot on their team; when
-  they leave, a bot takes the seat.
+- *default* Bots fill every empty seat, so there are always 12 ships. A person joining takes a bot's seat, not its
+  ship: both start with a Scout of their own. When they leave, a new bot sits down there, with its own ship, gold and score.
 - *default* "Fewest players" counts people, not bots.
 - *default* Someone joining mid-match gets extra starting gold for the time already played, so they aren't stuck in a
   basic ship against built-up ones.
@@ -314,8 +316,8 @@ Filled in by us, until the owner says otherwise:
 - **The docks open together, once, at the start** (decided 2026-12-25). No ship launches until everyone present has pressed
   W, A, S or D, or 15 s after the first of them did, or after 60 s, whichever is first. Alone, your own first press opens them
   at once, and with nobody but bots they open at once. The shop is open meanwhile. Whoever joins during the wait is waited
-  for too, but the limits stand; whoever leaves isn't (a reload gets 10 s). Waiting isn't idling: the
-  minute after which a bot takes an idle ship starts when the docks open. Nothing of the match has begun
+  for too, but the limits stand; whoever leaves isn't (a reload gets 10 s). When the docks
+  open, whoever is idle stays in theirs until they press. Nothing of the match has begun
   yet: no clock, gold, bounty growth or bots. The HUD's message box counts down and says when your press registered.
 
 ## Rules: stations
@@ -654,7 +656,7 @@ Smaller teams, one team attacking alone:
 - **It fits the owner's words:** nothing at 30 s, +60% on a plain kill at 90 s, two and a half times at 3 min. The cap at 5:30 is
   beyond all but 1.5% of lives.
 - **Idle or docked player as a gold bag:** a bounty grows by 1 gold per second at most, a quarter of everyone's steady income, so
-  waiting for one to ripen pays worse than any fight. It pauses in the home dock, and an idle ship gets a bot after 60 s.
+  waiting for one to ripen pays worse than any fight. It pauses in the home dock.
 - **Two friends trading kills:** lives of 10 to 15 s earn no survival part. The base 100 every 15 s or so would still be 6.7 gold per
   second, more than an average player's whole income, so from the third kill of the same victim in 3 minutes the base is 25:
   1.7 per second. An honest kill in a 2 x 6 match meets that rule about 3% of the time.
@@ -1116,9 +1118,12 @@ What the code needs that it doesn't have (checked 2026-12-25):
 - **Settings:** teams (choice 2/3/4), kill limit (20 to 300), length in minutes (5 to 60), bot skill (easy/normal/hard,
   default normal). The match runs with exactly what was typed; the server replaces bad values with the defaults (S8).
 - **Coming and going:** a joiner takes a bot's slot on their team and starts in a Scout in the home dock, with the catch-up gold
-  once gold is on. When someone leaves, a bot flies their ship on. If they return while that ship is still a bot's, they take
-  it back as it is at their first input (J11); a ship left in its dock (or dead) waits there 10 s first, so a reload doesn't cost the shop; otherwise they get their saved ship and gold on their old team. If people
-  now fill that team, they join by the normal rule and keep ship and gold.
+  once gold is on. When someone's line breaks, their ship stays theirs, flown by nobody, for the 10 s a reload gets. After that, or at
+  once with the Launcher link, the ship leaves the match with them: no kill, no bounty and no score for anyone, and a new bot
+  with its own Scout sits down in the free seat. Coming back in the same match gives them their own ship, gold, parts, paid-in
+  amounts, score and streak, in the dock of their old team; if people fill that team, by the normal rule. Leaving saves nothing:
+  within 10 s of a hit it counts as a death (half of the unspent gold and the streak go, nobody is paid), no gold comes in
+  while away, and no time is won: a respawn goes on when they are back, and whoever left in flight waits 5 s, as after a death.
 - **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you. A thrust key
   that was down when the ship docked doesn't: it must come up and be pressed again, so whoever steers on while dead still gets to shop.
   The server decides this (`Ship.loose`), and holds the page to it with `me.wait`.
@@ -1187,12 +1192,12 @@ What the code needs that it doesn't have (checked 2026-12-25):
    - **Numbers:** `games/nebula_data.py` holds all of Balance v1 and the release switches; pytest writes and checks the frontend's
      copy, as Bounty does. `games/nebula_math.py` holds the formulas.
    - **Game:** `games/nebula.py` (plus `nebula_station.py`): flight, all 6 classes and 12 weapons, blasts, shelter, station
-     stages, docks, gold, buying, streaks, teams, drop-in, idle takeover, match end, summary, and a view per player (N, V, S).
+     stages, docks, gold, buying, streaks, teams, drop-in, idle people, match end, summary, and a view per player (N, V, S).
    - **Wiring:** `catalog.py`, `nexin.py`, `room.py` and `registry.py` (J1 to J13), `NEXIN_NEBULA:Nexin Nebula` in
      `infra/k8s/apply.sh`, `infra/k8s/tests/test_k8s.sh`.
    - **Kill rewards:** the formula and caps in Balance v1, section 4, the repeat-kill rule included. One clock starts at launch: the
-     life record is its full length, and the survival part leaves out the time spent in the home dock's ring. If a bot
-     takes over a ship, or a person takes it back, the bounty goes on.
+     life record is its full length, and the survival part leaves out the time spent in the home dock's ring. Leaving
+     and coming back lowers no bounty.
    - **Life records (L1 to L5):** a Prometheus histogram and one short `MATCHLOG` line per match. Never shown to players.
    - **Tests:** `test_nebula_wrap.py`, `test_nebula_balance.py` (Balance v1 "Done means" 1 to 9 and 11), `test_nebula.py`,
      `test_nebula_station.py`, `test_nebula_join.py`, `nebulaWrap.test.ts`, plus registry, room and catalog tests; the step 1 row
@@ -1341,7 +1346,7 @@ One short pass per release on the live site, two accounts, muted.
 
 **Release 1**
 - Nexin Nebula is listed with its picture, and "New game: Nexin Nebula" is in What's new.
-- A second person drops into a running match on the team with the fewest people, leaves, and a bot takes over.
+- A second person drops into a running match on the team with the fewest people, leaves, and a bot of its own takes the seat.
 - WASD keeps momentum; the ship stays centred across the seam; the minimap doesn't jump.
 - The station can be broken, captured and sheltered on. After a death you are docked and launch with the first thrust.
 - Kill limit and length follow the settings; results and rematch work. No gold, shield bar, bounty or shop anywhere.

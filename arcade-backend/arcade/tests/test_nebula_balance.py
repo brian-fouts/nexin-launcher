@@ -75,7 +75,7 @@ def test_the_other_numbers():
     assert (D.QUIET, D.REGEN, D.ARM_RETURN, D.ARM_RETURN_HP, D.REBUILD_EVERY, D.CAPTURE) == (12, .015, 45, .5, 5, 15)
     assert (D.GOLD_START, D.INCOME, D.HOLD_INCOME, D.ASSIST, D.BREAK_ARM, D.BREAK_ORB) == (150, 4, 3, 50, 25, 100)
     assert (D.BEHIND_KILLS, D.BEHIND_MAX, D.BEHIND_KILLS_HULLS, D.BEHIND_MAX_HULLS) == (4, 3, 2, 5)
-    assert (D.RESPAWN, D.IDLE, D.PROTECTION, D.DOCK_R, D.VIEW_AREA) == (5, 60, 2, 250, 800000)
+    assert (D.RESPAWN, D.RELOAD, D.PROTECTION, D.DOCK_R, D.VIEW_AREA) == (5, 10, 2, 250, 800000)
 
 
 def test_full_builds_cost_what_the_doc_says():

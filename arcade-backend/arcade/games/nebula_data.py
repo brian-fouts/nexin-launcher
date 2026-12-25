@@ -23,7 +23,7 @@ KILL_LIMIT = {"min": 20, "max": 300, "default": 100}
 MINUTES = {"min": 5, "max": 60, "default": 30}
 RESPAWN = 5.0
 DOCKS_MOST, DOCKS_AFTER_FIRST = 60.0, 15.0  # s the docks stay shut at the start at most: in all, and after the first ready pilot
-IDLE = 60.0  # s without a key or the mouse: a bot flies until the next input
+RELOAD = 10.0  # s the seat, and the ship nobody flies, wait for someone whose line broke (a reload)
 KILL_CREDIT = 10.0  # s: a hit this recent counts for the kill or the assist
 SAVED_MAX = 64  # saved ships of people who left (T9)
 
@@ -158,7 +158,6 @@ AIM_SPREAD = 3.5  # degrees: the Normal bot, and the spread every balance table 
 BOT_SKILL = {"easy": {"err": 7.0, "lead": 0.7, "react": 0.6}, "normal": {"err": AIM_SPREAD, "lead": 0.9, "react": 0.35},
              "hard": {"err": 2.0, "lead": 1.0, "react": 0.2}}  # Skimmer's skills
 BOT_SHOPS_EVERY = 1.0  # s between two looks into the shop (T5)
-BOT_SPENDS_AFTER = 180.0  # s after a person left before a bot spends the gold on their ship
 # bots with the other hulls on (Balance v1, section 4, "Bots and hulls")
 BOT_MOST = {"scout": 3, "dreadnought": 1}  # of a hull in a team, flown or saved for; two of any other
 BOT_LIGHT = ("scout", "interceptor")  # one of these always stays
@@ -174,7 +173,6 @@ BOT_NEXT_GOAL = 300.0  # s after buying a hull before it thinks of another
 BOT_NEEDS = 0.5  # how much the station counts against fighting ships
 BOT_SAME_HULL = 0.5  # less for each teammate in the same hull
 BOT_SWAPS = 0.15  # so much better another hull must be before it changes
-BOT_WAITS = 10.0  # s a bot leaves the ship in its dock when the person left it there (a reload), so they can still shop
 BOT_THINK = 6  # ticks between two decisions (T5)
 BOT_ASPECT = 2.4  # the canvas a bot "sees": Balance v1, section 6
 BOT_FORGET = 6.0

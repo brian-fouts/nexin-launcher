@@ -94,7 +94,7 @@ def think(g, s) -> None:
         b.foe = b.goal = b.aim_at = b.wait = None
         b.push = b.home = False
         return
-    if t >= b.shop_at and g.can_shop(s) and g.bot_may_spend(s):
+    if t >= b.shop_at and g.can_shop(s):
         b.shop_at = t + D.BOT_SHOPS_EVERY
         shop(g, s)
     seen, mates = _look(g, s, b), _mates(g, s)
@@ -122,7 +122,7 @@ def think(g, s) -> None:
             b.goal = _on_deck(s, b, t)
         else:
             b.goal = g.docks[s.team]
-    elif b.saves is not None and not seen and s.gold >= _left(s, b.saves) and g.bot_may_spend(s) and not _capturing(s, on_deck):
+    elif b.saves is not None and not seen and s.gold >= _left(s, b.saves) and not _capturing(s, on_deck):
         b.job, b.push, b.wait = "shop", False, None  # no more fights with what is left to pay aboard
         dock = g.docks[s.team]
         b.goal = _on_deck(s, b, t) if ours and here < _off(s, *dock) else dock
@@ -219,7 +219,7 @@ def _choose(g, s, hull: str) -> None:
 
 def _need(g, s, left: float) -> str:
     """The hull its team needs most now, of those that keep to the rules and that it can still pay in time.
-    One that is partly paid for comes first (a bot that takes over a ship goes on with it)."""
+    One that is partly paid for comes first."""
     begun = [c for c in D.CLASSES if s.paid.get(c) and _allowed(g, s, c) and _in_time(s, c, left)]
     if begun:
         return max(begun, key=s.paid.get)

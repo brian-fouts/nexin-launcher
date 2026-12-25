@@ -33,10 +33,11 @@ class Ledger:
     def of(self, s) -> dict:
         self.meet()
         return {"gold": s.gold, "should": self.gold[s.who], "payments": self.paid[s.who], "earned": self._done(s) - self.start[s.who],
-                "ship": s.i, "cls": s.cls, "gun": s.gun, "st": s.state, "deaths": s.deaths, "in": dict(s.paid), "t": self.g.t}
+                "ship": s.i, "cls": s.cls, "gun": s.gun, "st": s.state, "deaths": s.deaths, "in": dict(s.paid), "t": self.g.t,
+                "x": s.x, "y": s.y, "vx": s.vx, "vy": s.vy, "aim": s.aim, "life": s.life}
 
     def _wrap(self) -> None:
-        g, step, pay, die, buy, part, damage = self.g, self.g.step, self.g._pay, self.g._die, self.g.buy, self.g.pay, self.g.station.damage
+        g, step, pay, die, buy, part, damage, leave = self.g, self.g.step, self.g._pay, self.g._die, self.g.buy, self.g.pay, self.g.station.damage, self.g._leave
 
         def _step(dt):
             self.meet()
@@ -57,6 +58,16 @@ class Ledger:
             self.meet()
             die(s)
             self.gold[s.who] *= D.DEATH_KEEP
+
+        def _leave(s):
+            self.meet()
+            rec, deaths, state, hit = s.who, s.deaths, s.state, s.left_at - s.hit_at
+            pid = s.pid
+            leave(s)
+            died = g.saved[pid]["deaths"] - deaths
+            assert died == (state == "flying" and hit <= D.KILL_CREDIT)
+            self.gold[rec] *= D.DEATH_KEEP ** died  # gone within seconds of a hit
+            self.meet()
 
         def spends(act):
             def inner(s, item):
@@ -85,7 +96,8 @@ class Ledger:
                     inside.pop()
             return inner
 
-        g.step, g._pay, g._die, g.buy, g.pay, g.station.damage = _step, _pay, _die, once(buy), once(part), _damage
+        g.step, g._pay, g._die, g.buy, g.pay, g.station.damage, g._leave = \
+            _step, _pay, _die, once(buy), once(part), _damage, _leave
 
 
 def hulls_from(text: str):
@@ -96,7 +108,7 @@ def install(env=os.environ) -> None:
     if env.get("NEBULA_HULLS"):
         D.SWITCHES["hulls"] = hulls_from(env["NEBULA_HULLS"])
     D.INCOME *= float(env.get("NEBULA_RICH") or 1)
-    path, init, back = env.get("NEBULA_LEDGER"), nebula.Game.__init__, nebula.Game.set_connected
+    path, init, back = env.get("NEBULA_LEDGER"), nebula.Game.__init__, nebula.Game._sit
 
     def _init(g, *a, **k):
         init(g, *a, **k)
@@ -110,16 +122,14 @@ def install(env=os.environ) -> None:
                 os.replace(path + ".new", path)
         g.step = _step
 
-    def _back(g, pid, connected):
-        s = g.ship_of(pid) if g.begun else None
-        was = s is not None and s.here
-        back(g, pid, connected)
-        if s is not None and connected and not was:
+    def _back(g, s, pid, rec=None):
+        back(g, s, pid, rec)
+        if rec:
             s.gold *= 2
 
     nebula.Game.__init__ = _init
     if env.get("NEBULA_PAY_TWICE"):
-        nebula.Game.set_connected = _back
+        nebula.Game._sit = _back
 
 
 if os.environ.get("NEBULA_REHEARSAL"):
