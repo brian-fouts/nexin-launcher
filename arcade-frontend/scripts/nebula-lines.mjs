@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The line that sends you home after two quick deaths must fit the HUD's message box, whoever got you (the log names them, here with the widest pilot and gun name):
+// The lines after a death: every tip, with the widest pilot and gun name, and the line that sends you home after two quick deaths must fit the HUD's message box, whoever got you (the log names them, here with the widest pilot and gun name):
 // measured in real headless Chrome on the HUD's own page (nebulaHudPage.ts, no server), in small and usual windows.
 //   node scripts/nebula-lines.mjs <out dir>
 import { spawn, spawnSync } from "node:child_process";
@@ -26,6 +26,12 @@ try {
     for (let i = 0; i < 80 && !(await p.ev(`window.__nebula?.state === "${state}"`).catch(() => false)); i++) await sleep(100); await sleep(150);
     const m = await p.ev(MEASURE); boxes.add(`${m.box[1]} px, ${m.font}`); await p.shot(`${state}-${w}x${h}.png`);
     check(`${w}x${h}, ${name}: the whole line is in the box`, m.fits && /Break off/.test(m.text) && (name !== "dead" || /^Back in \d s\./.test(m.text) && (await p.ev(`document.querySelector(".sk-feed").textContent.includes("W".repeat(24))`))), `${m.lines} lines in ${m.box.join(" x ")}, "${m.text}"`);
+  }
+  for (const [w, h] of [[1024, 600], [1024, 640], [1280, 720]]) for (let tip = 0; tip < 7; tip++) {
+    await p.S("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await p.S("Page.navigate", { url: `${base}/nexin-nebula?art&hud=dead&tip=${tip}` }); await sleep(200);
+    for (let i = 0; i < 80 && !(await p.ev(`window.__nebula?.state === "dead" && location.search.endsWith("tip=${tip}")`).catch(() => false)); i++) await sleep(100); await sleep(150);
+    const m = await p.ev(MEASURE); boxes.add(`${m.box[1]} px, ${m.font}`); if (!m.fits) await p.shot(`tip${tip}-${w}x${h}.png`);
+    check(`${w}x${h}, tip ${tip}`, m.fits && /got you/.test(m.text), `${m.lines} lines, ${m.text.length} characters, "${m.text}"`);
   }
   check("the box keeps its height and font", boxes.size === 1 && boxes.has("50 px, 12px/16px"), [...boxes].join("; ")); check("no console errors", !errors.length, errors.slice(0, 3).join("\n"));
 } catch (e) { failed = e; console.log("FAIL", e); }

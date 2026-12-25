@@ -87,15 +87,18 @@ export class Cover {
 
 /** What the page saw before a death, for the one line under it. */
 export interface DeathFacts { gun: string; nearStation: boolean; theirStation: boolean; leftStation: number; foes: number; friends: number; life: number; fromDock: number }
-/** One plain line about what just happened: only what the player could know, only what this release has. */
+/** Every tip after a death: one for each case below, with the largest numbers it can have (scripts/nebula-lines.mjs measures them). */
+export const TIPS = (() => { const f: DeathFacts = { gun: "", nearStation: false, theirStation: false, leftStation: 99, foes: 0, friends: 0, life: 0, fromDock: 0 };
+  return () => [{ gun: "arm" }, { leftStation: 0 }, { foes: 10 }, { theirStation: true }, { nearStation: true }, { life: 99 }, {}].map((o) => deathHint({ ...f, ...o })); })();
+/** One short line about what just happened (three lines with the longest name at 1024 px, scripts/nebula-lines.mjs): only what the player could know, only what this release has. */
 export function deathHint(f: DeathFacts): string {
-  if (f.gun === "arm") return "Arm guns got you: your guns reach further than theirs, so break the arms from a distance.";
-  if (f.leftStation < 4) return "You left the station while enemies were near: under its cover their shots hurt the station, not you.";
+  if (f.gun === "arm") return "Your guns reach further than the arms: break them from a distance.";
+  if (f.leftStation < 4) return "Stay on your station: it covers you.";
   if (f.foes > f.friends + 1) return `${f.foes} against ${f.friends + 1}: go in with your team.`;
-  if (f.theirStation) return "Ships on their own station are covered: break the arms first, then the orb.";
-  if (f.nearStation) return "Hold the open station alone for 15 seconds and it is yours: shoot the others off it first.";
-  if (f.life > 45) return "Fly home when your hull is low: your dock repairs it.";
-  return "Aim ahead of a moving ship, and fly across its line of fire, never straight at it.";
+  if (f.theirStation) return "Break the arms first, then the orb.";
+  if (f.nearStation) return "Hold the open station alone for 15 s.";
+  if (f.life > 45) return "Low hull? Dock to repair it.";
+  return "Aim ahead, and fly across their fire.";
 }
 
 /** Two deaths this close together (s): from then on the message box says when to go home, until you live this long (s). */
