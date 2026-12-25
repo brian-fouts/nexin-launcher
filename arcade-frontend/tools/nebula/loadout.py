@@ -153,6 +153,17 @@ def needles(p):
         p.add(box(15.4, 5.15 * s, 4.9, 0.8, 3.2, 0.8), STEEL, 0.1)
         p.add(rod((10.8, 2.4 * s, 5.4), (15.4, 4.3 * s, 5.2), 0.3, 8), DARK, 0)
 
+def jaw(p):
+    """A dock's clamp, one of the two that hold a ship by its sides: a carriage on its slide, two rams, a forked jaw with
+    rubber pads. It points along +x, its pads at 9."""
+    p.add(box(-6.4, 0, 0, 4.8, 7.4, 2.6, inset=0.4), DARK, 0.35); p.add(box(-6.4, 0, 2.5, 3.2, 4.6, 1.0, inset=0.3), STEEL, 0.25)
+    for s in (1, -1):
+        p.add(rod((-4.4, 2.3 * s, 1.7), (3.4, 2.3 * s, 1.7), 0.75, 12), STEEL, 0); p.add(tube((-4.2, 2.3 * s, 1.7), (-0.6, 2.3 * s, 1.7), 1.15, 0.7, 14), DARK, 0)
+        Q = [(1.4, 0.7 * s), (5.0, 1.5 * s), (8.4, 1.9 * s), (8.4, 3.7 * s), (4.6, 3.8 * s), (1.4, 2.8 * s)]
+        p.add(prism(Q if s > 0 else Q[::-1], 0.8, 3.6, 0.45), STEEL, 0.3, tint=0.1); p.add(box(8.6, 2.8 * s, 0.6, 1.0, 2.4, 3.2, inset=0.15), DARK, 0.12)
+        p.add(dome(-6.4, 2.9 * s, 2.5, 0.4, 0.35, 8, 3), STEEL, lod="hi"); p.add(dome(3.0, 2.0 * s, 3.4, 0.45, 0.4, 10, 4), DARK, lod="hi")
+    p.add(box(1.8, 0, 0.7, 2.2, 5.4, 3.2, inset=0.4), DARK, 0.3); p.add(rod((-4.6, 0, 1.4), (1.2, 0, 1.4), 0.5, 10), STEEL, 0)
+
 # the hit circle is 15; only thin tips may reach past it, by at most 35% (guide "The model follows the hit circle")
 REACH = 20.25
 MOUNTS = {"muzzle_n0": (19.7, 4.0, 5.3, 0), "muzzle_n1": (19.0, -6.3, 5.3, 0), "muzzle_n2": (19.0, 6.3, 5.3, 0), "muzzle_n3": (19.7, -4.0, 5.3, 0),
@@ -166,11 +177,12 @@ PIECES = {
     "engine_2": (lambda p: engine(p, 2), (11.4, 31.4), (10.7, 12.2), (-9.4, 0)), "engine_3": (lambda p: engine(p, 3), (34.6, 33.4), (11.9, 14.4), (-9.0, 0)),
     "guns": (guns, (54.2, 18.2), (8.6, 6.0), (8.0, 0)), "needles": (needles, (11.6, 52.4), (11.2, 8.3), (10.0, 0)),
     "bot_1": (lambda p: bot(p, 1), (54.0, 28.0), (3.0, 3.0), (0.1, 0)), "bot_2": (lambda p: bot(p, 2), (55.4, 37.2), (7.0, 5.4), (1.4, 0)),
-    "bot_3": (lambda p: bot(p, 3), (55.4, 49.2), (7.8, 5.9), (1.0, 0)), "cradle": (cradle, (34.0, 53.6), (6.2, 5.0), (-10.0, 0)),
+    "bot_3": (lambda p: bot(p, 3), (55.4, 49.2), (7.8, 5.9), (1.0, 0)), "cradle": (cradle, (34.0, 53.6), (6.2, 5.0), (-10.0, 0)), "jaw": (jaw, (52.0, 59.5), (9.6, 4.1), (0, 0)),
 }
 
 def paint(x, y, part):
     """Painted where that team's hull is painted, bare steel where it is steel; a bot as the spot it rests on."""
+    if part == "jaw": return (0, 0, 0, 0)
     return scout_paint(x - 10.0 if part.startswith("bot") else x, y, "hull")
 
 def build(out_models, out_tex, name="loadout", res=512):
@@ -179,7 +191,7 @@ def build(out_models, out_tex, name="loadout", res=512):
     objs = []
     for n, (make, at, half, mid) in PIECES.items():
         p = sh.part(n, (at[0] - mid[0], at[1] - mid[1]), half); p.mid = mid; p.only = "hi"; make(p); p.only = "lo"; DETAIL[0] = 0.5; make(p); DETAIL[0] = 1.0; objs.append(p.mesh())
-        if not n.startswith(("bot", "cradle")):
+        if not n.startswith(("bot", "cradle", "jaw")):
             far = max(math.hypot(v.co.x, v.co.y) for v in objs[-1].data.vertices); print(f"  {n}: reaches {far:.2f} from the middle, {far / 15 * 100 - 100:.0f}% past the hit circle")
             assert far <= REACH, (n, max(((math.hypot(v.co.x, v.co.y), tuple(v.co)) for v in objs[-1].data.vertices)))
     bake(sh, out_tex)

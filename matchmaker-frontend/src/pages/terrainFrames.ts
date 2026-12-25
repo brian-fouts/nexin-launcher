@@ -136,6 +136,24 @@ export const FRAMES: FrameEntry[] = [
     review: ['new Bloodletter icon: a jagged hook that bleeds', 'saw teeth inside the curve, dark drips', 'same style as the other eight icons'],
     toggles: [],
   },
+  {
+    id: 'nebula-scout', name: 'Nexin Nebula: Scout', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'scout' },
+    blurb: 'The Scout in the four team colours as the game draws it, with a button for every part it can carry, its damage, its shield stopping a shot, its repair bot welding and its end.',
+    review: ['upgrades make it look stronger, even with the engine off', 'needle gun, shield and repair bot', 'scorched, then torn open'],
+    toggles: [],
+  },
+  {
+    id: 'nebula-station', name: 'Nexin Nebula: station', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'station' },
+    blurb: 'The station in the middle of the map as the game draws it, with a button for every state: captured, whole, arms scorched, torn open and breaking off, the orb bare, cracking and destroyed.',
+    review: ['arms and orb show how damaged they are', 'the orb blowing up', 'light sweeping out when it is captured'],
+    toggles: [],
+  },
+  {
+    id: 'nebula-dock', name: 'Nexin Nebula: home dock', group: 'Nexin Nebula', game: 'arcade', path: '/nexin-nebula', query: { preview: 'dock' },
+    blurb: 'The four home docks as the game draws them: a Scout held by the clamps, launching with its engine flare, and empty.',
+    review: ['clamps hold the ship and let go', 'the engine flare at launch'],
+    toggles: [],
+  },
 ]
 
 /** The game host for a frame: the sibling subdomain on the live site (matchmaker.loki-console.com -> arcade.), else the

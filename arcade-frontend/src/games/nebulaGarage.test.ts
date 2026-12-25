@@ -5,7 +5,7 @@ import { miniDom, MiniEl, type MiniDom } from "./miniDom.fixture";
 import rules from "./nebulaGarageRules.json";
 import { garageItems, itemId } from "./nebulaGarage";
 import { boardWidth, showsBounty } from "./nebulaHud";
-import { MiniMap, nebulaShopAtlas } from "../art/nebulaHudArt";
+import { MiniMap, NEBULA_COVERS, nebulaShopAtlas } from "../art/nebulaHudArt";
 import { garageLine } from "./nebulaLogic";
 import { groupFrames, shopDefLayout, SHOPS, tooltip } from "./shopLogic";
 import { SK_CENTRE_W, SK_GAP, SK_PAD } from "./skimmerLogic";
@@ -13,7 +13,8 @@ import { SK_CENTRE_W, SK_GAP, SK_PAD } from "./skimmerLogic";
 import { readFileSync } from "node:fs";
 
 const S = vi.hoisted(() => ({ art: true, drawn: [] as any[] }));
-vi.mock("../audio", () => ({ play: () => {}, audioCtx: () => null, loadClips: async () => {} }));
+const heard = vi.hoisted(() => [] as string[]);
+vi.mock("../audio", () => ({ play: (c: string) => { heard.push(c); }, audioCtx: () => null, loopVoice: () => null, loadClips: async () => {} }));
 vi.mock("./shopLogic", async (real) => { const m = await real<typeof import("./shopLogic")>(); return { ...m, hasAtlas: (g: string) => (g.startsWith("nexin-nebula") ? S.art : m.hasAtlas(g)) }; });
 vi.mock("./nebulaScene", () => ({ NebulaScene: { load: async () => ({ calls: { draw: 0, triangles: 0 }, size() {}, follow() {}, destroy() {}, muzzle: (_i: number, _s: number, x: number, y: number, a: number, o: any) => Object.assign(o, { x, y, a }),
   draw: (f: any) => { S.drawn.push(f.ships.map((s: any) => ({ x: s.x, y: s.y, hurt: s.hurt, fit: { ...s.fit }, mend: s.mend, struck: { ...s.struck } }))); } }) } }));
@@ -116,7 +117,7 @@ describe("Nexin Nebula's shop", () => {
     expect(css).toMatch(/\.shop\.neb-shop \.shop-cell\.max \{ border-color: var\(--hud-iron-hi\)/); expect(css).toMatch(/\.shop\.neb-shop \.shop-cell\.max:hover \{ border-color: var\(--hud-brass-hi\)/); expect(css).not.toMatch(/(^|\n)\.shop-cell/);
   });
   it("every team's sheet has every picture, and none too many", () => {
-    for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).filter((k) => !k.startsWith("cover_")).sort()).toEqual([...FRAMES].sort()); }
+    for (let team = 0; team < 4; team++) { const a = JSON.parse(readFileSync(`public/sprites/${nebulaShopAtlas(team)}/shop.json`, "utf8")); expect(Object.keys(a.frames).sort()).toEqual([...FRAMES, ...NEBULA_COVERS].sort()); }
   });
 });
 
@@ -132,6 +133,13 @@ describe("with gold on", () => {
     dom.hud.children.length = 0; const make = (await import("./nebula")).default, st = { ...stat(), nteams: 3, perTeam: 4 };
     client = make({ canvas: dom.canvas, g2: null, hud: dom.hud, send: () => {}, meId: "ann", role: "player", toast: () => {} } as any); const v = view({}, { sc: [0, 0, 0] }); client.state(v, [], st, now); await settle(); step(v);
     expect((dom.hud.all("neb-grid")[0] as any).style).toMatchObject({ gridTemplateColumns: "repeat(2,minmax(0,1fr))", gridAutoRows: "15px 13px 13px 13px 13px" }); expect(dom.hud.all("neb-bounty")).toHaveLength(3);
+  });
+  it("your kill's gold, your purchase and your docking are heard; someone else's gold is not", async () => {
+    await begin(); step(view({})); heard.length = 0;
+    step(view({}), [{ k: "kill", v: 4, by: 7, tm: 1, w: "light", g: 90 }]); expect(heard).toEqual([]);
+    step(view({}), [{ k: "kill", v: 7, by: 0, tm: 0, w: "light", g: 90 }]); expect(heard).toEqual(["neb_gold"]);
+    step(view({}), [{ k: "bought", item: "engine" }]); expect(heard[1]).toBe("neb_buy");
+    step(view({ st: "flying", x: 1700 })); step(view({ st: "docked" })); step(view({ st: "docked" })); expect(heard.filter((c) => c === "neb_dock")).toHaveLength(1);
   });
   it("another ship with a better engine is drawn where that engine takes it", async () => {
     const far = async (engine: number) => {

@@ -14,18 +14,18 @@ export function viewBox(w: number, h: number, area: number, min: number, max: nu
 }
 
 export interface StationRow { o: number; a: number[]; b: number; c: [number, number, number] }
-export type Part = "whole" | "hurt" | "gone" | "none";
+export type Part = "whole" | "worn" | "hurt" | "gone" | "none";
 /** What the station looks like, from the last view of it. `ever`: it has been held in this match, as far as this page
  *  knows; `built`: arms that have stood since the last capture. */
-export function stationParts(st: StationRow, ever: boolean, built: readonly boolean[], out: Part[]): { orb: "whole" | "hurt" | "none"; burnt: boolean; open: boolean } {
+export function stationParts(st: StationRow, ever: boolean, built: readonly boolean[], out: Part[]): { orb: "whole" | "worn" | "hurt" | "none"; burnt: boolean; open: boolean } {
   const held = st.o >= 0 && st.b > 0;
-  let up = 0;
+  let up = 0; const step = (v: number) => (v > 6 ? "whole" : v > 3 ? "worn" : "hurt"); // tenths of its health
   for (let i = 0; i < 4; i++) {
     const v = st.a[i];
     if (held && v > 0) up++;
-    out[i] = held && v > 0 ? (v > 6 ? "whole" : "hurt") : (held && built[i]) || (!held && ever) ? "gone" : "none";
+    out[i] = held && v > 0 ? step(v) : (held && built[i]) || (!held && ever) ? "gone" : "none";
   }
-  return { orb: !held ? "none" : st.b > 6 ? "whole" : "hurt", burnt: !held && ever, open: held ? up === 0 : ever };
+  return { orb: !held ? "none" : step(st.b), burnt: !held && ever, open: held ? up === 0 : ever };
 }
 
 /** Turns `from` towards `to` (radians) by at most `step`. */
@@ -169,3 +169,15 @@ export function gunOf(rx: number, ry: number, angles: readonly number[], at: num
   return best;
 }
 export const offDeck = (sx: number, sy: number, x: number, y: number) => Math.hypot(diff(sx, x), diff(sy, y));
+
+/** The Scout's outline, nose to tail, one side (tools/nebula/outlines.py). */
+const SCOUT = [[20, 0], [11, 4.3], [4, 6.7], [-3, 8.5], [-7, 9.1], [-11.6, 12.5], [-16, 12.5], [-19.9, 4], [-19.9, 0]] as const;
+/** How far its hull reaches from the middle in a direction (radians from the nose): where a hit shows, inside the hit circle. */
+export function hullEdge(a: number): number {
+  const c = Math.cos(a), s = Math.abs(Math.sin(a)); let far = 0;
+  for (let i = 1; i < SCOUT.length; i++) {
+    const [x0, y0] = SCOUT[i - 1], dx = SCOUT[i][0] - x0, dy = SCOUT[i][1] - y0, d = c * dy - s * dx; if (Math.abs(d) < 1e-9) continue;
+    const r = (x0 * dy - y0 * dx) / d, u = (x0 * s - y0 * c) / d; if (u >= -1e-6 && u <= 1 + 1e-6) far = Math.max(far, r);
+  }
+  return Math.min(15, far);
+}

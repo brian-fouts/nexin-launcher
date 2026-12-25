@@ -45,13 +45,13 @@ def material(team):
     chip = val("MULTIPLY", val("SUBTRACT", val("MULTIPLY_ADD", fine, 0.35, val("MULTIPLY", big, 0.75)), 0.655, clamp=True), 30.0, clamp=True)
     paint = val("MULTIPLY", w1[1], val("SUBTRACT", 1.0, val("MAXIMUM", wear, chip)), clamp=True)
     shade = val("MULTIPLY", dirt, val("MULTIPLY", val("MULTIPLY_ADD", big, 0.7, 0.62), val("MULTIPLY", w3[2], 2.0)))
-    c = mix(w1[2], lin("#aeb5be"), lin("#4a505a")); c = mix(w2[0], c, lin("#27506e")); c = mix(w3[0], c, lin("#08090b")); c = mix(paint, c, lin(TEAMS[team])); c = mix(w2[2], c, lin("#1f7fd0"))
+    c = mix(w1[2], lin("#aeb5be"), lin("#4a505a")); c = mix(w2[0], c, lin("#27506e")); c = mix(w3[0], c, lin("#08090b")); c = mix(paint, c, lin(TEAMS[team])); c = mix(w2[2], c, lin("#0d4f9e"))
     sh = N("ShaderNodeCombineColor"); [L(shade, i) for i in sh.inputs]
     mu = N("ShaderNodeMix"); mu.data_type = "RGBA"; mu.blend_type = "MULTIPLY"; mu.inputs[0].default_value = 1; ins = [i for i in mu.inputs if i.type == "RGBA"]; L(c, ins[0]); L(sh.outputs[0], ins[1])
     b = N("ShaderNodeBsdfPrincipled"); L([o for o in mu.outputs if o.type == "RGBA"][0], b.inputs["Base Color"])
     L(val("MULTIPLY", val("SUBTRACT", val("ADD", w1[0], val("ADD", w1[1], val("MULTIPLY", w1[2], 0.75))), paint, clamp=True), 0.85), b.inputs["Metallic"])
     L(val("SUBTRACT", val("MULTIPLY_ADD", fine, 0.22, val("MULTIPLY_ADD", paint, 0.10, 0.34)), val("MULTIPLY", w2[0], 0.32), clamp=True), b.inputs["Roughness"]); L(bv.outputs[0], b.inputs["Normal"])
-    b.inputs["Emission Color"].default_value = (0.10, 0.50, 1, 1); fw = N("ShaderNodeLayerWeight"); fw.inputs[0].default_value = 0.5; L(val("MULTIPLY", w2[2], val("SUBTRACT", 2.1, val("MULTIPLY", fw.outputs["Facing"], 1.9))), b.inputs["Emission Strength"])
+    b.inputs["Emission Color"].default_value = (0.10, 0.50, 1, 1); fw = N("ShaderNodeLayerWeight"); fw.inputs[0].default_value = 0.5; L(val("MULTIPLY", w2[2], val("ADD", 0.15, val("MULTIPLY", 5.0, val("POWER", val("SUBTRACT", 1.0, fw.outputs["Facing"]), 5.0)))), b.inputs["Emission Strength"])
     o = N("ShaderNodeOutputMaterial"); L(b.outputs[0], o.inputs[0]); return m
 
 def piece(key):

@@ -1,4 +1,4 @@
-// Nexin Nebula's Release 1 sounds (docs/art/nexin-nebula.md "Sounds"; built by tools/sfx/nebula_set.py). They load only
+// Nexin Nebula's sounds (docs/art/nexin-nebula.md "Sounds"; built by tools/sfx/nebula_set.py). They load only
 // for this game: loadClips(NEBULA_CLIPS) once the page is unlocked. One moment plays one file.
 
 /** What the game plays: `clip` goes to play() ("a|b" picks a take), at volume `vol`, never twice within `gap` s. */
@@ -11,7 +11,14 @@ export const NEBULA_SOUNDS = {
   orbDown: { clip: "neb_orb_down", vol: 0.9, gap: 1 },
   capture: { clip: "neb_capture", vol: 0.7, gap: 1 },
   launch: { clip: "neb_launch", vol: 0.55, gap: 0.5 },
+  needle: { clip: "neb_needle1|neb_needle2", vol: 0.3, gap: 0.06 },
+  buy: { clip: "neb_buy", vol: 0.55, gap: 0.2 },
+  dock: { clip: "neb_dock", vol: 0.5, gap: 1 },
+  gold: { clip: "neb_gold", vol: 0.5, gap: 0.3 },
   start: { clip: "neb_start", vol: 0.6, gap: 1 },
 } as const;
 
-export const NEBULA_CLIPS: readonly string[] = Object.values(NEBULA_SOUNDS).flatMap((s) => s.clip.split("|"));
+/** Sounds that run on while something lasts: your repair bot welding, your engine far below everything else. */
+export const NEBULA_LOOPS = { weld: { clip: "neb_weld", vol: 0.16 }, engine: { clip: "neb_engine", vol: 0.07 } } as const;
+
+export const NEBULA_CLIPS: readonly string[] = [...Object.values(NEBULA_LOOPS).map((s) => s.clip), ...Object.values(NEBULA_SOUNDS).flatMap((s) => s.clip.split("|"))];
