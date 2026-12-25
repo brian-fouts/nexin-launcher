@@ -1,7 +1,7 @@
 {
- "image": "shop-9efdc03d.webp",
+ "image": "shop-c451db18.webp",
  "width": 800,
- "height": 320,
+ "height": 480,
  "frames": {
   "needle": {
    "x": 0,
@@ -60,6 +60,24 @@
   "repair3": {
    "x": 640,
    "y": 160,
+   "w": 160,
+   "h": 160
+  },
+  "cover_engine": {
+   "x": 0,
+   "y": 320,
+   "w": 160,
+   "h": 160
+  },
+  "cover_shield": {
+   "x": 160,
+   "y": 320,
+   "w": 160,
+   "h": 160
+  },
+  "cover_repair": {
+   "x": 320,
+   "y": 320,
    "w": 160,
    "h": 160
   }

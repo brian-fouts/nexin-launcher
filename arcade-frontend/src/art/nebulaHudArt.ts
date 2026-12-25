@@ -37,6 +37,8 @@ export function goldStyle(size: "top" | "row"): string {
 /** The shop's pictures: public/sprites/nexin-nebula-<team>/shop.json holds these keys (tools/nebula/shop.py), one sheet a team;
  *  a page loads only its own team's (shopLogic.ts atlas name). The keys are what the server sells (Nexin Nebula's `buy`). */
 export const NEBULA_SHOP_KEYS = ["needle", "engine1", "engine2", "engine3", "shield1", "shield2", "shield3", "repair1", "repair2", "repair3"] as const;
+/** The hatches of slots with nothing in them, after the shop's pictures on the same sheet: engine, shield, repair bot. */
+export const NEBULA_COVERS = ["cover_engine", "cover_shield", "cover_repair"] as const;
 export const nebulaShopAtlas = (team: number) => `nexin-nebula-${team}`;
 /** The three parts your ship carries, 50 px each, beside the message box: the shop's picture of the step you have, or a
  *  blank steel cover where nothing is fitted. */
@@ -58,9 +60,9 @@ export class PartsRack {
     const key = `${team}|${has.join()}`; if (key === this.key) return false;
     this.key = key; if (team !== this.of) { this.sheet = ""; void this.load(team, has); }
     PARTS.forEach(([part, name], i) => {
-      const n = has[i] ?? 0, at = NEBULA_SHOP_KEYS.indexOf(`${part}${n}` as (typeof NEBULA_SHOP_KEYS)[number]), pic = this.pics[i];
+      const n = has[i] ?? 0, at = n ? NEBULA_SHOP_KEYS.indexOf(`${part}${n}` as (typeof NEBULA_SHOP_KEYS)[number]) : NEBULA_SHOP_KEYS.length + i, pic = this.pics[i];
       this.slots[i].className = n && this.sheet ? "neb-part on" : "neb-part"; this.slots[i].title = n ? `${name}: step ${n} of 3` : `${name}: none yet`;
-      pic.style.background = n && this.sheet ? `url('${this.sheet}') ${-46 * (at % 5)}px ${-46 * Math.floor(at / 5)}px / 230px 92px no-repeat` : "";
+      pic.style.background = this.sheet ? `url('${this.sheet}') ${-46 * (at % 5)}px ${-46 * Math.floor(at / 5)}px / 230px 138px no-repeat` : "";
     });
     return true;
   }

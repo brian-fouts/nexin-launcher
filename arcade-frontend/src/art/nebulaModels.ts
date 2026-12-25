@@ -90,7 +90,7 @@ export class ScoutModel {
   private x = 0; private y = 0; private a = 0;
   constructor(private m: NebulaModels, readonly team: number) {
     this.mat = nebulaMaterial(m.scoutMaps); setTeam(this.mat, team); this.kitMat = nebulaMaterial(m.loadoutMaps);
-    Object.assign(this.kitMat.u, this.mat.u, { uPane: { value: new Color(0.55, 0.80, 1.0) }, uPower: { value: 0.75 }, uHurt: { value: 0 } }); // its plates scorch with the hull's, but it is never torn open
+    Object.assign(this.kitMat.u, this.mat.u, { uPane: { value: new Color(0.30, 0.70, 1.0) }, uPower: { value: 1.1 }, uHurt: { value: 0 } }); // its plates scorch with the hull's, but it is never torn open
     [this.hull, this.hurt] = ["hull", "hull_hurt"].map((n) => new Mesh(m.scout.geo[n], this.mat));
     this.kit = new Mesh(kit(m, BARE), this.kitMat); this.bot = new Mesh(m.loadout.geo.bot_1, this.kitMat);
     this.hurt.visible = this.bot.visible = false; this.group.add(this.hull, this.hurt, this.kit, this.bot);
