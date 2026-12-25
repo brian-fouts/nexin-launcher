@@ -176,7 +176,7 @@ describe("what is bolted on shows", () => {
 describe("the loading card", () => {
   it("tells of gold, the shop's key and what the station pays, and of nothing that isn't in this release", () => {
     const g = infoFor("nexin-nebula")!, all = [g.tagline, g.fun, ...g.controls].join(" ");
-    for (const w of [/B opens the shop/, /engine, shield and repair bot/, /needle gun/, /half of what you haven't spent/, /pays everyone on your team extra gold/]) expect(all).toMatch(w);
+    for (const w of [/B opens the shop/, /engine, shield and repair bot/, /needle gun/, /half of what you haven't spent/, /While your team holds it, it guards your ships and pays each of you extra gold/]) expect(all).toMatch(w);
     expect(all).not.toMatch(/fighter|frigate|gunship|dreadnought|interceptor|other ships? to buy|new hull/i);
   });
 });
