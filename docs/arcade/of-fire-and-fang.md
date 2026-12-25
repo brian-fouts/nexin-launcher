@@ -6108,11 +6108,14 @@ Each ships alone; where a design needs a later one, it ships without that part a
        With seeds 1-3 too, by night 1/2/3: Hard 0 of 36, 11 of 33, 8 of 26; Normal 0 of 36, 4 of 31, 11 of 28. Whole covens of
        two skipped Normal night 3 twice (seeds 3 and 12); covens down to one bot did twice on Hard night 3. Deaths on 3v3 Hard night 2:
        7 of 33 (limit 5.5); every other set-up is within 1 in 6.
-     - **Fallbacks tried, neither kept:** (c) alone: 18 of 96 skipped, two covens of two, deaths over 1/6 in four set-up nights (3v3 Normal
+     - **Fallbacks tried, neither kept:** (c) alone: 18 of 96 skipped, two covens of two, deaths over 1/6 in three set-up nights (3v3 Normal
        night 1: 8 of 36). (c) + (d): 19 of 94, three covens of two or more, 3v3 deaths on night 1 still 7 of 36 at both.
      - **Why: there is no food to recover on.** By every dusk the village's hunters have shot each of the three herds down to one animal,
        and a bot leaves a herd's last one alone above 0.25 blood. So under 0.6 it hunts all night and finds nothing it may take. Letting
        it take last ones under 0.6 (tried on 3v3 only) is worse: herds die out and whole covens skip eight times.
+     - In those 60 matches (496 bot-nights): contact on 450, 45 skipped for blood; three living bots had no contact and no blood
+       reason (one fed too late, two lunges came to nothing). Four first contacts were over their limit: 122, 123, 128 and 157 s (120), and
+       one low-blood bot's at 157 (155).
      - Also seen: 3v3 kills fall after night 1 (Normal 51 / 19 / 15, Hard 64 / 14 / 13 over 12 matches). The table still rises every night.
 7. **VB3 ship** - verifier, after game-designer and cto reviews; arcade-backend, matchmaker-frontend; **DEPLOYS**.
    **Done means:** real contact every night unless the bot was at risk of death (the log says which), and the
