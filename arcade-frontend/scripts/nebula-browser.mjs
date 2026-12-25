@@ -6,6 +6,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+/** Counts what is drawn in instances (all of this game's shots, smoke and fire), a frame at a time: window.__quads. */
+const QUADS = `(() => { const q = window.__quads = { now: 0, most: 0 }, P = WebGL2RenderingContext.prototype;
+  for (const [f, at] of [["drawElementsInstanced", 4], ["drawArraysInstanced", 3]]) { const was = P[f]; P[f] = function (...a) { q.now += a[at]; return was.apply(this, a); }; }
+  const go = () => { q.most = Math.max(q.most, q.now); q.now = 0; requestAnimationFrame(go); }; requestAnimationFrame(go); })()`;
 /** `errors` collects everything a page's console or the browser complains about. */
 export function browser({ out, W, H, errors, onFrame = () => {} }) {
 const chrome = spawn(process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
@@ -24,6 +28,7 @@ async function open(name, url) {
   const S = (m, p) => send(m, p, sessionId); await S("Page.enable"); await S("Runtime.enable"); await S("Log.enable"); await S("Emulation.setFocusEmulationEnabled", { enabled: true });
   await S("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   const ev = async (e) => (await S("Runtime.evaluate", { expression: e, returnByValue: true, awaitPromise: true })).result.value;
+  await S("Page.addScriptToEvaluateOnNewDocument", { source: QUADS });
   await S("Page.navigate", { url });
   const down = new Set();
   const key = async (k, on) => { if (down.has(k) === on) return; on ? down.add(k) : down.delete(k); await S("Input.dispatchKeyEvent", { type: on ? "keyDown" : "keyUp", code: `Key${k.toUpperCase()}`, key: k, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0) }); };

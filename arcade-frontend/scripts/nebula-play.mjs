@@ -73,7 +73,7 @@ while ((Date.now() - t0) / 1000 < most) {
 await ann.key("w", false); await ann.key("a", false); await ann.key("s", false); await ann.key("d", false);
 await sleep(600); await ann.shot(`${tag}-results.png`); glyphs.add(await ann.ev(GLYPHS)); console.log("emoji or glyphs seen:", JSON.stringify([...glyphs].filter(Boolean)));
 const f = (await ann.ev("window.__frames")).slice(30).sort((a, b) => a - b), q = (v, p) => Math.round((v[Math.floor(v.length * p)] ?? 0) * 10) / 10, js = (await ann.ev("window.__nebula.ms.slice()")).sort((a, b) => a - b);
-console.log(JSON.stringify({ teams, size: `${W}x${H}`, slow, ended, seconds: Math.round((Date.now() - t0) / 1000), stationHolders: [...seen.held], frameMs: { median: q(f, 0.5), p95: q(f, 0.95), worst: q(f, 0.99999) }, jsMs: { median: q(js, 0.5), p95: q(js, 0.95) }, drawCalls: seen.calls, gap: Math.round(seen.gap), hud: e?.hud, views: e?.views, hudWrites: e?.writes }));
+console.log(JSON.stringify({ teams, size: `${W}x${H}`, slow, ended, seconds: Math.round((Date.now() - t0) / 1000), stationHolders: [...seen.held], frameMs: { median: q(f, 0.5), p95: q(f, 0.95), worst: q(f, 0.99999) }, jsMs: { median: q(js, 0.5), p95: q(js, 0.95) }, drawCalls: seen.calls, quads: await ann.ev("window.__quads.most"), gap: Math.round(seen.gap), hud: e?.hud, views: e?.views, hudWrites: e?.writes }));
 console.log("log lines", JSON.stringify([...seen.lines].filter((l) => /station|orb|arm/.test(l)).slice(0, 14)));
 console.log(errors.length ? "ERRORS\n" + [...new Set(errors)].join("\n") : "no console errors");
 if (reel.length) { // the frames as one film, at the speed they were taken, recorded by Chrome itself
