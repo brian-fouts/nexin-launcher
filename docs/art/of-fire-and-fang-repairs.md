@@ -144,8 +144,9 @@ gong, gasp, zap1, voice, breath, ring, ping or click; nothing thin.
 - **Textures: +0.** The buildings use what is loaded; the icon atlas stays one image, at most 1024 x 1024.
 - **Files:** game bodies stay under today's caps: man 614,400 B, girl 680,000 B (she had about 20 KB left at step 15: key only joints
   that move, <= 30 keys/s), vampire 913,248 B. If one doesn't fit, send the number to the cto; don't raise the cap.
+  Approved since: the man's cap goes once to 680,000 B (section 13.4).
 - **Download:** buildings 0 KB (code), new sounds together <= 100 KB and the `ff_*` set <= 700 KB, atlas +60 KB at most. First visit stays <= 15 MB.
-- Every other clip stays bit-identical.
+- Every other clip stays bit-identical. One exception, for the girl's file only: section 13.4.
 
 ## 9. Working and shipping
 
@@ -205,7 +206,7 @@ both villagers' `repair` and the vampire's `tear` from side, front and the game 
 8. No foot slides, no tool leaves the hand, no limb goes through the body, no loop seam, at any of the 8 headings.
 9. The three icons read at 34 px and none is taken for Build, Tear down or Strike.
 10. The five sounds are recordings with credits, pass the check and fit their moment. No gasp is left in the clip, the recipe or the credits.
-11. The limits of section 8 hold; other clips are bit-identical; only the three bodies' pins changed.
+11. The limits of section 8 hold; other clips are bit-identical (the girl's: section 13.4); only the three bodies' pins changed.
 12. No ring, particle, smoke, bar or marker anywhere. Verdict at best `RESULT: PASS (pending owner motion check)`.
 
 ## 12. Fix list before step 13 (live review, 2026-12-25)
@@ -248,3 +249,45 @@ The limits of section 8 stand (wall <= 300 triangles, torch <= 200, +0 draw call
 - **The gates, bell, storehouse, watchtower, stone wall and the three icons:** as delivered.
 
 Step 13 measures the full match (section 8); it isn't part of this list. Send: the new sheets for 1 to 3; side, front and game-camera takes for 4 and 5.
+
+## 13. Last touches (after step 13's client code, 2026-12-25)
+
+Fix round 1 is live. Four small things are left, no new looks. The `repair` loop itself doesn't change: same poses, contact points and times.
+
+1. **A step into `repair` (`repair-in`), man and girl.** From standing, the front foot glides forward flat: about 20 cm in 0.15 s on the man.
+   The girl has the same slide; her skirt hides all but the front shoe, so it shows less, but she gets the same clip (item 3 needs it too).
+   - 0.3 to 0.4 s: the front foot lifts at least 4 cm and lands where the loop has it, the off hand goes to the work, the weight follows.
+     It ends exactly on the loop's first pose. Used from idle, walk and run, as `tear-in` is; hit and die still cut in at once.
+   - The blows count from the start of the loop, not of `repair-in`: 0.50 and 1.233 s. Tell the game-dev, so the hammer sounds stay on the blow.
+   - Done when: from idle, a foot on the ground moves under 2 cm until the loop starts, the front foot lifts at least 4 cm and nothing pops;
+     from walk and run nothing pops. Both bodies, high and game models, by the test that measures `repair-end`.
+2. **Tearing down a wrecked brazier, if still open.** (The game-dev does this in code if possible; check first and skip it if done.) The
+   wrecked look's two big pale stones are swapped for the smaller ones of the torn-down look, so they jump. A wrecked brazier that is torn
+   down keeps its own two stones: same place, size and turn, during the fall and after. Whole and battered ones keep today's two small stones.
+   - The bowl and the coals must not land in a big stone. If they touch, move the bowl's resting place, not the stone (0.5 to 0.8 m from the
+     stand's middle, never behind it from the game camera).
+   - Done when: in all four facings the wrecked and the wrecked + torn-down pictures laid over each other show both stones in the same
+     place, and the fall strip shows them still. The three torn-down pictures still can't be taken for a standing brazier.
+3. **The mallet doesn't shrink or grow in the hand.** Not acceptable as it is: he stands still, the mallet hangs in full view and gets smaller over about
+   0.2 s, from the game camera too. A wooden tool can't do that. Instead he puts it away:
+   - `repair-end`: as he steps back, the hand carries the mallet, at full size, down to the back of the right hip, as if hooking it on the
+     belt. There it goes at once: full size in one frame, gone in the next. The hand then falls to idle, empty. The clip may grow to 0.5 s.
+   - `repair-in` is the reverse: the hand reaches behind the hip, the mallet is there at full size at once, and comes up into the first swing.
+   - Both clips end (`repair-end`) and start (`repair-in`) without the mallet, so the fade to or from idle has nothing to scale. No mallet on
+     the belt in idle: that would change every other clip.
+   - Accepted as they are: `repair` straight to walk, run, hit or die, and the other work clips. There the body is moving, or it is
+     the same as before; they can be a later wish.
+   - Done when: on every filmed frame of `repair-in` and `repair-end`, with their fades to and from idle, the mallet is either full size or not
+     there (at most one frame in between); it goes through no leg, tunic or skirt by more than 1 cm; seen from the game camera at 8 headings a player says
+     "he puts it away".
+4. **File room, and one exception to "bit-identical".** The numbers are the cto's.
+   - Man: 7,176 B left. His cap goes up once, to 680,000 B, in `scripts/art-budget.mjs` and wherever `art-check` and its tests repeat it.
+     Every other clip of his stays bit-identical.
+   - Girl: 164 B left, and her cap stays 680,000 B. Before any new clip, drop the tracks that never move and equal the rest pose (596 of
+     1,670, about 45 KB). Only for this her file is **not** bit-identical: a dropped track must be constant and at rest, and all kept tracks stay as they are.
+   - Done when: every old clip, sampled over its whole length, gives the same pose before and after within 0.001 on every bone, also halfway through
+     a cross-fade between two clips, in the Menagerie's player and in the game's; both files are under their caps; and only these two bodies' pins changed.
+
+Send: `repair-in` and `repair-end` of both from the side, the front and the game camera at 8 headings, from idle and from walk; the brazier sheets and fall
+strip if item 2 was done; the measured numbers. In the Menagerie the review notes stay short: "Steps up to the work.", "Puts the mallet away."
+Verdict at best `RESULT: PASS (pending owner motion check)`.
