@@ -200,6 +200,8 @@ Filled in by us, until the owner says otherwise:
 
 From the owner's Q5 answer:
 - Dying costs you about half of your unspent gold (the owner's "half?": a number to tune).
+- *default* **You can pay a hull or its better gun in parts** (added 2026-12-25): docked, you put the gold you carry towards it, and the shop shows what is left. That gold is spent, so
+  dying doesn't halve it. It stays with that item, can't be taken back, and is kept when you leave and come back. Engine, shield and repair bot steps are paid whole.
 - A kill pays gold that grows with the victim's kill streak: the longer their streak, the bigger the reward.
 - It also grows with how long the victim has survived since launching (owner, 2026-12-25). Survival time adds to the streak
   reward and never lowers it.
@@ -374,14 +376,15 @@ Filled in by us, until the owner says otherwise:
 | Class | Hull | Armor | Effective health | Thrust (px/s²) | Top speed (px/s) | Reverse course | Radius | Price |
 |---|---|---|---|---|---|---|---|---|
 | Scout | 165 | 0% | 165 | 420 | 340 | 1.6 s | 15 | start |
-| Interceptor | 198 | 5% | 208 | 370 | 325 | 1.8 s | 17 | 400 |
-| Fighter | 264 | 10% | 293 | 310 | 295 | 1.9 s | 19 | 800 |
-| Gunship | 341 | 15% | 401 | 240 | 260 | 2.2 s | 23 | 1,200 |
-| Missile frigate | 385 | 15% | 453 | 190 | 235 | 2.5 s | 26 | 1,500 |
-| Dreadnought | 616 | 25% | 821 | 140 | 205 | 2.9 s | 32 | 2,200 |
+| Interceptor | 230 | 5% | 242 | 370 | 325 | 1.8 s | 17 | 400 |
+| Fighter | 304 | 10% | 338 | 310 | 295 | 1.9 s | 19 | 800 |
+| Gunship | 392 | 15% | 461 | 240 | 260 | 2.2 s | 23 | 1,200 |
+| Missile frigate | 443 | 15% | 521 | 190 | 235 | 2.5 s | 26 | 1,500 |
+| Dreadnought | 708 | 25% | 944 | 140 | 205 | 2.9 s | 32 | 2,200 |
 
 - **Changed 2026-12-25 (after release 2): every hull +10%** (from 150, 180, 240, 310, 350, 560), for the 90 s median life; see section 5. All
   hulls together, so who beats whom stays the same.
+- **Changed again for release 3:** every hull but the Scout +15% (from 198, 264, 341, 385, 616), section 5, "With all hulls". Sizes stay as they are.
 - `effective health = hull / (1 - armor)`; armor cuts every hit by that share, except needles and railgun shots.
 - `time to reverse = 2 x top speed / thrust`.
 - **Radius** is the hit circle, in world px. All ships grew at plan review (from 12, 14, 16, 20, 23, 30): a Scout is now 25 px
@@ -407,16 +410,16 @@ Parts, one slot each, same price on every hull:
 |---|---|---|---|---|---|---|---|---|---|
 | Light projectiles | - | 5 | 8 | 40 | 800 | 420 | 3 | - | |
 | Needle gun | 500 | 6 | 8 | 48 | 900 | 460 | 3 | - | ignores armor; +20% per hit in a row on one ship, up to 3.4x (the 13th hit) |
-| Laser beam | - | 40/s | held | 40 | instant | 260 | 4 | - | |
-| Focusing beam | 600 | 46/s | held | 46 | instant | 300 | 4 | - | +25% per second on one ship, up to 2x; cools off target |
-| Cannon | - | 35 | 1.6 | 56 | 800 | 520 | 5 | - | |
-| Railgun | 800 | 120 | 0.67 | 80 | 2,400 | 700 | 5 | - | 1 s charge; ignores armor; goes through every ship in line |
-| Plasma cannon | - | 46 | 1.25 | 58 | 520 | 420 | 8 | 50 | |
-| Charged plasma | 1,000 | 170 | 0.5 | 85 | 440 | 460 | 8, 16 at full charge | 95 | values at full charge |
-| Ballistic missiles | - | 145 | 0.6 | 87 | 400, up to 1,000 | 600 | 9 | 75 | speeds up 700 px/s² |
-| Remote warhead | 1,200 | 150 | 0.6 | 90 | 400, up to 1,000 | 650 | 9 | 115 | click again to set it off |
-| Siege gun | - | 170 | 0.4 | 68 | 360 | 520 | 12 | 110 | +25% against the station |
-| Shockwave shell | 1,500 | 230 | 0.4 | 92 | 400 | 560 | 12 | 125 | +25% against the station; shoves ships |
+| Laser beam | - | 34/s | held | 34 | instant | 260 | 4 | - | |
+| Focusing beam | 600 | 38/s | held | 38 | instant | 300 | 4 | - | +25% per second on one ship, up to 2x; cools off target |
+| Cannon | - | 31 | 1.6 | 50 | 800 | 520 | 5 | - | |
+| Railgun | 800 | 100 | 0.67 | 67 | 2,400 | 700 | 5 | - | 1 s charge; ignores armor; goes through every ship in line |
+| Plasma cannon | - | 40 | 1.25 | 50 | 520 | 420 | 8 | 50 | |
+| Charged plasma | 1,000 | 145 | 0.5 | 73 | 440 | 460 | 8, 16 at full charge | 95 | values at full charge |
+| Ballistic missiles | - | 128 | 0.6 | 77 | 400, up to 1,000 | 600 | 9 | 75 | speeds up 700 px/s² |
+| Remote warhead | 1,200 | 135 | 0.6 | 81 | 400, up to 1,000 | 650 | 9 | 115 | click again to set it off |
+| Siege gun | - | 150 | 0.4 | 60 | 360 | 520 | 12 | 110 | +25% against the station |
+| Shockwave shell | 1,500 | 195 | 0.4 | 78 | 400 | 560 | 12 | 125 | +25% against the station; shoves ships |
 
 - A direct hit does full damage. A near miss or a hit on the deck under a sheltering ship does blast damage: 50% when the
   shot just touches the hull, falling evenly to 15% when its center is a full blast radius from the hull.
@@ -460,23 +463,23 @@ Base weapons, no parts (seconds; row shoots column):
 
 | | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| Scout | 6.5 | 7.3 | 9.4 | 11.4 | 12.3 | 21.1 |
-| Interceptor | 4.3 | 5.4 | 7.5 | 10.1 | 11.3 | 20.5 |
-| Fighter | 5.6 | 6.1 | 7.6 | 9.0 | 9.4 | 15.7 |
-| Gunship | 4.4 | 5.0 | 6.4 | 7.7 | 8.3 | 14.5 |
-| Frigate | 5.9 | 6.1 | 6.9 | 7.1 | 6.8 | 10.7 |
-| Dreadnought | 6.5 | 7.1 | 8.4 | 9.4 | 9.2 | 13.9 |
+| Scout | 6.5 | 8.5 | 10.8 | 13.2 | 14.1 | 24.3 |
+| Interceptor | 5.1 | 7.3 | 10.1 | 13.6 | 15.4 | 27.8 |
+| Fighter | 6.3 | 8.0 | 9.9 | 11.6 | 12.2 | 20.4 |
+| Gunship | 5.1 | 6.7 | 8.4 | 10.2 | 11.0 | 19.2 |
+| Frigate | 6.6 | 8.0 | 8.9 | 9.2 | 8.9 | 13.9 |
+| Dreadnought | 7.3 | 9.3 | 11.0 | 12.3 | 12.0 | 18.1 |
 
 Upgraded weapons, full engine and shield on both sides:
 
 | | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| Scout | 9.0 | 8.6 | 9.0 | 7.9 | 6.9 | 7.9 |
-| Interceptor | 4.3 | 5.0 | 6.4 | 8.1 | 8.9 | 15.3 |
-| Fighter | 6.0 | 6.6 | 8.2 | 9.5 | 10.0 | 14.5 |
-| Gunship | 7.3 | 7.9 | 9.5 | 10.6 | 10.4 | 16.5 |
-| Frigate | 6.9 | 7.7 | 9.5 | 10.9 | 10.8 | 17.0 |
-| Dreadnought | 10.2 | 11.3 | 13.1 | 13.8 | 13.1 | 19.2 |
+| Scout | 9.0 | 10.0 | 10.4 | 9.1 | 7.9 | 9.1 |
+| Interceptor | 5.0 | 6.5 | 8.5 | 10.9 | 12.1 | 20.9 |
+| Fighter | 7.2 | 9.2 | 11.3 | 13.1 | 13.8 | 20.0 |
+| Gunship | 8.5 | 10.8 | 12.8 | 14.3 | 14.0 | 22.2 |
+| Frigate | 7.6 | 9.9 | 12.1 | 13.9 | 13.8 | 21.7 |
+| Dreadnought | 12.0 | 15.4 | 17.8 | 18.7 | 17.8 | 26.0 |
 
 **Each class's job and counter**
 
@@ -487,17 +490,17 @@ Upgraded weapons, full engine and shield on both sides:
 | Fighter | long range; lines up ships crossing the station | Dreadnought in a straight trade; an Interceptor that gets close |
 | Gunship | all-rounder; blast reaches sheltering ships | Dreadnought |
 | Missile frigate | hits the station from outside its guns; catches dodgers with Remote warhead | light ships that get close early on |
-| Dreadnought | breaks the station, clears its deck | a full needle Scout (7.9 s against 10.2 s); being outrun |
+| Dreadnought | breaks the station, clears its deck | a full needle Scout (9.1 s against 12.0 s); being outrun |
 
 **Same gold, who wins?** Average duel ratio against the best build of every class at that budget. Above 1 wins more (repair bots left out):
 
 | Gold | Scout | Interceptor | Fighter | Gunship | Frigate | Dreadnought |
 |---|---|---|---|---|---|---|
-| 1,000 | 1.04 | 1.14 | 0.85 | - | - | - |
-| 2,000 | 1.11 | 1.23 | 1.05 | 0.93 | 0.75 | - |
-| 3,500 | 1.00 | 1.11 | 1.06 | 1.02 | 0.98 | 0.85 |
-| 5,500 | 0.87 | 1.04 | 1.04 | 0.98 | 0.98 | 1.10 |
-| 9,400 | 0.85 | 1.04 | 1.04 | 1.00 | 0.98 | 1.10 |
+| 1,000 | 1.03 | 1.14 | 0.85 | - | - | - |
+| 2,000 | 1.12 | 1.25 | 1.00 | 0.94 | 0.76 | - |
+| 3,500 | 1.01 | 1.11 | 1.02 | 1.00 | 1.02 | 0.86 |
+| 5,500 | 0.88 | 1.05 | 1.00 | 0.97 | 1.02 | 1.09 |
+| 9,400 | 0.86 | 1.05 | 1.00 | 0.99 | 1.03 | 1.09 |
 
 **Changed at plan review** (duel ratios before -> after, from all changes together):
 
@@ -510,6 +513,7 @@ Upgraded weapons, full engine and shield on both sides:
 | Dreadnought strongest at full build | Shockwave blast 150 -> 125 | 1.20 -> 1.11 |
 | Ships die a little fast with the garage on (section 5) | every hull +10% | duel table above moves by at most 0.02 |
 | Needle gun too deadly in the garage check (section 5) | 7 damage, up to 2.6x -> 6 damage, up to 3.4x | Scout 1.21 -> 1.12 at 2,000; full build 0.92 -> 0.86 |
+| Heavy ships end lives and matches too fast (section 5, "With all hulls") | every hull but the Scout +15%, every gun but the Scout's -10 to -17% | all full builds within 0.86 to 1.09 |
 | Dreadnought out of reach: saved gold is halved at each death (section 4) | Dreadnought 2,600 -> 2,200 | about 8 minutes of saving instead of 11; full build unchanged at 1.10 |
 | Heavy hulls came late | Gunship 1,400 -> 1,200, Dreadnought 2,800 -> 2,600 | each is reached sooner |
 
@@ -553,8 +557,8 @@ Upgraded weapons, full engine and shield on both sides:
 | 2 x 6, start, base Scouts | 60 s | 20 s | 10 s (6) | 10 s (6) |
 | 3 x 4, start, base Scouts | 40 s | 13 s | 10 s (4) | 5 s (8) |
 | 4 x 3, start, base Scouts | 30 s | 10 s | 10 s (3) | 3 s (9) |
-| 2 x 6, late, full Gunships | 56 s | 19 s | 9 s | 9 s |
-| 2 x 6, late, full Dreadnoughts | 42 s | 14 s | 7 s | 7 s |
+| 2 x 6, late, full Gunships | 66 s | 22 s | 11 s | 11 s |
+| 2 x 6, late, full Dreadnoughts | 49 s | 16 s | 8 s | 8 s |
 
 **With defenders sheltering on it.** Defenders lose nobody while it stands; attackers do, so their fire fades:
 - `damage of one assault = S x (1 + p) x A² x E / (2 x (N x d + 6))`
@@ -567,14 +571,14 @@ Upgraded weapons, full engine and shield on both sides:
 | Attackers and defenders alike | 1 on 1 | 3 on 1 | 3 on 3 | 6 on 1 | 6 on 3 | 6 on 6 |
 |---|---|---|---|---|---|---|
 | Base Scouts, start | 14 | 1.6 | 4.1 | 7 s, lose 2 | 1.0 | 2.0 |
-| Gunships with step 1 parts, 5 min | 7 | 14 s, lose 2 | 2.1 | 5 s, lose 1 | 6 s, lose 2 | 1.0 |
-| Railgun Fighters with step 1 parts, 10 min | 10 | 1.1 | 3.1 | 5 s, lose 1 | 7 s, lose 4 | 1.5 |
+| Gunships with step 1 parts, 5 min | 6 | 14 s, lose 2 | 1.9 | 5 s, lose 1 | 6 s, lose 2 | 0.9 |
+| Railgun Fighters with step 1 parts, 10 min | 9 | 1.0 | 2.7 | 5 s, lose 1 | 7 s, lose 4 | 1.3 |
 | Full Scouts, late | 18 | 2.0 | 5.3 | 13 s, lose 2 | 1.3 | 2.5 |
-| Full Interceptors, late | 24 | 2.6 | 7.4 | 12 s, lose 3 | 1.9 | 3.7 |
-| Full Gunships, late | 8 | 20 s, lose 2 | 2.4 | 7 s, lose 1 | 8 s, lose 3 | 1.2 |
+| Full Interceptors, late | 22 | 2.4 | 6.9 | 12 s, lose 3 | 1.7 | 3.4 |
+| Full Gunships, late | 7 | 20 s, lose 2 | 2.1 | 7 s, lose 1 | 8 s, lose 3 | 1.0 |
 | Full Dreadnoughts, late | 3 | 10 s, lose 1 | 1.0 | 5 s, lose 0 | 5 s, lose 1 | 5 s, lose 2 |
 
-(The times and losses are from before hulls grew 10%: they are now up to a tenth better for the attacker.)
+(The times and losses in this table are from the first hulls and guns; with today's they are up to a fifth longer for heavy ships.)
 
 Smaller teams, one team attacking alone:
 
@@ -589,7 +593,7 @@ Smaller teams, one team attacking alone:
 - **With 3 or 4 teams the holder faces 8 or 9 enemies** and can't hold for long if they all come. They also shoot each
   other, so the real figure sits between the last two columns.
 - **Can a team without heavy ships move a sheltered defender? Yes,** by breaking the station under them. Full Scouts need
-  about 1.7 assaults against six sheltering Dreadnoughts. All-Interceptor teams are worst at it (3.7).
+  about 1.7 assaults against six sheltering Dreadnoughts. All-Interceptor teams are worst at it (3.4).
 - **Without the double damage rule** six Scouts would need 3.2 assaults instead of 2.0, and hiding would beat fighting.
 - **Heavy ships do it directly:** the blast kills a sheltering Scout in 4 to 5 s and a Dreadnought in 17 to 18 s (upgraded
   weapon, no parts), roughly 1.3 to 2 times as long as in the open.
@@ -605,17 +609,19 @@ Smaller teams, one team attacking alone:
 | Assist (damage in the last 10 s) | 50 |
 | Breaking the station | 25 per arm and 100 for the orb, split by damage done |
 | Capture | `150 + 50 x minutes the last owner held it`, at most 500, to everyone who sat on it |
-| Behind on kills | +1 per second for every 4 full kills your team is behind the leading team, at most +3 |
+| Behind on kills | +1 per second for every 3 full kills your team is behind the leading team, at most +3 |
+| Paying in | gold put towards a hull or its better gun while docked is spent: death doesn't touch it |
 | Dying | lose half of unspent gold |
 
 - The growing capture reward is the comeback rule. It works like the kill streak: the longer a team holds, the more
   it is worth taking. Nobody's income is cut.
-- **Behind on kills** (added 2026-12-25): `extra per second = min(3, floor((most kills of any team - your team's kills) / 4))`, to every player of the
+- **Behind on kills** (added 2026-12-25): `extra per second = min(3, floor((most kills of any team - your team's kills) / 3))`, to every player of the
   team, bots too, whoever holds the station. It stops as soon as the team catches up. Nobody else's income changes, and the most it can pay is what
   holding the station pays, so losing on purpose never beats playing. The gold log and HUD need no new element.
   Why: with even sides, 15 of 100 bot matches had one team at 70% or more of the kills after 10 minutes, against 2 of 100 without gold. In a 70 / 30 match
   this starts after 1.6 minutes and is full after 4.8; the trailing team's total at 10 minutes goes from 2,560 to 3,350 (power gap 1.34 to 1.20) against 4,490 for the leaders.
   By formula 1 per 10 kills leaves about 13 in 100, 1 per 5 about 9.5, 1 per 4 about 8.
+  **Quicker for release 3:** 1 per 3 kills instead of 1 per 4, still at most 3: by formula it leaves about 7 in 100 where the old rule left 8; in a 70 / 30 match it starts after 1.2 minutes and is full after 3.6.
 - **First purchase:** 150 + 4 per second reaches 200 (engine or shield step 1) in 13 s, so it waits at your first dock visit,
   well inside a minute. An Interceptor (400) takes 63 s on steady income alone.
 
@@ -666,6 +672,8 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
 | **Dreadnought at 2,200** | 5.5 to 6 | **7.6 to 8.4** | 11 to 13 |
 
 - Interceptor under 1 minute, Fighter under 2. Buying 400 gold of parts first adds about half a minute to each.
+- **With paying in** (section "Rules: gold and dying") only what you carry since the last dock is at risk, so the net income holds again: `(2,200 - 150) / 5.6` = 6 minutes for the Dreadnought, 7 with 400 gold of parts first.
+  The table is for someone who never pays in.
 - **Dreadnought 2,600 -> 2,200.** At 2,600 a quarter of players would wait over 15 minutes, half the match. A price cut lowers nobody's income and keeps the rule that
   dying costs half. A decent player on a leading team has it in about 6 minutes, one on a trailing team in about 8 with the behind-on-kills gold.
 - Someone who drops in at 8:33 or later has 2,200 in catch-up gold and can fly one at once. Bare it is a poor ship for the money (0.77 at 2,200 gold), so an early one is
@@ -676,13 +684,15 @@ the gross 7.7 per second of an even match, every death halves it, lives have the
    one Dreadnought per team (flown or saved for), at most two of any hull (three Scouts), and one ship per team always stays a Scout or an Interceptor.
 2. **First 400 gold:** engine step 1, then shield step 1. Both move to the new hull. No needle gun for a bot that has a hull as its goal: that gun stays behind on the Scout. A bot whose goal is
    the Scout buys as in release 2.
-3. **Then it saves,** and buys nothing else. As soon as it has the price it flies home (or to its own quiet station), unless an enemy is on its screen or it is sitting out
-   a capture. Carrying the full price into another fight risks half of it.
-4. **It settles** after 2 deaths while saving (4 for a Dreadnought), or when `gold + 7.7 x (seconds left - 300)` is below the price, so it would fly the hull for less than 5 minutes. Then, at its next dock visit, it buys the dearest hull it can pay
-   that keeps to rule 1. If it can pay none, it takes Gunship as its goal, then Fighter, then Interceptor, whichever is first below its old goal and allowed.
+3. **Then it pays in** everything it carries towards that hull, every time it is docked, and buys nothing else. As soon as it carries what is left to pay it flies home (or to its own quiet
+   station), unless an enemy is on its screen or it is sitting out a capture.
+4. **It keeps its goal** however often it dies: what it paid in is safe. Only when `gold + paid in + 7.7 x (seconds left - 300)` is below the price does it settle for the dearest allowed hull it can pay,
+   else for Gunship, Fighter or Interceptor, whichever is first below its old goal and allowed.
 5. **In the last 3 minutes** nobody saves: it buys whatever it can pay from its list.
-6. **After the hull:** repair bot 1, the hull's upgraded gun, then steps 2 and 3 in the order of its taste list. For the gun it saves too, with the same 2 deaths; parts it buys as soon as it can pay.
+6. **After the hull:** repair bot 1, the hull's upgraded gun, then steps 2 and 3 in the order of its taste list. It pays the gun in the same way. An Interceptor buys shield step 2 before its gun. Parts it buys as soon as it can pay.
 7. It swaps to another hull it owns when the need changes, only when docked, at most once per life. No second goal within 5 minutes of buying a hull.
+8. **Interceptor:** breaks off at 85% hull instead of 66% when enemies are near and it isn't sheltered. While 2 or more arms of an enemy station stand it hunts ships instead of the station, because its beam (260) is
+   shorter than the arm guns' reach (320).
 
 **Snowball check.** Best build each side can afford, compared by average duel ratio:
 
@@ -799,6 +809,37 @@ Measured together with the behind-on-kills gold (section 4) and, for 3 teams, th
 - **How many matches to steer by:** one 10-minute match's median is off by about 18%. So 3 seeds are good to 20%, 13 to 10%, 50 to 5%. To see
   a 10% difference between two versions takes 25 matches each. Judge life on 25 or more per team count from now on, never on 3.
 
+**With all hulls (release 3, corrected 2026-12-25).** The first build had one team at 70% or more of the kills in 38 of 50 bot matches after 10 minutes, and a median life of 35 s. Why, from
+match records and switching one rule off at a time (20 matches each, 2 teams):
+
+| Test | One-sided | Median life |
+|---|---|---|
+| As built (24 matches) | 20 of 24 | 35 s |
+| **Death takes no gold** | **2 of 20** | **62 s** |
+| Everybody the same flat income | 0 of 20 | 66 s |
+| Bots never save | 10 of 20 | 45 s |
+| No better guns for the five hulls | 14 of 20 | 66 s |
+
+- **Main cause: saving and the halving of gold together.** Behind, a bot died every half minute in a Scout without needle gun or second shield, and each death took half of its savings. At 10 minutes the
+  leaders owned 2.3 times as much; in release 2 both sides own the same by then. People who save for a big ship would fall into the same hole; what is a bot problem is that bots went on
+  saving whatever happened. Paying in closes it and leaves the owner's rule as it is.
+- **Second cause: the heavy guns.** Charged plasma, the railgun and the siege gun did 120 to 170 to a 165 hull, so a light ship was dead before it could turn away. Charged plasma and the railgun alone did 41% of all last hits' damage.
+- **Third: the Interceptor,** a sixth of the ships and over a third of the deaths. Half of this is a bot problem: bots sent it against arm guns that outrange it and broke off too late. People choose their fights.
+
+Measured with paying in, the guns at -10 to -17% (beams 36 and 40) and rule 8 in part, hulls not yet raised:
+
+| | Matches | One-sided at 10 min | Median life | 30 s to 3 min |
+|---|---|---|---|---|
+| 2 teams, first run | 100 | 11 | 72 s | 49% |
+| 2 teams, light ships break off earlier | 100, same seeds | 15 | 95 s | 46% |
+| the same, whole 30-minute matches | 25 | 5, and **0 at the end** (86 to 75 kills) | 69 s | 54% |
+| 3 teams, both runs | 60 | 0 | 80 and 111 s | 52 and 47% |
+| 4 teams, both runs | 60 | 0 | 124 and 145 s | 45 and 39% |
+
+- After the fifth minute lives settle at 60 to 64 s with 2 teams. By `median grows with hull ^ 1.9`, **+15% on the five hulls** gives 1.3 times that, about 80 s. The Scout stays at 165: it is flown early, when lives are long
+  enough. This last step, the beams at 34 and 38 and the higher behind-on-kills gold are by formula and **not yet measured**.
+- Early lead: the leaders' share peaks in minutes 4 to 6, when the first hulls arrive, and is back near 55% by minute 10.
+
 **Dropping in late.** Against a full Scout, by formula (1 = even):
 
 | Newcomer | Duel ratio |
@@ -909,11 +950,11 @@ reward come at once.
     compare real lives with the owner's 90 s median (and most lives between 30 s and 3 min) and correct what makes them differ, then the prices.
 11. The kill gold table is asserted cell by cell, plus: survival pauses in the home dock ring, runs on the station, and the third
     kill of the same victim in 3 minutes pays a base of 25 with streak and survival in full.
-12. Behind on kills: 0 extra at 3 kills behind, 1 at 4, 2 at 8, 3 at 12 and at 40; nobody's income is ever below what it was without the rule.
+12. Behind on kills: 0 extra at 2 kills behind, 1 at 3, 2 at 6, 3 at 9 and at 40; nobody's income is ever below what it was without the rule.
 13. 100 bot matches with 2 teams: at most 10 with 70% or more of the kills on one side after 10 minutes. Median life 80 to 100 s over 25 or more matches.
 14. 100 bot matches with 3 teams and the docks dealt at random: each team wins 23 to 43.
 15. A saver in an even match has the Dreadnought's price after 7 to 9 minutes in the median, by the chain of lives in section 4.
-16. In a 30-minute bot match with the hulls on, every hull is flown by somebody, and no team flies two Dreadnoughts by the bots' own choice.
+16. In a 30-minute bot match with 2 teams and the hulls on, every hull but the Scout is flown at 15 minutes (teams of 3 and 4 have too few ships for that), and no team flies two Dreadnoughts by the bots' own choice.
 17. Dying changes no owned hull, gun or part; the ship is back in the hull it died in.
 
 ## Plan v1 (planned 2026-12-25)
