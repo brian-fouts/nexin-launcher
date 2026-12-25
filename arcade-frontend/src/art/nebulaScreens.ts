@@ -31,4 +31,8 @@ export function dressNebula(overlay: HTMLElement, loading = false) {
     if (team >= 0) h.prepend(emblem(team, "big"));
     box.className = h.className; h.before(box); box.append(h); if (table) box.append(table);
   }
+  for (const table of sum.querySelectorAll("table")) {
+    const deaths = [...table.querySelectorAll("th")].findIndex((x) => x.textContent === "Deaths");
+    for (const row of table.querySelectorAll("tbody tr")) row.querySelectorAll("td")[deaths]?.classList.remove("best"); // the most deaths are nothing to be proud of
+  }
 }
