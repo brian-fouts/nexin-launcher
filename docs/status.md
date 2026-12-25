@@ -459,3 +459,6 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-25: **Nexin Nebula small update live** (9f0d6e09, about 13:04): a ship launches towards the station before the mouse has moved,
   station and ship art at about half the triangles, the Scout breaks up along ragged edges, models load from versioned addresses. The
   server rules for the five bigger ships are in, switched off (`hulls` False). Next release: `public/models/nebula` can be deleted.
+- 2026-12-25: **Nexin Nebula steering options live** (1595522b, about 14:45; owner feedback): an options popover (O) with "Follow the ship"
+  (new default: W flies towards the crosshair, S backwards, A and D sideways) and "Follow the screen" (as before), kept in the browser.
+  Live check passed. Open with the owner: S as the first key in the dock launches forward first.
