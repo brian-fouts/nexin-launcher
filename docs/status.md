@@ -462,3 +462,9 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-25: **Nexin Nebula steering options live** (1595522b, about 14:45; owner feedback): an options popover (O) with "Follow the ship"
   (new default: W flies towards the crosshair, S backwards, A and D sideways) and "Follow the screen" (as before), kept in the browser.
   Live check passed. Open with the owner: S as the first key in the dock launches forward first.
+- 2026-12-25: **Nexin Nebula Release 3 live** (337968000, about 16:55; docs/arcade/nexin-nebula.md): five bigger ships (Interceptor, Fighter,
+  Gunship, Missile frigate, Dreadnought) with two guns each, paid for in installments that survive death, bots that fly all six, up to 5
+  extra gold per second for a team behind on kills, a shop that fits low windows (Castle Squabble's Build menu too). Bot matches: 13 of 200
+  two-team matches one-sided at 10 minutes. Pi 5 step at most 1.15 ms with all six ships. Off switch: `hulls` False in a new commit.
+  Open: one team runs away with minutes 1 to 6 in 24% of two-team matches (target 20%), look at the first 40 matches between people;
+  nobody has listened to the 19 new sounds; S as the first key in the dock launches forward first (asked the owner).
