@@ -1,0 +1,130 @@
+// Nexin Nebula on screen: three.js from straight above, the camera always on your ship, everything placed relative to it
+// the shortest way round the map (P8), so numbers stay small and the seam is nowhere. Only the artist's pieces are drawn
+// ("dev graphics are not allowed"): what has no art yet is simply not there. Nothing is allocated per frame.
+import { NoToneMapping, Scene, SRGBColorSpace, WebGLRenderer } from "three";
+import { NebulaFx } from "../art/nebulaFx";
+import { teamColor } from "../art/nebulaMaterial";
+import { ARM_ANGLES, lightScene, loadModels, ScoutModel, StationModel, STATION, topCamera, type StationLook } from "../art/nebulaModels";
+import { NebulaSpace } from "../art/nebulaSpace";
+import { diff } from "./nebulaWrap";
+import type { Shot } from "./nebulaPredict";
+
+/** One of the 12 ships, as drawn this frame. */
+export interface ShipDraw { on: boolean; x: number; y: number; a: number; px: number; py: number; hurt: boolean; shield: boolean; flash: number }
+export interface Spark { on: boolean; x: number; y: number; a: number; team: number; t: number; size: number; seed: number }
+export interface Flash { on: boolean; ship: number; gun: number; side: number; a: number; t: number }
+export interface Boom { on: boolean; x: number; y: number; vx: number; vy: number; t: number; team: number; seed: number }
+export interface Frame {
+  now: number; // s, the page's clock
+  cx: number; cy: number; w: number; h: number; // camera and the world box on screen
+  me: number; ships: ShipDraw[]; shots: readonly Shot[]; sparks: Spark[]; flashes: Flash[]; booms: Boom[];
+  station: { x: number; y: number; look: StationLook } | null;
+}
+export const MUZZLE_S = 0.05, SPARK_S = 0.22, BOOM_S = 0.7;
+
+export class NebulaScene {
+  readonly calls = { draw: 0, triangles: 0 };
+  private constructor(readonly canvas: HTMLCanvasElement, private renderer: WebGLRenderer, private scene: Scene, private cam: ReturnType<typeof topCamera>,
+    private space: NebulaSpace, private fx: NebulaFx, private models: ScoutModel[], private station: StationModel) {}
+
+  /** Loads everything, then draws one frame with all of it, so nothing is built or uploaded mid-match (F6). */
+  static async load(under: HTMLCanvasElement, teamOf: readonly number[]): Promise<NebulaScene> {
+    const [models, space, fx] = await Promise.all([loadModels(), NebulaSpace.load(), NebulaFx.load()]);
+    const canvas = document.createElement("canvas");
+    canvas.style.pointerEvents = "none"; // the page's own canvas under it takes the mouse
+    const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping; renderer.setClearColor(0x05040d);
+    const scene = new Scene(), cam = topCamera();
+    lightScene(scene, renderer);
+    const ships = teamOf.map((t) => new ScoutModel(models, t)), station = new StationModel(models);
+    scene.add(space.group, fx.under.mesh, fx.over.mesh, station.group, ...ships.map((s) => s.group));
+    const s = new NebulaScene(canvas, renderer, scene, cam, space, fx, ships, station);
+    s.size(64, 64, 1);
+    for (const hurt of [false, true]) {
+      ships.forEach((m, i) => { m.place(i * 40 - 220, 0, i, i); m.look({ hurt, shield: 1 }); });
+      const p = hurt ? "hurt" as const : "whole" as const;
+      station.place(0, 0); station.look({ team: 0, arms: [p, p, p, "gone"], orb: p, open: hurt ? 1 : 0, burnt: 0, aim: ARM_ANGLES }, 0);
+      fx.begin(); fx.burn(0, 0, 9, 0, 1); fx.slug(9, 9, 0, teamColor(0)); fx.jet(0, 0, 0, 20, 9, 1, 0); fx.end();
+      s.box(1192, 671); space.update(0, 0, 596, 335, 1); renderer.render(scene, cam);
+    }
+    under.after(canvas);
+    return s;
+  }
+  private box(w: number, h: number) { const c = this.cam; if (c.right !== w / 2 || c.top !== h / 2) { c.left = -w / 2; c.right = w / 2; c.top = h / 2; c.bottom = -h / 2; c.updateProjectionMatrix(); } }
+  private sw = 0; private sh = 0; private dpr = 0;
+  size(w: number, h: number, dpr: number) {
+    if (w === this.sw && h === this.sh && dpr === this.dpr) return;
+    this.sw = w; this.sh = h; this.dpr = dpr;
+    this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false);
+  }
+  /** Keeps to the play area the HUD leaves (the page's canvas). */
+  follow(under: HTMLCanvasElement) {
+    const a = this.canvas.style, b = under.style;
+    if (a.top !== b.top) a.top = b.top;
+    if (a.height !== b.height) a.height = b.height;
+  }
+  /** The place of a ship's muzzle on the map's axes, relative to the camera, as it stands now. */
+  muzzle(i: number, side: number, x: number, y: number, a: number, out: { x: number; y: number; a: number }) {
+    const m = this.models[i]; m.place(x, y, a, i); return m.point(side ? "muzzle_l" : "muzzle_r", out);
+  }
+
+  draw(f: Frame) {
+    const { fx, station: st } = this, { cx, cy, now } = f, hw = f.w / 2 + 90, hh = f.h / 2 + 90;
+    this.box(f.w, f.h); this.space.update(cx, cy, f.w / 2, f.h / 2, this.dpr); fx.begin();
+    const s = f.station, sx = s ? diff(cx, s.x) : 0, sy = s ? diff(cy, s.y) : 0;
+    const sees = !!s && Math.abs(sx) < hw + STATION.armTip && Math.abs(sy) < hh + STATION.armTip;
+    st.group.visible = sees;
+    if (s && sees) {
+      st.place(sx, sy); st.look(s.look, now);
+      for (let i = 0; i < 4; i++) if (s.look.arms[i] === "hurt") {
+        const u = STATION.deckR + 22, c = Math.cos(ARM_ANGLES[i]), n = Math.sin(ARM_ANGLES[i]);
+        fx.burn(sx + c * u - n * 11, sy + n * u + c * 11, 19, now, 2 + i);
+      }
+    }
+    for (let i = 0; i < f.ships.length; i++) {
+      const o = f.ships[i], m = this.models[i], x = diff(cx, o.x), y = diff(cy, o.y), on = o.on && Math.abs(x) < hw && Math.abs(y) < hh;
+      m.group.visible = on;
+      if (!on) continue;
+      m.place(x, y, o.a, i === f.me ? 50 : i); m.look({ hurt: o.hurt, shield: o.shield ? 1 : 0, flash: o.flash, t: now }); m.thrust(fx, o.px, o.py, now);
+      if (s && sees && StationModel.covers(diff(s.x, o.x), diff(s.y, o.y), s.look.arms)) fx.shipShadow(x, y, o.a, 60, 9);
+      if (o.hurt) { const p = m.point("mount_shield_2", P); fx.burn(p.x, p.y, 9, now, i); }
+    }
+    for (const b of f.shots) {
+      if (b.done) continue;
+      const x = diff(cx, b.px), y = diff(cy, b.py);
+      if (Math.abs(x) > hw || Math.abs(y) > hh) continue;
+      if (b.w === "arm") fx.shell(x, y, b.a, teamColor(b.team)); else fx.slug(x, y, b.a, teamColor(b.team));
+    }
+    for (const q of f.flashes) {
+      if (!q.on) continue;
+      const k = (now - q.t) / MUZZLE_S;
+      if (k >= 1 || k < 0) { q.on = false; continue; }
+      if (q.gun >= 0) {
+        if (!s || !sees) continue;
+        const gx = sx + Math.cos(ARM_ANGLES[q.gun]) * STATION.gunAt, gy = sy + Math.sin(ARM_ANGLES[q.gun]) * STATION.gunAt, side = q.side ? 5 : -5;
+        fx.muzzle(gx + Math.cos(q.a) * 23 - Math.sin(q.a) * side, gy + Math.sin(q.a) * 23 + Math.cos(q.a) * side, q.a, teamColor(s.look.team), 24, k);
+      } else if (this.models[q.ship].group.visible) { const p = this.models[q.ship].point(q.side ? "muzzle_l" : "muzzle_r", P); fx.muzzle(p.x, p.y, p.a, teamColor(this.models[q.ship].team), 14, k); }
+    }
+    for (const q of f.sparks) {
+      if (!q.on) continue;
+      const k = (now - q.t) / SPARK_S;
+      if (k >= 1 || k < 0) { q.on = false; continue; }
+      const x = diff(cx, q.x), y = diff(cy, q.y);
+      if (Math.abs(x) < hw && Math.abs(y) < hh) fx.impact(x, y, q.a, teamColor(q.team), q.size, k, q.seed);
+    }
+    for (const q of f.booms) { // a ship going down: its flash and burning remains, until the wreck pieces are drawn
+      if (!q.on) continue;
+      const age = now - q.t;
+      if (age >= BOOM_S || age < 0) { q.on = false; continue; }
+      const x = diff(cx, q.x) + q.vx * age, y = diff(cy, q.y) + q.vy * age;
+      if (Math.abs(x) > hw || Math.abs(y) > hh) continue;
+      for (let i = 0; i < 3; i++) if (age < 0.4) fx.impact(x + Math.cos(q.seed + i * 2.1) * 8, y + Math.sin(q.seed + i * 2.1) * 8, q.seed + i * 2.1, teamColor(q.team), 46, age / 0.4, q.seed + i);
+      const z = 1 - age / BOOM_S;
+      for (let i = 0; i < 3; i++) fx.burn(x + Math.cos(q.seed + i * 2.4) * (4 + 30 * age), y + Math.sin(q.seed + i * 2.4) * (4 + 30 * age), 13 * z, now, q.seed + i);
+    }
+    fx.end(); this.renderer.render(this.scene, this.cam);
+    this.calls.draw = this.renderer.info.render.calls; this.calls.triangles = this.renderer.info.render.triangles;
+  }
+  destroy() { this.renderer.dispose(); this.canvas.remove(); }
+}
+const P = { x: 0, y: 0, a: 0 };

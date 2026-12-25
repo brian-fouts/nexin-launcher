@@ -29,6 +29,7 @@ import flintlock from "./games/flintlock";
 import skimmer from "./games/skimmer";
 import fang from "./games/fang";
 import een from "./games/een";
+import nebula from "./games/nebula";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
 import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
@@ -37,7 +38,7 @@ import { installNavGuard } from "./navGuard";
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
   "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape, "capture-the-flag": flintlock,
-  "skimmer-skirmish": skimmer, "of-fire-and-fang": fang, een,
+  "skimmer-skirmish": skimmer, "of-fire-and-fang": fang, een, "nexin-nebula": nebula,
 };
 
 const app = document.getElementById("app")!;

@@ -23,7 +23,6 @@ MINUTES = {"min": 5, "max": 60, "step": 5, "default": 30}
 RESPAWN = 5.0
 IDLE = 60.0  # s without a key or the mouse: a bot flies until the next input
 KILL_CREDIT = 10.0  # s: a hit this recent counts for the kill or the assist
-RELOAD_HOLD = 30.0  # s: a ship its person just left goes to someone else only if nothing else is free (J9)
 SAVED_MAX = 64  # saved ships of people who left (T9)
 
 # ------------------------------------------------------------------------------------------------ map

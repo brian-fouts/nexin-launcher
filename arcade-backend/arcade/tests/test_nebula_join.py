@@ -57,6 +57,21 @@ def test_ties_go_to_fewest_people_then_kills_then_chance():
     assert len(picked) == 4 and min(picked.values()) >= 5
 
 
+def test_a_ship_left_seconds_ago_never_outranks_the_kills():
+    for seed in range(40):
+        g = game(2, begin=False, seed=seed)
+        for i in range(12):
+            g.add_player(f"p{i}", "x")
+        g.begin()
+        g.score = [3, 50]
+        g.set_connected(team(g, 1)[0].pid, False)
+        run(g, 40, 1.0)
+        g.set_connected(team(g, 0)[0].pid, False)
+        run(g, 5, 1.0)
+        g.add_player("new", "y")
+        assert g.ship_of("new").team == 0
+
+
 def test_a_joiner_takes_a_never_flown_ship_then_the_one_left_longest_ago():
     g = game(begin=False)
     for i in range(12):

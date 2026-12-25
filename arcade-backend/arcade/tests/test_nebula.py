@@ -11,7 +11,7 @@ import pytest
 from arcade.games import nebula, nebula_data as D, nebula_math as M
 from arcade.games.nebula import DEAD, DOCKED, FLYING, NEVER
 from arcade.games.nebula_wrap import diff, norm
-from arcade.tests.nebula_kit import DT, OFF, ON, PLACES, at, fit, game, put, run, shoot, team
+from arcade.tests.nebula_kit import DT, OFF, ON, PLACES, at, fit, game, own_station, put, quiet_guns, run, shoot, team
 
 at_every_place = pytest.mark.parametrize("px,py", PLACES, ids=["middle", "seam-x", "seam-y", "corner"])
 
@@ -567,6 +567,24 @@ def test_swapping_hulls_keeps_health_share_reload_and_timers():
     assert not g.swap(s, "scout")  # at most one per half second
     g.t += 0.5
     assert g.swap(s, "scout") and s.gun == "light" and s.hull == 75
+
+
+def test_holding_a_beam_hull_does_not_reload_the_siege_gun():
+    g = game()
+    own_station(g, 0)
+    quiet_guns(g)
+    s = put(g, fit(g, g.ships[0], "dreadnought"), D.STATION_X, D.STATION_Y - 100)
+    s.owned.add("interceptor")
+    s.fire = True
+    shells = {}
+    for _ in range(180):  # 6 s, swapping as often as it goes
+        g.step(DT)
+        for b in g.shots:
+            if b.w == "siege":
+                shells.setdefault(b.id, g.t)
+        g.swap(s, "interceptor" if s.cls == "dreadnought" else "dreadnought")
+    t = list(shells.values())
+    assert len(t) >= 2 and all(b - a >= 2.5 - DT - 1e-6 for a, b in zip(t, t[1:]))  # (a tick's rounding carries over)
 
 
 # ================================================================================================ release switches

@@ -1,0 +1,304 @@
+// Nexin Nebula (docs/arcade/nexin-nebula.md): teams of small ships fight over one station on a map that wraps round.
+// WASD thrusts, the mouse aims, the left button fires. The server decides everything; this sends what you press and draws
+// its views, all on one timeline (nebulaPredict.ts), so shots land where enemies appear. Messages go only into the HUD's
+// fixed places (nebulaHud.ts).
+import { audioCtx, loadClips, play } from "../audio";
+import { ARM_ANGLES, STATION, type StationLook } from "../art/nebulaModels";
+import { NebulaHud } from "./nebulaHud";
+import { deathHint, gunOf, Sender, stationNews, stationParts, thrustOf, turn, viewBox, type Part, type StationRow } from "./nebulaLogic";
+import { Clock, meetsArm, meetsCircle, Other, Own, Shots, Trigger, type Flight, type Shot } from "./nebulaPredict";
+import { NebulaScene, type Boom, type Flash, type Frame, type ShipDraw, type Spark } from "./nebulaScene";
+import { NEBULA_CLIPS, NEBULA_SOUNDS } from "./nebulaSounds";
+import { crosshairCursor } from "./skimmerShip";
+import { diff, dist, norm } from "./nebulaWrap";
+import { canvasSize, type GameClient, type GameCtx } from "./types";
+
+const SHIPS = 12;
+/** For scripts/nebula-play.mjs and the tests: what the page has drawn and measured. */
+export interface NebulaPerf { ready: boolean; frames: number; ms: number[]; calls: number; triangles: number; clears: number; me: { x: number; y: number; gap: number }; cam: { x: number; y: number }; view: { w: number; h: number }; writes: number; views: number; frame: Frame }
+
+export default function nebula(c: GameCtx): GameClient {
+  const hud = new NebulaHud(c), player = c.role === "player";
+  const time = new Clock(), own = new Own(time), shots = new Shots(), gun = new Trigger(), sender = new Sender();
+  const others = Array.from({ length: SHIPS }, () => new Other());
+  const flights: Flight[] = Array.from({ length: SHIPS }, () => ({ thrust: 0, top: 0, friction: 0 }));
+  const ships: ShipDraw[] = Array.from({ length: SHIPS }, () => ({ on: false, x: 0, y: 0, a: 0, px: 0, py: 0, hurt: false, shield: false, flash: 0 }));
+  const level = new Array(SHIPS).fill(4), flags = new Array(SHIPS).fill(0), deg: (number | null)[] = new Array(SHIPS).fill(null);
+  const flashAt = new Array(SHIPS).fill(-1e9), aimed = new Array(SHIPS).fill(0), aimedAt = new Array(SHIPS).fill(-1e9), fresh = new Array(SHIPS).fill(true);
+  const sparks: Spark[] = Array.from({ length: 48 }, () => ({ on: false, x: 0, y: 0, a: 0, team: 0, t: 0, size: 19, seed: 0 }));
+  const flashes: Flash[] = Array.from({ length: 24 }, () => ({ on: false, ship: 0, gun: -1, side: 0, a: 0, t: 0 }));
+  const booms: Boom[] = Array.from({ length: 12 }, () => ({ on: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, team: 0, seed: 0 }));
+  const box = { w: 1192, h: 671, k: 1 }, held = new Set<string>(), thrust = { x: 0, y: 0 }, mouse = { x: 0, y: 0, down: false, in: false };
+  const arms: Part[] = ["none", "none", "none", "none"], built = [false, false, false, false], out = [0, 0, 0, 0], gunAim: number[] = [...ARM_ANGLES], gunSeen = [-1e9, -1e9, -1e9, -1e9];
+  const look: StationLook = { team: -1, arms, orb: "none", open: 0, burnt: 0, aim: gunAim, out };
+  const frame: Frame = { now: 0, cx: 0, cy: 0, w: 1192, h: 671, me: -1, ships, shots: shots.list, sparks, flashes, booms, station: null };
+  const place = { x: 0, y: 0, look };
+  const perf: NebulaPerf = { ready: false, frames: 0, ms: [], calls: 0, triangles: 0, clears: 0, me: { x: 0, y: 0, gap: 0 }, cam: { x: 0, y: 0 }, view: box, writes: 0, views: 0, frame };
+  (window as unknown as { __nebula: NebulaPerf }).__nebula = perf;
+  let stat: any = null, g: any = null, me: any = null, scene: NebulaScene | null = null, loading = false, gone = false;
+  let seq = 0, press = 0, aim = 0, reach = 0, ever = false, wasOwner = -1, side = 0, last = 0, aspect = 16 / 9;
+  let hint = "", life = -1, born = 0, sheltered = -1e9, camSet = false, launched = false, clips = false, started = false, cursor = "";
+  const P = { x: 0, y: 0, a: 0 };
+
+  const sfx = (k: keyof typeof NEBULA_SOUNDS, x?: number, y?: number) => {
+    const s = NEBULA_SOUNDS[k];
+    if (x === undefined) { play(s.clip, { vol: s.vol, gap: s.gap }); return; }
+    const dx = diff(frame.cx, x), far = Math.hypot(dx, diff(frame.cy, y!)) / box.w; // softer towards the screen's edge
+    if (far < 1) play(s.clip, { vol: s.vol * (1 - 0.6 * far), gap: s.gap, pan: (dx / box.w) * 0.8 });
+  };
+  const spark = (x: number, y: number, a: number, team: number, size = 19) => {
+    let q = sparks[0]; for (const s of sparks) { if (!s.on) { q = s; break; } if (s.t < q.t) q = s; }
+    q.on = true; q.x = x; q.y = y; q.a = a; q.team = team; q.t = frame.now; q.size = size; q.seed = (q.seed + 31) % 97;
+  };
+  const flash = (ship: number, gunNo: number, a: number, s: number) => {
+    let q = flashes[0]; for (const f of flashes) { if (!f.on) { q = f; break; } if (f.t < q.t) q = f; }
+    q.on = true; q.ship = ship; q.gun = gunNo; q.a = a; q.side = s; q.t = frame.now;
+  };
+  const teamOf = (i: number) => Math.floor(i / stat.perTeam);
+
+  // -------------------------------------------------------------------------------------------- loading
+  const load = () => {
+    if (loading || scene || gone || !stat) return;
+    loading = true;
+    NebulaScene.load(c.canvas, Array.from({ length: SHIPS }, (_, i) => teamOf(i))).then((s) => { if (gone) s.destroy(); else { scene = s; perf.ready = true; } })
+      .catch(() => { setTimeout(load, 2000); }) // a file is missing: the loading screen stays, and it is asked for again
+      .finally(() => { loading = false; });
+  };
+
+  // -------------------------------------------------------------------------------------------- input
+  const aimNow = () => {
+    const [w, h] = canvasSize(c.canvas), x = (mouse.x - w / 2) / box.k, y = (mouse.y - h / 2) / box.k;
+    if (mouse.in) { aim = Math.atan2(y, x); reach = Math.min(1000, Math.hypot(x, y)); }
+  };
+  const send = (now: number, hard: boolean) => {
+    if (!player || !me) return;
+    aimNow();
+    if (!sender.due(now, hard, aim)) return;
+    sender.sent(now, aim);
+    time.input(++seq, thrust.x, thrust.y, aim, now);
+    c.send({ seq, mx: thrust.x, my: thrust.y, aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach), fire: mouse.down ? 1 : 0, press, aspect });
+  };
+  const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey;
+  const steer = () => { const { x, y } = thrust; thrustOf(held, thrust); if (x !== thrust.x || y !== thrust.y) pending = true; };
+  let pending = false;
+  const kd = (e: KeyboardEvent) => { if (typing(e) || !/^Key[WASD]$/.test(e.code)) return; held.add(e.code); steer(); if (pending) { pending = false; send(performance.now(), true); } };
+  const ku = (e: KeyboardEvent) => { if (!held.delete(e.code)) return; steer(); if (pending) { pending = false; send(performance.now(), true); } };
+  const pm = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.in = true; };
+  const pd = (e: PointerEvent) => { if (e.button !== 0) return; pm(e); mouse.down = true; press++; gun.press(time.at(performance.now())); send(performance.now(), true); };
+  const pu = (e: PointerEvent) => { if (e.button !== 0 || !mouse.down) return; mouse.down = false; send(performance.now(), true); };
+  const blur = () => { held.clear(); mouse.down = false; steer(); send(performance.now(), true); };
+  const cm = (e: Event) => e.preventDefault();
+  if (player) {
+    window.addEventListener("keydown", kd); window.addEventListener("keyup", ku); window.addEventListener("blur", blur);
+    window.addEventListener("pointerup", pu); window.addEventListener("pointermove", pm); c.canvas.addEventListener("pointerdown", pd);
+  }
+  c.canvas.addEventListener("contextmenu", cm);
+
+  // -------------------------------------------------------------------------------------------- the server's word
+  const muzzleOf = (r: any, o: { x: number; y: number; d: number }): boolean => {
+    const team = r[2], x = r[3], y = r[4], ux = Math.cos(r[5]), uy = Math.sin(r[5]);
+    if (r[1] === "arm") {
+      const i = gunOf(diff(stat.station.x, x) - ux * 20, diff(stat.station.y, y) - uy * 20, ARM_ANGLES, STATION.gunAt);
+      if (i < 0) return false;
+      const gx = Math.cos(ARM_ANGLES[i]) * STATION.gunAt, gy = Math.sin(ARM_ANGLES[i]) * STATION.gunAt, s = side++ & 1;
+      gunAim[i] = r[5]; gunSeen[i] = frame.now; flash(0, i, r[5], s);
+      o.d = Math.max(0, diff(stat.station.x + gx, x) * ux + diff(stat.station.y + gy, y) * uy);
+      o.x = norm(stat.station.x + gx + ux * 23 - uy * (s ? 5 : -5)); o.y = norm(stat.station.y + gy + uy * 23 + ux * (s ? 5 : -5));
+      sfx("armGun", o.x, o.y);
+      return true;
+    }
+    let best = -1, bd = 30, along = 0;
+    for (const row of g.ships) { // its shooter lies behind it on its line
+      if (teamOf(row[0]) !== team) continue;
+      const dx = diff(row[1], x), dy = diff(row[2], y), back = dx * ux + dy * uy, off = Math.abs(dx * uy - dy * ux);
+      if (back > -20 && back < r[6] * 0.1 + 20 && off < bd) { bd = off; best = row[0]; along = back; }
+    }
+    if (best < 0) return false;
+    const s = side++ & 1, sh = ships[best];
+    aimed[best] = r[5]; aimedAt[best] = frame.now; o.d = Math.max(0, along);
+    if (!sh.on || !scene) return false;
+    sh.a = r[5]; flash(best, -1, r[5], s);
+    scene.muzzle(best, s, diff(frame.cx, sh.x), diff(frame.cy, sh.y), sh.a, P);
+    o.x = norm(frame.cx + P.x); o.y = norm(frame.cy + P.y); sfx("shot", o.x, o.y);
+    return true;
+  };
+  const range = (w: string) => (w === "arm" ? stat.armGun.range : stat.weapons[w]?.range ?? 420);
+
+  const news = (fx: any[]) => {
+    for (const e of fx) {
+      if (e.k === "hit") {
+        let known = false; // the spark shown when it touched on this screen
+        for (const q of sparks) if (frame.now - q.t < 0.5 && dist(q.x, q.y, e.x, e.y) < 70) { known = true; break; }
+        if (!known) { spark(e.x, e.y, 0, -1); sfx("hit", e.x, e.y); }
+      } else if (e.k === "kill") {
+        hud.log.kill(e, me ? me.id : -1, hud.nameOf, stat.weapons);
+      } else if (e.k === "boom") {
+        const o = e.i === me?.id ? own.pos : others[e.i]?.pos; let b = booms[0]; for (const q of booms) { if (!q.on) { b = q; break; } if (q.t < b.t) b = q; }
+        b.on = true; b.x = o?.on ? o.x : e.x; b.y = o?.on ? o.y : e.y; b.vx = o?.on ? o.vx : 0; b.vy = o?.on ? o.vy : 0; b.t = frame.now; b.team = teamOf(e.i); b.seed = (b.seed + 17) % 89;
+        sfx("shipDown", b.x, b.y);
+      } else if (e.k === "arm" || e.k === "orb" || e.k === "take") {
+        const mine = !!me && (e.o === teamOf(me.id) || e.tm === teamOf(me.id));
+        hud.log.news(stationNews(e), mine);
+        if (e.k === "take") { ever = true; built.fill(false); sfx("capture"); } else if (e.k === "orb") { ever = true; spark(e.x, e.y, 0, e.o, 120); sfx("orbDown"); } else { spark(e.x, e.y, 0, e.o, 60); sfx("armBreak", e.x, e.y); }
+      }
+    }
+  };
+
+  const died = (now: number) => {
+    const t = teamOf(me.id); let foes = 0, friends = 0;
+    for (const r of g.ships) { if (r[0] === me.id || dist(r[1], r[2], me.x, me.y) > 650) continue; if (teamOf(r[0]) === t) friends++; else if (!(r[8] & 2)) foes++; }
+    const st = g.st as StationRow | null, near = dist(me.x, me.y, stat.station.x, stat.station.y) < 420;
+    hint = deathHint({ gun: me.by?.[1] ?? "", nearStation: near, theirStation: near && !!st && st.o >= 0 && st.o !== t && st.b > 0, leftStation: now / 1000 - sheltered, foes, friends, life: now / 1000 - born, fromDock: 0 });
+  };
+
+  const client: GameClient = {
+    state(view: any, fx: any[], s: any | undefined, now: number) {
+      if (s) { stat = s; load(); }
+      if (!stat || !view.ships) return;
+      const board = view.board ?? g?.board;
+      g = view; g.board = board; perf.views++;
+      frame.now = now / 1000;
+      const old = time.at(now), was = me;
+      me = view.me ?? null;
+      time.view(view.t, me ? me.seq : -1, me ? me.at : 0, now);
+      const s2 = time.at(now);
+      if (me && seq < me.seq) seq = me.seq; // a page that came back goes on counting
+      for (let i = 0; i < SHIPS; i++) if (others[i].pos.on) fresh[i] = false;
+      const inView = new Set<number>();
+      for (const r of view.ships) {
+        const i = r[0], cls = stat.classes[Object.keys(stat.classes)[r[9] ?? 0]] ?? stat.classes.scout, f = flights[i];
+        f.thrust = cls.thrust; f.top = cls.top; f.friction = stat.friction;
+        inView.add(i); level[i] = r[6]; flags[i] = r[8]; deg[i] = r[5];
+        if (me && i === me.id) continue;
+        others[i].view(r[1], r[2], r[3], r[4], r[5], r[7], view.t, old, s2, f);
+      }
+      for (let i = 0; i < SHIPS; i++) if (!inView.has(i) || (me && i === me.id)) { others[i].drop(); fresh[i] = true; }
+      if (me) {
+        own.view(me, me.auto ? deg[me.id] : null, view.t, old, s2, stat.friction);
+        if (me.life !== life) { life = me.life; born = now / 1000; launched = false; camSet = false; }
+        if (me.st === "dead" && was && was.st !== "dead" && was.id === me.id) died(now);
+        if (me.st === "flying" && stat && view.st?.o === teamOf(me.id) && view.st.b > 0 && dist(me.x, me.y, stat.station.x, stat.station.y) <= stat.station.deck) sheltered = now / 1000;
+        let mine = false; for (const q of shots.list) if (q.mine && q.id < 0) { mine = true; break; }
+        if (!mine) gun.sync(view.t + me.cd);
+      } else own.drop();
+      shots.view(view.shots, view.t, s2, range, muzzleOf);
+      const st = view.st as StationRow | null;
+      if (st) {
+        if (st.o >= 0 && st.b > 0) { ever = true; if (st.o !== wasOwner) built.fill(false); wasOwner = st.o; } else if (st.o < 0) { if (wasOwner >= 0) wasOwner = -1; }
+        for (let i = 0; i < 4; i++) if (st.o >= 0 && st.a[i] > 0) built[i] = true;
+      }
+      news(fx);
+      if (!started && view.t < 3) { started = true; sfx("start"); }
+      hud.view(view, stat, hint);
+    },
+
+    frame(now: number) {
+      hud.shell.hold(!scene);
+      hud.frame();
+      if (!stat || !g || !scene) return;
+      const t0 = performance.now(), dt = Math.min(0.1, Math.max(0, now / 1000 - last)); last = now / 1000; frame.now = last;
+      if (!clips && audioCtx()) { clips = true; void loadClips(NEBULA_CLIPS); }
+      const [w, h] = canvasSize(c.canvas);
+      viewBox(w, h, stat.viewArea, stat.aspect[0], stat.aspect[1], box); aspect = Math.round((w / Math.max(1, h)) * 100) / 100;
+      send(now, false);
+      const s = time.at(now), mine = me ? me.id : -1, alive = !!me && me.st !== "dead";
+      if (me) { const p = own.draw(s); frame.cx = p.x; frame.cy = p.y; } else if (!camSet) { frame.cx = stat.station.x; frame.cy = stat.station.y; }
+      camSet = true;
+      if (me && own.flying && !launched && !me.auto) { launched = true; if (me.st === "docked") sfx("launch"); }
+      for (let i = 0; i < SHIPS; i++) {
+        const q = ships[i];
+        if (i === mine) {
+          q.on = alive; if (!alive) continue;
+          q.x = own.pos.x; q.y = own.pos.y;
+          if (me.auto) { const a = deg[i] === null ? q.a : (deg[i]! * Math.PI) / 180; q.a = turn(q.a, a, 8 * dt); } else { aimNow(); q.a = aim; }
+          const push = own.flying && !me.auto; q.px = push ? thrust.x : 0; q.py = push ? thrust.y : 0;
+        } else {
+          q.on = others[i].pos.on; if (!q.on) continue;
+          const p = others[i].draw(s), d = deg[i]; q.x = p.x; q.y = p.y;
+          q.px = d === null ? 0 : Math.cos((d * Math.PI) / 180); q.py = d === null ? 0 : Math.sin((d * Math.PI) / 180);
+          // nobody is told where others aim (V2): a nose points where its last shot went, else where the ship is headed
+          const to = frame.now - aimedAt[i] < 1.2 ? aimed[i] : flags[i] & 2 ? Math.atan2(diff(p.y, stat.station.y), diff(p.x, stat.station.x)) : Math.hypot(p.vx, p.vy) > 25 ? Math.atan2(p.vy, p.vx) : q.a;
+          q.a = fresh[i] ? to : turn(q.a, to, 9 * dt); fresh[i] = false;
+        }
+        q.hurt = level[i] <= 2; q.shield = (flags[i] & 1) > 0; q.flash = frame.now - flashAt[i] < 0.05 ? 0.35 : 0;
+      }
+      // your gun
+      const wpn = me ? stat.weapons[me.gun] : null;
+      if (wpn && alive && !me.auto && own.flying) {
+        let ring = false; for (const [x, y] of stat.dock.at[stat.nteams]) if (dist(x, y, own.pos.x, own.pos.y) <= stat.dock.r) ring = true;
+        if (gun.fires(s, mouse.down, !ring, 1 / wpn.rate)) {
+          const k = side++ & 1; scene.muzzle(mine, k, 0, 0, aim, P);
+          shots.fire(seq, me.gun, teamOf(mine), own.pos.x, own.pos.y, norm(frame.cx + P.x), norm(frame.cy + P.y), aim, wpn.speed, wpn.range, s);
+          flash(mine, -1, aim, k); sfx("shot", own.pos.x, own.pos.y);
+        }
+      }
+      shots.step(s, meets, met);
+      station(dt);
+      cross();
+      scene.size(w, h, Math.min(2, window.devicePixelRatio || 1)); scene.follow(c.canvas);
+      frame.w = box.w; frame.h = box.h; frame.me = mine; frame.station = g.st ? place : null;
+      scene.draw(frame);
+      perf.frames++; perf.calls = scene.calls.draw; perf.triangles = scene.calls.triangles; perf.writes = hud.writes;
+      perf.me.x = own.pos.x; perf.me.y = own.pos.y; perf.me.gap = own.gap; perf.cam.x = frame.cx; perf.cam.y = frame.cy;
+      if (perf.ms.length >= 600) perf.ms.length = 0; perf.ms.push(performance.now() - t0);
+    },
+    busy: () => !scene,
+    notice: hud.shell.notice,
+    destroy() {
+      gone = true; scene?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
+      window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
+      window.removeEventListener("pointerup", pu); window.removeEventListener("pointermove", pm); c.canvas.removeEventListener("pointerdown", pd); c.canvas.removeEventListener("contextmenu", cm);
+    },
+  };
+
+  let struck = -1;
+  /** What a shot reaches on this screen: an enemy ship, the held station, a dock's ring. */
+  const meets = (o: Shot, x: number, y: number, dx: number, dy: number): number | null => {
+    let best: number | null = null; struck = -1;
+    const r = o.w === "arm" ? stat.armGun.r : stat.weapons[o.w]?.r ?? 3;
+    for (let i = 0; i < SHIPS; i++) {
+      const q = ships[i];
+      if (!q.on || teamOf(i) === o.team || flags[i] & 2) continue;
+      const k = meetsCircle(x, y, dx, dy, q.x, q.y, stat.classes.scout.r + r);
+      if (k !== null && (best === null || k < best)) { best = k; struck = i; }
+    }
+    for (const [cx, cy] of stat.dock.at[stat.nteams]) { const k = meetsCircle(x, y, dx, dy, cx, cy, stat.dock.r); if (k !== null && (best === null || k < best)) { best = k; struck = -2; } }
+    const st = g.st as StationRow | null, S = stat.station;
+    if (st && st.o >= 0 && st.b > 0 && st.o !== o.team) {
+      const rx = diff(S.x, x), ry = diff(S.y, y);
+      if (rx * rx + ry * ry < 330 * 330) {
+        const k = meetsCircle(x, y, dx, dy, S.x, S.y, S.orb + r); if (k !== null && (best === null || k < best)) { best = k; struck = -1; }
+        for (let i = 0; i < 4; i++) { if (!(st.a[i] > 0)) continue; const q = meetsArm(rx, ry, dx, dy, ARM_ANGLES[i], S.armFrom, S.armTo, S.armHalf + r); if (q !== null && (best === null || q < best)) { best = q; struck = -1; } }
+      }
+    }
+    return best;
+  };
+  const met = (o: Shot, x: number, y: number) => {
+    if (struck === -2) return; // a dock's ring stops it (its ripple comes with the dock's art)
+    if (struck >= 0) flashAt[struck] = frame.now;
+    spark(x, y, o.a + Math.PI, o.team, o.w === "arm" ? 24 : 19); sfx("hit", x, y);
+  };
+  const station = (dt: number) => {
+    const st = g.st as StationRow | null; if (!st) return;
+    const p = stationParts(st, ever, built, arms), ease = Math.min(1, dt / 0.5);
+    place.x = stat.station.x; place.y = stat.station.y;
+    look.team = st.o >= 0 && st.b > 0 ? st.o : -1; look.orb = p.orb; look.burnt = p.burnt ? 1 : 0;
+    look.open += Math.max(-ease, Math.min(ease, (p.open ? 1 : 0) - look.open));
+    for (let i = 0; i < 4; i++) {
+      const up = arms[i] === "whole" || arms[i] === "hurt"; out[i] = up ? Math.min(1, out[i] + dt / 0.8) : 0;
+      let to = ARM_ANGLES[i] + 0.5 * Math.sin(frame.now * 0.7 + i * 1.6);
+      if (frame.now - gunSeen[i] < 1) continue; // it points where it last fired
+      const gx = stat.station.x + Math.cos(ARM_ANGLES[i]) * STATION.gunAt, gy = stat.station.y + Math.sin(ARM_ANGLES[i]) * STATION.gunAt; let near = 380;
+      for (let k = 0; k < SHIPS; k++) if (ships[k].on && teamOf(k) !== look.team) { const d = dist(gx, gy, ships[k].x, ships[k].y); if (d < near) { near = d; to = Math.atan2(diff(gy, ships[k].y), diff(gx, ships[k].x)); } }
+      gunAim[i] = turn(gunAim[i], to, 3 * dt);
+    }
+  };
+  /** The crosshair, as in Skimmer: another colour over an enemy, nothing else. */
+  const cross = () => {
+    if (!player) return;
+    const x = norm(frame.cx + Math.cos(aim) * reach), y = norm(frame.cy + Math.sin(aim) * reach); let hot = false;
+    if (me) for (let i = 0; i < SHIPS; i++) if (ships[i].on && teamOf(i) !== teamOf(me.id) && dist(x, y, ships[i].x, ships[i].y) <= 20) { hot = true; break; }
+    const k = hot ? "hot" : "idle"; if (k !== cursor) { cursor = k; c.canvas.style.cursor = crosshairCursor(hot); }
+  };
+  return client;
+}
