@@ -61,6 +61,9 @@ class BaseGame:
 
     # input acts the room passes on while the game is still loading: data requests only, never moves (room.command)
     LOADING_ACTS: tuple = ()
+    # held keys count while the game still loads: the game takes such a message without its clock running (Nexin Nebula:
+    # a key pressed on the loading screen starts your match)
+    LOADING_KEYS = False
 
     def command(self, pid: str, msg: dict) -> None:
         """An input from a player (never trusted: validate everything)."""

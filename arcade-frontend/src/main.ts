@@ -37,6 +37,7 @@ import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
 import { LOST_TEXT, afterNoTicket, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
+import { EarlyKeys } from "./earlyKeys";
 import { installNavGuard } from "./navGuard";
 
 const FACTORIES: Record<string, GameFactory> = {
@@ -142,6 +143,7 @@ function playPage(gi: GameInfo) {
   // me.id is this room's ordinal for you ("p1", "p2"...; "" when watching), the id the game view uses: never your
   // identity id (room.py Room.ords). Don't store or send it anywhere outside this room.
   let me = { id: "", name: "", role: "player" };
+  const early = gi.slug === "nexin-nebula" ? new EarlyKeys(window, /^Key[WASD]$/) : null; // no press on the way in is lost
   let client: GameClient | null = null;
   let lastRoom: any = null;
   let phase = "connecting";
@@ -223,6 +225,7 @@ function playPage(gi: GameInfo) {
     }
     // no game-start sound: the owner rejected the start drum (2026-12-20)
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
+    if (client && m.g) early?.play();
     if (shows === "ended") renderEnd(m.room);
     else if (overlayNow(phase, client?.loadNote?.()) === "loading") renderLoading(m.room);
     else { overlay.classList.add("hidden"); loadingCard = null; }

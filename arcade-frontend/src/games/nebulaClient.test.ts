@@ -115,8 +115,8 @@ describe("Nexin Nebula client", () => {
     for (const code of ["KeyQ", "KeyE", "KeyB", "Space", "Digit1", "ArrowUp"]) { dom.dispatch(dom.canvas, "keydown", { code, key: code }); now += 60; }
     expect(sent.filter((m) => m.mx || m.my || m.fire)).toHaveLength(0);
     dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); expect(sent[sent.length - 1]).toMatchObject({ mx: 1, my: 0, fire: 0 });
-    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aspect", "fire", "life", "mx", "my", "press", "seq"]);
-    dom.dispatch(dom.window as any, "pointermove", { clientX: 640, clientY: 600 }); now += 60; client.frame(now); expect(Object.keys(sent[sent.length - 1]).sort()).toEqual(["aim", "aspect", "dist", "fire", "life", "mx", "my", "press", "seq"]);
+    const keys = new Set(sent.flatMap((m) => Object.keys(m))); expect([...keys].sort()).toEqual(["aspect", "fire", "go", "life", "mx", "my", "press", "seq"]);
+    dom.dispatch(dom.window as any, "pointermove", { clientX: 640, clientY: 600 }); now += 60; client.frame(now); expect(Object.keys(sent[sent.length - 1]).sort()).toEqual(["aim", "aspect", "dist", "fire", "go", "life", "mx", "my", "press", "seq"]);
   });
   it("until the mouse first moves the ship keeps the server's heading: docked, launched, after a respawn and on a page that came back", async () => {
     const last = () => sent[sent.length - 1], mine = () => { const f = S.drawn[S.drawn.length - 1]; return { a: f.ships[0].a, x: f.cx, y: f.cy }; }, key = (type: string) => dom.dispatch(dom.canvas, type, { code: "KeyW", key: "w" });
@@ -174,6 +174,29 @@ describe("Nexin Nebula client", () => {
     dom.dispatch(dom.canvas, "keydown", { code: "KeyD", key: "d" }); const seq = sent[sent.length - 1].seq; step(view(alone, { st: "docked", seq: seq - 1 })); step(view(alone, { st: "docked", seq: seq - 1 })); expect((dom.window as any).__nebula).toBeTruthy(); expect(S.drawn[S.drawn.length - 1].cx).toBeGreaterThan(3000);
     step(view(alone, { st: "docked", wait: 1, seq })); expect(sent[sent.length - 1]).toMatchObject({ mx: 0 });
   });
+  it("a press counts whenever it came: before the first view, while the files load, held or let go again", async () => {
+    const key = (type: string, o = {}) => dom.dispatch(dom.canvas, type, { code: "KeyW", key: "w", ...o }), last = () => sent[sent.length - 1];
+    for (const [when, tap] of [["view", false], ["view", true], ["files", false], ["files", true]] as const) {
+      client.destroy(); dom.hud.children.length = 0; sent.length = 0; await start(); const press = () => { key("keydown"); if (tap) key("keyup"); }, first = view({ board, docks: [60, 1, 0] }, { st: "docked", life: 2, seq: -1 });
+      if (when === "view") press();
+      client.state(first, [], stat(), now); if (when === "files") press(); await settle(); client.frame(now += 16);
+      expect(last(), `${when} ${tap}`).toMatchObject({ my: tap ? 0 : -1, go: 1, life: 2 });
+      for (let i = 0; i < 30; i++) step(view({ docks: [60, 1, 0] }, { st: "docked", life: 2, seq: -1 })); // the server hasn't had it yet
+      expect(last(), `${when} ${tap}, later`).toMatchObject({ my: tap ? 0 : -1, go: 1 }); if (!tap) key("keyup");
+    }
+  });
+  it("presses count for one ship: the next one starts at none, and a key held on doesn't add any", async () => {
+    await begin(); step(view()); const last = () => sent[sent.length - 1], key = (type: string, o = {}) => dom.dispatch(dom.canvas, type, { code: "KeyW", key: "w", ...o });
+    key("keydown"); key("keydown", { repeat: true }); key("keyup"); now += 60; key("keydown"); expect(last()).toMatchObject({ go: 2, life: 1 });
+    step(view({ ships: [] }, { st: "dead", back: 5 })); step(view({}, { st: "docked", life: 2 })); expect(last()).toMatchObject({ go: 0, my: 0, life: 2 });
+    for (let i = 0; i < 20; i++) { key("keydown", { repeat: true }); step(view({}, { st: "docked", life: 2 })); } expect(last()).toMatchObject({ go: 0, my: 0 });
+    key("keyup"); now += 60; key("keydown"); expect(last()).toMatchObject({ go: 1, my: -1, life: 2 });
+  });
+  it("a key down since before the page (a rematch) counts while the docks are shut, not in a running match", async () => {
+    const hold = () => dom.dispatch(dom.canvas, "keydown", { code: "KeyW", key: "w", repeat: true }), last = () => sent[sent.length - 1];
+    await begin(); step(view({}, { st: "docked" })); hold(); step(view({}, { st: "docked" })); expect(last()).toMatchObject({ my: 0, go: 0 });
+    step(view({ docks: [60, 1, 0] }, { st: "docked" })); hold(); expect(last()).toMatchObject({ my: -1, go: 1 });
+  });
   it("two quick deaths put when to go home in the message box, and a minute's flight takes it away", async () => {
     await begin(); const says = () => words(dom.hud as any), die = (life: number) => { step(view({}, { life })); step(view({ ships: [] }, { st: "dead", back: 5, life })); };
     die(2); expect(says()).not.toMatch(/Break off/); now += 10000; die(3); expect(says()).toMatch(/Back in 5 s\. Low hull\? Break off and dock to repair\./);
@@ -194,7 +217,7 @@ describe("Nexin Nebula client", () => {
     for (const e of dom.hud.children) if (e !== bar) expect(words(e)).not.toMatch(/Back in|took the|lost a/);
   });
   it("the death tip says you left the station only when you flew off it while it was yours", async () => {
-    await begin(); const C = rules.station, bar = dom.hud.all("cmdbar")[0], TIP = /You left the station/, ours = { o: 0, a: [10, 10, 10, 10], b: 10, c: [-1, 0, 0] }, open = { o: -1, a: [0, 0, 0, 0], b: 0, c: [-1, 0, 0] };
+    await begin(); const C = rules.station, bar = dom.hud.all("cmdbar")[0], TIP = /Stay on your station/, ours = { o: 0, a: [10, 10, 10, 10], b: 10, c: [-1, 0, 0] }, open = { o: -1, a: [0, 0, 0, 0], b: 0, c: [-1, 0, 0] };
     const on = { x: C.x + 40, y: C.y }, off = { x: C.x + C.deck + 60, y: C.y }, dead = { ...on, st: "dead", back: 5, by: [7, "light"] };
     step(view({ st: ours }, on)); step(view({ st: open }, on)); now += 2800; step(view({ st: open }, on)); step(view({ st: open, ships: [] }, dead)); expect(words(bar)).toMatch(/Back in 5 s/); expect(words(bar)).not.toMatch(TIP);
     now += 31000; step(view({ st: ours }, { ...on, life: 2 })); step(view({ st: ours }, { ...off, life: 2 })); now += 1000; step(view({ st: ours, ships: [] }, { ...dead, ...off, life: 2 })); expect(words(bar)).toMatch(TIP);

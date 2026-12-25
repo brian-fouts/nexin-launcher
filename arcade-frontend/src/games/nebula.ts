@@ -124,13 +124,12 @@ export default function nebula(c: GameCtx): GameClient {
   const send = (now: number, hard: boolean) => {
     if (!player || !me || !scene) return; // nobody flies your ship until you can see it
     aimNow(); point();
-    if (!talked) { talked = true; if (me.st === "docked") letGo(); }
     const turned = aim + (mouse.in && stat.weapons[me.gun]?.kind === "shell" ? Math.round(reach / 6) * 1e-3 : 0); // a shell bursts where you aim, so how far counts too
     if (!sender.due(now, hard, turned)) return;
     sender.sent(now, turned);
     if (thrust.x || thrust.y) { if (!going) { going = true; pushed = seq + 1; } } else going = false;
     time.input(++seq, thrust.x, thrust.y, aim, now);
-    c.send({ seq, mx: thrust.x, my: thrust.y, ...(mouse.in ? { aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach) } : {}), fire: mouse.down ? 1 : 0, press, aspect, life: me.life });
+    c.send({ seq, mx: thrust.x, my: thrust.y, ...(mouse.in ? { aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach) } : {}), fire: mouse.down ? 1 : 0, press, aspect, life: me.life, go });
   };
   const release = () => { if (mouse.down) { mouse.down = false; send(performance.now(), true); } };
   const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey;
@@ -140,15 +139,16 @@ export default function nebula(c: GameCtx): GameClient {
   /** The keys' thrust for the aim of this moment: what is sent, predicted and drawn turn together. */
   const point = () => { if (options) thrustFor(options.settings.steering, wish, aim, thrust); };
   const keys = () => { steer(); if (pending) { pending = false; send(performance.now(), true); } };
-  let pending = false, talked = false, going = false, pushed = 0; // pushed: the message this press went out with
+  let pending = false, going = false, pushed = 0; // pushed: the message this press went out with
+  let go = 0; // thrust presses for this ship, whether or not a message told of them while the key was down
   const kd = (e: KeyboardEvent) => {
     if (typing(e)) return;
     if (!e.repeat && e.code === "KeyB") { garage?.toggle(); return; }
     if (!e.repeat && e.code === "KeyO") { options?.toggle(); return; }
     if (e.code === "Escape") { garage?.close(); options?.close(); }
     if (!/^Key[WASD]$/.test(e.code)) return;
-    if (e.repeat && !held.has(e.code)) return; // still down from before the window lost the keyboard: no new press
-    held.add(e.code); keys();
+    if (e.repeat && !held.has(e.code) && !g?.docks) return; // still down from before the window lost the keyboard: no new press. While the docks are shut it is: held from before this page (a rematch), it gets you ready
+    if (!held.has(e.code)) go++; held.add(e.code); keys();
   };
   const ku = (e: KeyboardEvent) => { stuck.delete(e.code); if (!held.delete(e.code)) return; keys(); };
   const pm = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.in = true; };
@@ -270,7 +270,7 @@ export default function nebula(c: GameCtx): GameClient {
       for (let i = 0; i < SHIPS; i++) if (!inView.has(i) || (me && i === me.id)) { others[i].drop(); fresh[i] = true; }
       if (me) {
         own.view(me, view.t, old, s2, stat.friction);
-        if (me.life !== life) { life = me.life; born = now / 1000; launched = false; camSet = false; if (me.st === "docked") { own.block = seq; letGo(); } }
+        if (me.life !== life) { const known = life !== -1; /* the first ship this page sees: every key down was pressed for it */ life = me.life; born = now / 1000; launched = false; camSet = false; if (known) { go = 0; if (me.st === "docked") { own.block = seq; letGo(); } } }
         const shut = !!view.docks && !!me.wait; // the docks are shut for everybody: no press launches yet, and a key that counted as ready may stay down
         if (shut !== (own.block === Infinity)) own.block = shut ? Infinity : -1;
         if (shut && view.docks[2]) { /* it launches when they open */ }

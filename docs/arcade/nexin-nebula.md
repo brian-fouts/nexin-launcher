@@ -1126,6 +1126,7 @@ What the code needs that it doesn't have (checked 2026-12-25):
   while away, and no time is won: a respawn goes on when they are back, and whoever left in flight waits 5 s, as after a death.
 - **Start of a life:** you are docked, at the match start and 5 s after each death. The first thrust launches you. A thrust key
   that was down when the ship docked doesn't: it must come up and be pressed again, so whoever steers on while dead still gets to shop.
+  At the start of a match and on a new page every press counts, tapped or held, also one made while the match loads.
   The server decides this (`Ship.loose`), and holds the page to it with `me.wait`.
 - **Late starters and lone pilots** (2026-12-25; measured with a scripted pilot who dives in alone, 6 minutes, two teams, one
   person; "rout" = the pilot's team got 30% of the kills or less). Before, the bots flew off at once while people were still
