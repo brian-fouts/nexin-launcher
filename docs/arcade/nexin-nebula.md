@@ -273,7 +273,7 @@ From the owner's Q2 answer:
 
 Filled in by us, until the owner says otherwise:
 - *default* When time runs out the team with the most kills wins; equal kills at the top is a draw between those teams.
-- *default* Allowed range: kill limit 20 to 300 in steps of 10, game length 5 to 60 minutes in steps of 5.
+- *default* Allowed range: any whole kill limit from 20 to 300, any whole number of minutes from 5 to 60.
 - *default* The station doesn't win the match directly: it pays for the ships that get the kills.
 
 ## Rules: map
@@ -832,7 +832,7 @@ What the code needs that it doesn't have (checked 2026-12-25):
 - **Lobby:** one list of 12, no team picking and no bot count: the owner's rule assigns teams. Start needs one person; the
   server fills up to 12 with bots. `roster_locked=False`, so people keep joining after the start.
 - **Settings:** teams (choice 2/3/4), kill limit (20 to 300), length in minutes (5 to 60), bot skill (easy/normal/hard,
-  default normal). The server rounds to steps of 10 and 5, and replaces bad values with the defaults (S8).
+  default normal). The match runs with exactly what was typed; the server replaces bad values with the defaults (S8).
 - **Coming and going:** a joiner takes a bot's slot on their team and starts in a Scout in the home dock, with the catch-up gold
   once gold is on. When someone leaves, a bot flies their ship on. If they return while that ship is still a bot's, they take
   it back as it is at their first input (J11); otherwise they get their saved ship and gold on their old team. If people

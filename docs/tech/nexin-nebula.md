@@ -90,8 +90,8 @@ S5 **Fire rate and charge:** cooldowns and charge time count server ticks from t
 S6 **Aim:** one aim is applied per tick, the newest. There is no turn-rate cap: a flick followed by a click must go where it
    was aimed (owner). A streak or beam bonus resets when the target changes, so sweeping gains nothing.
 S7 A shot's origin and direction come from the server's ship position and the accepted aim, never from the client.
-S8 Settings are validated on the server against the schema and fall back to the defaults: teams 2/3/4, kill limit 20-300 in
-   10s, minutes 5-60 in 5s, bot skill.
+S8 Settings are validated on the server against the schema and fall back to the defaults: teams 2/3/4, kill limit 20-300 and
+   minutes 5-60, any whole number, kept as typed, bot skill.
 S9 Names are drawn with `textContent` or canvas text only. No IPs, ports, hostnames, identity ids or tracebacks in any
    message.
 

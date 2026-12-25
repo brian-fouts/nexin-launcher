@@ -8,6 +8,7 @@ import tracemalloc
 
 import pytest
 
+from arcade import catalog
 from arcade.games import nebula, nebula_data as D, nebula_math as M
 from arcade.games.nebula import DEAD, DOCKED, FLYING, NEVER
 from arcade.games.nebula_wrap import diff, norm
@@ -28,18 +29,48 @@ def duel(px=3000.0, py=1000.0, gap=150.0, me="scout", foe="scout", up=False, par
 
 # ================================================================================================ settings (S8)
 @pytest.mark.parametrize("raw,want", [
-    ({}, (2, 100, 30, "normal")), ({"teams": "3", "kill_limit": 47, "time_limit": 12, "bot_skill": "hard"}, (3, 50, 10, "hard")),
+    ({}, (2, 100, 30, "normal")), ({"teams": "3", "kill_limit": 47, "time_limit": 12, "bot_skill": "hard"}, (3, 47, 12, "hard")),
     ({"teams": 4, "kill_limit": 5, "time_limit": 999}, (4, 20, 60, "normal")),
     ({"teams": "5", "kill_limit": "x", "time_limit": None, "bot_skill": "god"}, (2, 100, 30, "normal")),
     ({"teams": True, "kill_limit": True, "time_limit": [], "bot_skill": ["easy"]}, (2, 100, 30, "normal")),
     ({"teams": 2.5, "kill_limit": float("nan"), "time_limit": float("inf"), "bot_skill": 3}, (2, 100, 30, "normal")),
     ({"teams": [2], "kill_limit": 10 ** 400, "time_limit": "45"}, (2, 100, 45, "normal")), (None, (2, 100, 30, "normal")),
 ])
-def test_settings_are_checked_and_stepped(raw, want):
+def test_settings_are_checked_and_otherwise_kept(raw, want):
     s = nebula.settings_ok(raw)
     assert (s["teams"], s["kill_limit"], s["minutes"], s["bot_skill"]) == want
     g = nebula.Game(raw, random.Random(1))
     assert g.nteams * g.per_team == len(g.ships) == 12
+
+
+def test_the_forms_limits_are_the_servers():
+    form = {f["key"]: f for f in catalog.GAMES["nexin-nebula"].schema}
+    for key, rule in (("kill_limit", D.KILL_LIMIT), ("time_limit", D.MINUTES)):
+        assert {k: form[key].get(k) for k in rule} == rule and "step" not in form[key]
+
+
+def test_every_limit_the_form_takes_reaches_the_match_unchanged():
+    for kills in range(D.KILL_LIMIT["min"], D.KILL_LIMIT["max"] + 1):
+        assert nebula.settings_ok({"kill_limit": kills})["kill_limit"] == kills
+    for minutes in range(D.MINUTES["min"], D.MINUTES["max"] + 1):
+        assert nebula.settings_ok({"time_limit": minutes})["minutes"] == minutes
+    g = nebula.Game({"kill_limit": 25, "time_limit": 7}, random.Random(1))
+    assert (g.static()["killLimit"], g.static()["minutes"]) == (25, 7)  # what the page shows
+    g.begin()
+    g.score[0] = 24
+    g.step(DT)
+    assert not g.result
+    g.score[0] = 25
+    g.step(DT)
+    assert g.result
+    g = nebula.Game({"kill_limit": 25, "time_limit": 7}, random.Random(1))
+    g.begin()
+    g.t = 7 * 60 - 1
+    g.step(DT)
+    assert not g.result
+    g.t = 7 * 60
+    g.step(DT)
+    assert g.result
 
 
 # ================================================================================================ flight and docks

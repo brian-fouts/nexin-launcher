@@ -39,12 +39,12 @@ def whole(v) -> int | None:
     return v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < SEQ_MAX else None
 
 
-def stepped(v, rule: dict) -> int:
-    """A lobby number, rounded to its step and kept in range; anything else is the default (S8)."""
+def limit(v, rule: dict) -> int:
+    """A lobby number exactly as the host typed it, kept in the range the form shows; anything else is the default (S8)."""
     n = number(v, -1e9, 1e9, math.nan) if not isinstance(v, bool) else math.nan
     if math.isnan(n):
         return rule["default"]
-    return int(clamp(math.floor(n / rule["step"] + 0.5) * rule["step"], rule["min"], rule["max"]))
+    return int(clamp(math.floor(n + 0.5), rule["min"], rule["max"]))
 
 
 def settings_ok(raw) -> dict:
@@ -56,7 +56,7 @@ def settings_ok(raw) -> dict:
         teams = None
     skill = s.get("bot_skill")
     return {"teams": int(teams) if teams in D.TEAM_COUNTS and not isinstance(teams, bool) else D.TEAM_COUNTS[0],
-            "kill_limit": stepped(s.get("kill_limit"), D.KILL_LIMIT), "minutes": stepped(s.get("time_limit"), D.MINUTES),
+            "kill_limit": limit(s.get("kill_limit"), D.KILL_LIMIT), "minutes": limit(s.get("time_limit"), D.MINUTES),
             "bot_skill": skill if isinstance(skill, str) and skill in D.BOT_SKILL else "normal"}
 
 
