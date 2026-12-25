@@ -30,7 +30,7 @@ def flood(p, r, a):
     x, y = pol(r, a); u, v = pol(r - 13, a)
     p.add(disc(x, y, 12, 3.4, 3.5, 12, 2.6), DARK, 0.4); p.add(rod((x, y, 15), (u, v, 22), 1.0, 8), STEEL, 0)
     p.add(box(u, v, 20.5, 4.4, 9.5, 3.2, a, inset=0.5), DARK, 0.4)
-    for t in (-2.4, 2.4): p.add(box(u - math.sin(a) * t, v + math.cos(a) * t, 23.6, 2.6, 3.6, 0.5, a), WINDOW, 0, tint=0)
+    for t in (-2.4, 2.4): p.add(box(u - math.sin(a) * t, v + math.cos(a) * t, 23.6, 2.6, 3.6, 0.5, a), WINDOW, 0, tint=0, lod="hi")
 
 def cradle(p):
     rng = random.Random(21); n = 9
@@ -42,14 +42,14 @@ def cradle(p):
         dz = rng.choice((0, 0.6, -0.5))
         p.add(sector(61, 76, s0, s1, 5, 11.5 + dz, 0.9), DARK, 0.6, tint=0.22, cuts=[((0, 0), (-math.sin(mid), math.cos(mid)))] if i % 2 else [], gap=0.7)
         p.add(sector(77, 87, s0, s1, 5, 10.5, 0.8), PAINT if i in (0, 2, 6, 8) else STEEL, 0.6, tint=0.12)
-        greeble(p, rng, 68.5, mid + D(5), 10, 11, 11.4 + dz); greeble(p, rng, 68.5, mid - D(6), 9, 10, 11.4 + dz)
+        greeble(p, rng, 68.5, mid + D(5), 10, 11, 11.4 + dz, solid=False); greeble(p, rng, 68.5, mid - D(6), 9, 10, 11.4 + dz, solid=False)
         for k in (-1, 1):
             p.add(sector(88, R, mid + k * D(5.5) - D(3.6), mid + k * D(5.5) + D(3.6), 5, 9.4, 0.3), LAMP, 0.2, tint=0)
             p.rivets([pol(78.6, mid + k * D(10)), pol(85.4, mid + k * D(10))], 10.4, 0.6)
     for a in (A0, A1):  # the two ends: heavy steel cheeks with a lamp
         s = 1 if a == A0 else -1
         p.add(sector(58.5, R, min(a, a + s * D(4.5)), max(a, a + s * D(4.5)), 3, 13.5, 0.8), STEEL, 0.7, tint=0)
-        p.add(turned(box(74, 0, 13.4, 20, 2.4, 1.0, inset=0.3), a + s * D(2.25)), LAMP, 0.2, tint=0)
+        p.add(turned(box(74, 0, 13.4, 20, 2.4, 1.0, inset=0.3), a + s * D(2.25)), LAMP, 0.2, tint=0, lod="hi")
     # the plate: painted, edged in steel, bolted down
     b0, b1 = A0 + (A1 - A0) * 3 / n + D(0.6), A0 + (A1 - A0) * 6 / n - D(0.6)
     out = [pol(R, b0 + (b1 - b0) * i / 18) for i in range(19)] + [(-41, -34), (-41, 34)]
@@ -64,8 +64,8 @@ def cradle(p):
     for i in range(8):
         a = D(45) * i; p.add(sector(16.5, 37, a + D(0.9), a + D(45) - D(0.9), 4, 7.0 + rng.choice((0, 0.5)), 0.8), DARK, 0.6, tint=0.2, cuts=[((0, 0), (-math.sin(a + D(22.5)), math.cos(a + D(22.5))))] if i % 2 else [], gap=0.6)
         for k in range(3): p.add(turned(box(22 + k * 5, 0, 7, 3, 5.6, 0.7, inset=0.2), a + D(22.5)), STEEL if (i + k) % 3 == 0 else DARK, 0.2, lod="hi")
-        p.add(turned(box(39.6, 0, 7.4, 1.2, 4.4, 0.8), a + D(22.5)), WINDOW, 0, tint=0)
-    p.add(disc(0, 0, 4, 15, 2.2, 32, 14), DARK, 0.5, tint=0); p.add(ring(9.5, 11.4, 6, 7.4, 32), STEEL, 0.4); p.add(disc(0, 0, 6, 7, 0.5, 24), HOLE, 0)
+        p.add(turned(box(39.6, 0, 7.4, 1.2, 4.4, 0.8), a + D(22.5)), WINDOW, 0, tint=0, lod="hi")
+    p.add(disc(0, 0, 4, 15, 2.2, 32, 14), DARK, 0.5, tint=0); p.add(ring(9.5, 11.4, 6, 7.4, 32), STEEL, 0.4, lod="hi"); p.add(disc(0, 0, 6, 7, 0.5, 24), HOLE, 0, lod="hi")
     for i in range(6): p.add(turned(box(5, 0, 6.2, 8, 1.2, 1.0), i * D(60)), STEEL, 0.2, lod="hi")
     # what holds the floor in the ring: girders and hoses, open space between them
     for a in (D(74), D(112), D(248), D(286)): truss(p, pol(FLOOR - 1, a), pol(62, a), 7, 6, 3)
@@ -78,7 +78,7 @@ def cradle(p):
         truss(p, (6, 72 * s), (6, 34 * s), 9, 15, 6)
         p.add(box(6, 68 * s, 11, 15, 12, 6, inset=0.8), STEEL, 0.6, tint=0.1); p.add(rod((0, 60 * s, 16.4), (12, 60 * s, 16.4), 3.2, 16), DARK, 0)
         p.add(box(6, 35 * s, 13, 12, 5.5, 5, inset=0.6), PAINT, 0.5, tint=0); p.add(box(6, 31.6 * s, 13.5, 7, 2.6, 3, inset=0.4), DARK, 0.3)
-        p.add(box(6, 35 * s, 18, 6, 1.8, 0.8), LAMP, 0.1, tint=0)
+        p.add(box(6, 35 * s, 18, 6, 1.8, 0.8), LAMP, 0.1, tint=0, lod="hi")
     # one side carries the fuel tank, the other the crates
     t0, t1 = pol(74, D(103)), pol(74, D(133)); p.add(rod((*t0, 16), (*t1, 16), 7.2, 24), STEEL, 0.8, tint=0)
     for k in (0.0, 0.33, 0.67, 1.0):
@@ -91,13 +91,14 @@ def cradle(p):
     for a in (D(62), D(122), D(238), D(298)): flood(p, 70, a)
 
 def pylon(p):
-    p.add(disc(0, 0, 0, 7.4, 3, 6, 6.6), PAINT, 0.5, tint=0)
+    top = 14 if p.only == "lo" else 0  # the plain game mesh keeps the lamp's height
+    p.add(disc(0, 0, 0, 7.4, 3 + top, 6, 6.6), PAINT, 0.5, tint=0); hi = dict(lod="hi")  # hi: inside the foot's outline, drawn on the texture
     for i in range(3):
-        a = i * D(120) + D(90); p.add(turned(prism([(1, -1.5), (8.4, -1.1), (8.4, 1.1), (1, 1.5)], 1, 6.5, 0.4), a), STEEL, 0.4)
-        p.add(turned(box(6.6, 0, 6.2, 2.4, 1.6, 1.2, inset=0.2), a), DARK, 0.2)
-        p.add(turned(rod((5.4, 0, 6), (2.6, 0, 15), 0.6, 6), a + D(60)), STEEL, 0)
-    p.add(disc(0, 0, 3, 4.6, 9, 12, 3.9), PAINT, 0.5, tint=0); p.add(ring(3.4, 5.0, 11.4, 13.2, 16), STEEL, 0.4, tint=0)
-    p.add(disc(0, 0, 13, 2.9, 3.4, 16, 2.0), LAMP, 0.4, tint=0); p.add(ring(2.6, 3.4, 13, 14, 16), DARK, 0.2)
+        a = i * D(120) + D(90); p.add(turned(prism([(1, -1.5), (8.4, -1.1), (8.4, 1.1), (1, 1.5)], 1, 6.5 + top, 0.4), a), STEEL, 0.4)
+        p.add(turned(box(6.6, 0, 6.2, 2.4, 1.6, 1.2, inset=0.2), a), DARK, 0.2, **hi)
+        p.add(turned(rod((5.4, 0, 6), (2.6, 0, 15), 0.6, 6), a + D(60)), STEEL, 0, **hi)
+    p.add(disc(0, 0, 3, 4.6, 9, 12, 3.9), PAINT, 0.5, tint=0, **hi); p.add(ring(3.4, 5.0, 11.4, 13.2, 16), STEEL, 0.4, tint=0, **hi)
+    p.add(disc(0, 0, 13, 2.9, 3.4, 16, 2.0), LAMP, 0.4, tint=0, **hi); p.add(ring(2.6, 3.4, 13, 14, 16), DARK, 0.2, **hi)
 
 def cut(P, x, y):
     ins = np.zeros(x.shape, bool)
@@ -119,7 +120,9 @@ def shade(x, y, part):
 
 def build(out_models, out_tex):
     S = 2 * R + 12; sh = Sheet("dock", S, 768, painted=True, masks=masks, shade=shade, chips=0.25, wash=0.74, streaks=0.25)
-    d = sh.part("dock", (S / 2, S / 2), (R + 1, R + 1)); cradle(d); q = sh.part("pylon", (10, 10), (9.5, 9.5)); pylon(q)
+    d = sh.part("dock", (S / 2, S / 2), (R + 1, R + 1)); q = sh.part("pylon", (10, 10), (9.5, 9.5))
+    for m, only in ((d, "hi"), (q, "hi"), (d, "lo"), (q, "lo")): m.only = only; LITE[0] = only == "lo"; (cradle if m is d else pylon)(m)
+    LITE[0] = False
     bake(sh, out_tex, 1.8)
     m = d.mesh(); one = q.mesh()  # the pylons join the dock's mesh, each reading the one pylon on the sheet
     bm = bmesh.new(); bm.from_mesh(m.data)
