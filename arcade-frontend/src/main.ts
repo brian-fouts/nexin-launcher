@@ -295,6 +295,9 @@ if (launch.slug === "een" && new URLSearchParams(location.search).has("cards")) 
 } else if (launch.slug === "een" && new URLSearchParams(location.search).has("bench")) {
   // Een's bench / motion-review table (no server: eenBenchPage.ts), for scripts/een-bench.mjs (tech F6)
   import("./games/eenBenchPage").then(({ benchPage }) => benchPage(app));
+} else if (launch.slug === "nexin-nebula" && new URLSearchParams(location.search).has("art")) {
+  // Nexin Nebula's art page (no server: nebulaArtPage.ts): every finished piece through the game camera (docs/art/nexin-nebula.md)
+  import("./games/nebulaArtPage").then(({ nebulaArtPage }) => nebulaArtPage(app));
 } else if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("shademask")) {
   // Of Fire and Fang's SH7 shadow-mask check (no server: fangShadeMaskPage.ts), for scripts/fang-shade-mask.mjs
   import("./games/fangShadeMaskPage").then(({ shadeMaskPage }) => shadeMaskPage(app));
