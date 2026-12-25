@@ -5971,6 +5971,28 @@ Each ships alone; where a design needs a later one, it ships without that part a
      Tests: each rule and each stage's timeout on a set-up state; `bn_targets` lists prey and entry point; think cost
      <= 1.0 ms; old pins changed, not deleted, each naming the VB1 line that replaces it (`test_fang_night11.py`,
      `test_fang_bots.py`, `test_fang_siege_pacing.py`).
+   - **Built (game-dev 2026-12-25, branch `work/fang-vb`).** `fang_visit.py`: the `VISIT` table and the stages wait,
+     approach, contact, drag, feed, out, done or skipped(blood), each with its own timeout. Where it differs from VB1:
+     - **Last resort before the first contact:** when nobody passes item 3's 3 s threat cap and no building stands near
+       the dark, it goes for one blow and out, as deep as the night's row of light lets it get back out (item 5's lunge
+       stops at 9 m). The start village stands 12-17 m deep in its brazier's 18 m pool, so 1v1 Normal had no contact at
+       all without this. It must be able to pay for it: one second beside everybody within 5 m, the volleys in and out
+       and a hero's blow still leave the 0.1 reserve. It only wounds, or kills when the coven's aim has room.
+     - The normal lunge goes 8.4 m deep, not 9 (9 m takes 5.2 s of item 5's 5 s). It is due from 72 s, not 80, and from
+       55 s after a failed entry, so the blow lands by about 120 s. Before the night's first contact the calm after a
+       failed entry is 8 s, not 30.
+     - Two bots may strike the same building when it is the only one in reach.
+     - A visit's drag to the dark isn't a hide (N16): the hide odds and rules are as built.
+     - A ritual waits when its blood would keep the bot out of tonight's first contact (item 9: visits come first).
+     - Three older faults kept bots from the village all night and are fixed: stuck on a boulder's cell at the Hollow,
+       stepping in and out of the home ring until dawn, and fleeing to a spot past the edge of the map.
+     - **Measured** (5 seeds x 5 set-ups x bot and idle human seats, nights 1-3, Fast): 360 vampire-nights, 322 with
+       contact, 11 skipped for blood, 27 already dead, none unexplained. 10 first contacts came late (121-154 s, most
+       after feeding on animals first). 18 deaths, most at dawn or the day after (the day
+       after night 3 was not run); the worst night of any set-up is 1 in 8 per vampire (limit 1 in 6), so the reserve
+       stays 0.1.
+     - **Left for VB2b:** Easy night 1 still loses more than its one villager, because the pick-offs in the dark and the
+       creatures don't stop when the aim is met.
 6. **VB2b Easy night 1 and the ramp** - game-dev; arcade-backend; no deploy. Easy night 1: aim and maximum
    one villager killed (per bot or coven as the brief says), dragged undrained into the dark, fed on there, then done for the night. The ramp is one
    table by difficulty and night (VB-R3). One decision function for feed or enchant that always feeds for now
