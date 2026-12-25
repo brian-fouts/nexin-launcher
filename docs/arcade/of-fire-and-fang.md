@@ -6369,8 +6369,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
         | finished a night, bot village | >= 0.15 | 0 | 0 |
         | tries that end on a hit | <= half | 0 of 6 | 0 of 3 |
         | bot deaths, skips over 20 matches | <= 25, <= 18 | 19, 20 | 22, 16 |
-        | finished a night, towers empty, archers on the ground by the hearth | >= 0.5 | 0 | see the report of the step |
-        | finished a night, nobody with a bow in reach | >= 0.5 | 0.58 | see the report of the step |
+        | finished a night, towers empty, archers on the ground by the hearth | >= 0.5 | 0 | 0 |
+        | finished a night, those archers without bows | >= 0.5 | 0.58 (7 of 21 tries hit) | 0.54 (7 of 20 hit) |
 
         **Why:** a gate stands 15.8 m out, in the 18 m pool of the bot village's own brazier, so the dark is 11 to 14 m away (not 2.7 to 7 m): the towers must look elsewhere
         for 4.1 to 4.8 s. From night 2 all three planned towers stand and all three reach the gate, in each of 42 waits at the edge (20 matches);
