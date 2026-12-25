@@ -564,7 +564,11 @@ class VampireCore:
         return None
 
     def start_hide(self, u, b):
-        """N16 start (H): vampire; night; a body within reach; not hidden; hands free. It takes the body and stands
+        """N16 start (H): the body is taken to be hidden (`start_grip`)."""
+        return self.start_grip(u, b)
+
+    def start_grip(self, u, b):
+        """Takes a body by the grip: vampire; night; a body within reach; not hidden; hands free. It takes the body and stands
         facing it at the grip (GRIP_M from the body, the facing nearest its own bearing to the body whose spot is
         nav-walkable); the body stays where it fell (a body on a cell no path leaves first moves to the nearest
         walkable one). No walkable stand round it: no-op."""
@@ -1114,7 +1118,7 @@ class VampireCore:
         if t.kind == self.VAMPIRE and by is not None and by.uid in self.guards and by.w == "sword":
             self.huddle_hits += 1  # N17 summary: the swords held the huddle
         if t.kind == self.VAMPIRE and by is not None and by.kind in (self.SOLDIER, self.HERO):
-            self.count_hit(t)
+            self.count_hit(t, ranged)
         if t.act is not None and t.act[0] == "burn":
             t.act = None  # step 9: a blow breaks a nest burn
         dmg = self.on_hurt(t, by, dmg)  # step 8: nest raids (x0.5, wake), a broken ritual, beasts answer a blow
@@ -1132,11 +1136,13 @@ class VampireCore:
             if t.kind == self.VAMPIRE:
                 self.emit("vdeath", side=self.VAMPIRES_SIDE, c="slain")
 
-    def count_hit(self, v):
-        """A strike (blow or arrow) from a soldier or hero on vampire v: N12 bots break off after 2 recent ones."""
+    def count_hit(self, v, ranged=False):
+        """A strike (blow or arrow) from a soldier or hero on vampire v: N12 bots break off after 2 recent ones; on a
+        visit (VB1 item 4) only the blows count, arrows already cost blood."""
         if self.t - v.last_hit > HIT_FORGET_S * self._f():
-            v.hits_taken = 0
+            v.hits_taken = v.blows_taken = 0
         v.hits_taken, v.last_hit = v.hits_taken + 1, self.t
+        v.blows_taken += not ranged
 
     def _villager_melee(self, u):
         """An AI worker or soldier strikes a vampire it sees (or that struck it) within reach (N5 melee); a soldier
@@ -1322,7 +1328,8 @@ class VampireCore:
 
     def bot_drag_spot(self, u, b, humans):
         """N16 bot: a nav-walkable spot 3-10 m from the fall spot, unlit by the lights its side knows (< T_DETECT,
-        VB-R1), >= 8 m from every human it sees, the farthest from them (no humans: the one toward its nest); none: 6 m toward its nest."""
+        VB-R1), >= 8 m from every human it sees, the farthest from them (no humans: the one toward its nest); none:
+        6 m toward its nest."""
         fx, fy = b.body if b.body else (b.x, b.y)
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         toward = math.atan2(ny - fy, nx - fx)
@@ -1369,7 +1376,7 @@ class VampireCore:
     def _break_off(self, u, humans):
         if u.act is not None:
             self.cancel_act(u)
-        u.target, u.prey, u.hits_taken = None, None, 0
+        u.target, u.prey, u.hits_taken, u.blows_taken = None, None, 0, 0
         u.flee = self._flee_spot(u, humans)
         u.calm = (u.flee[0], u.flee[1], self.t + CALM_S * self._f())
         if u.state == ATTACKING:
@@ -1393,9 +1400,10 @@ class VampireCore:
         f = self._f()
         mem = self._mem(u)
         if self.night():
-            self.seen_contact(u)  # step 11: the contact metric (seen by a human near the village), every tick
             if self.feint_step(u):
                 return  # step 11: stepping into the rim light and back, every tick (never waits on a think slot)
+            if self.visit_tick(u, dt) and not self.thinks(u):
+                return  # VB: in and out of the village light, every tick
         if not self.thinks(u):  # cto I3: its own slot
             if u.path and u.dest is not None and (u.act is None or u.act[0] == "drag") and u.target is None:
                 self._goto(u, *u.dest, repath=math.inf, layer="o")  # steers every tick, never re-plans (no overshoot ping-pong)
@@ -1409,12 +1417,14 @@ class VampireCore:
         mem.prune(self.t)
         if u.calm is not None and self.t >= u.calm[2]:
             u.calm = None
-        # break off: 2 strikes from soldiers / heroes (fresh ones), or blood under 50% in a fight with a human
         blood = u.hp / u.max if u.max else 0.0
+        if self.visit_think(u, humans, blood):
+            return  # VB (fang_visit): on its nightly visit, by the visit's own rules
+        # break off: 2 strikes from soldiers / heroes (fresh ones), or blood under 50% in a fight with a human
         tg = self.units.get(u.target) if isinstance(u.target, int) else None
         hunting = u.prey is not None or u.target is not None or (u.act is not None and u.act[0] == "feed")
         if u.hits_taken and self.t - u.last_hit > HIT_FORGET_S * f:
-            u.hits_taken = 0
+            u.hits_taken = u.blows_taken = 0
         if not hunting:
             u.engage_blood = blood
         elif u.hits_taken >= BREAK_HITS or blood < BREAK_BLOOD <= u.engage_blood or (u.lit and self.lights_on()):
@@ -1456,8 +1466,12 @@ class VampireCore:
             u.flee = None
             self._halt(u)
         # a body it sees in reach: feed, then (skill) hide
-        hunger = self.bot_hunger(u)  # siege pacing fix 2: 60%, or the ritual gate while it wants a batterer
+        # siege pacing fix 2: 60%, or the ritual gate while it wants a batterer; VB1 item 6: or what its visit needs
+        hunger = max(self.bot_hunger(u), self.visit_hunger(u))
+        left = self.visit_of(u)["dropped"]  # what it had to leave on a visit stays left
         b = self._body_in_reach(u)
+        if b is not None and b.uid in left:
+            b = None
         if b is not None and self.body_kind(b) == "animal" and blood >= hunger:
             b = None  # N12 round 3: animals only below 60% blood
         if b is not None:
@@ -1484,7 +1498,8 @@ class VampireCore:
         if prey is not None:
             self.feint_cancel(u)  # step 11: picking off comes first
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
-                        self.is_body(self.units[b]) and not self.units[b].drained and
+                        self.is_body(self.units[b]) and not self.units[b].drained and b not in left and
+                        self.bot_light(self.units[b].x, self.units[b].y) < self.T_DETECT and  # never back into the light
                         (blood < hunger or self.body_kind(self.units[b]) != "animal")]
         if fresh_bodies:
             fb = min(fresh_bodies, key=lambda b: math.hypot(b.x - u.x, b.y - u.y))

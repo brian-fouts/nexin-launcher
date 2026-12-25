@@ -790,6 +790,12 @@ def test_the_threat_is_the_dps_of_the_seen_humans_near_the_prey_and_caps_engagin
     assert g.bot_affords(v, 9.0)  # 54 <= 54
     v.hp = 100.0
     assert not g.bot_affords(v, 9.0)
+    # VB1 item 3 (item 10): that rule stays in the dark; a visit's prey costs 3 s x a share per difficulty
+    assert v.max == 105
+    v.hp = 105.0
+    for skill, most in (("easy", 17.5), ("normal", 21.0), ("hard", 24.5)):
+        g.bot_skill = skill
+        assert g.visit_affords(v, most) and not g.visit_affords(v, most + 0.1), skill
 
 
 def test_a_bot_takes_a_soldier_only_alone_and_at_three_quarters_blood():
@@ -875,7 +881,13 @@ def _bot_match(n, nights, seed, skill="normal", watch=False):
             # step 5 FM5: trunks and props block sight, so the coven's sight and this bot's own eyes (step 9 K1) differ
             # more; the cap is on what the bot itself sees (bots perceive fairly), not on what its side sees
             threat = g.bot_threat(t, humans=g._seen_humans(g.bot_live(u)), bot=u)
-            if threat * fvp.THREAT_S > fvp.THREAT_SHARE * u.hp:
+            if g.on_visit(u):  # VB1 item 3 (item 10): on a visit its rule; elsewhere, and by day, today's
+                vis = g.visit_of(u)  # `wound`: the last-resort lunge, one blow and out, has its own rule
+                ok = g.wound_affords(u, t, t.x, t.y, g._seen_humans(g.bot_live(u)), vis["depth"]) if vis["wound"] \
+                    else g.visit_affords(u, threat)
+            else:
+                ok = threat * fvp.THREAT_S <= fvp.THREAT_SHARE * u.hp
+            if not ok:
                 over.append((g.t, u.uid, threat, u.hp))
         return engage(u, tg, bid)
     g.engage = checked
