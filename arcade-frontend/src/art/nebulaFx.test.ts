@@ -40,6 +40,10 @@ describe("Nexin Nebula effects", () => {
     }
     expect(most).toBeGreaterThan(200); expect(most).toBeLessThan(600);
   });
+  it("a heavy shell leaves as wide as the bore, about half, and is full size after 0.12 s", () => {
+    const wide = (out?: number) => { const fx = new NebulaFx(new Texture()); fx.begin(); fx.big.shell("siege", 0, 0, 0, c, 0, out); return (fx.big.over as unknown as { a: Float32Array }).a[2] * 2; };
+    expect(wide(0) / wide()).toBeLessThan(0.5); expect(wide(0.06)).toBeGreaterThan(wide(0)); expect(wide(0.12)).toBeCloseTo(wide()); expect(wide(3)).toBeCloseTo(wide());
+  });
   it("a blast's front reaches the radius it is given in 0.12 s, stays there, never past it, and leaves nothing behind", () => {
     expect(blastFront(0)).toBe(0); expect(blastFront(BLAST_FRONT)).toBe(1); expect(blastFront(0.4)).toBe(1); expect(BLAST_FRONT).toBeCloseTo(0.12); expect(BLAST_GONE).toBeCloseTo(0.45);
     for (let a = 0; a < 0.2; a += 0.01) expect(blastFront(a + 0.01)).toBeGreaterThanOrEqual(blastFront(a));

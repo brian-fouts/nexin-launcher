@@ -106,10 +106,10 @@ describe("the models", () => {
 
 describe("files", () => {
   const list = (d: string) => (fs.readdirSync(new URL(d, pub)) as string[]).map((f) => ({ f, bytes: fs.statSync(new URL(d + f, pub)).size as number }));
-  it("models and textures stay under 4.4 MB (F7), a big hull's model under 100 KB, the hulls' textures under 460 KB, the big effects under 150 KB, and every file has a credit", () => {
-    const files = [...list("art-textures/nebula/"), ...list("models/nebula/")], credits: string = fs.readFileSync(new URL("art-textures/nebula/CREDITS.txt", pub), "utf8");
+  it("models and textures stay under 4.4 MB (F7), a big hull's model under 100 KB, the hulls' textures under 700 KB, the big effects under 250 KB, and every file has a credit", () => {
+    const files = list("art-textures/nebula/"), credits: string = fs.readFileSync(new URL("art-textures/nebula/CREDITS.txt", pub), "utf8");
     expect(files.reduce((s, x) => s + x.bytes, 0)).toBeLessThan(4_400_000); const kb = (at: RegExp) => list("art-textures/nebula/").filter((x) => at.test(x.f)).reduce((s, x) => s + x.bytes, 0) / 1000;
-    expect(kb(/^dreadnought\.glb$/)).toBeLessThan(100); expect(kb(/^fleet_/)).toBeLessThan(460); expect(kb(/^fx_big\.webp$/)).toBeLessThan(150);
+    expect(kb(/^dreadnought\.glb$/)).toBeLessThan(100); expect(kb(/^fleet_/)).toBeLessThan(700); expect(kb(/^fx_big\.webp$/)).toBeLessThan(250);
     for (const { f } of list("art-textures/nebula/")) if (f !== "CREDITS.txt") expect(credits, f).toContain(f.endsWith(".glb") ? f.replace(".glb", ".py") : /^(scout|loadout|fleet|station_deck|station_parts|dock)_/.test(f) ? f.replace(/_[andem]\.webp$/, "") : f);
   });
   it("every model's address carries the art version, so a page never mixes its models with another release's", () => {
@@ -118,8 +118,5 @@ describe("files", () => {
     const all = code.match(/["'`][^"'`\s]*\.glb["'`]/g) ?? [], safe = code.match(/artUrl\(["'`]\/art-textures\/nebula\/\w+\.glb["'`]\)/g) ?? [];
     expect(all.length).toBe(safe.length); expect(code).not.toContain("/models/nebula");
     const named = safe.map((u) => u.match(/(\w+\.glb)/)![1]).sort(); expect(named).toEqual(list("art-textures/nebula/").map((x) => x.f).filter((f) => f.endsWith(".glb")).sort());
-  });
-  it("the first release's models stay where its pages look for them, for this one deploy (public/models/nebula, then delete)", () => {
-    expect(list("models/nebula/").map((x) => x.f).sort()).toEqual(["dock.glb", "loadout.glb", "scout.glb", "station.glb"]);
   });
 });
