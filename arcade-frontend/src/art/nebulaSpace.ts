@@ -36,7 +36,7 @@ const STAR_VS = `
   void main() {
     vec2 p = mod(position.xy - uShift + uTile * 0.5, uTile) - uTile * 0.5;
     p -= aKind.x * sign(p) * uTile * vec2(1.0, 0.0);   // the second copy: a tile narrower than the view repeats at its edge
-    gl_Position = vec4(p.x / uHalf.x, -p.y / uHalf.y, 0.0, 1.0);
+    gl_Position = vec4(p.x / uHalf.x, -p.y / uHalf.y, 0.9999, 1.0);   // behind everything
     gl_PointSize = aStar.x * uPx; vS = aStar; vT = aKind.y;
   }`;
 const STAR_FS = `
@@ -57,7 +57,7 @@ function starPoints(layer: "far" | "near"): Points<BufferGeometry, ShaderMateria
     pos[j * 3] = s.x; pos[j * 3 + 1] = s.y; a.set([s.size, s.bright, 0, s.flare], j * 4); k.set([c, s.tint], j * 2); } });
   const g = new BufferGeometry();
   g.setAttribute("position", new BufferAttribute(pos, 3)); g.setAttribute("aStar", new BufferAttribute(a, 4)); g.setAttribute("aKind", new BufferAttribute(k, 2));
-  const m = new ShaderMaterial({ vertexShader: STAR_VS, fragmentShader: STAR_FS, depthTest: false, depthWrite: false, transparent: true, blending: AdditiveBlending,
+  const m = new ShaderMaterial({ vertexShader: STAR_VS, fragmentShader: STAR_FS, depthTest: true, depthWrite: false, transparent: true, blending: AdditiveBlending,
     uniforms: { uShift: { value: new Vector2() }, uHalf: { value: new Vector2(1, 1) }, uTile: { value: L.tile }, uPx: { value: 1 } } });
   const p = new Points(g, m); p.frustumCulled = false; return p;
 }
