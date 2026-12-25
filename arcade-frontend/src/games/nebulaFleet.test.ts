@@ -130,3 +130,9 @@ describe("the shop's row of ships", () => {
     S.pics.splice(S.pics.indexOf("scout"), 1); await shop({ st: "docked", x: 1500, y: 3000, shop: true }); expect(cells()).toHaveLength(4);
   });
 });
+
+it("the gun tile shows this gun, or nothing while it has no picture: never another's; the panel keeps its size", async () => {
+  const tile = () => dom.hud.all("neb-gun")[0] as any;
+  await begin("dreadnought"); expect(tile().children[0].dataset.gun).toBe("0|siege"); expect(tile().style.visibility).not.toBe("hidden"); client.destroy(); dom.hud.children.length = 0;
+  await begin("frigate"); expect(tile().style.visibility).toBe("hidden"); // hidden, not gone: nothing beside it moves
+});
