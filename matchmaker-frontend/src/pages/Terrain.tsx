@@ -17,7 +17,7 @@ const GROUPS = [...new Set([...PIECES.filter((p) => p.review), ...PIECES].map((p
 const TIME_NAMES: Record<FangTime, string> = { dawn: 'Dawn', morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', dusk: 'Dusk', night: 'Night' }
 
 /** The game-drawn entries' groups (2D art in a frame), listed first: flagged ones wait for the owner's review. */
-const FRAME_GROUPS = [...new Set(FRAMES.map((f) => f.group))]
+const FRAME_GROUPS = [...new Set([...FRAMES.filter((f) => f.review), ...FRAMES].map((f) => f.group))]
 /** A rippled piece's slider start: its first source's amplitude and intensity. */
 const ripOf = (p: Piece) => ({ amp: p.ripples?.[0]?.amp ?? 0, freq: p.ripples?.[0]?.freq ?? 1 })
 

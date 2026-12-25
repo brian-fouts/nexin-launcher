@@ -171,6 +171,7 @@ def _create(server, *, creator, settings_, watchers_allowed, now, reserved_for=N
 
 def _player_url(server, session, who, now):
     REGISTRY.check_player_ticket(session, who["identity_id"], now)
+    session.played.add(who["identity_id"])
     session.names[who["identity_id"]] = (str(who.get("name") or "Player").strip() or "Player")[:40]
     t = tickets.issue(identity=who, game_id=server.game_id, session_id=session.session_id, role="player",
                       settings_=session.settings, watchers_allowed=session.watchers_allowed, now=now)
@@ -339,6 +340,7 @@ def _rematch_accept_lobby(offer, who, wid, names, now):
     goes to the lobby, their old seat kept for them."""
     from . import lobby as lobby_api  # lobby imports views
     lid = offer.lobby_id
+    REGISTRY.rematch_lobby_name(lid, wid, names[wid], now)
     if set(offer.eligible) <= set(offer.accepted):
         token = REGISTRY.rematch_lobby_start(lid, now)
         if token and lobby_api._launch(lid, token, now) is None:
@@ -481,9 +483,12 @@ def session_info(request, session_id):
     else:
         session, server = found
         who = ident.from_request(request)
+        me = who["identity_id"] if who else None
         resp = Response({"game_id": server.game_id, "game_slug": REGISTRY.game_slugs(now).get(server.game_id),
                          "game_name": server.name, "mode": server.mode,
-                         "session": _session_row(session, server, who["identity_id"] if who else None, now)})
+                         "session": {**_session_row(session, server, me, now),
+                                     # /rejoin/<id> may bring you straight back (a reload; unlocked rosters only)
+                                     "may_return": REGISTRY.may_return(session, me, now)}})
     resp["Cache-Control"] = "no-store"
     return resp
 
@@ -621,6 +626,8 @@ def session_ticket(request, session_id):
             url = _player_url(server, session, who, now)
         else:
             REGISTRY.check_watcher_ticket(session)
+            if who:
+                session.played.discard(who["identity_id"])  # a watcher's reload never becomes a seat
             t = tickets.issue(identity=who or ident.anonymous_watcher(), game_id=server.game_id,
                               session_id=session.session_id, role="watcher", settings_=session.settings,
                               watchers_allowed=session.watchers_allowed, now=now)
@@ -642,7 +649,8 @@ def _rejoin_ticket(sid, who, now):
     if found is None:
         return Response({"error": ENDED}, status=status.HTTP_404_NOT_FOUND)
     session, server = found
-    if not REGISTRY.is_rostered_live(session, who["identity_id"], now):
+    if not REGISTRY.is_rostered_live(session, who["identity_id"], now) \
+            and not REGISTRY.may_return(session, who["identity_id"], now):
         return Response({"error": NOT_IN_GAME}, status=status.HTTP_409_CONFLICT)
     try:
         url = _player_url(server, session, who, now)

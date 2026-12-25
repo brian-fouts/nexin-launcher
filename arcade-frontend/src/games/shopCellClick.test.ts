@@ -96,7 +96,7 @@ const COVERED: Record<string, string[]> = { "flintlock.ts": ["window pointerup"]
 
 describe("shop games' window / document pointer listeners are all covered by a cell-click test (F2)", () => {
   it("finds the shop games", () => {
-    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "castle.ts", "chonk.ts", "fang.ts", "flintlock.ts"]);
+    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "castle.ts", "chonk.ts", "fang.ts", "flintlock.ts", "nebulaGarage.ts"]); // Nebula: nebula.ts listens, nebulaGarage.test.ts clicks
   });
   for (const { f, src } of games) {
     it(`${f}: no unchecked pointer/mouse/click listener on window or document`, () => {

@@ -1,0 +1,29 @@
+/* Nexin Nebula's loading and results screens (nebulaScreens.ts), on the HUD's stone, iron and rivets. */
+.overlay.neb-screen { background: rgba(5, 4, 13, .62); }
+.overlay.neb-screen.neb-wait { background: #05040d; }
+.neb-screen .card { box-sizing: border-box; padding: 6px 26px 18px; border: 0; border-radius: 3px; color: var(--hud-text); text-shadow: var(--hud-text-shadow); width: min(720px, 94vw);
+  background: var(--hud-stone); box-shadow: 0 0 0 1px var(--hud-iron-lo), 0 0 0 4px var(--hud-iron), 0 0 0 5px var(--hud-iron-hi), 0 0 0 6px #07080a, 0 24px 60px rgba(0,0,0,.75); }
+.neb-screen .card.wide { width: min(980px, 96vw); }
+.neb-banner { position: relative; box-sizing: border-box; height: 176px; margin: 0 -20px 12px; background: #05040d center 46% / cover no-repeat; border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #000, inset 0 3px 8px rgba(0,0,0,.8), inset 0 -70px 50px -30px rgba(5,4,13,.92), 0 1px 0 rgba(255,255,255,.10); }
+.neb-screen .card.wide .neb-banner { height: 150px; }
+.neb-banner > h1 { position: absolute; left: 20px; bottom: 8px; margin: 0; font: 700 32px/38px var(--hud-serif); color: #f4ead2; text-shadow: 0 2px 3px #000, 0 0 14px rgba(5,4,13,.9); }
+.neb-screen .card h2 { margin: 14px 0 6px; font: 700 15px/20px var(--hud-serif); letter-spacing: 0; text-transform: none; color: var(--hud-brass-hi); }
+.neb-screen .card ul { margin: 4px 0; padding-left: 18px; line-height: 1.45; }
+.neb-screen .card ul li::marker { color: var(--hud-brass); }
+.neb-screen .card .fun { margin: 4px 0 0; padding: 8px 12px; border: 0; border-radius: 2px; background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); color: var(--hud-text); }
+/* the scores: a carved panel per team, two side by side */
+.summary.neb-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.neb-teams > section { padding: 6px 10px 8px; border-radius: 2px; background: var(--hud-recess); box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55); }
+.neb-screen .neb-teams h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 17px; line-height: 48px; color: var(--hud-text); }
+.neb-screen .neb-teams h2.won { color: var(--hud-brass-hi); }
+.neb-teams table { font-size: 13px; line-height: 17px; }
+.neb-teams th { color: var(--hud-dim); padding: 2px 6px; border-bottom: 1px solid rgba(228,218,196,.16); }
+.neb-teams td { padding: 2px 6px; border-bottom: 1px solid rgba(228,218,196,.06); }
+.neb-bot { margin-left: 7px; font: 600 11px/1 system-ui, sans-serif; color: var(--hud-dim); }
+.neb-teams td.best { color: var(--hud-brass-hi); }
+.neb-screen .btn { box-sizing: border-box; height: 40px; padding: 0 22px; font: 700 15px/38px system-ui, sans-serif; border: 1px solid #07080a; border-radius: 3px; background: linear-gradient(#5d6065, #3b3d41 30%, #2a2c2f 85%); color: var(--hud-text); text-shadow: var(--hud-text-shadow); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 1px 3px rgba(0,0,0,.6); }
+.neb-screen .btn:not(.ghost) { background: linear-gradient(#a5813a, #7c5f28 45%, #57421a); color: #fff6df; }
+.neb-screen .btn:hover:not(:disabled) { filter: brightness(1.12); }
+@media (max-height: 760px) { .neb-screen .card:not(.wide) .neb-banner { height: 92px; } } /* the whole card fits a 1024 x 640 window */
+@media (max-width: 760px) { .summary.neb-teams { grid-template-columns: 1fr; } .neb-banner, .neb-screen .card.wide .neb-banner { height: 110px; } }

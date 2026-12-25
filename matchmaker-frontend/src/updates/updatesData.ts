@@ -17,14 +17,11 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'New game: Nexin Nebula',
-      'Nexin Nebula: Scout upgrades and shop',
-      'Nexin Nebula: five more ships',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-25', items: ['Old death sound gone from every game'] },
+      { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },
       { date: '2026-12-20', items: ['See the feedback queue; forms tidied up', 'Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: review first; Approve button', 'About page: our story, Discord, Facebook'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
@@ -76,6 +73,10 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
       { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
     ],
+  },
+  'Nexin Nebula': {
+    next: ['Five more ships with their own guns'],
+    new: [{ date: '2026-12-25', items: ['New game! Fight for the space station', 'Scout garage: gold and ship upgrades', 'Fairer three-team matches', 'Losing teams earn extra gold', 'Tougher ships'] }],
   },
   'Of Fire and Fang': {
     next: ['Earth-tone villagers; closer camera', 'Night lights, shadows, sounds; vampires lurk', 'Natural motion, wolf polish; crimson hero cloak', 'Attack moves: pikes, vampire; bear paws', 'Town plans, skills, repairs, sabotage, targets'],

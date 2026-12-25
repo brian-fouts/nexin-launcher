@@ -99,6 +99,18 @@ export const GAMES: GameInfo[] = [
       "E calls Een! when you play your second-to-last card · C catches someone who forgot (they draw 2)"],
     fun: "Every Draw Two is a hot potato: answer it and the stack grows for the next player. And when someone is down to one card, the whole table watches to see if they remember to call Een!",
   },
+  {
+    slug: "nexin-nebula", name: "Nexin Nebula", accent: "#3d86ff",
+    tagline: "Small fast ships fight over one great space station. Break it, take it, and spend its gold on your ship.",
+    controls: ["W, A, S and D thrust up, left, down and right: you keep drifting when you let go · the mouse aims · hold the left button to fire",
+      "Gold comes in all match, more for kills, for breaking a station and for taking it. Dying costs half of what you haven't spent",
+      "B opens the shop, in your dock or on your own quiet station: engine, shield and repair bot in three steps each, and the needle gun",
+      "You start in your dock, and it repairs you: the first thrust launches you where you aim",
+      "Sit on the open station for 15 seconds without an enemy on it. While your team holds it, it guards your ships and pays each of you extra gold",
+      "To break an enemy station, shoot off its four arms, then the orb in the middle",
+      "Fly off one side of the map and you come in on the other. First team to the kill limit wins"],
+    fun: "Everything drifts, so every shot is a guess about where someone will be. And the station keeps changing hands: get together, break it open, and hold it until the next wave comes: every second it is yours, it pays for your next upgrade.",
+  },
 ];
 
 export function infoFor(slug: string): GameInfo | undefined {

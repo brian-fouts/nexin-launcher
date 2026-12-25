@@ -276,6 +276,13 @@ reference); and generated (procedural) art must look hand-crafted: layered shadi
 careful glow, animated parts. A flat shape that reads as a placeholder FAILs (owner: "it has to look like someone
 really took a lot of care to put good detail in").
 
+## Nexin Nebula: space, no dev graphics (owner, 2026-12-25)
+
+The second space-themed game, sharing Skimmer's exception above. Owner: "just so you know.. dev graphics are not allowed".
+Worn, painted 3D warships and one dark round station seen from straight above, over a quiet violet and blue nebula. Six
+classes, each with its own hull and outline; team paint is blue, orange, yellow and green, each with its own emblem shape
+for color-blind players. What counts as a dev graphic, and the screenshot checklist: [nexin-nebula.md](nexin-nebula.md).
+
 ## Fliers never land except to die (owner, 2026-12-10)
 
 Owner on the Harpy: "the harpy seems misunderstood. this is supposed to be a class that never lands. the animation lands

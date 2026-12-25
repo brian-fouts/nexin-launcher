@@ -16,6 +16,9 @@ export interface GameClient {
   destroy(): void;
   /** True while the game shows a loading screen (e.g. building a level's board). */
   busy?(): boolean;
+  /** A game that keeps the loading card up over a running match until its own files are in: null once they are, else a
+   *  line for the card ("" = nothing special). Games without it play as soon as the match does. */
+  loadNote?(): string | null;
   /** Every arcade notice (the game's own toasts, server errors) goes to the game's HUD message line (Hud.notice);
    *  there is no overlay to fall back to (owner 2026-12-13: nothing over the play area). */
   notice?(text: string, opts?: NoticeOpts): boolean;

@@ -16,7 +16,7 @@ import { isMuted, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import { canvasSize, watchCanvasSize, type GameClient, type GameFactory } from "./games/types";
-import { LOADING_TEXT, STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor } from "./roomState";
+import { LOADING_TEXT, STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor, overlayNow } from "./roomState";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import { upgradesBlock } from "./summaryUpgrades";
 import { storyBlock } from "./summaryStory";
@@ -29,21 +29,24 @@ import flintlock from "./games/flintlock";
 import skimmer from "./games/skimmer";
 import fang from "./games/fang";
 import een from "./games/een";
+import nebula from "./games/nebula";
+import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
-import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
+import { LOST_TEXT, afterNoTicket, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
 import { installNavGuard } from "./navGuard";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
   "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape, "capture-the-flag": flintlock,
-  "skimmer-skirmish": skimmer, "of-fire-and-fang": fang, een,
+  "skimmer-skirmish": skimmer, "of-fire-and-fang": fang, een, "nexin-nebula": nebula,
 };
 
 const app = document.getElementById("app")!;
 const launch = parseLaunch(location.pathname, location.search);
 const info = infoFor(launch.slug);
 const LAUNCHER = launcherUrl(location.host);
+const worded = launch.slug === "nexin-nebula"; // words in the HUD's type instead of system glyphs, all over this game's page
 
 /** A game's end-of-game stats (owner, Castle Squabble: "the players on the winning team, the players on the losing
  *  team. how much damage they did, basic stats"): one table per team, winners first. */
@@ -55,7 +58,7 @@ function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any
     const head = el("tr", {}, el("th", {}, "Player"), ...sum.cols.map(([, label]) => el("th", {}, label)));
     const best = Object.fromEntries(sum.cols.map(([k]) => [k, Math.max(...sum.teams.flatMap((x) => x.players.map((p) => Number(p[k]) || 0)))]));
     const rows = t.players.map((p) => el("tr", { class: rowClass(p) }, el("td", {}, ...nameCell(p)),
-      ...sum.cols.map(([k]) => el("td", { class: cellClass(k, p, best) }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
+      ...sum.cols.map(([k]) => el("td", { class: worded && k === "d" ? "" : cellClass(k, p, best) }, String(p[k] ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")))));
     const h = teamHeading(t);
     wrap.append(el("h2", { class: h.cls }, h.text),
       el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
@@ -70,6 +73,7 @@ let summaryCache: { key: string; node: HTMLElement } | null = null;
 
 /** The name cell: a small colour swatch where the game sends one (`sw`, Bling My Grunt), the name, a bot mark. */
 function nameCell(p: Record<string, any>): (Node | string)[] {
+  if (worded) return p.bot ? [String(p.n), botWord()] : [String(p.n)];
   const name = p.n + (p.bot ? " 🤖" : "");
   return typeof p.sw === "number" ? [el("i", { class: "sw", style: `background:${color(p.sw)}` }), name] : [name];
 }
@@ -87,13 +91,14 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 
 function topBar(title: string, accent: string) {
   document.documentElement.style.setProperty("--accent", accent);
-  const mute = el("button", { title: "Sound on/off" }, isMuted() ? "🔇" : "🔊");
-  mute.onclick = () => { setMuted(!isMuted()); mute.textContent = isMuted() ? "🔇" : "🔊"; unlock(); };
+  const sound = () => (worded ? soundWord(isMuted()) : isMuted() ? "🔇" : "🔊");
+  const mute = el("button", { title: "Sound on/off" }, sound());
+  mute.onclick = () => { setMuted(!isMuted()); mute.textContent = sound(); unlock(); };
   const status = el("span", { class: "status" });
   const bar = el("div", { class: "top" },
     el("div", { class: "brand" }, "Nexin ", el("span", {}, "Arcade")),
     el("div", {}, title), status, el("div", { class: "spacer" }), mute,
-    el("a", { href: LAUNCHER }, "← Launcher"));
+    el("a", { href: LAUNCHER }, worded ? "Launcher" : "← Launcher"));
   return { bar, status };
 }
 
@@ -123,7 +128,7 @@ function playPage(gi: GameInfo) {
   const { bar, status } = topBar(gi.name, gi.accent);
   const canvas = el("canvas");
   const hud = el("div", { class: "hud" });
-  const overlay = el("div", { class: "overlay" });
+  const overlay = el("div", { class: "overlay" }), dress = gi.slug === "nexin-nebula" ? dressNebula : null; // a game's own look for these cards
   // no toast stack or lag banner over the play view (owner 2026-12-13): every notice goes to the game's HUD message line
   const stage = el("div", { class: "stage" }, canvas, hud, overlay);
   app.append(bar, stage);
@@ -153,6 +158,8 @@ function playPage(gi: GameInfo) {
   bar.querySelector("a")?.addEventListener("click", () => guard.leave());
 
   const ws = new WebSocket(wsUrl(location, launch));
+  // Nexin Nebula: people come and go all match, so a leaver's seat goes back to a bot at once
+  if (gi.slug === "nexin-nebula") freeSeatOnLeave(window, () => ws.close(), () => { guard.leave(); location.reload(); });
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
   // ping every second (also keeps the seat alive); the server answers with a pong at once. The round trip shows next
   // to the framerate (fpsMeter.ts; owner 2026-12-13: "just put ping next to framerate on the hud", no lag messages)
@@ -210,7 +217,7 @@ function playPage(gi: GameInfo) {
     // no game-start sound: the owner rejected the start drum (2026-12-20)
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
     if (shows === "ended") renderEnd(m.room);
-    else if (shows === "loading") renderLoading(m.room);
+    else if (overlayNow(phase, client?.loadNote?.()) === "loading") renderLoading(m.room);
     else { overlay.classList.add("hidden"); loadingCard = null; }
   }
 
@@ -230,11 +237,12 @@ function playPage(gi: GameInfo) {
       el("p", { style: "color:#9aa0b8" }, STARTING_NOTE),
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
+    dress?.(overlay, true);
   }
 
   /** The game is built and drawing under this card, its clock frozen, until every player's page has loaded it. */
   function renderLoading(room: any) {
-    const text = loadingNote(room, loadedSent);
+    const text = client?.loadNote?.() || loadingNote(room, loadedSent, worded ? me.id : "");
     if (loadingCard) {
       if (loadingCard.last !== text) loadingCard.note.textContent = loadingCard.last = text;
       return;
@@ -246,6 +254,7 @@ function playPage(gi: GameInfo) {
       el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, LOADING_TEXT), note,
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
+    dress?.(overlay, true);
   }
 
   function renderEnd(room: any) {
@@ -260,7 +269,7 @@ function playPage(gi: GameInfo) {
       row.append(b);
     }
     row.append(el("a", { class: "btn ghost", href: LAUNCHER, style: "text-decoration:none" }, "Back to the launcher"));
-    const watch = el("button", { class: "btn ghost" }, "Look at the board");
+    const watch = el("button", { class: "btn ghost" }, worded ? "Look at the map" : "Look at the board");
     watch.onclick = () => overlay.classList.add("hidden");
     row.append(watch);
     overlay.replaceChildren(el("div", { class: room.summary ? (room.summary.track_cols ? "card wide dense" : "card wide") : "card" },
@@ -269,6 +278,7 @@ function playPage(gi: GameInfo) {
       typeof room.summary?.coach === "string" ? el("p", { class: "coach", style: "color:#f0c987" }, room.summary.coach) : "", // Of Fire and Fang: your coach line (the loser's own)
       room.summary ? summaryTable(room.summary) : "",
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
+    dress?.(overlay);
   }
 
   function frame(now: number) {
@@ -295,6 +305,9 @@ if (launch.slug === "een" && new URLSearchParams(location.search).has("cards")) 
 } else if (launch.slug === "een" && new URLSearchParams(location.search).has("bench")) {
   // Een's bench / motion-review table (no server: eenBenchPage.ts), for scripts/een-bench.mjs (tech F6)
   import("./games/eenBenchPage").then(({ benchPage }) => benchPage(app));
+} else if (launch.slug === "nexin-nebula" && /[?&](art|preview)\b/.test(location.search)) {
+  // Nexin Nebula's art page (no server: nebulaArtPage.ts): every finished piece through the game camera, and the Menagerie's previews (docs/art/nexin-nebula.md)
+  import("./games/nebulaArtPage").then(({ nebulaArtPage }) => nebulaArtPage(app));
 } else if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("shademask")) {
   // Of Fire and Fang's SH7 shadow-mask check (no server: fangShadeMaskPage.ts), for scripts/fang-shade-mask.mjs
   import("./games/fangShadeMaskPage").then(({ shadeMaskPage }) => shadeMaskPage(app));

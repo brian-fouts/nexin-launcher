@@ -26,6 +26,8 @@ export interface SessionInfo {
   you_are_in?: boolean
   /** you have the game open right now (the game's last heartbeat): the chip without Rejoin */
   connected?: boolean
+  /** `/rejoin/<id>` may bring you straight back: you were playing here, and this game frees a leaver's seat */
+  may_return?: boolean
 }
 /** "Your games" (`GET me/sessions`, spec §15): the live fixed-roster matches you hold a seat in. */
 export interface MySession {

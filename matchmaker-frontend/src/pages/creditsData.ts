@@ -108,7 +108,7 @@ export const CREDITS: Section[] = [
       { what: 'Castle Kit', by: 'Kenney', url: 'https://kenney.nl/assets/castle-kit', ...CC0, usedIn: 'Tower Defense, Stronghold, Castle Squabble (castle, every building incl. the Archery Range roof tower-slant-roof and the Siege Workshop siege-trebuchet, the Catapult Wagon: siege-catapult + flag + rocks, changed: battle LOD (merged into one mesh); the building level pieces (stone blocks, iron bands, pennants, shields, gilt finials) are made in code with the kit stone), Menagerie (Buildings group), Bling My Grunt (Garage, tower, barricade), Chonk Sticks (shop stall base, baked by arcade-frontend/tools/stall-bake), Capture the Flag (Old Fort walls, stairs and parapets; base flags and banners)' },
       { what: 'Ice Skates (one skate, on the goblin in the Ice Shenanigans listing picture: its ice left out)', by: 'IsaacTheMaverick (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/ice-skates-623771273fd44848bd3e4e55dc358190', ...CCBY4, usedIn: 'Launcher game listing pictures' },
-      { what: 'three.js (3D engine)', by: 'three.js authors', url: 'https://threejs.org', ...MIT, usedIn: 'Tower Defense, Menagerie, Terrain, Ice Shenanigans, Polar Pickup' },
+      { what: 'three.js (3D engine)', by: 'three.js authors', url: 'https://threejs.org', ...MIT, usedIn: 'Tower Defense, Menagerie, Terrain, Ice Shenanigans, Polar Pickup, Nexin Nebula' },
     ],
   },
   {
@@ -117,6 +117,7 @@ export const CREDITS: Section[] = [
       { what: 'Ash Veneer, Black Walnut Veneer 02 (the light and dark squares of the Checkers listing picture: the walnut stained darker; Ash Veneer also the Of Fire and Fang hero\'s axe haft)', by: 'Jenelle van Heerden, Poly Haven', url: 'https://polyhaven.com/a/ash_veneer', ...CC0, usedIn: 'Launcher game listing pictures, Menagerie, Of Fire and Fang' },
       { what: 'Studio Small 09 (studio light for the game listing pictures)', by: 'Sergej Majboroda, Poly Haven', url: 'https://polyhaven.com/a/studio_small_09', ...CC0, usedIn: 'Launcher game listing pictures' },
       { what: 'Grass004 (grass)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Grass004', ...CC0, usedIn: 'Tower Defense, Menagerie, Chonk Sticks (banks; the rockless bank\'s dirt patches, trampled grass, drag marks, bones and pebbles are drawn in code over it)' },
+      { what: 'Metal032, MetalPlates013 and PaintedMetal006 (steel grain, scratches, grime and paint chips on our own ship and station models)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Metal032', ...CC0, usedIn: 'Nexin Nebula, launcher game listing picture' },
       { what: 'Snow006 (snow drifts)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow006', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
       { what: 'Snow010A (packed snow)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow010A', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
       { what: 'Ice002, Ice003 (ice; Ice002 also the Ice golem\'s cloudy ice)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Ice002', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup, Menagerie' },

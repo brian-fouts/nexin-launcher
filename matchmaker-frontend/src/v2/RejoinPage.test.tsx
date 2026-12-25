@@ -76,6 +76,14 @@ describe('RejoinPage', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
+  it('you were playing and the game freed your seat (Nexin Nebula): straight back in, like your seat', async () => {
+    sessionReply = { status: 200, body: match(false, { may_return: true }) }
+    renderPage()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(GAME_URL))
+    expect(calls.find((c) => c.path.endsWith('/tickets'))?.body).toEqual({ role: 'player', intent: 'rejoin' })
+    expect(count('POST', '/tickets')).toBe(1)
+  })
+
   it('not your game: shows the row with its normal buttons and never joins', async () => {
     sessionReply = { status: 200, body: match(false) }
     renderPage()

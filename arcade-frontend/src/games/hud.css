@@ -3,7 +3,7 @@
    frame, lit from above; matte, no gloss, no glow, no animation. Layout numbers that code also uses: --hud-top-h =
    TOP_H in hud.ts; tile size = TILE_W/TILE_H/GAP/PAD/LEFT_W in commandBarLogic.ts. All trim is drawn inside those
    boxes (backgrounds and inset shadows; box-sizing is border-box everywhere). */
-.hud {
+.hud, .overlay.neb-screen {
   --hud-top-h: 40px;
   /* stone: ambientCG Rock035 (CC0, already in the bundle) under a dark basalt tint */
   --hud-stone-tex: url("/art-textures/ice/rock_color.jpg");
