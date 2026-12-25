@@ -7,7 +7,7 @@ import { teamColor } from "../art/nebulaMaterial";
 import { ARM_ANGLES, ARM_SPLIT_S, DOCK, ClampModel, DockModel, lightScene, loadModels, ShipModel, StationModel, STATION, topCamera, ShipWreck, BARE, type Loadout, type StationLook } from "../art/nebulaModels";
 import { StationShow } from "../art/nebulaShow";
 import { loadHudArt } from "../art/nebulaHudArt";
-import { BLAST_S, CHARGED_R, PLASMA_R, type BlastKind } from "../art/nebulaBig";
+import { BLAST_S, CHARGED_R, PLASMA_R, smokeLeft, type BlastKind } from "../art/nebulaBig";
 import { NebulaSpace } from "../art/nebulaSpace";
 import { diff } from "./nebulaWrap";
 import type { Beam, Shot } from "./nebulaPredict";
@@ -32,7 +32,7 @@ export interface Frame {
 export const FLARE_S = 0.55, MUZZLE_S = 0.05, BIG_MUZZLE_S = 0.34, SPIT_S = 0.2, BARK_S = 0.16, LAUNCH_S = 0.4, SPARK_S = 0.35, STUCK_S = 0.4, RIPPLE_S = 0.4;
 
 /** A line some shots leave behind: the railgun's, and a missile's smoke. It outlives the shot. */
-interface Line { shot: Shot | null; born: number; t: number; x: number; y: number; a: number; len: number; side: number; rail: boolean; big: boolean; team: number; open: boolean }
+interface Line { shot: Shot | null; born: number; t: number; x: number; y: number; a: number; len: number; side: number; rail: boolean; big: boolean; team: number; open: boolean; /** its smoke ends here: a blast has blown the rest away */ cut: number }
 const LINES = 36;
 /** How long each big hull's muzzle fire lasts. */
 const FIRES: Record<string, number> = { gunship: SPIT_S, fighter: BARK_S, frigate: LAUNCH_S };
@@ -85,12 +85,12 @@ export class NebulaScene {
   }
   /** When each heavy shell was first drawn: it leaves as wide as the bore. */
   private flown = new WeakMap<Shot, { born: number; t: number }>();
-  private lines: Line[] = Array.from({ length: LINES }, () => ({ shot: null, born: 0, t: -1e9, x: 0, y: 0, a: 0, len: 0, side: 0, rail: false, big: false, team: 0, open: true }));
+  private lines: Line[] = Array.from({ length: LINES }, () => ({ shot: null, born: 0, t: -1e9, x: 0, y: 0, a: 0, len: 0, side: 0, rail: false, big: false, team: 0, open: true, cut: 1e9 }));
   /** A shot that leaves a line is seen for the first time: it starts at the muzzle or the tube of the ship that just fired it. */
   private begin(f: Frame, b: Shot, cx: number, cy: number): Line {
     let q = this.lines[0], who = -1, best = 90; for (const l of this.lines) if (l.t < q.t) q = l;
     for (const z of f.flashes) if (z.on && z.gun < 0 && f.ships[z.ship].on && this.models[z.ship].team === b.team && Math.abs(f.now - z.t) < 0.2) { const o = f.ships[z.ship], d = Math.hypot(diff(o.x, b.px), diff(o.y, b.py)); if (d < best) { best = d; who = z.ship; if (this.models[who].big) this.models[who].fire(z.t); } }
-    const rail = b.w === "rail"; q.shot = b; q.born = b.born; q.t = f.now; q.rail = rail; q.big = b.w === "remote"; q.team = b.team; q.a = b.a; q.x = b.px; q.y = b.py; q.side = 0; q.len = 0; q.open = true;
+    const rail = b.w === "rail"; q.shot = b; q.born = b.born; q.t = f.now; q.rail = rail; q.big = b.w === "remote"; q.team = b.team; q.a = b.a; q.x = b.px; q.y = b.py; q.side = 0; q.len = 0; q.open = true; q.cut = 1e9;
     if (who >= 0) { const m = this.models[who], p = (!rail && m.launched(P)) || m.muzzle(0, P), dx = diff(b.px, cx + p.x), dy = diff(b.py, cy + p.y), c = Math.cos(b.a), s = Math.sin(b.a); q.side = rail ? 0 : dy * c - dx * s; if (rail) { q.x = cx + p.x; q.y = cy + p.y; } else { q.x = b.px + c * (dx * c + dy * s) - s * q.side; q.y = b.py + s * (dx * c + dy * s) + c * q.side; } }
     return q;
   }
@@ -140,6 +140,7 @@ export class NebulaScene {
       m.thrust(fx, o.px, o.py, now); m.mend(fx, o.mend, now); if (this.left[i] !== undefined) m.flare(fx, (now - this.left[i]) / FLARE_S, now);
       if (o.hurt === 2) m.burn(fx, now, i);
       if (o.charge && m.big === "gunship" && m.up) { const p = m.muzzle(0, P); fx.big.charging(p.x, p.y, p.a, teamColor(m.team), o.charge, now + i); }
+      if (o.charge && m.big === "fighter" && m.up) { const p = m.muzzle(0, P); fx.big.heating(p.x, p.y, p.a, teamColor(m.team), o.charge, now + i); }
     }
     if (f.beams) for (const b of f.beams) {
       if (!b.on || (b.w !== "laser" && b.w !== "focus")) continue; const x2 = diff(cx, b.x2), y2 = diff(cy, b.y2); let x = diff(cx, b.x), y = diff(cy, b.y);
@@ -166,8 +167,11 @@ export class NebulaScene {
     }
     for (const q of this.lines) { // what those shots leave behind, also after they are gone
       const age = now - q.t; if (q.shot && (q.shot.done || !q.shot.on || q.shot.born !== q.born)) { q.open = !q.shot.done; q.shot = null; }
+      if (!q.shot && !q.rail && f.bursts) for (const z of f.bursts) if (z.on && z.team === q.team && z.w === (q.big ? "remote" : "missile")) { // its own blast blows the end of its smoke away
+        const dx = diff(q.x, z.x), dy = diff(q.y, z.y), c = Math.cos(q.a), n = Math.sin(q.a), far = dx * c + dy * n; if (Math.abs(dy * c - dx * n) < 14 && Math.abs(far - q.len) < 45) q.cut = smokeLeft(q.len, far, z.r, now - z.t); }
+      const len = Math.min(q.len, q.cut); if (len < 2) continue;
       if (age < 0 || age > (q.rail ? 0.6 : 2) || q.len < 2) continue; const x = diff(cx, q.x), y = diff(cy, q.y); if (Math.min(Math.abs(x), Math.abs(x + Math.cos(q.a) * q.len)) > hw && Math.abs(x) < hw * 3 || Math.min(Math.abs(y), Math.abs(y + Math.sin(q.a) * q.len)) > hh && Math.sign(y) === Math.sign(y + Math.sin(q.a) * q.len)) continue;
-      const seed = Math.floor(q.t * 60) % 97; if (q.rail) fx.big.rail(x, y, q.a, q.len, age, teamColor(q.team), q.open, seed); else fx.big.trail(x, y, q.a, q.len, age, teamColor(q.team), q.big, seed);
+      const seed = Math.floor(q.t * 60) % 97; if (q.rail) fx.big.rail(x, y, q.a, q.len, age, teamColor(q.team), q.open, seed); else fx.big.trail(x, y, q.a, len, age, teamColor(q.team), q.big, seed);
     }
     for (const q of f.flashes) {
       if (!q.on) continue;

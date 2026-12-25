@@ -216,8 +216,8 @@ export class HullWreck {
     const k = age / HULL_WRECK_S, go = (1 - Math.exp(-2.2 * age)) / 2.2, c = Math.cos(a), n = Math.sin(a); setTeam(this.mat, team);
     this.group.position.set(x, 44, y); this.group.rotation.y = -a; this.mat.u.uFlash.value = Math.max(0, 1 - age / 0.14); this.mat.u.uGone.value = Math.max(0, (k - 0.42) / 0.58); this.mat.u.uHurt.value = 1;
     s.pieces.forEach(([ax, az], i) => {
-      const h = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453, q = h - Math.floor(h), far = Math.hypot(ax, az) || 1, slow = 0.55 + 0.45 * Math.min(1, far / s.r), v = (34 + 46 * q) * slow;
-      const px = ax + ax / far * v * go + (q - 0.5) * 16 * go, pz = az + az / far * v * go * 1.2 + (((q * 7) % 1) - 0.5) * 22 * go, turn = slow * (1 - 0.35 * smoothly(age));
+      const h = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453, q = h - Math.floor(h), far = Math.hypot(ax, az) || 1, e = (i * 0.618 + seed * 0.377) % 1, v = 26 + 84 * e ** 1.6, off = (q - 0.5) * (e < 0.5 ? 5 : 1.6), dx = (ax * Math.cos(off) - az * Math.sin(off)) / far, dz = (ax * Math.sin(off) + az * Math.cos(off)) / far; // some drift across the middle, some are flung away, none straight out: no ring of pieces
+      const px = ax + dx * v * go, pz = az + dz * v * go, turn = (0.35 + 1.5 * ((e * 3.7 + q) % 1)) * (1 - 0.35 * smoothly(age));
       this.bits[i].group.position.set(px, WRECK_MID, pz); this.bits[i].group.rotation.set((q - 0.5) * 2.4 * age * turn, (((q * 13) % 1) - 0.5) * 3.6 * age * turn, (((q * 5) % 1) - 0.5) * 2.2 * age * turn);
       if (i % 2 === 0 && k < 0.9) fx.burn(x + px * c - pz * n, y + px * n + pz * c, (21 - i * 1.2) * (1 - 0.75 * k), t, seed + i * 3);
     });

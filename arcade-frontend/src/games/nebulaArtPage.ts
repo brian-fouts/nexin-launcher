@@ -10,7 +10,7 @@ import { BARK_S, BIG_MUZZLE_S, FLARE_S, LAUNCH_S, SPIT_S } from "./nebulaScene";
 import { flight, flown } from "./nebulaPredict";
 import { LIVE } from "./nebulaPreview";
 import RULES from "./nebulaFullRules.json";
-import { BLAST_S, type BlastKind } from "../art/nebulaBig";
+import { BLAST_S, blastFront, type BlastKind } from "../art/nebulaBig";
 import { previewButtons, previewCaption } from "../previewEmbed";
 import { StationShow } from "../art/nebulaShow";
 import { NebulaSpace } from "../art/nebulaSpace";
@@ -68,6 +68,8 @@ function splashSheet(deck: boolean, plain = false): Made {
     extra: (fx, t) => { const one = (w: BlastKind, x: number, y: number, c: number, late = 0) => fx.big.burst(w, x, y, HEAVY[w].blast, t + late, c * 3 + 1, NEBULA_TEAMS[c].color); for (const [x, y, c] of at) one("charged", x, y, c); for (const [x, y, c] of little) one("plasma", x, y, c);
       if (!deck) { one("charged", three - 35, -25, 0); one("charged", three + 40, -10, 1, 0.02); one("charged", three, 40, 3, -0.02); } } };
 }
+/** Is the railgun's charge as easy to see as the plasma's? One of each a team, both `t` of the way there. */
+const railCharge = (deck: boolean): Made => ({ me: -1, cam: [0, 0], quiet: true, station: deck ? look({}) : undefined, actors: [0, 1, 2, 3].flatMap((team) => (["fighter", "gunship"] as const).map((cls, i): Actor => ({ team, fit: { cls, ...(team % 2 ? FULL : {}), gun: cls === "fighter" ? "rail" : "charged" }, at: still((team - 1.5) * 78, (i - 0.5) * 100, -0.35, 0), charge: (t) => Math.min(1, t) }))) });
 /** Every view a big hull has: its prefix, its class, its better gun, how far apart they stand. */
 function hullViews(k: string, name: string, cls: "interceptor" | "fighter" | "gunship" | "frigate", gun: "focus" | "rail" | "charged" | "remote", d: number): Record<string, View> {
   const bare = { cls }, full: Partial<Loadout> = { cls, engine: 3, shield: 3, bot: 3, gun }, steps: Partial<Loadout>[] = [{}, { gun }, full, { engine: 1 }, { engine: 2 }, { engine: 3 }, { shield: 1 }, { shield: 2 }, { shield: 3 }, { bot: 1 }, { bot: 2 }, { bot: 3 }];
@@ -198,6 +200,7 @@ export const VIEWS: Record<string, View> = {
   plasmashots: { name: "Plasma beside the Scout's shot", make: () => ({ me: -1, cam: [0, 0], actors: [], extra: (fx, t) => { for (let i = 0; i < 4; i++) { const y = (i - 1.5) * 66, c = NEBULA_TEAMS[i].color; fx.slug(-190, y, 0, c); fx.big.plasma(-110, y, 0, 8, c, t); fx.big.plasma(-20, y, 0, 12, c, t, 1, true); fx.big.plasma(80, y, 0, 16, c, t, 1, true); fx.big.plasma(170, y, -0.7, 8, c, t + 1); fx.big.plasma(260, y, 2.4, 16, c, t + 1, 1, true); } } }) },
   ...hullViews("fighter", "Fighter", "fighter", "rail", 96), ...hullViews("frigate", "Missile frigate", "frigate", "remote", 112),
   cannon: { name: "Cannon", make: () => rangeOf("fighter", "base") }, rail: { name: "Railgun", make: () => rangeOf("fighter", "rail") }, missiles: { name: "Ballistic missiles", make: () => rangeOf("frigate", "base") }, remote: { name: "Remote warheads", make: () => rangeOf("frigate", "remote") },
+  railcharge: { name: "Railgun beside the charged plasma", make: () => railCharge(false) }, railchargedeck: { name: "Railgun beside the charged plasma, deck", make: () => railCharge(true) },
   railheat: { name: "Railgun charging", make: () => ({ me: -1, cam: [0, 0], actors: [0, 1, 2, 3].map((team): Actor => ({ team, fit: { cls: "fighter", gun: "rail", engine: team }, at: still((team - 1.5) * 120, 0, -0.35, 0), charge: (t) => Math.min(1, t % 1.5) })) }) },
   lateshots: { name: "Shells, rail and missiles beside the Scout's shot", make: () => ({ me: -1, cam: [0, 0], actors: [], extra: (fx, t) => { for (let i = 0; i < 4; i++) { const y = (i - 1.5) * 66, c = NEBULA_TEAMS[i].color, mis = (big: boolean, x: number, a: number) => { fx.big.trail(x - Math.cos(a) * 85, y - Math.sin(a) * 85, a, 73, 0.2, c, big, i); fx.big.missile(big, x, y, a, c, t, 0.4, i); }; fx.slug(-400, y, 0, c); fx.big.slug(-330, y, 0, c, t); fx.big.slug(-270, y, -0.7, c, t + 1); fx.big.rail(-220, y, 0, 130, 0.04, c, true, i); mis(false, 20, 0); mis(true, 135, 0); mis(false, 240, -0.7); mis(true, 330, 2.4); } } }) },
   lateblasts: { name: "Ships in missile blasts, space", make: () => lateSheet(false) }, lateblastsdeck: { name: "Ships in missile blasts, deck", make: () => lateSheet(true) }, onemissile: { name: "A missile's blast", make: () => blastSheet(true, "missile") }, burst: { name: "A warhead's blast alone", make: () => ({ me: -1, cam: [0, 0], quiet: true, actors: [], extra: (fx, t) => fx.big.burst("remote", 0, 0, HEAVY.remote.blast, t, 8) }) }, oneremote: { name: "A warhead's blast", make: () => blastSheet(true, "remote") },
@@ -347,6 +350,7 @@ export async function nebulaArtPage(app: HTMLElement) {
       if (o.hurt === 2) s.burn(fx, t, i);
       const ray = o.beam?.(t); if (ray) { const m = s.muzzle(0, p); fx.big.beam(s.up, m.x, m.y, m.x + Math.cos(m.a) * ray.len, m.y + Math.sin(m.a) * ray.len, NEBULA_TEAMS[o.team].color, ray.heat, t + i, ray.stopped, i + 1); }
       const load = o.charge?.(t) ?? 0; if (load && s.big === "gunship") { const m = s.muzzle(0, p); fx.big.charging(m.x, m.y, m.a, NEBULA_TEAMS[o.team].color, load, t + i); }
+      if (load && s.big === "fighter" && s.up) { const m = s.muzzle(0, p); fx.big.heating(m.x, m.y, m.a, NEBULA_TEAMS[o.team].color, load, t + i); }
       if (o.fires && s.big) { // a heavy shot a time, each ending where it was aimed
         const cls = s.big, w = GUNS_OF[cls as keyof typeof GUNS_OF][+s.up], nose = cls === "gunship" ? 31 : cls === "dreadnought" ? 41 : cls === "fighter" ? 25 : 0, flash = cls === "gunship" ? SPIT_S : cls === "fighter" ? BARK_S : cls === "frigate" ? LAUNCH_S : BIG_MUZZLE_S, g = RULES.weapons[w] as { speed: number; r: number; blast?: number; accel?: number; top?: number; range: number }, every = o.fires.every, aim = o.fires.aim ?? AIM, n = Math.floor((t - o.fires.from) / every), color = NEBULA_TEAMS[o.team].color;
         for (let k = n; k >= 0 && k > n - 4; k--) {
@@ -356,7 +360,7 @@ export async function nebulaArtPage(app: HTMLElement) {
           if (w === "rail") { fx.big.rail(...at(nose), was.a, Math.min(d, aim) - nose, age, color, !o.fires.meets, i + k); for (const m of o.fires.meets ?? []) { const h = age - (m - nose) / g.speed; fx.big.pierced(...at(m), was.a, m < aim - 5 ? o.fires.deep ?? 36 : 0, color, h / HIT_S, i + k); } continue; }
           if (w === "missile" || w === "remote") { // from its own tube, straight to where it is aimed
             const far = Math.min(d, aim), big = w === "remote", side = tube[1] * Math.max(0, 1 - far / g.range), from = at(tube[0], tube[1]), to = at(tube[0] + far, side), a = Math.atan2(to[1] - from[1], to[0] - from[0]), a1 = far > 3 ? a : was.a;
-            fx.big.trail(...from, a1, Math.hypot(to[0] - from[0], to[1] - from[1]) - (big ? 13 : 10), age, color, big, i + k); if (d < aim) fx.big.missile(big, ...to, a1, color, t, Math.min(1, age * 700 / 600), i + k);
+            fx.big.trail(...from, a1, Math.hypot(to[0] - from[0], to[1] - from[1]) - (d < aim ? big ? 13 : 10 : g.blast! * blastFront(age - ends)), age, color, big, i + k); if (d < aim) fx.big.missile(big, ...to, a1, color, t, Math.min(1, age * 700 / 600), i + k);
           } else if (d < aim) { const u = at(d); if (w === "plasma" || w === "charged") fx.big.plasma(...u, was.a, g.r, color, t, age, s.up); else if (w === "cannon") fx.big.slug(...u, was.a, color, t, age); else fx.big.shell(w, ...u, was.a, color, t, age); }
           const b = age - ends; if (b < 0) continue;
           if (w === "cannon") { if (o.fires.meets && b < HIT_S) fx.big.chips(...at(aim), was.a + Math.PI, color, b / HIT_S, i + k); }

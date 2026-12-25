@@ -42,7 +42,7 @@ class Fronts {
         void main() {
           float R = vA.x, age = vA.y, seed = vA.z, kind = vA.w, gas = step(0.5, kind) * step(kind, 1.5), hit = step(3.5, kind) * step(kind, 4.5), white = step(4.5, kind), d = length(vP), u = atan(vP.y, vP.x) / 6.2831853 + seed;
           float k = min(1.0, age / ${BLAST_FRONT.toFixed(2)}), go = 1.0 - (1.0 - k) * (1.0 - k);
-          float fall = strip(u, 0.5, 0.0).b, front = R * go * (1.0 - (kind > 1.5 && kind < 2.5 ? 0.11 : mix(0.095, 0.055, white)) * fall), inside = front - d, q = d / max(front, 1.0); // the torn edge falls short here and there, and never stands outside
+          float fall = strip(u, 0.5, 0.0).b, front = R * go * (1.0 - (kind > 1.5 && kind < 3.5 ? 0.055 : mix(0.095, 0.055, white)) * fall), inside = front - d, q = d / max(front, 1.0); // the torn edge falls short here and there, and never stands outside
           if (inside < -1.5) discard;
           float grown = 0.45 + 0.55 * go + 0.30 * age, life = 1.0 - smoothstep(0.20, ${BLAST_GONE.toFixed(2)}, age), early = 1.0 - smoothstep(0.045, 0.10, age), calm = smoothstep(0.055, 0.115, age);
           // billows of fire or gas that swell as they run out with the front, stirred by a slower cloud
@@ -54,6 +54,9 @@ class Fronts {
           if (kind > 1.5 && kind < 3.5) { // plasma: a wall of its team's light, then drops of it that thin out behind; dark between them, so ships are read against it
             float big2 = step(2.5, kind), wide = mix(0.58, 0.85, big2) * mix(4.6, 7.0, slow.b), skin2 = smoothstep(-0.9, 0.9, inside), torn = smoothstep(0.30, 0.62, 0.6 * small.r + 0.4 * strip(u * 2.0, 0.3, 0.0).g + 0.25 * early);
             float hold = 1.0 - smoothstep(0.22, 0.45, age), rim = skin2 * exp(-pow(max(0.0, inside - 0.8) / (wide * mix(mix(0.55, 1.5, slow.r), 1.0, big2)), 2.0)) * mix(mix(0.16, 0.45, big2), 1.0, torn) * hold;
+            // the outside stands whole at the true radius; it is torn on the inside, where tongues of it reach back unevenly
+            float bite = smoothstep(0.25, 0.75, 0.55 * strip(u * 5.0 + 0.2, 0.5, 0.0).g + 0.45 * small.r), clump = smoothstep(0.30, 0.68, 0.7 * slow.r + 0.3 * big.r), reach2 = 1.2 + mix(9.0, 14.0, big2) * bite * (0.25 + 0.75 * clump), into = max(0.0, inside - 0.8), lip = skin2 * exp(-pow(into / 1.5, 2.0)) * hold * mix(0.66, 1.0, clump);
+            rim = max(max(rim * 0.55, lip), skin2 * hold * smoothstep(reach2, reach2 * 0.45, into) * mix(0.62, 1.05, clump * (0.4 + 0.6 * bite)));
             float open = 1.15 * smoothstep(0.17, 0.38, age), part = 0.7 * smoothstep(0.25, 0.75, slow.b) + 0.3 * smoothstep(0.2, 0.7, big.r); rim *= smoothstep(open - 0.22, open + 0.04, part + 0.02) * mix(1.0, 0.62, smoothstep(0.17, 0.27, age)); // and the wall comes apart in stretches: never a thin circle left over
             float out1 = q - 0.10 * smoothstep(0.1, 0.45, age); 
             float cold = smoothstep(0.10, 0.42, age), drops = 0.0;
@@ -127,6 +130,8 @@ const WHITE = [1, 1, 1] as const;
 /** A dark team's plasma a little brighter, so Blue's burst reads over the pale deck as well as Yellow's. */
 const LIFT = [0, 0, 0] as [number, number, number], lift = (c: readonly [number, number, number]) => { const k = Math.max(0, 0.5 - (0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2])) * 0.75; for (let i = 0; i < 3; i++) LIFT[i] = c[i] + (1 - c[i]) * k; return LIFT; };
 const rnd = (seed: number, i: number) => { const h = Math.sin(seed * 9.17 + i * 41.3) * 24634.63; return h - Math.floor(h); };
+/** How much of a line of smoke is left when a blast of radius `r` goes off `far` px along it, `age` s ago: what the front has reached is gone. */
+export const smokeLeft = (len: number, far: number, r: number, age: number) => Math.max(0, Math.min(len, far - r * blastFront(age)));
 export class NebulaBig {
   /** Shadows and thrown plates (under the ships), shells (over them), and the blasts' fronts. */
   readonly under: QuadBatch; readonly over: QuadBatch; readonly fronts: Fronts;
@@ -268,6 +273,16 @@ export class NebulaBig {
     if (k < 0 || k >= 1) return; const [r, g, b] = srgb(color), f = 1 - k, c = Math.cos(a), s = Math.sin(a), e = Math.sqrt(k), fx = this.fx.over, h = Math.max(0, 1 - k / 0.4);
     if (h > 0) { fx.add(x, y, 40, 40, 0, CELLS.glow, TINT, 1, 0.5 + r * 0.5, 0.35 + g * 0.5, 0.2 + b * 0.5, 0.8 * h * h); fx.add(x - c * 7, y - s * 7, 26, 14, a, CELLS.slug, FIRE, 0.8, 1.25 * h, 0, 0, h); }
     for (let i = 0; i < 3; i++) { const q = rnd(seed, i), d = 5 + (13 + 13 * q) * e, v = (i - 1) * 6 * e, z = 9 + 15 * e; fx.add(x - c * d - s * v, y - s * d + c * v, z, z, q * 6 + k, CELLS.smoke + Math.min(15, Math.floor(2 + k * 13)), SMOKE, 0, 0.42, 0.40, 0.40, 0.55 * f ** 1.2 * Math.min(1, k * 9)); }
+  }
+  /** The railgun charges, `k` 0..1 through its second: heat runs over from the slot onto both rails and the root of the gun, plain
+   *  to see from a third on and white at the end. (x, y) = the muzzle; all of it stands on the gun, nothing ahead of it. */
+  heating(x: number, y: number, a: number, color: string, k: number, t: number) {
+    if (k <= 0.02) return; const [r, g, b] = srgb(color), c = Math.cos(a), s = Math.sin(a), fx = this.fx.over, up = Math.min(1, k / 0.35), white = k * k, w = 1 + (0.03 + 0.05 * k) * Math.sin(t * 57), run = 9 + 17 * Math.min(1, k * 1.15), mid = 24 - run / 2;
+    const p = (m: number) => m + (1 - m) * (0.10 + 0.80 * white), on = (d: number, side: number, l: number, h: number, mode: number, cr: number, cg: number, cb: number, al: number) => fx.add(x - c * d - s * side, y - s * d + c * side, l, h, a, CELLS.glow, mode, 1, cr, cg, cb, al);
+    on(18, 0, 50 + 8 * k, (44 + 20 * k) * w, DEEP, r, g, b, up); on(17, 0, 44 + 8 * k, (30 + 14 * k) * w, DEEP, r, g, b, up * (0.7 + 0.3 * k));                                                // the light it throws on the hull
+    for (const side of [3.6, -3.6]) on(mid, side, run * 1.6, 9.5 + 3 * k, TINT, p(r), p(g), p(b), up * (0.65 + 0.35 * k));             // both rails
+    on(21, 0, 24 + 4 * k, 24 + 6 * k, TINT, p(r), p(g), p(b), up * (0.6 + 0.4 * k));                                             // the root
+    if (k > 0.3) for (const side of [3.4, -3.4]) on(13, side, 40, (5 + 2.5 * k) * w, TINT, 1, 0.97, 0.92, ((k - 0.3) / 0.7) ** 1.3);                                     // white-hot
   }
   /** Plasma lands: the true radius `r` in its team's colour, drops of it thrown outward inside that. */
   private splash(kind: "plasma" | "charged", x: number, y: number, r: number, age: number, seed: number, color: string) {
