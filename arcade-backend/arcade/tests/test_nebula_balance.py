@@ -246,11 +246,14 @@ def test_a_saver_has_the_dreadnoughts_price_after_seven_to_nine_minutes():
 
 
 # ------------------------------------------------------------------------------- the browser's copy, and the switches
+GARAGE = {"garage": True, "hulls": False}
+
+
 def test_the_browser_has_the_same_numbers():
     if not RULES.parent.is_dir():
         pytest.skip("arcade-frontend not in this checkout (container run)")
-    for path, switches in ((RULES, OFF), (RULES.with_name("nebulaGarageRules.json"), None), (RULES.with_name("nebulaFullRules.json"), ON)):
-        # a match begun on release 1; what is live; with all hulls and guns
+    for path, switches in ((RULES, OFF), (RULES.with_name("nebulaGarageRules.json"), GARAGE), (RULES.with_name("nebulaFullRules.json"), None)):
+        # a match begun on release 1, on release 2; what is live: all ships and guns
         want = json.loads(json.dumps(D.front(switches)))
         if os.environ.get("NEBULA_WRITE_FIXTURES"):
             path.write_text(json.dumps(want, indent=1) + "\n")
