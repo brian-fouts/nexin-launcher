@@ -11,7 +11,8 @@ import ff_set as fs  # noqa: E402
 SR = fs.SR
 BRIEF = ("ff_bell ff_bow_loose ff_arrow_wood ff_arrow_body ff_arrow_ground ff_swing ff_hit_body ff_claw ff_hiss ff_feed "
          "ff_hurt ff_fall ff_burn ff_fire_catch ff_fire_loop ff_chop ff_stone ff_water ff_build ff_batter ff_wall_break "
-         "ff_bear ff_boar ff_wolf ff_deer ff_amb_day ff_amb_night ff_dawn ff_dusk ff_torch").split()
+         "ff_bear ff_boar ff_wolf ff_deer ff_amb_day ff_amb_night ff_dawn ff_dusk ff_torch "
+         "ff_repair ff_repair_stone ff_bar_break ff_brazier_fall").split()
 
 
 def test_every_brief_clip_has_a_recipe_and_nothing_else():
@@ -74,3 +75,18 @@ def test_only_the_bell_is_held_to_scale_and_flatness():
          "flat": 0.5, "cents": 40.0, "seam": True}
     assert cf.problems(dict(m, len=0.5), "ff_hiss") == []
     assert set(cf.problems(dict(m, len=3.0), "ff_bell")) == {"flat", "scale"}
+
+
+def test_no_voice_or_breath_in_the_feed():
+    assert {layer[0] for layer in fs.CLIPS["ff_feed"][2]} == {334219, 860331}  # cloth and a dog lapping
+    assert not any("male" in title.lower().split() for _, title in fs.SOURCES.values())
+
+
+def test_repair_clips_keep_the_brief_lengths_and_land_with_the_picture():
+    want = {"ff_feed": (1.0, 1.4), "ff_repair": (0.3, 0.5), "ff_repair_stone": (0.3, 0.5),
+            "ff_bar_break": (0.9, 1.3), "ff_brazier_fall": (0.9, 1.3)}
+    for name, (lo, hi) in want.items():
+        assert lo <= fs.CLIPS[name][0] <= hi, name
+    ats = {n: [layer[3] for layer in fs.CLIPS[n][2]] for n in ("ff_bar_break", "ff_brazier_fall")}
+    assert ats["ff_bar_break"][0] == 0 and abs(ats["ff_bar_break"][1] - 0.3) < 0.03 and abs(ats["ff_bar_break"][2] - 0.48) < 0.03
+    assert abs(ats["ff_brazier_fall"][1] - 0.45) < 0.03  # the bowl lands

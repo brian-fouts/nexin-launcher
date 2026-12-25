@@ -57,7 +57,7 @@ file: cut, 60 Hz high-pass, low-passed (1.8-3.6 kHz), mono 44.1 kHz, mastered to
   ff_hit_body.mp3 (0.40 s): "Punch" by danlucaz, https://freesound.org/people/danlucaz/sounds/517744/ (from 0.38 s)
   ff_claw.mp3 (0.55 s): "Cloth Rips Multiple Fast" by Rudmer_Rotteveel, https://freesound.org/people/Rudmer_Rotteveel/sounds/591526/ (from 3.70 s); "Swinging staff whoosh (strong) 04.wav" by Nightflame, https://freesound.org/people/Nightflame/sounds/422513/ (from 0.00 s, -6 dB)
   ff_hiss.mp3 (0.80 s): "cat hiss.wav" by patchytherat, https://freesound.org/people/patchytherat/sounds/532225/ (from 2.20 s, pitched -4 semitones)
-  ff_feed.mp3 (1.10 s): "Clothes Rustling 1" by WasabiWielder, https://freesound.org/people/WasabiWielder/sounds/334219/ (from 0.00 s); "Male Gasp 2.wav" by jawbutch, https://freesound.org/people/jawbutch/sounds/344417/ (from 0.00 s, placed at 0.30 s, -2 dB)
+  ff_feed.mp3 (1.30 s): "Clothes Rustling 1" by WasabiWielder, https://freesound.org/people/WasabiWielder/sounds/334219/ (from 0.00 s, -3 dB); "Clothes Rustling 1" by WasabiWielder, https://freesound.org/people/WasabiWielder/sounds/334219/ (from 1.15 s, placed at 0.62 s); "Dog drinking water" by artemditkovsky, https://freesound.org/people/artemditkovsky/sounds/860331/ (from 22.60 s, placed at 0.05 s, +9 dB, pitched -5 semitones)
   ff_hurt.mp3 (0.35 s): "Voice_AdultMale_PainGrunts_09.wav" by MrFossy, https://freesound.org/people/MrFossy/sounds/547209/ (from 0.00 s)
   ff_fall.mp3 (0.90 s): "A body falling to the ground, with leaf crush" by Wigglesworth, https://freesound.org/people/Wigglesworth/sounds/853591/ (from 1.80 s)
   ff_burn.mp3 (loop, 8.00 s): "In woodfire stove - Sizzling wood 5" by Sadiquecat, https://freesound.org/people/Sadiquecat/sounds/852985/ (from 0.50 s)
@@ -78,6 +78,11 @@ file: cut, 60 Hz high-pass, low-passed (1.8-3.6 kHz), mono 44.1 kHz, mastered to
   ff_amb_night.mp3 (loop, 14.00 s): "Forest At Night Ambience" by fribergmusic2024, https://freesound.org/people/fribergmusic2024/sounds/719558/ (from 2.00 s, -10 dB); "Forest Wind Birds Tree Mastered" by szegvari, https://freesound.org/people/szegvari/sounds/520537/ (from 0.30 s, +6 dB, low-passed at 650 Hz: wind only, the birds cut)
   ff_dawn.mp3 (3.00 s): "Rooster crow" by jsbarrett, https://freesound.org/people/jsbarrett/sounds/200339/ (from 1.25 s)
   ff_dusk.mp3 (6.00 s): "Cooper Creek 20160313_014852 solitary wolf howl very clear.wav" by betchkal, https://freesound.org/people/betchkal/sounds/500646/ (from 0.80 s)
+  Repairs (docs/art/of-fire-and-fang-repairs.md 7, 2026-12-25; not in a match yet), and the feed above re-cut without a voice:
+  ff_repair.mp3 (0.42 s): "Wooden Impacts.aiff" by obbus, https://freesound.org/people/obbus/sounds/676730/ (from 0.60 s); "Wooden mallet" by leo153, https://freesound.org/people/leo153/sounds/535629/ (from 7.40 s, -3 dB, pitched -6 semitones)
+  ff_repair_stone.mp3 (0.40 s): "heavy thumps on stone.wav" by vestibule-door, https://freesound.org/people/vestibule-door/sounds/669719/ (from 5.70 s); "Hitting a brick with a sledgehammer. OWI.wav" by JesterWhoo, https://freesound.org/people/JesterWhoo/sounds/706979/ (from 4.90 s, +3 dB)
+  ff_bar_break.mp3 (1.10 s): "wood breaking.aiff" by SoundCollectah, https://freesound.org/people/SoundCollectah/sounds/109359/ (from 0.90 s); "wooden log drop" by ventousawins, https://freesound.org/people/ventousawins/sounds/681416/ (from 6.40 s, placed at 0.29 s, +8 dB); "wooden log drop" by ventousawins, https://freesound.org/people/ventousawins/sounds/681416/ (from 3.10 s, placed at 0.47 s, +9 dB)
+  ff_brazier_fall.mp3 (1.20 s): "Tumbling Rocks" by Fission9, https://freesound.org/people/Fission9/sounds/488660/ (from 3.22 s, placed at 0.02 s, +9 dB); "Heavy Metal Thud on Ground" by 7of9Designs, https://freesound.org/people/7of9Designs/sounds/640204/ (from 0.10 s, placed at 0.44 s, -3 dB); "Tumbling Rocks" by Fission9, https://freesound.org/people/Fission9/sounds/488660/ (from 3.10 s, placed at 0.44 s, +15 dB)
 
 Sounds that replaced the bell, the clapper, the cork and the chimes, and the deeper anvil (docs/art/sounds-level-anvil.md,
 docs/art/sounds-game-start.md pass A, owner 2026-12-19: low and full). Cut, layered,
@@ -175,11 +180,13 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
   ff_arrow_body.mp3: "body_hit.wav" by insanity54 (Freesound), CC0
   ff_arrow_ground.mp3: "Stick into soft dirt.wav" by worthahep88 (Freesound), CC0
   ff_arrow_wood.mp3: "ARROW_WOOD_IMPACT_SINGLE_ARCHERY_01" by JoeDinesSound (Freesound), CC0
+  ff_bar_break.mp3: "wood breaking.aiff" by SoundCollectah; "wooden log drop" by ventousawins (Freesound), CC0
   ff_batter.mp3: "door wood old heavy kick open good impact 1 with rattle 1 without.wav" by kyles; "Wood Creak Single V10" by Rudmer_Rotteveel (Freesound), CC0
   ff_bear.mp3: "Bear Angry Growl" by celldroid (Freesound), CC0
   ff_bell.mp3: "bec low bell solo.wav" by HMTSCCSound (Freesound), CC0
   ff_boar.mp3: "Pig_Grunts_Snorts_Breathing_Hackney_City_Farm.wav" by tompallant (Freesound), CC0
   ff_bow_loose.mp3: "Arrow Loose and Flyby" by saturdaysoundguy (Freesound), CC0
+  ff_brazier_fall.mp3: "Tumbling Rocks" by Fission9; "Heavy Metal Thud on Ground" by 7of9Designs (Freesound), CC0
   ff_build.mp3: "wood hammer, gavel, knock, pound, jury, court.mp3" by JohnsonBrandEditing (Freesound), CC0
   ff_burn.mp3: "In woodfire stove - Sizzling wood 5" by Sadiquecat (Freesound), CC0
   ff_chop.mp3: "Axe chopping wood" by xkeril (Freesound), CC0
@@ -188,7 +195,7 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
   ff_deer.mp3: "Deer barking.m4a" by Spamanator (Freesound), CC0
   ff_dusk.mp3: "Cooper Creek 20160313_014852 solitary wolf howl very clear.wav" by betchkal (Freesound), CC0
   ff_fall.mp3: "A body falling to the ground, with leaf crush" by Wigglesworth (Freesound), CC0
-  ff_feed.mp3: "Clothes Rustling 1" by WasabiWielder; "Male Gasp 2.wav" by jawbutch (Freesound), CC0
+  ff_feed.mp3: "Clothes Rustling 1" by WasabiWielder; "Dog drinking water" by artemditkovsky (Freesound), CC0
   ff_fire_catch.mp3: "Waving Torch.wav" by spookymodem (Freesound), CC0
   ff_fire_loop.mp3: "Fire Crackle and Flames 002" by TheWoodlandNomad (Freesound), CC0
   ff_hiss.mp3: "cat hiss.wav" by patchytherat (Freesound), CC0
@@ -196,6 +203,8 @@ only be CC0, "Epidemic Sound (subscription)" or "Owner's own recording"; a CC BY
   ff_hurt.mp3: "Voice_AdultMale_PainGrunts_09.wav" by MrFossy (Freesound), CC0
   ff_loon.mp3: Epidemic Sound (subscription)
     "Birds, Sea, Loon, Call Close, Mournful, Water" (9dd967ff-7dec-4808-b2bd-da4b72f7fbe8): 0.27-4.60 s, one call with its natural decay, the hiss tail faded out; -23 dB RMS, mono 96 kbps (owner's pick for exploring the woods: a call now and then by day)
+  ff_repair.mp3: "Wooden Impacts.aiff" by obbus; "Wooden mallet" by leo153 (Freesound), CC0
+  ff_repair_stone.mp3: "heavy thumps on stone.wav" by vestibule-door; "Hitting a brick with a sledgehammer. OWI.wav" by JesterWhoo (Freesound), CC0
   ff_stone.mp3: Epidemic Sound (subscription)
     "Rocks, Impact, Stone Impacts On Rock Surface" (cbd867d4-5710-4421-86e8-9f547d07b76e): 5.40-5.85 s; mixed, -21 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   ff_swing.mp3: "Swinging staff whoosh (strong) 04.wav" by Nightflame (Freesound), CC0
