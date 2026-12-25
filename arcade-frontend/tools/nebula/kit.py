@@ -4,7 +4,7 @@ model: one orthographic render per channel, and the game mesh's UVs are its x,y.
 the light stays right at every heading (src/art/nebulaMaterial.ts).
 
 Units are world px; nose = +x, up = +z. Textures out (see bake()):
-  <sheet>_a  rgb bare metal/plate colour          <sheet>_n  r = nx, g = -ny (three's z), b = paint mask 4 (green team)
+  <sheet>_a  rgb bare metal/plate colour          <sheet>_n  r = nx, g = -ny (three's z), b = paint mask 4 (green team), or dim team light on unpainted sheets
   <sheet>_d  r = paint light/dirt, g = roughness, b = metalness
   <sheet>_e  r = team lamp, g = window light, b = scorch order (0 = never, 1 = first to burn)
   <sheet>_m  paint masks 1..3 (blue, orange, yellow); only for painted sheets
@@ -14,7 +14,7 @@ import numpy as np
 from mathutils import Vector, Matrix
 
 SRC = os.environ.get("NEBULA_SRC", "")  # folder with the ambientCG downloads (public/art-textures/nebula/CREDITS.txt)
-STEEL, PAINT, DARK, GLASS, LAMP, WINDOW, HOLE, BURNT = range(8)
+STEEL, PAINT, DARK, GLASS, LAMP, WINDOW, HOLE, BURNT, GLOW = range(9)
 
 # ---------------------------------------------------------------------------------------------- shapes (bmesh makers)
 def prism(pts, z0, z1, inset=0.0, top=None):
@@ -125,15 +125,17 @@ def clip(bm, p, n, keep_pos=True):
 
 # -------------------------------------------------------------------------------------------------------------- parts
 W1 = {STEEL: (1, 0, 0), PAINT: (0, 1, 0), DARK: (0, 0, 1)}
-W2 = {GLASS: (1, 0, 0), LAMP: (0, 1, 0), WINDOW: (0, 0, 1)}
-W3 = {HOLE: (1, 0), BURNT: (0, 1)}
+W2 = {GLASS: (1, 0, 0), LAMP: (0, 1, 0), GLOW: (0, 1, 0), WINDOW: (0, 0, 1)}
+W3 = {HOLE: (1, 0), GLOW: (1, 0), BURNT: (0, 1)}  # GLOW: dim team light (both LAMP and HOLE), on unpainted sheets only
 
 class Sheet:
     """One texture set: parts laid out side by side in a `size` x `size` square of world px, drawn at `res` texels."""
-    def __init__(self, name, size, res, painted=False, masks=None, scorch=None):
+    def __init__(self, name, size, res, painted=False, masks=None, scorch=None, shade=None, chips=0.0):
         self.name, self.size, self.res, self.painted = name, size, res, painted
         self.masks = masks    # fn(x, y, part name) -> 4 paint masks (0..1)
         self.scorch = scorch  # fn(x, y, noise, part name) -> (already burnt 0..1, order in which the rest burns 0..1)
+        self.shade = shade    # fn(x, y, part name) -> how bright the bare metal is there (1 = as made)
+        self.chips = chips    # how much more paint has flaked off, 0..1
         self.parts, self.rng = [], random.Random(7)
         self.hi = bpy.data.collections.new(name + "_hi"); bpy.context.scene.collection.children.link(self.hi)
     def part(self, name, at, half):
@@ -302,6 +304,7 @@ def bake(sheet, outdir, k=1.0):
     cd = rgb("#353a42") * g * (0.8 + 0.4 * big[..., None])
     cb = rgb("#3a302a") * (0.5 + 0.6 * fine[..., None])
     st, pa, dk = (w1[..., i:i + 1] for i in range(3)); gl, la, wi = (w2[..., i:i + 1] for i in range(3)); ho, bu = w3[..., 0:1], w3[..., 1:2]
+    dim = la * ho; la = la * (1 - ho); ho = ho * (1 - dim)
     base = (st + pa) * cs + dk * cd + gl * rgb("#0d1420") + la * rgb("#3b4046") + wi * rgb("#15181d") + ho * rgb("#07080a") + bu * cb
     base = base * tint; W = wear[..., None] * 0.85
     base = base * (1 - W * (st + dk + pa)) + rgb("#b4bac1") * W * (st + dk * 0.6 + pa)
@@ -311,17 +314,18 @@ def bake(sheet, outdir, k=1.0):
     rough = np.clip(rough * (0.8 + 0.2 * rough13) * (1 - 0.25 * wear) + (1 - ao1) * 0.2, 0.08, 1)
     yy, xx = np.mgrid[0:R, 0:R].astype(np.float32); xx = (xx + 0.5) / px; yy = (yy + 0.5) / px
     # paint: chipped to steel at worn edges and in a few flakes
-    keep = f(pa) * (1 - smooth(0.28, 0.55, wear)) * (1 - 0.94 * smooth(0.35, 0.7, chip) * smooth(0.38, 0.55, big)) * (1 - 0.8 * smooth(0.86, 0.98, streak))
-    masks = np.zeros((R, R, 4), np.float32); burnt = np.zeros((R, R), np.float32); order = np.zeros((R, R), np.float32)
+    keep = f(pa) * (1 - smooth(0.28, 0.55, wear)) * (1 - 0.94 * smooth(0.35, 0.7, chip) * smooth(0.38 - 0.14 * sheet.chips, 0.55 - 0.14 * sheet.chips, big)) * (1 - 0.8 * smooth(0.86, 0.98, streak))
+    masks = np.zeros((R, R, 4), np.float32); burnt = np.zeros((R, R), np.float32); order = np.zeros((R, R), np.float32); shade = np.ones((R, R), np.float32)
     area = lambda p: (np.abs(xx - p.at.x) <= p.half[0]) & (np.abs(yy - p.at.y) <= p.half[1])
     for p in sheet.parts:
         b = area(p); x, y = xx - p.at.x, yy - p.at.y
         if sheet.masks: masks += np.stack([np.broadcast_to(m, x.shape) for m in sheet.masks(x, y, p.name)], -1) * b[..., None]
+        if sheet.shade: shade = np.where(b, sheet.shade(x, y, p.name), shade)
         if sheet.scorch:
             s, o = sheet.scorch(x, y, big * 0.6 + fine * 0.4, p.name); burnt += s * b; order += o * b
     burnt = np.clip(burnt, 0, 1); soot = 1 - burnt * (0.8 + 0.12 * fine)
     masks = np.clip(masks, 0, 1) * (keep * (1 - smooth(0.5, 0.95, burnt * (0.7 + 0.5 * fine))))[..., None]
-    base = base * (dirt * soot)[..., None]
+    base = base * (dirt * soot * shade)[..., None]
     rough = np.clip(rough + burnt * 0.35, 0, 1); metal = metal * (1 - 0.6 * burnt)
     plight = np.clip(dirt * f(tint) * (0.76 + 0.24 * grime) * (0.84 + 0.3 * big) * (0.72 + 0.42 * streak) * soot, 0, 1)
     n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-3)
@@ -330,6 +334,7 @@ def bake(sheet, outdir, k=1.0):
     n[..., 0] -= (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * kk; n[..., 1] -= (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * kk
     n = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-3)
     core = smooth(0.45, 0.97, blur(f(la), 3.2)); lamp = f(la) * (0.34 + 0.66 * core) * (0.82 + 0.3 * fine) * (0.7 + 0.3 * dirt) * (1 - 0.9 * burnt); win = f(wi) * (1 - burnt)
+    if not sheet.painted: masks[..., 3] = f(dim) * (0.8 + 0.3 * fine) * (0.6 + 0.4 * dirt)
     out = {"a": base, "n": np.stack([n[..., 0] * 0.5 + 0.5, -n[..., 1] * 0.5 + 0.5, masks[..., 3]], -1),
            "d": np.stack([plight, rough, metal], -1), "e": np.stack([lamp, win, np.clip(order, 0, 1)], -1)}
     if sheet.painted: out["m"] = masks[..., :3]

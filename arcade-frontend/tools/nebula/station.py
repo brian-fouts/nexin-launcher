@@ -50,6 +50,38 @@ def greeble(p, rng, r, a, w, h, z, n=4):
             sx, sy = rng.uniform(1.6, h * 0.42), rng.uniform(1.6, w * 0.42)
             put(box(r + rng.uniform(-1, 1) * (h - sx) / 2, rng.uniform(-1, 1) * (w - sy) / 2, z, sx, sy, rng.uniform(0.7, 2.2), inset=0.2), rng.choice((STEEL, DARK, DARK)), bevel=0.25)
 
+SPECIAL = {(0, 2): "missing", (1, 0): "hatch", (1, 4): "pipes", (2, 2): "hatch", (3, 4): "missing", (3, 0): "pipes"}
+
+def special(p, rng, kind, s0, s1, mid):
+    """The odd outer sectors: a plate gone (its frame and lines lie bare), one large hatch, or a run of pipes."""
+    put = lambda bm, mat, **k: p.add(turned(bm, mid), mat, **k)
+    half = 135 * (s1 - s0) / 2
+    if kind == "missing":
+        p.add(sector(123, 147.5, s0, s1, 2, 6.4, 0.2), HOLE, 0, tint=0)
+        for r in (124.4, 146.2): p.add(sector(r - 1.2, r + 1.2, s0, s1, 3, 11.5, 0.3), DARK, 0.4)
+        for a in (s0 + D(0.5), s1 - D(0.5)): p.add(turned(box(135.3, 0, 3, 22, 2.0, 8.6, inset=0.3), a), DARK, 0.4)
+        for r in (129.5, 135, 140.5): put(box(r, 0, 6, 1.5, 2 * half - 3, 2.6, inset=0.2), STEEL, bevel=0.25)
+        for y in (-7.5, -4.6, 5.5): put(rod((124, y, 9.2), (147, y + rng.uniform(-1, 1), 9.2), 0.8, 10), DARK if y < -5 else STEEL)
+        put(prism([(140, 2), (146.5, 1), (146.8, 11), (143, 9), (141.4, 6)], 9.5, 12.2, 0.7), DARK, bevel=0.4, tint=0.2)  # a corner still hangs on
+        put(box(131, 9, 6.4, 6, 5, 3, inset=0.5), DARK, bevel=0.3)
+    elif kind == "hatch":
+        p.add(sector(123, 147.5, s0, s1, 3, 12, 1.0, z1in=Z_DECK), DARK, 0.7, tint=0.1)
+        put(ring_at(135, 7.6, 10.2, 12.5, 14.6), STEEL, bevel=0.5)
+        for t in (-1, 1): put(prism([(135 - 7.0, t * 0.35), (135 + 7.0, t * 0.35), (135 + 4.8, t * 5.2), (135, t * 7.0), (135 - 4.8, t * 5.2)][::t], 12.5, 14.0, 0.5), DARK, bevel=0.35, tint=0.15)
+        for i in range(12): put(dome(135 + 8.9 * math.cos(i * D(30)), 8.9 * math.sin(i * D(30)), 14.4, 0.5, 0.4, 8, 3), DARK, lod="hi")
+        for t in (-1, 1): put(box(135, t * 12.8, 12.8, 9, 2.6, 1.2, inset=0.3), STEEL, bevel=0.3)
+    else:
+        p.add(sector(123, 147.5, s0, s1, 3, 11, 1.0, z1in=12.6), DARK, 0.7, tint=0.1)
+        for k, r in enumerate((126.5, 130, 133.2, 140, 143.4)):
+            thick = (1.3, 1.0, 1.0, 1.6, 1.0)[k]
+            pts = [pol(r, s0 + D(0.6) + (s1 - s0 - D(1.2)) * j / 6) for j in range(7)]
+            for (x0, y0), (x1, y1) in zip(pts, pts[1:]): p.add(rod((x0, y0, 13.6), (x1, y1, 13.6), thick, 10), STEEL if k % 2 == 0 else DARK, 0)
+        for a in (-0.28, 0.28): p.add(turned(box(135, 0, 12.4, 22, 2.2, 3.4, inset=0.4), mid + a * (s1 - s0)), DARK, 0.35)
+        put(box(136.8, 0, 12.4, 4.4, 7, 3.2, inset=0.6), DARK, bevel=0.35)
+
+def ring_at(x, r0, r1, z0, z1):
+    b = ring(r0, r1, z0, z1, 32); bmesh.ops.translate(b, vec=(x, 0, 0), verts=b.verts); return b
+
 def deck(p):
     rng = random.Random(11)
     p.add(disc(0, 0, 0, DECK_R - 2, Z_TRENCH, 96), DARK, 0.6, tint=0)
@@ -60,12 +92,14 @@ def deck(p):
         # outer armour, five plates between two arms, a step down to the rim; one in two split again
         a0, a1 = base - D(45) + arm_half, base + D(45) - arm_half
         for i in range(5):
+            odd = SPECIAL.get((q, i))
             s0, s1 = a0 + (a1 - a0) * i / 5 + D(0.25), a0 + (a1 - a0) * (i + 1) / 5 - D(0.25)
             mid = (s0 + s1) / 2; dz = rng.choice((0, 0, 0.7, -0.6))
             cut = [((0, 0), (-math.sin(mid), math.cos(mid)))] if i % 2 else []
-            p.add(sector(123, 147.5, s0, s1, 3, 12 + dz, 1.0, z1in=Z_DECK + dz), DARK, 0.7, cuts=cut, gap=0.7, tint=0.22)
+            if odd: special(p, rng, odd, s0, s1, mid)
+            else: p.add(sector(123, 147.5, s0, s1, 3, 12 + dz, 1.0, z1in=Z_DECK + dz), DARK, 0.7, cuts=cut, gap=0.7, tint=0.22)
             p.add(sector(148.6, 154.6, s0, s1, 3, 10.5, 0.5), DARK, 0.5, tint=0.18)
-            greeble(p, rng, 134.5 + rng.uniform(-3, 3), mid + (D(3.1) if i % 2 else 0), 9 + (0 if i % 2 else 5), 11, 12.9 + dz)
+            if not odd: greeble(p, rng, 134.5 + rng.uniform(-3, 3), mid + (D(3.1) if i % 2 else 0), 9 + (0 if i % 2 else 5), 11, 12.9 + dz)
             if i % 2: greeble(p, rng, 134.5, mid - D(3.1), 9, 11, 12.9 + dz)
             # the broad lamp band near the edge, in armoured frames
             for k in range(2):
@@ -76,7 +110,8 @@ def deck(p):
             c = base - D(45) + D(90) * (i + 0.5) / 8
             if i % 2 == 0:  # the inner lamp band: long panes behind armour ribs, a bridge between each two
                 m = c + D(90) / 16
-                p.add(sector(108.2, 115.2, m - D(9.6), m + D(9.6), Z_TRENCH, 7.6, 0.6), LAMP, 0.4, tint=0)
+                p.add(sector(108.2, 115.2, m - D(9.6), m + D(9.6), Z_TRENCH, 7.0, 0.6), DARK, 0.4, tint=0)
+                p.add(sector(110.4, 113.0, m - D(9.2), m + D(9.2), 6.8, 7.6, 0.2), GLOW, 0, tint=0)
                 for k in range(-2, 3): p.add(turned(box(111.7, 0, 6.8, 8.6, 0.9, 1.6), m + k * D(3.8)), DARK, 0.15, lod="hi")
                 p.add(turned(box(112.4, 0, 4, 21, 3.4, 9.6, inset=0.6), m + D(90) / 8), STEEL if i % 4 else DARK, 0.4)
             for w in range(3):
@@ -196,10 +231,10 @@ def gun(p, hurt):
         y = 5.2 * s; bent = hurt and s < 0
         p.add(box(6.8, y, 11, 6.4, 4.4, 3.8, inset=0.5), DARK, 0.4)
         tip = (22.6, y, 13) if not bent else (19.0, y - 3.4, 11.6)
-        p.add(rod((9, y, 13), (15.4, y, 13), 1.75, 14), STEEL, 0)
+        p.add(rod((9, y, 13), (15.4, y, 13), 2.7, 16), STEEL, 0)
         d = (Vector(tip) - Vector((15, y, 13))).normalized()
-        p.add(tube((15, y, 13), tip, 1.35, 0.7, 14), STEEL, 0)
-        p.add(tube(Vector(tip) - d * 3.4, tip, 1.95, 0.8, 14), DARK, 0)
+        p.add(tube((15, y, 13), tip, 2.05, 1.0, 16), STEEL, 0)
+        p.add(tube(Vector(tip) - d * 4.0, tip, 2.75, 1.2, 16), STEEL, 0); p.add(tube(Vector(tip) - d * 4.9, Vector(tip) - d * 4.0, 2.4, 1.2, 16), DARK, 0)
         p.add(box(-8, 7.2 * s, 13, 4, 2, 1.6, inset=0.3), DARK, 0.25)
     p.rivets([(-8.5, -4), (-8.5, 4), (7.4, -1.2), (7.4, 1.2), (1.5, 7.2), (1.5, -7.2), (-5, 7.2), (-5, -7.2)], 14.3, 0.5)
 
@@ -218,6 +253,8 @@ def slope(bm, h):
     return bm
 
 def petal(p):
+    # light from inside leaks out along the seams
+    p.add(slope(bmesh_sub(prism(petal_shape(-0.62), -0.6, 0.5)), 9), LAMP, 0, tint=0)
     p.add(slope(bmesh_sub(prism(petal_shape(), 0, 3, 0.8)), 9), STEEL, 0.6, tint=0)
     for i, (d, x) in enumerate(((3.2, None),)):
         S = petal_shape(3.0)
@@ -268,10 +305,21 @@ def scorch(x, y, n, part):
         return z, np.clip(1.15 - (r - 40) / (62 + 60 * t) + (n - 0.5) * 0.9, 0, 1)
     return z, z
 
+def shade(x, y, part):
+    """Dark where ships fly over it (the deck, its collar and the lid), lighter on the guns, so both read."""
+    r = np.hypot(x, y)
+    if part == "deck":
+        lid = smooth(70, 66, r); rim = smooth(153, 156, r)
+        return (0.62 * (1 - lid) + 0.40 * lid) * (1 - rim) + 0.95 * rim
+    if part.startswith("petal"): return np.full_like(x, 0.42)
+    if part.startswith("gun"): return 0.8 + 0.32 * smooth(8.5, 10, x)
+    if part.startswith("arm"): return np.full_like(x, 0.72)
+    return np.ones_like(x)
+
 def build(out_models, out_tex):
-    dk = Sheet("station_deck", 2 * DECK_R + 6, 1024, scorch=scorch)
+    dk = Sheet("station_deck", 2 * DECK_R + 6, 1280, scorch=scorch, shade=shade)
     c = DECK_R + 3; d = dk.part("deck", (c, c), (c, c)); deck(d); bake(dk, out_tex, 3)
-    pr = Sheet("station_parts", 230, 1024, scorch=scorch)
+    pr = Sheet("station_parts", 230, 1024, scorch=scorch, shade=shade)
     a = pr.part("arm", (38, 27), (82, 25)); arm(a, False)
     h = pr.part("arm_hurt", (38, 79), (82, 25)); arm(h, True)
     s = pr.part("stump", (146, 27), (18, 25)); stump(s)

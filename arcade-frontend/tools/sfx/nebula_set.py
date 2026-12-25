@@ -59,7 +59,7 @@ CLIPS = {
     "neb_launch": dict(layers=[("slam", 3.6, 4.6, 0.95, (70, 2000), 0, 0), ("rocket", 0.2, 2.0, 0.8, (80, 2800), 5, 0.12)],
                        eq=[(2000, None, -4)], max=1.7, fade=0.7, lufs=-18),
     # the match starts: the launch's rocket (Tower Defense's torch is the same recording), lower and longer (art-director)
-    "neb_start": dict(layers=[("rocket", 0.2, 2.1, 0.62, (65, 2200), 0, 0)], eq=[(1800, None, -4), (150, 500, 3)],
+    "neb_start": dict(layers=[("rocket", 0.42, 2.1, 0.62, (65, 2000), 0, 0)], eq=[(1500, None, -5), (90, 300, 6)],
                       max=2.6, fade=0.9, lufs=-17),
 }
 BAR = dict(body=0.25, centroid=1000, hi3k=10.0, lo250=20.0, tone=30.0)

@@ -4,8 +4,8 @@
 import { BufferAttribute, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, TextureLoader, type Texture } from "three";
 
 export const CELLS = { slug: 0, shell: 1, muzzle: 2, impact: 4, spark: 6, glow: 7, jet: 8, scoutShadow: 12, softShadow: 13, scorch: 14, ripple: 15, smoke: 16, blast: 32, flame: 48 } as const;
-/** How a quad is coloured: team tint with a white core, fire by heat, or smoke by light. */
-export const TINT = 0, FIRE = 1, SMOKE = 2;
+/** How a quad is coloured: team tint with a white core, fire by heat, smoke by light, or a steel shell with a glowing base. */
+export const TINT = 0, FIRE = 1, SMOKE = 2, SHELL = 3;
 export const MAX_QUADS = 900;
 
 export class QuadBatch {
@@ -32,7 +32,8 @@ export class QuadBatch {
           vec4 s = texture2D(t, vUv); float a = s.g * vC.a; vec3 col; float h = s.r;
           if (vK.x < 0.5) col = mix(vC.rgb, vec3(1.0), h * 0.92);
           else if (vK.x < 1.5) { h *= vC.r; col = vec3(1.0, 0.18, 0.03) * smoothstep(0.02, 0.4, h) + vec3(0.25, 0.50, 0.06) * smoothstep(0.3, 0.7, h) + vec3(0.15, 0.3, 0.55) * smoothstep(0.65, 1.0, h) + vec3(0.035, 0.03, 0.035); }
-          else col = vC.rgb * (0.25 + 0.95 * h);
+          else if (vK.x < 2.5) col = vC.rgb * (0.25 + 0.95 * h);
+          else col = h < 0.5 ? vec3(0.80, 0.84, 0.92) * h * 1.5 : mix(vC.rgb, vec3(1.0), smoothstep(0.62, 1.0, h) * 0.9);
           gl_FragColor = vec4(col * a, a * (1.0 - vK.y));   // vK.y: 1 = pure light, 0 = solid
         }` });
     this.mesh = new Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; g.instanceCount = 0;
@@ -67,31 +68,33 @@ export class NebulaFx {
     this.under.add(x + c * l * 0.47, y + s * l * 0.47, l, wide, a, f, TINT, 0.85, 0.56, 0.78, 1.0, 0.95 * power);
     this.under.add(x + c * wide * 0.2, y + s * wide * 0.2, wide * 2.1, wide * 2.1, 0, CELLS.glow, TINT, 1, 0.35, 0.55, 0.9, 0.35 * power);
   }
-  /** A light projectile: hit radius 3 (the white core is 6 across), about 10 long. */
+  /** A light projectile: a slim slug, hot at the head (hit radius 3, at x, y), cooling into a thin tail. */
   slug(x: number, y: number, a: number, color: string) {
-    const [r, g, b] = srgb(color);
-    this.over.add(x, y, 30, 18, a, CELLS.glow, TINT, 1, r, g, b, 0.30);
-    this.over.add(x, y, 17, 20, a, CELLS.slug, TINT, 0.45, r, g, b, 1);
+    const [r, g, b] = srgb(color), c = Math.cos(a), s = Math.sin(a);
+    this.over.add(x, y, 20, 20, 0, CELLS.glow, TINT, 1, r, g, b, 0.30);
+    this.over.add(x - c * 11, y - s * 11, 34, 11, a, CELLS.slug, TINT, 0.6, r, g, b, 1);
   }
-  /** An arm gun's shot: hit radius 4, rounder and heavier than a ship's. */
+  /** An arm gun's shot: a heavy steel shell (hit radius 4, at x, y) with a glowing base and a short flame behind it. */
   shell(x: number, y: number, a: number, color: string) {
-    const [r, g, b] = srgb(color);
-    this.over.add(x, y, 34, 34, 0, CELLS.glow, TINT, 1, r, g, b, 0.26);
-    this.over.add(x, y, 30, 26, a, CELLS.shell, TINT, 0.3, r, g, b, 1);
+    const [r, g, b] = srgb(color), c = Math.cos(a), s = Math.sin(a);
+    this.over.add(x - c * 6, y - s * 6, 25, 25, 0, CELLS.glow, TINT, 1, r, g, b, 0.42);
+    this.over.add(x - c * 4, y - s * 4, 28, 21, a, CELLS.shell, SHELL, 0, r, g, b, 1);
   }
   /** The flash at a muzzle, `k` 0..1 through its 0.06 s. */
   muzzle(x: number, y: number, a: number, color: string, size: number, k: number) {
     const [r, g, b] = srgb(color), c = Math.cos(a), s = Math.sin(a), z = size * (0.8 + 0.5 * k);
     this.over.add(x + c * z * 0.31, y + s * z * 0.31, z, z * 0.8, a, CELLS.muzzle + (Math.floor(x * 7) & 1), TINT, 0.9, r * 0.6 + 0.4, g * 0.6 + 0.4, b * 0.6 + 0.4, 1 - k * k);
   }
-  /** Sparks where a shot lands, `k` 0..1 through its life; `a` = the way back off the surface; `seed` fixes the spray. */
+  /** Sparks and a brief glow where a shot lands, `k` 0..1 through its life (about 0.35 s); `a` = the way back off the
+   *  surface; `seed` fixes the spray. */
   impact(x: number, y: number, a: number, color: string, size: number, k: number, seed: number) {
     const [r, g, b] = srgb(color), f = 1 - k;
-    if (k < 0.45) this.over.add(x, y, size * (0.7 + k), size * (0.7 + k), seed, CELLS.impact + (seed & 1), TINT, 0.95, r * 0.5 + 0.5, g * 0.5 + 0.5, b * 0.5 + 0.5, 1 - k / 0.45);
-    this.over.add(x, y, size * 1.5, size * 1.5, 0, CELLS.glow, TINT, 1, r * 0.7 + 0.3, g * 0.7 + 0.25, b * 0.7 + 0.2, 0.5 * f * f);
+    this.over.add(x, y, size * 3.4, size * 3.4, 0, CELLS.glow, TINT, 1, r * 0.6 + 0.4, g * 0.6 + 0.3, b * 0.6 + 0.2, 0.85 * f * f * f);
+    if (k < 0.4) this.over.add(x, y, size * (1.5 + 1.2 * k), size * (1.5 + 1.2 * k), seed, CELLS.impact + (seed & 1), TINT, 0.95, r * 0.35 + 0.65, g * 0.35 + 0.6, b * 0.35 + 0.5, 1 - k / 0.4);
+    this.over.add(x + Math.cos(a) * size * 0.5 * k, y + Math.sin(a) * size * 0.5 * k, size * (0.7 + 0.9 * k), size * (0.7 + 0.9 * k), seed, CELLS.smoke + Math.min(15, Math.floor(k * 16)), SMOKE, 0, 0.23, 0.23, 0.25, 0.5 * f * Math.min(1, k * 6));
     for (let i = 0; i < 6; i++) {
-      const h = Math.sin(seed * 12.9 + i * 78.2) * 43758.5, q = h - Math.floor(h), d = a + (q - 0.5) * 2.5, go = size * (0.35 + 0.9 * ((q * 7.3) % 1)) * (1 - f * f), len = size * 0.42 * f + 1.5;
-      this.over.add(x + Math.cos(d) * go, y + Math.sin(d) * go, len, 2.2, d, CELLS.spark, FIRE, 0.9, 0.55 + 0.6 * f, 0, 0, f);
+      const h = Math.sin(seed * 12.9 + i * 78.2) * 43758.5, q = h - Math.floor(h), d = a + (q - 0.5) * 2.7, go = size * (0.5 + 1.7 * ((q * 7.3) % 1)) * (1 - f * f), len = size * 0.85 * f + 2;
+      this.over.add(x + Math.cos(d) * go, y + Math.sin(d) * go, len, 4.2, d, CELLS.spark, FIRE, 0.9, 0.7 + 0.6 * f, 0, 0, Math.min(1, f * 1.6));
     }
   }
   /** A burning spot: a deep red-orange flame under a thin column of smoke that drifts down and to the right. */
@@ -104,8 +107,10 @@ export class NebulaFx {
     this.over.add(x, y, size * 1.9, size * 1.9, 0, CELLS.glow, TINT, 1, 1, 0.28, 0.06, 0.26 + 0.05 * Math.sin(t * 23 + seed));
     this.over.add(x, y, size, size, seed, CELLS.flame + f, FIRE, 0.75, 1.0, 0, 0, 0.95);
   }
-  /** A ship's soft shadow on something `drop` px below it (light from the upper left). */
+  /** A ship's soft shadow on something `drop` px below it (light from the upper left), and a darker halo right round it,
+   *  so a ship never melts into the steel under it. */
   shipShadow(x: number, y: number, a: number, size: number, drop: number) {
-    this.under.add(x + drop, y + drop, size, size, a, CELLS.scoutShadow, TINT, 0, 0, 0, 0.01, 0.62);
+    this.under.add(x, y, size * 1.28, size * 1.28, a, CELLS.scoutShadow, TINT, 0, 0, 0, 0.008, 0.72);
+    this.under.add(x + drop, y + drop, size, size, a, CELLS.scoutShadow, TINT, 0, 0, 0, 0.008, 0.6);
   }
 }

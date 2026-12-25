@@ -16,7 +16,8 @@ HIT = [(-5.5, 5.2, 4.6), (7.5, -2.6, 4.0), (-14.0, -9.0, 3.4)]  # where the dama
 
 def scorch(x, y, n, part):
     # every Scout is sooty round its muzzles and its engine
-    b = 0.55 * smooth(-13.5, -20, x + (n - 0.5) * 5) + 0.6 * smooth(4.2, 1.0, np.hypot((x - 16.5) * 0.7, np.abs(y) - 4.7) + (n - 0.5) * 3)
+    b = 0.85 * smooth(-10.5, -17, x + (n - 0.5) * 9 + 0.35 * np.abs(y)) + 0.8 * smooth(6.2, 1.6, np.hypot((x - 13.5) * 0.62, np.abs(y) - 4.4) + (n - 0.5) * 5)
+    b = np.minimum(b, 0.72)
     if part != "hull_hurt": return b, np.zeros_like(x)
     for hx, hy, r in HIT:
         d = np.hypot(x - hx, (y - hy) * 1.15) / r + (n - 0.5) * 1.5
@@ -100,7 +101,7 @@ MOUNTS = {  # name: (x, y, z, heading): empty nodes on the hull; parts of later 
 }
 
 def build(out_models, out_tex):
-    sh = Sheet("scout", 60, 512, painted=True, masks=masks, scorch=scorch)
+    sh = Sheet("scout", 60, 512, painted=True, masks=masks, scorch=scorch, chips=0.25)
     h = sh.part("hull", (22, 45), (21.5, 13.6)); hull(h, False)
     d = sh.part("hull_hurt", (22, 16), (21.5, 13.6)); hull(d, True)
     g = sh.part("guns", (43, 30), (16.9, 6.5)); guns(g)

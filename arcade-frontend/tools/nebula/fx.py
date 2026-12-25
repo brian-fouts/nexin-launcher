@@ -39,11 +39,20 @@ def build(out_models, out_tex):
     y, x = (np.mgrid[0:C, 0:C] + 0.5) / C * 2 - 1; r = np.hypot(x, y); a = np.arctan2(y, x)
     v1, v2 = volume(1), volume(2); n2 = up(v1[:, :, 40]); n3 = up(v2[:, :, 11])
     # 0 light slug, 1 arm-gun shell (both fly to +x)
-    e = lambda cx, rx, ry: np.hypot((x - cx) / rx, y / ry)
-    tail = smooth(0.95, -0.9, -x) * smooth(0.95, 0.5, x)
-    drop = lambda x0, x1, w: np.where((x > x0) & (x < x1), np.abs(y) / np.maximum(w * np.sqrt(np.clip((x - x0) / (x1 - x0), 0, 1)) * np.sqrt(np.clip((x1 - x) / (0.28 * (x1 - x0)), 0, 1)), 1e-3), 9.0)
-    put(0, smooth(1.0, 0.55, drop(-0.42, 0.80, 0.30)), np.maximum(smooth(1.0, 0.5, drop(-0.90, 0.92, 0.50)), 0))
-    put(1, smooth(1.0, 0.5, e(0.34, 0.40, 0.34)) , np.maximum.reduce([smooth(1.0, 0.7, e(0.28, 0.56, 0.52)), 0.6 * smooth(1, 0.05, np.abs(y) / (0.06 + 0.40 * tail)) * tail * (0.6 + 0.6 * n2)]) * smooth(1, 0.9, r))
+    # the slug: a small hot head that cools into a thin ragged tail
+    back = np.clip((0.86 - x) / 1.74, 0, 1)                                      # 0 at the nose .. 1 at the tail's end
+    w = 0.40 * np.sqrt(np.clip(back / 0.10, 0, 1)) * (1 - smooth(0.10, 0.50, back) * 0.72) * (1 - 0.6 * back) + 0.004
+    core = np.exp(-(y / w) ** 2 * 1.4) * (x < 0.86)
+    ragged = 1 - smooth(0.2, 0.9, back) * (0.35 + 0.9 * n2)
+    put(0, np.clip(core * (1.25 - 3.0 * back), 0, 1), core * np.clip(ragged, 0, 1) * (1 - back) ** 0.55 * (0.75 + 0.25 * smooth(0.45, 0.1, back)))
+    # the shell: a dark steel body with a driving band (r below 0.5 = steel), a glowing base, a short flame behind it
+    nose = np.clip((0.82 - x) / 0.40, 0, 1); bw = 0.33 * np.sqrt(np.clip(1 - (1 - nose) ** 2.2, 0, 1))
+    body = (x > -0.12) & (np.abs(y) < bw); u = y / np.maximum(bw, 1e-3)
+    steel = 0.10 + 0.26 * np.exp(-((u + 0.35) / 0.28) ** 2) + 0.05 * np.exp(-((u - 0.8) / 0.15) ** 2)
+    steel = np.where((x > 0.02) & (x < 0.10), 0.03, steel); steel = np.where((x > 0.34) & (x < 0.37), 0.05, steel)
+    fb = np.clip((-0.12 - x) / 0.78, 0, 1); fw = 0.30 * (1 - fb) ** 0.8 * (0.85 + 0.35 * (n2 - 0.5)) + 0.004
+    flame = np.exp(-(y / fw) ** 2 * 1.2) * (x <= -0.10) * (1 - fb) ** 0.7
+    put(1, np.where(body, steel, np.where(x > -0.09, 0.12, 0.62 + 0.38 * flame * (1 - smooth(0.0, 0.5, fb)))), np.where(body, 1.0, flame))
     # 2, 3 muzzle flash (leaves to +x from the cell's left third); 4, 5 impact burst; 6 spark streak; 7 soft glow
     for k, s in ((2, 3), (3, 8)):
         X = x + 0.62; R = np.hypot(X, y); A = np.arctan2(y, X); rays = 0.30 + 0.75 * np.abs(np.cos(A * 1.5 + 0.2 * np.sin(A * s))) ** 7 + 0.22 * np.abs(np.cos(A * 4.5 + s)) ** 5
