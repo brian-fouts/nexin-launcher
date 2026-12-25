@@ -24,8 +24,9 @@ export const STARTING_NOTE = "Waiting for everyone in the lineup to connect.";
 export const LOADING_TEXT = "Loading...";
 
 /** Who the game still waits for while loading (room.py room_view: players[].loading), "" once nobody. */
-export function loadingNote(room: { players?: { name: string; loading?: boolean }[] } | null, done: boolean): string {
-  const left = (room?.players ?? []).filter((p) => p.loading).map((p) => p.name);
+export function loadingNote(room: { players?: { id?: string; name: string; loading?: boolean }[] } | null, done: boolean, mine = ""): string {
+  const left = (room?.players ?? []).filter((p) => p.loading && !(mine && p.id === mine)) // `mine`: the reader, never named to themselves
+    .map((p) => p.name);
   if (!left.length) return done ? "Everyone has loaded. Starting..." : "";
   return (done ? "You're ready. " : "") + "Waiting for " + left.join(", ") + " to finish loading.";
 }

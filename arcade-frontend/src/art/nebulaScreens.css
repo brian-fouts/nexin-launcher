@@ -1,5 +1,6 @@
 /* Nexin Nebula's loading and results screens (nebulaScreens.ts), on the HUD's stone, iron and rivets. */
 .overlay.neb-screen { background: rgba(5, 4, 13, .62); }
+.overlay.neb-screen.neb-wait { background: #05040d; }
 .neb-screen .card { box-sizing: border-box; padding: 6px 26px 18px; border: 0; border-radius: 3px; color: var(--hud-text); text-shadow: var(--hud-text-shadow); width: min(720px, 94vw);
   background: var(--hud-stone); box-shadow: 0 0 0 1px var(--hud-iron-lo), 0 0 0 4px var(--hud-iron), 0 0 0 5px var(--hud-iron-hi), 0 0 0 6px #07080a, 0 24px 60px rgba(0,0,0,.75); }
 .neb-screen .card.wide { width: min(980px, 96vw); }

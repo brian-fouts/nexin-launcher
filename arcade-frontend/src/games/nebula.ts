@@ -257,7 +257,8 @@ export default function nebula(c: GameCtx): GameClient {
       if (perf.ms.length >= 600) perf.ms.length = 0; perf.ms.push(performance.now() - t0);
     },
     busy: () => !scene,
-    loadNote: () => (scene ? null : misses < 2 ? "" : "The game's files aren't loading. It keeps trying."),
+    loadNote: () => (perf.frames > 1 ? null : // it has been drawn, so there is something to see
+      misses < 2 ? "" : "The game's files aren't loading. It keeps trying."),
     notice: hud.shell.notice,
     destroy() {
       gone = true; scene?.destroy(); hud.destroy(); c.canvas.style.cursor = "";
