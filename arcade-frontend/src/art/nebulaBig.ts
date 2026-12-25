@@ -28,28 +28,36 @@ class Fronts {
         void main() { vP = position.xz * (iA.z + 3.0); vA = vec4(iA.zw, iB); gl_Position = projectionMatrix * viewMatrix * vec4(iA.x + vP.x, 41.0, iA.y + vP.y, 1.0); }`,
       fragmentShader: `uniform sampler2D t; varying vec2 vP; varying vec4 vA;
         vec3 strip(float u, float v, float row) { return textureLod(t, vec2(u, (mix(0.02, 0.98, abs(fract(v * 0.5) * 2.0 - 1.0)) + row) * 0.125), 0.0).rgb; }
+        vec3 cloud(vec2 p) { return textureLod(t, vec2(p.x * 0.125, (mix(0.01, 0.99, abs(fract(p.y * 0.5) * 2.0 - 1.0)) + 1.0) * 0.25), 0.0).rgb; } // the tile of billows; 1 = its height
         void main() {
           float R = vA.x, age = vA.y, seed = vA.z, gas = vA.w, d = length(vP), u = atan(vP.y, vP.x) / 6.2831853 + seed;
           float k = min(1.0, age / ${BLAST_FRONT.toFixed(2)}), go = 1.0 - (1.0 - k) * (1.0 - k);
-          float fall = strip(u, 0.5, gas).b, front = R * go * (1.0 - 0.052 * fall), inside = front - d;                 // the torn edge: it falls short here and there, and never stands outside
+          float fall = strip(u, 0.5, 0.0).b, front = R * go * (1.0 - 0.095 * fall), inside = front - d, q = d / max(front, 1.0); // the torn edge falls short here and there, and never stands outside
           if (inside < -1.5) discard;
-          vec3 n = strip(u, inside / 34.0 - age * 1.7 + 0.3, gas), wide = strip(u * 1.0 + 0.37, 0.4 + age * 0.4, gas);
-          float life = 1.0 - smoothstep(0.17, ${BLAST_GONE.toFixed(2)}, age), thick = mix(5.0, 9.0, clamp(n.g * 0.6 + wide.r * 0.5, 0.0, 1.0));
-          float again = gas * exp(-pow((age - 0.27) / 0.05, 2.0));                                                    // the second push reaches the wall and lights it up once more
-          float wall = smoothstep(-0.9, 0.7, inside) * (1.0 - smoothstep(thick * 0.35, thick, inside));
-          float lit = wall * (0.52 + 0.62 * n.r) * mix(0.62, 1.12, smoothstep(0.2, 0.65, wide.g)) * (life + 0.45 * again * life);
-          float tongue = smoothstep(0.38, 0.85, n.g) * smoothstep(-0.5, 2.0, inside) * (1.0 - smoothstep(4.0, 16.0 + 26.0 * wide.r, inside)) * life; // what it drags behind it
-          float veil = 0.0;
-          if (gas > 0.5) {                                                                                             // a broad swell of gas running out behind the front
-            float a2 = clamp((age - 0.09) / 0.17, 0.0, 1.0), at = R * (0.18 + 0.76 * (1.0 - (1.0 - a2) * (1.0 - a2))), off = d - at + 16.0 * (wide.g - 0.5) + 10.0 * (n.g - 0.5);
-            veil = exp(-pow(off / (off > 0.0 ? 9.0 : 30.0), 2.0)) * smoothstep(0.0, 0.12, a2) * (1.0 - smoothstep(0.24, 0.40, age)) * (0.45 + 0.75 * n.g) * smoothstep(-0.5, 1.5, inside);
+          float grown = 0.45 + 0.55 * go + 0.30 * age, life = 1.0 - smoothstep(0.20, ${BLAST_GONE.toFixed(2)}, age), early = 1.0 - smoothstep(0.05, 0.11, age);
+          // billows of fire or gas that swell as they run out with the front, stirred by a slower cloud
+          vec2 at = vP / grown, off0 = vec2(seed * 7.3, seed * 3.1); vec3 slow = cloud(at / 210.0 + off0 + age * 0.25);
+          at += (slow.xy - 0.5) * mix(26.0, 12.0, gas); vec3 big = cloud(at / mix(88.0, 120.0, gas) + off0), small = cloud(at / 41.0 - off0 + vec2(0.0, age * 0.5));
+          vec3 blown = strip(u * 2.0 + 0.4, q * 1.1 - age * 1.9, gas);                                                  // gas is drawn out along its way, fire curls
+          float lump = mix(0.62 * big.r + 0.38 * small.r, 0.42 * slow.b + 0.40 * blown.g + 0.18 * big.r, gas), thread = 0.6 * big.g + 0.4 * small.g;
+          float eaten = smoothstep(0.14, 0.44, age), left = smoothstep(eaten * 1.15 - 0.20, eaten * 1.15 + 0.05, 0.6 * slow.b + 0.4 * lump);  // it doesn't fade as one: it burns through in places, and the holes grow
+          float again = gas * exp(-pow((age - 0.27) / 0.05, 2.0)), thick = mix(5.0, 9.0, slow.b);
+          // the front: the outermost skin of the same billows, white-hot, uneven, thin where the creases are
+          float skin = smoothstep(-0.9, 0.9, inside), wall = skin * exp(-pow(max(0.0, inside - 0.8) / (thick * 0.60), 2.0));
+          float streak = 0.5 * strip(u * 3.0 + 0.7, q * 1.6 - age * 2.6, 0.0).g + 0.5 * small.r;                      // threads of gas behind the wall
+          float lit = wall * (0.34 + 0.95 * mix(lump, streak, gas)) * mix(0.70, 1.15, smoothstep(0.3, 0.7, slow.b)) * left * (0.30 + 0.70 * life) * (1.0 + 0.5 * again);
+          float near = exp(-inside / mix(20.0, 23.0, gas)), swell = 0.0, gone = 1.0 - smoothstep(0.16, 0.44, age);
+          if (gas > 0.5) { // the second push: a broad swell of gas that runs out behind the first and meets the wall
+            float a2 = clamp((age - 0.09) / 0.17, 0.0, 1.0), run = R * (0.10 + 0.86 * (1.0 - (1.0 - a2) * (1.0 - a2))), far = d - run + 46.0 * (slow.b - 0.5) + 16.0 * (lump - 0.5);
+            swell = exp(-pow(far / (far > 0.0 ? 12.0 : 42.0), 2.0)) * smoothstep(0.0, 0.15, a2) * (1.0 - smoothstep(0.26, 0.42, age));
           }
-          float heat = clamp(lit * 1.25, 0.0, 1.25); vec3 col;
-          vec3 fire = vec3(1.0, 0.20, 0.03) * smoothstep(0.02, 0.35, heat) + vec3(0.25, 0.42, 0.08) * smoothstep(0.25, 0.65, heat) + vec3(0.10, 0.33, 0.55) * smoothstep(0.62, 1.05, heat);
-          vec3 glow = vec3(0.92, 0.42, 0.34) * smoothstep(0.02, 0.3, heat) + vec3(0.20, 0.42, 0.42) * smoothstep(0.22, 0.6, heat) + vec3(0.05, 0.16, 0.22) * smoothstep(0.55, 0.95, heat);
-          float a = clamp(lit * 1.5, 0.0, 1.0), back = min(0.33, tongue * 0.30 + veil * 0.32);
-          vec3 trail = mix(vec3(0.95, 0.26, 0.05), vec3(0.98, 0.62, 0.52), gas) * (0.75 + 0.4 * n.r);
-          col = mix(fire, glow, gas) * a + trail * back * (1.0 - a); a = a + back * (1.0 - a);
+          float middle = mix(smoothstep(0.05, 0.75, q), 0.45 + 0.4 * smoothstep(0.1, 0.9, q), gas);                     // a heavy fireball is dark in the middle
+          float some = skin * left * smoothstep(0.10, 0.55, lump * (0.55 + 0.7 * middle) * mix(1.0, 0.55, gas) + 0.35 * near + 0.45 * swell + 0.4 * early) * gone * mix(1.0, clamp((1.0 * near + 0.70 * swell + 0.04) * (0.25 + 0.55 * streak + 0.75 * blown.g * blown.g) + early, 0.0, 1.0), gas), back = some * mix(0.62, 0.97, early);
+          float hot = clamp((lump * 0.75 + thread * thread * mix(0.55, 0.12, gas) + gas * 0.35 * streak) * (0.22 + 0.62 * middle + 0.55 * near + 0.60 * swell) + mix(0.55, 0.22, gas) * early - 0.42 * smoothstep(0.10, 0.44, age) * (1.0 - 0.5 * near), 0.0, 1.2), heat = clamp(lit * 1.35, 0.0, 1.25);
+          #define FIRE_AT(h) (vec3(1.0, 0.20, 0.03) * smoothstep(0.02, 0.48, h) + vec3(0.25, 0.42, 0.08) * smoothstep(0.32, 0.80, h) + vec3(0.10, 0.33, 0.55) * smoothstep(0.72, 1.10, h) + vec3(0.030, 0.022, 0.022))
+          #define GAS_AT(h) (vec3(0.78, 0.40, 0.26) * smoothstep(0.02, 0.42, h) + vec3(0.22, 0.42, 0.26) * smoothstep(0.24, 0.70, h) + vec3(0.0, 0.16, 0.42) * smoothstep(0.60, 1.0, h) + vec3(0.030, 0.026, 0.036))
+          vec3 col = mix(FIRE_AT(heat), GAS_AT(heat), gas); float a = clamp(lit * 1.7, 0.0, 1.0); back *= 1.0 - a;
+          col = col * a + mix(FIRE_AT(hot), GAS_AT(hot), gas) * back; a += back;
           gl_FragColor = vec4(col, a * 0.45);
         }` });
     this.mesh = new Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5.5; g.instanceCount = 0;
@@ -106,19 +114,19 @@ export class NebulaBig {
     // smoke that stays behind, inside 60%
     if (age > 0.10) for (let i = 0; i < 5; i++) {
       const a = rnd(seed, i + 20) * 6.28 + i * 1.26, d = r * (i ? 0.17 + 0.09 * k : 0), z = r * (0.50 + 0.22 * k);
-      fx.add(x + Math.cos(a) * d, y + Math.sin(a) * d, z, z, a + k * 0.5, CELLS.smoke + Math.min(15, Math.floor(2 + k * 13)), SMOKE, 0, 0.17, 0.155, 0.16, (shock ? 0.20 : 0.30) * Math.min(1, (age - 0.10) * 12) * (1 - k) ** 0.9);
+      fx.add(x + Math.cos(a) * d, y + Math.sin(a) * d, z, z, a + k * 0.5, CELLS.smoke + Math.min(15, Math.floor(2 + k * 13)), SMOKE, 0, 0.17, 0.155, 0.16, (shock ? 0.13 : 0.17) * Math.min(1, (age - 0.10) * 12) * (1 - k) ** 0.9);
     }
     if (life > 0) {
-      const n = shock ? 5 : 8, q = Math.min(1, age / 0.34);                                              // fire: all round a dark middle, or a ball in the middle
-      for (let i = 0; i < n; i++) {
-        const a = i / n * 6.28 + rnd(seed, i) * 0.7, d = r * go * (shock ? (i ? 0.17 : 0) : 0.44 + 0.10 * rnd(seed, i + 40)), z = r * go * (shock ? 0.56 : 0.60 + 0.12 * rnd(seed, i + 60));
-        fx.add(x + Math.cos(a) * d, y + Math.sin(a) * d, z, z, rnd(seed, i + 80) * 6.28, CELLS.blast + 1 + Math.min(12, Math.floor(q * 11)), FIRE, 0.35, (shock ? 1.2 : 1.12) - 0.42 * q, 0, 0, thin * (shock ? 0.55 : 0.72));
+      const q = Math.min(1, age / 0.34);
+      if (shock || age < 0.14) for (let i = 0; i < 4; i++) {                                              // the ball of fire in the middle: the Siege gun's is torn open at once
+        const a = i * 2.1 + rnd(seed, i) * 0.7, d = r * go * (i ? 0.13 : 0), z = r * go * (shock ? 0.74 : 0.85), fade = shock ? thin * 0.42 : Math.max(0, 1 - age / 0.14) * 0.8;
+        fx.add(x + Math.cos(a) * d, y + Math.sin(a) * d, z, z, rnd(seed, i + 80) * 6.28, CELLS.blast + 1 + Math.min(12, Math.floor(q * 11)), FIRE, 0.35, 1.2 - 0.42 * q, 0, 0, fade);
       }
-      if (age < 0.12) { const w = 1 - age / 0.12; fx.add(x, y, r * 1.5 * (0.5 + go * 0.5), r * 1.5 * (0.5 + go * 0.5), 0, CELLS.glow, TINT, 1, 1, 0.82, 0.6, 0.95 * w); fx.add(x, y, r * 0.8, r * 0.8, seed, CELLS.impact, TINT, 1, 1, 0.94, 0.85, w); }
+      if (age < 0.12) { const w = (1 - age / 0.12) * (shock ? 0.6 : 1); fx.add(x, y, r * 1.5 * (0.5 + go * 0.5), r * 1.5 * (0.5 + go * 0.5), 0, CELLS.glow, TINT, 1, 1, 0.82, 0.6, 0.95 * w); fx.add(x, y, r * 0.8, r * 0.8, seed, CELLS.impact, TINT, 1, 1, 0.94, 0.85, w); }
       this.fronts.add(x, y, r, age, seed, shock ? 1 : 0);
     }
     if (!shock) for (let i = 0; i < 8; i++) {                                                            // chunks of plate, turning over as they fly
-      const a = i / 8 * 6.28 + rnd(seed, i + 100) * 0.8, e = age / 0.62, out = r * (0.20 + (0.42 + 0.22 * rnd(seed, i + 110)) * (1 - Math.exp(-5.5 * age))), z = 7 + 8 * rnd(seed, i + 120), turn = Math.cos(age * (9 + 12 * rnd(seed, i + 130)) + i);
+      const a = i / 8 * 6.28 + rnd(seed, i + 100) * 0.8, e = age / 0.62, out = r * (0.20 + (0.42 + 0.22 * rnd(seed, i + 110)) * (1 - Math.exp(-5.5 * age))), z = 11 + 10 * rnd(seed, i + 120), turn = Math.cos(age * (9 + 12 * rnd(seed, i + 130)) + i);
       if (e >= 1) continue;
       const px = x + Math.cos(a) * out, py = y + Math.sin(a) * out, hot = Math.max(0, 1 - age / 0.4);
       if (hot > 0.05) fx.add(px - Math.cos(a) * 7, py - Math.sin(a) * 7, 20 * hot + 6, 5, a, CELLS.spark, FIRE, 0.9, 0.7 + 0.6 * hot, 0, 0, hot);

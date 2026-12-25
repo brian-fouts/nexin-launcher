@@ -1,7 +1,8 @@
 """The second effects sheet, 1024 x 512, for the big hulls: two strips that run once round a blast (1024 x 64 each), then
 3 x 8 cells of 128 px. Own work, no outside source. Channels as in fx.py (r = heat / steel / light, g = cover); in the strips
 r = how hot, g = how thick, b = how far the torn edge falls short there. src/art/nebulaFx.ts (CELLS2, blast shader) reads them.
-Rows, from the top: fire (Siege gun) and gas (Shockwave shell); eight free cells; siege shell x4 rolling, shock shell x4 rolling; then the
+Rows, from the top: fire (Siege gun) and gas (Shockwave shell); a tile of billows (1024 x 128: r = lumps
+with dark creases between them, g = threads of fire, b = slow clouds); siege shell x4 rolling, shock shell x4 rolling; then the
 shadows of Dreadnought, frigate, gunship, fighter, interceptor, and three torn plates."""
 import numpy as np
 from kit import save, smooth, blur
@@ -24,8 +25,8 @@ def shell(x, y, n2, roll, bright):
         a = roll + k * np.pi / 4; c, v = np.cos(a), np.sin(a)
         if c <= 0.04 or k > 7: continue
         d = np.abs(u - v) * w * 28; s = np.where((d < 0.55) & (x < 0.62), s * 0.45, s)
-        for x0 in (-0.22, 0.27) + (() if bright else (0.02,)):
-            q = (np.abs(x - x0) * 28 < 1.7) & (np.abs(y - v * w) * 28 < 1.7 * c + 0.35); s = np.where(q, 0.16 + 0.30 * c * (0.75 - 0.5 * v), s)
+        x0, long = (0.05, 7.6) if not bright else (0.30, 3.2)                        # long ribs, bright on the side to the light
+        q = np.clip((1.5 * c + 0.4 - np.abs(y - v * w) * 28) * 1.5, 0, 1) * np.clip((long - np.abs(x - x0) * 28) * 1.5, 0, 1); s = s * (1 - q) + q * (0.15 + 0.32 * c * (0.75 - 0.6 * v))
     if bright:                                                                     # its waist: a wide band of light under a cage of bars
         z = np.exp(-(np.abs(x - 0.03) / 0.155) ** 6); bars = np.ones_like(x)
         for k in range(8):
@@ -42,10 +43,18 @@ def build(out_models, out_tex):
     a = np.arange(W)
     for row, (seed, beta) in enumerate(((21, 1.35), (34, 1.75))):
         heat, thick = ring_noise(seed, W, C // 2, 1.5, beta), ring_noise(seed + 1, W, C // 2, 0.8, beta)
-        r = np.random.default_rng(seed + 2); edge = np.zeros(W)                    # how far the torn edge falls short: many small tongues, few deep notches
-        for k in range(3, 70): edge += np.cos(2 * np.pi * k * a / W + r.random() * 6.3) * k ** (-0.55 if row == 0 else -0.8)
-        edge = (edge - edge.min()) / np.ptp(edge); edge = np.clip(np.abs(edge - 0.52) * 2.3, 0, 1) ** 1.2
+        r = np.random.default_rng(seed + 2); edge = np.zeros(W); n = 74 if row == 0 else 40   # the torn edge: billows of every size shoulder to shoulder, sharp creases between them
+        for k in range(n):
+            w = (W / n) * (0.7 + 1.9 * r.random() ** 2); d = np.abs((a - (k + 0.8 * r.random()) * W / n + W / 2) % W - W / 2) / w
+            edge = np.maximum(edge, (0.45 + 0.55 * r.random()) * np.sqrt(np.clip(1 - d * d, 0, 1)))
+        edge = 1 - edge / edge.max()                                              # 0 = it stands at the true radius
         sheet[row * C // 2:row * C // 2 + C // 2] = np.stack([heat, thick, np.broadcast_to(edge, (C // 2, W))], -1)
+    def waves(seed, lo, hi):                                                       # noise that closes on itself both ways, features between lo and hi texels
+        r = np.random.default_rng(seed); k = np.hypot(np.fft.fftfreq(W)[None], np.fft.fftfreq(C)[:, None]); k[0, 0] = 1
+        q = np.fft.ifft2(np.fft.fft2(r.standard_normal((C, W))) * np.exp(-(np.log(k * np.sqrt(lo * hi)) / np.log(np.sqrt(hi / lo))) ** 2)).real; return q / q.std()
+    lump = sum(np.abs(waves(60 + i, w * 0.8, w * 1.25)) * m for i, (w, m) in enumerate(((44, 1.0), (22, 0.6), (11, 0.36), (5.5, 0.22)))); thread = sum((1 - np.minimum(1, np.abs(waves(70 + i, w * 0.8, w * 1.25)) * 1.6)) * m for i, (w, m) in enumerate(((36, 1.0), (17, 0.6), (8, 0.35))))
+    norm = lambda q: np.clip((q - np.percentile(q, 2)) / (np.percentile(q, 98) - np.percentile(q, 2)), 0, 1)
+    sheet[C:2 * C] = np.stack([norm(lump), norm(thread), norm(waves(80, 40, 90))], -1)
     def put(i, r, g):
         yy, xx = divmod(i, 8); m = np.ones((C, C)); m[:2] = m[-2:] = 0; m[:, :2] = m[:, -2:] = 0
         sheet[yy * C:yy * C + C, xx * C:xx * C + C, 0] = r; sheet[yy * C:yy * C + C, xx * C:xx * C + C, 1] = np.clip(g, 0, 1) * m

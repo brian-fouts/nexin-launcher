@@ -215,6 +215,7 @@ export async function nebulaArtPage(app: HTMLElement) {
   const [models, space, fx] = await Promise.all([loadModels(), NebulaSpace.load(), NebulaFx.load()]);
   lightScene(scene, renderer);
   const v = live ? live.view : VIEWS[name].make();
+  if (q.has("over")) v.station ??= look({ team: 3 }); // the same view over the station's deck
   if (v.station && team !== null) v.station.team = team;
   if (team !== null) for (const o of v.actors) if (o.own) o.team = team;
   const ships = v.actors.map((o) => new ShipModel(models, o.team)), station = v.station || v.story ? new StationModel(models) : null;
