@@ -1,7 +1,7 @@
 // Nexin Nebula's art page (/nexin-nebula?art, no server): every finished piece at game size through the game camera, for
 // the art-director's review and scripts/nebula-shots.mjs. Pieces are listed in VIEWS; ?view=<name> picks one, &bare
-// hides the picker, &t=<seconds> holds a moment still, &zoom=<n> looks closer (review only).
-import { NoToneMapping, Scene, SRGBColorSpace, WebGLRenderer } from "three";
+// hides the picker, &sprite renders one of SPRITES on a clear ground for the HUD sheet (tools/nebula/hud.py), &t=<seconds> holds a moment still, &zoom=<n> looks closer (review only).
+import { NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, WebGLRenderer } from "three";
 import { canvasSize, watchCanvasSize } from "./types";
 import { NebulaFx } from "../art/nebulaFx";
 import { NEBULA_TEAMS, teamColor } from "../art/nebulaMaterial";
@@ -77,10 +77,34 @@ export const VIEWS: Record<string, View> = {
   held: { name: "Station, whole", make: () => ({ me: -1, cam: [0, 0], actors: [], station: look({}) }) },
 };
 
+/** The HUD's pictures are renders of the game's own models: &sprite=<key>&team=<n>, read back by scripts/nebula-shots.mjs
+ *  (a size with "!" saves the canvas itself, with its clear ground). `up` = the camera's height in degrees. */
+const GONE: ArmState[] = ["gone", "gone", "gone", "gone"], HURT: ArmState[] = ["hurt", "hurt", "hurt", "hurt"], NONE: ArmState[] = ["none", "none", "none", "none"];
+const SPRITES: Record<string, { station?: Partial<StationLook>; ship?: { a: number }; up: number; at: [number, number]; wide: number }> = {
+  whole: { station: {}, up: 35, at: [0, 0], wide: 416 },
+  hurt: { station: { arms: HURT, open: 1 }, up: 35, at: [0, 0], wide: 416 },
+  gone: { station: { arms: GONE, open: 1, orb: "hurt" }, up: 35, at: [0, 0], wide: 416 },
+  neutral: { station: { team: -1, arms: NONE, orb: "none", open: 1 }, up: 35, at: [0, 0], wide: 416 },
+  dead: { station: { team: -1, arms: GONE, orb: "none", open: 1, burnt: 1 }, up: 35, at: [0, 0], wide: 416 },
+  gun: { ship: { a: -0.62 }, up: 48, at: [9, -7], wide: 27 },
+};
+async function spritePage(app: HTMLElement, key: string, team: number) {
+  const s = SPRITES[key], canvas = document.createElement("canvas"); app.append(canvas); canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%";
+  const w = innerWidth, h = innerHeight, renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping; renderer.setClearColor(0, 0); renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+  const scene = new Scene(), m = await loadModels(), e = s.up * Math.PI / 180, half = s.wide / 2; lightScene(scene, renderer);
+  const cam = new OrthographicCamera(-half, half, half * h / w, -half * h / w, 1, 900), y = s.ship ? 48 : 0;
+  cam.position.set(s.at[0], y + 400 * Math.sin(e), s.at[1] + 400 * Math.cos(e)); cam.lookAt(s.at[0], y, s.at[1]);
+  if (s.station) { const st = new StationModel(m); st.look(look({ team, ...s.station }), 1.3); st.place(0, 0); scene.add(st.group); }
+  if (s.ship) { const sh = new ScoutModel(m, team); sh.place(0, 0, s.ship.a); sh.look({}); scene.add(sh.group); }
+  let n = 0; const go = () => { renderer.render(scene, cam); if (++n > 3) (window as unknown as { __nebula: unknown }).__nebula = { ready: true, png: canvas.toDataURL("image/png") }; else requestAnimationFrame(go); }; go();
+}
+
 export async function nebulaArtPage(app: HTMLElement) {
   document.title = "Nexin Nebula art";
   const q = new URLSearchParams(location.search), name = q.get("view") && VIEWS[q.get("view")!] ? q.get("view")! : "fight";
   const bare = q.has("bare"), hold = q.has("t") ? Number(q.get("t")) : null, zoom = Math.max(1, Number(q.get("zoom")) || 1), team = q.has("team") ? Number(q.get("team")) : null;
+  if (SPRITES[q.get("sprite") ?? ""]) return spritePage(app, q.get("sprite")!, team ?? 1);
   const stage = document.createElement("div"), canvas = document.createElement("canvas"); stage.className = "stage"; stage.append(canvas);
   if (!bare) {
     const bar = document.createElement("div"); bar.className = "top";
