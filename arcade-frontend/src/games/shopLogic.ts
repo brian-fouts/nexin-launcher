@@ -213,6 +213,9 @@ export interface ShopItem {
   // the same multi-good price as amounts + atlas frame keys (Fang: 30 fang-wood, 10 fang-stone): the tile shows it as
   // numbers with small icons in its bottom row (never wrapping over the hotkey or the picture); `price` stays the text
   parts?: { n: number; key: string }[];
+  // Nexin Nebula's hulls and guns, which can be yours already or paid in parts: the tile's corner and the tooltip's first
+  // and last lines say this instead
+  mark?: string; head?: string; foot?: string;
   frame?: string; // the picture to show, when it changes with the level (default: the one named like the item)
 }
 
@@ -239,7 +242,7 @@ export function tileRects(cell: number, hot: string, it: ShopItem, big = false):
   return { hot: hotR, pic: { x0, y0, x1: x0 + p, y1: y0 + p }, cost };
 }
 export const rectsOverlap = (a: TileRect, b: TileRect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-export const costText = (i: ShopItem) => (i.held ? "held" : isMax(i) ? "MAX" : i.price ?? (i.cost ? `${i.cost}${i.unit ?? "g"}` : "free"));
+export const costText = (i: ShopItem) => i.mark ?? (i.held ? "held" : isMax(i) ? "MAX" : i.price ?? (i.cost ? `${i.cost}${i.unit ?? "g"}` : "free"));
 /** Can't pay it: `poor` when the item says, else less gold than its cost. */
 export const isPoor = (i: ShopItem, gold: number) => i.poor ?? gold < i.cost;
 
@@ -249,9 +252,9 @@ export const artPendingKeys = (def: ShopDef) => def.items.filter((i) => i.artPen
 /** The tooltip's lines (plain text: shop.ts sets them with textContent). Always the cost (or MAX) and the next level. */
 export function tooltip(i: ShopItem, gold: number): { title: string; lines: string[]; can: boolean } {
   if (i.item) { // two lines under the title (the tip strip is 84 px): cost + facts (or why not), what it does
-    const rich = gold >= i.cost, can = rich && !i.full;
+    const rich = gold >= i.cost, can = (rich || !!i.foot) && !i.full;
     const cost = `Cost: ${i.cost}g${rich || i.full ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}`;
-    const head = [...(i.full ? [i.fullText ?? "Full"] : []), cost, ...(i.extra ?? [])].join(" · ");
+    const head = i.head ?? [...(i.full ? [i.fullText ?? "Full"] : []), cost, ...(i.extra ?? [])].join(" · ");
     return { title: i.badge ? `${i.label} · ${i.badge}` : i.label, can, lines: [head, ...(i.about ? [i.about] : [])] };
   }
   if (i.badge !== undefined || i.held) {
@@ -266,11 +269,11 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
   }
   const title = `${i.label} · level ${i.level}/${i.max}`;
   if (isMax(i)) return { title, lines: ["MAX", ...(i.now ? [`Now: ${i.now}`] : [])], can: false };
-  const lines = [`Cost: ${i.cost}g${gold < i.cost ? ` (need ${i.cost - Math.floor(gold)} more)` : ""}`];
+  const lines = [i.head ?? `Cost: ${i.cost}g${gold < i.cost ? ` (need ${i.cost - Math.floor(gold)} more)` : ""}`];
   if (i.next) lines.push(`Next level: ${i.now ? `${i.now} → ` : ""}${i.next}`);
   else if (i.does) lines.push(`Next level: ${i.does}`);
-  lines.push(gold >= i.cost ? "Click to buy" : "Not enough gold");
-  return { title, lines, can: gold >= i.cost };
+  lines.push(i.foot ?? (gold >= i.cost ? "Click to buy" : "Not enough gold"));
+  return { title, lines, can: gold >= i.cost || !!i.foot };
 }
 
 /** What a mouse button does on a shop item. Owner 2026-12-11: "buying from the shop should be left click to hit the

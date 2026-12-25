@@ -73,6 +73,9 @@ N7 **Names of the hulls, guns and blasts** (Release 3). Ids are the keys of `CLA
    - *Events* (`fx`): `{k: "blast", x, y, w, r, tm}`: the middle, the gun, the true radius (smaller for a small charge) and the shooter's team. It comes for every burst: on a ship,
      on the station, at the aimed distance of a shell without a hit, and when a click sets off the warhead. A missile that reaches its range without a hit ends without
      one, and so does a shot a dock's ring stops (`ward`). `{k: "hit", x, y, w, sh?}` is for shots without a blast only. No time: it happened in the view it comes with.
+   - *Paying in*: `{act: "pay", item}` puts all whole gold you carry towards a hull or its better gun (parts can't be paid in parts), only where you may shop and
+     only with the hulls on. `me.paid = {id: gold}` when there is any; what is left to pay is `price - paid`. Enough gold buys the item. `{act: "buy", item}` stays all
+     or nothing, and takes the paid gold into account. News to you: `{k: "bought", item, paid}`; without `paid` the item is yours. It is part of the ship's saved record.
    - *Shove*: no event of its own. Pushed ships show it in their next `vx, vy`; draw the wave from the blast (`weapons.shock.shove`).
 
 ## V: what a client may know (server side, never hidden by the client)
@@ -189,6 +192,15 @@ P8 Draw everything at `camera + shortest difference`. Background tile sizes divi
    moves no drawn object or background pixel more than one frame of flight.
 P9 Your own shot appears at once at the predicted muzzle and adopts the server's shot with the same `seq`: one shot drawn,
    no jump above 4 px.
+P11 **The big hulls' guns** (Release 3; `nebulaPredict.ts`, `nebulaGuns.ts`). Your own shots follow the server's rules without waiting
+   for it: a shell bursts at the distance you aimed, a missile speeds up, a charge fires what it has when you let go (a railgun
+   only full), a click sets off a warhead under way, a beam burns while you hold. Beams, yours and others', are cut on this
+   screen by what they meet on it. A blast shown early is moved to the server's place and radius when its `blast` event comes;
+   the event never starts a second one. The aim's distance is sent when only that changes, for shells alone.
+P12 **No art, no hull.** `HULL_ART` (nebulaModels.ts) lists the finished hulls. Another hull is never drawn, nor its shots, blasts,
+   beams or wreck. The shop's row offers a hull only when `NEBULA_SHOP_KEYS` also holds its picture and its better gun's.
+   The server doesn't know this list: a server that sells or flies an unfinished hull has invisible ships, so the `hulls`
+   switch stays off until every hull it covers is finished.
 P10 Prediction and drawing positions: ≤ 1 ms per frame at 4x CPU slowdown, no per-frame allocation.
 
 ## F: frame budget and art limits

@@ -113,17 +113,18 @@ def test_someone_evicted_comes_back_to_their_team_with_their_record():
     s = g.ship_of("p0")
     s.gold, s.kills, s.streak = 640, 7, 3
     s.parts["engine"] = 2
+    s.paid = {"gunship": 410}
     t, who = s.team, s.who
     g.set_connected("p0", False)
     g.add_player("new", "y")
     fresh = g.ship_of("new")
-    assert fresh is s and (s.kills, s.parts["engine"], s.cls) == (0, 0, "scout") and s.who != who and s.state == DOCKED
+    assert fresh is s and (s.kills, s.parts["engine"], s.cls, s.paid) == (0, 0, "scout", {}) and s.who != who and s.state == DOCKED
     assert g.ship_of("p0") is None and "p0" not in g.names
     other = next(x for x in team(g, t) if x.pid != "new")
     g.set_connected(other.pid, False)
     g.add_player("p0", "x")
     back = g.ship_of("p0")
-    assert back.team == t and (back.gold, back.kills, back.streak, back.parts["engine"], back.who) == (640, 7, 3, 2, who)
+    assert back.team == t and (back.gold, back.kills, back.streak, back.parts["engine"], back.who, back.paid) == (640, 7, 3, 2, who, {"gunship": 410})
     twelve(g)
 
 

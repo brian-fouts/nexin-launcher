@@ -74,7 +74,7 @@ def test_the_other_numbers():
     assert D.ARM_GUN["dmg"] * D.ARM_GUN["rate"] == 12 and (D.ARM_GUN["speed"], D.ARM_GUN["r"], D.ARM_GUN["range"]) == (500, 4, 320)
     assert (D.QUIET, D.REGEN, D.ARM_RETURN, D.ARM_RETURN_HP, D.REBUILD_EVERY, D.CAPTURE) == (12, .015, 45, .5, 5, 15)
     assert (D.GOLD_START, D.INCOME, D.HOLD_INCOME, D.ASSIST, D.BREAK_ARM, D.BREAK_ORB) == (150, 4, 3, 50, 25, 100)
-    assert (D.BEHIND_KILLS, D.BEHIND_MAX) == (4, 3)
+    assert (D.BEHIND_KILLS, D.BEHIND_KILLS_HULLS, D.BEHIND_MAX) == (4, 3, 3)
     assert (D.RESPAWN, D.IDLE, D.PROTECTION, D.DOCK_R, D.VIEW_AREA) == (5, 60, 2, 250, 800000)
 
 
@@ -91,7 +91,7 @@ def test_charging_guns_fire_at_the_rate_in_the_table():
     base = D.WEAPONS["plasma"]
     assert {k: tap[k] for k in ("dmg", "speed", "range", "r", "blast")} == {k: base[k] for k in ("dmg", "speed", "range", "r", "blast")}
     assert M.reload_of("charged") == pytest.approx(1 / base["rate"])
-    assert M.shot_at("charged", 0.5)["dmg"] == (46 + 170) / 2 and M.shot_at("charged")["r"] == 16
+    assert M.shot_at("charged", 0.5)["dmg"] == (40 + 145) / 2 and M.shot_at("charged")["r"] == 16
 
 
 # ------------------------------------------------------------------------------- 2: the model gives the doc's tables
