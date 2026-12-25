@@ -73,6 +73,10 @@ N7 **Names of the hulls, guns and blasts** (Release 3). Ids are the keys of `CLA
    - *Events* (`fx`): `{k: "blast", x, y, w, r, tm}`: the middle, the gun, the true radius (smaller for a small charge) and the shooter's team. It comes for every burst: on a ship,
      on the station, at the aimed distance of a shell without a hit, and when a click sets off the warhead. A missile that reaches its range without a hit ends without
      one, and so does a shot a dock's ring stops (`ward`). `{k: "hit", x, y, w, sh?}` is for shots without a blast only. No time: it happened in the view it comes with.
+   - *Which hulls are on*: `SWITCHES["hulls"]` is False, True (all five) or a list such as `("dreadnought",)`. The server sells, sends and gives bots only those;
+     the `class` in a ship's row counts the classes in this match's `stat`, not all six.
+   - *Testing with hulls on*: `arcade-frontend/scripts/nebula-hulls.mjs`, on this machine only. Its server (`arcade/tools/nebula_rehearsal.py`, which nothing live
+     loads) turns the hulls on, pays more gold a second and keeps a ledger of what each person's ship should hold; `nebula-garage.mjs` checks the gold against it.
    - *Paying in*: `{act: "pay", item}` puts all whole gold you carry towards a hull or its better gun (parts can't be paid in parts), only where you may shop and
      only with the hulls on. `me.paid = {id: gold}` when there is any; what is left to pay is `price - paid`. Enough gold buys the item. `{act: "buy", item}` stays all
      or nothing, and takes the paid gold into account. News to you: `{k: "bought", item, paid}`; without `paid` the item is yours. It is part of the ship's saved record.
