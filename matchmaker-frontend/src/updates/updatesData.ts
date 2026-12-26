@@ -19,9 +19,9 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
-      'Arcade games start with browser storage blocked',
     ],
     new: [
+      { date: '2026-12-26', items: ['Arcade games start with browser storage blocked'] },
       { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },
       { date: '2026-12-20', items: ['See the feedback queue; forms tidied up', 'Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: review first; Approve button', 'About page: our story, Discord, Facebook'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
@@ -65,12 +65,12 @@ export const UPDATES: Record<string, Updates> = {
   Een: {
     // Known issues the owner chose to ship with (2026-12-20); move to `new` as "Fixed: ..." when fixed.
     next: [
-      'Results say once that nobody won',
       'Known issue: played card slides under others',
       'Known issue: phone hint text cut off',
       'Known issue: deal starts face-up on deck',
     ],
     new: [
+      { date: '2026-12-26', items: ['Results say once that nobody won'] },
       { date: '2026-12-25', items: ['Een! called out in Dutch', 'Bots never play for you'] },
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
       { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
