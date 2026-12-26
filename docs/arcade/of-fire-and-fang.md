@@ -5415,7 +5415,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
 - **Follow-up: vampires ease off.** Also in it: 1v1 Normal, seed / night 36/1, 11/2 and 7/2: at 0.56 blood one animal should bring the bot back the same night. And: a bot village that really brings everyone in, and how
   vampires then get at them (today the night shift of "Numbers (TP)" item 7 stays out for them). And: bots killed before their first contact, all bots, Fast: 1v1 Hard seed 12, 6v6 Normal seed 1, 3v3 Hard seeds 19 and 20.
 - **Follow-up: vampire bots die by day.** 44 of the 51 deaths in the 44 matches: 26 after their nest was burnt, 4 in a raid on their nest, 4 by the sun, 10 for other
-  reasons (nearly all shot at dawn, still on their way home from the village).
+  reasons (nearly all killed by soldiers at dawn, still on their way home from the village).
 - **Follow-up: food before walls.** A bot takes no hunter or berry picker as a builder while the food in stock is under the next upkeep.
 - **Bots ease off on later nights (known):** skill isn't the cause and mustn't hide it. Fix it in the VB follow-up by the bots' blood,
   never by slowing villagers down. **Guard:** the 20 comparison matches after 17b, run once by hand, not in CI: bot deaths <= 22, skips <= 18
