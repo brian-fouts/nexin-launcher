@@ -1683,7 +1683,7 @@ A round that is over (end time or event) never opens again from a late `pv`. Wit
 
 **Left to the client:** "Plan: Firelight. Pick a villager, then Build the plan (P)." on the event `plan`; "Firelight 12 of 34" and, as the last ghost goes, "Firelight stands." from the static; the tips of item 10.
 
-#### WB-ST: standing targets (constraints; details at step 31)
+#### WB-ST: standing targets (constraints; the full requirements ST-R1.. below win where they differ)
 ST-C1 One fill pass per village on a change, at most once a second, ≤ 0.5 ms Mac; it assigns ≤ 4 villagers a pass and only
     through the existing arm, settler, gather and repair paths. No per-villager target logic.
 ST-C2 A target edit is an absolute int, clamped to the kind's cap; 6 editors cannot spam the message column (one line per
@@ -1691,21 +1691,203 @@ ST-C2 A target edit is an absolute int, clamped to the kind's cap; 6 editors can
 ST-C3 Wire: one humans-only view field `tg`: `[kind, target, reason code]` flat, targets that are set only, on a change (at most once a second) and every 4 s. "3 of 4" is worked out by the client from unit rows, stock and building rows; never sent.
     An edit's "who set what" is an event.
 
-#### WB-LS: torch shadows (constraints; details at step 36)
-LS-C1 One geometry, two mirrors: per light, 512 angle bins -> distance to the first blocker, nearest bin, no interpolation. A
-    point is lit by a light if d ≤ R and d ≤ table[bin] + 0.05 m; pool brightness is unchanged. Python prototype: 0.3 ms (torch)
-    to 0.8 ms (brazier) Mac per light with a 27-wall ring and 12 buildings.
-LS-C2 Rebuilt only when a solid light-blocking building within R appears or goes, or the light itself does; never for lit /
-    unlit, HP, stage, stone, a gate that opens for a walker, or units. ≤ 4 lights a tick; a point query is O(lights in its
-    `LCELL` cell). `lit_spots`, `_lit_key` and `_vlit_key` must key on a new `light_version`: today they key on the lights
-    alone, so a fallen wall would leave stale answers. `lit_spots` (3 ms, up to 10 on a busy Mac) at most twice a second.
-LS-C3 Three sets of inputs, one function: the server's truth (sight, status slot), a side's remembered buildings and lights
-    (vampire bots), the viewer's static (drawing). The server never sends tables or shadow shapes: they would show a building
-    the viewer has not seen. The status slot always tells the truth.
-LS-C4 L1 / L2 stay: 4 point lights, no point-light shadows. The pools on ground, buildings and actors are already one shader
-    function (`fangPoolLight`); it samples one R16F / R32F texture (512 x 32, NEAREST, updated in place) only for pools with
-    x < 1. No new draw call or light, ≤ 1.0 ms at 4x throttle, compiled at load (R4). Building faces need a bias ≤ 0.3 m.
-LS-C5 `GROUND_POOLS` is 24 and the server cap is 32: every lit pool that reaches the visible ground must be drawn. Test with 32.
-LS-C6 Agreement pair: pytest writes 2 000 points (≥ 500 within 1 m of a shadow edge) x 3 layouts; vitest agrees on lit /
-    unlit for 100% of them (same bins) and on light within 0.02. Softening the drawn edge stays within 0.25 m of it.
-LS-C7 Wire: no shadow shapes, no tables, no new light field. The vampire's status uses `me.hidden`, `seen_by` and `light`, which exist. Lit or unlit stays in the static's `lights`, as that side last saw it.
+#### ST requirements (cto, step 31, mode=plan 2026-12-26; brief "Numbers (ST)", code read at bd8bd1de)
+ST-C1 to C3 stay except where these say otherwise.
+
+**Who may set, and what bots do**
+ST-R1 **One act** `{t: "target", k: int, n: int}`: `k` 0-9 in the brief's row order (lights, bow, sword, axe, pike, food, water, wood, stone, village size), `n` the wanted number (0 = off; lights 0 / 1).
+    Checks in order: both plain ints (a bool is none) and `k` known, a person's seat on the human side, `_follow_rate_ok` (4 a second, shared with orders; refused ones count). Anything else: a silent no-op. Then clamp to 0..cap and round down to the kind's step.
+    `command()` drops every act of a fallen hero today. Only this act passes for a fallen person, checked before the alive test; nothing else does. Test: each bad case leaves the state unchanged; a fallen person's edit counts and its move, place and order don't.
+ST-R2 **A bot decides nothing here** (hard rule). A target exists only because a person sent the act. A bot seat's act is refused, also with every person idle, disconnected, gone or fallen. Targets a person set go on filling when that person is gone: a standing order, as Repair is.
+    `bot_village()` is right as it is: seats never leave `by_pid`, so it stays False once a person had one. Checked by run: two people disconnect and fall, a day and a night later still False. Lock it with a test at noon, night and the next dawn.
+    `test_no_takeover.py`: `ACTIONS` gets `target_act|set_target`; people idle and gone, Hard bots, day and night, 60 s: no target set or changed by a bot, and no villager holding a target's job is taken by a bot.
+ST-R3 **All-bot village:** the fill pass returns before it reads anything, draws no random number and stores nothing. The code that ships must give the same 44 rows: `fang_nights run` before and after, both sorted by `cell` (the pool writes them in any order), `diff` empty.
+    So `bot_may`, `default_job`, `bot_keep` and the repair order may change only behind "a person has a seat" or "this target is set".
+
+**The fill pass**
+ST-R4 **One pass a second** at `tick_no % 20 == 13` (7 is the herds'), or none: with no target set the tick costs one test. An edit waits for the next pass. In a tick where the plan or the repairs did their own pass, it moves to the next tick, three ticks late at most.
+ST-R5 **Cost:** <= 0.5 ms a pass at worst (Mac, `perf_scale`), <= 0.03 ms a tick on average, no tick of the match longer than before by more than that 0.5 ms. Load: 6v6, 60 people, ten targets all short, 40 damaged buildings, 32 lights, ten builders, twelve repairers.
+    One walk over the units builds every count (known people, gatherers a good, free ones, those a target holds); all ten rows read from it. No path search in the pass: nearest is a straight line, the walk itself is asked for as today (budgeted). At most 4 villagers sent a pass.
+    Villagers let go when a stock is full share one count of who does what: never one `default_job` scan each.
+ST-R6 **What a target holds** is one field on the villager (kind and since when), cleared wherever `by_hand` is set and by death, Follow, Free and arming done. Two questions, two functions: `bot_may` says no while a target holds it; the pass itself may take only who `bot_may` would allow without that field.
+    Never through `give_by_hand`: a target marks nobody. Test: every order of a person, one by one, takes a held villager at once and leaves it hand-given.
+ST-R7 **Existing paths only:** `_arm_take` / `_start_arm`, `buy_settler`, the gather and hunt jobs, `place_building`, the repair list. No second price, refund or cap anywhere.
+    - Arming has no payer: a fallen recruit's price or weapon comes back only when the death is known (ST-R9), as `_refund_known` does for a person. Test it with no `pid`.
+    - A light built again: `can_place` at the moment of paying, one site a place, owner as before (none for a starter light), outside the owner's 24 sites. Not if the spot is taken, in `town_out`, or already a plan site. Builders of the plan and lights never both pay for one place.
+    - The list of fallen places: at most 32, filled only when a light leaves `hrows` while the place isn't in a person's teardown or cancel.
+ST-R8 **Lights first** changes the repair list's order only while the lights target is on (the brief's decision, kept).
+
+**What it may know**
+ST-R9 **Memory only.** Buildings and lights: `hrows`, never `buildings` or `lights` for a count or a choice. People: a roster of uid -> (kind, weapon, last job, hand mark). Someone who died unseen stays in it, also after the body is gone, until the village knows (UD-R5: `dead_known`, or one living hero was told). It is the roster UD1 builds.
+    Everything counts from the roster: soldiers, gatherers of K and U, villagers on a good, half of the free ones, the reason code. A dead one is never picked; if it was the only one free, the code stays what it was.
+    Stock is the real stock (the page shows it). Village size uses `r[4] + r[6]`, which the page has too.
+    Test, `assert_human_blind` over 60 s, target set, against the same without the loss: a light broken unseen; a bowman, a wood gatherer, an arming recruit killed unseen: same `tg`, events, stock and orders. Compare the fields this step adds and who was sent; the rows are UD-R7's.
+ST-R10 **Nothing for vampires and watchers:** no `tg`, no edit line, no reason line, in no static or key, also bots-only and after the end (tested in `fx_visible` before the watcher's branch, as `plan` and `title`). `assert_vampire_blind`: target / none, edit / none, met / short, all out of sight, 100 ticks, byte-equal.
+    The source test of the vampires' files gets the new names. What a vampire sees people do in its sight is accepted.
+
+**Wire and lines**
+ST-R11 **`tg`** (humans only): flat `[k, n, code, ...]`, only the targets that are on; `[]` when none is.
+    - **Sent, also when empty:** in the first view of every human connection (each `set_connected(pid, True)`, a second tab and a rejoin included, and the start of the match), in one view on a change (at most once a second), and every 4 s for the whole match. The client hides the popover until one has arrived.
+    - **Size:** <= **150 B a second**, all of ST's share, with all ten rows changing every second. By count, with `vc` (UD-R8): ten full rows about 90 B and `vc` 25 B a view, so 115 a second plus 29 for the 4 s repeat = 144.
+    - Test: first view at the start, on a rejoin and for a second tab has `tg: []` with nothing set; so has a view every 4 s; the last target switched off sends `[]` in the next view; still none for a vampire or a watcher.
+    The numbers now come from `vc` (UD-R8: free workers, soldiers by weapon, lights) and from `r` (stock, village size), sent whether a target is on or not. No static field, no version.
+ST-R12 **Lines.** Edit: event `tgset` `{n, k, a, b}`, side humans, one a player and target per 2 s, first old and last new value. **New cap for the whole team: 2 lines a second**, the rest wait merged in order and the last value always comes. 6 people x 10 targets could send 30 a second otherwise.
+    Reason: event `tgwait` to the setter alone, once a target a day. Names go in by `textContent`.
+ST-R13 **Several people:** last one the server gets wins, whole number, no version to match. Two edits in one tick: the order they came in. Same number again: no line, no change of setter.
+
+**Popover (step 33)**
+ST-R14 Key **U** is free on both sides (used: humans B C E F G H I K P Q R T V X Y Z and 0-9, vampires B C E F G H N Q V X; movement WASD and arrows). It opens for a fallen person too: `human()` in the key handler asks for a living hero, so U is tested before it. Not while typing, not for a vampire or a watcher.
+    A test lists every key of the game and fails on a double one or one of W A S D.
+ST-R15 DOM written only on a change; closed it costs nothing a frame; open <= 0.5 ms a view at 4x slowdown. No new draw call, no frame-loop work. One press sends once, 0.4 s after the last; closing sends what waits.
+ST-R16 **From step 28 and UD1:** `vc` and `fl`'s third number; a static without `kinds` is merged (N1d); fields that are left out keep their last value (`bh`, `mend`, `pb`), and one helper does it, so `tg` uses the same; the event channel for lines in the message column with its 94 px; the popover host where opening one closes the others, the vote panel included; key P taken.
+    **Step 32 builds N1d's server half** first: ST adds no static bytes, but the lights it rebuilds resend the static. `tg` lands in the size test in the same commit: person <= 21,000 B/s with it.
+
+**Older than ST, in the live game:** a person's page learns of an unseen death at once. Own step before step 32: UD-R1 to R10 below.
+
+#### UD requirements: unseen deaths (cto, mode=plan 2026-12-26; brief "Unseen deaths" as of 25035d94)
+The rule stays the brief's: the page shows what the village knows.
+
+**What is sent**
+UD-R1 **No row for a townsperson out of earshot (UD-R2) of the player's own hero,** living or fallen, followers too. No frozen row exists anywhere: nothing has to be faked, so nothing can be read out of the data. Heroes are always sent (as today), animals and vampires by K1 as today.
+    A bots-only watcher and everybody after the end still get all; a watcher of a running match gets no rows, as today.
+UD-R2 **One function, `in_earshot(cx, cy, x, y)`** (changed 2026-12-26: replaces 37 m all round, which gave every hero 40% more ground to hear a kill in). It alone decides who hears a death and whose row is sent, on the positions of the same tick.
+    - True within `SCREAM_R` = 30 m, **or** inside the widest play view + 2 m: aspect 3.1 (`PLAY_VIEW_ASPECT`), from `CAM`. **Up the screen is map +y (north)**, right is +x (`toScene`: z = -y; the camera stands south and never turns). Day and night the same camera; no clamping at the field's edge.
+    - On the ground of the hero: ahead 13.9 m with half width 32.4 m, behind 6.9 m with 16.0 m; the 2 m are added square to each side. Outside the circle only the two upper corners are left.
+    - **Heights count.** The ground runs from 2 to 8.5 m. From a tower hill the camera sees up to 8 m past the flat shape (0.5% of what is on screen). Before the test, with h = ground there minus ground at the hero:
+      k = 13.5 / (13.5 - h); dx' = dx k; ahead' = (ahead + 11.9) k - 11.9. With that nothing visible lies outside (0.00 m, every hero spot and every unit spot on a 2-4 m grid, at 3.1). h >= 13 can't happen; answer False.
+      Ground heard, mean of the field: circle 25.2%, flat shape 25.7%, with heights 25.9%, 37 m 35.7%. Farthest corner from a hilltop: 52 m.
+    - **Centre:** the hero; for a fallen one the last spot of its body **sent to that player** (`hrow` if masked, the last one if hidden), where its camera stands. Never the body's true place: rows coming and going would tell where a vampire drags it.
+    - **Client: windows wider than 3.1.** The HUD is 234 px high at any size, so an ordinary 1366 x 768 laptop with a browser's own bars has a play view of about 1366 x 398 = 3.43, a short 1280 window 3.65, a 32:9 screen 4.5: villagers would vanish in the corners there.
+      In `resize`: vertical fov = 2 atan(tan(21 deg) min(1, 3.1 / aspect)), **never under 36 deg** (aspect 3.66). The view stays full, HUD unchanged, up to 3.66 nothing beyond the 3.1 width shows; the picture is a little nearer (that laptop: a hero 38 px instead of 34). Up to 3.1 nothing changes.
+      **Wider than 3.66** (corrected 2026-12-26: a phone's play view is 844 x 156 = 5.4, a 32:9 screen 4.5): without the floor a phone would see 6.5 m ahead instead of 13.9. There the far sides show ground without townspeople, living or fallen alike,
+      so it tells nothing; a figure whose row goes fades out in 0.2 s. The art-director looks at 844x390 too. The map's border stays checked at 3.1 only: a wider view may show the world's edge, as today.
+      Whatever reads `CAM.fov` for a projection reads the camera's instead.
+    - **The 2 m are enough.** Views go out 10 times a second, not 4. Worst at Fast: hero and villager 5 m/s each, apart: 1.0 m in one view, camera lag 0.7 m at 30 frames a second (1.0 m at 20) = 1.7 to 2.0 m. Heads at the lower edge (0.7 m) don't add: that edge lies inside the circle. At 1280 x 720 the corner has 4.9 m to spare on top.
+    - Tests: (server) projection from `CAM` with the map's heights: every spot on screen at 16:9, 2.63, 3.03 and 3.1, from the village, both tower hills, the river bed and all four corners of the field, is in earshot; 31 m south is not, (29 east, 13 north) on level ground is, (29 east, 13 south) is not.
+      (client) at 3.43 and 3.65 the four corner rays stay inside the 3.1 view; at 4.54 and 5.41 the fov is 36 deg. Two-hero walk at Fast along the edge, 30 fps: no villager on screen without a row.
+UD-R3 **A fallen one's row** goes to a player only when it is in earshot and (that player heard it fall or was told it was found, or a human sees the spot now: `seen[HUMANS]`). `hrow` and `ghosts` as today. Never for "missing" alone. `dr` and `ghosts` follow the rows that are sent.
+UD-R4 **What the client loses with the far rows, and what replaces it**
+    - Selection: `prune` keeps an id that has a row **or is in `fl`**. A free villager leaves the selection when out of earshot, living or fallen; orders reach only 25 m anyway. The line "3 villagers, 1 soldier" (`sel.line`) counts a follower without a row by its code from `fl`.
+    - Ready tiles: a follower without a row carries its kind code as third number in `fl` (`[uid, busy, code]`); health on the tile is the last one seen, full if never. An older server sends rows and two numbers: still read.
+    - Popover counts (ST): new field, see UD-R8.
+    - No change: names, labels, box and click selection, HUD hints, edge arrows (`al`, `k`), and the watcher. Work sounds between 30 and 45 m end where out of earshot (they are at -11 dB and less); accepted.
+    - A row that comes back starts where it is: no glide from the old place. Test it.
+
+**Who counts**
+UD-R5 **One roster** (ST-R9's): the living units plus `fell`, a small dict uid -> facts frozen at death (name, kind, weapon, job kind, hungry, title, skills, hand mark, leader, post, repair / plan / forge order). In at death unless known at once; out when the village knows. It outlives the body and the unit.
+    "The village knows" = `dead_known`, or one living hero, a person's or a bot's, was told. ST-R9 reads the same.
+    From the roster: `r[4]`, `r[7]`, `r[8]`, price and what is paid, cap, `sk`, `ti`, `bh`, `mend`, `pb`, `fo`, tower manned, `tg`. `*_changed` stamps move when the village knows, never at death (a resend tells as much as a number).
+    From `death_known_to(pid)`: `fol`, `fw`, `fl`, refunds, dawn lines.
+UD-R6 **Answers don't tell either.** Every act that takes a unit's id or "my followers" (`cmd`, `follow`, `unfollow`, `hold`, `arm`, `order`, `free`, the forge) treats an unknown fallen follower as a living one: same refusal or none, same event, same price taken, same limits (20 followers).
+    `_pickable` and `followers()` are the two places. Distance is taken from where it fell, never from where its body was dragged; a free one is then out of reach (25 m) or simply not there, as one that walked off. What it paid comes back when that player knows, once.
+
+**Tests**
+UD-R7 **Nothing may differ until the village knows.** `assert_human_blind`: the same seed, a villager standing idle 45 m south of the nearest human; in one game it is killed unseen, in the other not. Vampires and animals held still, nobody walks past, stock equal.
+    For every tick of 59 s x f, byte-equal **view, static, `static_key` and events**, for: its leader, a teammate, a fallen teammate, a watcher. Repeat with: a follower, a repairer, a plan builder, a smith, a bowman on a tower, a titled one, one on the way to arm; the body covered after 10 s, and not.
+    Then the same acts sent in both games (UD-R6's list, with its id): byte-equal answers.
+    Second test, hero walks to the spot in the dark: no row, no event, the same as with the villager led away alive. Third: at 29.9 m south, and at (29 east, 13 north), it is heard and falls on the page in that view; at 30.1 m south nothing.
+    Fourth: a fallen hero whose body an unseen vampire drags 20 m away: that player's rows are byte-equal to those with the body left.
+    At the news: `r`, lists and line change in the same view for all. In the game where work goes on, only loads and stock may differ (brief item 6).
+    Vampires and watchers: byte-equal to before the change (`assert_vampire_blind`, and a recorded view).
+
+**Cost and wire**
+UD-R8 **Wire.** The shape saves up to 10% of a person's view by day and 2% at night (measured with 30 m, one 6v6 bot match, mean of six heroes), and nothing when all are home. **N1a stays 21,000 B/s**, its worst case is the village at night.
+    New: `fl`'s third number, <= 80 B a view with 20 followers all far (their rows cost far more). `vc` `[free workers, bows, swords, axes, pikes, lights]` from the roster, in the first view of a connection, on a change (at most once a second) and every 4 s, <= 35 B/s, inside ST's 150.
+    **`vc` replaces `now` in `tg`** (ST-R11): the rows alone can't give the count of what is off, nor the free ones, once far rows are gone.
+UD-R9 **Server time:** <= 0.01 ms a tick more on average at max load with 10 in `fell`; `in_earshot`: the circle first, then the flat box |dx| <= 53, ahead -10 to 53, and only then the heights. Heights from the nav-cell grid perception.py already keeps (`_hgrid`), never `fang_maps.ground` (18 us a call on the Mac: 60 far people would cost a Pi milliseconds). Building six views gets no slower than today (measure before and after). `fell` <= 60, never swept a tick: it changes at a death and at news.
+
+**Order**
+UD-R10
+    1. **UD0, now, alone:** a covered or cleared body is reported missing. `_notices` (perception.py) walks `_townsfolk()` only, and `_remove_body` (fang_vampire.py) has already popped the unit; then `vseen` and `vseen_at` are deleted too.
+       Checked by run: body left: missing after 60 s; covered: never. In the code since step 7 (90900e75, 2026-12-18), in main and so live; the follower count `fol` stays wrong for the whole match since then.
+       Fix: when `_remove_body` pops a townsperson that is neither in `dead_known` nor in `missing`, keep the unit in a dict `gone`; `_notices` ages those too, without the "body found" test, and drops each after its notice. `vseen` and `vseen_at` stay until then (the search of a hero bot reads `vseen_at` after the notice).
+       About ten lines in two files, from origin/main, own branch, own deploy. `perception.py` is the same on main and here, so it merges cleanly. The 44 matches run before and after: inside their limits, not equal.
+    2. **UD1, after town plans ship (step 29), before step 32:** UD-R1 to R9 on top of 28a's views, server and client in one deploy, one review. Step 32 then builds on this roster and `vc`; it writes none of its own. `gone` from UD0 becomes part of `fell`.
+       Not into step 28: it would touch the same lines of `view()`, `village_view()` and `fang.ts` while they are being changed. Not with 32 either: a leak fix and a new feature in one diff can't be reviewed apart.
+    3. Commits of UD1: (a) views, roster and answers for people, 44 matches equal row by row; in (a) hero bots still hear by the plain 30 m; (b) hero bots hear by `in_earshot` too, and `bot_settle` by the roster, judged by the limits. `SCREAM_R` stays 30. (c) the client: fov cap, `fl`, `prune`, `sel.line`, tiles. All three in one deploy.
+
+**For the planner: final changes in one place**
+
+UD1 (new step after 29, before 32; UD0 shipped before it)
+1. Three commits as in UD-R10.3, one deploy, UD-R1 to R9; Done means = the brief's twelve + UD-R7's cases (leader, teammate, fallen teammate, watcher; the list of trades; body covered or not).
+2. `in_earshot` with heights and the +2 m, one function for hearing and rows; the fallen hero's centre (UD-R2).
+3. The fov cap for play views wider than 3.1: same deploy, a look by the art-director at 1366 x 398 and on a phone (844 x 156).
+4. Client: `fl` with the kind code, selection and tiles kept for followers without a row; an older server still read.
+5. Server sends `vc` from here on, so step 32 finds it.
+6. Measured: person's view <= 21,000 B/s (N1a, unchanged), views no slower, 44 matches equal after (a), inside the limits after (b).
+
+Step 32
+1. Uses UD1's roster (`fell` + living) for ST-R9; writes none of its own.
+2. `tg` is `[k, n, code, ...]` without `now`; counts come from `vc` and `r`.
+3. "110 B/s" becomes 150, `tg` and `vc` together.
+4. Its unseen-loss test uses UD-R7's harness and spots.
+
+#### WB-LS: torch shadows and lurking (cto, step 36, 2026-12-26; brief "Numbers (LS)" at fd392cc6)
+Replaces LS-C1 to C7 (C1 = R2, C2 = R5, C3 = R7, C4 and C5 = R10, C6 = R4, C7 = R14). Numbers marked (p) are from a Python prototype on the Mac: 32 lights, 15 blocking buildings, no match run. A Pi takes 2-3 times as long.
+
+**One rule, one source**
+LS-R1 **The light at a spot.** Each lit light in reach gives p = 1 - 0.6 (d / R)^2 (`fang_sun.pool`) and is *clear* or *cut* there. C = the strongest clear one, X = the strongest cut one (0 if none).
+    **Light = C if C >= X or C >= 0.7, else 0** (then the moon's 0.15 counts). That is the brief's rule in one line; a tie is lit, and the order of the lights never matters. Flicker, colour and a brazier's dimmer foot play no part in it.
+LS-R2 **Clear or cut:** per light a table of 512 angle bins, each `near` (where the ray enters the first blocking box) and `exit` (where it leaves that box). Nearest bin, no interpolation.
+    Clear if d <= near + 0.05, **or d < exit - 0.3**. The second part leaves a building's own inside and roof as today: without it a bowman on a tower would stand in the tower's own shadow, and every roof would turn dark. Its back wall is dark.
+    Against exact geometry 0.1% of points differ, none farther than 0.08 m from the true edge (p).
+LS-R3 **What blocks:** one set, `LIGHT_BLOCKERS = {storehouse, forge, tower}`, solid ones (stage from 1 worker-second, not rubble), box as in the static row (both sides use the row's rounded numbers). A faded building blocks; a ghost site doesn't. A light inside a box ignores that box.
+LS-R4 **Agreement.** `fang_light.py` holds rule, table and constants (512, 0.05, 0.3, 0.7, 0.6, radii, blockers). pytest writes `fangLight.fixture.json`: the constants, and lit / unlit and light on a 1 m grid over the town in **all nine plan layouts**, plus 2 000 points within 1 m of an edge in three of them.
+    vitest: constants equal; lit / unlit equal at every point more than 0.05 m from an edge and at 99.9% of all; light within 0.02. The shader's numbers come from the same TS constants (template strings).
+    One GPU check in the bench (as the shade mask does): the drawn ground against the fixture in three layouts, the edge within 0.25 m.
+
+**Server**
+LS-R5 **Tables** are kept by content: (light x, y, R, blocking boxes in reach). The truth, the humans' memory and the vampires' memory share one store (<= 128 tables, 4 KB each, oldest out), so three points of view cost little more than one.
+    - Built again only when a blocking building in a light's reach appears or goes, or a light is new. Never for lit / unlit, HP, stone, gates, walls, units. Two versions: `block_ver` (tables) and `light_ver` (answers; also lit / unlit).
+    - One table: torch 0.14 ms, worst 0.35 (p). **At most 4 a tick**, a new light's first; the old table serves until the new one is whole. So a building is right within 3 ticks, a light that goes out on the next one. All are built by day: nothing extra at dusk.
+LS-R6 **Queries:** one function for every caller of 37a. The sight pass keeps its `LCELL` grid. <= **0.08 ms a tick on average at 6v6 with 32 lights on the Pi**, no tick more than 5 ms above today's. A point against all 32 lights: 5.4 us, today 7.8 (p): the squares first, the angle only for lights in reach.
+    `_lit_key`, `_vlit_key`, the stand points and `lit_spots` key on `light_ver`. `lit_spots`: at most twice a second and <= 1.3x today's time; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
+LS-R7 **Whose knowledge**
+    | Who | Buildings and lights |
+    |---|---|
+    | sight, `me.hidden`, `me.light`, `me.seen_by`, arrows | the truth |
+    | recall, waiting spots, repair stands, person or bot villagers | **the humans' memory** (`hrows`), lights included. Today they read the real lights: a light gone unseen moves people at once |
+    | vampire bots | the vampire side's memory (`_side_static`) |
+    | a page's picture | that page's own static |
+LS-R8 **37a changes nothing** (2 000 points, a seeded night, 44 matches equal row by row), except that it leaves the real lights where LS-R7 says memory: that change goes into 37b.
+LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memory version, <= 200 points a tick, and kept; a lurk is chosen from that list. (A 1 m raster of the town at once would be about 10 ms.) The human bot's torch likewise, by day.
+    One lurk think <= 0.2 ms. VB-R1's leak test covers buildings and lights unseen by its side.
+
+**Picture**
+LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight` reads two textures with `texelFetch`: RGBA16F 512 x 32 (`near`, `exit` of a ray and of the next one; 128 KB) and RG32UI 64 x 64 (per 2 m square: the lights that can matter there, and those that may be cut there; 32 KB), both NEAREST. One look a square, and at most one for each light that may be cut. **LS's share: 0 draw calls, 0 triangles, 0 in the shadow pass**, at every size. Freed calls (82 / 84 and 101 / 103) stay free.
+    - **All 32 lights:** `GROUND_POOLS` 32, limited by the squares, not by a count uniform: a spot costs the lights of its square, not 32.
+    - **When a light is left out of a square:** only when another one is clear over the whole square, at least as strong there and has at least its gain. Never a "nearest N" or a cap per pixel: those can disagree with the server.
+    - **Under a watchtower** the ground is drawn dark from 1.0 m in. Drawing only: nobody can stand there, and the server's answer is unchanged. Units keep the 0.3 m of LS-R2.
+    - Time: tables <= 0.1 ms each in the browser, at most 2 a frame, <= 0.5 ms a frame at 4x throttle. Pixels: the frame at the heaviest night scene <= 10% longer on the GPU than main, at 1280x800 and 844x390 (phone pixel ratio); a phone draws a third of the area. A town packed with braziers (27 at 1v1, 24 at 6v6) keeps the same 10% at both sizes. If that fails, a build limit of 10 lights reaching one square goes to the game-designer first.
+    - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
+    - Softening <= 0.25 m across, from geometry, never from the flame. The **seams** need it too: where C passes X and where C passes 0.7 the ground goes from lit to dark in the open.
+LS-R11 **Changes:** a building placed (solid), fallen or first seen, or a light seen going out: that light's row of the ray texture and the squares it reaches, in the frame its static arrives. No fade needed. Several in one static: one upload.
+LS-R12 **Vampires see it and see through it.** The cut changes the pool's part only. Night vision's floor (`addNvFloor`), names, health, rows and what is drawn at all stay. Test: the ground in a gap has at least the brightness of unlit ground outside. Humans: as dark as moonlit ground, not darker.
+LS-R13 Everything that stands inside the town's line takes its torchlight from the pools (`addPools`), else it glows in a shadow: the yard props, smith and hammer are checked. Trees and rocks keep the 4 point lights as today.
+
+**Who learns what**
+LS-R14 **No new wire field** (only the constant of LS-R19.5 in the static), no table, no shape, no "this spot is dark". A shadow on a page follows the building and the light as that side last saw them, both ways: a tower fallen unseen keeps its shadow.
+    - The vampire's slot tells the truth, so it can hint at a building it hasn't seen. Accepted by the brief.
+    - A person never learns that a shadow is occupied: `assert_human_blind`, a vampire in a town shadow against none: standing, feeding, dragging, 100 ticks, byte-equal view, static and events, for a person at 2 m, a teammate, a watcher.
+    - `assert_vampire_blind`: a tower or torch built or lost unseen: same static, same bot choices. `me.light` and `me.hidden` may differ only where the vampire itself stands.
+LS-R15 **Dawn line:** the shadow is judged at the moment of death by the truth, but named only if this player's side remembers that building, and only for a death it knows (`death_known_to`, "taken" or "found"). It rides on the dawn event of that person; none for vampires and watchers.
+LS-R16 **Forge near the centre:** own commit in 37, factor in the rules, measured to the forge's middle. The page's time left comes from the server.
+
+**Joined corners**
+LS-R17 Torchlight: no longer an issue, walls don't block it. Sunlight: a corner still lets sun through its 0.70 m gap, server and drawn shade alike (TP-R4), so nothing is unfair. **Leave it.** LS doesn't touch it.
+LS-R18 **If the owner wants the town wall to throw torch shadows later:** no rewrite.
+    - Add `wall` and `gate` to `LIGHT_BLOCKERS`. The picture costs nothing more: same textures, same fetches. Tables take twice as long: torch 0.27 ms, worst 0.63; all 32: 10 ms instead of 5 (p), still 4 a tick.
+    - Then also: a gate's state (bar broken) joins the key, and each join's box blocks light on both sides, or a beam shines through every corner.
+    - The real cost is the game: the brief's 72-100% dark outer face, 7-10 more torches a plan, N8, N13, siege and bots again. That is a design step, not a switch.
+
+**Order**
+LS-R19
+    1. **Now, on `work/fang-ls` from main (36b, new):** new files only, and `fangMaterials.ts`, which neither step 28 nor UD1 changes.
+       `fang_light.py` (rule, tables, fixture, tests), its TS twin, the shader part. Without a texture the shader draws as today. Then **a look first**: the bench in three layouts, both views; the art-director judges the seams of LS-R10 before anybody builds on the rule.
+       If a seam across open ground looks wrong, the brief's 0.7 rule comes back to the game-designer, while it is still cheap.
+    2. **37a, 37b** after UD1 and the ST steps are merged: they touch `fang.py`, `fang_night.py`, `fang_vampire.py`, `fang_repair.py`, which step 28, UD1 and ST change. 37a small, 37b middle, the forge a third commit.
+    3. **39** (small after 36b): filling the texture from the static, 32 lights, tips, dawn line. **Before 38**, so bots are judged with the picture on.
+    4. **38** (the largest): bots, ramp, 44 matches.
+    5. One deploy (step 40) for all: never server without picture, or a vampire would be hidden in ground drawn lit. A page newer than its server draws none: the static names `torch_shadows: 1`, a constant of the rules.
+LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
+

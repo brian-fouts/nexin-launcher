@@ -36,6 +36,8 @@ Design tests that follow from this (every rule added later is checked against th
   supposed to be just a few things to worry about at once". Everything else runs on its own (standing jobs, plans,
   defaults) until the player chooses to step in. Every new mechanic is checked: does it add a click per unit? Then
   it needs a "set once, runs itself" form.
+- **Nobody is irreplaceable but a hero or a vampire (owner 2026-12-26):** "there is no dedicated smith. you choose a villager and its effectiveness is based on their experience" and "no role is un-replacable
+  except a hero or a vampire. those are the only truly specialized positions". So any villager can take over any job or weapon, slower at first; losing an experienced one costs speed, never the ability.
 - **Synergy.** Choices combine (with teammates and with your own earlier choices) into more than their sum.
 
 ## Open questions (fixed list of 12, asked in order, shown as "n/12")
@@ -6201,8 +6203,138 @@ the village keeps it. Replaces one-at-a-time arming and settler buying.
   edit targets (same as voting: bots never act against human players).
 - Night: targets that send villagers outside wait until dawn (night recall, as built); arming and lights go on.
 
+### Numbers (ST) (game-designer, 2026-12-26; math only)
+
+For cto (step 31), game-dev (steps 32, 33) and the art-director. All seconds are x f. 1v1 / 3v3 / 6v6 = S0 8 / 24 / 48. "Known" = what
+the humans remember, never the truth.
+
+**1. The ten targets**
+
+| Kind | Counts | Step | Most | First press of + sets |
+|---|---|---|---|---|
+| Lights | known lights that burn (at night) or stand whole (by day), of all known lights + the places of fallen ones | on / off | on | on |
+| Bows | known soldiers with it + villagers on their way to take one up | 1 | villager cap (S0 + 12) | the larger of now + 1 and the known finished towers |
+| Swords, Axes, Pikes | the same | 1 | S0 + 12 | now + 1 |
+| Food, Water | stock | 20 | 400 (three nights of a full 6v6: 3 x 132) | the next upkeep, rounded up to 20: 20 / 60 / 120 |
+| Wood | stock | 20 | 400 | 60 |
+| Stone | stock | 10 | 200 | 20 |
+| Village size | workers + soldiers + settlers bought, as the settler price counts | 1 | S0 + 12 | now + 1 |
+
+- **Nothing is set until a person sets it.** A default would move villagers and spend stock nobody asked for. The first press of + gives the sensible number instead, so
+  a useful target is one press. The Town plan enters through the towers: Watchposts suggests more bows.
+- Minus on the lowest step turns the target off (the row shows a dash). Above a target nothing is undone: no soldier is disarmed or re-armed, nobody is sent away, no good is dropped.
+- **Lights is one switch for all of them**, those built later too: a list of single lamps is the tedium this removes. A place leaves the list when a person tears the light down or
+  something else is built there. Snuffing isn't built, so "down" = destroyed, damaged, a fallen brazier, or no wood at dusk.
+- A target belongs to the village. It stays when the player who set it leaves; the other people can change it, no bot can.
+
+**2. Who is free, and who is picked**
+- Free = a worker for whom `bot_may` is true: no `by_hand` mark, no leader, no errand, not arming, not working a forge, building the plan or repairing by a player's order. Targets also pass over one with a load on its back
+  (it is home within seconds) and one a bot has building or guarding. While a target holds a villager, the bots leave it alone too. **A person's order takes it at once**, and it is then hand-given.
+- **Pick, in this order:** no title in another craft; the higher skill for this job in steps of 0.1 (the weapon's, the good's, Carpenter for lights); nearest; lowest id. So a carpenter
+  stays a carpenter while any untitled villager is free, and is used only when nobody else is.
+- **Order when several are short:** lights > soldiers > stocks > village size (owner). Among soldiers: the lowest share of its number first, a tie goes bow, sword, axe, pike. Among
+  stocks: the lowest share first, a tie goes food, water, wood, stone.
+- One pass a second at most, at most 4 villagers a pass (ST-C1). A target that can't move is skipped; the next one is tried.
+
+**3. What targets always keep**
+
+| Rule | What it says | 1v1 / 3v3 / 6v6 |
+|---|---|---|
+| Wood and stone | a weapon is paid only if the stock keeps `plan_reserve()`: tonight's lamps, the repair share, the next weapon while somebody works a forge | repairs 10 + 2 / 20 + 4 / 40 + 8, plus lamps and weapon |
+| **K, gatherers** | arming leaves at least 2 + ceil(S0 / 12) workers who gather or hunt, hand-given ones counted | 3 / 4 / 6 |
+| **U, tonight's food and water** | by day nobody is taken off food or water unless, for that good, stock + 60 x (workers left on it) x (day left / 300) still covers `upkeep_need(people)`. Berries count at most what hangs on the bushes | need 18 / 54 / 108 of each |
+| Settlers | bought only if food and water after paying still cover the next upkeep, and also any food or water target | - |
+
+- **60 a day a worker is careful:** water brings ~184, wood ~118, a berry load takes ~19 s. K is enough at full strength: water 1, food 1-2, wood 1, and at 6v6 one
+  more hunter and a mason. Berries + spared herds give 51 / 76 / 147 food a day against 18 / 54 / 108.
+- At the cap (S0 + 12) people need 42 / 78 / 132 food. 3v3 is 2 a day short, so the settler rule stops buying before anyone goes hungry.
+- Soldiers a target can add at the start: 6 / 18 / 36 workers less K = **3 / 14 / 30**. A person can still arm more by hand.
+- Lights are free of K and U: a repair takes seconds and the villager goes back.
+- **A stock target is a number to gather to, not a lock.** A person's click, the plan, repairs and forge work may spend below it, then it fills again. That makes "keep 100 wood" the plan's supply line.
+  A lower target never spends a good a higher one is short of. A bot beside a person doesn't spend below a stock target either (on top of its own + 40 wood, + 10 stone).
+
+**4. How each kind fills**
+- **Lights.** Known damaged lights go to the front of the repair list, before gates, for all repairers. A fallen one is built again on its place at the normal price (torch 3 wood), for
+  the player who placed it. At most 2 free villagers work on lights at once, then return to their old job. By day, if wood is under tonight's lamp wood, it counts as a wood target of
+  that amount, first in line.
+- **Soldiers.** From the rack first. If the forge makes this weapon, somebody works it and it can pay, the target **waits for the forge** (15 s each, 40% of the price); else it pays the full price. It never
+  changes what the forge makes: that is a person's choice. Then the soldier holds by the storehouse, still free. At most 4 are arming at once.
+- **Stocks.** Starts when the stock is under the target, stops at **target + 24** (two loads). Villagers for one good = ceil(short / 36), three loads each, and all stocks together use at most half of the free
+  workers, rounded up. 100 wood short: 3 villagers, 3 trips of ~28 s, about a minute and a half; stone (42 m) about two minutes. Food = berries while any hang, then hunting above the
+  herd's floor. Those already on that good count as its villagers. Afterwards they take `default_job`, as with Free.
+- **Village size.** One settler a second at the live price, through `buy_settler`. They come at dawn, unmarked: they are the new free villagers.
+- **No flip-flop.** Besides the band of 24: a villager that a target placed or let go isn't moved by another target for 30 s (lights may). A villager on a stock job stays on it until that
+  stock is full, also when another stock's share drops lower.
+
+**5. Plan, forge, night**
+- Villagers building the plan, working a forge or repairing were given that job by a person: never taken, however short a target is. When their work runs out they do their former job and stay hand-given until Free (Z).
+- **From the recall until dawn** stocks wait, and nobody is sent out. Settlers can still be bought. Arming goes on for villagers who are in for the night, when they and the storehouse door both stand in the light
+  (0.55), or inside the finished wall. Lights go on under the repair rule: only where the repairer stands in light, at half speed; else at dawn.
+- At dawn a villager goes back to its job; a stock that is still short keeps the villagers it had.
+
+**6. What a player sees**
+- **Village popover**, from a HUD button at the bottom of the status box (art brief), key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, under the line "First at the top"; above them "Free villagers: 5" (workers
+  without the hand mark, from `vc`). HUD size fixed, nothing over the play view, no badge or marker on the button.
+- A row: icon, name, now / target, stepper, and while short the reason in words. Holding a stepper repeats 8 a second. The client sends one number, 0.4 s after the last press.
+
+| Code | Text | Code | Text |
+|---|---|---|---|
+| 0 | (met) | 6 | "waits for dawn" |
+| 1 | "on it" | 7 | "too few gatherers left" |
+| 2 | "no free villager" | 8 | "village is full" |
+| 3 | "not enough wood" | 9 | "no storehouse" |
+| 4 | "not enough stone" | 10 | "nothing left to gather" |
+| 5 | "food and water come first" | 11 | "the forge is making them" |
+
+- A code changes only after the new one has held for 2 s, so rows don't flicker.
+- **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no free villager". Once per target a day.
+  Code 2 adds "Free one with Z." If that player is gone, nobody gets a line; the popover shows it to all.
+- **First meeting:** the second time a player arms by hand or buys a settler, never before day 2; at the latest day 3, 60 s after dawn. Tier tip, once a match: "Village (U): set a number, the village keeps it." The first 10 minutes stay as they are.
+
+**7. Two people, one popover.** The number the server gets last wins, whole: no adding up of presses. All people on the team read "Ana set bows 4 -> 6" (from off: "Ana set bows to 3"; off: "Ana
+stopped bows"), one line per player and target per 2 s, first old value and last new one (ST-C2). An edit to the same number says nothing. An open popover shows the new number at once, except in a row
+whose own press isn't answered yet (at most 1 s). Whoever was overruled reads it in that line; there is no other warning.
+The whole team gets at most 2 edit lines a second; the rest wait, merged, and the last value always comes (ST-R12).
+A player whose hero has fallen may still open the popover (U) and edit targets; no other act of theirs gets through (ST-R1, R14).
+
+**8. Bots**
+- **Beside a person:** a bot never sets or changes a target, whether the people are idle, disconnected or gone. A village that started with a person never becomes a bot village for this.
+- **All-bot village:** its targets come from its plan and today's rules are what fills them: size S0 with SD1's match limit (`bot_settle`), a bow for each tower, 2 pikes after a beast's blow, 2 axes before a raid, lamps through
+  `bot_mend`. They are derived, not stored; the loop of items 2-4 doesn't run there, and the repair order stays as it is. So **no bot match changes**: the 44 matches must be equal row by row, not just inside their limits.
+- **Ramp changes for step 32: none.** No price, income or upkeep changes.
+
+**9. Wire (ST-R11, UD-R8).** `tg` = `[kind, target, code, ...]`, only the targets that are on, also sent when empty. The counts are not in it: soldiers by weapon, lights and free workers come from the small list `vc` (sent since UD1),
+stock and village size from `r`. `tg` and `vc` together stay <= 150 B/s with all ten rows changing every second. A soldier who fell unseen counts until the village knows, in the server's count too
+(ST-R9, UD1's roster): else a new recruit would give the death away.
+
+**Done means (ST), server (step 32)**
+1. Item 1's steps and caps: a number outside is clamped, one between steps rounds down; a new match has no targets and moves nobody.
+2. Each kind fills from short to met with the villagers of item 4; 100 wood short takes 3, and stops at 124 or up to one load a villager over.
+3. A village where all are hand-given: nobody moves for any target; Free on one: it is picked on the next pass it may work.
+4. Pick: a free titled carpenter and an untitled free worker, bows short: the untitled one goes; the carpenter alone: it goes.
+5. All four kinds short with one free villager: lights, then soldiers, stocks; a stuck target doesn't block the next.
+6. K at S0 8 / 24 / 48 stops arming with 3 / 4 / 6 gatherers; U refuses the last water worker with an empty stock and allows it when the stock covers the need.
+7. A weapon isn't paid one wood under `plan_reserve()` + price; the rack is used first; a working forge of that kind is waited for.
+8. Settlers: at upkeep + price one is bought, one less of either good none; food target 60 keeps 60.
+9. Stock swinging by 10 around the target for 120 s: no villager moves more than once in 30 s.
+10. Night: no stock work from recall to dawn; arming only in light or inside the wall; a light in the dark waits.
+11. Two edits in one tick: the last one stands; lines as in item 7; six players pressing for 10 s give at most 5 lines a player and target and
+    2 a second for the team, and the last value of each is told. A fallen player's edit counts; their move, place and order don't.
+12. Bot seats beside a person send no edit, also after every person left; their picks skip a target's villager; an act from a bot is refused.
+13. The 44 bot matches: `run` before and after gives equal rows.
+14. Vampires and watchers get no `tg`, no edit line, no reason line (shared leak test); an unseen death doesn't change a count or start arming.
+
+**Done means (ST), popover (step 33)**
+1. vitest: ten rows in order, first press per kind and size, caps, off, now / target (soldiers, lights and the free count from `vc`, the rest from `r`), every text
+   of item 6, the free count.
+2. One act per run of presses; a teammate's number replaces the shown one, except for a press still waiting.
+3. U and the button open and close it, also for a player whose hero has fallen; it never opens for a vampire or a watcher; Build and Village are never open together; the HUD's size and the play view are unchanged at 844 x 390 and 1280 x 720.
+4. The tip shows once, not on day 1; every line of items 6 and 7 fits the message column at 94 px (3 lines).
+5. Shortfall is readable without colour.
+6. With no `tg` from the server (an older one), button and popover are hidden, U does nothing, and the rest of the game plays as before.
+
 ### Steps (ST)
-ST1. **Brief** (game-designer; math only): default targets per plan and team size, the order when several are short,
+ST1. **Brief** (done 2026-12-26, "Numbers (ST)" above; game-designer; math only): default targets per plan and team size, the order when several are short,
      settler buy rule vs upkeep, stock-target gather slots vs the 15 s rule; bot plans' targets; no economy starved.
 ST2. **cto requirements:** target check per change / per second, not per tick; popover data static until it changes.
 ST3. **Server** (game-dev): target store per village, fill loop (free villagers, skill order, priority order),
@@ -6211,6 +6343,114 @@ ST3. **Server** (game-dev): target store per village, fill loop (free villagers,
 ST4. **Frontend** (game-dev): Village popover (HUD button), steppers per target, shortfall text, change messages.
 ST5. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live); "What's next"
      -> "What's new".
+
+## Unseen deaths (game-designer, 2026-12-26)
+
+Fault in the live game (cto, "Open" under ST-R16): a person's page learns of an unseen death at once. The row turns to "dead" where it lies, `r[4]` and `r[8]` drop. That undoes the owner's missing notice
+("when someone realizes that they have gone missing"). Own step, before or with step 32. All seconds are x f.
+
+**The rule in one line: the page shows what the village knows. A villager who fell unseen counts as out at work until someone hears it, sees it, or misses him.**
+
+**1. Earshot: one shape for hearing him fall and for having his row** (corrected 2026-12-26 after the cto's UD-R2)
+
+A spot is **in earshot** of a hero when it is within **30 m** (`SCREAM_R`, unchanged), **or inside the widest play view + 2 m**. On level ground the view is a fixed trapezoid, the same for every player whatever the screen,
+at the 3.1 aspect the map is checked for (the camera never turns; it follows from `CAM`; the 2 m cover the camera's lag, ~0.3 m, heads at the lower edge, 0.7 m, and slopes):
+
+| From the hero | Reach | Half width there |
+|---|---|---|
+| ahead (up the screen) | 13.9 m | 32.4 m |
+| behind (down the screen) | 6.9 m | 16.0 m |
+| corner | 35.2 m; 30.8 m at 1280 x 720, 34.6 m at 2560 x 1080 | |
+
+- **Why not simply 37 m all round:** the screen is wide and low. Only its two upper corners pass 30 m; a circle of 37 m would add 7 m in every direction, also where nobody can see. Share of the play field where a kill is heard by one hero:
+
+| Hero stands | 30 m | **this shape** | 37 m |
+|---|---|---|---|
+| village centre | 34% | **35%** | 48% |
+| nearest wood | 27% | **27%** | 35% |
+| nearest quarry | 22% | **22%** | 30% |
+| mean of the field | 27% | **28%** | 38% |
+
+  At 37 m every hero hears about 40% more ground, and the extra is just the ring between town (walls at ~11-17 m) and the work places (28-54 m) where a vampire lurks and drags people into the dark. The owner wants that kill to be
+  possible: "detecting vampires in the shadows isn't really possible until its too late". One hero in the middle would hear half the map.
+- **Nobody sees a frozen or vanishing villager:** every townsperson the page draws is in earshot, so a death there is known to you at once.
+- **Heights count** (cto, UD-R2). From a hilltop the camera sees up to 8 m past the flat shape, so the test corrects for the ground's height at the spot and at the hero. The table is for level ground; the farthest corner from a
+  hilltop is 52 m. It adds about 0.2% of the field.
+- **Windows wider than 3.1** (a 1366 x 768 laptop with browser bars has a play view of 3.43): the client narrows the camera's angle, so nothing beyond the 3.1 width shows. The view still fills the window, the HUD keeps its size, and the picture is a
+  little nearer. Up to 3.1 nothing changes. It stops at a field of view of 36 degrees (3.66): on wider views, a phone (844 x 156 = 5.4) or a 32:9 screen, townspeople at the far sides aren't drawn, living or fallen alike, so it tells nothing.
+- **Centre:** the hero. For a fallen one, the last spot of its body that was sent to that player, never where a vampire has dragged it since: rows coming and going would tell.
+- Hero bots hear by the same shape. That is almost what they hear today, so it hardly moves the 44 matches.
+- **Living villagers in earshot stay as today:** drawn wherever they are on your screen, also in the dark. There is no minimap.
+- Rule for later: whoever moves the camera changes the shape with it; a test holds the two together.
+
+**2. The figure on the map**
+
+| When | What the page has |
+|---|---|
+| Any townsperson out of earshot, living or fallen, followers too | **no row at all** (UD-R1, with this shape for `ROW_R`). Nothing is faked, so nothing can be read out of the data |
+| He falls in earshot of your hero | as today: he falls where he stood, you read "Cora was taken east of the village". A body an unseen vampire then moves stays where you last saw it (`hrow`), as built |
+| He falls out of earshot, unseen | nothing changes on your page |
+| Your hero then comes near, still unknown | **no figure, no body, no line.** The living come into earshot and get their rows; he simply isn't there |
+| Someone of the village sees the body | the body is drawn on every page that has it in earshot; "Cora was found dead ..." as built |
+| Missing notice, body not found | no body. Today it is drawn on every human page, also in the dark and never found: that ends. A body needs a villager or hero who sees its spot (`_side_sees_spot`), as an enemy's does |
+
+- **Fallen heroes:** the camera stays at the last body spot sent to that player, so they hear by the same shape from there (item 1). That is for their page and line only; it doesn't make the village know.
+
+**3. When everything else changes.** Two clocks, both built already:
+- **The village knows** = `dead_known`, or one living hero of the village, a person's or a bot's, was told (taken or missing). ST-R9's roster is this list; use one roster for all of it.
+- **You know** = `death_known_to(you)`.
+
+| Changes when the village knows | Changes when you know |
+|---|---|
+| villagers `r[4]`, people `r[8]`, hungry `r[7]` | your follower count and workers among them (`fol`, `fw`), Ready tiles (`fl`) |
+| the settler's price **and** what is paid, the cap | your selection |
+| skills, titles, hand marks (`sk`, `ti`, `bh`: today he leaves all three at once, and `bh` is even resent for it) | the refund of an upgrade or weapon you paid (as built) |
+| who repairs, builds the plan or works a forge; the ten targets and their shortfall | the dawn lines "n sent to the quarry were killed": count only those you know of |
+
+- **Orders to a follower who fell unseen** are answered like any other ("Gathering wood: 3 villagers", he is one of them). Nothing happens, and nothing says why. What the order cost comes back when you know.
+- **Never faked:** the real stock, buildings and upkeep. A dead villager eats nothing and carries nothing.
+
+**4. When it becomes known: today's rules stay, one fault to fix**
+- Heard (item 1), seen by anyone, body found, or missed: unseen for 60 s, day and night. By day that is over the longest trip (34 s). The notice then goes to his leader, or to the storehouse board, and from there to who passes. Right as it is:
+  a minute of not knowing is the vampire's reward for a clean kill, and short enough that the name still means something.
+- **Fault: a hidden body is never missed.** `_remove_body` takes the unit away and `_notices` walks over units only: no "missing", ever (checked: same kill, notice after 60 s with the body left, none with it covered). Today the head count tells;
+  with item 3 the count would stay wrong for the whole match. The roster must keep him until the notice is born: same 60 s, name, title and last seen place. Hiding a body still wins what it should: no evidence and no "found dead".
+- No roll call at dusk or dawn and no search verb: 60 s covers the owner's "coworker finds the job abandoned".
+
+**5. The others**
+- **Taken away alive:** not in the game (capture is parked, only bodies are dragged). If it comes: the same rule, he is missing after 60 s, and "is back" if he returns.
+- **A follower** out of earshot: items 2 and 3.
+- **A bowman in a tower:** the same rule; the tower reads as manned until the village knows. It stops shooting, and what only he saw is no longer live: you see its last-seen marks. That is true, and it is the clue.
+- **Other players' heroes:** no change. Everybody knows at once, the edge arrow goes. They are people at the same table; hiding it would be a riddle about the player, not the vampire.
+- **Vampires, watchers, end of the match:** no change.
+
+**6. Clues that stay, on purpose.** The world may tell, the interface may not:
+- his loads stop, a site he built stands still, a tower is silent, one portion is left over at dawn, a follower doesn't come back, and nobody is at the quarry when you walk there. A careful player beats the 60 s that way, and has earned it.
+- Not allowed: a number, list, price, colour, sound, marker or refusal that changes at the moment of death.
+
+**7. Bots of the human side know what people know**, by the same roster: also a bot village's settlers (`bot_settle` counts the truth today) and any bot choice by head count. They may not react to the death itself, only to the news.
+
+**8. Balance**
+- Rows, counts and answers for people: **the 44 bot matches stay equal row by row.** Build and check them as the first commit.
+- The notice for hidden bodies (UD0, alone), the two corners of item 1 for bots, and `bot_settle` by the roster do change them: hero bots get more names, so they ring the bell or search 20 s more often. Each judged by the 44 matches' usual limits, not by equality. I expect little: a settler comes at dawn anyway, and a search
+  is by day only. If a limit breaks, bring me the numbers; the fix is then in the bots' search, never in leaving the notice out.
+- In people's matches the settler discount starts up to a minute later. Price, income, upkeep: unchanged.
+
+**Done means**
+1. Test: every ground point of the play view at aspects 16:9, 2.63, 3.03 and 3.1 is in earshot, from `CAM`, with the map's heights: from the village, both hilltops, the river bed and the field's four corners. On level ground
+   31 m straight down the screen is not, 32 m toward an upper corner (29 across, 13 ahead) is. Hearing and rows use one function, at the same tick.
+   Client: at 3.43 and 3.65 the view's four corners stay inside the 3.1 view; the field of view is 36 degrees at 4.54 and 5.41. A fallen hero whose body is dragged 20 m unseen gets the same rows as with the body left.
+2. A gatherer killed 45 m from every human, compared with the same game without the kill: for 59 s the same `r[4]`, `r[7]`, `r[8]`, `r[9]`, `r[10]`, `sk`, `ti`, `bh`, `me`, `vc`, `tg` (from step 32) and events. Gather loads and stock may differ (item 6). Neither game has a row for him.
+3. The hero walks there at night without seeing the body: no row, no body, no event. A villager with a view of the spot: body drawn, "found dead" once.
+4. Killed at 29 m, or on screen in a corner at 32 m: falls on that page at once, with the line; a second person's page 60 m away never had the row; `r` drops for both.
+5. Body covered 10 s after an unseen kill: exactly one "missing", at 60 s, with name, title and last seen place, and no position of the body. Also with the 60-people cap and after the body cap of 40.
+6. After "missing", body not found: no body row in any human view until someone sees the spot.
+7. A follower killed 45 m away: `fol`, `fw`, `fl` and the selection keep him until his leader is told; an order to him gets the same answer as with him alive; a paid upgrade comes back once, then.
+8. Settler: the price shown is the price paid, before and after the village knows.
+9. A bowman killed unseen: the tower reads manned until known. A teammate's hero: gone at once.
+10. The dawn line counts only the dead this player knows of.
+11. The 44 matches: equal rows after commit one; inside every limit after commit two.
+12. Vampires' and watchers' views byte-equal to before (`assert_vampire_blind`).
 
 ## The vampire bot visits every night (designed with the owner 2026-12-21)
 
@@ -6484,7 +6724,7 @@ The choice this creates (owner): **spend on more light, or on more useful things
 huddle is a new shadow).
 
 ### Rules
-- **Real torch shadows (owner Q1):** walls and buildings block torch and brazier light; behind a building, away from
+- **Real torch shadows (owner Q1):** buildings (*not the town wall: Numbers (LS) item 1*) block torch and brazier light; behind a building, away from
   the light, is dark. One light model (CL1): `light(x, y, t)` on the server includes the occlusion, the renderer draws
   the same answer (pytest/vitest agreement pair), and bots and perception read it. Lighting the gap from another side
   closes it (each torch costs wood each night and counts toward the 60% light cap).
@@ -6508,8 +6748,139 @@ huddle is a new shadow).
 - Town plans: each plan's layout states its shadow/light trade (e.g. Firelight has few dark corners, Stone Ring's
   walls cast many).
 
+### Numbers (LS) (game-designer, 2026-12-26; math only)
+
+For cto (step 36), game-dev (37-39) and the art-director. Seconds x f. 1v1 / 3v3 / 6v6 = S0 8 / 24 / 48. Computed on today's map with the plans' real pieces; no match was run. Where the Rules above say something else, this wins.
+
+**1. What throws a shadow**
+
+| Blocks torch and brazier light | Lets it pass |
+|---|---|
+| **storehouse** 6 x 4 m, **forge** 3.5 x 3.5, **tower** 3 x 3, from 1 worker-second on (solid); later work buildings of 2.5 m or more | **walls and gates**, open, shut or broken, wood or stone; torch, brazier and bell posts; units; trees and rocks; ghosts |
+
+- The `BOX` rectangles as drawn. All three are taller than a flame, so height is a yes or no: **the shadow runs to the edge of the pool**, widening with distance. A roof or wall faded for the camera still blocks.
+- **Why not the town wall.** The lights stand inside the line. If it blocked, computed for the nine plan layouts: the wall's outer face goes from 0% dark to **72-100% dark**, lit land from 19-43% to 5-21%, and unlit attackers are seen at 8 m, not 30. Archers couldn't
+  see the bears at the wall, N8 and N13 would fall, and mending that takes 7-10 more torches outside, for every plan. Inside, where the owner wants lurking, the line adds no shadow. So the lights shine over it, as today.
+- **A spot is in shadow when its strongest light is cut off, unless another light reaches it with 0.7 or more.** 0.7 = a torch within **7 m**, a brazier within **12.7 m**, with a clear line. In shadow the light is the moon's (0.15). Everywhere else it is the
+  strongest light, unchanged.
+  - Why not "any other light will do": a town has 8-16 lights, and then only 1-16 m2 of the whole town stays dark. The feature would hardly exist. With 0.7 the rule is one sentence: **"a torch within 7 m closes a shadow."**
+- By day nothing changes (`shade` as built). The 60% cap keeps counting full discs: shadows never allow more lights. Prices, burn and radius unchanged.
+
+Shadow of one building with one light, m2, by the gap between them:
+
+| | Torch 3 / 5 / 8 m | Brazier 3 / 5 / 8 m |
+|---|---|---|
+| Tower | 33 / 13 / 0 | 137 / 78 / 39 |
+| Forge | 35 / 13 / 1 | 154 / 88 / 44 |
+| Storehouse, long side | 44 / 15 / 1 | 219 / 136 / 68 |
+
+So a brazier lights more and throws the longer shadows; a light right beside a building throws the worst one.
+
+**2. In the shadow**
+
+| The vampire | Who notices |
+|---|---|
+| stands, walks, feeds, drags or covers a body, all in shadow | **nobody, at any distance**, as in the dark outside. What it does doesn't matter, only where it is |
+| has its middle in the light | everyone within 30 m with a clear view, towers further, as built |
+| is within 1.5 m of someone | that one person, + 3 s (touch) |
+| strikes someone | that one person, 5 s. The others see their neighbour fall |
+| its victim | falls in light: seen from 30 m. In shadow: from 8 m. A hero in earshot (30 m, UD) hears it either way |
+
+- **What gives a lurker away before it strikes: only crossing the light on the way in.** No sound, no marker, no tip that a shadow is occupied (owner). Archers lose their target when it steps into shadow.
+- **Too late:** a worker who passes at 4 m has 0.9 s of run and two blows: **dead in about 3 s**. The first arrow lands after 1.9 s. So a lurk in a guarded town costs a life and about one volley; the way out costs the rest.
+- **People** in shadow are seen by vampires at 25 m, not 50. Recall, waiting spots and night repairs use the same light, so nobody is sent to stand in a shadow.
+
+**3. Light, or useful things**
+- What already pays: a **tower** covers people within 30 m; a **storehouse** on the wood side inside the line cuts the wood trip from 27.7 to 18.0 s (28 -> 16 m): **+54% for those woodcutters**. One at the trees pays more, but stands outside the wall.
+- A **forge** pays nothing for being near: weapons are taken up at the storehouse. **New: a forge within 12 m of the village centre works at x 1.25** (12 s a weapon, not 15). Prices the same; a forge elsewhere is as today. The plans' forge (11.0 m) gets it.
+  Build tooltip: "Within 12 m of the centre: weapons 25% faster." That is the whole incentive: only bonuses, nothing is cut.
+- **The price of closing a shadow:** one torch, 3 wood and 2 a night, under 5% of a woodcutter's day. In a finished town one well placed torch halves the shadow or better. The choice is attention and the 60% / 32 cap, not poverty.
+
+**4. The status slot (words as built, `vampireRows`)**
+
+| Word | Exact rule, from `me.hidden`, `me.light`, `me.seen_by` |
+|---|---|
+| **Hidden** (moss) | `hidden`: light < 0.4 with shadows counted, and nobody holds a reveal of you |
+| **In the light: not seen yet** (rust) | light >= 0.4, no human detects you now |
+| **Seen (in the light)** (rust) | light >= 0.4 and a human or manned tower detects you now |
+| **Visible: touched or struck** (rust) | a reveal holds, also in shadow: 3 s after a touch, 5 s after a blow |
+
+- No new word, field or sound. The slot always tells the truth, also where a building the vampire hasn't seen throws the shadow. It changes in the same view as the drawn edge is crossed (the middle of the body).
+- The vampire sees every shadow as a cool gap in the warm pool and everything inside it (Rules). Humans see it as dark as moonlit ground, never black, **and it is really empty to them: no hint of who is in it**.
+
+**5. The three plans** (inside the line, people-only town / town with a bot's brazier by the storehouse)
+
+| | 1v1 (576 m2) | 3v3 (888) | 6v6 (1424) |
+|---|---|---|---|
+| Stone Ring, Watchposts: in shadow | 8 / 6 m2, 1% | 26 / 48 m2, 3-5% | 42 / 95 m2, 3-7% |
+| Firelight | 5 / 5 m2, 1% | 22 / 22 m2, 3% | 85 / 74 m2, 5-6% |
+| Lit metres from the dark outside to a shadow, middle value: Stone Ring / Firelight | 10 / 19 | 11 / 20 | 15 / 18 |
+| Before the corner lights stand | 36 m2 | 59 m2 | 136 m2 |
+| Stone Ring with its worst light lost: today / with shadows | 26 / 34 m2 | 60 / 132 m2 | 177 / 230 m2 |
+
+- **Where:** behind the towers (3v3, 6v6: 6-8 m west and east of the centre, patches of 4-9 m2) and between forge and storehouse. A patch of 4 m2 hides one vampire.
+- **Firelight's strength is distance:** as many shadows, twice as far to run through light. Stone Ring's are near its line. That is the trade its text may state; "Stone Ring's walls cast many shadows" is dropped.
+- **No plan needs another light.** Storehouse door and gates keep their light in all nine layouts (0.59 or more). Spots for the night (light 0.55) fall by 1-7%: 564 or more, room for all. Every wall piece can still be mended from a lit spot (one at 6v6 can't today either). The
+  forge's work spot lies in shadow; nobody works there at night, as built.
+- **Losing a light is what opens town:** so a brazier pulled over, or no wood at dusk, is now the vampire's own way to make a hiding place. No rule change needed.
+
+**6. Bots**
+
+**Ramp: the "lurks" row** (joins `VISIT`; one new thing a night: sabotage comes first)
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Lurks from night | **4** | **3** | **3** |
+| Lurkers at once in a coven | 1 | 1 | 1; 2 from 4 vampires |
+| Entries of a night that may be lurks | 1 | 2 | all |
+
+- **Before its night a bot treats every town shadow as lit** for its entries, drags and exits, so Easy night 1 and the nights before are planned as today. A player's vampire may lurk from night 1.
+- **A lurk** is one more way to make a take, inside the same aim, claims, blood and threat rules. No extra kills. It:
+  1. picks a shadow it can work out from the buildings and lights **its side remembers**: 4 m2 or more, room of 0.5 m round it, a worker seen within 10 s passing or standing <= 6 m from it, no human it sees within 5 m;
+  2. runs in through at most **4 s** of light (18 m), when no human it sees is within 8 m of its way. That bars most of Firelight's middle, as it should;
+  3. waits at most 45 s, still. Waiting uses none of the row's light seconds;
+  4. strikes a worker who comes within 5 m if item 3 of VB1 passes, drags the body into the shadow and feeds if no human it sees is within 8 m; else drops it and leaves;
+  5. leaves at once when a light it remembers appears that closes the shadow, when touched, at its retreat line, and in time for the walk home.
+- **Contact** counts as built: a blow. A lurk without a blow doesn't delay the night's first contact (<= 120 s): no lurk starts before the bot's first contact of the night.
+- **Human bots** see only what a person sees: they never look at, avoid or shoot at a shadow because someone is in it. All-bot village only, by day, after a **known** death inside the line: one torch where it closes most of the largest shadow within 12 m of the
+  storehouse door, if that is 4 m2 or more; from spare stock, at most one a day, two in a match, inside the 60% and the plan's reserve. Beside a person a bot doesn't: where light goes is the person's choice.
+- **Balance:** the 44 matches run nights 1-3, so they show the changed light on all nights, the lurks of Normal and Hard night 3, and the faster forge. Usual limits: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%. If vampires die less than today, good; if people killed rise by more than 15%
+  (286 -> 329), bring me the numbers: first fewer lurks, then 0.7 -> 0.6. Never income.
+
+**7. Unseen deaths and earshot**
+- Every spot inside the line is at most 20 / 24 / 29 m from the village centre. **A hero at home hears every kill in town**; he just doesn't learn who did it or where it stands. A kill in town is silent only when all heroes are more than 30 m away: then the missing notice after 60 s, as UD.
+- Shadows change no row, count or notice. A body in a shadow is drawn when someone of the village comes within 8 m.
+- **The dawn line may name the shadow**, only for a death this player knows as "taken" or "found" and that happened in one, and it names the building only if this player's side remembers it: "Cora was killed in the shadow of the storehouse." Never for "missing", never at night, never the vampire. It is the coach: next day you know where the torch goes.
+- **Tips, once a match:** human, the morning after the first such line: "A torch within 7 m closes a shadow." Vampire player, the first time it stands in a town shadow: "Torch shadows hide you, inside the town too." Hint slot, tier tip. Nothing on the ground, no marker.
+
+**8. Done means**
+
+*Step 37, light (server)*
+1. 37a: identical to the old function at 2 000 points and in a seeded night.
+2. Behind a storehouse 5 m from a lone torch: 0.15 up to the pool's edge; beside it unchanged. A second torch at 6.9 m with a clear line: lit; at 7.2 m: shadow; a brazier at 12.6 / 12.9 m: the same pair.
+3. Walls and gates, open, shut, broken, stone: same light on both sides as today; the wall's outer face stays 0% dark in the nine layouts (Stone Ring at S0 36-44: the known 0.5 m).
+4. Table 5 within 10% with 1 m samples; storehouse doors and gates >= 0.55; no waiting or mending spot in a shadow.
+5. A vampire in shadow is in no human's `seen` at 2 m, feeding, dragging or still; at 1.4 m only in the touched one's view; one step into light: seen in the next sight pass. Arrows aimed at it miss, as today in the dark.
+6. The slot's four words from the four rules of item 4. A building appears or falls: right within 3 ticks. A light goes out: right on the next tick. No rebuild for HP, stone, gates or units.
+7. Forge within 12 m: 12 s a weapon; at 12.1 m: 15 s. Prices equal.
+
+*Step 38, bots*
+1. No lurk before its night at any difficulty; before it, entries and drags are the same as with shadows counted as lit.
+2. A set-up town per plan at 3v3: a lurk enters with <= 4 s of light, waits <= 45 s, strikes, feeds in the shadow or drops; every end of item 6.5.
+3. A building or light its side hasn't seen changes nothing it does.
+4. Human bots act the same with and without a hidden lurker, until a blow, touch or step into light.
+5. Never more kills than the aim. First contact <= 120 s. The 44 matches inside every limit.
+6. The bot's torch only after a known death, by day, two a match, never beside a person.
+7. (built in step 39) The dawn line only for a known death in a shadow, naming a building only if that player's side remembers it; the vampire side gets none.
+
+*Step 39, picture*
+1. Drawn edge and server agree at 2 000 points x 3 layouts, the 0.7 rule included; the slot flips where the edge is drawn, to 0.25 m.
+2. Human: shadow as dark as moonlit ground. Vampire: a cool gap, all in it readable. A vampire standing in one is absent from the human view's data, not just dark.
+3. No shadow behind a wall, gate or post; one behind a faded building. Nothing flickers with the flame.
+4. Both tips and the dawn line in the message column at 94 px, once each; nothing over the play view.
+
 ### Steps (LS)
-LS1. **Brief** (game-designer; math only): how much a near-centre work building saves (trip seconds -> resources a
+LS1. **Brief** (done 2026-12-26, "Numbers (LS)" above; game-designer; math only): how much a near-centre work building saves (trip seconds -> resources a
      day), shadow sizes for each building vs torch spacing, wood per night to light them, lurk kill odds per night;
      the 60% cap; recheck night pacing and the nightly-visit ramp (VB); plans' shadow trade.
 LS2. **cto requirements:** occluded light per point: precomputed per light on light/building change (shadow raster
@@ -6525,6 +6896,10 @@ LS5. **cto review** + **verify and ship** (verifier local -> push to main / Circ
 
 ## Workshop build plan (planned 2026-12-25)
 
+**Where to read (2026-12-26):** until they ship, everything for standing targets (ST, steps 30-34) and unseen deaths (UD0, UD1) is on branch **`work/fang-unseen`**: this plan, "Numbers (ST)", "Unseen deaths", ST-R1 to R16 and UD-R1 to
+R10 in the tech doc, and the popover's art brief. `work/fang-st` is merged into it; don't edit these docs there any more.
+Torch shadows (LS, steps 35-40) too: "Numbers (LS)" here and LS-R1 to R20 in the tech doc.
+
 Owner 2026-12-25: "build it". **Goal:** build the seven 2026-12-21 workshop designs, one at a time, so a village runs
 on a few choices (plan, skills, targets, light) while the vampire is a real threat every night.
 The rules, the owner's words and the draft steps (SD, VB, RP, VS, TP, ST, LS) are in the sections above; this section
@@ -6535,6 +6910,9 @@ Revised 2026-12-25 after the cto plan review: requirements in
 `arcade-backend/arcade/games/`, `src/` = `arcade-frontend/src/`.
 
 ### Order: SD, VB, RP, VS, TP, ST, LS (as asked, no change)
+Two fixes of the live game joined on 2026-12-26: **UD0** ships at once, alone; **UD1** comes between TP and ST (after step 29,
+before step 32), because ST counts people with UD1's roster.
+
 Each ships alone; where a design needs a later one, it ships without that part and the later slice adds it:
 
 | Slice | Ships without | Added by |
@@ -6543,7 +6921,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
 | RP | Carpenter speed (factor 1), "plan builders repair first" | VS step 17a, TP steps 27a and 27b |
 | VS | nothing (instant paid arming stays when there is no forge) | - |
 | TP | bot plan targets; plans' torch-shadow trade | ST step 32, LS step 35 |
-| ST | nothing (uses the VS forge stock, the RP repair queue, the SD price) | - |
+| ST | nothing (uses the VS forge stock, the RP repair queue, the SD price, UD1's roster and counts) | - |
 | LS | nothing (retunes the light the VB bot reads, so it is last) | - |
 
 ### Corrections to the drafts (found in the code)
@@ -6559,8 +6937,9 @@ Each ships alone; where a design needs a later one, it ships without that part a
   night 1 needs kill -> drag into the dark -> feed.
 - **The bot is barred from light today**: `_bot_prey` skips lit prey, `vampire_bot` breaks off whenever `u.lit`, and
   `_dark_way` rejects any way through a pool. VB relaxes these for the bot; players are not barred.
-- **Walls will darken their own far face.** Starter torches stand on the ring, and N13's "0 m dark wall face" assumes
-  light passes through walls. Torch shadows break that, so LS must recheck N8, N13 and the archers' view of attackers.
+- **Town walls don't block torchlight** (settled in step 35). If they did, 72-100% of their outer face would go dark, and
+  N8, N13 and the archers' view of attackers would fall. Only storehouse, forge and tower throw torch shadows. This is
+  the default; the owner has been asked and may change it (LS-R18 says what walls would cost).
 
 ### Already in the code (reuse, don't rebuild)
 - Standing jobs: `cmd_act` / `_command` / `_job_ok` (`fang_village.py`); dusk return and dawn resume: `fang_night.py`
@@ -7153,84 +7532,198 @@ Each ships alone; where a design needs a later one, it ships without that part a
     all four sides at 1v1, 3v3 and 6v6;
     ghosts read by day and by night and are never mistaken for a site or the placement ghost.
 
+#### UD: unseen deaths (two fixes of the live game)
+Today a player's page shows at once that a villager fell unseen, and a villager whose body was hidden is never reported
+missing. Both undo the owner's missing notice ("when someone realizes that they have gone missing"). Read "Unseen deaths"
+(rules, Done means 1-12) and UD-R1 to R10 (tech doc).
+
+**UD0. A hidden body is missed too** - game-dev, then verifier; arcade-backend, matchmaker-frontend (What's new); **DEPLOYS**
+    alone. *Being built now* on `work/fang-hidden-body`; from origin/main, doesn't wait for step 29 (UD-R10.1).
+    `_remove_body` keeps a townsperson nobody has missed yet, and `_notices` ages him like the others.
+    **Done means:**
+    - [ ] Body covered 10 s after an unseen kill: exactly one "missing", after 60 s, with name, title and last seen place, and
+          never the body's place. The same with 60 people and past the cap of 40 bodies.
+    - [ ] After the notice the follower count is right again.
+    - [ ] The 44 bot matches are inside their limits (not equal: bots now hear of more missing people).
+
+**UD1. The page shows what the village knows** - game-dev; arcade-backend, arcade-frontend, matchmaker-frontend (What's new).
+    After step 29 has shipped, before step 32. Five commits, one review, **one deploy** with server and client together:
+    - **UD1a views, roster, answers:** no row for a townsperson out of earshot; `in_earshot` (30 m, or the widest view + 2 m,
+      heights counted) decides both who hears a death and whose row is sent. One roster, the living plus `fell`, for every
+      count, price and list; UD0's `gone` becomes part of it. Orders to one who fell unseen get the usual answer. The new
+      list `vc` (free workers, soldiers by weapon, lights) is sent from here on. Hero bots still hear by the plain 30 m.
+      Check: the 44 matches are **equal row by row**.
+    - **Three older leaks** (from the cto; own commit after UD1a, so UD1a's equal matches stay a clean check). The first two
+      are about sites gone unseen and use `lost_known`, which step 28 brings, as teardown does:
+      1. A build order on a site gone unseen answers `no_site` today. `_cmd_target`, `_job_ok` and the build step look it up
+         with `lost_known` too, so the order is taken and the builder walks there, until somebody sees that it is gone.
+      2. Cancelling or tearing down an unfinished site gone unseen: `cancel_site` acts as if it stood. It pays the refund the
+         site would have given and drops it from the humans' memory, so a second cancel pays nothing.
+      3. A villager working the forge who falls unseen leaves `plan_reserve` (`fang_build.py`) at once: "{n} wood stay for lights and repairs" can
+         drop by the next weapon's price, and the forge line says "no smith". Both count him until the village knows.
+         Test: same number and same forge line with that villager alive at rest and fallen unseen, until it is known; then both
+         change.
+      Tests for 1 and 2, one for each: same answer and same view (stock included) with the site whole and with it gone unseen, until
+      somebody sees it. The 44 matches are inside their limits.
+      *Accepted, no work:* villagers walk through a gap nobody has seen. Hiding that needs a second walking map, and UD1
+      hides far villagers anyway. A half-made weapon that stops progressing after an unseen death is a fair clue in the
+      world, like deliveries that stop.
+    - **Two news lines** (from the game-designer; own commit). When a death empties a place, the village hears that anybody
+      can fill it:
+      - Forge: "The forge stands idle. Any villager can work it."
+      - Plan, when the last builder is gone: "Nobody builds the plan now. Any villager can (P)."; without "(P)" on upright
+        phones.
+      Only once the village knows of that death, never at the moment of an unseen death, never after a player's own order. Once per death that
+      empties the place, to the player who gave that order; if that player has left, to the team. In the HUD's message
+      column, never over the play view.
+      Tests: a death known at once; an unseen death, no line until it is known; own order, no line; two builders of whom
+      one falls, no line; the player has left, the team gets it; the line lands in the HUD element.
+    - **UD1b bots:** hero bots hear by `in_earshot`, and `bot_settle` counts by the roster.
+      Check: the 44 matches are **inside their limits**. If one breaks, the game-designer gets the numbers.
+    - **UD1c client:** followers without a row keep their tile and selection (`fl` carries their kind); views wider than 3.1
+      are narrowed; an older server's views still work.
+    Then: cto review; one look by the art-director at a 1366 x 398 play view and at 844 x 390 (a phone, play view 844 x 156); verifier local; **DEPLOYS**; verifier live.
+    **Done means:**
+    - [ ] "Unseen deaths", Done means 1-12.
+    - [ ] UD-R7's comparison: for 59 s view, static, key and events are byte-equal with and without the unseen kill, for its
+          leader, a teammate, a fallen teammate and a watcher; for a follower, a villager who repairs, builds the plan or works a forge, a tower bowman, a
+          titled one and one on the way to arm; body covered or not; and the answers to every order too.
+    - [ ] Building on, cancelling or tearing down an unfinished site gone unseen: answer, stock and view are the same as with
+          the site whole, until somebody sees it; the refund is paid once.
+    - [ ] A villager working the forge fallen unseen: the reserve number and the forge line stay as if he lived, until the village knows.
+    - [ ] The forge or the plan loses its last villager to a death: one line, once the village knows, to the right player.
+    - [ ] Nobody freezes or vanishes on screen: two heroes walking the edge at Fast speed, 16:9 to 4.5 wide, hilltops too.
+    - [ ] A villager whose row comes back starts where he is, without a glide.
+    - [ ] A person's view <= 21,000 B/s, `vc` <= 35 B/s, views no slower to build, <= 0.01 ms a tick more on average.
+    - [ ] At 1366 x 398 the view fills the window and the HUD has its size.
+
 #### ST: standing targets
-30. **ST1 brief** - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
+30. **ST1 brief** - *done 2026-12-26: "Numbers (ST)"* - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
     Soldier targets leave enough gatherers for the next upkeep; all-bot village-size targets keep the SD1 limit.
-31. **ST2 requirements** - cto; no deploy. Do ST2.
-32. **ST3 server** - game-dev; arcade-backend; no deploy. Target store, check on change or once a second, through the
-    existing acts. Only villagers without the `by_hand` mark (step 17a) count as free. Change messages name the
-    player. All-bot villages set targets from their plan.
-    Applies step 30's ramp changes.
-    Tests: each target kind; a hand-given job is never pulled, even with a shortfall; most skilled free villager first;
-    priority order; settlers only above the next upkeep; a soldier
-    target stops before gatherers fall short of the next upkeep; bot villages stay inside the SD1 limit; a freed villager
-    is picked up; gathering waits for dawn; two humans editing at once; bot seats
-    beside a human never edit; vampires receive nothing (shared leak test).
-33. **ST4 frontend** - game-dev (short art-director brief first, following
-    `docs/art/arcade-shop.md` and `docs/art/arcade-hud.md`);
-    arcade-frontend; no deploy. Village popover from a HUD button, separate from the Build
-    popover; steppers, current value and shortfall. Shortfalls are in text, not colour alone.
-    The popover shows how many villagers are free.
-    Button icon from step 25; rows reuse baked icons (`arm-*`, torch, brazier, resources, `portrait-worker`).
-    Tests: vitest for rows, the free count, shortfall text, step 30's tip, and change lines in the message column.
+31. **ST2 requirements** - *done 2026-12-26: ST-R1 to R16 in the tech doc* - cto; no deploy. Do ST2.
+32. **ST3 server** - game-dev; arcade-backend; no deploy. Read "Numbers (ST)" and ST-R1 to R16 (tech doc); where they
+    differ, ST-R wins. **After UD1 has shipped:** it uses UD1's roster for everyone it counts (ST-R9) and builds none of its
+    own. In this order:
+    - **32a partial static:** the server half of N1d. A static leaves out fixed data and `plan`, `offer`, `ring_n` when that
+      connection already has the same version; the first one of a connection is always complete.
+    - **32b the act and the store:** `{t: "target", k, n}`, people only. It is the one act a fallen player may still send.
+      The wire field `tg` = `[k, n, code, ...]`, only the targets that are on. No counts in it: those are in UD1's `vc` and
+      in `r` (ST-R11).
+      **`tg` is sent also when it is empty:** in the first view of every human connection (start, rejoin, second tab) and
+      every 4 s. The client hides the popover without it, so otherwise nobody could set the first target.
+    - **32c the fill pass:** one pass a second in its own tick (`tick_no % 20 == 13`), through the existing arm, settler,
+      gather, build and repair paths. Only villagers `bot_may` allows are free; a target marks nobody `by_hand`.
+    - **32d lines:** who set what, at most 2 a second for the whole team; the waiting reason, to the setter only.
+    All-bot villages store no targets and never run the pass (item 8). Step 30 asks for no ramp changes.
+    **Done means:**
+    - [ ] Full static plus partials equals the full static, per side; nothing human reaches a vampire or a watcher.
+    - [ ] "Done means (ST), server" 1-14 pass, each as a plain unit test where it needs no night.
+    - [ ] A fallen player's target edit counts; their move, place and order do nothing. A bot seat's act is refused, also with
+          every person idle, gone or fallen (`test_no_takeover.py`).
+    - [ ] With no target set, `tg: []` is in the first view of a new match, a rejoin and a second tab, and every 4 s.
+    - [ ] A villager with a hand-given job is never taken; any order from a person takes a target's villager at once.
+    - [ ] Six people changing all ten targets for 10 s: at most 2 edit lines a second, and every last value is told.
+    - [ ] A pass costs <= 0.5 ms at the ST-R5 load, 0.03 ms a tick on average, nothing but one test with no target set.
+    - [ ] `tg` and `vc` together <= 150 B/s with all ten rows changing every second; a person's total stays <= 21,000 B/s in the size test.
+    - [ ] A loss nobody saw changes no `tg`, `vc`, line, stock or order (`assert_human_blind`, UD-R7's harness and spots);
+          vampires and watchers get nothing (`assert_vampire_blind`).
+    - [ ] The 44 bot matches give the same rows before and after (`diff` empty).
+33. **ST4 frontend** - game-dev; arcade-frontend; no deploy. Needs what step 28 and UD1 brought (merged statics, popover host,
+    message column, `vc`, `fl`; ST-R16) and the `ord-village` tile from origin/main.
+    - **Look:** follow the art brief `docs/art/of-fire-and-fang-village.md` (done 2026-12-26): button at the bottom of the
+      status box, ten rows, three window sizes, no new art.
+    - **Popover:** that button and key U; ten rows with now / target, stepper and the reason in words; "Free villagers: n" on
+      top. Soldiers, lights and the free count come from `vc`, stock and village size from `r`, whether a row is on or off,
+      so the first press has its number too. Never counted from unit rows: far villagers have none.
+    - **Older server:** a freshly loaded page may meet one. Until a `tg` has arrived, button and popover are hidden and U
+      does nothing; nothing else in the HUD moves.
+    **Done means:**
+    - [ ] The art brief's shots (section 5) and Done means 1-11 (section 6) pass the art-director's review.
+    - [ ] "Done means (ST), popover" 1-6 pass in vitest.
+    - [ ] A fallen player opens it with U and with the button, and their edit is sent; a vampire or watcher never sees it.
+    - [ ] Without `tg`: no button, no popover, no error in the console; with `tg: []` all ten rows show as off.
+    - [ ] Opening it closes Build and the vote panel, and the other way round.
+    - [ ] One act per run of presses, 0.4 s after the last; closing sends what waits.
+    - [ ] Edit lines, reason lines and the tip land in the message column, names as plain text; nothing over the play view;
+          HUD size unchanged.
+    - [ ] No key is used twice and none is W, A, S or D (test over every key of the game).
+    - [ ] Closed it costs nothing a frame; open <= 0.5 ms a view at 4x slowdown.
 34. **ST5 ship** - verifier, after game-designer, cto and art-director reviews; all three services; **DEPLOYS**.
     **Done means:** any human player edits a target in the Village popover and teammates read who changed it; only free
     villagers are pulled; a shortfall shows instead of taking a hand-given worker; food and water never fall below the
     next upkeep because of a target, soldiers included; Free makes a hand-given villager available again.
 
 #### LS: lurking in town shadows
-35. **LS1 brief** - game-designer; no deploy. Do LS1. Also: which buildings block light and from what height; the wall-face
+35. **LS1 brief** - *done 2026-12-26: "Numbers (LS)"* - game-designer; no deploy. Do LS1. Also: which buildings block light and from what height; the wall-face
     problem above (N8, N13, starter torches, `lit_spots`, siege picks); each town plan's shadows; whether the 60% cap
     keeps counting full discs (*default* yes, so shadows never allow more torches). No new way to detect a lurker.
     Decide whether light passes an open gate; *default*: a broken gate lets light through, a repaired one blocks it.
     Add a "lurks" row to the ramp table: from which night at each difficulty, never Easy night 1. Decide whether the dawn
     line may name the shadow after a known death ("killed in the dark behind the storehouse"). It is only ever told
     after the fact: the owner ruled out detecting a lurker before it is too late.
-36. **LS2 requirements** - cto; no deploy. Do LS2, from LS-C1 to LS-C6: per light a table of 512 angle bins -> distance
-    to the first blocker, rebuilt only when blocking geometry or the light itself changes.
-    LS-C2 also rebuilds when a gate bar is broken or repaired (step 35), never when a gate opens for a walker. Tech
-    rules L1-L2 stay: 4 pooled point lights, no point-light shadows.
-37. **LS3a occluded light** - game-dev; arcade-backend; no deploy. Two parts:
-    - **37a one light function, same results:** move every caller to it: `torch_light`, `_sight`, `lit_spots`, `spot_light`,
-      `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. The caches
-      `_lit_key`, `_vlit_key` and `lit_spots` key on a new `light_version`.
-      Tests: identical answers to the old code at sampled points and in a seeded night.
-    - **37b blocking:** the angle tables, built from the real buildings for sight and status, and from a side's remembered
-      ones for its bots (LS-C3).
-      Tests: dark behind a wall; a second torch closes the gap; a destroyed wall reopens the light, with no stale cache;
-      huddle spots are truly lit; hidden in shadow at any range, seen on leaving it; touch and attack reveals unchanged;
-      a broken bar lets light
-      through and a repair blocks it; no rebuild on HP, stone, a gate opening for a walker, or units; tick allowance
-      with 32 lights.
-38. **LS3b bots in shadows** - game-dev; arcade-backend; no deploy. The vampire bot lurks in and strikes from shadows it can
-    work out from the buildings and lights its side remembers, from the night step 35's "lurks" row says. If step 35 allows it, the dawn
-    line names the shadow. The human bot lights the worst shadow near its huddle
-    from spare stock. Tests: no lurking before its row's night; the shadow
-    is named only for a death the player already knows of, never during the night; leak test for unseen buildings; the human bot behaves the same with and without a hidden
-    lurker; the VB contact and ramp tests still pass.
-39. **LS4 rendering** - game-dev (art-director brief before, review after); arcade-frontend, matchmaker-frontend; no deploy
-    (ships with step 40). The one pool shader (`fangPoolLight` in `fangMaterials.ts`, a shared copy: change both sides)
-    reads the angle tables, so ground, buildings and actors agree. The client builds its tables from its **own static**
-    (what its side remembers); the server never sends tables or shadow shapes (LS-C3, LS-C4). The status slot already
-    follows the server light. Brief and review check:
-    - Human view: a shadow is as dark as moonlit ground outside a pool (art 1.4 targets), never black.
-    - Vampire view: the gap is at night-vision brightness (0.17-0.24) inside the warm pool, with a clear edge; nothing
-      inside it is obscured.
-    - No stair-steps (LS-C6 softening within 0.25 m); the edge stays still while the flame flickers; no lit material leaks
-      behind a wall (materials without `addPools`).
-    - The own vampire's darkened "hidden" look (1.4b) applies in torch shadows and agrees with the status slot.
-    - Judged in motion, in both views: a vampire walking in and out at several headings.
-    Tests: 2 000 shared points agree with the server (LS-C6); 32 lit lights although `GROUND_POOLS` draws 24: every pool
-    reaching the visible ground is drawn (LS-C5); the slot and the hidden look flip together; constant light count;
-    step 35's tip lands in the hint slot; frame budget; `test_shared_art.sh`.
+36. **LS2 requirements** - *done 2026-12-26: LS-R1 to R20 in the tech doc (they replace LS-C1 to C7)* - cto; no deploy.
+
+**Build order: 36b, 37a, 37b, forge, 39, 38, then one deploy (40).** Step numbers stay; 39 comes before 38 so the bots are
+judged with the picture on (LS-R19). *Default:* only buildings throw torch shadows, not the town wall. The owner has been
+asked and may change it; LS-R18 says what walls would cost later.
+
+36b. **LS2b light rule and pool shader, on the bench** - game-dev, then art-director (look); arcade-backend, arcade-frontend;
+    no deploy. **Starts now, on `work/fang-ls` from main.** New files plus `fangMaterials.ts` only; no game code calls it yet.
+    - `fang_light.py`: the rule (LS-R1), the 512-bin tables (LS-R2), `LIGHT_BLOCKERS` (LS-R3); its TS twin; the shader part
+      of `fangPoolLight` (LS-R10). Without a texture the shader draws as today.
+    - Tests (LS-R4): pytest writes `fangLight.fixture.json` (nine plan layouts on a 1 m grid, 2 000 edge points in three);
+      vitest: constants equal, lit / unlit equal more than 0.05 m from an edge and at 99.9% of all points, light within
+      0.02; <= 16 samplers on every material (14 used); table time (LS-R5, R10); `test_shared_art.sh`.
+      A town packed with braziers (27 at 1v1, 24 at 6v6): the frame <= 10% longer at both sizes. If that fails, a build
+      limit of 10 lights reaching one square goes to the game-designer first.
+    - Bench: three layouts, both views; the drawn edge within 0.25 m of the fixture.
+    - **Gate: the art-director judges the seams before 37 starts.** A shadow can end in a line across open ground, where
+      another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
+37. **LS3a occluded light** - game-dev; arcade-backend, arcade-frontend; no deploy. **Starts after UD1 and the ST steps are merged**
+    and 36b has passed its gate. Three commits:
+    - **37a one light function, same results** (LS-R6, R8): move every caller to it: `torch_light`, `_sight`, `lit_spots`,
+      `spot_light`, `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. Caches
+      (`_lit_key`, `_vlit_key`, stand points, `lit_spots`) key on `light_ver`.
+      Tests: 2 000 points, a seeded night and the 44 matches equal row by row.
+    - **37b blocking** (LS-R5 to R7, R14, R20): tables from the real buildings for sight, slot and arrows; from the humans'
+      memory for recall, waiting spots and repair stands, lights included; from the vampire side's memory for its bots.
+      Tests: "Numbers (LS)" Done means 37.2 to 37.6; walls and gates in every state let light through and none of their
+      changes touches `block_ver` (LS-R20); touch and strike reveals unchanged; `assert_human_blind` and
+      `assert_vampire_blind` cases (LS-R14); time limits of LS-R5 and R6 with 32 lights at 6v6.
+    - **Forge bonus, its own commit** (LS-R16): within 12 m of the village centre 12 s a weapon, else 15 s. The time left
+      comes from the server; the build tooltip says it. Tests: Done means 37.7.
+38. **LS3b bots in shadows** - *built after 39* - game-dev, then game-designer (numbers); arcade-backend; no deploy.
+    The "lurks" ramp row, the lurk rules and the human bot's one torch: "Numbers (LS)" item 6; knowledge and cost: LS-R7, R9.
+    Tests: Done means 38.1 to 38.6; one lurk think <= 0.2 ms; leak test for buildings and lights its side hasn't seen; the
+    VB contact and ramp tests still pass. The 44 matches: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%.
+    **More than 329 people killed goes to the game-designer** for the verdict: first fewer lurks, then 0.7 -> 0.6, never income.
+39. **LS4 picture, tips and dawn line** - *built before 38* - game-dev (art-director brief before, review after);
+    arcade-backend, arcade-frontend; no deploy (ships with step 40).
+    - Both textures (rays and squares) are filled from the page's **own static** (LS-R11, R14); `GROUND_POOLS` 32, limited
+      by the squares (LS-R10). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
+    - The dawn line (LS-R15) and both tips ("Numbers (LS)" item 7), in the HUD's message column and hint slot.
+    - Brief and review check:
+      - Human view: a shadow is as dark as moonlit ground (art 1.4 targets), never black.
+      - Vampire view: a cool gap in the warm pool; night vision's floor stays, nothing inside is obscured (LS-R12).
+      - Edges and seams softened <= 0.25 m, still while the flame flickers; nothing inside the line glows in a shadow (LS-R13).
+      - The own vampire's darkened "hidden" look (1.4b) and the status slot flip together at the drawn edge.
+      - Judged in motion, in both views: a vampire walking in and out at several headings.
+    Tests: Done means 39.1 to 39.4 and 38.7; all 32 lights drawn where their pool meets the visible ground; 0 extra draw
+    calls and triangles; the GPU frame <= 10% longer at the heaviest night scene, desktop and phone; `test_shared_art.sh`.
+    **Done means, also:** the frame rate timed once on a real phone. If no phone is at hand, the report says so; don't wait
+    for the owner.
 40. **LS5 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
     **DEPLOYS**.
-    **Done means:** a building throws a real torch shadow, drawn where the server says it is; a vampire standing in it is
-    absent from human views until it touches, strikes or steps into light; a torch on the other side removes the
-    shadow and costs wood; the vampire sees everything inside shadows and its slot says hidden or visible correctly; no
+    One deploy for 36b to 39, never server without picture.
+    **Done means:** a storehouse, forge or tower throws a real torch shadow, drawn where the server says it is (walls and gates
+    throw none); a vampire standing in it is
+    absent from human views until it touches, strikes or steps into light; a torch within 7 m with a clear line
+    closes the shadow and costs wood; the vampire sees everything inside shadows and its slot says hidden or visible correctly; no
     lantern, detector or warning was added for humans. The human view shows the shadow dark; the vampire view shows a
     clear gap with everything inside it visible.
+    **And the live night frame rate**, before and after torch shadows: a single page on the live site, no other browser
+    running. Take the "before" just ahead of the deploy. (The only live night number so far was disturbed by other browsers.)
 
 ### Out of scope
 Refugees, possession or enchanting humans, skill gear on character art, yield and quality skills, planning mode and
