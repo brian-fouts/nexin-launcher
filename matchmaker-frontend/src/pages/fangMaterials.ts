@@ -193,6 +193,12 @@ export function poolColor(x: number, out = new THREE.Color()): THREE.Color {
   const c0 = new THREE.Color(POOL_COLORS.centre), c1 = new THREE.Color(POOL_COLORS.mid), c2 = new THREE.Color(POOL_COLORS.rim)
   return x <= 0.5 ? out.copy(c0).lerp(c1, x / 0.5) : out.copy(c1).lerp(c2, Math.min(1, (x - 0.5) / 0.4))
 }
+/** Where on a pool a spot as bright as `best` lies, for its colour: two lights that are as bright there have one colour, so
+ *  no line shows where one takes over from the other. Night vision's flat pools (`firm`): mid down to half, then the rim. */
+export function poolHueAt(best: number, firm = false): number {
+  if (firm) return 0.5 + 0.4 * Math.min(1, Math.max(0, 1 - 2 * best))
+  return Math.min(1, Math.sqrt(Math.max(0, 1 - Math.min(best, 1) ** (1 / POOL_GAMMA)) / 0.6))
+}
 /** The same hue at unit luminance (the shader's tint): the brightness is f's alone, the colour only tints. */
 export function poolTint(x: number, out = new THREE.Color()): THREE.Color {
   const c = poolColor(x, out), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
@@ -333,7 +339,7 @@ float fangPool(int i, float x, float p, float slow) {
 #endif
 vec3 fangPoolLight(vec3 wp) {
 #ifdef FANG_LS
-  float best = 0.0, bx = 0.0, cutV = 0.0, cutX = 0.0, share = 0.0, gain = 0.0, near = 0.04 * (1.0 - gPoolFirm); // near: in the people's view the flicker may still tell between two
+  float best = 0.0, cutV = 0.0, share = 0.0, gain = 0.0, near = 0.04 * (1.0 - gPoolFirm); // near: in the people's view the flicker may still tell between two
   vec3 c = vec3(0.0), cut = vec3(0.0); // LS: the strongest clear light by the rule, and the strongest one a building cuts
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
   // only the lights that reach this square of the map, and a look at the table only where one may be cut
@@ -354,9 +360,9 @@ vec3 fangPoolLight(vec3 wp) {
     if (((here.y >> uint(i)) & 1u) == 1u) pass = fangPass(i, off, x * pp.w);
     if (pass < 1.0 && p <= cut.x) { if (pass < 0.5) continue; pass = 1.0; } // only the strongest cut one needs its soft edge
     if (pass >= 1.0) {
-      if (v > best) { best = v; bx = x; }
+      best = max(best, v);
       if (p > c.x) gain = pp.y + 0.002, c = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2));
-    } else { cut = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2)); cutV = v; cutX = x; share = pass; }
+    } else { cut = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2)); cutV = v; share = pass; }
   }
   if (cut.x > 0.0) { // the one rule; on the soft edge of the strongest cut one, its share of the ground as if it were clear
     float all = max(best, cutV);
@@ -364,13 +370,13 @@ vec3 fangPoolLight(vec3 wp) {
     float whole = min(all, ${f2(POOL_CAP)});
 #endif
     best *= fangRule(c, cut);
-    if (share > 0.0) { if (cutV > best) bx = cutX; best = mix(best, all, share); }
+    if (share > 0.0) best = mix(best, all, share);
 #ifdef FANG_BUILDING
     fangCut = smoothstep(0.0, 0.3, whole - best);
 #endif
   }
 #else
-  float best = 0.0, bx = 0.0;
+  float best = 0.0;
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
   for (int i = 0; i < ${GROUND_POOLS}; i++) {
     vec4 pp = gPoolPos[i];
@@ -382,10 +388,12 @@ vec3 fangPoolLight(vec3 wp) {
     float ph = gPoolK[i].y;
     float fl = 1.0 + slow + 0.02 * sin(6.28319 * 7.3 * gPoolTime + ph) + 0.015 * sin(6.28319 * 11.1 * gPoolTime + 2.0 * ph);
     float v = gPoolK[i].x * f * mix(fl, 1.0, smoothstep(0.8, 0.9, x));
-    if (v > best) { best = v; bx = x; }
+    if (v > best) best = v;
   }
 #endif
   best = min(best, ${f2(POOL_CAP)});
+  // the colour is the brightness's, not the light's own (poolHueAt)
+  float bx = mix(min(1.0, sqrt(max(0.0, 1.0 - pow(min(best, 1.0), ${f5(1 / POOL_GAMMA)})) / 0.6)), 0.5 + 0.4 * clamp(1.0 - 2.0 * best, 0.0, 1.0), gPoolFirm);
   vec3 col = bx <= 0.5 ? mix(${glv(POOL_COLORS.centre)}, ${glv(POOL_COLORS.mid)}, bx / 0.5) : mix(${glv(POOL_COLORS.mid)}, ${glv(POOL_COLORS.rim)}, min(1.0, (bx - 0.5) / 0.4));
   col /= dot(col, vec3(0.2126, 0.7152, 0.0722)); // unit luminance: the tint never changes the brightness
   col = mix(col, vec3(1.0), gPoolWhite); // on green grass the amber alone reads past saturation 0.50
