@@ -2,7 +2,7 @@
 // shared by nebula-play.mjs, nebula-lobby.mjs and nebula-leave.mjs. Run through scripts/harness.sh.
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,10 +10,11 @@ import { join } from "node:path";
 const QUADS = `(() => { const q = window.__quads = { now: 0, most: 0 }, P = WebGL2RenderingContext.prototype;
   for (const [f, at] of [["drawElementsInstanced", 4], ["drawArraysInstanced", 3]]) { const was = P[f]; P[f] = function (...a) { q.now += a[at]; return was.apply(this, a); }; }
   const go = () => { q.most = Math.max(q.most, q.now); q.now = 0; requestAnimationFrame(go); }; requestAnimationFrame(go); })()`;
-/** `errors` collects everything a page's console or the browser complains about. */
-export function browser({ out, W, H, errors, onFrame = () => {}, onEvent = () => {} }) {
+/** `errors` collects everything a page's console or the browser complains about. `prefs`: the Chrome profile's own settings. */
+export function browser({ out, W, H, errors, onFrame = () => {}, onEvent = () => {}, prefs = null }) {
+const profile = mkdtempSync(join(tmpdir(), "nebula-")); if (prefs) { mkdirSync(join(profile, "Default")); writeFileSync(join(profile, "Default/Preferences"), JSON.stringify(prefs)); }
 const chrome = spawn(process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
-  "--use-angle=metal", "--hide-scrollbars", "--host-resolver-rules=MAP *.loki-console.com ~NOTFOUND", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", `--user-data-dir=${mkdtempSync(join(tmpdir(), "nebula-"))}`, "about:blank"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+  "--use-angle=metal", "--hide-scrollbars", "--host-resolver-rules=MAP *.loki-console.com ~NOTFOUND", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
 let id = 1, buf = ""; const wait = new Map(), who = new Map();
 chrome.stdio[4].on("data", (d) => { buf += d.toString("utf8"); let i; while ((i = buf.indexOf("\0")) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
   if (m.id) { const [ok, ko] = wait.get(m.id) ?? [() => {}, () => {}]; wait.delete(m.id); // (none: it came too late)

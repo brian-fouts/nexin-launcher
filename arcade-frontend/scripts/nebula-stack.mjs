@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser, freePorts, mustStay, see, sleep } from "./nebula-browser.mjs";
+const ENV = { "Shroom World": "SUGAR_RUSH", "Capture the Flag": "FLINTLOCK_FLAGS" }; // named before their names
 const here = fileURLToPath(new URL("..", import.meta.url)), root = join(here, "..");
 /** Runs the calling script under scripts/harness.sh, which cleans up after it. */
 export function underHarness(max) { if (!process.env.NEXIN_HARNESS) process.exit(spawnSync(join(root, "scripts/harness.sh"), ["--max", max, "--", process.execPath, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1); }
@@ -33,8 +34,8 @@ async function slow(port, ms) {
   const [at] = await freePorts(1), late = (from, to) => { from.on("data", (d) => setTimeout(() => { if (!to.destroyed) to.write(d); }, ms)); from.on("end", () => setTimeout(() => to.end(), ms)); from.on("error", () => to.destroy()); };
   await new Promise((ok) => createServer((a) => { const b = connect(port, "127.0.0.1"); late(a, b); late(b, a); }).listen(at, "127.0.0.1", ok)); return at;
 }
-/** `ping`: ms the game's own line takes there and back. */
-export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, onEvent, rehearse = null, ping = 0 }) {
+/** `ping`: ms the game's own line takes there and back. `also`: names of other arcade games to offer. `prefs(P)`: Chrome settings. */
+export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, onEvent, rehearse = null, ping = 0, also = [], prefs = () => null }) {
   const [mmPort, arcadePort, launcherPort, gamePort] = await freePorts(4), P = { mm: mmPort, arcade: arcadePort, launcher: launcherPort, game: gamePort };
   if (!/^(127\.0\.0\.1|localhost)$/.test(process.env.POSTGRES_HOST ?? "")) { console.log("POSTGRES_HOST must be this machine"); process.exit(1); }
   mkdirSync(out, { recursive: true });
@@ -42,8 +43,8 @@ export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, o
   const conf = mkdtempSync(join(tmpdir(), "nebula-mm-"));
   writeFileSync(join(conf, "rehearsal_settings.py"), `from config.settings import *\nNEXIN_FRONTEND_URL_PATTERN = r"^http://localhost:\\d+(/[^\\s?#]*)?$"\nNEXIN_WRITE_ORIGINS = ["http://localhost:${P.launcher}"]\n`);
   const mm = { ...process.env, DJANGO_SETTINGS_MODULE: "rehearsal_settings", PYTHONPATH: `${conf}:${join(root, "matchmaker-backend")}`, PYTHONDONTWRITEBYTECODE: "1", MATCHMAKER_FRONTEND_URL: `http://localhost:${P.launcher}`, NUM_PROXIES: "0" };
-  const app = { app_id: randomUUID(), secret: randomBytes(32).toString("hex"), name: "Nexin Nebula" }, py = opt("mm-python", "python3"), mmDir = join(root, "matchmaker-backend");
-  for (const [cmd, input] of [[["migrate", "--noinput"], ""], [["ensure_game_app"], JSON.stringify(app)]]) { const r = spawnSync(py, ["manage.py", ...cmd], { cwd: mmDir, env: mm, input }); if (r.status) { console.log(String(r.stderr).slice(-1500)); process.exit(1); } }
+  const apps = ["Nexin Nebula", ...also].map((name) => ({ app_id: randomUUID(), secret: randomBytes(32).toString("hex"), name })), py = opt("mm-python", "python3"), mmDir = join(root, "matchmaker-backend");
+  for (const [cmd, input] of [[["migrate", "--noinput"], ""], ...apps.map((a) => [["ensure_game_app"], JSON.stringify(a)])]) { const r = spawnSync(py, ["manage.py", ...cmd], { cwd: mmDir, env: mm, input }); if (r.status) { console.log(String(r.stderr).slice(-1500)); process.exit(1); } }
   const book = join(conf, "ledger.json"), ledger = (name) => { try { return JSON.parse(readFileSync(book, "utf8"))[name] ?? null; } catch { return null; } };
   const run = (cmd, a, cwd, env) => { const p = mustStay(spawn(cmd, a, { cwd, env, stdio: ["ignore", "ignore", "pipe"] }), a.find((x) => /vite|daphne/.test(x)) + " in " + cwd); p.stderr.on("data", (d) => { const t = String(d); if (/Traceback|Error/.test(t)) errors.push("SERVER " + t.slice(-1500)); }); return p; };
   run(py, ["-m", "daphne", "-b", "127.0.0.1", "-p", String(P.mm), "config.asgi:application"], mmDir, mm);
@@ -52,9 +53,9 @@ export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, o
   const up = async (u) => { for (let i = 0; i < 120; i++) { try { if ((await fetch(u)).ok) return; } catch { /* not up yet */ } await sleep(250); } throw new Error("not up: " + u); };
   await up(`http://127.0.0.1:${P.mm}/api/v1/health/`);
   run(opt("python", "python3"), ["-m", "daphne", "-b", "127.0.0.1", "-p", String(P.arcade), rehearse ? "arcade.tools.nebula_rehearsal:application" : "config.asgi:application"], join(root, "arcade-backend"), { ...process.env, PYTHONPATH: join(root, "sdk/python"), PYTHONDONTWRITEBYTECODE: "1", ...(rehearse ? { NEBULA_REHEARSAL: "1", NEBULA_LEDGER: book, ...rehearse } : {}),
-    NEXIN_NEBULA_APP_ID: app.app_id, NEXIN_NEBULA_SECRET: app.secret, BACKEND_URL: `http://127.0.0.1:${P.mm}`, ARCADE_FRONTEND_URL: `http://localhost:${P.game}`, CONTROL_URL: `http://127.0.0.1:${P.arcade}/internal` });
+    ...Object.fromEntries(apps.flatMap((a) => ["APP_ID", "SECRET"].map((k) => [`${ENV[a.name] ?? a.name.toUpperCase().replaceAll(" ", "_")}_${k}`, a[k.toLowerCase()]]))), BACKEND_URL: `http://127.0.0.1:${P.mm}`, ARCADE_FRONTEND_URL: `http://localhost:${P.game}`, CONTROL_URL: `http://127.0.0.1:${P.arcade}/internal` });
   await up(`http://127.0.0.1:${P.arcade}/api/health/`); await up(`http://localhost:${P.launcher}/`); await up(`http://localhost:${P.game}/`);
-  const { open, send } = browser({ out, W, H, errors, onEvent }), home = `http://localhost:${P.launcher}`, SEE = see(teams);
+  const { open, send } = browser({ out, W, H, errors, onEvent, prefs: prefs(P) }), home = `http://localhost:${P.launcher}`, SEE = see(teams);
   const until = async (p, e, what, s = 30) => { for (let i = 0; i < s * 5; i++) { const v = await p.ev(e).catch(() => null); if (v) return v; await sleep(200); } await p.shot(`${tag}-stuck.png`); throw new Error(`${what}: ${await p.ev("location.pathname + ' ' + document.body.innerText.slice(0, 500)").catch(() => "")}`); };
   const button = (t) => `(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === ${JSON.stringify(t)} && !x.disabled); if (!b) return false; b.click(); return true; })()`;
   const fill = (find, v) => `(() => { const e = ${find}; if (!e) return false; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), "value").set.call(e, ${JSON.stringify(v)}); e.dispatchEvent(new Event(e.tagName === "SELECT" ? "change" : "input", { bubbles: true })); return true; })()`;

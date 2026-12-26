@@ -1,5 +1,6 @@
 // CC0 sound clips (public/sfx, see CREDITS.txt), played with Web Audio. Rate-limited per sound so a big
 // fight doesn't turn into noise. Browsers block audio until the first click; mute is remembered.
+import { stored } from "./storage";
 export const FILES = ["whoosh1", "whoosh2", "whoosh3", "groan1", "groan2", "splash1", "anvil",
   "bubbles", "beam", "boom1", "boom2", "boom3", "lowboom1", "lowboom2", "roar",
   "slime1", "ratchet", "e_boing", "e_cheer", "e_trombone",
@@ -49,12 +50,12 @@ export const playing = () => live.length;
 /** The audio context once a click or key unlocked it (null before): a game's own loader waits for it. */
 export const audioCtx = () => ctx;
 const loading = new Set<string>();
-let muted = typeof localStorage !== "undefined" && localStorage.getItem("arcade-muted") === "1"; // (Node tests: none)
+let muted = stored.getItem("arcade-muted") === "1";
 
 export function isMuted() { return muted; }
 export function setMuted(m: boolean) {
   muted = m;
-  localStorage.setItem("arcade-muted", m ? "1" : "0");
+  stored.setItem("arcade-muted", m ? "1" : "0");
   if (master) master.gain.value = m ? 0 : 0.6;
 }
 

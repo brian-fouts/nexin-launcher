@@ -19,6 +19,7 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
+      'Arcade games start with browser storage blocked',
     ],
     new: [
       { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },
@@ -64,6 +65,7 @@ export const UPDATES: Record<string, Updates> = {
   Een: {
     // Known issues the owner chose to ship with (2026-12-20); move to `new` as "Fixed: ..." when fixed.
     next: [
+      'Results say once that nobody won',
       'Known issue: played card slides under others',
       'Known issue: phone hint text cut off',
       'Known issue: deal starts face-up on deck',

@@ -10,9 +10,10 @@ export function cellClass(k: string, p: Record<string, any>, best: Record<string
 
 export interface SummaryTeam { name: string; won: boolean; draw?: boolean; castle?: number; note?: string; heading?: string }
 
-/** A team's heading and its class: winners, defeated, or a draw for both teams (owner 2026-12-10, Castle Squabble:
+/** A team's heading and its class (null: the result line above already says it): winners, defeated, or a draw for both teams (owner 2026-12-10, Castle Squabble:
  *  at the time limit "the game ends in a draw"). */
-export function teamHeading(t: SummaryTeam): { text: string; cls: string } {
+export function teamHeading(t: SummaryTeam, result = ""): { text: string; cls: string } | null {
+  if (t.heading && t.heading === result) return null;
   if (t.heading) return { text: t.heading, cls: t.won ? "won" : "lost" }; // the game's own words (Een: nobody won)
   const detail = t.note ?? (t.castle != null ? `castle ${t.castle}` : "");
   const what = detail ? `${t.name} (${detail})` : t.name; // no empty brackets (Een's "The rest", live check 2026-12-20)

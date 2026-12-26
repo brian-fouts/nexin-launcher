@@ -63,8 +63,9 @@ describe('update data (for humans: a few words per bullet)', () => {
   it('ships Een for the launcher and the game (een-design plan v1 step 7, 2026-12-19)', () => {
     expect(UPDATES[LAUNCHER].next).not.toContain('New game: Een')
     expect(UPDATES[LAUNCHER].new.find((e) => e.date === '2026-12-19')?.items).toContain('New game: Een')
-    // the Een! call in Dutch shipped (owner feedback 7a98f1dd): only the known issues are open
-    expect(UPDATES.Een.next.filter((b) => !b.startsWith('Known issue:'))).toEqual([])
+    const all = (g: string) => [...UPDATES[g].next, ...UPDATES[g].new.flatMap((e) => e.items)] // planned or shipped
+    expect(all('Een')).toContain('Results say once that nobody won')
+    expect(all(LAUNCHER)).toContain('Arcade games start with browser storage blocked')
     expect(UPDATES.Een.new.find((e) => e.date === '2026-12-25')?.items).toContain('Een! called out in Dutch')
     expect(UPDATES.Een.new.find((e) => e.date === '2026-12-19')?.items).toEqual(['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'])
   })

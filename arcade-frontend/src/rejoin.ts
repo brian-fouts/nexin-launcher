@@ -3,6 +3,7 @@
 // leaves in a Referer), keeps `session_id`, and a load without a ticket (or a refused one) hops once to the launcher's
 // /rejoin/<session_id>, which mints a fresh ticket for the same seat. At most one hop per 30 s per session per tab;
 // after that, and for an ended game, a notice in the HUD status slot (never over the play area) with a launcher link.
+import type { Store } from "./storage";
 
 /** The arcade games with a fixed roster (catalog.py roster_locked): a leaver keeps the seat and can rejoin it. */
 export const ROSTER_LOCKED = new Set(["castle-squabble", "chonk-sticks", "capture-the-flag", "skimmer-skirmish", "bling-my-grunt", "of-fire-and-fang"]);
@@ -47,7 +48,6 @@ export function freeSeatOnLeave(win: Pick<Window, "addEventListener">, close: ()
   win.addEventListener("pageshow", (e) => { if (e.persisted) reload(); });
 }
 
-type Store = Pick<Storage, "getItem" | "setItem">;
 const key = (sessionId: string) => `rejoin:${sessionId}`;
 
 export function hopAllowed(store: Store, sessionId: string, now: number): boolean {
@@ -75,6 +75,7 @@ export function afterNoTicket(slug: string, sessionId: string, refusal: string, 
   if (!url) return refusal ? { kind: "notice", text: refusal } : { kind: "none" };
   if (!hopAllowed(store, sessionId, now)) return { kind: "notice", text: HOP_FAILED_TEXT };
   recordHop(store, sessionId, now);
+  if (hopAllowed(store, sessionId, now)) return { kind: "notice", text: HOP_FAILED_TEXT }; // storage blocked: nothing would end a loop of hops
   return { kind: "hop", url };
 }
 
