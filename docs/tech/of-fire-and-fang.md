@@ -298,7 +298,10 @@ R6 Cuts that make room (R5 has 10k triangles and 2 calls left; ghosts may take 1
      spots, also after 200 ms of walking; near trees at the village's north corners at least 20% fewer at 844x390; the
      test itself <= 0.5 ms each time it runs. If the phone is still over 385k: `CAST_MAX` 8 where width / height > 2,
      after the art-director has seen it.
-   - The forge adds 0 draw calls: it uses the building kit's existing materials.
+   - The forge adds 0 draw calls where other proxied buildings use its materials; alone it adds up to 3 (its iron, roof and
+     pitch parts, drawn without casting). Measured 2026-12-26 with joined walls, `&hurt=1`, both sides: 1280x800 85 calls /
+     304k, shadow 30 / 115k; 844x390 109 / 396k. Of the calls: forge 3, the smith's body 2 (one in the shadow pass; the
+     hammer 0), titles 1 (human side only), joins 0.
 
 ### L: night lighting
 
