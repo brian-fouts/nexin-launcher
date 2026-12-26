@@ -126,6 +126,7 @@ export function benchPage(app: HTMLElement) {
   // end names the plan (none in force yet); &danger=1: a danger line now and then. &wood=n: the stock's wood. &keep=1: the
   // bench's village stays as it is and no piece stands: the whole plan's ghosts on top of the `&hurt=1` worst case (R5).
   const planP = q.get("plan") === null ? -1 : Number(q.get("plan")), voteS = Number(q.get("vote") ?? 0), built = Number(q.get("built") ?? 6);
+  const votes = q.get("votes") === "0" ? 0 : 1; // &votes=0: nobody voted yet
   const pieces: number[][] = [];
   if (planP >= 0) {
     const cx = Math.round((vx + ox) / 2) * 2, cy = Math.round((vy + oy) / 2) * 2, L = 5; // a square of 5 runs a side round you
@@ -220,7 +221,7 @@ export function benchPage(app: HTMLElement) {
     if (q.get("event") && k === Math.round(voteS * 10)) fx.push({ k: "plan", p: Math.max(0, planP), h: 1 });
     if (q.get("danger") && k % 40 === 5) fx.push({ k: "taken", n: "Ada", at: "at the north gate" });
     client.state({ ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), ...(hurt && side === 0 ? { rep: 50, mend: workers.map((_, i) => 500 + i), ti: titled, fo: [2, 1, 0, 2, 0, 2, 2, 40, 700], r: [40, 40, 60, 20, 12, 20, 0, 0, 0] } : {}), ...(planP >= 0 || voteS ? { pb: q.get("pb") ? [40, 41] : [], r: [40, 40, Number(q.get("wood") ?? 160), 20, 12, 20, 0, 0, 12] } : {}),
-      ...(voteS && k / 10 < voteS ? { pv: [1, Math.round((Number(q.get("t") ?? 0) + voteS) * 10), 1, q.get("by") ? 20 : 0, q.get("by") ? 0 : -1, 2, [0, q.get("by") ? 1 : 0, 0], [1, 1, q.get("short") ? 2 : 0], [2, 1, 0]] } : {}), phase, clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
+      ...(voteS && k / 10 < voteS ? { pv: [1, Math.round((Number(q.get("t") ?? 0) + voteS) * 10), 1, q.get("by") ? 20 : 0, q.get("by") ? 0 : -1, votes ? 2 : -1, [0, q.get("by") ? 1 : 0, 0], [1, votes, q.get("short") ? 2 : 0], [2, votes, 0]] } : {}), phase, clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
     k++; t += 0.1;
   };
   if (feedUntil > 0) (window as any).__fangLogAnim?.(70);
