@@ -86,6 +86,12 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(items).toContain('Build: rotate, repeat; walk-in nests')
   })
 
+  it('ships the town plans with the joined, planned towns the bots build (Fang step 28)', () => {
+    const u = UPDATES['Of Fire and Fang']
+    expect(u.new.find((e) => e.items.includes('Vote for a town plan in 30 seconds'))?.items).toContain('Bots build joined, planned towns')
+    expect(u.next.join()).not.toMatch(/Town plans/)
+  })
+
   it('ships the Nexin Nebula steering option, and keeps what the shortened lines said (2026-12-25)', () => {
     const u = UPDATES['Nexin Nebula'], items = u.new.find((e) => e.date === '2026-12-25')?.items
     expect(u.next.join()).not.toMatch(/Options|ships/)
