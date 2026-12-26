@@ -1,16 +1,19 @@
 // Play area stays clear (owner 2026-12-13): Of Fire and Fang's clock and health land in the top bar (.hud-top), its
 // night/dawn line in the top bar's message slot, its loading and hero-model wait in the bottom panel's status box;
 // nothing is added to the stage over the 3D view.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { FangHud, burnLine, dragHint, dragKey, dragStatus, narrowStatus, noKeys, vampireInfo, vampireRows } from "./fangHud";
+import { FangHud, burnLine, dragHint, dragKey, dragStatus, narrowStatus, noKeys, ACT_ICON_BOX, vampireInfo, vampireRows } from "./fangHud";
 import { ACT_KEYS } from "./fangLogic";
 import { bellLine, noticeLine, reportLine } from "./fangKnow";
 import { selectionHtml } from "./hudLogic";
 import { buildHint } from "./fangBuildMode";
 import { DAY_S } from "./fangSun";
 import { STOCK_ICON, STOCK_KEYS, villageOf } from "./fangVillage";
-import { FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, compassGlyph, xpPips } from "./fangIcons";
+import { controlLine, dayTwoHint, enchantLine, vampireHint } from "./fangCreatures";
+import { COVER_TIP } from "./fangTeach";
+import { ACT_FRAME, FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, compassGlyph, xpPips } from "./fangIcons";
 
 describe("Of Fire and Fang's HUD slots", () => {
   let dom: MiniDom, hud: any, clock: number;
@@ -438,5 +441,17 @@ describe("the status box on a phone held upright", () => {
     expect(noKeys("Pick a villager, then Build the plan (P).")).toBe("Pick a villager, then Build the plan.");
     expect(noKeys("Day 1: chop wood (G by the trees), then build walls (B)")).toBe("Day 1: chop wood (by the trees), then build walls");
     expect(noKeys("An alarm bell (B, 6) calls everyone")).toBe("An alarm bell calls everyone");
+    expect(noKeys(vampireHint(1, "night", 0)!)).toBe("Night: Enchant works by a bear or boar (a wolf from level 2): blood and 3 s standing still");
+    const tips = [vampireHint(1, "night", 0), vampireHint(1, "day", 1), dayTwoHint("vampires", 2, "day", []), controlLine(0), controlLine(2), enchantLine({ ok: 1, s: "bear" }).text, COVER_TIP,
+      dragStatus({ act: "drag" } as any), "Drop the body first (V): F drops it and feeds", "Night: Q by the bell rings the alarm"];
+    for (const t of tips) { expect(t).toBeTruthy(); expect(noKeys(t!)).not.toMatch(/\b[B-Z]\b|WASD/); }
+  });
+  it("the round pictures stay clear of the names on the 4 x 3 tiles: 28 px, 22 over two lines", () => {
+    const css = readFileSync("src/games/hud.css", "utf8"), zoom = (re: RegExp) => Number(css.match(re)![1]);
+    expect(zoom(/narrow \.cmdtile \.act-ic \{ zoom: ([.\d]+)/) * ACT_ICON_BOX).toBeCloseTo(28, 0);
+    const two = css.match(/narrow \.cmdtile \.act-ic:is\(([^)]*act-bar[^)]*)\) \{ zoom: ([.\d]+)/)!;
+    expect(Number(two[2]) * ACT_ICON_BOX).toBeCloseTo(22, 0);
+    for (const k of ["sabotage", "spill", "wing", "sweep", "guard"] as const) expect(two[1]).toContain(`"${ACT_FRAME[k]}"`); // the names of two words
+    expect(zoom(/ord-propose"\]\) \{ zoom: ([.\d]+)/) * 28).toBeCloseTo(22, 0);
   });
 });

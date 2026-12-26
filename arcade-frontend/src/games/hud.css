@@ -570,3 +570,9 @@
 .cmdbar.news.narrow .hud-sel-bar { height: 14px; } .cmdbar.news.narrow .hud-sel-bar :is(i, i svg) { width: 12px; height: 12px; }
 .cmdbar.news.narrow .hud-sel-bar span { flex: 1 1 0; overflow: hidden; } .cmdbar.news.narrow .hud-sel-bar u { display: none; } /* a name and a number: no room for the bar */
 .cmdbar.news.narrow .cmdtile { padding: 2px 1px 2px; }
+/* the round pictures (fangHud.actIcon, drawn for the 70 px tile: 46 px) clear of the name under them: 28 px, over a name of two lines 22 px */
+.cmdbar.news.narrow .cmdtile .act-ic { zoom: .608; }
+.cmdbar.news.narrow .cmdtile .act-ic:is([data-frame="act-bar"], [data-frame="act-brazier"], [data-frame="act-wing"], [data-frame="act-sweep"], [data-frame="act-guard"]) { zoom: .478; }
+.cmdbar.news.narrow .cmdtile .act-ic:is([data-frame="ord-plan"], [data-frame="ord-propose"]) { zoom: .785; } /* 28 px on the big tile */
+.cmdbar.news.narrow .cmdtile .nm { letter-spacing: -.2px; } /* "Creatures" inside its 50 px tile */
+@media (max-width: 380px) { .cmdbar.news.narrow .cmdtile { padding: 2px 0; } .cmdbar.news.narrow .cmdtile .nm { font-size: 9px; letter-spacing: -.4px; } } /* 43 px tiles */

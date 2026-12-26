@@ -246,7 +246,9 @@ export class FangHud {
 }
 
 /** A hint without the keys: "Pick a villager, then Build the plan." (the tiles of the narrow layout show none). */
-export const noKeys = (t: string) => t.replace(/ \([A-Z](, \d)?\)/g, "").replace(/\([A-Z] (by |near )/g, "($1");
+const TILE_FOR_KEY: readonly [string, string][] = [["E by a bear or boar (a wolf from level 2) enchants it", "Enchant works by a bear or boar (a wolf from level 2)"], ["C steers", "Creatures steers"],
+  ["press C to", "tap Creatures to"], ["WASD moves it, X strikes", "you move it, Strike hits"], [". C: next", ". Creatures: the next one"], ["Q by the bell rings", "Ring bell, by the bell, rings"], ["(V): F drops", "(V): Feed drops"], ["Dragging: H cover, V drop", "Dragging: Hide covers it"]];
+export const noKeys = (t: string) => TILE_FOR_KEY.reduce((s, [k, tile]) => s.replace(k, tile), t).replace(/ \([A-Z](, \d)?\)/g, "").replace(/\([A-Z] (by |near )/g, "($1");
 
 /** The status box on a phone held upright (126 x 76 px of text): a title of one line and at most four whole lines under it, the
  *  first ones first. Text may take two of them; what doesn't fit is left out, the forge first. */
@@ -258,7 +260,7 @@ export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Vi
   if (!me || !me.alive || s.title === "Loading Fang Vale" || s.title === "Your hero is on the way") return out;
   if (me.side !== HUMANS) { // warnings only
     const warn = burnLine(me) ?? o.work ?? dragStatus(me) ?? shadeLine(me);
-    return { ...out, ...(warn ? { text: warn } : {}), rows: (s.rows ?? []).map(([k, val, tone]): SelRow => [k, NARROW_SEEN[val] ?? val, tone as "moss"]) };
+    return { ...out, ...(warn ? { text: noKeys(warn) } : {}), rows: (s.rows ?? []).map(([k, val, tone]): SelRow => [k, NARROW_SEEN[val] ?? val, tone as "moss"]) };
   }
   const rows: SelRow[] = [];
   let text = "";
