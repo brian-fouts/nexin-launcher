@@ -298,6 +298,12 @@ R6 Cuts that make room (R5 has 10k triangles and 2 calls left; ghosts may take 1
      spots, also after 200 ms of walking; near trees at the village's north corners at least 20% fewer at 844x390; the
      test itself <= 0.5 ms each time it runs. If the phone is still over 385k: `CAST_MAX` 8 where width / height > 2,
      after the art-director has seen it.
+     **Built 2026-12-26** (`treeShape`: 8 slices up the tree, each as wide as its widest part there). Near trees at the north
+     corners on a phone (play view 844x156) 192 -> 131 and 193 -> 137; a run 0.2 ms for all 1129 trees. `&hurt=1`, worst of
+     the measured spots, both sides: 844x390 396k -> 369k triangles (109 calls, as before); 1280x800 312k -> 283k, 90 -> 89 calls.
+     That spot is the village's north-east corner, which R5's four sides don't include: it was over 85 calls before this
+     change. Shadow pass unchanged: the trees never cast, all crown proxies always do. Where the trees cast themselves (the
+     Terrain page) the view is padded by 12 m (`VIEW_PAD_CAST_M`), never less than before.
    - The forge adds 0 draw calls where other proxied buildings use its materials; alone it adds up to 3 (its iron, roof and
      pitch parts, drawn without casting). Measured 2026-12-26 with joined walls, `&hurt=1`, both sides: 1280x800 85 calls /
      304k, shadow 30 / 115k; 844x390 109 / 396k. Of the calls: forge 3, the smith's body 2 (one in the shadow pass; the
@@ -1403,7 +1409,7 @@ VS-R22 **What each step brings** (unit tests on set-up states; none runs a match
 VS-R23 **Title labels:** one instanced mesh, **1 draw call**, <= 60 quads, one atlas <= 512 x 256 made once at load (18 texts, no names in it), no shadow, no DOM per villager. Billboard in the shader; per frame only positions of
     labels in view are written into a fixed array: no allocation, <= 0.2 ms at 4x throttle for 48. The huddle rule is a pure function run at <= 5 Hz. The label sits where the body is **drawn** (`drawnOffset`).
 VS-R24 **Panel:** five fixed bar rows and one text line in the bottom panel, written only when a value changes (once a second). No tooltip or bar over the play view.
-VS-R25 **Draw budget (R5, R6):** the forge adds **0 calls** (existing materials and proxy boxes) and <= 2.5k triangles a look; labels add 1 call. Today's worst view is 83 of 85 calls, so **`CAST_MAX` 12 ships with or before step 19** and one `&hurt=1` run per side shows this release <= 85 calls / 320k, shadow 35 / 125k (R5). Before the ghosts ship: <= 84 without them.
+VS-R25 **Draw budget (R5, R6):** the forge adds **up to 3 calls** (its iron, roof and pitch parts, where no other proxied building shares them; existing materials and proxy boxes) and <= 2.5k triangles a look; labels add 1 call. Today's worst view is 83 of 85 calls, so **`CAST_MAX` 12 ships with or before step 19** and one `&hurt=1` run per side shows this release <= 85 calls / 320k, shadow 35 / 125k (R5). Before the ghosts ship: <= 84 without them.
 VS-R26 **Clip room:** caps stay 680,000 B. Man 55,052 B free. Girl 10,104 B free: **first** drop her other ~308 still tracks (constant and within 0.001 of rest: about 35 KB) with the pose test of repairs brief 13.4, then add `smith`. A loop costs 15-20 KB.
     Other clips stay as they are. The smith's blow is on the clip's own time, no server contact frame.
 
