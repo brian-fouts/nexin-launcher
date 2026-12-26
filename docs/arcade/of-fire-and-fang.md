@@ -6198,8 +6198,132 @@ the village keeps it. Replaces one-at-a-time arming and settler buying.
   edit targets (same as voting: bots never act against human players).
 - Night: targets that send villagers outside wait until dawn (night recall, as built); arming and lights go on.
 
+### Numbers (ST) (game-designer, 2026-12-26; math only)
+
+For cto (step 31), game-dev (steps 32, 33) and the art-director. All seconds are x f. 1v1 / 3v3 / 6v6 = S0 8 / 24 / 48. "Known" = what
+the humans remember, never the truth.
+
+**1. The ten targets**
+
+| Kind | Counts | Step | Most | First press of + sets |
+|---|---|---|---|---|
+| Lights | known lights that burn (at night) or stand whole (by day), of all known lights + the places of fallen ones | on / off | on | on |
+| Bows | known soldiers with it + villagers on their way to take one up | 1 | villager cap (S0 + 12) | the larger of now + 1 and the known finished towers |
+| Swords, Axes, Pikes | the same | 1 | S0 + 12 | now + 1 |
+| Food, Water | stock | 20 | 400 (three nights of a full 6v6: 3 x 132) | the next upkeep, rounded up to 20: 20 / 60 / 120 |
+| Wood | stock | 20 | 400 | 60 |
+| Stone | stock | 10 | 200 | 20 |
+| Village size | workers + soldiers + settlers bought, as the settler price counts | 1 | S0 + 12 | now + 1 |
+
+- **Nothing is set until a person sets it.** A default would move villagers and spend stock nobody asked for. The first press of + gives the sensible number instead, so
+  a useful target is one press. The Town plan enters through the towers: Watchposts suggests more bows.
+- Minus on the lowest step turns the target off (the row shows a dash). Above a target nothing is undone: no soldier is disarmed or re-armed, nobody is sent away, no good is dropped.
+- **Lights is one switch for all of them**, those built later too: a list of single lamps is the tedium this removes. A place leaves the list when a person tears the light down or
+  something else is built there. Snuffing isn't built, so "down" = destroyed, damaged, a fallen brazier, or no wood at dusk.
+- A target belongs to the village. It stays when the player who set it leaves; the other people can change it, no bot can.
+
+**2. Who is free, and who is picked**
+- Free = a worker for whom `bot_may` is true: no `by_hand` mark, no leader, no errand, not arming, no smith, no plan builder, no player's repairer. Targets also pass over one with a load on its back
+  (it is home within seconds) and one a bot has building or guarding. While a target holds a villager, the bots leave it alone too. **A person's order takes it at once**, and it is then hand-given.
+- **Pick, in this order:** no title in another craft; the higher skill for this job in steps of 0.1 (the weapon's, the good's, Carpenter for lights); nearest; lowest id. So a carpenter
+  stays a carpenter while any untitled villager is free, and is used only when nobody else is.
+- **Order when several are short:** lights > soldiers > stocks > village size (owner). Among soldiers: the lowest share of its number first, a tie goes bow, sword, axe, pike. Among
+  stocks: the lowest share first, a tie goes food, water, wood, stone.
+- One pass a second at most, at most 4 villagers a pass (ST-C1). A target that can't move is skipped; the next one is tried.
+
+**3. What targets always keep**
+
+| Rule | What it says | 1v1 / 3v3 / 6v6 |
+|---|---|---|
+| Wood and stone | a weapon is paid only if the stock keeps `plan_reserve()`: tonight's lamps, the repair share, the smith's next weapon | repairs 10 + 2 / 20 + 4 / 40 + 8, plus lamps and weapon |
+| **K, gatherers** | arming leaves at least 2 + ceil(S0 / 12) workers who gather or hunt, hand-given ones counted | 3 / 4 / 6 |
+| **U, tonight's food and water** | by day nobody is taken off food or water unless, for that good, stock + 60 x (workers left on it) x (day left / 300) still covers `upkeep_need(people)`. Berries count at most what hangs on the bushes | need 18 / 54 / 108 of each |
+| Settlers | bought only if food and water after paying still cover the next upkeep, and also any food or water target | - |
+
+- **60 a day a worker is careful:** water brings ~184, wood ~118, a berry load takes ~19 s. K is enough at full strength: water 1, food 1-2, wood 1, and at 6v6 one
+  more hunter and a mason. Berries + spared herds give 51 / 76 / 147 food a day against 18 / 54 / 108.
+- At the cap (S0 + 12) people need 42 / 78 / 132 food. 3v3 is 2 a day short, so the settler rule stops buying before anyone goes hungry.
+- Soldiers a target can add at the start: 6 / 18 / 36 workers less K = **3 / 14 / 30**. A person can still arm more by hand.
+- Lights are free of K and U: a repair takes seconds and the villager goes back.
+- **A stock target is a number to gather to, not a lock.** A person's click, the plan, repairs and the smith may spend below it, then it fills again. That makes "keep 100 wood" the plan's supply line.
+  A lower target never spends a good a higher one is short of. A bot beside a person doesn't spend below a stock target either (on top of its own + 40 wood, + 10 stone).
+
+**4. How each kind fills**
+- **Lights.** Known damaged lights go to the front of the repair list, before gates, for all repairers. A fallen one is built again on its place at the normal price (torch 3 wood), for
+  the player who placed it. At most 2 free villagers work on lights at once, then return to their old job. By day, if wood is under tonight's lamp wood, it counts as a wood target of
+  that amount, first in line.
+- **Soldiers.** From the rack first. If the forge makes this weapon, has a smith and can pay, the target **waits for the forge** (15 s each, 40% of the price); else it pays the full price. It never
+  changes what the forge makes: that is a person's choice. Then the soldier holds by the storehouse, still free. At most 4 are arming at once.
+- **Stocks.** Starts when the stock is under the target, stops at **target + 24** (two loads). Villagers for one good = ceil(short / 36), three loads each, and all stocks together use at most half of the free
+  workers, rounded up. 100 wood short: 3 villagers, 3 trips of ~28 s, about a minute and a half; stone (42 m) about two minutes. Food = berries while any hang, then hunting above the
+  herd's floor. Those already on that good count as its villagers. Afterwards they take `default_job`, as with Free.
+- **Village size.** One settler a second at the live price, through `buy_settler`. They come at dawn, unmarked: they are the new free villagers.
+- **No flip-flop.** Besides the band of 24: a villager that a target placed or let go isn't moved by another target for 30 s (lights may). A villager on a stock job stays on it until that
+  stock is full, also when another stock's share drops lower.
+
+**5. Plan, smith, night**
+- Builders of the plan, smiths and repairers were given their job by a person: never taken, however short a target is. When their work runs out they do their former job and stay hand-given until Free (Z).
+- **From the recall until dawn** stocks wait, and nobody is sent out. Settlers can still be bought. Arming goes on for villagers who are in for the night, when they and the storehouse door both stand in the light
+  (0.55), or inside the finished wall. Lights go on under the repair rule: only where the repairer stands in light, at half speed; else at dawn.
+- At dawn a villager goes back to its job; a stock that is still short keeps the villagers it had.
+
+**6. What a player sees**
+- **Village popover**, from a HUD button beside Build, key **U** (free on both sides). Opening one closes the other. Rows in the order of item 2, under the line "First at the top"; above them "Free villagers: 5" (workers
+  without the hand mark). HUD size fixed, nothing over the play view, no badge or marker on the button.
+- A row: icon, name, now / target, stepper, and while short the reason in words. Holding a stepper repeats 8 a second. The client sends one number, 0.4 s after the last press.
+
+| Code | Text | Code | Text |
+|---|---|---|---|
+| 0 | (met) | 6 | "waits for dawn" |
+| 1 | "on it" | 7 | "too few gatherers left" |
+| 2 | "no free villager" | 8 | "village is full" |
+| 3 | "not enough wood" | 9 | "no storehouse" |
+| 4 | "not enough stone" | 10 | "nothing left to gather" |
+| 5 | "food and water come first" | 11 | "the forge is making them" |
+
+- A code changes only after the new one has held for 2 s, so rows don't flicker.
+- **One line, once:** a target stuck on 2, 3, 4, 5, 7, 9 or 10 for 20 s says so in the message column (tier news) to the player who set it last: "Bows 3 of 4: no free villager". Once per target a day.
+  Code 2 adds "Free one with Z." If that player is gone, nobody gets a line; the popover shows it to all.
+- **First meeting:** the second time a player arms by hand or buys a settler, never before day 2; at the latest day 3, 60 s after dawn. Tier tip, once a match: "Village (U): set a number, the village keeps it." The first 10 minutes stay as they are.
+
+**7. Two people, one popover.** The number the server gets last wins, whole: no adding up of presses. All people on the team read "Ana set bows 4 -> 6" (from off: "Ana set bows to 3"; off: "Ana
+stopped bows"), one line per player and target per 2 s, first old value and last new one (ST-C2). An edit to the same number says nothing. An open popover shows the new number at once, except in a row
+whose own press isn't answered yet (at most 1 s). Whoever was overruled reads it in that line; there is no other warning. Fallen heroes' players may edit too.
+
+**8. Bots**
+- **Beside a person:** a bot never sets or changes a target, whether the people are idle, disconnected or gone. A village that started with a person never becomes a bot village for this.
+- **All-bot village:** its targets come from its plan and today's rules are what fills them: size S0 with SD1's match limit (`bot_settle`), a bow for each tower, 2 pikes after a beast's blow, 2 axes before a raid, lamps through
+  `bot_mend`. They are derived, not stored; the loop of items 2-4 doesn't run there, and the repair order stays as it is. So **no bot match changes**: the 44 matches must be equal row by row, not just inside their limits.
+- **Ramp changes for step 32: none.** No price, income or upkeep changes.
+
+**9. Wire (ST-C3).** At most 10 rows of `[kind, target, code]`, under 10 bytes a row: ~100 B/s if something changes every second, ~25 B/s otherwise. A soldier who fell unseen counts until the village knows, in the server's
+count too: else a new recruit would give the death away.
+
+**Done means (ST), server (step 32)**
+1. Item 1's steps and caps: a number outside is clamped, one between steps rounds down; a new match has no targets and moves nobody.
+2. Each kind fills from short to met with the villagers of item 4; 100 wood short takes 3, and stops at 124 or up to one load a villager over.
+3. A village where all are hand-given: nobody moves for any target; Free on one: it is picked on the next pass it may work.
+4. Pick: a free titled carpenter and an untitled free worker, bows short: the untitled one goes; the carpenter alone: it goes.
+5. All four kinds short with one free villager: lights, then soldiers, stocks; a stuck target doesn't block the next.
+6. K at S0 8 / 24 / 48 stops arming with 3 / 4 / 6 gatherers; U refuses the last water worker with an empty stock and allows it when the stock covers the need.
+7. A weapon isn't paid one wood under `plan_reserve()` + price; the rack is used first; a working forge of that kind is waited for.
+8. Settlers: at upkeep + price one is bought, one less of either good none; food target 60 keeps 60.
+9. Stock swinging by 10 around the target for 120 s: no villager moves more than once in 30 s.
+10. Night: no stock work from recall to dawn; arming only in light or inside the wall; a light in the dark waits.
+11. Two edits in one tick: the last one stands; lines as in item 7; six players pressing for 10 s give at most 5 lines a player and target.
+12. Bot seats beside a person send no edit, also after every person left; their picks skip a target's villager; an act from a bot is refused.
+13. The 44 bot matches: `run` before and after gives equal rows.
+14. Vampires and watchers get no `tg`, no edit line, no reason line (shared leak test); an unseen death doesn't change a count or start arming.
+
+**Done means (ST), popover (step 33)**
+1. vitest: ten rows in order, first press per kind and size, caps, off, now / target from unit rows and stock, every text of item 6, the free count.
+2. One act per run of presses; a teammate's number replaces the shown one, except for a press still waiting.
+3. U and the button open and close it; it never opens for a vampire; Build and Village are never open together; the HUD's size and the play view are unchanged at 844 x 390 and 1280 x 720.
+4. The tip shows once, not on day 1; every line of items 6 and 7 fits the message column at 94 px (3 lines).
+5. Shortfall is readable without colour.
+
 ### Steps (ST)
-ST1. **Brief** (game-designer; math only): default targets per plan and team size, the order when several are short,
+ST1. **Brief** (done 2026-12-26, "Numbers (ST)" above; game-designer; math only): default targets per plan and team size, the order when several are short,
      settler buy rule vs upkeep, stock-target gather slots vs the 15 s rule; bot plans' targets; no economy starved.
 ST2. **cto requirements:** target check per change / per second, not per tick; popover data static until it changes.
 ST3. **Server** (game-dev): target store per village, fill loop (free villagers, skill order, priority order),
@@ -7132,7 +7256,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
     ghosts read by day and by night and are never mistaken for a site or the placement ghost.
 
 #### ST: standing targets
-30. **ST1 brief** - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
+30. **ST1 brief** - *done 2026-12-26: "Numbers (ST)"* - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
     Soldier targets leave enough gatherers for the next upkeep; all-bot village-size targets keep the SD1 limit.
 31. **ST2 requirements** - cto; no deploy. Do ST2.
 32. **ST3 server** - game-dev; arcade-backend; no deploy. Target store, check on change or once a second, through the
