@@ -47,6 +47,13 @@ describe('the forge', () => {
     const turned = new THREE.Vector3(0, 0, 0.67).applyAxisAngle(new THREE.Vector3(0, 1, 0), FORGE_STAND.yaw) // where the clip's hammer lands
     expect(FORGE_STAND.x + turned.x).toBeCloseTo(FORGE_STAND.anvil[0], 1); expect(FORGE_STAND.z + turned.z).toBeCloseTo(FORGE_STAND.anvil[2], 1)
   })
+  it('the smith stands left of the anvil and the right wall stops short of it, so his body and the wall leave the blow in view', () => {
+    expect(FORGE_STAND.x).toBeLessThan(FORGE_STAND.anvil[0]); expect(FORGE_STAND.z).toBeGreaterThan(FORGE_STAND.anvil[2])
+    for (const st of ['site2', ...STANDING] as FangState[]) for (const [side, end] of [[1, 1.2], [-1, 1.6]]) {
+      const wall = points(st, 'stone').filter((p) => p.x * side > 1.4), z = (up: (y: number) => boolean) => Math.max(...wall.filter((p) => up(p.y)).map((p) => p.z))
+      expect(Math.abs(z((y) => y > 0.3) - end), `${st} ${side}`).toBeLessThan(0.07); expect(z((y) => y < 0.3), `${st} ${side} plinth`).toBeCloseTo(1.61, 2)
+    }
+  })
   it('the wrecked chimney is broken off at about 1.8 m; the coals are red, and black in a wreck', () => {
     const top = (st: FangState) => Math.max(...points(st, 'stone').map((p) => p.y))
     expect(top('built')).toBeGreaterThan(2.7); expect(top('damaged')).toBeLessThan(2.05); expect(top('damaged')).toBeGreaterThan(1.75)

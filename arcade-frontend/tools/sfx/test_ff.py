@@ -111,6 +111,20 @@ def test_the_anvil_is_one_short_low_dead_blow():
         y = x[int(a * SR):int(b * SR)]
         return np.abs(np.fft.rfft(y * np.hanning(len(y)), 1 << 15)).max() / len(y)
     assert tone(0.15, 0.25) <= 0.3 * tone(0, 0.1)  # no tone outlives the thud
+    assert m["ring_db"] <= 15 and m["ring_share"] <= 0.30  # from 0.06 s on, above 400 Hz
+
+
+def test_a_blow_that_rings_on_is_refused():
+    """The first ff_anvil had a 1,840 Hz tone standing 32 dB over its neighbours from 0.06 s, then 800 and 1,044 Hz."""
+    t = np.arange(int(0.36 * SR)) / SR
+    thud = np.random.default_rng(3).normal(size=len(t)) * np.exp(-t / 0.03)
+    over, share = cf.ring(thud)
+    assert over < 15 and share < 0.30
+    over, share = cf.ring(thud + 0.05 * np.sin(2 * np.pi * 1840 * t) * np.exp(-t / 0.1))
+    assert over > 15 and share > 0.30
+    m = {"len": 0.36, "lufs": -20.0, "peak": -4.0, "attack": 8.0, "hit_ms": 6.0, "first": 0.001, "tail": -90.0, "hf": 0.0,
+         "flat": 0.0, "cents": 0.0, "seam": True, "ring_db": 32.0, "ring_share": 0.1}
+    assert cf.problems(m, "ff_anvil") == ["ring"]
 
 
 def test_a_blow_on_a_contact_frame_may_not_start_late():

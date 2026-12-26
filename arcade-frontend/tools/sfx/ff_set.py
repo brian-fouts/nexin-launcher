@@ -7,7 +7,7 @@ Run (needs ffmpeg + numpy + scipy; tools/sfx/run.sh runs it in Docker through sc
   python3 ff_set.py --sources        -> the Freesound ids/URLs to download into RAW_DIR
 
 Recipe per clip (CLIPS): (length s, loop?, layers, options). A layer is (source id, start s, duration s, at s,
-gain dB, {pitch semitones, hp Hz, lp Hz, onset: trim to the first transient}).
+gain dB, {pitch semitones, hp Hz, lp Hz, onset: trim to the first transient, fade: out over its last s}).
 One-shots: onset-aligned, 12 ms of zeros, a 40 ms (impacts 70 ms) raised-sine fade-in, faded out, 12 ms of silence at the end.
 Loops: rendered `length + XF` long, the last XF seconds cross-faded (equal power) into the start, so sample N wraps to
 sample 0 without a seam; no fades.
@@ -121,8 +121,10 @@ CLIPS = {
                                      lay(706979, 4.9, 0.25, 0.0, 3, onset=True, hp=150, lp=2600)], {"lp": 2600, "hp": 90, "atk": 0.07}),
     # villager skills (docs/art/of-fire-and-fang-skills.md 12): one low dead blow on iron on wood. "hit": it is played on the
     # contact frame, so it starts at once (3 ms pad and fade-in; check_ff.py wants the hit inside 10 ms), and fades from 0.1 s
-    "ff_anvil": (0.36, False, [lay(585575, 0.0, 0.36, onset=True, lp=2400),
-                               lay(342888, 16.7, 0.12, 0.0, 0, onset=True, pitch=-4, lp=2400)], {"lp": 2600, "hp": 80, "hit": True, "rel": 0.24}),
+    # The body is a metal mallet's dead blow, over the stump (wood); "Metal Thud" rings, so only its first 50 ms, under 700 Hz, stay
+    "ff_anvil": (0.36, False, [lay(342888, 16.7, 0.34, onset=True, pitch=-4, lp=2400),
+                               lay(585575, 0.0, 0.05, 0.0, -3, onset=True, lp=700, fade=0.03),
+                               lay(676730, 6.3, 0.34, 0.0, -9, onset=True, pitch=-4, lp=700)], {"lp": 2600, "hp": 80, "hit": True, "rel": 0.24, "lufs": -19.2}),
     # timed to the sabotage moments (fangBuildings sabotagePose): the bar cracks at once, its halves land at 0.30 s and
     # hop to 0.48; the bowl tips off the stones, lands at 0.45 s and the coals tumble out to 0.8
     "ff_bar_break": (1.1, False, [lay(109359, 0.9, 0.5, 0.0, 0, onset=True, lp=2600),
@@ -191,6 +193,9 @@ def render_layer(raw_dir, layer, total_n, cache={}):
         x = x[onset(x[: int((dur + 0.3) * SR)]):]
     semis = o.get("pitch", 0.0)
     x = resample(x, semis)[: int(dur * SR)]
+    if o.get("fade"):  # out over the layer's last `fade` seconds, so a cut one doesn't click
+        k = int(o["fade"] * SR)
+        x = np.concatenate([x[:-k], x[-k:] * np.cos(0.5 * np.pi * np.arange(k) / k) ** 2])
     if o.get("lp"):
         x = filt(x, "lowpass", o["lp"])
     out = np.zeros(total_n)

@@ -22,7 +22,7 @@ faces south, to the camera. All lengths in metres.
 |---|---|---|
 | Stone hearth with chimney, back wall | hearth x -0.9 to 0.9, z -1.7 to -0.6; chimney at (-0.6, -1.3) | hearth 0.8, chimney 2.8 |
 | Lean-to roof on posts, over the back half only | z -1.75 to -0.1 | 2.0 at the back, 2.45 at its front edge |
-| Low stone side walls | x = -1.6 and 1.6, z -1.7 to 1.6 | 1.3 |
+| Low stone side walls | x = -1.6, z -1.7 to 1.6; x = 1.6, z -1.7 to **1.2**, its low plinth on to 1.6 | 1.3; plinth 0.28 |
 | **Anvil** on a stump, open sky above | face centre **(0.95, 1.7)** | face **0.70** |
 | Weapon rack, facing the front | (-0.95, 1.3), 1.1 wide | 1.9 |
 | Quench trough, bellows | trough (0, 0.5); bellows beside the hearth, under the roof | 0.5; 1.0 |
@@ -31,16 +31,17 @@ The side walls also give repairers something to hit at the `repair` clip's heigh
 
 ## 3. The smith's spot
 
-- Stands at **(1.4, 2.2)**, in the front cell on the anvil's side, 0.2 outside the footprint, facing the anvil: turned 42
-  degrees left from straight in. So the body never covers the anvil from the camera, and the blows show from every side.
+- Stands at **(0.5, 2.2)**, in front of the anvil on its rack side, 0.2 outside the footprint, facing the anvil: turned 42
+  degrees right from straight in. His hammer arm is on the side away from him, so the blow shows at facings 0, 2 and 3;
+  at facing 1 his back may hide it. (Was (1.4, 2.2) until the review of 2026-12-26: that hid it at 0 and 3.)
 - On the map (x east, y north), from the footprint's centre:
 
 | f | front faces | stand | smith faces (degrees, counter-clockwise from east) |
 |---|---|---|---|
-| 0 | south | (1.4, -2.2) | 132 |
-| 1 | east | (2.2, 1.4) | 222 |
-| 2 | north | (-1.4, 2.2) | 312 |
-| 3 | west | (-2.2, -1.4) | 42 |
+| 0 | south | (0.5, -2.2) | 48 |
+| 1 | east | (2.2, 0.5) | 138 |
+| 2 | north | (-0.5, 2.2) | 228 |
+| 3 | west | (-2.2, -0.5) | 318 |
 
 - One fixed spot, not "any free cell": the anvil is only on that side. **For the cto (step 18):** that one cell must be
   walkable when the forge is placed, and nothing may be built on it later. If it is blocked anyway, nobody works: no
@@ -154,7 +155,7 @@ new texture. Rest scale 0 on both bodies, so other clips need no track for it. T
 - **Never:** a ring, clang, ping, clink, chime or bell, anything gong-like, a thin or high tick, a synthesized sound, zap1, a gasp, a voice, breath. Pick a recording that is dull by
   itself: a ringing anvil with the top filtered off still rings.
 - **Measured:** 0.25 to 0.45 s; down 20 dB within 0.15 s of the hit; strongest frequency under 400 Hz; at most 5% of the power above 2 kHz; no single tone that outlives the
-  thud. And `check_ff.py` as the others (mono, -20 LUFS +-2, peak at most -3 dBFS).
+  thud: **from 0.06 s on, no tone above 400 Hz more than 15 dB over its neighbours (within 250 Hz), nor over 30% of the A-weighted energy**. And `check_ff.py` as the others (mono, -20 LUFS +-2, peak at most -3 dBFS).
 - Plays at -36, as `ff_repair`, on the contact frame of `smith`, never on a timer; the hit is in the first 10 ms of the file. It must be told apart from `ff_repair` (wood) and
   `ff_repair_stone` with eyes closed.
 - Credits in `CREDITS.txt`, `sounds.json`, `creditsData.ts`. **The game doesn't load it until step 20.**
@@ -292,11 +293,12 @@ Real game camera (18 m, 49 degrees down, 1280 x 720), real scale, unless a line 
 
 ## 20. As built (2026-12-26, measured)
 
-- **Forge:** `forge()` in `fangBuildings.ts` (both copies); not in `SERVER_KINDS` or the game's own lists. Triangles: site 1 280, site 2 273, built 1,611, battered 1,827, wrecked 1,792,
+- **Forge:** `forge()` in `fangBuildings.ts` (both copies); not in `SERVER_KINDS` or the game's own lists. Triangles: site 1 280, site 2 273, built 1,587, battered 1,803, wrecked 1,768,
   rubble 435. Farthest 2.046 m from the centre, 2.80 m high, rubble 0.58. Coals are darker than the hearth's stone in every light. `FORGE_STAND` holds the smith's stand, his turn and the anvil's face.
 - **`smith`:** 1.8 s, blows at **0.50 and 1.00 s** of the clip. Contact point, both bodies: 0.670 ahead, 0.061 right, 0.712 up (the bar on the face). The left fist holds the tongs at 0.20 left, 0.47 ahead,
   0.80 up. Into the clip the head also leans, up to 20 cm (man) and 13 (girl): the anvil can't be reached upright; the feet stay. Files: man 646,128 bytes, girl 652,252 (limit 680,000).
-  With the forge at facing 0 or 3 the smith stands between the camera and the anvil: his back hides the hammer at the blow (it shows in the lift); the anvil shows at all four.
-- **`ff_anvil`:** 0.36 s, half its peak at 6 ms, 20 dB down in 0.13 s, strongest at 157 Hz, 1.9% above 2 kHz, -20.9 LUFS, peak -3.9 dBFS. Two CC0 recordings. Play it on the contact frame, no lead.
+  At the blow hammer, hands and anvil show at facings 0, 2 and 3; at 1 his back hides the hammer. Body and hammer stay 0.6 m clear of wall, rack and trough (`smithClear` in the review tool).
+- **`ff_anvil`:** 0.36 s, half its peak at 7 ms, 20 dB down in 0.11 s, strongest at 86 Hz, 0.6% above 2 kHz, -21.2 LUFS, peak -3.9 dBFS. From 0.06 s on the highest tone above 400 Hz is 13 dB over its
+  neighbours and holds 13% of the A-weighted energy (`ring()` in `check_ff.py`). Three CC0 recordings: a metal mallet's dead blow, the first 50 ms of "Metal Thud", the stump. Play it on the contact frame, no lead.
 - **Titles:** `fangTitles.ts` (both copies): `drawTitleAtlas` (gives each text's width), `titleBox`, `pickTitles` (the huddle rule).
 - **Icons:** atlas frame `forge`; glyphs `forge`, `free`, `lumberjack`, `mason`, `hunter`, `carpenter`, `blacksmith`, `archer`, `swordfighter`, `axefighter`, `pikefighter` in `fangIcons.ts`.

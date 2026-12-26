@@ -219,7 +219,7 @@ export const CREDITS: Section[] = [
         url: 'https://freesound.org/people/WasabiWielder/sounds/334219/', ...CC0, usedIn: 'Of Fire and Fang' },
       { what: '"Dog drinking water" (Of Fire and Fang sound ff_feed: cut, filtered, levelled by arcade-frontend/tools/sfx/ff_set.py)', by: 'artemditkovsky (Freesound)',
         url: 'https://freesound.org/people/artemditkovsky/sounds/860331/', ...CC0, usedIn: 'Of Fire and Fang' },
-      { what: '"Wooden Impacts.aiff" (Of Fire and Fang sound ff_repair: cut, filtered, levelled by arcade-frontend/tools/sfx/ff_set.py)', by: 'obbus (Freesound)',
+      { what: '"Wooden Impacts.aiff" (Of Fire and Fang sounds ff_repair, ff_anvil: cut, filtered, levelled by arcade-frontend/tools/sfx/ff_set.py)', by: 'obbus (Freesound)',
         url: 'https://freesound.org/people/obbus/sounds/676730/', ...CC0, usedIn: 'Of Fire and Fang' },
       { what: '"Wooden mallet" (Of Fire and Fang sound ff_repair: cut, filtered, levelled by arcade-frontend/tools/sfx/ff_set.py)', by: 'leo153 (Freesound)',
         url: 'https://freesound.org/people/leo153/sounds/535629/', ...CC0, usedIn: 'Of Fire and Fang' },

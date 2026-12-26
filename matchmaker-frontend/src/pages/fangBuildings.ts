@@ -787,7 +787,7 @@ function bellFrame(b: Builder, state: FangState): Moving[] {
 
 /** Where the smith stands and the anvil's face centre, in the forge's own frame (skills brief 3), and the turn that
  *  points a body (which faces +z) from the one to the other. The same in every standing look. */
-export const FORGE_STAND = { x: 1.4, z: 2.2, anvil: [0.95, 0.7, 1.7] as [number, number, number], yaw: Math.atan2(-0.45, -0.5) }
+export const FORGE_STAND = { x: 0.5, z: 2.2, anvil: [0.95, 0.7, 1.7] as [number, number, number], yaw: Math.atan2(0.45, -0.5) }
 /** Coals: a dull red colour on the pitch, never a light (VS-R8: the same whether the forge works, waits or is full). */
 const COALS: RGB = [9, 1.7, 0.9], SOOT: RGB = [0.3, 0.29, 0.28], WORN: RGB = [4.2, 4.2, 4.3], HIDE: RGB = [0.62, 0.45, 0.33]
 
@@ -822,10 +822,10 @@ function forge(b: Builder, state: FangState) {
   }
   // side and back walls: a plinth, two courses of uneven blocks, a flat coping
   const wall = (x: number, h: number, gap: number) => {
-    const low = 0.42 // what stands in the gap
+    const low = 0.42, end = x > 0 ? 1.2 : 1.6 // what stands in the gap; where the wall ends: the right one short of the anvil, so it hides no blow
     b.box('stone', [x, 0.14, -0.05], [0.36, 0.28, 3.32], st)
     if (h < 0.5) return
-    for (const [z0, z1] of gap ? [[-1.7, 0.35], [0.35 + gap, 1.6]] : [[-1.7, 1.6]]) {
+    for (const [z0, z1] of gap ? [[-1.7, 0.35], [0.35 + gap, end]] : [[-1.7, end]]) {
       if (z1 - z0 < 0.1) continue
       const m = (z0 + z1) / 2, l = z1 - z0
       b.box('stone', [x, (0.28 + h) / 2, m], [0.29, h - 0.28, l], st)

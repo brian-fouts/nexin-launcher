@@ -6,9 +6,9 @@
 import { FangScene, MAP, ground } from "../../src/games/fangScene";
 import { DAY_S } from "../../src/games/fangSun";
 import { lookAt } from "../../src/games/fangLogic";
-import { AnimationMixer, Euler, Vector3, type Object3D } from "three";
+import { AnimationMixer, Euler, Triangle, Vector3, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { FORGE_STAND, FangBuildingKit, SABOTAGE_KINDS, SABOTAGE_SECONDS, SHADOW_MODE, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from "../../src/art/fangBuildings";
+import { FORGE_STAND, FangBuildingKit, SABOTAGE_KINDS, SABOTAGE_SECONDS, SHADOW_MODE, buildingModel, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from "../../src/art/fangBuildings";
 
 import { clone as cloneBody } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { FANG_ICON, ORDER_ICON, type FangIcon } from "../../src/games/fangIcons";
@@ -132,6 +132,27 @@ Object.assign(window as any, {
     }
     cam.zoom = zoom; cam.updateProjectionMatrix();
     return c.toDataURL("image/png");
+  },
+  /** ... and how near his body and hammer come (m) to anything of the forge but the anvil and its stump, over the whole clip. */
+  async smithClear(who: string, state: FangState = "built", clip = "smith") {
+    const gltf = await new GLTFLoader().loadAsync(`/art/characters/${who}.glb`), body: Object3D = gltf.scene, mx = new AnimationMixer(body), an = gltf.animations.find((x) => x.name === clip)!;
+    mx.clipAction(an).play(); body.position.set(FORGE_STAND.x, 0, FORGE_STAND.z); body.rotation.set(0, FORGE_STAND.yaw, 0);
+    const [ax, , az] = FORGE_STAND.anvil, tris: { t: Triangle; k: string }[] = [];
+    for (const [k, geo] of Object.entries(buildingModel("forge", "wood", state).parts)) {
+      const q = (geo!.index ? geo!.toNonIndexed() : geo!).getAttribute("position");
+      for (let i = 0; i < q.count; i += 3) { const [a, b, c] = [0, 1, 2].map((j) => new Vector3().fromBufferAttribute(q as any, i + j)); if ([a, b, c].some((v) => Math.hypot(v.x - ax, v.z - az) > 0.5)) tris.push({ t: new Triangle(a, b, c), k }); }
+    }
+    const best: Record<string, any> = {}, p = new Vector3(), n = new Vector3();
+    for (let f = 0; f <= 18; f++) {
+      mx.setTime((f / 18) * an.duration * 0.999); body.updateMatrixWorld(true);
+      body.traverse((o: any) => { if (!o.isSkinnedMesh) return; const names = o.skeleton.bones.map((b: any) => b.name), sk = o.geometry.getAttribute("skinIndex"), hammer = names.indexOf("prop_hammer");
+        for (let i = 0; i < o.geometry.getAttribute("position").count; i += sk.getX(i) === hammer ? 1 : 4) {
+          o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld); if (p.y < 0.03) continue;
+          const who = sk.getX(i) === hammer ? "hammer" : "body";
+          for (const { t, k } of tris) { t.closestPointToPoint(p, n); const d = n.distanceTo(p), key = `${who} ${n.x > 1.35 ? "wall" : n.x < -0.35 && n.z > 1 ? "rack" : n.z < 0.8 && Math.abs(n.x) < 0.6 ? "trough" : "other " + k}`; if (!best[key] || d < best[key].d) best[key] = { d: +d.toFixed(3), at: n.toArray().map((v) => +v.toFixed(2)), s: +((f / 18) * an.duration).toFixed(2) }; }
+        } });
+    }
+    return best;
   },
   /** Skills brief 16: the skill glyphs beside the order tiles' own, at 18 px and 5 times as big, in colour and in grey. */
   async icons(keys: FangIcon[]) {
