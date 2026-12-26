@@ -922,3 +922,8 @@ def test_a_bot_village_fills_the_forge_only_once_it_knows():
     g.t += 1.0
     g.bot_smith()
     assert s.smith not in (0, first)
+
+
+def test_the_shape_is_the_one_the_page_narrows_its_camera_to():
+    """fangScene.ts VIEW_ASPECT and CAM (fangFarRows.test.ts holds them there): change both or neither."""
+    assert fang_maps.PLAY_VIEW_ASPECT == 3.1 and fang_maps.CAM == {"up": 13.5, "back": 11.9, "fov": 42}

@@ -27,7 +27,7 @@ const CORNERS = [[-1, 1], [1, 1], [-1, -1], [1, -1]] as const;
 describe("UD1: the camera's angle on wide windows", () => {
   it("stays as it was up to the server's 3.1", () => {
     for (const a of [390 / 400, 4 / 3, 16 / 9, 1280 / 486, 3.03, VIEW_ASPECT]) expect(fovAt(a)).toBe(CAM.fov);
-    expect(readFileSync(new URL("../../../arcade-backend/arcade/games/fang_maps.py", import.meta.url), "utf8")).toMatch(/PLAY_VIEW_ASPECT = 3\.1\b/);
+    expect(VIEW_ASPECT).toBe(3.1); // the server's fang_maps.PLAY_VIEW_ASPECT (test_fang_unseen.py holds it there)
     expect((MAP as any).cam.fov).toBe(CAM.fov);
   });
   it("1366 x 398 and a short 1280 window show no ground beyond the 3.1 view", () => {
