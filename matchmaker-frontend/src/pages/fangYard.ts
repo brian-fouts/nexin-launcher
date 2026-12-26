@@ -119,7 +119,7 @@ export class FangYard {
         this.extra.add(m)
       }
       figureAt = [[2, 0, 0.5]]
-      this.focus.set(0, 1.2, 0); this.radius = 12.5
+      this.focus.set(0, 1.2, 0); this.radius = 9.5
     } else if (scene === 'run') { // a mixed run (brief 5.3: wood and stone butt cleanly), the gate, a watchtower behind, a torch
       put('wall', -8, 0, 0, 'wood'); put('wall', -4, 0, 0, 'stone'); put('gate', 0, 0, 0); put('wall', 4, 0, 0, 'stone'); put('wall', 8, 0, 0, 'wood')
       put('watchtower', 12, 3.5, 0); put('torch', -3, 2.2, 0, 'wood', state === 'rubble' ? 'rubble' : state === 'damaged' ? 'built' : state)
