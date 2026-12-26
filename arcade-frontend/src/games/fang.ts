@@ -21,7 +21,7 @@ import { FangScene, MAP, ground } from "./fangScene";
 import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, gatherWord, orderLine, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
 import { Channel, OnceTips, REPAIR_FIRST, SABOTAGE_R, SABOTAGE_S, SABOTAGE_TIP_R, TIP, WAY_IN, barDuskLine, hurtAt, mendingLine, rectDist, repairTile, sabDesc, sabotageTarget, sabotageTile, standBy, workBuilding } from "./fangRepair";
 import { SelectMarks } from "./fangSelectMarks";
-import { Crew, FORGE_SHOP, FirstMeetings, choiceLine, crewPanel, forgeAt, forgeItems, forges, freeLine, freeTile, smithLine, smithTrouble } from "./fangSkills";
+import { Crew, FORGE_SHOP, FirstMeetings, choiceLine, crewPanel, firstTitle, forgeAt, forgeItems, forges, freeLine, freeTile, lampWood, smithLine, smithTrouble, type FirstTitle } from "./fangSkills";
 import { TitleLabels } from "./fangTitleLabels";
 import { EdgeArrows, drawArrow } from "./fangArrows";
 import { FangSound } from "./fangSound";
@@ -135,6 +135,7 @@ export default function fang(c: GameCtx): GameClient {
   // step 20 (VS): skills, titles, jobs given by hand and the forge, kept from the human view; nothing for anybody else
   const crew = new Crew();
   const meet = new FirstMeetings();
+  let title1: FirstTitle | null = null; // fx "title": the village's first
   const labels = new TitleLabels();
   scene.scene.add(labels.mesh);
   let hintNow: string | null = null; // what the hint slot shows
@@ -194,14 +195,14 @@ export default function fang(c: GameCtx): GameClient {
     const w = armOf(k);
     if (!human() || !w) return;
     c.send({ t: "forge", w });
-    say(choiceLine(w));
+    say(choiceLine(w, crew.forge?.begun));
   }) : null;
   const toggleForge = () => {
     if (!smithy || !human()) return;
     if (!crew.forge || !forges(rows).length) { say("There is no finished forge"); return; }
     drop(); build?.close(); smithy.toggle(); paintForge();
   };
-  const paintForge = () => { if (smithy?.isOpen) smithy.update(forgeItems(crew.forge, village), 0); };
+  const paintForge = () => { if (smithy?.isOpen) smithy.update(forgeItems(crew.forge, village, lampWood(rows, phaseNow)), 0); };
   /** A click in the popover: a building is picked to place (the popover shuts so the ground is clear); a settler or
    *  a stone upgrade is bought at once; a greyed tile (the stock can't pay) does nothing and the popover stays (6b). */
   function buy(k: string) {
@@ -548,6 +549,7 @@ export default function fang(c: GameCtx): GameClient {
         if (e.k === "nestburn") { sayLine(nestBurnLine(me?.side === HUMANS), "danger"); continue; } // step 9 (N9)
         if (e.k === "evidence") { sayLine(evidenceLine(e), "knowledge"); continue; } // step 8 (K2: only the finder gets it)
         if ((e.k === "taken" || e.k === "missing") && !(isPlayer && side === HUMANS)) delete e.c; // VS-R8: no title for a vampire or a watcher
+        if (e.k === "title") { if (isPlayer && side === HUMANS) title1 ??= firstTitle(e); continue; } // VS item 9: with the name; the hint slot says it when it is free
         if (e.k === "smith") { const t = smithLine(e); if (t && side === HUMANS) say(t, "news"); continue; } // VS: to the player who ordered it
         if (e.k === "taken") { losses.add(e.n, e.at); sayLine(takenLine(e), "danger"); continue; } // audit #1 (to you only)
         if (e.k === "phase") {
@@ -644,7 +646,7 @@ export default function fang(c: GameCtx): GameClient {
         // brief step 9: command prompt > danger > dusk > goal tip > knowledge (fangHintSlot); a waiting G/E/T prompt is never hidden
         const stand = bm.picked ? trouble(site()) : null; // VS: no room for a smith, before the click
         const f = factor(speed), dayT = t - (day - 1) * (DAY_S + NIGHT_S) * f; // VS item 9: one new thing at a time, after RP's own lines
-        const met = meet.tick({ title: crew.titles.size ? [...crew.titles.values()][0] : 0, day, phase, sinceDawn: dayT, f, forges: built.forge ?? 0,
+        const met = meet.tick({ title: title1, day, phase, sinceDawn: dayT, f, forges: built.forge ?? 0,
           sites: rows.filter((r) => r.kind === "forge" && r.stage < 3).length, smith: !!crew.forge?.smith, wood: village.stock.wood, stone: village.stock.stone }, hintNow, tips.line ? 0 : dt * 1000);
         const line = slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? stand ?? TURN_HINT : null, dusk, tip: tips.line ?? met ?? first });
         hintNow = line?.text ?? null;

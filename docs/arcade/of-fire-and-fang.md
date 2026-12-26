@@ -6064,7 +6064,9 @@ bot is its opener. Every difficulty and night, any V:
 
 - After a clean take the next entry may follow at once (~33 s a take); after a break-off, today's 30 s calm comes first.
 - Last entry: `left` > `home_need_s` + 35 s. First blow of the night: **<= 120 s at every difficulty**, or
-  <= 155 s for a bot under its entry blood at second 40 (it fed on animals first).
+  <= 155 s for a bot under its entry blood at second 40 (it fed on animals first). **Also <= 155 s** (game-designer 2026-12-26; the
+  owner's "unless it's heavily damaged") for a bot that went in before second 120 and had to break that entry off with its blood under 0.67:
+  it feeds first, then strikes. Everybody else keeps 120 s.
 - **Prey:** a living worker it sees, or saw <= 10 s ago, at most 9 m from the dark, passing item 3. Order: a full take fits
   tonight's light; then lowest threat; then nearest. Soldiers and heroes only by today's rule (alone, blood >= 0.75).
 - **The drag really ends in the dark:** before entering it must know a dark, walkable spot <= 10 m from the prey
@@ -6747,12 +6749,15 @@ Each ships alone; where a design needs a later one, it ships without that part a
     - **Built (2026-12-26, branch work/fang-vs; `fangSkills.ts`, `fangTitleLabels.ts`, `fangBuildingCut.ts`):** as above. Keys: 0 in the Build popover is the forge; C works the
       forge with villagers picked, and opens the forge's own popover (the choice, how many lie ready) with nobody picked; a click on a finished forge does the same; Z is Free.
       With villagers picked, Free and Work the forge take the places of Ring and Burn in the bar (their keys keep working). Where the plan was open:
-      (1) the first-title line doesn't name the villager ("A villager is a lumberjack now. The longer one job, the faster."): the view sends no names with ids, and it has no
-      room for them; (2) the ghost turns "can't place" and the message column says why when the smith has no room, from the buildings, rocks and trunks this side knows;
+      (1) the first-title line's name comes in one event of its own, `title` {n, c}, once a match and to the humans alone (no watcher gets it): the view sends no names; (2) the ghost turns "can't place" and the message column says why when the smith has no room, from the buildings, rocks and trunks this side knows;
       the server still judges the click; (3) at a tilted brazier the worker stands 13 cm further out on the low side but only 3 cm on the raised side: any further and the
       mallet misses the rim by more than 3 cm; (4) the cut's in-the-way test is exact on the building's box, narrowing toward the camera.
       **Measured (`&hurt=1`, night, 1280 x 800, now with a staffed forge and a title on every villager):** humans 75 calls / 242k triangles, vampires 75 / 242k (limit 83 / 320k);
       shadow pass 28 / 112k (over the standard view's 110k, as in RP). The cut's own work 0.004 ms a frame at 60 buildings.
+    - **Fix round 1 (2026-12-26, after the art-director's and game-designer's reviews):** the forge's popover keeps "making" on the weapon at the anvil and marks the choice "next"
+      ("Next: 4 wood + 2 stone each"); **a smith who can't work says why**, to the player who ordered it, as Repair does: "The forge waits: not enough wood" (or stone; each good once a day)
+      and "The forge waits: wood kept for the lights"; a full rack and the night say nothing. No price in the popover looks payable while the smith would refuse it (the client counts
+      tonight's lamp wood from the lights it knows). The Arm heading is "Arm your newest follower" (the storehouse is in the tooltip), and two-good prices show whole on 52 px tiles.
 21. **VS7 ship** - verifier, after game-designer (VS6), cto and art-director reviews; all three services; **DEPLOYS**.
     **By hand, before the deploy, never in CI:** the balance sims (WB7 and item 4's 20 matches: bot deaths <= 22, skips <= 18), and one `&hurt=1`
     draw run **per side** (humans, vampires) with labels on: <= 83 draw calls (82 + the labels' 1).

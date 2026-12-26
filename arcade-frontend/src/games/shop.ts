@@ -4,9 +4,9 @@
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
-  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, groupFrames, hasAtlas, TILE, picBox, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
+  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, groupFrames, hasAtlas, picBox, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopGroup, type ShopItem,
-  besideSpans, BESIDE_GAP, FRAME, HEAD_H, isPoor, TIP_H,
+  besideSpans, BESIDE_GAP, FRAME, HEAD_H, isPoor, PART_SIZES, partsSize, TIP_H,
 } from "./shopLogic";
 import { cropToContent } from "./commandBar";
 import { SPRITE_VER, spriteJsonUrl } from "../spriteVersion";
@@ -183,7 +183,7 @@ export class Shop {
       head.style.gridArea = spans ? `1 / ${spans[i][0]} / 2 / span ${spans[i][1]}` : "";
       keys.forEach((k, j) => { this.cells.get(k)!.el.style.gridArea = spans ? `2 / ${spans[i][0] + j}` : ""; });
     });
-    for (const k of this.cells.keys()) this.paintCell(k);
+    for (const [k, c] of this.cells) { this.paintCell(k); const it = this.items.get(k); if (it) this.paintCost(c.cost, it); }
   }
 
   private paintCell(k: string) {
@@ -252,14 +252,15 @@ export class Shop {
    *  the bottom row; without the atlas yet, the amounts alone ("30+10"). */
   private paintCost(el: HTMLSpanElement, it: ShopItem) {
     const parts = !isMax(it) && !it.held ? it.parts : undefined;
-    el.className = parts?.length ? "cost parts" : "cost";
+    const size = parts?.length ? partsSize(this.cell || Infinity, parts) : 0;
+    el.className = parts?.length ? `cost parts${size ? ` t${size}` : ""}` : "cost";
     if (!parts?.length) { el.textContent = costText(it); return; }
     const a = this.atlas;
     if (!a || parts.some((q) => !a.frames[q.key])) { el.textContent = parts.map((q) => q.n).join("+"); return; }
     el.replaceChildren(...parts.flatMap((q) => {
       const n = document.createElement("b"); n.textContent = String(q.n);
       const ic = document.createElement("i"); ic.className = "ic"; ic.title = q.key.replace("fang-", "");
-      const css = spriteCss(a, a.frames[q.key], TILE.icon);
+      const css = spriteCss(a, a.frames[q.key], PART_SIZES[size].icon);
       Object.assign(ic.style, { backgroundImage: `url("${a.image}")`, backgroundSize: css.size, backgroundPosition: css.pos });
       return [n, ic];
     }));

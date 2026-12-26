@@ -117,7 +117,8 @@ def test_the_forges_numbers():
 def fixture():
     return {"kinds": list(fv.KINDS), "foot": list(fv.FOOT["forge"]), "box": list(fv.BOX["forge"]),
             "cost": fv.COST["forge"], "stand": [list(fv.forge_stand(0.0, 0.0, f)) for f in range(4)],
-            "weapons": KINDS4, "make": fv.FORGE_COST, "make_s": fv.FORGE_S, "state": fv.FORGING, "skills": list(sk.SKILLS)}
+            "weapons": KINDS4, "make": fv.FORGE_COST, "make_s": fv.FORGE_S, "state": fv.FORGING, "skills": list(sk.SKILLS),
+            "burn": fv.BURN}
 
 
 def test_the_clients_copy_of_the_forge_is_the_servers():
@@ -255,6 +256,7 @@ def test_nothing_is_built_where_the_smith_stands(kind, done):
 
 def test_the_two_texts_fit_the_phones_message_column():
     assert all(len(fv.REFUSALS[c]) <= 40 for c in ("forge_front", "forge_yard", "no_forge"))
+    assert all(len(fv.REFUSALS[c].format(what="stone")) <= 45 for c in ("forge_short", "forge_lamps"))
 
 
 def test_somebody_hidden_on_the_stand_cell_is_no_answer():  # CL3
@@ -418,6 +420,80 @@ def test_tonights_lamp_wood_is_never_forged():
     g.res["wood"] = g.lamp_wood() + 8
     assert until(g, lambda: g.smithies[b.bid].begun is not None, 15) is not None
     assert g.res["wood"] == g.lamp_wood()
+
+
+def waits(g, pid="h0"):
+    """The forge's lines to `pid` so far, each with the reason in it."""
+    return [e["why"] for e in g.fx if e["k"] == "noorder" and e.get("to") == pid and e["c"].startswith("forge_")]
+
+
+def idle_day(g, secs=25):
+    """The day goes on for `secs`; every event is kept, and no wage or load changes the stores."""
+    kept, keep = [], dict(g.res)
+    for _ in range(round(secs / DT)):
+        g.fx = []
+        g.res.update(keep)
+        step(g)
+        kept += g.fx
+    g.fx = kept
+    return kept
+
+
+@pytest.mark.parametrize("w,wood,stone,line", [
+    ("bow", 0, 99, "The forge waits: not enough wood"),
+    ("axe", 400, 1, "The forge waits: not enough stone"),
+    ("bow", None, 99, "The forge waits: wood kept for the lights")])
+def test_a_smith_that_may_not_forge_says_why_once_a_day_to_who_ordered_it(w, wood, stone, line):
+    g = game()
+    b = forge(g)
+    choose(g, w)
+    smith(g, b)
+    still(g)
+    g.res.update(wood=g.lamp_wood() + 7 if wood is None else wood, stone=stone)
+    fx = idle_day(g)  # past two more looks after AGAIN_S
+    assert waits(g) == [line] and len(line) <= 45
+    e = next(e for e in fx if e.get("why") == line)
+    assert e["to"] == "h0" and not g.fx_visible("v0", e)
+    assert not [x for x in fx if x.get("why") == line and x.get("to") != "h0"]  # the room gives a "to" to nobody else
+    idle_day(g)
+    assert waits(g) == []  # said today
+    st = g.static()
+    clock(g, st["day_s"] + st["night_s"] + 5)
+    idle_day(g, 12)
+    assert g.day == 2 and waits(g) == [line]  # a new day says it again
+
+
+def test_each_good_that_is_short_is_a_reason_of_its_own():
+    g = game()
+    b = forge(g)
+    choose(g, "sword")
+    v = smith(g, b)
+    still(g)
+    v.job = ("hold", v.x, v.y + 3)  # no load of its old job to bring home first
+    g.res.update(wood=0, stone=0)
+    idle_day(g, 12)
+    assert waits(g) == ["The forge waits: not enough wood"]
+    g.res.update(wood=400)
+    idle_day(g, 12)
+    assert waits(g) == ["The forge waits: not enough stone"]
+
+
+@pytest.mark.parametrize("why", ["full", "night", "bot", "enough"])
+def test_a_full_rack_a_night_a_bots_smith_and_enough_stock_say_nothing(why):
+    g = game()
+    b = forge(g)
+    v = smith(g, b)
+    still(g)
+    g.res.update(wood=0 if why != "enough" else 900, stone=0)
+    if why == "full":
+        g.rack["bow"] = g.forge_cap()
+    elif why == "night":
+        clock(g, FALL + 5)
+    elif why == "bot":
+        g.smithies[b.bid].by = None
+        g.bot_village = lambda: True
+    idle_day(g)
+    assert waits(g) == [] and not [e for e in g.fx if str(e.get("c", "")).startswith("forge_")] and v.alive
 
 
 def test_a_new_choice_starts_with_the_next_weapon_and_the_same_again_changes_nothing():

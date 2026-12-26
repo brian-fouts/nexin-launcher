@@ -157,30 +157,42 @@ export const FORGE_SHOP: ShopDef = {
   title: "The forge makes", key: "c", hint: "Click a weapon: the forge makes it from the next one on",
   items: WEAPONS.map((w) => ({ key: armKey(w), placeholder: { bow: ")", sword: "†", axe: "ᚠ", pike: "↑" }[w] })),
 };
-/** Its four tiles: how many lie ready of how many are kept, the choice marked; the price of making one is in the
- *  tooltip ("4 wood + 2 stone" is wider than a tile). */
-export function forgeItems(f: ForgeNow | null, v: Village | null): ShopItem[] {
+/** fang_village.BURN: the wood each light burns a night (the shared fixture holds them equal). */
+export const LAMP_BURN: Partial<Record<Kind, number>> = { torch: 2, brazier: 4 };
+/** The wood the smith leaves for tonight's finished lights, fallen ones too, until dusk pays it (fang_repair.lamp_wood). */
+export const lampWood = (rows: readonly BuildingRow[], phase: string) =>
+  phase === "day" ? rows.reduce((n, r) => n + (r.stage >= 3 ? LAMP_BURN[r.kind] ?? 0 : 0), 0) : 0;
+/** Its four tiles: how many lie ready, "making" on the weapon at the anvil and "next" on the village's choice while that is
+ *  another one; the price of making one is in the tooltip ("4 wood + 2 stone" is wider than a tile). `lamps`: wood the
+ *  smith doesn't touch (lampWood), so a price shows as payable only when the smith would pay it. */
+export function forgeItems(f: ForgeNow | null, v: Village | null, lamps = 0): ShopItem[] {
   return FORGE_SHOP.items.map((i) => {
-    const w = armOf(i.key)!, c: Record<string, number> = FORGE_COST[w], on = f?.make === w;
-    const short = v ? shortfall(c, v.stock) : [];
-    return { key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: `${f?.rack[w] ?? 0} ready`, cost: 0, price: costLine(c), poor: short.length > 0 && on,
-      held: on, mark: on ? "making" : "", head: on ? `The forge makes this now: ${costLine(c)} each${short.length ? ", not enough in the stores" : ""}` : undefined,
-      foot: `Click: the forge makes this next, ${f?.cap ?? 2} kept ready`, about: ABOUT[i.key] };
+    const w = armOf(i.key)!, c: Record<string, number> = FORGE_COST[w], next = f?.make === w, now = f?.begun === w, cap = f?.cap ?? 2;
+    const short = v ? shortfall(c, v.stock).map(([k]) => k) : [];
+    const no = short.length ? `not enough ${short.join(" and ")}` : v && v.stock.wood - lamps < (c.wood ?? 0) ? "wood kept for the lights" : null;
+    const why = no ?? ((f?.rack[w] ?? 0) + (now ? 1 : 0) >= cap ? "when one is taken" : null);
+    return { key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: `${f?.rack[w] ?? 0} ready`, cost: 0, price: costLine(c), poor: !!no,
+      held: next, mark: now ? "making" : next ? "next" : "", head: next ? `${now ? "Making this" : "Next"}: ${costLine(c)} each${why ? `${now ? ". The next: " : ", "}${why}` : ""}` : undefined,
+      foot: now ? "On the anvil. Click: keep making this" : `Click: the forge makes this next, ${cap} kept ready`, about: ABOUT[i.key],
+      ...(no ? { fullText: `Now: ${no}. Click: make this next` } : {}) };
   });
 }
 /** fang_forge.FORGE_COST (the shared fixture holds them equal). */
 export const FORGE_COST: Record<Weapon, Record<string, number>> = { bow: { wood: 8 }, sword: { wood: 4, stone: 2 }, axe: { wood: 4, stone: 2 }, pike: { wood: 8 } };
-export const choiceLine = (w: Weapon) => `The forge makes ${w}s from the next one on.`;
+export const choiceLine = (w: Weapon, begun: Weapon | null = null) => (w === begun ? `The forge goes on making ${w}s.` : `The forge makes ${w}s from the next one on.`);
 /** The Arm row with a rack: how many of `w` a click can take for nothing. */
 export const rackReady = (f: ForgeNow | null | undefined, w: string | null) => (f && w ? f.rack[w as Weapon] ?? 0 : 0);
 
 // ------------------------------------------------------------------------------------------ first meetings (item 9)
 export const FORGE_HINT = "Build a forge (B): a smith makes weapons for less.";
 export const FORGE_HINT_AFTER_S = 60, FORGE_HINT_QUIET_S = 20;
-/** The village's first title. The view names no villagers, so the line doesn't either. */
-export const firstTitleLine = (code: number) => {
-  const t = titleText(code).toLowerCase();
-  return `A villager is ${/^[aeiou]/.test(t) ? "an" : "a"} ${t} now. The longer one job, the faster.`;
+/** fx "title" (once a match, to the humans alone): the village's first title, with the name, which no view sends. */
+export interface FirstTitle { n: string; c: number }
+export const firstTitle = (e: { n?: unknown; c?: unknown }): FirstTitle | null =>
+  (typeof e.n === "string" && e.n && typeof e.c === "number" && titleIndex(e.c) >= 0 ? { n: e.n, c: e.c } : null);
+export const firstTitleLine = ({ n, c }: FirstTitle) => {
+  const t = titleText(c).toLowerCase();
+  return `${n} is ${/^[aeiou]/.test(t) ? "an" : "a"} ${t} now. The longer one job, the faster.`;
 };
 /** The three lines, each once a match and never two within 20 s of each other. The forge's waits until nothing new was said
  *  for as long (`shown`: the hint slot's text now; a standing line that stays the same says nothing new). `tick`, once a
@@ -192,7 +204,7 @@ export class FirstMeetings {
   private quiet = 0; // ms since something new was said
   private said = false;
   /** `sinceDawn`: seconds since this day's dawn, `f` the match's speed factor, `sites` forges being built. */
-  tick(h: { title: number; day: number; phase: string; sinceDawn: number; f: number; forges: number; sites: number; smith: boolean; wood: number; stone: number },
+  tick(h: { title: FirstTitle | null; day: number; phase: string; sinceDawn: number; f: number; forges: number; sites: number; smith: boolean; wood: number; stone: number },
     shown: string | null, ms: number, holdMs = 8000): string | null {
     if (shown !== this.was) { this.was = shown; if (shown !== null) this.quiet = 0; }
     this.quiet += ms;

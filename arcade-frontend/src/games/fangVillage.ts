@@ -22,7 +22,7 @@ export const ABOUT: Record<string, string> = {
   brazier: "Light, radius 18 m. Burns 4 wood each night.",
   bell: "Rings when a vampire is seen near it: everyone hears.",
   storehouse: "Workers deliver here: a nearer one is a shorter trip.",
-  forge: "A smith works here: weapons for less wood. Turn it (R) so the front is clear.",
+  forge: "A smith works here: weapons for less. Turn it (R) so the front is clear.",
   settler: "A new worker arrives at the next dawn.",
   upgrade: "The nearest wall or gate turns to stone (more HP).",
   // N17 Arm row tooltips (game-designer's words)
@@ -59,7 +59,7 @@ export const BUILD_SHOP: ShopDef = {
   ],
   // N17: the Arm row, click only (no hot key: 1-9 are the buildings', WASD moves): arms your newest follower. Its
   // pictures are frames arm-<weapon> in the Build atlas (shop.json); until the artist adds them, the glyphs.
-  groups: [{ title: "Arm (your newest follower, at a storehouse)", atlas: "shop", items: [
+  groups: [{ title: "Arm your newest follower", atlas: "shop", items: [
     { key: "arm-bow", placeholder: ")", artPending: true }, { key: "arm-sword", placeholder: "†", artPending: true },
     { key: "arm-axe", placeholder: "ᚠ", artPending: true }, { key: "arm-pike", placeholder: "↑", artPending: true },
   ] }],
@@ -131,6 +131,8 @@ export function armShortfall(cost: Record<string, number> | undefined, s: Stock,
   return Object.entries(cost ?? {}).filter(([k, n]) => have(k) < n).map(([k, n]) => [k, n - have(k)]);
 }
 
+/** An Arm tile's last tooltip line: who takes the weapon, and where. */
+const ARM_FOOT = "Click: that follower takes it at a storehouse";
 /** A good's frame in the Build atlas (its tile price and the top bar's counters use the same icons). */
 export const STOCK_FRAME: Record<string, string> = { food: "food", water: "water", wood: "fang-wood", stone: "fang-stone" };
 
@@ -145,11 +147,11 @@ export function buildItems(st: any, v: Village | null, pending?: string | null, 
     const short = armShortfall(c, s, pending ? st?.arms?.[pending] : null), poor = short.length > 0; // the pending order's refund counts
     const ready = rack?.[armOf(i.key) ?? ""] ?? 0;
     if (ready > 0) return { key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, mark: `${ready} ready`, price: `nothing, ${ready} ready on the forge's rack`, poor: false,
-      about: ABOUT[i.key] } as ShopItem; // VS: a made one is free
+      about: ABOUT[i.key], foot: ARM_FOOT } as ShopItem; // VS: a made one is free
     return {
       key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, price: costLine(c), poor,
       parts: poor ? short.map(([k, n]) => ({ n: -n, key: STOCK_FRAME[k] ?? k })) : Object.entries(c).map(([k, n]) => ({ n, key: STOCK_FRAME[k] ?? k })),
-      about: ABOUT[i.key],
+      about: ABOUT[i.key], foot: ARM_FOOT,
     } as ShopItem;
   });
   return [...BUILD_SHOP.items.map((i) => {

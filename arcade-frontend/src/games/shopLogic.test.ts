@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import {
-  ATLAS_MAX, atlasImageUrl, atlasProblems, costText, HUD_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
+  ATLAS_MAX, CELL, CELL_MIN, PART_SIZES, partsSize, TILE, atlasImageUrl, atlasProblems, costText, HUD_BAR, placeholderAtlas, playArea, SHOPS, shopClick, shopLayout,
   spriteCss, tooltip, hasAtlas, artPendingKeys, SHIPPED_ATLASES, ShopAvailability, shopCue, ClosedGuard, CLOSE_GRACE_MS, DEFAULT_HINT, type ShopItem,
 } from "./shopLogic";
 
@@ -215,5 +215,16 @@ describe("the empty tooltip's words", () => {
   it("Supplies sells (click to buy); the Armory's guns are free (click to take)", () => {
     expect(SHOPS["capture-the-flag"].hint ?? DEFAULT_HINT).toBe("Click an item to buy it");
     expect(SHOPS["capture-the-flag-armory"].hint).toBe("Click a gun to take it");
+  });
+});
+
+describe("a price in several goods on a small tile", () => {
+  // widths as Chrome draws them (system-ui bold: a digit 0.65 em, a minus 0.6)
+  const px = (ns: number[], k: number) => { const p = PART_SIZES[k], em = ns.reduce((s, n) => s + String(Math.abs(n)).length * 0.65 + (n < 0 ? 0.6 : 0), 0); return em * p.font + ns.join("").length * p.track + ns.length * (p.icon + p.gap); };
+  it("shows whole, every good with its icon, down to the smallest tile; as it was where it fits", () => {
+    const parts = (ns: number[]) => ns.map((n) => ({ n }));
+    for (const ns of [[30, 10], [25, 10], [-30, -10], [-25, -10], [10, 5], [8, 4]]) for (let cell = CELL_MIN; cell <= CELL; cell += 4) expect(px(ns, partsSize(cell, parts(ns))), `${ns} at ${cell}`).toBeLessThanOrEqual(cell - 2 * TILE.edge);
+    for (const ns of [[30, 10], [-30, -10]]) expect(partsSize(CELL, parts(ns))).toBe(0);
+    for (const ns of [[25], [-20], [100]]) expect(partsSize(CELL_MIN, parts(ns))).toBe(0); expect(PART_SIZES[0]).toMatchObject({ font: 10, icon: TILE.icon });
   });
 });

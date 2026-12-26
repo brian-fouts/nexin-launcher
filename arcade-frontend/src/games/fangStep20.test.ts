@@ -96,10 +96,19 @@ describe("what it says, and to whom", () => {
     expect(text()).toContain("Lumberjack"); expect(text()).toContain("34");
     tick([{ k: "smith", n: "Anna", o: "Ben" }]); expect(text()).toContain("Anna takes the forge from Ben.");
   });
+  it("the match's first title by name; why the smith waits", async () => {
+    vi.spyOn(performance, "now").mockImplementation(() => now); await start(); tick([{ k: "title", n: "Anna", c: 1 }]); tick(); expect(text()).toContain("Anna is a lumberjack now. The longer one job, the faster.");
+    tick([{ k: "noorder", c: "forge_lamps", why: "The forge waits: wood kept for the lights" }]); expect(text()).toContain("The forge waits: wood kept for the lights"); vi.restoreAllMocks();
+  });
+  it("the forge's popover while another weapon is on the anvil: 'making' stays there, the choice says 'next', the panel names the one on the anvil", async () => {
+    buildings = [forgeRow_()]; extra = { ...FO, fo: [2, 0, 0, 0, 0, 2, 0, 40, WORKER] }; await start(); key("c"); tick();
+    expect(dom.hud.all("shop-cell").slice(-4).map((e: any) => e.attrs["aria-label"])).toEqual(["Bow, level 0 of 1, making", "Sword, level 0 of 1, ", "Axe, level 0 of 1, next", "Pike, level 0 of 1, "]);
+    expect(text()).toContain("Forge: bow 40%");
+  });
   for (const who of ["vampire", "watcher"]) it(`a ${who} fed a human's view: no title, bar, forge or line, no message`, async () => {
     side = who === "vampire" ? 1 : 0; role = who === "vampire" ? "player" : "spectator"; buildings = [forgeRow_()]; extra = FO;
-    await start(); tick([{ k: "smith", n: "Anna", o: "Ben" }, { k: "missing", n: "Anna", c: 4, x: 1, y: 1 }]); key("c"); key("z"); click(330, 205); tick();
-    expect(text()).not.toMatch(/Lumberjack|carpenter|takes the forge|Forge:|hud-sel-fill/i);
+    await start(); tick([{ k: "smith", n: "Anna", o: "Ben" }, { k: "missing", n: "Anna", c: 4, x: 1, y: 1 }, { k: "title", n: "Anna", c: 1 }]); tick(); key("c"); key("z"); click(330, 205); tick();
+    expect(text()).not.toMatch(/Lumberjack|carpenter|The longer one job|takes the forge|Forge:|hud-sel-fill/i);
     expect(orders().filter((m) => m.t === "cmd" || m.t === "forge")).toEqual([]);
   });
 });

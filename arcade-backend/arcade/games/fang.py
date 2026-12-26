@@ -1129,6 +1129,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             return True
         uid = self.by_pid.get(pid)
         me = self.units.get(uid) if uid is not None else None
+        if k == "title":  # VS-R8: the humans' alone, and no watcher's, not even of a bots-only room or after the end
+            return me is not None and me.side == HUMANS
         if me is None:
             return bool(self.result) or self.bots_only()
         if "to" in e:  # one player's own answer (a refused placement's reason)

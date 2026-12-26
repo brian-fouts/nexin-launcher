@@ -163,6 +163,8 @@ REFUSALS = {
     "forge_front": "No room for the smith: turn the forge",
     "forge_yard": "The smith works here: build elsewhere",
     "no_forge": "There is no finished forge",
+    "forge_short": "The forge waits: not enough {what}",
+    "forge_lamps": "The forge waits: wood kept for the lights",
     "mend_none": "That building needs no repair",
     "mend_dark": "Too dark to repair until dawn.",
     "mend_short": "Repairs wait: not enough {what}",

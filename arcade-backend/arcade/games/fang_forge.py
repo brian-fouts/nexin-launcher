@@ -153,9 +153,24 @@ class Forge:
     def _forge_can(self, s):
         """May a weapon be begun at s: fewer than the cap of that kind ready or on an anvil, and its whole price there
         beyond tonight's lamp wood."""
+        return self._forge_room() and all(self._mend_stock(k) >= n for k, n in FORGE_COST[self.forge_make].items())
+
+    def _forge_room(self):
         w = self.forge_make
-        ready = self.rack[w] + sum(1 for o in self.smithies.values() if o.begun is not None and o.begun[0] == w)
-        return ready < self.forge_cap() and all(self._mend_stock(k) >= n for k, n in FORGE_COST[w].items())
+        return self.rack[w] + sum(1 for o in self.smithies.values() if o.begun is not None and o.begun[0] == w) < \
+            self.forge_cap()
+
+    def _forge_say(self, s):
+        """The smith has room to forge and may not: why, to the player who ordered it, once a day for each good that is
+        short and for the wood kept for tonight's lights. A full rack needs no line."""
+        if s.by is None or not self._forge_room():
+            return
+        cost = FORGE_COST[self.forge_make]
+        short = next((k for k, n in cost.items() if self.res[k] < n), None)
+        if short is not None:
+            self._mend_say(s.by, why_("forge_short", what=short), "forge_short_" + short)
+        elif self._mend_stock("wood") < cost.get("wood", 0):
+            self._mend_say(s.by, why_("forge_lamps"))
 
     def _forge_tick(self):
         """Once a tick, before the villagers: each forge looks once a second whether its smith has work."""
@@ -174,6 +189,8 @@ class Forge:
                 continue
             if s.begun is not None or self._forge_can(s):
                 self._mend_send(v, s.bid, "forge")
+            else:
+                self._forge_say(s)
 
     def _forge_home(self, u, s):
         s.hold = self.t + AGAIN_S * self._f()
@@ -203,6 +220,7 @@ class Forge:
             return  # gone: they see it now, and the memory follows at the next look
         if s.begun is None:
             if not self._forge_can(s):
+                self._forge_say(s)
                 self._forge_home(u, s)
                 return
             self._pay(FORGE_COST[self.forge_make])

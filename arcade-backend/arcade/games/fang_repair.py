@@ -493,13 +493,14 @@ class Repairs:
             for v in free:
                 self._mend_say(v.mend_by, why_("mend_dark"))
 
-    def _mend_say(self, pid, why):
-        """Why the repairs wait, in the hint slot of who gave the order: each reason once a day."""
+    def _mend_say(self, pid, why, reason=None):
+        """Why the repairs (or the forge) wait, in the hint slot of who gave the order: each reason once a day."""
         if pid is None or pid in self.bots:
             return
         said = self._mend_said.setdefault((pid, self.day), set())
-        if why.code not in said:
-            said.add(why.code)
+        reason = reason or why.code
+        if reason not in said:
+            said.add(reason)
             self.refuse(pid, why)
 
     # ------------------------------------------------------------------------------------------- the work
