@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { LIGHT, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, torchShadows } from "../art/fangMaterials";
 import { LIGHT_BLOCKERS, LightShadows, PER_FRAME, clearOf, discMeets, inReach, lightAt, lightBoxes, lightEntries, lightTable, type Box, type LightRow } from "./fangLight";
 import fixture from "./fangLight.fixture.json";
@@ -100,6 +100,11 @@ describe("the one pool shader (LS-R10, R12)", () => {
   it("only the pools' own light is cut: night vision's floor and the ground's come after it", () => {
     const f = compiled(groundMaterial({ get: () => new THREE.Texture() } as any)).fragmentShader as string;
     expect(f.indexOf("gShadeFloor - fangHave")).toBeGreaterThan(f.indexOf("fangPoolLight(vFangWp)")); expect(POOL_GLSL).not.toMatch(/gShadeFloor|NvFloor/);
+  });
+  it("the tables' towns stay with the tests: only they and the light bench name the fixture, and nothing imports the bench", () => {
+    const root = new URL("../../", import.meta.url), names = (readdirSync(new URL("src/", root), { recursive: true }) as string[]).map((f) => `src/${f}`).concat((readdirSync(new URL("scripts/", root), { recursive: true }) as string[]).map((f) => `scripts/${f}`)).filter((f) => /\.(ts|tsx|js|mjs|cjs|html)$/.test(f));
+    const says = (what: string) => names.filter((f) => (readFileSync(new URL(f, root), "utf8") as string).split("\n").some((l) => l.includes(what) && !/^\s*(\/\/|\/?\*)/.test(l))).sort();
+    expect(names.length).toBeGreaterThan(100); expect(says("fangLight.fixture")).toEqual(["scripts/fang-light-bench.mjs", "src/games/fangLight.test.ts"]); expect(says("fangLightBench")).toEqual(["scripts/fang-light-bench.mjs", "src/games/fangLight.test.ts"]);
   });
   it("the ground's samplers fit: 16 with the shadow map", () => {
     const of = (f: string) => [...f.matchAll(/uniform (?:\w+ )?u?sampler2D ([^;]+);/g)].flatMap((m) => m[1].split(",").map((n) => n.trim()));

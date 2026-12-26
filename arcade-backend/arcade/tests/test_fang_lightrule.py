@@ -3,6 +3,7 @@ of the brief "Numbers (LS)" items 1 and 8). Also writes the client twin's fixtur
 layouts, and those are the server's alone (TP-R1): cut into 8 m squares, each in its own frame and turned, shuffled, without
 walls, gates, names, sizes or order. The squares can only be made where the layouts are (fang_plans.py); the check that the
 server answers as the fixture says needs nothing but the fixture."""
+import ast
 import json
 import math
 import os
@@ -322,8 +323,9 @@ def test_the_clients_copy_of_the_light_is_the_servers():
     assert edge == 6000
 
 
-def test_the_fixture_shows_no_layout():
-    """TP-R1: only squares about their own middle; no name, no wall line, nothing that says which town or where."""
+def test_the_fixture_has_no_map_metres_and_no_names():
+    """TP-R1: squares about their own middle, never where on the map, and no word that says which town. The lights and the
+    boxes themselves are in it: it is for tests and the light bench, and no build holds it (fangLight.test.ts)."""
     if not FIXTURE.is_file():
         pytest.skip("arcade-frontend not mounted")
     text = FIXTURE.read_text()
@@ -331,3 +333,13 @@ def test_the_fixture_shows_no_layout():
     assert set(fix) == {"const", "squares"} and all(set(t) == {"l", "b", "g", "e"} for t in fix["squares"])
     assert not any(w in text.lower() for w in ("plan", "ring", "firelight", "watchpost", "wall", "gate", "size", "s0", "turn"))
     assert all(abs(v) <= TILE / 2 + 2 * BRAZIER + 6 for t in fix["squares"] for q in (*t["l"], *t["b"]) for v in q)  # never map metres
+
+
+def test_only_tests_name_the_fixture():
+    """The game's own code never reads the fixture (its page side: fangLight.test.ts)."""
+    for f in Path(__file__).resolve().parents[1].rglob("*.py"):
+        if "tests" in f.parts:
+            continue
+        tree = ast.parse(f.read_text())
+        docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body and isinstance(n.body[0], ast.Expr)}
+        assert not [n for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and "fangLight" in n.value and id(n) not in docs], f
