@@ -1776,21 +1776,70 @@ Step 32
 3. "110 B/s" becomes 150, `tg` and `vc` together.
 4. Its unseen-loss test uses UD-R7's harness and spots.
 
-#### WB-LS: torch shadows (constraints; details at step 36)
-LS-C1 One geometry, two mirrors: per light, 512 angle bins -> distance to the first blocker, nearest bin, no interpolation. A
-    point is lit by a light if d ≤ R and d ≤ table[bin] + 0.05 m; pool brightness is unchanged. Python prototype: 0.3 ms (torch)
-    to 0.8 ms (brazier) Mac per light with a 27-wall ring and 12 buildings.
-LS-C2 Rebuilt only when a solid light-blocking building within R appears or goes, or the light itself does; never for lit /
-    unlit, HP, stage, stone, a gate that opens for a walker, or units. ≤ 4 lights a tick; a point query is O(lights in its
-    `LCELL` cell). `lit_spots`, `_lit_key` and `_vlit_key` must key on a new `light_version`: today they key on the lights
-    alone, so a fallen wall would leave stale answers. `lit_spots` (3 ms, up to 10 on a busy Mac) at most twice a second.
-LS-C3 Three sets of inputs, one function: the server's truth (sight, status slot), a side's remembered buildings and lights
-    (vampire bots), the viewer's static (drawing). The server never sends tables or shadow shapes: they would show a building
-    the viewer has not seen. The status slot always tells the truth.
-LS-C4 L1 / L2 stay: 4 point lights, no point-light shadows. The pools on ground, buildings and actors are already one shader
-    function (`fangPoolLight`); it samples one R16F / R32F texture (512 x 32, NEAREST, updated in place) only for pools with
-    x < 1. No new draw call or light, ≤ 1.0 ms at 4x throttle, compiled at load (R4). Building faces need a bias ≤ 0.3 m.
-LS-C5 `GROUND_POOLS` is 24 and the server cap is 32: every lit pool that reaches the visible ground must be drawn. Test with 32.
-LS-C6 Agreement pair: pytest writes 2 000 points (≥ 500 within 1 m of a shadow edge) x 3 layouts; vitest agrees on lit /
-    unlit for 100% of them (same bins) and on light within 0.02. Softening the drawn edge stays within 0.25 m of it.
-LS-C7 Wire: no shadow shapes, no tables, no new light field. The vampire's status uses `me.hidden`, `seen_by` and `light`, which exist. Lit or unlit stays in the static's `lights`, as that side last saw it.
+#### WB-LS: torch shadows and lurking (cto, step 36, 2026-12-26; brief "Numbers (LS)" at fd392cc6)
+Replaces LS-C1 to C7 (C1 = R2, C2 = R5, C3 = R7, C4 and C5 = R10, C6 = R4, C7 = R14). Numbers marked (p) are from a Python prototype on the Mac: 32 lights, 15 blocking buildings, no match run. A Pi takes 2-3 times as long.
+
+**One rule, one source**
+LS-R1 **The light at a spot.** Each lit light in reach gives p = 1 - 0.6 (d / R)^2 (`fang_sun.pool`) and is *clear* or *cut* there. C = the strongest clear one, X = the strongest cut one (0 if none).
+    **Light = C if C >= X or C >= 0.7, else 0** (then the moon's 0.15 counts). That is the brief's rule in one line; a tie is lit, and the order of the lights never matters. Flicker, colour and a brazier's dimmer foot play no part in it.
+LS-R2 **Clear or cut:** per light a table of 512 angle bins, each `near` (where the ray enters the first blocking box) and `exit` (where it leaves that box). Nearest bin, no interpolation.
+    Clear if d <= near + 0.05, **or d < exit - 0.3**. The second part leaves a building's own inside and roof as today: without it a bowman on a tower would stand in the tower's own shadow, and every roof would turn dark. Its back wall is dark.
+    Against exact geometry 0.1% of points differ, none farther than 0.08 m from the true edge (p).
+LS-R3 **What blocks:** one set, `LIGHT_BLOCKERS = {storehouse, forge, tower}`, solid ones (stage from 1 worker-second, not rubble), box as in the static row (both sides use the row's rounded numbers). A faded building blocks; a ghost site doesn't. A light inside a box ignores that box.
+LS-R4 **Agreement.** `fang_light.py` holds rule, table and constants (512, 0.05, 0.3, 0.7, 0.6, radii, blockers). pytest writes `fangLight.fixture.json`: the constants, and lit / unlit and light on a 1 m grid over the town in **all nine plan layouts**, plus 2 000 points within 1 m of an edge in three of them.
+    vitest: constants equal; lit / unlit equal at every point more than 0.05 m from an edge and at 99.9% of all; light within 0.02. The shader's numbers come from the same TS constants (template strings).
+    One GPU check in the bench (as the shade mask does): the drawn ground against the fixture in three layouts, the edge within 0.25 m.
+
+**Server**
+LS-R5 **Tables** are kept by content: (light x, y, R, blocking boxes in reach). The truth, the humans' memory and the vampires' memory share one store (<= 128 tables, 4 KB each, oldest out), so three points of view cost little more than one.
+    - Built again only when a blocking building in a light's reach appears or goes, or a light is new. Never for lit / unlit, HP, stone, gates, walls, units. Two versions: `block_ver` (tables) and `light_ver` (answers; also lit / unlit).
+    - One table: torch 0.14 ms, worst 0.35 (p). **At most 4 a tick**, a new light's first; the old table serves until the new one is whole. So a building is right within 3 ticks, a light that goes out on the next one. All are built by day: nothing extra at dusk.
+LS-R6 **Queries:** one function for every caller of 37a. The sight pass keeps its `LCELL` grid. <= **0.08 ms a tick on average at 6v6 with 32 lights on the Pi**, no tick more than 5 ms above today's. A point against all 32 lights: 5.4 us, today 7.8 (p): the squares first, the angle only for lights in reach.
+    `_lit_key`, `_vlit_key`, the stand points and `lit_spots` key on `light_ver`. `lit_spots`: at most twice a second and <= 1.3x today's time; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
+LS-R7 **Whose knowledge**
+    | Who | Buildings and lights |
+    |---|---|
+    | sight, `me.hidden`, `me.light`, `me.seen_by`, arrows | the truth |
+    | recall, waiting spots, repair stands, person or bot villagers | **the humans' memory** (`hrows`), lights included. Today they read the real lights: a light gone unseen moves people at once |
+    | vampire bots | the vampire side's memory (`_side_static`) |
+    | a page's picture | that page's own static |
+LS-R8 **37a changes nothing** (2 000 points, a seeded night, 44 matches equal row by row), except that it leaves the real lights where LS-R7 says memory: that change goes into 37b.
+LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memory version, <= 200 points a tick, and kept; a lurk is chosen from that list. (A 1 m raster of the town at once would be about 10 ms.) The human bot's torch likewise, by day.
+    One lurk think <= 0.2 ms. VB-R1's leak test covers buildings and lights unseen by its side.
+
+**Picture**
+LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight` reads one RG16F texture 512 x 32 (`near`, `exit`; 64 KB, NEAREST) with `texelFetch`, at most 2 fetches for a pool in reach. **LS's share: 0 draw calls, 0 triangles, 0 in the shadow pass**, at every size. Freed calls (82 / 84 and 101 / 103) stay free.
+    - **All 32 lights:** `GROUND_POOLS` 32, but the client packs only pools whose disc meets the picture's ground to the front, and the loop stops at their count (a uniform). A village seen from the middle then costs what it has, not 32.
+    - Time: tables <= 0.1 ms each in the browser, at most 2 a frame, <= 0.5 ms a frame at 4x throttle. Pixels: the frame at the heaviest night scene <= 10% longer on the GPU than main, at 1280x800 and 844x390 (phone pixel ratio); a phone draws a third of the area. If it is more: one fetch a pool, hard edge.
+    - Samplers: the ground uses 11 of its own plus the shadow map; with this one <= 16 on every material (test). Compiled at the load gate (R4), so the first shadow causes no hitch.
+    - Softening <= 0.25 m across, from geometry, never from the flame. The **seams** need it too: where C passes X and where C passes 0.7 the ground goes from lit to dark in the open.
+LS-R11 **Changes:** a building placed (solid), fallen or first seen, or a light seen going out: that light's row of the texture, in the frame its static arrives. No fade needed. Several in one static: one upload.
+LS-R12 **Vampires see it and see through it.** The cut changes the pool's part only. Night vision's floor (`addNvFloor`), names, health, rows and what is drawn at all stay. Test: the ground in a gap has at least the brightness of unlit ground outside. Humans: as dark as moonlit ground, not darker.
+LS-R13 Everything that stands inside the town's line takes its torchlight from the pools (`addPools`), else it glows in a shadow: the yard props, smith and hammer are checked. Trees and rocks keep the 4 point lights as today.
+
+**Who learns what**
+LS-R14 **No new wire field** (only the constant of LS-R19.5 in the static), no table, no shape, no "this spot is dark". A shadow on a page follows the building and the light as that side last saw them, both ways: a tower fallen unseen keeps its shadow.
+    - The vampire's slot tells the truth, so it can hint at a building it hasn't seen. Accepted by the brief.
+    - A person never learns that a shadow is occupied: `assert_human_blind`, a vampire in a town shadow against none: standing, feeding, dragging, 100 ticks, byte-equal view, static and events, for a person at 2 m, a teammate, a watcher.
+    - `assert_vampire_blind`: a tower or torch built or lost unseen: same static, same bot choices. `me.light` and `me.hidden` may differ only where the vampire itself stands.
+LS-R15 **Dawn line:** the shadow is judged at the moment of death by the truth, but named only if this player's side remembers that building, and only for a death it knows (`death_known_to`, "taken" or "found"). It rides on the dawn event of that person; none for vampires and watchers.
+LS-R16 **Forge near the centre:** own commit in 37, factor in the rules, measured to the forge's middle. The page's time left comes from the server.
+
+**Joined corners**
+LS-R17 Torchlight: no longer an issue, walls don't block it. Sunlight: a corner still lets sun through its 0.70 m gap, server and drawn shade alike (TP-R4), so nothing is unfair. **Leave it.** LS doesn't touch it.
+LS-R18 **If the owner wants the town wall to throw torch shadows later:** no rewrite.
+    - Add `wall` and `gate` to `LIGHT_BLOCKERS`. The picture costs nothing more: same texture, same fetches. Tables take twice as long: torch 0.27 ms, worst 0.63; all 32: 10 ms instead of 5 (p), still 4 a tick.
+    - Then also: a gate's state (bar broken) joins the key, and each join's box blocks light on both sides, or a beam shines through every corner.
+    - The real cost is the game: the brief's 72-100% dark outer face, 7-10 more torches a plan, N8, N13, siege and bots again. That is a design step, not a switch.
+
+**Order**
+LS-R19
+    1. **Now, on `work/fang-ls` from main (36b, new):** new files only, and `fangMaterials.ts`, which neither step 28 nor UD1 changes.
+       `fang_light.py` (rule, tables, fixture, tests), its TS twin, the shader part. Without a texture the shader draws as today. Then **a look first**: the bench in three layouts, both views; the art-director judges the seams of LS-R10 before anybody builds on the rule.
+       If a seam across open ground looks wrong, the brief's 0.7 rule comes back to the game-designer, while it is still cheap.
+    2. **37a, 37b** after UD1 and the ST steps are merged: they touch `fang.py`, `fang_night.py`, `fang_vampire.py`, `fang_repair.py`, which step 28, UD1 and ST change. 37a small, 37b middle, the forge a third commit.
+    3. **39** (small after 36b): filling the texture from the static, 32 lights, tips, dawn line. **Before 38**, so bots are judged with the picture on.
+    4. **38** (the largest): bots, ramp, 44 matches.
+    5. One deploy (step 40) for all: never server without picture, or a vampire would be hidden in ground drawn lit. A page newer than its server draws none: the static names `torch_shadows: 1`, a constant of the rules.
+LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
+
