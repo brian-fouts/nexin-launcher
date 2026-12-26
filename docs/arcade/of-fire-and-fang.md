@@ -6333,6 +6333,92 @@ ST4. **Frontend** (game-dev): Village popover (HUD button), steppers per target,
 ST5. **cto review** + **verify and ship** (verifier local -> push to main / CircleCI -> verifier live); "What's next"
      -> "What's new".
 
+## Unseen deaths (game-designer, 2026-12-26)
+
+Fault in the live game (cto, "Open" under ST-R16): a person's page learns of an unseen death at once. The row turns to "dead" where it lies, `r[4]` and `r[8]` drop. That undoes the owner's missing notice
+("when someone realizes that they have gone missing"). Own step, before or with step 32. All seconds are x f.
+
+**The rule in one line: the page shows what the village knows. A villager who fell unseen counts as out at work until someone hears it, sees it, or misses him.**
+
+**1. Why nobody will see a frozen villager**
+
+| Distance from your hero | |
+|---|---|
+| 28 m | the far corner of the widest screen (`cam_reach`); there is no minimap |
+| **30 m** | the scream (`SCREAM_R`): you hear every villager who falls this near, at once |
+| 25 m | your orders reach free villagers this far; only your own followers can be further |
+
+- So a death on your screen is always known to you at once, and an unknown one is always off your screen. No figure has to be faked in view, and nothing looks like a bug.
+- **Living villagers stay as today:** drawn wherever they are on your screen, also in the dark.
+- **This link is now a rule: `SCREAM_R` >= `cam_reach` + 1 m**, with a test. Whoever moves the camera moves the scream.
+
+**2. The figure on the map**
+
+| When | What the page has |
+|---|---|
+| He falls within 30 m of your hero | as today: he falls where he stood, you read "Cora was taken east of the village". A body an unseen vampire then moves stays where you last saw it (`hrow`), as built |
+| He falls further away, unheard and unseen | his row stays as it was last sent: alive, same place, same job. It is off the screen |
+| Your hero then comes within 30 m of that row, still unknown | the row goes before it can enter the screen. **No figure, no body, no line.** Living ones are where they are; he simply isn't |
+| Someone of the village sees the body | the body is drawn, for all; "Cora was found dead ..." as built |
+| Missing notice, body not found | no figure and no body. Today the body is drawn on every human page, also in the dark and never found: that ends. A body needs a villager or hero who sees its spot (`_side_sees_spot`), as an enemy's does |
+
+- **Fallen heroes:** the camera stays at the body, so their player hears the scream within 30 m of it too. That is for their page and line only; it doesn't make the village know.
+- The frozen row differs from a living one in the data, never on the screen. If the cto wants that closed too: send no place and no state for **any** townsperson beyond 32 m, living or not. Same picture, fewer bytes.
+
+**3. When everything else changes.** Two clocks, both built already:
+- **The village knows** = `dead_known`, or one living hero of the village, a person's or a bot's, was told (taken or missing). ST-R9's roster is this list; use one roster for all of it.
+- **You know** = `death_known_to(you)`.
+
+| Changes when the village knows | Changes when you know |
+|---|---|
+| villagers `r[4]`, people `r[8]`, hungry `r[7]` | your follower count and workers among them (`fol`, `fw`), Ready tiles (`fl`) |
+| the settler's price **and** what is paid, the cap | your selection |
+| skills, titles, hand marks (`sk`, `ti`, `bh`: today he leaves all three at once, and `bh` is even resent for it) | the refund of an upgrade or weapon you paid (as built) |
+| repairers, plan builders, smith; the ten targets and their shortfall | the dawn lines "n sent to the quarry were killed": count only those you know of |
+
+- **Orders to a follower who fell unseen** are answered like any other ("Gathering wood: 3 villagers", he is one of them). Nothing happens, and nothing says why. What the order cost comes back when you know.
+- **Never faked:** the real stock, buildings and upkeep. A dead villager eats nothing and carries nothing.
+
+**4. When it becomes known: today's rules stay, one fault to fix**
+- Heard (30 m), seen by anyone, body found, or missed: unseen for 60 s, day and night. By day that is over the longest trip (34 s). The notice then goes to his leader, or to the storehouse board, and from there to who passes. Right as it is:
+  a minute of not knowing is the vampire's reward for a clean kill, and short enough that the name still means something.
+- **Fault: a hidden body is never missed.** `_remove_body` takes the unit away and `_notices` walks over units only: no "missing", ever (checked: same kill, notice after 60 s with the body left, none with it covered). Today the head count tells;
+  with item 3 the count would stay wrong for the whole match. The roster must keep him until the notice is born: same 60 s, name, title and last seen place. Hiding a body still wins what it should: no evidence and no "found dead".
+- No roll call at dusk or dawn and no search verb: 60 s covers the owner's "coworker finds the job abandoned".
+
+**5. The others**
+- **Taken away alive:** not in the game (capture is parked, only bodies are dragged). If it comes: the same rule, he is missing after 60 s, and "is back" if he returns.
+- **A follower** out of 30 m: items 2 and 3.
+- **A bowman in a tower:** the same rule; the tower reads as manned until the village knows. It stops shooting, and what only he saw is no longer live: you see its last-seen marks. That is true, and it is the clue.
+- **Other players' heroes:** no change. Everybody knows at once, the edge arrow goes. They are people at the same table; hiding it would be a riddle about the player, not the vampire.
+- **Vampires, watchers, end of the match:** no change.
+
+**6. Clues that stay, on purpose.** The world may tell, the interface may not:
+- his loads stop, a site he built stands still, a tower is silent, one portion is left over at dawn, a follower doesn't come back, and nobody is at the quarry when you walk there. A careful player beats the 60 s that way, and has earned it.
+- Not allowed: a number, list, price, colour, sound, marker or refusal that changes at the moment of death.
+
+**7. Bots of the human side know what people know**, by the same roster: also a bot village's settlers (`bot_settle` counts the truth today) and any bot choice by head count. They may not react to the death itself, only to the news.
+
+**8. Balance**
+- Items 2, 3, 5 and 6 are views and answers for people: **the 44 bot matches stay equal row by row.** Build and check them as the first commit.
+- The notice for hidden bodies and `bot_settle` by the roster do change them: hero bots get more names, so they ring the bell or search 20 s more often. Second commit, judged by the 44 matches' usual limits, not by equality. I expect little: a settler comes at dawn anyway, and a search
+  is by day only. If a limit breaks, bring me the numbers; the fix is then in the bots' search, never in leaving the notice out.
+- In people's matches the settler discount starts up to a minute later. Price, income, upkeep: unchanged.
+
+**Done means**
+1. Test: `SCREAM_R` >= `cam_reach` + 1.
+2. A gatherer killed 40 m from every human, compared with the same game without the kill: for 59 s the same `r[4]`, `r[7]`, `r[8]`, `r[9]`, `r[10]`, `sk`, `ti`, `bh`, `me`, `tg` and events. Gather loads and stock may differ (item 6). His row is alive and at its last place.
+3. The hero walks there at night without seeing the body: at 30 m the row goes, no body, no event. A villager with a view of the spot: body drawn, "found dead" once.
+4. Killed at 29 m: falls on that page at once, with the line; a second person's page 60 m away keeps the row; `r` drops for both.
+5. Body covered 10 s after an unseen kill: exactly one "missing", at 60 s, with name, title and last seen place, and no position of the body. Also with the 60-people cap and after the body cap of 40.
+6. After "missing", body not found: no body row in any human view until someone sees the spot.
+7. A follower killed 40 m away: `fol`, `fw`, `fl` and the selection keep him until his leader is told; an order to him gets the same answer as with him alive; a paid upgrade comes back once, then.
+8. Settler: the price shown is the price paid, before and after the village knows.
+9. A bowman killed unseen: the tower reads manned until known. A teammate's hero: gone at once.
+10. The dawn line counts only the dead this player knows of.
+11. The 44 matches: equal rows after commit one; inside every limit after commit two.
+12. Vampires' and watchers' views byte-equal to before (`assert_vampire_blind`).
+
 ## The vampire bot visits every night (designed with the owner 2026-12-21)
 
 Owner's words: "Owner answers", 2026-12-21. Today the bot prowls the dark ring and strikes only under the N12 threat
