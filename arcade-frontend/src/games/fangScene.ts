@@ -28,14 +28,14 @@ import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, modelsFor, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
-  STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, clipTf, CLIP_FROM, isBody, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
+  STATE, WORKING, CHOP_NONE, ChopClaims, chopStand, chopTrees, clipOrFallback, clipTf, CLIP_FROM, isBody, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
 import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScenery";
 import { groundLayers } from "../art/fangGroundLayers";
 import { FangBuildingKit, berryMaterials, buildingPools } from "../art/fangBuildings";
 import { buildingRows, type BuildingRow } from "./fangVillage";
-import { POSE, REPAIR_NIGHT, WORK_CONTACT, WORK_NONE, newRest, smithStand, workPose, type Rest, blowStep, mendClip, workBuilding, workStand } from "./fangRepair";
+import { POSE, REPAIR_NIGHT, WORK_CONTACT, WORK_NONE, newRest, placeStep, smithStand, type Rest, blowStep, mendClip, workBuilding, workStand } from "./fangRepair";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
 import { BITE_GROUND, BODY, biteGround, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
@@ -1152,10 +1152,7 @@ export class FangScene {
       const chop = u.state === WORKING ? chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT, CHOP_CLAIMS) : CHOP_NONE;
       // RP: a body mending or tearing stands where its blow or grip meets the building; done, it stays there till it moves (workPose)
       const onWork = u.state === STATE.repairing || u.state === STATE.tearing || u.state === STATE.forging, work = onWork ? this.workAt(a, u, now) : WORK_NONE;
-      const rest = a.work?.rest, posed = !chop && !!rest && (!!work || rest.on);
-      if (posed) workPose(a, rest, u.x, u.y, u.a, work, WORK_OUT, dt);
-      if (posed && work && u.state === STATE.forging) { POSE.run = false; POSE.a = WORK_OUT.a; } // VS: the server put him there: the last few cm without a step
-      else { if (rest) rest.on = false; chopEase(a, chop ? CHOP_OUT.x - u.x : 0, chop ? CHOP_OUT.y - u.y : 0, dt); }
+      const posed = placeStep(a, a.work?.rest, u, work, WORK_OUT, chop ? CHOP_OUT : null, dt);
       const step = posed && POSE.run, face = POSE.a; // on its last steps in
       if (a.lie && (Math.abs(u.x - a.lie.x) > 0.05 || Math.abs(u.y - a.lie.y) > 0.05)) a.lie = undefined; // moved again
       const ux = u.x + a.ox + (a.lie?.ox ?? 0), uy = u.y + a.oy + (a.lie?.oy ?? 0);
