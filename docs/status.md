@@ -507,3 +507,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
     `fang_creatures.py`; if not, add creatures to `test_no_takeover.py`).
 - 2026-12-26: **Skimmer Skirmish feedback edfd9d5d**: lasers, missiles and bouncing lasers never end in mid-air on their shooter's screen, and
   Orbital Yards (the default map) has no conveyors any more. Rules and numbers: docs/arcade/skimmer-skirmish.md, "Owner feedback edfd9d5d".
+- 2026-12-26: **Skimmer Skirmish**: bot habits and dodging scale with difficulty, allied ships block allied shots (not grenades), nobody leaves the
+  pen until they move, and the laser fires harmlessly in the pen. Rules and numbers: docs/arcade/skimmer-skirmish.md, "Owner rules 2026-12-26".

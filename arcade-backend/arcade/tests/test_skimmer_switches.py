@@ -111,7 +111,9 @@ def test_start_rush_is_always_contested(name):
     start = g.t
     # the defender: out of the pen at its farthest spawn, then along the route at SPEED (scripted, no physics)
     while not b.alive:
+        g.command(b.pid, {"mx": 1})  # you leave the pen by moving
         g.step(DT)
+    g.command(b.pid, {"mx": 0})
     b.x, b.y = spot
     b.shield = 0.0
     walked = [0.0]

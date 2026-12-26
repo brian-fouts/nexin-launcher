@@ -235,6 +235,8 @@ def test_death_then_respawn_with_shield():
     g._kill(a, b, "bolt")
     assert not a.alive and a.cause["w"] == "bolt" and a.cause["by"] == "Bob"
     for _ in range(int(sk.RESPAWN * 30) + 2):
+        if not a.alive:
+            hold(g, a, mx=1)  # you leave the pen by moving (owner 2026-12-26)
         g.step(DT)
     assert a.alive and a.shield > 0 and a.hp == sk.HP
     assert sk.dist(a.x, a.y, *g.arena.stand[0]) <= sk.BASE_ZONE
@@ -1017,6 +1019,7 @@ def test_a_dead_ship_waits_in_its_pen_for_the_respawn_wait(wait):
     assert not a.pen and not a.alive and a.down == sk.DOWN == 2.0 and (a.x, a.y) == spot
     ticks, penned = 0, False
     while not a.alive:
+        hold(g, a, mx=1 if ticks % 2 else -1)  # on the move: out the moment the wait is up
         g.step(DT)
         ticks += 1
         if not a.alive:
@@ -1140,12 +1143,13 @@ def test_rejoin_while_down():
         ticks += 1
     assert abs(ticks - sk.DOWN * 30) <= 1
     while not a.alive:
+        hold(g, a, mx=1)
         g.step(DT)
         ticks += 1
     assert abs(ticks - sk.RESPAWN * 30) <= 1
 
 
-def test_a_pen_ship_cannot_fire_cast_or_be_hurt_and_bots_dont_see_it():
+def test_a_pen_ship_cannot_cast_or_be_hurt_and_bots_dont_see_it():
     g, a, b = duel()
     pen_now(g, a, b)
     a.mana, a.cd = sk.MANA_MAX, 0.0
@@ -1155,8 +1159,9 @@ def test_a_pen_ship_cannot_fire_cast_or_be_hurt_and_bots_dont_see_it():
         for _ in range(10):
             g.command("a", {"mx": 0, "my": 0, "ax": a.x + 200, "ay": a.y, "fire": 1, "fire2": 1})
             g.step(DT)
-    assert not [p for p in g.bolts + g.rics + g.wisps + g.flasks if p.get("o") == "a"]
-    assert a.shots == 0
+    assert not [p for p in g.rics + g.wisps + g.flasks if p.get("o") == "a"]
+    assert a.shots == 0 and all(p["pn"] for p in g.bolts)  # only its harmless laser (owner 2026-12-26)
+    g.bolts.clear()
     # nothing hurts it: damage, a bolt flown through it, a grenade burst on it
     g.damage(a, 50, b, "bolt")
     put_bolt = {"id": 999, "o": "b", "tm": 1, "x": a.x - 40, "y": a.y, "vx": sk.BOLT["speed"], "vy": 0.0,
@@ -1433,7 +1438,7 @@ def test_death_empties_every_charge_and_regen_waits_for_the_pen_exit():
     assert a.charges == {"ricochet": 0, "seeker": 0, "grenade": 0} and v["ch"] == [0, 0, 0] and v["rf"] == [0, 0, 0]
     ticks = 0
     while not a.alive:
-        hold(g, a, mx=0, my=0)
+        hold(g, a, mx=1, my=0)
         g.step(DT)
         ticks += 1
         if not a.alive:
@@ -2183,14 +2188,20 @@ def test_bot_picks_the_best_charged_special():
     assert not g._bot_pick(s, e, 4 * TILE)  # no charges: the laser only
     charged(g, s, "ricochet")
     assert g._bot_pick(s, e, 4 * TILE) and s.special == "ricochet"
+
+    def pick(d):  # changing the selected special takes a bot `swap` s
+        if g._bot_pick(s, e, d):
+            return True
+        g.t += sk.BOT_SKILL[g.skill]["swap"] + 0.01
+        return g._bot_pick(s, e, d)
     charged(g, s, "seeker")
-    assert g._bot_pick(s, e, 4 * TILE) and s.special == "seeker"
+    assert pick(4 * TILE) and s.special == "seeker"
     charged(g, s, "grenade")
-    assert g._bot_pick(s, e, 4 * TILE) and s.special == "grenade"
+    assert pick(4 * TILE) and s.special == "grenade"
     e.x = s.x + 1.5 * TILE  # too close for a grenade: the missile
-    assert g._bot_pick(s, e, 1.5 * TILE) and s.special == "seeker"
+    assert pick(1.5 * TILE) and s.special == "seeker"
     s.gap["seeker"] = 0.3  # its refire gap: the next best
-    assert g._bot_pick(s, e, 1.5 * TILE) and s.special == "ricochet"
+    assert pick(1.5 * TILE) and s.special == "ricochet"
 
 
 def test_bots_use_their_specials():
@@ -3512,19 +3523,358 @@ def test_every_ship_starts_in_its_holding_pen_then_leaves_after_the_wait():
         assert g.arena.pen_of[int(s.y // TILE) * g.arena.cols + int(s.x // TILE)] == 1 + s.team
     assert g.view("a")["me"]["alive"] is False and next(p for p in g.view("a")["s"] if p["id"] == "a")["pn"] == 1
     for _ in range(2 * sk.TICK + 2):
+        if not a.alive:
+            hold(g, a, mx=1)
         g.step(DT)
     for s in (a, b):
         assert s.alive and not s.pen and s.shield > 0 and s.deaths == 0
         assert sk.dist(s.x, s.y, *g.arena.stand[s.team]) <= sk.BASE_ZONE
 
 
-def test_pen_start_with_no_wait_spawns_on_the_first_tick():
+def test_pen_start_with_no_wait_spawns_on_the_first_move():
     g = sk.Game({"arena": "Orbital Yards", "respawn_wait": 0}, random.Random(1))
     g.seat("a", "Ann", 0)
     a = g.skiffs["a"]
     assert a.pen
     g.step(DT)
+    assert a.pen and not a.alive
+    hold(g, a, mx=1)
+    g.step(DT)
     assert a.alive and not a.pen
+
+
+@pytest.mark.parametrize("wait", [0, 1, 5])
+def test_nobody_leaves_the_pen_until_they_move(wait):
+    """Owner 2026-12-26: "while in the holding pen, you do not spawn until you move. this prevents people from being
+    camped while afk"."""
+    g = sk.Game({"arena": "Orbital Yards", "respawn_wait": wait}, random.Random(1))
+    g.seat("a", "Ann", 0)
+    bot = g.add_bot(1)
+    g.begin()
+    a, b = g.skiffs["a"], g.skiffs[bot]
+    for _ in range((wait + 20) * 30):
+        g.step(DT)
+    assert a.pen and not a.alive and g.view("a")["me"]["rs"] == 0
+    assert b.alive or b.deaths  # bots go at once
+    hold(g, a, fire=1, fire2=1, ax=0, ay=0)  # aiming and firing isn't moving
+    g.step(DT)
+    assert a.pen
+    hold(g, a, mx=0, my=-1)
+    g.step(DT)
+    assert a.alive and a.shield == sk.SHIELD
+    # killed while away, even with a wait shorter than the time at the death spot: the pen, not a spawn
+    g._kill(a, b, "bolt")
+    for _ in range((wait + 5) * 30):
+        g.step(DT)
+    assert a.pen and not a.alive and a.deaths == 1
+    # moving during the wait and then letting go doesn't count: it takes a move once the pen is open
+    g._kill(a, b, "bolt")
+    a.respawn = 3.0
+    g._to_pen(a)
+    for i in range(6 * 30):
+        if i < 30:
+            hold(g, a, mx=1)
+        g.step(DT)
+    assert a.pen
+
+
+def test_the_pen_laser_is_harmless():
+    """Owner 2026-12-26: "while in the holding pen, you can shoot your regular laser. it doesn't do any damage"."""
+    g, a, b = duel()
+    g._to_pen(a)
+    a.alive, a.respawn, a.mana = False, 60.0, sk.MANA_MAX
+    b.x, b.y, b.hp = a.x + 30, a.y, 50  # nobody gets in there: even so, nothing is hurt
+    hold(g, a, fire=1, ax=b.x, ay=b.y)
+    g.step(DT)
+    assert len(g.bolts) == 1 and a.mana < sk.MANA_MAX and [e for *_x, e, _to in g.events if e["k"] == "shot"]
+    assert len(g.view("a")["b"]) == 1  # you see it
+    for _ in range(60):
+        hold(g, a, fire=1, ax=b.x, ay=b.y)
+        g.step(DT)
+        b.x, b.y = a.x + 30, a.y
+    assert b.hp == 50 and a.shots == a.hits == 0 and a.pen  # not in the accuracy either
+    # one still flying as its shooter spawns stays harmless
+    g.bolts.clear()
+    g._fire(a)
+    a.pen, a.alive = False, True
+    for _ in range(20):
+        g._fly(DT)
+    assert b.hp == 50
+    g._to_pen(a)
+    a.alive = False
+    g.bolts.clear()
+    fill_bolts(g)  # a full room: pen shots never push a real one out
+    first = g.bolts[0]
+    a.cd, a.mana = 0.0, sk.MANA_MAX
+    hold(g, a, fire=1, ax=b.x, ay=b.y)
+    g._tick_skiff(a, DT)
+    assert g.bolts[0] is first and len(g.bolts) == sk.MAX_PROJECTILES
+
+
+# ------------------------------------------------------------------- allied ships block allied shots (owner 2026-12-26)
+def _allies(*xy):
+    """An open field with Ann (0), Bob (1) far off, and one ally of Ann per (x, y) in tiles."""
+    g, a = _open_field()
+    at(a, 20 * TILE, 20 * TILE)
+    a.a = 0.0
+    out = []
+    for i, (x, y) in enumerate(xy):
+        g.seat(f"c{i}", f"Cy{i}", 0)
+        c = g.skiffs[f"c{i}"]
+        c.alive, c.pen, c.shield, c.hp = True, False, 0.0, sk.HP
+        at(c, x * TILE, y * TILE)
+        out.append(c)
+    b = g.skiffs["b"]
+    at(b, 30 * TILE, 20 * TILE)
+    b.shield, b.hp = 0.0, sk.HP
+    return g, a, b, out
+
+
+@pytest.mark.parametrize("weapon", ["bolt", "ricochet", "seeker"])
+def test_an_ally_in_the_way_blocks_a_shot_and_is_not_hurt(weapon):
+    for ally_y, blocked in ((20, True), (22, False)):
+        g, a, b, (c,) = _allies((25, ally_y))
+        {"bolt": lambda: g._fire(a), "ricochet": lambda: g._launch_ric(a, 0.0),
+         "seeker": lambda: g._launch_wisp(a, 0.0)}[weapon]()
+        for _ in range(30):
+            g._fly(DT), g._fly_rics(DT), g._fly_wisps(DT)
+        assert (b.hp == sk.HP) is blocked and c.hp == sk.HP
+        kinds = [e["k"] for *_x, e, _to in g.events]
+        if blocked:
+            assert not g.bolts and not g.wisps
+            assert weapon != "bolt" or "puff" in kinds
+            assert weapon != "seeker" or "blast" in kinds  # the small blast a wall sets off
+            if weapon == "ricochet":  # it bounces off, as off any wall
+                assert not g.rics or (g.rics[0]["vx"] < 0 and g.rics[0]["n"] == 1)
+
+
+def test_a_grenade_passes_allies():
+    g, a, b, (c,) = _allies((22, 20))
+    a.ax, a.ay = 24 * TILE, 20 * TILE
+    at(b, 24 * TILE, 20 * TILE)
+    g._throw(a)
+    for _ in range(40):
+        g._fly_flasks(DT)
+    assert not b.alive and c.hp == sk.HP
+
+
+def test_a_stack_of_ships_fires_like_one():
+    """ "this keeps a stack of ships from firing a huge amount of weapons while only 1 of them takes damage": of ships
+    on top of each other only the front one's shots get out; exactly level, only one's."""
+    for step in (0.0, 1.0, 5.0, 12.0):
+        g, a, b, cs = _allies(*[(20, 20)] * 4)
+        ships = [a] + cs
+        for i, s in enumerate(ships):
+            s.x, s.a = s.x + i * step, 0.0
+        for s in ships:
+            g._fire(s)
+        for _ in range(5):
+            g._fly(DT)
+        front = ships[0] if step == 0 else ships[-1]
+        assert [p["o"] for p in g.bolts] == [front.pid], step
+        assert all(s.hp == sk.HP for s in ships)
+
+
+def test_ships_side_by_side_all_fire():
+    g, a, b, cs = _allies((20, 21), (20, 19))
+    for s in [a] + cs:
+        s.a = 0.0
+        g._fire(s)
+    for _ in range(5):
+        g._fly(DT)
+    assert len(g.bolts) == 3
+
+
+def test_deathmatch_has_no_allies():
+    g, (a, b, c, d) = dm_game()
+    for s in (c, d):
+        at(s, 9999, 9999)
+    a.shield = b.shield = 0.0
+    a.a = 0.0
+    x, y = next((x, y) for y in range(g.arena.rows) for x in range(g.arena.cols - 4)
+                if all(g.arena.passable(x + k, y) for k in range(4)))
+    at(a, (x + .5) * TILE, (y + .5) * TILE)
+    at(b, (x + 3.5) * TILE, (y + .5) * TILE)
+    g._fire(a)
+    for _ in range(12):
+        g._fly(DT)
+    assert b.hp == sk.HP - sk.BOLT["dmg"]
+
+
+# ------------------------------------------------------------------- bot skill (owner 2026-12-26)
+def _bot_duel(skill, dx=8.0):
+    """A bot of `skill` (team 0) that has seen Bob (a human) long enough, in the open."""
+    g, a = _open_field()
+    g.skill = skill
+    del g.skiffs["a"]
+    s = g.skiffs[g.add_bot(0)]
+    b = g.skiffs["b"]
+    for q in (s, b):
+        q.alive, q.pen, q.shield, q.hp = True, False, 0.0, sk.HP
+    at(s, 15 * TILE, 20 * TILE)
+    at(b, (15 + dx) * TILE, 20 * TILE)
+    g.t, s.ai["first"]["b"] = 10.0, 0.0
+    return g, s, b
+
+
+def test_bot_skill_is_ordered():
+    e, n, h = (sk.BOT_SKILL[k] for k in ("easy", "normal", "hard"))
+    for k in ("err", "react", "reflex", "swap", "settle"):
+        assert e[k] > n[k] >= h[k], k
+    assert e["waste"] > n["waste"] > h["waste"] == 0
+    assert e["dodge"] < n["dodge"] < h["dodge"] <= 1 and e["weave"] < n["weave"] < h["weave"] <= 1 and e["lead"] < n["lead"] <= h["lead"]
+    assert not e["allies"] and n["allies"] and h["allies"]
+
+
+@pytest.mark.parametrize("skill", sk.SKILLS)
+def test_a_bot_takes_time_to_change_its_special(skill):
+    g, s, b = _bot_duel(skill, 4)
+    s.special = "ricochet"
+    charged(g, s, "seeker", 1)
+    t0 = g.t
+    while not g._bot_pick(s, b, 4 * TILE):
+        g.t += DT
+        assert g.t < t0 + 5
+    assert s.special == "seeker" and g.t - t0 == pytest.approx(sk.BOT_SKILL[skill]["swap"], abs=2 * DT)
+    s.charges["ricochet"], s.charges["seeker"] = 1, 0
+    s.special = "ricochet"  # already selected: at once
+    assert g._bot_pick(s, b, 4 * TILE)
+
+
+@pytest.mark.parametrize("skill", sk.SKILLS)
+def test_a_bot_wastes_energy_and_pairs_shots_by_skill(skill):
+    k = sk.BOT_SKILL[skill]
+    g, s, b = _bot_duel(skill)
+
+    def think():
+        g.tick += 1
+        g.t += DT
+        s.charges = dict.fromkeys(sk.SPECIAL_IDS, 0) if not both else s.charges
+        fresh(g)
+        g._bot(s)
+    both = False
+    think()
+    assert s.fire
+    clear, g.line_of_fire = g.line_of_fire, lambda *_: False  # Bob steps behind a wall
+    n = 0
+    while s.fire:
+        think()
+        n += 1
+        assert n < 60
+    assert n * DT == pytest.approx(k["waste"], abs=2 * DT)
+    g.line_of_fire = clear
+    # a missile and the laser at once: only a hard bot; the others' laser pauses for `settle` s
+    both = True
+    at(b, 19 * TILE, 20 * TILE)
+    s.special, s.charges["seeker"] = "seeker", 1
+    think()
+    assert s.fire2 and s.fire is (k["settle"] == 0)
+
+
+def test_bots_that_know_better_hold_fire_behind_an_ally():
+    for skill, fires in (("easy", True), ("normal", False), ("hard", False)):
+        g, s, b = _bot_duel(skill)
+        g.seat("c", "Cy", 0)
+        c = g.skiffs["c"]
+        c.alive, c.pen = True, False
+        at(c, 18 * TILE, 20 * TILE)
+        fresh(g)
+        g._bot(s)
+        assert s.fire is fires, skill
+
+
+def _dodge_rate(skill, tiles, n=60):
+    """The share of single aimed lasers from `tiles` away a bot standing still in the open avoids."""
+    missed = 0
+    for i in range(n):
+        g, s, b = _bot_duel(skill, tiles)
+        g.rng.seed(i)
+        s.ai["i"] = i
+        g._bot_steer = lambda *_: (0.0, 0.0)
+        s.charges = dict.fromkeys(sk.SPECIAL_IDS, 0)
+        b.a = math.pi
+        g._fire(b)
+        while g.bolts:
+            g.tick += 1
+            g.t += DT
+            s.mana = 0.0
+            g._bot(s)
+            g.move(s, DT)
+            g._fly(DT)
+        missed += s.hp == sk.HP
+    return missed / n
+
+
+def test_bots_dodge_more_the_better_they_are():
+    """Owner 2026-12-26: "depending on their difficulty rating, they will do more or less to avoid getting hit". Never
+    certain, and from close up nobody has the time."""
+    easy, normal, hard = (_dodge_rate(k, 10) for k in sk.SKILLS)
+    print(f"\ndodged at 10 tiles: easy {easy:.0%} normal {normal:.0%} hard {hard:.0%}; at 6:",
+          *(f"{_dodge_rate(k, 6):.0%}" for k in sk.SKILLS))
+    assert 0.1 <= easy <= 0.5 and 0.45 <= normal <= 0.85 and 0.85 <= hard < 1.01
+    assert easy < normal < hard
+    assert _dodge_rate("hard", 2, 20) == 0
+
+
+def test_better_bots_are_hit_less_in_a_close_duel():
+    """A player 6 tiles away who leads every shot perfectly, 4 x 5 s: the better the bot, the fewer hit."""
+    share = {}
+    for skill in sk.SKILLS:
+        hits = shots = 0
+        for i in range(4):
+            g, s, b = _bot_duel(skill, 6)
+            g.rng.seed(i)
+            s.ai["role"], s.hp = "hunter", 10 ** 6
+            for _ in range(5 * 30):
+                g.tick += 1
+                g.t += DT
+                fresh(g)
+                s.charges = dict.fromkeys(sk.SPECIAL_IDS, 0)
+                g._bot(s)
+                s.fire = False
+                x0, y0 = s.x, s.y
+                g.move(s, DT)
+                at(s, clamp_(s.x, 5, 37), clamp_(s.y, 5, 37), (s.x - x0) / DT, (s.y - y0) / DT)
+                at(b, s.x + 6 * TILE if s.x < 21 * TILE else s.x - 6 * TILE, s.y)
+                b.cd -= DT
+                if b.cd <= 0:
+                    tf = sk.dist(b.x, b.y, s.x, s.y) / sk.BOLT["speed"]
+                    b.a = math.atan2(s.y + s.vy * tf - b.y, s.x + s.vx * tf - b.x)
+                    b.mana = sk.MANA_MAX
+                    g._fire(b)
+                g._fly(DT)
+            hits, shots = hits + b.hits, shots + b.shots
+        share[skill] = hits / shots
+    print("\nhit at 6 tiles:", {k: f"{v:.0%}" for k, v in share.items()})
+    assert share["easy"] > share["normal"] > share["hard"]
+
+
+def clamp_(v, lo, hi):
+    return min(max(v, lo * TILE), hi * TILE)
+
+
+def test_a_bot_only_dodges_what_it_sees_and_what_can_hit_it():
+    g, s, b = _bot_duel("hard")
+    g.rng.random = lambda: 0.0  # it dodges every shot it can
+
+    def look(x, y, vx, vy, **kw):
+        g.bolts[:] = [{"id": g.tick + 1000, "o": "b", "tm": 1, "x": x, "y": y, "vx": vx, "vy": vy, "life": 9, **kw}]
+        for _ in range(12):
+            g.tick += 1
+            g.t += DT
+            s.mx = s.my = 0.0
+            g._bot_dodge(s)
+        return s.mx, s.my
+    at(s, 20 * TILE, 20 * TILE)
+    assert look(s.x + 200, s.y + 5, -400, 0)[1] < 0  # away from its line, the near side
+    assert look(s.x + 200, s.y - 5, -400, 0)[1] > 0
+    assert look(s.x + 200, s.y, 400, 0) == (0, 0)  # flying away
+    assert look(s.x + 200, s.y + 60, -400, 0) == (0, 0)  # wide of it
+    assert look(s.x + 200, s.y, -400, 0, tm=0) == (0, 0)  # a friend's
+    assert look(s.x + 200, s.y, -400, 0, pn=1) == (0, 0)  # a harmless one
+    assert look(s.x, s.y - sk.BOT_SCREEN[1] - 10, 0, 400) == (0, 0)  # off its screen
+    s.shield = 2.0
+    assert look(s.x + 200, s.y, -400, 0) == (0, 0)  # shielded: no need
 
 
 def test_a_penned_ship_shows_an_undamaged_hull():
@@ -3854,7 +4204,7 @@ def test_deathmatch_spawns_out_of_every_enemy_sight():
     for _ in range(20):
         x, y = g.safe_spot(a)
         assert not any(g.arena.los(e.x, e.y, x, y) for e in (b, c, d))
-    a.alive, a.respawn = False, 0.0
+    a.alive, a.respawn, a.mx = False, 0.0, 1.0
     g._tick_skiff(a, DT)
     assert a.alive and a.home in g.dm_spots() and g.in_base(a)
 

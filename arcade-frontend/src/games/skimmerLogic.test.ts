@@ -833,7 +833,7 @@ describe("holding pen countdown (owner 2026-12-13)", () => {
     expect(penText(5)).toBe("Released in 5");
     expect(penText(4.1)).toBe("Released in 5");
     expect(penText(0.2)).toBe("Released in 1");
-    expect(penText(0)).toBe("Go!");
+    expect(penText(0)).toBe("Move to launch"); // owner 2026-12-26: you spawn when you move
   });
   it("a fresh start says you are in your pen, not destroyed", () => {
     expect(penTitle(undefined, undefined).title).toBe("In your holding pen");

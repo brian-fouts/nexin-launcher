@@ -32,6 +32,34 @@ Code (planned):
 - `arcade-frontend/src/games/skimmer.ts` (drawing, input) + `skimmerLogic.ts` (DOM-free, tested).
 - Tests: `arcade/tests/test_skimmer.py`, `skimmerLogic.test.ts` (+ per-step files below).
 
+## Owner rules 2026-12-26: bot skill, allies block shots, the pen
+
+Owner, in chat. These override the text below where they differ.
+
+- **Allied ships block allied shots** ("it just acts like a wall ... keeps a stack of ships from firing a huge amount of
+  weapons while only 1 of them takes damage"). Lasers stop with a puff, missiles set off their small wall blast, bouncing
+  lasers bounce off the hull. The ally is never hurt. Grenades and shrapnel pass. Of ships stacked on one spot only the
+  front one's shots get out (exactly level: the one that joined first). Deathmatch has no allies.
+- **The pen opens on the timer, you leave with your first move** ("you do not spawn until you move. this prevents people
+  from being camped while afk"). Aiming, firing or having moved earlier in the wait doesn't count. The pen line says "Move
+  to launch". Bots leave at once.
+- **The laser works in the pen and does nothing** ("something to do in there"): normal energy and rate, hits no ship,
+  not in the accuracy column, and never pushes a real shot out of a full room. No specials.
+- **Bot difficulty is habits too** (`BOT_SKILL`), on top of aim, lead and reaction:
+
+| | easy | normal | hard |
+|---|---|---|---|
+| time to change special (`swap`) | 1.2 s | 0.6 s | 0.2 s |
+| keeps firing after losing its line (`waste`) | 1.0 s | 0.3 s | 0 |
+| laser pause after a special (`settle`) | 0.8 s | 0.4 s | none, both at once |
+| holds fire behind an ally (`allies`) | no | yes | yes |
+| share of shots it sidesteps (`dodge`), after (`reflex`) | 35%, 0.4 s | 65%, 0.22 s | 95%, 0.15 s |
+| share of a duel spent strafing (`weave`) | 0 | 50% | 85% |
+
+  Measured with the tests: one aimed laser from 10 tiles is dodged 35% / 75% / 92% of the time; a player 6 tiles away who
+  leads every shot perfectly hits 91% / 45% / 19%. Bots dodge only shots on their own screen and never into
+  a wall, and don't weave while carrying a flag.
+
 ## Owner feedback edfd9d5d (2026-12-26): shots reach the screen edge, no belts on the default map
 
 Owner: "even while moving, the range of the weapons should reach the edge of the viewable play area at least. the only
