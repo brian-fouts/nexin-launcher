@@ -592,6 +592,8 @@ class Perception:
                     continue  # #1: this player already heard it was taken (no "missing" after "taken")
                 at = self.missing.get(uid, {}).get("at")
                 self.emit("missing", to=pid, n=self.name_of(uid), **({"at": at} if at else {}), **self._titled(uid))
+                if uid in self.fell and t < self.fell[uid].fell_t:
+                    continue  # an old notice, from when it lived: it would have come all the same
                 if self._any_up((pid,)):
                     self._village_learns(uid)
                 else:
@@ -684,8 +686,10 @@ class Perception:
                     if u.uid in self.missing:
                         self._news(u, "back")
                     continue
-            if u.uid in self.missing or u.uid in self.dead_known:
+            if self._missed(u.uid) or u.uid in self.dead_known:
                 continue
+            if u.uid in self.missing:  # it was missed while it lived and fell since: that is news again, in its time
+                last = max(last, u.fell_t)
             body = self.units.get(u.uid) if u.uid in self.fell else None
             if body is not None and self._village_sees(body, store=False):  # its body found: known dead, not missing
                 self.dead_known.add(u.uid)
@@ -696,10 +700,15 @@ class Perception:
                 self._news(u, "missing")
                 self._fell_drop(u.uid)
         # a body cleaned up: what was known stays known
-        for uid in [i for i in self.vseen if i not in self.units and (i not in self.fell or i in self.missing)]:
+        for uid in [i for i in self.vseen if i not in self.units and (i not in self.fell or self._missed(i))]:
             del self.vseen[uid]
             if uid not in self.missing:  # a hero bot told later still searches the place the notice names
                 self.vseen_at.pop(uid, None)
+
+    def _missed(self, uid) -> bool:
+        """Is there a missing notice of uid that still counts: for who fell unseen since, one from then or later?"""
+        m, f = self.missing.get(uid), self.fell.get(uid)
+        return m is not None and (f is None or m["t"] >= f.fell_t)
 
     def _news(self, u, kind):
         """A notice is born: a follower's hero notices it (its job giver), else the storehouse board holds it."""
@@ -729,6 +738,7 @@ class Perception:
                 return
         if was is not None and not self.result:
             self.fell[u.uid] = was
+            was.fell_t = self.t
             self.vseen.setdefault(u.uid, self.t)  # fallen before it was ever counted: it is missed as well
             self.vseen_at.setdefault(u.uid, self._store())
             self._fell_changed()
@@ -800,6 +810,18 @@ class Perception:
             self._fell_changed()
         self._fell_drop(uid)
 
+    def starve(self, u):
+        """Human or copy u starves at dawn. The dawn's line counts it, so the village knows who; the notice comes in its
+        time, the same for one who lay dead already."""
+        f = self.fell.get(u.uid)
+        if f is None:
+            self.kill(u.uid)
+        else:
+            if not self._missed(u.uid):
+                f.fell_t = self.t
+            self._taken(f, [pid for pid in self._human_pids() if self._hears(pid, f.x, f.y)])
+        self._village_learns(u.uid)
+
     def _fell_drop(self, uid):
         """Forget the copy of uid once nobody can ask for it: found, or missed with the village and its own hero told."""
         f = self.fell.get(uid)
@@ -807,7 +829,7 @@ class Perception:
             return
         if uid not in self.dead_known:
             hero = self.units.get(f.leader) if f.leader is not None else None
-            if uid not in self.missing or not f.told or \
+            if not self._missed(uid) or not f.told or \
                     hero is not None and hero.pid is not None and not self.death_known_to(hero.pid, uid):
                 return
         del self.fell[uid]
@@ -872,7 +894,10 @@ class Perception:
         if uid in self.dead_known:
             return True
         k = self.know.get(pid)
-        return k is not None and (("missing", uid) in k.news or ("taken", uid) in k.news)
+        if k is None:
+            return False
+        t, f = k.news.get(("missing", uid)), self.fell.get(uid)
+        return ("taken", uid) in k.news or t is not None and (f is None or t >= f.fell_t)
 
     def lost_count(self, hero):
         """FO3: fallen followers of this hero its player has not learned of yet (still counted)."""
