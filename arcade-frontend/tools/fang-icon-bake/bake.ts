@@ -8,7 +8,7 @@
 // Run: arcade-frontend dev server with the private art reachable at /art (the villager), open
 // /tools/fang-icon-bake/index.html, wait for window.__bake, save with tools/fang-icon-bake/save.py. A full bake writes only
 // its own cells: afterwards run the portrait bake, then save.py with --add=repair (ord-repair, act-bar, act-brazier) and
-// with --add=forge (forge).
+// with --add=forge (forge) and --add=plan (ord-plan, ord-propose, ord-village).
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { FangBuildingKit, berryMaterials, type FangBuild } from "../../src/art/fangBuildings";
@@ -126,6 +126,49 @@ async function repairFrames(ironM: THREE.Material): Promise<Record<string, HTMLC
   return out;
 }
 
+/** The town plan's tiles (brief "plans" 5): the ghost's outline of a wall corner with a mallet standing on it, a curled sheet
+ *  with a plan drawn on it and an arrow turning round, and three roofs behind a palisade. Free-standing with a dark edge. */
+function planFrames(kit: FangBuildingKit): Record<string, HTMLCanvasElement> {
+  const M = kit.mats, std = (color: string, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.03, side: THREE.DoubleSide });
+  const bone = std("#e4dac4", 0.6), dark = std("#0d0c0c", 0.95), wood = std("#9a6f45", 0.75), end = std("#c79a66", 0.7), sheet = std("#d9c08e", 0.85), curl = std("#a98650", 0.85), ink = std("#4a2c18", 0.9);
+  const out: Record<string, HTMLCanvasElement> = {}, V = (x: number, y: number) => new THREE.Vector2(x, y);
+  // ord-plan: flat bone lines of an L, thick enough for 24 px, a dark edge under them; the mallet upright on the corner
+  const plan = new THREE.Group(), ell = (k: number) => [V(-k, -k), V(2.5 + k, -k), V(2.5 + k, 0.75 + k), V(0.75 + k, 0.75 + k), V(0.75 + k, 2.5 + k), V(-k, 2.5 + k)];
+  for (const [m, h, k] of [[dark, 0.05, 0.08], [bone, 0.1, 0]] as const) {
+    const sh = new THREE.Shape(ell(k)); sh.holes.push(new THREE.Path(ell(-0.2 - k)));
+    plan.add(mesh(new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2), m)); // the L's corner toward the camera
+  }
+  const mallet = new THREE.Group();
+  mallet.add(mesh(new THREE.CylinderGeometry(0.085, 0.1, 1.5, 12), wood, [0, 0.75, 0]));
+  mallet.add(mesh(new THREE.CylinderGeometry(0.36, 0.36, 1.05, 20), wood, [0, 1.65, 0], [0, 0, Math.PI / 2]));
+  for (const x of [-1, 1]) mallet.add(mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.09, 20), end, [x * 0.5, 1.65, 0], [0, 0, Math.PI / 2]));
+  mallet.position.set(1.15, 0.02, -1.15); mallet.rotation.set(0, 0.5, 0.1); plan.add(mallet);
+  out["ord-plan"] = shoot(plan, false, -45, 40);
+  // ord-propose: face on; the sheet hangs between two rolls, the drawn ring of walls, the arrow over its upper right
+  const prop = new THREE.Group(), flat = (pts: THREE.Vector2[], m: THREE.Material, z: number, d = 0.03, holes: THREE.Vector2[][] = []) => { const s = new THREE.Shape(pts); for (const h of holes) s.holes.push(new THREE.Path(h)); prop.add(mesh(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 24 }).translate(0, 0, z), m)); };
+  const rect = (x0: number, y0: number, x1: number, y1: number) => [V(x0, y0), V(x1, y0), V(x1, y1), V(x0, y1)];
+  flat(rect(-0.86, -0.8, 0.72, 0.8), dark, -0.12); flat(rect(-0.78, -0.75, 0.64, 0.75), sheet, 0);
+  for (const y of [-0.76, 0.76]) { prop.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.62, 18), sheet, [-0.07, y, 0.05], [0, 0, Math.PI / 2])); for (const x of [-0.89, 0.75]) prop.add(mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.05, 18), curl, [x, y, 0.05], [0, 0, Math.PI / 2])); prop.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.74, 18), dark, [-0.07, y, -0.16], [0, 0, Math.PI / 2])); }
+  flat(rect(-0.56, -0.42, 0.4, 0.4), ink, 0.04, 0.02, [rect(-0.43, -0.29, 0.27, 0.27)]);
+  const arc = (r0: number, r1: number, a0: number, a1: number) => { const p: THREE.Vector2[] = []; for (let i = 0; i <= 28; i++) { const a = a0 + ((a1 - a0) * i) / 28; p.push(V(Math.cos(a) * r1, Math.sin(a) * r1)); } for (let i = 28; i >= 0; i--) { const a = a0 + ((a1 - a0) * i) / 28; p.push(V(Math.cos(a) * r0, Math.sin(a) * r0)); } return p.map((q) => q.add(V(0.42, 0.34))); };
+  const D = Math.PI / 180, tip = (r: number, a: number, w: number, l: number) => { const c = Math.cos(a), s = Math.sin(a); return [V(c * (r - w), s * (r - w)), V(c * (r + w), s * (r + w)), V(c * r + s * l, s * r - c * l)].map((q) => q.add(V(0.42, 0.34))); };
+  flat(arc(0.5, 0.86, 150 * D, -22 * D), dark, 0.22); flat(tip(0.68, -16 * D, 0.42, 0.6), dark, 0.22);
+  flat(arc(0.58, 0.78, 146 * D, -18 * D), bone, 0.28, 0.06); flat(tip(0.68, -18 * D, 0.31, 0.44), bone, 0.28, 0.06);
+  out["ord-propose"] = shoot(prop, true);
+  // ord-village: three gabled huts, the middle one bigger, behind one run of the palisade
+  const vil = new THREE.Group(), hut = (x: number, z: number, w: number, h: number, rise: number) => {
+    const g = new THREE.Group(); g.add(mesh(new THREE.BoxGeometry(w * 0.84, h, 1.8), M.bark, [0, h / 2, 0]));
+    const gable = new THREE.Shape([V(-w * 0.42, 0), V(w * 0.42, 0), V(0, rise * 0.9)]); g.add(mesh(new THREE.ExtrudeGeometry(gable, { depth: 1.8, bevelEnabled: false }).translate(0, h, -0.9), M.plank));
+    const a = Math.atan2(rise, w / 2), l = Math.hypot(rise, w / 2) + 0.18;
+    for (const s of [1, -1]) g.add(mesh(new THREE.BoxGeometry(l, 0.16, 2.3), end, [s * (w / 4), h + rise / 2, 0], [0, 0, -s * a]));
+    g.position.set(x, 0, z); vil.add(g);
+  };
+  hut(0, -1.2, 3.0, 2.7, 1.7); hut(-2.35, -0.2, 2.1, 1.9, 1.25); hut(2.35, -0.2, 2.1, 1.9, 1.25);
+  const pal = kit.make("wall", "wood", "built").group; pal.scale.set(1.45, 0.6, 1.25); pal.position.z = 1.3; vil.add(pal);
+  out["ord-village"] = shoot(vil, false, 0, 14);
+  return out;
+}
+
 async function main() {
   const tex = new TexCache(), kit = new FangBuildingKit(tex), M = kit.mats, out: Record<string, HTMLCanvasElement> = {};
   await tex.ready();
@@ -140,6 +183,11 @@ async function main() {
   if (new URLSearchParams(location.search).get("add") === "forge") {
     const o = kit.make("forge", "wood", "built").group, c = shoot(o, false, 14, 38);
     document.body.append(c); (window as any).__bake = { png: c.toDataURL("image/png"), add: ["forge"], frame: FRAME }; return;
+  }
+  if (new URLSearchParams(location.search).get("add") === "plan") {
+    const made = planFrames(kit), keys = Object.keys(made), strip = document.createElement("canvas");
+    strip.width = FRAME * keys.length; strip.height = FRAME; keys.forEach((k, i) => strip.getContext("2d")!.drawImage(made[k], i * FRAME, 0));
+    document.body.append(strip); (window as any).__bake = { png: strip.toDataURL("image/png"), add: keys, frame: FRAME }; return;
   }
   for (const [k, kind, tier] of BUILD_ICONS) out[k] = shoot(kit.make(kind, tier, "built").group);
   // settler: the villager carrying firewood (the game's fang-worker, carry_wood, one stride in)

@@ -8,12 +8,24 @@ import { HEMI_UNITS, LIGHT_KEYS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights, su
 import { TexCache, photoMaterial } from './fangMaterials'
 import { BERRY_STEPS, FANG_BOXES, FLAME_AT, FangBuildingKit, GATE_SECONDS, SABOTAGE_DARK_S, SABOTAGE_KINDS, SABOTAGE_SECONDS, SHADOW_MODE, STONE_TIER, berryBush, berryMaterials, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier, type PartKey } from './fangBuildings'
 import { findJoins, joinMatrix, joinParts, type JoinPiece } from './fangJoins'
+import { PlanGhosts, type GhostPiece } from './fangGhosts'
 import { showWeapon } from './soldierWeapon'
 
-/** What a Stronghold entry shows: one building kind, the mixed wall run, or the berry bushes. */
-export type YardScene = FangBuild | 'run' | 'bush'
+/** What a Stronghold entry shows: one building kind, the mixed wall run, the berry bushes, or a plan's outlines. */
+export type YardScene = FangBuild | 'run' | 'bush' | 'plan'
 /** The game's follow camera (arcade fangScene CAM): metres up and back (south) of the player, field of view. */
 export const GAME_CAM = { up: 13.5, back: 11.9, fov: 42 }
+
+/** The "Plan outlines" entry: every kind once, wood and stone, and a planned corner. Made up: no plan of the game looks
+ *  like this (those come from the server, to humans in a match only). `next`: some of them as the piece built next. */
+export function outlineYard(next = false): GhostPiece[] {
+  const row: [GhostPiece['kind'], number, number, number, boolean?, boolean?][] = [ // kind, x, z, facing, stone, next
+    ['wall', -8.6, -4, 0], ['wall', -3.1, -4, 0, true, true], ['gate', 2.4, -4, 0], ['gate', 7.9, -4, 0, true],
+    ['watchtower', -8, 0.6, 0, false, true], ['forge', -3.2, 0.6, 0], ['bell', 0.4, 0.6, 0], ['brazier', 3, 0.6, 0], ['torch', 5, 0.6, 0, false, true],
+    ['wall', 7, 5, 0], ['wall', 10, 4, 3],
+  ]
+  return row.map(([kind, x, z, f, stone, n]) => ({ kind, x, z, f, stone: !!stone, next: next && !!n }))
+}
 
 /** The wall run's made-up closed yard ("Corners"): four corners, a T, a step, a gate in a side and one that ends against a
  *  wall, one side in the other material; turned by quarter turns. No town of the game looks like this. */
@@ -62,6 +74,9 @@ export class FangYard {
   sabotaged = false
   /** The wall run: a closed yard with corners instead of the straight run. */
   corners = false
+  /** The plan outlines: some of them as the piece built next. */
+  next = false
+  private readonly ghosts = new PlanGhosts(() => 0)
   private facing = 0
   readonly cam = GAME_CAM
   /** The target the orbit camera looks at and the view radius (the shadow box). */
@@ -80,7 +95,7 @@ export class FangYard {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 2.0, p.getZ(i) / 2.0) // the meadow photo at 2 m (GROUND_METRES)
     const ground = new THREE.Mesh(g, photoMaterial(this.tex, 'meadow_diff.jpg', 'meadow_nor.jpg', { roughness: 0.95 }))
     ground.receiveShadow = true
-    this.group.add(ground, this.extra, this.boxes)
+    this.group.add(ground, this.extra, this.boxes, this.ghosts.mesh)
     this.boxes.visible = false
     host.add(this.group)
   }
@@ -110,6 +125,7 @@ export class FangYard {
       return obj
     }
     let figureAt: [number, number, number][] = []
+    this.ghosts.set(scene === 'plan' ? outlineYard(this.next) : null)
     if (scene === 'run' && this.corners) {
       const pieces = cornerYard(tier, state, this.facing)
       for (const p of pieces) put(p.kind, p.x, p.z, p.f * Math.PI / 2, p.tier)
@@ -125,6 +141,9 @@ export class FangYard {
       put('watchtower', 12, 3.5, 0); put('torch', -3, 2.2, 0, 'wood', state === 'rubble' ? 'rubble' : state === 'damaged' ? 'built' : state)
       figureAt = [[-1.5, 0, 2.8], [12, 5.8, 3.5]]
       this.focus.set(2, 2.5, 1.5); this.radius = 15
+    } else if (scene === 'plan') {
+      figureAt = [[0.4, 0, 3.6]]
+      this.focus.set(0, 0, 0.5); this.radius = 9
     } else if (scene === 'bush') {
       // the game's path: one instanced leaves mesh and one instanced berries mesh, each bush's fill an instance attribute
       const b = berryBush(), m = berryMaterials(this.tex, true), n = BERRY_STEPS.length
@@ -202,6 +221,7 @@ export class FangYard {
     this.time = time
     const { key, light: k, azimuth, elevation } = timeLight(time)
     this.key = key
+    this.ghosts.setNight(key === 'night' ? 1 : 0)
     const [dx, dy, dz] = sunDirection(elevation, azimuth), f = this.focus
     this.sun.color.set(k.sun.color)
     this.sun.intensity = k.sun.intensity * SUN_UNITS
@@ -296,10 +316,11 @@ export class FangYard {
   }
 
   /** Whether a kind has a stone tier. */
-  static stoneTier(scene: YardScene) { return scene === 'run' || (scene !== 'bush' && STONE_TIER[scene]) }
+  static stoneTier(scene: YardScene) { return scene === 'run' || (scene !== 'bush' && scene !== 'plan' && STONE_TIER[scene]) }
 
   dispose() {
     this.clearExtra()
+    this.ghosts.dispose()
     this.group.removeFromParent()
     this.kit.dispose()
     this.tex.dispose()

@@ -66,6 +66,17 @@ describe("the Build atlas carries the vampire's action icons (art 6.4)", () => {
       expect(Object.values(ORDER_ICON), k).not.toContain(s); // no Work the forge or Free tile before the server has the order
     }
   });
+  it("has the town plan's tiles: ord-plan, ord-propose, ord-village, full frames overlapping nothing, credited (step 25)", () => {
+    const all = Object.entries(atlas.frames) as [string, { x: number; y: number; w: number; h: number }][];
+    const credits = readFileSync(new URL("../../public/sprites/of-fire-and-fang-build/CREDITS.txt", import.meta.url), "utf8") as string;
+    for (const k of ["ord-plan", "ord-propose", "ord-village"]) {
+      const f = all.find(([o]) => o === k)![1];
+      expect([f.w, f.h], k).toEqual([160, 160]);
+      expect(f.x + f.w).toBeLessThanOrEqual(atlas.width); expect(f.y + f.h).toBeLessThanOrEqual(atlas.height);
+      for (const [o, g] of all) if (o !== k) expect(f.x < g.x + g.w && g.x < f.x + f.w && f.y < g.y + g.h && g.y < f.y + f.h, `${k} overlaps ${o}`).toBe(false);
+      expect(credits).toContain(k);
+    }
+  });
   it("points at an image that exists (content-hashed name)", () => {
     expect(atlas.image).toMatch(/^shop-[0-9a-f]{8}\.png$/);
     expect(readFileSync(new URL(`../../public/sprites/of-fire-and-fang-build/${atlas.image}`, import.meta.url)).length).toBeGreaterThan(1000);

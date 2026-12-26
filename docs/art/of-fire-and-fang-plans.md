@@ -56,7 +56,7 @@ There are two kinds of opening. The second is the one the owner described, and i
 
 **What the cto requires (TP-R4, 2026-12-26; decides over the text above):**
 
-**Walls join, as drawn: corners and steps.** A corner leaves 0.70 m between the server's boxes. A step (two parallel pieces one row apart, overlapping by exactly one cell; today's bot rings and hand-placed walls, never a plan) leaves 1.40 m.
+**Walls join, as drawn: corners and steps. None between two gates.** A corner leaves 0.70 m between the server's boxes. A step (two parallel pieces one row apart, overlapping by exactly one cell; today's bot rings and hand-placed walls, never a plan) leaves 1.40 m.
 - **Looks only.** The server already stops walking, sight, arrows and blows there (whole 2 m cells). It gets no join box. Sun still falls through the gap, and the drawn shade shows that; looked at again in step 36.
 - **Where:** only between two walls or gates that are both `solid` in the viewer's static and share a cell edge. None to rubble, a footing, a piece not remembered, or one touching only at a cell's tip. Inside a gate's cells a join stays within 0.45 m of the gate's end and never touches a shut leaf.
 - **What it knows:** presence, tier and state come from the viewer's **own** static (as that side last saw both pieces), never the truth. No new field on the wire.
@@ -110,11 +110,11 @@ At S0 36-48 a thinner one (0.8 m) stands 0.6 m outside the east wall, at S0 36 r
 - A piece that stands, in wood or stone, or has a building site on it, has no ghost. No second ghost for the later stone.
 
 **Colour**
-- Bone cord `#d8c8a0`, one colour for all kinds. Never red, green, blue or orange: red is "can't build", orange is fire.
-- Noon: 55% opaque. Moonlight: `#8f9299`, 40%. In between it follows the scene's own day curve. An unlit material shines at night if left alone, and that is exactly what must not happen.
-- Measured on the shots against the ground beside it: **1.4 to 2.2 times** as bright at noon, **1.3 to 1.9 times** by moon. Never brighter than ground lit by a torch. No glow, bloom, pulse, dashes that run, label or arrow.
+- Bone cord, one colour for all kinds. Never red, green, blue or orange: red is "can't build", orange is fire.
+- A fixed step added to the ground's own colour on screen (`CORD_STEP`), a smaller one by moon, not see-through paint: paint at 55% / 40% measured 2.3 times the ground by moon and about 3 times in the shade at noon. In between it follows the scene's own day curve. An unlit material shines at night if left alone, and that is exactly what must not happen.
+- Measured on the shots against the ground beside it: **1.4 to 2.2 times** as bright at noon, **1.3 to 1.9 times** by moon. As built (median): 1.43 at noon, 1.67 by moon, 1.57 in a torch's light; the next piece 1.63 and 1.92. Never brighter than ground lit by a torch. No glow, bloom, pulse, dashes that run, label or arrow.
 - Torchlight doesn't light them; fine.
-- **The next piece:** same colour at 85% (moon 65%), lines half as wide again. Still. It moves to the next piece when that one is begun.
+- **The next piece:** same colour, a step about 1.4 times as big, lines half as wide again. Still. It moves to the next piece when that one is begun.
 
 **Technical:** one mesh, one unlit material, colour and opacity per corner point; no shadow, no depth write; at most 40 triangles a piece, 4k in all with 120 pieces; rebuilt only when the list changes. Humans only;
 nothing about ghosts, size or layout in the vampires' client state or in the public files. The generic fixture used for the shots must not be one of the real layouts.
