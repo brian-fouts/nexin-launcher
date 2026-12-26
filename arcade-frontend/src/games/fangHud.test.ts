@@ -381,7 +381,7 @@ describe("the vampire's action tiles wear the Build atlas frames (art 6.4)", () 
   it("fang.ts builds the vampire tiles with them and rebuilds once the atlas lands", async () => {
     const src = await read("./fang.ts");
     expect(src).toContain("icon: actIcon(a.key, ui.atlas)");
-    expect(src).toMatch(/ui\.atlas = a;\s*\n\s*if \(tiles && me && me\.side !== HUMANS\) \{ tiles = ""; dimmed = ""; setTiles\(\); \}/);
+    expect(src).toMatch(/ui\.atlas = a;\s*\n\s*if \(tiles && me\) \{ tiles = ""; dimmed = ""; setTiles\(\); \}/);
   });
 });
 

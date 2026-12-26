@@ -1651,6 +1651,9 @@ Humans only: a vampire or a watcher gets none of these fields, events or texts. 
 
   `plan_wood` and `plan_stone` go to who gave the order, once a day each, when a builder has nothing it can pay for. {place}: "east of the village".
 
+*Client (step 28, built):* `fangPlan.ts` holds it all as pure functions of the static and `pv`; the panel is made in the page the first time a person's vote opens, so a vampire's or watcher's page never holds a plan's name; `PlanGhosts` is one mesh, compiled with the load.
+A round that is over (end time or event) never opens again from a late `pv`. With no `plan`, `pv` or `pb` (an older server) the page is as before.
+
 **Left to the client:** "Plan: Firelight. Pick a villager, then Build the plan (P)." on the event `plan`; "Firelight 12 of 34" and, as the last ghost goes, "Firelight stands." from the static; the tips of item 10.
 
 #### WB-ST: standing targets (constraints; details at step 31)

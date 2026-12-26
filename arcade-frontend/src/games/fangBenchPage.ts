@@ -121,7 +121,25 @@ export function benchPage(app: HTMLElement) {
     if (whole) for (const b of buildings) { b[8] = 100; if (b.length > 12) b[12] = 0; }
     (window as any).__fangHurt = { hurt: buildings.filter((b) => b[8] < 100).length, sab: buildings.filter((b) => b[12]).length };
   }
-  const stat = { map_id: MAP.id, teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10,
+  // &plan=0|1|2 (TP step 28): a town plan in force, on the bench's own made-up town (its ring of wall runs, towers and braziers, not a
+  // real layout), &done=k the first k pieces standing; &vote=<s>: a vote open for so long, &by=1 proposed by p1; &event=1: the plan
+  // is chosen at 2 s; &danger=1: a danger line now and then. &wood=n: the stock's wood.
+  const planP = q.get("plan") === null ? -1 : Number(q.get("plan")), voteS = Number(q.get("vote") ?? 0), built = Number(q.get("built") ?? 6);
+  const pieces: number[][] = [];
+  if (planP >= 0) {
+    const cx = Math.round((vx + ox) / 2) * 2, cy = Math.round((vy + oy) / 2) * 2, L = 5; // a square of 5 runs a side round you
+    for (let i = 0; i < L; i++) {
+      const o = -8 + 4 * i;
+      pieces.push([i === 2 ? 1 : 0, cx + o, cy + 9, 2], [0, cx + o, cy - 9, 0], [0, cx - 11, cy + o, 1], [0, cx + 11, cy + o, 3]);
+    }
+    if (planP === 1) for (const [a, b] of [[-8, -6], [8, -6], [-8, 6], [8, 6]]) pieces.unshift([4, cx + a, cy + b, 0]);
+    if (planP === 2) pieces.unshift([2, cx - 16, cy + 2, 1]);
+    pieces.push([2, cx + 6, cy + 2, 0], [5, cx - 3, cy + 4, 0], [3, cx + 1, cy + 5, 0]);
+    for (let i = buildings.length - 1; i >= 0; i--) if (Math.abs((buildings[i][2] + buildings[i][4]) / 2 - cx) < 20 && Math.abs((buildings[i][3] + buildings[i][5]) / 2 - cy) < 14) buildings.splice(i, 1);
+    pieces.slice(0, built).forEach(([k, x, y, f], i) => { const h = k > 1 && k !== 2 ? [1, 1] : k === 2 ? [2, 2] : f % 2 ? [1, 2] : [2, 1]; buildings.push([800 + i, k, x - h[0], y - h[1], x + h[0], y + h[1], 0, 3, 100, f, 0, 1, 0]); });
+    if (q.get("store") === "1") buildings.push([850, 6, cx - 3, cy + 1, cx + 3, cy + 5, 0, 3, 100, 0, 0, 1, 0]); // a storehouse at your side: "Change plan"
+  }
+  const stat = { map_id: MAP.id, ...(planP >= 0 && !q.get("event") ? { plan: [planP, 1, pieces], offer: [[0, 1], [1, planP === 1 ? 0 : 2], [2, 0]], ring_n: 20 } : {}), teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10,
     cost, upgrade: { wall: [15, 900], gate: [30, 1200] }, settler: { food: 20, water: 10 }, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]], ...(s3 > 0 || feedCode === 13 ? { wings: 1 } : {}) };
   // &drag=<kind>: F6, a vampire ~10 m from you dragging a body of that kind (&dragUid=<uid>: the worker man / girl by
   // uid parity) round a 14 s script: 5 s backward at 1.0 m/s turning 90 degrees, 2 s hold, 1.5 s turning on the spot,
@@ -197,7 +215,9 @@ export function benchPage(app: HTMLElement) {
     const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
     if (dragged) u.push(...dragged.u);
     const fx = sfx ? sfxRound(k, mx, my, u) : hurtFx;
-    client.state({ ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), ...(hurt && side === 0 ? { rep: 50, mend: workers.map((_, i) => 500 + i), ti: titled, fo: [2, 1, 0, 2, 0, 2, 2, 40, 700], r: [40, 40, 60, 20, 12, 20, 0, 0, 0] } : {}), phase, clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
+    if (q.get("danger") && k % 40 === 5) fx.push({ k: "taken", n: "Ada", at: "at the north gate" });
+    client.state({ ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), ...(hurt && side === 0 ? { rep: 50, mend: workers.map((_, i) => 500 + i), ti: titled, fo: [2, 1, 0, 2, 0, 2, 2, 40, 700], r: [40, 40, 60, 20, 12, 20, 0, 0, 0] } : {}), ...(planP >= 0 || voteS ? { pb: q.get("pb") ? [40, 41] : [], r: [40, 40, Number(q.get("wood") ?? 160), 20, 12, 20, 0, 0, 12] } : {}),
+      ...(voteS && k / 10 < voteS ? { pv: [1, Math.round((Number(q.get("t") ?? 0) + voteS) * 10), 1, q.get("by") ? 20 : 0, q.get("by") ? 0 : -1, 2, [0, q.get("by") ? 1 : 0, 0], [1, 1, q.get("short") ? 2 : 0], [2, 1, 0]] } : {}), phase, clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
     k++; t += 0.1;
   };
   if (feedUntil > 0) (window as any).__fangLogAnim?.(70);

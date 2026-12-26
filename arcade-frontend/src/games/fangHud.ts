@@ -6,6 +6,7 @@ import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
 import { capital } from "./fangRepair";
 import { ACT_FRAME, FANG_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
+import { ORDER_ICON } from "./fangIcons";
 import { STOCK_ICON, duskDarkLine, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
 import type { Resource, SelRow, Selection } from "./hudLogic";
@@ -221,7 +222,7 @@ export class FangHud {
 
   /** The bottom panel's status box: the world loading, then the hero model wait (the `fang-hero` hook), else you. */
   status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[], village?: Village | null, picking?: string | null, selected?: string | null,
-    work?: string | null, crew?: CrewPanel | null, forge?: ForgeNow | null) { // `work`: what goes on under your hand (a repair by the picked villagers, your own sabotage)
+    work?: string | null, crew?: CrewPanel | null, forge?: ForgeNow | null, plan?: [string, string] | null) { // `work`: what goes on under your hand (a repair by the picked villagers, your own sabotage)
     let s: Selection | null;
     if (world === "loading") s = { title: "Loading Fang Vale", text: "Trees, river and torches are on their way" };
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
@@ -233,6 +234,7 @@ export class FangHud {
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
       ...(village ? { rows: [...villageRows(village, me.fol, me.fw), ...(forge && me.side === HUMANS ? [forgeRow(forge)] : [])] } : {}) };
     else s = { title: "Watching" };
+    if (plan && me?.side === HUMANS && world === "ready") s = { ...s, lead: plan }; // TP: "Firelight 12 of 34" stays, whatever is picked
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;
     this.statusKey = key;
@@ -246,10 +248,18 @@ export const isRepairLine = (l: string) => /^\d+ to repair, /.test(l);
 /** A vampire action tile's icon (art 6.4): the artist's baked frame from the Build atlas (bone on forged iron) once
  *  it has loaded and holds the frame, else the bone SVG; never emoji. `box` = the icon's square, CSS px. */
 export const ACT_ICON_BOX = 46;
+/** TP: the two plan tiles' pictures (atlas frames ord-plan, ord-propose), small enough for a name of two lines under them. */
+export const PLAN_FRAME = { plan: "ord-plan", propose: "ord-propose" } as const;
+export function planIcon(key: keyof typeof PLAN_FRAME, atlas: Atlas | null, box = 28): string {
+  return frameSpan(PLAN_FRAME[key], atlas, box) ?? ORDER_ICON[key];
+}
 export function actIcon(key: keyof typeof ACT_FRAME, atlas: Atlas | null, box = ACT_ICON_BOX): string {
-  const f = atlas?.frames[ACT_FRAME[key]];
-  if (!atlas || !f) return VAMPIRE_ICON[key];
+  return frameSpan(ACT_FRAME[key], atlas, box) ?? VAMPIRE_ICON[key];
+}
+function frameSpan(frame: string, atlas: Atlas | null, box: number): string | null {
+  const f = atlas?.frames[frame];
+  if (!atlas || !f) return null;
   const c = spriteCss(atlas, f, box);
-  return `<span class="act-ic" data-frame="${ACT_FRAME[key]}" style="display:inline-block;width:${c.w}px;height:${c.h}px;` +
+  return `<span class="act-ic" data-frame="${frame}" style="display:inline-block;width:${c.w}px;height:${c.h}px;` +
     `background-image:url('${atlas.image}');background-size:${c.size};background-position:${c.pos};background-repeat:no-repeat"></span>`;
 }

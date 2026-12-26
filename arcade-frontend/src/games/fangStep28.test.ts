@@ -1,0 +1,169 @@
+// TP step 28 (docs/arcade "Numbers (TP)" item 9, docs/tech TP-R8, R23): the vote, "Change plan", "Build the plan" and the ghosts
+// through the real page and HUD; only the 3D scene and the sound are stood in for.
+// @ts-ignore: a Node builtin (vitest runs in Node)
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
+import T from "./fangTown.fixture.json";
+
+vi.mock("../audio", () => ({ play: () => {} }));
+const S = vi.hoisted(() => ({ added: [] as any[] }));
+vi.mock("./fangScene", async () => {
+  const { PerspectiveCamera } = await import("three");
+  const noop = () => undefined;
+  class FangScene {
+    constructor() {
+      const base: Record<string, unknown> = { scene: { add: (o: any) => S.added.push(o), remove: noop }, camera: new PerspectiveCamera(), status: "ready", renderer: { domElement: {} },
+        village: new Proxy({}, { get: () => noop }), pick: () => [100, 70], screenOf: () => [100, 100], onScreen: () => true, drawnOffset: () => null, heroModel: () => "ready", info: () => ({}), drags: new Map(), modelStates: () => ({}) };
+      return new Proxy(base, { get: (t, k) => (k in t ? t[k as string] : noop) }) as any;
+    }
+  }
+  return { FangScene, MAP: { village: { x: 100, y: 70 }, nest_areas: [], cell: 2, play: [0, 0, 200, 200] }, ground: () => 0 };
+});
+vi.mock("./fangSound", () => ({ FangSound: class { constructor() { return new Proxy({}, { get: () => () => undefined }); } } }));
+
+let dom: MiniDom, client: any, sent: any[], now = 1000, clock = 0, fetched: string[];
+const PLAN = [1, 1, [[4, 94, 76, 0], [0, 100, 60, 0], [1, 104, 60, 0]]];
+const STORE = [1, 6, 97, 73, 103, 77, 0, 3, 100, 0, 0, 1, 0];
+const base = { kinds: ["wall"], speed: "normal", teams: ["Humans", "Vampires"], players: [[1, "Ann", 0, 0], [20, "Ben", 0, 1], [30, "Vlad", 1, 0]], buildings: [STORE], cost: { wall: { wood: 10 } }, command_r: 25, lights: [] };
+const inForce = { ...base, plan: PLAN, offer: [[0, 1], [1, 0], [2, 0]], ring_n: 2 };
+const u = (uid: number, kind: number, x: number, y: number) => [uid, kind, x * 10, y * 10, 0, 0, 100];
+const row = (k: number, bid: number, x: number, y: number, stage = 3) => (k < 2 ? [bid, k, x - 2, y - 1, x + 2, y + 1, 0, stage, 100, 0, 0, 1, 0] : [bid, k, x - 1, y - 1, x + 1, y + 1, 0, stage, 100, 0, 0, 1, 0]);
+const start = async (role = "player") => {
+  dom = miniDom(); sent = []; S.added.length = 0; clock = 0;
+  (dom.document as any).querySelector = () => null;
+  (dom.canvas as any).parentElement = dom.stage;
+  vi.stubGlobal("document", dom.document);
+  vi.stubGlobal("window", Object.assign(dom.window, { localStorage: undefined, innerWidth: 1280, devicePixelRatio: 1 }));
+  const fang = (await import("./fang")).default, g2 = new Proxy({}, { get: () => () => undefined });
+  client = fang({ canvas: dom.canvas, g2, hud: dom.hud, send: (m: any) => sent.push(m), meId: "h0", role, toast: () => {} } as any);
+};
+/** One view `dt` s on: a living human hero by the storehouse, one worker beside. */
+const tick = (o: any = {}, st?: any, fx: any[] = [], dt = 0.1) => {
+  now += dt * 1000; clock += dt;
+  client.state({ phase: "day", clock, day: 1, u: [...u(1, 0, 100, 70), ...u(40, 2, 101, 70)], r: [90, 90, 200, 20, 5, 12, 0, 0, 6], me: { id: "h0", u: 1, side: 0, hp: 80, max: 80, alive: true }, ...o }, fx, st, now);
+  client.frame(now); client.frame(now + 1);
+};
+const vampire = { me: { id: "h0", u: 1, side: 1, hp: 80, max: 80, alive: true }, r: undefined };
+// (the panel is not on the page before its first time)
+const panel = () => dom.hud.all("fang-vote")[0] ?? ({ hidden: true } as MiniEl), rows = () => panel().all("fang-vote-row"), hint = () => dom.hud.all("hud-hint")[0].textContent;
+const left = () => panel().all("left")[0].textContent, say = (e: MiniEl) => (e.children.length ? e.children.map((c): string => say(c)).join(" ") : e.textContent);
+const tile = (name: string) => dom.hud.all("cmdtile").find((t) => t.innerHTML.includes(`>${name}<`));
+const status = () => dom.hud.all("cmdbar-status")[0].innerHTML;
+const key = (k: string) => dom.dispatch(dom.document.body, "keydown", { key: k });
+const pickWorker = () => { const at = { clientX: 100, clientY: 100, button: 0 }; dom.dispatch(dom.canvas, "pointerdown", at); dom.dispatch(dom.canvas, "pointerup", at); };
+const ghosts = () => S.added.find((o) => o.material?.uniforms?.fNight);
+const PV = T.pv;
+
+beforeEach(() => { vi.spyOn(performance, "now").mockImplementation(() => now); fetched = []; vi.stubGlobal("fetch", (url: string) => { fetched.push(url); return Promise.reject(new Error("no network in tests")); }); });
+afterEach(() => { client.destroy(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.resetModules(); });
+const pictures = () => fetched.filter((f) => f.includes("fang-plans"));
+
+describe("the first vote", () => {
+  it("shows in the HUD's message column, never over the view; one click votes; the pictures load only now", async () => {
+    await start();
+    expect(panel().hidden).toBe(true); expect(pictures()).toEqual([]);
+    tick({}, base); expect(panel().hidden).toBe(true); expect(pictures()).toEqual([]);
+    tick({ pv: PV });
+    expect(panel().hidden).toBe(false); expect(panel().parent!.className).toContain("hud-news"); expect(pictures()).toHaveLength(1);
+    let at: MiniEl | null = panel(); while (at && !at.className.includes("cmdbar")) at = at.parent;
+    expect(at).not.toBeNull(); // the bottom panel
+    expect(rows().map((r) => say(r.all("nm")[0]))).toEqual(["Stone Ring", "Firelight", "Watchposts"]);
+    expect(rows().map((r) => r.all("stands")[0].hidden)).toEqual([false, true, true]); // what stands if nobody votes
+    rows()[1].onclick!({} as any);
+    expect(sent.at(-1)).toEqual({ ...T.vote, p: 1, r: 1 });
+    tick({ pv: [1, 300, 0, 0, -1, 1, [0, 0, 0], [1, 1, 0], [2, 0, 0]] });
+    expect(rows()[1].className).toContain("on"); expect(rows()[1].all("votes")[0].textContent).toBe("1");
+  });
+  for (const speed of ["slow", "fast"]) it(`counts 30 real seconds down on ${speed}, writes once a second, and shuts at the end`, async () => {
+    await start(); tick({ pv: PV }, { ...base, speed });
+    expect(left()).toBe("0:30");
+    for (let i = 0; i < 100; i++) tick();
+    expect(left()).toBe("0:20");
+    for (let i = 0; i < 197; i++) tick();
+    expect(panel().hidden).toBe(false); for (let i = 0; i < 6; i++) tick();
+    expect(panel().hidden).toBe(true);
+  });
+  it("the event names the plan at once and shuts the panel; a stale pv doesn't bring it back", async () => {
+    await start(); tick({ pv: PV }, base); for (let i = 0; i < 3; i++) tick();
+    tick({}, inForce, [{ k: "plan", p: 1, h: 1 }]);
+    expect(panel().hidden).toBe(true); expect(hint()).toBe("Plan: Firelight. Pick a villager, then Build the plan (P).");
+    expect(status()).toContain("Firelight"); expect(status()).toContain("0 of 3"); expect(ghosts().visible).toBe(true);
+    tick({ pv: PV }); expect(panel().hidden).toBe(true);
+  });
+  it("a danger line keeps the column's top during a vote; a tip doesn't show under it", async () => {
+    await start(); tick({ pv: PV }, base); tick();
+    expect(hint()).toBe(""); expect(panel().parent!.className).not.toMatch(/\bline\b/);
+    tick({}, undefined, [{ k: "taken", n: "Ada", at: "at the gate" }]);
+    expect(hint()).toBe("Ada was taken at the gate"); expect(panel().hidden).toBe(false); expect(panel().parent!.className).toMatch(/\bline\b/);
+    const css = readFileSync("src/games/hud.css", "utf8");
+    expect(css).toMatch(/\.hud-news\.voting \.hud-hint \{ inset: 0 0 auto 0; height: 22px;/); expect(css).toMatch(/\.fang-vote-row \{[^}]*height: 44px;/);
+  });
+  it("a greyed plan says why and sends nothing", async () => {
+    await start(); tick({ pv: [1, 300, 0, 0, -1, -1, [0, 0, 1], [1, 0, 2], [2, 0, 0]] }, base);
+    expect(rows()[0].className).toContain("off"); expect(rows()[0].all("line")[0].textContent).toBe("No stone in reach"); expect(rows()[1].all("line")[0].textContent).toBe("Not enough wood");
+    const n = sent.length; rows()[0].onclick!({} as any); tick();
+    expect(sent.slice(n).filter((m) => m.t === "plan")).toEqual([]); expect(hint()).toBe("No stone in reach");
+  });
+  it("one who joins or comes back in the middle has it with the next pv; a dead hero sees it and can't vote", async () => {
+    await start(); clock = 12; tick({ pv: PV, me: { id: "h0", u: 1, side: 0, hp: 0, max: 80, alive: false } }, base);
+    expect(left()).toBe("0:18"); const n = sent.length;
+    rows()[1].onclick!({} as any); expect(sent.length).toBe(n);
+  });
+});
+
+describe("a plan in force", () => {
+  it("one who joins later has the plan, its count and its ghosts, and is not told it stands", async () => {
+    await start(); tick({}, { ...inForce, buildings: [STORE, row(4, 2, 94, 76), row(0, 3, 100, 60), row(1, 4, 104, 60)] });
+    expect(status()).toContain("3 of 3"); expect(hint()).not.toContain("stands"); expect(ghosts().visible).toBe(false);
+    tick({}, { ...inForce, buildings: [STORE, row(4, 2, 94, 76), row(0, 3, 100, 60)] }); expect(status()).toContain("2 of 3"); expect(ghosts().visible).toBe(true);
+    tick({}, { ...inForce, buildings: [STORE, row(4, 2, 94, 76), row(0, 3, 100, 60), row(1, 4, 104, 60)] }); expect(hint()).toBe("Firelight stands.");
+  });
+  it("villagers picked: P or the tile orders the plan, with its label; X stays Strike's; the tip then goes on", async () => {
+    await start(); tick({}, inForce); tick();
+    expect(tile("Build the plan")).toBeUndefined();
+    pickWorker(); tick();
+    expect(tile("Build the plan")).toBeDefined(); expect(tile("Strike")).toBeUndefined();
+    key("p"); expect(sent.at(-1)).toEqual({ t: "cmd", c: "plan", v: [40] });
+    tick(); expect(hint()).toBe("Building the town plan: 1 villager");
+    const n = sent.length; tile("Build the plan")!.onclick!({} as any); expect(sent[n]).toEqual({ t: "cmd", c: "plan", v: [40] });
+    tick({ pb: [40] }); expect(tile("Build the plan")!.className).toContain("on");
+    expect(status()).toContain("0 of 3"); // stays, whoever is picked
+    key("x"); expect(sent.at(-1).t).toBe("attack");
+    for (let i = 0; i < 60; i++) tick();
+    expect(hint()).toBe("Light the corners: 0 of 1 braziers");
+  });
+  it("nobody picked by a storehouse: Change plan opens the same rows and proposes; walking off or Escape shuts it", async () => {
+    await start(); tick({}, inForce); tick(); tick();
+    expect(tile("Change plan")).toBeDefined(); expect(tile("Burn nest")).toBeUndefined();
+    key("p"); tick(); expect(panel().hidden).toBe(false); expect(panel().all("what")[0].textContent).toBe("Change plan"); expect(left()).toBe("");
+    rows()[1].onclick!({} as any); expect(sent.filter((m) => m.t === "plan")).toEqual([]); // the plan in force
+    rows()[2].onclick!({} as any); expect(sent.at(-1)).toEqual({ ...T.propose, p: 2 }); tick(); expect(panel().hidden).toBe(true);
+    tile("Change plan")!.onclick!({} as any); tick(); expect(panel().hidden).toBe(false); key("Escape"); tick(); expect(panel().hidden).toBe(true);
+    key("p"); tick(); const far = { u: [...u(1, 0, 130, 70), ...u(40, 2, 101, 70)] };
+    tick(far); tick(far); tick(far); expect(panel().hidden).toBe(true); expect(tile("Change plan")).toBeUndefined(); expect(tile("Burn nest")).toBeDefined();
+    key("p"); tick(far); expect(hint()).toBe("Pick a villager to build the plan, or stand by a storehouse to change it");
+  });
+  it("another's proposal names them as text, not markup", async () => {
+    await start(); tick({ pv: [2, 220, 1, 20, 0, -1, [0, 1, 0], [1, 0, 0], [2, 0, 0]] }, { ...inForce, players: [[1, "Ann", 0, 0], [20, "<b>Ben</b>", 0, 1]] });
+    expect(panel().all("who")[0].textContent).toBe("<b>Ben</b>:"); expect(panel().all("what")[0].textContent).toBe("Stone Ring?"); expect(left()).toBe("0:22");
+  });
+  it("every refusal lands in the message column", async () => {
+    await start(); tick({}, inForce);
+    for (const why of ["The plan waits: not enough wood. The nearest trees are north-east of the village", "Stand by a storehouse to change the plan"]) { tick({}, undefined, [{ k: "noorder", c: "plan_wood", why }]); expect(hint()).toBe(why); }
+  });
+  it("a right-click cancels a site of the plan, whoever put it up", async () => {
+    await start(); tick({}, { ...inForce, plan: [1, 1, [[0, 100, 70, 0]]], buildings: [[9, 0, 98, 69, 102, 71, 0, 1, 100, 0, 0, 1, 0]] });
+    dom.dispatch(dom.canvas, "pointerdown", { clientX: 100, clientY: 100, button: 2 }); expect(sent.at(-1)).toEqual({ t: "cancel", b: 9 });
+  });
+});
+
+describe("nobody else", () => {
+  for (const [who, role, o] of [["a vampire", "player", vampire], ["a watcher", "spectator", { me: null }]] as const) it(`${who} fed all of it shows no trace, and asks for no picture`, async () => {
+    await start(role); tick({ ...o, pv: PV, pb: [40] }, inForce, [{ k: "plan", p: 1, h: 0 }]); tick({ ...o, pv: PV });
+    key("p"); tick(o);
+    expect(dom.hud.all("fang-vote")).toEqual([]); expect(pictures()).toEqual([]);
+    expect(ghosts()?.visible ?? false).toBe(false); expect(sent.filter((m) => m.t === "plan" || m.c === "plan")).toEqual([]);
+    for (const t of [status(), hint(), dom.hud.all("cmdtile").map((x) => x.innerHTML).join()]) expect(t).not.toMatch(/Firelight|Stone Ring|Watchposts|plan/i);
+  });
+});

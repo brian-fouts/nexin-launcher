@@ -133,6 +133,7 @@ export const FANG_ICON: Readonly<Record<FangIcon, string>> =
 
 /** The order tiles' icons (fang.ts command bar). */
 export const ORDER_ICON: Readonly<Record<string, string>> = {
+  plan: FANG_ICON.build, propose: FANG_ICON.build, // TP: until the atlas is in (planIcon)
   build: FANG_ICON.build, follow: FANG_ICON.follow, gather: FANG_ICON.gather, hunt: FANG_ICON.hunt, hold: FANG_ICON.hold, ring: FANG_ICON.ring, burn: FANG_ICON.burn,
   guard: FANG_ICON.guard, // step 9: the shield the wing guard uses (bone on iron)
   teardown: FANG_ICON.teardown, // step 12

@@ -92,7 +92,7 @@ describe("the forge", () => {
     const c = new Crew(); c.take(full, true);
     const t = forgeItems(c.forge, villageOf([100, 100, 0, 0, 5, 20, 0, 0, 5]));
     expect(t.map((i) => [i.key, i.badge, i.mark])).toEqual([["arm-bow", "1 ready", ""], ["arm-sword", "0 ready", ""], ["arm-axe", "2 ready", "making"], ["arm-pike", "0 ready", ""]]);
-    expect(tooltip(t[2], 0).lines[0]).toBe("Making this: 4 wood + 2 stone each. The next: not enough wood and stone");
+    expect(tooltip(t[2], 0).lines[0]).toBe("Making this: 4 wood + 2 stone. The next: too little");
     expect(FORGE_SHOP.items.some((i) => "hot" in i)).toBe(false);
     expect(forgeRow(c.forge!)).toEqual(["Forge: axe 40%", "ready: 1 bow, 2 axes"]);
   });
@@ -100,7 +100,7 @@ describe("the forge", () => {
     const f = { make: "sword", rack: { bow: 0, sword: 0, axe: 0, pike: 0 }, cap: 2, begun: "bow", pct: 40, smith: 7 } as const, v = villageOf([0, 0, 100, 100, 5, 20, 0, 0, 5]);
     const t = forgeItems(f, v), tip = (i: number, items = t) => tooltip(items[i], 0).lines;
     expect(t.map((i) => i.mark)).toEqual(["making", "next", "", ""]); expect(t.map((i) => !!i.held)).toEqual([false, true, false, false]);
-    expect(tip(1)[0]).toBe("Next: 4 wood + 2 stone each"); expect(tip(0).at(-1)).toMatch(/On the anvil/);
+    expect(tip(1)[0]).toBe("Next: 4 wood + 2 stone"); expect(tip(0).at(-1)).toMatch(/On the anvil/);
     expect(forgeRow(f)[0]).toBe("Forge: bow 40%"); expect(choiceLine("sword", "bow")).toBe("The forge makes swords from the next one on."); expect(choiceLine("bow", "bow")).toBe("The forge goes on making bows.");
     expect(forgeItems({ ...f, make: "bow" }, v).map((i) => i.mark)).toEqual(["making", "", "", ""]);
     expect(forgeItems({ ...f, begun: null }, v).map((i) => i.mark)).toEqual(["", "next", "", ""]); // at rest
@@ -108,7 +108,7 @@ describe("the forge", () => {
   it("no price looks payable while the smith refuses it: short stock, or wood kept for tonight's lights; the choice stays open", () => {
     const f = { make: "bow", rack: { bow: 0, sword: 0, axe: 0, pike: 0 }, cap: 2, begun: null, pct: 0, smith: 7 } as const, at = (wood: number, stone: number, lamps: number) => forgeItems(f, villageOf([0, 0, wood, stone, 5, 20, 0, 0, 5]), lamps);
     const lamps = at(20, 9, 14); // 6 wood beyond the lights: a sword, no bow
-    expect(lamps.map((i) => i.poor)).toEqual([true, false, false, true]); expect(tooltip(lamps[0], 0)).toMatchObject({ can: false, lines: ["Next: 8 wood each, wood kept for the lights", expect.any(String)] });
+    expect(lamps.map((i) => i.poor)).toEqual([true, false, false, true]); expect(tooltip(lamps[0], 0)).toMatchObject({ can: false, lines: ["Next: 8 wood, wood kept for the lights", expect.any(String)] });
     expect(tooltip(lamps[3], 0)).toMatchObject({ can: false }); expect(tooltip(lamps[3], 0).lines.at(-1)).toBe("Now: wood kept for the lights. Click: make this next");
     expect(at(3, 1, 0)[1]).toMatchObject({ poor: true, fullText: "Now: not enough wood and stone. Click: make this next" }); expect(at(22, 9, 14).every((i) => !i.poor)).toBe(true);
     expect(LAMP_BURN).toEqual(forgeFix.burn);

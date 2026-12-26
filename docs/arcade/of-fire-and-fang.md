@@ -7128,6 +7128,16 @@ Each ships alone; where a design needs a later one, it ships without that part a
     Tests: vitest for panel state, ties, ghost list; the panel mounts in the message column, not over the view; a danger
     line shows during a vote; pictures load only when a human's panel opens;
     tip text for each plan; a wall broken unseen brings no ghost and no lower count; the countdown at Slow and Fast.
+    *Built (2026-12-26):* as item 9 and 10, `fangPlan.ts` (rules, no DOM), `fangVote.ts` (the panel), `fang.ts`. Defaults taken where the brief left room:
+    - **Tiles:** the bar's 12 places are full, so two give way: with villagers picked, by day, Strike's place holds "Build the plan"; with nobody picked, by day at a storehouse, Burn nest's holds "Change plan". Both are key **P**; X and I
+      go on working. The number on "Build the plan" is how many have the job; its frame is brass when all the picked ones have it. P works at night too.
+    - **Panel:** the plan that stands if nobody votes carries a small pennant (wide screens add "if nobody votes"). A danger line, a report, an answer or a waiting command keeps the column's top; on a phone it takes the heading's place. News
+      and tips wait. A click on a greyed row says its reason. Greyed: "No stone in reach", "No trees in reach", "Too little in reach", "Not enough wood", "The plan now".
+    - **"Change plan"** shuts on a pick, Escape, P, 10 m from the storehouse, nightfall, or when a vote begins.
+    - **"Firelight 12 of 34"** stands right under the status box's title, whatever is picked. "Firelight stands." only for who saw the last piece go up.
+    - **A blocked spot** keeps its ghost but is never the "next" one. A right-click cancels a plan piece's site and asks for any other hero's (it may be a bot's; the server decides).
+    - **Phone sideways:** the Build and the forge popover drop the tooltip's strip; Build has two heading buttons, "Build" and "Arm". **Phone upright** (below 700 px): the bar's 12 tiles stand 4 x 3, status over message beside them; a vote takes
+      that whole left column. The bar's height is the same everywhere. The top bar upright still shows no stock (follow-up).
 29. **TP8 ship** - verifier, after game-designer, cto (TP7) and art-director reviews; all three services; **DEPLOYS**.
     **By hand, before the deploy, not in CI:** the 20 comparison matches (bot deaths <= 32, skips <= 23) and the rest of the guard in "Numbers (TP)" item 7.
     **Done means:** the vote lasts 30 s, nobody voting gives a random offered plan, a tie goes to whoever picked first; the

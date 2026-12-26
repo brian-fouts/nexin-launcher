@@ -87,7 +87,7 @@ export class Shop {
 
   constructor(hud: HTMLElement, private readonly def: ShopDef, game: string, private readonly onBuy: (key: string) => void,
     private readonly onSell?: (key: string) => void) {
-    this.el.className = def.bigPics ? "shop big" : "shop";
+    this.el.className = ["shop", def.bigPics ? "big" : "", def.paleHover ? "pale" : ""].filter(Boolean).join(" ");
     this.el.hidden = true;
     const head = document.createElement("div");
     head.className = "shop-head";
@@ -96,13 +96,28 @@ export class Shop {
     const close = document.createElement("button");
     close.className = "shop-close"; close.textContent = "✕"; close.title = "Close (Esc)";
     close.onclick = () => this.close();
+    this.title = title;
     head.append(title, close);
+    if (def.compactWhenLow && def.groups?.length) { // the sections' heading buttons, shown in the low layout only
+      const tabs = document.createElement("div");
+      tabs.className = "shop-tabs"; tabs.hidden = true;
+      [{ tab: def.tab, title: def.title }, ...def.groups].forEach((s, i) => {
+        const b = document.createElement("button");
+        b.className = "shop-tab"; b.textContent = s.tab ?? s.title; b.title = s.title;
+        b.onclick = () => { this.section = i; this.paintSection(); };
+        tabs.append(b);
+        this.tabEls.push(b);
+      });
+      this.tabs = tabs;
+      head.replaceChildren(title, tabs, close);
+    }
     this.grid.className = def.groups?.length ? "shop-grid grouped" : "shop-grid";
     const tip = document.createElement("div");
     tip.className = "shop-tip";
     this.tipTitle.className = "shop-tip-title";
     this.tipLines.className = "shop-tip-lines";
     tip.append(this.tipTitle, this.tipLines);
+    this.tip = tip;
     this.el.append(head, this.grid, tip);
     this.el.addEventListener("contextmenu", (e) => e.preventDefault());
     const cell = (it: { key: string; hot?: string }) => {
@@ -145,6 +160,22 @@ export class Shop {
     if (def.items.length) loadAtlas(game, def).then((a) => { this.atlas = a; this.cell = 0; this.stateKey = ""; }).catch(() => { /* icons stay blank */ });
   }
 
+  private title: HTMLElement | null = null;
+  private tip: HTMLElement | null = null;
+  private tabs: HTMLElement | null = null;
+  private tabEls: HTMLElement[] = [];
+  private section = 0;
+  private compact = false;
+  /** The low layout: the open section's tiles and its pressed button; else every tile under its heading. */
+  private paintSection() {
+    const on = this.compact && !!this.tabs;
+    if (this.tabs) { this.tabs.hidden = !on; this.title!.hidden = on; }
+    this.tabEls.forEach((b, i) => { b.classList.toggle("on", i === this.section); b.setAttribute("aria-pressed", `${i === this.section}`); });
+    if (this.tip) this.tip.hidden = this.compact;
+    this.el.classList.toggle("compact", this.compact);
+    for (const { key } of this.def.items) this.cells.get(key)!.el.hidden = on && this.section !== 0;
+    this.groupEls.forEach(({ head, keys }, i) => { head.hidden = this.compact; for (const k of keys) this.cells.get(k)!.el.hidden = on && this.section !== i + 1; });
+  }
   private gone = false;
   /** Are its pictures there? Always, but for a shop without stand-ins (artOnly). */
   get ready() { return !this.def.artOnly || ((!this.def.items.length || !!this.atlas) && this.groupAtlas.every(Boolean)); }
@@ -171,7 +202,8 @@ export class Shop {
     const L = shopDefLayout(this.def, w, h);
     this.el.style.bottom = `${bottom + 8}px`;
     const tall = L.fits ? 0 : L.height;
-    if (L.cell === this.cell && L.cols === this.cols && L.width === this.wide && tall === this.tall) return;
+    if (L.cell === this.cell && L.cols === this.cols && L.width === this.wide && tall === this.tall && !!L.compact === this.compact) return;
+    if (!!L.compact !== this.compact) { this.compact = !!L.compact; this.section = 0; this.paintSection(); }
     this.cols = L.cols; this.wide = L.width; this.tall = tall;
     this.grid.style.maxHeight = tall ? `${tall - HEAD_H - TIP_H - 2 * FRAME}px` : ""; this.grid.style.overflowY = tall ? "auto" : "";
     this.el.style.width = `${L.width}px`;
