@@ -1435,6 +1435,8 @@ VS-R29 **Every instance of a building has the same value:** parts, leaves, bar, 
     reuses a slot, so a new building would inherit an old cut. A look swap keeps the running fade; a gone building's fade is dropped.
     Tests: remove a cut building, add another in its slot: solid; cut gate -> damaged -> sabotaged -> mended: value kept on all parts; swinging, falling and shaking keep it; the batch
     growing past 8 instances keeps it.
+    Joins (TP-R4): a corner or a gate's return has its owner's value. A step's cross piece stands between two walls, so it takes the more faded of the two, whichever owns it,
+    and is whole again only when both are: no lone pillar before the hero. A faded wall takes the pieces at both its ends, nothing beyond them (fix round 2, 2026-12-26).
 VS-R30 **Which buildings:** kinds with a server box (wall, gate, tower, storehouse, forge) whose drawn top is over 1.4 m above their ground (`BUILD_KEEP_M`); not rubble, footings, torch,
     brazier or bell. What is below 1.4 m stays. A tower with a unit drawn on its platform is not cut (nobody stands on air).
     Test: a table of kind x state; a tower manned, then empty.
