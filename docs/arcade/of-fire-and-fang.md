@@ -7102,6 +7102,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
         **Fix round 1 (game-designer, night shift of item 7, the same 44 matches):** deaths 51, skips 25, contact 92% (308 of 336), 4 killed before their first contact (**limit 3, missed by one**). The 20 alone: deaths 29, skips 16, contact 88%.
         By plan: Stone Ring 95%, Firelight 85%, Watchposts 97%. People killed 286 (main 302). 44 of the 51 deaths are by day; no bot died inside a wall. The deeper edge lunge (13 m) wasn't needed and isn't built.
         The herd sim allows a second animal to a vampire whose blood was under 0.51 before the first.
+        Fang sims: the three known failures and one new, the 6v6 food sim (seed 1, day 2: 99 food against a need of 108, limit 1.3 x; day 3 makes up 159). One seed in 12 misses it, as before the night shift (then seed 7); nobody goes hungry in any.
+        The village with a person has no shortage of lit spots: at 1v1, 3v3 and 6v6, wall or none, nobody is left at work.
 28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel and countdown in the bottom panel's message column;
     ghosts (the plan minus what the humans' own static shows standing); plan progress in the status box, counted the same way; the job command; the proposal button on the storehouse. HUD size is fixed,
     the command tiles stay usable, and a danger line keeps one row at the top during a vote. The day-1 tips follow the
