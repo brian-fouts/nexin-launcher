@@ -5342,7 +5342,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
 | Lumberjack | each wood load, 5 s | 120 | 9 loads: day 1, second 195-235 (trees at 22-28 m) | 39 loads: day 3-4 |
 | Mason | each stone load, 5 s | 90 | 7 loads: late day 1 (quarry at 42 m) | 29 loads: day 4 |
 | Hunter | each berry or meat load, 5 s | 90 | 7 loads: late day 1 or early day 2 | 29 loads: day 4-5 (berries sooner) |
-| Carpenter | own worker-seconds on sites, stone upgrades and repairs | 80 | 29 s: 8 walls, or 2 towers | 129 s: 33 walls |
+| Carpenter | own worker-seconds on sites and repairs (a stone upgrade is instant: no work to count) | 80 | 29 s: 8 walls, or 2 towers | 129 s: 33 walls |
 | Blacksmith | worker-seconds at the anvil | 60 | 2 weapons | 7 weapons |
 | Bow, sword, axe, pike | base interval of each arrow loosed at, or blow landed on, a vampire or beast | 40 | 8 arrows; 15 sword or pike blows; 8 axe blows | 33; 65; 33 |
 
@@ -5357,7 +5357,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
 |---|---|---|
 | Time at the node (chop, quarry, pick, butcher) | 5 s / (1 + s) | 5 / 3.8 / 2.8 / 2.5 s |
 | Walking home with that load | x (0.7 + 0.3 s) instead of x 0.7; never over the normal 3 m/s | 2.1 / 2.37 / 2.82 / 3.0 m/s |
-| Building, stone upgrade | rate x (1 + s) | wall 4 / 3.1 / 2.2 / 2 s |
+| Building (a stone upgrade is instant at any skill) | rate x (1 + s) | wall 4 / 3.1 / 2.2 / 2 s |
 | Repair | rate x (1 + s), the RP hook; night x 0.5, one worker a building and the 10 s after a blow stay | wall 0 -> 100% by day 8 / 6.2 / 4.4 / 4 s |
 | Forging | rate x (1 + s) | 15 / 11.5 / 8.3 / 7.5 s |
 
@@ -5365,6 +5365,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
   wood (28 m) **x 1.31**, stone (42 m) x 1.28, berries (17 m) x 1.36, and x 1.1 at the first title. Water always walks at x 0.7.
 - The chop and hammer clips keep their speed and simply stop sooner. Fleeing, following and all other walking: as built.
 - `CARRY_MULT` is also read by the "home by dusk" estimate (`fang_night.py`) and `gather_trip_s`: both must take the skill, or masters go home too early.
+  The default hunter's own turn-back check (`_hunt_home`) reckons an unladen way home: only its butchering time takes the skill. Meat carried home follows the table.
 - **Food doesn't grow:** bushes and spared herds cap it (SD1), so a skilled hunter finishes sooner. Default hunters keep the herd floors.
 - *Tests:* each row at 0, 0.3 and 1; a load is 12 at any skill; cost and finished HP equal at 0 and 1; water at x 0.7 with every skill at 1.
 
@@ -5498,7 +5499,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
 4. A villager on the nearest wood (28 m) from the start has a title before the first dusk; a 1v1 player building 8 walls with one villager has a Carpenter.
 5. Titles, notices and lines as items 5, 6 and 9; nothing of skill, title, rack or forge choice in any vampire view or event.
 6. Item 7's tests: the forge never blocks, starves or multiplies anything.
-7. Item 8: no bot touches a marked villager; Free clears; repairers beside a player within the limit.
+7. Item 8: no bot touches a marked villager; Free clears; no bot sends a repairer beside a player.
 8. VS stays within 0.04 ms a tick: work credited per load, else at most once a second per worker.
 
 ### Steps (VS)
@@ -5759,9 +5760,9 @@ that stays and claws (63 s for a wall at L3). Raising x0.25 would let vampires r
   It leaves for its lit spot when the last such building is done or its light goes out.
 - **Only known damage is listed**, HP and sabotage alike: when a human has seen it (RP-R1). A villager walking to a wall nobody
   saw struck would give the vampire away. *Test:* a wall struck out of sight isn't listed until a human sees it.
-- **With a player in the village, no bot sends a repairer** until villager skills (VS, step 17a): the owner's rule is that a villager keeps
-  the job the player gave it, and until 17a the game can't tell which those are. Bots leave the player's repairers alone too.
-  The player gets the notices of item 7 instead. The test is `bot_village()`: a village whose last player has left counts as all-bot.
+- **With a player in the village, no bot sends a repairer,** also after villager skills (settled 2026-12-26): a Repair order is the person's to
+  give (owner: a bot never takes over a person's decisions). Bots leave the player's repairers alone too.
+  The player gets the notices of item 7 instead. The test is `bot_village()`: every human seat is a bot's. The seat of a player who is idle or has left stays a person's (RP-R5b).
 - **All-bot villages repair:** ceil(workers / 12) of them (1v1 1, 3v3 2, 6v6 3), the nearest, from dawn until the list is empty, before building anything
   new. At night Normal and Hard send one, for a bar or a brazier only; Easy waits for dawn. They read the village's own list, nothing else.
 
@@ -6524,7 +6525,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
 10. **RP3a repairs** - game-dev; arcade-backend; no deploy. A `repair` standing job in `CMDS`, `_villager` and
     `_job_ok`: worst first, any villager, paid as the work goes. At night only at well-lit buildings and slower: a
     repairer there is exempt from the dusk recall, everyone else still goes home. All-bot villages repair;
-    **bots beside a player send no repairer until step 17a**. The server side of item 7's count and dawn line is built here (the
+    **bots beside a player send no repairer** (for good, see step 17a "Built"). The server side of item 7's count and dawn line is built here (the
     bar and brazier notices in step 11).
     HP travels in 5% steps (0 and 100 exact) and repairs cause at most 1 static resend a second per player (RP-R2).
     Tests: resend count during a long repair; order; total cost <= half of new for every kind and stone tier; short
@@ -6597,7 +6598,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
 13. **RP4 frontend** - game-dev; arcade-frontend; no deploy. Repair command (`fangSelect.ts`), the damaged and
     sabotaged looks, sabotage tiles in the vampire command bar, dawn summary in the bottom panel.
     **The four repeating notices of "Numbers (RP)" item 7** (count on the Repair button, bar or brazier down, dawn line, 60 s
-    warning): no bot mends for a player until 17a, so the player must notice. Test each, and that sightings outrank them.
+    warning): no bot mends for a player (for good), so the player must notice. Test each, and that sightings outrank them.
     Repair and sabotage progress shows in the bottom panel; no progress or HP bar over the view.
     Tests: vitest for command, tiles, flags -> model, and that lines, progress and step 8's tip land in the HUD.
     - **Also here, from the live check of the vampire visits (2026-12-25, 1v1 Easy night 1):** a sighting ("in the village",
@@ -6656,18 +6657,17 @@ Each ships alone; where a design needs a later one, it ships without that part a
     box, the smith's stand point and facing at the anvil. The model must fill its shade box.
     Skilled archers must keep the vampire's 8 s escape window from torchlight (first-10-minutes audit, item 2): 3 archers
     are already at the limit.
-16. **VS2 requirements** (done 2026-12-25: VS-R1 to VS-R27 in the tech doc, "VS requirements") - cto; no deploy. Skills and titles go only in human
+16. **VS2 requirements** (done 2026-12-25: VS-R1 to VS-R27 in the tech doc, "VS requirements"; VS-R28 to R36, buildings in the cutaway, added 2026-12-26) - cto; no deploy. Skills and titles go only in human
     views; soldiers' weapon skill must not show to vampires as a number or label.
 17. **VS3a skills** - game-dev; arcade-backend; no deploy. "Numbers (VS)" items 1-6, 8 and 9; VS-R1 to R13, R20 to R22, R27a. Two parts:
     - **17a work skills and "given by hand"** (R1-R4, R7, R8, R12, R13):
-      - Nine values on `Unit`, growth by work done, speed in `_gather`, `_hunt`, carrying, building, upgrade and repair (`Repairs.carpenter`).
+      - Nine values on `Unit`, growth by work done, speed in `_gather`, `_hunt`, carrying, building and repair (`Repairs.carpenter`); not in a stone upgrade, which is instant.
         Building, repair and forging credit progress made (item 1), not own time.
       - **`by_hand` is set only by a player's order** (`pid not in self.bots`), kept through recall, fleeing, a fight, dawn and the player's leaving.
         Only **Free** (or death) clears it; the villager then takes the default work a settler gets. It lands here, not in ST.
       - **Every bot pick goes through one `bot_may(v)`** (R13): `bot_build`, `_arm_workers`, `_bot_man_towers`, `raid_axes` and the raid's `free`,
         `bot_mend`, `_clear_spot` / `_aside_spot`, and from step 18 the forge's staffing. `_builder_rank` prefers the best Carpenter among those.
-      - *(not built, see "Built" below)* **Bots beside a player repair from here on**, at most ceil(workers / 12) with the player's own counted, unmarked only. "A player is here: the
-        bots' repairers go back" goes, and its RP test becomes "never a marked one, never above the share" (R13).
+      - **No bot repairs beside a player** (dropped from this step 2026-12-26, owner's rule): RP's "a player is here: the bots' repairers go back" and its tests stay.
       - *Tests:* R22's 17a list; growth only while working, none for water, no decay; yield, cost and HP unchanged; each keep and clear event of the mark;
         100 looks of every bot pick at one marked villager; Free with the usual act checks (WB4); `sabotage_no` "from afar" also for a **brazier** (R27a).
       - **Built (2026-12-26, branch work/fang-vs, `fang_skills.py`):** the nine values, `credit`, the speeds, `by_hand`, `bot_may`, Free, and `sk` / `bh` in the human
@@ -6706,23 +6706,32 @@ Each ships alone; where a design needs a later one, it ships without that part a
     - **Title label:** small bone text with a dark edge, no plate or icon, only on titled villagers. The brief sets the rule
       for the night huddle, where up to 60 villagers overlap.
     - **Icons:** Forge tile, Work the forge, Free, one per skill (nine). No skill gear on characters.
+    - **Bar-broken gate, a clearer look** (live review 2026-12-26; repairs brief section 14). The torn right leaf tilts about 9 degrees (now 4.2), its free corner on the
+      ground, open to at most 110 degrees. The left leaf stays at 75 degrees and loses its free-edge board at bar height: a jagged gap you can see through.
+      Same materials, no new draw calls, torchlight unchanged; <= 2,500 triangles a look, and both frontends' copies of `fangBuildings.ts` identical.
+      *Check:* wood and stone, four facings, whole and wrecked, beside a lit brazier, with a villager in the opening: told apart from a merely damaged gate in one glance.
 20. **VS4 frontend** - game-dev; arcade-frontend; no deploy. Title over the head (owner-asked), skill bars in the
     selection panel, forge in the Build popover, forge command and stock in the HUD,
-    and the Free tile (key not on W, A, S or D). VS-R7, R8, R15, R23 to R25, R27.
+    and the Free tile (key not on W, A, S or D). VS-R7, R8, R15, R23 to R25, R27 to R36.
+    - **Buildings join the cutaway** (R28 to R36), for your own hero only: a wall, gate, tower, storehouse or forge between the camera and your hero fades out above 1.4 m in
+      0.25 s and comes back when it is no longer in the way. No extra draw calls, shadows whole, nothing changes for anyone else, and it shows nothing you didn't already get.
     - **Labels take 1 draw call**, one atlas, no DOM per villager (R23); the forge 0.
     - Left from RP, unless step 18 did them (R27): **(b)** a dragged body's **rest state** is cleared while it is held; **(c)** at a **tilted brazier** the worker
       stands 0.10-0.15 m further out, the mallet still within 3 cm of the rim (art-director looks).
     - "Anna takes the forge from Ben" and the two forge refusals read whole in the phone's message column (94 px, 3 lines).
     Tests: vitest for the huddle label rule at 60 villagers, title thresholds, bars, shortfalls, the notice text, the Free tile,
-    step 15's lines, the shared fixtures (skills, stand cell, refusals), heading constant after a body is let go;
+    step 15's lines, the shared fixtures (skills, stand cell, refusals), heading constant after a body is let go, the cutaway tests of R28 to R35;
     none of it for a vampire viewer or a watcher, even when fed a human view's fields.
 21. **VS7 ship** - verifier, after game-designer (VS6), cto and art-director reviews; all three services; **DEPLOYS**.
     **By hand, before the deploy, never in CI:** the balance sims (WB7 and item 4's 20 matches: bot deaths <= 22, skips <= 18), and one `&hurt=1`
     draw run **per side** (humans, vampires) with labels on: <= 83 draw calls (82 + the labels' 1).
+    **Shots, before the deploy and again live (one short pass):** R36's, both sides: vampire at the north side of a gate, human behind their own wall, hero behind a storehouse, at rest
+    and mid-fade; and step 19's bar-broken gate check.
     **Done means:** a villager kept on one job gets faster and earns a title; skills never drop; there is no water skill;
     the villager the player picked keeps the job until told otherwise or interrupted, and returns to it; no bot replaces the player's smith; a skilled builder
     also repairs faster; "The carpenter hasn't come back" reads right; a vampire player sees no title or skill;
-    titles are readable in the huddle; the hammer meets the anvil.
+    titles are readable in the huddle; the hammer meets the anvil; you always see your own hero behind a building, and nobody else's view changes;
+    a gate with a broken bar is told from a damaged one in one glance.
 
 #### TP: town plans (TP1-TP8; TP9 is out of scope)
 22. **TP1 brief** - game-designer; no deploy. Do TP1. Check the plans fit with the 60% light cap and 32 lights, and

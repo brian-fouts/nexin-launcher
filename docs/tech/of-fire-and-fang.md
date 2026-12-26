@@ -1185,7 +1185,7 @@ RP-R6 **`by_hand` stays in VS (VS-C4).** RP needs only that nobody takes a repai
     and `raid_axes` skip units with `mend` set by a player. Landing `by_hand` now, without the "Free" command that clears it, would leave bots
     beside a player without workers. In step 17a a player's `mend` also counts as `by_hand`. Test: a mixed team, each of the four, the
     repairer is never picked.
-    **Settled (game-designer, 2026-12-25):** until 17a bot heroes send no repairers in a village with a player (`bot_village()` false); all-bot
+    **Settled (game-designer, 2026-12-25; for good since 2026-12-26, VS-R13):** bot heroes send no repairers in a village with a player (`bot_village()` false); all-bot
     villages repair by the brief's numbers. The player gets four repeating notices instead ("Numbers (RP)" item 7), built from `hrows`
     only (RP-R1, R18); add them to `assert_human_blind`. Test: mixed team, damaged wall, 60 s of bot thinks: no `mend` set by a bot.
 RP-R7 **One dispatcher, no picking per villager.** One pass per village, run when `mend_rev` changed or 1 s after the last pass, never
@@ -1291,7 +1291,7 @@ VS-R3 **No skill out of nothing.** Work that costs nothing trains nothing: no cr
 VS-R4 **Where speed enters**, each a read of `u.sk` at one place, no second copy of the formula:
     - load time in `_gather` and in `_hunt`'s butchering: `LOAD_S x f / (1 + s)`;
     - `u.mult` in `_villager`: carrying is `0.7 + 0.3 s` of the skill of the **load carried**, water 0.7. The same helper serves `fang_night.py`
-      ("home by dusk") and `gather_trip_s`; `_hunt_home` asks it only for the time at the carcass, since that hunter walks home empty. It never passes the normal walk;
+      ("home by dusk") and `gather_trip_s`; `_hunt_home` (a default hunter turning back before dusk) takes only the butchering time from the skill: it reckons the way home at the unladen pace, so there is no laden walk in it to speed up. A hunter who carries meat home is faster by the helper, as any carrier. It never passes the normal walk;
     - `b.work`: rate x (1 + s), each builder by its own s (the upgrade happens on arrival: nothing to speed up). Repair: `Repairs.carpenter(u)` returns it (the hook is there);
     - `strike_every(u)` x (1 - 0.2 s) for sword, axe, pike. `strike_first` stays.
 VS-R5 **Bow.** `WEAPONS["bow"]["every"]` and `BOW_CD` stay 2.0 (tests, sums and bots read them). Per archer: foe uid, arrows at it, time of the
@@ -1385,7 +1385,7 @@ VS-R22 **What each step brings** (unit tests on set-up states; none runs a match
     - **17a:** R1-R4 rows of the brief at 0, 0.3, 1; R3; R12 each keep and clear event; R13; `assert_vampire_blind` with every skill 1 against 0 and with / without marks **out of their sight** (in sight speed differs, R9), and with everybody standing still **in** sight: byte-equal; view size; R21.
     - **17b:** R5 on the real tick; the window table; R6; the three notices; R10; `VISIT` equal to a frozen copy; `assert_vampire_blind` on arrow and `missing` events with a master and a beginner archer on the same first five arrows: byte-equal; balance tables of item 4 at skill 1.
     - **18:** R14-R20; `assert_vampire_blind` with rack, choice and begun weapon full against empty, **with a vampire in sight of the forge**, by day and night; `assert_human_blind` with a forge broken unseen; bots' forge rule at S0 23 / 24.
-    - **20:** a vampire viewer and a watcher get no label, bar, tile or text even when a human view's fields are fed to them; fixtures for `SKILLS`, `forge_stand`, refusals; R23-R25.
+    - **20:** a vampire viewer and a watcher get no label, bar, tile or text even when a human view's fields are fed to them; fixtures for `SKILLS`, `forge_stand`, refusals; R23-R25; the tests of R28-R35.
     - Sims by hand at step 21 only (WB7 and item 4's 20 matches).
 
 **Client (18-20)**
@@ -1401,6 +1401,46 @@ VS-R27 In **step 17**: (a) the "from afar" test of `sabotage_no` also for a braz
     In **step 18's** frontend part or, if that has none, at the start of **step 20**: (b) `fangScene.draw`: where `drag.holds(uid)` skips a body, clear its rest state (`rest.on = false`, `ox = oy = 0`); test: killed at its work, dragged, let go: heading constant after the let-go;
     (c) at a brazier with a tilted bowl (battered, wrecked) the worker's free hand rests on the coals: move the stand 0.10-0.15 m out in `brazierR` (raised and low side both), the mallet still meeting the rim within 3 cm; art-director looks.
     **Before step 19 deploys:** (d) `CAST_MAX` 16 -> 12 (R6).
+
+**Buildings in the cutaway (step 20, ships with step 21)**
+
+Why: a vampire at the north side of a gate, or a human behind their own wall, is hidden from their own player (live review of effeac57).
+
+VS-R28 **Mechanism:** the cut is one value per building instance, in the alpha of the BatchedMesh colour texture. +0 calls, +0 triangles, shadow pass unchanged (R5).
+    - `Batch` makes the texture in its constructor (not the proxy batch): no program is compiled at the first cut.
+    - rgb stays 1. Alpha = keep + 4 k: keep 1 solid .. 0 gone; k = round((cut height in scene y + 20) x 50). Untouched alpha 1 = solid. Decoded in the vertex shader.
+    - `batchCutMaterial` in `art/fangCutaway.ts`, all under `#ifdef USE_BATCHING_COLOR`; height = `(modelMatrix * batchingMatrix * position).y`; same Bayer fade and discard as `cutawayMaterial`.
+      The game adds it to every kit material but the flame, after `roofMaterial` (which overwrites the shader hook and its key) and `buildingPools`.
+    - Not `aCut` (per vertex, and all buildings of one look share the vertices) and not a uniform by building (materials are shared by two batches, with other instance ids in each).
+    Tests: alpha round trip for heights -10..60 m (<= 2 cm) and keep 0, 0.5, 1; the texture is there before the first building; roof, triplanar and pool code still in the shader
+    with the cut; `VillageView.calls()` the same with 0 and 5 buildings cut.
+VS-R29 **Every instance of a building has the same value:** parts, leaves, bar, bar halves. `Batch.set` writes it (as a Vector4) for every new instance: three resets only rgb when it
+    reuses a slot, so a new building would inherit an old cut. A look swap keeps the running fade; a gone building's fade is dropped.
+    Tests: remove a cut building, add another in its slot: solid; cut gate -> damaged -> sabotaged -> mended: value kept on all parts; swinging, falling and shaking keep it; the batch
+    growing past 8 instances keeps it.
+VS-R30 **Which buildings:** kinds with a server box (wall, gate, tower, storehouse, forge) whose drawn top is over 1.4 m above their ground (`BUILD_KEEP_M`); not rubble, footings, torch,
+    brazier or bell. What is below 1.4 m stays. A tower with a unit drawn on its platform is not cut (nobody stands on air).
+    Test: a table of kind x state; a tower manned, then empty.
+VS-R31 **In the way = a box test, not `capsuleHits`** (its cylinder is far too fat for a 4 m wall, and it cuts a wall the hero stands in front of): the turned footprint and drawn height
+    against the sight lines from the hero's body (0.5 m each side, feet to head) to the camera.
+    - A building on the camera's side is cut when it crosses those lines; one behind the hero never is.
+    - It comes back only when a test grown by `CUT_HOLD_M` misses. Retest every 200 ms or 0.75 m; `Fades` runs the 0.25 s; at rest every pixel is whole or gone.
+    - The hero's spot is the drawn body (`drawnOffset` included), not `look`, which lags.
+    Tests: hero 0.7 m north of a gate: cut; 0.7 m south: not; 4 m north of a wall: not; a row of 5 wall pieces: only the 1-2 in the way; a wall turned 90 degrees with the hero 1 m
+    beside it: not; +-10 cm jitter at the edge for 5 s: at most one change; after 0.3 s every keep is 0 or 1; hero 0.7 m north of a cut gate: body above 1.0 m clear of the 1.4 m stump.
+VS-R32 **Own hero only:** on while `viewer.uid` has a drawn, living hero and the camera follows it. Steering a creature, dead, spectating or no hero: all buildings fade back to solid.
+    Client only: no wire field, no server change; sight, Seen / Hidden, clicks and placement unchanged. No outline or marker. Test: each case; no message sent.
+VS-R33 **Reveals nothing:** the inputs are the own hero's drawn spot, the camera, the building rows held, and for VS-R30's tower the units already drawn. Never a flag for live or
+    remembered (a remembered building cuts exactly like a live one), and no enemy uid.
+    Tests: the same row live and remembered gives the same cut; adding or removing an enemy behind a wall changes no value; a building not in the rows gets none.
+VS-R34 **Shadows whole:** no `customDepthMaterial`, no `alphaTest`, and a cut never bumps `casters`.
+    Test: `casters` unchanged through a full fade; no kit material has `alphaTest`; the proxy batch has no colour texture.
+VS-R35 **Others:** the placement ghost and step 25's plan ghosts use their own material and are never cut. The copies in `matchmaker-frontend/src/pages/` stay identical
+    (`scripts/tests/test_shared_art.sh`); the Menagerie looks the same.
+VS-R36 **Cost:** cut update <= 0.1 ms a frame (Mac) at 60 buildings, no allocation at rest, colour texture uploaded only while a fade runs. On the `&hurt=1` view: same calls, triangles
+    and `renderer.info.programs` before, during and after a cut; frame time within 0.5 ms.
+    Shots, both sides: vampire at the north side of a gate, human behind their own wall, hero behind a storehouse; each at rest and one mid-fade. The art-director judges the open tops of
+    cut logs (hollow shells) on them; closing them needs double-sided materials and a new cost check.
 
 #### WB-TP: town plans (constraints; details at step 23)
 TP-C1 Plan layouts never enter `fang_maps.export_json`, `map_hash` or the client bundle. The chosen plan's ghosts go in the
