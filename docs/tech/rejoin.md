@@ -14,8 +14,12 @@ Facts checked (2026-12-15):
   (per-IP / per-identity DRF throttles, LocMem), `NUM_PROXIES=2`, 30/min per IP on tickets (S4, landed with §12),
   `NEXIN_WRITE_ORIGINS`. Missing for this plan: per-identity limits on tickets and `me/sessions`, and the Origin check
   on ticket/create/`identity/*` POSTs.
-- Scope: 8 roster-locked games (Castle Squabble, Chonk Sticks, Capture the Flag, Skimmer Skirmish, Bling My Grunt,
-  Checkers, Hold'em, Tower Defense). Bounty Hunters, Ice Shenanigans, Polar Pickup and Shroom World are not
+- Scope: 10 roster-locked games (Castle Squabble, Chonk Sticks, Capture the Flag, Skimmer Skirmish, Bling My Grunt,
+  Of Fire and Fang, Een, Checkers, Hold'em, Tower Defense). The arcade page's list (`rejoin.ts`) is checked against
+  `catalog.py` by `scripts/tests/test_rejoin_games.sh`, run with both arcade test suites (Een was missing until 2026-12-26).
+  When the page may not go back by itself, its notice links to `/rejoin/<id>`: only a click follows it. Een's page closes its
+  line as it goes (`freeSeatOnLeave`), or Chrome keeps it open and no Rejoin is offered. Browser check:
+  `arcade-frontend/scripts/een-rejoin.mjs`. Bounty Hunters, Ice Shenanigans, Polar Pickup and Shroom World are not
   roster-locked and are out of scope.
 - Heartbeat load, live (60 s of logs): 252 `POST server/heartbeat`/min (21 game servers x 5 s), 9 app-token/min,
   ~19 `GET games`/min. `kubectl top`: **matchmaker-backend 258m CPU** (request 100m, no CPU limit), **db 126m**.
@@ -112,7 +116,7 @@ Facts checked (2026-12-15):
 
 ## State-restore test standard (every roster game, backend)
 
-One test module per game family (`arcade/tests/test_rejoin.py` parametrized over the 5 roster-locked arcade games, Hold'em, Checkers,
+One test module per game family (`arcade/tests/test_rejoin.py` parametrized over the roster-locked arcade games, Hold'em, Checkers,
 TD), using the real room/session code with a fake clock, no sleeps, < 2 s per game:
 
 1. Two identities A, B (TD: A only) join with tickets and start; advance to a non-trivial state (A has score/kills,

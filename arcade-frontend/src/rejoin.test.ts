@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { miniDom } from "./games/miniDom.fixture";
 import {
   REJOINS, freeSeatOnLeave,
-  ENDED_TEXT, HOP_FAILED_TEXT, HOP_GUARD_MS, LAUNCHER_LINK, LOST_TEXT, ROSTER_LOCKED, afterNoTicket, dropTicket, hopAllowed,
+  BACK_LINK, ENDED_TEXT, HOP_FAILED_TEXT, HOP_GUARD_MS, LAUNCHER_LINK, LOST_TEXT, ROSTER_LOCKED, afterNoTicket, dropTicket, hopAllowed,
   hopUrl, isEnded, stripTicket, statusNotice,
 } from "./rejoin";
 import { launcherUrl } from "./roomState";
@@ -69,19 +69,19 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
     expect(first).toEqual({ kind: "hop", url: `https://matchmaker.loki-console.com/rejoin/${SID}` });
     expect(s.getItem(`rejoin:${SID}`)).toBe("1000000");
     const second = afterNoTicket("chonk-sticks", SID, "Ticket already used.", LAUNCHER, s, 1_000_000 + HOP_GUARD_MS - 1);
-    expect(second).toEqual({ kind: "notice", text: HOP_FAILED_TEXT });
+    expect(second).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) });
     expect(afterNoTicket("chonk-sticks", SID, "", LAUNCHER, s, 1_000_000 + HOP_GUARD_MS).kind).toBe("hop");
   });
 
   it("a load with session_id and no ticket hops once too", () => {
     const s = new Store();
     expect(afterNoTicket("bling-my-grunt", SID, "", LAUNCHER, s, 5).kind).toBe("hop");
-    expect(afterNoTicket("bling-my-grunt", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT });
+    expect(afterNoTicket("bling-my-grunt", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) });
   });
 
   it("a browser that keeps nothing never hops: nothing would end a loop", () => {
     const none = { getItem: () => null, setItem: () => {} };
-    for (const refusal of ["", "Ticket expired."]) expect(afterNoTicket("chonk-sticks", SID, refusal, LAUNCHER, none, 1_000_000)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT });
+    for (const refusal of ["", "Ticket expired."]) expect(afterNoTicket("chonk-sticks", SID, refusal, LAUNCHER, none, 1_000_000)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) });
   });
 
   it("the guard is per session", () => {
@@ -112,16 +112,16 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
     const s = new Store();
     expect(ROSTER_LOCKED.has("nexin-nebula")).toBe(false);
     expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 5)).toEqual({ kind: "hop", url: hopUrl(LAUNCHER, SID) });
-    expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT });
+    expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) });
     expect([...REJOINS].filter((g) => !ROSTER_LOCKED.has(g))).toEqual(["nexin-nebula"]);
   });
 
   it("the roster-locked games are the ones that hop", () => {
-    expect([...ROSTER_LOCKED].sort()).toEqual(["bling-my-grunt", "capture-the-flag", "castle-squabble", "chonk-sticks", "of-fire-and-fang", "skimmer-skirmish"]);
+    expect([...ROSTER_LOCKED].sort()).toEqual(["bling-my-grunt", "capture-the-flag", "castle-squabble", "chonk-sticks", "een", "of-fire-and-fang", "skimmer-skirmish"]);
   });
 });
 
-describe("leaving the page frees the seat (Nexin Nebula)", () => {
+describe("leaving the page closes its line at once (Nexin Nebula: the seat frees up; Een: the launcher offers Rejoin)", () => {
   it("closes the socket on the way out, and loads anew when the back button shows the kept page again", () => {
     const on: Record<string, (e: any) => void> = {}, did: string[] = [];
     freeSeatOnLeave({ addEventListener: (k: string, f: any) => { on[k] = f; } } as any, () => did.push("close"), () => did.push("reload"));
@@ -133,10 +133,10 @@ describe("leaving the page frees the seat (Nexin Nebula)", () => {
     expect(did).toEqual(["close", "reload"]);
   });
 
-  it("only that game's page does it, and the reload asks nothing", () => {
+  it("only those games' pages do it, Een without giving the seat up, and the reload asks nothing", () => {
     const lines = read("./main.ts").split("\n").filter((l: string) => l.includes("freeSeatOnLeave("));
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/if \(gi\.slug === "nexin-nebula"\).*if \(leaving\) sendRaw\(\{ type: "input", act: "leave" \}\); ws\.close\(\).*guard\.leave\(\); location\.reload\(\)/);
+    expect(lines[0]).toMatch(/if \(gi\.slug === "nexin-nebula" \|\| gi\.slug === "een"\).*if \(leaving && gi\.slug === "nexin-nebula"\) sendRaw\(\{ type: "input", act: "leave" \}\); ws\.close\(\).*guard\.leave\(\); location\.reload\(\)/);
   });
 });
 
@@ -145,7 +145,7 @@ describe("the notice lands in the HUD status slot, nothing over the play area", 
     const dom = miniDom();
     const status = dom.document.createElement("span");
     status.className = "status";
-    statusNotice(status as any, HOP_FAILED_TEXT, LAUNCHER, dom.document as any);
+    statusNotice(status as any, HOP_FAILED_TEXT, LAUNCHER, undefined, dom.document as any);
     expect(status.children.map((c) => c.tagName)).toEqual(["SPAN", "A"]);
     expect(status.children[0].textContent).toBe(HOP_FAILED_TEXT + " ");
     expect(status.children[1].attrs.href).toBe(LAUNCHER);
@@ -153,10 +153,22 @@ describe("the notice lands in the HUD status slot, nothing over the play area", 
     expect(dom.hud.children.some((c) => /overlay|card/.test(c.className))).toBe(false);
   });
 
+  it("where the way back is open the link goes to that match, for a click: nothing follows it by itself", () => {
+    const dom = miniDom(), status = dom.document.createElement("span");
+    statusNotice(status as any, HOP_FAILED_TEXT, LAUNCHER, hopUrl(LAUNCHER, SID)!, dom.document as any);
+    expect(status.children[1].attrs.href).toBe(`https://matchmaker.loki-console.com/rejoin/${SID}`);
+    expect(status.children[1].textContent).toBe(BACK_LINK);
+    const main = read("./main.ts"); // both places pass it on, and only a hop moves the page
+    expect(main).toContain("statusNotice(status, next.text, LAUNCHER, next.back)");
+    expect(main).toContain("landing(next.text, next.back)");
+    expect(main.match(/location\.(replace|assign|href\s*=)[^;]*next[^;]*/g)).toEqual(["location.replace(next.url)", "location.replace(next.url)"]);
+    for (const line of main.split("\n").filter((l: string) => l.includes("location.replace(next.url)"))) expect(line).toContain('if (next.kind === "hop")');
+  });
+
   it("untrusted server text stays text", () => {
     const dom = miniDom();
     const status = dom.document.createElement("span");
-    statusNotice(status as any, "<img src=x onerror=alert(1)>", LAUNCHER, dom.document as any);
+    statusNotice(status as any, "<img src=x onerror=alert(1)>", LAUNCHER, undefined, dom.document as any);
     expect(status.children[0].textContent).toContain("<img");
     expect(status.children[0].innerHTML).toBe("");
   });

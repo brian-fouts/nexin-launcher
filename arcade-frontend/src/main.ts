@@ -109,10 +109,10 @@ function topBar(title: string, accent: string) {
 }
 
 // ------------------------------------------------------------------------------- no ticket: a landing page
-function landing(notice = "") {
+function landing(notice = "", back?: string) {
   document.title = "Nexin Arcade";
   const { bar, status } = topBar("", "#e8b04a");
-  if (notice) statusNotice(status, notice, LAUNCHER);
+  if (notice) statusNotice(status, notice, LAUNCHER, back);
   const grid = el("div", { class: "grid" });
   for (const g of GAMES) grid.append(gameCard(g));
   app.append(bar, el("div", { class: "landing" },
@@ -169,7 +169,7 @@ function playPage(gi: GameInfo) {
   // its ship back; the Launcher link says that you go (and if you then stay after all, that is forgotten)
   let leaving = false;
   bar.querySelector("a")?.addEventListener("click", () => { leaving = true; setTimeout(() => { leaving = false; }, 5000); });
-  if (gi.slug === "nexin-nebula") freeSeatOnLeave(window, () => { if (leaving) sendRaw({ type: "input", act: "leave" }); ws.close(); }, () => { guard.leave(); location.reload(); });
+  if (gi.slug === "nexin-nebula" || gi.slug === "een") freeSeatOnLeave(window, () => { if (leaving && gi.slug === "nexin-nebula") sendRaw({ type: "input", act: "leave" }); ws.close(); }, () => { guard.leave(); location.reload(); });
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
   // ping every second (also keeps the seat alive); the server answers with a pong at once. The round trip shows next
   // to the framerate (fpsMeter.ts; owner 2026-12-13: "just put ping next to framerate on the hud", no lag messages)
@@ -237,7 +237,8 @@ function playPage(gi: GameInfo) {
   function refused(message: string) {
     const next = afterNoTicket(gi.slug, launch.sessionId, message, LAUNCHER, tabStored, Date.now());
     if (next.kind === "hop") location.replace(next.url);
-    else statusNotice(status, next.kind === "notice" ? next.text : message, LAUNCHER);
+    else if (next.kind === "notice") statusNotice(status, next.text, LAUNCHER, next.back);
+    else statusNotice(status, message, LAUNCHER);
   }
 
   /** The launcher lobby already filled every seat: the game only waits (<= 10 s) for the lineup to connect. */
@@ -373,5 +374,6 @@ else if (info && launch.sessionId) {
   // a reload after hello (the ticket is gone from the URL): one hop to the launcher's /rejoin/<id> (R5)
   const next = afterNoTicket(info.slug, launch.sessionId, "", LAUNCHER, tabStored, Date.now());
   if (next.kind === "hop") location.replace(next.url);
-  else landing(next.kind === "notice" ? next.text : "");
+  else if (next.kind === "notice") landing(next.text, next.back);
+  else landing();
 } else landing();

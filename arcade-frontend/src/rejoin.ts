@@ -2,11 +2,15 @@
 // R3, R5, P5). The page drops `ticket` from its URL as soon as the server says hello (a ticket never sits in history or
 // leaves in a Referer), keeps `session_id`, and a load without a ticket (or a refused one) hops once to the launcher's
 // /rejoin/<session_id>, which mints a fresh ticket for the same seat. At most one hop per 30 s per session per tab;
-// after that, and for an ended game, a notice in the HUD status slot (never over the play area) with a launcher link.
+// after that, and for an ended game, a notice in the HUD status slot (never over the play area) with a link: to that
+// /rejoin page where the way back is still open, else to the launcher. Only a click follows it.
 import type { Store } from "./storage";
 
-/** The arcade games with a fixed roster (catalog.py roster_locked): a leaver keeps the seat and can rejoin it. */
-export const ROSTER_LOCKED = new Set(["castle-squabble", "chonk-sticks", "capture-the-flag", "skimmer-skirmish", "bling-my-grunt", "of-fire-and-fang"]);
+/** The arcade games with a fixed roster (catalog.py roster_locked): a leaver keeps the seat and can rejoin it. The same list as
+ *  there: scripts/tests/test_rejoin_games.sh fails when they differ.
+ *  Left out on purpose: Bounty Hunters, Ice Shenanigans, Polar Pickup and Shroom World. Anyone may drop in there (owner Q1), so the
+ *  matchmaker gives no way straight back in: a leaver presses Join in the launcher. */
+export const ROSTER_LOCKED = new Set(["castle-squabble", "chonk-sticks", "capture-the-flag", "skimmer-skirmish", "bling-my-grunt", "of-fire-and-fang", "een"]);
 /** Games a page without a ticket goes back into through the launcher's /rejoin: those, and Nexin Nebula, whose roster is
  *  open: a leaver's seat frees in seconds, and the matchmaker gives them a new ticket while a seat is free. */
 export const REJOINS = new Set([...ROSTER_LOCKED, "nexin-nebula"]);
@@ -16,6 +20,7 @@ export const ENDED_TEXT = "This game has ended.";
 export const HOP_FAILED_TEXT = "Couldn't get you back into your game.";
 export const LOST_TEXT = "Connection lost.";
 export const LAUNCHER_LINK = "Open the launcher";
+export const BACK_LINK = "Go back to your game";
 
 /** The page URL without `ticket` (null when it has none); every other parameter and the path stay. */
 export function stripTicket(href: string): string | null {
@@ -64,7 +69,7 @@ export function isEnded(message: string): boolean {
   return /session is over|game is gone|has ended/i.test(message || "");
 }
 
-export type Next = { kind: "hop"; url: string } | { kind: "notice"; text: string } | { kind: "none" };
+export type Next = { kind: "hop"; url: string } | { kind: "notice"; text: string; back?: string } | { kind: "none" };
 
 /** What to do when this page can't use a ticket: loaded with `session_id` and no ticket (`refusal` = ""), or the
  *  server refused the ticket (`refusal` = its message). Records the hop it allows. */
@@ -73,18 +78,20 @@ export function afterNoTicket(slug: string, sessionId: string, refusal: string, 
   if (refusal && isEnded(refusal)) return { kind: "notice", text: ENDED_TEXT };
   const url = REJOINS.has(slug) ? hopUrl(launcher, sessionId) : null;
   if (!url) return refusal ? { kind: "notice", text: refusal } : { kind: "none" };
-  if (!hopAllowed(store, sessionId, now)) return { kind: "notice", text: HOP_FAILED_TEXT };
+  const stay: Next = { kind: "notice", text: HOP_FAILED_TEXT, back: url }; // `back`: for a click only
+  if (!hopAllowed(store, sessionId, now)) return stay;
   recordHop(store, sessionId, now);
-  if (hopAllowed(store, sessionId, now)) return { kind: "notice", text: HOP_FAILED_TEXT }; // storage blocked: nothing would end a loop of hops
+  if (hopAllowed(store, sessionId, now)) return stay; // storage blocked: nothing would end a loop of hops
   return { kind: "hop", url };
 }
 
-/** The notice in the top bar's status slot (the HUD), with a link back to the launcher. Text only (no HTML). */
-export function statusNotice(status: HTMLElement, text: string, launcher: string, doc: Pick<Document, "createElement"> = document) {
+/** The notice in the top bar's status slot (the HUD), with a link: to `back` (your match's rejoin page) if there is one, else to
+ *  the launcher. Text only (no HTML). */
+export function statusNotice(status: HTMLElement, text: string, launcher: string, back?: string, doc: Pick<Document, "createElement"> = document) {
   const msg = doc.createElement("span");
   msg.textContent = text + " ";
   const a = doc.createElement("a");
-  a.setAttribute("href", launcher);
-  a.textContent = LAUNCHER_LINK;
+  a.setAttribute("href", back ?? launcher);
+  a.textContent = back ? BACK_LINK : LAUNCHER_LINK;
   status.replaceChildren(msg, a);
 }
