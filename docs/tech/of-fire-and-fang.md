@@ -284,12 +284,20 @@ R5 Full-match limits (cto, 2026-12-25, RP review). Scene: `fang-bench.mjs` with 
      stay the hard limits.
    - Measured at step 13: north 81-83 calls / 304-310k, shadow 118-122k; other sides 69-80 calls / 252-271k.
      Damage itself adds 0 calls and 3-4k triangles.
+R5a Phone limits (cto, 2026-12-26). 844x390, `&hurt=1` at night, both sides, the worst of the measured spots, with titles
+   and a staffed forge: <= 112 draw calls and <= 400k triangles; from the town plan ghosts (step 28) on <= 385k. Shadow
+   pass: SH9 (60 calls / 150k). Measured: main 106 / 389k, skills and forge 108 / 394k. Comparing a candidate with main
+   uses the same crowd for both; a candidate's own crowd counts against the absolute limits.
 R6 Cuts that make room (R5 has 10k triangles and 2 calls left; ghosts may take 10k and 2 calls, the forge 2.5k):
    - Before the forge or the town plan ghosts ship, whichever is first (game-dev): `CAST_MAX` 16 -> 12 in
      `fangShadowCast.ts`. Expected 14-18k triangles less in frame and shadow pass when all 16 slots are in use (north
      about 295k / 106k; an estimate, confirm with one R5 run per side). The art-director checks one night view.
-   - Only if that falls short: `NEAR_M` 60 -> 50 (trees 22 m north of the village 47k -> 42k, in the north corners
-     65k -> 51k). Not 35: far trees looked flat.
+   - Tighter tree test, before step 28 (game-dev): `treeInView` tests the tree's trunk and crown shape (a few points up
+     the trunk with the crown's radius there) with `VIEW_PAD_M` 1.5, not one ball round the whole tree. Same near and far
+     looks, `NEAR_M` stays 60. Test: no tree with any part inside the view is left out, at 1280x800 and 844x390, 200
+     spots, also after 200 ms of walking; near trees at the village's north corners at least 20% fewer at 844x390; the
+     test itself <= 0.5 ms each time it runs. If the phone is still over 385k: `CAST_MAX` 8 where width / height > 2,
+     after the art-director has seen it.
    - The forge adds 0 draw calls: it uses the building kit's existing materials.
 
 ### L: night lighting
@@ -1392,7 +1400,7 @@ VS-R22 **What each step brings** (unit tests on set-up states; none runs a match
 VS-R23 **Title labels:** one instanced mesh, **1 draw call**, <= 60 quads, one atlas <= 512 x 256 made once at load (18 texts, no names in it), no shadow, no DOM per villager. Billboard in the shader; per frame only positions of
     labels in view are written into a fixed array: no allocation, <= 0.2 ms at 4x throttle for 48. The huddle rule is a pure function run at <= 5 Hz. The label sits where the body is **drawn** (`drawnOffset`).
 VS-R24 **Panel:** five fixed bar rows and one text line in the bottom panel, written only when a value changes (once a second). No tooltip or bar over the play view.
-VS-R25 **Draw budget (R5, R6):** the forge adds **0 calls** (existing materials and proxy boxes) and <= 2.5k triangles a look; labels add 1 call. Today's worst view is 83 of 85 calls, so **`CAST_MAX` 12 ships with or before step 19** and one `&hurt=1` run per side shows <= 82 calls, which leaves labels and the plan's ghosts (2) their room.
+VS-R25 **Draw budget (R5, R6):** the forge adds **0 calls** (existing materials and proxy boxes) and <= 2.5k triangles a look; labels add 1 call. Today's worst view is 83 of 85 calls, so **`CAST_MAX` 12 ships with or before step 19** and one `&hurt=1` run per side shows this release <= 85 calls / 320k, shadow 35 / 125k (R5). Before the ghosts ship: <= 84 without them.
 VS-R26 **Clip room:** caps stay 680,000 B. Man 55,052 B free. Girl 10,104 B free: **first** drop her other ~308 still tracks (constant and within 0.001 of rest: about 35 KB) with the pose test of repairs brief 13.4, then add `smith`. A loop costs 15-20 KB.
     Other clips stay as they are. The smith's blow is on the clip's own time, no server contact frame.
 
