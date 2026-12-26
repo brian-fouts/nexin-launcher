@@ -7139,6 +7139,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
     - **"Change plan"** shuts on a pick, Escape, P, 10 m from the storehouse, nightfall, or when a vote begins.
     - **"Firelight 12 of 34"** stands right under the status box's title, whatever is picked. "Firelight stands." only for who saw the last piece go up.
     - **A blocked spot** keeps its ghost but is never the "next" one. Once a piece of the wall stands, both its open ends are "next". A right-click cancels a plan piece's site and asks for any other hero's (it may be a bot's; the server decides).
+    - **Played on a local server (2026-12-26):** 3v3 Fast, a person with two bots, to the first night: plan named at 30.1 s, "k of n" as on the server at every look, one switch by the storehouse after the 60 s pause, nothing of it on a vampire's page or
+      in its messages. 1v1 Normal, one builder, normal income: Stone Ring 23 of 24 at 156 s; the last piece waited for the person's own hero, who stood on it, until 264 s. Without him in the way: closed at 209 s, wood short from 135 s on.
     - **Phone sideways:** the Build and the forge popover drop the tooltip's strip; Build has two heading buttons, "Build" and "Arm". **Phone upright** (below 700 px): the bar's 12 tiles stand 4 x 3, status over message beside them; a vote takes
       that whole left column. The status box there: a title and at most four whole lines, in the order plan, villagers and repairs, hungry, following, forge (left out when there is no room); no key names there or in tips. The bar's height is the same everywhere. The top bar upright still shows no stock (follow-up).
 29. **TP8 ship** - verifier, after game-designer, cto (TP7) and art-director reviews; all three services; **DEPLOYS**.

@@ -286,6 +286,8 @@ R5 Full-match limits (cto, 2026-12-25, RP review). Scene: `fang-bench.mjs` with 
      stay the hard limits.
    - Measured at step 13: north 81-83 calls / 304-310k, shadow 118-122k; other sides 69-80 calls / 252-271k.
      Damage itself adds 0 calls and 3-4k triangles.
+   - Measured with the ghosts (2026-12-26, release candidate, `&hurt=1&vamps=7&plan=1&keep=1`, every spot, both sides): worst 80 calls at (24,24), 291k at (0,16), shadow 23 / 118k; 844x390: 99 calls at (0,28), 369k at (0,24). All inside
+     84 / 310k, 26 / 125k and 103 / 385k. The ghosts: 1 call, 534 triangles for that plan; at most 4k for the largest (vitest).
 R5a Phone limits (cto, 2026-12-26). 844x390, `&hurt=1` at night, both sides, the worst of the measured spots, with titles
    and a staffed forge: until step 28 <= 101 draw calls / 380k triangles; with ghosts <= 103 / 385k. Shadow pass: SH9 (60
    calls / 150k). The freed calls are kept for torch shadows here too. Measured: main 106 / 389k, skills and forge 108 / 394k. Comparing a candidate with main
