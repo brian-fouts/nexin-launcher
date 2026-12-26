@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { miniDom } from "./games/miniDom.fixture";
 import {
   REJOINS, freeSeatOnLeave,
-  BACK_LINK, ENDED_TEXT, HOP_FAILED_TEXT, HOP_GUARD_MS, LAUNCHER_LINK, LOST_TEXT, ROSTER_LOCKED, afterNoTicket, dropTicket, hopAllowed,
+  BACK_LINK, ENDED_TEXT, HOP_FAILED_TEXT, HOP_GUARD_MS, LAUNCHER_LINK, LOST_TEXT, ROSTER_LOCKED, afterNoTicket, backUrl, dropTicket, hopAllowed,
   hopUrl, isEnded, stripTicket, statusNotice,
 } from "./rejoin";
 import { launcherUrl } from "./roomState";
@@ -69,19 +69,19 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
     expect(first).toEqual({ kind: "hop", url: `https://matchmaker.loki-console.com/rejoin/${SID}` });
     expect(s.getItem(`rejoin:${SID}`)).toBe("1000000");
     const second = afterNoTicket("chonk-sticks", SID, "Ticket already used.", LAUNCHER, s, 1_000_000 + HOP_GUARD_MS - 1);
-    expect(second).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) });
+    expect(second).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) + "#click" });
     expect(afterNoTicket("chonk-sticks", SID, "", LAUNCHER, s, 1_000_000 + HOP_GUARD_MS).kind).toBe("hop");
   });
 
   it("a load with session_id and no ticket hops once too", () => {
     const s = new Store();
     expect(afterNoTicket("bling-my-grunt", SID, "", LAUNCHER, s, 5).kind).toBe("hop");
-    expect(afterNoTicket("bling-my-grunt", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) });
+    expect(afterNoTicket("bling-my-grunt", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) + "#click" });
   });
 
   it("a browser that keeps nothing never hops: nothing would end a loop", () => {
     const none = { getItem: () => null, setItem: () => {} };
-    for (const refusal of ["", "Ticket expired."]) expect(afterNoTicket("chonk-sticks", SID, refusal, LAUNCHER, none, 1_000_000)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) });
+    for (const refusal of ["", "Ticket expired."]) expect(afterNoTicket("chonk-sticks", SID, refusal, LAUNCHER, none, 1_000_000)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) + "#click" });
   });
 
   it("the guard is per session", () => {
@@ -112,7 +112,7 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
     const s = new Store();
     expect(ROSTER_LOCKED.has("nexin-nebula")).toBe(false);
     expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 5)).toEqual({ kind: "hop", url: hopUrl(LAUNCHER, SID) });
-    expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) });
+    expect(afterNoTicket("nexin-nebula", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT, back: hopUrl(LAUNCHER, SID) + "#click" });
     expect([...REJOINS].filter((g) => !ROSTER_LOCKED.has(g))).toEqual(["nexin-nebula"]);
   });
 
@@ -155,14 +155,22 @@ describe("the notice lands in the HUD status slot, nothing over the play area", 
 
   it("where the way back is open the link goes to that match, for a click: nothing follows it by itself", () => {
     const dom = miniDom(), status = dom.document.createElement("span");
-    statusNotice(status as any, HOP_FAILED_TEXT, LAUNCHER, hopUrl(LAUNCHER, SID)!, dom.document as any);
-    expect(status.children[1].attrs.href).toBe(`https://matchmaker.loki-console.com/rejoin/${SID}`);
+    statusNotice(status as any, HOP_FAILED_TEXT, LAUNCHER, backUrl(LAUNCHER, "een", SID), dom.document as any);
+    expect(status.children[1].attrs.href).toBe(`https://matchmaker.loki-console.com/rejoin/${SID}#click`);
     expect(status.children[1].textContent).toBe(BACK_LINK);
     const main = read("./main.ts"); // both places pass it on, and only a hop moves the page
     expect(main).toContain("statusNotice(status, next.text, LAUNCHER, next.back)");
     expect(main).toContain("landing(next.text, next.back)");
     expect(main.match(/location\.(replace|assign|href\s*=)[^;]*next[^;]*/g)).toEqual(["location.replace(next.url)", "location.replace(next.url)"]);
     for (const line of main.split("\n").filter((l: string) => l.includes("location.replace(next.url)"))) expect(line).toContain('if (next.kind === "hop")');
+  });
+
+  it("the mark of a click: only on the link, only where the way back is open, the same as the launcher's", () => {
+    for (const slug of REJOINS) expect(backUrl(LAUNCHER, slug, SID)).toBe(hopUrl(LAUNCHER, SID) + "#click");
+    for (const slug of ["bounty-hunters", "shroom-world"]) expect(backUrl(LAUNCHER, slug, SID)).toBeUndefined(); // the launcher itself
+    for (const bad of ["", "x", SID + "/.."]) expect(backUrl(LAUNCHER, "een", bad)).toBeUndefined();
+    expect(afterNoTicket("een", SID, "", LAUNCHER, new Store(), 5)).toEqual({ kind: "hop", url: hopUrl(LAUNCHER, SID) }); // no mark: it counts as automatic
+    expect(read("../../matchmaker-frontend/src/v2/rejoin.ts")).toContain("CLICK_HASH = '#click'");
   });
 
   it("untrusted server text stays text", () => {
@@ -177,7 +185,7 @@ describe("the notice lands in the HUD status slot, nothing over the play area", 
     const main = read("./main.ts");
     expect(main).not.toContain("showMessage");
     expect(main).not.toMatch(/Resume|"Rejoin/);
-    expect(main).toContain("statusNotice(status, LOST_TEXT, LAUNCHER)");
+    expect(main).toContain('statusNotice(status, LOST_TEXT, LAUNCHER, backUrl(LAUNCHER, gi.slug, launch.sessionId ?? ""))');
     const at = main.indexOf("function refused(");
     const refusedFn = main.slice(at, main.indexOf("\n  }\n", at));
     expect(refusedFn).toContain("statusNotice(status");

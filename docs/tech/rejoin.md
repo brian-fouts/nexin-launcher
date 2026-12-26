@@ -64,6 +64,12 @@ Facts checked (2026-12-15):
   sessionStorage key `rejoin:<session_id>` with a timestamp; at most one hop per 30 s per session per tab; a second
   failure shows the notice in the HUD status slot with a link to the launcher. Tests on both sides, incl. a
   non-UUID `session_id` and a ticket response pointing at `https://evil.com`.
+  **A person's click is not an automatic hop (2026-12-26).** The links "Go back to your game" (after the notice, and on
+  "Connection lost.") go to `/rejoin/<id>#click`. The launcher takes the mark off its address before anything else
+  (`history.replaceState`, so it also works with storage blocked) and lets that one load pass the 30 s guard, which it still
+  records; while the server can't give the seat back yet it tries again for up to 8 s, at least 1.5 s apart. No page ever moves
+  by itself to an address with the mark, so each round needs another click: Back, a reload and the plain address count as
+  automatic. A crafted link with the mark does what R4 allows: it puts you back into your own game, once per click on it.
 - **R6 Rate limits.** Reuse `api/v2/throttles.py` and the existing S4 per-IP rates / `NUM_PROXIES` (client IP never
   the first XFF entry). Add: `POST sessions/<id>/tickets` 30/min per identity and 60/min per IP; `GET me/sessions`
   60/min per identity. 429 with `Retry-After`. Tests: 429 after the limit; spoofed leading XFF entry does not reset
@@ -102,7 +108,11 @@ Facts checked (2026-12-15):
   <= 5 ms p95 at 200 sessions on a Pi. `actions.rejoin` adds O(1) per row.
 - **P3 Polling.** "Your games" uses `me/sessions` at 10 s (not 3 s), only when an identity exists, paused while
   `document.hidden`, refetched on window focus and on landing-page mount. Existing 3 s `games`/`game` polls also
-  pause while hidden (`refetchIntervalInBackground: false`). `/rejoin/:id` makes at most 1 GET + 1 POST.
+  pause while hidden (`refetchIntervalInBackground: false`). `/rejoin/:id` makes 1 GET + 1 POST when it goes
+  straight on. **Sooner after coming back (2026-12-26):** while a match of yours still says Playing, "Your games" and the
+  match shown on `/rejoin/:id` are asked for every 1.5 s, for 12 s after the page opened or was shown again
+  (`cameBack.ts`), then every 10 s; never while hidden, idle or ended. That is at most 40/min, under the 60/min per identity
+  and 120/min per IP. The rest of the wait is the game's own 5 s heartbeat: Rejoin shows up to about 6.5 s after leaving.
 - **P4 Reconnect cost in games.** A rejoining socket gets one full-state snapshot: <= 64 KB JSON for arcade games,
   <= 16 KB for Hold'em/Checkers/TD, built in <= 2 ms on a Pi and sent outside the tick loop's hot path (no per-tick
   full snapshots to everyone). No game tick exceeds its existing budget during a reconnect.

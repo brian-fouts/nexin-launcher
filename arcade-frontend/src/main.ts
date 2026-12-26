@@ -37,7 +37,7 @@ import nebula from "./games/nebula";
 import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
-import { LOST_TEXT, REJOINS, afterNoTicket, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
+import { LOST_TEXT, REJOINS, afterNoTicket, backUrl, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
 import { EarlyKeys } from "./earlyKeys";
 import { installNavGuard } from "./navGuard";
 
@@ -186,7 +186,7 @@ function playPage(gi: GameInfo) {
   ws.onclose = () => {
     guard.setInMatch(false); // the seat is gone: leaving can't cost the match any more
     if (fatal) return;
-    if (phase !== "ended") statusNotice(status, LOST_TEXT, LAUNCHER);
+    if (phase !== "ended") statusNotice(status, LOST_TEXT, LAUNCHER, backUrl(LAUNCHER, gi.slug, launch.sessionId ?? ""));
     else status.textContent = "disconnected";
   };
   ws.onmessage = (ev) => {

@@ -14,6 +14,7 @@ export const ROSTER_LOCKED = new Set(["castle-squabble", "chonk-sticks", "captur
 /** Games a page without a ticket goes back into through the launcher's /rejoin: those, and Nexin Nebula, whose roster is
  *  open: a leaver's seat frees in seconds, and the matchmaker gives them a new ticket while a seat is free. */
 export const REJOINS = new Set([...ROSTER_LOCKED, "nexin-nebula"]);
+export const CLICK_HASH = "#click";
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const HOP_GUARD_MS = 30_000;
 export const ENDED_TEXT = "This game has ended.";
@@ -43,6 +44,13 @@ export function dropTicket(loc: { href: string } = location, hist: Pick<History,
 export function hopUrl(launcher: string, sessionId: string): string | null {
   if (!UUID_RE.test(sessionId)) return null;
   return new URL(`/rejoin/${sessionId}`, launcher).toString();
+}
+
+/** The same page for a link a person clicks: the mark tells the launcher (matchmaker-frontend/src/v2/rejoin.ts, CLICK_HASH) that they
+ *  asked for it, so its limit on automatic hops doesn't hold them back. Never for a move the page makes by itself. */
+export function backUrl(launcher: string, slug: string, sessionId: string): string | undefined {
+  const url = REJOINS.has(slug) ? hopUrl(launcher, sessionId) : null;
+  return url ? url + CLICK_HASH : undefined;
 }
 
 /** Leaving the page by any way closes its line at once: Chrome keeps the socket of a page it may show again (the back
@@ -78,7 +86,7 @@ export function afterNoTicket(slug: string, sessionId: string, refusal: string, 
   if (refusal && isEnded(refusal)) return { kind: "notice", text: ENDED_TEXT };
   const url = REJOINS.has(slug) ? hopUrl(launcher, sessionId) : null;
   if (!url) return refusal ? { kind: "notice", text: refusal } : { kind: "none" };
-  const stay: Next = { kind: "notice", text: HOP_FAILED_TEXT, back: url }; // `back`: for a click only
+  const stay: Next = { kind: "notice", text: HOP_FAILED_TEXT, back: backUrl(launcher, slug, sessionId) }; // `back`: for a click only
   if (!hopAllowed(store, sessionId, now)) return stay;
   recordHop(store, sessionId, now);
   if (hopAllowed(store, sessionId, now)) return stay; // storage blocked: nothing would end a loop of hops

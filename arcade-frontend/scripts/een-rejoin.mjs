@@ -37,10 +37,9 @@ try {
   // ------------------------------------------------ again at once: only a click goes back
   const c = await wait((g) => g.turn !== g.me.id || mine(g), "a quiet moment"), m = lines; void p.S("Page.reload"); await until(p, `/Couldn't get you back/.test(document.querySelector(".status")?.textContent ?? "")`, "the notice"); await sleep(3000);
   const link = await p.ev(`document.querySelector(".status a").getAttribute("href") + " " + document.querySelector(".status a").textContent`);
-  check("a second reload at once stays put and offers the way back", lines === m && (await at()) === where && link === `https://matchmaker.loki-console.com/rejoin/${where.split(" ")[1]} Go back to your game`, link); await p.shot("een-notice.png");
-  await press("Go back to your game"); await until(p, `location.port === "${P.launcher}" && /rejoin/.test(location.pathname)`, "the launcher's rejoin page"); await sleep(800);
-  await p.ev(button("Rejoin")); // the launcher sent this tab back less than 30 s ago, so it asks for a click too
-  await until(p, `location.port === "${P.game}"`, "the game again"); const e = await wait((g) => g.phase === "playing", "back after the click", 20);
+  check("a second reload at once stays put and offers the way back", lines === m && (await at()) === where && link === `https://matchmaker.loki-console.com/rejoin/${where.split(" ")[1]}#click Go back to your game`, link); await p.shot("een-notice.png");
+  await press("Go back to your game");
+  await until(p, `location.port === "${P.game}"`, "the game again"); for (let i = 0; i < 400 && lines === m; i++) await sleep(50); const e = await wait((g) => g.phase === "playing", "back after the click", 20);
   check("the click leads back to her seat with her cards", (await at()) === where && ids.at(-1) === ids[0] && c.me.hand.every((x) => e.me.hand.includes(x)), `${hand(c)} -> ${hand(e)}`);
   // ------------------------------------------------ leaving on purpose, and the launcher's Rejoin
   const f = await wait(() => true, "a view"), k = lines, t1 = Date.now(); await p.ev(`document.querySelector(".top a[href]").click()`); await until(p, `location.port === "${P.launcher}"`, "the launcher"); await sleep(4000);

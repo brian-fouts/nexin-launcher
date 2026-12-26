@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // "Your games" on the landing page (docs/matchmaker-spec.md §15 step 4, docs/tech/rejoin.md P3, R5).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GamesPage, { MY_GAMES_MS } from './GamesPage'
@@ -114,9 +114,43 @@ describe('Your games', () => {
     const { qc } = renderPage()
     await screen.findByTestId('my-game')
     const q = qc.getQueryCache().find({ queryKey: ['v2', 'me', 'sessions'] })!
-    expect((q.options as { refetchInterval?: unknown }).refetchInterval).toBe(10000)
+    const every = () => (q.options as unknown as { refetchInterval: (x: typeof q) => unknown }).refetchInterval(q)
+    expect(every()).toBe(10000)
+    qc.setQueryData(['v2', 'me', 'sessions'], [{ ...row, connected: true }])
+    expect(every()).toBe(1500)  // just come here, and it says Playing: asked again sooner
     const games = qc.getQueryCache().find({ queryKey: ['v2', 'games'] })!
     expect((games.options as { refetchIntervalInBackground?: unknown }).refetchIntervalInBackground).toBe(false)
+  })
+
+  it('coming back from your match: Rejoin shows as soon as the server knows, then 10 s again; staying in it costs 8 requests', async () => {
+    vi.useFakeTimers()
+    try {
+      const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+      mine = [{ ...row, connected: true }]
+      renderPage()
+      await tick(10)
+      await tick(10)
+      expect(screen.getByTestId('playing')).toBeTruthy()
+      await tick(3000)
+      mine = [{ ...row, connected: false }]
+      await tick(1600)
+      expect(screen.getByRole('button', { name: 'Rejoin' })).toBeTruthy()
+      let n = mineGets()
+      await tick(9000)
+      expect(mineGets()).toBe(n) // nothing to wait for: the usual 10 s
+      mine = [{ ...row, connected: true }] // playing in another tab
+      setHidden(true)
+      await tick(60_000)
+      n = mineGets()
+      setHidden(false)
+      await tick(13_000)
+      expect(mineGets() - n).toBeLessThanOrEqual(10)
+      n = mineGets()
+      await tick(60_000)
+      expect(mineGets() - n).toBeLessThanOrEqual(7) // and no steady rise
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('refreshes while visible and stops while hidden', async () => {
