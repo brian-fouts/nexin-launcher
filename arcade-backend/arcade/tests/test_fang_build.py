@@ -1263,3 +1263,52 @@ def test_a_second_mason_gets_a_wall_of_its_own_within_a_second():
     order(g, [b])
     step(g, 20)
     assert a.job[0] == b.job[0] == "plan" and len(a.job) == len(b.job) == 3 and a.job[1] != b.job[1]
+
+
+def far_order(gone, c, whose="h0", kind="wall"):
+    """A building nobody sees, hurt when last seen, is gone or not; then a person orders `c` on it."""
+    def go(g):
+        g.res.update(RICH)
+        if kind == "storehouse":  # besides the map's own
+            g.storehouses()[0].owner = whose
+        g.hit = b = build(g, kind, hp=0.5)
+        b.owner = whose
+        see(g, b)
+        for u in g.units.values():
+            if u.side == H:
+                u.x, u.y, u.job, u.carry, u.post = g.play[0] + 5, g.play[1] + 5, None, None, None
+        clock(g, 100.0)
+        v = workers(g)[0]
+        if gone:
+            g.destroy_building(b.bid)
+        g._follow_t, g.fx = {}, []
+        g.command("h0", sent({"t": "cmd", "v": [x.uid for x in workers(g)[:3]], "c": c, "tgt": {"id": b.bid}}))
+        g.said, g.did = said(g), v.job
+    return go
+
+
+@pytest.mark.parametrize("c,whose,kind,code", [
+    ("teardown", "h0", "wall", None), ("teardown", "h1", "wall", "not_yours"), ("teardown", "h0", "storehouse", None),
+    ("repair", "h0", "wall", None)])
+def test_an_order_on_a_building_gone_unseen_is_answered_as_if_it_stood(c, whose, kind, code):
+    a, b = assert_human_blind(far_order(False, c, whose, kind), far_order(True, c, whose, kind), ticks=80)
+    assert a.hit.bid in a.buildings and b.hit.bid not in b.buildings
+    assert a.said == b.said == ([] if code is None else [code]) and a.did == b.did
+    if code is None and c == "teardown":
+        assert a.did == ("teardown", a.hit.bid)
+        v = workers(b)[0]
+        for _ in range(4000):  # they see the gap: the job is over, nothing is paid
+            res = dict(b.res)
+            b.step(DT)
+            if v.job[0] != "teardown":
+                break
+        assert v.job[0] == "hold" and b.res["wood"] <= res["wood"] and b.lost == {}
+
+
+def test_an_order_on_a_building_known_to_be_gone_is_refused():
+    g = game()
+    far_order(True, "guard")(g)
+    del g.hrows[g.hit.bid]
+    g.fx, g._follow_t = [], {}
+    g.command("h0", sent({"t": "cmd", "v": [workers(g)[0].uid], "c": "teardown", "tgt": {"id": g.hit.bid}}))
+    assert said(g) == ["no_building"]

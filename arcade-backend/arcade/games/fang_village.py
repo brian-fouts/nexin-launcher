@@ -1390,8 +1390,8 @@ class Village:
         if c == "build":
             b = self.buildings.get(tid) if tid is not None else None
             return ("build", b.bid) if b is not None and not b.done else why_("no_site")
-        if c == "teardown":
-            b = self.buildings.get(tid) if tid is not None else None
+        if c == "teardown":  # one that is gone unseen: as if it stood
+            b = (self.buildings.get(tid) or self.lost_known(tid)) if tid is not None else None
             return ("teardown", b.bid) if b is not None else why_("no_building")
         if c == "guard" and at:
             x0, y0, x1, y1 = self.play
@@ -1427,7 +1427,7 @@ class Village:
         if c == "plan":
             return self.order_plan(hero.pid, vs)
         if c == "teardown":
-            b = self.buildings[job[1]]
+            b = self.buildings.get(job[1]) or self.lost_known(job[1])
             why = self.tear_refusal(hero.pid, b)
             if why:
                 return why
@@ -1447,7 +1447,9 @@ class Village:
         left = owner is not None and owner != pid and self.connected.get(owner) is False
         if (owner != pid and not left or owner is None) and not self.may_undo(pid, b):
             return why_("not_yours")
-        if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:
+        if b.kind == "storehouse" and b.done and \
+                len(self.storehouses()) + sum(x.kind == "storehouse" and x.done and self.lost_known(k) is not None
+                                              for k, x in self.lost.items()) <= 1:  # as far as they know
             return why_("last_storehouse")
         return None
 
@@ -1485,7 +1487,7 @@ class Village:
             b = self.buildings.get(job[1])
             return b is not None and not b.done
         if job[0] == "teardown":
-            return job[1] in self.buildings
+            return job[1] in self.buildings or self.lost_known(job[1]) is not None
         if job[0] == "repair":
             return self.mend_known(job[1]) is not None  # as the humans remember it (RP-R5)
         return False
@@ -1897,14 +1899,17 @@ class Village:
         """Step 12: workers take a building down in TEAR_SHARE of its build time, together; the refund is paid when
         it comes down (FT1), then they stand there (a teardown never moves on to the next building)."""
         b = self.buildings.get(u.job[1])
-        if b is None:
+        lost = self.lost_known(u.job[1]) if b is None else None
+        if b is None and lost is None:
             u.job = ("hold", u.x, u.y)
             return
-        if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:
-            u.job = ("hold", u.x, u.y)  # FT1: two storehouses torn at once never leave the village with none
-            return
-        if self._arrive(u, *self._slot(u, *b.door), think, near=SLOT_NEAR):
+        if self._arrive(u, *self._slot(u, *(b or lost).door, lost=lost), think, near=SLOT_NEAR):
             self._halt(u)
+            if b is None:
+                return  # they see the gap at the next look
+            if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:
+                u.job = ("hold", u.x, u.y)  # FT1: two storehouses torn at once never leave the village with none
+                return
             u.state = BUILDING  # the build clip, unchanged
             u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
             b.tear += dt / f * (HUNGRY_MULT if u.hungry else 1.0)
