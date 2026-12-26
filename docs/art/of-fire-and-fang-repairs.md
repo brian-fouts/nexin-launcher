@@ -60,7 +60,7 @@ no longer shuts, which brazier is down, and who is mending.
 **Broken bar (gate, both tiers).**
 - Resting look: the bar is **gone from the leaf** and lies as two halves with long pale splintered ends in the opening, no more
   than 0.2 m high (everybody walks over it). Both leaves hang open **unevenly**: one at about 75°, the other at about 105°, dropped
-  0.10 to 0.15 m off its top hinge with its corner on the ground.
+  0.10 to 0.15 m off its top hinge with its corner on the ground. **Changed in step 19: section 14.**
 - Why it can't be mistaken: a gate opened for a walker has both leaves level at 90° and the bar upright on the left leaf,
   and shuts again. A broken one is lopsided, stays, and has the pale halves on the ground.
 - It never swings for a walker while broken. The leaves are the sign at a distance, the pale halves up close.
@@ -299,3 +299,16 @@ Verdict at best `RESULT: PASS (pending owner motion check)`.
 (man; girl 0.75) until the loop starts, the front foot lifts 7.3 cm; the mallet is full size or not there on every frame, at most 0.8 cm into the
 clothes (man; girl 0). The girl's file: 288 tracks dropped, only those constant and exactly at rest (33 KB, enough); 1,656 poses, a
 quarter, half and three quarters through every cross-fade included, differ by less than 0.000001.
+
+## 14. A clearer broken bar (live review, 2026-12-26; build plan step 19)
+
+On the live page a gate with a broken bar is too easily taken for one that is only damaged. This replaces the leaf angles of section 3; the bar halves, the
+moment's timing and the mending stay.
+
+**The numbers that count are in section 14 of [the skills brief](of-fire-and-fang-skills.md): the angles below did not fit the post.**
+
+- **Right leaf (torn):** tilted about 9 degrees (now 4.2), its free corner on the ground, open to at most 110 degrees.
+- **Left leaf:** stays at 75 degrees and loses its free-edge board at bar height: a jagged gap you can see through.
+- Same materials, no new draw calls, torchlight unchanged, <= 2,500 triangles a look. No leaf goes through a post, the ground or a bar half, at rest or while it swings.
+- **Check:** wood and stone, four facings, whole and wrecked, beside a lit brazier, with a villager in the opening, from the game camera.
+- **Done when** it is told apart from a merely damaged gate in one glance.

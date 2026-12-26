@@ -21,7 +21,7 @@ TONAL = {"ff_bell"}
 LIMITS = {
     "lufs": (-22.0, -18.0), "peak_max": -3.0, "peak_min": -12.0, "attack_min_ms": 15.0, "tail_max": -60.0,
     "hf_max": 0.05, "flat_T": 0.15, "cents": 25.0, "size_max": 128 * 1024, "total_max": 700 * 1024,
-    "len_max": 6.5, "loop_len_max": 20.0, "kbps_max": 64.0, "loop_kbps_max": 48.0,
+    "hit_max_ms": 10.0, "hit_first_max": 0.01, "len_max": 6.5, "loop_len_max": 20.0, "kbps_max": 64.0, "ring_db": 15.0, "ring_share": 0.30, "loop_kbps_max": 48.0,
 }
 
 
@@ -30,10 +30,41 @@ def seam_ok(x):
     return abs(x[-1] - x[0]) <= 1.25 * np.percentile(step, 99.5)
 
 
+def a_weight(f):
+    """IEC A-weighting, as a power gain."""
+    f2 = np.maximum(f, 1.0) ** 2
+    return (12194.0 ** 2 * f2 ** 2 / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194.0 ** 2))) ** 2
+
+
+def ring(x, start=0.06, win=0.09, hop=0.03):
+    """What rings on after a blow: over 90 ms windows from `start` s to the end, the tone above 400 Hz that stands highest
+    over the median of its neighbours (within 250 Hz), in dB, and the largest share one such tone (+-25 Hz) has of the
+    window's A-weighted energy. Tones 80 dB under the blow itself don't count."""
+    n = 1 << 15
+    f = np.fft.rfftfreq(n, 1 / cs.SR)
+    wide, slim = int(250 / f[1]), int(25 / f[1])
+    power = lambda y: np.abs(np.fft.rfft(y * np.hanning(len(y)), n)) ** 2  # noqa: E731
+    floor, a = 1e-8 * power(x[:int(win * cs.SR)]).max(), a_weight(f)
+    over, share, t = 0.0, 0.0, start
+    while (t + win) * cs.SR <= len(x):
+        p = power(x[int(t * cs.SR):int((t + win) * cs.SR)])
+        total = (p * a).sum()
+        idx = np.where((f > 400) & (f < 8000))[0]
+        for i in idx[(p[idx] >= p[idx - 1]) & (p[idx] >= p[idx + 1]) & (p[idx] > floor)]:
+            near = np.r_[p[i - wide:i - 2 * slim], p[i + 2 * slim:i + wide]]
+            over = max(over, 10 * np.log10(p[i] / np.median(near)))
+            share = max(share, (p[i - slim:i + slim + 1] * a[i - slim:i + slim + 1]).sum() / total)
+        t += hop
+    return over, share
+
+
 def measure(x, name):
     m = cs.measure(x, "skimmer", "N")  # game/kind only pick the scale for the note column; re-done below for the bell
     m["note"], m["cents"] = cs.scale_cents(m["freq"], A_MINOR_PENTA)
     m["seam"] = seam_ok(x)
+    m["hit_ms"] = float(np.argmax(np.abs(x) >= 0.5 * np.abs(x).max())) * 1000 / cs.SR  # when it reaches half its peak
+    if CLIPS[name][3].get("hit"):
+        m["ring_db"], m["ring_share"] = ring(x)
     return m
 
 
@@ -58,14 +89,17 @@ def problems(m, name, fmt=None, size=None):
         if not m["seam"]:
             bad.append("seam")
     else:
-        if m["attack"] < L["attack_min_ms"]:
+        hit = CLIPS[name][3].get("hit")  # a blow in step with a contact frame: it lands at once, so it may not start slowly
+        if m["hit_ms"] > L["hit_max_ms"] if hit else m["attack"] < L["attack_min_ms"]:
             bad.append("attack")
-        if m["first"] >= 1 / 32768:
+        if m["first"] >= (L["hit_first_max"] if hit else 1 / 32768):
             bad.append("first")
         if m["tail"] > L["tail_max"]:
             bad.append("tail")
     if m["hf"] > L["hf_max"]:
         bad.append("hf")
+    if m.get("ring_db", 0) > L["ring_db"] or m.get("ring_share", 0) > L["ring_share"]:
+        bad.append("ring")
     if name in TONAL:
         if m["flat"] > L["flat_T"]:
             bad.append("flat")

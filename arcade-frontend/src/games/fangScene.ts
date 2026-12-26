@@ -1068,7 +1068,7 @@ export class FangScene {
     list.length = 0;
     for (const a of this.actors.all.values()) if (a.root.visible && Number.isFinite(a.x)) list.push(a);
     pos.length = list.length * 3;
-    for (let i = 0; i < list.length; i++) { const a = list[i]; pos[i * 3] = a.x; pos[i * 3 + 1] = a.root.position.y; pos[i * 3 + 2] = a.z; }
+    for (let i = 0; i < list.length; i++) { const a = list[i]; pos[i * 3] = a.x; pos[i * 3 + 1] = a.root.position.y; pos[i * 3 + 2] = a.z; on[i] = a.cast === true; }
     this.camera.updateMatrixWorld();
     this.castPick.pick(list.length, pos, this.camera, TO_SUN.set(...look.dir), this.look, on);
     for (let i = 0; i < list.length; i++) {

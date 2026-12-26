@@ -7,7 +7,8 @@
 // public/sprites/of-fire-and-fang-build/shop.json + shop-<hash>.png (save.py). Runs in a browser, never in the game.
 // Run: arcade-frontend dev server with the private art reachable at /art (the villager), open
 // /tools/fang-icon-bake/index.html, wait for window.__bake, save with tools/fang-icon-bake/save.py. A full bake writes only
-// its own cells: afterwards run the portrait bake, then save.py with --add=repair (ord-repair, act-bar, act-brazier).
+// its own cells: afterwards run the portrait bake, then save.py with --add=repair (ord-repair, act-bar, act-brazier) and
+// with --add=forge (forge).
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { FangBuildingKit, berryMaterials, type FangBuild } from "../../src/art/fangBuildings";
@@ -46,10 +47,10 @@ const cam = new THREE.PerspectiveCamera(16, 1, 0.1, 400);
 
 /** Frame `obj` from the fixed rig (azimuth 35 degrees right of front, 25 above; `face` = straight on): the camera crops
  *  (view offset) to the square round the subject's projected vertices, its longer side filling 92% of the frame. */
-function shoot(obj: THREE.Object3D, face = false): HTMLCanvasElement {
+function shoot(obj: THREE.Object3D, face = false, turn = 35, up = 25): HTMLCanvasElement {
   scene.add(obj); obj.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(obj), s = box.getBoundingSphere(new THREE.Sphere());
-  const el = THREE.MathUtils.degToRad(face ? 0 : 25), az = THREE.MathUtils.degToRad(face ? 0 : 35);
+  const el = THREE.MathUtils.degToRad(face ? 0 : up), az = THREE.MathUtils.degToRad(face ? 0 : turn);
   const dist = s.radius / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2)) / 0.94;
   cam.clearViewOffset();
   cam.position.set(s.center.x + dist * Math.cos(el) * Math.sin(az), s.center.y + dist * Math.sin(el), s.center.z + dist * Math.cos(el) * Math.cos(az));
@@ -134,6 +135,11 @@ async function main() {
     strip.width = FRAME * keys.length; strip.height = FRAME;
     keys.forEach((k, i) => strip.getContext("2d")!.drawImage(made[k], i * FRAME, 0));
     document.body.append(strip); (window as any).__bake = { png: strip.toDataURL("image/png"), add: keys, frame: FRAME }; return;
+  }
+  // ?add=forge: the skills release's Build tile, in a free cell of the atlas; from the front, so the anvil (front right) and the chimney are both clear
+  if (new URLSearchParams(location.search).get("add") === "forge") {
+    const o = kit.make("forge", "wood", "built").group, c = shoot(o, false, 14, 38);
+    document.body.append(c); (window as any).__bake = { png: c.toDataURL("image/png"), add: ["forge"], frame: FRAME }; return;
   }
   for (const [k, kind, tier] of BUILD_ICONS) out[k] = shoot(kit.make(kind, tier, "built").group);
   // settler: the villager carrying firewood (the game's fang-worker, carry_wood, one stride in)
