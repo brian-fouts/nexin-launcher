@@ -123,7 +123,8 @@ export function benchPage(app: HTMLElement) {
   }
   // &plan=0|1|2 (TP step 28): a town plan in force, on the bench's own made-up town (its ring of wall runs, towers and braziers, not a
   // real layout), &done=k the first k pieces standing; &vote=<s>: a vote open for so long, &by=1 proposed by p1; &event=1: the vote's
-  // end names the plan (none in force yet); &danger=1: a danger line now and then. &wood=n: the stock's wood.
+  // end names the plan (none in force yet); &danger=1: a danger line now and then. &wood=n: the stock's wood. &keep=1: the
+  // bench's village stays as it is and no piece stands: the whole plan's ghosts on top of the `&hurt=1` worst case (R5).
   const planP = q.get("plan") === null ? -1 : Number(q.get("plan")), voteS = Number(q.get("vote") ?? 0), built = Number(q.get("built") ?? 6);
   const pieces: number[][] = [];
   if (planP >= 0) {
@@ -135,8 +136,9 @@ export function benchPage(app: HTMLElement) {
     if (planP === 1) for (const [a, b] of [[-8, -6], [8, -6], [-8, 6], [8, 6]]) pieces.unshift([4, cx + a, cy + b, 0]);
     if (planP === 2) pieces.unshift([2, cx - 16, cy + 2, 1]);
     pieces.push([2, cx + 6, cy + 2, 0], [5, cx - 3, cy + 4, 0], [3, cx + 1, cy + 5, 0]);
-    for (let i = buildings.length - 1; i >= 0; i--) if (Math.abs((buildings[i][2] + buildings[i][4]) / 2 - cx) < 20 && Math.abs((buildings[i][3] + buildings[i][5]) / 2 - cy) < 14) buildings.splice(i, 1);
-    pieces.slice(0, built).forEach(([k, x, y, f], i) => { const h = k > 1 && k !== 2 ? [1, 1] : k === 2 ? [2, 2] : f % 2 ? [1, 2] : [2, 1]; buildings.push([800 + i, k, x - h[0], y - h[1], x + h[0], y + h[1], 0, 3, 100, f, 0, 1, 0]); });
+    const keep = q.get("keep") === "1";
+    for (let i = buildings.length - 1; i >= 0; i--) if (!keep && Math.abs((buildings[i][2] + buildings[i][4]) / 2 - cx) < 20 && Math.abs((buildings[i][3] + buildings[i][5]) / 2 - cy) < 14) buildings.splice(i, 1);
+    if (!keep) pieces.slice(0, built).forEach(([k, x, y, f], i) => { const h = k > 1 && k !== 2 ? [1, 1] : k === 2 ? [2, 2] : f % 2 ? [1, 2] : [2, 1]; buildings.push([800 + i, k, x - h[0], y - h[1], x + h[0], y + h[1], 0, 3, 100, f, 0, 1, 0]); });
     if (q.get("store") === "1") buildings.push([850, 6, cx - 3, cy + 1, cx + 3, cy + 5, 0, 3, 100, 0, 0, 1, 0]); // a storehouse at your side: "Change plan"
   }
   const stat = { map_id: MAP.id, ...(planP >= 0 && !q.get("event") ? { plan: [planP, 1, pieces], offer: [[0, 1], [1, planP === 1 ? 0 : 2], [2, 0]], ring_n: 20 } : {}), teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10,

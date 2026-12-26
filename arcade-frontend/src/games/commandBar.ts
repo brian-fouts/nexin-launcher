@@ -39,6 +39,8 @@ export class CommandBar {
   private layers = new Map<string, { sweep: HTMLElement; fillbar: HTMLElement }>();
   private descs = new Map<string, string>();
   private height = 0;
+  /** The grid's narrow layout is on (a phone held upright). */
+  narrow = false;
   /** The bottom-panel message log (hud.ts fills its rows; null in games without one). */
   readonly log: HTMLDivElement | null = null;
   /** With the log: a hovered tile's details cover the whole left column (log + status), only while hovered. */
@@ -135,7 +137,7 @@ export class CommandBar {
     const width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
     const narrow = this.tileGrid ? narrowGrid(this.tileGrid, width) : null;
     const leftW = narrow ? narrow.left : leftWidth(!!this.log, width);
-    this.el.classList.toggle("narrow", !!narrow);
+    this.el.classList.toggle("narrow", this.narrow = !!narrow);
     if (leftW !== this.leftW) { this.leftW = leftW; this.el.style.setProperty("--hud-left-w", `${leftW}px`); }
     const n = this.grid.children.length; // every cell, blanks included
     const { cols, height, tileW, tileH } = this.tileGrid ? gridLayout(this.tileGrid, width) : barLayout(n, width, leftW);

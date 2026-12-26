@@ -3,7 +3,7 @@
 // nothing is added to the stage over the 3D view.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { FangHud, burnLine, dragHint, dragKey, dragStatus, vampireInfo, vampireRows } from "./fangHud";
+import { FangHud, burnLine, dragHint, dragKey, dragStatus, narrowStatus, noKeys, vampireInfo, vampireRows } from "./fangHud";
 import { ACT_KEYS } from "./fangLogic";
 import { bellLine, noticeLine, reportLine } from "./fangKnow";
 import { selectionHtml } from "./hudLogic";
@@ -409,5 +409,34 @@ describe("N16 steerable drag keys", () => {
     expect(dragKey({ side: 1, hp: 80, max: 105, alive: true }, "nest").send).toBe(true);
     expect(dragStatus({ ...drag, act: "cover" })).toContain("a move key drags it again");
     expect(dragHint({ ...drag, drag: [7, 30] as [number, number] })).toBeNull();
+  });
+});
+
+describe("the status box on a phone held upright", () => {
+  const v = villageOf([12, 34, 56, 7, 12, 20, 0, 5, 24])!, me = { side: 0, hp: 80, max: 80, alive: true, fol: 2 };
+  const plan: [string, string] = ["Firelight", "6 of 27"], forge = { begun: "axe", pct: 40, smith: 1, rack: {} } as any;
+  const many = "2 Carpenters, 1 Swordfighter, 1 Mason";
+  it("the first ones first, the forge left out when four lines are full; it shows whole when there is room", () => {
+    const full = narrowStatus({ title: "You: Humans", text: "WASD to walk." }, { me, village: v, forge, plan });
+    expect(full).toEqual({ title: "You: Humans", lead: plan, rows: [["Villagers", "12/20"], ["Hungry", "5, feed them"], ["Following", "2"]] });
+    const room = narrowStatus({ title: "You: Humans" }, { me: { ...me, fol: 0 }, village: { ...v, hungry: 0, rep: 50, mend: 4 }, forge, plan });
+    expect(room.rows).toEqual([["", "12/20, 50 to repair"], ["Forge", "axe 40%"]]);
+  });
+  it("several picked: their titles take two lines at most, one picked: only bars that fit whole", () => {
+    const s = narrowStatus({ title: "Selected: 4 workers" }, { me, village: v, plan, crew: { title: null, bars: null, count: many, byHand: false } });
+    expect(s.title).toBe("4 workers"); expect(s.text).toBe(many); expect(s.rows).toHaveLength(1);
+    const bars = [80, 70, 60, 50, 40].map((pct) => ({ icon: "axe", label: "Woodcutting", pct })) as any;
+    const one = narrowStatus({ title: "Selected: Mason" }, { me, village: v, plan, crew: { title: "Mason", bars, count: null, byHand: false } });
+    expect(one.bars!.rows).toBe(3); expect(one.text).toBeUndefined();
+    expect(narrowStatus({ title: "Selected: Mason" }, { me, village: v, plan, crew: { title: "Mason", bars, count: null, byHand: true } }).bars!.rows).toBe(1);
+  });
+  it("a vampire: warnings and what is seen of him", () => {
+    expect(narrowStatus({ title: "You: Vampires", text: "WASD to move.", rows: vampireRows({ hidden: false, seen_by: "light" } as any) }, { me: { ...me, side: 1 } }))
+      .toEqual({ title: "You: Vampires", rows: [["Seen", "In the light", "rust"]] });
+  });
+  it("no key in a hint", () => {
+    expect(noKeys("Pick a villager, then Build the plan (P).")).toBe("Pick a villager, then Build the plan.");
+    expect(noKeys("Day 1: chop wood (G by the trees), then build walls (B)")).toBe("Day 1: chop wood (by the trees), then build walls");
+    expect(noKeys("An alarm bell (B, 6) calls everyone")).toBe("An alarm bell calls everyone");
   });
 });

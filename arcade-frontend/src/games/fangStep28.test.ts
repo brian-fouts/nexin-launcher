@@ -73,6 +73,7 @@ describe("the first vote", () => {
     rows()[1].onclick!({} as any);
     expect(sent.at(-1)).toEqual({ ...T.vote, p: 1, r: 1 });
     tick({ pv: [1, 300, 0, 0, -1, 1, [0, 0, 0], [1, 1, 0], [2, 0, 0]] });
+    expect(rows().every((r) => r.all("stands")[0].hidden)).toBe(true); // somebody voted
     expect(rows()[1].className).toContain("on"); expect(rows()[1].all("votes")[0].textContent).toBe("1");
   });
   for (const speed of ["slow", "fast"]) it(`counts 30 real seconds down on ${speed}, writes once a second, and shuts at the end`, async () => {
@@ -96,6 +97,7 @@ describe("the first vote", () => {
     expect(hint()).toBe(""); expect(panel().parent!.className).not.toMatch(/\bline\b/);
     tick({}, undefined, [{ k: "taken", n: "Ada", at: "at the gate" }]);
     expect(hint()).toBe("Ada was taken at the gate"); expect(panel().hidden).toBe(false); expect(panel().parent!.className).toMatch(/\bline\b/);
+    expect(readFileSync("src/games/hud.css", "utf8")).toMatch(/\.voting\.line \.fang-vote-head \.left \{ visibility: visible;/); // on a phone the time left stays
     const css = readFileSync("src/games/hud.css", "utf8");
     expect(css).toMatch(/\.hud-news\.voting \.hud-hint \{ inset: 0 0 auto 0; height: 22px;/); expect(css).toMatch(/\.fang-vote-row \{[^}]*height: 44px;/);
   });
@@ -150,11 +152,29 @@ describe("a plan in force", () => {
   });
   it("every refusal lands in the message column", async () => {
     await start(); tick({}, inForce);
-    for (const why of ["The plan waits: not enough wood. The nearest trees are north-east of the village", "Stand by a storehouse to change the plan"]) { tick({}, undefined, [{ k: "noorder", c: "plan_wood", why }]); expect(hint()).toBe(why); }
+    for (const why of ["The plan waits: 14 wood stay for lights and repairs. The nearest trees are north-east of the village", "Stand by a storehouse to change the plan"]) { tick({}, undefined, [{ k: "noorder", c: "plan_wood", why }]); expect(hint()).toBe(why); }
   });
   it("a right-click cancels a site of the plan, whoever put it up", async () => {
     await start(); tick({}, { ...inForce, plan: [1, 1, [[0, 100, 70, 0]]], buildings: [[9, 0, 98, 69, 102, 71, 0, 1, 100, 0, 0, 1, 0]] });
     dom.dispatch(dom.canvas, "pointerdown", { clientX: 100, clientY: 100, button: 2 }); expect(sent.at(-1)).toEqual({ t: "cancel", b: 9 });
+  });
+});
+
+describe("a phone held upright", () => {
+  const upright = async () => { await start(); (dom.stage as any).clientWidth = 390; dom.dispatch(dom.window, "resize"); };
+  const lines = () => (status().match(/hud-sel-(row|bar|hint)|hud-sel-text/g) ?? []).length;
+  it("the status box has a title and at most four whole lines, without keys", async () => {
+    await upright();
+    tick({ r: [90, 90, 200, 20, 12, 20, 0, 5, 24], rep: 50, me: { id: "h0", u: 1, side: 0, hp: 80, max: 80, alive: true, fol: 3 } }, inForce);
+    expect(dom.hud.all("cmdbar")[0].className).toContain("narrow");
+    expect(status()).toContain("You: Humans"); expect(status()).toContain("0 of 3"); expect(status()).toContain("<b>12/20, 50 to repair</b>"); expect(status()).toContain("5, feed them");
+    expect(status()).not.toMatch(/WASD|Villagers/); expect(lines()).toBe(4);
+    pickWorker(); tick();
+    expect(status()).toContain('hud-sel-title">1 worker<'); expect(status()).not.toMatch(/Selected|F follow|Esc/); expect(lines()).toBeLessThanOrEqual(4);
+  });
+  it("tips name no key", async () => {
+    await upright(); tick({ pv: PV }, base); tick({}, inForce, [{ k: "plan", p: 1, h: 1 }]);
+    expect(hint()).toBe("Plan: Firelight. Pick a villager, then Build the plan.");
   });
 });
 

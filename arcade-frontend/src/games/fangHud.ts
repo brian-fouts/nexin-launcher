@@ -146,7 +146,9 @@ export const REFUSAL_KINDS = ["refused", "noorder", "armno", "wingno", "feedno",
 
 export class FangHud {
   private statusKey = "";
-  constructor(private readonly hud: Pick<Hud, "resources" | "message" | "select" | "hint">) {}
+  constructor(private readonly hud: Pick<Hud, "resources" | "message" | "select" | "hint"> & { bar?: { narrow: boolean } }) {}
+  /** A phone held upright: the status box holds four short lines under its title, and no tile shows its key. */
+  private get narrow() { return !!this.hud.bar?.narrow; }
 
   private hintKey: string | null = null;
   /** The Build atlas once loaded: the stock counters' icons (fang.ts loads it at start). */
@@ -173,7 +175,7 @@ export class FangHud {
     const key = text === null ? null : `${text}|${look?.tone ?? ""}|${look?.svg ? 1 : 0}`;
     if (key === this.hintKey) return;
     this.hintKey = key;
-    this.hud.hint(text ?? "", look);
+    this.hud.hint(this.narrow ? noKeys(text ?? "") : text ?? "", look);
   }
 
   /** The server's answer to you alone: why an act did nothing (step 7, owner b110cd7a "it cant just be no with no
@@ -235,12 +237,50 @@ export class FangHud {
       ...(village ? { rows: [...villageRows(village, me.fol, me.fw), ...(forge && me.side === HUMANS ? [forgeRow(forge)] : [])] } : {}) };
     else s = { title: "Watching" };
     if (plan && me?.side === HUMANS && world === "ready") s = { ...s, lead: plan }; // TP: "Firelight 12 of 34" stays, whatever is picked
+    if (this.narrow) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work });
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;
     this.statusKey = key;
     this.hud.select(s);
   }
 }
+
+/** A hint without the keys: "Pick a villager, then Build the plan." (the tiles of the narrow layout show none). */
+export const noKeys = (t: string) => t.replace(/ \([A-Z](, \d)?\)/g, "").replace(/\([A-Z] (by |near )/g, "($1");
+
+/** The status box on a phone held upright (126 x 76 px of text): a title of one line and at most four whole lines under it, the
+ *  first ones first. Text may take two of them; what doesn't fit is left out, the forge first. */
+export const NARROW_LINES = 4;
+export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Village | null; forge?: ForgeNow | null; plan?: [string, string] | null; crew?: CrewPanel | null; work?: string | null }): Selection {
+  const { me, village: v, forge: f, crew } = o, picked = s.title.startsWith("Selected: ");
+  const out: Selection = { title: s.title.replace(/^Selected: /, "") };
+  if (s.title.startsWith("Placing: ")) return { ...out, text: "Tap the ground near your hero" };
+  if (!me || !me.alive || s.title === "Loading Fang Vale" || s.title === "Your hero is on the way") return out;
+  if (me.side !== HUMANS) { // warnings only
+    const warn = burnLine(me) ?? o.work ?? dragStatus(me) ?? shadeLine(me);
+    return { ...out, ...(warn ? { text: warn } : {}), rows: (s.rows ?? []).map(([k, val, tone]): SelRow => [k, NARROW_SEEN[val] ?? val, tone as "moss"]) };
+  }
+  const rows: SelRow[] = [];
+  let text = "";
+  if (picked && crew?.bars) {
+    text = o.work ?? (crew.byHand ? "Keeps the job you gave" : crew.bars.length ? "" : "No skill yet");
+    out.bars = { list: crew.bars.slice(0, NARROW_LINES - (o.plan ? 1 : 0) - (text ? text.length > NARROW_CHARS ? 2 : 1 : 0)).map((b) => ({ svg: FANG_ICON[b.icon as keyof typeof FANG_ICON], label: b.label, pct: b.pct })), rows: 0, marks: [] };
+    out.bars.rows = out.bars.list.length;
+  } else {
+    if (picked) text = o.work ?? crew?.count ?? "";
+    if (v) {
+      rows.push([v.rep ? "" : "Villagers", `${v.alive}/${v.cap}${v.rep ? `, ${v.rep} to repair` : ""}`]);
+      if (v.hungry) rows.push(["Hungry", `${v.hungry}, feed them`]);
+      if (!picked && me.fol) rows.push(["Following", `${me.fol}`]);
+    }
+    if (f && !picked) rows.push(["Forge", f.begun ? `${f.begun} ${f.pct}%` : f.smith ? "at rest" : "no smith"]);
+  }
+  const left = NARROW_LINES - (o.plan ? 1 : 0) - (text ? text.length > NARROW_CHARS ? 2 : 1 : 0);
+  return { ...out, ...(o.plan ? { lead: o.plan } : {}), ...(text ? { text } : {}), ...(rows.length ? { rows: rows.slice(0, left) } : {}) };
+}
+/** More letters than this may wrap onto a second line there (11 px). */
+const NARROW_CHARS = 19;
+const NARROW_SEEN: Record<string, string> = { "Seen (in the light)": "In the light", "Visible: touched or struck": "Visible", "In the light: not seen yet": "Lit, not seen", "Night: no sun": "Night" };
 
 /** The server's dawn line for damage nobody is on (fang_repair.mend_dawn_line). */
 export const isRepairLine = (l: string) => /^\d+ to repair, /.test(l);
