@@ -143,8 +143,8 @@ describe("the first vote", () => {
     settle(); const n = reads; for (let i = 0; i < 5; i++) tick(); expect(reads).toBe(n); // nothing changed: no layout read
     high = 44; for (let i = 0; i < 55; i++) tick(); expect(reads).toBeGreaterThan(n); tap(0); expect(votes()).toBe(4); // gone for long
   });
-  it("below 1100 px the open panel has the short dusk line", async () => {
-    await start(); (dom.stage as any).clientWidth = 844; dom.dispatch(dom.window, "resize");
+  it.each([844, 1280])("the open panel has the short dusk line at %i px: the long one is cut there", async (width) => {
+    await start(); (dom.stage as any).clientWidth = width; dom.dispatch(dom.window, "resize");
     clock = DAY_S - 50; tick({ pv: [1, Math.round((DAY_S - 20) * 10), 0, 0, -1, -1, [0, 0, 0], [1, 0, 0], [2, 0, 0]] }, base); tick();
     expect(panel().hidden).toBe(false); expect(hint()).toMatch(/^Night in \d+ s: workers head for the light at \d+ s\. Bring your hero in\.$/);
   });

@@ -714,7 +714,7 @@ export default function fang(c: GameCtx): GameClient {
       const open = person() ? vote.at(t) : null;
       if (open || changing && !(human() && plan && phaseNow === "day" && byStorehouse(rows, hero, PROPOSE_R + 2))) changing = false; // walked off, nightfall, or a vote began
       panel?.show(open ? voteView(open, t, nameOf) : changing ? changeView(offerRows(st?.offer, plan!.p)) : null);
-      const inPanel = (l: ReturnType<HintSlot["pick"]>) => (!panel?.isOpen || !l ? l : VOTE_HIDES.has(l.tier) ? null : l.text === dawnFull ? { ...l, text: dawnShort } : l.tier === "dusk" && bar !== "wide" ? { ...l, text: uprightTip(l.text) } : l); // the column's top is for what can't wait
+      const inPanel = (l: ReturnType<HintSlot["pick"]>) => (!panel?.isOpen || !l ? l : VOTE_HIDES.has(l.tier) ? null : l.text === dawnFull ? { ...l, text: dawnShort } : l.tier === "dusk" ? { ...l, text: uprightTip(l.text) } : l); // the column's top is for what can't wait
       const noted = (l: ReturnType<HintSlot["pick"]>) => (bar === "wide" ? l : notes.pick(now, l, !!panel?.isOpen, scene.status === "loading"));
       if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; stored.setItem(HINTS_DONE, "1"); }
       if (human() && village) {
