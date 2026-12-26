@@ -19,7 +19,7 @@ import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, isRep
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, REACH, STATE, blendUnits, canClaw, fangViewer, isBody, lookAt, moveIntent, strikeMsg, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { DAY_S, NIGHT_S, clockAt, factor } from "./fangSun";
 import { FangScene, MAP, ground } from "./fangScene";
-import { OLD_PAGE, OLD_PAGE_KEY, PhoneNotes, barForm, type BarForm } from "./fangTopBar";
+import { OLD_PAGE, OLD_PAGE_KEY, PhoneNotes, barForm, type BarForm, uprightTip } from "./fangTopBar";
 import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, gatherWord, orderLine, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
 import { Channel, OnceTips, REPAIR_FIRST, SABOTAGE_R, SABOTAGE_S, SABOTAGE_TIP_R, TIP, WAY_IN, barDuskLine, hurtAt, mendingLine, rectDist, repairTile, sabDesc, sabotageTarget, sabotageTile, standBy, workBuilding } from "./fangRepair";
 import { SelectMarks } from "./fangSelectMarks";
@@ -714,7 +714,7 @@ export default function fang(c: GameCtx): GameClient {
       const open = person() ? vote.at(t) : null;
       if (open || changing && !(human() && plan && phaseNow === "day" && byStorehouse(rows, hero, PROPOSE_R + 2))) changing = false; // walked off, nightfall, or a vote began
       panel?.show(open ? voteView(open, t, nameOf) : changing ? changeView(offerRows(st?.offer, plan!.p)) : null);
-      const inPanel = (l: ReturnType<HintSlot["pick"]>) => (!panel?.isOpen || !l ? l : VOTE_HIDES.has(l.tier) ? null : l.text === dawnFull ? { ...l, text: dawnShort } : l); // the column's top is for what can't wait
+      const inPanel = (l: ReturnType<HintSlot["pick"]>) => (!panel?.isOpen || !l ? l : VOTE_HIDES.has(l.tier) ? null : l.text === dawnFull ? { ...l, text: dawnShort } : l.tier === "dusk" && bar !== "wide" ? { ...l, text: uprightTip(l.text) } : l); // the column's top is for what can't wait
       const noted = (l: ReturnType<HintSlot["pick"]>) => (bar === "wide" ? l : notes.pick(now, l, !!panel?.isOpen, scene.status === "loading"));
       if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; stored.setItem(HINTS_DONE, "1"); }
       if (human() && village) {
@@ -732,8 +732,8 @@ export default function fang(c: GameCtx): GameClient {
           sites: rows.filter((r) => r.kind === "forge" && r.stage < 3).length, smith: !!crew.forge?.smith, wood: village.stock.wood, stone: village.stock.stone }, hintNow, tips.line ? 0 : dt * 1000);
         const line = noted(inPanel(slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? stand ?? TURN_HINT : null, dusk, tip: tips.line ?? met ?? first })));
         hintNow = line?.text ?? null;
-        panel?.line(!!line);
         ui.hint(line?.text ?? null, line?.look ?? null);
+        panel?.line(line && (shell.tipShowing ? `tip|${line.text}` : line.text));
         tips.step(line?.text ?? null, dt * 1000);
       } else if (isPlayer && me && me.side !== HUMANS) { // the vampire's info slot: news, then the creature you steer, then hints
         const steered = ctl === null ? undefined : seen.find((u) => u.uid === ctl)?.kind;
@@ -751,8 +751,8 @@ export default function fang(c: GameCtx): GameClient {
         tips.step(line?.text ?? null, dt * 1000);
       } else { // fallen, or watching: only what the top bar would say on a wider window
         const line = noted(null);
-        panel?.line(!!line);
         ui.hint(line?.text ?? null, line?.look ?? null);
+        panel?.line(line && (shell.tipShowing ? `tip|${line.text}` : line.text));
       }
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }

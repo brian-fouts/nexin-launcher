@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
+import { DAY_S } from "./fangSun";
 import T from "./fangTown.fixture.json";
 
 vi.mock("../audio", () => ({ play: () => {} }));
@@ -52,6 +53,7 @@ const tile = (name: string) => dom.hud.all("cmdtile").find((t) => t.innerHTML.in
 const status = () => dom.hud.all("cmdbar-status")[0].innerHTML;
 const key = (k: string) => dom.dispatch(dom.document.body, "keydown", { key: k });
 const pickWorker = () => { const at = { clientX: 100, clientY: 100, button: 0 }; dom.dispatch(dom.canvas, "pointerdown", at); dom.dispatch(dom.canvas, "pointerup", at); };
+const settle = () => { for (let i = 0; i < 4; i++) tick(); }; // a tap counts 400 ms after the rows moved (fangVote SETTLE_MS)
 const ghosts = () => S.added.find((o) => o.material?.uniforms?.fNight);
 const PV = T.pv;
 
@@ -70,7 +72,7 @@ describe("the first vote", () => {
     expect(at).not.toBeNull(); // the bottom panel
     expect(rows().map((r) => say(r.all("nm")[0]))).toEqual(["Stone Ring", "Firelight", "Watchposts"]);
     expect(rows().map((r) => r.all("stands")[0].hidden)).toEqual([false, true, true]); // what stands if nobody votes
-    rows()[1].onclick!({} as any);
+    settle(); rows()[1].onclick!({} as any);
     expect(sent.at(-1)).toEqual({ ...T.vote, p: 1, r: 1 });
     tick({ pv: [1, 300, 0, 0, -1, 1, [0, 0, 0], [1, 1, 0], [2, 0, 0]] });
     expect(rows().every((r) => r.all("stands")[0].hidden)).toBe(true); // somebody voted
@@ -125,15 +127,36 @@ describe("the first vote", () => {
     tick({}, inForce, [{ k: "plan", p: 1, h: 1 }]); for (let i = 0; i < 45; i++) tick();
     expect(hint()).toBe("Last night: 4 villagers lost, 2 south-east of the village, 1 in the village, 1 near the Hollow");
   });
+  it("a tap within 400 ms of the rows moving sends nothing: it was meant for the row that stood there", async () => {
+    await start(); tick({ pv: PV }, base);
+    const votes = () => sent.filter((m) => m.t === "plan").length, tap = (p: number, e: any = { detail: 1 }) => rows()[p].onclick!(e);
+    let high = 44, reads = 0;
+    rows().forEach((r, i) => { (r as any).getBoundingClientRect = () => { reads++; return { left: 0, top: 174 - (3 - i) * high, width: 94, height: high }; }; });
+    tap(1); expect(votes()).toBe(0); // the panel has only just opened
+    for (let i = 0; i < 9; i++) tick();
+    const line = (n: string, h: number) => { high = h; tick({}, undefined, [{ k: "taken", n, at: "at the gate" }]); };
+    line("Ada", 28); now += 99; tap(1); expect(votes()).toBe(0); // 100 ms after the line came
+    now += 350; tap(1); expect(sent.at(-1)).toEqual({ ...T.vote, p: 1, r: 1 }); expect(votes()).toBe(1); // 450 ms
+    line("Bram", 28); tap(2); expect(votes()).toBe(2); // another line, the rows stay put
+    line("Cora", 32); tap(0); expect(votes()).toBe(2); // a shorter one: they moved
+    tap(0, { detail: 0 }); expect(votes()).toBe(3); // Enter on a row
+    settle(); const n = reads; for (let i = 0; i < 5; i++) tick(); expect(reads).toBe(n); // nothing changed: no layout read
+    high = 44; for (let i = 0; i < 55; i++) tick(); expect(reads).toBeGreaterThan(n); tap(0); expect(votes()).toBe(4); // gone for long
+  });
+  it("below 1100 px the open panel has the short dusk line", async () => {
+    await start(); (dom.stage as any).clientWidth = 844; dom.dispatch(dom.window, "resize");
+    clock = DAY_S - 50; tick({ pv: [1, Math.round((DAY_S - 20) * 10), 0, 0, -1, -1, [0, 0, 0], [1, 0, 0], [2, 0, 0]] }, base); tick();
+    expect(panel().hidden).toBe(false); expect(hint()).toMatch(/^Night in \d+ s: workers head for the light at \d+ s\. Bring your hero in\.$/);
+  });
   it("a greyed plan says why and sends nothing", async () => {
     await start(); tick({ pv: [1, 300, 0, 0, -1, -1, [0, 0, 1], [1, 0, 2], [2, 0, 0]] }, base);
     expect(rows()[0].className).toContain("off"); expect(rows()[0].all("line")[0].textContent).toBe("No stone in reach"); expect(rows()[1].all("line")[0].textContent).toBe("Not enough wood");
-    const n = sent.length; rows()[0].onclick!({} as any); tick();
+    settle(); const n = sent.length; rows()[0].onclick!({} as any); tick();
     expect(sent.slice(n).filter((m) => m.t === "plan")).toEqual([]); expect(hint()).toBe("No stone in reach");
   });
   it("one who joins or comes back in the middle has it with the next pv; a dead hero sees it and can't vote", async () => {
     await start(); clock = 12; tick({ pv: PV, me: { id: "h0", u: 1, side: 0, hp: 0, max: 80, alive: false } }, base);
-    expect(left()).toBe("0:18"); const n = sent.length;
+    expect(left()).toBe("0:18"); now += 400; const n = sent.length;
     rows()[1].onclick!({} as any); expect(sent.length).toBe(n);
   });
 });
@@ -163,7 +186,7 @@ describe("a plan in force", () => {
     await start(); tick({}, inForce); tick(); tick();
     expect(tile("Change plan")).toBeDefined(); expect(tile("Burn nest")).toBeUndefined();
     key("p"); tick(); expect(panel().hidden).toBe(false); expect(panel().all("what")[0].textContent).toBe("Change plan"); expect(left()).toBe("");
-    rows()[1].onclick!({} as any); expect(sent.filter((m) => m.t === "plan")).toEqual([]); // the plan in force
+    settle(); rows()[1].onclick!({} as any); expect(sent.filter((m) => m.t === "plan")).toEqual([]); // the plan in force
     rows()[2].onclick!({} as any); expect(sent.at(-1)).toEqual({ ...T.propose, p: 2 }); tick(); expect(panel().hidden).toBe(true);
     tile("Change plan")!.onclick!({} as any); tick(); expect(panel().hidden).toBe(false); key("Escape"); tick(); expect(panel().hidden).toBe(true);
     key("p"); tick(); const far = { u: [...u(1, 0, 130, 70), ...u(40, 2, 101, 70)] };

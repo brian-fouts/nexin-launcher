@@ -6,6 +6,8 @@
 import { spriteJsonUrl } from "../spriteVersion";
 import { PLANS, countdown, planName, type Vote, type VoteRow } from "./fangPlan";
 
+/** A tap within this (ms) of the rows moving does nothing: it was meant for what stood there before. */
+export const SETTLE_MS = 400;
 const NOBODY = "if nobody votes";
 const DIR = "/sprites/of-fire-and-fang-plans/";
 export interface PanelView { who: string; what: string; left: string; rows: VoteRow[] }
@@ -44,7 +46,9 @@ export class PlanPanel {
       nm.textContent = planName(p);
       const flag = s("stands", end); s("hud-flagmark", flag); s("why", flag).textContent = NOBODY;
       const votes = s("votes", end);
-      b.onclick = () => { const r = this.shown?.rows.find((x) => x.p === p); if (r) this.onPick(p, r.why); };
+      b.onclick = (e) => { // (e.detail 0: Enter on the row, which can't miss)
+        if (e.detail !== 0 && performance.now() - this.moved < SETTLE_MS) return;
+        const r = this.shown?.rows.find((x) => x.p === p); if (r) this.onPick(p, r.why); };
       this.rows.set(p, { el: b, pic, line, brief, votes, flag });
       this.el.append(b);
     });
@@ -53,20 +57,35 @@ export class PlanPanel {
   private shown: PanelView | null = null;
   get isOpen() { return !this.el.hidden; }
 
-  /** Once a frame: a line of danger, a report or an answer stands in the column's top (the heading's own place on a phone). */
-  line(on: boolean) { if (on !== this.lined) { this.lined = on; this.host.classList.toggle("line", on); this.writes++; } }
+  /** Once a frame, after the hint row has it: the line of danger, report or answer in the column's top (the heading's own
+   *  place on a phone), or null. The rows' places are read only when it or the panel changed. */
+  line(text: string | null) {
+    const on = !!text;
+    if (on !== this.lined) { this.lined = on; this.host.classList.toggle("line", on); this.writes++; }
+    if (text !== this.text) { this.text = text; this.look = true; }
+    if (!this.look || !this.isOpen) return;
+    this.look = false;
+    let at = "";
+    for (const c of this.rows.values()) { const r = c.el.getBoundingClientRect(); at += `${Math.round(r.top)},${Math.round(r.height)}|`; }
+    if (at !== this.at) { this.at = at; this.moved = performance.now(); }
+  }
   private lined = false;
+  private text: string | null = null;
+  private look = false;
+  private at = "";
+  private moved = -Infinity;
   /** Once a frame: null shuts it. */
   show(v: PanelView | null) {
     this.shown = v;
     if (!v) { if (this.isOpen) { this.el.hidden = true; this.host.classList.toggle("voting", false); this.writes++; } this.key = ""; return; }
     if (!this.rows.size) this.build();
-    if (!this.isOpen) { this.el.hidden = false; this.host.classList.toggle("voting", true); this.writes++; this.load(); }
+    if (!this.isOpen) { this.el.hidden = false; this.host.classList.toggle("voting", true); this.writes++; this.moved = performance.now(); this.load(); }
     if (v.left !== this.left) { this.left = v.left; this.head.left.textContent = v.left; this.writes++; }
     let key = `${v.who}|${v.what}`;
     for (const r of v.rows) key += `|${r.p},${r.votes},${r.why},${r.mine},${r.stands}`;
     if (key === this.key) return;
     this.key = key;
+    this.look = true;
     this.writes++;
     this.head.who.textContent = v.who; this.head.what.textContent = v.what;
     for (const [p, c] of this.rows) {
