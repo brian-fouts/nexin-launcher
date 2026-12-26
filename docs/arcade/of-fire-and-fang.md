@@ -7525,7 +7525,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - [ ] The 44 bot matches are inside their limits (not equal: bots now hear of more missing people).
 
 **UD1. The page shows what the village knows** - game-dev; arcade-backend, arcade-frontend, matchmaker-frontend (What's new).
-    After step 29 has shipped, before step 32. Four commits, one review, **one deploy** with server and client together:
+    After step 29 has shipped, before step 32. Five commits, one review, **one deploy** with server and client together:
     - **UD1a views, roster, answers:** no row for a townsperson out of earshot; `in_earshot` (30 m, or the widest view + 2 m,
       heights counted) decides both who hears a death and whose row is sent. One roster, the living plus `fell`, for every
       count, price and list; UD0's `gone` becomes part of it. Orders to one who fell unseen get the usual answer. The new
@@ -7544,7 +7544,18 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
       Tests for 1 and 2, one for each: same answer and same view (stock included) with the site whole and with it gone unseen, until
       somebody sees it. The 44 matches are inside their limits.
       *Accepted, no work:* villagers walk through a gap nobody has seen. Hiding that needs a second walking map, and UD1
-      hides far villagers anyway.
+      hides far villagers anyway. A half-made weapon that stops progressing after an unseen death is a fair clue in the
+      world, like deliveries that stop.
+    - **Two news lines** (from the game-designer; own commit). When a death empties a place, the village hears that anybody
+      can fill it:
+      - Forge: "The forge stands idle. Any villager can work it."
+      - Plan, when the last builder is gone: "Nobody builds the plan now. Any villager can (P)."; without "(P)" on upright
+        phones.
+      Only once the village knows of that death, never at the moment of an unseen death, never after a player's own order. Once per death that
+      empties the place, to the player who gave that order; if that player has left, to the team. In the HUD's message
+      column, never over the play view.
+      Tests: a death known at once; an unseen death, no line until it is known; own order, no line; two builders of whom
+      one falls, no line; the player has left, the team gets it; the line lands in the HUD element.
     - **UD1b bots:** hero bots hear by `in_earshot`, and `bot_settle` counts by the roster.
       Check: the 44 matches are **inside their limits**. If one breaks, the game-designer gets the numbers.
     - **UD1c client:** followers without a row keep their tile and selection (`fl` carries their kind); views wider than 3.1
@@ -7558,6 +7569,7 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     - [ ] Building on, cancelling or tearing down an unfinished site gone unseen: answer, stock and view are the same as with
           the site whole, until somebody sees it; the refund is paid once.
     - [ ] A villager working the forge fallen unseen: the reserve number and the forge line stay as if he lived, until the village knows.
+    - [ ] The forge or the plan loses its last villager to a death: one line, once the village knows, to the right player.
     - [ ] Nobody freezes or vanishes on screen: two heroes walking the edge at Fast speed, 16:9 to 4.5 wide, hilltops too.
     - [ ] A villager whose row comes back starts where he is, without a glide.
     - [ ] A person's view <= 21,000 B/s, `vc` <= 35 B/s, views no slower to build, <= 0.01 ms a tick more on average.
