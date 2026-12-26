@@ -1743,6 +1743,7 @@ UD-R7 **Nothing may differ until the village knows.** `assert_human_blind`: the 
     Fourth: a fallen hero whose body an unseen vampire drags 20 m away: that player's rows are byte-equal to those with the body left.
     At the news: `r`, lists and line change in the same view for all. In the game where work goes on, only loads and stock may differ (brief item 6).
     Vampires and watchers: byte-equal to before the change (`assert_vampire_blind`, and a recorded view).
+    What only he saw is no longer seen; that is accepted.
 
 **Cost and wire**
 UD-R8 **Wire.** The shape saves up to 10% of a person's view by day and 2% at night (measured with 30 m, one 6v6 bot match, mean of six heroes), and nothing when all are home. **N1a stays 21,000 B/s**, its worst case is the village at night.
@@ -1847,3 +1848,13 @@ LS-R19
     5. One deploy (step 40) for all: never server without picture, or a vampire would be hidden in ground drawn lit. A page newer than its server draws none: the static names `torch_shadows: 1`, a constant of the rules.
 LS-R20 The broken-gate-bar tests of 37b and the wall tests ("dark behind a wall", "a destroyed wall reopens the light") are dropped. Instead: walls and gates in every state let light through, and none of their changes touches `block_ver`.
 
+## Follow-ups for another session
+
+**Why a Fang tick got slower between 67e3de66 and e28c6a63 (not urgent, noted 2026-12-26)**
+- **What:** live, the average tick went from 1.52 ms (one human bot fewer) to 2.23 ms; 2e0c3c33 has 2.09. The slowest 1% barely moved (4.8 to 5.0 ms). On the Mac an extra bot costs about 17% and Python 3.15 3-5%, which makes about 1.85 ms, so roughly 0.25-0.4 ms is unexplained. The town plans' own code measured 0.01-0.02 ms a tick there.
+- **Why a Pi:** that range holds both the town plans (steps 24-28a) and the version update e19fc5f7 (Python 3.15 and packages); a Pi may take the new Python differently from the Mac.
+- **How:** both images on the same idle Pi worker, one after the other; same seed and line-up, 3 matches each, CPU time per tick; then the old game code on the new image, which separates code from Python. About half an hour. Not on a worker with live matches.
+- **Where to look:** if it's the code, profile `fang_build.py`, `fang_night.py`, `fang_botplan.py` and `fang_village.py`; if it's Python, compare the pinned packages and the image's build of Python.
+- **When:** when the live average passes 4 ms or the slowest 1% passes 10 ms, before more matches share a worker, or before the next Python update. Otherwise leave it.
+
+**A villager coming back into earshot (art):** on sideways phones and 32:9 screens he appears in one frame inside the picture; the art-director suggests the same 0.2 s fade backwards.
