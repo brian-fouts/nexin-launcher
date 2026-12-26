@@ -7717,7 +7717,8 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
 judged with the picture on (LS-R19). *Default:* only buildings throw torch shadows, not the town wall. The owner has been
 asked and may change it; LS-R18 says what walls would cost later.
 
-36b. **LS2b light rule and pool shader, on the bench** - game-dev, then art-director (look); arcade-backend, arcade-frontend;
+36b. **LS2b light rule and pool shader, on the bench** - *cto passed 92cb0525, on condition of the GPU check and
+    arcade-frontend's suite* - game-dev, then art-director (look); arcade-backend, arcade-frontend;
     no deploy. **Starts now, on `work/fang-ls` from main.** New files plus `fangMaterials.ts` only; no game code calls it yet.
     - `fang_light.py`: the rule (LS-R1), the 512-bin tables (LS-R2), `LIGHT_BLOCKERS` (LS-R3); its TS twin; the shader part
       of `fangPoolLight` (LS-R10). Without a texture the shader draws as today.
@@ -7751,6 +7752,7 @@ asked and may change it; LS-R18 says what walls would cost later.
     - Both textures (rays and squares) are filled from the page's **own static** (LS-R11, R14); `GROUND_POOLS` 32, limited
       by the squares (LS-R10). `place()` switches off lights outside the picture: its bottom side grows by 8 m, or a tower
       roof at the lower edge loses its light (test). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
+    - **When the tables are filled:** LS-R10, "Required in step 39", a to d. Else a page may never draw a shadow.
     - The dawn line (LS-R15) and both tips ("Numbers (LS)" item 7), in the HUD's message column and hint slot.
     - Brief and review check:
       - Human view: a shadow is as dark as moonlit ground (art 1.4 targets), never black.
@@ -7760,7 +7762,8 @@ asked and may change it; LS-R18 says what walls would cost later.
       - Judged in motion, in both views: a vampire walking in and out at several headings.
     Tests: Done means 39.1 to 39.4 and 38.7; all 32 lights drawn where their pool meets the visible ground; 0 extra draw
     calls and triangles; the GPU limit of LS-R10 again, in the game's page; `test_shared_art.sh`.
-    **Done means, also:** the frame rate timed once on a real phone. If no phone is at hand, the report says so; don't wait
+    **Done means, also:** `set()` called every frame with 32 lights: all tables made within 40 frames (LS-R10, test c); and
+    the frame rate timed once on a real phone. If no phone is at hand, the report says so; don't wait
     for the owner.
 40. **LS5 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;

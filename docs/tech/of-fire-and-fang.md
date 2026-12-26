@@ -1815,9 +1815,16 @@ LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight`
     - **A building in shadow** keeps a minimum brightness (`CUT_FILL`). Drawing only, never on ground or people.
     - **Under a watchtower** the ground is drawn dark from 1.0 m in. Drawing only: nobody can stand there, and the server's answer is unchanged. Units keep the 0.3 m of LS-R2.
     - CPU: a table <= 0.1 ms, 2 a frame, 96 squares a frame, together <= 2 ms a frame at 4x throttle and only after a change; all at once at the load gate.
-    - GPU: <= 10% longer than without shadows in the bench's `heavy` scene (a brazier every 5 m, more than anybody builds) at 1280x800 and 844x390, measured to +-1%.
+    - GPU: <= 10% longer than without shadows in the bench's `heavy` scene (a brazier every 5 m, more than anybody builds) at 1280x800 and 844x390, measured to +-1%. `heavy` over +12% in the people's view goes back to the cto.
     - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
     - Softening <= 0.25 m across, from geometry, never from the flame. The **seams** need it too: where C passes X and where C passes 0.7 the ground goes from lit to dark in the open.
+    - **Required in step 39** (cto, passing 36b at 92cb0525). Why: if `set()` in `fangLight.ts` is called every frame, no shadow table is ever made, because `busy` puts them off each time (tested over 400 frames; every second frame works).
+      a. Call `set()` only when the lit lights or the light-blocking buildings changed, not on every static.
+      b. In `step()`, let `busy` skip at most one frame in a row.
+      c. Test: `set()` every frame with 32 lights, all tables made within 40 frames.
+      d. Keep a light's gain constant; a fade would reopen its squares every frame.
+    - **Accepted behaviour:** a light put out is gone in the same frame. A lit light shows at once and its shadow follows in 2 frames, or 17 when all 32 are lit at dusk. A building that comes or goes keeps its old shadow for at most those 17 frames.
+    - The 0.5 ms test can go red on a busy Mac: run it again alone, never raise the limit.
 LS-R11 **Changes:** a building placed (solid), fallen or first seen, or a light seen going out: that light's row of the ray texture and the squares it reaches, from the frame its static arrives, at the pace of LS-R10. No fade needed. Several in one static: one upload.
 LS-R12 **Vampires see it and see through it.** The cut changes the pool's part only. Night vision's floor (`addNvFloor`), names, health, rows and what is drawn at all stay. Test: the ground in a gap has at least the brightness of unlit ground outside. Humans: as dark as moonlit ground, not darker.
 LS-R13 Everything that stands inside the town's line takes its torchlight from the pools (`addPools`), else it glows in a shadow: the yard props, smith and hammer are checked. Trees and rocks keep the 4 point lights as today.
