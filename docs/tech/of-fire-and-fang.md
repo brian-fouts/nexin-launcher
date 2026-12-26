@@ -1074,8 +1074,8 @@ round 1: that timed a warm cache (any placed / broken building rebuilt the per-`
 The per-version cache is gone: `_lit_field` reads walkability live off a neighbour table that depends on the grid
 size only (built once per map size, ~3 ms, at the first recompute). Mac, idle: warm 2.1-2.4 ms, after a nav change
 2.3 ms (was 4.65); the test times both (cold <= 3 ms x perf_scale, warm <= 5). 2026-12-26: the scan leaves out
-what a pool lights below LIT_SPOT: in Docker on a quiet Mac the cold recompute takes 1.5 ms, 1.95 before and 1.9 on main (a loaded Mac doubles or
-triples all three, which is why the 3 ms was missed). Same spots, order and distances to the last bit: 736 town states, and 4 of the 44 matches. FB-10 (next bench run): record day/shadow calls and tris with the
+what a pool lights below LIT_SPOT: in Docker on a quiet Mac the cold recompute takes 1.8 ms, 2.2 before and on main (median of 5 runs; a loaded Mac
+doubles or triples all three, which is why the 3 ms was missed). Same spots, order and distances to the last bit: 736 town states, and 4 of the 44 matches. FB-10 (next bench run): record day/shadow calls and tris with the
 building pools on in the Built note.
 
 ### WB: workshop build, SD / VB / RP / VS / TP / ST / LS (cto, mode=plan 2026-12-25, plan at a1042042)
