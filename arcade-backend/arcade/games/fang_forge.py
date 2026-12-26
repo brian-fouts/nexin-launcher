@@ -121,7 +121,7 @@ class Forge:
         had goes back to its old job."""
         s = self.smithies[bid]
         v = min(vs, key=lambda v: (math.hypot(v.x - s.x, v.y - s.y), v.uid))
-        old = self._smith(s) if pid is None else self._smith_known(s)
+        old = self._smith_known(s)
         if old is v:
             self.give_by_hand(pid, v)
             s.by = pid
@@ -242,7 +242,7 @@ class Forge:
     # ------------------------------------------------------------------------------------------- bots (item 8)
     def bot_smith(self):
         """In a hero bot's think slot, at most once a second, in a village only bots run (Normal, Hard): a forge without
-        a living smith gets the best free worker. They make bows; Hard also keeps pikes once a beast struck a wall."""
+        anybody at it, as far as the village knows, gets the best free worker. They make bows; Hard also keeps pikes once a beast struck a wall."""
         if not self.smithies or self.t < self._bot_smith_next:
             return
         self._bot_smith_next = self.t + LOOK_S
@@ -252,7 +252,7 @@ class Forge:
             self.rack["bow"] >= self.forge_cap()
         self._choose("pike" if pikes else "bow")
         for s in self.smithies.values():
-            if self.forge_known(s.bid) and self._smith(s) is None:
+            if self.forge_known(s.bid) and self._smith_known(s) is None:
                 free = [v for v in self.units.values() if v.kind == self.VILLAGER and self.bot_may(v) and not v.mend
                         and v.job and v.job[0] != "hold"]
                 if free:

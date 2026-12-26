@@ -54,10 +54,10 @@ describe("Of Fire and Fang's HUD slots", () => {
     const el = dom.hud.all("hud-hint")[0];
     expect(el.textContent).toBe("Nobody builds the plan now. Any villager can (P).");
     expect(within(el, "hud-bottom")).toBe(true);
-    ui.narrow = true;
-    ui.hint(emptyLine({ w: "plan" })!);
+    const upright = new FangHud(Object.create(hud, { bar: { value: { narrow: true } } }));
+    upright.hint(emptyLine({ w: "plan" })!);
     expect(el.textContent).toBe("Nobody builds the plan now. Any villager can.");
-    ui.hint(emptyLine({ w: "forge" })!);
+    upright.hint(emptyLine({ w: "forge" })!);
     expect(el.textContent).toBe("The forge stands idle. Any villager can work it.");
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
   });

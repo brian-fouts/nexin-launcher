@@ -10,6 +10,7 @@ import pytest
 from arcade.games import fang, fang_maps, perception
 from arcade.games import fang_village as fv
 from arcade.tests.fang_leaks import WATCHER, assert_vampire_blind
+from arcade.tests.test_fang_settlers import game as bot_game
 from arcade.tests.test_fang_village import game, unit
 
 ROW = 7
@@ -835,3 +836,89 @@ def test_a_village_only_bots_run_gets_no_line():
     w.g.smithies[w.w.forge].by = None
     w.g._place_empties(w.w)
     assert not [e for e in w.g.fx if e["k"] == "empty"]
+
+
+# ------------------------------------------------------------------------------------------- UD1b: the village's bots
+@pytest.mark.parametrize("dx, dy, hears", [(0, -29.9, True), (0, -30.5, False), (29, 13, True), (29, -13, False), (0, 40, False)])
+def test_a_hero_bot_hears_by_the_same_shape(dx, dy, hears):
+    g = game(humans=1, vampires=1)
+    x, y = g.m["village"]["x"], g.m["village"]["y"] + 30
+    h = unit(g, "h0")
+    put(h, x, y)
+    g._hgrid = [0.0] * len(g._los_model()[0])  # level ground
+    person = g._hears("h0", x + dx, y + dy)
+    g.bots.add("h0")
+    assert g._hears("h0", x + dx, y + dy) == person == hears
+    h.alive = False
+    assert not g._hears("h0", x + dx, y + dy)  # no page to fill: a fallen bot learns nothing
+
+
+def bots_only(n=1, lost=0):
+    g = bot_game(humans=0, vampires=1, bots=n, skill="normal")
+    vs = [u for u in folk(g) if u.kind == fang.VILLAGER]
+    for v in vs[:lost]:
+        g.kill(v.uid)
+        g.dead_known.add(v.uid)
+        g._village_learns(v.uid)
+    g.res.update(food=999, water=999, wood=999, stone=999)
+    return g, vs[lost]
+
+
+def unseen_kill(g, v):
+    near, hears = g.near, g._hears
+    g.near, g._hears = lambda *a: [], lambda *a: False
+    g.kill(v.uid)
+    g.near, g._hears = near, hears
+
+
+def test_a_bot_village_buys_a_settler_only_once_it_knows_of_the_loss():
+    g, v = bots_only()
+    unseen_kill(g, v)
+    for _ in range(3):
+        g.t += 1.0
+        g.bot_settle()
+    assert g.settlers == 0 and g.res["food"] == 999
+    g._taken(g.units[v.uid], g._human_pids())
+    g.t += 1.0
+    g.bot_settle()
+    assert g.settlers == 1
+
+
+def test_a_bot_village_pays_the_price_and_keeps_the_upkeep_of_the_people_it_believes_in():
+    """One known loss, one it doesn't know of: the price of the one, and food for the other stays in store."""
+    (a, _), (b, v) = bots_only(lost=1), bots_only(lost=1)
+    unseen_kill(b, v)
+    for g in (a, b):
+        g.t += 1.0
+        g.bot_settle()
+    assert a.settlers == b.settlers == 1 and a.res == b.res
+    people = sum(1 for u in a.units.values() if u.alive and u.side == fang.HUMANS)
+    keep, price = fv.upkeep_need(people), {k: 999 - a.res[k] for k in ("food", "water")}
+    for g, food, buys in ((a, 0, 1), (b, 0, 1), (a, -1, 0), (b, -1, 0)):
+        g.settlers = g.bot_settlers = 0
+        g.res.update(food=keep["food"] + price["food"] + food, water=999)
+        g.t += 1.0
+        g.bot_settle()
+        assert g.settlers == buys, food
+
+
+def test_a_bot_village_fills_the_forge_only_once_it_knows():
+    g, _ = bots_only()
+    b = next(b for dx in range(8, 30, 2) if (b := g.place_building("forge", g.m["village"]["x"] - dx, g.m["village"]["y"], done=True)))
+    g._side_sees_buildings(fang.HUMANS, only=[b], force=True)
+    g.phase = "day"
+    for u in folk(g):
+        u.job = ("gather", 0)
+    g.t += 1.0
+    g.bot_smith()
+    s = g.smithies[b.bid]
+    first = s.smith
+    assert first
+    unseen_kill(g, g.units[first])
+    g.t += 1.0
+    g.bot_smith()
+    assert s.smith == first
+    g._taken(g.units[first], g._human_pids())
+    g.t += 1.0
+    g.bot_smith()
+    assert s.smith not in (0, first)

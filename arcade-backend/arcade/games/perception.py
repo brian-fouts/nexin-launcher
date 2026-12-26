@@ -766,13 +766,11 @@ class Perception:
         return (b.hrow[2] / 10, b.hrow[3] / 10) if b.hrow else (round(b.x, 1), round(b.y, 1))
 
     def _hears(self, pid, x, y) -> bool:
-        """Does this human player hear a townsperson taken at x, y? A hero bot by the plain SCREAM_R."""
+        """Does this human player hear a townsperson taken at x, y? A fallen person too, for its page and line alone."""
         h = self.units.get(self.by_pid.get(pid))
-        if h is None:
+        if h is None or pid in self.bots and not h.alive:
             return False
-        if pid in self.bots:
-            return h.alive and math.hypot(h.x - x, h.y - y) <= SCREAM_R
-        return self.in_earshot(*self.ear_of(h), x, y)  # a fallen one too: for its page and line alone
+        return self.in_earshot(*self.ear_of(h), x, y)
 
     def body_shown(self, pid, b) -> bool:
         """UD-R3: may this player's page show the fallen townsperson b? It heard it fall or was told it was found, or
