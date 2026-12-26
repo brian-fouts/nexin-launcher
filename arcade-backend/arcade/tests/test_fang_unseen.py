@@ -30,7 +30,8 @@ def folk(g):
 
 
 def night(g, after=5.0):
-    g.t = g.static()["day_s"] + after
+    """`after` s after nightfall; under 0: before dawn."""
+    g.t = g.static()["day_s"] + after + (g.static()["night_s"] if after < 0 else 0)
     for _ in range(2):
         g.step(0.05)
     assert g.phase == "night"
@@ -40,7 +41,7 @@ class World:
     """A quiet night: two people and the village in the south, one townsperson `w` alone 45 m and more north of them all.
     Nobody moves: every unit is put back on its spot after each tick."""
 
-    def __init__(self, trade="idle", fate="alive", kill=True):
+    def __init__(self, trade="idle", fate="alive", kill=True, past=None, after=5.0):
         self.g = g = game(humans=2, settings={"speed": "fast"})
         vx, vy = g.m["village"]["x"], g.m["village"]["y"]
         self.x, self.top = vx, vy
@@ -61,7 +62,7 @@ class World:
                 self.home[u.uid] = g._walkable(g.play[0] + 3, g.play[1] + 3)
         for u in folk(g):
             u.job, u.path, u.preq, u.dest = ("hold", *self.home[u.uid]), [], None, None
-        night(g)
+        night(g, after)
         self.still()
         self.trade = trade
         getattr(self, "as_" + trade)()
@@ -69,6 +70,15 @@ class World:
         for _ in range(30):
             self.step()
         g.vseen[self.w.uid] = g.t
+        if past is not None:  # reported missing long ago, and still away or `back` since
+            g._news(self.w, "missing")
+            g._tell("h0", {("missing", self.w.uid): g.t})
+            for k in (g.board, g.knowledge("h0").news):
+                k["missing", self.w.uid] -= 800
+            g.missing[self.w.uid]["t"] -= 800
+            if past == "back":
+                g._news(self.w, "back")
+                g._tell("h0", {("back", self.w.uid): g.t})
         assert math.hypot(self.w.x - self.h0.x, self.w.y - self.h0.y) >= 45
         g.fx = []
         if fate != "alive":
@@ -203,6 +213,92 @@ def test_nothing_tells_for_59_seconds(trade, fallen_mate):
             for k in want:
                 assert want[k] == got[k], f"{trade}, {w.fate}, tick {tick}: {k[0]}'s {k[1]} tells\n{want[k][-1200:]}\n{got[k][-1200:]}"
     assert worlds[2].w.uid not in worlds[2].g.units and all(w.w.uid in w.g.fell for w in worlds[1:])
+
+
+@pytest.mark.parametrize("past", ["missing", "back"])
+@pytest.mark.parametrize("trade", ["follower", "arming", "idle"])
+def test_an_old_notice_tells_nothing_of_the_death(trade, past):
+    """Once reported missing, still away or back since, then killed unseen: his leader keeps him (`fol`, `fl`, the arming
+    price) until the news of this death. An old notice another player reads only now tells nothing either."""
+    a, b = (World(trade, fate, past=past) for fate in ("alive", "left"))
+    uid = b.w.uid
+    fol, = {w.g.view("h0")["me"]["fol"] for w in (a, b)}
+    assert fol == (0 if trade == "idle" else 2)
+    n = int(59 * a.g._f() * a.g.TICK) - 2
+    for tick in range(n):
+        a.step(), b.step()
+        if tick == n // 2 and past == "missing":
+            for w in (a, b):
+                w.g._tell("h1", {("missing", uid): w.g.t - 800})
+        if tick % 4 == 0 or tick < 4:
+            same(a, b, ("h0", "h1", WATCHER), f"{trade}, {past}, tick {tick}")
+    assert uid in b.g.fell and b.g.away and b.g.view("h0")["me"]["fol"] == fol
+
+
+@pytest.mark.parametrize("covered", [False, True])
+@pytest.mark.parametrize("trade", ["bowman", "forger", "builder", "repairer", "follower", "idle"])
+def test_who_was_missed_alive_is_missed_again_and_its_place_is_free(trade, covered):
+    """The old notice is not of this death: the same words come again one delay after it, once, and then it leaves the count,
+    the tower, the forge and the plan for good."""
+    w = World(trade, "covered" if covered else "left", past="missing")
+    g, uid = w.g, w.w.uid
+    f, before = g.fell[uid], g.view("h0")["r"][4]
+    smith, post, plan = [s for s in g.smithies.values() if s.smith == uid], f.post, f.plan
+    assert {"bowman": post, "forger": smith, "builder": plan}.get(trade, True)
+    g._tell("h1", {("missing", uid): g.t - 800})  # it was in the board's old news too
+    g.fx = []
+    assert news(w, 58 * g._f()) == [] and g.view("h0")["r"][4] == before
+    for h in (w.h0, w.h1):  # at the storehouse's board
+        w.home[h.uid] = g._walkable(*g._store())
+    told = news(w, 6 * g._f())
+    assert [(e["k"], e["n"]) for e in told] == [("missing", g.name_of(uid))]
+    news(w, 30 * g._f())
+    w.step()
+    assert uid not in g.fell and not g.away and (uid not in g.vseen or not covered)
+    assert g.view("h0")["r"][4] == g.townsfolk() == before - 1
+    assert not any(b.post == uid for b in g.buildings.values()) and not any(s.smith == uid for s in g.smithies.values())
+    assert uid not in g._plan_units() and uid not in g._mend_units()
+
+
+@pytest.mark.parametrize("feed", ["all", "none", "some"])
+@pytest.mark.parametrize("trade", ["idle", "hungry", "follower"])
+def test_a_dawn_tells_nothing(trade, feed):
+    """Killed unseen 20 s before dawn: the dawn's line, the stock, who is hungry and who starved are as if it lived."""
+    a, b = (World(trade, fate, after=-20.0) for fate in ("alive", "left"))
+    uid, seen = b.w.uid, []
+    for w in (a, b):
+        before = 2 + sum(1 for u in folk(w.g) if u.uid != uid and (u.kind == fang.SOLDIER or u.uid < uid))
+        n = {"all": 900, "none": 0, "some": 2 * before}[feed]  # some: enough for all who eat before it
+        w.g.res.update(food=n, water=n)
+        w.g._refill_berries = lambda: None  # (the day's pickers walk: the stock is the dawn's alone)
+    for tick in range(int(27 * a.g.TICK)):  # (the notice comes after it)
+        for w in (a, b):
+            w.step()
+            seen += [{k: v for k, v in e.items() if k != "t"} for e in w.g.fx if e.get("k") == "dawn"]
+        same(a, b, ("h0", "h1", WATCHER), f"{trade}, {feed}, tick {tick}", moving=True)
+        for w in (a, b):
+            for v in folk(w.g):
+                v.path, v.preq, v.dest = [], None, None
+            w.g.fx = []
+    assert a.g.phase != "night" and len(seen) == 2 and seen[0] == seen[1]
+    assert seen[0]["fed"] + seen[0]["hungry"] + seen[0]["starved"] == len(folk(a.g)) + 2 + seen[0]["starved"]
+    starves = trade == "hungry" and feed != "all"
+    assert seen[0]["starved"] == starves == (uid not in [f.uid for f in b.g.away]) and a.g.starved == b.g.starved
+    if not starves:
+        assert b.g.fell[uid].hungry == a.w.hungry == (feed != "all")
+
+
+def test_who_starved_far_off_leaves_the_count_with_the_dawns_line():
+    for fate in ("alive", "left"):
+        w = World("hungry", fate)
+        g, uid = w.g, w.w.uid
+        n = g.view("h0")["r"][4]
+        g.res.update(food=0, water=0)
+        g._dawn()
+        assert g.view("h0")["r"][4] == n - 1 and not g.units[uid].alive and not g.away and g.starved == 1
+        g.res.update(food=900, water=900)
+        w.home[w.h0.uid] = g._walkable(*g._store())  # he reads the board
+        assert [(e["k"], e["n"]) for e in news(w, 62 * g._f())] == [("missing", g.name_of(uid))] and uid not in g.fell
 
 
 @pytest.mark.parametrize("act", [*ACTS, *ALONE])
