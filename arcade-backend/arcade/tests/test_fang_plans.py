@@ -153,8 +153,8 @@ def test_the_wall_as_drawn_is_one_unbroken_line_on_all_four_sides(plan):
             assert run[0][0] == lo and run[-1][1] == hi and all(a[1] == b[0] for a, b in zip(run, run[1:])), (size, f)
 
 
-def test_the_old_bot_ring_would_fail_where_the_plans_pass():
-    """The check is worth something: today's round ring has the parallel pieces the owner saw."""
+def test_the_old_round_ring_would_fail_where_the_plans_pass():
+    """The check is worth something: the bots' round ring until step 27b had the parallel pieces the owner saw."""
     side = [("wall", 0, 0, 2), ("wall", 2, 1, 2)]  # the circle steps one cell sideways
     assert P.meets(*side) is None and P.gap(*map(P.drawn, side)) == pytest.approx(1.4)
     assert P.meets(("wall", 0, 0, 2), ("wall", 2, 0, 2)) == "straight"

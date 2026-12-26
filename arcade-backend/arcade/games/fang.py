@@ -498,8 +498,6 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self._creatures_begin(h, v)  # step 8: wild bears, boars, wolves at the dens (N2)
         if self.scenario:
             fang_dev.apply(self, self.scenario)
-        if any(u.side == HUMANS and u.pid in self.bots for u in self._players()):
-            self.bot_ring()  # cto RV3: the ring plan (~13 ms Mac) at match start, never in a play tick
         self._town_begin()
         self._sight()
 

@@ -274,11 +274,13 @@ def test_the_village_centre_and_the_heroes_start_spots_are_lit_the_centre_bright
     assert any(s[4] == i for s in lit.spots)  # the huddle uses it
 
 
-def test_the_bot_ring_plan_ignores_the_hearth():
+def test_the_bots_torch_plan_ignores_the_hearth():
     """Audit 7: the hearth is not a ring torch, so a bot village still rebuilds a lost ring torch."""
     g = big(1, 1)
     ring = [b for b in g.buildings.values() if b.kind == "torch" and not g.is_hearth(b)]
     assert len(ring) == fang.starter_torches(g.s0)
+    assert g._plan_torches() is None
     g.destroy_building(ring[0].bid)
-    it = g._plan_torches(None)
-    assert it is not None and it[1] == "torch"
+    g._side_sees_buildings(fang.HUMANS, force=True)  # they build by what they remember (step 27b)
+    it = g._plan_torches()
+    assert it is not None and it[1] == "torch" and math.hypot(it[2] - ring[0].cx, it[3] - ring[0].cy) <= 2.0

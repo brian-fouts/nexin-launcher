@@ -57,6 +57,7 @@ TOWERS = {
     48: {5: ((5, -8), (-8, 3), (6, 3), (-7, -8), (-1, 6))},
 }
 BELL = (3, -3)  # just east of the storehouse, off its door and the heroes' spots
+BELL_PIECE = ("bell", *BELL, 0)  # the one inside, in every plan
 FORGE = ("forge", -4, -5, 2)  # west of the storehouse, its smith to the north, toward the hearth
 FORGE_S0 = 24
 
@@ -114,7 +115,7 @@ def _corners(size, braziers):
 
 def _plan(plan, size):
     gates = SIZES[size]["gates"]
-    inside = {"bell": (("bell", *BELL, 0),), "lights": _corners(size, plan == FIRELIGHT)}
+    inside = {"bell": (BELL_PIECE,), "lights": _corners(size, plan == FIRELIGHT)}
     if size >= FORGE_S0:
         inside["forge"] = (FORGE,)
     outside = {}

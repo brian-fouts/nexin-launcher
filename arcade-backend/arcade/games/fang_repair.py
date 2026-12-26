@@ -209,7 +209,8 @@ class Repairs:
     # ------------------------------------------------------------------------------------------- where it stands (R9)
     def _stand_of(self, row):
         """(x, y, light): of the walkable cells touching the footprint (for a wall or gate only those nearer the
-        village centre than it is) the one in the most light; None when there is none. A ring piece that stands behind
+        village centre than it is, never one past its outer face: at a square's corner that one can be nearer too) the
+        one in the most light; None when there is none. A ring piece that stands behind
         two others (the 3v3 ring has one) touches none: then a cell one farther in."""
         return self._stand_at(row, 1) or self._stand_at(row, 2)
 
@@ -218,7 +219,10 @@ class Repairs:
         x0, y0, x1, y1 = row[2:6]
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        far = math.hypot(cx - vx, cy - vy) if KINDS[row[1]] in ("wall", "gate") else math.inf
+        far, ox, oy = math.inf, 0, 0  # ox, oy: the way out, across the piece
+        if KINDS[row[1]] in ("wall", "gate"):
+            far = math.hypot(cx - vx, cy - vy)
+            ox, oy = (0, cy - vy) if x1 - x0 >= y1 - y0 else (cx - vx, 0)
         i0, i1 = math.floor((x0 - nav.x0) / c + 1e-6) - out, math.ceil((x1 - nav.x0) / c - 1e-6) - 1 + out
         j0, j1 = math.floor((y0 - nav.y0) / c + 1e-6) - out, math.ceil((y1 - nav.y0) / c - 1e-6) - 1 + out
         best = None
@@ -231,7 +235,7 @@ class Repairs:
                     continue
                 x, y = nav.center(k)
                 d = math.hypot(x - vx, y - vy)
-                if d >= far:
+                if d >= far or (x - cx) * ox > c / 2 * abs(ox) or (y - cy) * oy > c / 2 * abs(oy):
                     continue
                 post = self.near_post(x, y, 1.0)
                 if post and d > 0:  # a torch stands in the cell (the ring goes round its outside): beside the post,

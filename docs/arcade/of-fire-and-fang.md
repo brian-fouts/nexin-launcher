@@ -7027,7 +7027,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
       only: server boxes stay the same. **It casts no shadow** (the server keeps the 0.7 m gap there, and drawn shade must equal the server's; TP-R4). Within the cto's full-match
       triangle limit, no extra draw calls.
     - **Rebake the forge tile:** it still shows the old anvil angle and wall end.
-    - **Before it deploys:** one `&hurt=1` run per side, written down. **Over 82 draw calls: stop** and use the lever in TP-R22. Ghosts are 1 call.
+    - **Before it deploys:** one `&hurt=1` run per side, written down (TP-R22). Joined walls may deploy when the calls are the same with and without joins, and R5 and R5a hold.
+      TP-R22's shadow-shape lever is due before step 28 if the count without ghosts is over 84. Ghosts: 1 call, at most 4k triangles.
     - **Icons:** Build the plan, Propose a plan, and the Village button (used in step 33).
 26. **TP4a offer, vote, switch** - game-dev; arcade-backend; no deploy. Offer from nearby resources, random default,
     30 s vote in **real time** (as the 60 s pause; not x f, TP-R10) while play runs, tie to whoever picked first, later proposals at the storehouse with the same vote ("Numbers (TP)" items 5 and 8).
@@ -7062,8 +7063,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
         (3) **Stone Ring's line in stone** is part of the job, last: only when every piece stands, is out or is blocked. The gate first, 15 / 30 stone above the reserve, paid at the wall;
         (4) repairs follow the Repair job's rules, so they may use the share kept for repairs, never the lamp wood;
         (5) a light must also leave its own wood for tonight;
-        (6) an idle villager standing on a spot steps aside; one a person posted there, or a hero, doesn't: the piece waits;
-        (7) taking down and cancelling by any person (TP-R17) is in already; until 27b bots also leave out what a person took down (for towers, bells and lights: that kind);
+        (6) an idle villager standing on a spot steps aside; one a person posted there, or a hero, doesn't: the builder takes the next piece it can build and comes back to that one (27b, also with more of them than one pass looks at);
+        (7) taking down and cancelling by any person (TP-R17) is in already;
         (8) the walking distances of the offer are worked out when the server starts, so no match pays the 20 ms.
         **Measured (Mac):** 0.02 ms a tick at max load with ten builders (share 0.03, vote included), the next pieces 0.05 to 0.12 ms in a half-built 6v6 town, 0.5 ms with 200 buildings in the way. Human view 1535 B a second more
         (limit 1536) with the repairers' list every 2 s. **Nothing more fits the view.** One builder at 1v1 finishes a plan within day 1, ten at 3v3 in about 80 s with ample stock.
@@ -7074,6 +7075,16 @@ Each ships alone; where a design needs a later one, it ships without that part a
       - **Any person may take down or cancel what a bot built** (TP-R17); no bot puts it back.
       - **`bot_ring` goes in one change** (TP-R20): its helpers and about 55 uses in 9 test files move together, not in parts. N8, N10 and `VISIT` tables unchanged.
       Tests: an all-bot town follows its plan up to its difficulty's share; bots keep `SPARE`; a hand-given worker is never taken.
+      - **Built (2026-12-26, branch work/fang-tp, `fang_botplan.py`):** `bot_ring` and its helpers are gone; bots read the chosen plan's list in its own order. Where the plan was open:
+        (1) what stands is what the humans remember standing, so a wall broken unseen isn't put back until somebody saw it gone;
+        (2) an all-bot town keeps tonight's lamps and the repairs, or `SPARE` if that is more. The forge comes when nothing of the plan is left, then Hard's stone (only where the plan has a stone line). Lost starter lights come back last, never beside a person;
+        (3) beside a person a bot leaves item 6's whole reserve + 40 wood + 10 stone, for weapons too;
+        (4) a bot's site whose builder died gets a new one. Before, that bot never built again (one 1v1 town stood six walls short with 793 wood);
+        (5) people who won't step off never stop the plan: a pass that finds only blocked spots leaves them alone for 3 s and looks at the pieces after them;
+        (6) nobody mends a corner wall from its outer face any more (at 1v1 one spot there was nearer to the middle than the wall itself).
+        **Measured against origin/main (44 all-bot matches, nights 1-3, Fast, the same seeds; 2026-12-26):** vampire deaths 55 -> 63, skips 28 -> 33, contact of those awake at dusk 91% -> 87% (**below the 90%**; eight bots were killed before their first contact, none on main).
+        On the 20 comparison matches alone deaths 24 -> 35 and skips 15 -> 24: **both over 8 more.** People killed 302 -> 204, on night 1 201 -> 104. With a finished wall nobody came inside on either; an Easy town has no wall. Wall finished: 1v1 day 2.2 -> 2.3, 3v3 1.31 -> 1.34 (Watchposts seed 17: 2.06), 6v6 1.43 -> 1.20.
+        Not tuned: the game-designer decides.
 28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel and countdown in the bottom panel's message column;
     ghosts (the plan minus what the humans' own static shows standing); plan progress in the status box, counted the same way; the job command; the proposal button on the storehouse. HUD size is fixed,
     the command tiles stay usable, and a danger line keeps one row at the top during a vote. The day-1 tips follow the

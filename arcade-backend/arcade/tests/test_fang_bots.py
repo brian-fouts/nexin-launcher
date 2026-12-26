@@ -84,6 +84,7 @@ def test_a_hero_bot_builds_the_plan_from_spare_stock_only():
     g = bot_game(1, 1)
     at_noon(g)
     hero = bots(g, fang.HUMANS)[0]
+    first = g.town_lays[g.town_plan]["pieces"][0][0]
     for k in g.res:
         g.res[k] = 200
     before = {b.bid for b in g.buildings.values()}
@@ -92,14 +93,14 @@ def test_a_hero_bot_builds_the_plan_from_spare_stock_only():
         if any(b.bid not in before and b.owner == hero.pid for b in g.buildings.values()):
             break
     new = [b for b in g.buildings.values() if b.bid not in before and b.owner == hero.pid]
-    assert new and new[0].kind == "bell"  # the bell first (every difficulty, fang_botplan)
+    assert new and new[0].kind == first  # the plan's first piece (step 27b; was the bell, whatever the town)
     assert any(v.errand for v in g.followers(hero))  # a follower builds it
 
     g = bot_game(1, 1)
     at_noon(g)
     hero = bots(g, fang.HUMANS)[0]
     for k in g.res:
-        g.res[k] = fb.SPARE.get(k, 0) + fv.COST["bell"].get(k, 0) - 1  # one short of keeping the spare
+        g.res[k] = g.bot_keep().get(k, 0) + fv.COST[first].get(k, 0) - 1  # one short of keeping the spare
     before = set(g.buildings)
     for _ in range(int(20 * g.TICK)):
         g.step(1 / g.TICK)

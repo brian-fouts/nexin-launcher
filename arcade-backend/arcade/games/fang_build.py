@@ -22,6 +22,7 @@ PASS_S = 0.5  # a pass at most twice a second (TP-R15)
 AGAIN_S = 1.0  # a blocked or too dear piece is looked at again after this
 AWAY_S = 10.0  # x f: a site nobody could walk to is left alone for so long
 LOOK_MAX = 8  # spots tried a pass, and pieces listed
+SHUT_S = 3.0  # when a whole pass finds only blocked spots, those are left alone for so long and the next ones get their turn
 TWO = ("tower", "forge")  # two builders at most, everything else one
 CHANGE_S = 0.2  # `pb` goes out for so long after a change, beside every 4 s
 
@@ -45,6 +46,7 @@ class PlanBuild:
         self._plan_of = (None, ())  # (plan, its pieces with their identity, spot and footprint)
         self._plan_ids: dict = {}  # bid -> `ident`: a building never moves
         self._plan_hold: dict = {}  # bid -> not before
+        self._plan_shut: dict = {}  # `ident` of a piece whose spot is blocked -> not before
         self._plan_said: set = set()  # (pid, day, good)
 
     # ------------------------------------------------------------------------------------------- the order (TP-R14)
@@ -71,13 +73,13 @@ class PlanBuild:
         self.plan_changed = self.t
 
     # ------------------------------------------------------------------------------------------- what stays (item 6)
-    def plan_reserve(self):
+    def plan_reserve(self, weapon=True):
         """(wood, stone) no plan piece may use: tonight's lamps, sites of lights included, until they are paid; one bad
-        night's repairs; the next weapon while a forge has a smith and room on the rack. A person can spend it by hand."""
+        night's repairs; the next weapon (`weapon`) while a forge has a smith and room on the rack. A person can spend it by hand."""
         wood, stone = max(10, -(-5 * self.s0 // 6)), -(-self.s0 // 6)
         if self._burn_paid_day != self.day:
             wood += self.lamp_wood() + sum(BURN.get(KINDS[row[1]], 0) for row, _ in self.hrows.values() if row[7] < 3)
-        if any(s.smith for s in self.smithies.values()):
+        if weapon and any(s.smith for s in self.smithies.values()):
             w = self.forge_make
             if self.rack[w] + sum(s.begun is not None and s.begun[0] == w for s in self.smithies.values()) < self.forge_cap():
                 wood += FORGE_COST[w].get("wood", 0)
@@ -132,6 +134,7 @@ class PlanBuild:
         reserve = self.plan_reserve()
         torn = {v.job[1] for v in self.units.values() if v.alive and v.job and v.job[0] == "teardown"}
         tries = new = 0
+        shut = []  # blocked now: who stands there may never leave, so the pieces after them have to get their turn
         line = []
         for p, at, (x, y), (x0, y0, x1, y1) in self._plan_pieces():
             if at in self.town_out:
@@ -154,7 +157,7 @@ class PlanBuild:
             if new >= want:
                 self._plan_more = True
                 continue
-            if tries >= LOOK_MAX or any(r[2] < x1 and x0 < r[4] and r[3] < y1 and y0 < r[5] for r in rows.values()):
+            if tries >= LOOK_MAX or self._plan_shut.get(at, -1.0) > self.t or any(r[2] < x1 and x0 < r[4] and r[3] < y1 and y0 < r[5] for r in rows.values()):
                 self._plan_again = True
                 continue
             tries += 1
@@ -164,9 +167,13 @@ class PlanBuild:
                 new += 1
                 continue
             self._plan_again = True
+            shut.append(at)
             if why.code == "occupied":
                 self._clear_spot(p[0], x, y, p[3] % 2 == 0, lambda v: v.plan or self.bot_may(v),
                                  [q[3] for q in self._plan_pieces() if q[1] not in known])
+        self._plan_shut = {at: t for at, t in self._plan_shut.items() if t > self.t}
+        if tries >= LOOK_MAX and not new:
+            self._plan_shut.update((at, self.t + SHUT_S) for at in shut)
         if self.town_lays[self.town_plan]["stone"] and not new and not self.plan_dear:  # every piece that can stand does
             for row in line:
                 if row[0] in torn or row[0] in self._upgrading:
@@ -384,16 +391,6 @@ class PlanBuild:
             self.town_out.add(at)
             if self.town_plan >= 0 and at in self._town_idents():
                 self.town_ver += 1
-
-    def bot_leaves_out(self, it):
-        """An item of a bot's building plan that a person had taken away: the very spot of a wall, any spot for the rest."""
-        if not self.town_out or it[0] != "place":
-            return False
-        kind = it[1]
-        if kind not in fang_plans.WALLS:
-            return any(at[0] == kind for at in self.town_out)
-        fp = self.footprint(kind, it[2], it[3], it[4])
-        return self._plan_ident([0, KINDS.index(kind), *fp]) in self.town_out
 
     # ------------------------------------------------------------------------------------------- what the humans get
     def plan_view(self):

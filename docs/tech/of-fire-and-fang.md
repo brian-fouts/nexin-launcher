@@ -1490,10 +1490,19 @@ TP-R5 **Static, humans only.** `_side_static(HUMANS)` gets `plan: [index, versio
     - `ring_n` moves there too in step 26, before any plan exists (the plan's walls + gates; absent before the vote ends). An old tab without it shows no ring tip (H8 allows that).
 TP-R6 **A plan change must not touch `static_version`:** a watcher's `static_key` is that number, so a bump would tell it the moment. A `plan_ver` of its own goes into the HUMANS key only.
     Test: `static_key` of every vampire and of a watcher unchanged over vote, default, switch, removal and order; humans get exactly one resend each.
+N1a **View budget** (cto, 2026-12-26; replaces "1536 B/s more" in VS-R7 and TP-R7 from step 28 on). At max load the whole view, as compact JSON averaged over 4 s, is <= 21,000 B/s for any viewer; one message <= 6 KB.
+    The test prints B/s by field and covers a human, and a vampire that sees the whole village. Measured at 27a: human 22,495 B/s. A step that adds a field names its share here first. The limit goes up only for a measured reason,
+    never because it is full. Shares: ST 150 (humans). LS 50 (humans), 100 (vampire).
+N1b **Compact JSON** (step 27b, built): `ArcadeConsumer.encode_json` in consumers.py uses `separators=(",", ":")`, for every arcade game. Test: a sent state message has no space after `,` or `:` outside strings.
+N1c **Slow fields (step 28):** `ev` and `bush` on a change (at once) and every 2 s; `map_id` and `map_hash` only in the static, where the client checks the hash. The client keeps the last `ev` and `bush`; an empty `ev` is sent as `[]`.
+    Tests: evidence found or expired shows in the next view; a reconnected client has both within 2 s; no `ev` for a vampire or a watcher.
+N1d **Partial static:** a static with `kinds` is complete and replaces the client's; one without it is merged over it (step 28, client). From ST's server step (32) the server leaves out fixed data and `plan`, `offer`, `ring_n` if that connection
+    already has the same version. The first static of a connection is always complete. Test: full plus partials equals the full one, per side; nothing of the humans' reaches a vampire or a watcher.
 TP-R7 **View, humans only** (`village_view`), <= **50 B a second** on average at max load:
     - `pv`, only while a vote is open: `[round, end clock x 10, the plan that stands if nobody votes (at the start: the default), proposer uid or 0, plan proposed or -1, my pick or -1, [plan, votes, 0 / 1 resource gone / 2 short of wood], ...]`, on change and every 2 s. The client counts down itself.
       The mark for "first pick" isn't sent: the server decides ties;
     - `pb`: uids with the "Build the plan" order, on change and every 4 s. The reason it waits is an fx to the one who gave the order.
+      `pb` is sent every 4 s also when empty, once a plan is in force (step 28).
     VS leaves 56 B a second (1480 of 1536), so nothing else fits, and **the limit isn't raised.** If the max-load test shows more than 1536: `mend` goes from every 1 s to every 2 s (about 25 B a second back). ST must find its own room the same way.
     Test: VS's size test with a vote open, 10 builders and 12 repairers; no message over 6 KB.
 TP-R8 **A vampire or watcher must not get, in any form:** the plan, the offer, a vote, a proposal, who builds the plan, n of the ring, a waiting reason. What could tell, and the answer:
@@ -1508,7 +1517,7 @@ TP-R8 **A vampire or watcher must not get, in any form:** the plan, the offer, a
 | Bundle and map | TP-R1. Pictures are the same files for everybody; a person's panel loads **all three at once**, never the chosen one alone |
 | Remembered buildings | the vampires' static holds only what they saw. Walls and braziers in sight do show the plan: accepted (brief item 9) |
 | Building ids | count up over all buildings, so a vampire can guess how much was built. Old, tells no plan: accepted |
-| Vampire bots | no code of the vampire side reads the plan, `bot_ring` or votes (source test as VS-R10) |
+| Vampire bots | no code of the vampire side reads the plan, `bot_items` or votes (source test as VS-R10) |
 
     Test: `assert_vampire_blind` for each pair: plan A / B, vote open / none, proposal / none, order / none, a piece removed / not, all with nothing built in sight: `view`, `static`, `static_key`, fx byte-equal over 100 ticks.
     `assert_human_blind`: a plan wall broken unseen: same view, static, next piece and k of n as one that stands.
@@ -1633,6 +1642,8 @@ ST-C1 One fill pass per village on a change, at most once a second, ≤ 0.5 ms M
     through the existing arm, settler, gather and repair paths. No per-villager target logic.
 ST-C2 A target edit is an absolute int, clamped to the kind's cap; 6 editors cannot spam the message column (one line per
     player and target per 2 s, latest value).
+ST-C3 Wire: one humans-only view field `tg`: `[kind, target, reason code]` flat, targets that are set only, on a change (at most once a second) and every 4 s. "3 of 4" is worked out by the client from unit rows, stock and building rows; never sent.
+    An edit's "who set what" is an event.
 
 #### WB-LS: torch shadows (constraints; details at step 36)
 LS-C1 One geometry, two mirrors: per light, 512 angle bins -> distance to the first blocker, nearest bin, no interpolation. A
@@ -1651,3 +1662,4 @@ LS-C4 L1 / L2 stay: 4 point lights, no point-light shadows. The pools on ground,
 LS-C5 `GROUND_POOLS` is 24 and the server cap is 32: every lit pool that reaches the visible ground must be drawn. Test with 32.
 LS-C6 Agreement pair: pytest writes 2 000 points (≥ 500 within 1 m of a shadow edge) x 3 layouts; vitest agrees on lit /
     unlit for 100% of them (same bins) and on light within 0.02. Softening the drawn edge stays within 0.25 m of it.
+LS-C7 Wire: no shadow shapes, no tables, no new light field. The vampire's status uses `me.hidden`, `seen_by` and `light`, which exist. Lit or unlit stays in the static's `lights`, as that side last saw it.

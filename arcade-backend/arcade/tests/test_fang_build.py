@@ -834,28 +834,77 @@ def test_another_persons_own_work_off_the_plan_stays_theirs():
 
 
 def test_a_person_removes_a_bots_work_and_no_bot_puts_it_back_a_bot_removes_nothing():
+    """27b: that very piece stays out, not its kind: the other tower and the other walls still go up."""
     g = game(humans=1, bots=1, vampires=1, skill="hard")
     decide(g, STONE)
     clock(g, 60)
     g.res.update(RICH)
-    bot = next(iter(g.bots))
-    it = g.bot_ring()["items"][3]
-    b = g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True, owner=bot)
-    see(g, b)
-    item = ("place", it["k"], it["x"], it["y"], it["ax"])
-    assert not g._waiting(item) and g.tear_refusal("h0", b) is None
-    assert g.tear_refusal(bot, next(iter(g.storehouses()))) is not None
+    bot = next(p for p in g.bots if g._side_of(p) == H)
+    wall, tower, other = [next(p for p in pieces(g) if p[0] == "wall"), *[p for p in pieces(g) if p[0] == "tower"][:2]]
+    b, t = put(g, wall, owner=bot), put(g, tower, done=False, owner=bot)
+    assert g.tear_refusal("h0", b) is None and g.tear_refusal(bot, next(iter(g.storehouses()))) is not None
     g.plan_tears.add(b.bid)
     g._person_removed(b)
     g.destroy_building(b.bid)
-    assert g._waiting(item)
-    tower = g.place_building("tower", *P.spot(g, pieces(g)[-1]), done=False, owner=bot) or b
-    act(g, "h0", {"t": "cancel", "b": tower.bid})
-    assert tower.bid not in g.buildings
-    if tower is not b:
-        assert g._waiting(("place", "tower", 90, 70, True))
+    see(g)
+    g._side_sees_buildings(H, force=True)
+    act(g, "h0", {"t": "cancel", "b": t.bid})
+    assert t.bid not in g.buildings and g.town_out == {P.ident(wall), P.ident(tower)}
+    left = {it[1:4] for it in g.bot_items()}
+    assert (wall[0], *P.spot(g, wall)) not in left and (tower[0], *P.spot(g, tower)) not in left
+    assert (other[0], *P.spot(g, other)) in left and len(left) == len([p for p in pieces(g) if p[0] != "forge"]) - 2
+    g.switch_plan(FIRE)
+    assert (wall[0], *P.spot(g, wall)) in {it[1:4] for it in g.bot_items()}  # a new choice puts it back
     mine = put(g, missing(g)[2], done=False, owner="h0")
     assert not g.cancel_site(bot, mine.bid) and mine.bid in g.buildings
+
+
+@pytest.mark.parametrize("who", ["hero", "posted"])
+def test_someone_who_wont_step_off_never_stops_the_plan(who):
+    """The builder takes the next piece it can build, and comes back once the spot is free."""
+    g = town(FIRE, humans=2)
+    first = missing(g)[0]
+    x, y = P.spot(g, first)
+    if who == "hero":
+        u = g.units[g.by_pid["h1"]]  # an idle person's
+    else:
+        u = workers(g)[3]
+        u.job = ("hold", x, y)
+        g.give_by_hand("h1", u)
+    u.x, u.y = x, y
+    v = workers(g)[0]
+    order(g, [v])
+    for _ in range(100 * g.TICK):
+        g.step(DT)
+        if sum(b.done and b.owner == "h0" for b in g.buildings.values()) >= 2:
+            break
+    stood = {ident(g, b) for b in g.buildings.values()}
+    assert sum(b.done and b.owner == "h0" for b in g.buildings.values()) >= 2 and P.ident(first) not in stood
+    assert math.hypot(u.x - x, u.y - y) < 0.6 and v.plan and P.ident(first) not in g.town_out
+    if who == "posted":
+        u.job = ("hold", *clear_spot(g))
+    u.x, u.y = clear_spot(g)
+    for _ in range(60 * g.TICK):
+        g.step(DT)
+        if P.ident(first) in {ident(g, b) for b in g.buildings.values()}:
+            break
+    assert P.ident(first) in {ident(g, b) for b in g.buildings.values()}
+
+
+def test_more_people_on_the_next_spots_than_a_pass_looks_at():
+    """Twelve posted villagers in a row on the next twelve spots: the builder goes on behind them."""
+    g = town(FIRE, vampires=4, humans=4)
+    todo = missing(g)
+    crew = workers(g)[:13]
+    assert len(crew) == 13 > B.LOOK_MAX + 1
+    for u, p in zip(crew[1:], todo):
+        u.x, u.y = P.spot(g, p)
+        u.job = ("hold", u.x, u.y)
+        g.give_by_hand("h1", u)
+    v = crew[0]
+    order(g, [v])
+    tick(g, 80)
+    assert v.job[0] == "plan" and v.job[1] and ident(g, g.buildings[v.job[1]]) == P.ident(todo[12])
 
 
 def test_a_wall_that_breaks_is_built_again_when_they_know():

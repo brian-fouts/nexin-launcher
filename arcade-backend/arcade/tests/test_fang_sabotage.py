@@ -12,6 +12,7 @@ from arcade.games import fang_vampire as fvp
 from arcade.games import fang_village as fv
 from arcade.games import fang_visit as fvi
 from arcade.tests.fang_leaks import assert_human_blind, assert_vampire_blind
+from arcade.tests.fang_line import line_items
 from arcade.tests.test_fang_repair import (DT, FALL, H, V, at_work, build, centre, clock, game, mend_time, order, said,
                                            see, step, unlearning, workers)
 from arcade.tests.test_fang_visit import go, stage
@@ -298,7 +299,7 @@ def test_shade_and_sight_dont_change_with_the_bar():
 def ringed(**kw):
     """A closed ring with one gate, at night: (game, the gate, v0 outside it)."""
     g = game(**kw)
-    bs = [g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True) for it in g.bot_ring()["items"]]
+    bs = [g.place_building(it["k"], it["x"], it["y"], f=it["f"], done=True) for it in line_items(g)]
     b = next(b for b in bs if b.kind == "gate")
     clock(g, NIGHT)
     g._burn_paid_day = g.day
@@ -402,7 +403,7 @@ def test_a_gate_mended_unseen_is_found_shut_and_the_way_is_dropped():
     g._gates_known()
     tx, ty = g._walkable(*inside(g, b, 5.0))
     u.job = None
-    beside(g, u, b, 9.0)
+    beside(g, u, b, 7.0)  # (9 m out of this gate is the water)
     g._goto(u, tx, ty, layer="o")
     g.paths.run()
     g._goto(u, tx, ty, layer="o")
@@ -1244,7 +1245,7 @@ def test_the_sums_use_it_at_every_take_and_deep_kill():
 def closed_in(night=3):
     """The stage's worker 3 m inside a closed wall ring with one gate: (game, bot, worker, gate)."""
     g, (v,), (w,) = stage(4.0, night=night, skill="hard")
-    bs = [g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True) for it in g.bot_ring()["items"]
+    bs = [g.place_building(it["k"], it["x"], it["y"], f=it["f"], done=True) for it in line_items(g)
           if g.can_place(it["k"], it["x"], it["y"], it["ax"]) is None]
     b = next(b for b in bs if b.kind == "gate")
     know(g, *bs)

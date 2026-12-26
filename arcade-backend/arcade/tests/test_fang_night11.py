@@ -58,13 +58,14 @@ def vampires(g):
 
 
 def build_plan(g):
-    """The human bot's whole village plan, built at once (bell, ring, towers, lights)."""
+    """The human bot's whole village plan, built at once (the walls and gates, towers, bell, lights)."""
     h = next(u for u in g.units.values() if u.kind == fang.HERO and u.side == fang.HUMANS)
     for _ in range(80):
         it = g.plan_next(h)
         if it is None or it[0] != "place":
             break
-        g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
+        g.place_building(it[1], it[2], it[3], f=(it[5:] or (0,))[0], done=True)
+        g._side_sees_buildings(fang.HUMANS, force=True)  # a watchpost may stand out of everybody's sight
 
 
 # ------------------------------------------------------------------------------------------- cto FN-T

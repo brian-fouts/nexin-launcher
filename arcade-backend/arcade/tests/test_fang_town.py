@@ -687,7 +687,7 @@ def test_the_vampires_side_reads_nothing_of_it():
     import inspect
     import re
     for m in (fang_vampire, fang_night, fang_visit, fang_sabotage, fang_sunrules, fang_creatures, fang_botnight, fang_maps):
-        assert not re.search(r"(?<!on_)town_|fang_town|plan_act|switch_plan|\.bot_ring", inspect.getsource(m)), m.__name__
+        assert not re.search(r"(?<!on_)town_|fang_town|plan_act|switch_plan|bot_items", inspect.getsource(m)), m.__name__
 
 
 def test_the_public_static_holds_no_ring_n():
