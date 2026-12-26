@@ -1,7 +1,7 @@
 // Of Fire and Fang, the village in 3D (plan v1 step 5, art 5.2-5.4, 5.7): every building drawn with the artist's kit
 // (art/fangBuildings.ts: wood and stone tiers, site1/site2/built/damaged/rubble per stage and HP, inside the server's
 // shade box + 0.3 m), batched per material (cto R1/B1: one BatchedMesh per part key holds every look's geometry and
-// every building's instance, gates' leaves and bells' bodies too: one draw call each), updated incrementally (a changed
+// every building's instance, gates' leaves and bells' bodies too: one draw call each; one more casts all their shadows), updated incrementally (a changed
 // row moves only its own instances). Gates swing
 // open for your side, the alarm bell swings when rung, berry bushes lose clusters as they are picked, arrows fly a
 // ballistic arc from the bow's loose and stick where they land, and the placement ghost is the real model, see-through.
@@ -140,8 +140,15 @@ export function batchable(g: THREE.BufferGeometry): THREE.BufferGeometry {
 
 /** The colour of an instance that is whole. */
 const UNCUT = new THREE.Vector4(1, 1, 1, 1);
-/** One BatchedMesh per material (and shadow mode): every look's part of that material, every building's instance,
- *  one draw call (WEBGL_multi_draw). Instances by key ("bid|pivot"), geometries added once per source; it grows. */
+/** Where a corner stands and nothing else: all a shadow needs. */
+function bareGeometry(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const o = new THREE.BufferGeometry();
+  o.setAttribute("position", g.attributes.position.clone());
+  o.setIndex(g.index ? g.index.clone() : [...Array(g.attributes.position.count).keys()]);
+  return o;
+}
+/** One BatchedMesh per material, and one for every building's shadow: every look's part of that material, every
+ *  building's instance, one draw call (WEBGL_multi_draw). Instances by key ("bid|pivot"), geometries added once per source; it grows. */
 export class Batch {
   readonly mesh: THREE.BatchedMesh;
   private geos = new Map<THREE.BufferGeometry, number>();
@@ -151,13 +158,16 @@ export class Batch {
   private vcap = 4096;
   private icap = 8192;
   private cap = CAP0;
-  /** `cuts`: its instances can fade (VS-R28): their colour texture is made here, so no program is compiled at the first cut. */
-  constructor(mat: THREE.Material, casts: boolean, into: THREE.Object3D, private readonly cuts = false) {
+  /** `shade`: the buildings' shadow batch (it casts, no other does; corners only, nobody sees it). The others' instances can
+   *  fade (VS-R28): their colour texture is made here, so no program is compiled at the first cut. */
+  private readonly cuts: boolean;
+  constructor(mat: THREE.Material, into: THREE.Object3D, private readonly shade = false) {
+    this.cuts = !shade;
     this.mesh = new THREE.BatchedMesh(this.cap, this.vcap, this.icap, mat);
-    this.mesh.castShadow = casts; this.mesh.receiveShadow = true;
+    this.mesh.castShadow = shade; this.mesh.receiveShadow = !shade;
     this.mesh.frustumCulled = false; // the batch culls per instance (perObjectFrustumCulled)
     into.add(this.mesh);
-    if (cuts) { // three makes the texture with the first colour: a point nobody sees sets it, its instance is free again
+    if (this.cuts) { // three makes the texture with the first colour: a point nobody sees sets it, its instance is free again
       const dot = new THREE.BufferGeometry();
       for (const [k, n] of [["position", 3], ["normal", 3], ["uv", 2], ["color", 3]] as const) dot.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n));
       dot.setIndex([0, 1, 2]);
@@ -172,7 +182,7 @@ export class Batch {
   private geometry(src: THREE.BufferGeometry): number {
     let id = this.geos.get(src);
     if (id !== undefined) return id;
-    const g = batchable(src), nv = g.attributes.position.count, ni = g.index!.count;
+    const g = this.shade ? bareGeometry(src) : batchable(src), nv = g.attributes.position.count, ni = g.index!.count;
     if (this.verts + nv > this.vcap || this.idx + ni > this.icap) {
       this.vcap = Math.max(this.vcap * 2, this.verts + nv); this.icap = Math.max(this.icap * 2, this.idx + ni);
       this.mesh.setGeometrySize(this.vcap, this.icap);
@@ -211,31 +221,36 @@ export class Batch {
   dispose() { this.mesh.removeFromParent(); this.mesh.dispose(); }
 }
 
+/** The key of the one batch that casts the buildings' shadows. */
+export const SHADOW_BATCH = "shadow";
 /** One moving part of a placed building: its batches and instance keys, and its frame matrix (made once: posing a
  *  gate, a bell or a fall allocates nothing). */
-interface Part { name: MovingName; axis: "x" | "y" | "z"; pivot: THREE.Vector3; parent: Part | null; w: THREE.Matrix4; key: string; into: { batch: Batch; geo: THREE.BufferGeometry }[] }
+interface Part { name: MovingName; axis: "x" | "y" | "z"; pivot: THREE.Vector3; parent: Part | null; w: THREE.Matrix4; into: { batch: Batch; key: string; geo: THREE.BufferGeometry }[] }
 /** How long after its sabotage was seen a building's row may still arrive and play the fall (s). */
 export const FALL_LATE_S = 1.5;
 /** Scratch for posing (module scope: no allocation a frame). */
 const E0 = new THREE.Euler(), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), M0 = new THREE.Matrix4(), S0 = new THREE.Vector3(), B0 = new THREE.Box3(), J0 = new THREE.Matrix4();
 const smooth = (k: number) => { const t = Math.max(0, Math.min(1, k)); return t * t * (3 - 2 * t); };
 
-interface Placed { tier: FangTier; f: number; sab: boolean; moves: Part[]; sig: string; model: FangModel; m: THREE.Matrix4; done: boolean; kind: FangBuild; cx: number; cy: number; casts: boolean; proxy: boolean; cut: THREE.Vector4; state: FangState }
+interface Placed { tier: FangTier; f: number; sab: boolean; moves: Part[]; sig: string; model: FangModel; m: THREE.Matrix4; done: boolean; kind: FangBuild; cx: number; cy: number; casts: boolean; proxy: boolean; /** the fade in every instance, and how much of it is kept (1 whole) */ cut: THREE.Vector4; keep: number; state: FangState }
 
 /** A join as drawn: its row, its place, the batch it is in (never a casting one) and its box in the scene. */
-interface Joined extends Join { sig: string; m: THREE.Matrix4; into: { batch: string; geo: THREE.BufferGeometry }[] }
+interface Joined extends Join { sig: string; m: THREE.Matrix4; into: { batch: string; geo: THREE.BufferGeometry }[]; /** a step's own fade: as gone as the more faded of its two walls */ cut: THREE.Vector4 }
 
 type Ground = (x: number, y: number) => number;
 
 export class VillageView {
   readonly group = new THREE.Group();
   private built = new THREE.Group();
-  /** part key + shadow mode -> the batch of that material; "proxy" -> the hidden shadow boxes. */
+  /** `${part key}:0` -> the batch of that material (what you see; none of them casts); SHADOW_BATCH -> what casts: every
+   *  casting building's parts and the hidden shadow boxes, in one call (cto 2026-12-26). */
   private batches = new Map<string, Batch>();
-  private proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  private shadeMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   private placed = new Map<number, Placed>();
   /** Owning bid -> its joins by slot (TP-R4): the short pieces to the walls beside it. */
   private joins = new Map<number, Map<string, Joined>>();
+  /** Bid -> the steps at its ends, its own and its neighbours': either wall fading takes them along. */
+  private steps = new Map<number, Joined[]>();
   private gates = new Map<number, number>(); // bid -> opening 0..1
   private bells = new Map<number, number>(); // bid -> rung at (s)
   private ringing = new Set<number>();
@@ -273,7 +288,7 @@ export class VillageView {
     this.group.add(this.built, this.arrows);
   }
 
-  /** Draw calls the buildings take (non-empty batches, one multi-draw each; B1). */
+  /** Draw calls the buildings take, the shadow pass's one with them (non-empty batches, one multi-draw each; B1). */
   calls(): number { let n = 0; for (const b of this.batches.values()) if (b.size) n++; return n; }
 
   /** The building's instance matrices (tests: the gate's leaves, the bell's swing). */
@@ -285,15 +300,25 @@ export class VillageView {
     return out;
   }
 
-  /** Every (batch, instance key) a placed building holds. */
+  /** Every (batch, instance key) a placed building is drawn with. */
   private slots(bid: number, p: Placed): [string, string][] {
     const out: [string, string][] = [];
-    for (const k of Object.keys(p.model.parts)) if (k !== "flame") out.push([`${k}:${p.casts ? 1 : 0}`, `${bid}|`]);
-    for (const mv of p.model.moving) for (const k of Object.keys(mv.parts)) if (k !== "flame") out.push([`${k}:${p.casts ? 1 : 0}`, `${bid}|${mv.name}`]);
-    if (p.proxy) out.push(["proxy", `${bid}|`]);
+    for (const k of Object.keys(p.model.parts)) if (k !== "flame") out.push([`${k}:0`, `${bid}|`]);
+    for (const mv of p.model.moving) for (const k of Object.keys(mv.parts)) if (k !== "flame") out.push([`${k}:0`, `${bid}|${mv.name}`]);
     for (const j of this.joins.get(bid)?.values() ?? []) for (const i of j.into) out.push([i.batch, `${bid}|${j.slot}`]);
     return out;
   }
+
+  /** The keys of what a placed building casts with: its shadow box, or its own parts, or nothing. */
+  private shades(bid: number, p: Placed): string[] {
+    if (p.proxy) return [`${bid}|box`];
+    if (!p.casts) return [];
+    const out: string[] = [];
+    for (const k of Object.keys(p.model.parts)) if (k !== "flame") out.push(`${bid}||${k}`);
+    for (const mv of p.model.moving) for (const k of Object.keys(mv.parts)) if (k !== "flame") out.push(`${bid}|${mv.name}|${k}`);
+    return out;
+  }
+  private get shade(): Batch { return this.batch(SHADOW_BATCH, this.shadeMat); }
 
   /** The buildings that can hide your hero (VS-R30), each its server box as wide and deep, as high as it is drawn: not rubble,
    *  footings, or anything under BUILD_KEEP_M. A wall's joins follow as boxes of their own under its bid. */
@@ -312,13 +337,20 @@ export class VillageView {
     return this.boxes;
   }
 
-  /** Building `bid` keeps `keep` (1 whole .. 0 gone) of what is above scene height `y`: every part of it (VS-R29). */
+  /** Building `bid` keeps `keep` (1 whole .. 0 gone) of what is above scene height `y`: every part of it (VS-R29), and the
+   *  step pieces at its ends, whichever wall owns them: they come back only when both walls are whole. */
   setCut = (bid: number, keep: number, y: number) => {
     const p = this.placed.get(bid);
     if (!p) return;
-    p.cut.w = keep >= 1 ? 1 : batchCut(keep, y);
+    p.keep = Math.min(1, keep); p.cut.w = keep >= 1 ? 1 : batchCut(keep, y);
     for (const [bk, key] of this.slots(bid, p)) this.batches.get(bk)?.tint(key, p.cut);
+    for (const j of this.steps.get(bid) ?? []) this.cutStep(j);
   };
+  private cutStep(j: Joined) {
+    const keep = Math.min(this.placed.get(j.id)?.keep ?? 1, this.placed.get(j.to)?.keep ?? 1);
+    j.cut.w = keep >= 1 ? 1 : batchCut(keep, j.m.elements[13] + BUILD_KEEP_M);
+    for (const i of j.into) this.batches.get(i.batch)?.tint(`${j.id}|${j.slot}`, j.cut);
+  }
   /** Every instance's cut of a building (tests). */
   cutsOf(bid: number): number[] {
     const p = this.placed.get(bid);
@@ -336,19 +368,25 @@ export class VillageView {
       let of = this.joins.get(j.id);
       if (!of) this.joins.set(j.id, (of = new Map()));
       const was = of.get(j.slot);
-      if (was?.sig === sig) continue;
+      if (was?.sig === sig) { was.to = j.to; continue; }
       if (was) this.dropJoin(j.id, was);
       const m = joinMatrix(j, p.m.elements[13]);
       const into = (Object.entries(joinParts(j.look, j.key)) as [PartKey, THREE.BufferGeometry][]).map(([k, geo]) => {
-        this.batch(`${k}:0`, this.kit.mats[k], false).set(`${j.id}|${j.slot}`, geo, m, p.cut); // as faded as its owner already is
+        this.batch(`${k}:0`, this.kit.mats[k]).set(`${j.id}|${j.slot}`, geo, m, p.cut); // as faded as its owner already is
         return { batch: `${k}:0`, geo };
       });
-      const at: Joined = { ...j, sig, m, into };
+      const at: Joined = { ...j, sig, m, into, cut: p.cut.clone() };
       of.set(j.slot, at);
     }
     for (const [bid, of] of this.joins) {
       for (const [slot, j] of of) if (!now.get(bid)?.has(slot)) { this.dropJoin(bid, j); of.delete(slot); }
       if (!of.size) this.joins.delete(bid);
+    }
+    this.steps.clear();
+    for (const of of this.joins.values()) for (const j of of.values()) {
+      if (j.look.form !== "step") continue;
+      for (const bid of [j.id, j.to]) { const at = this.steps.get(bid); if (at) at.push(j); else this.steps.set(bid, [j]); }
+      this.cutStep(j);
     }
   }
   private dropJoin(bid: number, j: Joined) { for (const i of j.into) this.batches.get(i.batch)?.remove(`${bid}|${j.slot}`); }
@@ -363,14 +401,19 @@ export class VillageView {
     }
     return out;
   }
+  /** The joins by owner, neighbour and shape, and the fade in each (tests). */
+  joinCuts(): { id: number; to: number; form: string; cuts: number[] }[] {
+    return [...this.joins.values()].flatMap((of) => [...of.values()].map((j) => ({ id: j.id, to: j.to, form: j.look.form, cuts: j.into.map((i) => this.batches.get(i.batch)?.cutOf(`${j.id}|${j.slot}`) ?? 1) })));
+  }
   /** How many joins stand (tests, the bench). */
   joinCount(): number { let n = 0; for (const of of this.joins.values()) n += of.size; return n; }
 
-  private batch(key: string, mat: THREE.Material, casts: boolean): Batch {
+  private batch(key: string, mat: THREE.Material): Batch {
     let b = this.batches.get(key);
     if (!b) {
-      b = new Batch(mat, casts, this.built, mat !== this.proxyMat); this.batches.set(key, b);
-      if (mat === this.proxyMat) shadowOnly(b.mesh); // cto FB2: the hidden shadow boxes are drawn in the shadow pass only
+      const shade = key === SHADOW_BATCH;
+      b = new Batch(mat, this.built, shade); this.batches.set(key, b);
+      if (shade) shadowOnly(b.mesh); // cto FB2: drawn in the shadow pass only
     }
     return b;
   }
@@ -400,7 +443,7 @@ export class VillageView {
       const site = r.stage < 3 && lk.state !== "rubble";
       const proxy = solid && lk.state !== "rubble" && !!FANG_BOXES[lk.kind] && (SHADOW_MODE[lk.kind] === "proxy" || site);
       const p: Placed = { tier: lk.tier, f: facingOf(r), sab: lk.sabotaged, moves: [], sig, model: this.kit.model(lk.kind, lk.tier, lk.state, lk.sabotaged), m: this.matrix(r, STAGE_H[Math.max(0, Math.min(3, r.stage))]),
-        done: r.stage >= 3 && lk.state !== "rubble", kind: lk.kind, cx, cy, casts: solid && !proxy, proxy, cut: was?.cut ?? new THREE.Vector4(1, 1, 1, 1), state: lk.state }; // the same building keeps its fade
+        done: r.stage >= 3 && lk.state !== "rubble", kind: lk.kind, cx, cy, casts: solid && !proxy, proxy, cut: was?.cut ?? new THREE.Vector4(1, 1, 1, 1), keep: was?.keep ?? 1, state: lk.state }; // the same building keeps its fade
       if (was?.sab && !p.sab && p.done && lk.kind === "gate") { this.gates.set(r.bid, 1); this.mending.add(r.bid); } // mended: it swings shut
       this.place(r.bid, p);
       changed = true;
@@ -412,16 +455,17 @@ export class VillageView {
   private place(bid: number, p: Placed) {
     for (const [k, g] of Object.entries(p.model.parts) as [PartKey, THREE.BufferGeometry][]) {
       if (k === "flame") continue; // flames burn only where the light is lit tonight (the scene's)
-      this.batch(`${k}:${p.casts ? 1 : 0}`, this.kit.mats[k], p.casts).set(`${bid}|`, g, p.m, p.cut);
+      this.batch(`${k}:0`, this.kit.mats[k]).set(`${bid}|`, g, p.m, p.cut);
+      if (p.casts) this.shade.set(`${bid}||${k}`, g, p.m);
     }
     if (p.proxy) {
       const px = this.proxy(p.kind);
-      if (px) this.batch("proxy", this.proxyMat, true).set(`${bid}|`, px, p.m);
+      if (px) this.shade.set(`${bid}|box`, px, p.m);
     }
     for (const mv of p.model.moving) {
       const into = (Object.entries(mv.parts) as [PartKey, THREE.BufferGeometry][]).filter(([k]) => k !== "flame")
-        .map(([k, geo]) => ({ batch: this.batch(`${k}:${p.casts ? 1 : 0}`, this.kit.mats[k], p.casts), geo }));
-      p.moves.push({ name: mv.name, axis: mv.axis, pivot: v3(...mv.pivot), parent: p.moves.find((o) => o.name === mv.parent) ?? null, w: new THREE.Matrix4(), key: `${bid}|${mv.name}`, into });
+        .flatMap(([k, geo]) => [{ batch: this.batch(`${k}:0`, this.kit.mats[k]), key: `${bid}|${mv.name}`, geo }, ...(p.casts ? [{ batch: this.shade, key: `${bid}|${mv.name}|${k}`, geo }] : [])]);
+      p.moves.push({ name: mv.name, axis: mv.axis, pivot: v3(...mv.pivot), parent: p.moves.find((o) => o.name === mv.parent) ?? null, w: new THREE.Matrix4(), into });
     }
     this.placed.set(bid, p);
     if (p.kind === "gate" && !this.gates.has(bid) && p.done && !p.sab) this.gates.set(bid, 0);
@@ -435,6 +479,7 @@ export class VillageView {
   /** Frees a building's instances; `gone` (not just changing look) forgets its gate opening and bell swing too. */
   private unplace(bid: number, p: Placed, gone = false) {
     for (const [bk, key] of this.slots(bid, p)) if (!key.startsWith(`${bid}|j`)) this.batches.get(bk)?.remove(key); // the joins: setJoins
+    for (const key of this.shades(bid, p)) this.shade.remove(key);
     this.placed.delete(bid);
     if (gone) { this.gates.delete(bid); this.bells.delete(bid); this.ringing.delete(bid); this.shaking.delete(bid); this.fell.delete(bid); this.mending.delete(bid); this.held.delete(bid); }
   }
@@ -473,7 +518,7 @@ export class VillageView {
         }
       }
       mv.w.multiplyMatrices(mv.parent ? mv.parent.w : p.m, M0);
-      for (let k = 0; k < mv.into.length; k++) mv.into[k].batch.set(mv.key, mv.into[k].geo, mv.w, p.cut);
+      for (let k = 0; k < mv.into.length; k++) mv.into[k].batch.set(mv.into[k].key, mv.into[k].geo, mv.w, p.cut);
     }
   }
 
@@ -554,7 +599,9 @@ export class VillageView {
   /** Moves a building's instances (its parts, then its moving parts on top) to `m` (the shake; p.m puts it back). */
   private moveTo(bid: number, p: Placed, m: THREE.Matrix4) {
     for (const [k, g] of Object.entries(p.model.parts) as [PartKey, THREE.BufferGeometry][]) {
-      if (k !== "flame") this.batch(`${k}:${p.casts ? 1 : 0}`, this.kit.mats[k], p.casts).set(`${bid}|`, g, m);
+      if (k === "flame") continue;
+      this.batch(`${k}:0`, this.kit.mats[k]).set(`${bid}|`, g, m);
+      if (p.casts) this.shade.set(`${bid}||${k}`, g, m);
     }
     for (const j of this.joins.get(bid)?.values() ?? []) { // its joins shake with it
       J0.copy(j.m); // scratch (RV4: A1)
@@ -643,7 +690,7 @@ export class VillageView {
     for (const b of this.batches.values()) b.dispose();
     this.batches.clear();
     for (const px of this.proxies.values()) px.dispose();
-    this.proxyMat.dispose();
+    this.shadeMat.dispose();
     this.ghostMat.dispose();
     this.ghost?.geometry.dispose();
     this.arrows.geometry.dispose(); (this.arrows.material as THREE.Material).dispose(); this.arrows.dispose();

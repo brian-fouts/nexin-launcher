@@ -2663,7 +2663,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      the hit lands with the drawn arrow.
    - Buildings: the artist's kit (`art/fangBuildings.ts`) replaces the placeholder kit: site1/site2/built/damaged/
      rubble per stage and HP, stone tiers, gate and watchtower casting their server box (proxy). One `BatchedMesh` per
-     material and shadow mode holds every look and every building (gate leaves, bar, bell, clapper are their own
+     material (since 2026-12-26 none of them casts; one more holds every shadow) holds every look and every building (gate leaves, bar, bell, clapper are their own
      instances); updates are incremental (only a changed row moves). Measured in vitest: the B1 village (82
      buildings, 40 walls) = 13 building draw calls; 200 changed buildings 2.8 ms median. Triangles: wall <= 300,
      gate frame 48-52 (+ leaves 300-468), tower/storehouse <= 2.5k, torch <= 200. Berry bushes: the artist's bush,
