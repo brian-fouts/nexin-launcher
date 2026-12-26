@@ -1,15 +1,19 @@
 """The numbers behind the "Nexin stats" dashboard, for Prometheus (docs/monitoring.md).
 
-  nexin_play_sessions{game, window}   sessions with someone playing
-  nexin_play_minutes{game, window}    person-minutes played
-  nexin_feedback_posted{game, window} feedback sent, whatever its status (our test players' excluded)
-  nexin_active_players{window}        different people who played anything, past 1d (DAU) and 30d (MAU)
+  nexin_daily_sessions{game}   sessions with someone playing, past 24 hours
+  nexin_daily_minutes{game}    person-minutes played, past 24 hours
+  nexin_daily_feedback{game}   feedback sent in the past 24 hours, whatever its status (our test players' excluded)
+  nexin_daily_players          different people who played anything, past 24 hours (DAU)
+  nexin_monthly_players        the same, past 30 days (MAU)
 
-At most MAX_ROWS different `game` values: the dashboard must fit one screen without scrolling (owner 2026-12-26), so the
-least played games of the week are added up as "Other games" when there are more.
+The dashboard draws them over time (owner 2026-12-26: time charts, no numbers or bars), so each point is "the day up to
+then". Play counts in whole clock hours. A game stays listed for a week after it was last played, at zero.
+At most MAX_ROWS different `game` values, so the lines and the legend stay readable: the least played games of the week
+are added up as "Other games" when there are more. (Until 2026-12-26 these were nexin_play_* with a `window` label;
+renamed because the stored samples of the first day counted our own test runs.)
 
-window is "1d" or "7d", counted back from now in whole clock hours for play. Read from the database at scrape time, so
-they survive restarts. Served on METRICS_PORT (set only in the cluster; no Ingress routes it)."""
+Read from the database at scrape time, so they survive restarts. Served on METRICS_PORT (set only in the cluster; no
+Ingress routes it)."""
 import logging
 import os
 from datetime import timedelta
@@ -22,13 +26,13 @@ log = logging.getLogger(__name__)
 
 WINDOWS = {"1d": timedelta(days=1), "7d": timedelta(days=7)}
 PLAYER_WINDOWS = {"1d": timedelta(days=1), "30d": timedelta(days=30)}
-MAX_ROWS = 11  # what fits an iPad held sideways, with a browser's toolbar (grafana/make_stats.py)
+MAX_ROWS = 8  # lines per chart (grafana/make_stats.py)
 OTHERS = "Other games"
-NOT_A_GAME = "Launcher and art"  # feedback that isn't about one game
+NOT_A_GAME = "Website and art"  # feedback that isn't about one game
 
 
 def read_stats(now=None) -> dict:
-    """{metric: {(game, window): value}}. A game seen in the past week also gets its zeros for the past day."""
+    """{metric: {(game, window): value}}, both windows for every game: "7d" only decides which games fold() keeps."""
     from .models import Feedback, PlayHour
     from .v2.identity import TEST_NAME, TEST_PREFIX
     now = now or timezone.now()
@@ -44,8 +48,9 @@ def read_stats(now=None) -> dict:
         for r in posted:
             key = (r["game_name"] if r["kind"] == "game" and r["game_name"] else NOT_A_GAME, window)
             out["feedback"][key] = out["feedback"].get(key, 0) + r["n"]
+    games = {g for values in out.values() for g, _ in values}
     for values in out.values():
-        for game in {g for g, _ in values}:
+        for game in games:  # every chart gets the same games in the same order, so a game has one colour everywhere
             for window in WINDOWS:
                 values.setdefault((game, window), 0)
     return fold(out)
@@ -85,17 +90,16 @@ class StatsCollector:
         finally:
             connection.close()  # the scrape runs in a thread of its own, outside Django's request cycle
         for key, name, text in (
-                ("sessions", "nexin_play_sessions", "Sessions with someone playing"),
-                ("minutes", "nexin_play_minutes", "Person-minutes played"),
-                ("feedback", "nexin_feedback_posted", "Feedback posted")):
-            family = GaugeMetricFamily(name, text, labels=["game", "window"])
+                ("sessions", "nexin_daily_sessions", "Sessions with someone playing, past 24 hours"),
+                ("minutes", "nexin_daily_minutes", "Person-minutes played, past 24 hours"),
+                ("feedback", "nexin_daily_feedback", "Feedback posted, past 24 hours")):
+            family = GaugeMetricFamily(name, text, labels=["game"])
             for (game, window), value in sorted(stats[key].items()):
-                family.add_metric([game, window], value)
+                if window == "1d":
+                    family.add_metric([game], value)
             yield family
-        family = GaugeMetricFamily("nexin_active_players", "Different people who played", labels=["window"])
-        for window, value in players.items():
-            family.add_metric([window], value)
-        yield family
+        yield GaugeMetricFamily("nexin_daily_players", "Different people who played, past 24 hours", players["1d"])
+        yield GaugeMetricFamily("nexin_monthly_players", "Different people who played, past 30 days", players["30d"])
 
     def describe(self):
         return []  # registering must not query the database

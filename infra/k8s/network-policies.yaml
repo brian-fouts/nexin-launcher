@@ -1,0 +1,235 @@
+# What the pods the internet can talk to may reach (owner 2026-12-26: a break-in through a game must not reach the home
+# network). Everything not listed is refused: the home router, the nodes, other machines at home, the Kubernetes API
+# and the internet. Enforced by k3s' built-in policy controller. Grafana has its own rule in monitoring/grafana.yaml.
+# A new game needs its namespace here (infra/k8s/tests/test_k8s.sh fails without it). The launcher needs a rule for
+# tcp 443 to discord.com's side again if Discord sign-in is ever switched on.
+# Checking it live: docs/vulnerabilities.md "Network limits".
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-outgoing
+  namespace: matchmaker
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-outgoing
+  namespace: checkers
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-outgoing
+  namespace: towerdefense
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-outgoing
+  namespace: holdem
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-outgoing
+  namespace: arcade
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: matchmaker-backend-outgoing
+  namespace: matchmaker
+spec:
+  podSelector: { matchLabels: { app: matchmaker-backend } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: db } }
+      ports: [{ protocol: TCP, port: 5432 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: checkers } }
+          podSelector: { matchLabels: { app: game-backend } }
+      ports: [{ protocol: TCP, port: 8001 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: towerdefense } }
+          podSelector: { matchLabels: { app: tower-defense-backend } }
+      ports: [{ protocol: TCP, port: 8010 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: holdem } }
+          podSelector: { matchLabels: { app: holdem-backend } }
+      ports: [{ protocol: TCP, port: 8020 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: arcade } }
+          podSelector: { matchLabels: { app: arcade-backend } }
+      ports: [{ protocol: TCP, port: 8030 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-backup-outgoing
+  namespace: matchmaker
+spec:
+  podSelector: { matchLabels: { app: db-backup } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: db } }
+      ports: [{ protocol: TCP, port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: game-backend-outgoing
+  namespace: checkers
+spec:
+  podSelector: { matchLabels: { app: game-backend } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: matchmaker-backend } }
+      ports: [{ protocol: TCP, port: 8000 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: db } }
+      ports: [{ protocol: TCP, port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tower-defense-backend-outgoing
+  namespace: towerdefense
+spec:
+  podSelector: { matchLabels: { app: tower-defense-backend } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: matchmaker-backend } }
+      ports: [{ protocol: TCP, port: 8000 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: db } }
+      ports: [{ protocol: TCP, port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: holdem-backend-outgoing
+  namespace: holdem
+spec:
+  podSelector: { matchLabels: { app: holdem-backend } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: matchmaker-backend } }
+      ports: [{ protocol: TCP, port: 8000 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: db } }
+      ports: [{ protocol: TCP, port: 5432 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: arcade-backend-outgoing
+  namespace: arcade
+spec:
+  podSelector: { matchLabels: { app: arcade-backend } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: matchmaker-backend } }
+      ports: [{ protocol: TCP, port: 8000 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-incoming
+  namespace: matchmaker
+spec:
+  podSelector: { matchLabels: { app: db } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: matchmaker-backend } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: matchmaker } }
+          podSelector: { matchLabels: { app: db-backup } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: checkers } }
+          podSelector: { matchLabels: { app: game-backend } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: towerdefense } }
+          podSelector: { matchLabels: { app: tower-defense-backend } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: holdem } }
+          podSelector: { matchLabels: { app: holdem-backend } }
+      ports: [{ protocol: TCP, port: 5432 }]
+---
+# Traefik answers every web request first, so it is the likeliest way in. It needs the Kubernetes API (it reads the
+# Ingresses there) and the web ports of the apps.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: traefik-outgoing
+  namespace: traefik
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to: [{ ipBlock: { cidr: 10.100.0.1/32 } }]
+      ports: [{ protocol: TCP, port: 6443 }]
+    - to:
+        - namespaceSelector:
+            matchExpressions: [{ key: kubernetes.io/metadata.name, operator: In, values: [matchmaker, checkers, towerdefense, holdem, arcade] }]
+      ports: [{ protocol: TCP, port: 80 }, { protocol: TCP, port: 8000 }, { protocol: TCP, port: 8001 }, { protocol: TCP, port: 8010 }, { protocol: TCP, port: 8020 }, { protocol: TCP, port: 8030 }]
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+          podSelector: { matchLabels: { app: grafana } }
+      ports: [{ protocol: TCP, port: 3000 }]

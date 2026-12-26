@@ -30,7 +30,7 @@ spec:
             workload-type: pi
           containers:
             - name: refresh
-              image: amazon/aws-cli:2.42.5
+              image: amazon/aws-cli:2.44.8
               command: ["sh", "/scripts/refresh.sh"]
               env:
                 - { name: AWS_REGION, value: us-east-1 }

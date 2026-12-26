@@ -25,7 +25,7 @@ spec:
     image:
       registry: docker.io
       repository: library/traefik
-      tag: v3.7.13
+      tag: v3.7.23
     deployment:
       kind: DaemonSet
     nodeSelector:

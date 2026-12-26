@@ -9,7 +9,7 @@
  "version": 1,
  "refresh": "5m",
  "time": {
-  "from": "now-5m",
+  "from": "now-7d",
   "to": "now"
  },
  "templating": {
@@ -20,371 +20,272 @@
  },
  "panels": [
   {
-   "type": "table",
-   "title": "",
+   "type": "timeseries",
+   "title": "Sessions per day",
+   "description": "Matches with at least one person playing, in the 24 hours up to each moment.",
    "id": 1,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
-   "description": "Sessions: matches with at least one person playing. Minutes: added up over people, so two people playing for ten minutes is twenty. Feedback: everything sent from the launcher.",
    "gridPos": {
     "x": 0,
     "y": 0,
-    "w": 20,
-    "h": 14
+    "w": 12,
+    "h": 8
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "none",
+     "unit": "short",
      "decimals": 0,
      "min": 0,
-     "fieldMinMax": true,
-     "noValue": "–",
+     "noValue": "Nobody has played yet",
+     "color": {
+      "mode": "palette-classic"
+     },
      "custom": {
-      "align": "right",
-      "minWidth": 80,
-      "wrapHeaderText": true,
-      "cellOptions": {
-       "type": "gauge",
-       "mode": "basic",
-       "valueDisplayMode": "text"
-      }
+      "drawStyle": "line",
+      "lineWidth": 3,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "lineInterpolation": "stepAfter",
+      "spanNulls": 3600000,
+      "axisSoftMax": 4
      }
     },
-    "overrides": [
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Game"
-      },
-      "properties": [
-       {
-        "id": "custom.width",
-        "value": 160
-       },
-       {
-        "id": "custom.align",
-        "value": "left"
-       },
-       {
-        "id": "custom.cellOptions",
-        "value": {
-         "type": "auto"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Sessions, past day"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "blue"
-        }
-       },
-       {
-        "id": "custom.footer.reducers",
-        "value": [
-         "sum"
-        ]
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Sessions, past week"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "blue"
-        }
-       },
-       {
-        "id": "custom.footer.reducers",
-        "value": [
-         "sum"
-        ]
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Minutes, past day"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "green"
-        }
-       },
-       {
-        "id": "custom.footer.reducers",
-        "value": [
-         "sum"
-        ]
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Minutes, past week"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "green"
-        }
-       },
-       {
-        "id": "custom.footer.reducers",
-        "value": [
-         "sum"
-        ]
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Feedback, past day"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "orange"
-        }
-       },
-       {
-        "id": "custom.footer.reducers",
-        "value": [
-         "sum"
-        ]
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byName",
-       "options": "Feedback, past week"
-      },
-      "properties": [
-       {
-        "id": "color",
-        "value": {
-         "mode": "fixed",
-         "fixedColor": "orange"
-        }
-       },
-       {
-        "id": "custom.footer.reducers",
-        "value": [
-         "sum"
-        ]
-       }
-      ]
-     }
-    ]
+    "overrides": []
    },
    "options": {
-    "showHeader": true,
-    "cellHeight": "sm",
-    "sortBy": [
-     {
-      "displayName": "Minutes, past week",
-      "desc": true
-     }
-    ]
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
    },
    "targets": [
     {
      "refId": "A",
-     "instant": true,
-     "range": false,
-     "format": "table",
-     "expr": "max by (game) (nexin_play_sessions{window=\"1d\"})"
-    },
-    {
-     "refId": "B",
-     "instant": true,
-     "range": false,
-     "format": "table",
-     "expr": "max by (game) (nexin_play_sessions{window=\"7d\"})"
-    },
-    {
-     "refId": "C",
-     "instant": true,
-     "range": false,
-     "format": "table",
-     "expr": "max by (game) (nexin_play_minutes{window=\"1d\"})"
-    },
-    {
-     "refId": "D",
-     "instant": true,
-     "range": false,
-     "format": "table",
-     "expr": "max by (game) (nexin_play_minutes{window=\"7d\"})"
-    },
-    {
-     "refId": "E",
-     "instant": true,
-     "range": false,
-     "format": "table",
-     "expr": "max by (game) (nexin_feedback_posted{window=\"1d\"})"
-    },
-    {
-     "refId": "F",
-     "instant": true,
-     "range": false,
-     "format": "table",
-     "expr": "max by (game) (nexin_feedback_posted{window=\"7d\"})"
-    }
-   ],
-   "transformations": [
-    {
-     "id": "merge",
-     "options": {}
-    },
-    {
-     "id": "organize",
-     "options": {
-      "excludeByName": {
-       "Time": true
-      },
-      "indexByName": {
-       "game": 0,
-       "Value #A": 1,
-       "Value #B": 2,
-       "Value #C": 3,
-       "Value #D": 4,
-       "Value #E": 5,
-       "Value #F": 6
-      },
-      "renameByName": {
-       "game": "Game",
-       "Value #A": "Sessions, past day",
-       "Value #B": "Sessions, past week",
-       "Value #C": "Minutes, past day",
-       "Value #D": "Minutes, past week",
-       "Value #E": "Feedback, past day",
-       "Value #F": "Feedback, past week"
-      }
-     }
+     "expr": "max by (game) (nexin_daily_sessions{game!=\"Website and art\"})",
+     "legendFormat": "{{game}}",
+     "range": true,
+     "instant": false
     }
    ]
   },
   {
-   "type": "stat",
-   "title": "DAU",
-   "description": "Different people who played in the past 24 hours.",
+   "type": "timeseries",
+   "title": "Minutes played per day",
+   "description": "Added up over people: two people playing for ten minutes is twenty.",
    "id": 2,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 20,
+    "x": 12,
     "y": 0,
-    "w": 4,
-    "h": 5
+    "w": 12,
+    "h": 8
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "none",
+     "unit": "short",
      "decimals": 0,
-     "noValue": "–",
+     "min": 0,
+     "noValue": "Nobody has played yet",
      "color": {
-      "mode": "fixed",
-      "fixedColor": "purple"
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 3,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "lineInterpolation": "stepAfter",
+      "spanNulls": 3600000,
+      "axisSoftMax": 4
      }
     },
     "overrides": []
    },
    "options": {
-    "graphMode": "none",
-    "colorMode": "value",
-    "textMode": "value",
-    "justifyMode": "center",
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "values": false,
-     "fields": ""
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
     }
    },
    "targets": [
     {
      "refId": "A",
-     "instant": true,
-     "range": false,
-     "expr": "max(nexin_active_players{window=\"1d\"})"
+     "expr": "max by (game) (nexin_daily_minutes{game!=\"Website and art\"})",
+     "legendFormat": "{{game}}",
+     "range": true,
+     "instant": false
     }
    ]
   },
   {
-   "type": "stat",
-   "title": "MAU",
-   "description": "Different people who played in the past 30 days. Counted since 2026-12-26.",
+   "type": "timeseries",
+   "title": "Feedback per day",
+   "description": "Everything sent from the launcher in the 24 hours up to each moment.",
    "id": 3,
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
    },
    "gridPos": {
-    "x": 20,
-    "y": 5,
-    "w": 4,
-    "h": 5
+    "x": 0,
+    "y": 8,
+    "w": 12,
+    "h": 7
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "none",
+     "unit": "short",
      "decimals": 0,
-     "noValue": "–",
+     "min": 0,
+     "noValue": "No feedback yet",
      "color": {
-      "mode": "fixed",
-      "fixedColor": "purple"
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 3,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "lineInterpolation": "stepAfter",
+      "spanNulls": 3600000,
+      "axisSoftMax": 4
      }
     },
     "overrides": []
    },
    "options": {
-    "graphMode": "none",
-    "colorMode": "value",
-    "textMode": "value",
-    "justifyMode": "center",
-    "reduceOptions": {
-     "calcs": [
-      "lastNotNull"
-     ],
-     "values": false,
-     "fields": ""
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
     }
    },
    "targets": [
     {
      "refId": "A",
-     "instant": true,
-     "range": false,
-     "expr": "max(nexin_active_players{window=\"30d\"})"
+     "expr": "max by (game) (nexin_daily_feedback)",
+     "legendFormat": "{{game}}",
+     "range": true,
+     "instant": false
+    }
+   ]
+  },
+  {
+   "type": "timeseries",
+   "title": "Players",
+   "description": "Different people who played: in the past 24 hours (DAU) and the past 30 days (MAU). Counted since 2026-12-26.",
+   "id": 4,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 8,
+    "w": 12,
+    "h": 7
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "decimals": 0,
+     "min": 0,
+     "noValue": "Nobody has played yet",
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 3,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "lineInterpolation": "stepAfter",
+      "spanNulls": 3600000,
+      "axisSoftMax": 4
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "DAU"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "blue"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "MAU"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "purple"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(nexin_daily_players)",
+     "legendFormat": "DAU",
+     "range": true,
+     "instant": false
+    },
+    {
+     "refId": "B",
+     "expr": "max(nexin_monthly_players)",
+     "legendFormat": "MAU",
+     "range": true,
+     "instant": false
     }
    ]
   }
