@@ -88,7 +88,7 @@ describe('update data (for humans: a few words per bullet)', () => {
 
   it('ships the town plans with the joined, planned towns the bots build (Fang step 28)', () => {
     const u = UPDATES['Of Fire and Fang']
-    expect(u.new.find((e) => e.items.includes('Vote for a town plan in 30 seconds'))?.items).toContain('Bots build joined, planned towns')
+    expect(u.new.find((e) => e.items.includes('Vote for your town plan'))?.items).toContain('Bots build joined, planned towns')
     expect(u.next.join()).not.toMatch(/Town plans/)
   })
 

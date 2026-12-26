@@ -84,7 +84,7 @@ export const UPDATES: Record<string, Updates> = {
   'Of Fire and Fang': {
     next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights, shadows, sounds; vampires lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights', 'Village targets: people, weapons, stock'],
     new: [
-      { date: '2026-12-27', items: ['Vote for a town plan in 30 seconds', 'Pick villagers, press P: they build it', 'Planned buildings marked on the ground', 'Bots build joined, planned towns', 'Fang on phones: every button in reach'] },
+      { date: '2026-12-27', items: ['Vote for your town plan', 'Pick villagers, press P: they build it', 'Planned buildings marked on the ground', 'Bots build joined, planned towns', 'Fang on phones: every button in reach'] },
       { date: '2026-12-26', items: ['Buildings show damage; order villagers to repair', 'Vampires claw buildings (X), break gates, braziers', 'Walls join up; broken gates look broken', 'Villagers gain skills, titles; forge makes weapons', 'Free villagers from jobs; see behind walls'] },
       { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night', 'Wrecked-looking damaged buildings; new vampire feeding sound', 'Clear warning when the sun is coming'] },
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
