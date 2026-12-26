@@ -7584,18 +7584,31 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
       are narrowed; an older server's views still work.
     Then: cto review; one look by the art-director at a 1366 x 398 play view and at 844 x 390 (a phone, play view 844 x 156); verifier local; **DEPLOYS**; verifier live.
     **Done means:**
-    - [ ] "Unseen deaths", Done means 1-12.
-    - [ ] UD-R7's comparison: for 59 s view, static, key and events are byte-equal with and without the unseen kill, for its
+    - [x] "Unseen deaths", Done means 1-12.
+    - [x] UD-R7's comparison: for 59 s view, static, key and events are byte-equal with and without the unseen kill, for its
           leader, a teammate, a fallen teammate and a watcher; for a follower, a villager who repairs, builds the plan or works a forge, a tower bowman, a
           titled one and one on the way to arm; body covered or not; and the answers to every order too.
-    - [ ] Building on, cancelling or tearing down an unfinished site gone unseen: answer, stock and view are the same as with
+    - [x] Building on, cancelling or tearing down an unfinished site gone unseen: answer, stock and view are the same as with
           the site whole, until somebody sees it; the refund is paid once.
-    - [ ] A villager working the forge fallen unseen: the reserve number and the forge line stay as if he lived, until the village knows.
-    - [ ] The forge or the plan loses its last villager to a death: one line, once the village knows, to the right player.
-    - [ ] Nobody freezes or vanishes on screen: two heroes walking the edge at Fast speed, 16:9 to 4.5 wide, hilltops too.
-    - [ ] A villager whose row comes back starts where he is, without a glide.
-    - [ ] A person's view <= 21,000 B/s, `vc` <= 35 B/s, views no slower to build, <= 0.01 ms a tick more on average.
-    - [ ] At 1366 x 398 the view fills the window and the HUD has its size.
+    - [x] A villager working the forge fallen unseen: the reserve number and the forge line stay as if he lived, until the village knows.
+    - [x] The forge or the plan loses its last villager to a death: one line, once the village knows, to the right player.
+    - [x] Nobody freezes or vanishes on screen: two heroes walking the edge at Fast speed, 16:9 to 4.5 wide, hilltops too.
+    - [x] A villager whose row comes back starts where he is, without a glide.
+    - [x] A person's view <= 21,000 B/s, `vc` <= 35 B/s, views no slower to build, <= 0.01 ms a tick more on average.
+    - [x] At 1366 x 398 the view fills the window and the HUD has its size.
+    **As built (2026-12-26, `work/fang-ud1`):**
+    - `fell` (perception.py) holds a copy of the person as it was a moment before the fall; an order to one who fell unseen
+      changes that copy, so the same code gives the same answer. `away` = those the village doesn't know of; the roster is the
+      living plus `away`. `_village_learns` is the one place where a death becomes known: orders, lists, tower and news line.
+    - Added beyond the plan: a tower whose bowman fell is free for the next one once they know (nobody ever freed it before),
+      and a bot village's forge waits for the news too ("any bot choice by head count").
+    - The news lines are fx `empty` (`w`: forge or plan); a player counts as left when not connected.
+    - 44 matches: equal row by row after each server commit, also after UD1b: in eight matches looked at one by one no hero
+      bot heard a death by the two corners alone, and a settler bought up to a minute later comes at the same dawn.
+    - Measured on the Mac at max load: six views 0.76 ms with 10 in `fell` (0.82 before), 0.74 with none (0.75); about 0.004 ms
+      a tick more; a person's view 17,156 B/s, `vc` 5 B/s there.
+    - Client: `fovAt` (fangScene.ts), `fangLeave.ts` (the 0.2 s way out: a screen door the materials know from the start, so
+      nothing compiles), `farUnit`. With the plan panel open a long line wraps from 1100 to 1279 px, the three rows share the rest.
 
 #### ST: standing targets
 30. **ST1 brief** - *done 2026-12-26: "Numbers (ST)"* - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
