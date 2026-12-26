@@ -65,6 +65,8 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(UPDATES[LAUNCHER].new.find((e) => e.date === '2026-12-19')?.items).toContain('New game: Een')
     const all = (g: string) => [...UPDATES[g].next, ...UPDATES[g].new.flatMap((e) => e.items)] // planned or shipped
     expect(all('Een')).toContain('Results say once that nobody won')
+    expect(all('Een')).toContain('Reloading brings you back to your seat')
+    expect(all(LAUNCHER)).toContain('One click back into your game')
     expect(all(LAUNCHER)).toContain('Arcade games start with browser storage blocked')
     expect(UPDATES.Een.new.find((e) => e.date === '2026-12-25')?.items).toContain('Een! called out in Dutch')
     expect(UPDATES.Een.new.find((e) => e.date === '2026-12-19')?.items).toEqual(['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'])

@@ -12,6 +12,7 @@ case "$svc" in  # owner rule: no share/invite in any game (spec §13 step 8, lau
   arcade-frontend|game-frontend|holdem-frontend|tower-defense-frontend)
     "$ROOT/scripts/tests/test_no_share_in_games.sh" --self-test "$svc" ;;
 esac
+[[ "$svc" != arcade-frontend ]] || "$ROOT/scripts/tests/test_rejoin_games.sh" --self-test
 nm="nexin-nm-$svc"; [[ -z "${NEXIN_NM_DIR:-}" ]] || { mkdir -p "$NEXIN_NM_DIR"; nm=$NEXIN_NM_DIR; }
 build='npx vite build --outDir /tmp/dist > /dev/null && echo BUILD OK'
 [[ "${NEXIN_TEST_NO_BUILD:-0}" != 1 ]] || build='echo TESTS OK'

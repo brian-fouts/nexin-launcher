@@ -45,3 +45,8 @@ export function recordHop(sessionId: string, now = Date.now()): void {
     // storage blocked: no guard, but the hop still needs the server's ticket (1 GET + 1 POST per load)
   }
 }
+
+/** On the end of the link a person clicks in a game ("Go back to your game"): their click isn't held back by the limit above, which
+ *  is for hops nobody asked for. The page takes it off its address at once, so Back or a reload counts as automatic again, and no
+ *  game page ever moves by itself to an address with it: every round needs another click. */
+export const CLICK_HASH = '#click'
