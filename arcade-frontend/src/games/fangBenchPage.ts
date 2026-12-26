@@ -122,8 +122,8 @@ export function benchPage(app: HTMLElement) {
     (window as any).__fangHurt = { hurt: buildings.filter((b) => b[8] < 100).length, sab: buildings.filter((b) => b[12]).length };
   }
   // &plan=0|1|2 (TP step 28): a town plan in force, on the bench's own made-up town (its ring of wall runs, towers and braziers, not a
-  // real layout), &done=k the first k pieces standing; &vote=<s>: a vote open for so long, &by=1 proposed by p1; &event=1: the plan
-  // is chosen at 2 s; &danger=1: a danger line now and then. &wood=n: the stock's wood.
+  // real layout), &done=k the first k pieces standing; &vote=<s>: a vote open for so long, &by=1 proposed by p1; &event=1: the vote's
+  // end names the plan (none in force yet); &danger=1: a danger line now and then. &wood=n: the stock's wood.
   const planP = q.get("plan") === null ? -1 : Number(q.get("plan")), voteS = Number(q.get("vote") ?? 0), built = Number(q.get("built") ?? 6);
   const pieces: number[][] = [];
   if (planP >= 0) {
@@ -215,6 +215,7 @@ export function benchPage(app: HTMLElement) {
     const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
     if (dragged) u.push(...dragged.u);
     const fx = sfx ? sfxRound(k, mx, my, u) : hurtFx;
+    if (q.get("event") && k === Math.round(voteS * 10)) fx.push({ k: "plan", p: Math.max(0, planP), h: 1 });
     if (q.get("danger") && k % 40 === 5) fx.push({ k: "taken", n: "Ada", at: "at the north gate" });
     client.state({ ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), ...(hurt && side === 0 ? { rep: 50, mend: workers.map((_, i) => 500 + i), ti: titled, fo: [2, 1, 0, 2, 0, 2, 2, 40, 700], r: [40, 40, 60, 20, 12, 20, 0, 0, 0] } : {}), ...(planP >= 0 || voteS ? { pb: q.get("pb") ? [40, 41] : [], r: [40, 40, Number(q.get("wood") ?? 160), 20, 12, 20, 0, 0, 12] } : {}),
       ...(voteS && k / 10 < voteS ? { pv: [1, Math.round((Number(q.get("t") ?? 0) + voteS) * 10), 1, q.get("by") ? 20 : 0, q.get("by") ? 0 : -1, 2, [0, q.get("by") ? 1 : 0, 0], [1, 1, q.get("short") ? 2 : 0], [2, 1, 0]] } : {}), phase, clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden, ...(ownAct && c >= 10 && c < 40 ? { act: "sabotage" } : {}) } : {}) } }, fx, k === 0 || newStat ? { ...stat, buildings: buildings.map((b) => [...b]) } : undefined, performance.now());
