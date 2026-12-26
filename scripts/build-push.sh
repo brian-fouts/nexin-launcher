@@ -78,10 +78,10 @@ main() {
     if uses_sdk "$s"; then ctx+=(--build-context "sdk=$ROOT/sdk/python"); fi
     if art=$(art_ref "$s"); then ctx+=(--build-context "art=docker-image://$art"); fi
     if (( ${#ctx[@]} )); then
-      run docker buildx build --load --platform "$PLATFORM" "${ctx[@]}" \
+      run docker buildx build --load --platform "$PLATFORM" --build-arg PKG_WEEK="$(date +%G-%V)" "${ctx[@]}" \
         -f "$ROOT/$s/Dockerfile" -t "$REGISTRY/$repo:$tag" "$ROOT/$s"
     else
-      run docker build --platform "$PLATFORM" -f "$ROOT/$s/Dockerfile" -t "$REGISTRY/$repo:$tag" "$ROOT/$s"
+      run docker build --platform "$PLATFORM" --build-arg PKG_WEEK="$(date +%G-%V)" -f "$ROOT/$s/Dockerfile" -t "$REGISTRY/$repo:$tag" "$ROOT/$s"
     fi
     if (( push )); then run docker push "$REGISTRY/$repo:$tag"; fi
     echo "$s $REGISTRY/$repo:$tag" >> "${TAGS_FILE:-/dev/null}"
