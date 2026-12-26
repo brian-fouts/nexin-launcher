@@ -82,6 +82,13 @@ export function lightEntries(lights: readonly LightRow[], boxes: readonly Box[])
   return lights.filter((l) => l[3] !== 0).map(([x, y, r]) => { const near = inReach(x, y, r, boxes); return { x, y, r, tab: near.length ? lightTable(x, y, near) : null }; });
 }
 
+/** atan2 to 0.0002 (0.02 of a ray), as the shader's (fangAtan): Math.atan2 was most of what a light's squares cost. */
+function atan(y: number, x: number): number {
+  const a = Math.abs(x), b = Math.abs(y), m = a > b ? b / a : b > 0 ? a / b : 0, s = m * m; let r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * m + m;
+  if (b > a) r = Math.PI / 2 - r;
+  if (x < 0) r = Math.PI - r;
+  return y < 0 ? -r : r;
+}
 /** May the light of `tab` be cut, its soft edge counted, anywhere in the square x0..x1, y0..y1 about the light? */
 function cutIn(tab: Table, near: number, x0: number, y0: number, x1: number, y1: number): boolean {
   const far = Math.hypot(Math.max(-x0, x1), Math.max(-y0, y1)) + 0.05 - LIGHT.face + LIGHT.soft / 2;
@@ -89,8 +96,8 @@ function cutIn(tab: Table, near: number, x0: number, y0: number, x1: number, y1:
   let from = 0, to = N - 1; // the light's own square: every ray
   if (x0 > 0 || x1 < 0 || y0 > 0 || y1 < 0) { // between its two outer corners as the light sees them, anticlockwise
     const right = x0 > 0, left = x1 < 0, up = y0 > 0, down = y1 < 0;
-    const a = Math.atan2(down || (right && !up) ? (right ? y0 : y1) : left ? y1 : y0, right ? (up ? x1 : x0) : down ? x0 : x1);
-    let b = Math.atan2(right ? y1 : down && !left ? y1 : y0, right ? (down ? x1 : x0) : left ? (up ? x0 : x1) : down ? x1 : x0); if (b < a) b += 2 * Math.PI;
+    const a = atan(down || (right && !up) ? (right ? y0 : y1) : left ? y1 : y0, right ? (up ? x1 : x0) : down ? x0 : x1);
+    let b = atan(right ? y1 : down && !left ? y1 : y0, right ? (down ? x1 : x0) : left ? (up ? x0 : x1) : down ? x1 : x0); if (b < a) b += 2 * Math.PI;
     from = Math.floor(a / STEP) - 1; to = Math.ceil(b / STEP) + 1;
   }
   for (let q = from; q <= to; q++) if (tab[2 * (q & (N - 1))] < far) return true;
@@ -125,6 +132,7 @@ export class LightShadows {
   private from: number[] = []; // a slot's light in the list `set` was given
   private boxes: Box[] = [];
   private todo: number[] = [];
+  private tabled = false; // this frame made tables: `cull` waits for the next
   private busy = false; // `set` had this frame: its tables start with the next
   private owned = "";
   /** Tables made so far (tests, the bench). */
@@ -162,7 +170,7 @@ export class LightShadows {
       this.mark(i, l, near.length ? row.tab : null, row.made); row.made = true;
       for (let k = 0; k < N; k++) for (let h = 0; h < 2; h++) { const v = THREE.DataUtils.toHalfFloat(h && this.inTower(l, row.tab, k) ? -row.tab[2 * k + 1] : row.tab[2 * k + h]); this.data[at + 4 * k + h] = v; this.data[at + 4 * ((k + N - 1) & (N - 1)) + 2 + h] = v; }
     }
-    this.texture.needsUpdate = true; this.open();
+    this.texture.needsUpdate = this.tabled = true; this.open();
   }
   /** Is it a watchtower that ray k meets first? (The drawn ground under one: art/fangMaterials.ts fangClear.) */
   private inTower([x, y]: LightRow, tab: Table, k: number): boolean {
@@ -256,7 +264,8 @@ export class LightShadows {
       p.y = k.x; k.y = poolFlickerOwn(u.gPoolTime.value, k.y); // what the shader needs of them: the gain (not the flame's height), and the flicker now (not its phase)
       if (Math.abs(this.gains[i] - k.x) > 0.001) { this.gains[i] = k.x; this.touch(i); }
     }
-    this.open(); this.cull(this.whole ? C * C : CULL_PER_FRAME); this.whole = false;
+    this.open(); if (this.whole || !(this.tabled || this.todo.length)) this.cull(this.whole ? C * C : CULL_PER_FRAME); // not beside the tables: the next would open its squares again
+    this.whole = this.tabled = false;
     return n;
   }
   dispose() { this.texture.dispose(); this.cellTexture.dispose(); }
