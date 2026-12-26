@@ -3,7 +3,7 @@
 // pool shader reads (art/fangMaterials.ts fangPoolLight). It works from what this page's own side knows, its static; the
 // server sends no table and no shape. Map metres, y north. Not used by a match yet (step 39), only by the light bench.
 import * as THREE from "three";
-import { LIGHT, POOL_SLOTS, poolFlickerOwn, type GroundPools } from "../art/fangMaterials";
+import { LIGHT, OWN_KIND, POOL_SLOTS, poolFlickerOwn, type GroundPools } from "../art/fangMaterials";
 import { boxOn, type BuildingRow, type Kind } from "./fangVillage";
 
 export const LIGHT_BLOCKERS: ReadonlySet<Kind> = new Set<Kind>(["storehouse", "forge", "tower"]);
@@ -20,11 +20,12 @@ const N = LIGHT.bins, C = LIGHT.cells, STEP = (2 * Math.PI) / N, NEVER = 1e18;
 const INV_X = Float64Array.from({ length: N }, (_, k) => 1 / Math.cos(k * STEP) || NEVER);
 const INV_Y = Float64Array.from({ length: N }, (_, k) => (k ? 1 / Math.sin(k * STEP) : NEVER));
 
+const blocks = (r: BuildingRow) => LIGHT_BLOCKERS.has(r.kind) && r.hp > 0 && r.solid !== false;
 /** The boxes that block light: BOX as drawn in the footprint's middle, turned with it (rubble and ghost sites don't). */
 export function lightBoxes(rows: readonly BuildingRow[]): Box[] {
   const out: Box[] = [];
   for (const r of rows) {
-    if (!LIGHT_BLOCKERS.has(r.kind) || r.hp <= 0 || r.solid === false) continue;
+    if (!blocks(r)) continue;
     const [x0, y0, x1, y1] = boxOn(r.kind, r)!;
     out.push([x0, y0, x1, y1]);
   }
@@ -96,8 +97,8 @@ export class LightShadows {
   /** A texel a ray: its own pair and the next ray's, so the shader looks once a pool. */
   readonly data = new Uint16Array(4 * N * POOL_SLOTS);
   readonly texture = new THREE.DataTexture(this.data, N, POOL_SLOTS, THREE.RGBAFormat, THREE.HalfFloatType);
-  /** Per square of LIGHT.cell m, wrapped: the lights that reach it (but for those `cull` leaves out), those of them that something may cut there,
-   *  nothing yet, and the light likely to be the strongest
+  /** Per square of LIGHT.cell m, wrapped: the lights that reach it (but for those `cull` leaves out), those of them that something may cut there, the
+   *  building in whose middle it lies (OWN_KIND and its box's sides), by which its walls know whose they are, and the light likely to be the strongest
    *  clear one, for the shader to begin with. */
   readonly cells = new Uint32Array(4 * C * C);
   readonly cellTexture = new THREE.DataTexture(this.cells, C, C, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
@@ -111,6 +112,7 @@ export class LightShadows {
   private from: number[] = []; // a slot's light in the list `set` was given
   private boxes: Box[] = [];
   private todo: number[] = [];
+  private owned = "";
   /** Tables made so far (tests, the bench). */
   built = 0;
   constructor() { this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter; this.texture.generateMipmaps = false;
@@ -119,7 +121,7 @@ export class LightShadows {
   /** What this side knows now: lights as the static's, buildings as rows. All that changed is made at once with `all`. */
   set(lights: readonly LightRow[], rows: readonly BuildingRow[], all = false) {
     const spotOf = (l: LightRow) => `${l[0]},${l[1]},${l[2]}`, held = new Map(this.rows.map((r, i) => [r.spot, i])), fresh: number[] = [];
-    this.boxes = lightBoxes(rows); this.todo = []; this.lights = new Array(POOL_SLOTS).fill(undefined); this.from = [];
+    this.boxes = lightBoxes(rows); this.own(rows); this.todo = []; this.lights = new Array(POOL_SLOTS).fill(undefined); this.from = [];
     const put = (i: number, n: number) => { this.lights[i] = lights[n]; this.from[i] = n; };
     lights.forEach((l, n) => { if (l[3] === 0) return; const i = held.get(spotOf(l)); if (i === undefined || this.lights[i]) fresh.push(n); else put(i, n); }); // the others keep their rows when one goes out
     for (let i = 0; i < POOL_SLOTS && fresh.length; i++) if (!this.lights[i]) put(i, fresh.shift()!);
@@ -143,6 +145,17 @@ export class LightShadows {
       for (let k = 0; k < N; k++) for (let h = 0; h < 2; h++) { const v = THREE.DataUtils.toHalfFloat(row.tab[2 * k + h]); this.data[at + 4 * k + h] = v; this.data[at + 4 * ((k + N - 1) & (N - 1)) + 2 + h] = v; }
     }
     this.texture.needsUpdate = true; this.cull();
+  }
+  /** The buildings' own numbers, in the squares round their middles (a middle may lie on a line). */
+  private own(rows: readonly BuildingRow[]) {
+    const c = this.cells, S = LIGHT.cell, own = rows.filter(blocks).map((r) => ({ b: boxOn(r.kind, r)!, k: OWN_KIND[r.kind as keyof typeof OWN_KIND] })), sig = own.map((o) => `${o.k},${o.b}`).sort().join(";");
+    if (sig === this.owned) return;
+    this.owned = sig; this.cellTexture.needsUpdate = true;
+    for (let k = 2; k < c.length; k += 4) c[k] = 0;
+    for (const { b: [x0, y0, x1, y1], k } of own) for (const dx of [-0.5, 0.5]) for (const dy of [-0.5, 0.5]) {
+      const u = Math.floor(((x0 + x1) / 2 + dx) / S) & (C - 1), v = Math.floor(((y0 + y1) / 2 + dy) / S) & (C - 1);
+      c[4 * (v * C + u) + 2] = k | (Math.round((x1 - x0) * 10) << 2) | (Math.round((y1 - y0) * 10) << 10);
+    }
   }
   /** Light i's bits in the squares: never one too few (LS-R10: what the shader need not look at). */
   private mark(i: number, l: LightRow | undefined, tab: Table | null) {

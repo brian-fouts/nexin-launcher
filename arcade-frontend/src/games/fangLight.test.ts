@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync, readdirSync } from "node:fs";
-import { LIGHT, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, poolFlicker, torchShadows } from "../art/fangMaterials";
+import { LIGHT, OWN_KIND, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, poolFlicker, torchShadows } from "../art/fangMaterials";
 import { LIGHT_BLOCKERS, LightShadows, PER_FRAME, clearOf, discMeets, inReach, lightAt, lightBoxes, lightEntries, lightTable, type Box, type LightRow } from "./fangLight";
 import fixture from "./fangLight.fixture.json";
 import { buildingRows, type BuildingRow, type Kind } from "./fangVillage";
@@ -71,6 +71,24 @@ describe("lights left out of a square (the cto's stress case)", () => {
     expect(both(made(two, [[-1.5, 1, 1.5, 4]], () => 1))).toBe(3); // the near one may be cut there
     const s = made(two, [], () => 1), put = (g: number) => (_: number, p: THREE.Vector4, k: THREE.Vector2) => { p.set(0, 0, 0, 1); k.set(g, 0); }, v = s.cellTexture.version, u = makePools();
     s.place(u, null, put(1)); expect(s.cellTexture.version).toBe(v); s.set(two, []); s.place(u, null, put(1)); expect(both(s)).toBe(1); s.set([[0, 0, 18, 0], two[1]], []); expect(both(s)).toBe(2);
+  });
+});
+
+describe("a building in its own shadow (drawing only)", () => {
+  const rows = [row("storehouse", 11, 11), row("forge", 31, 30), { ...row("storehouse", 40, -51), x0: 38, x1: 42, y0: -54, y1: -48 }, row("tower", 21, 11), row("tower", 60, 60, { hp: 0 }), row("wall", 70, 70)];
+  const name = (s: LightShadows, x: number, y: number) => { const v = s.cells[4 * ((Math.floor(y) & 127) * 128 + (Math.floor(x) & 127)) + 2]; return [v & 3, ((v >> 2) & 255) / 10, ((v >> 10) & 255) / 10]; };
+  it("a building finds its own box by its middle, wherever in the square that is; walls, rubble and what is gone have none", () => {
+    const s = new LightShadows(); s.set([], rows);
+    for (const d of [-0.4, 0.4]) { expect(name(s, 11 + d, 11 - d)).toEqual([OWN_KIND.storehouse, 6, 4]); expect(name(s, 31 + d, 30 + d)).toEqual([OWN_KIND.forge, 3.5, 3.5]); expect(name(s, 40 + d, -51 + d)).toEqual([OWN_KIND.storehouse, 4, 6]); expect(name(s, 21, 11 + d)).toEqual([OWN_KIND.tower, 3, 3]); }
+    expect([name(s, 60, 60)[0], name(s, 70, 70)[0]]).toEqual([0, 0]); s.set([], rows.slice(1)); expect(name(s, 11, 11)[0]).toBe(0);
+  });
+  it("a building has its own drawing; people have the rule", () => {
+    const sh = (m: THREE.Material) => { torchShadows(m, true); const lib = THREE.ShaderLib.physical, q = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any; m.onBeforeCompile(q, undefined as any); return q; };
+    const g = sh(groundMaterial({ get: () => new THREE.Texture() } as any)), who = sh(addPools(new THREE.MeshStandardMaterial(), makePools())), b = sh(addPools(new THREE.MeshStandardMaterial(), makePools(), [2.6, 3.78, 0.5]));
+    expect(b.fragmentShader).toMatch(/^#define FANG_BUILDING\n/); expect(who.fragmentShader).not.toMatch(/#define FANG_/); for (const q of [g, who, b]) expect(q.vertexShader + q.fragmentShader).not.toMatch(/false\s*\n|undefined/);
+    expect(b.vertexShader).toContain("vFangLocal = transformed"); for (const q of [g, who]) { expect(q.fragmentShader).not.toMatch(/#define FANG_/); expect(q.vertexShader).not.toContain("vFangLocal"); expect(q.fragmentShader).not.toContain("directDiffuse += fangCut"); }
+    const plain = seen(POOL_GLSL, "FANG_LS");
+    expect(plain).not.toMatch(/fangOwn|fangCut/);
   });
 });
 

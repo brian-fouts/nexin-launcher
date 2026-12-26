@@ -137,6 +137,14 @@ export const POOL_SLOTS = 32
  *  strongest clear light is as strong as the strongest cut one, or at least `close`. `soft`: metres an edge takes.
  *  `cells` x `cells` squares of `cell` m lie over the map again and again: which lights reach a square, and which are cut in it. */
 export const LIGHT = { bins: 512, face: 0.05, skin: 0.3, close: 0.7, fall: 0.6, far: 99, soft: 0.25, cells: 128, cell: 1 } as const
+/** How a building stands in its own shadow (drawing only: the ground and the people keep the server's rule). `front`: metres
+ *  behind its box's lit face still lit; `store`, `forge`: dark this far before the far wall, so a door set back in it is as
+ *  dark as the logs; `yard`: how far out the forge's walls begin, its open work area keeps the ground's rule; `lean`: where
+ *  the storehouse's open end begins; that end and a watchtower's legs and ladder are dark `under` in; from `deck` up only
+ *  what faces the light is lit, the floor (below `floor`) keeps the ground's rule. */
+export const OWN = { front: 0.35, store: 0.6, forge: 0.6, yard: 1.35, lean: 2.1, under: 1, deck: 5.65, floor: 5.9, eaves: 7.8, ridge: 3.6 } as const
+/** The kinds in a square's third number (fangLight.ts), with the sides of its box in tenths of a metre. */
+export const OWN_KIND = { storehouse: 1, forge: 2, tower: 3 } as const
 export const POOL_FADE = 0.92
 export const POOL_GAMMA = 2.2
 /** f is the brightness the eye sees (the art-director's targets are screen luma); the light added is poolLight(f),
@@ -198,7 +206,7 @@ export interface GroundPools {
   gPointScale: { value: number }
   gPoolFirm: { value: number } // 0 the human view's soft pool, 1 the night vision's firm edge (poolBrightnessFirm)
   gPoolWhite: { value: number } // share of white in the tint (keeps the lit meadow's saturation <= 0.50)
-  gPoolCell: { value: THREE.Texture | null } // RGBA32UI, LIGHT.cells squared: bit i = light i reaches the square; something may cut it there; free; the light to begin with
+  gPoolCell: { value: THREE.Texture | null } // RGBA32UI, LIGHT.cells squared: bit i = light i reaches the square; something may cut it there; the building in whose middle it lies; the light to begin with
   gPoolCut: { value: THREE.Texture | null } // RGBA16F, LIGHT.bins x POOL_SLOTS: metres to the first box and out of it, for the ray and the one after
   /** The nest lift (cave roofs, art 16): xz the nest's centre (scene), z the radius, w the strength 0..1 (0 off) */
   gLift: { value: THREE.Vector4 }
@@ -241,6 +249,37 @@ float fangAtan(float y, float x) {
   if (x < 0.0) r = ${f5(Math.PI)} - r;
   return y < 0.0 ? -r : r;
 }
+#ifdef FANG_BUILDING
+flat varying vec2 vFangBox; // half the sides of its own box (scene x, z)
+varying vec2 vFangFrom; // from the box's middle to here
+flat varying int vFangKind; // OWN_KIND, 0: it stops no light
+flat varying vec2 vFangOut; // its front's way, in the scene (x, z)
+varying vec3 vFangLocal; // in its own frame
+vec3 fangUp; // the way this surface faces, in the scene
+vec3 fangFace; // xy: only what faces the light this way is lit, z: 1.5 for a surface it doesn't hang on
+vec2 fangDeep; // lit until x metres behind the lit face of its box, or y metres before the far one, whichever is farther
+// how this spot of its building stands in the building's own shadow, once a pixel; dark metres in is .x, 99: never
+void fangStand() {
+  fangFace = vec3(0.0, 0.0, 1.5); fangDeep = vec2(99.0);
+  vec3 at = vFangLocal;
+  if (vFangKind == ${OWN_KIND.storehouse}) { // its barrels under the open end; the log along its ridge is roof
+    if (at.y < ${f2(OWN.ridge)}) fangDeep = at.x > ${f2(OWN.lean)} ? vec2(${f2(OWN.under)}, 99.0) : vec2(${f2(OWN.front)}, ${f2(OWN.store)});
+  } else if (vFangKind == ${OWN_KIND.forge}) {
+    fangDeep = abs(at.x) > ${f2(OWN.yard)} || at.z < -${f2(OWN.yard)} ? vec2(${f2(OWN.front)}, ${f2(OWN.forge)}) : vec2(${f2(LIGHT.face)}, ${f2(LIGHT.skin)});
+  } else if (at.y < ${f2(OWN.deck)}) fangDeep = vec2(${f2(OWN.under)}, 99.0);
+  else if (at.y < ${f2(OWN.floor)} && fangUp.y > 0.5) {
+    fangDeep = vec2(${f2(LIGHT.face)}, ${f2(LIGHT.skin)});
+    if (at.z > -0.2) fangFace = vec3(vFangOut, 0.5); // seen through the hatch: as dark as the planks round it
+  } else if (at.y < ${f2(OWN.eaves)}) { fangDeep = vec2(${f2(OWN.front)}, 99.0); fangFace = vec3(fangUp.xz, 0.5); } // over that the boards round its roof
+}
+// the share of a light that reaches this spot, d metres from it along dir, as far as its own building goes
+float fangOwn(vec2 dir, float d) {
+  vec2 inv = 1.0 / (dir + vec2(equal(dir, vec2(0.0))) * 1e-6), a = (vFangFrom + vFangBox) * inv, b = (vFangFrom - vFangBox) * inv; // metres back to the box's sides
+  float on = min(max(a.x, b.x), max(a.y, b.y)), off = max(min(a.x, b.x), min(a.y, b.y)); // how far behind the lit face, and the far one
+  return clamp(fangFace.z - 4.0 * dot(fangFace.xy, dir), 0.0, 1.0) * clamp(max(fangDeep.x - on, -fangDeep.y - off) / ${f2(LIGHT.soft)} + 0.5, 0.0, 1.0);
+}
+bool fangMine(vec2 at) { return all(lessThan(abs(at), vFangBox + 0.25)); }
+#endif
 // the share of slot i's light that passes: the two rays beside the spot, so an edge is one ray wide (<= 0.22 m) and the
 // half-way line is the server's own edge (its nearest ray); on the same wall the line runs straight between the two
 float fangPass(int i, vec2 v, float d) {
@@ -248,6 +287,13 @@ float fangPass(int i, vec2 v, float d) {
   float a = fangAtan(-v.y, v.x) * ${f5(LIGHT.bins / (2 * Math.PI))}, k = floor(a);
   vec4 t = texelFetch(gPoolCut, ivec2(int(k) & ${LIGHT.bins - 1}, i), 0); // one look: this ray and the next
   vec2 p = t.xy, q = t.zw;
+#ifdef FANG_BUILDING
+  if (vFangKind > 0) { // what the light meets first may be the building this surface belongs to; both rays are within 0.25 m of the spot's own direction
+    vec2 dir = v / d;
+    bool mineP = fangMine(vFangFrom + dir * (p.x - d)), mineQ = fangMine(vFangFrom + dir * (q.x - d));
+    if (mineP || mineQ) { float own = fangOwn(dir, d); return mix(mineP ? own : fangClear(p, d), mineQ ? own : fangClear(q, d), a - k); }
+  }
+#endif
   if (all(lessThan(abs(p - q), vec2(1.0)))) return fangClear(mix(p, q, a - k), d);
   return mix(fangClear(p, d), fangClear(q, d), a - k);
 }
@@ -338,14 +384,18 @@ export function torchShadows(mat: THREE.Material, on: boolean) {
 }
 /** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light;
  *  the directional shadow lifted inside a cut nest (gLift); `scale` multiplies the pool light (a building's height fade). */
-function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string, scale = '1.0') {
+function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string, scale = '1.0', own = '') {
   Object.assign(shader.uniforms, pools)
-  shader.fragmentShader = POOL_GLSL + shader.fragmentShader
+  const house = own.includes('FANG_BUILDING')
+  shader.fragmentShader = own + POOL_GLSL + shader.fragmentShader
     .replace('#include <lights_fragment_begin>', `float fangLiftK = fangLiftAt(${wp});\n` + liftDirShadow(THREE.ShaderChunk.lights_fragment_begin).replace(
       'getPointLightInfo( pointLight, geometryPosition, directLight );',
       'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color *= gPointScale;'))
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-  {
+  {${!house ? '' : `
+    #ifdef FANG_LS
+    fangUp = inverseTransformDirection(nonPerturbedNormal, viewMatrix); fangStand();
+    #endif`}
     // the tint colours the light but never its brightness on this surface: red light on green grass would
     // otherwise read darker than f says (the bench's rim came out at a third of its target)
     vec3 fangPl = fangPoolLight(${wp})${scale === '1.0' ? '' : ` * (${scale})`};
@@ -359,6 +409,31 @@ function poolShader(shader: { vertexShader: string; fragmentShader: string; unif
  *  metres over the model's base the pool fades to k by y1 (a roof catches the warm wash on its near slope; walls and
  *  doors take it fully). The height is the model's own y (buildings stand on their base at 0). */
 export type PoolFade = readonly [number, number, number]
+const OWN_VERTEX = `#ifdef FANG_LS
+uniform highp usampler2D gPoolCell;
+flat varying vec2 vFangBox;
+varying vec2 vFangFrom;
+flat varying int vFangKind;
+flat varying vec2 vFangOut;
+varying vec3 vFangLocal;
+#endif
+`
+const OWN_VERTEX_MAIN = `
+  #ifdef FANG_LS
+  {
+    vec4 fangMid = vec4(0.0, 0.0, 0.0, 1.0), fangFront = vec4(0.0, 0.0, 1.0, 0.0);
+    #ifdef USE_BATCHING
+      fangMid = batchingMatrix * fangMid; fangFront = batchingMatrix * fangFront;
+    #endif
+    fangMid = modelMatrix * fangMid;
+    uint fangIs = texelFetch(gPoolCell, ivec2(floor(vec2(fangMid.x, -fangMid.z) * ${f5(1 / LIGHT.cell)})) & ${LIGHT.cells - 1}, 0).z;
+    vFangKind = int(fangIs & 3u);
+    vFangBox = vec2(float((fangIs >> 2) & 255u), float((fangIs >> 10) & 255u)) * 0.05;
+    vFangFrom = (modelMatrix * fangPw).xz - fangMid.xz;
+    vFangOut = normalize((modelMatrix * fangFront).xz);
+    vFangLocal = transformed;
+  }
+  #endif`
 export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFade): THREE.Material {
   const m = mat as THREE.MeshStandardMaterial
   if (m.userData.fangPools || !(m as any).isMeshStandardMaterial) return mat
@@ -366,7 +441,9 @@ export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFad
   const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
   m.onBeforeCompile = (shader, r) => {
     prev(shader, r)
-    shader.vertexShader = 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    // a building's own surfaces (those with a height fade) know whose they are: LS draws a building's shadow on itself its own way
+    const own = fade ? '#define FANG_BUILDING\n' : ''
+    shader.vertexShader = (own && OWN_VERTEX) + 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
   vec4 fangPw = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     fangPw = instanceMatrix * fangPw;
@@ -375,9 +452,9 @@ export function addPools(mat: THREE.Material, pools: GroundPools, fade?: PoolFad
     fangPw = batchingMatrix * fangPw; // the village's buildings (one BatchedMesh per material)
   #endif
   vFangPh = transformed.y; // height over the model's base (an instance or batch places it, never lifts it)
-  vFangPw = (modelMatrix * fangPw).xyz;`)
+  vFangPw = (modelMatrix * fangPw).xyz;${own && OWN_VERTEX_MAIN}`)
     shader.fragmentShader = 'varying vec3 vFangPw;\nvarying float vFangPh;\n' + shader.fragmentShader
-    poolShader(shader as any, pools, 'vFangPw', fade ? `mix(1.0, ${fade[2].toFixed(3)}, smoothstep(${fade[0].toFixed(3)}, ${fade[1].toFixed(3)}, vFangPh))` : '1.0')
+    poolShader(shader as any, pools, 'vFangPw', fade ? `mix(1.0, ${fade[2].toFixed(3)}, smoothstep(${fade[0].toFixed(3)}, ${fade[1].toFixed(3)}, vFangPh))` : '1.0', own)
   }
   m.customProgramCacheKey = () => key() + '|pools' + (fade ? fade.join(',') : '')
   m.needsUpdate = true
