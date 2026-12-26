@@ -171,7 +171,7 @@ def cell_of_stand(g, x, y, f):
 
 @pytest.mark.parametrize("f", range(4))
 def test_the_stand_is_the_size_notes_right_outside_the_front(f):
-    want = [(1.4, -2.2, 132), (2.2, 1.4, 222), (-1.4, 2.2, 312), (-2.2, -1.4, 42)][f]
+    want = [(0.5, -2.2, 48), (2.2, 0.5, 138), (-0.5, 2.2, 228), (-2.2, -0.5, 318)][f]
     assert fv.forge_stand(100, 200, f) == pytest.approx((100 + want[0], 200 + want[1], want[2]))
     g = game()
     x, y = spot(g, f)
@@ -180,6 +180,10 @@ def test_the_stand_is_the_size_notes_right_outside_the_front(f):
     assert k not in g.nav._cells_in_rect(x0, y0, x1, y1) and math.hypot(cx - x, cy - y) == pytest.approx(math.sqrt(10))
     dx, dy = fv.DOOR_DIR[f]
     assert (cx - x) * dx + (cy - y) * dy == pytest.approx(3.0)  # on the front
+    # the front cell on the anvil's side (size note 3; the stand moved to the anvil's other side within it, 2026-12-26)
+    assert (cx - x, cy - y) == pytest.approx([(1, -3), (3, 1), (-1, 3), (-3, -1)][f])
+    ax, ay = [(0.95, -1.7), (1.7, 0.95), (-0.95, 1.7), (-1.7, -0.95)][f]  # the anvil, which it faces
+    assert math.degrees(math.atan2(ay - want[1], ax - want[0])) % 360 == pytest.approx(want[2], abs=0.1)
 
 
 @pytest.mark.parametrize("what", ["rock", "wall", "ghost", "torch", "gate", "water", "edge", "stand"])

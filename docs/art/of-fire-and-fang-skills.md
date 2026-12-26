@@ -31,16 +31,16 @@ The side walls also give repairers something to hit at the `repair` clip's heigh
 
 ## 3. The smith's spot
 
-- Stands at **(1.4, 2.2)**, in the front cell on the anvil's side, 0.2 outside the footprint, facing the anvil: turned 42
-  degrees left from straight in. So the body never covers the anvil from the camera, and the blows show from every side.
+- Stands at **(0.5, 2.2)** (was (1.4, 2.2) until 2026-12-26: at the default facing the smith's back hid the hammer), in the
+  same front cell on the anvil's side, 0.2 outside the footprint, facing the anvil: turned 42 degrees right from straight in. So the body never covers the anvil from the camera, and the blows show from every side.
 - On the map (x east, y north), from the footprint's centre:
 
 | f | front faces | stand | smith faces (degrees, counter-clockwise from east) |
 |---|---|---|---|
-| 0 | south | (1.4, -2.2) | 132 |
-| 1 | east | (2.2, 1.4) | 222 |
-| 2 | north | (-1.4, 2.2) | 312 |
-| 3 | west | (-2.2, -1.4) | 42 |
+| 0 | south | (0.5, -2.2) | 48 |
+| 1 | east | (2.2, 0.5) | 138 |
+| 2 | north | (-0.5, 2.2) | 228 |
+| 3 | west | (-2.2, -0.5) | 318 |
 
 - One fixed spot, not "any free cell": the anvil is only on that side. **For the cto (step 18):** that one cell must be
   walkable when the forge is placed, and nothing may be built on it later. If it is blocked anyway, nobody works: no

@@ -40,7 +40,7 @@ export const BOX: Record<Kind, [number, number, number] | null> = {
 };
 /** Where a forge's smith stands from the footprint's centre, map metres (y north), and the way it looks in degrees, per
  *  facing (fang_village.FORGE_STAND). That spot's nav cell must be free and stays free (VS-R15). */
-export const FORGE_STAND: readonly (readonly [number, number, number])[] = [[1.4, -2.2, 132], [2.2, 1.4, 222], [-1.4, 2.2, 312], [-2.2, -1.4, 42]];
+export const FORGE_STAND: readonly (readonly [number, number, number])[] = [[0.5, -2.2, 48], [2.2, 0.5, 138], [-0.5, 2.2, 228], [-2.2, -0.5, 318]];
 export function forgeStand(x: number, y: number, f: number): { x: number; y: number; a: number } {
   const [dx, dy, a] = FORGE_STAND[f];
   return { x: x + dx, y: y + dy, a };

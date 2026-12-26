@@ -87,7 +87,7 @@ TORCH_POST_R = 0.5  # a torch's post (0.15 m) + a body (0.35 m)
 BURN = {"torch": 2, "brazier": 4}  # wood each night, paid at dusk; unpaid = unlit tonight
 # the forge (VS items 7, size note 3): where its smith stands from the footprint's centre and which way it looks, per
 # facing; the one nav cell that spot lies in must be free when a forge is placed, and stays free (VS-R15)
-FORGE_STAND = ((1.4, -2.2, 132.0), (2.2, 1.4, 222.0), (-1.4, 2.2, 312.0), (-2.2, -1.4, 42.0))
+FORGE_STAND = ((0.5, -2.2, 48.0), (2.2, 0.5, 138.0), (-0.5, 2.2, 228.0), (-2.2, -0.5, 318.0))
 FORGE_S = 15.0  # worker-seconds a weapon
 FORGE_COST = {"bow": {"wood": 8}, "sword": {"wood": 4, "stone": 2}, "axe": {"wood": 4, "stone": 2}, "pike": {"wood": 8}}  # 40%
 COMMAND_R = fang_maps.RADII["command_r"]  # art 17 step A: 25 m (step 5; kept at the 18 m camera: its far corners sit ~30 m out); orders reach villagers this close to your hero; you build this close to your hero (S2)
