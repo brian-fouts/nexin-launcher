@@ -192,10 +192,10 @@ class BotBrains:
             return
         b = free_tower
         dx, dy = b.door
-        mine = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and v.leader is None
-                and v.post is None and v.uid not in self._arming and v.uid not in self.tower_crew.values()]
+        mine = [v for v in self.units.values() if self.bot_may(v) and v.post is None
+                and v.uid not in self.tower_crew.values()]
         near = lambda v: (math.hypot(v.x - dx, v.y - dy), v.uid)  # noqa: E731
-        bows = [v for v in mine if v.kind == self.SOLDIER and (v.w or "bow") == "bow" and not v.errand]
+        bows = [v for v in mine if v.kind == self.SOLDIER and (v.w or "bow") == "bow"]
         if bows:
             v = min(bows, key=near)
             v.job, v.path, v.preq, v.dest = ("hold", dx, dy), [], None, None
@@ -203,17 +203,14 @@ class BotBrains:
             return
         if self.left <= ARM_DUSK_S * self._f() or not self._spare_ok(WEAPONS_COST("bow")):
             return
-        swords = [v for v in mine if v.kind == self.SOLDIER and v.w == "sword" and not v.errand and
-                  v.uid not in self.guards]
+        swords = [v for v in mine if v.kind == self.SOLDIER and v.w == "sword" and v.uid not in self.guards]
         pick = min(swords, key=near) if swords else next(iter(self._arm_workers(dx, dy)), None)
         if pick is not None and self.arm_unit(pick, "bow", None, then=("hold", dx, dy)):
             self.tower_crew[b.bid] = pick.uid
 
     def _arm_workers(self, x, y):
-        """Free workers of the bot village (no leader, no errand, not arming), nearest to (x, y) first."""
-        ws = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and v.kind == self.VILLAGER
-              and v.leader is None and not v.errand and v.uid not in self._arming and v.job and v.job[0] != "hold"
-              and not self.player_mender(v)]  # RP-R6
+        """Workers at a job a bot may take off it (`bot_may`), nearest to (x, y) first."""
+        ws = [v for v in self.units.values() if v.kind == self.VILLAGER and self.bot_may(v) and v.job and v.job[0] != "hold"]
         return sorted(ws, key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
 
     def raid_axes(self, u, free):
@@ -303,8 +300,7 @@ class BotBrains:
             self._goto(u, x, y, repath=2.0)
             return True
         if self._no_worker(u) is not None:
-            free = [v for v in self._crew(u) if v.leader is None and v.kind == self.VILLAGER  # a worker, not a soldier
-                    and not self.player_mender(v)]  # RP-R6
+            free = [v for v in self._crew(u) if v.kind == self.VILLAGER and self.bot_may(v)]  # a worker, not a soldier
             if not free:
                 return False
             self.follow_act(u, {"v": [min(free, key=self._builder_rank).uid]})  # FC8: the players' act and checks
@@ -314,12 +310,13 @@ class BotBrains:
         return False
 
     def _builder_rank(self, v):
-        """Which worker a hero bot takes to build: never the wood gatherers first (the plan runs on wood), then the
+        """Which worker a hero bot takes to build: the best Carpenter (so the same one builds each time), then by what
+        it does now: never the wood gatherers first (the plan runs on wood), then the
         water carrier; a hunter or berry picker first (food has the herds and the bushes' slack). The quarry worker
         goes after the water carrier (audit item 10: a lone stone worker isn't pulled off on day 1)."""
         job = v.job or ("hold",)
         kind = self.nodes[job[1]]["kind"] if job[0] == "gather" and 0 <= job[1] < len(self.nodes) else job[0]
-        return {"hunt": 0, "hold": 0, "berries": 1, "water": 3, "stone": 3.5, "wood": 4}.get(kind, 2)
+        return -self.carpenter_steps(v), {"hunt": 0, "hold": 0, "berries": 1, "water": 3, "stone": 3.5, "wood": 4}.get(kind, 2)
 
     def _plan_spot(self, kind, r, i):
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]

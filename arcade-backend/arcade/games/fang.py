@@ -12,7 +12,7 @@ The static map never goes in a snapshot (cto N2): views carry only `map_id` + `m
 import math
 import time
 
-from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
+from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_skills, fang_sun, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
 from .fang_botday import BotDay
 from .fang_botnight import BotNight
@@ -22,6 +22,7 @@ from .fang_creatures import CreatureRules
 from .fang_night import DuskReturn
 from .fang_repair import Repairs
 from .fang_sabotage import Sabotage
+from .fang_skills import Skills
 from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_teach import Teach
 from .fang_vampire import VampireCore
@@ -134,7 +135,7 @@ class Unit:
         self.shade_end = None  # young vampires: seconds until the sun reaches its spot (None = not within the window)
         self.retreat = None  # a vampire bot's way to shade (waypoints); always None for a person's vampire
         self.sunmemo = None  # young vampires: the look-ahead memo
-        self.mult = 1.0  # speed multiplier (hungry x0.75, carrying x0.7: fang_village)
+        self.mult = 1.0  # speed multiplier (hungry x0.75, carrying x0.7 to x1: fang_skills.walk_mult)
         # villagers (fang_village): order, load, path, work timer, hunger, watchtower post, bow cooldown
         self.job = None
         self.carry = None
@@ -156,6 +157,13 @@ class Unit:
         self.mend_by = self.mend_base = self.mend_tgt = None
         self.errand = False
         self.fsteer = None
+        # villager skills (fang_skills, VS-R1, R12), None for everybody else: base work and value per skill, progress not
+        # credited yet, the skills as the human view sends them; a player gave it its job
+        n = len(fang_skills.SKILLS) if kind in (VILLAGER, SOLDIER) else 0
+        self.sk_w, self.sk = ([0.0] * n, [0.0] * n) if n else (None, None)
+        self.sk_due = 0.0
+        self.sk_out = None
+        self.by_hand = False
         self.cd = 0.0
         self.shoot_end = 0.0
         self.navv = -1  # fang_village: the nav_version its path legs were last checked against (I2b)
@@ -227,7 +235,8 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Repairs, Sabotage, Village, BaseGame):
+class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Repairs,
+           Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -295,6 +304,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self._sun_init()
         self._vampire_init()
         self._night_init()  # step 10: dusk return (fang_night)
+        self._skills_init()  # step 17a: villager skills, "given by hand" (fang_skills)
         self._repair_init()  # the villagers' Repair job (fang_repair)
         self._sabotage_init()  # step 11 (RP): a gate's bar, a brazier
         self._perception_init()  # step 7: per-player knowledge (perception.py)

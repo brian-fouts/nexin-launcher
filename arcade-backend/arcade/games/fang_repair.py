@@ -18,6 +18,7 @@ import functools
 import math
 
 from .fang_night import LIT_SPOT
+from .fang_skills import CARPENTER
 from .fang_village import BUILD_S, BURN, HUNGRY_MULT, KINDS, REPAIRING, paid_cost, why_
 
 LISTED = 90  # a building is on the list at this HP % or less (the wire's 5% steps: 91% shows as 95)
@@ -133,6 +134,7 @@ class Repairs:
     def order_mend(self, pid, vs, bid=None):
         """These workers repair until told otherwise (`pid` None: a bot's order). Returns a notice (Why) or None."""
         for v in vs:
+            self.give_by_hand(pid, v)
             day_job = self.dusk_jobs.get(v.uid)
             if not v.mend:
                 if v.leader is not None:  # a follower goes back to the job F took it off
@@ -182,12 +184,7 @@ class Repairs:
         job = v.mend_base
         if job and (job[0] == "hold" or self._job_ok(job)):
             return job
-        homes = self.storehouses()
-        if not homes:
-            return ("hold", v.x, v.y)
-        x, y = min(homes, key=lambda b: (math.hypot(b.cx - v.x, b.cy - v.y), b.bid)).door
-        spots = self._slots(x, y, 12, ring0=False)
-        return ("hold", *(spots[v.uid % len(spots)] if spots else (x, y)))
+        return self._by_storehouse(v)
 
     def _mend_home(self, v):
         """Back to the job before; while the village goes in for the night, on to the light (fang_night)."""
@@ -496,8 +493,8 @@ class Repairs:
 
     # ------------------------------------------------------------------------------------------- the work
     def carpenter(self, u):
-        """The Carpenter skill 0..1 (villager skills, step 17a): nobody has one yet."""
-        return 0.0
+        """u's Carpenter skill 0..1: it builds and mends x (1 + this)."""
+        return u.sk[CARPENTER]
 
     def _mend_leave(self, u, bid):
         """Left unfinished (short, dark, struck, no path): not again before RETRY_S, on to the next or home."""
@@ -550,6 +547,7 @@ class Repairs:
             s = min(1.0 - b.fix, ws / (MEND_BROKEN_X * BUILD_S[b.kind]))
             why = self._mend_charge(b, MEND_FEE[b.kind], s)
             if why is None:
+                self.worked(u, s * MEND_BROKEN_X * BUILD_S[b.kind])
                 b.fix += s
                 if b.fix >= 1.0 - 1e-9:
                     self._unbroken(b)
@@ -557,6 +555,7 @@ class Repairs:
             s = min(1.0 - b.hp / b.max, ws / (MEND_HP_X * BUILD_S[b.kind]))
             why = self._mend_charge(b, paid_cost(b.kind, b.stone), MEND_SHARE * s)
             if why is None:
+                self.worked(u, s * MEND_HP_X * BUILD_S[b.kind])
                 gain = b.max * s
                 if b.hp + gain >= b.max - 1e-6:
                     gain = b.max - b.hp
@@ -607,9 +606,8 @@ class Repairs:
             return
         row = self.hrows[todo[0][2]][0]
         x, y = (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
-        free = [v for v in workers if not v.mend and v.leader is None and not v.errand and v.uid not in self._arming
-                and v.job and (rest or v.job[0] != "hold")]
-        free.sort(key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
+        free = [v for v in workers if self.bot_may(v) and not v.mend and v.job and (rest or v.job[0] != "hold")]
+        free.sort(key=lambda v: (-self.carpenter_steps(v), math.hypot(v.x - x, v.y - y), v.uid))  # the best carpenter
         if free:
             self.order_mend(None, free[:want - len(mine)])
 

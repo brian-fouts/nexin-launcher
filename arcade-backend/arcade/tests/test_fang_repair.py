@@ -128,6 +128,12 @@ def at_work(g, b, v=None, mend=True):
     return v
 
 
+def unlearning(g):
+    """Nobody gets better at it meanwhile (villager skills): the times are a beginner's from start to end."""
+    g.credit = lambda *a: None
+    return g
+
+
 def mend_time(g, b, v, most=120.0):
     """Seconds until b is whole."""
     t0 = g.t
@@ -387,7 +393,7 @@ def test_nothing_to_mend_it_cuts_wood_a_wall_drops_it_mends_then_cuts_again():
 @pytest.mark.parametrize("kind,secs", [("wall", 8), ("gate", 12), ("tower", 30), ("torch", 4), ("brazier", 6),
                                        ("bell", 10), ("storehouse", 24)])
 def test_the_time_from_nothing_to_whole_by_day(kind, secs):
-    g = game()
+    g = unlearning(game())
     b = build(g, kind, hp=1e-6)
     g.res.update(wood=999, stone=999)
     clock(g, 100.0)
@@ -397,7 +403,7 @@ def test_the_time_from_nothing_to_whole_by_day(kind, secs):
 @pytest.mark.parametrize("kind,secs", [("gate", 6), ("brazier", 3)])
 def test_the_time_for_a_bar_and_a_brazier_by_day_and_by_night(kind, secs):
     for t, k in ((100.0, 1), (FALL + 60, 2)):
-        g = game()
+        g = unlearning(game())
         b = build(g, kind, broken=True)
         g.res.update(wood=999, stone=999)
         clock(g, t)
@@ -406,7 +412,7 @@ def test_the_time_for_a_bar_and_a_brazier_by_day_and_by_night(kind, secs):
 
 def test_night_is_half_as_fast_hunger_three_quarters_and_a_master_twice():
     def secs(t=100.0, hungry=0, skill=None):
-        g = game()
+        g = unlearning(game())
         b = build(g, hp=1e-6)
         g.res["wood"] = 999
         if skill is not None:
@@ -415,7 +421,7 @@ def test_night_is_half_as_fast_hunger_three_quarters_and_a_master_twice():
         v = at_work(g, b)
         v.hungry = hungry
         return mend_time(g, b, v)
-    assert game().carpenter(None) == 0.0  # the hook, until villager skills
+    assert game().carpenter(workers(game())[0]) == 0.0
     assert secs() == secs(skill=0.0) == pytest.approx(8, abs=0.11)
     assert secs(skill=1.0) == pytest.approx(4, abs=0.11)
     assert secs(t=FALL + 60) == pytest.approx(16, abs=0.11)

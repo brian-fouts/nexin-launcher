@@ -13,7 +13,7 @@ from arcade.games import fang_village as fv
 from arcade.games import fang_visit as fvi
 from arcade.tests.fang_leaks import assert_human_blind, assert_vampire_blind
 from arcade.tests.test_fang_repair import (DT, FALL, H, V, at_work, build, centre, clock, game, mend_time, order, said,
-                                           see, step, workers)
+                                           see, step, unlearning, workers)
 from arcade.tests.test_fang_visit import go, stage
 from arcade.tests.timing import best_of, cpu_ms, perf_scale
 
@@ -125,9 +125,10 @@ def test_every_id_that_wont_do_gets_the_same_answer():
     assert out == [[fs.SAB_NO["none"]]] * 3
 
 
-def test_from_afar_a_gate_destroyed_unseen_answers_as_one_that_stands():
-    g, b, u = night_with()
-    gone = build(g, "gate", i=3)
+@pytest.mark.parametrize("kind", ["gate", "brazier"])
+def test_from_afar_one_destroyed_unseen_answers_as_one_that_stands(kind):
+    g, b, u = night_with(kind)
+    gone = build(g, kind, i=3 if kind == "gate" else 0)
     know(g, gone)
     snap = g.vrows[gone.bid]
     g.destroy_building(gone.bid)
@@ -712,7 +713,7 @@ def test_the_bar_is_mended_for_its_fee_and_shut_again():
     see(g, b)
     g.mend_hold.clear()
     g.res["wood"] = 100
-    assert mend_time(g, b, at_work(g, b)) == pytest.approx(6.0, abs=0.11)
+    assert mend_time(unlearning(g), b, at_work(g, b)) == pytest.approx(6.0, abs=0.11)
     assert g.res["wood"] == 95 and not g._free(b.cx, b.cy, V)
 
 

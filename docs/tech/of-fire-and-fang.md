@@ -1280,8 +1280,9 @@ VS-R1 **State on `Unit`:** `sk_w` (base work W, floats) and `sk` (values 0..1), 
     mirrored by a fixture the vitest reads. Only `W` is written; `sk[i] = 1 - exp(-W / T)` is
     recomputed there and nowhere else, in one function `credit(u, i, w)`. Heroes, creatures, vampires: `sk` is None.
 VS-R2 **Credited on work done, never per tick for everyone.** A load: once, when it is picked up (5 s, whatever the skill or hunger).
-    Building, upgrade, repair, forging: the step adds `dt / f x hungry` to one float on the worker, credited when it reaches 1 s and
-    when it leaves the job. Not multiplied by (1 + s) or by the night x 0.5 of a repair: it is the worker's own time. An arrow: as it is loosed; a blow: as it lands, with the
+    Building, repair, forging: the step adds the **progress made** to one float on the worker: own time `dt / f x hungry x (1 + s)`, and x 0.5
+    for a repair at night (brief item 1; corrected 2026-12-26). Credited once for each second of its own time (the float reaches 1 + s) and
+    when it leaves the job. A stone upgrade takes no time once the worker is there (as built), so it counts nothing. An arrow: as it is loosed; a blow: as it lands, with the
     **base** interval. Tests: 100 ticks of 60 idle or walking villagers = 0 `credit` calls; one second of work = at most 1 a worker;
     the brief's item 1 tests.
 VS-R3 **No skill out of nothing.** Work that costs nothing trains nothing: no credit for a teardown, for a repair step the stock couldn't pay (RP-R12), for a smith
@@ -1290,15 +1291,16 @@ VS-R3 **No skill out of nothing.** Work that costs nothing trains nothing: no cr
 VS-R4 **Where speed enters**, each a read of `u.sk` at one place, no second copy of the formula:
     - load time in `_gather` and in `_hunt`'s butchering: `LOAD_S x f / (1 + s)`;
     - `u.mult` in `_villager`: carrying is `0.7 + 0.3 s` of the skill of the **load carried**, water 0.7. The same helper serves `fang_night.py`
-      ("home by dusk"), `_hunt_home` and `gather_trip_s`. It never passes the normal walk;
-    - `b.work` and the upgrade: rate x (1 + s), each builder by its own s. Repair: `Repairs.carpenter(u)` returns it (the hook is there);
+      ("home by dusk") and `gather_trip_s`; `_hunt_home` asks it only for the time at the carcass, since that hunter walks home empty. It never passes the normal walk;
+    - `b.work`: rate x (1 + s), each builder by its own s (the upgrade happens on arrival: nothing to speed up). Repair: `Repairs.carpenter(u)` returns it (the hook is there);
     - `strike_every(u)` x (1 - 0.2 s) for sword, axe, pike. `strike_first` stays.
 VS-R5 **Bow.** `WEAPONS["bow"]["every"]` and `BOW_CD` stay 2.0 (tests, sums and bots read them). Per archer: foe uid, arrows at it, time of the
     last. The wait after arrow n is 2.0 for n <= 4 and `2.0 - 0.4 s` from n = 5; another foe or 6 s without an arrow at this one starts at 0.
     **Trap: archers shoot only in their think slot (every 5th tick, 0.25 s), so 1.6 s would become 1.75 s.** Once five arrows have gone at a foe, the archer is also
     looked at on the tick its wait ends; at most one extra target scan an arrow. A new target is still picked in the think slot only.
     Second trap: the draw is 1.43 s and `SHOOT_S` 2.07 s, so at 1.6 s the state never ends between arrows (it already doesn't at 2.0): nothing may wait for it to end.
-    Test on the real tick, not on the formula: arrows loosed at 0, 2, 4, 6, 8, 9.6, 11.2 s (+-0.05) at Normal, and x f at Fast and Slow.
+    Test on the real tick, not on the formula: arrows loosed at 0, 2, 4, 6, 8, 9.6, 11.2 s (+-0.05) at Normal. At Fast and Slow the first five
+    arrows at one foe leave as they do today (at Fast the 0.25 s look makes 1.2 s into 1.25 s), the later ones 1.6 s x f (+-0.05) apart: only there the extra look on the tick the wait ends.
 VS-R6 **Titles** are computed only in `credit`: the code changes there or not at all (0 none; 1-9 title, 11-19 Master). The 0.05 lead rule needs
     the title held now: one int on the unit. Shown percent = `floor(100 s + 1e-9)`, so 30 and 80 on the bar are exactly the thresholds.
 
@@ -1331,12 +1333,13 @@ VS-R12 One bool on `Unit`.
     - **Set** by an act of a **player** (`pid not in self.bots`): `_command`, `_assign`, G / T / E (`order`), Arm, Repair, forge order, and guard. Setting it from inside `_command` alone would mark the hero bots' own orders.
     - **Kept** through recall, night, fleeing, a fight, dawn, hunger, becoming a soldier, a finished job (site done, bush bare), Follow and Unfollow, and the player's disconnect.
     - **Cleared** only by Free and by death. Free: `cmd` with `c: "free"`, no target, up to `MAX_PICK` ids, `_pickable`; clears the mark, `mend`, the forge
-      order and queued errands; an arm order under way ends and its goods come back once. The villager takes the same default work a settler gets at dawn (one function for both). Free on an unmarked one: a no-op.
+      order and queued errands; an arm order under way ends and its goods come back once. The villager takes the same default work a settler gets at dawn (one function for both, `default_job`; until 17a a settler got none and stood idle). Free on an unmarked one: a no-op.
 VS-R13 **Bots ask one function**, `bot_may(v)`: alive, own side, no leader, no errand, not arming, not `by_hand`, not `player_mender`. It replaces the
     conditions in `bot_build`, `_arm_workers`, `_bot_man_towers` (`mine`: soldiers too), `raid_axes` and the raid's `free`, `bot_mend`, the forge's staffing, and
     `_clear_spot` / `_aside_spot` (a marked guard isn't shifted off its post: the plan takes another spot). `_recall` runs in all-bot villages only, where nobody is marked.
-    `bot_mend` with a player in the village: `ceil(workers / 12)` in all, the player's own counted; `_mend_pass`'s "a player is here: the bots' repairers go back" rule goes, and with it its RP test
-    (`test_with_a_player_in_the_village_no_bot_orders_a_repair` becomes "never a marked one, never above the share").
+    **Not built (2026-12-26): bots that repair beside a player.** The owner's rule of 2026-12-25 (a bot never takes over a person's decisions, also of who is idle or gone) came after this
+    plan, and its guard `test_nobody_orders_a_repair_for_a_person` says that order is the person's to give. So `bot_mend` still works in all-bot villages only, and `_mend_pass`'s
+    "a player is here: the bots' repairers go back" stays, with both RP tests. Only the owner can change that.
     Test: all of these with one marked villager as the only candidate: 100 looks each, its job object unchanged.
 
 **The forge (18)**
@@ -1346,7 +1349,7 @@ VS-R15 **The stand cell.** One function `forge_stand(x, y, f)` -> the point (the
     - `can_place` takes only `along_x` today. **It needs the facing** (`f`) for a forge; all callers pass it or default to 0, and a bot tries all four.
     - At placement: the cell is inside the play area, walkable, no gate, no water, and under no building, site (also a ghost site) or post. Else `forge_front`.
     - Later: nothing may be placed on it: `can_place` refuses any footprint that covers the stand cell of a forge or forge site, posts included. Else `forge_yard`. The bots' plan, `_plan_spot` and town plans (TP) go through `can_place`, so they obey it. O(forges) a call.
-    - Texts, at most 40 characters: `forge_front` "The smith needs free ground in front", `forge_yard` "Keep the ground before the forge free". A blocked cell a vampire or an unseen beast stands in answers as free ground (CL3).
+    - Texts, at most 40 characters: `forge_front` "No room for the smith: turn the forge", `forge_yard` "The smith works here: build elsewhere". A blocked cell a vampire or an unseen beast stands in answers as free ground (CL3).
     - The stand is a fixed point, not `b.door`, not a slot: `_door` may fall back to another side. Reaching it is `_arrive(..., near=0.2)`. No way there (walled in): the smith goes back to its old job and tries again after 10 s; no work from anywhere else.
     Tests: four facings x blocked by a rock, wall, ghost site, torch, the map's edge; then each of these placed after the forge; a wall ring around it: the smith is at its old job, not standing.
 VS-R16 **When the forge breaks or is torn down.** `destroy_building` frees its cells (one `nav_version` bump, as any building). The smith stands outside the footprint, so nobody is inside and

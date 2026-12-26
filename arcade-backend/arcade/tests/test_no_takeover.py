@@ -13,7 +13,7 @@ from arcade import catalog, room as room_mod
 
 from arcade.games import fang, fang_vampire
 
-from . import test_fang_repair as rp, test_fang_sabotage as sab
+from . import test_fang_repair as rp, test_fang_sabotage as sab, test_fang_skills as sk
 from .conftest import BOT, Clock, Sock, lineup, make_room, seat
 
 SLUGS = sorted(catalog.GAMES)
@@ -27,7 +27,7 @@ CHOICES = ("mx", "my", "ax", "ay", "tx", "ty", "goal", "route", "fire", "fire2",
 BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
 ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
                      r"pay|beam|play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat|order_mend|"
-                     r"start_sabotage)(_|$)")
+                     r"start_sabotage|free_act|give_by_hand|unhand)(_|$)")
 HELD = {  # what the one who drops out was holding or had ordered when the line went dead
     "bounty-hunters": [{"mx": 0, "my": 0, "gx": 800, "gy": 60, "ax": 800, "ay": 500}],
     "chonk-sticks": [{"mx": 0, "my": 0, "gx": 300, "gy": 80, "ax": 800, "ay": 300}],
@@ -401,3 +401,62 @@ def test_a_persons_sabotage_is_theirs_and_never_on_the_bots_count():
     for _ in range(round(3.2 / sab.DT)):
         g.step(sab.DT)
     assert b.broken and g.sab_log[0][1] == u.uid and g.sab_tonight()["done"] == 0  # a person's isn't on the bots' count
+
+
+# ------------------------------------------------- Of Fire and Fang: jobs given by hand and Free (VS step 17a)
+def shared_village(marked):
+    """A person and three bot teammates, on Hard: plenty of stock, a plan to build, a tower to man, a wall to mend,
+    pikes to make and a nest to raid. `marked`: every villager got its job from the person."""
+    g = rp.game(bots=3, skill="hard")
+    g.res.update(wood=9999, stone=9999, food=9999, water=9999)
+    rp.build(g, "tower")
+    rp.build(g, hp=0.4)
+    g.beast_alarm = True
+    g.vampire_bot = lambda u: None
+    folk = [u for u in g.units.values() if u.sk is not None]
+    for v in folk:
+        v.job = ("hold", v.x, v.y) if v.kind == fang.SOLDIER else ("gather", sk.node(g, "wood")["i"])
+        if marked:
+            g.give_by_hand("h0", v)
+    return g, folk
+
+
+def spy_on_bot_orders(g, folk):
+    """Every way a villager's job, leader or order changes hands, seen from inside the bots' own think."""
+    moved, real = [], g.hero_bot
+
+    def look(v):
+        return v.job, v.leader, v.errand, list(v.errands), v.mend, v.mend_by, v.by_hand, v.aside, v.post, v.uid in g._arming
+
+    def think(u, dt):
+        was = {v.uid: look(v) for v in folk if v.alive}
+        real(u, dt)
+        moved.extend((u.pid, v.uid, was[v.uid], look(v)) for v in folk if v.uid in was and look(v) != was[v.uid])
+    g.hero_bot = think
+    return moved
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
+def test_no_bot_moves_a_villager_a_person_gave_a_job(night, here):
+    """Nor sets one free: the marks and the jobs are the person's, also when they only sit there or their line is dead."""
+    g, folk = shared_village(marked=True)
+    if night:
+        rp.clock(g, rp.FALL + 30)
+    leave(g, "h0", here)
+    begun, _ = spy_on_actions(g, {"h0"})
+    moved = spy_on_bot_orders(g, folk)
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+    assert moved == [] and begun == []
+    assert all(v.by_hand for v in folk if v.alive) and any(v.alive for v in folk)
+
+
+def test_the_bots_of_that_village_do_give_orders_to_the_others():
+    """So the test above looks at something: without the marks they build and arm within the same minute. Never "Repair",
+    that order stays the person's (`test_nobody_orders_a_repair_for_a_person`)."""
+    g, folk = shared_village(marked=False)
+    moved = spy_on_bot_orders(g, folk)
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+    assert moved and not any(now[4] or now[6] for _, _, _, now in moved)

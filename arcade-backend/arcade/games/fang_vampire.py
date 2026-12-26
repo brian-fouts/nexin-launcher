@@ -289,6 +289,7 @@ class VampireCore:
         u.target = None
         u.act = None
         self._mend_clear(u)
+        self._unhand(u)
         self.log_death(u, self.units.get(by) if by is not None else None, cause)  # step 9: the results story
         self.note_death(u, self.units.get(by) if by is not None else None, cause, self._kill_ranged)  # the coach
         self.night_note_death(u, self.units.get(by) if by is not None else None)  # step 11: the night's lines

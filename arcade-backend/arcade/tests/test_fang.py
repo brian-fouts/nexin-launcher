@@ -432,6 +432,10 @@ def max_load(seed=7):
         p0, p1, p2, p3 = g.play  # step 5: the forest north of the village (was 160-480, 280-480 on the 640 m map)
         u = g.spawn(fang.CREATURE, fang.WILD, *g._walkable(rng.uniform(p0 + 5, p2 - 5), rng.uniform(vy + 25, p3 - 5)))
         u.home = (u.x, u.y, 30.0)
+    for u in g.units.values():  # step 17a (VS-R21): 60 skilled villagers
+        if u.sk is not None:
+            for i in range(5):
+                g.credit(u, i, 30.0 + 10.0 * ((u.uid + i) % 7))
     while len(g.lights) < fang.MAX_LIGHTS:
         a = rng.uniform(0, 2 * math.pi)
         g.add_light(vx + 25 * math.cos(a), vy + 25 * math.sin(a))

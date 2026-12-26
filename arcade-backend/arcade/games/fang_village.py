@@ -26,6 +26,8 @@ HUMANS, VAMPIRES, WILD = 0, 1, 2
 CARRY = 12
 LOAD_S = 5.0  # seconds at the node per load (x the speed factor)
 CARRY_MULT = 0.7  # N1: carrying a load slows a walker to 2.1 m/s
+LOAD_SKILL = {"wood": 0, "stone": 1, "berries": 2, "meat": 2}  # a load's skill (fang_skills.SKILLS); water has none
+AT_WORK = ("build", "repair")  # the jobs that train the Carpenter second by second (fang_skills.worked)
 HUNGRY_MULT = 0.75  # N3: unfed at dawn -> moves and gathers at x0.75
 UPKEEP = {"food": 2, "water": 2}  # per human (heroes included) at each dawn
 BERRY_BUSH = 5  # food per bush, refilled at dawn; ceil(1.5 S0 / 5) bushes are in fruit (N3)
@@ -96,7 +98,8 @@ FOLLOW_RATE = 4  # follow / hold acts per player per second (refused ones counte
 # and command them, Bling-style. Three acts, one per click for the whole selection: {t:"follow", v:[ids]},
 # {t:"unfollow", v:[ids]}, {t:"cmd", v:[ids], c, tgt}. A commanded villager leaves the followers and repeats the
 # command on that target until told otherwise. F / H / G / T / E stay as shortcuts.
-CMDS = ("gather", "hunt", "build", "guard", "teardown", "repair")  # FC1 allowlist (teardown: step 12, FT1; repair: RP-R5)
+CMDS = ("gather", "hunt", "build", "guard", "teardown", "repair", "free")  # FC1 allowlist (teardown: step 12, FT1; repair:
+# RP-R5; free: VS-R12)
 TEAR_SHARE = 0.5  # step 12 (owner): taken down in half its build time, half its materials back (floored, FT1)
 MAX_PICK = 20  # FC1: ids per act
 FOLLOW_REPATH_M = 3.0  # FO4: the group's shared path is asked again only once the hero moved this far since the last ask
@@ -367,12 +370,18 @@ def shade_box(kind, cx, cy, along_x):
     return cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2, h
 
 
-def gather_trip_s(d_m, speed="normal"):
-    """Seconds for one load at a node d metres from the storehouse: out at 3 m/s, LOAD_S at the node, back carrying
-    at 2.1 m/s (N1 x0.7). The N3 table's 5 / (2d/3 + 5) leaves the carry slowdown out; this is what the game does."""
+def carry_rate(s):
+    """How a load slows the walk of a villager with skill s (0..1) at it: x0.7 at 0, x1 at 1 (VS-R4)."""
+    return CARRY_MULT + (1.0 - CARRY_MULT) * s
+
+
+def gather_trip_s(d_m, speed="normal", s=0.0):
+    """Seconds for one load at a node d metres from the storehouse, at skill s: out at 3 m/s, LOAD_S / (1 + s) at the
+    node, back carrying at 2.1 m/s (N1 x0.7; `carry_rate`). The N3 table's 5 / (2d/3 + 5) leaves the carry slowdown
+    out; this is what the game does."""
     f = fang_maps.time_factor(speed)
     v = fang_maps.unit_speed(fang_maps.WALK_SPEED, speed)
-    return d_m / v + LOAD_S * f + d_m / (v * CARRY_MULT)
+    return d_m / v + LOAD_S * f / (1.0 + s) + d_m / (v * carry_rate(s))
 
 
 def upkeep_need(humans):
@@ -1003,6 +1012,7 @@ class Village:
         for k, n in back.items():
             self.res[k] += n  # the replaced order's price, once
         self._pay(cost)
+        self.give_by_hand(pid, v)
         self._start_arm(v, w, pid)
         self.emit("arm", side=HUMANS, to=pid, n=self.name_of(v.uid), w=w, s=0)
 
@@ -1201,15 +1211,16 @@ class Village:
             return None
         return list(dict.fromkeys(v))
 
-    def _pickable(self, hero, ids):
+    def _pickable(self, hero, ids, arming=False):
         """FC2: the ids this player may command: a living human worker or soldier in their view that is their own
-        follower or a free villager within COMMAND_R of their hero, not being armed. Every other id (unknown, dead,
+        follower or a free villager within COMMAND_R of their hero, not being armed (unless `arming`). Every other id (unknown, dead,
         another hero's follower, too far, a vampire) is skipped alike: one reply for all of them."""
         out = []
         for i in ids:
             v = self.units.get(i)
             if v is None or not v.alive or v.side != HUMANS or hero.side != HUMANS or \
-                    v.kind not in (self.VILLAGER, self.SOLDIER) or v.uid in self._arming or not self._in_view(hero, v):
+                    v.kind not in (self.VILLAGER, self.SOLDIER) or (v.uid in self._arming and not arming) or \
+                    not self._in_view(hero, v):
                 continue
             if v.leader == hero.uid or (v.leader is None and math.hypot(v.x - hero.x, v.y - hero.y) <= COMMAND_R):
                 out.append(v)
@@ -1279,6 +1290,8 @@ class Village:
         ids, c = self._ids(msg), msg.get("c")
         if ids is None or c not in CMDS:
             return None
+        if c == "free":
+            return self.free_act(hero, ids)
         job = self._cmd_target(c, msg.get("tgt"))
         if job is None:
             return None  # S2: a malformed target, silent
@@ -1302,6 +1315,7 @@ class Village:
                 self.cancel_site(hero.pid, b.bid)
                 return None
         for v in vs:
+            self.give_by_hand(hero.pid, v)
             self._command(v, job)
         return None
 
@@ -1381,6 +1395,7 @@ class Village:
         else:
             v = min(ws, key=lambda v: (len(v.errands), math.hypot(v.x - x, v.y - y), v.uid))
             v.errands.append(errand)
+        self.give_by_hand(hero.pid, v)
         return v
 
     def _start_errand(self, v, errand):
@@ -1415,6 +1430,7 @@ class Village:
             v = self._free_worker(hero, node["x"], node["y"])
             if isinstance(v, str):
                 return v
+            self.give_by_hand(hero.pid, v)
             v.leader, v.prev = None, None
             v.job = ("gather", node["i"])
             v.ordered_t = self.t  # FN2
@@ -1431,6 +1447,7 @@ class Village:
             v = self._free_worker(hero, hd["x"], hd["y"])
             if isinstance(v, str):
                 return v
+            self.give_by_hand(hero.pid, v)
             v.leader, v.prev = None, None
             v.job = ("hunt", herd, False)
             v.ordered_t = self.t  # FN2
@@ -1611,6 +1628,7 @@ class Village:
             u = self.spawn(self.VILLAGER, HUMANS, *self._walkable(sx, sy))
             if u is None:
                 break
+            u.job = self.default_job(u)
             came += 1
         self.settlers = 0
         self.emit("dawn", fed=fed, hungry=hungry, starved=starved, came=came, side=HUMANS)
@@ -1650,7 +1668,9 @@ class Village:
             self._bells()
 
     def _villager(self, u, dt, f, think):
-        u.mult = (HUNGRY_MULT if u.hungry else 1.0) * (CARRY_MULT if u.carry else 1.0)
+        u.mult = self.walk_mult(u)
+        if u.sk_due and (u.job is None or u.job[0] not in AT_WORK):
+            self._settle(u)  # it left the site or the repair: the part of a second it still had
         if u.post is not None:
             u.mx = u.my = 0.0
             b = self.buildings.get(u.post)
@@ -1729,7 +1749,9 @@ class Village:
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
                 st = b.stage()
                 was = b.progress()
-                b.work += dt / f * (HUNGRY_MULT if u.hungry else 1.0)
+                ws = dt / f * (HUNGRY_MULT if u.hungry else 1.0) * (1.0 + self.carpenter(u))
+                self.worked(u, min(ws, BUILD_S[b.kind] - b.work))  # VS-R2: the progress it made
+                b.work += ws
                 b.hp = min(b.max, b.hp + b.max * (1 - SITE_HP0) * (b.progress() - was))  # N4: max x (0.1 + 0.9 p)
                 if not b.solid and b.work >= min(SOLID_WS, BUILD_S[b.kind]) and b not in self._to_solid:
                     self._to_solid.append(b)
@@ -1799,8 +1821,10 @@ class Village:
             u.state = WORKING + LOADS.index(node["kind"])
             u.a = math.degrees(math.atan2(fy - u.y, fx - u.x)) if (fx, fy) != (u.x, u.y) else u.a
             u.work += dt * (HUNGRY_MULT if u.hungry else 1.0)
-            if u.work >= LOAD_S * f:
+            if u.work >= LOAD_S * f / (1.0 + self.load_skill(u, node["kind"])):
                 u.work = 0.0
+                if node["kind"] in LOAD_SKILL:
+                    self.credit(u, LOAD_SKILL[node["kind"]], LOAD_S)  # VS-R2: a load counts 5 s at any speed
                 n = CARRY
                 if node["kind"] == "berries":
                     n = min(CARRY, node["amt"])
@@ -1808,7 +1832,7 @@ class Village:
                 u.carry = (node["kind"], n)
 
     def _deliver(self, u, think):
-        """Walks the load home to the nearest storehouse (at x0.7) and adds it to the stock."""
+        """Walks the load home to the nearest storehouse (at `carry_mult`) and adds it to the stock."""
         homes = self.storehouses()
         if not homes:
             self._halt(u)
@@ -1884,8 +1908,9 @@ class Village:
         u.state = WORKING + LOADS.index("meat")
         u.a = math.degrees(math.atan2(prey.y - u.y, prey.x - u.x)) if (prey.x, prey.y) != (u.x, u.y) else u.a
         u.work += dt * (HUNGRY_MULT if u.hungry else 1.0)
-        if u.work >= LOAD_S * f:
+        if u.work >= LOAD_S * f / (1.0 + self.load_skill(u, "meat")):
             u.work = 0.0
+            self.credit(u, LOAD_SKILL["meat"], LOAD_S)
             u.carry = ("meat", ANIMAL_FOOD)
             self.carcasses.pop(prey.uid, None)  # the carcass is used up
             u.job = ("hunt", herd, spare)
@@ -1905,7 +1930,7 @@ class Village:
         homes = self.storehouses()
         speed = fang_maps.unit_speed(u.base, self.speed)
         walk = min((math.hypot(b.cx - u.x, b.cy - u.y) for b in homes), default=0.0) / max(0.1, speed)
-        return self.left <= HUNT_HOME_S * f + walk + LOAD_S * f
+        return self.left <= HUNT_HOME_S * f + walk + LOAD_S * f / (1.0 + self.load_skill(u, "meat"))
 
     def _prey_taken(self, u):
         """Prey uids other hunters have picked (T2: the hunters are listed once per tick)."""
@@ -2361,4 +2386,4 @@ class Village:
         people = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS)
         return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people,
                                                                 price["food"], price["water"]],
-                "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"], **self.mend_view()}
+                "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"], **self.mend_view(), **self.skill_view()}

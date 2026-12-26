@@ -5469,7 +5469,8 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
   change it. Free: clears the mark and any standing order; the villager takes the village's default work, and keeps all skills.
 - **Hero bots** never take, arm, or re-order a marked villager, in any village: every bot pick asks `bot_may(v)` (VS-R13). Of those left, they pick a builder and a repairer by the highest Carpenter
   value in steps of 0.1, then by today's order. So the same one builds each time.
-- **Repairers beside a player (from 17a):** at most ceil(workers / 12), the player's own counted in, unmarked only, by RP item 3's rules. If the player has
+- **Repairers beside a player: not built (2026-12-26).** The owner's later rule wins: a bot never takes over a person's decisions, and the guard test names the
+  Repair order as the person's. Only all-bot villages repair by themselves. The plan was: at most ceil(workers / 12), the player's own counted in, unmarked only, by RP item 3's rules. If the player has
   that many, bots add none. The four RP notices stay; the dawn one shows only while nobody mends.
 - **Forge:** only all-bot villages build one: 24 or more starting people (S0), from day 2, when the day's plan is done and the stock after paying keeps
   `SPARE` + 20 wood. One smith, the best free one; it makes bows, on Hard pikes too after a beast alarm. Easy doesn't. Beside a player no bot builds or staffs one, but its
@@ -5896,7 +5897,7 @@ two rules): the village's own brazier puts the dark 11 to 14 m from its gate, an
 6. Limits as item 6's table; none on night 1; each bot condition blocks alone; items 6b's and 6c's tests and targets; `VISIT` aims and lights equal VB1's.
 7. N8 margins and N10 cells unchanged; night grid between 6.0 and 8.25.
 8. Each tip line shows once, in the hint slot; item 7's four notices come each time, from known damage only; nothing over the play view.
-9. With a player in the village no bot orders a repair (until VS step 17a; then "Numbers (VS)" item 8), and none takes the player's repairer; an all-bot village repairs by item 3.
+9. With a player in the village no bot orders a repair (it stays so, see VS step 17a "Built"), and none takes the player's repairer; an all-bot village repairs by item 3.
 
 ### Steps (RP)
 RP1. **Brief** (done 2026-12-25, "Numbers (RP)" above; game-designer; math only): sabotage times and ranges, repair rates (day, night x factor, Carpenter
@@ -6665,10 +6666,19 @@ Each ships alone; where a design needs a later one, it ships without that part a
         Only **Free** (or death) clears it; the villager then takes the default work a settler gets. It lands here, not in ST.
       - **Every bot pick goes through one `bot_may(v)`** (R13): `bot_build`, `_arm_workers`, `_bot_man_towers`, `raid_axes` and the raid's `free`,
         `bot_mend`, `_clear_spot` / `_aside_spot`, and from step 18 the forge's staffing. `_builder_rank` prefers the best Carpenter among those.
-      - **Bots beside a player repair from here on**, at most ceil(workers / 12) with the player's own counted, unmarked only. "A player is here: the
+      - *(not built, see "Built" below)* **Bots beside a player repair from here on**, at most ceil(workers / 12) with the player's own counted, unmarked only. "A player is here: the
         bots' repairers go back" goes, and its RP test becomes "never a marked one, never above the share" (R13).
       - *Tests:* R22's 17a list; growth only while working, none for water, no decay; yield, cost and HP unchanged; each keep and clear event of the mark;
         100 looks of every bot pick at one marked villager; Free with the usual act checks (WB4); `sabotage_no` "from afar" also for a **brazier** (R27a).
+      - **Built (2026-12-26, branch work/fang-vs, `fang_skills.py`):** the nine values, `credit`, the speeds, `by_hand`, `bot_may`, Free, and `sk` / `bh` in the human
+        view. Differences from the plan: (1) **no bot repairs beside a player**: the owner's rule of 2026-12-25 forbids it, the RP behaviour stays; (2) a stone
+        upgrade has no working time in the code, so the Carpenter neither gains from it nor speeds it up; (3) a settler had **no** default work until now
+        (it stood idle): it now takes the same as one set free, the starting job with the fewest hands (the quarry first while under its share); a soldier set free
+        holds by the storehouse; (4) a raid that ends no longer pulls back a soldier a player took along or gave a job meanwhile.
+        **Measured:** no more than 0.01 ms a tick at max load; human view 2.4 KB, 3.6 KB in the message with the skills. Day-1 income +4.5% (531 -> 555 goods on Fast).
+        **Sims:** seed 4 of the 1v1 pacing runs now loses its vampire bot: a level 3 leaves its nest by day, goes for a villager and burns in the sun. The day
+        hunt of the bot is not touched here; it is a matter for the VB follow-up.
+        Over seeds 1-96 (before -> now): bot vampires dead 0 -> 1, a siege on night 2 in 80 -> 82, so the average did not move.
     - **17b weapon skill, titles, missing notice** (R5, R6, R9-R11): strike and shot intervals; titles on change, skills once a second; the titled notices.
       Step 15 changes nothing in the vampire bot's ramp ("Numbers (VS)" item 4).
       *Tests:* R22's 17b list; **the bow on the real tick**, not by formula: 0, 2, 4, 6, 8, 9.6, 11.2 s (+-0.05) at Normal, Fast and Slow as item 3; the

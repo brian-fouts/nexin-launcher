@@ -495,7 +495,8 @@ def test_the_default_village_gathers_as_much_as_step_5_over_a_day():
         last = dict(g.res)
     total = got["food"] + got["water"] + got["wood"]
     assert total >= STEP5_DAY_GATHER, (total, STEP5_DAY_GATHER)  # never starve the economy
-    assert abs(total - STEP10_DAY_GATHER) <= 0.03 * STEP10_DAY_GATHER, (total, STEP10_DAY_GATHER)
+    assert total >= STEP10_DAY_GATHER, (total, STEP10_DAY_GATHER)
+    assert abs(total - SKILLS_DAY_GATHER) <= 0.03 * SKILLS_DAY_GATHER, (total, SKILLS_DAY_GATHER)
 
 
 # food 39 + water 132 + wood 126 on the step 5 90 m map (bdad9c20 + the step 5 map WIP; was 189 on the 640 m map at
@@ -503,3 +504,4 @@ def test_the_default_village_gathers_as_much_as_step_5_over_a_day():
 # the nests and come home by dusk - 30 s, which lifts it to 309 (more income, as asked; never less)
 STEP5_DAY_GATHER = 309
 STEP10_DAY_GATHER = 531  # carry 12 + the hearth torch, same seed (step 10, 2026-12-20)
+SKILLS_DAY_GATHER = 555  # + villager skills (VS step 17a): + 4.5% on day 1, "Numbers (VS)" item 9 says 4 to 7%

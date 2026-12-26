@@ -205,9 +205,7 @@ class DuskReturn:
         m = lit.field[k] if k >= 0 else math.inf
         if m == math.inf:  # standing on a blocked cell (a post, a rock edge): the straight line
             m = min(math.hypot(s[1] - u.x, s[2] - u.y) for s in lit.spots)
-        from .fang_village import CARRY_MULT, HUNGRY_MULT  # (fang_village imports this module's mixin via fang)
-        mult = (HUNGRY_MULT if getattr(u, "hungry", False) else 1.0) * (CARRY_MULT if u.carry else 1.0)  # as of now
-        v = fang_maps.unit_speed(fang_maps.WALK_SPEED, self.speed) * mult
+        v = fang_maps.unit_speed(fang_maps.WALK_SPEED, self.speed) * self.walk_mult(u)  # as of now
         return m / v
 
     def dusk_check(self, u):

@@ -218,7 +218,7 @@ def test_a_hunter_kills_an_animal_butchers_it_and_carries_12_food_home_at_carry_
     assert w.carry == ("meat", fv.ANIMAL_FOOD) and len(herd_units(g, 0)) == before - 1
     # its path home comes within a tick or two (it stands idle while it waits, never a carry walk in place)
     assert run(g, 1.0, dt=0.05, until=lambda: w.state == fv.CARRYING + fv.LOADS.index("meat"))
-    assert w.mult == pytest.approx(fv.CARRY_MULT)
+    assert w.sk[2] > 0 and w.mult == pytest.approx(fv.carry_rate(w.sk[2]))  # its first load has taught it a little
     assert run(g, 120, dt=0.1, until=lambda: g.res["food"] > food)
     assert g.res["food"] == food + fv.ANIMAL_FOOD == food + 12 and w.carry is None
     assert w.job[0] == "hunt"  # and goes back for the next one

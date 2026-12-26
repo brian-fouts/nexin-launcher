@@ -402,14 +402,15 @@ class BotPlans:
         x0, y0, x1, y1 = self.footprint(kind, x, y, ax)
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         for v in self.units.values():
-            if v.alive and v.side == self.HUMANS_SIDE and v.pid is None and v.leader is None and v.job and \
-                    v.job[0] == "hold" and x0 - 1.0 <= v.job[1] <= x1 + 1.0 and y0 - 1.0 <= v.job[2] <= y1 + 1.0:
+            if not self.bot_may(v):
+                continue  # one a player posted there stays: the plan takes another spot or waits
+            if v.job and v.job[0] == "hold" and x0 - 1.0 <= v.job[1] <= x1 + 1.0 and \
+                    y0 - 1.0 <= v.job[2] <= y1 + 1.0:
                 d = math.hypot(v.job[1] - vx, v.job[2] - vy) or 1.0
                 v.job = ("hold", *self._walkable(v.job[1] + 3.0 * (vx - v.job[1]) / d, v.job[2] + 3.0 * (vy - v.job[2]) / d))
                 if v.post is not None:
                     self._leave_post(v)
-            elif v.alive and v.side == self.HUMANS_SIDE and v.kind == self.VILLAGER and v.pid is None and \
-                    v.leader is None and not v.carry and not v.path and v.mx == 0.0 and v.my == 0.0 and \
+            elif v.kind == self.VILLAGER and not v.carry and not v.path and v.mx == 0.0 and v.my == 0.0 and \
                     x0 - 0.5 <= v.x <= x1 + 0.5 and y0 - 0.5 <= v.y <= y1 + 0.5:
                 # a worker waiting on the site (bushes picked bare: it waits where it stood) steps off it and waits
                 # there; never onto another site the plan still needs (siege pacing fix: the ring closed on 23 of 24)
@@ -528,8 +529,7 @@ class BotPlans:
         if t_need > t_left:
             return None  # not home by dusk - 30 s: another day
         from .fang_village import COMMAND_R
-        free = sorted((v for v in self.units.values() if v.alive and v.kind == self.SOLDIER and v.side == self.HUMANS_SIDE
-                       and v.leader is None and v.post is None and v.uid not in self._arming
+        free = sorted((v for v in self.units.values() if v.kind == self.SOLDIER and self.bot_may(v) and v.post is None
                        and math.hypot(v.x - u.x, v.y - u.y) <= COMMAND_R),
                       key=lambda v: (v.w != "axe", math.hypot(v.x - u.x, v.y - u.y), v.uid))  # N17: axes first
         if self.bot_skill == "hard" and self.raid_axes(u, free):
@@ -549,8 +549,8 @@ class BotPlans:
     def _raid_end(self, u, r):
         for uid in r["soldiers"]:
             v = self.units.get(uid)
-            if v is None or not v.alive:
-                continue
+            if v is None or not v.alive or v.by_hand or v.leader not in (None, u.uid):
+                continue  # a player gave it a job or took it along since
             v.leader, v.errand, v.errands, v.fsteer = None, False, [], None
             v.path, v.preq, v.dest = [], None, None
             job = r["jobs"].get(uid)
@@ -566,7 +566,8 @@ class BotPlans:
         sx, sy = r["spot"]
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         home = PATH_SLACK * math.hypot(u.x - vx, u.y - vy) / self.speed_of(u)
-        party = [self.units[i] for i in r["soldiers"] if i in self.units and self.units[i].alive]
+        party = [v for i in r["soldiers"] if (v := self.units.get(i)) is not None and v.alive and not v.by_hand
+                 and v.leader in (None, u.uid)]  # (one a player gave a job or took along is theirs now)
         if self.phase != "day" or self.left - RAID_HOME_S * f < home or not party:
             self._raid_end(u, r)  # home by dusk - 30 s (or the party is gone)
             return False
