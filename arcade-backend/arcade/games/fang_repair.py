@@ -157,6 +157,8 @@ class Repairs:
         now becomes `mend_base`, what it does while there is nothing to do for the order."""
         self.give_by_hand(pid, v)
         day_job = self.dusk_jobs.get(v.uid)
+        if v.job and v.job[0] == "arm":  # a bot's order to take up a weapon ends (`_arm_refunds` gives back what it took)
+            v.job, v.path, v.preq, v.dest = None, [], None, None
         if not v.mend:
             if v.leader is not None:  # a follower goes back to the job F took it off
                 job, v.prev = v.prev, None

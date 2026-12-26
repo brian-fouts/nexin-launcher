@@ -24,7 +24,7 @@ import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, gatherWord, o
 import { Channel, OnceTips, REPAIR_FIRST, SABOTAGE_R, SABOTAGE_S, SABOTAGE_TIP_R, TIP, WAY_IN, barDuskLine, hurtAt, mendingLine, rectDist, repairTile, sabDesc, sabotageTarget, sabotageTile, standBy, workBuilding } from "./fangRepair";
 import { SelectMarks } from "./fangSelectMarks";
 import { Crew, FORGE_SHOP, FirstMeetings, choiceLine, crewPanel, firstTitle, forgeAt, forgeItems, forges, freeLine, freeTile, lampWood, smithLine, smithTrouble, type FirstTitle } from "./fangSkills";
-import { CHANGE_TILE, PLAN_KEY, PLAN_TILE, PLAN_WHO, StandsLine, VoteState, PROPOSE_R, byStorehouse, offerRows, emptyLine, planLine, planOf, planRow, planState, planTip, rowId, type Plan, type PlanState } from "./fangPlan";
+import { CHANGE_TILE, NextStep, PLAN_KEY, PLAN_TILE, PLAN_WHO, StandsLine, VoteState, PROPOSE_R, byStorehouse, offerRows, emptyLine, planLine, planOf, planRow, planState, planTip, rowId, type Plan, type PlanState } from "./fangPlan";
 import { PlanPanel, changeView, voteView } from "./fangVote";
 import { PlanGhosts } from "../art/fangGhosts";
 import { TitleLabels } from "./fangTitleLabels";
@@ -166,7 +166,7 @@ export default function fang(c: GameCtx): GameClient {
   // step 28 (TP): the town plan, for a person among the humans alone. `plan`: what is in force, `town`: that against what this
   // side remembers standing (both from the same static), the open vote, who has "Build the plan"
   let plan: Plan | null = null, town: PlanState | null = null, builders: number[] = [], changing = false;
-  const vote = new VoteState(), standsLine = new StandsLine();
+  const vote = new VoteState(), standsLine = new StandsLine(), next = new NextStep();
   const ghosts = isPlayer ? new PlanGhosts((x, z) => ground(x, -z)) : null;
   if (ghosts) {
     scene.scene.add(ghosts.mesh);
@@ -182,12 +182,14 @@ export default function fang(c: GameCtx): GameClient {
     else if (changing) { c.send({ t: "plan", a: "propose", p }); changing = false; }
   }) : null;
   const toggleChange = () => { if (canChange()) { drop(); build?.close(); smithy?.close(); changing = !changing; } else changing = false; };
+  /** How many of the picked ones a worker's job is for; only soldiers picked: their number, the server says why not. */
+  const takers = () => sel.workers(seen, me?.fl) || sel.ids.size;
   /** P: the picked villagers build the plan; nobody picked: the rows to change it, by a storehouse. */
   const buildPlan = () => {
     const m = sel.plan();
     if (m) {
       if (!plan && !vote.at(clock.t(performance.now()))) return; // no plan and no vote: an older server
-      c.send(m); say(orderLine("plan", m.v.length));
+      c.send(m); say(orderLine("plan", takers()));
     } else if (changing || canChange()) toggleChange();
     else if (plan) say(PLAN_WHO);
   };
@@ -210,7 +212,7 @@ export default function fang(c: GameCtx): GameClient {
     if (!m) { say(REPAIR_FIRST); return; }
     c.send(m);
     if (village?.rep) { tips.skip("hurt", TIP.hurt); if (rows.some((r) => r.kind === "gate" && r.sab)) tips.skip("bar", TIP.bar); } // they know how, and it is under way
-    say(bid === null && !(village?.rep ?? 0) ? standBy(m.v.length) : orderLine("repair", m.v.length));
+    say(bid === null && !(village?.rep ?? 0) ? standBy(takers()) : orderLine("repair", takers()));
   };
   /** VS: the picked villagers' order to work forge `bid`; nobody picked: what the forge makes. */
   const workForge = (bid: number | null) => {
@@ -497,7 +499,7 @@ export default function fang(c: GameCtx): GameClient {
       const p = scene.pick(mouse.x, mouse.y, w, h);
       if (!p) { say(NO_GROUND); return; }
       const m = sel.target(p, (x, y) => siteAt(rows, x, y), (x, y) => buildingAt(rows, x, y), (x, y) => forgeAt(rows, x, y));
-      if (m) { c.send(m); say(orderLine(m.c, m.v.length, m.c === "gather" ? gatherWord(MAP, p[0], p[1]) : null)); } // audit #4
+      if (m) { c.send(m); say(orderLine(m.c, m.c === "guard" ? m.v.length : takers(), m.c === "gather" ? gatherWord(MAP, p[0], p[1]) : null)); } // audit #4
       else say(sel.pending === "teardown" ? "Click a building of yours, a bot's or the plan's to tear down" : sel.pending === "forge" ? "Click a finished forge" : "Click a building site (place one with B first)");
       return;
     }
@@ -578,7 +580,7 @@ export default function fang(c: GameCtx): GameClient {
       const was = ctl;
       ctl = keepControl(ctl, me?.cr, phaseNow === "night"); // nightfall or its death hands control back
       if (was !== ctl) { sent = ""; }
-      if (person()) { vote.take(g.pv); if (Array.isArray(g.pb)) builders = g.pb; }
+      if (person()) { vote.take(g.pv); if (Array.isArray(g.pb)) next.take(builders = g.pb); }
       if (!person() && plan) { plan = town = null; ghosts?.set(null); }
       ev = isPlayer && me?.side === HUMANS ? keepList(ev, g.ev) : []; // N1c: on a change and every 2 s
       found = evidenceRows(ev).map((r) => dirWord(r.dir));
@@ -623,7 +625,7 @@ export default function fang(c: GameCtx): GameClient {
         if (e.k === "empty") { const t = emptyLine(e); if (t && side === HUMANS) say(t, "news", null, 10000); continue; } // UD1: a death emptied the forge or the plan
         if (e.k === "plan") { // TP: the round is over; the plan is named
           if (!person()) continue;
-          vote.close(); changing = false;
+          vote.close(); changing = false; next.chosen();
           const t = planLine(e, builders.length > 0);
           if (t) say(t, "news", null, 10000);
           continue;
@@ -711,7 +713,8 @@ export default function fang(c: GameCtx): GameClient {
       const teams: string[] = st?.teams ?? ["Humans", "Vampires"];
       ui.top(t, speed, me, teams, village);
       if (bm.picked && !human()) drop(); // the hero died: nothing to place
-      ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen, me?.fl), workLine(now), human() ? crewPanel(sel.ids, crew) : null, human() ? crew.forge : null, person() ? planRow(town) : null);
+      ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen, me?.fl), workLine(now), human() ? crewPanel(sel.ids, crew) : null, human() ? crew.forge : null, person() ? planRow(town) : null,
+        human() ? next.line(town, phaseNow === "day", !sel.ids.size ? null : sel.workers(seen, me?.fl) ? "worker" : "other") : null);
       const [phase, left, day] = clockAt(t, speed);
       const open = person() ? vote.at(t) : null;
       if (open || changing && !(human() && plan && phaseNow === "day" && byStorehouse(rows, hero, PROPOSE_R + 2))) changing = false; // walked off, nightfall, or a vote began
@@ -725,7 +728,7 @@ export default function fang(c: GameCtx): GameClient {
         const lit = lights.filter((l) => l[3] !== 0).length;
         if (torch0 === null && rows.length) torch0 = built.torch ?? 0; // H5: the start's torches
         const dusk = duskLine(t, speed, HUMANS, null, (n) => barDuskLine(n, rows, MAP.village)); // item 4: every night, not only the first match
-        const first = hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit, torch0: torch0 ?? 0, ringN: st?.ring_n, dusk60: !!dusk, ...(town ? { plan: planTip(town, builders.length, !!dusk) } : {}) })
+        const first = hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit, torch0: torch0 ?? 0, ringN: st?.ring_n, dusk60: !!dusk, ...(town ? { plan: planTip(town, !!dusk) } : {}) })
           ?? dayTwoHint("humans", day, phase, found) : null;
         // brief step 9: command prompt > danger > dusk > goal tip > knowledge (fangHintSlot); a waiting G/E/T prompt is never hidden
         const stand = bm.picked ? trouble(site()) : null; // VS: no room for a smith, before the click

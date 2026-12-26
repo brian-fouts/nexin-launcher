@@ -228,29 +228,29 @@ export class FangHud {
   }
 
   /** A picked villager's skills (one: always five bar rows; several: their titles counted), VS step 20. */
-  private crew(c: CrewPanel, work: string | null | undefined): Pick<Selection, "text" | "bars" | "hint"> {
-    if (!c.bars) return { text: work ?? c.count ?? SELECTED_TEXT, ...(!work && c.count ? { hint: SELECTED_TEXT } : {}) };
-    return { text: work ?? (c.byHand ? BY_HAND : c.bars.length ? "Esc clears." : NO_SKILL),
+  private crew(c: CrewPanel, work: string | null | undefined, next?: string | null): Pick<Selection, "text" | "bars" | "hint"> {
+    if (!c.bars) return { text: work ?? next ?? c.count ?? SELECTED_TEXT, ...(!work && (c.count || next) ? { hint: SELECTED_TEXT } : {}) };
+    return { text: work ?? next ?? (c.byHand ? BY_HAND : c.bars.length ? "Esc clears." : NO_SKILL),
       bars: { list: c.bars.map((b) => ({ svg: FANG_ICON[b.icon as keyof typeof FANG_ICON], label: b.label, pct: b.pct })), rows: BAR_ROWS, marks: [TITLE_AT, MASTER_AT] } };
   }
 
   /** The bottom panel's status box: the world loading, then the hero model wait (the `fang-hero` hook), else you. */
   status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[], village?: Village | null, picking?: string | null, selected?: string | null,
-    work?: string | null, crew?: CrewPanel | null, forge?: ForgeNow | null, plan?: [string, string] | null) { // `work`: what goes on under your hand (a repair by the picked villagers, your own sabotage)
+    work?: string | null, crew?: CrewPanel | null, forge?: ForgeNow | null, plan?: [string, string] | null, next?: string | null) { // `work`: what goes on under your hand (a repair by the picked villagers, your own sabotage); `next`: the next step (fangPlan.NextStep)
     let s: Selection | null;
     if (world === "loading") s = { title: "Loading Fang Vale", text: "Trees, river and torches are on their way" };
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
     else if (picking) s = { title: `Placing: ${picking}`, text: "Click the ground near your hero. R turns it, Esc cancels." };
-    else if (selected && me?.side === HUMANS && me.alive) s = { title: `Selected: ${crew?.title ?? selected}`, ...(crew ? this.crew(crew, work) : { text: work ?? SELECTED_TEXT }),
+    else if (selected && me?.side === HUMANS && me.alive) s = { title: `Selected: ${crew?.title ?? selected}`, ...(crew ? this.crew(crew, work, next) : { text: work ?? next ?? SELECTED_TEXT }),
       ...(village && !crew?.bars ? { rows: villageRows(village, me.fol, me.fw) } : {}) }; // step 9: what you selected (52e4abcd)
     else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
       text: (me.alive && (burnLine(me) ?? work ?? dragStatus(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
-    else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
+    else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: (me.alive && next) || "WASD to walk. Stay in the light at night.",
       ...(village ? { rows: [...villageRows(village, me.fol, me.fw), ...(forge && me.side === HUMANS ? [forgeRow(forge)] : [])] } : {}) };
     else s = { title: "Watching" };
     if (plan && me?.side === HUMANS && world === "ready") s = { ...s, lead: plan }; // TP: "Firelight 12 of 34" stays, whatever is picked
     if (this.narrow && this.day && me && world === "ready") s = { ...s, title: s.title.replace(/^(You: .+|Fallen)$/, `$1, day ${this.day}`).replace(/^You: /, "") }; // the top bar has no room for the day
-    if (this.narrow) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work });
+    if (this.narrow) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work, next: next && noKeys(next) });
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;
     this.statusKey = key;
@@ -266,7 +266,7 @@ export const noKeys = (t: string) => TILE_FOR_KEY.reduce((s, [k, tile]) => s.rep
 /** The status box on a phone held upright (126 x 76 px of text): a title of one line and at most four whole lines under it, the
  *  first ones first. Text may take two of them; what doesn't fit is left out, the forge first. */
 export const NARROW_LINES = 4;
-export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Village | null; forge?: ForgeNow | null; plan?: [string, string] | null; crew?: CrewPanel | null; work?: string | null }): Selection {
+export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Village | null; forge?: ForgeNow | null; plan?: [string, string] | null; crew?: CrewPanel | null; work?: string | null; next?: string | null }): Selection {
   const { me, village: v, forge: f, crew } = o, picked = s.title.startsWith("Selected: ");
   const out: Selection = { title: s.title.replace(/^Selected: /, "") };
   if (s.title.startsWith("Placing: ")) return { ...out, text: "Tap the ground near your hero" };
@@ -279,11 +279,11 @@ export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Vi
   const rows: SelRow[] = [];
   let text = "";
   if (picked && crew?.bars) {
-    text = o.work ?? (crew.byHand ? "Keeps the job you gave" : crew.bars.length ? "" : "No skill yet");
+    text = o.work ?? o.next ?? (crew.byHand ? "Keeps the job you gave" : crew.bars.length ? "" : "No skill yet");
     out.bars = { list: crew.bars.slice(0, NARROW_LINES - (o.plan ? 1 : 0) - (text ? text.length > NARROW_CHARS ? 2 : 1 : 0)).map((b) => ({ svg: FANG_ICON[b.icon as keyof typeof FANG_ICON], label: b.label, pct: b.pct })), rows: 0, marks: [] };
     out.bars.rows = out.bars.list.length;
   } else {
-    if (picked) text = o.work ?? crew?.count ?? "";
+    if (picked) text = o.work ?? o.next ?? crew?.count ?? "";
     if (v) {
       rows.push([v.rep ? "" : "Villagers", `${v.alive}/${v.cap}${v.rep ? `, ${v.rep} to repair` : ""}`]);
       if (v.hungry) rows.push(["Hungry", `${v.hungry}, feed them`]);
@@ -292,6 +292,8 @@ export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Vi
     if (f && !picked) rows.push(["Forge", f.begun ? `${f.begun} ${f.pct}%` : f.smith ? "at rest" : "nobody"]);
   }
   const left = NARROW_LINES - (o.plan ? 1 : 0) - (text ? text.length > NARROW_CHARS ? 2 : 1 : 0);
+  // the next step takes the last two lines, under "Villagers", so no row moves; the hungry need them more
+  if (o.next && !picked && !v?.hungry) return { ...out, ...(o.plan ? { lead: o.plan } : {}), rows: rows.slice(0, 1), hint: o.next };
   return { ...out, ...(o.plan ? { lead: o.plan } : {}), ...(text ? { text } : {}), ...(rows.length ? { rows: rows.slice(0, left) } : {}) };
 }
 /** More letters than this may wrap onto a second line there (11 px). */

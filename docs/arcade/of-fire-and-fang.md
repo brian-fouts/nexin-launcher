@@ -5866,7 +5866,7 @@ above say *default* and this says a number, this wins.
 
 **10. Day-1 tips** (hint slot; water, food and first wood as today; "build a wall", torch, tower and bell tips give way to the plan's)
 
-| | Until a builder has the order | Then, one at a time |
+| | Until a builder has the order (since item 11b in the status box, not here) | Then, one at a time |
 |---|---|---|
 | Stone Ring | "Pick a villager, then Build the plan (P)." | "Close the ring: 7 of 24 walls. Gaps let beasts in" |
 | Firelight | same | "Light the corners: 1 of 4 braziers", then the ring line |
@@ -5874,6 +5874,42 @@ above say *default* and this says a number, this wins.
 
 - n = the plan's walls and gates; k = those the humans remember standing **on the line**, not every wall in town as today. A village that builds by hand on the line gets the same count.
 - **First meeting:** the vote at second 0 is the match's one new idea in the first minute, the order the second. First title (VS), damage (RP) and forge come later as they are. Only the lines above are new.
+
+**11. After the live check (2026-12-26): three decisions for one small step**
+
+*a. A person's order wins over a bot's.* Today `_pickable` skips every follower of another hero, a bot's too, for all orders alike (gather, hunt, build, guard, tear down, repair, forge, plan, free, Follow, F). The ones left out are
+dropped without a word, while the page says "Building the town plan: 3 villagers". When all are left out: "None of those can take that order".
+
+| The picked villager | A person's order |
+|---|---|
+| follows a **bot** hero, or walks to take up a weapon on a bot's order | **always wins**, for every order above; the weapon's price or the weapon comes back once, as when he is let go |
+| follows another **person** who is connected, also an idle one | refused, as today: that is the other person's decision |
+| follows a person who is **not connected** | wins |
+| free, or at work for anybody | wins, as today |
+
+- Reach stays as built: 25 m from your hero (your own followers: anywhere), in view. An order marks him by hand, so no bot takes him back. **Follow** marks nobody: he is yours while he follows.
+  F without a target and Shift+F take free villagers first, then the bots'. Unfollow stays for your own followers.
+- The bot looks for another builder for its site, or goes on without him; a raid does the same (both as built). A bot still never takes anyone from a person or from another bot, so all-bot matches don't change.
+- **The answer tells the truth.** Some take it: "{n} of {m} take it: the rest are too far off or another player's" (m = the picked ones that can do this work: soldiers don't count for a worker's job). It replaces the page's own line.
+  None: "Nobody can take that: too far from your hero, or another player's". One who fell unseen counts as taking it (UD1).
+- **As built with UD1 (2026-12-26):** the count uses the village's copy of who fell unseen, also when the body is gone, so "{n} of {m}" gives no death away. A person who lost the connection keeps their
+  villagers for 10 s (`AWAY_S`: a page being reloaded). Your own villager on the way to a weapon goes on with that; picked alone the answer is "Fetching a weapon: takes orders once armed".
+
+*b. The next step stands in the status box until it is done.* With a plan in force that isn't finished, by day, and nobody given "Build the plan" yet in this match, the box's text line ("WASD to walk. Stay in the light at night.") reads
+**"Pick a villager, then Build the plan (P)."**, and with a worker picked **"Now Build the plan (P)."**. Same place, same size, nothing new on screen; no sighting can push it out.
+- It ends for good at the first builder, whoever gave the order; after that the lines of UD1 tell when nobody builds any more. A running work line ("Mending the east wall") goes first.
+- The message column keeps its 10 s line at the end of the vote, unchanged. The tip of item 10 with the same words goes, so the box and the column don't say it twice; the column is then free for the next tip.
+
+*c. Phone sideways, a long line over the "Change plan" rows: left as it is.* The line holds 4 to 8 s, the three names stay whole and can be tapped (27 px; never under 23), the lit "Change plan" tile says what is open. Cutting the line would lose the
+direction to the trees, which is its use.
+
+**Done means (item 11)**
+1. A bot hero leads a villager 10 m from a person's hero: each order of the table, Follow and F take him; 60 s later no bot has him back. The same for one on a bot's way to arm: price or weapon back once.
+2. A connected person's follower, active or idle: refused for a teammate. Not connected: taken. A bot's `follow_act` on another hero's follower: refused, as today.
+3. Three picked, one bot's, one a teammate's, one 30 m away: "1 of 3 take it: ..." and exactly one has the order. All free: the page's own line, no second one.
+4. The bot whose builder was taken gets another for its site; a raid that lost its soldiers goes home.
+5. Box text: from the vote's end with a sighting every second it shows; gone at the first builder and never back; not at night, not for a vampire, a watcher or a fallen hero; both lines fit at 1280 x 720, 844 x 390 and 390 x 844 without moving a row.
+6. The 44 all-bot matches: equal row by row.
 
 **Done means (TP)** - by formula or a set-up state, no sims in CI
 1. Seven line sizes, three plans, 11 values of S0: pieces as item 1 (+-2), all placeable in build order, straight runs, 4 corners; every prefix of the wall order is one connected line.

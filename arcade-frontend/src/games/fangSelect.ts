@@ -148,14 +148,24 @@ export class FangSelection {
     return { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c, tgt };
   }
 
-  /** "3 selected: 2 workers, 1 soldier" (the bottom panel's status row), from the rows in view, and your followers without
-   *  a row by their kind code (UD1). */
-  line(units: readonly UnitRow[], fl?: readonly (readonly number[])[]): string | null {
-    if (!this.ids.size) return null;
+  /** [workers, soldiers] among them: from the rows in view, and your followers without a row by their kind code (UD1). */
+  private counts(units: readonly UnitRow[], fl?: readonly (readonly number[])[]): [number, number] {
     let w = 0, s = 0;
     const count = (u: { kind: number }) => { if (u.kind === KIND.villager) w++; else if (own(u)) s++; };
     for (const u of units) if (this.ids.has(u.uid)) count(u);
     if (fl && w + s < this.ids.size) for (const f of fl) if (this.ids.has(f[0]) && !units.some((u) => u.uid === f[0])) count(farUnit(f[0], f[2]));
+    return [w, s];
+  }
+
+  /** How many of them a worker's job is for (soldiers only guard and follow): the number the page's own line says. */
+  workers(units: readonly UnitRow[], fl?: readonly (readonly number[])[]): number {
+    return this.ids.size - this.counts(units, fl)[1];
+  }
+
+  /** "3 selected: 2 workers, 1 soldier" (the bottom panel's status row), living or fallen unseen alike. */
+  line(units: readonly UnitRow[], fl?: readonly (readonly number[])[]): string | null {
+    if (!this.ids.size) return null;
+    const [w, s] = this.counts(units, fl);
     const part = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
     return [w ? part(w, "worker") : "", s ? part(s, "soldier") : ""].filter(Boolean).join(", ") || `${this.ids.size}`;
   }
