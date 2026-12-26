@@ -2,6 +2,7 @@
 the night's readable lines, and cto FN-T (one lit_spots recompute at 6v6 with 32 lights <= 5 ms). The "Steps 10-11
 brief: night" items 3-7 and Done means 5-9 in docs/arcade/of-fire-and-fang.md (step 11 as revised 2026-12-20: no
 Snuff, no Relight: no new verb, tile or target)."""
+import json
 import math
 import random
 import time
@@ -659,3 +660,17 @@ def test_the_dusk_line_counts_the_villagers_sent_out_at_night_in_the_dark():
     g._dusk_followers()
     dark = [kw for k, kw in sent if k == "dark"]
     assert dark and dark[0]["to"] == "h0" and dark[0]["o"] == 1 and dark[0]["side"] == fang.HUMANS
+
+
+def test_the_44_matches_and_their_summary(tmp_path, capsys):
+    """arcade.tools.fang_nights: the matches the game-designer judges by, six of the twenty among the 24."""
+    from arcade.tools import fang_nights as fnt
+    assert (len(fnt.MIXED), len(fnt.COMPARE), len(fnt.CELLS)) == (24, 20, 44) and len(set(fnt.MIXED) & set(fnt.COMPARE)) == 6
+    night = {"awake": 3, "out": 14, "contact": [60, 70], "skips": 1, "kills": 2}
+    row = {"cell": [3, "normal", 11], "plan": 1, "wall": 1.3, "end": 2.0, "nights": {"1": night},
+           "dead": [{"n": 1, "s": -9, "contact": False, "gap": 40.0, "cause": "slain"}, {"n": 1, "s": 50, "contact": False, "gap": 6.0, "cause": "slain"}]}
+    path = tmp_path / "x.jsonl"
+    path.write_text(json.dumps(row) + "\n")
+    fnt.main(["sum", str(path)])
+    out = capsys.readouterr().out
+    assert "all: 1 matches, deaths 2 (1 at night, 1 before contact), skips 1, contact 2/3 = 67%" in out and "'night, 5+ m out': 1" in out

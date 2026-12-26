@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from arcade.games import fang, fang_maps, fang_path
+from arcade.games import fang, fang_maps, fang_path, fang_plans
 from arcade.games import fang_night as fn
 from arcade.games import fang_village as fv
 from arcade.tests.test_fang_village import game, run, unit
@@ -284,3 +284,72 @@ def test_the_bots_torch_plan_ignores_the_hearth():
     g._side_sees_buildings(fang.HUMANS, force=True)  # they build by what they remember (step 27b)
     it = g._plan_torches()
     assert it is not None and it[1] == "torch" and math.hypot(it[2] - ring[0].cx, it[3] - ring[0].cy) <= 2.0
+
+
+# ------------------------------------------------------------------------------- an all-bot village's night shift (TP item 7)
+def bot_town(n, skill, plan=None):
+    """An all-bot village at noon of day 1; with a `plan`: that town stands finished, nobody inside its walls' cells."""
+    g = fang.Game({"speed": "fast", "bot_skill": skill}, random.Random(1))
+    for _ in range(n):
+        g.add_bot(fang.HUMANS)
+        g.add_bot(fang.VAMPIRES)
+    g.begin()
+    if plan is not None:
+        g.switch_plan(plan)
+        for p in g.town_lays[plan]["pieces"]:
+            assert g.place_building(p[0], *fang_plans.spot(g, p), f=p[3], done=True) is not None
+    return g
+
+
+# 6, 12, 18 and 36 workers: nobody at 1v1 and on Easy, else three quarters, half a worker rounded up
+@pytest.mark.parametrize("n,skill,out", [(1, "normal", 0), (1, "hard", 0), (2, "normal", 9), (3, "normal", 14), (3, "hard", 14), (6, "normal", 27),
+                                         (6, "hard", 27), (1, "easy", 0), (3, "easy", 0), (6, "easy", 0)])
+@pytest.mark.parametrize("plan", [None, 0, 1, 2])
+def test_a_bot_village_leaves_its_night_shift_out_and_calls_everybody_else_in(n, skill, out, plan):
+    """With and without a finished wall the same number: how many spots the wall leaves free doesn't decide it any more."""
+    g = bot_town(n, skill, plan)
+    workers = [u for u in crew(g) if u.kind == fang.VILLAGER]
+    jobs = {u.uid: u.job for u in workers}
+    g._recall()
+    stay = [u for u in workers if u.job[0] != "hold"]
+    assert len(stay) == out and stay == workers[len(workers) - out:]  # the first ones are called, as before
+    assert all(u.job == jobs[u.uid] and u.uid not in g.night_jobs for u in stay)
+    called = [u for u in crew(g) if u not in stay and (u.kind == fang.VILLAGER or skill != "easy")]  # Easy leaves its soldiers
+    assert called and all(u.job[0] == "hold" and u.uid in g.night_jobs for u in called)
+    spots = [u.job[1:] for u in called]
+    assert len(set(spots)) == len(spots)
+    if skill != "easy":
+        assert all(g.spot_light(*q) >= fn.LIT_SPOT for q in spots)
+    g._release()
+    assert all(u.job == jobs[u.uid] for u in workers)
+
+
+@pytest.mark.parametrize("plan", [0, 1, 2])
+def test_when_the_huddle_is_full_the_rest_stand_on_the_nearest_lit_spots_inside_the_wall(plan):
+    g = bot_town(6, "normal", plan)
+    hx, hy = g.huddle_spot()
+    taken = g._slots(hx, hy, 60, ring0=False)
+    more = g._lit_inside(20, hx, hy, taken)
+    assert len(more) == 20 and len(taken) < 36
+    home = g.paths.region(g.nav.cell_of(hx + 2, hy), "o")
+    for i, q in enumerate(more):
+        assert g.spot_light(*q) >= fn.LIT_SPOT and g.paths.region(g.nav.cell_of(*q), "o") == home  # inside, the gates shut
+        assert all(math.hypot(q[0] - x, q[1] - y) >= 1.99 for x, y in taken + more[:i])
+    away = [math.hypot(x - hx, y - hy) for x, y in more]
+    assert away == sorted(away)
+    g._slots = lambda x, y, n, ring0=True: taken[:3]  # hardly any room: still nobody is forgotten
+    g._recall()
+    assert sum(u.job[0] == "hold" for u in crew(g) if u.kind == fang.VILLAGER) == 9
+
+
+@pytest.mark.parametrize("n", [1, 3, 6])
+def test_a_village_with_a_person_has_no_night_shift(n):
+    g = big(n, n)
+    called = []
+    g._recall = lambda: called.append(1)
+    g._lit_inside = lambda *a: called.append(2)
+    to_window(g)
+    run_to_nightfall(g, [])
+    assert not called and not g.night_jobs and not g.bot_village()
+    assert {u.uid for u in crew(g) if u.leader is None and u.post is None and u.job[0] != "hold" and u.kind == fang.VILLAGER
+            and getattr(u, "ordered_t", -1e9) < g._night_times()[0] and u.job[0] in ("gather", "hunt")} == set()

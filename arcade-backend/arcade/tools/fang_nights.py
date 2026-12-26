@@ -1,0 +1,107 @@
+"""Of Fire and Fang: the 44 all-bot matches the game-designer judges a change by (nights 1 to 3, Fast, seeded).
+    cd arcade-backend && python -m arcade.tools.fang_nights run out.jsonl [processes]     (about 10 minutes)
+    python -m arcade.tools.fang_nights sum out.jsonl [other.jsonl ...]
+44 matches: 24 mixed ones, the 20 comparison ones (3v3 Normal and Hard, seeds 11 to 20; six of them are among the 24) and
+6v6 with seeds 11 and 12. Contact = vampire bots awake at nightfall that struck or took somebody or something that night."""
+import json
+import math
+import multiprocessing as mp
+import random
+import statistics
+import sys
+from collections import Counter
+
+SKILLS = ("easy", "normal", "hard")
+MIXED = [(1, s, k) for s in SKILLS for k in (1, 11, 12, 13)] + [(3, "easy", k) for k in (1, 11)] + \
+    [(3, "normal", k) for k in (1, 11, 12, 13)] + [(3, "hard", k) for k in (11, 12, 13)] + [(6, s, 1) for s in SKILLS]
+COMPARE = [(3, s, k) for s in ("normal", "hard") for k in range(11, 21)]
+CELLS = list(dict.fromkeys(MIXED + COMPARE + [(6, s, k) for s in SKILLS for k in (11, 12)]))
+PLANS = ("Stone Ring", "Firelight", "Watchposts")
+
+
+def match(cell):
+    from ..games import fang, fang_maps
+    n, skill, seed = cell
+    g = fang.Game({"bot_skill": skill, "speed": "fast"}, random.Random(seed))
+    for side in (fang.HUMANS, fang.VAMPIRES):
+        for _ in range(n):
+            g.add_bot(side)
+    g.begin()
+    f, st = fang_maps.time_factor("fast"), g.static()
+    day, cyc = st["day_s"], st["day_s"] + st["night_s"]
+    vs = [u for u in g.units.values() if u.kind == fang.VAMPIRE]
+    feet = [g._plan_foot(p) for p in g.town_lays[g.town_plan]["line"]]
+    x0, y0, x1, y1 = (pick(b[k] for b in feet) for k, pick in enumerate((min, min, max, max)))
+
+    def gap(u):
+        """Metres outside the town's line, below 0 inside it."""
+        dx, dy = max(x0 - u.x, u.x - x1), max(y0 - u.y, u.y - y1)
+        return math.hypot(max(dx, 0), max(dy, 0)) if max(dx, dy) > 0 else max(dx, dy)
+
+    up, wall, nights, dead = {u.uid for u in vs}, None, {}, []
+    while g.t < 3 * cyc - 0.1 and not g.result:
+        g.step(0.05)
+        k, night_s = int(g.t // cyc) + 1, (g.t % cyc - day) / f
+        if night_s >= 0 and k not in nights:
+            nights[k] = {"awake": len(up), "out": sum(u.alive and u.kind == fang.VILLAGER and bool(u.job) and u.job[0] not in
+                                                      ("hold", "follow", "sit") for u in g.units.values())}
+        for u in vs:
+            if u.uid in up and not u.alive:
+                up.discard(u.uid)
+                dead.append({"n": k, "s": round(night_s), "contact": g.night_contacts.get((k, u.uid)) is not None,
+                             "gap": round(gap(u), 1), "cause": g.vdeaths.get(u.uid)})
+        if wall is None and g.tick_no % 20 == 0 and all(
+                any(b.done and (b.x0, b.y0, b.x1, b.y1) == tuple(p) for b in g.buildings.values()) for p in feet):
+            wall = round(g.t / cyc + 1, 2)
+    for k, r in nights.items():
+        r.update(contact=[round(g.night_contacts[k, u.uid] / f) for u in vs if (k, u.uid) in g.night_contacts],
+                 skips=sum(e[0] == k and e[2] == "skipped" for e in g.visit_log), kills=g.night_kills.get(k, 0))
+    return {"cell": cell, "plan": g.town_plan, "wall": wall, "end": round(g.t / cyc + 1, 2), "nights": nights, "dead": dead}
+
+
+def line(name, rows):
+    ns = [r for x in rows for r in x["nights"].values()]
+    dead = [d for x in rows for d in x["dead"]]
+    night = [d for d in dead if d["s"] >= 0]
+    awake, contact = sum(r["awake"] for r in ns), [c for r in ns for c in r["contact"]]
+    where = Counter("day" if d["s"] < 0 else "night, inside" if d["gap"] < 0 else f"night, {int(d['gap'] // 5) * 5}+ m out"
+                    for d in dead)
+    print(f"{name}: {len(rows)} matches, deaths {len(dead)} ({len(night)} at night, {sum(not d['contact'] for d in night)} before contact), "
+          f"skips {sum(r['skips'] for r in ns)}, contact {len(contact)}/{awake} = {100 * len(contact) / max(1, awake):.0f}%"
+          f" (median second {statistics.median(contact) if contact else '-'}), people killed {sum(r['kills'] for r in ns)}\n"
+          f"    where bots died: {dict(where.most_common())}")
+
+
+def report(path):
+    rows = [json.loads(ln) for ln in open(path)]
+    print(f"== {path}")
+    line("all", rows)
+    line("the 20", [x for x in rows if tuple(x["cell"]) in COMPARE])
+    for p, name in enumerate(PLANS):
+        line(name, [x for x in rows if x["plan"] == p])
+        line(f"{name}, walled", [x for x in rows if x["plan"] == p and x["cell"][1] != "easy"])
+    for k in "123":
+        ns = [x["nights"][k] for x in rows if k in x["nights"]]
+        print(f"night {k}: contact {sum(len(r['contact']) for r in ns)}/{sum(r['awake'] for r in ns)}, skips {sum(r['skips'] for r in ns)}, "
+              f"people killed {sum(r['kills'] for r in ns)}")
+    for n in (1, 3, 6):
+        for s in SKILLS:
+            at = [x for x in rows if x["cell"][:2] == [n, s]]
+            line(f"{n}v{n} {s}", at)
+            walls = sorted(x["wall"] for x in at if x["wall"])
+            print(f"    wall finished on day {walls}; workers at work at nightfall {[[r['out'] for r in x['nights'].values()] for x in at]}")
+
+
+def main(argv):
+    if argv[:1] == ["sum"]:
+        for path in argv[1:]:
+            report(path)
+        return
+    with open(argv[1], "w") as out, mp.Pool(int(argv[2]) if len(argv) > 2 else 4) as pool:
+        for r in pool.imap_unordered(match, CELLS, chunksize=1):
+            out.write(json.dumps(r) + "\n")
+            out.flush()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

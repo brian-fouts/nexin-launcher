@@ -66,6 +66,9 @@ HERO_BOT_AGGRO = 12.0  # N12: a hero bot engages a detected vampire within 12 m
 VILLAGE_BRAZIER = {"easy": False, "normal": True, "hard": True}  # N12 village night spot: a starter brazier
 RECALL_EARLY_S = {"easy": None, "normal": 0.0, "hard": 30.0}  # N12 village recall: s before dusk (None = nightfall)
 RECALL_LATE_S = 30.0  # step 6b ruling: Easy recalls at nightfall + 30 s (x the speed factor): late villagers walk home
+# TP item 7, all-bot Normal and Hard villages from this size on: this share of the workers keeps its day job at night, so
+# the coven finds somebody to hunt whatever the wall leaves free round the huddle
+NIGHT_SHIFT, NIGHT_SHIFT_S0 = 0.75, 16
 VAMPIRE_ACTS = ("feed", "hide", "nest", "ritual", "drop", "wing", "sweep")
 # N12 vampire bot engage and break-off rules (step 6 review round 2)
 THREAT_R = 8.0  # humans within this of the prey count toward the threat (prey excluded)
@@ -1851,7 +1854,9 @@ class VampireCore:
         hx, hy = self.huddle_spot()
         crew = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and
                 v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt", "repair", "forge", "plan")]
+        crew = crew[:len(crew) - self._night_shift(len(crew))]
         spots = self._slots(hx, hy, len(crew), ring0=False) if crew else []
+        spots += self._lit_inside(len(crew) - len(spots), hx, hy, spots)
         for v, (x, y) in zip(crew, spots):
             self.night_jobs[v.uid] = self._mend_base_job(v) if v.job[0] in ("repair", "forge", "plan") else v.job  # RP-R10
             v.carry = None if v.carry and v.carry[0] == "meat" else v.carry
@@ -1859,11 +1864,35 @@ class VampireCore:
             v.path = []
         if VILLAGE_BRAZIER[self.bot_skill]:  # the soldiers stand with them in the brazier's light (N12 math: 20 dps)
             sold = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and v.kind == self.SOLDIER]
+            sold.sort(key=lambda v: v.post is not None)  # an archer up a tower stays there: the others get the spots
             ring = self._slots(hx, hy, len(spots) + len(sold), ring0=False)[len(spots):]
+            ring += self._lit_inside(sum(v.post is None for v in sold) - len(ring), hx, hy, spots + ring)
             for v, (x, y) in zip(sold, ring):
                 self.night_jobs[v.uid] = v.job
                 v.job, v.path = ("hold", x, y), []
                 self.guards.add(v.uid)
+
+    def _night_shift(self, n):
+        """How many of the n workers a bot village would call in stay at their day job."""
+        if self.bot_skill == "easy" or self.s0 < NIGHT_SHIFT_S0:
+            return 0
+        return int(n * NIGHT_SHIFT + 0.5)
+
+    def _lit_inside(self, n, x, y, taken):
+        """The n lit spots nearest x, y inside the town's line (standing or not), apart from the `taken` ones."""
+        if n <= 0:
+            return []
+        from .fang_village import SLOT_M
+        boxes = [self._plan_foot(p) for p in self.town_lays[self.town_plan]["line"]]
+        x0, y0, x1, y1 = (f(b[k] for b in boxes) for k, f in enumerate((min, min, max, max)))
+        c, out = self.nav.cell, []
+        for k, px, py, *_ in sorted(self.lit_spots().spots, key=lambda s: (math.hypot(s[1] - x, s[2] - y), s[0])):
+            if x0 + c < px < x1 - c and y0 + c < py < y1 - c and self.nav.walk[k] and \
+                    all(math.hypot(px - qx, py - qy) >= SLOT_M - 0.01 for qx, qy in (*taken, *out)):
+                out.append((px, py))
+                if len(out) == n:
+                    break
+        return out
 
     def _release(self):
         swords = [self.units.get(uid) for uid in self.guards]
