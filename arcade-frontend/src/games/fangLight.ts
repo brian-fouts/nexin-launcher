@@ -20,6 +20,8 @@ const N = LIGHT.bins, C = LIGHT.cells, STEP = (2 * Math.PI) / N, NEVER = 1e18;
 const INV_X = Float64Array.from({ length: N }, (_, k) => 1 / Math.cos(k * STEP) || NEVER);
 const INV_Y = Float64Array.from({ length: N }, (_, k) => (k ? 1 / Math.sin(k * STEP) : NEVER));
 
+const COS = Float64Array.from({ length: N }, (_, k) => Math.cos(k * STEP)), SIN = Float64Array.from({ length: N }, (_, k) => Math.sin(k * STEP));
+
 const blocks = (r: BuildingRow) => LIGHT_BLOCKERS.has(r.kind) && r.hp > 0 && r.solid !== false;
 /** The boxes that block light: BOX as drawn in the footprint's middle, turned with it (rubble and ghost sites don't). */
 export function lightBoxes(rows: readonly BuildingRow[]): Box[] {
@@ -107,6 +109,7 @@ export class LightShadows {
   private stale = new Uint8Array(C * C); // squares `cull` must look at again
   private dirty = false;
   private spans: (readonly [number, number, number, number] | null)[] = new Array(POOL_SLOTS).fill(null); // by slot: its disc's squares, u0, u1, v0, v1
+  private towers: Box[] = [];
   private rows: { key: string; spot: string; tab: Table }[] = Array.from({ length: POOL_SLOTS }, () => ({ key: "", spot: "", tab: new Float32Array(2 * N) }));
   private lights: (LightRow | undefined)[] = []; // by slot
   private from: number[] = []; // a slot's light in the list `set` was given
@@ -121,7 +124,7 @@ export class LightShadows {
   /** What this side knows now: lights as the static's, buildings as rows. All that changed is made at once with `all`. */
   set(lights: readonly LightRow[], rows: readonly BuildingRow[], all = false) {
     const spotOf = (l: LightRow) => `${l[0]},${l[1]},${l[2]}`, held = new Map(this.rows.map((r, i) => [r.spot, i])), fresh: number[] = [];
-    this.boxes = lightBoxes(rows); this.own(rows); this.todo = []; this.lights = new Array(POOL_SLOTS).fill(undefined); this.from = [];
+    this.boxes = lightBoxes(rows); this.towers = lightBoxes(rows.filter((r) => r.kind === "tower")); this.own(rows); this.todo = []; this.lights = new Array(POOL_SLOTS).fill(undefined); this.from = [];
     const put = (i: number, n: number) => { this.lights[i] = lights[n]; this.from[i] = n; };
     lights.forEach((l, n) => { if (l[3] === 0) return; const i = held.get(spotOf(l)); if (i === undefined || this.lights[i]) fresh.push(n); else put(i, n); }); // the others keep their rows when one goes out
     for (let i = 0; i < POOL_SLOTS && fresh.length; i++) if (!this.lights[i]) put(i, fresh.shift()!);
@@ -142,9 +145,15 @@ export class LightShadows {
       if (near.length) { lightTable(l[0], l[1], near, row.tab); this.built++; }
       else row.tab.fill(LIGHT.far);
       this.mark(i, l, near.length ? row.tab : null);
-      for (let k = 0; k < N; k++) for (let h = 0; h < 2; h++) { const v = THREE.DataUtils.toHalfFloat(row.tab[2 * k + h]); this.data[at + 4 * k + h] = v; this.data[at + 4 * ((k + N - 1) & (N - 1)) + 2 + h] = v; }
+      for (let k = 0; k < N; k++) for (let h = 0; h < 2; h++) { const v = THREE.DataUtils.toHalfFloat(h && this.inTower(l, row.tab, k) ? -row.tab[2 * k + 1] : row.tab[2 * k + h]); this.data[at + 4 * k + h] = v; this.data[at + 4 * ((k + N - 1) & (N - 1)) + 2 + h] = v; }
     }
     this.texture.needsUpdate = true; this.cull();
+  }
+  /** Is it a watchtower that ray k meets first? (The drawn ground under one: art/fangMaterials.ts fangClear.) */
+  private inTower([x, y]: LightRow, tab: Table, k: number): boolean {
+    if (tab[2 * k] >= LIGHT.far) return false;
+    const m = (tab[2 * k] + tab[2 * k + 1]) / 2, px = x + m * COS[k], py = y + m * SIN[k];
+    return this.towers.some((b) => px > b[0] && px < b[2] && py > b[1] && py < b[3]);
   }
   /** The buildings' own numbers, in the squares round their middles (a middle may lie on a line). */
   private own(rows: readonly BuildingRow[]) {

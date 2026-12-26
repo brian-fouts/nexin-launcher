@@ -243,8 +243,15 @@ float fangLiftAt(vec3 wp) {
 }
 #ifdef FANG_LS
 // torch shadows (LS): the share of a light that passes d metres along a ray that enters a building at cell.x and leaves it
-// at cell.y: all of it up to the face, and on the building's own inside; the line at the far wall ${LIGHT.soft} m wide
-float fangClear(vec2 cell, float d) { return clamp((max(cell.x + ${f2(LIGHT.face)}, cell.y - ${f2(LIGHT.skin)}) - d) / ${f2(LIGHT.soft)} + 0.5, 0.0, 1.0); }
+// at cell.y: all of it up to the face, and on the building's own inside; the line at the far wall ${LIGHT.soft} m wide. A
+// watchtower's cell.y is negative: the ground between its legs, where nobody can stand, is dark ${OWN.under} m in
+float fangClear(vec2 cell, float d) {
+  float inside = abs(cell.y) - ${f2(LIGHT.skin)};
+#ifdef FANG_GROUND
+  if (cell.y < 0.0) inside = min(cell.x + ${f2(OWN.under)}, inside);
+#endif
+  return clamp((max(cell.x + ${f2(LIGHT.face)}, inside) - d) / ${f2(LIGHT.soft)} + 0.5, 0.0, 1.0);
+}
 // atan to 0.0002 (0.02 of a ray), cheaper than the GPU's own
 float fangAtan(float y, float x) {
   float a = abs(x), b = abs(y), m = min(a, b) / max(a, b), s = m * m, r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * m + m;
@@ -565,7 +572,7 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
   vec3 Bw = cross(Nw, Tw);
   vec3 nWorld = normalize(Tw * nt.x * 1.2 + Bw * nt.y * 1.2 + Nw * nt.z);
   normal = normalize((viewMatrix * vec4(nWorld, 0.0)).xyz);`)
-    poolShader(shader as any, pools, 'vFangWp')
+    poolShader(shader as any, pools, 'vFangWp', '1.0', '#define FANG_GROUND\n')
     // art 20 call 1: the shade floor, after the torch pools (a pool already above it is left alone); light only, the
     // albedo multiplies it, so the texture keeps its contrast
     shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `{
