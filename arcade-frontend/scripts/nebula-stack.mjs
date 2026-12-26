@@ -4,6 +4,7 @@
 // then also keeps a ledger, `ledger("Ann")` = what her ship holds and should hold. No live host is reachable from the browser.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { connect, createServer } from "node:net";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +28,13 @@ export function standIn(at, errors, edit = () => false) {
   const intercept = (p) => { const { P } = at(); return p.S("Fetch.enable", { patterns: [{ urlPattern: "https://matchmaker.loki-console.com/*" }, { urlPattern: `http://localhost:${P.launcher}/src/v2/rejoin.ts*` }, { urlPattern: `http://localhost:${P.game}/src/main.ts*` }] }); };
   return { paused, intercept };
 }
-export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, onEvent, rehearse = null }) {
+/** A port that hands everything on to `port`, `ms` late each way: a line with a ping of 2 x `ms`. */
+async function slow(port, ms) {
+  const [at] = await freePorts(1), late = (from, to) => { from.on("data", (d) => setTimeout(() => { if (!to.destroyed) to.write(d); }, ms)); from.on("end", () => setTimeout(() => to.end(), ms)); from.on("error", () => to.destroy()); };
+  await new Promise((ok) => createServer((a) => { const b = connect(port, "127.0.0.1"); late(a, b); late(b, a); }).listen(at, "127.0.0.1", ok)); return at;
+}
+/** `ping`: ms the game's own line takes there and back. */
+export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, onEvent, rehearse = null, ping = 0 }) {
   const [mmPort, arcadePort, launcherPort, gamePort] = await freePorts(4), P = { mm: mmPort, arcade: arcadePort, launcher: launcherPort, game: gamePort };
   if (!/^(127\.0\.0\.1|localhost)$/.test(process.env.POSTGRES_HOST ?? "")) { console.log("POSTGRES_HOST must be this machine"); process.exit(1); }
   mkdirSync(out, { recursive: true });
@@ -41,7 +48,7 @@ export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, o
   const run = (cmd, a, cwd, env) => { const p = mustStay(spawn(cmd, a, { cwd, env, stdio: ["ignore", "ignore", "pipe"] }), a.find((x) => /vite|daphne/.test(x)) + " in " + cwd); p.stderr.on("data", (d) => { const t = String(d); if (/Traceback|Error/.test(t)) errors.push("SERVER " + t.slice(-1500)); }); return p; };
   run(py, ["-m", "daphne", "-b", "127.0.0.1", "-p", String(P.mm), "config.asgi:application"], mmDir, mm);
   const vite = (dir, port, env) => run(process.execPath, [join(dir, "node_modules/vite/bin/vite.js"), "--port", String(port), "--strictPort", "--host", "localhost"], dir, { ...process.env, ...env });
-  vite(join(root, "matchmaker-frontend"), P.launcher, { BACKEND_URL: `http://127.0.0.1:${P.mm}` }); vite(here, P.game, { ARCADE_BACKEND_URL: `http://127.0.0.1:${P.arcade}` });
+  vite(join(root, "matchmaker-frontend"), P.launcher, { BACKEND_URL: `http://127.0.0.1:${P.mm}` }); vite(here, P.game, { ARCADE_BACKEND_URL: `http://127.0.0.1:${ping ? await slow(P.arcade, ping / 2) : P.arcade}` });
   const up = async (u) => { for (let i = 0; i < 120; i++) { try { if ((await fetch(u)).ok) return; } catch { /* not up yet */ } await sleep(250); } throw new Error("not up: " + u); };
   await up(`http://127.0.0.1:${P.mm}/api/v1/health/`);
   run(opt("python", "python3"), ["-m", "daphne", "-b", "127.0.0.1", "-p", String(P.arcade), rehearse ? "arcade.tools.nebula_rehearsal:application" : "config.asgi:application"], join(root, "arcade-backend"), { ...process.env, PYTHONPATH: join(root, "sdk/python"), PYTHONDONTWRITEBYTECODE: "1", ...(rehearse ? { NEBULA_REHEARSAL: "1", NEBULA_LEDGER: book, ...rehearse } : {}),

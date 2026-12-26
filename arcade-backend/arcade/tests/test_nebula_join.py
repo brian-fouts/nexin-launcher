@@ -58,7 +58,7 @@ def test_ties_go_to_fewest_people_then_kills_then_chance():
     assert len(picked) == 4 and min(picked.values()) >= 5
 
 
-def test_a_ship_left_seconds_ago_never_outranks_the_kills():
+def test_two_seats_left_seconds_ago_never_outrank_the_kills():
     for seed in range(40):
         g = game(2, begin=False, seed=seed)
         for i in range(12):
@@ -66,28 +66,191 @@ def test_a_ship_left_seconds_ago_never_outranks_the_kills():
         g.begin()
         g.score = [3, 50]
         g.set_connected(team(g, 1)[0].pid, False)
-        run(g, 40, 1.0)
+        run(g, 4, 1.0)
         g.set_connected(team(g, 0)[0].pid, False)
-        run(g, 5, 1.0)
+        run(g, 3, 1.0)
         g.add_player("new", "y")
         assert g.ship_of("new").team == 0
 
 
-def test_a_joiner_takes_a_never_flown_ship_then_the_one_left_longest_ago():
+def test_a_joiner_takes_a_bots_seat_and_only_without_one_the_seat_left_longest_ago():
     g = game(begin=False)
-    for i in range(12):
+    for i in range(11):
         g.add_player(f"p{i}", "x")
     g.begin()
-    a, b, c = [s.pid for s in team(g, 0)[:3]]
+    a, b, c = [s.pid for s in team(g, 0) if s.pid][:3]
     for pid in (b, a, c):
         g.set_connected(pid, False)
-        run(g, 40)
+        run(g, 2)
     slot = {p: g.ship_of(p) for p in (a, b, c)}
+    bot = next(s for s in g.ships if s.bot)
+    g.add_player("first", "y")
+    assert g.ship_of("first") is bot and all(g.ship_of(p) is slot[p] for p in slot)
     for i, pid in enumerate((b, a, c)):
         g.add_player(f"new{i}", "y")
-        assert g.ship_of(f"new{i}") is slot[pid] and g.ship_of(pid) is None
+        assert g.ship_of(f"new{i}") is slot[pid] and g.ship_of(pid) is None and pid in g.saved
     assert not g.add_player("late", "z")  # full
     twelve(g)
+
+
+def rich(g, pid, **more):
+    """In flight, with everything a person can lose."""
+    s = put(g, g.ship_of(pid), 3000, 1000)
+    s.owned.add("gunship")
+    s.cls, s.gold, s.kills, s.deaths, s.streak, s.survived = "gunship", 640.0, 7, 2, 4, 90.0
+    s.parts["engine"], s.paid = 2, {"frigate": 410}
+    s.refit()
+    for k, v in more.items():
+        setattr(s, k, v)
+    return s
+
+
+KEEPS = ("who", "cls", "owned", "kills", "deaths", "streak", "parts", "paid", "gold", "survived")
+
+
+def what(s) -> dict:
+    return {k: (dict if isinstance(getattr(s, k), dict) else set if isinstance(getattr(s, k), set) else lambda v: v)(getattr(s, k)) for k in KEEPS}
+
+
+@pytest.mark.parametrize("how", ["the line broke", "they said so"])
+def test_really_gone_their_ship_leaves_with_them_and_comes_back_with_them(how):
+    g = game(begin=False)
+    g.add_player("p", "Ann")
+    g.set_connected("p", True)
+    g.begin()
+    s = rich(g, "p")
+    t, had, bounty = s.team, what(s), g.bounty(s)
+    g.score = [9, 5]
+    others = [(o.gold, o.kills, o.assists) for o in g.ships if o is not s]
+    if how == "they said so":
+        g.command("p", {"act": "leave"})
+        g.set_connected("p", False)
+    else:
+        g.set_connected("p", False)
+        run(g, D.RELOAD - 0.1)
+        assert s.pid == "p" and s.state == FLYING and g.name_of(s) == "Ann" and not g._scoreboard()[s.i][2]
+        had["gold"] = s.gold  # it was still in the match, and earned like any ship
+        had["survived"] = s.survived
+        run(g, 0.2)
+    assert s.bot and g.ship_of("p") is None and "p" not in g.names and s.state == DOCKED and g.name_of(s) == s.bot_name
+    assert (s.cls, s.owned, s.parts["engine"], s.paid, s.kills, s.deaths, s.streak) == ("scout", {"scout"}, 0, {}, 0, 0, 0)
+    assert s.who != had["who"] and s.gold <= g._start_gold() + 1 and g.score == [9, 5]
+    if how == "they said so":
+        assert [(o.gold, o.kills, o.assists) for o in g.ships if o is not s] == others
+    run(g, 300)
+    g.add_player("p", "Ann")
+    s = g.ship_of("p")
+    assert s.state == DEAD and g.view("p")["me"]["back"] == D.RESPAWN and "by" not in g.view("p")["me"]  # as after a death
+    run(g, D.RESPAWN + 0.1)
+    assert s.team == t and s.state == DOCKED and what(s) == {**had, "gold": pytest.approx(had["gold"], abs=60),
+                                                              "survived": pytest.approx(had["survived"], abs=0.2)}
+    put(g, s, 3000, 1000)
+    assert g.bounty(s) >= bounty  # going away lowers no bounty
+    twelve(g)
+
+
+def test_gone_within_seconds_of_a_hit_costs_what_a_death_costs_and_pays_nobody():
+    for ago, dead in ((D.KILL_CREDIT - 1, True), (D.KILL_CREDIT + 1, False)):
+        g = game(begin=False)
+        g.add_player("p", "Ann")
+        g.begin()
+        g.t = 100.0
+        s = rich(g, "p")
+        foe = team(g, 1 - s.team)[0]
+        g._hurt(s, 1, "light", foe.team, foe)
+        s.hit_at = g.t - ago
+        g.command("p", {"act": "leave"})
+        g.set_connected("p", False)
+        rec = g.saved["p"]
+        assert (rec["gold"], rec["deaths"], rec["streak"]) == ((320, 3, 0) if dead else (640, 2, 4))
+        assert (foe.kills, foe.gold, g.score) == (0, foe.gold, [0, 0]) and rec["paid"] == {"frigate": 410}
+        g.add_player("p", "Ann")
+        g.command("p", {"act": "leave"})
+        g.set_connected("p", False)
+        assert g.saved["p"]["gold"] == rec["gold"]  # once
+
+
+def test_a_death_isnt_paid_twice_by_leaving_while_dead():
+    g = game(begin=False)
+    g.add_player("p", "Ann")
+    g.begin()
+    s = rich(g, "p")
+    g._hurt(s, 1e5, "light", 1 - s.team, None)
+    assert (s.state, s.gold, s.deaths) == (DEAD, 320, 3)
+    g.set_connected("p", False)
+    g.command("p", {"act": "leave"})
+    run(g, D.RELOAD + 0.1)
+    assert g.saved["p"]["deaths"] == 3 and g.saved["p"]["survived"] == 0 and g.saved["p"]["gold"] == pytest.approx(320, abs=60)
+
+
+def test_leaving_saves_no_time():
+    """Hull 5 and the last hit 11 s ago, or a respawn just begun: gone and back isn't quicker than staying."""
+    def match():
+        g = game(begin=False)
+        g.add_player("p", "Ann")
+        g.set_connected("p", True)
+        g.begin()
+        return g, rich(g, "p")
+
+    def there_and_back(g):
+        g.command("p", {"act": "leave"})
+        g.set_connected("p", False)
+        run(g, 60)
+        g.add_player("p", "Ann")
+        g.set_connected("p", True)
+        return g.ship_of("p")
+    g, s = match()
+    g._hurt(s, 1e5, "light", 1 - s.team, None)
+    run(g, 1)
+    s = there_and_back(g)
+    assert s.state == DEAD and s.respawn_at - g.t == pytest.approx(D.RESPAWN - 1, abs=0.05) and s.deaths == 3
+    run(g, 2)
+    s = there_and_back(g)  # again: it goes on where it was
+    assert s.state == DEAD and s.respawn_at - g.t == pytest.approx(D.RESPAWN - 3, abs=0.05) and s.deaths == 3
+    run(g, D.RESPAWN - 2.9)
+    assert s.state == DOCKED and s.hull == s.hull_max
+    s = there_and_back(g)
+    assert s.state == DOCKED  # left in the dock: nothing to wait for
+
+    g, s = match()
+    s.hull = 5.0
+    s = there_and_back(g)
+    g.command("p", {"seq": 1, "mx": 0, "my": 0, "life": s.life})
+    for i in range(round((D.RESPAWN - 0.1) / DT)):
+        g.command("p", {"seq": 2 + i, "mx": 1, "my": 0, "life": s.life})
+        assert s.state == DEAD and not g.can_shop(s)
+        g.step(DT)
+
+    g, s = match()
+    s.hull = 5.0
+    g.set_connected("p", False)  # a reload: the same ship, as it was
+    run(g, D.RELOAD - 1)
+    g.set_connected("p", True)
+    assert s.state == FLYING and s.hull < 20 and g.ship_of("p") is s
+
+
+def test_staying_after_all_forgets_the_goodbye():
+    g = game(begin=False)
+    g.add_player("p", "Ann")
+    g.set_connected("p", True)
+    g.begin()
+    g.command("p", {"act": "leave"})
+    g.command("p", {"seq": 1, "mx": 0, "my": 0})
+    g.set_connected("p", False)
+    assert g.ship_of("p") is not None
+
+
+def test_a_joiner_never_gets_the_bots_ship():
+    g = game()
+    for s in g.ships:
+        s.gold, s.kills, s.cls = 9000.0, 5, "gunship"
+        s.owned.add("gunship")
+        s.parts["engine"] = 3
+        s.refit()
+        put(g, s, 3000, 1000)
+    g.add_player("p", "x")
+    s = g.ship_of("p")
+    assert (s.state, s.cls, s.owned, s.parts["engine"], s.kills, s.gold) == (DOCKED, "scout", {"scout"}, 0, 0, g._start_gold())
 
 
 def test_a_page_reload_keeps_the_ship():
@@ -108,7 +271,7 @@ def test_a_page_reload_keeps_the_ship():
 
 @pytest.mark.parametrize("seconds", [1, 5, 9])
 def test_back_in_the_dock_the_ship_faces_the_station_again(seconds):
-    """A reload: the bot that stands in turns the ship, and the new page's mouse hasn't said anything yet."""
+    """A reload: the new page's mouse hasn't said anything yet."""
     for teams in (2, 3, 4):
         g = game(teams, begin=False, idle_bots=False)
         g.add_player("p", "x")
@@ -117,7 +280,7 @@ def test_back_in_the_dock_the_ship_faces_the_station_again(seconds):
         start = s.aim
         g.set_connected("p", False)
         run(g, seconds)
-        s.aim = start + 0.5  # wherever the bot looked
+        s.aim = start + 0.5  # wherever the mouse was
         g.set_connected("p", True)
         assert s.state == DOCKED and s.aim == start and g._me(s)["aim"] == round(start, 4)
         g.command("p", {"seq": 1, "mx": 0, "my": 0})
@@ -125,19 +288,6 @@ def test_back_in_the_dock_the_ship_faces_the_station_again(seconds):
         g.command("p", {"seq": 2, "mx": 1, "my": 0, "life": s.life})
         g.step(DT)
         assert s.state == FLYING and math.atan2(s.vy, s.vx) == pytest.approx(start)
-
-
-def test_back_at_the_keys_in_the_dock_it_faces_the_station_or_the_mouse():
-    for msg, want in (({}, 0.0), ({"aim": 1.0}, 1.0)):
-        g = game(begin=False)
-        g.add_player("p", "x")
-        g.begin()
-        s = g.ship_of("p")
-        start = s.aim
-        g._pilot(s, True)  # a minute without a key
-        s.aim, s.loose = start + 0.5, True
-        g.command("p", {"seq": 1, "mx": 1, "my": 0, "life": s.life, **msg})
-        assert not s.bot and s.aim == pytest.approx(want if msg else start)
 
 
 def test_someone_evicted_comes_back_to_their_team_with_their_record():
@@ -203,7 +353,7 @@ def test_a_newcomer_waits_in_the_dock_and_can_shop_before_the_first_launch():
     assert off.ship_of("p").gold == 0
 
 
-def test_a_ship_in_flight_is_yours_at_the_first_touch_a_docked_one_at_once():
+def test_a_ship_left_in_flight_is_yours_all_the_time():
     g = game(begin=False)
     g.add_player("p", "x")
     g.begin()
@@ -212,18 +362,11 @@ def test_a_ship_in_flight_is_yours_at_the_first_touch_a_docked_one_at_once():
     s.fire = True
     s.mx, s.charge = 1.0, 0.5
     g.set_connected("p", False)
-    assert s.bot and (s.mx, s.fire, s.charge) == (0, False, 0)  # nothing stays held
+    assert not s.bot and (s.mx, s.fire, s.charge) == (0, False, 0)  # nothing stays held
     g.set_connected("p", True)
-    assert s.bot and g.view("p")["me"]["auto"] == 1
-    idle = {"mx": 0, "my": 0, "aim": 0, "dist": 9, "fire": False, "press": 0}
-    g.command("p", {"seq": 0, **idle})  # the page says hello with nothing pressed
-    assert s.bot
-    g.command("p", {"seq": 1, **idle, "my": 1})
-    assert not s.bot and s.my == 1
-    g.set_connected("p", False)
-    g._dock(s)
-    g.set_connected("p", True)
-    assert not s.bot
+    assert not s.bot and "auto" not in g.view("p")["me"]
+    g.command("p", {"seq": 1, "mx": 0, "my": 1, "aim": 0, "dist": 9, "fire": False, "press": 0})
+    assert s.my == 1
 
 
 def test_a_new_page_starts_its_numbers_again():
@@ -296,7 +439,10 @@ async def test_thirty_people_in_turn_through_one_match():
     assert len(r.ever) == 30
     for sock, st in inside[:]:
         await go(gs, r, sock, st)
-    assert r.order == [] and s.connected_players() == [] and len(r.game.bots) == 12
+    assert r.order == [] and s.connected_players() == []
+    for _ in range(round(D.RELOAD / DT) + 40):
+        r.game.step(DT)
+    assert len(r.game.bots) == 12 and not r.game.names
 
 
 @pytest.mark.asyncio
@@ -385,11 +531,15 @@ def test_one_record_per_life_with_the_class_and_the_pilot():
     assert lives() == before[2] + 1
     run(g, 5.1)
     put(g, me, 3000, 1000)
-    g.set_connected("p", False)  # the pilot changed: counted apart, once
-    g.set_connected("p", True)
+    g.command("p", {"act": "leave"})
+    g.set_connected("p", False)  # their ship left the match: counted apart, once
+    g.add_player("p", "Ann")
+    me = put(g, g.ship_of("p"), 3000, 1000)
+    metrics.observe_lives(SLUG, g)
+    assert cut("pilot_change") == before[3] + 1
     g._hurt(me, 1e5, "light", foe.team, foe)
     metrics.observe_lives(SLUG, g)
-    assert lives(pilot="person") == before[0] + 1 and lives() == before[2] + 1 and cut("pilot_change") == before[3] + 1
+    assert lives(pilot="person") == before[0] + 2 and lives() == before[2] + 1 and cut("pilot_change") == before[3] + 1
     put(g, foe, 3100, 1000)
     g.score[0] = g.kill_limit
     g.step(DT)

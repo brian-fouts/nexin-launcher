@@ -209,6 +209,14 @@ def young(g, pid="v0", x=None, y=None):
     return v
 
 
+def young_bot(g, pid, x, y):
+    """A young vampire bot that only does the shade rules (its other plans are switched off)."""
+    v = young(g, pid, x, y)
+    g.bots.add(pid)
+    g._bot = lambda u, dt: None
+    return v
+
+
 def edge_cell(g, lost_in=1):
     """A walkable cell near the village shaded in the current bucket but sunlit `lost_in` buckets later, on a straight
     shade edge (the cells one step toward the sun are sunlit) when the map has one, else any such cell."""
@@ -265,32 +273,64 @@ def test_a_young_vampire_cannot_walk_into_the_sun():
     for _ in range(40):
         g.command("v0", {"t": "move", "dx": sx / math.hypot(sx, sy), "dy": sy / math.hypot(sx, sy)})
         g.step(0.05)
-        if v.retreat is None:
-            assert g.shaded(v.x, v.y), (v.x, v.y)  # refused at the shade edge, like a wall
+        assert v.retreat is None and g.shaded(v.x, v.y), (v.x, v.y)  # refused at the shade edge, like a wall
     assert v.burn == 0.0
     # it got no closer to the sun than the edge: toward the sun it moved < 1 cell
     assert ((v.x - x0) * sx + (v.y - y0) * sy) / math.hypot(sx, sy) < CELL
 
 
 @pytest.mark.parametrize("share", [0.1, 0.5, 0.85])
-def test_a_young_vampire_caught_by_moving_shade_retreats_through_shade_only(share):
+def test_a_young_vampire_bot_caught_by_moving_shade_retreats_through_shade_only(share):
     g = at_share(game(), share)
     x, y = edge_cell(g, 1)
-    v = young(g, "v0", x, y)
+    v = young_bot(g, "v0", x, y)
     g._sight()
     retreated, run, longest = False, 0.0, 0.0
     for _ in range(int(25 / 0.05)):
         if v.retreat is not None:
             retreated = True
-            plan = list(v.retreat)
-            g.command("v0", {"t": "move", "dx": 1, "dy": 0})  # ignored while retreating
-            assert v.retreat == plan
         g.step(0.05)
         run = run + 0.05 if not g.shaded(v.x, v.y) else 0.0
         longest = max(longest, run)
     # never left in the sun: at most a fleck of sun through a gap between crowns (shorter than the grace), no burn
     assert retreated and v.burn == 0.0 and longest < fang_sunrules.GRACE_S / 2, longest
     assert v.retreat is None
+
+
+@pytest.mark.parametrize("level", [1, 2, 3])
+def test_nothing_ever_steers_a_players_vampire_out_of_the_sun(level):
+    """Owner's hard rule 2026-12-25 (was SH5's auto-retreat, which ignored the player's keys): the countdown is a
+    warning, the vampire stays where its player left it, and the keys work during the countdown and in the sun."""
+    g = at_share(game(), 0.5)
+    v = young(g)
+    v.level, v.hp, v.max = level, 1e6, 1e6
+    for k in range(len(g.nav.walk)):  # a spot whose shade ends most of a whole countdown from now
+        if g.nav.walk[k] and g.shade.cell_shaded(g.bucket_at(g.t), k):
+            place(g, "v0", *g.nav.center(k))
+            v.sunmemo = None
+            if 10.0 < (g.shade_ends_in(v) or 0.0) < 12.0:
+                break
+    x, y = v.x, v.y
+    v.sunmemo = None
+    g._retreat_target = lambda *a, **k: pytest.fail("a retreat was planned for a person")
+    warned = 0.0
+    while g.shaded(v.x, v.y) and warned < 30:
+        g.step(0.05)
+        me = g.view("v0")["me"]
+        assert (v.x, v.y, v.mx, v.my) == (x, y, 0.0, 0.0) and v.retreat is None and "retreat" not in me
+        warned += 0.05 if "shade_end" in me else 0.0
+    assert warned > 8.0  # the whole countdown (up to 12.5 s) was on the HUD
+    for _ in range(60):
+        g.step(0.05)
+    assert (v.x, v.y) == (x, y) and v.burn > 0  # idle: it burns where it stands (2 s of grace for a young one)
+    moved = 0
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        x0, y0 = v.x, v.y
+        g.command("v0", {"t": "move", "dx": dx, "dy": dy})
+        assert (v.mx, v.my) == (dx, dy)
+        g.step(0.05)
+        moved += (v.x, v.y) != (x0, y0)
+    assert moved >= 2  # theirs to steer in the sun
 
 
 def test_shade_ends_in_counts_down_in_the_own_view_only():
@@ -305,8 +345,7 @@ def test_shade_ends_in_counts_down_in_the_own_view_only():
         if "shade_end" in me:
             seen.append(me["shade_end"])
         assert "shade_end" not in json.dumps(g.view("h0"))
-    assert seen and max(seen) <= 3 * g.bucket_len() + 0.1 and min(seen) <= fang_sunrules.RETREAT_S + 0.1
-    assert v.burn == 0.0
+    assert seen and max(seen) <= 3 * g.bucket_len() + 0.1 and min(seen) <= 0.1  # down to the sun's arrival
 
 
 def test_grace_after_sudden_shade_loss():
@@ -322,7 +361,6 @@ def test_grace_after_sudden_shade_loss():
     g.nav.remove_building(bid)
     g.shade.remove(("b", bid))  # destroyed: the shade is gone at once
     del g.buildings[bid]
-    g._retreat_target = lambda u: None  # hold it in the sun (nowhere to go) to see the grace and the burn
     for _ in range(int(1.9 / 0.05)):
         g.step(0.05)
     assert not v.in_shade and v.burn == 0.0  # 2 s of grace
@@ -342,8 +380,8 @@ def test_l3_plus_move_freely_and_count_sun_seconds():
     assert v.x > x0 + 1 and v.burn == pytest.approx(1.0, abs=0.06)  # step 6 turns these into damage
 
 
-def test_no_sun_damage_to_young_vampires_from_moving_shade_over_a_full_day():
-    """Done means 4: six young vampires on shadow edges at dawn, no input, through all 72 buckets (Fast speed)."""
+def test_no_sun_damage_to_young_vampire_bots_from_moving_shade_over_a_full_day():
+    """Done means 4: six young vampire bots on shadow edges at dawn, no input, through all 72 buckets (Fast speed)."""
     g = game(vampires=6, settings={"speed": "fast"})
     g.step(0.05)
     spots = []
@@ -360,7 +398,7 @@ def test_no_sun_damage_to_young_vampires_from_moving_shade_over_a_full_day():
                 spots.append(nav.center(k))
                 break
     assert len(spots) == 6
-    vs = [young(g, f"v{i}", *p) for i, p in enumerate(spots)]
+    vs = [young_bot(g, f"v{i}", *p) for i, p in enumerate(spots)]
     retreats = 0
     while g.phase != "night":
         was = [v.retreat is not None for v in vs]

@@ -122,15 +122,14 @@ export default function nebula(c: GameCtx): GameClient {
     else if (me) aim = me.aim ?? aim; // the mouse hasn't said anything yet: the heading the ship has
   };
   const send = (now: number, hard: boolean) => {
-    if (!player || !me || !scene) return; // a bot flies your ship until you can see it
+    if (!player || !me || !scene) return; // nobody flies your ship until you can see it
     aimNow(); point();
-    if (!talked) { talked = true; if (me.st === "docked") letGo(); }
     const turned = aim + (mouse.in && stat.weapons[me.gun]?.kind === "shell" ? Math.round(reach / 6) * 1e-3 : 0); // a shell bursts where you aim, so how far counts too
     if (!sender.due(now, hard, turned)) return;
     sender.sent(now, turned);
     if (thrust.x || thrust.y) { if (!going) { going = true; pushed = seq + 1; } } else going = false;
     time.input(++seq, thrust.x, thrust.y, aim, now);
-    c.send({ seq, mx: thrust.x, my: thrust.y, ...(mouse.in ? { aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach) } : {}), fire: mouse.down ? 1 : 0, press, aspect, life: me.life });
+    c.send({ seq, mx: thrust.x, my: thrust.y, ...(mouse.in ? { aim: Math.round(aim * 1e4) / 1e4, dist: Math.round(reach) } : {}), fire: mouse.down ? 1 : 0, press, aspect, life: me.life, go });
   };
   const release = () => { if (mouse.down) { mouse.down = false; send(performance.now(), true); } };
   const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey;
@@ -140,15 +139,16 @@ export default function nebula(c: GameCtx): GameClient {
   /** The keys' thrust for the aim of this moment: what is sent, predicted and drawn turn together. */
   const point = () => { if (options) thrustFor(options.settings.steering, wish, aim, thrust); };
   const keys = () => { steer(); if (pending) { pending = false; send(performance.now(), true); } };
-  let pending = false, talked = false, going = false, pushed = 0; // pushed: the message this press went out with
+  let pending = false, going = false, pushed = 0; // pushed: the message this press went out with
+  let go = 0; // thrust presses for this ship, whether or not a message told of them while the key was down
   const kd = (e: KeyboardEvent) => {
     if (typing(e)) return;
     if (!e.repeat && e.code === "KeyB") { garage?.toggle(); return; }
     if (!e.repeat && e.code === "KeyO") { options?.toggle(); return; }
     if (e.code === "Escape") { garage?.close(); options?.close(); }
     if (!/^Key[WASD]$/.test(e.code)) return;
-    if (e.repeat && !held.has(e.code)) return; // still down from before the window lost the keyboard: no new press
-    held.add(e.code); keys();
+    if (e.repeat && !held.has(e.code) && !g?.docks) return; // still down from before the window lost the keyboard: no new press. While the docks are shut it is: held from before this page (a rematch), it gets you ready
+    if (!held.has(e.code)) go++; held.add(e.code); keys();
   };
   const ku = (e: KeyboardEvent) => { stuck.delete(e.code); if (!held.delete(e.code)) return; keys(); };
   const pm = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.in = true; };
@@ -236,7 +236,7 @@ export default function nebula(c: GameCtx): GameClient {
     return Math.abs(diff(me ? me.x : S.x, x)) <= box.w / 2 + SEEN_PAST && Math.abs(diff(me ? me.y : S.y, y)) <= box.h / 2 + SEEN_PAST;
   };
   const died = (now: number) => {
-    if (!me.auto) careful.died(now / 1000);
+    careful.died(now / 1000);
     const t = teamOf(me.id); let foes = 0, friends = 0;
     for (const r of g.ships) { if (r[0] === me.id) continue; if (teamOf(r[0]) !== t) { if (!(r[8] & 2) && onScreen(r[1], r[2])) foes++; } else if (dist(r[1], r[2], me.x, me.y) <= 650) friends++; }
     const st = g.st as StationRow | null, near = dist(me.x, me.y, stat.station.x, stat.station.y) < 420;
@@ -269,8 +269,8 @@ export default function nebula(c: GameCtx): GameClient {
       }
       for (let i = 0; i < SHIPS; i++) if (!inView.has(i) || (me && i === me.id)) { others[i].drop(); fresh[i] = true; }
       if (me) {
-        own.view(me, me.auto ? deg[me.id] : null, view.t, old, s2, stat.friction);
-        if (me.life !== life) { life = me.life; born = now / 1000; launched = false; camSet = false; if (me.st === "docked") { own.block = seq; letGo(); } }
+        own.view(me, view.t, old, s2, stat.friction);
+        if (me.life !== life) { const known = life !== -1; /* the first ship this page sees: every key down was pressed for it */ life = me.life; born = now / 1000; launched = false; camSet = false; if (known) { go = 0; if (me.st === "docked") { own.block = seq; letGo(); } } }
         const shut = !!view.docks && !!me.wait; // the docks are shut for everybody: no press launches yet, and a key that counted as ready may stay down
         if (shut !== (own.block === Infinity)) own.block = shut ? Infinity : -1;
         if (shut && view.docks[2]) { /* it launches when they open */ }
@@ -284,7 +284,7 @@ export default function nebula(c: GameCtx): GameClient {
       shots.view(view.shots, view.t, s2, ballistics, muzzleOf);
       const lit = new Set<number>(); loose = [];
       for (const b of view.beams ?? []) {
-        const i = b[0]; if (!can.guns.has(b[5]) || (me && !me.auto && i === me.id)) continue; // yours is drawn from your own mouse, unless a bot flies your ship
+        const i = b[0]; if (!can.guns.has(b[5]) || (me && i === me.id)) continue; // yours is drawn from your own mouse
         if (i < 0) { loose.push(b); continue; }
         const q = rays[i]; q.a = Math.atan2(diff(b[2], b[4]), diff(b[1], b[3])); if (!q.on || q.w !== b[5]) q.now = q.a; q.on = true; q.w = b[5]; lit.add(i);
       }
@@ -312,7 +312,7 @@ export default function nebula(c: GameCtx): GameClient {
       const s = time.at(now), mine = me ? me.id : -1, alive = !!me && me.st !== "dead";
       if (me) { const p = own.draw(s); frame.cx = p.x; frame.cy = p.y; } else if (!camSet) { frame.cx = stat.station.x; frame.cy = stat.station.y; }
       camSet = true;
-      if (me && own.flying && !launched && !me.auto) { launched = true; since = frame.now; if (me.st === "docked") sfx("launch"); if (stuck.size) { stuck.clear(); keys(); } }
+      if (me && own.flying && !launched) { launched = true; since = frame.now; if (me.st === "docked") sfx("launch"); if (stuck.size) { stuck.clear(); keys(); } }
       if (launched && me?.st === "flying") careful.lives(frame.now - since);
       const home = !!me && alive && me.st === "docked" && !own.flying; if (home && out) sfx("dock"); out = alive && !home;
       for (let i = 0; i < SHIPS; i++) {
@@ -320,8 +320,8 @@ export default function nebula(c: GameCtx): GameClient {
         if (i === mine) {
           q.on = alive && can.hulls.has(q.cls!); if (!alive) continue;
           q.x = own.pos.x; q.y = own.pos.y;
-          if (me.auto) { const a = deg[i] === null ? q.a : (deg[i]! * Math.PI) / 180; q.a = rays[i].on ? rays[i].now = turn(rays[i].now, rays[i].a, 14 * dt) : turn(q.a, a, 8 * dt); } else { aimNow(); point(); q.a = aim; }
-          const push = own.flying && !me.auto; q.px = push ? thrust.x : 0; q.py = push ? thrust.y : 0;
+          aimNow(); point(); q.a = aim;
+          const push = own.flying; q.px = push ? thrust.x : 0; q.py = push ? thrust.y : 0;
         } else {
           q.on = others[i].pos.on && can.hulls.has(q.cls!); if (!q.on) continue;
           const p = others[i].draw(s), d = deg[i]; q.x = p.x; q.y = p.y;
@@ -337,10 +337,10 @@ export default function nebula(c: GameCtx): GameClient {
       }
       // results or a lost connection: nothing moves any more, so both are silent within a second of the last view
       const runs = now - grewAt < FRESH && !document.hidden, pace = runs ? dt : dt * 2;
-      hum("engine", runs && alive && own.flying && !me.auto ? (thrust.x || thrust.y ? 1 : 0.35) : 0, pace); hum("weld", runs && alive && ships[mine].mend ? 1 : 0, pace);
+      hum("engine", runs && alive && own.flying ? (thrust.x || thrust.y ? 1 : 0.35) : 0, pace); hum("weld", runs && alive && ships[mine].mend ? 1 : 0, pace);
       // your gun
       const wpn = me && can.guns.has(me.gun) ? stat.weapons[me.gun] : null; let burning = false, filling: Swell = ""; hud.burst = false;
-      if (wpn && alive && !me.auto && own.flying && now - grewAt < FRESH) {
+      if (wpn && alive && own.flying && now - grewAt < FRESH) {
         let ring = false; for (const [x, y] of stat.dock.at[stat.nteams]) if (dist(x, y, own.pos.x, own.pos.y) <= stat.dock.r) ring = true;
         const warhead = wpn.remote && !ring ? shots.list.find((o) => o.mine && !o.done && o.w === me.gun) : undefined;
         hud.burst = !!warhead;
@@ -361,7 +361,7 @@ export default function nebula(c: GameCtx): GameClient {
       let lines = 0; const team = me ? teamOf(mine) : -1;
       if (burning) cast(beams[lines++], mine, aim, me.gun, team);
       if (now - grewAt < FRESH) {
-        for (let i = 0; i < SHIPS; i++) if (rays[i].on && ships[i].on && (i !== mine || me!.auto)) cast(beams[lines++], i, ships[i].a, rays[i].w, teamOf(i));
+        for (let i = 0; i < SHIPS; i++) if (rays[i].on && ships[i].on && i !== mine) cast(beams[lines++], i, ships[i].a, rays[i].w, teamOf(i));
         for (const b of loose) if (lines < SHIPS) { const q = beams[lines++]; q.on = true; q.i = q.hit = -1; [, q.x, q.y, q.x2, q.y2, q.w, q.team] = b; q.stopped = !!b[7]; }
       }
       while (lines < SHIPS) beams[lines++].on = false;
@@ -411,7 +411,7 @@ export default function nebula(c: GameCtx): GameClient {
     const add = (i: number, x: number, y: number) => { if (me && i === me.id) return; const m = marks[n++]; m.x = x; m.y = y; m.team = teamOf(i); shown.push(m); };
     for (const r of g.ships) if ((me && teamOf(r[0]) === teamOf(me.id)) || onScreen(r[1], r[2])) add(r[0], r[1], r[2]);
     for (const r of g.mates ?? []) add(r[0], r[1], r[2]);
-    map.size = stat.map; map.x = me ? me.x : S.x; map.y = me ? me.y : S.y; map.me = me && me.st !== "dead" ? (me.auto && deg[me.id] !== null ? (deg[me.id]! * Math.PI) / 180 : aim) : null;
+    map.size = stat.map; map.x = me ? me.x : S.x; map.y = me ? me.y : S.y; map.me = me && me.st !== "dead" ? aim : null;
     if (!map.docks.length) map.docks = stat.dock.at[stat.nteams].map(([x, y]: [number, number], team: number) => ({ x, y, team }));
     spot.x = S.x; spot.y = S.y; spot.team = face.team; spot.burnt = !!st && face.burnt;
     return map;

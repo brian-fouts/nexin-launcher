@@ -302,29 +302,85 @@ def test_turn_timer_60s_solo_25s_with_two_humans():
     assert g.view(g.order[0])["left"] == 24.0
 
 
-def test_timeout_plays_for_you_and_says_so_in_the_hud_status():
+def test_out_of_time_draws_one_card_and_passes_whatever_you_hold():
+    """Owner's hard rule 2026-12-25: nothing is chosen for a person. A card that fits stays in the hand, also the drawn
+    one, and the HUD line says plainly what happened."""
     g = game(2, humans=2)
     a, b = g.order
-    setup(g, [["g1", "a3", "j4"], ["a1", "a2"]], top="g5")
+    setup(g, [["g1", "a3", "j4"], ["a1", "a2"]], top="g5", pile=["j1", "g9"])
     run(g, 24.9)
     assert g.cur == a
     run(g, 0.2)
-    assert g.cur == b and g.discard[-1] == "g1"
-    assert g.view(a)["me"]["msg"] == "Time's up: played for you"
-    assert {"k": "msg", "to": a, "text": een.TIMEUP} in g.fx
+    assert g.cur == b and g.discard == ["g5"] and hand(g, 0) == ["g1", "a3", "j4", "g9"]
+    assert g.view(a)["me"]["msg"] == "Time's up: you drew a card"
+    assert {"k": "msg", "to": a, "text": "Time's up: you drew a card"} in g.fx
 
 
-def test_colour_pick_times_out_after_10s():
+def test_out_of_time_takes_the_pending_stack_and_passes():
     g = game(2, humans=2)
     a, b = g.order
-    setup(g, [["w", "j3", "j4"], ["a1", "a2"]], top="g5")
+    setup(g, [["gD2", "a3"], ["a1", "a2"]], top="aD2", stack=4)
+    run(g, 25.1)
+    assert g.cur == b and g.stack == 0 and g.discard == ["aD2"] and len(hand(g, 0)) == 6 and "gD2" in hand(g, 0)
+    assert g.seats[a]["stack"] == 4 and g.view(a)["me"]["msg"] == "Time's up: you drew 4 cards"
+
+
+def test_out_of_time_after_drawing_keeps_the_card_and_draws_no_second_one():
+    g = game(2, humans=2)
+    a, b = g.order
+    setup(g, [["a3", "j4"], ["a1", "a2"]], top="g5", pile=["j1", "g9"])
+    g.command(a, {"draw": True})
+    assert g.drawn == "g9" and g.cur == a
+    run(g, 25.1)
+    assert g.cur == b and g.discard == ["g5"] and hand(g, 0) == ["a3", "j4", "g9"]
+    assert g.view(a)["me"]["msg"] == "Time's up: you kept the card you drew"
+
+
+def test_an_unpicked_wild_keeps_the_colour_that_was_in_play():
+    g = game(2, humans=2)
+    a, b = g.order
+    setup(g, [["w", "j3", "j4"], ["g1", "a2"]], top="g5")
     g.command(a, {"play": "w"})
     assert g.view(a)["left"] == 10.0 and g.view(a)["me"]["pick"] and g.view(a)["me"]["msg"] == "Pick a colour"
     run(g, 10.1)
-    assert not g.picking and g.color == "j" and g.cur == b  # most-held colour
+    assert not g.picking and g.cur == b and g.color == "g" and g.discard[-1] == "w_g"  # not jade, their most-held
+    assert g.view(b)["me"]["can"] == ["g1"]
+    assert g.view(a)["me"]["msg"] == "Time's up: the colour stays garnet"
+    assert not [e for e in g.fx if e["k"] == "color"] and {"k": "kept", "who": a, "color": "g"} in g.fx
 
 
-def test_timeout_disconnect_and_bots_share_one_strategy(monkeypatch):
+def test_no_een_call_is_made_when_time_runs_out_on_two_cards():
+    g = game(2, humans=2)
+    a, _ = g.order
+    setup(g, [["g1", "g2"], ["a1", "a2"]], top="g5", pile=["j1"])
+    run(g, 25.1)
+    assert not g.seats[a]["called"] and not [e for e in g.fx if e["k"] in ("een", "play")]
+
+
+def test_an_away_players_turn_passes_after_a_short_wait_and_is_theirs_again_at_once():
+    g = game(3, humans=3)
+    a, b, c = g.order
+    setup(g, [["g1", "a3"], ["g2", "a4"], ["a1", "a2"]], top="g5", pile=["j3", "j2", "j1"])
+    run(g, 10)
+    g.set_connected(a, False)  # in their own turn: the wait starts now, not at the turn's start
+    assert g.view(b)["left"] == een.AWAY_SECONDS == 5.0
+    run(g, een.AWAY_SECONDS - 0.2)
+    assert g.cur == a
+    run(g, 0.4)
+    assert g.cur == b and g.discard == ["g5"] and len(hand(g, 0)) == 3
+    assert g.view(a)["me"]["msg"] == "You were away: you drew a card"
+    g.command(b, {"draw": True})
+    g.command(c, {"draw": True})
+    assert g.cur == a
+    run(g, 2)
+    g.set_connected(a, True)  # back in time: the whole turn clock again, and the turn is theirs to play
+    run(g, een.AWAY_SECONDS + 5)
+    assert g.cur == a and g.view(a)["left"] == pytest.approx(13.0, abs=0.2)
+    g.command(a, {"play": "g1"})
+    assert g.discard == ["g5", "g1"] and g.cur == b
+
+
+def test_the_brain_only_ever_runs_for_bots(monkeypatch):
     calls = []
     real = een.bot_decide
 
@@ -332,16 +388,24 @@ def test_timeout_disconnect_and_bots_share_one_strategy(monkeypatch):
         calls.append(view["me"]["id"])
         return real(view, rng, mode)
     monkeypatch.setattr(een, "bot_decide", spy)
-    g = game(3, humans=2)
-    h1, h2, bot = g.order
-    setup(g, [["g1", "g2", "g3"], ["g4", "g6", "g7"], ["g8", "g9", "a1"]], top="g5")
-    run(g, 25.1)  # h1 times out
-    assert h1 in calls
-    g.set_connected(h2, False)  # h2 away: played by the same brain
-    run(g, een.THINK[1] + 0.5)  # an away player and a bot both act within the slowest bot think time
-    assert h2 in calls
-    run(g, een.THINK[1] + 0.5)
-    assert bot in calls
+    g = game(4, humans=2)
+    g.set_connected("h2", False)
+    run(g, 200)
+    assert calls and set(calls) == g.bots
+
+
+def test_a_table_where_nobody_plays_ends_without_a_winner():
+    """Two people who left their browsers open: nobody plays for them, so the match says so and ends (5 minutes)."""
+    g = game(2, humans=2)
+    a, _ = g.order
+    run(g, een.NO_PLAY_SECONDS - 1)
+    assert g.result is None
+    run(g, 2)
+    assert g.result == "Nobody won: no card was played for 5 minutes" and g.winner is None
+    assert g.view(a)["over"] and g.view(a)["winner"] is None
+    (table,) = g.summary()["teams"]  # one table, headed by why nobody won
+    assert table["heading"] == g.result and not table["won"] and len(table["players"]) == 2
+    json.dumps(g.view(a))
 
 
 # ------------------------------------------------------------------------------------------------ input (S1, S2)
@@ -550,13 +614,6 @@ def test_call_rate_and_catch_odds():
     for n, p in ((1, 0.5), (2, 0.29), (3, 0.21)):
         assert abs(een.catch_chance(n) - p) < 0.01
         assert 0.40 <= een.p_caught(n) <= 0.60
-
-
-def test_timeout_autoplay_is_the_bot_function():
-    import inspect
-    src = inspect.getsource(Game._brain)
-    assert "bot_decide(self.view(pid)" in src
-    assert "_brain" in inspect.getsource(Game._timeout) and "_brain" in inspect.getsource(Game.step)
 
 
 # ------------------------------------------------------------------------------------------------ rematch (S4)

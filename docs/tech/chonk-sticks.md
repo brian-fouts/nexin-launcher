@@ -120,9 +120,9 @@ C20 Reuse room.py's grid (`sit`/`stand`/`bot_seat`, `_cell` bounds check, host-o
    Count only seats whose human is connected at start time (a seated human who drops in the lobby is unseated already).
 C21 C13 (monotonic bot ids) lands in this step, with its test. `rebalance()` (C14-C16) is dropped: no game code adds or
    removes chonks after `begin()`; test: chonk count per team is constant over a match with disconnect/reconnect.
-C22 Bot-driven disconnects: `set_connected(pid, False)` makes `step` run `_bot` for that chonk; reconnect clears `ai`
-   state, `route`, `mx/my/kx/ky` and `want_hook` so the human doesn't inherit a bot order. The chonk stays a human in
-   summary/MATCHLOG (`bot: false`, plus `afk_s` seconds if useful). Bot driving goes through `_break_shield` (C10).
+C22 Disconnects (changed 2026-12-25, owner's hard rule: a bot never plays for a person): the chonk stands still;
+   `let_go` clears `route`, `mx/my/kx/ky` and `want_hook` when they drop, so nothing is waiting when they return. The chonk stays a human in
+   summary/MATCHLOG (`bot: false`, plus `afk_s` seconds if useful).
 
 ### Step 5: wider map
 C23 Spawn tables at import <= 300 ms on the Mac (test with 2x slack), memory of `_SLOTS` + `_FALLBACK` <= 15 MB
@@ -178,9 +178,9 @@ Round 2 re-review (plan commit 9b240099): C20-C30 folded into steps 4-7 with tes
   internal info.
 - C21 PASS: grid games never `add_player` after begin (late arrival = watcher, test); team counts constant over a
   match with disconnects (test).
-- C22 PASS: `driven()` = bots + disconnected people, all through `_bot` (shield via `_break_shield`, test);
-  reconnect resets ai/route/mx/my/kx/ky/want_hook (test); stays a person in summary/MATCHLOG.
-- C1-C3 PASS: per tick `driven()` is O(n <= 10); no snapshot fields beyond the lobby grid's `even` flag; no pod change.
+- C22 (rebuilt 2026-12-25): `_bot` runs for bots only; a disconnected person's chonk stands still (test);
+  dropping out clears route/mx/my/kx/ky/want_hook (test); stays a person in summary/MATCHLOG.
+- C1-C3 PASS: per tick the bot loop is O(n <= 10); no snapshot fields beyond the lobby grid's `even` flag; no pod change.
 
 ### Review step 5 (mode=review, 2026-12-12, e098998a + bcf91928, map 1628x612): PASS
 - C4 revised (CTO decision): the +20 % rule was relative to a run with the shop open and fewer orcs in view; the rise

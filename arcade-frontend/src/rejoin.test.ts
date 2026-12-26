@@ -131,7 +131,7 @@ describe("leaving the page frees the seat (Nexin Nebula)", () => {
   it("only that game's page does it, and the reload asks nothing", () => {
     const lines = read("./main.ts").split("\n").filter((l: string) => l.includes("freeSeatOnLeave("));
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/if \(gi\.slug === "nexin-nebula"\).*ws\.close\(\).*guard\.leave\(\); location\.reload\(\)/);
+    expect(lines[0]).toMatch(/if \(gi\.slug === "nexin-nebula"\).*if \(leaving\) sendRaw\(\{ type: "input", act: "leave" \}\); ws\.close\(\).*guard\.leave\(\); location\.reload\(\)/);
   });
 });
 

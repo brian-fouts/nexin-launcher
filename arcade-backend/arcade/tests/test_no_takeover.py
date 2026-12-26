@@ -1,0 +1,403 @@
+"""Owner's hard rule (2026-12-25): "under no circumstances, in any game, should a bot ever automatically take control of
+a human's decisions." One guard over every game in the catalog: people who idle, drop out or never come keep their seat,
+no bot code runs it, not one of their choices changes, and their character does nothing: it deals no damage and takes no
+step of its own, also while it is being hit. Bots play only as players of their own."""
+import copy
+import math
+import random
+import re
+
+import pytest
+
+from arcade import catalog, room as room_mod
+
+from arcade.games import fang, fang_vampire
+
+from . import test_fang_repair as rp, test_fang_sabotage as sab
+from .conftest import BOT, Clock, Sock, lineup, make_room, seat
+
+SLUGS = sorted(catalog.GAMES)
+SECONDS = 20  # of play; Een 40, so everybody's 25 s turn runs out
+CONTAINERS = ("players", "chonks", "gunners", "skiffs", "hunters", "p", "seats")  # pid -> that player's record
+# what a person decides: held keys, aim, orders, triggers, picks, spending (present keys only)
+CHOICES = ("mx", "my", "ax", "ay", "tx", "ty", "goal", "route", "fire", "fire2", "tap", "drop", "want", "want_hook",
+           "special", "gun", "spent", "built", "acts", "bought", "items_bought", "up", "inv", "lv", "upgrades",
+           "sw", "strike", "target", "prey", "retreat", "act", "nest", "called", "shots", "items_used", "item_spent",
+           "grapple", "jdir", "job", "leader", "rally", "carry", "cls", "owned", "upgraded", "paid", "parts")
+BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
+ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
+                     r"pay|beam|play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat|order_mend|"
+                     r"start_sabotage)(_|$)")
+HELD = {  # what the one who drops out was holding or had ordered when the line went dead
+    "bounty-hunters": [{"mx": 0, "my": 0, "gx": 800, "gy": 60, "ax": 800, "ay": 500}],
+    "chonk-sticks": [{"mx": 0, "my": 0, "gx": 300, "gy": 80, "ax": 800, "ay": 300}],
+    "capture-the-flag": [{"mx": 0, "my": 0, "go": [900, 500], "ax": 900, "ay": 500, "fire": True}],
+    "skimmer-skirmish": [{"mx": 1, "my": 0, "ax": 900, "ay": 500, "fire": True, "fire2": True}],
+    "nexin-nebula": [{"mx": 0, "my": 0}, {"mx": 1, "my": 0, "aim": 0.5, "fire": True}],
+    "of-fire-and-fang": [{"t": "move", "dx": 1, "dy": 0}],
+    "ice-shenanigans": [{"kx": 1, "ky": 0}],
+    "polar-pickup": [{"kx": 1, "ky": 0}],
+    "sugar-rush": [{"kx": 1, "ky": 0}],
+}
+MOVING = ("mx", "my", "kx", "ky", "tx", "ty", "goal", "route", "fire", "fire2", "tap", "drop", "want", "want_hook", "target")
+
+
+def table(slug, swap=False):
+    """A idles, B never comes, C drops out; bots beside them wherever the game has bots. `swap`: the teams change sides."""
+    lobby = catalog.GAMES[slug].lobby
+    if swap:
+        return lineup(["b", BOT, BOT], ["a", "c", BOT])
+    if slug == "skimmer-skirmish" or len(lobby["teams"]) == 2:
+        return lineup(["a", "c", BOT], ["b", BOT, BOT])
+    return lineup(["a", "b", "c"] + ([] if lobby["bots"] == "none" else [BOT]))
+
+
+def record(g, pid):
+    if hasattr(g, "by_pid"):  # Of Fire and Fang: the hero or vampire itself
+        return vars(g.units[g.by_pid[pid]])
+    if hasattr(g, "ship_of"):  # Nexin Nebula: their ship, or what is kept of it once they left the match
+        s = g.ship_of(pid)
+        return vars(s) if s else g.saved[pid]
+    r = next(getattr(g, c) for c in CONTAINERS if isinstance(getattr(g, c, None), dict))[pid]
+    return r if isinstance(r, dict) else vars(r)
+
+
+def spot(g, pid):
+    """Where a person's character is (None: the game has none)."""
+    r = record(g, pid)
+    return (r["x"], r["y"]) if "x" in r else None
+
+
+def pushed(g, pid):
+    """Something outside moves this character: a knockback, a hook's drag, or a death and respawn."""
+    r = record(g, pid)
+    if hasattr(g, "ship_of"):  # it coasts after they let go, and leaves with them; a docked one never moves
+        return r.get("state") != "docked"
+    knock = bool(hasattr(g, "gunners") and (r["kx"] or r["ky"] or r["air"]))
+    return knock or bool(r.get("dragged_by")) or r.get("alive") is False or bool(r.get("pen"))
+
+
+def choices(g, pid):
+    r = record(g, pid)
+    return copy.deepcopy({k: r[k] for k in CHOICES if k in r})
+
+
+def spy_on_bots(g, people):
+    """Every bot method of the game: (name, pid) for each call made for a person's seat."""
+    caught = []
+
+    def wrap(name, fn):
+        def call(*args, **kw):
+            who = args[0] if args else None
+            pid = who if isinstance(who, str) else getattr(who, "pid", None)
+            if pid in people:
+                caught.append((name, pid))
+            return fn(*args, **kw)
+        return call
+    for name in dir(type(g)):
+        if BOT_CODE.match(name) and callable(getattr(g, name)):
+            setattr(g, name, wrap(name, getattr(g, name)))
+    return caught
+
+
+def spy_on_damage(g, people):
+    """Every blow landed in a person's name, by their own character (Fang's creatures, Castle's towers and Bling's
+    grunts are units of their own): (attacker pid, victim)."""
+    dealt = []
+
+    def watch(name, by_i, who_i):
+        real = getattr(g, name, None)
+        if real is None:
+            return
+
+        def call(*args, **kw):
+            by = args[by_i] if len(args) > by_i else None
+            pid = getattr(by, "pid", None)
+            if pid in people and by is not args[who_i] and (not hasattr(g, "by_pid") or g.by_pid.get(pid) == by.uid):
+                dealt.append((pid, getattr(args[who_i], "pid", None)))
+            return real(*args, **kw)
+        setattr(g, name, call)
+    watch("damage", 2, 0)  # Capture the Flag, Skimmer
+    watch("_damage", 0, 1)  # Chonk Sticks (Bling's hits come from grunts, which have no pid)
+    watch("_hit", 0, 1)  # Bounty Hunters
+    watch("_hurt", 4, 0)  # Nexin Nebula
+    watch("hurt", 2, 0)  # Of Fire and Fang
+    return dealt
+
+
+def spy_on_actions(g, people):
+    """Every action started in a person's name, landed or not: a throw, shot, strike, item, purchase, build, card or
+    order. Two ways: the game's action methods called for them, and anything new on the field that they own."""
+    begun = []
+
+    def wrap(name, fn):
+        def call(*args, **kw):
+            who = args[0] if args else None
+            pid = who if isinstance(who, str) else getattr(who, "pid", None)
+            # a person's enchanted creatures are left out until the owner has decided about the day-hunting wolf
+            if pid in people and (isinstance(who, str) or not hasattr(g, "by_pid") or g.by_pid[pid] == who.uid):
+                begun.append((name, pid))
+            return fn(*args, **kw)
+        return call
+    for name in dir(type(g)):
+        if name == "_strike" and hasattr(g, "skiffs"):
+            continue  # Skimmer's names the ship that was hit first
+        if name in ("_shoot", "_pay") and hasattr(g, "ship_of"):
+            continue  # Nexin Nebula: every ship's guns each tick (`_fire`, `_beam` shoot), and income
+        if ACTIONS.match(name) and callable(getattr(g, name)):
+            setattr(g, name, wrap(name, getattr(g, name)))
+    known = {}
+
+    def look():
+        for field, box in list(vars(g).items()):
+            if field.startswith("_") or field in ("fx", "units") or not isinstance(box, (list, dict)):
+                continue  # `units`: what a person's buildings and Garage turn out by themselves, by design
+            for e in (box.values() if isinstance(box, dict) else box):
+                pid = (e.get("o") or e.get("owner")) if isinstance(e, dict) else getattr(e, "owner", None)
+                if isinstance(pid, str) and pid in people and id(e) not in known:
+                    known[id(e)] = e  # (held, so its id is never used again)
+                    begun.append((field, pid))
+    look()
+    return begun, look
+
+
+def provoke(g, p):
+    """A bot's blow on person p's character, for real, wherever p is. Kept alive, so it could answer."""
+    foe = next((b for b in sorted(g.bots) if b != p), None)
+    if foe is None:
+        return
+    if hasattr(g, "by_pid"):
+        me = g.units[g.by_pid[p]]
+        by = next((u for u in g.units.values() if u.pid in g.bots and u.side != me.side and u.alive), None)
+        if me.alive and by is not None:
+            by.x, by.y = me.x + 1.0, me.y
+            me.hp = me.max
+            g.hurt(me, 1.0, by)
+        return
+    if hasattr(g, "ship_of"):
+        me = g.ship_of(p)
+        by = me and next(s for s in g.ships if s.bot and s.team != me.team)
+        if me and me.state != "dead":
+            me.hull = me.hull_max
+            g._hurt(me, 1.0, "light", by.team, by)
+        return
+    pool = next((getattr(g, c) for c in ("chonks", "gunners", "skiffs", "hunters") if hasattr(g, c)), None)
+    if pool is None:
+        return  # no character of their own that can be hit
+    me = pool[p]
+    foes = [pool[b] for b in g.bots if getattr(pool[b], "team", b) != getattr(me, "team", p) and pool[b].alive]
+    if not me.alive or not foes:
+        return
+    me.hp, me.shield = max(me.hp, 60.0), 0.0
+    if hasattr(g, "chonks"):
+        g._damage(foes[0], me, 1.0)
+    elif hasattr(g, "hunters"):
+        me.hp = 1e6
+        g._hit(foes[0], me)
+    else:
+        g.damage(me, 1.0, foes[0], "musket" if hasattr(g, "gunners") else "bolt")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slug,swap", [(s, False) for s in SLUGS] +
+                         [(s, True) for s in SLUGS if len(catalog.GAMES[s].lobby["teams"]) == 2])
+async def test_nobody_ever_plays_for_a_person(slug, swap):
+    clock = Clock()
+    r = make_room(slug, {}, table(slug, swap), clock=clock, seed=5)
+    await r.connect(Sock(), seat("a"))
+    c = Sock()
+    await r.connect(c, seat("c"))
+    clock.t += room_mod.STARTING_SECONDS
+    r.housekeep()
+    g = r.game
+    assert r.phase == "playing"
+    people = {r.ords[w]: w for w in "abc"}
+    nebula = slug == "nexin-nebula"
+    if nebula:  # no roster: who never came has no seat, and who is gone for good leaves it to a bot of its own
+        assert g.names.keys() == {r.ords[w] for w in "ac"}
+        people.pop(r.ords["b"])
+        g.opened = True
+    n_bots = len(g.bots)
+    assert people.keys() <= g.names.keys() and not people.keys() & g.bots
+    assert n_bots or catalog.GAMES[slug].lobby["bots"] == "none"
+    caught, dealt = spy_on_bots(g, people), spy_on_damage(g, people)
+    dt = 1 / g.TICK
+    for _ in range(g.TICK // 2):
+        r.tick(dt)
+        for m in HELD.get(slug, []):
+            await r.command(c, {"type": "input", **m})
+    gone = r.ords["c"]
+    begun, look = spy_on_actions(g, people)
+    caught.clear()  # (a right-click walk of their own uses the shared path steering while they are here)
+    await r.disconnect(c)
+    left = record(g, gone)
+    held = {k: left[k] for k in MOVING if left.get(k) and not (slug == "capture-the-flag" and k in ("kx", "ky"))}
+    assert held == {}  # let go of everything (Capture the Flag's kx, ky are a knockback, not keys)
+    before = {p: choices(g, p) for p in people}
+    begun.clear()
+    fx = []
+    for i in range((40 if slug == "een" else SECONDS) * g.TICK):
+        if i == 3 * g.TICK:
+            dealt.clear()  # whatever C had in the air when the line went dead has landed
+        spots = {p: (spot(g, p), pushed(g, p)) for p in people}  # before the blow: no sidestep from it either
+        if i >= 3 * g.TICK and i % g.TICK == 0:
+            for p in people:
+                provoke(g, p)
+        r.tick(dt)
+        for p in people:
+            was, push = spots[p]
+            assert spot(g, p) == was or push or pushed(g, p) or i < 3 * g.TICK, (slug, people[p], was, spot(g, p))
+        look()
+        assert begun == [], (slug, [(what, people[p]) for what, p in begun])
+        fx += g.fx
+        g.fx = []
+        assert not people.keys() & g.bots
+        for p in people:
+            now = choices(g, p)
+            if nebula and p == gone and g.ship_of(p) is None:
+                now = {k: v for k, v in now.items() if k in before[p]}
+                assert now == {k: before[p][k] for k in now} and now, now
+                continue
+            assert now == before[p], (slug, people[p], {k: (before[p][k], now[k]) for k in now if now[k] != before[p][k]})
+        if r.phase == "ended":
+            break
+    assert caught == [] and dealt == []
+    assert len(g.bots) == n_bots + nebula  # no substitute was invented either
+    if slug == "een":  # no card, colour, call or catch in a person's name
+        assert not [e for e in fx if e["k"] in ("play", "color", "een") and e["who"] in people]
+        assert not [e for e in fx if e["k"] == "caught" and e["by"] in people]
+    # ... and it is theirs again at once, with nothing left over to undo
+    kept = choices(g, gone)
+    assert await r.connect(Sock(), seat("c")) == "player"
+    assert g.connected[gone] is True and {k: v for k, v in choices(g, gone).items() if k in kept} == kept
+
+
+def test_the_guard_covers_every_game():
+    assert set(SLUGS) == set(catalog.GAMES)
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("when", ["asleep", "day", "night"])
+@pytest.mark.parametrize("side", [fang.HUMANS, fang.VAMPIRES])
+def test_a_persons_fang_character_never_answers_a_blow(side, when, here):
+    """The sleeping vampire that fought back by itself (cto, 2026-12-25): hit twice a second by an enemy at arm's
+    length for 10 s, a person's hero or vampire stands where it is and strikes nobody."""
+    g = fang.Game({}, random.Random(3))
+    g.seat("me", "Me", side)
+    g.seat("foe", "Foe", fang.VAMPIRES if side == fang.HUMANS else fang.HUMANS)
+    g.begin()
+    me, foe = (g.units[g.by_pid[p]] for p in ("me", "foe"))
+    for u in [u for u in g.units.values() if u not in (me, foe)]:
+        g.units.pop(u.uid)
+    day = g.static()["day_s"]
+    g.t = day + 10 if when == "night" else day / 2
+    g.shaded = lambda *a, **k: True
+    if side == fang.VAMPIRES:
+        me.x, me.y = me.nest[:2] if when == "asleep" else g._walkable(me.nest[0] + 12, me.nest[1])
+    g.step(0.05)
+    if when == "asleep" and side == fang.VAMPIRES:
+        assert me.state == fang_vampire.SLEEPING
+    g.set_connected("me", here)
+    dealt = spy_on_damage(g, {"me"})
+    x, y = me.x, me.y
+    for i in range(200):
+        foe.x, foe.y, foe.hp, me.hp = me.x + 1.2, me.y, foe.max, me.max
+        if i % 10 == 0:
+            g.hurt(me, 2.0, foe)
+        g.step(0.05)
+        assert me.alive and me.target is None and me.act is None and math.dist((me.x, me.y), (x, y)) < 0.01, i
+    assert dealt == []
+
+
+# ---------------------------------------------------------- Of Fire and Fang: repairs and sabotage (RP steps 10 to 13)
+def leave(g, pid, here):
+    if not here:
+        g.set_connected(pid, False)
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
+def test_nobody_orders_a_repair_for_a_person(night, here):
+    """A village with a person in it and two bot teammates, a broken gate, a fallen brazier and three hurt walls that all
+    of them know: for 60 s nobody gets the Repair order and nothing is mended. That order is the person's to give."""
+    g = rp.game(bots=2)
+    hurt = [rp.build(g, hp=0.4, i=i) for i in range(3)]
+    broken = [rp.build(g, "gate", broken=True), rp.build(g, "brazier", broken=True)]
+    g.res.update(wood=999, stone=999)
+    if night:
+        rp.clock(g, rp.FALL + 30)
+    leave(g, "h0", here)
+    begun, _ = spy_on_actions(g, {"h0"})
+    orders, real = [], g.order_mend
+    g.order_mend = lambda *a, **k: (orders.append(a), real(*a, **k))[1]
+    g.vampire_bot = lambda u: None
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+        g._side_sees_buildings(rp.H, only=[b for b in hurt + broken if b.bid in g.buildings], force=True)
+    assert g.mend_list and not g.bot_village()
+    assert orders == [] and begun == [] and not g.menders
+    assert not any(u.mend or u.job and u.job[0] == "repair" for u in rp.workers(g))
+    assert all(b.hp <= 0.4 * b.max for b in hurt) and all(b.broken for b in broken)
+
+
+def test_a_repair_order_a_person_gave_carries_on_while_they_are_away():
+    """As any order to villagers: those it was given to go on with it, nobody is added, no bot takes them off it."""
+    g = rp.game(bots=2)
+    for i in range(3):
+        rp.build(g, hp=0.4, i=i)
+    g.res.update(wood=999, stone=999)
+    vs = rp.workers(g)[:2]
+    rp.order(g, vs)
+    g.set_connected("h0", False)
+    was = len(g.mend_list)
+    begun, _ = spy_on_actions(g, {"h0"})
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+        g._side_sees_buildings(rp.H, only=list(g.buildings.values()), force=True)
+        assert g.menders <= {v.uid for v in vs}
+    assert all(v.mend and v.mend_by == "h0" for v in vs if v.alive) and len(g.mend_list) < was and begun == []
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("kind", ["gate", "brazier"])
+def test_a_persons_vampire_never_starts_a_sabotage(kind, here):
+    """At night, right at a whole gate or brazier, also while it is struck."""
+    g, b, u = sab.night_with(kind, vampires=1)
+    assert g.sabotage_no(u, b.bid) is None  # it could
+    leave(g, "v0", here)
+    begun, _ = spy_on_actions(g, {"v0"})
+    hero, at = g.units[g.by_pid["h0"]], (u.x, u.y)
+    for i in range(20 * g.TICK):
+        u.hp = u.max
+        if i % g.TICK == 0:
+            g.hurt(u, 1.0, hero)
+        g.step(sab.DT)
+        assert u.act is None and u.target is None and (u.x, u.y) == at
+    assert begun == [] and not b.broken and g.sab_log == []
+
+
+@pytest.mark.parametrize("hit", [False, True])
+def test_a_channel_a_person_started_ends_and_no_other_begins_while_they_are_away(hit):
+    """Like a feed: the one act they gave runs its course, or a blow ends it. Nothing starts over or goes on to the next."""
+    g, b, u = sab.night_with("gate")
+    sab.act(g, b)
+    assert u.act[0] == "sabotage"
+    g.set_connected("v0", False)
+    assert u.act is not None
+    begun, _ = spy_on_actions(g, {"v0"})
+    if hit:
+        g.hurt(u, 1.0, g.units[g.by_pid["h0"]])
+        assert u.act is None
+    for _ in range(10 * g.TICK):
+        u.hp = u.max
+        g.step(sab.DT)
+    assert b.broken is not hit and u.act is None and begun == [] and len(g.sab_log) == (not hit)
+
+
+def test_a_persons_sabotage_is_theirs_and_never_on_the_bots_count():
+    g, b, u = sab.night_with("gate")
+    assert g.sab_nights == {}
+    sab.act(g, b)
+    for _ in range(round(3.2 / sab.DT)):
+        g.step(sab.DT)
+    assert b.broken and g.sab_log[0][1] == u.uid and g.sab_tonight()["done"] == 0  # a person's isn't on the bots' count

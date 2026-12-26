@@ -105,8 +105,8 @@ def test_room_goal_is_recomputed_at_most_5_hz():
 
 
 def drive(g, c):
-    """c is steered by the bot code from now on (a disconnected seat: C22)."""
-    g.connected[c.pid] = False
+    """c is a bot from now on."""
+    g.bots.add(c.pid)
 
 
 def test_one_second_of_drag_walks_back_from_the_river_and_out_of_the_line():
@@ -358,7 +358,7 @@ def t1_scene(g, cs):
 
 def test_t1_tick_budget_pairs_bloodletter_drags_and_hooks():
     """CTO T1: 10 chonks with 2 mutual pairs, 4 Bloodletter drags and 2 plain hooks, 600 ticks: mean <= 2 ms on the
-    Mac, 4 ms asserted, both scaled by machine_scale (the CI yardstick). The chonks are bots (driven seats), so the
+    Mac, 4 ms asserted, both scaled by machine_scale (the CI yardstick). The chonks are bots, so the
     make-room and hook-back code runs every tick; the scene is re-laid (untimed) when it has played out."""
     g = ch.Game({"kill_limit": 999}, random.Random(5))
     for i in range(10):
@@ -369,7 +369,7 @@ def test_t1_tick_budget_pairs_bloodletter_drags_and_hooks():
     for c in cs:
         give(g, c, "bloodletter")
         c.gold = 0
-        g.connected[c.pid] = False  # bot-driven
+        g.bots.add(c.pid)
     t1_scene(g, cs)
     g._hooks(DT)
     assert sum(1 for h in g.hooks if h.get("pair")) == 4  # both pairs formed

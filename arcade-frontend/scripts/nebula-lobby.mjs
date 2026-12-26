@@ -27,7 +27,7 @@ try {
   check("a lobby starts with one person", (await ann.ev(status)) === "playing as Ann", await ann.ev(status));
   check(`${teams} teams, 12 ships`, (await ann.ev(`document.querySelectorAll(".neb-team").length`)) === cols && (await ann.ev(board)).filter(Boolean).length === 12, (await ann.ev(board)).join(" "));
   const t0 = Date.now(), T = () => (Date.now() - t0) / 1000; let bob = null, cat = null, ended = false, bobTeam = -1, annTeam = -1, catOut = false;
-  while (T() < 330) {
+  while (T() < 400) {
     const e = await ann.ev(SEE).catch(() => null); if (!e) { await sleep(100); continue; } if (e.end) { ended = true; break; }
     await steer(ann, e, T(), teams); if (Math.random() < 0.05) glyphs.add(await ann.ev(GLYPHS)); annTeam = Math.floor(e.me / (12 / cols));
     if (!bob && T() > 12) { bob = await open("bob", home + "/games/nexin-nebula"); await signIn(bob, "Bob"); await until(bob, `!!document.querySelector("[data-testid=session]")`, "the running match"); await sleep(300); await bob.shot(`${tag}-running.png`); await until(bob, button("Join"), "join"); await inGame(bob);

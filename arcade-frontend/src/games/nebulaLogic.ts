@@ -87,15 +87,18 @@ export class Cover {
 
 /** What the page saw before a death, for the one line under it. */
 export interface DeathFacts { gun: string; nearStation: boolean; theirStation: boolean; leftStation: number; foes: number; friends: number; life: number; fromDock: number }
-/** One plain line about what just happened: only what the player could know, only what this release has. */
+/** Every tip after a death: one for each case below, with the largest numbers it can have (scripts/nebula-lines.mjs measures them). */
+export const TIPS = (() => { const f: DeathFacts = { gun: "", nearStation: false, theirStation: false, leftStation: 99, foes: 0, friends: 0, life: 0, fromDock: 0 };
+  return () => [{ gun: "arm" }, { leftStation: 0 }, { foes: 10 }, { theirStation: true }, { nearStation: true }, { life: 99 }, {}].map((o) => deathHint({ ...f, ...o })); })();
+/** One short line about what just happened (three lines with the longest name at 1024 px, scripts/nebula-lines.mjs): only what the player could know, only what this release has. */
 export function deathHint(f: DeathFacts): string {
-  if (f.gun === "arm") return "Arm guns got you: your guns reach further than theirs, so break the arms from a distance.";
-  if (f.leftStation < 4) return "You left the station while enemies were near: under its cover their shots hurt the station, not you.";
+  if (f.gun === "arm") return "Your guns reach further than the arms: break them from a distance.";
+  if (f.leftStation < 4) return "Stay on your station: it covers you.";
   if (f.foes > f.friends + 1) return `${f.foes} against ${f.friends + 1}: go in with your team.`;
-  if (f.theirStation) return "Ships on their own station are covered: break the arms first, then the orb.";
-  if (f.nearStation) return "Hold the open station alone for 15 seconds and it is yours: shoot the others off it first.";
-  if (f.life > 45) return "Fly home when your hull is low: your dock repairs it.";
-  return "Aim ahead of a moving ship, and fly across its line of fire, never straight at it.";
+  if (f.theirStation) return "Break the arms first, then the orb.";
+  if (f.nearStation) return "Hold the open station alone for 15 s.";
+  if (f.life > 45) return "Low hull? Dock to repair it.";
+  return "Aim ahead, and fly across their fire.";
 }
 
 /** Two deaths this close together (s): from then on the message box says when to go home, until you live this long (s). */
@@ -117,7 +120,7 @@ const docksLine = ([left, missing, ready]: Docks): string =>
     : missing > 1 ? `Docks open in ${left} s. Ready? Press W, A, S or D` : `Docks open in ${left} s. Press W, A, S or D to start now`;
 
 /** The line under the log. */
-export function penLine(me: { st: string; back?: number; by?: [number, string]; auto?: number; gold?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>, spend = 0, docks?: Docks, careful = false): string {
+export function penLine(me: { st: string; back?: number; by?: [number, string]; gold?: number } | null, name: (i: number) => string, hint: string, guns?: Record<string, { name: string }>, spend = 0, docks?: Docks, careful = false): string {
   if (!me) return docks ? `You are watching this match. Docks open in ${docks[0]} s` : "You are watching this match";
   if (me.st === "dead") {
     const back = Math.ceil(me.back ?? 0);
@@ -125,7 +128,6 @@ export function penLine(me: { st: string; back?: number; by?: [number, string]; 
     const who = me.by ? (me.by[0] >= 0 ? `${name(me.by[0])}'s ${gunName(me.by[1], guns)}` : "The station's arm guns") : "";
     return `Back in ${back} s.${who ? ` ${who} got you.` : ""} ${hint}`;
   }
-  if (me.auto) return "A bot flies your ship until you press a key or click";
   if (docks) return docksLine(docks);
   if (me.st === "docked" && spend > 0) return `${spend} gold to spend first. W, A, S or D launches you`; // a bare Scout is no match for a full one
   if (me.st === "docked") return "In your dock: W, A, S or D launches you where you aim";

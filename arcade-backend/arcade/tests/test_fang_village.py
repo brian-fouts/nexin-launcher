@@ -1150,14 +1150,23 @@ def test_an_arrow_on_a_vampire_in_its_own_nest_shade_deals_4():
 
 
 def test_an_arrow_wakes_a_vampire_sleeping_in_its_nest():
+    """A bot's goes for the archer; a person's is only woken (owner, 2026-12-25: striking back is their choice)."""
+    for bot in (False, True):
+        _arrow_on_a_sleeper(bot)
+
+
+def _arrow_on_a_sleeper(bot):
     g = game()
     s, v = _soldier_and_vampire(g)
+    if bot:
+        g.bots.add(v.pid)
     sp = g.m["nest_areas"][0]["spots"][0]
     v.nest = (float(sp["x"]), float(sp["y"]), "a")
     v.x, v.y = v.nest[0], v.nest[1]
     v.state = SLEEPING
     _arrow_on(g, s, v)
-    assert v.state != SLEEPING and v.target == s.uid
+    assert v.state != SLEEPING and v.target == (s.uid if bot else None)
+    assert bot or v.waker == s.uid
 
 
 def test_one_damage_log_row_per_arrow_and_a_gone_shooters_arrow_still_lands():

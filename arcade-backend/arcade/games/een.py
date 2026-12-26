@@ -10,8 +10,12 @@ shows a played Wild as `w_<colour>` once its colour is picked. Never deck positi
 Hidden information (H1-H3): a view holds only its own player's hand; the draw pile, the RNG and the seed are in no
 view, static or fx. A drawn card's face goes only in an fx with "to": that player; everyone else gets {who, n}.
 
-Bots (B1-B3): one pure `bot_decide(view, rng)` fed only `view(bot_id)`; it also plays a timed-out or disconnected
-human's turn. Think and reaction times are `self.t` timestamps checked in `step()`; a stale decision is dropped.
+Bots (B1-B3): one pure `bot_decide(view, rng)` fed only `view(bot_id)`, for bots only. Think and reaction times are
+`self.t` timestamps checked in `step()`; a stale decision is dropped.
+
+People (owner's hard rule 2026-12-25: a bot never decides for a person): when the turn clock runs out, or AWAY_SECONDS
+into the turn of someone who is disconnected, the table's clock rule passes the turn (`_time_up`): they draw what they
+must (1, or the pending stack) and nothing is played, picked, called or caught for them.
 """
 import math
 
@@ -26,6 +30,8 @@ MAX_SEATS, MIN_SEATS = 4, 2
 
 # timers (plan v1, owner can override): seconds per turn with one human seated (solo vs bots) / with 2+ humans
 TURN_SOLO, TURN_MULTI, PICK_SECONDS = 60.0, 25.0, 10.0
+AWAY_SECONDS = 5.0  # a disconnected person's turn passes this long into it (a page reload fits inside)
+NO_PLAY_SECONDS = 300.0  # no card played by anyone for this long: the match ends with no winner (nobody is really there)
 CATCH_WINDOW = 3.0  # s after someone drops to 1 card without calling: their own Een! saves them, a Catch costs them 2
 CATCH_DRAW = 2
 THINK = (1.2, 2.0)  # bot think time per action (>= 1.2 s so a kid can follow three quick bot plays)
@@ -35,7 +41,6 @@ CALL_RATE = 0.9  # bots call Een! this often
 TARGET_CATCH = 0.5  # P(a missed call is caught), whoever sits next (kid-friendly odds)
 MSG_SECONDS = 5.0  # a private HUD status line stays in the view this long
 HIST = 6  # discards in the view (the public discard history)
-TIMEUP = "Time's up: played for you"
 TEACH = "Press Een! (E) before you play your second-to-last card."
 
 # round-length formula (plan "Numbers"): cards shed per turn from a 7-card hand; seconds per human turn and per bot
@@ -85,7 +90,7 @@ def round_minutes(seats: int, humans: int = 1) -> float:
 # ------------------------------------------------------------------------------------------------- the bot brain
 def bot_decide(view: dict, rng, mode: str = "turn") -> dict | None:
     """What the seat whose `view` this is does now (pure: reads only the view, B1). mode "turn": its turn or colour
-    pick (also a timed-out / disconnected human's); "catch": a reaction to an open Een! window. Returns a command dict
+    pick; "catch": a reaction to an open Een! window. Returns a command dict
     (the same ones a human sends) or None. O(hand), no search."""
     me = view.get("me")
     if not me:
@@ -142,6 +147,9 @@ class Game(BaseGame):
         self.picking = False
         self.drawn = None  # the card the current player just drew and may still play
         self.deadline = 0.0
+        self.turn_t = 0.0  # when this turn started
+        self.gone_t: dict = {}  # pid -> when they last disconnected
+        self.play_t = 0.0  # when a card was last played
         self.turn_seq = 0  # bumps every time the turn moves (stale-decision guard)
         self.due = None  # (t, turn_seq): when the bot brain acts for the current seat
         self.windows: dict = {}  # target pid -> window end (self.t)
@@ -166,9 +174,18 @@ class Game(BaseGame):
     def turn_seconds(self) -> float:
         return TURN_SOLO if len(self.humans()) <= 1 else TURN_MULTI
 
-    def auto(self, pid) -> bool:
-        """Is this seat played by the bot brain (a bot, or a human who is away)?"""
-        return pid in self.bots or not self.connected.get(pid, True)
+    def let_go(self, pid):
+        self.gone_t[pid] = self.t
+
+    def away(self, pid) -> bool:
+        return pid not in self.bots and not self.connected.get(pid, True)
+
+    def passes_at(self) -> float:
+        """When the current turn passes by itself: the turn clock, or sooner while its player is away."""
+        pid = self.cur
+        if not self.away(pid):
+            return self.deadline
+        return min(self.deadline, max(self.turn_t, self.gone_t.get(pid, 0.0)) + AWAY_SECONDS)
 
     @property
     def cur(self) -> str:
@@ -203,6 +220,7 @@ class Game(BaseGame):
         self.drawn = None
         self.picking = False
         self.turn_seq += 1
+        self.turn_t = self.t
         self.deadline = self.t + self.turn_seconds()
         self.due = None
         s = self.seats[self.cur]
@@ -328,6 +346,7 @@ class Game(BaseGame):
         self.discard.append(code)
         if code != WILD:
             self.color = code[0]
+        self.play_t = self.t
         self.emit("play", who=pid, card=code)
         n = len(s["hand"])
         if n == 0:  # an empty hand wins at once (a winning Draw Two makes nobody draw)
@@ -345,7 +364,7 @@ class Game(BaseGame):
             self.drawn = None
             self.deadline = self.t + PICK_SECONDS
             self.due = None
-            if not self.auto(pid):
+            if pid not in self.bots:
                 self._say(pid, "Pick a colour")
         elif r == "S":
             self.emit("skip", who=self.order[(self.turn + self.dir) % len(self.order)])
@@ -391,8 +410,13 @@ class Game(BaseGame):
                 elif self.windows.get(r[2]) == r[3]:  # same window still open; else stale: dropped
                     self._brain(r[1], "catch")
             self.reacts = keep
+        if self.t - self.play_t >= NO_PLAY_SECONDS:
+            self.result = "Nobody won: no card was played for 5 minutes"
+            self.windows.clear()
+            self.reacts.clear()
+            return
         pid = self.cur
-        if self.auto(pid):
+        if pid in self.bots:
             if self.due is None or self.due[1] != self.turn_seq:
                 self.due = (self.t + self.rng.uniform(*THINK), self.turn_seq)
             elif self.t >= self.due[0]:
@@ -405,21 +429,26 @@ class Game(BaseGame):
                     self.due = (self.t + wait, seq)
                     if not act:
                         self._command(pid, {"draw": True})
-        elif self.t >= self.deadline:
-            self._timeout(pid)
+        elif self.t >= self.passes_at():
+            self._time_up(pid)
 
-    def _timeout(self, pid):
-        """A connected human ran out of time: the bot brain plays the whole turn (and the colour pick)."""
-        seq = self.turn_seq
-        for _ in range(4):
-            act = self._brain(pid)
-            if self.result or self.turn_seq != seq:
-                break
-            if not act:
-                self._command(pid, {"draw": True})
-        if not self.result and self.turn_seq == seq:  # nothing moved it (can't happen with valid rules): pass
-            self._advance(1)
-        self._say(pid, TIMEUP)
+    def _time_up(self, pid):
+        """The table's clock rule for a person who is out of time or away. It chooses nothing: they draw what they must
+        (the pending stack, else 1; nothing more if they drew already) and the turn passes. An unpicked Wild keeps the
+        colour that was in play before it."""
+        if self.picking:
+            self.discard[-1] = f"{WILD}_{self.color}"
+            self.emit("kept", who=pid, color=self.color)
+            did = f"the colour stays {COLOR_NAMES[self.color]}"
+        elif self.drawn:
+            did = "you kept the card you drew"
+        else:
+            n, why = (self.stack, "stack") if self.stack else (1, "draw")
+            self.stack = 0
+            got = len(self._draw(pid, n, why))
+            did = "your turn passed" if not got else "you drew a card" if got == 1 else f"you drew {got} cards"
+        self._say(pid, ("You were away: " if self.away(pid) else "Time's up: ") + did)
+        self._advance(1)
 
     # ------------------------------------------------------------ what each player may see (H1-H4)
     def static(self):
@@ -429,7 +458,7 @@ class Game(BaseGame):
         hist = self.discard[-HIST:]
         out = {
             "turn": self.cur if self.order and self.started else None,
-            "left": round(max(0.0, self.deadline - self.t), 1),
+            "left": round(max(0.0, self.passes_at() - self.t), 1) if self.order and self.started else 0.0,
             "dir": self.dir, "color": self.color, "stack": self.stack, "pick": self.picking,
             "top": hist[-1] if hist else "back", "hist": hist, "pile": len(self._pile),
             "seats": [{"id": p, "n": self.names[p], "c": len(self.seats[p]["hand"]), "een": self.seats[p]["called"],
@@ -461,10 +490,13 @@ class Game(BaseGame):
             return None
         rows = [{"id": p, "n": self.names[p], "bot": p in self.bots, "left": len(self.seats[p]["hand"]),
                  "stack": self.seats[p]["stack"], "catch": self.seats[p]["catch"]} for p in self.order]
+        cols = [["left", "Cards left"], ["stack", "Stack draws"], ["catch", "Caught draws"]]
         win = [r for r in rows if r["id"] == self.winner]
         rest = sorted([r for r in rows if r["id"] != self.winner], key=lambda r: r["left"])
-        teams = [{"name": win[0]["n"] if win else "Nobody", "won": bool(win), "note": "emptied their hand",
+        if not win:
+            return {"teams": [{"name": "Nobody", "won": False, "heading": self.result, "note": "", "players": rest}], "cols": cols}
+        teams = [{"name": win[0]["n"], "won": True, "note": "emptied their hand",
                   "players": win}]
         if rest:
             teams.append({"name": "The rest", "won": False, "note": "", "players": rest})
-        return {"teams": teams, "cols": [["left", "Cards left"], ["stack", "Stack draws"], ["catch", "Caught draws"]]}
+        return {"teams": teams, "cols": cols}

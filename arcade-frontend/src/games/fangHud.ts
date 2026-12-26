@@ -13,8 +13,8 @@ import type { Resource, SelRow } from "./hudLogic";
 export interface FangMe {
   side: number; hp: number; max: number; alive: boolean; hidden?: boolean;
   // own vampire only (step 6a, server values): in shade (null at night), light level, seen by a touch / attack,
-  // level, young vampires' seconds until the sun reaches them (SH5) and whether the auto-retreat is steering
-  shade?: boolean | null; light?: number; seen_by?: string | null; level?: number; shade_end?: number; retreat?: boolean;
+  // level, young vampires' seconds until the sun reaches them (SH5)
+  shade?: boolean | null; light?: number; seen_by?: string | null; level?: number; shade_end?: number;
   // own vampire only (step 6, server values): XP into this level and the gap to the next (0 at L8), starving (0 blood),
   // seconds in the sun this exposure, the nest [x, y, area name], and the act under way (feed / drag / cover)
   xp?: number; xp_need?: number; starving?: boolean; sun_t?: number; nest?: [number, number, string]; act?: string;
@@ -133,7 +133,7 @@ export function vampireRows(me: FangMe): SelRow[] {
 export function shadeLine(me: FangMe): string | null {
   if (me.shade_end === undefined || me.shade_end === null) return null;
   const s = Math.max(0, Math.ceil(me.shade_end));
-  return me.retreat ? `The sun is coming: moving you to shade (${s} s)` : `Shade ends in ${s} s`;
+  return `The sun is coming: get to shade (${s} s)`; // a warning only: nothing ever steers a player (owner 2026-12-25)
 }
 
 /** Step 9: the status box's line while villagers are selected (the keys of the command row). */

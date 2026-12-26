@@ -163,7 +163,7 @@ def test_who_leaves_is_waited_for_only_as_long_as_a_reload_takes():
     wait(g, 1, pa, pb)
     g.set_connected("b", False)
     pa.keys(mx=1.0)
-    wait(g, D.BOT_WAITS - 1, pa, mx=1.0)
+    wait(g, D.RELOAD - 1, pa, mx=1.0)
     assert not g.opened
     wait(g, 1.5, pa, mx=1.0)
     assert g.opened and a.state == FLYING
@@ -197,14 +197,16 @@ def test_a_ready_pilot_who_reloads_stays_ready():
     assert g.opened
 
 
-def test_waiting_in_the_dock_is_not_idling():
+def test_an_idle_person_stays_in_the_dock_when_the_docks_open_and_after():
     g, (a, b), (pa, pb) = match("a", "b", idle_bots=True)
+    a.gold = b.gold = 5000.0
+    lives = [a.life, b.life]
     wait(g, D.DOCKS_MOST + 1, pa, pb)  # both pages are there, nobody touches a key
-    assert g.opened and g.held == pytest.approx(D.DOCKS_MOST) and not (a.bot or b.bot) and a.state == DOCKED
-    wait(g, D.IDLE - 2, pa, pb)
-    assert not (a.bot or b.bot)
-    wait(g, 2, pa, pb)
-    assert a.bot and b.bot  # a full minute after the docks opened
+    assert g.opened and g.held == pytest.approx(D.DOCKS_MOST)  # and nobody holds the others up for longer
+    wait(g, 90, pa, pb)
+    for s in (a, b):
+        assert not s.bot and s.state == DOCKED and s.gold > 5000 and not any(s.parts.values())
+    assert [a.life, b.life] == lives
 
 
 def test_a_window_resized_meanwhile_gets_its_view():
@@ -221,7 +223,7 @@ def test_everyone_gone_opens_them():
     g, _, _ = match("a", "b")
     for p in "ab":
         g.set_connected(p, False)
-    run(g, D.BOT_WAITS + 1)
+    run(g, D.RELOAD + 1)
     assert g.opened
 
 

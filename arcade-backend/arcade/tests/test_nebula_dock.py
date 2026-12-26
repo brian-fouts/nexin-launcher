@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from arcade.games import nebula_data as D
+from arcade.games import nebula, nebula_data as D
 from arcade.games.nebula import DEAD, DOCKED, FLYING
 from arcade.games.nebula_wrap import diff
 
@@ -85,12 +85,9 @@ def test_a_key_let_go_while_dead_launches_at_the_next_press(new):
     assert s.state == FLYING
 
 
-def test_the_first_dock_of_a_match_too(new):
-    """A key already down when the page comes; and one pressed before the start."""
+def test_at_the_first_dock_every_key_counts(new):
+    """Whatever this page holds was pressed on it, so also a key already down in its very first message."""
     g, s, page = flight(new)
-    page.hold(3, mx=1.0)
-    assert s.state == DOCKED and g.view("p")["me"]["wait"] == 1
-    page.keys()
     page.keys(mx=1.0)
     g.step(DT)
     assert s.state == FLYING
@@ -108,14 +105,14 @@ def test_a_quiet_line_is_no_letting_go(new):
     assert s.state == DOCKED
 
 
-def test_a_page_that_comes_back_with_the_key_down(new):
+def test_a_page_that_comes_back_counts_its_own_press_at_once(new):
+    """A key held through the reload is no press on the new page (it sends none: nebulaClient.test.ts)."""
     g, s, page = flight(new)
     page.keys()
     g.set_connected("p", False)
     g.set_connected("p", True)
-    page.hold(2, mx=1.0)
+    page.hold(2)
     assert s.state == DOCKED
-    page.keys()
     page.keys(mx=1.0)
     g.step(DT)
     assert s.state == FLYING
@@ -164,36 +161,42 @@ def test_a_page_that_reloads_finds_its_ship_still_in_the_dock(dead):
     if dead:
         die(g, s)
     g.set_connected("p", False)
-    run(g, D.BOT_WAITS - 0.5)
-    assert s.bot and s.state == DOCKED and all(o.state != DOCKED for o in g.ships if o is not s and o.life == 1)
+    run(g, D.RELOAD - 0.5)
+    assert not s.bot and s.state == DOCKED and all(o.state != DOCKED for o in g.ships if o is not s and o.life == 1)
     g.set_connected("p", True)
     me = g.view("p")["me"]
     assert (me["st"], me["shop"], me.get("auto")) == ("docked", True, None)
     run(g, 20)
     assert s.state == DOCKED  # theirs again: it waits for them
     g.set_connected("p", False)
-    run(g, D.BOT_WAITS + 0.3)
-    assert s.state == FLYING  # not coming back: the bot flies on
+    run(g, D.RELOAD + 0.3)
+    assert s.bot and s.state == FLYING and g.ship_of("p") is None  # not coming back: a bot of its own
 
 
-def test_a_ship_left_in_flight_flies_on():
-    g = game(begin=False, idle_bots=False)
+def test_a_ship_left_in_flight_coasts_until_its_person_is_back():
+    g = game(begin=False)
     g.add_player("p", "x")
     g.set_connected("p", True)
     g.begin()
+    g._bot = nebula.Game._bot.__get__(g)
     s, page = g.ship_of("p"), Page(g)
+    life = s.life
     page.keys()
     page.keys(mx=1.0)
     g.step(DT)
     g.set_connected("p", False)
+    x, v, aim = s.x, math.hypot(s.vx, s.vy), s.aim
     run(g, 1)
-    assert s.state == FLYING and (s.mx or s.my)
+    assert s.state == FLYING and not (s.mx or s.my or s.fire) and s.x != x and s.aim == aim
+    assert math.hypot(s.vx, s.vy) < v
+    g.set_connected("p", True)
+    assert g.ship_of("p") is s and s.state == FLYING and s.life == life
 
 
 def test_bots_launch_as_ever():
     g = game(idle_bots=False)
     run(g, 1)
-    assert all(s.state == FLYING for s in g.ships) and not any(s.loose for s in g.ships)
+    assert all(s.state == FLYING for s in g.ships)
 
 
 # ------------------------------------------------------------------------ the heading before the mouse has said anything
@@ -245,15 +248,13 @@ def test_until_the_mouse_moves_the_ship_launches_towards_the_station(teams, how)
         assert (s.aim, s.dist) == (2.5, 90)
 
 
-def test_a_bot_turning_your_ship_is_no_touch_of_yours():
+def test_nothing_turns_your_ship_while_you_are_idle():
     g, s, _ = flight()
-    no_mouse(g, 1)
-    s.state, s.ring = FLYING, None
-    g._pilot(s, True)
-    for n in range(2, 6):
-        s.aim += 0.4
+    g._bot = nebula.Game._bot.__get__(g)
+    s.state, s.ring, s.aim = FLYING, None, 0.7
+    for n in range(1, 60):
         no_mouse(g, n)
-        assert s.bot
-    aim = s.aim
-    no_mouse(g, 9, mx=1)
-    assert not s.bot and s.aim == aim  # yours, on the heading the bot had
+        run(g, 0.5)
+        if s.state != FLYING:  # shot by a bot: allowed
+            break
+        assert s.aim == 0.7

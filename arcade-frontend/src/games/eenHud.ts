@@ -1,7 +1,7 @@
 // Een's HUD (docs/een-design.md "Screen"; owner 2026-12-13: the play area stays clear). Everything that is not a card
 // goes in the shared HUD's fixed slots: the top bar's goal plaque (whose turn + the turn clock) and counters (direction,
 // current colour, pending stack); the bottom panel's status line (the last action, the server's private line: "Time's
-// up: played for you", "Pick a colour", the caught teaching line) and the tiles Draw (Space), Een! (E), Catch (C) and,
+// up: you drew a card", "Pick a colour", the caught teaching line) and the tiles Draw (Space), Een! (E), Catch (C) and,
 // only while you pick a Wild's colour, the four colour tiles 1-4. A fixed 4 x 2 grid: the panel never resizes.
 import { Hud } from "./hud";
 import type { Tile } from "./commandBar";

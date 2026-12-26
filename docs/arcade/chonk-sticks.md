@@ -276,12 +276,12 @@ hook the same person as they are being pulled over. that's an instant kill "head
 must be able to sit on a spot on either team. the host can fill in unfilled seats with bots before starting the game"
 Readings (owner words over the round 1 plan): seat choice + host bot fill replaces auto-balance/rebalance; "teams
 must always be even" becomes a start gate (equal filled seats per team), and in play seats never change (late
-arrivals watch, disconnected seats bot-driven). The map widens to fill the play area (fit to screen, no camera);
+arrivals watch, disconnected seats stand still). The map widens to fill the play area (fit to screen, no camera);
 this supersedes the old "BANK/RIVER_W stay" and "hook reaches across from the river edge" rules: range comes from
 the new upgrade. Status at round 2: steps 1-3 built (1 live; 2 + 3 on main, deploying after the C1 fix).
 
 **Game-designer review round 1 (2026-12-11, CHANGES):** G1-G6 folded in below (spawn camping, slot spread,
-MATCHLOG collection, bot shield idle, human spread + bot-driven disconnected seats, shadow-area cover).
+MATCHLOG collection, bot shield idle, human spread + disconnected seats, shadow-area cover).
 **Art-director review of steps 4-7 (2026-12-12, CHANGES):** A1-A10 folded into steps 5-7, new step 8 (soft shield)
 and Done means.
 **Game-designer review of steps 4-7 (2026-12-12, CHANGES, final round):** D1-D5 folded in (reach term in the
@@ -386,12 +386,14 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    the same way); counts seated connected humans + seated bots. Reuse the grid's `sit`/`stand`/`bot_seat` messages,
    `_cell` bounds and host-only checks: no new message types. d) In play the counts never change (C21: no game code
    adds or removes chonks after `begin()`; the old rebalance reqs C14-C16 are dropped): late arrivals watch
-   (seat-grid rule), and a disconnected human's chonk is bot-driven until they reconnect (G5). C22: bot driving runs
-   `_bot` and goes through `_break_shield`; reconnect clears `ai`, `route`, mx/my/kx/ky and `want_hook`; the chonk
+   (seat-grid rule), and a disconnected human's chonk stands still, run by nobody, until they reconnect (G5 and C22,
+   changed 2026-12-25 by the owner's hard rule: "under no circumstances, in any game, should a bot ever automatically
+   take control of a human's decisions"; it was bot-driven before). Leaving clears `route`, mx/my/kx/ky and
+   `want_hook`, so nothing is waiting on return; the chonk
    stays `bot: false` in MATCHLOG/summary.
    Tests: add_bot after removal; Room `_begin_seats` with every seat mix 1-5 x 1-5 starts only when equal; start
    refused server-side when uneven, also on rematch; Flintlock still starts uneven; lobby.ts start-button tests;
-   disconnect -> bot-driven -> reconnect returns control with no inherited order/hook; per-team chonk count constant
+   disconnect -> stands still, buys nothing -> reconnect returns control with no leftover order/hook; per-team chonk count constant
    over a whole match with disconnects/reconnects (C21); MATCHLOG keeps `bot: false`; late joiner is a watcher. Lobby (D5): a non-blocking hint when the human counts
    differ, e.g. "3 humans vs 0: the bots' side is weaker" (lobby.ts test); MATCHLOG already records humans and bots
    per team.
@@ -403,12 +405,11 @@ have uncommitted edits in flintlock*.ts, hud.css, main.ts, style.css; never stas
    "Teams must be even: add a bot to <team>."; the lobby view sends `grid.even` and lobby.ts greys Start out with the
    same label. Rematch reading: a rematch is a new session whose lobby starts from an empty grid (no seat carry-over
    exists in room.py), so the same `start` gate covers it (test plays a match, rematches, then refuses an uneven
-   start in the new room). d) `Game.driven()` = bots + disconnected people; `step` runs `_bot` for them (so
-   `_break_shield` applies); `set_connected(pid, True)` after a drop clears `ai` (incl. sightings), route, mx/my/kx/ky
-   and `want_hook`; summary/MATCHLOG keep `bot: false`. Lobby hint (D5): `teamHint` in lobby.ts, shown in the Start
+   start in the new room). d) (Until 2026-12-25 `Game.driven()` let the bot code steer disconnected people; now
+   `step` runs `_bot` for bots only and `let_go` clears route, mx/my/kx/ky and `want_hook` when a person drops.) summary/MATCHLOG keep `bot: false`. Lobby hint (D5): `teamHint` in lobby.ts, shown in the Start
    note, never blocks. MATCHLOG already had humans + bots per team. Tests: test_chonk_seats.py (C13 pid reuse, 5x5
    seat mixes, empty bank, disconnected seat not counted, Flintlock uneven OK, rematch gate, late joiner watches,
-   bot-driven disconnect through `_break_shield`, reconnect inherits nothing, per-team counts constant over a match
+   a disconnected chonk stands still, reconnect inherits nothing, per-team counts constant over a match
    with random drops), lobbyEvenTeams.test.ts.
 5. **Wider map, wider river, more space** (game-designer brief + art-director brief (new docs/art/chonk-sticks.md)
    -> level-designer / game-dev -> game-designer review + art-director review; arcade-backend, arcade-frontend;
@@ -3143,7 +3144,7 @@ Art-director review round 1 folded in: the art brief is step 0; recording scenar
    - Tests (new `tests/test_chonk_fbe35e.py`): the K1 hit hooks both and they meet; equal hooks meet mid (+-1 u),
      2x drag speed -> 2/3; no walking while paired; no wall pass. One test per exit with `carriers_ok` the next
      tick: thrower death by bleed, by a third chonk's headshot, by a mine; ally save on A's side and on B's; enemy
-     Wall cut across P; leave/disconnect (bot takeover keeps the pair); match end; Arm/grapple refused on a paired
+     Wall cut across P; leave/disconnect (the pair stays); match end; Arm/grapple refused on a paired
      chonk. Backhook on own dragger pairs. Deeper loop with 3 chonks. **Soak (M7):** 5v5 bots, 2000 ticks, 3 seeds:
      no exception, `carriers_ok` every tick, guard counter 0, no hook alive past round_trip(max range) + 2 s, no
      `dragged_by` without a carrying hook. Replace `test_hook_on_own_dragger_is_a_normal_hit_no_second_drag` and

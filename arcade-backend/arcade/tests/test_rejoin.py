@@ -175,7 +175,7 @@ async def test_reload_restores_the_same_seat_and_state(slug):
 @pytest.mark.parametrize("slug", sorted(ROSTER_GAMES))
 async def test_away_below_the_abandon_window_keeps_the_seat(slug):
     """Items 3-5 with time passing: A away for 60 s (B plays on, 10 s simulated): same entity and team, counters only
-    grew, the room was not abandoned, the seat is A's again (no bot keeps driving it)."""
+    grew, the room was not abandoned, the seat is A's again (no bot ever drove it)."""
     m, a, b = await started(slug)
     pid, before, ent = m.pid("a"), m.state("a"), m.rec("a")
     await m.leave(a)
@@ -191,22 +191,22 @@ async def test_away_below_the_abandon_window_keeps_the_seat(slug):
     for k in COUNTERS:
         if k in before:
             assert after[k] >= before[k], k
-    assert pid not in m.room.game.bots and pid not in m.room.game.standins
+    assert pid not in m.room.game.bots
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("slug", [s for s in sorted(ROSTER_GAMES) if catalog.GAMES[s].game_class().STAND_INS])
-async def test_stand_in_bot_hands_the_seat_back(slug):
+@pytest.mark.parametrize("slug", sorted(ROSTER_GAMES))
+async def test_a_late_player_finds_their_seat_untouched(slug):
     m = Match(slug)
     await m.join("b")
     m.clock.t += room_mod.STARTING_SECONDS + 1
     m.room.housekeep()
     pid = m.pid("a")
-    assert m.room.phase == "playing" and pid in m.room.game.standins  # a bot plays A's seat meanwhile
+    assert m.room.phase == "playing" and pid not in m.room.game.bots  # nobody plays A's seat meanwhile
     ent = m.rec("a")
     m.ticks(2)
     await m.join("a")
-    assert m.rec("a") is ent and pid not in m.room.game.standins and pid not in m.room.game.bots
+    assert m.rec("a") is ent and pid not in m.room.game.bots
 
 
 @pytest.mark.asyncio

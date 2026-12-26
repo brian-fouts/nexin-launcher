@@ -5,8 +5,10 @@ Files: nebula_data.py has every number and the release switches, nebula_math.py 
 map's geometry, nebula_station.py the station, nebula_bots.py the bots' brains; this one has the ships, the shots, the
 gold, who flies what, and what each player may know.
 
-Ships are 12 fixed slots (`Ship.i`; team = i // ships per team), apart from the people: a slot always has a ship, flown
-by a person or by a bot (J9). `names` holds the people who have a ship, or had one nobody else took since.
+Ships are 12 fixed slots (`Ship.i`; team = i // ships per team), apart from the people: a slot is a SEAT, and in it sits a
+person or a bot, each with a ship and a record of their own (J9). No bot ever flies, buys or decides anything for a person
+(owner, a hard rule in CLAUDE.md): whoever is idle or gone has a ship nobody flies, and once they are really gone it
+leaves the match with them. `names` holds the people who have a seat.
 
 One tick (`step`): bots decide and controls are read -> ships move -> shots in the air move and hit -> guns fire ->
 the station's guns, repairs, capture -> gold -> is it over? A new shot first moves in the next tick."""
@@ -70,13 +72,11 @@ class Ship:
 
     def __init__(self, i: int, team: int, place: int, bot_name: str, rng: random.Random):
         self.i, self.team, self.place, self.bot_name, self.rng = i, team, place, bot_name, rng
-        # who flies it: `pid` is the last person of this slot, `here` whether they are connected; `bot` = a bot flies it
-        # now (nobody here, they haven't touched a control yet (J11), or they were idle for a minute)
+        # whose it is: a person (`pid`; `here` = connected, else for D.RELOAD seconds more), or a bot (None)
         self.pid: str | None = None
         self.here = False
         self.left_at = NEVER
-        self.waits = NEVER  # until then the bot stays docked
-        self.bot = True
+        self.quits = False  # they said that they go, so nothing waits for them
         self.ready = False  # its pilot pressed thrust while the docks were still shut at the start
         self.life = 0  # changes with every new ship (N5)
         self.x = self.y = self.vx = self.vy = 0.0
@@ -88,7 +88,8 @@ class Ship:
         self.brain = bots.Brain()
 
     # -------------------------------------------------------------------- the pilot's record
-    RECORD = ("who", "gold", "cls", "owned", "upgraded", "paid", "parts", "kills", "deaths", "assists", "captures", "streak", "station")
+    RECORD = ("who", "gold", "cls", "owned", "upgraded", "paid", "parts", "kills", "deaths", "assists", "captures", "streak",
+              "survived", "station", "wait")
 
     def fresh(self, who: int = 0, gold: float = 0.0) -> None:
         self.who = who  # names the pilot's record in kills, assists and the station's damage
@@ -99,7 +100,14 @@ class Ship:
         self.paid: dict = {}  # hull or better gun -> gold paid in towards it, never given back
         self.parts = {p: 0 for p in D.PARTS}
         self.kills = self.deaths = self.assists = self.captures = self.streak = 0
+        self.survived = 0.0  # since launch, without the time inside the home ring; until a death
+        self.wait = 0.0  # s they stay out after coming back
         self.refit()
+
+    @property
+    def bot(self) -> bool:
+        """A bot sits here, with its own ship."""
+        return self.pid is None
 
     def saved(self) -> dict:
         return {"team": self.team, **{k: getattr(self, k) for k in self.RECORD}}
@@ -119,7 +127,7 @@ class Ship:
 
     # -------------------------------------------------------------------- the controls
     def let_go(self) -> None:
-        """Nobody holds a key, and a gun that was charging isn't any more (J11)."""
+        """Nobody holds a key, and a gun that was charging isn't any more."""
         self.mx = self.my = 0.0
         self.fire = False
         self.click_at = NEVER
@@ -129,18 +137,23 @@ class Ship:
         """A browser connected: its numbers start again."""
         self.seq, self.at, self.press = -1, 0, 0
         self.last_input: tuple | None = None
-        self.loose = False  # its thrust keys have been up since the ship docked: only then does thrust launch it
-        self.msg_at = self.active_at = t
+        # thrust launches it: its thrust keys have been up since the ship docked. A page only sends keys pressed on it, so
+        # whatever a new page holds was pressed for this ship
+        self.loose = True
+        self.go = 0  # and it counts its presses from none again
+        self.msg_at = t
+        self.quits = False
 
     # -------------------------------------------------------------------- one life
     def place_at(self, x: float, y: float) -> None:
         self.life += 1
-        self.loose = self.last_input is not None and not (self.last_input[0] or self.last_input[1])
+        self.loose = self.last_input is None or not (self.last_input[0] or self.last_input[1])
+        self.go, self.go_at = 0, NEVER  # thrust presses its page made for this ship, and when the last one came
         self.state, self.x, self.y, self.vx, self.vy = DOCKED, x, y, 0.0, 0.0
         self.px, self.py, self.dx, self.dy = x, y, 0.0, 0.0
         self.hull, self.shield = self.hull_max, self.shield_max
         self.ring: int | None = self.team
-        self.clock = self.survived = 0.0  # since launch; the second leaves out the time inside the home ring
+        self.clock = 0.0  # since launch
         self.cut = False  # its pilot changed: not a life to measure (L1)
         self.hit_at = self.protected_until = self.swap_at = NEVER
         self.hits: dict = {}  # who -> (when, slot, team, gun): the ships that hit it
@@ -162,6 +175,7 @@ class Game(BaseGame):
     TICK = 30
     SEND_EVERY = 2
     LOG_ABANDONED = True  # L5
+    LOADING_KEYS = True
     view_since = True  # the scoreboard goes out only when it changed
     BOT_NAMES = ["Vega", "Rigel", "Altair", "Deneb", "Mira", "Capella", "Sirius", "Antares", "Pollux", "Castor", "Spica",
                  "Bellatrix"]
@@ -183,7 +197,7 @@ class Game(BaseGame):
                       for i in range(D.SHIPS)]
         self.shots: list = []
         self.score = [0] * self.nteams
-        self.saved: dict = {}  # pid -> record of someone whose ship went to another person
+        self.saved: dict = {}  # pid -> record of someone who left the match
         self.repeats: dict = {}  # (killer, victim) -> times of those kills
         self.begun = False
         self.opened = False  # the docks: shut until every pilot is ready (_shut)
@@ -252,9 +266,11 @@ class Game(BaseGame):
 
     def _slot_for(self, pid: str) -> Ship | None:
         """The owner's rule: the team with the fewest people, then the fewest kills, then chance. Someone who was here
-        before goes back to their team while it has room. In the team: a ship no person has flown, then the one whose
-        person left longest ago (so a page reload keeps its ship as long as another is free, J9)."""
-        free = [[s for s in self.ships if s.team == t and not s.here] for t in range(self.nteams)]
+        before goes back to their team while a bot has a seat there. Only when no bot has one, the seat of whoever is gone
+        longest, a few seconds at most (J9)."""
+        free = [[s for s in self.ships if s.team == t and s.bot] for t in range(self.nteams)]
+        if not any(free):
+            free = [[s for s in self.ships if s.team == t and not s.here] for t in range(self.nteams)]
         open_ = [t for t in range(self.nteams) if free[t]]
         if not open_:
             return None
@@ -265,20 +281,34 @@ class Game(BaseGame):
             rank = {t: (self.per_team - len(free[t]), self.score[t]) for t in open_}
             best = min(rank.values())
             team = self.rng.choice([t for t in open_ if rank[t] == best])
-        return min(free[team], key=lambda s: (s.pid is not None, s.left_at, s.place))
+        return min(free[team], key=lambda s: (s.left_at if s.pid else NEVER, s.place))
 
     def _take(self, s: Ship, pid: str) -> None:
-        """A new person in this slot: its ship goes, theirs waits in the dock."""
+        """A person sits down here. The bot goes with its own ship and all it had; theirs waits in the dock."""
         if s.pid is not None:
-            self.saved.pop(s.pid, None)
-            self.saved[s.pid] = s.saved()
-            while len(self.saved) > D.SAVED_MAX:
-                del self.saved[next(iter(self.saved))]
-            self.names.pop(s.pid, None)
-            self.connected.pop(s.pid, None)
+            self._leave(s)
+        self._sit(s, pid, self.saved.pop(pid, None))
+        s.here, s.ready = True, False
+
+    def _leave(self, s: Ship) -> None:
+        """This person is gone, and their ship with them: no kill, no bounty, nothing for anyone. What they have waits for
+        them, and nobody touches it. Gone within seconds of a hit counts as a death, so nobody saves gold by leaving. No time
+        either: a respawn goes on when they are back, and whoever left in flight waits as long as after a death."""
+        s.wait = {DEAD: max(0.0, s.respawn_at - self.t), FLYING: D.RESPAWN}.get(s.state, 0.0)
+        if s.state == FLYING and s.hit_at >= s.left_at - D.KILL_CREDIT:
+            s.deaths, s.streak, s.survived = s.deaths + 1, 0, 0.0
+            s.gold *= D.DEATH_KEEP
+        self.saved[s.pid] = s.saved()
+        while len(self.saved) > D.SAVED_MAX:
+            del self.saved[next(iter(self.saved))]
+        self.names.pop(s.pid, None)
+        self.connected.pop(s.pid, None)
+        self._sit(s, None)
+
+    def _sit(self, s: Ship, pid: str | None, rec: dict | None = None) -> None:
+        """Another pilot in this seat, with a ship of their own in the dock: their saved one, or a bare Scout."""
         self._cut(s, "pilot_change")
-        s.pid = pid
-        rec = self.saved.pop(pid, None)
+        s.pid, s.here = pid, False
         if rec:
             s.load(rec)
         else:
@@ -286,11 +316,21 @@ class Game(BaseGame):
             # they haven't seen the station: known at the start, or if it is their own team's
             known = self.t == 0 or self.station.owner == s.team
             s.station = self.station.look() if known else None
-        s.here, s.ready = True, False
         s.new_page(self.t)
         s.let_go()
+        s.brain = bots.Brain()
         self._dock(s)
-        self._pilot(s, False)
+        if s.wait > 0:  # as after a death: the page counts it down, then their ship is in the dock
+            s.state, s.respawn_at, s.wait = DEAD, self.t + s.wait, 0.0
+            s.hull = s.shield = 0.0
+        self._bounties_at = -1
+        (self.bots.add if pid is None else self.bots.discard)(self._bot_id(s))
+
+    def _empty_seats(self) -> None:
+        """Whoever has been gone for longer than a reload takes leaves the match; a new bot sits down there."""
+        for s in self.ships:
+            if s.pid is not None and not s.here and self.t - s.left_at >= D.RELOAD - 1e-9:
+                self._leave(s)
 
     def set_connected(self, pid: str, connected: bool) -> None:
         self.connected[pid] = connected
@@ -298,25 +338,17 @@ class Game(BaseGame):
         if s is None:
             return
         if connected:
-            was, s.here = s.here, True
+            was, go, s.here = s.here, s.go, True
             s.new_page(self.t)
-            if not was and s.state != FLYING:  # nothing to lose: it is theirs at once. In flight: at their first input
-                self._pilot(s, False)
-                self._face_station(s)  # the bot had turned it, and a page without a mouse launches where it points
+            if was:
+                s.go = go  # a second tab: the first one still sends its count, which is no new press
+            if not was and s.state == DOCKED:
+                self._face_station(s)  # a page without a mouse launches where it points
         elif s.here:
             s.here, s.left_at = False, self.t
-            if s.state != FLYING:
-                s.waits = self.t + D.BOT_WAITS
-            self._pilot(s, True)
-
-    def _pilot(self, s: Ship, bot: bool) -> None:
-        if s.bot == bot:
-            return
-        self._cut(s, "pilot_change")
-        s.bot = bot
-        s.let_go()
-        s.brain = bots.Brain()
-        (self.bots.add if bot else self.bots.discard)(self._bot_id(s))
+            s.let_go()
+            if s.quits and not self.result:
+                self._leave(s)
 
     def _cut(self, s: Ship, reason: str) -> None:
         if s.state == FLYING and not s.cut:
@@ -331,9 +363,8 @@ class Game(BaseGame):
             return
         act = msg.get("act")
         if act is not None:
-            s.msg_at = s.active_at = self.t
-            if s.bot:
-                self._pilot(s, False)
+            s.msg_at = self.t
+            s.quits = act == "leave"  # the page's Launcher link: the line goes next
             if act == "buy":
                 self.buy(s, msg.get("item"))
             elif act == "pay":
@@ -364,9 +395,8 @@ class Game(BaseGame):
                 self._near = None
         s.msg_at = self.t
         now = (mx, my, aim, dist, fire, s.press)
-        # a page whose mouse never moved sends no aim: the ship keeps its heading, and a bot turning it is no touch
-        touched = bool(mx or my or fire or clicked) or ("aim" in msg and s.last_input is not None and now != s.last_input)
         s.last_input = now
+        s.quits = False
         # a key that was down when the ship docked doesn't launch it: it must come up first. `life`: the ship on the page's
         # screen, so a key pressed for the last one, its message still on the way, is no fresh press either. (A page of
         # release 1 doesn't say; the other half holds for it too.)
@@ -374,17 +404,16 @@ class Game(BaseGame):
             s.loose = True
         elif "life" in msg and msg["life"] != s.life:
             s.loose = False
-        if touched:
-            s.active_at = self.t
-            if s.bot:
-                self._pilot(s, False)
-                if s.state == DOCKED and "aim" not in msg:
-                    self._face_station(s)
-                    aim = s.aim
-        if s.bot:
-            return
+        # `go`: how often thrust was pressed for this ship. In every message, so a press counts whichever message arrives,
+        # and also when the key is up again by then
+        go = whole(msg.get("go"))
+        fresh = go is not None and go > s.go and msg.get("life") == s.life
+        if fresh:
+            s.go, s.loose = go, True
+            if s.state == DOCKED:
+                s.go_at = self.t
         s.mx, s.my, s.aim, s.dist, s.fire = mx, my, aim, dist, fire
-        if not self.opened and (mx or my) and s.loose:
+        if not self.opened and (mx or my or fresh) and s.loose:
             s.ready = True
         if clicked:
             s.click_at = self.t
@@ -434,7 +463,7 @@ class Game(BaseGame):
             had = s.shield_max
             s.refit()
             s.shield += s.shield_max - had
-        if s.here and not s.bot:
+        if s.here:
             self.emit("bought", to=s.pid, item=item)
         return True
 
@@ -451,14 +480,9 @@ class Game(BaseGame):
             return False
         s.gold -= gold
         s.paid[item] = s.paid.get(item, 0) + gold
-        if s.here and not s.bot:
+        if s.here:
             self.emit("bought", to=s.pid, item=item, paid=gold)
         return True
-
-    def bot_may_spend(self, s: Ship) -> bool:
-        """A bot buys for its own ship. A person's gold waits for them while they are here (idle, or still loading), and for
-        a while after they left: they get their ship and gold back as they were."""
-        return s.pid is None or not s.here and self.t - s.left_at >= D.BOT_SPENDS_AFTER
 
     def swap(self, s: Ship, cls) -> bool:
         if not isinstance(cls, str) or cls not in s.owned or cls == s.cls or not self.can_shop(s) or \
@@ -487,6 +511,7 @@ class Game(BaseGame):
         self.t += dt
         self.tick += 1
         self._near = None
+        self._empty_seats()
         for s in self.ships:
             self._controls(s)
         for s in self.ships:
@@ -507,9 +532,8 @@ class Game(BaseGame):
         self._over()
 
     def _missing(self) -> list:
-        """The people the shut docks wait for: here, or gone a moment ago (a reload), and not ready yet."""
-        return [s for s in self.ships if s.pid is not None and not s.ready and
-                (not s.bot if s.here else self.t - s.left_at < D.BOT_WAITS)]
+        """The people the shut docks wait for: here, or gone a moment ago (a reload), and not ready."""
+        return [s for s in self.ships if s.pid is not None and not s.ready]
 
     def _opens_in(self) -> float:
         most = D.DOCKS_MOST if self.first is None else min(D.DOCKS_MOST, self.first + D.DOCKS_AFTER_FIRST)
@@ -518,8 +542,8 @@ class Game(BaseGame):
     def _shut(self, dt: float) -> bool:
         """The docks open together, once: when everybody is ready, some seconds after the first one is, or after a minute. With
         nobody to wait for they open at once. Until then the match hasn't begun: no clock, no gold, no bot moves, and
-        nothing of the station changes; only what people do is timed (a quiet line, a reload, a swap). Waiting here isn't
-        idling: that time starts when they open."""
+        nothing of the station changes; only what people do is timed (a quiet line, a reload, a swap, a tap)."""
+        self._empty_seats()
         missing = self._missing()
         if self.first is None and any(s.ready for s in self.ships):
             self.first = self.held
@@ -528,8 +552,8 @@ class Game(BaseGame):
             return False
         self.held += dt
         for s in self.ships:
-            s.msg_at, s.left_at, s.waits = s.msg_at - dt, s.left_at - dt, s.waits - dt
-            s.swap_at, s.aspect_at = s.swap_at - dt, s.aspect_at - dt
+            s.msg_at, s.left_at = s.msg_at - dt, s.left_at - dt
+            s.swap_at, s.aspect_at, s.go_at = s.swap_at - dt, s.aspect_at - dt, s.go_at - dt
             self._person(s)
         self._near = None
         return True
@@ -541,12 +565,9 @@ class Game(BaseGame):
 
     def _person(self, s: Ship) -> None:
         s.at += 1
-        if s.here and not s.bot:
-            if self.t - s.active_at >= D.IDLE:
-                self._pilot(s, True)
-            elif self.t - s.msg_at > D.INPUT_STALE:  # the line went quiet: nothing is held, nothing goes off
-                s.mx = s.my = s.charge = 0.0
-                s.fire = False
+        if not s.bot and self.t - s.msg_at > D.INPUT_STALE:  # the line went quiet: nothing is held, nothing goes off
+            s.mx = s.my = s.charge = 0.0
+            s.fire = False
 
     def _bot(self, s: Ship) -> None:
         """T5: a bot decides every 6 ticks, two bots a tick at most; in between it only steers and aims. (metrics.BotTimer
@@ -583,7 +604,8 @@ class Game(BaseGame):
                 self._dock(s)
             return
         if s.state == DOCKED:
-            if s.mx == 0 and s.my == 0 or not self._may_launch(s):
+            tapped = self.t - s.go_at <= D.PRESS_BUFFER
+            if s.mx == 0 and s.my == 0 and not tapped or not self._may_launch(s):
                 self._mend(s, dt)
                 return
             s.state = FLYING  # the first thrust launches you, at full speed where you aim
@@ -601,7 +623,7 @@ class Game(BaseGame):
         self._mend(s, dt)
 
     def _may_launch(self, s: Ship) -> bool:
-        return self.t >= s.waits if s.bot else s.loose
+        return s.bot or s.loose
 
     def _mend(self, s: Ship, dt: float) -> None:
         rate = D.DOCK_REPAIR if self._docked(s) else 0.0
@@ -912,7 +934,7 @@ class Game(BaseGame):
             self.lives.setdefault((s.cls, pilot), []).append(s.clock)
         s.killer = (killer.i if killer else -1, gun)
         s.deaths += 1
-        s.streak = 0
+        s.streak, s.survived = 0, 0.0
         s.gold *= D.DEATH_KEEP
         self._bounties_at = -1
         s.state, s.respawn_at = DEAD, self.t + D.RESPAWN
@@ -1025,7 +1047,7 @@ class Game(BaseGame):
             self._cut(s, "match_end")
 
     def name_of(self, s: Ship) -> str:
-        return self.names.get(s.pid, s.bot_name) if s.here else s.bot_name
+        return s.bot_name if s.bot else self.names.get(s.pid, "Player")
 
     def summary(self) -> dict | None:
         if not self.result:
@@ -1033,7 +1055,7 @@ class Game(BaseGame):
         top = max(self.score)
         teams = []
         for t in sorted(range(self.nteams), key=lambda t: (-self.score[t], t)):
-            rows = [{"n": self.name_of(s), "bot": not s.here, "k": s.kills, "d": s.deaths, "a": s.assists, "c": s.captures}
+            rows = [{"n": self.name_of(s), "bot": s.bot, "k": s.kills, "d": s.deaths, "a": s.assists, "c": s.captures}
                     for s in self.ships if s.team == t]
             rows.sort(key=lambda r: (-r["k"], r["d"]))
             teams.append({"name": D.TEAM_NAMES[t], "won": t == self.winner,
@@ -1066,7 +1088,7 @@ class Game(BaseGame):
         if s is None:
             x, y, a = self.station.x, self.station.y, D.ASPECT_DEFAULT
         else:
-            x, y, a = s.x, s.y, D.BOT_ASPECT if not s.here else s.aspect
+            x, y, a = s.x, s.y, D.BOT_ASPECT if s.bot else s.aspect
         return x, y, math.sqrt(D.VIEW_AREA * a) / 2, math.sqrt(D.VIEW_AREA / a) / 2
 
     def near(self) -> list:
@@ -1118,9 +1140,7 @@ class Game(BaseGame):
         me = {"id": s.i, "st": s.state, "x": wire(s.x, 2), "y": wire(s.y, 2), "vx": round(s.vx, 2), "vy": round(s.vy, 2),
               "th": round(s.thrust, 2), "top": round(s.top, 2), "hp": math.ceil(s.hull), "max": round(s.hull_max),
               "aim": round(s.aim, 4), "life": s.life, "gun": s.gun, "seq": s.seq, "at": s.at, "cd": round(max(0.0, s.cd), 2)}
-        if s.bot:
-            me["auto"] = 1  # a bot has the controls until you touch one
-        if s.state == DOCKED and not s.bot and (not s.loose or not self.opened and any(o is not s for o in self._missing())):
+        if s.state == DOCKED and (not s.loose or not self.opened and any(o is not s for o in self._missing())):
             me["wait"] = 1  # let the thrust keys go first, or the docks stay shut whatever you press
         if "charge" in w:
             me["ch"] = round(s.charge / w["charge"], 2)
@@ -1143,7 +1163,7 @@ class Game(BaseGame):
         if self.garage and int(self.t) != self._bounties_at:  # they grow all the time: once a second is enough
             self._bounties, self._bounties_at = [self.bounty(s) for s in self.ships], int(self.t)
         for s in self.ships:
-            row = [s.i, self.name_of(s), int(not s.here), s.kills, s.deaths]
+            row = [s.i, self.name_of(s), int(s.bot), s.kills, s.deaths]
             if self.garage:
                 row.append(self._bounties[s.i])
             rows.append(row)
