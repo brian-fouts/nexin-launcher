@@ -14,7 +14,7 @@ import { ROW_H, type SplitBar, type TileGrid } from "./commandBarLogic";
 import {
   AffordTip, LOG_ROWS, TEAM_HEAD_H, TEAM_ROW_H, teamColumn, teamsKey, type TeamCol, LogRing, MessageQueue, logKind, stripOverflow, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, LABEL_CELL, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
   resourceSlots, safeColor, selectionHtml, stopKeyOf,
-  type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
+  type Buyable, type CameraMode, type HudMessage, type MsgKind, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
 import type { GameCtx, NoticeOpts } from "./types";
 
@@ -22,6 +22,9 @@ import type { GameCtx, NoticeOpts } from "./types";
 export const TOP_H = 40;
 /** How long a one-time tip stays up (ms). */
 export const TIP_MS = 9000;
+
+/** Another place for the top bar's messages (HudOptions.sink). */
+export interface MessageSink { post(text: string, kind: MsgKind, key?: string): void; clear(key: string): void }
 
 export interface HudOptions {
   game: string; // the game's slug (the afford tip is remembered per game)
@@ -44,6 +47,8 @@ export interface HudOptions {
   /** Opt-in (Fang): the hint row moves into a message column filling the panel right of the tiles and the board
    *  (no unused screen space; the panel's height is unchanged). */
   news?: boolean;
+  /** Opt-in (Fang on a phone): while this returns a sink, the top bar's messages go there and none shows in the bar. */
+  sink?: () => MessageSink | null;
   /** Where Stop goes among the tiles (default: last). */
   stopAt?: number;
 }
@@ -222,6 +227,8 @@ export class Hud {
    *  (with a key) keeps it on the line, ahead of the queue, until cleared (a live countdown); `"now"` shows it at once
    *  (dropping older lines with its key), then it ages as usual. */
   message(text: string, color?: string, key?: string, top: boolean | "now" = false) {
+    const sink = this.opts.sink?.();
+    if (sink) { sink.post(text, msgKind(color), key); return; }
     this.msgs.post(text, msgKind(color), key, top);
     this.paintMessages();
   }
@@ -261,6 +268,7 @@ export class Hud {
 
   /** Takes the line with `key` off the message line. */
   clearMessage(key: string) {
+    this.opts.sink?.()?.clear(key);
     this.msgs.clear(key);
     this.paintMessages();
   }
@@ -272,6 +280,13 @@ export class Hud {
     else if (o?.key) this.clearMessage(o.key);
     return true;
   };
+
+  /** Takes every message off the top bar (the bar's messages move to the sink). */
+  takeMessages(): HudMessage[] {
+    const all = this.msgs.takeAll();
+    this.paintMessages();
+    return all;
+  }
 
   /** The messages waiting behind the visible one (tests). */
   get messagesWaiting() { return this.msgs.pending.length; }

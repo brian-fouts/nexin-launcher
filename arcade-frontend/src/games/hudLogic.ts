@@ -330,6 +330,14 @@ export class MessageQueue {
     if (this.pending.length > MSG_MAX_PENDING) this.pending.shift();
   }
 
+  /** Empties the queue and returns what it held, the visible line first (another place takes them over). */
+  takeAll(): HudMessage[] {
+    const all = this.current ? [this.current, ...this.pending] : [...this.pending];
+    this.pending.length = 0;
+    if (this.current) { this.current = null; this.version++; }
+    return all;
+  }
+
   /** Drops a keyed message (e.g. the lag line once views come back). */
   clear(key: string) {
     for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].key === key) this.pending.splice(i, 1);

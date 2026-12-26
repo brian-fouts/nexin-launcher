@@ -191,7 +191,7 @@ describe("a phone held upright", () => {
     await upright();
     tick({ r: [90, 90, 200, 20, 12, 20, 0, 5, 24], rep: 50, me: { id: "h0", u: 1, side: 0, hp: 80, max: 80, alive: true, fol: 3 } }, inForce);
     expect(dom.hud.all("cmdbar")[0].className).toContain("narrow");
-    expect(status()).toContain("You: Humans"); expect(status()).toContain("0 of 3"); expect(status()).toContain("<b>12/20, 50 to repair</b>"); expect(status()).toContain("5, feed them");
+    expect(status()).toContain("Humans, day 1"); expect(status()).toContain("0 of 3"); expect(status()).toContain("<b>12/20, 50 to repair</b>"); expect(status()).toContain("5, feed them");
     expect(status()).not.toMatch(/WASD|Villagers/); expect(lines()).toBe(4);
     pickWorker(); tick();
     expect(status()).toContain('hud-sel-title">1 worker<'); expect(status()).not.toMatch(/Selected|F follow|Esc/); expect(lines()).toBeLessThanOrEqual(4);

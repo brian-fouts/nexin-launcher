@@ -19,6 +19,7 @@ import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, isRep
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, REACH, STATE, blendUnits, canClaw, fangViewer, isBody, lookAt, moveIntent, strikeMsg, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { DAY_S, NIGHT_S, clockAt, factor } from "./fangSun";
 import { FangScene, MAP, ground } from "./fangScene";
+import { OLD_PAGE, OLD_PAGE_KEY, PhoneNotes, barForm, type BarForm } from "./fangTopBar";
 import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, gatherWord, orderLine, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
 import { Channel, OnceTips, REPAIR_FIRST, SABOTAGE_R, SABOTAGE_S, SABOTAGE_TIP_R, TIP, WAY_IN, barDuskLine, hurtAt, mendingLine, rectDist, repairTile, sabDesc, sabotageTarget, sabotageTile, standBy, workBuilding } from "./fangRepair";
 import { SelectMarks } from "./fangSelectMarks";
@@ -66,8 +67,22 @@ export default function fang(c: GameCtx): GameClient {
   if (Array.isArray((window as any).__fangSfx)) sound.log = (window as any).__fangSfx; // the bench's harness log
   const bldAt = (bid: number): [number, number] | null => { const r = rows.find((b) => b.bid === bid); return r ? [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] : null; };
   const inWall = (x: number, y: number) => rows.some((r) => (r.kind === "wall" || r.kind === "gate") && x >= r.x0 - 0.3 && x <= r.x1 + 0.3 && y >= r.y0 - 0.3 && y <= r.y1 + 0.3);
-  const shell = new Hud(c, { game: "of-fire-and-fang", grid: FANG_GRID, news: true }); // art 2026-12-20: hints in the message column // step 9: a fixed 6 x 2 grid leaves the board room for the Ready tiles
+  let bar: BarForm = "wide"; // the top bar's form at this width; below 1100 px its messages go to the message column
+  const notes = new PhoneNotes();
+  const shell = new Hud(c, { game: "of-fire-and-fang", grid: FANG_GRID, news: true, sink: () => (bar === "wide" ? null : notes) }); // art 2026-12-20: hints in the message column // step 9: a fixed 6 x 2 grid leaves the board room for the Ready tiles
   const ui = new FangHud(shell);
+  c.hud.classList.add("fang-hud"); // this game's top bar on phones (hud.css)
+  const formBar = () => { // on a change of width only (a phone turned round); no message is lost on the way
+    const now = barForm(shell.bar.width);
+    if (now === bar) return;
+    const was = bar;
+    bar = now;
+    for (const f of ["sideways", "upright"]) c.hud.classList.toggle(`fang-${f}`, f === bar);
+    ui.upright = bar === "upright";
+    if (was === "wide") for (const m of shell.takeMessages()) notes.post(m.text, m.kind, m.key);
+    else if (bar === "wide") for (const m of notes.takeAll()) shell.message(m.text, m.kind, m.key);
+  };
+  formBar();
   void loadGroupAtlas("of-fire-and-fang-build", STOCK_ATLAS).then((a) => { // the top bar's stock icons, the vampire's tiles
     ui.atlas = a;
     if (tiles && me) { tiles = ""; dimmed = ""; setTiles(); } // swap the SVG fallbacks for the frames
@@ -550,7 +565,7 @@ export default function fang(c: GameCtx): GameClient {
       }
       if (!mismatch && mapDiffers(st, g, FANG_MAP_HASH)) { // N2: this build's map is not the server's
         mismatch = true;
-        shell.message("This page is out of date: reload to get the current map", "warn", "map");
+        shell.message(OLD_PAGE, "warn", OLD_PAGE_KEY);
       }
       clock.sync(g.clock ?? 0, now);
       speed = g.speed ?? speed; // an older server says it in every view
@@ -614,6 +629,7 @@ export default function fang(c: GameCtx): GameClient {
         if (e.k === "taken") { losses.add(e.n, e.at); sayLine(takenLine(e), "danger"); continue; } // audit #1 (to you only)
         if (e.k === "phase") {
           ui.phase(e.p, side);
+          if (e.p === "dawn") notes.clear("burn"); // "2 lights dark tonight" still waiting: the night is over
           if (e.p === "night") losses.clear(); // audit #1: the night's tally starts
           else if (side === HUMANS) { const l = losses.dawnLine(); dawnText = l?.text ?? null; dawnFull = dawnText ?? ""; dawnShort = losses.dawnLine(true)?.text ?? ""; if (l) say(l.text, "danger", l.look, 10000); losses.clear(); }
         }
@@ -655,7 +671,7 @@ export default function fang(c: GameCtx): GameClient {
           else if (e.s && armPend?.n === e.n) armPend = null;
         }
         else if (e.k === "dark") { const t = ui.dark(e); if (t) say(t, "dusk"); } // 6c: the HUD hint slot, never over the view
-        else if (e.k === "burn" && e.dark) ui.note(`${e.dark} light${e.dark === 1 ? "" : "s"} dark tonight: not enough wood`, "warn", "burn");
+        else if (e.k === "burn" && e.dark) ui.note(`${e.dark} light${e.dark === 1 ? "" : "s"} dark tonight: ${bar === "wide" ? "not enough" : "little"} wood`, "warn", "burn");
         else if (e.k === "dawn") {
           const bad = e.starved ? `${e.starved} starved` : e.hungry ? `${e.hungry} hungry` : "";
           ui.note(bad ? `Dawn: ${e.fed} fed, ${bad}` : `Dawn: all ${e.fed} fed${e.came ? `, ${e.came} settler${e.came === 1 ? "" : "s"} arrived` : ""}`, bad ? "warn" : "good", "dawn");
@@ -679,6 +695,7 @@ export default function fang(c: GameCtx): GameClient {
     frame(now) {
       shell.hold(scene.status === "loading");
       shell.fit();
+      formBar();
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const [w, h] = sizeCanvas(c.canvas, c.g2);
@@ -698,6 +715,7 @@ export default function fang(c: GameCtx): GameClient {
       if (open || changing && !(human() && plan && phaseNow === "day" && byStorehouse(rows, hero, PROPOSE_R + 2))) changing = false; // walked off, nightfall, or a vote began
       panel?.show(open ? voteView(open, t, nameOf) : changing ? changeView(offerRows(st?.offer, plan!.p)) : null);
       const inPanel = (l: ReturnType<HintSlot["pick"]>) => (!panel?.isOpen || !l ? l : VOTE_HIDES.has(l.tier) ? null : l.text === dawnFull ? { ...l, text: dawnShort } : l); // the column's top is for what can't wait
+      const noted = (l: ReturnType<HintSlot["pick"]>) => (bar === "wide" ? l : notes.pick(now, l, !!panel?.isOpen, scene.status === "loading"));
       if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; stored.setItem(HINTS_DONE, "1"); }
       if (human() && village) {
         const built: Record<string, number> = {};
@@ -712,7 +730,7 @@ export default function fang(c: GameCtx): GameClient {
         const f = factor(speed), dayT = t - (day - 1) * (DAY_S + NIGHT_S) * f; // VS item 9: one new thing at a time, after RP's own lines
         const met = meet.tick({ title: title1, day, phase, sinceDawn: dayT, f, forges: built.forge ?? 0,
           sites: rows.filter((r) => r.kind === "forge" && r.stage < 3).length, smith: !!crew.forge?.smith, wood: village.stock.wood, stone: village.stock.stone }, hintNow, tips.line ? 0 : dt * 1000);
-        const line = inPanel(slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? stand ?? TURN_HINT : null, dusk, tip: tips.line ?? met ?? first }));
+        const line = noted(inPanel(slot.pick(now, { command: sel.pending ? CMD_TARGET[sel.pending] : bm.picked ? stand ?? TURN_HINT : null, dusk, tip: tips.line ?? met ?? first })));
         hintNow = line?.text ?? null;
         panel?.line(!!line);
         ui.hint(line?.text ?? null, line?.look ?? null);
@@ -728,10 +746,14 @@ export default function fang(c: GameCtx): GameClient {
         const tip = hintsOn ? goal ?? night1 ?? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
         const odds = ritualOddsLine(seen.find((u) => u.uid === me?.u), me.level, me.act, seen, en, phaseNow === "night", me.hp, me.max); // N7 odds + the failed fight
         if (day >= 2 && phase === "night" && hero && rows.some((r) => r.kind === "gate" && r.stage >= 3 && r.hp > 0 && !r.sab && rectDist(r, hero!.x, hero!.y) <= SABOTAGE_TIP_R)) tips.add("sabotage", TIP.sabotage(SABOTAGE_S * factor(speed)));
-        const line = slot.pick(now, { command: dragHint(me) ?? odds ?? controlLine(steered), dusk, tip: tips.line ?? tip });
+        const line = noted(slot.pick(now, { command: dragHint(me) ?? odds ?? controlLine(steered), dusk, tip: tips.line ?? tip }));
         ui.hint(line?.text ?? null, line?.look ?? null);
         tips.step(line?.text ?? null, dt * 1000);
-      } else ui.hint(null, null);
+      } else { // fallen, or watching: only what the top bar would say on a wider window
+        const line = noted(null);
+        panel?.line(!!line);
+        ui.hint(line?.text ?? null, line?.look ?? null);
+      }
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }
       const [a, b, k] = pair;

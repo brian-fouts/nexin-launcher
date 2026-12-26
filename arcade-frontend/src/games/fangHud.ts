@@ -4,6 +4,7 @@
 import type { HintLook, Hud } from "./hud";
 import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
 import { capital } from "./fangRepair";
+import { shortWarning, upright1k, uprightTip } from "./fangTopBar";
 import { ACT_FRAME, FANG_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
 import { ORDER_ICON } from "./fangIcons";
@@ -150,32 +151,43 @@ export class FangHud {
   /** A phone held upright: the status box holds four short lines under its title, and no tile shows its key. */
   private get narrow() { return !!this.hud.bar?.narrow; }
 
+  /** The top bar's one-row form on a phone held upright (fangTopBar.ts): the clock without its words, health without its
+   *  most, stock up to three figures; the day goes to the status box's title. */
+  upright = false;
+  private day = 0;
   private hintKey: string | null = null;
   /** The Build atlas once loaded: the stock counters' icons (fang.ts loads it at start). */
   atlas: Atlas | null = null;
 
   /** Top bar: the clock (phase, time left, day), your health, then (humans) the village's food, water, wood, stone. */
   top(t: number, speed: string, me: FangMe | null | undefined, teams: string[], village?: Village | null) {
-    const { night, ...clock } = hudClock(t, speed);
+    const { night, day, short, ...clock } = hudClock(t, speed);
+    this.day = day;
+    if (this.upright) clock.value = short;
     // the clock: the artist's baked sun / moon disc when the atlas has it, else the bone SVG (DM14, never emoji)
     const frame = this.atlas?.frames[night ? PHASE_FRAME.night : PHASE_FRAME.day];
     const disc = frame && this.atlas ? spriteCss(this.atlas, frame, STOCK_ICON) : null;
     const list: Resource[] = [{ ...clock, ...(disc && this.atlas ? { sprite: { image: this.atlas.image, size: disc.size, pos: disc.pos } } : { svg: night ? FANG_ICON.moon : FANG_ICON.sun }) }];
     if (me && me.side !== HUMANS && me.level !== undefined) { // art 6.4: the blood meter, then the level with XP pips
-      list.push({ key: "hp", icon: "", svg: bloodTube(me.alive && me.max ? me.hp / me.max : 0), value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · blood` });
+      list.push({ icon: "", svg: bloodTube(me.alive && me.max ? me.hp / me.max : 0), ...this.health(me), title: `${teams[me.side] ?? ""} · blood` });
       list.push({ key: "level", icon: "", svg: xpPips(me.xp ?? 0, me.xp_need || 1), value: `L${me.level}`,
         title: me.xp_need ? `level ${me.level} · ${me.xp ?? 0}/${me.xp_need} to the next` : `level ${me.level} · the highest` });
-    } else if (me) list.push({ key: "hp", icon: "", svg: me.side === HUMANS ? FANG_ICON.shield : FANG_ICON.blood, value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · health` });
-    if (village && me?.side === HUMANS) list.push(...stockCounters(village, this.atlas));
+    } else if (me) list.push({ icon: "", svg: me.side === HUMANS ? FANG_ICON.shield : FANG_ICON.blood, ...this.health(me), title: `${teams[me.side] ?? ""} · health` });
+    if (village && me?.side === HUMANS) list.push(...stockCounters(village, this.atlas).map((r) => (this.upright ? { ...r, value: upright1k(Number(r.value)) } : r)));
     this.hud.resources(list);
+  }
+
+  private health(me: FangMe): { key: string; value: string } {
+    if (this.upright) return me.alive ? { key: "hp", value: `${me.hp}` } : { key: "hp-fallen", value: "–" }; // a grey dash (hud.css)
+    return { key: "hp", value: me.alive ? `${me.hp}/${me.max}` : "fallen" };
   }
 
   /** The first-match hints and placement notes: the bottom panel's hint slot (never over the view), on change only. */
   hint(text: string | null, look: HintLook | null = null) {
-    const key = text === null ? null : `${text}|${look?.tone ?? ""}|${look?.svg ? 1 : 0}`;
+    const key = text === null ? null : `${text}|${look?.tone ?? ""}|${look?.svg ? 1 : 0}|${this.narrow ? "narrow" : ""}`; // the layout too: a phone turned round gets its own words
     if (key === this.hintKey) return;
     this.hintKey = key;
-    this.hud.hint(this.narrow ? noKeys(text ?? "") : text ?? "", look);
+    this.hud.hint(this.narrow ? noKeys(uprightTip(text ?? "")) : text ?? "", look);
   }
 
   /** The server's answer to you alone: why an act did nothing (step 7, owner b110cd7a "it cant just be no with no
@@ -237,6 +249,7 @@ export class FangHud {
       ...(village ? { rows: [...villageRows(village, me.fol, me.fw), ...(forge && me.side === HUMANS ? [forgeRow(forge)] : [])] } : {}) };
     else s = { title: "Watching" };
     if (plan && me?.side === HUMANS && world === "ready") s = { ...s, lead: plan }; // TP: "Firelight 12 of 34" stays, whatever is picked
+    if (this.narrow && this.day && me && world === "ready") s = { ...s, title: s.title.replace(/^(You: .+|Fallen)$/, `$1, day ${this.day}`).replace(/^You: /, "") }; // the top bar has no room for the day
     if (this.narrow) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work });
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;
@@ -257,9 +270,10 @@ export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Vi
   const { me, village: v, forge: f, crew } = o, picked = s.title.startsWith("Selected: ");
   const out: Selection = { title: s.title.replace(/^Selected: /, "") };
   if (s.title.startsWith("Placing: ")) return { ...out, text: "Tap the ground near your hero" };
-  if (!me || !me.alive || s.title === "Loading Fang Vale" || s.title === "Your hero is on the way") return out;
+  if (s.title === "Your hero is on the way") return { title: "Hero on the way" }; // the whole title in one line
+  if (!me || !me.alive || s.title === "Loading Fang Vale") return out;
   if (me.side !== HUMANS) { // warnings only
-    const warn = burnLine(me) ?? o.work ?? dragStatus(me) ?? shadeLine(me);
+    const warn = burnLine(me) ?? (o.work && shortWarning(o.work)) ?? dragStatus(me) ?? shadeLine(me);
     return { ...out, ...(warn ? { text: noKeys(warn) } : {}), rows: (s.rows ?? []).map(([k, val, tone]): SelRow => [k, NARROW_SEEN[val] ?? val, tone as "moss"]) };
   }
   const rows: SelRow[] = [];
