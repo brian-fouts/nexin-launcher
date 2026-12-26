@@ -6,7 +6,9 @@
 import { FangScene, MAP, ground } from "../../src/games/fangScene";
 import { DAY_S } from "../../src/games/fangSun";
 import { lookAt } from "../../src/games/fangLogic";
-import { FangBuildingKit, SABOTAGE_KINDS, SABOTAGE_SECONDS, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from "../../src/art/fangBuildings";
+import { AnimationMixer, Euler, Vector3, type Object3D } from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { FORGE_STAND, FangBuildingKit, SABOTAGE_KINDS, SABOTAGE_SECONDS, SHADOW_MODE, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from "../../src/art/fangBuildings";
 
 type Light = "noon" | "moon" | "nv";
 const W = 1280, H = 720;
@@ -28,11 +30,12 @@ const frame = (light: Light) => {
 };
 let shown: FangBuildingObject | null = null;
 function put(kind: FangBuild, tier: FangTier, state: FangState, sab: boolean, face: number) {
-  [CW, CH, north] = kind === "watchtower" ? [460, 700, 5] : kind === "storehouse" ? [560, 480, 1.5] : [400, 340, 0];
+  [CW, CH, north] = kind === "watchtower" ? [460, 700, 5] : kind === "storehouse" ? [560, 480, 1.5] : kind === "forge" ? [340, 320, 0] : [400, 340, 0];
   shown?.group.removeFromParent();
   shown = kit.make(kind, tier, state, sab, face);
   shown.group.position.set(vx, ground(vx, vy), -vy);
   shown.group.rotation.y = (face * Math.PI) / 2;
+  if (kind === "forge" && SHADOW_MODE[kind] === "proxy" && state !== "rubble") shown.group.add(proxyBox(kind)!);
   scene.scene.add(shown.group);
   return shown;
 }
@@ -88,6 +91,42 @@ Object.assign(window as any, {
       if (f === 3 && !sab) await new Promise((ok) => setTimeout(ok, 0));
     }
     UNITS = []; scene.setLights([]); scene.setBuildings([]);
+    return c.toDataURL("image/png");
+  },
+  /** Skills brief 18, 1 to 5: the forge's looks (columns) in its four facings (rows); `torch`: one burns beside it. */
+  async forge(light: Light, torch = false, states: FangState[] = ["built", "battered", "damaged"], names = true) {
+    put("forge", "wood", "built", false, 0); const { c, g } = board(states.length, 4);
+    scene.setLights(torch ? [[vx - 3, vy - 2, 12, 1]] : []); scene.setBuildings(torch ? [[2, 3, vx - 3.5, vy - 2.5, vx - 2.5, vy - 1.5, 0, 3, 100, 0, 0, 0, 0]] : []);
+    for (let f = 0; f < 4; f++) for (let i = 0; i < states.length; i++) {
+      put("forge", "wood", states[i], false, f);
+      grab("forge", light, g, i * CW, f * CH); if (names) label(g, `forge ${states[i] === "damaged" ? "wrecked" : states[i]} f${f}`, i * CW, f * CH);
+    }
+    scene.setLights([]); scene.setBuildings([]);
+    return c.toDataURL("image/png");
+  },
+  /** ... beside a storehouse and a watchtower (columns: the facings). */
+  beside(lights: Light[]) {
+    put("forge", "wood", "built", false, 0); [CW, CH, north] = [900, 560, 1]; const { c, g } = board(2, 2 * lights.length);
+    scene.setBuildings([[1, 6, vx - 9, vy - 2, vx - 3, vy + 2, 0, 3, 100, 0, 0, 1, 0], [2, 2, vx + 3.5, vy - 2, vx + 6.5, vy + 1, 0, 3, 100, 0, 0, 1, 0]]);
+    lights.forEach((l, k) => { for (let f = 0; f < 4; f++) { put("forge", "wood", "built", false, f); [CW, CH, north] = [900, 560, 1]; grab("forge", l, g, (f % 2) * CW, (k * 2 + (f >> 1)) * CH); } });
+    scene.setBuildings([]);
+    return c.toDataURL("image/png");
+  },
+  /** ... with a smith at his stand, `clip` at `times` (columns), at each facing (rows); `near` > 1 comes closer. */
+  async smith(who: string, times: number[], light: Light, near = 1, clip = "smith") {
+    put("forge", "wood", "built", false, 0); const { c, g } = board(times.length, 4);
+    const gltf = await new GLTFLoader().loadAsync(`/art/characters/${who}.glb`), body: Object3D = gltf.scene, mx = new AnimationMixer(body), a = mx.clipAction(gltf.animations.find((x) => x.name === clip)!);
+    body.traverse((o) => { o.frustumCulled = false; o.castShadow = true; }); a.play();
+    const cam = (scene as any).camera, zoom = cam.zoom;
+    for (let f = 0; f < 4; f++) for (let i = 0; i < times.length; i++) {
+      const o = put("forge", "wood", "built", false, f); body.position.set(FORGE_STAND.x, 0, FORGE_STAND.z); body.rotation.copy(new Euler(0, FORGE_STAND.yaw, 0)); o.group.add(body);
+      mx.setTime(times[i]); cam.zoom = near; cam.updateProjectionMatrix();
+      const at = new Vector3(...FORGE_STAND.anvil).applyMatrix4((o.group.updateMatrixWorld(true), o.group.matrixWorld));
+      frame(light); const s = at.project(cam), dx = near > 1 ? (s.x * W) / 2 : 0, dy = near > 1 ? (-s.y * H) / 2 : -30;
+      g.drawImage(scene.renderer.domElement, (W - CW) / 2 + dx, (H - CH) / 2 + dy, CW, CH, i * CW, f * CH, CW, CH);
+      label(g, `${times[i].toFixed(2)} s f${f}`, i * CW, f * CH);
+    }
+    cam.zoom = zoom; cam.updateProjectionMatrix();
     return c.toDataURL("image/png");
   },
   /** One crop with (a) and without (b) nothing changed but the look: mean luminance difference over the changed pixels. */

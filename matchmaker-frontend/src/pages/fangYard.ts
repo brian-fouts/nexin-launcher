@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HEMI_UNITS, LIGHT_KEYS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights, sunDirection, timeLight, type FangKey, type FangTime } from './fangLogic'
 import { TexCache, photoMaterial } from './fangMaterials'
-import { BERRY_STEPS, FANG_BOXES, FLAME_AT, FangBuildingKit, GATE_SECONDS, SABOTAGE_DARK_S, SABOTAGE_KINDS, SABOTAGE_SECONDS, STONE_TIER, berryBush, berryMaterials, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from './fangBuildings'
+import { BERRY_STEPS, FANG_BOXES, FLAME_AT, FangBuildingKit, GATE_SECONDS, SABOTAGE_DARK_S, SABOTAGE_KINDS, SABOTAGE_SECONDS, SHADOW_MODE, STONE_TIER, berryBush, berryMaterials, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from './fangBuildings'
 import { showWeapon } from './soldierWeapon'
 
 /** What a Stronghold entry shows: one building kind, the mixed wall run, or the berry bushes. */
@@ -44,6 +44,7 @@ export class FangYard {
   tier: FangTier = 'wood'
   state: FangState = 'built'
   sabotaged = false
+  private facing = 0
   readonly cam = GAME_CAM
   /** The target the orbit camera looks at and the view radius (the shadow box). */
   focus = new THREE.Vector3()
@@ -81,7 +82,7 @@ export class FangYard {
       this.group.add(obj.group)
       this.placed.push({ obj, kind, at: new THREE.Vector3(x, 0, z) })
       const px = proxyBox(kind)
-      if (px && st !== 'rubble' && (kind === 'gate' || kind === 'watchtower')) { px.position.copy(obj.group.position); px.rotation.y = ry; this.extra.add(px) }
+      if (px && st !== 'rubble' && SHADOW_MODE[kind] === 'proxy') { px.position.copy(obj.group.position); px.rotation.y = ry; this.extra.add(px) }
       const box = FANG_BOXES[kind]
       if (box) {
         const w = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(box.w, box.h, box.d).translate(0, box.h / 2, 0)), new THREE.LineBasicMaterial({ color: '#e8dcc0' }))
@@ -114,7 +115,7 @@ export class FangYard {
       figureAt = [[6.2, 0, 1.2]]
       this.focus.set(0, 0.7, 0); this.radius = 6
     } else {
-      put(scene, 0, 0)
+      put(scene, 0, 0, scene === 'forge' ? this.facing * Math.PI / 2 : 0)
       if (scene === 'gate' || scene === 'wall') { put('wall', -4, 0, 0, scene === 'wall' ? tier : 'wood', scene === 'wall' ? state : 'built'); put('wall', 4, 0, 0, scene === 'wall' ? tier : 'wood', scene === 'wall' ? state : 'built') }
       const box = FANG_BOXES[scene]
       const w = box ? Math.max(box.w, box.d) : 1.6
@@ -189,6 +190,8 @@ export class FangYard {
     this.kit.mats.flame.uniforms.fOn.value = k.torches ? 1 : 0
   }
 
+  /** The forge's next facing (quarter turns): the game camera never turns, the building does. */
+  turn() { this.facing = (this.facing + 1) % 4; return this.show(this.scene, this.tier, this.state, this.sabotaged) }
   setBoxes(on: boolean) { this.boxes.visible = on }
   /** Opens a shut gate, shuts an open one (eased over GATE_SECONDS). */
   toggleGate() { this.opening = !this.opening }
