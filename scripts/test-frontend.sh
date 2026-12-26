@@ -18,5 +18,8 @@ build='npx vite build --outDir /tmp/dist > /dev/null && echo BUILD OK'
 [[ "${NEXIN_TEST_NO_BUILD:-0}" != 1 ]] || build='echo TESTS OK'
 # NEXIN_PERF_SCALE: CI on the Pis stretches the clock frame-budget tests read (src/perfScale.ts)
 # NEXIN_TESTS: fast (CI) skips the heavy tests in src/sim-tests.txt, sims runs only them (src/simTests.ts)
+# Time limit per test and hook: 15 s on the Mac, times the same factor on the Pis. Vitest 5 also fails a test that ran
+# past the limit without ever waiting (2.x let it pass), and whole-surface checks take over 5 s on a Pi (2026-12-26).
+limit=$(( 15000 * ${NEXIN_PERF_SCALE:-1} ))
 docker run --rm -e NEXIN_PERF_SCALE="${NEXIN_PERF_SCALE:-1}" -e NEXIN_TESTS="${NEXIN_TESTS:-}" -v "$ROOT/$svc:/app" -v "$nm:/app/node_modules" -w /app node:26-alpine \
-  sh -c "npm install --no-audit --no-fund --loglevel=error && npx tsc -b && npx vitest run && $build"
+  sh -c "npm install --no-audit --no-fund --loglevel=error && npx tsc -b && npx vitest run --testTimeout=$limit --hookTimeout=$limit && $build"
