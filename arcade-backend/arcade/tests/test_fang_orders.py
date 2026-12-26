@@ -9,6 +9,7 @@ import pytest
 from arcade.games import fang
 from arcade.games import fang_village as fv
 from arcade.tests.test_fang_botplan import area_spot, evidence_toward
+from arcade.tests.test_fang_build import short
 from arcade.tests.test_fang_forge import forge
 from arcade.tests.test_fang_unseen import World
 
@@ -360,6 +361,18 @@ def test_the_free_tiles_list_gives_no_unseen_death_away(trade):
         said.append(out + [fr(w.g, h) for h in (w.h0, w.h1)])
     assert said[0] == said[1] == said[2]
     assert trade != "arming" or w.w.uid in said[0][0] and w.w.uid not in said[0][2]
+
+
+def test_a_mixed_plan_order_says_who_takes_it_before_why_it_waits():
+    g = game()
+    short(g)  # only the bell is missing, and there is no wood for it
+    a, (v, far) = hero(g, "h0"), people(g)[-2:]
+    by(g, v, a), by(g, far, a, 30.0)
+    said = act(g, order(g, "plan", [v, far], a)[0])
+    assert [c for c, _ in said] == ["some_ok"] and said[0][1].startswith("1 of 2 ")
+    run(g, 0.7)
+    codes = [e["c"] for e in g.fx if e.get("k") == "noorder" and e.get("to") == "h0"]
+    assert codes[0] == "some_ok" and "plan_wood" in codes[1:]
 
 
 def test_too_many_followers_still_says_the_cap():

@@ -286,6 +286,20 @@ describe("item 11: the next step stands in the status box, and the page counts w
     const why = refusals.some_ok; tick(u2, undefined, [{ k: "noorder", c: "some_ok", why }]);
     expect(hint()).toBe(why);
   });
+  it("a mixed order while the plan waits: who takes it first, then why it waits; two lines at most", async () => {
+    await start(); const wood = "The plan waits: 45 wood stay for lights and repairs. The nearest trees are north-east of the village", stone = "The plan waits: 9 stone stay for repairs";
+    const some = { k: "noorder", c: "some_ok", why: refusals.some_ok }, waits = [{ k: "noorder", c: "plan_wood", why: wood }];
+    tick({ pb: [] }, inForce); pickWorker(); key("p");
+    tick({}, undefined, [some, ...waits]); expect(hint()).toBe(refusals.some_ok);
+    tick({}, undefined, [], 3.5); expect(hint()).toBe(refusals.some_ok);
+    tick({}, undefined, [], 1); expect(hint()).toBe(wood); tick({}, undefined, [], 3); expect(hint()).toBe(wood);
+    tick({}, undefined, [], 1.5); expect([refusals.some_ok, wood]).not.toContain(hint());
+    key("p"); tick({}, undefined, [some]); tick({}, undefined, [...waits, { k: "noorder", c: "plan_stone", why: stone }]); expect(hint()).toBe(refusals.some_ok); // a view later, and two goods short
+    tick({}, undefined, [], 4.2); expect(hint()).toBe(stone); tick({}, undefined, [], 4.2); expect([refusals.some_ok, wood, stone]).not.toContain(hint());
+    key("p"); tick({}, undefined, [some, ...waits]); key("p"); tick({}, undefined, [], 0.1); expect(hint()).toBe("Building the town plan: 1 villager"); // the next order drops both
+    tick({}, undefined, [], 4.5); expect(hint()).not.toBe(wood);
+    key("p"); tick({}, undefined, waits); expect(hint()).toBe(wood); // everybody takes it: at once, as before
+  });
 });
 
 describe("nobody else", () => {

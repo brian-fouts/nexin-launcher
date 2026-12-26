@@ -19,6 +19,8 @@ export type HintTier = (typeof HINT_TIERS)[number];
 
 /** How long a posted line holds the slot (ms) unless a higher tier takes it. */
 export const HOLD_MS: Record<HintTier, number> = { answer: 4000, command: 4000, danger: 5000, report: 8000, news: 8000, dusk: 8000, tip: 8000, knowledge: 8000 };
+/** A second answer this soon after "{n} of {m} take it" belongs to the same order: it waits its turn (`HintSlot.reply`). */
+export const SAME_ORDER_MS = 1000;
 /** A knowledge line with the same key is not posted again within this (ms): it shows once, then ages (audit #4). */
 export const REPOST_MS = 30000;
 
@@ -27,6 +29,9 @@ interface Posted extends SlotLine { at: number; until: number; key?: string }
 
 export class HintSlot {
   private posted = new Map<HintTier, Posted>();
+  /** The answer that follows the one that shows (`reply`): one at most, so an order gives two lines at most. */
+  private second: Posted | null = null;
+  private partial = false;
   private keys = new Map<string, number>();
   /** The standing command prompt last seen by pick, and since when (a reply holds against it unless it is newer). */
   private command: string | null = null;
@@ -48,15 +53,41 @@ export class HintSlot {
       if (this.keys.size > 200) for (const [k, t] of this.keys) if (now - t >= REPOST_MS) this.keys.delete(k);
     }
     this.posted.set(tier, { tier, text, look, at: now, until: now + hold, key });
+    if (tier === "answer") { this.second = null; this.partial = false; }
     return true;
   }
 
+  /** The server's answer to an order. `partial`: it says how many take it ("1 of 2 take it: ..."); what the server says
+   *  of the same order right after (the plan waits for wood) then shows after it, not in its place. */
+  reply(text: string, now: number, partial = false) {
+    const first = this.posted.get("answer");
+    if (!partial && this.partial && first && now < first.until && now - first.at <= SAME_ORDER_MS) {
+      this.second = { tier: "answer", text, look: null, at: first.at, until: first.until + HOLD_MS.answer };
+      return;
+    }
+    this.post("answer", text, now);
+    this.partial = partial;
+  }
+
+  /** The first answer has had its time: the one that waited takes its place. */
+  private turn(now: number) {
+    const first = this.posted.get("answer");
+    if (!this.second || first && now < first.until) return;
+    this.posted.set("answer", this.second);
+    this.second = null;
+    this.partial = false;
+  }
+
   /** Drops a tier's posted line (e.g. a reply made stale by a new command). */
-  clear(tier: HintTier) { this.posted.delete(tier); }
+  clear(tier: HintTier) {
+    this.posted.delete(tier);
+    if (tier === "answer") this.second = null;
+  }
 
   /** The line to show now: the highest tier holding a live posted line or a standing line (`standing`, this frame's
    *  waiting command / tip / ...). A standing line beats a posted one on the same tier. */
   pick(now: number, standing: Partial<Record<HintTier, string | null | undefined>> = {}): SlotLine | null {
+    this.turn(now);
     const cmd = standing.command || null;
     if (cmd !== this.command) { this.command = cmd; this.commandSince = now; }
     // a reply (a refusal: "Can't build there: Blocked") holds its full time; only a command prompt newer than it
@@ -77,6 +108,7 @@ export class HintSlot {
 
   /** The posted line of a tier, if still live (tests, the bell's calm tint). */
   line(tier: HintTier, now: number): (SlotLine & { at: number }) | null {
+    this.turn(now);
     const p = this.posted.get(tier);
     return p && now < p.until ? p : null;
   }
