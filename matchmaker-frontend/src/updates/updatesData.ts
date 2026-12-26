@@ -21,7 +21,7 @@ export const UPDATES: Record<string, Updates> = {
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-26', items: ['One click back into your game', 'Arcade games start with browser storage blocked', 'Review a forge, smith, titles, anvil sound', 'Review town plan outlines and pictures'] },
+      { date: '2026-12-26', items: ['One click back into your game', 'Arcade games start with browser storage blocked', 'Review a forge, titles, anvil sound', 'Review town plan outlines and pictures'] },
       { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },
       { date: '2026-12-20', items: ['See the feedback queue; forms tidied up', 'Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: review first; Approve button', 'About page: our story, Discord, Facebook'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
@@ -84,8 +84,7 @@ export const UPDATES: Record<string, Updates> = {
   'Of Fire and Fang': {
     next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights, shadows, sounds; vampires lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights', 'Village targets; unseen deaths stay secret'],
     new: [
-      { date: '2026-12-27', items: ['Vote for your town plan', 'Pick villagers, press P: they build it', 'Planned buildings marked on the ground', 'Bots build joined, planned towns', 'Fang on phones: every button in reach'] },
-      { date: '2026-12-26', items: ['Buildings show damage; order villagers to repair', 'Vampires claw buildings (X), break gates, braziers', 'Joined walls, broken gates; see behind walls', 'Villagers gain skills, titles; forge makes weapons', 'Free villagers from jobs; hidden kills noticed'] },
+      { date: '2026-12-26', items: ['Vote for town plans; bots build too', 'Buildings show damage; villagers repair; walls join', 'Vampires claw buildings (X), break gates, braziers', 'Villagers gain skills, titles; forge makes weapons', 'Hidden kills noticed; free villagers; phone buttons'] },
       { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night', 'Wrecked-looking damaged buildings; new vampire feeding sound', 'Clear warning when the sun is coming'] },
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },
