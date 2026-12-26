@@ -110,6 +110,7 @@ export default function fang(c: GameCtx): GameClient {
   const sayLine = (l: InfoLine, tier: HintTier, key?: string) => say(l.text, tier, l.look, undefined, key);
   const losses = new NightLosses(); // audit #1: the night's losses you learned of, for the dawn line
   let dawnText: string | null = null; // step 11: the dawn losses line, joined by the night summary that follows it
+  let dawnFull = "", dawnShort = ""; // the same line, and what the open plan panel has room for
   // step 13 (RP): the once-a-match lines, who has the Repair order (sent on change and once a second: the last stays),
   // and the own vampire's channel and tile
   const tips = new OnceTips();
@@ -614,7 +615,7 @@ export default function fang(c: GameCtx): GameClient {
         if (e.k === "phase") {
           ui.phase(e.p, side);
           if (e.p === "night") losses.clear(); // audit #1: the night's tally starts
-          else if (side === HUMANS) { const l = losses.dawnLine(); dawnText = l?.text ?? null; if (l) say(l.text, "danger", l.look, 10000); losses.clear(); }
+          else if (side === HUMANS) { const l = losses.dawnLine(); dawnText = l?.text ?? null; dawnFull = dawnText ?? ""; dawnShort = losses.dawnLine(true)?.text ?? ""; if (l) say(l.text, "danger", l.look, 10000); losses.clear(); }
         }
         else if (e.k === "nightsum") { // step 11 item 7: the night's lines, own side, joined to the dawn line (hint slot)
           const t = ui.nightSummary(e, dawnText);
@@ -696,7 +697,7 @@ export default function fang(c: GameCtx): GameClient {
       const open = person() ? vote.at(t) : null;
       if (open || changing && !(human() && plan && phaseNow === "day" && byStorehouse(rows, hero, PROPOSE_R + 2))) changing = false; // walked off, nightfall, or a vote began
       panel?.show(open ? voteView(open, t, nameOf) : changing ? changeView(offerRows(st?.offer, plan!.p)) : null);
-      const inPanel = (l: ReturnType<HintSlot["pick"]>) => (panel?.isOpen && l && VOTE_HIDES.has(l.tier) ? null : l); // the column's top is for what can't wait
+      const inPanel = (l: ReturnType<HintSlot["pick"]>) => (!panel?.isOpen || !l ? l : VOTE_HIDES.has(l.tier) ? null : l.text === dawnFull ? { ...l, text: dawnShort } : l); // the column's top is for what can't wait
       if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; stored.setItem(HINTS_DONE, "1"); }
       if (human() && village) {
         const built: Record<string, number> = {};

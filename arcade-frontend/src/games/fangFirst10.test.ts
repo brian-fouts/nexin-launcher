@@ -84,6 +84,7 @@ describe("audit #1: night losses", () => {
     l.add("Dirk", undefined);
     l.add("Finn", "east of the village");
     expect(l.dawnLine()?.text).toBe("Last night: 5 villagers lost, 3 east of the village, 1 in the village, 1 unaccounted for");
+    expect(l.dawnLine(true)?.text).toBe("Last night: 5 villagers lost, 3 east of the village, 2 elsewhere"); // the plan panel is open
     l.clear();
     expect(l.count).toBe(0);
   });

@@ -195,8 +195,18 @@
   .fang-vote-row .end { position: absolute; left: 3px; bottom: 1px; font-size: 12px; line-height: 13px; gap: 3px; }
   .cmdbar.news .hud-news.voting .hud-hint { height: 40px; white-space: normal; padding: 0 3px 0 5px; font: 11px/13px system-ui, sans-serif; }
   .cmdbar.news .hud-news.voting.line .fang-vote-head { visibility: hidden; }
-  .cmdbar.news .hud-news.voting.line .fang-vote-head .left { visibility: visible; position: absolute; top: 0; right: 2px; } /* the time left stays */
+  .cmdbar.news .hud-news.voting.line .fang-vote-head .left { visibility: visible; position: absolute; top: 0; right: 2px; line-height: 13px; } /* the time left stays */
   .cmdbar.news .hud-news.voting.line .hud-hint::before { content: ""; float: right; width: 28px; height: 13px; } /* its place: the first line only */
+  /* the line takes the height its words need, whole, and the three rows share the rest: 44 px at most, never under 23 */
+  .cmdbar.news .hud-news.voting.line { display: flex; flex-direction: column; }
+  .cmdbar.news .hud-news.voting.line .hud-hint { position: relative; order: -1; flex: none; height: auto; max-height: 105px; contain: layout paint; }
+  .cmdbar.news .hud-news.voting.line .fang-vote { position: static; flex: 1 1 0; min-height: 69px; }
+  .cmdbar.news .hud-news.voting.line .fang-vote-head { position: absolute; inset: 0 0 auto 0; }
+  .cmdbar.news .hud-news.voting.line .fang-vote-row { flex: 0 1 44px; height: auto; min-height: 23px; container-type: size; }
+  @container (max-height: 36px) { /* a low row: its name and votes on one line */
+    .fang-vote-row .pic, .fang-vote-row .brief { display: none; }
+    .fang-vote-row .end { left: auto; right: 3px; bottom: calc(50% - 7px); }
+  }
 }
 .hud-hint.show { color: var(--hud-text); cursor: pointer; box-shadow: inset 2px 0 0 var(--hud-brass), inset 1px 1px 2px rgba(0,0,0,.75);
   animation: hud-hint-in .18s ease-out 1; }

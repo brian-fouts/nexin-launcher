@@ -101,6 +101,23 @@ describe("the first vote", () => {
     const css = readFileSync("src/games/hud.css", "utf8");
     expect(css).toMatch(/\.hud-news\.voting \.hud-hint \{ inset: 0 0 auto 0; height: 22px;/); expect(css).toMatch(/\.fang-vote-row \{[^}]*height: 44px;/);
   });
+  it("on a phone a danger line is whole: it takes the height it needs and the three rows share the rest (verifier 2026-12-26)", async () => {
+    await start();
+    const css = readFileSync("src/games/hud.css", "utf8"), line = (what: string) => css.match(new RegExp(`\\.voting\\.line ${what} \\{([^}]*)\\}`))?.[1] ?? "";
+    expect(css).toMatch(/\.voting\.line \{ display: flex; flex-direction: column; \}/);
+    expect(line("\\.hud-hint")).toContain("height: auto; max-height: 105px;"); // eight lines of 13 px: "Night in 60 s: ...", the longest line there is
+    expect(line("\\.fang-vote-row")).toContain("flex: 0 1 44px; height: auto; min-height: 23px;"); // 105 + 3 x 23 = 174, the column's height
+    expect(css).toMatch(/@container \(max-height: 36px\) \{[^@]*\.brief \{ display: none; \}/);
+  });
+  it("the dawn line names one place while the panel is open, all of them once it shuts", async () => {
+    await start(); tick({ pv: PV }, base);
+    const lost = (n: string, at: string) => ({ k: "taken", n, at });
+    tick({}, undefined, [lost("Ada", "in the village"), lost("Bram", "south-east of the village"), lost("Cora", "south-east of the village"), lost("Dirk", "near the Hollow")]);
+    tick({}, undefined, [{ k: "phase", p: "day" }]);
+    expect(hint()).toBe("Last night: 4 villagers lost, 2 south-east of the village, 2 elsewhere");
+    tick({}, inForce, [{ k: "plan", p: 1, h: 1 }]); for (let i = 0; i < 45; i++) tick();
+    expect(hint()).toBe("Last night: 4 villagers lost, 2 south-east of the village, 1 in the village, 1 near the Hollow");
+  });
   it("a greyed plan says why and sends nothing", async () => {
     await start(); tick({ pv: [1, 300, 0, 0, -1, -1, [0, 0, 1], [1, 0, 2], [2, 0, 0]] }, base);
     expect(rows()[0].className).toContain("off"); expect(rows()[0].all("line")[0].textContent).toBe("No stone in reach"); expect(rows()[1].all("line")[0].textContent).toBe("Not enough wood");
