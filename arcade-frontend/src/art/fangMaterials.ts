@@ -128,6 +128,15 @@ function worldVaryings(shader: { vertexShader: string; fragmentShader: string })
  *  overlapping pools take the brighter, capped at POOL_CAP. Up to GROUND_POOLS lit lights. The actors standing in a
  *  pool get the same light (addPools); the point lights then leave the ground and the actors alone (gPointScale 0). */
 export const GROUND_POOLS = 24
+/** Room for every light a town may have (LS-R10), read with torchShadows on; without it the scene's GROUND_POOLS. */
+export const POOL_SLOTS = 32
+/** Buildings in torchlight (docs/tech/of-fire-and-fang.md LS-R1 to R4, R10): the server's constants (fang_light.py, tied by
+ *  fangLight.fixture.json), used by the client's tables (games/fangLight.ts) and by the shader below. A light has a row of
+ *  `bins` angles: where the ray enters the first storehouse, forge or tower and where it leaves it. A spot past the face
+ *  (+ `face`) and not before the far wall (- `skin`: a building's own inside) is cut off from that light. It is lit when its
+ *  strongest clear light is as strong as the strongest cut one, or at least `close`. `soft`: metres an edge takes.
+ *  `cells` x `cells` squares of `cell` m lie over the map again and again: which lights reach a square, and which are cut in it. */
+export const LIGHT = { bins: 512, face: 0.05, skin: 0.3, close: 0.7, fall: 0.6, far: 99, soft: 0.25, cells: 64, cell: 2 } as const
 export const POOL_FADE = 0.92
 export const POOL_GAMMA = 2.2
 /** f is the brightness the eye sees (the art-director's targets are screen luma); the light added is poolLight(f),
@@ -187,21 +196,30 @@ export interface GroundPools {
   gPointScale: { value: number }
   gPoolFirm: { value: number } // 0 the human view's soft pool, 1 the night vision's firm edge (poolBrightnessFirm)
   gPoolWhite: { value: number } // share of white in the tint (keeps the lit meadow's saturation <= 0.50)
+  gPoolCell: { value: THREE.Texture | null } // RG32UI, LIGHT.cells squared: bit i = light i reaches the square; and something may cut it there
+  gPoolCut: { value: THREE.Texture | null } // RGBA16F, LIGHT.bins x POOL_SLOTS: metres to the first box and out of it, for the ray and the one after
   /** The nest lift (cave roofs, art 16): xz the nest's centre (scene), z the radius, w the strength 0..1 (0 off) */
   gLift: { value: THREE.Vector4 }
 }
 export function makePools(): GroundPools {
   return {
-    gPoolPos: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector4(0, 0, 0, 0)) },
-    gPoolK: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector2(0, 0)) },
+    gPoolPos: { value: Array.from({ length: POOL_SLOTS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+    gPoolK: { value: Array.from({ length: POOL_SLOTS }, () => new THREE.Vector2(0, 0)) },
     gPoolTime: { value: 0 }, gPoolScale: { value: 0 }, gPointScale: { value: 1 }, gPoolFirm: { value: 0 }, gPoolWhite: { value: POOL_WHITE },
+    gPoolCell: { value: null }, gPoolCut: { value: null },
     gLift: { value: new THREE.Vector4(0, 0, 0, 0) },
   }
 }
 const glv = (css: string) => { const c = new THREE.Color(css), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return `(vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)}) / ${l.toFixed(5)})` }
 const f2 = (v: number) => v.toFixed(3)
+const f5 = (v: number) => v.toFixed(5)
 /** GLSL: the uniforms and fangPoolLight(world position) -> linear irradiance; the same maths as the TS above. */
-export const POOL_GLSL = `uniform vec4 gPoolPos[${GROUND_POOLS}]; uniform vec2 gPoolK[${GROUND_POOLS}];
+export const POOL_GLSL = `#ifdef FANG_LS
+uniform vec4 gPoolPos[${POOL_SLOTS}]; uniform vec2 gPoolK[${POOL_SLOTS}];
+uniform highp usampler2D gPoolCell; uniform highp sampler2D gPoolCut;
+#else
+uniform vec4 gPoolPos[${GROUND_POOLS}]; uniform vec2 gPoolK[${GROUND_POOLS}];
+#endif
 uniform float gPoolTime, gPoolScale, gPointScale, gPoolFirm, gPoolWhite;
 uniform vec4 gLift;
 // the nest lift (art 16): how much of the sun's / moon's shadow is lifted at wp: gLift.w inside the nest, easing to 0
@@ -210,7 +228,78 @@ float fangLiftAt(vec3 wp) {
   if (gLift.w <= 0.0) return 0.0;
   return gLift.w * (1.0 - smoothstep(gLift.z * 0.6, gLift.z, length(wp.xz - gLift.xy)));
 }
+#ifdef FANG_LS
+// torch shadows (LS): the share of a light that passes d metres along a ray that enters a building at cell.x and leaves it
+// at cell.y: all of it up to the face, and on the building's own inside; the line at the far wall ${LIGHT.soft} m wide
+float fangClear(vec2 cell, float d) { return clamp((max(cell.x + ${f2(LIGHT.face)}, cell.y - ${f2(LIGHT.skin)}) - d) / ${f2(LIGHT.soft)} + 0.5, 0.0, 1.0); }
+// atan to 0.0002 (0.02 of a ray), cheaper than the GPU's own
+float fangAtan(float y, float x) {
+  float a = abs(x), b = abs(y), m = min(a, b) / max(a, b), s = m * m, r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * m + m;
+  if (b > a) r = ${f5(Math.PI / 2)} - r;
+  if (x < 0.0) r = ${f5(Math.PI)} - r;
+  return y < 0.0 ? -r : r;
+}
+// the share of slot i's light that passes: the two rays beside the spot, so an edge is one ray wide (<= 0.22 m) and the
+// half-way line is the server's own edge (its nearest ray); on the same wall the line runs straight between the two
+float fangPass(int i, vec2 v, float d) {
+  if (d < 0.05) return 1.0; // at the post: no angle
+  float a = fangAtan(-v.y, v.x) * ${f5(LIGHT.bins / (2 * Math.PI))}, k = floor(a);
+  vec4 t = texelFetch(gPoolCut, ivec2(int(k) & ${LIGHT.bins - 1}, i), 0); // one look: this ray and the next
+  vec2 p = t.xy, q = t.zw;
+  if (all(lessThan(abs(p - q), vec2(1.0)))) return fangClear(mix(p, q, a - k), d);
+  return mix(fangClear(p, d), fangClear(q, d), a - k);
+}
+// the one rule: c = the strongest clear light and its slope, x = the strongest cut one; 1 lit, 0 dark, the line between
+// them ${LIGHT.soft} m wide whatever the slopes are
+float fangRule(vec3 c, vec3 x) {
+  float over = (c.x - x.x) / max(1e-4, length(c.yz - x.yz) * ${f2(LIGHT.soft)}) + 0.5;
+  float near = (c.x - ${f2(LIGHT.close)}) / max(1e-4, length(c.yz) * ${f2(LIGHT.soft)}) + 0.5;
+  return clamp(max(over, near), 0.0, 1.0);
+}
+// one pool's brightness at x = d / R, its flicker in it
+float fangPool(int i, float x, float slow) {
+  float f = gPoolFirm >= 1.0 ? 1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x) : mix(pow(max(0.0, 1.0 - 0.6 * x * x), ${f2(POOL_GAMMA)}) * (1.0 - smoothstep(${f2(POOL_FADE)}, 1.0, x)),
+    1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x), gPoolFirm);
+  float ph = gPoolK[i].y;
+  float fl = 1.0 + slow + 0.02 * sin(6.28319 * 7.3 * gPoolTime + ph) + 0.015 * sin(6.28319 * 11.1 * gPoolTime + 2.0 * ph);
+  return gPoolK[i].x * f * mix(fl, 1.0, smoothstep(0.8, 0.9, x));
+}
+// never less than fangPool, and cheap: a pool under the best one so far needs no more (p^2.2 <= p^2; the flicker adds at most 0.065)
+float fangMost(int i, float p) { return gPoolK[i].x * 1.066 * mix(p * p, 1.0, gPoolFirm); }
+#endif
 vec3 fangPoolLight(vec3 wp) {
+#ifdef FANG_LS
+  float best = 0.0, bx = 0.0, cutV = 0.0, cutX = 0.0, share = 0.0;
+  vec3 c = vec3(0.0), cut = vec3(0.0); // LS: the strongest clear light by the rule, and the strongest one a building cuts
+  float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
+  // only the lights that reach this square of the map, and a look at the table only where one may be cut
+  uvec2 here = texelFetch(gPoolCell, ivec2(floor(vec2(wp.x, -wp.z) * ${f5(1 / LIGHT.cell)})) & ${LIGHT.cells - 1}, 0).xy;
+  for (int n = 0; n < ${POOL_SLOTS}; n++) {
+    if (here.x == 0u) break;
+    int i = int(floatBitsToUint(float(here.x & (~here.x + 1u))) >> 23) - 127; // the lowest bit left (its power of two)
+    here.x &= here.x - 1u;
+    vec4 pp = gPoolPos[i];
+    vec2 off = wp.xz - pp.xz;
+    float d2 = dot(off, off), r2 = pp.w * pp.w;
+    if (d2 >= r2) continue; // R 0: an empty slot
+    float p = 1.0 - ${f2(LIGHT.fall)} * d2 / r2, pass = 1.0;
+    if (p <= c.x && fangMost(i, p) <= best) continue;
+    float x = sqrt(d2) / pp.w, v = fangPool(i, x, slow);
+    if (p <= c.x && v <= best) continue; // weaker than a clear one there is: clear or cut, it changes nothing
+    if (p < min(cut.x, ${f2(LIGHT.close)}) - 0.03) continue; // under a cut one and not strong enough to close its shadow
+    if (((here.y >> uint(i)) & 1u) == 1u) pass = fangPass(i, off, x * pp.w);
+    if (pass < 1.0 && p <= cut.x) { if (pass < 0.5) continue; pass = 1.0; } // only the strongest cut one needs its soft edge
+    if (pass >= 1.0) {
+      if (v > best) { best = v; bx = x; }
+      if (p > c.x) c = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2));
+    } else { cut = vec3(p, off * (${f2(-2 * LIGHT.fall)} / r2)); cutV = v; cutX = x; share = pass; }
+  }
+  if (cut.x > 0.0) { // the one rule; on the soft edge of the strongest cut one, its share of the ground as if it were clear
+    float all = max(best, cutV);
+    best *= fangRule(c, cut);
+    if (share > 0.0) { if (cutV > best) bx = cutX; best = mix(best, all, share); }
+  }
+#else
   float best = 0.0, bx = 0.0;
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
   for (int i = 0; i < ${GROUND_POOLS}; i++) {
@@ -225,6 +314,7 @@ vec3 fangPoolLight(vec3 wp) {
     float v = gPoolK[i].x * f * mix(fl, 1.0, smoothstep(0.8, 0.9, x));
     if (v > best) { best = v; bx = x; }
   }
+#endif
   best = min(best, ${f2(POOL_CAP)});
   vec3 col = bx <= 0.5 ? mix(${glv(POOL_COLORS.centre)}, ${glv(POOL_COLORS.mid)}, bx / 0.5) : mix(${glv(POOL_COLORS.mid)}, ${glv(POOL_COLORS.rim)}, min(1.0, (bx - 0.5) / 0.4));
   col /= dot(col, vec3(0.2126, 0.7152, 0.0722)); // unit luminance: the tint never changes the brightness
@@ -237,6 +327,14 @@ vec3 fangPoolLight(vec3 wp) {
 export function liftDirShadow(chunk: string): string {
   return chunk.replace(/(directionalLightShadow = directionalLightShadows\[ i \];[\s\S]*?directLight\.color \*= \( directLight\.visible && receiveShadow \) \? )(getShadow\([\s\S]*?\))( : 1\.0;)/,
     '$1mix( $2, 1.0, fangLiftK )$3')
+}
+/** Compiles buildings in the way of torch light (LS) into a material that has the pools, or out of it; without it the
+ *  shader is the one it always was. The tables and the lights come with games/fangLight.ts LightShadows. */
+export function torchShadows(mat: THREE.Material, on: boolean) {
+  const d = ((mat as THREE.MeshStandardMaterial).defines ??= {})
+  if ((!mat.userData.fangPools && !mat.userData.pools) || ('FANG_LS' in d) === on) return
+  if (on) d.FANG_LS = ''; else delete d.FANG_LS
+  mat.needsUpdate = true
 }
 /** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light;
  *  the directional shadow lifted inside a cut nest (gLift); `scale` multiplies the pool light (a building's height fade). */
