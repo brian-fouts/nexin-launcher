@@ -1698,21 +1698,31 @@ ST-R16 **From step 28 and UD1:** `vc` and `fl`'s third number; a static without 
 
 **Older than ST, in the live game:** a person's page learns of an unseen death at once. Own step before step 32: UD-R1 to R10 below.
 
-#### UD requirements: unseen deaths (cto, mode=plan 2026-12-26; brief "Unseen deaths", code read at e29bb552)
+#### UD requirements: unseen deaths (cto, mode=plan 2026-12-26; brief "Unseen deaths" as of 25035d94)
 The rule stays the brief's: the page shows what the village knows.
 
 **What is sent**
-UD-R1 **No row for a townsperson farther than `ROW_R` from the player's own hero,** living or fallen, followers too. No frozen row exists anywhere: nothing has to be faked, so nothing can be read out of the data. Heroes are always sent (as today), animals and vampires by K1 as today.
+UD-R1 **No row for a townsperson out of earshot (UD-R2) of the player's own hero,** living or fallen, followers too. No frozen row exists anywhere: nothing has to be faked, so nothing can be read out of the data. Heroes are always sent (as today), animals and vampires by K1 as today.
     A bots-only watcher and everybody after the end still get all; a watcher of a running match gets no rows, as today.
-UD-R2 **`ROW_R` = `SCREAM_R` = 37 m**, one constant: ceil(`cam_reach(PLAY_VIEW_ASPECT)` + 1). The brief's 28 m is the reach at 21:9 of the whole window; the play view is wider: 30.8 m at 1280 x 720 (view 1280 x 486), 34.6 m at 2560 x 1080, 35.2 m at the 3.1 the map is checked for.
-    With 30 m a villager would vanish in the corner of an ordinary laptop screen, and one could fall there unheard. Test: both numbers equal and >= that formula. The comparison is `<=` in both places, from the same positions of the same tick.
-    A fallen hero hears for its own page (brief item 2): the view's centre is where its camera stands, the body.
-UD-R3 **A fallen one's row** goes to a player only when it is within `ROW_R` and (that player heard it fall or was told it was found, or a human sees the spot now: `seen[HUMANS]`). `hrow` and `ghosts` as today. Never for "missing" alone. `dr` follows the rows that are sent.
+UD-R2 **One function, `in_earshot(cx, cy, x, y)`** (changed 2026-12-26: replaces 37 m all round, which gave every hero 40% more ground to hear a kill in). It alone decides who hears a death and whose row is sent, on the positions of the same tick.
+    - True within `SCREAM_R` = 30 m, **or** inside the widest play view + 2 m: aspect 3.1 (`PLAY_VIEW_ASPECT`), from `CAM`. **Up the screen is map +y (north)**, right is +x (`toScene`: z = -y; the camera stands south and never turns). Day and night the same camera; no clamping at the field's edge.
+    - On the ground of the hero: ahead 13.9 m with half width 32.4 m, behind 6.9 m with 16.0 m; the 2 m are added square to each side. Outside the circle only the two upper corners are left.
+    - **Heights count.** The ground runs from 2 to 8.5 m. From a tower hill the camera sees up to 8 m past the flat shape (0.5% of what is on screen). Before the test, with h = ground there minus ground at the hero:
+      k = 13.5 / (13.5 - h); dx' = dx k; ahead' = (ahead + 11.9) k - 11.9. With that nothing visible lies outside (0.00 m, every hero spot and every unit spot on a 2-4 m grid, at 3.1). h >= 13 can't happen; answer False.
+      Ground heard, mean of the field: circle 25.2%, flat shape 25.7%, with heights 25.9%, 37 m 35.7%. Farthest corner from a hilltop: 52 m.
+    - **Centre:** the hero; for a fallen one the last spot of its body **sent to that player** (`hrow` if masked, the last one if hidden), where its camera stands. Never the body's true place: rows coming and going would tell where a vampire drags it.
+    - **Client: windows wider than 3.1.** The HUD is 234 px high at any size, so an ordinary 1366 x 768 laptop with a browser's own bars has a play view of about 1366 x 398 = 3.43, a short 1280 window 3.65, a 32:9 screen 4.5: villagers would vanish in the corners there.
+      In `resize`: vertical fov = 2 atan(tan(21 deg) min(1, 3.1 / aspect)). The view stays full, HUD unchanged, nothing beyond the 3.1 width shows; the picture is a little nearer (that laptop: a hero 38 px instead of 34). Up to 3.1 nothing changes.
+      Whatever reads `CAM.fov` for a projection reads the camera's instead. This also keeps the map's border promise, which is checked at 3.1 only.
+    - **The 2 m are enough.** Views go out 10 times a second, not 4. Worst at Fast: hero and villager 5 m/s each, apart: 1.0 m in one view, camera lag 0.7 m at 30 frames a second (1.0 m at 20) = 1.7 to 2.0 m. Heads at the lower edge (0.7 m) don't add: that edge lies inside the circle. At 1280 x 720 the corner has 4.9 m to spare on top.
+    - Tests: (server) projection from `CAM` with the map's heights: every spot on screen at 16:9, 2.63, 3.03 and 3.1, from the village, both tower hills, the river bed and all four corners of the field, is in earshot; 31 m south is not, (29 east, 13 north) on level ground is, (29 east, 13 south) is not.
+      (client) at 3.43, 3.65 and 4.54 the four corner rays stay inside the 3.1 view. Two-hero walk at Fast along the edge, 30 fps: no villager on screen without a row.
+UD-R3 **A fallen one's row** goes to a player only when it is in earshot and (that player heard it fall or was told it was found, or a human sees the spot now: `seen[HUMANS]`). `hrow` and `ghosts` as today. Never for "missing" alone. `dr` and `ghosts` follow the rows that are sent.
 UD-R4 **What the client loses with the far rows, and what replaces it**
-    - Selection: `prune` keeps an id that has a row **or is in `fl`**. A free villager leaves the selection past 37 m, living or fallen; orders reach only 25 m anyway.
+    - Selection: `prune` keeps an id that has a row **or is in `fl`**. A free villager leaves the selection when out of earshot, living or fallen; orders reach only 25 m anyway. The line "3 villagers, 1 soldier" (`sel.line`) counts a follower without a row by its code from `fl`.
     - Ready tiles: a follower without a row carries its kind code as third number in `fl` (`[uid, busy, code]`); health on the tile is the last one seen, full if never. An older server sends rows and two numbers: still read.
     - Popover counts (ST): new field, see UD-R8.
-    - No change: names, labels, box and click selection, HUD hints, edge arrows (`al`, `k`), and the watcher. Work sounds between 37 and 45 m end (they are at -13 dB); accepted.
+    - No change: names, labels, box and click selection, HUD hints, edge arrows (`al`, `k`), and the watcher. Work sounds between 30 and 45 m end where out of earshot (they are at -11 dB and less); accepted.
     - A row that comes back starts where it is: no glide from the old place. Test it.
 
 **Who counts**
@@ -1724,18 +1734,19 @@ UD-R6 **Answers don't tell either.** Every act that takes a unit's id or "my fol
     `_pickable` and `followers()` are the two places. Distance is taken from where it fell, never from where its body was dragged; a free one is then out of reach (25 m) or simply not there, as one that walked off. What it paid comes back when that player knows, once.
 
 **Tests**
-UD-R7 **Nothing may differ until the village knows.** `assert_human_blind`: the same seed, a villager standing idle 45 m from every human; in one game it is killed unseen, in the other not. Vampires and animals held still, nobody walks past, stock equal.
+UD-R7 **Nothing may differ until the village knows.** `assert_human_blind`: the same seed, a villager standing idle 45 m south of the nearest human; in one game it is killed unseen, in the other not. Vampires and animals held still, nobody walks past, stock equal.
     For every tick of 59 s x f, byte-equal **view, static, `static_key` and events**, for: its leader, a teammate, a fallen teammate, a watcher. Repeat with: a follower, a repairer, a plan builder, a smith, a bowman on a tower, a titled one, one on the way to arm; the body covered after 10 s, and not.
     Then the same acts sent in both games (UD-R6's list, with its id): byte-equal answers.
-    Second test, hero walks to the spot in the dark: no row, no event, the same as with the villager led away alive. Third: at 36.9 m it is heard and falls on the page in that view; at 37.1 m nothing.
+    Second test, hero walks to the spot in the dark: no row, no event, the same as with the villager led away alive. Third: at 29.9 m south, and at (29 east, 13 north), it is heard and falls on the page in that view; at 30.1 m south nothing.
+    Fourth: a fallen hero whose body an unseen vampire drags 20 m away: that player's rows are byte-equal to those with the body left.
     At the news: `r`, lists and line change in the same view for all. In the game where work goes on, only loads and stock may differ (brief item 6).
     Vampires and watchers: byte-equal to before the change (`assert_vampire_blind`, and a recorded view).
 
 **Cost and wire**
-UD-R8 **Wire.** 37 m saves little: 4% of a person's view by day, 1% at night (one 6v6 bot match, mean of six heroes; 30 m: 10% and 2%), and nothing when all are home. **N1a stays 21,000 B/s**, its worst case is the village at night.
+UD-R8 **Wire.** The shape saves up to 10% of a person's view by day and 2% at night (measured with 30 m, one 6v6 bot match, mean of six heroes), and nothing when all are home. **N1a stays 21,000 B/s**, its worst case is the village at night.
     New: `fl`'s third number, <= 80 B a view with 20 followers all far (their rows cost far more). `vc` `[free workers, bows, swords, axes, pikes, lights]` from the roster, in the first view of a connection, on a change (at most once a second) and every 4 s, <= 35 B/s, inside ST's 150.
     **`vc` replaces `now` in `tg`** (ST-R11): the rows alone can't give the count of what is off, nor the free ones, once far rows are gone.
-UD-R9 **Server time:** <= 0.01 ms a tick more on average at max load with 10 in `fell`; the distance test is one compare a unit a view, so building six views gets no slower than today (measure before and after). `fell` <= 60, never swept a tick: it changes at a death and at news.
+UD-R9 **Server time:** <= 0.01 ms a tick more on average at max load with 10 in `fell`; `in_earshot`: the circle first, then the flat box |dx| <= 53, ahead -10 to 53, and only then the heights. Heights from the nav-cell grid perception.py already keeps (`_hgrid`), never `fang_maps.ground` (18 us a call on the Mac: 60 far people would cost a Pi milliseconds). Building six views gets no slower than today (measure before and after). `fell` <= 60, never swept a tick: it changes at a death and at news.
 
 **Order**
 UD-R10
@@ -1745,7 +1756,23 @@ UD-R10
        About ten lines in two files, from origin/main, own branch, own deploy. `perception.py` is the same on main and here, so it merges cleanly. The 44 matches run before and after: inside their limits, not equal.
     2. **UD1, after town plans ship (step 29), before step 32:** UD-R1 to R9 on top of 28a's views, server and client in one deploy, one review. Step 32 then builds on this roster and `vc`; it writes none of its own. `gone` from UD0 becomes part of `fell`.
        Not into step 28: it would touch the same lines of `view()`, `village_view()` and `fang.ts` while they are being changed. Not with 32 either: a leak fix and a new feature in one diff can't be reviewed apart.
-    3. Commits of UD1: (a) views, roster and answers for people, 44 matches equal row by row; (b) `SCREAM_R` 37 (hero bots hear by it too) and `bot_settle` by the roster, judged by the limits. The row cut waits for (b) in the same deploy: 37 and 37 belong together.
+    3. Commits of UD1: (a) views, roster and answers for people, 44 matches equal row by row; in (a) hero bots still hear by the plain 30 m; (b) hero bots hear by `in_earshot` too, and `bot_settle` by the roster, judged by the limits. `SCREAM_R` stays 30. (c) the client: fov cap, `fl`, `prune`, `sel.line`, tiles. All three in one deploy.
+
+**For the planner: final changes in one place**
+
+UD1 (new step after 29, before 32; UD0 shipped before it)
+1. Three commits as in UD-R10.3, one deploy, UD-R1 to R9; Done means = the brief's twelve + UD-R7's cases (leader, teammate, fallen teammate, watcher; the list of trades; body covered or not).
+2. `in_earshot` with heights and the +2 m, one function for hearing and rows; the fallen hero's centre (UD-R2).
+3. The fov cap for play views wider than 3.1: same deploy, a look by the art-director at 1366 x 398.
+4. Client: `fl` with the kind code, selection and tiles kept for followers without a row; an older server still read.
+5. Server sends `vc` from here on, so step 32 finds it.
+6. Measured: person's view <= 21,000 B/s (N1a, unchanged), views no slower, 44 matches equal after (a), inside the limits after (b).
+
+Step 32
+1. Uses UD1's roster (`fell` + living) for ST-R9; writes none of its own.
+2. `tg` is `[k, n, code, ...]` without `now`; counts come from `vc` and `r`.
+3. "110 B/s" becomes 150, `tg` and `vc` together.
+4. Its unseen-loss test uses UD-R7's harness and spots.
 
 #### WB-LS: torch shadows (constraints; details at step 36)
 LS-C1 One geometry, two mirrors: per light, 512 angle bins -> distance to the first blocker, nearest bin, no interpolation. A
