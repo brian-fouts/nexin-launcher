@@ -83,6 +83,13 @@ describe("the presses", () => {
     t.step(400, send); t.take({ tg: [K.axe, 8, 2] }, true); expect(t.busy).toBe(false); t.take({ tg: [K.axe, 2, 2] }, true); expect(t.wanted(K.axe)).toBe(2);
     t.press(K.axe, 1, o, 1000); t.step(1400, send); t.step(2899, send); expect(t.wanted(K.axe)).toBe(3); t.step(2900, send); expect(t.wanted(K.axe)).toBe(2);
   });
+  it("back to the old number right after a send goes out too: the server's last word is older than what was sent", () => {
+    const { t, sent, send } = run(), tg = (n: number) => t.take({ tg: [K.bow, n, 2] }, true); tg(4);
+    t.press(K.bow, 1, o, 0); t.step(400, send); t.press(K.bow, -1, o, 500); t.step(899, send); expect(sent).toHaveLength(1);
+    t.step(900, send); expect(sent.map((m) => m.n)).toEqual([5, 4]); tg(5); expect(t.wanted(K.bow)).toBe(4); tg(4); expect(t.wanted(K.bow)).toBe(4); expect(t.busy).toBe(false);
+    t.press(K.bow, 1, o, 2000); t.step(2400, send); t.press(K.bow, 1, o, 2450); t.press(K.bow, -1, o, 2500); t.step(2900, send); expect(sent.map((m) => m.n)).toEqual([5, 4, 5]); // there and back to what was sent
+    t.step(3900, send); t.press(K.bow, 1, o, 4000); t.press(K.bow, -1, o, 4100); t.step(4500, send); expect(sent).toHaveLength(3); expect(t.wanted(K.bow)).toBe(4); // never answered: the server's word counts again
+  });
   it("Lights is a switch", () => {
     const { t } = run(); t.press(K.lights, 1, o, 0); expect(t.wanted(K.lights)).toBe(1); t.press(K.lights, 1, o, 1); expect(t.wanted(K.lights)).toBe(0);
   });

@@ -59,15 +59,18 @@ export class Targets {
   tg: Map<number, readonly [number, number]> | null = null;
   vc: readonly number[] | null = null;
   private mine = new Map<number, { n: number; at: number; sent: number | null }>();
+  /** k -> the number last sent and when, until the server says it back or ANSWER_MS: its last word may be older than that. */
+  private asked = new Map<number, { n: number; at: number }>();
   private lastSent = -Infinity;
 
   /** One view. `human`: this client plays on the humans' side; else nothing is kept, whatever the view holds. */
   take(g: { tg?: unknown; vc?: unknown }, human: boolean) {
-    if (!human) { this.tg = this.vc = null; this.mine.clear(); return; }
+    if (!human) { this.tg = this.vc = null; this.mine.clear(); this.asked.clear(); return; }
     if (Array.isArray(g.vc)) this.vc = g.vc;
     if (!Array.isArray(g.tg)) return;
     this.tg = new Map();
     for (let i = 0; i + 2 < g.tg.length; i += 3) if (ROWS[g.tg[i]]) this.tg.set(g.tg[i], [Number(g.tg[i + 1]) || 0, Number(g.tg[i + 2]) || 0]);
+    for (const [k, a] of this.asked) if (this.told(k) === a.n) this.asked.delete(k);
     for (const [k, m] of this.mine) if (m.sent !== null && this.told(k) === m.n) this.mine.delete(k);
   }
   private told(k: number) { return this.tg?.get(k)?.[0] ?? 0; }
@@ -83,12 +86,14 @@ export class Targets {
   /** The popover shut: what waits goes now. */
   flush() { for (const m of this.mine.values()) if (m.sent === null) m.at = -Infinity; }
   step(now: number, send: (m: { t: "target"; k: number; n: number }) => void) {
+    for (const [k, a] of this.asked) if (now - a.at >= ANSWER_MS) this.asked.delete(k);
     for (const [k, m] of this.mine) {
       if (m.sent !== null) { if (now - m.sent >= ANSWER_MS) this.mine.delete(k); continue; }
       if (now < m.at) continue;
-      if (m.n === this.told(k)) { this.mine.delete(k); continue; } // there and back
+      if (m.n === (this.asked.get(k)?.n ?? this.told(k))) { this.mine.delete(k); continue; } // there and back
       if (now - this.lastSent < GAP_MS) continue;
       this.lastSent = m.sent = now;
+      this.asked.set(k, { n: m.n, at: now });
       send({ t: "target", k, n: m.n });
     }
   }
