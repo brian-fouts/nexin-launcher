@@ -40,6 +40,8 @@ Owner, in chat. These override the text below where they differ.
   weapons while only 1 of them takes damage"). Lasers stop with a puff, missiles set off their small wall blast, bouncing
   lasers bounce off the hull. The ally is never hurt. Grenades and shrapnel pass. Of ships stacked on one spot only the
   front one's shots get out (exactly level: the one that joined first). Deathmatch has no allies.
+  Your own laser is drawn before the server answers, so the client applies the same rule (`BoltTracker`) and the server
+  names a shot stopped at the muzzle (`blocked`, to its shooter). Until that fix lasers were blocked but drawn flying on.
 - **The pen opens on the timer, you leave with your first move** ("you do not spawn until you move. this prevents people
   from being camped while afk"). Aiming, firing or having moved earlier in the wait doesn't count. The pen line says "Move
   to launch". Bots leave at once.

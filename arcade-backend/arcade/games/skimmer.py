@@ -1487,6 +1487,8 @@ class Game(BaseGame):
         self._event("shot", pid=s.pid)  # N2: the client only plays a sound for it
         if self._ally_at_muzzle(s, a, ox, oy):
             self._event("puff", x=ox, y=oy, tm=s.side)
+            if s.ai is None:  # its client has drawn the laser already: take it back
+                self._event("blocked", to=s.pid, q=s.seq)
             return
         self.pid_seq += 1
         # q: the seq of the input that fired it (V4: the shooter's client adopts it for its predicted bolt)

@@ -4440,3 +4440,22 @@ def test_the_base_is_seldom_empty_in_a_match():
                 empty += not any(math.dist((s.x, s.y), g.arena.stand[t]) <= 10 * TILE for s in up)
     print(f"\nbase empty {empty / total:.0%} of the time")
     assert empty / total <= 0.25
+
+
+def test_a_laser_blocked_at_the_muzzle_is_taken_back_on_its_shooters_screen_only():
+    """Owner: "the special weapons are blocked by allies, but lasers aren't": the client draws your laser before the
+    server answers, so the server names the shot (its input seq) that an ally stopped."""
+    g = game()
+    for p in ("a", "b"):
+        g.seat(p, p.upper(), 0)
+    g.begin()
+    a, b = g.skiffs["a"], g.skiffs["b"]
+    for s in (a, b):
+        s.alive, s.pen, s.shield = True, False, 0.0
+    a.x, a.y, b.x, b.y = 9 * TILE, 14.5 * TILE, 9 * TILE + 4, 14.5 * TILE
+    a.a, a.seq = 0.0, 77
+    g._fire(a)
+    assert not g.bolts
+    ev = [e for e in g.view("a", 0)["ev"] if e["k"] == "blocked"]
+    assert [e["q"] for e in ev] == [77]
+    assert not [e for e in g.view("b", 0)["ev"] if e["k"] == "blocked"]

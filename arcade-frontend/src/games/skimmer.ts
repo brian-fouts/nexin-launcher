@@ -904,6 +904,7 @@ export default function skimmer(c: GameCtx): GameClient {
   function onEvents(evs: any[], me: any, now: number) {
     for (const e of evs) {
       if (e.k === "shot") sfx("shot", e.pid === me?.id);
+      else if (e.k === "blocked") bolts.blocked(e.q); // an ally stands at your muzzle: no laser
       else if (e.k === "hit") {
         burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300, 2.2, sparkKey(fx?.frames, e.tm)); sfx("hit", e.pid === me?.id);
         const v = e.pid != null ? drawnShips.find((d) => d.id === e.pid) : undefined;

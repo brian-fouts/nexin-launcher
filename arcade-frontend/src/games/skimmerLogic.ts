@@ -955,9 +955,10 @@ export interface DrawnBolt {
   /** your bolt reached an enemy's drawn hull: not drawn any more (verify fix 2); the server still decides the hit, and
    *  the entry stays until its row goes so the server bolt is never re-drawn */
   spent: boolean;
-  /** `spent` on an allied hull before the server confirmed the shot (allied ships block allied shots): undone if the
-   *  server's bolt turns up after all, since the ally was drawn a moment behind */
-  ally: boolean;
+  /** `spent` on an allied hull at (sx, sy) (allied ships block allied shots): undone once the server's bolt is well past
+   *  that spot after all, since the ally was drawn a moment behind */
+  ally: boolean; sx: number; sy: number;
+  out: boolean; // it has left the muzzle (ships stacked on the shooter are looked at once, there)
   /** when the server's row went (ms, 0 = still there): it flies on for up to BOLT_LINGER_MS to the hull or wall that
    *  ended it, since the row goes a whole view before the bolt is drawn reaching it (owner 2026-12-16: "i absolutely
    *  cannot just be declared dead while it looks like the kill shot hasn't connected yet") */
@@ -989,8 +990,8 @@ export class BoltTracker {
   private seen = new Set<number>();
 
   private take(): DrawnBolt {
-    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false, ally: false, tg: 0 };
-    b.on = true; b.ox = b.oy = 0; b.seen = false; b.mine = false; b.spent = false; b.ally = false; b.tg = 0;
+    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false, ally: false, sx: 0, sy: 0, out: false, tg: 0 };
+    b.on = true; b.ox = b.oy = 0; b.seen = false; b.mine = false; b.spent = false; b.ally = false; b.out = false; b.tg = 0;
     this.list.push(b);
     return b;
   }
@@ -1025,7 +1026,6 @@ export class BoltTracker {
         for (const p of this.list) if (p.id < 0 && Math.abs(p.seq - r[6]) < bd) { bd = Math.abs(p.seq - r[6]); best = p; }
         if (best) {
           b = best; b.id = r[0];
-          if (b.ally) b.ally = b.spent = false; // it got past the ally
           // onto the server's line, keeping the predicted clock: base = the drawn point's projection on that line
           const px = this.posX(b, now), py = this.posY(b, now), sp = Math.hypot(r[3], r[4]) || 1;
           const ux = r[3] / sp, uy = r[4] / sp, along = (px - r[1]) * ux + (py - r[2]) * uy;
@@ -1048,6 +1048,7 @@ export class BoltTracker {
       }
       b.seen = true;
       b.tg = 0;
+      if (b.ally && (r[1] - b.sx) * b.vx + (r[2] - b.sy) * b.vy > (2 * BOLT_HULL_R + 2) * Math.hypot(b.vx, b.vy)) b.ally = b.spent = false; // the server let it by
       b.ax = r[1]; b.ay = r[2]; // the server's point: its bolts never pass a wall
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
@@ -1082,17 +1083,34 @@ export class BoltTracker {
         for (let i = 0; i < hulls.length; i++) {
           const h = hulls[i];
           if ((h.fa ?? 0) > 0 || h.pn) continue;
-          if (h.tm === b.tm) { // an ally blocks it like a wall: only a shot not confirmed yet, or one the server ended
-            if ((b.mine && h.id === meId) || !(b.id < 0 || b.tg)) continue;
-            if ((h.x - lx) * b.dx + (h.y - ly) * b.dy <= 0) continue; // flying out of a ship stacked on yours
-            if (segCircle(lx, ly, b.x, b.y, h.x, h.y, BOLT_HULL_R)) { b.spent = b.ally = true; break; }
+          if (h.tm === b.tm) { // an ally blocks it like a wall
+            if (b.mine && h.id === meId) continue;
+            const stop = b.id < 0 && !b.out && this.stacked(b, h, i, hulls, meId) // at the muzzle: only the front ship of a stack fires
+              || (h.x - lx) * b.dx + (h.y - ly) * b.dy > 0 && segCircle(lx, ly, b.x, b.y, h.x, h.y, BOLT_HULL_R);
+            if (stop) { b.spent = b.ally = true; b.sx = b.x; b.sy = b.y; break; }
             continue;
           }
           if (segCircle(lx, ly, b.x, b.y, h.x, h.y, BOLT_HULL_R)) { b.spent = true; break; }
         }
+        b.out = true;
       }
     }
     return touched;
+  }
+  /** Is your muzzle inside ally `h` (hull `i`) that is ahead of you? Exactly level: the ship that joined first fires
+   *  (the hulls come in join order). The server's rule (`_ally_at_muzzle`). */
+  private stacked(b: DrawnBolt, h: { x: number; y: number }, i: number, hulls: ArrayLike<{ id?: string }>, meId?: string): boolean {
+    if (Math.hypot(h.x - b.fx0, h.y - b.fy0) >= BOLT_HULL_R + 3) return false;
+    const along = (h.x - b.ax) * b.dx + (h.y - b.ay) * b.dy;
+    if (Math.abs(along) > 0.5) return along > 0;
+    for (let k = 0; k < i; k++) if (hulls[k].id === meId) return false;
+    return true;
+  }
+  /** The server says an ally blocked your shot of input `seq` at the muzzle: it never was a bolt. */
+  blocked(seq: number) {
+    let at = -1, bd = SEQ_MATCH + 1;
+    this.list.forEach((p, i) => { if (p.id < 0 && Math.abs(p.seq - seq) < bd) { bd = Math.abs(p.seq - seq); at = i; } });
+    if (at >= 0) this.drop(at);
   }
   private fade(b: DrawnBolt, now: number) { return Math.max(0, 1 - (now - b.tf) / BOLT_FADE_MS); }
   private posX(b: DrawnBolt, now: number) { return b.bx + (b.vx * (now - b.tb)) / 1000 + b.ox * this.fade(b, now); }

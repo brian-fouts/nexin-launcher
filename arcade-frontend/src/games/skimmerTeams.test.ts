@@ -146,6 +146,34 @@ describe("allied ships block allied shots, as drawn (owner 2026-12-26)", () => {
     t.sync([[7, 140, 0, 400, 0, 0, 1]], 0, 316, none, null, [hull("me", 0), hull("ally", 80)], null, "me");
     expect(t.list.filter((b) => !b.spent)).toHaveLength(1);
   });
+  /** A whole shot as you see it over a real connection: the server's rows come `lag` ms late, and it ends the bolt at the
+   *  ally (or, `past`, lets it by: the ally had moved on). Returns the farthest x at which the laser was drawn. */
+  const flight = (lag: number, ally: number, past = false) => {
+    const t = shot(), hulls = [hull("me", 0), hull("ally", ally)], view = 1000 / 30;
+    let far = 0;
+    for (let now = 8; now <= 900; now += 8) {
+      const at = Math.floor((now - lag) / view) * view, x = 14 + 0.4 * at;
+      const rows = at >= 0 && (past || x < ally - 15) ? [[7, Math.round(x), 0, 400, 0, 0, 1]] : [];
+      t.sync(rows, (now - lag - at) / 1000, now, none, null, hulls, null, "me");
+      for (const b of t.list) if (!b.spent) far = Math.max(far, b.x);
+    }
+    return far;
+  };
+  it("a laser the server has confirmed stops at the ally too, at any lag (owner: \"lasers aren't\")", () => {
+    for (const lag of [20, 60, 120, 200]) for (const ally of [40, 80, 160, 300]) expect(flight(lag, ally), `${lag} ms, ally at ${ally}`).toBeLessThan(ally);
+    expect(flight(60, 80, true)).toBeGreaterThan(250); // the server let it by: it is drawn again past the ally
+  });
+  it("in a stack only the front ship's laser is drawn", () => {
+    expect(drawn(shot(), [hull("me", 0), hull("front", 4)], 16)).toBe(0);
+    expect(drawn(shot(), [hull("first", 0), hull("me", 0)], 16)).toBe(0); // exactly level: the one that joined first fires
+    expect(drawn(shot(), [hull("me", 0), hull("later", 0)], 16)).toBe(1);
+  });
+  it("a shot the server says an ally blocked is gone at once", () => {
+    const t = shot();
+    t.blocked(1);
+    expect(t.list).toHaveLength(0);
+    expect(t.pending()).toBe(0);
+  });
   it("nobody waiting in the pen stops a shot, enemy or not", () => {
     expect(drawn(shot(), [hull("me", 0), hull("e", 80, 1, { pn: true })], 300)).toBe(1);
     expect(drawn(shot(), [hull("me", 0), hull("e", 80, 1)], 300)).toBe(0);
