@@ -142,7 +142,7 @@ export const shopCue = (def: ShopDef) => `${def.key.toUpperCase()}: shop`;
 export const CELL = 76, CELL_MIN = 52, CELL_GAP = 6, FRAME = 14, HEAD_H = 30, TIP_H = 92;
 /** A group's heading row (hud.css .shop-group: 18 px tall in the grid, plus the grid gap), and the most columns a shop
  *  with groups may use (each group starts on its own row: wider rows keep 7 stats + 9 items in two rows). */
-export const GROUP_H = 18, MAX_GROUP_COLS = 9; // 9: the Bloodletter joined Chonk's Items (2026-12-17), still one row
+export const GROUP_H = 18, MAX_GROUP_COLS = 10; // Fang's Build has 10 (the forge), Chonk's Items 9: still one row each
 /** Most columns, and the popover's least width (room for the tooltip's "now → next" line). */
 export const MAX_COLS = 6, MIN_W = 440;
 
@@ -291,11 +291,11 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
   }
   if (i.badge !== undefined || i.held) {
     const title = i.badge ? `${i.label} · ${i.badge}` : i.label;
-    if (i.held) return { title, lines: ["In your hands", ...(i.about ? [i.about] : [])], can: false };
+    if (i.held) return { title, lines: [i.head ?? "In your hands", ...(i.about ? [i.about] : [])], can: false };
     const u = i.unit ?? "g";
     const rich = !isPoor(i, gold), can = rich && !i.full;
     if (i.price !== undefined) return { title, can, lines: [`Cost: ${i.price}`, ...(i.about ? [i.about] : []),
-      i.full ? i.fullText ?? "Full" : can ? "Click to get it" : "Not enough in the stores"] };
+      i.full ? i.fullText ?? "Full" : can ? i.foot ?? "Click to get it" : "Not enough in the stores"] };
     return { title, can, lines: [i.cost ? `Cost: ${i.cost}${u}${rich ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}` : "Free",
       ...(i.about ? [i.about] : []), i.full ? "All 5 slots are full: use one up first" : can ? "Click to get it" : "Not enough coins"] };
   }

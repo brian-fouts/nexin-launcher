@@ -2,7 +2,7 @@
 // logic, no DOM and no three.js: which building is hurt (from this side's remembered rows only), the Repair count, the
 // lines and tips (all for the HUD's hint slot and status box, never over the play view), the vampire's sabotage tile
 // and its channel, and where a mending or tearing body is drawn so that its blow or grip meets the building.
-import { facingOf, type BuildingRow, type Kind } from "./fangVillage";
+import { FORGE_STAND, facingOf, type BuildingRow, type Kind } from "./fangVillage";
 import { compass } from "./fangTeach";
 import { chopEase } from "./fangLogic";
 
@@ -158,6 +158,9 @@ const isLow = (b: BuildingRow | null | undefined) => b?.kind === "brazier" && !!
 export const mendClip = (b: BuildingRow | null | undefined) => (isLow(b) ? "build" : "repair");
 /** The mending clips' blows (s, clip time) and their night rate (fang_repair MEND_NIGHT: the work goes half as fast). */
 export const REPAIR_BLOWS = [0.5, 1.2333] as const, LOW_BLOWS = [0.4667, 1.3667] as const, REPAIR_NIGHT = 0.5;
+/** VS: the smith's clip (1.8 s) meets the anvil at these. */
+export const SMITH_BLOWS = [0.5, 1.0] as const;
+const HAMMER: Record<string, readonly number[] | undefined> = { repair: REPAIR_BLOWS, build: LOW_BLOWS, smith: SMITH_BLOWS };
 /** Whether the clip's time passed a blow between two frames (`was` > `t`: it looped). */
 export function blowIn(was: number, t: number, at: readonly number[] = REPAIR_BLOWS): boolean {
   for (let i = 0; i < at.length; i++) {
@@ -167,12 +170,12 @@ export function blowIn(was: number, t: number, at: readonly number[] = REPAIR_BL
   return false;
 }
 /** One frame of a body's hammering: `have` the clip playing, `t` its time. The blows are timed from the start of the
- *  hammering loop alone (`repair`, or `build` at a torn-down brazier), never from when the unit's state changed: any way
+ *  hammering loop alone (`repair`, `build` at a torn-down brazier, `smith` at the anvil), never from when the unit's state changed: any way
  *  in (a walk-up, a lead-in clip) is silent. */
-export function blowStep(w: { clipT: number; low?: boolean }, have: string, t: number): boolean {
-  const low = have === "build", at = low || have === "repair";
-  if (low !== !!w.low) { w.low = low; w.clipT = 0; } // from one hammering to the other
-  const now = at ? t : 0, hit = at && blowIn(w.clipT, now, low ? LOW_BLOWS : REPAIR_BLOWS);
+export function blowStep(w: { clipT: number; on?: string }, have: string, t: number): boolean {
+  const at = HAMMER[have], loop = at ? have : "";
+  if (loop !== (w.on ?? "")) { w.on = loop; w.clipT = 0; } // from one hammering to another
+  const now = at ? t : 0, hit = !!at && blowIn(w.clipT, now, at);
   w.clipT = now;
   return hit;
 }
@@ -192,7 +195,7 @@ const SOLID = {
   tower: [S(-1.32, -1.32, 0.12, 0.17), S(1.32, -1.32, 0.12, 0.17), S(1.32, 1.32, 0.12, 0.17), S(-1.32, 1.32, 0.12, 0.17)], towerStone: [S(0, 0, 1.45, 1.5)],
   torch: [S(0, 0, 0.06, 0.06)], brazier: [S(0, 0, 0.24, 0.24)], brazierDown: [S(0, 0, 0.22, 0.22)],
   bell: [S(-0.72, 0, 0.1, 0.1), S(0.72, 0, 0.1, 0.1)], storehouse: [S(-0.5, 0, 2.6, 1.8)],
-  forge: [S(-1.6, -0.05, 0.15, 1.65), S(1.6, -0.05, 0.15, 1.65), S(0, -1.15, 0.9, 0.55)], /* its side walls and hearth, from the size note: measured once the model is in (step 20) */
+  forge: [S(-1.6, -0.68, 0.14, 0.97), S(1.6, -0.22, 0.14, 1.42), S(0, -1.65, 1.65, 0.08), S(-1.6, 1.5, 0.1, 0.1)], /* side walls (the left one as far as it stays whole), back wall, the front post */
 } as const;
 function solidsOf(b: BuildingRow, tearing: boolean): readonly (readonly number[])[] {
   switch (b.kind) {
@@ -213,7 +216,7 @@ function brazierR(b: BuildingRow, nx: number, nz: number): number {
   if (b.sab) return 0.24;
   if (b.hp >= 100) return 0.4;
   const high = (nx - nz) * Math.SQRT1_2 > 0.13, wreck = b.hp < 50;
-  return high ? (wreck ? 0.27 : 0.33) : wreck ? 0.14 : 0.06;
+  return high ? (wreck ? 0.3 : 0.36) : wreck ? 0.27 : 0.19; // (VS step 20: 3 and 13 cm further out, his free hand off the coals)
 }
 /** workStand's results: no reach known for the model, too far (its own spot, facing the work), at the work. */
 export const WORK_NONE = 0, WORK_FACE = 1, WORK_CONTACT = 2;
@@ -255,6 +258,19 @@ export function workStand(x: number, y: number, model: string, b: BuildingRow, t
   if (Math.hypot(sx - x, sy - y) > WORK_DRAW_MAX) { out.x = x; out.y = y; return WORK_FACE; }
   out.x = sx; out.y = sy;
   return WORK_CONTACT;
+}
+/** VS: where the smith at server spot (x, y) stands, exactly before the anvil (forgeStand), into `out`; false: no finished
+ *  forge known there. No allocation. */
+export function smithStand(rows: readonly BuildingRow[], x: number, y: number, out: { x: number; y: number; a: number }): boolean {
+  for (let i = 0; i < rows.length; i++) {
+    const b = rows[i];
+    if (b.kind !== "forge" || b.stage < 3 || b.hp <= 0) continue;
+    const s = FORGE_STAND[facingOf(b)], sx = (b.x0 + b.x1) / 2 + s[0], sy = (b.y0 + b.y1) / 2 + s[1];
+    if (Math.hypot(sx - x, sy - y) > 1) continue;
+    out.x = sx; out.y = sy; out.a = s[2];
+    return true;
+  }
+  return false;
 }
 /** What a body carries over from its work: its server spot at the last frame, its server heading as it worked, how far its
  *  drawn heading is off that (degrees), and whether it has moved or turned since. */

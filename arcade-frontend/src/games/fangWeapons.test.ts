@@ -129,11 +129,11 @@ describe("F2b / cto WC1: one soldier model, the weapon a prop bone, clips per we
 describe("N17 / cto WC2: the Arm row in the Build popover, click only", () => {
   const st = { cost: { wall: { wood: 10 } }, arms: { bow: { wood: 20 }, sword: { wood: 10, stone: 5 }, axe: { wood: 10, stone: 5 }, pike: { wood: 20 } } };
 
-  it("a second row Arm with Bow / Sword / Axe / Pike, no hot key; the keys 1-9, the orders and WASD are unchanged", () => {
+  it("a second row Arm with Bow / Sword / Axe / Pike, no hot key; the keys 1-9 and 0 (the forge, VS), the orders and WASD are unchanged", () => {
     const arm = BUILD_SHOP.groups!.find((g) => g.title.startsWith("Arm"))!;
     expect(arm.items.map((i) => armOf(i.key))).toEqual(["bow", "sword", "axe", "pike"]);
     expect(arm.items.every((i) => !("hot" in i))).toBe(true);
-    expect(Object.keys(PICK_KEYS).sort()).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    expect(Object.keys(PICK_KEYS).sort()).toEqual(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
     expect(Object.values(PICK_KEYS).some((k) => k.startsWith("arm-"))).toBe(false);
     expect(Object.keys(ORDER_KEYS).some((k) => "wasdb".includes(k))).toBe(false);
     const glyph = /\p{Extended_Pictographic}/u;

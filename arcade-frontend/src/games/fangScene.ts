@@ -14,7 +14,7 @@ import mapData from "./fangMap.json";
 import { pairOrder, pairStats } from "./fangShadowProbe";
 import { GROUND_POOLS, TexCache, addNvFloor, setCrownFloor, shadeFloorAt, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, NEAR_M, limb, treeKits, type TreeSpot } from "../art/fangTrees";
-import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, cutawayMaterial, cylOf } from "../art/fangCutaway";
+import { LIFT_K, PropCut, ROCK_MIN_M, RoofCut, batchCutMaterial, cutawayMaterial, cylOf } from "../art/fangCutaway";
 import { applyOwnFloor, ownFloor, type OwnFloorU } from "./fangOwnFloor";
 import { drapeFloors, mergeNest, nestCasts, nestSink, placeNest, roofPieces } from "./fangNestModels";
 import { ActorPool, DyeCache } from "./fangActors";
@@ -35,14 +35,15 @@ import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScen
 import { groundLayers } from "../art/fangGroundLayers";
 import { FangBuildingKit, berryMaterials, buildingPools } from "../art/fangBuildings";
 import { buildingRows, type BuildingRow } from "./fangVillage";
-import { POSE, REPAIR_NIGHT, WORK_NONE, newRest, workPose, type Rest, blowStep, mendClip, workBuilding, workStand } from "./fangRepair";
+import { POSE, REPAIR_NIGHT, WORK_CONTACT, WORK_NONE, newRest, smithStand, workPose, type Rest, blowStep, mendClip, workBuilding, workStand } from "./fangRepair";
 import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
 import { BITE_GROUND, BODY, biteGround, biteMap, biteStain, drainProbe, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
 import { bodyGeometries, fedAt, makeBite, stepBite, type BodyBite } from "./fangBite";
 import BITES from "../art/fangBiteStain.json";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { AnimFsm } from "../art/animGraph";
+import { AnimFsm, smithWays } from "../art/animGraph";
+import { BuildingCut, type CutBox } from "./fangBuildingCut";
 import { animStep, deerGait, graphOf, isUrgent, playsOnce, viaGaps, wantOf, STEP } from "./fangAnim";
 import { DragView, handAnchor, handBones, lieOffset, yawOfDir, type DragRec, type Hands } from "./fangDrag";
 
@@ -199,7 +200,7 @@ interface Actor {
   ox: number; oy: number;
   /** RP: the building it mends or tears at (chosen again when its heading or the rows change), when it last worked and
    *  when its building gave way (ms), and the repair clip's time last frame (the blows) */
-  work?: { b: BuildingRow | null; a: number; v: number; at: number; torn: number; clipT: number; low?: boolean; rest: Rest };
+  work?: { b: BuildingRow | null; a: number; v: number; at: number; torn: number; clipT: number; on?: string; rest: Rest };
   /** the clip actually playing (a fallback when the model lacks the asked one); the drawn position last frame and the
    *  smoothed drawn speed (m/s), which sets a moving clip's rate (strideRate) */
   have: string; px: number; py: number; spd: number;
@@ -216,7 +217,9 @@ interface Actor {
 /** What the frame knows about the viewer: side, own unit, hidden from humans (server), the speed's time factor. */
 export interface Viewer { side: number; uid?: number; hidden?: boolean; timeFactor?: number;
   /** vampires in the sun: uid -> seconds in the sun (fangLogic.burning(view.sun)); absent = in shade (art 6.2) */
-  burn?: Map<number, number> }
+  burn?: Map<number, number>;
+  /** the camera follows this unit (false: it is on a creature you steer): only then do buildings before it fade (VS-R32) */
+  follows?: boolean }
 
 /** The night-vision grade (art 1.4b) as a full-screen pass after tone mapping: fangLogic.nvGrade's maths. */
 export const GRADE_FRAG = `
@@ -360,6 +363,7 @@ export class FangScene {
     this.kit = new FangBuildingKit(this.tex);
     const pools = this.groundMat?.userData.pools as GroundPools | undefined;
     if (pools) buildingPools(this.kit.mats, pools); // art brief 15 fix 3: torchlight on walls, doors and roofs
+    for (const [k, m] of Object.entries(this.kit.mats)) if (k !== "flame") batchCutMaterial(m); // VS-R28: after the roof's and the pools' own shader changes
     this.village = new VillageView(this.kit, ground, berryMaterials(this.tex, true));
     this.scene.add(this.village.group);
     const crowns = MAP.crowns as Crown[];
@@ -743,6 +747,8 @@ export class FangScene {
     loadCharacter(modelUrl(name)).then((c) => {
       if (this.disposed) return;
       c.model.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      const list = [...c.clips.values()]; // VS: the smith's way in and out, made of the repair's
+      for (const k of smithWays(list)) c.clips.set(k.name, k);
       this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit });
     }, () => { this.models.set(name, "missing"); if (FALLBACK[name]) this.loadModel(FALLBACK[name]); }); // not landed yet: its stand-in
   }
@@ -944,6 +950,20 @@ export class FangScene {
   nightWork = false;
   /** RP: a mallet blow meets the building this frame: (uid, map x, y, struck on stone). */
   onBlow: ((uid: number, x: number, y: number, stone: boolean) => void) | null = null;
+  /** VS: the smith's hammer meets the anvil this frame. */
+  onAnvil: ((uid: number, x: number, y: number) => void) | null = null;
+  /** VS step 20: the buildings between the camera and your own hero. */
+  readonly buildingCut = new BuildingCut();
+  private readonly ownFeet = new THREE.Vector3();
+  private cutUnits: readonly UnitRow[] = [];
+  /** A townsperson drawn on that tower's platform holds it whole (VS-R30). */
+  private readonly manned = (b: CutBox): boolean => {
+    for (let i = 0; i < this.cutUnits.length; i++) {
+      const u = this.cutUnits[i], [x, z] = toScene(u.x, u.y, SCENE_XZ);
+      if ((u.kind === KIND.soldier || u.kind === KIND.villager || u.kind === KIND.hero) && !isBody(u.state) && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return true;
+    }
+    return false;
+  };
 
   /** fx "sab": building `bid` gives way now, in front of whoever tears at it (they let go through tear-end). */
   sabotaged(bid: number, now: number) {
@@ -951,10 +971,11 @@ export class FangScene {
     for (const a of this.actors.all.values()) if (a.work?.b?.bid === bid) a.work.torn = now;
   }
 
-  /** The stand of a mending or tearing body into WORK_OUT: workStand's result. */
+  /** The stand of a mending, tearing or forging body into WORK_OUT: workStand's result. */
   private workAt(a: Actor, u: UnitRow, now: number): number {
     const tearing = u.state === STATE.tearing;
     const w = (a.work ??= { b: null, a: NaN, v: -1, at: 0, torn: -Infinity, clipT: 0, rest: newRest() });
+    if (u.state === STATE.forging) return smithStand(this.rows, u.x, u.y, WORK_OUT) ? WORK_CONTACT : WORK_NONE;
     if (w.v !== this.rowsV || !(Math.abs(w.a - u.a) < 1)) { w.b = workBuilding(this.rows, u.x, u.y, u.a, tearing); w.v = this.rowsV; w.a = u.a; }
     w.at = now;
     if (tearing && w.b?.kind === "gate") this.village.hold(w.b.bid, now);
@@ -965,7 +986,9 @@ export class FangScene {
   /** RP: the mallet's blows, on the frames the playing clip passes them; none while he walks up. */
   private blows(a: Actor, uid: number) {
     const w = a.work!, clip = a.clips.get(a.have), act = clip ? a.mixer.existingAction(clip) : null;
-    if (blowStep(w, a.have, act ? act.time : 0) && w.b) this.onBlow?.(uid, (w.b.x0 + w.b.x1) / 2, (w.b.y0 + w.b.y1) / 2, w.b.kind === "brazier" || (w.b.stone && w.b.kind !== "storehouse"));
+    if (!blowStep(w, a.have, act ? act.time : 0)) return;
+    if (a.have === "smith") this.onAnvil?.(uid, a.x, -a.z);
+    else if (w.b) this.onBlow?.(uid, (w.b.x0 + w.b.x1) / 2, (w.b.y0 + w.b.y1) / 2, w.b.kind === "brazier" || (w.b.stone && w.b.kind !== "storehouse"));
   }
 
   /** F4: how far a unit is drawn from its server spot (a chopper at its trunk, <= CHOP_DRAW_MAX; a body at its repair or
@@ -1121,16 +1144,17 @@ export class FangScene {
     for (const u of units) {
       if (beastOf(u.kind)) continue;
       if (u.kind === KIND.vampire) this.drag.start(); // F6: the drag poses load once a vampire is in view
-      if (this.drag.holds(u.uid)) continue; // F6: in a vampire's hands (drawn by DragView below), not lying
+      if (this.drag.holds(u.uid)) { const h = this.actors.all.get(u.uid); if (h?.work) { h.work.rest.on = false; h.ox = h.oy = 0; } continue; } // (VS-R27: the pose of its last work is over) F6: in a vampire's hands (drawn by DragView below), not lying
       const a = this.actor(u);
       if (!a) continue;
       if (this.actors.show(a, this.frameNo)) this.casters++;
       // F4: a chopper is drawn at its stand by the nearest trunk, facing it, so the axe bit meets the bark (CA6)
       const chop = u.state === WORKING ? chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT, CHOP_CLAIMS) : CHOP_NONE;
       // RP: a body mending or tearing stands where its blow or grip meets the building; done, it stays there till it moves (workPose)
-      const onWork = u.state === STATE.repairing || u.state === STATE.tearing, work = onWork ? this.workAt(a, u, now) : WORK_NONE;
+      const onWork = u.state === STATE.repairing || u.state === STATE.tearing || u.state === STATE.forging, work = onWork ? this.workAt(a, u, now) : WORK_NONE;
       const rest = a.work?.rest, posed = !chop && !!rest && (!!work || rest.on);
       if (posed) workPose(a, rest, u.x, u.y, u.a, work, WORK_OUT, dt);
+      if (posed && work && u.state === STATE.forging) { POSE.run = false; POSE.a = WORK_OUT.a; } // VS: the server put him there: the last few cm without a step
       else { if (rest) rest.on = false; chopEase(a, chop ? CHOP_OUT.x - u.x : 0, chop ? CHOP_OUT.y - u.y : 0, dt); }
       const step = posed && POSE.run, face = POSE.a; // on its last steps in
       if (a.lie && (Math.abs(u.x - a.lie.x) > 0.05 || Math.abs(u.y - a.lie.y) > 0.05)) a.lie = undefined; // moved again
@@ -1165,7 +1189,7 @@ export class FangScene {
       const fed = nFeed > 0 && isBody(u.state) && fedAt(this.feeders, nFeed, u.x, u.y);
       if (fed || isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt, fed);
       a.mixer.update(dt);
-      if (u.state === STATE.repairing && a.work) this.blows(a, u.uid);
+      if ((u.state === STATE.repairing || u.state === STATE.forging) && a.work) this.blows(a, u.uid);
       const gone = this.drag.takeDone(u.uid);
       if (gone) this.layWhereDragged(a, u, gone, clip);
     }
@@ -1177,6 +1201,12 @@ export class FangScene {
     this.village.update(now, dt, (x, y, r) => units.some((u) => (u.kind === KIND.hero || u.kind === KIND.villager || u.kind === KIND.soldier) && u.state !== 4 && Math.hypot(u.x - x, u.y - y) <= r),
       (uid) => { const u = units.find((w) => w.uid === uid); if (!u) return null; const d = this.actors.all.get(uid), x = u.x + (d?.ox ?? 0), y = u.y + (d?.oy ?? 0); return { x, y, z: ground(x, y) - (d?.body?.sunk ?? 0), a: u.a }; }); // DM7: arrows stay in the bodies they hit, where they are drawn (and sink with them)
     this.applyLook(look);
+    const own = viewer.uid !== undefined && viewer.follows !== false ? this.actors.all.get(viewer.uid) : undefined;
+    let me: UnitRow | undefined;
+    if (own && own.seen === this.frameNo && own.root.visible) for (let i = 0; i < units.length; i++) if (units[i].uid === viewer.uid) { me = units[i]; break; }
+    this.cutUnits = units;
+    this.buildingCut.update(this.village.cutBoxes(), this.village.version, me && !isBody(me.state) ? this.ownFeet.copy(own!.root.position) : null,
+      this.camera.position, now, dt, this.manned, this.village.setCut); // VS: buildings before your own hero
     this.forest?.update(this.camera, this.look); // crowns between the camera and your hero are cut (5-local #6)
     this.propCut.update(this.camera.position, this.look); // and tall rocks, ruins and props (art 13.10)
     this.roofCut.update(this.camera.position, this.look); // and nest roofs over your hero in a nest (6517f251)

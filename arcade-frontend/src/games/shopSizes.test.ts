@@ -52,8 +52,8 @@ describe("the other games' shops", () => {
     }
   });
 });
-// taken from the code before this change (5d78391e): [every layout that fitted, how many sizes didn't]
-const BEFORE = {"bling-my-grunt":[3067552577,0], "capture-the-flag":[1931663111,0], "capture-the-flag-armory":[3681076888,0], "chonk-sticks":[343733006,0], "castleBuild":[2798640005,45], "castleUpgrade":[3340878294,0], "fangBuild":[343733006,0]};
+// taken from the code before this change (5d78391e; fangBuild with the forge as its tenth tile, VS step 20): [every layout that fitted, how many sizes didn't]
+const BEFORE = {"bling-my-grunt":[3067552577,0], "capture-the-flag":[1931663111,0], "capture-the-flag-armory":[3681076888,0], "chonk-sticks":[343733006,0], "castleBuild":[2798640005,45], "castleUpgrade":[3340878294,0], "fangBuild":[2337492641,0]};
 
 describe("the popover follows its layout", () => {
   let dom: MiniDom;

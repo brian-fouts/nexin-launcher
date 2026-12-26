@@ -529,7 +529,7 @@ describe("the scene viewer carries the sun burn (art 6.2)", () => {
     // @ts-ignore: a Node builtin (vitest runs in Node)
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("./fang.ts", import.meta.url), "utf8") as string;
-    expect(src).toMatch(/scene\.draw\([^)]*fangViewer\(me, factor\(speed\), sun, HUMANS\)\)/);
+    expect(src).toMatch(/scene\.draw\([^)]*fangViewer\(me, factor\(speed\), sun, HUMANS\), follows: !steered \}\)/);
     expect(src).toMatch(/sun = g\.sun;/);
   });
 });

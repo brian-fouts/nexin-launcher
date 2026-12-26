@@ -136,6 +136,7 @@ export const ORDER_ICON: Readonly<Record<string, string>> = {
   build: FANG_ICON.build, follow: FANG_ICON.follow, gather: FANG_ICON.gather, hunt: FANG_ICON.hunt, hold: FANG_ICON.hold, ring: FANG_ICON.ring, burn: FANG_ICON.burn,
   guard: FANG_ICON.guard, // step 9: the shield the wing guard uses (bone on iron)
   teardown: FANG_ICON.teardown, // step 12
+  forge: FANG_ICON.forge, free: FANG_ICON.free, // VS step 20
   repair: FANG_ICON.repair, // RP: the glyph, as its neighbours' (the atlas frame ord-repair is the same picture)
 };
 // the "Build sites" order (key "build" in ORDERS) and the Build popover tile (key "build" too) share the hammer

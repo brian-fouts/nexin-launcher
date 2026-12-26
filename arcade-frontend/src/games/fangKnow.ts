@@ -6,6 +6,7 @@
 // the emblem Path2D objects are built once.
 import { COMPASS_DIRS, MARKER_EMBLEM, MARKER_PLAQUE, MARKER_STROKE, MARKER_STYLE, compassGlyph, type MarkerKind } from "./fangIcons";
 import type { HintLook } from "./hud";
+import { named, titleText } from "./fangSkills";
 
 export const PLAQUE_W = 30;
 export const PLAQUE_H = 36;
@@ -243,9 +244,11 @@ export function reportLine(e: { n?: string; kind?: number; ago?: number; at?: st
   return { text: `${e.n ?? "A villager"} saw ${what} ${e.at ?? "nearby"}, ${ago < 1 ? "just now" : `${ago} s ago`}`, look: { tone: "bone" } };
 }
 
-/** fx "missing" / "back": a name, and for missing where the village last saw them (a place word, never a spot: K2). */
-export function noticeLine(e: { k: string; n?: string; at?: string }): InfoLine | null {
+/** `c` (VS): the title code of who had one.
+ *  fx "missing" / "back": a name, and for missing where the village last saw them (a place word, never a spot: K2). */
+export function noticeLine(e: { k: string; n?: string; at?: string; c?: number }): InfoLine | null {
   if (!e.n) return null;
+  if (e.k === "missing" && titleText(e.c ?? 0)) return { text: `${named(e.n, e.c)} hasn't come back${e.at ? ` (last seen ${e.at})` : ""}`, look: { tone: "danger" } }; // VS: a craft is missed
   if (e.k === "missing") return { text: e.at ? `${e.n} is missing (last seen ${e.at})` : `${e.n} is missing`, look: { tone: "danger" } };
   if (e.k === "back") return { text: `${e.n} is back`, look: { tone: "brass" } };
   return null;
@@ -254,8 +257,8 @@ export function noticeLine(e: { k: string; n?: string; at?: string }): InfoLine 
 // ------------------------------------------------------------------- audit 2026-12-20 #1: night losses are told
 /** fx "taken" (to you only): a townsperson's death you saw, heard (a scream within 30 m) or whose body was found
  *  (`f`). A name and a place word, never a spot (K2). The hint slot's danger tier. */
-export function takenLine(e: { n?: string; at?: string; f?: number }): InfoLine {
-  const who = e.n ?? "A villager", at = e.at ?? "out in the dark";
+export function takenLine(e: { n?: string; at?: string; f?: number; c?: number }): InfoLine {
+  const who = named(e.n ?? "A villager", e.c), at = e.at ?? "out in the dark";
   return { text: e.f ? `${who} was found dead ${at}` : `${who} was taken ${at}`, look: { tone: "danger" } };
 }
 

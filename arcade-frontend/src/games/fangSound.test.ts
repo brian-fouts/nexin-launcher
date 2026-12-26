@@ -43,7 +43,7 @@ describe("Fang sound mapping (brief step 11 task 3)", () => {
     const credits = readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8");
     const epidemic = (c: string) => credits.includes(`\n  ${c}.mp3: Epidemic Sound (subscription)\n`);
     for (const c of FF_CLIPS) expect(existsSync(new URL(`../../public/sfx/${c}.mp3`, import.meta.url)) || epidemic(c), c).toBe(true);
-    expect(new Set(FF_CLIPS).size).toBe(35);
+    expect(new Set(FF_CLIPS).size).toBe(36);
     // every one-shot clip of the brief has an event; the rest are the loops
     const used = new Set<string>(Object.values(SFX).map((d) => d.clip));
     expect(FF_CLIPS.filter((c) => !used.has(c)).sort()).toEqual(["ff_amb_day", "ff_amb_night", "ff_burn", "ff_fire_loop", "ff_loon", "ff_torch"]); // + the loon, played by frame

@@ -83,9 +83,9 @@ describe("step 9: the selection model (DOM-free)", () => {
     expect(s.line(units)).toBe("2 workers, 1 soldier");
     expect(new FangSelection().line(units)).toBe(null);
   });
-  it("command keys: never W/A/S/D, B, R, C, Esc; F/H/G/T/E keep their old meaning, Y guards", () => {
-    for (const k of ["w", "a", "s", "d", "b", "r", "c", "escape", "q", "i", "x", ...Object.keys(PICK_KEYS)]) expect(CMD_KEYS[k]).toBeUndefined();
-    expect(CMD_KEYS).toMatchObject({ f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown" });
+  it("command keys: never W/A/S/D, B, R, Esc; F/H/G/T/E keep their old meaning, Y guards, C the forge, Z free (VS)", () => {
+    for (const k of ["w", "a", "s", "d", "b", "r", "escape", "q", "i", "x", ...Object.keys(PICK_KEYS)]) expect(CMD_KEYS[k]).toBeUndefined();
+    expect(CMD_KEYS).toMatchObject({ f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown", c: "forge", z: "free" });
     expect(ORDER_KEYS.k).toBe("teardown");
     expect(ORDER_KEYS.y).toBe("guard");
     expect(ORDERS.find((o) => o.key === "hold")!.label).toBe("Unfollow"); // the owner's word (8acc6e9c)

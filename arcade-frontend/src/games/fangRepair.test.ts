@@ -138,7 +138,7 @@ describe("the lines (hint slot only)", () => {
     expect(f).toContain('say(e.line, "news"');
     expect(f).toContain('say(t, "news", { tone: "danger" }, 12000)');
     expect(f.match(/tip: tips\.line \?\?/g)?.length).toBe(2);
-    expect(f).toContain("sel.line(seen), workLine(now))");
+    expect(f).toContain("sel.line(seen), workLine(now), human() ? crewPanel(sel.ids, crew) : null, human() ? crew.forge : null)");
     expect(f).toContain("scene.sabotaged(e.b, now)");
   });
 });
@@ -229,7 +229,7 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
     g.updateMatrixWorld(true);
     return g;
   };
-  const kinds: [Kind, Partial<BuildingRow>][] = [["wall", { hp: 30 }], ["wall", { hp: 30, stone: true }], ["gate", { hp: 30 }], ["tower", { hp: 30 }], ["tower", { hp: 30, stone: true }], ["storehouse", { hp: 30 }], ["bell", { hp: 30 }], ["torch", { hp: 30 }], ["wall", { hp: 60 }], ["wall", { hp: 60, stone: true }], ["gate", { sab: true }], ["gate", { sab: true, stone: true }], ["gate", { hp: 60 }],
+  const kinds: [Kind, Partial<BuildingRow>][] = [["wall", { hp: 30 }], ["wall", { hp: 30, stone: true }], ["gate", { hp: 30 }], ["tower", { hp: 30 }], ["tower", { hp: 30, stone: true }], ["storehouse", { hp: 30 }], ["forge", { hp: 30 }], ["forge", { hp: 60 }], ["bell", { hp: 30 }], ["torch", { hp: 30 }], ["wall", { hp: 60 }], ["wall", { hp: 60, stone: true }], ["gate", { sab: true }], ["gate", { sab: true, stone: true }], ["gate", { hp: 60 }],
     ["tower", { hp: 60 }], ["tower", { hp: 60, stone: true }], ["storehouse", { hp: 60 }], ["torch", { hp: 60 }], ["bell", { hp: 60 }], ["brazier", { hp: 60 }], ["brazier", { hp: 30 }], ...[100, 60, 30].map((hp): [Kind, Partial<BuildingRow>] => ["brazier", { sab: true, hp }])];
   /** Distance from the point struck to the nearest solid along the blow, over the mallet's 12 cm face. */
   const gap = (g: THREE.Group, b: BuildingRow, o: { x: number; y: number; a: number }, reach: { ahead: number; side: number; up: number }) => {
@@ -336,7 +336,7 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
   });
   it("the scene: the blow on the clip's own frames, tear-end only once it gave way, the night's slower hammer", () => {
     const s = src("./fangScene.ts");
-    expect(s).toContain("if (u.state === STATE.repairing && a.work) this.blows(a, u.uid);");
+    expect(s).toContain("if ((u.state === STATE.repairing || u.state === STATE.forging) && a.work) this.blows(a, u.uid);");
     expect(s).toContain('now - w.torn < 1500 && a.clips.has("tear-end") ? 0 : 1');
     expect(s).toContain('(clip === "repair" || clip === "build") && this.nightWork ? REPAIR_NIGHT : 1');
     expect(s).toContain("u.state === STATE.repairing && a.work ? mendClip(a.work.b) : clipFor(u.kind, u.state)");

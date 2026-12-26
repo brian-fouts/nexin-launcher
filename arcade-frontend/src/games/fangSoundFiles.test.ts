@@ -45,9 +45,9 @@ describe("Fang sound files", () => {
     expect(neu.reduce((s, c) => s + statSync(new URL(c + ".mp3", DIR)).size, 0)).toBeLessThanOrEqual(100 * 1024);
     for (const c of neu) expect(FF_CLIPS as readonly string[]).toContain(c);
   });
-  it("the anvil is there, small, and no match loads it yet (skills step 20 does)", () => {
+  it("the anvil is there, small, and a match loads it (skills step 20)", () => {
     expect(statSync(new URL("ff_anvil.mp3", DIR)).size).toBeLessThanOrEqual(10 * 1024);
-    expect(FF_CLIPS as readonly string[]).not.toContain("ff_anvil");
+    expect(FF_CLIPS as readonly string[]).toContain("ff_anvil");
   });
   it("is not fetched by every game (not in the global FILES)", () => {
     expect(filesList).toMatch(/"whoosh1"/);

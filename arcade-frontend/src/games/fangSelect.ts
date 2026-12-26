@@ -19,11 +19,11 @@ export const FANG_GRID = { cols: 6, rows: 2, tile: 70 };
 /** Step 8/9 (planner call 3): a site placed with no worker following waits for one (the hint slot). */
 export const SITE_WAITS = "The site waits for a builder: select a worker, E (Build), then click the site";
 
-export type Cmd = "gather" | "hunt" | "build" | "guard" | "teardown";
+export type Cmd = "gather" | "hunt" | "build" | "guard" | "teardown" | "forge";
 
 /** The command keys while villagers are selected. Never W/A/S/D (movement), B (Build), R (turn), Q / I / X, Esc.
- *  V (repair) waits for no click: the order stands at once. */
-export const CMD_KEYS: Record<string, "follow" | "unfollow" | "repair" | Cmd> = { f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown", v: "repair" };
+ *  V (repair) and Z (free, VS) wait for no click; nor does C (the forge) with a single forge. */
+export const CMD_KEYS: Record<string, "follow" | "unfollow" | "repair" | "free" | Cmd> = { f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown", v: "repair", c: "forge", z: "free" };
 
 /** What a picked command asks you to click (the hint slot while it waits). */
 export const CMD_TARGET: Record<Cmd, string> = {
@@ -32,6 +32,7 @@ export const CMD_TARGET: Record<Cmd, string> = {
   build: "Build: click a building site",
   guard: "Guard: click the spot to guard",
   teardown: "Tear down: click one of your buildings",
+  forge: "Work the forge: click a finished forge",
 };
 
 const own = (u: { kind: number }) => u.kind === KIND.villager || u.kind === KIND.soldier || isSoldier(u.kind);
@@ -111,16 +112,28 @@ export class FangSelection {
     return { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c: "repair", ...(bid === null ? {} : { tgt: { id: bid } }) };
   }
 
+  /** VS step 20: {t:"cmd", c:"free", v:[ids]}: the picked ones are nobody's again. */
+  free(): { t: "cmd"; v: number[]; c: "free" } | null {
+    return this.ids.size ? { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c: "free" } : null;
+  }
+
+  /** VS step 20: the picked villagers' order to work forge `bid` (the server takes the nearest one); ends a waiting command. */
+  forge(bid: number): { t: "cmd"; v: number[]; c: "forge"; tgt: { id: number } } | null {
+    if (!this.ids.size) return null;
+    if (this.pending) { this.pending = null; this.version++; }
+    return { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c: "forge", tgt: { id: bid } };
+  }
+
   /** The waiting command's act for a click at map point p (FC1): build names the site there, the rest a point (the
    *  server names the node, grove or herd there); teardown names the building there (step 12). null: nothing to send
    *  (no site / building under the click). */
   target(p: [number, number], siteAt: (x: number, y: number) => number | null,
-    buildingAt: (x: number, y: number) => number | null = () => null): { t: "cmd"; v: number[]; c: Cmd; tgt: Record<string, number> } | null {
+    buildingAt: (x: number, y: number) => number | null = () => null, forgeAt: (x: number, y: number) => number | null = () => null): { t: "cmd"; v: number[]; c: Cmd; tgt: Record<string, number> } | null {
     const c = this.pending;
     if (!c || !this.ids.size) return null;
     let tgt: Record<string, number>;
-    if (c === "build" || c === "teardown") {
-      const bid = (c === "build" ? siteAt : buildingAt)(p[0], p[1]);
+    if (c === "build" || c === "teardown" || c === "forge") {
+      const bid = (c === "build" ? siteAt : c === "forge" ? forgeAt : buildingAt)(p[0], p[1]);
       if (bid === null) return null;
       tgt = { id: bid };
     } else tgt = { x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10 };
@@ -213,6 +226,7 @@ export function orderLine(c: "follow" | "unfollow" | "repair" | Cmd, n: number, 
     case "build": return `Building the site: ${who}`;
     case "guard": return `Guarding that spot: ${who}`;
     case "repair": return `Repairing what is damaged: ${who}`;
+    case "forge": return "Working the forge: 1 villager"; // one smith a forge
     case "teardown": return `Tearing it down: ${who}`;
   }
 }
