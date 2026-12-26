@@ -1808,12 +1808,14 @@ LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memor
     One lurk think <= 0.2 ms. VB-R1's leak test covers buildings and lights unseen by its side.
 
 **Picture**
-LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight` reads one RG16F texture 512 x 32 (`near`, `exit`; 64 KB, NEAREST) with `texelFetch`, at most 2 fetches for a pool in reach. **LS's share: 0 draw calls, 0 triangles, 0 in the shadow pass**, at every size. Freed calls (82 / 84 and 101 / 103) stay free.
-    - **All 32 lights:** `GROUND_POOLS` 32, but the client packs only pools whose disc meets the picture's ground to the front, and the loop stops at their count (a uniform). A village seen from the middle then costs what it has, not 32.
-    - Time: tables <= 0.1 ms each in the browser, at most 2 a frame, <= 0.5 ms a frame at 4x throttle. Pixels: the frame at the heaviest night scene <= 10% longer on the GPU than main, at 1280x800 and 844x390 (phone pixel ratio); a phone draws a third of the area. If it is more: one fetch a pool, hard edge.
-    - Samplers: the ground uses 11 of its own plus the shadow map; with this one <= 16 on every material (test). Compiled at the load gate (R4), so the first shadow causes no hitch.
+LS-R10 **Technique:** no shadow maps, no new light, no geometry. `fangPoolLight` reads two textures with `texelFetch`: RGBA16F 512 x 32 (`near`, `exit` of a ray and of the next one; 128 KB) and RG32UI 64 x 64 (per 2 m square: the lights that can matter there, and those that may be cut there; 32 KB), both NEAREST. One look a square, and at most one for each light that may be cut. **LS's share: 0 draw calls, 0 triangles, 0 in the shadow pass**, at every size. Freed calls (82 / 84 and 101 / 103) stay free.
+    - **All 32 lights:** `GROUND_POOLS` 32, limited by the squares, not by a count uniform: a spot costs the lights of its square, not 32.
+    - **When a light is left out of a square:** only when another one is clear over the whole square, at least as strong there and has at least its gain. Never a "nearest N" or a cap per pixel: those can disagree with the server.
+    - **Under a watchtower** the ground is drawn dark from 1.0 m in. Drawing only: nobody can stand there, and the server's answer is unchanged. Units keep the 0.3 m of LS-R2.
+    - Time: tables <= 0.1 ms each in the browser, at most 2 a frame, <= 0.5 ms a frame at 4x throttle. Pixels: the frame at the heaviest night scene <= 10% longer on the GPU than main, at 1280x800 and 844x390 (phone pixel ratio); a phone draws a third of the area. A town packed with braziers (27 at 1v1, 24 at 6v6) keeps the same 10% at both sizes. If that fails, a build limit of 10 lights reaching one square goes to the game-designer first.
+    - Samplers: 14 of 16 are used with these two; <= 16 on every material (test). **Any later step that wants one asks the cto first.** Compiled at the load gate (R4), so the first shadow causes no hitch.
     - Softening <= 0.25 m across, from geometry, never from the flame. The **seams** need it too: where C passes X and where C passes 0.7 the ground goes from lit to dark in the open.
-LS-R11 **Changes:** a building placed (solid), fallen or first seen, or a light seen going out: that light's row of the texture, in the frame its static arrives. No fade needed. Several in one static: one upload.
+LS-R11 **Changes:** a building placed (solid), fallen or first seen, or a light seen going out: that light's row of the ray texture and the squares it reaches, in the frame its static arrives. No fade needed. Several in one static: one upload.
 LS-R12 **Vampires see it and see through it.** The cut changes the pool's part only. Night vision's floor (`addNvFloor`), names, health, rows and what is drawn at all stay. Test: the ground in a gap has at least the brightness of unlit ground outside. Humans: as dark as moonlit ground, not darker.
 LS-R13 Everything that stands inside the town's line takes its torchlight from the pools (`addPools`), else it glows in a shadow: the yard props, smith and hammer are checked. Trees and rocks keep the 4 point lights as today.
 
@@ -1828,7 +1830,7 @@ LS-R16 **Forge near the centre:** own commit in 37, factor in the rules, measure
 **Joined corners**
 LS-R17 Torchlight: no longer an issue, walls don't block it. Sunlight: a corner still lets sun through its 0.70 m gap, server and drawn shade alike (TP-R4), so nothing is unfair. **Leave it.** LS doesn't touch it.
 LS-R18 **If the owner wants the town wall to throw torch shadows later:** no rewrite.
-    - Add `wall` and `gate` to `LIGHT_BLOCKERS`. The picture costs nothing more: same texture, same fetches. Tables take twice as long: torch 0.27 ms, worst 0.63; all 32: 10 ms instead of 5 (p), still 4 a tick.
+    - Add `wall` and `gate` to `LIGHT_BLOCKERS`. The picture costs nothing more: same textures, same fetches. Tables take twice as long: torch 0.27 ms, worst 0.63; all 32: 10 ms instead of 5 (p), still 4 a tick.
     - Then also: a gate's state (bar broken) joins the key, and each join's box blocks light on both sides, or a beam shines through every corner.
     - The real cost is the game: the brief's 72-100% dark outer face, 7-10 more torches a plan, N8, N13, siege and bots again. That is a design step, not a switch.
 

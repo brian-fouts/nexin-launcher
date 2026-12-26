@@ -7651,7 +7651,9 @@ asked and may change it; LS-R18 says what walls would cost later.
       of `fangPoolLight` (LS-R10). Without a texture the shader draws as today.
     - Tests (LS-R4): pytest writes `fangLight.fixture.json` (nine plan layouts on a 1 m grid, 2 000 edge points in three);
       vitest: constants equal, lit / unlit equal more than 0.05 m from an edge and at 99.9% of all points, light within
-      0.02; <= 16 samplers on every material; table time (LS-R5, R10); `test_shared_art.sh`.
+      0.02; <= 16 samplers on every material (14 used); table time (LS-R5, R10); `test_shared_art.sh`.
+      A town packed with braziers (27 at 1v1, 24 at 6v6): the frame <= 10% longer at both sizes. If that fails, a build
+      limit of 10 lights reaching one square goes to the game-designer first.
     - Bench: three layouts, both views; the drawn edge within 0.25 m of the fixture.
     - **Gate: the art-director judges the seams before 37 starts.** A shadow can end in a line across open ground, where
       another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
@@ -7675,8 +7677,8 @@ asked and may change it; LS-R18 says what walls would cost later.
     **More than 329 people killed goes to the game-designer** for the verdict: first fewer lurks, then 0.7 -> 0.6, never income.
 39. **LS4 picture, tips and dawn line** - *built before 38* - game-dev (art-director brief before, review after);
     arcade-backend, arcade-frontend; no deploy (ships with step 40).
-    - The texture is filled from the page's **own static** (LS-R11, R14); `GROUND_POOLS` 32, the loop stops at the packed
-      count (LS-R10). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
+    - Both textures (rays and squares) are filled from the page's **own static** (LS-R11, R14); `GROUND_POOLS` 32, limited
+      by the squares (LS-R10). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
     - The dawn line (LS-R15) and both tips ("Numbers (LS)" item 7), in the HUD's message column and hint slot.
     - Brief and review check:
       - Human view: a shadow is as dark as moonlit ground (art 1.4 targets), never black.
@@ -7686,6 +7688,8 @@ asked and may change it; LS-R18 says what walls would cost later.
       - Judged in motion, in both views: a vampire walking in and out at several headings.
     Tests: Done means 39.1 to 39.4 and 38.7; all 32 lights drawn where their pool meets the visible ground; 0 extra draw
     calls and triangles; the GPU frame <= 10% longer at the heaviest night scene, desktop and phone; `test_shared_art.sh`.
+    **Done means, also:** the frame rate timed once on a real phone. If no phone is at hand, the report says so; don't wait
+    for the owner.
 40. **LS5 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
     **DEPLOYS**.
@@ -7696,6 +7700,8 @@ asked and may change it; LS-R18 says what walls would cost later.
     closes the shadow and costs wood; the vampire sees everything inside shadows and its slot says hidden or visible correctly; no
     lantern, detector or warning was added for humans. The human view shows the shadow dark; the vampire view shows a
     clear gap with everything inside it visible.
+    **And the live night frame rate**, before and after torch shadows: a single page on the live site, no other browser
+    running. Take the "before" just ahead of the deploy. (The only live night number so far was disturbed by other browsers.)
 
 ### Out of scope
 Refugees, possession or enchanting humans, skill gear on character art, yield and quality skills, planning mode and
