@@ -203,7 +203,7 @@ class PlanBuild:
             if why.code == "occupied":
                 if before in known:
                     self._plan_soon[at] = (x, y, (x1 - x0) / 2 + 0.5, (y1 - y0) / 2 + 0.5, was[at][4] if at in was else self.t)
-                self._clear_spot(p[0], x, y, p[3] % 2 == 0, lambda v: v.plan or self.bot_may(v),
+                self._clear_spot(p[0], x, y, p[3] % 2 == 0, lambda v: v.plan or self.may_aim(v),
                                  [q[3] for q in self._plan_pieces() if q[1] not in known])
             return False
 

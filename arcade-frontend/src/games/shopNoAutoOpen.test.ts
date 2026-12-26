@@ -21,7 +21,7 @@ function body(src: string, from: number): string {
   throw new Error("unbalanced braces");
 }
 // any popover: the shop, and Flintlock's Armory (step 3: Supplies and the Armory are two `Shop`s)
-const OPEN = /\b(shop|armory|build|smithy)[?!]?\.(open|toggle)\(/g;
+const OPEN = /\b(shop|armory|build|smithy|targetPanel)[?!]?\.(open|toggle)\(/g;
 const OPEN_ANY = /\b\w+[?!]?\.(open|toggle)\(\)/g;
 
 describe("no game opens its shop by itself (tech C5)", () => {
@@ -43,6 +43,7 @@ describe("no game opens its shop by itself (tech C5)", () => {
       for (const m of src.matchAll(OPEN)) {
         const inToggle = m.index! > tsAt && m.index! < tsAt + ts.length;
         const line = src.slice(src.lastIndexOf("\n", m.index!) + 1, src.indexOf("\n", m.index!));
+        if (/^    targetPanel\.open\(\); paintTargets\(\);$/.test(line)) { expect(body(src, src.indexOf("const toggleVillage = ")), f).toContain(line); continue; } // Fang's Village: U or its buttons
         if (/toggleForge|smithy\.toggle\(\); paintForge/.test(line)) continue; // Fang's forge: C or a click on it (checked below)
         expect(inToggle || /onClick: \(\) => shop\?\.toggle\(\)/.test(line), `${f}: ${line.trim()}`).toBe(true);
       }
@@ -56,7 +57,7 @@ describe("no game opens its shop by itself (tech C5)", () => {
         const at = src.indexOf(`\n    ${name}`);
         expect(at, name).toBeGreaterThan(-1);
         const b = body(src, at);
-        expect(b).not.toMatch(/toggleShop\(|toggleForge\(/);
+        expect(b).not.toMatch(/toggleShop\(|toggleForge\(|toggleVillage\(/);
         expect(b).not.toMatch(OPEN);
         expect(b).not.toMatch(/=== "open"/);
       }

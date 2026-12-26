@@ -155,6 +155,7 @@ class Skills:
         """v got an order of player `pid`; a bot's order (or None) marks nobody."""
         if pid is None or pid in self.bots or v.by_hand:
             return
+        self.aim_off(v)  # ST-R6: no target holds it any more
         v.by_hand = True
         self.hand_changed = self.t
 
@@ -171,7 +172,12 @@ class Skills:
             self.title_changed = self.t
 
     def bot_may(self, v):
-        """May a bot give villager v something to do? The one question every bot pick asks. Never one a player gave a
+        """May a bot give villager v something to do? The one question every bot pick asks. Never one a person's target
+        holds (ST-R6), else as `may_aim`."""
+        return v.aim is None and self.may_aim(v)
+
+    def may_aim(self, v):
+        """Is v free for the village's own use (a bot's order, a target)? Never one a player gave a
         job, leads or is arming, no repairer at its work, no plan builder, and no smith, also one with nothing to make."""
         return v.alive and v.side == self.HUMANS_SIDE and v.pid is None and v.leader is None and not v.errand and \
             not v.by_hand and v.uid not in self._arming and v.forge is None and not v.plan and not self.player_mender(v)
@@ -231,18 +237,19 @@ class Skills:
             return self.nodes[job[1]]["kind"]
         return job[0] if job else None
 
-    def default_job(self, v):
+    def default_job(self, v, on=None):
         """The village's default work, for a settler and for one set free: a soldier holds by the storehouse; a worker
         goes to the quarry while fewer than the starting share are there, else to the starting job (water, berries,
-        wood, hunting) with the fewest on it."""
+        wood, hunting) with the fewest on it. `on`: {work: how many others} when the caller has counted (ST-R5)."""
         if v.kind == self.SOLDIER:
             return self._by_storehouse(v)
-        on, n = {}, 1
-        for o in self.units.values():
-            if o is not v and o.alive and o.kind == self.VILLAGER:
-                n += 1
-                k = self._work_of(o)
-                on[k] = on.get(k, 0) + 1
+        if on is None:
+            on = {}
+            for o in self.units.values():
+                if o is not v and o.alive and o.kind == self.VILLAGER:
+                    k = self._work_of(o)
+                    on[k] = on.get(k, 0) + 1
+        n = 1 + sum(on.values())
         quarry = self.quarry_node()
         if quarry is not None and on.get("stone", 0) < stone_workers(n):
             return ("gather", quarry["i"])

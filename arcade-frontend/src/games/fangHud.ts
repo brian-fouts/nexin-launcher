@@ -154,6 +154,10 @@ export class FangHud {
   /** The top bar's one-row form on a phone held upright (fangTopBar.ts): the clock without its words, health without its
    *  most, stock up to three figures; the day goes to the status box's title. */
   upright = false;
+  /** A phone held sideways below 800 px with the Village button in its status box: the upright form's few lines, with their keys. */
+  tight = false;
+  /** The Village button takes the status box's last 40 px: under a plan's row a picked villager's line is a short one. */
+  button = false;
   private day = 0;
   private hintKey: string | null = null;
   /** The Build atlas once loaded: the stock counters' icons (fang.ts loads it at start). */
@@ -250,7 +254,9 @@ export class FangHud {
     else s = { title: "Watching" };
     if (plan && me?.side === HUMANS && world === "ready") s = { ...s, lead: plan }; // TP: "Firelight 12 of 34" stays, whatever is picked
     if (this.narrow && this.day && me && world === "ready") s = { ...s, title: s.title.replace(/^(You: .+|Fallen)$/, `$1, day ${this.day}`).replace(/^You: /, "") }; // the top bar has no room for the day
-    if (this.narrow) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work, next: next && noKeys(next) });
+    if (this.tight) s = { ...s, title: s.title.replace(/^You: /, "") }; // the name alone fits
+    if (this.narrow || this.tight) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work, next: next && this.narrow ? noKeys(next) : next });
+    if (this.button && s.bars && s.lead && crew && (s.text === BY_HAND || s.text === NO_SKILL)) s = { ...s, text: crew.byHand ? "Keeps the job you gave" : "No skill yet" };
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;
     this.statusKey = key;
@@ -306,8 +312,8 @@ export const isRepairLine = (l: string) => /^\d+ to repair, /.test(l);
 /** A vampire action tile's icon (art 6.4): the artist's baked frame from the Build atlas (bone on forged iron) once
  *  it has loaded and holds the frame, else the bone SVG; never emoji. `box` = the icon's square, CSS px. */
 export const ACT_ICON_BOX = 46;
-/** TP: the two plan tiles' pictures (atlas frames ord-plan, ord-propose), small enough for a name of two lines under them. */
-export const PLAN_FRAME = { plan: "ord-plan", propose: "ord-propose" } as const;
+/** TP: the two plan tiles' pictures and the Village tile's (atlas frames ord-plan, ord-propose, ord-village), small enough for a name of two lines under them. */
+export const PLAN_FRAME = { plan: "ord-plan", propose: "ord-propose", village: "ord-village" } as const;
 export function planIcon(key: keyof typeof PLAN_FRAME, atlas: Atlas | null, box = 28): string {
   return frameSpan(PLAN_FRAME[key], atlas, box) ?? ORDER_ICON[key];
 }

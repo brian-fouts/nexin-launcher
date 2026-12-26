@@ -32,6 +32,7 @@ const UPRIGHT_TIPS: readonly [RegExp, string][] = [
   [/^Day 2: kills you left in the open .*$/, "Day 2: hide your kills, or the humans find your nest."],
   [/^The iron plaque at the screen edge .*$/, "The iron plaque points to the vampire: filled = seen now, grey = seen last."],
   [/^You are the vampire\. Sunlight burns: .* Night in (\d+:\d\d)\.$/, "You are the vampire. Sun burns: stay in the shade. Night in $1."],
+  [/^Village \(U\): set a number, the village keeps it\.$/, "Build, then Village: set a number, the village keeps it."],
 ];
 export function uprightTip(text: string): string {
   for (const [long, short] of UPRIGHT_TIPS) if (long.test(text)) return text.replace(long, short);

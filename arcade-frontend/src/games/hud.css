@@ -576,6 +576,67 @@
   .een-hud .hud-msg { --hud-msg-w: 100%; }
 }
 
+/* ---- Of Fire and Fang's Village popover (docs/art/of-fire-and-fang-village.md; fangTargetPanel.ts). Its numbers (row 44, head 30,
+   foot 24, frame 28) are fangTargets.panelShape's. The button lies along the status box's bottom edge; the text ends above it */
+.fang-has-village .cmdbar-status { bottom: 40px; padding-bottom: 0; }
+.fang-has-village .hud-sel-bar { height: 15px; } /* five of them under a title, a plan's row and a line: 128 px */
+.fang-village-btn { position: absolute; left: 0; right: 0; bottom: -6px; height: 44px; padding: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; background: none; border: 0;
+  font: 700 14px/38px var(--hud-serif); color: var(--hud-text); text-shadow: var(--hud-text-shadow); }
+.fang-village-btn::before { content: ""; position: absolute; inset: 0 0 6px; box-sizing: border-box; background: var(--hud-block-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat;
+  border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius); box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.09); }
+.fang-village-btn:hover::before, .fang-village-btn.on::before { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); }
+.fang-village-btn > * { position: relative; margin-bottom: 6px; }
+.fang-village-btn .cell { margin-left: 10px; }
+.fang-village-btn .hot { position: absolute; right: 7px; top: 4px; font: 700 10px/12px system-ui, sans-serif; color: #cfc4ab; }
+.fang-village-btn[hidden], .fang-village-tab[hidden] { display: none; }
+.fang-village-tab { position: relative; margin-left: auto; color: var(--hud-text); }
+.fang-village-tab::before, .fang-village .shop-close::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(44px, 100%); height: 44px; transform: translate(-50%, -50%); }
+:is(.fang-village-btn, .fang-village) .cell { flex: none; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
+:is(.fang-village-btn, .fang-village) .pic { display: block; background-repeat: no-repeat; }
+.fang-village .shop-head { gap: 10px; }
+.fang-village .shop-head .free { margin-left: auto; font: 400 12px/20px system-ui, sans-serif; letter-spacing: 0; color: var(--hud-text); font-variant-numeric: tabular-nums; }
+.fang-village .shop-head .note { display: none; }
+.fang-village .shop-close { position: relative; }
+.fang-village .fv-list { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, 44px); grid-auto-flow: column; column-gap: 16px; }
+.fang-village .fv-row { height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid transparent; min-width: 0; }
+.fang-village .fv-row:first-child { border-color: var(--hud-iron); }
+.fang-village:not(.one) .fv-row:nth-child(9) { border-color: var(--hud-iron); }
+.fang-village.one .fv-row.last { border-color: var(--hud-iron); }
+.fang-village .txt { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+.fang-village .fv-top { display: flex; justify-content: space-between; gap: 8px; font: 700 14px/20px var(--hud-serif); }
+.fang-village .num { font-weight: 400; font-variant-numeric: tabular-nums lining-nums; color: var(--hud-dim); }
+.fang-village .num b { color: var(--hud-text); }
+.fang-village .why { height: 16px; font: 12px/16px system-ui, sans-serif; color: var(--hud-brass-hi); }
+.fang-village .why.calm { color: var(--hud-dim); }
+.fang-village .off .nm, .fang-village .off .num b { color: var(--hud-dim); }
+.fang-village .off .pic { filter: grayscale(1); opacity: .5; }
+.fang-village .pm { position: relative; flex: none; width: 44px; height: 43px; padding: 0; cursor: pointer; touch-action: pan-y; user-select: none; background: var(--hud-block-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat;
+  border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius); box-shadow: inset 0 0 0 1px rgba(0,0,0,.55), inset 0 2px 0 rgba(228,218,196,.09); }
+.fang-village .pm + .pm { margin-left: -8px; }
+.fang-village .pm::before, .fang-village .pm.plus::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 3px; margin: -1.5px 0 0 -8px; background: var(--hud-text); box-shadow: 0 1px 1px rgba(0,0,0,.85); }
+.fang-village .pm.plus::after { transform: rotate(90deg); box-shadow: none; }
+.fang-village .pm:hover:not(.dead) { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); background-image: var(--hud-block-tint-hover), var(--hud-stone-tex); }
+.fang-village .pm:active:not(.dead) { background-image: var(--hud-block-tint-off), var(--hud-stone-tex); }
+.fang-village .pm.dead { cursor: default; background: none; border-color: transparent; box-shadow: none; }
+.fang-village .pm.dead::before, .fang-village .pm.dead::after { opacity: .18; box-shadow: none; }
+.fang-village .fv-switch { flex: none; width: 88px; height: 43px; padding: 0; display: flex; cursor: pointer; touch-action: pan-y; background: none; border: 0; font: 700 13px/39px var(--hud-serif); color: var(--hud-dim); text-shadow: var(--hud-text-shadow); }
+.fang-village .fv-switch .half { flex: 1 1 0; box-sizing: border-box; height: 43px; background: var(--hud-block-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat;
+  border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: var(--hud-radius); }
+.fang-village .fv-switch:not(.on) .half:first-child, .fang-village .fv-switch.on .half:last-child { color: var(--hud-text); background: var(--hud-recess); box-shadow: var(--hud-recess-shadow);
+  border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass); }
+.fang-village .fv-switch:hover .half { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); }
+.fang-village .foot { height: 20px; margin-top: 4px; font: 12px/20px system-ui, sans-serif; color: var(--hud-dim); white-space: nowrap; }
+.fang-village.one .shop-head { height: 32px; }
+.fang-village.one .fv-list { grid-template-columns: 1fr; grid-template-rows: repeat(10, 44px); overscroll-behavior: contain; scrollbar-width: none; }
+.fang-village.one .shop-close { padding: 6px 10px; }
+.fang-village.low { left: 6px; transform: none; padding: 0; }
+.fang-village.low .shop-head { height: 44px; align-items: center; padding: 0 12px; box-sizing: border-box; }
+.fang-village.low .shop-head .note { display: block; font: 400 12px/20px system-ui, sans-serif; letter-spacing: 0; color: var(--hud-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fang-village.low .shop-head .free { white-space: nowrap; }
+.fang-village.low .shop-close { padding: 6px 10px; }
+.fang-village.low .fv-list { padding: 0 12px; }
+.fang-village.low .foot { display: none; }
+
 /* ---- Of Fire and Fang's top bar on phones (docs/art/of-fire-and-fang-topbar.md; fangTopBar.ts sets the form's class by
    the width): no message box, its lines go to the message column. No number is ever cut; the bar stays 40 px high. */
 .fang-hud:is(.fang-sideways, .fang-upright) .hud-box.msg { display: none; }
@@ -615,20 +676,21 @@
 .cmdbar.news.narrow > .hud-news { grid-area: 2 / 1; }
 .cmdbar.news.narrow > .cmdbar-grid { grid-area: 1 / 2 / 3 / 3; }
 .cmdbar.news.narrow > .hud-news.voting { grid-area: 1 / 1 / 3 / 2; z-index: 1; background: var(--hud-stone); }
-.cmdbar.news.narrow .cmdbar-status { padding: 4px 7px; } /* 76 px: a title of 18 and four lines of 14 (fangHud.narrowStatus) */
-.cmdbar.news.narrow .cmdbar-status > * { font-size: 11px; line-height: 14px; }
-.cmdbar.news.narrow .hud-sel-title { height: 18px; font-size: 14px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cmdbar.news.narrow .hud-sel-row { height: 14px; gap: 4px; white-space: nowrap; overflow: hidden; }
-.cmdbar.news.narrow .hud-sel-row span:empty { display: none; }
-.cmdbar.news.narrow .hud-sel-row b { overflow: hidden; text-overflow: ellipsis; }
-.cmdbar.news.narrow .hud-sel-hint { color: var(--hud-text); line-height: 1.25; }
-.cmdbar.news.narrow .hud-sel-text, .cmdbar.news.narrow .hud-sel-hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.cmdbar.news.narrow .hud-sel-bar { height: 14px; } .cmdbar.news.narrow .hud-sel-bar :is(i, i svg) { width: 12px; height: 12px; }
-.cmdbar.news.narrow .hud-sel-bar span { flex: 1 1 0; overflow: hidden; } .cmdbar.news.narrow .hud-sel-bar u { display: none; } /* a name and a number: no room for the bar */
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .cmdbar-status { padding: 4px 7px; } /* (.fang-tight: 700 to 799 px wide with the Village button) 76 px: a title of 18 and four lines of 14 (fangHud.narrowStatus) */
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .cmdbar-status > * { font-size: 11px; line-height: 14px; }
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-title { height: 18px; font-size: 14px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-row { height: 14px; gap: 4px; white-space: nowrap; overflow: hidden; }
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-row span:empty { display: none; }
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-row b { overflow: hidden; text-overflow: ellipsis; }
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-hint { color: var(--hud-text); line-height: 1.25; }
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-text, :is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-bar { height: 14px; } :is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-bar :is(i, i svg) { width: 12px; height: 12px; }
+:is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-bar span { flex: 1 1 0; overflow: hidden; } :is(.cmdbar.news.narrow, .fang-tight .cmdbar.news) .hud-sel-bar u { display: none; } /* a name and a number: no room for the bar */
 .cmdbar.news.narrow .cmdtile { padding: 2px 1px 2px; }
 /* the round pictures (fangHud.actIcon, drawn for the 70 px tile: 46 px) clear of the name under them: 28 px, over a name of two lines 22 px */
 .cmdbar.news.narrow .cmdtile .act-ic { zoom: .608; }
 .cmdbar.news.narrow .cmdtile .act-ic:is([data-frame="act-bar"], [data-frame="act-brazier"], [data-frame="act-wing"], [data-frame="act-sweep"], [data-frame="act-guard"]) { zoom: .478; }
 .cmdbar.news.narrow .cmdtile .act-ic:is([data-frame="ord-plan"], [data-frame="ord-propose"]) { zoom: .785; } /* 28 px on the big tile */
+.cmdbar.news.narrow .cmdtile .act-ic[data-frame="ord-village"] { zoom: 1; } /* 28 px, over a one-line name */
 .cmdbar.news.narrow .cmdtile .nm { letter-spacing: -.2px; } /* "Creatures" inside its 50 px tile */
 @media (max-width: 380px) { .cmdbar.news.narrow .cmdtile { padding: 2px 0; } .cmdbar.news.narrow .cmdtile .nm { font-size: 9px; letter-spacing: -.4px; } } /* 43 px tiles */

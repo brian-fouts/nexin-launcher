@@ -28,7 +28,7 @@ BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
 ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
                      r"pay|beam|play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat|order_mend|"
                       r"start_sabotage|claw|free_act|give_by_hand|unhand|order_forge|unsmith|forge_act|"
-                     r"choose|plan_act|order_plan|vote|propose|switch_plan)(_|$)")
+                     r"choose|plan_act|order_plan|vote|propose|switch_plan|target_act|set_target)(_|$)")
 HELD = {  # what the one who drops out was holding or had ordered when the line went dead
     "bounty-hunters": [{"mx": 0, "my": 0, "gx": 800, "gy": 60, "ax": 800, "ay": 500}],
     "chonk-sticks": [{"mx": 0, "my": 0, "gx": 300, "gy": 80, "ax": 800, "ay": 300}],
@@ -734,6 +734,44 @@ def test_no_bot_moves_a_villager_a_person_gave_a_job(night, here):
         g.step(rp.DT)
     assert moved == [] and begun == []
     assert all(v.by_hand for v in folk if v.alive) and any(v.alive for v in folk)
+
+
+@pytest.mark.parametrize("here", [True, False, None], ids=["idle", "away", "fallen"])
+@pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
+def test_no_bot_sets_a_target_or_takes_its_villagers(night, here):
+    """ST-R2: the numbers a person set stay as they are and go on being filled; no bot sends the act, sets one, or moves a
+    villager while a target holds it."""
+    g, folk = shared_village(marked=False)
+    if night:
+        rp.clock(g, rp.FALL + 30)
+    g.res.update(water=0, stone=60)
+    for k, n in ((0, 1), (1, 9), (6, 400), (8, 200)):
+        g._follow_t.clear()
+        g.command("h0", {"t": "target", "k": k, "n": n})
+    was = dict(g.targets), dict(g.target_by)
+    assert was == ({0: 1, 1: g.vcap if g.vcap < 9 else 9, 6: 400, 8: 200}, dict.fromkeys((0, 1, 6, 8), "h0"))
+    if here is None:
+        g.kill(g.by_pid["h0"])
+    else:
+        leave(g, "h0", here)
+    begun, _ = spy_on_actions(g, set(g.by_pid))
+    moved, real, passes = [], g.hero_bot, g.tg_passes
+
+    def think(u, dt):
+        mine = {v.uid: (v.aim, v.job, v.leader, v.errand) for v in folk if v.alive and v.aim is not None}
+        real(u, dt)
+        moved.extend((u.pid, v.uid) for v in folk if v.uid in mine and mine[v.uid] != (v.aim, v.job, v.leader, v.errand))
+    g.hero_bot = think
+    held = 0
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+        g.res["water"] = min(g.res["water"], 50)
+        held += any(v.aim is not None for v in folk)
+    assert (g.targets, g.target_by) == was and moved == [] and g.tg_passes - passes >= 55 and (held or night)
+    assert not [a for a in begun if a[0].lstrip("_").startswith(("target_act", "set_target"))]
+    for pid in g.bots:
+        g.command(pid, {"t": "target", "k": 7, "n": 100})
+    assert g.targets == was[0]
 
 
 def test_the_bots_of_that_village_do_give_orders_to_the_others():

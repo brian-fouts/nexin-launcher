@@ -458,6 +458,7 @@ class Village:
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
+        self._no_game = False  # a default hunter found every herd at its floor today: what the targets know of the game
         self.herd_floor = []  # per herd: what default hunters leave (spare_floor of its size at match start)
         self.carcasses = {}
         self._herds = None  # (tick_no, per-herd animal lists): T2, built once a tick
@@ -679,7 +680,7 @@ class Village:
                     x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5:
                 return why_("occupied")
         if owner is not None and sum(1 for b in self.buildings.values() if b.owner == owner and not b.done and
-                                     b.bid not in self.plan_sites) >= MAX_SITES:
+                                     b.bid not in self.plan_sites and b.bid not in self.light_sites) >= MAX_SITES:
             return why_("sites")
         if len(self.buildings) >= self.MAX_BUILDINGS:
             return why_("buildings")
@@ -789,13 +790,14 @@ class Village:
         return b.kind == "torch" and math.hypot(b.cx - self.m["village"]["x"], b.cy - self.m["village"]["y"]) < 1.5
 
     def place_building(self, kind, x, y, along_x=True, done=False, pay=False, hero=None, f=None, owner=None,
-                       plan=False):
+                       plan=False, light=False):
         """Put a building (a site, or `done`) on the grid; None past a cap or where it can't stand. `f` (0-3) the
         facing (default: 0 along x, 1 across); a site is a ghost (no nav, no shade) until its first worker-second. `plan`: a
-        plan builder's site for person `owner`, whose own MAX_SITES it leaves alone (TP-R16)."""
+        plan builder's site for person `owner`, whose own MAX_SITES it leaves alone (TP-R16); `light`: the lights
+        target's, the same (ST-R7)."""
         f = (0 if along_x else 1) if f is None else f
         along_x = f % 2 == 0
-        if (pay or hero is not None) and self.can_place(kind, x, y, along_x, hero, None if plan else owner, f) is not None:
+        if (pay or hero is not None) and self.can_place(kind, x, y, along_x, hero, None if plan or light else owner, f) is not None:
             return None
         if len(self.buildings) >= self.MAX_BUILDINGS or (kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS):
             return None
@@ -806,6 +808,8 @@ class Village:
         b = Building(bid, kind, x0, y0, x1, y1, f, owner, hero.uid if hero is not None else self.by_pid.get(owner, 0) if plan else 0)
         if plan:
             self.plan_sites.add(bid)
+        if light:
+            self.light_sites.add(bid)
         self.buildings[bid] = b
         self.bucket_add(b)
         b.hp = b.max * SITE_HP0
@@ -815,7 +819,7 @@ class Village:
             self._complete(b, quiet=True)
         if self.started:
             self._side_sees_buildings(VAMPIRES, only=[b])
-            self._side_sees_buildings(HUMANS, only=[b], force=hero is not None or plan)  # the placer sees its own site
+            self._side_sees_buildings(HUMANS, only=[b], force=hero is not None or plan or light)  # the placer sees its own site
         return b
 
     def _solidify(self, b, bump=True):
@@ -1199,6 +1203,7 @@ class Village:
         if self.t < until:
             return
         del self._arming[v.uid]
+        v.aim = None  # (a target's: it carries the weapon now)
         if v.kind == self.VILLAGER:
             v.kind, v.max, v.hp = self.SOLDIER, SOLDIER_HP, v.hp + (SOLDIER_HP - WORKER_HP)
             v.carry, v.prev = None, None
@@ -1224,6 +1229,8 @@ class Village:
         one's once the paying player learns it is gone; until then neither the stock nor the rack tells)."""
         for uid, order in list(self._arming.items()):
             v = self.believed(uid)
+            if v is None and order[1] is None and uid in self.fell and not self.fell[uid].told and not self.bot_village():
+                continue  # ST-R7: a target's recruit has no payer: once the village knows
             if v is None:
                 self._arm_back(self._arming.pop(uid))  # fallen
             elif not (v.job and v.job[0] == "arm" and v.job[1] == order[0]):
@@ -1258,6 +1265,7 @@ class Village:
     def _take(self, hero, v):
         """v follows hero; the job it leaves (gather, hunt, build) is remembered for H (game-designer N4)."""
         self._leave_post(v)
+        self.aim_off(v)
         saved = self.night_ordered(v)  # step 10: taken from the light: the day job is what H goes back to
         if saved is not None:
             v.job = saved
@@ -1709,6 +1717,10 @@ class Village:
     def herd_alive(self, i):
         return sum(1 for a in self.herds()[i] if a.alive)
 
+    def _spare_game(self):
+        """Is any herd above what default hunters leave? The truth, for the one who is out there looking."""
+        return any(self.herd_alive(i) > self.herd_floor[i] for i in range(len(self.herd_floor)))
+
     def node_at(self, x, y, r=14.0):
         """The resource node a point names: the nearest node within r, or (step 7) the grove of a drawn tree nearer
         than any node (water: the river bank point near it)."""
@@ -1831,6 +1843,7 @@ class Village:
                 hungry += 1
         self._refill_berries()
         self.regrow_herds()
+        self._no_game = False
         came = 0
         sx, sy = self.storehouses()[0].door if self.storehouses() else self.m["village"]["storehouse"]
         while self.settlers > 0:
@@ -1851,6 +1864,10 @@ class Village:
         self._mend_tick()  # who repairs what (fang_repair)
         self._forge_tick()  # who has a weapon to make (fang_forge)
         self._plan_tick()  # who builds what of the town plan (fang_build)
+        if self._edit_wait:
+            self._edits_told()
+        if self._tg_on:
+            self._targets_tick()  # what a person wants kept (fang_targets)
         f = fang_maps.time_factor(self.speed)
         if self._fell_free:
             self._fell_heroless()
@@ -1949,6 +1966,8 @@ class Village:
             self._hunt(u, dt, f, think)
         elif kind == "build":
             b = self.buildings.get(job[1])
+            if u.aim == 0 and self.light_built(u, b, think):
+                return
             lost = self.lost_known(job[1]) if b is None else None
             if lost is not None and not lost.done:  # gone, and nobody saw it: he walks there and stands till they know
                 if self._arrive(u, *self._slot(u, *lost.door, lost=lost), think, near=SLOT_NEAR):
@@ -1980,6 +1999,8 @@ class Village:
         st = b.stage()
         was = b.progress()
         ws = dt / f * (HUNGRY_MULT if u.hungry else 1.0) * (1.0 + self.carpenter(u))
+        if u.aim == 0:
+            ws *= self.light_rate()  # ST: a light built again goes by the repairs' rule
         self.worked(u, min(ws, BUILD_S[b.kind] - b.work))  # VS-R2: the progress it made
         b.work += ws
         b.hp = min(b.max, b.hp + b.max * (1 - SITE_HP0) * (b.progress() - was))  # N4: max x (0.1 + 0.9 p)
@@ -2114,6 +2135,8 @@ class Village:
                 herd = min(ok, key=lambda i: math.hypot(self.m["herds"][i]["x"] - u.x, self.m["herds"][i]["y"] - u.y),
                            default=None)
                 if herd is None:
+                    if not self._no_game and not self._spare_game():  # (all taken, or too near a nest: there is game)
+                        self._no_game = True
                     self._halt(u)  # every herd is down to its last animal: wait for dawn
                     return
             elif herd is None or not self.herd_alive(herd):
@@ -2625,7 +2648,7 @@ class Village:
     def count_view(self, pid):
         """`vc` (UD-R8): [free workers, bows, swords, axes, pikes, lights] as the village knows them, in the first view of a
         connection, on a change (at most once a second) and every 4 s. A client keeps the last one. Free: a worker a
-        bot could be given (`bot_may`). Lights: those they know to stand whole by day, to burn at night."""
+        target may use, also one it holds (`may_aim`). Lights: those they know to stand whole by day, to burn at night."""
         if self._vc_tick != self.tick_no:
             self._vc_tick = self.tick_no
             at = {w: k for k, w in enumerate(WEAPONS, 1)}
@@ -2633,7 +2656,7 @@ class Village:
             for v in self._townspeople():
                 if v.kind == self.SOLDIER:
                     now[at[v.w or "bow"]] += 1
-                elif self.bot_may(v):
+                elif self.may_aim(v):
                     now[0] += 1
             now[5] = self._lights_known()
             if now != self._vc and self.t - self._vc_t >= 1.0:
@@ -2649,7 +2672,7 @@ class Village:
         if self._vc_lights[0] != key:
             n = 0
             for bid, (row, light) in self.hrows.items():
-                if row[7] == 3 and light is not None and not row[12]:
+                if row[7] == 3 and light is not None and not row[12] and (night or self.light_whole(row)):
                     b = self.buildings.get(bid)
                     lt = self._seen_light(b, row) if b is not None and b.light is not None else light
                     n += 1 if lt[3] or not night else 0

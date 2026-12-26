@@ -1732,7 +1732,7 @@ ST-R11 **`tg`** (humans only): flat `[k, n, code, ...]`, only the targets that a
     - **Size:** <= **150 B a second**, all of ST's share, with all ten rows changing every second. By count, with `vc` (UD-R8): ten full rows about 90 B and `vc` 25 B a view, so 115 a second plus 29 for the 4 s repeat = 144.
     - Test: first view at the start, on a rejoin and for a second tab has `tg: []` with nothing set; so has a view every 4 s; the last target switched off sends `[]` in the next view; still none for a vampire or a watcher.
     The numbers now come from `vc` (UD-R8: free workers, soldiers by weapon, lights) and from `r` (stock, village size), sent whether a target is on or not. No static field, no version.
-ST-R12 **Lines.** Edit: event `tgset` `{n, k, a, b}`, side humans, one a player and target per 2 s, first old and last new value. **New cap for the whole team: 2 lines a second**, the rest wait merged in order and the last value always comes. 6 people x 10 targets could send 30 a second otherwise.
+ST-R12 **Lines.** Edit: event `tgset` `{n, i, a, b}` (`i` the kind), side humans, one a player and target per 2 s, first old and last new value. **New cap for the whole team: 2 lines a second**, the rest wait merged in order and the last value always comes. 6 people x 10 targets could send 30 a second otherwise.
     Reason: event `tgwait` to the setter alone, once a target a day. Names go in by `textContent`.
 ST-R13 **Several people:** last one the server gets wins, whole number, no version to match. Two edits in one tick: the order they came in. Same number again: no line, no change of setter.
 
