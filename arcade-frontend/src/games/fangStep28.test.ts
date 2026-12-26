@@ -298,6 +298,10 @@ describe("item 11: the next step stands in the status box, and the page counts w
     tick({}, undefined, [], 4.2); expect(hint()).toBe(stone); tick({}, undefined, [], 4.2); expect([refusals.some_ok, wood, stone]).not.toContain(hint());
     key("p"); tick({}, undefined, [some, ...waits]); key("p"); tick({}, undefined, [], 0.1); expect(hint()).toBe("Building the town plan: 1 villager"); // the next order drops both
     tick({}, undefined, [], 4.5); expect(hint()).not.toBe(wood);
+    for (const c of ["some_arming", "some_mixed"] as const) { // the other reasons not all take it: read first as well
+      key("p"); tick({}, undefined, [{ k: "noorder", c, why: refusals[c] }, ...waits]); expect(hint()).toBe(refusals[c]);
+      tick({}, undefined, [], 4.2); expect(hint()).toBe(wood);
+    }
     key("p"); tick({}, undefined, waits); expect(hint()).toBe(wood); // everybody takes it: at once, as before
   });
 });

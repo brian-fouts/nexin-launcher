@@ -35,6 +35,8 @@
  "busy_hero": "Finish what you are doing first",
  "none_ok": "Nobody can take that: too far from your hero, or another player's",
  "some_ok": "4 of 6 take it: the rest are too far off or another player's",
+ "some_arming": "4 of 6 take it: the rest fetch a weapon first",
+ "some_mixed": "4 of 6 take it: others are too far, another's or fetch a weapon",
  "arming": "Fetching a weapon: takes orders once armed",
  "workers_only": "Only workers gather, hunt and build: soldiers guard",
  "no_site": "That building site is finished or gone",

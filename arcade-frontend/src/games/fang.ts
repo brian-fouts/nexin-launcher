@@ -659,7 +659,7 @@ export default function fang(c: GameCtx): GameClient {
           if (l) sayLine(l, e.k === "missing" ? "danger" : "knowledge");
         }
         // step 7 (FC5): why a build, an order or an Arm click did nothing (the hint slot, to you only)
-        else if (e.k === "refused" || e.k === "noorder" || e.k === "armno") { const t = ui.answer(e); if (t) slot.reply(t, performance.now(), e.c === "some_ok"); }
+        else if (e.k === "refused" || e.k === "noorder" || e.k === "armno") { const t = ui.answer(e); if (t) slot.reply(t, performance.now(), !!e.c?.startsWith("some_")); }
         else if ((e.k === "wingno" || e.k === "feedno" || e.k === "sabno") && e.why) say(e.why); // N15: why a Q / G press did nothing (hint slot, to you only)
         else if (e.k === "torchwarn" && e.n) say(torchLine(e.n), "danger", null, 5000); // item 2: the telegraph (hint slot, to you only)
         else if (e.k === "shot") say(shotLine(e.d ?? 0, e.dir ?? ""), "danger", null, 3000); // item 2: the arrow read
