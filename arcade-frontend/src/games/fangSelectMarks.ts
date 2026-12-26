@@ -11,6 +11,10 @@ import { MAX_PICK } from "./fangSelect";
 export const MARK_BONE = 0xc9c0a8, // art 14: bone, not white
   MARK_BRASS = 0xb08d57;
 export const RING_R = 0.62, HEAD_UP = 2.25;
+const HEAD_CONE_R = 0.16, HEAD_CONE_H = 0.34, HEAD_BOB = 0.08;
+/** The height over the ground that no part of the head marker passes on screen, from the game's camera: its rim at the top of its
+ *  bob, the far side of it counted as height (a title stands above it). */
+export const MARK_TOP = HEAD_UP + HEAD_CONE_H / 2 + HEAD_BOB + HEAD_CONE_R * 1.6;
 
 export interface MarkUnit { uid: number; x: number; y: number }
 
@@ -29,7 +33,7 @@ export class SelectMarks {
   constructor() {
     this.ringMat = new THREE.MeshBasicMaterial({ color: MARK_BONE, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
     this.rings = new THREE.InstancedMesh(new THREE.RingGeometry(RING_R * 0.78, RING_R, 32), this.ringMat, MAX_PICK);
-    const head = new THREE.ConeGeometry(0.16, 0.34, 4);
+    const head = new THREE.ConeGeometry(HEAD_CONE_R, HEAD_CONE_H, 4);
     head.rotateX(Math.PI); // points down at the head
     this.heads = new THREE.InstancedMesh(head, new THREE.MeshBasicMaterial({ color: MARK_BRASS }), MAX_PICK);
     for (const o of [this.rings, this.heads]) {
@@ -56,7 +60,7 @@ export class SelectMarks {
         this.p.set(this.xy[0], h + 0.06, this.xy[1]);
         this.m.compose(this.p, this.flat, this.s);
         this.rings.setMatrixAt(n, this.m);
-        this.p.set(this.xy[0], h + HEAD_UP + 0.08 * Math.sin(t * 4), this.xy[1]);
+        this.p.set(this.xy[0], h + HEAD_UP + HEAD_BOB * Math.sin(t * 4), this.xy[1]);
         this.q.setFromAxisAngle(Y, t * 1.5);
         this.m.compose(this.p, this.q, this.s);
         this.heads.setMatrixAt(n, this.m);

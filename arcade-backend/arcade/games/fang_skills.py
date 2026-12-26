@@ -81,6 +81,8 @@ class Skills:
             held = i
         code = held + 1 + (MASTER if shown(u.sk[held]) >= MASTER_AT else 0)
         if code != u.title:
+            if not self.titles:  # the match's first: one line for the humans (item 9), with the name the view can't send
+                self.emit("title", side=self.HUMANS_SIDE, n=self.name_of(u.uid), c=code)
             u.title = self.titles[u.uid] = code
             self.title_changed = self.t
 

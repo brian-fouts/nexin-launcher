@@ -1,0 +1,3 @@
+Of Fire and Fang town plan pictures (plans.json, stone-ring-*, firelight-*, watchposts-*.webp): renders of the game's own
+buildings, trees, meadow, sky and light, baked by arcade-frontend/tools/fang-plan-pictures (Nexin). Made in code with the
+Poly Haven CC0 textures of public/art-textures/fang (credits in its CREDITS.txt). Nothing new downloaded.

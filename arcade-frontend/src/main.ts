@@ -37,7 +37,7 @@ import nebula from "./games/nebula";
 import { botWord, dressNebula, soundWord } from "./art/nebulaScreens";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
-import { LOST_TEXT, afterNoTicket, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
+import { LOST_TEXT, REJOINS, afterNoTicket, backUrl, dropTicket, freeSeatOnLeave, statusNotice } from "./rejoin";
 import { EarlyKeys } from "./earlyKeys";
 import { installNavGuard } from "./navGuard";
 
@@ -109,10 +109,10 @@ function topBar(title: string, accent: string) {
 }
 
 // ------------------------------------------------------------------------------- no ticket: a landing page
-function landing(notice = "") {
+function landing(notice = "", back?: string) {
   document.title = "Nexin Arcade";
   const { bar, status } = topBar("", "#e8b04a");
-  if (notice) statusNotice(status, notice, LAUNCHER);
+  if (notice) statusNotice(status, notice, LAUNCHER, back);
   const grid = el("div", { class: "grid" });
   for (const g of GAMES) grid.append(gameCard(g));
   app.append(bar, el("div", { class: "landing" },
@@ -165,11 +165,12 @@ function playPage(gi: GameInfo) {
   bar.querySelector("a")?.addEventListener("click", () => guard.leave());
 
   const ws = new WebSocket(wsUrl(location, launch));
+  // Every game you can go back into closes its line as you leave, so the launcher offers Rejoin at once (not after a timeout).
   // Nexin Nebula: people come and go all match, so a leaver's seat frees soon. A closed line may be a reload, which gets
   // its ship back; the Launcher link says that you go (and if you then stay after all, that is forgotten)
   let leaving = false;
   bar.querySelector("a")?.addEventListener("click", () => { leaving = true; setTimeout(() => { leaving = false; }, 5000); });
-  if (gi.slug === "nexin-nebula") freeSeatOnLeave(window, () => { if (leaving) sendRaw({ type: "input", act: "leave" }); ws.close(); }, () => { guard.leave(); location.reload(); });
+  if (REJOINS.has(gi.slug)) freeSeatOnLeave(window, () => { if (leaving && gi.slug === "nexin-nebula") sendRaw({ type: "input", act: "leave" }); ws.close(); }, () => { guard.leave(); location.reload(); });
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
   // ping every second (also keeps the seat alive); the server answers with a pong at once. The round trip shows next
   // to the framerate (fpsMeter.ts; owner 2026-12-13: "just put ping next to framerate on the hud", no lag messages)
@@ -185,7 +186,7 @@ function playPage(gi: GameInfo) {
   ws.onclose = () => {
     guard.setInMatch(false); // the seat is gone: leaving can't cost the match any more
     if (fatal) return;
-    if (phase !== "ended") statusNotice(status, LOST_TEXT, LAUNCHER);
+    if (phase !== "ended") statusNotice(status, LOST_TEXT, LAUNCHER, backUrl(LAUNCHER, gi.slug, launch.sessionId ?? ""));
     else status.textContent = "disconnected";
   };
   ws.onmessage = (ev) => {
@@ -237,7 +238,8 @@ function playPage(gi: GameInfo) {
   function refused(message: string) {
     const next = afterNoTicket(gi.slug, launch.sessionId, message, LAUNCHER, tabStored, Date.now());
     if (next.kind === "hop") location.replace(next.url);
-    else statusNotice(status, next.kind === "notice" ? next.text : message, LAUNCHER);
+    else if (next.kind === "notice") statusNotice(status, next.text, LAUNCHER, next.back);
+    else statusNotice(status, message, LAUNCHER);
   }
 
   /** The launcher lobby already filled every seat: the game only waits (<= 10 s) for the lineup to connect. */
@@ -373,5 +375,6 @@ else if (info && launch.sessionId) {
   // a reload after hello (the ticket is gone from the URL): one hop to the launcher's /rejoin/<id> (R5)
   const next = afterNoTicket(info.slug, launch.sessionId, "", LAUNCHER, tabStored, Date.now());
   if (next.kind === "hop") location.replace(next.url);
-  else landing(next.kind === "notice" ? next.text : "");
+  else if (next.kind === "notice") landing(next.text, next.back);
+  else landing();
 } else landing();

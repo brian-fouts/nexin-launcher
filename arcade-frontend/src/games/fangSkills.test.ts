@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import forgeFix from "./fangForge.fixture.json";
 import refusals from "./fangRefusals.fixture.json";
 import { takenLine, noticeLine } from "./fangKnow";
-import { BUILD_SHOP, KINDS, armLine, buildItems, forgeStand, villageOf, type BuildingRow } from "./fangVillage";
-import { BY_HAND, Crew, FORGE_COST, FORGE_FRONT, FORGE_HINT, FORGE_ORDER, FORGE_SHOP, FORGE_YARD, FirstMeetings, SKILLS, SMITH_FIRST, crewPanel, firstTitleLine, forgeAt, forgeItems,
-  forgeRow, freeLine, freeTile, smithLine, smithTrouble, titleCount, titleIndex, titleText } from "./fangSkills";
+import { ABOUT, BUILD_SHOP, KINDS, armLine, buildItems, forgeStand, villageOf, type BuildingRow } from "./fangVillage";
+import { tooltip } from "./shopLogic";
+import { BY_HAND, Crew, FORGE_COST, FORGE_FRONT, FORGE_HINT, FORGE_ORDER, FORGE_SHOP, FORGE_YARD, FirstMeetings, SKILLS, SMITH_FIRST, LAMP_BURN, choiceLine, crewPanel, firstTitle, firstTitleLine, forgeAt, forgeItems,
+  forgeRow, freeLine, freeTile, lampWood, smithLine, smithTrouble, titleCount, titleIndex, titleText, type FirstTitle } from "./fangSkills";
 
 const full = { sk: [7, 0b000001001, 34, 12, 9, 0b100000000, 81], ti: [7, 4, 9, 19], bh: [9], fo: [2, 1, 0, 2, 0, 2, 2, 40, 7] };
 const forge = (x = 300, y = 200, o: Partial<BuildingRow> = {}): BuildingRow => ({ bid: 5, kind: "forge", x0: x - 2, y0: y - 2, x1: x + 2, y1: y + 2, stone: false, stage: 3, hp: 100, f: 0, ...o });
@@ -91,8 +92,33 @@ describe("the forge", () => {
     const c = new Crew(); c.take(full, true);
     const t = forgeItems(c.forge, villageOf([100, 100, 0, 0, 5, 20, 0, 0, 5]));
     expect(t.map((i) => [i.key, i.badge, i.mark])).toEqual([["arm-bow", "1 ready", ""], ["arm-sword", "0 ready", ""], ["arm-axe", "2 ready", "making"], ["arm-pike", "0 ready", ""]]);
+    expect(tooltip(t[2], 0).lines[0]).toBe("Making this: 4 wood + 2 stone each. The next: not enough wood and stone");
     expect(FORGE_SHOP.items.some((i) => "hot" in i)).toBe(false);
     expect(forgeRow(c.forge!)).toEqual(["Forge: axe 40%", "ready: 1 bow, 2 axes"]);
+  });
+  it("a new choice while another weapon is on the anvil: that one stays 'making', the chosen one says 'next' and its price; the panel and the line agree", () => {
+    const f = { make: "sword", rack: { bow: 0, sword: 0, axe: 0, pike: 0 }, cap: 2, begun: "bow", pct: 40, smith: 7 } as const, v = villageOf([0, 0, 100, 100, 5, 20, 0, 0, 5]);
+    const t = forgeItems(f, v), tip = (i: number, items = t) => tooltip(items[i], 0).lines;
+    expect(t.map((i) => i.mark)).toEqual(["making", "next", "", ""]); expect(t.map((i) => !!i.held)).toEqual([false, true, false, false]);
+    expect(tip(1)[0]).toBe("Next: 4 wood + 2 stone each"); expect(tip(0).at(-1)).toMatch(/On the anvil/);
+    expect(forgeRow(f)[0]).toBe("Forge: bow 40%"); expect(choiceLine("sword", "bow")).toBe("The forge makes swords from the next one on."); expect(choiceLine("bow", "bow")).toBe("The forge goes on making bows.");
+    expect(forgeItems({ ...f, make: "bow" }, v).map((i) => i.mark)).toEqual(["making", "", "", ""]);
+    expect(forgeItems({ ...f, begun: null }, v).map((i) => i.mark)).toEqual(["", "next", "", ""]); // at rest
+  });
+  it("no price looks payable while the smith refuses it: short stock, or wood kept for tonight's lights; the choice stays open", () => {
+    const f = { make: "bow", rack: { bow: 0, sword: 0, axe: 0, pike: 0 }, cap: 2, begun: null, pct: 0, smith: 7 } as const, at = (wood: number, stone: number, lamps: number) => forgeItems(f, villageOf([0, 0, wood, stone, 5, 20, 0, 0, 5]), lamps);
+    const lamps = at(20, 9, 14); // 6 wood beyond the lights: a sword, no bow
+    expect(lamps.map((i) => i.poor)).toEqual([true, false, false, true]); expect(tooltip(lamps[0], 0)).toMatchObject({ can: false, lines: ["Next: 8 wood each, wood kept for the lights", expect.any(String)] });
+    expect(tooltip(lamps[3], 0)).toMatchObject({ can: false }); expect(tooltip(lamps[3], 0).lines.at(-1)).toBe("Now: wood kept for the lights. Click: make this next");
+    expect(at(3, 1, 0)[1]).toMatchObject({ poor: true, fullText: "Now: not enough wood and stone. Click: make this next" }); expect(at(22, 9, 14).every((i) => !i.poor)).toBe(true);
+    expect(LAMP_BURN).toEqual(forgeFix.burn);
+    const light = (kind: string, o = {}) => ({ ...forge(), kind, ...o }) as BuildingRow;
+    const rows = [light("torch"), light("brazier"), light("brazier", { hp: 0 }), light("torch", { stage: 1 }), forge()];
+    expect(lampWood(rows, "day")).toBe(10); expect(lampWood(rows, "dusk")).toBe(0); expect(lampWood(rows, "night")).toBe(0); // paid at dusk
+  });
+  it("the Build popover's phone texts: the Arm heading in one line, where it is done in the tooltip; the forge saves stone too", () => {
+    expect(BUILD_SHOP.groups![0].title).toBe("Arm your newest follower"); expect(ABOUT.forge).not.toMatch(/less wood/); expect(ABOUT.forge).toMatch(/weapons for less\./);
+    const arm = buildItems(st, villageOf([0, 0, 99, 99, 5, 20, 0, 0, 5])!).find((i) => i.key === "arm-axe")!; expect(tooltip(arm, 0).lines.at(-1)).toMatch(/follower.*storehouse/);
   });
   it("a click on a finished forge finds it, on a site or rubble not", () => {
     expect(forgeAt([forge()], 301, 201)).toBe(5); expect(forgeAt([forge()], 306, 200)).toBeNull();
@@ -117,7 +143,8 @@ describe("the forge", () => {
 });
 
 describe("item 9: each line once, never two within 20 s", () => {
-  const base = { title: 0, day: 2, phase: "day", sinceDawn: 0, f: 1, forges: 0, sites: 0, smith: false, wood: 100, stone: 100 };
+  const T1 = { n: "Anna", c: 1 };
+  const base = { title: null as FirstTitle | null, day: 2, phase: "day", sinceDawn: 0, f: 1, forges: 0, sites: 0, smith: false, wood: 100, stone: 100 };
   /** Runs seconds of play at 10 Hz; the line given is shown. */
   const run = (m: FirstMeetings, h: typeof base, s: number, other: string | null = null) => {
     const out: string[] = []; let shown: string | null = other;
@@ -126,15 +153,19 @@ describe("item 9: each line once, never two within 20 s", () => {
   };
   it("the first title, the forge's hint on day 2, the smith's order: once each", () => {
     const m = new FirstMeetings();
-    expect(run(m, { ...base, title: 1 }, 200)).toEqual([firstTitleLine(1), FORGE_HINT]);
-    expect(run(m, { ...base, title: 1, forges: 1 }, 100)).toEqual([SMITH_FIRST]);
-    expect(run(m, { ...base, title: 2, forges: 1 }, 300)).toEqual([]);
+    expect(run(m, { ...base, title: T1 }, 200)).toEqual([firstTitleLine(T1), FORGE_HINT]);
+    expect(run(m, { ...base, title: T1, forges: 1 }, 100)).toEqual([SMITH_FIRST]);
+    expect(run(m, { ...base, title: { n: "Ben", c: 2 }, forges: 1 }, 300)).toEqual([]);
+  });
+  it("the first title names the villager; a broken event is none", () => {
+    expect(firstTitleLine(T1)).toBe("Anna is a lumberjack now. The longer one job, the faster."); expect(firstTitleLine({ n: "Ben", c: 8 })).toMatch(/^Ben is an axe/);
+    expect(firstTitle({ n: "Anna", c: 1 })).toEqual(T1); for (const e of [{}, { n: "Anna" }, { n: "", c: 1 }, { n: "Anna", c: 99 }, { n: 4, c: 1 }]) expect(firstTitle(e)).toBeNull();
   });
   it("20 s between two of them, and the forge's waits for 20 s without anything new said", () => {
     const m = new FirstMeetings();
     let t = 0, shown: string | null = null; const at: Record<string, number> = {}, ends: Record<string, number> = {};
-    for (; t < 1000; t++) { const l = m.tick({ ...base, title: 1, forges: 1, sinceDawn: t / 10 }, shown, 100); if (l) { at[l] ??= t / 10; ends[l] = t / 10; } shown = l; }
-    expect(at[SMITH_FIRST] - ends[firstTitleLine(1)]).toBeGreaterThanOrEqual(20);
+    for (; t < 1000; t++) { const l = m.tick({ ...base, title: T1, forges: 1, sinceDawn: t / 10 }, shown, 100); if (l) { at[l] ??= t / 10; ends[l] = t / 10; } shown = l; }
+    expect(at[SMITH_FIRST] - ends[firstTitleLine(T1)]).toBeGreaterThanOrEqual(20);
   });
   it("not without the price in the stores, on day 1, at night, or with a forge begun", () => {
     for (const o of [{ wood: 10 }, { stone: 0 }, { day: 1 }, { phase: "night" }, { sites: 1 }]) expect(run(new FirstMeetings(), { ...base, ...o }, 150)).toEqual([]);
@@ -142,5 +173,5 @@ describe("item 9: each line once, never two within 20 s", () => {
   it("a village that already has a smith needs no order line", () => {
     expect(run(new FirstMeetings(), { ...base, forges: 1, smith: true }, 100)).toEqual([]);
   });
-  it("fits the hint slot of a phone", () => { for (const l of [FORGE_HINT, SMITH_FIRST, firstTitleLine(1), firstTitleLine(18)]) expect(l.length).toBeLessThanOrEqual(80); });
+  it("fits the hint slot of a phone", () => { for (const l of [FORGE_HINT, SMITH_FIRST, firstTitleLine(T1), firstTitleLine({ n: "Margaretha", c: 18 })]) expect(l.length).toBeLessThanOrEqual(80); });
 });

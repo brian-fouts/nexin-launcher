@@ -4,7 +4,7 @@
 // and its channel, and where a mending or tearing body is drawn so that its blow or grip meets the building.
 import { FORGE_STAND, facingOf, type BuildingRow, type Kind } from "./fangVillage";
 import { compass } from "./fangTeach";
-import { chopEase } from "./fangLogic";
+import { STATE, chopEase } from "./fangLogic";
 
 interface Pt { x: number; y: number }
 type Rect = Pick<BuildingRow, "x0" | "y0" | "x1" | "y1">;
@@ -300,6 +300,20 @@ export function workPose(o: { ox: number; oy: number }, r: Rest, x: number, y: n
     if (!k && !r.off) r.on = false;
   }
   r.x = x; r.y = y;
+}
+/** Where a body is drawn this frame, off its server spot: one way in for every kind of work. Mending, tearing or at the
+ *  anvil (`work`, its stand in `at`), or resting after it: workPose, true (POSE holds the heading and the last steps in); a
+ *  chopper eases to its trunk (`chop`), everybody else back to the server's spot: false. */
+export function placeStep(o: { ox: number; oy: number }, rest: Rest | undefined, u: { x: number; y: number; a: number; state: number }, work: number,
+  at: { x: number; y: number; a: number }, chop: { x: number; y: number } | null, dt: number): boolean {
+  if (chop || !rest || !(work || rest.on)) {
+    if (rest) rest.on = false;
+    chopEase(o, chop ? chop.x - u.x : 0, chop ? chop.y - u.y : 0, dt);
+    return false;
+  }
+  workPose(o, rest, u.x, u.y, u.a, work, at, dt);
+  if (work && u.state === STATE.forging) { POSE.run = false; POSE.a = at.a; } // VS: the server put him there: the last few cm without a step
+  return true;
 }
 /** The building a mending or tearing unit works on: the server turns it to the building's centre, so among those near
  *  enough the one its heading `a` points at (ties: the nearer). `tearing`: whole gates and braziers only. */

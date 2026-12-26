@@ -5,6 +5,7 @@ import { PLAYER_COLORS } from './menagerieLogic'
 import type { FangView, StrongholdScene } from './strongholdScene'
 import { FANG_TIMES, startTime, type FangTime } from './fangLogic'
 import { BERRY_STEPS, FANG_STATES, STONE_TIER, type FangState, type FangTier } from './fangBuildings'
+import { PLAN_PICTURES } from './fangPlanPictures'
 import { showInAddress } from './shareLink'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
@@ -15,16 +16,16 @@ const TIME_NAMES: Record<FangTime, string> = { dawn: 'Dawn', morning: 'Morning',
 const STATE_NAMES: Record<FangState, string> = { site1: 'Site', site2: 'Half built', built: 'Built', battered: 'Battered', damaged: 'Damaged', rubble: 'Rubble' }
 /** The looks of a standing building: the ones whose bar can break or bowl come down. */
 const STANDS: FangState[] = ['built', 'battered', 'damaged']
-const hasStone = (b: Building) => b.yard === 'run' || (!!b.yard && b.yard !== 'bush' && STONE_TIER[b.yard])
+const hasStone = (b: Building) => b.yard === 'run' || (!!b.yard && b.yard !== 'bush' && b.yard !== 'plan' && STONE_TIER[b.yard])
 
-/** An Of Fire and Fang piece's opening settings: ?tier=stone&state=damaged&light=night&cam=game&broken=1 (review shots). */
+/** An Of Fire and Fang piece's opening settings: ?tier=stone&state=damaged&light=night&cam=game&broken=1&corners=1&next=1 (review shots). */
 function fangStart(search: string): FangView {
   const q = new URLSearchParams(search)
   return {
     tier: q.get('tier') === 'stone' ? 'stone' : 'wood',
     state: FANG_STATES.find((st) => st === q.get('state')) ?? 'built',
     sabotaged: q.get('broken') === '1',
-    time: startTime(search), gameCam: q.get('cam') === 'game',
+    time: startTime(search), gameCam: q.get('cam') === 'game', corners: q.get('corners') === '1', next: q.get('next') === '1',
   }
 }
 
@@ -43,6 +44,7 @@ export default function Stronghold() {
   const [fang, setFang] = useState<FangView>(() => fangStart(window.location.search))
   const [boxes, setBoxes] = useState(false)
   const [fill, setFill] = useState(-1) // -1: the bushes side by side, full to picked
+  const [pictures, setPictures] = useState(false) // the plan outlines: the three plans' pictures at the sizes the game shows
   const live = b.kind === 'squabble' || b.kind === 'shop' // built live from a game recipe
 
   // a Castle Squabble building's "game camera" view: its baked sprite on grass at 1x (full map) and 3x, per colour
@@ -82,7 +84,7 @@ export default function Stronghold() {
     if (p.time) s?.setFangTime(p.time)
     if (p.gameCam !== undefined) s?.setFangCam(p.gameCam)
     if (p.sabotaged !== undefined) s?.setFangSabotaged(p.sabotaged)
-    if (p.tier || p.state) { setFill(-1); rebuild(b, level, f) }
+    if (p.tier || p.state || p.corners !== undefined || p.next !== undefined) { setFill(-1); rebuild(b, level, f) }
   }
 
   /** (Re)builds `x` at level `l` (a Castle Squabble building's level adds its tier pieces). */
@@ -115,7 +117,7 @@ export default function Stronghold() {
               </div>
             ))}
           </div>
-          <ArtFeedback item={b.id} name={b.name} artRef={() => artRef({ b, level, stage, burning, firing, gameCam, fang, fill })} />
+          <ArtFeedback item={b.id} name={b.name} artRef={() => artRef({ b, level, stage, burning, firing, gameCam, fang, fill, pictures })} />
         </aside>
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
@@ -132,7 +134,7 @@ export default function Stronghold() {
               {b.yard !== 'bush' && hasStone(b) && (['wood', 'stone'] as FangTier[]).map((t) => (
                 <button key={t} className={'mng-btn' + (fang.tier === t ? ' on' : '')} disabled={!!loading} onClick={() => fangSet({ tier: t })}>{t === 'wood' ? 'Wood' : 'Stone'}</button>
               ))}
-              {b.yard !== 'bush' && FANG_STATES.map((st) => (
+              {b.yard !== 'bush' && b.yard !== 'plan' && FANG_STATES.map((st) => (
                 <button key={st} className={'mng-btn' + (fang.state === st ? ' on' : '')} disabled={!!loading} onClick={() => fangSet({ state: st })}>{STATE_NAMES[st]}</button>
               ))}
               {b.yard === 'bush' && BERRY_STEPS.slice().reverse().map((v, i) => (
@@ -140,9 +142,17 @@ export default function Stronghold() {
               ))}
               {(b.yard === 'gate' || b.yard === 'run') && <button className="mng-btn" disabled={fang.sabotaged && b.yard === 'gate'} onClick={() => sceneRef.current?.toggleGate()}>Open / close gate</button>}
               {(b.yard === 'gate' || b.yard === 'brazier') && <button className={'mng-btn' + (fang.sabotaged ? ' on' : '')} disabled={!!loading || !STANDS.includes(fang.state)} onClick={() => fangSet({ sabotaged: !fang.sabotaged })}>{b.yard === 'gate' ? 'Break the bar' : 'Tear down'}</button>}
-              {b.yard === 'forge' && <button className="mng-btn" disabled={!!loading} onClick={() => sceneRef.current?.turnFang()}>Turn</button>}
+              {b.yard === 'run' && <button className={'mng-btn' + (fang.corners ? ' on' : '')} disabled={!!loading} onClick={() => fangSet({ corners: !fang.corners })}>Corners</button>}
+              {(b.yard === 'forge' || (b.yard === 'run' && fang.corners)) && <button className="mng-btn" disabled={!!loading} onClick={() => sceneRef.current?.turnFang()}>Turn</button>}
               {b.yard === 'bell' && <button className="mng-btn" onClick={() => sceneRef.current?.ringBell()}>Ring</button>}
-              {b.yard !== 'bush' && <button className={'mng-btn' + (boxes ? ' on' : '')} onClick={() => { setBoxes(!boxes); sceneRef.current?.setFangBoxes(!boxes) }}>Server shade box</button>}
+              {b.yard === 'plan' && <button className={'mng-btn' + (fang.next ? ' on' : '')} disabled={!!loading} onClick={() => fangSet({ next: !fang.next })}>Next piece</button>}
+              {b.yard === 'plan' && <button className={'mng-btn' + (pictures ? ' on' : '')} onClick={() => setPictures(!pictures)}>Pictures</button>}
+              {b.yard === 'plan' && pictures && PLAN_PICTURES.map((p) => (
+                <span key={p.name} data-testid="plan-picture" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 10 }}>
+                  <img src={p.url} width={40} height={40} alt={p.name} /><img src={p.url} width={24} height={24} alt="" />{p.name}
+                </span>
+              ))}
+              {b.yard !== 'bush' && b.yard !== 'plan' && <button className={'mng-btn' + (boxes ? ' on' : '')} onClick={() => { setBoxes(!boxes); sceneRef.current?.setFangBoxes(!boxes) }}>Server shade box</button>}
             </>) : live ? (<>
               View:
               <button className={'mng-btn' + (!gameCam ? ' on' : '')} onClick={() => setGameCam(false)}>3D (orbit)</button>

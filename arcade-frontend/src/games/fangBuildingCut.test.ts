@@ -8,7 +8,8 @@ import { batchCut, batchCutMaterial, readBatchCut } from "../art/fangCutaway";
 import { buildingModel, type FangBuild, type FangState, type FangTier, type PartKey } from "../art/fangBuildings";
 import { BUILD_KEEP_M, BuildingCut, inTheWay, type CutBox } from "./fangBuildingCut";
 import { VillageView, type Kit } from "./fangBuildings";
-import { BOX, type BuildingRow, type Kind } from "./fangVillage";
+import { BOX, buildingRows, type BuildingRow, type Kind } from "./fangVillage";
+import joins from "./fangJoins.fixture.json";
 
 const PARTS: PartKey[] = ["bark", "plank", "stone", "roof", "iron", "bronze", "pitch", "flame"];
 const kit = (): Kit => {
@@ -131,5 +132,50 @@ describe("R32 to R35", () => {
   it("60 buildings: 0.1 ms a frame", () => {
     const L = live(Array.from({ length: 60 }, (_, i) => row("wall", 260 + (i % 20) * 4, 190 + Math.floor(i / 20) * 10))); L.run(1, { x: 300, y: 201 });
     const t0 = performance.now(); L.run(10, { x: 300, y: 201 }); const ms = (performance.now() - t0) / 600; console.log(`cut: ${ms.toFixed(4)} ms a frame`); expect(ms).toBeLessThan(0.3);
+  });
+});
+
+describe("R28 with TP-R4: a wall and its joins fade as one", () => {
+  type Case = { rows: number[][] };
+  const fixed = (o: Record<string, Case>) => Object.values(o).map((c) => buildingRows(c.rows)), pairs = fixed(joins.pairs as any), rings = fixed(joins.rings as any);
+  /** A pair of walls and a spot where a join is in the way of the hero and its own wall is not. */
+  const behindJoin = () => {
+    for (const rows of pairs) {
+      const v = town(rows), js = v.joinBoxes(); if (!js.length) continue;
+      const boxes = v.cutBoxes(), own = boxes.slice(0, boxes.length - js.length);
+      for (const j of js) for (let dx = -2; dx <= 2; dx += 0.1) for (let dz = 0.3; dz <= 4; dz += 0.1) {
+        const at = { x: (j.x0 + j.x1) / 2 + dx, y: -(j.z0 - dz) }, hit = (b: CutBox) => inTheWay(b, feetOf(at.x, at.y), camOf(at.x, at.y));
+        if (hit({ ...j, tower: false }) && !own.some((b) => b.bid === j.bid && hit(b))) return { rows, bid: j.bid, at };
+      }
+    }
+    throw new Error("no spot behind a join alone");
+  };
+  it("each join over 1.4 m is a box under its owner's bid; the list is kept until something changes", () => {
+    const v = town(rings[0]), a = v.cutBoxes(), n = v.joinCount();
+    expect(n).toBeGreaterThan(0); expect(a.length).toBe(a.filter((b, i) => a.findIndex((c) => c.bid === b.bid) === i).length + v.joinBoxes().filter((j) => j.top > j.y0 + BUILD_KEEP_M).length);
+    expect(v.cutBoxes()).toBe(a); for (const b of a) expect(b.top).toBeGreaterThan(b.y0 + BUILD_KEEP_M);
+  });
+  it("the hero behind a join, not behind its wall: its owner and it fade, whatever the boxes' order, and come back when he is gone", () => {
+    const { rows, bid, at } = behindJoin();
+    for (const turn of [false, true]) {
+      const v = town(rows), c = new BuildingCut(), boxes = turn ? [...v.cutBoxes()].reverse() : v.cutBoxes(); let now = 0;
+      const run = (p: { x: number; y: number }) => { for (let i = 0; i < 40; i++) { now += 1000 / 60; c.update(boxes, 1, feetOf(p.x, p.y), camOf(p.x, p.y), now, 1 / 60, () => false, v.setCut); } };
+      run(at); expect(c.keep(bid)).toBe(0); const cuts = v.cutsOf(bid); expect(new Set(cuts).size).toBe(1); expect(readBatchCut(cuts[0]).keep).toBe(0); expect(readBatchCut(cuts[0]).cutY).toBeCloseTo(BUILD_KEEP_M, 1);
+      run({ x: at.x + 60, y: at.y + 60 }); expect(c.cut).toBe(0); for (const r of rows) expect(new Set(v.cutsOf(r.bid))).toEqual(new Set([1]));
+    }
+  });
+  it("a join that appears on a faded wall starts faded; a neighbour's change keeps the fade", () => {
+    const { rows, bid } = behindJoin(), own = rows.find((r) => r.bid === bid)!, v = town([own]); expect(v.joinCount()).toBe(0);
+    v.setCut(bid, 0.5, 1.4); const [want] = v.cutsOf(bid), before = v.cutsOf(bid).length; expect(want).not.toBe(1);
+    v.setBuildings(rows); expect(v.joinCount()).toBeGreaterThan(0); expect(v.cutsOf(bid).length).toBeGreaterThan(before); expect(new Set(v.cutsOf(bid))).toEqual(new Set([want]));
+    v.setBuildings(rows.map((r) => (r.bid === bid ? r : { ...r, hp: 50 }))); expect(new Set(v.cutsOf(bid))).toEqual(new Set([want]));
+    for (const r of rows) if (r.bid !== bid) expect(new Set(v.cutsOf(r.bid))).toEqual(new Set([1]));
+    v.setBuildings([own]); expect(v.joinCount()).toBe(0); expect(new Set(v.cutsOf(bid))).toEqual(new Set([want]));
+  });
+  it("60 buildings and 30 joins: 0.1 ms a frame", () => {
+    const c = new BuildingCut(), box = (b: number, x: number, z: number): CutBox => ({ bid: b, x0: x - 2, x1: x + 2, z0: z - 0.3, z1: z + 0.3, y0: 0, top: 2.8, tower: false });
+    const boxes = [...Array.from({ length: 60 }, (_, i) => box(i, 260 + (i % 20) * 4, -190 - Math.floor(i / 20) * 10)), ...Array.from({ length: 30 }, (_, i) => box(i, 262 + (i % 20) * 4, -190 - Math.floor(i / 20) * 10))];
+    let now = 0; const run = (n: number) => { for (let i = 0; i < n; i++) { now += 1000 / 60; const x = 300 + Math.sin(i / 9) * 6; c.update(boxes, 1, feetOf(x, 201), camOf(x, 201), now, 1 / 60, () => false, () => {}); } };
+    run(120); const t0 = performance.now(); run(600); const ms = (performance.now() - t0) / 600; console.log(`cut with joins: ${ms.toFixed(4)} ms a frame`); expect(ms).toBeLessThan(0.1);
   });
 });

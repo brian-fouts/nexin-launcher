@@ -14,6 +14,7 @@ import {
 } from "../art/fangBuildings";
 import { batchCut } from "../art/fangCutaway";
 import { BUILD_KEEP_M, type CutBox } from "./fangBuildingCut";
+import { findJoins, joinMatrix, joinParts, type Join, type JoinPiece } from "../art/fangJoins";
 import { toScene } from "./fangLogic";
 import { shadowOnly } from "./fangShadowCast";
 import { BOX, facingOf, type BuildingRow, type Kind } from "./fangVillage";
@@ -60,6 +61,17 @@ const CAP0 = 8;
 export function lookOf(b: Pick<BuildingRow, "kind" | "stone" | "stage" | "hp" | "sab">): { kind: FangBuild; tier: FangTier; state: FangState; sabotaged: boolean } {
   const kind = KIT_KIND[b.kind];
   return { kind, tier: b.stone ? "stone" : "wood", ...buildLook(kind, b.stage, b.hp, !!b.sab) };
+}
+
+/** The rows' walls and gates as the joins see them (art/fangJoins.ts, TP-R4): only what this viewer's own static says. */
+export function joinPieces(rows: readonly BuildingRow[]): JoinPiece[] {
+  const out: JoinPiece[] = [];
+  for (const r of rows) {
+    if (r.kind !== "wall" && r.kind !== "gate") continue;
+    const lk = lookOf(r), [x, z] = toScene((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
+    out.push({ id: r.bid, kind: r.kind, tier: lk.tier, state: lk.state, x, z, f: facingOf(r), solid: r.solid ?? true, sy: STAGE_H[Math.max(0, Math.min(3, r.stage))] });
+  }
+  return out;
 }
 
 /** The building's placement on the map: centre and yaw f x 90 deg (RO1: the model's +z door / ladder face turns from
@@ -205,10 +217,13 @@ interface Part { name: MovingName; axis: "x" | "y" | "z"; pivot: THREE.Vector3; 
 /** How long after its sabotage was seen a building's row may still arrive and play the fall (s). */
 export const FALL_LATE_S = 1.5;
 /** Scratch for posing (module scope: no allocation a frame). */
-const E0 = new THREE.Euler(), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), M0 = new THREE.Matrix4(), S0 = new THREE.Vector3();
+const E0 = new THREE.Euler(), P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), Q0 = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), M0 = new THREE.Matrix4(), S0 = new THREE.Vector3(), B0 = new THREE.Box3(), J0 = new THREE.Matrix4();
 const smooth = (k: number) => { const t = Math.max(0, Math.min(1, k)); return t * t * (3 - 2 * t); };
 
 interface Placed { tier: FangTier; f: number; sab: boolean; moves: Part[]; sig: string; model: FangModel; m: THREE.Matrix4; done: boolean; kind: FangBuild; cx: number; cy: number; casts: boolean; proxy: boolean; cut: THREE.Vector4; state: FangState }
+
+/** A join as drawn: its row, its place, the batch it is in (never a casting one) and its box in the scene. */
+interface Joined extends Join { sig: string; m: THREE.Matrix4; into: { batch: string; geo: THREE.BufferGeometry }[] }
 
 type Ground = (x: number, y: number) => number;
 
@@ -219,6 +234,8 @@ export class VillageView {
   private batches = new Map<string, Batch>();
   private proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   private placed = new Map<number, Placed>();
+  /** Owning bid -> its joins by slot (TP-R4): the short pieces to the walls beside it. */
+  private joins = new Map<number, Map<string, Joined>>();
   private gates = new Map<number, number>(); // bid -> opening 0..1
   private bells = new Map<number, number>(); // bid -> rung at (s)
   private ringing = new Set<number>();
@@ -274,11 +291,12 @@ export class VillageView {
     for (const k of Object.keys(p.model.parts)) if (k !== "flame") out.push([`${k}:${p.casts ? 1 : 0}`, `${bid}|`]);
     for (const mv of p.model.moving) for (const k of Object.keys(mv.parts)) if (k !== "flame") out.push([`${k}:${p.casts ? 1 : 0}`, `${bid}|${mv.name}`]);
     if (p.proxy) out.push(["proxy", `${bid}|`]);
+    for (const j of this.joins.get(bid)?.values() ?? []) for (const i of j.into) out.push([i.batch, `${bid}|${j.slot}`]);
     return out;
   }
 
   /** The buildings that can hide your hero (VS-R30), each its server box as wide and deep, as high as it is drawn: not rubble,
-   *  footings, or anything under BUILD_KEEP_M. */
+   *  footings, or anything under BUILD_KEEP_M. A wall's joins follow as boxes of their own under its bid. */
   cutBoxes(): readonly CutBox[] {
     if (this.boxes) return this.boxes;
     this.boxes = [];
@@ -290,6 +308,7 @@ export class VillageView {
       const turned = p.f % 2 === 1, hx = (turned ? b[1] : b[0]) / 2, hz = (turned ? b[0] : b[1]) / 2, [x, z] = toScene(p.cx, p.cy), y0 = p.m.elements[13];
       this.boxes.push({ bid, x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y0, top: y0 + top, tower: p.kind === "watchtower" });
     }
+    for (const j of this.joinBoxes()) if (j.top > j.y0 + BUILD_KEEP_M) this.boxes.push({ ...j, tower: false }); // its owner's bid: they fade as one
     return this.boxes;
   }
 
@@ -305,6 +324,47 @@ export class VillageView {
     const p = this.placed.get(bid);
     return p ? this.slots(bid, p).map(([bk, key]) => this.batches.get(bk)?.cutOf(key) ?? null).filter((v): v is number => v !== null) : [];
   }
+
+  /** The joins of the rows now (TP-R4): only the changed ones move. They never cast, so the shadow pass is untouched. */
+  private setJoins(rows: BuildingRow[]) {
+    const now = new Map<number, Set<string>>();
+    for (const j of findJoins(joinPieces(rows))) {
+      const p = this.placed.get(j.id)!;
+      const sig = `${j.key}@${j.x},${j.z},${j.yaw},${j.sy}`;
+      if (!now.has(j.id)) now.set(j.id, new Set());
+      now.get(j.id)!.add(j.slot);
+      let of = this.joins.get(j.id);
+      if (!of) this.joins.set(j.id, (of = new Map()));
+      const was = of.get(j.slot);
+      if (was?.sig === sig) continue;
+      if (was) this.dropJoin(j.id, was);
+      const m = joinMatrix(j, p.m.elements[13]);
+      const into = (Object.entries(joinParts(j.look, j.key)) as [PartKey, THREE.BufferGeometry][]).map(([k, geo]) => {
+        this.batch(`${k}:0`, this.kit.mats[k], false).set(`${j.id}|${j.slot}`, geo, m, p.cut); // as faded as its owner already is
+        return { batch: `${k}:0`, geo };
+      });
+      const at: Joined = { ...j, sig, m, into };
+      of.set(j.slot, at);
+    }
+    for (const [bid, of] of this.joins) {
+      for (const [slot, j] of of) if (!now.get(bid)?.has(slot)) { this.dropJoin(bid, j); of.delete(slot); }
+      if (!of.size) this.joins.delete(bid);
+    }
+  }
+  private dropJoin(bid: number, j: Joined) { for (const i of j.into) this.batches.get(i.batch)?.remove(`${bid}|${j.slot}`); }
+
+  /** Every join's box in the scene under its owner's bid (for the cutaway: owner and joins fade as one, VS-R28). */
+  joinBoxes(): { bid: number; x0: number; x1: number; z0: number; z1: number; y0: number; top: number }[] {
+    const out: ReturnType<VillageView["joinBoxes"]> = [], b = new THREE.Box3();
+    for (const [bid, of] of this.joins) for (const j of of.values()) {
+      b.makeEmpty();
+      for (const i of j.into) { if (!i.geo.boundingBox) i.geo.computeBoundingBox(); b.union(B0.copy(i.geo.boundingBox!).applyMatrix4(j.m)); }
+      out.push({ bid, x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z, y0: j.m.elements[13], top: b.max.y });
+    }
+    return out;
+  }
+  /** How many joins stand (tests, the bench). */
+  joinCount(): number { let n = 0; for (const of of this.joins.values()) n += of.size; return n; }
 
   private batch(key: string, mat: THREE.Material, casts: boolean): Batch {
     let b = this.batches.get(key);
@@ -346,7 +406,7 @@ export class VillageView {
       changed = true;
     }
     for (const [bid, p] of this.placed) if (!seen.has(bid)) { this.unplace(bid, p, true); changed = true; }
-    if (changed) { this.casters++; this.version++; this.boxes = null; }
+    if (changed) { this.casters++; this.setJoins(rows); this.version++; this.boxes = null; }
   }
 
   private place(bid: number, p: Placed) {
@@ -374,7 +434,7 @@ export class VillageView {
 
   /** Frees a building's instances; `gone` (not just changing look) forgets its gate opening and bell swing too. */
   private unplace(bid: number, p: Placed, gone = false) {
-    for (const [bk, key] of this.slots(bid, p)) this.batches.get(bk)?.remove(key);
+    for (const [bk, key] of this.slots(bid, p)) if (!key.startsWith(`${bid}|j`)) this.batches.get(bk)?.remove(key); // the joins: setJoins
     this.placed.delete(bid);
     if (gone) { this.gates.delete(bid); this.bells.delete(bid); this.ringing.delete(bid); this.shaking.delete(bid); this.fell.delete(bid); this.mending.delete(bid); this.held.delete(bid); }
   }
@@ -495,6 +555,11 @@ export class VillageView {
   private moveTo(bid: number, p: Placed, m: THREE.Matrix4) {
     for (const [k, g] of Object.entries(p.model.parts) as [PartKey, THREE.BufferGeometry][]) {
       if (k !== "flame") this.batch(`${k}:${p.casts ? 1 : 0}`, this.kit.mats[k], p.casts).set(`${bid}|`, g, m);
+    }
+    for (const j of this.joins.get(bid)?.values() ?? []) { // its joins shake with it
+      J0.copy(j.m); // scratch (RV4: A1)
+      for (let k = 12; k < 15; k++) J0.elements[k] += m.elements[k] - p.m.elements[k];
+      for (const i of j.into) this.batches.get(i.batch)!.set(`${bid}|${j.slot}`, i.geo, J0);
     }
     const base = p.m;
     p.m = m;

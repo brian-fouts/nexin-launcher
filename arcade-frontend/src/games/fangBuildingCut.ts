@@ -10,7 +10,7 @@ export const BUILD_KEEP_M = 1.4;
 export const BODY_HALF_M = 0.5;
 export const CUT_EVERY_MS = 200, CUT_AGAIN_M = 0.75;
 
-/** A building that may be cut: its drawn box in scene coordinates, axis-aligned (facings are quarter turns). */
+/** A building that may be cut, or one of its joins (the same `bid`, after it): its drawn box in scene coordinates, axis-aligned (facings are quarter turns). */
 export interface CutBox { bid: number; x0: number; z0: number; x1: number; z1: number; y0: number; top: number; tower: boolean }
 type P = { x: number; y: number; z: number };
 
@@ -38,6 +38,7 @@ export class BuildingCut {
   private boxes: readonly CutBox[] = [];
   private bids: number[] = []; // fade -> bid
   private y0: number[] = [];
+  private want: boolean[] = []; // fade -> is any of its boxes in the way (scratch)
   private version = -1;
   private next = 0;
   private fx = Infinity;
@@ -52,10 +53,12 @@ export class BuildingCut {
     if (now >= this.next || moved || !!feet !== this.on) {
       this.next = now + CUT_EVERY_MS; this.on = !!feet;
       if (feet) { this.fx = feet.x; this.fz = feet.z; }
-      for (let i = 0; i < this.boxes.length; i++) {
+      for (const f of this.at.values()) this.want[f] = false;
+      if (feet) for (let i = 0; i < this.boxes.length; i++) { // a building goes when any of its boxes (its own, its joins') is in the way
         const b = this.boxes[i], f = this.at.get(b.bid)!;
-        this.fades.aim(f, !!feet && inTheWay(b, feet, cam, this.fades.hidden(f) ? CUT_HOLD_M : 0) && !(b.tower && manned(b)));
+        if (!this.want[f]) this.want[f] = inTheWay(b, feet, cam, this.fades.hidden(f) ? CUT_HOLD_M : 0) && !(b.tower && manned(b));
       }
+      for (const f of this.at.values()) this.fades.aim(f, this.want[f]);
     }
     if (this.fades.moving) this.fades.step(dt, (i, cut) => write(this.bids[i], 1 - cut, this.y0[i] + BUILD_KEEP_M));
   }
@@ -64,6 +67,7 @@ export class BuildingCut {
   private sync() {
     const seen = new Set<number>();
     for (const b of this.boxes) {
+      if (seen.has(b.bid)) continue; // a join: its owner's own box came first
       seen.add(b.bid);
       let f = this.at.get(b.bid);
       if (f === undefined) { f = this.free.pop() ?? this.fades.add(); this.fades.reset(f); this.at.set(b.bid, f); this.bids[f] = b.bid; }

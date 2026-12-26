@@ -25,9 +25,9 @@ describe('the title atlas', () => {
     TITLES.forEach((t, i) => { expect(calls[2 * i].slice(0, 2)).toEqual(['edge', t]); expect(calls[2 * i + 1].slice(0, 2)).toEqual(['bone', t]); expect(w[i]).toBeLessThanOrEqual(TITLE_ATLAS.cellW) })
     expect(Object.assign({}, g)).toMatchObject({ font: expect.stringMatching(/^bold 24px Georgia/), fillStyle: '#e4dac4', strokeStyle: '#0c0c0c', lineWidth: 4 })
   })
-  it('puts a label 8 px over the head, 26 when selected, 12 px text (11 on a phone)', () => {
+  it('puts a label 8 px over the head, selected 3 over the marker, 12 px text (11 on a phone)', () => {
     const b = titleBox(100, 200, 120, false, false), s = titleBox(100, 200, 120, true, false), p = titleBox(100, 200, 120, false, true)
-    expect(b).toEqual({ x0: 70, y0: 178, x1: 130, y1: 192 }); expect(s.y1).toBe(174); expect((p.x1 - p.x0) / 120 * 24).toBeCloseTo(11)
+    expect(b).toEqual({ x0: 70, y0: 178, x1: 130, y1: 192 }); expect(s.y1).toBe(197); expect((p.x1 - p.x0) / 120 * 24).toBeCloseTo(11)
   })
 })
 

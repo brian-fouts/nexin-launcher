@@ -78,5 +78,9 @@
   "sword",
   "axe",
   "pike"
- ]
+ ],
+ "burn": {
+  "torch": 2,
+  "brazier": 4
+ }
 }

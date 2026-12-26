@@ -1,7 +1,7 @@
 """Saves the Of Fire and Fang icon bake (bake.ts) from a running arcade-frontend dev server.
 Usage: python3 save.py <base url, e.g. http://localhost:5300> <out dir, e.g. ../../public/sprites/of-fire-and-fang-build>
 Writes shop-<content hash>.png and shop.json pointing at it (the old shop-*.png is removed: /sprites/ is cached).
-With --add=repair or --add=forge as third argument it bakes only those frames and pastes them over their old cells (or
+With --add=repair, --add=forge or --add=plan as third argument it bakes only those frames and pastes them over their old cells (or
 into the first free ones); every other pixel stays as it is. That needs Pillow.
 Needs Playwright and the private art at /art (not for --add=...)."""
 import base64, hashlib, json, os, sys, glob

@@ -31,8 +31,9 @@ export function standIn(at, errors, edit = () => false) {
 }
 /** A port that hands everything on to `port`, `ms` late each way: a line with a ping of 2 x `ms`. */
 async function slow(port, ms) {
-  const [at] = await freePorts(1), late = (from, to) => { from.on("data", (d) => setTimeout(() => { if (!to.destroyed) to.write(d); }, ms)); from.on("end", () => setTimeout(() => to.end(), ms)); from.on("error", () => to.destroy()); };
-  await new Promise((ok) => createServer((a) => { const b = connect(port, "127.0.0.1"); late(a, b); late(b, a); }).listen(at, "127.0.0.1", ok)); return at;
+  const [at] = await freePorts(1), open = new Set(), late = (from, to) => { from.on("data", (d) => setTimeout(() => { if (!to.destroyed) to.write(d); }, ms)); from.on("end", () => setTimeout(() => to.end(), ms)); from.on("error", () => to.destroy()); };
+  await new Promise((ok) => createServer((a) => { const b = connect(port, "127.0.0.1"); for (const x of [a, b]) open.add(x), x.on("close", () => open.delete(x)); late(a, b); late(b, a); }).listen(at, "127.0.0.1", ok));
+  return { at, cut: () => { for (const x of open) x.destroy(); } };
 }
 /** `ping`: ms the game's own line takes there and back. `also`: names of other arcade games to offer. `prefs(P)`: Chrome settings. */
 export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, onEvent, rehearse = null, ping = 0, also = [], prefs = () => null }) {
@@ -49,7 +50,8 @@ export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, o
   const run = (cmd, a, cwd, env) => { const p = mustStay(spawn(cmd, a, { cwd, env, stdio: ["ignore", "ignore", "pipe"] }), a.find((x) => /vite|daphne/.test(x)) + " in " + cwd); p.stderr.on("data", (d) => { const t = String(d); if (/Traceback|Error/.test(t)) errors.push("SERVER " + t.slice(-1500)); }); return p; };
   run(py, ["-m", "daphne", "-b", "127.0.0.1", "-p", String(P.mm), "config.asgi:application"], mmDir, mm);
   const vite = (dir, port, env) => run(process.execPath, [join(dir, "node_modules/vite/bin/vite.js"), "--port", String(port), "--strictPort", "--host", "localhost"], dir, { ...process.env, ...env });
-  vite(join(root, "matchmaker-frontend"), P.launcher, { BACKEND_URL: `http://127.0.0.1:${P.mm}` }); vite(here, P.game, { ARCADE_BACKEND_URL: `http://127.0.0.1:${ping ? await slow(P.arcade, ping / 2) : P.arcade}` });
+  const line = ping ? await slow(P.arcade, ping / 2) : null; // `cut()`: every open line to the game breaks (only with a ping)
+  vite(join(root, "matchmaker-frontend"), P.launcher, { BACKEND_URL: `http://127.0.0.1:${P.mm}` }); vite(here, P.game, { ARCADE_BACKEND_URL: `http://127.0.0.1:${line?.at ?? P.arcade}` });
   const up = async (u) => { for (let i = 0; i < 120; i++) { try { if ((await fetch(u)).ok) return; } catch { /* not up yet */ } await sleep(250); } throw new Error("not up: " + u); };
   await up(`http://127.0.0.1:${P.mm}/api/v1/health/`);
   run(opt("python", "python3"), ["-m", "daphne", "-b", "127.0.0.1", "-p", String(P.arcade), rehearse ? "arcade.tools.nebula_rehearsal:application" : "config.asgi:application"], join(root, "arcade-backend"), { ...process.env, PYTHONPATH: join(root, "sdk/python"), PYTHONDONTWRITEBYTECODE: "1", ...(rehearse ? { NEBULA_REHEARSAL: "1", NEBULA_LEDGER: book, ...rehearse } : {}),
@@ -63,5 +65,5 @@ export async function stack({ out, teams, tag, opt, errors, W = 1280, H = 720, o
   const signIn = async (p, name) => { await until(p, fill(`document.querySelector("input[aria-label=Name]")`, name), "name box"); await until(p, button("Play as this name"), "name button"); await until(p, `document.body.innerText.includes("Playing as")`, "signed in"); };
   const inGame = (p) => until(p, `location.port === "${P.game}" && !!window.__nebula?.ready && document.querySelector(".overlay").classList.contains("hidden")`, "in the match", 60);
   const board = `[...document.querySelectorAll(".neb-grid .sk-bn")].map((e) => e.textContent)`, status = `document.querySelector(".top .status").textContent`;
-  return { P, open, send, home, SEE, until, button, fill, field, signIn, inGame, board, status, ledger };
+  return { P, open, send, home, SEE, until, button, fill, field, signIn, inGame, board, status, ledger, cut: () => line?.cut() };
 }

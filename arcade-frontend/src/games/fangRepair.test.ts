@@ -8,7 +8,7 @@ import { KIT_KIND, lookOf, placeOf } from "./fangBuildings";
 import { HintSlot, HINT_TIERS } from "./fangHintSlot";
 import { ACT_KEYS, CLIP_FALLBACK, KIND, STATE, clipFor, phaseLine } from "./fangLogic";
 import {
-  BOWL_CLEAR, POSE, REST_TURN, newRest, workPose, Channel, OnceTips, REPAIR_BLOWS, REPAIR_FIRST, WAY_IN, sabDesc, standBy, SABOTAGE_S, TIP, TIP_SEEN_MS, WORK_CONTACT, WORK_DRAW_MAX, WORK_FACE, WORK_REACH, barDuskLine, blowIn, blowStep, LOW_REACH, mendClip, hurtAt, isHurt, mendingLine, placeName, repairTile, sabotageTarget,
+  BOWL_CLEAR, POSE, REST_TURN, newRest, placeStep, workPose, Channel, OnceTips, REPAIR_BLOWS, REPAIR_FIRST, WAY_IN, sabDesc, standBy, SABOTAGE_S, TIP, TIP_SEEN_MS, WORK_CONTACT, WORK_DRAW_MAX, WORK_FACE, WORK_REACH, barDuskLine, blowIn, blowStep, LOW_REACH, mendClip, hurtAt, isHurt, mendingLine, placeName, repairTile, sabotageTarget,
   sabotageTile, smithStand, workBuilding, workStand,
 } from "./fangRepair";
 import { CMD_KEYS, FangSelection, orderLine } from "./fangSelect";
@@ -323,10 +323,34 @@ describe("states 5 and 6: the clips and the blow on the building", () => {
     }
     it("fangScene.ts draws by it: the run clip only on the way in, and nothing walks a body back", () => {
       const t = src("./fangScene.ts");
-      expect(t).toContain("if (posed) workPose(a, rest, u.x, u.y, u.a, work, WORK_OUT, dt);");
+      expect(t).toContain("const posed = placeStep(a, a.work?.rest, u, work, WORK_OUT, chop ? CHOP_OUT : null, dt);");
+      expect(t.match(/chopEase|workPose\(/g)).toBeNull(); // one place moves a body, the one tested here
       expect(t).toContain("const step = posed && POSE.run, face = POSE.a;");
       expect(t).not.toContain("WORK_LINGER");
     });
+  });
+  it("every kind of work, frame by frame as the scene draws it: the body gets there, stops running and stays", () => {
+    const DT = 1 / 60, forge = row("forge", 300, 200), s = forgeStand(300, 200, 0);
+    const jobs: [string, number, string, BuildingRow | null, { x: number; y: number }][] = [
+      ["repair", STATE.repairing, "fang-worker", row("wall", 300, 200, { hp: 60 }), { x: 301.4, y: 197.9 }], ["repair, girl", STATE.repairing, "fang-worker-girl", row("brazier", 300, 200, { hp: 60 }), { x: 301.4, y: 197.9 }],
+      ["sabotage, gate", STATE.tearing, "fang-vampire", row("gate", 300, 200), { x: 300.6, y: 197.6 }], ["sabotage, brazier", STATE.tearing, "fang-vampire", row("brazier", 300, 200), { x: 301.4, y: 197.9 }],
+      ["forge", STATE.forging, "fang-worker", forge, { x: s.x + 0.04, y: s.y - 0.03 }], ["chop", 5, "fang-worker", null, { x: 300, y: 200 }], ["mine", 5, "fang-worker", null, { x: 300, y: 200 }]];
+    for (const [name, state, model, b, at] of jobs) {
+      const u = { ...at, a: 200, state }, o = { ox: 0, oy: 0 }, r = newRest(), out = { x: 0, y: 0, a: 0 };
+      const chop = name === "chop" ? { x: 300.7, y: 200.4 } : null; // its trunk; a miner has none and stays where the server has him
+      let work = 0, posed = false, ran = 0;
+      for (let i = 0; i < 120; i++) {
+        if (b) work = state === STATE.forging ? (smithStand([b], u.x, u.y, out) ? WORK_CONTACT : 0) : workStand(u.x, u.y, model, b, state === STATE.tearing, out);
+        posed = placeStep(o, r, u, work, out, chop, DT);
+        if (posed && POSE.run) ran++;
+      }
+      const to = b ? out : chop ?? u;
+      expect(Math.hypot(u.x + o.ox - to.x, u.y + o.oy - to.y), `${name}: off its stand`).toBeLessThan(0.01);
+      expect(posed, name).toBe(!!b);
+      if (!b) continue;
+      expect(work, name).toBe(WORK_CONTACT); expect([POSE.run, POSE.a], name).toEqual([false, out.a]);
+      expect(ran, name).toBeLessThan(state === STATE.forging ? 1 : 60); // the smith never takes a step
+    }
   });
   it("the vampire's hands close on the shut leaves of a gate, from either side", () => {
     for (const stone of [false, true]) for (const f of [0, 1, 2, 3]) for (const s of [-1, 1]) {

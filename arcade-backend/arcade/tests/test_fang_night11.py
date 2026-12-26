@@ -257,7 +257,41 @@ def play_night(g, n, until=None, check=None):
     return blood or {}, time.thread_time() - t0
 
 
-def assert_night_plan(g, n, blood, full):
+def watch_entries(log):
+    """For `play_night`: each bot's entries tonight as [second it went in, second it broke off, blood then], the last
+    two None until it breaks off (a blow struck first: it did not break off)."""
+    was = {}
+
+    def check(g):
+        f = F(g.speed)
+        for v in vampires(g):
+            vis = (getattr(v, "bnight", None) or {}).get("visit")
+            if vis is None or not g.night():
+                continue
+            rows, (n0, s0) = log.setdefault((g.day, v.uid), []), was.get((g.day, v.uid), (0, None))
+            if vis["entries"] > n0:
+                rows.append([g.night_t() / f, None, None])
+            if vis["stage"] == "out" != s0 and rows and rows[-1][1] is None and not vis["contact"]:
+                rows[-1][1:] = [g.night_t() / f, v.hp / v.max]
+            was[g.day, v.uid] = vis["entries"], vis["stage"]
+    return check
+
+
+def first_blow_limit(entries):
+    """VB1 item 2: the first blow by night second 120; by 155 only for a bot that went in before 120 and had to break
+    that entry off with its blood under WEAK_BLOOD (heavily damaged, it feeds first)."""
+    hurt = any(t < fvi.FIRST_BLOW_S and out is not None and b < fvi.WEAK_BLOOD for t, out, b in entries)
+    return 155.0 if hurt else fvi.FIRST_BLOW_S
+
+
+def test_only_a_bot_shot_out_of_an_early_entry_may_strike_late():
+    assert first_blow_limit([[95.0, 99.0, 0.40]]) == 155.0
+    for rows in ([], [[95.0, None, None]], [[95.0, 99.0, 0.67]], [[120.0, 124.0, 0.40]]):
+        assert first_blow_limit(rows) == fvi.FIRST_BLOW_S == 120.0, rows
+
+
+def assert_night_plan(g, n, blood, full, entries=None):
+    """`entries`: watch_entries' log, for the 155 s of a bot that was shot out of an early entry; None: 120 s for all."""
     f = F(g.speed)
     for v in vampires(g):
         st = v.bnight
@@ -272,7 +306,8 @@ def assert_night_plan(g, n, blood, full):
             elif nt is None and not full:
                 assert visit["stage"] != "done" and v.hp < fvi.WEAK_BLOOD * v.max, (n, v.uid, visit)
             else:
-                assert nt is not None and nt <= 120 * f, (n, v.uid, nt)
+                limit = first_blow_limit((entries or {}).get((n, v.uid), []))
+                assert nt is not None and nt <= limit * f, (n, v.uid, nt, limit, (entries or {}).get((n, v.uid)))
         feints = st["feints"]
         assert len(feints) <= bn.FEINT_MAX
         for fe in feints:
@@ -297,10 +332,18 @@ def no_siege(g):
 @pytest.mark.parametrize("n", [1, 2])
 def test_seeded_1v1_normal_nights_make_contact_by_mid_night_with_short_safe_feints(seed, n):
     g = bots(1, 1, seed=seed)
-    blood, wall = play_night(g, n, check=no_siege if n == 1 else None)
+    entries = {}
+    watch = watch_entries(entries)
+
+    def check(g):
+        watch(g)
+        if n == 1:
+            no_siege(g)
+
+    blood, wall = play_night(g, n, check=check)
     print(f"\n1v1 seed {seed} night {n}: contact {[g.night_contacts.get((n, v.uid)) for v in vampires(g)]} "
           f"feints {[len(v.bnight['feints']) for v in vampires(g)]} wall {wall:.1f} s")
-    assert_night_plan(g, n, blood, full=True)
+    assert_night_plan(g, n, blood, full=True, entries=entries)
     assert wall <= 5.0 * perf_scale()
 
 

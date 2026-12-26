@@ -81,12 +81,12 @@ export type FangModel = { parts: Parts; moving: Moving[]; tris: number; /** a to
 
 // ----------------------------------------------------------------------------------------------------- geometry kit
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
-type RGB = [number, number, number]
+export type RGB = [number, number, number]
 /** Vertex colours multiply the photo textures: fresh-cut log ends read as pale wood on the bark (as the 4a palisade). */
-const CUT: RGB = [2.1, 1.75, 1.35], PLAIN: RGB = [1, 1, 1], SPLIT: RGB = [1.85, 1.5, 1.15]
+export const CUT: RGB = [2.1, 1.75, 1.35], PLAIN: RGB = [1, 1, 1], SPLIT: RGB = [1.85, 1.5, 1.15]
 /** Fresh breaks (repairs brief 2): wood #a38a64 on the bark's and the planks' mean colour, stone a lighter clean grey. */
 const COAL: RGB = [0.75, 0.75, 0.78]
-const FRESH_BARK: RGB = [4.7, 4.4, 3.05], FRESH: RGB = [2.6, 2.2, 1.45], FRESH_STONE: RGB = [2.1, 2.1, 2.1]
+export const FRESH_BARK: RGB = [4.7, 4.4, 3.05], FRESH: RGB = [2.6, 2.2, 1.45], FRESH_STONE: RGB = [2.1, 2.1, 2.1]
 
 function paint(g: THREE.BufferGeometry, c: RGB): THREE.BufferGeometry {
   const n = g.attributes.position.count, a = new Float32Array(n * 3)
@@ -114,7 +114,7 @@ function boxGeo(sx: number, sy: number, sz: number, texM: number, grain: 'x' | '
 }
 
 /** Collects pieces per material, cut off at `lim` metres for a site being built. */
-class Builder {
+export class Builder {
   parts: Record<string, THREE.BufferGeometry[]> = {}
   constructor(public lim = Infinity, public seed = 1) {}
   get site() { return this.lim < Infinity }
@@ -187,7 +187,7 @@ class Builder {
 }
 
 /** A flat n-gon cap at `p` facing `n` (a log's sawn end). */
-function disc(p: THREE.Vector3, n: THREE.Vector3, r: number, sides: number): THREE.BufferGeometry {
+export function disc(p: THREE.Vector3, n: THREE.Vector3, r: number, sides: number): THREE.BufferGeometry {
   const g = new THREE.CircleGeometry(r, sides)
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), n.clone().normalize())).translate(p.x, p.y, p.z)
   return g

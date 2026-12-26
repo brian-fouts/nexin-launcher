@@ -235,7 +235,7 @@ export interface ShopItem {
   // an inventory item (Chonk Sticks step 8): a compact tooltip (cost line with `extra`, then `about`), sold from the popover
   item?: boolean;
   extra?: string[]; // more facts on the cost line (charges, sell value)
-  fullText?: string; // why it is greyed out (`full`): "Inventory full", "Stack full", "Yours"
+  fullText?: string; // why it is greyed out (`full`, or `poor` with a `price`): "Inventory full", "Stack full", "Yours"
   sell?: number; // you own it here: the cell offers "Sell <n>g" (clicked = sold, never bought)
   // a price in several goods (Of Fire and Fang's Build popover: "30 wood + 10 stone"): shown instead of cost + unit,
   // and `poor` says whether you can pay it (the gold comparison does not apply)
@@ -273,6 +273,15 @@ export function tileRects(cell: number, hot: string, it: ShopItem, big = false):
     : { x0: cell - T.pad - cw, y0: T.edge, x1: cell - T.pad, y1: T.edge + T.row }; // top right
   return { hot: hotR, pic: { x0, y0, x1: x0 + p, y1: y0 + p }, cost };
 }
+/** A multi-good price on a tile too small for it at full size (Fang's 52 px tiles on a phone): the largest of these sizes
+ *  at which every good shows whole, with its icon; 0 = the usual one. hud.css .cost.parts.t1 / .t2. */
+export const PART_SIZES = [{ font: 10, icon: TILE.icon, gap: 4, track: 0 }, { font: 9, icon: 10, gap: 1, track: -0.3 }, { font: 8.5, icon: 8, gap: 1, track: -0.5 }] as const;
+export function partsSize(cell: number, parts: readonly { n: number }[]): number {
+  if (parts.length < 2) return 0;
+  const chars = parts.reduce((s, q) => s + String(q.n).length, 0), em = parts.reduce((s, q) => { const t = String(q.n), m = t.startsWith("-") ? 1 : 0; return s + (t.length - m) * 0.65 + m * 0.6; }, 0);
+  const at = PART_SIZES.findIndex((p) => em * p.font + chars * p.track + parts.length * (p.icon + p.gap) <= cell - 2 * TILE.edge);
+  return at < 0 ? PART_SIZES.length - 1 : at;
+}
 export const rectsOverlap = (a: TileRect, b: TileRect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 export const costText = (i: ShopItem) => i.mark ?? (i.held ? "held" : isMax(i) ? "MAX" : i.price ?? (i.cost ? `${i.cost}${i.unit ?? "g"}` : "free"));
 /** Can't pay it: `poor` when the item says, else less gold than its cost. */
@@ -295,7 +304,7 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
     const u = i.unit ?? "g";
     const rich = !isPoor(i, gold), can = rich && !i.full;
     if (i.price !== undefined) return { title, can, lines: [`Cost: ${i.price}`, ...(i.about ? [i.about] : []),
-      i.full ? i.fullText ?? "Full" : can ? i.foot ?? "Click to get it" : "Not enough in the stores"] };
+      i.full ? i.fullText ?? "Full" : can ? i.foot ?? "Click to get it" : i.fullText ?? "Not enough in the stores"] };
     return { title, can, lines: [i.cost ? `Cost: ${i.cost}${u}${rich ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}` : "Free",
       ...(i.about ? [i.about] : []), i.full ? "All 5 slots are full: use one up first" : can ? "Click to get it" : "Not enough coins"] };
   }

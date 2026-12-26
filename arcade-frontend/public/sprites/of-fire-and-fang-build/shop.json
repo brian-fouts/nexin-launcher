@@ -1,6 +1,6 @@
 {
- "image": "shop-16dc811c.png",
- "width": 928,
+ "image": "shop-fffda87b.png",
+ "width": 960,
  "height": 960,
  "frames": {
   "wall": {
@@ -198,6 +198,24 @@
   "forge": {
    "x": 480,
    "y": 800,
+   "w": 160,
+   "h": 160
+  },
+  "ord-plan": {
+   "x": 640,
+   "y": 800,
+   "w": 160,
+   "h": 160
+  },
+  "ord-propose": {
+   "x": 800,
+   "y": 480,
+   "w": 160,
+   "h": 160
+  },
+  "ord-village": {
+   "x": 800,
+   "y": 640,
    "w": 160,
    "h": 160
   }

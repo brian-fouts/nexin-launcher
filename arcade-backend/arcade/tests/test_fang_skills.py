@@ -884,6 +884,27 @@ def test_nothing_of_it_in_a_row_a_static_or_a_vampires_view():
     assert not {"sk", "bh", "skills"} & (set(g.static("h0")) | set(g.static("v0")) | set(g.static(WATCHER)))
 
 
+def test_the_matchs_first_title_is_one_event_with_a_name_for_the_humans_alone():  # item 9
+    g = game(humans=2)
+    a, b = workers(g)[:2]
+    g.fx = []
+    train(g, a, CARP, 0.29)
+    assert not [e for e in g.fx if e["k"] == "title"]
+    train(g, a, CARP, 0.31)
+    line = [e for e in g.fx if e["k"] == "title"]
+    assert line == [{"k": "title", "side": H, "n": g.name_of(a.uid), "c": CARP + 1}]
+    train(g, b, 0, 0.5)
+    train(g, a, CARP, 0.9)  # a second title and a master's: nothing more
+    a.alive = False
+    train(g, workers(g)[2], 1, 0.5)
+    assert [e for e in g.fx if e["k"] == "title"] == line
+    assert [g.fx_visible(p, line[0]) for p in ("h0", "h1", "v0", WATCHER)] == [True, True, False, False]
+    g.bots_only = lambda: True  # a watcher of a bots-only room, or after the end, sees side events: not this one
+    assert not g.fx_visible(WATCHER, line[0]) and not g.fx_visible("v0", line[0])
+    g.result = "Humans win"
+    assert not g.fx_visible(WATCHER, line[0]) and not g.fx_visible("v0", line[0])
+
+
 def _townsfolk(g, skill, marked, still=False):
     for v in g.units.values():
         if v.sk is None:

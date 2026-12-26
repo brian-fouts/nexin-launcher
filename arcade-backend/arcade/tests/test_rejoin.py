@@ -13,6 +13,7 @@ from nexin_game import MatchmakerClient, SeatError
 from nexin_game import server as sdk_server
 
 from arcade import catalog, nexin, room as room_mod
+from arcade.games import een
 from arcade.room import Room
 
 from .conftest import Clock, Sock, lineup
@@ -338,6 +339,28 @@ async def test_two_sockets_for_a(slug):
     assert a.states() and a2.states()
     await m.leave(a)
     assert m.room.game.connected[pid] is True and pid in m.room.humans_connected()
+
+
+@pytest.mark.asyncio
+async def test_een_turn_stays_when_the_old_line_closes_after_the_new_one_came():
+    """A quick reload: the new connection is there before the old one's end arrives. They were never away: their turn runs its
+    full clock, with the same hand. Only when the last line closes does the away clock start."""
+    m, a, b = await started("een")
+    g, pid = m.room.game, m.pid("a")
+    while g.cur != pid:  # b's own turn first (their clock passes it)
+        m.ticks(0.5)
+    m.ticks(0.1)
+    hand, deadline = list(g.seats[pid]["hand"]), g.deadline
+    a2 = await m.join("a")
+    m.ticks(0.2)
+    await m.leave(a)
+    assert pid in m.room.humans_connected() and g.connected[pid] is True and not g.away(pid)
+    assert m.gs.get(m.sid).connected_players().count("a") == 1
+    assert g.passes_at() == g.deadline == deadline
+    m.ticks(een.AWAY_SECONDS + 1)
+    assert g.cur == pid and list(g.seats[pid]["hand"]) == hand
+    await m.leave(a2)
+    assert g.away(pid) and g.passes_at() < deadline + een.AWAY_SECONDS
 
 
 @pytest.mark.asyncio

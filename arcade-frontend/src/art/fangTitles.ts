@@ -9,8 +9,8 @@ export const TITLE_ATLAS = { w: 512, h: 256, cols: 2, rows: 9, cellW: 256, cellH
 /** The HUD's serif (hud.css --hud-serif), bold. */
 export const TITLE_SERIF = 'Georgia, "Palatino Linotype", "Book Antiqua", serif'
 export const TITLE_BONE = '#e4dac4', TITLE_EDGE = '#0c0c0c'
-/** CSS px of the text on screen, px above the drawn head (selected: clear of the brass marker), opacity, fade seconds. */
-export const TITLE_LOOK = { px: 12, phonePx: 11, above: 8, aboveSelected: 26, day: 0.9, night: 0.75, fade: 0.2, pad: 4, max: 12, phoneMax: 6 } as const
+/** CSS px of the text on screen, px above the drawn head (selected: above the top of the brass marker, which grows with the view), opacity, fade seconds. */
+export const TITLE_LOOK = { px: 12, phonePx: 11, above: 8, aboveMark: 3, day: 0.9, night: 0.75, fade: 0.2, pad: 4, max: 12, phoneMax: 6 } as const
 
 /** A text's cell in the atlas, px from the top left. */
 export function titleCell(i: number): { x: number; y: number; w: number; h: number } {
@@ -38,9 +38,9 @@ export const titlePhone = (w: number, h: number) => w < 600 || h < 320
 export const titleScale = (phone: boolean) => (phone ? TITLE_LOOK.phonePx : TITLE_LOOK.px) / TITLE_ATLAS.font
 
 export interface Box { x0: number; y0: number; x1: number; y1: number }
-/** A label's box in CSS px: centred over the head's top, `atlasW` its text's width in the atlas. */
+/** A label's box in CSS px: centred over the head's top (selected: over the brass marker's top), `atlasW` its text's width in the atlas. */
 export function titleBox(headX: number, headTopY: number, atlasW: number, selected: boolean, phone: boolean): Box {
-  const k = titleScale(phone), hw = atlasW * k / 2, y1 = headTopY - (selected ? TITLE_LOOK.aboveSelected : TITLE_LOOK.above)
+  const k = titleScale(phone), hw = atlasW * k / 2, y1 = headTopY - (selected ? TITLE_LOOK.aboveMark : TITLE_LOOK.above)
   return { x0: headX - hw, y0: y1 - TITLE_ATLAS.cellH * k, x1: headX + hw, y1 }
 }
 

@@ -164,7 +164,7 @@ new texture. Rest scale 0 on both bodies, so other clips need no track for it. T
 
 **Look:** the HUD's serif, bold, bone `#e4dac4`, 2 px dark edge `#0c0c0c`. No plate, icon, colour per trade, glow or animation. "Master" is only the word in front.
 - **Size is in screen pixels, not metres:** 12 CSS px on a desktop, 11 on a phone. Opacity 0.9 by day, 0.75 at night, so it doesn't shine.
-- **Place:** centred, 8 px above the drawn head; 26 px when the villager is selected, clear of the brass marker. Drawn over buildings (your own villager behind
+- **Place:** centred, 8 px above the drawn head; selected: 3 px above the brass marker's highest point, which grows with the view, so they never cross at any window size. Drawn over buildings (your own villager behind
   a wall is still yours). Never outside the play view, never over the HUD.
 - **Who:** titled villagers and soldiers this player's view shows right now. None on untitled, last-seen, dead or dragged bodies, heroes, or a vampire's screen.
 

@@ -109,8 +109,9 @@ export const FANG_BUILDINGS: Building[] = ([
   ['brazier', 'Brazier', 'An iron bowl on a dry-stone stand, burning bright at night; lights a wider circle than a torch.', ['The brazier is torn down.', ...R]],
   ['bell', 'Alarm bell', 'A bronze bell in a 3 m timber frame; press Ring: it swings, the clapper lags, it settles.', [...R, 'the bell swings and settles']],
   ['forge', 'Forge', 'A stone hearth and chimney under half a roof, an anvil in the open yard, a rack with a bow, a sword, an axe and a pike. The fire is banked: it gives no light.', ['New building: the forge.']],
-  ['run', 'Wall run', 'Wood and stone wall sections side by side with the gate, a watchtower and a torch, as a village grows.', ['wood and stone sections join neatly']],
+  ['run', 'Wall run', 'Wood and stone wall sections side by side with the gate, a watchtower and a torch, as a village grows.', ['Walls now join up at corners and steps.', 'wood and stone sections join neatly']],
   ['bush', 'Berry bush', 'Dark berries on a low shrub, full to picked (left to right); picking takes the berries one cluster at a time.', ['berries easy to see from the game camera', 'bush empties as berries are picked']],
+  ['plan', 'Plan outlines', 'A planned town marked on the ground: walls, gates, watchtower, forge, bell, brazier, torch and a corner.', ['How planned buildings are marked on the ground.', 'The three town plans.']],
 ] as [YardScene, string, string, string[]][]).map(([yard, name, blurb, review]) => ({ id: `fang-${yard}`, name, kind: 'fang' as const, yard, blurb, usedIn: 'Of Fire and Fang', review }))
 
 BUILDINGS.push(...SQUABBLE, SHOP_STALL, ...FANG_BUILDINGS)
@@ -147,11 +148,11 @@ export const STAGES: [number, string][] = [[0, 'Intact'], [1, 'Scratched'], [2, 
 /** What the Stronghold shows, for art feedback (§12b): only the controls this building has, and only changed ones. */
 export function artRef(s: {
   b: Pick<Building, 'id' | 'kind'>; level: number; stage: number; burning: boolean; firing: boolean; gameCam: boolean
-  fang: { tier: string; state: string; sabotaged?: boolean; time: string; gameCam: boolean }; fill: number
+  fang: { tier: string; state: string; sabotaged?: boolean; corners?: boolean; next?: boolean; time: string; gameCam: boolean }; fill: number; pictures?: boolean
 }): ArtRef {
   const k = s.b.kind
   const pairs: Parameters<typeof artView>[0] = k === 'fang'
-    ? [['tier', s.fang.tier, 'wood'], ['state', s.fang.state, 'built'], ['broken', !!s.fang.sabotaged, false], ['light', s.fang.time, 'noon'], ['cam', s.fang.gameCam ? 'game' : null], ['fill', s.fill, -1]]
+    ? [['tier', s.fang.tier, 'wood'], ['state', s.fang.state, 'built'], ['broken', !!s.fang.sabotaged, false], ['corners', !!s.fang.corners && s.b.id === 'fang-run', false], ['next', !!s.fang.next && s.b.id === 'fang-plan', false], ['pictures', !!s.pictures && s.b.id === 'fang-plan', false], ['light', s.fang.time, 'noon'], ['cam', s.fang.gameCam ? 'game' : null], ['fill', s.fill, -1]]
     : k === 'squabble' || k === 'shop' ? [['cam', s.gameCam ? 'game' : null], ['level', k === 'squabble' ? s.level : null, 1]]
       : k === 'tower' ? [['level', s.level, 1], ['fire', s.firing, false]]
         : k === 'model' ? [] : [['stage', s.stage, 0], ['fire', s.burning, false]]

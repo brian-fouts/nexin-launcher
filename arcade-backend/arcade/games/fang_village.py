@@ -171,6 +171,8 @@ REFUSALS = {
     "plan_wood": "The plan waits: not enough wood. The nearest trees are {place}",
     "plan_stone": "The plan waits: not enough stone. The quarry is {place}",
     "plan_short": "The plan waits: not enough {what}",
+    "forge_short": "The forge waits: not enough {what}",
+    "forge_lamps": "The forge waits: wood kept for the lights",
     "mend_none": "That building needs no repair",
     "mend_dark": "Too dark to repair until dawn.",
     "mend_short": "Repairs wait: not enough {what}",

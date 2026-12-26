@@ -751,6 +751,8 @@ Brief: [of-fire-and-fang.md](of-fire-and-fang.md). General rules from it:
     - every vertex group stays near its bones (boots ≤ 6 cm from the foot);
     - walking mid-stance knee ≤ 20°.
   - Held tools have real thickness (an axe head is a wedge, never a flat plane).
+- **Walls join (owner 2026-12-25):** pieces of one wall read as one unbroken line, at corners and where the line steps sideways, in every tier and state; the look never shows an opening that isn't one.
+- **Planned buildings** are marked as flat pale cord on the ground, unlit but dimmed with the night: no glow, no circle (that means selected), nothing standing up. Details: `of-fire-and-fang-plans.md`.
 
 ## Flintlock Flags arena textures (2026-12-11, level art step 2)
 

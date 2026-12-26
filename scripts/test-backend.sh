@@ -8,6 +8,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [[ -n "${NEXIN_QUEUE_HELD:-}" || "${NEXIN_QUEUE:-on}" == off ]] || exec "$ROOT/scripts/queue.sh" run --name "test-backend $*" -- "$0" "$@"  # one Docker job at a time (scripts/queue.sh)
 svc=${1:?service}; shift
+[[ "$svc" != arcade-backend ]] || "$ROOT/scripts/tests/test_rejoin_games.sh" --self-test
 case "$svc" in
   matchmaker-backend) image_repo=matchmaker-backend ;;
   game-backend) image_repo=checkers-backend ;;
