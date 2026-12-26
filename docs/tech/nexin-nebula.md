@@ -172,6 +172,9 @@ J11b **No press is lost.** Every input says `go`: how often thrust was pressed f
    game's page listens. A key held since before the page (a rematch) counts through its repeats, only while the docks are shut.
    What went wrong before: a ship had to hear "no key" first, and that first message was dropped because the room was still
    loading. Checks: `test_nebula_press.py`, `scripts/nebula-press.mjs` (54 starts at a 190 ms ping).
+J11c **Storage a browser blocks** (every arcade game): only `arcade-frontend/src/storage.ts` touches it, and it never throws; the game
+   starts with default settings. Without it a reload doesn't go back in by itself (nothing would stop a loop of hops) but says so.
+   Check: `scripts/nebula-storage.mjs`, all twelve games under Chrome's own block.
 J12 **During the deploy:** running matches and locked games are safe.
 
    | Matchmaker | Arcade release | Result |

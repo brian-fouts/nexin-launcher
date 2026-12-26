@@ -55,7 +55,7 @@ arcade service (no new pod, host, DNS or CloudFront change: `arcade.loki-console
   The HUD status line says what happened: "Time's up: you drew a card", "Time's up: the colour stays amber". A
   disconnected player's turn passes after 5 s (`AWAY_SECONDS`; a page reload fits inside) instead of the whole turn; it
   is theirs again the moment they are back. If nobody plays a card for 5 minutes (`NO_PLAY_SECONDS`) the match ends:
-  "Nobody won: no card was played for 5 minutes", which also heads the results table.
+  "Nobody won: no card was played for 5 minutes", said once on the results screen, above one table of everybody.
 - **Seats:** launcher lobby `_list(4, "Players")` with a bots count (default 3); Start needs 2+ seats filled (humans +
   bots). Roster locked: late arrivals watch (up to 10 watchers). No share/invite in the game.
 - **Bots (fair perception, owner):** a bot decides from exactly the per-player view a human gets (own hand, top card,

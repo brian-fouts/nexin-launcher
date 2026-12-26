@@ -6,6 +6,7 @@
 // hero places it (R turns walls and gates, Esc drops the pick); the command bar gives orders to the villagers near you
 // (F follow, G gather, E build sites, H hold, Q ring the bell); food, water, wood and stone sit in the top bar; the
 // first match's hints in the bottom panel's hint slot. Nothing is drawn over the 3D view but the popover.
+import { stored } from "../storage";
 import { NightLosses, PLAQUE_MEANING, PlaqueFades, bellLine, drawPlaque, freshKnown, noticeLine, placePlaques, plaqueWants, reportKey, reportLine, takenLine, type InfoLine, type KnowRow } from "./fangKnow";
 import { HintSlot, type HintTier } from "./fangHintSlot";
 import type { HintLook } from "./hud";
@@ -35,7 +36,7 @@ import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
 import { BuildMode, NO_GROUND, TURN_HINT, ownSiteAt, tileAction, tileRefusal } from "./fangBuildMode";
 import { COVER_TIP, NIGHT1_TIP, NIGHT1_TIP_S, SeenWatch, VampireGoals, duskLine, litRadius, shotLine, tileReasons, toNightfall, torchLine, type VampireTile } from "./fangTeach";
 
-/** The first match's hints show until the player has lived through a whole first day and night (localStorage). */
+/** The first match's hints show until the player has lived through a whole first day and night (storage.ts). */
 const HINTS_DONE = "fang-hints-done";
 const ACTS = [
   { key: "strike", hot: "X", label: "Strike", desc: "strike the nearest foe you see in reach, or claw the building you stand at" },
@@ -115,7 +116,7 @@ export default function fang(c: GameCtx): GameClient {
   const arrows = new EdgeArrows(); // step 14: home + ally edge arrows (human players)
   let allies: number[][] = []; // step 14 (FE2): the view's "al", other human heroes [uid, x*10, y*10]
   const onScreen = (x: number, y: number, w: number, h: number, out: Float64Array) => scene.onScreen(x, y, w, h, out);
-  let hintsOn = (() => { try { return !window.localStorage?.getItem(HINTS_DONE); } catch { return true; } })();
+  let hintsOn = !stored.getItem(HINTS_DONE);
   const human = () => isPlayer && me?.side === HUMANS && !!me?.alive;
   // ---------------------------------------------------------------- step 9: select villagers and command them (Bling)
   const sel = new FangSelection();
@@ -576,7 +577,7 @@ export default function fang(c: GameCtx): GameClient {
       if (bm.picked && !human()) drop(); // the hero died: nothing to place
       ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen), workLine(now));
       const [phase, left, day] = clockAt(t, speed);
-      if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; try { window.localStorage?.setItem(HINTS_DONE, "1"); } catch { /* private mode */ } }
+      if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; stored.setItem(HINTS_DONE, "1"); }
       if (human() && village) {
         const built: Record<string, number> = {};
         for (const r of rows) if (r.stage >= 3) built[r.kind] = (built[r.kind] ?? 0) + 1;

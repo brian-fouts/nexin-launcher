@@ -5,6 +5,7 @@
 // the Flag bottom panel"): actions 2x2 | the log (kills, flags) | the team board | the 3x2 inventory. At your base or while dead, B opens Supplies (gadgets) and C the
 // Armory (guns); a click buys. Neither popover ever opens by itself.
 // Server-authoritative: this only sends intent and draws what the server lets you see.
+import { stored } from "../storage";
 import { wrapLog, type LogKind } from "./hudLogic";
 import "./flintlock.css";
 import { loadClips, play } from "../audio";
@@ -48,7 +49,6 @@ export default function flintlock(c: GameCtx): GameClient {
   let prefs: Prefs = {};
   let slotKey = ""; // the bar's slot tiles repaint only when this changes (FS3)
   let tilesBuilt = false, fireGun = "";
-  const store = () => { try { return window.localStorage; } catch { return null; } };
   let last = performance.now();
   let lastG: any = null;
   let statusShown = false; // the HUD status line shows the arena loading / error (C3)
@@ -168,7 +168,7 @@ export default function flintlock(c: GameCtx): GameClient {
 
   const drag = new SlotDrag((i) => shell.bar.tileEl(`slot-${i}`), (i) => !!slots[i], (i, j) => {
     ({ slots, prefs } = swap(slots, prefs, i, j));
-    savePrefs(store(), prefs);
+    savePrefs(stored, prefs);
     paintSlots();
     if (shop?.isOpen) paint("supplies");
   }, SLOT_COUNT);
@@ -231,7 +231,7 @@ export default function flintlock(c: GameCtx): GameClient {
     state(g, events, s, now) {
       if (s) {
         st = s as Static;
-        prefs = loadPrefs(store(), Object.keys(st.gadgets));
+        prefs = loadPrefs(stored, Object.keys(st.gadgets));
         slots = emptySlots();
         scene.arena(st);
         tilesBuilt = false;
@@ -288,7 +288,7 @@ export default function flintlock(c: GameCtx): GameClient {
         tiles();
         const r = reconcile(slots, me.inv ?? {}, prefs);
         slots = r.slots; prefs = r.prefs;
-        if (r.changed) savePrefs(store(), prefs); // GD5: a gadget's first slot is its key from now on
+        if (r.changed) savePrefs(stored, prefs); // GD5: a gadget's first slot is its key from now on
         paintFire(me.gun ?? "musket");
         paintSlots();
         if (shop && armory) {
