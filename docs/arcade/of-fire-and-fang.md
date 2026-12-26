@@ -7038,6 +7038,14 @@ Each ships alone; where a design needs a later one, it ships without that part a
     team with a human never votes or proposes, also while that person is idle or gone; an all-bot team chooses alone;
     a person alone switches at once, one with an idle teammate doesn't; vampires and watchers never receive
     `ring_n`, ghosts, plan or vote (shared leak test).
+    - **Built (2026-12-26, branch work/fang-tp, `fang_town.py`):** as items 5 and 8. Where the plan was open:
+      (1) `pv` carries one number more, the plan proposed ("Ben: Stone Ring?"), and its third is the plan that stands if nobody votes: at the start the default;
+      (2) the humans' static also carries `offer`, so "Change plan" can show the greyed rows before anybody proposes; it is checked at each dawn and proposal;
+      (3) distances go over the open land, buildings left out: a wall that fell unseen can't change the offer. A herd counts as gone once a human stood where it grazed;
+      (4) the default's random numbers are made from the match's state **without drawing one**, so no seeded match or test moves;
+      (5) the pause also follows a switch made at once; the plan in force can be proposed again, which puts removed pieces back; a vote nobody casts leaves them out;
+      (6) "8 m" is to the storehouse's middle. `ring_n` is the plan's line from this step on; bots build their old ring until 27b.
+      **Measured:** 0.003 ms a tick; an open vote 23 B a second; human view 1503 B a second more at max load (limit 1536), 4.0 KB with every list in one message.
 27. **TP4b building the plan** - game-dev; arcade-backend; no deploy. Two parts. The next piece is worked out **once per
     change** (buildings, damage or plan, plus a 1 s retry), not per builder; builders take from it and claim (TP-C3).
     - **27a the "Build the plan" job:** standing job a player gives; repair first (step 10), then the next piece the stock

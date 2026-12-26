@@ -13,7 +13,7 @@ from arcade import catalog, room as room_mod
 
 from arcade.games import fang, fang_vampire
 
-from . import test_fang_forge as fo, test_fang_repair as rp, test_fang_sabotage as sab, test_fang_skills as sk
+from . import test_fang_forge as fo, test_fang_town as tn, test_fang_repair as rp, test_fang_sabotage as sab, test_fang_skills as sk
 from .conftest import BOT, Clock, Sock, lineup, make_room, seat
 
 SLUGS = sorted(catalog.GAMES)
@@ -28,7 +28,7 @@ BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
 ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
                      r"pay|beam|play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat|order_mend|"
                       r"start_sabotage|claw|free_act|give_by_hand|unhand|order_forge|unsmith|forge_act|"
-                     r"choose)(_|$)")
+                     r"choose|plan_act|order_plan|vote|propose|switch_plan)(_|$)")
 HELD = {  # what the one who drops out was holding or had ordered when the line went dead
     "bounty-hunters": [{"mx": 0, "my": 0, "gx": 800, "gy": 60, "ax": 800, "ay": 500}],
     "chonk-sticks": [{"mx": 0, "my": 0, "gx": 300, "gy": 80, "ax": 800, "ay": 300}],
@@ -448,6 +448,58 @@ def test_the_smith_a_person_named_stays_theirs_while_they_are_away():
     for _ in range(20 * g.TICK):
         g.step(rp.DT)
     assert g.smithies[b.bid].smith == 0
+
+
+# ------------------------------------------------------------ Of Fire and Fang: the town plan (TP step 26, TP-R19)
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+def test_nobody_votes_on_the_town_plan_for_a_person(here):
+    """A person with two Hard bot teammates and the vote of the start open: nobody picks for them, no bot picks or proposes,
+    and with no vote at all it is the random default that comes, not a bot's wish."""
+    g = rp.game(bots=2, vampires=3, skill="hard")
+    leave(g, "h0", here)
+    acts, _ = spy_on_actions(g, set(g.by_pid))
+    g.vampire_bot = lambda u: None
+    r = g.town_round
+    while g.town_round is not None:
+        assert g.town_round is r and r.picks == {} and g.town_plan == -1 and g.t < 31
+        g.step(rp.DT)
+    for _ in range(30 * g.TICK):
+        g.step(rp.DT)
+        assert g.town_plan == g.town_default and g.town_round is None and g.town_rounds == 1
+    assert not [a for a in acts if a[0].lstrip("_").startswith(("plan_act", "vote", "propose"))]
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
+def test_no_bot_changes_a_persons_town_plan(night, here):
+    """Their plan has gone off the offer and a dawn passes: it stays, no vote opens, nothing is proposed."""
+    g = rp.game(bots=2, vampires=3, skill="hard")
+    tn.decide(g, tn.T.FIRELIGHT)
+    ver = g.town_ver
+    leave(g, "h0", here)
+    rp.clock(g, rp.FALL + 30 if night else 540 + 30)
+    g.res["wood"] = 0
+    acts, _ = spy_on_actions(g, set(g.by_pid))
+    g.vampire_bot = lambda u: None
+    g.town_dawn()
+    assert tn.T.FIRELIGHT in g._town_scarce and (tn.T.FIRELIGHT, tn.T.OK) in g.town_offer
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+    assert g.town_plan == tn.T.FIRELIGHT and g.town_ver == ver and g.town_round is None and g.town_rounds == 1
+    assert not [a for a in acts if a[0].lstrip("_").startswith(("plan_act", "vote", "propose"))]
+
+
+def test_a_bots_seat_can_neither_vote_nor_propose_beside_a_person():
+    g = rp.game(bots=2)
+    bot = next(p for p in g.bots if g._side_of(p) == fang.HUMANS)
+    for here in (True, False):
+        g.set_connected("h0", here)
+        g.command(bot, tn.vote(g, 1))
+        assert g.town_round.picks == {}
+    tn.decide(g, 0)
+    tn.ready(g, bot)
+    g.command(bot, tn.propose(1))
+    assert g.town_plan == 0 and g.town_round is None
 
 
 # ------------------------------------------------- Of Fire and Fang: jobs given by hand and Free (VS step 17a)

@@ -1487,7 +1487,7 @@ TP-R5 **Static, humans only.** `_side_static(HUMANS)` gets `plan: [index, versio
 TP-R6 **A plan change must not touch `static_version`:** a watcher's `static_key` is that number, so a bump would tell it the moment. A `plan_ver` of its own goes into the HUMANS key only.
     Test: `static_key` of every vampire and of a watcher unchanged over vote, default, switch, removal and order; humans get exactly one resend each.
 TP-R7 **View, humans only** (`village_view`), <= **50 B a second** on average at max load:
-    - `pv`, only while a vote is open: `[round, end clock x 10, current plan or -1, proposer uid or 0, my pick or -1, [plan, votes, reason code], ...]`, on change (one send) and every 2 s. The client counts down itself.
+    - `pv`, only while a vote is open: `[round, end clock x 10, the plan that stands if nobody votes (at the start: the default), proposer uid or 0, plan proposed or -1, my pick or -1, [plan, votes, 0 / 1 resource gone / 2 short of wood], ...]`, on change and every 2 s. The client counts down itself.
       The mark for "first pick" isn't sent: the server decides ties;
     - `pb`: uids with the "Build the plan" order, on change and every 4 s. The reason it waits is an fx to the one who gave the order.
     VS leaves 56 B a second (1480 of 1536), so nothing else fits, and **the limit isn't raised.** If the max-load test shows more than 1536: `mend` goes from every 1 s to every 2 s (about 25 B a second back). ST must find its own room the same way.
@@ -1498,7 +1498,7 @@ TP-R8 **A vampire or watcher must not get, in any form:** the plan, the offer, a
 |---|---|
 | `_static_all`, `ring_n`, static resend timing | TP-R5, TP-R6 |
 | Building rows | no new field or state; a plan site is any site; `_vrow` already zeroes the owner; vampires get it when seen |
-| Match's random numbers | plan picks use their own `random.Random`, seeded by **one** draw at start whatever happens later; else every later roll seen by a vampire would move with the vote |
+| Match's random numbers | plan picks use their own `random.Random`, seeded from a hash of the match's random state at the start, **drawing nothing** (as built: one draw would have moved every seeded match); else every later roll seen by a vampire would move with the vote |
 | fx, notices, dawn lines, coach, results | `side=HUMANS` or `to=pid` only; results name no plan |
 | Refusals, acts | an act from a vampire, watcher or bot seat: silent no-op, same as an unknown one |
 | Bundle and map | TP-R1. Pictures are the same files for everybody; a person's panel loads **all three at once**, never the chosen one alone |

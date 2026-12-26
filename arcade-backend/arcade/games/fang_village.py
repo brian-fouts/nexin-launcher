@@ -163,6 +163,11 @@ REFUSALS = {
     "forge_front": "No room for the smith: turn the forge",
     "forge_yard": "The smith works here: build elsewhere",
     "no_forge": "There is no finished forge",
+    "plan_off": "That plan is not on offer now",
+    "plan_open": "A vote is open: pick a plan there",
+    "plan_far": "Stand by a storehouse to change the plan",
+    "plan_night": "Plans change by day, not near nightfall",
+    "plan_wait": "The next vote can start in {s} s",
     "mend_none": "That building needs no repair",
     "mend_dark": "Too dark to repair until dawn.",
     "mend_short": "Repairs wait: not enough {what}",
@@ -1024,6 +1029,10 @@ class Village:
             self.arm_act(pid, u, msg)
         elif t == "forge":  # VS-R18, R20: the orders' limiter
             why = self.forge_act(pid, msg) if self._follow_rate_ok(pid) else why_("too_fast")
+            if why:
+                self.refuse(pid, why)
+        elif t == "plan":  # TP-R9: a vote on the town plan, or a proposal
+            why = self.plan_act(pid, u, msg)
             if why:
                 self.refuse(pid, why)
         elif t == "ring":
