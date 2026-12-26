@@ -1672,19 +1672,19 @@ ST-R7 **Existing paths only:** `_arm_take` / `_start_arm`, `buy_settler`, the ga
 ST-R8 **Lights first** changes the repair list's order only while the lights target is on (the brief's decision, kept).
 
 **What it may know**
-ST-R9 **Memory only.** Buildings and lights: `hrows`, never `buildings` or `lights` for a count or a choice. People: a roster of uid -> (kind, weapon, last job, hand mark). Someone who died unseen stays in it, also after the body is gone, until `dead_known` or until one person was told (missing, taken).
+ST-R9 **Memory only.** Buildings and lights: `hrows`, never `buildings` or `lights` for a count or a choice. People: a roster of uid -> (kind, weapon, last job, hand mark). Someone who died unseen stays in it, also after the body is gone, until the village knows (UD-R5: `dead_known`, or one living hero was told). It is the roster UD1 builds.
     Everything counts from the roster: soldiers, gatherers of K and U, villagers on a good, half of the free ones, the reason code. A dead one is never picked; if it was the only one free, the code stays what it was.
     Stock is the real stock (the page shows it). Village size uses `r[4] + r[6]`, which the page has too.
-    Test, `assert_human_blind` over 60 s, target set, against the same without the loss: a light broken unseen; a bowman, a wood gatherer, an arming recruit killed unseen: same `tg`, events, stock and orders. Compare the fields this step adds and who was sent; see "Open" for the rows.
+    Test, `assert_human_blind` over 60 s, target set, against the same without the loss: a light broken unseen; a bowman, a wood gatherer, an arming recruit killed unseen: same `tg`, events, stock and orders. Compare the fields this step adds and who was sent; the rows are UD-R7's.
 ST-R10 **Nothing for vampires and watchers:** no `tg`, no edit line, no reason line, in no static or key, also bots-only and after the end (tested in `fx_visible` before the watcher's branch, as `plan` and `title`). `assert_vampire_blind`: target / none, edit / none, met / short, all out of sight, 100 ticks, byte-equal.
     The source test of the vampires' files gets the new names. What a vampire sees people do in its sight is accepted.
 
 **Wire and lines**
-ST-R11 **`tg`** (humans only): flat `[k, n, code, now, ...]`, only the targets that are on; `[]` when none is.
+ST-R11 **`tg`** (humans only): flat `[k, n, code, ...]`, only the targets that are on; `[]` when none is.
     - **Sent, also when empty:** in the first view of every human connection (each `set_connected(pid, True)`, a second tab and a rejoin included, and the start of the match), in one view on a change (at most once a second), and every 4 s for the whole match. The client hides the popover until one has arrived.
-    - **Size:** <= **150 B a second**, all of ST's share, with all ten rows changing every second. By count: ten full rows are 115 B a view, so 115 a second plus 29 for the 4 s repeat = 144. Nothing on: 2 B a second.
+    - **Size:** <= **150 B a second**, all of ST's share, with all ten rows changing every second. By count, with `vc` (UD-R8): ten full rows about 90 B and `vc` 25 B a view, so 115 a second plus 29 for the 4 s repeat = 144.
     - Test: first view at the start, on a rejoin and for a second tab has `tg: []` with nothing set; so has a view every 4 s; the last target switched off sends `[]` in the next view; still none for a vampire or a watcher.
-    `now` is new and sent only as a number for the four soldier rows and lights, 0 for the others: the client can't work out who counts as known. The client takes stock and village size from `r`. No static field, no version.
+    The numbers now come from `vc` (UD-R8: free workers, soldiers by weapon, lights) and from `r` (stock, village size), sent whether a target is on or not. No static field, no version.
 ST-R12 **Lines.** Edit: event `tgset` `{n, k, a, b}`, side humans, one a player and target per 2 s, first old and last new value. **New cap for the whole team: 2 lines a second**, the rest wait merged in order and the last value always comes. 6 people x 10 targets could send 30 a second otherwise.
     Reason: event `tgwait` to the setter alone, once a target a day. Names go in by `textContent`.
 ST-R13 **Several people:** last one the server gets wins, whole number, no version to match. Two edits in one tick: the order they came in. Same number again: no line, no change of setter.
@@ -1693,11 +1693,59 @@ ST-R13 **Several people:** last one the server gets wins, whole number, no versi
 ST-R14 Key **U** is free on both sides (used: humans B C E F G H I K P Q R T V X Y Z and 0-9, vampires B C E F G H N Q V X; movement WASD and arrows). It opens for a fallen person too: `human()` in the key handler asks for a living hero, so U is tested before it. Not while typing, not for a vampire or a watcher.
     A test lists every key of the game and fails on a double one or one of W A S D.
 ST-R15 DOM written only on a change; closed it costs nothing a frame; open <= 0.5 ms a view at 4x slowdown. No new draw call, no frame-loop work. One press sends once, 0.4 s after the last; closing sends what waits.
-ST-R16 **From step 28:** a static without `kinds` is merged (N1d); fields that are left out keep their last value (`bh`, `mend`, `pb`), and one helper does it, so `tg` uses the same; the event channel for lines in the message column with its 94 px; the popover host where opening one closes the others, the vote panel included; key P taken.
+ST-R16 **From step 28 and UD1:** `vc` and `fl`'s third number; a static without `kinds` is merged (N1d); fields that are left out keep their last value (`bh`, `mend`, `pb`), and one helper does it, so `tg` uses the same; the event channel for lines in the message column with its 94 px; the popover host where opening one closes the others, the vote panel included; key P taken.
     **Step 32 builds N1d's server half** first: ST adds no static bytes, but the lights it rebuilds resend the static. `tg` lands in the size test in the same commit: person <= 21,000 B/s with it.
 
-**Open, older than ST and in the live game:** a person's page learns of an unseen death at once. `view()` sends every unit of the own side, so the dead one's row turns to state 4 where it lies, and `r[4]` and `r[8]` drop by one, with nobody near and `death_known_to` False (run at bd8bd1de; same line on main).
-    That goes against FO3 and "fog shows last-seen". It isn't ST's to fix: own step, game-designer first (what the page shows meanwhile). ST-R9 holds without it, so ST adds no new way to know.
+**Older than ST, in the live game:** a person's page learns of an unseen death at once. Own step before step 32: UD-R1 to R10 below.
+
+#### UD requirements: unseen deaths (cto, mode=plan 2026-12-26; brief "Unseen deaths", code read at e29bb552)
+The rule stays the brief's: the page shows what the village knows.
+
+**What is sent**
+UD-R1 **No row for a townsperson farther than `ROW_R` from the player's own hero,** living or fallen, followers too. No frozen row exists anywhere: nothing has to be faked, so nothing can be read out of the data. Heroes are always sent (as today), animals and vampires by K1 as today.
+    A bots-only watcher and everybody after the end still get all; a watcher of a running match gets no rows, as today.
+UD-R2 **`ROW_R` = `SCREAM_R` = 37 m**, one constant: ceil(`cam_reach(PLAY_VIEW_ASPECT)` + 1). The brief's 28 m is the reach at 21:9 of the whole window; the play view is wider: 30.8 m at 1280 x 720 (view 1280 x 486), 34.6 m at 2560 x 1080, 35.2 m at the 3.1 the map is checked for.
+    With 30 m a villager would vanish in the corner of an ordinary laptop screen, and one could fall there unheard. Test: both numbers equal and >= that formula. The comparison is `<=` in both places, from the same positions of the same tick.
+    A fallen hero hears for its own page (brief item 2): the view's centre is where its camera stands, the body.
+UD-R3 **A fallen one's row** goes to a player only when it is within `ROW_R` and (that player heard it fall or was told it was found, or a human sees the spot now: `seen[HUMANS]`). `hrow` and `ghosts` as today. Never for "missing" alone. `dr` follows the rows that are sent.
+UD-R4 **What the client loses with the far rows, and what replaces it**
+    - Selection: `prune` keeps an id that has a row **or is in `fl`**. A free villager leaves the selection past 37 m, living or fallen; orders reach only 25 m anyway.
+    - Ready tiles: a follower without a row carries its kind code as third number in `fl` (`[uid, busy, code]`); health on the tile is the last one seen, full if never. An older server sends rows and two numbers: still read.
+    - Popover counts (ST): new field, see UD-R8.
+    - No change: names, labels, box and click selection, HUD hints, edge arrows (`al`, `k`), and the watcher. Work sounds between 37 and 45 m end (they are at -13 dB); accepted.
+    - A row that comes back starts where it is: no glide from the old place. Test it.
+
+**Who counts**
+UD-R5 **One roster** (ST-R9's): the living units plus `fell`, a small dict uid -> facts frozen at death (name, kind, weapon, job kind, hungry, title, skills, hand mark, leader, post, repair / plan / forge order). In at death unless known at once; out when the village knows. It outlives the body and the unit.
+    "The village knows" = `dead_known`, or one living hero, a person's or a bot's, was told. ST-R9 reads the same.
+    From the roster: `r[4]`, `r[7]`, `r[8]`, price and what is paid, cap, `sk`, `ti`, `bh`, `mend`, `pb`, `fo`, tower manned, `tg`. `*_changed` stamps move when the village knows, never at death (a resend tells as much as a number).
+    From `death_known_to(pid)`: `fol`, `fw`, `fl`, refunds, dawn lines.
+UD-R6 **Answers don't tell either.** Every act that takes a unit's id or "my followers" (`cmd`, `follow`, `unfollow`, `hold`, `arm`, `order`, `free`, the forge) treats an unknown fallen follower as a living one: same refusal or none, same event, same price taken, same limits (20 followers).
+    `_pickable` and `followers()` are the two places. Distance is taken from where it fell, never from where its body was dragged; a free one is then out of reach (25 m) or simply not there, as one that walked off. What it paid comes back when that player knows, once.
+
+**Tests**
+UD-R7 **Nothing may differ until the village knows.** `assert_human_blind`: the same seed, a villager standing idle 45 m from every human; in one game it is killed unseen, in the other not. Vampires and animals held still, nobody walks past, stock equal.
+    For every tick of 59 s x f, byte-equal **view, static, `static_key` and events**, for: its leader, a teammate, a fallen teammate, a watcher. Repeat with: a follower, a repairer, a plan builder, a smith, a bowman on a tower, a titled one, one on the way to arm; the body covered after 10 s, and not.
+    Then the same acts sent in both games (UD-R6's list, with its id): byte-equal answers.
+    Second test, hero walks to the spot in the dark: no row, no event, the same as with the villager led away alive. Third: at 36.9 m it is heard and falls on the page in that view; at 37.1 m nothing.
+    At the news: `r`, lists and line change in the same view for all. In the game where work goes on, only loads and stock may differ (brief item 6).
+    Vampires and watchers: byte-equal to before the change (`assert_vampire_blind`, and a recorded view).
+
+**Cost and wire**
+UD-R8 **Wire.** 37 m saves little: 4% of a person's view by day, 1% at night (one 6v6 bot match, mean of six heroes; 30 m: 10% and 2%), and nothing when all are home. **N1a stays 21,000 B/s**, its worst case is the village at night.
+    New: `fl`'s third number, <= 80 B a view with 20 followers all far (their rows cost far more). `vc` `[free workers, bows, swords, axes, pikes, lights]` from the roster, in the first view of a connection, on a change (at most once a second) and every 4 s, <= 35 B/s, inside ST's 150.
+    **`vc` replaces `now` in `tg`** (ST-R11): the rows alone can't give the count of what is off, nor the free ones, once far rows are gone.
+UD-R9 **Server time:** <= 0.01 ms a tick more on average at max load with 10 in `fell`; the distance test is one compare a unit a view, so building six views gets no slower than today (measure before and after). `fell` <= 60, never swept a tick: it changes at a death and at news.
+
+**Order**
+UD-R10
+    1. **UD0, now, alone:** a covered or cleared body is reported missing. `_notices` (perception.py) walks `_townsfolk()` only, and `_remove_body` (fang_vampire.py) has already popped the unit; then `vseen` and `vseen_at` are deleted too.
+       Checked by run: body left: missing after 60 s; covered: never. In the code since step 7 (90900e75, 2026-12-18), in main and so live; the follower count `fol` stays wrong for the whole match since then.
+       Fix: when `_remove_body` pops a townsperson that is neither in `dead_known` nor in `missing`, keep the unit in a dict `gone`; `_notices` ages those too, without the "body found" test, and drops each after its notice. `vseen` and `vseen_at` stay until then (the search of a hero bot reads `vseen_at` after the notice).
+       About ten lines in two files, from origin/main, own branch, own deploy. `perception.py` is the same on main and here, so it merges cleanly. The 44 matches run before and after: inside their limits, not equal.
+    2. **UD1, after town plans ship (step 29), before step 32:** UD-R1 to R9 on top of 28a's views, server and client in one deploy, one review. Step 32 then builds on this roster and `vc`; it writes none of its own. `gone` from UD0 becomes part of `fell`.
+       Not into step 28: it would touch the same lines of `view()`, `village_view()` and `fang.ts` while they are being changed. Not with 32 either: a leak fix and a new feature in one diff can't be reviewed apart.
+    3. Commits of UD1: (a) views, roster and answers for people, 44 matches equal row by row; (b) `SCREAM_R` 37 (hero bots hear by it too) and `bot_settle` by the roster, judged by the limits. The row cut waits for (b) in the same deploy: 37 and 37 belong together.
 
 #### WB-LS: torch shadows (constraints; details at step 36)
 LS-C1 One geometry, two mirrors: per light, 512 angle bins -> distance to the first blocker, nearest bin, no interpolation. A
