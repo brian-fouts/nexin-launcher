@@ -97,7 +97,7 @@ class Forge:
         return v if v is not None and v.alive and v.forge == s.bid else None
 
     def _smith_known(self, s):
-        """The smith of forge s as the village knows it: the living one, or one who fell unseen until they learn of it."""
+        """Who works forge s as far as the village knows: the living one, or one who fell unseen until they learn of it."""
         f = self.fell.get(s.smith)
         return f if f is not None and not f.told and f.forge == s.bid else self._smith(s)
 

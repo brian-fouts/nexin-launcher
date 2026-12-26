@@ -677,6 +677,8 @@ def test_every_night_line_exists_and_goes_to_its_own_side_only():
     w.ordered_by, w.ordered_t, w.job = "h0", opens + 1.0, ("gather", next(
         i for i, nd in enumerate(g.nodes) if nd["kind"] == "stone"))
     g.night_note_death(w, v0)
+    assert g.night_summary_lines("h0") == []  # nobody knows of it yet (UD1)
+    g.dead_known.add(w.uid)
     clear_village(g)
     at(g, h1, *AWAY)
     g.night_note_death(h1, v0)
