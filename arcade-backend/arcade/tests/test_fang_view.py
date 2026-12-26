@@ -81,8 +81,9 @@ def test_all_ten_targets_changing_every_second():
     for g.tick_no in range(240, 320, g.SEND_EVERY):
         g.t += g.SEND_EVERY / g.TICK
         if g.tick_no % 20 == 0:
-            for k in every:
-                g.target_code[k] = 10 + (g.target_code[k] + 1) % 2
+            for k in every:  # the longest reason each kind has, then another one
+                most_ = ft.FORGING if k in ft.ARMS else ft.NOTHING if k in ft.STOCKS else ft.NO_WOOD
+                g.target_code[k] = ft.ON_IT if g.target_code[k] == most_ else most_
             for u in folk[:g.tick_no // 20 % 2 * 4 + 4]:
                 u.w = "bow" if u.w == "axe" else "axe"
         v = g.view(pid)

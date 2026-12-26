@@ -84,7 +84,7 @@ class BotPlans:
         wood, stone = self.plan_reserve(weapon=not alone)
         if kind in BURN and self._burn_paid_day != self.day:
             wood += BURN[kind]
-        more = {} if alone else BESIDE
+        more = {} if alone else {k: n + self.stock_target(k) for k, n in BESIDE.items()}
         return {k: max(SPARE[k], n) + more.get(k, 0) for k, n in (("wood", wood), ("stone", stone))}
 
     def bot_pays(self, it):

@@ -85,7 +85,8 @@ class Repairs:
         """A row of the humans' memory changed: the list again, worst first."""
         self.mend_rebuilds += 1
         out, seen, was = [], {}, self._mend_seen_hp
-        for bid, (row, _light) in self.hrows.items():
+        lights = self.lights_first()  # ST-R8: before everything else, only while that target is on
+        for bid, (row, light) in self.hrows.items():
             if row[7] != 3:
                 continue
             hp, broken = row[8], row[12]
@@ -103,7 +104,7 @@ class Repairs:
                 if until > self.t:
                     self.mend_hold[bid] = max(until, self.mend_hold.get(bid, 0.0))
             if broken or hp <= LISTED:
-                out.append(((0 if KINDS[row[1]] == "gate" else 1) if broken else 2, hp, bid))
+                out.append((-1 if lights and light is not None else (0 if KINDS[row[1]] == "gate" else 1) if broken else 2, hp, bid))
         out.sort()
         self._mend_seen_hp = seen
         if out != self.mend_list:
@@ -216,6 +217,11 @@ class Repairs:
 
     def _mend_home(self, v):
         """Back to the job before; while the village goes in for the night, on to the light (fang_night)."""
+        if v.aim == 0:  # the lights target's
+            self.aim_off(v)
+            if self._dusk is not None:
+                self.dusk_check(v)
+            return
         v.job = self._mend_base_job(v)
         v.path, v.preq, v.dest = [], None, None
         if self._dusk is not None:
@@ -373,7 +379,10 @@ class Repairs:
 
     def _mend_claims(self):
         """bid -> the repairer whose job it is (a claim is that very job, so nothing needs to clear it)."""
-        return {v.job[1]: v for v in self._mend_units() if v.job and v.job[0] == "repair"}
+        out = {v.job[1]: v for v in self._mend_units() if v.job and v.job[0] == "repair"}
+        for v in self.light_crew():
+            out.setdefault(v.job[1], v)
+        return out
 
     def _bot_rest(self):
         """An all-bot village inside for the night: only a bar or a brazier, one repairer, never on Easy."""
@@ -432,9 +441,11 @@ class Repairs:
             for b in self._risen:
                 b.risen, b.unshown = 0.0, False
             self._risen.clear()
-        if self.mend_list and self.mend_list[0][0] == 0 and self.tick_no % 5 == 0:
+        if self.mend_list and self.mend_list[0][0] <= 0 and self.tick_no % 5 == 0:
             self._watch_bars()
         if not self.menders and not self.planners:
+            if self.mend_list and self.lights_first():
+                self._stands_tick()  # the lights target's villagers need to know where to stand
             return
         self._rest = self._bot_rest()
         self._stands_tick()
@@ -447,8 +458,10 @@ class Repairs:
         foes = [u for uid in self.seen[self.HUMANS_SIDE] if (u := self.units.get(uid)) is not None and u.alive
                 and u.kind == self.VAMPIRE]
         for rank, _, bid in self.mend_list:
-            if rank:
+            if rank > 0:
                 return
+            if rank < 0:
+                continue
             b = self.buildings.get(bid)
             if b is not None and any(self._rect_dist(b, u.x, u.y) <= BAR_FOE_M for u in foes):
                 self._bar_foe[bid] = self.t
@@ -469,7 +482,7 @@ class Repairs:
         free = [v for v in us if self._mend_free(v)]
         if not free:
             return
-        claims = {v.job[1] for v in us if v.job and v.job[0] == "repair"}
+        claims = {v.job[1] for v in us if v.job and v.job[0] == "repair"} | {v.job[1] for v in self.light_crew()}
         night, rest = self.night(), self._bot_rest()
         room = PASS_MAX if not rest else 1 - len(claims)
         for v in list(free):
@@ -546,7 +559,8 @@ class Repairs:
         claims = self._mend_claims()
         night = self.night()
         if not (self._bot_rest() and len(claims) > 1):
-            order = ([u.mend_tgt] if u.mend_tgt is not None else []) + [bid for _, _, bid in self.mend_list]
+            order = ([u.mend_tgt] if u.mend_tgt is not None else []) + \
+                [bid for rank, _, bid in self.mend_list if u.aim is None or rank < 0]
             for bid in order:
                 if bid not in claims and self._mend_block(bid, night) is None:
                     u.job = ("repair", bid)

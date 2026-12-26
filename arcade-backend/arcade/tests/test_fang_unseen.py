@@ -435,7 +435,7 @@ def test_a_leader_who_falls_lets_its_fallen_followers_go_as_the_living():
         w.g.kill(w.h0.uid)
         w.g.fx = []
         w.step()
-    assert not a.g.followers(a.h0) and not b.g.followers(b.h0) and b.g.view("h0")["me"]["fol"] == 0
+    assert not a.g.followers(a.h0) and not b.g.followers(b.h0) and all(w.g.view("h0")["me"]["fol"] == 0 for w in (a, b))
     same(a, b, ("h0", "h1"), "after the leader fell")
 
 

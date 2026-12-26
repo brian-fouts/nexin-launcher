@@ -175,6 +175,8 @@ class Unit:
         self.volley = None  # archers: (foe uid, arrows at it, when the last went)
         self.look_t = math.inf  # ... one look outside the think slot, on the tick a short wait ends
         self.by_hand = False
+        self.aim = None  # ST-R6: the target it works for (fang_targets' kinds); a person's order ends it
+        self.aim_t = -1e9  # ... and when a target last placed it or let it go
         self.cd = 0.0
         self.shoot_end = 0.0
         self.navv = -1  # fang_village: the nav_version its path legs were last checked against (I2b)
@@ -1095,6 +1097,8 @@ class Game(Teach, Targets, BotPlans, BotDay, BotVisit, BotNight, BotBrains, Crea
                 cx, cy = (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
                 reach = r["see"] + math.hypot(row[4] - row[2], row[5] - row[3]) / 2
                 if eyes_near(cx, cy, reach):
+                    if side == HUMANS:
+                        self.light_gone(bid, row)  # ST-R7: a light the lights target builds again
                     del mem[bid]
                     if side == HUMANS:
                         self.lost_builds.pop(bid, None)

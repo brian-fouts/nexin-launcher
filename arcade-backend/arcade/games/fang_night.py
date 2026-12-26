@@ -267,6 +267,8 @@ class DuskReturn:
         if u.leader is not None or u.errand or u.post is not None or u.uid in self._arming:
             return False
         job = u.job
+        if self.at_light(u):
+            return not self.light_work_lit(job)  # ST: a target's villager at a light, by the repairs' rule
         if u.mend or u.forge is not None or u.plan:  # RP-R10: a repairer at a well-lit building stays at work; any other, and a
             # smith or a plan builder, goes in, whenever it was ordered
             if u.mend and job and job[0] == "repair":
@@ -313,6 +315,7 @@ class DuskReturn:
         spot = self._pick_spot(u)
         if spot is None:
             return
+        self.aim_off(u, light=True)
         self.dusk_jobs[u.uid] = self._mend_base_job(u) if u.job and u.job[0] in ("repair", "forge", "plan") else u.job
         self._send(u, spot)
 
