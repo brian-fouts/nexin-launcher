@@ -78,6 +78,7 @@ class Room:
         # level) bumps `static_version` and everyone gets it again
         self.static_sent: dict = {}
         self.static_at: dict = {}  # consumer -> clock of its last static (STATIC_MIN_S)
+        self.static_has: dict = {}  # consumer -> what it got of it: a game with `static_since` leaves that out next time
         # consumer -> ((game, viewer), version) of the part of the view a game sends only when it changed (Castle
         # Squabble's building list, U5): a game with `view_since` gets the version back; a new socket gets it all
         self.view_sent: dict = {}
@@ -252,6 +253,7 @@ class Room:
         seat = self.sockets.pop(consumer, None)
         self.static_sent.pop(consumer, None)
         self.static_at.pop(consumer, None)
+        self.static_has.pop(consumer, None)
         self.view_sent.pop(consumer, None)
         self.room_sent.pop(consumer, None)
         self.loaded.discard(consumer)
@@ -408,7 +410,10 @@ class Room:
             now = self.clock()
             if hasattr(self.game, "static") and self.static_sent.get(consumer) != ver and \
                     (consumer not in self.static_sent or now - self.static_at.get(consumer, -1e9) >= gap):
-                msg["static"] = self.game.static(pid) if per else self.game.static()
+                if hasattr(self.game, "static_since"):
+                    msg["static"], self.static_has[consumer] = self.game.static_since(pid, self.static_has.get(consumer))
+                else:
+                    msg["static"] = self.game.static(pid) if per else self.game.static()
                 self.static_sent[consumer] = ver
                 self.static_at[consumer] = now
         try:

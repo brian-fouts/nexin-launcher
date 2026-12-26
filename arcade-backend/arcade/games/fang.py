@@ -1338,6 +1338,16 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 out["lights"] = [[*lt[:3], fell[id(lt)].lit_if] if id(lt) in fell else lt for lt in self.lights]
         return out
 
+    def static_since(self, pid, had=None):
+        """What room.py sends (N1d): (the static for a connection that got `had`, what it has then). Without `had`, or
+        for another viewer than it was for, a complete one. Else a partial one: the lights and buildings, and what
+        changed of the rest. The client replaces its own with one that has `kinds` and lays any other over it."""
+        out = self.static(pid)
+        has = {k: hash(repr(v)) for k, v in out.items() if k not in ("lights", "buildings")}
+        if had is not None and had[0] == pid and had[1]["kinds"] == has["kinds"] and had[1].keys() <= has.keys():
+            out = {k: v for k, v in out.items() if had[1].get(k) != has.get(k, 0)}
+        return out, (pid, has)
+
     def _static_all(self):
         f = fang_maps.time_factor(self.speed)
         return {"map_id": self.map_id, "map_hash": self.map_hash, "teams": list(TEAM_NAMES), "speed": self.speed,
