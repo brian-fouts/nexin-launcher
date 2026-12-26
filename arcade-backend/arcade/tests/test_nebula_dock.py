@@ -85,12 +85,9 @@ def test_a_key_let_go_while_dead_launches_at_the_next_press(new):
     assert s.state == FLYING
 
 
-def test_the_first_dock_of_a_match_too(new):
-    """A key already down when the page comes; and one pressed before the start."""
+def test_at_the_first_dock_every_key_counts(new):
+    """Whatever this page holds was pressed on it, so also a key already down in its very first message."""
     g, s, page = flight(new)
-    page.hold(3, mx=1.0)
-    assert s.state == DOCKED and g.view("p")["me"]["wait"] == 1
-    page.keys()
     page.keys(mx=1.0)
     g.step(DT)
     assert s.state == FLYING
@@ -108,14 +105,14 @@ def test_a_quiet_line_is_no_letting_go(new):
     assert s.state == DOCKED
 
 
-def test_a_page_that_comes_back_with_the_key_down(new):
+def test_a_page_that_comes_back_counts_its_own_press_at_once(new):
+    """A key held through the reload is no press on the new page (it sends none: nebulaClient.test.ts)."""
     g, s, page = flight(new)
     page.keys()
     g.set_connected("p", False)
     g.set_connected("p", True)
-    page.hold(2, mx=1.0)
+    page.hold(2)
     assert s.state == DOCKED
-    page.keys()
     page.keys(mx=1.0)
     g.step(DT)
     assert s.state == FLYING
@@ -199,7 +196,7 @@ def test_a_ship_left_in_flight_coasts_until_its_person_is_back():
 def test_bots_launch_as_ever():
     g = game(idle_bots=False)
     run(g, 1)
-    assert all(s.state == FLYING for s in g.ships) and not any(s.loose for s in g.ships)
+    assert all(s.state == FLYING for s in g.ships)
 
 
 # ------------------------------------------------------------------------ the heading before the mouse has said anything

@@ -4,6 +4,7 @@
     NEBULA_LEDGER      a file with what each person's ship should hold (`Ledger`), written a few times a second
     NEBULA_HULLS       the hulls that are on, e.g. "dreadnought"; "all"; empty = as released
     NEBULA_RICH        so many times the gold a second, so a script needn't wait ten minutes for a hull
+    NEBULA_ENDS        a match to 20 kills is won after this many seconds, for rematches (others go on)
     NEBULA_PAY_TWICE   breaks it on purpose: coming back pays your gold again (the script must fail then)
 
 Nothing the live server loads imports this."""
@@ -108,6 +109,7 @@ def install(env=os.environ) -> None:
     if env.get("NEBULA_HULLS"):
         D.SWITCHES["hulls"] = hulls_from(env["NEBULA_HULLS"])
     D.INCOME *= float(env.get("NEBULA_RICH") or 1)
+    ends = float(env.get("NEBULA_ENDS") or 0)
     path, init, back = env.get("NEBULA_LEDGER"), nebula.Game.__init__, nebula.Game._sit
 
     def _init(g, *a, **k):
@@ -116,6 +118,8 @@ def install(env=os.environ) -> None:
 
         def _step(dt):
             step(dt)
+            if ends and g.t >= ends and g.kill_limit == 20:
+                g.score[0] = 20
             if path and g.tick % 6 == 0:
                 with open(path + ".new", "w") as f:
                     json.dump({"fleet": [s.cls for s in g.ships], **{g.names.get(s.pid, s.pid): book.of(s) for s in g.ships if s.pid}}, f)

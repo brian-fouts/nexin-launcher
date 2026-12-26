@@ -137,14 +137,18 @@ class Ship:
         """A browser connected: its numbers start again."""
         self.seq, self.at, self.press = -1, 0, 0
         self.last_input: tuple | None = None
-        self.loose = False  # its thrust keys have been up since the ship docked: only then does thrust launch it
+        # thrust launches it: its thrust keys have been up since the ship docked. A page only sends keys pressed on it, so
+        # whatever a new page holds was pressed for this ship
+        self.loose = True
+        self.go = 0  # and it counts its presses from none again
         self.msg_at = t
         self.quits = False
 
     # -------------------------------------------------------------------- one life
     def place_at(self, x: float, y: float) -> None:
         self.life += 1
-        self.loose = self.last_input is not None and not (self.last_input[0] or self.last_input[1])
+        self.loose = self.last_input is None or not (self.last_input[0] or self.last_input[1])
+        self.go, self.go_at = 0, NEVER  # thrust presses its page made for this ship, and when the last one came
         self.state, self.x, self.y, self.vx, self.vy = DOCKED, x, y, 0.0, 0.0
         self.px, self.py, self.dx, self.dy = x, y, 0.0, 0.0
         self.hull, self.shield = self.hull_max, self.shield_max
@@ -171,6 +175,7 @@ class Game(BaseGame):
     TICK = 30
     SEND_EVERY = 2
     LOG_ABANDONED = True  # L5
+    LOADING_KEYS = True
     view_since = True  # the scoreboard goes out only when it changed
     BOT_NAMES = ["Vega", "Rigel", "Altair", "Deneb", "Mira", "Capella", "Sirius", "Antares", "Pollux", "Castor", "Spica",
                  "Bellatrix"]
@@ -333,8 +338,10 @@ class Game(BaseGame):
         if s is None:
             return
         if connected:
-            was, s.here = s.here, True
+            was, go, s.here = s.here, s.go, True
             s.new_page(self.t)
+            if was:
+                s.go = go  # a second tab: the first one still sends its count, which is no new press
             if not was and s.state == DOCKED:
                 self._face_station(s)  # a page without a mouse launches where it points
         elif s.here:
@@ -397,8 +404,16 @@ class Game(BaseGame):
             s.loose = True
         elif "life" in msg and msg["life"] != s.life:
             s.loose = False
+        # `go`: how often thrust was pressed for this ship. In every message, so a press counts whichever message arrives,
+        # and also when the key is up again by then
+        go = whole(msg.get("go"))
+        fresh = go is not None and go > s.go and msg.get("life") == s.life
+        if fresh:
+            s.go, s.loose = go, True
+            if s.state == DOCKED:
+                s.go_at = self.t
         s.mx, s.my, s.aim, s.dist, s.fire = mx, my, aim, dist, fire
-        if not self.opened and (mx or my) and s.loose:
+        if not self.opened and (mx or my or fresh) and s.loose:
             s.ready = True
         if clicked:
             s.click_at = self.t
@@ -527,7 +542,7 @@ class Game(BaseGame):
     def _shut(self, dt: float) -> bool:
         """The docks open together, once: when everybody is ready, some seconds after the first one is, or after a minute. With
         nobody to wait for they open at once. Until then the match hasn't begun: no clock, no gold, no bot moves, and
-        nothing of the station changes; only what people do is timed (a quiet line, a reload, a swap)."""
+        nothing of the station changes; only what people do is timed (a quiet line, a reload, a swap, a tap)."""
         self._empty_seats()
         missing = self._missing()
         if self.first is None and any(s.ready for s in self.ships):
@@ -538,7 +553,7 @@ class Game(BaseGame):
         self.held += dt
         for s in self.ships:
             s.msg_at, s.left_at = s.msg_at - dt, s.left_at - dt
-            s.swap_at, s.aspect_at = s.swap_at - dt, s.aspect_at - dt
+            s.swap_at, s.aspect_at, s.go_at = s.swap_at - dt, s.aspect_at - dt, s.go_at - dt
             self._person(s)
         self._near = None
         return True
@@ -589,7 +604,8 @@ class Game(BaseGame):
                 self._dock(s)
             return
         if s.state == DOCKED:
-            if s.mx == 0 and s.my == 0 or not self._may_launch(s):
+            tapped = self.t - s.go_at <= D.PRESS_BUFFER
+            if s.mx == 0 and s.my == 0 and not tapped or not self._may_launch(s):
                 self._mend(s, dt)
                 return
             s.state = FLYING  # the first thrust launches you, at full speed where you aim

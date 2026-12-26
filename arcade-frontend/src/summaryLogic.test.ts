@@ -27,6 +27,7 @@ describe("game-over summary table (Castle Squabble, Chonk Sticks)", () => {
   });
   it("a team without a note or castle gets no empty brackets (Een: 'Defeated: The rest')", () => {
     expect(teamHeading({ name: "The rest", won: false, note: "" })).toEqual({ text: "Defeated: The rest", cls: "lost" });
+    expect(teamHeading({ name: "Nobody", won: false, note: "", heading: "Nobody won: no card was played for 5 minutes" })).toEqual({ text: "Nobody won: no card was played for 5 minutes", cls: "lost" });
     expect(teamHeading({ name: "Nobody", won: false })).toEqual({ text: "Defeated: Nobody", cls: "lost" });
     expect(teamHeading({ name: "Ann", won: true, note: "emptied their hand" })).toEqual({ text: "🏆 Winners: Ann (emptied their hand)", cls: "won" });
   });

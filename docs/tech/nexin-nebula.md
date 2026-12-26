@@ -164,6 +164,14 @@ J11a **The start** (`_shut` in `nebula.py`): while the docks are shut `Game.t` s
    is 1 unless your own press would open the docks, so no page, a release 3 one included, shows a launch that isn't
    allowed; such an older page counts a held key as let go and must press again once they are open. Browser check:
    `scripts/nebula-start.mjs`.
+J11b **No press is lost.** Every input says `go`: how often thrust was pressed for this ship (`life`), 0 on a new page and a new
+   ship. A higher `go` than the last one heard is a fresh press, whichever message brings it and also when the key is up again: it
+   makes you ready and launches within `PRESS_BUFFER`. So lost, late and swapped messages don't matter. A new page starts `loose`
+   (it only holds keys pressed on it); only a key held on from the last ship has to come up first. The room lets keys (no
+   acts) through while loading for a game with `LOADING_KEYS`, only Nebula; `earlyKeys.ts` plays back keys pressed before the
+   game's page listens. A key held since before the page (a rematch) counts through its repeats, only while the docks are shut.
+   What went wrong before: a ship had to hear "no key" first, and that first message was dropped because the room was still
+   loading. Checks: `test_nebula_press.py`, `scripts/nebula-press.mjs` (54 starts at a 190 ms ping).
 J12 **During the deploy:** running matches and locked games are safe.
 
    | Matchmaker | Arcade release | Result |

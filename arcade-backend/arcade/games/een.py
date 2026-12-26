@@ -490,10 +490,13 @@ class Game(BaseGame):
             return None
         rows = [{"id": p, "n": self.names[p], "bot": p in self.bots, "left": len(self.seats[p]["hand"]),
                  "stack": self.seats[p]["stack"], "catch": self.seats[p]["catch"]} for p in self.order]
+        cols = [["left", "Cards left"], ["stack", "Stack draws"], ["catch", "Caught draws"]]
         win = [r for r in rows if r["id"] == self.winner]
         rest = sorted([r for r in rows if r["id"] != self.winner], key=lambda r: r["left"])
-        teams = [{"name": win[0]["n"] if win else "Nobody", "won": bool(win), "note": "emptied their hand",
+        if not win:
+            return {"teams": [{"name": "Nobody", "won": False, "heading": self.result, "note": "", "players": rest}], "cols": cols}
+        teams = [{"name": win[0]["n"], "won": True, "note": "emptied their hand",
                   "players": win}]
         if rest:
             teams.append({"name": "The rest", "won": False, "note": "", "players": rest})
-        return {"teams": teams, "cols": [["left", "Cards left"], ["stack", "Stack draws"], ["catch", "Caught draws"]]}
+        return {"teams": teams, "cols": cols}

@@ -90,6 +90,7 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(items).toContain('Bots never fly your ship; matches wait') // 'Matches wait until you are ready' and the new rule in one
     expect(items).toContain('Options: choose how your ship steers')
     expect(items).toContain('Fairer three-team matches; losers earn extra gold')
+    expect(u.new[0]).toEqual({ date: '2026-12-26', items: ['Your first key press always counts'] })
   })
 
   it('keeps every bullet to a few words and every entry short', () => {

@@ -2,7 +2,7 @@
 // and the minimap, for the art-director's review and scripts/nebula-shots.mjs. States are listed in STATES.
 import { loadHudArt, nebulaCrosshair, type MapView, type PlaqueLook } from "../art/nebulaHudArt";
 import { NebulaHud } from "./nebulaHud";
-import { stationNews, type StationRow } from "./nebulaLogic";
+import { stationNews, TIPS, type StationRow } from "./nebulaLogic";
 import type { GameCtx } from "./types";
 
 type Arms = PlaqueLook["arms"];
@@ -32,16 +32,17 @@ export async function nebulaHudPage(app: HTMLElement, name: string) {
   const s = STATES[name] ?? STATES.held, per = 12 / s.teams, stage = document.createElement("div"), canvas = document.createElement("canvas"), hud = document.createElement("div");
   stage.className = "stage"; hud.className = "hud"; stage.append(canvas, hud); app.append(stage); canvas.style.background = "#05040d"; canvas.style.cursor = nebulaCrosshair(false);
   await loadHudArt();
+  const tip = new URLSearchParams(location.search).get("tip"); // which tip after a death, with the widest pilot and gun name
   const ui = new NebulaHud({ canvas, hud, role: "player", me: { id: "x" } } as unknown as GameCtx);
-  const board = NAMES.map((n, i) => [i, s.careful && i === 7 ? WIDEST : n, 1, (i * 7) % 11, (i * 5) % 9]), docks = Array.from({ length: s.teams }, (_, t) => { const a = Math.PI + (t * Math.PI * 2) / s.teams; return { x: 3000 + 1100 * Math.cos(a), y: 3000 + 1100 * Math.sin(a), team: t }; });
+  const board = NAMES.map((n, i) => [i, (s.careful || tip !== null) && i === 7 ? WIDEST : n, 1, (i * 7) % 11, (i * 5) % 9]), docks = Array.from({ length: s.teams }, (_, t) => { const a = Math.PI + (t * Math.PI * 2) / s.teams; return { x: 3000 + 1100 * Math.cos(a), y: 3000 + 1100 * Math.sin(a), team: t }; });
   const map: MapView = { size: 6000, x: s.at[0], y: s.at[1], me: s.dead ? null : s.aim, docks, station: { x: 3000, y: 3000, team: s.st && s.st.b > 0 ? s.st.o : -1, arms: s.arms, burnt: !!s.burnt },
     ships: board.filter(([i]) => i !== s.me).map(([i]) => ({ x: 3000 + 900 * Math.cos(Number(i) * 2.4), y: 3000 + 500 * Math.sin(Number(i) * 1.7), team: Math.floor(Number(i) / per) })) };
   const stat = { nteams: s.teams, perTeam: per, killLimit: 100, minutes: 30, weapons: { light: { name: "Light guns" }, missile: { name: "Ballistic missiles" } }, station: { capture: 15 } };
-  const g = { t: 336, sc: [41, 37, 8, 100].slice(0, s.teams), bv: 1, board, st: s.st, me: { id: s.me, hp: s.hp, max: 150, st: s.dead ? "dead" : "flying", back: 3.4, by: [7, "light"], ...s.ship } };
+  const g = { t: 336, sc: [41, 37, 8, 100].slice(0, s.teams), bv: 1, board, st: s.st, me: { id: s.me, hp: s.hp, max: 150, st: s.dead ? "dead" : "flying", back: 3.4, by: tip === "0" ? [-1, "arm"] : [7, tip === null ? "light" : "missile"], ...s.ship } };
   ui.view(g, stat, "", { team: map.station!.team, arms: s.arms, open: s.open, orbHurt: !!s.hurt, burnt: !!s.burnt, seen: s.seen !== false }, map);
   const kill = (v: number, by: number, w = "light", tm = -1) => ui.log.kill({ v, by, tm, w }, s.me, ui.nameOf, stat.weapons);
   kill(3, 8); ui.log.news(stationNews({ k: "take", o: 1 }), false); kill(9, s.me); kill(5, -1, "arm", 0); kill(s.me, 7, s.careful ? "missile" : "light"); ui.log.news(stationNews({ k: "orb", o: 0, tm: 1 }), true);
-  ui.view(g, stat, s.dead ? "Fly home when your hull is low: your dock repairs it." : "", { team: map.station!.team, arms: s.arms, open: s.open, orbHurt: !!s.hurt, burnt: !!s.burnt, seen: s.seen !== false }, map, s.careful);
+  ui.view(g, stat, s.dead ? TIPS()[Number(tip ?? 5)] : "", { team: map.station!.team, arms: s.arms, open: s.open, orbHurt: !!s.hurt, burnt: !!s.burnt, seen: s.seen !== false }, map, s.careful);
   if (s.hint) ui.canShop(true);
   ui.frame();
   (window as unknown as { __nebula: unknown }).__nebula = { ready: true, state: name };
