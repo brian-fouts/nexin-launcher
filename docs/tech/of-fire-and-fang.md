@@ -1840,10 +1840,15 @@ LS-R4 **Agreement.** `fang_light.py` holds rule, table and constants (512, 0.05,
 
 **Server**
 LS-R5 **Tables** are kept by content: (light x, y, R, blocking boxes in reach). The truth, the humans' memory and the vampires' memory share one store (<= 128 tables, 4 KB each, oldest out), so three points of view cost little more than one.
-    - Built again only when a blocking building in a light's reach appears or goes, or a light is new. Never for lit / unlit, HP, stone, gates, walls, units. Two versions: `block_ver` (tables) and `light_ver` (answers; also lit / unlit).
+    - Built again only when a blocking building in a light's reach appears or goes, or a light is new. Never for lit / unlit, HP, stone, gates, walls, units. Two versions: `block_ver` (tables) and `light_ver` (answers; also lit / unlit). Caches don't compare them: LS-R6.
     - One table: torch 0.14 ms, worst 0.35 (p). **At most 4 a tick**, a new light's first; the old table serves until the new one is whole. So a building is right within 3 ticks, a light that goes out on the next one. All are built by day: nothing extra at dusk.
 LS-R6 **Queries:** one function for every caller of 37a. The sight pass keeps its `LCELL` grid. <= **0.08 ms a tick on average at 6v6 with 32 lights on the Pi**, no tick more than 5 ms above today's. A point against all 32 lights: 5.4 us, today 7.8 (p): the squares first, the angle only for lights in reach.
-    `_lit_key`, `_vlit_key`, the stand points and `lit_spots` key on `light_ver`. `lit_spots`: at most twice a second and <= 1.3x today's time; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
+    `_vlit_key`, the stand points and `lit_spots` key on `Field.state`: the lights and their tables **by content**, not on `light_ver`. A light that goes out and is lit again before anybody looks is no change; a counter would make `lit_spots` again over other ground, for nothing. `light_ver` stays for tests and the bench.
+    - 37b: a table still waiting to be built keeps the old one in `state`; the new one changes `state`, so every cache follows by itself. Test: a storehouse finished between a brazier and a lit spot, `lit_spots` and the stand points are right within 1 s.
+    - `village_lit_r` follows a light at once. It is a measure for the test matches only; no bot reads it.
+    - **`dark_rays` (37b: shadows don't count).** It then takes for lit what a shadow darkens, never the other way round, so a bot stays careful and no way out leads into a light it knows. Bots learn to use shadows in 38, from the list of LS-R9.
+    - **The torch warning (`fang_teach`):** whether it is silent where a shadow covers the way is the game-designer's. If it is to follow the shadow: ask `light_real` at the vampire's nearest point inside the pool, no more than that. Until decided it stays as it is.
+    `lit_spots`: at most twice a second and <= 1.3x today's time; a spot counts only if the four points `SPOT_SLACK_M` round it are lit too.
 LS-R7 **Whose knowledge**
     | Who | Buildings and lights |
     |---|---|
@@ -1889,7 +1894,7 @@ LS-R14 **No new wire field** (only the constant of LS-R19.5 in the static), no t
     - The vampire's slot tells the truth, so it can hint at a building it hasn't seen. Accepted by the brief.
     - A person never learns that a shadow is occupied: `assert_human_blind`, a vampire in a town shadow against none: standing, feeding, dragging, 100 ticks, byte-equal view, static and events, for a person at 2 m, a teammate, a watcher.
     - `assert_vampire_blind`: a tower or torch built or lost unseen: same static, same bot choices. `me.light` and `me.hidden` may differ only where the vampire itself stands.
-LS-R15 **Dawn line:** the shadow is judged at the moment of death by the truth, but named only if this player's side remembers that building, and only for a death it knows (`death_known_to`, "taken" or "found"). It rides on the dawn event of that person; none for vampires and watchers.
+LS-R15 **Dawn line:** the shadow is judged at the moment of death by the truth, but sent only if this player's side remembers that building, and only for a death it knows (`death_known_to`, "taken" or "found"). Else nothing goes out, not even "in a shadow": that would tell that a building stands there. It rides on the dawn event of that person; none for vampires and watchers.
 LS-R16 **Forge near the centre:** own commit in 37, factor in the rules, measured to the forge's middle. The page's time left comes from the server.
 
 **Joined corners**

@@ -6911,7 +6911,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 **7. Unseen deaths and earshot**
 - Every spot inside the line is at most 20 / 24 / 29 m from the village centre. **A hero at home hears every kill in town**; he just doesn't learn who did it or where it stands. A kill in town is silent only when all heroes are more than 30 m away: then the missing notice after 60 s, as UD.
 - Shadows change no row, count or notice. A body in a shadow is drawn when someone of the village comes within 8 m.
-- **The dawn line may name the shadow**, only for a death this player knows as "taken" or "found" and that happened in one, and it names the building only if this player's side remembers it: "Cora was killed in the shadow of the storehouse." Never for "missing", never at night, never the vampire. It is the coach: next day you know where the torch goes.
+- **The dawn line may name the shadow**, only for a death this player knows as "taken" or "found" and that happened in one, and only if this player's side remembers the building: "Cora was killed in the shadow of the storehouse." If not, no line: "in a shadow" alone would give away an unseen building and help nobody. One a morning, the first that may be told. Never for "missing", never at night, never the vampire. It is the coach: next day you know where the torch goes.
 - **Tips, once a match:** human, the morning after the first such line: "A torch within 7 m closes a shadow." Vampire player, the first time it stands in a town shadow: "Torch shadows hide you, inside the town too." Hint slot, tier tip. Nothing on the ground, no marker.
 
 **8. Done means**
@@ -6932,7 +6932,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 4. Human bots act the same with and without a hidden lurker, until a blow, touch or step into light.
 5. Never more kills than the aim. First contact <= 120 s. The 44 matches inside every limit.
 6. The bot's torch only after a known death, by day, two a match, never beside a person.
-7. (built in step 39) The dawn line only for a known death in a shadow, naming a building only if that player's side remembers it; the vampire side gets none.
+7. (built in step 39) The dawn line only for a known death in the shadow of a building that player's side remembers, else no line; the vampire side gets none.
 
 *Step 39, picture*
 1. Drawn edge and server agree at 2 000 points x 3 layouts, the 0.7 rule included; the slot flips where the edge is drawn, to 0.25 m.
