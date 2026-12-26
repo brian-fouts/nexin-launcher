@@ -6843,7 +6843,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 **7. Unseen deaths and earshot**
 - Every spot inside the line is at most 20 / 24 / 29 m from the village centre. **A hero at home hears every kill in town**; he just doesn't learn who did it or where it stands. A kill in town is silent only when all heroes are more than 30 m away: then the missing notice after 60 s, as UD.
 - Shadows change no row, count or notice. A body in a shadow is drawn when someone of the village comes within 8 m.
-- **The dawn line may name the shadow**, only for a death this player knows as "taken" or "found" and that happened in one: "Cora was killed in the shadow of the storehouse." Never for "missing", never at night, never the vampire. It is the coach: next day you know where the torch goes.
+- **The dawn line may name the shadow**, only for a death this player knows as "taken" or "found" and that happened in one, and it names the building only if this player's side remembers it: "Cora was killed in the shadow of the storehouse." Never for "missing", never at night, never the vampire. It is the coach: next day you know where the torch goes.
 - **Tips, once a match:** human, the morning after the first such line: "A torch within 7 m closes a shadow." Vampire player, the first time it stands in a town shadow: "Torch shadows hide you, inside the town too." Hint slot, tier tip. Nothing on the ground, no marker.
 
 **8. Done means**
@@ -6854,7 +6854,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 3. Walls and gates, open, shut, broken, stone: same light on both sides as today; the wall's outer face stays 0% dark in the nine layouts (Stone Ring at S0 36-44: the known 0.5 m).
 4. Table 5 within 10% with 1 m samples; storehouse doors and gates >= 0.55; no waiting or mending spot in a shadow.
 5. A vampire in shadow is in no human's `seen` at 2 m, feeding, dragging or still; at 1.4 m only in the touched one's view; one step into light: seen in the next sight pass. Arrows aimed at it miss, as today in the dark.
-6. The slot's four words from the four rules of item 4. A building appears, falls or a light goes out: right on the next tick, no stale answer; no rebuild for HP, stone, gates or units.
+6. The slot's four words from the four rules of item 4. A building appears or falls: right within 3 ticks. A light goes out: right on the next tick. No rebuild for HP, stone, gates or units.
 7. Forge within 12 m: 12 s a weapon; at 12.1 m: 15 s. Prices equal.
 
 *Step 38, bots*
@@ -6864,7 +6864,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 4. Human bots act the same with and without a hidden lurker, until a blow, touch or step into light.
 5. Never more kills than the aim. First contact <= 120 s. The 44 matches inside every limit.
 6. The bot's torch only after a known death, by day, two a match, never beside a person.
-7. The dawn line only for a known death in a shadow; the vampire side gets none.
+7. (built in step 39) The dawn line only for a known death in a shadow, naming a building only if that player's side remembers it; the vampire side gets none.
 
 *Step 39, picture*
 1. Drawn edge and server agree at 2 000 points x 3 layouts, the 0.7 rule included; the slot flips where the edge is drawn, to 0.25 m.
@@ -6891,6 +6891,7 @@ LS5. **cto review** + **verify and ship** (verifier local -> push to main / Circ
 
 **Where to read (2026-12-26):** until they ship, everything for standing targets (ST, steps 30-34) and unseen deaths (UD0, UD1) is on branch **`work/fang-unseen`**: this plan, "Numbers (ST)", "Unseen deaths", ST-R1 to R16 and UD-R1 to
 R10 in the tech doc, and the popover's art brief. `work/fang-st` is merged into it; don't edit these docs there any more.
+Torch shadows (LS, steps 35-40) too: "Numbers (LS)" here and LS-R1 to R20 in the tech doc.
 
 Owner 2026-12-25: "build it". **Goal:** build the seven 2026-12-21 workshop designs, one at a time, so a village runs
 on a few choices (plan, skills, targets, light) while the vampire is a real threat every night.
@@ -6929,8 +6930,9 @@ Each ships alone; where a design needs a later one, it ships without that part a
   night 1 needs kill -> drag into the dark -> feed.
 - **The bot is barred from light today**: `_bot_prey` skips lit prey, `vampire_bot` breaks off whenever `u.lit`, and
   `_dark_way` rejects any way through a pool. VB relaxes these for the bot; players are not barred.
-- **Walls will darken their own far face.** Starter torches stand on the ring, and N13's "0 m dark wall face" assumes
-  light passes through walls. Torch shadows break that, so LS must recheck N8, N13 and the archers' view of attackers.
+- **Town walls don't block torchlight** (settled in step 35). If they did, 72-100% of their outer face would go dark, and
+  N8, N13 and the archers' view of attackers would fall. Only storehouse, forge and tower throw torch shadows. This is
+  the default; the owner has been asked and may change it (LS-R18 says what walls would cost).
 
 ### Already in the code (reuse, don't rebuild)
 - Standing jobs: `cmd_act` / `_command` / `_job_ok` (`fang_village.py`); dusk return and dawn resume: `fang_night.py`
@@ -7606,49 +7608,61 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     Add a "lurks" row to the ramp table: from which night at each difficulty, never Easy night 1. Decide whether the dawn
     line may name the shadow after a known death ("killed in the dark behind the storehouse"). It is only ever told
     after the fact: the owner ruled out detecting a lurker before it is too late.
-36. **LS2 requirements** - cto; no deploy. Do LS2, from LS-C1 to LS-C6: per light a table of 512 angle bins -> distance
-    to the first blocker, rebuilt only when blocking geometry or the light itself changes.
-    LS-C2 also rebuilds when a gate bar is broken or repaired (step 35), never when a gate opens for a walker. Tech
-    rules L1-L2 stay: 4 pooled point lights, no point-light shadows.
-37. **LS3a occluded light** - game-dev; arcade-backend; no deploy. Two parts:
-    - **37a one light function, same results:** move every caller to it: `torch_light`, `_sight`, `lit_spots`, `spot_light`,
-      `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. The caches
-      `_lit_key`, `_vlit_key` and `lit_spots` key on a new `light_version`.
-      Tests: identical answers to the old code at sampled points and in a seeded night.
-    - **37b blocking:** the angle tables, built from the real buildings for sight and status, and from a side's remembered
-      ones for its bots (LS-C3).
-      Tests: dark behind a wall; a second torch closes the gap; a destroyed wall reopens the light, with no stale cache;
-      huddle spots are truly lit; hidden in shadow at any range, seen on leaving it; touch and attack reveals unchanged;
-      a broken bar lets light
-      through and a repair blocks it; no rebuild on HP, stone, a gate opening for a walker, or units; tick allowance
-      with 32 lights.
-38. **LS3b bots in shadows** - game-dev; arcade-backend; no deploy. The vampire bot lurks in and strikes from shadows it can
-    work out from the buildings and lights its side remembers, from the night step 35's "lurks" row says. If step 35 allows it, the dawn
-    line names the shadow. The human bot lights the worst shadow near its huddle
-    from spare stock. Tests: no lurking before its row's night; the shadow
-    is named only for a death the player already knows of, never during the night; leak test for unseen buildings; the human bot behaves the same with and without a hidden
-    lurker; the VB contact and ramp tests still pass.
-39. **LS4 rendering** - game-dev (art-director brief before, review after); arcade-frontend, matchmaker-frontend; no deploy
-    (ships with step 40). The one pool shader (`fangPoolLight` in `fangMaterials.ts`, a shared copy: change both sides)
-    reads the angle tables, so ground, buildings and actors agree. The client builds its tables from its **own static**
-    (what its side remembers); the server never sends tables or shadow shapes (LS-C3, LS-C4). The status slot already
-    follows the server light. Brief and review check:
-    - Human view: a shadow is as dark as moonlit ground outside a pool (art 1.4 targets), never black.
-    - Vampire view: the gap is at night-vision brightness (0.17-0.24) inside the warm pool, with a clear edge; nothing
-      inside it is obscured.
-    - No stair-steps (LS-C6 softening within 0.25 m); the edge stays still while the flame flickers; no lit material leaks
-      behind a wall (materials without `addPools`).
-    - The own vampire's darkened "hidden" look (1.4b) applies in torch shadows and agrees with the status slot.
-    - Judged in motion, in both views: a vampire walking in and out at several headings.
-    Tests: 2 000 shared points agree with the server (LS-C6); 32 lit lights although `GROUND_POOLS` draws 24: every pool
-    reaching the visible ground is drawn (LS-C5); the slot and the hidden look flip together; constant light count;
-    step 35's tip lands in the hint slot; frame budget; `test_shared_art.sh`.
+36. **LS2 requirements** - *done 2026-12-26: LS-R1 to R20 in the tech doc (they replace LS-C1 to C7)* - cto; no deploy.
+
+**Build order: 36b, 37a, 37b, forge, 39, 38, then one deploy (40).** Step numbers stay; 39 comes before 38 so the bots are
+judged with the picture on (LS-R19). *Default:* only buildings throw torch shadows, not the town wall. The owner has been
+asked and may change it; LS-R18 says what walls would cost later.
+
+36b. **LS2b light rule and pool shader, on the bench** - game-dev, then art-director (look); arcade-backend, arcade-frontend;
+    no deploy. **Starts now, on `work/fang-ls` from main.** New files plus `fangMaterials.ts` only; no game code calls it yet.
+    - `fang_light.py`: the rule (LS-R1), the 512-bin tables (LS-R2), `LIGHT_BLOCKERS` (LS-R3); its TS twin; the shader part
+      of `fangPoolLight` (LS-R10). Without a texture the shader draws as today.
+    - Tests (LS-R4): pytest writes `fangLight.fixture.json` (nine plan layouts on a 1 m grid, 2 000 edge points in three);
+      vitest: constants equal, lit / unlit equal more than 0.05 m from an edge and at 99.9% of all points, light within
+      0.02; <= 16 samplers on every material; table time (LS-R5, R10); `test_shared_art.sh`.
+    - Bench: three layouts, both views; the drawn edge within 0.25 m of the fixture.
+    - **Gate: the art-director judges the seams before 37 starts.** A shadow can end in a line across open ground, where
+      another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
+37. **LS3a occluded light** - game-dev; arcade-backend, arcade-frontend; no deploy. **Starts after UD1 and the ST steps are merged**
+    and 36b has passed its gate. Three commits:
+    - **37a one light function, same results** (LS-R6, R8): move every caller to it: `torch_light`, `_sight`, `lit_spots`,
+      `spot_light`, `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. Caches
+      (`_lit_key`, `_vlit_key`, stand points, `lit_spots`) key on `light_ver`.
+      Tests: 2 000 points, a seeded night and the 44 matches equal row by row.
+    - **37b blocking** (LS-R5 to R7, R14, R20): tables from the real buildings for sight, slot and arrows; from the humans'
+      memory for recall, waiting spots and repair stands, lights included; from the vampire side's memory for its bots.
+      Tests: "Numbers (LS)" Done means 37.2 to 37.6; walls and gates in every state let light through and none of their
+      changes touches `block_ver` (LS-R20); touch and strike reveals unchanged; `assert_human_blind` and
+      `assert_vampire_blind` cases (LS-R14); time limits of LS-R5 and R6 with 32 lights at 6v6.
+    - **Forge bonus, its own commit** (LS-R16): within 12 m of the village centre 12 s a weapon, else 15 s. The time left
+      comes from the server; the build tooltip says it. Tests: Done means 37.7.
+38. **LS3b bots in shadows** - *built after 39* - game-dev, then game-designer (numbers); arcade-backend; no deploy.
+    The "lurks" ramp row, the lurk rules and the human bot's one torch: "Numbers (LS)" item 6; knowledge and cost: LS-R7, R9.
+    Tests: Done means 38.1 to 38.6; one lurk think <= 0.2 ms; leak test for buildings and lights its side hasn't seen; the
+    VB contact and ramp tests still pass. The 44 matches: deaths <= 63, skips <= 36, contact >= 90%, each plan >= 80%.
+    **More than 329 people killed goes to the game-designer** for the verdict: first fewer lurks, then 0.7 -> 0.6, never income.
+39. **LS4 picture, tips and dawn line** - *built before 38* - game-dev (art-director brief before, review after);
+    arcade-backend, arcade-frontend; no deploy (ships with step 40).
+    - The texture is filled from the page's **own static** (LS-R11, R14); `GROUND_POOLS` 32, the loop stops at the packed
+      count (LS-R10). The static names `torch_shadows: 1`; a page newer than its server draws no shadows (LS-R19.5).
+    - The dawn line (LS-R15) and both tips ("Numbers (LS)" item 7), in the HUD's message column and hint slot.
+    - Brief and review check:
+      - Human view: a shadow is as dark as moonlit ground (art 1.4 targets), never black.
+      - Vampire view: a cool gap in the warm pool; night vision's floor stays, nothing inside is obscured (LS-R12).
+      - Edges and seams softened <= 0.25 m, still while the flame flickers; nothing inside the line glows in a shadow (LS-R13).
+      - The own vampire's darkened "hidden" look (1.4b) and the status slot flip together at the drawn edge.
+      - Judged in motion, in both views: a vampire walking in and out at several headings.
+    Tests: Done means 39.1 to 39.4 and 38.7; all 32 lights drawn where their pool meets the visible ground; 0 extra draw
+    calls and triangles; the GPU frame <= 10% longer at the heaviest night scene, desktop and phone; `test_shared_art.sh`.
 40. **LS5 ship** - verifier, after game-designer, cto and art-director reviews; arcade-backend, arcade-frontend,
     matchmaker-frontend;
     **DEPLOYS**.
-    **Done means:** a building throws a real torch shadow, drawn where the server says it is; a vampire standing in it is
-    absent from human views until it touches, strikes or steps into light; a torch on the other side removes the
-    shadow and costs wood; the vampire sees everything inside shadows and its slot says hidden or visible correctly; no
+    One deploy for 36b to 39, never server without picture.
+    **Done means:** a storehouse, forge or tower throws a real torch shadow, drawn where the server says it is (walls and gates
+    throw none); a vampire standing in it is
+    absent from human views until it touches, strikes or steps into light; a torch within 7 m with a clear line
+    closes the shadow and costs wood; the vampire sees everything inside shadows and its slot says hidden or visible correctly; no
     lantern, detector or warning was added for humans. The human view shows the shadow dark; the vampire view shows a
     clear gap with everything inside it visible.
 
