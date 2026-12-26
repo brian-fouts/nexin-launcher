@@ -7084,6 +7084,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
         (6) nobody mends a corner wall from its outer face any more (at 1v1 one spot there was nearer to the middle than the wall itself).
         **Measured against origin/main (44 all-bot matches, nights 1-3, Fast, the same seeds; 2026-12-26):** vampire deaths 55 -> 63, skips 28 -> 33, contact of those awake at dusk 91% -> 87% (**below the 90%**; eight bots were killed before their first contact, none on main).
         On the 20 comparison matches alone deaths 24 -> 35 and skips 15 -> 24: **both over 8 more.** People killed 302 -> 204, on night 1 201 -> 104. With a finished wall nobody came inside on either; an Easy town has no wall. Wall finished: 1v1 day 2.2 -> 2.3, 3v3 1.31 -> 1.34 (Watchposts seed 17: 2.06), 6v6 1.43 -> 1.20.
+        Fang sims: the three known failures and one new: 6v6 Normal seed 1, a vampire hurt on day 1 feeds on two animals (limit 1). In 15 seeds that is the only one (main: none).
         Not tuned: the game-designer decides.
 28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel and countdown in the bottom panel's message column;
     ghosts (the plan minus what the humans' own static shows standing); plan progress in the status box, counted the same way; the job command; the proposal button on the storehouse. HUD size is fixed,
