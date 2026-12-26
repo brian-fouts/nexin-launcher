@@ -75,6 +75,10 @@ describe("torch pools as firelight (human view)", () => {
     expect([poolHueAt(0), poolHueAt(POOL_CAP)]).toEqual([1, 0.6]); expect([1, 0.5, 0.25, 0].map((v) => poolHueAt(v, true))).toEqual([0.5, 0.5, 0.7, 0.9]);
     for (const m of [compiled().sh.fragmentShader as string]) { expect(m.match(/float bx/g)).toHaveLength(1); expect(m).not.toContain("bx = x"); expect(m).toContain("max(0.6, min(1.0, sqrt(max(0.0, 1.0 - pow(min(best, 1.0), 0.45455)"); }
   });
+  it("night vision caps a light before it flickers, in both loops, so a brazier's ground breathes as a torch's; the people's view doesn't", () => {
+    const m = compiled().sh.fragmentShader as string;
+    expect(m).toContain("if (gPoolFirm >= 1.0) return min(1.0, k.x * (1.0 - smoothstep(0.680, 1.000, x))) * mix("); expect(m).toContain("v = mix(v, min(1.0, v), gPoolFirm) * mix(fl, 1.0, smoothstep(0.8, 0.9, x));");
+  });
   it("the ground shader runs that maths for every pool and multiplies the ground colour; point lights off the ground", () => {
     const { m, sh } = compiled();
     expect(sh.fragmentShader).toContain("directLight.color *= gPointScale;");

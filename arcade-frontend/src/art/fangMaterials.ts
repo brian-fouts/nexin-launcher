@@ -332,8 +332,9 @@ float fangRule(vec3 c, vec3 x) {
 // one pool's brightness at x = d / R, its flicker in it (gPoolK[i].y: the flame's own part of it now, from LightShadows.place)
 float fangPool(int i, float x, float p, float slow) {
   vec2 k = gPoolK[i];
-  // night vision's pools are flat: a flame's own flicker stays by its post, or the line where another light takes over would show
-  if (gPoolFirm >= 1.0) return k.x * (1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x)) * mix(1.0 + slow + smoothstep(0.93, 0.98, p) * k.y, 1.0, smoothstep(0.8, 0.9, x));
+  // night vision's pools are flat: a flame's own flicker stays by its post, or the line where another light takes over would show;
+  // capped before it flickers: a brazier's ground, over the cap, breathes as a torch's does
+  if (gPoolFirm >= 1.0) return min(1.0, k.x * (1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x))) * mix(1.0 + slow + smoothstep(0.93, 0.98, p) * k.y, 1.0, smoothstep(0.8, 0.9, x));
   float f = pow(p, ${f2(POOL_GAMMA)}) * (1.0 - smoothstep(${f2(POOL_FADE)}, 1.0, x));
   return k.x * mix(f, 1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x), gPoolFirm) * mix(1.0 + slow + k.y, 1.0, smoothstep(0.8, 0.9, x));
 }
@@ -388,7 +389,8 @@ vec3 fangPoolLight(vec3 wp) {
       1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x), gPoolFirm);
     float ph = gPoolK[i].y;
     float fl = 1.0 + slow + 0.02 * sin(6.28319 * 7.3 * gPoolTime + ph) + 0.015 * sin(6.28319 * 11.1 * gPoolTime + 2.0 * ph);
-    float v = gPoolK[i].x * f * mix(fl, 1.0, smoothstep(0.8, 0.9, x));
+    float v = gPoolK[i].x * f;
+    v = mix(v, min(1.0, v), gPoolFirm) * mix(fl, 1.0, smoothstep(0.8, 0.9, x)); // night vision: capped before it flickers, so all pools breathe alike
     if (v > best) best = v;
   }
 #endif
