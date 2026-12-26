@@ -14,7 +14,7 @@ from . import fang_maps, fang_sun
 from .fang_night import LIT_SPOT
 from .fang_repair import LISTED, MEND_NIGHT
 from .fang_skills import CARPENTER, MASTER, RANK_STEP, WEAPON_SKILL
-from .fang_village import BURN, COST, FOOD_OF, KINDS, LOAD_SKILL, WEAPONS, upkeep_need
+from .fang_village import BERRY_BUSH, BURN, COST, FOOD_OF, KINDS, LOAD_SKILL, WEAPONS, upkeep_need
 
 LIGHTS, BOW, SWORD, AXE, PIKE, FOOD, WATER, WOOD, STONE, SIZE = range(10)  # the act's and the wire's `k`
 ARMS = {BOW: "bow", SWORD: "sword", AXE: "axe", PIKE: "pike"}
@@ -38,6 +38,8 @@ CODE_S = 2.0  # x f: a reason shows once it held this long
 OVER = 24  # a stock fills this far past its number: two loads
 TRIP = 36  # units one villager is counted for: three loads
 DAY_LOAD = 60  # units a villager brings in a day, counted low
+HUNT_DAY = 36  # food a hunter brings in a day, and what one herd's spare animals give in one
+HUNT_S0 = 24  # one more such herd for every so many of the starting size
 EDIT_S = 2.0  # one line a player and target this often (ST-R12)
 EDITS_A_S = 2  # ... and this many a second for the whole team
 STUCK = (NOBODY, NO_WOOD, NO_STONE, FEED_FIRST, FEW_GATHER, NO_HOUSE, NOTHING)  # reasons a player can do something about
@@ -208,7 +210,7 @@ class Targets:
     def _town_count(self):
         """Everything the ten targets read, from one look at each of the townspeople: who fell unseen is among them until
         the village knows, in the counts alone."""
-        p = SimpleNamespace(town=self._townspeople(), have=[0] * 5, on={}, may=[], free=[], held=0, crew=[], arming=0,
+        p = SimpleNamespace(town=self._townspeople(), have=[0] * 5, on={}, at={}, may=[], free=[], held=0, crew=[], arming=0,
                             left=MOVES, save=set(), wants={}, rest=self._dusk is not None)
         at = {w: k for k, w in ARMS.items()}
         f = self._f()
@@ -223,6 +225,8 @@ class Targets:
                 continue
             work = self._work_of(v)
             p.on[work] = p.on.get(work, 0) + 1
+            if v.forge is None and not v.plan:  # (one with such an order isn't at the job he had before)
+                p.at[work] = p.at.get(work, 0) + 1
             if v.aim == LIGHTS:
                 p.crew.append(v)
             elif v.aim in STOCKS:
@@ -233,10 +237,14 @@ class Targets:
         people = len(p.town) + sum(1 for uid in self.by_pid.values()
                                    if (h := self.units.get(uid)) is not None and h.alive and h.side == self.HUMANS_SIDE)
         p.need = upkeep_need(people)
+        p.day_need = {**upkeep_need(people + self.settlers), "wood": max(1, self.lights_burn())}  # D: a whole day's
         p.keep = 2 + math.ceil(self.s0 / 12)  # K: gatherers and hunters arming leaves
         fall = self._night_times()[1]
         p.day = max(0.0, fall - self.t) / (fang_maps.DAY_S * f)  # the share of the day that is left
-        p.berries = sum(n["amt"] for n in self.nodes if n["kind"] == "berries")
+        bushes = [n["amt"] for n in self.nodes if n["kind"] == "berries"]
+        p.berries = sum(bushes)
+        p.grown = BERRY_BUSH * min(len(bushes), math.ceil(1.5 * self.s0 / BERRY_BUSH))  # what they bear at a dawn
+        p.game = HUNT_DAY * max(1, self.s0 // HUNT_S0) if self._herds_left() else 0
         homes = [r for r, _ in self.hrows.values() if KINDS[r[1]] == "storehouse" and r[7] == 3]
         p.house = bool(homes)
         p.door = self.storehouses()[0].door if self.storehouses() else None
@@ -245,24 +253,51 @@ class Targets:
 
     # ------------------------------------------------------------------------------------------- who goes (Numbers 2, 3)
     def _on_good(self, p, good):
-        return sum(n for w, n in p.on.items() if WORK_GOOD.get(w) == good)
+        return sum(n for w, n in p.at.items() if WORK_GOOD.get(w) == good)
+
+    @staticmethod
+    def _moves(p, was, now):
+        """One goes from work `was` to work `now` (None: to none), in the counts."""
+        for on in (p.on, p.at):
+            if was is not None:
+                on[was] -= 1
+            if now is not None:
+                on[now] = on.get(now, 0) + 1
+
+    @staticmethod
+    def _day_brings(p, good, less=None):
+        """D: what those at `good` bring in a day, without one whose work is `less`."""
+        def at(work):
+            return p.at.get(work, 0) - (work == less)
+        if good == "food":
+            return min(DAY_LOAD * at("berries"), p.grown) + min(HUNT_DAY * at("hunt"), p.game)
+        return DAY_LOAD * at(good)
+
+    def _day_short(self, p, work):
+        """D: would those left bring less than a day needs, were one at `work` to leave it?"""
+        good = WORK_GOOD.get(work)
+        return good in p.day_need and self._day_brings(p, good, work) < p.day_need[good]
 
     def _keeps(self, p, v, arm):
-        """Why the village can't spare v from what it does, or None: K while arming, tonight's food and water by day."""
-        good = WORK_GOOD.get(self._work_of(v))
+        """Why the village can't spare v from what it does, or None: K while arming, tonight's food and water by day, and
+        by day and night what a day needs of food, water and wood (D)."""
+        work = self._work_of(v)
+        good = WORK_GOOD.get(work)
         if good is None:
             return None
-        if arm and sum(n for w, n in p.on.items() if w in WORK_GOOD) <= p.keep:
+        if arm and sum(n for w, n in p.at.items() if w in WORK_GOOD) <= p.keep:
             return FEW_GATHER
         if good in p.need and p.day > 0:
             each = DAY_LOAD * p.day
             if good == "food":
-                hunts = v.job and self._work_of(v) == "hunt"
-                come = min(each * (p.on.get("berries", 0) - (not hunts)), p.berries) + each * (p.on.get("hunt", 0) - bool(hunts))
+                hunts = work == "hunt"
+                come = min(each * (p.at.get("berries", 0) - (not hunts)), p.berries) + each * (p.at.get("hunt", 0) - hunts)
             else:
-                come = each * (p.on.get(good, 0) - 1)
+                come = each * (p.at.get(good, 0) - 1)
             if self.res[good] + come < p.need[good]:
                 return FEED_FIRST
+        if self._day_short(p, work):
+            return FEW_GATHER if good == "wood" else FEED_FIRST
         return None
 
     def _pick(self, p, k, skill, x, y):
@@ -312,8 +347,7 @@ class Targets:
 
     def _sent(self, p, v, k):
         """v goes to work for target k now (its new job comes next)."""
-        work = self._work_of(v)
-        p.on[work] -= 1
+        self._moves(p, self._work_of(v), None)
         if v.aim in STOCKS:
             p.held -= 1
         p.may.remove(v)
@@ -337,7 +371,8 @@ class Targets:
 
     def _stocks_free(self, p):
         """Stocks that are full, or no target any more, give their villagers the village's default work; the lights
-        target's go back to their job when it is off. Berries all picked: the food target's hunt."""
+        target's go back to their job when it is off. Whoever a day can't do without there (D) stays at that work, and is no
+        target's any more. Berries all picked: the food target's hunt."""
         for v in p.town:
             k = v.aim
             if k is None:
@@ -358,6 +393,8 @@ class Targets:
                 else:
                     self.aim_off(v)
                     p.held -= 1
+                    if self._day_short(p, work):
+                        continue
                     p.on[work] -= 1
                     job = self.default_job(v, p.on)
                     p.on[work] += 1
@@ -368,9 +405,7 @@ class Targets:
                 else:
                     v.job = job
                     v.path, v.preq, v.dest = [], None, None
-                p.on[work] -= 1
-                work = self._work_of(v)
-                p.on[work] = p.on.get(work, 0) + 1
+                self._moves(p, work, self._work_of(v))
 
     # ------------------------------------------------------------------------------------------- each kind (Numbers 4)
     def _lacks(self, p, cost, have):
@@ -538,19 +573,21 @@ class Targets:
             self._sent(p, v, k)
             v.job = job
             v.path, v.preq, v.dest = [], None, None
-            work = self._work_of(v)
-            p.on[work] = p.on.get(work, 0) + 1
+            self._moves(p, None, self._work_of(v))
             p.held += 1
             on += 1
         return ON_IT
 
     def _fill_size(self, p):
-        """One settler, while food and water still cover the next dawn and their own targets after paying."""
+        """One settler, while food and water still cover the next dawn and their own targets after paying, and a day of both
+        feeds everybody, the settlers bought and this one too (D)."""
         strength = self.townsfolk_known() + self.settlers
         if strength >= self.targets[SIZE]:
             return MET
         if strength >= self.vcap:
             return FULL
+        if any(self._day_brings(p, good) < p.day_need[good] + n for good, n in upkeep_need(1).items()):
+            return FEED_FIRST
         if self.buy_settler(strength, keep={g: max(n, self.stock_target(g)) for g, n in p.need.items()}) is not None:
             return FEED_FIRST
         return ON_IT if strength + 1 < self.targets[SIZE] else MET
