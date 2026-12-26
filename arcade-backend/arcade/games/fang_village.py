@@ -455,6 +455,7 @@ class Village:
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
+        self._no_game = False  # a default hunter found every herd at its floor today: what the targets know of the game
         self.herd_floor = []  # per herd: what default hunters leave (spare_floor of its size at match start)
         self.carcasses = {}
         self._herds = None  # (tick_no, per-herd animal lists): T2, built once a tick
@@ -1652,6 +1653,10 @@ class Village:
     def herd_alive(self, i):
         return sum(1 for a in self.herds()[i] if a.alive)
 
+    def _spare_game(self):
+        """Is any herd above what default hunters leave? The truth, for the one who is out there looking."""
+        return any(self.herd_alive(i) > self.herd_floor[i] for i in range(len(self.herd_floor)))
+
     def node_at(self, x, y, r=14.0):
         """The resource node a point names: the nearest node within r, or (step 7) the grove of a drawn tree nearer
         than any node (water: the river bank point near it)."""
@@ -1774,6 +1779,7 @@ class Village:
                 hungry += 1
         self._refill_berries()
         self.regrow_herds()
+        self._no_game = False
         came = 0
         sx, sy = self.storehouses()[0].door if self.storehouses() else self.m["village"]["storehouse"]
         while self.settlers > 0:
@@ -2065,6 +2071,8 @@ class Village:
                 herd = min(ok, key=lambda i: math.hypot(self.m["herds"][i]["x"] - u.x, self.m["herds"][i]["y"] - u.y),
                            default=None)
                 if herd is None:
+                    if not self._no_game and not self._spare_game():  # (all taken, or too near a nest: there is game)
+                        self._no_game = True
                     self._halt(u)  # every herd is down to its last animal: wait for dawn
                     return
             elif herd is None or not self.herd_alive(herd):

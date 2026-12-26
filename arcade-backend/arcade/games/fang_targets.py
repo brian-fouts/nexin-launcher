@@ -536,7 +536,8 @@ class Targets:
         return math.ceil(max(0, p.wants.get(k, 0) - self.res[STOCKS[k]]) / TRIP)
 
     def _herds_left(self):
-        return any(self.herd_alive(i) > self.herd_floor[i] for i in range(len(self.herd_floor)))
+        """As far as the village knows: until one who went hunting found nothing, and again from the next dawn."""
+        return not self._no_game
 
     def _stock_job(self, p, k):
         """The job that fills stock k, or None: nothing left to gather."""
