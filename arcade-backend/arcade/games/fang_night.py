@@ -113,14 +113,17 @@ class DuskReturn:
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         R = fang_maps.enclosure_r(self.s0) + fang_maps.LIT_PAD_M
         posts = {nav.cell_of(x, y) for x, y in self.posts.values()}
-        # cto FN-T: pool-major, each pool over the cells it can reach only (a pool is 0 past its radius, so a spot
-        # SPOT_SLACK_M in needs d <= r - slack); the same first-strictly-brightest pick as a cell-major scan
-        best = {}  # cell -> [light, pool index, brazier]
-        edge, c, w = fang_sun.POOL_EDGE, nav.cell, nav.w
+        # cto FN-T: pool-major, each pool over the cells it lights enough only (LIT_SPOT, SPOT_SLACK_M past the
+        # cell's middle); the same first-strictly-brightest pick as a cell-major scan
+        w, n = nav.w, nav.w * nav.h
+        light, by, brazier = [0.0] * n, [-1] * n, bytearray(n)  # per cell: the most light (from LIT_SPOT up), whose, a brazier's
+        edge, c = fang_sun.POOL_EDGE, nav.cell
         ox, oy = nav.x0 + c / 2, nav.y0 + c / 2  # cell (i, j) centre = (ox + i c, oy + j c)
+        sqrt = math.sqrt
+        far = sqrt((1.0 - LIT_SPOT) / edge)  # of a pool's radius: past it the pool gives less than LIT_SPOT
         for i, lx, ly, b in out.pools:
             r = self.lights[i][2]
-            reach = r - SPOT_SLACK_M
+            reach = min(r, r * far + 1e-6) - SPOT_SLACK_M
             if reach <= 0:
                 continue
             x0, x1 = max(lx - reach, vx - R), min(lx + reach + 1e-9, vx + R)
@@ -128,36 +131,33 @@ class DuskReturn:
             i0, i1 = max(0, math.ceil((x0 - nav.x0) / c - 0.5)), min(w, math.ceil((x1 - nav.x0) / c - 0.5))
             j0, j1 = max(0, math.ceil((y0 - nav.y0) / c - 0.5)), min(nav.h, math.ceil((y1 - nav.y0) / c - 0.5))
             r2, k2 = reach * reach, edge / (r * r)
+            cols = [(ii, dx * dx) for ii in range(i0, i1) for dx in (ox + ii * c - lx,)]
             for jj in range(j0, j1):
                 dy = oy + jj * c - ly
                 dy2 = dy * dy
-                if dy2 > r2:
-                    continue
                 row = jj * w
-                for ii in range(i0, i1):
-                    dx = ox + ii * c - lx
-                    q = dx * dx + dy2
+                for ii, dx2 in cols:
+                    q = dx2 + dy2
                     if q > r2:
                         continue
-                    t = math.sqrt(q) + SPOT_SLACK_M
+                    t = sqrt(q) + SPOT_SLACK_M
                     v = 1.0 - k2 * t * t
                     k = row + ii
-                    e = best.get(k)
-                    if e is None:
-                        best[k] = [v, i, b and v >= LIT_SPOT]
-                    else:
-                        if v > e[0]:
-                            e[0], e[1] = v, i
-                        e[2] = e[2] or (b and v >= LIT_SPOT)
-        for k in sorted(best):
-            v, bi, braz = best[k]
-            if v < LIT_SPOT or not nav.walk[k] or nav.gate[k] or k in posts:
+                    if v > light[k]:
+                        light[k], by[k] = v, i
+                    if b and v >= LIT_SPOT:
+                        brazier[k] = 1
+        walk, gate = nav.walk, nav.gate
+        found = []  # (sort key, spot): braziers first, then the brighter, then the cell number
+        for k, v in enumerate(light):
+            if v < LIT_SPOT or not walk[k] or gate[k] or k in posts:
                 continue
-            x, y = nav.center(k)
+            x, y = nav.x0 + (k % w + 0.5) * c, nav.y0 + (k // w + 0.5) * c  # nav.center
             if math.hypot(x - vx, y - vy) > R:
                 continue
-            out.spots.append((k, x, y, v, bi, braz))
-        out.spots.sort(key=lambda s: (not s[5], -round(s[3], 1), s[0]))
+            found.append((not brazier[k], -round(v, 1), k, (k, x, y, v, by[k], brazier[k] == 1)))
+        found.sort()  # no two cells are the same, so it never compares the spots
+        out.spots = [f[3] for f in found]
         out.at = {s[0]: s for s in out.spots}
         out.field = self._lit_field([s[0] for s in out.spots])
         self._field_tick = self.tick_no

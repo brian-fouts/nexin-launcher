@@ -183,6 +183,23 @@ def test_fn_t_the_clipped_scan_keeps_the_same_spots_and_the_field_its_walk_metre
             assert abs(round(d * 10 / g.nav.cell) - d * 10 / g.nav.cell) < 1e-6  # integer 10 / 14 steps
 
 
+@pytest.mark.parametrize("seed", range(6))
+def test_fn_t_the_same_on_other_towns_with_blocks_gates_and_odd_lights(seed):
+    """Lights of every size (some too small to stand in), out ones, posts and walls anywhere: spots, order and field."""
+    g, rng = bots(1 + seed % 3 * 2, 1), random.Random(seed)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    for i in range(14):
+        g.lights.append([vx + rng.uniform(-34, 34), vy + rng.uniform(-34, 34), rng.choice((10.0, 18.0, 6.5, 0.5)), int(rng.random() < 0.8)])
+        x, y = vx + rng.uniform(-25, 25), vy + rng.uniform(-25, 25)
+        g.nav.add_building(7000 + i, x, y, x + rng.uniform(1, 6), y + rng.uniform(1, 6))
+    lit, ref = g.lit_spots(), brute_lit_spots(g)
+    assert lit.spots and [(s[0], s[1], s[2], s[4], s[5]) for s in lit.spots] == [(s[0], s[1], s[2], s[4], s[5]) for s in ref]
+    assert [s[3] for s in lit.spots] == pytest.approx([s[3] for s in ref])
+    want = brute_field(g, [s[0] for s in ref])
+    assert [d == math.inf for d in lit.field] == [d == math.inf for d in want]
+    assert all(d == pytest.approx(w, rel=0.011, abs=1e-9) for d, w in zip(lit.field, want) if w < math.inf)
+
+
 # ------------------------------------------------------------------------------------------- Done means 5
 def test_step_11_adds_no_verb_no_tile_and_no_building_target():
     assert fang.Game.ACTS == ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed",
