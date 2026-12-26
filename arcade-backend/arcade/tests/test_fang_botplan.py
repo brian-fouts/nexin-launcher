@@ -86,8 +86,8 @@ def test_the_normal_ring_is_closed_with_one_gate_on_the_enclosure_radius():
 
 def test_normal_plan_order_bell_ring_towers_brazier_torches_and_the_tower_count():
     g = bot_game(1, 1)
-    assert g.plan_stages() == ("bell", "ring", "towers", "brazier", "torches")
-    assert bot_game(1, 1, skill="hard").plan_stages()[-1] == "stone"
+    assert g.plan_stages() == ("bell", "ring", "towers", "brazier", "torches", "forge")
+    assert bot_game(1, 1, skill="hard").plan_stages()[-2:] == ("stone", "forge")
     p = math.ceil(2 * math.pi * g.enclosure_r() / 60)
     assert g.tower_count() == p + 0  # V = 1: floor(1/2) = 0
     assert bot_game(6, 6).tower_count() == math.ceil(2 * math.pi * bot_game(6, 6).enclosure_r() / 60) + 3
