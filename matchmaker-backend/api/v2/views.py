@@ -372,7 +372,7 @@ def identity_alias(request):
     if _foreign_origin(request):
         return _err(LAUNCHER_ONLY, 403)
     try:
-        who = ident.new_alias((request.data or {}).get("name"))
+        who = ident.new_alias((request.data or {}).get("name"), test=ident.is_test_browser(request))
     except ident.IdentityError as e:
         return _err(e, 400)
     resp = Response({"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]}, status=201)
@@ -386,7 +386,14 @@ def identity_me(request):
     who = ident.from_request(request)
     if not who:
         return Response(status=status.HTTP_204_NO_CONTENT)
-    return Response({"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]})
+    # an automated browser still holding a name it picked before test players were marked: the same name, now marked
+    renew = who["kind"] == "alias" and ident.is_test_browser(request) and not ident.is_test_id(who["identity_id"])
+    if renew:
+        who = ident.new_alias(who["name"], test=True)
+    resp = Response({"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]})
+    if renew:
+        ident.set_cookie(resp, who)
+    return resp
 
 
 @api_view(["POST"])

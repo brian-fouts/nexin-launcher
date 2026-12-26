@@ -221,6 +221,7 @@ profiles download every bundle, model and texture again). Rules:
   minutes, then close it. No full playthroughs, perf/lag runs, reload loops or polling of public URLs on live.
   Prefer `curl -sI` when rendering isn't needed. Reuse one browser context per run so its cache works.
 - Never leave a tab on a live game open: game sockets stream state until closed.
+- Name every automated player on the live site "Test …": the stats dashboard counts only real people (docs/monitoring.md).
 
 ## Harnesses leave nothing behind (owner 2026-12-14)
 

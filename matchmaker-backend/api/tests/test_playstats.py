@@ -8,6 +8,7 @@ from django.utils import timezone
 from api import metrics, playstats
 from api.models import ActivePlayer, Feedback, PlayHour
 from api.playstats import PLAYSTATS, PlayStats
+from api.v2.identity import is_test_id
 from api.tests.test_v2 import app_client, beat, clock, fresh, make_app, register  # noqa: F401 (fixtures)
 
 T0 = 1_800_000_000.0  # on a clock hour
@@ -160,6 +161,51 @@ def test_someone_who_leaves_within_the_minute_still_counts():
     play(s, T0 + 10, 0, snap(people=("a",)))
     s.heartbeat(server_id="srv", game_name="Een", snapshots=[], now=T0 + 15)
     assert ActivePlayer.objects.count() == 2
+
+
+BROWSER = "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/604.1"
+AUTOMATED = [
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/19.39161.7 "
+    "Chrome/156.0.8078.129 Safari/537.36", "curl/8.7.1", ""]
+
+
+def pick_name(agent, name="Zed"):
+    from rest_framework.test import APIClient
+    c = APIClient(HTTP_USER_AGENT=agent)
+    return c, c.post("/api/v2/identity/alias", {"name": name}, format="json").json()["identity_id"]
+
+
+@pytest.mark.parametrize("agent", AUTOMATED)
+def test_automated_browsers_are_marked_and_never_counted(agent):
+    _, robot = pick_name(agent)
+    _, person = pick_name(BROWSER)
+    s = PlayStats()
+    play(s, T0, 60, snap("robots", people=(robot,)), snap("mixed", people=(robot, person)))
+    assert set(PlayHour.objects.values_list("session_id", flat=True)) == {"mixed"}
+    assert seconds("mixed") == 60 and ActivePlayer.objects.count() == 1
+
+
+def test_a_test_name_marks_a_player_and_a_real_one_does_not():
+    assert is_test_id(pick_name(BROWSER, "VerifierBot")[1]) and is_test_id(pick_name(BROWSER, "test 2")[1])
+    assert not is_test_id(pick_name(BROWSER, "tps")[1]) and not is_test_id(pick_name(BROWSER, "Contest")[1])
+
+
+def test_an_automated_browser_with_an_older_name_is_marked_and_a_person_keeps_their_id():
+    c, person = pick_name(BROWSER)
+    assert c.get("/api/v2/identity/me").json()["identity_id"] == person
+    robot = c.get("/api/v2/identity/me", HTTP_USER_AGENT=AUTOMATED[1]).json()
+    assert is_test_id(robot["identity_id"]) and robot["name"] == "Zed"
+    assert c.get("/api/v2/identity/me", HTTP_USER_AGENT=AUTOMATED[1]).json() == robot  # once
+
+
+def test_feedback_from_test_players_does_not_count():
+    feedback("game", "Een")
+    feedback("game", "Een")
+    Feedback.objects.filter(pk=Feedback.objects.first().pk).update(name="VerifierBot")
+    feedback("game", "Checkers")
+    Feedback.objects.filter(game_name="Checkers").update(identity_id="alias-test-1")
+    assert metrics.read_stats(timezone.now() + timedelta(seconds=1))["feedback"] == {("Een", "1d"): 1, ("Een", "7d"): 1}
 
 
 def test_players_are_stored_only_as_a_hash():

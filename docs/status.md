@@ -509,3 +509,5 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   Orbital Yards (the default map) has no conveyors any more. Rules and numbers: docs/arcade/skimmer-skirmish.md, "Owner feedback edfd9d5d".
 - 2026-12-26: **Public "Nexin stats" dashboard** for the owner's iPad (docs/monitoring.md): sessions, minutes and feedback per game over the
   past day and week, DAU and MAU. The matchmaker now records play per session and hour (`api_play_hour`); Grafana shares this one dashboard without a login.
+- 2026-12-26: **Nexin stats counts only real people** (owner): automated players on the live site are marked when they pick a name
+  (docs/monitoring.md). Grafana 13.3.4; its pod can reach only DNS and Prometheus (NetworkPolicy `grafana-egress`).

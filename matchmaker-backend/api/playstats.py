@@ -1,7 +1,8 @@
 """How much each game is played, for the owner's stats dashboard (docs/monitoring.md "Nexin stats").
 
 Every game server reports its live sessions to the matchmaker in each heartbeat, so one place sees all games. A session
-counts from the first heartbeat in which it is in progress with a person connected (bots and watchers never count).
+counts from the first heartbeat in which it is in progress with a person connected (bots, watchers and our own automated
+test players, api/v2/identity.py, never count).
 Minutes are person-minutes: two people playing for ten minutes is twenty.
 
 Time adds up in memory and is written to PlayHour (one row per session and clock hour) when a session is first seen,
@@ -18,6 +19,7 @@ from django.utils.crypto import salted_hmac
 from django.db.models import F
 
 from .models import ActivePlayer, PlayHour
+from .v2.identity import is_test_id
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +60,7 @@ class PlayStats:
                 if not sid or len(sid) > 64 or snap.get("state") != "in_progress":
                     continue
                 connected = snap.get("connected_players")
-                players = {str(p) for p in connected if p} if isinstance(connected, list) else set()
+                players = {str(p) for p in connected if p and not is_test_id(p)} if isinstance(connected, list) else set()
                 people = len(players)
                 live = self._live.get(sid)
                 if live is None:

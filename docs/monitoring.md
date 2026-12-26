@@ -53,14 +53,24 @@ sign in again. Address: `https://grafana.loki-console.com/public-dashboards/<STA
   `matchmaker-backend/api/playstats.py` adds them up in the table `api_play_hour` (one row per session and clock hour, no
   player data); `api/metrics.py` serves the totals to Prometheus on :9102 (not routed publicly).
 - **What counts:** a session is in progress with a person connected; bots and watchers don't count. Minutes add up over
-  people (two people for ten minutes = twenty). Our own test matches count too. Play windows move in whole clock hours.
+  people (two people for ten minutes = twenty). Play windows move in whole clock hours.
+- **Our own tests don't count** (owner): whoever picks a name in headless Chrome, Claude's browser pane or a script gets an
+  identity id starting `alias-test-` (`api/v2/identity.py`) and is left out of every number, feedback too. So is a name
+  starting with "Test" or "Verif": use one when a test player's browser looks like a normal one (a phone-size viewport).
 - **DAU / MAU:** different people who played anything in the past 24 hours / 30 days (`api_active_player`, a keyed hash
   and a time per person). Counted since 2026-12-26, so MAU is complete from 2027-01-25. The same person on two devices
-  without Discord sign-in counts twice, and so do our test players.
+  without Discord sign-in counts twice.
 - **Feedback** counts everything sent, whatever its status. "Launcher and art" is feedback that isn't about one game.
 - **No scrolling** (owner: nobody touches the iPad): at most 11 rows; more games than that are added up as "Other games".
-- Rows whose session id starts with `backfill-` were estimated once from Prometheus for the days before
-  2026-12-26 (arcade games only: the others kept no such history).
+- Play is counted from the release that added this on; there is no older history (Prometheus can't tell tests from people).
+
+## Keeping Grafana from being a way in
+
+Its pages are reachable from the internet, so (owner 2026-12-26):
+- NetworkPolicy `grafana-egress`: the pod can only reach DNS and Prometheus, not the router, nodes, other apps or internet.
+  No Kubernetes token in the pod. A new data source needs a rule there.
+- Update the image when https://grafana.com/security/security-advisories/ lists a fix for our version line (13.3.4 fixed
+  the critical CVE-2026-142621).
 
 ## Changing it
 

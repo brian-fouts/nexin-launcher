@@ -2,7 +2,7 @@
 
   nexin_play_sessions{game, window}   sessions with someone playing
   nexin_play_minutes{game, window}    person-minutes played
-  nexin_feedback_posted{game, window} feedback sent, whatever its status
+  nexin_feedback_posted{game, window} feedback sent, whatever its status (our test players' excluded)
   nexin_active_players{window}        different people who played anything, past 1d (DAU) and 30d (MAU)
 
 At most MAX_ROWS different `game` values: the dashboard must fit one screen without scrolling (owner 2026-12-26), so the
@@ -30,6 +30,7 @@ NOT_A_GAME = "Launcher and art"  # feedback that isn't about one game
 def read_stats(now=None) -> dict:
     """{metric: {(game, window): value}}. A game seen in the past week also gets its zeros for the past day."""
     from .models import Feedback, PlayHour
+    from .v2.identity import TEST_NAME, TEST_PREFIX
     now = now or timezone.now()
     out = {"sessions": {}, "minutes": {}, "feedback": {}}
     for window, span in WINDOWS.items():
@@ -38,7 +39,8 @@ def read_stats(now=None) -> dict:
         for r in plays:
             out["sessions"][(r["game_name"], window)] = r["n"]
             out["minutes"][(r["game_name"], window)] = r["s"] / 60
-        posted = Feedback.objects.filter(created_at__gt=now - span).values("kind", "game_name").annotate(n=Count("id"))
+        posted = Feedback.objects.filter(created_at__gt=now - span).exclude(identity_id__startswith=TEST_PREFIX).exclude(
+            name__iregex=TEST_NAME).values("kind", "game_name").annotate(n=Count("id"))
         for r in posted:
             key = (r["game_name"] if r["kind"] == "game" and r["game_name"] else NOT_A_GAME, window)
             out["feedback"][key] = out["feedback"].get(key, 0) + r["n"]

@@ -120,6 +120,8 @@ check "stats: DAU and MAU" "max(nexin_active_players{window=\"1d\"})|max(nexin_a
   "$(jq -r '[.panels[] | select(.type == "stat") | .targets[].expr] | join("|")' "$K/monitoring/grafana/nexin-stats.json")"
 check "stats: fits one iPad screen without scrolling (14 grid rows, 11 table rows)" "14 11" \
   "$(jq '[.panels[].gridPos | .y + .h] | max' "$K/monitoring/grafana/nexin-stats.json") $(sed -n 's/^MAX_ROWS = \([0-9]*\).*/\1/p' "$K/../../matchmaker-backend/api/metrics.py")"
+check "monitoring: Grafana's pod may only reach DNS and Prometheus, and holds no Kubernetes token" "Egress 53,53|9090 kube-dns prometheus false" \
+  "$(q '(.[] | select(.kind == "NetworkPolicy" and .metadata.name == "grafana-egress") | .spec | "\(.policyTypes | join(",")) \([.egress[] | [.ports[].port] | join(",")] | join("|")) \(.egress[0].to[0].podSelector.matchLabels["k8s-app"]) \(.egress[1].to[0].podSelector.matchLabels.app)") + " " + (.[] | select(.kind == "Deployment" and .metadata.name == "grafana") | .spec.template.spec.automountServiceAccountToken | tostring)')"
 check "stats: no template variables (shared dashboards don't support them)" "0" "$(jq '.templating.list | length' "$K/monitoring/grafana/nexin-stats.json")"
 check "stats: matchmaker-backend serves the totals on 9102 for Prometheus" "true 9102 9102 9102" \
   "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "matchmaker-backend") | .spec.template | "\(.metadata.annotations["prometheus.io/scrape"]) \(.metadata.annotations["prometheus.io/port"]) \(.spec.containers[0].ports[] | select(.name == "metrics") | .containerPort) \(.spec.containers[0].env[] | select(.name == "METRICS_PORT") | .value)"')"
