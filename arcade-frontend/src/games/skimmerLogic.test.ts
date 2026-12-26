@@ -663,6 +663,7 @@ describe("specials strip (owner rules 18-21)", () => {
     expect(l.length).toBe(64);
     expect(l.slice(0, 4).map((v) => Math.round(v))).toEqual([10, 20, 110, 20]);
     expect(l.slice(16, 20).map((v) => Math.round(v))).toEqual([10, 20, 10, 120]);
+    expect(shrapnelLines(10, 20, 0, [0]).map((v) => Math.round(v))).toEqual([10, 20, 138, 20]); // 0: the full reach
   });
 });
 
@@ -833,7 +834,7 @@ describe("holding pen countdown (owner 2026-12-13)", () => {
     expect(penText(5)).toBe("Released in 5");
     expect(penText(4.1)).toBe("Released in 5");
     expect(penText(0.2)).toBe("Released in 1");
-    expect(penText(0)).toBe("Go!");
+    expect(penText(0)).toBe("Move to launch"); // owner 2026-12-26: you spawn when you move
   });
   it("a fresh start says you are in your pen, not destroyed", () => {
     expect(penTitle(undefined, undefined).title).toBe("In your holding pen");
@@ -843,7 +844,7 @@ describe("holding pen countdown (owner 2026-12-13)", () => {
 
 import { SFX, armorCritical, beltEntered, pickSfx, sfxOpts } from "./skimmerLogic";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 describe("space sounds (owner What's next, 2026-12-13)", () => {
   it("every event's clip is a loaded sk2_ file (or the owner's skimmer_ recording) that exists in public/sfx (step 18: soft harmonic set)", () => {
     for (const v of Object.values(SFX)) for (const n of v.split("|")) {

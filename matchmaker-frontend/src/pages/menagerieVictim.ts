@@ -334,9 +334,9 @@ export class VictimRig {
   /** The dragged pose's underside (local x, y pairs: its lower convex hull seen from the side, underside()): however
    *  it is pitched, none of it goes under the ground (step 4 review: lowered with his hands at the let-go, it sank
    *  31 cm). */
-  private hull = new Float32Array(0)
+  private hull: Float32Array = new Float32Array(0)
   /** The dragged pose's underside as it is (underProfile): where the blend's pelvis comes down to. */
-  private prof = new Float32Array([0, 0, 0.04, 0])
+  private prof: Float32Array = new Float32Array([0, 0, 0.04, 0])
   /** The drag as the game draws it: the feet yaw (eased after his facing), the pitch, the pulls' phase, and whether he
    *  walks (hide-drag: full pulls) or holds (a third). Kept from Drag body through Drag hold and the let-go. */
   private follow = { yaw: NaN, pitch: 0, grip: V(), gripMid: V(), grip0: true, frame: new THREE.Matrix4() }
@@ -1300,10 +1300,10 @@ export class VictimRig {
   private lq = [new THREE.Quaternion(), new THREE.Quaternion()]
   private qL0 = new THREE.Quaternion()
   /** The pelvis and the head samples (regionPoints); the pelvis's lowest point over the body's lowest, lying. */
-  private pelvis = new Int32Array(0)
-  private face = new Int32Array(0)
-  private shins = [new Int32Array(0), new Int32Array(0)]
-  private feet = [new Int32Array(0), new Int32Array(0)]
+  private pelvis: Int32Array = new Int32Array(0)
+  private face: Int32Array = new Int32Array(0)
+  private shins: Int32Array[] = [new Int32Array(0), new Int32Array(0)]
+  private feet: Int32Array[] = [new Int32Array(0), new Int32Array(0)]
   private pelvisH = 0
   /** The lowest of `idx` on the skinned body now (world y; Infinity: none). No allocation. */
   private lowOf(idx: Int32Array): number {

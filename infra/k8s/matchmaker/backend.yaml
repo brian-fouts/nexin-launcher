@@ -12,6 +12,8 @@ spec:
   template:
     metadata:
       labels: { app: matchmaker-backend }
+      # play and feedback totals (api/metrics.py, docs/monitoring.md): Prometheus scrapes the pod; no Service/Ingress for it
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9102" }
     spec:
       nodeSelector:
         workload-type: pi
@@ -30,6 +32,7 @@ spec:
             - { name: POSTGRES_DB, valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_DB } } }
             - { name: POSTGRES_USER, valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_USER } } }
             - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: db-secret, key: POSTGRES_PASSWORD } } }
+            - { name: METRICS_PORT, value: "9102" }  # read by the server only (config/asgi.py), not by migrate
           securityContext: &sec
             allowPrivilegeEscalation: false
             capabilities: { drop: ["ALL"] }
@@ -38,6 +41,7 @@ spec:
           image: matchmaker-backend
           ports:
             - { containerPort: 8000, name: http }
+            - { containerPort: 9102, name: metrics }
           envFrom: *env
           env: *dbenv
           securityContext: *sec

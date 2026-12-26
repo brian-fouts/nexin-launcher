@@ -11,6 +11,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from ..permissions import IsAppAuthenticated
+from ..playstats import PLAYSTATS
 from .guards import foreign_origin
 from . import control, identity as ident, layouts, tickets
 from .game_settings import SettingsError, resolve, validate_schema
@@ -114,12 +115,15 @@ def heartbeat(request):
     sessions = d.get("sessions") or []
     if not isinstance(sessions, list):
         return _err("sessions must be a list.", 400)
+    snapshots, now = [s for s in sessions if isinstance(s, dict)], _now()
     try:
         close = REGISTRY.heartbeat(server_id=d.get("server_id"), game_id=str(request.app.app_id),
-                                   snapshots=[s for s in sessions if isinstance(s, dict)], now=_now(),
+                                   snapshots=snapshots, now=now,
                                    draining=d["draining"] if isinstance(d.get("draining"), bool) else None)
+        game_name = REGISTRY.server(d.get("server_id")).name
     except RuleError as e:
         return _err(e, e.status)
+    PLAYSTATS.heartbeat(server_id=str(d.get("server_id")), game_name=game_name, snapshots=snapshots, now=now)
     return Response({"close": close})
 
 
@@ -368,7 +372,7 @@ def identity_alias(request):
     if _foreign_origin(request):
         return _err(LAUNCHER_ONLY, 403)
     try:
-        who = ident.new_alias((request.data or {}).get("name"))
+        who = ident.new_alias((request.data or {}).get("name"), test=ident.is_test_browser(request))
     except ident.IdentityError as e:
         return _err(e, 400)
     resp = Response({"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]}, status=201)
@@ -382,7 +386,14 @@ def identity_me(request):
     who = ident.from_request(request)
     if not who:
         return Response(status=status.HTTP_204_NO_CONTENT)
-    return Response({"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]})
+    # an automated browser still holding a name it picked before test players were marked: the same name, now marked
+    renew = who["kind"] == "alias" and ident.is_test_browser(request) and not ident.is_test_id(who["identity_id"])
+    if renew:
+        who = ident.new_alias(who["name"], test=True)
+    resp = Response({"identity_id": who["identity_id"], "name": who["name"], "kind": who["kind"]})
+    if renew:
+        ident.set_cookie(resp, who)
+    return resp
 
 
 @api_view(["POST"])

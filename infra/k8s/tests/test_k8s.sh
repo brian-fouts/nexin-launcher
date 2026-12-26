@@ -45,6 +45,16 @@ check "db-backup: same Postgres image as the server" \
   "$(q "$BKP | .containers[0].image")"
 check "db-backup: checks the dump before pruning, prunes past KEEP" "1" \
   "$(q "$BKP | .containers[0].args[0]" | awk '/pg_restore --list/{l=NR} /tail -n/{t=NR} END{print (l && t && l < t) ? 1 : 0}')"
+# The real script with fake Postgres tools: a dump per database, 7 kept of each (2026-12-26: only nexin was backed up)
+BK_DIR=$(mktemp -d "$T/backups.XXXXXX"); mkdir -p "$T/bkbin"
+printf '#!/bin/sh\nprintf "holdem\\nnexin\\n"\n' > "$T/bkbin/psql"
+printf '#!/bin/sh\necho "$4" > "$3"\n' > "$T/bkbin/pg_dump"
+printf '#!/bin/sh\nexit 0\n' > "$T/bkbin/pg_restore"
+chmod +x "$T/bkbin/"*
+for i in 1 2 3 4 5 6 7 8; do touch -t "20260101010$i" "$BK_DIR/nexin-2026010$i-000000.dump"; done
+PATH="$T/bkbin:$PATH" KEEP=7 sh -c "$(q "$BKP | .containers[0].args[0]" | sed "s#/backups#$BK_DIR#g")" > "$T/bk.out" 2>&1
+check "db-backup: dumps every database, keeps 7 of each" "1 7" \
+  "$(ls "$BK_DIR"/holdem-*.dump | wc -l | tr -d ' ') $(ls "$BK_DIR"/nexin-*.dump | wc -l | tr -d ' ')"
 check "Postgres volume keeps data when the claim goes" "Retain" \
   "$(q '(.[] | select(.kind == "PersistentVolumeClaim" and .metadata.name == "postgres-data") | .spec.storageClassName) as $c | .[] | select(.kind == "StorageClass" and .metadata.name == $c) | .reclaimPolicy')"
 check "all other workloads on the Pis" "" \
@@ -109,6 +119,46 @@ python3 "$K/monitoring/grafana/make_dashboard.py" --check > "$T/dash" 2>&1
 check "monitoring: dashboard JSON matches make_dashboard.py" "" "$(cat "$T/dash")"
 check "monitoring: every dashboard query uses the provisioned datasource" "prometheus" \
   "$(jq -r '[.panels[] | select(.type != "row") | .datasource.uid] | unique | join(" ")' "$K/monitoring/grafana/nexin-load.json")"
+
+# "Nexin stats": the one dashboard anyone may open (owner 2026-12-26), kept shared by the share-stats container
+python3 "$K/monitoring/grafana/make_stats.py" --check > "$T/dash" 2>&1
+check "stats: dashboard JSON matches make_stats.py" "" "$(cat "$T/dash")"
+check "stats: time charts only, over the past week (owner)" "timeseries now-7d" \
+  "$(jq -r '([.panels[].type] | unique | join(",")) + " " + .time.from' "$K/monitoring/grafana/nexin-stats.json")"
+check "stats: sessions, minutes, feedback per game, DAU and MAU, each one served by matchmaker-backend" \
+  "nexin_daily_feedback nexin_daily_minutes nexin_daily_players nexin_daily_sessions nexin_monthly_players" \
+  "$(for m in $(jq -r '.panels[].targets[].expr' "$K/monitoring/grafana/nexin-stats.json" | grep -o 'nexin_[a-z_]*' | sort -u); do grep -q "\"$m\"" "$K/../../matchmaker-backend/api/metrics.py" && printf '%s ' "$m"; done | sed 's/ $//')"
+check "stats: fits one iPad screen without scrolling, at most 8 lines per chart" "15 8" \
+  "$(jq '[.panels[].gridPos | .y + .h] | max' "$K/monitoring/grafana/nexin-stats.json") $(sed -n 's/^MAX_ROWS = \([0-9]*\).*/\1/p' "$K/../../matchmaker-backend/api/metrics.py")"
+check "monitoring: Grafana's pod may only reach DNS and Prometheus, and holds no Kubernetes token" "Egress 53,53|9090 kube-dns prometheus false" \
+  "$(q '(.[] | select(.kind == "NetworkPolicy" and .metadata.name == "grafana-egress") | .spec | "\(.policyTypes | join(",")) \([.egress[] | [.ports[].port] | join(",")] | join("|")) \(.egress[0].to[0].podSelector.matchLabels["k8s-app"]) \(.egress[1].to[0].podSelector.matchLabels.app)") + " " + (.[] | select(.kind == "Deployment" and .metadata.name == "grafana") | .spec.template.spec.automountServiceAccountToken | tostring)')"
+# Network limits (owner 2026-12-26): a break-in through a public app must not reach the home network
+check "network: every namespace with a public address refuses outgoing traffic unless listed" "" \
+  "$(q '([.[] | select(.kind == "NetworkPolicy" and .metadata.name == "deny-outgoing" and .spec == {podSelector: {}, policyTypes: ["Egress"]}) | .metadata.namespace] + ["monitoring"]) as $limited | [.[] | select(.kind == "Ingress") | .metadata.namespace] | unique | . - $limited | join(" ")')"
+check "network: only Traefik has a rule by address, and only for the Kubernetes API" "traefik/traefik-outgoing 10.100.0.1/32 6443" \
+  "$(q '.[] | select(.kind == "NetworkPolicy") | . as $p | .spec.egress[]? | select(any(.to[]?; .ipBlock)) | "\($p.metadata.namespace)/\($p.metadata.name) \(.to[0].ipBlock.cidr) \([.ports[].port] | join(","))"')"
+check "network: no rule without a destination (that would allow everything)" "" \
+  "$(q '.[] | select(.kind == "NetworkPolicy") | . as $p | .spec.egress[]? | select((.to // []) == [] or (.ports // []) == []) | $p.metadata.name')"
+check "network: only the launcher, checkers, tower defense, holdem and the backup reach the database" \
+  "checkers/game-backend holdem/holdem-backend matchmaker/db-backup matchmaker/matchmaker-backend towerdefense/tower-defense-backend" \
+  "$(q '[.[] | select(.kind == "NetworkPolicy" and .metadata.name == "db-incoming") | .spec.ingress[].from[] | "\(.namespaceSelector.matchLabels["kubernetes.io/metadata.name"])/\(.podSelector.matchLabels.app)"] | sort | join(" ")')"
+check "stats: no template variables (shared dashboards don't support them)" "0" "$(jq '.templating.list | length' "$K/monitoring/grafana/nexin-stats.json")"
+check "stats: matchmaker-backend serves the totals on 9102 for Prometheus" "true 9102 9102 9102" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "matchmaker-backend") | .spec.template | "\(.metadata.annotations["prometheus.io/scrape"]) \(.metadata.annotations["prometheus.io/port"]) \(.spec.containers[0].ports[] | select(.name == "metrics") | .containerPort) \(.spec.containers[0].env[] | select(.name == "METRICS_PORT") | .value)"')"
+check "stats: the share has a fixed 32-hex token and the admin password from the Secret" "yes grafana-admin" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "grafana") | .spec.template.spec.containers[] | select(.name == "share-stats") | .env | (map(select(.name == "STATS_SHARE_TOKEN"))[0].value | if test("^[0-9a-f]{32}$") then "yes" else "no" end) + " " + (map(select(.name == "GF_SECURITY_ADMIN_PASSWORD"))[0].valueFrom.secretKeyRef.name)')"
+# share-stats.sh against a fake curl: shares when missing, does nothing when shared, never puts the password in argv
+mkdir -p "$T/share"
+cat > "$T/share/curl" <<'C'
+#!/bin/sh
+echo "$*" >> "$SHARE_LOG"; cat > /dev/null
+case "$*" in *POST*|*" -d "*) : > "$SHARE_LOG.shared" ;; *) [ -e "$SHARE_LOG.shared" ] && echo '{"accessToken":"abc"}' || exit 22 ;; esac
+C
+chmod +x "$T/share/curl"
+share() { PATH="$T/share:$PATH" SHARE_LOG="$T/share/log" SHARE_ONCE=1 STATS_SHARE_TOKEN=abc GF_SECURITY_ADMIN_PASSWORD=hunter2 sh "$K/monitoring/grafana/share-stats.sh"; }
+check "stats: shares the dashboard once, then leaves it" "shared nexin-stats||3" "$(share)|$(share)|$(grep -c . "$T/share/log")"
+check "stats: shares only nexin-stats, without the password on the command line" "1 0" \
+  "$(grep -o 'uid/[a-z-]*/public' "$T/share/log" | sort -u | grep -c .) $(grep -c hunter2 "$T/share/log")"
 
 check "monitoring: arcade-backend releases serve game-loop metrics on 9102 for Prometheus (not routed)" "true 9102 9102 9102" \
   "$(ruby -ryaml -rjson -e 'd = YAML.load_stream(File.read(ARGV[0])).find { |x| x && x["kind"] == "Deployment" }["spec"]["template"]; c = d["spec"]["containers"][0]; puts [d["metadata"]["annotations"]["prometheus.io/scrape"], d["metadata"]["annotations"]["prometheus.io/port"], c["ports"].find { |p| p["name"] == "metrics" }["containerPort"], c["env"].find { |e| e["name"] == "METRICS_PORT" }["value"]].join(" ")' "$K/arcade/arcade-backend.release.yaml")"

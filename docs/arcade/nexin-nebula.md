@@ -1370,3 +1370,14 @@ One short pass per release on the live site, two accounts, muted.
   release, loading failures, Menagerie in release 2.
 - **game-designer:** CHANGES, folded in: docked respawn, a hint after a death, bounties in scoreboard and log, playtest question.
 - **Order:** three releases, so the owner can play after step 6.
+
+## Follow-ups for another session (left 2026-12-26)
+
+The build session ended here: everything planned is live. Nobody plays Nebula regularly yet, so nothing below is urgent. Owner feedback comes before all of it.
+
+- **Balance from real matches: only once people play.** Open target: one side has 70% or more of the kills in minutes 1 to 6 in 24% of bot matches, target 20% (section 5). In the 3 days to 2026-12-26 people were connected for about 33 minutes, never more than 2 at once, our own live checks included.
+  - How to see if people play: Prometheus (docs/monitoring.md), `sum(arcade_humans_connected{game="nexin-nebula"})`.
+  - Missing first: `match_log()` in `arcade/games/nebula.py` only writes a MATCHLOG line to the pod's log, which is lost at every deploy. It has the final score and the total number of people, but no score at minute 6 or 10 and no people per team. Those have to be kept somewhere lasting (for example a metric in `arcade/metrics.py`, no names) before 40 matches can be counted.
+- **Pressing S first** launches the ship backward out of the dock. The owner was asked whether that is wanted and has not answered.
+- **Small looks:** the dock edge with 3 teams; the plasma splash rim is drawn slightly off its real radius.
+- **Turning the bigger ships off** if they ever break: `SWITCHES["hulls"] = False` in `arcade/games/nebula_data.py`.

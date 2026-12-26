@@ -149,6 +149,7 @@ export const UPDATES: Record<string, Updates> = {
   'Skimmer Skirmish': {
     next: [],
     new: [
+      { date: '2026-12-26', items: ['Bots switch jobs as the match changes', 'Bots dodge, better at higher difficulty', 'Bot weapon habits scale with difficulty', 'Allied ships block shots, lasers too', 'Pen: move to leave, laser works inside'] },
       { date: '2026-12-25', items: ['E also fires your special', 'Sounds for weapon picks', 'Armor critical warning below 25% hull', 'Bots never play for you'] },
       { date: '2026-12-20', items: ['Deeper laser pews and ship sounds'] },
       { date: '2026-12-19', items: ['New missile, grenade and bouncy laser sounds', 'New hit, score and respawn sounds'] },

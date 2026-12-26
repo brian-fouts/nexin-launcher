@@ -2,6 +2,7 @@
 Identity (spec §1, D6): an alias or a Discord sign-in, carried in one signed cookie. No passwords, no database rows
 for aliases. Without the cookie a visitor can only browse and watch.
 """
+import re
 import uuid
 
 from django.core import signing
@@ -12,6 +13,14 @@ COOKIE = "nexin_identity"
 _SALT = "nexin.identity.v2"
 MAX_AGE = 365 * 24 * 3600
 NAME_MAX = 24
+
+# Our own automated players (agents and scripts on the live site) are marked in their identity id when they pick a name,
+# so the stats dashboard can leave them out (owner 2026-12-26: "these are clearly counting automated tests"). They play
+# like anyone else. Known by their browser (headless Chrome, Claude's browser pane, anything that isn't a browser) or,
+# where the browser can't tell, by a name starting with "Test" or "Verif".
+TEST_PREFIX = "alias-test-"
+TEST_NAME = r"^(test|verif)"
+_TEST_AGENT = re.compile(r"HeadlessChrome|\bClaude/|\bElectron/")
 
 
 class IdentityError(ValueError):
@@ -29,8 +38,19 @@ def clean_name(name) -> str:
     return name
 
 
-def new_alias(name) -> dict:
-    return {"identity_id": f"alias-{uuid.uuid4()}", "name": clean_name(name), "kind": "alias"}
+def is_test_browser(request) -> bool:
+    agent = request.META.get("HTTP_USER_AGENT", "")
+    return not agent.startswith("Mozilla/") or bool(_TEST_AGENT.search(agent))
+
+
+def is_test_id(identity_id) -> bool:
+    return str(identity_id).startswith(TEST_PREFIX)
+
+
+def new_alias(name, *, test: bool = False) -> dict:
+    name = clean_name(name)
+    test = test or bool(re.match(TEST_NAME, name, re.IGNORECASE))
+    return {"identity_id": f"{TEST_PREFIX if test else 'alias-'}{uuid.uuid4()}", "name": name, "kind": "alias"}
 
 
 def for_discord_user(user) -> dict:

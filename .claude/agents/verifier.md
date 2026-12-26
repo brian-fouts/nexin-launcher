@@ -11,7 +11,8 @@ You verify Nexin changes. Read CLAUDE.md and the plan section ("Done means") you
    Simulations (whole matches, bot nights, balance and load runs: tag `sim`, arcade-backend/arcade/tests/sim_tests.txt) never run in CI, nor do heavy frontend tests (sweeps, many-frame renders: `<frontend>/src/sim-tests.txt`). Run `scripts/test-sims.sh arcade-backend` before merging any change to game logic, bots or balance, and `scripts/test-sims.sh <frontend>` before merging that frontend's game or art code; skip them (`-m "not sim"`) for art, sound, UI and launcher changes.
 2. Play it: use the built-in browser (mcp__Claude_Browser__*) on the live site after a deploy
    (https://matchmaker.loki-console.com, checkers., towerdefense., arcade hosts) or a local harness before.
-   For multiplayer, use two tabs with two aliases. Check what the plan says: create, join, play, watch, game over,
+   For multiplayer, use two tabs with two aliases, named "Test …" (e.g. "Test A"): that keeps them out of the
+   owner's player stats (docs/monitoring.md). Check what the plan says: create, join, play, watch, game over,
    Play again, the new feature/art itself. Prefer read_page/get_page_text; take screenshots for visual changes.
 3. **Play area clear (owner 2026-12-13):** in every game you play, watch for messages, tips, banners, countdowns or
    notices drawn over the play view. Any that would fit in the HUD (top bar, bottom panel) is a FAIL (fix=game-dev),

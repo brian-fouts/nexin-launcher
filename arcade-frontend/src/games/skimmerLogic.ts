@@ -211,7 +211,9 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 
 // ------------------------------------------------------------------------------------------------ interpolation (C4)
 export interface SkiffView { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp?: number; hl?: number; sh?: number; fl?: number; fa?: number; pn?: number }
-export interface SkiffDraw { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp: number; hl: number; sh: boolean; fl: number; fa: number; live: boolean }
+export interface SkiffDraw { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp: number; hl: number; sh: boolean; fl: number; fa: number; live: boolean;
+  /** waiting in the holding pen: no shot touches it */
+  pn?: boolean }
 
 const lerpA = (a: number, b: number, t: number) => {
   const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -258,6 +260,7 @@ export class SkiffBlender {
       d.hd = lerpA(from.hd, nb.hd, f);
       d.a = lerpA(from.a, nb.a, f);
       d.fa = 0; // v2: no falls
+      d.pn = !!nb.pn;
       d.live = true;
       this.list.push(d);
     }
@@ -316,10 +319,11 @@ export function deathText(c: Cause | undefined | null, causes: Causes | undefine
 }
 
 /** Owner 2026-12-13: "the holding pen needs to show how much time is left until the player is released": the
- *  countdown drawn over your ship in the pen (whole seconds, rounded up; "Go!" as the gate opens). */
+ *  countdown on the pen line (whole seconds, rounded up). Then the pen is open and you leave with your first move (owner
+ *  2026-12-26: "you do not spawn until you move"). */
 export function penText(rs: number): string {
   const n = Math.ceil(Math.max(0, rs) - 1e-9);
-  return n > 0 ? `Released in ${n}` : "Go!";
+  return n > 0 ? `Released in ${n}` : "Move to launch";
 }
 
 
@@ -951,6 +955,10 @@ export interface DrawnBolt {
   /** your bolt reached an enemy's drawn hull: not drawn any more (verify fix 2); the server still decides the hit, and
    *  the entry stays until its row goes so the server bolt is never re-drawn */
   spent: boolean;
+  /** `spent` on an allied hull at (sx, sy) (allied ships block allied shots): undone once the server's bolt is well past
+   *  that spot after all, since the ally was drawn a moment behind */
+  ally: boolean; sx: number; sy: number;
+  out: boolean; // it has left the muzzle (ships stacked on the shooter are looked at once, there)
   /** when the server's row went (ms, 0 = still there): it flies on for up to BOLT_LINGER_MS to the hull or wall that
    *  ended it, since the row goes a whole view before the bolt is drawn reaching it (owner 2026-12-16: "i absolutely
    *  cannot just be declared dead while it looks like the kill shot hasn't connected yet") */
@@ -982,8 +990,8 @@ export class BoltTracker {
   private seen = new Set<number>();
 
   private take(): DrawnBolt {
-    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false, tg: 0 };
-    b.on = true; b.ox = b.oy = 0; b.seen = false; b.mine = false; b.spent = false; b.tg = 0;
+    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false, ally: false, sx: 0, sy: 0, out: false, tg: 0 };
+    b.on = true; b.ox = b.oy = 0; b.seen = false; b.mine = false; b.spent = false; b.ally = false; b.out = false; b.tg = 0;
     this.list.push(b);
     return b;
   }
@@ -1005,8 +1013,8 @@ export class BoltTracker {
    *  finds the drawn muzzle for a new bolt (null: none, start on the server path). `ghost`: your own ship while the
    *  server already has it dead (WalkingDead); returns whether an enemy bolt reached its hull this frame. */
   sync(rows: number[][], since: number, now: number, shooter: (row: number[], out: { x: number; y: number }) => boolean,
-    grid?: TileGrid | null, hulls?: ArrayLike<{ x: number; y: number; tm: number; fa?: number }>,
-    ghost?: { x: number; y: number; tm: number } | null): boolean {
+    grid?: TileGrid | null, hulls?: ArrayLike<{ x: number; y: number; tm: number; fa?: number; id?: string; pn?: boolean }>,
+    ghost?: { x: number; y: number; tm: number } | null, meId?: string): boolean {
     let touched = false;
     for (const b of this.list) b.seen = false;
     const m = { x: 0, y: 0 };
@@ -1040,6 +1048,7 @@ export class BoltTracker {
       }
       b.seen = true;
       b.tg = 0;
+      if (b.ally && (r[1] - b.sx) * b.vx + (r[2] - b.sy) * b.vy > (2 * BOLT_HULL_R + 2) * Math.hypot(b.vx, b.vy)) b.ally = b.spent = false; // the server let it by
       b.ax = r[1]; b.ay = r[2]; // the server's point: its bolts never pass a wall
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
@@ -1073,12 +1082,35 @@ export class BoltTracker {
       if ((b.mine || b.tg) && !b.spent && hulls) {
         for (let i = 0; i < hulls.length; i++) {
           const h = hulls[i];
-          if (h.tm === b.tm || (h.fa ?? 0) > 0) continue;
+          if ((h.fa ?? 0) > 0 || h.pn) continue;
+          if (h.tm === b.tm) { // an ally blocks it like a wall
+            if (b.mine && h.id === meId) continue;
+            const stop = b.id < 0 && !b.out && this.stacked(b, h, i, hulls, meId) // at the muzzle: only the front ship of a stack fires
+              || (h.x - lx) * b.dx + (h.y - ly) * b.dy > 0 && segCircle(lx, ly, b.x, b.y, h.x, h.y, BOLT_HULL_R);
+            if (stop) { b.spent = b.ally = true; b.sx = b.x; b.sy = b.y; break; }
+            continue;
+          }
           if (segCircle(lx, ly, b.x, b.y, h.x, h.y, BOLT_HULL_R)) { b.spent = true; break; }
         }
+        b.out = true;
       }
     }
     return touched;
+  }
+  /** Is your muzzle inside ally `h` (hull `i`) that is ahead of you? Exactly level: the ship that joined first fires
+   *  (the hulls come in join order). The server's rule (`_ally_at_muzzle`). */
+  private stacked(b: DrawnBolt, h: { x: number; y: number }, i: number, hulls: ArrayLike<{ id?: string }>, meId?: string): boolean {
+    if (Math.hypot(h.x - b.fx0, h.y - b.fy0) >= BOLT_HULL_R + 3) return false;
+    const along = (h.x - b.ax) * b.dx + (h.y - b.ay) * b.dy;
+    if (Math.abs(along) > 0.5) return along > 0;
+    for (let k = 0; k < i; k++) if (hulls[k].id === meId) return false;
+    return true;
+  }
+  /** The server says an ally blocked your shot of input `seq` at the muzzle: it never was a bolt. */
+  blocked(seq: number) {
+    let at = -1, bd = SEQ_MATCH + 1;
+    this.list.forEach((p, i) => { if (p.id < 0 && Math.abs(p.seq - seq) < bd) { bd = Math.abs(p.seq - seq); at = i; } });
+    if (at >= 0) this.drop(at);
   }
   private fade(b: DrawnBolt, now: number) { return Math.max(0, 1 - (now - b.tf) / BOLT_FADE_MS); }
   private posX(b: DrawnBolt, now: number) { return b.bx + (b.vx * (now - b.tb)) / 1000 + b.ox * this.fade(b, now); }
@@ -1222,13 +1254,15 @@ export function wispAt(w: number[], dt: number, speed: number, out: { x: number;
 }
 
 /** A grenade burst's 16 shrapnel streaks (owner rule 14): piece k leaves at the throw angle + k x 2pi/16 and reaches
- *  r[k] px (to the hull it hit or the wall that stopped it). Writes [x1, y1, x2, y2] per piece into `out`. */
+ *  r[k] px (to the hull it hit or the wall that stopped it; 0: its full reach, SHRAPNEL_REACH). Writes [x1, y1, x2, y2] per piece into `out`. */
+const SHRAPNEL_REACH = 128; // the server's GRENADE reach
 export function shrapnelLines(x: number, y: number, a: number, r: number[], out: number[] = []): number[] {
   out.length = 0;
   const n = r.length;
   for (let k = 0; k < n; k++) {
     const t = a + (2 * Math.PI * k) / n;
-    out.push(x, y, x + Math.cos(t) * r[k], y + Math.sin(t) * r[k]);
+    const l = r[k] || SHRAPNEL_REACH;
+    out.push(x, y, x + Math.cos(t) * l, y + Math.sin(t) * l);
   }
   return out;
 }

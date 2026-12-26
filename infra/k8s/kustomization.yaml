@@ -9,3 +9,4 @@ resources:
   - arcade
   - circleci
   - monitoring
+  - network-policies.yaml
