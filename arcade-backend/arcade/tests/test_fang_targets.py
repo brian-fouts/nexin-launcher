@@ -508,6 +508,53 @@ def grow(g):
     return g.townsfolk() + g.settlers
 
 
+def test_an_animal_dead_unseen_changes_no_target_until_a_hunter_looks():
+    """cto on rule D: what the targets do and say must not tell of an animal nobody saw die."""
+    def world(killed):
+        g = village(3)
+        for v, k in zip(folk(g, fang.VILLAGER), ["water"] * 3 + ["berries"] * 2 + ["hunt"] * 2 + ["wood"] * 11):
+            work(g, v, k)
+        for i, floor in enumerate(g.herd_floor):  # one spare animal in all
+            for a in g.herds()[i][floor + (i == 0):]:
+                g.units.pop(a.uid)
+        g._herds = None
+        if killed:
+            g.units.pop(g.herds()[0][0].uid)
+            g._herds = None
+        assert g._spare_game() is not killed
+        g.res.update(food=400, water=400)
+        want(g, ft.SIZE, g.vcap)
+        return g
+
+    def told(g):
+        return g.targets, g.target_code, g.settlers, g.res, g._herds_left()
+    a, b = world(False), world(True)
+    for _ in range(12):
+        one_pass(a)
+        one_pass(b)
+        assert told(a) == told(b)
+    assert a.settlers and a._herds_left()
+    for g in (a, b):
+        hunter = next(v for v in folk(g, fang.VILLAGER) if g._work_of(v) == "hunt")
+        g._hunt(hunter, DT, 1.0, True)
+    assert a._herds_left() and not b._herds_left()
+    b.res.update(food=400, water=400)
+    n = b.settlers
+    one_pass(b, 6)
+    assert b.settlers == n and b.target_code[ft.SIZE] == ft.FEED_FIRST
+    b._dawn()
+    assert b._herds_left()
+
+
+def test_game_that_is_taken_or_by_a_nest_is_still_game():
+    g = village(3)
+    hunter = next(v for v in folk(g, fang.VILLAGER))
+    work(g, hunter, "hunt")
+    g._near_nest = lambda x, y: True
+    g._hunt(hunter, DT, 1.0, True)
+    assert len(hunter.job) == 3 and g._herds_left()
+
+
 def test_a_village_buys_only_whom_a_day_feeds():
     """Done means 19."""
     g = village(3)
@@ -517,7 +564,7 @@ def test_a_village_buys_only_whom_a_day_feeds():
     g = village(3)
     for v, k in zip(folk(g, fang.VILLAGER), ["water"] * 3 + ["berries"] * 2 + ["hunt"] * 2 + ["wood"] * 11):
         work(g, v, k)
-    g.herd_floor = [99] * len(g.herd_floor)
+    g._no_game = True
     assert everybody(g) == 27 and grow(g) == 24 and g.target_code[ft.SIZE] == ft.FEED_FIRST
     for v in [v for v in folk(g) if g._work_of(v) not in ("water", "berries")][:12]:
         g.units.pop(v.uid)
@@ -630,7 +677,7 @@ def test_food_is_berries_while_any_hang_then_the_hunt():
             n["amt"] = 0
     one_pass(g)
     assert v.job == ("hunt", None, True) and v.aim == ft.FOOD
-    g.herd_floor = [99] * len(g.herd_floor)
+    g._no_game = True
     g._stocks_free(g._town_count())
     want(g, ft.FOOD, 0)
     want(g, ft.FOOD, 60)
