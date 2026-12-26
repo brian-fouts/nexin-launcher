@@ -7258,10 +7258,11 @@ Each ships alone; where a design needs a later one, it ships without that part a
 #### ST: standing targets
 30. **ST1 brief** - *done 2026-12-26: "Numbers (ST)"* - game-designer; no deploy. Do ST1 with the SD price and forge weapons.
     Soldier targets leave enough gatherers for the next upkeep; all-bot village-size targets keep the SD1 limit.
-31. **ST2 requirements** - cto; no deploy. Do ST2.
+31. **ST2 requirements** - *done 2026-12-26: ST-R1 to R16 in the tech doc* - cto; no deploy. Do ST2.
 32. **ST3 server** - game-dev; arcade-backend; no deploy. Target store, check on change or once a second, through the
     existing acts. Only villagers without the `by_hand` mark (step 17a) count as free. Change messages name the
-    player. All-bot villages set targets from their plan.
+    player. All-bot villages store no targets and never run the fill loop: today's bot code fills what their plan asks for
+    ("Numbers (ST)" item 8), and the 44 matches come out equal row by row. Requirements: ST-R1 to R16 (tech doc).
     Applies step 30's ramp changes.
     Tests: each target kind; a hand-given job is never pulled, even with a shortfall; most skilled free villager first;
     priority order; settlers only above the next upkeep; a soldier

@@ -1637,13 +1637,64 @@ Humans only: a vampire or a watcher gets none of these fields, events or texts. 
 
 **Left to the client:** "Plan: Firelight. Pick a villager, then Build the plan (P)." on the event `plan`; "Firelight 12 of 34" and, as the last ghost goes, "Firelight stands." from the static; the tips of item 10.
 
-#### WB-ST: standing targets (constraints; details at step 31)
+#### WB-ST: standing targets (constraints; the full requirements ST-R1.. below win where they differ)
 ST-C1 One fill pass per village on a change, at most once a second, ≤ 0.5 ms Mac; it assigns ≤ 4 villagers a pass and only
     through the existing arm, settler, gather and repair paths. No per-villager target logic.
 ST-C2 A target edit is an absolute int, clamped to the kind's cap; 6 editors cannot spam the message column (one line per
     player and target per 2 s, latest value).
 ST-C3 Wire: one humans-only view field `tg`: `[kind, target, reason code]` flat, targets that are set only, on a change (at most once a second) and every 4 s. "3 of 4" is worked out by the client from unit rows, stock and building rows; never sent.
     An edit's "who set what" is an event.
+
+#### ST requirements (cto, step 31, mode=plan 2026-12-26; brief "Numbers (ST)", code read at bd8bd1de)
+ST-C1 to C3 stay except where these say otherwise.
+
+**Who may set, and what bots do**
+ST-R1 **One act** `{t: "target", k: int, n: int}`: `k` 0-9 in the brief's row order (lights, bow, sword, axe, pike, food, water, wood, stone, village size), `n` the wanted number (0 = off; lights 0 / 1).
+    Checks in order: both plain ints (a bool is none) and `k` known, a person's seat on the human side, `_follow_rate_ok` (4 a second, shared with orders; refused ones count). Anything else: a silent no-op. Then clamp to 0..cap and round down to the kind's step.
+    `command()` drops every act of a fallen hero today. Only this act passes for a fallen person, checked before the alive test; nothing else does. Test: each bad case leaves the state unchanged; a fallen person's edit counts and its move, place and order don't.
+ST-R2 **A bot decides nothing here** (hard rule). A target exists only because a person sent the act. A bot seat's act is refused, also with every person idle, disconnected, gone or fallen. Targets a person set go on filling when that person is gone: a standing order, as Repair is.
+    `bot_village()` is right as it is: seats never leave `by_pid`, so it stays False once a person had one. Checked by run: two people disconnect and fall, a day and a night later still False. Lock it with a test at noon, night and the next dawn.
+    `test_no_takeover.py`: `ACTIONS` gets `target_act|set_target`; people idle and gone, Hard bots, day and night, 60 s: no target set or changed by a bot, and no villager holding a target's job is taken by a bot.
+ST-R3 **All-bot village:** the fill pass returns before it reads anything, draws no random number and stores nothing. The code that ships must give the same 44 rows: `fang_nights run` before and after, both sorted by `cell` (the pool writes them in any order), `diff` empty.
+    So `bot_may`, `default_job`, `bot_keep` and the repair order may change only behind "a person has a seat" or "this target is set".
+
+**The fill pass**
+ST-R4 **One pass a second** at `tick_no % 20 == 13` (7 is the herds'), or none: with no target set the tick costs one test. An edit waits for the next pass. In a tick where the plan or the repairs did their own pass, it moves to the next tick, three ticks late at most.
+ST-R5 **Cost:** <= 0.5 ms a pass at worst (Mac, `perf_scale`), <= 0.03 ms a tick on average, no tick of the match longer than before by more than that 0.5 ms. Load: 6v6, 60 people, ten targets all short, 40 damaged buildings, 32 lights, ten builders, twelve repairers.
+    One walk over the units builds every count (known people, gatherers a good, free ones, those a target holds); all ten rows read from it. No path search in the pass: nearest is a straight line, the walk itself is asked for as today (budgeted). At most 4 villagers sent a pass.
+    Villagers let go when a stock is full share one count of who does what: never one `default_job` scan each.
+ST-R6 **What a target holds** is one field on the villager (kind and since when), cleared wherever `by_hand` is set and by death, Follow, Free and arming done. Two questions, two functions: `bot_may` says no while a target holds it; the pass itself may take only who `bot_may` would allow without that field.
+    Never through `give_by_hand`: a target marks nobody. Test: every order of a person, one by one, takes a held villager at once and leaves it hand-given.
+ST-R7 **Existing paths only:** `_arm_take` / `_start_arm`, `buy_settler`, the gather and hunt jobs, `place_building`, the repair list. No second price, refund or cap anywhere.
+    - Arming has no payer: a fallen recruit's price or weapon comes back only when the death is known (ST-R9), as `_refund_known` does for a person. Test it with no `pid`.
+    - A light built again: `can_place` at the moment of paying, one site a place, owner as before (none for a starter light), outside the owner's 24 sites. Not if the spot is taken, in `town_out`, or already a plan site. Builders of the plan and lights never both pay for one place.
+    - The list of fallen places: at most 32, filled only when a light leaves `hrows` while the place isn't in a person's teardown or cancel.
+ST-R8 **Lights first** changes the repair list's order only while the lights target is on (the brief's decision, kept).
+
+**What it may know**
+ST-R9 **Memory only.** Buildings and lights: `hrows`, never `buildings` or `lights` for a count or a choice. People: a roster of uid -> (kind, weapon, last job, hand mark). Someone who died unseen stays in it, also after the body is gone, until `dead_known` or until one person was told (missing, taken).
+    Everything counts from the roster: soldiers, gatherers of K and U, villagers on a good, half of the free ones, the reason code. A dead one is never picked; if it was the only one free, the code stays what it was.
+    Stock is the real stock (the page shows it). Village size uses `r[4] + r[6]`, which the page has too.
+    Test, `assert_human_blind` over 60 s, target set, against the same without the loss: a light broken unseen; a bowman, a wood gatherer, an arming recruit killed unseen: same `tg`, events, stock and orders. Compare the fields this step adds and who was sent; see "Open" for the rows.
+ST-R10 **Nothing for vampires and watchers:** no `tg`, no edit line, no reason line, in no static or key, also bots-only and after the end (tested in `fx_visible` before the watcher's branch, as `plan` and `title`). `assert_vampire_blind`: target / none, edit / none, met / short, all out of sight, 100 ticks, byte-equal.
+    The source test of the vampires' files gets the new names. What a vampire sees people do in its sight is accepted.
+
+**Wire and lines**
+ST-R11 **`tg`** (humans only), <= **110 B a second** with all ten rows changing every second, of ST's 150: flat `[k, n, code, now, ...]`, targets that are on, one view on a change (at most once a second) and one every 4 s. `[]` once when the last goes off, and every 4 s from then on.
+    `now` is new and sent only as a number for the four soldier rows and lights, 0 for the others: the client can't work out who counts as known. The client takes stock and village size from `r`. No static field, no version.
+ST-R12 **Lines.** Edit: event `tgset` `{n, k, a, b}`, side humans, one a player and target per 2 s, first old and last new value. **New cap for the whole team: 2 lines a second**, the rest wait merged in order and the last value always comes. 6 people x 10 targets could send 30 a second otherwise.
+    Reason: event `tgwait` to the setter alone, once a target a day. Names go in by `textContent`.
+ST-R13 **Several people:** last one the server gets wins, whole number, no version to match. Two edits in one tick: the order they came in. Same number again: no line, no change of setter.
+
+**Popover (step 33)**
+ST-R14 Key **U** is free on both sides (used: humans B C E F G H I K P Q R T V X Y Z and 0-9, vampires B C E F G H N Q V X; movement WASD and arrows). It opens for a fallen person too: `human()` in the key handler asks for a living hero, so U is tested before it. Not while typing, not for a vampire or a watcher.
+    A test lists every key of the game and fails on a double one or one of W A S D.
+ST-R15 DOM written only on a change; closed it costs nothing a frame; open <= 0.5 ms a view at 4x slowdown. No new draw call, no frame-loop work. One press sends once, 0.4 s after the last; closing sends what waits.
+ST-R16 **From step 28:** a static without `kinds` is merged (N1d); fields that are left out keep their last value (`bh`, `mend`, `pb`), and one helper does it, so `tg` uses the same; the event channel for lines in the message column with its 94 px; the popover host where opening one closes the others, the vote panel included; key P taken.
+    **Step 32 builds N1d's server half** first: ST adds no static bytes, but the lights it rebuilds resend the static. `tg` lands in the size test in the same commit: person <= 21,000 B/s with it.
+
+**Open, older than ST and in the live game:** a person's page learns of an unseen death at once. `view()` sends every unit of the own side, so the dead one's row turns to state 4 where it lies, and `r[4]` and `r[8]` drop by one, with nobody near and `death_known_to` False (run at bd8bd1de; same line on main).
+    That goes against FO3 and "fog shows last-seen". It isn't ST's to fix: own step, game-designer first (what the page shows meanwhile). ST-R9 holds without it, so ST adds no new way to know.
 
 #### WB-LS: torch shadows (constraints; details at step 36)
 LS-C1 One geometry, two mirrors: per light, 512 angle bins -> distance to the first blocker, nearest bin, no interpolation. A
