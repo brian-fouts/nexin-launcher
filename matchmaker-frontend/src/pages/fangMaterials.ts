@@ -143,6 +143,9 @@ export const LIGHT = { bins: 512, face: 0.05, skin: 0.3, close: 0.7, fall: 0.6, 
  *  the storehouse's open end begins; that end and a watchtower's legs and ladder are dark `under` in; from `deck` up only
  *  what faces the light is lit, the floor (below `floor`) keeps the ground's rule. A building never darkens its own roof. */
 export const OWN = { front: 0.35, store: 0.6, forge: 0.6, yard: 1.35, lean: 2.1, under: 1, deck: 5.65, floor: 5.9, eaves: 7.8, ridge: 3.6 } as const
+/** The neutral light a building keeps where one is cut off, people's view and night vision: how bright it must at least
+ *  look there. It gives a dark wall what it lacks and a pale one next to nothing; its grain and its round logs still show. */
+export const CUT_FILL = [0.0095, 0.03] as const
 /** The kinds in a square's third number (fangLight.ts), with the sides of its box in tenths of a metre. */
 export const OWN_KIND = { storehouse: 1, forge: 2, tower: 3 } as const
 export const POOL_FADE = 0.92
@@ -256,6 +259,7 @@ flat varying int vFangKind; // OWN_KIND, 0: it stops no light
 flat varying vec2 vFangOut; // its front's way, in the scene (x, z)
 varying vec3 vFangLocal; // in its own frame
 vec3 fangUp; // the way this surface faces, in the scene
+float fangCut; // how much of the light here is cut off, 0..1
 vec3 fangFace; // xy: only what faces the light this way is lit, z: 1.5 for a surface it doesn't hang on
 vec2 fangDeep; // lit until x metres behind the lit face of its box, or y metres before the far one, whichever is farther
 // how this spot of its building stands in the building's own shadow, once a pixel; dark metres in is .x, 99: never
@@ -349,8 +353,14 @@ vec3 fangPoolLight(vec3 wp) {
   }
   if (cut.x > 0.0) { // the one rule; on the soft edge of the strongest cut one, its share of the ground as if it were clear
     float all = max(best, cutV);
+#ifdef FANG_BUILDING
+    float whole = min(all, ${f2(POOL_CAP)});
+#endif
     best *= fangRule(c, cut);
     if (share > 0.0) { if (cutV > best) bx = cutX; best = mix(best, all, share); }
+#ifdef FANG_BUILDING
+    fangCut = smoothstep(0.0, 0.3, whole - best);
+#endif
   }
 #else
   float best = 0.0, bx = 0.0;
@@ -401,14 +411,21 @@ function poolShader(shader: { vertexShader: string; fragmentShader: string; unif
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   {${!house ? '' : `
     #ifdef FANG_LS
-    fangUp = inverseTransformDirection(nonPerturbedNormal, viewMatrix); fangStand();
+    fangCut = 0.0; fangUp = inverseTransformDirection(nonPerturbedNormal, viewMatrix); fangStand();
     #endif`}
     // the tint colours the light but never its brightness on this surface: red light on green grass would
     // otherwise read darker than f says (the bench's rim came out at a third of its target)
     vec3 fangPl = fangPoolLight(${wp})${scale === '1.0' ? '' : ` * (${scale})`};
     float fangLr = dot(fangPl * material.diffuseColor, vec3(0.2126, 0.7152, 0.0722));
     if (fangLr > 0.0) fangPl *= dot(fangPl, vec3(0.2126, 0.7152, 0.0722)) * dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722)) / fangLr;
-    reflectedLight.directDiffuse += fangPl * BRDF_Lambert(material.diffuseColor);
+    reflectedLight.directDiffuse += fangPl * BRDF_Lambert(material.diffuseColor);${!house ? '' : `
+    #ifdef FANG_LS
+    if (fangCut > 0.0) {
+      float have = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722)), grain = dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722));
+      float want = mix(${f5(CUT_FILL[0])}, ${f5(CUT_FILL[1])}, gPoolFirm) * pow(grain / 0.05 + 0.02, 0.15) * (0.75 + 0.25 * fangUp.y);
+      reflectedLight.directDiffuse += fangCut * max(0.0, want - have) * mix(vec3(1.0), material.diffuseColor / max(grain, 0.001), 0.5);
+    }
+    #endif`}
   }`)
 }
 /** Actors in a pool get the ground's light (same falloff, colour, flicker): patches `mat` in place, once, keeping

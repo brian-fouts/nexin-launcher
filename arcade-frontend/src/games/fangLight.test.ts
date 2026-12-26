@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync, readdirSync } from "node:fs";
-import { LIGHT, OWN_KIND, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, poolFlicker, torchShadows } from "../art/fangMaterials";
+import { CUT_FILL, LIGHT, OWN_KIND, POOL_GLSL, POOL_SLOTS, addPools, groundMaterial, makePools, poolFlicker, torchShadows } from "../art/fangMaterials";
 import { LIGHT_BLOCKERS, LightShadows, PER_FRAME, clearOf, discMeets, inReach, lightAt, lightBoxes, lightEntries, lightTable, type Box, type LightRow } from "./fangLight";
 import fixture from "./fangLight.fixture.json";
 import { buildingRows, type BuildingRow, type Kind } from "./fangVillage";
@@ -82,13 +82,14 @@ describe("a building in its own shadow (drawing only)", () => {
     for (const d of [-0.4, 0.4]) { expect(name(s, 11 + d, 11 - d)).toEqual([OWN_KIND.storehouse, 6, 4]); expect(name(s, 31 + d, 30 + d)).toEqual([OWN_KIND.forge, 3.5, 3.5]); expect(name(s, 40 + d, -51 + d)).toEqual([OWN_KIND.storehouse, 4, 6]); expect(name(s, 21, 11 + d)).toEqual([OWN_KIND.tower, 3, 3]); }
     expect([name(s, 60, 60)[0], name(s, 70, 70)[0]]).toEqual([0, 0]); s.set([], rows.slice(1)); expect(name(s, 11, 11)[0]).toBe(0);
   });
-  it("a building has its own drawing, its roof no cut of its own; people have the rule", () => {
+  it("a building has its own drawing and fill, its roof no cut of its own; people have the rule", () => {
     const sh = (m: THREE.Material) => { torchShadows(m, true); const lib = THREE.ShaderLib.physical, q = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any; m.onBeforeCompile(q, undefined as any); return q; };
     const g = sh(groundMaterial({ get: () => new THREE.Texture() } as any)), who = sh(addPools(new THREE.MeshStandardMaterial(), makePools())), b = sh(addPools(new THREE.MeshStandardMaterial(), makePools(), [2.6, 3.78, 0.5]));
     expect(b.fragmentShader).toMatch(/^#define FANG_BUILDING\n/); expect(who.fragmentShader).not.toMatch(/#define FANG_/); for (const q of [g, who, b]) expect(q.vertexShader + q.fragmentShader).not.toMatch(/false\s*\n|undefined/);
     expect(b.vertexShader).toContain("vFangLocal = transformed"); for (const q of [g, who]) { expect(q.fragmentShader).not.toMatch(/#define FANG_/); expect(q.vertexShader).not.toContain("vFangLocal"); expect(q.fragmentShader).not.toContain("directDiffuse += fangCut"); }
-    const plain = seen(POOL_GLSL, "FANG_LS"), roof = seen(POOL_GLSL, "FANG_LS", "FANG_BUILDING", "FANG_ROOF");
-    expect(plain).not.toMatch(/fangOwn|fangCut/); expect(roof).toMatch(/float fangOwn\([^)]*\) \{\n  return 1\.0;\n\}/);
+    const plain = seen(POOL_GLSL, "FANG_LS"), house = seen(POOL_GLSL, "FANG_LS", "FANG_BUILDING"), roof = seen(POOL_GLSL, "FANG_LS", "FANG_BUILDING", "FANG_ROOF");
+    expect(plain).not.toMatch(/fangOwn|fangCut/); expect(house).toContain("fangCut = smoothstep("); expect(roof).toMatch(/float fangOwn\([^)]*\) \{\n  return 1\.0;\n\}/);
+    expect(CUT_FILL[1]).toBeLessThanOrEqual(0.05);
   });
 });
 
