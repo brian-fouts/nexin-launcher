@@ -1078,3 +1078,149 @@ def test_a_village_of_bots_has_no_targets_and_no_pass():
     for _ in range(100):
         g.step(DT)
     assert g.targets == {} and g.tg_passes == 0 and not g._tg_on and g._light_places == []
+
+
+# ------------------------------------------------------------------------------------------- the lines (ST-R12)
+def lines(g, k="tgset"):
+    out = [e for e in g.fx if e["k"] == k]
+    g.fx = [e for e in g.fx if e["k"] != k]
+    return out
+
+
+def wait(g, s):
+    """s seconds of the lines' own clock; [(when, line), ...]."""
+    out = []
+    for _ in range(round(s / DT)):
+        g.t += DT
+        g._edits_told()
+        out += [(g.t, e) for e in lines(g)]
+    return out
+
+
+def test_an_edit_is_said_at_once_to_the_whole_team():
+    g = village(3)
+    want(g, ft.BOW, 4)
+    (e,) = lines(g)
+    assert {k: e[k] for k in "niab"} == {"n": "Hero 0", "i": ft.BOW, "a": 0, "b": 4}
+    assert [p for p in ("h0", "h1", "h2", "v0", WATCHER) if g.fx_visible(p, e)] == ["h0", "h1", "h2"]
+    want(g, ft.BOW, 4, "h1")
+    assert lines(g) == []  # the same number
+    wait(g, 2.1)
+    want(g, ft.BOW, 0, "h1")
+    (e,) = lines(g)
+    assert (e["n"], e["a"], e["b"]) == ("Hero 1", 4, 0)
+
+
+def test_one_line_a_player_and_target_in_two_seconds_first_old_last_new():
+    g = village()
+    want(g, ft.BOW, 4)
+    lines(g)
+    for n in (5, 6, 7):
+        want(g, ft.BOW, n)
+    assert lines(g) == []
+    ((t, e),) = wait(g, 3)
+    assert (e["a"], e["b"]) == (4, 7)
+    want(g, ft.BOW, 9)
+    want(g, ft.BOW, 7)
+    assert wait(g, 3) == []  # there and back: nothing to say
+
+
+def test_of_two_players_the_last_line_is_the_number_that_stands():
+    g = village(3)
+    want(g, ft.BOW, 4)
+    lines(g)
+    want(g, ft.BOW, 7)  # waits: h0 spoke just now
+    want(g, ft.BOW, 9, "h1")  # so this one waits behind it
+    assert lines(g) == []
+    want(g, ft.BOW, 5)
+    said = [(e["n"], e["a"], e["b"]) for _, e in wait(g, 5)]
+    assert said[-1] == ("Hero 0", 9, 5) and g.targets[ft.BOW] == 5 and len(said) == 2
+
+
+def test_six_people_at_all_ten_for_ten_seconds():
+    """Done means 11."""
+    g = village(6)
+    said = []
+    for i in range(200):
+        g.t += DT
+        for j in range(6):
+            g.command(f"h{j}", {"t": "target", "k": (i + 3 * j) % 10, "n": 10 * ((i * 7 + j) % 40)})
+        g._edits_told()
+        said += [(g.t, e) for e in lines(g)]
+    in_time = list(said)
+    said += wait(g, 40)
+    assert g._edit_wait == {} and in_time
+    for t, _ in said:
+        assert sum(0 <= u - t < 1.0 - 1e-6 for u, _ in said) <= 2
+    per = {}
+    for t, e in said:
+        per.setdefault((e["n"], e["i"]), []).append(t)
+    assert all(b - a >= 2.0 - 1e-6 for ts in per.values() for a, b in zip(ts, ts[1:]))
+    last = {e["i"]: e["b"] for _, e in said}
+    assert all(last[k] == g.targets.get(k, 0) for k in last) and set(g.targets) <= set(last)
+
+
+def test_two_edits_in_one_tick():
+    g = village(2)
+    g.command("h0", {"t": "target", "k": ft.AXE, "n": 3})
+    g.command("h1", {"t": "target", "k": ft.AXE, "n": 2})
+    assert g.targets == {ft.AXE: 2} and [(e["n"], e["a"], e["b"]) for e in lines(g)] == [("Hero 0", 0, 3), ("Hero 1", 3, 2)]
+
+
+def test_the_reason_goes_to_the_setter_once_a_target_a_day():
+    g = village(2)
+    by_hand(g)
+    has = g._town_count().have[ft.SWORD]
+    want(g, ft.SWORD, has + 3, "h1")
+    one_pass(g, 3)
+    assert g.target_code[ft.SWORD] == ft.NOBODY
+    one_pass(g, math.ceil(20 * g._f()) - 2)
+    assert lines(g, "tgwait") == []
+    one_pass(g, 3)
+    (e,) = lines(g, "tgwait")
+    assert {k: e[k] for k in ("to", "i", "a", "b", "c")} == {"to": "h1", "i": ft.SWORD, "a": has, "b": has + 3, "c": ft.NOBODY}
+    assert [p for p in ("h0", "h1", "v0", WATCHER) if g.fx_visible(p, e)] == ["h1"]
+    one_pass(g, 60)
+    assert lines(g, "tgwait") == []
+    g.day += 1
+    one_pass(g)
+    assert len(lines(g, "tgwait")) == 1
+
+
+def test_nobody_hears_the_reason_when_the_setter_is_gone():
+    g = village(2)
+    by_hand(g)
+    want(g, ft.SWORD, 3, "h1")
+    g.set_connected("h1", False)
+    one_pass(g, 60)
+    assert lines(g, "tgwait") == []
+    g.set_connected("h1", True)
+    one_pass(g)
+    assert len(lines(g, "tgwait")) == 1
+
+
+@pytest.mark.parametrize("code", range(12))
+def test_only_reasons_a_player_can_mend_are_said(code):
+    g = village()
+    want(g, ft.WOOD, 100)
+    g.target_code[ft.WOOD] = code
+    for _ in range(40):
+        g.t += 1.0
+        g._target_waits(g._town_count(), ft.WOOD)
+    assert bool(lines(g, "tgwait")) == (code in (2, 3, 4, 5, 7, 9, 10))
+
+
+@pytest.mark.parametrize("what", ["edit", "reason"])
+def test_no_line_reaches_a_vampire_or_a_watcher(what):
+    def talk(g):
+        g._targets_tick = lambda: None
+        want(g, ft.WOOD, 100)
+        if what == "reason":
+            g.target_code[ft.WOOD] = ft.NOBODY
+            g._tg_stuck[ft.WOOD] = -1e9
+            g._target_waits(g._town_count(), ft.WOOD)
+    x, _ = assert_vampire_blind(talk, lambda g: None, humans=2, ticks=60)
+    for end in (None, {"side": H}):
+        x.result = end
+        for e in ({"k": "tgset", "side": H, "n": "A", "i": 1, "a": 0, "b": 1}, {"k": "tgwait", "side": H, "to": "h0", "i": 1}):
+            assert not x.fx_visible("v0", e) and not x.fx_visible(WATCHER, e)

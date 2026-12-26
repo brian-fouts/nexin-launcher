@@ -1794,6 +1794,8 @@ class Village:
         self._mend_tick()  # who repairs what (fang_repair)
         self._forge_tick()  # who has a weapon to make (fang_forge)
         self._plan_tick()  # who builds what of the town plan (fang_build)
+        if self._edit_wait:
+            self._edits_told()
         if self._tg_on:
             self._targets_tick()  # what a person wants kept (fang_targets)
         f = fang_maps.time_factor(self.speed)

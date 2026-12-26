@@ -38,6 +38,10 @@ CODE_S = 2.0  # x f: a reason shows once it held this long
 OVER = 24  # a stock fills this far past its number: two loads
 TRIP = 36  # units one villager is counted for: three loads
 DAY_LOAD = 60  # units a villager brings in a day, counted low
+EDIT_S = 2.0  # one line a player and target this often (ST-R12)
+EDITS_A_S = 2  # ... and this many a second for the whole team
+STUCK = (NOBODY, NO_WOOD, NO_STONE, FEED_FIRST, FEW_GATHER, NO_HOUSE, NOTHING)  # reasons a player can do something about
+STUCK_S = 20.0  # x f: after this long the one who set it hears it, once a target a day
 PLACES = 32  # fallen lights remembered
 WORK_GOOD = {**FOOD_OF, "hunt": "food"}  # the kind of a day job -> its good
 
@@ -58,6 +62,11 @@ class Targets:
         self._light_places = []  # (kind, x, y, f, owner, the plan's name for it) of lights the village saw gone
         self._light_crew = []  # who is at a light for the target
         self._tg, self._tg_t, self._tg_sent, self._tg_tick = [], -1e9, 0, -1  # `tg`: last out, when, in which tick, looked at in
+        self._edit_wait = {}  # (player, k) -> [the number before, the number now]: edit lines still to be said, in order
+        self._edit_last = {}  # (player, k) -> when its last line went out
+        self._edit_ts = []  # when the team's last lines went out
+        self._tg_stuck = {}  # k -> since when it is stuck on a reason of STUCK
+        self._tg_said = set()  # (k, day): the setter was told
         self._tg_first = set()  # players whose next view has it
         self.tg_passes = 0  # tests
 
@@ -85,6 +94,8 @@ class Targets:
         else:
             for d in (self.targets, self.target_by, self.target_code, self._tg_next):
                 d.pop(k, None)
+        self._tell_edit(pid, k, was, n)
+        self._tg_stuck.pop(k, None)
         self._tg_fill.discard(k)
         self._tg_on = True  # when the last one went, for as long as somebody is held
         if k == LIGHTS:
@@ -191,6 +202,7 @@ class Targets:
             codes[SIZE] = self._fill_size(p)
         for k in self.targets:
             self._target_says(k, codes[k])
+            self._target_waits(p, k)
         self._tg_on = bool(self.targets) or any(v.aim is not None for v in p.town)
 
     def _town_count(self):
@@ -555,6 +567,57 @@ class Targets:
         elif self.t - c[1] >= CODE_S * self._f() - 1e-6:
             self.target_code[k] = code
             del self._tg_next[k]
+
+    # ------------------------------------------------------------------------------------------- the lines (Numbers 6, 7; ST-R12)
+    def _tell_edit(self, pid, k, was, n):
+        """Fx "tgset" {n: who, i: the kind, a: the number before, b: now} to the team. One that has to wait is merged with
+        that player's next one; what comes last of a kind is the number that stands."""
+        key = (pid, k)
+        waits = self._edit_wait.get(key)
+        if waits is not None:
+            if [x for x in self._edit_wait if x[1] == k][-1] == key:
+                waits[1] = n
+                if waits[0] == n:
+                    del self._edit_wait[key]  # as it was: nothing to say
+                return
+            del self._edit_wait[key]  # somebody else's came between: after theirs
+        self._edit_wait[key] = [was, n]
+        self._edits_told()
+
+    def _edits_told(self):
+        """Says what may be said now, first come first said, and of one kind never a later one before an earlier."""
+        held = set()
+        for key in list(self._edit_wait):
+            self._edit_ts = [t for t in self._edit_ts if self.t - t < 1.0 - 1e-6]
+            if len(self._edit_ts) >= EDITS_A_S:
+                return
+            pid, k = key
+            if k in held or self.t - self._edit_last.get(key, -1e9) < EDIT_S - 1e-6:
+                held.add(k)
+                continue
+            a, b = self._edit_wait.pop(key)
+            self._edit_last[key] = self.t
+            self._edit_ts.append(self.t)
+            self.emit("tgset", side=self.HUMANS_SIDE, n=self.names.get(pid, ""), i=k, a=a, b=b)
+
+    def _target_waits(self, p, k):
+        """Fx "tgwait" {i: the kind, a: how many there are, b: how many are wanted, c: why} to the player who set target k,
+        when it has been stuck for STUCK_S; nobody hears it when that player is gone."""
+        code, pid = self.target_code[k], self.target_by[k]
+        if code not in STUCK:
+            self._tg_stuck.pop(k, None)
+            return
+        since = self._tg_stuck.setdefault(k, self.t)
+        if self.t - since < STUCK_S * self._f() - 1e-6 or (k, self.day) in self._tg_said or not self._present(pid):
+            return
+        self._tg_said.add((k, self.day))
+        n = self.targets[k]
+        if k == LIGHTS:
+            now = self._lights_known()
+            n = sum(lt is not None and r[7] == 3 for r, lt in self.hrows.values()) + len(self._light_places)
+        else:
+            now = p.have[k] if k in ARMS else self.townsfolk_known() + self.settlers if k == SIZE else int(self.res[STOCKS[k]])
+        self.emit("tgwait", side=self.HUMANS_SIDE, to=pid, i=k, a=now, b=n, c=code)
 
     # ------------------------------------------------------------------------------------------- the human view (ST-R11)
     def target_view(self, pid):
