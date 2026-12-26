@@ -90,10 +90,10 @@ describe("the look is this game's alone", () => {
     expect(block).toMatch(/fang-upright \.hud-box\.fps \{ display: none/);
     expect(block).toMatch(/\.hud-box\.msg \{ display: none/);
   });
-  it("sideways the message column keeps about 90 px at every width from 700 px, whatever the tiles take", () => {
+  it("sideways the message column keeps about 100 px at every width from 700 px, whatever the tiles take", () => {
     const [, max, less] = block.match(/fang-sideways \.cmdbar-left \{ width: min\((\d+)px, 100vw - (\d+)px\)/)!.map(Number);
     const tiles = FANG_GRID.cols * FANG_GRID.tile + (FANG_GRID.cols - 1) * GAP;
-    for (const w of [700, 740, 799, 834, 844, 899]) expect(w - 2 * PAD - Math.min(max, w - less) - 2 * PAD - tiles, String(w)).toBeGreaterThanOrEqual(89);
+    for (const w of [700, 740, 799, 834, 844, 899]) expect(w - 2 * PAD - Math.min(max, w - less) - 2 * PAD - tiles, String(w)).toBeGreaterThanOrEqual(99);
   });
 });
 
