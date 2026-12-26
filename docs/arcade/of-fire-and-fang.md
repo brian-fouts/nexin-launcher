@@ -5861,6 +5861,27 @@ above say *default* and this says a number, this wins.
 8. After each of the 6 switches at half and at full build: no building lost, no wall beside a wall, k of n right.
 9. Tips and lines as items 9 and 10; nothing of plan, vote or ghosts to a vampire or watcher.
 
+### Layouts built (TP2, build plan step 24; level-designer, 2026-12-26)
+
+`fang_plans.py` holds the three plans for all seven sizes and their validator; `test_fang_plans.py` runs it on every S0, tower count and plan, in villages with and
+without a bot hero (only those start with a brazier). Nothing reads the plans yet. Offsets below are metres from the village centre.
+
+- **The numbers of items 1, 2 and 4 hold exactly:** 24 to 38 line pieces, costs and work at 1v1 / 3v3 / 6v6. All three plans' lights on top of each other: 30 / 39 / 46% lit, 20 lights at most.
+- **Corners moved:** S0 36 to 74, 54 and S0 40-44 to 74, 52 (one cell east). At the brief's corners three or four berry bushes stood in the wall. One oak now touches it at S0 36, two oaks and one bush at S0 40-44; at S0 48
+  no place avoids two oaks and three bushes. All bushes can still be picked.
+- **Gates:** the first is the south piece nearest the water that has open ground behind it (3 m west to 5 m east of the middle): brazier and starter torches stand behind the middle one. The
+  second is in the middle of the east side.
+- **The second gate is built at its turn in the wall,** not before it: alone it would stand apart from the line, which must be one line at every moment.
+- **Towers:** a free cell between tower and wall, spread evenly; the first is the one nearest the first gate. At least 2 in reach of the far corner of every piece, 3 at S0 20, 24 and 28 with 4 towers.
+  S0 36 with 3 towers (6v3): they stand nearer the middle, on the sides one would miss.
+- **Corner lights:** torch in the very corner, brazier one cell in, so both can stand. At S0 8 the north-west one is a starter torch: it counts as built (one light and 3 wood less). At S0 36
+  the south-east torch stands one cell up, beside the oak.
+- **Posts:** the first at 25, -0.5: the brief's 26, -5 is the wood spot itself, with a trunk in the tower. Trees 0 and quarry 5.2 dark metres from the gate, at all sizes. The second at 1, 25.5:
+  10, 24 stands on berry bushes; from here the bowman reaches both northern herds. **The third:** S0 40-44 at -21, -10.5, over the western berries and the south-west herd; S0 48 at
+  -25, 15.5, because the wall there leaves no other free ground in the west without a trunk or a bush. That one is 9 m from a nest spot (the others 14 m and more).
+- **Dark wall face:** none, but for 0.5 m in the middle of one side at S0 36-44 in Stone Ring, 10.1 m from two torches that reach 10. The brief's corners have the same spot on the west side.
+- **A corner is one gap of 0.70 m,** not two: south and north run the full width, east and west end against them.
+
 ### Steps (TP)
 TP1. **Brief** (done 2026-12-26, "Numbers (TP)" above; game-designer; math only): the three plans (pieces, costs, build order, finish day at 1v1 / 3v3 /
      6v6 with 1-3 builders), the vampire approach each beats (N-table siege / feint / creature rows), which map
@@ -6964,7 +6985,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
 23. **TP3 requirements** - cto; no deploy. **Done 2026-12-26: TP-R1 to TP-R24 in the tech doc, "TP requirements".** `test_no_takeover.py` is on this branch (12 tests, from the merge in a1b145a3);
     only origin/main's later art and Een commits are missing, merged in before step 26. Do TP3, before the layouts (swapped with step 24). TP-C1 to TP-C5: ghosts
     travel in the human static only; vote act checks.
-24. **TP2 layouts** - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as their own server data for
+24. **TP2 layouts** (built 2026-12-26, "Layouts built") - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as their own server data for
     each enclosure size (S0 8-48), with the validator. Layouts stay out of `fangMap.json`, the map hash and the client
     bundle (TP-C1): a vampire's browser must not hold them.
     **One wall line a size, shared by the three plans** ("Numbers (TP)" item 1: seven rectangles, 24 to 38 pieces, corners that fit are given); towers by seat mix (`tower_count()`),

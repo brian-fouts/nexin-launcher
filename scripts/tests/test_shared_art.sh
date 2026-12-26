@@ -21,6 +21,9 @@ diff -rq "$ROOT/matchmaker-frontend/public/models/fang" "$ROOT/arcade-frontend/p
 check "arcade-frontend fang creature bakes match" 0 $?
 # ... and the client's map + sun samples are the server's (cto N2, the owner's moving sun 2026-12-17)
 python3 "$ROOT/scripts/fang-map-export.py" --check > /dev/null; check "arcade-frontend fangMap.json + fangSunSamples.json + fangCrownSamples.json are current (scripts/fang-map-export.py)" 0 $?
+# ... and no client file holds a town plan's layout (docs/tech TP-R1): a vampire's browser would
+python3 "$ROOT/scripts/tests/test_fang_plans_private.py" --self-test > /dev/null && python3 "$ROOT/scripts/tests/test_fang_plans_private.py" > /dev/null
+check "no frontend holds a Fang town plan (scripts/tests/test_fang_plans_private.py)" 0 $?
 # the arcade's vampire and red deer are the Menagerie's files (same sha256 in both art.locks)
 lock_sha() { grep -E "^#   [0-9a-f]{64}  $2\$" "$ROOT/$1/art.lock" | awk '{print $2}'; }
 for f in characters/game/fang-hero.glb characters/game/fang-vampire.glb characters/game/red-deer.glb characters/game/red-deer-hind.glb \

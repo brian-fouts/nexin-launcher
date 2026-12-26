@@ -1472,7 +1472,7 @@ TP-R3 **Validator** (pure, in CI, <= 2 s for all): 3 plans x 7 sizes x 11 values
     - `can_place` is None for each piece in build order on a started match with ample stock; gates lead to open ground on both sides; the smith's cell stays free;
     - every line piece within 30 m of >= 2 towers (3 at k_V 2); lit share <= 47% and <= 20 lights with all three plans' lights; <= 120 pieces a plan;
     - starter torches, storehouse and brazier are not under a piece. Fails with the plan, size and piece named.
-TP-R4 **Walls join, as drawn.** Checked on the brief's seven rectangles: straight neighbours touch (gap 0), each corner leaves two gaps of 0.70 m, nothing else.
+TP-R4 **Walls join, as drawn.** Checked on the brief's seven rectangles: straight neighbours touch (gap 0), each corner leaves one gap of 0.70 m (corrected in step 24), nothing else.
     - Server test: pieces as 4.0 x 0.6 m boxes: gap 0 along runs, exactly 0.70 +-0.01 at corners.
     - Client test (step 25): the join look as a box added at a corner: largest gap <= 0.02 m for wall-wall and wall-gate, wood and stone, four turns, every damage state, on a generic rectangle fixture
       (no map coordinates). A neighbour that is rubble, a footing or not remembered gets no join.
