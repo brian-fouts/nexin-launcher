@@ -282,6 +282,7 @@ export default function fang(c: GameCtx): GameClient {
     const has = hasTargets();
     if (!has) targetPanel.close();
     villageBtn!.show(has, bar === "upright", targetPanel.isOpen);
+    ui.button = has && bar !== "upright";
     const tight = has && bar === "sideways" && shell.bar.width < 800;
     if (tight !== ui.tight) { ui.tight = tight; c.hud.classList.toggle("fang-tight", tight); }
     if (tiles) shell.bar.update("village", { on: targetPanel.isOpen });

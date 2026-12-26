@@ -579,6 +579,7 @@
 /* ---- Of Fire and Fang's Village popover (docs/art/of-fire-and-fang-village.md; fangTargetPanel.ts). Its numbers (row 44, head 30,
    foot 24, frame 28) are fangTargets.panelShape's. The button lies along the status box's bottom edge; the text ends above it */
 .fang-has-village .cmdbar-status { bottom: 40px; padding-bottom: 0; }
+.fang-has-village .hud-sel-bar { height: 15px; } /* five of them under a title, a plan's row and a line: 128 px */
 .fang-village-btn { position: absolute; left: 0; right: 0; bottom: -6px; height: 44px; padding: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; background: none; border: 0;
   font: 700 14px/38px var(--hud-serif); color: var(--hud-text); text-shadow: var(--hud-text-shadow); }
 .fang-village-btn::before { content: ""; position: absolute; inset: 0 0 6px; box-sizing: border-box; background: var(--hud-block-tint), var(--hud-stone-tex) 0 0 / 256px 256px repeat;

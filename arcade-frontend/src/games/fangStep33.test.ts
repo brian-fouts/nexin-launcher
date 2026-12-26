@@ -175,3 +175,11 @@ it("no key of the game is used twice, and none is W, A, S or D", async () => {
   for (const [k, what] of use) { expect([...what], k).toHaveLength(1); expect("wasd").not.toContain(k); }
   expect(Object.keys(ACT_KEYS)).not.toContain(VILLAGE_KEY);
 });
+
+it("a picked villager's five bars, the plan's row and a line all fit above the button (128 px)", async () => {
+  await start(); const { FangHud } = await import("./fangHud");
+  const said: any[] = [], ui = new FangHud({ select: (s: any) => said.push(s), bar: { narrow: false } } as any);
+  const crew = { title: "1 worker", bars: [], byHand: false, count: null } as any, go = () => ui.status("ready", "ready", { ...me } as any, ["Humans", "Vampires"], null, null, "1 worker", null, crew, null, ["Stone Ring", "6 of 23"]);
+  go(); expect(said.at(-1).text.length).toBeGreaterThan(40); ui.button = true; go(); expect(said.at(-1).text).toBe("No skill yet"); crew.byHand = true; go(); expect(said.at(-1).text).toBe("Keeps the job you gave");
+  expect(readFileSync("src/games/hud.css", "utf8")).toContain(".fang-has-village .hud-sel-bar { height: 15px; }");
+});

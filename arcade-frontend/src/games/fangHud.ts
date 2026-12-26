@@ -156,6 +156,8 @@ export class FangHud {
   upright = false;
   /** A phone held sideways below 800 px with the Village button in its status box: the upright form's few lines, with their keys. */
   tight = false;
+  /** The Village button takes the status box's last 40 px: under a plan's row a picked villager's line is a short one. */
+  button = false;
   private day = 0;
   private hintKey: string | null = null;
   /** The Build atlas once loaded: the stock counters' icons (fang.ts loads it at start). */
@@ -253,6 +255,7 @@ export class FangHud {
     if (plan && me?.side === HUMANS && world === "ready") s = { ...s, lead: plan }; // TP: "Firelight 12 of 34" stays, whatever is picked
     if (this.narrow && this.day && me && world === "ready") s = { ...s, title: s.title.replace(/^(You: .+|Fallen)$/, `$1, day ${this.day}`).replace(/^You: /, "") }; // the top bar has no room for the day
     if (this.narrow || this.tight) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work, next: next && this.narrow ? noKeys(next) : next });
+    if (this.button && s.bars && s.lead && crew && (s.text === BY_HAND || s.text === NO_SKILL)) s = { ...s, text: crew.byHand ? "Keeps the job you gave" : "No skill yet" };
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;
     this.statusKey = key;
