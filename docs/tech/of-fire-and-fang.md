@@ -1580,6 +1580,9 @@ TP-R14 **A standing order like Repair and the forge:** same base-job code and on
     `player_mender` / `bot_may` treat it as Repair's. Soldiers: refused with `workers_only`. Test: each keep and clear event, as VS-R12's.
 TP-R15 **The next piece is worked out from what the humans remember** (`hrows`), never from the truth: first known damage by the Repair rules, then the first piece in order that isn't remembered standing, isn't removed, can be placed and can be paid
     above the reserve (item 6). A piece blocked or refused is skipped and tried again.
+    **The wall line** (2026-12-26): once a piece of it stands, sites included, its turn in the order means its open ends: a free builder takes the nearest end that can be paid, first one nobody works beside. The pass lists one end
+    more than there are free builders, inside the same 8 `can_place` looks. An end that is blocked or too dear is closed from the other side, never jumped, unless every end stays blocked for 4 s. Who is much nearer to an end
+    somebody stands on than to any other piece waits up to 4 s for it. The ends come from `hrows` too, and the page works out the same ones from its static.
     - Recomputed only when buildings, known damage, stock crossing its price, or the plan changed: at most twice a second, plus once a second while something is blocked or too dear **and** somebody has the order. Nobody has the order: never.
     - Cheap tests first (remembered, removed, price), `can_place` for at most 8 candidates a pass.
     - Builders only take from it and claim, as the repairers: one a piece, two on a tower or forge.
@@ -1664,12 +1667,12 @@ Humans only: a vampire or a watcher gets none of these fields, events or texts. 
 | `plan_far` | Stand by a storehouse to change the plan |
 | `plan_night` | Plans change by day, not near nightfall |
 | `plan_wait` | The next vote can start in {s} s |
-| `plan_wood` | The plan waits: not enough wood. The nearest trees are {place} |
-| `plan_stone` | The plan waits: not enough stone. The quarry is {place} |
+| `plan_wood` | The plan waits: {n} wood stay for lights and repairs. The nearest trees are {place} |
+| `plan_stone` | The plan waits: {n} stone stay for repairs. The quarry is {place} |
 | `workers_only` | (soldiers picked for the job; as for the other jobs) |
 | `not_yours` | Only your own, a bot's, the plan's or a gone player's pieces come down |
 
-  `plan_wood` and `plan_stone` go to who gave the order, once a day each, when a builder has nothing it can pay for. {place}: "east of the village".
+  `plan_wood` and `plan_stone` go to who gave the order, once a day each, when a builder has nothing it can pay for; giving the order again says it again. {n}: the reserve now (item 6), a next weapon's share included. {place}: "east of the village".
 
 *Client (step 28, built):* `fangPlan.ts` holds it all as pure functions of the static and `pv`; the panel is made in the page the first time a person's vote opens, so a vampire's or watcher's page never holds a plan's name; `PlanGhosts` is one mesh, compiled with the load.
 A round that is over (end time or event) never opens again from a late `pv`. With no `plan`, `pv` or `pb` (an older server) the page is as before.

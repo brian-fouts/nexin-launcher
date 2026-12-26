@@ -5756,7 +5756,9 @@ above say *default* and this says a number, this wins.
 - **Stone done:** with the default masons (1 / 2 / 3) day 6 / 4 / 4; one more mason at 1v1: day 3-4. Bears come from night 2-3, so the plan asks for masons, not patience.
 - **Night 1, if only half is done:** Stone Ring has a row of wall from the gate outward, Firelight all its braziers and a tower, Watchposts its posts manned. Each
   already does its own job. Beasts can still walk round an open wall, as today.
-- **Order inside the wall:** from the first gate on, always the next piece touching one that stands, both ways in turn. So even an unfinished wall is one line.
+- **Order inside the wall:** from the first gate on, always the next piece touching one that stands. So even an unfinished wall is one line. Bots build both ways in turn; a person's
+  builders (2026-12-26) each take the open end nearest to them, two builders both ends, and both ends are marked as next. In turn, one builder crossed the town for every wall. Stone Ring, one builder, ample stock, order at 40 s, closed at:
+  1v1 159 s, 3v3 184 s, 6v6 219 s (before: 240 s, and 21 of 30 and 19 of 38 pieces when the day ended at 285 s).
   Stone: gate first, then from the gate on.
 
 **5. The offer, the vote, the switch**
@@ -5776,7 +5778,7 @@ above say *default* and this says a number, this wins.
 **6. "Build the plan": a person's order**
 - **Everything goes by what the humans remember, never by the truth** (TP-R5, TP-R15): the next piece, the ghosts and "k of n". A wall broken unseen still counts as standing,
   and shows no ghost, until a human sees the gap.
-- A standing order like Repair and the forge (same base-job code): repair what is known to be damaged, then the next piece that can be paid, else back to the job it had. One builder a piece,
+- A standing order like Repair and the forge (same base-job code): repair what is known to be damaged, then the next piece that can be paid (of the wall: the open end nearest to the builder, item 4), else back to the job it had. One builder a piece,
   except towers and the forge: two. Day only; back at dawn. It arms nobody and never builds outside the plan.
   Its sites don't count toward the person's own limit of 24 sites (TP-R16).
 - **It always leaves in stock:**
@@ -7131,13 +7133,13 @@ Each ships alone; where a design needs a later one, it ships without that part a
     *Built (2026-12-26):* as item 9 and 10, `fangPlan.ts` (rules, no DOM), `fangVote.ts` (the panel), `fang.ts`. Defaults taken where the brief left room:
     - **Tiles:** the bar's 12 places are full, so two give way: with villagers picked, by day, Strike's place holds "Build the plan"; with nobody picked, by day at a storehouse, Burn nest's holds "Change plan". Both are key **P**; X and I
       go on working. The number on "Build the plan" is how many have the job; its frame is brass when all the picked ones have it. P works at night too.
-    - **Panel:** the plan that stands if nobody votes carries a small pennant (wide screens add "if nobody votes"). A danger line, a report, an answer or a waiting command keeps the column's top; on a phone it takes the heading's place. News
-      and tips wait. A click on a greyed row says its reason. Greyed: "No stone in reach", "No trees in reach", "Too little in reach", "Not enough wood", "The plan now".
+    - **Panel:** the plan that stands if nobody votes carries a small pennant until the first vote (wide screens add "if nobody votes"). A danger line, a report, an answer or a waiting command keeps the column's top; on a phone it takes the heading's place, and the time left stays. News
+      and tips wait. A click on a greyed row says its reason. Greyed: "No stone in reach", "No trees in reach", "The herds are hunted out", "Not enough wood", "The plan now".
     - **"Change plan"** shuts on a pick, Escape, P, 10 m from the storehouse, nightfall, or when a vote begins.
     - **"Firelight 12 of 34"** stands right under the status box's title, whatever is picked. "Firelight stands." only for who saw the last piece go up.
-    - **A blocked spot** keeps its ghost but is never the "next" one. A right-click cancels a plan piece's site and asks for any other hero's (it may be a bot's; the server decides).
+    - **A blocked spot** keeps its ghost but is never the "next" one. Once a piece of the wall stands, both its open ends are "next". A right-click cancels a plan piece's site and asks for any other hero's (it may be a bot's; the server decides).
     - **Phone sideways:** the Build and the forge popover drop the tooltip's strip; Build has two heading buttons, "Build" and "Arm". **Phone upright** (below 700 px): the bar's 12 tiles stand 4 x 3, status over message beside them; a vote takes
-      that whole left column. The bar's height is the same everywhere. The top bar upright still shows no stock (follow-up).
+      that whole left column. The status box there: a title and at most four whole lines, in the order plan, villagers and repairs, hungry, following, forge (left out when there is no room); no key names there or in tips. The bar's height is the same everywhere. The top bar upright still shows no stock (follow-up).
 29. **TP8 ship** - verifier, after game-designer, cto (TP7) and art-director reviews; all three services; **DEPLOYS**.
     **By hand, before the deploy, not in CI:** the 20 comparison matches (bot deaths <= 32, skips <= 23) and the rest of the guard in "Numbers (TP)" item 7.
     **Done means:** the vote lasts 30 s, nobody voting gives a random offered plan, a tie goes to whoever picked first; the

@@ -11,7 +11,7 @@ import { toScene } from "./fangLogic";
 export const PLANS = [
   { id: "stone-ring", name: "Stone Ring", line: "Hardest to break. Slow, needs stone.", brief: "Hardest, needs stone", gone: "No stone in reach" },
   { id: "firelight", name: "Firelight", line: "Little dark. Burns wood every night.", brief: "Little dark, burns wood", gone: "No trees in reach" },
-  { id: "watchposts", name: "Watchposts", line: "Sees far. Needs bowmen, walls last.", brief: "Sees far, needs bows", gone: "Too little in reach" },
+  { id: "watchposts", name: "Watchposts", line: "Sees far. Needs bowmen, walls last.", brief: "Sees far, needs bows", gone: "The herds are hunted out" },
 ] as const;
 export const planName = (p: number) => PLANS[p]?.name ?? "";
 export const PLAN_KEY = "p";
@@ -29,6 +29,7 @@ export function voteOf(pv: unknown): Vote | null {
   const [no, end, stands, by, want, mine, ...rest] = pv;
   const rows = rest.filter((r: any) => Array.isArray(r) && PLANS[r[0]]).map((r: any): VoteRow =>
     ({ p: r[0], votes: r[1], why: offerWhy(r[0], r[2]), mine: r[0] === mine, stands: r[0] === stands }));
+  if (rows.some((r) => r.votes)) for (const r of rows) r.stands = false; // it says what stands if nobody votes: over with the first vote
   return rows.length ? { no, end: end / 10, by, want, rows } : null;
 }
 /** The open vote as this page knows it: kept from the last `pv` (sent on a change and every 2 s), over at its end time or on the
@@ -72,6 +73,26 @@ const covers = (r: BuildingRow, p: Piece) => {
   const [a, b] = HALF[p.kind], [w, d] = p.f % 2 === 0 ? [a, b] : [b, a];
   return r.x0 < p.x + w - 0.01 && r.x1 > p.x - w + 0.01 && r.y0 < p.y + d - 0.01 && r.y1 > p.y - d + 0.01;
 };
+/** Two pieces of the line beside each other: end to end or at a corner (their footprints touch). */
+const beside = (a: Piece, b: Piece) => {
+  const w = (p: Piece) => (p.f % 2 === 0 ? HALF[p.kind] : [HALF[p.kind][1], HALF[p.kind][0]]), [aw, ad] = w(a), [bw, bd] = w(b);
+  return a !== b && Math.abs(a.x - b.x) < aw + bw + 0.01 && Math.abs(a.y - b.y) < ad + bd + 0.01;
+};
+/** What the builders put up next (the server's rule, fang_build._plan_calc): the first missing piece in build order whose spot
+ *  is free; once a piece of the line stands, its turn means the line's open ends, all of them. */
+function nextOf(plan: Plan, up: readonly boolean[], rows: readonly BuildingRow[]): Set<Piece> {
+  const free = (p: Piece) => !rows.some((b) => covers(b, p)), line = plan.pieces.filter((p, i) => up[i] && inLine(p.kind));
+  let stood = line.length;
+  const ends = plan.pieces.filter((p, i) => !up[i] && inLine(p.kind) && line.some((q) => beside(p, q)) && free(p));
+  for (const [i, p] of plan.pieces.entries()) {
+    if (inLine(p.kind) && line.length) {
+      if (stood-- > 0) continue;
+      if (ends.length) return new Set(ends);
+    }
+    if (!up[i] && free(p)) return new Set([p]);
+  }
+  return new Set();
+}
 /** The plan against the building rows of the same static: k of n standing (stage 3), the wall line's own k of n, the plan's kinds
  *  (k, n each), and the ghosts for PlanGhosts in scene metres. A piece with a site on it has no ghost, but doesn't count yet. */
 export interface PlanState { p: number; k: number; n: number; line: [number, number]; kinds: Partial<Record<Kind, [number, number]>>; ghosts: GhostPiece[]; ids: Set<string> }
@@ -80,7 +101,7 @@ export function planState(plan: Plan | null, rows: readonly BuildingRow[]): Plan
   const at = new Map<string, BuildingRow>();
   for (const r of rows) at.set(rowId(r), r);
   const s: PlanState = { p: plan.p, k: 0, n: plan.pieces.length, line: [0, 0], kinds: {}, ghosts: [], ids: new Set() };
-  let next = false;
+  const next = nextOf(plan, plan.pieces.map((p) => at.has(pieceId(p))), rows);
   for (const p of plan.pieces) {
     const id = pieceId(p), r = at.get(id), up = !!r && r.stage >= 3, c = (s.kinds[p.kind] ??= [0, 0]);
     s.ids.add(id);
@@ -90,7 +111,7 @@ export function planState(plan: Plan | null, rows: readonly BuildingRow[]): Plan
     const [x, z] = toScene(p.x, p.y), g: GhostPiece = { kind: (p.kind === "tower" ? "watchtower" : p.kind) as GhostKind, x, z, f: p.f };
     if (plan.p === 0 && inLine(p.kind)) g.stone = true; // the Stone Ring's line is marked as stone from the start
     if (r) g.stands = true;
-    else if (!next && !rows.some((b) => covers(b, p))) next = g.next = true; // a blocked spot is skipped, as the builders do
+    else if (next.has(p)) g.next = true;
     s.ghosts.push(g);
   }
   return s;

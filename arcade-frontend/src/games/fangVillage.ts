@@ -233,6 +233,7 @@ export function firstHint(h: HintState): string | null {
     if (v.stock.water < need) return `Day 1: send workers to the river (G by the water): ${v.stock.water}/${need} water for dawn`;
     if (v.stock.food < need) return `Day 1: pick berries (G by a bush) or hunt deer (T by a herd): ${v.stock.food}/${need} food for dawn`;
     if (h.plan !== undefined && (v.stock.wood >= 60 || built.wall)) return day > 1 ? null : h.plan;
+    if (h.plan !== undefined) return "Day 1: chop wood (G by the trees)"; // the plan says what for
     if (v.stock.wood < 60 && !built.wall) return "Day 1: chop wood (G by the trees), then build walls (B)";
     if (!built.wall) return "Day 1: build a wall (B, then click near your hero)";
     // first 10 minutes item 5: after the wall, one tip each (a built step is skipped), then the ring until dusk - 60

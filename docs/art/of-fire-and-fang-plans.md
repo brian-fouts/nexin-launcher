@@ -114,7 +114,7 @@ At S0 36-48 a thinner one (0.8 m) stands 0.6 m outside the east wall, at S0 36 r
 - A fixed step added to the ground's own colour on screen (`CORD_STEP`), a smaller one by moon, not see-through paint: paint at 55% / 40% measured 2.3 times the ground by moon and about 3 times in the shade at noon. In between it follows the scene's own day curve. An unlit material shines at night if left alone, and that is exactly what must not happen.
 - Measured on the shots against the ground beside it: **1.4 to 2.2 times** as bright at noon, **1.3 to 1.9 times** by moon. As built (median): 1.43 at noon, 1.67 by moon, 1.57 in a torch's light; the next piece 1.63 and 1.92. Never brighter than ground lit by a torch. No glow, bloom, pulse, dashes that run, label or arrow.
 - Torchlight doesn't light them; fine.
-- **The next piece:** same colour, a step about 1.4 times as big, lines half as wide again. Still. It moves to the next piece when that one is begun.
+- **The next piece:** same colour, a step about 1.4 times as big, lines half as wide again. Still. It moves to the next piece when that one is begun. Once a piece of the wall line stands, both its open ends carry it.
 
 **Technical:** one mesh, one unlit material, colour and opacity per corner point; no shadow, no depth write; at most 40 triangles a piece, 4k in all with 120 pieces; rebuilt only when the list changes. Humans only;
 nothing about ghosts, size or layout in the vampires' client state or in the public files. The generic fixture used for the shots must not be one of the real layouts.

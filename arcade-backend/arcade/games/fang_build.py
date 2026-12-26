@@ -7,6 +7,9 @@
 - What is next comes from what the humans remember (`hrows`), never from the buildings themselves: a wall that broke
   unseen still counts as standing. Worked out only when that memory or the plan changed, and once a second while a piece
   is blocked or too dear, and only while a builder is free to take one (TP-R15).
+- The town's line grows from its open ends: once a piece of it stands, a free builder takes the end nearest to it that can
+  be paid, first one nobody is at work on, so two builders take both ends (game-designer 2026-12-26). The ends are the
+  remembered ones too. The other pieces keep the plan's order (`_line_queue`).
 - One dispatcher: a pass hands each piece to the nearest free builder. job ("plan", bid) is a site to finish, ("plan", bid,
   1) a wall to turn to stone, ("plan", 0) between two pieces, until the next pass.
 - A piece is paid for when a builder sets out for it, and never from the reserve (`plan_reserve`). Its site is the
@@ -23,6 +26,7 @@ AGAIN_S = 1.0  # a blocked or too dear piece is looked at again after this
 AWAY_S = 10.0  # x f: a site nobody could walk to is left alone for so long
 LOOK_MAX = 8  # spots tried a pass, and pieces listed
 SHUT_S = 3.0  # when a whole pass finds only blocked spots, those are left alone for so long and the next ones get their turn
+SOON_S, SOON_M = 4.0, 6.0  # somebody stands on an open end: who is nearer to it by so much waits so long for them to leave
 TWO = ("tower", "forge")  # two builders at most, everything else one
 CHANGE_S = 0.2  # `pb` goes out for so long after a change, beside every 4 s
 
@@ -44,9 +48,12 @@ class PlanBuild:
         self._plan_more = False  # pieces beyond the ones listed
         self._plan_due = False
         self._plan_of = (None, ())  # (plan, its pieces with their identity, spot and footprint)
+        self._plan_ring = ()  # the identities of its line, in wall order
         self._plan_ids: dict = {}  # bid -> `ident`: a building never moves
         self._plan_hold: dict = {}  # bid -> not before
         self._plan_shut: dict = {}  # `ident` of a piece whose spot is blocked -> not before
+        self._plan_soon: dict = {}  # `ident` of an open end somebody stands on -> (x, y, half its size and a bit, since when)
+        self._plan_held = False  # a builder waits for one of them
         self._plan_said: set = set()  # (pid, day, good)
 
     # ------------------------------------------------------------------------------------------- the order (TP-R14)
@@ -65,6 +72,7 @@ class PlanBuild:
                 self.plan_changed = self.t
             self.give_by_hand(pid, v)
             v.mend_by = pid
+        self._plan_said = {k for k in self._plan_said if k[0] != pid}  # who asks again hears again why it waits
         self._plan_due = self._mend_due = True
 
     def _unplan(self, v):
@@ -113,7 +121,29 @@ class PlanBuild:
         if self._plan_of[0] != self.town_plan:
             self._plan_of = (self.town_plan, [(p, fang_plans.ident(p), fang_plans.spot(self, p), self._plan_foot(p))
                                               for p in self.town_lays[self.town_plan]["pieces"]])
+            self._plan_ring = tuple(fang_plans.ident(p) for p in self.town_lays[self.town_plan]["line"])
         return self._plan_of[1]
+
+    def _line_queue(self, known):
+        """The line's missing pieces, the open ends first, then what lies behind them: [(piece's entry, how far from one
+        that stands, the identity before it on that side), ...]. Before any stands: the plan's own order."""
+        todo = [e for e in self._plan_pieces() if e[1][0] == "line" and e[1] not in self.town_out and e[1] not in known]
+        ring = [at for at in self._plan_ring if at not in self.town_out]
+        n = len(ring)
+        if len(todo) == n:
+            return [(e, 0, None) for e in todo]
+        far = {}
+        for way in (ring * 2, (ring * 2)[::-1]):
+            d = last = None
+            for at in way:
+                if at in known:
+                    d, last = 0, at
+                elif d is not None:
+                    d += 1
+                    if at not in far or d < far[at][0]:
+                        far[at] = (d, last)
+                    last = at
+        return sorted(((e, *far[e[1]]) for e in todo), key=lambda q: q[1])  # stable: the plan's order among equals
 
     def _plan_calc(self, want=LOOK_MAX):
         """The next pieces, `want` new ones at most, from the humans' memory: paid sites, then the plan in its order,
@@ -133,10 +163,52 @@ class PlanBuild:
         prices = {}  # kind -> what it lacks
         reserve = self.plan_reserve()
         torn = {v.job[1] for v in self.units.values() if v.alive and v.job and v.job[0] == "teardown"}
-        tries = new = 0
+        tries = new = lines = 0
         shut = []  # blocked now: who stands there may never leave, so the pieces after them have to get their turn
-        line = []
-        for p, at, (x, y), (x0, y0, x1, y1) in self._plan_pieces():
+        line, queue = [], self._line_queue(known)
+        stood = sum(at in known for at in self._plan_ring if at not in self.town_out)
+        was, self._plan_soon = self._plan_soon, {}
+        dear, held, later = set(), set(), []  # pieces of the line too dear now, and blocked ones: what lies behind waits
+
+        def can(e, before=None):
+            """Can this piece go up now? What is in its way is noted."""
+            nonlocal tries
+            p, at, (x, y), (x0, y0, x1, y1) = e
+            lacks = prices.get(p[0])
+            if lacks is None:
+                lacks = prices[p[0]] = self._plan_lacks(COST[p[0]], p[0], reserve=reserve)
+            if lacks or before in dear:
+                if lacks:
+                    self.plan_dear = self.plan_dear or lacks
+                if before is not None:
+                    dear.add(at)
+                self._plan_again = True
+                return False
+            if before in held:
+                held.add(at)
+                later.append(e)
+                return False
+            if before is not None:
+                held.add(at)  # unless it can go up
+            if tries >= LOOK_MAX or self._plan_shut.get(at, -1.0) > self.t or any(r[2] < x1 and x0 < r[4] and r[3] < y1 and y0 < r[5] for r in rows.values()):
+                self._plan_again = True
+                return False
+            tries += 1
+            why = self.can_place(p[0], x, y, f=p[3])
+            if why is None:
+                held.discard(at)
+                return True
+            self._plan_again = True
+            shut.append(at)
+            if why.code == "occupied":
+                if before in known:
+                    self._plan_soon[at] = (x, y, (x1 - x0) / 2 + 0.5, (y1 - y0) / 2 + 0.5, was[at][4] if at in was else self.t)
+                self._clear_spot(p[0], x, y, p[3] % 2 == 0, lambda v: v.plan or self.bot_may(v),
+                                 [q[3] for q in self._plan_pieces() if q[1] not in known])
+            return False
+
+        for e in self._plan_pieces():
+            at = e[1]
             if at in self.town_out:
                 continue
             row = known.get(at)
@@ -146,31 +218,35 @@ class PlanBuild:
                         self._plan_list(todo, row[0])
                 elif at[0] == "line" and not row[6]:
                     line.append(row)
+            if at[0] != "line":
+                if row is None:
+                    if new >= want:
+                        self._plan_more = True
+                    elif can(e):
+                        todo.append(("new", e[0]))
+                        new += 1
                 continue
-            lacks = prices.get(p[0])
-            if lacks is None:
-                lacks = prices[p[0]] = self._plan_lacks(COST[p[0]], p[0], reserve=reserve)
-            if lacks:
-                self.plan_dear = self.plan_dear or lacks
-                self._plan_again = True
+            if stood > 0:  # as many places of the line in the plan's order as pieces of it stand, whichever they are
+                stood -= 1
                 continue
-            if new >= want:
-                self._plan_more = True
-                continue
-            if tries >= LOOK_MAX or self._plan_shut.get(at, -1.0) > self.t or any(r[2] < x1 and x0 < r[4] and r[3] < y1 and y0 < r[5] for r in rows.values()):
-                self._plan_again = True
-                continue
-            tries += 1
-            why = self.can_place(p[0], x, y, f=p[3])
-            if why is None:
-                todo.append(("new", p))
-                new += 1
-                continue
-            self._plan_again = True
-            shut.append(at)
-            if why.code == "occupied":
-                self._clear_spot(p[0], x, y, p[3] % 2 == 0, lambda v: v.plan or self.bot_may(v),
-                                 [q[3] for q in self._plan_pieces() if q[1] not in known])
+            while queue:
+                if new >= want:
+                    self._plan_more = True
+                    break
+                q, _far, before = queue.pop(0)
+                if can(q, before):
+                    todo.append(("new", q[0]))
+                    new += 1
+                    lines += 1
+                    break
+                if not queue and later and not lines and not dear and \
+                        all(self.t - since >= SOON_S for *_, since in self._plan_soon.values()):
+                    queue, later = [(q, 0, None) for q in later], []  # every open end is blocked for good: on behind them
+        while lines and queue and queue[0][1] == 1:  # one end more than asked for, so each builder has a near one to take
+            q, _far, before = queue.pop(0)
+            if can(q, before):
+                todo.append(("new", q[0]))
+                break
         self._plan_shut = {at: t for at, t in self._plan_shut.items() if t > self.t}
         if tries >= LOOK_MAX and not new:
             self._plan_shut.update((at, self.t + SHUT_S) for at in shut)
@@ -215,7 +291,11 @@ class PlanBuild:
 
     def _plan_tick(self):
         """Once a tick, before the villagers and after the repairs' own pass."""
-        if not self.planners or self.t < self._plan_last + PASS_S - 1e-9:
+        if not self.planners:
+            return
+        if self._plan_held and self._plan_left():  # the end somebody waits for is clear for a moment: at once
+            self._plan_again, self._plan_calc_t, self._plan_last = True, -1e9, -1e9
+        if self.t < self._plan_last + PASS_S - 1e-9:
             return
         if self.night():
             self._plan_due = True  # they start again in the morning
@@ -244,9 +324,25 @@ class PlanBuild:
         if self.plan_todo and any(v.carry for v in us):
             self._plan_due = True  # there is work for whoever brings a load home first
 
+    def _plan_left(self):
+        """Has everybody left one of the open ends? (the units `can_place` looks at)"""
+        seen = self.seen[self.HUMANS_SIDE]
+        us = [(u.x, u.y) for u in self.units.values() if u.alive and (u.side == self.HUMANS_SIDE or u.uid in seen)]
+        return any(not any(abs(ux - x) <= w and abs(uy - y) <= h for ux, uy in us)
+                   for x, y, w, h, _ in self._plan_soon.values())
+
     def _plan_give(self, free):
         """Down the list, each piece to the nearest of `free` (who gets one leaves it). How many got one."""
-        at, promised, was = {}, 0, len(free)
+        at, promised, self._plan_held = {}, 0, False
+        for x, y, _w, _h, since in self._plan_soon.values():  # nobody crosses the town because he stands on the next spot himself
+            v = self._plan_near(free, x, y) if free else None
+            if v is not None and self.t - since < SOON_S and not any(
+                    what == "new" and p[0] in fang_plans.WALLS and
+                    math.dist(fang_plans.spot(self, p), (v.x, v.y)) < math.hypot(v.x - x, v.y - y) + SOON_M
+                    for what, p in self.plan_todo):
+                free.remove(v)
+                self._plan_held = True
+        was = len(free)
         for v in self.units.values():
             if v.alive and v.job and v.job[0] in ("plan", "build") and v.job[1]:
                 at[v.job[1]] = at.get(v.job[1], 0) + 1
@@ -259,6 +355,10 @@ class PlanBuild:
                 left += self.plan_todo[n:]
                 break
             if what == "new":
+                if item[0] in fang_plans.WALLS:
+                    n_ = self._plan_end(free, n, at)
+                    self.plan_todo[n], self.plan_todo[n_] = self.plan_todo[n_], self.plan_todo[n]
+                    item = self.plan_todo[n][1]
                 x, y = fang_plans.spot(self, item)
                 v = self._plan_near(free, x, y)
                 b = None if self._plan_lacks(COST[item[0]], item[0]) else \
@@ -294,6 +394,25 @@ class PlanBuild:
         self.plan_todo = left
         return was - len(free)
 
+    def _plan_end(self, free, n, at):
+        """Which of the listed line pieces from place n on is next: an open end, first one nobody is at work beside, the
+        nearest to one of `free`. `at`: bid -> how many work there."""
+        known = {self._plan_ident(row): bid for bid, (row, _) in self.hrows.items()}
+        ring, best = [i for i in self._plan_ring if i not in self.town_out], None
+        for k in range(n, len(self.plan_todo)):
+            what, p = self.plan_todo[k]
+            if what != "new" or p[0] not in fang_plans.WALLS:
+                continue
+            i = ring.index(fang_plans.ident(p))
+            beside = [known[j] for j in (ring[i - 1], ring[(i + 1) % len(ring)]) if j in known]
+            if not beside:
+                continue
+            x, y = fang_plans.spot(self, p)
+            key = (all(at.get(b) for b in beside), min(math.hypot(v.x - x, v.y - y) for v in free), k)
+            if best is None or key < best:
+                best = key
+        return n if best is None else best[2]
+
     @staticmethod
     def _plan_near(free, x, y):
         return min(free, key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
@@ -310,7 +429,8 @@ class PlanBuild:
                 continue
             self._plan_said.add((pid, self.day, good))
             place = self.quarry_place() if good == "stone" else self.woods_place()
-            self.refuse(pid, why_(f"plan_{good}", place=place[0]) if place else why_("plan_short", what=good))
+            keep = self.plan_reserve()[good == "stone"]
+            self.refuse(pid, why_(f"plan_{good}", place=place[0], n=keep) if place else why_("plan_short", what=good))
 
     # ------------------------------------------------------------------------------------------- the work
     def _plan_idle(self, u):

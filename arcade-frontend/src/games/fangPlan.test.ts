@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { GHOST_TRIS, PlanGhosts } from "../art/fangGhosts";
 import { CHANGE_TILE, PICK_FIRST, PLANS, PLAN_KEY, PLAN_TILE, PROPOSE_R, StandsLine, VoteState, byStorehouse, countdown, offerRows, planLine, planOf, planRow, planState, planTip, voteOf } from "./fangPlan";
 import { changeView, voteView } from "./fangVote";
-import { buildingRows, firstHint, KINDS } from "./fangVillage";
+import { buildingRows, firstHint, KINDS, villageOf } from "./fangVillage";
 import { FangSelection, CMD_KEYS, orderLine } from "./fangSelect";
 import { ownSiteAt } from "./fangBuildMode";
 import { ACT_KEYS } from "./fangLogic";
@@ -35,7 +35,8 @@ describe("the vote", () => {
     const v = voteOf([4, 900, 1, 7, 0, 2, [0, 1, 0], [1, 0, 2], [2, 1, 1]])!;
     expect(voteView(v, 68, (u) => (u === 7 ? "Ben" : ""))).toMatchObject({ who: "Ben:", what: "Stone Ring?", left: "0:22" });
     expect(v.rows.map((r) => r.votes)).toEqual([1, 0, 1]);
-    expect(v.rows[1].why).toBe("Not enough wood"); expect(v.rows[2].why).toBe("Too little in reach"); expect(v.rows[2].mine).toBe(true);
+    expect(v.rows.some((r) => r.stands)).toBe(false); // the mark of the plan that stands if nobody votes goes with the first vote
+    expect(v.rows[1].why).toBe("Not enough wood"); expect(v.rows[2].why).toBe("The herds are hunted out"); expect(v.rows[2].mine).toBe(true);
   });
   it("shuts at its end or on the event, and a round that is over never opens again", () => {
     const s = new VoteState();
@@ -65,6 +66,15 @@ describe("what stands and what is marked on the ground", () => {
     const a = state(st(2, [[K.tower, 80, 60, 0]]))!, b = state(st(2, [[K.tower, 80, 60, 0]], [row(K.tower, 80, 60, true, 0)]))!;
     expect(a.ghosts.findIndex((g) => g.next)).toBe(0); expect(a.ghosts[0].kind).toBe("watchtower");
     expect(b.ghosts.findIndex((g) => g.next)).toBe(1);
+  });
+  it("once a piece of the line stands, both its open ends come next; one that's blocked is not marked", () => {
+    const next = (rows: number[][], extra: number[][] = []) => state(st(0, extra, rows))!.ghosts.flatMap((g, i) => (g.next ? [i] : []));
+    expect(next([])).toEqual([0]);
+    expect(next([row(K.gate, 104, 60, true)])).toEqual([0, 2]); // on either side of the gate, the second round a corner
+    expect(next([row(K.gate, 104, 60, true, 0)])).toEqual([0, 2]); // a site counts
+    expect(next([row(K.gate, 104, 60, true), row(K.torch, 100, 60, true)])).toEqual([2]);
+    expect(next([row(K.wall, 100, 60, true), row(K.wall, 107, 67, false)])).toEqual([1, 2]); // both sides of a gap
+    expect(next([row(K.gate, 104, 60, true)], [[K.brazier, 95, 65, 0]])).toEqual([0]); // the plan's own order: its light first
   });
   it("the first piece differs per plan; the Stone Ring's line is marked as stone, the others' as wood", () => {
     const first = [state(st(0))!, state(st(1, [[K.brazier, 95, 65, 0]]))!, state(st(2, [[K.tower, 80, 60, 0]]))!].map((s) => s.ghosts.find((g) => g.next)!);
@@ -143,5 +153,13 @@ describe("the order and the keys", () => {
     const rows = buildingRows([row(K.wall, 100, 60, true, 1, 0, 9), row(K.wall, 120, 60, true, 3, 0, 9)]);
     expect(ownSiteAt(rows, 100, 60, 1)).toBeNull(); expect(ownSiteAt(rows, 100, 60, 1, () => true)?.bid).toBe(rows[0].bid);
     expect(ownSiteAt(rows, 120, 60, 1, () => true)).toBeNull(); expect(ownSiteAt(rows, 100, 60, 9)?.bid).toBe(rows[0].bid);
+  });
+});
+
+describe("the first day's wood tip", () => {
+  const h = (plan?: string | null) => ({ day: 1, phase: "day", v: villageOf([90, 90, 20, 0, 5, 12, 0, 0, 6])!, built: {}, litTorches: 0, ...(plan === undefined ? {} : { plan }) });
+  it("with a plan in force nothing of walls", () => {
+    expect(firstHint(h("x"))).toBe("Day 1: chop wood (G by the trees)"); expect(firstHint(h(null))).toBe("Day 1: chop wood (G by the trees)");
+    expect(firstHint(h())).toBe("Day 1: chop wood (G by the trees), then build walls (B)");
   });
 });

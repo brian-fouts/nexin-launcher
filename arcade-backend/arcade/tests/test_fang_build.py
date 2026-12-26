@@ -121,14 +121,15 @@ def test_one_builder_puts_the_pieces_up_in_the_plans_order(plan):
     g = town(plan)
     v = workers(g)[0]
     order(g, [v])
-    built, want = [], missing(g)[:7]
+    built, want = [], [P.ident(p) for p in missing(g)[:7]]
     while len(built) < 7:
         n = len(g.buildings)
         step(g)
         assert g.t < 250 and v.plan and v.job[0] == "plan"
         if len(g.buildings) > n:
             built.append(ident(g, max(g.buildings.values(), key=lambda b: b.bid)))
-    assert built == [P.ident(p) for p in want]
+    assert [at if at[0] != "line" else 0 for at in built] == [at if at[0] != "line" else 0 for at in want]
+    assert built[0] == want[0] and next((at for at in built if at[0] == "line"), 0) == next((at for at in want if at[0] == "line"), 0)
     assert sum(not b.done for b in g.buildings.values()) == 1
 
 
@@ -145,9 +146,107 @@ def test_ten_builders_finish_a_whole_town_within_the_day_and_go_back_to_their_jo
             any(v.job[0] == "plan" for v in vs):
         step(g, 20)
         assert g.t < 380, missing(g)
+    step(g, 25)
     assert all(v.plan and v.job[0] == "hold" for v in vs) and not g.plan_todo and not g.plan_sites
     assert sum(b.stone for b in g.buildings.values()) == (len(lay["line"]) if lay["stone"] else 0)
     assert len(g.buildings) == len({ident(g, b) for b in g.buildings.values()})
+
+
+def runs(g):
+    """How many separate stretches of the town's line there are, sites included, as the humans remember it."""
+    ring = [P.ident(p) for p in g.town_lays[g.town_plan]["line"]]
+    known = {g._plan_ident(row) for row, _ in g.hrows.values()}
+    return sum(at in known and ring[k - 1] not in known for k, at in enumerate(ring)) + all(at in known for at in ring)
+
+
+def line_done(g):
+    return all(P.ident(p) in {g._plan_ident(r) for r, _ in g.hrows.values() if r[7] == 3} for p in g.town_lays[g.town_plan]["line"])
+
+
+@pytest.mark.parametrize("h,by", [(1, 180.0), (3, 210.0), (6, 250.0)])
+def test_one_builder_closes_the_stone_ring_in_one_go(h, by):
+    """Game-designer 2026-12-26: ample stock, the order at 40 s. In turn on both sides he crossed the town for every wall."""
+    g = game(humans=h, vampires=h)
+    decide(g, STONE)
+    clock(g, 40.0)
+    g.res.update(RICH)
+    hero = g.units[g.by_pid["h0"]]
+    v = min(workers(g), key=lambda v: (math.dist((v.x, v.y), (hero.x, hero.y)), v.uid))
+    order(g, [v])
+    while not line_done(g):
+        step(g)
+        assert g.t <= by, len(missing(g))
+        assert runs(g) <= 1
+    print(f"\nstone ring, {h} a side, one builder: closed at {g.t:.0f} s")
+
+
+def test_two_builders_take_both_ends():
+    g = town(STONE)
+    a, b = workers(g)[:2]
+    order(g, [a, b])
+    ring = [P.ident(p) for p in g.town_lays[STONE]["line"]]
+    n = len(ring)
+    ways, done = {a.uid: [], b.uid: []}, set()
+    while not line_done(g):
+        step(g)
+        assert g.t < 200 and runs(g) <= 1
+        jobs = [v.job[1] for v in (a, b) if v.job[0] == "plan" and v.job[1]]
+        assert len(jobs) == len(set(jobs))
+        for v in (a, b):
+            if v.job[0] == "plan" and v.job[1] and v.job[1] not in done and ident(g, g.buildings[v.job[1]]) in ring:
+                done.add(v.job[1])
+                ways[v.uid].append(ring.index(ident(g, g.buildings[v.job[1]])))
+    for way in ways.values():  # each goes on where he is: nearly every step is to the piece beside his last one
+        assert len(way) > n / 3 and sum(min((p - q) % n, (q - p) % n) > 1 for p, q in zip(way[1:], way[2:])) <= 1, ways
+
+
+def test_an_open_end_too_dear_leaves_the_other_one_and_nothing_is_built_beyond_it():
+    g = town(FIRE)
+    line = g.town_lays[FIRE]["line"]
+    gate = next(k for k, p in enumerate(line) if k and p[0] == "gate")
+    for p in line[2:gate]:
+        put(g, p)
+    g.res["wood"] = g.plan_reserve()[0] + fv.COST["wall"]["wood"]  # enough for a wall, not for the gate
+    order(g, workers(g)[:1])
+    g._plan_calc(3)
+    assert [p for w, p in g.plan_todo if w == "new" and p[0] in P.WALLS] == [line[1]]
+    assert g.plan_dear == ("wood",)
+
+
+def test_a_blocked_end_is_closed_from_the_other_side_and_only_two_blocked_ends_are_jumped():
+    g = town(STONE)
+    line = g.town_lays[STONE]["line"]
+    for p in line[:4]:
+        put(g, p)
+    idle = [u for u in g.units.values() if u.kind == fang.SOLDIER][:2]
+    order(g, workers(g)[:1])
+
+    def ends(*ks):
+        for u, k in zip(idle, ks):
+            u.x, u.y = P.spot(g, line[k])
+            u.job, u.by_hand = ("hold", u.x, u.y), True
+        g._plan_calc(3)
+        return [line.index(p) for w, p in g.plan_todo if w == "new" and p[0] in P.WALLS]
+    assert ends(4) and not set(ends(4)) & {4, 5, 6}
+    assert ends(4, -1) == []  # they may leave in a moment
+    g.t += B.SOON_S
+    assert set(ends(4, -1)) <= {5, 6, len(line) - 2, len(line) - 3} and ends(4, -1)
+
+
+def test_he_waits_a_moment_for_the_end_he_stands_on_himself():
+    g = town(STONE)
+    line = g.town_lays[STONE]["line"]
+    for p in line[:6]:
+        put(g, p)
+    v = workers(g)[0]
+    order(g, [v])
+    v.x, v.y = P.spot(g, line[6])
+    v.job = ("plan", 0)
+    for _ in range(100):
+        step(g)
+        if v.job[1]:
+            break
+    assert ident(g, g.buildings[v.job[1]]) == P.ident(line[6])
 
 
 def test_known_damage_goes_before_the_next_piece():
@@ -348,7 +447,10 @@ def test_short_the_builder_goes_back_to_its_job_and_the_person_hears_once_what_a
     tick(g, 100)
     msgs = [e for e in g.fx if e["k"] == "noorder"]
     assert [e["c"] for e in msgs] == [f"plan_{good}"] and msgs[0]["to"] == "h1" and v.job[0] == "hold" and v.plan
-    assert msgs[0]["why"].startswith(f"The plan waits: not enough {good}. The ") and "of the village" in msgs[0]["why"]
+    keep = g.plan_reserve()[good == "stone"]
+    assert msgs[0]["why"].startswith({"wood": f"The plan waits: {keep} wood stay for lights and repairs. The nearest trees are ",
+                                      "stone": f"The plan waits: {keep} stone stay for repairs. The quarry is "}[good])
+    assert "of the village" in msgs[0]["why"] and keep == g.res[good]
     g.res[good] += 40
     tick(g, 25)
     b = g.buildings[v.job[1]]
@@ -359,6 +461,10 @@ def test_short_the_builder_goes_back_to_its_job_and_the_person_hears_once_what_a
     spare(g, good)
     tick(g, 60)
     assert said(g, "h1") == []  # once a day
+    order(g, [v], pid="h1")  # whoever asks again hears it again
+    tick(g, 25)
+    assert said(g, "h1") == [f"plan_{good}"]
+    g.fx = []
     clock(g, 540 + 40)
     g.day = 2
     g._plan_last = g._mend_last = g._plan_calc_t = -1e9
@@ -782,6 +888,9 @@ def tear(g, b, pid="h0"):
 def test_any_person_takes_a_plan_piece_down_and_no_builder_puts_it_back():
     g = town(STONE, humans=2, vampires=2)
     v = workers(g)[0]
+    v.x, v.y = P.spot(g, missing(g)[0])  # beside the gate's place
+    v.y -= 3
+    v.job = ("hold", v.x, v.y)
     order(g, [v])
     while not any(b.kind == "gate" and b.done for b in g.buildings.values()):
         step(g)
@@ -803,7 +912,8 @@ def test_any_person_takes_a_plan_piece_down_and_no_builder_puts_it_back():
     g.switch_plan(STONE)
     clock(g, 60)
     g._plan_last = g._mend_last = g._plan_calc_t = -1e9
-    step(g, 20 * 40)
+    while at not in {ident(g, x) for x in g.buildings.values()} and g.t < 200:
+        step(g)
     assert at in {ident(g, x) for x in g.buildings.values()}
 
 
@@ -1185,6 +1295,31 @@ def test_a_plan_wall_broken_unseen_changes_neither_view_nor_next_piece_nor_count
     b.res.update(RICH)
     b._plan_calc()
     assert [w for w, _ in b.plan_todo] == ["new"] and b.plan_todo[0][1][0] == "bell"
+
+
+def test_the_open_ends_come_from_what_the_humans_remember():
+    """The last wall before an open end breaks unseen: the ends stay where they are, for the builder and on the wire."""
+    def go(gone):
+        def f(g):
+            decide(g, STONE)
+            ready(g, t=100.0)
+            g.res.update(RICH)
+            line = g.town_lays[STONE]["line"]
+            stand = [put(g, p) for p in line[:9]]
+            for u in g.units.values():
+                if u.side == H:
+                    u.x, u.y, u.job, u.carry, u.post = g.play[0] + 5, g.play[1] + 5, None, None, None
+            g.order_plan("h0", workers(g)[:2])
+            if gone:
+                g.destroy_building(stand[8].bid)
+            g.hit, g.fx = stand[8], []
+        return f
+    a, b = assert_human_blind(go(False), go(True), ticks=60)
+    assert a.hit.bid in a.buildings and b.hit.bid not in b.buildings and b.hit.bid in b.hrows
+    assert a.plan_todo == b.plan_todo and [v.job for v in workers(a)[:2]] == [v.job for v in workers(b)[:2]]
+    at = {ident(a, a.buildings[v.job[1]]) for v in workers(a)[:2]}
+    line = a.town_lays[STONE]["line"]
+    assert at == {P.ident(line[9]), P.ident(line[-1])}
 
 
 def test_a_proposal_while_they_build():
