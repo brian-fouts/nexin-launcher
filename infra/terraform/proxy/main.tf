@@ -214,3 +214,13 @@ resource "aws_route53_record" "grafana" {
   # Literal for the same reason as towerdefense: DNS must point at the distribution before it accepts the alias.
   records = ["d2jajvd16pq1p2.cloudfront.net"]
 }
+
+# Venue, the owner's concert agenda (its own project, ~/repos/Venue; not a game): same distribution as the other app hosts.
+resource "aws_route53_record" "venue" {
+  zone_id = var.hosted_zone_id
+  name    = "venue.loki-console.com"
+  type    = "CNAME"
+  ttl     = 300
+  # Literal for the same reason as towerdefense: DNS must point at the distribution before it accepts the alias.
+  records = ["d2jajvd16pq1p2.cloudfront.net"]
+}
