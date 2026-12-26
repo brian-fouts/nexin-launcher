@@ -260,6 +260,47 @@ def test_who_was_missed_alive_is_missed_again_and_its_place_is_free(trade, cover
     assert uid not in g._plan_units() and uid not in g._mend_units()
 
 
+@pytest.mark.parametrize("feed", ["all", "none", "some"])
+@pytest.mark.parametrize("trade", ["idle", "hungry", "follower"])
+def test_a_dawn_tells_nothing(trade, feed):
+    """Killed unseen 20 s before dawn: the dawn's line, the stock, who is hungry and who starved are as if it lived."""
+    a, b = (World(trade, fate, after=-20.0) for fate in ("alive", "left"))
+    uid, seen = b.w.uid, []
+    for w in (a, b):
+        before = 2 + sum(1 for u in folk(w.g) if u.uid != uid and (u.kind == fang.SOLDIER or u.uid < uid))
+        n = {"all": 900, "none": 0, "some": 2 * before}[feed]  # some: enough for all who eat before it
+        w.g.res.update(food=n, water=n)
+        w.g._refill_berries = lambda: None  # (the day's pickers walk: the stock is the dawn's alone)
+    for tick in range(int(27 * a.g.TICK)):  # (the notice comes after it)
+        for w in (a, b):
+            w.step()
+            seen += [{k: v for k, v in e.items() if k != "t"} for e in w.g.fx if e.get("k") == "dawn"]
+        same(a, b, ("h0", "h1", WATCHER), f"{trade}, {feed}, tick {tick}", moving=True)
+        for w in (a, b):
+            for v in folk(w.g):
+                v.path, v.preq, v.dest = [], None, None
+            w.g.fx = []
+    assert a.g.phase != "night" and len(seen) == 2 and seen[0] == seen[1]
+    assert seen[0]["fed"] + seen[0]["hungry"] + seen[0]["starved"] == len(folk(a.g)) + 2 + seen[0]["starved"]
+    starves = trade == "hungry" and feed != "all"
+    assert seen[0]["starved"] == starves == (uid not in [f.uid for f in b.g.away]) and a.g.starved == b.g.starved
+    if not starves:
+        assert b.g.fell[uid].hungry == a.w.hungry == (feed != "all")
+
+
+def test_who_starved_far_off_leaves_the_count_with_the_dawns_line():
+    for fate in ("alive", "left"):
+        w = World("hungry", fate)
+        g, uid = w.g, w.w.uid
+        n = g.view("h0")["r"][4]
+        g.res.update(food=0, water=0)
+        g._dawn()
+        assert g.view("h0")["r"][4] == n - 1 and not g.units[uid].alive and not g.away and g.starved == 1
+        g.res.update(food=900, water=900)
+        w.home[w.h0.uid] = g._walkable(*g._store())  # he reads the board
+        assert [(e["k"], e["n"]) for e in news(w, 62 * g._f())] == [("missing", g.name_of(uid))] and uid not in g.fell
+
+
 @pytest.mark.parametrize("act", [*ACTS, *ALONE])
 @pytest.mark.parametrize("trade", ["follower", "arming", "idle", "bowman"])
 def test_every_order_gets_the_same_answer(trade, act):

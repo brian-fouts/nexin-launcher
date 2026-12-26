@@ -1747,8 +1747,9 @@ class Village:
 
     def _dawn(self):
         """N3 upkeep: 2 food + 2 water per human; unfed = Hungry (x0.75), unfed two dawns running = starved. Then the
-        berries refill and the settlers bought yesterday arrive."""
-        people = [u for u in self.units.values() if u.alive and u.side == HUMANS]
+        berries refill and the settlers bought yesterday arrive. The village feeds the people it believes in: who fell
+        unseen eats, goes hungry and starves as if it lived (UD-R5), so the dawn's line tells nothing."""
+        people = [u for u in (*self.units.values(), *self.away) if u.alive and u.side == HUMANS]
         people.sort(key=lambda u: (u.kind != self.HERO, u.kind != self.SOLDIER, u.uid))  # heroes, soldiers, workers
         fed = hungry = starved = 0
         for u in people:
@@ -1758,7 +1759,7 @@ class Village:
                 u.hungry = 0
                 fed += 1
             elif u.hungry:
-                self.kill(u.uid)
+                self.starve(u)
                 self.starved += 1
                 starved += 1
             else:

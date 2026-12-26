@@ -810,6 +810,18 @@ class Perception:
             self._fell_changed()
         self._fell_drop(uid)
 
+    def starve(self, u):
+        """Human or copy u starves at dawn. The dawn's line counts it, so the village knows who; the notice comes in its
+        time, the same for one who lay dead already."""
+        f = self.fell.get(u.uid)
+        if f is None:
+            self.kill(u.uid)
+        else:
+            if not self._missed(u.uid):
+                f.fell_t = self.t
+            self._taken(f, [pid for pid in self._human_pids() if self._hears(pid, f.x, f.y)])
+        self._village_learns(u.uid)
+
     def _fell_drop(self, uid):
         """Forget the copy of uid once nobody can ask for it: found, or missed with the village and its own hero told."""
         f = self.fell.get(uid)
