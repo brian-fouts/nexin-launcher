@@ -60,8 +60,12 @@ sign in again. Address: `https://grafana.loki-console.com/public-dashboards/<STA
 - **DAU / MAU:** different people who played anything in the past 24 hours / 30 days (`api_active_player`, a keyed hash
   and a time per person). Counted since 2026-12-26, so MAU is complete from 2027-01-25. The same person on two devices
   without Discord sign-in counts twice.
-- **Feedback** counts everything sent, whatever its status. "Launcher and art" is feedback that isn't about one game.
-- **No scrolling** (owner: nobody touches the iPad): at most 11 rows; more games than that are added up as "Other games".
+- **Feedback** counts everything sent, whatever its status. "Website and art" is feedback that isn't about one game.
+- **Time charts only** (owner 2026-12-26: no numbers, no filled bars): one line per game over the past week, the right edge
+  is now. Each point is the total of the 24 hours before it. Lines start on 2026-12-26: the metrics were renamed then, as
+  the stored samples of the first hours had counted our own test runs.
+- **No scrolling** (owner: nobody touches the iPad): four charts, at most 8 lines each; the least played games of the week
+  are added up as "Other games". Only an iPad mini held upright is too narrow (Grafana stacks the charts there).
 - Play is counted from the release that added this on; there is no older history (Prometheus can't tell tests from people).
 
 ## Keeping Grafana from being a way in

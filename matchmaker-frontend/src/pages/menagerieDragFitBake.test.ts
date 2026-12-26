@@ -145,7 +145,7 @@ async function parse(bytes: Uint8Array): Promise<GLTF> {
   out.set(js, 20); out.fill(0x20, 20 + js.length, 20 + js.length + pad); out.set(rest, 20 + js.length + pad)
   return new Promise((res, rej) => new GLTFLoader().parse(out.buffer, '', res, rej))
 }
-const sha = async (b: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b)), (x) => x.toString(16).padStart(2, '0')).join('')
+const sha = async (b: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b as Uint8Array<ArrayBuffer>)), (x) => x.toString(16).padStart(2, '0')).join('')
 
 describe.skipIf(!ART)('the real bodies (ART_DIR)', () => {
   const load = async (k: (typeof FANG_DRAG_VICTIMS)[number], fitAtLoad: boolean) => {

@@ -123,10 +123,11 @@ def test_stats_per_game_over_a_day_and_a_week():
     feedback("art", art_page="menagerie", age=timedelta(days=2))
     feedback("pitch", age=timedelta(days=8))
     got = metrics.read_stats(now + timedelta(seconds=1))
-    assert got["sessions"] == {("Een", "1d"): 2, ("Een", "7d"): 3, ("Checkers", "1d"): 0, ("Checkers", "7d"): 1}
-    assert got["minutes"] == {("Een", "1d"): 21, ("Een", "7d"): 22, ("Checkers", "1d"): 0, ("Checkers", "7d"): 5}
-    assert got["feedback"] == {("Een", "1d"): 1, ("Een", "7d"): 2, (metrics.NOT_A_GAME, "1d"): 1,
-                               (metrics.NOT_A_GAME, "7d"): 2}
+    zeros = {(g, w): 0 for g in ("Een", "Checkers", metrics.NOT_A_GAME) for w in ("1d", "7d")}  # one colour per game
+    assert got["sessions"] == zeros | {("Een", "1d"): 2, ("Een", "7d"): 3, ("Checkers", "1d"): 0, ("Checkers", "7d"): 1}
+    assert got["minutes"] == zeros | {("Een", "1d"): 21, ("Een", "7d"): 22, ("Checkers", "1d"): 0, ("Checkers", "7d"): 5}
+    assert got["feedback"] == zeros | {("Een", "1d"): 1, ("Een", "7d"): 2, (metrics.NOT_A_GAME, "1d"): 1,
+                                       (metrics.NOT_A_GAME, "7d"): 2}
 
 
 def test_never_more_rows_than_fit_the_screen_and_totals_stay_right():
@@ -218,13 +219,14 @@ def test_prometheus_output(monkeypatch):
     from prometheus_client import generate_latest
     from prometheus_client.core import CollectorRegistry
     monkeypatch.setattr(metrics, "read_stats", lambda: {
-        "sessions": {("Texas Hold'em", "1d"): 2}, "minutes": {}, "feedback": {}})
+        "sessions": {("Texas Hold'em", "1d"): 2, ("Texas Hold'em", "7d"): 5}, "minutes": {}, "feedback": {}})
     monkeypatch.setattr(metrics, "read_players", lambda: {"1d": 3, "30d": 9})
     monkeypatch.setattr(metrics.connection, "close", lambda: None)
     reg = CollectorRegistry()
     reg.register(metrics.StatsCollector())
-    assert b'nexin_play_sessions{game="Texas Hold\'em",window="1d"} 2.0' in generate_latest(reg)
-    assert b'nexin_active_players{window="30d"} 9.0' in generate_latest(reg)
+    text = generate_latest(reg).decode()
+    assert [line for line in text.splitlines() if line.startswith("nexin_")] == [
+        'nexin_daily_sessions{game="Texas Hold\'em"} 2.0', "nexin_daily_players 3.0", "nexin_monthly_players 9.0"]
 
     def down():
         raise RuntimeError("database down")

@@ -275,7 +275,6 @@ def test_q8_unopposed_runner_takes_an_adjacent_flag_in_time(teams):
     for team in range(teams):
         g, s = _alone(teams, team)
         ar = g.arena
-        s.ai["role"] = "runner"
         sp = (s.x, s.y)
         cx, cy = ar.tile(*sp)
         # every enemy flag it might pick: the limit is the cheapest (an adjacent one)
@@ -329,12 +328,6 @@ def grab_teams(g, ticks):
     return teams
 
 
-def test_bot_roles_per_team_at_six():
-    g = full(4, 1)
-    for t in range(4):
-        assert sorted(s.ai["role"] for s in g.skiffs.values() if s.team == t) == sorted(sk.team_bot_roles(6, 4))
-
-
 def test_bots_never_target_their_own_flag_and_spread_by_cost():
     g = full(4, 1, n=4)
     s = [x for x in g.skiffs.values() if x.team == 0][0]
@@ -352,7 +345,9 @@ def q8_match(seed, teams=4, n=24):
     g = full(teams, seed, n)
     seen, grabbed, deaths, hub = set(), set(), 0, 0
     hx, hy = g.arena.w / 2, g.arena.h / 2
+    last_job = {}
     for _ in range(MATCH_TICKS):
+        last_job.update((p, s.ai["job"][0]) for p, s in g.skiffs.items() if s.alive and s.ai["job"])
         g.step(DT)
         for eid, _t, e, _to in g.events:
             if eid in seen:
@@ -360,7 +355,7 @@ def q8_match(seed, teams=4, n=24):
             seen.add(eid)
             if e.get("k") == "flag" and e.get("e") == "taken":
                 grabbed.add(e["by"])
-            if e.get("k") == "kill" and g.skiffs[e["vid"]].ai["role"] == "runner":
+            if e.get("k") == "kill" and last_job.get(e["vid"], "") == "grab":
                 deaths += 1
                 hub += math.dist((e["x"], e["y"]), (hx, hy)) <= 3 * sk.TILE
     return grabbed, sum(g.score), deaths, hub
@@ -405,12 +400,6 @@ def test_q8_a_carried_target_moves_on_to_the_next_clockwise_flag_at_home_or_drop
     assert g.clockwise_target(0) is None
 
 
-def test_q8_split_is_four_runners_two_defenders_at_3_4_teams_only():
-    assert sorted(sk.team_bot_roles(6, 4)) == sorted(sk.team_bot_roles(6, 3)) == \
-        ["defender", "defender", "runner", "runner", "runner", "runner"]
-    assert sk.team_bot_roles(6, 2) == sk.bot_roles(6)
-
-
 def test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout():
     """A runner crosses into RALLY_R tiles of its target stand (flag at home) only with its wave: every runner at the
     rally spot, or RALLY_WAIT s after the first got there. "Every runner" is every live one when the wave went: a lone
@@ -442,8 +431,8 @@ def test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout():
                     assert p["go"] and r.pid in p["wave"], (g.t, t, r.pid)
                     assert len(p["wave"]) >= min(2, live_at_go[t]) or g.t - p["first"] >= sk.RALLY_WAIT, (g.t, t, p)
                 inside[r.pid] = now
-        for pid, s in g.skiffs.items():
-            if not s.alive:
+        for pid, s in g.skiffs.items():  # (a bot that went in for another job, a fight, and then goes for the flag is no entry)
+            if not s.alive or (s.ai["job"] or ("",))[0] != "grab":
                 inside.pop(pid, None)
     assert entries >= 3
 
@@ -468,6 +457,9 @@ def test_q8_a_bot_grenades_a_defender_behind_a_firing_slit():
     g._bot_pick = lambda *_: False  # no other special in play: this test is about the nest grenade
     g._sight_at = -1  # fresh perception for the new positions (the screen box: fair, what a player would see)
     g._bot(s)
+    assert not s.fire2 and s.special == "grenade"  # changing to the grenade takes it `swap` s
+    g.t += sk.BOT_SKILL[g.skill]["swap"] + 0.01
+    g._bot(s)
     assert s.fire2 and s.special == "grenade"
     assert (s.ax, s.ay) == ((pair[1][0] + .5) * T, (pair[1][1] + .5) * T)
     assert not g._nest_grenade(s, s, 0.0)  # too close
@@ -484,7 +476,6 @@ def test_a_bot_wedged_in_a_wall_tile_drives_out():
     wall = next((x, y) for y in range(ar.rows) for x in range(ar.cols)
                 if not ar.passable(x, y) and MAPS.SPOKE[y][x] == "#" and 0 < x < ar.cols - 1 and 0 < y < ar.rows - 1
                 and ar.passable(x + 1, y) and ar.passable(x, y + 1) and ar.passable(x + 1, y + 1))
-    s.ai["role"] = "hunter"
     s.pen = False  # out of the holding pen (in it, every tile but the pen blocks the ship)
     s.x, s.y = (wall[0] + 0.97) * sk.TILE, (wall[1] + 0.97) * sk.TILE  # bottom-right corner of the wall tile
     goal = ((wall[0] + 6.5) * sk.TILE, (wall[1] + 6.5) * sk.TILE)

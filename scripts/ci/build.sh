@@ -23,7 +23,7 @@ REGISTRY="${REGISTRY:-698077201572.dkr.ecr.us-east-1.amazonaws.com}"
 ecr_login "$REGISTRY" "$AWS_REGION" unused  # private art (art.lock) and the private sfx image are pulled from ECR
 
 # Node 22 for the catalogue check (the machine image's node may be older)
-export SOUNDS_CATALOG_TEST="${SOUNDS_CATALOG_TEST:-docker run --rm -v $ROOT:/w -w /w node:22-alpine node scripts/tests/test_sounds_catalog.mjs}"
+export SOUNDS_CATALOG_TEST="${SOUNDS_CATALOG_TEST:-docker run --rm -v $ROOT:/w -w /w node:26-alpine node scripts/tests/test_sounds_catalog.mjs}"
 shared_art_gate "$svc"
 if [[ -f private-sfx.ref ]]; then
   case "$svc" in *-frontend) scripts/private-sfx.sh pull "$ROOT/private-sfx" ;; esac

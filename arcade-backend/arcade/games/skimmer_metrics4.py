@@ -10,7 +10,7 @@ from . import skimmer as sk
 from . import skimmer_metrics as SM
 from .skimmer_maps import (FOUR_WAY_ARENAS, LOW_WALL, SPACE, SPOKE_LANES, TEAM_PENS, WALL, WARD, _turn)
 
-ATTACKERS = {4: 3, 3: 4}  # bot_roles runners per team: 6 seats (4 teams) -> 3, 8 seats (3 teams) -> 4
+ATTACKERS = {4: 3, 3: 4}  # attackers per team (skimmer.team_shape at 2 teams): 6 seats (4 teams) -> 3, 8 seats (3 teams) -> 4
 TEAM_NAMES = ("Red", "Green", "Blue", "Yellow")
 
 

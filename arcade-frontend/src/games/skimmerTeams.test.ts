@@ -3,7 +3,7 @@
 // scores in the bottom panel's board slot (fixed size), the rule on the goal plaque; nothing is written over the map.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
-import { DEATHMATCH, DYES, GOAL_CHARS, MSG_CHARS, PEN_CHARS, SWITCHES, TEAMS_GOAL, TileGrid, goalPlaque, penLive, teamFlagLine, teamScoreParts } from "./skimmerLogic";
+import { BoltTracker, DEATHMATCH, DYES, GOAL_CHARS, MSG_CHARS, PEN_CHARS, SWITCHES, TEAMS_GOAL, TileGrid, goalPlaque, penLive, teamFlagLine, teamScoreParts } from "./skimmerLogic";
 
 vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./modelLayer", () => ({ ModelLayer: class { dispose() {} } }));
@@ -123,5 +123,59 @@ describe("3-4 teams in the HUD, not over the map (real Hud)", () => {
     expect(rows.children.filter((r: any) => r.children[0].textContent).map((r: any) => r.style.gridColumn)).toEqual(["1", "1", "2", "2", "3", "3", "4", "4"]);
     expect(b.style.width).toBe("268px"); // layout v3 at 1280: fixed (the HUD never resizes)
     expect(dom.hud.all("hud-goal")[0].title).toBe("Most flags in 10 min wins");
+  });
+});
+
+describe("allied ships block allied shots, as drawn (owner 2026-12-26)", () => {
+  const none = () => false;
+  const hull = (id: string, x: number, tm = 0, extra = {}) => ({ id, x, y: 0, tm, ...extra });
+  const drawn = (t: BoltTracker, hulls: any[], ms: number, rows: number[][] = []) => {
+    for (let now = 16; now <= ms; now += 16) t.sync(rows, 0, now, none, null, hulls, null, "me");
+    return t.list.filter((b) => !b.spent).length;
+  };
+  const shot = () => { const t = new BoltTracker(); t.fire(1, 14, 0, 1, 0, 400, 0, 0, 0, 0); return t; };
+
+  it("your unconfirmed shot ends at an ally's hull, never at your own", () => {
+    expect(drawn(shot(), [hull("me", 0), hull("ally", 80)], 300)).toBe(0);
+    expect(drawn(shot(), [hull("me", 0)], 300)).toBe(1);
+    expect(drawn(shot(), [hull("me", 0), hull("behind", -4)], 300)).toBe(1); // stacked, but you are in front
+  });
+  it("it is drawn again when the server let it past (the ally had moved on)", () => {
+    const t = shot();
+    expect(drawn(t, [hull("me", 0), hull("ally", 80)], 300)).toBe(0);
+    t.sync([[7, 140, 0, 400, 0, 0, 1]], 0, 316, none, null, [hull("me", 0), hull("ally", 80)], null, "me");
+    expect(t.list.filter((b) => !b.spent)).toHaveLength(1);
+  });
+  /** A whole shot as you see it over a real connection: the server's rows come `lag` ms late, and it ends the bolt at the
+   *  ally (or, `past`, lets it by: the ally had moved on). Returns the farthest x at which the laser was drawn. */
+  const flight = (lag: number, ally: number, past = false) => {
+    const t = shot(), hulls = [hull("me", 0), hull("ally", ally)], view = 1000 / 30;
+    let far = 0;
+    for (let now = 8; now <= 900; now += 8) {
+      const at = Math.floor((now - lag) / view) * view, x = 14 + 0.4 * at;
+      const rows = at >= 0 && (past || x < ally - 15) ? [[7, Math.round(x), 0, 400, 0, 0, 1]] : [];
+      t.sync(rows, (now - lag - at) / 1000, now, none, null, hulls, null, "me");
+      for (const b of t.list) if (!b.spent) far = Math.max(far, b.x);
+    }
+    return far;
+  };
+  it("a laser the server has confirmed stops at the ally too, at any lag (owner: \"lasers aren't\")", () => {
+    for (const lag of [20, 60, 120, 200]) for (const ally of [40, 80, 160, 300]) expect(flight(lag, ally), `${lag} ms, ally at ${ally}`).toBeLessThan(ally);
+    expect(flight(60, 80, true)).toBeGreaterThan(250); // the server let it by: it is drawn again past the ally
+  });
+  it("in a stack only the front ship's laser is drawn", () => {
+    expect(drawn(shot(), [hull("me", 0), hull("front", 4)], 16)).toBe(0);
+    expect(drawn(shot(), [hull("first", 0), hull("me", 0)], 16)).toBe(0); // exactly level: the one that joined first fires
+    expect(drawn(shot(), [hull("me", 0), hull("later", 0)], 16)).toBe(1);
+  });
+  it("a shot the server says an ally blocked is gone at once", () => {
+    const t = shot();
+    t.blocked(1);
+    expect(t.list).toHaveLength(0);
+    expect(t.pending()).toBe(0);
+  });
+  it("nobody waiting in the pen stops a shot, enemy or not", () => {
+    expect(drawn(shot(), [hull("me", 0), hull("e", 80, 1, { pn: true })], 300)).toBe(1);
+    expect(drawn(shot(), [hull("me", 0), hull("e", 80, 1)], 300)).toBe(0);
   });
 });
