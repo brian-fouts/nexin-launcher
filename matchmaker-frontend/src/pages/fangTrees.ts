@@ -341,12 +341,15 @@ export function hullOf(pieces: Piece[]): Piece {
 export type TreeSpot = { kind: TreeKind; x: number; y: number; z: number; scale: number; rot: number; far?: boolean }
 
 /** cto FB1: full (near) trees only inside the camera's view and within NEAR_M of it; the far quads only in the view;
- *  a tree outside the view (+ VIEW_PAD_M round its bounds) is not drawn at all. NEAR_M stays FAR_LOD_M: at 35 m the
+ *  a tree whose trunk and crown (treeShape) stay outside the view + VIEW_PAD_M is not drawn at all. NEAR_M stays FAR_LOD_M: at 35 m the
  *  trees at the top of the game's view turned into their far quads (a bright unshaded birch trunk on the bench's
  *  screenshot), and the view test alone brings the bench camera's trees to ~22k triangles (budget 60k). */
 export const NEAR_M = FAR_LOD_M
-export const VIEW_PAD_M = 3
-const FRUSTUM = new THREE.Frustum(), VIEW_PM = new THREE.Matrix4(), BOUND = new THREE.Sphere()
+export const VIEW_PAD_M = 1.5 // a walk between two relayouts is at most CUT_MOVE_M
+/** Where the drawn trees cast themselves (the Terrain page; in the game crown proxies do, all of them, whatever is in
+ *  view): this far round the view, so no shadow goes with a tree just out of the picture. */
+export const VIEW_PAD_CAST_M = 12
+const FRUSTUM = new THREE.Frustum(), VIEW_PM = new THREE.Matrix4()
 
 /** The camera's view volume, or null for a stand-in without projection (tests, a camera-less relayout). */
 export function viewOf(camera: THREE.Camera | null, out = FRUSTUM): THREE.Frustum | null {
@@ -355,15 +358,45 @@ export function viewOf(camera: THREE.Camera | null, out = FRUSTUM): THREE.Frustu
   return out.setFromProjectionMatrix(VIEW_PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
 }
 
-/** Is a tree of kit bounds `b` (kit space, scale 1) at spot `t` inside `view`, padded by VIEW_PAD_M? */
-export function treeInView(view: THREE.Frustum, b: THREE.Sphere, t: TreeSpot): boolean {
-  BOUND.center.set(t.x, t.y + b.center.y * t.scale, t.z)
-  BOUND.radius = (b.radius + Math.hypot(b.center.x, b.center.z)) * t.scale + VIEW_PAD_M
-  return view.intersectsSphere(BOUND)
+/** Heights a tree is cut into for the view test. */
+export const SHAPE_SLICES = 8
+/** A kit's trunk and crown for the view test: slices up the trunk (kit units), each as wide as the widest part of the
+ *  tree at that height, as [bottom, top, radius] in a row. */
+export function treeShape(parts: Pick<TreeParts, 'trunk' | 'leaves'>): Float32Array {
+  let lo = Infinity, hi = -Infinity
+  const geos = [parts.trunk, parts.leaves]
+  for (const g of geos) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { lo = Math.min(lo, p.getY(i)); hi = Math.max(hi, p.getY(i)) } }
+  const h = (hi - lo) / SHAPE_SLICES || 1, out = new Float32Array(SHAPE_SLICES * 3)
+  for (let k = 0; k < SHAPE_SLICES; k++) { out[k * 3] = lo + k * h; out[k * 3 + 1] = lo + (k + 1) * h }
+  for (const g of geos) {
+    const p = g.attributes.position, n = g.index ? g.index.count : p.count
+    for (let i = 0; i < n; i += 3) { // a triangle widens every slice it passes through, by its widest corner
+      let r = 0, y0 = Infinity, y1 = -Infinity
+      for (let j = 0; j < 3; j++) { const v = g.index ? g.index.getX(i + j) : i + j, y = p.getY(v); r = Math.max(r, Math.hypot(p.getX(v), p.getZ(v))); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
+      const a = Math.max(0, Math.floor((y0 - lo) / h)), b = Math.min(SHAPE_SLICES - 1, Math.floor((y1 - lo) / h))
+      for (let k = a; k <= b; k++) out[k * 3 + 2] = Math.max(out[k * 3 + 2], r)
+    }
+  }
+  return out
+}
+
+/** Does any slice of a tree of `shape` at spot `t` reach into `view` + `pad` m? (Each slice is an upright drum, so
+ *  how the tree is turned doesn't matter.) No allocation. */
+export function treeInView(view: THREE.Frustum, shape: Float32Array, t: TreeSpot, pad = VIEW_PAD_M): boolean {
+  for (let k = 0; k < shape.length; k += 3) {
+    const y = t.y + (shape[k] + shape[k + 1]) / 2 * t.scale, hh = (shape[k + 1] - shape[k]) / 2 * t.scale, r = shape[k + 2] * t.scale
+    let i = 0
+    for (; i < 6; i++) {
+      const { normal: n, constant } = view.planes[i]
+      if (n.x * t.x + n.y * y + n.z * t.z + constant + Math.abs(n.y) * hh + Math.sqrt(n.x * n.x + n.z * n.z) * r < -pad) break
+    }
+    if (i === 6) return true
+  }
+  return false
 }
 
 type TreeSet = {
-  bound: THREE.Sphere
+  shape: Float32Array
   kind: TreeKind; trunk: THREE.InstancedMesh; leaves: THREE.InstancedMesh; far: THREE.InstancedMesh; spots: TreeSpot[]
   pieces: Piece[]; hull: Piece; fades: Fades; data: Uint8Array; tex: THREE.DataTexture; row: THREE.InstancedBufferAttribute
   active: Set<number>; mats: THREE.Material[]
@@ -413,9 +446,7 @@ export class Forest {
       const far = new THREE.InstancedMesh(k.far, k.farMat, mine.length)
       for (const m of [trunk, leaves, far]) { m.castShadow = true; m.receiveShadow = m !== far; m.frustumCulled = false; this.group.add(m) }
       // (the far version's crossed quads would shadow themselves black: its baked crown already carries the shade)
-      const box = new THREE.Box3().setFromBufferAttribute(k.parts.trunk.attributes.position as THREE.BufferAttribute)
-        .union(new THREE.Box3().setFromBufferAttribute(k.parts.leaves.attributes.position as THREE.BufferAttribute))
-      this.sets.push({ bound: box.getBoundingSphere(new THREE.Sphere()), kind, trunk, leaves, far, spots: mine, pieces, hull: hullOf(pieces), fades: new Fades(TREE_PIECES * mine.length), data, tex, row, active: new Set(), mats })
+      this.sets.push({ shape: treeShape(k.parts), kind, trunk, leaves, far, spots: mine, pieces, hull: hullOf(pieces), fades: new Fades(TREE_PIECES * mine.length), data, tex, row, active: new Set(), mats })
     }
     this.relayout(null, null, 0) // not update(): its clock starts at the first frame (a fade never jumps a step)
   }
@@ -455,7 +486,7 @@ export class Forest {
       set.spots.forEach((t, i) => {
         q.setFromAxisAngle(UP, t.rot)
         m.compose(p.set(t.x, t.y, t.z), q, s.setScalar(t.scale))
-        const seen = !view || treeInView(view, set.bound, t)
+        const seen = !view || treeInView(view, set.shape, t, set.trunk.castShadow ? VIEW_PAD_CAST_M : VIEW_PAD_M)
         const isFar = t.far || (cam ? Math.hypot(cam.x - t.x, cam.z - t.z) > this.nearM : false)
         // far trees stand beyond the camera's reach (nearM from it, more than the hero's distance): never between them
         const hull = !isFar && cam && focus ? pieceCyl(set.hull, t) : null

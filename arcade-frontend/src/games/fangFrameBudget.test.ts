@@ -2,17 +2,22 @@
 // pass, actors cast only when they or their shadow can be seen, a nest in <= 2 shadow and few main draw calls.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { Forest, NEAR_M, VIEW_PAD_M, buildBirch, buildOak, buildSpruce, treeInView, viewOf, type TreeSpot } from "../art/fangTrees";
+// @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+import { readFileSync } from "node:fs";
+import { Forest, NEAR_M, VIEW_PAD_CAST_M, VIEW_PAD_M, buildBirch, buildOak, buildSpruce, treeInView, treeShape, viewOf, type TreeSpot } from "../art/fangTrees";
 import { FAR_LOD_M } from "../art/fangLogic";
 import type { TexCache } from "../art/fangMaterials";
 import { nestParts, rand } from "../art/fangLand";
 import { CAM, MAP, ground } from "./fangScene";
-import { KINDS, type Crown } from "./fangCrowns";
+import { KINDS, buildProxies, type Crown } from "./fangCrowns";
 import { toScene } from "./fangLogic";
 import { huddle, walkPos } from "./fangBenchPage";
 import { CASTER_LAYER, CAST_MAX, CasterPick, castOnLayer, shadowOnly } from "./fangShadowCast";
 import { mergeNest, nestCasts, nestSink } from "./fangNestModels";
 import type { NestModel } from "./fangNests";
+
+/** The play view of an 844x390 phone, between the HUD's bars (measured in the browser). */
+const PHONE_ASPECT = 844 / 156;
 
 /** The game's follow camera on map point (x, y), the bench's canvas (1280 x 800 less the HUD's bars). */
 function followCam(x: number, y: number, aspect = 1280 / 570) {
@@ -40,6 +45,7 @@ describe("FB1: full trees only in view and near, far quads only in view", () => 
   it("at the bench camera (the village): every drawn tree is in the view, near ones within NEAR_M, trees <= 60k triangles", () => {
     const { cam, look } = followCam(MAP.village.x, MAP.village.y);
     const forest = new Forest(kits, spots, NEAR_M);
+    forest.group.traverse((o) => { o.castShadow = false; }); // as the game: their proxies cast
     forest.update(cam, look, true, 1000);
     const view = viewOf(cam)!;
     const kinds = (["spruce", "oak", "birch"] as const).filter((k) => spots.some((s) => s.kind === k));
@@ -48,13 +54,12 @@ describe("FB1: full trees only in view and near, far quads only in view", () => 
     const m = new THREE.Matrix4(), p = new THREE.Vector3();
     kinds.forEach((kind, k) => {
       const [trunk, , farQ] = ims.slice(k * 3, k * 3 + 3);
-      const bound = new THREE.Box3().setFromBufferAttribute(parts[kind].trunk.attributes.position as THREE.BufferAttribute)
-        .union(new THREE.Box3().setFromBufferAttribute(parts[kind].leaves.attributes.position as THREE.BufferAttribute)).getBoundingSphere(new THREE.Sphere());
+      const shape = treeShape(parts[kind]);
       for (const [im, isNear] of [[trunk, true], [farQ, false]] as const) for (let i = 0; i < im.count; i++) {
         im.getMatrixAt(i, m);
         p.setFromMatrixPosition(m);
         const t = spots.find((s) => s.kind === kind && Math.abs(s.x - p.x) < 1e-3 && Math.abs(s.z - p.z) < 1e-3)!;
-        expect(treeInView(view, bound, t)).toBe(true);
+        expect(treeInView(view, shape, t)).toBe(true);
         const d = Math.hypot(cam.position.x - t.x, cam.position.z - t.z);
         if (isNear) { near++; triangles += kitTris[kind]; expect(d).toBeLessThanOrEqual(NEAR_M); } else { far++; expect(d).toBeGreaterThan(NEAR_M); }
       }
@@ -71,14 +76,84 @@ describe("FB1: full trees only in view and near, far quads only in view", () => 
   it("a tree outside the view is not drawn; one at its edge (within VIEW_PAD_M) is", () => {
     const { cam, look } = followCam(MAP.village.x, MAP.village.y);
     const view = viewOf(cam)!;
-    const bound = new THREE.Sphere(new THREE.Vector3(0, 6, 0), 6);
     const behind: TreeSpot = { kind: "oak", x: look.x, y: look.y, z: look.z + 60, scale: 1, rot: 0 }; // 45 m behind the camera
-    expect(treeInView(view, bound, behind)).toBe(false);
+    expect(treeInView(view, treeShape(parts.oak), behind)).toBe(false);
     const forest = new Forest(kits, [behind, { ...behind, z: look.z }], NEAR_M);
     forest.update(cam, look, true, 1000);
     const [trunk, leaves, farQ] = forest.group.children as THREE.InstancedMesh[];
     expect([trunk.count, leaves.count, farQ.count]).toEqual([1, 1, 0]);
-    expect(VIEW_PAD_M).toBe(3);
+    expect(VIEW_PAD_M).toBe(1.5);
+  });
+
+  // ---- R6: the tighter test. The truth here is the drawn geometry itself: every corner of every leaf card and limb.
+  const SIZES: [string, number][] = [["1280x800", 1280 / 570], ["844x390", PHONE_ASPECT]];
+  const shapes = Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, treeShape(p)])) as Record<TreeSpot["kind"], Float32Array>;
+  const points = Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, [p.trunk, p.leaves].flatMap((g) => { const a = g.attributes.position; return Array.from({ length: a.count }, (_, i) => [a.getX(i), a.getY(i), a.getZ(i)]); })]));
+  const balls = Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, new THREE.Box3().setFromBufferAttribute(p.trunk.attributes.position as THREE.BufferAttribute)
+    .union(new THREE.Box3().setFromBufferAttribute(p.leaves.attributes.position as THREE.BufferAttribute)).getBoundingSphere(new THREE.Sphere())]));
+  /** The rule before R6: one ball round the whole tree, 3 m more. */
+  const inBall = (view: THREE.Frustum, t: TreeSpot, pad = 3) => { const b = balls[t.kind]; return view.intersectsSphere(new THREE.Sphere(new THREE.Vector3(t.x, t.y + b.center.y * t.scale, t.z), (b.radius + Math.hypot(b.center.x, b.center.z)) * t.scale + pad)); };
+  /** Is any corner of the tree as drawn inside the view? */
+  const drawnIn = (view: THREE.Frustum, t: TreeSpot) => {
+    if (!inBall(view, t, 0)) return false;
+    const c = Math.cos(t.rot) * t.scale, s = Math.sin(t.rot) * t.scale, P = view.planes;
+    return points[t.kind].some(([x, y, z]) => { const wx = t.x + x * c + z * s, wy = t.y + y * t.scale, wz = t.z - x * s + z * c; for (let i = 0; i < 6; i++) { const n = P[i].normal; if (n.x * wx + n.y * wy + n.z * wz + P[i].constant < 0) return false; } return true; });
+  };
+  /** The fastest hero, m/s: a vampire (4.5) in a match at Fast (speeds x 1/0.6). */
+  const FASTEST = 4.5 / 0.6;
+  const rnd = rand(5), W = Math.max(...(MAP.trees as number[][]).map((t) => t[0])), H = Math.max(...(MAP.trees as number[][]).map((t) => t[1]));
+  const at200 = Array.from({ length: 200 }, () => [rnd() * W, rnd() * H, rnd() * 6.283]);
+
+  for (const [size, aspect] of SIZES) it(`${size}: no tree with any part in the view is left out, at 200 spots, also after 200 ms of walking`, () => {
+    let seen = 0, missed = 0;
+    for (const [x, y, dir] of at200) {
+      const before = viewOf(followCam(x, y, aspect).cam, new THREE.Frustum())!, step = 0.2 * FASTEST + 0.1; // and a frame more
+      for (const view of [before, viewOf(followCam(x + Math.cos(dir) * step, y + Math.sin(dir) * step, aspect).cam, new THREE.Frustum())!])
+        for (const t of spots) if (drawnIn(view, t)) { seen++; if (!treeInView(before, shapes[t.kind], t)) missed++; }
+    }
+    expect(seen).toBeGreaterThan(2000); expect(missed).toBe(0);
+  });
+  it("walking with the forest itself: every frame draws every tree that is in the picture", () => {
+    const forest = new Forest(kits, spots, NEAR_M); forest.group.traverse((o) => { o.castShadow = false; }); // as the game
+    const ims = forest.group.children as THREE.InstancedMesh[], kinds = ["spruce", "oak", "birch"].filter((k) => spots.some((s) => s.kind === k)), m = new THREE.Matrix4();
+    let now = 1000, seen = 0; const missed: string[] = [];
+    const [vx, vy] = [MAP.village.x, MAP.village.y];
+    for (const [dx, dy] of [[1, 0], [0, 1], [-0.7, 0.7]]) for (let i = 0; i < 90; i++) { // 6 s at the fastest hero's pace, 45 m, past the forest's edge
+      now += 1000 / 15;
+      const { cam, look } = followCam(vx + dx * (15 + i * FASTEST / 15), vy + dy * (15 + i * FASTEST / 15), PHONE_ASPECT);
+      forest.update(cam, look, false, now);
+      const view = viewOf(cam, new THREE.Frustum())!, drawn = new Set<string>();
+      kinds.forEach((_, k) => { for (const im of [ims[k * 3], ims[k * 3 + 2]]) for (let j = 0; j < im.count; j++) { im.getMatrixAt(j, m); drawn.add(`${m.elements[12].toFixed(1)},${m.elements[14].toFixed(1)}`); } });
+      for (const t of spots) if (drawnIn(view, t)) { seen++; if (!drawn.has(`${t.x.toFixed(1)},${t.z.toFixed(1)}`)) missed.push(`${i}: ${t.x},${t.z}`); }
+    }
+    expect(seen).toBeGreaterThan(1000); expect(missed).toEqual([]);
+  });
+  it("844x390, the village's north corners: at least 20% fewer near trees than one ball round each", () => {
+    for (const dx of [-24, 24]) {
+      const { cam } = followCam(MAP.village.x + dx, MAP.village.y + 24, PHONE_ASPECT), view = viewOf(cam)!;
+      const near = spots.filter((t) => Math.hypot(cam.position.x - t.x, cam.position.z - t.z) <= NEAR_M), was = near.filter((t) => inBall(view, t)).length, is = near.filter((t) => treeInView(view, shapes[t.kind], t)).length;
+      console.log(`R6 north corner ${dx}: ${was} near trees -> ${is}; really in view ${near.filter((t) => drawnIn(view, t)).length}`);
+      expect(is).toBeLessThanOrEqual(0.8 * was);
+    }
+  });
+  it("one run over the map's trees costs <= 0.5 ms (the fastest of 40: a busy machine doesn't fail it)", () => {
+    const view = viewOf(followCam(MAP.village.x, MAP.village.y + 24, PHONE_ASPECT).cam)!;
+    let best = Infinity, n = 0;
+    for (let k = 0; k < 40; k++) { const t0 = performance.now(); for (const t of spots) if (treeInView(view, shapes[t.kind], t)) n++; best = Math.min(best, performance.now() - t0); }
+    console.log(`R6 view test: ${best.toFixed(3)} ms for ${spots.length} trees`);
+    expect(n).toBeGreaterThan(0); expect(best).toBeLessThanOrEqual(0.5);
+  });
+  it("shadows don't follow the view test: the game's trees never cast, every crown proxy always does; where the trees cast themselves, no fewer are kept than before R6", () => {
+    const src = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8");
+    expect(src).toContain("this.forest.group.traverse((o) => { o.castShadow = false; });");
+    const px = buildProxies(crowns, (i) => [spots[i].x, spots[i].y, spots[i].z]);
+    expect(px.meshes.reduce((n, im) => n + im.count, 0)).toBe(crowns.length); // all of them, in view or not
+    expect(px.meshes.every((im) => im.castShadow && !im.frustumCulled)).toBe(true);
+    px.dispose();
+    for (const [x, y] of at200.slice(0, 40)) {
+      const view = viewOf(followCam(x, y).cam)!;
+      for (const t of spots) if (inBall(view, t)) expect(treeInView(view, shapes[t.kind], t, VIEW_PAD_CAST_M)).toBe(true);
+    }
   });
 
   it("the Terrain page's default keeps FAR_LOD_M; a camera stand-in (no projection) still draws everything", () => {
