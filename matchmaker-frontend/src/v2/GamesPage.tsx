@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useUserIdle } from './idle'
 import { Link } from 'react-router-dom'
 import { v2, type MySession } from './api'
+import { pollAfter, useCameBack } from './cameBack'
 import { PLAYING, stateLabel, YOU_ARE_IN } from './logic'
 import { safeGameUrl } from './rejoin'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
@@ -51,10 +52,13 @@ function PitchCard() {
 }
 
 /** "Your games" (spec §15): the fixed-roster matches you hold a seat in, each with Rejoin (or "Playing" while you have it open). Only with a name; polled
- * every 10 s while the tab is visible, again on focus and whenever the landing page mounts. */
+ * every 10 s while the tab is visible, again on focus and whenever the landing page mounts; sooner for a few seconds after someone
+ * comes back while a match still says Playing (cameBack.ts), so Rejoin follows soon after leaving. */
 function YourGames({ refreshMs, idle }: { refreshMs: number; idle: boolean }) {
+  const cameBack = useCameBack()
   const mine = useQuery({
-    queryKey: ['v2', 'me', 'sessions'], queryFn: v2.mySessions, refetchInterval: idle ? false : refreshMs,
+    queryKey: ['v2', 'me', 'sessions'], queryFn: v2.mySessions,
+    refetchInterval: (q) => (idle ? false : pollAfter(!!q.state.data?.some((s) => s.connected), cameBack(), refreshMs)),
     refetchIntervalInBackground: false, refetchOnWindowFocus: 'always', refetchOnMount: 'always',
   })
   const rejoin = useMutation({

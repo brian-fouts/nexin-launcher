@@ -21,7 +21,7 @@ import type { FangState, FangTier } from './fangBuildings'
 import type { FangTime } from './fangLogic'
 
 /** An Of Fire and Fang piece's settings: tier, build state, sabotaged (bar broken / bowl down), time of day, and the game camera instead of the orbit. */
-export type FangView = { tier: FangTier; state: FangState; sabotaged: boolean; time: FangTime; gameCam: boolean }
+export type FangView = { tier: FangTier; state: FangState; sabotaged: boolean; time: FangTime; gameCam: boolean; /** the wall run: the closed yard */ corners?: boolean }
 
 /** How far the practice dummy walks from the tower (Tower Defense units; tower ranges are ~28-45). */
 const RANGE = 30
@@ -198,6 +198,7 @@ export class StrongholdScene {
       this.ownLook(false)
       const v = this.fangView
       this.yard.setTime(v.time)
+      this.yard.corners = !!v.corners
       await this.yard.show(b.yard!, v.tier, v.state, v.sabotaged)
       if (token !== this.token) return
       this.frameYard()

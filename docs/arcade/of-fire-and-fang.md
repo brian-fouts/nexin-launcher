@@ -5413,8 +5413,9 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
   about. In the longest entry (14 s of light) a master looses 7 arrows instead of 6. A vampire gains 15 HP, two arrows, with every level.
   The way back to the dark (<= 14 m) still takes at most 2 arrows a bow, as VB1 item 4 counts. Step 17b therefore applies no ramp change.
 - **Bots ease off on later nights (known):** skill isn't the cause and mustn't hide it. Fix it in the VB follow-up by the bots' blood,
-  never by slowing villagers down. **Guard:** the 20 comparison matches after 17b, run once by hand, not in CI: bot deaths <= 22, skips <= 18
-  as before. If not, set the 0.2 to 0.15; nothing else moves.
+  never by slowing villagers down. **Guard** (game-designer 2026-12-26; it replaces "deaths <= 22, skips <= 18"): run the same 44 matches (the 20
+  comparison ones and the 24 wider ones) on live and on the candidate, by hand, not in CI: deaths and skips may each be at most 8 above live's, and contact is at least 90%.
+  The 0.2 stays, with no fallback. **This release (e1e29fab):** 32 deaths against live's 33, 18 skips against 19, contact 220 of 234 (94.0%) against 219 of 236 (92.8%).
 
 **5. Titles**
 - **0.30: Lumberjack, Mason, Hunter, Carpenter, Blacksmith, Archer, Swordfighter, Axe fighter, Pike fighter. 0.80: "Master " in front.**
@@ -6758,8 +6759,9 @@ Each ships alone; where a design needs a later one, it ships without that part a
       ("Next: 4 wood + 2 stone each"); **a smith who can't work says why**, to the player who ordered it, as Repair does: "The forge waits: not enough wood" (or stone; each good once a day)
       and "The forge waits: wood kept for the lights"; a full rack and the night say nothing. No price in the popover looks payable while the smith would refuse it (the client counts
       tonight's lamp wood from the lights it knows). The Arm heading is "Arm your newest follower" (the storehouse is in the tooltip), and two-good prices show whole on 52 px tiles.
+      **Joined walls (after the merge with step 25A):** a wall fades when it or any of its joins is in the way, its joins with it; a join that appears on a faded wall starts as faded.
 21. **VS7 ship** - verifier, after game-designer (VS6), cto and art-director reviews; all three services; **DEPLOYS**.
-    **By hand, before the deploy, never in CI:** the balance sims (WB7 and item 4's 20 matches: bot deaths <= 22, skips <= 18), and one `&hurt=1`
+    **By hand, before the deploy, never in CI:** the balance sims (WB7 and item 4's 44 matches against live), and one `&hurt=1`
     draw run **per side** (humans, vampires) with labels on: <= 83 draw calls (82 + the labels' 1).
     **Shots, before the deploy and again live (one short pass):** R36's, both sides: vampire at the north side of a gate, human behind their own wall, hero behind a storehouse, at rest
     and mid-fade; and step 19's bar-broken gate check.

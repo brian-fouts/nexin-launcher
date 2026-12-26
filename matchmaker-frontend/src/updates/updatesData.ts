@@ -21,7 +21,7 @@ export const UPDATES: Record<string, Updates> = {
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-26', items: ['Arcade games start with browser storage blocked', 'Review a forge, smith, titles, anvil sound'] },
+      { date: '2026-12-26', items: ['One click back into your game', 'Arcade games start with browser storage blocked', 'Review a forge, smith, titles, anvil sound'] },
       { date: '2026-12-25', items: ['New game: Nexin Nebula', 'Old death sound gone from every game'] },
       { date: '2026-12-20', items: ['See the feedback queue; forms tidied up', 'Games start once everyone has loaded', 'Deeper, fuller sounds; no more start drum', 'Sounds page: review first; Approve button', 'About page: our story, Discord, Facebook'] },
       { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
@@ -70,7 +70,7 @@ export const UPDATES: Record<string, Updates> = {
       'Known issue: deal starts face-up on deck',
     ],
     new: [
-      { date: '2026-12-26', items: ['Results say once that nobody won'] },
+      { date: '2026-12-26', items: ['Reloading brings you back to your seat', 'Results say once that nobody won'] },
       { date: '2026-12-25', items: ['Een! called out in Dutch', 'Bots never play for you'] },
       { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
       { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
@@ -82,9 +82,9 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-25', items: ['New game! Fight for the space station', 'Bots never fly your ship; matches wait', 'Five ships with own guns; gold upgrades', 'Options: choose how your ship steers', 'Fairer three-team matches; losers earn extra gold'] }],
   },
   'Of Fire and Fang': {
-    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights, shadows, sounds; vampires lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights', 'Town plans, joined walls, targets'],
+    next: ['Earth-tone villagers, crimson cloak; closer camera', 'Night lights, shadows, sounds; vampires lurk', 'Natural motion; wolf, pike, vampire, bear moves', 'Known issue: vampires ease off later nights', 'Town plans, targets'],
     new: [
-      { date: '2026-12-26', items: ['Buildings show damage; order villagers to repair', 'Vampires break gates, tear down braziers', 'Vampires can claw buildings with X', 'A broken gate now looks clearly broken', 'Villagers gain skills, titles; forge makes weapons'] },
+      { date: '2026-12-26', items: ['Buildings show damage; order villagers to repair', 'Vampires claw buildings (X), break gates, braziers', 'Walls join up; broken gates look broken', 'Villagers gain skills, titles; forge makes weapons', 'Free villagers from jobs; see behind walls'] },
       { date: '2026-12-25', items: ['Soldiers swing battle axes with real weight', 'Cheaper settlers when your village shrinks', 'Vampire bots now raid villages at night', 'Wrecked-looking damaged buildings; new vampire feeding sound', 'Clear warning when the sun is coming'] },
       { date: '2026-12-20', items: ['Vampire goals; feed in shade by day', 'Dusk warning; why you fell; village tips', 'Night losses told; clearer hints, orders confirmed', 'Smooth body drag; walk slides round rocks', 'Loon calls in the woods by day'] },
       { date: '2026-12-19', items: ['Beasts lie flat; battle axes, level pikes', 'Woodcutters swing in; bots stay shaded', 'Vampire drags, kneels to feed; steady rake', 'Soldiers carry chosen weapon; vampire arms relaxed', 'Villager man rebuilt; woman carries loads'] },

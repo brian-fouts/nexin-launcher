@@ -6,13 +6,29 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HEMI_UNITS, LIGHT_KEYS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights, sunDirection, timeLight, type FangKey, type FangTime } from './fangLogic'
 import { TexCache, photoMaterial } from './fangMaterials'
-import { BERRY_STEPS, FANG_BOXES, FLAME_AT, FangBuildingKit, GATE_SECONDS, SABOTAGE_DARK_S, SABOTAGE_KINDS, SABOTAGE_SECONDS, SHADOW_MODE, STONE_TIER, berryBush, berryMaterials, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from './fangBuildings'
+import { BERRY_STEPS, FANG_BOXES, FLAME_AT, FangBuildingKit, GATE_SECONDS, SABOTAGE_DARK_S, SABOTAGE_KINDS, SABOTAGE_SECONDS, SHADOW_MODE, STONE_TIER, berryBush, berryMaterials, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier, type PartKey } from './fangBuildings'
+import { findJoins, joinMatrix, joinParts, type JoinPiece } from './fangJoins'
 import { showWeapon } from './soldierWeapon'
 
 /** What a Stronghold entry shows: one building kind, the mixed wall run, or the berry bushes. */
 export type YardScene = FangBuild | 'run' | 'bush'
 /** The game's follow camera (arcade fangScene CAM): metres up and back (south) of the player, field of view. */
 export const GAME_CAM = { up: 13.5, back: 11.9, fov: 42 }
+
+/** The wall run's made-up closed yard ("Corners"): four corners, a T, a step, a gate in a side and one that ends against a
+ *  wall, one side in the other material; turned by quarter turns. No town of the game looks like this. */
+export function cornerYard(tier: FangTier, state: FangState, turn = 0): JoinPiece[] {
+  const other: FangTier = tier === 'wood' ? 'stone' : 'wood'
+  const row: [JoinPiece['kind'], number, number, number, FangTier?][] = [ // kind, x, z, facing (its inside)
+    ['wall', -6, -5, 0], ['wall', -2, -5, 0], ['gate', 2, -5, 0], ['wall', 6, -5, 0], // the far side, a gate in it
+    ['wall', -7, -2, 1, other], ['wall', -7, 2, 1, other], // the left side: the other material
+    ['wall', 7, -2, 3], ['wall', 7, 2, 3], ['wall', 7, 6, 3], // the right side
+    ['wall', -6, 5, 2], ['wall', -2, 5, 2], ['wall', 0, 7, 2], ['gate', 4, 7, 2], // the near side: a step, and a gate against the right side
+    ['wall', -1, -2, 1], // the T
+  ]
+  const c = [1, 0, -1, 0][turn % 4], s = [0, 1, 0, -1][turn % 4]
+  return row.map(([kind, x, z, f, t], id) => ({ id, kind, tier: t ?? tier, state, x: x * c + (z - 1) * s, z: (z - 1) * c - x * s, f: (f + turn) % 4, solid: true }))
+}
 
 type Placed = { obj: FangBuildingObject; kind: FangBuild; at: THREE.Vector3 }
 /** Whether a yard piece can be sabotaged here: the gate's bar, the brazier's bowl. */
@@ -44,6 +60,8 @@ export class FangYard {
   tier: FangTier = 'wood'
   state: FangState = 'built'
   sabotaged = false
+  /** The wall run: a closed yard with corners instead of the straight run. */
+  corners = false
   private facing = 0
   readonly cam = GAME_CAM
   /** The target the orbit camera looks at and the view radius (the shadow box). */
@@ -92,7 +110,17 @@ export class FangYard {
       return obj
     }
     let figureAt: [number, number, number][] = []
-    if (scene === 'run') { // a mixed run (brief 5.3: wood and stone butt cleanly), the gate, a watchtower behind, a torch
+    if (scene === 'run' && this.corners) {
+      const pieces = cornerYard(tier, state, this.facing)
+      for (const p of pieces) put(p.kind, p.x, p.z, p.f * Math.PI / 2, p.tier)
+      for (const j of findJoins(pieces)) for (const [k, g] of Object.entries(joinParts(j.look, j.key)) as [PartKey, THREE.BufferGeometry][]) { // as in the game: they never cast
+        const m = new THREE.Mesh(g, this.kit.mats[k])
+        m.matrixAutoUpdate = false; joinMatrix(j, 0, m.matrix); m.receiveShadow = true
+        this.extra.add(m)
+      }
+      figureAt = [[2, 0, 0.5]]
+      this.focus.set(0, 1.2, 0); this.radius = 9.5
+    } else if (scene === 'run') { // a mixed run (brief 5.3: wood and stone butt cleanly), the gate, a watchtower behind, a torch
       put('wall', -8, 0, 0, 'wood'); put('wall', -4, 0, 0, 'stone'); put('gate', 0, 0, 0); put('wall', 4, 0, 0, 'stone'); put('wall', 8, 0, 0, 'wood')
       put('watchtower', 12, 3.5, 0); put('torch', -3, 2.2, 0, 'wood', state === 'rubble' ? 'rubble' : state === 'damaged' ? 'built' : state)
       figureAt = [[-1.5, 0, 2.8], [12, 5.8, 3.5]]
@@ -190,7 +218,7 @@ export class FangYard {
     this.kit.mats.flame.uniforms.fOn.value = k.torches ? 1 : 0
   }
 
-  /** The forge's next facing (quarter turns): the game camera never turns, the building does. */
+  /** The forge's (and the corner yard's) next facing (quarter turns): the game camera never turns, the building does. */
   turn() { this.facing = (this.facing + 1) % 4; return this.show(this.scene, this.tier, this.state, this.sabotaged) }
   setBoxes(on: boolean) { this.boxes.visible = on }
   /** Opens a shut gate, shuts an open one (eased over GATE_SECONDS). */
