@@ -392,6 +392,22 @@ class PlanBuild:
             if self.town_plan >= 0 and at in self._town_idents():
                 self.town_ver += 1
 
+    def _lit_inside(self, n, x, y, taken):
+        """The n lit spots nearest x, y inside the town's line (standing or not), apart from the `taken` ones."""
+        if n <= 0:
+            return []
+        from .fang_village import SLOT_M
+        boxes = [self._plan_foot(p) for p in self.town_lays[self.town_plan]["line"]]
+        x0, y0, x1, y1 = (f(b[k] for b in boxes) for k, f in enumerate((min, min, max, max)))
+        c, out = self.nav.cell, []
+        for k, px, py, *_ in sorted(self.lit_spots().spots, key=lambda s: (math.hypot(s[1] - x, s[2] - y), s[0])):
+            if x0 + c < px < x1 - c and y0 + c < py < y1 - c and self.nav.walk[k] and \
+                    all(math.hypot(px - qx, py - qy) >= SLOT_M - 0.01 for qx, qy in (*taken, *out)):
+                out.append((px, py))
+                if len(out) == n:
+                    break
+        return out
+
     # ------------------------------------------------------------------------------------------- what the humans get
     def plan_view(self):
         """`pb` (TP-R7): the uids with the order, on a change and every 4 s. A client keeps the last one."""

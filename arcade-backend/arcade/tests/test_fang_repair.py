@@ -921,9 +921,11 @@ def test_an_all_bot_village_sends_a_twelfth_of_its_workers_until_the_list_is_emp
     assert not g.bot_mends_first()
 
 
+@pytest.mark.parametrize("n", [1, 3])  # 1v1: everybody was called in; 3v3: most are at work (the night shift)
 @pytest.mark.parametrize("skill,on", [("easy", 0), ("normal", 1), ("hard", 1)])
-def test_an_all_bot_village_at_night_mends_a_bar_only_with_one_and_never_on_easy(skill, on):
-    g = game(humans=0, bots=3, vampires=3, skill=skill)
+def test_an_all_bot_village_at_night_mends_a_bar_only_with_one_and_never_on_easy(skill, on, n):
+    g = game(humans=0, bots=n, vampires=n, skill=skill)
+    jobs = {v.uid: v.job for v in workers(g)}
     wall = build(g, hp=0.3)
     clock(g, FALL + 40)
     g._burn_paid_day = g.day
@@ -940,11 +942,13 @@ def test_an_all_bot_village_at_night_mends_a_bar_only_with_one_and_never_on_easy
     assert len(out) == on and all(v.job == ("repair", gate.bid) for v in out)
     if out:
         v = out[0]
-        day_job = g.night_jobs[v.uid]
+        called = v.uid in g.night_jobs
+        assert called or n > 1
+        day_job = g.night_jobs.get(v.uid, jobs[v.uid])
         v.x, v.y, _ = g._stand(gate.bid)
         for _ in range(int(13 / DT)):
             step(g)
-        assert not gate.broken and v.job[0] == "hold"  # back at the huddle
+        assert not gate.broken and (v.job[0] == "hold" if called else v.job == day_job)  # back at the huddle, or at work
         g._release()
         assert v.job == day_job
     assert wall.hp == 0.3 * wall.max

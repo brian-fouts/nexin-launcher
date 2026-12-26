@@ -1878,22 +1878,6 @@ class VampireCore:
             return 0
         return int(n * NIGHT_SHIFT + 0.5)
 
-    def _lit_inside(self, n, x, y, taken):
-        """The n lit spots nearest x, y inside the town's line (standing or not), apart from the `taken` ones."""
-        if n <= 0:
-            return []
-        from .fang_village import SLOT_M
-        boxes = [self._plan_foot(p) for p in self.town_lays[self.town_plan]["line"]]
-        x0, y0, x1, y1 = (f(b[k] for b in boxes) for k, f in enumerate((min, min, max, max)))
-        c, out = self.nav.cell, []
-        for k, px, py, *_ in sorted(self.lit_spots().spots, key=lambda s: (math.hypot(s[1] - x, s[2] - y), s[0])):
-            if x0 + c < px < x1 - c and y0 + c < py < y1 - c and self.nav.walk[k] and \
-                    all(math.hypot(px - qx, py - qy) >= SLOT_M - 0.01 for qx, qy in (*taken, *out)):
-                out.append((px, py))
-                if len(out) == n:
-                    break
-        return out
-
     def _release(self):
         swords = [self.units.get(uid) for uid in self.guards]
         swords = [v for v in swords if v is not None and v.kind == self.SOLDIER and v.w == "sword"]
