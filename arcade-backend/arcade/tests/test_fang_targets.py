@@ -343,23 +343,185 @@ def test_the_armed_one_stands_by_the_storehouse_and_is_nobodys():
     assert g.target_code[ft.SWORD] == ft.MET and not [e for e in g.fx if e["k"] == "arm"]
 
 
-@pytest.mark.parametrize("good,k", [("water", "water"), ("food", "berries")])
-def test_nobody_leaves_tonights_food_and_water(good, k):
-    """Done means 6: U. The last one on it stays while the stock doesn't cover the next upkeep, and may go when it does."""
+def work(g, v, k):
+    """v gathers k (or hunts), nobody's order."""
+    v.job = ("hunt", None, True) if k == "hunt" else ("gather", g._nearest_node(k, v.x, v.y)["i"])
+    v.by_hand, v.aim, v.aim_t = 0, None, -1e9
+
+
+def only(g, *kinds, rest="stone"):
+    """The first villagers free at these works, all others told to gather `rest`; the free ones."""
+    all_ = folk(g, fang.VILLAGER)
+    for v in all_[len(kinds):]:
+        work(g, v, rest)
+        g.give_by_hand("h0", v)
+    for v, k in zip(all_, kinds):
+        work(g, v, k)
+    return all_[:len(kinds)]
+
+
+@pytest.mark.parametrize("good,kinds", [("water", ("water", "water")), ("food", ("berries", "hunt"))])
+def test_nobody_leaves_tonights_food_and_water(good, kinds):
+    """Done means 6: U. By dusk nothing more comes in: a worker the day after can spare stays while the stock doesn't cover
+    the next upkeep, and may go when it does."""
     g = village()
+    first, other = only(g, *kinds)
+    g.give_by_hand("h0", other)
+    g.t = g._night_times()[1] - 30.0
     need = fv.upkeep_need(len(folk(g)) + 1)[good]
-    last = next(v for v in folk(g, fang.VILLAGER) if g._work_of(v) == k)
-    for v in folk(g, fang.VILLAGER):
-        if v is not last:  # the rest gather wood, and were told to
-            v.job = ("gather", g._nearest_node("wood", v.x, v.y)["i"])
-            g.give_by_hand("h0", v)
-    want(g, ft.BOW, 3)
-    g.res[good] = need - 1
+    want(g, ft.PIKE, 3)
+    g.res[good] = need - 15
     one_pass(g, 4)
-    assert not g._arming and g.target_code[ft.BOW] == ft.FEED_FIRST
+    assert not g._arming and g.target_code[ft.PIKE] == ft.FEED_FIRST
     g.res[good] = need
     one_pass(g)
-    assert list(g._arming) == [last.uid]
+    assert list(g._arming) == [first.uid]
+
+
+# D, every day after: Numbers 3, Done means 15 to 19
+def brings(g):
+    """What those not armed, building or at a forge bring in a day: (water, food, wood)."""
+    n = {}
+    for v in folk(g, fang.VILLAGER):
+        if v.uid not in g._arming and not v.plan and v.forge is None:
+            n[g._work_of(v)] = n.get(g._work_of(v), 0) + 1
+    grown = 5 * math.ceil(1.5 * g.s0 / 5)
+    return 60 * n.get("water", 0), min(60 * n.get("berries", 0), grown) + min(36 * n.get("hunt", 0), 36 * max(1, g.s0 // 24)), 60 * n.get("wood", 0)
+
+
+def everybody(g):
+    return len(folk(g)) + sum(u.alive for u in g.units.values() if u.side == H and u.pid is not None)
+
+
+@pytest.mark.parametrize("dark", [False, True], ids=["day", "night"])
+@pytest.mark.parametrize("humans,most", [(1, 3), (3, 14), (6, 30)])
+def test_soldier_targets_leave_what_a_day_needs(humans, most, dark):
+    """Done means 15."""
+    g = village(humans, food=400, water=400, wood=400, stone=400)
+    n, need, burn = len(folk(g, fang.VILLAGER)), 2 * everybody(g), g.lights_burn()
+    assert need == {1: 18, 3: 54, 6: 108}[humans]
+    if dark:
+        night(g)
+        g._in_for_night = lambda p, v: True  # (who is safe there is another test's)
+    for k in ft.ARMS:
+        want(g, k, 60)
+    for _ in range(60):
+        g.res.update(food=400, water=400, wood=400, stone=400)
+        one_pass(g)
+        for uid in list(g._arming):
+            v = g.units[uid]
+            w = g._arming.pop(uid)[0]
+            v.kind, v.w, v.aim, v.errand, v.job = fang.SOLDIER, w, None, False, ("hold", v.x, v.y)
+            g.dusk_jobs.pop(uid, None)
+        water, food, wood = brings(g)
+        assert water >= need and food >= need and wood >= max(60, burn)
+    assert n - len(folk(g, fang.VILLAGER)) == most
+
+
+@pytest.mark.parametrize("stock", [18, 400], ids=["one dawn", "plenty"])
+@pytest.mark.parametrize("when", ["day", "recall", "night"])
+@pytest.mark.parametrize("last,code", [("water", ft.FEED_FIRST), ("wood", ft.FEW_GATHER)])
+def test_no_target_takes_the_last_one_at_the_water_or_the_wood(last, code, when, stock):
+    """Done means 16. A person's order does, at once."""
+    g = village(food=stock, water=stock)
+    (v,) = only(g, last)
+    if when == "recall":
+        g.t = g._night_times()[1] - 1.0
+        for _ in range(80):
+            g.step(DT)
+            if g._dusk is not None:
+                break
+    elif when == "night":
+        night(g)
+    assert (g._dusk is not None) == (when != "day")
+    g._in_for_night = lambda p, v: True
+    g.res.update(food=stock, water=stock, wood=900, stone=0)
+    want(g, ft.PIKE, 9)
+    want(g, ft.STONE, 100)
+    if last != "wood":
+        g.res["wood"] = 400
+        want(g, ft.WOOD, 400)
+    one_pass(g, 6)
+    assert v.aim is None and not g._arming and g._work_of(v) == last and g.target_code[ft.PIKE] == code
+    if when == "day":
+        assert g.target_code[ft.STONE] in (ft.ON_IT, ft.MET, code)
+    h = unit(g, "h0")
+    v.x, v.y = h.x + 1, h.y
+    g._follow_t.clear()
+    g.command("h0", {"t": "follow", "v": [v.uid]})
+    assert v.leader == h.uid
+
+
+@pytest.mark.parametrize("order", ["plan", "forge"])
+def test_who_builds_the_plan_or_works_a_forge_carries_no_water(order):
+    """Done means 17: the other one counts as the last."""
+    g = village()
+    a, b = only(g, "water", "water")
+    p = g._town_count()
+    assert g._keeps(p, a, True) is None
+    if order == "plan":
+        g.switch_plan(1)
+        g.order_plan("h0", [b])
+        assert b.plan
+    else:
+        b.forge, b.mend_base, b.job = 99, b.job, ("forge", 99)
+    assert g._work_of(b) == "water"
+    p = g._town_count()
+    assert g._keeps(p, a, True) == ft.FEED_FIRST and g._keeps(p, a, False) == ft.FEED_FIRST
+    want(g, ft.PIKE, 9)
+    one_pass(g, 4)
+    assert a.aim is None and not g._arming
+
+
+def test_a_full_stock_keeps_the_carriers_a_day_needs():
+    """Done means 18: they stay at the water, held by nobody."""
+    g = village(6)
+    only(g, *["stone"] * 4)
+    g.res["water"] = 300
+    want(g, ft.WATER, 360)
+    one_pass(g)
+    a, b = [v for v in folk(g) if v.aim == ft.WATER]
+    g.res["water"] = 384
+    one_pass(g)
+    assert a.aim is None and b.aim is None and g._work_of(a) == g._work_of(b) == "water" and not a.by_hand and not g._tg_fill
+    work(g, folk(g, fang.VILLAGER)[9], "water")  # a third one there: now the first is let go as before
+    a.aim, a.aim_t = ft.WATER, -1e9
+    one_pass(g)
+    assert a.aim is None and g._work_of(a) != "water" and g._work_of(b) == "water"
+
+
+def test_a_lights_target_may_take_the_last_carrier():
+    g = village()
+    (v,) = only(g, "water")
+    lose(g, torch(g))
+    want(g, ft.LIGHTS, 1)
+    one_pass(g)
+    assert v.aim == ft.LIGHTS
+
+
+def grow(g):
+    """A village that wants the most people, with 400 food and water every second."""
+    want(g, ft.SIZE, g.vcap)
+    for _ in range(60):
+        g.res.update(food=400, water=400)
+        one_pass(g)
+    return g.townsfolk() + g.settlers
+
+
+def test_a_village_buys_only_whom_a_day_feeds():
+    """Done means 19."""
+    g = village(3)
+    for v, k in zip(folk(g, fang.VILLAGER), ["water"] * 3 + ["berries"] * 2 + ["hunt"] * 2 + ["wood"] * 11):
+        work(g, v, k)
+    assert g.vcap == 36 and grow(g) == 35 and g.target_code[ft.SIZE] == ft.FEED_FIRST
+    g = village(3)
+    for v, k in zip(folk(g, fang.VILLAGER), ["water"] * 3 + ["berries"] * 2 + ["hunt"] * 2 + ["wood"] * 11):
+        work(g, v, k)
+    g.herd_floor = [99] * len(g.herd_floor)
+    assert everybody(g) == 27 and grow(g) == 24 and g.target_code[ft.SIZE] == ft.FEED_FIRST
+    for v in [v for v in folk(g) if g._work_of(v) not in ("water", "berries")][:12]:
+        g.units.pop(v.uid)
+    assert everybody(g) == 15 and grow(g) == 17  # 20 people: the bushes' 40
 
 
 def test_a_weapon_keeps_the_reserve_and_the_rack_goes_first():

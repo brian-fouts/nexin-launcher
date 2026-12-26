@@ -305,8 +305,10 @@ class Repairs:
     def lamp_wood(self):
         """The wood tonight's finished lights will burn (fallen ones too), until it is paid at dusk; then 0. A light the
         humans still remember counts as well: the stock they may use doesn't tell them it is gone."""
-        if self._burn_paid_day == self.day:
-            return 0
+        return 0 if self._burn_paid_day == self.day else self.lights_burn()
+
+    def lights_burn(self):
+        """The wood all those lights burn in a night."""
         key = (self.static_version, self.hknown_ver)
         if self._lamps is None or self._lamps[0] != key:
             real = sum(BURN[b.kind] for b in self.buildings.values() if b.kind in BURN and b.done and b.light is not None)
