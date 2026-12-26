@@ -1505,8 +1505,10 @@ N1a **View budget** (cto, 2026-12-26; replaces "1536 B/s more" in VS-R7 and TP-R
     The test prints B/s by field and covers a human, and a vampire that sees the whole village. Measured at 27a: human 22,495 B/s. A step that adds a field names its share here first. The limit goes up only for a measured reason,
     never because it is full. Shares: ST 150 (humans). LS 50 (humans), 100 (vampire).
     *Built (step 28a, `test_fang_view.py`):* a person with a vote open, 10 builders, 12 repairers and all evidence found: **19,991 B/s**, 4.5 KB with every list in one message. `t_phase_left` and `speed` left every view too: nobody read them.
-    **Open (cto):** a vampire with all 66 people in view gets **24,300 B/s** (20,740 of it unit rows); really standing in the village at night about 45 to 50 are in sight, up to 23,800. Its test holds 24,500 until this is decided. Possible, all changes of the wire:
-    `en` for vampires (-720) and the slow half of a vampire's `me` (-1,200) on a change and every 2 s, a living unit's full health as 0 (-1,800, people too).
+    **Limits (cto, 2026-12-26):** at max load, compact JSON over 4 s: a person or watcher <= **21,000 B/s**; a vampire <= **24,500 B/s** with all 66 people forced into view (measured about 24,300; LS's 100 fits). One message <= 6 KB.
+    The vampire limit doesn't go up again: whatever needs more first takes `en` on a change and every 2 s (-720), then the slow half of a vampire's `me` (-1,200).
+    **Older servers:** a match runs on under the release it began with, so a freshly loaded page also meets an OLDER server. Every wire change needs a client that still reads the old form. `fangOldForm.fixture.json` is a recorded view and static from before
+    step 28 (`map_hash`, `map_id`, `speed` in the view, `ev` and `bush` in every view, no `pb` / `pv` / plan); `fangOldForm.test.ts` runs the real page on it. It is never regenerated.
 N1b **Compact JSON** (step 27b, built): `ArcadeConsumer.encode_json` in consumers.py uses `separators=(",", ":")`, for every arcade game. Test: a sent state message has no space after `,` or `:` outside strings.
 N1c **Slow fields (step 28):** `ev` and `bush` on a change (at once) and every 2 s; `map_id` and `map_hash` only in the static, where the client checks the hash. The client keeps the last `ev` and `bush`; an empty `ev` is sent as `[]`.
     Tests: evidence found or expired shows in the next view; a reconnected client has both within 2 s; no `ev` for a vampire or a watcher.

@@ -29,9 +29,10 @@ describe("N1c: kept lists and the map's hash", () => {
     expect(keepList([1], [2, 3])).toEqual([2, 3]);
     expect(keepList([1], [])).toEqual([]);
   });
-  it("tells a static of another map; none without a hash", () => {
-    expect(mapDiffers({ map_hash: "x" }, FANG_MAP_HASH)).toBe(true);
-    expect(mapDiffers({ map_hash: FANG_MAP_HASH }, FANG_MAP_HASH)).toBe(false);
-    expect(mapDiffers({}, FANG_MAP_HASH) || mapDiffers(null, FANG_MAP_HASH)).toBe(false);
+  it("tells another map from the static, or from an older server's view; none without a hash", () => {
+    expect(mapDiffers({ map_hash: "x" }, {}, FANG_MAP_HASH)).toBe(true);
+    expect(mapDiffers({}, { map_hash: "x" }, FANG_MAP_HASH)).toBe(true);
+    expect(mapDiffers({ map_hash: FANG_MAP_HASH }, { map_hash: FANG_MAP_HASH }, FANG_MAP_HASH)).toBe(false);
+    expect(mapDiffers({}, {}, FANG_MAP_HASH) || mapDiffers(null, null, FANG_MAP_HASH)).toBe(false);
   });
 });

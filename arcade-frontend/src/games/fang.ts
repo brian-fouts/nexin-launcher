@@ -500,11 +500,12 @@ export default function fang(c: GameCtx): GameClient {
         scene.setPlayers(stat.players ?? []);
         paintBuild();
       }
-      if (!mismatch && mapDiffers(st, FANG_MAP_HASH)) { // N2: this build's map is not the server's
+      if (!mismatch && mapDiffers(st, g, FANG_MAP_HASH)) { // N2: this build's map is not the server's
         mismatch = true;
         shell.message("This page is out of date: reload to get the current map", "warn", "map");
       }
       clock.sync(g.clock ?? 0, now);
+      speed = g.speed ?? speed; // an older server says it in every view
       me = g.me ?? null;
       known = g.k ?? [];
       phaseNow = g.phase ?? phaseNow;

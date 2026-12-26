@@ -9,8 +9,8 @@ from arcade.tests.test_fang_creatures import FAR, at, noon, unit
 from arcade.tests.test_fang_skills import H, V, skilled_load
 from arcade.tests.test_fang_village import game
 
-LIMIT = 21_000  # N1a: B a second, for any viewer
-VAMPIRE_LIMIT = 24_500  # until the cto has decided what a vampire's view leaves out (tech doc, N1a)
+LIMIT = 21_000  # N1a: B a second, a person or a watcher
+VAMPIRE_LIMIT = 24_500  # with everybody forced into view; never raised: `en`, then `me`, on a change first (tech doc, N1a)
 MESSAGE = 6144
 
 
@@ -154,3 +154,10 @@ def test_n1c_neither_for_a_vampire_or_a_watcher():
     g = quiet()
     for pid in ("v0", None):
         assert not any({"ev", "bush", "pb", "pv"} & set(v) for _, v in views(g, pid, 80))
+
+
+def test_n1a_a_watchers_view_at_max_load():
+    g, _ = crowded()
+    fields, most = four_seconds(g, "nobody")
+    show("a watcher's view", fields, most)
+    assert sum(fields.values()) <= LIMIT and most <= MESSAGE
