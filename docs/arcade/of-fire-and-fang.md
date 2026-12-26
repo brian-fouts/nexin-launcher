@@ -6947,7 +6947,8 @@ Each ships alone; where a design needs a later one, it ships without that part a
     Also set: how much stock "Build the plan" leaves for tonight's torch and brazier wood; how much of a plan each bot
     difficulty builds (Easy builds only a bell and one tower today); how the day-1 tips ("Close the ring: k of n
     walls") read for each plan.
-23. **TP3 requirements** - cto; no deploy. *First:* `work/fang-tp` lacks main's `test_no_takeover.py`; main is merged in before step 26 (4 files conflict today). Do TP3, before the layouts (swapped with step 24). TP-C1 to TP-C5: ghosts
+23. **TP3 requirements** - cto; no deploy. **Done 2026-12-26: TP-R1 to TP-R24 in the tech doc, "TP requirements".** `test_no_takeover.py` is on this branch (12 tests, from the merge in a1b145a3);
+    only origin/main's later art and Een commits are missing, merged in before step 26. Do TP3, before the layouts (swapped with step 24). TP-C1 to TP-C5: ghosts
     travel in the human static only; vote act checks.
 24. **TP2 layouts** - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as their own server data for
     each enclosure size (S0 8-48), with the validator. Layouts stay out of `fangMap.json`, the map hash and the client

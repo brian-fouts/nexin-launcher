@@ -1442,7 +1442,7 @@ VS-R36 **Cost:** cut update <= 0.1 ms a frame (Mac) at 60 buildings, no allocati
     Shots, both sides: vampire at the north side of a gate, human behind their own wall, hero behind a storehouse; each at rest and one mid-fade. The art-director judges the open tops of
     cut logs (hollow shells) on them; closing them needs double-sided materials and a new cost check.
 
-#### WB-TP: town plans (constraints; details at step 23)
+#### WB-TP: town plans (constraints; the full requirements TP-R1.. below win where they differ)
 TP-C1 Plan layouts never enter `fang_maps.export_json`, `map_hash` or the client bundle. The chosen plan's ghosts go in the
     HUMANS payload of `_side_static` only: ≤ 120 pieces, `[piece, kind, x, y, f]`, ≤ 3 KB. Offers and votes in the human view.
 TP-C2 `ring_n` sits in `_static_all` today, so every vampire and watcher gets it. Harmless while it is a formula of S0; once it
@@ -1453,6 +1453,131 @@ TP-C3 "Next missing piece" is computed once per change of the building set, dama
 TP-C4 Vote act: `{t, p}` with p an int index into the current offer and a vote id (a late vote for an old round is a no-op); one
     vote per living human seat, changeable; proposals limited to one open at a time with a cooldown.
 TP-C5 Ghosts on the client: ≤ 2 draw calls, ≤ 10k triangles, no shadow casting, rebuilt only when the list changes, ≤ 2 ms.
+
+#### TP requirements (cto, step 23, mode=plan 2026-12-26; code read at 9e259421)
+For steps 24 to 29. The numbers are the brief's ("Numbers (TP)"). Where these and TP-C1 to C5 differ, these win. "Person" = a human-side seat not in `self.bots`, idle or gone included;
+"present" = that seat is connected. WB1 to WB7 hold.
+
+**Layout data (24)**
+TP-R1 **Server data only:** one module, `fang_plans.py`. Never in `fang_maps.export_json`, `map_hash`, `fangMap.json`, `_static_all` or the client bundle: no outline, size, piece list or order there.
+    The three names, lines and pictures are public. Test: map export and hash equal to frozen values; no frontend source outside `*.test.ts` and fixtures holds a layout.
+TP-R2 **Format, open to one outline or several:**
+    - `LINES[size][line_id]` = pieces in wall order from the first gate, each `(kind, i, j, f)` in whole nav cells from the village centre, `f` 0-3;
+    - `PLANS[plan][size]` = `{"line": line_id, "gates": [...], "inside": [...], "outside": [...], "order": [...]}`; `stone: true` = then the line in stone;
+    - today every plan names the same `line_id`. No code may assume that: it reads the line through the plan.
+    - A piece's identity is `(kind, footprint)`, never its index, so it survives a switch. A gate standing on a wall's spot or the other way round counts as that piece (brief item 1).
+    Test: the whole suite of TP-R3 also runs on a made-up second outline used by one plan.
+TP-R3 **Validator** (pure, in CI, <= 2 s for all): 3 plans x 7 sizes x 11 values of S0 x 36 seat mixes where towers differ:
+    - straight runs, even sides, W + H - 2 pieces (+-2), 4 corners, no gate in a corner, no two parallel pieces one cell apart; every prefix of the wall order is one connected line;
+    - `can_place` is None for each piece in build order on a started match with ample stock; gates lead to open ground on both sides; the smith's cell stays free;
+    - every line piece within 30 m of >= 2 towers (3 at k_V 2); lit share <= 47% and <= 20 lights with all three plans' lights; <= 120 pieces a plan;
+    - starter torches, storehouse and brazier are not under a piece. Fails with the plan, size and piece named.
+TP-R4 **Walls join, as drawn.** Checked on the brief's seven rectangles: straight neighbours touch (gap 0), each corner leaves two gaps of 0.70 m, nothing else.
+    - Server test: pieces as 4.0 x 0.6 m boxes: gap 0 along runs, exactly 0.70 +-0.01 at corners.
+    - Client test (step 25): the join look as a box added at a corner: largest gap <= 0.02 m for wall-wall and wall-gate, wood and stone, four turns, every damage state, on a generic rectangle fixture
+      (no map coordinates). A neighbour that is rubble, a footing or not remembered gets no join.
+    - The join follows the neighbours in the viewer's **own** static (as that side last saw them), never the truth. It **doesn't cast**: the server's boxes keep the 0.7 m gap, and the drawn shade
+      must equal the server's. It goes in the existing not-casting batches under that building's id, so it takes the building's cut value (VS-R29).
+
+**Who gets to know (26, 27)**
+TP-R5 **Static, humans only.** `_side_static(HUMANS)` gets `plan: [index, version, [[kind, x, y, f], ...]]`: the **whole** chosen plan in build order, removed pieces left out. Not only the missing ones:
+    the client takes off what its own static shows standing, and counts "k of n" from the same. So a wall that breaks unseen does not come back as a ghost and give the news away.
+    - <= 3 KB (120 pieces), about 1 KB expected; before the vote ends the field is absent.
+    - `ring_n` moves there too in step 26, before any plan exists (the plan's walls + gates; absent before the vote ends). An old tab without it shows no ring tip (H8 allows that).
+TP-R6 **A plan change must not touch `static_version`:** a watcher's `static_key` is that number, so a bump would tell it the moment. A `plan_ver` of its own goes into the HUMANS key only.
+    Test: `static_key` of every vampire and of a watcher unchanged over vote, default, switch, removal and order; humans get exactly one resend each.
+TP-R7 **View, humans only** (`village_view`), <= **50 B a second** on average at max load:
+    - `pv`, only while a vote is open: `[round, end clock x 10, current plan or -1, proposer uid or 0, my pick or -1, [plan, votes, reason code], ...]`, on change (one send) and every 2 s. The client counts down itself.
+      The mark for "first pick" isn't sent: the server decides ties;
+    - `pb`: uids with the "Build the plan" order, on change and every 4 s. The reason it waits is an fx to the one who gave the order.
+    VS leaves 56 B a second (1480 of 1536), so nothing else fits, and **the limit isn't raised.** If the max-load test shows more than 1536: `mend` goes from every 1 s to every 2 s (about 25 B a second back). ST must find its own room the same way.
+    Test: VS's size test with a vote open, 10 builders and 12 repairers; no message over 6 KB.
+TP-R8 **A vampire or watcher must not get, in any form:** the plan, the offer, a vote, a proposal, who builds the plan, n of the ring, a waiting reason. What could tell, and the answer:
+
+| Way | Answer |
+|---|---|
+| `_static_all`, `ring_n`, static resend timing | TP-R5, TP-R6 |
+| Building rows | no new field or state; a plan site is any site; `_vrow` already zeroes the owner; vampires get it when seen |
+| Match's random numbers | plan picks use their own `random.Random`, seeded by **one** draw at start whatever happens later; else every later roll seen by a vampire would move with the vote |
+| fx, notices, dawn lines, coach, results | `side=HUMANS` or `to=pid` only; results name no plan |
+| Refusals, acts | an act from a vampire, watcher or bot seat: silent no-op, same as an unknown one |
+| Bundle and map | TP-R1. Pictures are the same files for everybody; a person's panel loads **all three at once**, never the chosen one alone |
+| Remembered buildings | the vampires' static holds only what they saw. Walls and braziers in sight do show the plan: accepted (brief item 9) |
+| Building ids | count up over all buildings, so a vampire can guess how much was built. Old, tells no plan: accepted |
+| Vampire bots | no code of the vampire side reads the plan, `bot_ring` or votes (source test as VS-R10) |
+
+    Test: `assert_vampire_blind` for each pair: plan A / B, vote open / none, proposal / none, order / none, a piece removed / not, all with nothing built in sight: `view`, `static`, `static_key`, fx byte-equal over 100 ticks.
+    `assert_human_blind`: a plan wall broken unseen: same view, static, next piece and k of n as one that stands.
+
+**Offer, vote, switch (26)**
+TP-R9 **One act** `{t: "plan", a: "vote" | "propose", p: int, r: int}` in `ACTS`; the order is `cmd` with `c: "plan"`. Checks in WB4's order: type and enum (bool is no int), side, alive, not a bot seat, `_follow_rate_ok` (refused ones count),
+    phase, `r` = the open round (else no-op: a late vote never counts for the next round), `p` in this round's offer and not greyed. Propose also: no vote open, 60 s since the last one ended, by day until 60 s x f before
+    nightfall, hero within 8 m of a standing storehouse. Parametrised WB4 test for each, state unchanged.
+TP-R10 **The vote's clock is real time:** 30 s and the 60 s pause are **not** x f, on every speed (people read, not villagers). It starts at match start.
+TP-R11 **Counting:** per person one pick with its time; the same pick again keeps the time, another one takes a new time. At the end only **present** persons' picks count. Most votes; tie: the plan whose earliest counted pick is oldest
+    (two in one tick: the order they arrived); no votes: at the start the default, later the current plan stays.
+    - **Leaves mid-vote:** the pick is kept, not counted; back before the end: counted again with its old time. A hero that dies: its pick stands.
+    - **Comes back or joins mid-vote:** gets `pv` in its first view and may vote. (The roster is locked: a new person joins only a match started without a lobby.) One who comes after the end votes at the next proposal.
+    - **Everybody gone:** the vote ends by its clock like any other.
+    - **Alone** = the only present, living person: a proposal switches at once. An idle teammate is present, so there it takes the 30 s.
+    Tests: each line; the vote ends at 30.0 s +-1 tick on Slow, Normal and Fast; ties both ways.
+TP-R12 **Default and offer:** worked out once at match start and once a proposal (path length from the storehouse, <= 5 ms, at start in the load phase); the default from the plan's own random numbers, drawn at the start also if votes come.
+    Test: 300 seeds: each offered plan 25-42%; fewer than two fit: the nearest miss added; greyed plans can't be picked; the current one always can.
+TP-R13 **Switch** (brief item 8) is one assignment: new plan, `plan_ver` + 1, removed marks cleared, next piece recomputed. No building, site, stock, order or villager job is touched. Orders under way finish their piece.
+    Test: all 6 switches at 0, half and full build: buildings, stock and jobs equal before and after; total value (stock + paid) equal; k of n right.
+
+**"Build the plan" (27a)**
+TP-R14 **A standing order like Repair and the forge:** same base-job code and one flag on the unit; sets `by_hand`; ends by any other order, Free, Follow, arming and death. Kept over night, a fight, a switch and the player's leaving.
+    `player_mender` / `bot_may` treat it as Repair's. Soldiers: refused with `workers_only`. Test: each keep and clear event, as VS-R12's.
+TP-R15 **The next piece is worked out from what the humans remember** (`hrows`), never from the truth: first known damage by the Repair rules, then the first piece in order that isn't remembered standing, isn't removed, can be placed and can be paid
+    above the reserve (item 6). A piece blocked or refused is skipped and tried again.
+    - Recomputed only when buildings, known damage, stock crossing its price, or the plan changed: at most twice a second, plus once a second while something is blocked or too dear **and** somebody has the order. Nobody has the order: never.
+    - Cheap tests first (remembered, removed, price), `can_place` for at most 8 candidates a pass.
+    - Builders only take from it and claim, as the repairers: one a piece, two on a tower or forge.
+    Tests: 10 builders, no change, 100 ticks: 0 recomputes; no two claims on one piece; reserve never broken in 300 random acts.
+TP-R16 **Plan sites:** paid once when the builder starts, through `place_building` and the usual checks; owner = the person who gave the order; a flag on the building (not on the wire) leaves them out of the owner's `MAX_SITES` count, else ten builders
+    would block the person's own clicks. Refund rules as built; value never rises.
+TP-R17 **A person can undo it.** Today only the one who placed a building, or anybody once that person left, may take it down, so nobody could ever remove what a **bot** put up. From 27b any person may cancel or take down a bot's site or building and any plan piece.
+    The piece then stays out until a plan is chosen again: for persons' builders and bots alike. Test: bot's wall: another person tears it down; 60 s of bots: not rebuilt.
+
+**Bots (27b)**
+TP-R18 **Does the owner's rule allow bots to build beside a person? Yes, as item 7 limits it.** They do so today, and main's guard passes with it. The guard forbids three things: an act in a person's name, taking a villager a person gave a job, giving an
+    order that is the person's (repair, forge). A bot's own site, led by itself, with an unmarked villager, is none of them. Item 7 makes it **narrower** than now: today a Hard bot also turns a person's walls to stone, and the only stock left over is `SPARE`.
+    It stays allowed only with all of: after the vote and no vote open; wood tier, on a spot of the plan in force; stock left >= item 6's reserve + 40 wood + 10 stone; one own site at a time; TP-R17.
+    A village whose persons have all left is **not** an all-bot village: the bots go on inside these limits, the plan can't change any more.
+TP-R19 **Guard cases in `test_no_takeover.py`,** each with the person idle and gone, by day and night, 60 s, Hard bots, ample stock unless said:
+    1. vote open: no pick for the person, no pick or proposal by a bot; no site before the vote ends; without votes the default comes, not a bot's wish;
+    2. later, plan greyed out at dawn: no proposal, no switch;
+    3. nobody gets the "Build the plan" order; an order given before goes on with exactly those villagers;
+    4. no stone upgrade (also of a bot's own wall), no forge, smith, repair, arming of a marked villager, teardown or cancel;
+    5. every new site is a piece of the plan in force, wood, owned by a bot, at most one unfinished a bot, never above the difficulty's share;
+    6. stock at reserve + 40 / 10 + the price - 1: nothing is built; at the price: one piece;
+    7. a piece the person removed is not put back; the person's unfinished site isn't touched, finished or cancelled;
+    8. counter-check: with ample stock and unmarked villagers the bots do build, so the cases look at something.
+    `ACTIONS` gets `plan_act|order_plan|vote|propose|switch_plan`, so nothing of it can run in a person's name unseen.
+    The all-bot village: takes the default at once, no vote round; changes only at a dawn when its plan is off the offer.
+TP-R20 **`bot_ring` goes in one change:** `_plan_ring`, `_plan_towers`, `_plan_torches`, `_plan_brazier`, `_plan_bell`, `_aside_spot`, `ring_n` and about 55 uses in 9 test files (`rp.build`, balance, forge) read the plan's line through one helper. N8, N10, `VISIT` tables unchanged.
+
+**Budgets**
+TP-R21 **Server:** <= **0.03 ms a tick** on average (Mac, `perf_scale`) at max load with 10 builders, 40 damaged buildings, a full plan. A recompute <= 0.3 ms typical, <= 1 ms at worst (at 2 a second 0.3 ms is the whole budget). Plan set-up <= 20 ms, only at match start,
+    in place of `bot_ring`'s 13 ms. Never a layout search in a tick.
+TP-R22 **Draw calls: the ghosts get 1, not 2.** All missing pieces are one mesh: thin low outlines merged into one geometry, one unlit material, the stronger next piece by vertex colour; <= 4k triangles, no shadow, no depth write, built only when the list changes (<= 2 ms),
+    compiled at the load gate. R5's sum: <= 82 (VS-R25, after `CAST_MAX` 12) + labels 1 + ghosts 1 = **84 of 85**. The placement ghost is the 85th while placing.
+    - Joins: 0 calls (existing batches; test on the `&hurt=1` view that no not-casting batch is new), <= 150 triangles each, <= 3k in all; ghosts and joins together <= 7k of R5's 320k.
+    - `CAST_MAX` 12 is built (step 19), but no `&hurt=1` count with it is written down. **Before step 25 deploys:** one run a side; over 82 calls: stop and use the lever below.
+    - **Lever if it doesn't fit:** walls, storehouses, torches, braziers and bells cast with their own model, gates, towers and the forge by a hidden box, so a material both groups use is drawn as two batches (`plank:0` and `plank:1`). Casting all of them by hidden
+      shapes merges those pairs: a few calls less (count them first). It changes the shadow between the palisade's logs, so the art-director looks first.
+TP-R23 **Client:** the ghost list is a pure function of the static (plan minus remembered pieces), tested without WebGL; the vote panel writes the DOM on change and once a second; names by `textContent`; missing `plan` / `pv` / `pb` = no panel, no ghosts, no tip.
+    Fed to a vampire viewer or watcher they draw nothing. Pictures: 3 files, <= 60 KB each, loaded only when a person's panel opens.
+
+**If the owner wants a different outline for each plan** (the shared line is the brief's default)
+TP-R24 *Stays:* TP-R1, the format (TP-R2), wire, votes, order, bots, budgets, leak rules. *Changes:*
+    - TP-R3: 3 lines a size instead of 1: coverage, lights, posts and `can_place` for each; validator <= 6 s;
+    - TP-R13: walls off the new line no longer count, k of n falls at a switch, and a new piece can be blocked by, or run beside, an old wall. A new rule is needed first: *default* blocked pieces are skipped and the ring may stay open there until a person
+      takes the old wall down (a bot never does). The brief's "no wall beside a wall" and "switching wastes nothing" no longer hold, and its cost table needs a switch column;
+    - TP-R15: `can_place` refuses more often, so the 8 candidates a pass matter; time it on a half-switched town;
+    - TP-R8: a wall seen by a vampire names the plan at once (accepted, it is in sight); `ring_n` would differ by plan, so TP-R5's move is then a must, not a precaution;
+    - N8, N10 and `VISIT` are checked for three outlines, not one (game-designer).
 
 #### WB-ST: standing targets (constraints; details at step 31)
 ST-C1 One fill pass per village on a change, at most once a second, ≤ 0.5 ms Mac; it assigns ≤ 4 villagers a pass and only
