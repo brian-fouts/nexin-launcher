@@ -845,7 +845,7 @@ class Village:
         """N4: a player's own unbuilt site goes; 100% of its cost back before work starts, else floor((1 - progress)
         x cost) per good. A person may cancel a bot's and any plan piece too (TP-R17). Anything else (built, another
         player's, unknown) is a no-op (S2). True when cancelled."""
-        b = self.buildings.get(bid)
+        b = self.buildings.get(bid) or self.lost_known(bid)  # one gone unseen: as if it stood, refund and all
         if b is None or b.done or b.owner != pid and not self.may_undo(pid, b):
             return False
         if pid not in self.bots:
@@ -854,6 +854,10 @@ class Village:
         for k, n in COST[b.kind].items():
             self.res[k] += math.floor(left * n + 1e-9)
         self.destroy_building(bid)
+        if self.hrows.pop(bid, None) is not None:  # they took it away themselves: a second cancel finds nothing
+            self.lost_builds.pop(bid, None)
+            self.hknown_ver += 1
+            self.mend_rebuild()
         return True
 
     def _place_rate_ok(self, pid):
@@ -1398,8 +1402,8 @@ class Village:
             herd = tid if tid is not None and 0 <= tid < len(self.m["herds"]) and self.herd_alive(tid) else \
                 self.herd_at(x, y) if at and tid is None else None
             return ("hunt", herd, False) if herd is not None else why_("no_herd")
-        if c == "build":
-            b = self.buildings.get(tid) if tid is not None else None
+        if c == "build":  # one that is gone unseen: as if it stood
+            b = (self.buildings.get(tid) or self.lost_known(tid)) if tid is not None else None
             return ("build", b.bid) if b is not None and not b.done else why_("no_site")
         if c == "teardown":  # one that is gone unseen: as if it stood
             b = (self.buildings.get(tid) or self.lost_known(tid)) if tid is not None else None
@@ -1483,6 +1487,12 @@ class Village:
         v.ordered_t = self.t  # step 10 reads it: an order given after dusk is obeyed
         self.night_ordered(v)
 
+    def _post_free(self, v):
+        """v fell and they know: another bowman may man its tower."""
+        b = self.buildings.get(v.post)
+        if b is not None and b.post == v.uid:
+            b.post = None
+
     def _tower_near(self, v):
         x, y = (v.job[1], v.job[2]) if v.job and v.job[0] == "hold" else (v.x, v.y)
         return any(b.kind == "tower" and b.done and math.hypot(b.cx - x, b.cy - y) <= POST_R for b in self.buildings.values())
@@ -1495,7 +1505,7 @@ class Village:
             return any(self.herd_alive(i) for i in range(len(self.m["herds"]))) if job[1] is None else \
                 self.herd_alive(job[1]) > 0
         if job[0] == "build":
-            b = self.buildings.get(job[1])
+            b = self.buildings.get(job[1]) or self.lost_known(job[1])
             return b is not None and not b.done
         if job[0] == "teardown":
             return job[1] in self.buildings or self.lost_known(job[1]) is not None
@@ -1542,7 +1552,7 @@ class Village:
         meanwhile or the hero fallen: back to the remembered job / hold)."""
         while v.errands:
             e = v.errands.pop(0)
-            b = self.buildings.get(e[1])
+            b = self.buildings.get(e[1]) or e[0] == "build" and self.lost_known(e[1]) or None
             if b is not None and (not b.done if e[0] == "build" else self._upgrading.get(b.bid) == v.uid):
                 self._start_errand(v, e)
                 return
@@ -1591,7 +1601,8 @@ class Village:
             v.path, v.preq, v.dest, v.fsteer = [], None, None, None
             return None
         if o == "build":
-            sites = [b for b in self.buildings.values() if not b.done and math.hypot(b.cx - hero.x, b.cy - hero.y) <= COMMAND_R]
+            gone = [b for bid, b in self.lost_builds.items() if bid in self.hrows]  # unseen: as if they stood
+            sites = [b for b in [*self.buildings.values(), *gone] if not b.done and math.hypot(b.cx - hero.x, b.cy - hero.y) <= COMMAND_R]
             if not sites:
                 return why_("no_sites")
             why = self._no_worker(hero)
@@ -1873,6 +1884,11 @@ class Village:
             self._hunt(u, dt, f, think)
         elif kind == "build":
             b = self.buildings.get(job[1])
+            lost = self.lost_known(job[1]) if b is None else None
+            if lost is not None and not lost.done:  # gone, and nobody saw it: he walks there and stands till they know
+                if self._arrive(u, *self._slot(u, *lost.door, lost=lost), think, near=SLOT_NEAR):
+                    self._halt(u)
+                return
             if (b is None or b.done) and u.errand:  # a follower's errand: the next in click order, then follow
                 self._next_errand(u)
                 return

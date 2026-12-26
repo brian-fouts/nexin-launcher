@@ -83,11 +83,11 @@ class PlanBuild:
     # ------------------------------------------------------------------------------------------- what stays (item 6)
     def plan_reserve(self, weapon=True):
         """(wood, stone) no plan piece may use: tonight's lamps, sites of lights included, until they are paid; one bad
-        night's repairs; the next weapon (`weapon`) while a forge has a smith and room on the rack. A person can spend it by hand."""
+        night's repairs; the next weapon (`weapon`) while somebody works a forge, as far as they know, and the rack has room. A person can spend it by hand."""
         wood, stone = max(10, -(-5 * self.s0 // 6)), -(-self.s0 // 6)
         if self._burn_paid_day != self.day:
             wood += self.lamp_wood() + sum(BURN.get(KINDS[row[1]], 0) for row, _ in self.hrows.values() if row[7] < 3)
-        if weapon and any(self._smith(s) for s in self.smithies.values()):
+        if weapon and any(self._smith_known(s) for s in self.smithies.values()):
             w = self.forge_make
             if self.rack[w] + sum(s.begun is not None and s.begun[0] == w for s in self.smithies.values()) < self.forge_cap():
                 wood += FORGE_COST[w].get("wood", 0)

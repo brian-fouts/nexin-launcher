@@ -627,3 +627,108 @@ def test_the_notice_words_do_not_change():
     got = news(w, 62 * g._f())
     assert [(e["k"], e["n"], e.get("c")) for e in got] == [("missing", g.name_of(w.w.uid), w.w.title)]
     assert perception.NOTICE_S == 60.0
+
+
+# --------------------------------------------------------------------------------------- older leaks (UD1, own commit)
+def site_far(gone, work=3.0, kind="wall"):
+    """An unfinished site of h0's in the north, 40 m off, as the village remembers it; `gone`: broken since, unseen."""
+    w = World("idle", "alive")
+    g = w.g
+    w.home[w.w.uid] = w.town[20]  # everybody is at home
+    w.still()
+    g._take(w.h0, w.w)
+    b = g.place_building(kind, g.m["village"]["x"], g.play[3] - 12, pay=True, owner="h0")
+    assert b is not None
+    b.work = work
+    g._side_sees_buildings(fang.HUMANS, only=[b], force=True)
+    if gone:
+        g.destroy_building(b.bid)
+    g._sight()
+    g.fx = []
+    assert b.bid in g.hrows
+    return w, b
+
+
+@pytest.mark.parametrize("how", ["build", "teardown", "cancel", "cancel twice", "builder follows", "press E"])
+def test_a_site_gone_unseen_answers_as_if_it_stood(how):
+    """Leaks 1 and 2: same answer, same view and stock with the site whole and with it gone unseen."""
+    (a, x), (b, y) = site_far(False), site_far(True)
+    for w, s in ((a, x), (b, y)):
+        g, uid = w.g, w.w.uid
+        if how == "press E":  # the nearest site within reach
+            w.home[w.h0.uid] = g._walkable(s.cx, s.cy - 22)
+            w.still()
+            g._sight()
+            g._side_sees_buildings(fang.HUMANS)
+            assert s.bid in g.hrows
+        for m in {"build": [{"t": "cmd", "c": "build", "v": [uid], "tgt": {"id": s.bid}}],
+                  "teardown": [{"t": "cmd", "c": "teardown", "v": [uid], "tgt": {"id": s.bid}}],
+                  "cancel": [{"t": "cancel", "b": s.bid}], "cancel twice": [{"t": "cancel", "b": s.bid}] * 2,
+                  "builder follows": [{"t": "cmd", "c": "build", "v": [uid], "tgt": {"id": s.bid}}, {"t": "follow", "v": [uid]},
+                                      {"t": "unfollow", "v": [uid]}],
+                  "press E": [{"t": "order", "o": "build"}]}[how]:
+            g.command("h0", m)
+        w.home.pop(uid)
+        w.stock = dict(g.res)
+    for tick in range(40):
+        same(a, b, ("h0", "h1"), f"{how}, tick {tick}")  # (a watcher has always had the real buildings)
+        for w in (a, b):
+            w.step()
+    assert a.w.job == b.w.job and a.stock == b.stock
+    if how in ("build", "builder follows", "press E"):
+        assert b.w.job == ("build", y.bid)
+    else:
+        left = math.floor((1 - y.progress()) * fv.COST["wall"]["wood"] + 1e-9)
+        assert b.stock["wood"] == 900 - fv.COST["wall"]["wood"] + left and y.bid not in b.g.hrows
+
+
+def test_the_builder_walks_there_until_somebody_sees_it_is_gone():
+    w, b = site_far(True)
+    g = w.g
+    g.command("h0", {"t": "cmd", "c": "build", "v": [w.w.uid], "tgt": {"id": b.bid}})
+    del w.home[w.w.uid]
+    put(w.w, b.cx, b.cy - 20)
+    wood = g.res["wood"]
+    for _ in range(20 * g.TICK):
+        w.step()
+        if w.w.job[0] != "build":
+            break
+    assert b.bid not in g.hrows and not g.lost_builds and w.w.job[0] == "hold" and g.res["wood"] == wood
+    g.fx = []
+    put(w.w, *w.town[20])
+    g.command("h0", {"t": "cmd", "c": "build", "v": [w.w.uid], "tgt": {"id": b.bid}})
+    assert [e["c"] for e in g.fx if e["k"] == "noorder"] == ["no_site"]
+
+
+def test_the_reserve_and_the_forge_line_count_who_fell_at_the_forge_until_known():
+    """Leak 3: the wood that stays for the next weapon, and who works the forge."""
+    a, b = World("smith", "alive"), World("smith", "left")
+    uid = b.w.uid
+    assert a.g.plan_reserve() == b.g.plan_reserve() and b.g._smith(next(iter(b.g.smithies.values()))) is None
+    line = b.g.forge_view, a.g.forge_view
+    a.g.forge_changed = b.g.forge_changed = b.g.t
+    assert line[0]() == line[1]() and line[0]()["fo"][-1] == uid
+    was = b.g.plan_reserve()
+    b.g._taken(b.g.units[uid], ["h1"])
+    now = b.g.plan_reserve()
+    cost = fv.FORGE_COST[b.g.forge_make]
+    assert (was[0] - now[0], was[1] - now[1]) == (cost.get("wood", 0), cost.get("stone", 0)) and b.g.forge_view()["fo"][-1] == 0
+
+
+@pytest.mark.parametrize("seen", [True, False])
+def test_a_tower_whose_bowman_fell_can_be_manned_again_once_they_know(seen):
+    w = World("bowman", "alive")
+    g = w.g
+    b = g.buildings[w.w.post]
+    if seen:
+        put(w.h1, b.cx + 1, b.cy + 3)
+        g._sight()
+    g.kill(w.w.uid, by=unit(g, "v0").uid)
+    assert (b.post is None) == seen
+    g._taken(g.units[w.w.uid], ["h1"])
+    assert b.post is None
+    other = next(u for u in folk(g) if u.kind == fang.SOLDIER)
+    other.w, other.job = "bow", ("hold", *b.door)
+    put(other, *b.door)
+    g._man_tower(other)
+    assert b.post == other.uid

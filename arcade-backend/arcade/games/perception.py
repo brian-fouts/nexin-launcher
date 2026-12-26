@@ -799,6 +799,7 @@ class Perception:
             f.told = True
             self._mend_clear(f)
             self._lists_lose(f)
+            self._post_free(f)
             self._fell_changed()
         self._fell_drop(uid)
 
