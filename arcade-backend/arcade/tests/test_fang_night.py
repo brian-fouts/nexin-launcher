@@ -387,7 +387,7 @@ def recalled(g, wait=25.0):
 
 
 def old_way(g):
-    g.town_inside = lambda: None
+    g.wall_inside = lambda: None
     return g
 
 
@@ -395,7 +395,7 @@ def old_way(g):
 @pytest.mark.parametrize("plan", [0, 1, 2])
 def test_nobody_is_called_in_to_a_spot_outside_a_finished_wall(plan, n):
     g, _ = walled(n, plan)
-    assert g.town_inside() is not None
+    assert g.wall_inside() is not None
     us, out = recalled(g)
     assert len(us) >= 6 * n and out == [] and len(set(g._spot_of.values())) == len(us)
     assert all(g.spot_light(u.x, u.y) >= fn.LIT_SPOT for u in us)
@@ -405,7 +405,7 @@ def test_nobody_is_called_in_to_a_spot_outside_a_finished_wall(plan, n):
 @pytest.mark.parametrize("plan", [0, 1, 2])
 def test_with_one_wall_missing_everything_is_as_before(plan):
     a, b = walled(6, plan, leave=(7,))[0], old_way(walled(6, plan, leave=(7,))[0])
-    assert a.town_inside() is None
+    assert a.wall_inside() is None
     recalled(a, 0.0), recalled(b, 0.0)
     assert a._spot_of and a._spot_of == b._spot_of and a.dusk_jobs == b.dusk_jobs
     assert [(u.x, u.y) for u in crew(a)] == [(u.x, u.y) for u in crew(b)]
@@ -454,13 +454,13 @@ def test_a_wall_broken_unseen_changes_no_spot_no_time_and_nothing_a_human_gets(p
     assert a.view("h0") == b.view("h0") and a.static("h0") == b.static("h0")
     del b._side_sees_buildings
     b._side_sees_buildings(fang.HUMANS)
-    assert b.town_inside() is None and a.town_inside() is not None
+    assert b.wall_inside() is None and a.wall_inside() is not None
 
 
 def test_when_the_spots_inside_run_out_the_rest_go_to_lit_ones_outside():
     g, _ = walled(6, 1)
     to_window(g)
-    town = g.town_inside()
+    town = g.wall_inside()
     town.spots = town.spots[:10]
     us, out = recalled(g, 0.0)
     held = list(g._spot_of.values())
@@ -474,7 +474,7 @@ def test_a_hand_built_ring_counts():
     """The 3v3 town's line round a 1v1 village, whose own plan has another line."""
     ring = fang_plans.layout(fang_plans.STONE_RING, 24, 2)["line"]
     g, _ = walled(1, 1, pieces=ring)
-    assert set(map(tuple, ring)) != set(map(tuple, g.town_lays[1]["line"])) and g.town_inside() is not None
+    assert set(map(tuple, ring)) != set(map(tuple, g.town_lays[1]["line"])) and g.wall_inside() is not None
     us, out = recalled(g)
     assert len(us) >= 6 and out == []
 
@@ -511,10 +511,10 @@ def test_a_wall_finished_or_lost_moves_nobody_who_has_a_spot():
     g.destroy_building(line[5].bid)
     g._side_sees_buildings(fang.HUMANS, force=True)
     run(g, 2.0)
-    assert g.town_inside() is None and g._inside_n == n + 1 and g._spot_of == held
+    assert g.wall_inside() is None and g._inside_n == n + 1 and g._spot_of == held
     g.buildings[line[8].bid].hp *= 0.5  # damage is news, but no other wall
     g._side_sees_buildings(fang.HUMANS, force=True)
-    g.town_inside()
+    g.wall_inside()
     assert g._inside_n == n + 1
 
 
@@ -524,7 +524,7 @@ def recall_cost(g, line):
     lights_32(g)
     to_window(g)
     spent, now, depth = [], [0.0], [0]
-    for name in ("town_inside", "walk_home_s", "_pick_spot", "_dusk_tick"):
+    for name in ("wall_inside", "walk_home_s", "_pick_spot", "_dusk_tick"):
         def timed(*a, f=getattr(g, name)):
             depth[0] += 1
             t = time.perf_counter()

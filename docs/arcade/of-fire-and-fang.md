@@ -7111,7 +7111,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
         The herd sim allows a second animal to a vampire whose blood was under 0.51 before the first.
         The 6v6 food sim failed for seed 1 (day 2: 99 food against a need of 108; day 3 makes up 159), one seed in 12, as before the night shift. **Fix round 2:** it now takes the median of day 2 over seeds 1 to 5 (>= 1.3 x the need), and
         for each of them days 2 and 3 together (at least their need) with nobody hungry. No village changed.
-        **Fix round 2, recall behind a finished wall (item 7):** `fang_night.py`, `TownInside`. 0.001 ms a tick more over a day and a night (0.01 while people come in), the worst tick 2.4 ms, before 2.0 (6v6, 32 lights, a wall and a light
+        **Fix round 2, recall behind a finished wall (item 7):** `fang_night.py`, `WallInside`. 0.001 ms a tick more over a day and a night (0.01 while people come in), the worst tick 2.4 ms, before 2.0 (6v6, 32 lights, a wall and a light
         changing at once). The walk map inside waits a tick when the lights were just read. The all-bot matches are the same as in round 1.
         The village with a person has no shortage of lit spots: at 1v1, 3v3 and 6v6, wall or none, nobody is left at work.
 28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel and countdown in the bottom panel's message column;

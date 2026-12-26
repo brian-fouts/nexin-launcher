@@ -15,7 +15,7 @@ The "Steps 10-11 brief: night" item 1 (docs/arcade/of-fire-and-fang.md), cto FN1
   (round-robin), bows on the outer side, facing out.
 - A light goes out: whoever stands on a cell it no longer lights gets the next lit spot in the same recompute.
 - Dawn: every recalled villager goes back to its saved job, re-validated (RO4).
-- Behind a finished wall (`TownInside`): the lit spots inside it first, and the walk is measured to those, round by the
+- Behind a finished wall (`WallInside`): the lit spots inside it first, and the walk is measured to those, round by the
   gate. Whether it is closed goes by the buildings the humans remember, never by the real grid: a wall broken unseen
   still counts until somebody sees the gap.
 Bot-run villages keep their own N12 huddle (fang_vampire `village_night`): Normal / Hard unchanged, Easy late.
@@ -49,7 +49,7 @@ class LitSpots:
         self.pools = []  # (index into Game.lights, x, y, brazier) of the burning lights
 
 
-class TownInside:
+class WallInside:
     """The ground inside a closed wall, by the humans' memory."""
     __slots__ = ("cells", "walk", "gates", "lit", "spots", "beyond", "field")
 
@@ -71,7 +71,7 @@ class DuskReturn:
         self._face = {}  # uid -> facing (deg) once there: soldiers face out
         self._lit_spots = None
         self.lit_recomputes = 0  # FN1 test: one recompute per light change
-        self._inside = None  # `TownInside`, None: not closed
+        self._inside = None  # `WallInside`, None: not closed
         self._inside_key = None  # (hknown_ver, the remembered solid buildings) it was worked out from
         self._inside_n = 0  # tests: how often
         self._field_tick = -1  # the tick of the last costly step: the next one waits for another tick
@@ -164,8 +164,8 @@ class DuskReturn:
         return out
 
     # ------------------------------------------------------------------------------------------- behind the wall
-    def town_inside(self):
-        """`TownInside` with its spots for the lights as they are, or None while the wall isn't closed. Closed: from the
+    def wall_inside(self):
+        """`WallInside` with its spots for the lights as they are, or None while the wall isn't closed. Closed: from the
         storehouse door, over ground that every finished building the humans remember shuts (gates too), nobody comes
         to the edge of the play area. Worked out again only when those buildings or the lights change."""
         if self._inside_key is None or self._inside_key[0] != self.hknown_ver:
@@ -213,7 +213,7 @@ class DuskReturn:
                     todo.append(n)
         for k in gates:
             walk[k] = 1
-        return TownInside(seen, walk, gates)
+        return WallInside(seen, walk, gates)
 
     def _room_inside(self, town):
         taken = set(self._spot_of.values())
@@ -285,7 +285,7 @@ class DuskReturn:
         if not lit.spots:
             return None
         spots, field = lit.spots, lit.field
-        town = self.town_inside()
+        town = self.wall_inside()
         if town is not None and self._room_inside(town):
             if town.field is None:
                 if self._field_tick == self.tick_no:
@@ -328,7 +328,7 @@ class DuskReturn:
     def _pick_spot(self, u):
         lit = self.lit_spots()
         taken = set(self._spot_of.values())
-        town = self.town_inside()
+        town = self.wall_inside()
         free = town and self._free_inside(town) or [s for s in (town.beyond if town else lit.spots) if s[0] not in taken]
         if not free:
             return None
