@@ -102,14 +102,14 @@ All in the message column. Nothing over the play view, never a second place.
 
 | Line | Who, when | How |
 |---|---|---|
-| "Cora was killed in the shadow of the storehouse." | a person, at dawn; only a death they know of | bone, 8 s, **after** the night's summary has had its time |
-| "Cora was killed in a shadow." | the same, when their side doesn't remember the building | the same |
+| "Cora was killed in the shadow of the storehouse." | a person, at dawn; only a death they know of, and only a building their side remembers | bone, 8 s, **after** the night's summary has had its time |
 | "A torch within 7 m closes a shadow." | a person, once a match, after the first such line | the tip's look, 8 s |
 | "Torch shadows hide you, inside the town too." | a vampire player, once a match, the first time it is hidden in a town shadow at night | the tip's look, 8 s |
 
 - Buildings by name: "the storehouse", "the forge", "the watchtower".
 - **The name alone:** "Cora", never "Cora the blacksmith" or "a guard".
-- One such line a morning. With more deaths in shadows: the first one known.
+- **A building their side doesn't remember: no line at all** (game-designer). "Killed in a shadow" would tell them that a building stands where their picture shows none, and not where a torch could help.
+- One such line a morning. With more deaths in shadows: the first one that may be told by these rules.
 - While a plan vote is open, line and tip wait. If dusk comes first they are dropped; the tip then waits for the next such morning.
 - Never at night, never for a missing one, never who did it, and nothing of it to vampires and watchers.
 - The vampire's tip uses what its own page knows. If its page draws no shadow there, no tip.
@@ -124,11 +124,11 @@ Local build, the real game page, muted, through `scripts/harness.sh`. The five s
 3. **The indicator,** five sizes x four states (20), the whole page; and the plate cut out three times enlarged, all four states, in colour and in grey.
 4. **Text above the plate:** at 740 x 360 and 360 x 800 with the longest warnings: "The sun is coming: get to shade (12 s)", "Burning 3.2 s: get to shade", dragging a body.
 5. **Fallen vampire, watcher, person** at 1280 x 800 and 390 x 844: no plate, no gap.
-6. **Is somebody there?** Person's view, clock and flame held still, shadow empty and with a vampire standing, feeding and dragging in it, 3 m from the hero, 1280 x 800 and 844 x 390, with the difference picture (all black).
+6. **Is somebody there?** Person's view, clock and flame held still, shadow without and with a vampire standing, feeding and dragging in it, 3 m from the hero (for feeding and dragging the same body lies in both pictures, where the people last saw it), 1280 x 800 and 844 x 390, with the difference picture (all black).
 7. **A villager in a shadow and one on unlit ground outside,** vampire's view, 1280 x 800.
 8. **What throws none:** wall, open and shut gate, torch post, building ghost, rubble, each beside a brazier. And a storehouse seen through, with its shadow whole.
 9. **A tower at the lower edge** of the picture, its roof lit, 1280 x 800 and 844 x 390.
-10. **The four lines** of section 4 at all five sizes, and the dawn line during a plan vote and after it.
+10. **The three lines** of section 4 at all five sizes, and the dawn line during a plan vote and after it.
 
 **Clips** (15 frames a second, from the game camera, 1280 x 800):
 
@@ -148,7 +148,7 @@ Local build, the real game page, muted, through `scripts/harness.sh`. The five s
 7. The plate stands in the same place in all four states and under every text. No word is cut, wrapped or touching at any size (3, 4).
 8. Ground, word and figure change together, to 0.25 m and 0.15 s (11).
 9. It changes without a fade, blink or sound; it doesn't look like a button.
-10. The four lines read as in section 4, once each, in the message column. Nobody is called by a craft (10).
+10. The three lines read as in section 4, the dawn line at most once a morning and each tip once a match, in the message column. Nobody is called by a craft (10).
 11. Nothing new lies over the play view: no ring, particle, marker, icon or text. HUD, tiles and column keep their size.
 12. Fallen, watching, person: no plate and no gap (5).
 13. Draw calls and triangles as before, counted in the town of shot 1, both views.
