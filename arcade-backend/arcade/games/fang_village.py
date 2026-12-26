@@ -921,6 +921,8 @@ class Village:
         b = self.buildings.pop(bid, None)
         if b is None:
             return
+        if bid in self.hrows:
+            self.lost[bid] = b
         self.bucket_remove(b)
         if self.posts.pop(bid, None) is None and bid in self.nav.buildings:
             self.nav.remove_building(bid)
@@ -935,6 +937,11 @@ class Village:
         if b.kind == "forge":
             self.forge_check()
         self.static_version += 1
+
+    def lost_known(self, bid):
+        """A building that is gone while the humans, who haven't seen it, still remember it; else None. An order on it
+        goes as if it stood until one of them sees the gap."""
+        return self.lost.get(bid) if bid in self.hrows else None
 
     def upgrade(self, b):
         st, hp = UPGRADE[b.kind]
@@ -2166,9 +2173,10 @@ class Village:
             _WOOD_SIDES[key] = sides
         return sides
 
-    def _slot(self, u, x, y, ring0=True):
+    def _slot(self, u, x, y, ring0=True, lost=None):
         """u's own spot in its group (same follow / build / gather job) around x, y: the group's members in uid
-        order take the spots of `_slots` in turn, so no two villagers stand on one spot (verifier 5-local #2)."""
+        order take the spots of `_slots` in turn, so no two villagers stand on one spot (verifier 5-local #2). `lost`: a
+        building gone unseen, whose ground they still take for blocked."""
         if not u.job:
             return x, y
         g = self._groups.setdefault(u.job[:2], [])
@@ -2189,13 +2197,16 @@ class Village:
         key = (u.job[:2], len(g), round(x * 2), round(y * 2))
         spots = self._slot_cache.get(key)
         if spots is None:
-            spots = self._slot_cache[key] = self._slots(x, y, len(g), ring0)
+            shut = self.nav._cells_in_rect(lost.x0, lost.y0, lost.x1, lost.y1) \
+                if lost is not None and lost.solid and lost.kind != "gate" and lost.kind not in NAV_FREE else ()
+            spots = self._slot_cache[key] = self._slots(x, y, len(g), ring0, shut)
         i = sorted(g).index(u.uid)
         return spots[i % len(spots)] if spots else (x, y)  # a crowd past SLOT_RINGS (never at 20 villagers) shares
 
-    def _slots(self, x, y, n, ring0=True):
+    def _slots(self, x, y, n, ring0=True, shut=()):
         """n walkable spots around x, y, at least SLOT_M apart: x, y itself (ring0), then rings SLOT_M, 2 SLOT_M, ...
-        with 6 k spots on ring k, each in a clear straight line from x, y (never behind a wall)."""
+        with 6 k spots on ring k, each in a clear straight line from x, y (never behind a wall). `shut`: more
+        blocked cells."""
         nav, out = self.nav, []
         k0 = nav.cell_of(x, y)
         if ring0 and k0 >= 0 and nav.walk[k0] and not self.near_post(x, y, 1.0):
@@ -2207,21 +2218,21 @@ class Village:
                 a = 2 * math.pi * (j + 0.5 * (k % 2)) / m
                 px, py = x + SLOT_M * k * math.cos(a), y + SLOT_M * k * math.sin(a)
                 c = nav.cell_of(px, py)
-                if c >= 0 and nav.walk[c] and not self.near_post(px, py, 1.0) and self._line_clear(x, y, px, py):
+                if c >= 0 and nav.walk[c] and c not in shut and not self.near_post(px, py, 1.0) and self._line_clear(x, y, px, py, shut):
                     out.append((px, py))
                     if len(out) >= n:
                         break
             k += 1
         return out
 
-    def _line_clear(self, ax, ay, bx, by):
+    def _line_clear(self, ax, ay, bx, by, shut=()):
         """Every nav cell on the segment is walkable (the start's own cell excepted: a door may touch its site)."""
         nav = self.nav
         d = math.hypot(bx - ax, by - ay)
         m = max(1, int(d / (nav.cell / 2)))
         for i in range(1, m + 1):
             c = nav.cell_of(ax + (bx - ax) * i / m, ay + (by - ay) * i / m)
-            if c >= 0 and not nav.walk[c]:
+            if c >= 0 and (not nav.walk[c] or c in shut):
                 return False
         return True
 

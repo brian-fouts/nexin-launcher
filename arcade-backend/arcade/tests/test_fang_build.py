@@ -1196,3 +1196,58 @@ def test_a_proposal_while_they_build():
     act(g, "h0", propose(FIRE))
     assert g.town_plan == FIRE and [v.job for v in vs] == jobs and all(v.plan for v in vs)
     assert math.isfinite(g.town_ended)
+
+
+# ------------------------------------------------------------------------------------------------ the cto's review of 26 to 27b
+def far_mason(gone, n=1, stone=None):
+    """The line stands in wood and nobody sees wall g.hit, which is gone or not; `n` masons are on their way, the first to it."""
+    def go(g):
+        decide(g, STONE)
+        ready(g, t=100.0)
+        g.res.update(RICH)
+        for p in missing(g):
+            put(g, p)
+        g.hit = max((b for b in g.buildings.values() if b.kind == "wall"), key=lambda b: (b.cx - g.play[0]) + (b.cy - g.play[1]))
+        for u in g.units.values():
+            if u.side == H:
+                u.x, u.y, u.job, u.carry, u.post = g.play[0] + 5, g.play[1] + 5, None, None, None
+        clock(g, FALL - 100)
+        vs = workers(g)
+        for v in vs:
+            v.job = ("hold", v.x, v.y)
+        g._plan_calc()
+        g.order_plan("h0", vs[:n])
+        g._plan_send(vs[0], g.hit.bid, True)
+        if stone is not None:
+            g.res["stone"] = g.plan_reserve()[1] + stone
+        if gone:
+            g.destroy_building(g.hit.bid)
+        g.fx = []
+    return go
+
+
+def test_a_mason_walks_to_a_wall_gone_unseen_as_if_it_stood():
+    a, b = assert_human_blind(far_mason(False), far_mason(True), ticks=80)
+    assert a.hit.bid in a.buildings and b.hit.bid not in b.buildings and b.hit.bid in b.hrows and b.lost_known(b.hit.bid) is b.hit
+    va, vb = workers(a)[0], workers(b)[0]
+    assert va.job == vb.job == ("plan", a.hit.bid, 1) and va.dest == vb.dest and math.dist(va.dest, a.hit.door) < 3
+    assert math.dist((va.x, va.y), (a.play[0] + 5, a.play[1] + 5)) > 5
+    for _ in range(4000):  # they get there, see the gap and forget the wall
+        b.step(DT)
+        if b.hit.bid not in b.hrows:
+            break
+    assert b.hit.bid not in b.hrows and b.lost == {}
+
+
+@pytest.mark.parametrize("stone,second", [(15 + 15, True), (15 + 14, False)])
+def test_the_stone_for_a_wall_gone_unseen_stays_promised(stone, second):
+    jobs = []
+    for gone in (False, True):
+        g = game()
+        far_mason(gone, n=1, stone=stone)(g)
+        v = workers(g)[1]
+        g.order_plan("h0", [v])
+        g.plan_todo = [("up", next(b.bid for b in g.buildings.values() if b.kind == "wall" and b is not g.hit))]
+        g._plan_give([v])
+        jobs.append(v.job[0] == "plan" and len(v.job) == 3)
+    assert jobs == [second, second]

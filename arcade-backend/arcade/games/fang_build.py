@@ -250,7 +250,8 @@ class PlanBuild:
             if v.alive and v.job and v.job[0] in ("plan", "build") and v.job[1]:
                 at[v.job[1]] = at.get(v.job[1], 0) + 1
                 if len(v.job) > 2 and v.job[0] == "plan":
-                    promised += UPGRADE[self.buildings[v.job[1]].kind][0] if v.job[1] in self.buildings else 0
+                    row = self.hrows.get(v.job[1])  # what they remember: a wall gone unseen keeps its stone
+                    promised += UPGRADE[KINDS[row[0][1]]][0] if row is not None else 0
         left = []
         for n, (what, item) in enumerate(self.plan_todo):
             if not free:
@@ -345,7 +346,8 @@ class PlanBuild:
             if snap is None or self._plan_ident(snap[0]) in self.town_out:
                 self._plan_idle(u)
                 return
-            x, y, near = (snap[0][2] + snap[0][4]) / 2, (snap[0][3] + snap[0][5]) / 2, 1.0
+            was = self.lost_known(bid)  # the same spot as if it stood: the way there tells nothing
+            (x, y), near = self._slot(u, *(was.door if was is not None else (u.x, u.y)), lost=was), 0.5
         elif b.done and (b.stone or not up):
             self._plan_idle(u)
             return
