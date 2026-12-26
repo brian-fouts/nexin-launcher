@@ -332,9 +332,10 @@ export class FangSound {
     }
   }
 
+  /** VS: the smith's hammer on the anvil, on its contact frame (FangScene.onAnvil). */
+  anvil(uid: number, x: number, y: number, now: number) { this.emit("anvil", x, y, now, uid === this.me, uid); }
   /** A mallet blow at (x, y) by unit `uid`, the frame its clip meets the work (FangScene.onBlow); `stone`: a stone wall
    *  or gate, or a brazier. */
-  anvil(uid: number, x: number, y: number, now: number) { this.emit("anvil", x, y, now, uid === this.me, uid); }
   blow(uid: number, x: number, y: number, stone: boolean, now: number) { this.emit(stone ? "repairStone" : "repair", x, y, now, uid === this.me, uid); }
 
   /** Dawn's rooster / nightfall's far howl: not positional, not tied to any real wolf (brief). */
