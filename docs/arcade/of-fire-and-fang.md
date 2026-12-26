@@ -6958,6 +6958,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
         whose way back starts elsewhere. Day only: nothing changes at night. 1v1 Normal, seeds 1-96, before -> after: 1 -> 0 dead, siege on night 2 in 82 -> 83.
       - **Sims:** `test_seeded_1v1_normal_nights_make_contact...[2-2]` fails since: seed 2's bot, which skipped night 2 for want of blood (the test excuses that), now makes
         contact at 145 s, past the 120 s. It comes from difference (2). Over seeds 1-40 on night 2 nothing moved: 4 late or without contact before and after, median 99 s.
+        Passes again since VS's fix round 1: its contact is still at 145 s, but a bot that was shot out of an early entry now has until 155 s.
 18. **VS3b forge** - game-dev; arcade-backend; no deploy. "Numbers (VS)" items 7 and 8; VS-R7, R8, R14 to R22.
     - `forge` last in `KINDS`, with `COST`, `HP`, `BUILD_S`, `FOOT`, `BOX` (size note) and the client's parity data in one change (R14).
     - **`can_place` takes the facing for a forge** (R15): the smith's stand cell must be free at placement and stays free afterwards. Two refusals,
