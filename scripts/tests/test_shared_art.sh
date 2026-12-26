@@ -24,6 +24,9 @@ python3 "$ROOT/scripts/fang-map-export.py" --check > /dev/null; check "arcade-fr
 # ... and no client file holds a town plan's layout (docs/tech TP-R1): a vampire's browser would
 python3 "$ROOT/scripts/tests/test_fang_plans_private.py" --self-test > /dev/null && python3 "$ROOT/scripts/tests/test_fang_plans_private.py" > /dev/null
 check "no frontend holds a Fang town plan (scripts/tests/test_fang_plans_private.py)" 0 $?
+# ... and the torch light the page draws is the server's (LS-R4): the backend's own tests run without the frontend's folder
+python3 "$ROOT/scripts/tests/test_fang_light_fixture.py" --self-test > /dev/null && python3 "$ROOT/scripts/tests/test_fang_light_fixture.py" > /dev/null
+check "arcade-frontend fangLight.fixture.json is the server's light (scripts/tests/test_fang_light_fixture.py)" 0 $?
 # the arcade's vampire and red deer are the Menagerie's files (same sha256 in both art.locks)
 lock_sha() { grep -E "^#   [0-9a-f]{64}  $2\$" "$ROOT/$1/art.lock" | awk '{print $2}'; }
 for f in characters/game/fang-hero.glb characters/game/fang-vampire.glb characters/game/red-deer.glb characters/game/red-deer-hind.glb \

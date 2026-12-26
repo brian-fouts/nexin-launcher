@@ -107,13 +107,13 @@ pin_tag() { # kustomization service tag: set newTag of the image named <service>
 run() { if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ $*"; else "$@"; fi; }
 
 # cto AG5: the shared copies (animGraph.ts, the Fang art, ...) must be byte-identical before a frontend that holds one
-# ships: test_shared_art.sh (no Docker, < 2 s) runs before the lock for matchmaker-frontend / arcade-frontend; a FAIL
+# ships: test_shared_art.sh (no Docker, < 2 s) runs before the lock for matchmaker-frontend / arcade-frontend / arcade-backend; a FAIL
 # stops the deploy (a drifted copy never ships).
 shared_art_gate() {
   local s log
   for s in "$@"; do
     case "$s" in
-      matchmaker-frontend|arcade-frontend)
+      matchmaker-frontend|arcade-frontend|arcade-backend)  # the backend: Fang's map, samples and light fixture are made from it
         echo "== shared copies (scripts/tests/test_shared_art.sh)"
         log=$(mktemp)
         "${SHARED_ART_TEST:-scripts/tests/test_shared_art.sh}" > "$log" 2>&1 && { rm -f "$log"; return 0; }
