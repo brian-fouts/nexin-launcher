@@ -13,7 +13,7 @@ from arcade import catalog, room as room_mod
 
 from arcade.games import fang, fang_vampire
 
-from . import test_fang_forge as fo, test_fang_repair as rp, test_fang_sabotage as sab, test_fang_skills as sk
+from . import test_fang_forge as fo, test_fang_town as tn, test_fang_repair as rp, test_fang_sabotage as sab, test_fang_skills as sk
 from .conftest import BOT, Clock, Sock, lineup, make_room, seat
 
 SLUGS = sorted(catalog.GAMES)
@@ -28,7 +28,7 @@ BOT_CODE = re.compile(r"^_?bot(_|$)|^_brain$")
 ACTIONS = re.compile(r"^_?(command|act|throw|fire|shoot|launch|lob|add_shot|stab|strike|engage|use|buy|sell|build|place|"
                      r"pay|beam|play|color|een|catch|draw_cmd|upgrade|jump|swap|select|drop_flag|boost|eat|order_mend|"
                       r"start_sabotage|claw|free_act|give_by_hand|unhand|order_forge|unsmith|forge_act|"
-                     r"choose)(_|$)")
+                     r"choose|plan_act|order_plan|vote|propose|switch_plan)(_|$)")
 HELD = {  # what the one who drops out was holding or had ordered when the line went dead
     "bounty-hunters": [{"mx": 0, "my": 0, "gx": 800, "gy": 60, "ax": 800, "ay": 500}],
     "chonk-sticks": [{"mx": 0, "my": 0, "gx": 300, "gy": 80, "ax": 800, "ay": 300}],
@@ -450,6 +450,242 @@ def test_the_smith_a_person_named_stays_theirs_while_they_are_away():
     assert g.smithies[b.bid].smith == 0
 
 
+# ------------------------------------------------------------ Of Fire and Fang: the town plan (TP step 26, TP-R19)
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+def test_nobody_votes_on_the_town_plan_for_a_person(here):
+    """A person with two Hard bot teammates and the vote of the start open: nobody picks for them, no bot picks or proposes,
+    and with no vote at all it is the random default that comes, not a bot's wish."""
+    g = rp.game(bots=2, vampires=3, skill="hard")
+    leave(g, "h0", here)
+    acts, _ = spy_on_actions(g, set(g.by_pid))
+    g.vampire_bot = lambda u: None
+    r, stood = g.town_round, set(g.buildings)
+    g.res.update(wood=9999, stone=9999)
+    while g.town_round is not None:
+        assert g.town_round is r and r.picks == {} and g.town_plan == -1 and g.t < 31
+        assert set(g.buildings) == stood  # no bot's site before the vote is over
+        g.step(rp.DT)
+    for _ in range(30 * g.TICK):
+        g.step(rp.DT)
+        assert g.town_plan == g.town_default and g.town_round is None and g.town_rounds == 1
+    assert not [a for a in acts if a[0].lstrip("_").startswith(("plan_act", "vote", "propose"))]
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
+def test_no_bot_changes_a_persons_town_plan(night, here):
+    """Their plan has gone off the offer and a dawn passes: it stays, no vote opens, nothing is proposed."""
+    g = rp.game(bots=2, vampires=3, skill="hard")
+    tn.decide(g, tn.T.FIRELIGHT)
+    ver = g.town_ver
+    leave(g, "h0", here)
+    rp.clock(g, rp.FALL + 30 if night else 540 + 30)
+    g.res["wood"] = 0
+    acts, _ = spy_on_actions(g, set(g.by_pid))
+    g.vampire_bot = lambda u: None
+    g.town_dawn()
+    assert tn.T.FIRELIGHT in g._town_scarce and (tn.T.FIRELIGHT, tn.T.OK) in g.town_offer
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+    assert g.town_plan == tn.T.FIRELIGHT and g.town_ver == ver and g.town_round is None and g.town_rounds == 1
+    assert not [a for a in acts if a[0].lstrip("_").startswith(("plan_act", "vote", "propose"))]
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
+def test_nobody_orders_the_plan_built_for_a_person(night, here):
+    """TP-R19, 3 and 4: a plan in force, a hurt wall and stock for everything, a person and three Hard bots: for 60 s nobody
+    gets the "Build the plan" order, and nobody mends, makes stone, builds a forge, tears down or cancels anything."""
+    g = rp.game(bots=3, vampires=3, skill="hard")
+    tn.decide(g, tn.T.STONE_RING)
+    wall = rp.build(g, hp=0.4)
+    rp.clock(g, rp.FALL + 30 if night else 60)
+    g.day = 4  # stone is on the bots' list from day 3
+    g.res.update(wood=9999, stone=9999)
+    leave(g, "h0", here)
+    acts, _ = spy_on_actions(g, set(g.by_pid))
+    orders = []
+    for name in ("order_plan", "order_mend", "order_forge", "cancel_site", "_tear_step"):
+        real = getattr(g, name)
+        setattr(g, name, lambda *a, _n=name, _r=real, **k: (orders.append(_n), _r(*a, **k))[1])
+    g.vampire_bot = lambda u: None
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+        g._side_sees_buildings(rp.H, only=[b for b in (wall,) if b.bid in g.buildings], force=True)
+    assert g.town_plan == tn.T.STONE_RING and not g.bot_village() and not [a for a in acts if a[1] == "h0"]
+    assert orders == [] and not g.planners and not g.plan_sites and g.plan_calcs == 0
+    assert not any(u.plan or u.job and u.job[0] in ("plan", "repair", "forge", "teardown") for u in rp.workers(g))
+    assert not any(b.kind == "forge" for b in g.buildings.values()) and wall.hp <= 0.4 * wall.max
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+def test_the_plan_order_a_person_gave_goes_on_with_exactly_those_villagers(here):
+    """TP-R19, 3 and 7: they build on, nobody joins or is taken off, and what the person took down stays down."""
+    g = rp.game(bots=3, vampires=3, skill="hard")
+    tn.decide(g, tn.T.STONE_RING)
+    rp.clock(g, 60)
+    g.res.update(wood=9999, stone=9999)
+    first = tn.P.ident(g.town_lays[0]["pieces"][0])
+    g.town_out.add(first)
+    g.town_ver += 1
+    vs = rp.workers(g)[:2]
+    hero = g.units[g.by_pid["h0"]]
+    hero.x, hero.y = vs[0].x, vs[0].y
+    g.command("h0", {"t": "cmd", "c": "plan", "v": [v.uid for v in vs]})
+    leave(g, "h0", here)
+    begun, _ = spy_on_actions(g, {"h0"})
+    g.vampire_bot = lambda u: None
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+        assert g.planners <= {v.uid for v in vs}
+    assert all(v.plan and v.mend_by == "h0" and v.by_hand for v in vs if v.alive) and begun == []
+    up = {tn.P.ident(p) for p in g.town_lays[0]["pieces"]} & {g._plan_ident(b.row()) for b in g.buildings.values()
+                                                             if b.owner == "h0"}
+    assert len(up) >= 3 and first not in {g._plan_ident(b.row()) for b in g.buildings.values()}
+
+
+def bots_beside(skill="hard", night=False, here=True, plan=tn.T.STONE_RING, stock=9999, bots=3):
+    """A person with three bot teammates, plan in force: (game, the buildings that stand)."""
+    g = rp.game(bots=bots, vampires=3, skill=skill)
+    tn.decide(g, plan)
+    rp.clock(g, rp.FALL + 30 if night else 60)
+    g.day = 4  # past every day a bot waits for: forge from 2, stone from 3
+    g.res.update(wood=stock, stone=stock)
+    leave(g, "h0", here)
+    g.vampire_bot = lambda u: None
+    return g, set(g.buildings)
+
+
+def new_sites(g, was):
+    return [b for b in g.buildings.values() if b.bid not in was]
+
+
+@pytest.mark.parametrize("skill", ["easy", "normal", "hard"])
+@pytest.mark.parametrize("plan", range(3))
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("night", [False, True], ids=["day", "night"])
+def test_all_a_bot_builds_beside_a_person_is_a_wooden_piece_of_their_plan(night, here, plan, skill):
+    """TP-R19, 4, 5 and 8: with stock for everything, on day 4. Its own site, one at a time, with an unmarked villager; and
+    by day there is something to look at."""
+    g, was = bots_beside(skill, night, here, plan)
+    lay = g.town_lays[plan]
+    share = {tn.P.ident(p) for p in (lay["pieces"] if skill != "easy" else [lay["inner"][0], tn.P.BELL_PIECE]) if p[0] != "forge"}
+    begun, _ = spy_on_actions(g, {"h0"})
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+        own = [b.owner for b in new_sites(g, was) if not b.done]
+        assert len(own) == len(set(own))
+    new = new_sites(g, was)
+    assert {b.owner for b in new} <= g.bots and {g._plan_ident(b.row()) for b in new} <= share
+    assert not any(b.stone or b.kind == "forge" for b in g.buildings.values()) and not g._upgrading and begun == []
+    assert bool(new) != night and was <= set(g.buildings)
+    if not night:
+        assert len(new) == 2 if skill == "easy" else len(new) > 3
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+def test_bots_never_finish_a_persons_town_beyond_wood(here):
+    """The whole wood tier stands, a bot's own walls among it: no stone, no forge, no lost starter light, nothing at all."""
+    g, _ = bots_beside(here=here)
+    bot = next(p for p in g.bots if g._side_of(p) == fang.HUMANS)
+    for p in g.town_lays[0]["pieces"]:
+        if p[0] != "forge":
+            assert g.place_building(p[0], *tn.P.spot(g, p), f=p[3], done=True, owner=bot) is not None
+    lost = next(b for b in g.buildings.values() if b.kind == "torch" and b.owner is None and not g.is_hearth(b))
+    g.destroy_building(lost.bid)
+    g._side_sees_buildings(rp.H, force=True)
+    was = set(g.buildings)
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+    assert set(g.buildings) == was and not any(b.stone for b in g.buildings.values()) and not g._upgrading
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+@pytest.mark.parametrize("kind", ["gate", "tower", "brazier"])
+def test_a_bot_leaves_the_person_the_price_of_a_tower(kind, here):
+    """TP-R19, 6: the reserve + 40 wood + 10 stone + the price - 1 of either good: nothing is built; at the price, one piece."""
+    from arcade.games.fang_village import BURN, COST
+    for short in ("wood", "stone", None):
+        g, _ = bots_beside(here=here, plan=tn.T.FIRELIGHT, bots=1)
+        while (it := g.plan_next(None))[1] != kind:
+            g.place_building(*it[1:4], f=it[5], done=True)
+        wood, stone = g.plan_reserve()
+        keep = {"wood": max(25, wood + BURN.get(kind, 0)) + 40, "stone": max(5, stone) + 10}
+        full = {k: n + COST[kind].get(k, 0) for k, n in keep.items()}
+        if short:
+            if not COST[kind].get(short):
+                continue
+            full[short] -= 1
+        was = set(g.buildings)
+        x, y = g.storehouses()[0].door
+        for u in g.units.values():  # nobody stands on the piece's spot
+            if u.side == rp.H:
+                u.x, u.y = g._walkable(x, y)
+                u.job, u.carry = ("hold", u.x, u.y) if u.pid is None else None, None
+        g._gather = lambda *a: None  # nobody brings anything in
+        g.bot_arm = lambda u: None
+        for _ in range(60 * g.TICK):
+            g.res.update(full if set(g.buildings) == was else {})
+            g.step(rp.DT)
+            assert all(g.res[k] >= n for k, n in keep.items()), (short, g.res)
+        new = new_sites(g, was)
+        assert [b.kind for b in new] == ([] if short else [kind]), short
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+def test_bots_neither_put_back_what_the_person_removed_nor_touch_their_site(here):
+    """TP-R19, 7."""
+    g, _ = bots_beside(here=here)
+    first, second, third = g.town_lays[0]["pieces"][:3]
+    x, y = tn.P.spot(g, first)
+    mine = g.place_building(second[0], *tn.P.spot(g, second), f=second[3], owner="h0")
+    bots_ = g.place_building(first[0], x, y, f=first[3], done=True, owner=next(iter(g.bots)))
+    g._person_removed(bots_)
+    g.destroy_building(bots_.bid)
+    g._side_sees_buildings(rp.H, force=True)
+    for _ in range(60 * g.TICK):
+        g.step(rp.DT)
+    stand = {g._plan_ident(b.row()): b for b in g.buildings.values()}
+    assert tn.P.ident(first) not in stand and tn.P.ident(third) in stand
+    assert g.buildings.get(mine.bid) is mine and mine.owner == "h0" and mine.work == 0 and not mine.done
+
+
+@pytest.mark.parametrize("here", [True, False], ids=["idle", "away"])
+def test_no_bot_starts_a_site_while_a_vote_is_open(here):
+    """Somebody else proposed; what a bot had begun it finishes."""
+    g, was = bots_beside(here=here)
+    for _ in range(20 * g.TICK):
+        g.step(rp.DT)
+    assert new_sites(g, was)
+    g._town_open(1, 1)
+    was = set(g.buildings)
+    for _ in range(29 * g.TICK):
+        g.step(rp.DT)
+    assert g.town_round is not None and set(g.buildings) == was
+
+
+def test_a_village_whose_persons_all_left_is_no_all_bot_village():
+    """The bots go on inside the same limits, and at a dawn with their plan off the offer it stays."""
+    g, was = bots_beside(here=False, plan=tn.T.FIRELIGHT)
+    assert not g.bot_village() and g.bot_keep()["wood"] >= 25 + 40
+    g.res["wood"] = 0
+    g.town_dawn()
+    assert g.town_plan == tn.T.FIRELIGHT and tn.T.FIRELIGHT in g._town_scarce
+
+
+def test_a_bots_seat_can_neither_vote_nor_propose_beside_a_person():
+    g = rp.game(bots=2)
+    bot = next(p for p in g.bots if g._side_of(p) == fang.HUMANS)
+    for here in (True, False):
+        g.set_connected("h0", here)
+        g.command(bot, tn.vote(g, 1))
+        assert g.town_round.picks == {}
+    tn.decide(g, 0)
+    tn.ready(g, bot)
+    g.command(bot, tn.propose(1))
+    assert g.town_plan == 0 and g.town_round is None
+
+
 # ------------------------------------------------- Of Fire and Fang: jobs given by hand and Free (VS step 17a)
 def shared_village(marked):
     """A person and three bot teammates, on Hard: plenty of stock, a plan to build, a tower to man, a wall to mend,
@@ -474,7 +710,7 @@ def spy_on_bot_orders(g, folk):
 
     def look(v):
         return v.job, v.leader, v.errand, list(v.errands), v.mend, v.mend_by, v.by_hand, v.aside, v.post, v.uid in g._arming, \
-            v.forge
+            v.forge, v.plan
 
     def think(u, dt):
         was = {v.uid: look(v) for v in folk if v.alive}

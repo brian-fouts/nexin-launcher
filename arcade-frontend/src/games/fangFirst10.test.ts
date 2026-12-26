@@ -84,6 +84,7 @@ describe("audit #1: night losses", () => {
     l.add("Dirk", undefined);
     l.add("Finn", "east of the village");
     expect(l.dawnLine()?.text).toBe("Last night: 5 villagers lost, 3 east of the village, 1 in the village, 1 unaccounted for");
+    expect(l.dawnLine(true)?.text).toBe("Last night: 5 villagers lost, 3 east of the village, 2 elsewhere"); // the plan panel is open
     l.clear();
     expect(l.count).toBe(0);
   });
@@ -164,7 +165,7 @@ describe("art 2026-12-20: the panel's right half holds the hint (no unused scree
     expect(css).toMatch(/\.hud-news \{[^}]*flex: 1 1 0/);
     expect(css).toMatch(/\.cmdbar\.news \.hud-news \.hud-hint \{[^}]*inset: 0/);
     const src = readFileSync(new URL("./fang.ts", import.meta.url), "utf8");
-    expect(src).toMatch(/new Hud\(c, \{ game: "of-fire-and-fang", grid: FANG_GRID, news: true \}\)/);
+    expect(src).toMatch(/new Hud\(c, \{ game: "of-fire-and-fang", grid: FANG_GRID, news: true, sink: /);
   });
 });
 

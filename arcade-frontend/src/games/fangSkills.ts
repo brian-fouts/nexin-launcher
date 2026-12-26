@@ -126,12 +126,12 @@ const plural = (w: Weapon, n: number) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** The village's row while a forge stands (or stood): ["Forge: bow 40%", "ready: 2 bows, 1 axe"]. */
 export function forgeRow(f: ForgeNow): [string, string] {
   const ready = FORGE_ORDER.filter((w) => f.rack[w] > 0).map((w) => plural(w, f.rack[w])).join(", ");
-  return [f.begun ? `Forge: ${f.begun} ${f.pct}%` : f.smith ? "Forge: at rest" : "Forge: no smith", ready ? `ready: ${ready}` : "none ready"];
+  return [f.begun ? `Forge: ${f.begun} ${f.pct}%` : f.smith ? "Forge: at rest" : "Forge: nobody works it", ready ? `ready: ${ready}` : "none ready"];
 }
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 /** The server's words for a forge without room before it, and for a building on a smith's spot (REFUSALS). */
-export const FORGE_FRONT = "No room for the smith: turn the forge", FORGE_YARD = "The smith works here: build elsewhere";
+export const FORGE_FRONT = "No room to work there: turn the forge", FORGE_YARD = "The forge needs this spot: build elsewhere";
 /** What the ghost knows of a smith's spot (VS-R15), before the click: `kind` on footprint `r` at facing `f` among the known
  *  buildings and the map's rocks and trunks. The server judges the click. */
 export function smithTrouble(kind: Kind, r: Rect, f: number, rows: readonly BuildingRow[], map: { cell: number; play: number[]; occluders?: Rect[]; trees?: number[][] }): string | null {
@@ -154,7 +154,7 @@ export function smithTrouble(kind: Kind, r: Rect, f: number, rows: readonly Buil
 /** The forge's popover: what the village's forges make next. Opened by a click on a finished forge with nobody picked, or
  *  C; its pictures are the Arm row's. */
 export const FORGE_SHOP: ShopDef = {
-  title: "The forge makes", key: "c", hint: "Click a weapon: the forge makes it from the next one on",
+  title: "The forge makes", key: "c", compactWhenLow: true, paleHover: true, hint: "Click a weapon: the forge makes it from the next one on",
   items: WEAPONS.map((w) => ({ key: armKey(w), placeholder: { bow: ")", sword: "†", axe: "ᚠ", pike: "↑" }[w] })),
 };
 /** fang_village.BURN: the wood each light burns a night (the shared fixture holds them equal). */
@@ -169,12 +169,12 @@ export function forgeItems(f: ForgeNow | null, v: Village | null, lamps = 0): Sh
   return FORGE_SHOP.items.map((i) => {
     const w = armOf(i.key)!, c: Record<string, number> = FORGE_COST[w], next = f?.make === w, now = f?.begun === w, cap = f?.cap ?? 2;
     const short = v ? shortfall(c, v.stock).map(([k]) => k) : [];
-    const no = short.length ? `not enough ${short.join(" and ")}` : v && v.stock.wood - lamps < (c.wood ?? 0) ? "wood kept for the lights" : null;
+    const no = short.length ? "too little" : v && v.stock.wood - lamps < (c.wood ?? 0) ? "wood kept for the lights" : null;
     const why = no ?? ((f?.rack[w] ?? 0) + (now ? 1 : 0) >= cap ? "when one is taken" : null);
     return { key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: `${f?.rack[w] ?? 0} ready`, cost: 0, price: costLine(c), poor: !!no,
-      held: next, mark: now ? "making" : next ? "next" : "", head: next ? `${now ? "Making this" : "Next"}: ${costLine(c)} each${why ? `${now ? ". The next: " : ", "}${why}` : ""}` : undefined,
+      held: next, mark: now ? "making" : next ? "next" : "", head: next ? `${now ? "Making this" : "Next"}: ${costLine(c)}${why ? `${now ? ". The next: " : ", "}${why}` : ""}` : undefined,
       foot: now ? "On the anvil. Click: keep making this" : `Click: the forge makes this next, ${cap} kept ready`, about: ABOUT[i.key],
-      ...(no ? { fullText: `Now: ${no}. Click: make this next` } : {}) };
+      ...(no ? { fullText: `${short.length ? `Now: not enough ${short.join(" and ")}` : `Now: ${no}`}. Click: make this next` } : {}) };
   });
 }
 /** fang_forge.FORGE_COST (the shared fixture holds them equal). */
@@ -184,7 +184,7 @@ export const choiceLine = (w: Weapon, begun: Weapon | null = null) => (w === beg
 export const rackReady = (f: ForgeNow | null | undefined, w: string | null) => (f && w ? f.rack[w as Weapon] ?? 0 : 0);
 
 // ------------------------------------------------------------------------------------------ first meetings (item 9)
-export const FORGE_HINT = "Build a forge (B): a smith makes weapons for less.";
+export const FORGE_HINT = "Build a forge (B): any villager can make weapons there, for less.";
 export const FORGE_HINT_AFTER_S = 60, FORGE_HINT_QUIET_S = 20;
 /** fx "title" (once a match, to the humans alone): the village's first title, with the name, which no view sends. */
 export interface FirstTitle { n: string; c: number }

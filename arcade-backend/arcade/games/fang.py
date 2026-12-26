@@ -7,17 +7,18 @@ torches (lit from dusk to dawn), per-side sight by a simple radius (N11; full pe
 win check (a side with no units alive loses; vampire death is final in v1). The economy, combat, creatures and
 evidence come in steps 5-9; their caps are here already (cto: caps are module constants, an act past a cap is a no-op).
 
-The static map never goes in a snapshot (cto N2): views carry only `map_id` + `map_hash`; the client has its copy
+The static map never goes in a snapshot (cto N2): only a static carries its `map_id` + `map_hash`; the client has its copy
 (arcade-frontend/src/games/fangMap.json, written by scripts/fang-map-export.py). Units go as one flat int list (N1)."""
 import math
 import time
 
-from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_skills, fang_sun, fang_vampire, fang_village
+from . import fang_bots, fang_creatures, fang_dev, fang_maps, fang_shade, fang_skills, fang_sun, fang_town, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
 from .fang_botday import BotDay
 from .fang_botnight import BotNight
 from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
+from .fang_build import PlanBuild
 from .fang_creatures import CreatureRules
 from .fang_forge import Forge
 from .fang_night import DuskReturn
@@ -26,6 +27,7 @@ from .fang_sabotage import Sabotage
 from .fang_skills import Skills
 from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_teach import Teach
+from .fang_town import TownPlans
 from .fang_vampire import VampireCore
 from .fang_visit import BotVisit
 from .fang_village import Building, Village
@@ -157,6 +159,7 @@ class Unit:
         self.mend = False
         self.mend_by = self.mend_base = self.mend_tgt = None
         self.forge = None  # the other standing order: the forge it is the smith of (fang_forge; the job before: mend_base)
+        self.plan = False  # the third: it builds the town plan (fang_build; who gave it: mend_by)
         self.errand = False
         self.fsteer = None
         # villager skills (fang_skills, VS-R1, R12), None for everybody else: base work and value per skill, progress not
@@ -240,7 +243,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, Repairs,
+class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules, Perception, VampireCore, SunRules, DuskReturn, Skills, Forge, PlanBuild, TownPlans, Repairs,
            Sabotage, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
@@ -297,6 +300,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self.vknown_ver = 0
         self.vrows: dict = {}  # vampires' memory (owner uid 0 in every row)
         self.hrows: dict = {}  # humans' memory
+        self.lost_builds: dict = {}  # buildings gone that the humans may still remember: bid -> Building as it was (`lost_known`)
         self.hknown_ver = 0
         self._mstatic = {}  # side -> ((static_version, memory version, light count), key, payload)
         self.sight_no = 0
@@ -312,6 +316,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self._skills_init()  # step 17a: villager skills, "given by hand" (fang_skills)
         self._repair_init()  # the villagers' Repair job (fang_repair)
         self._forge_init()  # step 18 (VS): the forge and the weapon rack (fang_forge)
+        self._town_init()  # step 26 (TP): the town plan, its offer and votes (fang_town)
+        self._build_init()  # step 27a: who builds it (fang_build)
         self._sabotage_init()  # step 11 (RP): a gate's bar, a brazier
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
@@ -493,8 +499,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         self._creatures_begin(h, v)  # step 8: wild bears, boars, wolves at the dens (N2)
         if self.scenario:
             fang_dev.apply(self, self.scenario)
-        if any(u.side == HUMANS and u.pid in self.bots for u in self._players()):
-            self.bot_ring()  # cto RV3: the ring plan (~13 ms Mac) at match start, never in a play tick
+        self._town_begin()
         self._sight()
 
     def _walkable(self, x, y):
@@ -506,7 +511,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
     ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest",
-            "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow", "cmd", "sabotage", "forge")
+            "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow", "cmd", "sabotage", "forge", "plan")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -591,6 +596,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             self.on_phase(was, self.phase)  # torches burn at dusk, upkeep at dawn (fang_village)
         if self.started:
             self.villagers_step(dt)
+            self._town_tick()
         for u in self.units.values():
             if not u.alive:
                 continue
@@ -694,6 +700,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             self.at_dawn_starve()
         self.creatures_phase(was, now)  # step 8: the day / night control switch
         if now == "dawn" and was == "night":
+            self.town_dawn()
             self.creatures_dawn()  # step 8 review: after the herds' regrowth (fang_village._dawn), dens refill
         self.village_night(now)
         self.night_summary_phase(was, now)  # step 11: the night's lines at dawn (own side only)
@@ -1078,6 +1085,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 reach = r["see"] + math.hypot(row[4] - row[2], row[5] - row[3]) / 2
                 if eyes_near(cx, cy, reach):
                     del mem[bid]
+                    if side == HUMANS:
+                        self.lost_builds.pop(bid, None)
                     changed = True
         if changed:
             if side == VAMPIRES:
@@ -1129,7 +1138,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             return True
         uid = self.by_pid.get(pid)
         me = self.units.get(uid) if uid is not None else None
-        if k == "title":  # VS-R8: the humans' alone, and no watcher's, not even of a bots-only room or after the end
+        if k in ("plan", "title"):  # TP-R8, VS-R8: the humans' alone, and no watcher's, not even of a bots-only room or after the end
             return me is not None and me.side == HUMANS
         if me is None:
             return bool(self.result) or self.bots_only()
@@ -1196,8 +1205,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             if me.side == HUMANS and self.ghosts:
                 rows += self.ghost_rows()
 
-        out = {"map_id": self.map_id, "map_hash": self.map_hash, "phase": self.phase,
-               "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
+        # the map's id and hash and the speed: in the static (N1c)
+        out = {"phase": self.phase, "clock": round(self.t, 1), "day": self.day, "u": rows}
         dr = self.drag_rows(set(rows[0::7]), me.side if me is not None else None)
         if dr:
             out["dr"] = dr  # F6: [vampire uid, body uid, drag m/s x 10]; the body row is the grip point (fang_vampire)
@@ -1207,6 +1216,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             out["me"] = {"id": me.pid, "u": me.uid, "side": me.side, "hp": round(me.hp), "max": me.max, "alive": me.alive}
             if me.side == HUMANS:
                 out.update(self.village_view())  # stock, villagers, berry bushes (humans only)
+                out.update(self.town_view(pid))  # an open vote on the town plan
                 # 6c: the status slot's follower count (own units); step 7 FO3: one who fell out of every human's
                 # sight still counts until its missing notice reaches this player
                 fol = self.followers(me)
@@ -1214,7 +1224,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 out["me"]["fw"] = sum(1 for v in fol if v.kind == VILLAGER)  # step 7 (5da1c411): the workers among them
                 # step 9 (18f97712): the Ready tiles: own followers in the order they joined, 1 = on a building errand
                 out["me"]["fl"] = [[v.uid, 1 if v.errand else 0] for v in sorted(fol, key=lambda v: v.fol_n)]
-                out["ev"] = self.evidence_rows(self.knowledge(pid))  # step 8 (K2): only the evidence this player found
+                out.update(self.evidence_view(self.knowledge(pid)))  # step 8 (K2): only the evidence this player found
                 # step 14 (FE2, owner-asked exception to K1): where the other human heroes are, for the edge arrows:
                 # ids + x, y only, to human players only (vampire views never carry it)
                 out["al"] = [[u.uid, round(u.x * 10), round(u.y * 10)] for uid in self.by_pid.values()
@@ -1262,7 +1272,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
         a remembered building still standing shows its light live (it is the map's lit pool, cto ruling), a gone one
         the light it had; lights without a building (tests, max load) are live."""
         mem = self.vrows if side == VAMPIRES else self.hrows
-        ver = (self.static_version, self.sab_ver, self.vknown_ver if side == VAMPIRES else self.hknown_ver, len(self.lights))
+        ver = (self.static_version, self.sab_ver, self.vknown_ver if side == VAMPIRES else self.hknown_ver, len(self.lights),
+               self.town_ver if side == HUMANS else 0)
         hit = self._mstatic.get(side)
         if hit is None or hit[0] != ver:
             owned = {id(b.light) for b in self.buildings.values() if b.light is not None}
@@ -1271,7 +1282,7 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
             lights = [self._seen_light(*mine[id(lt)]) if id(lt) in mine else list(lt)
                       for lt in self.lights if id(lt) not in owned or id(lt) in mine]
             lights += [list(light) for bid, (_, light) in mem.items() if bid not in self.buildings and light is not None]
-            payload = {"buildings": [list(row) for row, _ in mem.values()], "lights": lights}
+            payload = {"buildings": [list(row) for row, _ in mem.values()], "lights": lights, **(self.town_static() if side == HUMANS else {})}
             hit = (ver, ("v" if side == VAMPIRES else "h", hash(repr(payload))), payload)
             self._mstatic[side] = hit
         return hit[1], hit[2]
@@ -1301,9 +1312,8 @@ class Game(Teach, BotPlans, BotDay, BotVisit, BotNight, BotBrains, CreatureRules
                 "arms": {k: w["cost"] for k, w in fang_village.WEAPONS.items()},  # N17: the Arm row's prices
                 "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
                 "command_r": fang_village.COMMAND_R, **({"wings": 1} if self.wings else {}),  # N15: wing tiles shown
-                "quarry": self.quarry_place(),  # audit 10 / verifier 9: a greyed tile short of stone names the quarry
-                # first 10 minutes H8: the planned ring's segments (walls + gate), the "<k> of <n> walls" tip
-                **({"ring_n": len(self.bot_ring()["items"])} if self.started else {})}
+                "quarry": self.quarry_place()}  # audit 10 / verifier 9: a greyed tile short of stone names the quarry
 
 
 MAP_HASH = fang_maps.map_hash(fang_maps.MAPS[fang_maps.DEFAULT_MAP])
+fang_town.walks(fang_maps.MAPS[fang_maps.DEFAULT_MAP], MAP_HASH)  # 20 ms: when the server starts, not in a match

@@ -1,6 +1,7 @@
 """WebSocket entry: /ws/arcade/<slug>/?ticket=…&session_id=…  The ticket (from the launcher) says who you are and
 whether you play or watch; the Room does the rest."""
 import asyncio
+import json
 import logging
 from urllib.parse import parse_qs
 
@@ -19,6 +20,11 @@ class ArcadeConsumer(AsyncJsonWebsocketConsumer):
     room = None
     server = None
     limiter = None
+
+    @classmethod
+    async def encode_json(cls, content):
+        """Without the spaces `json.dumps` puts after every comma and colon (docs/tech/of-fire-and-fang.md N1b)."""
+        return json.dumps(content, separators=(",", ":"))
 
     def _query(self, key: str) -> str:
         qs = self.scope.get("query_string") or b""

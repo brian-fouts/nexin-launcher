@@ -25,7 +25,7 @@ run() { FAKE_LOG="$T/log" FAKE_RUNNING="$1" TEST_DB_WAIT=2 PATH="$T:$PATH" "$DIR
 grep -q "exited" "$T/err"; check "dead Postgres: says it exited" 0 $?
 : > "$T/log"; check "Postgres never ready: exits 1 after TEST_DB_WAIT" 1 "$(run true)"
 grep -q "not ready after 2s" "$T/err"; check "never ready: says so" 0 $?
-grep -q -- "--tmpfs /var/lib/postgresql/data" "$T/log"; check "db data on tmpfs (no anonymous volume)" 0 $?
+grep -q -- "--tmpfs /var/lib/postgresql" "$T/log"; check "db data on tmpfs (no anonymous volume)" 0 $?
 grep -q -- "rm -f -v nexin-test-db-" "$T/log"; check "cleanup removes the container's volumes" 0 $?
 
 # No local image (pruned): used to exit 1 with no output (pipefail on the empty grep). Now it builds the image once,

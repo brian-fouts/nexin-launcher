@@ -141,10 +141,10 @@ describe("joined walls: only where the server lets nobody through (TP-R4 b)", ()
     }
     return js;
   }
-  it.each(Object.keys(rings))("the %s bot ring: every opening joined, nothing outside the blocked cells, under 3k triangles", (name) => {
+  it.each(Object.keys(rings))("the %s town plans' line: every opening joined, nothing outside the blocked cells, under 3k triangles", (name) => {
     const js = inside(rings[name]), n = (f: string) => js.filter((j) => j.look.form === f).length;
-    // 1v1: 4 steps and 12 corners; 3v3: 13 and 10; 6v6: 18 and 12 (docs/arcade/of-fire-and-fang.md "Layouts built")
-    expect([n("step"), n("corner") + n("return")]).toEqual({ "1v1": [4, 12], "3v3": [13, 10], "6v6": [18, 12] }[name]);
+    // straight runs and four corners at every size (docs/arcade/of-fire-and-fang.md "Numbers (TP)" item 1); steps are hand-placed ones
+    expect([n("step"), n("corner") + n("return")]).toEqual([0, 4]);
     expect(js.reduce((t, j) => t + joinTris(j.look), 0)).toBeLessThanOrEqual(3000);
   });
   it.each(Object.keys(pairs))("hand-placed, %s: a join when the server shuts it, none when a body passes", (name) => {
@@ -186,10 +186,11 @@ describe("joined walls: in the village view (TP-R4 c, e)", () => {
     expect(v.joinCount()).toBe(0);
   });
   it("never casts: the casting batches hold the same with and without joins, and no batch is new where a site or gate stands", () => {
-    const rows = buildingRows(rings["6v6"].rows), v = new VillageView(testKit(), () => 0);
+    const line = rings["6v6"].rows.map((r) => [...r]), steps = pairs.step.rows.map((r) => [r[0] + 100, r[1], r[2] + 90, r[3], r[4] + 90, ...r.slice(5)]);
+    const rows = buildingRows([...line, ...steps]), v = new VillageView(testKit(), () => 0);
     rows[0].stage = 1; rows[1].stage = 1; rows[1].stone = true; // a wood and a stone site: bark:0 and stone:0 are there
     v.setBuildings(rows);
-    expect(v.joinCount()).toBeGreaterThan(20);
+    expect(v.joinCount()).toBe(5);
     const apart = new VillageView(testKit(), () => 0);
     apart.setBuildings(rows.map((r, i) => ({ ...r, x0: r.x0 + i * 100, x1: r.x1 + i * 100 }))); // the same pieces, no neighbours
     expect(apart.joinCount()).toBe(0);

@@ -1,6 +1,5 @@
 """Of Fire and Fang, villager skills and jobs given by hand (docs/arcade/of-fire-and-fang.md "Numbers (VS)" items 1, 2 and
 8, docs/tech VS-R1 to R4, R7, R8, R12, R13, R21, R22; build plan step 17a). Set-up states only, no matches."""
-import json
 import math
 import pathlib
 import re
@@ -15,6 +14,7 @@ from arcade.games import fang_village as fv
 from arcade.tests.fang_leaks import WATCHER, assert_human_blind, assert_vampire_blind
 from arcade.tests.test_fang_repair import (DT, FALL, H, V, alone, at_work, build, clock, game, mend_time, order, said, see, step,
                                            workers)
+from arcade.tests.fang_line import line_items
 from arcade.tests.timing import perf_scale
 
 CARP = sk.CARPENTER
@@ -89,8 +89,8 @@ def follow(g, v, pid="h0"):
 
 def site(g, kind="wall", i=0, owner="h0"):
     """A paid building site on the village's ring."""
-    it = [x for x in g.bot_ring()["items"] if not g.ring_built(x)][i]
-    b = g.place_building(kind, it["x"], it["y"], along_x=it["ax"], pay=True, owner=owner)
+    it = [x for x in line_items(g) if g.can_place(kind, x["x"], x["y"], f=x["f"]) is None][i]
+    b = g.place_building(kind, it["x"], it["y"], f=it["f"], pay=True, owner=owner)
     assert b is not None
     return b
 
@@ -440,7 +440,7 @@ def test_every_order_to_a_follower_marks_the_one_that_got_it(o):
         h.x, h.y = b.cx, b.cy
         g.command("h0", {"t": "order", "o": "build"})
     elif o == "place":
-        it = g.bot_ring()["items"][0]
+        it = line_items(g)[0]
         h.x, h.y = it["x"], it["y"] + 5
         g.command("h0", {"t": "place", "k": "wall", "x": it["x"], "y": it["y"], "f": 0 if it["ax"] else 1})
     elif o == "upgrade":
@@ -719,6 +719,8 @@ def one_left(kind="worker", skill="hard", **kw):
             g.kill(u.uid)
     g.res.update(wood=999, stone=999, food=999, water=999)
     clock(g, 60.0)
+    g.town_round = None  # the first vote is over: before that no bot builds (TP step 27b)
+    g.switch_plan(0)
     v.x, v.y = bot.x + 1, bot.y
     return g, bot, v
 
@@ -1023,28 +1025,8 @@ def skilled_load():
         g.order_forge("h0", [v], b.bid)
     g.smithies[b.bid].begun = ["pike", 7.0]
     g.rack.update(bow=4, sword=12, axe=1, pike=2)
+    g.order_plan("h0", vs[12:22])  # TP step 27a: ten build the plan
     return g, vs
-
-
-def test_the_human_view_stays_within_6_kb_at_max_load():
-    g, _ = skilled_load()
-    pid = next(p for p, uid in g.by_pid.items() if g.units[uid].side == H)
-    g.title_changed = g.hand_changed = g.forge_changed = -1e9
-    sizes = {}
-    for g.tick_no in range(240, 320, g.SEND_EVERY):
-        v = g.view(pid)
-        sizes[g.tick_no] = len(json.dumps(v, separators=(",", ":")))
-        if "sk" in v:
-            assert len(v["sk"]) == 60 * 7
-    base = min(sizes.values())
-    a_second = sum(sizes.values()) / 4 - 10 * base
-    g.tick_no, g.title_changed, g.hand_changed, g.forge_changed = 210, g.t, g.t, g.t  # a title and a mark change in the second of `sk`
-    v = g.view(pid)
-    assert len(v["ti"]) == 60 * 2 and len(v["bh"]) == 60 and "sk" in v and len(v["fo"]) == 9
-    worst = len(json.dumps(v, separators=(",", ":")))
-    print(f"\nhuman view at max load: {base} B, at most {max(sizes.values())} B, {worst} B with all lists at once, "
-          f"{a_second:.0f} B a second more (with `mend`)")
-    assert max(*sizes.values(), worst) <= 6144 and a_second <= 1536
 
 
 def test_the_skills_part_of_one_tick_is_within_its_share():

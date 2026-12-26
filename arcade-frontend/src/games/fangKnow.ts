@@ -272,13 +272,15 @@ export class NightLosses {
   }
   get count() { return this.names.size; }
   clear() { this.names.clear(); }
-  /** "Last night: 4 villagers lost, 3 east of the village, 1 in the village" (places most first); null with none. */
-  dawnLine(): InfoLine | null {
+  /** "Last night: 4 villagers lost, 3 east of the village, 1 in the village" (places most first); null with none.
+   *  `short` (the plan panel is open): only the first place, "3 east of the village, 1 elsewhere". */
+  dawnLine(short = false): InfoLine | null {
     const n = this.names.size;
     if (!n) return null;
     const by = new Map<string, number>();
     for (const at of this.names.values()) by.set(at, (by.get(at) ?? 0) + 1);
-    const parts = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([at, k]) => `${k} ${at || "unaccounted for"}`);
+    const top = [...by.entries()].sort((a, b) => b[1] - a[1]), parts = top.map(([at, k]) => `${k} ${at || "unaccounted for"}`);
+    if (short && parts.length > 1) parts.splice(1, parts.length, `${n - top[0][1]} elsewhere`);
     return { text: `Last night: ${n} villager${n === 1 ? "" : "s"} lost, ${parts.join(", ")}`, look: { tone: "danger" } };
   }
 }

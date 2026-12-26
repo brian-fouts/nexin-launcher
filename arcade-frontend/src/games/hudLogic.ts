@@ -37,6 +37,8 @@ export type SelRow = [string, string] | [string, string, "moss" | "rust"];
 export interface Selection { title: string; text?: string; rows?: SelRow[]; hint?: string;
   /** A respawn countdown (seconds, shown as given): a rust "Respawn" label and a bone number (art brief: status). */
   respawn?: string;
+  /** A row right under the title, whatever else is cut (Fang: "Firelight 12 of 34"). */
+  lead?: [string, string];
   /** A state line in brass (Flintlock: "You have the flag: bring it home!", "Protected 3"). */
   banner?: string;
   /** Fang's villager skills: always five rows of a glyph (svg markup of the game's own), a name and a percent; a shorter
@@ -65,7 +67,8 @@ export function selectionHtml(s: Selection | null): string {
   const bars = s.bars ? Array.from({ length: s.bars.rows }, (_, i) => s.bars!.list[i]).map((b) => b
     ? `<div class="hud-sel-bar"><i>${b.svg}</i><span>${esc(b.label)}</span><u><s style="width:${b.pct}%"></s>${s.bars!.marks.map((m) => `<em style="left:${m}%"></em>`).join("")}</u><b>${b.pct}</b></div>`
     : `<div class="hud-sel-bar"></div>`).join("") : "";
-  return `<div class="hud-sel-title${s.watching ? " dim" : ""}">${esc(s.title)}</div>${respawn}${banner}${text}${bars}${rows}` +
+  const lead = s.lead ? `<div class="hud-sel-row"><span>${esc(s.lead[0])}</span><b>${esc(s.lead[1])}</b></div>` : "";
+  return `<div class="hud-sel-title${s.watching ? " dim" : ""}">${esc(s.title)}</div>${lead}${respawn}${banner}${text}${bars}${rows}` +
     `${s.hint ? `<div class="hud-sel-hint">${esc(s.hint)}</div>` : ""}`;
 }
 
@@ -325,6 +328,14 @@ export class MessageQueue {
     if (!this.current) { this.current = m; this.version++; return; }
     this.pending.push(m);
     if (this.pending.length > MSG_MAX_PENDING) this.pending.shift();
+  }
+
+  /** Empties the queue and returns what it held, the visible line first (another place takes them over). */
+  takeAll(): HudMessage[] {
+    const all = this.current ? [this.current, ...this.pending] : [...this.pending];
+    this.pending.length = 0;
+    if (this.current) { this.current = null; this.version++; }
+    return all;
   }
 
   /** Drops a keyed message (e.g. the lag line once views come back). */

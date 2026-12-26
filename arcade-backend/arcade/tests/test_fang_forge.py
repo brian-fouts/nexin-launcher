@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from arcade.games import fang, fang_forge
+from arcade.games import fang, fang_forge, fang_plans as P
 from arcade.games import fang_skills as sk
 from arcade.games import fang_village as fv
 from arcade.tests.fang_leaks import WATCHER, assert_human_blind, assert_vampire_blind
@@ -221,7 +221,7 @@ def test_no_forge_without_room_for_its_smith(f, what):
                          along_x=f % 2 == 1, done=what != "ghost")  # end on to the front: over that cell and the next
         assert not g._smith_room(*g.footprint("forge", x, y, f % 2 == 0), f)
     why = g.can_place("forge", x, y, f=f)
-    assert why == "No room for the smith: turn the forge" and why.code == "forge_front"
+    assert why == "No room to work there: turn the forge" and why.code == "forge_front"
     others = [o for o in range(4) if g.can_place("forge", x, y, f=o) is None]
     assert others and f not in others  # turned, it fits
 
@@ -249,13 +249,13 @@ def test_nothing_is_built_where_the_smith_stands(kind, done):
                 if not (x0 < b.x1 and b.x0 < x1 and y0 < b.y1 and b.y0 < y1):
                     said_.add(why.code)
     assert "forge_yard" in said_ and said_ <= {"forge_yard", "blocked", "torch"}  # (the ground beyond may be taken)
-    assert fv.why_("forge_yard") == "The smith works here: build elsewhere"
+    assert fv.why_("forge_yard") == "The forge needs this spot: build elsewhere"
     g.destroy_building(b.bid)
     assert g.can_place("torch", cx, cy) is None or g.can_place("torch", cx, cy).code != "forge_yard"
 
 
 def test_the_two_texts_fit_the_phones_message_column():
-    assert all(len(fv.REFUSALS[c]) <= 40 for c in ("forge_front", "forge_yard", "no_forge"))
+    assert all(len(fv.REFUSALS[c]) <= 42 for c in ("forge_front", "forge_yard", "no_forge"))  # 42: 62 of 174 px at 844x390, 31 of 84 upright
     assert all(len(fv.REFUSALS[c].format(what="stone")) <= 45 for c in ("forge_short", "forge_lamps"))
 
 
@@ -1152,8 +1152,14 @@ def bot_village(skill="normal", s0=None, day2=True, planned=True):
     if day2:
         clock(g, 540.0 + 60)
     if planned:
-        for st in ("bell", "ring", "towers", "brazier", "torches", "stone", "tower1"):
-            setattr(g, "_plan_" + st, lambda u: None)
+        for p in g.town_lays[g.town_plan]["pieces"]:
+            if p[0] != "forge":
+                assert g.place_building(p[0], *P.spot(g, p), f=p[3], done=True) is not None
+        g._side_sees_buildings(H, force=True)
+    x, y = P.spot(g, P.FORGE)
+    for o in g.units.values():
+        if o.side == H and math.hypot(o.x - x, o.y - y) < 5:
+            o.x, o.y = g._walkable(x + 9, y + 9)  # off the forge's place
     g.res.update(wood=400, stone=400, food=900, water=900)
     return g, next(u for u in g._players() if u.side == H)
 
@@ -1164,9 +1170,11 @@ def test_bots_build_a_forge_last_from_24_villagers_on_from_day_2_and_only_from_s
     assert it[:2] == ("place", "forge") and g.can_place(*it[1:4], f=it[5]) is None
     assert bot_village(s0=23)[0].plan_next(u) is None
     assert bot_village(day2=False)[0].plan_next(u) is None
-    assert bot_village("easy")[0].plan_next(u) is None and "forge" not in bot_village("easy")[0].plan_stages()
+    assert bot_village("easy")[0].plan_next(u) is None 
     assert bot_village("hard")[0].plan_next(u)[1] == "forge"
-    g.res.update(wood=25 + 25 + 20, stone=15)
+    keep = g.bot_keep()  # 27b, item 7: tonight's lamps and a night's repairs, here more than the 25 wood of SPARE
+    assert keep["wood"] == g.lamp_wood() + 20 > 25 and keep["stone"] == 5
+    g.res.update(wood=keep["wood"] + 25 + 20, stone=15)
     assert g.plan_next(u)[1] == "forge"
     g.res["wood"] -= 1
     assert g.plan_next(u) is None
@@ -1178,26 +1186,36 @@ def test_no_bot_forge_while_the_days_plan_is_not_done():
     g, u = bot_village(planned=False)
     assert g.plan_next(u)[1] != "forge"
     g, u = bot_village()
-    g.plan_wait[("place", "wall", 1.0, 1.0, True)] = g.t + 5
+    wall = next(b for b in g.buildings.values() if b.kind == "wall")
+    g.destroy_building(wall.bid)
+    g._side_sees_buildings(H, force=True)
+    it = g.plan_next(u)
+    assert it[1] == "wall"
+    g.plan_wait[it] = g.t + 5
     assert g.plan_next(u) is None  # something still waits for its spot
     g.t += 6
+    assert g.plan_next(u) == it
+    g.place_building(*it[1:4], f=it[5], done=True)
     assert g.plan_next(u)[1] == "forge"
 
 
-@pytest.mark.parametrize("f", range(4))
-def test_bots_try_every_facing(f):
-    g, u = bot_village()
-    real = g.can_place
-    g.can_place = lambda kind, x, y, along_x=True, hero=None, owner=None, f=None, _only=f: \
-        real(kind, x, y, along_x, hero, owner, f) if kind != "forge" or f == _only else fv.why_("forge_front")
+@pytest.mark.parametrize("plan", range(3))
+def test_the_bots_forge_stands_where_the_plan_has_it(plan):
+    """27b: its place and its facing are the plan's (the validator keeps the smith's side open), no search any more."""
+    g, u = bot_village(planned=False)
+    g.switch_plan(plan)
+    for p in g.town_lays[plan]["pieces"]:
+        if p[0] != "forge":
+            g.place_building(p[0], *P.spot(g, p), f=p[3], done=True)
+    g._side_sees_buildings(H, force=True)
     it = g.plan_next(u)
-    assert it[5] == f
+    assert it == ("place", "forge", *P.spot(g, P.FORGE), P.FORGE[3] % 2 == 0, P.FORGE[3])
     u.x, u.y = g._walkable(it[2] + 8, it[3])
     v = workers(g)[0]
     g._take(u, v)
     assert g.plan_do(u, it)
     b = next(b for b in g.buildings.values() if b.kind == "forge")
-    assert b.f == f and b.owner == u.pid and v.job == ("build", b.bid)
+    assert b.f == P.FORGE[3] and b.owner == u.pid and v.job == ("build", b.bid)
     assert g.plan_next(u) is None  # one, also while it is a site
 
 
@@ -1256,8 +1274,11 @@ def test_beside_a_player_no_bot_builds_staffs_or_chooses_but_towers_man_from_the
     clock(g, 540.0 + 60)
     b = forge(g)
     g.beast_alarm = True
-    for st in ("bell", "ring", "towers", "brazier", "torches", "stone"):
-        setattr(g, "_plan_" + st, lambda u: None)
+    g.town_round = None
+    g.switch_plan(0)
+    for p in g.town_lays[0]["pieces"]:
+        if p[0] != "forge":
+            assert g.place_building(p[0], *P.spot(g, p), f=p[3], done=True) is not None
     g.res.update(wood=400, stone=400)
     bot = next(u for u in g._players() if u.pid in g.bots and u.side == H)
     choose(g, "axe")

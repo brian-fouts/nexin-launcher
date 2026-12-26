@@ -289,28 +289,36 @@ def test_default_hunters_spare_big_herds_down_to_5_and_small_ones_down_to_1():
 
 def test_a_6v6_village_on_its_default_jobs_earns_1_3_times_its_food_need_on_day_2():
     """Designer round 2 (N3): default hunters keep the big herds at 5, so each regrows 2 a day: 6v6 day 2 food income
-    = 75 berries + 6 animals x 12 = 147 against a need of 108 (1.36). ~650 game-seconds at Fast, 10 Hz."""
-    g = fang.Game({"speed": "fast"}, random.Random(1))
-    for i in range(6):  # the village's own economy: the vampires are idle players at their nests (step 6 bots hunt)
-        g.add_bot(fang.HUMANS)
-        g.seat(f"v{i}", f"V{i}", fang.VAMPIRES)
-    g.begin()
-    food = []
-    dawn = g._dawn
+    = 75 berries + 6 animals x 12 = 147 against a need of 108 (1.36). The night shift moves a load over a dawn now and
+    then, so: the median of five seeds, and in each of them days 2 and 3 together cover their need and nobody goes hungry.
+    ~900 game-seconds a seed at Fast, 10 Hz."""
+    day2 = []
+    for seed in range(1, 6):
+        g = fang.Game({"speed": "fast"}, random.Random(seed))
+        for i in range(6):  # the village's own economy: the vampires are idle players at their nests (step 6 bots hunt)
+            g.add_bot(fang.HUMANS)
+            g.seat(f"v{i}", f"V{i}", fang.VAMPIRES)
+        g.begin()
+        food, hungry = [], []
+        dawn = g._dawn
 
-    def logged():
-        before = g.res["food"]
-        dawn()
-        food.append((before, g.res["food"]))
-    g._dawn = logged
-    for _ in range(int(1200 / 0.1)):  # bounded: a match that ends early fails, never hangs
-        g.step(0.1)
-        if len(food) >= 2:
-            break
-    assert len(food) == 2 and not g.result
-    income = food[1][0] - food[0][1]  # delivered between dawn 2 (after upkeep) and dawn 3 (before it)
-    need = 2 * (g.s0 + 6)
-    assert need == 108 and income / need >= 1.3
+        def logged(g=g, food=food, hungry=hungry, dawn=dawn):
+            before = g.res["food"]
+            dawn()
+            food.append((before, g.res["food"]))
+            hungry.append(sum(bool(u.hungry) for u in g.units.values() if u.alive and u.side == fang.HUMANS))
+        g._dawn = logged
+        for _ in range(int(1600 / 0.1)):  # bounded: a match that ends early fails, never hangs
+            g.step(0.1)
+            if len(food) >= 3:
+                break
+        assert len(food) == 3 and not g.result
+        need = 2 * (g.s0 + 6)
+        income = [food[k][0] - food[k - 1][1] for k in (1, 2)]  # delivered between two dawns, the upkeep left out
+        print(f"seed {seed}: food in on days 2 and 3 {income}, need a day {need}, hungry at the dawns {hungry}")
+        assert need == 108 and sum(income) >= 2 * need and hungry == [0, 0, 0]
+        day2.append(income[0] / need)
+    assert sorted(day2)[2] >= 1.3
 
 
 # ------------------------------------------------------------------------------------------------ upkeep (N3)

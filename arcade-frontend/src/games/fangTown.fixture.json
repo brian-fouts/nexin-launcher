@@ -1,0 +1,66 @@
+{
+ "plans": [
+  "stone_ring",
+  "firelight",
+  "watchposts"
+ ],
+ "vote_s": 30.0,
+ "pause_s": 60.0,
+ "propose_r": 8.0,
+ "latest_s": 60.0,
+ "why": {
+  "ok": 0,
+  "gone": 1,
+  "short": 2
+ },
+ "how": {
+  "voted": 0,
+  "default": 1,
+  "kept": 2,
+  "at_once": 3
+ },
+ "vote": {
+  "t": "plan",
+  "a": "vote",
+  "p": 2,
+  "r": 1
+ },
+ "propose": {
+  "t": "plan",
+  "a": "propose",
+  "p": 1
+ },
+ "pv": [
+  1,
+  300,
+  0,
+  0,
+  -1,
+  -1,
+  [
+   0,
+   0,
+   0
+  ],
+  [
+   1,
+   0,
+   0
+  ],
+  [
+   2,
+   0,
+   0
+  ]
+ ],
+ "kinds": [
+  "wall",
+  "gate",
+  "tower",
+  "torch",
+  "brazier",
+  "bell",
+  "storehouse",
+  "forge"
+ ]
+}

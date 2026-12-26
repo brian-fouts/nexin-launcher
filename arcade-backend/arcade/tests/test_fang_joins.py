@@ -1,7 +1,7 @@
 """Of Fire and Fang step 25 part A (cto TP-R4): the client closes the openings between neighbouring walls in looks only,
-so it may do so only where nobody walks through. This writes the client's fixture (fangJoins.fixture.json: the three bot
-rings and hand-placed pairs, moved to their own corner, no map coordinates) with what the server says about each: the
-cells it blocks, and for a pair whether a human or a vampire body passes between the two pieces."""
+so it may do so only where nobody walks through. This writes the client's fixture (fangJoins.fixture.json: the town
+plans' wall line at three sizes and hand-placed pairs, moved to their own corner, no map coordinates) with what the server
+says about each: the cells it blocks, and for a pair whether a human or a vampire body passes between the two pieces."""
 import json
 import math
 import os
@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from arcade.games import fang
+from arcade.tests.fang_line import line_items
 from arcade.tests.test_fang_botplan import bot_game
 from arcade.tests.test_fang_village import game
 
@@ -108,7 +109,7 @@ def build():
     rings = {}
     for n in (1, 3, 6):
         g = bot_game(n, n)
-        bids = [g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True).bid for it in g.bot_ring()["items"]]
+        bids = [g.place_building(it["k"], it["x"], it["y"], f=it["f"], done=True).bid for it in line_items(g)]
         rings[f"{n}v{n}"] = scene(g, bids)
     pairs = {}
     for name, (ka, kb, dx, dy, f) in PAIRS.items():

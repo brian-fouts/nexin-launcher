@@ -50,11 +50,12 @@ export class BuildMode {
   }
 }
 
-/** One of `me`'s own unbuilt sites under the map point (0.5 m slack), or null. */
-export function ownSiteAt(rows: readonly BuildingRow[], x: number, y: number, me: number | undefined): BuildingRow | null {
+/** An unbuilt site under the map point (0.5 m slack) that `me` may cancel, or null: their own, and (TP) whatever `may` allows:
+ *  a piece of the plan or another's, which may be a bot's; the server judges, and leaves another person's alone. */
+export function ownSiteAt(rows: readonly BuildingRow[], x: number, y: number, me: number | undefined, may: (r: BuildingRow) => boolean = () => false): BuildingRow | null {
   if (!me) return null;
   for (const r of rows) {
-    if (r.owner !== me || r.stage >= 3) continue;
+    if (r.stage >= 3 || r.owner !== me && !may(r)) continue;
     if (x >= r.x0 - 0.5 && x <= r.x1 + 0.5 && y >= r.y0 - 0.5 && y <= r.y1 + 0.5) return r;
   }
   return null;

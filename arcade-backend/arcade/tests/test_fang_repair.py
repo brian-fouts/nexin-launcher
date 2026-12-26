@@ -7,10 +7,11 @@ import time
 
 import pytest
 
-from arcade.games import fang, fang_maps
+from arcade.games import fang, fang_maps, fang_plans as P
 from arcade.games import fang_repair as fr
 from arcade.games import fang_village as fv
 from arcade.tests.fang_leaks import assert_human_blind, assert_vampire_blind
+from arcade.tests.fang_line import lay_of, line_items, standing
 from arcade.tests.timing import perf_scale, tickwise_min
 
 DT = 0.05
@@ -47,7 +48,8 @@ def centre(g):
 def build(g, kind="wall", hp=None, i=0, broken=False, look=True, stone=False):
     """A finished building of the village's plan (a ring piece for a wall or gate, else a free spot inside)."""
     if kind in ("wall", "gate"):
-        it = [x for x in g.bot_ring()["items"] if not g.ring_built(x)][i]
+        free = [x for x in line_items(g) if not standing(g, x)]
+        it = sorted(free, key=lambda x: x["k"] != kind)[i]  # a gate where the plan has one, if it is free
         x, y, ax = it["x"], it["y"], it["ax"]
     else:
         vx, vy = centre(g)
@@ -151,8 +153,8 @@ def test_listed_at_90_percent_not_at_91_and_never_a_site():
     b.hp = b.max * 0.90
     see(g, b)
     assert g.mend_list == [(2, 90, b.bid)]
-    it = next(x for x in g.bot_ring()["items"] if not g.ring_built(x))
-    site = g.place_building("wall", it["x"], it["y"], along_x=it["ax"])
+    it = next(x for x in line_items(g) if not standing(g, x))
+    site = g.place_building("wall", it["x"], it["y"], f=it["f"])
     see(g, site)
     assert [e[2] for e in g.mend_list] == [b.bid]
 
@@ -732,11 +734,21 @@ def test_quiet_ticks_run_at_most_one_pass_a_second():
 
 
 # ------------------------------------------------------------------------------------------------ RP-R9, R10 the light
-@pytest.mark.parametrize("n,pieces", [(1, 24), (3, 31), (6, 38)])
-def test_every_ring_piece_can_be_mended_from_the_village_side_in_the_starter_light(n, pieces):
+@pytest.mark.parametrize("n,pieces", [(1, 24), (3, 30), (6, 38)])  # the plan's line; the old round ring had 31 at 3v3
+def test_every_ring_piece_can_be_mended_from_the_village_side_in_the_towns_light(n, pieces):
+    """Of all three plans, their lights standing: a square's corners lie outside the starter torches' light ("Numbers (TP)"
+    item 2), which is why every plan has four corner lights. The round ring did without."""
+    for plan in range(3):
+        mended_from_inside(n, pieces, plan)
+
+
+def mended_from_inside(n, pieces, plan):
     g = game(humans=n, vampires=n)
     vx, vy = centre(g)
-    bs = [g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True) for it in g.bot_ring()["items"]]
+    bs = [g.place_building(it["k"], it["x"], it["y"], f=it["f"], done=True) for it in line_items(g, plan)]
+    for p in lay_of(g, plan)["pieces"]:
+        if p[0] not in ("wall", "gate"):
+            assert g.place_building(p[0], *P.spot(g, p), f=p[3], done=True) is not None
     assert len(bs) == pieces and None not in bs
     home = g.paths.region(g.nav.cell_of(*g._walkable(vx + 2, vy + 2)), "o")
     for b in bs:
@@ -909,9 +921,11 @@ def test_an_all_bot_village_sends_a_twelfth_of_its_workers_until_the_list_is_emp
     assert not g.bot_mends_first()
 
 
+@pytest.mark.parametrize("n", [1, 3])  # 1v1: everybody was called in; 3v3: most are at work (the night shift)
 @pytest.mark.parametrize("skill,on", [("easy", 0), ("normal", 1), ("hard", 1)])
-def test_an_all_bot_village_at_night_mends_a_bar_only_with_one_and_never_on_easy(skill, on):
-    g = game(humans=0, bots=3, vampires=3, skill=skill)
+def test_an_all_bot_village_at_night_mends_a_bar_only_with_one_and_never_on_easy(skill, on, n):
+    g = game(humans=0, bots=n, vampires=n, skill=skill)
+    jobs = {v.uid: v.job for v in workers(g)}
     wall = build(g, hp=0.3)
     clock(g, FALL + 40)
     g._burn_paid_day = g.day
@@ -928,11 +942,13 @@ def test_an_all_bot_village_at_night_mends_a_bar_only_with_one_and_never_on_easy
     assert len(out) == on and all(v.job == ("repair", gate.bid) for v in out)
     if out:
         v = out[0]
-        day_job = g.night_jobs[v.uid]
+        called = v.uid in g.night_jobs
+        assert called or n > 1
+        day_job = g.night_jobs.get(v.uid, jobs[v.uid])
         v.x, v.y, _ = g._stand(gate.bid)
         for _ in range(int(13 / DT)):
             step(g)
-        assert not gate.broken and v.job[0] == "hold"  # back at the huddle
+        assert not gate.broken and (v.job[0] == "hold" if called else v.job == day_job)  # back at the huddle, or at work
         g._release()
         assert v.job == day_job
     assert wall.hp == 0.3 * wall.max
@@ -998,7 +1014,7 @@ def _damaged(mend, stock=100, broken=False):
         for u in g.units.values():
             if u.side == H:
                 u.job, u.carry = (("hold", u.x, u.y) if u.pid is None else None), None
-        ring = g.bot_ring()["items"]
+        ring = line_items(g)
         away = max(range(len(ring)), key=lambda i: min(math.hypot(u.x - ring[i]["x"], u.y - ring[i]["y"])
                                                        for u in g.units.values() if u.side == V))
         b = build(g, hp=0.3, i=away)
@@ -1038,8 +1054,8 @@ def test_vampires_learn_nothing_of_an_order_or_the_list():
 def test_humans_learn_nothing_of_damage_nobody_saw():
     def setup(share):
         def go(g):
-            it = g.bot_ring()["items"][0]
-            b = g.place_building("wall", it["x"], it["y"], along_x=it["ax"], done=True)
+            it = line_items(g)[0]
+            b = g.place_building("wall", it["x"], it["y"], f=it["f"], done=True)
             see(g, b)
             for u in g.units.values():  # every human far off
                 if u.side == H:
@@ -1062,7 +1078,7 @@ def test_the_view_gives_humans_the_count_and_now_and_then_the_repairers():
     assert g.view("h0")["rep"] == 1 and g.view("h0")["mend"] == [v.uid]
     sent = 0
     g.mend_changed = -1e9
-    for g.tick_no in range(40, 80, g.SEND_EVERY):  # one second in two: once each
+    for g.tick_no in range(40, 120, g.SEND_EVERY):  # every 2 s (TP-R7)
         sent += "mend" in g.view("h0")
     assert sent == 2
     g._command(v, ("hold", v.x, v.y))

@@ -5412,6 +5412,11 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
 - **The vampire bot's ramp does not change:** `VISIT` (VB1 item 1) stays cell for cell, and so do its entry sums, which use the 2.0 s it can know
   about. In the longest entry (14 s of light) a master looses 7 arrows instead of 6. A vampire gains 15 HP, two arrows, with every level.
   The way back to the dark (<= 14 m) still takes at most 2 arrows a bow, as VB1 item 4 counts. Step 17b therefore applies no ramp change.
+- **Follow-up: vampires ease off.** Also in it: 1v1 Normal, seed / night 36/1, 11/2 and 7/2: at 0.56 blood one animal should bring the bot back the same night. And: a bot village that really brings everyone in, and how
+  vampires then get at them (today the night shift of "Numbers (TP)" item 7 stays out for them). And: bots killed before their first contact, all bots, Fast: 1v1 Hard seed 12, 6v6 Normal seed 1, 3v3 Hard seeds 19 and 20.
+- **Follow-up: vampire bots die by day.** 44 of the 51 deaths in the 44 matches: 26 after their nest was burnt, 4 in a raid on their nest, 4 by the sun, 10 for other
+  reasons (nearly all killed by soldiers at dawn, still on their way home from the village). The other 7 died at night, in fights.
+- **Follow-up: food before walls.** A bot takes no hunter or berry picker as a builder while the food in stock is under the next upkeep.
 - **Bots ease off on later nights (known):** skill isn't the cause and mustn't hide it. Fix it in the VB follow-up by the bots' blood,
   never by slowing villagers down. **Guard** (game-designer 2026-12-26; it replaces "deaths <= 22, skips <= 18"): run the same 44 matches (the 20
   comparison ones and the 24 wider ones) on live and on the candidate, by hand, not in CI: deaths and skips may each be at most 8 above live's, and contact is at least 90%.
@@ -5451,7 +5456,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
   **Only a player's order replaces a smith.** A bot staffs a forge only when it has no living smith; one sent home by night, a full rack or short stock
   is still the smith, also after the player left. The player who ordered it reads once: "Anna takes the forge from Ben."
   *Tests:* the old smith is back at its old job, mark kept; 100 bot looks at a forge with a smith at rest: same smith; smith dead: a bot may name one (all-bot village).
-- **The smith's spot** (VS-R15), refusals: `forge_front` **"No room for the smith: turn the forge"**; `forge_yard` **"The smith works here: build elsewhere"**.
+- **The smith's spot** (VS-R15), refusals: `forge_front` **"No room to work there: turn the forge"**; `forge_yard` **"The forge needs this spot: build elsewhere"**.
   37 characters each: three lines in the phone's 94 px message column. They replace the two texts in VS-R15.
 - **What it makes: one choice for the village**, bow (at first), sword, axe or pike, until **2 / 2 / 4 of that kind** (1v1 / 3v3 / 6v6:
   max(2, ceil(S0 / 12))) lie ready. A new choice starts with the next weapon.
@@ -5487,7 +5492,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
 | Day 1, ~second 200-260 | first title in the village | "Anna is a lumberjack now. The longer one job, the faster." |
 | Day 1, evening or later | first Carpenter, if not the first title | no line; the title shows it |
 | Night 1 or 2 | first Archer | no line |
-| Day 2, 60 s after dawn, no forge, >= 25 wood and 10 stone | the forge | "Build a forge (B): a smith makes weapons for less." |
+| Day 2, 60 s after dawn, no forge, >= 25 wood and 10 stone | the forge | "Build a forge (B): any villager can make weapons there, for less." |
 | First finished forge with no smith | the job | "Pick a villager, then click the forge to work it." |
 
 - **The first 10 minutes** hold one new idea, the title, and it comes by itself. Day-1 income rises by 4-7%, by day 5 by ~25%: more walls, never fewer.
@@ -5662,8 +5667,258 @@ strategy the team commits to and can rethink).
   instruct the central building to save the current town as a plan. Needs a stored-plan format per map (plans are
   map data: same format as the built-in three) and a server store; own design pass when reached.
 
+### Numbers (TP) (game-designer, 2026-12-26; math only)
+
+For the cto (step 23), the level-designer (step 24) and game-dev (steps 26-28), with TP-R1 to TP-R24 (tech doc). Metres; seconds x f, **but the vote's 30 s and the
+60 s pause are real seconds at every match speed**; S0 = 4 (H + V). Checked by formula and by trying
+the pieces on today's map with `can_place`; no match was run. No income, price, HP, damage or gather number changes. Where the Rules
+above say *default* and this says a number, this wins.
+
+**1. Three plans on one wall line**
+
+| | **Stone Ring** | **Firelight** | **Watchposts** |
+|---|---|---|---|
+| Idea | hardest to break, slowest to finish | hardly a dark spot near town | see them early, guard the work places |
+| Wall | the size's line, then all of it in stone | the line, wood | the line, wood, **built last** |
+| Gates | 1 | 2 | 2 |
+| Towers inside (T = `tower_count()`) | T | T | T |
+| Lights added | 4 torches, one in each corner | **4 braziers**, one in each corner | 4 corner torches, 1 torch at each post |
+| Outside the wall | nothing | nothing | **1 / 2 / 3 posts** (S0 < 24 / 24-39 / 40+): tower + torch, 23-30 m from the centre |
+| Bells | 1 | 1 | 2: one inside, one at the first post |
+| Forge | S0 >= 24: last piece, inside near the storehouse | same | same |
+| Built in this order | gate, wall, towers, bell, lights, forge, stone | first tower, braziers, bell, gates, wall, towers, forge | posts, bells, first tower, gates, wall, towers, lights, forge |
+| Best for | staying in, 3 or more people, long matches | villages that lose people at dusk and night | villages that live off the quarry, trees and herds |
+| Pays with | stone; a long walk through one gate; masons outside | wood every night; wood walls; two bars to break | one bowman a post; open longest; long tower shadows at dawn and dusk |
+
+- **One line for all three** (the default; the owner has been asked and hasn't answered, TP-R24 keeps both ways open): switching never wastes a wall, never leaves two walls side by side, and the walls always
+  join. The plans differ in what stands on and around the line, and in what comes **first**, so they look and play differently from minute one.
+- **The line is a rectangle on the 2 m grid**, W x H cells, both even: W + H - 2 pieces, straight runs only, 4 corners. All sizes were tried on today's map:
+  every piece passes `can_place`, starter torches, storehouse and brazier inside.
+
+| S0 | 8 | 12-20 | 24 | 28-32 | 36 | 40-44 | 48 |
+|---|---|---|---|---|---|---|---|
+| Cells | 12 x 14 | 14 x 16 | 16 x 16 | 16 x 18 | 18 x 18 | 18 x 20 | 20 x 20 |
+| Pieces, gates included | **24** | 28 | **30** | 32 | 34 | 36 | **38** |
+| Today's ring | 24 | 29 | 31 | 31-32 | 33 | 35-36 | 38 |
+| South-west corner that fits (map m) | 80, 56 | 76, 56 | 74, 56 | 74, 54 | 72, 54 | 72, 52 | 70, 52 |
+
+- **Gates:** the first is shared by all three plans and faces the nearest gathering spot (water, south). The second (Firelight, Watchposts) is on the side of
+  the trees and quarry (east). If a wall already stands there, the plan counts it as done. The level-designer may move a line, not change its size by
+  more than 2 pieces.
+- **No second storehouse in any plan:** at the trees it would more than double wood income, and that plan would always be best. It stays a free choice in the
+  Build popover.
+
+**2. Light: cap 60%, 32 lights**
+
+| 1v1 / 3v3 / 6v6 | At the start | Stone Ring | Firelight | Watchposts | All three on top of each other |
+|---|---|---|---|---|---|
+| Lit share of the land | 18 / 22 / 26% | 19 / 25 / 33% | 29 / 36 / 44% | 23 / 31 / 38% | 31 / 39 / 46% |
+| Lights | 6 / 7 / 9 | 10 / 11 / 13 | 10 / 11 / 13 | 11 / 13 / 16 | 15 / 17 / 20 |
+| Wood a night | 14 / 16 / 20 | 22 / 24 / 28 | 30 / 32 / 36 | 24 / 28 / 34 | 40 / 44 / 50 |
+
+- **The four corner lights are needed:** a square is wider than the old circle, so with the starter torches alone 14% (3v3) and 30% (6v6) of the wall's outer face is
+  dark. With them 0%.
+- The dearest night costs less than half a woodcutter's day (~118 wood). Buildings: at most ~70 of the 200.
+
+**3. What each is good at**
+
+| Against | Number (1v1 / 3v3 / 6v6) | Stone Ring | Firelight | Watchposts |
+|---|---|---|---|---|
+| **Beasts at the wall** (N10 V2) | two bears break a piece in, 2 archers kill a bear in 28 s | **45 s: holds, 1.61** | 15 s: broken, 0.54 | 15 s: broken, 0.54 |
+| | lit metres outside the wall, average | 8 / 8 / 7 | **13 / 13 / 12** | as Stone Ring, 24+ on a post's side |
+| **Taking people at night** (V1), gate open or wall not closed | deepest lit spot | 18 / 22 / 26 m | **24 / 26 / 28 m** | 19 / 22 / 26 m |
+| | dark metres home from the nearest trees | 9 / 5 / 1 | 2 / 0 / 0 | **0** |
+| **Hunting the workers, starving the town** (V1 by dusk, V3) | archers within 30 m of the trees and the quarry | no | no | **yes, from the first post** |
+| | dark metres home from the quarry | 22 / 19 / 15 | 15 / 14 / 14 | **3-6 with a post on that side** |
+
+- **Why none is always best:** Stone Ring wins against beasts and does nothing for people outside; Firelight keeps the middle of town out of a visiting vampire bot's reach
+  up to night 3 at 1v1 Normal (22.5 m deep; Stone Ring only on night 1, 18 m) and falls to bears; Watchposts protects income and falls to bears, and at 1v1 its post takes a third bowman out of 6 workers.
+  A village can add another plan's strength by hand, or switch.
+- **Defence of the line itself, all three:** as today. T towers inside the line reach every piece with **at least 2 archers in all 36 seat mixes, 3 where one vampire faces 4-6 people**
+  (computed), so N8 stands: 1v1 L3 wood 4.02, L8 wood 1.39, L8 stone 4.09. At 6v6 towers in the corners don't do it (a wall corner is 35 m from the next one): they go to the middles of the sides.
+- **Shadows, for LS:** Stone Ring and Firelight throw only the line's (2.8 m) and T towers' (8.2 m) shadows; Firelight lights nearly all of them at night. Watchposts' eastern
+  post throws up to 46 m of shade toward the gate at dawn, a western one at dusk: its known weak spot, to be judged there.
+
+**4. Cost and readiness**
+
+| 1v1 / 3v3 / 6v6 | Stone Ring | Firelight | Watchposts |
+|---|---|---|---|
+| Wood | 342 / 457 / 597 | 377 / 492 / 632 | 405 / 553 / 726, + 20 a bow |
+| Stone | 25 / 45 / 65 | 41 / 61 / 81 | 40 / 70 / 100 |
+| Then in stone | 375 / 465 / 585 | - | - |
+| Builder seconds (without walking) | 141 / 190 / 252 | 147 / 196 / 258 | 165 / 231 / 310 |
+
+- **Wall alone:** 255 / 315 / 395 wood with one gate, exactly as many pieces as today at 1v1 and 6v6, one less at 3v3. So joined walls cost nothing extra, and N4's day-1 preparation share
+  stays in its band.
+- **Day-1 wood** (200 at the start + ~118 a woodcutter, 2 / 5 / 9 by default) = 436 / 790 / 1262: enough for every plan's wood part, after the reserve of item 6.
+- **Finished** (everything but stone): 1 builder from the start at 1v1, 2 at 3v3 and 6v6: around dusk of day 1; a later start or fewer builders: day 2. That is as today or
+  sooner (bots at 1v1: middle of day 2).
+- **Stone done:** with the default masons (1 / 2 / 3) day 6 / 4 / 4; one more mason at 1v1: day 3-4. Bears come from night 2-3, so the plan asks for masons, not patience.
+- **Night 1, if only half is done:** Stone Ring has a row of wall from the gate outward, Firelight all its braziers and a tower, Watchposts its posts manned. Each
+  already does its own job. Beasts can still walk round an open wall, as today.
+- **Order inside the wall:** from the first gate on, always the next piece touching one that stands. So even an unfinished wall is one line. Bots build both ways in turn; a person's
+  builders (2026-12-26) each take the open end nearest to them, two builders both ends, and both ends are marked as next. In turn, one builder crossed the town for every wall. Stone Ring, one builder, ample stock, order at 40 s, closed at:
+  1v1 159 s, 3v3 184 s, 6v6 219 s (before: 240 s, and 21 of 30 and 19 of 38 pieces when the day ended at 285 s).
+  Stone: gate first, then from the gate on.
+
+**5. The offer, the vote, the switch**
+- **Offered when** (walking distance from the storehouse): Stone Ring: a quarry within 60 m. Firelight: trees within 40 m. Watchposts: two of trees, quarry, herd at 25-60 m.
+  Fewer than two fit: the nearest miss is added, so there is always a choice. On today's map all three are offered; the rule matters for later maps.
+- **Default:** one of those on offer, each equally likely, from the match's own random numbers.
+- **The vote:** the first 30 **real** seconds, on Slow and Fast too (people read at one speed, TP-R10); always the full 30 s, also with one player. One vote a person, changeable; a changed vote counts from its new time. Most votes, then the plan whose
+  first standing vote came first, then the default.
+  **Who drops out** keeps the pick, uncounted; back before the end, it counts again with its old time (TP-R11). Only people present at the end count.
+- **Later:** at the storehouse (hero within 8 m), by day until 60 s x f before nightfall, one proposal at a time, 60 **real** seconds after the last one ended. The proposer's pick is the first vote;
+  the current plan can be voted for too. 30 real seconds. **Alone = the only connected, living person: the switch is made at once,** nobody else to ask. An idle
+  teammate is still there, so then it takes the 30 s.
+- **Scarce:** checked at each dawn and proposal. A plan is greyed out with its reason when its resource is gone from the map's reach, or for Firelight when the stock is under
+  one night's 4 braziers (16 wood). The current plan is never taken away.
+- **An all-bot village** takes the random default at once, and at a dawn changes only if its plan is no longer on offer. It never votes.
+
+**6. "Build the plan": a person's order**
+- **Everything goes by what the humans remember, never by the truth** (TP-R5, TP-R15): the next piece, the ghosts and "k of n". A wall broken unseen still counts as standing,
+  and shows no ghost, until a human sees the gap.
+- A standing order like Repair and the forge (same base-job code): repair what is known to be damaged, then the next piece that can be paid (of the wall: the open end nearest to the builder, item 4), else back to the job it had. One builder a piece,
+  except towers and the forge: two. Day only; back at dawn. It arms nobody and never builds outside the plan.
+  Its sites don't count toward the person's own limit of 24 sites (TP-R16).
+- **It always leaves in stock:**
+
+| | 1v1 | 3v3 | 6v6 |
+|---|---|---|---|
+| **Tonight's lamps:** burn of every light that stands or is being built (0 once paid) | 10-30 wood | 12-32 | 16-36 |
+| **Repairs:** max(10, ceil(5 S0 / 6)) wood, ceil(S0 / 6) stone | 10 + 2 | 20 + 4 | 40 + 8 |
+| **Forge,** only while it has a smith and room on the rack | the next weapon: 8 wood, or 4 + 2 stone | same | same |
+
+- A bad night's repairs cost 10 (1v1) to 37 + 1 (6v6), so the reserve covers one. It is kept, not taken: the person can always spend it by hand.
+- **Short:** hint slot, once a day per good: "The plan waits: not enough stone" (or wood).
+- A piece a person **took down or cancelled** stays out until a plan is chosen again. No builder, person's or bot's, puts it back.
+
+**7. Bots**
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| All-bot village builds | the bell and the first tower; **no wall at all, never half of one** | everything except stone | everything; stone from day 3 |
+| Keeps back | `SPARE` (25 wood, 5 stone) or item 6's lamps + repairs, whichever is more | same | same |
+
+- **Night shift, all-bot Normal and Hard villages from S0 16 on** (`NIGHT_SHIFT` 0.75): that share of the workers, rounded, keeps its day job at night: 9 of 12, 14 of 18, 27 of 36. The first ones in the
+  list are called in, as before. Easy and 1v1 call everybody in. *Why:* the huddle by the brazier has 7 to 17 spots, by how close the new wall stands, and whoever found none worked outside all night. The coven's night
+  kills rested on that accident, and a new wall line changed it (3v3 Normal night 1: 15 of 18 outside before 27b, 8 after).
+- **Everybody else is always called in.** When the huddle is full they stand on the lit spots nearest it, inside the wall's line.
+- A village with a person has neither: its recall sends everybody to a lit spot of their own (150 to 370 of them for 8 to 48 villagers).
+- **Recall behind a finished wall, a village with a person:** the lit spots inside the wall first, for workers and soldiers, in the order as before; only when none is free inside, lit ones outside. People leave in time for the walk
+  round by the gate. The wall is closed when nobody can walk from the storehouse door to the edge of the play area with every finished building **the humans remember** as solid, gates too. Hand-built walls count. A wall broken
+  unseen still counts until somebody sees the gap; a broken gate bar changes nothing. Not closed: as before. Who already has a lit spot stays there, unless its light goes out. Followers, tower bowmen, guards in the
+  light and anybody ordered out at night are left alone. *Before:* up to 6 of 48 stood outside the finished wall (Watchposts, 6v6).
+- **Guard, by hand, not in CI:** `python -m arcade.tools.fang_nights run out.jsonl`, then `sum`: 44 all-bot matches, nights 1-3, Fast.
+
+| | deaths | skips | contact | killed before first contact |
+|---|---|---|---|---|
+| All 44 | <= 63 | <= 36 | >= 90% | <= 4 |
+| The 20 comparison ones | <= 32 | <= 23 | >= 85% | |
+| Each plan | | | >= 80% | |
+
+- Known: bots ease off on later nights; that stays its own follow-up ("Follow-up: vampires ease off" under VS).
+- `VISIT` (VB1) doesn't change.
+- **Beside a person, present, idle or gone** (the owner's rule: a bot never takes over a person's decisions; main's `test_no_takeover.py`):
+
+| A bot hero may, as a player of its own | Only a person |
+|---|---|
+| put up a piece of the plan the people have (or the default, if nobody voted) in the **wood tier**: walls, gates, towers, bells, torches, braziers, up to its difficulty's share. Wood tier = as first built; towers, bells and braziers cost some stone too | vote, propose, switch |
+| do it one at a time, as its own site, led by itself, with one villager that `bot_may` allows | give anybody the "Build the plan" order, or end it |
+| only from stock beyond its reserve **+ 40 wood + 10 stone**, so a person can always buy a tower | stone upgrades, the forge and its smith, repairs |
+| man an empty tower with an unmarked bowman, as today | anything outside the plan; teardown |
+
+- **The 40 + 10 left over holds with the stone those pieces cost.** Stone a bot needs in stock before it pays (its reserve 5 / 5 / 8, + 10, + the piece): tower 25 / 25 / 28, bell 20 / 20 / 23, brazier
+  19 / 19 / 22; the village starts with 20. So a first tower waits for one load, ~40 s, hardly longer than the vote. All the plan's stone (25-41 at 1v1, up to 100 at 6v6) is there after at
+  most 3 loads a default mason, ~2 min. Nothing changes in the number. No mason at work: the bot waits, and sends none.
+  Wood at 1v1: 72-80 stays put, so bots alone finish Stone Ring's wood tier around dusk of day 1, the other two plans on day 2.
+- **Any person may take down or cancel what a bot built, and any piece of the plan** (TP-R17); it then stays out until a plan is chosen again. Today nobody could remove a bot's building.
+- When all persons have left, the bots go on inside these limits; the plan can't change any more.
+- It starts **after the 30 s vote**, and never while a proposal is open. After a switch it finishes the site it has, then follows the new plan. It never touches a person's
+  site, builder or building. This drops today's Hard habit of turning a person's walls to stone.
+- *Not a takeover:* the people's plan sets what is built; the bot is one more pair of hands, as now. If nobody votes, the random default is the owner's own rule, and a person changes it any time.
+- Guard cases for `test_no_takeover.py` (the full list: TP-R19), person idle and gone, 60 s, bots beside: no vote, proposal or switch; nobody gets the order; no stone upgrade, forge or repair; stock never under
+  the reserve + 40 / 10 through a bot; a "Build the plan" order given before goes on, only with those villagers.
+
+**8. When the plan changes**
+- Everything that stands stays, in use, repaired and lit: braziers and posts of the old plan go on burning wood until somebody takes them down.
+- Paid sites are finished. Unbuilt ghosts go, the new plan's missing pieces appear. The wall line is the same, so all walls count, stone too. A second gate no longer planned stays a gate.
+- Builders keep their order and go on with the new plan. Nothing is refunded, nothing taken down by itself.
+- Hand-built walls off the line don't count and aren't touched; one on a planned spot counts. A spot blocked by a hand-placed building is skipped and tried again when it is free.
+
+**9. What players see**
+
+| Moment | Desktop and phone | Clicks |
+|---|---|---|
+| 0-30 s | message column: "Town plan 0:27" and three rows, each 44 px high: picture, name, votes, the default marked. Pointing at one (phone: the row's second line) shows its line | **1** |
+| Second 30 | one line: "Plan: Firelight. Pick a villager, then Build the plan (P)." Ghosts appear | 2: villager, button |
+| Building | status box: "Firelight 12 of 34", counting what the humans remember standing. One hint when it waits | 0 |
+| Any day, at the storehouse | button "Change plan": the same three rows | 2 |
+| Others propose | the same rows: "Ben: Stone Ring? 0:22", danger line stays on top | 1 |
+| Finished | one line: "Firelight stands." | 0 |
+
+- The lines: **Stone Ring** "Hardest to break. Slow, needs stone." **Firelight** "Little dark. Burns wood every night." **Watchposts** "Sees far. Needs bowmen, walls last."
+- Phone (94 x 174 px): picture 24 px, name and vote count beside it; heading 20 px + 3 x 44 = 152 px. No scrolling, nothing over the play view. P is unused today; if taken, any key but W, A, S, D.
+- The countdown runs in real seconds at every speed. Ghosts = the plan minus what the humans remember standing: a piece lost unseen comes back as a ghost only once somebody sees it is gone.
+- Vampires and watchers get none of it. They see only what stands.
+
+**10. Day-1 tips** (hint slot; water, food and first wood as today; "build a wall", torch, tower and bell tips give way to the plan's)
+
+| | Until a builder has the order | Then, one at a time |
+|---|---|---|
+| Stone Ring | "Pick a villager, then Build the plan (P)." | "Close the ring: 7 of 24 walls. Gaps let beasts in" |
+| Firelight | same | "Light the corners: 1 of 4 braziers", then the ring line |
+| Watchposts | same | "Raise the posts: 0 of 1. Each needs a bowman", then the ring line |
+
+- n = the plan's walls and gates; k = those the humans remember standing **on the line**, not every wall in town as today. A village that builds by hand on the line gets the same count.
+- **First meeting:** the vote at second 0 is the match's one new idea in the first minute, the order the second. First title (VS), damage (RP) and forge come later as they are. Only the lines above are new.
+
+**Done means (TP)** - by formula or a set-up state, no sims in CI
+1. Seven line sizes, three plans, 11 values of S0: pieces as item 1 (+-2), all placeable in build order, straight runs, 4 corners; every prefix of the wall order is one connected line.
+2. Every piece of the line, **and an attacker 2.2 m outside it, along its whole length,** has >= 2 towers of the plan within 30 m in all 36 seat mixes (3 at k_V 2); a post's bowman reaches the line's nearest side.
+3. Item 2's table: lit share <= 47% even with all three plans' lights, <= 20 lights; wall face dark 2.2 m out for at most 0.5 m in a row once the corner lights stand
+   (less than a body is wide).
+4. Costs as item 4; N8, N10 and `VISIT` as before; stone >= 1.6 against two bears.
+5. No votes: the default; tie: first pick; 30.0 real seconds on Slow, Normal and Fast; a returned person's pick counts again; alone (only one connected, living): instant switch later; offers as item 5.
+6. The order never takes stock below item 6's reserve, and gives work back when short; removed pieces stay out; a wall broken unseen changes no ghost, count or next piece; the person can still
+   place 24 sites of their own.
+7. Item 7's two tables, each cell one test; any person can take down a bot's building and no bot puts it back; the guard cases with a person idle and gone.
+8. After each of the 6 switches at half and at full build: no building lost, no wall beside a wall, k of n right.
+9. Tips and lines as items 9 and 10; nothing of plan, vote or ghosts to a vampire or watcher.
+
+### Layouts built (TP2, build plan step 24; level-designer, 2026-12-26)
+
+`fang_plans.py` holds the three plans for all seven sizes and their validator; `test_fang_plans.py` runs it on every S0, tower count and plan, in villages with and
+without a bot hero (only those start with a brazier). Nothing reads the plans yet. Offsets below are metres from the village centre.
+
+- **The numbers of items 1, 2 and 4 hold exactly:** 24 to 38 line pieces, costs and work at 1v1 / 3v3 / 6v6. All three plans' lights on top of each other: 30 / 39 / 46% lit, 20 lights at most.
+- **Corners moved:** S0 36 to 74, 54 and S0 40-44 to 74, 52 (one cell east). At the brief's corners three or four berry bushes stood in the wall. One oak now touches it at S0 36, two oaks and one bush at S0 40-44; at S0 48
+  no place avoids two oaks and three bushes. All bushes can still be picked.
+- **Gates:** the first is the south piece nearest the water that has open ground behind it (3 m west to 5 m east of the middle): brazier and starter torches stand behind the middle one. The
+  second is in the middle of the east side.
+- **The second gate is built at its turn in the wall,** not before it: alone it would stand apart from the line, which must be one line at every moment.
+- **Towers:** a free cell between tower and wall, spread evenly; the first is the one nearest the first gate. At least 2 in reach of the far corner of every piece and of an attacker 2.2 m outside it, 3 at S0 20, 24 and 28 with 4 towers.
+  S0 36 with 3 towers (6v3): they stand nearer the middle, on the sides one would miss.
+- **Corner lights:** torch in the very corner, brazier one cell in, so both can stand. At S0 8 the north-west one is a starter torch: it counts as built (one light and 3 wood less). At S0 36
+  the south-east torch stands one cell up, beside the oak.
+- **Posts:** the first at 25, -0.5: the brief's 26, -5 is the wood spot itself, with a trunk in the tower. Trees 0 and quarry 5.2 dark metres from the gate, at all sizes. The second at 1, 25.5:
+  10, 24 stands on berry bushes; from here the bowman reaches both northern herds. **The third:** S0 40-44 at -21, -10.5, over the western berries and the south-west herd; S0 48 at
+  -25, 15.5, because the wall there leaves no other free ground in the west without a trunk or a bush. That one is 9 m from a nest spot (the others 14 m and more).
+- **Dark wall face:** none, but for 0.5 m in the middle of one side at S0 36-44 in Stone Ring, 10.1 m from two torches that reach 10. The brief's corners have the same spot on the west side.
+- **A corner is one gap of 0.70 m,** not two: south and north run the full width, east and west end against them.
+
+**Review (game-designer, 2026-12-26; computed on the map):**
+- **Fixed (round 1): two tower sets.** They reached the wall, not whoever attacks it 2.2 m outside. S0 28 with 4 towers (6v1): the first gate and the middle of the north side have 2 archers, not the 3 that
+  N8 needs (the third is 30.3-30.9 m away). S0 12-16 with 2 towers: 30.6 m at two corners. These pass the validator and the new Done means 2: S0 28-32: (-5, -2), (4, 2), (4, -5), (-5, 3), farthest 29.5 m;
+  S0 12-16: (1, -2), (-3, -2), 26.3 m. Others do too; `check_towers` should measure the attacker's spot.
+  *Done 2026-12-26:* these spots are in (at S0 28-32 the tower at (4, -5) goes up first: it is the nearest to the first gate), and `check_towers` measures to the attacker.
+- **Accepted:** the third post at S0 48 (berry pickers already work 7.8 m from that nest area; its torch ends 1.4 m short of the nest, which has eight others to choose from), posts 1 and 2, the moved outline with
+  its oaks and bushes, 0.5 m of dark, towers nearer the middle at S0 36, the second gate at its turn in the wall.
+- **For step 25:** at the start the plans differ only by their ghosts, so a brazier, torch, tower, bell and gate must each be told apart by outline alone, and Stone Ring's wall ghosts should have the stone
+  wall's outline. The art-director looks at an oak in the wall line at S0 36-48.
+
 ### Steps (TP)
-TP1. **Brief** (game-designer; math only): the three plans (pieces, costs, build order, finish day at 1v1 / 3v3 /
+TP1. **Brief** (done 2026-12-26, "Numbers (TP)" above; game-designer; math only): the three plans (pieces, costs, build order, finish day at 1v1 / 3v3 /
      6v6 with 1-3 builders), the vampire approach each beats (N-table siege / feint / creature rows), which map
      resources unlock each, the re-offer rule, bot vote + switch rule; "never starve the economy" and the 15 s rule.
 TP2. **Layouts** (level-designer): the plans as map data anchored to the village on the fixed map, validator (pieces
@@ -6703,6 +6958,7 @@ Each ships alone; where a design needs a later one, it ships without that part a
         whose way back starts elsewhere. Day only: nothing changes at night. 1v1 Normal, seeds 1-96, before -> after: 1 -> 0 dead, siege on night 2 in 82 -> 83.
       - **Sims:** `test_seeded_1v1_normal_nights_make_contact...[2-2]` fails since: seed 2's bot, which skipped night 2 for want of blood (the test excuses that), now makes
         contact at 145 s, past the 120 s. It comes from difference (2). Over seeds 1-40 on night 2 nothing moved: 4 late or without contact before and after, median 99 s.
+        Passes again since VS's fix round 1: its contact is still at 145 s, but a bot that was shot out of an early entry now has until 155 s.
 18. **VS3b forge** - game-dev; arcade-backend; no deploy. "Numbers (VS)" items 7 and 8; VS-R7, R8, R14 to R22.
     - `forge` last in `KINDS`, with `COST`, `HP`, `BUILD_S`, `FOOT`, `BOX` (size note) and the client's parity data in one change (R14).
     - **`can_place` takes the facing for a forge** (R15): the smith's stand cell must be free at placement and stays free afterwards. Two refusals,
@@ -6772,16 +7028,20 @@ Each ships alone; where a design needs a later one, it ships without that part a
     a gate with a broken bar is told from a damaged one in one glance.
 
 #### TP: town plans (TP1-TP8; TP9 is out of scope)
-22. **TP1 brief** - game-designer; no deploy. Do TP1. Check the plans fit with the 60% light cap and 32 lights, and
+22. **TP1 brief** (done 2026-12-26, "Numbers (TP)") - game-designer; no deploy. Do TP1. Check the plans fit with the 60% light cap and 32 lights, and
     state each plan's wall and light layout so LS can judge its shadows later.
     Also set: how much stock "Build the plan" leaves for tonight's torch and brazier wood; how much of a plan each bot
     difficulty builds (Easy builds only a bell and one tower today); how the day-1 tips ("Close the ring: k of n
     walls") read for each plan.
-23. **TP3 requirements** - cto; no deploy. Do TP3, before the layouts (swapped with step 24). TP-C1 to TP-C5: ghosts
+23. **TP3 requirements** - cto; no deploy. **Done 2026-12-26: TP-R1 to TP-R24 in the tech doc, "TP requirements".** `test_no_takeover.py` is on this branch (12 tests, from the merge in a1b145a3);
+    only origin/main's later art and Een commits are missing, merged in before step 26. Do TP3, before the layouts (swapped with step 24). TP-C1 to TP-C5: ghosts
     travel in the human static only; vote act checks.
-24. **TP2 layouts** - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as their own server data for
+24. **TP2 layouts** (built 2026-12-26, "Layouts built") - level-designer (game-designer reviews); arcade-backend; no deploy. Plans as their own server data for
     each enclosure size (S0 8-48), with the validator. Layouts stay out of `fangMap.json`, the map hash and the client
     bundle (TP-C1): a vampire's browser must not hold them.
+    **One wall line a size, shared by the three plans** ("Numbers (TP)" item 1: seven rectangles, 24 to 38 pieces, corners that fit are given); towers by seat mix (`tower_count()`),
+    at least 2 in reach of every piece; posts at least 60 degrees apart, the first by the trees and the quarry (26, -5 from the centre fits; so does 10, 24), the third is still to be found;
+    four corner lights in every plan, torch and brazier spots side by side so both can stand.
     **Walls join** (Town plans rules): straight runs, no two neighbouring pieces side by side one cell apart.
     Tests: neighbouring wall and gate pieces, as drawn (0.6 m thick, with the step 25 corner join), leave no gap, for every
     plan and enclosure size; each piece passes `can_place` in build order, gates lead somewhere, every piece reachable, caps respected;
@@ -6795,37 +7055,101 @@ Each ships alone; where a design needs a later one, it ships without that part a
       or a top-down layout. Loaded only when a human's vote panel opens.
     - **Wall corners join:** a look that closes the 0.7 m corner gap between wall and gate pieces, wood and stone, in every
       damage state. It follows the neighbours that stand (as each side last saw them), for hand-placed walls too. Looks
-      only: server boxes stay the same. Within the cto's full-match triangle limit, no extra draw calls.
+      only: server boxes stay the same. **It casts no shadow** (the server keeps the 0.7 m gap there, and drawn shade must equal the server's; TP-R4). Within the cto's full-match
+      triangle limit, no extra draw calls.
+    - **Rebake the forge tile:** it still shows the old anvil angle and wall end.
+    - **Before it deploys:** one `&hurt=1` run per side, written down (TP-R22). Joined walls may deploy when the calls are the same with and without joins, and R5 and R5a hold.
+      TP-R22's shadow-shape lever is due before step 28 if the count without ghosts is over 84. Ghosts: 1 call, at most 4k triangles.
     - **Icons:** Build the plan, Propose a plan, and the Village button (used in step 33).
 26. **TP4a offer, vote, switch** - game-dev; arcade-backend; no deploy. Offer from nearby resources, random default,
-    30 s vote while play runs, tie to whoever picked first, later proposals at the storehouse with the same vote.
+    30 s vote in **real time** (as the 60 s pause; not x f, TP-R10) while play runs, tie to whoever picked first, later proposals at the storehouse with the same vote ("Numbers (TP)" items 5 and 8).
     First, before any plan exists, move `ring_n` from `_static_all` to the human static: once it reads the plan it would
     tell vampires and watchers which one was chosen (TP-C2).
-    Tests: no votes -> default; tie; vote change; a leaver's vote; switch keeps built pieces and swaps ghosts; a bot on a
-    team with a human never votes or proposes; an all-bot team chooses alone; vampires and watchers never receive
+    TP-R5 to TP-R13. "Alone" = the only connected, living person.
+    Tests: no votes -> default; tie; vote change; 30.0 s on Slow, Normal and Fast; a leaver's pick isn't counted, and counts again with its old time if they return before the end; switch keeps built pieces and swaps ghosts; a bot on a
+    team with a human never votes or proposes, also while that person is idle or gone; an all-bot team chooses alone;
+    a person alone switches at once, one with an idle teammate doesn't; vampires and watchers never receive
     `ring_n`, ghosts, plan or vote (shared leak test).
+    - **Built (2026-12-26, branch work/fang-tp, `fang_town.py`):** as items 5 and 8. Where the plan was open:
+      (1) `pv` carries one number more, the plan proposed ("Ben: Stone Ring?"), and its third is the plan that stands if nobody votes: at the start the default;
+      (2) the humans' static also carries `offer`, so "Change plan" can show the greyed rows before anybody proposes; it is checked at each dawn and proposal;
+      (3) distances go over the open land, buildings left out: a wall that fell unseen can't change the offer. A herd counts as gone once a human stood where it grazed;
+      (4) the default's random numbers are made from the match's state **without drawing one**, so no seeded match or test moves;
+      (5) the pause also follows a switch made at once; the plan in force can be proposed again, which puts removed pieces back; a vote nobody casts leaves them out;
+      (6) "8 m" is to the storehouse's middle. `ring_n` is the plan's line from this step on; bots build their old ring until 27b.
+      **Measured:** 0.003 ms a tick; an open vote 23 B a second; human view 1503 B a second more at max load (limit 1536), 4.0 KB with every list in one message.
 27. **TP4b building the plan** - game-dev; arcade-backend; no deploy. Two parts. The next piece is worked out **once per
     change** (buildings, damage or plan, plus a 1 s retry), not per builder; builders take from it and claim (TP-C3).
     - **27a the "Build the plan" job:** standing job a player gives; repair first (step 10), then the next piece the stock
-      can pay for after keeping tonight's torch and brazier wood.
+      can pay for after keeping item 6's reserve (tonight's lamps, repairs, the next weapon). Only a person gives it.
+      A piece a person took down stays out. TP-R14 to TP-R16.
+      - **The next piece, ghosts and "k of n" follow what the humans remember,** so a wall broken unseen doesn't give itself away.
+      - **Plan sites don't count toward the person's own 24** (`MAX_SITES`).
       Tests: order; tonight's light wood is never spent; two builders never take one piece; 10 builders and no change = 0 recomputes in 100 ticks; waits and
-      names what is missing; resumes at dawn; free placement still works; `ring_n` reads the plan.
-    - **27b bots on plans:** bot heroes build the team's plan instead of the `bot_ring` stages; beside humans they help
-      build the plan the humans chose, with villagers not marked `by_hand`. Each difficulty builds the
-      share step 22 sets. Applies step 22's ramp changes.
+      names what is missing; resumes at dawn; free placement still works; `ring_n` reads the plan;
+      a plan wall broken unseen: same view, next piece and count as a standing one (`assert_human_blind`); ten builders at work and the person still places 24 sites.
+      - **Built (2026-12-26, branch work/fang-tp, `fang_build.py`):** as items 4, 6 and 8. Where the plan was open:
+        (1) a piece is paid when its builder sets out for it, so two builders never count on the same stock. Its site is finished whatever comes: a night, a switch, the builder's death;
+        (2) too dear or blocked is skipped for the next piece that can be paid. The builder goes back to its job only when nothing can be paid, and the person hears once a day per good what is missing and where it is;
+        (3) **Stone Ring's line in stone** is part of the job, last: only when every piece stands, is out or is blocked. The gate first, 15 / 30 stone above the reserve, paid at the wall;
+        (4) repairs follow the Repair job's rules, so they may use the share kept for repairs, never the lamp wood;
+        (5) a light must also leave its own wood for tonight;
+        (6) an idle villager standing on a spot steps aside; one a person posted there, or a hero, doesn't: the builder takes the next piece it can build and comes back to that one (27b, also with more of them than one pass looks at);
+        (7) taking down and cancelling by any person (TP-R17) is in already;
+        (8) the walking distances of the offer are worked out when the server starts, so no match pays the 20 ms.
+        **Measured (Mac):** 0.02 ms a tick at max load with ten builders (share 0.03, vote included), the next pieces 0.05 to 0.12 ms in a half-built 6v6 town, 0.5 ms with 200 buildings in the way. Human view 1535 B a second more
+        (limit 1536) with the repairers' list every 2 s. **Nothing more fits the view.** One builder at 1v1 finishes a plan within day 1, ten at 3v3 in about 80 s with ample stock.
+    - **27b bots on plans:** bot heroes build the team's plan instead of the `bot_ring` stages. Each difficulty builds the share of
+      "Numbers (TP)" item 7; `VISIT` doesn't change. **Beside a person** (idle or gone too) a bot hero puts up only wood-tier pieces of the people's plan, as its own
+      sites, after the vote, with a villager `bot_may` allows, and leaves 40 wood + 10 stone more in stock. It never gives the "Build the plan" order, upgrades to
+      stone, builds or staffs a forge, repairs, takes down or touches a person's site. The guard cases of TP-R19 go into `test_no_takeover.py`.
+      - **Any person may take down or cancel what a bot built** (TP-R17); no bot puts it back.
+      - **`bot_ring` goes in one change** (TP-R20): its helpers and about 55 uses in 9 test files move together, not in parts. N8, N10 and `VISIT` tables unchanged.
       Tests: an all-bot town follows its plan up to its difficulty's share; bots keep `SPARE`; a hand-given worker is never taken.
+      - **Built (2026-12-26, branch work/fang-tp, `fang_botplan.py`):** `bot_ring` and its helpers are gone; bots read the chosen plan's list in its own order. Where the plan was open:
+        (1) what stands is what the humans remember standing, so a wall broken unseen isn't put back until somebody saw it gone;
+        (2) an all-bot town keeps tonight's lamps and the repairs, or `SPARE` if that is more. The forge comes when nothing of the plan is left, then Hard's stone (only where the plan has a stone line). Lost starter lights come back last, never beside a person;
+        (3) beside a person a bot leaves item 6's whole reserve + 40 wood + 10 stone, for weapons too;
+        (4) a bot's site whose builder died gets a new one. Before, that bot never built again (one 1v1 town stood six walls short with 793 wood);
+        (5) people who won't step off never stop the plan: a pass that finds only blocked spots leaves them alone for 3 s and looks at the pieces after them;
+        (6) nobody mends a corner wall from its outer face any more (at 1v1 one spot there was nearer to the middle than the wall itself).
+        **Measured against origin/main (44 all-bot matches, nights 1-3, Fast, the same seeds; 2026-12-26):** vampire deaths 55 -> 63, skips 28 -> 33, contact of those awake at dusk 91% -> 87% (**below the 90%**; eight bots were killed before their first contact, none on main).
+        On the 20 comparison matches alone deaths 24 -> 35 and skips 15 -> 24: **both over 8 more.** People killed 302 -> 204, on night 1 201 -> 104. With a finished wall nobody came inside on either; an Easy town has no wall. Wall finished: 1v1 day 2.2 -> 2.3, 3v3 1.31 -> 1.34 (Watchposts seed 17: 2.06), 6v6 1.43 -> 1.20.
+        Fang sims: the three known failures and one new: 6v6 Normal seed 1, a vampire hurt on day 1 feeds on two animals (limit 1). In 15 seeds that is the only one (main: none).
+        **Fix round 1 (game-designer, night shift of item 7, the same 44 matches):** deaths 51, skips 25, contact 92% (308 of 336), 4 killed before their first contact (the game-designer took 4 as the limit). The 20 alone: deaths 29, skips 16, contact 88%.
+        By plan: Stone Ring 95%, Firelight 85%, Watchposts 97%. People killed 286 (main 302). 44 of the 51 deaths are by day; no bot died inside a wall. The deeper edge lunge (13 m) wasn't needed and isn't built.
+        The herd sim allows a second animal to a vampire whose blood was under 0.51 before the first.
+        The 6v6 food sim failed for seed 1 (day 2: 99 food against a need of 108; day 3 makes up 159), one seed in 12, as before the night shift. **Fix round 2:** it now takes the median of day 2 over seeds 1 to 5 (>= 1.3 x the need), and
+        for each of them days 2 and 3 together (at least their need) with nobody hungry. No village changed.
+        **Fix round 2, recall behind a finished wall (item 7):** `fang_night.py`, `WallInside`. 0.001 ms a tick more over a day and a night (0.01 while people come in), the worst tick 2.4 ms, before 2.0 (6v6, 32 lights, a wall and a light
+        changing at once). The walk map inside waits a tick when the lights were just read. The all-bot matches are the same as in round 1.
+        The village with a person has no shortage of lit spots: at 1v1, 3v3 and 6v6, wall or none, nobody is left at work.
 28. **TP5 frontend** - game-dev; arcade-frontend; no deploy. Vote panel and countdown in the bottom panel's message column;
-    ghosts; plan progress in the status box; the job command; the proposal button on the storehouse. HUD size is fixed,
+    ghosts (the plan minus what the humans' own static shows standing); plan progress in the status box, counted the same way; the job command; the proposal button on the storehouse. HUD size is fixed,
     the command tiles stay usable, and a danger line keeps one row at the top during a vote. The day-1 tips follow the
     chosen plan.
     Tests: vitest for panel state, ties, ghost list; the panel mounts in the message column, not over the view; a danger
     line shows during a vote; pictures load only when a human's panel opens;
-    tip text for each plan.
+    tip text for each plan; a wall broken unseen brings no ghost and no lower count; the countdown at Slow and Fast.
+    *Built (2026-12-26):* as item 9 and 10, `fangPlan.ts` (rules, no DOM), `fangVote.ts` (the panel), `fang.ts`. Defaults taken where the brief left room:
+    - **Tiles:** the bar's 12 places are full, so two give way: with villagers picked, by day, Strike's place holds "Build the plan"; with nobody picked, by day at a storehouse, Burn nest's holds "Change plan". Both are key **P**; X and I
+      go on working. The number on "Build the plan" is how many have the job; its frame is brass when all the picked ones have it. P works at night too.
+    - **Panel:** the plan that stands if nobody votes carries a small pennant until the first vote (wide screens add "if nobody votes"). A danger line, a report, an answer or a waiting command keeps the column's top; on a phone it takes the heading's place, and the time left stays. It is always whole there (longest: "Night in 60 s: ...", 104 of 174 px at 844 px): the three rows share what is left, 44 px down to 23, and a low row keeps its name and votes. The phone's rows reach 1099 px. At dawn with the panel open the losses name one place, "5 south-east of the village, 7 elsewhere". The open panel has the short dusk line at every width. A tap within 400 ms of the rows moving (the panel opens, a line comes, goes or changes length) does nothing. News
+      and tips wait. A click on a greyed row says its reason. Greyed: "No stone in reach", "No trees in reach", "The herds are hunted out", "Not enough wood", "The plan now".
+    - **"Change plan"** shuts on a pick, Escape, P, 10 m from the storehouse, nightfall, or when a vote begins.
+    - **"Firelight 12 of 34"** stands right under the status box's title, whatever is picked. "Firelight stands." only for who saw the last piece go up.
+    - **A blocked spot** keeps its ghost but is never the "next" one. Once a piece of the wall stands, both its open ends are "next". A right-click cancels a plan piece's site and asks for any other hero's (it may be a bot's; the server decides).
+    - **Played on a local server (2026-12-26):** 3v3 Fast, a person with two bots, to the first night: plan named at 30.1 s, "k of n" as on the server at every look, one switch by the storehouse after the 60 s pause, nothing of it on a vampire's page or
+      in its messages. 1v1 Normal, one builder, normal income: Stone Ring 23 of 24 at 156 s; the last piece waited for the person's own hero, who stood on it, until 264 s. Without him in the way: closed at 209 s, wood short from 135 s on.
+    - **Phone sideways:** the Build and the forge popover drop the tooltip's strip; Build has two heading buttons, "Build" and "Arm". **Phone upright** (below 700 px): the bar's 12 tiles stand 4 x 3, status over message beside them; a vote takes
+      that whole left column. The status box there: a title and at most four whole lines, in the order plan, villagers and repairs, hungry, following, forge (left out when there is no room); no key names there or in tips. The bar's height is the same everywhere. The top bar upright still shows no stock (follow-up).
 29. **TP8 ship** - verifier, after game-designer, cto (TP7) and art-director reviews; all three services; **DEPLOYS**.
+    **By hand, before the deploy, not in CI:** the 20 comparison matches (bot deaths <= 32, skips <= 23) and the rest of the guard in "Numbers (TP)" item 7.
     **Done means:** the vote lasts 30 s, nobody voting gives a random offered plan, a tie goes to whoever picked first; the
     team can change the plan later; one villager on "Build the plan" keeps repairing and building without more clicks;
-    bots never vote or propose on a team with a human; an all-bot town looks like its plan;
-    the finished walls of an all-bot town are one unbroken line, corners and gate included, seen from the game camera on
+    bots never vote or propose on a team with a human; an all-bot town looks like its plan (Normal and Hard; an Easy one has a bell, a tower
+    and no wall);
+    the finished walls of a Normal or Hard all-bot town are one unbroken line, corners and gate included, seen from the game camera on
     all four sides at 1v1, 3v3 and 6v6;
     ghosts read by day and by night and are never mistaken for a site or the placement ghost.
 

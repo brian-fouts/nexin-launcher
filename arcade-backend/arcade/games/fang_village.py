@@ -27,7 +27,7 @@ CARRY = 12
 LOAD_S = 5.0  # seconds at the node per load (x the speed factor)
 CARRY_MULT = 0.7  # N1: carrying a load slows a walker to 2.1 m/s
 LOAD_SKILL = {"wood": 0, "stone": 1, "berries": 2, "meat": 2}  # a load's skill (fang_skills.SKILLS); water has none
-AT_WORK = ("build", "repair", "forge")  # the jobs that train a skill second by second (fang_skills.worked)
+AT_WORK = ("build", "repair", "forge", "plan")  # the jobs that train a skill second by second (fang_skills.worked)
 HUNGRY_MULT = 0.75  # N3: unfed at dawn -> moves and gathers at x0.75
 UPKEEP = {"food": 2, "water": 2}  # per human (heroes included) at each dawn
 BERRY_BUSH = 5  # food per bush, refilled at dawn; ceil(1.5 S0 / 5) bushes are in fruit (N3)
@@ -106,8 +106,8 @@ FOLLOW_RATE = 4  # follow / hold acts per player per second (refused ones counte
 # and command them, Bling-style. Three acts, one per click for the whole selection: {t:"follow", v:[ids]},
 # {t:"unfollow", v:[ids]}, {t:"cmd", v:[ids], c, tgt}. A commanded villager leaves the followers and repeats the
 # command on that target until told otherwise. F / H / G / T / E stay as shortcuts.
-CMDS = ("gather", "hunt", "build", "guard", "teardown", "repair", "free", "forge")  # FC1 allowlist (teardown: step 12, FT1;
-# repair: RP-R5; free: VS-R12; forge: VS-R17)
+CMDS = ("gather", "hunt", "build", "guard", "teardown", "repair", "free", "forge", "plan")  # FC1 allowlist (teardown: step 12, FT1;
+# repair: RP-R5; free: VS-R12; forge: VS-R17; plan: TP-R14)
 TEAR_SHARE = 0.5  # step 12 (owner): taken down in half its build time, half its materials back (floored, FT1)
 MAX_PICK = 20  # FC1: ids per act
 FOLLOW_REPATH_M = 3.0  # FO4: the group's shared path is asked again only once the hero moved this far since the last ask
@@ -157,12 +157,20 @@ REFUSALS = {
     "none_ok": "None of those can take that order: pick your own villagers near you",  # FC2: one reply for every bad id
     "workers_only": "Only workers gather, hunt and build: soldiers guard",
     "no_site": "That building site is finished or gone",
-    "not_yours": "Only what you placed comes down (or what a player who left placed)",
+    "not_yours": "Only your own, a bot's, the plan's or a gone player's pieces come down",
     "last_storehouse": "The village's last storehouse stays standing",
     "no_building": "Click one of your buildings to tear down",
-    "forge_front": "No room for the smith: turn the forge",
-    "forge_yard": "The smith works here: build elsewhere",
+    "forge_front": "No room to work there: turn the forge",
+    "forge_yard": "The forge needs this spot: build elsewhere",
     "no_forge": "There is no finished forge",
+    "plan_off": "That plan is not on offer now",
+    "plan_open": "A vote is open: pick a plan there",
+    "plan_far": "Stand by a storehouse to change the plan",
+    "plan_night": "Plans change by day, not near nightfall",
+    "plan_wait": "The next vote can start in {s} s",
+    "plan_wood": "The plan waits: {n} wood stay for lights and repairs. The nearest trees are {place}",
+    "plan_stone": "The plan waits: {n} stone stay for repairs. The quarry is {place}",
+    "plan_short": "The plan waits: not enough {what}",
     "forge_short": "The forge waits: not enough {what}",
     "forge_lamps": "The forge waits: wood kept for the lights",
     "mend_none": "That building needs no repair",
@@ -433,6 +441,7 @@ class Village:
         self.posts = {}  # bid -> (x, y): torches, a post to walk round, not a nav block (NAV_FREE)
         self.res = {"food": 0, "water": 0, "wood": 0, "stone": 0}
         self.paths = PathQueue(self.nav)
+        self.bush_out, self.bush_tick = None, 0  # what of `bush` last went out as changed, and in which tick (N1c)
         self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
         self.settlers = 0
         self.vseats = 0  # vampire seats at the start (SD1: the bot village's settler limit)
@@ -517,8 +526,14 @@ class Village:
         """Where the quarry is, as a player reads it: (compass side of the village, walk seconds from the storehouse
         at this speed). The refusal for stone names it (audit item 10)."""
         q = self.quarry_node()
-        if q is None:
-            return None
+        return self._node_place(q) if q is not None else None
+
+    def woods_place(self):
+        """The same for the wood nearest the storehouse."""
+        n = self._nearest_node("wood", *self.m["village"]["storehouse"])
+        return self._node_place(n) if n is not None else None
+
+    def _node_place(self, q):
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         sx, sy = self.m["village"]["storehouse"]
         a = math.degrees(math.atan2(q["sy"] - vy, q["sx"] - vx)) % 360  # map y runs north
@@ -637,10 +652,9 @@ class Village:
         if hero is not None and math.hypot((x0 + x1) / 2 - hero.x, (y0 + y1) / 2 - hero.y) > COMMAND_R:
             return why_("far")
         cells = self.nav._cells_in_rect(x0, y0, x1, y1)
-        if any(b.x0 < x1 and x0 < b.x1 and b.y0 < y1 and y0 < b.y1 for b in self.buildings.values() if b.kind in NAV_FREE):
-            return why_("torch")
-        if any(b.x0 < x1 and x0 < b.x1 and b.y0 < y1 and y0 < b.y1 for b in self.buildings.values()):
-            return why_("blocked")  # a ghost site blocks no nav, but nothing is built on top of it
+        there = [b.kind for b in self.buildings.values() if b.x0 < x1 and x0 < b.x1 and b.y0 < y1 and y0 < b.y1]
+        if there:  # a ghost site blocks no nav, but nothing is built on top of it
+            return why_("torch" if any(k in NAV_FREE for k in there) else "blocked")
         if not cells or any(not self.nav.walk[k] or self.nav.gate[k] or self.nav.water[k] for k in cells):
             return why_("blocked")
         for a in self.m["nest_areas"]:
@@ -657,7 +671,8 @@ class Village:
             if u.alive and (u.side == HUMANS or u.uid in seen) and \
                     x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5:
                 return why_("occupied")
-        if owner is not None and sum(1 for b in self.buildings.values() if b.owner == owner and not b.done) >= MAX_SITES:
+        if owner is not None and sum(1 for b in self.buildings.values() if b.owner == owner and not b.done and
+                                     b.bid not in self.plan_sites) >= MAX_SITES:
             return why_("sites")
         if len(self.buildings) >= self.MAX_BUILDINGS:
             return why_("buildings")
@@ -762,12 +777,14 @@ class Village:
         """The starter hearth torch at the village centre (audit item 7), not one of the ring's."""
         return b.kind == "torch" and math.hypot(b.cx - self.m["village"]["x"], b.cy - self.m["village"]["y"]) < 1.5
 
-    def place_building(self, kind, x, y, along_x=True, done=False, pay=False, hero=None, f=None, owner=None):
+    def place_building(self, kind, x, y, along_x=True, done=False, pay=False, hero=None, f=None, owner=None,
+                       plan=False):
         """Put a building (a site, or `done`) on the grid; None past a cap or where it can't stand. `f` (0-3) the
-        facing (default: 0 along x, 1 across); a site is a ghost (no nav, no shade) until its first worker-second."""
+        facing (default: 0 along x, 1 across); a site is a ghost (no nav, no shade) until its first worker-second. `plan`: a
+        plan builder's site for person `owner`, whose own MAX_SITES it leaves alone (TP-R16)."""
         f = (0 if along_x else 1) if f is None else f
         along_x = f % 2 == 0
-        if (pay or hero is not None) and self.can_place(kind, x, y, along_x, hero, owner, f) is not None:
+        if (pay or hero is not None) and self.can_place(kind, x, y, along_x, hero, None if plan else owner, f) is not None:
             return None
         if len(self.buildings) >= self.MAX_BUILDINGS or (kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS):
             return None
@@ -775,7 +792,9 @@ class Village:
             self._pay(COST[kind])
         x0, y0, x1, y1 = self.footprint(kind, x, y, along_x)
         bid = self._new_bid()
-        b = Building(bid, kind, x0, y0, x1, y1, f, owner, hero.uid if hero is not None else 0)
+        b = Building(bid, kind, x0, y0, x1, y1, f, owner, hero.uid if hero is not None else self.by_pid.get(owner, 0) if plan else 0)
+        if plan:
+            self.plan_sites.add(bid)
         self.buildings[bid] = b
         self.bucket_add(b)
         b.hp = b.max * SITE_HP0
@@ -785,7 +804,7 @@ class Village:
             self._complete(b, quiet=True)
         if self.started:
             self._side_sees_buildings(VAMPIRES, only=[b])
-            self._side_sees_buildings(HUMANS, only=[b], force=hero is not None)  # the placer sees its own site
+            self._side_sees_buildings(HUMANS, only=[b], force=hero is not None or plan)  # the placer sees its own site
         return b
 
     def _solidify(self, b, bump=True):
@@ -817,10 +836,13 @@ class Village:
 
     def cancel_site(self, pid, bid):
         """N4: a player's own unbuilt site goes; 100% of its cost back before work starts, else floor((1 - progress)
-        x cost) per good. Anything else (built, another player's, unknown) is a no-op (S2). True when cancelled."""
+        x cost) per good. A person may cancel a bot's and any plan piece too (TP-R17). Anything else (built, another
+        player's, unknown) is a no-op (S2). True when cancelled."""
         b = self.buildings.get(bid)
-        if b is None or b.done or b.owner != pid:
+        if b is None or b.done or b.owner != pid and not self.may_undo(pid, b):
             return False
+        if pid not in self.bots:
+            self._person_removed(b)
         left = 1.0 - b.progress() if b.work > 0 else 1.0
         for k, n in COST[b.kind].items():
             self.res[k] += math.floor(left * n + 1e-9)
@@ -860,13 +882,14 @@ class Village:
         self.bid_seq = getattr(self, "bid_seq", 0) + 1
         return self.bid_seq
 
-    def _door(self, b):
+    def _door(self, b, walk=None):
         """A walkable spot next to the footprint on its door / ladder side (RO1: DOOR_DIR[f], the model's +z face);
-        another side only when that one is blocked."""
+        another side only when that one is blocked. `walk`: another walk grid than the real one."""
+        walk = self.nav.walk if walk is None else walk
         dx, dy = DOOR_DIR[b.f]
         best = None
         for k in self.nav._cells_in_rect(b.x0 - 3, b.y0 - 3, b.x1 + 3, b.y1 + 3):
-            if not self.nav.walk[k]:
+            if not walk[k]:
                 continue
             cx, cy = self.nav.center(k)
             if b.x0 < cx < b.x1 and b.y0 < cy < b.y1:
@@ -898,6 +921,8 @@ class Village:
         b = self.buildings.pop(bid, None)
         if b is None:
             return
+        if bid in self.hrows:
+            self.lost_builds[bid] = b
         self.bucket_remove(b)
         if self.posts.pop(bid, None) is None and bid in self.nav.buildings:
             self.nav.remove_building(bid)
@@ -912,6 +937,11 @@ class Village:
         if b.kind == "forge":
             self.forge_check()
         self.static_version += 1
+
+    def lost_known(self, bid):
+        """A building that is gone while the humans, who haven't seen it, still remember it; else None. An order on it
+        goes as if it stood until one of them sees the gap."""
+        return self.lost_builds.get(bid) if bid in self.hrows else None
 
     def upgrade(self, b):
         st, hp = UPGRADE[b.kind]
@@ -1026,6 +1056,10 @@ class Village:
             self.arm_act(pid, u, msg)
         elif t == "forge":  # VS-R18, R20: the orders' limiter
             why = self.forge_act(pid, msg) if self._follow_rate_ok(pid) else why_("too_fast")
+            if why:
+                self.refuse(pid, why)
+        elif t == "plan":  # TP-R9: a vote on the town plan, or a proposal
+            why = self.plan_act(pid, u, msg)
             if why:
                 self.refuse(pid, why)
         elif t == "ring":
@@ -1332,11 +1366,13 @@ class Village:
         """FC1/FC2: the job a command's target names, or a refusal (Why). gather: {id} a node or {x, y} the node or
         grove there (step 7: a drawn tree names its grove); hunt: {id} a herd or {x, y}; build: {id} an unfinished
         site; guard: {x, y} clamped to the play area; repair: {id} a damaged building first, or nothing (the order);
-        forge: {id} a finished forge."""
+        forge: {id} a finished forge; plan: none."""
         if c == "repair":
             return self._mend_target(tgt)
         if c == "forge":
             return self._forge_target(tgt)
+        if c == "plan":
+            return ("plan",)  # it names no target
         if not isinstance(tgt, dict):
             return None
         tid = tgt.get("id")
@@ -1354,8 +1390,8 @@ class Village:
         if c == "build":
             b = self.buildings.get(tid) if tid is not None else None
             return ("build", b.bid) if b is not None and not b.done else why_("no_site")
-        if c == "teardown":
-            b = self.buildings.get(tid) if tid is not None else None
+        if c == "teardown":  # one that is gone unseen: as if it stood
+            b = (self.buildings.get(tid) or self.lost_known(tid)) if tid is not None else None
             return ("teardown", b.bid) if b is not None else why_("no_building")
         if c == "guard" and at:
             x0, y0, x1, y1 = self.play
@@ -1388,27 +1424,32 @@ class Village:
             return self.order_mend(hero.pid, vs, job[1])
         if c == "forge":
             return self.order_forge(hero.pid, vs, job[1])
+        if c == "plan":
+            return self.order_plan(hero.pid, vs)
         if c == "teardown":
-            b = self.buildings[job[1]]
+            b = self.buildings.get(job[1]) or self.lost_known(job[1])
             why = self.tear_refusal(hero.pid, b)
             if why:
                 return why
             if not b.done:  # an unfinished site of yours: the N4 cancel, at once (its refund rule)
                 self.cancel_site(hero.pid, b.bid)
                 return None
+            self.plan_tears.add(b.bid)
         for v in vs:
             self.give_by_hand(hero.pid, v)
             self._command(v, job)
         return None
 
     def tear_refusal(self, pid, b):
-        """FT1: why player pid may not tear building b down, else None. Only what pid placed, or what a player who
-        has left placed (disconnected); never the village's last storehouse."""
+        """FT1: why player pid may not tear building b down, else None. Only what pid placed, what a player who has
+        left placed (disconnected), a bot's work or a piece of the plan (TP-R17); never the village's last storehouse."""
         owner = b.owner
         left = owner is not None and owner != pid and self.connected.get(owner) is False
-        if owner != pid and not left or owner is None:
+        if (owner != pid and not left or owner is None) and not self.may_undo(pid, b):
             return why_("not_yours")
-        if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:
+        if b.kind == "storehouse" and b.done and \
+                len(self.storehouses()) + sum(x.kind == "storehouse" and x.done and self.lost_known(k) is not None
+                                              for k, x in self.lost_builds.items()) <= 1:  # as far as they know
             return why_("last_storehouse")
         return None
 
@@ -1446,7 +1487,7 @@ class Village:
             b = self.buildings.get(job[1])
             return b is not None and not b.done
         if job[0] == "teardown":
-            return job[1] in self.buildings
+            return job[1] in self.buildings or self.lost_known(job[1]) is not None
         if job[0] == "repair":
             return self.mend_known(job[1]) is not None  # as the humans remember it (RP-R5)
         return False
@@ -1722,11 +1763,12 @@ class Village:
         self._dusk_tick()  # step 10: the recall window and the one lit-spot recompute (fang_night)
         self._mend_tick()  # who repairs what (fang_repair)
         self._forge_tick()  # who has a weapon to make (fang_forge)
+        self._plan_tick()  # who builds what of the town plan (fang_build)
         f = fang_maps.time_factor(self.speed)
         self._groups, self._slot_cache = {}, {}  # verifier 5-local #2: formation slots, built once per tick
         for u in self.units.values():
             if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER) and u.job and u.post is None:
-                if u.job[0] in ("follow", "build", "gather"):
+                if u.job[0] in ("follow", "build", "gather", "plan"):
                     self._groups.setdefault(u.job[:2], []).append(u.uid)
         for u in self.units.values():
             if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER):
@@ -1800,6 +1842,8 @@ class Village:
             self._mend_step(u, dt, f, think)
         elif kind == "forge":
             self._forge_step(u, dt, f)
+        elif kind == "plan":
+            self._plan_step(u, dt, f, think)
         elif kind == "hold":
             if u.carry and u.uid in self.dusk_jobs:
                 self._deliver(u, think)  # step 10: the load goes home first, never dropped
@@ -1830,41 +1874,50 @@ class Village:
                 return
             if self._arrive(u, *self._slot(u, *b.door), think, near=SLOT_NEAR):
                 self._halt(u)
-                u.state = BUILDING
-                u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
-                st = b.stage()
-                was = b.progress()
-                ws = dt / f * (HUNGRY_MULT if u.hungry else 1.0) * (1.0 + self.carpenter(u))
-                self.worked(u, min(ws, BUILD_S[b.kind] - b.work))  # VS-R2: the progress it made
-                b.work += ws
-                b.hp = min(b.max, b.hp + b.max * (1 - SITE_HP0) * (b.progress() - was))  # N4: max x (0.1 + 0.9 p)
-                if not b.solid and b.work >= min(SOLID_WS, BUILD_S[b.kind]) and b not in self._to_solid:
-                    self._to_solid.append(b)
-                if b.work >= BUILD_S[b.kind]:
-                    self._complete(b)
-                elif b.stage() != st:
-                    self.static_version += 1  # the next of the 3 visible stages (art 5.3)
+                self._build_at(u, b, dt, f)
         else:
             self._halt(u)
+
+    def _build_at(self, u, b, dt, f):
+        """One tick of u's work at site b."""
+        u.state = BUILDING
+        u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
+        st = b.stage()
+        was = b.progress()
+        ws = dt / f * (HUNGRY_MULT if u.hungry else 1.0) * (1.0 + self.carpenter(u))
+        self.worked(u, min(ws, BUILD_S[b.kind] - b.work))  # VS-R2: the progress it made
+        b.work += ws
+        b.hp = min(b.max, b.hp + b.max * (1 - SITE_HP0) * (b.progress() - was))  # N4: max x (0.1 + 0.9 p)
+        if not b.solid and b.work >= min(SOLID_WS, BUILD_S[b.kind]) and b not in self._to_solid:
+            self._to_solid.append(b)
+        if b.work >= BUILD_S[b.kind]:
+            self._complete(b)
+        elif b.stage() != st:
+            self.static_version += 1  # the next of the 3 visible stages (art 5.3)
 
     def _tear_step(self, u, dt, f, think):
         """Step 12: workers take a building down in TEAR_SHARE of its build time, together; the refund is paid when
         it comes down (FT1), then they stand there (a teardown never moves on to the next building)."""
         b = self.buildings.get(u.job[1])
-        if b is None:
+        lost = self.lost_known(u.job[1]) if b is None else None
+        if b is None and lost is None:
             u.job = ("hold", u.x, u.y)
             return
-        if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:
-            u.job = ("hold", u.x, u.y)  # FT1: two storehouses torn at once never leave the village with none
-            return
-        if self._arrive(u, *self._slot(u, *b.door), think, near=SLOT_NEAR):
+        if self._arrive(u, *self._slot(u, *(b or lost).door, lost=lost), think, near=SLOT_NEAR):
             self._halt(u)
+            if b is None:
+                return  # they see the gap at the next look
+            if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:
+                u.job = ("hold", u.x, u.y)  # FT1: two storehouses torn at once never leave the village with none
+                return
             u.state = BUILDING  # the build clip, unchanged
             u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
             b.tear += dt / f * (HUNGRY_MULT if u.hungry else 1.0)
             if b.tear >= BUILD_S[b.kind] * TEAR_SHARE:
                 for k, n in self.tear_refund(b).items():
                     self.res[k] += n
+                if b.bid in self.plan_tears:
+                    self._person_removed(b)
                 self.destroy_building(b.bid)  # nav: the footprint cells only (Nav.remove_building)
                 self.emit("razed", b=b.bid, kd=b.kind, side=HUMANS)
                 u.job = ("hold", u.x, u.y)
@@ -2125,9 +2178,10 @@ class Village:
             _WOOD_SIDES[key] = sides
         return sides
 
-    def _slot(self, u, x, y, ring0=True):
+    def _slot(self, u, x, y, ring0=True, lost=None):
         """u's own spot in its group (same follow / build / gather job) around x, y: the group's members in uid
-        order take the spots of `_slots` in turn, so no two villagers stand on one spot (verifier 5-local #2)."""
+        order take the spots of `_slots` in turn, so no two villagers stand on one spot (verifier 5-local #2). `lost`: a
+        building gone unseen, whose ground they still take for blocked."""
         if not u.job:
             return x, y
         g = self._groups.setdefault(u.job[:2], [])
@@ -2148,13 +2202,16 @@ class Village:
         key = (u.job[:2], len(g), round(x * 2), round(y * 2))
         spots = self._slot_cache.get(key)
         if spots is None:
-            spots = self._slot_cache[key] = self._slots(x, y, len(g), ring0)
+            shut = self.nav._cells_in_rect(lost.x0, lost.y0, lost.x1, lost.y1) \
+                if lost is not None and lost.solid and lost.kind != "gate" and lost.kind not in NAV_FREE else ()
+            spots = self._slot_cache[key] = self._slots(x, y, len(g), ring0, shut)
         i = sorted(g).index(u.uid)
         return spots[i % len(spots)] if spots else (x, y)  # a crowd past SLOT_RINGS (never at 20 villagers) shares
 
-    def _slots(self, x, y, n, ring0=True):
+    def _slots(self, x, y, n, ring0=True, shut=()):
         """n walkable spots around x, y, at least SLOT_M apart: x, y itself (ring0), then rings SLOT_M, 2 SLOT_M, ...
-        with 6 k spots on ring k, each in a clear straight line from x, y (never behind a wall)."""
+        with 6 k spots on ring k, each in a clear straight line from x, y (never behind a wall). `shut`: more
+        blocked cells."""
         nav, out = self.nav, []
         k0 = nav.cell_of(x, y)
         if ring0 and k0 >= 0 and nav.walk[k0] and not self.near_post(x, y, 1.0):
@@ -2166,21 +2223,21 @@ class Village:
                 a = 2 * math.pi * (j + 0.5 * (k % 2)) / m
                 px, py = x + SLOT_M * k * math.cos(a), y + SLOT_M * k * math.sin(a)
                 c = nav.cell_of(px, py)
-                if c >= 0 and nav.walk[c] and not self.near_post(px, py, 1.0) and self._line_clear(x, y, px, py):
+                if c >= 0 and nav.walk[c] and c not in shut and not self.near_post(px, py, 1.0) and self._line_clear(x, y, px, py, shut):
                     out.append((px, py))
                     if len(out) >= n:
                         break
             k += 1
         return out
 
-    def _line_clear(self, ax, ay, bx, by):
+    def _line_clear(self, ax, ay, bx, by, shut=()):
         """Every nav cell on the segment is walkable (the start's own cell excepted: a door may touch its site)."""
         nav = self.nav
         d = math.hypot(bx - ax, by - ay)
         m = max(1, int(d / (nav.cell / 2)))
         for i in range(1, m + 1):
             c = nav.cell_of(ax + (bx - ax) * i / m, ay + (by - ay) * i / m)
-            if c >= 0 and not nav.walk[c]:
+            if c >= 0 and (not nav.walk[c] or c in shut):
                 return False
         return True
 
@@ -2468,6 +2525,13 @@ class Village:
         return hero is None or hero.pid is None or self.death_known_to(hero.pid, uid)
 
     # ------------------------------------------------------------------------------------------- the human view
+    def bush_view(self):
+        """`bush` (N1c): what is left on each berry bush, at once on a change and every 2 s. A client keeps the last."""
+        now = [n["amt"] for n in self.nodes if n["kind"] == "berries"]
+        if now != self.bush_out:
+            self.bush_out, self.bush_tick = now, self.tick_no
+        return {"bush": now} if self.tick_no - self.bush_tick < self.SEND_EVERY or 34 <= self.tick_no % 40 < 34 + self.SEND_EVERY else {}
+
     def village_view(self):
         alive = self.townsfolk()
         price = settler_price(alive + self.settlers, self.s0)  # SD-R4: r[9], r[10]; never in a static (WB2)
@@ -2475,5 +2539,5 @@ class Village:
         people = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS)
         return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people,
                                                                 price["food"], price["water"]],
-                "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"], **self.mend_view(), **self.skill_view(),
-                **self.forge_view()}
+                **self.bush_view(), **self.mend_view(), **self.skill_view(),
+                **self.forge_view(), **self.plan_view()}

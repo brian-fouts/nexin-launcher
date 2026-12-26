@@ -11,9 +11,10 @@ import random
 
 import pytest
 
-from arcade.games import fang, fang_botplan as bp, fang_maps, fang_night
+from arcade.games import fang, fang_botplan as bp, fang_maps, fang_night, fang_plans as P
 from arcade.games import fang_skills as sk, fang_village as fv, fang_visit as fvi
 from arcade.games.fang_vampire import BUILDING_MULT, WING_LEVEL, k_v, vampire_damage
+from arcade.tests.fang_line import lay_of, line_items, reach, standing
 
 FLIGHT_S = 0.5  # ~15 m at ARROW_SPEED 30 m/s
 FIRST_ARROW = fv.LOOSE_S + FLIGHT_S  # 1.93 s
@@ -55,17 +56,10 @@ def seat_game(h, v, seed=3):
     return g
 
 
-def worst_ring_archers(R, n, r_in=bp.TOWER_IN, reach=fv.TOWER_R):
-    """The fewest towers within reach of any ring point: n towers evenly round a circle r_in inside the ring R."""
-    rt = R - r_in
-    worst = n
-    for deg in range(360):
-        a = math.radians(deg + 0.5)
-        px, py = R * math.cos(a), R * math.sin(a)
-        c = sum(1 for k in range(n) if math.hypot(px - rt * math.cos(2 * math.pi * k / n),
-                                                  py - rt * math.sin(2 * math.pi * k / n)) <= reach)
-        worst = min(worst, c)
-    return worst
+def worst_line_archers(g, plan):
+    """The fewest archers in reach of a piece of the plan's line and of whoever strikes it (the towers inside, manned)."""
+    lay = lay_of(g, plan)
+    return min(reach(p, lay["inner"]) for p in lay["line"])
 
 
 # ------------------------------------------------------------------------------- A1 / Done means 1: ring towers
@@ -96,8 +90,7 @@ def test_every_seat_mix_has_enough_archers_on_every_ring_point_and_m_at_least_1_
         g = seat_game(h, v)
         kv = k_v(h, v)
         n = g.tower_count()
-        R = g.bot_ring()["R"]
-        a = worst_ring_archers(R, n)
+        a = min(worst_line_archers(g, plan) for plan in range(3))
         m3, m8 = margin(3, kv, a, WOOD), margin(8, kv, a, STONE)
         rows.append((h, v, round(kv, 2), n, a, round(m3, 2), round(m8, 2)))
         assert a >= need_archers(kv), rows[-1]
@@ -106,26 +99,24 @@ def test_every_seat_mix_has_enough_archers_on_every_ring_point_and_m_at_least_1_
 
 
 @pytest.mark.parametrize("h", [4, 5, 6])
-def test_the_built_k_v_2_plan_puts_3_towers_in_reach_of_every_ring_segment(h):
-    """The plan as the bots run it (ring first, then the towers it places), not the even-spacing idealisation."""
+@pytest.mark.parametrize("plan", range(3))
+def test_the_built_k_v_2_plan_puts_3_towers_in_reach_of_every_ring_segment(h, plan):
+    """The plan as the bots put it up, not the layout: a post outside counts as well where it reaches."""
     g = seat_game(h, 1)
+    g.switch_plan(plan)
     u = next(p for p in g._players() if p.side == fang.HUMANS)
-    it = g.plan_next(u)
-    assert it[1] == "bell"
-    g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
-    for it in g.bot_ring()["items"]:
-        g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
-    for _ in range(12):
+    for _ in range(80):
         it = g.plan_next(u)
-        if it is None or it[1] != "tower":
+        if it is None or it[0] != "place":
             break
-        g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
+        assert g.place_building(*it[1:4], f=it[5], done=True)
+        g._side_sees_buildings(fang.HUMANS, force=True)
     towers = [b for b in g.buildings.values() if b.kind == "tower"]
-    assert len(towers) == g.tower_count()
+    assert len(towers) == g.tower_count() + len(lay_of(g)["posts"])
     worst = min(sum(1 for t in towers if math.hypot(t.cx - it["x"], t.cy - it["y"]) <= fv.TOWER_R)
-                for it in g.bot_ring()["items"])
+                for it in line_items(g) if standing(g, it))
     print(f"\n{h}v1 built plan: {len(towers)} towers, worst ring segment {worst} in reach")
-    assert worst >= 3
+    assert worst >= 3 and all(standing(g, it) for it in line_items(g))
 
 
 # ------------------------------------------------------------------------------- Done means 2: day-1 prep share
@@ -828,17 +819,16 @@ def escape_window(blood, n, hit=fv.HIT_STILL):
     return fv.BOW_CD * (math.ceil(math.ceil(blood / fv.BOW_DMG) / (hit * n)) - 1)
 
 
-def most_ring_archers(R, n, r_in=bp.TOWER_IN, reach=fv.TOWER_R):
-    """The most towers within reach of any ring point (n towers evenly round a circle r_in inside the ring R): the
-    worst rim point for a vampire at the light's edge."""
-    rt = R - r_in
-    most = 0
-    for deg in range(360):
-        a = math.radians(deg + 0.5)
-        px, py = R * math.cos(a), R * math.sin(a)
-        most = max(most, sum(1 for k in range(n) if math.hypot(px - rt * math.cos(2 * math.pi * k / n),
-                                                                  py - rt * math.sin(2 * math.pi * k / n)) <= reach))
-    return most
+def most_line_archers(g, plan, posts):
+    """The most archers that reach one spot 2.2 m outside the middle of a wall piece, bowmen on the first `posts` towers."""
+    out = 0
+    for p in lay_of(g, plan)["line"]:
+        x0, y0, x1, y1 = P.drawn(p)
+        dx, dy = fv.DOOR_DIR[p[3]]
+        x, y = (x0 + x1) / 2 - P.FACE_OUT * dx, (y0 + y1) / 2 - P.FACE_OUT * dy
+        out = max(out, sum(math.hypot(x - (a[0] + a[2]), y - (a[1] + a[3])) <= fv.TOWER_R
+                           for a in map(P.cells, lay_of(g, plan)["inner"][:posts])))
+    return out
 
 
 def test_first10_escape_window_table_and_worst_rim_archers_per_mix():
@@ -854,7 +844,7 @@ def test_first10_escape_window_table_and_worst_rim_archers_per_mix():
         g = seat_game(h, v)
         bows = sum(1 for u in g.units.values() if u.kind == fang.SOLDIER and u.w == "bow")
         posts = min(bows, g.tower_count())
-        n = most_ring_archers(g.bot_ring()["R"], posts)
+        n = max(most_line_archers(g, plan, posts) for plan in range(3))
         rows.append((h, v, posts, n, escape_window(90, n) if n else None))
         if h == v and h <= 3:
             assert n and escape_window(90, n) >= 8, rows[-1]

@@ -61,7 +61,7 @@ class Sabotage:
         # item 6b, what the vampires' side learned of the towers (server only)
         self.tower_shots: dict = {}  # bid -> [when its first and last arrow at one of them left the bow]
         self.tower_spots: dict = {}  # bid -> (x, y) of a tower that shot at them
-        self.lit_since: dict = {}  # bot uid -> (day, since when it stands lit, the towers near it then; None: looked again)
+        self.bot_lit_since: dict = {}  # bot uid -> (day, since when it stands lit, the towers near it then; None: looked again)
         self.tower_quiet: dict = {}  # bid -> the day it let one of them stand lit
         self.ground_shots: list = []  # [(t, x, y)]
         self._vgate_dirty = False
@@ -321,16 +321,16 @@ class Sabotage:
         """Every tick of the night, bot u: which towers let it stand lit near them for SILENT_S on end. The towers are
         looked at twice an exposure, as it starts and at its 4th second (item 6b: nothing else a tick)."""
         if not u.lit:
-            if u.uid in self.lit_since:
-                del self.lit_since[u.uid]
+            if u.uid in self.bot_lit_since:
+                del self.bot_lit_since[u.uid]
             return
-        e = self.lit_since.get(u.uid)
+        e = self.bot_lit_since.get(u.uid)
         if e is None or e[0] != self.day:
-            self.lit_since[u.uid] = (self.day, self.t, self._towers_near(u.x, u.y, SILENT_M))
+            self.bot_lit_since[u.uid] = (self.day, self.t, self._towers_near(u.x, u.y, SILENT_M))
         elif e[2] is not None and self.t - e[1] >= SILENT_S * self._f() - 1e-9:
             now = self._towers_near(u.x, u.y, SILENT_M)
             self.tower_quiet.update((bid, self.day) for bid in e[2] if bid in now)
-            self.lit_since[u.uid] = (self.day, e[1], None)
+            self.bot_lit_since[u.uid] = (self.day, e[1], None)
 
     def tower_silent(self, bid):
         """Item 6b: tonight a bot stood lit before it for 4 s, and it never shot at the side tonight."""

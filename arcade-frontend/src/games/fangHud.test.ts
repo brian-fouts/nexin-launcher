@@ -1,16 +1,20 @@
 // Play area stays clear (owner 2026-12-13): Of Fire and Fang's clock and health land in the top bar (.hud-top), its
 // night/dawn line in the top bar's message slot, its loading and hero-model wait in the bottom panel's status box;
 // nothing is added to the stage over the 3D view.
+// @ts-ignore: a Node builtin (vitest runs in Node)
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { FangHud, burnLine, dragHint, dragKey, dragStatus, vampireInfo, vampireRows } from "./fangHud";
+import { FangHud, burnLine, dragHint, dragKey, dragStatus, narrowStatus, noKeys, ACT_ICON_BOX, vampireInfo, vampireRows } from "./fangHud";
 import { ACT_KEYS } from "./fangLogic";
 import { bellLine, noticeLine, reportLine } from "./fangKnow";
 import { selectionHtml } from "./hudLogic";
 import { buildHint } from "./fangBuildMode";
 import { DAY_S } from "./fangSun";
 import { STOCK_ICON, STOCK_KEYS, villageOf } from "./fangVillage";
-import { FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, compassGlyph, xpPips } from "./fangIcons";
+import { controlLine, dayTwoHint, enchantLine, vampireHint } from "./fangCreatures";
+import { COVER_TIP } from "./fangTeach";
+import { ACT_FRAME, FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, compassGlyph, xpPips } from "./fangIcons";
 
 describe("Of Fire and Fang's HUD slots", () => {
   let dom: MiniDom, hud: any, clock: number;
@@ -381,7 +385,7 @@ describe("the vampire's action tiles wear the Build atlas frames (art 6.4)", () 
   it("fang.ts builds the vampire tiles with them and rebuilds once the atlas lands", async () => {
     const src = await read("./fang.ts");
     expect(src).toContain("icon: actIcon(a.key, ui.atlas)");
-    expect(src).toMatch(/ui\.atlas = a;\s*\n\s*if \(tiles && me && me\.side !== HUMANS\) \{ tiles = ""; dimmed = ""; setTiles\(\); \}/);
+    expect(src).toMatch(/ui\.atlas = a;\s*\n\s*if \(tiles && me\) \{ tiles = ""; dimmed = ""; setTiles\(\); \}/);
   });
 });
 
@@ -409,5 +413,46 @@ describe("N16 steerable drag keys", () => {
     expect(dragKey({ side: 1, hp: 80, max: 105, alive: true }, "nest").send).toBe(true);
     expect(dragStatus({ ...drag, act: "cover" })).toContain("a move key drags it again");
     expect(dragHint({ ...drag, drag: [7, 30] as [number, number] })).toBeNull();
+  });
+});
+
+describe("the status box on a phone held upright", () => {
+  const v = villageOf([12, 34, 56, 7, 12, 20, 0, 5, 24])!, me = { side: 0, hp: 80, max: 80, alive: true, fol: 2 };
+  const plan: [string, string] = ["Firelight", "6 of 27"], forge = { begun: "axe", pct: 40, smith: 1, rack: {} } as any;
+  const many = "2 Carpenters, 1 Swordfighter, 1 Mason";
+  it("the first ones first, the forge left out when four lines are full; it shows whole when there is room", () => {
+    const full = narrowStatus({ title: "You: Humans", text: "WASD to walk." }, { me, village: v, forge, plan });
+    expect(full).toEqual({ title: "You: Humans", lead: plan, rows: [["Villagers", "12/20"], ["Hungry", "5, feed them"], ["Following", "2"]] });
+    const room = narrowStatus({ title: "You: Humans" }, { me: { ...me, fol: 0 }, village: { ...v, hungry: 0, rep: 50, mend: 4 }, forge, plan });
+    expect(room.rows).toEqual([["", "12/20, 50 to repair"], ["Forge", "axe 40%"]]);
+  });
+  it("several picked: their titles take two lines at most, one picked: only bars that fit whole", () => {
+    const s = narrowStatus({ title: "Selected: 4 workers" }, { me, village: v, plan, crew: { title: null, bars: null, count: many, byHand: false } });
+    expect(s.title).toBe("4 workers"); expect(s.text).toBe(many); expect(s.rows).toHaveLength(1);
+    const bars = [80, 70, 60, 50, 40].map((pct) => ({ icon: "axe", label: "Woodcutting", pct })) as any;
+    const one = narrowStatus({ title: "Selected: Mason" }, { me, village: v, plan, crew: { title: "Mason", bars, count: null, byHand: false } });
+    expect(one.bars!.rows).toBe(3); expect(one.text).toBeUndefined();
+    expect(narrowStatus({ title: "Selected: Mason" }, { me, village: v, plan, crew: { title: "Mason", bars, count: null, byHand: true } }).bars!.rows).toBe(1);
+  });
+  it("a vampire: warnings and what is seen of him", () => {
+    expect(narrowStatus({ title: "You: Vampires", text: "WASD to move.", rows: vampireRows({ hidden: false, seen_by: "light" } as any) }, { me: { ...me, side: 1 } }))
+      .toEqual({ title: "You: Vampires", rows: [["Seen", "In the light", "rust"]] });
+  });
+  it("no key in a hint", () => {
+    expect(noKeys("Pick a villager, then Build the plan (P).")).toBe("Pick a villager, then Build the plan.");
+    expect(noKeys("Day 1: chop wood (G by the trees), then build walls (B)")).toBe("Day 1: chop wood (by the trees), then build walls");
+    expect(noKeys("An alarm bell (B, 6) calls everyone")).toBe("An alarm bell calls everyone");
+    expect(noKeys(vampireHint(1, "night", 0)!)).toBe("Night: Enchant works by a bear or boar (a wolf from level 2): blood and 3 s standing still");
+    const tips = [vampireHint(1, "night", 0), vampireHint(1, "day", 1), dayTwoHint("vampires", 2, "day", []), controlLine(7), controlLine(9), enchantLine({ ok: 1, s: "bear" }).text, COVER_TIP,
+      dragStatus({ act: "drag" } as any), "Drop the body first (V): F drops it and feeds", "Night: Q by the bell rings the alarm"];
+    for (const t of tips) { expect(t).toBeTruthy(); expect(noKeys(t!)).not.toMatch(/\b[B-Z]\b|WASD/); }
+  });
+  it("the round pictures stay clear of the names on the 4 x 3 tiles: 28 px, 22 over two lines", () => {
+    const css = readFileSync("src/games/hud.css", "utf8"), zoom = (re: RegExp) => Number(css.match(re)![1]);
+    expect(zoom(/narrow \.cmdtile \.act-ic \{ zoom: ([.\d]+)/) * ACT_ICON_BOX).toBeCloseTo(28, 0);
+    const two = css.match(/narrow \.cmdtile \.act-ic:is\(([^)]*act-bar[^)]*)\) \{ zoom: ([.\d]+)/)!;
+    expect(Number(two[2]) * ACT_ICON_BOX).toBeCloseTo(22, 0);
+    for (const k of ["sabotage", "spill", "wing", "sweep", "guard"] as const) expect(two[1]).toContain(`"${ACT_FRAME[k]}"`); // the names of two words
+    expect(zoom(/ord-propose"\]\) \{ zoom: ([.\d]+)/) * 28).toBeCloseTo(22, 0);
   });
 });

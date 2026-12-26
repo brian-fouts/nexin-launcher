@@ -134,7 +134,7 @@ class Repairs:
     def order_mend(self, pid, vs, bid=None):
         """These workers repair until told otherwise (`pid` None: a bot's order). Returns a notice (Why) or None."""
         for v in vs:
-            if v.forge is not None:
+            if v.forge is not None or v.plan:
                 self._mend_off(v)  # one standing order at a time
             self._standing_order(pid, v)
             v.mend, v.mend_by, v.mend_tgt = True, pid, bid
@@ -153,7 +153,7 @@ class Repairs:
         return None
 
     def _standing_order(self, pid, v):
-        """v gets a standing order (Repair, or the forge: fang_forge): it leaves its hero and any queue. The job it has
+        """v gets a standing order (Repair, the forge: fang_forge, the plan: fang_build): it leaves its hero and any queue. The job it has
         now becomes `mend_base`, what it does while there is nothing to do for the order."""
         self.give_by_hand(pid, v)
         day_job = self.dusk_jobs.get(v.uid)
@@ -169,8 +169,10 @@ class Repairs:
         v.ordered_by, v.ordered_t = pid, self.t
 
     def _mend_clear(self, v):
-        """Any other order, a hero taking it along, arming or death ends the standing order, Repair or the forge (its job
-        is untouched)."""
+        """Any other order, a hero taking it along, arming or death ends the standing order, whichever it is (its job is
+        untouched)."""
+        if v.plan:
+            self._unplan(v)
         if v.forge is not None:
             self._unsmith(v)
             v.mend_base = None
@@ -181,7 +183,7 @@ class Repairs:
 
     def _mend_off(self, v):
         """As `_mend_clear`, and a repair or a weapon it is on turns back into the job before it."""
-        if v.job and v.job[0] in ("repair", "forge"):
+        if v.job and v.job[0] in ("repair", "forge", "plan"):
             v.job = self._mend_base_job(v)
             v.path, v.preq, v.dest = [], None, None
         self._mend_clear(v)
@@ -207,7 +209,8 @@ class Repairs:
     # ------------------------------------------------------------------------------------------- where it stands (R9)
     def _stand_of(self, row):
         """(x, y, light): of the walkable cells touching the footprint (for a wall or gate only those nearer the
-        village centre than it is) the one in the most light; None when there is none. A ring piece that stands behind
+        village centre than it is, never one past its outer face: at a square's corner that one can be nearer too) the
+        one in the most light; None when there is none. A ring piece that stands behind
         two others (the 3v3 ring has one) touches none: then a cell one farther in."""
         return self._stand_at(row, 1) or self._stand_at(row, 2)
 
@@ -216,7 +219,10 @@ class Repairs:
         x0, y0, x1, y1 = row[2:6]
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        far = math.hypot(cx - vx, cy - vy) if KINDS[row[1]] in ("wall", "gate") else math.inf
+        far, ox, oy = math.inf, 0, 0  # ox, oy: the way out, across the piece
+        if KINDS[row[1]] in ("wall", "gate"):
+            far = math.hypot(cx - vx, cy - vy)
+            ox, oy = (0, cy - vy) if x1 - x0 >= y1 - y0 else (cx - vx, 0)
         i0, i1 = math.floor((x0 - nav.x0) / c + 1e-6) - out, math.ceil((x1 - nav.x0) / c - 1e-6) - 1 + out
         j0, j1 = math.floor((y0 - nav.y0) / c + 1e-6) - out, math.ceil((y1 - nav.y0) / c - 1e-6) - 1 + out
         best = None
@@ -229,7 +235,7 @@ class Repairs:
                     continue
                 x, y = nav.center(k)
                 d = math.hypot(x - vx, y - vy)
-                if d >= far:
+                if d >= far or (x - cx) * ox > c / 2 * abs(ox) or (y - cy) * oy > c / 2 * abs(oy):
                     continue
                 post = self.near_post(x, y, 1.0)
                 if post and d > 0:  # a torch stands in the cell (the ring goes round its outside): beside the post,
@@ -339,8 +345,8 @@ class Repairs:
 
     # ------------------------------------------------------------------------------------------- the dispatcher (R7)
     def _mend_units(self):
-        """The living repairers, by id; the rest leave the set."""
-        out = []
+        """The living repairers and plan builders (known damage is their first piece), by id; the rest leave the set."""
+        out = self._plan_units()
         for uid in sorted(self.menders):
             v = self.units.get(uid)
             if v is not None and v.alive and v.mend:
@@ -348,7 +354,7 @@ class Repairs:
             else:
                 self.menders.discard(uid)
                 self.mend_changed = self.t
-        return out
+        return out if not self.planners else sorted(out, key=lambda v: v.uid)
 
     def _mend_claims(self):
         """bid -> the repairer whose job it is (a claim is that very job, so nothing needs to clear it)."""
@@ -387,7 +393,11 @@ class Repairs:
         """May the dispatcher send v now? Hands empty (a load goes home first), nothing else on."""
         if v.leader is not None or v.errand or v.carry or v.target is not None or v.uid in self._arming:
             return False
+        if v.plan and (self.night() or v.uid in self.dusk_jobs):
+            return False  # they build and mend by day only
         job = v.job
+        if job and job[0] == "plan" and job[1]:
+            return False  # it finishes its piece
         if job and job[0] in ("repair", "follow", "arm", "upgrade"):
             return False
         return not (job and job[0] == "hunt" and len(job) > 3 and self.carcasses.get(job[3]) == v.uid)  # butchering
@@ -395,7 +405,8 @@ class Repairs:
     def _mend_send(self, v, bid, work="repair"):
         saved = self.night_ordered(v)  # out of its lit spot: the day job is what it goes back to
         job = saved or v.job
-        v.mend_base = job[:3] if job and job[0] == "hunt" else job
+        if not (v.plan and job and job[0] in ("plan", "repair")):  # from one piece to the next
+            v.mend_base = job[:3] if job and job[0] == "hunt" else job
         v.job = (work, bid)
         v.path, v.preq, v.dest = [], None, None
 
@@ -408,7 +419,7 @@ class Repairs:
             self._risen.clear()
         if self.mend_list and self.mend_list[0][0] == 0 and self.tick_no % 5 == 0:
             self._watch_bars()
-        if not self.menders:
+        if not self.menders and not self.planners:
             return
         self._rest = self._bot_rest()
         self._stands_tick()
@@ -526,10 +537,16 @@ class Repairs:
                     u.job = ("repair", bid)
                     u.path, u.preq, u.dest = [], None, None
                     return
-        self._mend_home(u)
+        if u.plan:
+            self._plan_idle(u)
+        else:
+            self._mend_home(u)
 
     def _mend_step(self, u, dt, f, think):
         """job ("repair", bid): walk to the stand point and mend; every way out of it is `_mend_leave` / `_mend_on`."""
+        if u.plan and self.night():
+            self._mend_home(u)
+            return
         bid = u.job[1]
         b = self.buildings.get(bid)
         snap = self.hrows.get(bid)
@@ -632,10 +649,10 @@ class Repairs:
     # ------------------------------------------------------------------------------------------- what the humans get
     def mend_view(self):
         """`rep`: how many buildings are on the list (the Repair button's count). `mend`: the repairers' ids, sent for
-        half a second after a change and once a second, so a client keeps the last one it got."""
+        half a second after a change and every 2 s (TP-R7), so a client keeps the last one it got."""
         out = {"rep": len(self.mend_list)}
-        if self.t - self.mend_changed <= 0.5 or self.tick_no % 20 < 2:
-            out["mend"] = [v.uid for v in self._mend_units()]
+        if self.t - self.mend_changed <= 0.5 or self.tick_no % 40 < 2:
+            out["mend"] = [v.uid for v in self._mend_units() if v.mend]
         return out
 
     def mend_dawn_line(self):

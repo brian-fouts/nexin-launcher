@@ -45,6 +45,15 @@ def night(g):
     g.step(0.0)
 
 
+def held_ev(g, pid):
+    """The evidence a player's client holds: `ev` of a view on its 2 s beat (N1c)."""
+    now, g.tick_no = g.tick_no, 14
+    try:
+        return g.view(pid)["ev"]
+    finally:
+        g.tick_no = now
+
+
 def noon(g):
     g.t = g.static()["day_s"] / 2
     g.step(0.0)
@@ -437,13 +446,13 @@ def test_evidence_is_found_by_the_players_eyes_only_and_then_kept():
     at(g, h1, 450, 152)
     run(g, 0.5)
     for pid in ("h0", "h1"):
-        assert g.view(pid)["ev"] == []  # not found yet (K2)
+        assert held_ev(g, pid) == []  # not found yet (K2)
     assert not any(e["k"] == "evidence" for e in g.fx)
     at(g, h0, FAR[0] + 10, FAR[1])  # in day sight (40 m) of the body
     run(g, 0.5)
-    ev = g.view("h0")["ev"]
+    ev = held_ev(g, "h0")
     assert [r[0] for r in ev] == [eid] and ev[0][3] == 0  # a body
-    assert g.view("h1")["ev"] == []  # the teammate hasn't seen it (own eyes, K1)
+    assert held_ev(g, "h1") == []  # the teammate hasn't seen it (own eyes, K1)
     fx = next(e for e in g.fx if e["k"] == "evidence")
     assert fx["to"] == "h0" and fx["kd"] == "body" and fx["w"] in perception.SECTORS and fx["p"]
     assert not g.fx_visible("h1", fx) and not g.fx_visible("v0", fx)
@@ -452,10 +461,10 @@ def test_evidence_is_found_by_the_players_eyes_only_and_then_kept():
     g._remove_body(w)
     at(g, h1, FAR[0] + 10, FAR[1] + 2)
     run(g, 0.5)
-    assert [r[0] for r in g.view("h0")["ev"]] == [eid] and g.view("h1")["ev"] == []
+    assert [r[0] for r in held_ev(g, "h0")] == [eid] and held_ev(g, "h1") == []
     # until its lifetime ends (N11: one cycle)
     g.t += g.know_forget + 1
-    assert g.view("h0")["ev"] == []
+    assert held_ev(g, "h0") == []
 
 
 def test_hiding_a_kill_leaves_nothing_to_find():
@@ -467,7 +476,7 @@ def test_hiding_a_kill_leaves_nothing_to_find():
     g._remove_body(w)
     at(g, unit(g, "h0"), FAR[0] + 5, FAR[1])
     run(g, 0.5)
-    assert g.view("h0")["ev"] == [] and not any(e["k"] == "evidence" for e in g.fx)
+    assert held_ev(g, "h0") == [] and not any(e["k"] == "evidence" for e in g.fx)
 
 
 # ------------------------------------------------------------------------------------------------ nest raids (N9)
@@ -574,7 +583,7 @@ def test_k2_no_enchanted_flag_or_unfound_evidence_in_300_ticks():
         for pid in ("h0", "h1"):
             view = g.view(pid)
             k = g.knowledge(pid)
-            assert {r[0] for r in view["ev"]} <= set(k.ev)
+            assert {r[0] for r in view.get("ev", [])} <= set(k.ev)
             eyes = g.eyes(pid)
             for uid in view["en"]:
                 assert any(math.hypot(e.x - g.units[uid].x, e.y - g.units[uid].y) <= fc.ENCHANT_SEE_R for e in eyes)

@@ -313,8 +313,8 @@ describe('budgets (cto AG1, AG2)', () => {
       }
     }
     const heap = (real: boolean) => {
-      let grew = Infinity // best of 8 runs with no collection inside (a negative figure: a GC ran, the run says nothing)
-      for (let r = 0; r < 8; r++) {
+      let grew = Infinity // best of 40 runs with no collection inside (a negative figure: a GC ran, the run says nothing)
+      for (let r = 0; r < 40; r++) {
         const before = (globalThis as any).process.memoryUsage().heapUsed
         loop(10_000, 1000 * (r + 1), real)
         const d = (globalThis as any).process.memoryUsage().heapUsed - before
@@ -322,7 +322,9 @@ describe('budgets (cto AG1, AG2)', () => {
       }
       return grew
     }
-    loop(10_000, 0, true); loop(10_000, 0, false) // warm up (JIT)
+    // warm up (JIT): until it is compiled the loop boxes its numbers, and a busy Pi compiles late (CI 2026-12-26: 310 KB
+    // in the best of 8 runs). A step that allocates does so in every run, however many there are
+    for (let r = 0; r < 10; r++) { loop(10_000, 0, true); loop(10_000, 0, false) }
     const floor = heap(false), grew = heap(true) - floor
     expect(floor).toBeLessThan(Infinity)
     console.log(`AG2: heap over 10k steps ${(grew / 1024).toFixed(0)} KB above the loop's own ${(floor / 1024).toFixed(0)} KB`)

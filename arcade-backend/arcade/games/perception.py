@@ -70,6 +70,7 @@ class Knowledge(Sightings):
         self.live: set = set()
         self.news: dict = {}
         self.bell = None  # (t, sector or None): the last bell heard
+        self.ev_out, self.ev_tick = None, 0  # what of `ev` last went out as changed, and in which tick (N1c)
         self.ev: dict = {}  # step 8: evidence id -> [id, x10, y10, body 0 / carcass 1, degrees, until] this player found
 
     def note(self, t, u, src):

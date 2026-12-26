@@ -31,12 +31,13 @@ if [[ -z "$image" ]]; then
   image=$(local_image)
 fi
 [[ -n "$image" ]] || { echo "no local image for $svc: run scripts/build-push.sh --no-push $svc" >&2; exit 1; }
-net=nexin-test-$$; db=nexin-test-db-$$
+id=$$-$RANDOM$RANDOM  # two CI jobs on one Pi are separate containers and can have the same $$ (2026-12-26)
+net=nexin-test-$id; db=nexin-test-db-$id
 cleanup() { docker rm -f -v "$db" > /dev/null 2>&1 || true; docker network rm "$net" > /dev/null 2>&1 || true; }
 trap cleanup EXIT
 docker network create "$net" > /dev/null
 # tmpfs data dir: no anonymous volume is left behind per run (they filled the Docker disk).
-docker run -d --name "$db" --network "$net" --tmpfs /var/lib/postgresql/data -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin postgres:17-alpine > /dev/null
+docker run -d --name "$db" --network "$net" --tmpfs /var/lib/postgresql -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin postgres:19-alpine > /dev/null
 # Fail fast if Postgres dies or never comes up: a hung wait held the deploy lock for half an hour.
 waited=0
 until docker exec "$db" pg_isready -U nexin -q 2> /dev/null; do

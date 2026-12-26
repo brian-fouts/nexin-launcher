@@ -22,7 +22,7 @@ export const ABOUT: Record<string, string> = {
   brazier: "Light, radius 18 m. Burns 4 wood each night.",
   bell: "Rings when a vampire is seen near it: everyone hears.",
   storehouse: "Workers deliver here: a nearer one is a shorter trip.",
-  forge: "A smith works here: weapons for less. Turn it (R) so the front is clear.",
+  forge: "Pick a villager to work here: weapons for less, faster with practice. Turn it (R) so the front is clear.",
   settler: "A new worker arrives at the next dawn.",
   upgrade: "The nearest wall or gate turns to stone (more HP).",
   // N17 Arm row tooltips (game-designer's words)
@@ -50,7 +50,7 @@ export function forgeStand(x: number, y: number, f: number): { x: number; y: num
 /** The Build popover (B): buy only here, never in the command bar (owner: shop is a popover). Pick, then click the
  *  ground to place (the pick stays: one paid site per click); R or the wheel turns it, Esc drops it (step 6b). */
 export const BUILD_SHOP: ShopDef = {
-  title: "Build", key: "b", hint: "Click a building, then the ground near your hero", bigPics: true,
+  title: "Build", key: "b", hint: "Click a building, then the ground near your hero", bigPics: true, compactWhenLow: true, tab: "Build",
   items: [
     { key: "wall", hot: "1", placeholder: "▭" }, { key: "gate", hot: "2", placeholder: "⊓" }, { key: "tower", hot: "3", placeholder: "⊼" },
     { key: "torch", hot: "4", placeholder: "ı" }, { key: "brazier", hot: "5", placeholder: "ᐯ" }, { key: "bell", hot: "6", placeholder: "∩" },
@@ -59,7 +59,7 @@ export const BUILD_SHOP: ShopDef = {
   ],
   // N17: the Arm row, click only (no hot key: 1-9 are the buildings', WASD moves): arms your newest follower. Its
   // pictures are frames arm-<weapon> in the Build atlas (shop.json); until the artist adds them, the glyphs.
-  groups: [{ title: "Arm your newest follower", atlas: "shop", items: [
+  groups: [{ title: "Arm your newest follower", tab: "Arm", atlas: "shop", items: [
     { key: "arm-bow", placeholder: ")", artPending: true }, { key: "arm-sword", placeholder: "†", artPending: true },
     { key: "arm-axe", placeholder: "ᚠ", artPending: true }, { key: "arm-pike", placeholder: "↑", artPending: true },
   ] }],
@@ -130,6 +130,10 @@ export function armShortfall(cost: Record<string, number> | undefined, s: Stock,
   const have = (k: string) => ((s as any)[k] ?? 0) + (back?.[k] ?? 0);
   return Object.entries(cost ?? {}).filter(([k, n]) => have(k) < n).map(([k, n]) => [k, n - have(k)]);
 }
+
+/** The same on a phone held upright, where a tooltip line holds some 50 letters. */
+export const ABOUT_BRIEF: Record<string, string> = { forge: "Pick a villager to work here: weapons for less." };
+export const briefly = (items: ShopItem[]) => items.map((i) => (ABOUT_BRIEF[i.key] ? { ...i, about: ABOUT_BRIEF[i.key] } : i));
 
 /** An Arm tile's last tooltip line: who takes the weapon, and where. */
 const ARM_FOOT = "Click: that follower takes it at a storehouse";
@@ -221,6 +225,9 @@ export interface HintState {
   // first 10 minutes H5-H8: the torches the village started with (H5 asks for one more), the planned ring's segments
   // (static ring_n; H8 is skipped when unknown) and whether the dusk warning has begun (H8 shows until then)
   torch0?: number; ringN?: number; dusk60?: boolean;
+  /** TP item 10: the plan in force has its own tips (fangPlan.planTip): they take the place of the wall, torch, tower, bell and
+   *  ring ones. Undefined: no plan known (an older server), the old tips. */
+  plan?: string | null;
 }
 export function firstHint(h: HintState): string | null {
   const { day, phase, v, built } = h;
@@ -229,6 +236,8 @@ export function firstHint(h: HintState): string | null {
     const need = 2 * v.people;
     if (v.stock.water < need) return `Day 1: send workers to the river (G by the water): ${v.stock.water}/${need} water for dawn`;
     if (v.stock.food < need) return `Day 1: pick berries (G by a bush) or hunt deer (T by a herd): ${v.stock.food}/${need} food for dawn`;
+    if (h.plan !== undefined && (v.stock.wood >= 60 || built.wall)) return day > 1 ? null : h.plan;
+    if (h.plan !== undefined) return "Day 1: chop wood (G by the trees)"; // the plan says what for
     if (v.stock.wood < 60 && !built.wall) return "Day 1: chop wood (G by the trees), then build walls (B)";
     if (!built.wall) return "Day 1: build a wall (B, then click near your hero)";
     // first 10 minutes item 5: after the wall, one tip each (a built step is skipped), then the ring until dusk - 60

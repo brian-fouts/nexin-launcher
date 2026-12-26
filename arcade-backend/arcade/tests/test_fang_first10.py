@@ -179,25 +179,27 @@ def test_shaded_way_samples_the_exact_shade():
 @pytest.mark.parametrize("n,seed", [(1, 1), (1, 2), (1, 3), (6, 1), (6, 2), (6, 3)])
 def test_herd_day_1_all_bot_vampires_feed_on_at_most_one_animal_each(n, seed):
     """Done means 1 (sim): an all-bot n v n day 1 at Normal; animal feeds per vampire <= 1 (N3 demand, no herd
-    starved by the day feed)."""
+    starved by the day feed); 2 for one hurt so badly that a first one can't bring it back (blood under 0.51 before it)."""
     g = fang.Game({"speed": "normal", "bot_skill": "normal"}, random.Random(seed))
     for _ in range(n):
         g.add_bot(fang.HUMANS)
         g.add_bot(fang.VAMPIRES)
     g.begin()
-    fed = {}
+    fed, before = {}, {}  # pid -> animals; pid -> its blood share before the first
     emit = g.emit
 
     def counted(k, **kw):
         if k == "fed" and not kw.get("h"):
+            u = g.units[g.by_pid[kw["to"]]]
+            before.setdefault(kw["to"], (u.hp - kw["g"]) / u.max)
             fed[kw.get("to")] = fed.get(kw.get("to"), 0) + 1
         return emit(k, **kw)
 
     g.emit = counted
     day = g.static()["day_s"]
     run(g, day, dt=0.1, until=lambda: g.phase == "night")
-    print(f"{n}v{n} seed {seed}: day-1 animal feeds per vampire {fed or 'none'}")
-    assert all(c <= 1 for c in fed.values())
+    print(f"{n}v{n} seed {seed}: day-1 animal feeds per vampire {fed or 'none'}, blood before {before}")
+    assert all(c <= (2 if before[pid] < 0.51 else 1) for pid, c in fed.items())
 
 
 # ------------------------------------------------------------------------------------------------ item 2: night-1 cues

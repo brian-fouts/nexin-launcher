@@ -2,6 +2,7 @@
 the night's readable lines, and cto FN-T (one lit_spots recompute at 6v6 with 32 lights <= 5 ms). The "Steps 10-11
 brief: night" items 3-7 and Done means 5-9 in docs/arcade/of-fire-and-fang.md (step 11 as revised 2026-12-20: no
 Snuff, no Relight: no new verb, tile or target)."""
+import json
 import math
 import random
 import time
@@ -58,13 +59,14 @@ def vampires(g):
 
 
 def build_plan(g):
-    """The human bot's whole village plan, built at once (bell, ring, towers, lights)."""
+    """The human bot's whole village plan, built at once (the walls and gates, towers, bell, lights)."""
     h = next(u for u in g.units.values() if u.kind == fang.HERO and u.side == fang.HUMANS)
     for _ in range(80):
         it = g.plan_next(h)
         if it is None or it[0] != "place":
             break
-        g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
+        g.place_building(it[1], it[2], it[3], f=(it[5:] or (0,))[0], done=True)
+        g._side_sees_buildings(fang.HUMANS, force=True)  # a watchpost may stand out of everybody's sight
 
 
 # ------------------------------------------------------------------------------------------- cto FN-T
@@ -181,11 +183,28 @@ def test_fn_t_the_clipped_scan_keeps_the_same_spots_and_the_field_its_walk_metre
             assert abs(round(d * 10 / g.nav.cell) - d * 10 / g.nav.cell) < 1e-6  # integer 10 / 14 steps
 
 
+@pytest.mark.parametrize("seed", range(6))
+def test_fn_t_the_same_on_other_towns_with_blocks_gates_and_odd_lights(seed):
+    """Lights of every size (some too small to stand in), out ones, posts and walls anywhere: spots, order and field."""
+    g, rng = bots(1 + seed % 3 * 2, 1), random.Random(seed)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    for i in range(14):
+        g.lights.append([vx + rng.uniform(-34, 34), vy + rng.uniform(-34, 34), rng.choice((10.0, 18.0, 6.5, 0.5)), int(rng.random() < 0.8)])
+        x, y = vx + rng.uniform(-25, 25), vy + rng.uniform(-25, 25)
+        g.nav.add_building(7000 + i, x, y, x + rng.uniform(1, 6), y + rng.uniform(1, 6))
+    lit, ref = g.lit_spots(), brute_lit_spots(g)
+    assert lit.spots and [(s[0], s[1], s[2], s[4], s[5]) for s in lit.spots] == [(s[0], s[1], s[2], s[4], s[5]) for s in ref]
+    assert [s[3] for s in lit.spots] == pytest.approx([s[3] for s in ref])
+    want = brute_field(g, [s[0] for s in ref])
+    assert [d == math.inf for d in lit.field] == [d == math.inf for d in want]
+    assert all(d == pytest.approx(w, rel=0.011, abs=1e-9) for d, w in zip(lit.field, want) if w < math.inf)
+
+
 # ------------------------------------------------------------------------------------------- Done means 5
 def test_step_11_adds_no_verb_no_tile_and_no_building_target():
     assert fang.Game.ACTS == ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed",
                               "hide", "nest", "ritual", "burn", "drop", "arm", "wing", "sweep", "follow", "unfollow",
-                              "cmd", "sabotage", "forge")  # RP step 11: a gate's bar or a brazier; no Snuff, no Relight. VS: what the smith makes
+                              "cmd", "sabotage", "forge", "plan")  # TP: a vote on the town plan. RP step 11: a gate's bar or a brazier; no Snuff, no Relight. VS: what the smith makes
     assert fv.KINDS == ("wall", "gate", "tower", "torch", "brazier", "bell", "storehouse", "forge")
     g = players()
     noon_ = g.static()["day_s"] / 2
@@ -701,3 +720,19 @@ def test_the_dusk_line_counts_the_villagers_sent_out_at_night_in_the_dark():
     g._dusk_followers()
     dark = [kw for k, kw in sent if k == "dark"]
     assert dark and dark[0]["to"] == "h0" and dark[0]["o"] == 1 and dark[0]["side"] == fang.HUMANS
+
+
+def test_the_44_matches_and_their_summary(tmp_path, capsys):
+    """arcade.tools.fang_nights: the matches the game-designer judges by, six of the twenty among the 24."""
+    from arcade.tools import fang_nights as fnt
+    assert (len(fnt.MIXED), len(fnt.COMPARE), len(fnt.CELLS)) == (24, 20, 44) and len(set(fnt.MIXED) & set(fnt.COMPARE)) == 6
+    night = {"awake": 3, "out": 14, "contact": [60, 70], "skips": 1, "kills": 2}
+    row = {"cell": [3, "normal", 11], "plan": 1, "wall": 1.3, "end": 2.0, "nights": {"1": night},
+           "dead": [{"n": 1, "s": -9, "contact": False, "gap": 40.0, "when": "day", "cause": "nest raid"},
+                    {"n": 1, "s": 50, "contact": False, "gap": 6.0, "when": "night", "cause": "other"}]}
+    path = tmp_path / "x.jsonl"
+    path.write_text(json.dumps(row) + "\n")
+    fnt.main(["sum", str(path)])
+    out = capsys.readouterr().out
+    assert "all: 1 matches, deaths 2 (1 at night, 1 before contact), skips 1, contact 2/3 = 67%" in out and "'night, 5+ m out': 1" in out
+    assert "why: {'day, nest raid': 1, 'night, other': 1}" in out

@@ -5,8 +5,8 @@ Bots (cto I3, K1; owner rules "bots perceive fairly", "fog shows last-seen"):
   spread over 5 ticks; between thinks they only steer along the path they already have
 - a bot works from its own K1 store (`knowledge(pid)`: `live` = what its eyes and its creatures' eyes see, entries
   = last seen) and its side's building memory (`vknown`), never the side's whole sight or the true positions
-- human hero bots by day: the village plan per difficulty (fang_botplan: Normal = bell, a walled ring with a gate,
-  towers, brazier, torches; one site at a time, only from spare stock so the economy is never starved), worked by a
+- human hero bots by day: their difficulty's share of the town plan (fang_botplan; one site at a time,
+  only from spare stock so the economy is never starved), worked by a
   follower they recruit, and nest raids (fang_botplan); by night they stand in the village light (step 6)
 - human hero bots react to a missing notice only once it reached them (`k.news`): they ring a bell they know, else
   (by day) search the place the notice names; no dogs (after v1)
@@ -249,14 +249,16 @@ class BotBrains:
 
     def _plan_ready(self, u):
         it = self.plan_next(u)
-        return it is not None and self._spare_ok(self.plan_cost(it))
+        return it is not None and self.bot_pays(it)
 
     def _arm_ok(self, w):
         """One lies on the rack, or the stock can spare the price."""
         return self.rack[w] > 0 or self._spare_ok(WEAPONS_COST(w))
 
     def _spare_ok(self, cost):
-        return all(self.res[k] - n >= SPARE.get(k, 0) for k, n in cost.items())
+        """Can the stock spare a weapon's price? Beside a person a bot leaves as much as for a building."""
+        keep = SPARE if self.bot_village() else self.bot_keep()
+        return all(self.res[k] - n >= keep.get(k, 0) for k, n in cost.items())
 
     def bot_missing(self, u) -> bool:
         """React to missing notices this player knows (K1 news only): ring a known bell in reach, else search by day."""
@@ -291,14 +293,20 @@ class BotBrains:
         return False
 
     def bot_build(self, u) -> bool:
-        """The village plan (fang_botplan, per difficulty), one own site at a time, paid only from spare stock, built
-        by a worker follower it takes."""
-        if any(b.owner == u.pid and not b.done for b in self.buildings.values()):
-            return False  # its site is being built
-        it = self.plan_next(u)
-        if it is None or not self._spare_ok(self.plan_cost(it)):
-            return False  # never starve the economy: wait for spare stock
-        x, y = self.plan_pos(it)
+        """Its share of the town plan (fang_botplan), one own site at a time, paid only from spare stock, built by a
+        worker follower it takes. A site whose builder died or got another job gets a new one."""
+        site = next((b for b in self.buildings.values() if b.owner == u.pid and not b.done), None)
+        if site is not None:
+            job = ("build", site.bid)
+            if any(v.alive and (v.job == job or job in v.errands) or self.night_jobs.get(uid) == job
+                   for uid, v in self.units.items()):
+                return False  # it is being built
+            x, y = site.cx, site.cy
+        else:
+            it = self.plan_next(u)
+            if it is None or not self.bot_pays(it):
+                return False  # never starve the economy: wait for spare stock
+            x, y = self.plan_pos(it)
         from .fang_village import COMMAND_R
         if math.hypot(x - u.x, y - u.y) > COMMAND_R - 4:
             self._goto(u, x, y, repath=2.0)
@@ -310,7 +318,10 @@ class BotBrains:
             self.follow_act(u, {"v": [min(free, key=self._builder_rank).uid]})  # FC8: the players' act and checks
             if self._no_worker(u) is not None:
                 return False
-        self.plan_do(u, it)
+        if site is not None:
+            self._assign(u, job, x, y)
+        else:
+            self.plan_do(u, it)
         return False
 
     def _builder_rank(self, v):

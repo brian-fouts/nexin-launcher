@@ -41,6 +41,11 @@ class VulnCheck(unittest.TestCase):
         self.assertEqual(vc.newest("v3.7.23", tags), "v3.8.3")
         self.assertIsNone(vc.newest("v3.8.3", tags))
 
+    def test_the_build_pipelines_images_are_checked_too(self):
+        plan = (vc.ROOT / "scripts/ci/plan.sh").read_text()
+        self.assertEqual({"docker", "alpine"}, {name for name, _ in vc.pipeline_images(plan)})
+        self.assertEqual({("alpine/k8s", "1.31.4")}, vc.pipeline_images('D="${D:-alpine/k8s:1.31.4}"'))
+
     def test_version_spellings(self):
         self.assertEqual(vc.newest_patch("v1.37.2+k3s1", ["v1.37.4+k3s1", "v1.38.0-rc3+k3s1"]), "v1.37.4+k3s1")
         self.assertEqual(vc.newest_patch("17.12", ["REL_17_13", "REL_19_0", "REL_19_BETA1"]), "REL_17_13")

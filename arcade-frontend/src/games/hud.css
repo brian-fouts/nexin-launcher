@@ -152,9 +152,71 @@
 .hud-news { position: relative; flex: 1 1 0; min-width: 0; align-self: stretch; }
 .cmdbar.news .hud-news .hud-hint { position: absolute; inset: 0; height: auto; padding: 10px 14px; white-space: normal;
   font: 15px/1.45 system-ui, sans-serif; display: flex; align-items: center; contain: strict; }
+/* the town plan's vote and "Change plan" (fangVote.ts): the lower part of the message column, three rows of 44 px; a danger line or
+   an answer keeps the top (fang.ts). On a wide screen heading and line share 42 px; the panel's height never changes. */
+.fang-vote { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; pointer-events: none; }
+.fang-vote[hidden] { display: none; }
+.fang-vote-head { height: 20px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px; font: 700 14px/20px var(--hud-serif); color: var(--hud-text); white-space: nowrap; overflow: hidden; }
+.fang-vote-head .who { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fang-vote-head .who:empty { display: none; }
+.fang-vote-head .what { flex: none; }
+.fang-vote-head .left { margin-left: auto; color: var(--hud-gold); font-variant-numeric: tabular-nums; }
+.fang-vote-row { pointer-events: auto; flex: none; height: 44px; box-sizing: border-box; width: 100%; padding: 1px 8px 1px 2px; display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; overflow: hidden;
+  color: var(--hud-text); text-shadow: var(--hud-text-shadow); font: 13px/1.2 system-ui, sans-serif; background: var(--hud-block-tint), var(--hud-stone-tex); border: 1px solid; border-radius: 2px;
+  border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); }
+.fang-vote-row[hidden], .fang-vote-row [hidden] { display: none; }
+.fang-vote-row:hover:not(.off) { border-color: rgba(228, 218, 196, .5); }
+.fang-vote-row.on { border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass); box-shadow: inset 0 0 0 1px var(--hud-brass); }
+.fang-vote-row.off { cursor: default; color: var(--hud-dim); }
+.fang-vote-row .pic { flex: none; width: 40px; height: 40px; background: center / cover no-repeat; }
+.fang-vote-row.off .pic { filter: grayscale(1) brightness(.55); }
+.fang-vote-row .txt { flex: 1 1 0; min-width: 0; }
+.fang-vote-row .nm { display: block; font: 700 14px/18px var(--hud-serif); }
+.fang-vote-row .line, .fang-vote-row .brief { display: block; color: var(--hud-dim); }
+.fang-vote-row .brief { display: none; }
+.fang-vote-row .end { flex: none; display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.fang-vote-row .stands[hidden] { display: none; }
+.fang-vote-row .stands:not([hidden]) { display: flex; align-items: center; gap: 5px; font-weight: 400; font-size: 12px; color: var(--hud-dim); }
+.cmdbar.news .hud-news.voting .hud-hint { inset: 0 0 auto 0; height: 22px; padding: 0 8px; white-space: nowrap; font: 13px/22px system-ui, sans-serif; display: block; }
+.cmdbar.news .hud-news.voting:not(.line) .hud-hint { visibility: hidden; }
 /* phones and narrow windows: the message column is about 90 px, so its text is smaller and starts at the top */
 @media (max-width: 900px) {
   .cmdbar.news .hud-news .hud-hint { padding: 6px 7px; font: 12px/1.3 system-ui, sans-serif; align-items: flex-start; }
+}
+@media (max-width: 1099px) { /* = fangTopBar's phone forms: phones held sideways are up to 956 px wide */
+  /* the vote there: a heading of two short lines, 24 px pictures over the votes; a danger line takes the heading's place */
+  .fang-vote-head { height: 40px; flex-wrap: wrap; gap: 0 3px; padding: 0 1px; font-size: 11px; }
+  .fang-vote-head .who { max-width: calc(100% - 32px); }
+  .fang-vote-head .left { font-size: 11px; }
+  .fang-vote-row .stands .why { display: none; }
+  .fang-vote-row { padding: 1px 2px; gap: 4px; position: relative; }
+  .fang-vote-row .pic { width: 24px; height: 24px; margin-bottom: 14px; }
+  .fang-vote-row .nm { font: 700 10px/13px system-ui, sans-serif; white-space: nowrap; }
+  .fang-vote-row .line { display: none; }
+  .fang-vote-row .brief { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 10px; line-height: 12px; }
+  .fang-vote-row .end { position: absolute; left: 3px; bottom: 1px; font-size: 12px; line-height: 13px; gap: 3px; }
+  .cmdbar.news .hud-news.voting .hud-hint { height: 40px; white-space: normal; padding: 0 3px 0 5px; font: 11px/13px system-ui, sans-serif; }
+  .cmdbar.news .hud-news.voting.line .fang-vote-head { visibility: hidden; }
+  .cmdbar.news .hud-news.voting.line .fang-vote-head .left { visibility: visible; position: absolute; top: 0; right: 2px; line-height: 13px; } /* the time left stays */
+  .cmdbar.news .hud-news.voting.line .hud-hint::before { content: ""; float: right; width: 28px; height: 13px; } /* its place: the first line only */
+  /* the line takes the height its words need, whole, and the three rows share the rest: 44 px at most, never under 23 */
+  .cmdbar.news .hud-news.voting.line { display: flex; flex-direction: column; }
+  .cmdbar.news .hud-news.voting.line .hud-hint { position: relative; order: -1; flex: none; height: auto; max-height: 105px; contain: layout paint; }
+  .cmdbar.news .hud-news.voting.line .fang-vote { position: static; flex: 1 1 0; min-height: 69px; }
+  .cmdbar.news .hud-news.voting.line .fang-vote-head { position: absolute; inset: 0 0 auto 0; }
+  .cmdbar.news .hud-news.voting.line .fang-vote-row { flex: 0 1 44px; height: auto; min-height: 23px; container-type: size; }
+  @media (min-width: 901px) { /* 180 px and more: a bigger picture and name, the votes at the right */
+    .fang-vote-head { font-size: 14px; }
+    .fang-vote-row { padding: 1px 6px 1px 2px; gap: 6px; }
+    .fang-vote-row .pic { width: 36px; height: 36px; margin-bottom: 0; }
+    .fang-vote-row .nm { font: 700 13px/13px var(--hud-serif); }
+    .fang-vote-row .brief { font-size: 11px; }
+    .fang-vote-row .end { position: static; font-size: 14px; }
+  }
+  @container (max-height: 36px) { /* a low row: its name and votes on one line */
+    .fang-vote-row .pic, .fang-vote-row .brief { display: none; }
+    .fang-vote-row .end { position: absolute; left: auto; right: 3px; bottom: calc(50% - 7px); }
+  }
 }
 .hud-hint.show { color: var(--hud-text); cursor: pointer; box-shadow: inset 2px 0 0 var(--hud-brass), inset 1px 1px 2px rgba(0,0,0,.75);
   animation: hud-hint-in .18s ease-out 1; }
@@ -301,6 +363,14 @@
 .shop-group { grid-column: 1 / -1; height: 18px; align-self: end; font-family: var(--hud-serif); font-weight: 700; font-size: 13px; color: var(--hud-brass-hi); border-bottom: 1px solid var(--hud-iron); }
 .shop-grid.grouped { grid-auto-rows: auto; }  /* cells keep their own height; a heading row is 18 px */
 /* an owned item's Sell chip: clicked = sold (never bought) */
+.shop-cell[hidden], .shop-group[hidden], .shop-tip[hidden], .shop-tabs[hidden], .shop-head [hidden] { display: none; }
+/* the low layout (compactWhenLow): the sections' heading buttons in the head's place */
+.shop-tabs { display: flex; gap: 6px; }
+.shop-tab { font: 700 13px/1 var(--hud-serif); padding: 5px 14px; cursor: pointer; color: var(--hud-dim); background: var(--hud-recess); text-shadow: var(--hud-text-shadow);
+  border: 1px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron); border-radius: 2px; }
+.shop-tab.on { color: var(--hud-brass-hi); border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass); }
+.shop.pale .shop-cell:hover { border-color: rgba(228, 218, 196, .5); }  /* art-director: paler than the brass frame of "next" */
+.shop.pale .shop-cell.max:hover { border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass); }
 .shop-sell { position: absolute; left: 2px; right: 2px; bottom: 2px; padding: 1px 0; font-size: 10px; font-weight: 700; text-align: center;
   color: var(--hud-text); background: rgba(20, 16, 10, .78); border: 1px solid var(--hud-brass); border-radius: 2px; cursor: pointer; }
 .shop-sell:hover { border-color: var(--hud-brass-hi); color: var(--hud-gold); }
@@ -499,8 +569,58 @@
   .een-hud .hud-msg { --hud-msg-w: 100%; }
 }
 
+/* ---- Of Fire and Fang's top bar on phones (docs/art/of-fire-and-fang-topbar.md; fangTopBar.ts sets the form's class by
+   the width): no message box, its lines go to the message column. No number is ever cut; the bar stays 40 px high. */
+.fang-hud:is(.fang-sideways, .fang-upright) .hud-box.msg { display: none; }
+.fang-hud:is(.fang-sideways, .fang-upright) .hud-box.res { flex: none; }
+.fang-hud:is(.fang-sideways, .fang-upright) .hud-res { gap: 4px; }
+.fang-hud:is(.fang-sideways, .fang-upright) .hud-res-slot { flex: none; }
+/* 700 to 1099 px: the desktop's plaques, closer together, each as wide as its longest value (health 100/100, three figures) */
+.fang-hud.fang-sideways .hud-res-slot { padding: 3px 6px; }
+.fang-hud.fang-sideways .hud-res-slot b { min-width: 3.2ch; }
+.fang-hud.fang-sideways .hud-res-clock b { min-width: 150px; }
+.fang-hud.fang-sideways .hud-res-hp b { min-width: 7ch; }
+.fang-hud.fang-sideways .hud-box.fps { margin-left: auto; }
+/* under 850 px the message column had little or no room beside the 6 x 2 tiles: the status column gives it 100 px */
+.fang-hud.fang-sideways .cmdbar-left { width: min(260px, 100vw - 590px); }
+@media (max-width: 799px) { .fang-hud.fang-sideways .hud-top:has(.hud-res-fang-stone) .hud-box.fps { display: none; } }
+/* below 700 px: one row of small plaques, a fixed width each so nothing moves when a number changes; no rivets */
+.fang-hud.fang-upright .hud-box.fps { display: none; }
+.fang-hud.fang-upright .hud-top { padding: 0 8px 5px; background: var(--hud-iron-band) left 0 bottom 0 / 100% 6px no-repeat, var(--hud-stone); }
+.fang-hud.fang-upright .hud-res-slot { width: 51px; box-sizing: border-box; padding: 3px 4px; gap: 3px; font-size: 13px; text-overflow: clip; background: var(--hud-recess); }
+.fang-hud.fang-upright .hud-res-slot b { letter-spacing: 0; }
+.fang-hud.fang-upright .hud-sel-title { letter-spacing: 0; } /* "Vampires, day 10" in 126 px */
+.fang-hud.fang-upright .hud-res-slot.hud-res-clock { width: 57px; }
+.fang-hud.fang-upright .hud-res-slot.hud-res-level { width: auto; }
+.fang-hud.fang-upright .hud-res-slot .ic.sprite { zoom: .6667; }
+.fang-hud.fang-upright .hud-res-slot .ic.svg, .fang-hud.fang-upright .hud-res-slot .ic.svg svg { width: 16px; height: 16px; }
+.fang-hud.fang-upright .hud-res-slot.hud-res-level .ic.svg, .fang-hud.fang-upright .hud-res-slot.hud-res-level .ic.svg svg { width: auto; }
+.fang-hud.fang-upright .hud-res-hp-fallen b { color: var(--hud-dim); }
+
 /* narrow tiles (phones, no keyboard): no hotkey label, a smaller icon and name, the cost alone in the top corner */
 .cmdbar.narrow .cmdtile .hot { display: none; }
 .cmdbar.narrow .cmdtile .ic { font-size: 18px; }
 .cmdbar.narrow .cmdtile .nm { font-size: 10px; white-space: normal; } /* after the base .cmdtile .nm rule */
 .cmdbar.narrow .cmdtile .cost { right: 3px; top: 1px; font-size: 10px; }
+/* a phone held upright (FANG_GRID.narrow): status over message on the left, the tiles 4 x 3 on the right; a vote takes the left */
+.cmdbar.news.narrow { display: grid; grid-template-columns: var(--hud-left-w) auto; grid-template-rows: 84px 84px; gap: 6px 10px; justify-content: start; }
+.cmdbar.news.narrow > .cmdbar-left { grid-area: 1 / 1; }
+.cmdbar.news.narrow > .hud-news { grid-area: 2 / 1; }
+.cmdbar.news.narrow > .cmdbar-grid { grid-area: 1 / 2 / 3 / 3; }
+.cmdbar.news.narrow > .hud-news.voting { grid-area: 1 / 1 / 3 / 2; z-index: 1; background: var(--hud-stone); }
+.cmdbar.news.narrow .cmdbar-status { padding: 4px 7px; } /* 76 px: a title of 18 and four lines of 14 (fangHud.narrowStatus) */
+.cmdbar.news.narrow .cmdbar-status > * { font-size: 11px; line-height: 14px; }
+.cmdbar.news.narrow .hud-sel-title { height: 18px; font-size: 14px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdbar.news.narrow .hud-sel-row { height: 14px; gap: 4px; white-space: nowrap; overflow: hidden; }
+.cmdbar.news.narrow .hud-sel-row span:empty { display: none; }
+.cmdbar.news.narrow .hud-sel-row b { overflow: hidden; text-overflow: ellipsis; }
+.cmdbar.news.narrow .hud-sel-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cmdbar.news.narrow .hud-sel-bar { height: 14px; } .cmdbar.news.narrow .hud-sel-bar :is(i, i svg) { width: 12px; height: 12px; }
+.cmdbar.news.narrow .hud-sel-bar span { flex: 1 1 0; overflow: hidden; } .cmdbar.news.narrow .hud-sel-bar u { display: none; } /* a name and a number: no room for the bar */
+.cmdbar.news.narrow .cmdtile { padding: 2px 1px 2px; }
+/* the round pictures (fangHud.actIcon, drawn for the 70 px tile: 46 px) clear of the name under them: 28 px, over a name of two lines 22 px */
+.cmdbar.news.narrow .cmdtile .act-ic { zoom: .608; }
+.cmdbar.news.narrow .cmdtile .act-ic:is([data-frame="act-bar"], [data-frame="act-brazier"], [data-frame="act-wing"], [data-frame="act-sweep"], [data-frame="act-guard"]) { zoom: .478; }
+.cmdbar.news.narrow .cmdtile .act-ic:is([data-frame="ord-plan"], [data-frame="ord-propose"]) { zoom: .785; } /* 28 px on the big tile */
+.cmdbar.news.narrow .cmdtile .nm { letter-spacing: -.2px; } /* "Creatures" inside its 50 px tile */
+@media (max-width: 380px) { .cmdbar.news.narrow .cmdtile { padding: 2px 0; } .cmdbar.news.narrow .cmdtile .nm { font-size: 9px; letter-spacing: -.4px; } } /* 43 px tiles */

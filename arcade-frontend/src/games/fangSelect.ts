@@ -14,7 +14,7 @@ export const DRAG_PX = 6;
 
 /** Step 9 (FC7): the command tiles as a fixed 6 x 2 grid of 70 px (Chonk's size; both sides have at most 12 tiles), so the
  *  board slot beside them holds the Ready tiles at every width from 1024 px; the panel's height never changes. */
-export const FANG_GRID = { cols: 6, rows: 2, tile: 70 };
+export const FANG_GRID = { cols: 6, rows: 2, tile: 70, narrow: { below: 700, minLeft: 140, cols: 4, rows: 3 } }; // a phone held upright: 4 x 3, status over message (hud.css)
 
 /** Step 8/9 (planner call 3): a site placed with no worker following waits for one (the hint slot). */
 export const SITE_WAITS = "The site waits for a builder: select a worker, E (Build), then click the site";
@@ -22,8 +22,8 @@ export const SITE_WAITS = "The site waits for a builder: select a worker, E (Bui
 export type Cmd = "gather" | "hunt" | "build" | "guard" | "teardown" | "forge";
 
 /** The command keys while villagers are selected. Never W/A/S/D (movement), B (Build), R (turn), Q / I / X, Esc.
- *  V (repair) and Z (free, VS) wait for no click; nor does C (the forge) with a single forge. */
-export const CMD_KEYS: Record<string, "follow" | "unfollow" | "repair" | "free" | Cmd> = { f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown", v: "repair", c: "forge", z: "free" };
+ *  V (repair), Z (free, VS) and P (build the plan, TP) wait for no click; nor does C (the forge) with a single forge. */
+export const CMD_KEYS: Record<string, "follow" | "unfollow" | "repair" | "free" | "plan" | Cmd> = { f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown", v: "repair", c: "forge", z: "free", p: "plan" };
 
 /** What a picked command asks you to click (the hint slot while it waits). */
 export const CMD_TARGET: Record<Cmd, string> = {
@@ -31,7 +31,7 @@ export const CMD_TARGET: Record<Cmd, string> = {
   hunt: "Hunt: click a deer herd",
   build: "Build: click a building site",
   guard: "Guard: click the spot to guard",
-  teardown: "Tear down: click one of your buildings",
+  teardown: "Tear down: click one of your buildings, a bot's or a piece of the plan",
   forge: "Work the forge: click a finished forge",
 };
 
@@ -115,6 +115,11 @@ export class FangSelection {
   /** VS step 20: {t:"cmd", c:"free", v:[ids]}: the picked ones are nobody's again. */
   free(): { t: "cmd"; v: number[]; c: "free" } | null {
     return this.ids.size ? { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c: "free" } : null;
+  }
+
+  /** TP step 28: {t:"cmd", c:"plan", v:[ids]}: "Build the plan", no target: the plan names the next piece. */
+  plan(): { t: "cmd"; v: number[]; c: "plan" } | null {
+    return this.ids.size ? { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c: "plan" } : null;
   }
 
   /** VS step 20: the picked villagers' order to work forge `bid` (the server takes the nearest one); ends a waiting command. */
@@ -216,7 +221,7 @@ export function gatherWord(map: GatherMap, x: number, y: number): string | null 
 
 /** The one line a given order gets (the hint slot's answer tier, briefly): "Gathering wood: 2 workers". A refusal
  *  from the server (fx noorder) replaces it a tick later. `what`: gatherWord's answer for a gather. */
-export function orderLine(c: "follow" | "unfollow" | "repair" | Cmd, n: number, what: string | null = null): string {
+export function orderLine(c: "follow" | "unfollow" | "repair" | "plan" | Cmd, n: number, what: string | null = null): string {
   const who = `${n} ${n === 1 ? "villager" : "villagers"}`;
   switch (c) {
     case "follow": return `Following you: ${who}`;
@@ -227,6 +232,7 @@ export function orderLine(c: "follow" | "unfollow" | "repair" | Cmd, n: number, 
     case "guard": return `Guarding that spot: ${who}`;
     case "repair": return `Repairing what is damaged: ${who}`;
     case "forge": return "Working the forge: 1 villager"; // one smith a forge
+    case "plan": return `Building the town plan: ${who}`;
     case "teardown": return `Tearing it down: ${who}`;
   }
 }

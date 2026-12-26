@@ -1,6 +1,7 @@
 """Tech X1 (WebSocket input caps) and X2 (Bling buys checked server-side), plan 2026-12-08 step 2."""
 import json
 import random
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -184,3 +185,21 @@ def test_bling_shop_text_per_level_matches_the_stats():
     assert st["health"]["levels"][2] == f"{s['hp']} health"
     assert st["count"]["levels"][3] == f"{s['count']} grunts"
     assert len(json.dumps(g.static())) < 8000
+
+
+@pytest.mark.asyncio
+async def test_everything_sent_is_compact_json():
+    """cto N1b: no space after a comma or a colon outside strings, in every arcade game; the content is the same."""
+    c, out = consumer(), []
+
+    async def send(message):
+        out.append(message["text"])
+    c.base_send = send
+    state = {"type": "state", "units": [[1, 2.5, None], [3, True, "a, b: c"]], "me": {"name": "Zoë \" , : ", "hp": 1.0}, "fx": []}
+    await c.send_json(state)
+    await c.receive(text_data=json.dumps({"type": "ping", "t": 7}))
+    assert [json.loads(t) for t in out] == [state, {"type": "pong", "t": 7}]
+    for t in out:
+        bare = re.sub(r'"(?:[^"\\]|\\.)*"', '""', t)
+        assert not re.search(r"\s", bare), t
+    assert out[0] == json.dumps(state, separators=(",", ":"))  # still plain ASCII with escapes, as before

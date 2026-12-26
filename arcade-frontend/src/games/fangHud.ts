@@ -4,8 +4,10 @@
 import type { HintLook, Hud } from "./hud";
 import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
 import { capital } from "./fangRepair";
+import { shortWarning, upright1k, uprightTip } from "./fangTopBar";
 import { ACT_FRAME, FANG_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
+import { ORDER_ICON } from "./fangIcons";
 import { STOCK_ICON, duskDarkLine, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
 import type { Resource, SelRow, Selection } from "./hudLogic";
@@ -145,34 +147,47 @@ export const REFUSAL_KINDS = ["refused", "noorder", "armno", "wingno", "feedno",
 
 export class FangHud {
   private statusKey = "";
-  constructor(private readonly hud: Pick<Hud, "resources" | "message" | "select" | "hint">) {}
+  constructor(private readonly hud: Pick<Hud, "resources" | "message" | "select" | "hint"> & { bar?: { narrow: boolean } }) {}
+  /** A phone held upright: the status box holds four short lines under its title, and no tile shows its key. */
+  private get narrow() { return !!this.hud.bar?.narrow; }
 
+  /** The top bar's one-row form on a phone held upright (fangTopBar.ts): the clock without its words, health without its
+   *  most, stock up to three figures; the day goes to the status box's title. */
+  upright = false;
+  private day = 0;
   private hintKey: string | null = null;
   /** The Build atlas once loaded: the stock counters' icons (fang.ts loads it at start). */
   atlas: Atlas | null = null;
 
   /** Top bar: the clock (phase, time left, day), your health, then (humans) the village's food, water, wood, stone. */
   top(t: number, speed: string, me: FangMe | null | undefined, teams: string[], village?: Village | null) {
-    const { night, ...clock } = hudClock(t, speed);
+    const { night, day, short, ...clock } = hudClock(t, speed);
+    this.day = day;
+    if (this.upright) clock.value = short;
     // the clock: the artist's baked sun / moon disc when the atlas has it, else the bone SVG (DM14, never emoji)
     const frame = this.atlas?.frames[night ? PHASE_FRAME.night : PHASE_FRAME.day];
     const disc = frame && this.atlas ? spriteCss(this.atlas, frame, STOCK_ICON) : null;
     const list: Resource[] = [{ ...clock, ...(disc && this.atlas ? { sprite: { image: this.atlas.image, size: disc.size, pos: disc.pos } } : { svg: night ? FANG_ICON.moon : FANG_ICON.sun }) }];
     if (me && me.side !== HUMANS && me.level !== undefined) { // art 6.4: the blood meter, then the level with XP pips
-      list.push({ key: "hp", icon: "", svg: bloodTube(me.alive && me.max ? me.hp / me.max : 0), value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · blood` });
+      list.push({ icon: "", svg: bloodTube(me.alive && me.max ? me.hp / me.max : 0), ...this.health(me), title: `${teams[me.side] ?? ""} · blood` });
       list.push({ key: "level", icon: "", svg: xpPips(me.xp ?? 0, me.xp_need || 1), value: `L${me.level}`,
         title: me.xp_need ? `level ${me.level} · ${me.xp ?? 0}/${me.xp_need} to the next` : `level ${me.level} · the highest` });
-    } else if (me) list.push({ key: "hp", icon: "", svg: me.side === HUMANS ? FANG_ICON.shield : FANG_ICON.blood, value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · health` });
-    if (village && me?.side === HUMANS) list.push(...stockCounters(village, this.atlas));
+    } else if (me) list.push({ icon: "", svg: me.side === HUMANS ? FANG_ICON.shield : FANG_ICON.blood, ...this.health(me), title: `${teams[me.side] ?? ""} · health` });
+    if (village && me?.side === HUMANS) list.push(...stockCounters(village, this.atlas).map((r) => (this.upright ? { ...r, value: upright1k(Number(r.value)) } : r)));
     this.hud.resources(list);
+  }
+
+  private health(me: FangMe): { key: string; value: string } {
+    if (this.upright) return me.alive ? { key: "hp", value: `${me.hp}` } : { key: "hp-fallen", value: "–" }; // a grey dash (hud.css)
+    return { key: "hp", value: me.alive ? `${me.hp}/${me.max}` : "fallen" };
   }
 
   /** The first-match hints and placement notes: the bottom panel's hint slot (never over the view), on change only. */
   hint(text: string | null, look: HintLook | null = null) {
-    const key = text === null ? null : `${text}|${look?.tone ?? ""}|${look?.svg ? 1 : 0}`;
+    const key = text === null ? null : `${text}|${look?.tone ?? ""}|${look?.svg ? 1 : 0}|${this.narrow ? "narrow" : ""}`; // the layout too: a phone turned round gets its own words
     if (key === this.hintKey) return;
     this.hintKey = key;
-    this.hud.hint(text ?? "", look);
+    this.hud.hint(this.narrow ? noKeys(uprightTip(text ?? "")) : text ?? "", look);
   }
 
   /** The server's answer to you alone: why an act did nothing (step 7, owner b110cd7a "it cant just be no with no
@@ -221,7 +236,7 @@ export class FangHud {
 
   /** The bottom panel's status box: the world loading, then the hero model wait (the `fang-hero` hook), else you. */
   status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[], village?: Village | null, picking?: string | null, selected?: string | null,
-    work?: string | null, crew?: CrewPanel | null, forge?: ForgeNow | null) { // `work`: what goes on under your hand (a repair by the picked villagers, your own sabotage)
+    work?: string | null, crew?: CrewPanel | null, forge?: ForgeNow | null, plan?: [string, string] | null) { // `work`: what goes on under your hand (a repair by the picked villagers, your own sabotage)
     let s: Selection | null;
     if (world === "loading") s = { title: "Loading Fang Vale", text: "Trees, river and torches are on their way" };
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
@@ -233,6 +248,9 @@ export class FangHud {
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
       ...(village ? { rows: [...villageRows(village, me.fol, me.fw), ...(forge && me.side === HUMANS ? [forgeRow(forge)] : [])] } : {}) };
     else s = { title: "Watching" };
+    if (plan && me?.side === HUMANS && world === "ready") s = { ...s, lead: plan }; // TP: "Firelight 12 of 34" stays, whatever is picked
+    if (this.narrow && this.day && me && world === "ready") s = { ...s, title: s.title.replace(/^(You: .+|Fallen)$/, `$1, day ${this.day}`).replace(/^You: /, "") }; // the top bar has no room for the day
+    if (this.narrow) s = narrowStatus(s, { me, village, forge, plan: world === "ready" ? plan : null, crew, work });
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;
     this.statusKey = key;
@@ -240,16 +258,64 @@ export class FangHud {
   }
 }
 
+/** A hint without the keys: "Pick a villager, then Build the plan." (the tiles of the narrow layout show none). */
+const TILE_FOR_KEY: readonly [string, string][] = [["E by a bear or boar (a wolf from level 2) enchants it", "Enchant works by a bear or boar (a wolf from level 2)"], ["C steers", "Creatures steers"],
+  ["press C to", "tap Creatures to"], ["WASD moves it, X strikes", "you move it, Strike hits"], [". C: next", ". Creatures: the next one"], ["Q by the bell rings", "Ring bell, by the bell, rings"], ["(V): F drops", "(V): Feed drops"], ["Dragging: H cover, V drop", "Dragging: Hide covers it"]];
+export const noKeys = (t: string) => TILE_FOR_KEY.reduce((s, [k, tile]) => s.replace(k, tile), t).replace(/ \([A-Z](, \d)?\)/g, "").replace(/\([A-Z] (by |near )/g, "($1");
+
+/** The status box on a phone held upright (126 x 76 px of text): a title of one line and at most four whole lines under it, the
+ *  first ones first. Text may take two of them; what doesn't fit is left out, the forge first. */
+export const NARROW_LINES = 4;
+export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Village | null; forge?: ForgeNow | null; plan?: [string, string] | null; crew?: CrewPanel | null; work?: string | null }): Selection {
+  const { me, village: v, forge: f, crew } = o, picked = s.title.startsWith("Selected: ");
+  const out: Selection = { title: s.title.replace(/^Selected: /, "") };
+  if (s.title.startsWith("Placing: ")) return { ...out, text: "Tap the ground near your hero" };
+  if (s.title === "Your hero is on the way") return { title: "Hero on the way" }; // the whole title in one line
+  if (!me || !me.alive || s.title === "Loading Fang Vale") return out;
+  if (me.side !== HUMANS) { // warnings only
+    const warn = burnLine(me) ?? (o.work && shortWarning(o.work)) ?? dragStatus(me) ?? shadeLine(me);
+    return { ...out, ...(warn ? { text: noKeys(warn) } : {}), rows: (s.rows ?? []).map(([k, val, tone]): SelRow => [k, NARROW_SEEN[val] ?? val, tone as "moss"]) };
+  }
+  const rows: SelRow[] = [];
+  let text = "";
+  if (picked && crew?.bars) {
+    text = o.work ?? (crew.byHand ? "Keeps the job you gave" : crew.bars.length ? "" : "No skill yet");
+    out.bars = { list: crew.bars.slice(0, NARROW_LINES - (o.plan ? 1 : 0) - (text ? text.length > NARROW_CHARS ? 2 : 1 : 0)).map((b) => ({ svg: FANG_ICON[b.icon as keyof typeof FANG_ICON], label: b.label, pct: b.pct })), rows: 0, marks: [] };
+    out.bars.rows = out.bars.list.length;
+  } else {
+    if (picked) text = o.work ?? crew?.count ?? "";
+    if (v) {
+      rows.push([v.rep ? "" : "Villagers", `${v.alive}/${v.cap}${v.rep ? `, ${v.rep} to repair` : ""}`]);
+      if (v.hungry) rows.push(["Hungry", `${v.hungry}, feed them`]);
+      if (!picked && me.fol) rows.push(["Following", `${me.fol}`]);
+    }
+    if (f && !picked) rows.push(["Forge", f.begun ? `${f.begun} ${f.pct}%` : f.smith ? "at rest" : "nobody"]);
+  }
+  const left = NARROW_LINES - (o.plan ? 1 : 0) - (text ? text.length > NARROW_CHARS ? 2 : 1 : 0);
+  return { ...out, ...(o.plan ? { lead: o.plan } : {}), ...(text ? { text } : {}), ...(rows.length ? { rows: rows.slice(0, left) } : {}) };
+}
+/** More letters than this may wrap onto a second line there (11 px). */
+const NARROW_CHARS = 19;
+const NARROW_SEEN: Record<string, string> = { "Seen (in the light)": "In the light", "Visible: touched or struck": "Visible", "In the light: not seen yet": "Lit, not seen", "Night: no sun": "Night" };
+
 /** The server's dawn line for damage nobody is on (fang_repair.mend_dawn_line). */
 export const isRepairLine = (l: string) => /^\d+ to repair, /.test(l);
 
 /** A vampire action tile's icon (art 6.4): the artist's baked frame from the Build atlas (bone on forged iron) once
  *  it has loaded and holds the frame, else the bone SVG; never emoji. `box` = the icon's square, CSS px. */
 export const ACT_ICON_BOX = 46;
+/** TP: the two plan tiles' pictures (atlas frames ord-plan, ord-propose), small enough for a name of two lines under them. */
+export const PLAN_FRAME = { plan: "ord-plan", propose: "ord-propose" } as const;
+export function planIcon(key: keyof typeof PLAN_FRAME, atlas: Atlas | null, box = 28): string {
+  return frameSpan(PLAN_FRAME[key], atlas, box) ?? ORDER_ICON[key];
+}
 export function actIcon(key: keyof typeof ACT_FRAME, atlas: Atlas | null, box = ACT_ICON_BOX): string {
-  const f = atlas?.frames[ACT_FRAME[key]];
-  if (!atlas || !f) return VAMPIRE_ICON[key];
+  return frameSpan(ACT_FRAME[key], atlas, box) ?? VAMPIRE_ICON[key];
+}
+function frameSpan(frame: string, atlas: Atlas | null, box: number): string | null {
+  const f = atlas?.frames[frame];
+  if (!atlas || !f) return null;
   const c = spriteCss(atlas, f, box);
-  return `<span class="act-ic" data-frame="${ACT_FRAME[key]}" style="display:inline-block;width:${c.w}px;height:${c.h}px;` +
+  return `<span class="act-ic" data-frame="${frame}" style="display:inline-block;width:${c.w}px;height:${c.h}px;` +
     `background-image:url('${atlas.image}');background-size:${c.size};background-position:${c.pos};background-repeat:no-repeat"></span>`;
 }

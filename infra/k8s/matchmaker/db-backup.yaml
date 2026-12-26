@@ -1,6 +1,7 @@
 # Nightly pg_dump of every database (the launcher's nexin and each game's): player feedback is the first player-written data that must
 # survive (docs/tech/player-feedback.md F12). Runs next to Postgres on the control plane and writes to the
-# master's eMMC (/var/backups/nexin-db, the root filesystem on mmcblk0; no SD card in that machine). Keeps 7 dumps of each.
+# master's eMMC (/var/backups/nexin-db, the root filesystem on mmcblk0; no SD card in that machine). Keeps 7 dumps of each,
+# named <database>-<date>-<time>.dump.
 # A dump is checked with pg_restore --list before it replaces anything; older ones are removed only after that.
 # Restore: docs/feedback-workflow.md ("Backups").
 apiVersion: batch/v1
@@ -33,7 +34,7 @@ spec:
               effect: NoSchedule
           containers:
             - name: pg-dump
-              image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325  # same as the server: pg_dump must not be older than it
+              image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8  # same as the server: pg_dump must not be older than it
               env:
                 - { name: KEEP, value: "7" }
                 - { name: PGHOST, value: db }
@@ -45,6 +46,8 @@ spec:
                 - |
                   set -eu
                   umask 077
+                  # a new pod reaches the database only once its network rule is in place, a few seconds after it starts
+                  n=0; until pg_isready -q -t 3; do n=$((n + 1)); [ "$n" -lt 40 ] || { echo "no database after 2 minutes" >&2; exit 1; }; sleep 3; done
                   # every database on the server, so a new game's is included without a change here
                   dbs=$(psql -Atc "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1")
                   [ -n "$dbs" ]

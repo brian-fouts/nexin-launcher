@@ -6,8 +6,9 @@ import random
 from types import SimpleNamespace
 
 from arcade.games import fang, fang_botday as bd, fang_botplan as bp, fang_bots as fb, fang_maps, fang_path
-from arcade.games import fang_village as fv
+from arcade.games import fang_plans as P, fang_village as fv
 from arcade.games.fang_shade import DOOR_LIP
+from arcade.tests.fang_line import line_items, standing
 
 
 def bot_game(h=1, v=1, seed=3, skill="normal", speed="normal"):
@@ -56,112 +57,195 @@ def path_exists(g, a, b, layer):
 
 
 # ------------------------------------------------------------------------------------------------ the village plan
-def test_easy_builds_a_bell_and_one_tower_then_rests():
+def items(g, u):
+    """What this hero bot builds, one after the other, each stood up at once: [the plan's pieces], until only stone is left
+    or nothing."""
+    out = []
+    while (it := g.plan_next(u)) is not None and it[0] == "place":
+        out.append(it)
+        assert g.place_building(*it[1:4], f=(it[5:] or (0,))[0], done=True) is not None, it
+        g._side_sees_buildings(fang.HUMANS, force=True)  # a watchpost stands out of everybody's sight
+    return out
+
+
+def pieces(g, *leave):
+    """The plan in force as `plan_next` gives it, without these kinds."""
+    return [("place", p[0], *P.spot(g, p), p[3] % 2 == 0, p[3]) for p in g.town_lays[g.town_plan]["pieces"] if p[0] not in leave]
+
+
+@pytest.mark.parametrize("plan", range(3))
+def test_easy_builds_a_bell_and_one_tower_then_rests(plan):
     g = bot_game(skill="easy")
+    g.switch_plan(plan)
     h = side(g, fang.HUMANS)[0]
-    assert g.plan_stages() == ("bell", "tower1")
-    assert g.plan_next(h)[1] == "bell"
-    g.place_building(*g.plan_next(h)[1:4], along_x=g.plan_next(h)[4], done=True)
-    assert g.plan_next(h)[1] == "tower"
-    it = g.plan_next(h)
-    g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
-    assert g.plan_next(h) is None  # rest
+    got = items(g, h)
+    assert sorted(it[1] for it in got) == ["bell", "tower"] and g.plan_next(h) is None  # rest: no wall, no half of one
+    lay = g.town_lays[plan]
+    assert {it[2:4] for it in got} == {P.spot(g, P.BELL_PIECE), P.spot(g, lay["inner"][0])}  # inside, no watchpost
 
 
-def test_the_normal_ring_is_closed_with_one_gate_on_the_enclosure_radius():
-    for n in (1, 6):
-        g = bot_game(n, n)
-        ring = g.bot_ring()
-        items = ring["items"]
-        assert items and sum(it["k"] == "gate" for it in items) == 1
-        assert abs(ring["R"] - g.enclosure_r()) <= 4.0
-        for it in items:
-            g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
-        sx, sy = g.m["village"]["storehouse"]
-        inside = g._near_walk(sx, sy + 4)
-        out = g._near_walk(sx + ring["R"] + fang_maps.LIT_PAD_M, sy)  # past the ring and its torches' light
-        assert not path_exists(g, out, inside, "o")  # closed to vampires (the gate shuts them out)
-        assert path_exists(g, out, inside, "h")  # the humans pass through the gate
+@pytest.mark.parametrize("n", [1, 3, 6])
+@pytest.mark.parametrize("plan", range(3))
+def test_the_wall_the_bots_put_up_is_one_unbroken_line(plan, n):
+    """27b: judged on the buildings, not on the layout. Side by side with no gap as drawn, 0.70 m at the four corners, which
+    the client's join closes, the gates in it; no vampire gets through, the humans do."""
+    g = bot_game(n, n)
+    g.switch_plan(plan)
+    h = side(g, fang.HUMANS)[0]
+    items(g, h)
+    walls = [b for b in g.buildings.values() if b.kind in P.WALLS]
+    assert_one_line(g, walls, gates=1 if plan == 0 else 2)
+    sx, sy = g.m["village"]["storehouse"]
+    inside = g._near_walk(sx, sy + 4)
+    out = g._near_walk(sx + g.enclosure_r() + fang_maps.LIT_PAD_M + 6, sy)  # past the wall
+    assert not path_exists(g, out, inside, "o")  # closed to vampires (the gates shut them out)
+    assert path_exists(g, out, inside, "h")  # the humans pass through a gate
 
 
-def test_normal_plan_order_bell_ring_towers_brazier_torches_and_the_tower_count():
+def assert_one_line(g, walls, gates):
+    """These walls and gates, as they stand, are one closed line: each meets exactly two others."""
+    def drawn(b):
+        w, d, _ = fv.BOX[b.kind]
+        w, d = (w, d) if b.f % 2 == 0 else (d, w)
+        return b.cx - w / 2, b.cy - d / 2, b.cx + w / 2, b.cy + d / 2
+    boxes = {b.bid: drawn(b) for b in walls}
+    near = {b.bid: [o.bid for o in walls if o is not b and P.gap(boxes[b.bid], boxes[o.bid]) <= P.CORNER_GAP + 0.01]
+            for b in walls}
+    assert all(len(v) == 2 for v in near.values()), near
+    gaps = [P.gap(boxes[a], boxes[b]) for a in near for b in near[a] if a < b]
+    corners = [d for d in gaps if d > 1e-6]
+    assert len(corners) == 4 and all(abs(d - P.CORNER_GAP) <= 0.01 for d in corners), corners
+    first = walls[0].bid
+    seen, at = {first}, first
+    while (nxt := next((k for k in near[at] if k not in seen), None)) is not None:
+        seen.add(nxt)
+        at = nxt
+    assert len(seen) == len(walls) and first in near[at]  # once round, and closed
+    assert sum(b.kind == "gate" for b in walls) == gates
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    assert all(fv.DOOR_DIR[b.f][0] * (b.cx - vx) + fv.DOOR_DIR[b.f][1] * (b.cy - vy) < 0 for b in walls)  # braces inside
+
+
+@pytest.mark.parametrize("skill", ["normal", "hard"])
+@pytest.mark.parametrize("plan", range(3))
+def test_an_all_bot_town_goes_up_in_its_plans_order(plan, skill):
+    g = bot_game(3, 3, skill=skill)
+    g.switch_plan(plan)
+    h = side(g, fang.HUMANS)[0]
+    assert items(g, h) == pieces(g, "forge")  # the forge from day 2 on (test_fang_forge)
+    assert g.plan_next(h) is None
+
+
+def test_the_tower_count():
     g = bot_game(1, 1)
-    assert g.plan_stages() == ("bell", "ring", "towers", "brazier", "torches", "forge")
-    assert bot_game(1, 1, skill="hard").plan_stages()[-2:] == ("stone", "forge")
     p = math.ceil(2 * math.pi * g.enclosure_r() / 60)
     assert g.tower_count() == p + 0  # V = 1: floor(1/2) = 0
     assert bot_game(6, 6).tower_count() == math.ceil(2 * math.pi * bot_game(6, 6).enclosure_r() / 60) + 3
 
 
-def test_the_ring_goes_up_from_the_side_the_evidence_points_to():
+def test_a_broken_ring_segment_is_the_next_item_again_once_they_know():
     g = bot_game(1, 1)
     h = side(g, fang.HUMANS)[0]
-    g.place_building(*g.plan_next(h)[1:4], along_x=g.plan_next(h)[4], done=True)  # the bell
-    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
-    for deg in (0.0, 90.0, 180.0, 270.0):
-        k = g.knowledge(h.pid)
-        k.ev.clear()
-        k.ev[1] = [1, round((vx + 20 * math.cos(math.radians(deg))) * 10), round((vy + 20 * math.sin(math.radians(deg))) * 10),
-                   0, deg, g.t + 1e4]  # found east / south ... of the village, pointing further out
-        it = g.plan_next(h)
-        a = math.degrees(math.atan2(it[3] - vy, it[2] - vx))
-        assert bp._ang(a, deg) <= 30.0
-
-
-def test_a_broken_ring_segment_is_the_next_item_again():
-    g = bot_game(1, 1)
-    h = side(g, fang.HUMANS)[0]
-    g.place_building("bell", *g.plan_next(h)[2:4], along_x=True, done=True)
-    for it in g.bot_ring()["items"]:
-        g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
-    assert g.plan_next(h)[1] == "tower"
+    for it in pieces(g):
+        if it[1] in P.WALLS:
+            g.place_building(*it[1:4], f=it[5], done=True)
+    assert g.plan_next(h)[1] not in P.WALLS
+    items(g, h)
     wall = next(b for b in g.buildings.values() if b.kind == "wall")
-    g.buildings.pop(wall.bid)
+    g.destroy_building(wall.bid)
+    assert g.plan_next(h) is None  # it fell unseen: nobody misses it (fair bots, TP-R15)
+    g._side_sees_buildings(fang.HUMANS, force=True)
     it = g.plan_next(h)
     assert it[1] == "wall" and abs(it[2] - wall.cx) < 0.01 and abs(it[3] - wall.cy) < 0.01
 
 
-def test_hard_upgrades_to_stone_from_day_3_gate_first():
+def test_hard_turns_stone_rings_line_to_stone_from_day_3_gate_first():
     g = bot_game(1, 1, skill="hard")
+    g.switch_plan(0)
     h = side(g, fang.HUMANS)[0]
-    g.place_building("bell", *g.plan_next(h)[2:4], along_x=True, done=True)
-    for it in g.bot_ring()["items"]:
-        g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
-    while g.plan_next(h) is not None and g.plan_next(h)[0] == "place":
-        it = g.plan_next(h)
-        g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
+    items(g, h)
     g.day = 2
     assert g.plan_next(h) is None
     g.day = 3
     it = g.plan_next(h)
     assert it[0] == "upgrade" and g.buildings[it[1]].kind == "gate"
     assert g.plan_cost(it) == {"stone": fv.UPGRADE["gate"][0]}
-    assert bot_game(1, 1).plan_stages()[-1] != "stone"  # Normal never upgrades
+    order = []
+    while (it := g.plan_next(h)) is not None:
+        order.append(g.buildings[it[1]])
+        g._apply_upgrade(order[-1])
+        g._side_sees_buildings(fang.HUMANS, force=True)
+    assert [g._plan_ident(b.row()) for b in order] == [P.ident(p) for p in g.town_lays[0]["pieces"] if p[0] in P.WALLS]
+    for skill, plan in (("normal", 0), ("hard", 1), ("hard", 2)):  # Normal never; the other two plans keep a wooden line
+        g = bot_game(1, 1, skill=skill)
+        g.switch_plan(plan)
+        h = side(g, fang.HUMANS)[0]
+        items(g, h)
+        g.day = 4
+        assert g.plan_next(h) is None
 
 
-def test_the_plan_waits_for_spare_stock():
+def test_a_lost_starter_light_comes_back_last():
     g = bot_game(1, 1)
+    g.switch_plan(0)
+    h = side(g, fang.HUMANS)[0]
+    lost = [b for b in g.buildings.values() if b.kind == "brazier" or b.kind == "torch" and not g.is_hearth(b)]
+    for b in lost:
+        g.destroy_building(b.bid)
+    g._side_sees_buildings(fang.HUMANS, force=True)
+    got = items(g, h)
+    n = len(pieces(g))
+    assert got[:n] == pieces(g) and got[n][1] == "brazier" and {it[1] for it in got[n + 1:]} == {"torch"}
+    lights = [b for b in g.buildings.values() if b.kind == "torch"]
+    for b in lost:  # (one of them is the plan's own corner torch at 1v1)
+        assert b.kind == "brazier" or any(math.hypot(b.cx - t.cx, b.cy - t.cy) <= 2.0 for t in lights)
+
+
+@pytest.mark.parametrize("n,keep", [(1, (25, 5)), (3, (36, 5)), (6, (60, 8))])
+def test_the_plan_waits_for_spare_stock(n, keep):
+    """Item 7: SPARE (25 wood, 5 stone) or tonight's lamps and a night's repairs, whichever is more."""
+    g = bot_game(n, n)
+    g.switch_plan(0)
     h = side(g, fang.HUMANS)[0]
     it = g.plan_next(h)
+    assert it[1] == "gate" and tuple(g.bot_keep().values()) == keep
+    assert fb.SPARE == {"wood": 25, "stone": 5}
+    cost = g.plan_cost(it)
     for k in g.res:
-        g.res[k] = fb.SPARE.get(k, 0) + g.plan_cost(it).get(k, 0)
-    assert g._spare_ok(g.plan_cost(it))
+        g.res[k] = g.bot_keep().get(k, 0) + cost.get(k, 0)
+    assert g.bot_pays(it)
     g.res["wood"] -= 1
-    assert not g._spare_ok(g.plan_cost(it))
+    assert not g.bot_pays(it)
+    tower = next(x for x in pieces(g) if x[1] == "tower")
+    g.res.update(wood=999, stone=keep[1] + fv.COST["tower"]["stone"])
+    assert g.bot_pays(tower)
+    g.res["stone"] -= 1
+    assert not g.bot_pays(tower)
+    g._burn_paid_day = g.day  # tonight's wood is paid
+    assert g.bot_keep()["wood"] == max(25, math.ceil(5 * g.s0 / 6))
 
 
-def test_a_normal_1v1_ring_closes_around_mid_day_2():
-    """Bounded all-bot run (fast speed, <= 2 days of ticks): the ring stands done during day 2."""
+def test_a_light_leaves_its_own_wood_for_tonight():
+    g = bot_game(1, 1)
+    assert g.bot_keep("brazier")["wood"] == max(25, g.plan_reserve(weapon=False)[0] + fv.BURN["brazier"])
+    assert g.bot_keep("brazier")["wood"] > g.bot_keep("wall")["wood"]
+
+
+@pytest.mark.parametrize("plan", range(3))
+def test_a_normal_1v1_ring_closes_during_day_2(plan):
+    """Bounded all-bot run (fast speed, <= 2 days of ticks): the wall stands done during day 2, as one line."""
     g = bot_game(1, 1, speed="fast")
-    ring = g.bot_ring()["items"]
+    g.switch_plan(plan)
+    ring = line_items(g)
     done = None
     cyc = g.static()["day_s"] + g.static()["night_s"]
     while g.t < 2 * cyc and done is None and not g.result:  # step 5: a match that ends never hangs the loop
         g.step(1 / g.TICK)
-        if g.tick_no % 40 == 0 and all(g.ring_built(it) for it in ring) and \
+        if g.tick_no % 40 == 0 and all(standing(g, it) for it in ring) and \
                 all(b.done for b in g.buildings.values() if b.kind in ("wall", "gate")):
             done = (g.day, g.phase)
     assert done is not None and done[0] == 2, done
+    assert_one_line(g, [b for b in g.buildings.values() if b.kind in P.WALLS], gates=1 if plan == 0 else 2)
 
 
 def test_a_worker_waiting_on_the_last_ring_site_steps_off_and_the_ring_still_closes():
@@ -169,19 +253,15 @@ def test_a_worker_waiting_on_the_last_ring_site_steps_off_and_the_ring_still_clo
     # day 2; can_place said "Someone is standing there" until dusk and the ring stayed 23 of 24
     g = bot_game(1, 1)
     at_noon(g)
+    g.switch_plan(0)
     h = side(g, fang.HUMANS)[0]
-    ring = g.bot_ring()["items"]
+    ring = line_items(g)
     sh = next(b for b in g.buildings.values() if b.kind == "storehouse")
     last = min(ring, key=lambda it: math.hypot(it["x"] - sh.door[0], it["y"] - sh.door[1]))
-    for it in ring:
-        if it is not last:
-            g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
-    target = ("place", last["k"], last["x"], last["y"], last["ax"])
-    for _ in range(40):  # the plan's earlier stages, built at once, up to the last ring piece
-        it = g.plan_next(h)
-        if it is None or it == target or it[0] != "place":
-            break
-        g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
+    target = ("place", last["k"], last["x"], last["y"], last["ax"], last["f"])
+    for it in pieces(g):
+        if it != target:
+            g.place_building(*it[1:4], f=it[5], done=True)
     assert g.plan_next(h) == target
     g.res.update(wood=500, stone=200)
     for n in g.nodes:
@@ -196,15 +276,37 @@ def test_a_worker_waiting_on_the_last_ring_site_steps_off_and_the_ring_still_clo
     b.x, b.y = g._walkable(h.x + 1.5, h.y)
     g.follow_act(h, {"v": [b.uid]})  # the hero already has its builder (as on day 2): nobody recruits the waiter
     assert b.leader == h.uid
-    assert g.can_place(last["k"], last["x"], last["y"], along_x=last["ax"]) == "Someone is standing there"
+    assert g.can_place(last["k"], last["x"], last["y"], f=last["f"]) == "Someone is standing there"
     f = g._f()
     end = g.t + 60 * f
-    while g.t < end and not g.ring_built(last):
+    while g.t < end and not standing(g, last):
         g.step(0.05)
-    assert g.ring_built(last)  # the gap closed
+    assert standing(g, last)  # the gap closed
     x0, y0, x1, y1 = last["fp"]
     assert not (x0 <= w.x <= x1 and y0 <= w.y <= y1)  # never built on top of him
     assert w.job[0] == "gather"  # still on its job for the dawn refill (never starve the economy)
+
+
+def test_a_site_whose_builder_died_gets_another_one():
+    """A Firelight town stood still from day 2 on: the builder was killed at its site, and one own site at a time."""
+    g = bot_game(1, 1)
+    at_noon(g)
+    g.vampire_bot = lambda u, dt: None
+    g.res.update(wood=500, stone=200)
+    h = side(g, fang.HUMANS)[0]
+
+    def site():
+        return next((b for b in g.buildings.values() if b.owner == h.pid and not b.done), None)
+    while site() is None:
+        g.step(0.05)
+    b = site()
+    first = next(v for v in g.units.values() if v.job == ("build", b.bid))
+    g.kill(first.uid)
+    for _ in range(60 * g.TICK):
+        g.step(0.05)
+        if b.done:
+            break
+    assert b.done and site() is not b
 
 
 # ------------------------------------------------------------------------------------------------ raids
@@ -721,29 +823,32 @@ def test_one_exact_way_check_a_tick_is_within_the_think_slot():
     assert worst <= 0.0045, f"way check worst {worst * 1000:.2f} ms"
 
 
-def test_the_ring_plan_is_made_at_match_start_not_in_a_play_tick():  # cto RV3
+def test_the_plan_is_laid_out_at_match_start_not_in_a_play_tick(monkeypatch):  # cto RV3, TP-R21
     g = bot_game(1, 1)
-    assert g._ring is not None and g._ring["items"]
-    ring = g._ring
+    lays = g.town_lays
+    assert len(lays) == 3 and g.bot_items()
+    monkeypatch.setattr(P, "layout", None)
     for _ in range(40):
         g.step(1 / g.TICK)
-    assert g._ring is ring
-    g2 = fang.Game({}, random.Random(3))  # a human player and no human bot: no ring plan needed
-    assert g2.seat("p1", "Ann", fang.HUMANS)
-    g2.add_bot(fang.VAMPIRES)
-    g2.begin()
-    assert g2._ring is None
+    assert g.town_lays is lays
 
 
-def test_the_ring_steps_round_the_starter_torches_and_keeps_the_enclosure_radius():
-    """Step 5: the starter torches stand on the enclosure (10 + 0.15 S0); the bot ring walks round each post instead of
-    moving out to the next free radius (1v1 was 14.7 m, 29 segments, and never closed on day 2)."""
+def test_what_is_left_is_worked_out_once_a_change():
+    g = bot_game(6, 6)
+    first = g.bot_items()
+    assert g.bot_items() is first
+    it = first[0]
+    g.place_building(*it[1:4], f=it[5])
+    assert g.bot_items() == first[1:]  # a site counts: the next hero bot takes the next piece
+
+
+def test_no_piece_stands_on_a_starter_light():
     for h, v in ((1, 1), (6, 1), (6, 6)):
         g = bot_game(h, v)
-        ring = g.bot_ring()
-        assert ring["items"] and ring["R"] <= g.enclosure_r() + 1.25, (h, v, ring["R"])
-        torches = [b for b in g.buildings.values() if b.kind == "torch"]
-        for it in ring["items"]:
-            x0, y0, x1, y1 = it["fp"]
-            assert not any(x0 < b.x1 and b.x0 < x1 and y0 < b.y1 and b.y0 < y1 for b in torches)
-    assert len(bot_game(1, 1).bot_ring()["items"]) <= 24
+        lights = [b for b in g.buildings.values() if b.kind in ("torch", "brazier")]
+        for lay in g.town_lays:
+            for p in lay["pieces"]:
+                x0, y0, x1, y1 = g._plan_foot(p)  # (a starter torch may be that very piece: it counts)
+                assert not any(x0 < b.x1 and b.x0 < x1 and y0 < b.y1 and b.y0 < y1 for b in lights
+                               if g._plan_ident(b.row()) != P.ident(p))
+    assert len(line_items(bot_game(1, 1))) <= 24

@@ -19,6 +19,9 @@ COPY --from=art /art/ ./public/art/
 RUN npm run build
 
 FROM nginx:alpine
+# rebuilt: 2026-12-26 (a new date rebuilds this service with today's OS fixes; docs/vulnerabilities.md)
+ARG PKG_WEEK=
+RUN echo "OS packages of week $PKG_WEEK" && apk upgrade --no-cache
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
