@@ -1852,6 +1852,14 @@ LS-R7 **Whose knowledge**
     | vampire bots | the vampire side's memory (`_side_static`) |
     | a page's picture | that page's own static |
 LS-R8 **37a changes nothing** (2 000 points, a seeded night, 44 matches equal row by row), except that it leaves the real lights where LS-R7 says memory: that change goes into 37b.
+    **As built (37a, 2026-12-26):** `fang_light.light` answers everybody, through two views: `Game.light_real()` (the truth: `torch_light`, `spot_light`, `_sight`, `lit_spots`, stand points, `village_lit_r`, light targets) and
+    `light_known()` (the vampire side's memory: `bot_light`, `_dark_way`, siege, feint, `night_follow_dark`; `_known_light` is gone). `_in_for_night` (ST) asks the function with the lights of the humans' memory. `lit_spots`' scan is `fang_light.fill`.
+    - Both views get no buildings yet (`set(lights, ())`); 37b gives them `boxes(...)`, adds the humans' memory as a third, and calls `Tables.tick` and `Field.step` once a tick. `fill` doesn't look at tables yet.
+    - The 5 m grid of the sight pass now belongs to `Field`, made only when a light changes: every caller uses it.
+    - **Caches key on `Field.state`, not `light_ver`:** the lights and tables by content, the same object while nothing changes. A light out and lit again between two looks moves `light_ver`; `lit_spots` would then be worked out again over other ground, and that changes a match.
+    - `village_lit_r` follows a change at once (it was once a tick). Values may differ in the last bit (d * d / R^2 for all; it was (d / R)^2 for some).
+    - Measured on the Mac: 44 matches 0 rows different, and 18 with a person in the village (recall, targets) the same in every unit every 10th tick. 6v6 night with 32 lights: a tick 3.70 -> 3.56 ms, its sight pass 1.00 -> 0.77; a point against 32 lights 9.6 -> 2.9 us.
+    - **Not asked about light, so not moved:** `dark_rays` and the telegraph in `fang_teach` measure the way to a pool's edge, `known_lit_r` and `village_lit_r` a radius, `lit_share` an area, `fang_plans.dark_face` a layout. 37b decides for the first two whether a shadow counts.
 LS-R9 **Bots.** The shadows a bot can use are worked out once per side and memory version, <= 200 points a tick, and kept; a lurk is chosen from that list. (A 1 m raster of the town at once would be about 10 ms.) The human bot's torch likewise, by day.
     One lurk think <= 0.2 ms. VB-R1's leak test covers buildings and lights unseen by its side.
 

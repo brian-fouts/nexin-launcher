@@ -7788,7 +7788,7 @@ asked and may change it; LS-R18 says what walls would cost later.
       another light takes over or reaches 0.7. If that looks wrong, the 0.7 rule goes back to the game-designer.
 37. **LS3a occluded light** - game-dev; arcade-backend, arcade-frontend; no deploy. **Starts after UD1 and the ST steps are merged**
     and once 36b's code is in (its final PASS isn't needed yet). Three commits:
-    - **37a one light function, same results** (LS-R6, R8): move every caller to it: `torch_light`, `_sight`, `lit_spots`,
+    - **37a one light function, same results** - *built 2026-12-26 on `work/fang-ls37`, waits for the cto* - (LS-R6, R8; callers as built: LS-R8): move every caller to it: `torch_light`, `_sight`, `lit_spots`,
       `spot_light`, `_dark_way`, `village_lit_r`, `_known_light`, `_feint_start`, `night_follow_dark`, `fang_teach`. Caches
       (`_lit_key`, `_vlit_key`, stand points, `lit_spots`) key on `light_ver`.
       Tests: 2 000 points, a seeded night and the 44 matches equal row by row.
