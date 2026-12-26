@@ -89,7 +89,7 @@ At S0 36-48 a thinner one (0.8 m) stands 0.6 m outside the east wall, at S0 36 r
 
 **What they are:** the town marked out on the ground, as a builder would with pale cord. Not see-through buildings, not lights. The placement ghost (the real model, 45%) stays the only thing that stands up.
 
-- **Flat on the ground**, 5 cm above it, following the slope. Lines **8 cm** wide (about 3.5 px at 1280x720, 2 px on a phone). Nothing rises: so nothing can hide a unit, a gate or the ground behind it.
+- **Flat on the ground**, 6 cm above it (at 5 cm a line dipped under a bump), following the slope. Lines **8 cm** wide (about 3.5 px at 1280x720, 2 px on a phone). Nothing rises: so nothing can hide a unit, a gate or the ground behind it.
 - Drawn by depth: units, buildings, trunks, crowns and rocks cover them. Low grass may break a line up, not swallow a piece.
 - Outlines lie on what will be drawn, not on the 2 m cells: a wall is a 4.0 x 0.6 m bar. Corner bars reach the other bar, so a planned wall already reads as one line.
 

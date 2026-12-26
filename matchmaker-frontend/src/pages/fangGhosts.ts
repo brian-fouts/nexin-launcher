@@ -1,6 +1,6 @@
 // Of Fire and Fang: a town plan's missing pieces, marked out flat on the ground as a builder would with pale cord (brief
 // docs/art/of-fire-and-fang-plans.md section 3, cto TP-R22, R23). Humans only: whoever has no plan has none of this, and
-// no plan is in here; the pieces come in as data. One mesh, one unlit material, one draw call: flat lines 5 cm above the
+// no plan is in here; the pieces come in as data. One mesh, one unlit material, one draw call: flat lines 6 cm above the
 // ground, no shadow, no depth write, no ring, nothing that moves. Told apart by outline alone.
 //
 // A piece's own frame is the building kit's: +x along a wall, +z the side `f` faces (a wall's and gate's inside).
@@ -14,7 +14,7 @@ export const GHOST_KINDS: GhostKind[] = ['wall', 'gate', 'watchtower', 'brazier'
 export interface GhostPiece { kind: GhostKind; x: number; z: number; f: number; stone?: boolean; stands?: boolean; next?: boolean }
 
 /** Cord width (m): plain, a stone piece's, and how much wider the next piece's is; metres above the ground. */
-export const CORD = { wood: 0.08, stone: 0.12, next: 1.5, up: 0.05 } as const
+export const CORD = { wood: 0.08, stone: 0.12, next: 1.5, up: 0.06 } as const
 /** How much paler than the ground under it the cord is, on screen (bone by day, cold grey by moon), [plain, next]. A fixed
  *  step and not a see-through paint: an unlit paint that is right in the noon sun is 3 times the ground in shade and shines
  *  by night. The step is clear in sun, shade and moonlight, and weakest where a torch already lights the grass. */

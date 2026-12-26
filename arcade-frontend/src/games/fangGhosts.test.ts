@@ -74,7 +74,7 @@ describe("a plan's outlines on the ground", () => {
     for (let k = 0; k < ix.count; k += 3) for (const [a, b, c] of [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
       const at = (get: (i: number) => number) => a * get(ix.getX(k)) + b * get(ix.getX(k + 1)) + c * get(ix.getX(k + 2));
       const up = at((i) => p.getY(i)) - h(at((i) => p.getX(i)), at((i) => p.getZ(i)));
-      expect(up).toBeGreaterThan(0); expect(up).toBeLessThan(0.1);
+      expect(up).toBeGreaterThan(0.005); expect(up).toBeLessThan(0.1);
     }
   });
 });
