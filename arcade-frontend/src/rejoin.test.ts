@@ -165,12 +165,11 @@ describe("the notice lands in the HUD status slot, nothing over the play area", 
     for (const line of main.split("\n").filter((l: string) => l.includes("location.replace(next.url)"))) expect(line).toContain('if (next.kind === "hop")');
   });
 
-  it("the mark of a click: only on the link, only where the way back is open, the same as the launcher's", () => {
+  it("the mark of a click: only on the link, only where the way back is open, (the launcher knows the same mark: scripts/tests/test_rejoin_games.sh)", () => {
     for (const slug of REJOINS) expect(backUrl(LAUNCHER, slug, SID)).toBe(hopUrl(LAUNCHER, SID) + "#click");
     for (const slug of ["bounty-hunters", "shroom-world"]) expect(backUrl(LAUNCHER, slug, SID)).toBeUndefined(); // the launcher itself
     for (const bad of ["", "x", SID + "/.."]) expect(backUrl(LAUNCHER, "een", bad)).toBeUndefined();
     expect(afterNoTicket("een", SID, "", LAUNCHER, new Store(), 5)).toEqual({ kind: "hop", url: hopUrl(LAUNCHER, SID) }); // no mark: it counts as automatic
-    expect(read("../../matchmaker-frontend/src/v2/rejoin.ts")).toContain("CLICK_HASH = '#click'");
   });
 
   it("untrusted server text stays text", () => {

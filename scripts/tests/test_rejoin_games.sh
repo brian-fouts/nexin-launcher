@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The arcade games a reload goes back into (arcade-frontend/src/rejoin.ts ROSTER_LOCKED) are the roster-locked games of
 # arcade-backend/arcade/catalog.py: Een was missing and a reload lost your seat (2026-12-26). Runs from scripts/test-frontend.sh and
-# scripts/test-backend.sh for the arcade, since each container sees only its own side.
+# scripts/test-backend.sh for the arcade, since each container sees only its own side. The mark of a click on "Go back to your
+# game" must also be the same in the arcade's rejoin.ts and the launcher's (also run for matchmaker-frontend).
 # Usage: scripts/tests/test_rejoin_games.sh [--self-test]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -25,6 +26,14 @@ print(f"PASS: a reload goes back into all {len(locked)} roster-locked games")
 PY
 }
 
+mark() {  # mark <arcade rejoin.ts> <launcher rejoin.ts>
+  local a b
+  a=$(sed -nE "s/.*const CLICK_HASH = [\"'](#[a-z]+)[\"'].*/\1/p" "$1"); b=$(sed -nE "s/.*const CLICK_HASH = [\"'](#[a-z]+)[\"'].*/\1/p" "$2")
+  [[ -n "$a" && "$a" == "$b" ]] || { echo "CLICK_HASH differs: arcade '$a', launcher '$b'" >&2; return 1; }
+  echo "PASS: both sites use $a for a click"
+}
+
+launcher="$ROOT/matchmaker-frontend/src/v2/rejoin.ts"
 cat="$ROOT/arcade-backend/arcade/catalog.py"; page="$ROOT/arcade-frontend/src/rejoin.ts"
 if [[ "${1:-}" == --self-test ]]; then
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -34,5 +43,8 @@ if [[ "${1:-}" == --self-test ]]; then
     read -r c p word <<< "$pair"
     if msg=$(compare "$c" "$p" 2>&1) || [[ "$msg" != *"'$word'"* ]]; then echo "FAIL self-test: $word not noticed: $msg" >&2; exit 1; fi
   done
+  sed "s/'#click'/'#other'/" "$launcher" > "$tmp/hash.ts"
+  if mark "$page" "$tmp/hash.ts" >/dev/null 2>&1; then echo "FAIL self-test: another click mark not noticed" >&2; exit 1; fi
 fi
 compare "$cat" "$page"
+mark "$page" "$launcher"
