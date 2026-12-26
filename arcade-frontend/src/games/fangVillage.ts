@@ -22,7 +22,7 @@ export const ABOUT: Record<string, string> = {
   brazier: "Light, radius 18 m. Burns 4 wood each night.",
   bell: "Rings when a vampire is seen near it: everyone hears.",
   storehouse: "Workers deliver here: a nearer one is a shorter trip.",
-  forge: "A smith works here: weapons for less. Turn it (R) so the front is clear.",
+  forge: "Pick a villager to work here: weapons for less, faster with practice. Turn it (R) so the front is clear.",
   settler: "A new worker arrives at the next dawn.",
   upgrade: "The nearest wall or gate turns to stone (more HP).",
   // N17 Arm row tooltips (game-designer's words)
@@ -130,6 +130,10 @@ export function armShortfall(cost: Record<string, number> | undefined, s: Stock,
   const have = (k: string) => ((s as any)[k] ?? 0) + (back?.[k] ?? 0);
   return Object.entries(cost ?? {}).filter(([k, n]) => have(k) < n).map(([k, n]) => [k, n - have(k)]);
 }
+
+/** The same on a phone held upright, where a tooltip line holds some 50 letters. */
+export const ABOUT_BRIEF: Record<string, string> = { forge: "Pick a villager to work here: weapons for less." };
+export const briefly = (items: ShopItem[]) => items.map((i) => (ABOUT_BRIEF[i.key] ? { ...i, about: ABOUT_BRIEF[i.key] } : i));
 
 /** An Arm tile's last tooltip line: who takes the weapon, and where. */
 const ARM_FOOT = "Click: that follower takes it at a storehouse";

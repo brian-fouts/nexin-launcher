@@ -126,12 +126,12 @@ const plural = (w: Weapon, n: number) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** The village's row while a forge stands (or stood): ["Forge: bow 40%", "ready: 2 bows, 1 axe"]. */
 export function forgeRow(f: ForgeNow): [string, string] {
   const ready = FORGE_ORDER.filter((w) => f.rack[w] > 0).map((w) => plural(w, f.rack[w])).join(", ");
-  return [f.begun ? `Forge: ${f.begun} ${f.pct}%` : f.smith ? "Forge: at rest" : "Forge: no smith", ready ? `ready: ${ready}` : "none ready"];
+  return [f.begun ? `Forge: ${f.begun} ${f.pct}%` : f.smith ? "Forge: at rest" : "Forge: nobody works it", ready ? `ready: ${ready}` : "none ready"];
 }
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 /** The server's words for a forge without room before it, and for a building on a smith's spot (REFUSALS). */
-export const FORGE_FRONT = "No room for the smith: turn the forge", FORGE_YARD = "The smith works here: build elsewhere";
+export const FORGE_FRONT = "No room to work there: turn the forge", FORGE_YARD = "The forge needs this spot: build elsewhere";
 /** What the ghost knows of a smith's spot (VS-R15), before the click: `kind` on footprint `r` at facing `f` among the known
  *  buildings and the map's rocks and trunks. The server judges the click. */
 export function smithTrouble(kind: Kind, r: Rect, f: number, rows: readonly BuildingRow[], map: { cell: number; play: number[]; occluders?: Rect[]; trees?: number[][] }): string | null {
@@ -184,7 +184,7 @@ export const choiceLine = (w: Weapon, begun: Weapon | null = null) => (w === beg
 export const rackReady = (f: ForgeNow | null | undefined, w: string | null) => (f && w ? f.rack[w as Weapon] ?? 0 : 0);
 
 // ------------------------------------------------------------------------------------------ first meetings (item 9)
-export const FORGE_HINT = "Build a forge (B): a smith makes weapons for less.";
+export const FORGE_HINT = "Build a forge (B): any villager can make weapons there, for less.";
 export const FORGE_HINT_AFTER_S = 60, FORGE_HINT_QUIET_S = 20;
 /** fx "title" (once a match, to the humans alone): the village's first title, with the name, which no view sends. */
 export interface FirstTitle { n: string; c: number }

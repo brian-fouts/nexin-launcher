@@ -35,7 +35,7 @@ const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a
 /** The map's dens (public map data: the Enchant tile's reason names the nearest). */
 const DENS: { x: number; y: number }[] = MAP.dens ?? [];
 import {
-  BUILD_SHOP, KINDS, LABEL, ORDERS, PICKED_ORDERS, armLine, armOf, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
+  BUILD_SHOP, KINDS, LABEL, ORDERS, PICKED_ORDERS, armLine, armOf, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, briefly, buildItems, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
@@ -277,7 +277,7 @@ export default function fang(c: GameCtx): GameClient {
    *  second click, so the Arm row counts it (armShortfall). Forgotten when your follower count changes (a newer one). */
   let armPend: { n: string; w: string; fol: number | undefined } | null = null; // (VS: one off the rack had no price)
   const pendingArm = () => (armPend && armPend.fol === me?.fol ? armPend.w : null);
-  const paintBuild = () => { if (build?.isOpen && st) build.update(buildItems(st, village, pendingArm(), crew.forge?.rack), 0); };
+  const paintBuild = () => { if (build?.isOpen && st) { const items = buildItems(st, village, pendingArm(), crew.forge?.rack); build.update(shell.bar.narrow ? briefly(items) : items, 0); } };
   const order = (o: string, shift = false) => {
     if (!human()) return;
     if (o === "repair") { repair(null); return; }

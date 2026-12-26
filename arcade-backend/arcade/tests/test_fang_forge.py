@@ -221,7 +221,7 @@ def test_no_forge_without_room_for_its_smith(f, what):
                          along_x=f % 2 == 1, done=what != "ghost")  # end on to the front: over that cell and the next
         assert not g._smith_room(*g.footprint("forge", x, y, f % 2 == 0), f)
     why = g.can_place("forge", x, y, f=f)
-    assert why == "No room for the smith: turn the forge" and why.code == "forge_front"
+    assert why == "No room to work there: turn the forge" and why.code == "forge_front"
     others = [o for o in range(4) if g.can_place("forge", x, y, f=o) is None]
     assert others and f not in others  # turned, it fits
 
@@ -249,7 +249,7 @@ def test_nothing_is_built_where_the_smith_stands(kind, done):
                 if not (x0 < b.x1 and b.x0 < x1 and y0 < b.y1 and b.y0 < y1):
                     said_.add(why.code)
     assert "forge_yard" in said_ and said_ <= {"forge_yard", "blocked", "torch"}  # (the ground beyond may be taken)
-    assert fv.why_("forge_yard") == "The smith works here: build elsewhere"
+    assert fv.why_("forge_yard") == "The forge needs this spot: build elsewhere"
     g.destroy_building(b.bid)
     assert g.can_place("torch", cx, cy) is None or g.can_place("torch", cx, cy).code != "forge_yard"
 

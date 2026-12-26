@@ -273,7 +273,7 @@ export function narrowStatus(s: Selection, o: { me?: FangMe | null; village?: Vi
       if (v.hungry) rows.push(["Hungry", `${v.hungry}, feed them`]);
       if (!picked && me.fol) rows.push(["Following", `${me.fol}`]);
     }
-    if (f && !picked) rows.push(["Forge", f.begun ? `${f.begun} ${f.pct}%` : f.smith ? "at rest" : "no smith"]);
+    if (f && !picked) rows.push(["Forge", f.begun ? `${f.begun} ${f.pct}%` : f.smith ? "at rest" : "nobody"]);
   }
   const left = NARROW_LINES - (o.plan ? 1 : 0) - (text ? text.length > NARROW_CHARS ? 2 : 1 : 0);
   return { ...out, ...(o.plan ? { lead: o.plan } : {}), ...(text ? { text } : {}), ...(rows.length ? { rows: rows.slice(0, left) } : {}) };

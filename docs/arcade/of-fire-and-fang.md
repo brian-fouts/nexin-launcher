@@ -5456,7 +5456,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
   **Only a player's order replaces a smith.** A bot staffs a forge only when it has no living smith; one sent home by night, a full rack or short stock
   is still the smith, also after the player left. The player who ordered it reads once: "Anna takes the forge from Ben."
   *Tests:* the old smith is back at its old job, mark kept; 100 bot looks at a forge with a smith at rest: same smith; smith dead: a bot may name one (all-bot village).
-- **The smith's spot** (VS-R15), refusals: `forge_front` **"No room for the smith: turn the forge"**; `forge_yard` **"The smith works here: build elsewhere"**.
+- **The smith's spot** (VS-R15), refusals: `forge_front` **"No room to work there: turn the forge"**; `forge_yard` **"The forge needs this spot: build elsewhere"**.
   37 characters each: three lines in the phone's 94 px message column. They replace the two texts in VS-R15.
 - **What it makes: one choice for the village**, bow (at first), sword, axe or pike, until **2 / 2 / 4 of that kind** (1v1 / 3v3 / 6v6:
   max(2, ceil(S0 / 12))) lie ready. A new choice starts with the next weapon.
@@ -5492,7 +5492,7 @@ night (this replaces "not multiplied" in VS-R2; its once-a-second crediting stay
 | Day 1, ~second 200-260 | first title in the village | "Anna is a lumberjack now. The longer one job, the faster." |
 | Day 1, evening or later | first Carpenter, if not the first title | no line; the title shows it |
 | Night 1 or 2 | first Archer | no line |
-| Day 2, 60 s after dawn, no forge, >= 25 wood and 10 stone | the forge | "Build a forge (B): a smith makes weapons for less." |
+| Day 2, 60 s after dawn, no forge, >= 25 wood and 10 stone | the forge | "Build a forge (B): any villager can make weapons there, for less." |
 | First finished forge with no smith | the job | "Pick a villager, then click the forge to work it." |
 
 - **The first 10 minutes** hold one new idea, the title, and it comes by itself. Day-1 income rises by 4-7%, by day 5 by ~25%: more walls, never fewer.
