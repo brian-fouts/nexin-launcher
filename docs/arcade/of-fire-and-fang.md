@@ -36,6 +36,8 @@ Design tests that follow from this (every rule added later is checked against th
   supposed to be just a few things to worry about at once". Everything else runs on its own (standing jobs, plans,
   defaults) until the player chooses to step in. Every new mechanic is checked: does it add a click per unit? Then
   it needs a "set once, runs itself" form.
+- **Nobody is irreplaceable but a hero or a vampire (owner 2026-12-26):** "there is no dedicated smith. you choose a villager and its effectiveness is based on their experience" and "no role is un-replacable
+  except a hero or a vampire. those are the only truly specialized positions". So any villager can take over any job or weapon, slower at first; losing an experienced one costs speed, never the ability.
 - **Synergy.** Choices combine (with teammates and with your own earlier choices) into more than their sum.
 
 ## Open questions (fixed list of 12, asked in order, shown as "n/12")
@@ -6223,7 +6225,7 @@ the humans remember, never the truth.
 - A target belongs to the village. It stays when the player who set it leaves; the other people can change it, no bot can.
 
 **2. Who is free, and who is picked**
-- Free = a worker for whom `bot_may` is true: no `by_hand` mark, no leader, no errand, not arming, no smith, no plan builder, no player's repairer. Targets also pass over one with a load on its back
+- Free = a worker for whom `bot_may` is true: no `by_hand` mark, no leader, no errand, not arming, not working a forge, building the plan or repairing by a player's order. Targets also pass over one with a load on its back
   (it is home within seconds) and one a bot has building or guarding. While a target holds a villager, the bots leave it alone too. **A person's order takes it at once**, and it is then hand-given.
 - **Pick, in this order:** no title in another craft; the higher skill for this job in steps of 0.1 (the weapon's, the good's, Carpenter for lights); nearest; lowest id. So a carpenter
   stays a carpenter while any untitled villager is free, and is used only when nobody else is.
@@ -6235,7 +6237,7 @@ the humans remember, never the truth.
 
 | Rule | What it says | 1v1 / 3v3 / 6v6 |
 |---|---|---|
-| Wood and stone | a weapon is paid only if the stock keeps `plan_reserve()`: tonight's lamps, the repair share, the smith's next weapon | repairs 10 + 2 / 20 + 4 / 40 + 8, plus lamps and weapon |
+| Wood and stone | a weapon is paid only if the stock keeps `plan_reserve()`: tonight's lamps, the repair share, the next weapon while somebody works a forge | repairs 10 + 2 / 20 + 4 / 40 + 8, plus lamps and weapon |
 | **K, gatherers** | arming leaves at least 2 + ceil(S0 / 12) workers who gather or hunt, hand-given ones counted | 3 / 4 / 6 |
 | **U, tonight's food and water** | by day nobody is taken off food or water unless, for that good, stock + 60 x (workers left on it) x (day left / 300) still covers `upkeep_need(people)`. Berries count at most what hangs on the bushes | need 18 / 54 / 108 of each |
 | Settlers | bought only if food and water after paying still cover the next upkeep, and also any food or water target | - |
@@ -6245,14 +6247,14 @@ the humans remember, never the truth.
 - At the cap (S0 + 12) people need 42 / 78 / 132 food. 3v3 is 2 a day short, so the settler rule stops buying before anyone goes hungry.
 - Soldiers a target can add at the start: 6 / 18 / 36 workers less K = **3 / 14 / 30**. A person can still arm more by hand.
 - Lights are free of K and U: a repair takes seconds and the villager goes back.
-- **A stock target is a number to gather to, not a lock.** A person's click, the plan, repairs and the smith may spend below it, then it fills again. That makes "keep 100 wood" the plan's supply line.
+- **A stock target is a number to gather to, not a lock.** A person's click, the plan, repairs and forge work may spend below it, then it fills again. That makes "keep 100 wood" the plan's supply line.
   A lower target never spends a good a higher one is short of. A bot beside a person doesn't spend below a stock target either (on top of its own + 40 wood, + 10 stone).
 
 **4. How each kind fills**
 - **Lights.** Known damaged lights go to the front of the repair list, before gates, for all repairers. A fallen one is built again on its place at the normal price (torch 3 wood), for
   the player who placed it. At most 2 free villagers work on lights at once, then return to their old job. By day, if wood is under tonight's lamp wood, it counts as a wood target of
   that amount, first in line.
-- **Soldiers.** From the rack first. If the forge makes this weapon, has a smith and can pay, the target **waits for the forge** (15 s each, 40% of the price); else it pays the full price. It never
+- **Soldiers.** From the rack first. If the forge makes this weapon, somebody works it and it can pay, the target **waits for the forge** (15 s each, 40% of the price); else it pays the full price. It never
   changes what the forge makes: that is a person's choice. Then the soldier holds by the storehouse, still free. At most 4 are arming at once.
 - **Stocks.** Starts when the stock is under the target, stops at **target + 24** (two loads). Villagers for one good = ceil(short / 36), three loads each, and all stocks together use at most half of the free
   workers, rounded up. 100 wood short: 3 villagers, 3 trips of ~28 s, about a minute and a half; stone (42 m) about two minutes. Food = berries while any hang, then hunting above the
@@ -6261,8 +6263,8 @@ the humans remember, never the truth.
 - **No flip-flop.** Besides the band of 24: a villager that a target placed or let go isn't moved by another target for 30 s (lights may). A villager on a stock job stays on it until that
   stock is full, also when another stock's share drops lower.
 
-**5. Plan, smith, night**
-- Builders of the plan, smiths and repairers were given their job by a person: never taken, however short a target is. When their work runs out they do their former job and stay hand-given until Free (Z).
+**5. Plan, forge, night**
+- Villagers building the plan, working a forge or repairing were given that job by a person: never taken, however short a target is. When their work runs out they do their former job and stay hand-given until Free (Z).
 - **From the recall until dawn** stocks wait, and nobody is sent out. Settlers can still be bought. Arming goes on for villagers who are in for the night, when they and the storehouse door both stand in the light
   (0.55), or inside the finished wall. Lights go on under the repair rule: only where the repairer stands in light, at half speed; else at dawn.
 - At dawn a villager goes back to its job; a stock that is still short keeps the villagers it had.
@@ -6400,7 +6402,7 @@ at the 3.1 aspect the map is checked for (the camera never turns; it follows fro
 | villagers `r[4]`, people `r[8]`, hungry `r[7]` | your follower count and workers among them (`fol`, `fw`), Ready tiles (`fl`) |
 | the settler's price **and** what is paid, the cap | your selection |
 | skills, titles, hand marks (`sk`, `ti`, `bh`: today he leaves all three at once, and `bh` is even resent for it) | the refund of an upgrade or weapon you paid (as built) |
-| repairers, plan builders, smith; the ten targets and their shortfall | the dawn lines "n sent to the quarry were killed": count only those you know of |
+| who repairs, builds the plan or works a forge; the ten targets and their shortfall | the dawn lines "n sent to the quarry were killed": count only those you know of |
 
 - **Orders to a follower who fell unseen** are answered like any other ("Gathering wood: 3 villagers", he is one of them). Nothing happens, and nothing says why. What the order cost comes back when you know.
 - **Never faked:** the real stock, buildings and upkeep. A dead villager eats nothing and carries nothing.
@@ -6814,7 +6816,7 @@ So a brazier lights more and throws the longer shadows; a light right beside a b
 - **Where:** behind the towers (3v3, 6v6: 6-8 m west and east of the centre, patches of 4-9 m2) and between forge and storehouse. A patch of 4 m2 hides one vampire.
 - **Firelight's strength is distance:** as many shadows, twice as far to run through light. Stone Ring's are near its line. That is the trade its text may state; "Stone Ring's walls cast many shadows" is dropped.
 - **No plan needs another light.** Storehouse door and gates keep their light in all nine layouts (0.59 or more). Spots for the night (light 0.55) fall by 1-7%: 564 or more, room for all. Every wall piece can still be mended from a lit spot (one at 6v6 can't today either). The
-  forge's smith spot lies in shadow; the smith doesn't work at night, as built.
+  forge's work spot lies in shadow; nobody works there at night, as built.
 - **Losing a light is what opens town:** so a brazier pulled over, or no wood at dusk, is now the vampire's own way to make a hiding place. No rule change needed.
 
 **6. Bots**
@@ -7535,9 +7537,9 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
          with `lost_known` too, so the order is taken and the builder walks there, until somebody sees that it is gone.
       2. Cancelling or tearing down an unfinished site gone unseen: `cancel_site` acts as if it stood. It pays the refund the
          site would have given and drops it from the humans' memory, so a second cancel pays nothing.
-      3. A smith who falls unseen leaves `plan_reserve` (`fang_build.py`) at once: "{n} wood stay for lights and repairs" can
+      3. A villager working the forge who falls unseen leaves `plan_reserve` (`fang_build.py`) at once: "{n} wood stay for lights and repairs" can
          drop by the next weapon's price, and the forge line says "no smith". Both count him until the village knows.
-         Test: same number and same forge line with the smith alive at rest and fallen unseen, until it is known; then both
+         Test: same number and same forge line with that villager alive at rest and fallen unseen, until it is known; then both
          change.
       Tests for 1 and 2, one for each: same answer and same view (stock included) with the site whole and with it gone unseen, until
       somebody sees it. The 44 matches are inside their limits.
@@ -7551,11 +7553,11 @@ missing. Both undo the owner's missing notice ("when someone realizes that they 
     **Done means:**
     - [ ] "Unseen deaths", Done means 1-12.
     - [ ] UD-R7's comparison: for 59 s view, static, key and events are byte-equal with and without the unseen kill, for its
-          leader, a teammate, a fallen teammate and a watcher; for a follower, repairer, plan builder, smith, tower bowman, a
+          leader, a teammate, a fallen teammate and a watcher; for a follower, a villager who repairs, builds the plan or works a forge, a tower bowman, a
           titled one and one on the way to arm; body covered or not; and the answers to every order too.
     - [ ] Building on, cancelling or tearing down an unfinished site gone unseen: answer, stock and view are the same as with
           the site whole, until somebody sees it; the refund is paid once.
-    - [ ] A smith fallen unseen: the reserve number and the forge line stay as if he lived, until the village knows.
+    - [ ] A villager working the forge fallen unseen: the reserve number and the forge line stay as if he lived, until the village knows.
     - [ ] Nobody freezes or vanishes on screen: two heroes walking the edge at Fast speed, 16:9 to 4.5 wide, hilltops too.
     - [ ] A villager whose row comes back starts where he is, without a glide.
     - [ ] A person's view <= 21,000 B/s, `vc` <= 35 B/s, views no slower to build, <= 0.01 ms a tick more on average.
