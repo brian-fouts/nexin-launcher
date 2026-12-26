@@ -797,9 +797,8 @@ class Perception:
         f = self.fell.get(uid)
         if f is not None and not f.told:
             f.told = True
-            self._mend_clear(f)
+            self._place_empties(f)
             self._lists_lose(f)
-            self._post_free(f)
             self._fell_changed()
         self._fell_drop(uid)
 

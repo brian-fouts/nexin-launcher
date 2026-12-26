@@ -24,7 +24,7 @@ import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, gatherWord, o
 import { Channel, OnceTips, REPAIR_FIRST, SABOTAGE_R, SABOTAGE_S, SABOTAGE_TIP_R, TIP, WAY_IN, barDuskLine, hurtAt, mendingLine, rectDist, repairTile, sabDesc, sabotageTarget, sabotageTile, standBy, workBuilding } from "./fangRepair";
 import { SelectMarks } from "./fangSelectMarks";
 import { Crew, FORGE_SHOP, FirstMeetings, choiceLine, crewPanel, firstTitle, forgeAt, forgeItems, forges, freeLine, freeTile, lampWood, smithLine, smithTrouble, type FirstTitle } from "./fangSkills";
-import { CHANGE_TILE, PLAN_KEY, PLAN_TILE, PLAN_WHO, StandsLine, VoteState, PROPOSE_R, byStorehouse, offerRows, planLine, planOf, planRow, planState, planTip, rowId, type Plan, type PlanState } from "./fangPlan";
+import { CHANGE_TILE, PLAN_KEY, PLAN_TILE, PLAN_WHO, StandsLine, VoteState, PROPOSE_R, byStorehouse, offerRows, emptyLine, planLine, planOf, planRow, planState, planTip, rowId, type Plan, type PlanState } from "./fangPlan";
 import { PlanPanel, changeView, voteView } from "./fangVote";
 import { PlanGhosts } from "../art/fangGhosts";
 import { TitleLabels } from "./fangTitleLabels";
@@ -619,6 +619,7 @@ export default function fang(c: GameCtx): GameClient {
         if ((e.k === "taken" || e.k === "missing") && !(isPlayer && side === HUMANS)) delete e.c; // VS-R8: no title for a vampire or a watcher
         if (e.k === "title") { if (isPlayer && side === HUMANS) title1 ??= firstTitle(e); continue; } // VS item 9: with the name; the hint slot says it when it is free
         if (e.k === "smith") { const t = smithLine(e); if (t && side === HUMANS) say(t, "news"); continue; } // VS: to the player who ordered it
+        if (e.k === "empty") { const t = emptyLine(e); if (t && side === HUMANS) say(t, "news", null, 10000); continue; } // UD1: a death emptied the forge or the plan
         if (e.k === "plan") { // TP: the round is over; the plan is named
           if (!person()) continue;
           vote.close(); changing = false;

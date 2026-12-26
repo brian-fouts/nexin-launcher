@@ -142,6 +142,9 @@ export function planLine(e: { p?: number; h?: number }, builders: boolean): stri
   if (e.h === 2) return `The plan stays: ${planName(e.p)}.`;
   return `Plan: ${planName(e.p)}. ${builders ? "Your builders go on with it." : PICK_FIRST}`;
 }
+/** fx "empty": a death left nobody at the forge or on the plan. To the player who gave that order (the team when that one is away). */
+export const emptyLine = (e: { w?: string }): string | null =>
+  e.w === "forge" ? "The forge stands idle. Any villager can work it." : e.w === "plan" ? "Nobody builds the plan now. Any villager can (P)." : null;
 /** The day-1 tip of the plan in force (Numbers (TP) item 10): a builder first, then the plan's own first pieces, then the line. */
 export function planTip(s: PlanState | null, builders: number, dusk60 = false): string | null {
   if (!s || s.k === s.n) return null;

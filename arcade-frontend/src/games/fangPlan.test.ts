@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { GHOST_TRIS, PlanGhosts } from "../art/fangGhosts";
-import { CHANGE_TILE, PICK_FIRST, PLANS, PLAN_KEY, PLAN_TILE, PROPOSE_R, StandsLine, VoteState, byStorehouse, countdown, offerRows, planLine, planOf, planRow, planState, planTip, voteOf } from "./fangPlan";
+import { CHANGE_TILE, PICK_FIRST, PLANS, PLAN_KEY, PLAN_TILE, PROPOSE_R, StandsLine, VoteState, byStorehouse, countdown, emptyLine, offerRows, planLine, planOf, planRow, planState, planTip, voteOf } from "./fangPlan";
 import { changeView, voteView } from "./fangVote";
 import { buildingRows, firstHint, KINDS, villageOf } from "./fangVillage";
 import { FangSelection, CMD_KEYS, orderLine } from "./fangSelect";
@@ -106,6 +106,9 @@ describe("the lines", () => {
     expect(planLine({ p: 2, h: T.how.at_once }, true)).toBe("Plan: Watchposts. Your builders go on with it.");
     expect(planLine({ p: 0, h: T.how.kept }, true)).toBe("The plan stays: Stone Ring.");
     expect(planLine({ p: 7 }, false)).toBeNull();
+    expect(emptyLine({ w: "forge" })).toBe("The forge stands idle. Any villager can work it.");
+    expect(emptyLine({ w: "plan" })).toBe("Nobody builds the plan now. Any villager can (P).");
+    expect(emptyLine({ w: "bell" })).toBeNull();
   });
   it("\"Firelight stands.\" once, as the last ghost goes: not to one who joins a finished town", () => {
     const l = new StandsLine(), all = LINE.map(([k, x, y, f]) => row(k, x, y, f % 2 === 0));

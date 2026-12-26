@@ -45,6 +45,23 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
   });
 
+  it("UD1: a death that empties the forge or the plan is said in the hint slot, without the key on a phone held upright", async () => {
+    const { emptyLine } = await import("./fangPlan");
+    const { HintSlot } = await import("./fangHintSlot");
+    const ui = new FangHud(hud), slot = new HintSlot();
+    slot.post("news", emptyLine({ w: "plan" })!, 0);
+    ui.hint(slot.pick(1)!.text);
+    const el = dom.hud.all("hud-hint")[0];
+    expect(el.textContent).toBe("Nobody builds the plan now. Any villager can (P).");
+    expect(within(el, "hud-bottom")).toBe(true);
+    ui.narrow = true;
+    ui.hint(emptyLine({ w: "plan" })!);
+    expect(el.textContent).toBe("Nobody builds the plan now. Any villager can.");
+    ui.hint(emptyLine({ w: "forge" })!);
+    expect(el.textContent).toBe("The forge stands idle. Any villager can work it.");
+    expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+  });
+
   it("N16: the drag lines go in the status box and the hint slot, never over the view", () => {
     const ui = new FangHud(hud);
     const v = { side: 1, hp: 80, max: 105, alive: true, act: "drag", drag: [7, 12] as [number, number] };

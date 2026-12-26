@@ -306,9 +306,8 @@ class VampireCore:
             self._fell_free = True
         self.on_town_death(u, was)  # step 7 (CL6, FO3): a death no other human sees is noticed later, as missing
         if folk and u.uid not in self.fell:  # known to all at once; else its orders end when the village knows (_village_learns)
-            self._mend_clear(u)
+            self._place_empties(u)
             self._unhand(u)
-            self._post_free(u)
         if self.body_kind(u) is None:
             return
         u.body = (u.x, u.y)  # where it fell (a human view's body spot while an unseen vampire drags it)

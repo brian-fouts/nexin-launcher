@@ -181,6 +181,21 @@ class Repairs:
             self.menders.discard(v.uid)
             self.mend_changed = self.t
 
+    def _place_empties(self, v):
+        """The village knows that v fell: its standing order and its tower are free, and when nobody is left at the forge
+        or on the plan, who gave that order hears that anybody can take the place (fx "empty"); the whole team does when
+        that player is away."""
+        s = self.smithies.get(v.forge)
+        at_forge = s is not None and s.smith == v.uid
+        news = [("forge", s.by)] if at_forge else [("plan", v.mend_by)] if v.plan else []
+        self._mend_clear(v)
+        self._post_free(v)
+        for place, by in news:
+            if by is None or by in self.bots or self.result or \
+                    place == "plan" and (self._plan_units() or any(f.plan for f in self.away)):
+                continue
+            self.emit("empty", side=self.HUMANS_SIDE, w=place, **({"to": by} if self._present(by) else {}))
+
     def _mend_off(self, v):
         """As `_mend_clear`, and a repair or a weapon it is on turns back into the job before it."""
         if v.job and v.job[0] in ("repair", "forge", "plan"):

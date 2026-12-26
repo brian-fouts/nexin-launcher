@@ -114,7 +114,7 @@ class World:
     def as_builder(self):
         self.g.order_plan("h0", [self.w])
 
-    def as_smith(self):
+    def as_forger(self):
         g = self.g
         b = g.place_building("forge", self.x - 12, self.top, done=True) or g.place_building("forge", self.x - 16, self.top + 4, done=True)
         g._side_sees_buildings(fang.HUMANS, only=[b], force=True)
@@ -702,7 +702,7 @@ def test_the_builder_walks_there_until_somebody_sees_it_is_gone():
 
 def test_the_reserve_and_the_forge_line_count_who_fell_at_the_forge_until_known():
     """Leak 3: the wood that stays for the next weapon, and who works the forge."""
-    a, b = World("smith", "alive"), World("smith", "left")
+    a, b = World("forger", "alive"), World("forger", "left")
     uid = b.w.uid
     assert a.g.plan_reserve() == b.g.plan_reserve() and b.g._smith(next(iter(b.g.smithies.values()))) is None
     line = b.g.forge_view, a.g.forge_view
@@ -732,3 +732,106 @@ def test_a_tower_whose_bowman_fell_can_be_manned_again_once_they_know(seen):
     put(other, *b.door)
     g._man_tower(other)
     assert b.post == other.uid
+
+
+# ------------------------------------------------------------------------------------------- the news lines (UD1, own commit)
+def told(g, pid):
+    """The "empty" events this player is sent, and the list is cleared."""
+    out = [e["w"] for e in g.fx if e["k"] == "empty" and g.fx_visible(pid, e) and e.get("to") in (None, pid)]
+    return out
+
+
+PLACES = [("forger", "forge"), ("builder", "plan")]
+
+
+@pytest.mark.parametrize("trade, place", PLACES)
+def test_a_death_seen_that_empties_a_place_is_said_at_once_to_who_gave_the_order(trade, place):
+    w = World(trade, "alive")
+    g = w.g
+    put(w.h1, w.w.x + 2, w.w.y)
+    g._sight()
+    g.kill(w.w.uid, by=unit(g, "v0").uid)
+    assert (told(g, "h0"), told(g, "h1"), told(g, "v0"), told(g, WATCHER)) == ([place], [], [], [])
+    g.fx = []
+    for _ in range(40):
+        w.step()
+    assert told(g, "h0") == told(g, "h1") == []  # once
+
+
+@pytest.mark.parametrize("news", ["missing", "found", "heard later"])
+@pytest.mark.parametrize("trade, place", PLACES)
+def test_an_unseen_death_that_empties_a_place_is_said_with_the_news(trade, place, news):
+    w = World(trade, "left")
+    g = w.g
+    for _ in range(40):
+        w.step()
+        assert not told(g, "h0") and not told(g, "h1")
+    g.fx = []
+    if news == "missing":
+        g._tell("h1", {("missing", w.w.uid): g.t})
+    elif news == "found":
+        put(w.h1, w.w.x + 2, w.w.y)
+        g._sight()
+        g._notices()
+    else:
+        g._taken(w.w, ["h1"])
+    assert (told(g, "h0"), told(g, "h1")) == ([place], [])  # the one who told him to, whoever brought the news
+    g._village_learns(w.w.uid)
+    assert len([e for e in g.fx if e["k"] == "empty"]) == 1
+
+
+def test_a_fallen_hero_who_hears_it_alone_brings_no_line():
+    w = World("forger", "left")
+    w.g.kill(w.h1.uid)
+    w.g.fx = []
+    w.g._taken(w.w, ["h1"])
+    assert told(w.g, "h0") == told(w.g, "h1") == []
+
+
+@pytest.mark.parametrize("fate", ["alive", "left"])
+@pytest.mark.parametrize("trade, place", PLACES)
+def test_a_players_own_order_brings_no_line(trade, place, fate):
+    """Told to do something else, or replaced at the forge, before the news: the place wasn't emptied by the death."""
+    w = World(trade, fate)
+    g = w.g
+    if trade == "forger":
+        g.order_forge("h0", [w.pick(g) if fate == "left" else next(u for u in folk(g) if u is not w.w and u.kind == fang.VILLAGER)],
+                      next(iter(g.smithies)))
+    else:
+        g._mend_off(g.fell.get(w.w.uid, w.w))  # what every other order begins with
+    if fate == "left":
+        g._taken(w.w, ["h1"])
+    assert told(g, "h0") == told(g, "h1") == []
+
+
+def test_two_builders_of_whom_one_falls_bring_no_line_until_the_other_is_known_to_be_gone():
+    w = World("builder", "alive")
+    g = w.g
+    other = next(u for u in folk(g) if u is not w.w and u.kind == fang.VILLAGER)
+    g.order_plan("h1", [other])
+    g.kill(w.w.uid, by=unit(g, "v0").uid)
+    put(other, *w.away)
+    w.home[other.uid] = w.away
+    g._sight()
+    g.kill(other.uid, by=unit(g, "v0").uid)
+    g.fx = []
+    g._taken(g.units[w.w.uid], ["h0"])
+    assert not told(g, "h0") and not told(g, "h1")  # as far as they know the other still builds
+    g._taken(g.units[other.uid], ["h0"])
+    assert (told(g, "h0"), told(g, "h1")) == ([], ["plan"])  # who gave the last one his order
+
+
+@pytest.mark.parametrize("trade, place", PLACES)
+def test_the_team_hears_it_when_the_player_has_left(trade, place):
+    w = World(trade, "left")
+    g = w.g
+    g.set_connected("h0", False)
+    g._taken(w.w, ["h1"])
+    assert told(g, "h1") == [place] and told(g, "v0") == []
+
+
+def test_a_village_only_bots_run_gets_no_line():
+    w = World("forger", "alive")
+    w.g.smithies[w.w.forge].by = None
+    w.g._place_empties(w.w)
+    assert not [e for e in w.g.fx if e["k"] == "empty"]
