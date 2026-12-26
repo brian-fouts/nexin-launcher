@@ -365,3 +365,14 @@ class PlayHour(models.Model):
 
     def __str__(self):
         return f"{self.game_name} {self.hour:%Y-%m-%d %H}h"
+
+
+class ActivePlayer(models.Model):
+    """When each person last played anything (api/playstats.py), to count daily and monthly players. The player is a
+    keyed hash of their identity id: it can be counted, not turned back into a person."""
+
+    player = models.CharField(max_length=64, primary_key=True)
+    last_played = models.DateTimeField(db_index=True)
+
+    class Meta:
+        db_table = "api_active_player"

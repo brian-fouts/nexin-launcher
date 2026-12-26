@@ -42,7 +42,7 @@ CPU panel nears 1.0), with temperature and clock normal.
 
 ## The "Nexin stats" dashboard (public)
 
-Owner request 2026-12-26: sessions, minutes and feedback per game over the past day and week, on an iPad that can't
+Owner request 2026-12-26: sessions, minutes and feedback per game over the past day and week, plus DAU and MAU, on an iPad that can't
 sign in again. Address: `https://grafana.loki-console.com/public-dashboards/<STATS_SHARE_TOKEN>` (the token is in
 `infra/k8s/monitoring/grafana.yaml`; it is an address, not a secret). No login, never expires, refreshes every 5 minutes.
 
@@ -54,9 +54,13 @@ sign in again. Address: `https://grafana.loki-console.com/public-dashboards/<STA
   player data); `api/metrics.py` serves the totals to Prometheus on :9102 (not routed publicly).
 - **What counts:** a session is in progress with a person connected; bots and watchers don't count. Minutes add up over
   people (two people for ten minutes = twenty). Our own test matches count too. Play windows move in whole clock hours.
-- **Feedback** counts everything sent, whatever its status. "Launcher", "Art pages" and "New game ideas" are not games.
-- Rows whose session id starts with `backfill-` were estimated once from Prometheus and Hold'em's history for the days
-  before 2026-12-26.
+- **DAU / MAU:** different people who played anything in the past 24 hours / 30 days (`api_active_player`, a keyed hash
+  and a time per person). Counted since 2026-12-26, so MAU is complete from 2027-01-25. The same person on two devices
+  without Discord sign-in counts twice, and so do our test players.
+- **Feedback** counts everything sent, whatever its status. "Launcher and art" is feedback that isn't about one game.
+- **No scrolling** (owner: nobody touches the iPad): at most 11 rows; more games than that are added up as "Other games".
+- Rows whose session id starts with `backfill-` were estimated once from Prometheus for the days before
+  2026-12-26 (arcade games only: the others kept no such history).
 
 ## Changing it
 

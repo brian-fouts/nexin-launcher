@@ -3,6 +3,10 @@
   nexin_play_sessions{game, window}   sessions with someone playing
   nexin_play_minutes{game, window}    person-minutes played
   nexin_feedback_posted{game, window} feedback sent, whatever its status
+  nexin_active_players{window}        different people who played anything, past 1d (DAU) and 30d (MAU)
+
+At most MAX_ROWS different `game` values: the dashboard must fit one screen without scrolling (owner 2026-12-26), so the
+least played games of the week are added up as "Other games" when there are more.
 
 window is "1d" or "7d", counted back from now in whole clock hours for play. Read from the database at scrape time, so
 they survive restarts. Served on METRICS_PORT (set only in the cluster; no Ingress routes it)."""
@@ -17,8 +21,10 @@ from django.utils import timezone
 log = logging.getLogger(__name__)
 
 WINDOWS = {"1d": timedelta(days=1), "7d": timedelta(days=7)}
-# feedback that isn't about one game
-FEEDBACK_KIND_NAMES = {"platform": "Launcher", "art": "Art pages", "pitch": "New game ideas"}
+PLAYER_WINDOWS = {"1d": timedelta(days=1), "30d": timedelta(days=30)}
+MAX_ROWS = 11  # what fits an iPad held sideways, with a browser's toolbar (grafana/make_stats.py)
+OTHERS = "Other games"
+NOT_A_GAME = "Launcher and art"  # feedback that isn't about one game
 
 
 def read_stats(now=None) -> dict:
@@ -34,20 +40,43 @@ def read_stats(now=None) -> dict:
             out["minutes"][(r["game_name"], window)] = r["s"] / 60
         posted = Feedback.objects.filter(created_at__gt=now - span).values("kind", "game_name").annotate(n=Count("id"))
         for r in posted:
-            key = (FEEDBACK_KIND_NAMES.get(r["kind"]) or r["game_name"] or "Unknown game", window)
+            key = (r["game_name"] if r["kind"] == "game" and r["game_name"] else NOT_A_GAME, window)
             out["feedback"][key] = out["feedback"].get(key, 0) + r["n"]
     for values in out.values():
         for game in {g for g, _ in values}:
             for window in WINDOWS:
                 values.setdefault((game, window), 0)
+    return fold(out)
+
+
+def fold(stats: dict) -> dict:
+    """Keep the week's most played games (then most feedback) and add the rest up, so there are at most MAX_ROWS."""
+    games = {g for values in stats.values() for g, _ in values} - {NOT_A_GAME}
+    room = MAX_ROWS - any(g == NOT_A_GAME for values in stats.values() for g, _ in values)
+    if len(games) <= room:
+        return stats
+    ranked = sorted(games, key=lambda g: (-stats["minutes"].get((g, "7d"), 0), -stats["feedback"].get((g, "7d"), 0), g))
+    small = set(ranked[room - 1:])
+    out = {}
+    for name, values in stats.items():
+        out[name] = {}
+        for (game, window), value in values.items():
+            key = (OTHERS if game in small else game, window)
+            out[name][key] = out[name].get(key, 0) + value
     return out
+
+
+def read_players(now=None) -> dict:
+    from .models import ActivePlayer
+    now = now or timezone.now()
+    return {w: ActivePlayer.objects.filter(last_played__gt=now - span).count() for w, span in PLAYER_WINDOWS.items()}
 
 
 class StatsCollector:
     def collect(self):
         from prometheus_client.core import GaugeMetricFamily
         try:
-            stats = read_stats()
+            stats, players = read_stats(), read_players()
         except Exception:
             log.exception("stats: database not readable")
             return  # no numbers rather than wrong ones
@@ -61,6 +90,10 @@ class StatsCollector:
             for (game, window), value in sorted(stats[key].items()):
                 family.add_metric([game, window], value)
             yield family
+        family = GaugeMetricFamily("nexin_active_players", "Different people who played", labels=["window"])
+        for window, value in players.items():
+            family.add_metric([window], value)
+        yield family
 
     def describe(self):
         return []  # registering must not query the database

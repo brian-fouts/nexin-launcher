@@ -3,7 +3,8 @@
     python3 infra/k8s/monitoring/grafana/make_stats.py
 The test infra/k8s/tests/test_k8s.sh fails when the JSON is out of date.
 
-One table, a row per game, sized to fit an iPad without scrolling, either way up. Shared publicly, so it may only show
+One table, a row per game, with DAU and MAU beside it. Nobody touches the iPad, so it must fit one screen without
+scrolling, either way up (owner): the table has room for the 11 rows api/metrics.py sends at most (MAX_ROWS). Shared publicly, so it may only show
 totals per game: no names, no template variables (shared dashboards don't support them)."""
 import json, pathlib, sys
 
@@ -23,10 +24,10 @@ overrides += [{"matcher": {"id": "byName", "options": title},
                               {"id": "custom.footer.reducers", "value": ["sum"]}]}
               for title, _, _, color in COLUMNS]
 table = {
-    "type": "table", "title": "Per game", "id": 1, "datasource": PROM,
+    "type": "table", "title": "", "id": 1, "datasource": PROM,
     "description": "Sessions: matches with at least one person playing. Minutes: added up over people, so two people "
                    "playing for ten minutes is twenty. Feedback: everything sent from the launcher.",
-    "gridPos": {"x": 0, "y": 0, "w": 24, "h": 17},
+    "gridPos": {"x": 0, "y": 0, "w": 20, "h": 14},
     "fieldConfig": {"defaults": {"unit": "none", "decimals": 0, "min": 0, "fieldMinMax": True, "noValue": "–",
                                  "custom": {"align": "right", "minWidth": 80, "wrapHeaderText": True,
                                             "cellOptions": {"type": "gauge", "mode": "basic",
@@ -43,10 +44,25 @@ table = {
             "indexByName": {"game": 0, **{f"Value #{chr(65 + i)}": i + 1 for i in range(len(COLUMNS))}},
             "renameByName": {"game": "Game", **{f"Value #{chr(65 + i)}": c[0] for i, c in enumerate(COLUMNS)}}}}],
 }
+
+
+def players(title, window, desc, id_, y):
+    return {"type": "stat", "title": title, "description": desc, "id": id_, "datasource": PROM,
+            "gridPos": {"x": 20, "y": y, "w": 4, "h": 5},  # narrow iPads stack the panels: that must fit too
+            "fieldConfig": {"defaults": {"unit": "none", "decimals": 0, "noValue": "–",
+                                         "color": {"mode": "fixed", "fixedColor": "purple"}}, "overrides": []},
+            "options": {"graphMode": "none", "colorMode": "value", "textMode": "value", "justifyMode": "center",
+                        "reduceOptions": {"calcs": ["lastNotNull"], "values": False, "fields": ""}},
+            "targets": [{"refId": "A", "instant": True, "range": False,
+                         "expr": f'max(nexin_active_players{{window="{window}"}})'}]}
+
+
+panels = [table, players("DAU", "1d", "Different people who played in the past 24 hours.", 2, 0),
+          players("MAU", "30d", "Different people who played in the past 30 days. Counted since 2026-12-26.", 3, 5)]
 dash = {"uid": "nexin-stats", "title": "Nexin stats", "tags": ["nexin"], "timezone": "browser", "schemaVersion": 39,
         "version": 1, "refresh": "5m", "time": {"from": "now-5m", "to": "now"}, "templating": {"list": []},
         "timepicker": {"hidden": True},  # the windows are fixed; the page still refreshes itself
-        "panels": [table]}
+        "panels": panels}
 out = pathlib.Path(__file__).with_name("nexin-stats.json")
 text = json.dumps(dash, indent=1, ensure_ascii=False) + "\n"
 if "--check" in sys.argv:  # used by the tests: print nothing when the JSON is current

@@ -115,7 +115,11 @@ python3 "$K/monitoring/grafana/make_stats.py" --check > "$T/dash" 2>&1
 check "stats: dashboard JSON matches make_stats.py" "" "$(cat "$T/dash")"
 check "stats: sessions, minutes and feedback over a day and a week, totals per game only" \
   "nexin_feedback_posted 1d|nexin_feedback_posted 7d|nexin_play_minutes 1d|nexin_play_minutes 7d|nexin_play_sessions 1d|nexin_play_sessions 7d" \
-  "$(jq -r '[.panels[].targets[].expr | capture("^max by \\(game\\) \\((?<m>[a-z_]+)\\{window=\"(?<w>[17]d)\"\\}\\)$") | "\(.m) \(.w)"] | sort | join("|")' "$K/monitoring/grafana/nexin-stats.json")"
+  "$(jq -r '[.panels[] | select(.type == "table") | .targets[].expr | capture("^max by \\(game\\) \\((?<m>[a-z_]+)\\{window=\"(?<w>[17]d)\"\\}\\)$") | "\(.m) \(.w)"] | sort | join("|")' "$K/monitoring/grafana/nexin-stats.json")"
+check "stats: DAU and MAU" "max(nexin_active_players{window=\"1d\"})|max(nexin_active_players{window=\"30d\"})" \
+  "$(jq -r '[.panels[] | select(.type == "stat") | .targets[].expr] | join("|")' "$K/monitoring/grafana/nexin-stats.json")"
+check "stats: fits one iPad screen without scrolling (14 grid rows, 11 table rows)" "14 11" \
+  "$(jq '[.panels[].gridPos | .y + .h] | max' "$K/monitoring/grafana/nexin-stats.json") $(sed -n 's/^MAX_ROWS = \([0-9]*\).*/\1/p' "$K/../../matchmaker-backend/api/metrics.py")"
 check "stats: no template variables (shared dashboards don't support them)" "0" "$(jq '.templating.list | length' "$K/monitoring/grafana/nexin-stats.json")"
 check "stats: matchmaker-backend serves the totals on 9102 for Prometheus" "true 9102 9102 9102" \
   "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "matchmaker-backend") | .spec.template | "\(.metadata.annotations["prometheus.io/scrape"]) \(.metadata.annotations["prometheus.io/port"]) \(.spec.containers[0].ports[] | select(.name == "metrics") | .containerPort) \(.spec.containers[0].env[] | select(.name == "METRICS_PORT") | .value)"')"

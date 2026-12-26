@@ -21,7 +21,7 @@
  "panels": [
   {
    "type": "table",
-   "title": "Per game",
+   "title": "",
    "id": 1,
    "datasource": {
     "type": "prometheus",
@@ -31,8 +31,8 @@
    "gridPos": {
     "x": 0,
     "y": 0,
-    "w": 24,
-    "h": 17
+    "w": 20,
+    "h": 14
    },
    "fieldConfig": {
     "defaults": {
@@ -287,6 +287,104 @@
        "Value #F": "Feedback, past week"
       }
      }
+    }
+   ]
+  },
+  {
+   "type": "stat",
+   "title": "DAU",
+   "description": "Different people who played in the past 24 hours.",
+   "id": 2,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "decimals": 0,
+     "noValue": "–",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "purple"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "graphMode": "none",
+    "colorMode": "value",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false,
+     "fields": ""
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "instant": true,
+     "range": false,
+     "expr": "max(nexin_active_players{window=\"1d\"})"
+    }
+   ]
+  },
+  {
+   "type": "stat",
+   "title": "MAU",
+   "description": "Different people who played in the past 30 days. Counted since 2026-12-26.",
+   "id": 3,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 5,
+    "w": 4,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "decimals": 0,
+     "noValue": "–",
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "purple"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "graphMode": "none",
+    "colorMode": "value",
+    "textMode": "value",
+    "justifyMode": "center",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false,
+     "fields": ""
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "instant": true,
+     "range": false,
+     "expr": "max(nexin_active_players{window=\"30d\"})"
     }
    ]
   }

@@ -6,7 +6,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from api import metrics, playstats
-from api.models import Feedback, PlayHour
+from api.models import ActivePlayer, Feedback, PlayHour
 from api.playstats import PLAYSTATS, PlayStats
 from api.tests.test_v2 import app_client, beat, clock, fresh, make_app, register  # noqa: F401 (fixtures)
 
@@ -124,8 +124,48 @@ def test_stats_per_game_over_a_day_and_a_week():
     got = metrics.read_stats(now + timedelta(seconds=1))
     assert got["sessions"] == {("Een", "1d"): 2, ("Een", "7d"): 3, ("Checkers", "1d"): 0, ("Checkers", "7d"): 1}
     assert got["minutes"] == {("Een", "1d"): 21, ("Een", "7d"): 22, ("Checkers", "1d"): 0, ("Checkers", "7d"): 5}
-    assert got["feedback"] == {("Een", "1d"): 1, ("Een", "7d"): 2, ("Launcher", "1d"): 1, ("Launcher", "7d"): 1,
-                               ("Art pages", "1d"): 0, ("Art pages", "7d"): 1}
+    assert got["feedback"] == {("Een", "1d"): 1, ("Een", "7d"): 2, (metrics.NOT_A_GAME, "1d"): 1,
+                               (metrics.NOT_A_GAME, "7d"): 2}
+
+
+def test_never_more_rows_than_fit_the_screen_and_totals_stay_right():
+    now = timezone.now()
+    for i in range(15):
+        PlayHour.objects.create(session_id=f"s{i}", game_name=f"Game {i:02}", hour=now - timedelta(hours=1),
+                                person_seconds=60 * (i + 1))
+    feedback("platform")
+    feedback("game", "Game 00")
+    got = metrics.read_stats(now + timedelta(seconds=1))
+    rows = {g for values in got.values() for g, _ in values}
+    assert len(rows) == metrics.MAX_ROWS and {"Game 14", metrics.OTHERS, metrics.NOT_A_GAME} <= rows
+    assert sum(v for (_, w), v in got["minutes"].items() if w == "7d") == 120
+    assert sum(v for (_, w), v in got["sessions"].items() if w == "1d") == 15
+    assert got["feedback"][(metrics.OTHERS, "7d")] == 1
+
+
+def test_daily_and_monthly_players_are_different_people_across_games():
+    s, now = PlayStats(), timezone.now()
+    t = now.timestamp()
+    play(s, t - 20 * 86400, 0, snap("old", people=("carol", "dave")))
+    play(s, t - 600, 0, snap("x", people=("alice", "bob")))
+    play(s, t - 300, 0, snap("y", people=("alice", "carol")), server="srv2", game="Een")
+    assert metrics.read_players(now) == {"1d": 3, "30d": 4}
+    assert metrics.read_players(now + timedelta(days=15)) == {"1d": 0, "30d": 3}
+
+
+def test_someone_who_leaves_within_the_minute_still_counts():
+    s = PlayStats()
+    play(s, T0, 0, snap(people=("a",)))
+    play(s, T0 + 5, 0, snap(people=("a", "b")))
+    play(s, T0 + 10, 0, snap(people=("a",)))
+    s.heartbeat(server_id="srv", game_name="Een", snapshots=[], now=T0 + 15)
+    assert ActivePlayer.objects.count() == 2
+
+
+def test_players_are_stored_only_as_a_hash():
+    play(PlayStats(), T0, 0, snap(people=("alias:1234",)))
+    row = ActivePlayer.objects.get()
+    assert len(row.player) == 64 and "1234" not in row.player
 
 
 def test_prometheus_output(monkeypatch):
@@ -133,10 +173,12 @@ def test_prometheus_output(monkeypatch):
     from prometheus_client.core import CollectorRegistry
     monkeypatch.setattr(metrics, "read_stats", lambda: {
         "sessions": {("Texas Hold'em", "1d"): 2}, "minutes": {}, "feedback": {}})
+    monkeypatch.setattr(metrics, "read_players", lambda: {"1d": 3, "30d": 9})
     monkeypatch.setattr(metrics.connection, "close", lambda: None)
     reg = CollectorRegistry()
     reg.register(metrics.StatsCollector())
     assert b'nexin_play_sessions{game="Texas Hold\'em",window="1d"} 2.0' in generate_latest(reg)
+    assert b'nexin_active_players{window="30d"} 9.0' in generate_latest(reg)
 
     def down():
         raise RuntimeError("database down")

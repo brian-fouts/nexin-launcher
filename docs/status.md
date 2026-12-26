@@ -508,4 +508,4 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - 2026-12-26: **Skimmer Skirmish feedback edfd9d5d**: lasers, missiles and bouncing lasers never end in mid-air on their shooter's screen, and
   Orbital Yards (the default map) has no conveyors any more. Rules and numbers: docs/arcade/skimmer-skirmish.md, "Owner feedback edfd9d5d".
 - 2026-12-26: **Public "Nexin stats" dashboard** for the owner's iPad (docs/monitoring.md): sessions, minutes and feedback per game over the
-  past day and week. The matchmaker now records play per session and hour (`api_play_hour`); Grafana shares this one dashboard without a login.
+  past day and week, DAU and MAU. The matchmaker now records play per session and hour (`api_play_hour`); Grafana shares this one dashboard without a login.

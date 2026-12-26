@@ -5,8 +5,8 @@ counts from the first heartbeat in which it is in progress with a person connect
 Minutes are person-minutes: two people playing for ten minutes is twenty.
 
 Time adds up in memory and is written to PlayHour (one row per session and clock hour) when a session is first seen,
-once a minute, and when it ends. A matchmaker restart loses under a minute per live session. No names or ids of
-players are stored.
+once a minute, and when it ends. A matchmaker restart loses under a minute per live session. ActivePlayer keeps when each
+person last played, under a keyed hash: no names or ids of players are stored.
 """
 import logging
 import threading
@@ -14,9 +14,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from django.db import transaction
+from django.utils.crypto import salted_hmac
 from django.db.models import F
 
-from .models import PlayHour
+from .models import ActivePlayer, PlayHour
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ class _Live:
     people: int = 0
     flushed: float = 0.0
     unsaved: dict = field(default_factory=dict)  # clock hour (epoch seconds) -> person-seconds
+    players: set = field(default_factory=set)  # everyone connected since the last write
 
 
 class PlayStats:
@@ -48,7 +50,7 @@ class PlayStats:
             log.exception("play stats: heartbeat not counted")
 
     def _count(self, server_id, game_name, snapshots, now) -> list:
-        """Add this heartbeat's time; returns [(session_id, game_name, {hour: seconds})] due to be written."""
+        """Add this heartbeat's time; returns [(session_id, game_name, {hour: seconds}, players)] due to be written."""
         due, seen = [], set()
         with self._lock:
             for snap in snapshots:
@@ -56,7 +58,8 @@ class PlayStats:
                 if not sid or len(sid) > 64 or snap.get("state") != "in_progress":
                     continue
                 connected = snap.get("connected_players")
-                people = len({str(p) for p in connected if p}) if isinstance(connected, list) else 0
+                players = {str(p) for p in connected if p} if isinstance(connected, list) else set()
+                people = len(players)
                 live = self._live.get(sid)
                 if live is None:
                     if not people:
@@ -69,20 +72,21 @@ class PlayStats:
                     if gap:
                         live.unsaved[_hour(now)] = live.unsaved.get(_hour(now), 0.0) + gap * live.people
                 live.server_id, live.last, live.people = server_id, now, people
+                live.players |= players
                 seen.add(sid)
                 if live.unsaved and now - live.flushed >= FLUSH_SECONDS:
-                    due.append((sid, live.game_name, live.unsaved))
-                    live.unsaved, live.flushed = {}, now
+                    due.append((sid, live.game_name, live.unsaved, live.players))
+                    live.unsaved, live.players, live.flushed = {}, set(), now
             for sid, live in list(self._live.items()):
                 ended = live.server_id == server_id and sid not in seen
                 if ended or now - live.last > FORGET_SECONDS:
                     del self._live[sid]
                     if live.unsaved:
-                        due.append((sid, live.game_name, live.unsaved))
+                        due.append((sid, live.game_name, live.unsaved, live.players))
         return due
 
     def _save(self, due: list, now: float) -> None:
-        for sid, game_name, hours in due:
+        for sid, game_name, hours, players in due:
             try:
                 with transaction.atomic():
                     for hour, seconds in hours.items():
@@ -91,16 +95,25 @@ class PlayStats:
                             defaults={"game_name": game_name, "person_seconds": seconds})
                         if not new and seconds:
                             PlayHour.objects.filter(pk=row.pk).update(person_seconds=F("person_seconds") + seconds)
+                    ActivePlayer.objects.bulk_create(
+                        [ActivePlayer(player=hashed(p), last_played=datetime.fromtimestamp(now, timezone.utc))
+                         for p in sorted(players)],
+                        update_conflicts=True, unique_fields=["player"], update_fields=["last_played"])
             except Exception:
                 log.exception("play stats: not saved, trying again in a minute")
-                self._put_back(sid, hours)
+                self._put_back(sid, hours, players)
 
-    def _put_back(self, sid, hours) -> None:
+    def _put_back(self, sid, hours, players) -> None:
         with self._lock:
             live = self._live.get(sid)
             if live:
+                live.players |= players
                 for hour, seconds in hours.items():
                     live.unsaved[hour] = live.unsaved.get(hour, 0.0) + seconds
+
+
+def hashed(identity_id: str) -> str:
+    return salted_hmac("nexin.playstats", identity_id, algorithm="sha256").hexdigest()
 
 
 def _hour(now: float) -> int:
