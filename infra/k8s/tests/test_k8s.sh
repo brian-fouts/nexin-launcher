@@ -110,6 +110,30 @@ check "monitoring: dashboard JSON matches make_dashboard.py" "" "$(cat "$T/dash"
 check "monitoring: every dashboard query uses the provisioned datasource" "prometheus" \
   "$(jq -r '[.panels[] | select(.type != "row") | .datasource.uid] | unique | join(" ")' "$K/monitoring/grafana/nexin-load.json")"
 
+# "Nexin stats": the one dashboard anyone may open (owner 2026-12-26), kept shared by the share-stats container
+python3 "$K/monitoring/grafana/make_stats.py" --check > "$T/dash" 2>&1
+check "stats: dashboard JSON matches make_stats.py" "" "$(cat "$T/dash")"
+check "stats: sessions, minutes and feedback over a day and a week, totals per game only" \
+  "nexin_feedback_posted 1d|nexin_feedback_posted 7d|nexin_play_minutes 1d|nexin_play_minutes 7d|nexin_play_sessions 1d|nexin_play_sessions 7d" \
+  "$(jq -r '[.panels[].targets[].expr | capture("^max by \\(game\\) \\((?<m>[a-z_]+)\\{window=\"(?<w>[17]d)\"\\}\\)$") | "\(.m) \(.w)"] | sort | join("|")' "$K/monitoring/grafana/nexin-stats.json")"
+check "stats: no template variables (shared dashboards don't support them)" "0" "$(jq '.templating.list | length' "$K/monitoring/grafana/nexin-stats.json")"
+check "stats: matchmaker-backend serves the totals on 9102 for Prometheus" "true 9102 9102 9102" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "matchmaker-backend") | .spec.template | "\(.metadata.annotations["prometheus.io/scrape"]) \(.metadata.annotations["prometheus.io/port"]) \(.spec.containers[0].ports[] | select(.name == "metrics") | .containerPort) \(.spec.containers[0].env[] | select(.name == "METRICS_PORT") | .value)"')"
+check "stats: the share has a fixed 32-hex token and the admin password from the Secret" "yes grafana-admin" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "grafana") | .spec.template.spec.containers[] | select(.name == "share-stats") | .env | (map(select(.name == "STATS_SHARE_TOKEN"))[0].value | if test("^[0-9a-f]{32}$") then "yes" else "no" end) + " " + (map(select(.name == "GF_SECURITY_ADMIN_PASSWORD"))[0].valueFrom.secretKeyRef.name)')"
+# share-stats.sh against a fake curl: shares when missing, does nothing when shared, never puts the password in argv
+mkdir -p "$T/share"
+cat > "$T/share/curl" <<'C'
+#!/bin/sh
+echo "$*" >> "$SHARE_LOG"; cat > /dev/null
+case "$*" in *POST*|*" -d "*) : > "$SHARE_LOG.shared" ;; *) [ -e "$SHARE_LOG.shared" ] && echo '{"accessToken":"abc"}' || exit 22 ;; esac
+C
+chmod +x "$T/share/curl"
+share() { PATH="$T/share:$PATH" SHARE_LOG="$T/share/log" SHARE_ONCE=1 STATS_SHARE_TOKEN=abc GF_SECURITY_ADMIN_PASSWORD=hunter2 sh "$K/monitoring/grafana/share-stats.sh"; }
+check "stats: shares the dashboard once, then leaves it" "shared nexin-stats||3" "$(share)|$(share)|$(grep -c . "$T/share/log")"
+check "stats: shares only nexin-stats, without the password on the command line" "1 0" \
+  "$(grep -o 'uid/[a-z-]*/public' "$T/share/log" | sort -u | grep -c .) $(grep -c hunter2 "$T/share/log")"
+
 check "monitoring: arcade-backend releases serve game-loop metrics on 9102 for Prometheus (not routed)" "true 9102 9102 9102" \
   "$(ruby -ryaml -rjson -e 'd = YAML.load_stream(File.read(ARGV[0])).find { |x| x && x["kind"] == "Deployment" }["spec"]["template"]; c = d["spec"]["containers"][0]; puts [d["metadata"]["annotations"]["prometheus.io/scrape"], d["metadata"]["annotations"]["prometheus.io/port"], c["ports"].find { |p| p["name"] == "metrics" }["containerPort"], c["env"].find { |e| e["name"] == "METRICS_PORT" }["value"]].join(" ")' "$K/arcade/arcade-backend.release.yaml")"
 check "monitoring: no Ingress routes a metrics port" "" "$(q '.[] | select(.kind == "Ingress") | .spec.rules[].http.paths[] | select(.backend.service.port.number == 9102 or .backend.service.port.name == "metrics") | .path')"

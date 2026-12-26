@@ -1,5 +1,7 @@
 # Grafana at https://grafana.loki-console.com. Login required (no anonymous access, no sign-up); the admin password
 # comes from the Secret grafana-admin, rendered by infra/k8s/apply.sh from infra/secrets/monitoring.env.
+# One exception: "Nexin stats" is shared publicly at /public-dashboards/<STATS_SHARE_TOKEN> (owner 2026-12-26: an iPad
+# that can't sign in again). The share-stats container keeps that share in place.
 # Datasource and dashboards are provisioned from git, so the pod keeps no state worth backing up (emptyDir).
 apiVersion: apps/v1
 kind: Deployment
@@ -42,10 +44,23 @@ spec:
             - { name: provisioning, mountPath: /etc/grafana/provisioning/datasources/datasources.yaml, subPath: datasources.yaml }
             - { name: provisioning, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yaml, subPath: dashboards.yaml }
             - { name: dashboards, mountPath: /var/lib/grafana/dashboards }
+        - name: share-stats
+          image: grafana/grafana:13.3.3  # only for its curl
+          command: ["/bin/sh", "/share/share-stats.sh"]
+          env:
+            - { name: STATS_SHARE_TOKEN, value: 54a2dc34222c8475c0aaa27d4087d763 }  # part of the public address: changing it breaks the iPad's bookmark
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: grafana-admin, key: GF_SECURITY_ADMIN_PASSWORD } }
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: share, mountPath: /share }
       volumes:
         - { name: data, emptyDir: {} }
         - { name: provisioning, configMap: { name: grafana-provisioning } }
         - { name: dashboards, configMap: { name: grafana-dashboards } }
+        - { name: share, configMap: { name: grafana-share } }
 ---
 apiVersion: v1
 kind: Service

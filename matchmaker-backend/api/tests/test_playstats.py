@@ -1,0 +1,157 @@
+"""Play stats for the owner's dashboard: what counts as a session, how minutes add up, what Prometheus reads."""
+from datetime import timedelta
+
+import pytest
+from django.db.models import Sum
+from django.utils import timezone
+
+from api import metrics, playstats
+from api.models import Feedback, PlayHour
+from api.playstats import PLAYSTATS, PlayStats
+from api.tests.test_v2 import app_client, beat, clock, fresh, make_app, register  # noqa: F401 (fixtures)
+
+T0 = 1_800_000_000.0  # on a clock hour
+pytestmark = pytest.mark.django_db
+
+
+def snap(sid="s1", people=("a",), state="in_progress"):
+    return {"session_id": sid, "state": state, "connected_players": list(people)}
+
+
+def play(stats, start, seconds, *snaps, server="srv", game="Checkers"):
+    """Heartbeats every 5 s from start to start + seconds, both included."""
+    for i in range(int(seconds // 5) + 1):
+        stats.heartbeat(server_id=server, game_name=game, snapshots=list(snaps), now=start + 5 * i)
+
+
+def seconds(sid="s1"):
+    return PlayHour.objects.filter(session_id=sid).aggregate(s=Sum("person_seconds"))["s"]
+
+
+def test_minutes_are_per_person_and_written_when_the_session_ends():
+    s = PlayStats()
+    play(s, T0, 600, snap(people=("a", "b")))
+    s.heartbeat(server_id="srv", game_name="Checkers", snapshots=[], now=T0 + 605)
+    assert seconds() == 1200
+    assert PlayHour.objects.get().game_name == "Checkers"
+
+
+def test_a_session_counts_at_once_and_is_written_at_most_once_a_minute(django_assert_num_queries):
+    s = PlayStats()
+    s.heartbeat(server_id="srv", game_name="Een", snapshots=[snap()], now=T0)
+    assert PlayHour.objects.count() == 1
+    with django_assert_num_queries(0):
+        play(s, T0 + 5, 50, snap())
+    play(s, T0 + 60, 0, snap())
+    assert seconds() == 60
+
+
+@pytest.mark.parametrize("bad", [
+    snap(people=()), snap(state="waiting"), snap(state="complete"), snap(sid=""), snap(sid="x" * 65),
+    {"session_id": "s1", "state": "in_progress", "connected_players": 3}])
+def test_sessions_nobody_plays_do_not_count(bad):
+    play(PlayStats(), T0, 120, bad)
+    assert not PlayHour.objects.exists()
+
+
+def test_time_with_nobody_connected_and_long_silences_do_not_count():
+    s = PlayStats()
+    play(s, T0, 60, snap())
+    play(s, T0 + 65, 30, snap(people=()))  # the last 5 s belong to the person who was still there
+    play(s, T0 + 100, 60, snap())
+    s.heartbeat(server_id="srv", game_name="Checkers", snapshots=[snap()], now=T0 + 260)  # 100 s without a heartbeat
+    s.heartbeat(server_id="srv", game_name="Checkers", snapshots=[], now=T0 + 265)
+    assert seconds() == 60 + 5 + 60 + playstats.GAP_MAX_SECONDS
+
+
+def test_a_session_over_the_hour_has_a_row_per_hour():
+    s = PlayStats()
+    play(s, T0 + 3540, 120, snap())
+    s.heartbeat(server_id="srv", game_name="Checkers", snapshots=[], now=T0 + 3665)
+    assert PlayHour.objects.count() == 2 and seconds() == 120
+
+
+def test_a_vanished_server_is_written_out_and_forgotten_by_another_servers_heartbeat():
+    s = PlayStats()
+    play(s, T0, 30, snap())
+    s.heartbeat(server_id="other", game_name="Een", snapshots=[], now=T0 + 35)
+    assert s._live  # still within the time a server may be silent
+    s.heartbeat(server_id="other", game_name="Een", snapshots=[], now=T0 + 200)
+    assert not s._live and seconds() == 30
+
+
+def test_a_failed_write_is_kept_for_the_next_minute_and_never_raises(monkeypatch):
+    s = PlayStats()
+    with monkeypatch.context() as m:
+        def down(*a, **k):
+            raise RuntimeError("database down")
+        m.setattr(PlayHour.objects, "get_or_create", down)
+        play(s, T0, 60, snap())
+        assert not PlayHour.objects.exists()
+    play(s, T0 + 65, 60, snap())
+    s.heartbeat(server_id="srv", game_name="Checkers", snapshots=[], now=T0 + 130)
+    assert seconds() == 125
+
+
+def test_the_heartbeat_endpoint_feeds_the_stats(clock):  # noqa: F811
+    PLAYSTATS.__init__()
+    c = app_client(make_app("Tower Defense"))
+    server_id = register(c, name="Tower Defense").json()["server_id"]
+    for _ in range(3):
+        assert beat(c, server_id, snap("live-1")).status_code == 200
+        clock.t += 5
+    assert beat(c, server_id).status_code == 200
+    row = PlayHour.objects.get()
+    assert (row.session_id, row.game_name, row.person_seconds) == ("live-1", "Tower Defense", 10)
+
+
+def feedback(kind, game="", age=timedelta(0), **extra):
+    f = Feedback.objects.create(kind=kind, game_name=game, body="x", identity_id="i", name="n", identity_kind="alias",
+                                **extra)
+    Feedback.objects.filter(pk=f.pk).update(created_at=timezone.now() - age)
+
+
+def test_stats_per_game_over_a_day_and_a_week():
+    now = timezone.now()
+    for sid, game, hours, secs in (("a", "Een", 1, 600), ("a", "Een", 2, 600), ("b", "Een", 3, 60),
+                                   ("c", "Een", 50, 60), ("d", "Checkers", 100, 300), ("e", "Checkers", 200, 999)):
+        PlayHour.objects.create(session_id=sid, game_name=game, hour=now - timedelta(hours=hours), person_seconds=secs)
+    feedback("game", "Een")
+    feedback("game", "Een", timedelta(days=3))
+    feedback("platform")
+    feedback("art", art_page="menagerie", age=timedelta(days=2))
+    feedback("pitch", age=timedelta(days=8))
+    got = metrics.read_stats(now + timedelta(seconds=1))
+    assert got["sessions"] == {("Een", "1d"): 2, ("Een", "7d"): 3, ("Checkers", "1d"): 0, ("Checkers", "7d"): 1}
+    assert got["minutes"] == {("Een", "1d"): 21, ("Een", "7d"): 22, ("Checkers", "1d"): 0, ("Checkers", "7d"): 5}
+    assert got["feedback"] == {("Een", "1d"): 1, ("Een", "7d"): 2, ("Launcher", "1d"): 1, ("Launcher", "7d"): 1,
+                               ("Art pages", "1d"): 0, ("Art pages", "7d"): 1}
+
+
+def test_prometheus_output(monkeypatch):
+    from prometheus_client import generate_latest
+    from prometheus_client.core import CollectorRegistry
+    monkeypatch.setattr(metrics, "read_stats", lambda: {
+        "sessions": {("Texas Hold'em", "1d"): 2}, "minutes": {}, "feedback": {}})
+    monkeypatch.setattr(metrics.connection, "close", lambda: None)
+    reg = CollectorRegistry()
+    reg.register(metrics.StatsCollector())
+    assert b'nexin_play_sessions{game="Texas Hold\'em",window="1d"} 2.0' in generate_latest(reg)
+
+    def down():
+        raise RuntimeError("database down")
+    monkeypatch.setattr(metrics, "read_stats", down)
+    assert generate_latest(reg) == b""
+
+
+def test_metrics_are_served_only_when_metrics_port_is_set(monkeypatch):
+    import prometheus_client
+    started = []
+    monkeypatch.setattr(prometheus_client, "start_http_server", lambda port: started.append(port))
+    monkeypatch.setattr(prometheus_client.REGISTRY, "register", lambda c: None)
+    monkeypatch.setattr(metrics, "_started", False)
+    monkeypatch.delenv("METRICS_PORT", raising=False)
+    assert metrics.start_if_configured() is False and started == []
+    monkeypatch.setenv("METRICS_PORT", "9102")
+    assert metrics.start_if_configured() is True and started == [9102]
+    assert metrics.start_if_configured() is False and started == [9102]

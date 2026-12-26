@@ -11,6 +11,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from ..permissions import IsAppAuthenticated
+from ..playstats import PLAYSTATS
 from .guards import foreign_origin
 from . import control, identity as ident, layouts, tickets
 from .game_settings import SettingsError, resolve, validate_schema
@@ -114,12 +115,15 @@ def heartbeat(request):
     sessions = d.get("sessions") or []
     if not isinstance(sessions, list):
         return _err("sessions must be a list.", 400)
+    snapshots, now = [s for s in sessions if isinstance(s, dict)], _now()
     try:
         close = REGISTRY.heartbeat(server_id=d.get("server_id"), game_id=str(request.app.app_id),
-                                   snapshots=[s for s in sessions if isinstance(s, dict)], now=_now(),
+                                   snapshots=snapshots, now=now,
                                    draining=d["draining"] if isinstance(d.get("draining"), bool) else None)
+        game_name = REGISTRY.server(d.get("server_id")).name
     except RuleError as e:
         return _err(e, e.status)
+    PLAYSTATS.heartbeat(server_id=str(d.get("server_id")), game_name=game_name, snapshots=snapshots, now=now)
     return Response({"close": close})
 
 
