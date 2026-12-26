@@ -187,6 +187,7 @@ check "test-frontend passes NEXIN_PERF_SCALE into the test container" 1 "$(grep 
 check "test-frontend: test and hook time limits stretch with it" 1 "$(grep -c -- 'vitest run --testTimeout=$limit --hookTimeout=$limit' "$DIR/test-frontend.sh")"
 check "test-frontend: the limit is 15 s times the factor" 60000 "$(NEXIN_PERF_SCALE=4; eval "$(grep '^limit=' "$DIR/test-frontend.sh")"; echo "$limit")"
 check "test-backend: two jobs with the same process id get different networks" 2 "$(for i in 1 2; do eval "$(grep -E '^(id|net)=' "$DIR/test-backend.sh")"; echo "$net"; done | sort -u | wc -l | tr -d ' ')"
+check "deploy job: every tool the deploy uses is installed" "aws-cli bash coreutils curl git jq kubectl openssh-client perl ruby" "$(sed -n 's/^DEPLOY_TOOLS="\(.*\)"$/\1/p' "$DIR/ci/plan.sh" | tr " " "\n" | sort | tr "\n" " " | sed "s/ $//")"
 for fe in arcade-frontend matchmaker-frontend; do
   check "$fe: vitest loads src/perfScale.ts" 1 "$(grep -c 'setupFiles: .*src/perfScale.ts' "$DIR/../$fe/vite.config.ts")"
 done
