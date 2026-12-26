@@ -429,8 +429,11 @@ def test_death_before_arming_unseen_holds_the_refund_until_known():  # FO3
     v = take(g, worker(g))
     before = stock(g)
     arm(g, "axe")
+    g.near = lambda *a: []  # nobody sees it, and it fell out of earshot
+    v.x, v.y = g.play[0] + 1, g.play[3] - 1
     g.kill(v.uid)
-    g.death_known_to = lambda pid, uid: False
+    del g.near
+    assert not g.death_known_to("h0", v.uid)
     run(g, 0.5)
     assert stock(g) == (before[0] - 10, before[1] - 5)
 
