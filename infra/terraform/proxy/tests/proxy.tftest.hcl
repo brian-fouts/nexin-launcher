@@ -309,3 +309,11 @@ run "private_sfx_repo_is_immutable_and_trimmed" {
     error_message = "keep the 10 newest sfx images"
   }
 }
+
+run "venue_has_its_host" {
+  command = plan
+  assert {
+    condition     = contains(aws_cloudfront_distribution.main.aliases, "venue.loki-console.com") && aws_route53_record.venue.type == "CNAME"
+    error_message = "venue.loki-console.com must be a CNAME + alias of the apps distribution"
+  }
+}
